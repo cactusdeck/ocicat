@@ -101,6 +101,38 @@ describe("permissions", () => {
 		);
 	});
 
+	describe("scope mismatches", () => {
+		const wsRes = (): Resource => ({ type: "workspace", workspaceId });
+		const inst: Resource = { type: "instance" };
+		const cases: [Who, boolean][] = [
+			["system", true],
+			["instanceAdmin", true],
+			["admin", false],
+			["member", false],
+			["guest", false],
+		];
+		it.each(cases)(
+			"%s: instance actions on a workspace -> %s",
+			async (who, exp) => {
+				expect(await can(ctx, actors[who], "instance.manage", wsRes())).toBe(
+					exp,
+				);
+				expect(await can(ctx, actors[who], "workspace.create", wsRes())).toBe(
+					exp,
+				);
+			},
+		);
+		it.each(cases)(
+			"%s: workspace actions on the instance -> %s",
+			async (who, exp) => {
+				for (const a of ACTIONS.filter(
+					(x) => x !== "instance.manage" && x !== "workspace.create",
+				))
+					expect(await can(ctx, actors[who], a, inst)).toBe(exp);
+			},
+		);
+	});
+
 	it("denies an unknown user", async () => {
 		expect(
 			await can(ctx, userActor("ghost"), "workspace.read", {
@@ -217,14 +249,17 @@ describe("permissions", () => {
 			).rejects.toThrow("No tienes permiso para hacer esto");
 		});
 
-		it("works inside a transaction", async () => {
+		it("works inside a transaction and reads through tx", async () => {
 			await ctx.db.transaction(async (tx) => {
+				const u = await seedUser({ db: tx });
+				await seedMembership({ db: tx }, { workspaceId, userId: u.id });
+				const a = userActor(u.id);
+				// Seeded only inside the transaction (the connection is locked to it).
+				expect(await can(ctx, a, "team.read", ws(), tx)).toBe(true);
 				await expect(
-					assertCan(ctx, actors.member, "team.read", ws(), tx),
+					assertCan(ctx, a, "team.read", ws(), tx),
 				).resolves.toBeUndefined();
-				expect(await can(ctx, actors.member, "team.manage", ws(), tx)).toBe(
-					false,
-				);
+				expect(await can(ctx, a, "team.manage", ws(), tx)).toBe(false);
 			});
 		});
 	});

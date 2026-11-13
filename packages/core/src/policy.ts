@@ -9,6 +9,10 @@ const MEMBER_ACTIONS: readonly Action[] = [
 	"member.read",
 	"team.read",
 ];
+const INSTANCE_ACTIONS: readonly Action[] = [
+	"instance.manage",
+	"workspace.create",
+];
 const GUEST_ACTIONS: readonly Action[] = ["workspace.read"];
 
 async function loadUser(db: DbOrTx, userId: string) {
@@ -49,7 +53,10 @@ export const communityPolicy: Policy = async ({
 	const user = await loadUser(ctx.db, actor.userId);
 	if (!user || user.disabledAt !== null) return false;
 	if (user.isInstanceAdmin) return true;
-	if (resource.type === "instance") return false;
+	// Instance-level actions, or any action aimed at the instance itself,
+	// belong to instance admins only, whatever the resource says.
+	if (resource.type === "instance" || INSTANCE_ACTIONS.includes(action))
+		return false;
 
 	const role = await loadRole(ctx.db, resource.workspaceId, actor.userId);
 	if (role === "admin") return true;
