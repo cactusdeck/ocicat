@@ -11,12 +11,15 @@ import {
 	IconPicker,
 	Input,
 	Menu,
+	MultiPicker,
+	Popover,
 	Select,
 	Spinner,
 	Textarea,
 	useMenuDialog,
 	useToast,
 } from "../ui";
+import { PRIORITY_ICON_COMPONENTS } from "../ui/icons";
 import styles from "./UiGallery.module.css";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -45,6 +48,7 @@ export default function UiGallery() {
 	const [empty, setEmpty] = useState("");
 	const [color, setColor] = useState<ColorName>("green");
 	const [icon, setIcon] = useState<ProjectIcon>("rocket");
+	const [people, setPeople] = useState<string[]>(["bea"]);
 
 	return (
 		<main className={styles.page}>
@@ -271,6 +275,63 @@ export default function UiGallery() {
 					<Avatar name="Ana López" size="sm" />
 					<Avatar name="Ana López" size="lg" />
 					<Avatar name="Broken image" src="/missing.png" size="lg" />
+				</div>
+			</Section>
+
+			<Section title="Popover and MultiPicker">
+				<div className={styles.row}>
+					<Popover
+						aria-label="Popover example"
+						trigger={<Button>Open popover</Button>}
+					>
+						<p className={styles.muted} style={{ margin: 12 }}>
+							Any content; Esc or an outside click closes it.
+						</p>
+					</Popover>
+					<div style={{ width: 260 }}>
+						<MultiPicker
+							label="Assignees"
+							filterPlaceholder="Search people"
+							emptyText="Nobody matches"
+							items={[
+								{
+									id: "ana",
+									label: "Ana López",
+									leading: <Avatar name="Ana López" size="sm" decorative />,
+								},
+								{
+									id: "bea",
+									label: "Bea Ruiz",
+									leading: <Avatar name="Bea Ruiz" size="sm" decorative />,
+								},
+								{
+									id: "cris",
+									label: "Cris Díaz",
+									hint: "cris@example.com",
+									leading: <Avatar name="Cris Díaz" size="sm" decorative />,
+								},
+							]}
+							selected={people}
+							onToggle={(id, on) =>
+								setPeople((list) =>
+									on ? [...list, id] : list.filter((x) => x !== id),
+								)
+							}
+						/>
+					</div>
+				</div>
+			</Section>
+
+			<Section title="Priority icons">
+				<div className={styles.row}>
+					{(["urgent", "high", "medium", "low", "none"] as const).map((p) => {
+						const Glyph = PRIORITY_ICON_COMPONENTS[p];
+						return (
+							<span key={p} className={styles.row}>
+								<Glyph size={18} /> {p}
+							</span>
+						);
+					})}
 				</div>
 			</Section>
 

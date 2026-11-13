@@ -12,6 +12,12 @@ export {
 	type MenuProps,
 	type MenuSelectContext,
 } from "./Menu";
+export {
+	MultiPicker,
+	type MultiPickerItem,
+	type MultiPickerProps,
+} from "./MultiPicker";
+export { Popover, type PopoverProps } from "./Popover";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Spinner, type SpinnerProps } from "./Spinner";
 export { Tabs, type TabsProps } from "./Tabs";

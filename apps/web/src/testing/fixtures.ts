@@ -1,10 +1,13 @@
 import type {
 	InstanceDTO,
 	InvitationDTO,
+	LabelDTO,
 	MemberDTO,
 	MeUserDTO,
 	ProjectDTO,
 	Role,
+	StatusDTO,
+	TaskSummaryDTO,
 	TeamDTO,
 	UserDTO,
 	WorkspaceDTO,
@@ -93,6 +96,70 @@ export function makeProject(over: Partial<ProjectDTO> = {}): ProjectDTO {
 		visibility: "workspace",
 		archivedAt: null,
 		createdAt: 1_700_000_000_000,
+		...over,
+	};
+}
+
+export function makeStatus(over: Partial<StatusDTO> = {}): StatusDTO {
+	return {
+		id: "s1",
+		projectId: "p1",
+		name: "Por hacer",
+		category: "unstarted",
+		color: "gray",
+		position: "a0",
+		taskCount: 0,
+		...over,
+	};
+}
+
+/** The five default statuses of a project, in order. `taskCount` is filled by the fake server. */
+export function makeStatuses(projectId: string): StatusDTO[] {
+	const base = [
+		["Por hacer", "unstarted", "gray"],
+		["En curso", "started", "amber"],
+		["En revisión", "started", "violet"],
+		["Hecho", "done", "green"],
+		["Cancelado", "canceled", "gray"],
+	] as const;
+	return base.map(([name, category, color], i) =>
+		makeStatus({
+			id: `${projectId}-s${i + 1}`,
+			projectId,
+			name,
+			category,
+			color,
+			position: `a${i}`,
+		}),
+	);
+}
+
+export function makeLabel(over: Partial<LabelDTO> = {}): LabelDTO {
+	return { id: "l1", workspaceId: "w1", name: "Bug", color: "red", ...over };
+}
+
+export function makeTask(over: Partial<TaskSummaryDTO> = {}): TaskSummaryDTO {
+	const number = over.number ?? 1;
+	return {
+		id: `t${number}`,
+		ref: `PUL-${number}`,
+		number,
+		projectId: "p1",
+		title: `Tarea ${number}`,
+		statusId: "p1-s1",
+		priority: "none",
+		assigneeIds: [],
+		primaryAssigneeId: null,
+		labelIds: [],
+		estimate: null,
+		startDate: null,
+		dueDate: null,
+		parentId: null,
+		subtasks: { total: 0, done: 0 },
+		rank: `r${String(number).padStart(4, "0")}`,
+		createdAt: 1_700_000_000_000,
+		updatedAt: 1_700_000_000_000,
+		completedAt: null,
 		...over,
 	};
 }

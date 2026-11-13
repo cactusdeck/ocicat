@@ -21,6 +21,8 @@ export interface ToastInput {
 	tone?: ToastTone;
 	/** Milliseconds before it closes by itself (default 5000; errors stay until dismissed). */
 	duration?: number;
+	/** One button next to the text, such as "Abrir"; using it closes the toast. */
+	action?: { label: string; onSelect(): void };
 }
 
 interface ToastItem extends ToastInput {
@@ -121,6 +123,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 									</RadixToast.Description>
 								) : null}
 							</div>
+							{item.action ? (
+								<RadixToast.Action
+									altText={item.action.label}
+									className={styles.action}
+									onClick={item.action.onSelect}
+								>
+									{item.action.label}
+								</RadixToast.Action>
+							) : null}
 							<RadixToast.Close
 								className={styles.close}
 								aria-label={t("ui.toast.close")}

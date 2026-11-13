@@ -261,3 +261,9 @@ a.rowLink:hover {
 		white-space: normal;
 	}
 }
+.badgeName[data-compact] {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	clip-path: inset(50%);
+}

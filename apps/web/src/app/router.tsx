@@ -22,6 +22,10 @@ const AcceptInvitePage = lazy(
 );
 const RootRedirect = lazy(() => import("../features/shell/RootRedirect"));
 const ProjectsPage = lazy(() => import("../features/projects/ProjectsPage"));
+const ProjectLayout = lazy(() => import("../features/projects/ProjectLayout"));
+const ProjectTasksPage = lazy(
+	() => import("../features/tasks/ProjectTasksPage"),
+);
 const NotFound = lazy(() => import("../features/shell/NotFound"));
 const SettingsLayout = lazy(
 	() => import("../features/settings/SettingsLayout"),
@@ -53,6 +57,7 @@ const UiGallery = import.meta.env.DEV
  *   /setup /login /reset /reset/:token /invite/:token   public (everything first needs setupDone)
  *   /                                                   session → last or first workspace
  *   /w/:ws                                              session → projects page (the workspace home)
+ *   /w/:ws/p/:key                                       session → the project's tasks (a previous key is replaced)
  *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
  *   /w/:ws/settings/{members,teams}                     session, not a guest
  *   /settings/profile                                   session
@@ -72,6 +77,10 @@ export function AppRoutes() {
 						<Route element={<Shell />}>
 							<Route path="/" element={<RootRedirect />} />
 							<Route path="/w/:ws" element={<ProjectsPage />} />
+							<Route path="/w/:ws/p/:key" element={<ProjectLayout />}>
+								<Route index element={<ProjectTasksPage />} />
+								<Route path="*" element={<NotFound />} />
+							</Route>
 							<Route element={<SettingsLayout />}>
 								<Route path="/w/:ws/settings" element={<SettingsIndex />} />
 								<Route

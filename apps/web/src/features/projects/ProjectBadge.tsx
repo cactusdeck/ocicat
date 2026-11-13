@@ -7,9 +7,12 @@ import styles from "./Projects.module.css";
 export function ProjectBadge({
 	project,
 	showKey = false,
+	compact = false,
 }: {
 	project: ProjectBriefDTO;
 	showKey?: boolean;
+	/** Only the icon is drawn; the name stays for screen readers. */
+	compact?: boolean;
 }) {
 	const Glyph = PROJECT_ICON_COMPONENTS[project.icon];
 	return (
@@ -17,7 +20,9 @@ export function ProjectBadge({
 			<span className={styles.tile} style={colorVars(project.color)}>
 				<Glyph size={14} />
 			</span>
-			<span className={styles.badgeName}>{project.name}</span>
+			<span className={styles.badgeName} data-compact={compact || undefined}>
+				{project.name}
+			</span>
 			{showKey ? <span className={styles.badgeKey}>{project.key}</span> : null}
 		</span>
 	);

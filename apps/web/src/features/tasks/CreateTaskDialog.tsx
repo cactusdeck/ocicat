@@ -1,0 +1,239 @@
+import type { Priority, ProjectDetailDTO } from "@cactusdeck/pulso-shared";
+import { type FormEvent, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { useLabels } from "../../api/labels";
+import { useProjectPeople } from "../../api/projects";
+import { useCreateTask } from "../../api/tasks";
+import { type MessageKey, useT } from "../../i18n";
+import {
+	Avatar,
+	Button,
+	colorVars,
+	Dialog,
+	Field,
+	Input,
+	MultiPicker,
+	Select,
+	Textarea,
+	useToast,
+} from "../../ui";
+import { FormError } from "../common/FormError";
+import { useFormErrors } from "../common/useFormErrors";
+import { useShell } from "../shell/ShellContext";
+import styles from "./Tasks.module.css";
+
+const PRIORITIES = ["none", "urgent", "high", "medium", "low"] as const;
+const MAX_TITLE = 200;
+const FIELDS = ["title", "description", "statusId"] as const;
+
+/** A task is started with a title and little else; everything has a default the list can change later. */
+export function CreateTaskDialog({
+	open,
+	onOpenChange,
+	project,
+}: {
+	open: boolean;
+	onOpenChange(open: boolean): void;
+	project: ProjectDetailDTO;
+}) {
+	const t = useT();
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange} title={t("tasks.new")}>
+			{/* Inside the dialog, so every opening starts from a clean form. */}
+			<CreateTaskForm project={project} onClose={() => onOpenChange(false)} />
+		</Dialog>
+	);
+}
+
+function CreateTaskForm({
+	project,
+	onClose,
+}: {
+	project: ProjectDetailDTO;
+	onClose(): void;
+}) {
+	const t = useT();
+	const toast = useToast();
+	const navigate = useNavigate();
+	const { workspace } = useShell();
+	const create = useCreateTask();
+	const people = useProjectPeople(project.id);
+	const labels = useLabels(workspace?.id);
+	const form = useFormErrors(FIELDS);
+	const titleInput = useRef<HTMLInputElement>(null);
+	const statuses = [...project.statuses].sort((a, b) =>
+		a.position < b.position ? -1 : 1,
+	);
+	const [title, setTitle] = useState("");
+	const [description, setDescription] = useState("");
+	const [statusId, setStatusId] = useState(
+		(statuses.find((s) => s.category === "unstarted") ?? statuses[0])?.id ?? "",
+	);
+	const [priority, setPriority] = useState<Priority>("none");
+	const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
+	const [labelIds, setLabelIds] = useState<string[]>([]);
+	const [pending, setPending] = useState<"close" | "continue" | null>(null);
+
+	const toggle =
+		(set: (fn: (ids: string[]) => string[]) => void) =>
+		(id: string, on: boolean) =>
+			set((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+
+	async function submit(mode: "close" | "continue") {
+		if (pending) return;
+		const clean = title.trim();
+		if (clean === "") return form.fail({ title: t("validation.required") });
+		if (clean.length > MAX_TITLE) {
+			return form.fail({ title: t("validation.tooLong", { max: MAX_TITLE }) });
+		}
+		form.clear();
+		setPending(mode);
+		try {
+			const task = await create.mutateAsync({
+				projectId: project.id,
+				title: clean,
+				description,
+				statusId,
+				priority,
+				assigneeIds,
+				labelIds,
+			});
+			toast.show({
+				title: t("tasks.created", { ref: task.ref }),
+				tone: "success",
+				action: {
+					label: t("tasks.open"),
+					onSelect: () => navigate(`/w/${workspace?.slug}/t/${task.ref}`),
+				},
+			});
+			if (mode === "close") return onClose();
+			setTitle("");
+			titleInput.current?.focus();
+		} catch (error) {
+			form.failFrom(error);
+		} finally {
+			setPending(null);
+		}
+	}
+
+	function onSubmit(event: FormEvent) {
+		event.preventDefault();
+		void submit("close");
+	}
+
+	const assignable = (people.data ?? []).filter(
+		(p) => p.hasAccess && p.role !== "guest" && !p.disabled,
+	);
+	return (
+		<form
+			ref={form.formRef}
+			className={styles.form}
+			onSubmit={onSubmit}
+			noValidate
+		>
+			<FormError message={form.formError} />
+			<Field
+				label={t("tasks.dialog.title")}
+				error={form.fieldErrors.title}
+				required
+			>
+				<Input
+					ref={titleInput}
+					name="title"
+					value={title}
+					onChange={(e) => setTitle(e.target.value)}
+					autoComplete="off"
+					autoFocus
+				/>
+			</Field>
+			<Field
+				label={t("tasks.dialog.description")}
+				error={form.fieldErrors.description}
+			>
+				<Textarea
+					name="description"
+					rows={4}
+					value={description}
+					onChange={(e) => setDescription(e.target.value)}
+				/>
+			</Field>
+			<div className={styles.formRow}>
+				<Field
+					label={t("tasks.dialog.status")}
+					error={form.fieldErrors.statusId}
+				>
+					<Select
+						value={statusId}
+						onValueChange={setStatusId}
+						options={statuses.map((s) => ({ value: s.id, label: s.name }))}
+					/>
+				</Field>
+				<Field label={t("tasks.dialog.priority")}>
+					<Select
+						value={priority}
+						onValueChange={(value) => setPriority(value as Priority)}
+						options={PRIORITIES.map((p) => ({
+							value: p,
+							label: t(`priority.${p}` satisfies MessageKey),
+						}))}
+					/>
+				</Field>
+			</div>
+			<Field label={t("tasks.dialog.assignees")}>
+				<MultiPicker
+					label={t("tasks.dialog.assignees")}
+					filterPlaceholder={t("tasks.dialog.assigneesFilter")}
+					emptyText={t("tasks.dialog.noPeople")}
+					items={assignable.map((p) => ({
+						id: p.id,
+						label: p.name,
+						leading: (
+							<Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
+						),
+					}))}
+					selected={assigneeIds}
+					onToggle={toggle(setAssigneeIds)}
+				/>
+			</Field>
+			<Field label={t("tasks.dialog.labels")}>
+				<MultiPicker
+					label={t("tasks.dialog.labels")}
+					filterPlaceholder={t("tasks.dialog.labelsFilter")}
+					emptyText={t("tasks.dialog.noLabels")}
+					items={(labels.data ?? []).map((l) => ({
+						id: l.id,
+						label: l.name,
+						leading: (
+							<span
+								className={styles.labelDot}
+								style={colorVars(l.color)}
+								aria-hidden="true"
+							/>
+						),
+					}))}
+					selected={labelIds}
+					onToggle={toggle(setLabelIds)}
+				/>
+			</Field>
+			<div className={styles.actions}>
+				<Button
+					loading={pending === "continue"}
+					disabled={pending !== null}
+					onClick={() => {
+						void submit("continue");
+					}}
+				>
+					{t("tasks.dialog.createAndContinue")}
+				</Button>
+				<Button
+					type="submit"
+					variant="primary"
+					loading={pending === "close"}
+					disabled={pending !== null}
+				>
+					{t("tasks.dialog.create")}
+				</Button>
+			</div>
+		</form>
+	);
+}

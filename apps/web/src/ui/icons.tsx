@@ -1,4 +1,4 @@
-import type { ProjectIcon } from "@cactusdeck/pulso-shared";
+import type { Priority, ProjectIcon } from "@cactusdeck/pulso-shared";
 import type { ReactElement, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
@@ -203,4 +203,38 @@ export const PROJECT_ICON_COMPONENTS: Record<
 	globe: GlobeIcon,
 	phone: PhoneIcon,
 	briefcase: BriefcaseIcon,
+};
+
+/** Three bars, as many solid as the priority is high. */
+const Bars = ({ solid, ...p }: IconProps & { solid: 1 | 2 | 3 }) => (
+	<Icon {...p}>
+		<path d="M4 12.5v-2" opacity={solid >= 1 ? 1 : 0.3} />
+		<path d="M8 12.5v-5" opacity={solid >= 2 ? 1 : 0.3} />
+		<path d="M12 12.5v-9" opacity={solid >= 3 ? 1 : 0.3} />
+	</Icon>
+);
+export const PriorityUrgentIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<rect x="2.5" y="2.5" width="11" height="11" rx="2.5" />
+		<path d="M8 5.5v3.25M8 10.75v.01" />
+	</Icon>
+);
+export const PriorityHighIcon = (p: IconProps) => <Bars {...p} solid={3} />;
+export const PriorityMediumIcon = (p: IconProps) => <Bars {...p} solid={2} />;
+export const PriorityLowIcon = (p: IconProps) => <Bars {...p} solid={1} />;
+export const PriorityNoneIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M3.5 8h2M7 8h2M10.5 8h2" />
+	</Icon>
+);
+
+export const PRIORITY_ICON_COMPONENTS: Record<
+	Priority,
+	(p: IconProps) => ReactElement
+> = {
+	urgent: PriorityUrgentIcon,
+	high: PriorityHighIcon,
+	medium: PriorityMediumIcon,
+	low: PriorityLowIcon,
+	none: PriorityNoneIcon,
 };

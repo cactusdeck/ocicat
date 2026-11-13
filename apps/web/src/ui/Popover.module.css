@@ -1,0 +1,19 @@
+.content {
+	z-index: 60;
+	width: max(var(--radix-popover-trigger-width), 240px);
+	max-width: calc(100vw - 16px);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+	background: var(--bg-elevated);
+	box-shadow: var(--shadow-md);
+	animation: popover-in 120ms ease;
+}
+.content:focus {
+	outline: none;
+}
+@keyframes popover-in {
+	from {
+		opacity: 0;
+		transform: translateY(-2px);
+	}
+}

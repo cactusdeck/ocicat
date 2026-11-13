@@ -1,0 +1,480 @@
+import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Outlet, Route, Routes } from "react-router";
+import { describe, expect, it } from "vitest";
+import {
+	makeLabel,
+	makeMember,
+	makeProject,
+	makeTask,
+	makeUser,
+} from "../../testing/fixtures";
+import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { ProjectEditorOnly } from "../projects/ProjectEditorOnly";
+import { ShellContext, type ShellValue } from "../shell/ShellContext";
+import { TaskChip } from "./TaskChip";
+
+const ana = makeUser();
+const beto = makeUser({
+	id: "u2",
+	name: "Beto Ruiz",
+	email: "beto@example.com",
+});
+const asGuest = {
+	session: "u2",
+	guestGrants: ["p1"],
+	members: { w1: [makeMember(ana, "admin"), makeMember(beto, "guest")] },
+};
+
+const inStatus = (
+	n: number,
+	statusId: string,
+	over: Partial<TaskSummaryDTO> = {},
+) => makeTask({ number: n, statusId, ...over });
+
+const section = async (name: string) =>
+	(
+		await screen.findByRole("heading", {
+			level: 2,
+			name: new RegExp(`^${name}`),
+		})
+	).closest("section") as HTMLElement;
+
+describe("project task list", () => {
+	it("shows one section per status in order, with the status totals", async () => {
+		await renderApp("/w/acme/p/PUL", {
+			db: {
+				tasks: [
+					inStatus(1, "p1-s1"),
+					inStatus(2, "p1-s1"),
+					inStatus(3, "p1-s2"),
+					inStatus(4, "p1-s4"),
+				],
+			},
+		});
+		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		const headings = await screen.findAllByRole("heading", { level: 2 });
+		expect(headings.map((h) => h.textContent)).toEqual([
+			"Por hacer 2",
+			"En curso 1",
+			"En revisión 0",
+			"Hecho 1",
+			"Cancelado 0",
+		]);
+		const todo = await section("Por hacer");
+		expect(await within(todo).findAllByRole("link")).toHaveLength(2);
+		expect(document.title).toBe("Pulso · Acme · Pulso");
+		await expectNoA11yViolations();
+	});
+
+	it("keeps done and canceled folded and asks for their tasks only when opened", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL", {
+			db: {
+				tasks: [
+					inStatus(1, "p1-s1"),
+					inStatus(4, "p1-s4", { title: "Ya lista" }),
+				],
+			},
+		});
+		const done = await section("Hecho");
+		await within(await section("Por hacer")).findByText("Tarea 1");
+		const toggle = within(done).getByRole("button", { name: /Hecho/ });
+		expect(toggle).toHaveAttribute("aria-expanded", "false");
+		expect(screen.queryByText("Ya lista")).not.toBeInTheDocument();
+		expect(db.reads.filter((r) => r.includes("statusId=p1-s4"))).toEqual([]);
+		expect(db.reads.some((r) => r.includes("statusId=p1-s5"))).toBe(false);
+
+		await user.click(toggle);
+		expect(await screen.findByText("Ya lista")).toBeInTheDocument();
+		expect(toggle).toHaveAttribute("aria-expanded", "true");
+		expect(db.reads.filter((r) => r.includes("statusId=p1-s4"))).toHaveLength(
+			1,
+		);
+	});
+
+	it("loads 50 at a time and asks for the next page with the cursor", async () => {
+		const tasks = Array.from({ length: 60 }, (_, i) =>
+			inStatus(i + 1, "p1-s1"),
+		);
+		const { db, user } = await renderApp("/w/acme/p/PUL", { db: { tasks } });
+		const todo = await section("Por hacer");
+		await within(todo).findByText("Tarea 50");
+		expect(within(todo).queryByText("Tarea 51")).not.toBeInTheDocument();
+		expect(db.reads.find((r) => r.includes("statusId=p1-s1"))).toContain(
+			"limit=50",
+		);
+		await user.click(within(todo).getByRole("button", { name: "Cargar más" }));
+		expect(await within(todo).findByText("Tarea 60")).toBeInTheDocument();
+		expect(db.reads.some((r) => r.includes("cursor=50"))).toBe(true);
+		expect(
+			within(todo).queryByRole("button", { name: "Cargar más" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("shows ref, priority, title link, labels, sub-tasks, due date and assignees", async () => {
+		await renderApp("/w/acme/p/PUL", {
+			db: {
+				labels: [
+					makeLabel({ id: "l1", name: "Bug" }),
+					makeLabel({ id: "l2", name: "Web", color: "blue" }),
+					makeLabel({ id: "l3", name: "Móvil", color: "teal" }),
+					makeLabel({ id: "l4", name: "Urgente", color: "red" }),
+					makeLabel({ id: "l5", name: "Docs", color: "gray" }),
+				],
+				tasks: [
+					inStatus(7, "p1-s2", {
+						title: "Arreglar el login",
+						priority: "high",
+						labelIds: ["l1", "l2", "l3", "l4", "l5"],
+						subtasks: { total: 5, done: 2 },
+						dueDate: "2020-01-15",
+						assigneeIds: ["u1", "u2"],
+					}),
+					inStatus(8, "p1-s2", {
+						title: "Sin nada",
+						subtasks: { total: 0, done: 0 },
+					}),
+				],
+			},
+		});
+		const row = (await screen.findByText("Arreglar el login")).closest("li");
+		if (!row) throw new Error("row missing");
+		expect(within(row).getByText("PUL-7")).toBeInTheDocument();
+		expect(
+			within(row).getByRole("img", { name: "Prioridad: Alta" }),
+		).toBeInTheDocument();
+		expect(
+			within(row).getByRole("link", { name: "Arreglar el login" }),
+		).toHaveAttribute("href", "/w/acme/t/PUL-7");
+		expect(within(row).getByText("Bug")).toBeInTheDocument();
+		expect(within(row).getByText("Móvil")).toBeInTheDocument();
+		expect(within(row).queryByText("Urgente")).not.toBeInTheDocument();
+		expect(within(row).getByText("+2")).toBeInTheDocument();
+		expect(within(row).getByText("2/5")).toBeInTheDocument();
+		const due = within(row).getByText(/2020/);
+		expect(due.closest("[data-overdue]")).not.toBeNull();
+		expect(within(row).getByText(/Vencida/)).toBeInTheDocument();
+		expect(
+			within(row).getByRole("img", { name: "Ana Pérez" }),
+		).toBeInTheDocument();
+		expect(
+			within(row).getByRole("img", { name: "Beto Ruiz" }),
+		).toBeInTheDocument();
+
+		const plain = (await screen.findByText("Sin nada")).closest("li");
+		if (!plain) throw new Error("row missing");
+		expect(within(plain).queryByText(/\d\/\d/)).not.toBeInTheDocument();
+		expect(within(plain).queryByText(/Vencida/)).not.toBeInTheDocument();
+	});
+
+	it("does not mark a finished task as overdue", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL", {
+			db: {
+				tasks: [
+					inStatus(4, "p1-s4", { title: "Cerrada", dueDate: "2020-01-15" }),
+				],
+			},
+		});
+		const done = await section("Hecho");
+		await user.click(within(done).getByRole("button", { name: /Hecho/ }));
+		const row = (await screen.findByText("Cerrada")).closest("li");
+		if (!row) throw new Error("row missing");
+		expect(within(row).getByText(/2020/).closest("[data-overdue]")).toBeNull();
+		expect(within(row).queryByText(/Vencida/)).not.toBeInTheDocument();
+	});
+
+	it("replaces a previous project key in the URL by the current one", async () => {
+		const { path } = await renderApp("/w/acme/p/OLD", {
+			db: {
+				projects: [makeProject()],
+				oldKeys: { OLD: "p1" },
+			},
+		});
+		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL"));
+	});
+
+	it("says so when the project does not exist or is not visible", async () => {
+		await renderApp("/w/acme/p/NOPE");
+		expect(
+			await screen.findByRole("heading", {
+				level: 1,
+				name: "No encontramos esa página",
+			}),
+		).toBeInTheDocument();
+	});
+
+	it("archived project: fixed notice and no button to create", async () => {
+		await renderApp("/w/acme/p/OLD", { db: { statuses: [] } });
+		expect(await screen.findByRole("note")).toHaveTextContent(/archivado/);
+		expect(
+			screen.queryByRole("button", { name: "Nueva tarea" }),
+		).not.toBeInTheDocument();
+	});
+});
+
+describe("guests", () => {
+	it("see the list without the create button or the settings tab", async () => {
+		await renderApp("/w/acme/p/PUL", {
+			db: { ...asGuest, tasks: [inStatus(1, "p1-s1")] },
+		});
+		await screen.findByText("Tarea 1");
+		const tabs = screen.getByRole("navigation", {
+			name: "Secciones del proyecto",
+		});
+		expect(
+			within(tabs).getByRole("link", { name: "Tareas" }),
+		).toBeInTheDocument();
+		expect(
+			within(tabs).queryByRole("link", { name: "Ajustes" }),
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: "Nueva tarea" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("members get both the button and the settings tab", async () => {
+		await renderApp("/w/acme/p/PUL");
+		const tabs = await screen.findByRole("navigation", {
+			name: "Secciones del proyecto",
+		});
+		expect(within(tabs).getByRole("link", { name: "Ajustes" })).toHaveAttribute(
+			"href",
+			"/w/acme/p/PUL/settings",
+		);
+		expect(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		).toBeInTheDocument();
+	});
+});
+
+describe("create task", () => {
+	it("sends the chosen values and announces the new task with a link to it", async () => {
+		const { db, user, path } = await renderApp("/w/acme/p/PUL", {
+			db: { labels: [makeLabel()] },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		expect(within(dialog).getByLabelText(/Título/)).toHaveFocus();
+		await user.type(within(dialog).getByLabelText(/Título/), "Probar el flujo");
+		await user.type(
+			within(dialog).getByLabelText("Descripción"),
+			"Con **detalle**",
+		);
+		// The first "unstarted" status is the default.
+		expect(
+			within(dialog).getByRole("combobox", { name: "Estado" }),
+		).toHaveTextContent("Por hacer");
+		await user.click(
+			within(dialog).getByRole("combobox", { name: "Prioridad" }),
+		);
+		await user.click(await screen.findByRole("option", { name: "Alta" }));
+		await user.click(within(dialog).getByRole("button", { name: /Asignados/ }));
+		const people = await screen.findByRole("dialog", { name: "Asignados" });
+		await user.click(
+			within(people).getByRole("checkbox", { name: "Ana Pérez" }),
+		);
+		await user.keyboard("{Escape}");
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+		);
+		expect(db.calls.find((c) => c.path === "/tasks")?.body).toEqual({
+			projectId: "p1",
+			title: "Probar el flujo",
+			description: "Con **detalle**",
+			statusId: "p1-s1",
+			priority: "high",
+			assigneeIds: ["u1"],
+			labelIds: [],
+		});
+		// The list refreshes: the task and the new total show up.
+		const todo = await section("Por hacer");
+		expect(
+			await within(todo).findByText("Probar el flujo"),
+		).toBeInTheDocument();
+		expect(within(todo).getByRole("heading", { level: 2 })).toHaveTextContent(
+			"Por hacer 1",
+		);
+		expect(screen.getByRole("button", { name: "Nueva tarea" })).toHaveFocus();
+		const toast = await screen.findByText("PUL-1 creada");
+		expect(toast).toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "Abrir" }));
+		expect(path()).toBe("/w/acme/t/PUL-1");
+	});
+
+	it("'Crear y seguir' keeps the dialog open with an empty title that has the focus", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL");
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		const title = within(dialog).getByLabelText(/Título/);
+		await user.type(title, "Primera");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+		);
+		await waitFor(() =>
+			expect(db.calls.filter((c) => c.path === "/tasks")).toHaveLength(1),
+		);
+		await waitFor(() => expect(title).toHaveValue(""));
+		expect(title).toHaveFocus();
+		expect(
+			screen.getByRole("dialog", { name: "Nueva tarea" }),
+		).toBeInTheDocument();
+		await user.type(title, "Segunda{Enter}");
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+		);
+		expect(db.tasks.map((x) => x.title)).toEqual(["Primera", "Segunda"]);
+	});
+
+	it("asks for a title and shows the server's complaint without closing", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL");
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		expect(
+			await within(dialog).findByText("Este campo es obligatorio"),
+		).toBeInTheDocument();
+		expect(db.calls.filter((c) => c.path === "/tasks")).toHaveLength(0);
+
+		db.failures["POST /tasks"] = {
+			status: 409,
+			code: "conflict",
+			message: "El proyecto está archivado",
+		};
+		await user.type(within(dialog).getByLabelText(/Título/), "Algo");
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		expect(
+			await within(dialog).findByText("El proyecto está archivado"),
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole("dialog", { name: "Nueva tarea" }),
+		).toBeInTheDocument();
+	});
+
+	it("offers only people who can work on the project as assignees", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL", {
+			db: {
+				users: [
+					ana,
+					beto,
+					makeUser({
+						id: "u3",
+						name: "Gus Invitado",
+						email: "gus@example.com",
+					}),
+				],
+				members: {
+					w1: [
+						makeMember(ana, "admin"),
+						makeMember(beto, "member"),
+						makeMember(
+							makeUser({
+								id: "u3",
+								name: "Gus Invitado",
+								email: "gus@example.com",
+							}),
+							"guest",
+						),
+					],
+				},
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		await user.click(within(dialog).getByRole("button", { name: /Asignados/ }));
+		const people = await screen.findByRole("dialog", { name: "Asignados" });
+		expect(
+			within(people)
+				.getAllByRole("checkbox")
+				.map(
+					(b) =>
+						b.getAttribute("aria-label") ?? b.closest("label")?.textContent,
+				),
+		).toEqual(["Ana Pérez", "Beto Ruiz"]);
+	});
+});
+
+describe("TaskChip and ProjectEditorOnly", () => {
+	it("TaskChip shows the project badge, the ref and the title", () => {
+		render(
+			<MemoryRouter>
+				<TaskChip
+					task={{
+						id: "t1",
+						ref: "PUL-3",
+						title: "Una tarea",
+						statusCategory: "started",
+						project: {
+							id: "p1",
+							key: "PUL",
+							name: "Pulso",
+							color: "green",
+							icon: "rocket",
+						},
+					}}
+				/>
+			</MemoryRouter>,
+		);
+		expect(screen.getByText("PUL-3")).toBeInTheDocument();
+		expect(screen.getByText("Una tarea")).toBeInTheDocument();
+		expect(screen.getByText("Pulso")).toBeInTheDocument();
+	});
+
+	function renderGuarded(opts: {
+		isGuest: boolean;
+		archivedAt: number | null;
+	}) {
+		const project = {
+			...makeProject({ archivedAt: opts.archivedAt }),
+			statuses: [],
+		};
+		const shell = {
+			workspace: { id: "w1", slug: "acme", name: "Acme", createdAt: 0 },
+			isGuest: opts.isGuest,
+		} as unknown as ShellValue;
+		render(
+			<ShellContext.Provider value={shell}>
+				<MemoryRouter initialEntries={["/w/acme/p/PUL/settings"]}>
+					<Routes>
+						<Route path="/w/:ws/p/:key" element={<Outlet context={project} />}>
+							<Route index element={<p>lista</p>} />
+							<Route
+								path="settings"
+								element={
+									<ProjectEditorOnly>
+										<p>ajustes</p>
+									</ProjectEditorOnly>
+								}
+							/>
+						</Route>
+					</Routes>
+				</MemoryRouter>
+			</ShellContext.Provider>,
+		);
+	}
+
+	it("lets an editor through", () => {
+		renderGuarded({ isGuest: false, archivedAt: null });
+		expect(screen.getByText("ajustes")).toBeInTheDocument();
+	});
+
+	it("sends guests back to the task list", () => {
+		renderGuarded({ isGuest: true, archivedAt: null });
+		expect(screen.getByText("lista")).toBeInTheDocument();
+	});
+
+	it("sends people away from the settings of an archived project", () => {
+		renderGuarded({ isGuest: false, archivedAt: 1 });
+		expect(screen.getByText("lista")).toBeInTheDocument();
+	});
+});

@@ -1,0 +1,98 @@
+import {
+	Navigate,
+	NavLink,
+	Outlet,
+	useLocation,
+	useParams,
+} from "react-router";
+import { ApiError } from "../../api/client";
+import { useProject } from "../../api/projects";
+import { useT } from "../../i18n";
+import { colorVars } from "../../ui";
+import { PROJECT_ICON_COMPONENTS } from "../../ui/icons";
+import { Skeleton } from "../common/Skeleton";
+import { ErrorState } from "../common/states";
+import { useDocumentTitle } from "../common/useDocumentTitle";
+import NotFound from "../shell/NotFound";
+import { useShell } from "../shell/ShellContext";
+import styles from "./ProjectLayout.module.css";
+import projectStyles from "./Projects.module.css";
+
+/**
+ * The frame of every page of one project: its name, the tabs, and the page below (`<Outlet/>`, which
+ * receives the project through `useCurrentProject`). A previous key in the URL is replaced by the
+ * current one.
+ */
+export default function ProjectLayout() {
+	const t = useT();
+	const { workspace, isGuest } = useShell();
+	const { key } = useParams();
+	const location = useLocation();
+	const query = useProject(workspace?.id, key);
+	const project = query.data;
+	useDocumentTitle(project?.name, workspace?.name);
+	if (!workspace) return null;
+
+	if (query.isError) {
+		// No access and no such project look the same on purpose.
+		if (query.error instanceof ApiError && query.error.status === 404) {
+			return <NotFound />;
+		}
+		return (
+			<div className={styles.page}>
+				<ErrorState
+					message={t("project.loadError")}
+					onRetry={() => query.refetch()}
+				/>
+			</div>
+		);
+	}
+	if (!project) {
+		return (
+			<div className={styles.page} aria-busy="true">
+				<Skeleton width="40%" height={32} />
+			</div>
+		);
+	}
+	if (project.key !== key) {
+		return (
+			<Navigate
+				to={{
+					pathname: location.pathname.replace(
+						/\/p\/[^/]+/,
+						`/p/${project.key}`,
+					),
+					search: location.search,
+				}}
+				replace
+			/>
+		);
+	}
+
+	const base = `/w/${workspace.slug}/p/${project.key}`;
+	const Glyph = PROJECT_ICON_COMPONENTS[project.icon];
+	return (
+		<div className={styles.page}>
+			<div className={styles.head}>
+				<span className={projectStyles.tile} style={colorVars(project.color)}>
+					<Glyph size={14} />
+				</span>
+				<h1 className={styles.title} tabIndex={-1}>
+					{project.name}
+				</h1>
+				<span className={projectStyles.badgeKey}>{project.key}</span>
+			</div>
+			<nav aria-label={t("project.tabs.label")} className={styles.tabs}>
+				<NavLink end to={base} className={styles.tab}>
+					{t("project.tabs.tasks")}
+				</NavLink>
+				{isGuest ? null : (
+					<NavLink to={`${base}/settings`} className={styles.tab}>
+						{t("project.tabs.settings")}
+					</NavLink>
+				)}
+			</nav>
+			<Outlet context={project} />
+		</div>
+	);
+}

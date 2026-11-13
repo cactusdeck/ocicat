@@ -1,0 +1,245 @@
+.notice {
+	margin-bottom: var(--space-4);
+}
+.toolbar {
+	display: flex;
+	justify-content: flex-end;
+	margin-bottom: var(--space-4);
+}
+.emptyCard {
+	border: 1px dashed var(--border-control);
+	border-radius: var(--radius-3);
+}
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* ---- sections ---- */
+.section + .section {
+	margin-top: var(--space-4);
+}
+.sectionHead {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: 600;
+}
+.sectionToggle {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: 100%;
+	padding: var(--space-2);
+	border: 0;
+	border-radius: var(--radius-1);
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.sectionToggle:hover {
+	background: var(--surface-2);
+}
+.sectionToggle svg {
+	flex: none;
+	color: var(--text-2);
+	transition: transform var(--duration) ease;
+}
+.sectionToggle[aria-expanded="false"] svg {
+	transform: rotate(-90deg);
+}
+.dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--c);
+}
+.sectionName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.count {
+	color: var(--text-2);
+	font-weight: 400;
+}
+.sectionEmpty {
+	margin: 0;
+	padding: var(--space-2) var(--space-3) var(--space-3);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.more {
+	padding: var(--space-2) var(--space-3);
+}
+
+/* ---- rows ---- */
+.list {
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	list-style: none;
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 40px;
+	padding: var(--space-1) var(--space-3);
+}
+.row + .row {
+	border-top: 1px solid var(--border);
+}
+.row:hover {
+	background: var(--surface);
+}
+.ref {
+	flex: none;
+	min-width: 5ch;
+	color: var(--text-2);
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+}
+.priority {
+	display: inline-flex;
+	flex: none;
+	color: var(--text-2);
+}
+.title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--text);
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.title:hover {
+	text-decoration: underline;
+}
+.labels {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+}
+.label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 120px;
+	padding: 0 var(--space-2);
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--c-soft);
+	color: var(--text);
+	font-size: var(--text-xs);
+	line-height: 20px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.label::before {
+	content: "";
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--c);
+}
+.moreLabels,
+.progress {
+	flex: none;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.due {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.due[data-overdue] {
+	color: var(--danger);
+	font-weight: 500;
+}
+.avatars {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+.avatars > * + * {
+	margin-left: -6px;
+}
+.moreAvatars {
+	display: inline-grid;
+	place-items: center;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 4px;
+	border: 2px solid var(--bg);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+
+/* ---- chip ---- */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.chipTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---- create dialog ---- */
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.formRow {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--space-3);
+}
+.labelDot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--c);
+}
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+@media (max-width: 639px) {
+	.row {
+		flex-wrap: wrap;
+		row-gap: var(--space-1);
+	}
+	.title {
+		flex-basis: calc(100% - 100px);
+		white-space: normal;
+	}
+	.formRow {
+		grid-template-columns: 1fr;
+	}
+}

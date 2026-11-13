@@ -2,6 +2,7 @@ import type {
 	InstanceDTO,
 	InvitationDTO,
 	InvitationPreviewDTO,
+	LabelDTO,
 	MeDTO,
 	MemberDTO,
 	MeUserDTO,
@@ -10,6 +11,9 @@ import type {
 	ProjectDTO,
 	ProjectVisibility,
 	Role,
+	StatusDTO,
+	TaskDetailDTO,
+	TaskSummaryDTO,
 	TeamDTO,
 	UserDTO,
 	WorkspaceDTO,
@@ -21,6 +25,7 @@ import {
 	makeInvitation,
 	makeMember,
 	makeProject,
+	makeStatuses,
 	makeTeam,
 	makeUser,
 	makeWorkspace,
@@ -46,6 +51,15 @@ export interface FakeDb {
 	guestGrants: string[];
 	/** Team ids per project id, for restricted projects. */
 	projectTeams: Record<string, string[]>;
+	/** Statuses of every project; `taskCount` is computed from `tasks` when they are served. */
+	statuses: StatusDTO[];
+	/** Every task of every project, deleted ones excluded. */
+	tasks: TaskSummaryDTO[];
+	/** Descriptions by task id (summaries carry none). */
+	descriptions: Record<string, string>;
+	labels: LabelDTO[];
+	/** Previous project keys: old key to project id (the server keeps them as aliases). */
+	oldKeys: Record<string, string>;
 	/** Preview per token; "expired" answers 410. */
 	previews: Record<string, InvitationPreviewDTO | "expired">;
 	/** Every non-GET request, in order. */
@@ -106,6 +120,11 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		],
 		guestGrants: [],
 		projectTeams: {},
+		statuses: [...makeStatuses("p1"), ...makeStatuses("p2")],
+		tasks: [],
+		descriptions: {},
+		labels: [],
+		oldKeys: {},
 		previews: {},
 		calls: [],
 		reads: [],
@@ -174,6 +193,16 @@ export function handlersFor(db: FakeDb) {
 					(roleIn(wsId) !== "guest" || db.guestGrants.includes(p.id)),
 			)
 			.sort((a, b) => a.name.localeCompare(b.name));
+
+	/** A project's statuses in position order, with the live task count of each. */
+	const statusesOf = (projectId: string): StatusDTO[] =>
+		db.statuses
+			.filter((x) => x.projectId === projectId)
+			.sort((a, b) => (a.position < b.position ? -1 : 1))
+			.map((x) => ({
+				...x,
+				taskCount: db.tasks.filter((task) => task.statusId === x.id).length,
+			}));
 
 	const meDto = (): MeDTO | null => {
 		const user = me();
@@ -550,11 +579,13 @@ export function handlersFor(db: FakeDb) {
 			if (!me()) return unauth();
 			const w = ws(params.ws);
 			if (!w) return err(404, "not_found", "No encontrado");
-			const project = visibleProjects(w.id).find(
-				(p) => p.id === params.ref || p.key === params.ref,
-			);
+			const ref = String(params.ref);
+			const visible = visibleProjects(w.id);
+			const project =
+				visible.find((p) => p.id === ref || p.key === ref.toUpperCase()) ??
+				visible.find((p) => p.id === db.oldKeys[ref.toUpperCase()]);
 			return project
-				? HttpResponse.json({ ...project, statuses: [] })
+				? HttpResponse.json({ ...project, statuses: statusesOf(project.id) })
 				: err(404, "not_found", "No encontramos ese proyecto");
 		}),
 		http.patch(`${BASE}/projects/:id`, async ({ request, params }) => {
@@ -640,6 +671,135 @@ export function handlersFor(db: FakeDb) {
 				}),
 			);
 			return HttpResponse.json(people);
+		}),
+
+		// ---- labels and tasks ----
+		http.get(`${BASE}/workspaces/:ws/labels`, ({ params }) => {
+			if (!me()) return unauth();
+			const w = ws(params.ws);
+			if (!w || !roleIn(w.id)) return err(404, "not_found", "No encontrado");
+			return HttpResponse.json(db.labels.filter((l) => l.workspaceId === w.id));
+		}),
+		http.get(`${BASE}/projects/:id/tasks`, ({ request, params }) => {
+			const url = new URL(request.url);
+			db.reads.push(`/projects/${params.id}/tasks${url.search}`);
+			if (!me()) return unauth();
+			const project = db.projects.find((p) => p.id === params.id);
+			if (
+				!project ||
+				!visibleProjects(project.workspaceId).some((p) => p.id === project.id)
+			)
+				return err(404, "not_found", "No encontramos ese proyecto");
+			const bad = failure("GET", `/projects/${project.id}/tasks`);
+			if (bad) return bad;
+			const limit = Number(url.searchParams.get("limit") ?? 100);
+			if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+				return err(422, "validation", "Valor no válido", { field: "limit" });
+			}
+			const cursor = url.searchParams.get("cursor");
+			const offset = cursor === null ? 0 : Number(cursor);
+			if (!Number.isInteger(offset) || offset < 0) {
+				return err(422, "validation", "Cursor no válido", { field: "cursor" });
+			}
+			const statusId = url.searchParams.get("statusId");
+			const all = db.tasks
+				.filter(
+					(task) =>
+						task.projectId === project.id &&
+						(statusId === null || task.statusId === statusId),
+				)
+				.sort((a, b) => (a.rank < b.rank ? -1 : 1));
+			const items = all.slice(offset, offset + limit);
+			const next = offset + limit;
+			return HttpResponse.json({
+				items,
+				total: all.length,
+				nextCursor: next < all.length ? String(next) : null,
+			});
+		}),
+		http.post(`${BASE}/tasks`, async ({ request }) => {
+			const b = (await rec("POST", request)) as {
+				projectId: string;
+				title?: string;
+				description?: string;
+				statusId?: string;
+				priority?: TaskSummaryDTO["priority"];
+				assigneeIds?: string[];
+				labelIds?: string[];
+			};
+			if (!me()) return unauth();
+			const project = db.projects.find((p) => p.id === b.projectId);
+			if (
+				!project ||
+				!visibleProjects(project.workspaceId).some((p) => p.id === project.id)
+			)
+				return err(404, "not_found", "No encontramos ese proyecto");
+			if (roleIn(project.workspaceId) === "guest") return forbidden();
+			const bad = failure("POST", "/tasks");
+			if (bad) return bad;
+			if (project.archivedAt !== null)
+				return err(409, "conflict", "El proyecto está archivado");
+			const title = (b.title ?? "").trim();
+			if (title === "" || title.length > 200) {
+				return err(422, "validation", "El título no es válido", {
+					field: "title",
+				});
+			}
+			const projectStatuses = statusesOf(project.id);
+			const status = b.statusId
+				? projectStatuses.find((x) => x.id === b.statusId)
+				: projectStatuses.find((x) => x.category === "unstarted");
+			if (!status) {
+				return err(422, "validation", "Ese estado no existe en el proyecto", {
+					field: "statusId",
+				});
+			}
+			const inProject = db.tasks.filter(
+				(task) => task.projectId === project.id,
+			);
+			const number = Math.max(0, ...inProject.map((task) => task.number)) + 1;
+			const task: TaskSummaryDTO = {
+				id: id("t"),
+				ref: `${project.key}-${number}`,
+				number,
+				projectId: project.id,
+				title,
+				statusId: status.id,
+				priority: b.priority ?? "none",
+				assigneeIds: b.assigneeIds ?? [],
+				primaryAssigneeId: null,
+				labelIds: b.labelIds ?? [],
+				estimate: null,
+				startDate: null,
+				dueDate: null,
+				parentId: null,
+				subtasks: { total: 0, done: 0 },
+				// New tasks go to the end of their status.
+				rank: `r${String(number).padStart(6, "0")}`,
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+				completedAt: null,
+			};
+			db.tasks.push(task);
+			db.descriptions[task.id] = b.description ?? "";
+			const detail: TaskDetailDTO = {
+				...task,
+				description: b.description ?? "",
+				createdBy: db.session,
+				project: {
+					id: project.id,
+					key: project.key,
+					name: project.name,
+					color: project.color,
+					icon: project.icon,
+				},
+				parent: null,
+				subtaskRefs: [],
+				relations: [],
+				hiddenRelationCount: 0,
+				attachments: [],
+			};
+			return HttpResponse.json(detail, { status: 201 });
 		}),
 
 		http.get(`${BASE}/workspaces/:ws/invitations`, ({ params }) => {

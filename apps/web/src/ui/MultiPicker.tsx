@@ -1,0 +1,147 @@
+import {
+	type KeyboardEvent,
+	type ReactNode,
+	useId,
+	useRef,
+	useState,
+} from "react";
+import { useFieldControl } from "./Field";
+import { ChevronDownIcon } from "./icons";
+import styles from "./MultiPicker.module.css";
+import { Popover } from "./Popover";
+
+export interface MultiPickerItem {
+	id: string;
+	label: string;
+	/** A quieter second line of text, such as an email. */
+	hint?: string;
+	/** Something drawn before the label, such as an avatar (decorative). */
+	leading?: ReactNode;
+}
+
+export interface MultiPickerProps {
+	items: MultiPickerItem[];
+	selected: string[];
+	onToggle(id: string, on: boolean): void;
+	/** Names the control and the panel; shown as the placeholder while nothing is picked. */
+	label: string;
+	filterPlaceholder: string;
+	/** Shown when the filter matches nothing. */
+	emptyText: string;
+}
+
+const plain = (s: string) =>
+	s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * Several choices from a list: a button that opens a panel with a text filter and a checkbox per
+ * item. ↓ from the filter enters the list, ↑/↓ move between rows, Space toggles, Esc closes.
+ */
+export function MultiPicker({
+	items,
+	selected,
+	onToggle,
+	label,
+	filterPlaceholder,
+	emptyText,
+}: MultiPickerProps) {
+	const field = useFieldControl();
+	const summaryId = useId();
+	const panel = useRef<HTMLDivElement>(null);
+	const [open, setOpen] = useState(false);
+	const [query, setQuery] = useState("");
+	const needle = plain(query.trim());
+	const shown = items.filter(
+		(item) =>
+			needle === "" ||
+			plain(`${item.label} ${item.hint ?? ""}`).includes(needle),
+	);
+	const picked = items.filter((item) => selected.includes(item.id));
+
+	function onKeyDown(event: KeyboardEvent) {
+		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+		if (step === undefined) return;
+		const stops = [
+			...(panel.current?.querySelectorAll<HTMLElement>(
+				"input[type='text'], input[type='checkbox']",
+			) ?? []),
+		];
+		const at = stops.indexOf(document.activeElement as HTMLElement);
+		const next = stops[at + step];
+		event.preventDefault();
+		next?.focus();
+	}
+
+	return (
+		<Popover
+			aria-label={label}
+			open={open}
+			onOpenChange={(next) => {
+				setOpen(next);
+				setQuery("");
+			}}
+			trigger={
+				<button
+					type="button"
+					id={field.id}
+					className={styles.trigger}
+					aria-describedby={
+						[summaryId, field.describedBy].filter(Boolean).join(" ") ||
+						undefined
+					}
+				>
+					<span className={styles.srOnly}>{label}: </span>
+					<span
+						id={summaryId}
+						className={styles.summary}
+						data-empty={picked.length === 0 || undefined}
+					>
+						{picked.length === 0
+							? label
+							: picked.map((item) => item.label).join(", ")}
+					</span>
+					<ChevronDownIcon />
+				</button>
+			}
+		>
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys only move focus between real controls */}
+			<div ref={panel} onKeyDown={onKeyDown}>
+				<div className={styles.filter}>
+					<input
+						type="text"
+						className={styles.filterInput}
+						value={query}
+						placeholder={filterPlaceholder}
+						aria-label={filterPlaceholder}
+						autoComplete="off"
+						onChange={(e) => setQuery(e.target.value)}
+					/>
+				</div>
+				{shown.length === 0 ? (
+					<p className={styles.empty}>{emptyText}</p>
+				) : (
+					<div className={styles.list}>
+						{shown.map((item) => (
+							<label key={item.id} className={styles.row}>
+								<input
+									type="checkbox"
+									className={styles.box}
+									checked={selected.includes(item.id)}
+									onChange={(e) => onToggle(item.id, e.target.checked)}
+								/>
+								{item.leading}
+								<span className={styles.text}>{item.label}</span>
+								{item.hint ? (
+									<>
+										{" "}
+										<span className={styles.hint}>{item.hint}</span>
+									</>
+								) : null}
+							</label>
+						))}
+					</div>
+				)}
+			</div>
+		</Popover>
+	);
+}
