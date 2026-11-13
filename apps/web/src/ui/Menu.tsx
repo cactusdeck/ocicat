@@ -5,6 +5,7 @@ import {
 	type RefObject,
 	useRef,
 } from "react";
+import { CheckIcon } from "./icons";
 import { modalityProps } from "./inputModality";
 import styles from "./Menu.module.css";
 
@@ -15,14 +16,18 @@ export interface MenuSelectContext {
 
 export type MenuItem =
 	| { separator: true }
+	| { heading: string; separator?: false }
 	| {
 			separator?: false;
+			heading?: undefined;
 			id: string;
 			label: string;
 			onSelect(context: MenuSelectContext): void;
 			icon?: ReactNode;
 			tone?: "default" | "danger";
 			disabled?: boolean;
+			/** Set (true or false) for a choice among several: the item becomes a checkable one. */
+			checked?: boolean;
 	  };
 
 export interface MenuProps {
@@ -47,13 +52,51 @@ export function Menu({ trigger, items, align = "start" }: MenuProps) {
 					sideOffset={4}
 					loop
 				>
-					{items.map((item, i) =>
-						item.separator ? (
-							<DropdownMenu.Separator
-								key={`sep-${items.slice(0, i).filter((x) => x.separator).length}`}
-								className={styles.separator}
-							/>
-						) : (
+					{items.map((item, i) => {
+						if (item.separator) {
+							return (
+								<DropdownMenu.Separator
+									key={`sep-${items.slice(0, i).filter((x) => x.separator).length}`}
+									className={styles.separator}
+								/>
+							);
+						}
+						if (item.heading !== undefined) {
+							return (
+								<DropdownMenu.Label
+									key={`head-${item.heading}`}
+									className={styles.heading}
+								>
+									{item.heading}
+								</DropdownMenu.Label>
+							);
+						}
+						const content = (
+							<>
+								{item.icon ? (
+									<span className={styles.icon}>{item.icon}</span>
+								) : null}
+								<span className={styles.label}>{item.label}</span>
+							</>
+						);
+						if (item.checked !== undefined) {
+							return (
+								<DropdownMenu.CheckboxItem
+									key={item.id}
+									className={styles.item}
+									data-tone={item.tone ?? "default"}
+									disabled={item.disabled}
+									checked={item.checked}
+									onSelect={() => item.onSelect({ triggerRef })}
+								>
+									{content}
+									<DropdownMenu.ItemIndicator className={styles.check}>
+										<CheckIcon size={14} />
+									</DropdownMenu.ItemIndicator>
+								</DropdownMenu.CheckboxItem>
+							);
+						}
+						return (
 							<DropdownMenu.Item
 								key={item.id}
 								className={styles.item}
@@ -61,13 +104,10 @@ export function Menu({ trigger, items, align = "start" }: MenuProps) {
 								disabled={item.disabled}
 								onSelect={() => item.onSelect({ triggerRef })}
 							>
-								{item.icon ? (
-									<span className={styles.icon}>{item.icon}</span>
-								) : null}
-								{item.label}
+								{content}
 							</DropdownMenu.Item>
-						),
-					)}
+						);
+					})}
 				</DropdownMenu.Content>
 			</DropdownMenu.Portal>
 		</DropdownMenu.Root>

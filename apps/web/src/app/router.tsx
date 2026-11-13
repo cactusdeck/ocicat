@@ -1,28 +1,104 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router";
-import { Spinner } from "../ui";
+import { Navigate, Route, Routes } from "react-router";
+import {
+	InstanceGate,
+	RequireSession,
+	ScreenLoading,
+} from "../features/auth/guards";
+import Shell from "../features/shell/Shell";
 
-const Home = lazy(() => import("./Home"));
+// Auth and settings screens load on demand: the first paint only needs the guards and the shell.
+const SetupPage = lazy(() => import("../features/auth/SetupPage"));
+const LoginPage = lazy(() => import("../features/auth/LoginPage"));
+const ResetRequestPage = lazy(
+	() => import("../features/auth/ResetRequestPage"),
+);
+const ResetConfirmPage = lazy(
+	() => import("../features/auth/ResetConfirmPage"),
+);
+const AcceptInvitePage = lazy(
+	() => import("../features/auth/AcceptInvitePage"),
+);
+const RootRedirect = lazy(() => import("../features/shell/RootRedirect"));
+const WorkspaceHome = lazy(() => import("../features/shell/WorkspaceHome"));
+const NotFound = lazy(() => import("../features/shell/NotFound"));
+const SettingsLayout = lazy(
+	() => import("../features/settings/SettingsLayout"),
+);
+const WorkspacePage = lazy(() => import("../features/settings/WorkspacePage"));
+const MembersPage = lazy(() => import("../features/settings/MembersPage"));
+const TeamsPage = lazy(() => import("../features/settings/TeamsPage"));
+const InvitationsPage = lazy(
+	() => import("../features/settings/InvitationsPage"),
+);
+const ProfilePage = lazy(() => import("../features/settings/ProfilePage"));
+const AdminOnly = lazy(() =>
+	import("../features/settings/AdminOnly").then((m) => ({
+		default: m.AdminOnly,
+	})),
+);
 // Dev-only: the condition is a build-time constant, so the gallery never reaches production.
 const UiGallery = import.meta.env.DEV
 	? lazy(() => import("../dev/UiGallery"))
 	: null;
 
-function Fallback() {
-	return (
-		<div style={{ display: "grid", placeItems: "center", minHeight: "100vh" }}>
-			<Spinner size={20} />
-		</div>
-	);
-}
-
+/**
+ * Route map
+ *   /setup /login /reset /reset/:token /invite/:token   public (everything first needs setupDone)
+ *   /                                                   session → last or first workspace
+ *   /w/:ws                                              session → workspace home
+ *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
+ *   /w/:ws/settings/{members,teams}, /settings/profile  session
+ */
 export function AppRoutes() {
 	return (
-		<Suspense fallback={<Fallback />}>
+		<Suspense fallback={<ScreenLoading />}>
 			<Routes>
-				<Route path="/" element={<Home />} />
 				{UiGallery ? <Route path="/dev/ui" element={<UiGallery />} /> : null}
+				<Route element={<InstanceGate />}>
+					<Route path="/setup" element={<SetupPage />} />
+					<Route path="/login" element={<LoginPage />} />
+					<Route path="/reset" element={<ResetRequestPage />} />
+					<Route path="/reset/:token" element={<ResetConfirmPage />} />
+					<Route path="/invite/:token" element={<AcceptInvitePage />} />
+					<Route element={<RequireSession />}>
+						<Route element={<Shell />}>
+							<Route path="/" element={<RootRedirect />} />
+							<Route path="/w/:ws" element={<WorkspaceHome />} />
+							<Route element={<SettingsLayout />}>
+								<Route path="/w/:ws/settings" element={<SettingsIndex />} />
+								<Route
+									path="/w/:ws/settings/workspace"
+									element={
+										<AdminOnly>
+											<WorkspacePage />
+										</AdminOnly>
+									}
+								/>
+								<Route
+									path="/w/:ws/settings/members"
+									element={<MembersPage />}
+								/>
+								<Route path="/w/:ws/settings/teams" element={<TeamsPage />} />
+								<Route
+									path="/w/:ws/settings/invitations"
+									element={
+										<AdminOnly>
+											<InvitationsPage />
+										</AdminOnly>
+									}
+								/>
+								<Route path="/settings/profile" element={<ProfilePage />} />
+							</Route>
+							<Route path="*" element={<NotFound />} />
+						</Route>
+					</Route>
+				</Route>
 			</Routes>
 		</Suspense>
 	);
+}
+
+function SettingsIndex() {
+	return <Navigate to="members" replace />;
 }

@@ -1,0 +1,161 @@
+.page {
+	max-width: 960px;
+	margin: 0 auto;
+	padding: var(--space-7) var(--space-7) var(--space-8);
+}
+.title {
+	margin: 0 0 var(--space-4);
+	font-size: var(--text-xl);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	line-height: 1.25;
+}
+.tabs {
+	display: flex;
+	gap: var(--space-1);
+	margin-bottom: var(--space-6);
+	border-bottom: 1px solid var(--border);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar {
+	display: none;
+}
+.tab {
+	position: relative;
+	flex: none;
+	padding: var(--space-2) var(--space-3);
+	color: var(--text-2);
+	font-size: var(--text-base);
+	font-weight: 500;
+	text-decoration: none;
+	transition: color var(--duration) ease;
+}
+.tab:hover {
+	color: var(--text);
+}
+.tab[aria-current="page"] {
+	color: var(--text);
+}
+.tab[aria-current="page"]::after {
+	content: "";
+	position: absolute;
+	right: var(--space-3);
+	bottom: -1px;
+	left: var(--space-3);
+	height: 2px;
+	border-radius: 2px 2px 0 0;
+	background: var(--accent);
+}
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.formCard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	max-width: 480px;
+}
+.section + .section {
+	margin-top: var(--space-8);
+}
+.formActions {
+	display: flex;
+	gap: var(--space-2);
+}
+.inline {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.prefix {
+	color: var(--text-2);
+	font-size: var(--text-sm);
+	white-space: nowrap;
+}
+.roleSelect {
+	width: 132px;
+}
+.checkList {
+	display: flex;
+	flex-direction: column;
+	max-height: 260px;
+	overflow-y: auto;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+	padding: var(--space-1);
+}
+.avatars {
+	display: flex;
+	align-items: center;
+}
+.avatars > * + * {
+	margin-left: -6px;
+}
+.avatars > span[role="img"] {
+	box-shadow: 0 0 0 2px var(--bg);
+}
+.dialogBody {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.dialogBody p {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-2);
+}
+.readonlyValue {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--text-base);
+}
+.readonlyValue small {
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+@media (max-width: 899px) {
+	.page {
+		padding: var(--space-6) var(--space-5) var(--space-7);
+	}
+}
+@media (max-width: 639px) {
+	.page {
+		padding: var(--space-5) var(--space-4) var(--space-7);
+	}
+	.formCard {
+		max-width: none;
+	}
+	.tab {
+		padding: var(--space-2);
+	}
+}
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.legend {
+	padding: 0;
+	margin-bottom: 6px;
+	font-size: var(--text-sm);
+	font-weight: 500;
+}

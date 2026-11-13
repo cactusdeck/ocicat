@@ -1,9 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterAll, afterEach, beforeAll } from "vitest";
+import { server } from "../testing/server";
+
+// Any request a test did not mock is a bug in the test.
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+afterAll(() => server.close());
 
 afterEach(() => {
 	cleanup();
+	server.resetHandlers();
 	try {
 		localStorage.clear();
 	} catch {

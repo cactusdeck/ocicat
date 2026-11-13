@@ -1,0 +1,31 @@
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 36px;
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-1);
+	cursor: pointer;
+}
+.row:hover {
+	background: var(--surface);
+}
+.row[data-disabled] {
+	opacity: 0.6;
+	cursor: progress;
+}
+.box {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: var(--accent);
+	cursor: inherit;
+}
+.content {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	font-size: var(--text-sm);
+}

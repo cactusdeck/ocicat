@@ -1,0 +1,18 @@
+import type { MeDTO, Role, WorkspaceDTO } from "@cactusdeck/pulso-shared";
+import { createContext, useContext } from "react";
+
+export interface ShellValue {
+	me: MeDTO;
+	/** The workspace being looked at (null for a person who belongs to none). */
+	workspace: WorkspaceDTO | null;
+	role: Role | null;
+	isAdmin: boolean;
+}
+
+export const ShellContext = createContext<ShellValue | null>(null);
+
+export function useShell(): ShellValue {
+	const value = useContext(ShellContext);
+	if (!value) throw new Error("useShell must be used inside the app shell");
+	return value;
+}

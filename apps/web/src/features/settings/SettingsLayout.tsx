@@ -1,0 +1,39 @@
+import { NavLink, Outlet } from "react-router";
+import { useT } from "../../i18n";
+import { useShell } from "../shell/ShellContext";
+import styles from "./Settings.module.css";
+
+/** The frame of every settings page: the heading and a row of sections. */
+export default function SettingsLayout() {
+	const t = useT();
+	const { workspace, isAdmin } = useShell();
+	const base = workspace ? `/w/${workspace.slug}/settings` : null;
+	const tabs = [
+		...(base && isAdmin
+			? [{ to: `${base}/workspace`, label: t("settings.nav.workspace") }]
+			: []),
+		...(base
+			? [
+					{ to: `${base}/members`, label: t("settings.nav.members") },
+					{ to: `${base}/teams`, label: t("settings.nav.teams") },
+				]
+			: []),
+		...(base && isAdmin
+			? [{ to: `${base}/invitations`, label: t("settings.nav.invitations") }]
+			: []),
+		{ to: "/settings/profile", label: t("settings.nav.profile") },
+	];
+	return (
+		<div className={styles.page}>
+			<h1 className={styles.title}>{t("settings.title")}</h1>
+			<nav aria-label={t("settings.nav.label")} className={styles.tabs}>
+				{tabs.map((tab) => (
+					<NavLink key={tab.to} to={tab.to} className={styles.tab}>
+						{tab.label}
+					</NavLink>
+				))}
+			</nav>
+			<Outlet />
+		</div>
+	);
+}

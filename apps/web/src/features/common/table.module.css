@@ -1,0 +1,97 @@
+.wrap {
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+	background: var(--bg);
+}
+.table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+}
+.table th {
+	height: 36px;
+	padding: 0 var(--space-3);
+	border-bottom: 1px solid var(--border);
+	background: var(--surface);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-align: left;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+.table th:first-child {
+	border-top-left-radius: var(--radius-2);
+}
+.table th:last-child {
+	border-top-right-radius: var(--radius-2);
+}
+.table td {
+	height: 40px;
+	padding: 0 var(--space-3);
+	border-bottom: 1px solid var(--border);
+	vertical-align: middle;
+}
+.table tbody tr:last-child td {
+	border-bottom: 0;
+}
+.table tbody tr:hover {
+	background: var(--surface);
+}
+.actions {
+	width: 1%;
+	padding-left: 0;
+	text-align: right;
+	white-space: nowrap;
+}
+.muted {
+	color: var(--text-2);
+}
+.person {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.personText {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	column-gap: var(--space-2);
+	min-width: 0;
+}
+.personName {
+	font-weight: 500;
+}
+.personEmail {
+	color: var(--text-2);
+	overflow-wrap: anywhere;
+}
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+}
+.chip {
+	padding: 1px var(--space-2);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	white-space: nowrap;
+}
+@media (max-width: 720px) {
+	.hideSmall {
+		display: none;
+	}
+	.personText {
+		flex-direction: column;
+		row-gap: 0;
+		align-items: flex-start;
+	}
+	.table td,
+	.table th {
+		padding: 0 var(--space-2);
+	}
+}

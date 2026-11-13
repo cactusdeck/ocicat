@@ -11,6 +11,7 @@ export {
 } from "./Menu";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Spinner, type SpinnerProps } from "./Spinner";
+export { Tabs, type TabsProps } from "./Tabs";
 export {
 	type ToastInput,
 	ToastProvider,
@@ -18,3 +19,4 @@ export {
 	useToast,
 } from "./Toast";
 export { type MenuDialog, useMenuDialog } from "./useMenuDialog";
+export { Wordmark } from "./Wordmark";
