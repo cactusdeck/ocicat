@@ -74,19 +74,53 @@ export async function requestPasswordReset(
 	const url = await issueReset(ctx, user.id);
 	const { subject, text } = resetMessage(user.locale, user.name, url);
 	const html = `<p>${escapeHtml(text).replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>")}</p>`;
+	// Not awaited: response time must not reveal whether the account exists.
+	// Delivery failures are swallowed for the same reason.
 	try {
-		await ctx.mailer.send({ to: user.email, subject, text, html });
+		void Promise.resolve(
+			ctx.mailer.send({ to: user.email, subject, text, html }),
+		).catch(() => {});
 	} catch {
-		// Delivery failures must not reveal whether the account exists.
+		// A mailer that throws synchronously is treated like a failed delivery.
 	}
 }
+
+const onlyInstanceAdmins = () =>
+	new PulsoError(
+		"forbidden",
+		"Solo quien administra la instalación puede crear este enlace",
+	);
 
 export async function createPasswordResetLink(
 	ctx: Ctx,
 	actor: Actor,
 	userId: string,
 ): Promise<{ url: string }> {
-	await requireUser(ctx.db, actor);
+	const self = await requireUser(ctx.db, actor);
+
+	// Permission first, so existence of `userId` is not revealed to people who
+	// could never use this.
+	const isInstanceAdmin = await can(ctx, actor, "instance.manage", {
+		type: "instance",
+	});
+	const adminOf: string[] = [];
+	if (!isInstanceAdmin) {
+		const mine = await ctx.db
+			.select({ workspaceId: memberships.workspaceId })
+			.from(memberships)
+			.where(eq(memberships.userId, self.id));
+		for (const { workspaceId } of mine) {
+			if (
+				await can(ctx, actor, "member.manage", {
+					type: "workspace",
+					workspaceId,
+				})
+			)
+				adminOf.push(workspaceId);
+		}
+		if (adminOf.length === 0) throw onlyInstanceAdmins();
+	}
+
 	const [target] = await ctx.db
 		.select()
 		.from(users)
@@ -94,27 +128,28 @@ export async function createPasswordResetLink(
 		.limit(1);
 	if (!target)
 		throw new PulsoError("not_found", "No encontramos a esa persona");
+	if (target.id === self.id)
+		throw new PulsoError(
+			"validation",
+			"Para cambiar tu propia contraseña usa «Cambiar contraseña»",
+			{ field: "userId" },
+		);
 
-	let allowed = await can(ctx, actor, "instance.manage", { type: "instance" });
-	if (!allowed) {
-		const rows = await ctx.db
-			.select({ workspaceId: memberships.workspaceId })
+	if (!isInstanceAdmin) {
+		// A workspace admin may only reset people who live entirely inside
+		// workspaces they administer and who are not admins themselves.
+		const theirs = await ctx.db
+			.select({ workspaceId: memberships.workspaceId, role: memberships.role })
 			.from(memberships)
-			.where(eq(memberships.userId, userId));
-		for (const { workspaceId } of rows) {
-			if (
-				await can(ctx, actor, "member.manage", {
-					type: "workspace",
-					workspaceId,
-				})
-			) {
-				allowed = true;
-				break;
-			}
-		}
+			.where(eq(memberships.userId, target.id));
+		if (
+			target.isInstanceAdmin ||
+			theirs.length === 0 ||
+			theirs.some((m) => m.role === "admin" || !adminOf.includes(m.workspaceId))
+		)
+			throw onlyInstanceAdmins();
 	}
-	if (!allowed)
-		throw new PulsoError("forbidden", "No tienes permiso para hacer esto");
+
 	if (target.kind !== "person" || target.disabledAt !== null)
 		throw new PulsoError(
 			"validation",
@@ -122,7 +157,7 @@ export async function createPasswordResetLink(
 			{ field: "userId" },
 		);
 
-	return { url: await issueReset(ctx, userId) };
+	return { url: await issueReset(ctx, target.id) };
 }
 
 export async function confirmPasswordReset(
@@ -131,8 +166,21 @@ export async function confirmPasswordReset(
 ): Promise<void> {
 	const { token, password } = parseInput(ResetConfirmInput, input);
 	const tokenHash = await ctx.sha256(token);
-	const passwordHash = await ctx.hasher.hash(password);
 	const now = ctx.now();
+
+	// Cheap read first: don't spend a password hash on a dead token.
+	const [existing] = await ctx.db
+		.select({
+			usedAt: passwordResets.usedAt,
+			expiresAt: passwordResets.expiresAt,
+		})
+		.from(passwordResets)
+		.where(eq(passwordResets.tokenHash, tokenHash))
+		.limit(1);
+	if (!existing || existing.usedAt !== null || existing.expiresAt <= now)
+		throw expired();
+
+	const passwordHash = await ctx.hasher.hash(password);
 
 	await runTx(ctx, async (tx) => {
 		// Claiming the row (unused and unexpired) is atomic: only one caller wins.

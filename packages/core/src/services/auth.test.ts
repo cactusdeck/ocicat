@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { instanceSettings, sessions } from "../db/schema";
+import { instanceSettings, sessions, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import {
 	expectDefined,
@@ -9,7 +9,7 @@ import {
 	seedUser,
 	seedWorkspace,
 } from "../testing/fixtures";
-import { createTestCtx } from "../testing/harness";
+import { createTestCtx, type TestCtx } from "../testing/harness";
 import {
 	getMe,
 	login,
@@ -17,7 +17,8 @@ import {
 	resolveSession,
 	revokeUserSessions,
 } from "./auth";
-import { updateProfile } from "./users";
+import { confirmPasswordReset, requestPasswordReset } from "./passwordReset";
+import { changePassword, updateProfile } from "./users";
 
 const DAY = 86_400_000;
 
@@ -319,5 +320,105 @@ describe("write queue with a file-backed database", () => {
 		const results = await Promise.allSettled(calls);
 		expect(results.filter((r) => r.status === "rejected")).toEqual([]);
 		expect(await ctx.db.select().from(sessions)).toHaveLength(11);
+	});
+});
+
+describe("login races", () => {
+	/** Makes the first password check wait until `release()` is called. */
+	function gateVerify(ctx: TestCtx) {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		let entered: () => void = () => {};
+		const inVerify = new Promise<void>((r) => {
+			entered = r;
+		});
+		const verify = ctx.hasher.verify;
+		let first = true;
+		ctx.hasher.verify = async (pw, stored) => {
+			const ok = await verify(pw, stored);
+			if (first) {
+				first = false;
+				entered();
+				await gate;
+			}
+			return ok;
+		};
+		return { release, inVerify };
+	}
+
+	it("issues no session when a password reset commits during the check", async () => {
+		const ctx = await createTestCtx();
+		const { input, user } = await seedSetup(ctx);
+		const { release, inVerify } = gateVerify(ctx);
+		const attempt = login(
+			ctx,
+			{ email: input.email, password: input.password },
+			{},
+		);
+		const settled = attempt.then(
+			(r) => r,
+			(e) => e,
+		);
+		await inVerify;
+		await requestPasswordReset(ctx, { email: input.email });
+		const link = expectDefined(ctx.sent[0]).text.match(/\/reset\/(\S+)/);
+		await confirmPasswordReset(ctx, {
+			token: expectDefined(link)[1] as string,
+			password: "a brand new password",
+		});
+		release();
+		expect(await settled).toMatchObject({ code: "unauthenticated" });
+		expect(
+			await ctx.db.select().from(sessions).where(eq(sessions.userId, user.id)),
+		).toHaveLength(0);
+	});
+
+	it("issues no session when the password changes during the check", async () => {
+		const ctx = await createTestCtx();
+		const { input, sessionToken } = await seedSetup(ctx);
+		const me = expectDefined(await resolveSession(ctx, sessionToken));
+		const { release, inVerify } = gateVerify(ctx);
+		const settled = login(
+			ctx,
+			{ email: input.email, password: input.password },
+			{},
+		).then(
+			(r) => r,
+			(e) => e,
+		);
+		await inVerify;
+		await changePassword(ctx, me.actor, {
+			currentPassword: input.password,
+			newPassword: "a brand new password",
+		});
+		release();
+		expect(await settled).toMatchObject({ code: "unauthenticated" });
+		expect(await ctx.db.select().from(sessions)).toHaveLength(1);
+	});
+
+	it("issues no session when the user is disabled during the check", async () => {
+		const ctx = await createTestCtx();
+		const { input, user } = await seedSetup(ctx);
+		const { release, inVerify } = gateVerify(ctx);
+		const settled = login(
+			ctx,
+			{ email: input.email, password: input.password },
+			{},
+		).then(
+			(r) => r,
+			(e) => e,
+		);
+		await inVerify;
+		await ctx.db
+			.update(users)
+			.set({ disabledAt: ctx.now() })
+			.where(eq(users.id, user.id));
+		release();
+		expect(await settled).toMatchObject({ code: "unauthenticated" });
+		expect(
+			await ctx.db.select().from(sessions).where(eq(sessions.userId, user.id)),
+		).toHaveLength(1);
 	});
 });

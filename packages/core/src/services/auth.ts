@@ -45,13 +45,14 @@ export async function createSession(
 }
 
 // A real hash from the configured hasher, so verification costs the same
-// whether or not the account exists. Computed once per context.
-const dummyHashes = new WeakMap<Ctx, Promise<string>>();
+// whether or not the account exists. Computed once per hasher, so per-request
+// copies of the ctx share it.
+const dummyHashes = new WeakMap<object, Promise<string>>();
 function dummyHash(ctx: Ctx): Promise<string> {
-	let p = dummyHashes.get(ctx);
+	let p = dummyHashes.get(ctx.hasher);
 	if (!p) {
 		p = ctx.hasher.hash(ctx.randomToken());
-		dummyHashes.set(ctx, p);
+		dummyHashes.set(ctx.hasher, p);
 	}
 	return p;
 }
@@ -75,9 +76,26 @@ export async function login(
 	if (!eligible || !ok) throw badCredentials();
 
 	const userId = row.id;
-	const sessionToken = await runTx(ctx, (tx) =>
-		createSession(ctx, tx, userId, meta.userAgent),
-	);
+	const verifiedHash = row.passwordHash;
+	const sessionToken = await runTx(ctx, async (tx) => {
+		// The password was checked outside the transaction; a reset, a password
+		// change or a disable may have committed since. Re-check before issuing.
+		const [current] = await tx
+			.select({
+				passwordHash: users.passwordHash,
+				disabledAt: users.disabledAt,
+			})
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1);
+		if (
+			!current ||
+			current.passwordHash !== verifiedHash ||
+			current.disabledAt !== null
+		)
+			throw badCredentials();
+		return createSession(ctx, tx, userId, meta.userAgent);
+	});
 	return { user: toUserDTO(row), sessionToken };
 }
 

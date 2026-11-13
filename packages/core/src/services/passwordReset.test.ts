@@ -78,6 +78,27 @@ describe("requestPasswordReset", () => {
 		).resolves.toBeUndefined();
 	});
 
+	it("resolves even if the mailer never answers or throws synchronously", async () => {
+		const hanging = await createTestCtx({
+			mailer: { send: () => new Promise(() => {}) },
+		});
+		await seedUser(hanging, { email: "a@x.com" });
+		await expect(
+			requestPasswordReset(hanging, { email: "a@x.com" }),
+		).resolves.toBeUndefined();
+		const throwing = await createTestCtx({
+			mailer: {
+				send: () => {
+					throw new Error("sync");
+				},
+			},
+		});
+		await seedUser(throwing, { email: "a@x.com" });
+		await expect(
+			requestPasswordReset(throwing, { email: "a@x.com" }),
+		).resolves.toBeUndefined();
+	});
+
 	it("still rejects invalid input", async () => {
 		const ctx = await createTestCtx();
 		await expect(
@@ -148,9 +169,25 @@ describe("confirmPasswordReset", () => {
 });
 
 describe("createPasswordResetLink", () => {
+	const web = (id: string) =>
+		({ kind: "user", userId: id, via: "web" }) as const;
+
+	async function world() {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const other = await seedWorkspace(ctx);
+		const wsAdmin = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: wsAdmin.id,
+			role: "admin",
+		});
+		return { ctx, ws, other, wsAdmin };
+	}
+
 	it("lets an instance admin generate a working link", async () => {
 		const ctx = await createTestCtx();
-		const { user: admin, sessionToken } = await seedSetup(ctx);
+		const { sessionToken } = await seedSetup(ctx);
 		const target = await seedUser(ctx, {
 			email: "t@x.com",
 			passwordHash: "test-hash:oldoldoldold",
@@ -160,57 +197,94 @@ describe("createPasswordResetLink", () => {
 		expect(url).toMatch(/^https:\/\/pulso\.test\/reset\/.+/);
 		await confirmPasswordReset(ctx, { token: tokenFrom(url), password: PW });
 		await login(ctx, { email: "t@x.com", password: PW }, {});
-		expect(admin.id).not.toBe(target.id);
 	});
 
-	it("lets a workspace admin do it only for members of their workspace", async () => {
+	it("lets an instance admin reset another instance admin", async () => {
 		const ctx = await createTestCtx();
-		const ws = await seedWorkspace(ctx);
-		const other = await seedWorkspace(ctx);
-		const wsAdmin = await seedUser(ctx);
-		const inside = await seedUser(ctx);
-		const outside = await seedUser(ctx);
+		const { sessionToken } = await seedSetup(ctx);
+		const other = await seedUser(ctx, { isInstanceAdmin: true });
+		const me = expectDefined(await resolveSession(ctx, sessionToken));
+		await expect(
+			createPasswordResetLink(ctx, me.actor, other.id),
+		).resolves.toHaveProperty("url");
+	});
+
+	it("lets a workspace admin reset a plain member or guest living only in their workspaces", async () => {
+		const { ctx, ws, wsAdmin } = await world();
+		const member = await seedUser(ctx);
+		const guest = await seedUser(ctx);
+		await seedMembership(ctx, { workspaceId: ws.id, userId: member.id });
 		await seedMembership(ctx, {
 			workspaceId: ws.id,
-			userId: wsAdmin.id,
+			userId: guest.id,
+			role: "guest",
+		});
+		for (const t of [member, guest])
+			await expect(
+				createPasswordResetLink(ctx, web(wsAdmin.id), t.id),
+			).resolves.toHaveProperty("url");
+	});
+
+	it("forbids a workspace admin from resetting instance admins, multi-workspace people, fellow admins and the unaffiliated", async () => {
+		const { ctx, ws, other, wsAdmin } = await world();
+		const instanceAdmin = await seedUser(ctx, { isInstanceAdmin: true });
+		await seedMembership(ctx, { workspaceId: ws.id, userId: instanceAdmin.id });
+		const traveller = await seedUser(ctx);
+		await seedMembership(ctx, { workspaceId: ws.id, userId: traveller.id });
+		await seedMembership(ctx, { workspaceId: other.id, userId: traveller.id });
+		const fellow = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: fellow.id,
 			role: "admin",
 		});
-		await seedMembership(ctx, { workspaceId: ws.id, userId: inside.id });
-		await seedMembership(ctx, { workspaceId: other.id, userId: outside.id });
-		const actor = { kind: "user", userId: wsAdmin.id, via: "web" } as const;
+		const loner = await seedUser(ctx);
+		for (const t of [instanceAdmin, traveller, fellow, loner]) {
+			await expect(
+				createPasswordResetLink(ctx, web(wsAdmin.id), t.id),
+			).rejects.toMatchObject({
+				code: "forbidden",
+				message: "Solo quien administra la instalación puede crear este enlace",
+			});
+		}
+		expect(await ctx.db.select().from(passwordResets)).toHaveLength(0);
+	});
+
+	it("rejects resetting yourself", async () => {
+		const { ctx, wsAdmin } = await world();
 		await expect(
-			createPasswordResetLink(ctx, actor, inside.id),
-		).resolves.toHaveProperty("url");
-		await expect(
-			createPasswordResetLink(ctx, actor, outside.id),
+			createPasswordResetLink(ctx, web(wsAdmin.id), wsAdmin.id),
 		).rejects.toMatchObject({
-			code: "forbidden",
+			code: "validation",
+			details: { field: "userId" },
 		});
 	});
 
-	it("rejects plain members, unknown users and agents", async () => {
+	it("answers forbidden, not not_found, to actors who administer nothing", async () => {
 		const ctx = await createTestCtx();
 		const ws = await seedWorkspace(ctx);
 		const member = await seedUser(ctx);
-		const peer = await seedUser(ctx);
-		const bot = await seedUser(ctx, { kind: "agent", email: null });
 		await seedMembership(ctx, { workspaceId: ws.id, userId: member.id });
-		await seedMembership(ctx, { workspaceId: ws.id, userId: peer.id });
-		const actor = { kind: "user", userId: member.id, via: "web" } as const;
+		for (const id of ["ghost", member.id]) {
+			await expect(
+				createPasswordResetLink(ctx, web(member.id), id),
+			).rejects.toMatchObject({
+				code: "forbidden",
+			});
+		}
+	});
+
+	it("reports unknown users to admins and rejects agents", async () => {
+		const { ctx, ws, wsAdmin } = await world();
 		await expect(
-			createPasswordResetLink(ctx, actor, peer.id),
-		).rejects.toMatchObject({
-			code: "forbidden",
-		});
-		await expect(
-			createPasswordResetLink(ctx, actor, "ghost"),
+			createPasswordResetLink(ctx, web(wsAdmin.id), "ghost"),
 		).rejects.toMatchObject({
 			code: "not_found",
 		});
-		const { sessionToken } = await seedSetup(ctx);
-		const admin = expectDefined(await resolveSession(ctx, sessionToken));
+		const bot = await seedUser(ctx, { kind: "agent", email: null });
+		await seedMembership(ctx, { workspaceId: ws.id, userId: bot.id });
 		await expect(
-			createPasswordResetLink(ctx, admin.actor, bot.id),
+			createPasswordResetLink(ctx, web(wsAdmin.id), bot.id),
 		).rejects.toMatchObject({
 			code: "validation",
 		});
