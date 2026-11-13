@@ -15,24 +15,33 @@ export async function readBytes(
 	c: Context,
 	maxBytes: number,
 ): Promise<Uint8Array> {
-	const declared = Number(c.req.header("content-length"));
-	if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
+	const header = c.req.header("content-length");
+	const declared = header === undefined ? Number.NaN : Number(header);
+	const known = Number.isInteger(declared) && declared >= 0;
+	if (known && declared > maxBytes) throw tooLarge();
 
+	const reader = c.req.raw.body?.getReader();
+	if (!reader) return new Uint8Array(0);
+	// Known length: fill one preallocated buffer. Otherwise gather the chunks
+	// and join them once. Either way the bytes are copied a single time.
+	const fixed = known ? new Uint8Array(declared) : null;
 	const chunks: Uint8Array[] = [];
 	let total = 0;
-	const reader = c.req.raw.body?.getReader();
-	if (reader) {
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			total += value.byteLength;
-			if (total > maxBytes) {
-				await reader.cancel().catch(() => {});
-				throw tooLarge();
-			}
-			chunks.push(value);
+	const limit = known ? declared : maxBytes;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > limit) {
+			await reader.cancel().catch(() => {});
+			throw tooLarge();
 		}
+		if (fixed) fixed.set(value, total - value.byteLength);
+		else chunks.push(value);
 	}
+	if (fixed)
+		return total === fixed.byteLength ? fixed : fixed.subarray(0, total);
+	if (chunks.length === 1 && chunks[0]) return chunks[0];
 	const bytes = new Uint8Array(total);
 	let offset = 0;
 	for (const chunk of chunks) {

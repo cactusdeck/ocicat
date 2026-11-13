@@ -77,6 +77,8 @@ export interface Ctx {
 	/** `null` when the instance has no mail configured. */
 	mailer: Mailer | null;
 	files: FileStore;
+	/** One-line operational warnings (never user-facing). */
+	log: { warn(message: string): void };
 	policies: Policy[];
 	publicUrl: string;
 	version: string;

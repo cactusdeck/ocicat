@@ -1,5 +1,6 @@
 import {
 	addAttachment,
+	assertCanAttach,
 	deleteAttachment,
 	getAttachmentContent,
 } from "@cactusdeck/pulso-core";
@@ -11,6 +12,7 @@ import {
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readBytes } from "../body";
+import { errorBody } from "../errors";
 import { type AppEnv, requireActor } from "../session";
 
 const PLAIN_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -32,13 +34,39 @@ const encodeFilename = (name: string) =>
 const isInline = (type: string) =>
 	(INLINE_IMAGE_TYPES as readonly string[]).includes(type);
 
-export function attachmentRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
+/** Uploads whose bodies may be in memory at once, for the whole process. */
+const MAX_CONCURRENT_UPLOADS = 4;
+
+/** ASCII-only stand-in for old clients that ignore `filename*`. */
+const asciiFallback = (name: string) =>
+	name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
+
+export function attachmentRoutes({ ctx, limits }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
+	let reading = 0;
 
 	routes.post("/tasks/:id/attachments", async (c) => {
 		const actor = requireActor(c.var.actor);
 		const taskId = plainId(c.req.param("id"), "esa tarea");
-		const data = await readBytes(c, ATTACHMENT_MAX_BYTES);
+		// Access first: nothing is read for someone who cannot write here.
+		await assertCanAttach(ctx, actor, taskId);
+		if (reading >= MAX_CONCURRENT_UPLOADS)
+			return c.json(
+				errorBody(
+					"rate_limited",
+					"Hay demasiadas subidas en curso. Inténtalo de nuevo en unos segundos.",
+				),
+				429,
+				{ "Retry-After": "2" },
+			);
+		if (actor.kind === "user") limits.upload.hit(actor.userId);
+		reading++;
+		let data: Uint8Array;
+		try {
+			data = await readBytes(c, ATTACHMENT_MAX_BYTES);
+		} finally {
+			reading--;
+		}
 		const attachment = await addAttachment(
 			ctx,
 			actor,
@@ -65,7 +93,8 @@ export function attachmentRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 				? attachment.contentType
 				: "application/octet-stream",
 			"Content-Length": String(data.byteLength),
-			"Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeFilename(attachment.name)}`,
+			"Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${asciiFallback(attachment.name)}"; filename*=UTF-8''${encodeFilename(attachment.name)}`,
+			"Cross-Origin-Resource-Policy": "same-origin",
 			"Content-Security-Policy": "sandbox; default-src 'none'",
 		});
 	});

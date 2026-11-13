@@ -30,6 +30,7 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		hasher: scryptHasher,
 		mailer: config.smtp ? createMailer(config.smtp) : null,
 		files: createDiskFileStore(join(config.dataDir, "files")),
+		log: { warn: (message) => console.warn(`[pulso] ${message}`) },
 		policies: [],
 		publicUrl: config.publicUrl,
 		version: readVersion(),

@@ -14,6 +14,8 @@ export type Limits = {
 	passwordChange: RateLimiter;
 	/** Google/GitHub sign-in start and callback, per IP. */
 	oauth: RateLimiter;
+	/** Attachment uploads per user id. */
+	upload: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -27,5 +29,10 @@ export function createLimits(now?: () => number): Limits {
 		setup: make(10),
 		passwordChange: make(5),
 		oauth: make(30),
+		upload: createRateLimiter({
+			limit: 60,
+			windowMs: 60 * 60 * 1000,
+			...(now ? { now } : {}),
+		}),
 	};
 }

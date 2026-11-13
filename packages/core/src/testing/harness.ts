@@ -18,6 +18,8 @@ export type TestCtx = Ctx & {
 	sent: Parameters<Mailer["send"]>[0][];
 	/** What the default in-memory file store holds, by key. */
 	storedFiles: Map<string, Uint8Array>;
+	/** Every warning passed to the default test logger. */
+	warnings: string[];
 };
 
 /** Fixed instant the test clock starts at: 2026-01-01T00:00:00Z. */
@@ -71,6 +73,7 @@ export async function createTestCtx(
 
 	let clock = TEST_EPOCH;
 	const sent: TestCtx["sent"] = [];
+	const warnings: string[] = [];
 	const storedFiles = new Map<string, Uint8Array>();
 	const files: FileStore = {
 		put: async (key, data) => {
@@ -107,12 +110,14 @@ export async function createTestCtx(
 			},
 		},
 		files,
+		log: { warn: (message) => warnings.push(message) },
 		policies: [],
 		publicUrl: "https://pulso.test",
 		version: "0.0.0-test",
 		providers: { google: false, github: false },
 		sent,
 		storedFiles,
+		warnings,
 		close,
 		...overrides,
 	};

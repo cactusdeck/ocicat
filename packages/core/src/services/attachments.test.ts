@@ -1,4 +1,8 @@
-import { ATTACHMENT_MAX_BYTES, attachmentUrl } from "@cactusdeck/pulso-shared";
+import {
+	ATTACHMENT_MAX_BYTES,
+	ATTACHMENTS_MAX_PER_TASK,
+	attachmentUrl,
+} from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { attachments, projectMembers, taskEvents } from "../db/schema";
@@ -6,6 +10,7 @@ import { seedMembership, seedTask, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import {
 	addAttachment,
+	assertCanAttach,
 	deleteAttachment,
 	getAttachmentContent,
 } from "./attachments";
@@ -30,6 +35,7 @@ async function setup(opts: { visibility?: "workspace" | "restricted" } = {}) {
 	return { ...s, task, guest };
 }
 
+const ascii = (s: string) => Array.from(new TextEncoder().encode(s));
 const bytes = (...n: number[]) => new Uint8Array(n);
 const TEXT = { name: "a.txt", contentType: "text/plain" };
 
@@ -112,6 +118,17 @@ describe("addAttachment", () => {
 		expect((await make("../../etc/pa\\ss\u0000wd\n", "text/plain")).name).toBe(
 			"....etcpasswd",
 		);
+		expect((await make("photo\u202egpj.exe", "text/plain")).name).toBe(
+			"photogpj.exe",
+		);
+		expect(
+			(
+				await make(
+					"a\u200e\u200f\u202a\u202b\u202c\u202d\u2066\u2067\u2068\u2069b",
+					"text/plain",
+				)
+			).name,
+		).toBe("ab");
 		expect((await make("   ", "text/plain")).name).toBe("archivo");
 		expect((await make("x".repeat(400), "text/plain")).name).toHaveLength(255);
 	});
@@ -145,6 +162,8 @@ describe("addAttachment", () => {
 			addAttachment(ctx, as(ana.id), task.id, TEXT, bytes(1)),
 		);
 		expect(err?.code).toBe("not_found");
+		expect(ctx.warnings).toHaveLength(1);
+		expect(ctx.warnings[0]).toMatch(/disk gone/);
 	});
 });
 
@@ -218,5 +237,120 @@ describe("deleteAttachment", () => {
 			(await rejection(deleteAttachment(ctx, as(stranger.id), a.id)))?.code,
 		).toBe("not_found");
 		expect(ctx.storedFiles.size).toBe(1);
+	});
+});
+
+describe("image types are decided by the bytes", () => {
+	const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0];
+	const JPEG = [0xff, 0xd8, 0xff, 0xe0, 0];
+	const GIF = [...ascii("GIF89a"), 0];
+	const GIF87 = [...ascii("GIF87a"), 0];
+	const WEBP = [...ascii("RIFF"), 1, 0, 0, 0, ...ascii("WEBPVP8 ")];
+	const html = Array.from(
+		new TextEncoder().encode("<script>alert(1)</script>"),
+	);
+	const svg = Array.from(new TextEncoder().encode("<svg onload=alert(1)/>"));
+
+	it.each([
+		["image/png", PNG],
+		["image/jpeg", JPEG],
+		["image/gif", GIF],
+		["image/gif", GIF87],
+		["image/webp", WEBP],
+	])("keeps %s when the bytes match", async (type, data) => {
+		const { ctx, ana, task } = await setup();
+		const a = await addAttachment(
+			ctx,
+			as(ana.id),
+			task.id,
+			{ name: "x", contentType: type },
+			new Uint8Array(data),
+		);
+		expect(a.contentType).toBe(type);
+	});
+
+	it.each([
+		["image/png", html],
+		["image/png", svg],
+		["image/jpeg", PNG],
+		["image/webp", [...ascii("RIFF"), 1, 0, 0, 0, ...ascii("WAVEfmt ")]],
+		["image/png", [0x89, 0x50]],
+	])(
+		"stores %s as octet-stream when the bytes do not match",
+		async (type, data) => {
+			const { ctx, ana, task } = await setup();
+			const a = await addAttachment(
+				ctx,
+				as(ana.id),
+				task.id,
+				{ name: "x", contentType: type },
+				new Uint8Array(data),
+			);
+			expect(a.contentType).toBe("application/octet-stream");
+		},
+	);
+
+	it("never upgrades a real PNG sent as octet-stream", async () => {
+		const { ctx, ana, task } = await setup();
+		const a = await addAttachment(
+			ctx,
+			as(ana.id),
+			task.id,
+			{ name: "x.png", contentType: "application/octet-stream" },
+			new Uint8Array(PNG),
+		);
+		expect(a.contentType).toBe("application/octet-stream");
+	});
+});
+
+describe("attachment quota and access pre-check", () => {
+	it("allows ATTACHMENTS_MAX_PER_TASK and refuses the next with details.limit", async () => {
+		const { ctx, ana, task } = await setup();
+		const now = ctx.now();
+		await ctx.db.insert(attachments).values(
+			Array.from({ length: ATTACHMENTS_MAX_PER_TASK }, (_, i) => ({
+				id: `a${i}`,
+				taskId: task.id,
+				uploadedBy: ana.id,
+				name: "x",
+				contentType: "text/plain",
+				size: 1,
+				storageKey: `k${i}`,
+				createdAt: now,
+			})),
+		);
+		const err = await rejection(
+			addAttachment(ctx, as(ana.id), task.id, TEXT, bytes(1)),
+		);
+		expect(err).toMatchObject({
+			code: "validation",
+			details: { limit: ATTACHMENTS_MAX_PER_TASK },
+		});
+		expect(ctx.storedFiles.size).toBe(0);
+		await deleteAttachment(ctx, as(ana.id), "a0");
+		await addAttachment(ctx, as(ana.id), task.id, TEXT, bytes(1));
+	});
+
+	it("assertCanAttach: ok for a writer, forbidden for a guest, not_found for an outsider", async () => {
+		const { ctx, ana, guest, task } = await setup();
+		await assertCanAttach(ctx, as(ana.id), task.id);
+		expect(
+			(await rejection(assertCanAttach(ctx, as(guest.id), task.id)))?.code,
+		).toBe("forbidden");
+		const stranger = await seedUser(ctx, { name: "Zoe" });
+		expect(
+			(await rejection(assertCanAttach(ctx, as(stranger.id), task.id)))?.code,
+		).toBe("not_found");
+	});
+
+	it("warns when removing the file after a delete fails", async () => {
+		const { ctx, ana, task } = await setup();
+		const a = await addAttachment(ctx, as(ana.id), task.id, TEXT, bytes(1));
+		ctx.files.delete = async () => {
+			throw new Error("disk gone");
+		};
+		await deleteAttachment(ctx, as(ana.id), a.id);
+		expect(ctx.warnings).toHaveLength(1);
+		expect(ctx.warnings[0]).toMatch(/disk gone/);
 	});
 });

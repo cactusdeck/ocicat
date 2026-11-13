@@ -1,46 +1,38 @@
-import { createProject, createTask } from "@cactusdeck/pulso-core";
-import { ATTACHMENT_MAX_BYTES } from "@cactusdeck/pulso-shared";
-import { describe, expect, it } from "vitest";
-import { makeTestApp, SETUP_BODY, type TestClient } from "../../testing/client";
+import {
+	createTask,
+	setProjectAccess,
+	setProjectArchived,
+} from "@cactusdeck/pulso-core";
+import {
+	ATTACHMENT_MAX_BYTES,
+	ATTACHMENTS_MAX_PER_TASK,
+} from "@cactusdeck/pulso-shared";
+import { describe, expect, it, vi } from "vitest";
+import type { TestClient } from "../../testing/client";
+import { bootWork } from "../../testing/work";
+import { readBytes } from "../body";
+
+vi.mock("../body", async (importOriginal) => {
+	const original = await importOriginal<typeof import("../body")>();
+	return { ...original, readBytes: vi.fn(original.readBytes) };
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+
+type ErrBody = {
+	size: number;
+	error: { code: string; details: { limit: number } };
+};
 
 type Booted = Awaited<ReturnType<typeof boot>>;
 
 async function boot() {
-	const t = await makeTestApp();
-	const ana = t.client();
-	const setup = await ana.post<{
-		user: { id: string };
-		workspace: { id: string; slug: string };
-	}>("/setup", SETUP_BODY);
-	const ws = setup.body.workspace;
-	const admin = {
-		kind: "user",
-		userId: setup.body.user.id,
-		via: "web",
-	} as const;
-	const bea = await t.addMember({
-		workspace: ws.id,
-		inviterId: setup.body.user.id,
-		email: "bea@example.com",
-	});
-	const open = await createProject(t.ctx, admin, ws.id, {
-		name: "Abierto",
-		key: "OPN",
-	});
-	const secret = await createProject(t.ctx, admin, ws.id, {
-		name: "Secreto",
-		key: "SEC",
-		visibility: "restricted",
-	});
-	const task = await createTask(t.ctx, admin, {
-		projectId: open.id,
+	const w = await bootWork();
+	const task = await createTask(w.t.ctx, w.admin, {
+		projectId: w.open.id,
 		title: "Abierta",
 	});
-	const secretTask = await createTask(t.ctx, admin, {
-		projectId: secret.id,
-		title: "Secreta",
-	});
-	return { t, ana, bea, task, secretTask };
+	return { ...w, task };
 }
 
 type Sent = { status: number; headers: Headers; bytes: Uint8Array };
@@ -105,7 +97,7 @@ const apiPath = (url: string) => url.replace("/api/v1", "");
 describe("attachment routes", () => {
 	it("uploads (201) and serves a PNG inline with the same bytes", async () => {
 		const b = await boot();
-		const png = new Uint8Array([0x89, 0x50, 0x4e]);
+		const png = PNG;
 		const { res, dto } = await upload(
 			b,
 			b.ana,
@@ -117,7 +109,7 @@ describe("attachment routes", () => {
 		expect(res.status).toBe(201);
 		expect(dto).toMatchObject({
 			name: "a.png",
-			size: 3,
+			size: PNG.length,
 			contentType: "image/png",
 		});
 		const got = await raw(b, b.ana, "GET", apiPath(dto.url));
@@ -129,6 +121,7 @@ describe("attachment routes", () => {
 			"sandbox; default-src 'none'",
 		);
 		expect(got.headers.get("x-content-type-options")).toBe("nosniff");
+		expect(got.headers.get("cross-origin-resource-policy")).toBe("same-origin");
 	});
 
 	it.each([
@@ -165,7 +158,7 @@ describe("attachment routes", () => {
 		);
 		const got = await raw(b, b.ana, "GET", apiPath(dto.url));
 		expect(got.headers.get("content-disposition")).toBe(
-			"attachment; filename*=UTF-8''informe%20final%20%C3%B1.pdf",
+			"attachment; filename=\"informe final _.pdf\"; filename*=UTF-8''informe%20final%20%C3%B1.pdf",
 		);
 	});
 
@@ -181,7 +174,7 @@ describe("attachment routes", () => {
 		);
 		const got = await raw(b, b.ana, "GET", apiPath(dto.url));
 		expect(got.headers.get("content-disposition")).toBe(
-			"attachment; filename*=UTF-8''a%27b%28c%29%2A%22%3BX-Evil%3A%201.txt",
+			"attachment; filename=\"a'b(c)*_;X-Evil: 1.txt\"; filename*=UTF-8''a%27b%28c%29%2A%22%3BX-Evil%3A%201.txt",
 		);
 		expect(got.headers.get("x-evil")).toBeNull();
 	});
@@ -369,4 +362,227 @@ describe("attachment routes", () => {
 			expect(touched).toBe(0);
 		},
 	);
+});
+
+describe("attachment upload resources", () => {
+	const streamBody = (opts: { onPull?: () => void } = {}) => {
+		let ctl: ReadableStreamDefaultController<Uint8Array> | undefined;
+		const stream = new ReadableStream<Uint8Array>(
+			{
+				start(c) {
+					ctl = c;
+				},
+				pull() {
+					opts.onPull?.();
+				},
+			},
+			{ highWaterMark: 0 },
+		);
+		return {
+			stream,
+			finish: (n = 1) => {
+				ctl?.enqueue(new Uint8Array(n).fill(7));
+				ctl?.close();
+			},
+			fail: () => ctl?.error(new Error("client went away")),
+		};
+	};
+
+	const post = (
+		b: Booted,
+		client: TestClient,
+		taskId: string,
+		body: ReadableStream | Uint8Array,
+		headers: Record<string, string> = {},
+	) => {
+		const cookie = [...client.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+		return b.t.app.request(
+			`/api/v1/tasks/${taskId}/attachments?name=a.bin`,
+			{
+				method: "POST",
+				headers: { origin: "https://pulso.test", cookie, ...headers },
+				body,
+				duplex: "half",
+			} as RequestInit,
+			{ incoming: { socket: { remoteAddress: "203.0.113.1" } } },
+		);
+	};
+
+	const until = async (cond: () => boolean) => {
+		for (let i = 0; i < 200 && !cond(); i++)
+			await new Promise((r) => setTimeout(r, 5));
+		expect(cond()).toBe(true);
+	};
+
+	it("checks access before reading: an outsider's body is never read", async () => {
+		const b = await boot();
+		vi.mocked(readBytes).mockClear();
+		let pulls = 0;
+		const body = streamBody({ onPull: () => pulls++ });
+		const res = await post(b, b.bea.client, b.secretTask.id, body.stream);
+		expect(res.status).toBe(404);
+		expect(readBytes).not.toHaveBeenCalled();
+		expect(pulls).toBe(0);
+	});
+
+	it("answers 413 from a large Content-Length without pulling a byte", async () => {
+		const b = await boot();
+		let pulls = 0;
+		const body = streamBody({ onPull: () => pulls++ });
+		const res = await post(b, b.ana, b.task.id, body.stream, {
+			"content-length": String(ATTACHMENT_MAX_BYTES + 1),
+		});
+		expect(res.status).toBe(413);
+		expect(pulls).toBe(0);
+	});
+
+	it("answers 413 when the stream is longer than its Content-Length", async () => {
+		const b = await boot();
+		const res = await post(b, b.ana, b.task.id, new Uint8Array(10), {
+			"content-length": "5",
+		});
+		expect(res.status).toBe(413);
+		expect(b.t.ctx.storedFiles.size).toBe(0);
+	});
+
+	it("stores exactly the bytes when Content-Length is shorter than declared", async () => {
+		const b = await boot();
+		const res = await post(b, b.ana, b.task.id, new Uint8Array(3).fill(1), {
+			"content-length": "10",
+		});
+		expect(res.status).toBe(201);
+		expect(((await res.json()) as ErrBody).size).toBe(3);
+	});
+
+	it("lets 4 uploads be read at once, answers 429 to the 5th, and frees the slots", async () => {
+		const b = await boot();
+		let pulls = 0;
+		const bodies = Array.from({ length: 4 }, () =>
+			streamBody({ onPull: () => pulls++ }),
+		);
+		const running = bodies.map((x) => post(b, b.ana, b.task.id, x.stream));
+		await until(() => pulls >= 4);
+		const fifth = await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(fifth.status).toBe(429);
+		expect(fifth.headers.get("retry-after")).toBe("2");
+		expect(((await fifth.json()) as ErrBody).error.code).toBe("rate_limited");
+		for (const x of bodies) x.finish();
+		expect((await Promise.all(running)).map((r) => r.status)).toEqual([
+			201, 201, 201, 201,
+		]);
+		const later = await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(later.status).toBe(201);
+	});
+
+	it("frees the slot after a failed or aborted upload", async () => {
+		const b = await boot();
+		let pulls = 0;
+		const bodies = Array.from({ length: 4 }, () =>
+			streamBody({ onPull: () => pulls++ }),
+		);
+		const running = bodies.map((x) =>
+			Promise.resolve(post(b, b.ana, b.task.id, x.stream)).catch(() => null),
+		);
+		await until(() => pulls >= 4);
+		for (const x of bodies) x.fail();
+		await Promise.all(running);
+		for (let i = 0; i < 5; i++) {
+			const big = await post(
+				b,
+				b.ana,
+				b.task.id,
+				new Uint8Array(ATTACHMENT_MAX_BYTES + 1),
+			);
+			expect(big.status).toBe(413);
+		}
+		const ok = await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(ok.status).toBe(201);
+	});
+
+	it("answers 429 from the 61st upload of the hour per person", async () => {
+		const b = await boot();
+		const other = await createTask(b.t.ctx, b.admin, {
+			projectId: b.open.id,
+			title: "Otra",
+		});
+		const statuses: number[] = [];
+		for (let i = 0; i < 61; i++) {
+			const res = await post(
+				b,
+				b.ana,
+				i % 2 ? b.task.id : other.id,
+				new Uint8Array([1]),
+			);
+			statuses.push(res.status);
+		}
+		expect(statuses.slice(0, 60).every((s) => s === 201)).toBe(true);
+		expect(statuses[60]).toBe(429);
+		// Another person is not affected; time passing frees the window.
+		const bea = await post(b, b.bea.client, b.task.id, new Uint8Array([1]));
+		expect(bea.status).toBe(201);
+		b.t.clock.now += 61 * 60 * 1000;
+		expect((await post(b, b.ana, b.task.id, new Uint8Array([1]))).status).toBe(
+			201,
+		);
+	});
+
+	it("answers 422 with details.limit for the 51st attachment of a task", async () => {
+		const b = await boot();
+		const clearLimit = () => {
+			b.t.clock.now += 61 * 60 * 1000;
+		};
+		for (let i = 0; i < ATTACHMENTS_MAX_PER_TASK; i++) {
+			if (i === 40) clearLimit();
+			expect(
+				(await post(b, b.ana, b.task.id, new Uint8Array([1]))).status,
+			).toBe(201);
+		}
+		const res = await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(res.status).toBe(422);
+		expect(((await res.json()) as ErrBody).error.details.limit).toBe(
+			ATTACHMENTS_MAX_PER_TASK,
+		);
+		expect(b.t.ctx.storedFiles.size).toBe(ATTACHMENTS_MAX_PER_TASK);
+	});
+
+	it("serves HTML or SVG claimed as image/png as a download", async () => {
+		const b = await boot();
+		for (const body of [
+			"<script>alert(1)</script>",
+			"<svg onload=alert(1)/>",
+		]) {
+			const { dto } = await upload(
+				b,
+				b.ana,
+				b.task.id,
+				"x.png",
+				"image/png",
+				new TextEncoder().encode(body),
+			);
+			expect(dto.contentType).toBe("application/octet-stream");
+			const got = await raw(b, b.ana, "GET", apiPath(dto.url));
+			expect(got.headers.get("content-type")).toBe("application/octet-stream");
+			expect(got.headers.get("content-disposition")).toMatch(/^attachment/);
+		}
+	});
+
+	it("answers 409 for an upload to an archived project", async () => {
+		const b = await boot();
+		await setProjectArchived(b.t.ctx, b.admin, b.open.id, true);
+		const res = await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(res.status).toBe(409);
+		expect(b.t.ctx.storedFiles.size).toBe(0);
+	});
+
+	it("answers 403 to a guest with a grant, who may read but not write", async () => {
+		const b = await boot();
+		await setProjectAccess(b.t.ctx, b.admin, b.open.id, {
+			visibility: "workspace",
+			teamIds: [],
+			memberIds: [b.gus.user.id],
+		});
+		const res = await post(b, b.gus.client, b.task.id, new Uint8Array([1]));
+		expect(res.status).toBe(403);
+		expect(b.t.ctx.storedFiles.size).toBe(0);
+	});
 });

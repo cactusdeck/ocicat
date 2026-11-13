@@ -1,9 +1,12 @@
 import {
 	ATTACHMENT_MAX_BYTES,
+	ATTACHMENTS_MAX_PER_TASK,
 	type AttachmentDTO,
+	INLINE_IMAGE_TYPES,
 	PulsoError,
+	sniffImageType,
 } from "@cactusdeck/pulso-shared";
-import { eq } from "drizzle-orm";
+import { count, eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { attachments } from "../db/schema";
 import { runTx } from "../db/tx";
@@ -20,15 +23,28 @@ const attachmentNotFound = () =>
 const TYPE_SHAPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 const MAX_NAME = 255;
 
-function cleanContentType(raw: string): string {
+const OCTET = "application/octet-stream";
+
+/**
+ * The type to store. A claim of one of the inline image types holds only when
+ * the bytes prove it; nothing is ever upgraded from what the client said.
+ */
+function cleanContentType(raw: string, data: Uint8Array): string {
 	const type = (raw.split(";")[0] ?? "").trim().toLowerCase();
-	return TYPE_SHAPE.test(type) ? type : "application/octet-stream";
+	if (!TYPE_SHAPE.test(type)) return OCTET;
+	if ((INLINE_IMAGE_TYPES as readonly string[]).includes(type))
+		return sniffImageType(data) === type ? type : OCTET;
+	return type;
 }
 
 /** No path separators or control characters, at most 255 characters, never empty. */
 function cleanName(raw: string): string {
-	// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
-	const name = raw.replace(/[/\\\u0000-\u001f\u007f-\u009f]/g, "").trim();
+	const name = raw
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+		.replace(/[/\\\u0000-\u001f\u007f-\u009f]/g, "")
+		// Bidirectional controls would disguise "photo\u202Egpj.exe" as an image.
+		.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+		.trim();
 	return Array.from(name).slice(0, MAX_NAME).join("") || "archivo";
 }
 
@@ -56,6 +72,22 @@ async function loadAttachmentFor(
 	return row;
 }
 
+/** A failed cleanup only orphans a file: say so, never replace the real error. */
+function warnOrphan(ctx: Ctx, key: string, e: unknown) {
+	ctx.log.warn(
+		`[pulso] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
+	);
+}
+
+/** Throws unless `actor` may attach to the task (not_found if they cannot see it). */
+export async function assertCanAttach(
+	ctx: Ctx,
+	actor: Actor,
+	taskId: string,
+): Promise<void> {
+	await loadTaskFor(ctx, actor, taskId, "project.write", ctx.db);
+}
+
 /**
  * Stores `data` for a task. The bytes go to the file store first (never inside
  * a transaction); the row and the history event follow in one transaction, and
@@ -69,7 +101,7 @@ export async function addAttachment(
 	data: Uint8Array,
 ): Promise<AttachmentDTO> {
 	// Permission first: nothing is stored for someone who may not write here.
-	await loadTaskFor(ctx, actor, taskId, "project.write", ctx.db);
+	await assertCanAttach(ctx, actor, taskId);
 	if (data.byteLength === 0)
 		throw new PulsoError("validation", "El archivo está vacío", {
 			field: "file",
@@ -85,7 +117,7 @@ export async function addAttachment(
 		taskId,
 		uploadedBy: actor.kind === "user" ? actor.userId : null,
 		name,
-		contentType: cleanContentType(meta.contentType),
+		contentType: cleanContentType(meta.contentType, data),
 		size: data.byteLength,
 		storageKey: ctx.newId(),
 		createdAt: ctx.now(),
@@ -96,6 +128,16 @@ export async function addAttachment(
 		return await runTx(ctx, async (tx) => {
 			// The task may have been deleted or the access withdrawn meanwhile.
 			await loadTaskFor(ctx, actor, taskId, "project.write", tx);
+			const [{ n } = { n: 0 }] = await tx
+				.select({ n: count() })
+				.from(attachments)
+				.where(eq(attachments.taskId, taskId));
+			if (n >= ATTACHMENTS_MAX_PER_TASK)
+				throw new PulsoError(
+					"validation",
+					`Una tarea admite como máximo ${ATTACHMENTS_MAX_PER_TASK} adjuntos`,
+					{ field: "file", limit: ATTACHMENTS_MAX_PER_TASK },
+				);
 			await tx.insert(attachments).values(row);
 			await recordEvents(ctx, tx, actor, taskId, [
 				{ kind: "attachment_added", data: { attachmentId: row.id, name } },
@@ -104,7 +146,9 @@ export async function addAttachment(
 		});
 	} catch (e) {
 		// The original error matters more than a failed cleanup.
-		await ctx.files.delete(row.storageKey).catch(() => {});
+		await ctx.files
+			.delete(row.storageKey)
+			.catch((err) => warnOrphan(ctx, row.storageKey, err));
 		throw e;
 	}
 }
@@ -149,5 +193,7 @@ export async function deleteAttachment(
 		return found;
 	});
 	// The row is already gone; a file that cannot be removed now is only orphaned.
-	await ctx.files.delete(row.storageKey).catch(() => {});
+	await ctx.files
+		.delete(row.storageKey)
+		.catch((err) => warnOrphan(ctx, row.storageKey, err));
 }
