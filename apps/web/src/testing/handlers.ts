@@ -5,16 +5,22 @@ import type {
 	MeDTO,
 	MemberDTO,
 	MeUserDTO,
+	PersonDTO,
+	ProjectAccessDTO,
+	ProjectDTO,
+	ProjectVisibility,
 	Role,
 	TeamDTO,
 	UserDTO,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
+import { suggestProjectKey } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import {
 	makeInstance,
 	makeInvitation,
 	makeMember,
+	makeProject,
 	makeTeam,
 	makeUser,
 	makeWorkspace,
@@ -34,6 +40,12 @@ export interface FakeDb {
 	members: Record<string, MemberDTO[]>;
 	teams: Record<string, TeamDTO[]>;
 	invitations: InvitationDTO[];
+	/** Every project of every workspace, archived ones included. */
+	projects: ProjectDTO[];
+	/** Ids of the projects a signed-in guest was given (guests see nothing else). */
+	guestGrants: string[];
+	/** Team ids per project id, for restricted projects. */
+	projectTeams: Record<string, string[]>;
 	/** Preview per token; "expired" answers 410. */
 	previews: Record<string, InvitationPreviewDTO | "expired">;
 	/** Every non-GET request, in order. */
@@ -72,6 +84,28 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		members: { w1: [makeMember(ana, "admin"), makeMember(beto, "member")] },
 		teams: { w1: [] },
 		invitations: [],
+		projects: [
+			makeProject(),
+			makeProject({
+				id: "p2",
+				key: "OPS",
+				name: "Operaciones",
+				color: "blue",
+				icon: "briefcase",
+				description: "",
+			}),
+			makeProject({
+				id: "p3",
+				key: "OLD",
+				name: "Archivo viejo",
+				color: "brown",
+				icon: "book",
+				description: "Ya terminó",
+				archivedAt: 1_700_000_100_000,
+			}),
+		],
+		guestGrants: [],
+		projectTeams: {},
 		previews: {},
 		calls: [],
 		reads: [],
@@ -131,6 +165,15 @@ export function handlersFor(db: FakeDb) {
 	const forbidden = () =>
 		err(403, "forbidden", "No tienes permiso para hacer eso");
 	const id = (prefix: string) => `${prefix}${db.nextId++}`;
+	/** What the signed-in person may read: everything for members, only the granted ones for a guest. */
+	const visibleProjects = (wsId: string) =>
+		db.projects
+			.filter(
+				(p) =>
+					p.workspaceId === wsId &&
+					(roleIn(wsId) !== "guest" || db.guestGrants.includes(p.id)),
+			)
+			.sort((a, b) => a.name.localeCompare(b.name));
 
 	const meDto = (): MeDTO | null => {
 		const user = me();
@@ -439,6 +482,165 @@ export function handlersFor(db: FakeDb) {
 				return NO_CONTENT();
 			},
 		),
+
+		// ---- projects ----
+		http.get(`${BASE}/workspaces/:ws/projects`, ({ request, params }) => {
+			db.reads.push(`/workspaces/${params.ws}/projects`);
+			if (!me()) return unauth();
+			const w = ws(params.ws);
+			if (!w || !roleIn(w.id)) return err(404, "not_found", "No encontrado");
+			const flag = new URL(request.url).searchParams.get("archived");
+			if (flag !== null && !["1", "true", "0", "false"].includes(flag)) {
+				return err(422, "validation", "Valor no válido", {
+					field: "archived",
+					valid: ["1", "true", "0", "false"],
+				});
+			}
+			const archived = flag === "1" || flag === "true";
+			return (
+				failure("GET", `/workspaces/${w.id}/projects`) ??
+				HttpResponse.json(
+					visibleProjects(w.id).filter(
+						(p) => (p.archivedAt !== null) === archived,
+					),
+				)
+			);
+		}),
+		http.post(
+			`${BASE}/workspaces/:ws/projects`,
+			async ({ request, params }) => {
+				const b = (await rec("POST", request)) as Partial<ProjectDTO> & {
+					key?: string;
+					teamIds?: string[];
+				};
+				if (!me()) return unauth();
+				const w = ws(params.ws);
+				if (!w || !roleIn(w.id)) return err(404, "not_found", "No encontrado");
+				if (roleIn(w.id) === "guest") return forbidden();
+				const bad = failure("POST", `/workspaces/${w.id}/projects`);
+				if (bad) return bad;
+				const taken = db.projects
+					.filter((p) => p.workspaceId === w.id)
+					.map((p) => p.key);
+				const key = (
+					b.key ?? suggestProjectKey(b.name ?? "", taken)
+				).toUpperCase();
+				if (taken.includes(key)) {
+					return err(409, "conflict", "Esa clave ya está en uso", {
+						field: "key",
+						suggestion: suggestProjectKey(key.replace(/[0-9]+$/, ""), taken),
+					});
+				}
+				const project = makeProject({
+					id: id("p"),
+					workspaceId: w.id,
+					key,
+					name: b.name ?? "",
+					color: b.color ?? "green",
+					icon: b.icon ?? "box",
+					description: b.description ?? "",
+					visibility: b.visibility ?? "workspace",
+				});
+				db.projects.push(project);
+				if (b.teamIds?.length) db.projectTeams[project.id] = b.teamIds;
+				return HttpResponse.json({ ...project, statuses: [] }, { status: 201 });
+			},
+		),
+		http.get(`${BASE}/workspaces/:ws/projects/:ref`, ({ params }) => {
+			if (!me()) return unauth();
+			const w = ws(params.ws);
+			if (!w) return err(404, "not_found", "No encontrado");
+			const project = visibleProjects(w.id).find(
+				(p) => p.id === params.ref || p.key === params.ref,
+			);
+			return project
+				? HttpResponse.json({ ...project, statuses: [] })
+				: err(404, "not_found", "No encontramos ese proyecto");
+		}),
+		http.patch(`${BASE}/projects/:id`, async ({ request, params }) => {
+			const b = (await rec("PATCH", request)) as Partial<ProjectDTO>;
+			if (!me()) return unauth();
+			const project = db.projects.find((p) => p.id === params.id);
+			if (!project || !roleIn(project.workspaceId))
+				return err(404, "not_found", "No encontramos ese proyecto");
+			if (roleIn(project.workspaceId) === "guest") return forbidden();
+			const bad = failure("PATCH", `/projects/${project.id}`);
+			if (bad) return bad;
+			if (project.archivedAt !== null)
+				return err(409, "conflict", "El proyecto está archivado");
+			const key = b.key?.toUpperCase();
+			if (key && key !== project.key) {
+				const taken = db.projects
+					.filter((p) => p.workspaceId === project.workspaceId)
+					.map((p) => p.key);
+				if (taken.includes(key)) {
+					return err(409, "conflict", "Esa clave ya está en uso", {
+						field: "key",
+						suggestion: suggestProjectKey(key.replace(/[0-9]+$/, ""), taken),
+					});
+				}
+			}
+			Object.assign(project, b, key ? { key } : {});
+			return HttpResponse.json(project);
+		}),
+		...(["archive", "unarchive"] as const).map((action) =>
+			http.post(
+				`${BASE}/projects/:id/${action}`,
+				async ({ request, params }) => {
+					await rec("POST", request);
+					if (!me()) return unauth();
+					const project = db.projects.find((p) => p.id === params.id);
+					if (!project || !roleIn(project.workspaceId))
+						return err(404, "not_found", "No encontramos ese proyecto");
+					if (roleIn(project.workspaceId) === "guest") return forbidden();
+					const bad = failure("POST", `/projects/${project.id}/${action}`);
+					if (bad) return bad;
+					project.archivedAt = action === "archive" ? Date.now() : null;
+					return HttpResponse.json(project);
+				},
+			),
+		),
+		http.get(`${BASE}/projects/:id/access`, ({ params }) => {
+			if (!me()) return unauth();
+			const project = db.projects.find((p) => p.id === params.id);
+			if (!project || !roleIn(project.workspaceId))
+				return err(404, "not_found", "No encontramos ese proyecto");
+			const access: ProjectAccessDTO = {
+				visibility: project.visibility,
+				teamIds: db.projectTeams[project.id] ?? [],
+				memberIds: [],
+			};
+			return HttpResponse.json(access);
+		}),
+		http.put(`${BASE}/projects/:id/access`, async ({ request, params }) => {
+			const b = (await rec("PUT", request)) as ProjectAccessDTO;
+			if (!me()) return unauth();
+			const project = db.projects.find((p) => p.id === params.id);
+			if (!project || !roleIn(project.workspaceId))
+				return err(404, "not_found", "No encontramos ese proyecto");
+			if (roleIn(project.workspaceId) === "guest") return forbidden();
+			project.visibility = b.visibility as ProjectVisibility;
+			db.projectTeams[project.id] = b.teamIds;
+			return HttpResponse.json(b);
+		}),
+		http.get(`${BASE}/projects/:id/people`, ({ params }) => {
+			if (!me()) return unauth();
+			const project = db.projects.find((p) => p.id === params.id);
+			if (!project || !roleIn(project.workspaceId))
+				return err(404, "not_found", "No encontramos ese proyecto");
+			const people: PersonDTO[] = (db.members[project.workspaceId] ?? []).map(
+				(m) => ({
+					id: m.user.id,
+					name: m.user.name,
+					avatarUrl: m.user.avatarUrl,
+					kind: m.user.kind,
+					disabled: m.user.disabled,
+					role: m.role,
+					hasAccess: true,
+				}),
+			);
+			return HttpResponse.json(people);
+		}),
 
 		http.get(`${BASE}/workspaces/:ws/invitations`, ({ params }) => {
 			if (!me()) return unauth();

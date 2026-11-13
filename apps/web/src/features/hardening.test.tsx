@@ -36,8 +36,9 @@ describe("sign out", () => {
 		).toBeInTheDocument();
 		expect(path()).toBe("/w/acme");
 		expect(db.session).toBe("u1");
+		// The page is a lazy chunk: on a busy machine it may not have painted yet.
 		expect(
-			screen.getByRole("heading", { level: 1, name: "Acme" }),
+			await screen.findByRole("heading", { level: 1, name: "Acme" }),
 		).toBeInTheDocument();
 	});
 });

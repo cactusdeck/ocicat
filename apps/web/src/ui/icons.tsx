@@ -1,4 +1,5 @@
-import type { SVGProps } from "react";
+import type { ProjectIcon } from "@cactusdeck/pulso-shared";
+import type { ReactElement, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -97,3 +98,109 @@ export const GitHubIcon = (p: IconProps) => (
 		<path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
 	</Icon>
 );
+
+// ---- project icons: one per name in the shared PROJECT_ICONS list ----
+export const BoxIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 2l5 2.5v7L8 14l-5-2.5v-7zM3 4.5l5 2.5 5-2.5M8 7v7" />
+	</Icon>
+);
+export const RocketIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 1.8c2.2 1.6 3 4 2.6 6.7l-1.1 1.8h-3L5.4 8.5C5 5.8 5.8 3.4 8 1.8zM6.5 10.3l-1.8 1.7M9.5 10.3l1.8 1.7M7 12.2l1 2 1-2M8 5.8v.01" />
+	</Icon>
+);
+export const CodeIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5M9 3l-2 10" />
+	</Icon>
+);
+export const BugIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 4.5c-1.7 0-2.75 1.2-2.75 2.8v2.2a2.75 2.75 0 005.5 0V7.3C10.75 5.7 9.7 4.5 8 4.5zM5.25 8h-3M10.75 8h3M5.5 11L3.5 12.5M10.5 11l2 1.5M6 4.75L4.5 3M10 4.75L11.5 3" />
+	</Icon>
+);
+export const BookIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M2.5 3.5c1.8-.6 3.7-.4 5.5.8v8.7c-1.8-1.2-3.7-1.4-5.5-.8zM13.5 3.5c-1.8-.6-3.7-.4-5.5.8v8.7c1.8-1.2 3.7-1.4 5.5-.8z" />
+	</Icon>
+);
+export const PaletteIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 2.5a5.5 5.5 0 100 11c.9 0 1.3-.6 1-1.3-.4-.9.1-1.7 1-1.7h1.2A2.8 2.8 0 0013.5 7.7 5.5 5.5 0 008 2.5zM5.2 7.3v.01M7.2 5v.01M10 5.3v.01" />
+	</Icon>
+);
+export const MegaphoneIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M2.5 6.5v3h2l5 2.5V4l-5 2.5zM12 6.2a2.4 2.4 0 010 3.6M4.5 9.5l.8 3H7l-.6-2.6" />
+	</Icon>
+);
+export const ChartIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M2.5 13.5h11M4.5 13.5v-5M8 13.5v-10M11.5 13.5v-7" />
+	</Icon>
+);
+export const UsersIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M6 7.5a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5zM2 13c0-2.2 1.8-3.8 4-3.8s4 1.6 4 3.8M10.5 3.4a2.25 2.25 0 010 4.2M12 9.4c1.2.5 2 1.6 2 3.1" />
+	</Icon>
+);
+export const CalendarIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M3 4.5a1 1 0 011-1h8a1 1 0 011 1v8a1 1 0 01-1 1H4a1 1 0 01-1-1zM3 7h10M5.5 2v3M10.5 2v3" />
+	</Icon>
+);
+export const HeartIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 13.5S2.5 10.2 2.5 6.4A2.9 2.9 0 018 5a2.9 2.9 0 015.5 1.4c0 3.8-5.5 7.1-5.5 7.1z" />
+	</Icon>
+);
+export const StarIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2l-3.6 1.9.7-4L2.2 6.3l4-.6z" />
+	</Icon>
+);
+export const FlagIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M4 14V2.5M4 3h7.5L10 5.75l1.5 2.75H4" />
+	</Icon>
+);
+export const GlobeIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<circle cx="8" cy="8" r="5.75" />
+		<path d="M2.25 8h11.5M8 2.25c1.7 1.7 2.5 3.6 2.5 5.75S9.7 12.05 8 13.75C6.3 12.05 5.5 10.15 5.5 8S6.3 3.95 8 2.25z" />
+	</Icon>
+);
+export const PhoneIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M5 1.75h6a1 1 0 011 1v10.5a1 1 0 01-1 1H5a1 1 0 01-1-1V2.75a1 1 0 011-1zM7 12.25h2" />
+	</Icon>
+);
+export const BriefcaseIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M2.5 5.5h11a.5.5 0 01.5.5v6.5a.5.5 0 01-.5.5h-11a.5.5 0 01-.5-.5V6a.5.5 0 01.5-.5zM6 5.5V4a1 1 0 011-1h2a1 1 0 011 1v1.5M2 9h12" />
+	</Icon>
+);
+
+/** The icon component for each project icon name. */
+export const PROJECT_ICON_COMPONENTS: Record<
+	ProjectIcon,
+	(p: IconProps) => ReactElement
+> = {
+	box: BoxIcon,
+	rocket: RocketIcon,
+	code: CodeIcon,
+	bug: BugIcon,
+	book: BookIcon,
+	palette: PaletteIcon,
+	megaphone: MegaphoneIcon,
+	chart: ChartIcon,
+	users: UsersIcon,
+	calendar: CalendarIcon,
+	heart: HeartIcon,
+	star: StarIcon,
+	flag: FlagIcon,
+	globe: GlobeIcon,
+	phone: PhoneIcon,
+	briefcase: BriefcaseIcon,
+};

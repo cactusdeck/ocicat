@@ -54,7 +54,7 @@ type Schema = { parse(value: unknown): unknown };
  * Responses are checked against the shared DTO schemas in development and tests only:
  * the branch is a build-time constant, so production ships neither the check nor zod for it.
  */
-async function checked<T>(
+export async function checked<T>(
 	data: T,
 	pick: (shared: Shared) => Schema,
 ): Promise<T> {
@@ -76,7 +76,7 @@ const userAndWorkspace = (s: Shared): Schema => ({
 	},
 });
 
-const get = <T>(path: string, signal: AbortSignal) =>
+export const get = <T>(path: string, signal: AbortSignal) =>
 	api<T>("GET", path, undefined, { signal });
 
 // ---- queries ----

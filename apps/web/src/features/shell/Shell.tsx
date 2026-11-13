@@ -15,6 +15,7 @@ import {
 } from "../../storage/lastWorkspace";
 import { Button, Spinner, Wordmark } from "../../ui";
 import { HomeIcon, MenuIcon, SettingsIcon } from "../../ui/icons";
+import { ProjectNav } from "../projects/ProjectNav";
 import NotFound from "./NotFound";
 import styles from "./Shell.module.css";
 import { ShellContext, type ShellValue } from "./ShellContext";
@@ -111,6 +112,7 @@ export default function Shell() {
 						role: found?.role ?? null,
 						isAdmin: found?.role === "admin",
 						isGuest: found?.role === "guest",
+						canCreateProjects: found !== undefined && found.role !== "guest",
 					}
 				: null,
 		[me.data, found],
@@ -175,6 +177,7 @@ export default function Shell() {
 							<span className={styles.label}>{t("shell.nav.settings")}</span>
 						</Link>
 					</nav>
+					<ProjectNav />
 					<div className={styles.spacer} />
 					<UserMenu />
 				</aside>

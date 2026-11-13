@@ -1,0 +1,26 @@
+.group {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.swatch {
+	display: inline-grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 2px solid transparent;
+	border-radius: 50%;
+	background: var(--c);
+	color: var(--bg);
+	cursor: pointer;
+	transition: transform var(--duration) ease;
+}
+.swatch:hover {
+	transform: scale(1.1);
+}
+.swatch[aria-checked="true"] {
+	box-shadow:
+		0 0 0 2px var(--bg-elevated),
+		0 0 0 4px var(--c);
+}

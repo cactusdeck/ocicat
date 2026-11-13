@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { COLOR_NAMES } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 
 const css = readFileSync(`${import.meta.dirname}/tokens.css`, "utf8");
@@ -55,6 +56,12 @@ const PAIRS: [string, string, number][] = [
 	["border-control", "bg", 3],
 	["border-control", "surface", 3],
 	["accent", "bg", 3], // focus ring (--focus = --accent)
+	// Every project color is a non-text mark (WCAG 1.4.11): 3:1 on the surfaces and on its own tint.
+	...COLOR_NAMES.flatMap((n): [string, string, number][] => [
+		[`color-${n}`, "bg", 3],
+		[`color-${n}`, "surface", 3],
+		[`color-${n}`, `color-${n}-soft`, 3],
+	]),
 ];
 
 describe.each([

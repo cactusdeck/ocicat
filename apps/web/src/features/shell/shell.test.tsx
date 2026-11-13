@@ -15,7 +15,9 @@ describe("shell", () => {
 			"page",
 		);
 		expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-		expect(screen.getByText("Aún no hay proyectos")).toBeInTheDocument();
+		expect(
+			screen.getByRole("list", { name: "Proyectos activos" }),
+		).toBeInTheDocument();
 		expect(document.title).toBe("Inicio · Acme · Pulso");
 		await expectNoA11yViolations();
 	});

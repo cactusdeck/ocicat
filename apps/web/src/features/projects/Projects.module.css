@@ -1,0 +1,263 @@
+/* ---- shared tile: a project's icon on its color tint ---- */
+.tile {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--radius-1);
+	background: var(--c-soft);
+	color: var(--c);
+}
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.badgeName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.badgeKey {
+	color: var(--text-2);
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+}
+
+/* ---- sidebar section ---- */
+.navSection {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-height: 0;
+}
+.navHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 var(--space-1) 0 var(--space-2);
+}
+.navTitle {
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+.navAdd[data-size] {
+	width: 24px;
+	min-width: 0;
+	height: 24px;
+	padding: 0;
+	justify-content: center;
+}
+.navList {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-height: 0;
+	overflow-y: auto;
+}
+.navIcon {
+	display: inline-flex;
+	flex: none;
+	color: var(--c);
+}
+
+/* ---- projects page ---- */
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-3);
+	margin-bottom: var(--space-6);
+}
+.head h1 {
+	margin: 0;
+}
+.list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	list-style: none;
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-2) var(--space-1) 0;
+}
+.row + .row {
+	border-top: 1px solid var(--border);
+}
+.rowLink {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-2);
+	color: inherit;
+	text-decoration: none;
+}
+a.rowLink:hover {
+	background: var(--surface);
+}
+.row[data-archived] .rowLink {
+	color: var(--text-2);
+}
+.rowText {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.rowTitle {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+}
+.rowName {
+	overflow: hidden;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.rowDescription {
+	overflow: hidden;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.archived {
+	margin-top: var(--space-6);
+}
+.archivedToggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-bottom: var(--space-3);
+	padding: var(--space-1) var(--space-2);
+	border: 0;
+	border-radius: var(--radius-1);
+	background: transparent;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+	font-weight: 500;
+	cursor: pointer;
+}
+.archivedToggle:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.archivedToggle svg {
+	transition: transform var(--duration) ease;
+	transform: rotate(-90deg);
+}
+.archivedToggle[aria-expanded="true"] svg {
+	transform: none;
+}
+
+/* ---- form ---- */
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.keyRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-3);
+}
+.keyRow > :first-child {
+	flex: 1;
+	min-width: 160px;
+}
+.keyRow > button {
+	margin-top: 22px;
+}
+.keyInput {
+	font-family: var(--font-mono);
+	text-transform: uppercase;
+}
+.group,
+.fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.groupLabel {
+	padding: 0;
+	font-size: var(--text-sm);
+	font-weight: 500;
+}
+.radioRow {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 28px;
+	font-size: var(--text-base);
+	cursor: pointer;
+}
+.radioRow input {
+	margin: 0;
+	accent-color: var(--accent);
+}
+.restricted {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-left: var(--space-5);
+}
+.teamList {
+	display: flex;
+	flex-direction: column;
+	max-height: 160px;
+	overflow-y: auto;
+	padding: var(--space-1);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+}
+.hint {
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+/* The sidebar shrinks to icons on medium screens: the section keeps only its "+" and the icons. */
+@media (min-width: 640px) and (max-width: 899px) {
+	.navTitle {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.navHead {
+		justify-content: center;
+		padding: 0;
+	}
+}
+@media (max-width: 639px) {
+	.rowDescription {
+		white-space: normal;
+	}
+}

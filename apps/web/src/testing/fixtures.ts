@@ -3,6 +3,7 @@ import type {
 	InvitationDTO,
 	MemberDTO,
 	MeUserDTO,
+	ProjectDTO,
 	Role,
 	TeamDTO,
 	UserDTO,
@@ -76,6 +77,22 @@ export function makeInstance(over: Partial<InstanceDTO> = {}): InstanceDTO {
 		auth: { password: true, google: false, github: false },
 		mail: false,
 		setupTokenRequired: false,
+		...over,
+	};
+}
+
+export function makeProject(over: Partial<ProjectDTO> = {}): ProjectDTO {
+	return {
+		id: "p1",
+		workspaceId: "w1",
+		key: "PUL",
+		name: "Pulso",
+		color: "green",
+		icon: "rocket",
+		description: "El tablero del equipo",
+		visibility: "workspace",
+		archivedAt: null,
+		createdAt: 1_700_000_000_000,
 		...over,
 	};
 }

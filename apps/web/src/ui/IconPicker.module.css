@@ -1,0 +1,33 @@
+.group {
+	display: grid;
+	grid-template-columns: repeat(8, 1fr);
+	gap: var(--space-1);
+}
+.option {
+	display: grid;
+	place-items: center;
+	height: 36px;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--radius-1);
+	background: transparent;
+	color: var(--text-2);
+	cursor: pointer;
+	transition:
+		background-color var(--duration) ease,
+		color var(--duration) ease;
+}
+.option:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.option[aria-checked="true"] {
+	border-color: var(--c);
+	background: var(--c-soft);
+	color: var(--c);
+}
+@media (max-width: 420px) {
+	.group {
+		grid-template-columns: repeat(4, 1fr);
+	}
+}

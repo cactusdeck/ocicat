@@ -71,6 +71,7 @@
 	color: var(--text);
 }
 .body {
+	min-height: 0;
 	overflow: auto;
 	/* room for the 2px focus ring + 2px offset, so it is not clipped by overflow */
 	margin: -4px;

@@ -1,15 +1,19 @@
+import type { ColorName, ProjectIcon } from "@cactusdeck/pulso-shared";
 import { type ReactNode, useState } from "react";
 import { useTheme } from "../app/theme";
 import { useLocale } from "../i18n";
 import {
 	Avatar,
 	Button,
+	ColorPicker,
 	Dialog,
 	Field,
+	IconPicker,
 	Input,
 	Menu,
 	Select,
 	Spinner,
+	Textarea,
 	useMenuDialog,
 	useToast,
 } from "../ui";
@@ -39,6 +43,8 @@ export default function UiGallery() {
 	const remove = useMenuDialog();
 	const [role, setRole] = useState("member");
 	const [empty, setEmpty] = useState("");
+	const [color, setColor] = useState<ColorName>("green");
+	const [icon, setIcon] = useState<ProjectIcon>("rocket");
 
 	return (
 		<main className={styles.page}>
@@ -103,6 +109,33 @@ export default function UiGallery() {
 						<Input disabled defaultValue="Read only value" />
 					</Field>
 				</div>
+			</Section>
+
+			<Section title="Textarea">
+				<div className={styles.grid}>
+					<Field label="Description" hint="Up to 500 characters.">
+						<Textarea placeholder="What is this project for?" />
+					</Field>
+					<Field label="With error" error="Too long.">
+						<Textarea defaultValue="Some text" />
+					</Field>
+					<Field label="Disabled">
+						<Textarea disabled defaultValue="Read only value" />
+					</Field>
+				</div>
+			</Section>
+
+			<Section title="ColorPicker">
+				<ColorPicker value={color} onChange={setColor} aria-label="Color" />
+			</Section>
+
+			<Section title="IconPicker">
+				<IconPicker
+					value={icon}
+					color={color}
+					onChange={setIcon}
+					aria-label="Icon"
+				/>
 			</Section>
 
 			<Section title="Select">

@@ -9,6 +9,8 @@ export interface ShellValue {
 	isAdmin: boolean;
 	/** Guests only read the workspace: no member list, teams or admin settings. */
 	isGuest: boolean;
+	/** Whoever is not a guest may start projects (one place to change if the policy does). */
+	canCreateProjects: boolean;
 }
 
 export const ShellContext = createContext<ShellValue | null>(null);
