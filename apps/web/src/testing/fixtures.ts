@@ -20,6 +20,7 @@ export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
 		isInstanceAdmin: false,
 		disabled: false,
 		emailVerified: true,
+		hasPassword: true,
 		...over,
 	};
 }
@@ -70,6 +71,7 @@ export function makeInstance(over: Partial<InstanceDTO> = {}): InstanceDTO {
 		apiVersion: 1,
 		auth: { password: true, google: false, github: false },
 		mail: false,
+		setupTokenRequired: false,
 		...over,
 	};
 }

@@ -25,6 +25,7 @@ export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 		isInstanceAdmin: row.isInstanceAdmin,
 		disabled: row.disabledAt !== null,
 		emailVerified: row.emailVerifiedAt !== null,
+		hasPassword: row.passwordHash !== null,
 	};
 }
 

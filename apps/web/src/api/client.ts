@@ -13,6 +13,7 @@ const SERVER_CODES: Record<ErrorCode | "internal", true> = {
 	validation: true,
 	rate_limited: true,
 	expired: true,
+	setup_token_required: true,
 	internal: true,
 };
 

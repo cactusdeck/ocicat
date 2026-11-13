@@ -34,6 +34,8 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 			github: ctx.providers.github,
 		},
 		mail: ctx.mailer !== null,
+		// The HTTP layer knows about the setup token; core never does.
+		setupTokenRequired: false,
 	};
 }
 
@@ -74,7 +76,7 @@ export async function setup(
 				name: data.name,
 				passwordHash,
 				avatarUrl: null,
-				locale: "es",
+				locale: data.locale ?? "es",
 				theme: "system",
 				isInstanceAdmin: true,
 				createdAt: now,

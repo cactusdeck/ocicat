@@ -6,15 +6,11 @@ import {
 import { and, eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
-import { oauthAccounts, users } from "../db/schema";
+import { oauthAccounts, passwordResets, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { createSession, revokeUserSessions } from "./auth";
-import {
-	addMemberFromInvitation,
-	createUserFromInvitation,
-	loadLiveInvitation,
-} from "./invitations";
+import { createUserFromInvitation, loadLiveInvitation } from "./invitations";
 import { toUserDTO } from "./mappers";
 import { parseInput } from "./validate";
 
@@ -59,7 +55,7 @@ export type InvitationOutcome = "accepted" | "not_applied" | "none";
 type LoginResult = {
 	user: UserDTO;
 	sessionToken: string;
-	/** What happened to `inviteToken`: joined, could not be used (login still succeeded), or none given. */
+	/** `accepted`: a new account joined through it; `not_applied`: an existing person must open the invitation page; `none`: no token. */
 	invitation: InvitationOutcome;
 };
 
@@ -68,7 +64,8 @@ type LoginResult = {
  * (no OAuth protocol here). Rules, in order: a linked identity logs in; an
  * unverified provider email never reaches an account; a verified email of an
  * existing enabled person links and logs in; otherwise only a valid invitation
- * creates an account (no open registration). One transaction; a unique
+ * creates an account (no open registration); an existing person with an
+ * invitation is only told to open it (`not_applied`). One transaction; a unique
  * violation on the link retries once, so the winner of a race logs in.
  */
 export async function loginWithProvider(
@@ -122,13 +119,7 @@ function attempt(
 				.where(eq(users.id, link.userId))
 				.limit(1);
 			const user = assertCanSignIn(row);
-			return finish(
-				ctx,
-				tx,
-				user,
-				meta,
-				await applyInvitation(ctx, tx, tokenHash, user),
-			);
+			return finish(ctx, tx, user, meta, applyInvitation(tokenHash));
 		}
 
 		if (!input.emailVerified)
@@ -155,6 +146,11 @@ function attempt(
 					.set({ passwordHash: null, emailVerifiedAt: now })
 					.where(eq(users.id, user.id));
 				await revokeUserSessions(ctx, user.id, undefined, tx);
+				// A reset link handed out while the address was unproven would
+				// let its holder set a password on the account again.
+				await tx
+					.delete(passwordResets)
+					.where(eq(passwordResets.userId, user.id));
 				user = { ...user, passwordHash: null, emailVerifiedAt: now };
 			}
 			await tx.insert(oauthAccounts).values({
@@ -163,13 +159,7 @@ function attempt(
 				userId: user.id,
 				createdAt: ctx.now(),
 			});
-			return finish(
-				ctx,
-				tx,
-				user,
-				meta,
-				await applyInvitation(ctx, tx, tokenHash, user),
-			);
+			return finish(ctx, tx, user, meta, applyInvitation(tokenHash));
 		}
 
 		if (tokenHash === null) throw noInvitation();
@@ -182,6 +172,7 @@ function attempt(
 			passwordHash: null,
 			avatarUrl: cleanAvatar(input.avatarUrl),
 			emailVerified: true,
+			...(input.locale ? { locale: input.locale } : {}),
 		});
 		await tx.insert(oauthAccounts).values({
 			provider: input.provider,
@@ -194,27 +185,13 @@ function attempt(
 }
 
 /**
- * Joins an existing person to the invitation's workspace like accepting with
- * a session would. When it cannot apply (dead invitation, other email), it
- * writes nothing and the login goes on.
+ * What a pending invitation means for someone who already has an account:
+ * nothing is written. Joining a workspace takes a visit to its invitation page
+ * (the callback sends them there), so a crafted `?invite=` link can never add
+ * a person to a workspace they have not seen.
  */
-async function applyInvitation(
-	ctx: Ctx,
-	tx: Tx,
-	tokenHash: string | null,
-	user: LoginRow,
-): Promise<InvitationOutcome> {
-	if (tokenHash === null) return "none";
-	try {
-		const inv = await loadLiveInvitation(ctx, tx, tokenHash);
-		if (inv.email !== null && inv.email !== user.email) return "not_applied";
-		await addMemberFromInvitation(ctx, tx, inv, user.id);
-		return "accepted";
-	} catch (err) {
-		// Both helpers throw before writing anything.
-		if (err instanceof PulsoError) return "not_applied";
-		throw err;
-	}
+function applyInvitation(tokenHash: string | null): InvitationOutcome {
+	return tokenHash === null ? "none" : "not_applied";
 }
 
 async function finish(

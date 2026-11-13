@@ -4,6 +4,7 @@ import {
 	invitations,
 	memberships,
 	oauthAccounts,
+	passwordResets,
 	sessions,
 	users,
 } from "../db/schema";
@@ -13,6 +14,7 @@ import {
 	seedMembership,
 	seedSetup,
 	seedUser,
+	waitForMail,
 } from "../testing/fixtures";
 import { createTestCtx, type TestCtx } from "../testing/harness";
 import { login, resolveSession } from "./auth";
@@ -199,7 +201,7 @@ describe("loginWithProvider", () => {
 		expect(r.user).toMatchObject({
 			email: "luz@example.com",
 			name: "Luz",
-			locale: "en",
+			locale: "es",
 			avatarUrl: "https://img.test/a.png",
 			isInstanceAdmin: false,
 		});
@@ -368,7 +370,6 @@ describe("loginWithProvider", () => {
 			{ provider: "gitlab" },
 			{ providerUserId: "" },
 			{ email: "" },
-			{ avatarUrl: "x".repeat(2049) },
 		])
 			await expectError(
 				loginWithProvider(ctx, { ...identity(), ...bad } as never),
@@ -376,7 +377,94 @@ describe("loginWithProvider", () => {
 			);
 	});
 
+	it("drops an over-long avatarUrl instead of failing the sign-in", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "tok",
+		});
+		const r = await loginWithProvider(
+			ctx,
+			identity({
+				inviteToken: "tok",
+				avatarUrl: `https://img.test/${"a".repeat(3000)}`,
+			}),
+		);
+		expect(r.user.avatarUrl).toBeNull();
+	});
+
+	it("a new account takes the locale of the screen it signed up from, not the inviter's", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await ctx.db
+			.update(users)
+			.set({ locale: "en" })
+			.where(eq(users.id, s.user.id));
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "tok",
+		});
+		const r = await loginWithProvider(
+			ctx,
+			identity({ inviteToken: "tok", locale: "es" }),
+		);
+		expect(r.user.locale).toBe("es");
+		const other = await loginWithProvider(
+			ctx,
+			identity({
+				providerUserId: "g-2",
+				email: "otro@example.com",
+				inviteToken: "tok",
+			}),
+		);
+		expect(other.user.locale).toBe("es");
+	});
+
 	describe("email never proven (open-link signup) is not trusted", () => {
+		it("a reset requested before the eviction can no longer be used", async () => {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				token: "open",
+			});
+			const reg = await acceptInvitation(ctx, null, "open", {
+				email: "luz@example.com",
+				name: "Attacker",
+				password: "attacker password 1",
+			});
+			const { url } = await createPasswordResetLink(
+				ctx,
+				{ kind: "user", userId: s.user.id, via: "web" },
+				reg.user.id,
+			);
+			await loginWithProvider(ctx, identity());
+			expect(
+				await ctx.db
+					.select()
+					.from(passwordResets)
+					.where(eq(passwordResets.userId, reg.user.id)),
+			).toHaveLength(0);
+			await expectError(
+				confirmPasswordReset(ctx, {
+					token: expectDefined(url.split("/reset/")[1]),
+					password: "attacker password 2",
+				}),
+				"expired",
+			);
+			await expectError(
+				login(ctx, {
+					email: "luz@example.com",
+					password: "attacker password 2",
+				}),
+				"unauthenticated",
+			);
+		});
+
 		it("a provider login with that verified email evicts the password and old sessions", async () => {
 			const ctx = await createTestCtx();
 			const s = await seedSetup(ctx);
@@ -472,6 +560,7 @@ describe("loginWithProvider", () => {
 			expect(a?.emailVerifiedAt).toBeNull();
 
 			await requestPasswordReset(ctx, { email: "p@example.com" });
+			await waitForMail(ctx);
 			await vi.waitFor(() => expect(ctx.sent.length).toBe(1));
 			const mailed = ctx.sent[0]?.text.match(/\/reset\/([\w-]+)/)?.[1];
 			await confirmPasswordReset(ctx, {
@@ -501,7 +590,7 @@ describe("loginWithProvider", () => {
 					),
 				);
 
-		it("a linked user with a valid open-link invitation joins", async () => {
+		it("a linked user with a valid open-link invitation is sent to the invite page, not joined", async () => {
 			const { ctx, s, u } = await world();
 			await ctx.db.insert(oauthAccounts).values({
 				provider: "google",
@@ -516,13 +605,11 @@ describe("loginWithProvider", () => {
 				token: "tok",
 			});
 			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
-			expect(r.invitation).toBe("accepted");
-			expect((await membership(ctx, s.workspace.id, u.id))[0]?.role).toBe(
-				"guest",
-			);
+			expect(r.invitation).toBe("not_applied");
+			expect(await membership(ctx, s.workspace.id, u.id)).toHaveLength(0);
 		});
 
-		it("a user matched by verified email joins through an email invitation, which is claimed", async () => {
+		it("a user matched by verified email is sent to the invite page; the email invitation stays unclaimed", async () => {
 			const { ctx, s, u } = await world();
 			const inv = await seedInvitation(ctx, {
 				workspaceId: s.workspace.id,
@@ -532,13 +619,13 @@ describe("loginWithProvider", () => {
 			});
 			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
 			expect(r.user.id).toBe(u.id);
-			expect(r.invitation).toBe("accepted");
-			expect(await membership(ctx, s.workspace.id, u.id)).toHaveLength(1);
+			expect(r.invitation).toBe("not_applied");
+			expect(await membership(ctx, s.workspace.id, u.id)).toHaveLength(0);
 			const [row] = await ctx.db
 				.select()
 				.from(invitations)
 				.where(eq(invitations.id, inv.id));
-			expect(row?.acceptedBy).toBe(u.id);
+			expect(row?.acceptedAt).toBeNull();
 		});
 
 		it("an invitation for another email: logged in, not a member, not_applied, nothing written", async () => {
@@ -574,7 +661,7 @@ describe("loginWithProvider", () => {
 			expect(await links(ctx)).toHaveLength(1);
 		});
 
-		it("already a member: accepted and the role is unchanged", async () => {
+		it("already a member: the role is unchanged and nothing is applied", async () => {
 			const { ctx, s, u } = await world();
 			await ctx.db.insert(memberships).values({
 				workspaceId: s.workspace.id,
@@ -589,7 +676,7 @@ describe("loginWithProvider", () => {
 				token: "tok",
 			});
 			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
-			expect(r.invitation).toBe("accepted");
+			expect(r.invitation).toBe("not_applied");
 			expect((await membership(ctx, s.workspace.id, u.id))[0]?.role).toBe(
 				"admin",
 			);

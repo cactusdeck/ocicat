@@ -149,7 +149,8 @@ describe("accounts journey over HTTP", () => {
 			sessionTokens.every((v) => typeof v === "string" && v.length > 10),
 		).toBe(true);
 
-		const all = texts.join("\n").toLowerCase();
+		// `hasPassword` is a public flag, not a secret: drop the key name before the word check.
+		const all = texts.join("\n").toLowerCase().replaceAll("haspassword", "");
 		for (const forbidden of [
 			"password",
 			"hash",

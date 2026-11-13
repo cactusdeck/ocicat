@@ -26,6 +26,126 @@ async function setupDone(t: TestApp, client: TestClient = t.client()) {
 	return client;
 }
 
+describe("POST /setup with a setup token", () => {
+	const TOKEN = "tok-3f9a1c7e5b2d4a60";
+	const publicUrl = "https://tablero.example.com";
+
+	it("announces that a token is required, never the token", async () => {
+		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
+		const res = await t
+			.client()
+			.get<{ setupTokenRequired: boolean }>("/instance");
+		expect(res.body.setupTokenRequired).toBe(true);
+		expect(res.text).not.toContain(TOKEN);
+	});
+
+	it("announces nothing is needed when no token was issued", async () => {
+		const t = await makeTestApp();
+		const res = await t
+			.client()
+			.get<{ setupTokenRequired: boolean }>("/instance");
+		expect(res.body.setupTokenRequired).toBe(false);
+	});
+
+	it("refuses a missing token with 403 setup_token_required and creates nothing", async () => {
+		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
+		const res = await t.client().post<ErrorBody>("/setup", SETUP_BODY);
+		expect(res.status).toBe(403);
+		expect(res.body.error.code).toBe("setup_token_required");
+		expect(res.res.headers.get("set-cookie")).toBeNull();
+		const info = await t.client().get<{ setupDone: boolean }>("/instance");
+		expect(info.body.setupDone).toBe(false);
+	});
+
+	it("refuses a wrong, empty or non-string token before validating anything else", async () => {
+		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
+		for (const setupToken of ["nope", "", TOKEN.toUpperCase(), 7, [TOKEN]]) {
+			const res = await t
+				.client()
+				.post<ErrorBody>("/setup", { name: "x", setupToken });
+			expect(res.status).toBe(403);
+			expect(res.body.error.code).toBe("setup_token_required");
+		}
+	});
+
+	it("accepts the right token, creates the instance and signs in", async () => {
+		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
+		const c = t.client();
+		const res = await c.post<{ user: { email: string } }>("/setup", {
+			...SETUP_BODY,
+			setupToken: TOKEN,
+		});
+		expect(res.status).toBe(201);
+		expect(res.body.user.email).toBe("ana@example.com");
+		expect(res.text).not.toContain(TOKEN);
+		expect((await c.get("/auth/me")).status).toBe(200);
+		const info = await c.get<{ setupTokenRequired: boolean }>("/instance");
+		expect(info.body.setupTokenRequired).toBe(false);
+	});
+
+	it("the token is useless after setup", async () => {
+		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
+		await t.client().post("/setup", { ...SETUP_BODY, setupToken: TOKEN });
+		const again = await t.client().post<ErrorBody>("/setup", {
+			...SETUP_BODY,
+			email: "b@example.com",
+			setupToken: TOKEN,
+		});
+		expect(again.status).toBe(409);
+		expect(again.body.error.code).toBe("conflict");
+	});
+
+	it("guesses are rate-limited like login", async () => {
+		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
+		const c = t.client();
+		for (let i = 0; i < 10; i++)
+			expect(
+				(await c.post("/setup", { ...SETUP_BODY, setupToken: `guess-${i}` }))
+					.status,
+			).toBe(403);
+		const blocked = await c.post<ErrorBody>("/setup", {
+			...SETUP_BODY,
+			setupToken: TOKEN,
+		});
+		expect(blocked.status).toBe(429);
+	});
+
+	it("needs no token when none was issued (localhost, development)", async () => {
+		const t = await makeTestApp({ publicUrl: "http://localhost:3099" });
+		expect((await t.client().post("/setup", SETUP_BODY)).status).toBe(201);
+	});
+
+	it("keeps the token out of the setup service input", async () => {
+		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
+		const res = await t
+			.client()
+			.post<{ user: Record<string, unknown> }>("/setup", {
+				...SETUP_BODY,
+				setupToken: TOKEN,
+				locale: "en",
+			});
+		expect(res.body.user.locale).toBe("en");
+	});
+});
+
+describe("POST /auth/login replaces the current session", () => {
+	it("ends the session the request arrived with", async () => {
+		const t = await makeTestApp();
+		const c = await setupDone(t);
+		const first = c.cookies.get("pulso_session") ?? "";
+		const login = await c.post("/auth/login", {
+			email: SETUP_BODY.email,
+			password: SETUP_BODY.password,
+		});
+		expect(login.status).toBe(200);
+		expect(c.cookies.get("pulso_session")).not.toBe(first);
+		const old = t.client();
+		old.cookies.set("pulso_session", first);
+		expect((await old.get("/auth/me")).status).toBe(401);
+		expect((await c.get("/auth/me")).status).toBe(200);
+	});
+});
+
 describe("POST /setup", () => {
 	it("creates the instance, answers 201 and sets the session cookie", async () => {
 		const t = await makeTestApp();
@@ -306,6 +426,58 @@ describe("POST /auth/login and /auth/logout", () => {
 		}
 		expect(
 			(await c.post("/auth/login", bad, { "x-forwarded-for": "10.0.0.99" }))
+				.status,
+		).toBe(429);
+	});
+
+	it("by default (auto) trusts X-Forwarded-For from a private peer only", async () => {
+		const t = await makeTestApp({ trustProxy: "auto" });
+		await setupDone(t);
+		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const behindProxy = t.client({ ip: "10.0.0.2" });
+		for (let i = 0; i < 5; i++)
+			await behindProxy.post("/auth/login", bad, {
+				"x-forwarded-for": `203.0.113.${i}, 198.51.100.5`,
+			});
+		// Same client address behind the proxy: blocked. Another client: not.
+		expect(
+			(
+				await behindProxy.post("/auth/login", bad, {
+					"x-forwarded-for": "203.0.113.99, 198.51.100.5",
+				})
+			).status,
+		).toBe(429);
+		expect(
+			(
+				await behindProxy.post("/auth/login", bad, {
+					"x-forwarded-for": "203.0.113.99, 198.51.100.6",
+				})
+			).status,
+		).toBe(401);
+		// A public peer cannot choose its bucket with the header.
+		const direct = t.client({ ip: "198.51.100.77" });
+		for (let i = 0; i < 5; i++)
+			await direct.post("/auth/login", bad, {
+				"x-forwarded-for": `203.0.113.${i}`,
+			});
+		expect(
+			(
+				await direct.post("/auth/login", bad, {
+					"x-forwarded-for": "203.0.113.200",
+				})
+			).status,
+		).toBe(429);
+	});
+
+	it("with PULSO_TRUST_PROXY=0 even a private peer's header is ignored", async () => {
+		const t = await makeTestApp({ trustProxy: false });
+		await setupDone(t);
+		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const c = t.client({ ip: "10.0.0.2" });
+		for (let i = 0; i < 5; i++)
+			await c.post("/auth/login", bad, { "x-forwarded-for": `1.1.1.${i}` });
+		expect(
+			(await c.post("/auth/login", bad, { "x-forwarded-for": "1.1.1.99" }))
 				.status,
 		).toBe(429);
 	});

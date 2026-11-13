@@ -132,16 +132,23 @@ describe("loadConfig", () => {
 		);
 	});
 
-	it("trusts proxy headers only when PULSO_TRUST_PROXY=1", () => {
-		expect(loadConfig(base).trustProxy).toBe(false);
+	it("PULSO_TRUST_PROXY is three-state: unset is auto, 1 always, 0 never", () => {
+		expect(loadConfig(base).trustProxy).toBe("auto");
+		expect(loadConfig({ ...base, PULSO_TRUST_PROXY: "" }).trustProxy).toBe(
+			"auto",
+		);
 		expect(loadConfig({ ...base, PULSO_TRUST_PROXY: "1" }).trustProxy).toBe(
 			true,
 		);
 		expect(loadConfig({ ...base, PULSO_TRUST_PROXY: "0" }).trustProxy).toBe(
 			false,
 		);
-		expect(loadConfig({ ...base, PULSO_TRUST_PROXY: "true" }).trustProxy).toBe(
-			false,
-		);
+	});
+
+	it("rejects any other PULSO_TRUST_PROXY value with one line saying what is valid", () => {
+		for (const bad of ["true", "yes", "2"])
+			expect(() => loadConfig({ ...base, PULSO_TRUST_PROXY: bad })).toThrow(
+				/PULSO_TRUST_PROXY.*1.*0/,
+			);
 	});
 });

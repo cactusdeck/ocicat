@@ -13,6 +13,7 @@ import {
 	pendingMigrations,
 	schema,
 } from "@cactusdeck/pulso-core";
+import { PulsoError } from "@cactusdeck/pulso-shared";
 import { type Client, createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import type { Config } from "./config";
@@ -27,6 +28,9 @@ export class BootError extends Error {
 		this.name = "BootError";
 	}
 }
+
+const oneLine = (err: unknown): string =>
+	(err instanceof Error ? err.message : String(err)).replace(/\s+/g, " ");
 
 const stamp = (d: Date): string =>
 	d
@@ -72,10 +76,7 @@ async function backupDatabase(
 		} catch {
 			// nothing to clean up (e.g. the directory itself is unusable)
 		}
-		const reason = (err instanceof Error ? err.message : String(err)).replace(
-			/\s+/g,
-			" ",
-		);
+		const reason = oneLine(err);
 		throw new BootError(
 			`No se pudo crear la copia de seguridad en ${backups}: ${reason}. No se actualizó la base de datos.`,
 		);
@@ -95,18 +96,29 @@ export async function openDatabase(
 	config: Config,
 	options: { migrations?: Migration[] } = {},
 ): Promise<{ db: Db; close(): Promise<void> }> {
-	mkdirSync(config.dataDir, { recursive: true });
+	try {
+		mkdirSync(config.dataDir, { recursive: true });
+	} catch (err) {
+		throw new BootError(
+			`No se puede escribir en PULSO_DATA_DIR (${config.dataDir}): ${oneLine(err)}`,
+		);
+	}
 	const file = join(config.dataDir, "pulso.db");
 	const existed = existsSync(file);
 
 	// `timeout` is the busy timeout the client applies to every connection it
 	// opens, including the ones it creates for transactions; a PRAGMA would
 	// only reach the connection that happened to run it.
-	const client = createClient({
-		url: `file:${file}`,
-		timeout: BUSY_TIMEOUT_MS,
-	});
-	const close = async () => client.close();
+	let client: Client;
+	try {
+		client = createClient({ url: `file:${file}`, timeout: BUSY_TIMEOUT_MS });
+	} catch (err) {
+		throw new BootError(
+			`No se puede abrir la base de datos (${file}): ${oneLine(err)}`,
+		);
+	}
+	const opened = client;
+	const close = async () => opened.close();
 	try {
 		await client.execute("PRAGMA journal_mode = WAL");
 		await client.execute("PRAGMA foreign_keys = ON");
@@ -121,7 +133,11 @@ export async function openDatabase(
 		await migrate(db, options);
 		return { db, close };
 	} catch (err) {
-		client.close();
-		throw err;
+		opened.close();
+		// Already worded for people (newer database, failed backup): pass through.
+		if (err instanceof PulsoError || err instanceof BootError) throw err;
+		throw new BootError(
+			`No se puede abrir la base de datos (${file}): ${oneLine(err)}`,
+		);
 	}
 }

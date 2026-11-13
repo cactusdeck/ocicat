@@ -8,6 +8,7 @@ import {
 	seedSetup,
 	seedUser,
 	seedWorkspace,
+	waitForMail,
 } from "../testing/fixtures";
 import { createTestCtx, type TestCtx } from "../testing/harness";
 import {
@@ -363,6 +364,7 @@ describe("login races", () => {
 		);
 		await inVerify;
 		await requestPasswordReset(ctx, { email: input.email });
+		await waitForMail(ctx);
 		const link = expectDefined(ctx.sent[0]).text.match(/\/reset\/(\S+)/);
 		await confirmPasswordReset(ctx, {
 			token: expectDefined(link)[1] as string,

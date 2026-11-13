@@ -3,6 +3,7 @@ import {
 	PulsoError,
 	UpdateProfileInput,
 	type UserDTO,
+	unauthenticated,
 } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
@@ -19,8 +20,7 @@ export async function requireUser(db: DbOrTx, actor: Actor) {
 		actor.kind === "user"
 			? await db.select().from(users).where(eq(users.id, actor.userId)).limit(1)
 			: [];
-	if (!row || row.disabledAt !== null)
-		throw new PulsoError("unauthenticated", "Inicia sesión para continuar");
+	if (!row || row.disabledAt !== null) throw unauthenticated();
 	return row;
 }
 
@@ -61,7 +61,27 @@ export async function changePassword(
 
 	const passwordHash = await ctx.hasher.hash(newPassword);
 	const keep = actor.kind === "user" ? actor.sessionId : undefined;
+	const verifiedHash = user.passwordHash;
 	await runTx(ctx, async (tx) => {
+		// The current password was checked outside the transaction; a reset or a
+		// disable may have committed since. Write only over the hash we verified.
+		const [current] = await tx
+			.select({
+				passwordHash: users.passwordHash,
+				disabledAt: users.disabledAt,
+			})
+			.from(users)
+			.where(eq(users.id, user.id))
+			.limit(1);
+		if (!current || current.disabledAt !== null) throw unauthenticated();
+		if (current.passwordHash !== verifiedHash)
+			throw new PulsoError(
+				"validation",
+				"La contraseña actual no es correcta",
+				{
+					field: "currentPassword",
+				},
+			);
 		await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
 		await revokeUserSessions(ctx, user.id, keep, tx);
 	});

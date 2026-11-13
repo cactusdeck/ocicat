@@ -31,6 +31,17 @@ describe("createWorkspace", () => {
 		expect(m).toMatchObject({ userId: user.id, role: "admin" });
 	});
 
+	it("rejects a slug shaped like an id", async () => {
+		const ctx = await createTestCtx();
+		const { user } = await seedSetup(ctx);
+		await expect(
+			createWorkspace(ctx, as(user.id), {
+				name: "x",
+				slug: "0b5a8f0e-3c1d-4e7a-9f2b-6d4c8a1e5f30",
+			}),
+		).rejects.toMatchObject({ code: "validation", details: { field: "slug" } });
+	});
+
 	it("falls back to 'equipo' for names with no usable slug", async () => {
 		const ctx = await createTestCtx();
 		const { user } = await seedSetup(ctx);

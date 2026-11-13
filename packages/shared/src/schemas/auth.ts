@@ -18,6 +18,10 @@ export const SetupInput = z.object({
 	name: PersonName,
 	email: Email,
 	password: Password,
+	/** The language of the screen they used; the instance default when absent. */
+	locale: Locale.optional(),
+	/** Checked by the HTTP layer before anything else; core ignores it. */
+	setupToken: z.string().max(200).optional(),
 });
 export type SetupInput = z.infer<typeof SetupInput>;
 
@@ -62,8 +66,10 @@ export const ProviderLoginInput = z.object({
 	emailVerified: z.boolean(),
 	/** Trimmed; the service clips it to 80 and falls back to the email's local part when empty. */
 	name: z.string().trim(),
-	/** Only https URLs are kept by the service; anything else is dropped, not an error. */
-	avatarUrl: z.string().max(2048).optional(),
+	/** Only https URLs up to 2048 characters are kept by the service; anything else is dropped, not an error. */
+	avatarUrl: z.string().optional(),
 	inviteToken: z.string().min(1).max(512).optional(),
+	/** The language of the screen they signed up from; the inviter's is never inherited. */
+	locale: Locale.optional(),
 });
 export type ProviderLoginInput = z.infer<typeof ProviderLoginInput>;

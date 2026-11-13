@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Email, Password, PersonName, Role } from "./common";
+import { Email, Locale, Password, PersonName, Role } from "./common";
 
 export const CreateInvitationInput = z
 	.object({
@@ -18,6 +18,8 @@ export const AcceptInvitationInput = z.object({
 	email: Email.optional(),
 	name: PersonName.optional(),
 	password: Password.optional(),
+	/** The language of the screen used to create the account; ignored with a session. */
+	locale: Locale.optional(),
 });
 export type AcceptInvitationInput = z.infer<typeof AcceptInvitationInput>;
 

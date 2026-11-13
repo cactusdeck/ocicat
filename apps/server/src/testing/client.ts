@@ -167,7 +167,7 @@ export const SETUP_BODY = {
 /** A full app on a fresh test database, with a controllable rate-limit clock. */
 export async function makeTestApp(
 	configOverrides: Partial<Config> = {},
-	appOverrides: { providers?: Providers } = {},
+	appOverrides: { providers?: Providers; setupToken?: string | null } = {},
 ): Promise<TestApp> {
 	const ctx = await createTestCtx();
 	const config = testConfig(configOverrides);

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { loginWithProvider } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { loginWithProvider, logout } from "@cactusdeck/pulso-core";
+import { Locale, PulsoError } from "@cactusdeck/pulso-shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -30,6 +30,8 @@ type OAuthCookie = {
 	state: string;
 	verifier: string;
 	invite?: string;
+	/** The language of the screen that started the flow, for a new account. */
+	locale?: Locale;
 	next: string;
 };
 
@@ -72,12 +74,14 @@ function parseCookie(raw: string | undefined): OAuthCookie | null {
 			(typeof o.invite !== "string" || !INVITE_RE.test(o.invite)))
 	)
 		return null;
+	const locale = Locale.safeParse(o.locale);
 	return {
 		provider: o.provider as ProviderName,
 		state: o.state,
 		verifier: o.verifier,
 		next: sanitizeNext(o.next),
 		...(typeof o.invite === "string" ? { invite: o.invite } : {}),
+		...(locale.success ? { locale: locale.data } : {}),
 	};
 }
 
@@ -138,12 +142,14 @@ export function oauthRoutes({
 		const state = generateState();
 		const verifier = generateCodeVerifier();
 		const invite = c.req.query("invite");
+		const locale = Locale.safeParse(c.req.query("locale"));
 		const value: OAuthCookie = {
 			provider: name,
 			state,
 			verifier,
 			next: sanitizeNext(c.req.query("next")),
 			...(invite && INVITE_RE.test(invite) ? { invite } : {}),
+			...(locale.success ? { locale: locale.data } : {}),
 		};
 		setCookie(c, OAUTH_COOKIE, JSON.stringify(value), {
 			path: OAUTH_PATH,
@@ -199,9 +205,12 @@ export function oauthRoutes({
 					name: identity.name,
 					...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
 					...(stored.invite ? { inviteToken: stored.invite } : {}),
+					...(stored.locale ? { locale: stored.locale } : {}),
 				},
 				{ userAgent: c.req.header("user-agent") ?? "" },
 			);
+			// The cookie is about to be replaced: the session it pointed at must not outlive it.
+			if (c.var.actor) await logout(ctx, c.var.actor);
 			setSessionCookie(c, config, sessionToken);
 			// A pending invitation that could not be used: the invite page explains why.
 			if (stored.invite && invitation === "not_applied")

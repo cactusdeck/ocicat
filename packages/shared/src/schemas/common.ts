@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeEmail } from "../email";
+import { isUuidShaped } from "../slug";
 
 export const Role = z.enum(["admin", "member", "guest"]);
 export type Role = z.infer<typeof Role>;
@@ -21,4 +22,7 @@ export const Slug = z
 	.string()
 	.min(2)
 	.max(40)
-	.regex(/^[a-z0-9](-?[a-z0-9])*$/);
+	.regex(/^[a-z0-9](-?[a-z0-9])*$/)
+	.refine((v) => !isUuidShaped(v), {
+		message: "The address cannot look like an id",
+	});

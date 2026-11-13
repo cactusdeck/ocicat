@@ -11,5 +11,7 @@ export const InstanceDTO = z.object({
 		github: z.boolean(),
 	}),
 	mail: z.boolean(),
+	/** Setup needs the link printed in the server console; never the token itself. */
+	setupTokenRequired: z.boolean(),
 });
 export type InstanceDTO = z.infer<typeof InstanceDTO>;

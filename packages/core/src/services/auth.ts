@@ -6,6 +6,7 @@ import {
 	PulsoError,
 	type Role,
 	type UserDTO,
+	unauthenticated,
 } from "@cactusdeck/pulso-shared";
 import { and, asc, eq, ne } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
@@ -173,15 +174,13 @@ export async function revokeUserSessions(
 }
 
 export async function getMe(ctx: Ctx, actor: Actor): Promise<MeDTO> {
-	if (actor.kind !== "user")
-		throw new PulsoError("unauthenticated", "Inicia sesión para continuar");
+	if (actor.kind !== "user") throw unauthenticated();
 	const [user] = await ctx.db
 		.select()
 		.from(users)
 		.where(eq(users.id, actor.userId))
 		.limit(1);
-	if (!user || user.disabledAt !== null)
-		throw new PulsoError("unauthenticated", "Inicia sesión para continuar");
+	if (!user || user.disabledAt !== null) throw unauthenticated();
 
 	const rows = await ctx.db
 		.select({ workspace: workspaces, role: memberships.role })

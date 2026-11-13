@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { PulsoError, unauthenticated } from "@cactusdeck/pulso-shared";
 import { and, eq } from "drizzle-orm";
 import type { Action, Actor, Ctx, Policy, Resource } from "./ctx";
 import { memberships, users, workspaces } from "./db/schema";
@@ -124,7 +124,5 @@ export async function assertCan(
 	}
 }
 
-const unauthenticated = () =>
-	new PulsoError("unauthenticated", "Inicia sesión para continuar");
 const notFound = () =>
 	new PulsoError("not_found", "No encontramos ese espacio de trabajo");

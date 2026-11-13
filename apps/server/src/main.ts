@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
+import { getInstance } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
 import { ConfigError, loadConfig } from "./config";
 import { buildCtx } from "./ctx";
 import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
+import { setupTokenFor } from "./http/setupToken";
 import { listenErrorMessage } from "./listenError";
 
 function fail(message: string): never {
@@ -33,12 +35,19 @@ async function main(): Promise<void> {
 		);
 	}
 	const ctx = buildCtx(config, database.db);
-	const app = createApp({ ctx, config });
+	// A fresh public instance can be claimed by whoever reaches /setup first:
+	// the person with console access gets a link that carries the secret.
+	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
+	const app = createApp({ ctx, config, setupToken });
 
 	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 		console.log(
 			`Pulso ${ctx.version} escuchando en el puerto ${info.port} (${config.publicUrl})`,
 		);
+		if (setupToken)
+			console.log(
+				`Para configurar Pulso abre: ${config.publicUrl}/setup?token=${setupToken}`,
+			);
 	});
 
 	server.on("error", (err: unknown) => {

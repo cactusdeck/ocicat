@@ -1,4 +1,10 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { memberships, runTx } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
@@ -6,8 +12,8 @@ import { createClient } from "@libsql/client";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { buildCtx } from "./ctx";
-import { openDatabase } from "./db";
-import { testConfig } from "./testing";
+import { BootError, openDatabase } from "./db";
+import { tempDir, testConfig } from "./testing";
 
 const a = { tag: "0000_a", sql: "CREATE TABLE a (id text)" };
 const b = { tag: "0001_b", sql: "CREATE TABLE b (id text)" };
@@ -129,6 +135,28 @@ describe("openDatabase", () => {
 		} finally {
 			await close();
 		}
+	});
+
+	it("reports an unwritable data directory as one Spanish line, not a stack", async () => {
+		const file = join(tempDir(), "a-file");
+		writeFileSync(file, "x");
+		const config = testConfig({ dataDir: join(file, "data") });
+		const err = await openDatabase(config).catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(BootError);
+		const message = (err as Error).message;
+		expect(message).toContain("PULSO_DATA_DIR");
+		expect(message).toContain(config.dataDir);
+		expect(message).not.toContain("\n");
+	});
+
+	it("reports a database file that cannot be opened as one Spanish line", async () => {
+		const config = testConfig();
+		// a directory where the database file should be
+		mkdirSync(join(config.dataDir, "pulso.db"), { recursive: true });
+		const err = await openDatabase(config).catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(BootError);
+		expect((err as Error).message).toContain("pulso.db");
+		expect((err as Error).message).not.toContain("\n");
 	});
 
 	it("does not migrate when the backup cannot be created", async () => {

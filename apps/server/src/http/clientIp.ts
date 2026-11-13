@@ -51,24 +51,68 @@ function ipKey(raw: string | undefined): string | null {
 		.join(":")}::/64`;
 }
 
+/** The IPv4 form of `h` when it is an IPv4-mapped IPv6 address. */
+function mappedV4(h: number[]): number[] | null {
+	if (!(h.slice(0, 5).every((v) => v === 0) && h[5] === 0xffff)) return null;
+	const [a = 0, b = 0] = [h[6] ?? 0, h[7] ?? 0];
+	return [a >> 8, a & 255, b >> 8, b & 255];
+}
+
+function isPrivateV4([a = 0, b = 0]: number[]): boolean {
+	return (
+		a === 10 ||
+		a === 127 ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 168)
+	);
+}
+
+/**
+ * Whether the socket peer is loopback or a private address (10/8, 172.16/12,
+ * 192.168/16, 127/8, ::1, fc00::/7, and IPv4-mapped forms of those): the
+ * addresses a reverse proxy on the same host or network connects from.
+ */
+function isPrivatePeer(raw: string | undefined): boolean {
+	const text = raw?.trim();
+	if (!text || text.length > 45) return false;
+	const version = isIP(text);
+	if (version === 4) return isPrivateV4(text.split(".").map(Number));
+	if (version !== 6) return false;
+	const h = hextets(text);
+	if (!h) return false;
+	const v4 = mappedV4(h);
+	if (v4) return isPrivateV4(v4);
+	const isLoopback = h.slice(0, 7).every((v) => v === 0) && h[7] === 1;
+	return isLoopback || ((h[0] ?? 0) & 0xfe00) === 0xfc00;
+}
+
+/**
+ * `true`: always read `X-Forwarded-For`. `false`: never. `"auto"` (the
+ * default): only when the socket peer is loopback or private, which is how
+ * every single-proxy setup reaches the server.
+ */
+export type TrustProxy = boolean | "auto";
+
 /**
  * The caller's address for rate limiting, always a validated IP key.
  *
- * Behind a trusted proxy (`trustProxy`) it is the RIGHT-MOST `X-Forwarded-For`
- * entry: that is the hop the single trusted proxy appended itself, so the
- * client cannot choose it. Everything to its left is client-supplied and is
- * ignored. If the header is missing or that entry is not an IP, or no proxy is
- * trusted, the socket address is used. No other header is ever consulted.
+ * Behind a trusted proxy it is the RIGHT-MOST `X-Forwarded-For` entry: that is
+ * the hop the single trusted proxy appended itself, so the client cannot
+ * choose it. Everything to its left is client-supplied and is ignored. If the
+ * header is missing or that entry is not an IP, or no proxy is trusted, the
+ * socket address is used. No other header is ever consulted.
  */
-export function clientIp(c: Context, trustProxy: boolean): string {
-	if (trustProxy) {
+export function clientIp(c: Context, trustProxy: TrustProxy): string {
+	const env = c.env as (NodeBindings & { server?: NodeBindings }) | undefined;
+	const bindings = env?.server ?? env;
+	const peer = bindings?.incoming?.socket?.remoteAddress;
+	const trusted = trustProxy === "auto" ? isPrivatePeer(peer) : trustProxy;
+	if (trusted) {
 		const header = c.req.header("x-forwarded-for");
 		if (header) {
 			const key = ipKey(header.split(",").at(-1));
 			if (key) return key;
 		}
 	}
-	const env = c.env as (NodeBindings & { server?: NodeBindings }) | undefined;
-	const bindings = env?.server ?? env;
-	return ipKey(bindings?.incoming?.socket?.remoteAddress) ?? "unknown";
+	return ipKey(peer) ?? "unknown";
 }

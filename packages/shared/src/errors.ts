@@ -5,7 +5,8 @@ export type ErrorCode =
 	| "conflict"
 	| "validation"
 	| "rate_limited"
-	| "expired";
+	| "expired"
+	| "setup_token_required";
 
 export const HTTP_STATUS: Record<ErrorCode, number> = {
 	unauthenticated: 401,
@@ -15,6 +16,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
 	validation: 422,
 	rate_limited: 429,
 	expired: 410,
+	setup_token_required: 403,
 };
 
 export class PulsoError extends Error {
@@ -32,3 +34,7 @@ export class PulsoError extends Error {
 		if (details !== undefined) this.details = details;
 	}
 }
+
+/** The one 401 for "no usable session", so every layer words it the same. */
+export const unauthenticated = () =>
+	new PulsoError("unauthenticated", "Inicia sesión para continuar");

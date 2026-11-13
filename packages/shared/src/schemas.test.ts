@@ -34,6 +34,14 @@ describe("auth schemas", () => {
 		expect(out.name).toBe("Ana");
 	});
 
+	it("SetupInput takes an optional locale and setup token", () => {
+		expect(
+			SetupInput.parse({ ...setup, locale: "en", setupToken: "t" }),
+		).toMatchObject({ locale: "en", setupToken: "t" });
+		expect(SetupInput.safeParse({ ...setup, locale: "fr" }).success).toBe(
+			false,
+		);
+	});
 	it("SetupInput rejects a 9-char password with an issue on password", () => {
 		const r = SetupInput.safeParse({ ...setup, password: "123456789" });
 		expect(r.success).toBe(false);
@@ -146,6 +154,7 @@ describe("DTO schemas", () => {
 				apiVersion: 1,
 				auth: { password: true, google: false, github: false },
 				mail: false,
+				setupTokenRequired: false,
 			}).apiVersion,
 		).toBe(1);
 		const user = {
@@ -159,6 +168,7 @@ describe("DTO schemas", () => {
 			isInstanceAdmin: true,
 			disabled: false,
 			emailVerified: true,
+			hasPassword: true,
 		};
 		const me = MeDTO.parse({
 			user,
@@ -186,6 +196,18 @@ describe("ProviderLoginInput", () => {
 			email: "luz@example.com",
 			name: "Luz",
 		});
+	});
+	it("keeps a very long avatarUrl for the service to drop", () => {
+		const avatarUrl = `https://x.test/${"a".repeat(3000)}`;
+		expect(ProviderLoginInput.parse({ ...ok, avatarUrl }).avatarUrl).toBe(
+			avatarUrl,
+		);
+	});
+	it("takes an optional locale", () => {
+		expect(ProviderLoginInput.parse({ ...ok, locale: "en" }).locale).toBe("en");
+		expect(ProviderLoginInput.safeParse({ ...ok, locale: "fr" }).success).toBe(
+			false,
+		);
 	});
 	it("rejects an unknown provider, an empty id and a bad email", () => {
 		for (const bad of [

@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { passwordResets } from "../db/schema";
+import { eq } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
+import { memberships, passwordResets } from "../db/schema";
 import {
 	expectDefined,
 	seedMembership,
 	seedSetup,
 	seedUser,
 	seedWorkspace,
+	waitForMail,
 } from "../testing/fixtures";
 import { createTestCtx, type TestCtx } from "../testing/harness";
 import { login, resolveSession } from "./auth";
@@ -27,6 +29,7 @@ describe("requestPasswordReset", () => {
 		const ctx = await createTestCtx();
 		const { input } = await seedSetup(ctx);
 		await requestPasswordReset(ctx, { email: input.email.toUpperCase() });
+		await waitForMail(ctx);
 		expect(ctx.sent).toHaveLength(1);
 		expect(ctx.sent[0]).toMatchObject({
 			to: input.email,
@@ -41,6 +44,7 @@ describe("requestPasswordReset", () => {
 		const ctx = await createTestCtx();
 		await seedUser(ctx, { email: "en@x.com", locale: "en" });
 		await requestPasswordReset(ctx, { email: "en@x.com" });
+		await waitForMail(ctx);
 		expect(expectDefined(ctx.sent[0]).subject).toBe(
 			"Reset your Pulso password",
 		);
@@ -115,6 +119,7 @@ describe("confirmPasswordReset", () => {
 		const ctx = await createTestCtx();
 		const setupRes = await seedSetup(ctx);
 		await requestPasswordReset(ctx, { email: setupRes.input.email });
+		await waitForMail(ctx);
 		const token = tokenFrom(sentLink(ctx, 0));
 		return { ctx, token, ...setupRes };
 	}
@@ -159,6 +164,7 @@ describe("confirmPasswordReset", () => {
 	it("a newer request invalidates the previous link", async () => {
 		const { ctx, token, input } = await flow();
 		await requestPasswordReset(ctx, { email: input.email });
+		await waitForMail(ctx);
 		await expect(
 			confirmPasswordReset(ctx, { token, password: PW }),
 		).rejects.toMatchObject({
@@ -350,5 +356,74 @@ describe("createMemberPasswordResetLink", () => {
 				elsewhere.id,
 			),
 		).rejects.toMatchObject({ code: "not_found" });
+	});
+});
+
+describe("requestPasswordReset timing", () => {
+	it("answers without waiting for the reset to be issued or mailed", async () => {
+		const ctx = await createTestCtx();
+		const { input } = await seedSetup(ctx);
+		const realSha = ctx.sha256;
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => {
+			release = r;
+		});
+		ctx.sha256 = async (s) => {
+			await held;
+			return realSha(s);
+		};
+		const outcome = await Promise.race([
+			requestPasswordReset(ctx, { email: input.email }).then(() => "answered"),
+			new Promise((r) => setTimeout(() => r("waited"), 200)),
+		]);
+		expect(outcome).toBe("answered");
+		release();
+		await vi.waitFor(() => expect(ctx.sent).toHaveLength(1));
+	});
+});
+
+describe("createPasswordResetLink permission is re-checked when issuing", () => {
+	it("a workspace admin demoted while the link is prepared gets nothing", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		const ws = s.workspace.id;
+		const wsAdmin = await seedUser(ctx, { email: "wa@x.com" });
+		await seedMembership(ctx, {
+			workspaceId: ws,
+			userId: wsAdmin.id,
+			role: "admin",
+		});
+		const target = await seedUser(ctx, { email: "t@x.com" });
+		await seedMembership(ctx, { workspaceId: ws, userId: target.id });
+		const realSha = ctx.sha256;
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => {
+			release = r;
+		});
+		let reached: () => void = () => {};
+		const atHashing = new Promise<void>((r) => {
+			reached = r;
+		});
+		ctx.sha256 = async (v) => {
+			reached();
+			await held;
+			return realSha(v);
+		};
+		const settled = createPasswordResetLink(
+			ctx,
+			{ kind: "user", userId: wsAdmin.id, via: "web" },
+			target.id,
+		).then(
+			() => null,
+			(e: unknown) => e,
+		);
+		await atHashing;
+		await ctx.db
+			.update(memberships)
+			.set({ role: "member" })
+			.where(eq(memberships.userId, wsAdmin.id));
+		release();
+		expect(await settled).toMatchObject({ code: "forbidden" });
+		expect(await ctx.db.select().from(passwordResets)).toHaveLength(0);
 	});
 });

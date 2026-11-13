@@ -14,6 +14,7 @@ import { oauthRoutes } from "./routes/oauth";
 import { teamRoutes } from "./routes/teams";
 import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
+import { createSetupGate, type SetupGate } from "./setupToken";
 import { staticFiles } from "./static";
 
 export type AppDeps = {
@@ -25,10 +26,16 @@ export type AppDeps = {
 	limits?: Limits;
 	/** Provider clients replacing/adding to those built from the config keys (tests inject fakes). */
 	providers?: Providers;
+	/** The token `POST /setup` must carry; null or absent when none is required. */
+	setupToken?: string | null;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */
-export type RouteDeps = AppDeps & { limits: Limits; providers: Providers };
+export type RouteDeps = AppDeps & {
+	limits: Limits;
+	providers: Providers;
+	setupGate: SetupGate;
+};
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
 	const app = new Hono<AppEnv>();
@@ -36,6 +43,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		...deps,
 		limits: deps.limits ?? createLimits(deps.now),
 		providers: createProviders(deps.config, deps.providers),
+		setupGate: createSetupGate(deps.setupToken ?? null),
 	};
 
 	app.use("*", async (c, next) => {

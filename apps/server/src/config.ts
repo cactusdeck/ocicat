@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import type { TrustProxy } from "./http/clientIp";
 
 export class ConfigError extends Error {
 	constructor(message: string) {
@@ -21,11 +22,24 @@ export type Config = {
 	github: OAuthConfig | null;
 	/** Directory with the built web app, or `null` to serve the API only. */
 	webDir: string | null;
-	/** Honor `X-Forwarded-For` (first hop) for the client IP; only behind a trusted proxy. */
-	trustProxy: boolean;
+	/**
+	 * Honor `X-Forwarded-For` (its right-most hop) for the client IP: `true`
+	 * always (PULSO_TRUST_PROXY=1), `false` never (0), `"auto"` (unset) only
+	 * when the socket peer is loopback or a private address.
+	 */
+	trustProxy: TrustProxy;
 };
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+/** Whether `publicUrl` (an origin) points at this machine: development, not a deployment. */
+export function isLocalOrigin(publicUrl: string): boolean {
+	try {
+		return LOCAL_HOSTS.has(new URL(publicUrl).hostname);
+	} catch {
+		return false;
+	}
+}
+
 const EXAMPLE = "PULSO_PUBLIC_URL=https://tablero.miempresa.com";
 
 function parsePublicUrl(raw: string | undefined): string {
@@ -92,6 +106,16 @@ function parseOAuth(
 	return { clientId, clientSecret };
 }
 
+function parseTrustProxy(raw: string | undefined): TrustProxy {
+	const value = raw?.trim();
+	if (!value) return "auto";
+	if (value === "1") return true;
+	if (value === "0") return false;
+	throw new ConfigError(
+		`PULSO_TRUST_PROXY debe ser 1 (confiar siempre) o 0 (nunca), o no definirla (automático); recibido «${value}». Ejemplo: PULSO_TRUST_PROXY=1`,
+	);
+}
+
 /** Reads and validates the environment; throws a one-line `ConfigError`. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	const publicUrl = parsePublicUrl(env.PULSO_PUBLIC_URL);
@@ -118,6 +142,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		google: parseOAuth(env, "GOOGLE"),
 		github: parseOAuth(env, "GITHUB"),
 		webDir: webDir ? resolve(webDir) : null,
-		trustProxy: env.PULSO_TRUST_PROXY?.trim() === "1",
+		trustProxy: parseTrustProxy(env.PULSO_TRUST_PROXY),
 	};
 }

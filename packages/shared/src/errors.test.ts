@@ -15,6 +15,7 @@ describe("errors", () => {
 			validation: 422,
 			rate_limited: 429,
 			expired: 410,
+			setup_token_required: 403,
 		});
 	});
 

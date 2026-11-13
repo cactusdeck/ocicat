@@ -8,8 +8,10 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, passwordResets, users } from "../db/schema";
 import { runTx } from "../db/tx";
+import type { Tx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { revokeUserSessions } from "./auth";
+import { textToHtml } from "./mail";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -19,16 +21,21 @@ const RESET_TTL_MS = 60 * 60 * 1000;
 const expired = () =>
 	new PulsoError("expired", "Este enlace ya no sirve. Pide uno nuevo.");
 
-/** Replaces any unused reset of the user with a fresh one; returns the URL. */
+/**
+ * Replaces any unused reset of the person with a fresh one; returns the URL.
+ * `resolveUserId` runs inside the writing transaction, so whatever it checks
+ * (permission, state of the target) is still true when the row is written.
+ */
 async function issueReset(
 	ctx: Ctx,
-	userId: string,
+	resolveUserId: (tx: Tx) => Promise<string>,
 	verifiesEmail: boolean,
 ): Promise<string> {
 	const token = ctx.randomToken();
 	const tokenHash = await ctx.sha256(token);
 	const now = ctx.now();
 	await runTx(ctx, async (tx) => {
+		const userId = await resolveUserId(tx);
 		await tx
 			.delete(passwordResets)
 			.where(
@@ -46,13 +53,6 @@ async function issueReset(
 	});
 	return `${ctx.publicUrl}/reset/${token}`;
 }
-
-const escapeHtml = (s: string) =>
-	s
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;");
 
 function resetMessage(locale: string, name: string, url: string) {
 	if (locale === "en") {
@@ -77,19 +77,16 @@ export async function requestPasswordReset(
 	if (!user) return;
 	if (user.kind !== "person" || user.disabledAt !== null || !user.email) return;
 
-	// Emailed to the account's own address: using it proves the address.
-	const url = await issueReset(ctx, user.id, true);
-	const { subject, text } = resetMessage(user.locale, user.name, url);
-	const html = `<p>${escapeHtml(text).replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>")}</p>`;
-	// Not awaited: response time must not reveal whether the account exists.
-	// Delivery failures are swallowed for the same reason.
-	try {
-		void Promise.resolve(
-			ctx.mailer.send({ to: user.email, subject, text, html }),
-		).catch(() => {});
-	} catch {
-		// A mailer that throws synchronously is treated like a failed delivery.
-	}
+	// Not awaited: the answer must not depend on whether the account exists
+	// (issuing a reset is a database write, sending is slow). Failures are
+	// swallowed for the same reason.
+	const { id, email: to, locale, name } = user;
+	void (async () => {
+		// Emailed to the account's own address: using it proves the address.
+		const url = await issueReset(ctx, async () => id, true);
+		const { subject, text } = resetMessage(locale, name, url);
+		await ctx.mailer?.send({ to, subject, text, html: textToHtml(text) });
+	})().catch(() => {});
 }
 
 const onlyInstanceAdmins = () =>
@@ -98,37 +95,46 @@ const onlyInstanceAdmins = () =>
 		"Solo quien administra la instalación puede crear este enlace",
 	);
 
-export async function createPasswordResetLink(
+/** Every rule for who may reset whom, evaluated on `db` (a transaction when it matters). Returns the target's id. */
+async function authorizeResetLink(
 	ctx: Ctx,
 	actor: Actor,
 	userId: string,
-): Promise<{ url: string }> {
-	const self = await requireUser(ctx.db, actor);
+	db: Tx,
+): Promise<string> {
+	const self = await requireUser(db, actor);
 
 	// Permission first, so existence of `userId` is not revealed to people who
 	// could never use this.
-	const isInstanceAdmin = await can(ctx, actor, "instance.manage", {
-		type: "instance",
-	});
+	const isInstanceAdmin = await can(
+		ctx,
+		actor,
+		"instance.manage",
+		{ type: "instance" },
+		db,
+	);
 	const adminOf: string[] = [];
 	if (!isInstanceAdmin) {
-		const mine = await ctx.db
+		const mine = await db
 			.select({ workspaceId: memberships.workspaceId })
 			.from(memberships)
 			.where(eq(memberships.userId, self.id));
 		for (const { workspaceId } of mine) {
 			if (
-				await can(ctx, actor, "member.manage", {
-					type: "workspace",
-					workspaceId,
-				})
+				await can(
+					ctx,
+					actor,
+					"member.manage",
+					{ type: "workspace", workspaceId },
+					db,
+				)
 			)
 				adminOf.push(workspaceId);
 		}
 		if (adminOf.length === 0) throw onlyInstanceAdmins();
 	}
 
-	const [target] = await ctx.db
+	const [target] = await db
 		.select()
 		.from(users)
 		.where(eq(users.id, userId))
@@ -145,7 +151,7 @@ export async function createPasswordResetLink(
 	if (!isInstanceAdmin) {
 		// A workspace admin may only reset people who live entirely inside
 		// workspaces they administer and who are not admins themselves.
-		const theirs = await ctx.db
+		const theirs = await db
 			.select({ workspaceId: memberships.workspaceId, role: memberships.role })
 			.from(memberships)
 			.where(eq(memberships.userId, target.id));
@@ -163,9 +169,23 @@ export async function createPasswordResetLink(
 			"Solo se puede generar un enlace para una persona activa",
 			{ field: "userId" },
 		);
+	return target.id;
+}
 
+export async function createPasswordResetLink(
+	ctx: Ctx,
+	actor: Actor,
+	userId: string,
+): Promise<{ url: string }> {
 	// Handed over by an admin, not mailed: proves nothing about the address.
-	return { url: await issueReset(ctx, target.id, false) };
+	// The rules run inside the transaction that writes the link.
+	return {
+		url: await issueReset(
+			ctx,
+			(tx) => authorizeResetLink(ctx, actor, userId, tx),
+			false,
+		),
+	};
 }
 
 export async function confirmPasswordReset(

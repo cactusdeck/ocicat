@@ -638,6 +638,75 @@ describe("acceptInvitation", () => {
 		);
 	});
 
+	it("accepting an email invitation with a session of that email marks it verified", async () => {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		const bob = await seedUser(ctx, {
+			email: "bob@y.co",
+			emailVerifiedAt: null,
+		});
+		const inv = await createInvitation(ctx, admin, ws.id, {
+			email: "bob@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		const res = await acceptInvitation(
+			ctx,
+			userActor(bob.id),
+			tokenFrom(inv.url),
+			{},
+		);
+		expect(res.user.emailVerified).toBe(true);
+		const [row] = await ctx.db.select().from(users).where(eq(users.id, bob.id));
+		expect(row?.emailVerifiedAt).toBe(ctx.now());
+	});
+
+	it("an open link never verifies the accepting person's email", async () => {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		const bob = await seedUser(ctx, {
+			email: "bob@y.co",
+			emailVerifiedAt: null,
+		});
+		const inv = await createInvitation(ctx, admin, ws.id, {
+			role: "member",
+			teamIds: [],
+		});
+		const res = await acceptInvitation(
+			ctx,
+			userActor(bob.id),
+			tokenFrom(inv.url),
+			{},
+		);
+		expect(res.user.emailVerified).toBe(false);
+	});
+
+	it("a new account takes the locale of the screen, never the inviter's (en inviter, es screen and default)", async () => {
+		const ctx = await createTestCtx({ mailer: null });
+		const { admin, adminId, ws } = await setupAdmin(ctx);
+		await ctx.db
+			.update(users)
+			.set({ locale: "en" })
+			.where(eq(users.id, adminId));
+		const open = await createInvitation(ctx, admin, ws.id, {
+			role: "member",
+			teamIds: [],
+		});
+		const en = await acceptInvitation(ctx, null, tokenFrom(open.url), {
+			email: "a@y.co",
+			name: "A",
+			password: PW,
+			locale: "es",
+		});
+		expect(en.user.locale).toBe("es");
+		const none = await acceptInvitation(ctx, null, tokenFrom(open.url), {
+			email: "b@y.co",
+			name: "B",
+			password: PW,
+		});
+		expect(none.user.locale).toBe("es");
+	});
+
 	it("a session of another email is forbidden for an email invitation", async () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);

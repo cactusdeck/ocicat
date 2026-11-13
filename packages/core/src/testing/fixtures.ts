@@ -144,3 +144,15 @@ export async function seedInvitation(
 	await ctx.db.insert(invitations).values(row);
 	return { ...row, token };
 }
+
+/** Waits until `count` mails reached the test mailer (password-reset mail is sent in the background). */
+export async function waitForMail(
+	ctx: { sent: readonly unknown[] },
+	count = 1,
+): Promise<void> {
+	for (let i = 0; i < 400; i++) {
+		if (ctx.sent.length >= count) return;
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+	throw new Error(`Expected ${count} mail(s), got ${ctx.sent.length}`);
+}

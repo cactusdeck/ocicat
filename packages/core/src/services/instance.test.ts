@@ -27,6 +27,7 @@ describe("getInstance", () => {
 			apiVersion: 1,
 			auth: { password: true, google: true, github: false },
 			mail: false,
+			setupTokenRequired: false,
 		});
 	});
 });
@@ -49,6 +50,23 @@ describe("setup", () => {
 			.from(memberships)
 			.where(eq(memberships.userId, r.user.id));
 		expect(m).toMatchObject({ workspaceId: r.workspace.id, role: "admin" });
+	});
+
+	it("stores the locale of the screen used, and defaults to es", async () => {
+		const en = await createTestCtx();
+		const r = await setup(en, { ...input, locale: "en" });
+		expect(r.user.locale).toBe("en");
+		const es = await createTestCtx();
+		expect((await setup(es, input)).user.locale).toBe("es");
+	});
+
+	it("falls back to 'equipo' when the name slugifies to an id", async () => {
+		const ctx = await createTestCtx();
+		const r = await setup(ctx, {
+			...input,
+			workspaceName: "12345678 1234 1234 1234 123456789012",
+		});
+		expect(r.workspace.slug).toBe("equipo");
 	});
 
 	it("rejects a second setup without creating another user", async () => {

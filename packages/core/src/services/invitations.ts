@@ -5,6 +5,7 @@ import {
 	CreateInvitationInput as CreateInvitationInputSchema,
 	type InvitationDTO,
 	type InvitationPreviewDTO,
+	type Locale,
 	PulsoError,
 	type Role,
 	type UserDTO,
@@ -24,6 +25,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { createSession } from "./auth";
+import { textToHtml } from "./mail";
 import {
 	parseTeamIds,
 	toInvitationDTO,
@@ -34,6 +36,7 @@ import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
+const DEFAULT_LOCALE = "es";
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAIL_TIMEOUT_MS = 10_000;
 
@@ -111,13 +114,6 @@ export async function loadLiveInvitation(
 		throw expired();
 	return row;
 }
-
-const escapeHtml = (s: string) =>
-	s
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;");
 
 function invitationMessage(
 	locale: string,
@@ -236,7 +232,7 @@ export async function createInvitation(
 			workspaceName,
 			url,
 		);
-		const html = `<p>${escapeHtml(text).replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>")}</p>`;
+		const html = textToHtml(text);
 		try {
 			// After the transaction; awaited only to report `emailed` truthfully.
 			let timer: unknown;
@@ -427,8 +423,8 @@ export async function addMemberFromInvitation(
 
 /**
  * Tx-level helper for any sign-up that arrives through an invitation (password
- * form now, Google/GitHub later): creates the person (locale inherited from the
- * inviter, theme "system", never instance admin) and joins them to the
+ * form, Google/GitHub): creates the person (locale of the screen they used,
+ * never the inviter's; theme "system", never instance admin) and joins them to the
  * workspace via `addMemberFromInvitation`. `email` must be normalized and free
  * (the caller checks inside the same `tx`); `passwordHash` is null for OAuth.
  */
@@ -443,10 +439,12 @@ export async function createUserFromInvitation(
 		avatarUrl?: string | null;
 		/** The provider vouched for the email (an email invitation vouches for it too). */
 		emailVerified?: boolean;
+		/** The language of the screen the person signed up from; the default when absent. */
+		locale?: Locale;
 	},
 ): Promise<{ user: typeof users.$inferSelect; workspaceId: string }> {
 	const [inviter] = await tx
-		.select({ locale: users.locale })
+		.select({ id: users.id })
 		.from(users)
 		.where(eq(users.id, inv.createdBy))
 		.limit(1);
@@ -458,7 +456,7 @@ export async function createUserFromInvitation(
 		name: profile.name,
 		passwordHash: profile.passwordHash,
 		avatarUrl: profile.avatarUrl ?? null,
-		locale: inviter.locale,
+		locale: profile.locale ?? DEFAULT_LOCALE,
 		theme: "system",
 		isInstanceAdmin: false,
 		createdAt: ctx.now(),
@@ -509,6 +507,7 @@ export async function acceptInvitation(
 				email: finalEmail,
 				name,
 				passwordHash,
+				...(data.locale ? { locale: data.locale } : {}),
 			});
 			const sessionToken = await createSession(ctx, tx, created.user.id);
 			return {
@@ -565,8 +564,18 @@ async function acceptWithSession(
 					"Esta invitación es para otro correo",
 				);
 			await addMemberFromInvitation(ctx, tx, inv, me.id);
+			// The token was addressed to this very email: following it proves it.
+			let person = me;
+			if (inv.email !== null && me.emailVerifiedAt === null) {
+				const verifiedAt = ctx.now();
+				await tx
+					.update(users)
+					.set({ emailVerifiedAt: verifiedAt })
+					.where(eq(users.id, me.id));
+				person = { ...me, emailVerifiedAt: verifiedAt };
+			}
 			return {
-				user: toUserDTO(me),
+				user: toUserDTO(person),
 				workspace: await loadWorkspaceDTO(tx, inv.workspaceId),
 			};
 		});

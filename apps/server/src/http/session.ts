@@ -1,5 +1,5 @@
 import { type Actor, resolveSession } from "@cactusdeck/pulso-core";
-import { PulsoError, type UserDTO } from "@cactusdeck/pulso-shared";
+import { type UserDTO, unauthenticated } from "@cactusdeck/pulso-shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import type { Config } from "../config";
@@ -31,9 +31,7 @@ export function sessionMiddleware({ ctx }: AppDeps): MiddlewareHandler<AppEnv> {
 
 /** The signed-in actor, or a 401 `unauthenticated` error. */
 export function requireActor(actor: Actor | null): Actor {
-	if (!actor) {
-		throw new PulsoError("unauthenticated", "Inicia sesión para continuar");
-	}
+	if (!actor) throw unauthenticated();
 	return actor;
 }
 

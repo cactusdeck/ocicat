@@ -12,6 +12,7 @@ import {
 	type ChangePasswordInput,
 	type LoginInput,
 	normalizeEmail,
+	PulsoError,
 	type ResetConfirmInput,
 	type ResetRequestInput,
 	type SetupInput,
@@ -28,7 +29,12 @@ import {
 	setSessionCookie,
 } from "../session";
 
-export function authRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
+export function authRoutes({
+	ctx,
+	config,
+	limits,
+	setupGate,
+}: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
 	const ip = (c: Parameters<typeof clientIp>[0]) =>
 		clientIp(c, config.trustProxy);
@@ -46,10 +52,21 @@ export function authRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 
 	routes.post("/setup", async (c) => {
 		limits.setup.hit(ip(c));
-		const { sessionToken, ...result } = await setup(
-			ctx,
-			await readJson<SetupInput>(c),
-		);
+		const body = await readJson<unknown>(c);
+		const fields =
+			typeof body === "object" && body !== null && !Array.isArray(body)
+				? (body as Record<string, unknown>)
+				: null;
+		// Before anything else: whoever reaches a fresh public instance first
+		// must not be able to claim it without the link printed in the console.
+		if (setupGate.required() && !setupGate.verify(fields?.setupToken))
+			throw new PulsoError(
+				"setup_token_required",
+				"Para configurar Pulso usa el enlace que aparece en la consola del servidor",
+			);
+		if (fields) delete fields.setupToken;
+		const { sessionToken, ...result } = await setup(ctx, body as SetupInput);
+		setupGate.close();
 		setSessionCookie(c, config, sessionToken);
 		return c.json(result, 201);
 	});
@@ -63,6 +80,8 @@ export function authRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 			userAgent: c.req.header("user-agent") ?? "",
 		});
 		limits.login.clear(key);
+		// The cookie is about to be replaced: the session it pointed at must not outlive it.
+		if (c.var.actor) await logout(ctx, c.var.actor);
 		setSessionCookie(c, config, sessionToken);
 		return c.json(user);
 	});
