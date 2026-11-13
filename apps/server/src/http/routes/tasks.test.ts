@@ -59,4 +59,29 @@ describe("task routes", () => {
 			404,
 		);
 	});
+
+	it("an invalid body answers the same for a hidden task and a missing one", async () => {
+		const { bea, secretTask } = await bootWork();
+		const hidden = await bea.client.patch<ErrorBody>(
+			`/tasks/${secretTask.id}`,
+			{ priority: "altísima" },
+		);
+		const missing = await bea.client.patch<ErrorBody>("/tasks/no-existe", {
+			priority: "altísima",
+		});
+		expect(hidden.status).toBe(422);
+		expect(hidden.body).toEqual(missing.body);
+	});
+
+	it("needs a session (401) and a same-origin request on writes (403)", async () => {
+		const { t, open } = await bootWork();
+		const anon = t.client();
+		expect((await anon.get(`/projects/${open.id}/tasks`)).status).toBe(401);
+		const foreign = t.client({ origin: "https://evil.example" });
+		const res = await foreign.post("/tasks", {
+			projectId: open.id,
+			title: "x",
+		});
+		expect(res.status).toBe(403);
+	});
 });

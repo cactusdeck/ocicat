@@ -8,26 +8,37 @@ import {
 	setProjectArchived,
 	updateProject,
 } from "@cactusdeck/pulso-core";
-import type {
-	CreateProjectInput,
-	SetProjectAccessInput,
-	UpdateProjectInput,
+import {
+	type CreateProjectInput,
+	PulsoError,
+	type SetProjectAccessInput,
+	type UpdateProjectInput,
 } from "@cactusdeck/pulso-shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
 import { type AppEnv, requireActor } from "../session";
 
+const ARCHIVED_VALUES = ["1", "true", "0", "false"];
+
 export function projectRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
 
-	routes.get("/workspaces/:ws/projects", async (c) =>
-		c.json(
-			await listProjects(ctx, requireActor(c.var.actor), c.req.param("ws"), {
-				archived: c.req.query("archived") === "1",
+	routes.get("/workspaces/:ws/projects", async (c) => {
+		const actor = requireActor(c.var.actor);
+		const raw = c.req.query("archived");
+		if (raw !== undefined && !ARCHIVED_VALUES.includes(raw))
+			throw new PulsoError(
+				"validation",
+				"Valor no válido en «archived»: usa 1, true, 0 o false",
+				{ field: "archived", valid: ARCHIVED_VALUES },
+			);
+		return c.json(
+			await listProjects(ctx, actor, c.req.param("ws"), {
+				archived: raw === "1" || raw === "true",
 			}),
-		),
-	);
+		);
+	});
 
 	routes.post("/workspaces/:ws/projects", async (c) => {
 		const actor = requireActor(c.var.actor);

@@ -51,6 +51,25 @@ describe("project routes", () => {
 		expect(secret.key).toBe("SEC");
 	});
 
+	it("?archived= accepts 1/true/0/false and rejects anything else", async () => {
+		const { ana, ws, open } = await bootWork();
+		await ana.post(`/projects/${open.id}/archive`);
+		const keys = async (q: string) =>
+			(
+				await ana.get<ProjectDTO[]>(`/workspaces/${ws.id}/projects${q}`)
+			).body.map((p) => p.key);
+		expect(await keys("?archived=true")).toContain("OPN");
+		expect(await keys("?archived=1")).toContain("OPN");
+		expect(await keys("?archived=false")).not.toContain("OPN");
+		expect(await keys("?archived=0")).not.toContain("OPN");
+		const bad = await ana.get<{
+			error: { details?: { field?: string; valid?: string[] } };
+		}>(`/workspaces/${ws.id}/projects?archived=yes`);
+		expect(bad.status).toBe(422);
+		expect(bad.body.error.details?.field).toBe("archived");
+		expect(bad.body.error.details?.valid).toEqual(["1", "true", "0", "false"]);
+	});
+
 	it("reads and replaces access; lists people", async () => {
 		const { ana, bea, secret } = await bootWork();
 		const before = await ana.get<ProjectAccessDTO>(

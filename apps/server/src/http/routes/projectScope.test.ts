@@ -1,4 +1,8 @@
-import { createComment, createLabel } from "@cactusdeck/pulso-core";
+import {
+	addAttachment,
+	createComment,
+	createLabel,
+} from "@cactusdeck/pulso-core";
 import type { CommentDTO, StatusDTO } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
@@ -26,6 +30,13 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			admin,
 			secretTask.id,
 			{ body: "secreto" },
+		);
+		const file = await addAttachment(
+			t.ctx,
+			admin,
+			secretTask.id,
+			{ name: "plano-secreto.txt", contentType: "text/plain" },
+			new TextEncoder().encode("hola"),
 		);
 		await createLabel(t.ctx, admin, ws.id, { name: "x", color: "red" });
 
@@ -71,8 +82,10 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			["PUT", `/comments/${comment.id}/reactions/%2B1`],
 			["DELETE", `/comments/${comment.id}/reactions/%2B1`],
 			["POST", `/tasks/${secretTask.id}/attachments?name=a.txt`, "x"],
+			["GET", `/attachments/${file.id}/content`],
+			["DELETE", `/attachments/${file.id}`],
 		];
-		expect(rows.length).toBeGreaterThanOrEqual(29);
+		expect(rows.length).toBeGreaterThanOrEqual(31);
 
 		for (const [who, client] of [
 			["member", bea.client],
@@ -89,6 +102,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 					`${who} ${method} ${path}`,
 				).toEqual({ who, method, path, status: 404 });
 				expect(res.text).not.toContain("Secret");
+				expect(res.text).not.toContain("plano-secreto");
 			}
 		}
 	});

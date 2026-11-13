@@ -5,10 +5,11 @@ import {
 	moveStatus,
 	updateStatus,
 } from "@cactusdeck/pulso-core";
-import type {
-	CreateStatusInput,
-	MoveStatusInput,
-	UpdateStatusInput,
+import {
+	type CreateStatusInput,
+	type MoveStatusInput,
+	PulsoError,
+	type UpdateStatusInput,
 } from "@cactusdeck/pulso-shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
@@ -60,8 +61,16 @@ export function statusRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 	});
 
 	routes.delete("/statuses/:id", async (c) => {
-		await deleteStatus(ctx, requireActor(c.var.actor), c.req.param("id"), {
-			replacementStatusId: c.req.query("replacement") ?? "",
+		const actor = requireActor(c.var.actor);
+		const replacement = c.req.query("replacement");
+		if (!replacement)
+			throw new PulsoError(
+				"validation",
+				"Indica el estado de reemplazo en «replacement»",
+				{ field: "replacement" },
+			);
+		await deleteStatus(ctx, actor, c.req.param("id"), {
+			replacementStatusId: replacement,
 		});
 		return c.body(null, 204);
 	});
