@@ -191,6 +191,19 @@ describe("statuses page", () => {
 		).toBeDisabled();
 	});
 
+	it("keeps focus on a usable move button of the moved row", async () => {
+		const { user } = await open();
+		await user.click(
+			await screen.findByRole("button", { name: "Bajar En curso" }),
+		);
+		const up = await screen.findByRole("button", { name: "Subir En curso" });
+		await waitFor(() => expect(up).toBeEnabled());
+		await waitFor(() => expect(up).toHaveFocus());
+		expect(
+			await screen.findByText("En curso: posición 2 de 2"),
+		).toBeInTheDocument();
+	});
+
 	it("deletes with a replacement, by default another status of the category", async () => {
 		const { user, db } = await open();
 		await user.click(
@@ -327,7 +340,59 @@ describe("access page", () => {
 		).not.toBeInTheDocument();
 	});
 
-	it("hides the pickers for the whole space but keeps the grants and removes one", async () => {
+	it("offers only guests in whole-space mode and saves the grant with the teams kept", async () => {
+		const { user, db } = await renderApp("/w/acme/p/PUL/settings/access", {
+			db: {
+				...base,
+				teams: { w1: [makeTeam()] },
+				projectTeams: { p1: ["t1"] },
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: /Añadir persona/ }),
+		);
+		expect(
+			await screen.findByRole("checkbox", { name: /Gus Soto/ }),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("checkbox", { name: /Beto Ruiz/ }),
+		).not.toBeInTheDocument();
+		await user.click(screen.getByRole("checkbox", { name: /Gus Soto/ }));
+		await user.keyboard("{Escape}");
+		expect(
+			screen.queryByRole("checkbox", { name: "Diseño" }),
+		).not.toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await waitFor(() =>
+			expect(lastCall(db)).toMatchObject({
+				method: "PUT",
+				body: { visibility: "workspace", teamIds: ["t1"], memberIds: ["u3"] },
+			}),
+		);
+	});
+
+	it("keeps teams and people when switching from restricted to the whole space", async () => {
+		const { user, db } = await renderApp("/w/acme/p/PUL/settings/access", {
+			db: {
+				...base,
+				teams: { w1: [makeTeam()] },
+				projects: [makeProject({ visibility: "restricted" })],
+				projectTeams: { p1: ["t1"] },
+				projectMembers: { p1: ["u3"] },
+			},
+		});
+		await user.click(
+			await screen.findByRole("radio", { name: /Todo el espacio/ }),
+		);
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await waitFor(() =>
+			expect(lastCall(db)).toMatchObject({
+				body: { visibility: "workspace", teamIds: ["t1"], memberIds: ["u3"] },
+			}),
+		);
+	});
+
+	it("hides the team picker for the whole space but keeps the grants and removes one", async () => {
 		const { user, db } = await renderApp("/w/acme/p/PUL/settings/access", {
 			db: { ...base, projectMembers: { p1: ["u3"] } },
 		});
@@ -338,8 +403,8 @@ describe("access page", () => {
 			screen.queryByRole("checkbox", { name: "Diseño" }),
 		).not.toBeInTheDocument();
 		expect(
-			screen.queryByRole("button", { name: /Añadir persona/ }),
-		).not.toBeInTheDocument();
+			screen.getByRole("button", { name: /Añadir persona/ }),
+		).toBeInTheDocument();
 		await user.click(
 			await screen.findByRole("button", { name: "Quitar a Gus Soto" }),
 		);

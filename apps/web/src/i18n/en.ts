@@ -371,6 +371,7 @@ const en: Record<keyof typeof es, string> = {
 	"projectSettings.archive.confirmTitle": "Archive {name}?",
 	"projectSettings.archive.confirmHelp":
 		"It will stop appearing among active projects. Nothing is deleted.",
+	"statuses.moved": "{name}: position {position} of {total}",
 	"statuses.help":
 		"Every category needs at least one status. Tasks of a deleted status move to another one you choose.",
 	"statuses.category.unstarted": "Not started",
@@ -408,7 +409,7 @@ const en: Record<keyof typeof es, string> = {
 	"access.noTeams":
 		"There are no teams yet. Create them in the space settings.",
 	"access.workspaceNote":
-		"The whole space sees this project. Guests only see it with direct access; to choose teams or add people, switch to “Only teams and people”.",
+		"The whole space sees this project. Guests do not: add them one by one with “Add person”.",
 	"access.people": "People with direct access",
 	"access.noPeople": "Nobody has direct access.",
 	"access.addPerson": "Add person",

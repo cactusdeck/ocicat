@@ -42,7 +42,12 @@ export default function StatusesPage() {
 	const update = useUpdateStatus(project.id);
 	const move = useMoveStatus(project.id);
 	const remove = useTargetDialog<StatusDTO>();
+	const toast = useToast();
 	const [error, setError] = useState<string | null>(null);
+	/** The row and button that just moved a status: focus must not stay on a button that became disabled. */
+	const [moved, setMoved] = useState<{ id: string; dir: "up" | "down" } | null>(
+		null,
+	);
 	useDocumentTitle(
 		`${t("projectSettings.statuses")} · ${project.name}`,
 		workspace?.name,
@@ -51,6 +56,18 @@ export default function StatusesPage() {
 	const sorted = [...project.statuses].sort((a, b) =>
 		a.position < b.position ? -1 : a.position > b.position ? 1 : 0,
 	);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the statuses arrive, so the button is enabled by then
+	useEffect(() => {
+		if (!moved) return;
+		const target = document.querySelector<HTMLButtonElement>(
+			`[data-move="${moved.id}:${moved.dir}"]`,
+		);
+		if (target && !target.disabled) {
+			target.focus();
+			setMoved(null);
+		}
+	}, [moved, project.statuses]);
 
 	/** Runs a change and shows the server's message when it is refused. */
 	async function attempt(action: () => Promise<unknown>) {
@@ -74,7 +91,27 @@ export default function StatusesPage() {
 		const overall = sorted.findIndex((s) => s.id === neighbour.id);
 		const afterStatusId =
 			direction === 1 ? neighbour.id : (sorted[overall - 1]?.id ?? null);
-		return quiet(() => move.mutateAsync({ id: status.id, afterStatusId }));
+		return quiet(async () => {
+			await move.mutateAsync({ id: status.id, afterStatusId });
+			// The pressed button is disabled when the status reached the edge: use the other one.
+			const atEdge =
+				direction === -1
+					? at + direction === 0
+					: at + direction === group.length - 1;
+			const pressed = direction === -1 ? "up" : "down";
+			setMoved({
+				id: status.id,
+				dir: atEdge ? (pressed === "up" ? "down" : "up") : pressed,
+			});
+			toast.show({
+				title: t("statuses.moved", {
+					name: status.name,
+					position: at + direction + 1,
+					total: group.length,
+				}),
+				tone: "info",
+			});
+		});
 	}
 
 	return (
@@ -144,6 +181,7 @@ export default function StatusesPage() {
 										size="sm"
 										variant="ghost"
 										aria-label={t("statuses.upOf", { name: status.name })}
+										data-move={`${status.id}:up`}
 										disabled={index === 0}
 										onClick={() => shift(status, -1)}
 									>
@@ -153,6 +191,7 @@ export default function StatusesPage() {
 										size="sm"
 										variant="ghost"
 										aria-label={t("statuses.downOf", { name: status.name })}
+										data-move={`${status.id}:down`}
 										disabled={index === group.length - 1}
 										onClick={() => shift(status, 1)}
 									>

@@ -175,32 +175,33 @@ function AccessForm({ saved }: { saved: ProjectAccessDTO }) {
 						})}
 					</ul>
 				)}
-				{restricted ? (
-					<Field label={t("access.addPerson")}>
-						<MultiPicker
-							label={t("access.addPerson")}
-							filterPlaceholder={t("access.filter")}
-							emptyText={t("access.noMatches")}
-							items={(members.data ?? [])
-								.filter((m) => m.role !== "admin")
-								.map((m) => ({
-									id: m.user.id,
-									label: m.user.name,
-									...(m.role === "guest" ? { hint: t("role.guest") } : {}),
-									leading: (
-										<Avatar
-											name={m.user.name}
-											src={m.user.avatarUrl}
-											size="sm"
-											decorative
-										/>
-									),
-								}))}
-							selected={memberIds}
-							onToggle={(id, on) => setMemberIds(toggle(memberIds, id, on))}
-						/>
-					</Field>
-				) : null}
+				<Field label={t("access.addPerson")}>
+					<MultiPicker
+						label={t("access.addPerson")}
+						filterPlaceholder={t("access.filter")}
+						emptyText={t("access.noMatches")}
+						items={(members.data ?? [])
+							// Whole space: members already see the project, only guests need a grant.
+							.filter((m) =>
+								restricted ? m.role !== "admin" : m.role === "guest",
+							)
+							.map((m) => ({
+								id: m.user.id,
+								label: m.user.name,
+								...(m.role === "guest" ? { hint: t("role.guest") } : {}),
+								leading: (
+									<Avatar
+										name={m.user.name}
+										src={m.user.avatarUrl}
+										size="sm"
+										decorative
+									/>
+								),
+							}))}
+						selected={memberIds}
+						onToggle={(id, on) => setMemberIds(toggle(memberIds, id, on))}
+					/>
+				</Field>
 			</fieldset>
 			<div className={styles.actions}>
 				<Button variant="primary" loading={save.isPending} onClick={submit}>

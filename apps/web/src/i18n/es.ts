@@ -374,6 +374,7 @@ const es = {
 	"projectSettings.archive.confirmTitle": "¿Archivar {name}?",
 	"projectSettings.archive.confirmHelp":
 		"Dejará de aparecer entre los proyectos activos. Nada se borra.",
+	"statuses.moved": "{name}: posición {position} de {total}",
 	"statuses.help":
 		"Cada categoría necesita al menos un estado. Las tareas de un estado que se elimina pasan a otro que elijas.",
 	"statuses.category.unstarted": "Sin empezar",
@@ -409,7 +410,7 @@ const es = {
 	"access.teams": "Equipos",
 	"access.noTeams": "Aún no hay equipos. Créalos en Ajustes del espacio.",
 	"access.workspaceNote":
-		"Todo el espacio ve este proyecto. Los invitados solo lo ven si tienen acceso directo; para elegir equipos o añadir personas, pasa a «Solo equipos y personas».",
+		"Todo el espacio ve este proyecto. Los invitados no: hay que añadirlos uno a uno en «Añadir persona».",
 	"access.people": "Personas con acceso directo",
 	"access.noPeople": "Nadie tiene acceso directo.",
 	"access.addPerson": "Añadir persona",
