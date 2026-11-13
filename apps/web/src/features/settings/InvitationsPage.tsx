@@ -276,6 +276,12 @@ function InviteDialog({
 		}
 	}
 
+	// Guests cannot be in teams: picking Guest drops whatever was chosen.
+	function changeRole(next: string) {
+		setRole(next as Role);
+		if (next === "guest") setTeamIds([]);
+	}
+
 	function changeMode(next: string) {
 		setMode(next as Mode);
 		form.clear();
@@ -393,7 +399,7 @@ function InviteDialog({
 						<Field label={t("members.col.role")} error={form.fieldErrors.role}>
 							<Select
 								value={role}
-								onValueChange={(v) => setRole(v as Role)}
+								onValueChange={changeRole}
 								options={roles.map((r) => ({
 									value: r,
 									label: t(ROLE_KEY[r]),
@@ -405,10 +411,16 @@ function InviteDialog({
 								<legend className={styles.legend}>
 									{t("invitations.teams")}
 								</legend>
+								{role === "guest" ? (
+									<p className={styles.fieldNote}>
+										{t("invitations.teamsGuest")}
+									</p>
+								) : null}
 								<div className={styles.checkList}>
 									{teams.data.map((team) => (
 										<CheckRow
 											key={team.id}
+											disabled={role === "guest"}
 											checked={teamIds.includes(team.id)}
 											onChange={(checked) =>
 												setTeamIds((ids) =>

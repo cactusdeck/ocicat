@@ -292,16 +292,36 @@ describe("invitations", () => {
 		expect(
 			screen.queryByRole("option", { name: "Admin" }),
 		).not.toBeInTheDocument();
-		await user.click(await screen.findByRole("option", { name: "Invitado" }));
+		await user.click(await screen.findByRole("option", { name: "Miembro" }));
 		await user.click(within(dialog).getByRole("checkbox", { name: "Diseño" }));
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear enlace" }),
 		);
 		await within(dialog).findByDisplayValue(/\/invite\/tok-/);
-		expect(db.calls.at(-1)?.body).toEqual({ role: "guest", teamIds: ["t1"] });
+		expect(db.calls.at(-1)?.body).toEqual({ role: "member", teamIds: ["t1"] });
 		expect(
 			within(dialog).queryByText(/no tiene correo configurado/),
 		).not.toBeInTheDocument();
+	});
+
+	it("an open link for guests hides teams: nothing is sent that the server would refuse", async () => {
+		const { user, db } = await renderApp("/w/acme/settings/invitations", {
+			db: { teams: { w1: [makeTeam()] } },
+		});
+		await user.click(await screen.findByRole("button", { name: "Invitar" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("tab", { name: "Por enlace" }));
+		await user.click(within(dialog).getByRole("checkbox", { name: "Diseño" }));
+		await user.click(within(dialog).getByRole("combobox", { name: /Rol/ }));
+		await user.click(await screen.findByRole("option", { name: "Invitado" }));
+		expect(
+			within(dialog).getByRole("checkbox", { name: "Diseño" }),
+		).toBeDisabled();
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear enlace" }),
+		);
+		await within(dialog).findByDisplayValue(/\/invite\/tok-/);
+		expect(db.calls.at(-1)?.body).toEqual({ role: "guest", teamIds: [] });
 	});
 
 	it("validates the email before sending", async () => {

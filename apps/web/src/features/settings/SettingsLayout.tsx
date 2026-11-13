@@ -6,13 +6,13 @@ import styles from "./Settings.module.css";
 /** The frame of every settings page: the heading and a row of sections. */
 export default function SettingsLayout() {
 	const t = useT();
-	const { workspace, isAdmin } = useShell();
+	const { workspace, isAdmin, isGuest } = useShell();
 	const base = workspace ? `/w/${workspace.slug}/settings` : null;
 	const tabs = [
 		...(base && isAdmin
 			? [{ to: `${base}/workspace`, label: t("settings.nav.workspace") }]
 			: []),
-		...(base
+		...(base && !isGuest
 			? [
 					{ to: `${base}/members`, label: t("settings.nav.members") },
 					{ to: `${base}/teams`, label: t("settings.nav.teams") },

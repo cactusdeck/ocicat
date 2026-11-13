@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useRef } from "react";
 import { Navigate } from "react-router";
 import { fetchMe, queryKeys } from "../../api/queries";
 import { useT } from "../../i18n";
@@ -19,7 +20,10 @@ export default function RootRedirect() {
 		refetchOnMount: "always",
 	});
 	useDocumentTitle(t("shell.noWorkspace.title"));
-	if (me.isFetching) {
+	// The spinner is for arriving here (the fresh read above), not for every later refetch.
+	const arriving = useRef(true);
+	if (!me.isFetching) arriving.current = false;
+	if (me.isFetching && arriving.current) {
 		return (
 			<div className={styles.loading}>
 				<Spinner size={20} />

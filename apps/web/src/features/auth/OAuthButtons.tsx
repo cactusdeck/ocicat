@@ -1,6 +1,6 @@
 import type { InstanceDTO } from "@cactusdeck/pulso-shared";
 import { API_BASE } from "../../api/client";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { GitHubIcon, GoogleIcon } from "../../ui/icons";
 import styles from "./AuthForm.module.css";
 
@@ -15,11 +15,14 @@ export function OAuthButtons({
 	invite?: string;
 }) {
 	const t = useT();
+	const { locale } = useLocale();
 	if (!auth.google && !auth.github) return null;
 	const href = (provider: string) => {
 		const query = new URLSearchParams();
 		if (next) query.set("next", next);
 		if (invite) query.set("invite", invite);
+		// A new account made through the provider keeps the language of this screen.
+		query.set("locale", locale);
 		const qs = query.toString();
 		return `${API_BASE}/auth/oauth/${provider}/start${qs ? `?${qs}` : ""}`;
 	};

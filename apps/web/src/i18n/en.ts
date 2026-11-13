@@ -64,6 +64,9 @@ const en: Record<keyof typeof es, string> = {
 	"auth.setup.account": "Your account",
 	"auth.setup.name": "Your name",
 	"auth.setup.submit": "Create and sign in",
+	"auth.setup.token.title": "The setup link is missing",
+	"auth.setup.token.body":
+		"Setup needs the link the server prints when it starts, so nobody else can configure this Pulso before you. Look for it in the console or logs of the server: it starts with “Para configurar Pulso abre:”. Open that link.",
 	"auth.reset.title": "Change password",
 	"auth.reset.subtitle": "We will email you a link to choose a new one.",
 	"auth.reset.submit": "Send link",
@@ -201,6 +204,7 @@ const en: Record<keyof typeof es, string> = {
 	"invitations.linkHelp":
 		"Anyone with the link can join. Use it with people you trust.",
 	"invitations.teams": "Teams (optional)",
+	"invitations.teamsGuest": "Guests cannot be in teams.",
 	"invitations.send": "Create invitation",
 	"invitations.createLink": "Create link",
 	"invitations.createdFor": "Invitation created for {email}.",
@@ -229,6 +233,8 @@ const en: Record<keyof typeof es, string> = {
 	"profile.password": "Password",
 	"profile.passwordDescription":
 		"Changing it signs you out of your other devices.",
+	"profile.noPassword":
+		"You sign in with Google or GitHub, so this account has no password. If you want one, use “Forgot your password?” on the sign-in screen or ask whoever administers your workspace for a link to create it.",
 	"profile.currentPassword": "Current password",
 	"profile.newPassword": "New password",
 	"profile.confirmPassword": "Repeat the new password",

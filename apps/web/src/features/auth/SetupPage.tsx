@@ -1,8 +1,9 @@
 import { SetupInput } from "@cactusdeck/pulso-shared";
 import { type FormEvent, useRef, useState } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { ApiError } from "../../api/client";
 import { useInstance, useSetup } from "../../api/queries";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { Button, Field, Input } from "../../ui";
 import { FormError } from "../common/FormError";
 import { useFormErrors } from "../common/useFormErrors";
@@ -21,7 +22,12 @@ type Values = Record<(typeof FIELDS)[number], string>;
 
 export default function SetupPage() {
 	const t = useT();
+	const { locale } = useLocale();
 	const navigate = useNavigate();
+	const [params] = useSearchParams();
+	const token = params.get("token") ?? "";
+	// The server refused the token in the address: the same screen as not having one.
+	const [tokenRefused, setTokenRefused] = useState(false);
 	const instance = useInstance();
 	const setup = useSetup();
 	const form = useFormErrors(FIELDS);
@@ -39,6 +45,14 @@ export default function SetupPage() {
 		return <Navigate to="/" replace />;
 	}
 
+	if (instance.data?.setupTokenRequired && (token === "" || tokenRefused)) {
+		return (
+			<AuthLayout title={t("auth.setup.token.title")}>
+				<p>{t("auth.setup.token.body")}</p>
+			</AuthLayout>
+		);
+	}
+
 	const bind = (name: keyof Values) => ({
 		name,
 		value: values[name],
@@ -54,10 +68,16 @@ export default function SetupPage() {
 		form.clear();
 		submitted.current = true;
 		try {
-			const { workspace } = await setup.mutateAsync(result.data);
+			const { workspace } = await setup.mutateAsync({
+				...result.data,
+				locale,
+				...(token ? { setupToken: token } : {}),
+			});
 			navigate(`/w/${workspace.slug}`, { replace: true });
 		} catch (error) {
 			submitted.current = false;
+			if (error instanceof ApiError && error.code === "setup_token_required")
+				return setTokenRefused(true);
 			form.failFrom(error);
 		}
 	}

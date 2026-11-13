@@ -40,12 +40,18 @@ export default function Shell() {
 			workspaces[0]);
 
 	// If the workspace we were looking at is still there under another address, it was renamed
-	// (here or elsewhere): keep showing it while the address in the URL catches up.
-	const lastSeen = useRef<string | null>(null);
-	if (byAddress) lastSeen.current = byAddress.workspace.id;
+	// (here or elsewhere): keep showing it while the address in the URL catches up. Only an
+	// address that WAS this workspace's counts: a mistyped one is not-found, not "the last one".
+	const lastSeen = useRef<{ id: string; slug: string } | null>(null);
+	const seenBefore = lastSeen.current;
+	if (byAddress)
+		lastSeen.current = {
+			id: byAddress.workspace.id,
+			slug: byAddress.workspace.slug,
+		};
 	const renamed =
-		requested && !byAddress
-			? workspaces.find((w) => w.workspace.id === lastSeen.current)
+		requested && !byAddress && seenBefore?.slug === requested
+			? workspaces.find((w) => w.workspace.id === seenBefore.id)
 			: undefined;
 	const found = byAddress ?? renamed;
 	const missing = Boolean(requested) && !found;
@@ -104,15 +110,17 @@ export default function Shell() {
 						workspace: found?.workspace ?? null,
 						role: found?.role ?? null,
 						isAdmin: found?.role === "admin",
+						isGuest: found?.role === "guest",
 					}
 				: null,
 		[me.data, found],
 	);
 	if (!value) return null;
 	const base = value.workspace ? `/w/${value.workspace.slug}` : null;
-	const settingsHome = base
-		? `${base}/settings/${value.isAdmin ? "workspace" : "members"}`
-		: "/settings/profile";
+	const settingsHome =
+		base && !value.isGuest
+			? `${base}/settings/${value.isAdmin ? "workspace" : "members"}`
+			: "/settings/profile";
 	const onSettings =
 		pathname.includes("/settings/") || pathname === "/settings/profile";
 

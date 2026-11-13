@@ -47,6 +47,7 @@ describe("first-run setup", () => {
 			name: "Lola Ríos",
 			email: "lola@example.com",
 			password: "una-clave-larga-1",
+			locale: "es",
 		});
 		expect(
 			await screen.findByRole("heading", { level: 1, name: "Mi Espacio" }),
@@ -222,7 +223,7 @@ describe("sign in", () => {
 		const google = await screen.findByRole("link", { name: /Google/ });
 		expect(google).toHaveAttribute(
 			"href",
-			"/api/v1/auth/oauth/google/start?next=%2Fw%2Facme",
+			"/api/v1/auth/oauth/google/start?next=%2Fw%2Facme&locale=es",
 		);
 		expect(
 			screen.queryByRole("link", { name: /GitHub/ }),
@@ -385,6 +386,7 @@ describe("invitation page", () => {
 		expect(db.calls.at(-1)?.body).toEqual({
 			name: "Nora Gil",
 			password: "una-clave-larga-1",
+			locale: "es",
 		});
 	});
 
@@ -449,7 +451,7 @@ describe("invitation page", () => {
 		});
 		expect(await screen.findByRole("link", { name: /Google/ })).toHaveAttribute(
 			"href",
-			"/api/v1/auth/oauth/google/start?invite=tok",
+			"/api/v1/auth/oauth/google/start?invite=tok&locale=es",
 		);
 	});
 

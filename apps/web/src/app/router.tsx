@@ -6,6 +6,7 @@ import {
 	ScreenLoading,
 } from "../features/auth/guards";
 import Shell from "../features/shell/Shell";
+import { useShell } from "../features/shell/ShellContext";
 
 // Auth and settings screens load on demand: the first paint only needs the guards and the shell.
 const SetupPage = lazy(() => import("../features/auth/SetupPage"));
@@ -37,6 +38,11 @@ const AdminOnly = lazy(() =>
 		default: m.AdminOnly,
 	})),
 );
+const NotGuest = lazy(() =>
+	import("../features/settings/AdminOnly").then((m) => ({
+		default: m.NotGuest,
+	})),
+);
 // Dev-only: the condition is a build-time constant, so the gallery never reaches production.
 const UiGallery = import.meta.env.DEV
 	? lazy(() => import("../dev/UiGallery"))
@@ -48,7 +54,8 @@ const UiGallery = import.meta.env.DEV
  *   /                                                   session → last or first workspace
  *   /w/:ws                                              session → workspace home
  *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
- *   /w/:ws/settings/{members,teams}, /settings/profile  session
+ *   /w/:ws/settings/{members,teams}                     session, not a guest
+ *   /settings/profile                                   session
  */
 export function AppRoutes() {
 	return (
@@ -77,9 +84,20 @@ export function AppRoutes() {
 								/>
 								<Route
 									path="/w/:ws/settings/members"
-									element={<MembersPage />}
+									element={
+										<NotGuest>
+											<MembersPage />
+										</NotGuest>
+									}
 								/>
-								<Route path="/w/:ws/settings/teams" element={<TeamsPage />} />
+								<Route
+									path="/w/:ws/settings/teams"
+									element={
+										<NotGuest>
+											<TeamsPage />
+										</NotGuest>
+									}
+								/>
 								<Route
 									path="/w/:ws/settings/invitations"
 									element={
@@ -100,5 +118,6 @@ export function AppRoutes() {
 }
 
 function SettingsIndex() {
-	return <Navigate to="members" replace />;
+	const { isGuest } = useShell();
+	return <Navigate to={isGuest ? "/settings/profile" : "members"} replace />;
 }

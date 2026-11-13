@@ -9,7 +9,7 @@ import {
 	useInvitationPreview,
 	useMe,
 } from "../../api/queries";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { Button, Field, Input } from "../../ui";
 import { FormError } from "../common/FormError";
 import { ROLE_KEY } from "../common/roles";
@@ -155,6 +155,7 @@ function CreateAccountForm({
 	invitation: InvitationPreviewDTO;
 }) {
 	const t = useT();
+	const { locale } = useLocale();
 	const navigate = useNavigate();
 	const accept = useAcceptInvitation(token);
 	const form = useFormErrors(FIELDS);
@@ -173,7 +174,10 @@ function CreateAccountForm({
 		if (!result.ok) return form.fail(result.errors);
 		form.clear();
 		try {
-			const { workspace } = await accept.mutateAsync(result.data);
+			const { workspace } = await accept.mutateAsync({
+				...result.data,
+				locale,
+			});
 			navigate(`/w/${workspace.slug}`, { replace: true });
 		} catch (error) {
 			form.failFrom(error);

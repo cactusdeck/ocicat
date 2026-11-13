@@ -1,7 +1,7 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { MemoryRouter, useLocation } from "react-router";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
 import { expect } from "vitest";
 import { Providers } from "../app/providers";
 import { AppRoutes } from "../app/router";
@@ -10,9 +10,11 @@ import type { FakeDb } from "./handlers";
 import { installFakeApi } from "./server";
 
 let currentPath = "";
+let navigateTo: (to: string) => void = () => {};
 function LocationProbe() {
 	const { pathname, search } = useLocation();
 	currentPath = pathname + search;
+	navigateTo = useNavigate();
 	return null;
 }
 
@@ -32,7 +34,9 @@ export async function renderApp(
 			</MemoryRouter>
 		</Providers>,
 	);
-	return { db, user, view, path: () => currentPath };
+	/** Moves the app to `to` the way a link would (no page load). */
+	const go = (to: string) => act(() => navigateTo(to));
+	return { db, user, view, path: () => currentPath, go };
 }
 
 /** Fails the test on any accessibility violation (colour contrast needs a real browser, so it is skipped). */

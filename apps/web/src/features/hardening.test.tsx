@@ -186,6 +186,24 @@ describe("accessible names", () => {
 	});
 });
 
+describe("request paths", () => {
+	it("encode every segment, so an odd address cannot cut or redirect the request", async () => {
+		const seen: string[] = [];
+		const onStart = ({ request }: { request: Request }) =>
+			seen.push(new URL(request.url).pathname);
+		server.events.on("request:start", onStart);
+		await renderApp("/w/odd/settings/members", {
+			db: {
+				workspaces: [{ id: "w#9", slug: "odd", name: "Odd", createdAt: 1 }],
+				members: { "w#9": [makeMember(ana, "admin")] },
+			},
+		});
+		await waitFor(() => expect(seen.join(" ")).toContain("/members"));
+		server.events.removeListener("request:start", onStart);
+		expect(seen).toContain("/api/v1/workspaces/w%239/members");
+	});
+});
+
 describe("response checks in development and tests", () => {
 	it("a login response that is not a user is an error, not a signed-in state", async () => {
 		const { user, path } = await renderApp("/login", { db: { session: null } });
@@ -225,6 +243,33 @@ describe("response checks in development and tests", () => {
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear invitación" }),
 		);
+		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+			"Algo salió mal",
+		);
+	});
+
+	it("a renamed team response that is not a team is an error", async () => {
+		const { user } = await renderApp("/w/acme/settings/teams", {
+			db: { teams: { w1: [makeTeam()] } },
+		});
+		server.use(
+			http.patch("/api/v1/teams/:id", () =>
+				HttpResponse.json({ nonsense: true }),
+			),
+		);
+		await user.click(
+			await screen.findByRole("button", { name: "Acciones del equipo Diseño" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Renombrar" }),
+		);
+		const dialog = await screen.findByRole("dialog", {
+			name: "Renombrar equipo",
+		});
+		const input = within(dialog).getByLabelText(/Nombre del equipo/);
+		await user.clear(input);
+		await user.type(input, "Diseño UX");
+		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
 			"Algo salió mal",
 		);

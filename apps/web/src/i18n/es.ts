@@ -65,6 +65,9 @@ const es = {
 	"auth.setup.account": "Tu cuenta",
 	"auth.setup.name": "Tu nombre",
 	"auth.setup.submit": "Crear y entrar",
+	"auth.setup.token.title": "Falta el enlace de configuración",
+	"auth.setup.token.body":
+		"Para que nadie más configure este Pulso antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «Para configurar Pulso abre:». Ábrelo desde ahí.",
 	"auth.reset.title": "Cambiar contraseña",
 	"auth.reset.subtitle": "Te enviaremos un enlace para elegir una nueva.",
 	"auth.reset.submit": "Enviar enlace",
@@ -203,6 +206,8 @@ const es = {
 	"invitations.linkHelp":
 		"Cualquiera con el enlace podrá unirse. Úsalo con personas de confianza.",
 	"invitations.teams": "Equipos (opcional)",
+	"invitations.teamsGuest":
+		"Las personas invitadas no pueden estar en equipos.",
 	"invitations.send": "Crear invitación",
 	"invitations.createLink": "Crear enlace",
 	"invitations.createdFor": "Invitación creada para {email}.",
@@ -231,6 +236,8 @@ const es = {
 	"profile.password": "Contraseña",
 	"profile.passwordDescription":
 		"Al cambiarla, se cerrará la sesión en tus otros dispositivos.",
+	"profile.noPassword":
+		"Entras con Google o GitHub, así que esta cuenta no tiene contraseña. Si quieres una, usa «¿Olvidaste tu contraseña?» al iniciar sesión o pide a quien administra tu espacio un enlace para crearla.",
 	"profile.currentPassword": "Contraseña actual",
 	"profile.newPassword": "Contraseña nueva",
 	"profile.confirmPassword": "Repite la contraseña nueva",

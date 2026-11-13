@@ -109,7 +109,10 @@ export function useMembers(ws: string | undefined) {
 		enabled: Boolean(ws),
 		queryFn: async ({ signal }) =>
 			checked(
-				await get<MemberDTO[]>(`/workspaces/${ws}/members`, signal),
+				await get<MemberDTO[]>(
+					`/workspaces/${encodeURIComponent(ws ?? "")}/members`,
+					signal,
+				),
 				(s) => s.MemberDTO.array(),
 			),
 	});
@@ -120,8 +123,12 @@ export function useTeams(ws: string | undefined) {
 		queryKey: queryKeys.teams(ws ?? ""),
 		enabled: Boolean(ws),
 		queryFn: async ({ signal }) =>
-			checked(await get<TeamDTO[]>(`/workspaces/${ws}/teams`, signal), (s) =>
-				s.TeamDTO.array(),
+			checked(
+				await get<TeamDTO[]>(
+					`/workspaces/${encodeURIComponent(ws ?? "")}/teams`,
+					signal,
+				),
+				(s) => s.TeamDTO.array(),
 			),
 	});
 }
@@ -132,7 +139,10 @@ export function useInvitations(ws: string | undefined, enabled = true) {
 		enabled: Boolean(ws) && enabled,
 		queryFn: async ({ signal }) =>
 			checked(
-				await get<InvitationDTO[]>(`/workspaces/${ws}/invitations`, signal),
+				await get<InvitationDTO[]>(
+					`/workspaces/${encodeURIComponent(ws ?? "")}/invitations`,
+					signal,
+				),
 				(s) => s.InvitationDTO.array(),
 			),
 	});
@@ -282,7 +292,11 @@ export function useUpdateWorkspace(ws: string) {
 	return useMutation({
 		mutationFn: async (input: UpdateWorkspaceInput) =>
 			checked(
-				await api<WorkspaceDTO>("PATCH", `/workspaces/${ws}`, input),
+				await api<WorkspaceDTO>(
+					"PATCH",
+					`/workspaces/${encodeURIComponent(ws)}`,
+					input,
+				),
 				(s) => s.WorkspaceDTO,
 			),
 		// The answer is the truth: write it into `me` (no refetch, so the address in the URL and the
@@ -312,9 +326,13 @@ export function useUpdateMemberRole(ws: string) {
 	return useMutation({
 		mutationFn: async (v: { userId: string; role: Role }) =>
 			checked(
-				await api<MemberDTO>("PATCH", `/workspaces/${ws}/members/${v.userId}`, {
-					role: v.role,
-				}),
+				await api<MemberDTO>(
+					"PATCH",
+					`/workspaces/${encodeURIComponent(ws)}/members/${encodeURIComponent(v.userId)}`,
+					{
+						role: v.role,
+					},
+				),
 				(s) => s.MemberDTO,
 			),
 		onSuccess: () =>
@@ -329,7 +347,10 @@ export function useRemoveMember(ws: string) {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: (userId: string) =>
-			api<void>("DELETE", `/workspaces/${ws}/members/${userId}`),
+			api<void>(
+				"DELETE",
+				`/workspaces/${encodeURIComponent(ws)}/members/${encodeURIComponent(userId)}`,
+			),
 		onSuccess: () =>
 			Promise.all([
 				qc.invalidateQueries({ queryKey: queryKeys.members(ws) }),
@@ -343,7 +364,8 @@ export function useRemoveMember(ws: string) {
 export function useLeaveWorkspace(ws: string) {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: () => api<void>("POST", `/workspaces/${ws}/leave`),
+		mutationFn: () =>
+			api<void>("POST", `/workspaces/${encodeURIComponent(ws)}/leave`),
 		onSuccess: () => {
 			qc.removeQueries({ queryKey: ["workspaces", ws] });
 		},
@@ -356,7 +378,7 @@ export function useCreateMemberResetLink(ws: string) {
 			checked(
 				await api<{ url: string }>(
 					"POST",
-					`/workspaces/${ws}/members/${userId}/password-reset`,
+					`/workspaces/${encodeURIComponent(ws)}/members/${encodeURIComponent(userId)}/password-reset`,
 				),
 				() => ({
 					parse: (v) => {
@@ -384,7 +406,11 @@ export function useCreateTeam(ws: string) {
 	return useMutation({
 		mutationFn: async (name: string) =>
 			checked(
-				await api<TeamDTO>("POST", `/workspaces/${ws}/teams`, { name }),
+				await api<TeamDTO>(
+					"POST",
+					`/workspaces/${encodeURIComponent(ws)}/teams`,
+					{ name },
+				),
 				(s) => s.TeamDTO,
 			),
 		onSuccess: done,
@@ -394,8 +420,13 @@ export function useCreateTeam(ws: string) {
 export function useRenameTeam(ws: string) {
 	const done = useInvalidateTeams(ws);
 	return useMutation({
-		mutationFn: (v: { id: string; name: string }) =>
-			api<TeamDTO>("PATCH", `/teams/${v.id}`, { name: v.name }),
+		mutationFn: async (v: { id: string; name: string }) =>
+			checked(
+				await api<TeamDTO>("PATCH", `/teams/${encodeURIComponent(v.id)}`, {
+					name: v.name,
+				}),
+				(s) => s.TeamDTO,
+			),
 		onSuccess: done,
 	});
 }
@@ -403,7 +434,8 @@ export function useRenameTeam(ws: string) {
 export function useDeleteTeam(ws: string) {
 	const done = useInvalidateTeams(ws);
 	return useMutation({
-		mutationFn: (id: string) => api<void>("DELETE", `/teams/${id}`),
+		mutationFn: (id: string) =>
+			api<void>("DELETE", `/teams/${encodeURIComponent(id)}`),
 		onSuccess: done,
 	});
 }
@@ -413,10 +445,14 @@ export function useSetTeamMember(ws: string) {
 	return useMutation({
 		mutationFn: (v: { teamId: string; userId: string; member: boolean }) =>
 			v.member
-				? api<TeamDTO>("PUT", `/teams/${v.teamId}/members/${v.userId}`).then(
-						() => undefined,
-					)
-				: api<void>("DELETE", `/teams/${v.teamId}/members/${v.userId}`),
+				? api<TeamDTO>(
+						"PUT",
+						`/teams/${encodeURIComponent(v.teamId)}/members/${encodeURIComponent(v.userId)}`,
+					).then(() => undefined)
+				: api<void>(
+						"DELETE",
+						`/teams/${encodeURIComponent(v.teamId)}/members/${encodeURIComponent(v.userId)}`,
+					),
 		onSuccess: done,
 	});
 }
@@ -428,7 +464,7 @@ export function useCreateInvitation(ws: string) {
 			checked(
 				await api<{ invitation: InvitationDTO; url: string; emailed: boolean }>(
 					"POST",
-					`/workspaces/${ws}/invitations`,
+					`/workspaces/${encodeURIComponent(ws)}/invitations`,
 					input,
 				),
 				(s) => ({
@@ -453,7 +489,8 @@ export function useCreateInvitation(ws: string) {
 export function useRevokeInvitation(ws: string) {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (id: string) => api<void>("DELETE", `/invitations/${id}`),
+		mutationFn: (id: string) =>
+			api<void>("DELETE", `/invitations/${encodeURIComponent(id)}`),
 		onSuccess: () =>
 			qc.invalidateQueries({ queryKey: queryKeys.invitations(ws) }),
 	});

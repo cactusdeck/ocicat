@@ -44,6 +44,8 @@ export interface FakeDb {
 	latency: number;
 	/** Whether new invitations are emailed. */
 	emailed: boolean;
+	/** The token POST /setup needs when `instance.setupTokenRequired` is on. */
+	setupToken: string;
 	/** Overrides: error answered for `METHOD /path` (path relative to /api/v1). */
 	failures: Record<
 		string,
@@ -75,6 +77,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		latency: 0,
 		nextId: 100,
 		emailed: false,
+		setupToken: "setup-secret",
 		failures: {},
 		...over,
 	};
@@ -142,6 +145,13 @@ export function handlersFor(db: FakeDb) {
 
 		http.post(`${BASE}/setup`, async ({ request }) => {
 			const b = (await rec("POST", request)) as Record<string, string>;
+			if (db.instance.setupTokenRequired && b.setupToken !== db.setupToken) {
+				return err(
+					403,
+					"setup_token_required",
+					"Para configurar Pulso usa el enlace que aparece en la consola del servidor",
+				);
+			}
 			const bad = failure("POST", "/setup");
 			if (bad) return bad;
 			const user = makeUser({
@@ -149,6 +159,7 @@ export function handlersFor(db: FakeDb) {
 				name: b.name ?? "",
 				email: b.email ?? null,
 				isInstanceAdmin: true,
+				locale: b.locale === "en" ? "en" : "es",
 			});
 			const workspace = makeWorkspace({
 				id: id("w"),
@@ -164,6 +175,7 @@ export function handlersFor(db: FakeDb) {
 				...db.instance,
 				name: b.instanceName ?? "",
 				setupDone: true,
+				setupTokenRequired: false,
 			};
 			db.session = user.id;
 			return HttpResponse.json({ user, workspace }, { status: 201 });
@@ -257,6 +269,8 @@ export function handlersFor(db: FakeDb) {
 			if (!me()) return unauth();
 			const w = ws(params.ws);
 			if (!w) return err(404, "not_found", "No encontrado");
+			// The server gives guests only `workspace.read`.
+			if (roleIn(w.id) === "guest") return forbidden();
 			return (
 				failure("GET", `/workspaces/${w.id}/members`) ??
 				HttpResponse.json(db.members[w.id] ?? [])
@@ -354,6 +368,7 @@ export function handlersFor(db: FakeDb) {
 			if (!me()) return unauth();
 			const w = ws(params.ws);
 			if (!w) return err(404, "not_found", "No encontrado");
+			if (roleIn(w.id) === "guest") return forbidden();
 			return (
 				failure("GET", `/workspaces/${w.id}/teams`) ??
 				HttpResponse.json(db.teams[w.id] ?? [])
@@ -443,6 +458,15 @@ export function handlersFor(db: FakeDb) {
 				if (!isAdmin(w.id)) return forbidden();
 				const bad = failure("POST", `/workspaces/${w.id}/invitations`);
 				if (bad) return bad;
+				// Same rule and answer as the server: guests cannot be in teams.
+				if (b.role === "guest" && (b.teamIds?.length ?? 0) > 0) {
+					return err(
+						422,
+						"validation",
+						"Las personas invitadas como invitado no pueden estar en equipos",
+						{ field: "teamIds" },
+					);
+				}
 				const invitation = makeInvitation({
 					id: id("i"),
 					workspaceId: w.id,
@@ -495,6 +519,7 @@ export function handlersFor(db: FakeDb) {
 						id: id("u"),
 						name: b?.name ?? "",
 						email: p.email ?? b?.email ?? null,
+						locale: b?.locale === "en" ? "en" : "es",
 					});
 					db.users.push(user);
 					db.passwords[user.id] = b?.password ?? "";

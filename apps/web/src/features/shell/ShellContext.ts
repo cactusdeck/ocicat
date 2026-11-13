@@ -7,6 +7,8 @@ export interface ShellValue {
 	workspace: WorkspaceDTO | null;
 	role: Role | null;
 	isAdmin: boolean;
+	/** Guests only read the workspace: no member list, teams or admin settings. */
+	isGuest: boolean;
 }
 
 export const ShellContext = createContext<ShellValue | null>(null);

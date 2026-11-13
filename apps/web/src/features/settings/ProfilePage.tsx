@@ -195,6 +195,17 @@ function PasswordSection() {
 		}
 	}
 
+	if (!me.user.hasPassword) {
+		return (
+			<>
+				<SectionHeader title={t("profile.password")} />
+				<div className={styles.formCard}>
+					<p>{t("profile.noPassword")}</p>
+				</div>
+			</>
+		);
+	}
+
 	return (
 		<>
 			<SectionHeader
