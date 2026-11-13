@@ -87,8 +87,20 @@
 	}
 	.personText {
 		flex-direction: column;
+		flex-wrap: nowrap;
 		row-gap: 0;
 		align-items: flex-start;
+		min-width: 0;
+	}
+	.personName,
+	.personEmail {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.person {
+		max-width: 180px;
 	}
 	.table td,
 	.table th {

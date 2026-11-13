@@ -45,7 +45,7 @@ export default function MembersPage() {
 					isAdmin ? t("members.description") : t("members.descriptionReadonly")
 				}
 			/>
-			<FormError message={error} />
+			<FormError message={error} spaced />
 			{members.isError ? (
 				<div className={tableStyles.wrap}>
 					<ErrorState

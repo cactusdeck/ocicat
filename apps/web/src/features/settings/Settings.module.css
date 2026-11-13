@@ -114,6 +114,10 @@
 	gap: 2px;
 	font-size: var(--text-base);
 }
+.readonlyValue > span:first-child {
+	font-size: var(--text-sm);
+	font-weight: 500;
+}
 .readonlyValue small {
 	color: var(--text-2);
 	font-size: var(--text-xs);
@@ -132,6 +136,9 @@
 	}
 	.tab {
 		padding: var(--space-2);
+	}
+	.roleSelect {
+		width: 112px;
 	}
 }
 .srOnly {
