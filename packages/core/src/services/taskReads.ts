@@ -1,0 +1,496 @@
+import {
+	type AttachmentDTO,
+	formatTaskRef,
+	type ListTasksQuery,
+	ListTasksQuery as ListTasksQuerySchema,
+	normalizeSearch,
+	PulsoError,
+	parseTaskRef,
+	type RelationDTO,
+	type StatusCategory,
+	type TaskDetailDTO,
+	type TaskPageDTO,
+	type TaskRefDTO,
+	type TaskSummaryDTO,
+} from "@cactusdeck/pulso-shared";
+import {
+	and,
+	asc,
+	count,
+	eq,
+	gt,
+	inArray,
+	isNull,
+	or,
+	type SQL,
+	sql,
+} from "drizzle-orm";
+import type { Action, Actor, Ctx } from "../ctx";
+import {
+	labels,
+	projectKeys,
+	projects,
+	statuses,
+	taskAssignees,
+	taskLabels,
+	taskRelations,
+	tasks,
+} from "../db/schema";
+import type { DbOrTx } from "../db/types";
+import { assertCan, can } from "../policy";
+import { toProjectBriefDTO } from "./mappers";
+import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
+import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
+
+export type TaskRow = typeof tasks.$inferSelect;
+
+export const taskNotFound = () =>
+	new PulsoError("not_found", "No encontramos esa tarea");
+
+/**
+ * Finds a live task of the workspace by id or by `KEY-N` (any current or
+ * previous key of its project, any case). Checks no permission: callers follow
+ * with `loadTaskFor`.
+ */
+export async function resolveTask(
+	db: DbOrTx,
+	workspaceId: string,
+	ref: string,
+): Promise<TaskRow> {
+	const [byId] = await db
+		.select({ task: tasks })
+		.from(tasks)
+		.innerJoin(projects, eq(projects.id, tasks.projectId))
+		.where(and(eq(tasks.id, ref), eq(projects.workspaceId, workspaceId)))
+		.limit(1);
+	if (byId) {
+		if (byId.task.deletedAt !== null) throw taskNotFound();
+		return byId.task;
+	}
+	const parsed = parseTaskRef(ref.trim());
+	if (parsed) {
+		const [byRef] = await db
+			.select({ task: tasks })
+			.from(projectKeys)
+			.innerJoin(tasks, eq(tasks.projectId, projectKeys.projectId))
+			.where(
+				and(
+					eq(projectKeys.workspaceId, workspaceId),
+					eq(projectKeys.key, parsed.key),
+					eq(tasks.number, parsed.number),
+				),
+			)
+			.limit(1);
+		if (byRef && byRef.task.deletedAt === null) return byRef.task;
+	}
+	throw taskNotFound();
+}
+
+/**
+ * Loads a task and checks `action` on its project. Missing, deleted (unless
+ * `includeDeleted`) and invisible tasks are the same `not_found`.
+ */
+export async function loadTaskFor(
+	ctx: Ctx,
+	actor: Actor,
+	taskId: string,
+	action: Action,
+	db: DbOrTx,
+	opts: { includeDeleted?: boolean } = {},
+): Promise<{ task: TaskRow; project: ProjectRow }> {
+	const [task] = await db
+		.select()
+		.from(tasks)
+		.where(eq(tasks.id, taskId))
+		.limit(1);
+	if (!task) throw taskNotFound();
+	let project: ProjectRow;
+	try {
+		project = await loadProjectFor(ctx, actor, task.projectId, action, db);
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found") throw taskNotFound();
+		throw e;
+	}
+	if (task.deletedAt !== null && !opts.includeDeleted) throw taskNotFound();
+	return { task, project };
+}
+
+/** Attachments of a task. Task 8 fills this in; until then there are none. */
+export async function loadTaskAttachments(
+	_db: DbOrTx,
+	_taskId: string,
+): Promise<AttachmentDTO[]> {
+	return [];
+}
+
+const chunked = <T>(items: T[], size = 500): T[][] => {
+	const out: T[][] = [];
+	for (let i = 0; i < items.length; i += size)
+		out.push(items.slice(i, i + size));
+	return out;
+};
+
+/** Summaries for a page of tasks of one project: three reads however many rows. */
+export async function toTaskSummaries(
+	db: DbOrTx,
+	rows: TaskRow[],
+	project: ProjectRow,
+): Promise<TaskSummaryDTO[]> {
+	const ids = rows.map((r) => r.id);
+	const assignees = new Map<string, string[]>();
+	const labelIds = new Map<string, string[]>();
+	const subtasks = new Map<string, { total: number; done: number }>();
+	for (const part of chunked(ids)) {
+		const a = await db
+			.select({ taskId: taskAssignees.taskId, userId: taskAssignees.userId })
+			.from(taskAssignees)
+			.where(inArray(taskAssignees.taskId, part))
+			.orderBy(asc(taskAssignees.createdAt), asc(taskAssignees.userId));
+		for (const r of a)
+			assignees.set(r.taskId, [...(assignees.get(r.taskId) ?? []), r.userId]);
+		const l = await db
+			.select({ taskId: taskLabels.taskId, labelId: taskLabels.labelId })
+			.from(taskLabels)
+			.innerJoin(labels, eq(labels.id, taskLabels.labelId))
+			.where(inArray(taskLabels.taskId, part))
+			.orderBy(asc(labels.name), asc(labels.id));
+		for (const r of l)
+			labelIds.set(r.taskId, [...(labelIds.get(r.taskId) ?? []), r.labelId]);
+		const c = await db
+			.select({
+				parentId: tasks.parentId,
+				category: statuses.category,
+				n: count(),
+			})
+			.from(tasks)
+			.innerJoin(statuses, eq(statuses.id, tasks.statusId))
+			.where(and(inArray(tasks.parentId, part), isNull(tasks.deletedAt)))
+			.groupBy(tasks.parentId, statuses.category);
+		for (const r of c) {
+			if (r.parentId === null || r.category === "canceled") continue;
+			const cur = subtasks.get(r.parentId) ?? { total: 0, done: 0 };
+			cur.total += r.n;
+			if (r.category === "done") cur.done += r.n;
+			subtasks.set(r.parentId, cur);
+		}
+	}
+	return rows.map((t) => ({
+		id: t.id,
+		ref: formatTaskRef(project.key, t.number),
+		number: t.number,
+		projectId: t.projectId,
+		title: t.title,
+		statusId: t.statusId,
+		priority: t.priority as TaskSummaryDTO["priority"],
+		assigneeIds: assignees.get(t.id) ?? [],
+		primaryAssigneeId: t.primaryAssigneeId,
+		labelIds: labelIds.get(t.id) ?? [],
+		estimate: t.estimate,
+		startDate: t.startDate,
+		dueDate: t.dueDate,
+		parentId: t.parentId,
+		subtasks: subtasks.get(t.id) ?? { total: 0, done: 0 },
+		rank: t.rank,
+		createdAt: t.createdAt,
+		updatedAt: t.updatedAt,
+		completedAt: t.completedAt,
+	}));
+}
+
+async function refsFor(
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx,
+	taskIds: string[],
+): Promise<{ visible: Map<string, TaskRefDTO>; hiddenIds: Set<string> }> {
+	const visible = new Map<string, TaskRefDTO>();
+	const hiddenIds = new Set<string>();
+	const unique = [...new Set(taskIds)];
+	if (unique.length === 0) return { visible, hiddenIds };
+	const rows: {
+		task: TaskRow;
+		project: ProjectRow;
+		category: string;
+	}[] = [];
+	for (const part of chunked(unique))
+		rows.push(
+			...(await db
+				.select({
+					task: tasks,
+					project: projects,
+					category: statuses.category,
+				})
+				.from(tasks)
+				.innerJoin(projects, eq(projects.id, tasks.projectId))
+				.innerJoin(statuses, eq(statuses.id, tasks.statusId))
+				.where(and(inArray(tasks.id, part), isNull(tasks.deletedAt)))),
+		);
+	const readable = new Map<string, boolean>();
+	for (const r of rows) {
+		let ok = readable.get(r.project.id);
+		if (ok === undefined) {
+			ok = await can(
+				ctx,
+				actor,
+				"project.read",
+				projectResource(r.project),
+				db,
+			);
+			readable.set(r.project.id, ok);
+		}
+		if (ok)
+			visible.set(r.task.id, {
+				id: r.task.id,
+				ref: formatTaskRef(r.project.key, r.task.number),
+				title: r.task.title,
+				statusCategory: r.category as StatusCategory,
+				project: toProjectBriefDTO(r.project),
+			});
+		else hiddenIds.add(r.task.id);
+	}
+	return { visible, hiddenIds };
+}
+
+/** Refs of the tasks the actor can read, in the order asked; `hidden` counts live ones they cannot. */
+export async function toTaskRefs(
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx,
+	taskIds: string[],
+): Promise<{ visible: TaskRefDTO[]; hidden: number }> {
+	const { visible, hiddenIds } = await refsFor(ctx, actor, db, taskIds);
+	const out: TaskRefDTO[] = [];
+	for (const id of new Set(taskIds)) {
+		const ref = visible.get(id);
+		if (ref) out.push(ref);
+	}
+	return { visible: out, hidden: hiddenIds.size };
+}
+
+/** Full detail of a task the caller already loaded and may read. */
+export async function toTaskDetail(
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx,
+	task: TaskRow,
+	project: ProjectRow,
+): Promise<TaskDetailDTO> {
+	const [summary] = await toTaskSummaries(db, [task], project);
+	if (!summary) throw taskNotFound();
+	const children = await db
+		.select({ id: tasks.id })
+		.from(tasks)
+		.where(and(eq(tasks.parentId, task.id), isNull(tasks.deletedAt)))
+		.orderBy(asc(tasks.rank), asc(tasks.id));
+	const relationRows = await db
+		.select()
+		.from(taskRelations)
+		.where(
+			or(
+				eq(taskRelations.fromTaskId, task.id),
+				eq(taskRelations.toTaskId, task.id),
+			),
+		)
+		.orderBy(asc(taskRelations.createdAt), asc(taskRelations.id));
+	const others = relationRows.map((r) =>
+		r.fromTaskId === task.id ? r.toTaskId : r.fromTaskId,
+	);
+	const { visible, hiddenIds } = await refsFor(ctx, actor, db, [
+		...(task.parentId ? [task.parentId] : []),
+		...children.map((c) => c.id),
+		...others,
+	]);
+	const relations: RelationDTO[] = [];
+	let hiddenRelationCount = 0;
+	for (const r of relationRows) {
+		const outgoing = r.fromTaskId === task.id;
+		const otherId = outgoing ? r.toTaskId : r.fromTaskId;
+		const ref = visible.get(otherId);
+		if (ref)
+			relations.push({
+				id: r.id,
+				type: r.type as RelationDTO["type"],
+				direction: outgoing ? "outgoing" : "incoming",
+				task: ref,
+			});
+		else if (hiddenIds.has(otherId)) hiddenRelationCount++;
+	}
+	const parent = task.parentId ? (visible.get(task.parentId) ?? null) : null;
+	return {
+		...summary,
+		parentId: parent?.id ?? null,
+		description: task.description,
+		createdBy: task.createdBy,
+		project: toProjectBriefDTO(project),
+		parent,
+		subtaskRefs: children.flatMap((c) => visible.get(c.id) ?? []),
+		relations,
+		hiddenRelationCount,
+		attachments: await loadTaskAttachments(db, task.id),
+	};
+}
+
+export async function getTask(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	ref: string,
+): Promise<TaskDetailDTO> {
+	const ws = await resolveWorkspace(ctx.db, wsRef);
+	await assertCan(ctx, actor, "workspace.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const found = await resolveTask(ctx.db, ws.id, ref);
+	const { task, project } = await loadTaskFor(
+		ctx,
+		actor,
+		found.id,
+		"project.read",
+		ctx.db,
+	);
+	return toTaskDetail(ctx, actor, ctx.db, task, project);
+}
+
+export async function getTaskById(
+	ctx: Ctx,
+	actor: Actor,
+	taskId: string,
+): Promise<TaskDetailDTO> {
+	const { task, project } = await loadTaskFor(
+		ctx,
+		actor,
+		taskId,
+		"project.read",
+		ctx.db,
+	);
+	return toTaskDetail(ctx, actor, ctx.db, task, project);
+}
+
+// base64url by hand: core can rely on no platform base64 helper. Cursor
+// text is ASCII (ranks and ids), so one character is one byte.
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+function toBase64Url(text: string): string {
+	let out = "";
+	for (let i = 0; i < text.length; i += 3) {
+		const a = text.charCodeAt(i);
+		const b = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+		const c = i + 2 < text.length ? text.charCodeAt(i + 2) : 0;
+		const n = (a << 16) | (b << 8) | c;
+		out += B64[(n >> 18) & 63];
+		out += B64[(n >> 12) & 63];
+		if (i + 1 < text.length) out += B64[(n >> 6) & 63];
+		if (i + 2 < text.length) out += B64[n & 63];
+	}
+	return out;
+}
+
+function fromBase64Url(encoded: string): string {
+	let out = "";
+	let bits = 0;
+	let acc = 0;
+	for (const ch of encoded) {
+		const v = B64.indexOf(ch);
+		if (v < 0) throw new Error("not base64url");
+		acc = (acc << 6) | v;
+		bits += 6;
+		if (bits >= 8) {
+			bits -= 8;
+			out += String.fromCharCode((acc >> bits) & 255);
+		}
+	}
+	return out;
+}
+
+const encodeCursor = (r: string, i: string): string =>
+	toBase64Url(JSON.stringify({ r, i }));
+
+function decodeCursor(cursor: string): { r: string; i: string } {
+	try {
+		const parsed: unknown = JSON.parse(fromBase64Url(cursor));
+		if (
+			typeof parsed === "object" &&
+			parsed !== null &&
+			typeof (parsed as { r?: unknown }).r === "string" &&
+			typeof (parsed as { i?: unknown }).i === "string"
+		)
+			return parsed as { r: string; i: string };
+	} catch {
+		// falls through to the validation error
+	}
+	throw new PulsoError("validation", "El cursor no es válido", {
+		field: "cursor",
+	});
+}
+
+const LIKE_ESCAPE = "\\";
+const escapeLike = (s: string) =>
+	s.replace(/[\\%_]/g, (c) => `${LIKE_ESCAPE}${c}`);
+
+export async function listTasks(
+	ctx: Ctx,
+	actor: Actor,
+	query: Partial<ListTasksQuery> & Pick<ListTasksQuery, "projectId">,
+): Promise<TaskPageDTO> {
+	const q = parseInput(ListTasksQuerySchema, query);
+	const project = await loadProjectFor(ctx, actor, q.projectId, "project.read");
+	const filters: SQL[] = [
+		eq(tasks.projectId, project.id),
+		isNull(tasks.deletedAt),
+	];
+	if (q.statusId !== undefined) filters.push(eq(tasks.statusId, q.statusId));
+	if (q.parentId !== undefined) filters.push(eq(tasks.parentId, q.parentId));
+	if (q.q !== undefined) {
+		const ref = parseTaskRef(q.q);
+		let byRef = false;
+		if (ref) {
+			const [owned] = await ctx.db
+				.select({ key: projectKeys.key })
+				.from(projectKeys)
+				.where(
+					and(
+						eq(projectKeys.projectId, project.id),
+						eq(projectKeys.key, ref.key),
+					),
+				)
+				.limit(1);
+			if (owned) {
+				filters.push(eq(tasks.number, ref.number));
+				byRef = true;
+			}
+		}
+		if (!byRef)
+			filters.push(
+				sql`${tasks.searchText} like ${`%${escapeLike(normalizeSearch(q.q))}%`} escape ${LIKE_ESCAPE}`,
+			);
+	}
+	const [{ n: total } = { n: 0 }] = await ctx.db
+		.select({ n: count() })
+		.from(tasks)
+		.where(and(...filters));
+	const page = [...filters];
+	if (q.cursor !== undefined) {
+		const c = decodeCursor(q.cursor);
+		const after = or(
+			gt(tasks.rank, c.r),
+			and(eq(tasks.rank, c.r), gt(tasks.id, c.i)),
+		);
+		if (after) page.push(after);
+	}
+	const rows = await ctx.db
+		.select()
+		.from(tasks)
+		.where(and(...page))
+		.orderBy(asc(tasks.rank), asc(tasks.id))
+		.limit(q.limit + 1);
+	const items = rows.slice(0, q.limit);
+	const last = items.at(-1);
+	return {
+		items: await toTaskSummaries(ctx.db, items, project),
+		total,
+		nextCursor:
+			rows.length > q.limit && last ? encodeCursor(last.rank, last.id) : null,
+	};
+}

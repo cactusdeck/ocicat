@@ -1,0 +1,744 @@
+import { asc, eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { taskEvents, tasks } from "../db/schema";
+import {
+	seedLabel,
+	seedMembership,
+	seedProject,
+	seedTask,
+	seedUser,
+} from "../testing/fixtures";
+import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import { getTaskById } from "./taskReads";
+import {
+	createTask,
+	deleteTask,
+	moveTask,
+	restoreTask,
+	updateTask,
+} from "./tasks";
+
+describe("createTask", () => {
+	it("numbers tasks PUL-1..3 and defaults to the first unstarted status", async () => {
+		const { ctx, ana, project, status } = await setupTasks();
+		const made = [];
+		for (const title of ["Uno", "Dos", "Tres"])
+			made.push(
+				await createTask(ctx, as(ana.id), { projectId: project.id, title }),
+			);
+		expect(made.map((t) => t.ref)).toEqual(["PUL-1", "PUL-2", "PUL-3"]);
+		expect(made[0]?.statusId).toBe(status("Por hacer").id);
+		expect(made[0]?.completedAt).toBeNull();
+		expect(made[0]?.createdBy).toBe(ana.id);
+		const ranks = made.map((t) => t.rank);
+		expect([...ranks].sort()).toEqual(ranks);
+		const events = await ctx.db
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.taskId, made[0]?.id ?? ""));
+		expect(events.map((e) => [e.kind, e.data])).toEqual([["created", "{}"]]);
+	});
+
+	it("gives 10 simultaneous creations the numbers 1..10 with no gaps or repeats", async () => {
+		const { ctx, ana, project } = await setupTasks();
+		const out = await Promise.all(
+			Array.from({ length: 10 }, (_, i) =>
+				createTask(ctx, as(ana.id), { projectId: project.id, title: `T${i}` }),
+			),
+		);
+		expect(out.map((t) => t.number).sort((a, b) => a - b)).toEqual([
+			1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+		]);
+		expect(new Set(out.map((t) => t.rank)).size).toBe(10);
+	});
+
+	it("sets completedAt when created in a done status", async () => {
+		const { ctx, ana, project, status } = await setupTasks();
+		const t = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Ya hecha",
+			statusId: status("Hecho").id,
+		});
+		expect(t.completedAt).toBe(ctx.now());
+	});
+
+	it("rejects a status of another project with the valid list", async () => {
+		const { ctx, ana, project } = await setupTasks();
+		const e = await rejection(
+			createTask(ctx, as(ana.id), {
+				projectId: project.id,
+				title: "x",
+				statusId: "nope",
+			}),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("statusId");
+		expect(Array.isArray(e?.details?.valid)).toBe(true);
+	});
+
+	it("keeps assignees, primary, labels and a same-project parent", async () => {
+		const { ctx, ana, bob, ws, project } = await setupTasks();
+		const label = await seedLabel(ctx, { workspaceId: ws.id });
+		const parent = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Padre",
+		});
+		const t = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Hija",
+			assigneeIds: [ana.id, bob.id],
+			primaryAssigneeId: bob.id,
+			labelIds: [label.id],
+			parentId: parent.id,
+			priority: "high",
+			estimate: 3,
+			startDate: "2026-02-01",
+			dueDate: "2026-02-10",
+		});
+		expect([...t.assigneeIds].sort()).toEqual([ana.id, bob.id].sort());
+		expect(t.primaryAssigneeId).toBe(bob.id);
+		expect(t.labelIds).toEqual([label.id]);
+		expect(t.parent?.ref).toBe("PUL-1");
+		expect(t.priority).toBe("high");
+		const [row] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
+		expect(row?.searchText).toBe("hija");
+	});
+
+	it("rejects bad assignees (guest, disabled, no access) with details.invalid", async () => {
+		const { ctx, ana, ws, project } = await setupTasks({
+			visibility: "restricted",
+		});
+		const guest = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: guest.id,
+			role: "guest",
+		});
+		const off = await seedUser(ctx, { disabledAt: ctx.now() });
+		await seedMembership(ctx, { workspaceId: ws.id, userId: off.id });
+		const noAccess = await seedUser(ctx);
+		await seedMembership(ctx, { workspaceId: ws.id, userId: noAccess.id });
+		const bad = [guest.id, off.id, noAccess.id];
+		const e = await rejection(
+			createTask(ctx, as(ana.id), {
+				projectId: project.id,
+				title: "x",
+				assigneeIds: [ana.id, ...bad],
+			}),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("assigneeIds");
+		expect(
+			[...((e?.details?.invalid as string[] | undefined) ?? [])].sort(),
+		).toEqual([...bad].sort());
+	});
+
+	it("rejects foreign labels and parents of another project or deleted", async () => {
+		const { ctx, ana, project } = await setupTasks();
+		const e1 = await rejection(
+			createTask(ctx, as(ana.id), {
+				projectId: project.id,
+				title: "x",
+				labelIds: ["missing"],
+			}),
+		);
+		expect(e1?.details?.field).toBe("labelIds");
+		const e2 = await rejection(
+			createTask(ctx, as(ana.id), {
+				projectId: project.id,
+				title: "x",
+				parentId: "missing",
+			}),
+		);
+		expect(e2?.details?.field).toBe("parentId");
+	});
+
+	it("is forbidden for a guest with a grant and not_found without access", async () => {
+		const { ctx, ws, project, bob } = await setupTasks({
+			visibility: "restricted",
+		});
+		const guest = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: guest.id,
+			role: "guest",
+		});
+		const { projectMembers } = await import("../db/schema");
+		await ctx.db
+			.insert(projectMembers)
+			.values({ projectId: project.id, userId: guest.id, createdAt: 0 });
+		const forbidden = await rejection(
+			createTask(ctx, as(guest.id), { projectId: project.id, title: "x" }),
+		);
+		expect(forbidden?.code).toBe("forbidden");
+		const hidden = await rejection(
+			createTask(ctx, as(bob.id), { projectId: project.id, title: "x" }),
+		);
+		expect(hidden?.code).toBe("not_found");
+	});
+});
+
+const eventsOf = async (
+	ctx: Awaited<ReturnType<typeof setupTasks>>["ctx"],
+	taskId: string,
+) =>
+	(
+		await ctx.db
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.taskId, taskId))
+			.orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
+	)
+		.filter((e) => e.kind !== "created")
+		.sort((a, b) => a.createdAt - b.createdAt || a.kind.localeCompare(b.kind))
+		.map((e) => ({
+			kind: e.kind,
+			data: JSON.parse(e.data) as Record<string, unknown>,
+		}));
+
+async function oneTask(extra: Record<string, unknown> = {}) {
+	const f = await setupTasks();
+	const t = await createTask(f.ctx, as(f.ana.id), {
+		projectId: f.project.id,
+		title: "Arreglar Login",
+		...extra,
+	});
+	return { ...f, t };
+}
+
+describe("updateTask: fields", () => {
+	it("leaves one event per changed field with from/to", async () => {
+		const { ctx, ana, t } = await oneTask();
+		const u = await updateTask(ctx, as(ana.id), t.id, {
+			title: "Nuevo título",
+			priority: "urgent",
+		});
+		expect(u.title).toBe("Nuevo título");
+		expect(await eventsOf(ctx, t.id)).toEqual([
+			{ kind: "priority", data: { from: "none", to: "urgent" } },
+			{ kind: "title", data: { from: "Arreglar Login", to: "Nuevo título" } },
+		]);
+	});
+
+	it("keeps search_text in sync with the title", async () => {
+		const { ctx, ana, project, t } = await oneTask();
+		await updateTask(ctx, as(ana.id), t.id, { title: "Pagos móviles" });
+		const { listTasks } = await import("./taskReads");
+		const found = await listTasks(ctx, as(ana.id), {
+			projectId: project.id,
+			q: "moviles",
+			limit: 10,
+		});
+		expect(found.items.map((i) => i.id)).toEqual([t.id]);
+		const old = await listTasks(ctx, as(ana.id), {
+			projectId: project.id,
+			q: "login",
+			limit: 10,
+		});
+		expect(old.total).toBe(0);
+	});
+
+	it("writes nothing when nothing changes, even with empty lists", async () => {
+		const { ctx, ana, t } = await oneTask();
+		ctx.advance(60_000);
+		const u = await updateTask(ctx, as(ana.id), t.id, {
+			title: t.title,
+			priority: "none",
+			addAssigneeIds: [],
+			removeLabelIds: [],
+		});
+		expect(u.updatedAt).toBe(t.updatedAt);
+		expect(await eventsOf(ctx, t.id)).toEqual([]);
+	});
+
+	it("touches updatedAt only when something changed", async () => {
+		const { ctx, ana, t } = await oneTask();
+		ctx.advance(1000);
+		const u = await updateTask(ctx, as(ana.id), t.id, { estimate: 5 });
+		expect(u.updatedAt).toBe(t.updatedAt + 1000);
+		expect((await eventsOf(ctx, t.id))[0]).toEqual({
+			kind: "estimate",
+			data: { from: null, to: 5 },
+		});
+	});
+
+	it("sets and clears completedAt as the status category changes", async () => {
+		const { ctx, ana, t, status } = await oneTask();
+		const done = await updateTask(ctx, as(ana.id), t.id, {
+			statusId: status("Hecho").id,
+		});
+		expect(done.completedAt).toBe(ctx.now());
+		ctx.advance(5000);
+		const back = await updateTask(ctx, as(ana.id), t.id, {
+			statusId: status("En curso").id,
+		});
+		expect(back.completedAt).toBeNull();
+		const kinds = (await eventsOf(ctx, t.id)).map((e) => e.kind);
+		expect(kinds).toEqual(["status", "status"]);
+		const e = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { statusId: "nope" }),
+		);
+		expect(e?.details?.field).toBe("statusId");
+	});
+
+	it("checks date order against the stored value", async () => {
+		const { ctx, ana, t } = await oneTask({
+			startDate: "2026-03-10",
+			dueDate: "2026-03-20",
+		});
+		const e1 = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { dueDate: "2026-03-01" }),
+		);
+		expect(e1?.code).toBe("validation");
+		expect(e1?.details?.field).toBe("dueDate");
+		const e2 = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { startDate: "2026-04-01" }),
+		);
+		expect(e2?.details?.field).toBe("startDate");
+		const ok = await updateTask(ctx, as(ana.id), t.id, { dueDate: null });
+		expect(ok.dueDate).toBeNull();
+	});
+
+	it("merges description edits inside a fixed 10-minute window", async () => {
+		const { ctx, ana, t } = await oneTask();
+		const edit = (description: string) =>
+			updateTask(ctx, as(ana.id), t.id, { description });
+		await edit("uno");
+		ctx.advance(5 * 60_000);
+		await edit("dos");
+		let ev = await eventsOf(ctx, t.id);
+		expect(ev).toEqual([
+			{ kind: "description", data: { from: "", to: "dos" } },
+		]);
+		ctx.advance(6 * 60_000); // t+11 min
+		await edit("tres");
+		ev = await eventsOf(ctx, t.id);
+		expect(ev).toHaveLength(2);
+		expect(ev[1]).toEqual({
+			kind: "description",
+			data: { from: "dos", to: "tres" },
+		});
+	});
+
+	it("does not merge description edits of another person", async () => {
+		const { ctx, ana, bob, t } = await oneTask();
+		await updateTask(ctx, as(ana.id), t.id, { description: "a" });
+		await updateTask(ctx, as(bob.id), t.id, { description: "b" });
+		expect(await eventsOf(ctx, t.id)).toHaveLength(2);
+	});
+
+	it("is not_found for someone without access and conflict when archived", async () => {
+		const { ctx, ana, bob, ws, t, project } = await oneTask();
+		const { setProjectAccess, setProjectArchived } = await import("./projects");
+		await setProjectAccess(ctx, as(ana.id), project.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [],
+		});
+		const e = await rejection(
+			updateTask(ctx, as(bob.id), t.id, { title: "hack" }),
+		);
+		expect(e?.code).toBe("not_found");
+		await setProjectArchived(ctx, as(ana.id), project.id, true);
+		const c = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { title: "hack" }),
+		);
+		expect(c?.code).toBe("conflict");
+		expect(ws.id).toBeTruthy();
+	});
+});
+
+describe("updateTask: assignees and labels", () => {
+	it("adds and removes assignees idempotently with events", async () => {
+		const { ctx, ana, bob, t } = await oneTask();
+		const u = await updateTask(ctx, as(ana.id), t.id, {
+			addAssigneeIds: [bob.id, bob.id],
+			primaryAssigneeId: bob.id,
+		});
+		expect(u.assigneeIds).toEqual([bob.id]);
+		expect(u.primaryAssigneeId).toBe(bob.id);
+		await updateTask(ctx, as(ana.id), t.id, { addAssigneeIds: [bob.id] });
+		await updateTask(ctx, as(ana.id), t.id, { removeAssigneeIds: [ana.id] });
+		expect(await eventsOf(ctx, t.id)).toEqual([
+			{ kind: "assignee_added", data: { userId: bob.id } },
+			{ kind: "primary_assignee", data: { from: null, to: bob.id } },
+		]);
+		ctx.advance(1);
+		const r = await updateTask(ctx, as(ana.id), t.id, {
+			removeAssigneeIds: [bob.id],
+		});
+		expect(r.assigneeIds).toEqual([]);
+		expect(r.primaryAssigneeId).toBeNull();
+		expect((await eventsOf(ctx, t.id)).slice(2)).toEqual([
+			{ kind: "assignee_removed", data: { userId: bob.id } },
+			{ kind: "primary_assignee", data: { from: bob.id, to: null } },
+		]);
+	});
+
+	it("requires the primary to be among the assignees after the changes", async () => {
+		const { ctx, ana, bob, t } = await oneTask();
+		const e = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { primaryAssigneeId: bob.id }),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("primaryAssigneeId");
+	});
+
+	it("rejects added guests, disabled accounts and people without access", async () => {
+		const { ctx, ana, ws, t } = await oneTask();
+		const guest = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: guest.id,
+			role: "guest",
+		});
+		const off = await seedUser(ctx, { disabledAt: ctx.now() });
+		await seedMembership(ctx, { workspaceId: ws.id, userId: off.id });
+		const stranger = await seedUser(ctx);
+		const bad = [guest.id, off.id, stranger.id];
+		const e = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { addAssigneeIds: bad }),
+		);
+		expect(e?.details?.field).toBe("assigneeIds");
+		expect(
+			[...((e?.details?.invalid as string[] | undefined) ?? [])].sort(),
+		).toEqual([...bad].sort());
+	});
+
+	it("adds and removes labels with name in the removal event", async () => {
+		const { ctx, ana, ws, t } = await oneTask();
+		const l = await seedLabel(ctx, { workspaceId: ws.id, name: "Bug" });
+		const u = await updateTask(ctx, as(ana.id), t.id, { addLabelIds: [l.id] });
+		expect(u.labelIds).toEqual([l.id]);
+		await updateTask(ctx, as(ana.id), t.id, { addLabelIds: [l.id] });
+		ctx.advance(1);
+		const r = await updateTask(ctx, as(ana.id), t.id, {
+			removeLabelIds: [l.id],
+		});
+		expect(r.labelIds).toEqual([]);
+		expect(await eventsOf(ctx, t.id)).toEqual([
+			{ kind: "label_added", data: { labelId: l.id } },
+			{ kind: "label_removed", data: { labelId: l.id, name: "Bug" } },
+		]);
+		const e = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { addLabelIds: ["missing"] }),
+		);
+		expect(e?.details?.field).toBe("addLabelIds");
+	});
+});
+
+describe("updateTask: sub-tasks", () => {
+	it("sets and clears a parent with events", async () => {
+		const { ctx, ana, project, t } = await oneTask();
+		const p = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Padre",
+		});
+		const u = await updateTask(ctx, as(ana.id), t.id, { parentId: p.id });
+		expect(u.parent?.id).toBe(p.id);
+		expect((await getTaskById(ctx, as(ana.id), p.id)).subtaskRefs).toHaveLength(
+			1,
+		);
+		ctx.advance(1);
+		await updateTask(ctx, as(ana.id), t.id, { parentId: null });
+		expect(await eventsOf(ctx, t.id)).toEqual([
+			{ kind: "parent", data: { from: null, to: p.id } },
+			{ kind: "parent", data: { from: p.id, to: null } },
+		]);
+	});
+
+	it("rejects itself, a descendant and a parent of another project", async () => {
+		const { ctx, ana, ws, project } = await oneTask();
+		const a = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "A",
+		});
+		const b = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "B",
+			parentId: a.id,
+		});
+		const c = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "C",
+			parentId: b.id,
+		});
+		for (const [id, parentId] of [
+			[a.id, b.id],
+			[a.id, c.id],
+			[a.id, a.id],
+		] as const) {
+			const e = await rejection(updateTask(ctx, as(ana.id), id, { parentId }));
+			expect(e?.code).toBe("validation");
+			expect(e?.details?.field).toBe("parentId");
+			expect(e?.message).toBe(
+				"Una tarea no puede ser sub-tarea de sí misma ni de sus sub-tareas",
+			);
+		}
+		const other = await seedProject(ctx, { workspaceId: ws.id, key: "OTR" });
+		const foreign = await seedTask(ctx, {
+			projectId: other.project.id,
+			statusId: other.statuses[0]?.id ?? "",
+		});
+		const e = await rejection(
+			updateTask(ctx, as(ana.id), a.id, { parentId: foreign.id }),
+		);
+		expect(e?.details?.field).toBe("parentId");
+	});
+});
+
+describe("moveTask and ordering", () => {
+	async function column() {
+		const f = await setupTasks();
+		const mk = (title: string, statusName = "Por hacer") =>
+			createTask(f.ctx, as(f.ana.id), {
+				projectId: f.project.id,
+				title,
+				statusId: f.status(statusName).id,
+			});
+		const { listTasks } = await import("./taskReads");
+		const ids = async (statusName: string) =>
+			(
+				await listTasks(f.ctx, as(f.ana.id), {
+					projectId: f.project.id,
+					statusId: f.status(statusName).id,
+					limit: 100,
+				})
+			).items.map((i) => i.title);
+		return { ...f, mk, ids };
+	}
+
+	it("moves inside a column and to the top", async () => {
+		const { ctx, ana, mk, ids, status } = await column();
+		const a = await mk("A");
+		await mk("B");
+		const c = await mk("C");
+		await moveTask(ctx, as(ana.id), c.id, { afterTaskId: a.id });
+		expect(await ids("Por hacer")).toEqual(["A", "C", "B"]);
+		await moveTask(ctx, as(ana.id), c.id, { afterTaskId: null });
+		expect(await ids("Por hacer")).toEqual(["C", "A", "B"]);
+		expect(status("Por hacer").id).toBeTruthy();
+	});
+
+	it("moves to an empty column with a status event and completedAt", async () => {
+		const { ctx, ana, mk, ids, status } = await column();
+		const a = await mk("A");
+		await mk("B");
+		const moved = await moveTask(ctx, as(ana.id), a.id, {
+			statusId: status("En curso").id,
+			afterTaskId: null,
+		});
+		expect(moved.statusId).toBe(status("En curso").id);
+		expect(await ids("En curso")).toEqual(["A"]);
+		expect(await ids("Por hacer")).toEqual(["B"]);
+		expect((await eventsOf(ctx, a.id)).map((e) => e.kind)).toEqual(["status"]);
+		const done = await moveTask(ctx, as(ana.id), a.id, {
+			statusId: status("Hecho").id,
+			afterTaskId: null,
+		});
+		expect(done.completedAt).toBe(ctx.now());
+		const back = await moveTask(ctx, as(ana.id), a.id, {
+			statusId: status("En curso").id,
+			afterTaskId: null,
+		});
+		expect(back.completedAt).toBeNull();
+	});
+
+	it("rejects a reference from another column or a missing one", async () => {
+		const { ctx, ana, mk, status } = await column();
+		const a = await mk("A");
+		const x = await mk("X", "En curso");
+		const e = await rejection(
+			moveTask(ctx, as(ana.id), a.id, { afterTaskId: x.id }),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("afterTaskId");
+		const e2 = await rejection(
+			moveTask(ctx, as(ana.id), a.id, { statusId: "nope", afterTaskId: null }),
+		);
+		expect(e2?.details?.field).toBe("statusId");
+		expect(status("Hecho").id).toBeTruthy();
+	});
+
+	it("never violates unique(project_id, rank) with ranks interleaved across columns", async () => {
+		const f = await setupTasks();
+		const todo = f.status("Por hacer").id;
+		const doing = f.status("En curso").id;
+		const seeded = [];
+		for (const [i, statusId] of [todo, doing, todo, doing, todo].entries())
+			seeded.push(
+				await seedTask(f.ctx, {
+					projectId: f.project.id,
+					statusId,
+					title: `S${i}`,
+					rank: `a${i}`,
+				}),
+			);
+		const { listTasks } = await import("./taskReads");
+		const [s0, s1, s2, s3] = seeded;
+		await moveTask(f.ctx, as(f.ana.id), s3?.id ?? "", {
+			statusId: todo,
+			afterTaskId: s0?.id ?? null,
+		});
+		await moveTask(f.ctx, as(f.ana.id), s2?.id ?? "", {
+			statusId: doing,
+			afterTaskId: s1?.id ?? null,
+		});
+		await moveTask(f.ctx, as(f.ana.id), s0?.id ?? "", {
+			statusId: doing,
+			afterTaskId: null,
+		});
+		const titles = async (statusId: string) =>
+			(
+				await listTasks(f.ctx, as(f.ana.id), {
+					projectId: f.project.id,
+					statusId,
+					limit: 50,
+				})
+			).items.map((i) => i.title);
+		expect(await titles(todo)).toEqual(["S3", "S4"]);
+		expect(await titles(doing)).toEqual(["S0", "S1", "S2"]);
+	});
+
+	it("matches an in-memory simulation over 50 seeded random moves", async () => {
+		const f = await setupTasks();
+		const { listTasks } = await import("./taskReads");
+		const names = ["Por hacer", "En curso", "En revisión"];
+		const model = new Map<string, string[]>(names.map((n) => [n, []]));
+		const all: { id: string }[] = [];
+		for (let i = 0; i < 8; i++) {
+			const name = names[i % 3] ?? "Por hacer";
+			const t = await createTask(f.ctx, as(f.ana.id), {
+				projectId: f.project.id,
+				title: `T${i}`,
+				statusId: f.status(name).id,
+			});
+			all.push(t);
+			model.get(name)?.push(t.id);
+		}
+		let seed = 1234;
+		const rnd = () => {
+			seed = (seed * 1664525 + 1013904223) % 4294967296;
+			return seed / 4294967296;
+		};
+		for (let step = 0; step < 50; step++) {
+			const moving = all[Math.floor(rnd() * all.length)]?.id ?? "";
+			const target = names[Math.floor(rnd() * names.length)] ?? "Por hacer";
+			for (const col of model.values()) {
+				const i = col.indexOf(moving);
+				if (i >= 0) col.splice(i, 1);
+			}
+			const col = model.get(target) ?? [];
+			const pick = Math.floor(rnd() * (col.length + 1)); // 0 = top
+			const after = pick === 0 ? null : (col[pick - 1] ?? null);
+			col.splice(pick, 0, moving);
+			await moveTask(f.ctx, as(f.ana.id), moving, {
+				statusId: f.status(target).id,
+				afterTaskId: after,
+			});
+		}
+		for (const n of names) {
+			const page = await listTasks(f.ctx, as(f.ana.id), {
+				projectId: f.project.id,
+				statusId: f.status(n).id,
+				limit: 100,
+			});
+			expect(page.items.map((i) => i.id)).toEqual(model.get(n));
+		}
+	});
+
+	it("is not_found without access", async () => {
+		const { ctx, ana, bob, t, project } = await oneTask();
+		const { setProjectAccess } = await import("./projects");
+		await setProjectAccess(ctx, as(ana.id), project.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [],
+		});
+		const e = await rejection(
+			moveTask(ctx, as(bob.id), t.id, { afterTaskId: null }),
+		);
+		expect(e?.code).toBe("not_found");
+	});
+});
+
+describe("deleteTask / restoreTask", () => {
+	it("soft-deletes, hides the task everywhere, and restores it with history", async () => {
+		const { ctx, ana, ws, project, t } = await oneTask();
+		const { getTask, listTasks } = await import("./taskReads");
+		await deleteTask(ctx, as(ana.id), t.id);
+		for (const ref of [t.id, "PUL-1"]) {
+			const e = await rejection(getTask(ctx, as(ana.id), ws.id, ref));
+			expect(e?.code).toBe("not_found");
+		}
+		const page = await listTasks(ctx, as(ana.id), {
+			projectId: project.id,
+			limit: 10,
+		});
+		expect(page.total).toBe(0);
+		const again = await rejection(deleteTask(ctx, as(ana.id), t.id));
+		expect(again?.code).toBe("not_found");
+		ctx.advance(1);
+		const back = await restoreTask(ctx, as(ana.id), t.id);
+		expect(back.id).toBe(t.id);
+		expect(back.ref).toBe("PUL-1");
+		expect((await getTask(ctx, as(ana.id), ws.id, "PUL-1")).id).toBe(t.id);
+		expect((await eventsOf(ctx, t.id)).map((e) => e.kind)).toEqual([
+			"deleted",
+			"restored",
+		]);
+		const noop = await restoreTask(ctx, as(ana.id), t.id);
+		expect(noop.updatedAt).toBe(back.updatedAt);
+	});
+
+	it("shows a child of a deleted parent with parent null, and the parent again after restore", async () => {
+		const { ctx, ana, project } = await oneTask();
+		const parent = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Padre",
+		});
+		const child = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Hijo",
+			parentId: parent.id,
+		});
+		await deleteTask(ctx, as(ana.id), parent.id);
+		const c = await getTaskById(ctx, as(ana.id), child.id);
+		expect(c.parent).toBeNull();
+		expect(c.parentId).toBeNull();
+		await restoreTask(ctx, as(ana.id), parent.id);
+		expect((await getTaskById(ctx, as(ana.id), child.id)).parent?.id).toBe(
+			parent.id,
+		);
+	});
+
+	it("does not renumber: the next task keeps counting", async () => {
+		const { ctx, ana, project, t } = await oneTask();
+		await deleteTask(ctx, as(ana.id), t.id);
+		const n = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Otra",
+		});
+		expect(n.ref).toBe("PUL-2");
+	});
+
+	it("is not_found without access, forbidden-free, and conflict when archived", async () => {
+		const { ctx, ana, bob, t, project } = await oneTask();
+		const { setProjectAccess, setProjectArchived } = await import("./projects");
+		await setProjectAccess(ctx, as(ana.id), project.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [],
+		});
+		expect((await rejection(deleteTask(ctx, as(bob.id), t.id)))?.code).toBe(
+			"not_found",
+		);
+		expect((await rejection(restoreTask(ctx, as(bob.id), t.id)))?.code).toBe(
+			"not_found",
+		);
+		await setProjectArchived(ctx, as(ana.id), project.id, true);
+		expect((await rejection(deleteTask(ctx, as(ana.id), t.id)))?.code).toBe(
+			"conflict",
+		);
+	});
+});
