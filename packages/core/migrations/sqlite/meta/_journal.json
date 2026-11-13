@@ -15,6 +15,13 @@
       "when": 1794543511176,
       "tag": "0001_shiny_vivisector",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794578963593,
+      "tag": "0002_projects_tasks",
+      "breakpoints": true
     }
   ]
 }

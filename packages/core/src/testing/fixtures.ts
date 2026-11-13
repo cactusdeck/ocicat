@@ -1,8 +1,20 @@
-import type { SetupInput } from "@cactusdeck/pulso-shared";
+import {
+	DEFAULT_STATUSES,
+	generateKeyBetween,
+	generateNKeysBetween,
+	normalizeSearch,
+	type SetupInput,
+} from "@cactusdeck/pulso-shared";
+import { desc, eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
 	invitations,
+	labels,
 	memberships,
+	projectKeys,
+	projects,
+	statuses,
+	tasks,
 	teamMembers,
 	teams,
 	users,
@@ -86,6 +98,123 @@ export async function seedTeam(
 		await ctx.db
 			.insert(teamMembers)
 			.values(memberIds.map((userId) => ({ teamId: id, userId })));
+	return row;
+}
+
+type NewProject = typeof projects.$inferInsert;
+type NewTask = typeof tasks.$inferInsert;
+type NewLabel = typeof labels.$inferInsert;
+
+/**
+ * Inserts a project directly, its row in `project_keys` and the five default
+ * Spanish statuses (positions from `generateNKeysBetween`).
+ */
+export async function seedProject(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewProject, "workspaceId"> & Partial<NewProject>,
+) {
+	const id = input.id ?? crypto.randomUUID();
+	const project = {
+		id,
+		key: `P${id
+			.replace(/[^A-Za-z0-9]/g, "")
+			.slice(0, 6)
+			.toUpperCase()}`,
+		name: "Test Project",
+		description: "",
+		color: "green",
+		icon: "box",
+		visibility: "workspace",
+		nextNumber: 1,
+		createdBy: null,
+		createdAt: TEST_EPOCH,
+		archivedAt: null,
+		...input,
+	} satisfies NewProject;
+	await ctx.db.insert(projects).values(project);
+	await ctx.db.insert(projectKeys).values({
+		workspaceId: project.workspaceId,
+		key: project.key,
+		projectId: id,
+		createdAt: project.createdAt,
+	});
+	const defaults = DEFAULT_STATUSES.es;
+	const positions = generateNKeysBetween(null, null, defaults.length);
+	const rows = defaults.map((d, i) => ({
+		id: crypto.randomUUID(),
+		projectId: id,
+		name: d.name,
+		category: d.category,
+		color: d.color,
+		position: positions[i] ?? "",
+		createdAt: project.createdAt,
+	}));
+	await ctx.db.insert(statuses).values(rows);
+	return { project, statuses: rows };
+}
+
+/**
+ * Inserts a task directly, like the real service will: takes the project's
+ * next number (and bumps `next_number`) and a rank after the project's last one.
+ */
+export async function seedTask(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewTask, "projectId" | "statusId"> & Partial<NewTask>,
+) {
+	const [project] = await ctx.db
+		.select({ nextNumber: projects.nextNumber })
+		.from(projects)
+		.where(eq(projects.id, input.projectId));
+	if (!project) throw new Error(`Project ${input.projectId} does not exist`);
+	const [last] = await ctx.db
+		.select({ rank: tasks.rank })
+		.from(tasks)
+		.where(eq(tasks.projectId, input.projectId))
+		.orderBy(desc(tasks.rank))
+		.limit(1);
+	const title = input.title ?? "Test task";
+	const row = {
+		id: crypto.randomUUID(),
+		number: project.nextNumber,
+		title,
+		searchText: normalizeSearch(title),
+		description: "",
+		priority: "none",
+		estimate: null,
+		startDate: null,
+		dueDate: null,
+		parentId: null,
+		primaryAssigneeId: null,
+		rank: generateKeyBetween(last?.rank ?? null, null),
+		createdBy: null,
+		createdAt: TEST_EPOCH,
+		updatedAt: TEST_EPOCH,
+		completedAt: null,
+		deletedAt: null,
+		...input,
+	} satisfies NewTask;
+	await ctx.db.insert(tasks).values(row);
+	await ctx.db
+		.update(projects)
+		.set({ nextNumber: row.number + 1 })
+		.where(eq(projects.id, input.projectId));
+	return row;
+}
+
+/** Inserts a label directly. */
+export async function seedLabel(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewLabel, "workspaceId"> & Partial<NewLabel>,
+) {
+	const id = input.id ?? crypto.randomUUID();
+	const row = {
+		id,
+		name: `Label ${id}`,
+		color: "blue",
+		createdAt: TEST_EPOCH,
+		...input,
+	} satisfies NewLabel;
+	await ctx.db.insert(labels).values(row);
 	return row;
 }
 
