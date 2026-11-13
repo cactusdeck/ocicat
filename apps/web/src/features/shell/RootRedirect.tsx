@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router";
-import { useMe } from "../../api/queries";
+import { fetchMe, queryKeys } from "../../api/queries";
 import { useT } from "../../i18n";
+import { Spinner } from "../../ui";
 import { EmptyState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { readLastWorkspace } from "./lastWorkspace";
@@ -9,8 +11,21 @@ import styles from "./Shell.module.css";
 /** `/`: the workspace you were in last, else the first one. */
 export default function RootRedirect() {
 	const t = useT();
-	const me = useMe();
+	// Always re-read the session here: arriving from "I just left a workspace" must not trust the cache.
+	const me = useQuery({
+		queryKey: queryKeys.me,
+		queryFn: ({ signal }) => fetchMe(signal),
+		staleTime: 0,
+		refetchOnMount: "always",
+	});
 	useDocumentTitle(t("shell.noWorkspace.title"));
+	if (me.isFetching) {
+		return (
+			<div className={styles.loading}>
+				<Spinner size={20} />
+			</div>
+		);
+	}
 	const workspaces = me.data?.workspaces ?? [];
 	const last = readLastWorkspace();
 	const target =

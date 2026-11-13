@@ -25,7 +25,9 @@ export default function SettingsLayout() {
 	];
 	return (
 		<div className={styles.page}>
-			<h1 className={styles.title}>{t("settings.title")}</h1>
+			<h1 className={styles.title} tabIndex={-1}>
+				{t("settings.title")}
+			</h1>
 			<nav aria-label={t("settings.nav.label")} className={styles.tabs}>
 				{tabs.map((tab) => (
 					<NavLink key={tab.to} to={tab.to} className={styles.tab}>

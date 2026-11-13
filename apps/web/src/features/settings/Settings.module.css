@@ -10,6 +10,9 @@
 	letter-spacing: -0.01em;
 	line-height: 1.25;
 }
+.title:focus {
+	outline: none;
+}
 .tabs {
 	display: flex;
 	gap: var(--space-1);

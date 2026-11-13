@@ -1,18 +1,20 @@
 import type { MemberDTO, Role } from "@cactusdeck/pulso-shared";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import {
 	useCreateMemberResetLink,
+	useLeaveWorkspace,
 	useMembers,
 	useRemoveMember,
 	useTeams,
 	useUpdateMemberRole,
 } from "../../api/queries";
 import { useT } from "../../i18n";
-import { Avatar, Button, Dialog, Menu, Select, useMenuDialog } from "../../ui";
+import { Avatar, Button, Dialog, Menu, Select, useToast } from "../../ui";
 import { MoreIcon } from "../../ui/icons";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { CopyLink } from "../common/CopyLink";
+import { EmptyMark } from "../common/EmptyMark";
 import { FormError } from "../common/FormError";
 import { ROLE_KEY } from "../common/roles";
 import { SectionHeader } from "../common/SectionHeader";
@@ -20,6 +22,7 @@ import { SkeletonRows } from "../common/SkeletonRows";
 import { ErrorState } from "../common/states";
 import tableStyles from "../common/table.module.css";
 import { useDocumentTitle } from "../common/useDocumentTitle";
+import { type TargetDialog, useTargetDialog } from "../common/useTargetDialog";
 import { describeError } from "../common/validation";
 import { useShell } from "../shell/ShellContext";
 import styles from "./Settings.module.css";
@@ -28,15 +31,32 @@ const ROLES: Role[] = ["admin", "member", "guest"];
 
 export default function MembersPage() {
 	const t = useT();
-	const { workspace, isAdmin } = useShell();
+	const { workspace, isAdmin, me } = useShell();
 	const ws = workspace?.id;
 	const members = useMembers(ws);
 	const teams = useTeams(ws);
+	const changeRole = useUpdateMemberRole(ws ?? "");
 	const [error, setError] = useState<string | null>(null);
+	const remove = useTargetDialog<MemberDTO>();
+	const resetLink = useTargetDialog<MemberDTO>();
+	const leave = useTargetDialog<MemberDTO>();
 	useDocumentTitle(t("settings.nav.members"), workspace?.name);
 	if (!workspace) return null;
 
 	const teamName = new Map((teams.data ?? []).map((x) => [x.id, x.name]));
+
+	async function onRoleChange(member: MemberDTO, role: string) {
+		setError(null);
+		try {
+			await changeRole.mutateAsync({
+				userId: member.user.id,
+				role: role as Role,
+			});
+		} catch (e) {
+			setError(describeError(e).form ?? null);
+		}
+	}
+
 	return (
 		<section>
 			<SectionHeader
@@ -67,18 +87,16 @@ export default function MembersPage() {
 								<th scope="col" className={tableStyles.hideSmall}>
 									{t("members.col.teams")}
 								</th>
-								{isAdmin ? (
-									<th scope="col" className={tableStyles.actions}>
-										<span className={styles.srOnly}>
-											{t("members.col.actions")}
-										</span>
-									</th>
-								) : null}
+								<th scope="col" className={tableStyles.actions}>
+									<span className={styles.srOnly}>
+										{t("members.col.actions")}
+									</span>
+								</th>
 							</tr>
 						</thead>
 						<tbody>
 							{members.isPending ? (
-								<SkeletonRows cols={isAdmin ? 4 : 3} />
+								<SkeletonRows cols={4} />
 							) : (
 								members.data.map((member) => (
 									<MemberRow
@@ -87,8 +105,13 @@ export default function MembersPage() {
 										teamNames={member.teamIds.flatMap(
 											(id) => teamName.get(id) ?? [],
 										)}
-										ws={workspace.id}
-										onError={setError}
+										self={member.user.id === me.user.id}
+										roleBusy={
+											changeRole.isPending &&
+											changeRole.variables?.userId === member.user.id
+										}
+										onRoleChange={(role) => onRoleChange(member, role)}
+										dialogs={{ remove, resetLink, leave }}
 									/>
 								))
 							)}
@@ -96,6 +119,17 @@ export default function MembersPage() {
 					</table>
 				</div>
 			)}
+			<RemoveMemberDialog
+				control={remove}
+				ws={workspace.id}
+				workspaceName={workspace.name}
+			/>
+			<ResetLinkDialog control={resetLink} ws={workspace.id} />
+			<LeaveDialog
+				control={leave}
+				ws={workspace.id}
+				workspaceName={workspace.name}
+			/>
 		</section>
 	);
 }
@@ -103,29 +137,51 @@ export default function MembersPage() {
 function MemberRow({
 	member,
 	teamNames,
-	ws,
-	onError,
+	self,
+	roleBusy,
+	onRoleChange,
+	dialogs,
 }: {
 	member: MemberDTO;
 	teamNames: string[];
-	ws: string;
-	onError(message: string | null): void;
+	self: boolean;
+	roleBusy: boolean;
+	onRoleChange(role: string): void;
+	dialogs: {
+		remove: TargetDialog<MemberDTO>;
+		resetLink: TargetDialog<MemberDTO>;
+		leave: TargetDialog<MemberDTO>;
+	};
 }) {
 	const t = useT();
-	const { isAdmin, me, workspace } = useShell();
-	const changeRole = useUpdateMemberRole(ws);
-	const remove = useMenuDialog();
-	const resetLink = useMenuDialog();
+	const { isAdmin } = useShell();
 	const { user } = member;
-	const self = user.id === me.user.id;
-
-	function onRoleChange(role: string) {
-		onError(null);
-		changeRole.mutate(
-			{ userId: user.id, role: role as Role },
-			{ onError: (e) => onError(describeError(e).form ?? null) },
-		);
-	}
+	// Everyone can leave; admins can also act on other people.
+	const items = self
+		? [
+				{
+					id: "leave",
+					label: t("members.leave"),
+					tone: "danger" as const,
+					onSelect: dialogs.leave.openFor(member),
+				},
+			]
+		: isAdmin
+			? [
+					{
+						id: "reset",
+						label: t("members.resetLink"),
+						onSelect: dialogs.resetLink.openFor(member),
+					},
+					{ separator: true as const },
+					{
+						id: "remove",
+						label: t("members.remove"),
+						tone: "danger" as const,
+						onSelect: dialogs.remove.openFor(member),
+					},
+				]
+			: [];
 
 	return (
 		<tr>
@@ -147,7 +203,7 @@ function MemberRow({
 							aria-label={t("members.roleOf", { name: user.name })}
 							value={member.role}
 							onValueChange={onRoleChange}
-							disabled={changeRole.isPending}
+							disabled={roleBusy}
 							options={ROLES.map((role) => ({
 								value: role,
 								label: t(ROLE_KEY[role]),
@@ -168,11 +224,11 @@ function MemberRow({
 						))}
 					</div>
 				) : (
-					<span className={tableStyles.muted}>—</span>
+					<EmptyMark label={t("members.noTeams")} />
 				)}
 			</td>
-			{isAdmin ? (
-				<td className={tableStyles.actions}>
+			<td className={tableStyles.actions}>
+				{items.length > 0 ? (
 					<Menu
 						align="end"
 						trigger={
@@ -184,121 +240,136 @@ function MemberRow({
 								<MoreIcon />
 							</Button>
 						}
-						items={[
-							{
-								id: "reset",
-								label: t("members.resetLink"),
-								onSelect: resetLink.openFrom,
-							},
-							{ separator: true },
-							{
-								id: "remove",
-								label: t("members.remove"),
-								tone: "danger",
-								onSelect: remove.openFrom,
-							},
-						]}
+						items={items}
 					/>
-					<RemoveMemberDialog
-						dialog={remove.dialogProps}
-						member={member}
-						ws={ws}
-						workspaceName={workspace?.name ?? ""}
-						self={self}
-					/>
-					<ResetLinkDialog
-						dialog={resetLink.dialogProps}
-						member={member}
-						ws={ws}
-					/>
-				</td>
-			) : null}
+				) : null}
+			</td>
 		</tr>
 	);
 }
 
-type DialogControl = ReturnType<typeof useMenuDialog>["dialogProps"];
+/** Clears a dialog's error whenever it closes. */
+function useClearOnClose(open: boolean, clear: () => void) {
+	useEffect(() => {
+		if (!open) clear();
+	}, [open, clear]);
+}
 
 function RemoveMemberDialog({
-	dialog,
-	member,
+	control,
 	ws,
 	workspaceName,
-	self,
 }: {
-	dialog: DialogControl;
-	member: MemberDTO;
+	control: TargetDialog<MemberDTO>;
 	ws: string;
 	workspaceName: string;
-	self: boolean;
 }) {
 	const t = useT();
-	const navigate = useNavigate();
+	const toast = useToast();
 	const remove = useRemoveMember(ws);
 	const [error, setError] = useState<string | null>(null);
+	useClearOnClose(control.open, () => setError(null));
+	const name = control.item?.user.name ?? "";
+
+	async function confirm() {
+		if (!control.item) return;
+		try {
+			await remove.mutateAsync(control.item.user.id);
+			toast.show({ title: t("members.removed", { name }), tone: "success" });
+			control.finish();
+		} catch (e) {
+			setError(describeError(e).form ?? null);
+		}
+	}
+
 	return (
 		<ConfirmDialog
-			{...dialog}
-			onOpenChange={(open) => {
-				if (!open) setError(null);
-				dialog.onOpenChange(open);
-			}}
-			title={t("members.removeTitle", { name: member.user.name })}
+			{...control.dialogProps}
+			title={t("members.removeTitle", { name })}
 			description={t("members.removeDescription", {
-				name: member.user.name,
+				name,
 				workspace: workspaceName,
 			})}
 			confirmLabel={t("members.remove")}
 			pending={remove.isPending}
 			error={error}
-			onConfirm={() =>
-				remove.mutate(member.user.id, {
-					onSuccess: () => {
-						dialog.onOpenChange(false);
-						if (self) navigate("/", { replace: true });
-					},
-					onError: (e) => setError(describeError(e).form ?? null),
-				})
-			}
+			onConfirm={confirm}
+		/>
+	);
+}
+
+function LeaveDialog({
+	control,
+	ws,
+	workspaceName,
+}: {
+	control: TargetDialog<MemberDTO>;
+	ws: string;
+	workspaceName: string;
+}) {
+	const t = useT();
+	const navigate = useNavigate();
+	const leave = useLeaveWorkspace(ws);
+	const [error, setError] = useState<string | null>(null);
+	useClearOnClose(control.open, () => setError(null));
+
+	async function confirm() {
+		try {
+			await leave.mutateAsync();
+			control.close();
+			// "/" re-reads the session and lands in another workspace, or on the empty state.
+			navigate("/", { replace: true });
+		} catch (e) {
+			setError(describeError(e).form ?? null);
+		}
+	}
+
+	return (
+		<ConfirmDialog
+			{...control.dialogProps}
+			title={t("members.leaveTitle", { workspace: workspaceName })}
+			description={t("members.leaveDescription")}
+			confirmLabel={t("members.leave")}
+			pending={leave.isPending}
+			error={error}
+			onConfirm={confirm}
 		/>
 	);
 }
 
 function ResetLinkDialog({
-	dialog,
-	member,
+	control,
 	ws,
 }: {
-	dialog: DialogControl;
-	member: MemberDTO;
+	control: TargetDialog<MemberDTO>;
 	ws: string;
 }) {
 	const t = useT();
 	const create = useCreateMemberResetLink(ws);
 	const error = create.error ? describeError(create.error).form : null;
+	const reset = create.reset;
+	useClearOnClose(control.open, reset);
+	const member = control.item;
+
 	return (
 		<Dialog
-			{...dialog}
-			onOpenChange={(open) => {
-				if (!open) create.reset();
-				dialog.onOpenChange(open);
-			}}
+			{...control.dialogProps}
 			title={t("members.resetTitle")}
-			description={t("members.resetDescription", { name: member.user.name })}
+			description={t("members.resetDescription", {
+				name: member?.user.name ?? "",
+			})}
 			footer={
 				create.data ? (
-					<Button variant="primary" onClick={() => dialog.onOpenChange(false)}>
+					<Button variant="primary" onClick={control.close}>
 						{t("common.done")}
 					</Button>
 				) : (
 					<>
-						<Button onClick={() => dialog.onOpenChange(false)}>
-							{t("common.cancel")}
-						</Button>
+						<Button onClick={control.close}>{t("common.cancel")}</Button>
 						<Button
 							variant="primary"
 							loading={create.isPending}
-							onClick={() => create.mutate(member.user.id)}
+							onClick={() => member && create.mutate(member.user.id)}
 						>
 							{t("members.resetCreate")}
 						</Button>

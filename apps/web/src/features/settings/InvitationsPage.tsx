@@ -1,6 +1,6 @@
 import type { InvitationDTO, Role } from "@cactusdeck/pulso-shared";
 import { CreateInvitationInput } from "@cactusdeck/pulso-shared";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
 	useCreateInvitation,
 	useInvitations,
@@ -16,13 +16,14 @@ import {
 	Menu,
 	Select,
 	Tabs,
-	useMenuDialog,
+	useToast,
 } from "../../ui";
 import { MoreIcon, PlusIcon } from "../../ui/icons";
 import { CheckRow } from "../common/CheckRow";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { CopyLink } from "../common/CopyLink";
 import { formatDate } from "../common/dates";
+import { EmptyMark } from "../common/EmptyMark";
 import { FormError } from "../common/FormError";
 import { Notice } from "../common/Notice";
 import { ROLE_KEY } from "../common/roles";
@@ -32,6 +33,7 @@ import { EmptyState, ErrorState } from "../common/states";
 import tableStyles from "../common/table.module.css";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useFormErrors } from "../common/useFormErrors";
+import { type TargetDialog, useTargetDialog } from "../common/useTargetDialog";
 import { describeError, validate } from "../common/validation";
 import { useShell } from "../shell/ShellContext";
 import styles from "./Settings.module.css";
@@ -43,6 +45,7 @@ export default function InvitationsPage() {
 	const invitations = useInvitations(ws);
 	const teams = useTeams(ws);
 	const [inviting, setInviting] = useState(false);
+	const revoke = useTargetDialog<InvitationDTO>();
 	useDocumentTitle(t("settings.nav.invitations"), workspace?.name);
 	if (!workspace) return null;
 
@@ -113,7 +116,7 @@ export default function InvitationsPage() {
 										teamNames={invitation.teamIds.flatMap(
 											(id) => teamName.get(id) ?? [],
 										)}
-										ws={workspace.id}
+										revoke={revoke}
 									/>
 								))
 							)}
@@ -126,6 +129,7 @@ export default function InvitationsPage() {
 				onOpenChange={setInviting}
 				ws={workspace.id}
 			/>
+			<RevokeDialog control={revoke} ws={workspace.id} />
 		</section>
 	);
 }
@@ -133,17 +137,14 @@ export default function InvitationsPage() {
 function InvitationRow({
 	invitation,
 	teamNames,
-	ws,
+	revoke,
 }: {
 	invitation: InvitationDTO;
 	teamNames: string[];
-	ws: string;
+	revoke: TargetDialog<InvitationDTO>;
 }) {
 	const t = useT();
 	const { locale } = useLocale();
-	const revoke = useRevokeInvitation(ws);
-	const dialog = useMenuDialog();
-	const [error, setError] = useState<string | null>(null);
 	const target = invitation.email ?? t("invitations.openLink");
 	return (
 		<tr>
@@ -161,7 +162,7 @@ function InvitationRow({
 						))}
 					</div>
 				) : (
-					<span className={tableStyles.muted}>—</span>
+					<EmptyMark label={t("invitations.noTeams")} />
 				)}
 			</td>
 			<td className={tableStyles.hideSmall}>
@@ -186,30 +187,55 @@ function InvitationRow({
 							id: "revoke",
 							label: t("invitations.revoke"),
 							tone: "danger",
-							onSelect: dialog.openFrom,
+							onSelect: revoke.openFor(invitation),
 						},
 					]}
 				/>
-				<ConfirmDialog
-					{...dialog.dialogProps}
-					onOpenChange={(open) => {
-						if (!open) setError(null);
-						dialog.dialogProps.onOpenChange(open);
-					}}
-					title={t("invitations.revokeTitle", { name: target })}
-					description={t("invitations.revokeDescription")}
-					confirmLabel={t("invitations.revoke")}
-					pending={revoke.isPending}
-					error={error}
-					onConfirm={() =>
-						revoke.mutate(invitation.id, {
-							onSuccess: () => dialog.dialogProps.onOpenChange(false),
-							onError: (e) => setError(describeError(e).form ?? null),
-						})
-					}
-				/>
 			</td>
 		</tr>
+	);
+}
+
+function RevokeDialog({
+	control,
+	ws,
+}: {
+	control: TargetDialog<InvitationDTO>;
+	ws: string;
+}) {
+	const t = useT();
+	const toast = useToast();
+	const revoke = useRevokeInvitation(ws);
+	const [error, setError] = useState<string | null>(null);
+	useEffect(() => {
+		if (!control.open) setError(null);
+	}, [control.open]);
+	const name = control.item?.email ?? t("invitations.openLink");
+
+	async function confirm() {
+		if (!control.item) return;
+		try {
+			await revoke.mutateAsync(control.item.id);
+			toast.show({
+				title: t("invitations.revoked", { name }),
+				tone: "success",
+			});
+			control.finish();
+		} catch (e) {
+			setError(describeError(e).form ?? null);
+		}
+	}
+
+	return (
+		<ConfirmDialog
+			{...control.dialogProps}
+			title={t("invitations.revokeTitle", { name })}
+			description={t("invitations.revokeDescription")}
+			confirmLabel={t("invitations.revoke")}
+			pending={revoke.isPending}
+			error={error}
+			onConfirm={confirm}
+		/>
 	);
 }
 

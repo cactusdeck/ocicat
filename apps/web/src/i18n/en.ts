@@ -234,6 +234,15 @@ const en: Record<keyof typeof es, string> = {
 	"profile.confirmPassword": "Repeat the new password",
 	"profile.changePassword": "Change password",
 	"profile.passwordChanged": "Password updated",
+	"members.removed": "{name} was removed",
+	"members.leave": "Leave workspace",
+	"members.leaveTitle": "Leave {workspace}?",
+	"members.leaveDescription":
+		"You will lose access to this workspace and its teams. Someone will have to invite you to come back.",
+	"members.noTeams": "No teams",
+	"teams.deleted": "The team {name} was deleted",
+	"invitations.revoked": "The invitation to {name} was revoked",
+	"invitations.noTeams": "No teams",
 };
 
 export default en;

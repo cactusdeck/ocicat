@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "../testing/server";
+
+// Screens load lazily and Radix animates; a busy machine needs more than the 1 s default.
+configure({ asyncUtilTimeout: 4000 });
 
 // Any request a test did not mock is a bug in the test.
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));

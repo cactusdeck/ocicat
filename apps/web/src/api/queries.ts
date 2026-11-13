@@ -268,6 +268,17 @@ export function useRemoveMember(ws: string) {
 	});
 }
 
+/** Leaving ends the person's access, so everything cached for that workspace goes; `/` then re-reads `me`. */
+export function useLeaveWorkspace(ws: string) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: () => api<void>("POST", `/workspaces/${ws}/leave`),
+		onSuccess: () => {
+			qc.removeQueries({ queryKey: ["workspaces", ws] });
+		},
+	});
+}
+
 export function useCreateMemberResetLink(ws: string) {
 	return useMutation({
 		mutationFn: (userId: string) =>

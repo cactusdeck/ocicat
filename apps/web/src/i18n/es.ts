@@ -236,6 +236,15 @@ const es = {
 	"profile.confirmPassword": "Repite la contraseña nueva",
 	"profile.changePassword": "Cambiar contraseña",
 	"profile.passwordChanged": "Contraseña actualizada",
+	"members.removed": "Se quitó a {name}",
+	"members.leave": "Salir del espacio",
+	"members.leaveTitle": "¿Salir de {workspace}?",
+	"members.leaveDescription":
+		"Perderás el acceso a este espacio y a sus equipos. Para volver, alguien tendrá que invitarte.",
+	"members.noTeams": "Sin equipos",
+	"teams.deleted": "Se eliminó el equipo {name}",
+	"invitations.revoked": "Se revocó la invitación a {name}",
+	"invitations.noTeams": "Sin equipos",
 } as const;
 
 export type MessageKey = keyof typeof es;

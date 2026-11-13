@@ -9,7 +9,7 @@ import type {
 	UserDTO,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import {
 	makeInstance,
 	makeInvitation,
@@ -38,6 +38,10 @@ export interface FakeDb {
 	/** Every non-GET request, in order. */
 	calls: { method: string; path: string; body: unknown }[];
 	nextId: number;
+	/** Paths of the GET requests the backend answered, in order. */
+	reads: string[];
+	/** Milliseconds every team-membership change takes to answer. */
+	latency: number;
 	/** Whether new invitations are emailed. */
 	emailed: boolean;
 	/** Overrides: error answered for `METHOD /path` (path relative to /api/v1). */
@@ -67,6 +71,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		invitations: [],
 		previews: {},
 		calls: [],
+		reads: [],
+		latency: 0,
 		nextId: 100,
 		emailed: false,
 		failures: {},
@@ -178,6 +184,8 @@ export function handlersFor(db: FakeDb) {
 		}),
 		http.post(`${BASE}/auth/logout`, async ({ request }) => {
 			await rec("POST", request);
+			const bad = failure("POST", "/auth/logout");
+			if (bad) return bad;
 			db.session = null;
 			return NO_CONTENT();
 		}),
@@ -245,6 +253,7 @@ export function handlersFor(db: FakeDb) {
 		}),
 
 		http.get(`${BASE}/workspaces/:ws/members`, ({ params }) => {
+			db.reads.push(`/workspaces/${params.ws}/members`);
 			if (!me()) return unauth();
 			const w = ws(params.ws);
 			if (!w) return err(404, "not_found", "No encontrado");
@@ -320,6 +329,27 @@ export function handlersFor(db: FakeDb) {
 			},
 		),
 
+		http.post(`${BASE}/workspaces/:ws/leave`, async ({ request, params }) => {
+			await rec("POST", request);
+			if (!me()) return unauth();
+			const w = ws(params.ws);
+			if (!w) return err(404, "not_found", "No encontrado");
+			const list = db.members[w.id] ?? [];
+			const mine = list.find((x) => x.user.id === db.session);
+			if (
+				mine?.role === "admin" &&
+				list.filter((x) => x.role === "admin").length === 1
+			) {
+				return err(
+					409,
+					"conflict",
+					"El espacio necesita al menos un administrador",
+				);
+			}
+			db.members[w.id] = list.filter((x) => x.user.id !== db.session);
+			return NO_CONTENT();
+		}),
+
 		http.get(`${BASE}/workspaces/:ws/teams`, ({ params }) => {
 			if (!me()) return unauth();
 			const w = ws(params.ws);
@@ -363,6 +393,7 @@ export function handlersFor(db: FakeDb) {
 			`${BASE}/teams/:id/members/:userId`,
 			async ({ request, params }) => {
 				await rec("PUT", request);
+				await delay(db.latency);
 				if (!me()) return unauth();
 				const team = Object.values(db.teams)
 					.flat()
@@ -377,6 +408,7 @@ export function handlersFor(db: FakeDb) {
 			`${BASE}/teams/:id/members/:userId`,
 			async ({ request, params }) => {
 				await rec("DELETE", request);
+				await delay(db.latency);
 				if (!me()) return unauth();
 				const team = Object.values(db.teams)
 					.flat()

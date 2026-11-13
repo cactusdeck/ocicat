@@ -13,7 +13,9 @@ export default function WorkspaceHome() {
 	if (!workspace) return null;
 	return (
 		<div className={styles.page}>
-			<h1 className={styles.pageTitle}>{workspace.name}</h1>
+			<h1 className={styles.pageTitle} tabIndex={-1}>
+				{workspace.name}
+			</h1>
 			<div className={styles.emptyCard}>
 				<EmptyState
 					title={t("home.empty.title")}

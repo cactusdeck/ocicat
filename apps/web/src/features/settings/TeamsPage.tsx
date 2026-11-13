@@ -1,6 +1,6 @@
 import type { MemberDTO, TeamDTO } from "@cactusdeck/pulso-shared";
 import { CreateTeamInput } from "@cactusdeck/pulso-shared";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
 	useCreateTeam,
 	useDeleteTeam,
@@ -10,15 +10,7 @@ import {
 	useTeams,
 } from "../../api/queries";
 import { useT } from "../../i18n";
-import {
-	Avatar,
-	Button,
-	Dialog,
-	Field,
-	Input,
-	Menu,
-	useMenuDialog,
-} from "../../ui";
+import { Avatar, Button, Dialog, Field, Input, Menu, useToast } from "../../ui";
 import { MoreIcon, PlusIcon } from "../../ui/icons";
 import { CheckRow } from "../common/CheckRow";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -29,11 +21,11 @@ import { EmptyState, ErrorState } from "../common/states";
 import tableStyles from "../common/table.module.css";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useFormErrors } from "../common/useFormErrors";
+import { type TargetDialog, useTargetDialog } from "../common/useTargetDialog";
 import { describeError, validate } from "../common/validation";
 import { useShell } from "../shell/ShellContext";
 import styles from "./Settings.module.css";
 
-type DialogControl = ReturnType<typeof useMenuDialog>["dialogProps"];
 const COLS = 3;
 
 export default function TeamsPage() {
@@ -43,6 +35,9 @@ export default function TeamsPage() {
 	const teams = useTeams(ws);
 	const members = useMembers(ws);
 	const [creating, setCreating] = useState(false);
+	const rename = useTargetDialog<TeamDTO>();
+	const manage = useTargetDialog<TeamDTO>();
+	const remove = useTargetDialog<TeamDTO>();
 	useDocumentTitle(t("settings.nav.teams"), workspace?.name);
 	if (!workspace) return null;
 
@@ -109,7 +104,7 @@ export default function TeamsPage() {
 										people={team.memberIds.flatMap(
 											(id) => people.get(id) ?? [],
 										)}
-										ws={workspace.id}
+										dialogs={{ rename, manage, remove }}
 									/>
 								))
 							)}
@@ -122,6 +117,13 @@ export default function TeamsPage() {
 				onOpenChange={setCreating}
 				ws={workspace.id}
 			/>
+			<TeamNameDialog
+				{...rename.dialogProps}
+				ws={workspace.id}
+				{...(rename.item ? { team: rename.item } : {})}
+			/>
+			<TeamPeopleDialog control={manage} ws={workspace.id} />
+			<DeleteTeamDialog control={remove} ws={workspace.id} />
 		</section>
 	);
 }
@@ -129,17 +131,18 @@ export default function TeamsPage() {
 function TeamRow({
 	team,
 	people,
-	ws,
+	dialogs,
 }: {
 	team: TeamDTO;
 	people: MemberDTO[];
-	ws: string;
+	dialogs: {
+		rename: TargetDialog<TeamDTO>;
+		manage: TargetDialog<TeamDTO>;
+		remove: TargetDialog<TeamDTO>;
+	};
 }) {
 	const t = useT();
 	const { isAdmin } = useShell();
-	const rename = useMenuDialog();
-	const manage = useMenuDialog();
-	const remove = useMenuDialog();
 	return (
 		<tr>
 			<td>
@@ -185,29 +188,22 @@ function TeamRow({
 							{
 								id: "people",
 								label: t("teams.managePeople"),
-								onSelect: manage.openFrom,
+								onSelect: dialogs.manage.openFor(team),
 							},
 							{
 								id: "rename",
 								label: t("teams.rename"),
-								onSelect: rename.openFrom,
+								onSelect: dialogs.rename.openFor(team),
 							},
 							{ separator: true },
 							{
 								id: "delete",
 								label: t("teams.delete"),
 								tone: "danger",
-								onSelect: remove.openFrom,
+								onSelect: dialogs.remove.openFor(team),
 							},
 						]}
 					/>
-					<TeamNameDialog {...rename.dialogProps} ws={ws} team={team} />
-					<TeamPeopleDialog
-						dialog={manage.dialogProps}
-						teamId={team.id}
-						ws={ws}
-					/>
-					<DeleteTeamDialog dialog={remove.dialogProps} team={team} ws={ws} />
 				</td>
 			) : null}
 		</tr>
@@ -223,7 +219,7 @@ function TeamNameDialog({
 }: {
 	open: boolean;
 	onOpenChange(open: boolean): void;
-	returnFocusTo?: DialogControl["returnFocusTo"];
+	returnFocusTo?: TargetDialog<TeamDTO>["dialogProps"]["returnFocusTo"];
 	ws: string;
 	team?: TeamDTO;
 }) {
@@ -233,6 +229,11 @@ function TeamNameDialog({
 	const form = useFormErrors(["name"]);
 	const [name, setName] = useState(team?.name ?? "");
 	const pending = create.isPending || rename.isPending;
+	// The same dialog instance serves every team: start from the selected team's name each time it opens.
+	const teamNameNow = team?.name ?? "";
+	useEffect(() => {
+		if (open) setName(teamNameNow);
+	}, [open, teamNameNow]);
 
 	function close(next: boolean) {
 		if (!next) {
@@ -301,12 +302,10 @@ function TeamNameDialog({
 }
 
 function TeamPeopleDialog({
-	dialog,
-	teamId,
+	control,
 	ws,
 }: {
-	dialog: DialogControl;
-	teamId: string;
+	control: TargetDialog<TeamDTO>;
 	ws: string;
 }) {
 	const t = useT();
@@ -314,22 +313,39 @@ function TeamPeopleDialog({
 	const members = useMembers(ws);
 	const setMember = useSetTeamMember(ws);
 	const [error, setError] = useState<string | null>(null);
+	// Each person has their own pending state: ticking two people quickly must not mix them up.
+	const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+	useEffect(() => {
+		if (!control.open) setError(null);
+	}, [control.open]);
+	const teamId = control.item?.id ?? "";
 	const team = teams.data?.find((x) => x.id === teamId);
-	const pendingUser = setMember.isPending
-		? setMember.variables?.userId
-		: undefined;
+
+	async function toggle(userId: string, member: boolean) {
+		setError(null);
+		setPending((p) => new Set(p).add(userId));
+		try {
+			await setMember.mutateAsync({ teamId, userId, member });
+		} catch (e) {
+			setError(describeError(e).form ?? null);
+		} finally {
+			setPending((p) => {
+				const next = new Set(p);
+				next.delete(userId);
+				return next;
+			});
+		}
+	}
 
 	return (
 		<Dialog
-			{...dialog}
-			onOpenChange={(open) => {
-				if (!open) setError(null);
-				dialog.onOpenChange(open);
-			}}
-			title={t("teams.peopleTitle", { name: team?.name ?? "" })}
+			{...control.dialogProps}
+			title={t("teams.peopleTitle", {
+				name: team?.name ?? control.item?.name ?? "",
+			})}
 			description={t("teams.peopleDescription")}
 			footer={
-				<Button variant="primary" onClick={() => dialog.onOpenChange(false)}>
+				<Button variant="primary" onClick={control.close}>
 					{t("common.done")}
 				</Button>
 			}
@@ -341,14 +357,8 @@ function TeamPeopleDialog({
 						<CheckRow
 							key={m.user.id}
 							checked={team?.memberIds.includes(m.user.id) ?? false}
-							disabled={pendingUser === m.user.id}
-							onChange={(checked) => {
-								setError(null);
-								setMember.mutate(
-									{ teamId, userId: m.user.id, member: checked },
-									{ onError: (e) => setError(describeError(e).form ?? null) },
-								);
-							}}
+							disabled={pending.has(m.user.id)}
+							onChange={(checked) => toggle(m.user.id, checked)}
 						>
 							<Avatar name={m.user.name} src={m.user.avatarUrl} size="sm" />
 							{m.user.name}
@@ -361,35 +371,41 @@ function TeamPeopleDialog({
 }
 
 function DeleteTeamDialog({
-	dialog,
-	team,
+	control,
 	ws,
 }: {
-	dialog: DialogControl;
-	team: TeamDTO;
+	control: TargetDialog<TeamDTO>;
 	ws: string;
 }) {
 	const t = useT();
+	const toast = useToast();
 	const remove = useDeleteTeam(ws);
 	const [error, setError] = useState<string | null>(null);
+	useEffect(() => {
+		if (!control.open) setError(null);
+	}, [control.open]);
+	const name = control.item?.name ?? "";
+
+	async function confirm() {
+		if (!control.item) return;
+		try {
+			await remove.mutateAsync(control.item.id);
+			toast.show({ title: t("teams.deleted", { name }), tone: "success" });
+			control.finish();
+		} catch (e) {
+			setError(describeError(e).form ?? null);
+		}
+	}
+
 	return (
 		<ConfirmDialog
-			{...dialog}
-			onOpenChange={(open) => {
-				if (!open) setError(null);
-				dialog.onOpenChange(open);
-			}}
-			title={t("teams.deleteTitle", { name: team.name })}
+			{...control.dialogProps}
+			title={t("teams.deleteTitle", { name })}
 			description={t("teams.deleteDescription")}
 			confirmLabel={t("teams.delete")}
 			pending={remove.isPending}
 			error={error}
-			onConfirm={() =>
-				remove.mutate(team.id, {
-					onSuccess: () => dialog.onOpenChange(false),
-					onError: (e) => setError(describeError(e).form ?? null),
-				})
-			}
+			onConfirm={confirm}
 		/>
 	);
 }

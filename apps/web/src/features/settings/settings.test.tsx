@@ -140,7 +140,7 @@ describe("members", () => {
 		await screen.findByText("Ana Pérez");
 		expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
 		expect(
-			screen.queryByRole("button", { name: /Acciones de/ }),
+			screen.queryByRole("button", { name: "Acciones de Ana Pérez" }),
 		).not.toBeInTheDocument();
 		expect(
 			screen.queryByRole("link", { name: "Invitaciones" }),
