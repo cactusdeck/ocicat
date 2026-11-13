@@ -1,0 +1,258 @@
+import { type ReactNode, useState } from "react";
+import { useTheme } from "../app/theme";
+import { useLocale } from "../i18n";
+import {
+	Avatar,
+	Button,
+	Dialog,
+	Field,
+	Input,
+	Menu,
+	Select,
+	Spinner,
+	useToast,
+} from "../ui";
+import styles from "./UiGallery.module.css";
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<section className={styles.section}>
+			<h2 className={styles.h2}>{title}</h2>
+			<div className={styles.surface}>{children}</div>
+		</section>
+	);
+}
+
+const ROLES = [
+	{ value: "admin", label: "Admin" },
+	{ value: "member", label: "Member" },
+	{ value: "guest", label: "Guest", disabled: true },
+];
+
+/** Dev-only gallery at /dev/ui: every primitive in every variant and state. */
+export default function UiGallery() {
+	const { pref, resolved, setPref } = useTheme();
+	const { locale, setLocale } = useLocale();
+	const toast = useToast();
+	const [open, setOpen] = useState(false);
+	const [role, setRole] = useState("member");
+	const [empty, setEmpty] = useState("");
+
+	return (
+		<main className={styles.page}>
+			<header className={styles.top}>
+				<div>
+					<h1 className={styles.h1}>UI primitives</h1>
+					<p className={styles.muted}>
+						Theme: {pref} (resolved {resolved}) · Locale: {locale}
+					</p>
+				</div>
+				<div className={styles.row}>
+					{(["system", "light", "dark"] as const).map((p) => (
+						<Button
+							key={p}
+							size="sm"
+							variant={pref === p ? "primary" : "secondary"}
+							onClick={() => setPref(p)}
+						>
+							{p}
+						</Button>
+					))}
+					<Button
+						size="sm"
+						onClick={() => setLocale(locale === "es" ? "en" : "es")}
+					>
+						{locale === "es" ? "EN" : "ES"}
+					</Button>
+				</div>
+			</header>
+
+			<Section title="Button">
+				{(["primary", "secondary", "ghost", "danger"] as const).map((v) => (
+					<div className={styles.row} key={v}>
+						<Button variant={v}>{v}</Button>
+						<Button variant={v} size="sm">
+							{v} sm
+						</Button>
+						<Button variant={v} loading>
+							loading
+						</Button>
+						<Button variant={v} disabled>
+							disabled
+						</Button>
+					</div>
+				))}
+			</Section>
+
+			<Section title="Input and Field">
+				<div className={styles.grid}>
+					<Field label="Email" hint="We never share it.">
+						<Input placeholder="you@company.com" />
+					</Field>
+					<Field label="Name" required>
+						<Input defaultValue="Ana López" />
+					</Field>
+					<Field label="Password" error="Use at least 10 characters.">
+						<Input type="password" defaultValue="short" />
+					</Field>
+					<Field label="Disabled">
+						<Input disabled defaultValue="Read only value" />
+					</Field>
+				</div>
+			</Section>
+
+			<Section title="Select">
+				<div className={styles.grid}>
+					<Field label="Role" hint="Controls what the person can do.">
+						<Select options={ROLES} value={role} onValueChange={setRole} />
+					</Field>
+					<Field label="Empty (placeholder)">
+						<Select options={ROLES} value={empty} onValueChange={setEmpty} />
+					</Field>
+					<Field label="With error" error="Pick a role.">
+						<Select options={ROLES} value="" onValueChange={() => {}} />
+					</Field>
+					<Field label="Disabled">
+						<Select
+							options={ROLES}
+							value="admin"
+							onValueChange={() => {}}
+							disabled
+						/>
+					</Field>
+				</div>
+			</Section>
+
+			<Section title="Menu">
+				<div className={styles.row}>
+					<Menu
+						trigger={<Button>Actions</Button>}
+						items={[
+							{
+								label: "Rename",
+								onSelect: () => toast.show({ title: "Rename" }),
+							},
+							{
+								label: "Duplicate",
+								onSelect: () => toast.show({ title: "Duplicate" }),
+							},
+							{
+								label: "Archived (disabled)",
+								onSelect: () => {},
+								disabled: true,
+							},
+							{ separator: true },
+							{
+								label: "Delete",
+								tone: "danger",
+								onSelect: () => toast.show({ title: "Delete", tone: "error" }),
+							},
+						]}
+					/>
+				</div>
+			</Section>
+
+			<Section title="Dialog">
+				<div className={styles.row}>
+					<Button onClick={() => setOpen(true)}>Open dialog</Button>
+				</div>
+				<Dialog
+					open={open}
+					onOpenChange={setOpen}
+					title="Invite a teammate"
+					description="They get an email with a link to join this workspace."
+					footer={
+						<>
+							<Button variant="ghost" onClick={() => setOpen(false)}>
+								Cancel
+							</Button>
+							<Button variant="primary" onClick={() => setOpen(false)}>
+								Send invite
+							</Button>
+						</>
+					}
+				>
+					<Field label="Email">
+						<Input placeholder="name@company.com" />
+					</Field>
+				</Dialog>
+			</Section>
+
+			<Section title="Toast">
+				<div className={styles.row}>
+					<Button
+						onClick={() =>
+							toast.show({
+								title: "Saved",
+								description: "Your changes are live.",
+								tone: "success",
+							})
+						}
+					>
+						Success
+					</Button>
+					<Button
+						onClick={() =>
+							toast.show({
+								title: "Could not save",
+								description: "Try again in a moment.",
+								tone: "error",
+							})
+						}
+					>
+						Error
+					</Button>
+					<Button
+						onClick={() => toast.show({ title: "Heads up", tone: "info" })}
+					>
+						Info
+					</Button>
+				</div>
+			</Section>
+
+			<Section title="Avatar">
+				<div className={styles.row}>
+					{[
+						"Ana López",
+						"Bruno Díaz",
+						"Carla",
+						"Diego Ramos",
+						"Elena Ruiz",
+						"Fabio",
+					].map((n) => (
+						<Avatar key={n} name={n} />
+					))}
+					<Avatar name="Ana López" size="sm" />
+					<Avatar name="Ana López" size="lg" />
+					<Avatar name="Broken image" src="/missing.png" size="lg" />
+				</div>
+			</Section>
+
+			<Section title="Spinner">
+				<div className={styles.row}>
+					<Spinner size={14} />
+					<Spinner size={20} />
+					<Spinner size={28} />
+				</div>
+			</Section>
+
+			<Section title="Text, borders and surfaces">
+				<div className={styles.swatches}>
+					{["bg", "surface", "surface-2"].map((s) => (
+						<div
+							key={s}
+							className={styles.swatch}
+							style={{ background: `var(--${s})` }}
+						>
+							<strong>{s}</strong>
+							<span>Primary text on {s}</span>
+							<span className={styles.muted}>Secondary text on {s}</span>
+							<span className={styles.accent}>Accent text on {s}</span>
+							<span className={styles.danger}>Danger text on {s}</span>
+						</div>
+					))}
+				</div>
+			</Section>
+		</main>
+	);
+}

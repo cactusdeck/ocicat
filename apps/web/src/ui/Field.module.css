@@ -1,0 +1,32 @@
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.label {
+	font-size: var(--text-sm);
+	font-weight: 500;
+	color: var(--text);
+}
+.star {
+	color: var(--text-2);
+}
+.hint,
+.error {
+	margin: 0;
+	font-size: var(--text-xs);
+	line-height: 1.4;
+}
+.hint {
+	color: var(--text-2);
+}
+.error {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	color: var(--danger);
+}
+.error svg {
+	flex: none;
+	margin-top: 1px;
+}

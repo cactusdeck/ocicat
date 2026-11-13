@@ -1,0 +1,81 @@
+/* Design tokens. The accent is always read from --accent (plan 06 lets the admin replace it). */
+:root {
+	color-scheme: light;
+
+	--bg: #ffffff;
+	--bg-elevated: #ffffff;
+	--surface: #f6f8f7;
+	--surface-2: #edf1ef;
+	--border: #dde3e0;
+	--border-control: #768780;
+	--text: #14201b;
+	--text-2: #55645d;
+	--accent: #1a7f55;
+	--accent-hover: #166a47;
+	--accent-active: #115539;
+	--accent-contrast: #ffffff;
+	--accent-soft: #ebf6f0;
+	--danger: #c4352b;
+	--danger-hover: #a92b22;
+	--danger-contrast: #ffffff;
+	--danger-soft: #fbe9e7;
+	--focus: var(--accent);
+	--overlay: rgb(15 20 18 / 0.4);
+	--shadow-sm: 0 1px 2px rgb(20 32 27 / 0.06);
+	--shadow-md: 0 4px 12px rgb(20 32 27 / 0.08), 0 1px 3px rgb(20 32 27 / 0.06);
+	--shadow-lg: 0 16px 40px rgb(20 32 27 / 0.16), 0 2px 6px rgb(20 32 27 / 0.08);
+
+	--radius-1: 6px;
+	--radius-2: 8px;
+	--radius-3: 12px;
+
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-7: 32px;
+	--space-8: 48px;
+
+	--font-sans:
+		"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+	--text-xs: 12px;
+	--text-sm: 13px;
+	--text-base: 14px;
+	--text-md: 16px;
+	--text-lg: 20px;
+	--text-xl: 24px;
+	--line-height: 1.45;
+
+	--control-h: 32px;
+	--control-h-sm: 28px;
+	--duration: 120ms;
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+
+	--bg: #0f1412;
+	--bg-elevated: #161d1a;
+	--surface: #161d1a;
+	--surface-2: #1d2622;
+	--border: #2a3530;
+	--border-control: #6b7d74;
+	--text: #e8efeb;
+	--text-2: #9dada5;
+	--accent: #3dd68c;
+	--accent-hover: #5ee0a1;
+	--accent-active: #7be8b3;
+	--accent-contrast: #062a1b;
+	--accent-soft: #12382a;
+	--danger: #ff7a6e;
+	--danger-hover: #ff958b;
+	--danger-contrast: #2a0a07;
+	--danger-soft: #3a1815;
+	--overlay: rgb(0 0 0 / 0.6);
+	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+	--shadow-md: 0 4px 12px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.4);
+	--shadow-lg: 0 16px 40px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+}

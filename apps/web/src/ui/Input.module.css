@@ -1,0 +1,30 @@
+.input {
+	width: 100%;
+	height: var(--control-h);
+	padding: 0 10px;
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius-1);
+	background: var(--bg);
+	color: var(--text);
+	font-size: var(--text-base);
+	transition:
+		border-color var(--duration) ease,
+		background-color var(--duration) ease;
+}
+.input::placeholder {
+	color: var(--text-2);
+}
+.input:hover:not(:disabled) {
+	border-color: var(--text-2);
+}
+.input:focus-visible {
+	border-color: var(--accent);
+}
+.input[aria-invalid="true"] {
+	border-color: var(--danger);
+}
+.input:disabled {
+	background: var(--surface);
+	opacity: 0.6;
+	cursor: not-allowed;
+}
