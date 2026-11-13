@@ -661,6 +661,21 @@ describe("acceptInvitation", () => {
 		expect(row?.emailVerifiedAt).toBe(ctx.now());
 	});
 
+	it("a new account made through the emailed token has a verified email", async () => {
+		const ctx = await createTestCtx({ mailer: null });
+		const { admin, ws } = await setupAdmin(ctx);
+		const inv = await createInvitation(ctx, admin, ws.id, {
+			email: "nuevo@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+			name: "Nuevo",
+			password: PW,
+		});
+		expect(res.user.emailVerified).toBe(true);
+	});
+
 	it("an open link never verifies the accepting person's email", async () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);

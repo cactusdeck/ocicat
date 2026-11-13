@@ -57,14 +57,15 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 
 		await expect(page).toHaveURL(/\/w\/[^/]+$/);
 
-		// Setup stores Spanish as the first person's language whatever the browser
-		// speaks, and the profile wins over the browser; pin the language this project tests.
+		// The language of the screen used for setup is the person's language from the start.
 		const origin = new URL(page.url()).origin;
-		const saved = await page.request.patch("/api/v1/auth/me", {
-			data: { locale },
+		const me = await page.request.get("/api/v1/auth/me", {
 			headers: { origin },
 		});
-		expect(saved.ok()).toBe(true);
+		expect((await me.json()).user.locale).toBe(locale);
+		await expect(
+			page.getByRole("heading", { name: workspaceName }),
+		).toBeVisible();
 		await page.reload();
 		await expect(
 			page.getByRole("heading", { name: workspaceName }),
@@ -120,6 +121,11 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 				guest.getByRole("heading", { name: workspaceName }),
 			).toBeVisible();
 			await expect(guest.getByText(t("home.empty.title"))).toBeVisible();
+			// The new person gets the language of the page they signed up from, not the inviter's.
+			const me = await guest.request.get("/api/v1/auth/me", {
+				headers: { origin: new URL(guest.url()).origin },
+			});
+			expect((await me.json()).user.locale).toBe(locale);
 		} finally {
 			await context.close();
 		}

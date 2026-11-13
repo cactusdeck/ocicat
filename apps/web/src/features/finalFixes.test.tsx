@@ -9,6 +9,15 @@ import {
 } from "../testing/fixtures";
 import { renderApp } from "../testing/render";
 
+/** The JSON body of the first recorded call whose path satisfies `match`. */
+function bodyOf(
+	db: { calls: { path: string; body: unknown }[] },
+	match: (path: string) => boolean,
+): Record<string, unknown> {
+	const call = db.calls.find((c) => match(c.path));
+	return (call?.body ?? {}) as Record<string, unknown>;
+}
+
 const ana = makeUser();
 const gus = makeUser({
 	id: "u3",
@@ -226,13 +235,7 @@ describe("setup needs the link from the server console", () => {
 		await user.type(screen.getByLabelText(/Contraseña/), "una-clave-larga-1");
 		await user.click(screen.getByRole("button", { name: "Crear y entrar" }));
 		await waitFor(() => expect(path()).toBe("/w/mi-espacio"));
-		expect(
-			(
-				db.calls.find((c) => c.path === "/setup")?.body as {
-					setupToken: string;
-				}
-			).setupToken,
-		).toBe("setup-secret");
+		expect(bodyOf(db, (p) => p === "/setup").setupToken).toBe("setup-secret");
 	});
 
 	it("a wrong token ends on the same explanation", async () => {
@@ -293,10 +296,7 @@ describe("the screen's language travels with the new account", () => {
 			screen.getByRole("button", { name: "Create and sign in" }),
 		);
 		await waitFor(() =>
-			expect(
-				(db.calls.find((c) => c.path === "/setup")?.body as { locale: string })
-					.locale,
-			).toBe("en"),
+			expect(bodyOf(db, (p) => p === "/setup").locale).toBe("en"),
 		);
 		expect(document.documentElement.lang).toBe("en");
 	});
@@ -328,13 +328,7 @@ describe("the screen's language travels with the new account", () => {
 		await user.type(screen.getByLabelText(/^Password/), "una-clave-larga-1");
 		await user.click(screen.getByRole("button", { name: /Create account/ }));
 		await waitFor(() =>
-			expect(
-				(
-					db.calls.find((c) => c.path.endsWith("/accept"))?.body as {
-						locale: string;
-					}
-				).locale,
-			).toBe("en"),
+			expect(bodyOf(db, (p) => p.endsWith("/accept")).locale).toBe("en"),
 		);
 	});
 });
