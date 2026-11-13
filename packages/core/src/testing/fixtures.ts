@@ -1,6 +1,7 @@
 import type { SetupInput } from "@cactusdeck/pulso-shared";
 import type { Ctx } from "../ctx";
 import {
+	invitations,
 	memberships,
 	teamMembers,
 	teams,
@@ -110,4 +111,36 @@ export function expectDefined<T>(
 		throw new Error(`Expected ${what} to be defined`);
 	}
 	return value;
+}
+
+type NewInvitation = typeof invitations.$inferInsert;
+
+/**
+ * Inserts an invitation directly. `token` (default "invite-token") is hashed
+ * into `tokenHash`; `teamIds` is stored as the JSON array the service expects.
+ */
+export async function seedInvitation(
+	ctx: Pick<Ctx, "db" | "sha256">,
+	input: Pick<NewInvitation, "workspaceId" | "createdBy"> &
+		Partial<Omit<NewInvitation, "teamIds">> & {
+			token?: string;
+			teamIds?: string[];
+		},
+) {
+	const { token = "invite-token", teamIds = [], ...rest } = input;
+	const row = {
+		id: crypto.randomUUID(),
+		email: null,
+		role: "member",
+		tokenHash: await ctx.sha256(token),
+		createdAt: TEST_EPOCH,
+		expiresAt: TEST_EPOCH + 7 * 24 * 60 * 60 * 1000,
+		revokedAt: null,
+		acceptedAt: null,
+		acceptedBy: null,
+		...rest,
+		teamIds: JSON.stringify(teamIds),
+	} satisfies NewInvitation;
+	await ctx.db.insert(invitations).values(row);
+	return { ...row, token };
 }

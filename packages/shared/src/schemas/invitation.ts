@@ -14,6 +14,8 @@ export const CreateInvitationInput = z
 export type CreateInvitationInput = z.infer<typeof CreateInvitationInput>;
 
 export const AcceptInvitationInput = z.object({
+	// Required by the service only for open links accepted without a session.
+	email: Email.optional(),
 	name: PersonName.optional(),
 	password: Password.optional(),
 });

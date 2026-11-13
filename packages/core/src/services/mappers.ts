@@ -1,10 +1,17 @@
 import type {
+	InvitationDTO,
 	MemberDTO,
 	TeamDTO,
 	UserDTO,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
-import type { memberships, teams, users, workspaces } from "../db/schema";
+import type {
+	invitations,
+	memberships,
+	teams,
+	users,
+	workspaces,
+} from "../db/schema";
 
 export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 	return {
@@ -49,4 +56,30 @@ export function toTeamDTO(
 	memberIds: string[],
 ): TeamDTO {
 	return { id: row.id, name: row.name, memberIds };
+}
+
+export function parseTeamIds(json: string): string[] {
+	try {
+		const parsed: unknown = JSON.parse(json);
+		return Array.isArray(parsed)
+			? parsed.filter((v): v is string => typeof v === "string")
+			: [];
+	} catch {
+		return [];
+	}
+}
+
+export function toInvitationDTO(
+	row: typeof invitations.$inferSelect,
+): InvitationDTO {
+	return {
+		id: row.id,
+		workspaceId: row.workspaceId,
+		email: row.email,
+		role: row.role as InvitationDTO["role"],
+		teamIds: parseTeamIds(row.teamIds),
+		createdBy: row.createdBy,
+		createdAt: row.createdAt,
+		expiresAt: row.expiresAt,
+	};
 }

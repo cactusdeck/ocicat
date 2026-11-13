@@ -6,6 +6,7 @@ export * from "./db/types";
 export * from "./policy";
 export * from "./services/auth";
 export * from "./services/instance";
+export * from "./services/invitations";
 export * from "./services/mappers";
 export * from "./services/members";
 export * from "./services/passwordReset";

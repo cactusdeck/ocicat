@@ -119,6 +119,12 @@ describe("workspace, team and invitation schemas", () => {
 
 	it("AcceptInvitationInput validates lengths only when present", () => {
 		expect(AcceptInvitationInput.parse({})).toEqual({});
+		expect(AcceptInvitationInput.parse({ email: " Ana@Equipo.com " })).toEqual({
+			email: "ana@equipo.com",
+		});
+		expect(AcceptInvitationInput.safeParse({ email: "nope" }).success).toBe(
+			false,
+		);
 		expect(
 			AcceptInvitationInput.safeParse({ name: "A", password: "short" }).success,
 		).toBe(false);
