@@ -1,0 +1,133 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { memberships, runTx } from "@cactusdeck/pulso-core";
+import { PulsoError } from "@cactusdeck/pulso-shared";
+import { createClient } from "@libsql/client";
+import { sql } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { buildCtx } from "./ctx";
+import { openDatabase } from "./db";
+import { testConfig } from "./testing";
+
+const a = { tag: "0000_a", sql: "CREATE TABLE a (id text)" };
+const b = { tag: "0001_b", sql: "CREATE TABLE b (id text)" };
+
+describe("openDatabase", () => {
+	it("creates pulso.db on first run without a backup", async () => {
+		const config = testConfig();
+		const { db, close } = await openDatabase(config);
+		try {
+			expect(existsSync(join(config.dataDir, "pulso.db"))).toBe(true);
+			expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
+			const rows = await db.all<{ tag: string }>(
+				sql`SELECT tag FROM __pulso_migrations`,
+			);
+			expect(rows.length).toBeGreaterThan(0);
+		} finally {
+			await close();
+		}
+	});
+
+	it("does not back up when nothing is pending", async () => {
+		const config = testConfig();
+		await (await openDatabase(config)).close();
+		await (await openDatabase(config)).close();
+		expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
+	});
+
+	it("backs up the existing database before applying a pending migration", async () => {
+		const config = testConfig();
+		await (await openDatabase(config, { migrations: [a] })).close();
+		const second = await openDatabase(config, { migrations: [a, b] });
+		try {
+			const files = readdirSync(join(config.dataDir, "backups"));
+			expect(files).toHaveLength(1);
+			expect(files[0]).toMatch(/^pulso-\d{8}-\d{6}-pre-0001_b\.db$/);
+			// the backup holds the pre-migration state
+			const backup = createClient({
+				url: `file:${join(config.dataDir, "backups", files[0] ?? "")}`,
+			});
+			const tables = (
+				await backup.execute("SELECT name FROM sqlite_master WHERE name = 'b'")
+			).rows;
+			backup.close();
+			expect(tables).toHaveLength(0);
+			const live = await second.db.all(
+				sql`SELECT name FROM sqlite_master WHERE name = 'b'`,
+			);
+			expect(live).toHaveLength(1);
+		} finally {
+			await second.close();
+		}
+	});
+
+	it("keeps only the 5 newest backups", async () => {
+		const config = testConfig();
+		await (await openDatabase(config, { migrations: [a] })).close();
+		const backups = join(config.dataDir, "backups");
+		const { mkdirSync, writeFileSync } = await import("node:fs");
+		mkdirSync(backups, { recursive: true });
+		for (let day = 1; day <= 6; day++) {
+			writeFileSync(join(backups, `pulso-2020010${day}-000000-pre-x.db`), "");
+		}
+		await (await openDatabase(config, { migrations: [a, b] })).close();
+		const files = readdirSync(backups).sort();
+		expect(files).toHaveLength(5);
+		expect(files).not.toContain("pulso-20200101-000000-pre-x.db");
+		expect(files.some((f) => f.endsWith("-pre-0001_b.db"))).toBe(true);
+	});
+
+	it("rejects a database from a newer version with a clear message", async () => {
+		const config = testConfig();
+		await (await openDatabase(config)).close();
+		const raw = createClient({
+			url: `file:${join(config.dataDir, "pulso.db")}`,
+		});
+		await raw.execute(
+			"INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', 1)",
+		);
+		raw.close();
+		const err = await openDatabase(config).catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(PulsoError);
+		expect((err as PulsoError).message).toContain("más nueva");
+		expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
+	});
+
+	it("enforces foreign keys and busy_timeout on the connections transactions use", async () => {
+		const config = testConfig();
+		const { db, close } = await openDatabase(config);
+		try {
+			const ctx = buildCtx(config, db);
+			const seen = await runTx(ctx, async (tx) => ({
+				fk: await tx.all<{ foreign_keys: number }>(sql`PRAGMA foreign_keys`),
+				bt: await tx.all<{ timeout: number }>(sql`PRAGMA busy_timeout`),
+				// a read on another connection while this transaction is open
+				readerBt: await db.all<{ timeout: number }>(sql`PRAGMA busy_timeout`),
+				readerFk: await db.all<{ foreign_keys: number }>(
+					sql`PRAGMA foreign_keys`,
+				),
+			}));
+			expect(seen.fk[0]?.foreign_keys).toBe(1);
+			expect(seen.bt[0]?.timeout).toBe(5000);
+			expect(seen.readerBt[0]?.timeout).toBe(5000);
+			expect(seen.readerFk[0]?.foreign_keys).toBe(1);
+
+			await expect(
+				runTx(ctx, (tx) =>
+					tx.insert(memberships).values({
+						workspaceId: "nope",
+						userId: "nope",
+						role: "member",
+						createdAt: 0,
+					}),
+				),
+			).rejects.toThrow();
+			const mode = await db.all<{ journal_mode: string }>(
+				sql`PRAGMA journal_mode`,
+			);
+			expect(mode[0]?.journal_mode).toBe("wal");
+		} finally {
+			await close();
+		}
+	});
+});

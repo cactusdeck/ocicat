@@ -45,6 +45,23 @@ describe("migrate", () => {
 	});
 });
 
+describe("migrate with an injected list", () => {
+	it("uses the given list instead of the embedded one", async () => {
+		const db = await openTestDb();
+		const list = [
+			{ tag: "0000_a", sql: "CREATE TABLE a (id text)" },
+			{ tag: "0001_b", sql: "CREATE TABLE b (id text)" },
+		];
+		expect(await pendingMigrations(db, list)).toEqual(["0000_a", "0001_b"]);
+		expect(await migrate(db, { migrations: list })).toEqual({
+			applied: ["0000_a", "0001_b"],
+		});
+		expect(await pendingMigrations(db, list)).toEqual([]);
+		// the embedded tags are unknown to this list
+		await expect(pendingMigrations(db)).rejects.toBeInstanceOf(PulsoError);
+	});
+});
+
 describe("database behaviour", () => {
 	it("rolls back an async transaction that throws", async () => {
 		const { db } = await createTestCtx();

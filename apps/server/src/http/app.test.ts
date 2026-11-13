@@ -1,0 +1,214 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { login, setup } from "@cactusdeck/pulso-core";
+import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { PulsoError, SetupInput } from "@cactusdeck/pulso-shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildCtx } from "../ctx";
+import { openDatabase } from "../db";
+import { tempDir, testConfig } from "../testing";
+import { createApp } from "./app";
+
+afterEach(() => vi.restoreAllMocks());
+
+async function makeApp(overrides = {}) {
+	const ctx = await createTestCtx();
+	const app = createApp({ ctx, config: testConfig(overrides) });
+	return { app, ctx };
+}
+
+describe("createApp", () => {
+	it("answers /api/v1/health", async () => {
+		const { app } = await makeApp();
+		const res = await app.request("/api/v1/health");
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ ok: true });
+	});
+
+	it("answers /api/v1/instance before setup", async () => {
+		const { app } = await makeApp();
+		const res = await app.request("/api/v1/instance");
+		expect(res.status).toBe(200);
+		const body = await res.json();
+		expect(body).toMatchObject({ setupDone: false, apiVersion: 1, mail: true });
+	});
+
+	it("adds security headers to every response", async () => {
+		const { app } = await makeApp();
+		for (const path of ["/api/v1/health", "/api/v1/nope"]) {
+			const res = await app.request(path);
+			expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+			expect(res.headers.get("referrer-policy")).toBe("same-origin");
+			expect(res.headers.get("x-frame-options")).toBe("DENY");
+		}
+	});
+
+	it("returns a JSON 404 for unknown API routes", async () => {
+		const { app } = await makeApp();
+		const res = await app.request("/api/v1/nope");
+		expect(res.status).toBe(404);
+		expect(await res.json()).toEqual({
+			error: { code: "not_found", message: "Ruta no encontrada" },
+		});
+	});
+
+	it("maps a PulsoError to its status and the standard body", async () => {
+		const { app } = await makeApp();
+		app.get("/api/v1/boom", () => {
+			throw new PulsoError("expired", "Caducó", { field: "token" });
+		});
+		const res = await app.request("/api/v1/boom");
+		expect(res.status).toBe(410);
+		expect(await res.json()).toEqual({
+			error: {
+				code: "expired",
+				message: "Caducó",
+				details: { field: "token" },
+			},
+		});
+	});
+
+	it("maps a ZodError to 422 validation with details.issues", async () => {
+		const { app } = await makeApp();
+		app.get("/api/v1/zod", () => {
+			SetupInput.parse({});
+			return new Response("unreachable");
+		});
+		const res = await app.request("/api/v1/zod");
+		expect(res.status).toBe(422);
+		const body = (await res.json()) as {
+			error: { code: string; details: { issues: unknown[] } };
+		};
+		expect(body.error.code).toBe("validation");
+		expect(body.error.details.issues.length).toBeGreaterThan(0);
+	});
+
+	it("hides unknown errors behind a generic 500 and logs them", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { app } = await makeApp();
+		app.get("/api/v1/crash", () => {
+			throw new Error("secret database path /etc/x");
+		});
+		const res = await app.request("/api/v1/crash");
+		expect(res.status).toBe(500);
+		const text = await res.text();
+		expect(JSON.parse(text)).toEqual({
+			error: {
+				code: "internal",
+				message: "Algo salió mal. Inténtalo de nuevo.",
+			},
+		});
+		expect(text).not.toContain("secret");
+		expect(log).toHaveBeenCalledTimes(1);
+		expect(String(log.mock.calls[0]?.join(" "))).toContain(
+			"secret database path",
+		);
+	});
+});
+
+describe("static files", () => {
+	function webDir() {
+		const dir = join(tempDir(), "web");
+		mkdirSync(join(dir, "assets"), { recursive: true });
+		writeFileSync(join(dir, "index.html"), "<html>spa</html>");
+		writeFileSync(join(dir, "assets", "app-abc123.js"), "console.log(1)");
+		writeFileSync(join(dir, "favicon.svg"), "<svg/>");
+		return dir;
+	}
+
+	it("serves files and falls back to index.html", async () => {
+		const { app } = await makeApp({ webDir: webDir() });
+
+		const asset = await app.request("/assets/app-abc123.js");
+		expect(asset.status).toBe(200);
+		expect(await asset.text()).toBe("console.log(1)");
+		expect(asset.headers.get("cache-control")).toBe(
+			"public, max-age=31536000, immutable",
+		);
+		expect(asset.headers.get("content-type")).toContain("javascript");
+
+		const icon = await app.request("/favicon.svg");
+		expect(icon.headers.get("content-type")).toContain("image/svg+xml");
+
+		for (const path of ["/", "/index.html", "/w/equipo/board/7"]) {
+			const res = await app.request(path);
+			expect(res.status).toBe(200);
+			expect(await res.text()).toBe("<html>spa</html>");
+			expect(res.headers.get("cache-control")).toBe("no-cache");
+			expect(res.headers.get("content-type")).toContain("text/html");
+			expect(res.headers.get("x-frame-options")).toBe("DENY");
+		}
+	});
+
+	it("does not fall back for API, MCP, well-known or missing assets", async () => {
+		const { app } = await makeApp({ webDir: webDir() });
+		for (const path of [
+			"/api/v1/nope",
+			"/mcp",
+			"/.well-known/oauth-authorization-server",
+			"/assets/missing.js",
+		]) {
+			const res = await app.request(path);
+			expect(res.status).toBe(404);
+			expect(res.headers.get("content-type")).toContain("application/json");
+		}
+	});
+
+	it("never serves files outside webDir", async () => {
+		const { app } = await makeApp({ webDir: webDir() });
+		for (const path of [
+			"/..%2f..%2fetc/passwd",
+			"/%2e%2e/%2e%2e/etc/passwd",
+			"/../../../../etc/passwd",
+			"/assets/..%2f..%2f..%2f..%2fetc%2fpasswd",
+			"/%00",
+		]) {
+			const res = await app.request(path);
+			const text = await res.text();
+			expect(text).not.toContain("root:");
+			expect([200, 400, 404]).toContain(res.status);
+			if (res.status === 200) expect(text).toBe("<html>spa</html>");
+		}
+	});
+
+	it("does not serve static files when webDir does not exist", async () => {
+		const { app } = await makeApp({ webDir: join(tempDir(), "missing") });
+		expect((await app.request("/")).status).toBe(404);
+	});
+});
+
+describe("concurrency on a real file database", () => {
+	it("serves reads while writes run, without SQLITE_BUSY", async () => {
+		const config = testConfig();
+		const { db, close } = await openDatabase(config);
+		try {
+			const ctx = buildCtx(config, db);
+			const app = createApp({ ctx, config });
+			const input = SetupInput.parse({
+				instanceName: "Prueba",
+				workspaceName: "Equipo",
+				name: "Ana",
+				email: "ana@example.com",
+				password: "una contraseña larga",
+			});
+			await setup(ctx, input);
+
+			const jobs = Array.from({ length: 30 }, (_, i) =>
+				i % 2 === 0
+					? Promise.resolve(app.request("/api/v1/instance")).then(
+							async (res) => {
+								expect(res.status).toBe(200);
+								expect(await res.json()).toMatchObject({ setupDone: true });
+							},
+						)
+					: login(ctx, {
+							email: "ana@example.com",
+							password: "una contraseña larga",
+						}),
+			);
+			await expect(Promise.all(jobs)).resolves.toHaveLength(30);
+		} finally {
+			await close();
+		}
+	});
+});
