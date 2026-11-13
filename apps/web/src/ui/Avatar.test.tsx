@@ -22,6 +22,16 @@ describe("Avatar", () => {
 		if (img) fireEvent.error(img);
 		expect(await screen.findByText("A")).toBeInTheDocument();
 	});
+	it("tries a new src after a failed one", () => {
+		const { container, rerender } = render(
+			<Avatar name="Ana" src="/broken.png" />,
+		);
+		const img = container.querySelector("img");
+		if (img) fireEvent.error(img);
+		expect(container.querySelector("img")).toBeNull();
+		rerender(<Avatar name="Ana" src="/fixed.png" />);
+		expect(container.querySelector("img")).toHaveAttribute("src", "/fixed.png");
+	});
 	it("gives the same name the same colour", () => {
 		render(
 			<>

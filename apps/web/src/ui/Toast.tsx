@@ -4,6 +4,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useContext,
+	useEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -18,7 +19,7 @@ export interface ToastInput {
 	title: string;
 	description?: string;
 	tone?: ToastTone;
-	/** Milliseconds before it closes by itself (default 5000). */
+	/** Milliseconds before it closes by itself (default 5000; errors stay until dismissed). */
 	duration?: number;
 }
 
@@ -52,14 +53,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 	const [items, setItems] = useState<ToastItem[]>([]);
 	const nextId = useRef(1);
 
+	const removals = useRef(new Set<ReturnType<typeof setTimeout>>());
+	useEffect(() => {
+		const pending = removals.current;
+		return () => {
+			for (const timer of pending) clearTimeout(timer);
+			pending.clear();
+		};
+	}, []);
+
 	const dismiss = useCallback((id: number) => {
 		setItems((list) =>
 			list.map((x) => (x.id === id ? { ...x, open: false } : x)),
 		);
-		setTimeout(
-			() => setItems((list) => list.filter((x) => x.id !== id)),
-			EXIT_MS,
-		);
+		const timer = setTimeout(() => {
+			removals.current.delete(timer);
+			setItems((list) => list.filter((x) => x.id !== id));
+		}, EXIT_MS);
+		removals.current.add(timer);
 	}, []);
 
 	const show = useCallback((toast: ToastInput) => {
@@ -87,7 +98,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 							className={styles.toast}
 							data-tone={tone}
 							type={tone === "error" ? "foreground" : "background"}
-							duration={item.duration}
+							// Errors stay until dismissed; the rest close by themselves.
+							duration={
+								item.duration ??
+								(tone === "error" ? Number.POSITIVE_INFINITY : undefined)
+							}
 							open={item.open}
 							onOpenChange={(open) => {
 								if (!open) dismiss(item.id);

@@ -14,7 +14,7 @@
 	flex-direction: column;
 	gap: var(--space-4);
 	width: min(480px, calc(100vw - 2 * var(--space-4)));
-	max-height: calc(100vh - 2 * var(--space-6));
+	max-height: calc(100dvh - 2 * var(--space-6));
 	padding: var(--space-5);
 	transform: translate(-50%, -50%);
 	border: 1px solid var(--border);
@@ -72,9 +72,9 @@
 }
 .body {
 	overflow: auto;
-	/* room so the focus ring of the first control is not clipped */
-	margin: -3px;
-	padding: 3px;
+	/* room for the 2px focus ring + 2px offset, so it is not clipped by overflow */
+	margin: -4px;
+	padding: 4px;
 }
 .footer {
 	display: flex;

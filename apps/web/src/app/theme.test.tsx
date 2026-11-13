@@ -69,12 +69,15 @@ describe("useTheme", () => {
 	});
 });
 
-describe("inline script in index.html", () => {
-	const html = readFileSync(
-		resolve(import.meta.dirname, "../../index.html"),
-		"utf8",
-	);
-	const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+describe("public/theme-init.js", () => {
+	const root = resolve(import.meta.dirname, "../..");
+	const html = readFileSync(resolve(root, "index.html"), "utf8");
+	const script = readFileSync(resolve(root, "public/theme-init.js"), "utf8");
+
+	it("is a blocking classic script in <head> (no async, defer or module)", () => {
+		const head = /<head>([\s\S]*?)<\/head>/.exec(html)?.[1] ?? "";
+		expect(head).toMatch(/<script src="\/theme-init\.js"><\/script>/);
+	});
 
 	function run(stored: string | null, systemDark: boolean) {
 		document.documentElement.removeAttribute("data-theme");

@@ -1,13 +1,25 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import type { ReactElement, ReactNode } from "react";
+import {
+	type ReactElement,
+	type ReactNode,
+	type RefObject,
+	useRef,
+} from "react";
+import { modalityProps } from "./inputModality";
 import styles from "./Menu.module.css";
+
+/** Passed to `onSelect` so an item can hand focus back to the menu trigger (e.g. after a Dialog). */
+export interface MenuSelectContext {
+	triggerRef: RefObject<HTMLElement | null>;
+}
 
 export type MenuItem =
 	| { separator: true }
 	| {
 			separator?: false;
+			id: string;
 			label: string;
-			onSelect(): void;
+			onSelect(context: MenuSelectContext): void;
 			icon?: ReactNode;
 			tone?: "default" | "danger";
 			disabled?: boolean;
@@ -21,12 +33,16 @@ export interface MenuProps {
 }
 
 export function Menu({ trigger, items, align = "start" }: MenuProps) {
+	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	return (
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
+			<DropdownMenu.Trigger asChild ref={triggerRef}>
+				{trigger}
+			</DropdownMenu.Trigger>
 			<DropdownMenu.Portal>
 				<DropdownMenu.Content
 					className={styles.content}
+					{...modalityProps}
 					align={align}
 					sideOffset={4}
 					loop
@@ -39,11 +55,11 @@ export function Menu({ trigger, items, align = "start" }: MenuProps) {
 							/>
 						) : (
 							<DropdownMenu.Item
-								key={item.label}
+								key={item.id}
 								className={styles.item}
 								data-tone={item.tone ?? "default"}
 								disabled={item.disabled}
-								onSelect={item.onSelect}
+								onSelect={() => item.onSelect({ triggerRef })}
 							>
 								{item.icon ? (
 									<span className={styles.icon}>{item.icon}</span>

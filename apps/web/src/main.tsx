@@ -12,13 +12,19 @@ import "./styles/global.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
-import { activateLocale, detectLocale } from "./i18n";
+import { activateInitialLocale } from "./i18n";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root");
 
 // The dictionary must be ready before the first paint so no key ever shows.
-activateLocale(detectLocale()).then(() => {
+activateInitialLocale().then((ok) => {
+	if (!ok) {
+		// Nothing can be translated: a static bilingual line beats a blank page.
+		root.textContent =
+			"No se pudo cargar la aplicación. Recarga la página. / The app could not be loaded. Reload the page.";
+		return;
+	}
 	createRoot(root).render(
 		<StrictMode>
 			<App />

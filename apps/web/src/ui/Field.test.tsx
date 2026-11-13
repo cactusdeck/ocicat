@@ -27,6 +27,15 @@ describe("Field", () => {
 		expect(screen.getByText("Invalid email")).toHaveAttribute("id");
 	});
 
+	it("announces the error with role=alert", () => {
+		render(
+			<Field label="Email" error="Invalid email">
+				<Input />
+			</Field>,
+		);
+		expect(screen.getByRole("alert")).toHaveTextContent("Invalid email");
+	});
+
 	it("is valid and undescribed without hint or error", () => {
 		render(
 			<Field label="Name">

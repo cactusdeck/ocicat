@@ -22,7 +22,9 @@ function initialsOf(name: string): string {
 }
 
 export function Avatar({ name, src, size = "md" }: AvatarProps) {
-	const [failed, setFailed] = useState(false);
+	// Remember which src failed, so a new src gets a fresh try.
+	const [failedSrc, setFailedSrc] = useState<string | null>(null);
+	const failed = src != null && failedSrc === src;
 	return (
 		<span
 			role="img"
@@ -36,7 +38,7 @@ export function Avatar({ name, src, size = "md" }: AvatarProps) {
 					src={src}
 					alt=""
 					className={styles.image}
-					onError={() => setFailed(true)}
+					onError={() => setFailedSrc(src)}
 				/>
 			) : (
 				<span aria-hidden="true">{initialsOf(name)}</span>

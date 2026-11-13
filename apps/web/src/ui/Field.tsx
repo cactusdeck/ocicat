@@ -55,7 +55,7 @@ export function Field({
 					</p>
 				) : null}
 				{error ? (
-					<p id={errorId} className={styles.error}>
+					<p id={errorId} role="alert" className={styles.error}>
 						<AlertIcon size={14} />
 						{error}
 					</p>

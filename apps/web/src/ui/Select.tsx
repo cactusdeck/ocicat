@@ -2,6 +2,7 @@ import * as RadixSelect from "@radix-ui/react-select";
 import { useT } from "../i18n";
 import { useFieldControl } from "./Field";
 import { CheckIcon, ChevronDownIcon } from "./icons";
+import { modalityProps } from "./inputModality";
 import styles from "./Select.module.css";
 
 export interface SelectOption {
@@ -57,6 +58,7 @@ export function Select({
 			<RadixSelect.Portal>
 				<RadixSelect.Content
 					className={styles.content}
+					{...modalityProps}
 					position="popper"
 					sideOffset={4}
 				>

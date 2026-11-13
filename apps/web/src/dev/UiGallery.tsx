@@ -10,6 +10,7 @@ import {
 	Menu,
 	Select,
 	Spinner,
+	useMenuDialog,
 	useToast,
 } from "../ui";
 import styles from "./UiGallery.module.css";
@@ -35,6 +36,7 @@ export default function UiGallery() {
 	const { locale, setLocale } = useLocale();
 	const toast = useToast();
 	const [open, setOpen] = useState(false);
+	const remove = useMenuDialog();
 	const [role, setRole] = useState("member");
 	const [empty, setEmpty] = useState("");
 
@@ -60,7 +62,9 @@ export default function UiGallery() {
 					))}
 					<Button
 						size="sm"
-						onClick={() => setLocale(locale === "es" ? "en" : "es")}
+						onClick={() => {
+							setLocale(locale === "es" ? "en" : "es").catch(() => {});
+						}}
 					>
 						{locale === "es" ? "EN" : "ES"}
 					</Button>
@@ -129,27 +133,36 @@ export default function UiGallery() {
 						trigger={<Button>Actions</Button>}
 						items={[
 							{
+								id: "rename",
 								label: "Rename",
 								onSelect: () => toast.show({ title: "Rename" }),
 							},
 							{
+								id: "duplicate",
 								label: "Duplicate",
 								onSelect: () => toast.show({ title: "Duplicate" }),
 							},
 							{
+								id: "archived",
 								label: "Archived (disabled)",
 								onSelect: () => {},
 								disabled: true,
 							},
 							{ separator: true },
 							{
+								id: "delete",
 								label: "Delete",
 								tone: "danger",
-								onSelect: () => toast.show({ title: "Delete", tone: "error" }),
+								onSelect: remove.openFrom,
 							},
 						]}
 					/>
 				</div>
+				<Dialog
+					{...remove.dialogProps}
+					title="Delete this item?"
+					description="Closing this dialog returns focus to the Actions button."
+				/>
 			</Section>
 
 			<Section title="Dialog">

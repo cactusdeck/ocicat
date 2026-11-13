@@ -1,7 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { activateLocale } from "../i18n";
+import { Button } from "./Button";
+import { Dialog } from "./Dialog";
 import { Menu } from "./Menu";
+import { useMenuDialog } from "./useMenuDialog";
 
 describe("Menu", () => {
 	function setup() {
@@ -11,10 +15,10 @@ describe("Menu", () => {
 			<Menu
 				trigger={<button type="button">Actions</button>}
 				items={[
-					{ label: "Edit", onSelect: edit },
+					{ id: "edit", label: "Edit", onSelect: edit },
 					{ separator: true },
-					{ label: "Delete", onSelect: del, tone: "danger" },
-					{ label: "Off", onSelect: vi.fn(), disabled: true },
+					{ id: "delete", label: "Delete", onSelect: del, tone: "danger" },
+					{ id: "off", label: "Off", onSelect: vi.fn(), disabled: true },
 				]}
 			/>,
 		);
@@ -65,5 +69,47 @@ describe("Menu", () => {
 			"aria-disabled",
 			"true",
 		);
+	});
+});
+
+function Row() {
+	const dialog = useMenuDialog();
+	return (
+		<>
+			<Menu
+				trigger={<Button>Row actions</Button>}
+				items={[{ id: "remove", label: "Remove", onSelect: dialog.openFrom }]}
+			/>
+			<Dialog {...dialog.dialogProps} title="Remove it?" />
+		</>
+	);
+}
+
+describe("Menu item opening a Dialog", () => {
+	beforeAll(() => activateLocale("es"));
+
+	it("returns focus to the menu trigger after Escape", async () => {
+		render(<Row />);
+		const user = userEvent.setup();
+		const trigger = screen.getByRole("button", { name: "Row actions" });
+		await user.click(trigger);
+		await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+		expect(
+			await screen.findByRole("dialog", { name: "Remove it?" }),
+		).toBeInTheDocument();
+		await user.keyboard("{Escape}");
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+		await waitFor(() => expect(trigger).toHaveFocus());
+	});
+
+	it("also works when chosen with the keyboard", async () => {
+		render(<Row />);
+		const user = userEvent.setup();
+		const trigger = screen.getByRole("button", { name: "Row actions" });
+		await user.tab();
+		await user.keyboard("{Enter}{Enter}");
+		await screen.findByRole("dialog");
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(trigger).toHaveFocus());
 	});
 });

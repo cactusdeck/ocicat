@@ -12,6 +12,10 @@ describe("Spinner", () => {
 			screen.getByRole("status", { name: "Cargando" }),
 		).toBeInTheDocument();
 	});
+	it("has text a screen reader announces", () => {
+		render(<Spinner />);
+		expect(screen.getByRole("status")).toHaveTextContent("Cargando");
+	});
 	it("can be decorative", () => {
 		const { container } = render(<Spinner decorative />);
 		expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");

@@ -17,13 +17,15 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 export function useInstance() {
 	return useQuery({
 		queryKey: queryKeys.instance,
-		queryFn: () => api<InstanceDTO>("GET", "/instance"),
+		queryFn: ({ signal }) =>
+			api<InstanceDTO>("GET", "/instance", undefined, { signal }),
 	});
 }
 
 export function useMe() {
 	return useQuery({
 		queryKey: queryKeys.me,
-		queryFn: () => api<MeDTO>("GET", "/auth/me"),
+		queryFn: ({ signal }) =>
+			api<MeDTO>("GET", "/auth/me", undefined, { signal }),
 	});
 }

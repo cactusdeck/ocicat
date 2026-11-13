@@ -49,6 +49,22 @@ describe("Toast", () => {
 		expect(screen.queryByText("Saved")).not.toBeInTheDocument();
 	});
 
+	it("keeps error toasts until dismissed", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		render(
+			<ToastProvider>
+				<Trigger tone="error" />
+			</ToastProvider>,
+		);
+		await userEvent.click(screen.getByRole("button", { name: "fire" }));
+		expect(await screen.findByText("Saved")).toBeInTheDocument();
+		await act(async () => {
+			vi.advanceTimersByTime(30_000);
+		});
+		expect(screen.getByText("Saved")).toBeInTheDocument();
+		vi.useRealTimers();
+	});
+
 	it("throws a clear error outside the provider", () => {
 		const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
 		expect(() => render(<Trigger />)).toThrow(/ToastProvider/);

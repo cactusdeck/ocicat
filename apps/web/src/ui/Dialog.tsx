@@ -1,5 +1,5 @@
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { useT } from "../i18n";
 import styles from "./Dialog.module.css";
 import { CloseIcon } from "./icons";
@@ -11,6 +11,8 @@ export interface DialogProps {
 	description?: string;
 	children?: ReactNode;
 	footer?: ReactNode;
+	/** Where focus goes on close when the opener is gone (e.g. a menu item). Defaults to the opener. */
+	returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
 export function Dialog({
@@ -20,20 +22,17 @@ export function Dialog({
 	description,
 	children,
 	footer,
+	returnFocusTo,
 }: DialogProps) {
 	const t = useT();
-	// Controlled dialogs have no Radix trigger, so remember who had focus when it opened
-	// (captured while rendering, before Radix moves focus inside) and give focus back on close.
+	// Controlled dialogs have no Radix trigger, so remember who had focus when it opened.
+	// A layout effect runs before Radix's own (passive) effects move focus inside.
 	const opener = useRef<HTMLElement | null>(null);
-	const wasOpen = useRef(false);
-	if (
-		open &&
-		!wasOpen.current &&
-		document.activeElement instanceof HTMLElement
-	) {
-		opener.current = document.activeElement;
-	}
-	wasOpen.current = open;
+	useLayoutEffect(() => {
+		if (open && document.activeElement instanceof HTMLElement) {
+			opener.current = document.activeElement;
+		}
+	}, [open]);
 	return (
 		<RadixDialog.Root open={open} onOpenChange={onOpenChange}>
 			<RadixDialog.Portal>
@@ -42,7 +41,11 @@ export function Dialog({
 					className={styles.content}
 					onCloseAutoFocus={(event) => {
 						event.preventDefault();
-						opener.current?.focus();
+						// The opener may have unmounted (a menu item), so prefer the explicit target.
+						const target = [returnFocusTo?.current, opener.current].find(
+							(el) => el?.isConnected,
+						);
+						target?.focus();
 					}}
 					{...(description ? {} : { "aria-describedby": undefined })}
 				>

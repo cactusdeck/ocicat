@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "./en";
 import es from "./es";
 import { activateLocale, detectLocale, t } from "./index";
@@ -75,5 +75,61 @@ describe("detectLocale", () => {
 	it("ignores a corrupt stored value", () => {
 		localStorage.setItem("pulso.locale", "xx");
 		expect(detectLocale(undefined, nav("es"))).toBe("es");
+	});
+});
+
+describe("activateLocale", () => {
+	beforeEach(async () => {
+		localStorage.clear();
+		await activateLocale("es", { persist: false });
+	});
+
+	it("does not persist a merely detected locale", async () => {
+		await activateLocale("en", { persist: false });
+		expect(document.documentElement.lang).toBe("en");
+		expect(localStorage.getItem("pulso.locale")).toBeNull();
+	});
+
+	it("last call wins when activations overlap", async () => {
+		const slow = activateLocale("en");
+		const fast = activateLocale("es");
+		await Promise.all([slow, fast]);
+		expect(t("auth.login.title")).toBe(es["auth.login.title"]);
+		expect(document.documentElement.lang).toBe("es");
+		expect(localStorage.getItem("pulso.locale")).toBe("es");
+	});
+});
+
+describe("when a dictionary fails to load", () => {
+	afterEach(() => {
+		vi.doUnmock("./en");
+		vi.resetModules();
+	});
+
+	it("keeps the current locale and rejects", async () => {
+		vi.resetModules();
+		vi.doMock("./en", () => {
+			throw new Error("chunk failed");
+		});
+		const mod = await import("./index");
+		await mod.activateLocale("es");
+		await expect(mod.activateLocale("en")).rejects.toThrow();
+		expect(document.documentElement.lang).toBe("es");
+		expect(mod.t("auth.login.title")).toBe(es["auth.login.title"]);
+	});
+
+	it("activateInitialLocale falls back to the other dictionary", async () => {
+		vi.resetModules();
+		vi.doMock("./en", () => {
+			throw new Error("chunk failed");
+		});
+		const mod = await import("./index");
+		Object.defineProperty(navigator, "language", {
+			value: "en-US",
+			configurable: true,
+		});
+		await expect(mod.activateInitialLocale()).resolves.toBe(true);
+		expect(document.documentElement.lang).toBe("es");
+		Reflect.deleteProperty(navigator, "language");
 	});
 });

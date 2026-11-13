@@ -1,33 +1,31 @@
+import type { ErrorCode } from "@cactusdeck/pulso-shared";
 import { t } from "../i18n";
 
-export type ApiErrorCode =
-	| "unauthenticated"
-	| "forbidden"
-	| "not_found"
-	| "conflict"
-	| "validation"
-	| "rate_limited"
-	| "expired"
-	| "network"
-	| "unknown";
+/** Codes the server sends (shared ErrorCode + its catch-all `internal`) and the two client-only ones. */
+export type ApiErrorCode = ErrorCode | "internal" | "network" | "unknown";
 
-const KNOWN = new Set<string>([
-	"unauthenticated",
-	"forbidden",
-	"not_found",
-	"conflict",
-	"validation",
-	"rate_limited",
-	"expired",
-]);
+// Typed as a Record so adding a code to the shared ErrorCode breaks the build until it is listed here.
+const SERVER_CODES: Record<ErrorCode | "internal", true> = {
+	unauthenticated: true,
+	forbidden: true,
+	not_found: true,
+	conflict: true,
+	validation: true,
+	rate_limited: true,
+	expired: true,
+	internal: true,
+};
+
+const isServerCode = (code: string): code is ErrorCode | "internal" =>
+	Object.hasOwn(SERVER_CODES, code);
 
 export class ApiError extends Error {
-	readonly code: ApiErrorCode | (string & {});
+	readonly code: ApiErrorCode;
 	readonly status: number;
 	readonly details?: Record<string, unknown>;
 
 	constructor(
-		code: ApiError["code"],
+		code: ApiErrorCode,
 		message: string,
 		status: number,
 		details?: Record<string, unknown>,
@@ -54,7 +52,7 @@ async function readError(res: Response): Promise<ApiError> {
 					? (e.details as Record<string, unknown>)
 					: undefined;
 			return new ApiError(
-				KNOWN.has(e.code) ? e.code : "unknown",
+				isServerCode(e.code) ? e.code : "unknown",
 				e.message,
 				res.status,
 				details,
@@ -71,9 +69,11 @@ export async function api<T>(
 	method: string,
 	path: string,
 	body?: unknown,
+	opts: { signal?: AbortSignal } = {},
 ): Promise<T> {
 	const headers = new Headers({ accept: "application/json" });
 	const init: RequestInit = { method, credentials: "same-origin", headers };
+	if (opts.signal) init.signal = opts.signal;
 	if (body !== undefined) {
 		headers.set("content-type", "application/json");
 		init.body = JSON.stringify(body);
@@ -81,10 +81,26 @@ export async function api<T>(
 	let res: Response;
 	try {
 		res = await fetch(`${API_BASE}${path}`, init);
-	} catch {
+	} catch (e) {
+		rethrowIfAborted(e);
 		throw new ApiError("network", t("errors.network"), 0);
 	}
 	if (!res.ok) throw await readError(res);
 	if (res.status === 204) return undefined as T;
-	return (await res.json()) as T;
+	try {
+		return (await res.json()) as T;
+	} catch (e) {
+		rethrowIfAborted(e);
+		// A SyntaxError means the 2xx body was not JSON (SPA fallback, proxy page, empty body);
+		// anything else is the connection dying mid-body.
+		if (e instanceof SyntaxError) {
+			throw new ApiError("unknown", t("errors.generic"), res.status);
+		}
+		throw new ApiError("network", t("errors.network"), 0);
+	}
+}
+
+/** An aborted request is not a failure: rethrow it untouched so TanStack Query can cancel cleanly. */
+function rethrowIfAborted(e: unknown): void {
+	if (e instanceof DOMException && e.name === "AbortError") throw e;
 }

@@ -14,6 +14,9 @@ export function Spinner({ size = 16, decorative = false }: SpinnerProps) {
 		: ({ role: "status", "aria-label": t("ui.spinner.label") } as const);
 	return (
 		<span className={styles.wrap} {...a11y}>
+			{decorative ? null : (
+				<span className={styles.srOnly}>{t("ui.spinner.label")}</span>
+			)}
 			<svg
 				className={styles.spinner}
 				width={size}

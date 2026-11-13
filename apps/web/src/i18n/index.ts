@@ -44,18 +44,51 @@ export function detectLocale(
 	);
 }
 
-/** Loads the dictionary for `next`, makes it current, persists it and updates `<html lang>`. */
-export async function activateLocale(next: Locale): Promise<void> {
+let latestRequest = 0;
+
+/**
+ * Loads the dictionary for `next` and makes it current (also sets `<html lang>`).
+ * - Last call wins: if another activation starts while this one loads, this one is dropped.
+ * - If the dictionary fails to load the current locale is kept and the promise rejects,
+ *   so the caller decides what to show.
+ * - Only an explicit choice is persisted: pass `persist: false` for a merely detected locale.
+ */
+export async function activateLocale(
+	next: Locale,
+	{ persist = true }: { persist?: boolean } = {},
+): Promise<void> {
+	const request = ++latestRequest;
 	const loaded = (await loaders[next]()).default;
+	if (request !== latestRequest) return;
 	dictionary = loaded;
 	locale = next;
 	document.documentElement.lang = next;
-	try {
-		localStorage.setItem(STORAGE_KEY, next);
-	} catch {
-		// storage can be unavailable; the choice just will not persist
+	if (persist) {
+		try {
+			localStorage.setItem(STORAGE_KEY, next);
+		} catch {
+			// storage can be unavailable; the choice just will not persist
+		}
 	}
 	for (const l of listeners) l();
+}
+
+/**
+ * First paint: the detected locale, else the other one. Resolves false when neither
+ * dictionary could be loaded (the caller then shows a static error line).
+ */
+export async function activateInitialLocale(): Promise<boolean> {
+	const first = detectLocale();
+	const second: Locale = first === "es" ? "en" : "es";
+	for (const candidate of [first, second]) {
+		try {
+			await activateLocale(candidate, { persist: false });
+			return true;
+		} catch {
+			// try the other dictionary
+		}
+	}
+	return false;
 }
 
 export function t(
@@ -77,9 +110,13 @@ function subscribe(listener: () => void) {
 }
 const getLocale = () => locale;
 
-export function useLocale(): { locale: Locale; setLocale(l: Locale): void } {
+/** `setLocale` is an explicit choice (persisted). It rejects if the dictionary cannot load. */
+export function useLocale(): {
+	locale: Locale;
+	setLocale(l: Locale): Promise<void>;
+} {
 	const current = useSyncExternalStore(subscribe, getLocale);
-	return { locale: current, setLocale: (l) => void activateLocale(l) };
+	return { locale: current, setLocale: (l) => activateLocale(l) };
 }
 
 /** Returns `t` and re-renders the component whenever the locale changes. */

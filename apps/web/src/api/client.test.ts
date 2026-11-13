@@ -92,4 +92,52 @@ describe("api()", () => {
 		expect(err.code).toBe("unknown");
 		expect(err.status).toBe(502);
 	});
+
+	it("maps a 200 with an HTML body to ApiError 'unknown'", async () => {
+		fetchMock.mockResolvedValue(
+			new Response("<!doctype html><html></html>", {
+				status: 200,
+				headers: { "content-type": "text/html" },
+			}),
+		);
+		const err = await rejection(api("GET", "/instance"));
+		expect(err.code).toBe("unknown");
+		expect(err.status).toBe(200);
+		expect(err.message).toBe("Algo salió mal. Inténtalo de nuevo.");
+	});
+
+	it("maps a 200 with an empty body to ApiError 'unknown'", async () => {
+		fetchMock.mockResolvedValue(new Response("", { status: 200 }));
+		const err = await rejection(api("GET", "/instance"));
+		expect(err.code).toBe("unknown");
+	});
+
+	it("maps a connection dropped mid-body to 'network'", async () => {
+		const res = new Response("{}", { status: 200 });
+		vi.spyOn(res, "json").mockRejectedValue(new TypeError("terminated"));
+		fetchMock.mockResolvedValue(res);
+		const err = await rejection(api("GET", "/instance"));
+		expect(err.code).toBe("network");
+	});
+
+	it("maps a JSON error body without the envelope to 'unknown'", async () => {
+		fetchMock.mockResolvedValue(json(500, { message: "boom" }));
+		const err = await rejection(api("GET", "/instance"));
+		expect(err.code).toBe("unknown");
+		expect(err.status).toBe(500);
+	});
+
+	it("keeps the server's 'internal' code", async () => {
+		fetchMock.mockResolvedValue(
+			json(500, { error: { code: "internal", message: "Algo salió mal" } }),
+		);
+		const err = await rejection(api("GET", "/instance"));
+		expect(err.code).toBe("internal");
+	});
+
+	it("rethrows an aborted request as-is so query cancellation works", async () => {
+		const abort = new DOMException("aborted", "AbortError");
+		fetchMock.mockRejectedValue(abort);
+		await expect(api("GET", "/instance")).rejects.toBe(abort);
+	});
 });

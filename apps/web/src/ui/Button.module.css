@@ -38,16 +38,17 @@
 
 .button[data-variant="secondary"] {
 	background: var(--bg);
-	border-color: var(--border);
+	border-color: var(--border-control);
 	color: var(--text);
 	box-shadow: var(--shadow-sm);
 }
 .button[data-variant="secondary"]:hover:not(:disabled) {
 	background: var(--surface);
-	border-color: var(--border-control);
+	border-color: var(--text-2);
 }
 .button[data-variant="secondary"]:active:not(:disabled) {
 	background: var(--surface-2);
+	border-color: var(--text);
 }
 
 .button[data-variant="ghost"] {
