@@ -144,8 +144,21 @@ function patchCopies(
 	);
 }
 
-/** What lists and counts show: stale after any change to a task, refreshed without making anyone wait. */
-function refreshAround(qc: QueryClient, task: TaskDetailDTO) {
+/**
+ * What lists and counts show: stale after any change to a task, refreshed without making anyone
+ * wait. `parentIds` are the parents whose progress and sub-task list the change touches (the old
+ * and the new one when a task moves); their cached pages are marked stale too.
+ */
+function refreshAround(
+	qc: QueryClient,
+	task: TaskDetailDTO,
+	parentIds: readonly (string | null | undefined)[] = [task.parentId],
+) {
+	for (const parentId of new Set(parentIds)) {
+		if (parentId) {
+			void qc.invalidateQueries({ predicate: isCopyOf(parentId) });
+		}
+	}
 	void qc.invalidateQueries({
 		queryKey: ["projects", task.projectId, "tasks"],
 	});
@@ -251,12 +264,16 @@ export function useUpdateTask(task: TaskDetailDTO) {
 				return reverted as unknown as TaskDetailDTO;
 			});
 		},
-		onSettled: () => {
+		onSettled: (_data, _error, patch, context) => {
 			// With other edits of this task still on their way, their answers will refresh it.
 			if (qc.isMutating({ mutationKey: key }) <= 1) {
 				void qc.invalidateQueries({ predicate: isCopyOf(task.id) });
 			}
-			refreshAround(qc, task);
+			refreshAround(qc, task, [
+				task.parentId,
+				patch.parentId,
+				context?.before?.parentId,
+			]);
 		},
 	});
 }

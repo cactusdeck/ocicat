@@ -5,6 +5,8 @@ import {
 	RequireSession,
 	ScreenLoading,
 } from "../features/auth/guards";
+// Not lazy: the shell already imports it, so a dynamic import would not split it out.
+import NotFound from "../features/shell/NotFound";
 import Shell from "../features/shell/Shell";
 import { useShell } from "../features/shell/ShellContext";
 
@@ -45,7 +47,6 @@ const ProjectEditorOnly = lazy(() =>
 		default: m.ProjectEditorOnly,
 	})),
 );
-const NotFound = lazy(() => import("../features/shell/NotFound"));
 const SettingsLayout = lazy(
 	() => import("../features/settings/SettingsLayout"),
 );

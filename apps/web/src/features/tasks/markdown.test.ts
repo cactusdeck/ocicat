@@ -124,4 +124,27 @@ describe("renderMarkdown", () => {
 		expect(box.querySelector("h3")?.textContent).toBe("Uno");
 		expect(box.querySelector("h6")?.textContent).toBe("Seis");
 	});
+
+	it.each([
+		["a slash then a backslash", "/\\evil.example"],
+		["two backslashes", "\\\\evil.example"],
+		["a backslash in the path", "/a\\b"],
+	])("does not make a link for %s", (_name, href) => {
+		const box = html(`[x](${href})`);
+		expect(box.querySelector("a")).toBeNull();
+		expect(box.textContent).toContain("x");
+	});
+
+	it.each([
+		["a backslash traversal", "/api/v1/attachments\\..\\x"],
+		["a backslash after an id", "/api/v1/attachments/abc\\..\\..\\auth"],
+		[
+			"a slash-backslash host",
+			"/\\evil.example/api/v1/attachments/abc/content",
+		],
+	])("does not render an image for %s", (_name, src) => {
+		const box = html(`![a](${src})`);
+		expect(box.querySelector("img")).toBeNull();
+		expect(box.querySelector("a")).toBeNull();
+	});
 });

@@ -21,16 +21,21 @@ const stripControls = (href: string) =>
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: that is the point
 	href.replace(/[\u0000- \u007f-\u009f]/g, "");
 
+/** A backslash, written out or percent-encoded (marked encodes it, a browser still reads it as `/`). */
+const hasBackslash = (href: string) => href.includes("\\") || /%5c/i.test(href);
+
 type LinkKind = "external" | "mail" | "relative" | null;
 
 function linkKind(href: string): LinkKind {
 	const bare = stripControls(href);
+	// Browsers read `\` as `/` in a URL, so `/\host` is another site: no backslash is accepted.
+	if (hasBackslash(bare)) return null;
 	const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(bare)?.[1]?.toLowerCase();
 	if (scheme === "http" || scheme === "https") return "external";
 	if (scheme === "mailto") return "mail";
 	if (scheme !== undefined) return null;
 	// `//host/path` is another site, not a path of this one.
-	if (bare.startsWith("//") || bare.startsWith("\\")) return null;
+	if (bare.startsWith("//")) return null;
 	return "relative";
 }
 
@@ -38,6 +43,7 @@ const ATTACHMENT_PATH = /^\/api\/v1\/attachments\/[A-Za-z0-9_-]+(\/.*)?$/;
 
 /** An image is only loaded when it is one of this app's own attachments. */
 function isAttachmentImage(src: string): boolean {
+	if (hasBackslash(src)) return false;
 	let url: URL;
 	try {
 		url = new URL(stripControls(src), window.location.origin);

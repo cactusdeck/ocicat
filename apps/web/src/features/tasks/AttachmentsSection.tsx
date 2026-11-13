@@ -44,6 +44,8 @@ export function AttachmentsSection({
 	const remove = useDeleteAttachment(task.id);
 	const confirm = useTargetDialog<AttachmentDTO>();
 	const picker = useRef<HTMLInputElement>(null);
+	const section = useRef<HTMLElement>(null);
+	const uploadButton = useRef<HTMLButtonElement>(null);
 	const [uploading, setUploading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -71,25 +73,44 @@ export function AttachmentsSection({
 		if (picker.current) picker.current.value = "";
 	}
 
+	/** The control that takes the focus once `id` is gone: the next file's remove button, else the previous, else upload. */
+	function focusTargetAfter(id: string): HTMLElement | null {
+		const buttons = [
+			...(section.current?.querySelectorAll<HTMLElement>(
+				"[data-remove-attachment]",
+			) ?? []),
+		];
+		const at = buttons.findIndex((b) => b.dataset.removeAttachment === id);
+		return buttons[at + 1] ?? buttons[at - 1] ?? uploadButton.current;
+	}
+
 	async function confirmDelete() {
 		const target = confirm.item;
 		if (!target) return;
 		setError(null);
+		const next = focusTargetAfter(target.id);
 		try {
 			await remove.mutateAsync(target.id);
 			confirm.finish();
+			// The dialog hands the focus back when it closes: to a control that still exists.
+			confirm.dialogProps.returnFocusTo.current = next;
 		} catch (e) {
 			setError(e instanceof Error ? e.message : t("errors.generic"));
 		}
 	}
 
 	return (
-		<section aria-labelledby="attachments-title" className={styles.section}>
+		<section
+			ref={section}
+			aria-labelledby="attachments-title"
+			className={styles.section}
+		>
 			<div className={styles.sectionHead}>
 				<h2 id="attachments-title" className={styles.sectionTitle}>
 					{t("task.attachments")}
 				</h2>
 				<Button
+					ref={uploadButton}
 					size="sm"
 					loading={uploading}
 					disabled={readOnly}
@@ -137,6 +158,7 @@ export function AttachmentsSection({
 								size="sm"
 								variant="ghost"
 								disabled={readOnly}
+								data-remove-attachment={file.id}
 								aria-label={t("task.attachments.delete", { name: file.name })}
 								onClick={(e) =>
 									confirm.openFor(file)({

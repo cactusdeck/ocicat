@@ -56,6 +56,7 @@ export function RelationsSection({
 	const [error, setError] = useState<string | null>(null);
 	const [pending, setPending] = useState(false);
 	const addButton = useRef<HTMLButtonElement>(null);
+	const section = useRef<HTMLElement>(null);
 
 	const grouped = GROUPS.map((group) => ({
 		group,
@@ -83,8 +84,19 @@ export function RelationsSection({
 	}
 
 	async function drop(relation: RelationDTO) {
+		// The remove button leaves with its relation: focus the next one, else the previous, else "add".
+		const buttons = [
+			...(section.current?.querySelectorAll<HTMLElement>(
+				"[data-remove-relation]",
+			) ?? []),
+		];
+		const at = buttons.findIndex(
+			(b) => b.dataset.removeRelation === relation.id,
+		);
+		const next = buttons[at + 1] ?? buttons[at - 1] ?? addButton.current;
 		try {
 			await remove.mutateAsync(relation.id);
+			next?.focus();
 		} catch (e) {
 			toast.show({
 				title: e instanceof Error ? e.message : t("errors.generic"),
@@ -94,7 +106,11 @@ export function RelationsSection({
 	}
 
 	return (
-		<section aria-labelledby="relations-title" className={styles.section}>
+		<section
+			ref={section}
+			aria-labelledby="relations-title"
+			className={styles.section}
+		>
 			<div className={styles.sectionHead}>
 				<h2 id="relations-title" className={styles.sectionTitle}>
 					{t("task.relations")}
@@ -132,6 +148,7 @@ export function RelationsSection({
 									size="sm"
 									variant="ghost"
 									disabled={readOnly}
+									data-remove-relation={relation.id}
 									aria-label={t("task.relations.remove", {
 										ref: relation.task.ref,
 									})}

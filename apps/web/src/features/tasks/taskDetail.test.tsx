@@ -367,11 +367,45 @@ describe("task detail", () => {
 	});
 
 	it("shows a guest everything but lets them change nothing", async () => {
-		await open(asGuest);
+		await open({
+			...asGuest,
+			relations: [
+				{ id: "r1", fromTaskId: "t1", toTaskId: "t2", type: "blocks" },
+			],
+			attachments: [
+				{
+					id: "a1",
+					taskId: "t1",
+					name: "plan.pdf",
+					contentType: "application/pdf",
+					size: 10,
+					uploadedBy: "u1",
+					createdAt: 1_700_000_000_000,
+					url: "/api/v1/attachments/a1/content",
+				},
+			],
+		});
 		await screen.findByRole("heading", {
 			level: 1,
 			name: "Preparar el lanzamiento",
 		});
+		await screen.findByText("Escribir las notas");
+		expect(
+			screen.getByRole("button", { name: "Añadir sub-tarea" }),
+		).toBeDisabled();
+		expect(
+			screen.getByRole("button", { name: "Añadir relación" }),
+		).toBeDisabled();
+		expect(
+			screen.getByRole("button", { name: "Quitar la relación con PUL-2" }),
+		).toBeDisabled();
+		expect(
+			screen.getByRole("button", { name: "Subir archivo" }),
+		).toBeDisabled();
+		expect(
+			screen.getByRole("button", { name: "Eliminar plan.pdf" }),
+		).toBeDisabled();
+		expect(screen.getByRole("button", { name: /Tarea padre/ })).toBeDisabled();
 		expect(screen.getByRole("note")).toHaveTextContent("Solo lectura");
 		expect(screen.getByRole("combobox", { name: "Estado" })).toBeDisabled();
 		expect(screen.getByRole("combobox", { name: "Prioridad" })).toBeDisabled();
@@ -415,6 +449,188 @@ describe("task detail", () => {
 		await user.click(await screen.findByRole("checkbox", { name: "Bug" }));
 		await waitFor(() =>
 			expect(patches(db)[0]?.body).toEqual({ addLabelIds: ["l1"] }),
+		);
+	});
+
+	it("refreshes the parent's progress after a sub-task is finished", async () => {
+		const { user, go } = await renderApp("/w/acme/t/PUL-1", {
+			db: {
+				tasks: [
+					makeTask({
+						number: 1,
+						title: "Padre",
+						subtasks: { total: 1, done: 0 },
+					}),
+					makeTask({ number: 2, title: "Hija", parentId: "t1" }),
+				],
+			},
+		});
+		expect(await screen.findByText("0/1")).toBeInTheDocument();
+		await go("/w/acme/t/PUL-2");
+		await user.click(await screen.findByRole("combobox", { name: "Estado" }));
+		await user.click(await screen.findByRole("option", { name: "Hecho" }));
+		await waitFor(() =>
+			expect(
+				screen.getByRole("combobox", { name: "Estado" }),
+			).toHaveTextContent("Hecho"),
+		);
+		await go("/w/acme/t/PUL-1");
+		expect(await screen.findByText("1/1")).toBeInTheDocument();
+	});
+
+	it("refreshes the old and the new parent when a task changes parent", async () => {
+		const { user, go, db } = await renderApp("/w/acme/t/PUL-1", {
+			db: {
+				tasks: [
+					makeTask({
+						number: 1,
+						title: "Padre uno",
+						subtasks: { total: 1, done: 0 },
+					}),
+					makeTask({ number: 2, title: "Hija", parentId: "t1" }),
+					makeTask({ number: 3, title: "Padre dos" }),
+				],
+			},
+		});
+		expect(await screen.findByText("0/1")).toBeInTheDocument();
+		await go("/w/acme/t/PUL-3");
+		await screen.findByRole("heading", { level: 1, name: "Padre dos" });
+		await go("/w/acme/t/PUL-2");
+		await user.click(
+			await screen.findByRole("button", { name: /Tarea padre/ }),
+		);
+		await user.type(
+			screen.getByRole("textbox", { name: "Buscar tarea" }),
+			"PUL-3{Enter}",
+		);
+		await waitFor(() =>
+			expect(db.tasks.find((x) => x.id === "t2")?.parentId).toBe("t3"),
+		);
+		await go("/w/acme/t/PUL-1");
+		await waitFor(() =>
+			expect(screen.queryByText("0/1")).not.toBeInTheDocument(),
+		);
+		await go("/w/acme/t/PUL-3");
+		expect(await screen.findByText("Hija")).toBeInTheDocument();
+	});
+
+	it("refreshes the parent when a sub-task is deleted and when it comes back", async () => {
+		const { user, go } = await renderApp("/w/acme/t/PUL-1", {
+			db: {
+				tasks: [
+					makeTask({
+						number: 1,
+						title: "Padre",
+						subtasks: { total: 1, done: 0 },
+					}),
+					makeTask({ number: 2, title: "Hija", parentId: "t1" }),
+				],
+			},
+		});
+		expect(await screen.findByText("0/1")).toBeInTheDocument();
+		await go("/w/acme/t/PUL-2");
+		await user.click(
+			await screen.findByRole("button", { name: "Más acciones" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
+		await user.click(
+			within(await screen.findByRole("dialog")).getByRole("button", {
+				name: "Eliminar",
+			}),
+		);
+		await screen.findByText("PUL-2 eliminada");
+		await go("/w/acme/t/PUL-1");
+		await waitFor(() =>
+			expect(screen.queryByText("0/1")).not.toBeInTheDocument(),
+		);
+		await user.click(screen.getByRole("button", { name: "Deshacer" }));
+		expect(await screen.findByText("0/1")).toBeInTheDocument();
+	});
+
+	it("does not show not-found while the deleted task page is still mounted", async () => {
+		const { user, path } = await open();
+		await user.click(
+			await screen.findByRole("button", { name: "Más acciones" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
+		const dialog = await screen.findByRole("dialog");
+		let flashed = false;
+		const watch = new MutationObserver(() => {
+			if (document.body.textContent?.includes("No encontramos esa página"))
+				flashed = true;
+		});
+		watch.observe(document.body, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+		});
+		await user.click(within(dialog).getByRole("button", { name: "Eliminar" }));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL"));
+		await screen.findByText("PUL-1 eliminada");
+		watch.disconnect();
+		expect(flashed).toBe(false);
+	});
+
+	it("keeps two quick edits of different properties", async () => {
+		const { db, user } = await open({ latency: 150 });
+		await user.click(
+			await screen.findByRole("combobox", { name: "Prioridad" }),
+		);
+		await user.click(await screen.findByRole("option", { name: "Alta" }));
+		await user.click(screen.getByRole("combobox", { name: "Estado" }));
+		await user.click(await screen.findByRole("option", { name: "En curso" }));
+		await waitFor(() => expect(db.tasks[0]?.statusId).toBe("p1-s2"));
+		await waitFor(() => expect(db.tasks[0]?.priority).toBe("high"));
+		expect(
+			screen.getByRole("combobox", { name: "Prioridad" }),
+		).toHaveTextContent("Alta");
+		expect(screen.getByRole("combobox", { name: "Estado" })).toHaveTextContent(
+			"En curso",
+		);
+	});
+
+	it("moves the focus to the next relation's remove button after removing one", async () => {
+		const { user } = await open({
+			tasks: [...tasks(), makeTask({ number: 3, title: "Tercera" })],
+			relations: [
+				{ id: "r1", fromTaskId: "t1", toTaskId: "t2", type: "relates" },
+				{ id: "r2", fromTaskId: "t1", toTaskId: "t3", type: "relates" },
+			],
+		});
+		await user.click(
+			await screen.findByRole("button", {
+				name: "Quitar la relación con PUL-2",
+			}),
+		);
+		await waitFor(() =>
+			expect(screen.queryByText("Escribir las notas")).not.toBeInTheDocument(),
+		);
+		expect(
+			screen.getByRole("button", { name: "Quitar la relación con PUL-3" }),
+		).toHaveFocus();
+		await user.click(
+			screen.getByRole("button", { name: "Quitar la relación con PUL-3" }),
+		);
+		await waitFor(() =>
+			expect(screen.queryByText("Tercera")).not.toBeInTheDocument(),
+		);
+		expect(
+			screen.getByRole("button", { name: "Añadir relación" }),
+		).toHaveFocus();
+	});
+
+	it("does not let a file name break the Markdown link or its replacement pattern", async () => {
+		const { user } = await open();
+		await user.click(await screen.findByRole("button", { name: "Editar" }));
+		const area = screen.getByRole("textbox", { name: "Descripción" });
+		const file = new File(["png"], "a$&b](x).png", { type: "image/png" });
+		fireEvent.paste(area, {
+			clipboardData: { files: [file], types: ["Files"] },
+		});
+		await waitFor(() =>
+			expect((area as HTMLTextAreaElement).value).toBe(
+				"![a$&b\\]\\(x\\).png](/api/v1/attachments/a100/content)Texto **inicial**",
+			),
 		);
 	});
 });

@@ -10,6 +10,9 @@ import { Button, Tabs, Textarea, useToast } from "../../ui";
 import { MarkdownView } from "./MarkdownView";
 import styles from "./TaskDetail.module.css";
 
+/** A file name as Markdown link text: brackets, parentheses and backslashes cannot end it early. */
+const linkText = (name: string) => name.replace(/[\\[\]()]/g, "\\$&");
+
 /** Same limit as the server (`ATTACHMENT_MAX_BYTES`); duplicated so the shared runtime stays out of this chunk. */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -68,9 +71,12 @@ export function DescriptionEditor({
 		setUploading((n) => n + 1);
 		try {
 			const attachment = await onUpload(file, name);
-			setDraft((text) => text.replace(marker, `![${name}](${attachment.url})`));
+			// A function replacer: a name like `a$&b` must not be read as a replacement pattern.
+			setDraft((text) =>
+				text.replace(marker, () => `![${linkText(name)}](${attachment.url})`),
+			);
 		} catch (error) {
-			setDraft((text) => text.replace(marker, ""));
+			setDraft((text) => text.replace(marker, () => ""));
 			toast.show({
 				title: error instanceof Error ? error.message : t("errors.generic"),
 				tone: "error",

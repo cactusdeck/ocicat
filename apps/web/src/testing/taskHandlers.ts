@@ -35,6 +35,14 @@ export interface TaskHandlerHelpers {
 	ws(ref: string | readonly string[] | undefined): { id: string } | undefined;
 }
 
+/** The server's `cleanName`: no separators or control characters, 255 characters at most, never empty. */
+const cleanName = (raw: string) =>
+	raw
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: same cleaning as the server
+		.replace(/[/\\\u0000-\u001f\u007f-\u009f]/g, "")
+		.trim()
+		.slice(0, 255) || "archivo";
+
 const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
 
 /** A relation as stored: `from <type> to`. */
@@ -46,6 +54,8 @@ export interface FakeRelation {
 }
 
 const MAX_BYTES = 25 * 1024 * 1024;
+const UPLOADS_PER_HOUR = 60;
+const ATTACHMENTS_PER_TASK = 50;
 
 export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 	const { err } = h;
@@ -446,8 +456,22 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				{ write: true },
 			);
 			if ("reply" in found) return found.reply;
+			// The server's order: permission (above), then the uploads in flight, then the hourly
+			// quota, then the body (413 over the limit, 422 when empty), then the per-task limit.
 			const bad = h.failure("POST", `/tasks/${found.task.id}/attachments`);
-			const name = new URL(request.url).searchParams.get("name") ?? "";
+			if (bad) return bad;
+			if (db.uploadHits >= UPLOADS_PER_HOUR)
+				return err(
+					429,
+					"rate_limited",
+					"Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+					{ retryAfterSeconds: 3600 },
+				);
+			db.uploadHits++;
+			// Like the server, a missing name becomes "archivo" and separators are dropped.
+			const name = cleanName(
+				new URL(request.url).searchParams.get("name") ?? "",
+			);
 			const data = await request.arrayBuffer();
 			db.calls.push({
 				method: "POST",
@@ -458,16 +482,22 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					size: data.byteLength,
 				},
 			});
-			if (bad) return bad;
-			if (name.trim() === "")
-				return err(422, "validation", "Falta el nombre del archivo", {
-					field: "name",
-				});
 			if (data.byteLength > MAX_BYTES)
-				return err(422, "validation", "El archivo es demasiado grande", {
+				return err(413, "validation", "La petición es demasiado grande");
+			if (data.byteLength === 0)
+				return err(422, "validation", "El archivo está vacío", {
 					field: "file",
-					limit: MAX_BYTES,
 				});
+			if (
+				db.attachments.filter((a) => a.taskId === found.task.id).length >=
+				ATTACHMENTS_PER_TASK
+			)
+				return err(
+					422,
+					"validation",
+					`Una tarea admite como máximo ${ATTACHMENTS_PER_TASK} adjuntos`,
+					{ field: "file", limit: ATTACHMENTS_PER_TASK },
+				);
 			const attachment: AttachmentDTO = {
 				id: h.id("a"),
 				taskId: found.task.id,
@@ -497,6 +527,8 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			if (!attachment)
 				return err(404, "not_found", "No encontramos ese adjunto");
 			if ("reply" in found) return found.reply;
+			const bad = h.failure("DELETE", `/attachments/${attachment.id}`);
+			if (bad) return bad;
 			db.attachments = db.attachments.filter((a) => a.id !== attachment.id);
 			return NO_CONTENT();
 		}),

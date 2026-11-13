@@ -67,6 +67,8 @@ export interface FakeDb {
 	/** Relations between tasks, as stored: `from` blocks/relates/duplicates `to`. */
 	relations: FakeRelation[];
 	attachments: AttachmentDTO[];
+	/** Uploads already counted against the hourly quota of the signed-in person (the server allows 60). */
+	uploadHits: number;
 	/** Descriptions by task id (summaries carry none). */
 	descriptions: Record<string, string>;
 	labels: LabelDTO[];
@@ -138,6 +140,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		deletedTasks: [],
 		relations: [],
 		attachments: [],
+		uploadHits: 0,
 		descriptions: {},
 		labels: [],
 		oldKeys: {},
