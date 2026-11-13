@@ -1,0 +1,25 @@
+import { createRateLimiter, type RateLimiter } from "../rateLimit";
+
+const WINDOW_MS = 15 * 60 * 1000;
+
+export type Limits = {
+	/** Failed logins per (email + IP). */
+	login: RateLimiter;
+	resetRequest: RateLimiter;
+	resetConfirm: RateLimiter;
+	/** Invitation preview and accept by token. */
+	invitation: RateLimiter;
+	setup: RateLimiter;
+};
+
+export function createLimits(now?: () => number): Limits {
+	const make = (limit: number) =>
+		createRateLimiter({ limit, windowMs: WINDOW_MS, ...(now ? { now } : {}) });
+	return {
+		login: make(5),
+		resetRequest: make(5),
+		resetConfirm: make(10),
+		invitation: make(30),
+		setup: make(10),
+	};
+}

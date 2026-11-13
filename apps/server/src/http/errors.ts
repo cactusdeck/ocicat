@@ -76,16 +76,6 @@ export function handleError(err: unknown, c: Context): Response {
 		);
 	}
 	if (err instanceof HTTPException) return httpExceptionResponse(err, c);
-	// `c.req.json()` throws a bare SyntaxError on a malformed body.
-	if (
-		err instanceof SyntaxError &&
-		["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)
-	) {
-		return c.json(
-			errorBody("validation", "El cuerpo de la petición no es JSON válido"),
-			422,
-		);
-	}
 	const issues = zodIssues(err);
 	if (issues) {
 		return c.json(

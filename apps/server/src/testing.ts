@@ -26,6 +26,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 		google: null,
 		github: null,
 		webDir: null,
+		trustProxy: false,
 		...overrides,
 	};
 }

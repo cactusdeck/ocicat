@@ -21,6 +21,8 @@ export type Config = {
 	github: OAuthConfig | null;
 	/** Directory with the built web app, or `null` to serve the API only. */
 	webDir: string | null;
+	/** Honor `X-Forwarded-For` (first hop) for the client IP; only behind a trusted proxy. */
+	trustProxy: boolean;
 };
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -116,5 +118,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		google: parseOAuth(env, "GOOGLE"),
 		github: parseOAuth(env, "GITHUB"),
 		webDir: webDir ? resolve(webDir) : null,
+		trustProxy: env.PULSO_TRUST_PROXY?.trim() === "1",
 	};
 }

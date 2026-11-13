@@ -1,0 +1,164 @@
+import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
+import type { Hono } from "hono";
+import type { Config } from "../config";
+import { createApp } from "../http/app";
+import type { AppEnv } from "../http/session";
+import { testConfig } from "../testing";
+
+export type ApiResponse<T = unknown> = {
+	status: number;
+	body: T;
+	res: Response;
+	/** Raw response text, for leak checks. */
+	text: string;
+};
+
+type Headers_ = Record<string, string>;
+
+export type TestClient = {
+	/** Cookie jar: name -> value. */
+	cookies: Map<string, string>;
+	request<T = unknown>(
+		method: string,
+		path: string,
+		body?: unknown,
+		headers?: Headers_,
+	): Promise<ApiResponse<T>>;
+	get<T = unknown>(path: string, headers?: Headers_): Promise<ApiResponse<T>>;
+	post<T = unknown>(
+		path: string,
+		body?: unknown,
+		headers?: Headers_,
+	): Promise<ApiResponse<T>>;
+	patch<T = unknown>(
+		path: string,
+		body?: unknown,
+		headers?: Headers_,
+	): Promise<ApiResponse<T>>;
+	put<T = unknown>(
+		path: string,
+		body?: unknown,
+		headers?: Headers_,
+	): Promise<ApiResponse<T>>;
+	delete<T = unknown>(
+		path: string,
+		headers?: Headers_,
+	): Promise<ApiResponse<T>>;
+};
+
+export type ClientOptions = {
+	/** `Origin` sent on every request; `null` sends none. Defaults to the app's public URL. */
+	origin?: string | null;
+	/** Simulated socket address of this client. */
+	ip?: string;
+};
+
+const API = "/api/v1";
+
+function hasHeader(h: Headers_, name: string): boolean {
+	return Object.keys(h).some((k) => k.toLowerCase() === name);
+}
+
+/**
+ * A cookie-jar wrapper over `app.request`: keeps `Set-Cookie` values, sends
+ * `Origin` by default, and prefixes paths with `/api/v1` unless they start
+ * with `/api/`.
+ */
+export function createClient(
+	app: Hono<AppEnv>,
+	publicUrl: string,
+	options: ClientOptions = {},
+): TestClient {
+	const cookies = new Map<string, string>();
+	const origin = options.origin === undefined ? publicUrl : options.origin;
+	const ip = options.ip ?? "203.0.113.1";
+
+	async function request<T>(
+		method: string,
+		path: string,
+		body?: unknown,
+		headers: Headers_ = {},
+	): Promise<ApiResponse<T>> {
+		const h: Headers_ = { ...headers };
+		if (origin !== null && !hasHeader(h, "origin")) h.origin = origin;
+		if (cookies.size > 0 && !hasHeader(h, "cookie")) {
+			h.cookie = [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+		}
+		let payload: string | undefined;
+		if (body !== undefined) {
+			payload = typeof body === "string" ? body : JSON.stringify(body);
+			if (!hasHeader(h, "content-type")) h["content-type"] = "application/json";
+		}
+		const url = path.startsWith("/api/") ? path : `${API}${path}`;
+		const res = await app.request(
+			url,
+			{ method, headers: h, body: payload },
+			{ incoming: { socket: { remoteAddress: ip } } },
+		);
+		for (const line of res.headers.getSetCookie()) {
+			const [pair = "", ...attrs] = line.split(";");
+			const eq = pair.indexOf("=");
+			const name = pair.slice(0, eq).trim();
+			const value = pair.slice(eq + 1).trim();
+			const cleared =
+				value === "" ||
+				attrs.some((a) => a.trim().toLowerCase() === "max-age=0");
+			if (cleared) cookies.delete(name);
+			else cookies.set(name, value);
+		}
+		const text = await res.text();
+		let parsed: unknown = null;
+		if (text !== "") {
+			try {
+				parsed = JSON.parse(text);
+			} catch {
+				parsed = text;
+			}
+		}
+		return { status: res.status, body: parsed as T, res, text };
+	}
+
+	return {
+		cookies,
+		request,
+		get: (path, headers) => request("GET", path, undefined, headers),
+		post: (path, body, headers) => request("POST", path, body, headers),
+		patch: (path, body, headers) => request("PATCH", path, body, headers),
+		put: (path, body, headers) => request("PUT", path, body, headers),
+		delete: (path, headers) => request("DELETE", path, undefined, headers),
+	};
+}
+
+export type TestApp = {
+	app: Hono<AppEnv>;
+	ctx: TestCtx;
+	config: Config;
+	/** Mutable clock that drives the rate limiters. */
+	clock: { now: number };
+	client(options?: ClientOptions): TestClient;
+};
+
+export const SETUP_BODY = {
+	instanceName: "Prueba",
+	workspaceName: "Equipo Uno",
+	name: "Ana",
+	email: "ana@example.com",
+	password: "una contraseña larga",
+};
+
+/** A full app on a fresh test database, with a controllable rate-limit clock. */
+export async function makeTestApp(
+	configOverrides: Partial<Config> = {},
+): Promise<TestApp> {
+	const ctx = await createTestCtx();
+	const config = testConfig(configOverrides);
+	const clock = { now: 1_000_000 };
+	const app = createApp({ ctx, config, now: () => clock.now });
+	return {
+		app,
+		ctx,
+		config,
+		clock,
+		client: (options) => createClient(app, config.publicUrl, options),
+	};
+}

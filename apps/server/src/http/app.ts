@@ -3,13 +3,25 @@ import type { Ctx } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
 import { handleError, notFound } from "./errors";
+import { createLimits, type Limits } from "./limits";
+import { originCheck } from "./origin";
 import { instanceRoutes } from "./routes/instance";
+import { type AppEnv, sessionMiddleware } from "./session";
 import { staticFiles } from "./static";
 
-export type AppDeps = { ctx: Ctx; config: Config };
+export type AppDeps = {
+	ctx: Ctx;
+	config: Config;
+	/** Clock for the rate limiters (tests inject one). */
+	now?: () => number;
+};
 
-export function createApp(deps: AppDeps): Hono {
-	const app = new Hono();
+/** What route modules receive: the app deps plus the shared rate limiters. */
+export type RouteDeps = AppDeps & { limits: Limits };
+
+export function createApp(deps: AppDeps): Hono<AppEnv> {
+	const app = new Hono<AppEnv>();
+	const routeDeps: RouteDeps = { ...deps, limits: createLimits(deps.now) };
 
 	app.use("*", async (c, next) => {
 		await next();
@@ -18,7 +30,14 @@ export function createApp(deps: AppDeps): Hono {
 		c.header("X-Frame-Options", "DENY");
 	});
 
-	app.route("/api/v1", instanceRoutes(deps));
+	app.use("/api/*", async (c, next) => {
+		await next();
+		c.header("Cache-Control", "no-store");
+	});
+	app.use("/api/*", originCheck(deps.config));
+	app.use("/api/*", sessionMiddleware(deps));
+
+	app.route("/api/v1", instanceRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));

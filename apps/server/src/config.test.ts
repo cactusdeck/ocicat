@@ -131,4 +131,17 @@ describe("loadConfig", () => {
 			/usuario|credenciales/,
 		);
 	});
+
+	it("trusts proxy headers only when PULSO_TRUST_PROXY=1", () => {
+		expect(loadConfig(base).trustProxy).toBe(false);
+		expect(loadConfig({ ...base, PULSO_TRUST_PROXY: "1" }).trustProxy).toBe(
+			true,
+		);
+		expect(loadConfig({ ...base, PULSO_TRUST_PROXY: "0" }).trustProxy).toBe(
+			false,
+		);
+		expect(loadConfig({ ...base, PULSO_TRUST_PROXY: "true" }).trustProxy).toBe(
+			false,
+		);
+	});
 });

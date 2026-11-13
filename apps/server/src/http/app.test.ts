@@ -9,6 +9,7 @@ import { buildCtx } from "../ctx";
 import { openDatabase } from "../db";
 import { tempDir, testConfig } from "../testing";
 import { createApp } from "./app";
+import { readJson } from "./body";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -108,9 +109,9 @@ describe("createApp", () => {
 });
 
 describe("HTTP exceptions", () => {
-	it("maps malformed JSON to 422 validation", async () => {
+	it("maps malformed JSON read through readJson to 422 validation", async () => {
 		const { app } = await makeApp();
-		app.post("/api/v1/echo", async (c) => c.json(await c.req.json()));
+		app.post("/api/v1/echo", async (c) => c.json(await readJson(c)));
 		const res = await app.request("/api/v1/echo", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
@@ -135,6 +136,23 @@ describe("HTTP exceptions", () => {
 		expect(await res.json()).toEqual({
 			error: { code: "validation", message: "La petición es demasiado grande" },
 		});
+	});
+});
+
+describe("unexpected SyntaxError", () => {
+	it("is a logged 500, never a masked 422", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { app } = await makeApp();
+		app.post("/api/v1/syntax", () => {
+			throw new SyntaxError("boom");
+		});
+		const res = await app.request("/api/v1/syntax", {
+			method: "POST",
+			headers: { origin: "https://pulso.test" },
+		});
+		expect(res.status).toBe(500);
+		expect(log).toHaveBeenCalledTimes(1);
+		expect(String(log.mock.calls[0]?.join(" "))).toContain("boom");
 	});
 });
 
