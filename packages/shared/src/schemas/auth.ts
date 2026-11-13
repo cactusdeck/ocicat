@@ -54,3 +54,16 @@ export const MeDTO = z.object({
 	workspaces: z.array(z.object({ workspace: WorkspaceDTO, role: Role })),
 });
 export type MeDTO = z.infer<typeof MeDTO>;
+
+export const ProviderLoginInput = z.object({
+	provider: z.enum(["google", "github"]),
+	providerUserId: z.string().min(1).max(255),
+	email: Email,
+	emailVerified: z.boolean(),
+	/** Trimmed; the service clips it to 80 and falls back to the email's local part when empty. */
+	name: z.string().trim(),
+	/** Only https URLs are kept by the service; anything else is dropped, not an error. */
+	avatarUrl: z.string().max(2048).optional(),
+	inviteToken: z.string().min(1).max(512).optional(),
+});
+export type ProviderLoginInput = z.infer<typeof ProviderLoginInput>;

@@ -1,33 +1,26 @@
 import {
-	normalizeEmail,
+	ProviderLoginInput,
 	PulsoError,
 	type UserDTO,
 } from "@cactusdeck/pulso-shared";
 import { and, eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
+import { isUniqueViolation } from "../db/errors";
 import { oauthAccounts, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
-import { createSession } from "./auth";
+import { createSession, revokeUserSessions } from "./auth";
 import {
 	addMemberFromInvitation,
 	createUserFromInvitation,
 	loadLiveInvitation,
 } from "./invitations";
 import { toUserDTO } from "./mappers";
+import { parseInput } from "./validate";
 
-export type OAuthProvider = "google" | "github";
+type OAuthProvider = ProviderLoginInput["provider"];
 
-export type ProviderLoginInput = {
-	provider: OAuthProvider;
-	providerUserId: string;
-	email: string;
-	/** Whether the provider itself vouches that the person controls `email`. */
-	emailVerified: boolean;
-	name: string;
-	avatarUrl?: string;
-	inviteToken?: string;
-};
+export type OAuthLoginInput = ProviderLoginInput;
 
 const PROVIDER_LABEL: Record<OAuthProvider, string> = {
 	google: "Google",
@@ -62,14 +55,6 @@ function assertCanSignIn(user: LoginRow | undefined): LoginRow {
 	return user;
 }
 
-/**
- * Signs in with an identity the server already verified with Google/GitHub
- * (no OAuth protocol here). Rules, in order: a linked identity logs in; an
- * unverified provider email never reaches an account; a verified email of an
- * existing enabled person links and logs in; otherwise only a valid invitation
- * creates an account (no open registration). One transaction; a unique
- * violation on the link retries once, so the winner of a race logs in.
- */
 export type InvitationOutcome = "accepted" | "not_applied" | "none";
 type LoginResult = {
 	user: UserDTO;
@@ -78,23 +63,33 @@ type LoginResult = {
 	invitation: InvitationOutcome;
 };
 
+/**
+ * Signs in with an identity the server already verified with Google/GitHub
+ * (no OAuth protocol here). Rules, in order: a linked identity logs in; an
+ * unverified provider email never reaches an account; a verified email of an
+ * existing enabled person links and logs in; otherwise only a valid invitation
+ * creates an account (no open registration). One transaction; a unique
+ * violation on the link retries once, so the winner of a race logs in.
+ */
 export async function loginWithProvider(
 	ctx: Ctx,
-	input: ProviderLoginInput,
+	rawInput: ProviderLoginInput,
 	meta: { userAgent?: string } = {},
 ): Promise<LoginResult> {
+	const input = parseInput(ProviderLoginInput, rawInput);
 	const tokenHash = input.inviteToken
 		? await ctx.sha256(input.inviteToken)
 		: null;
 	try {
 		return await attempt(ctx, input, tokenHash, meta);
 	} catch (err) {
-		if (err instanceof PulsoError) throw err;
-		// Another process won a unique constraint (link or email): look again.
+		// Only a lost unique-constraint race is retried (the winner's link or
+		// account now exists); every other failure is the caller's to see.
+		if (!isUniqueViolation(err)) throw err;
 		try {
 			return await attempt(ctx, input, tokenHash, meta);
 		} catch (second) {
-			if (second instanceof PulsoError) throw second;
+			if (!isUniqueViolation(second)) throw second;
 			throw new PulsoError(
 				"conflict",
 				"No pudimos completar el acceso. Inténtalo de nuevo.",
@@ -141,8 +136,7 @@ function attempt(
 				"forbidden",
 				`Tu correo no está verificado en ${PROVIDER_LABEL[input.provider]}`,
 			);
-		const email = normalizeEmail(input.email);
-		if (email === "" || !email.includes("@")) throw noInvitation();
+		const email = input.email;
 
 		const [existing] = await tx
 			.select()
@@ -150,7 +144,19 @@ function attempt(
 			.where(eq(users.email, email))
 			.limit(1);
 		if (existing) {
-			const user = assertCanSignIn(existing);
+			let user = assertCanSignIn(existing);
+			if (user.emailVerifiedAt === null) {
+				// This address was never proven by whoever registered it: that
+				// person may not be the owner, so they lose their password and
+				// every session before the provider-verified owner gets in.
+				const now = ctx.now();
+				await tx
+					.update(users)
+					.set({ passwordHash: null, emailVerifiedAt: now })
+					.where(eq(users.id, user.id));
+				await revokeUserSessions(ctx, user.id, undefined, tx);
+				user = { ...user, passwordHash: null, emailVerifiedAt: now };
+			}
 			await tx.insert(oauthAccounts).values({
 				provider: input.provider,
 				providerUserId: input.providerUserId,
@@ -175,6 +181,7 @@ function attempt(
 			name: cleanName(input.name, email),
 			passwordHash: null,
 			avatarUrl: cleanAvatar(input.avatarUrl),
+			emailVerified: true,
 		});
 		await tx.insert(oauthAccounts).values({
 			provider: input.provider,

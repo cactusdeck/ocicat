@@ -441,6 +441,8 @@ export async function createUserFromInvitation(
 		name: string;
 		passwordHash: string | null;
 		avatarUrl?: string | null;
+		/** The provider vouched for the email (an email invitation vouches for it too). */
+		emailVerified?: boolean;
 	},
 ): Promise<{ user: typeof users.$inferSelect; workspaceId: string }> {
 	const [inviter] = await tx
@@ -461,6 +463,9 @@ export async function createUserFromInvitation(
 		isInstanceAdmin: false,
 		createdAt: ctx.now(),
 		disabledAt: null,
+		// The token was addressed to this email, or the provider vouched for it.
+		emailVerifiedAt:
+			inv.email !== null || profile.emailVerified === true ? ctx.now() : null,
 	};
 	await tx.insert(users).values(user);
 	await addMemberFromInvitation(ctx, tx, inv, user.id);

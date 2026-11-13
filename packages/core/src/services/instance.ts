@@ -79,6 +79,7 @@ export async function setup(
 				isInstanceAdmin: true,
 				createdAt: now,
 				disabledAt: null,
+				emailVerifiedAt: now,
 			};
 			await tx.insert(users).values(userRow);
 

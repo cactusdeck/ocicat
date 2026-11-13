@@ -27,6 +27,8 @@ export const users = sqliteTable("users", {
 	isInstanceAdmin: integer("is_instance_admin", { mode: "boolean" }).notNull(),
 	createdAt: integer("created_at").notNull(),
 	disabledAt: integer("disabled_at"),
+	/** When this email was proven to belong to the person; NULL = never proven. */
+	emailVerifiedAt: integer("email_verified_at"),
 });
 
 export const oauthAccounts = sqliteTable(
@@ -67,6 +69,10 @@ export const passwordResets = sqliteTable("password_resets", {
 	createdAt: integer("created_at").notNull(),
 	expiresAt: integer("expires_at").notNull(),
 	usedAt: integer("used_at"),
+	/** True when the link was emailed to the account's address (proves it). */
+	verifiesEmail: integer("verifies_email", { mode: "boolean" })
+		.notNull()
+		.default(false),
 });
 
 export const workspaces = sqliteTable("workspaces", {

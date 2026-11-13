@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	invitations,
 	memberships,
@@ -7,10 +7,22 @@ import {
 	sessions,
 	users,
 } from "../db/schema";
-import { seedInvitation, seedSetup, seedUser } from "../testing/fixtures";
+import {
+	expectDefined,
+	seedInvitation,
+	seedMembership,
+	seedSetup,
+	seedUser,
+} from "../testing/fixtures";
 import { createTestCtx, type TestCtx } from "../testing/harness";
-import { resolveSession } from "./auth";
+import { login, resolveSession } from "./auth";
+import { acceptInvitation } from "./invitations";
 import { loginWithProvider } from "./oauthLogin";
+import {
+	confirmPasswordReset,
+	createPasswordResetLink,
+	requestPasswordReset,
+} from "./passwordReset";
 
 const identity = (
 	over: Partial<Parameters<typeof loginWithProvider>[1]> = {},
@@ -319,7 +331,7 @@ describe("loginWithProvider", () => {
 		expect(r.user.name).toHaveLength(80);
 	});
 
-	it("is atomic: a failure after the user insert leaves no user, link or session", async () => {
+	it("is atomic: a non-unique failure after the user insert rolls everything back and is rethrown as is, without retry", async () => {
 		const ctx = await createTestCtx();
 		const s = await seedSetup(ctx);
 		await seedInvitation(ctx, {
@@ -336,11 +348,139 @@ describe("loginWithProvider", () => {
 				return ctx.sha256(v);
 			},
 		};
-		await expect(
-			loginWithProvider(broken, identity({ inviteToken: "tok" })),
-		).rejects.toThrow();
+		const err = await loginWithProvider(
+			broken,
+			identity({ inviteToken: "tok" }),
+		).then(
+			() => null,
+			(e: unknown) => e,
+		);
+		expect(err).toBeInstanceOf(Error);
+		expect((err as Error).message).toBe("boom");
+		expect(calls).toBe(2); // one attempt only: not a unique violation
 		expect(await ctx.db.select().from(users)).toHaveLength(1);
 		expect(await links(ctx)).toHaveLength(0);
+	});
+
+	it("validates its input", async () => {
+		const ctx = await createTestCtx();
+		for (const bad of [
+			{ provider: "gitlab" },
+			{ providerUserId: "" },
+			{ email: "" },
+			{ avatarUrl: "x".repeat(2049) },
+		])
+			await expectError(
+				loginWithProvider(ctx, { ...identity(), ...bad } as never),
+				"validation",
+			);
+	});
+
+	describe("email never proven (open-link signup) is not trusted", () => {
+		it("a provider login with that verified email evicts the password and old sessions", async () => {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				token: "open",
+			});
+			// attacker registers the victim's email through the open link
+			const reg = await acceptInvitation(ctx, null, "open", {
+				email: "luz@example.com",
+				name: "Attacker",
+				password: "attacker password 1",
+			});
+			const attackerSession = expectDefined(reg.sessionToken);
+			expect(reg.user.emailVerified).toBe(false);
+			expect(await resolveSession(ctx, attackerSession)).not.toBeNull();
+
+			const r = await loginWithProvider(ctx, identity());
+			expect(r.user.id).toBe(reg.user.id);
+			expect(r.user.emailVerified).toBe(true);
+			expect(await resolveSession(ctx, attackerSession)).toBeNull();
+			await expectError(
+				login(ctx, {
+					email: "luz@example.com",
+					password: "attacker password 1",
+				}),
+				"unauthenticated",
+			);
+			expect((await resolveSession(ctx, r.sessionToken))?.user.id).toBe(
+				reg.user.id,
+			);
+			const [row] = await ctx.db
+				.select()
+				.from(users)
+				.where(eq(users.id, reg.user.id));
+			expect(row?.passwordHash).toBeNull();
+		});
+
+		it("a verified account (email-invitation signup) keeps password and sessions", async () => {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				email: "luz@example.com",
+				token: "mail",
+			});
+			const reg = await acceptInvitation(ctx, null, "mail", {
+				name: "Luz",
+				password: "luz password long",
+			});
+			expect(reg.user.emailVerified).toBe(true);
+			const old = expectDefined(reg.sessionToken);
+			const r = await loginWithProvider(ctx, identity());
+			expect(r.user.id).toBe(reg.user.id);
+			expect(await resolveSession(ctx, old)).not.toBeNull();
+			const again = await login(ctx, {
+				email: "luz@example.com",
+				password: "luz password long",
+			});
+			expect(again.user.id).toBe(reg.user.id);
+		});
+
+		it("accounts created through a provider are verified", async () => {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				token: "tok",
+			});
+			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+			expect(r.user.emailVerified).toBe(true);
+		});
+
+		it("setup's admin is verified; a mailed reset verifies, an admin-made link does not", async () => {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			expect(s.user.emailVerified).toBe(true);
+			const u = await seedUser(ctx, {
+				email: "p@example.com",
+				passwordHash: "x",
+			});
+			const admin = { kind: "user", userId: s.user.id, via: "web" } as const;
+			await seedMembership(ctx, { workspaceId: s.workspace.id, userId: u.id });
+			const { url } = await createPasswordResetLink(ctx, admin, u.id);
+			await confirmPasswordReset(ctx, {
+				token: expectDefined(url.split("/reset/")[1]),
+				password: "brand new password",
+			});
+			const [a] = await ctx.db.select().from(users).where(eq(users.id, u.id));
+			expect(a?.emailVerifiedAt).toBeNull();
+
+			await requestPasswordReset(ctx, { email: "p@example.com" });
+			await vi.waitFor(() => expect(ctx.sent.length).toBe(1));
+			const mailed = ctx.sent[0]?.text.match(/\/reset\/([\w-]+)/)?.[1];
+			await confirmPasswordReset(ctx, {
+				token: expectDefined(mailed),
+				password: "another new password",
+			});
+			const [b] = await ctx.db.select().from(users).where(eq(users.id, u.id));
+			expect(b?.emailVerifiedAt).not.toBeNull();
+		});
 	});
 
 	describe("pending invitation for an existing person", () => {

@@ -11,5 +11,7 @@ export const UserDTO = z.object({
 	theme: ThemePref,
 	isInstanceAdmin: z.boolean(),
 	disabled: z.boolean(),
+	/** Whether the email was ever proven to belong to the person. */
+	emailVerified: z.boolean(),
 });
 export type UserDTO = z.infer<typeof UserDTO>;

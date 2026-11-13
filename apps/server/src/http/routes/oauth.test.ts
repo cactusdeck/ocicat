@@ -186,12 +186,12 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(res.status).toBe(302);
 	});
 
-	it("a different state redirects to forbidden, never exchanges, and burns the cookie", async () => {
+	it("a different state redirects to expired, never exchanges, and burns the cookie", async () => {
 		const { t, provider } = await setup();
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}x`);
 		expect(res.status).toBe(302);
-		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
 		expect(provider.exchanged).toHaveLength(0);
 		expect(c.cookies.has("pulso_oauth")).toBe(false);
 		expect(c.cookies.has("pulso_session")).toBe(false);
@@ -201,17 +201,29 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(provider.exchanged).toHaveLength(0);
 	});
 
-	it("a missing state parameter is forbidden", async () => {
+	it("a missing state parameter is expired", async () => {
 		const { t } = await setup();
 		const { c } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc`);
-		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
 	});
 
 	it("without the cookie (or with a garbage one) the attempt expired", async () => {
 		const { t } = await setup();
 		const none = await t.client().get(`${CALLBACK}?code=abc&state=s`);
 		expect(loc(none)).toBe("https://pulso.test/login?error=expired");
+		const badInvite = await t.client().get(`${CALLBACK}?code=abc&state=s`, {
+			cookie: `pulso_oauth=${encodeURIComponent(
+				JSON.stringify({
+					provider: "google",
+					state: "s",
+					verifier: "v",
+					next: "/",
+					invite: "bad token/../",
+				}),
+			)}`,
+		});
+		expect(loc(badInvite)).toBe("https://pulso.test/login?error=expired");
 		const bad = await t
 			.client()
 			.get(`${CALLBACK}?code=abc&state=s`, { cookie: "pulso_oauth=%7Bnope" });
@@ -257,6 +269,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
 		expect(res.text).not.toContain("SECRET");
 		expect(spy.mock.calls.flat().join(" ")).not.toContain("SECRET");
+		expect(spy.mock.calls.flat().join(" ")).toContain("Error");
 		expect(c.cookies.has("pulso_oauth")).toBe(false);
 		spy.mockRestore();
 	});

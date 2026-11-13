@@ -20,7 +20,11 @@ const expired = () =>
 	new PulsoError("expired", "Este enlace ya no sirve. Pide uno nuevo.");
 
 /** Replaces any unused reset of the user with a fresh one; returns the URL. */
-async function issueReset(ctx: Ctx, userId: string): Promise<string> {
+async function issueReset(
+	ctx: Ctx,
+	userId: string,
+	verifiesEmail: boolean,
+): Promise<string> {
 	const token = ctx.randomToken();
 	const tokenHash = await ctx.sha256(token);
 	const now = ctx.now();
@@ -37,6 +41,7 @@ async function issueReset(ctx: Ctx, userId: string): Promise<string> {
 			createdAt: now,
 			expiresAt: now + RESET_TTL_MS,
 			usedAt: null,
+			verifiesEmail,
 		});
 	});
 	return `${ctx.publicUrl}/reset/${token}`;
@@ -72,7 +77,8 @@ export async function requestPasswordReset(
 	if (!user) return;
 	if (user.kind !== "person" || user.disabledAt !== null || !user.email) return;
 
-	const url = await issueReset(ctx, user.id);
+	// Emailed to the account's own address: using it proves the address.
+	const url = await issueReset(ctx, user.id, true);
 	const { subject, text } = resetMessage(user.locale, user.name, url);
 	const html = `<p>${escapeHtml(text).replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>")}</p>`;
 	// Not awaited: response time must not reveal whether the account exists.
@@ -158,7 +164,8 @@ export async function createPasswordResetLink(
 			{ field: "userId" },
 		);
 
-	return { url: await issueReset(ctx, target.id) };
+	// Handed over by an admin, not mailed: proves nothing about the address.
+	return { url: await issueReset(ctx, target.id, false) };
 }
 
 export async function confirmPasswordReset(
@@ -198,9 +205,20 @@ export async function confirmPasswordReset(
 			.returning();
 		if (!claimed) throw expired();
 
+		const [current] = await tx
+			.select({ emailVerifiedAt: users.emailVerifiedAt })
+			.from(users)
+			.where(and(eq(users.id, claimed.userId), eq(users.kind, "person")))
+			.limit(1);
 		const [user] = await tx
 			.update(users)
-			.set({ passwordHash })
+			.set({
+				passwordHash,
+				// A mailed link proves the address; keep an earlier proof's date.
+				...(claimed.verifiesEmail
+					? { emailVerifiedAt: current?.emailVerifiedAt ?? now }
+					: {}),
+			})
 			.where(and(eq(users.id, claimed.userId), eq(users.kind, "person")))
 			.returning({ id: users.id });
 		if (!user) throw expired();

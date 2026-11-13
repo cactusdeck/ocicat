@@ -9,6 +9,7 @@ import {
 	generateState,
 	isProviderName,
 	type ProviderClient,
+	ProviderError,
 	type ProviderName,
 } from "../../oauth/providers";
 import type { RouteDeps } from "../app";
@@ -67,7 +68,8 @@ function parseCookie(raw: string | undefined): OAuthCookie | null {
 		o.state === "" ||
 		typeof o.verifier !== "string" ||
 		typeof o.next !== "string" ||
-		(o.invite !== undefined && typeof o.invite !== "string")
+		(o.invite !== undefined &&
+			(typeof o.invite !== "string" || !INVITE_RE.test(o.invite)))
 	)
 		return null;
 	return {
@@ -168,7 +170,8 @@ export function oauthRoutes({
 		}
 		if (!stored || stored.provider !== name) return fail(c, "expired");
 		const state = c.req.query("state") ?? "";
-		if (!(await safeEqual(stored.state, state))) return fail(c, "forbidden");
+		// A state that does not match is a stale or forged attempt, not a verdict on the person.
+		if (!(await safeEqual(stored.state, state))) return fail(c, "expired");
 
 		const code = c.req.query("code");
 		if (c.req.query("error") !== undefined || !code)
@@ -178,9 +181,9 @@ export function oauthRoutes({
 		try {
 			identity = await client.exchange(code, stored.verifier);
 		} catch (err) {
-			// Name only: provider messages can carry codes and secrets.
+			// Class and status only: provider bodies can carry codes and secrets.
 			console.error(
-				`[pulso] ${name} sign-in: code exchange failed (${err instanceof Error ? err.name : "error"})`,
+				`[pulso] ${name} sign-in: code exchange failed (${err instanceof Error ? err.name : "error"}${err instanceof ProviderError && err.status ? ` ${err.status}` : ""})`,
 			);
 			return fail(c, "unavailable");
 		}
@@ -210,7 +213,9 @@ export function oauthRoutes({
 		} catch (err) {
 			const code = errorCode(err);
 			if (code === "unavailable")
-				console.error(`[pulso] ${name} sign-in failed unexpectedly`);
+				console.error(
+					`[pulso] ${name} sign-in failed unexpectedly (${err instanceof Error ? err.name : "error"})`,
+				);
 			return fail(c, code);
 		}
 	});

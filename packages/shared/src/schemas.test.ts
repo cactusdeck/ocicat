@@ -8,6 +8,7 @@ import {
 	InstanceDTO,
 	LoginInput,
 	MeDTO,
+	ProviderLoginInput,
 	ResetConfirmInput,
 	ResetRequestInput,
 	SetupInput,
@@ -157,6 +158,7 @@ describe("DTO schemas", () => {
 			theme: "system",
 			isInstanceAdmin: true,
 			disabled: false,
+			emailVerified: true,
 		};
 		const me = MeDTO.parse({
 			user,
@@ -168,5 +170,31 @@ describe("DTO schemas", () => {
 			],
 		});
 		expect(me.workspaces[0]?.role).toBe("admin");
+	});
+});
+
+describe("ProviderLoginInput", () => {
+	const ok = {
+		provider: "google",
+		providerUserId: "1",
+		email: " Luz@Example.com ",
+		emailVerified: true,
+		name: "  Luz ",
+	};
+	it("normalizes the email and trims the name", () => {
+		expect(ProviderLoginInput.parse(ok)).toMatchObject({
+			email: "luz@example.com",
+			name: "Luz",
+		});
+	});
+	it("rejects an unknown provider, an empty id and a bad email", () => {
+		for (const bad of [
+			{ provider: "gitlab" },
+			{ providerUserId: "" },
+			{ email: "x" },
+		])
+			expect(ProviderLoginInput.safeParse({ ...ok, ...bad }).success).toBe(
+				false,
+			);
 	});
 });
