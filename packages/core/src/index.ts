@@ -7,5 +7,7 @@ export * from "./policy";
 export * from "./services/auth";
 export * from "./services/instance";
 export * from "./services/mappers";
+export * from "./services/members";
 export * from "./services/passwordReset";
 export * from "./services/users";
+export * from "./services/workspaces";

@@ -1,5 +1,9 @@
-import type { UserDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
-import type { users, workspaces } from "../db/schema";
+import type {
+	MemberDTO,
+	UserDTO,
+	WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
+import type { memberships, users, workspaces } from "../db/schema";
 
 export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 	return {
@@ -23,5 +27,18 @@ export function toWorkspaceDTO(
 		slug: row.slug,
 		name: row.name,
 		createdAt: row.createdAt,
+	};
+}
+
+export function toMemberDTO(
+	user: typeof users.$inferSelect,
+	membership: typeof memberships.$inferSelect,
+	teamIds: string[],
+): MemberDTO {
+	return {
+		user: toUserDTO(user),
+		role: membership.role as MemberDTO["role"],
+		teamIds,
+		joinedAt: membership.createdAt,
 	};
 }

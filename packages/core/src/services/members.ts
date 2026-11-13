@@ -1,0 +1,250 @@
+import {
+	type MemberDTO,
+	PulsoError,
+	type UpdateMemberInput,
+	UpdateMemberInput as UpdateMemberInputSchema,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import { memberships, teamMembers, teams, users } from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
+import { assertCan } from "../policy";
+import { revokeUserSessions } from "./auth";
+import { toMemberDTO } from "./mappers";
+import { requireUser } from "./users";
+import { parseInput } from "./validate";
+import { resolveWorkspace, workspaceNotFound } from "./workspaces";
+
+const lastAdmin = () =>
+	new PulsoError("conflict", "El espacio necesita al menos un administrador");
+const notAMember = () =>
+	new PulsoError("not_found", "Esa persona no pertenece a este espacio");
+
+async function findMembership(db: DbOrTx, workspaceId: string, userId: string) {
+	const [row] = await db
+		.select({ membership: memberships, user: users })
+		.from(memberships)
+		.innerJoin(users, eq(users.id, memberships.userId))
+		.where(
+			and(
+				eq(memberships.workspaceId, workspaceId),
+				eq(memberships.userId, userId),
+			),
+		)
+		.limit(1);
+	return row ?? null;
+}
+
+async function adminCount(db: DbOrTx, workspaceId: string): Promise<number> {
+	const [row] = await db
+		.select({ n: count() })
+		.from(memberships)
+		.where(
+			and(
+				eq(memberships.workspaceId, workspaceId),
+				eq(memberships.role, "admin"),
+			),
+		);
+	return row?.n ?? 0;
+}
+
+async function teamIdsOf(db: DbOrTx, workspaceId: string, userId: string) {
+	const rows = await db
+		.select({ id: teams.id })
+		.from(teamMembers)
+		.innerJoin(teams, eq(teams.id, teamMembers.teamId))
+		.where(
+			and(eq(teams.workspaceId, workspaceId), eq(teamMembers.userId, userId)),
+		)
+		.orderBy(asc(teams.name), asc(teams.id));
+	return rows.map((r) => r.id);
+}
+
+/** Deletes the membership and the person's team rows in this workspace. */
+async function dropMember(db: DbOrTx, workspaceId: string, userId: string) {
+	await db
+		.delete(teamMembers)
+		.where(
+			and(
+				eq(teamMembers.userId, userId),
+				inArray(
+					teamMembers.teamId,
+					db
+						.select({ id: teams.id })
+						.from(teams)
+						.where(eq(teams.workspaceId, workspaceId)),
+				),
+			),
+		);
+	await db
+		.delete(memberships)
+		.where(
+			and(
+				eq(memberships.workspaceId, workspaceId),
+				eq(memberships.userId, userId),
+			),
+		);
+}
+
+export async function listMembers(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+): Promise<MemberDTO[]> {
+	const ws = await resolveWorkspace(ctx.db, wsRef);
+	await assertCan(ctx, actor, "member.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const rows = await ctx.db
+		.select({ membership: memberships, user: users })
+		.from(memberships)
+		.innerJoin(users, eq(users.id, memberships.userId))
+		.where(eq(memberships.workspaceId, ws.id))
+		.orderBy(asc(users.name), asc(users.id));
+	const links = await ctx.db
+		.select({ teamId: teamMembers.teamId, userId: teamMembers.userId })
+		.from(teamMembers)
+		.innerJoin(teams, eq(teams.id, teamMembers.teamId))
+		.where(eq(teams.workspaceId, ws.id))
+		.orderBy(asc(teams.name), asc(teams.id));
+	return rows.map((r) =>
+		toMemberDTO(
+			r.user,
+			r.membership,
+			links.filter((l) => l.userId === r.user.id).map((l) => l.teamId),
+		),
+	);
+}
+
+export async function updateMember(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	userId: string,
+	input: UpdateMemberInput,
+): Promise<MemberDTO> {
+	const { role } = parseInput(UpdateMemberInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const ws = await resolveWorkspace(tx, wsRef);
+		await assertCan(
+			ctx,
+			actor,
+			"member.manage",
+			{ type: "workspace", workspaceId: ws.id },
+			tx,
+		);
+		const target = await findMembership(tx, ws.id, userId);
+		if (!target) throw notAMember();
+		if (role === "admin" && target.user.kind === "agent")
+			throw new PulsoError(
+				"validation",
+				"Un agente no puede ser administrador",
+				{ field: "role", valid: ["member", "guest"] },
+			);
+		if (
+			target.membership.role === "admin" &&
+			role !== "admin" &&
+			(await adminCount(tx, ws.id)) <= 1
+		)
+			throw lastAdmin();
+		await tx
+			.update(memberships)
+			.set({ role })
+			.where(
+				and(eq(memberships.workspaceId, ws.id), eq(memberships.userId, userId)),
+			);
+		return toMemberDTO(
+			target.user,
+			{ ...target.membership, role },
+			await teamIdsOf(tx, ws.id, userId),
+		);
+	});
+}
+
+export async function removeMember(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	userId: string,
+): Promise<void> {
+	await runTx(ctx, async (tx) => {
+		const ws = await resolveWorkspace(tx, wsRef);
+		await assertCan(
+			ctx,
+			actor,
+			"member.manage",
+			{ type: "workspace", workspaceId: ws.id },
+			tx,
+		);
+		const target = await findMembership(tx, ws.id, userId);
+		if (!target) throw notAMember();
+		if (
+			target.membership.role === "admin" &&
+			(await adminCount(tx, ws.id)) <= 1
+		)
+			throw lastAdmin();
+		await dropMember(tx, ws.id, userId);
+	});
+}
+
+export async function leaveWorkspace(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+): Promise<void> {
+	await runTx(ctx, async (tx) => {
+		const user = await requireUser(tx, actor);
+		const ws = await resolveWorkspace(tx, wsRef);
+		const mine = await findMembership(tx, ws.id, user.id);
+		if (!mine) throw workspaceNotFound();
+		if (mine.membership.role === "admin" && (await adminCount(tx, ws.id)) <= 1)
+			throw lastAdmin();
+		await dropMember(tx, ws.id, user.id);
+	});
+}
+
+export async function setUserDisabled(
+	ctx: Ctx,
+	actor: Actor,
+	userId: string,
+	disabled: boolean,
+): Promise<void> {
+	await runTx(ctx, async (tx) => {
+		await assertCan(ctx, actor, "instance.manage", { type: "instance" }, tx);
+		if (disabled && actor.kind === "user" && actor.userId === userId)
+			throw new PulsoError("conflict", "No puedes desactivar tu propia cuenta");
+		const [target] = await tx
+			.select()
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1);
+		if (!target)
+			throw new PulsoError("not_found", "No encontramos a esa persona");
+		if (!disabled) {
+			await tx
+				.update(users)
+				.set({ disabledAt: null })
+				.where(eq(users.id, userId));
+			return;
+		}
+		if (target.isInstanceAdmin && target.disabledAt === null) {
+			const [row] = await tx
+				.select({ n: count() })
+				.from(users)
+				.where(and(eq(users.isInstanceAdmin, true), isNull(users.disabledAt)));
+			if ((row?.n ?? 0) <= 1)
+				throw new PulsoError(
+					"conflict",
+					"La instalación necesita al menos un administrador",
+				);
+		}
+		if (target.disabledAt === null)
+			await tx
+				.update(users)
+				.set({ disabledAt: ctx.now() })
+				.where(eq(users.id, userId));
+		await revokeUserSessions(ctx, userId, undefined, tx);
+	});
+}
