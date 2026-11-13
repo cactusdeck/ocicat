@@ -1,0 +1,58 @@
+import type { Ctx } from "../ctx";
+import { memberships, users, workspaces } from "../db/schema";
+import { TEST_EPOCH } from "./harness";
+
+type NewUser = typeof users.$inferInsert;
+type NewWorkspace = typeof workspaces.$inferInsert;
+type NewMembership = typeof memberships.$inferInsert;
+
+/** Inserts a user directly (no service); every field can be overridden. */
+export async function seedUser(
+	ctx: Pick<Ctx, "db">,
+	overrides: Partial<NewUser> = {},
+) {
+	const id = overrides.id ?? crypto.randomUUID();
+	const row = {
+		id,
+		kind: "person",
+		email: `${id}@pulso.test`,
+		name: "Test User",
+		passwordHash: null,
+		avatarUrl: null,
+		locale: "en",
+		theme: "system",
+		isInstanceAdmin: false,
+		createdAt: TEST_EPOCH,
+		disabledAt: null,
+		...overrides,
+	} satisfies NewUser;
+	await ctx.db.insert(users).values(row);
+	return row;
+}
+
+/** Inserts a workspace directly (no service). */
+export async function seedWorkspace(
+	ctx: Pick<Ctx, "db">,
+	overrides: Partial<NewWorkspace> = {},
+) {
+	const id = overrides.id ?? crypto.randomUUID();
+	const row = {
+		id,
+		slug: `ws-${id}`,
+		name: "Test Workspace",
+		createdAt: TEST_EPOCH,
+		...overrides,
+	} satisfies NewWorkspace;
+	await ctx.db.insert(workspaces).values(row);
+	return row;
+}
+
+/** Inserts a membership directly; `role` defaults to "member". */
+export async function seedMembership(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewMembership, "workspaceId" | "userId"> & Partial<NewMembership>,
+) {
+	const row = { role: "member", createdAt: TEST_EPOCH, ...input };
+	await ctx.db.insert(memberships).values(row);
+	return row;
+}
