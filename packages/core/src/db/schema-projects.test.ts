@@ -208,4 +208,42 @@ describe("projects and tasks tables", () => {
 		const [row] = await ctx.db.select().from(tasks);
 		expect(row?.createdBy).toBeNull();
 	});
+
+	it("refuses to delete a status that still has tasks", async () => {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const { project, statuses: sts } = await seedProject(ctx, {
+			workspaceId: ws.id,
+		});
+		const status = expectDefined(sts[0]);
+		await seedTask(ctx, { projectId: project.id, statusId: status.id });
+		const err = await rejection(
+			ctx.db.delete(statuses).where(eq(statuses.id, status.id)),
+		);
+		expect(err).not.toBeNull();
+		expect(
+			await ctx.db.select().from(statuses).where(eq(statuses.id, status.id)),
+		).toHaveLength(1);
+	});
+
+	it("deleting a parent task leaves the child with parent_id null", async () => {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const { project, statuses: sts } = await seedProject(ctx, {
+			workspaceId: ws.id,
+		});
+		const statusId = expectDefined(sts[0]).id;
+		const parent = await seedTask(ctx, { projectId: project.id, statusId });
+		const child = await seedTask(ctx, {
+			projectId: project.id,
+			statusId,
+			parentId: parent.id,
+		});
+		await ctx.db.delete(tasks).where(eq(tasks.id, parent.id));
+		const [row] = await ctx.db
+			.select()
+			.from(tasks)
+			.where(eq(tasks.id, child.id));
+		expect(row?.parentId).toBeNull();
+	});
 });

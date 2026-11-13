@@ -1,0 +1,395 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import type { Actor } from "../ctx";
+import { projectMembers, taskEvents, tasks } from "../db/schema";
+import {
+	expectDefined,
+	seedMembership,
+	seedProject,
+	seedSetup,
+	seedTask,
+	seedUser,
+} from "../testing/fixtures";
+import { createTestCtx } from "../testing/harness";
+import { recordEvents, toTaskEventDTO } from "./events";
+import {
+	completedAtFor,
+	createStatus,
+	deleteStatus,
+	listStatuses,
+	moveStatus,
+	updateStatus,
+} from "./statuses";
+
+const as = (userId: string): Actor => ({ kind: "user", userId, via: "web" });
+
+async function setupProject() {
+	const ctx = await createTestCtx();
+	const { user: ana, workspace } = await seedSetup(ctx);
+	const { project, statuses: sts } = await seedProject(ctx, {
+		workspaceId: workspace.id,
+		key: "PUL",
+	});
+	const byName = (name: string) =>
+		expectDefined(
+			sts.find((s) => s.name === name),
+			name,
+		);
+	const rejection = (p: Promise<unknown>) =>
+		p.then(
+			() => null,
+			(e: { code?: string; details?: Record<string, unknown> }) => e,
+		);
+	return { ctx, ana, ws: workspace.id, project, byName, rejection };
+}
+
+describe("completedAtFor", () => {
+	it("keeps or sets the instant for done and canceled, clears it otherwise", () => {
+		expect(completedAtFor("done", null, 10)).toBe(10);
+		expect(completedAtFor("canceled", 5, 10)).toBe(5);
+		expect(completedAtFor("started", 5, 10)).toBeNull();
+		expect(completedAtFor("unstarted", null, 10)).toBeNull();
+	});
+});
+
+describe("createStatus / listStatuses", () => {
+	it("adds the status at the end and lists them in order", async () => {
+		const { ctx, ana, project } = await setupProject();
+		const s = await createStatus(ctx, as(ana.id), project.id, {
+			name: "Bloqueado",
+			category: "started",
+			color: "red",
+		});
+		expect(s.taskCount).toBe(0);
+		const list = await listStatuses(ctx, as(ana.id), project.id);
+		expect(list.at(-1)?.id).toBe(s.id);
+		expect(list).toHaveLength(6);
+	});
+
+	it("rejects a repeated name ignoring case, with field name", async () => {
+		const { ctx, ana, project, rejection } = await setupProject();
+		const e = await rejection(
+			createStatus(ctx, as(ana.id), project.id, {
+				name: " hecho ",
+				category: "done",
+				color: "green",
+			}),
+		);
+		expect(e?.code).toBe("conflict");
+		expect(e?.details?.field).toBe("name");
+	});
+
+	it("allows 30 statuses and rejects the 31st with validation", async () => {
+		const { ctx, ana, project, rejection } = await setupProject();
+		for (let i = 0; i < 25; i++)
+			await createStatus(ctx, as(ana.id), project.id, {
+				name: `Extra ${i}`,
+				category: "started",
+				color: "blue",
+			});
+		expect(await listStatuses(ctx, as(ana.id), project.id)).toHaveLength(30);
+		const e = await rejection(
+			createStatus(ctx, as(ana.id), project.id, {
+				name: "Uno más",
+				category: "started",
+				color: "blue",
+			}),
+		);
+		expect(e?.code).toBe("validation");
+	});
+
+	it("an archived project refuses edits with conflict", async () => {
+		const { ctx, ana, project, rejection } = await setupProject();
+		const { projects } = await import("../db/schema");
+		await ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, project.id));
+		const e = await rejection(
+			createStatus(ctx, as(ana.id), project.id, {
+				name: "X",
+				category: "started",
+				color: "blue",
+			}),
+		);
+		expect(e?.code).toBe("conflict");
+		expect(await listStatuses(ctx, as(ana.id), project.id)).toHaveLength(5);
+	});
+
+	it("a guest with a grant can list but not create; a stranger gets not_found", async () => {
+		const { ctx, ws, project, rejection } = await setupProject();
+		const guest = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws,
+			userId: guest.id,
+			role: "guest",
+		});
+		await ctx.db
+			.insert(projectMembers)
+			.values({ projectId: project.id, userId: guest.id, createdAt: 1 });
+		expect(await listStatuses(ctx, as(guest.id), project.id)).toHaveLength(5);
+		const e = await rejection(
+			createStatus(ctx, as(guest.id), project.id, {
+				name: "X",
+				category: "started",
+				color: "blue",
+			}),
+		);
+		expect(e?.code).toBe("forbidden");
+		const stranger = await seedUser(ctx);
+		expect(
+			(await rejection(listStatuses(ctx, as(stranger.id), project.id)))?.code,
+		).toBe("not_found");
+		expect(
+			(
+				await rejection(
+					createStatus(ctx, as(stranger.id), project.id, {
+						name: "X",
+						category: "started",
+						color: "blue",
+					}),
+				)
+			)?.code,
+		).toBe("not_found");
+	});
+});
+
+describe("updateStatus", () => {
+	it("renames and recolors; name must stay unique", async () => {
+		const { ctx, ana, byName, rejection } = await setupProject();
+		const s = await updateStatus(ctx, as(ana.id), byName("En curso").id, {
+			name: "Trabajando",
+			color: "blue",
+		});
+		expect(s.name).toBe("Trabajando");
+		expect(s.color).toBe("blue");
+		const e = await rejection(
+			updateStatus(ctx, as(ana.id), byName("En curso").id, { name: "HECHO" }),
+		);
+		expect(e?.details?.field).toBe("name");
+		// keeping its own name (other case) is fine
+		await updateStatus(ctx, as(ana.id), byName("En curso").id, {
+			name: "trabajando",
+		});
+	});
+
+	it("recategorizing the last status of its category is a conflict", async () => {
+		const { ctx, ana, byName, rejection } = await setupProject();
+		const e = await rejection(
+			updateStatus(ctx, as(ana.id), byName("Cancelado").id, {
+				category: "started",
+			}),
+		);
+		expect(e?.code).toBe("conflict");
+		expect(e?.details?.category).toBe("canceled");
+	});
+
+	it("recategorizing to done sets completedAt on its tasks, back to started clears it, no events", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const review = byName("En revisión");
+		const t = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: review.id,
+		});
+		ctx.advance(1000);
+		const now = ctx.now();
+		const s = await updateStatus(ctx, as(ana.id), review.id, {
+			category: "done",
+		});
+		expect(s.category).toBe("done");
+		expect(s.taskCount).toBe(1);
+		const [done] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
+		expect(done?.completedAt).toBe(now);
+		ctx.advance(1000);
+		await updateStatus(ctx, as(ana.id), review.id, { category: "canceled" });
+		const [kept] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
+		expect(kept?.completedAt).toBe(now);
+		await updateStatus(ctx, as(ana.id), review.id, { category: "started" });
+		const [back] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
+		expect(back?.completedAt).toBeNull();
+		expect(await ctx.db.select().from(taskEvents)).toHaveLength(0);
+	});
+
+	it("an unknown status is not_found", async () => {
+		const { ctx, ana, rejection } = await setupProject();
+		expect(
+			(await rejection(updateStatus(ctx, as(ana.id), "nope", { name: "X" })))
+				?.code,
+		).toBe("not_found");
+	});
+});
+
+describe("moveStatus", () => {
+	it("afterStatusId null puts it first; otherwise right after the given one", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const done = byName("Hecho");
+		await moveStatus(ctx, as(ana.id), done.id, { afterStatusId: null });
+		let order = (await listStatuses(ctx, as(ana.id), project.id)).map(
+			(s) => s.name,
+		);
+		expect(order[0]).toBe("Hecho");
+		await moveStatus(ctx, as(ana.id), done.id, {
+			afterStatusId: byName("En curso").id,
+		});
+		order = (await listStatuses(ctx, as(ana.id), project.id)).map(
+			(s) => s.name,
+		);
+		expect(order).toEqual([
+			"Por hacer",
+			"En curso",
+			"Hecho",
+			"En revisión",
+			"Cancelado",
+		]);
+		await moveStatus(ctx, as(ana.id), done.id, {
+			afterStatusId: byName("Cancelado").id,
+		});
+		order = (await listStatuses(ctx, as(ana.id), project.id)).map(
+			(s) => s.name,
+		);
+		expect(order.at(-1)).toBe("Hecho");
+	});
+
+	it("rejects a reference from another project", async () => {
+		const { ctx, ana, ws, byName, rejection } = await setupProject();
+		const other = await seedProject(ctx, { workspaceId: ws, key: "OTR" });
+		const e = await rejection(
+			moveStatus(ctx, as(ana.id), byName("Hecho").id, {
+				afterStatusId: expectDefined(other.statuses[0]).id,
+			}),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("afterStatusId");
+	});
+});
+
+describe("deleteStatus", () => {
+	it("moves live and soft-deleted tasks, keeps ranks, sets completedAt, records one status event per live task", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const inProgress = byName("En curso");
+		const done = byName("Hecho");
+		const a = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: inProgress.id,
+		});
+		const b = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: inProgress.id,
+		});
+		const gone = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: inProgress.id,
+			deletedAt: 1,
+		});
+		ctx.advance(5000);
+		const now = ctx.now();
+		await deleteStatus(ctx, as(ana.id), inProgress.id, {
+			replacementStatusId: done.id,
+		});
+		const rows = await ctx.db.select().from(tasks);
+		expect(rows).toHaveLength(3);
+		for (const r of rows) {
+			expect(r.statusId).toBe(done.id);
+			expect(r.completedAt).toBe(now);
+		}
+		const ranks = new Map(rows.map((r) => [r.id, r.rank]));
+		expect(ranks.get(a.id)).toBe(a.rank);
+		expect(ranks.get(gone.id)).toBe(gone.rank);
+		const events = (await ctx.db.select().from(taskEvents)).map(toTaskEventDTO);
+		expect(events.map((e) => e.taskId).sort()).toEqual([a.id, b.id].sort());
+		for (const e of events) {
+			expect(e.kind).toBe("status");
+			expect(e.data).toEqual({ from: inProgress.id, to: done.id });
+			expect(e.actorId).toBe(ana.id);
+			expect(e.via).toBe("web");
+			expect(e.createdAt).toBe(now);
+		}
+		const list = await listStatuses(ctx, as(ana.id), project.id);
+		expect(list.find((s) => s.id === inProgress.id)).toBeUndefined();
+		expect(list.find((s) => s.id === done.id)?.taskCount).toBe(2);
+	});
+
+	it("moving to a non-closing status clears completedAt", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const t = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: byName("En revisión").id,
+			completedAt: 9,
+		});
+		await deleteStatus(ctx, as(ana.id), byName("En revisión").id, {
+			replacementStatusId: byName("En curso").id,
+		});
+		const [row] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
+		expect(row?.completedAt).toBeNull();
+	});
+
+	it("the only status of a category cannot be deleted", async () => {
+		const { ctx, ana, byName, rejection } = await setupProject();
+		const e = await rejection(
+			deleteStatus(ctx, as(ana.id), byName("Hecho").id, {
+				replacementStatusId: byName("Cancelado").id,
+			}),
+		);
+		expect(e?.code).toBe("conflict");
+		expect(e?.details?.category).toBe("done");
+	});
+
+	it("requires a replacement from the same project and different", async () => {
+		const { ctx, ana, ws, byName, rejection } = await setupProject();
+		const other = await seedProject(ctx, { workspaceId: ws, key: "OTR" });
+		for (const replacementStatusId of [
+			byName("En revisión").id,
+			expectDefined(other.statuses[0]).id,
+			"nope",
+		]) {
+			const e = await rejection(
+				deleteStatus(ctx, as(ana.id), byName("En revisión").id, {
+					replacementStatusId,
+				}),
+			);
+			expect(e?.code).toBe("validation");
+			expect(e?.details?.field).toBe("replacementStatusId");
+		}
+	});
+
+	it("a failed delete leaves tasks and status untouched", async () => {
+		const { ctx, ana, project, byName, rejection } = await setupProject();
+		const t = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: byName("Hecho").id,
+		});
+		await rejection(
+			deleteStatus(ctx, as(ana.id), byName("Hecho").id, {
+				replacementStatusId: byName("Cancelado").id,
+			}),
+		);
+		const [row] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
+		expect(row?.statusId).toBe(byName("Hecho").id);
+	});
+});
+
+describe("recordEvents", () => {
+	it("writes system events with null actor and via system, and returns nothing for none", async () => {
+		const { ctx, project, byName } = await setupProject();
+		const t = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: byName("Hecho").id,
+		});
+		await ctx.db.transaction(async (tx) => {
+			await recordEvents(ctx, tx, { kind: "system" }, t.id, []);
+			await recordEvents(ctx, tx, { kind: "system" }, t.id, [
+				{ kind: "title", data: { from: "a", to: "b" } },
+				{ kind: "restored", data: {} },
+			]);
+		});
+		const rows = (await ctx.db.select().from(taskEvents)).map(toTaskEventDTO);
+		expect(rows).toHaveLength(2);
+		expect(rows.every((r) => r.actorId === null && r.via === "system")).toBe(
+			true,
+		);
+		expect(rows.find((r) => r.kind === "title")?.data).toEqual({
+			from: "a",
+			to: "b",
+		});
+	});
+});

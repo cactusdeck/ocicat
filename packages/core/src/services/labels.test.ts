@@ -1,0 +1,132 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import type { Actor } from "../ctx";
+import { labels, taskEvents, taskLabels } from "../db/schema";
+import {
+	expectDefined,
+	seedLabel,
+	seedMembership,
+	seedProject,
+	seedSetup,
+	seedTask,
+	seedUser,
+} from "../testing/fixtures";
+import { createTestCtx } from "../testing/harness";
+import { toTaskEventDTO } from "./events";
+import { createLabel, deleteLabel, listLabels, updateLabel } from "./labels";
+
+const as = (userId: string): Actor => ({ kind: "user", userId, via: "web" });
+
+async function setup() {
+	const ctx = await createTestCtx();
+	const { user: ana, workspace } = await seedSetup(ctx);
+	const ws = workspace.id;
+	const addUser = async (role: string) => {
+		const u = await seedUser(ctx);
+		await seedMembership(ctx, { workspaceId: ws, userId: u.id, role });
+		return u;
+	};
+	const rejection = (p: Promise<unknown>) =>
+		p.then(
+			() => null,
+			(e: { code?: string; details?: Record<string, unknown> }) => e,
+		);
+	return { ctx, ana, ws, addUser, rejection };
+}
+
+describe("labels", () => {
+	it("creates, lists by name ignoring case, updates", async () => {
+		const { ctx, ana, ws } = await setup();
+		await createLabel(ctx, as(ana.id), ws, { name: "feature", color: "blue" });
+		const bug = await createLabel(ctx, as(ana.id), ws, {
+			name: "Bug",
+			color: "red",
+		});
+		await createLabel(ctx, as(ana.id), ws, { name: "ayuda", color: "green" });
+		expect((await listLabels(ctx, as(ana.id), ws)).map((l) => l.name)).toEqual([
+			"ayuda",
+			"Bug",
+			"feature",
+		]);
+		const u = await updateLabel(ctx, as(ana.id), bug.id, { color: "amber" });
+		expect(u).toMatchObject({ name: "Bug", color: "amber" });
+	});
+
+	it("names are unique per workspace ignoring case, in create and update", async () => {
+		const { ctx, ana, ws, rejection } = await setup();
+		const bug = await createLabel(ctx, as(ana.id), ws, {
+			name: "bug",
+			color: "red",
+		});
+		const other = await createLabel(ctx, as(ana.id), ws, {
+			name: "otra",
+			color: "red",
+		});
+		const e1 = await rejection(
+			createLabel(ctx, as(ana.id), ws, { name: "BUG", color: "blue" }),
+		);
+		expect(e1?.code).toBe("conflict");
+		expect(e1?.details?.field).toBe("name");
+		const e2 = await rejection(
+			updateLabel(ctx, as(ana.id), other.id, { name: "Bug" }),
+		);
+		expect(e2?.details?.field).toBe("name");
+		await updateLabel(ctx, as(ana.id), bug.id, { name: "BUG" });
+	});
+
+	it("members manage labels; guests read but get forbidden; outsiders get not_found", async () => {
+		const { ctx, ws, addUser, rejection } = await setup();
+		const member = await addUser("member");
+		const guest = await addUser("guest");
+		const label = await createLabel(ctx, as(member.id), ws, {
+			name: "bug",
+			color: "red",
+		});
+		expect(await listLabels(ctx, as(guest.id), ws)).toHaveLength(1);
+		for (const call of [
+			createLabel(ctx, as(guest.id), ws, { name: "x", color: "red" }),
+			updateLabel(ctx, as(guest.id), label.id, { name: "y" }),
+			deleteLabel(ctx, as(guest.id), label.id),
+		])
+			expect((await rejection(call))?.code).toBe("forbidden");
+		const outsider = await seedUser(ctx);
+		for (const call of [
+			listLabels(ctx, as(outsider.id), ws),
+			updateLabel(ctx, as(outsider.id), label.id, { name: "y" }),
+			deleteLabel(ctx, as(outsider.id), label.id),
+		])
+			expect((await rejection(call))?.code).toBe("not_found");
+		expect(await ctx.db.select().from(labels)).toHaveLength(1);
+	});
+
+	it("deleting a label records label_removed on every task that had it", async () => {
+		const { ctx, ana, ws } = await setup();
+		const { project, statuses: sts } = await seedProject(ctx, {
+			workspaceId: ws,
+		});
+		const statusId = expectDefined(sts[0]).id;
+		const bug = await seedLabel(ctx, { workspaceId: ws, name: "bug" });
+		const keep = await seedLabel(ctx, { workspaceId: ws, name: "keep" });
+		const t1 = await seedTask(ctx, { projectId: project.id, statusId });
+		const t2 = await seedTask(ctx, { projectId: project.id, statusId });
+		const t3 = await seedTask(ctx, { projectId: project.id, statusId });
+		await ctx.db.insert(taskLabels).values([
+			{ taskId: t1.id, labelId: bug.id },
+			{ taskId: t2.id, labelId: bug.id },
+			{ taskId: t2.id, labelId: keep.id },
+			{ taskId: t3.id, labelId: keep.id },
+		]);
+		await deleteLabel(ctx, as(ana.id), bug.id);
+		const events = (await ctx.db.select().from(taskEvents)).map(toTaskEventDTO);
+		expect(events).toHaveLength(2);
+		expect(events.map((e) => e.taskId).sort()).toEqual([t1.id, t2.id].sort());
+		for (const e of events) {
+			expect(e.kind).toBe("label_removed");
+			expect(e.data).toEqual({ labelId: bug.id, name: "bug" });
+		}
+		expect(
+			await ctx.db.select().from(labels).where(eq(labels.id, bug.id)),
+		).toHaveLength(0);
+		expect(await ctx.db.select().from(taskLabels)).toHaveLength(2);
+	});
+});

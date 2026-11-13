@@ -238,7 +238,7 @@ async function replaceAccess(
 		);
 }
 
-async function loadStatusDTOs(
+export async function loadStatusDTOs(
 	db: DbOrTx,
 	projectId: string,
 ): Promise<StatusDTO[]> {

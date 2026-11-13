@@ -1,0 +1,336 @@
+import {
+	type CreateStatusInput,
+	CreateStatusInput as CreateStatusInputSchema,
+	generateKeyBetween,
+	MAX_STATUSES_PER_PROJECT,
+	type MoveStatusInput,
+	MoveStatusInput as MoveStatusInputSchema,
+	PulsoError,
+	type StatusCategory,
+	type StatusDTO,
+	type UpdateStatusInput,
+	UpdateStatusInput as UpdateStatusInputSchema,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import type { Action, Actor, Ctx } from "../ctx";
+import { statuses, tasks } from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
+import { recordEvents } from "./events";
+import { loadProjectFor, loadStatusDTOs } from "./projects";
+import { parseInput } from "./validate";
+
+type StatusRow = typeof statuses.$inferSelect;
+
+const statusNotFound = () =>
+	new PulsoError("not_found", "No encontramos ese estado");
+
+const isClosing = (category: StatusCategory) =>
+	category === "done" || category === "canceled";
+
+/** `completedAt` of a task that is (now) in a status of `category`. */
+export function completedAtFor(
+	category: StatusCategory,
+	current: number | null,
+	now: number,
+): number | null {
+	return isClosing(category) ? (current ?? now) : null;
+}
+
+/** Applies `completedAtFor` to every task of a status (soft-deleted ones too). */
+async function syncCompletedAt(
+	tx: DbOrTx,
+	statusId: string,
+	category: StatusCategory,
+	now: number,
+) {
+	if (isClosing(category))
+		await tx
+			.update(tasks)
+			.set({ completedAt: now })
+			.where(and(eq(tasks.statusId, statusId), isNull(tasks.completedAt)));
+	else
+		await tx
+			.update(tasks)
+			.set({ completedAt: null })
+			.where(eq(tasks.statusId, statusId));
+}
+
+/** Loads a status and checks `action` on its project; hidden ones are `not_found`. */
+async function loadStatusFor(
+	ctx: Ctx,
+	actor: Actor,
+	statusId: string,
+	action: Action,
+	db: DbOrTx,
+) {
+	const [status] = await db
+		.select()
+		.from(statuses)
+		.where(eq(statuses.id, statusId))
+		.limit(1);
+	if (!status) throw statusNotFound();
+	try {
+		const project = await loadProjectFor(
+			ctx,
+			actor,
+			status.projectId,
+			action,
+			db,
+		);
+		return { status, project };
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found")
+			throw statusNotFound();
+		throw e;
+	}
+}
+
+const normalizeName = (name: string) => name.trim().toLowerCase();
+
+async function assertNameFree(
+	db: DbOrTx,
+	projectId: string,
+	name: string,
+	exceptStatusId?: string,
+) {
+	const rows = await db
+		.select({ id: statuses.id, name: statuses.name })
+		.from(statuses)
+		.where(eq(statuses.projectId, projectId));
+	const wanted = normalizeName(name);
+	if (
+		rows.some(
+			(r) => r.id !== exceptStatusId && normalizeName(r.name) === wanted,
+		)
+	)
+		throw new PulsoError("conflict", "Ya existe un estado con ese nombre", {
+			field: "name",
+		});
+}
+
+/** Every category keeps at least one status, so new, done and canceled tasks always have a destination. */
+async function assertCategoryKeepsAnother(
+	db: DbOrTx,
+	status: StatusRow,
+): Promise<void> {
+	const others = await db
+		.select({ id: statuses.id })
+		.from(statuses)
+		.where(
+			and(
+				eq(statuses.projectId, status.projectId),
+				eq(statuses.category, status.category),
+				ne(statuses.id, status.id),
+			),
+		)
+		.limit(1);
+	if (others.length === 0)
+		throw new PulsoError(
+			"conflict",
+			"Cada categoría necesita al menos un estado",
+			{ category: status.category },
+		);
+}
+
+async function dtoOf(db: DbOrTx, projectId: string, statusId: string) {
+	const found = (await loadStatusDTOs(db, projectId)).find(
+		(s) => s.id === statusId,
+	);
+	if (!found) throw statusNotFound();
+	return found;
+}
+
+export async function listStatuses(
+	ctx: Ctx,
+	actor: Actor,
+	projectId: string,
+): Promise<StatusDTO[]> {
+	const project = await loadProjectFor(ctx, actor, projectId, "project.read");
+	return loadStatusDTOs(ctx.db, project.id);
+}
+
+export async function createStatus(
+	ctx: Ctx,
+	actor: Actor,
+	projectId: string,
+	input: CreateStatusInput,
+): Promise<StatusDTO> {
+	const data = parseInput(CreateStatusInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const project = await loadProjectFor(
+			ctx,
+			actor,
+			projectId,
+			"project.manage",
+			tx,
+		);
+		const existing = await tx
+			.select({ position: statuses.position })
+			.from(statuses)
+			.where(eq(statuses.projectId, project.id))
+			.orderBy(asc(statuses.position));
+		if (existing.length >= MAX_STATUSES_PER_PROJECT)
+			throw new PulsoError(
+				"validation",
+				`Un proyecto admite como máximo ${MAX_STATUSES_PER_PROJECT} estados`,
+				{ limit: MAX_STATUSES_PER_PROJECT },
+			);
+		await assertNameFree(tx, project.id, data.name);
+		const row = {
+			id: ctx.newId(),
+			projectId: project.id,
+			name: data.name,
+			category: data.category,
+			color: data.color,
+			position: generateKeyBetween(existing.at(-1)?.position ?? null, null),
+			createdAt: ctx.now(),
+		} satisfies typeof statuses.$inferInsert;
+		await tx.insert(statuses).values(row);
+		return {
+			id: row.id,
+			projectId: row.projectId,
+			name: row.name,
+			category: data.category,
+			color: data.color,
+			position: row.position,
+			taskCount: 0,
+		};
+	});
+}
+
+export async function updateStatus(
+	ctx: Ctx,
+	actor: Actor,
+	statusId: string,
+	input: UpdateStatusInput,
+): Promise<StatusDTO> {
+	const data = parseInput(UpdateStatusInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const { status, project } = await loadStatusFor(
+			ctx,
+			actor,
+			statusId,
+			"project.manage",
+			tx,
+		);
+		if (data.name !== undefined)
+			await assertNameFree(tx, project.id, data.name, status.id);
+		const recategorized =
+			data.category !== undefined && data.category !== status.category;
+		if (recategorized) await assertCategoryKeepsAnother(tx, status);
+		const changes: Partial<typeof statuses.$inferInsert> = {};
+		if (data.name !== undefined) changes.name = data.name;
+		if (data.color !== undefined) changes.color = data.color;
+		if (data.category !== undefined) changes.category = data.category;
+		if (Object.keys(changes).length > 0)
+			await tx.update(statuses).set(changes).where(eq(statuses.id, status.id));
+		if (recategorized && data.category !== undefined)
+			await syncCompletedAt(tx, status.id, data.category, ctx.now());
+		return dtoOf(tx, project.id, status.id);
+	});
+}
+
+export async function moveStatus(
+	ctx: Ctx,
+	actor: Actor,
+	statusId: string,
+	input: MoveStatusInput,
+): Promise<StatusDTO> {
+	const data = parseInput(MoveStatusInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const { status, project } = await loadStatusFor(
+			ctx,
+			actor,
+			statusId,
+			"project.manage",
+			tx,
+		);
+		const others = await tx
+			.select({ id: statuses.id, position: statuses.position })
+			.from(statuses)
+			.where(
+				and(eq(statuses.projectId, project.id), ne(statuses.id, status.id)),
+			)
+			.orderBy(asc(statuses.position));
+		let index = -1; // index in `others` of the status it goes after
+		if (data.afterStatusId !== null) {
+			if (data.afterStatusId === status.id)
+				return dtoOf(tx, project.id, status.id);
+			index = others.findIndex((o) => o.id === data.afterStatusId);
+			if (index < 0)
+				throw new PulsoError(
+					"validation",
+					"El estado de referencia no pertenece a este proyecto",
+					{ field: "afterStatusId" },
+				);
+		}
+		const before = index >= 0 ? (others[index]?.position ?? null) : null;
+		const after = others[index + 1]?.position ?? null;
+		await tx
+			.update(statuses)
+			.set({ position: generateKeyBetween(before, after) })
+			.where(eq(statuses.id, status.id));
+		return dtoOf(tx, project.id, status.id);
+	});
+}
+
+export async function deleteStatus(
+	ctx: Ctx,
+	actor: Actor,
+	statusId: string,
+	input: { replacementStatusId: string },
+): Promise<void> {
+	await runTx(ctx, async (tx) => {
+		const { status, project } = await loadStatusFor(
+			ctx,
+			actor,
+			statusId,
+			"project.manage",
+			tx,
+		);
+		const replacementId = input?.replacementStatusId;
+		const [replacement] =
+			typeof replacementId === "string" && replacementId !== status.id
+				? await tx
+						.select()
+						.from(statuses)
+						.where(
+							and(
+								eq(statuses.id, replacementId),
+								eq(statuses.projectId, project.id),
+							),
+						)
+						.limit(1)
+				: [];
+		if (!replacement)
+			throw new PulsoError(
+				"validation",
+				"Elige otro estado del mismo proyecto para recibir las tareas",
+				{ field: "replacementStatusId" },
+			);
+		await assertCategoryKeepsAnother(tx, status);
+		const now = ctx.now();
+		const live = await tx
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(and(eq(tasks.statusId, status.id), isNull(tasks.deletedAt)));
+		// Every task of the status moves (soft-deleted ones too: the foreign key
+		// covers them); only the live ones get a history entry.
+		await tx
+			.update(tasks)
+			.set({ statusId: replacement.id, updatedAt: now })
+			.where(eq(tasks.statusId, status.id));
+		await syncCompletedAt(
+			tx,
+			replacement.id,
+			replacement.category as StatusCategory,
+			now,
+		);
+		for (const t of live)
+			await recordEvents(ctx, tx, actor, t.id, [
+				{ kind: "status", data: { from: status.id, to: replacement.id } },
+			]);
+		await tx.delete(statuses).where(eq(statuses.id, status.id));
+	});
+}
