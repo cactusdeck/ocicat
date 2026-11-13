@@ -1,12 +1,19 @@
 import type { SetupInput } from "@cactusdeck/pulso-shared";
 import type { Ctx } from "../ctx";
-import { memberships, users, workspaces } from "../db/schema";
+import {
+	memberships,
+	teamMembers,
+	teams,
+	users,
+	workspaces,
+} from "../db/schema";
 import { setup } from "../services/instance";
 import { TEST_EPOCH } from "./harness";
 
 type NewUser = typeof users.$inferInsert;
 type NewWorkspace = typeof workspaces.$inferInsert;
 type NewMembership = typeof memberships.$inferInsert;
+type NewTeam = typeof teams.$inferInsert;
 
 /** Inserts a user directly (no service); every field can be overridden. */
 export async function seedUser(
@@ -56,6 +63,28 @@ export async function seedMembership(
 ) {
 	const row = { role: "member", createdAt: TEST_EPOCH, ...input };
 	await ctx.db.insert(memberships).values(row);
+	return row;
+}
+
+/** Inserts a team directly (no service); `memberIds` also inserts team rows. */
+export async function seedTeam(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewTeam, "workspaceId"> &
+		Partial<NewTeam> & { memberIds?: string[] },
+) {
+	const { memberIds = [], ...rest } = input;
+	const id = rest.id ?? crypto.randomUUID();
+	const row = {
+		id,
+		name: `Team ${id}`,
+		createdAt: TEST_EPOCH,
+		...rest,
+	} satisfies NewTeam;
+	await ctx.db.insert(teams).values(row);
+	if (memberIds.length > 0)
+		await ctx.db
+			.insert(teamMembers)
+			.values(memberIds.map((userId) => ({ teamId: id, userId })));
 	return row;
 }
 

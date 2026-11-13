@@ -76,8 +76,8 @@ async function teamIdsOf(db: DbOrTx, workspaceId: string, userId: string) {
 	return rows.map((r) => r.id);
 }
 
-/** Deletes the membership and the person's team rows in this workspace. */
-async function dropMember(db: DbOrTx, workspaceId: string, userId: string) {
+/** Removes the person from every team of this workspace. */
+async function dropTeamRows(db: DbOrTx, workspaceId: string, userId: string) {
 	await db
 		.delete(teamMembers)
 		.where(
@@ -92,6 +92,11 @@ async function dropMember(db: DbOrTx, workspaceId: string, userId: string) {
 				),
 			),
 		);
+}
+
+/** Deletes the membership and the person's team rows in this workspace. */
+async function dropMember(db: DbOrTx, workspaceId: string, userId: string) {
+	await dropTeamRows(db, workspaceId, userId);
 	await db
 		.delete(memberships)
 		.where(
@@ -166,6 +171,8 @@ export async function updateMember(
 			.where(
 				and(eq(memberships.workspaceId, ws.id), eq(memberships.userId, userId)),
 			);
+		// Guests cannot be in teams.
+		if (role === "guest") await dropTeamRows(tx, ws.id, userId);
 		return toMemberDTO(
 			target.user,
 			{ ...target.membership, role },

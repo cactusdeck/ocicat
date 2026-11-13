@@ -1,0 +1,228 @@
+import {
+	type CreateTeamInput,
+	CreateTeamInput as CreateTeamInputSchema,
+	PulsoError,
+	type TeamDTO,
+	type UpdateTeamInput,
+	UpdateTeamInput as UpdateTeamInputSchema,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, eq } from "drizzle-orm";
+import type { Action, Actor, Ctx } from "../ctx";
+import { memberships, teamMembers, teams } from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
+import { assertCan } from "../policy";
+import { toTeamDTO } from "./mappers";
+import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
+
+const teamNotFound = () =>
+	new PulsoError("not_found", "No encontramos ese equipo");
+
+const normalizeName = (name: string) => name.trim().toLowerCase();
+
+async function memberIdsOf(db: DbOrTx, teamId: string): Promise<string[]> {
+	const rows = await db
+		.select({ userId: teamMembers.userId })
+		.from(teamMembers)
+		.where(eq(teamMembers.teamId, teamId))
+		.orderBy(asc(teamMembers.userId));
+	return rows.map((r) => r.userId);
+}
+
+/** Throws `conflict` when another team in the workspace has the same name. */
+async function assertNameFree(
+	db: DbOrTx,
+	workspaceId: string,
+	name: string,
+	exceptTeamId?: string,
+) {
+	const rows = await db
+		.select({ id: teams.id, name: teams.name })
+		.from(teams)
+		.where(eq(teams.workspaceId, workspaceId));
+	const wanted = normalizeName(name);
+	if (
+		rows.some((r) => r.id !== exceptTeamId && normalizeName(r.name) === wanted)
+	)
+		throw new PulsoError("conflict", "Ya existe un equipo con ese nombre", {
+			field: "name",
+		});
+}
+
+/**
+ * Loads a team and checks `action` on its workspace. Unknown teams and teams in
+ * workspaces the actor cannot see are the same `not_found`.
+ */
+async function loadTeam(
+	ctx: Ctx,
+	actor: Actor,
+	teamId: string,
+	action: Action,
+	db: DbOrTx,
+) {
+	const [team] = await db
+		.select()
+		.from(teams)
+		.where(eq(teams.id, teamId))
+		.limit(1);
+	if (!team) throw teamNotFound();
+	try {
+		await assertCan(
+			ctx,
+			actor,
+			action,
+			{ type: "workspace", workspaceId: team.workspaceId },
+			db,
+		);
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found") throw teamNotFound();
+		throw e;
+	}
+	return team;
+}
+
+export async function createTeam(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	input: CreateTeamInput,
+): Promise<TeamDTO> {
+	const data = parseInput(CreateTeamInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const ws = await resolveWorkspace(tx, wsRef);
+		await assertCan(
+			ctx,
+			actor,
+			"team.manage",
+			{ type: "workspace", workspaceId: ws.id },
+			tx,
+		);
+		await assertNameFree(tx, ws.id, data.name);
+		const row = {
+			id: ctx.newId(),
+			workspaceId: ws.id,
+			name: data.name,
+			createdAt: ctx.now(),
+		};
+		await tx.insert(teams).values(row);
+		return toTeamDTO(row, []);
+	});
+}
+
+export async function listTeams(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+): Promise<TeamDTO[]> {
+	const ws = await resolveWorkspace(ctx.db, wsRef);
+	await assertCan(ctx, actor, "team.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const rows = await ctx.db
+		.select()
+		.from(teams)
+		.where(eq(teams.workspaceId, ws.id))
+		.orderBy(asc(teams.name), asc(teams.id));
+	const links = await ctx.db
+		.select({ teamId: teamMembers.teamId, userId: teamMembers.userId })
+		.from(teamMembers)
+		.innerJoin(teams, eq(teams.id, teamMembers.teamId))
+		.where(eq(teams.workspaceId, ws.id))
+		.orderBy(asc(teamMembers.userId));
+	return rows.map((t) =>
+		toTeamDTO(
+			t,
+			links.filter((l) => l.teamId === t.id).map((l) => l.userId),
+		),
+	);
+}
+
+export async function updateTeam(
+	ctx: Ctx,
+	actor: Actor,
+	teamId: string,
+	input: UpdateTeamInput,
+): Promise<TeamDTO> {
+	const data = parseInput(UpdateTeamInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const team = await loadTeam(ctx, actor, teamId, "team.manage", tx);
+		await assertNameFree(tx, team.workspaceId, data.name, team.id);
+		await tx
+			.update(teams)
+			.set({ name: data.name })
+			.where(eq(teams.id, team.id));
+		return toTeamDTO(
+			{ ...team, name: data.name },
+			await memberIdsOf(tx, team.id),
+		);
+	});
+}
+
+export async function deleteTeam(
+	ctx: Ctx,
+	actor: Actor,
+	teamId: string,
+): Promise<void> {
+	await runTx(ctx, async (tx) => {
+		const team = await loadTeam(ctx, actor, teamId, "team.manage", tx);
+		await tx.delete(teamMembers).where(eq(teamMembers.teamId, team.id));
+		await tx.delete(teams).where(eq(teams.id, team.id));
+	});
+}
+
+export async function addTeamMember(
+	ctx: Ctx,
+	actor: Actor,
+	teamId: string,
+	userId: string,
+): Promise<TeamDTO> {
+	return runTx(ctx, async (tx) => {
+		const team = await loadTeam(ctx, actor, teamId, "team.manage", tx);
+		const [membership] = await tx
+			.select({ role: memberships.role })
+			.from(memberships)
+			.where(
+				and(
+					eq(memberships.workspaceId, team.workspaceId),
+					eq(memberships.userId, userId),
+				),
+			)
+			.limit(1);
+		if (!membership)
+			throw new PulsoError(
+				"validation",
+				"Esa persona no pertenece a este espacio",
+				{ field: "userId" },
+			);
+		if (membership.role === "guest")
+			throw new PulsoError(
+				"validation",
+				"Las personas invitadas no pueden estar en equipos",
+				{ field: "userId" },
+			);
+		await tx
+			.insert(teamMembers)
+			.values({ teamId: team.id, userId })
+			.onConflictDoNothing();
+		return toTeamDTO(team, await memberIdsOf(tx, team.id));
+	});
+}
+
+export async function removeTeamMember(
+	ctx: Ctx,
+	actor: Actor,
+	teamId: string,
+	userId: string,
+): Promise<TeamDTO> {
+	return runTx(ctx, async (tx) => {
+		const team = await loadTeam(ctx, actor, teamId, "team.manage", tx);
+		await tx
+			.delete(teamMembers)
+			.where(
+				and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, userId)),
+			);
+		return toTeamDTO(team, await memberIdsOf(tx, team.id));
+	});
+}

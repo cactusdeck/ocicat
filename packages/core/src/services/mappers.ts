@@ -1,9 +1,10 @@
 import type {
 	MemberDTO,
+	TeamDTO,
 	UserDTO,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
-import type { memberships, users, workspaces } from "../db/schema";
+import type { memberships, teams, users, workspaces } from "../db/schema";
 
 export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 	return {
@@ -41,4 +42,11 @@ export function toMemberDTO(
 		teamIds,
 		joinedAt: membership.createdAt,
 	};
+}
+
+export function toTeamDTO(
+	row: typeof teams.$inferSelect,
+	memberIds: string[],
+): TeamDTO {
+	return { id: row.id, name: row.name, memberIds };
 }
