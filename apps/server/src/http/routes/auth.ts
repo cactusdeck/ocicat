@@ -28,15 +28,21 @@ import {
 	setSessionCookie,
 } from "../session";
 
-function emailOf(body: LoginInput | null): string {
-	const email: unknown = body?.email;
-	return typeof email === "string" ? normalizeEmail(email) : "";
-}
-
 export function authRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
 	const ip = (c: Parameters<typeof clientIp>[0]) =>
 		clientIp(c, config.trustProxy);
+
+	// Bounded per-email key: a hash of at most 320 characters, never the raw
+	// (attacker-sized) string. A non-string email falls into the per-IP bucket.
+	async function loginKey(body: LoginInput | null, address: string) {
+		const email: unknown = body?.email;
+		const part =
+			typeof email === "string"
+				? await ctx.sha256(normalizeEmail(email).slice(0, 320))
+				: "";
+		return `${part}|${address}`;
+	}
 
 	routes.post("/setup", async (c) => {
 		limits.setup.hit(ip(c));
@@ -51,7 +57,7 @@ export function authRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 	routes.post("/auth/login", async (c) => {
 		const body = await readJson<LoginInput>(c);
 		// Counted up front so concurrent guesses cannot slip past the limit.
-		const key = `${emailOf(body)}|${ip(c)}`;
+		const key = await loginKey(body, ip(c));
 		limits.login.hit(key);
 		const { sessionToken, user } = await login(ctx, body, {
 			userAgent: c.req.header("user-agent") ?? "",
@@ -81,6 +87,7 @@ export function authRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 
 	routes.post("/auth/password", async (c) => {
 		const actor = requireActor(c.var.actor);
+		if (actor.kind === "user") limits.passwordChange.hit(actor.userId);
 		await changePassword(ctx, actor, await readJson<ChangePasswordInput>(c));
 		return c.body(null, 204);
 	});

@@ -4,6 +4,7 @@ import type { Role, UserDTO } from "@cactusdeck/pulso-shared";
 import type { Hono } from "hono";
 import type { Config } from "../config";
 import { createApp } from "../http/app";
+import { createLimits, type Limits } from "../http/limits";
 import type { AppEnv } from "../http/session";
 import { testConfig } from "../testing";
 
@@ -137,6 +138,8 @@ export type TestApp = {
 	config: Config;
 	/** Mutable clock that drives the rate limiters. */
 	clock: { now: number };
+	/** The app's rate limiters (to observe or wrap in tests). */
+	limits: Limits;
 	client(options?: ClientOptions): TestClient;
 	/**
 	 * Adds a person to a workspace through the core services (not HTTP) and
@@ -167,7 +170,8 @@ export async function makeTestApp(
 	const ctx = await createTestCtx();
 	const config = testConfig(configOverrides);
 	const clock = { now: 1_000_000 };
-	const app = createApp({ ctx, config, now: () => clock.now });
+	const limits = createLimits(() => clock.now);
+	const app = createApp({ ctx, config, limits });
 	const client = (options?: ClientOptions) =>
 		createClient(app, config.publicUrl, options);
 	return {
@@ -175,6 +179,7 @@ export async function makeTestApp(
 		ctx,
 		config,
 		clock,
+		limits,
 		client,
 		async addMember({ workspace, inviterId, email, name, role, ip }) {
 			const inviter = { kind: "user", userId: inviterId, via: "web" } as const;

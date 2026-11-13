@@ -5,8 +5,6 @@ import { testConfig } from "../testing";
 import { createClient, makeTestApp, SETUP_BODY } from "../testing/client";
 import { createApp } from "./app";
 
-type Json = Record<string, unknown>;
-
 describe("accounts journey over HTTP", () => {
 	it("setup -> me -> invite -> accept with a new account -> list members", async () => {
 		const t = await makeTestApp();
@@ -135,12 +133,21 @@ describe("accounts journey over HTTP", () => {
 				{},
 			),
 		);
+		const finalClient = t.client({ ip: "198.51.100.3" });
 		keep(
-			await t.client({ ip: "198.51.100.3" }).post("/auth/login", {
+			await finalClient.post("/auth/login", {
 				email: SETUP_BODY.email,
 				password: SETUP_BODY.password,
 			}),
 		);
+		const sessionTokens = [
+			ana.cookies.get("pulso_session"),
+			bea.cookies.get("pulso_session"),
+			finalClient.cookies.get("pulso_session"),
+		];
+		expect(
+			sessionTokens.every((v) => typeof v === "string" && v.length > 10),
+		).toBe(true);
 
 		const all = texts.join("\n").toLowerCase();
 		for (const forbidden of [
@@ -153,11 +160,8 @@ describe("accounts journey over HTTP", () => {
 		]) {
 			expect(all).not.toContain(forbidden);
 		}
-		for (const t of texts) {
-			const parsed = t === "" ? {} : (JSON.parse(t) as Json);
-			expect(JSON.stringify(parsed)).not.toContain(
-				ana.cookies.get("pulso_session") ?? "\u0000",
-			);
+		for (const token of sessionTokens) {
+			expect(all).not.toContain((token ?? "\u0000").toLowerCase());
 		}
 	});
 });

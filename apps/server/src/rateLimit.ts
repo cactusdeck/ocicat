@@ -19,14 +19,18 @@ const SWEEP_EVERY_MS = 60_000;
 export function createRateLimiter(options: {
 	limit: number;
 	windowMs: number;
+	/** Hard cap on tracked keys (default 50,000): expired first, then oldest evicted. */
+	maxKeys?: number;
 	now?: () => number;
 }): RateLimiter {
 	const now = options.now ?? Date.now;
 	const windows = new Map<string, { start: number; count: number }>();
+	const maxKeys = options.maxKeys ?? 50_000;
 	let lastSweep = now();
 
-	function sweep(t: number): void {
-		if (t - lastSweep < Math.min(SWEEP_EVERY_MS, options.windowMs)) return;
+	function sweep(t: number, force = false): void {
+		if (!force && t - lastSweep < Math.min(SWEEP_EVERY_MS, options.windowMs))
+			return;
 		lastSweep = t;
 		for (const [k, w] of windows) {
 			if (t - w.start >= options.windowMs) windows.delete(k);
@@ -55,8 +59,20 @@ export function createRateLimiter(options: {
 				},
 			);
 		}
-		if (w) w.count += 1;
-		else windows.set(key, { start: t, count: 1 });
+		if (w) {
+			w.count += 1;
+			return;
+		}
+		if (windows.size >= maxKeys) {
+			sweep(t, true);
+			// Map order is insertion order, i.e. oldest window first.
+			while (windows.size >= maxKeys) {
+				const oldest = windows.keys().next();
+				if (oldest.done) break;
+				windows.delete(oldest.value);
+			}
+		}
+		windows.set(key, { start: t, count: 1 });
 	}
 
 	return {

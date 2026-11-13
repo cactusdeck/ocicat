@@ -71,4 +71,31 @@ describe("createRateLimiter", () => {
 			"Demasiados intentos. Vuelve a intentarlo en unos minutos.",
 		);
 	});
+
+	it("caps the number of keys: expired first, then the oldest", () => {
+		let now = 0;
+		const limiter = createRateLimiter({
+			limit: 5,
+			windowMs: 1000,
+			maxKeys: 3,
+			now: () => now,
+		});
+		limiter.hit("a");
+		now = 10;
+		limiter.hit("b");
+		now = 20;
+		limiter.hit("c");
+		now = 30;
+		limiter.hit("d"); // full, nothing expired: evicts the oldest ("a")
+		expect(limiter.size()).toBe(3);
+		for (let i = 0; i < 4; i++) limiter.hit("a"); // "a" restarted fresh
+		now = 1015; // "b" (start 10) is expired, "c"/"d"/"a" are not
+		limiter.hit("e");
+		expect(limiter.size()).toBe(3);
+		for (let i = 0; i < 100; i++) {
+			now += 1;
+			limiter.hit(`k${i}`);
+			expect(limiter.size()).toBeLessThanOrEqual(3);
+		}
+	});
 });

@@ -19,6 +19,8 @@ export type AppDeps = {
 	config: Config;
 	/** Clock for the rate limiters (tests inject one). */
 	now?: () => number;
+	/** Rate limiters; built from `now` when omitted (tests inject their own). */
+	limits?: Limits;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */
@@ -26,7 +28,10 @@ export type RouteDeps = AppDeps & { limits: Limits };
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
 	const app = new Hono<AppEnv>();
-	const routeDeps: RouteDeps = { ...deps, limits: createLimits(deps.now) };
+	const routeDeps: RouteDeps = {
+		...deps,
+		limits: deps.limits ?? createLimits(deps.now),
+	};
 
 	app.use("*", async (c, next) => {
 		await next();

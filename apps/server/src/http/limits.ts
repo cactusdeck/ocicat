@@ -10,6 +10,8 @@ export type Limits = {
 	/** Invitation preview and accept by token. */
 	invitation: RateLimiter;
 	setup: RateLimiter;
+	/** Password-change attempts per user id. */
+	passwordChange: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -21,5 +23,6 @@ export function createLimits(now?: () => number): Limits {
 		resetConfirm: make(10),
 		invitation: make(30),
 		setup: make(10),
+		passwordChange: make(5),
 	};
 }

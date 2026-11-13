@@ -8,10 +8,11 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, passwordResets, users } from "../db/schema";
 import { runTx } from "../db/tx";
-import { can } from "../policy";
+import { assertCan, can } from "../policy";
 import { revokeUserSessions } from "./auth";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
 
 const RESET_TTL_MS = 60 * 60 * 1000;
 
@@ -205,4 +206,34 @@ export async function confirmPasswordReset(
 		if (!user) throw expired();
 		await revokeUserSessions(ctx, user.id, undefined, tx);
 	});
+}
+
+/**
+ * Same as `createPasswordResetLink`, but addressed through a workspace: the
+ * workspace must be visible to the actor and the target must belong to it.
+ */
+export async function createMemberPasswordResetLink(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	userId: string,
+): Promise<{ url: string }> {
+	const ws = await resolveWorkspace(ctx.db, wsRef);
+	await assertCan(ctx, actor, "member.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const [membership] = await ctx.db
+		.select({ userId: memberships.userId })
+		.from(memberships)
+		.where(
+			and(eq(memberships.workspaceId, ws.id), eq(memberships.userId, userId)),
+		)
+		.limit(1);
+	if (!membership)
+		throw new PulsoError(
+			"not_found",
+			"Esa persona no pertenece a este espacio",
+		);
+	return createPasswordResetLink(ctx, actor, userId);
 }

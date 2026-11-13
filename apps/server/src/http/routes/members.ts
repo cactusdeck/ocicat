@@ -1,5 +1,5 @@
 import {
-	createPasswordResetLink,
+	createMemberPasswordResetLink,
 	leaveWorkspace,
 	listMembers,
 	removeMember,
@@ -48,9 +48,10 @@ export function memberRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 
 	routes.post("/workspaces/:ws/members/:userId/password-reset", async (c) => {
 		const actor = requireActor(c.var.actor);
-		const link = await createPasswordResetLink(
+		const link = await createMemberPasswordResetLink(
 			ctx,
 			actor,
+			c.req.param("ws"),
 			c.req.param("userId"),
 		);
 		return c.json(link, 201);

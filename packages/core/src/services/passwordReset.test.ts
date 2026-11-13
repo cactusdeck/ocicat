@@ -11,6 +11,7 @@ import { createTestCtx, type TestCtx } from "../testing/harness";
 import { login, resolveSession } from "./auth";
 import {
 	confirmPasswordReset,
+	createMemberPasswordResetLink,
 	createPasswordResetLink,
 	requestPasswordReset,
 } from "./passwordReset";
@@ -288,5 +289,66 @@ describe("createPasswordResetLink", () => {
 		).rejects.toMatchObject({
 			code: "validation",
 		});
+	});
+});
+
+describe("createMemberPasswordResetLink", () => {
+	const web = (id: string) =>
+		({ kind: "user", userId: id, via: "web" }) as const;
+
+	async function world() {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const other = await seedWorkspace(ctx);
+		const wsAdmin = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: wsAdmin.id,
+			role: "admin",
+		});
+		const member = await seedUser(ctx);
+		await seedMembership(ctx, { workspaceId: ws.id, userId: member.id });
+		const elsewhere = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: other.id,
+			userId: elsewhere.id,
+		});
+		return { ctx, ws, other, wsAdmin, member, elsewhere };
+	}
+
+	it("returns a link for a member of that workspace", async () => {
+		const { ctx, ws, wsAdmin, member } = await world();
+		const { url } = await createMemberPasswordResetLink(
+			ctx,
+			web(wsAdmin.id),
+			ws.slug,
+			member.id,
+		);
+		expect(url).toMatch(/^https:\/\/pulso\.test\/reset\/.+/);
+	});
+
+	it("is not_found when the target is not a member of that workspace", async () => {
+		const { ctx, ws, wsAdmin, elsewhere } = await world();
+		await expect(
+			createMemberPasswordResetLink(ctx, web(wsAdmin.id), ws.id, elsewhere.id),
+		).rejects.toMatchObject({
+			code: "not_found",
+			message: "Esa persona no pertenece a este espacio",
+		});
+	});
+
+	it("is not_found for an unknown workspace or one the actor cannot see", async () => {
+		const { ctx, other, wsAdmin, elsewhere } = await world();
+		await expect(
+			createMemberPasswordResetLink(ctx, web(wsAdmin.id), "nope", elsewhere.id),
+		).rejects.toMatchObject({ code: "not_found" });
+		await expect(
+			createMemberPasswordResetLink(
+				ctx,
+				web(wsAdmin.id),
+				other.id,
+				elsewhere.id,
+			),
+		).rejects.toMatchObject({ code: "not_found" });
 	});
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	makeTestApp,
 	SETUP_BODY,
@@ -153,6 +153,34 @@ describe("POST /auth/password", () => {
 		expect(fresh.status).toBe(200);
 	});
 
+	it("limits attempts to 5 per user in 15 minutes", async () => {
+		const t = await makeTestApp();
+		const a = await setupDone(t);
+		const wrong = {
+			currentPassword: "mal",
+			newPassword: "otra contraseña larga",
+		};
+		for (let i = 0; i < 5; i++) {
+			expect((await a.post("/auth/password", wrong)).status).toBe(422);
+		}
+		const res = await a.post<ErrorBody>("/auth/password", {
+			currentPassword: SETUP_BODY.password,
+			newPassword: "otra contraseña larga",
+		});
+		expect(res.status).toBe(429);
+		expect(res.body.error.code).toBe("rate_limited");
+		expect(res.body.error.details?.retryAfterSeconds).toBeGreaterThan(0);
+		t.clock.now += 15 * 60 * 1000 + 1;
+		expect(
+			(
+				await a.post("/auth/password", {
+					currentPassword: SETUP_BODY.password,
+					newPassword: "otra contraseña larga",
+				})
+			).status,
+		).toBe(204);
+	});
+
 	it("answers 401 without a session", async () => {
 		const t = await makeTestApp();
 		const res = await t
@@ -268,31 +296,108 @@ describe("POST /auth/login and /auth/logout", () => {
 		}
 	});
 
-	it("uses X-Forwarded-For only when trustProxy is on", async () => {
+	it("ignores X-Forwarded-For unless trustProxy is on", async () => {
 		const off = await makeTestApp();
 		await setupDone(off);
 		const bad = { email: SETUP_BODY.email, password: "mal" };
-		const spoof = (n: number) => ({ "x-forwarded-for": `10.0.0.${n}` });
 		const c = off.client({ ip: "198.51.100.7" });
-		for (let i = 0; i < 5; i++) await c.post("/auth/login", bad, spoof(i));
-		expect((await c.post("/auth/login", bad, spoof(99))).status).toBe(429);
+		for (let i = 0; i < 5; i++) {
+			await c.post("/auth/login", bad, { "x-forwarded-for": `10.0.0.${i}` });
+		}
+		expect(
+			(await c.post("/auth/login", bad, { "x-forwarded-for": "10.0.0.99" }))
+				.status,
+		).toBe(429);
+	});
 
+	it("with trustProxy, buckets by the right-most hop and ignores a spoofed left-most", async () => {
 		const on = await makeTestApp({ trustProxy: true });
 		await setupDone(on);
+		const bad = { email: SETUP_BODY.email, password: "mal" };
 		const d = on.client({ ip: "198.51.100.7" });
 		for (let i = 0; i < 5; i++) {
 			await d.post("/auth/login", bad, {
-				"x-forwarded-for": "10.0.0.1, 1.1.1.1",
+				"x-forwarded-for": `10.0.0.${i}, 203.0.113.50`,
+			});
+		}
+		// A new spoofed left-most value does not escape the bucket...
+		expect(
+			(
+				await d.post("/auth/login", bad, {
+					"x-forwarded-for": "10.9.9.9, 203.0.113.50",
+				})
+			).status,
+		).toBe(429);
+		// ...while a different real client (right-most) has its own.
+		expect(
+			(
+				await d.post("/auth/login", bad, {
+					"x-forwarded-for": "10.0.0.1, 203.0.113.51",
+				})
+			).status,
+		).toBe(401);
+	});
+
+	it("with trustProxy, a garbage right-most value falls back to the socket address", async () => {
+		const on = await makeTestApp({ trustProxy: true });
+		await setupDone(on);
+		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const d = on.client({ ip: "198.51.100.7" });
+		for (let i = 0; i < 5; i++) {
+			await d.post("/auth/login", bad, {
+				"x-forwarded-for": `${"x".repeat(50 + i)}`,
 			});
 		}
 		expect(
-			(await d.post("/auth/login", bad, { "x-forwarded-for": "10.0.0.1" }))
+			(await d.post("/auth/login", bad, { "x-forwarded-for": "not-an-ip" }))
 				.status,
 		).toBe(429);
+		expect((await d.post("/auth/login", bad)).status).toBe(429);
+	});
+
+	it("shares one bucket across a whole IPv6 /64", async () => {
+		const on = await makeTestApp({ trustProxy: true });
+		await setupDone(on);
+		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const d = on.client();
+		for (let i = 0; i < 5; i++) {
+			await d.post("/auth/login", bad, {
+				"x-forwarded-for": `2001:db8:1:2::${i + 1}`,
+			});
+		}
 		expect(
-			(await d.post("/auth/login", bad, { "x-forwarded-for": "10.0.0.2" }))
-				.status,
+			(
+				await d.post("/auth/login", bad, {
+					"x-forwarded-for": "2001:db8:1:2:ffff:ffff:ffff:ffff",
+				})
+			).status,
+		).toBe(429);
+		expect(
+			(
+				await d.post("/auth/login", bad, {
+					"x-forwarded-for": "2001:db8:1:3::1",
+				})
+			).status,
 		).toBe(401);
+	});
+
+	it("does not build a giant limiter key from a giant email", async () => {
+		const t = await makeTestApp();
+		await setupDone(t);
+		const keys: string[] = [];
+		const original = t.limits.login.hit;
+		t.limits.login.hit = (key: string) => {
+			keys.push(key);
+			original(key);
+		};
+		await t.client().post("/auth/login", {
+			email: `${"a".repeat(90_000)}@example.com`,
+			password: "mal",
+		});
+		await t.client().post("/auth/login", { email: 42, password: "mal" });
+		await t.client().post("/auth/login", "null");
+		expect(keys).toHaveLength(3);
+		for (const key of keys) expect(key.length).toBeLessThan(200);
 	});
 
 	it("logout answers 204, clears the cookie and ends the session", async () => {
@@ -302,8 +407,12 @@ describe("POST /auth/login and /auth/logout", () => {
 		const res = await c.post("/auth/logout", {});
 		expect(res.status).toBe(204);
 		const cookie = res.res.headers.get("set-cookie") ?? "";
+		expect(cookie).toContain("pulso_session=;");
 		expect(cookie).toContain("Max-Age=0");
 		expect(cookie).toContain("HttpOnly");
+		expect(cookie).toContain("SameSite=Lax");
+		expect(cookie).toContain("Path=/");
+		expect(cookie).toContain("Secure");
 		const replay = await t
 			.client()
 			.get("/auth/me", { cookie: `pulso_session=${token}` });
@@ -329,8 +438,7 @@ describe("password reset by email", () => {
 		});
 		expect(known.status).toBe(204);
 		expect(unknown.status).toBe(204);
-		await new Promise((r) => setTimeout(r, 20));
-		expect(t.ctx.sent).toHaveLength(1);
+		await vi.waitFor(() => expect(t.ctx.sent).toHaveLength(1));
 	});
 
 	it("rejects an invalid email with 422", async () => {
@@ -369,7 +477,7 @@ describe("password reset by email", () => {
 		await setupDone(t);
 		const c = t.client();
 		await c.post("/auth/password-reset/request", { email: SETUP_BODY.email });
-		await new Promise((r) => setTimeout(r, 20));
+		await vi.waitFor(() => expect(t.ctx.sent).toHaveLength(1));
 		const token = /\/reset\/([\w-]+)/.exec(t.ctx.sent[0]?.text ?? "")?.[1];
 		expect(token).toBeTruthy();
 		const res = await c.post("/auth/password-reset/confirm", {

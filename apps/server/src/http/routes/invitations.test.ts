@@ -216,3 +216,31 @@ describe("invitations by token", () => {
 		).toBe(410);
 	});
 });
+
+describe("admin of another workspace", () => {
+	it("gets 404 on list and revoke of this workspace's invitations", async () => {
+		const { t, ana, ws } = await boot();
+		const created = await ana.post<Created>(
+			`/workspaces/${ws.slug}/invitations`,
+			{
+				role: "member",
+			},
+		);
+		const me = await ana.get<{ user: { id: string } }>("/auth/me");
+		await ana.post("/workspaces", { name: "Otro Espacio" });
+		const other = await t.addMember({
+			workspace: "otro-espacio",
+			inviterId: me.body.user.id,
+			email: "otra@example.com",
+			role: "admin",
+		});
+		const list = await other.client.get<ErrorBody>(
+			`/workspaces/${ws.slug}/invitations`,
+		);
+		expect(list.status).toBe(404);
+		const revoke = await other.client.delete<ErrorBody>(
+			`/invitations/${created.body.invitation.id}`,
+		);
+		expect(revoke.status).toBe(404);
+	});
+});

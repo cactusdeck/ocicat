@@ -140,6 +140,24 @@ describe("POST /workspaces/:ws/members/:userId/password-reset", () => {
 		expect(res.body.url).toMatch(/^https:\/\/pulso\.test\/reset\//);
 	});
 
+	it("answers 404 for an unknown workspace and for a target outside that workspace", async () => {
+		const { ana, beaId } = await boot();
+		const unknown = await ana.post(
+			`/workspaces/no-existe/members/${beaId}/password-reset`,
+			{},
+		);
+		expect(unknown.status).toBe(404);
+		await ana.post("/workspaces", { name: "Otro Espacio" });
+		const outside = await ana.post<ErrorBody>(
+			`/workspaces/otro-espacio/members/${beaId}/password-reset`,
+			{},
+		);
+		expect(outside.status).toBe(404);
+		expect(outside.body.error.message).toBe(
+			"Esa persona no pertenece a este espacio",
+		);
+	});
+
 	it("answers 401 without a session and 403 for a non-admin", async () => {
 		const { t, bea, ws, adminId } = await boot();
 		const path = `/workspaces/${ws.slug}/members/${adminId}/password-reset`;
