@@ -17,6 +17,7 @@ export function WorkspaceSwitcher() {
 				<button
 					type="button"
 					className={styles.switcher}
+					title={name}
 					aria-label={t("shell.workspace.switch", { name })}
 				>
 					<Avatar name={name} size="md" />

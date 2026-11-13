@@ -1,10 +1,20 @@
-import { Suspense, useEffect, useMemo, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+	Link,
+	NavLink,
+	Outlet,
+	useLocation,
+	useMatch,
+	useNavigate,
+} from "react-router";
 import { useMe } from "../../api/queries";
 import { useT } from "../../i18n";
+import {
+	readLastWorkspace,
+	writeLastWorkspace,
+} from "../../storage/lastWorkspace";
 import { Button, Spinner, Wordmark } from "../../ui";
 import { HomeIcon, MenuIcon, SettingsIcon } from "../../ui/icons";
-import { readLastWorkspace, writeLastWorkspace } from "./lastWorkspace";
 import NotFound from "./NotFound";
 import styles from "./Shell.module.css";
 import { ShellContext, type ShellValue } from "./ShellContext";
@@ -16,7 +26,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 export default function Shell() {
 	const t = useT();
 	const me = useMe();
-	const { pathname } = useLocation();
+	const { pathname, search } = useLocation();
 	const match = useMatch("/w/:ws/*");
 	const [open, setOpen] = useState(false);
 	const user = me.data?.user;
@@ -24,11 +34,34 @@ export default function Shell() {
 
 	const requested = match?.params.ws;
 	const workspaces = me.data?.workspaces ?? [];
-	const found = requested
+	const byAddress = requested
 		? workspaces.find((w) => w.workspace.slug === requested)
 		: (workspaces.find((w) => w.workspace.slug === readLastWorkspace()) ??
 			workspaces[0]);
+
+	// If the workspace we were looking at is still there under another address, it was renamed
+	// (here or elsewhere): keep showing it while the address in the URL catches up.
+	const lastSeen = useRef<string | null>(null);
+	if (byAddress) lastSeen.current = byAddress.workspace.id;
+	const renamed =
+		requested && !byAddress
+			? workspaces.find((w) => w.workspace.id === lastSeen.current)
+			: undefined;
+	const found = byAddress ?? renamed;
 	const missing = Boolean(requested) && !found;
+	const navigate = useNavigate();
+	const renamedTo = renamed?.workspace.slug;
+	useEffect(() => {
+		if (renamedTo && requested) {
+			navigate(
+				{
+					pathname: pathname.replace(`/w/${requested}`, `/w/${renamedTo}`),
+					search,
+				},
+				{ replace: true },
+			);
+		}
+	}, [renamedTo, requested, pathname, search, navigate]);
 
 	const slug = found?.workspace.slug;
 	useEffect(() => {
@@ -38,9 +71,27 @@ export default function Shell() {
 	// The drawer (small screens) closes when you go somewhere.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: closing on every navigation is the point
 	useEffect(() => setOpen(false), [pathname]);
+	const menuButton = useRef<HTMLButtonElement>(null);
+	const sidebar = useRef<HTMLElement>(null);
+	/** Closing by choice (Escape, backdrop, the button) hands focus back to the button that opened it. */
+	const closeDrawer = () => {
+		setOpen(false);
+		menuButton.current?.focus();
+	};
+	// Opening moves focus into the drawer, so keyboard users land on it, not behind it.
+	useEffect(() => {
+		if (open) {
+			sidebar.current?.querySelector<HTMLElement>("button, a[href]")?.focus();
+		}
+	}, [open]);
 	useEffect(() => {
 		if (!open) return;
-		const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				setOpen(false);
+				menuButton.current?.focus();
+			}
+		};
 		document.addEventListener("keydown", onKey);
 		return () => document.removeEventListener("keydown", onKey);
 	}, [open]);
@@ -58,7 +109,6 @@ export default function Shell() {
 		[me.data, found],
 	);
 	if (!value) return null;
-
 	const base = value.workspace ? `/w/${value.workspace.slug}` : null;
 	const settingsHome = base
 		? `${base}/settings/${value.isAdmin ? "workspace" : "members"}`
@@ -74,11 +124,12 @@ export default function Shell() {
 				</a>
 				<header className={styles.topbar}>
 					<Button
+						ref={menuButton}
 						variant="ghost"
 						aria-label={t("shell.menu")}
 						aria-expanded={open}
 						aria-controls="sidebar"
-						onClick={() => setOpen((v) => !v)}
+						onClick={() => (open ? closeDrawer() : setOpen(true))}
 					>
 						<MenuIcon size={18} />
 					</Button>
@@ -87,16 +138,21 @@ export default function Shell() {
 				<div
 					className={styles.backdrop}
 					aria-hidden="true"
-					onClick={() => setOpen(false)}
+					onClick={closeDrawer}
 				/>
-				<aside id="sidebar" className={styles.sidebar}>
+				<aside id="sidebar" ref={sidebar} className={styles.sidebar}>
 					<div className={styles.brand}>
 						<Wordmark size={18} />
 					</div>
 					<WorkspaceSwitcher />
 					<nav aria-label={t("shell.nav.label")} className={styles.nav}>
 						{base ? (
-							<NavLink to={base} end className={styles.link}>
+							<NavLink
+								to={base}
+								end
+								className={styles.link}
+								title={t("shell.nav.home")}
+							>
 								<HomeIcon />
 								<span className={styles.label}>{t("shell.nav.home")}</span>
 							</NavLink>
@@ -104,6 +160,7 @@ export default function Shell() {
 						<Link
 							to={settingsHome}
 							className={styles.link}
+							title={t("shell.nav.settings")}
 							aria-current={onSettings ? "page" : undefined}
 						>
 							<SettingsIcon />

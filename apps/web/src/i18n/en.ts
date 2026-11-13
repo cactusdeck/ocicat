@@ -243,6 +243,7 @@ const en: Record<keyof typeof es, string> = {
 	"teams.deleted": "The team {name} was deleted",
 	"invitations.revoked": "The invitation to {name} was revoked",
 	"invitations.noTeams": "No teams",
+	"workspace.slugPlaceholder": "your-workspace",
 };
 
 export default en;

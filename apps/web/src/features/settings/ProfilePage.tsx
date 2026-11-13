@@ -166,6 +166,7 @@ const PASSWORD_FIELDS = ["currentPassword", "newPassword", "confirm"] as const;
 function PasswordSection() {
 	const t = useT();
 	const toast = useToast();
+	const { me } = useShell();
 	const change = useChangePassword();
 	const form = useFormErrors(PASSWORD_FIELDS);
 	const [current, setCurrent] = useState("");
@@ -211,6 +212,17 @@ function PasswordSection() {
 				onSubmit={onSubmit}
 				noValidate
 			>
+				{/* Tells password managers whose password this is; not for people. */}
+				<input
+					type="text"
+					name="username"
+					autoComplete="username"
+					value={me.user.email ?? ""}
+					readOnly
+					tabIndex={-1}
+					aria-hidden="true"
+					className={styles.srOnly}
+				/>
 				<FormError message={form.formError} />
 				<Field
 					label={t("profile.currentPassword")}

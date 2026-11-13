@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router";
 import { fetchMe, queryKeys } from "../../api/queries";
 import { useT } from "../../i18n";
+import { readLastWorkspace } from "../../storage/lastWorkspace";
 import { Spinner } from "../../ui";
 import { EmptyState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
-import { readLastWorkspace } from "./lastWorkspace";
 import styles from "./Shell.module.css";
 
 /** `/`: the workspace you were in last, else the first one. */

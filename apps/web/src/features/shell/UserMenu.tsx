@@ -5,6 +5,7 @@ import { useTheme } from "../../app/theme";
 import { type Locale, useLocale, useT } from "../../i18n";
 import { Avatar, Menu, useToast } from "../../ui";
 import { SelectorIcon } from "../../ui/icons";
+import { describeError } from "../common/validation";
 import styles from "./Shell.module.css";
 import { useShell } from "./ShellContext";
 
@@ -35,6 +36,7 @@ export function UserMenu() {
 				<button
 					type="button"
 					className={styles.switcher}
+					title={me.user.name}
 					aria-label={t("shell.user.menu", { name: me.user.name })}
 				>
 					<Avatar name={me.user.name} size="md" src={me.user.avatarUrl} />
@@ -79,14 +81,20 @@ export function UserMenu() {
 				{
 					id: "logout",
 					label: t("shell.user.logout"),
-					onSelect: () => {
-						logout.mutate(undefined, {
-							onSettled: () => {
-								navigate("/login", { replace: true });
-								// After the route changed, so nothing that is still mounted refetches.
-								setTimeout(() => queryClient.clear(), 0);
-							},
-						});
+					onSelect: async () => {
+						try {
+							await logout.mutateAsync();
+						} catch (error) {
+							// Still signed in: say so, and leave everything as it was.
+							toast.show({
+								title: describeError(error).form ?? t("errors.generic"),
+								tone: "error",
+							});
+							return;
+						}
+						navigate("/login", { replace: true });
+						// After the route changed, so nothing that is still mounted refetches.
+						setTimeout(() => queryClient.clear(), 0);
 					},
 				},
 			]}

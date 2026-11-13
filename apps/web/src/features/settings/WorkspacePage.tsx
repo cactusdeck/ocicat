@@ -79,7 +79,7 @@ function WorkspaceForm() {
 				<Field
 					label={t("workspace.slug")}
 					hint={t("workspace.slugHint", {
-						path: `${window.location.host}/w/${slug || "…"}`,
+						path: `${window.location.host}/w/${slug || t("workspace.slugPlaceholder")}`,
 					})}
 					error={form.fieldErrors.slug}
 					required

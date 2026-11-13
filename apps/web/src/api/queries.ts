@@ -24,6 +24,10 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import {
+	readLastWorkspace,
+	writeLastWorkspace,
+} from "../storage/lastWorkspace";
 import { ApiError, api } from "./client";
 
 export const queryKeys = {
@@ -58,6 +62,18 @@ async function checked<T>(
 	}
 	return data;
 }
+
+const fail = (what: string): never => {
+	throw new Error(`Unexpected ${what} response`);
+};
+/** `{ user, workspace }`, as setup and accepting an invitation answer. */
+const userAndWorkspace = (s: Shared): Schema => ({
+	parse(value) {
+		const v = value as { user?: unknown; workspace?: unknown };
+		s.UserDTO.parse(v.user);
+		s.WorkspaceDTO.parse(v.workspace);
+	},
+});
 
 const get = <T>(path: string, signal: AbortSignal) =>
 	api<T>("GET", path, undefined, { signal });
@@ -141,6 +157,17 @@ export function useInvitationPreview(token: string) {
 /** Auth mutations set `meta.public` so a 401 on them is a wrong password, not an expired session. */
 const PUBLIC = { public: true } as const;
 
+/**
+ * A different person must never see the previous person's cached lists: drop everything
+ * except what is not about anyone (the instance) and the invitation being read right now.
+ */
+export function clearUserCaches(qc: QueryClient) {
+	qc.removeQueries({
+		predicate: (q) =>
+			q.queryKey[0] !== "instance" && q.queryKey[0] !== "invitation",
+	});
+}
+
 /** Reads the session fresh into the cache (so the next screen never flashes a skeleton). */
 async function loadMe(qc: QueryClient) {
 	await qc.fetchQuery({
@@ -154,9 +181,17 @@ export function useSetup() {
 	const qc = useQueryClient();
 	return useMutation({
 		meta: PUBLIC,
-		mutationFn: (input: SetupInput) =>
-			api<{ user: UserDTO; workspace: WorkspaceDTO }>("POST", "/setup", input),
+		mutationFn: async (input: SetupInput) =>
+			checked(
+				await api<{ user: UserDTO; workspace: WorkspaceDTO }>(
+					"POST",
+					"/setup",
+					input,
+				),
+				userAndWorkspace,
+			),
 		onSuccess: async () => {
+			clearUserCaches(qc);
 			await qc.invalidateQueries({ queryKey: queryKeys.instance });
 			await loadMe(qc);
 		},
@@ -167,9 +202,15 @@ export function useLogin() {
 	const qc = useQueryClient();
 	return useMutation({
 		meta: PUBLIC,
-		mutationFn: (input: LoginInput) =>
-			api<UserDTO>("POST", "/auth/login", input),
-		onSuccess: () => loadMe(qc),
+		mutationFn: async (input: LoginInput) =>
+			checked(
+				await api<UserDTO>("POST", "/auth/login", input),
+				(s) => s.UserDTO,
+			),
+		onSuccess: async () => {
+			clearUserCaches(qc);
+			await loadMe(qc);
+		},
 	});
 }
 
@@ -200,21 +241,27 @@ export function useAcceptInvitation(token: string) {
 	const qc = useQueryClient();
 	return useMutation({
 		meta: PUBLIC,
-		mutationFn: (input: AcceptInvitationInput) =>
-			api<{ user: UserDTO; workspace: WorkspaceDTO }>(
-				"POST",
-				`/invitations/by-token/${encodeURIComponent(token)}/accept`,
-				input,
+		mutationFn: async (input: AcceptInvitationInput) =>
+			checked(
+				await api<{ user: UserDTO; workspace: WorkspaceDTO }>(
+					"POST",
+					`/invitations/by-token/${encodeURIComponent(token)}/accept`,
+					input,
+				),
+				userAndWorkspace,
 			),
-		onSuccess: () => loadMe(qc),
+		onSuccess: async () => {
+			clearUserCaches(qc);
+			await loadMe(qc);
+		},
 	});
 }
 
 export function useUpdateProfile() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (input: UpdateProfileInput) =>
-			api<UserDTO>("PATCH", "/auth/me", input),
+		mutationFn: async (input: UpdateProfileInput) =>
+			checked(await api<UserDTO>("PATCH", "/auth/me", input), (s) => s.UserDTO),
 		onSuccess: () =>
 			Promise.all([
 				qc.invalidateQueries({ queryKey: queryKeys.me }),
@@ -233,19 +280,43 @@ export function useChangePassword() {
 export function useUpdateWorkspace(ws: string) {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (input: UpdateWorkspaceInput) =>
-			api<WorkspaceDTO>("PATCH", `/workspaces/${ws}`, input),
-		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.me }),
+		mutationFn: async (input: UpdateWorkspaceInput) =>
+			checked(
+				await api<WorkspaceDTO>("PATCH", `/workspaces/${ws}`, input),
+				(s) => s.WorkspaceDTO,
+			),
+		// The answer is the truth: write it into `me` (no refetch, so the address in the URL and the
+		// one in the session never disagree for a moment) and keep "last workspace" pointing at it.
+		onSuccess: (saved) => {
+			const before = qc
+				.getQueryData<MeDTO>(queryKeys.me)
+				?.workspaces.find((w) => w.workspace.id === saved.id)?.workspace.slug;
+			qc.setQueryData<MeDTO>(queryKeys.me, (me) =>
+				me
+					? {
+							...me,
+							workspaces: me.workspaces.map((w) =>
+								w.workspace.id === saved.id ? { ...w, workspace: saved } : w,
+							),
+						}
+					: me,
+			);
+			if (before && readLastWorkspace() === before)
+				writeLastWorkspace(saved.slug);
+		},
 	});
 }
 
 export function useUpdateMemberRole(ws: string) {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (v: { userId: string; role: Role }) =>
-			api<MemberDTO>("PATCH", `/workspaces/${ws}/members/${v.userId}`, {
-				role: v.role,
-			}),
+		mutationFn: async (v: { userId: string; role: Role }) =>
+			checked(
+				await api<MemberDTO>("PATCH", `/workspaces/${ws}/members/${v.userId}`, {
+					role: v.role,
+				}),
+				(s) => s.MemberDTO,
+			),
 		onSuccess: () =>
 			Promise.all([
 				qc.invalidateQueries({ queryKey: queryKeys.members(ws) }),
@@ -281,10 +352,18 @@ export function useLeaveWorkspace(ws: string) {
 
 export function useCreateMemberResetLink(ws: string) {
 	return useMutation({
-		mutationFn: (userId: string) =>
-			api<{ url: string }>(
-				"POST",
-				`/workspaces/${ws}/members/${userId}/password-reset`,
+		mutationFn: async (userId: string) =>
+			checked(
+				await api<{ url: string }>(
+					"POST",
+					`/workspaces/${ws}/members/${userId}/password-reset`,
+				),
+				() => ({
+					parse: (v) => {
+						if (typeof (v as { url?: unknown }).url !== "string")
+							fail("password-reset");
+					},
+				}),
 			),
 	});
 }
@@ -303,8 +382,11 @@ function useInvalidateTeams(ws: string) {
 export function useCreateTeam(ws: string) {
 	const done = useInvalidateTeams(ws);
 	return useMutation({
-		mutationFn: (name: string) =>
-			api<TeamDTO>("POST", `/workspaces/${ws}/teams`, { name }),
+		mutationFn: async (name: string) =>
+			checked(
+				await api<TeamDTO>("POST", `/workspaces/${ws}/teams`, { name }),
+				(s) => s.TeamDTO,
+			),
 		onSuccess: done,
 	});
 }
@@ -342,11 +424,26 @@ export function useSetTeamMember(ws: string) {
 export function useCreateInvitation(ws: string) {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (input: CreateInvitationInput) =>
-			api<{ invitation: InvitationDTO; url: string; emailed: boolean }>(
-				"POST",
-				`/workspaces/${ws}/invitations`,
-				input,
+		mutationFn: async (input: CreateInvitationInput) =>
+			checked(
+				await api<{ invitation: InvitationDTO; url: string; emailed: boolean }>(
+					"POST",
+					`/workspaces/${ws}/invitations`,
+					input,
+				),
+				(s) => ({
+					parse: (value) => {
+						const v = value as {
+							invitation?: unknown;
+							url?: unknown;
+							emailed?: unknown;
+						};
+						s.InvitationDTO.parse(v.invitation);
+						if (typeof v.url !== "string" || typeof v.emailed !== "boolean") {
+							fail("invitation");
+						}
+					},
+				}),
 			),
 		onSuccess: () =>
 			qc.invalidateQueries({ queryKey: queryKeys.invitations(ws) }),

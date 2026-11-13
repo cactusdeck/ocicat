@@ -245,6 +245,7 @@ const es = {
 	"teams.deleted": "Se eliminó el equipo {name}",
 	"invitations.revoked": "Se revocó la invitación a {name}",
 	"invitations.noTeams": "Sin equipos",
+	"workspace.slugPlaceholder": "tu-espacio",
 } as const;
 
 export type MessageKey = keyof typeof es;
