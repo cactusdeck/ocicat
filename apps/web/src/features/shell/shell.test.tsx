@@ -1,0 +1,91 @@
+import { screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { expectNoA11yViolations, renderApp } from "../../testing/render";
+
+describe("shell", () => {
+	it("has landmarks, one h1 and marks the current page", async () => {
+		await renderApp("/w/acme");
+		await screen.findByRole("heading", { level: 1, name: "Acme" });
+		expect(
+			screen.getByRole("navigation", { name: "Principal" }),
+		).toBeInTheDocument();
+		expect(screen.getByRole("main")).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Inicio" })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+		expect(screen.getByText("Aún no hay proyectos")).toBeInTheDocument();
+		expect(document.title).toBe("Inicio · Acme · Pulso");
+		await expectNoA11yViolations();
+	});
+
+	it("titles settings pages '<Page> · <Workspace> · Pulso'", async () => {
+		await renderApp("/w/acme/settings/teams");
+		await screen.findByRole("heading", { level: 2, name: "Equipos" });
+		expect(document.title).toBe("Equipos · Acme · Pulso");
+	});
+
+	it("changes the language from the menu without reloading, title included", async () => {
+		const { user, db } = await renderApp("/w/acme/settings/members");
+		await screen.findByRole("heading", { level: 2, name: "Miembros" });
+		expect(document.title).toBe("Miembros · Acme · Pulso");
+		await user.click(screen.getByRole("button", { name: "Menú de Ana Pérez" }));
+		await user.click(
+			await screen.findByRole("menuitemcheckbox", { name: "English" }),
+		);
+		await waitFor(() => expect(document.title).toBe("Members · Acme · Pulso"));
+		expect(document.documentElement.lang).toBe("en");
+		await waitFor(() =>
+			expect(db.calls.at(-1)).toMatchObject({
+				path: "/auth/me",
+				body: { locale: "en" },
+			}),
+		);
+	});
+
+	it("switches the theme from the menu", async () => {
+		const { user } = await renderApp("/w/acme");
+		await user.click(
+			await screen.findByRole("button", { name: "Menú de Ana Pérez" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitemcheckbox", { name: "Oscuro" }),
+		);
+		expect(document.documentElement.dataset.theme).toBe("dark");
+	});
+
+	it("signs out and lands on the login", async () => {
+		const { user, path, db } = await renderApp("/w/acme");
+		await user.click(
+			await screen.findByRole("button", { name: "Menú de Ana Pérez" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Cerrar sesión" }),
+		);
+		await screen.findByRole("heading", { name: "Inicia sesión" });
+		expect(path()).toBe("/login");
+		expect(db.session).toBeNull();
+	});
+
+	it("goes to the profile from the menu", async () => {
+		const { user, path } = await renderApp("/w/acme");
+		await user.click(
+			await screen.findByRole("button", { name: "Menú de Ana Pérez" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Perfil" }));
+		await waitFor(() => expect(path()).toBe("/settings/profile"));
+	});
+
+	it("sends a session that ended mid-use to the login with next", async () => {
+		const { db, user, path } = await renderApp("/w/acme/settings/members");
+		await screen.findByText("Beto Ruiz");
+		db.session = null;
+		await user.click(
+			screen.getByRole("combobox", { name: "Rol de Beto Ruiz" }),
+		);
+		await user.click(await screen.findByRole("option", { name: "Invitado" }));
+		await screen.findByRole("heading", { name: "Inicia sesión" });
+		expect(path()).toBe("/login?next=%2Fw%2Facme%2Fsettings%2Fmembers");
+	});
+});

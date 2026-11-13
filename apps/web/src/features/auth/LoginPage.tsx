@@ -33,7 +33,7 @@ export default function LoginPage() {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 
-	if (me.data) return <Navigate to={next ?? "/"} replace />;
+	if (me.isSuccess) return <Navigate to={next ?? "/"} replace />;
 
 	// A provider sign-in that failed lands here with ?error=<code>.
 	const providerError = errorCode

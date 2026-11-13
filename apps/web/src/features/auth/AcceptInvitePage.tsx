@@ -76,7 +76,7 @@ export default function AcceptInvitePage() {
 	}
 
 	const invitation = preview.data;
-	const signedIn = Boolean(me.data);
+	const signedIn = me.isSuccess;
 	return (
 		<AuthLayout
 			title={t("auth.invite.title", { workspace: invitation.workspaceName })}
