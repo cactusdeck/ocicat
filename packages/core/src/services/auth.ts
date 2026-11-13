@@ -1,0 +1,164 @@
+import {
+	type LoginInput,
+	LoginInput as LoginInputSchema,
+	type MeDTO,
+	normalizeEmail,
+	PulsoError,
+	type Role,
+	type UserDTO,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, eq, ne } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import { memberships, sessions, users, workspaces } from "../db/schema";
+import type { DbOrTx } from "../db/types";
+import { toUserDTO, toWorkspaceDTO } from "./mappers";
+import { parseInput } from "./validate";
+
+const DAY = 24 * 60 * 60 * 1000;
+export const SESSION_TTL_MS = 30 * DAY;
+const SESSION_EXTEND_BELOW_MS = 15 * DAY;
+const LAST_SEEN_GRANULARITY_MS = 60 * 1000;
+
+const badCredentials = () =>
+	new PulsoError("unauthenticated", "Correo o contraseña incorrectos");
+
+/** Creates a session row and returns the raw token (only its hash is stored). */
+export async function createSession(
+	ctx: Ctx,
+	db: DbOrTx,
+	userId: string,
+	userAgent?: string,
+): Promise<string> {
+	const token = ctx.randomToken();
+	const now = ctx.now();
+	await db.insert(sessions).values({
+		id: ctx.newId(),
+		tokenHash: await ctx.sha256(token),
+		userId,
+		createdAt: now,
+		expiresAt: now + SESSION_TTL_MS,
+		lastSeenAt: now,
+		userAgent: userAgent ?? null,
+	});
+	return token;
+}
+
+// A real hash from the configured hasher, so verification costs the same
+// whether or not the account exists. Computed once per context.
+const dummyHashes = new WeakMap<Ctx, Promise<string>>();
+function dummyHash(ctx: Ctx): Promise<string> {
+	let p = dummyHashes.get(ctx);
+	if (!p) {
+		p = ctx.hasher.hash(ctx.randomToken());
+		dummyHashes.set(ctx, p);
+	}
+	return p;
+}
+
+export async function login(
+	ctx: Ctx,
+	input: LoginInput,
+	meta: { userAgent?: string } = {},
+): Promise<{ user: UserDTO; sessionToken: string }> {
+	const { email, password } = parseInput(LoginInputSchema, input);
+	const [row] = await ctx.db
+		.select()
+		.from(users)
+		.where(eq(users.email, normalizeEmail(email)))
+		.limit(1);
+
+	const eligible =
+		row && row.kind === "person" && row.passwordHash && row.disabledAt === null;
+	const stored = eligible ? row.passwordHash : await dummyHash(ctx);
+	const ok = await ctx.hasher.verify(password, stored as string);
+	if (!eligible || !ok) throw badCredentials();
+
+	const sessionToken = await createSession(ctx, ctx.db, row.id, meta.userAgent);
+	return { user: toUserDTO(row), sessionToken };
+}
+
+export async function resolveSession(
+	ctx: Ctx,
+	token: string,
+): Promise<{ actor: Actor; user: UserDTO } | null> {
+	if (!token) return null;
+	const tokenHash = await ctx.sha256(token);
+	const [found] = await ctx.db
+		.select({ session: sessions, user: users })
+		.from(sessions)
+		.innerJoin(users, eq(users.id, sessions.userId))
+		.where(eq(sessions.tokenHash, tokenHash))
+		.limit(1);
+	if (!found) return null;
+
+	const { session, user } = found;
+	const now = ctx.now();
+	if (session.expiresAt <= now) return null;
+	if (user.disabledAt !== null) return null;
+
+	const patch: Partial<typeof sessions.$inferInsert> = {};
+	if (now - session.lastSeenAt >= LAST_SEEN_GRANULARITY_MS)
+		patch.lastSeenAt = now;
+	if (session.expiresAt - now < SESSION_EXTEND_BELOW_MS)
+		patch.expiresAt = now + SESSION_TTL_MS;
+	if (Object.keys(patch).length > 0) {
+		await ctx.db.update(sessions).set(patch).where(eq(sessions.id, session.id));
+	}
+
+	return {
+		actor: {
+			kind: "user",
+			userId: user.id,
+			via: "web",
+			sessionId: session.id,
+		},
+		user: toUserDTO(user),
+	};
+}
+
+export async function logout(ctx: Ctx, actor: Actor): Promise<void> {
+	if (actor.kind !== "user" || !actor.sessionId) return;
+	await ctx.db.delete(sessions).where(eq(sessions.id, actor.sessionId));
+}
+
+/** Closes every session of `userId`, except `exceptSessionId` when given. */
+export async function revokeUserSessions(
+	ctx: Ctx,
+	userId: string,
+	exceptSessionId?: string,
+	db: DbOrTx = ctx.db,
+): Promise<void> {
+	await db
+		.delete(sessions)
+		.where(
+			exceptSessionId
+				? and(eq(sessions.userId, userId), ne(sessions.id, exceptSessionId))
+				: eq(sessions.userId, userId),
+		);
+}
+
+export async function getMe(ctx: Ctx, actor: Actor): Promise<MeDTO> {
+	if (actor.kind !== "user")
+		throw new PulsoError("unauthenticated", "Inicia sesión para continuar");
+	const [user] = await ctx.db
+		.select()
+		.from(users)
+		.where(eq(users.id, actor.userId))
+		.limit(1);
+	if (!user || user.disabledAt !== null)
+		throw new PulsoError("unauthenticated", "Inicia sesión para continuar");
+
+	const rows = await ctx.db
+		.select({ workspace: workspaces, role: memberships.role })
+		.from(memberships)
+		.innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
+		.where(eq(memberships.userId, user.id))
+		.orderBy(asc(workspaces.name), asc(workspaces.id));
+	return {
+		user: toUserDTO(user),
+		workspaces: rows.map((r) => ({
+			workspace: toWorkspaceDTO(r.workspace),
+			role: r.role as Role,
+		})),
+	};
+}

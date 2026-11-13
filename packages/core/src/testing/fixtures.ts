@@ -1,5 +1,7 @@
+import type { SetupInput } from "@cactusdeck/pulso-shared";
 import type { Ctx } from "../ctx";
 import { memberships, users, workspaces } from "../db/schema";
+import { setup } from "../services/instance";
 import { TEST_EPOCH } from "./harness";
 
 type NewUser = typeof users.$inferInsert;
@@ -55,4 +57,17 @@ export async function seedMembership(
 	const row = { role: "member", createdAt: TEST_EPOCH, ...input };
 	await ctx.db.insert(memberships).values(row);
 	return row;
+}
+
+/** Runs `setup` with sensible defaults; returns its result plus the credentials used. */
+export async function seedSetup(ctx: Ctx, overrides: Partial<SetupInput> = {}) {
+	const input: SetupInput = {
+		instanceName: "Acme",
+		workspaceName: "Equipo Acme",
+		name: "Ana",
+		email: "ana@equipo.com",
+		password: "correct horse battery",
+		...overrides,
+	};
+	return { ...(await setup(ctx, input)), input };
 }

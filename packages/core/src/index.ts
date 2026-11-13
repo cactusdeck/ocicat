@@ -3,3 +3,8 @@ export * from "./db/migrate";
 export * from "./db/schema";
 export * from "./db/types";
 export * from "./policy";
+export * from "./services/auth";
+export * from "./services/instance";
+export * from "./services/mappers";
+export * from "./services/passwordReset";
+export * from "./services/users";

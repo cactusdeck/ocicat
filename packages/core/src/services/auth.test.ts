@@ -1,0 +1,232 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { sessions } from "../db/schema";
+import {
+	seedMembership,
+	seedSetup,
+	seedUser,
+	seedWorkspace,
+} from "../testing/fixtures";
+import { createTestCtx } from "../testing/harness";
+import {
+	getMe,
+	login,
+	logout,
+	resolveSession,
+	revokeUserSessions,
+} from "./auth";
+
+const DAY = 86_400_000;
+
+describe("login", () => {
+	it("normalizes the email on both sides", async () => {
+		const ctx = await createTestCtx();
+		const { input } = await seedSetup(ctx, { email: " Ana@Equipo.com " });
+		const r = await login(
+			ctx,
+			{ email: "ana@equipo.COM", password: input.password },
+			{ userAgent: "vitest" },
+		);
+		expect(r.user.email).toBe("ana@equipo.com");
+		const [row] = await ctx.db
+			.select()
+			.from(sessions)
+			.where(eq(sessions.userId, r.user.id));
+		expect(row).toBeDefined();
+		expect(await resolveSession(ctx, r.sessionToken)).not.toBeNull();
+	});
+
+	it("stores only the hash of the token", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken } = await seedSetup(ctx);
+		const rows = await ctx.db.select().from(sessions);
+		expect(rows.map((r) => r.tokenHash)).not.toContain(sessionToken);
+		expect(rows.map((r) => r.tokenHash)).toContain(
+			await ctx.sha256(sessionToken),
+		);
+	});
+
+	it("gives the same error for wrong password, unknown email, agents, no-password and disabled users", async () => {
+		const ctx = await createTestCtx();
+		const { input } = await seedSetup(ctx);
+		await seedUser(ctx, {
+			email: "bot@x.com",
+			kind: "agent",
+			passwordHash: "test-hash:secretsecret",
+		});
+		await seedUser(ctx, { email: "oauth@x.com" });
+		await seedUser(ctx, {
+			email: "off@x.com",
+			passwordHash: "test-hash:secretsecret",
+			disabledAt: 1,
+		});
+		const errs = [];
+		for (const [email, password] of [
+			[input.email, "wrong password"],
+			["nobody@x.com", "whatever"],
+			["bot@x.com", "secretsecret"],
+			["oauth@x.com", "secretsecret"],
+			["off@x.com", "secretsecret"],
+		] as const) {
+			errs.push(
+				await login(ctx, { email, password }, {}).then(
+					() => null,
+					(e) => e,
+				),
+			);
+		}
+		for (const e of errs) {
+			expect(e).toMatchObject({
+				code: "unauthenticated",
+				message: "Correo o contraseña incorrectos",
+			});
+		}
+	});
+
+	it("always runs one verify, even for unknown emails", async () => {
+		const ctx = await createTestCtx();
+		let calls = 0;
+		const verify = ctx.hasher.verify;
+		ctx.hasher.verify = async (...a) => {
+			calls++;
+			return verify(...a);
+		};
+		await login(ctx, { email: "nobody@x.com", password: "x" }, {}).catch(
+			() => {},
+		);
+		expect(calls).toBe(1);
+	});
+});
+
+describe("resolveSession", () => {
+	it("resolves a live session to a web actor", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken, user } = await seedSetup(ctx);
+		const r = await resolveSession(ctx, sessionToken);
+		expect(r?.user.id).toBe(user.id);
+		expect(r?.actor).toMatchObject({
+			kind: "user",
+			userId: user.id,
+			via: "web",
+		});
+		expect(r?.actor.kind === "user" && r.actor.sessionId).toBeTruthy();
+	});
+
+	it("returns null for unknown tokens", async () => {
+		const ctx = await createTestCtx();
+		await seedSetup(ctx);
+		expect(await resolveSession(ctx, "nope")).toBeNull();
+		expect(await resolveSession(ctx, "")).toBeNull();
+	});
+
+	it("returns null after logout", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken } = await seedSetup(ctx);
+		const r = await resolveSession(ctx, sessionToken);
+		await logout(ctx, r!.actor);
+		expect(await resolveSession(ctx, sessionToken)).toBeNull();
+	});
+
+	it("returns null after 31 days", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken } = await seedSetup(ctx);
+		ctx.advance(31 * DAY);
+		expect(await resolveSession(ctx, sessionToken)).toBeNull();
+	});
+
+	it("returns null when the user is disabled", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken, user } = await seedSetup(ctx);
+		const { users } = await import("../db/schema");
+		await ctx.db
+			.update(users)
+			.set({ disabledAt: ctx.now() })
+			.where(eq(users.id, user.id));
+		expect(await resolveSession(ctx, sessionToken)).toBeNull();
+	});
+
+	it("extends the session at 20 days but not at 5", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken } = await seedSetup(ctx);
+		const expiry = async () =>
+			(await ctx.db.select().from(sessions))[0]!.expiresAt;
+		const first = await expiry();
+		ctx.advance(5 * DAY);
+		await resolveSession(ctx, sessionToken);
+		expect(await expiry()).toBe(first);
+		ctx.advance(15 * DAY); // 20 days in: 10 left, under 15
+		await resolveSession(ctx, sessionToken);
+		expect(await expiry()).toBe(ctx.now() + 30 * DAY);
+		expect(await expiry()).toBeGreaterThan(first);
+	});
+
+	it("touches last_seen_at at most once per minute", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken } = await seedSetup(ctx);
+		const seen = async () =>
+			(await ctx.db.select().from(sessions))[0]!.lastSeenAt;
+		const t0 = await seen();
+		ctx.advance(30_000);
+		await resolveSession(ctx, sessionToken);
+		expect(await seen()).toBe(t0);
+		ctx.advance(30_000);
+		await resolveSession(ctx, sessionToken);
+		expect(await seen()).toBe(t0 + 60_000);
+	});
+});
+
+describe("logout and revokeUserSessions", () => {
+	it("logout is a no-op for system actors and actors without a session", async () => {
+		const ctx = await createTestCtx();
+		const { user } = await seedSetup(ctx);
+		await logout(ctx, { kind: "system" });
+		await logout(ctx, { kind: "user", userId: user.id, via: "api" });
+		expect(await ctx.db.select().from(sessions)).toHaveLength(1);
+	});
+
+	it("revokes all but the excepted session", async () => {
+		const ctx = await createTestCtx();
+		const { user, input, sessionToken } = await seedSetup(ctx);
+		const second = await login(
+			ctx,
+			{ email: input.email, password: input.password },
+			{},
+		);
+		const keep = await resolveSession(ctx, sessionToken);
+		const sid = keep!.actor.kind === "user" ? keep!.actor.sessionId : undefined;
+		await revokeUserSessions(ctx, user.id, sid);
+		expect(await resolveSession(ctx, second.sessionToken)).toBeNull();
+		expect(await resolveSession(ctx, sessionToken)).not.toBeNull();
+		await revokeUserSessions(ctx, user.id);
+		expect(await resolveSession(ctx, sessionToken)).toBeNull();
+	});
+});
+
+describe("getMe", () => {
+	it("lists memberships ordered by workspace name", async () => {
+		const ctx = await createTestCtx();
+		const { user, workspace } = await seedSetup(ctx, {
+			workspaceName: "Mango",
+		});
+		const a = await seedWorkspace(ctx, { name: "Alfa" });
+		await seedMembership(ctx, {
+			workspaceId: a.id,
+			userId: user.id,
+			role: "guest",
+		});
+		const me = await getMe(ctx, { kind: "user", userId: user.id, via: "web" });
+		expect(me.user.id).toBe(user.id);
+		expect(me.workspaces.map((w) => [w.workspace.name, w.role])).toEqual([
+			["Alfa", "guest"],
+			["Mango", "admin"],
+		]);
+		expect(me.workspaces[1]!.workspace.id).toBe(workspace.id);
+	});
+
+	it("rejects system actors", async () => {
+		const ctx = await createTestCtx();
+		await expect(getMe(ctx, { kind: "system" })).rejects.toMatchObject({
+			code: "unauthenticated",
+		});
+	});
+});

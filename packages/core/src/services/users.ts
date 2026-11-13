@@ -1,0 +1,69 @@
+import {
+	ChangePasswordInput,
+	PulsoError,
+	UpdateProfileInput,
+	type UserDTO,
+} from "@cactusdeck/pulso-shared";
+import { eq } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import { users } from "../db/schema";
+import type { DbOrTx } from "../db/types";
+import { revokeUserSessions } from "./auth";
+import { toUserDTO } from "./mappers";
+import { parseInput } from "./validate";
+
+/** The signed-in, enabled person behind `actor`; anything else is unauthenticated. */
+export async function requireUser(db: DbOrTx, actor: Actor) {
+	const [row] =
+		actor.kind === "user"
+			? await db.select().from(users).where(eq(users.id, actor.userId)).limit(1)
+			: [];
+	if (!row || row.disabledAt !== null)
+		throw new PulsoError("unauthenticated", "Inicia sesión para continuar");
+	return row;
+}
+
+export async function updateProfile(
+	ctx: Ctx,
+	actor: Actor,
+	input: UpdateProfileInput,
+): Promise<UserDTO> {
+	const patch = parseInput(UpdateProfileInput, input);
+	const current = await requireUser(ctx.db, actor);
+	const changes = Object.fromEntries(
+		Object.entries(patch).filter(([, v]) => v !== undefined),
+	);
+	if (Object.keys(changes).length === 0) return toUserDTO(current);
+	const [updated] = await ctx.db
+		.update(users)
+		.set(changes)
+		.where(eq(users.id, current.id))
+		.returning();
+	return toUserDTO(updated ?? current);
+}
+
+export async function changePassword(
+	ctx: Ctx,
+	actor: Actor,
+	input: ChangePasswordInput,
+): Promise<void> {
+	const { currentPassword, newPassword } = parseInput(
+		ChangePasswordInput,
+		input,
+	);
+	const user = await requireUser(ctx.db, actor);
+	const ok = user.passwordHash
+		? await ctx.hasher.verify(currentPassword, user.passwordHash)
+		: false;
+	if (!ok)
+		throw new PulsoError("validation", "La contraseña actual no es correcta", {
+			field: "currentPassword",
+		});
+
+	const passwordHash = await ctx.hasher.hash(newPassword);
+	const keep = actor.kind === "user" ? actor.sessionId : undefined;
+	await ctx.db.transaction(async (tx) => {
+		await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+		await revokeUserSessions(ctx, user.id, keep, tx);
+	});
+}
