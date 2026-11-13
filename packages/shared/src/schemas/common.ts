@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { normalizeEmail } from "../email";
+
+export const Role = z.enum(["admin", "member", "guest"]);
+export type Role = z.infer<typeof Role>;
+export const Locale = z.enum(["es", "en"]);
+export type Locale = z.infer<typeof Locale>;
+export const ThemePref = z.enum(["system", "light", "dark"]);
+export type ThemePref = z.infer<typeof ThemePref>;
+
+export const Email = z.string().transform(normalizeEmail).pipe(z.email());
+export const Password = z.string().min(10).max(128);
+
+const trimmed = (min: number, max: number) =>
+	z.string().trim().min(min).max(max);
+export const PersonName = trimmed(1, 80);
+export const WorkspaceName = trimmed(1, 60);
+export const TeamName = trimmed(1, 40);
+export const InstanceName = trimmed(1, 60);
+export const Slug = z
+	.string()
+	.min(2)
+	.max(40)
+	.regex(/^[a-z0-9](-?[a-z0-9])*$/);

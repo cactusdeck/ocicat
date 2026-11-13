@@ -1,0 +1,15 @@
+import { z } from "zod";
+import { Locale, ThemePref } from "./common";
+
+export const UserDTO = z.object({
+	id: z.string(),
+	kind: z.enum(["person", "agent"]),
+	email: z.string().nullable(),
+	name: z.string(),
+	avatarUrl: z.string().nullable(),
+	locale: Locale,
+	theme: ThemePref,
+	isInstanceAdmin: z.boolean(),
+	disabled: z.boolean(),
+});
+export type UserDTO = z.infer<typeof UserDTO>;
