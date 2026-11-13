@@ -36,17 +36,32 @@ async function findMembership(db: DbOrTx, workspaceId: string, userId: string) {
 	return row ?? null;
 }
 
+/** Enabled person admins: the only ones who can actually run a workspace. */
 async function adminCount(db: DbOrTx, workspaceId: string): Promise<number> {
 	const [row] = await db
 		.select({ n: count() })
 		.from(memberships)
+		.innerJoin(users, eq(users.id, memberships.userId))
 		.where(
 			and(
 				eq(memberships.workspaceId, workspaceId),
 				eq(memberships.role, "admin"),
+				eq(users.kind, "person"),
+				isNull(users.disabledAt),
 			),
 		);
 	return row?.n ?? 0;
+}
+
+type Target = NonNullable<Awaited<ReturnType<typeof findMembership>>>;
+
+/** Whether `target` is itself an enabled person admin and the only one left. */
+async function isLastAdmin(db: DbOrTx, workspaceId: string, target: Target) {
+	const counts =
+		target.membership.role === "admin" &&
+		target.user.kind === "person" &&
+		target.user.disabledAt === null;
+	return counts && (await adminCount(db, workspaceId)) <= 1;
 }
 
 async function teamIdsOf(db: DbOrTx, workspaceId: string, userId: string) {
@@ -143,11 +158,7 @@ export async function updateMember(
 				"Un agente no puede ser administrador",
 				{ field: "role", valid: ["member", "guest"] },
 			);
-		if (
-			target.membership.role === "admin" &&
-			role !== "admin" &&
-			(await adminCount(tx, ws.id)) <= 1
-		)
+		if (role !== "admin" && (await isLastAdmin(tx, ws.id, target)))
 			throw lastAdmin();
 		await tx
 			.update(memberships)
@@ -180,11 +191,7 @@ export async function removeMember(
 		);
 		const target = await findMembership(tx, ws.id, userId);
 		if (!target) throw notAMember();
-		if (
-			target.membership.role === "admin" &&
-			(await adminCount(tx, ws.id)) <= 1
-		)
-			throw lastAdmin();
+		if (await isLastAdmin(tx, ws.id, target)) throw lastAdmin();
 		await dropMember(tx, ws.id, userId);
 	});
 }
@@ -199,8 +206,7 @@ export async function leaveWorkspace(
 		const ws = await resolveWorkspace(tx, wsRef);
 		const mine = await findMembership(tx, ws.id, user.id);
 		if (!mine) throw workspaceNotFound();
-		if (mine.membership.role === "admin" && (await adminCount(tx, ws.id)) <= 1)
-			throw lastAdmin();
+		if (await isLastAdmin(tx, ws.id, mine)) throw lastAdmin();
 		await dropMember(tx, ws.id, user.id);
 	});
 }

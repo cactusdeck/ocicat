@@ -347,3 +347,44 @@ describe("setUserDisabled", () => {
 		expect(admins).toHaveLength(1);
 	});
 });
+
+describe("last-admin rule counts only enabled person admins", () => {
+	const conflict = {
+		code: "conflict",
+		message: "El espacio necesita al menos un administrador",
+	};
+
+	it("does not count a disabled admin", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		await add("admin", { disabledAt: 1 });
+		await expect(
+			updateMember(ctx, as(ana.id), ws, ana.id, { role: "member" }),
+		).rejects.toMatchObject(conflict);
+		await expect(
+			removeMember(ctx, as(ana.id), ws, ana.id),
+		).rejects.toMatchObject(conflict);
+		await expect(leaveWorkspace(ctx, as(ana.id), ws)).rejects.toMatchObject(
+			conflict,
+		);
+	});
+
+	it("allows removing or demoting a disabled admin", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const off = await add("admin", { disabledAt: 1 });
+		const off2 = await add("admin", { disabledAt: 1 });
+		await updateMember(ctx, as(ana.id), ws, off.id, { role: "member" });
+		await removeMember(ctx, as(ana.id), ws, off2.id);
+		expect((await adminsLeft(ctx, ws)).map((m) => m.userId)).toEqual([ana.id]);
+	});
+
+	it("does not count an agent admin", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		await add("admin", { kind: "agent", email: null });
+		await expect(leaveWorkspace(ctx, as(ana.id), ws)).rejects.toMatchObject(
+			conflict,
+		);
+		await expect(
+			removeMember(ctx, as(ana.id), ws, ana.id),
+		).rejects.toMatchObject(conflict);
+	});
+});
