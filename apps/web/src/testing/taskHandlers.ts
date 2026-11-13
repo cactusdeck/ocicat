@@ -1,0 +1,504 @@
+import type {
+	AttachmentDTO,
+	ProjectDTO,
+	RelationType,
+	TaskDetailDTO,
+	TaskRefDTO,
+	TaskSummaryDTO,
+} from "@cactusdeck/pulso-shared";
+import { delay, HttpResponse, http } from "msw";
+import type { FakeDb } from "./handlers";
+
+const BASE = "/api/v1";
+const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
+
+/** What the task routes need from the fake server: the helpers of `handlersFor`. */
+export interface TaskHandlerHelpers {
+	err(
+		status: number,
+		code: string,
+		message: string,
+		details?: unknown,
+	): Response;
+	rec(
+		method: string,
+		request: Request,
+	): Promise<Record<string, unknown> | undefined>;
+	failure(method: string, path: string): Response | null;
+	me(): unknown;
+	unauth(): Response;
+	forbidden(): Response;
+	roleIn(wsId: string): string | undefined;
+	canRead(project: ProjectDTO): boolean;
+	canManage(project: ProjectDTO): boolean;
+	id(prefix: string): string;
+	ws(ref: string | readonly string[] | undefined): { id: string } | undefined;
+}
+
+const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
+
+/** A relation as stored: `from <type> to`. */
+export interface FakeRelation {
+	id: string;
+	fromTaskId: string;
+	toTaskId: string;
+	type: RelationType;
+}
+
+const MAX_BYTES = 25 * 1024 * 1024;
+
+export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
+	const { err } = h;
+	const projectOf = (task: TaskSummaryDTO) =>
+		db.projects.find((p) => p.id === task.projectId);
+	const brief = (p: ProjectDTO) => ({
+		id: p.id,
+		key: p.key,
+		name: p.name,
+		color: p.color,
+		icon: p.icon,
+	});
+	const refOf = (task: TaskSummaryDTO): TaskRefDTO => {
+		const project = projectOf(task) as ProjectDTO;
+		const status = db.statuses.find((s) => s.id === task.statusId);
+		return {
+			id: task.id,
+			ref: task.ref,
+			title: task.title,
+			statusCategory: status?.category ?? "unstarted",
+			project: brief(project),
+		};
+	};
+	const visible = (task: TaskSummaryDTO) => {
+		const project = projectOf(task);
+		return project !== undefined && h.canRead(project);
+	};
+	const detailOf = (task: TaskSummaryDTO): TaskDetailDTO => {
+		const project = projectOf(task) as ProjectDTO;
+		const parent = db.tasks.find((x) => x.id === task.parentId);
+		const subs = db.tasks.filter((x) => x.parentId === task.id);
+		const rels = db.relations.filter(
+			(r) => r.fromTaskId === task.id || r.toTaskId === task.id,
+		);
+		const shown: TaskDetailDTO["relations"] = [];
+		let hidden = 0;
+		for (const r of rels) {
+			const outgoing = r.fromTaskId === task.id;
+			const other = db.tasks.find(
+				(x) => x.id === (outgoing ? r.toTaskId : r.fromTaskId),
+			);
+			if (!other || !visible(other)) {
+				hidden++;
+				continue;
+			}
+			shown.push({
+				id: r.id,
+				type: r.type,
+				direction: outgoing ? "outgoing" : "incoming",
+				task: refOf(other),
+			});
+		}
+		return {
+			...task,
+			subtasks: {
+				total: subs.length,
+				done: subs.filter((x) => x.completedAt !== null).length,
+			},
+			description: db.descriptions[task.id] ?? "",
+			createdBy: db.users[0]?.id ?? null,
+			project: brief(project),
+			parent: parent && visible(parent) ? refOf(parent) : null,
+			subtaskRefs: subs.filter(visible).map(refOf),
+			relations: shown,
+			hiddenRelationCount: hidden,
+			attachments: db.attachments.filter((a) => a.taskId === task.id),
+		};
+	};
+
+	/** The task for someone who can read it (404 otherwise, never 403), then who may write. */
+	const load = (
+		task: TaskSummaryDTO | undefined,
+		opts: { write?: boolean } = {},
+	): { task: TaskSummaryDTO; project: ProjectDTO } | { reply: Response } => {
+		const project = task && projectOf(task);
+		if (!task || !project || !h.canRead(project))
+			return { reply: err(404, "not_found", "No encontramos esa tarea") };
+		if (opts.write) {
+			if (!h.canManage(project)) return { reply: h.forbidden() };
+			if (project.archivedAt !== null)
+				return { reply: err(409, "conflict", "El proyecto está archivado") };
+		}
+		return { task, project };
+	};
+
+	const assignable = (project: ProjectDTO, userId: string) => {
+		const m = (db.members[project.workspaceId] ?? []).find(
+			(x) => x.user.id === userId,
+		);
+		return Boolean(m && m.role !== "guest" && !m.user.disabled);
+	};
+
+	const cleanUpdate = (b: Record<string, unknown>) => {
+		const fail = (field: string, message: string, extra?: object) =>
+			err(422, "validation", message, { field, ...extra });
+		if (Object.values(b).every((v) => v === undefined))
+			return fail("body", "No hay nada que cambiar");
+		if (b.title !== undefined) {
+			const title = typeof b.title === "string" ? b.title.trim() : "";
+			if (title === "" || title.length > 200)
+				return fail("title", "El título no es válido");
+		}
+		if (b.priority !== undefined && !PRIORITIES.includes(String(b.priority)))
+			return fail("priority", "Esa prioridad no existe", { valid: PRIORITIES });
+		if (
+			b.estimate !== undefined &&
+			b.estimate !== null &&
+			!(
+				Number.isInteger(b.estimate) &&
+				(b.estimate as number) >= 0 &&
+				(b.estimate as number) <= 100
+			)
+		)
+			return fail("estimate", "La estimación debe ser un entero entre 0 y 100");
+		for (const f of ["startDate", "dueDate"] as const) {
+			const v = b[f];
+			if (
+				v !== undefined &&
+				v !== null &&
+				!/^\d{4}-\d{2}-\d{2}$/.test(String(v))
+			)
+				return fail(f, "La fecha no es válida");
+		}
+		return null;
+	};
+
+	return [
+		http.get(`${BASE}/tasks/:id`, ({ params }) => {
+			db.reads.push(`/tasks/${params.id}`);
+			if (!h.me()) return h.unauth();
+			const found = load(db.tasks.find((x) => x.id === params.id));
+			if ("reply" in found) return found.reply;
+			return HttpResponse.json(detailOf(found.task));
+		}),
+
+		http.get(`${BASE}/workspaces/:ws/tasks/:ref`, async ({ params }) => {
+			db.reads.push(`/workspaces/${params.ws}/tasks/${params.ref}`);
+			if (!h.me()) return h.unauth();
+			if (db.latency > 0) await delay(db.latency);
+			const workspace = h.ws(params.ws);
+			if (!workspace || !h.roleIn(workspace.id))
+				return err(404, "not_found", "No encontramos esa tarea");
+			const ref = String(params.ref).toUpperCase();
+			const match = /^([A-Z][A-Z0-9]{1,9})-(\d{1,9})$/.exec(ref);
+			if (!match) return err(404, "not_found", "No encontramos esa tarea");
+			// Current key first, then a previous one (the server keeps them as aliases).
+			const projectId =
+				db.projects.find(
+					(p) => p.workspaceId === workspace.id && p.key === match[1],
+				)?.id ?? db.oldKeys[match[1] as string];
+			const task = db.tasks.find(
+				(x) => x.projectId === projectId && x.number === Number(match[2]),
+			);
+			const found = load(task);
+			if ("reply" in found) return found.reply;
+			return HttpResponse.json(detailOf(found.task));
+		}),
+
+		http.patch(`${BASE}/tasks/:id`, async ({ request, params }) => {
+			const b = ((await h.rec("PATCH", request)) ?? {}) as Record<
+				string,
+				unknown
+			>;
+			if (!h.me()) return h.unauth();
+			// The server parses the body before it looks at who is asking.
+			const invalid = cleanUpdate(b);
+			if (invalid) return invalid;
+			const found = load(
+				db.tasks.find((x) => x.id === params.id),
+				{ write: true },
+			);
+			if ("reply" in found) return found.reply;
+			const { task, project } = found;
+			const bad = h.failure("PATCH", `/tasks/${task.id}`);
+			if (bad) return bad;
+			if (db.latency > 0) await delay(db.latency);
+			const fail = (field: string, message: string) =>
+				err(422, "validation", message, { field });
+
+			const next: TaskSummaryDTO = { ...task };
+			if (typeof b.title === "string") next.title = b.title.trim();
+			if (b.priority !== undefined)
+				next.priority = b.priority as TaskSummaryDTO["priority"];
+			if (b.statusId !== undefined) {
+				const status = db.statuses.find(
+					(s) => s.id === b.statusId && s.projectId === project.id,
+				);
+				if (!status)
+					return fail("statusId", "Ese estado no existe en el proyecto");
+				next.statusId = status.id;
+				next.completedAt =
+					status.category === "done" || status.category === "canceled"
+						? (task.completedAt ?? Date.now())
+						: null;
+			}
+			if (b.estimate !== undefined) next.estimate = b.estimate as number | null;
+			if (b.startDate !== undefined)
+				next.startDate = b.startDate as string | null;
+			if (b.dueDate !== undefined) next.dueDate = b.dueDate as string | null;
+			if (next.startDate && next.dueDate && next.startDate > next.dueDate)
+				return fail(
+					b.dueDate !== undefined ? "dueDate" : "startDate",
+					"La fecha límite no puede ser anterior a la de inicio",
+				);
+			if (b.parentId !== undefined) {
+				if (b.parentId !== null) {
+					const parent = db.tasks.find((x) => x.id === b.parentId);
+					if (!parent || parent.projectId !== task.projectId)
+						return fail(
+							"parentId",
+							"La tarea padre debe ser del mismo proyecto",
+						);
+					if (parent.id === task.id)
+						return fail("parentId", "Una tarea no puede ser su propio padre");
+				}
+				next.parentId = b.parentId as string | null;
+			}
+			const ids = new Set(task.assigneeIds);
+			const added = ((b.addAssigneeIds as string[] | undefined) ?? []).filter(
+				(x) => !ids.has(x),
+			);
+			if (added.some((x) => !assignable(project, x)))
+				return fail("addAssigneeIds", "Esa persona no puede ser asignada");
+			for (const x of added) ids.add(x);
+			for (const x of (b.removeAssigneeIds as string[] | undefined) ?? [])
+				ids.delete(x);
+			next.assigneeIds = [...ids];
+			let primary =
+				b.primaryAssigneeId !== undefined
+					? (b.primaryAssigneeId as string | null)
+					: task.primaryAssigneeId;
+			if (primary !== null && !ids.has(primary)) {
+				if (b.primaryAssigneeId !== undefined)
+					return fail(
+						"primaryAssigneeId",
+						"El responsable principal debe estar entre los asignados",
+					);
+				primary = null;
+			}
+			next.primaryAssigneeId = primary;
+			const labels = new Set(task.labelIds);
+			for (const x of (b.addLabelIds as string[] | undefined) ?? []) {
+				if (
+					!db.labels.some(
+						(l) => l.id === x && l.workspaceId === project.workspaceId,
+					)
+				)
+					return fail("addLabelIds", "Esa etiqueta no existe");
+				labels.add(x);
+			}
+			for (const x of (b.removeLabelIds as string[] | undefined) ?? [])
+				labels.delete(x);
+			next.labelIds = [...labels];
+			next.updatedAt = Date.now();
+			Object.assign(task, next);
+			if (typeof b.description === "string")
+				db.descriptions[task.id] = b.description;
+			return HttpResponse.json(detailOf(task));
+		}),
+
+		http.post(`${BASE}/tasks/:id/move`, async ({ request, params }) => {
+			const b = (await h.rec("POST", request)) ?? {};
+			if (!h.me()) return h.unauth();
+			const found = load(
+				db.tasks.find((x) => x.id === params.id),
+				{ write: true },
+			);
+			if ("reply" in found) return found.reply;
+			if (typeof b.statusId === "string") found.task.statusId = b.statusId;
+			return HttpResponse.json(found.task);
+		}),
+
+		http.delete(`${BASE}/tasks/:id`, async ({ request, params }) => {
+			await h.rec("DELETE", request);
+			if (!h.me()) return h.unauth();
+			const found = load(
+				db.tasks.find((x) => x.id === params.id),
+				{ write: true },
+			);
+			if ("reply" in found) return found.reply;
+			const bad = h.failure("DELETE", `/tasks/${found.task.id}`);
+			if (bad) return bad;
+			db.tasks = db.tasks.filter((x) => x.id !== found.task.id);
+			db.deletedTasks.push(found.task);
+			return NO_CONTENT();
+		}),
+
+		http.post(`${BASE}/tasks/:id/restore`, async ({ request, params }) => {
+			await h.rec("POST", request);
+			if (!h.me()) return h.unauth();
+			const deleted = db.deletedTasks.find((x) => x.id === params.id);
+			const live = db.tasks.find((x) => x.id === params.id);
+			const found = load(deleted ?? live, { write: true });
+			if ("reply" in found) return found.reply;
+			if (deleted) {
+				db.deletedTasks = db.deletedTasks.filter((x) => x.id !== deleted.id);
+				db.tasks.push(deleted);
+			}
+			return HttpResponse.json(detailOf(found.task));
+		}),
+
+		http.post(`${BASE}/tasks/:id/relations`, async ({ request, params }) => {
+			const b = ((await h.rec("POST", request)) ?? {}) as {
+				type?: RelationType;
+				taskId?: string;
+			};
+			if (!h.me()) return h.unauth();
+			if (!["blocks", "relates", "duplicates"].includes(String(b.type)))
+				return err(422, "validation", "Ese tipo de relación no existe", {
+					field: "type",
+					valid: ["blocks", "relates", "duplicates"],
+				});
+			if (typeof b.taskId !== "string" || b.taskId === "")
+				return err(422, "validation", "Falta la otra tarea", {
+					field: "taskId",
+				});
+			const found = load(
+				db.tasks.find((x) => x.id === params.id),
+				{ write: true },
+			);
+			if ("reply" in found) return found.reply;
+			const { task } = found;
+			const wanted = b.taskId.toUpperCase();
+			const other = db.tasks.find(
+				(x) =>
+					(x.id === b.taskId || x.ref === wanted) &&
+					projectOf(x)?.workspaceId === found.project.workspaceId,
+			);
+			if (!other) return err(404, "not_found", "No encontramos esa tarea");
+			if (other.id === task.id)
+				return err(
+					422,
+					"validation",
+					"Una tarea no puede relacionarse consigo misma: elige otra tarea",
+					{ field: "taskId" },
+				);
+			if (!visible(other))
+				return err(404, "not_found", "No encontramos esa tarea");
+			const bad = h.failure("POST", `/tasks/${task.id}/relations`);
+			if (bad) return bad;
+			const same = db.relations.find(
+				(r) =>
+					r.type === b.type &&
+					((r.fromTaskId === task.id && r.toTaskId === other.id) ||
+						(r.fromTaskId === other.id && r.toTaskId === task.id)),
+			);
+			if (same)
+				return err(
+					409,
+					"conflict",
+					same.fromTaskId === task.id
+						? "Esas dos tareas ya tienen esa relación"
+						: "La otra tarea ya tiene esa relación con esta, en sentido contrario",
+					{ field: "taskId" },
+				);
+			const relation: FakeRelation = {
+				id: h.id("rel"),
+				fromTaskId: task.id,
+				toTaskId: other.id,
+				type: b.type as RelationType,
+			};
+			db.relations.push(relation);
+			return HttpResponse.json(
+				{
+					id: relation.id,
+					type: relation.type,
+					direction: "outgoing",
+					task: refOf(other),
+				},
+				{ status: 201 },
+			);
+		}),
+
+		http.delete(`${BASE}/relations/:id`, async ({ request, params }) => {
+			await h.rec("DELETE", request);
+			if (!h.me()) return h.unauth();
+			const rel = db.relations.find((r) => r.id === params.id);
+			const ends = rel
+				? [rel.fromTaskId, rel.toTaskId].map((id) =>
+						db.tasks.find((x) => x.id === id),
+					)
+				: [];
+			const allowed = ends.some((t) => {
+				const p = t && projectOf(t);
+				return Boolean(p && h.canManage(p) && p.archivedAt === null);
+			});
+			if (!rel || (!allowed && !ends.some((t) => t && visible(t))))
+				return err(404, "not_found", "No encontramos esa relación");
+			if (!allowed) return h.forbidden();
+			db.relations = db.relations.filter((r) => r.id !== rel.id);
+			return NO_CONTENT();
+		}),
+
+		http.post(`${BASE}/tasks/:id/attachments`, async ({ request, params }) => {
+			if (!h.me()) return h.unauth();
+			const found = load(
+				db.tasks.find((x) => x.id === params.id),
+				{ write: true },
+			);
+			if ("reply" in found) return found.reply;
+			const bad = h.failure("POST", `/tasks/${found.task.id}/attachments`);
+			const name = new URL(request.url).searchParams.get("name") ?? "";
+			const data = await request.arrayBuffer();
+			db.calls.push({
+				method: "POST",
+				path: `/tasks/${found.task.id}/attachments`,
+				body: {
+					name,
+					contentType: request.headers.get("content-type"),
+					size: data.byteLength,
+				},
+			});
+			if (bad) return bad;
+			if (name.trim() === "")
+				return err(422, "validation", "Falta el nombre del archivo", {
+					field: "name",
+				});
+			if (data.byteLength > MAX_BYTES)
+				return err(422, "validation", "El archivo es demasiado grande", {
+					field: "file",
+					limit: MAX_BYTES,
+				});
+			const attachment: AttachmentDTO = {
+				id: h.id("a"),
+				taskId: found.task.id,
+				name,
+				contentType:
+					request.headers.get("content-type") ?? "application/octet-stream",
+				size: data.byteLength,
+				uploadedBy: db.session,
+				createdAt: Date.now(),
+				url: "",
+			};
+			attachment.url = `/api/v1/attachments/${attachment.id}/content`;
+			db.attachments.push(attachment);
+			return HttpResponse.json(attachment, { status: 201 });
+		}),
+
+		http.delete(`${BASE}/attachments/:id`, async ({ request, params }) => {
+			await h.rec("DELETE", request);
+			if (!h.me()) return h.unauth();
+			const attachment = db.attachments.find((a) => a.id === params.id);
+			const found = load(
+				db.tasks.find((x) => x.id === attachment?.taskId),
+				{
+					write: true,
+				},
+			);
+			if (!attachment)
+				return err(404, "not_found", "No encontramos ese adjunto");
+			if ("reply" in found) return found.reply;
+			db.attachments = db.attachments.filter((a) => a.id !== attachment.id);
+			return NO_CONTENT();
+		}),
+	];
+}

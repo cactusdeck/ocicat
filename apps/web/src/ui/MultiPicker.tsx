@@ -28,6 +28,8 @@ export interface MultiPickerProps {
 	filterPlaceholder: string;
 	/** Shown when the filter matches nothing. */
 	emptyText: string;
+	/** The trigger cannot open the panel. */
+	disabled?: boolean;
 }
 
 const plain = (s: string) =>
@@ -44,6 +46,7 @@ export function MultiPicker({
 	label,
 	filterPlaceholder,
 	emptyText,
+	disabled = false,
 }: MultiPickerProps) {
 	const field = useFieldControl();
 	const summaryId = useId();
@@ -84,6 +87,7 @@ export function MultiPicker({
 				<button
 					type="button"
 					id={field.id}
+					disabled={disabled}
 					className={styles.trigger}
 					aria-describedby={
 						[summaryId, field.describedBy].filter(Boolean).join(" ") ||

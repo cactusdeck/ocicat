@@ -65,20 +65,7 @@ async function readError(res: Response): Promise<ApiError> {
 	return new ApiError("unknown", t("errors.generic"), res.status);
 }
 
-/** JSON in, JSON out. 204 resolves `undefined`; failures throw {@link ApiError}. */
-export async function api<T>(
-	method: string,
-	path: string,
-	body?: unknown,
-	opts: { signal?: AbortSignal } = {},
-): Promise<T> {
-	const headers = new Headers({ accept: "application/json" });
-	const init: RequestInit = { method, credentials: "same-origin", headers };
-	if (opts.signal) init.signal = opts.signal;
-	if (body !== undefined) {
-		headers.set("content-type", "application/json");
-		init.body = JSON.stringify(body);
-	}
+async function send<T>(path: string, init: RequestInit): Promise<T> {
 	let res: Response;
 	try {
 		res = await fetch(`${API_BASE}${path}`, init);
@@ -99,6 +86,38 @@ export async function api<T>(
 		}
 		throw new ApiError("network", t("errors.network"), 0);
 	}
+}
+
+/** JSON in, JSON out. 204 resolves `undefined`; failures throw {@link ApiError}. */
+export async function api<T>(
+	method: string,
+	path: string,
+	body?: unknown,
+	opts: { signal?: AbortSignal } = {},
+): Promise<T> {
+	const headers = new Headers({ accept: "application/json" });
+	const init: RequestInit = { method, credentials: "same-origin", headers };
+	if (opts.signal) init.signal = opts.signal;
+	if (body !== undefined) {
+		headers.set("content-type", "application/json");
+		init.body = JSON.stringify(body);
+	}
+	return send<T>(path, init);
+}
+
+/** POST a file as the request body, its name in `?name=`. Same answers and errors as {@link api}. */
+export function upload<T>(path: string, file: Blob, name: string): Promise<T> {
+	const headers = new Headers({
+		accept: "application/json",
+		"content-type": file.type || "application/octet-stream",
+	});
+	const url = `${path}${path.includes("?") ? "&" : "?"}name=${encodeURIComponent(name)}`;
+	return send<T>(url, {
+		method: "POST",
+		credentials: "same-origin",
+		headers,
+		body: file,
+	});
 }
 
 /** An aborted request is not a failure: rethrow it untouched so TanStack Query can cancel cleanly. */

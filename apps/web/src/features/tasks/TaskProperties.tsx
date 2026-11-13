@@ -1,0 +1,345 @@
+import type {
+	LabelDTO,
+	PersonDTO,
+	Priority,
+	ProjectDetailDTO,
+	TaskDetailDTO,
+} from "@cactusdeck/pulso-shared";
+import { useId, useState } from "react";
+import type { TaskPatch } from "../../api/tasks";
+import { type MessageKey, useLocale, useT } from "../../i18n";
+import {
+	Avatar,
+	Button,
+	colorVars,
+	Field,
+	Input,
+	MultiPicker,
+	Popover,
+	Select,
+} from "../../ui";
+import { StarIcon } from "../../ui/icons";
+import { formatDate } from "../common/dates";
+import { TaskChip } from "./TaskChip";
+import styles from "./TaskDetail.module.css";
+import { type PickedTask, TaskPicker } from "./TaskPicker";
+
+const PRIORITIES: Priority[] = ["none", "urgent", "high", "medium", "low"];
+const MAX_ESTIMATE = 100;
+
+/** The side panel: every property of the task, each one changing it at once. */
+export function TaskProperties({
+	task,
+	project,
+	people,
+	labels,
+	workspaceId,
+	readOnly,
+	onChange,
+}: {
+	task: TaskDetailDTO;
+	project: ProjectDetailDTO | undefined;
+	people: PersonDTO[];
+	labels: LabelDTO[];
+	workspaceId: string;
+	readOnly: boolean;
+	onChange(patch: TaskPatch): void;
+}) {
+	const t = useT();
+	const { locale } = useLocale();
+	const nameOf = (id: string) =>
+		people.find((p) => p.id === id)?.name ?? t("task.unknownPerson");
+	// Whoever is already assigned stays listed, even if they could not be assigned today.
+	const assignable = people.filter(
+		(p) =>
+			task.assigneeIds.includes(p.id) ||
+			(p.hasAccess && p.role !== "guest" && !p.disabled),
+	);
+	const assigned = task.assigneeIds.map((id) => ({
+		id,
+		person: people.find((p) => p.id === id),
+	}));
+	const statuses = project?.statuses ?? [];
+
+	return (
+		<div className={styles.props}>
+			<Field label={t("task.status")}>
+				<Select
+					value={task.statusId}
+					disabled={readOnly || project === undefined}
+					onValueChange={(statusId) => onChange({ statusId })}
+					options={
+						statuses.length > 0
+							? statuses.map((s) => ({ value: s.id, label: s.name }))
+							: [{ value: task.statusId, label: "" }]
+					}
+				/>
+			</Field>
+			<Field label={t("task.priority")}>
+				<Select
+					value={task.priority}
+					disabled={readOnly}
+					onValueChange={(priority) =>
+						onChange({ priority: priority as Priority })
+					}
+					options={PRIORITIES.map((p) => ({
+						value: p,
+						label: t(`priority.${p}` satisfies MessageKey),
+					}))}
+				/>
+			</Field>
+			<Field label={t("task.assignees")}>
+				<MultiPicker
+					label={t("task.assignees")}
+					filterPlaceholder={t("task.assignees.filter")}
+					emptyText={t("task.assignees.none")}
+					disabled={readOnly}
+					items={assignable.map((p) => ({
+						id: p.id,
+						label: p.name,
+						leading: (
+							<Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
+						),
+					}))}
+					selected={task.assigneeIds}
+					onToggle={(id, on) =>
+						onChange(
+							on ? { addAssigneeIds: [id] } : { removeAssigneeIds: [id] },
+						)
+					}
+				/>
+			</Field>
+			{assigned.length > 0 ? (
+				<ul className={styles.assignees}>
+					{assigned.map(({ id, person }) => {
+						const main = task.primaryAssigneeId === id;
+						return (
+							<li key={id} className={styles.assignee}>
+								<Avatar
+									name={nameOf(id)}
+									src={person?.avatarUrl ?? null}
+									size="sm"
+									decorative
+								/>
+								<span className={styles.assigneeName}>{nameOf(id)}</span>
+								<button
+									type="button"
+									className={styles.star}
+									aria-pressed={main}
+									aria-label={t("task.primary", { name: nameOf(id) })}
+									disabled={readOnly}
+									onClick={() =>
+										onChange({ primaryAssigneeId: main ? null : id })
+									}
+								>
+									<StarIcon size={14} fill={main ? "currentColor" : "none"} />
+								</button>
+							</li>
+						);
+					})}
+				</ul>
+			) : null}
+			<Field label={t("task.labels")}>
+				<MultiPicker
+					label={t("task.labels")}
+					filterPlaceholder={t("task.labels.filter")}
+					emptyText={t("task.labels.none")}
+					disabled={readOnly}
+					items={labels.map((l) => ({
+						id: l.id,
+						label: l.name,
+						leading: (
+							<span
+								className={styles.labelDot}
+								style={colorVars(l.color)}
+								aria-hidden="true"
+							/>
+						),
+					}))}
+					selected={task.labelIds}
+					onToggle={(id, on) =>
+						onChange(on ? { addLabelIds: [id] } : { removeLabelIds: [id] })
+					}
+				/>
+			</Field>
+			<EstimateField
+				value={task.estimate}
+				readOnly={readOnly}
+				onChange={(estimate) => onChange({ estimate })}
+			/>
+			<div className={styles.dates}>
+				<Field label={t("task.startDate")}>
+					<Input
+						type="date"
+						value={task.startDate ?? ""}
+						disabled={readOnly}
+						onChange={(e) => onChange({ startDate: e.target.value || null })}
+					/>
+				</Field>
+				<Field label={t("task.dueDate")}>
+					<Input
+						type="date"
+						value={task.dueDate ?? ""}
+						disabled={readOnly}
+						onChange={(e) => onChange({ dueDate: e.target.value || null })}
+					/>
+				</Field>
+			</div>
+			<ParentField
+				task={task}
+				project={project}
+				workspaceId={workspaceId}
+				readOnly={readOnly}
+				onChange={onChange}
+			/>
+			<p className={styles.created}>
+				{t("task.createdBy", {
+					name: task.createdBy
+						? nameOf(task.createdBy)
+						: t("task.unknownPerson"),
+					when: formatDate(task.createdAt, locale),
+				})}
+			</p>
+		</div>
+	);
+}
+
+function EstimateField({
+	value,
+	readOnly,
+	onChange,
+}: {
+	value: number | null;
+	readOnly: boolean;
+	onChange(value: number | null): void;
+}) {
+	const t = useT();
+	const [draft, setDraft] = useState<string | null>(null);
+	const [error, setError] = useState<string | undefined>();
+
+	function commit() {
+		if (draft === null) return;
+		const text = draft.trim();
+		setDraft(null);
+		if (text === "") {
+			setError(undefined);
+			if (value !== null) onChange(null);
+			return;
+		}
+		const n = Number(text);
+		if (!Number.isInteger(n) || n < 0 || n > MAX_ESTIMATE) {
+			return setError(t("task.estimate.invalid", { max: MAX_ESTIMATE }));
+		}
+		setError(undefined);
+		if (n !== value) onChange(n);
+	}
+
+	return (
+		<Field label={t("task.estimate")} error={error}>
+			<Input
+				type="number"
+				inputMode="numeric"
+				min={0}
+				max={MAX_ESTIMATE}
+				step={1}
+				value={draft ?? (value === null ? "" : String(value))}
+				disabled={readOnly}
+				onChange={(e) => setDraft(e.target.value)}
+				onBlur={commit}
+				onKeyDown={(e) => {
+					if (e.key === "Enter") {
+						e.preventDefault();
+						commit();
+					}
+				}}
+			/>
+		</Field>
+	);
+}
+
+function ParentField({
+	task,
+	project,
+	workspaceId,
+	readOnly,
+	onChange,
+}: {
+	task: TaskDetailDTO;
+	project: ProjectDetailDTO | undefined;
+	workspaceId: string;
+	readOnly: boolean;
+	onChange(patch: TaskPatch): void;
+}) {
+	const t = useT();
+	const labelId = useId();
+	const valueId = useId();
+	const [open, setOpen] = useState(false);
+
+	function pick(picked: PickedTask) {
+		const status = project?.statuses.find((s) => s.id === picked.statusId);
+		setOpen(false);
+		onChange({
+			parentId: picked.id,
+			optimisticParent: project
+				? {
+						id: picked.id,
+						ref: picked.ref,
+						title: picked.title,
+						statusCategory: status?.category ?? "unstarted",
+						project,
+					}
+				: null,
+		});
+	}
+
+	return (
+		<div className={styles.parentField}>
+			<span id={labelId} className={styles.propLabel}>
+				{t("task.parent")}
+			</span>
+			<Popover
+				aria-label={t("task.parent")}
+				open={open}
+				onOpenChange={setOpen}
+				trigger={
+					<button
+						type="button"
+						className={styles.parentTrigger}
+						disabled={readOnly || project === undefined}
+						aria-labelledby={`${labelId} ${valueId}`}
+					>
+						<span id={valueId} className={styles.parentValue}>
+							{task.parent ? (
+								<TaskChip task={task.parent} />
+							) : (
+								<span className={styles.muted}>{t("task.parent.none")}</span>
+							)}
+						</span>
+					</button>
+				}
+			>
+				{project ? (
+					<div className={styles.parentPanel}>
+						<TaskPicker
+							autoFocus
+							workspaceId={workspaceId}
+							project={project}
+							excludeId={task.id}
+							label={t("task.picker.label")}
+							onPick={pick}
+						/>
+					</div>
+				) : null}
+			</Popover>
+			{task.parent && !readOnly ? (
+				<Button
+					size="sm"
+					variant="ghost"
+					onClick={() => onChange({ parentId: null })}
+				>
+					{t("task.parent.clear")}
+				</Button>
+			) : null}
+		</div>
+	);
+}

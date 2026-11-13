@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activateLocale } from "../i18n";
-import { ApiError, api } from "./client";
+import { ApiError, api, upload } from "./client";
 
 async function rejection(promise: Promise<unknown>): Promise<ApiError> {
 	try {
@@ -139,5 +139,43 @@ describe("api()", () => {
 		const abort = new DOMException("aborted", "AbortError");
 		fetchMock.mockRejectedValue(abort);
 		await expect(api("GET", "/instance")).rejects.toBe(abort);
+	});
+});
+
+describe("upload()", () => {
+	const fetchMock = vi.fn();
+	beforeEach(async () => {
+		await activateLocale("es");
+		vi.stubGlobal("fetch", fetchMock);
+	});
+	afterEach(() => {
+		fetchMock.mockReset();
+		vi.unstubAllGlobals();
+	});
+
+	it("posts the file as the body with its type and its name in the query", async () => {
+		fetchMock.mockResolvedValue(json(201, { id: "a1" }));
+		const file = new Blob(["abc"], { type: "image/png" });
+		await expect(
+			upload("/tasks/t1/attachments", file, "mi foto.png"),
+		).resolves.toEqual({ id: "a1" });
+		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+		expect(url).toBe("/api/v1/tasks/t1/attachments?name=mi%20foto.png");
+		expect(init.method).toBe("POST");
+		expect(init.body).toBe(file);
+		expect(new Headers(init.headers).get("content-type")).toBe("image/png");
+	});
+
+	it("reports failures like api() does", async () => {
+		fetchMock.mockResolvedValue(
+			json(429, {
+				error: { code: "rate_limited", message: "Demasiadas subidas" },
+			}),
+		);
+		const err = await rejection(
+			upload("/tasks/t1/attachments", new Blob(["x"]), "a.txt"),
+		);
+		expect(err.code).toBe("rate_limited");
+		expect(err.status).toBe(429);
 	});
 });

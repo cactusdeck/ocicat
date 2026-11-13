@@ -26,6 +26,7 @@ const ProjectLayout = lazy(() => import("../features/projects/ProjectLayout"));
 const ProjectTasksPage = lazy(
 	() => import("../features/tasks/ProjectTasksPage"),
 );
+const TaskDetailPage = lazy(() => import("../features/tasks/TaskDetailPage"));
 const ProjectSettingsLayout = lazy(
 	() => import("../features/projects/settings/ProjectSettingsLayout"),
 );
@@ -76,6 +77,7 @@ const UiGallery = import.meta.env.DEV
  *   /                                                   session → last or first workspace
  *   /w/:ws                                              session → projects page (the workspace home)
  *   /w/:ws/p/:key                                       session → the project's tasks (a previous key is replaced)
+ *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
@@ -112,6 +114,7 @@ export function AppRoutes() {
 								</Route>
 								<Route path="*" element={<NotFound />} />
 							</Route>
+							<Route path="/w/:ws/t/:ref" element={<TaskDetailPage />} />
 							<Route element={<SettingsLayout />}>
 								<Route path="/w/:ws/settings" element={<SettingsIndex />} />
 								<Route

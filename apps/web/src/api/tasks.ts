@@ -1,14 +1,21 @@
 import type {
+	AttachmentDTO,
+	CreateRelationInput,
 	CreateTaskInput,
+	RelationDTO,
 	TaskDetailDTO,
 	TaskPageDTO,
+	TaskRefDTO,
+	UpdateTaskInput,
 } from "@cactusdeck/pulso-shared";
 import {
+	type QueryClient,
 	useInfiniteQuery,
 	useMutation,
+	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, upload } from "./client";
 import { checked, get } from "./queries";
 
 /** Tasks of a status are one infinite query; `page` is also the prefix to invalidate. */
@@ -52,15 +59,13 @@ export function useTaskPages(
 }
 
 /** The body the dialog sends: every field the server defaults is spelled out. */
-export type CreateTaskBody = Pick<
-	CreateTaskInput,
-	| "projectId"
-	| "title"
-	| "description"
-	| "priority"
-	| "assigneeIds"
-	| "labelIds"
-> & { statusId: string };
+export type CreateTaskBody = Pick<CreateTaskInput, "projectId" | "title"> &
+	Partial<
+		Pick<
+			CreateTaskInput,
+			"description" | "priority" | "assigneeIds" | "labelIds"
+		>
+	> & { statusId?: string; parentId?: string };
 
 export function useCreateTask() {
 	const qc = useQueryClient();
@@ -70,11 +75,15 @@ export function useCreateTask() {
 				await api<TaskDetailDTO>("POST", "/tasks", input),
 				(s) => s.TaskDetailDTO,
 			),
-		onSuccess: async (task, input) => {
+		onSuccess: async (task) => {
+			// A new sub-task changes its parent's progress.
+			if (task.parentId) {
+				void qc.invalidateQueries({ predicate: isCopyOf(task.parentId) });
+			}
 			// The status page gets the new row; project details carry each status' total.
 			await Promise.all([
 				qc.invalidateQueries({
-					queryKey: taskKeys.page(task.projectId, input.statusId),
+					queryKey: taskKeys.page(task.projectId, task.statusId),
 				}),
 				qc.invalidateQueries({
 					queryKey: ["workspaces"],
@@ -82,6 +91,310 @@ export function useCreateTask() {
 						q.queryKey[2] === "projects" && q.queryKey[3] === "detail",
 				}),
 			]);
+		},
+	});
+}
+
+// ---- task detail ----
+
+const wsPath = (ws: string) => `/workspaces/${encodeURIComponent(ws)}`;
+
+/** A task by its reference (`PUL-12`, or an older one); 404 means no access or no such task. */
+export function useTaskByRef(ws: string | undefined, ref: string | undefined) {
+	return useQuery({
+		queryKey: taskKeys.byRef(ws ?? "", ref ?? ""),
+		enabled: Boolean(ws) && Boolean(ref),
+		queryFn: async ({ signal }) =>
+			checked(
+				await get<TaskDetailDTO>(
+					`${wsPath(ws ?? "")}/tasks/${encodeURIComponent(ref ?? "")}`,
+					signal,
+				),
+				(s) => s.TaskDetailDTO,
+			),
+	});
+}
+
+/** Fetches one task by id or reference (the pickers use it to resolve a typed `PUL-2`). */
+export async function fetchTaskByRef(ws: string, ref: string) {
+	return api<TaskDetailDTO>(
+		"GET",
+		`${wsPath(ws)}/tasks/${encodeURIComponent(ref)}`,
+	);
+}
+
+/** Every cached copy of one task, whichever key it was read under. */
+const isCopyOf =
+	(id: string) =>
+	(q: { queryKey: readonly unknown[]; state: { data: unknown } }) => {
+		const k = q.queryKey;
+		const isDetail =
+			(k[0] === "tasks" && k.length === 2) ||
+			(k[0] === "workspaces" && k[2] === "tasks" && k.length === 4);
+		return isDetail && (q.state.data as TaskDetailDTO | undefined)?.id === id;
+	};
+
+function patchCopies(
+	qc: QueryClient,
+	id: string,
+	fn: (task: TaskDetailDTO) => TaskDetailDTO,
+) {
+	qc.setQueriesData<TaskDetailDTO>({ predicate: isCopyOf(id) }, (old) =>
+		old ? fn(old) : old,
+	);
+}
+
+/** What lists and counts show: stale after any change to a task, refreshed without making anyone wait. */
+function refreshAround(qc: QueryClient, task: TaskDetailDTO) {
+	void qc.invalidateQueries({
+		queryKey: ["projects", task.projectId, "tasks"],
+	});
+	void qc.invalidateQueries({
+		queryKey: ["workspaces"],
+		predicate: (q) =>
+			q.queryKey[2] === "projects" && q.queryKey[3] === "detail",
+	});
+	void qc.invalidateQueries({ queryKey: taskKeys.activity(task.id) });
+}
+
+/** A patch, plus the parent the screen already knows (the server only needs `parentId`). */
+export type TaskPatch = UpdateTaskInput & {
+	optimisticParent?: TaskRefDTO | null;
+};
+
+const FIELDS_OF_PATCH: (keyof TaskDetailDTO)[] = [
+	"title",
+	"description",
+	"statusId",
+	"priority",
+	"estimate",
+	"startDate",
+	"dueDate",
+	"parentId",
+	"parent",
+	"assigneeIds",
+	"primaryAssigneeId",
+	"labelIds",
+];
+
+function applyPatch(task: TaskDetailDTO, patch: TaskPatch): TaskDetailDTO {
+	const next: TaskDetailDTO = { ...task };
+	if (patch.title !== undefined) next.title = patch.title;
+	if (patch.description !== undefined) next.description = patch.description;
+	if (patch.statusId !== undefined) next.statusId = patch.statusId;
+	if (patch.priority !== undefined) next.priority = patch.priority;
+	if (patch.estimate !== undefined) next.estimate = patch.estimate;
+	if (patch.startDate !== undefined) next.startDate = patch.startDate;
+	if (patch.dueDate !== undefined) next.dueDate = patch.dueDate;
+	if (patch.parentId !== undefined) {
+		next.parentId = patch.parentId;
+		next.parent =
+			patch.parentId === null ? null : (patch.optimisticParent ?? task.parent);
+	}
+	if (patch.addAssigneeIds || patch.removeAssigneeIds) {
+		const removed = new Set(patch.removeAssigneeIds ?? []);
+		next.assigneeIds = [
+			...new Set([...task.assigneeIds, ...(patch.addAssigneeIds ?? [])]),
+		].filter((id) => !removed.has(id));
+	}
+	if (patch.primaryAssigneeId !== undefined) {
+		next.primaryAssigneeId = patch.primaryAssigneeId;
+	} else if (
+		next.primaryAssigneeId !== null &&
+		!next.assigneeIds.includes(next.primaryAssigneeId)
+	) {
+		next.primaryAssigneeId = null;
+	}
+	if (patch.addLabelIds || patch.removeLabelIds) {
+		const removed = new Set(patch.removeLabelIds ?? []);
+		next.labelIds = [
+			...new Set([...task.labelIds, ...(patch.addLabelIds ?? [])]),
+		].filter((id) => !removed.has(id));
+	}
+	return next;
+}
+
+/**
+ * Changes a task. The screen shows the change at once; when the server refuses, only the fields
+ * this patch touched go back to what they were and the error reaches the caller.
+ */
+export function useUpdateTask(task: TaskDetailDTO) {
+	const qc = useQueryClient();
+	const key = ["task-update", task.id] as const;
+	return useMutation({
+		mutationKey: key,
+		mutationFn: async ({ optimisticParent: _, ...patch }: TaskPatch) =>
+			checked(
+				await api<TaskDetailDTO>("PATCH", `/tasks/${task.id}`, patch),
+				(s) => s.TaskDetailDTO,
+			),
+		onMutate: async (patch) => {
+			await qc.cancelQueries({ predicate: isCopyOf(task.id) });
+			const before = qc
+				.getQueriesData<TaskDetailDTO>({ predicate: isCopyOf(task.id) })
+				.find(([, data]) => data)?.[1];
+			patchCopies(qc, task.id, (old) => applyPatch(old, patch));
+			return { before };
+		},
+		onError: (_error, _patch, context) => {
+			const before = context?.before;
+			if (!before) return;
+			const touched = FIELDS_OF_PATCH.filter(
+				(field) => before[field] !== undefined,
+			);
+			patchCopies(qc, task.id, (old) => {
+				const reverted = { ...old } as Record<string, unknown>;
+				// Only what this patch changed goes back; other edits in flight stay.
+				for (const field of touched) {
+					if (changedBy(_patch, field)) reverted[field] = before[field];
+				}
+				return reverted as unknown as TaskDetailDTO;
+			});
+		},
+		onSettled: () => {
+			// With other edits of this task still on their way, their answers will refresh it.
+			if (qc.isMutating({ mutationKey: key }) <= 1) {
+				void qc.invalidateQueries({ predicate: isCopyOf(task.id) });
+			}
+			refreshAround(qc, task);
+		},
+	});
+}
+
+function changedBy(patch: TaskPatch, field: keyof TaskDetailDTO): boolean {
+	switch (field) {
+		case "assigneeIds":
+			return Boolean(patch.addAssigneeIds || patch.removeAssigneeIds);
+		case "labelIds":
+			return Boolean(patch.addLabelIds || patch.removeLabelIds);
+		case "primaryAssigneeId":
+			return (
+				patch.primaryAssigneeId !== undefined ||
+				Boolean(patch.removeAssigneeIds)
+			);
+		case "parent":
+			return patch.parentId !== undefined;
+		default:
+			return (patch as Record<string, unknown>)[field] !== undefined;
+	}
+}
+
+export function useMoveTask() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			...body
+		}: {
+			id: string;
+			statusId?: string;
+			afterTaskId: string | null;
+		}) => api<void>("POST", `/tasks/${id}/move`, body),
+		onSuccess: () => {
+			void qc.invalidateQueries({ queryKey: ["tasks"] });
+			void qc.invalidateQueries({ queryKey: ["projects"] });
+		},
+	});
+}
+
+export function useDeleteTask() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (task: TaskDetailDTO) =>
+			api<void>("DELETE", `/tasks/${task.id}`),
+		onSuccess: (_void, task) => {
+			qc.removeQueries({ predicate: isCopyOf(task.id) });
+			refreshAround(qc, task);
+		},
+	});
+}
+
+export function useRestoreTask() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async (id: string) =>
+			checked(
+				await api<TaskDetailDTO>("POST", `/tasks/${id}/restore`),
+				(s) => s.TaskDetailDTO,
+			),
+		onSuccess: (task) => refreshAround(qc, task),
+	});
+}
+
+/** Relations show on both tasks, so every cached task is marked stale (the open one refetches quietly). */
+const refreshRelations = (qc: QueryClient) => {
+	void qc.invalidateQueries({
+		predicate: (q) =>
+			(q.queryKey[0] === "tasks" && q.queryKey.length === 2) ||
+			(q.queryKey[0] === "workspaces" &&
+				q.queryKey[2] === "tasks" &&
+				q.queryKey.length === 4),
+	});
+};
+
+export function useAddRelation(taskId: string) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async (input: CreateRelationInput) =>
+			checked(
+				await api<RelationDTO>("POST", `/tasks/${taskId}/relations`, input),
+				(s) => s.RelationDTO,
+			),
+		onSuccess: (relation) => {
+			patchCopies(qc, taskId, (old) => ({
+				...old,
+				relations: [...old.relations, relation],
+			}));
+			refreshRelations(qc);
+			void qc.invalidateQueries({ queryKey: taskKeys.activity(taskId) });
+		},
+	});
+}
+
+export function useRemoveRelation(taskId: string) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (relationId: string) =>
+			api<void>("DELETE", `/relations/${relationId}`),
+		onSuccess: (_void, relationId) => {
+			patchCopies(qc, taskId, (old) => ({
+				...old,
+				relations: old.relations.filter((r) => r.id !== relationId),
+			}));
+			refreshRelations(qc);
+			void qc.invalidateQueries({ queryKey: taskKeys.activity(taskId) });
+		},
+	});
+}
+
+export function useUploadAttachment(taskId: string) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async ({ file, name }: { file: Blob; name: string }) =>
+			checked(
+				await upload<AttachmentDTO>(`/tasks/${taskId}/attachments`, file, name),
+				(s) => s.AttachmentDTO,
+			),
+		onSuccess: (attachment) => {
+			patchCopies(qc, taskId, (old) => ({
+				...old,
+				attachments: [...old.attachments, attachment],
+			}));
+			void qc.invalidateQueries({ queryKey: taskKeys.activity(taskId) });
+		},
+	});
+}
+
+export function useDeleteAttachment(taskId: string) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => api<void>("DELETE", `/attachments/${id}`),
+		onSuccess: (_void, id) => {
+			patchCopies(qc, taskId, (old) => ({
+				...old,
+				attachments: old.attachments.filter((a) => a.id !== id),
+			}));
+			void qc.invalidateQueries({ queryKey: taskKeys.activity(taskId) });
 		},
 	});
 }

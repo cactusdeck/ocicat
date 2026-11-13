@@ -1,0 +1,101 @@
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useT } from "../../i18n";
+import { Button, Input } from "../../ui";
+import styles from "./TaskDetail.module.css";
+
+const MAX_TITLE = 200;
+
+/** The task's `h1`, with a button that swaps it for an input: Enter saves, Escape cancels. */
+export function TitleEditor({
+	title,
+	readOnly,
+	onSave,
+}: {
+	title: string;
+	readOnly: boolean;
+	/** Resolves true once the server accepted the change. */
+	onSave(title: string): Promise<boolean>;
+}) {
+	const t = useT();
+	const [editing, setEditing] = useState(false);
+	const [draft, setDraft] = useState(title);
+	const [pending, setPending] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const button = useRef<HTMLButtonElement>(null);
+	const wasEditing = useRef(false);
+
+	// Whatever way editing ends, focus goes back to the control that started it.
+	useEffect(() => {
+		if (wasEditing.current && !editing) button.current?.focus();
+		wasEditing.current = editing;
+	}, [editing]);
+
+	function start() {
+		setDraft(title);
+		setError(null);
+		setEditing(true);
+	}
+
+	async function save() {
+		if (pending) return;
+		const clean = draft.trim();
+		if (clean === "") return setError(t("validation.required"));
+		if (clean.length > MAX_TITLE)
+			return setError(t("validation.tooLong", { max: MAX_TITLE }));
+		if (clean === title) return setEditing(false);
+		setError(null);
+		setPending(true);
+		const ok = await onSave(clean);
+		setPending(false);
+		if (ok) setEditing(false);
+	}
+
+	function onKeyDown(event: KeyboardEvent) {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			void save();
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			if (!pending) setEditing(false);
+		}
+	}
+
+	return (
+		<div className={styles.titleRow}>
+			<h1 className={styles.title} tabIndex={-1}>
+				<span className={editing ? styles.srOnly : undefined}>{title}</span>
+				{editing ? (
+					<Input
+						value={draft}
+						disabled={pending}
+						autoFocus
+						autoComplete="off"
+						aria-label={t("task.title.label")}
+						invalid={error !== null}
+						aria-describedby={error ? "title-error" : undefined}
+						className={styles.titleInput}
+						onChange={(e) => setDraft(e.target.value)}
+						onKeyDown={onKeyDown}
+					/>
+				) : null}
+			</h1>
+			{editing ? null : (
+				<Button
+					ref={button}
+					size="sm"
+					variant="ghost"
+					disabled={readOnly}
+					onClick={start}
+				>
+					{t("task.title.edit")}
+				</Button>
+			)}
+			{error ? (
+				<p id="title-error" role="alert" className={styles.titleError}>
+					{error}
+				</p>
+			) : null}
+		</div>
+	);
+}

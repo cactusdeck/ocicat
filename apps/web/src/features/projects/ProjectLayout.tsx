@@ -13,10 +13,17 @@ import { PROJECT_ICON_COMPONENTS } from "../../ui/icons";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
+import { useFocusHeadingOnArrival } from "../common/useFocusHeadingOnArrival";
 import NotFound from "../shell/NotFound";
 import { useShell } from "../shell/ShellContext";
 import styles from "./ProjectLayout.module.css";
 import projectStyles from "./Projects.module.css";
+
+/** Mounted with the heading, so a page that asked for its heading (after a delete) finds it. */
+function FocusHeadingOnArrival() {
+	useFocusHeadingOnArrival();
+	return null;
+}
 
 /**
  * The frame of every page of one project: its name, the tabs, and the page below (`<Outlet/>`, which
@@ -73,6 +80,7 @@ export default function ProjectLayout() {
 	const Glyph = PROJECT_ICON_COMPONENTS[project.icon];
 	return (
 		<div className={styles.page}>
+			<FocusHeadingOnArrival />
 			<div className={styles.head}>
 				<span className={projectStyles.tile} style={colorVars(project.color)}>
 					<Glyph size={14} />

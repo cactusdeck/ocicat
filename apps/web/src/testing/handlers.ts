@@ -1,4 +1,5 @@
 import type {
+	AttachmentDTO,
 	InstanceDTO,
 	InvitationDTO,
 	InvitationPreviewDTO,
@@ -33,6 +34,7 @@ import {
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
+import { type FakeRelation, taskHandlers } from "./taskHandlers";
 
 const BASE = "/api/v1";
 
@@ -60,6 +62,11 @@ export interface FakeDb {
 	statuses: StatusDTO[];
 	/** Every task of every project, deleted ones excluded. */
 	tasks: TaskSummaryDTO[];
+	/** Tasks that were deleted (and can be restored). */
+	deletedTasks: TaskSummaryDTO[];
+	/** Relations between tasks, as stored: `from` blocks/relates/duplicates `to`. */
+	relations: FakeRelation[];
+	attachments: AttachmentDTO[];
 	/** Descriptions by task id (summaries carry none). */
 	descriptions: Record<string, string>;
 	labels: LabelDTO[];
@@ -72,7 +79,7 @@ export interface FakeDb {
 	nextId: number;
 	/** Paths of the GET requests the backend answered, in order. */
 	reads: string[];
-	/** Milliseconds every team-membership change takes to answer. */
+	/** Milliseconds every team-membership change and every task detail read or edit takes to answer. */
 	latency: number;
 	/** Whether new invitations are emailed. */
 	emailed: boolean;
@@ -128,6 +135,9 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		projectMembers: {},
 		statuses: [...makeStatuses("p1"), ...makeStatuses("p2")],
 		tasks: [],
+		deletedTasks: [],
+		relations: [],
+		attachments: [],
 		descriptions: {},
 		labels: [],
 		oldKeys: {},
@@ -261,6 +271,19 @@ export function handlersFor(db: FakeDb) {
 	};
 
 	return [
+		...taskHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			forbidden,
+			roleIn,
+			canRead,
+			canManage,
+			id,
+			ws,
+		}),
 		http.get(`${BASE}/instance`, () => HttpResponse.json(db.instance)),
 
 		http.post(`${BASE}/setup`, async ({ request }) => {
@@ -1051,11 +1074,13 @@ export function handlersFor(db: FakeDb) {
 				return err(422, "validation", "Cursor no válido", { field: "cursor" });
 			}
 			const statusId = url.searchParams.get("statusId");
+			const q = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
 			const all = db.tasks
 				.filter(
 					(task) =>
 						task.projectId === project.id &&
-						(statusId === null || task.statusId === statusId),
+						(statusId === null || task.statusId === statusId) &&
+						(q === "" || task.title.toLowerCase().includes(q)),
 				)
 				.sort((a, b) => (a.rank < b.rank ? -1 : 1));
 			const items = all.slice(offset, offset + limit);
@@ -1075,6 +1100,7 @@ export function handlersFor(db: FakeDb) {
 				priority?: TaskSummaryDTO["priority"];
 				assigneeIds?: string[];
 				labelIds?: string[];
+				parentId?: string | null;
 			};
 			if (!me()) return unauth();
 			const project = db.projects.find((p) => p.id === b.projectId);
@@ -1093,6 +1119,17 @@ export function handlersFor(db: FakeDb) {
 				return err(422, "validation", "El título no es válido", {
 					field: "title",
 				});
+			}
+			const parent = b.parentId
+				? db.tasks.find((x) => x.id === b.parentId)
+				: undefined;
+			if (b.parentId && parent?.projectId !== project.id) {
+				return err(
+					422,
+					"validation",
+					"La tarea padre debe ser del mismo proyecto",
+					{ field: "parentId" },
+				);
 			}
 			const projectStatuses = statusesOf(project.id);
 			const status = b.statusId
@@ -1121,7 +1158,7 @@ export function handlersFor(db: FakeDb) {
 				estimate: null,
 				startDate: null,
 				dueDate: null,
-				parentId: null,
+				parentId: parent?.id ?? null,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
 				rank: `r${String(number).padStart(6, "0")}`,
@@ -1130,6 +1167,11 @@ export function handlersFor(db: FakeDb) {
 				completedAt: null,
 			};
 			db.tasks.push(task);
+			if (parent)
+				parent.subtasks = {
+					...parent.subtasks,
+					total: parent.subtasks.total + 1,
+				};
 			db.descriptions[task.id] = b.description ?? "";
 			const detail: TaskDetailDTO = {
 				...task,
@@ -1142,7 +1184,23 @@ export function handlersFor(db: FakeDb) {
 					color: project.color,
 					icon: project.icon,
 				},
-				parent: null,
+				parent: parent
+					? {
+							id: parent.id,
+							ref: parent.ref,
+							title: parent.title,
+							statusCategory:
+								db.statuses.find((x) => x.id === parent.statusId)?.category ??
+								"unstarted",
+							project: {
+								id: project.id,
+								key: project.key,
+								name: project.name,
+								color: project.color,
+								icon: project.icon,
+							},
+						}
+					: null,
 				subtaskRefs: [],
 				relations: [],
 				hiddenRelationCount: 0,
