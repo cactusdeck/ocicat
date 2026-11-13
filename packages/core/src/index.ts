@@ -10,6 +10,7 @@ export * from "./services/instance";
 export * from "./services/invitations";
 export * from "./services/mappers";
 export * from "./services/members";
+export * from "./services/oauthLogin";
 export * from "./services/passwordReset";
 export * from "./services/teams";
 export * from "./services/users";

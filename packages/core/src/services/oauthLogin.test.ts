@@ -1,0 +1,358 @@
+import { and, eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import {
+	invitations,
+	memberships,
+	oauthAccounts,
+	sessions,
+	users,
+} from "../db/schema";
+import { seedInvitation, seedSetup, seedUser } from "../testing/fixtures";
+import { createTestCtx, type TestCtx } from "../testing/harness";
+import { resolveSession } from "./auth";
+import { loginWithProvider } from "./oauthLogin";
+
+const identity = (
+	over: Partial<Parameters<typeof loginWithProvider>[1]> = {},
+) =>
+	({
+		provider: "google",
+		providerUserId: "g-1",
+		email: "Luz@Example.com",
+		emailVerified: true,
+		name: "Luz",
+		...over,
+	}) as Parameters<typeof loginWithProvider>[1];
+
+async function expectError(p: Promise<unknown>, code: string, msg?: string) {
+	const err = await p.then(
+		() => null,
+		(e: unknown) => e as { code: string; message: string },
+	);
+	expect(err?.code).toBe(code);
+	if (msg) expect(err?.message).toContain(msg);
+}
+
+async function links(ctx: TestCtx) {
+	return ctx.db.select().from(oauthAccounts);
+}
+
+describe("loginWithProvider", () => {
+	it("logs in through an existing link and returns a working session", async () => {
+		const ctx = await createTestCtx();
+		const u = await seedUser(ctx, { email: "otro@example.com" });
+		await ctx.db.insert(oauthAccounts).values({
+			provider: "google",
+			providerUserId: "g-1",
+			userId: u.id,
+			createdAt: 1,
+		});
+		const r = await loginWithProvider(ctx, identity({ email: "x@y.com" }));
+		expect(r.user.id).toBe(u.id);
+		const resolved = await resolveSession(ctx, r.sessionToken);
+		expect(resolved?.user.id).toBe(u.id);
+	});
+
+	it("an existing link works even when the provider email is not verified", async () => {
+		const ctx = await createTestCtx();
+		const u = await seedUser(ctx);
+		await ctx.db.insert(oauthAccounts).values({
+			provider: "github",
+			providerUserId: "42",
+			userId: u.id,
+			createdAt: 1,
+		});
+		const r = await loginWithProvider(
+			ctx,
+			identity({
+				provider: "github",
+				providerUserId: "42",
+				emailVerified: false,
+			}),
+		);
+		expect(r.user.id).toBe(u.id);
+	});
+
+	it("refuses a linked but disabled account", async () => {
+		const ctx = await createTestCtx();
+		const u = await seedUser(ctx, { disabledAt: 5 });
+		await ctx.db.insert(oauthAccounts).values({
+			provider: "google",
+			providerUserId: "g-1",
+			userId: u.id,
+			createdAt: 1,
+		});
+		await expectError(loginWithProvider(ctx, identity()), "forbidden");
+		expect(await ctx.db.select().from(sessions)).toHaveLength(0);
+	});
+
+	it("links by verified email (case-insensitive) and logs in", async () => {
+		const ctx = await createTestCtx();
+		const u = await seedUser(ctx, { email: "luz@example.com" });
+		const r = await loginWithProvider(ctx, identity());
+		expect(r.user.id).toBe(u.id);
+		const rows = await links(ctx);
+		expect(rows).toEqual([
+			expect.objectContaining({
+				provider: "google",
+				providerUserId: "g-1",
+				userId: u.id,
+			}),
+		]);
+		// second time goes through the link
+		const again = await loginWithProvider(
+			ctx,
+			identity({ email: "no@one.com" }),
+		);
+		expect(again.user.id).toBe(u.id);
+	});
+
+	it("never links an existing account when the provider email is unverified", async () => {
+		const ctx = await createTestCtx();
+		await seedUser(ctx, { email: "luz@example.com" });
+		await expectError(
+			loginWithProvider(ctx, identity({ emailVerified: false })),
+			"forbidden",
+			"Tu correo no está verificado en Google",
+		);
+		expect(await links(ctx)).toHaveLength(0);
+		expect(await ctx.db.select().from(sessions)).toHaveLength(0);
+	});
+
+	it("names GitHub in the unverified message", async () => {
+		const ctx = await createTestCtx();
+		await expectError(
+			loginWithProvider(
+				ctx,
+				identity({ provider: "github", emailVerified: false }),
+			),
+			"forbidden",
+			"verificado en GitHub",
+		);
+	});
+
+	it("refuses to link a disabled account found by email", async () => {
+		const ctx = await createTestCtx();
+		await seedUser(ctx, { email: "luz@example.com", disabledAt: 5 });
+		await expectError(loginWithProvider(ctx, identity()), "forbidden");
+		expect(await links(ctx)).toHaveLength(0);
+	});
+
+	it("never re-links an identity linked to user A to user B", async () => {
+		const ctx = await createTestCtx();
+		const a = await seedUser(ctx, { email: "a@example.com" });
+		await seedUser(ctx, { email: "luz@example.com" });
+		await ctx.db.insert(oauthAccounts).values({
+			provider: "google",
+			providerUserId: "g-1",
+			userId: a.id,
+			createdAt: 1,
+		});
+		// same identity now claims B's email: still A
+		const r = await loginWithProvider(
+			ctx,
+			identity({ email: "luz@example.com" }),
+		);
+		expect(r.user.id).toBe(a.id);
+		expect(await links(ctx)).toHaveLength(1);
+	});
+
+	it("does not create accounts without an invitation", async () => {
+		const ctx = await createTestCtx();
+		await expectError(
+			loginWithProvider(ctx, identity()),
+			"forbidden",
+			"Pide una invitación a quien administra tu Pulso",
+		);
+		expect(await ctx.db.select().from(users)).toHaveLength(0);
+	});
+
+	it("creates the account from a valid link invitation, joining the workspace", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await ctx.db
+			.update(users)
+			.set({ locale: "en" })
+			.where(eq(users.id, s.user.id));
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			role: "member",
+			token: "tok",
+		});
+		const r = await loginWithProvider(
+			ctx,
+			identity({ inviteToken: "tok", avatarUrl: "https://img.test/a.png" }),
+		);
+		expect(r.user).toMatchObject({
+			email: "luz@example.com",
+			name: "Luz",
+			locale: "en",
+			avatarUrl: "https://img.test/a.png",
+			isInstanceAdmin: false,
+		});
+		const [row] = await ctx.db
+			.select()
+			.from(users)
+			.where(eq(users.id, r.user.id));
+		expect(row?.passwordHash).toBeNull();
+		const [m] = await ctx.db
+			.select()
+			.from(memberships)
+			.where(
+				and(
+					eq(memberships.userId, r.user.id),
+					eq(memberships.workspaceId, s.workspace.id),
+				),
+			);
+		expect(m?.role).toBe("member");
+		expect(await links(ctx)).toHaveLength(1);
+		// link invitations stay reusable
+		const [inv] = await ctx.db.select().from(invitations);
+		expect(inv?.acceptedAt).toBeNull();
+	});
+
+	it("accepts an email invitation that matches the provider email and claims it", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		const inv = await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			email: "luz@example.com",
+			token: "tok",
+		});
+		const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+		const [row] = await ctx.db
+			.select()
+			.from(invitations)
+			.where(eq(invitations.id, inv.id));
+		expect(row?.acceptedBy).toBe(r.user.id);
+	});
+
+	it("refuses an email invitation for another address and creates nothing", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			email: "otra@example.com",
+			token: "tok",
+		});
+		await expectError(
+			loginWithProvider(ctx, identity({ inviteToken: "tok" })),
+			"forbidden",
+		);
+		expect(await links(ctx)).toHaveLength(0);
+		expect(await ctx.db.select().from(users)).toHaveLength(1);
+	});
+
+	it("rejects an unknown, revoked or expired invitation with expired", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "revoked",
+			revokedAt: 1,
+		});
+		await expectError(
+			loginWithProvider(ctx, identity({ inviteToken: "revoked" })),
+			"expired",
+		);
+		await expectError(
+			loginWithProvider(ctx, identity({ inviteToken: "nope" })),
+			"expired",
+		);
+		expect(await links(ctx)).toHaveLength(0);
+	});
+
+	it("does not use an invitation when the provider email is unverified", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "tok",
+		});
+		await expectError(
+			loginWithProvider(
+				ctx,
+				identity({ inviteToken: "tok", emailVerified: false }),
+			),
+			"forbidden",
+		);
+		expect(await ctx.db.select().from(users)).toHaveLength(1);
+	});
+
+	it("ignores an invitation for a person who already has an account (links by email)", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		const u = await seedUser(ctx, { email: "luz@example.com" });
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "tok",
+		});
+		const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+		expect(r.user.id).toBe(u.id);
+	});
+
+	it("falls back to the email local part when the provider gives no name, and drops unsafe avatars", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "tok",
+		});
+		const r = await loginWithProvider(
+			ctx,
+			identity({
+				name: "   ",
+				inviteToken: "tok",
+				avatarUrl: "javascript:alert(1)",
+			}),
+		);
+		expect(r.user.name).toBe("luz");
+		expect(r.user.avatarUrl).toBeNull();
+	});
+
+	it("truncates an over-long provider name", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "tok",
+		});
+		const r = await loginWithProvider(
+			ctx,
+			identity({ name: "x".repeat(200), inviteToken: "tok" }),
+		);
+		expect(r.user.name).toHaveLength(80);
+	});
+
+	it("is atomic: a failure after the user insert leaves no user, link or session", async () => {
+		const ctx = await createTestCtx();
+		const s = await seedSetup(ctx);
+		await seedInvitation(ctx, {
+			workspaceId: s.workspace.id,
+			createdBy: s.user.id,
+			token: "tok",
+		});
+		let calls = 0;
+		const broken = {
+			...ctx,
+			sha256: async (v: string) => {
+				// 1st call hashes the invitation token; the session token hash fails
+				if (++calls > 1) throw new Error("boom");
+				return ctx.sha256(v);
+			},
+		};
+		await expect(
+			loginWithProvider(broken, identity({ inviteToken: "tok" })),
+		).rejects.toThrow();
+		expect(await ctx.db.select().from(users)).toHaveLength(1);
+		expect(await links(ctx)).toHaveLength(0);
+	});
+});

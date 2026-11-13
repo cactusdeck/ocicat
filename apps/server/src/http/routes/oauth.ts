@@ -1,0 +1,213 @@
+import { timingSafeEqual } from "node:crypto";
+import { loginWithProvider } from "@cactusdeck/pulso-core";
+import { PulsoError } from "@cactusdeck/pulso-shared";
+import type { Context } from "hono";
+import { Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import {
+	generateCodeVerifier,
+	generateState,
+	isProviderName,
+	type ProviderClient,
+	type ProviderName,
+} from "../../oauth/providers";
+import type { RouteDeps } from "../app";
+import { clientIp } from "../clientIp";
+import { type AppEnv, setSessionCookie } from "../session";
+
+export const OAUTH_COOKIE = "pulso_oauth";
+const OAUTH_PATH = "/api/v1/auth/oauth";
+const OAUTH_MAX_AGE_SECONDS = 600;
+const NEXT_MAX = 2000;
+const INVITE_RE = /^[A-Za-z0-9_-]{1,200}$/;
+
+type LoginError = "forbidden" | "expired" | "conflict" | "unavailable";
+
+/** The state cookie: plain JSON; integrity comes from comparing `state`. */
+type OAuthCookie = {
+	provider: ProviderName;
+	state: string;
+	verifier: string;
+	invite?: string;
+	next: string;
+};
+
+/**
+ * Only an in-app path survives: one leading `/`, never `//` or `/\`, no
+ * control characters or backslashes, no `scheme://`. Anything else is `/`.
+ */
+export function sanitizeNext(raw: string | undefined): string {
+	if (
+		!raw ||
+		raw.length > NEXT_MAX ||
+		!raw.startsWith("/") ||
+		raw.startsWith("//") ||
+		raw.includes("\\") ||
+		raw.includes("://") ||
+		// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting them is the point
+		/[\u0000-\u001f\u007f]/.test(raw)
+	)
+		return "/";
+	return raw;
+}
+
+function parseCookie(raw: string | undefined): OAuthCookie | null {
+	if (!raw) return null;
+	let v: unknown;
+	try {
+		v = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	if (typeof v !== "object" || v === null) return null;
+	const o = v as Record<string, unknown>;
+	if (
+		!isProviderName(String(o.provider)) ||
+		typeof o.state !== "string" ||
+		o.state === "" ||
+		typeof o.verifier !== "string" ||
+		typeof o.next !== "string" ||
+		(o.invite !== undefined && typeof o.invite !== "string")
+	)
+		return null;
+	return {
+		provider: o.provider as ProviderName,
+		state: o.state,
+		verifier: o.verifier,
+		next: sanitizeNext(o.next),
+		...(typeof o.invite === "string" ? { invite: o.invite } : {}),
+	};
+}
+
+/** Constant-time equality of two strings of any length. */
+async function safeEqual(a: string, b: string): Promise<boolean> {
+	const [ha, hb] = await Promise.all(
+		[a, b].map(async (s) =>
+			Buffer.from(
+				await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)),
+			),
+		),
+	);
+	return ha !== undefined && hb !== undefined && timingSafeEqual(ha, hb);
+}
+
+function errorCode(err: unknown): LoginError {
+	if (err instanceof PulsoError) {
+		if (err.code === "forbidden") return "forbidden";
+		if (err.code === "expired") return "expired";
+		if (err.code === "conflict") return "conflict";
+	}
+	return "unavailable";
+}
+
+export function oauthRoutes({
+	ctx,
+	config,
+	limits,
+	providers,
+}: RouteDeps): Hono<AppEnv> {
+	const routes = new Hono<AppEnv>();
+	const secure = config.publicUrl.startsWith("https://");
+
+	function provider(c: Context): {
+		name: ProviderName;
+		client: ProviderClient;
+	} {
+		const name = c.req.param("provider") ?? "";
+		const client = isProviderName(name) ? providers[name] : undefined;
+		if (!isProviderName(name) || !client)
+			throw new PulsoError("not_found", "Ese proveedor no está configurado");
+		return { name, client };
+	}
+
+	const clearState = (c: Context) =>
+		deleteCookie(c, OAUTH_COOKIE, {
+			path: OAUTH_PATH,
+			httpOnly: true,
+			sameSite: "Lax",
+			secure,
+		});
+	const fail = (c: Context, code: LoginError) =>
+		c.redirect(`${config.publicUrl}/login?error=${code}`, 302);
+
+	routes.get("/auth/oauth/:provider/start", (c) => {
+		const { name, client } = provider(c);
+		limits.oauth.hit(clientIp(c, config.trustProxy));
+		const state = generateState();
+		const verifier = generateCodeVerifier();
+		const invite = c.req.query("invite");
+		const value: OAuthCookie = {
+			provider: name,
+			state,
+			verifier,
+			next: sanitizeNext(c.req.query("next")),
+			...(invite && INVITE_RE.test(invite) ? { invite } : {}),
+		};
+		setCookie(c, OAUTH_COOKIE, JSON.stringify(value), {
+			path: OAUTH_PATH,
+			httpOnly: true,
+			sameSite: "Lax",
+			secure,
+			maxAge: OAUTH_MAX_AGE_SECONDS,
+		});
+		return c.redirect(
+			client.createAuthorizationUrl(state, verifier).toString(),
+			302,
+		);
+	});
+
+	routes.get("/auth/oauth/:provider/callback", async (c) => {
+		const { name, client } = provider(c);
+		// Single use: the cookie is gone whatever happens next.
+		const stored = parseCookie(getCookie(c, OAUTH_COOKIE));
+		clearState(c);
+		try {
+			limits.oauth.hit(clientIp(c, config.trustProxy));
+		} catch {
+			return fail(c, "unavailable");
+		}
+		if (!stored || stored.provider !== name) return fail(c, "expired");
+		const state = c.req.query("state") ?? "";
+		if (!(await safeEqual(stored.state, state))) return fail(c, "forbidden");
+
+		const code = c.req.query("code");
+		if (c.req.query("error") !== undefined || !code)
+			return fail(c, "unavailable");
+
+		let identity: Awaited<ReturnType<ProviderClient["exchange"]>>;
+		try {
+			identity = await client.exchange(code, stored.verifier);
+		} catch (err) {
+			// Name only: provider messages can carry codes and secrets.
+			console.error(
+				`[pulso] ${name} sign-in: code exchange failed (${err instanceof Error ? err.name : "error"})`,
+			);
+			return fail(c, "unavailable");
+		}
+
+		try {
+			const { sessionToken } = await loginWithProvider(
+				ctx,
+				{
+					provider: name,
+					providerUserId: identity.providerUserId,
+					email: identity.email,
+					emailVerified: identity.emailVerified,
+					name: identity.name,
+					...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
+					...(stored.invite ? { inviteToken: stored.invite } : {}),
+				},
+				{ userAgent: c.req.header("user-agent") ?? "" },
+			);
+			setSessionCookie(c, config, sessionToken);
+			return c.redirect(`${config.publicUrl}${stored.next}`, 302);
+		} catch (err) {
+			const code = errorCode(err);
+			if (code === "unavailable")
+				console.error(`[pulso] ${name} sign-in failed unexpectedly`);
+			return fail(c, code);
+		}
+	});
+
+	return routes;
+}

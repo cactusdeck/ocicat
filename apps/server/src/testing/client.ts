@@ -6,6 +6,7 @@ import type { Config } from "../config";
 import { createApp } from "../http/app";
 import { createLimits, type Limits } from "../http/limits";
 import type { AppEnv } from "../http/session";
+import type { Providers } from "../oauth/providers";
 import { testConfig } from "../testing";
 
 export type ApiResponse<T = unknown> = {
@@ -166,12 +167,13 @@ export const SETUP_BODY = {
 /** A full app on a fresh test database, with a controllable rate-limit clock. */
 export async function makeTestApp(
 	configOverrides: Partial<Config> = {},
+	appOverrides: { providers?: Providers } = {},
 ): Promise<TestApp> {
 	const ctx = await createTestCtx();
 	const config = testConfig(configOverrides);
 	const clock = { now: 1_000_000 };
 	const limits = createLimits(() => clock.now);
-	const app = createApp({ ctx, config, limits });
+	const app = createApp({ ctx, config, limits, ...appOverrides });
 	const client = (options?: ClientOptions) =>
 		createClient(app, config.publicUrl, options);
 	return {

@@ -1,0 +1,347 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ProviderClient, ProviderIdentity } from "../../oauth/providers";
+import { makeTestApp, SETUP_BODY } from "../../testing/client";
+import { sanitizeNext } from "./oauth";
+
+const IDENTITY: ProviderIdentity = {
+	providerUserId: "g-1",
+	email: SETUP_BODY.email,
+	emailVerified: true,
+	name: "Ana",
+};
+
+function fakeProvider(
+	identity: ProviderIdentity | Error = IDENTITY,
+): ProviderClient & { exchanged: { code: string; verifier: string }[] } {
+	const exchanged: { code: string; verifier: string }[] = [];
+	return {
+		exchanged,
+		createAuthorizationUrl(state, codeVerifier) {
+			const url = new URL("https://fake-idp.test/authorize");
+			url.searchParams.set("state", state);
+			url.searchParams.set("verifier_len", String(codeVerifier.length));
+			return url;
+		},
+		async exchange(code, codeVerifier) {
+			exchanged.push({ code, verifier: codeVerifier });
+			if (identity instanceof Error) throw identity;
+			return identity;
+		},
+	};
+}
+
+type Json = { error: { code: string } };
+
+async function setup(identity?: ProviderIdentity | Error) {
+	const provider = fakeProvider(identity);
+	const t = await makeTestApp({}, { providers: { google: provider } });
+	const owner = t.client();
+	const done = await owner.post("/setup", SETUP_BODY);
+	expect(done.status).toBe(201);
+	return { t, provider };
+}
+
+const START = "/auth/oauth/google/start";
+const CALLBACK = "/auth/oauth/google/callback";
+
+async function begin(t: Awaited<ReturnType<typeof setup>>["t"], query = "") {
+	const c = t.client();
+	const res = await c.get(`${START}${query}`);
+	const location = new URL(res.res.headers.get("location") ?? "http://none");
+	return { c, res, location, state: location.searchParams.get("state") ?? "" };
+}
+
+const loc = (r: { res: Response }) => r.res.headers.get("location");
+
+describe("sanitizeNext", () => {
+	it.each([
+		["/board/1?x=2#h", "/board/1?x=2#h"],
+		["/", "/"],
+		[undefined, "/"],
+		["", "/"],
+		["//evil.example", "/"],
+		["/\\evil.example", "/"],
+		["\\\\evil.example", "/"],
+		["https://evil.example", "/"],
+		["evil.example", "/"],
+		["javascript:alert(1)", "/"],
+		["/x://evil", "/"],
+		["/a\nb", "/"],
+		["/a\tb", "/"],
+		[`/${"a".repeat(3000)}`, "/"],
+	])("%j -> %j", (input, out) => {
+		expect(sanitizeNext(input)).toBe(out);
+	});
+});
+
+describe("GET /auth/oauth/:provider/start", () => {
+	it("redirects to the provider and sets the single-purpose cookie", async () => {
+		const { t } = await setup();
+		const { res, location, state } = await begin(t, "?next=/board/1");
+		expect(res.status).toBe(302);
+		expect(location.origin).toBe("https://fake-idp.test");
+		expect(state.length).toBeGreaterThanOrEqual(20);
+		const cookie = res.res.headers.get("set-cookie") ?? "";
+		expect(cookie).toContain("pulso_oauth=");
+		expect(cookie).toContain("HttpOnly");
+		expect(cookie).toContain("SameSite=Lax");
+		expect(cookie).toContain("Path=/api/v1/auth/oauth");
+		expect(cookie).toContain("Max-Age=600");
+		expect(cookie).toContain("Secure");
+		const stored = JSON.parse(
+			decodeURIComponent(
+				cookie.split(";")[0]?.split("=").slice(1).join("=") ?? "",
+			),
+		);
+		expect(stored).toMatchObject({
+			provider: "google",
+			state,
+			next: "/board/1",
+		});
+		expect(typeof stored.verifier).toBe("string");
+	});
+
+	it("is not Secure on plain http (localhost)", async () => {
+		const provider = fakeProvider();
+		const t = await makeTestApp(
+			{ publicUrl: "http://localhost:3000" },
+			{ providers: { google: provider } },
+		);
+		const res = await t.client().get(START);
+		expect(res.res.headers.get("set-cookie") ?? "").not.toContain("Secure");
+	});
+
+	it("answers 404 for a provider with no keys and for an unknown one", async () => {
+		const t = await makeTestApp();
+		for (const p of ["google", "github", "gitlab"]) {
+			const res = await t.client().get<Json>(`/auth/oauth/${p}/start`);
+			expect(res.status).toBe(404);
+			expect(res.body.error.code).toBe("not_found");
+		}
+		const cb = await t
+			.client()
+			.get(`/auth/oauth/github/callback?code=a&state=b`);
+		expect(cb.status).toBe(404);
+	});
+
+	it("builds the provider client from config keys when none is injected", async () => {
+		const t = await makeTestApp({
+			google: { clientId: "id", clientSecret: "secret" },
+		});
+		const res = await t.client().get(START);
+		expect(res.status).toBe(302);
+		const url = new URL(loc(res) ?? "");
+		expect(url.origin).toBe("https://accounts.google.com");
+		expect(url.searchParams.get("redirect_uri")).toBe(
+			"https://pulso.test/api/v1/auth/oauth/google/callback",
+		);
+		expect(url.searchParams.get("scope")).toBe("openid email profile");
+		expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+	});
+
+	it("each start gets a fresh state", async () => {
+		const { t } = await setup();
+		const a = await begin(t);
+		const b = await begin(t);
+		expect(a.state).not.toBe(b.state);
+	});
+
+	it("is rate limited at 30 per 15 minutes per IP", async () => {
+		const { t } = await setup();
+		const c = t.client();
+		for (let i = 0; i < 30; i++) expect((await c.get(START)).status).toBe(302);
+		const over = await c.get(START);
+		expect(over.status).toBe(429);
+		t.clock.now += 15 * 60 * 1000 + 1;
+		expect((await c.get(START)).status).toBe(302);
+	});
+});
+
+describe("GET /auth/oauth/:provider/callback", () => {
+	it("signs in a linkable account, sets the session and clears the state cookie", async () => {
+		const { t, provider } = await setup();
+		const { c, state } = await begin(t, "?next=/board/1");
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(res.status).toBe(302);
+		expect(loc(res)).toBe("https://pulso.test/board/1");
+		expect(provider.exchanged).toHaveLength(1);
+		expect(provider.exchanged[0]?.code).toBe("abc");
+		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		expect(c.cookies.get("pulso_session")).toBeTruthy();
+		const me = await c.get<{ user: { email: string } }>("/auth/me");
+		expect(me.body.user.email).toBe(SETUP_BODY.email);
+		const cleared = res.res.headers.get("set-cookie") ?? "";
+		expect(cleared).toContain("pulso_oauth=;");
+		expect(cleared).toContain("Path=/api/v1/auth/oauth");
+	});
+
+	it("sends the same PKCE verifier it stored", async () => {
+		const { t, provider } = await setup();
+		const { c, res, state } = await begin(t);
+		const stored = JSON.parse(
+			decodeURIComponent(c.cookies.get("pulso_oauth") ?? "null"),
+		);
+		await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(provider.exchanged[0]?.verifier).toBe(stored.verifier);
+		expect(res.status).toBe(302);
+	});
+
+	it("a different state redirects to forbidden, never exchanges, and burns the cookie", async () => {
+		const { t, provider } = await setup();
+		const { c, state } = await begin(t);
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}x`);
+		expect(res.status).toBe(302);
+		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+		expect(provider.exchanged).toHaveLength(0);
+		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		expect(c.cookies.has("pulso_session")).toBe(false);
+		// the right state no longer works: single use
+		const retry = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(retry)).toBe("https://pulso.test/login?error=expired");
+		expect(provider.exchanged).toHaveLength(0);
+	});
+
+	it("a missing state parameter is forbidden", async () => {
+		const { t } = await setup();
+		const { c } = await begin(t);
+		const res = await c.get(`${CALLBACK}?code=abc`);
+		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+	});
+
+	it("without the cookie (or with a garbage one) the attempt expired", async () => {
+		const { t } = await setup();
+		const none = await t.client().get(`${CALLBACK}?code=abc&state=s`);
+		expect(loc(none)).toBe("https://pulso.test/login?error=expired");
+		const bad = await t
+			.client()
+			.get(`${CALLBACK}?code=abc&state=s`, { cookie: "pulso_oauth=%7Bnope" });
+		expect(loc(bad)).toBe("https://pulso.test/login?error=expired");
+		const wrongShape = await t.client().get(`${CALLBACK}?code=abc&state=s`, {
+			cookie: `pulso_oauth=${encodeURIComponent(JSON.stringify({ state: 5 }))}`,
+		});
+		expect(loc(wrongShape)).toBe("https://pulso.test/login?error=expired");
+	});
+
+	it("a cookie started for another provider is not accepted", async () => {
+		const provider = fakeProvider();
+		const t = await makeTestApp(
+			{},
+			{ providers: { google: provider, github: fakeProvider() } },
+		);
+		await t.client().post("/setup", SETUP_BODY);
+		const { c, state } = await begin(t);
+		const res = await c.get(
+			`/auth/oauth/github/callback?code=a&state=${state}`,
+		);
+		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+		expect(provider.exchanged).toHaveLength(0);
+	});
+
+	it("the provider's own error (user denied) is unavailable and leaks no text", async () => {
+		const { t, provider } = await setup();
+		const { c, state } = await begin(t);
+		const res = await c.get(
+			`${CALLBACK}?error=access_denied&error_description=secret+words&state=${state}`,
+		);
+		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
+		expect(loc(res)).not.toContain("secret");
+		expect(provider.exchanged).toHaveLength(0);
+		expect(c.cookies.has("pulso_oauth")).toBe(false);
+	});
+
+	it("a failed code exchange is unavailable and leaks nothing", async () => {
+		const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { t } = await setup(new Error("invalid_grant: SECRET"));
+		const { c, state } = await begin(t);
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
+		expect(res.text).not.toContain("SECRET");
+		expect(spy.mock.calls.flat().join(" ")).not.toContain("SECRET");
+		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		spy.mockRestore();
+	});
+
+	it("a missing code is unavailable", async () => {
+		const { t } = await setup();
+		const { c, state } = await begin(t);
+		const res = await c.get(`${CALLBACK}?state=${state}`);
+		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
+	});
+
+	it("an unverified provider email is forbidden and creates no session", async () => {
+		const { t } = await setup({ ...IDENTITY, emailVerified: false });
+		const { c, state } = await begin(t);
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+		expect(c.cookies.has("pulso_session")).toBe(false);
+	});
+
+	it("a stranger without an invitation is forbidden", async () => {
+		const { t } = await setup({
+			...IDENTITY,
+			providerUserId: "g-2",
+			email: "intruso@example.com",
+		});
+		const { c, state } = await begin(t);
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
+		expect(c.cookies.has("pulso_session")).toBe(false);
+	});
+
+	it("an invitation token travels through the cookie and creates the account", async () => {
+		const { t } = await setup({
+			...IDENTITY,
+			providerUserId: "g-2",
+			email: "nueva@example.com",
+			name: "Nueva",
+		});
+		const owner = t.client();
+		await owner.post("/auth/login", {
+			email: SETUP_BODY.email,
+			password: SETUP_BODY.password,
+		});
+		const ws = await owner.get<{
+			workspaces: { workspace: { slug: string } }[];
+		}>("/auth/me");
+		const slug = ws.body.workspaces[0]?.workspace.slug;
+		const inv = await owner.post<{ url: string }>(
+			`/workspaces/${slug}/invitations`,
+			{ email: "nueva@example.com", role: "member", teamIds: [] },
+		);
+		expect(inv.status).toBe(201);
+		const token = inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+
+		const { c, state } = await begin(t, `?invite=${token}`);
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(res)).toBe("https://pulso.test/");
+		const me = await c.get<{ user: { email: string } }>("/auth/me");
+		expect(me.body.user.email).toBe("nueva@example.com");
+	});
+
+	it("a dead invitation redirects with expired", async () => {
+		const { t } = await setup({
+			...IDENTITY,
+			providerUserId: "g-2",
+			email: "nueva@example.com",
+		});
+		const { c, state } = await begin(t, "?invite=not-a-real-token");
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+	});
+
+	it("an open-redirect next ends at /", async () => {
+		const { t } = await setup();
+		const { c, state } = await begin(t, "?next=//evil.example");
+		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(res)).toBe("https://pulso.test/");
+	});
+
+	it("callback shares the 30 per 15 minutes limit and redirects when exceeded", async () => {
+		const { t } = await setup();
+		const c = t.client();
+		for (let i = 0; i < 30; i++) await c.get(`${CALLBACK}?code=a&state=b`);
+		const over = await c.get(`${CALLBACK}?code=a&state=b`);
+		expect(over.status).toBe(302);
+		expect(loc(over)).toBe("https://pulso.test/login?error=unavailable");
+	});
+});

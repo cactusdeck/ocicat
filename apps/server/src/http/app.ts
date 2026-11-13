@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import type { Ctx } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
+import { createProviders, type Providers } from "../oauth/providers";
 import { handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
@@ -9,6 +10,7 @@ import { authRoutes } from "./routes/auth";
 import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
 import { memberRoutes } from "./routes/members";
+import { oauthRoutes } from "./routes/oauth";
 import { teamRoutes } from "./routes/teams";
 import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
@@ -21,16 +23,19 @@ export type AppDeps = {
 	now?: () => number;
 	/** Rate limiters; built from `now` when omitted (tests inject their own). */
 	limits?: Limits;
+	/** Provider clients replacing/adding to those built from the config keys (tests inject fakes). */
+	providers?: Providers;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */
-export type RouteDeps = AppDeps & { limits: Limits };
+export type RouteDeps = AppDeps & { limits: Limits; providers: Providers };
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
 	const app = new Hono<AppEnv>();
 	const routeDeps: RouteDeps = {
 		...deps,
 		limits: deps.limits ?? createLimits(deps.now),
+		providers: createProviders(deps.config, deps.providers),
 	};
 
 	app.use("*", async (c, next) => {
@@ -49,6 +54,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 
 	app.route("/api/v1", instanceRoutes(routeDeps));
 	app.route("/api/v1", authRoutes(routeDeps));
+	app.route("/api/v1", oauthRoutes(routeDeps));
 	app.route("/api/v1", workspaceRoutes(routeDeps));
 	app.route("/api/v1", memberRoutes(routeDeps));
 	app.route("/api/v1", teamRoutes(routeDeps));
