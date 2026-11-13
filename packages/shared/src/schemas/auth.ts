@@ -9,7 +9,7 @@ import {
 	ThemePref,
 	WorkspaceName,
 } from "./common";
-import { UserDTO } from "./user";
+import { MeUserDTO } from "./user";
 import { WorkspaceDTO } from "./workspace";
 
 export const SetupInput = z.object({
@@ -54,7 +54,7 @@ export const ResetConfirmInput = z.object({
 export type ResetConfirmInput = z.infer<typeof ResetConfirmInput>;
 
 export const MeDTO = z.object({
-	user: UserDTO,
+	user: MeUserDTO,
 	workspaces: z.array(z.object({ workspace: WorkspaceDTO, role: Role })),
 });
 export type MeDTO = z.infer<typeof MeDTO>;

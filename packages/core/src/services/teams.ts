@@ -8,7 +8,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { and, asc, eq } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
-import { memberships, teamMembers, teams } from "../db/schema";
+import { memberships, teamMembers, teams, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
@@ -181,8 +181,9 @@ export async function addTeamMember(
 	return runTx(ctx, async (tx) => {
 		const team = await loadTeam(ctx, actor, teamId, "team.manage", tx);
 		const [membership] = await tx
-			.select({ role: memberships.role })
+			.select({ role: memberships.role, disabledAt: users.disabledAt })
 			.from(memberships)
+			.innerJoin(users, eq(users.id, memberships.userId))
 			.where(
 				and(
 					eq(memberships.workspaceId, team.workspaceId),
@@ -196,6 +197,10 @@ export async function addTeamMember(
 				"Esa persona no pertenece a este espacio",
 				{ field: "userId" },
 			);
+		if (membership.disabledAt !== null)
+			throw new PulsoError("validation", "Esa cuenta está desactivada", {
+				field: "userId",
+			});
 		if (membership.role === "guest")
 			throw new PulsoError(
 				"validation",

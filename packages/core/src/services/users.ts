@@ -1,8 +1,8 @@
 import {
 	ChangePasswordInput,
+	type MeUserDTO,
 	PulsoError,
 	UpdateProfileInput,
-	type UserDTO,
 	unauthenticated,
 } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
@@ -11,7 +11,7 @@ import { users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { revokeUserSessions } from "./auth";
-import { toUserDTO } from "./mappers";
+import { toMeUserDTO } from "./mappers";
 import { parseInput } from "./validate";
 
 /** The signed-in, enabled person behind `actor`; anything else is unauthenticated. */
@@ -28,17 +28,17 @@ export async function updateProfile(
 	ctx: Ctx,
 	actor: Actor,
 	input: UpdateProfileInput,
-): Promise<UserDTO> {
+): Promise<MeUserDTO> {
 	const patch = parseInput(UpdateProfileInput, input);
 	const current = await requireUser(ctx.db, actor);
 	const changes = Object.fromEntries(
 		Object.entries(patch).filter(([, v]) => v !== undefined),
 	);
-	if (Object.keys(changes).length === 0) return toUserDTO(current);
+	if (Object.keys(changes).length === 0) return toMeUserDTO(current);
 	const [updated] = await runTx(ctx, (tx) =>
 		tx.update(users).set(changes).where(eq(users.id, current.id)).returning(),
 	);
-	return toUserDTO(updated ?? current);
+	return toMeUserDTO(updated ?? current);
 }
 
 export async function changePassword(

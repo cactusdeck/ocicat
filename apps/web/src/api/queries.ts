@@ -8,6 +8,7 @@ import type {
 	LoginInput,
 	MeDTO,
 	MemberDTO,
+	MeUserDTO,
 	ResetConfirmInput,
 	ResetRequestInput,
 	Role,
@@ -271,7 +272,10 @@ export function useUpdateProfile() {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: async (input: UpdateProfileInput) =>
-			checked(await api<UserDTO>("PATCH", "/auth/me", input), (s) => s.UserDTO),
+			checked(
+				await api<MeUserDTO>("PATCH", "/auth/me", input),
+				(s) => s.MeUserDTO,
+			),
 		onSuccess: () =>
 			Promise.all([
 				qc.invalidateQueries({ queryKey: queryKeys.me }),

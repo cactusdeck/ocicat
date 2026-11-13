@@ -4,6 +4,7 @@ import type {
 	InvitationPreviewDTO,
 	MeDTO,
 	MemberDTO,
+	MeUserDTO,
 	Role,
 	TeamDTO,
 	UserDTO,
@@ -116,6 +117,11 @@ export function handlersFor(db: FakeDb) {
 		return f ? err(f.status, f.code, f.message, f.details) : null;
 	};
 	const me = () => db.users.find((u) => u.id === db.session) ?? null;
+	/** Whoever has a stored password has one; accounts made by other means do not. */
+	const meUser = (user: UserDTO): MeUserDTO => ({
+		...user,
+		hasPassword: db.passwords[user.id] !== undefined,
+	});
 	const unauth = () => err(401, "unauthenticated", "Necesitas iniciar sesión");
 	const ws = (ref: string | readonly string[] | undefined) =>
 		db.workspaces.find((w) => w.id === ref || w.slug === ref);
@@ -130,7 +136,7 @@ export function handlersFor(db: FakeDb) {
 		const user = me();
 		if (!user) return null;
 		return {
-			user,
+			user: meUser(user),
 			workspaces: db.workspaces.flatMap((workspace) => {
 				const role = db.members[workspace.id]?.find(
 					(m) => m.user.id === user.id,
@@ -216,7 +222,7 @@ export function handlersFor(db: FakeDb) {
 			for (const list of Object.values(db.members)) {
 				for (const m of list) if (m.user.id === user.id) m.user = next;
 			}
-			return HttpResponse.json(next);
+			return HttpResponse.json(meUser(next));
 		}),
 		http.post(`${BASE}/auth/password`, async ({ request }) => {
 			const b = (await rec("POST", request)) as Record<string, string>;

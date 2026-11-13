@@ -1,6 +1,7 @@
 import type {
 	InvitationDTO,
 	MemberDTO,
+	MeUserDTO,
 	TeamDTO,
 	UserDTO,
 	WorkspaceDTO,
@@ -25,8 +26,11 @@ export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 		isInstanceAdmin: row.isInstanceAdmin,
 		disabled: row.disabledAt !== null,
 		emailVerified: row.emailVerifiedAt !== null,
-		hasPassword: row.passwordHash !== null,
 	};
+}
+
+export function toMeUserDTO(row: typeof users.$inferSelect): MeUserDTO {
+	return { ...toUserDTO(row), hasPassword: row.passwordHash !== null };
 }
 
 export function toWorkspaceDTO(

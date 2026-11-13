@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { teamMembers, teams } from "../db/schema";
+import { teamMembers, teams, type users } from "../db/schema";
 import {
 	seedMembership,
 	seedSetup,
@@ -25,8 +25,11 @@ async function setupWs() {
 	const ctx = await createTestCtx();
 	const { user: ana, workspace } = await seedSetup(ctx);
 	const ws = workspace.id;
-	const add = async (role: string) => {
-		const u = await seedUser(ctx);
+	const add = async (
+		role: string,
+		overrides: Partial<typeof users.$inferInsert> = {},
+	) => {
+		const u = await seedUser(ctx, overrides);
 		await seedMembership(ctx, { workspaceId: ws, userId: u.id, role });
 		return u;
 	};
@@ -169,6 +172,19 @@ describe("addTeamMember / removeTeamMember", () => {
 		await expect(
 			removeTeamMember(ctx, as(ana.id), t.id, m.id),
 		).resolves.toMatchObject({ memberIds: [] });
+	});
+
+	it("rejects a disabled account", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const off = await add("member", { disabledAt: 1 });
+		const t = await seedTeam(ctx, { workspaceId: ws });
+		await expect(
+			addTeamMember(ctx, as(ana.id), t.id, off.id),
+		).rejects.toMatchObject({
+			code: "validation",
+			message: "Esa cuenta está desactivada",
+			details: { field: "userId" },
+		});
 	});
 
 	it("rejects people outside the workspace", async () => {

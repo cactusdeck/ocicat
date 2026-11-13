@@ -164,7 +164,7 @@ describe("the invitation dialog and the Guest role", () => {
 
 describe("a person with no password", () => {
 	it("is told how to get one instead of seeing a form that cannot work", async () => {
-		const sofi = makeUser({ id: "u4", name: "Sofi", hasPassword: false });
+		const sofi = makeUser({ id: "u4", name: "Sofi" });
 		await renderApp("/settings/profile", {
 			db: {
 				session: "u4",

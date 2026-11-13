@@ -53,6 +53,18 @@ describe("hasPassword", () => {
 			({ kind: "user", userId, via: "web" }) as const;
 		expect((await getMe(ctx, as(user.id))).user.hasPassword).toBe(true);
 		expect((await getMe(ctx, as(oauthOnly.id))).user.hasPassword).toBe(false);
+		const saved = await updateProfile(ctx, as(oauthOnly.id), { name: "G" });
+		expect(saved.hasPassword).toBe(false);
+	});
+
+	it("is not part of the plain user DTO of a sign-in", async () => {
+		const ctx = await createTestCtx();
+		const { input } = await seedSetup(ctx);
+		const r = await login(ctx, {
+			email: input.email,
+			password: input.password,
+		});
+		expect("hasPassword" in r.user).toBe(false);
 	});
 });
 

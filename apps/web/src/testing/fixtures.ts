@@ -2,6 +2,7 @@ import type {
 	InstanceDTO,
 	InvitationDTO,
 	MemberDTO,
+	MeUserDTO,
 	Role,
 	TeamDTO,
 	UserDTO,
@@ -20,9 +21,12 @@ export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
 		isInstanceAdmin: false,
 		disabled: false,
 		emailVerified: true,
-		hasPassword: true,
 		...over,
 	};
+}
+
+export function makeMeUser(over: Partial<MeUserDTO> = {}): MeUserDTO {
+	return { ...makeUser(over), hasPassword: true, ...over };
 }
 
 export function makeWorkspace(over: Partial<WorkspaceDTO> = {}): WorkspaceDTO {

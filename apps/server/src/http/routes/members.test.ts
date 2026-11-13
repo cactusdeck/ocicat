@@ -32,6 +32,14 @@ describe("GET /workspaces/:ws/members", () => {
 		]);
 	});
 
+	it("does not put hasPassword on other people, but /auth/me has it", async () => {
+		const { ana, ws } = await boot();
+		const res = await ana.get(`/workspaces/${ws.slug}/members`);
+		expect(res.text).not.toContain("hasPassword");
+		const me = await ana.get<{ user: { hasPassword: boolean } }>("/auth/me");
+		expect(me.body.user.hasPassword).toBe(true);
+	});
+
 	it("answers 401 without a session and 404 for an outsider", async () => {
 		const { t, ana, ws } = await boot();
 		expect(

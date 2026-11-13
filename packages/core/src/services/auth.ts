@@ -13,7 +13,7 @@ import type { Actor, Ctx } from "../ctx";
 import { memberships, sessions, users, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { toUserDTO, toWorkspaceDTO } from "./mappers";
+import { toMeUserDTO, toUserDTO, toWorkspaceDTO } from "./mappers";
 import { parseInput } from "./validate";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -189,7 +189,7 @@ export async function getMe(ctx: Ctx, actor: Actor): Promise<MeDTO> {
 		.where(eq(memberships.userId, user.id))
 		.orderBy(asc(workspaces.name), asc(workspaces.id));
 	return {
-		user: toUserDTO(user),
+		user: toMeUserDTO(user),
 		workspaces: rows.map((r) => ({
 			workspace: toWorkspaceDTO(r.workspace),
 			role: r.role as Role,

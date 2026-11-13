@@ -13,7 +13,12 @@ export const UserDTO = z.object({
 	disabled: z.boolean(),
 	/** Whether the email was ever proven to belong to the person. */
 	emailVerified: z.boolean(),
+});
+export type UserDTO = z.infer<typeof UserDTO>;
+
+/** The signed-in person's own view: only they learn whether they have a password. */
+export const MeUserDTO = UserDTO.extend({
 	/** False for people who only sign in with Google or GitHub. */
 	hasPassword: z.boolean(),
 });
-export type UserDTO = z.infer<typeof UserDTO>;
+export type MeUserDTO = z.infer<typeof MeUserDTO>;

@@ -42,6 +42,15 @@ const adminsLeft = async (
 			.where(eq(memberships.workspaceId, ws))
 	).filter((m) => m.role === "admin");
 
+describe("listMembers hasPassword", () => {
+	it("does not expose hasPassword on other people", async () => {
+		const { ctx, ana, ws } = await setupWs();
+		const list = await listMembers(ctx, as(ana.id), ws);
+		expect(list.length).toBeGreaterThan(0);
+		for (const m of list) expect("hasPassword" in m.user).toBe(false);
+	});
+});
+
 describe("listMembers", () => {
 	it("lists members by name with their teams in this workspace only", async () => {
 		const { ctx, ana, ws, add } = await setupWs();
