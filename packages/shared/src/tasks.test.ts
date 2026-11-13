@@ -15,6 +15,8 @@ describe("CalendarDate", () => {
 	it("accepts real dates only", () => {
 		expect(CalendarDate.safeParse("2026-02-28").success).toBe(true);
 		expect(CalendarDate.safeParse("2026-02-30").success).toBe(false);
+		expect(CalendarDate.safeParse("0050-01-01").success).toBe(true);
+		expect(CalendarDate.safeParse("0050-02-30").success).toBe(false);
 		expect(CalendarDate.safeParse("2026-2-3").success).toBe(false);
 	});
 });

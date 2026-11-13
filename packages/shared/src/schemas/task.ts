@@ -15,7 +15,9 @@ export const CalendarDate = z
 	.refine(
 		(s) => {
 			const [y, m, d] = s.split("-").map(Number) as [number, number, number];
-			const date = new Date(Date.UTC(y, m - 1, d));
+			// setUTCFullYear keeps years 0-99 as written (Date.UTC maps them to 1900-1999).
+			const date = new Date(0);
+			date.setUTCFullYear(y, m - 1, d);
 			return (
 				date.getUTCFullYear() === y &&
 				date.getUTCMonth() === m - 1 &&
