@@ -1,9 +1,14 @@
 import type { Ctx } from "../ctx";
 import type { Tx } from "./types";
 
-// SQLite has a single writer and single-connection drivers (in-memory libSQL)
-// reject a transaction opened while another is active. Transactions are
-// therefore queued per database. A failed transaction never blocks the queue.
+// RULE: in services, every statement that modifies data (insert/update/delete),
+// even a single one, runs inside `runTx`. Reads use `ctx.db` directly.
+//
+// Why: SQLite has one writer. With a write transaction open, a plain write
+// through the client fails at once with SQLITE_BUSY (busy_timeout is 0) and a
+// second write transaction does too, while plain reads still succeed and see
+// the data from before the transaction. Queuing every write per database
+// turns that failure into a wait. A failed transaction never blocks the queue.
 const queues = new WeakMap<object, Promise<unknown>>();
 // Transactions currently running, to catch a nested runTx on a tx-scoped ctx.
 const active = new WeakSet<object>();

@@ -10,6 +10,7 @@ import {
 import { and, asc, eq, ne } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, sessions, users, workspaces } from "../db/schema";
+import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { toUserDTO, toWorkspaceDTO } from "./mappers";
 import { parseInput } from "./validate";
@@ -73,7 +74,10 @@ export async function login(
 	const ok = await ctx.hasher.verify(password, stored as string);
 	if (!eligible || !ok) throw badCredentials();
 
-	const sessionToken = await createSession(ctx, ctx.db, row.id, meta.userAgent);
+	const userId = row.id;
+	const sessionToken = await runTx(ctx, (tx) =>
+		createSession(ctx, tx, userId, meta.userAgent),
+	);
 	return { user: toUserDTO(row), sessionToken };
 }
 
@@ -102,7 +106,9 @@ export async function resolveSession(
 	if (session.expiresAt - now < SESSION_EXTEND_BELOW_MS)
 		patch.expiresAt = now + SESSION_TTL_MS;
 	if (Object.keys(patch).length > 0) {
-		await ctx.db.update(sessions).set(patch).where(eq(sessions.id, session.id));
+		await runTx(ctx, (tx) =>
+			tx.update(sessions).set(patch).where(eq(sessions.id, session.id)),
+		);
 	}
 
 	return {
@@ -118,16 +124,27 @@ export async function resolveSession(
 
 export async function logout(ctx: Ctx, actor: Actor): Promise<void> {
 	if (actor.kind !== "user" || !actor.sessionId) return;
-	await ctx.db.delete(sessions).where(eq(sessions.id, actor.sessionId));
+	const sessionId = actor.sessionId;
+	await runTx(ctx, (tx) =>
+		tx.delete(sessions).where(eq(sessions.id, sessionId)),
+	);
 }
 
-/** Closes every session of `userId`, except `exceptSessionId` when given. */
+/**
+ * Closes every session of `userId`, except `exceptSessionId` when given.
+ * Pass `db` (a tx) when already inside `runTx`; otherwise it opens its own.
+ */
 export async function revokeUserSessions(
 	ctx: Ctx,
 	userId: string,
 	exceptSessionId?: string,
-	db: DbOrTx = ctx.db,
+	db?: DbOrTx,
 ): Promise<void> {
+	if (!db) {
+		return runTx(ctx, (tx) =>
+			revokeUserSessions(ctx, userId, exceptSessionId, tx),
+		);
+	}
 	await db
 		.delete(sessions)
 		.where(

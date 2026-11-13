@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { sessions } from "../db/schema";
+import { instanceSettings, sessions } from "../db/schema";
+import { runTx } from "../db/tx";
 import {
 	expectDefined,
 	seedMembership,
@@ -16,6 +17,7 @@ import {
 	resolveSession,
 	revokeUserSessions,
 } from "./auth";
+import { updateProfile } from "./users";
 
 const DAY = 86_400_000;
 
@@ -245,5 +247,77 @@ describe("concurrent logins", () => {
 		);
 		expect(new Set(results.map((r) => r.sessionToken)).size).toBe(5);
 		expect((await ctx.db.select().from(sessions)).length).toBe(before + 5);
+	});
+});
+
+describe("write queue with a file-backed database", () => {
+	const hold = () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		return { gate, release };
+	};
+	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+	it("resolveSession (plain read) works while a transaction is open", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken, user } = await seedSetup(ctx);
+		const { gate, release } = hold();
+		const open = runTx(ctx, async (tx) => {
+			await tx.insert(instanceSettings).values({ key: "k", value: "v" });
+			await gate;
+		});
+		await sleep(10);
+		const r = await resolveSession(ctx, sessionToken);
+		expect(r?.user.id).toBe(user.id);
+		release();
+		await open;
+	});
+
+	it("login waits for an open transaction and then completes", async () => {
+		const ctx = await createTestCtx();
+		const { input } = await seedSetup(ctx);
+		const { gate, release } = hold();
+		const open = runTx(ctx, async (tx) => {
+			await tx.insert(instanceSettings).values({ key: "k", value: "v" });
+			await gate;
+		});
+		await sleep(10);
+		let done = false;
+		const pending = login(
+			ctx,
+			{ email: input.email, password: input.password },
+			{},
+		).then((r) => {
+			done = true;
+			return r;
+		});
+		await sleep(30);
+		expect(done).toBe(false);
+		release();
+		await open;
+		expect((await pending).sessionToken).toBeTruthy();
+		expect(done).toBe(true);
+	});
+
+	it("20 concurrent logins, profile updates and session refreshes all succeed", async () => {
+		const ctx = await createTestCtx();
+		const { input, sessionToken, user } = await seedSetup(ctx);
+		const actor = { kind: "user", userId: user.id, via: "web" } as const;
+		const calls: Promise<unknown>[] = [];
+		for (let i = 0; i < 10; i++)
+			calls.push(
+				login(ctx, { email: input.email, password: input.password }, {}),
+			);
+		for (let i = 0; i < 5; i++)
+			calls.push(updateProfile(ctx, actor, { name: `Ana ${i}` }));
+		for (let i = 0; i < 5; i++) {
+			ctx.advance(61_000); // forces a last_seen write each time
+			calls.push(resolveSession(ctx, sessionToken));
+		}
+		const results = await Promise.allSettled(calls);
+		expect(results.filter((r) => r.status === "rejected")).toEqual([]);
+		expect(await ctx.db.select().from(sessions)).toHaveLength(11);
 	});
 });

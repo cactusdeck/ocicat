@@ -35,11 +35,9 @@ export async function updateProfile(
 		Object.entries(patch).filter(([, v]) => v !== undefined),
 	);
 	if (Object.keys(changes).length === 0) return toUserDTO(current);
-	const [updated] = await ctx.db
-		.update(users)
-		.set(changes)
-		.where(eq(users.id, current.id))
-		.returning();
+	const [updated] = await runTx(ctx, (tx) =>
+		tx.update(users).set(changes).where(eq(users.id, current.id)).returning(),
+	);
 	return toUserDTO(updated ?? current);
 }
 

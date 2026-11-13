@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
+import { onTestFinished } from "vitest";
 import type { Ctx, Mailer } from "../ctx";
 import { migrate } from "../db/migrate";
 import * as schema from "../db/schema";
@@ -8,6 +12,8 @@ import type { Db } from "../db/types";
 export type TestCtx = Ctx & {
 	/** Moves the controllable clock forward. */
 	advance(ms: number): void;
+	/** Closes the database and removes its temp directory (also runs automatically under Vitest). */
+	close(): void;
 	/** Every message passed to the default test mailer. */
 	sent: Parameters<Mailer["send"]>[0][];
 };
@@ -24,15 +30,34 @@ const toBase64Url = (bytes: Uint8Array): string =>
 		.replace(/\//g, "_")
 		.replace(/=+$/, "");
 
-/** A fresh, empty in-memory libSQL database with foreign keys enabled. */
-export async function openTestDb(): Promise<Db> {
-	const client = createClient({ url: ":memory:" });
+/**
+ * A fresh, empty file-backed libSQL database in its own temp directory (like
+ * production: WAL, foreign keys on). `close()` releases the client and deletes
+ * the directory; under Vitest it also runs when the current test finishes.
+ */
+export async function openTestDb(): Promise<Db & { close(): void }> {
+	const dir = mkdtempSync(join(tmpdir(), "pulso-test-"));
+	const client = createClient({ url: `file:${join(dir, "test.db")}` });
+	await client.execute("PRAGMA journal_mode = WAL");
 	await client.execute("PRAGMA foreign_keys = ON");
-	return drizzle(client, { schema });
+	const db = drizzle(client, { schema });
+	let closed = false;
+	const close = () => {
+		if (closed) return;
+		closed = true;
+		client.close();
+		rmSync(dir, { recursive: true, force: true });
+	};
+	try {
+		onTestFinished(close);
+	} catch {
+		// Not inside a Vitest test: the caller must call close().
+	}
+	return Object.assign(db, { close });
 }
 
 /**
- * A fresh, migrated in-memory libSQL database plus fast deterministic
+ * A fresh, migrated file-backed libSQL database plus fast deterministic
  * collaborators. Pass `overrides` to replace any field (e.g. `{ mailer: null }`).
  */
 export async function createTestCtx(
@@ -40,6 +65,7 @@ export async function createTestCtx(
 ): Promise<TestCtx> {
 	const db = await openTestDb();
 	await migrate(db);
+	const close = () => db.close();
 
 	let clock = TEST_EPOCH;
 	const sent: TestCtx["sent"] = [];
@@ -73,6 +99,7 @@ export async function createTestCtx(
 		version: "0.0.0-test",
 		providers: { google: false, github: false },
 		sent,
+		close,
 		...overrides,
 	};
 }
