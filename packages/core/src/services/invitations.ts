@@ -248,11 +248,7 @@ export async function revokeInvitation(
 			.from(invitations)
 			.where(eq(invitations.id, invitationId))
 			.limit(1);
-		if (!inv) {
-			// Same answer for an unknown id and a workspace the actor can't see.
-			await assertCan(ctx, actor, "member.invite", { type: "instance" }, tx);
-			throw invitationNotFound();
-		}
+		if (!inv) throw invitationNotFound();
 		try {
 			await assertCan(
 				ctx,

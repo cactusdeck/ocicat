@@ -276,6 +276,10 @@ describe("listInvitations / revokeInvitation", () => {
 			"forbidden",
 		);
 		await expectError(revokeInvitation(ctx, admin, "nope"), "not_found");
+		await expectError(
+			revokeInvitation(ctx, userActor(m.id), "nope"),
+			"not_found",
+		);
 	});
 
 	it("an admin of another workspace gets not_found", async () => {
