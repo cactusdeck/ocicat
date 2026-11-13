@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { taskEvents, tasks } from "../db/schema";
 import {
 	seedLabel,
@@ -9,6 +9,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import { deleteStatus } from "./statuses";
 import { getTaskById } from "./taskReads";
 import {
 	createTask,
@@ -17,6 +18,17 @@ import {
 	restoreTask,
 	updateTask,
 } from "./tasks";
+
+// Lets one test force the rank a move computes, to provoke a unique collision.
+const forced = vi.hoisted(() => ({ rank: null as string | null }));
+vi.mock("./taskRank", async (importOriginal) => {
+	const real = await importOriginal<typeof import("./taskRank")>();
+	return {
+		...real,
+		rankAfter: async (...args: Parameters<typeof real.rankAfter>) =>
+			forced.rank ?? real.rankAfter(...args),
+	};
+});
 
 describe("createTask", () => {
 	it("numbers tasks PUL-1..3 and defaults to the first unstarted status", async () => {
@@ -647,6 +659,52 @@ describe("moveTask and ordering", () => {
 		}
 	});
 
+	it("maps a rank collision to conflict instead of a raw error", async () => {
+		const { ctx, ana, mk } = await column();
+		const a = await mk("A");
+		const b = await mk("B");
+		forced.rank = a.rank;
+		try {
+			const e = await rejection(
+				moveTask(ctx, as(ana.id), b.id, { afterTaskId: null }),
+			);
+			expect(e?.code).toBe("conflict");
+		} finally {
+			forced.rank = null;
+		}
+	});
+
+	it("writes nothing when the task is already in the requested position", async () => {
+		const { ctx, ana, project, status } = await setupTasks();
+		const todo = status("Por hacer").id;
+		// Ranks a move would never recompute to the same value.
+		const [a, b, c] = await Promise.all(
+			["a1", "a4", "a9"].map((rank, i) =>
+				seedTask(ctx, {
+					projectId: project.id,
+					statusId: todo,
+					title: `T${i}`,
+					rank,
+					number: i + 1,
+				}),
+			),
+		);
+		const ids = [a?.id ?? "", b?.id ?? "", c?.id ?? ""];
+		ctx.advance(5000);
+		const rows = async () =>
+			ctx.db.select().from(tasks).orderBy(asc(tasks.number));
+		const snapshot = await rows();
+		await moveTask(ctx, as(ana.id), ids[0] ?? "", { afterTaskId: null }); // already first
+		await moveTask(ctx, as(ana.id), ids[2] ?? "", {
+			afterTaskId: ids[1] ?? null,
+		}); // already after B
+		await moveTask(ctx, as(ana.id), ids[1] ?? "", {
+			afterTaskId: ids[0] ?? null,
+		}); // already after A
+		expect(await rows()).toEqual(snapshot);
+		for (const id of ids) expect(await eventsOf(ctx, id)).toEqual([]);
+	});
+
 	it("is not_found without access", async () => {
 		const { ctx, ana, bob, t, project } = await oneTask();
 		const { setProjectAccess } = await import("./projects");
@@ -720,6 +778,24 @@ describe("deleteTask / restoreTask", () => {
 			title: "Otra",
 		});
 		expect(n.ref).toBe("PUL-2");
+	});
+
+	it("restores onto the replacement status when its status was deleted meanwhile", async () => {
+		const { ctx, ana, project, status } = await setupTasks();
+		const t = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Vieja",
+			statusId: status("En curso").id,
+		});
+		await deleteTask(ctx, as(ana.id), t.id);
+		ctx.advance(1000);
+		await deleteStatus(ctx, as(ana.id), status("En curso").id, {
+			replacementStatusId: status("Hecho").id,
+		});
+		ctx.advance(1000);
+		const back = await restoreTask(ctx, as(ana.id), t.id);
+		expect(back.statusId).toBe(status("Hecho").id);
+		expect(back.completedAt).not.toBeNull();
 	});
 
 	it("is not_found without access, forbidden-free, and conflict when archived", async () => {

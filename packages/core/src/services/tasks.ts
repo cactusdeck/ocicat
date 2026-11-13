@@ -11,7 +11,7 @@ import {
 	type UpdateTaskInput,
 	UpdateTaskInput as UpdateTaskInputSchema,
 } from "@cactusdeck/pulso-shared";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import {
@@ -158,6 +158,11 @@ export async function createTask(
 					{ field: "parentId" },
 				);
 		}
+		// Numbering is read-then-write on purpose: `runTx` serializes every writer
+		// of a database and Pulso runs one process per database, so nobody can
+		// take `next_number` between the read in `loadProjectFor` and the update
+		// below. A database shared by several processes must switch to an atomic
+		// increment (`update ... returning`) before it is supported.
 		const now = ctx.now();
 		const row = {
 			id: ctx.newId(),
@@ -340,8 +345,6 @@ export async function updateTask(
 				kind: "status",
 				data: { from: task.statusId, to: next.id },
 			});
-		} else if (data.statusId !== undefined) {
-			// Same status: still must belong to the project, which it does.
 		}
 		if (data.priority !== undefined && data.priority !== task.priority) {
 			changes.priority = data.priority;
@@ -546,6 +549,24 @@ export async function moveTask(
 		const target = list.find((s) => s.id === targetId);
 		if (!target) throw invalidStatus(list);
 		if (data.afterTaskId === task.id) return summary(task);
+		if (target.id === task.statusId) {
+			// Already there: the live task right before it in the column is the
+			// requested reference (or there is none and it goes to the top).
+			const [before] = await tx
+				.select({ id: tasks.id })
+				.from(tasks)
+				.where(
+					and(
+						eq(tasks.projectId, project.id),
+						eq(tasks.statusId, target.id),
+						isNull(tasks.deletedAt),
+						lt(tasks.rank, task.rank),
+					),
+				)
+				.orderBy(desc(tasks.rank))
+				.limit(1);
+			if ((before?.id ?? null) === data.afterTaskId) return summary(task);
+		}
 		const rank = await rankAfter(
 			tx,
 			project.id,
@@ -565,7 +586,16 @@ export async function moveTask(
 			);
 			changes.updatedAt = now;
 		}
-		await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
+		try {
+			await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
+		} catch (e) {
+			if (isUniqueViolation(e))
+				throw new PulsoError(
+					"conflict",
+					"Prueba de nuevo: otra persona movió tareas a la vez",
+				);
+			throw e;
+		}
 		if (statusChanged)
 			await recordEvents(ctx, tx, actor, task.id, [
 				{ kind: "status", data: { from: task.statusId, to: target.id } },
