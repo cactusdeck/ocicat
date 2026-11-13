@@ -8,6 +8,19 @@
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
 		"test": "vitest run",
-		"build": "tsc -p tsconfig.json"
+		"build": "tsc -p tsconfig.json",
+		"db:generate": "drizzle-kit generate && node scripts/embed-migrations.mjs"
+	},
+	"devDependencies": {
+		"@libsql/client": "^0.18.0",
+		"drizzle-kit": "^0.31.11"
+	},
+	"dependencies": {
+		"@cactusdeck/pulso-shared": "workspace:*",
+		"drizzle-orm": "^0.45.4"
+	},
+	"exports": {
+		".": "./src/index.ts",
+		"./testing": "./src/testing/harness.ts"
 	}
 }
