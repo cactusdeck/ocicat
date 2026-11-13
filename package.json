@@ -1,0 +1,25 @@
+{
+	"name": "pulso",
+	"private": true,
+	"version": "0.0.0",
+	"license": "AGPL-3.0-only",
+	"packageManager": "pnpm@10.33.4",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"lint": "biome check .",
+		"typecheck": "pnpm -r typecheck",
+		"test": "pnpm -r test",
+		"test:scripts": "node --test scripts/*.test.mjs",
+		"check:private": "node scripts/check-no-private.mjs",
+		"check:portable": "node scripts/check-core-portable.mjs",
+		"build": "pnpm -r build"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.7",
+		"@types/node": "^26.6.6",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.0"
+	}
+}

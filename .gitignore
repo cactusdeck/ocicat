@@ -1,0 +1,10 @@
+node_modules
+dist
+data/
+.superpowers/
+*.tsbuildinfo
+coverage
+playwright-report
+test-results
+.env*
+.DS_Store
