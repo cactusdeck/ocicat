@@ -6,6 +6,7 @@ export * from "./db/tx";
 export * from "./db/types";
 export * from "./policy";
 export * from "./services/activity";
+export * from "./services/attachments";
 export * from "./services/auth";
 export * from "./services/comments";
 export * from "./services/events";

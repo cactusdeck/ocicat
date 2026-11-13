@@ -47,7 +47,7 @@ describe("getTask / resolveTask", () => {
 		expect(ws.id).not.toBe("other");
 	});
 
-	it("returns no attachments for now and omits relations the reader cannot see", async () => {
+	it("lists no attachments when there are none and omits relations the reader cannot see", async () => {
 		const { ctx, ana, bob, ws, project } = await setupTasks();
 		const hiddenProject = await seedProject(ctx, {
 			workspaceId: ws.id,

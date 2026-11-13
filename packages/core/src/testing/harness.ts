@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { onTestFinished } from "vitest";
-import type { Ctx, Mailer } from "../ctx";
+import type { Ctx, FileStore, Mailer } from "../ctx";
 import { migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
@@ -16,6 +16,8 @@ export type TestCtx = Ctx & {
 	close(): void;
 	/** Every message passed to the default test mailer. */
 	sent: Parameters<Mailer["send"]>[0][];
+	/** What the default in-memory file store holds, by key. */
+	storedFiles: Map<string, Uint8Array>;
 };
 
 /** Fixed instant the test clock starts at: 2026-01-01T00:00:00Z. */
@@ -69,6 +71,16 @@ export async function createTestCtx(
 
 	let clock = TEST_EPOCH;
 	const sent: TestCtx["sent"] = [];
+	const storedFiles = new Map<string, Uint8Array>();
+	const files: FileStore = {
+		put: async (key, data) => {
+			storedFiles.set(key, data.slice());
+		},
+		get: async (key) => storedFiles.get(key)?.slice() ?? null,
+		delete: async (key) => {
+			storedFiles.delete(key);
+		},
+	};
 
 	return {
 		db,
@@ -94,11 +106,13 @@ export async function createTestCtx(
 				sent.push(msg);
 			},
 		},
+		files,
 		policies: [],
 		publicUrl: "https://pulso.test",
 		version: "0.0.0-test",
 		providers: { google: false, github: false },
 		sent,
+		storedFiles,
 		close,
 		...overrides,
 	};

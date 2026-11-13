@@ -1,14 +1,17 @@
-import type {
-	InvitationDTO,
-	MemberDTO,
-	MeUserDTO,
-	ProjectBriefDTO,
-	ProjectDTO,
-	TeamDTO,
-	UserDTO,
-	WorkspaceDTO,
+import {
+	type AttachmentDTO,
+	attachmentUrl,
+	type InvitationDTO,
+	type MemberDTO,
+	type MeUserDTO,
+	type ProjectBriefDTO,
+	type ProjectDTO,
+	type TeamDTO,
+	type UserDTO,
+	type WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
 import type {
+	attachments,
 	invitations,
 	memberships,
 	projects,
@@ -113,5 +116,20 @@ export function toProjectDTO(row: typeof projects.$inferSelect): ProjectDTO {
 		visibility: row.visibility as ProjectDTO["visibility"],
 		archivedAt: row.archivedAt,
 		createdAt: row.createdAt,
+	};
+}
+
+export function toAttachmentDTO(
+	row: typeof attachments.$inferSelect,
+): AttachmentDTO {
+	return {
+		id: row.id,
+		taskId: row.taskId,
+		name: row.name,
+		contentType: row.contentType,
+		size: row.size,
+		uploadedBy: row.uploadedBy,
+		createdAt: row.createdAt,
+		url: attachmentUrl(row.id),
 	};
 }

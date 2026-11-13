@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Ctx, Db } from "@cactusdeck/pulso-core";
 import { newId, randomToken, sha256Hex } from "./adapters/crypto";
+import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
 import { createMailer } from "./adapters/mailer";
 import type { Config } from "./config";
@@ -27,6 +29,7 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		sha256: sha256Hex,
 		hasher: scryptHasher,
 		mailer: config.smtp ? createMailer(config.smtp) : null,
+		files: createDiskFileStore(join(config.dataDir, "files")),
 		policies: [],
 		publicUrl: config.publicUrl,
 		version: readVersion(),

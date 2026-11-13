@@ -27,6 +27,7 @@ import {
 } from "drizzle-orm";
 import type { Action, Actor, Ctx } from "../ctx";
 import {
+	attachments,
 	labels,
 	projectKeys,
 	projects,
@@ -39,7 +40,7 @@ import {
 import type { DbOrTx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { fromBase64Url, toBase64Url } from "./cursor";
-import { toProjectBriefDTO } from "./mappers";
+import { toAttachmentDTO, toProjectBriefDTO } from "./mappers";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -117,12 +118,17 @@ export async function loadTaskFor(
 	return { task, project };
 }
 
-/** Attachments of a task. Task 8 fills this in; until then there are none. */
+/** Attachments of a task, oldest first. */
 export async function loadTaskAttachments(
-	_db: DbOrTx,
-	_taskId: string,
+	db: DbOrTx,
+	taskId: string,
 ): Promise<AttachmentDTO[]> {
-	return [];
+	const rows = await db
+		.select()
+		.from(attachments)
+		.where(eq(attachments.taskId, taskId))
+		.orderBy(asc(attachments.createdAt), asc(attachments.id));
+	return rows.map(toAttachmentDTO);
 }
 
 const chunked = <T>(items: T[], size = 500): T[][] => {

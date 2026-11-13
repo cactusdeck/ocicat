@@ -51,6 +51,18 @@ export interface Mailer {
 	}): Promise<void>;
 }
 
+/**
+ * Where uploaded bytes live. Keys are opaque ids made by core; an adapter must
+ * refuse any key it cannot store safely (the disk adapter accepts only UUIDs).
+ */
+export interface FileStore {
+	put(key: string, data: Uint8Array): Promise<void>;
+	/** `null` when nothing is stored under `key`. */
+	get(key: string): Promise<Uint8Array | null>;
+	/** Deleting a key that is not there is not an error. */
+	delete(key: string): Promise<void>;
+}
+
 /** Everything a service needs from its environment; core never reaches for globals. */
 export interface Ctx {
 	db: Db;
@@ -64,6 +76,7 @@ export interface Ctx {
 	hasher: PasswordHasher;
 	/** `null` when the instance has no mail configured. */
 	mailer: Mailer | null;
+	files: FileStore;
 	policies: Policy[];
 	publicUrl: string;
 	version: string;

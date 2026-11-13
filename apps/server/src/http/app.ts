@@ -6,6 +6,7 @@ import { createProviders, type Providers } from "../oauth/providers";
 import { handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
+import { attachmentRoutes } from "./routes/attachments";
 import { authRoutes } from "./routes/auth";
 import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
@@ -67,6 +68,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", memberRoutes(routeDeps));
 	app.route("/api/v1", teamRoutes(routeDeps));
 	app.route("/api/v1", invitationRoutes(routeDeps));
+	app.route("/api/v1", attachmentRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));

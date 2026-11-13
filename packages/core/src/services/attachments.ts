@@ -1,0 +1,153 @@
+import {
+	ATTACHMENT_MAX_BYTES,
+	type AttachmentDTO,
+	PulsoError,
+} from "@cactusdeck/pulso-shared";
+import { eq } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import { attachments } from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
+import { recordEvents } from "./events";
+import { toAttachmentDTO } from "./mappers";
+import { loadTaskFor } from "./taskReads";
+
+type AttachmentRow = typeof attachments.$inferSelect;
+
+const attachmentNotFound = () =>
+	new PulsoError("not_found", "No encontramos ese adjunto");
+
+const TYPE_SHAPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
+const MAX_NAME = 255;
+
+function cleanContentType(raw: string): string {
+	const type = (raw.split(";")[0] ?? "").trim().toLowerCase();
+	return TYPE_SHAPE.test(type) ? type : "application/octet-stream";
+}
+
+/** No path separators or control characters, at most 255 characters, never empty. */
+function cleanName(raw: string): string {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+	const name = raw.replace(/[/\\\u0000-\u001f\u007f-\u009f]/g, "").trim();
+	return Array.from(name).slice(0, MAX_NAME).join("") || "archivo";
+}
+
+/** Loads an attachment through the door of its task; unseen ones are `not_found`. */
+async function loadAttachmentFor(
+	ctx: Ctx,
+	actor: Actor,
+	attachmentId: string,
+	action: "project.read" | "project.write",
+	db: DbOrTx,
+): Promise<AttachmentRow> {
+	const [row] = await db
+		.select()
+		.from(attachments)
+		.where(eq(attachments.id, attachmentId))
+		.limit(1);
+	if (!row) throw attachmentNotFound();
+	try {
+		await loadTaskFor(ctx, actor, row.taskId, action, db);
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found")
+			throw attachmentNotFound();
+		throw e;
+	}
+	return row;
+}
+
+/**
+ * Stores `data` for a task. The bytes go to the file store first (never inside
+ * a transaction); the row and the history event follow in one transaction, and
+ * the file is removed again if that transaction fails.
+ */
+export async function addAttachment(
+	ctx: Ctx,
+	actor: Actor,
+	taskId: string,
+	meta: { name: string; contentType: string },
+	data: Uint8Array,
+): Promise<AttachmentDTO> {
+	// Permission first: nothing is stored for someone who may not write here.
+	await loadTaskFor(ctx, actor, taskId, "project.write", ctx.db);
+	if (data.byteLength === 0)
+		throw new PulsoError("validation", "El archivo está vacío", {
+			field: "file",
+		});
+	if (data.byteLength > ATTACHMENT_MAX_BYTES)
+		throw new PulsoError("validation", "El archivo supera el máximo de 25 MB", {
+			field: "file",
+			max: ATTACHMENT_MAX_BYTES,
+		});
+	const name = cleanName(meta.name);
+	const row = {
+		id: ctx.newId(),
+		taskId,
+		uploadedBy: actor.kind === "user" ? actor.userId : null,
+		name,
+		contentType: cleanContentType(meta.contentType),
+		size: data.byteLength,
+		storageKey: ctx.newId(),
+		createdAt: ctx.now(),
+	} satisfies typeof attachments.$inferInsert;
+
+	await ctx.files.put(row.storageKey, data);
+	try {
+		return await runTx(ctx, async (tx) => {
+			// The task may have been deleted or the access withdrawn meanwhile.
+			await loadTaskFor(ctx, actor, taskId, "project.write", tx);
+			await tx.insert(attachments).values(row);
+			await recordEvents(ctx, tx, actor, taskId, [
+				{ kind: "attachment_added", data: { attachmentId: row.id, name } },
+			]);
+			return toAttachmentDTO(row);
+		});
+	} catch (e) {
+		// The original error matters more than a failed cleanup.
+		await ctx.files.delete(row.storageKey).catch(() => {});
+		throw e;
+	}
+}
+
+export async function getAttachmentContent(
+	ctx: Ctx,
+	actor: Actor,
+	attachmentId: string,
+): Promise<{ attachment: AttachmentDTO; data: Uint8Array }> {
+	const row = await loadAttachmentFor(
+		ctx,
+		actor,
+		attachmentId,
+		"project.read",
+		ctx.db,
+	);
+	const data = await ctx.files.get(row.storageKey);
+	if (!data) throw attachmentNotFound();
+	return { attachment: toAttachmentDTO(row), data };
+}
+
+export async function deleteAttachment(
+	ctx: Ctx,
+	actor: Actor,
+	attachmentId: string,
+): Promise<void> {
+	const row = await runTx(ctx, async (tx) => {
+		const found = await loadAttachmentFor(
+			ctx,
+			actor,
+			attachmentId,
+			"project.write",
+			tx,
+		);
+		await tx.delete(attachments).where(eq(attachments.id, found.id));
+		await recordEvents(ctx, tx, actor, found.taskId, [
+			{
+				kind: "attachment_removed",
+				data: { attachmentId: found.id, name: found.name },
+			},
+		]);
+		return found;
+	});
+	// The row is already gone; a file that cannot be removed now is only orphaned.
+	await ctx.files.delete(row.storageKey).catch(() => {});
+}
