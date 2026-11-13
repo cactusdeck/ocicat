@@ -129,4 +129,43 @@ describe("labels", () => {
 		).toHaveLength(0);
 		expect(await ctx.db.select().from(taskLabels)).toHaveLength(2);
 	});
+
+	it("writes events only for live tasks but unlinks the label from all", async () => {
+		const { ctx, ana, ws } = await setup();
+		const { project, statuses: sts } = await seedProject(ctx, {
+			workspaceId: ws,
+		});
+		const statusId = expectDefined(sts[0]).id;
+		const bug = await seedLabel(ctx, { workspaceId: ws, name: "bug" });
+		const live = await seedTask(ctx, { projectId: project.id, statusId });
+		const gone = await seedTask(ctx, {
+			projectId: project.id,
+			statusId,
+			deletedAt: 1,
+		});
+		await ctx.db.insert(taskLabels).values([
+			{ taskId: live.id, labelId: bug.id },
+			{ taskId: gone.id, labelId: bug.id },
+		]);
+		await deleteLabel(ctx, as(ana.id), bug.id);
+		const events = await ctx.db.select().from(taskEvents);
+		expect(events.map((e) => e.taskId)).toEqual([live.id]);
+		expect(await ctx.db.select().from(taskLabels)).toHaveLength(0);
+	});
+
+	it("label writes are unaffected by an archived project", async () => {
+		const { ctx, ana, ws } = await setup();
+		const { project } = await seedProject(ctx, { workspaceId: ws });
+		const { projects } = await import("../db/schema");
+		await ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, project.id));
+		const l = await createLabel(ctx, as(ana.id), ws, {
+			name: "x",
+			color: "red",
+		});
+		await updateLabel(ctx, as(ana.id), l.id, { name: "y" });
+		await deleteLabel(ctx, as(ana.id), l.id);
+	});
 });

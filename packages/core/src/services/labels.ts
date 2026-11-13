@@ -6,13 +6,13 @@ import {
 	type UpdateLabelInput,
 	UpdateLabelInput as UpdateLabelInputSchema,
 } from "@cactusdeck/pulso-shared";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { labels, taskLabels } from "../db/schema";
+import { labels, taskLabels, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
-import { recordEvents } from "./events";
+import { recordTaskEvents } from "./events";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
@@ -156,17 +156,26 @@ export async function deleteLabel(
 ): Promise<void> {
 	await runTx(ctx, async (tx) => {
 		const label = await loadLabelForManage(ctx, actor, labelId, tx);
-		const tagged = await tx
+		// The link goes for every task; history only for live ones.
+		const live = await tx
 			.select({ taskId: taskLabels.taskId })
 			.from(taskLabels)
-			.where(eq(taskLabels.labelId, label.id));
-		for (const t of tagged)
-			await recordEvents(ctx, tx, actor, t.taskId, [
-				{
-					kind: "label_removed",
-					data: { labelId: label.id, name: label.name },
-				},
-			]);
+			.innerJoin(tasks, eq(tasks.id, taskLabels.taskId))
+			.where(and(eq(taskLabels.labelId, label.id), isNull(tasks.deletedAt)));
+		await recordTaskEvents(
+			ctx,
+			tx,
+			actor,
+			live.map((t) => ({
+				taskId: t.taskId,
+				events: [
+					{
+						kind: "label_removed" as const,
+						data: { labelId: label.id, name: label.name },
+					},
+				],
+			})),
+		);
 		await tx.delete(labels).where(eq(labels.id, label.id));
 	});
 }

@@ -4,8 +4,7 @@ import type {
 	TaskEventKind,
 } from "@cactusdeck/pulso-shared";
 import type { Actor, Ctx } from "../ctx";
-import type { taskEvents } from "../db/schema";
-import { taskEvents as taskEventsTable } from "../db/schema";
+import { taskEvents } from "../db/schema";
 import type { Tx } from "../db/types";
 
 export type EventInput = { kind: TaskEventKind; data: Record<string, unknown> };
@@ -15,32 +14,52 @@ export function actorVia(actor: Actor): ActorVia {
 	return actor.kind === "user" ? actor.via : "system";
 }
 
+const CHUNK = 500;
+
 /**
- * Appends history rows for a task, inside the transaction that changed it.
- * Every service that changes a task calls this with the same `tx`.
+ * Appends history rows for many tasks at once, inside the transaction that
+ * changed them. Rows go in multi-row inserts of at most 500, so a bulk change
+ * never costs one statement per task nor an unbounded one.
  */
-export async function recordEvents(
+export async function recordTaskEvents(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	entries: { taskId: string; events: EventInput[] }[],
+): Promise<void> {
+	const now = ctx.now();
+	const actorId = actor.kind === "user" ? actor.userId : null;
+	const via = actorVia(actor);
+	const rows = entries.flatMap((entry) =>
+		entry.events.map((e) => ({
+			id: ctx.newId(),
+			taskId: entry.taskId,
+			actorId,
+			via,
+			kind: e.kind,
+			data: JSON.stringify(e.data),
+			createdAt: now,
+		})),
+	);
+	for (let i = 0; i < rows.length; i += CHUNK)
+		await tx.insert(taskEvents).values(rows.slice(i, i + CHUNK));
+}
+
+/** Appends history rows for one task; see `recordTaskEvents` for many. */
+export function recordEvents(
 	ctx: Ctx,
 	tx: Tx,
 	actor: Actor,
 	taskId: string,
 	events: EventInput[],
 ): Promise<void> {
-	if (events.length === 0) return;
-	const now = ctx.now();
-	await tx.insert(taskEventsTable).values(
-		events.map((e) => ({
-			id: ctx.newId(),
-			taskId,
-			actorId: actor.kind === "user" ? actor.userId : null,
-			via: actorVia(actor),
-			kind: e.kind,
-			data: JSON.stringify(e.data),
-			createdAt: now,
-		})),
-	);
+	return recordTaskEvents(ctx, tx, actor, [{ taskId, events }]);
 }
 
+/**
+ * Corrupt JSON becomes `{}` here and only here: a history page must never
+ * crash on one bad row. Writers always store valid JSON.
+ */
 function parseData(json: string): Record<string, unknown> {
 	try {
 		const parsed: unknown = JSON.parse(json);

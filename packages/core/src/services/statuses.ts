@@ -16,7 +16,7 @@ import type { Action, Actor, Ctx } from "../ctx";
 import { statuses, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { recordEvents } from "./events";
+import { recordTaskEvents } from "./events";
 import { loadProjectFor, loadStatusDTOs } from "./projects";
 import { parseInput } from "./validate";
 
@@ -327,10 +327,17 @@ export async function deleteStatus(
 			replacement.category as StatusCategory,
 			now,
 		);
-		for (const t of live)
-			await recordEvents(ctx, tx, actor, t.id, [
-				{ kind: "status", data: { from: status.id, to: replacement.id } },
-			]);
+		await recordTaskEvents(
+			ctx,
+			tx,
+			actor,
+			live.map((t) => ({
+				taskId: t.id,
+				events: [
+					{ kind: "status", data: { from: status.id, to: replacement.id } },
+				],
+			})),
+		);
 		await tx.delete(statuses).where(eq(statuses.id, status.id));
 	});
 }

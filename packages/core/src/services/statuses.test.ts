@@ -11,7 +11,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
-import { recordEvents, toTaskEventDTO } from "./events";
+import { recordEvents, recordTaskEvents, toTaskEventDTO } from "./events";
 import {
 	completedAtFor,
 	createStatus,
@@ -96,6 +96,7 @@ describe("createStatus / listStatuses", () => {
 			}),
 		);
 		expect(e?.code).toBe("validation");
+		expect(e?.details?.limit).toBe(30);
 	});
 
 	it("an archived project refuses edits with conflict", async () => {
@@ -391,5 +392,177 @@ describe("recordEvents", () => {
 			from: "a",
 			to: "b",
 		});
+	});
+});
+
+describe("recordTaskEvents (bulk)", () => {
+	it("inserts many tasks' events in chunks of at most 500 rows", async () => {
+		const { ctx, project, byName } = await setupProject();
+		const ids: string[] = [];
+		for (let i = 0; i < 3; i++)
+			ids.push(
+				(
+					await seedTask(ctx, {
+						projectId: project.id,
+						statusId: byName("Hecho").id,
+					})
+				).id,
+			);
+		const sizes: number[] = [];
+		await ctx.db.transaction(async (tx) => {
+			const spy = new Proxy(tx, {
+				get(target, prop, receiver) {
+					if (prop !== "insert") return Reflect.get(target, prop, receiver);
+					return (table: Parameters<typeof tx.insert>[0]) => {
+						const q = tx.insert(table);
+						return {
+							values: (rows: unknown[]) => {
+								sizes.push(rows.length);
+								return q.values(rows as never);
+							},
+						};
+					};
+				},
+			});
+			const entries = Array.from({ length: 1200 }, (_, i) => ({
+				taskId: ids[i % 3] ?? "",
+				events: [{ kind: "restored" as const, data: {} }],
+			}));
+			await recordTaskEvents(ctx, spy, { kind: "system" }, entries);
+		});
+		expect(sizes).toEqual([500, 500, 200]);
+		expect(await ctx.db.select().from(taskEvents)).toHaveLength(1200);
+	});
+
+	it("records the actor's surface: api and mcp", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const t = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: byName("Hecho").id,
+		});
+		for (const via of ["api", "mcp"] as const)
+			await ctx.db.transaction((tx) =>
+				recordEvents(ctx, tx, { kind: "user", userId: ana.id, via }, t.id, [
+					{ kind: "restored", data: {} },
+				]),
+			);
+		const rows = await ctx.db.select().from(taskEvents);
+		expect(rows.map((r) => r.via).sort()).toEqual(["api", "mcp"]);
+	});
+});
+
+describe("deleteStatus with many tasks", () => {
+	it("moves 1,200 live tasks with one event each", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const from = byName("En curso");
+		const { generateNKeysBetween } = await import("@cactusdeck/pulso-shared");
+		const ranks = generateNKeysBetween(null, null, 1200);
+		await ctx.db.insert(tasks).values(
+			ranks.map((rank, i) => ({
+				id: `t${i}`,
+				projectId: project.id,
+				number: i + 1,
+				title: "t",
+				searchText: "t",
+				description: "",
+				statusId: from.id,
+				priority: "none",
+				rank,
+				createdAt: 1,
+				updatedAt: 1,
+			})),
+		);
+		await deleteStatus(ctx, as(ana.id), from.id, {
+			replacementStatusId: byName("Hecho").id,
+		});
+		expect(await ctx.db.select().from(taskEvents)).toHaveLength(1200);
+	});
+});
+
+describe("guards on existing statuses", () => {
+	it("archived project: update, move and delete are conflicts", async () => {
+		const { ctx, ana, project, byName, rejection } = await setupProject();
+		const { projects } = await import("../db/schema");
+		await ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, project.id));
+		const s = byName("En revisión");
+		for (const call of [
+			updateStatus(ctx, as(ana.id), s.id, { name: "X" }),
+			moveStatus(ctx, as(ana.id), s.id, { afterStatusId: null }),
+			deleteStatus(ctx, as(ana.id), s.id, {
+				replacementStatusId: byName("En curso").id,
+			}),
+		])
+			expect((await rejection(call))?.code).toBe("conflict");
+	});
+
+	it("guest with a grant is forbidden; outsider gets not_found with a real id", async () => {
+		const { ctx, ws, project, byName, rejection } = await setupProject();
+		const guest = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws,
+			userId: guest.id,
+			role: "guest",
+		});
+		await ctx.db
+			.insert(projectMembers)
+			.values({ projectId: project.id, userId: guest.id, createdAt: 1 });
+		const outsider = await seedUser(ctx);
+		const s = byName("En revisión");
+		const calls = (who: string) => [
+			updateStatus(ctx, as(who), s.id, { name: "X" }),
+			moveStatus(ctx, as(who), s.id, { afterStatusId: null }),
+			deleteStatus(ctx, as(who), s.id, {
+				replacementStatusId: byName("En curso").id,
+			}),
+		];
+		for (const c of calls(guest.id))
+			expect((await rejection(c))?.code).toBe("forbidden");
+		for (const c of calls(outsider.id))
+			expect((await rejection(c))?.code).toBe("not_found");
+	});
+});
+
+describe("move and recategorize edge cases", () => {
+	it("moving after itself is a no-op; repeated moves into one gap keep positions unique", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const before = await listStatuses(ctx, as(ana.id), project.id);
+		const done = byName("Hecho");
+		await moveStatus(ctx, as(ana.id), done.id, { afterStatusId: done.id });
+		expect(await listStatuses(ctx, as(ana.id), project.id)).toEqual(before);
+		const anchor = byName("Por hacer").id;
+		await moveStatus(ctx, as(ana.id), byName("Cancelado").id, {
+			afterStatusId: anchor,
+		});
+		await moveStatus(ctx, as(ana.id), byName("En revisión").id, {
+			afterStatusId: anchor,
+		});
+		const list = await listStatuses(ctx, as(ana.id), project.id);
+		expect(list.map((s) => s.name)).toEqual([
+			"Por hacer",
+			"En revisión",
+			"Cancelado",
+			"En curso",
+			"Hecho",
+		]);
+		expect(new Set(list.map((s) => s.position)).size).toBe(5);
+	});
+
+	it("recategorizing a status that is not the last of its category works and syncs completedAt", async () => {
+		const { ctx, ana, project, byName } = await setupProject();
+		const t = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: byName("En curso").id,
+		});
+		ctx.advance(10);
+		const now = ctx.now();
+		const s = await updateStatus(ctx, as(ana.id), byName("En curso").id, {
+			category: "done",
+		});
+		expect(s.category).toBe("done");
+		const [row] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
+		expect(row?.completedAt).toBe(now);
 	});
 });
