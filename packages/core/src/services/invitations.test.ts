@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "../ctx";
 import {
 	invitations,
@@ -26,6 +26,8 @@ import {
 	previewInvitation,
 	revokeInvitation,
 } from "./invitations";
+import { removeMember, setUserDisabled, updateMember } from "./members";
+import { deleteTeam } from "./teams";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PW = "a long enough password";
@@ -136,6 +138,37 @@ describe("createInvitation", () => {
 		});
 		expect(res.emailed).toBe(false);
 		expect(await listInvitations(ctx, admin, ws.id)).toHaveLength(1);
+	});
+
+	it("a mailer that never answers times out after 10s: emailed false, invitation valid", async () => {
+		vi.useFakeTimers();
+		try {
+			let onSend: () => void = () => {};
+			const called = new Promise<void>((r) => {
+				onSend = r;
+			});
+			const ctx = await createTestCtx({
+				mailer: {
+					send: () => {
+						onSend();
+						return new Promise(() => {});
+					},
+				},
+			});
+			const { admin, ws } = await setupAdmin(ctx);
+			const p = createInvitation(ctx, admin, ws.id, {
+				email: "x@y.co",
+				role: "member",
+				teamIds: [],
+			});
+			await called;
+			await vi.advanceTimersByTimeAsync(10_001);
+			const res = await p;
+			expect(res.emailed).toBe(false);
+			await previewInvitation(ctx, tokenFrom(res.url));
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("a plain member cannot invite", async () => {
@@ -331,49 +364,120 @@ describe("previewInvitation", () => {
 		});
 	});
 
-	it("invented, expired, revoked and used tokens are expired", async () => {
+	it("invented, revoked, used and expired tokens are each expired", async () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);
 		const msg =
 			"Esta invitación ya no sirve. Pide una nueva a quien administra tu Pulso.";
+		const acceptInput = { name: "Z", password: PW };
 		const bad = await expectError(
 			previewInvitation(ctx, "invented"),
 			"expired",
 		);
 		expect((bad as unknown as Error).message).toBe(msg);
+		await expectError(
+			acceptInvitation(ctx, null, "invented", acceptInput),
+			"expired",
+		);
 
-		const old = await createInvitation(ctx, admin, ws.id, {
-			email: "o@y.co",
-			role: "member",
-			teamIds: [],
-		});
-		const rev = await createInvitation(ctx, admin, ws.id, {
-			email: "r@y.co",
-			role: "member",
-			teamIds: [],
-		});
-		const used = await createInvitation(ctx, admin, ws.id, {
-			email: "u@y.co",
-			role: "member",
-			teamIds: [],
-		});
+		const mk = (email: string) =>
+			createInvitation(ctx, admin, ws.id, {
+				email,
+				role: "member",
+				teamIds: [],
+			});
+		const old = await mk("o@y.co");
+		const rev = await mk("r@y.co");
+		const used = await mk("u@y.co");
+		const live = await mk("l@y.co");
 		await revokeInvitation(ctx, admin, rev.invitation.id);
 		await acceptInvitation(ctx, null, tokenFrom(used.url), {
 			name: "U",
 			password: PW,
 		});
-		ctx.advance(8 * DAY);
-		for (const r of [old, rev, used]) {
+		// Before any time passes: revoked and used are already dead, live is not.
+		for (const r of [rev, used]) {
 			await expectError(previewInvitation(ctx, tokenFrom(r.url)), "expired");
 			await expectError(
-				acceptInvitation(ctx, null, tokenFrom(r.url), {
-					name: "Z",
-					password: PW,
-				}),
+				acceptInvitation(ctx, null, tokenFrom(r.url), acceptInput),
+				"expired",
+			);
+		}
+		await previewInvitation(ctx, tokenFrom(old.url));
+		await previewInvitation(ctx, tokenFrom(live.url));
+		ctx.advance(8 * DAY);
+		for (const r of [old, live]) {
+			await expectError(previewInvitation(ctx, tokenFrom(r.url)), "expired");
+			await expectError(
+				acceptInvitation(ctx, null, tokenFrom(r.url), acceptInput),
 				"expired",
 			);
 		}
 	});
+});
+
+describe("invitations die with their creator's invite right", () => {
+	async function withCreatorAdmin() {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		const creator = await seedUser(ctx, { email: "boss@y.co", name: "Boss" });
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: creator.id,
+			role: "admin",
+		});
+		const mk = (email?: string) =>
+			createInvitation(ctx, userActor(creator.id), ws.id, {
+				email,
+				role: "member",
+				teamIds: [],
+			});
+		return { ctx, admin, ws, creator, mk };
+	}
+	const accept = { email: "alt@y.co", name: "Alt", password: PW };
+
+	it("still admin: preview, list and accept work", async () => {
+		const { ctx, admin, ws, mk } = await withCreatorAdmin();
+		const inv = await mk();
+		await previewInvitation(ctx, tokenFrom(inv.url));
+		expect(await listInvitations(ctx, admin, ws.id)).toHaveLength(1);
+		await acceptInvitation(ctx, null, tokenFrom(inv.url), accept);
+	});
+
+	const cases: [
+		string,
+		(c: Awaited<ReturnType<typeof withCreatorAdmin>>) => Promise<unknown>,
+	][] = [
+		["removed", (c) => removeMember(c.ctx, c.admin, c.ws.id, c.creator.id)],
+		[
+			"demoted",
+			(c) =>
+				updateMember(c.ctx, c.admin, c.ws.id, c.creator.id, { role: "member" }),
+		],
+		["disabled", (c) => setUserDisabled(c.ctx, c.admin, c.creator.id, true)],
+	];
+	for (const [label, act] of cases) {
+		it(`creator ${label}: preview, list and accept are expired`, async () => {
+			const c = await withCreatorAdmin();
+			const byEmail = await c.mk("alt@y.co");
+			const open = await c.mk();
+			await act(c);
+			for (const inv of [byEmail, open]) {
+				await expectError(
+					previewInvitation(c.ctx, tokenFrom(inv.url)),
+					"expired",
+				);
+				await expectError(
+					acceptInvitation(c.ctx, null, tokenFrom(inv.url), accept),
+					"expired",
+				);
+			}
+			expect(await listInvitations(c.ctx, c.admin, c.ws.id)).toEqual([]);
+			expect(
+				await c.ctx.db.select().from(users).where(eq(users.email, "alt@y.co")),
+			).toHaveLength(0);
+		});
+	}
 });
 
 describe("acceptInvitation", () => {
@@ -382,7 +486,7 @@ describe("acceptInvitation", () => {
 		const { admin, ws } = await setupAdmin(ctx);
 		const team = await seedTeam(ctx, { workspaceId: ws.id });
 		const inv = await createInvitation(ctx, admin, ws.id, {
-			email: "Ana@Equipo.com ".trim().replace("Ana", "Nuevo"),
+			email: "Nuevo@Equipo.com",
 			role: "member",
 			teamIds: [team.id],
 		});
@@ -559,6 +663,23 @@ describe("acceptInvitation", () => {
 		await previewInvitation(ctx, tokenFrom(inv.url)); // still valid
 	});
 
+	it("an agent cannot accept an invitation", async () => {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		const bot = await seedUser(ctx, { kind: "agent", email: null });
+		const open = await createInvitation(ctx, admin, ws.id, {
+			role: "member",
+			teamIds: [],
+		});
+		const e = await expectError(
+			acceptInvitation(ctx, userActor(bot.id), tokenFrom(open.url), {}),
+			"forbidden",
+		);
+		expect((e as unknown as Error).message).toBe(
+			"Los agentes no pueden aceptar invitaciones",
+		);
+	});
+
 	it("already a member: role unchanged, succeeds", async () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);
@@ -656,7 +777,6 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [keep.id, gone.id],
 		});
-		const { deleteTeam } = await import("./teams");
 		await deleteTeam(ctx, admin, gone.id);
 		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
 			name: "N",
@@ -673,7 +793,7 @@ describe("acceptInvitation", () => {
 
 		// A guest seeded with team ids (e.g. role changed meanwhile) gets none.
 		const team = await seedTeam(ctx, { workspaceId: ws.id });
-		const seeded = await seedInvitation(ctx, {
+		await seedInvitation(ctx, {
 			workspaceId: ws.id,
 			createdBy: adminId,
 			role: "guest",
@@ -685,7 +805,6 @@ describe("acceptInvitation", () => {
 			name: "G",
 			password: PW,
 		});
-		expect(seeded.id).toBeTruthy();
 		expect(
 			await ctx.db
 				.select()

@@ -22,7 +22,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import { assertCan } from "../policy";
+import { assertCan, can } from "../policy";
 import { createSession } from "./auth";
 import {
 	parseTeamIds,
@@ -35,6 +35,11 @@ import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAIL_TIMEOUT_MS = 10_000;
+
+// Core ships without DOM/Node typings; timers exist in every runtime we target.
+declare function setTimeout(fn: () => void, ms: number): unknown;
+declare function clearTimeout(handle: unknown): void;
 
 type InvitationRow = typeof invitations.$inferSelect;
 
@@ -61,18 +66,49 @@ function isLive(inv: InvitationRow, now: number): boolean {
 	);
 }
 
+/**
+ * An invitation is only as good as its creator's current right to invite:
+ * removal, demotion or disabling of the creator kills it.
+ */
+async function creatorMayInvite(
+	ctx: Ctx,
+	db: DbOrTx,
+	inv: InvitationRow,
+): Promise<boolean> {
+	return can(
+		ctx,
+		{ kind: "user", userId: inv.createdBy, via: "web" },
+		"member.invite",
+		{ type: "workspace", workspaceId: inv.workspaceId },
+		db,
+	);
+}
+
+async function findByTokenHash(
+	db: DbOrTx,
+	tokenHash: string,
+): Promise<InvitationRow | undefined> {
+	const [row] = await db
+		.select()
+		.from(invitations)
+		.where(eq(invitations.tokenHash, tokenHash))
+		.limit(1);
+	return row;
+}
+
 /** The invitation behind `tokenHash` if it can still be accepted; otherwise `expired`. */
 export async function loadLiveInvitation(
 	ctx: Ctx,
 	db: DbOrTx,
 	tokenHash: string,
 ): Promise<InvitationRow> {
-	const [row] = await db
-		.select()
-		.from(invitations)
-		.where(eq(invitations.tokenHash, tokenHash))
-		.limit(1);
-	if (!row || !isLive(row, ctx.now())) throw expired();
+	const row = await findByTokenHash(db, tokenHash);
+	if (
+		!row ||
+		!isLive(row, ctx.now()) ||
+		!(await creatorMayInvite(ctx, db, row))
+	)
+		throw expired();
 	return row;
 }
 
@@ -203,10 +239,24 @@ export async function createInvitation(
 		const html = `<p>${escapeHtml(text).replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>")}</p>`;
 		try {
 			// After the transaction; awaited only to report `emailed` truthfully.
-			await ctx.mailer.send({ to: row.email, subject, text, html });
-			emailed = true;
+			let timer: unknown;
+			const timeout = new Promise<never>((_, reject) => {
+				timer = setTimeout(
+					() => reject(new Error("mail timeout")),
+					MAIL_TIMEOUT_MS,
+				);
+			});
+			try {
+				await Promise.race([
+					ctx.mailer.send({ to: row.email, subject, text, html }),
+					timeout,
+				]);
+				emailed = true;
+			} finally {
+				clearTimeout(timer);
+			}
 		} catch {
-			// The invitation exists; the interface shows the link to copy.
+			// Failed or slow: the invitation exists; the interface shows the link to copy.
 		}
 	}
 	return { invitation: toInvitationDTO(row), url, emailed };
@@ -234,7 +284,17 @@ export async function listInvitations(
 			),
 		)
 		.orderBy(desc(invitations.createdAt), desc(invitations.id));
-	return rows.map(toInvitationDTO);
+	const mayInvite = new Map<string, boolean>();
+	const live: InvitationRow[] = [];
+	for (const row of rows) {
+		let ok = mayInvite.get(row.createdBy);
+		if (ok === undefined) {
+			ok = await creatorMayInvite(ctx, ctx.db, row);
+			mayInvite.set(row.createdBy, ok);
+		}
+		if (ok) live.push(row);
+	}
+	return live.map(toInvitationDTO);
 }
 
 export async function revokeInvitation(
@@ -286,15 +346,7 @@ export async function previewInvitation(
 		.where(eq(users.id, inv.createdBy))
 		.limit(1);
 	if (!ws || !inviter) throw expired();
-	let accountExists = false;
-	if (inv.email) {
-		const [u] = await ctx.db
-			.select({ id: users.id })
-			.from(users)
-			.where(eq(users.email, inv.email))
-			.limit(1);
-		accountExists = u !== undefined;
-	}
+	const accountExists = inv.email ? await emailTaken(ctx.db, inv.email) : false;
 	return {
 		workspaceName: ws.name,
 		inviterName: inviter.name,
@@ -325,7 +377,12 @@ export async function addMemberFromInvitation(
 		.from(invitations)
 		.where(eq(invitations.id, inv.id))
 		.limit(1);
-	if (!fresh || !isLive(fresh, now)) throw expired();
+	if (
+		!fresh ||
+		!isLive(fresh, now) ||
+		!(await creatorMayInvite(ctx, tx, fresh))
+	)
+		throw expired();
 
 	const [existing] = await tx
 		.select({ role: memberships.role })
@@ -391,6 +448,7 @@ export async function createUserFromInvitation(
 		.from(users)
 		.where(eq(users.id, inv.createdBy))
 		.limit(1);
+	if (!inviter) throw expired();
 	const user = {
 		id: ctx.newId(),
 		kind: "person" as const,
@@ -398,7 +456,7 @@ export async function createUserFromInvitation(
 		name: profile.name,
 		passwordHash: profile.passwordHash,
 		avatarUrl: profile.avatarUrl ?? null,
-		locale: inviter?.locale ?? "en",
+		locale: inviter.locale,
 		theme: "system",
 		isInstanceAdmin: false,
 		createdAt: ctx.now(),
@@ -448,15 +506,9 @@ export async function acceptInvitation(
 				passwordHash,
 			});
 			const sessionToken = await createSession(ctx, tx, created.user.id);
-			const [ws] = await tx
-				.select()
-				.from(workspaces)
-				.where(eq(workspaces.id, created.workspaceId))
-				.limit(1);
-			if (!ws) throw expired();
 			return {
 				user: toUserDTO(created.user),
-				workspace: toWorkspaceDTO(ws),
+				workspace: await loadWorkspaceDTO(tx, created.workspaceId),
 				sessionToken,
 			};
 		});
@@ -464,23 +516,19 @@ export async function acceptInvitation(
 		if (err instanceof PulsoError) throw err;
 		// A unique-constraint race (another process): report what now holds.
 		if (await emailTaken(ctx.db, email)) throw loginRequired();
-		if (!isLive(await freshOrExpired(ctx, tokenHash), ctx.now()))
-			throw expired();
+		await loadLiveInvitation(ctx, ctx.db, tokenHash);
 		throw err;
 	}
 }
 
-async function freshOrExpired(
-	ctx: Ctx,
-	tokenHash: string,
-): Promise<InvitationRow> {
-	const [row] = await ctx.db
+async function loadWorkspaceDTO(db: DbOrTx, id: string): Promise<WorkspaceDTO> {
+	const [ws] = await db
 		.select()
-		.from(invitations)
-		.where(eq(invitations.tokenHash, tokenHash))
+		.from(workspaces)
+		.where(eq(workspaces.id, id))
 		.limit(1);
-	if (!row) throw expired();
-	return row;
+	if (!ws) throw expired();
+	return toWorkspaceDTO(ws);
 }
 
 async function emailTaken(db: DbOrTx, email: string): Promise<boolean> {
@@ -500,6 +548,11 @@ async function acceptWithSession(
 	try {
 		return await runTx(ctx, async (tx) => {
 			const me = await requireUser(tx, actor);
+			if (me.kind !== "person")
+				throw new PulsoError(
+					"forbidden",
+					"Los agentes no pueden aceptar invitaciones",
+				);
 			const inv = await loadLiveInvitation(ctx, tx, tokenHash);
 			if (inv.email !== null && inv.email !== me.email)
 				throw new PulsoError(
@@ -507,18 +560,38 @@ async function acceptWithSession(
 					"Esta invitación es para otro correo",
 				);
 			await addMemberFromInvitation(ctx, tx, inv, me.id);
-			const [ws] = await tx
-				.select()
-				.from(workspaces)
-				.where(eq(workspaces.id, inv.workspaceId))
-				.limit(1);
-			if (!ws) throw expired();
-			return { user: toUserDTO(me), workspace: toWorkspaceDTO(ws) };
+			return {
+				user: toUserDTO(me),
+				workspace: await loadWorkspaceDTO(tx, inv.workspaceId),
+			};
 		});
 	} catch (err) {
-		if (err instanceof PulsoError) throw err;
-		if (!isLive(await freshOrExpired(ctx, tokenHash), ctx.now()))
-			throw expired();
+		if (err instanceof PulsoError || actor.kind !== "user") throw err;
+		// A membership race surfacing as a driver error: already a member is success.
+		const inv = await findByTokenHash(ctx.db, tokenHash);
+		const [me] = await ctx.db
+			.select()
+			.from(users)
+			.where(eq(users.id, actor.userId))
+			.limit(1);
+		if (inv && me) {
+			const [m] = await ctx.db
+				.select({ role: memberships.role })
+				.from(memberships)
+				.where(
+					and(
+						eq(memberships.workspaceId, inv.workspaceId),
+						eq(memberships.userId, me.id),
+					),
+				)
+				.limit(1);
+			if (m)
+				return {
+					user: toUserDTO(me),
+					workspace: await loadWorkspaceDTO(ctx.db, inv.workspaceId),
+				};
+		}
+		await loadLiveInvitation(ctx, ctx.db, tokenHash);
 		throw err;
 	}
 }
