@@ -127,12 +127,7 @@ function PreferencesSection() {
 						value={locale}
 						onValueChange={(value) => {
 							setLocale(value as Locale)
-								.then(() =>
-									update.mutate(
-										{ locale: value as Locale },
-										{ onError: failed },
-									),
-								)
+								.then(() => update.mutateAsync({ locale: value as Locale }))
 								.catch(failed);
 						}}
 						options={[
@@ -147,7 +142,7 @@ function PreferencesSection() {
 						onValueChange={(value) => {
 							const next = value as typeof pref;
 							setPref(next);
-							update.mutate({ theme: next }, { onError: failed });
+							update.mutateAsync({ theme: next }).catch(failed);
 						}}
 						options={[
 							{ value: "system", label: t("theme.system") },

@@ -25,9 +25,9 @@ export function UserMenu() {
 		locale?: Locale;
 		theme?: "system" | "light" | "dark";
 	}) =>
-		update.mutate(input, {
-			onError: () => toast.show({ title: t("errors.generic"), tone: "error" }),
-		});
+		update
+			.mutateAsync(input)
+			.catch(() => toast.show({ title: t("errors.generic"), tone: "error" }));
 
 	return (
 		<Menu
