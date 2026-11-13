@@ -1,0 +1,11 @@
+.input {
+	min-width: 0;
+	border-color: transparent;
+	background: transparent;
+}
+.input:hover {
+	border-color: var(--border);
+}
+.input:focus {
+	background: var(--bg);
+}

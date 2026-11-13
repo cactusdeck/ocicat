@@ -86,7 +86,7 @@ export default function ProjectLayout() {
 				<NavLink end to={base} className={styles.tab}>
 					{t("project.tabs.tasks")}
 				</NavLink>
-				{isGuest ? null : (
+				{isGuest || project.archivedAt !== null ? null : (
 					<NavLink to={`${base}/settings`} className={styles.tab}>
 						{t("project.tabs.settings")}
 					</NavLink>

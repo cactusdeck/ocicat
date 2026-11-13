@@ -26,6 +26,24 @@ const ProjectLayout = lazy(() => import("../features/projects/ProjectLayout"));
 const ProjectTasksPage = lazy(
 	() => import("../features/tasks/ProjectTasksPage"),
 );
+const ProjectSettingsLayout = lazy(
+	() => import("../features/projects/settings/ProjectSettingsLayout"),
+);
+const GeneralPage = lazy(
+	() => import("../features/projects/settings/GeneralPage"),
+);
+const StatusesPage = lazy(
+	() => import("../features/projects/settings/StatusesPage"),
+);
+const AccessPage = lazy(
+	() => import("../features/projects/settings/AccessPage"),
+);
+const LabelsPage = lazy(() => import("../features/settings/LabelsPage"));
+const ProjectEditorOnly = lazy(() =>
+	import("../features/projects/ProjectEditorOnly").then((m) => ({
+		default: m.ProjectEditorOnly,
+	})),
+);
 const NotFound = lazy(() => import("../features/shell/NotFound"));
 const SettingsLayout = lazy(
 	() => import("../features/settings/SettingsLayout"),
@@ -59,7 +77,8 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws                                              session → projects page (the workspace home)
  *   /w/:ws/p/:key                                       session → the project's tasks (a previous key is replaced)
  *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
- *   /w/:ws/settings/{members,teams}                     session, not a guest
+ *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
+ *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /settings/profile                                   session
  */
 export function AppRoutes() {
@@ -79,6 +98,18 @@ export function AppRoutes() {
 							<Route path="/w/:ws" element={<ProjectsPage />} />
 							<Route path="/w/:ws/p/:key" element={<ProjectLayout />}>
 								<Route index element={<ProjectTasksPage />} />
+								<Route
+									path="settings"
+									element={
+										<ProjectEditorOnly>
+											<ProjectSettingsLayout />
+										</ProjectEditorOnly>
+									}
+								>
+									<Route index element={<GeneralPage />} />
+									<Route path="statuses" element={<StatusesPage />} />
+									<Route path="access" element={<AccessPage />} />
+								</Route>
 								<Route path="*" element={<NotFound />} />
 							</Route>
 							<Route element={<SettingsLayout />}>
@@ -104,6 +135,14 @@ export function AppRoutes() {
 									element={
 										<NotGuest>
 											<TeamsPage />
+										</NotGuest>
+									}
+								/>
+								<Route
+									path="/w/:ws/settings/labels"
+									element={
+										<NotGuest>
+											<LabelsPage />
 										</NotGuest>
 									}
 								/>

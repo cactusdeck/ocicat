@@ -176,7 +176,11 @@ export function ProjectForm({
 				<Field
 					label={t("projects.dialog.key")}
 					error={form.fieldErrors.key}
-					hint={t("projects.dialog.keyHint")}
+					hint={
+						mode === "edit" && initial && key !== initial.key
+							? t("projects.dialog.keyChanged", { key: initial.key })
+							: t("projects.dialog.keyHint")
+					}
 					required
 				>
 					<Input

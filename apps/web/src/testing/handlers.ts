@@ -18,7 +18,10 @@ import type {
 	UserDTO,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
-import { suggestProjectKey } from "@cactusdeck/pulso-shared";
+import {
+	generateKeyBetween,
+	suggestProjectKey,
+} from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import {
 	makeInstance,
@@ -51,6 +54,8 @@ export interface FakeDb {
 	guestGrants: string[];
 	/** Team ids per project id, for restricted projects. */
 	projectTeams: Record<string, string[]>;
+	/** Direct grants: user ids per project id (the signed-in guest's own grants are in `guestGrants`). */
+	projectMembers: Record<string, string[]>;
 	/** Statuses of every project; `taskCount` is computed from `tasks` when they are served. */
 	statuses: StatusDTO[];
 	/** Every task of every project, deleted ones excluded. */
@@ -120,6 +125,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		],
 		guestGrants: [],
 		projectTeams: {},
+		projectMembers: {},
 		statuses: [...makeStatuses("p1"), ...makeStatuses("p2")],
 		tasks: [],
 		descriptions: {},
@@ -184,15 +190,51 @@ export function handlersFor(db: FakeDb) {
 	const forbidden = () =>
 		err(403, "forbidden", "No tienes permiso para hacer eso");
 	const id = (prefix: string) => `${prefix}${db.nextId++}`;
-	/** What the signed-in person may read: everything for members, only the granted ones for a guest. */
+	const roleOf = (wsId: string, userId: string) =>
+		db.members[wsId]?.find((m) => m.user.id === userId)?.role;
+	/** Same rules as the server's policy: admins everything, members open projects and their grants, guests only direct grants. */
+	const canReadAs = (project: ProjectDTO, userId: string) => {
+		const role = roleOf(project.workspaceId, userId);
+		if (!role) return false;
+		if (role === "admin") return true;
+		const direct =
+			(db.projectMembers[project.id] ?? []).includes(userId) ||
+			(userId === db.session && db.guestGrants.includes(project.id));
+		if (role === "guest") return direct;
+		if (project.visibility === "workspace") return true;
+		const viaTeam = (db.projectTeams[project.id] ?? []).some((teamId) =>
+			db.teams[project.workspaceId]
+				?.find((team) => team.id === teamId)
+				?.memberIds.includes(userId),
+		);
+		return direct || viaTeam;
+	};
+	const canRead = (project: ProjectDTO) =>
+		db.session !== null && canReadAs(project, db.session);
+	/** Guests read and comment only; everyone else who can read a project manages it. */
+	const canManage = (project: ProjectDTO) =>
+		canRead(project) && roleIn(project.workspaceId) !== "guest";
+	/** What the signed-in person may read. */
 	const visibleProjects = (wsId: string) =>
 		db.projects
-			.filter(
-				(p) =>
-					p.workspaceId === wsId &&
-					(roleIn(wsId) !== "guest" || db.guestGrants.includes(p.id)),
-			)
+			.filter((p) => p.workspaceId === wsId && canRead(p))
 			.sort((a, b) => a.name.localeCompare(b.name));
+	/**
+	 * A project by id for someone who must manage it: 404 when they cannot even read it, 403 when
+	 * they can read but not manage (the server's order: permission before existence).
+	 */
+	const manageable = (
+		projectId: string | readonly string[] | undefined,
+		opts: { allowArchived?: boolean } = {},
+	): { project: ProjectDTO } | { reply: Response } => {
+		const project = db.projects.find((p) => p.id === projectId);
+		if (!project || !canRead(project))
+			return { reply: err(404, "not_found", "No encontramos ese proyecto") };
+		if (!canManage(project)) return { reply: forbidden() };
+		if (project.archivedAt !== null && !opts.allowArchived)
+			return { reply: err(409, "conflict", "El proyecto está archivado") };
+		return { project };
+	};
 
 	/** A project's statuses in position order, with the live task count of each. */
 	const statusesOf = (projectId: string): StatusDTO[] =>
@@ -578,7 +620,7 @@ export function handlersFor(db: FakeDb) {
 		http.get(`${BASE}/workspaces/:ws/projects/:ref`, ({ params }) => {
 			if (!me()) return unauth();
 			const w = ws(params.ws);
-			if (!w) return err(404, "not_found", "No encontrado");
+			if (!w || !roleIn(w.id)) return err(404, "not_found", "No encontrado");
 			const ref = String(params.ref);
 			const visible = visibleProjects(w.id);
 			const project =
@@ -591,10 +633,9 @@ export function handlersFor(db: FakeDb) {
 		http.patch(`${BASE}/projects/:id`, async ({ request, params }) => {
 			const b = (await rec("PATCH", request)) as Partial<ProjectDTO>;
 			if (!me()) return unauth();
-			const project = db.projects.find((p) => p.id === params.id);
-			if (!project || !roleIn(project.workspaceId))
-				return err(404, "not_found", "No encontramos ese proyecto");
-			if (roleIn(project.workspaceId) === "guest") return forbidden();
+			const found = manageable(params.id, { allowArchived: true });
+			if ("reply" in found) return found.reply;
+			const project = found.project;
 			const bad = failure("PATCH", `/projects/${project.id}`);
 			if (bad) return bad;
 			if (project.archivedAt !== null)
@@ -610,6 +651,7 @@ export function handlersFor(db: FakeDb) {
 						suggestion: suggestProjectKey(key.replace(/[0-9]+$/, ""), taken),
 					});
 				}
+				db.oldKeys[project.key] = project.id;
 			}
 			Object.assign(project, b, key ? { key } : {});
 			return HttpResponse.json(project);
@@ -620,10 +662,9 @@ export function handlersFor(db: FakeDb) {
 				async ({ request, params }) => {
 					await rec("POST", request);
 					if (!me()) return unauth();
-					const project = db.projects.find((p) => p.id === params.id);
-					if (!project || !roleIn(project.workspaceId))
-						return err(404, "not_found", "No encontramos ese proyecto");
-					if (roleIn(project.workspaceId) === "guest") return forbidden();
+					const found = manageable(params.id, { allowArchived: true });
+					if ("reply" in found) return found.reply;
+					const project = found.project;
 					const bad = failure("POST", `/projects/${project.id}/${action}`);
 					if (bad) return bad;
 					project.archivedAt = action === "archive" ? Date.now() : null;
@@ -633,44 +674,270 @@ export function handlersFor(db: FakeDb) {
 		),
 		http.get(`${BASE}/projects/:id/access`, ({ params }) => {
 			if (!me()) return unauth();
-			const project = db.projects.find((p) => p.id === params.id);
-			if (!project || !roleIn(project.workspaceId))
-				return err(404, "not_found", "No encontramos ese proyecto");
+			const found = manageable(params.id, { allowArchived: true });
+			if ("reply" in found) return found.reply;
+			const project = found.project;
+			const bad = failure("GET", `/projects/${project.id}/access`);
+			if (bad) return bad;
 			const access: ProjectAccessDTO = {
 				visibility: project.visibility,
-				teamIds: db.projectTeams[project.id] ?? [],
-				memberIds: [],
+				teamIds: [...(db.projectTeams[project.id] ?? [])].sort(),
+				memberIds: [...(db.projectMembers[project.id] ?? [])].sort(),
 			};
 			return HttpResponse.json(access);
 		}),
 		http.put(`${BASE}/projects/:id/access`, async ({ request, params }) => {
 			const b = (await rec("PUT", request)) as ProjectAccessDTO;
 			if (!me()) return unauth();
-			const project = db.projects.find((p) => p.id === params.id);
-			if (!project || !roleIn(project.workspaceId))
-				return err(404, "not_found", "No encontramos ese proyecto");
-			if (roleIn(project.workspaceId) === "guest") return forbidden();
+			const found = manageable(params.id);
+			if ("reply" in found) return found.reply;
+			const project = found.project;
+			const bad = failure("PUT", `/projects/${project.id}/access`);
+			if (bad) return bad;
+			const teamIds = [...new Set(b.teamIds)];
+			const memberIds = [...new Set(b.memberIds)];
+			const teams = db.teams[project.workspaceId] ?? [];
+			if (!teamIds.every((tid) => teams.some((team) => team.id === tid))) {
+				return err(
+					422,
+					"validation",
+					"Alguno de los equipos no pertenece a este espacio",
+					{ field: "teamIds" },
+				);
+			}
+			const before = db.projectMembers[project.id] ?? [];
+			const active = (userId: string) =>
+				db.members[project.workspaceId]?.some(
+					(m) => m.user.id === userId && !m.user.disabled,
+				);
+			if (!memberIds.every((uid) => before.includes(uid) || active(uid))) {
+				return err(
+					422,
+					"validation",
+					"Alguna de las personas no está activa en este espacio",
+					{ field: "memberIds" },
+				);
+			}
+			// Nobody locks themselves out: a restricted list that would leave the actor out keeps them in.
+			const self = db.session;
+			if (
+				b.visibility === "restricted" &&
+				self &&
+				roleIn(project.workspaceId) !== "admin" &&
+				!memberIds.includes(self) &&
+				!teams.some(
+					(team) => teamIds.includes(team.id) && team.memberIds.includes(self),
+				)
+			) {
+				memberIds.push(self);
+			}
 			project.visibility = b.visibility as ProjectVisibility;
-			db.projectTeams[project.id] = b.teamIds;
-			return HttpResponse.json(b);
+			db.projectTeams[project.id] = teamIds;
+			db.projectMembers[project.id] = memberIds;
+			const saved: ProjectAccessDTO = {
+				visibility: project.visibility,
+				teamIds: [...teamIds].sort(),
+				memberIds: [...memberIds].sort(),
+			};
+			return HttpResponse.json(saved);
 		}),
 		http.get(`${BASE}/projects/:id/people`, ({ params }) => {
 			if (!me()) return unauth();
 			const project = db.projects.find((p) => p.id === params.id);
-			if (!project || !roleIn(project.workspaceId))
+			if (!project || !canRead(project))
 				return err(404, "not_found", "No encontramos ese proyecto");
-			const people: PersonDTO[] = (db.members[project.workspaceId] ?? []).map(
-				(m) => ({
+			// Whoever can read it, plus whoever appears in its tasks without access.
+			const inTasks = new Set(
+				db.tasks
+					.filter((task) => task.projectId === project.id)
+					.flatMap((task) => task.assigneeIds),
+			);
+			const people: PersonDTO[] = (db.members[project.workspaceId] ?? [])
+				.map((m) => ({
 					id: m.user.id,
 					name: m.user.name,
 					avatarUrl: m.user.avatarUrl,
 					kind: m.user.kind,
 					disabled: m.user.disabled,
 					role: m.role,
-					hasAccess: true,
-				}),
-			);
+					hasAccess: canReadAs(project, m.user.id),
+				}))
+				.filter((p) => p.hasAccess || inTasks.has(p.id));
 			return HttpResponse.json(people);
+		}),
+
+		// ---- statuses ----
+		http.post(`${BASE}/projects/:id/statuses`, async ({ request, params }) => {
+			const b = (await rec("POST", request)) as Pick<
+				StatusDTO,
+				"name" | "category" | "color"
+			>;
+			if (!me()) return unauth();
+			const found = manageable(params.id);
+			if ("reply" in found) return found.reply;
+			const bad = failure("POST", `/projects/${found.project.id}/statuses`);
+			if (bad) return bad;
+			const existing = statusesOf(found.project.id);
+			const name = (b.name ?? "").trim();
+			if (name === "" || name.length > 40) {
+				return err(422, "validation", "El nombre no es válido", {
+					field: "name",
+				});
+			}
+			if (existing.some((x) => x.name.toLowerCase() === name.toLowerCase())) {
+				return err(409, "conflict", "Ya existe un estado con ese nombre", {
+					field: "name",
+				});
+			}
+			const status: StatusDTO = {
+				id: id("s"),
+				projectId: found.project.id,
+				name,
+				category: b.category,
+				color: b.color,
+				position: generateKeyBetween(existing.at(-1)?.position ?? null, null),
+				taskCount: 0,
+			};
+			db.statuses.push(status);
+			return HttpResponse.json(status, { status: 201 });
+		}),
+		http.patch(`${BASE}/statuses/:id`, async ({ request, params }) => {
+			const b = (await rec("PATCH", request)) as Partial<StatusDTO>;
+			if (!me()) return unauth();
+			const status = db.statuses.find((x) => x.id === params.id);
+			const found = manageable(status?.projectId);
+			if (!status || "reply" in found)
+				return "reply" in found
+					? found.reply
+					: err(404, "not_found", "No encontramos ese estado");
+			const bad = failure("PATCH", `/statuses/${status.id}`);
+			if (bad) return bad;
+			const siblings = statusesOf(status.projectId).filter(
+				(x) => x.id !== status.id,
+			);
+			if (
+				b.name !== undefined &&
+				siblings.some(
+					(x) => x.name.toLowerCase() === b.name?.trim().toLowerCase(),
+				)
+			) {
+				return err(409, "conflict", "Ya existe un estado con ese nombre", {
+					field: "name",
+				});
+			}
+			if (
+				b.category !== undefined &&
+				b.category !== status.category &&
+				!siblings.some((x) => x.category === status.category)
+			) {
+				return err(
+					409,
+					"conflict",
+					"Cada categoría necesita al menos un estado",
+					{
+						category: status.category,
+					},
+				);
+			}
+			if (b.name !== undefined) status.name = b.name.trim();
+			if (b.category !== undefined) status.category = b.category;
+			if (b.color !== undefined) status.color = b.color;
+			return HttpResponse.json(
+				statusesOf(status.projectId).find((x) => x.id === status.id),
+			);
+		}),
+		http.post(`${BASE}/statuses/:id/move`, async ({ request, params }) => {
+			const b = (await rec("POST", request)) as {
+				afterStatusId: string | null;
+			};
+			if (!me()) return unauth();
+			const status = db.statuses.find((x) => x.id === params.id);
+			const found = manageable(status?.projectId);
+			if (!status || "reply" in found)
+				return "reply" in found
+					? found.reply
+					: err(404, "not_found", "No encontramos ese estado");
+			const bad = failure("POST", `/statuses/${status.id}/move`);
+			if (bad) return bad;
+			const others = statusesOf(status.projectId).filter(
+				(x) => x.id !== status.id,
+			);
+			let index = -1;
+			if (b.afterStatusId !== null) {
+				index = others.findIndex((x) => x.id === b.afterStatusId);
+				if (index < 0) {
+					return err(
+						422,
+						"validation",
+						"El estado de referencia no pertenece a este proyecto",
+						{ field: "afterStatusId" },
+					);
+				}
+			}
+			status.position = generateKeyBetween(
+				index >= 0 ? (others[index]?.position ?? null) : null,
+				others[index + 1]?.position ?? null,
+			);
+			return HttpResponse.json(
+				statusesOf(status.projectId).find((x) => x.id === status.id),
+			);
+		}),
+		http.delete(`${BASE}/statuses/:id`, async ({ request, params }) => {
+			await rec("DELETE", request);
+			if (!me()) return unauth();
+			const status = db.statuses.find((x) => x.id === params.id);
+			const found = manageable(status?.projectId);
+			if (!status || "reply" in found)
+				return "reply" in found
+					? found.reply
+					: err(404, "not_found", "No encontramos ese estado");
+			const { search, searchParams } = new URL(request.url);
+			// Keep the query with the recorded call: it carries the replacement.
+			const recorded = db.calls.at(-1);
+			if (recorded) recorded.path += search;
+			const replacement = searchParams.get("replacement");
+			if (!replacement) {
+				return err(
+					422,
+					"validation",
+					"Indica el estado de reemplazo en «replacement»",
+					{ field: "replacement" },
+				);
+			}
+			const bad = failure("DELETE", `/statuses/${status.id}`);
+			if (bad) return bad;
+			const target = db.statuses.find(
+				(x) =>
+					x.id === replacement &&
+					x.id !== status.id &&
+					x.projectId === status.projectId,
+			);
+			if (!target) {
+				return err(
+					422,
+					"validation",
+					"Elige otro estado del mismo proyecto para recibir las tareas",
+					{ field: "replacementStatusId" },
+				);
+			}
+			const siblings = db.statuses.filter(
+				(x) => x.projectId === status.projectId && x.id !== status.id,
+			);
+			if (!siblings.some((x) => x.category === status.category)) {
+				return err(
+					409,
+					"conflict",
+					"Cada categoría necesita al menos un estado",
+					{
+						category: status.category,
+					},
+				);
+			}
+			for (const task of db.tasks) {
+				if (task.statusId === status.id) task.statusId = target.id;
+			}
+			db.statuses = db.statuses.filter((x) => x.id !== status.id);
+			return NO_CONTENT();
 		}),
 
 		// ---- labels and tasks ----
@@ -678,7 +945,89 @@ export function handlersFor(db: FakeDb) {
 			if (!me()) return unauth();
 			const w = ws(params.ws);
 			if (!w || !roleIn(w.id)) return err(404, "not_found", "No encontrado");
-			return HttpResponse.json(db.labels.filter((l) => l.workspaceId === w.id));
+			return HttpResponse.json(
+				db.labels
+					.filter((l) => l.workspaceId === w.id)
+					.sort((a, b) => a.name.localeCompare(b.name)),
+			);
+		}),
+		http.post(`${BASE}/workspaces/:ws/labels`, async ({ request, params }) => {
+			const b = (await rec("POST", request)) as Pick<
+				LabelDTO,
+				"name" | "color"
+			>;
+			if (!me()) return unauth();
+			const w = ws(params.ws);
+			if (!w || !roleIn(w.id)) return err(404, "not_found", "No encontrado");
+			if (roleIn(w.id) === "guest") return forbidden();
+			const bad = failure("POST", `/workspaces/${w.id}/labels`);
+			if (bad) return bad;
+			const name = (b.name ?? "").trim();
+			if (name === "" || name.length > 40) {
+				return err(422, "validation", "El nombre no es válido", {
+					field: "name",
+				});
+			}
+			if (
+				db.labels.some(
+					(l) =>
+						l.workspaceId === w.id &&
+						l.name.toLowerCase() === name.toLowerCase(),
+				)
+			) {
+				return err(409, "conflict", "Ya existe una etiqueta con ese nombre", {
+					field: "name",
+				});
+			}
+			const label: LabelDTO = {
+				id: id("l"),
+				workspaceId: w.id,
+				name,
+				color: b.color,
+			};
+			db.labels.push(label);
+			return HttpResponse.json(label, { status: 201 });
+		}),
+		http.patch(`${BASE}/labels/:id`, async ({ request, params }) => {
+			const b = (await rec("PATCH", request)) as Partial<LabelDTO>;
+			if (!me()) return unauth();
+			const label = db.labels.find((l) => l.id === params.id);
+			if (!label || !roleIn(label.workspaceId))
+				return err(404, "not_found", "No encontramos esa etiqueta");
+			if (roleIn(label.workspaceId) === "guest") return forbidden();
+			const bad = failure("PATCH", `/labels/${label.id}`);
+			if (bad) return bad;
+			if (
+				b.name !== undefined &&
+				db.labels.some(
+					(l) =>
+						l.id !== label.id &&
+						l.workspaceId === label.workspaceId &&
+						l.name.toLowerCase() === b.name?.trim().toLowerCase(),
+				)
+			) {
+				return err(409, "conflict", "Ya existe una etiqueta con ese nombre", {
+					field: "name",
+				});
+			}
+			if (b.name !== undefined) label.name = b.name.trim();
+			if (b.color !== undefined) label.color = b.color;
+			return HttpResponse.json(label);
+		}),
+		http.delete(`${BASE}/labels/:id`, async ({ request, params }) => {
+			await rec("DELETE", request);
+			if (!me()) return unauth();
+			const label = db.labels.find((l) => l.id === params.id);
+			if (!label || !roleIn(label.workspaceId))
+				return err(404, "not_found", "No encontramos esa etiqueta");
+			if (roleIn(label.workspaceId) === "guest") return forbidden();
+			const bad = failure("DELETE", `/labels/${label.id}`);
+			if (bad) return bad;
+			db.labels = db.labels.filter((l) => l.id !== label.id);
+			for (const task of db.tasks) {
+				task.labelIds = task.labelIds.filter((x) => x !== label.id);
+			}
+			return NO_CONTENT();
 		}),
 		http.get(`${BASE}/projects/:id/tasks`, ({ request, params }) => {
 			const url = new URL(request.url);

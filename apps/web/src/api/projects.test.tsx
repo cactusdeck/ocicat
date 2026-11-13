@@ -2,6 +2,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { Providers } from "../app/providers";
+import { makeTeam } from "../testing/fixtures";
 import { installFakeApi } from "../testing/server";
 import {
 	useProject,
@@ -35,7 +36,7 @@ describe("project hooks", () => {
 	});
 
 	it("saves the access list and refreshes it", async () => {
-		const db = installFakeApi();
+		const db = installFakeApi({ teams: { w1: [makeTeam()] } });
 		const access = renderHook(
 			() => ({
 				read: useProjectAccess("p1"),

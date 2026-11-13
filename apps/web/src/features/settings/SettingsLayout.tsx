@@ -16,6 +16,7 @@ export default function SettingsLayout() {
 			? [
 					{ to: `${base}/members`, label: t("settings.nav.members") },
 					{ to: `${base}/teams`, label: t("settings.nav.teams") },
+					{ to: `${base}/labels`, label: t("settings.nav.labels") },
 				]
 			: []),
 		...(base && isAdmin

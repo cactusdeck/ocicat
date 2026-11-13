@@ -14,6 +14,7 @@ import { focusHeading } from "../common/focusHeading";
 import { Skeleton } from "../common/Skeleton";
 import { EmptyState, ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
+import { useFocusHeadingOnArrival } from "../common/useFocusHeadingOnArrival";
 import { useTargetDialog } from "../common/useTargetDialog";
 import { describeError } from "../common/validation";
 import shell from "../shell/Shell.module.css";
@@ -34,6 +35,7 @@ export default function ProjectsPage() {
 	const [showArchived, setShowArchived] = useState(false);
 	const edit = useTargetDialog<ProjectDTO>();
 	useDocumentTitle(t("shell.nav.home"), workspace?.name);
+	useFocusHeadingOnArrival();
 	if (!workspace) return null;
 
 	async function toggleArchived(project: ProjectDTO, archive: boolean) {

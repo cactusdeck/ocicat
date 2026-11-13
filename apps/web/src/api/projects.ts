@@ -1,11 +1,14 @@
 import type {
 	CreateProjectInput,
+	CreateStatusInput,
 	PersonDTO,
 	ProjectAccessDTO,
 	ProjectDetailDTO,
 	ProjectDTO,
 	SetProjectAccessInput,
+	StatusDTO,
 	UpdateProjectInput,
+	UpdateStatusInput,
 } from "@cactusdeck/pulso-shared";
 import {
 	type QueryClient,
@@ -137,6 +140,24 @@ export function useSetProjectArchived(ws: string) {
 	});
 }
 
+/**
+ * Archives the project being looked at. The lists refresh without being waited for: the page that
+ * calls this leaves right after, and a detail that arrives first would bounce it back to the tasks.
+ */
+export function useArchiveProject(ws: string) {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async (id: string) =>
+			checked(
+				await api<ProjectDTO>("POST", `/projects/${id}/archive`),
+				(s) => s.ProjectDTO,
+			),
+		onSuccess: () => {
+			void refresh(qc, ws);
+		},
+	});
+}
+
 export function useSetProjectAccess(ws: string, id: string) {
 	const qc = useQueryClient();
 	return useMutation({
@@ -153,5 +174,80 @@ export function useSetProjectAccess(ws: string, id: string) {
 				refresh(qc, ws),
 			]);
 		},
+	});
+}
+
+/**
+ * Statuses travel inside the project detail, so a status change refreshes every cached detail
+ * (the hooks only know the project id, not the workspace). `withTasks` also refreshes the tasks,
+ * for the changes that move them or close them.
+ */
+function useRefreshStatuses(projectId: string, withTasks: boolean) {
+	const qc = useQueryClient();
+	return async () => {
+		await qc.invalidateQueries({
+			predicate: (q) =>
+				q.queryKey[0] === "workspaces" &&
+				q.queryKey[2] === "projects" &&
+				q.queryKey[3] === "detail",
+		});
+		if (withTasks) {
+			await Promise.all([
+				qc.invalidateQueries({ queryKey: ["projects", projectId, "tasks"] }),
+				qc.invalidateQueries({ queryKey: ["tasks"] }),
+			]);
+		}
+	};
+}
+
+export function useCreateStatus(projectId: string) {
+	const done = useRefreshStatuses(projectId, false);
+	return useMutation({
+		mutationFn: async (input: CreateStatusInput) =>
+			checked(
+				await api<StatusDTO>("POST", `/projects/${projectId}/statuses`, input),
+				(s) => s.StatusDTO,
+			),
+		onSuccess: done,
+	});
+}
+
+export function useUpdateStatus(projectId: string) {
+	const done = useRefreshStatuses(projectId, true);
+	return useMutation({
+		mutationFn: async ({ id, ...patch }: UpdateStatusInput & { id: string }) =>
+			checked(
+				await api<StatusDTO>("PATCH", `/statuses/${id}`, patch),
+				(s) => s.StatusDTO,
+			),
+		onSuccess: done,
+	});
+}
+
+/** `afterStatusId: null` puts the status first. */
+export function useMoveStatus(projectId: string) {
+	const done = useRefreshStatuses(projectId, false);
+	return useMutation({
+		mutationFn: async (v: { id: string; afterStatusId: string | null }) =>
+			checked(
+				await api<StatusDTO>("POST", `/statuses/${v.id}/move`, {
+					afterStatusId: v.afterStatusId,
+				}),
+				(s) => s.StatusDTO,
+			),
+		onSuccess: done,
+	});
+}
+
+/** The tasks of the deleted status go to `replacementId`. */
+export function useDeleteStatus(projectId: string) {
+	const done = useRefreshStatuses(projectId, true);
+	return useMutation({
+		mutationFn: (v: { id: string; replacementId: string }) =>
+			api<void>(
+				"DELETE",
+				`/statuses/${v.id}?replacement=${encodeURIComponent(v.replacementId)}`,
+			),
+		onSuccess: done,
 	});
 }
