@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { sessions } from "../db/schema";
 import {
+	expectDefined,
 	seedMembership,
 	seedSetup,
 	seedUser,
@@ -123,7 +124,7 @@ describe("resolveSession", () => {
 		const ctx = await createTestCtx();
 		const { sessionToken } = await seedSetup(ctx);
 		const r = await resolveSession(ctx, sessionToken);
-		await logout(ctx, r!.actor);
+		await logout(ctx, expectDefined(r).actor);
 		expect(await resolveSession(ctx, sessionToken)).toBeNull();
 	});
 
@@ -149,7 +150,7 @@ describe("resolveSession", () => {
 		const ctx = await createTestCtx();
 		const { sessionToken } = await seedSetup(ctx);
 		const expiry = async () =>
-			(await ctx.db.select().from(sessions))[0]!.expiresAt;
+			expectDefined((await ctx.db.select().from(sessions))[0]).expiresAt;
 		const first = await expiry();
 		ctx.advance(5 * DAY);
 		await resolveSession(ctx, sessionToken);
@@ -164,7 +165,7 @@ describe("resolveSession", () => {
 		const ctx = await createTestCtx();
 		const { sessionToken } = await seedSetup(ctx);
 		const seen = async () =>
-			(await ctx.db.select().from(sessions))[0]!.lastSeenAt;
+			expectDefined((await ctx.db.select().from(sessions))[0]).lastSeenAt;
 		const t0 = await seen();
 		ctx.advance(30_000);
 		await resolveSession(ctx, sessionToken);
@@ -193,7 +194,8 @@ describe("logout and revokeUserSessions", () => {
 			{},
 		);
 		const keep = await resolveSession(ctx, sessionToken);
-		const sid = keep!.actor.kind === "user" ? keep!.actor.sessionId : undefined;
+		const keepActor = expectDefined(keep).actor;
+		const sid = keepActor.kind === "user" ? keepActor.sessionId : undefined;
 		await revokeUserSessions(ctx, user.id, sid);
 		expect(await resolveSession(ctx, second.sessionToken)).toBeNull();
 		expect(await resolveSession(ctx, sessionToken)).not.toBeNull();
@@ -220,7 +222,7 @@ describe("getMe", () => {
 			["Alfa", "guest"],
 			["Mango", "admin"],
 		]);
-		expect(me.workspaces[1]!.workspace.id).toBe(workspace.id);
+		expect(expectDefined(me.workspaces[1]).workspace.id).toBe(workspace.id);
 	});
 
 	it("rejects system actors", async () => {
@@ -228,5 +230,20 @@ describe("getMe", () => {
 		await expect(getMe(ctx, { kind: "system" })).rejects.toMatchObject({
 			code: "unauthenticated",
 		});
+	});
+});
+
+describe("concurrent logins", () => {
+	it("5 concurrent logins for one user all succeed and create 5 sessions", async () => {
+		const ctx = await createTestCtx();
+		const { input } = await seedSetup(ctx);
+		const before = (await ctx.db.select().from(sessions)).length;
+		const results = await Promise.all(
+			Array.from({ length: 5 }, () =>
+				login(ctx, { email: input.email, password: input.password }, {}),
+			),
+		);
+		expect(new Set(results.map((r) => r.sessionToken)).size).toBe(5);
+		expect((await ctx.db.select().from(sessions)).length).toBe(before + 5);
 	});
 });

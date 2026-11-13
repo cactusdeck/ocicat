@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seedSetup } from "../testing/fixtures";
+import { expectDefined, seedSetup } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
 import { login, resolveSession } from "./auth";
 import { changePassword, updateProfile } from "./users";
@@ -45,7 +45,7 @@ describe("changePassword", () => {
 			{ email: input.email, password: input.password },
 			{},
 		);
-		const me = (await resolveSession(ctx, sessionToken))!;
+		const me = expectDefined(await resolveSession(ctx, sessionToken));
 		await changePassword(ctx, me.actor, {
 			currentPassword: input.password,
 			newPassword: "a brand new password",
@@ -65,7 +65,7 @@ describe("changePassword", () => {
 	it("rejects a wrong current password naming the field", async () => {
 		const ctx = await createTestCtx();
 		const { sessionToken } = await seedSetup(ctx);
-		const me = (await resolveSession(ctx, sessionToken))!;
+		const me = expectDefined(await resolveSession(ctx, sessionToken));
 		await expect(
 			changePassword(ctx, me.actor, {
 				currentPassword: "nope nope nope",

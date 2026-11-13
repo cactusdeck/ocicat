@@ -71,3 +71,14 @@ export async function seedSetup(ctx: Ctx, overrides: Partial<SetupInput> = {}) {
 	};
 	return { ...(await setup(ctx, input)), input };
 }
+
+/** Narrows away `null`/`undefined` in tests, failing with a clear message. */
+export function expectDefined<T>(
+	value: T | null | undefined,
+	what = "value",
+): T {
+	if (value === null || value === undefined) {
+		throw new Error(`Expected ${what} to be defined`);
+	}
+	return value;
+}

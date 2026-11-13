@@ -7,6 +7,7 @@ import {
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, passwordResets, users } from "../db/schema";
+import { runTx } from "../db/tx";
 import { can } from "../policy";
 import { revokeUserSessions } from "./auth";
 import { requireUser } from "./users";
@@ -22,7 +23,7 @@ async function issueReset(ctx: Ctx, userId: string): Promise<string> {
 	const token = ctx.randomToken();
 	const tokenHash = await ctx.sha256(token);
 	const now = ctx.now();
-	await ctx.db.transaction(async (tx) => {
+	await runTx(ctx, async (tx) => {
 		await tx
 			.delete(passwordResets)
 			.where(
@@ -133,7 +134,7 @@ export async function confirmPasswordReset(
 	const passwordHash = await ctx.hasher.hash(password);
 	const now = ctx.now();
 
-	await ctx.db.transaction(async (tx) => {
+	await runTx(ctx, async (tx) => {
 		// Claiming the row (unused and unexpired) is atomic: only one caller wins.
 		const [claimed] = await tx
 			.update(passwordResets)

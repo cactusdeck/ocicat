@@ -7,6 +7,7 @@ import {
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { users } from "../db/schema";
+import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { revokeUserSessions } from "./auth";
 import { toUserDTO } from "./mappers";
@@ -62,7 +63,7 @@ export async function changePassword(
 
 	const passwordHash = await ctx.hasher.hash(newPassword);
 	const keep = actor.kind === "user" ? actor.sessionId : undefined;
-	await ctx.db.transaction(async (tx) => {
+	await runTx(ctx, async (tx) => {
 		await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
 		await revokeUserSessions(ctx, user.id, keep, tx);
 	});

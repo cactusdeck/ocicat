@@ -9,6 +9,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import type { Ctx } from "../ctx";
 import { instanceSettings, memberships, users, workspaces } from "../db/schema";
+import { runTx } from "../db/tx";
 import { createSession } from "./auth";
 import { toUserDTO, toWorkspaceDTO } from "./mappers";
 import { parseInput } from "./validate";
@@ -39,26 +40,7 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 const alreadySetUp = () =>
 	new PulsoError("conflict", "Esta instalación ya está configurada");
 
-// Single-connection drivers (in-memory libSQL) reject a second transaction
-// opened while another is active with a raw driver error. Queue in-process
-// setups per database so the loser reaches the claim below and gets a proper
-// conflict. Across processes the primary key on `setup_done` is the guard.
-const setupQueues = new WeakMap<object, Promise<unknown>>();
-
-export function setup(
-	ctx: Ctx,
-	input: SetupInput,
-): Promise<{ user: UserDTO; workspace: WorkspaceDTO; sessionToken: string }> {
-	const previous = setupQueues.get(ctx.db) ?? Promise.resolve();
-	const run = previous.then(() => runSetup(ctx, input));
-	setupQueues.set(
-		ctx.db,
-		run.catch(() => undefined),
-	);
-	return run;
-}
-
-async function runSetup(
+export async function setup(
 	ctx: Ctx,
 	input: SetupInput,
 ): Promise<{ user: UserDTO; workspace: WorkspaceDTO; sessionToken: string }> {
@@ -67,7 +49,7 @@ async function runSetup(
 	const slug = slugify(data.workspaceName);
 
 	try {
-		return await ctx.db.transaction(async (tx) => {
+		return await runTx(ctx, async (tx) => {
 			// The primary key on `key` is the lock: only one caller can claim it.
 			const claimed = await tx
 				.insert(instanceSettings)

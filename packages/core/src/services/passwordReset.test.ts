@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { passwordResets } from "../db/schema";
 import {
+	expectDefined,
 	seedMembership,
 	seedSetup,
 	seedUser,
 	seedWorkspace,
 } from "../testing/fixtures";
-import { createTestCtx } from "../testing/harness";
+import { createTestCtx, type TestCtx } from "../testing/harness";
 import { login, resolveSession } from "./auth";
 import {
 	confirmPasswordReset,
@@ -14,7 +15,10 @@ import {
 	requestPasswordReset,
 } from "./passwordReset";
 
-const tokenFrom = (url: string) => url.split("/reset/")[1]!;
+const tokenFrom = (url: string) =>
+	expectDefined(url.split("/reset/")[1], "reset token");
+const sentLink = (ctx: TestCtx, i: number) =>
+	expectDefined(expectDefined(ctx.sent[i]).text.match(/https:\/\/\S+/))[0];
 const PW = "a brand new password";
 
 describe("requestPasswordReset", () => {
@@ -27,14 +31,18 @@ describe("requestPasswordReset", () => {
 			to: input.email,
 			subject: "Cambia tu contraseña de Pulso",
 		});
-		expect(ctx.sent[0]!.text).toContain("https://pulso.test/reset/");
+		expect(expectDefined(ctx.sent[0]).text).toContain(
+			"https://pulso.test/reset/",
+		);
 	});
 
 	it("writes in English for English users", async () => {
 		const ctx = await createTestCtx();
 		await seedUser(ctx, { email: "en@x.com", locale: "en" });
 		await requestPasswordReset(ctx, { email: "en@x.com" });
-		expect(ctx.sent[0]!.subject).toBe("Reset your Pulso password");
+		expect(expectDefined(ctx.sent[0]).subject).toBe(
+			"Reset your Pulso password",
+		);
 	});
 
 	it("resolves silently and sends nothing for unknown, agent or disabled accounts", async () => {
@@ -85,7 +93,7 @@ describe("confirmPasswordReset", () => {
 		const ctx = await createTestCtx();
 		const setupRes = await seedSetup(ctx);
 		await requestPasswordReset(ctx, { email: setupRes.input.email });
-		const token = tokenFrom(ctx.sent[0]!.text.match(/https:\/\/\S+/)![0]);
+		const token = tokenFrom(sentLink(ctx, 0));
 		return { ctx, token, ...setupRes };
 	}
 
@@ -105,7 +113,7 @@ describe("confirmPasswordReset", () => {
 	it("stores only the hash of the token", async () => {
 		const { ctx, token } = await flow();
 		const [row] = await ctx.db.select().from(passwordResets);
-		expect(row!.tokenHash).toBe(await ctx.sha256(token));
+		expect(expectDefined(row).tokenHash).toBe(await ctx.sha256(token));
 	});
 
 	it("expires after 1 hour", async () => {
@@ -134,7 +142,7 @@ describe("confirmPasswordReset", () => {
 		).rejects.toMatchObject({
 			code: "expired",
 		});
-		const newer = tokenFrom(ctx.sent[1]!.text.match(/https:\/\/\S+/)![0]);
+		const newer = tokenFrom(sentLink(ctx, 1));
 		await confirmPasswordReset(ctx, { token: newer, password: PW });
 	});
 });
@@ -147,7 +155,7 @@ describe("createPasswordResetLink", () => {
 			email: "t@x.com",
 			passwordHash: "test-hash:oldoldoldold",
 		});
-		const me = (await resolveSession(ctx, sessionToken))!;
+		const me = expectDefined(await resolveSession(ctx, sessionToken));
 		const { url } = await createPasswordResetLink(ctx, me.actor, target.id);
 		expect(url).toMatch(/^https:\/\/pulso\.test\/reset\/.+/);
 		await confirmPasswordReset(ctx, { token: tokenFrom(url), password: PW });
@@ -200,7 +208,7 @@ describe("createPasswordResetLink", () => {
 			code: "not_found",
 		});
 		const { sessionToken } = await seedSetup(ctx);
-		const admin = (await resolveSession(ctx, sessionToken))!;
+		const admin = expectDefined(await resolveSession(ctx, sessionToken));
 		await expect(
 			createPasswordResetLink(ctx, admin.actor, bot.id),
 		).rejects.toMatchObject({
