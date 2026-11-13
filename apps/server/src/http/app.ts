@@ -7,7 +7,9 @@ import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
 import { authRoutes } from "./routes/auth";
 import { instanceRoutes } from "./routes/instance";
+import { invitationRoutes } from "./routes/invitations";
 import { memberRoutes } from "./routes/members";
+import { teamRoutes } from "./routes/teams";
 import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
 import { staticFiles } from "./static";
@@ -44,6 +46,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", authRoutes(routeDeps));
 	app.route("/api/v1", workspaceRoutes(routeDeps));
 	app.route("/api/v1", memberRoutes(routeDeps));
+	app.route("/api/v1", teamRoutes(routeDeps));
+	app.route("/api/v1", invitationRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));
