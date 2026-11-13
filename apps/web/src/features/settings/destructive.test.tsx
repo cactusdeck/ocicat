@@ -46,6 +46,10 @@ describe("leaving a workspace", () => {
 		expect(
 			screen.queryByRole("heading", { name: "No encontramos esa página" }),
 		).not.toBeInTheDocument();
+		// No workspace, so no workspace switcher pretending there is one.
+		expect(
+			screen.queryByRole("button", { name: /Espacio:/ }),
+		).not.toBeInTheDocument();
 	});
 
 	it("ends in another workspace when there is one", async () => {

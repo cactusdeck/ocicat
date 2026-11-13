@@ -9,6 +9,8 @@ export function WorkspaceSwitcher() {
 	const t = useT();
 	const navigate = useNavigate();
 	const { me, workspace } = useShell();
+	// Someone who belongs to nothing has nothing to switch between.
+	if (!workspace && me.workspaces.length === 0) return null;
 	const name = workspace?.name ?? t("shell.workspace.none");
 	return (
 		<Menu
