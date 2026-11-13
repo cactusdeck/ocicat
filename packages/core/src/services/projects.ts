@@ -128,11 +128,16 @@ function keyConflict(key: string, taken: readonly string[]): PulsoError {
 	});
 }
 
-/** Checks the ids of an access list; returns them without duplicates. */
+/**
+ * Checks the ids of an access list; returns them without duplicates. People
+ * in `alreadyGranted` may stay even if disabled since; only additions must be
+ * active members of the workspace.
+ */
 async function validateAccess(
 	db: DbOrTx,
 	workspaceId: string,
 	input: { teamIds: string[]; memberIds: string[] },
+	alreadyGranted: readonly string[] = [],
 ) {
 	const teamIds = [...new Set(input.teamIds)];
 	const memberIds = [...new Set(input.memberIds)];
@@ -150,7 +155,8 @@ async function validateAccess(
 				{ field: "teamIds" },
 			);
 	}
-	if (memberIds.length > 0) {
+	const added = memberIds.filter((id) => !alreadyGranted.includes(id));
+	if (added.length > 0) {
 		const found = await db
 			.select({ id: users.id })
 			.from(memberships)
@@ -158,11 +164,11 @@ async function validateAccess(
 			.where(
 				and(
 					eq(memberships.workspaceId, workspaceId),
-					inArray(memberships.userId, memberIds),
+					inArray(memberships.userId, added),
 					isNull(users.disabledAt),
 				),
 			);
-		if (found.length !== memberIds.length)
+		if (found.length !== added.length)
 			throw new PulsoError(
 				"validation",
 				"Alguna de las personas no está activa en este espacio",
@@ -170,6 +176,42 @@ async function validateAccess(
 			);
 	}
 	return { teamIds, memberIds };
+}
+
+/**
+ * Nobody locks themselves out of their own project: when `visibility` is
+ * restricted and neither their role nor a listed team keeps `userId` in,
+ * they are added to the direct grants.
+ */
+async function keepActorInside(
+	db: DbOrTx,
+	userId: string,
+	who: { isInstanceAdmin: boolean; role: string | null },
+	visibility: string,
+	access: { teamIds: string[]; memberIds: string[] },
+) {
+	if (
+		visibility !== "restricted" ||
+		who.isInstanceAdmin ||
+		who.role === "admin" ||
+		access.memberIds.includes(userId)
+	)
+		return;
+	const viaTeam =
+		access.teamIds.length > 0 &&
+		(
+			await db
+				.select({ teamId: teamMembers.teamId })
+				.from(teamMembers)
+				.where(
+					and(
+						eq(teamMembers.userId, userId),
+						inArray(teamMembers.teamId, access.teamIds),
+					),
+				)
+				.limit(1)
+		).length > 0;
+	if (!viaTeam) access.memberIds.push(userId);
 }
 
 async function replaceAccess(
@@ -262,29 +304,14 @@ export async function createProject(
 				.where(eq(users.id, actor.userId))
 				.limit(1);
 			if (creator?.locale === "en") locale = "en";
-			if (
-				creator &&
-				data.visibility === "restricted" &&
-				!creator.isInstanceAdmin &&
-				creator.role !== "admin" &&
-				!access.memberIds.includes(actor.userId)
-			) {
-				const viaTeam =
-					access.teamIds.length > 0 &&
-					(
-						await tx
-							.select({ teamId: teamMembers.teamId })
-							.from(teamMembers)
-							.where(
-								and(
-									eq(teamMembers.userId, actor.userId),
-									inArray(teamMembers.teamId, access.teamIds),
-								),
-							)
-							.limit(1)
-					).length > 0;
-				if (!viaTeam) access.memberIds.push(actor.userId);
-			}
+			if (creator)
+				await keepActorInside(
+					tx,
+					actor.userId,
+					creator,
+					data.visibility,
+					access,
+				);
 		}
 
 		const now = ctx.now();
@@ -521,7 +548,35 @@ export async function setProjectAccess(
 			"project.manage",
 			tx,
 		);
-		const access = await validateAccess(tx, project.workspaceId, data);
+		const granted = await tx
+			.select({ id: projectMembers.userId })
+			.from(projectMembers)
+			.where(eq(projectMembers.projectId, project.id));
+		const access = await validateAccess(
+			tx,
+			project.workspaceId,
+			data,
+			granted.map((g) => g.id),
+		);
+		if (actor.kind === "user") {
+			const [who] = await tx
+				.select({
+					isInstanceAdmin: users.isInstanceAdmin,
+					role: memberships.role,
+				})
+				.from(users)
+				.leftJoin(
+					memberships,
+					and(
+						eq(memberships.userId, users.id),
+						eq(memberships.workspaceId, project.workspaceId),
+					),
+				)
+				.where(eq(users.id, actor.userId))
+				.limit(1);
+			if (who)
+				await keepActorInside(tx, actor.userId, who, data.visibility, access);
+		}
 		await tx
 			.update(projects)
 			.set({ visibility: data.visibility })

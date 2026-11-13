@@ -8,7 +8,7 @@ import {
 	projects,
 	projectTeams,
 	statuses,
-	type users,
+	users,
 } from "../db/schema";
 import {
 	expectDefined,
@@ -443,6 +443,95 @@ describe("setProjectAccess / getProjectAccess", () => {
 		});
 		expect(await getProjectAccess(ctx, as(ana.id), p.id)).toMatchObject({
 			visibility: "workspace",
+		});
+	});
+});
+
+describe("setProjectAccess keeps the actor inside; tolerates disabled grants", () => {
+	it("a member restricting to another team stays in", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const m = await add("member");
+		const team = await seedTeam(ctx, { workspaceId: ws });
+		const p = await createProject(ctx, as(m.id), ws, { name: "Pulso" });
+		const res = await setProjectAccess(ctx, as(m.id), p.id, {
+			visibility: "restricted",
+			teamIds: [team.id],
+			memberIds: [],
+		});
+		expect(res.memberIds).toEqual([m.id]);
+		expect((await getProject(ctx, as(m.id), ws, p.id)).id).toBe(p.id);
+		expect(ana.id).not.toBe(m.id);
+	});
+
+	it("a member removing themselves from a restricted list stays in", async () => {
+		const { ctx, ws, add } = await setupWs();
+		const m = await add("member");
+		const other = await add("member");
+		const p = await createProject(ctx, as(m.id), ws, {
+			name: "Pulso",
+			visibility: "restricted",
+			memberIds: [m.id, other.id],
+		});
+		const res = await setProjectAccess(ctx, as(m.id), p.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [other.id],
+		});
+		expect(res.memberIds.sort()).toEqual([m.id, other.id].sort());
+	});
+
+	it("is not added when a listed team keeps them in, nor for a workspace admin", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const m = await add("member");
+		const team = await seedTeam(ctx, { workspaceId: ws, memberIds: [m.id] });
+		const p = await createProject(ctx, as(m.id), ws, { name: "Pulso" });
+		expect(
+			(
+				await setProjectAccess(ctx, as(m.id), p.id, {
+					visibility: "restricted",
+					teamIds: [team.id],
+					memberIds: [],
+				})
+			).memberIds,
+		).toEqual([]);
+		expect(
+			(
+				await setProjectAccess(ctx, as(ana.id), p.id, {
+					visibility: "restricted",
+					teamIds: [],
+					memberIds: [],
+				})
+			).memberIds,
+		).toEqual([]);
+	});
+
+	it("people granted earlier and disabled since may stay; new disabled ones are rejected", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const later = await add("member");
+		const fresh = await add("member", { disabledAt: 1 });
+		const p = await createProject(ctx, as(ana.id), ws, {
+			name: "Pulso",
+			memberIds: [later.id],
+		});
+		await ctx.db
+			.update(users)
+			.set({ disabledAt: 5 })
+			.where(eq(users.id, later.id));
+		const res = await setProjectAccess(ctx, as(ana.id), p.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [later.id],
+		});
+		expect(res.memberIds).toEqual([later.id]);
+		await expect(
+			setProjectAccess(ctx, as(ana.id), p.id, {
+				visibility: "restricted",
+				teamIds: [],
+				memberIds: [later.id, fresh.id],
+			}),
+		).rejects.toMatchObject({
+			code: "validation",
+			details: { field: "memberIds" },
 		});
 	});
 });

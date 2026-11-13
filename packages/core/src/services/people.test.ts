@@ -130,4 +130,30 @@ describe("listProjectPeople", () => {
 			0,
 		);
 	});
+
+	it("a guest with a direct grant gets the list; without one, not_found", async () => {
+		const ctx = await createTestCtx();
+		const { user: ana, workspace } = await seedSetup(ctx);
+		const granted = await seedUser(ctx, { name: "Gina" });
+		const plain = await seedUser(ctx, { name: "Gil" });
+		for (const g of [granted, plain])
+			await seedMembership(ctx, {
+				workspaceId: workspace.id,
+				userId: g.id,
+				role: "guest",
+			});
+		const p = await createProject(ctx, as(ana.id), workspace.id, {
+			name: "Pulso",
+		});
+		await expect(
+			listProjectPeople(ctx, as(plain.id), p.id),
+		).rejects.toMatchObject({
+			code: "not_found",
+		});
+		await ctx.db
+			.insert(projectMembers)
+			.values({ projectId: p.id, userId: granted.id, createdAt: 0 });
+		const people = await listProjectPeople(ctx, as(granted.id), p.id);
+		expect(people.map((x) => x.name)).toEqual(["Ana", "Gina"]);
+	});
 });
