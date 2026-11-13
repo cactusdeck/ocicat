@@ -8,10 +8,15 @@ import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
 import { attachmentRoutes } from "./routes/attachments";
 import { authRoutes } from "./routes/auth";
+import { commentRoutes } from "./routes/comments";
 import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
+import { labelRoutes } from "./routes/labels";
 import { memberRoutes } from "./routes/members";
 import { oauthRoutes } from "./routes/oauth";
+import { projectRoutes } from "./routes/projects";
+import { statusRoutes } from "./routes/statuses";
+import { taskRoutes } from "./routes/tasks";
 import { teamRoutes } from "./routes/teams";
 import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
@@ -69,6 +74,11 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", teamRoutes(routeDeps));
 	app.route("/api/v1", invitationRoutes(routeDeps));
 	app.route("/api/v1", attachmentRoutes(routeDeps));
+	app.route("/api/v1", projectRoutes(routeDeps));
+	app.route("/api/v1", statusRoutes(routeDeps));
+	app.route("/api/v1", labelRoutes(routeDeps));
+	app.route("/api/v1", taskRoutes(routeDeps));
+	app.route("/api/v1", commentRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));
