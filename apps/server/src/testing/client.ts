@@ -1,4 +1,6 @@
+import { acceptInvitation, createInvitation } from "@cactusdeck/pulso-core";
 import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
+import type { Role, UserDTO } from "@cactusdeck/pulso-shared";
 import type { Hono } from "hono";
 import type { Config } from "../config";
 import { createApp } from "../http/app";
@@ -136,6 +138,18 @@ export type TestApp = {
 	/** Mutable clock that drives the rate limiters. */
 	clock: { now: number };
 	client(options?: ClientOptions): TestClient;
+	/**
+	 * Adds a person to a workspace through the core services (not HTTP) and
+	 * returns a client already signed in as them.
+	 */
+	addMember(args: {
+		workspace: string;
+		inviterId: string;
+		email: string;
+		name?: string;
+		role?: Role;
+		ip?: string;
+	}): Promise<{ client: TestClient; user: UserDTO }>;
 };
 
 export const SETUP_BODY = {
@@ -154,11 +168,29 @@ export async function makeTestApp(
 	const config = testConfig(configOverrides);
 	const clock = { now: 1_000_000 };
 	const app = createApp({ ctx, config, now: () => clock.now });
+	const client = (options?: ClientOptions) =>
+		createClient(app, config.publicUrl, options);
 	return {
 		app,
 		ctx,
 		config,
 		clock,
-		client: (options) => createClient(app, config.publicUrl, options),
+		client,
+		async addMember({ workspace, inviterId, email, name, role, ip }) {
+			const inviter = { kind: "user", userId: inviterId, via: "web" } as const;
+			const { url } = await createInvitation(ctx, inviter, workspace, {
+				email,
+				role: role ?? "member",
+				teamIds: [],
+			});
+			const token = url.slice(url.lastIndexOf("/") + 1);
+			const accepted = await acceptInvitation(ctx, null, token, {
+				name: name ?? email.split("@")[0] ?? "Persona",
+				password: SETUP_BODY.password,
+			});
+			const c = client(ip ? { ip } : {});
+			c.cookies.set("pulso_session", accepted.sessionToken ?? "");
+			return { client: c, user: accepted.user };
+		},
 	};
 }

@@ -411,12 +411,10 @@ describe("body handling", () => {
 
 	it("answers 413 above 100 KB", async () => {
 		const t = await makeTestApp();
-		const res = await t
-			.client()
-			.post<ErrorBody>("/auth/login", {
-				email: "a@b.co",
-				password: "x".repeat(101 * 1024),
-			});
+		const res = await t.client().post<ErrorBody>("/auth/login", {
+			email: "a@b.co",
+			password: "x".repeat(101 * 1024),
+		});
 		expect(res.status).toBe(413);
 		expect(res.body.error.message).toBe("La petición es demasiado grande");
 	});
