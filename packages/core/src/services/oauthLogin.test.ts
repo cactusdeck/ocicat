@@ -284,19 +284,6 @@ describe("loginWithProvider", () => {
 		expect(await ctx.db.select().from(users)).toHaveLength(1);
 	});
 
-	it("ignores an invitation for a person who already has an account (links by email)", async () => {
-		const ctx = await createTestCtx();
-		const s = await seedSetup(ctx);
-		const u = await seedUser(ctx, { email: "luz@example.com" });
-		await seedInvitation(ctx, {
-			workspaceId: s.workspace.id,
-			createdBy: s.user.id,
-			token: "tok",
-		});
-		const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
-		expect(r.user.id).toBe(u.id);
-	});
-
 	it("falls back to the email local part when the provider gives no name, and drops unsafe avatars", async () => {
 		const ctx = await createTestCtx();
 		const s = await seedSetup(ctx);
@@ -354,5 +341,139 @@ describe("loginWithProvider", () => {
 		).rejects.toThrow();
 		expect(await ctx.db.select().from(users)).toHaveLength(1);
 		expect(await links(ctx)).toHaveLength(0);
+	});
+
+	describe("pending invitation for an existing person", () => {
+		async function world() {
+			const ctx = await createTestCtx();
+			const s = await seedSetup(ctx);
+			const u = await seedUser(ctx, { email: "luz@example.com" });
+			return { ctx, s, u };
+		}
+		const membership = (ctx: TestCtx, wsId: string, userId: string) =>
+			ctx.db
+				.select()
+				.from(memberships)
+				.where(
+					and(
+						eq(memberships.workspaceId, wsId),
+						eq(memberships.userId, userId),
+					),
+				);
+
+		it("a linked user with a valid open-link invitation joins", async () => {
+			const { ctx, s, u } = await world();
+			await ctx.db.insert(oauthAccounts).values({
+				provider: "google",
+				providerUserId: "g-1",
+				userId: u.id,
+				createdAt: 1,
+			});
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				role: "guest",
+				token: "tok",
+			});
+			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+			expect(r.invitation).toBe("accepted");
+			expect((await membership(ctx, s.workspace.id, u.id))[0]?.role).toBe(
+				"guest",
+			);
+		});
+
+		it("a user matched by verified email joins through an email invitation, which is claimed", async () => {
+			const { ctx, s, u } = await world();
+			const inv = await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				email: "luz@example.com",
+				token: "tok",
+			});
+			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+			expect(r.user.id).toBe(u.id);
+			expect(r.invitation).toBe("accepted");
+			expect(await membership(ctx, s.workspace.id, u.id)).toHaveLength(1);
+			const [row] = await ctx.db
+				.select()
+				.from(invitations)
+				.where(eq(invitations.id, inv.id));
+			expect(row?.acceptedBy).toBe(u.id);
+		});
+
+		it("an invitation for another email: logged in, not a member, not_applied, nothing written", async () => {
+			const { ctx, s, u } = await world();
+			const inv = await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				email: "otra@example.com",
+				token: "tok",
+			});
+			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+			expect(r.user.id).toBe(u.id);
+			expect(r.invitation).toBe("not_applied");
+			expect(await membership(ctx, s.workspace.id, u.id)).toHaveLength(0);
+			const [row] = await ctx.db
+				.select()
+				.from(invitations)
+				.where(eq(invitations.id, inv.id));
+			expect(row?.acceptedAt).toBeNull();
+		});
+
+		it("an expired invitation: logged in, not_applied", async () => {
+			const { ctx, s, u } = await world();
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				token: "tok",
+				expiresAt: 1,
+			});
+			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+			expect(r.invitation).toBe("not_applied");
+			expect(await membership(ctx, s.workspace.id, u.id)).toHaveLength(0);
+			expect(await links(ctx)).toHaveLength(1);
+		});
+
+		it("already a member: accepted and the role is unchanged", async () => {
+			const { ctx, s, u } = await world();
+			await ctx.db.insert(memberships).values({
+				workspaceId: s.workspace.id,
+				userId: u.id,
+				role: "admin",
+				createdAt: 1,
+			});
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				role: "guest",
+				token: "tok",
+			});
+			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));
+			expect(r.invitation).toBe("accepted");
+			expect((await membership(ctx, s.workspace.id, u.id))[0]?.role).toBe(
+				"admin",
+			);
+		});
+
+		it("reports none without a token and accepted for a new account", async () => {
+			const { ctx, s } = await world();
+			expect((await loginWithProvider(ctx, identity())).invitation).toBe(
+				"none",
+			);
+			await seedInvitation(ctx, {
+				workspaceId: s.workspace.id,
+				createdBy: s.user.id,
+				token: "tok",
+			});
+			const r = await loginWithProvider(
+				ctx,
+				identity({
+					providerUserId: "g-9",
+					email: "nuevo@example.com",
+					inviteToken: "tok",
+				}),
+			);
+			expect(r.invitation).toBe("accepted");
+		});
 	});
 });

@@ -186,7 +186,7 @@ export function oauthRoutes({
 		}
 
 		try {
-			const { sessionToken } = await loginWithProvider(
+			const { sessionToken, invitation } = await loginWithProvider(
 				ctx,
 				{
 					provider: name,
@@ -200,6 +200,12 @@ export function oauthRoutes({
 				{ userAgent: c.req.header("user-agent") ?? "" },
 			);
 			setSessionCookie(c, config, sessionToken);
+			// A pending invitation that could not be used: the invite page explains why.
+			if (stored.invite && invitation === "not_applied")
+				return c.redirect(
+					`${config.publicUrl}/invite/${encodeURIComponent(stored.invite)}`,
+					302,
+				);
 			return c.redirect(`${config.publicUrl}${stored.next}`, 302);
 		} catch (err) {
 			const code = errorCode(err);

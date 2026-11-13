@@ -9,7 +9,11 @@ import { oauthAccounts, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { createSession } from "./auth";
-import { createUserFromInvitation, loadLiveInvitation } from "./invitations";
+import {
+	addMemberFromInvitation,
+	createUserFromInvitation,
+	loadLiveInvitation,
+} from "./invitations";
 import { toUserDTO } from "./mappers";
 
 export type OAuthProvider = "google" | "github";
@@ -66,11 +70,19 @@ function assertCanSignIn(user: LoginRow | undefined): LoginRow {
  * creates an account (no open registration). One transaction; a unique
  * violation on the link retries once, so the winner of a race logs in.
  */
+export type InvitationOutcome = "accepted" | "not_applied" | "none";
+type LoginResult = {
+	user: UserDTO;
+	sessionToken: string;
+	/** What happened to `inviteToken`: joined, could not be used (login still succeeded), or none given. */
+	invitation: InvitationOutcome;
+};
+
 export async function loginWithProvider(
 	ctx: Ctx,
 	input: ProviderLoginInput,
 	meta: { userAgent?: string } = {},
-): Promise<{ user: UserDTO; sessionToken: string }> {
+): Promise<LoginResult> {
 	const tokenHash = input.inviteToken
 		? await ctx.sha256(input.inviteToken)
 		: null;
@@ -96,7 +108,7 @@ function attempt(
 	input: ProviderLoginInput,
 	tokenHash: string | null,
 	meta: { userAgent?: string },
-): Promise<{ user: UserDTO; sessionToken: string }> {
+): Promise<LoginResult> {
 	return runTx(ctx, async (tx) => {
 		const [link] = await tx
 			.select({ userId: oauthAccounts.userId })
@@ -114,7 +126,14 @@ function attempt(
 				.from(users)
 				.where(eq(users.id, link.userId))
 				.limit(1);
-			return finish(ctx, tx, assertCanSignIn(row), meta);
+			const user = assertCanSignIn(row);
+			return finish(
+				ctx,
+				tx,
+				user,
+				meta,
+				await applyInvitation(ctx, tx, tokenHash, user),
+			);
 		}
 
 		if (!input.emailVerified)
@@ -138,7 +157,13 @@ function attempt(
 				userId: user.id,
 				createdAt: ctx.now(),
 			});
-			return finish(ctx, tx, user, meta);
+			return finish(
+				ctx,
+				tx,
+				user,
+				meta,
+				await applyInvitation(ctx, tx, tokenHash, user),
+			);
 		}
 
 		if (tokenHash === null) throw noInvitation();
@@ -157,8 +182,32 @@ function attempt(
 			userId: user.id,
 			createdAt: ctx.now(),
 		});
-		return finish(ctx, tx, user, meta);
+		return finish(ctx, tx, user, meta, "accepted");
 	});
+}
+
+/**
+ * Joins an existing person to the invitation's workspace like accepting with
+ * a session would. When it cannot apply (dead invitation, other email), it
+ * writes nothing and the login goes on.
+ */
+async function applyInvitation(
+	ctx: Ctx,
+	tx: Tx,
+	tokenHash: string | null,
+	user: LoginRow,
+): Promise<InvitationOutcome> {
+	if (tokenHash === null) return "none";
+	try {
+		const inv = await loadLiveInvitation(ctx, tx, tokenHash);
+		if (inv.email !== null && inv.email !== user.email) return "not_applied";
+		await addMemberFromInvitation(ctx, tx, inv, user.id);
+		return "accepted";
+	} catch (err) {
+		// Both helpers throw before writing anything.
+		if (err instanceof PulsoError) return "not_applied";
+		throw err;
+	}
 }
 
 async function finish(
@@ -166,7 +215,8 @@ async function finish(
 	tx: Tx,
 	user: LoginRow,
 	meta: { userAgent?: string },
-) {
+	invitation: InvitationOutcome,
+): Promise<LoginResult> {
 	const sessionToken = await createSession(ctx, tx, user.id, meta.userAgent);
-	return { user: toUserDTO(user), sessionToken };
+	return { user: toUserDTO(user), sessionToken, invitation };
 }

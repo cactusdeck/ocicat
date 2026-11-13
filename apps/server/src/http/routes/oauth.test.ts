@@ -344,4 +344,49 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(over.status).toBe(302);
 		expect(loc(over)).toBe("https://pulso.test/login?error=unavailable");
 	});
+
+	describe("with an invitation and an existing account", () => {
+		async function invite(
+			t: Awaited<ReturnType<typeof setup>>["t"],
+			body: Record<string, unknown>,
+		) {
+			const owner = t.client();
+			await owner.post("/auth/login", {
+				email: SETUP_BODY.email,
+				password: SETUP_BODY.password,
+			});
+			const me = await owner.get<{
+				workspaces: { workspace: { slug: string } }[];
+			}>("/auth/me");
+			const slug = me.body.workspaces[0]?.workspace.slug;
+			const inv = await owner.post<{ url: string }>(
+				`/workspaces/${slug}/invitations`,
+				{
+					role: "member",
+					teamIds: [],
+					...body,
+				},
+			);
+			return inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+		}
+
+		it("accepted: goes to next", async () => {
+			const { t } = await setup();
+			const token = await invite(t, {});
+			const { c, state } = await begin(t, `?invite=${token}&next=/board/1`);
+			const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+			expect(loc(res)).toBe("https://pulso.test/board/1");
+		});
+
+		it("not applied: goes to the invite page with the cookie's token, encoded", async () => {
+			const { t } = await setup();
+			const token = await invite(t, { email: "otra@example.com" });
+			const { c, state } = await begin(t, `?invite=${token}&next=/board/1`);
+			const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+			expect(loc(res)).toBe(
+				`https://pulso.test/invite/${encodeURIComponent(token)}`,
+			);
+			expect(c.cookies.get("pulso_session")).toBeTruthy();
+		});
+	});
 });
