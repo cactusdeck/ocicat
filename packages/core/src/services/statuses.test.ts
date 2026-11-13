@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { projectMembers, taskEvents, tasks } from "../db/schema";
+import { projectMembers, statuses, taskEvents, tasks } from "../db/schema";
 import {
 	expectDefined,
 	seedMembership,
@@ -11,6 +11,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
+import { withInsertSpy } from "../testing/insertSpy";
 import { recordEvents, recordTaskEvents, toTaskEventDTO } from "./events";
 import {
 	completedAtFor,
@@ -476,6 +477,78 @@ describe("deleteStatus with many tasks", () => {
 			replacementStatusId: byName("Hecho").id,
 		});
 		expect(await ctx.db.select().from(taskEvents)).toHaveLength(1200);
+	});
+
+	async function seedMany(n: number) {
+		const s = await setupProject();
+		const from = s.byName("En curso");
+		const { generateNKeysBetween } = await import("@cactusdeck/pulso-shared");
+		const ranks = generateNKeysBetween(null, null, n);
+		for (let i = 0; i < n; i += 100)
+			await s.ctx.db.insert(tasks).values(
+				ranks.slice(i, i + 100).map((rank, j) => ({
+					id: `t${i + j}`,
+					projectId: s.project.id,
+					number: i + j + 1,
+					title: "t",
+					searchText: "t",
+					description: "",
+					statusId: from.id,
+					priority: "none",
+					rank,
+					createdAt: 1,
+					updatedAt: 1,
+				})),
+			);
+		return { ...s, from };
+	}
+
+	it("writes the history through deleteStatus in inserts of at most 500 rows, never one per task", async () => {
+		const { ctx, ana, from, byName } = await seedMany(1200);
+		const sizes: number[] = [];
+		const spied = withInsertSpy(ctx, (table, rows) => {
+			if (table === taskEvents) sizes.push(rows.length);
+		});
+		await deleteStatus(spied, as(ana.id), from.id, {
+			replacementStatusId: byName("Hecho").id,
+		});
+		expect(sizes).toEqual([500, 500, 200]);
+	});
+
+	it("a status with no live tasks writes no history", async () => {
+		const { ctx, ana, byName } = await setupProject();
+		let inserts = 0;
+		const spied = withInsertSpy(ctx, (table) => {
+			if (table === taskEvents) inserts++;
+		});
+		await deleteStatus(spied, as(ana.id), byName("En curso").id, {
+			replacementStatusId: byName("Hecho").id,
+		});
+		expect(inserts).toBe(0);
+		expect(await ctx.db.select().from(taskEvents)).toHaveLength(0);
+	});
+
+	it("a failure in a later chunk rolls back the earlier chunks and the change", async () => {
+		const { ctx, ana, from, byName } = await seedMany(1200);
+		let chunks = 0;
+		const spied = withInsertSpy(ctx, (table) => {
+			if (table === taskEvents && ++chunks === 2) throw new Error("boom");
+		});
+		await expect(
+			deleteStatus(spied, as(ana.id), from.id, {
+				replacementStatusId: byName("Hecho").id,
+			}),
+		).rejects.toThrow("boom");
+		expect(chunks).toBe(2);
+		expect(await ctx.db.select().from(taskEvents)).toHaveLength(0);
+		expect(
+			await ctx.db.select().from(statuses).where(eq(statuses.id, from.id)),
+		).toHaveLength(1);
+		const moved = await ctx.db
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(eq(tasks.statusId, from.id));
+		expect(moved).toHaveLength(1200);
 	});
 });
 

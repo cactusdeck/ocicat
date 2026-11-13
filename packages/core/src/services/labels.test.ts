@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { labels, taskEvents, taskLabels } from "../db/schema";
+import { labels, taskEvents, taskLabels, tasks } from "../db/schema";
 import {
 	expectDefined,
 	seedLabel,
@@ -12,6 +12,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
+import { withInsertSpy } from "../testing/insertSpy";
 import { toTaskEventDTO } from "./events";
 import { createLabel, deleteLabel, listLabels, updateLabel } from "./labels";
 
@@ -151,6 +152,74 @@ describe("labels", () => {
 		const events = await ctx.db.select().from(taskEvents);
 		expect(events.map((e) => e.taskId)).toEqual([live.id]);
 		expect(await ctx.db.select().from(taskLabels)).toHaveLength(0);
+	});
+
+	async function labelOnMany(n: number) {
+		const s = await setup();
+		const { project, statuses: sts } = await seedProject(s.ctx, {
+			workspaceId: s.ws,
+		});
+		const statusId = expectDefined(sts[0]).id;
+		const bug = await seedLabel(s.ctx, { workspaceId: s.ws, name: "bug" });
+		const { generateNKeysBetween } = await import("@cactusdeck/pulso-shared");
+		const ranks = generateNKeysBetween(null, null, n);
+		for (let i = 0; i < n; i += 100) {
+			const part = ranks.slice(i, i + 100).map((rank, j) => ({
+				id: `t${i + j}`,
+				projectId: project.id,
+				number: i + j + 1,
+				title: "t",
+				searchText: "t",
+				description: "",
+				statusId,
+				priority: "none",
+				rank,
+				createdAt: 1,
+				updatedAt: 1,
+			}));
+			await s.ctx.db.insert(tasks).values(part);
+			await s.ctx.db
+				.insert(taskLabels)
+				.values(part.map((t) => ({ taskId: t.id, labelId: bug.id })));
+		}
+		return { ...s, bug };
+	}
+
+	it("writes the history through deleteLabel in inserts of at most 500 rows", async () => {
+		const { ctx, ana, bug } = await labelOnMany(1200);
+		const sizes: number[] = [];
+		const spied = withInsertSpy(ctx, (table, rows) => {
+			if (table === taskEvents) sizes.push(rows.length);
+		});
+		await deleteLabel(spied, as(ana.id), bug.id);
+		expect(sizes).toEqual([500, 500, 200]);
+	});
+
+	it("a label on no live task writes no history", async () => {
+		const { ctx, ana, ws } = await setup();
+		const bug = await seedLabel(ctx, { workspaceId: ws, name: "bug" });
+		let inserts = 0;
+		const spied = withInsertSpy(ctx, (table) => {
+			if (table === taskEvents) inserts++;
+		});
+		await deleteLabel(spied, as(ana.id), bug.id);
+		expect(inserts).toBe(0);
+	});
+
+	it("a failure in a later chunk rolls back the earlier chunks and the delete", async () => {
+		const { ctx, ana, bug } = await labelOnMany(1200);
+		let chunks = 0;
+		const spied = withInsertSpy(ctx, (table) => {
+			if (table === taskEvents && ++chunks === 2) throw new Error("boom");
+		});
+		await expect(deleteLabel(spied, as(ana.id), bug.id)).rejects.toThrow(
+			"boom",
+		);
+		expect(await ctx.db.select().from(taskEvents)).toHaveLength(0);
+		expect(
+			await ctx.db.select().from(labels).where(eq(labels.id, bug.id)),
+		).toHaveLength(1);
+		expect(await ctx.db.select().from(taskLabels)).toHaveLength(1200);
 	});
 
 	it("label writes are unaffected by an archived project", async () => {
