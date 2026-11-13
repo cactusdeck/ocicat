@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { login, setup } from "@cactusdeck/pulso-core";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { PulsoError, SetupInput } from "@cactusdeck/pulso-shared";
+import { HTTPException } from "hono/http-exception";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildCtx } from "../ctx";
 import { openDatabase } from "../db";
@@ -103,6 +104,37 @@ describe("createApp", () => {
 		expect(String(log.mock.calls[0]?.join(" "))).toContain(
 			"secret database path",
 		);
+	});
+});
+
+describe("HTTP exceptions", () => {
+	it("maps malformed JSON to 422 validation", async () => {
+		const { app } = await makeApp();
+		app.post("/api/v1/echo", async (c) => c.json(await c.req.json()));
+		const res = await app.request("/api/v1/echo", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: "{nope",
+		});
+		expect(res.status).toBe(422);
+		expect(await res.json()).toEqual({
+			error: {
+				code: "validation",
+				message: "El cuerpo de la petición no es JSON válido",
+			},
+		});
+	});
+
+	it("maps 413 to a validation error and keeps the status", async () => {
+		const { app } = await makeApp();
+		app.post("/api/v1/big", () => {
+			throw new HTTPException(413);
+		});
+		const res = await app.request("/api/v1/big", { method: "POST" });
+		expect(res.status).toBe(413);
+		expect(await res.json()).toEqual({
+			error: { code: "validation", message: "La petición es demasiado grande" },
+		});
 	});
 });
 

@@ -1,5 +1,6 @@
 import { HTTP_STATUS, PulsoError } from "@cactusdeck/pulso-shared";
 import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 type ErrorBody = {
@@ -30,12 +31,59 @@ export function notFound(c: Context): Response {
 	return c.json(errorBody("not_found", "Ruta no encontrada"), 404);
 }
 
+function httpExceptionResponse(err: HTTPException, c: Context): Response {
+	if (err.status === 413) {
+		return c.json(
+			errorBody("validation", "La petición es demasiado grande"),
+			413,
+		);
+	}
+	if (err.status === 400) {
+		const message = /json/i.test(err.message)
+			? "El cuerpo de la petición no es JSON válido"
+			: "La petición no es válida";
+		return c.json(errorBody("validation", message), 422);
+	}
+	const code =
+		err.status === 401
+			? "unauthenticated"
+			: err.status === 403
+				? "forbidden"
+				: err.status === 404
+					? "not_found"
+					: err.status < 500
+						? "validation"
+						: "internal";
+	if (code === "internal") {
+		console.error(`[pulso] http exception ${err.status}: ${err.message}`);
+		return c.json(
+			errorBody("internal", "Algo salió mal. Inténtalo de nuevo."),
+			err.status as ContentfulStatusCode,
+		);
+	}
+	return c.json(
+		errorBody(code, err.message || "Petición no válida"),
+		err.status as ContentfulStatusCode,
+	);
+}
+
 /** `app.onError` handler: PulsoError and ZodError are expected, anything else is a 500. */
 export function handleError(err: unknown, c: Context): Response {
 	if (err instanceof PulsoError) {
 		return c.json(
 			errorBody(err.code, err.message, err.details),
 			HTTP_STATUS[err.code] as ContentfulStatusCode,
+		);
+	}
+	if (err instanceof HTTPException) return httpExceptionResponse(err, c);
+	// `c.req.json()` throws a bare SyntaxError on a malformed body.
+	if (
+		err instanceof SyntaxError &&
+		["POST", "PUT", "PATCH", "DELETE"].includes(c.req.method)
+	) {
+		return c.json(
+			errorBody("validation", "El cuerpo de la petición no es JSON válido"),
+			422,
 		);
 	}
 	const issues = zodIssues(err);

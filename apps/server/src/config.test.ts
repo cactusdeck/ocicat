@@ -64,7 +64,7 @@ describe("loadConfig", () => {
 
 	it("validates PORT", () => {
 		expect(loadConfig({ ...base, PORT: "8080" }).port).toBe(8080);
-		for (const port of ["0", "70000", "abc", "30.5", ""]) {
+		for (const port of ["0", "70000", "abc", "30.5"]) {
 			expect(() => loadConfig({ ...base, PORT: port })).toThrow(/PORT/);
 		}
 	});
@@ -106,5 +106,29 @@ describe("loadConfig", () => {
 				PULSO_GITHUB_CLIENT_SECRET: "secret",
 			}).github,
 		).toEqual({ clientId: "id", clientSecret: "secret" });
+	});
+
+	it("treats an empty PORT as unset", () => {
+		expect(loadConfig({ ...base, PORT: "" }).port).toBe(3000);
+	});
+
+	it("only suggests https:// when the scheme is missing", () => {
+		for (const url of ["ftp://x.com", "ws://x.com"]) {
+			const err = (() => {
+				try {
+					loadConfig({ PULSO_PUBLIC_URL: url });
+				} catch (e) {
+					return e as Error;
+				}
+			})();
+			expect(err?.message).toContain("debe empezar por https://");
+			expect(err?.message).not.toContain("Prueba");
+		}
+	});
+
+	it("rejects a URL with user info", () => {
+		expect(() => loadConfig({ PULSO_PUBLIC_URL: "https://u:p@x.com" })).toThrow(
+			/usuario|credenciales/,
+		);
 	});
 });

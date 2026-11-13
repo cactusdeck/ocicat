@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
 import { ConfigError, loadConfig } from "./config";
 import { buildCtx } from "./ctx";
-import { openDatabase } from "./db";
+import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
+import { listenErrorMessage } from "./listenError";
 
 function fail(message: string): never {
 	console.error(message);
@@ -21,9 +23,15 @@ async function main(): Promise<void> {
 	})();
 
 	const database = await openDatabase(config).catch((err: unknown) => {
-		if (err instanceof PulsoError) return fail(err.message);
+		if (err instanceof PulsoError || err instanceof BootError)
+			return fail(err.message);
 		throw err;
 	});
+	if (config.webDir && !existsSync(config.webDir)) {
+		console.error(
+			`Aviso: PULSO_WEB_DIR apunta a una carpeta que no existe (${config.webDir}); se sirve solo la API.`,
+		);
+	}
 	const ctx = buildCtx(config, database.db);
 	const app = createApp({ ctx, config });
 
@@ -31,6 +39,18 @@ async function main(): Promise<void> {
 		console.log(
 			`Pulso ${ctx.version} escuchando en el puerto ${info.port} (${config.publicUrl})`,
 		);
+	});
+
+	server.on("error", (err: unknown) => {
+		const message = listenErrorMessage(err, config.port);
+		database
+			.close()
+			.catch(() => {})
+			.finally(() => {
+				if (message) return fail(message);
+				console.error(err);
+				process.exit(1);
+			});
 	});
 
 	let stopping = false;

@@ -33,6 +33,11 @@ function parsePublicUrl(raw: string | undefined): string {
 			`PULSO_PUBLIC_URL no está definida. Ejemplo: ${EXAMPLE}`,
 		);
 	}
+	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/^https?:\/\//i.test(value)) {
+		throw new ConfigError(
+			`PULSO_PUBLIC_URL debe empezar por https:// (recibido «${value}»). Ejemplo: ${EXAMPLE}`,
+		);
+	}
 	if (!/^https?:\/\//i.test(value)) {
 		throw new ConfigError(
 			`PULSO_PUBLIC_URL debe empezar por https:// (o http://). Prueba: PULSO_PUBLIC_URL=https://${value.replace(/\/+$/, "")}`,
@@ -44,6 +49,11 @@ function parsePublicUrl(raw: string | undefined): string {
 	} catch {
 		throw new ConfigError(
 			`PULSO_PUBLIC_URL no es una dirección válida. Ejemplo: ${EXAMPLE}`,
+		);
+	}
+	if (url.username !== "" || url.password !== "") {
+		throw new ConfigError(
+			`PULSO_PUBLIC_URL no puede incluir usuario ni contraseña. Ejemplo: ${EXAMPLE}`,
 		);
 	}
 	if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) {
@@ -60,7 +70,7 @@ function parsePublicUrl(raw: string | undefined): string {
 }
 
 function parsePort(raw: string | undefined): number {
-	if (raw === undefined) return 3000;
+	if (raw === undefined || raw.trim() === "") return 3000;
 	const port = Number(raw);
 	if (!/^\d+$/.test(raw.trim()) || port < 1 || port > 65535) {
 		throw new ConfigError(

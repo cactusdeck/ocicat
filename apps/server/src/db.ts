@@ -1,8 +1,8 @@
 import {
-	copyFileSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
+	renameSync,
 	rmSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -13,12 +13,20 @@ import {
 	pendingMigrations,
 	schema,
 } from "@cactusdeck/pulso-core";
-import { createClient } from "@libsql/client";
+import { type Client, createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import type { Config } from "./config";
 
 const BUSY_TIMEOUT_MS = 5000;
 const KEEP_BACKUPS = 5;
+
+/** A one-line, user-facing boot failure (no stack trace needed). */
+export class BootError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "BootError";
+	}
+}
 
 const stamp = (d: Date): string =>
 	d
@@ -35,6 +43,44 @@ function pruneBackups(dir: string): void {
 	for (const file of files.slice(0, Math.max(0, files.length - KEEP_BACKUPS))) {
 		rmSync(join(dir, file), { force: true });
 	}
+}
+
+/**
+ * Snapshot with `VACUUM INTO` (consistent whatever the WAL holds), written to a
+ * temp name and renamed when complete. Any failure removes the partial file
+ * and throws, so the caller never migrates without a backup.
+ */
+async function backupDatabase(
+	client: Client,
+	dataDir: string,
+	firstPendingTag: string,
+): Promise<void> {
+	const backups = join(dataDir, "backups");
+	const final = join(
+		backups,
+		`pulso-${stamp(new Date())}-pre-${firstPendingTag}.db`,
+	);
+	const partial = `${final}.tmp`;
+	try {
+		mkdirSync(backups, { recursive: true });
+		rmSync(partial, { force: true });
+		await client.execute(`VACUUM INTO '${partial.replaceAll("'", "''")}'`);
+		renameSync(partial, final);
+	} catch (err) {
+		try {
+			rmSync(partial, { force: true });
+		} catch {
+			// nothing to clean up (e.g. the directory itself is unusable)
+		}
+		const reason = (err instanceof Error ? err.message : String(err)).replace(
+			/\s+/g,
+			" ",
+		);
+		throw new BootError(
+			`No se pudo crear la copia de seguridad en ${backups}: ${reason}. No se actualizó la base de datos.`,
+		);
+	}
+	pruneBackups(backups);
 }
 
 /**
@@ -70,14 +116,7 @@ export async function openDatabase(
 		const pending = await pendingMigrations(db, options.migrations);
 		const first = pending[0];
 		if (first !== undefined && existed) {
-			await client.execute("PRAGMA wal_checkpoint(TRUNCATE)");
-			const backups = join(config.dataDir, "backups");
-			mkdirSync(backups, { recursive: true });
-			copyFileSync(
-				file,
-				join(backups, `pulso-${stamp(new Date())}-pre-${first}.db`),
-			);
-			pruneBackups(backups);
+			await backupDatabase(client, config.dataDir, first);
 		}
 		await migrate(db, options);
 		return { db, close };

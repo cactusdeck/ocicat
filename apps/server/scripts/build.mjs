@@ -14,7 +14,8 @@ const external = Object.keys(pkg.dependencies).filter(
 
 await build({
 	entryPoints: ["src/main.ts"],
-	outfile: "dist/main.js",
+	outfile: process.argv[2] ?? "dist/main.js",
+	define: { __PULSO_VERSION__: JSON.stringify(pkg.version) },
 	bundle: true,
 	platform: "node",
 	target: "node22",

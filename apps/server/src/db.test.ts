@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memberships, runTx } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
@@ -129,5 +129,65 @@ describe("openDatabase", () => {
 		} finally {
 			await close();
 		}
+	});
+
+	it("does not migrate when the backup cannot be created", async () => {
+		const config = testConfig();
+		await (await openDatabase(config, { migrations: [a] })).close();
+		const file = join(config.dataDir, "pulso.db");
+		// a regular file where the backups directory should be
+		writeFileSync(join(config.dataDir, "backups"), "not a directory");
+		const before = readFileSync(file);
+
+		const err = await openDatabase(config, { migrations: [a, b] }).catch(
+			(e: unknown) => e,
+		);
+		expect(err).toBeInstanceOf(Error);
+		const message = (err as Error).message;
+		expect(message).toContain("No se pudo crear la copia de seguridad");
+		expect(message).toContain(join(config.dataDir, "backups"));
+		expect(message).toContain("No se actualizó la base de datos.");
+		expect(message).not.toContain("\n");
+
+		const raw = createClient({ url: `file:${file}` });
+		const applied = (await raw.execute("SELECT tag FROM __pulso_migrations"))
+			.rows;
+		const tables = (
+			await raw.execute("SELECT name FROM sqlite_master WHERE name = 'b'")
+		).rows;
+		raw.close();
+		expect(applied.map((r) => r.tag)).toEqual(["0000_a"]);
+		expect(tables).toHaveLength(0);
+		expect(readFileSync(file).equals(before)).toBe(true);
+	});
+
+	it("includes data that is committed but still only in the WAL", async () => {
+		const config = testConfig();
+		await (await openDatabase(config, { migrations: [a] })).close();
+		const file = join(config.dataDir, "pulso.db");
+		// keep this connection open so the WAL is not folded into the main file
+		const writer = createClient({ url: `file:${file}` });
+		try {
+			await writer.execute("INSERT INTO a (id) VALUES ('only-in-wal')");
+			const { close } = await openDatabase(config, { migrations: [a, b] });
+			await close();
+			const [name] = readdirSync(join(config.dataDir, "backups"));
+			const backup = createClient({
+				url: `file:${join(config.dataDir, "backups", name ?? "")}`,
+			});
+			const rows = (await backup.execute("SELECT id FROM a")).rows;
+			backup.close();
+			expect(rows.map((r) => r.id)).toEqual(["only-in-wal"]);
+		} finally {
+			writer.close();
+		}
+	});
+
+	it("leaves no partial files and only completed backups in backups/", async () => {
+		const config = testConfig();
+		await (await openDatabase(config, { migrations: [a] })).close();
+		await (await openDatabase(config, { migrations: [a, b] })).close();
+		const files = readdirSync(join(config.dataDir, "backups"));
+		expect(files.every((f) => /^pulso-.*\.db$/.test(f))).toBe(true);
 	});
 });
