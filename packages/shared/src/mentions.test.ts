@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { extractMentionIds } from "./mentions";
+import { generateKeyBetween, generateNKeysBetween } from "./rank";
+import { normalizeSearch } from "./text";
+
+describe("extractMentionIds", () => {
+	it("returns unique ids in order of appearance", () => {
+		expect(extractMentionIds("hola <@u1> y <@u2> <@u1>")).toEqual(["u1", "u2"]);
+	});
+	it("ignores malformed mentions and works repeatedly", () => {
+		expect(extractMentionIds("<@> @u1 <@a b>")).toEqual([]);
+		expect(extractMentionIds("<@u1>")).toEqual(["u1"]);
+		expect(extractMentionIds("<@u1>")).toEqual(["u1"]);
+	});
+});
+
+describe("normalizeSearch", () => {
+	it("strips diacritics, lowercases and collapses spaces", () => {
+		expect(normalizeSearch("  Árbol  LOGÍN ")).toBe("arbol login");
+	});
+});
+
+describe("rank", () => {
+	it("generates keys strictly between", () => {
+		const k = generateKeyBetween("a0", "a1");
+		expect(k > "a0" && k < "a1").toBe(true);
+		const many = generateNKeysBetween(null, null, 3);
+		expect([...many].sort()).toEqual(many);
+	});
+});

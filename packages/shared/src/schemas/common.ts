@@ -12,7 +12,7 @@ export type ThemePref = z.infer<typeof ThemePref>;
 export const Email = z.string().transform(normalizeEmail).pipe(z.email());
 export const Password = z.string().min(10).max(128);
 
-const trimmed = (min: number, max: number) =>
+export const trimmed = (min: number, max: number) =>
 	z.string().trim().min(min).max(max);
 export const PersonName = trimmed(1, 80);
 export const WorkspaceName = trimmed(1, 60);

@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { ActivityQuery } from "./schemas/activity";
+import { CreateCommentInput, ReactionEmoji } from "./schemas/comment";
+import {
+	CalendarDate,
+	CreateTaskInput,
+	formatTaskRef,
+	ListTasksQuery,
+	MoveTaskInput,
+	parseTaskRef,
+	UpdateTaskInput,
+} from "./schemas/task";
+
+describe("CalendarDate", () => {
+	it("accepts real dates only", () => {
+		expect(CalendarDate.safeParse("2026-02-28").success).toBe(true);
+		expect(CalendarDate.safeParse("2026-02-30").success).toBe(false);
+		expect(CalendarDate.safeParse("2026-2-3").success).toBe(false);
+	});
+});
+
+describe("CreateTaskInput", () => {
+	const base = { projectId: "p1", title: "Hacer algo" };
+	it("applies defaults", () => {
+		expect(CreateTaskInput.parse(base)).toMatchObject({
+			priority: "none",
+			assigneeIds: [],
+			labelIds: [],
+			description: "",
+		});
+	});
+	it("requires the primary assignee to be assigned", () => {
+		const r = CreateTaskInput.safeParse({
+			...base,
+			assigneeIds: ["u1"],
+			primaryAssigneeId: "u3",
+		});
+		expect(r.success).toBe(false);
+		expect(r.error?.issues[0]?.path).toEqual(["primaryAssigneeId"]);
+	});
+	it("requires start <= due", () => {
+		const r = CreateTaskInput.safeParse({
+			...base,
+			startDate: "2026-05-02",
+			dueDate: "2026-05-01",
+		});
+		expect(r.success).toBe(false);
+		expect(r.error?.issues[0]?.path).toEqual(["dueDate"]);
+	});
+	it("caps assignees", () => {
+		const ids = Array.from({ length: 21 }, (_, i) => `u${i}`);
+		expect(
+			CreateTaskInput.safeParse({ ...base, assigneeIds: ids }).success,
+		).toBe(false);
+	});
+});
+
+describe("other task inputs", () => {
+	it("update needs one field", () => {
+		expect(UpdateTaskInput.safeParse({}).success).toBe(false);
+		expect(UpdateTaskInput.safeParse({ title: "x" }).success).toBe(true);
+	});
+	it("move", () => {
+		expect(MoveTaskInput.safeParse({ afterTaskId: null }).success).toBe(true);
+		expect(MoveTaskInput.safeParse({}).success).toBe(false);
+	});
+	it("list query limit", () => {
+		expect(
+			ListTasksQuery.safeParse({ projectId: "p", limit: "1000" }).success,
+		).toBe(false);
+		expect(ListTasksQuery.parse({ projectId: "p" }).limit).toBe(100);
+		expect(ListTasksQuery.parse({ projectId: "p", limit: "20" }).limit).toBe(
+			20,
+		);
+	});
+	it("activity query and reactions", () => {
+		expect(ActivityQuery.parse({}).limit).toBe(50);
+		expect(ActivityQuery.safeParse({ limit: "101" }).success).toBe(false);
+		expect(ReactionEmoji.safeParse("+1").success).toBe(true);
+		expect(ReactionEmoji.safeParse("smile").success).toBe(false);
+	});
+	it("comments", () => {
+		expect(CreateCommentInput.safeParse({ body: "  " }).success).toBe(false);
+	});
+});
+
+describe("task refs", () => {
+	it("parses and formats", () => {
+		expect(parseTaskRef("pul-12")).toEqual({ key: "PUL", number: 12 });
+		expect(parseTaskRef("PUL12")).toBeNull();
+		expect(formatTaskRef("PUL", 12)).toBe("PUL-12");
+	});
+});

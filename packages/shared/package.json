@@ -11,6 +11,7 @@
 		"build": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
+		"fractional-indexing": "^4.0.0",
 		"zod": "^4.6.7"
 	}
 }

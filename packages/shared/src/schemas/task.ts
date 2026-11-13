@@ -1,0 +1,190 @@
+import { z } from "zod";
+import { AttachmentDTO } from "./attachment";
+import { trimmed } from "./common";
+import { ProjectBriefDTO } from "./project";
+import { StatusCategory } from "./status";
+
+export const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
+export const Priority = z.enum(PRIORITIES);
+export type Priority = z.infer<typeof Priority>;
+
+/** A calendar day, `YYYY-MM-DD`; not an instant, so it never shifts with time zones. */
+export const CalendarDate = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/)
+	.refine(
+		(s) => {
+			const [y, m, d] = s.split("-").map(Number) as [number, number, number];
+			const date = new Date(Date.UTC(y, m - 1, d));
+			return (
+				date.getUTCFullYear() === y &&
+				date.getUTCMonth() === m - 1 &&
+				date.getUTCDate() === d
+			);
+		},
+		{ message: "Not a real date" },
+	);
+
+export const TaskTitle = trimmed(1, 200);
+export const Markdown = z.string().max(50_000);
+export const Estimate = z.number().int().min(0).max(100);
+export const MAX_ASSIGNEES = 20;
+export const MAX_LABELS = 20;
+
+const IdList = z.array(z.string()).max(MAX_ASSIGNEES);
+
+export const CreateTaskInput = z
+	.object({
+		projectId: z.string(),
+		title: TaskTitle,
+		description: Markdown.default(""),
+		statusId: z.string().optional(),
+		priority: Priority.default("none"),
+		assigneeIds: z.array(z.string()).max(MAX_ASSIGNEES).default([]),
+		primaryAssigneeId: z.string().nullable().optional(),
+		labelIds: z.array(z.string()).max(MAX_LABELS).default([]),
+		estimate: Estimate.nullable().optional(),
+		startDate: CalendarDate.nullable().optional(),
+		dueDate: CalendarDate.nullable().optional(),
+		parentId: z.string().nullable().optional(),
+	})
+	.superRefine((v, ctx) => {
+		if (v.primaryAssigneeId && !v.assigneeIds.includes(v.primaryAssigneeId)) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["primaryAssigneeId"],
+				message: "The primary assignee must be one of the assignees",
+			});
+		}
+		if (v.startDate && v.dueDate && v.startDate > v.dueDate) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["dueDate"],
+				message: "The due date cannot be before the start date",
+			});
+		}
+	});
+export type CreateTaskInput = z.infer<typeof CreateTaskInput>;
+
+export const UpdateTaskInput = z
+	.object({
+		title: TaskTitle.optional(),
+		description: Markdown.optional(),
+		statusId: z.string().optional(),
+		priority: Priority.optional(),
+		primaryAssigneeId: z.string().nullable().optional(),
+		estimate: Estimate.nullable().optional(),
+		startDate: CalendarDate.nullable().optional(),
+		dueDate: CalendarDate.nullable().optional(),
+		parentId: z.string().nullable().optional(),
+		addAssigneeIds: IdList.optional(),
+		removeAssigneeIds: IdList.optional(),
+		addLabelIds: z.array(z.string()).max(MAX_LABELS).optional(),
+		removeLabelIds: z.array(z.string()).max(MAX_LABELS).optional(),
+	})
+	.refine((v) => Object.values(v).some((x) => x !== undefined), {
+		message: "Nothing to update",
+	});
+export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
+
+export const MoveTaskInput = z.object({
+	statusId: z.string().optional(),
+	/** null = top of the column. */
+	afterTaskId: z.string().nullable(),
+});
+export type MoveTaskInput = z.infer<typeof MoveTaskInput>;
+
+export const ListTasksQuery = z.object({
+	projectId: z.string(),
+	statusId: z.string().optional(),
+	parentId: z.string().optional(),
+	q: trimmed(1, 200).optional(),
+	cursor: z.string().optional(),
+	limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+export type ListTasksQuery = z.infer<typeof ListTasksQuery>;
+
+export const TaskSummaryDTO = z.object({
+	id: z.string(),
+	ref: z.string(),
+	number: z.number(),
+	projectId: z.string(),
+	title: z.string(),
+	statusId: z.string(),
+	priority: Priority,
+	assigneeIds: z.array(z.string()),
+	primaryAssigneeId: z.string().nullable(),
+	labelIds: z.array(z.string()),
+	estimate: z.number().nullable(),
+	startDate: z.string().nullable(),
+	dueDate: z.string().nullable(),
+	parentId: z.string().nullable(),
+	subtasks: z.object({ total: z.number(), done: z.number() }),
+	rank: z.string(),
+	createdAt: z.number(),
+	updatedAt: z.number(),
+	completedAt: z.number().nullable(),
+});
+export type TaskSummaryDTO = z.infer<typeof TaskSummaryDTO>;
+
+export const TaskRefDTO = z.object({
+	id: z.string(),
+	ref: z.string(),
+	title: z.string(),
+	statusCategory: StatusCategory,
+	project: ProjectBriefDTO,
+});
+export type TaskRefDTO = z.infer<typeof TaskRefDTO>;
+
+export const RELATION_TYPES = ["blocks", "relates", "duplicates"] as const;
+export const RelationType = z.enum(RELATION_TYPES);
+export type RelationType = z.infer<typeof RelationType>;
+
+export const CreateRelationInput = z.object({
+	type: RelationType,
+	/** The other task: its id or `KEY-N`. */
+	taskId: z.string(),
+});
+export type CreateRelationInput = z.infer<typeof CreateRelationInput>;
+
+export const RelationDTO = z.object({
+	id: z.string(),
+	type: RelationType,
+	direction: z.enum(["outgoing", "incoming"]),
+	task: TaskRefDTO,
+});
+export type RelationDTO = z.infer<typeof RelationDTO>;
+
+export const TaskDetailDTO = TaskSummaryDTO.extend({
+	description: z.string(),
+	createdBy: z.string().nullable(),
+	project: ProjectBriefDTO,
+	parent: TaskRefDTO.nullable(),
+	subtaskRefs: z.array(TaskRefDTO),
+	relations: z.array(RelationDTO),
+	/** Relations to tasks the viewer cannot see; counted, never described. */
+	hiddenRelationCount: z.number(),
+	attachments: z.array(AttachmentDTO),
+});
+export type TaskDetailDTO = z.infer<typeof TaskDetailDTO>;
+
+export const TaskPageDTO = z.object({
+	items: z.array(TaskSummaryDTO),
+	total: z.number(),
+	nextCursor: z.string().nullable(),
+});
+export type TaskPageDTO = z.infer<typeof TaskPageDTO>;
+
+const TASK_REF_RE = /^([A-Za-z][A-Za-z0-9]{1,9})-(\d{1,9})$/;
+
+export function parseTaskRef(
+	s: string,
+): { key: string; number: number } | null {
+	const m = TASK_REF_RE.exec(s);
+	if (!m?.[1] || !m[2]) return null;
+	return { key: m[1].toUpperCase(), number: Number(m[2]) };
+}
+
+export function formatTaskRef(key: string, n: number): string {
+	return `${key}-${n}`;
+}
