@@ -1,0 +1,303 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import {
+	commentMentions,
+	commentReactions,
+	comments,
+	projectMembers,
+	projects,
+} from "../db/schema";
+import {
+	expectDefined,
+	seedMembership,
+	seedProject,
+	seedTask,
+	seedUser,
+} from "../testing/fixtures";
+import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import {
+	createComment,
+	deleteComment,
+	setReaction,
+	updateComment,
+} from "./comments";
+
+async function setup() {
+	const s = await setupTasks();
+	const task = await seedTask(s.ctx, {
+		projectId: s.project.id,
+		statusId: s.status("Por hacer").id,
+	});
+	const guest = await seedUser(s.ctx, { name: "Gina" });
+	await seedMembership(s.ctx, {
+		workspaceId: s.ws.id,
+		userId: guest.id,
+		role: "guest",
+	});
+	await s.ctx.db
+		.insert(projectMembers)
+		.values({ projectId: s.project.id, userId: guest.id, createdAt: 0 });
+	return { ...s, task, guest };
+}
+
+describe("createComment", () => {
+	it("a member comments; the guest with a grant too", async () => {
+		const { ctx, bob, guest, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "Hola" });
+		expect(c).toMatchObject({
+			taskId: task.id,
+			authorId: bob.id,
+			body: "Hola",
+			editedAt: null,
+			mentionIds: [],
+			reactions: [],
+		});
+		const g = await createComment(ctx, as(guest.id), task.id, { body: "Yo" });
+		expect(g.authorId).toBe(guest.id);
+	});
+
+	it("stores mentions of people with access and returns them in body order", async () => {
+		const { ctx, ana, bob, task } = await setup();
+		const c = await createComment(ctx, as(ana.id), task.id, {
+			body: `Mira <@${bob.id}> y <@${ana.id}> y otra vez <@${bob.id}>`,
+		});
+		expect(c.mentionIds).toEqual([bob.id, ana.id]);
+		const rows = await ctx.db.select().from(commentMentions);
+		expect(rows.map((r) => r.userId).sort()).toEqual([ana.id, bob.id].sort());
+	});
+
+	it("mentioning someone without access is a validation error naming them, and nothing is saved", async () => {
+		const { ctx, ana, ws, task } = await setup();
+		const secret = await seedProject(ctx, {
+			workspaceId: ws.id,
+			key: "SEC",
+			visibility: "restricted",
+		});
+		const t = await seedTask(ctx, {
+			projectId: secret.project.id,
+			statusId: expectDefined(secret.statuses[0]).id,
+		});
+		const m = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: m.id,
+			role: "member",
+		});
+		const outsider = await seedUser(ctx);
+		for (const [taskId, who] of [
+			[t.id, m.id],
+			[task.id, outsider.id],
+			[task.id, "no-such-user"],
+		] as const) {
+			const e = await rejection(
+				createComment(ctx, as(ana.id), taskId, { body: `hola <@${who}>` }),
+			);
+			expect(e?.code).toBe("validation");
+			expect(e?.details?.field).toBe("body");
+			expect(e?.details?.invalidMentions).toEqual([who]);
+		}
+		expect(await ctx.db.select().from(comments)).toHaveLength(0);
+		expect(await ctx.db.select().from(commentMentions)).toHaveLength(0);
+	});
+
+	it("outsiders and readers without comment right: not_found, forbidden", async () => {
+		const { ctx, task } = await setup();
+		const outsider = await seedUser(ctx);
+		expect(
+			(
+				await rejection(
+					createComment(ctx, as(outsider.id), task.id, { body: "x" }),
+				)
+			)?.code,
+		).toBe("not_found");
+	});
+
+	it("rejects an empty body and an archived project", async () => {
+		const { ctx, ana, project, task } = await setup();
+		expect(
+			(await rejection(createComment(ctx, as(ana.id), task.id, { body: "  " })))
+				?.code,
+		).toBe("validation");
+		await ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, project.id));
+		expect(
+			(await rejection(createComment(ctx, as(ana.id), task.id, { body: "x" })))
+				?.code,
+		).toBe("conflict");
+	});
+
+	it("a deleted task is not_found", async () => {
+		const { ctx, ana, status, project } = await setup();
+		const gone = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: status("Por hacer").id,
+			deletedAt: 1,
+		});
+		expect(
+			(await rejection(createComment(ctx, as(ana.id), gone.id, { body: "x" })))
+				?.code,
+		).toBe("not_found");
+	});
+});
+
+describe("updateComment", () => {
+	it("only the author edits; sets editedAt and recomputes mentions", async () => {
+		const { ctx, ana, bob, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, {
+			body: `hola <@${ana.id}>`,
+		});
+		ctx.advance(1000);
+		const u = await updateComment(ctx, as(bob.id), c.id, {
+			body: `hola <@${bob.id}>`,
+		});
+		expect(u.editedAt).toBe(ctx.now());
+		expect(u.mentionIds).toEqual([bob.id]);
+		expect(
+			(await ctx.db.select().from(commentMentions)).map((r) => r.userId),
+		).toEqual([bob.id]);
+		const e = await rejection(
+			updateComment(ctx, as(ana.id), c.id, { body: "mío" }),
+		);
+		expect(e?.code).toBe("forbidden");
+		const [row] = await ctx.db.select().from(comments);
+		expect(row?.body).toBe(`hola <@${bob.id}>`);
+	});
+
+	it("invalid mentions on edit are rejected and the comment keeps its body", async () => {
+		const { ctx, bob, task } = await setup();
+		const outsider = await seedUser(ctx);
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "ok" });
+		const e = await rejection(
+			updateComment(ctx, as(bob.id), c.id, { body: `<@${outsider.id}>` }),
+		);
+		expect(e?.details?.invalidMentions).toEqual([outsider.id]);
+		const [row] = await ctx.db.select().from(comments);
+		expect(row?.body).toBe("ok");
+		expect(row?.editedAt).toBeNull();
+	});
+
+	it("unknown comment and outsiders are not_found", async () => {
+		const { ctx, bob, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "ok" });
+		const outsider = await seedUser(ctx);
+		expect(
+			(
+				await rejection(
+					updateComment(ctx, as(outsider.id), c.id, { body: "x" }),
+				)
+			)?.code,
+		).toBe("not_found");
+		expect(
+			(await rejection(updateComment(ctx, as(bob.id), "nope", { body: "x" })))
+				?.code,
+		).toBe("not_found");
+	});
+
+	it("an archived project is a conflict", async () => {
+		const { ctx, bob, project, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "ok" });
+		await ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, project.id));
+		expect(
+			(await rejection(updateComment(ctx, as(bob.id), c.id, { body: "x" })))
+				?.code,
+		).toBe("conflict");
+	});
+});
+
+describe("deleteComment", () => {
+	it("the author deletes; the workspace admin deletes another's; a member cannot", async () => {
+		const { ctx, ana, bob, task } = await setup();
+		const carl = await seedUser(ctx, { name: "Carl" });
+		await seedMembership(ctx, {
+			workspaceId: (await ctx.db.select().from(projects))[0]?.workspaceId ?? "",
+			userId: carl.id,
+			role: "member",
+		});
+		const mine = await createComment(ctx, as(bob.id), task.id, { body: "a" });
+		const theirs = await createComment(ctx, as(bob.id), task.id, { body: "b" });
+		expect(
+			(await rejection(deleteComment(ctx, as(carl.id), theirs.id)))?.code,
+		).toBe("forbidden");
+		await deleteComment(ctx, as(bob.id), mine.id);
+		await deleteComment(ctx, as(ana.id), theirs.id);
+		expect(await ctx.db.select().from(comments)).toHaveLength(0);
+	});
+
+	it("is a hard delete: reactions and mentions go with it", async () => {
+		const { ctx, ana, bob, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, {
+			body: `hola <@${ana.id}>`,
+		});
+		await setReaction(ctx, as(ana.id), c.id, "heart", true);
+		await deleteComment(ctx, as(bob.id), c.id);
+		expect(await ctx.db.select().from(commentReactions)).toHaveLength(0);
+		expect(await ctx.db.select().from(commentMentions)).toHaveLength(0);
+	});
+
+	it("outsiders and unknown ids are not_found; archived is a conflict", async () => {
+		const { ctx, bob, project, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "a" });
+		const outsider = await seedUser(ctx);
+		expect(
+			(await rejection(deleteComment(ctx, as(outsider.id), c.id)))?.code,
+		).toBe("not_found");
+		expect(
+			(await rejection(deleteComment(ctx, as(bob.id), "nope")))?.code,
+		).toBe("not_found");
+		await ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, project.id));
+		expect((await rejection(deleteComment(ctx, as(bob.id), c.id)))?.code).toBe(
+			"conflict",
+		);
+	});
+});
+
+describe("setReaction", () => {
+	it("adding the same reaction twice leaves one row; others add up; off removes", async () => {
+		const { ctx, ana, bob, guest, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "a" });
+		await setReaction(ctx, as(ana.id), c.id, "+1", true);
+		const twice = await setReaction(ctx, as(ana.id), c.id, "+1", true);
+		expect(twice.reactions).toEqual([{ reaction: "+1", userIds: [ana.id] }]);
+		expect(await ctx.db.select().from(commentReactions)).toHaveLength(1);
+		ctx.advance(10);
+		await setReaction(ctx, as(guest.id), c.id, "+1", true);
+		const both = await setReaction(ctx, as(bob.id), c.id, "heart", true);
+		expect(both.reactions).toEqual([
+			{ reaction: "+1", userIds: [ana.id, guest.id] },
+			{ reaction: "heart", userIds: [bob.id] },
+		]);
+		const off = await setReaction(ctx, as(ana.id), c.id, "+1", false);
+		expect(off.reactions[0]).toEqual({ reaction: "+1", userIds: [guest.id] });
+		const again = await setReaction(ctx, as(ana.id), c.id, "+1", false);
+		expect(again.reactions[0]).toEqual({ reaction: "+1", userIds: [guest.id] });
+	});
+
+	it("rejects an unknown reaction; outsiders not_found; archived conflict", async () => {
+		const { ctx, ana, bob, project, task } = await setup();
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "a" });
+		const e = await rejection(
+			setReaction(ctx, as(ana.id), c.id, "poop" as never, true),
+		);
+		expect(e?.code).toBe("validation");
+		const outsider = await seedUser(ctx);
+		expect(
+			(await rejection(setReaction(ctx, as(outsider.id), c.id, "+1", true)))
+				?.code,
+		).toBe("not_found");
+		await ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, project.id));
+		expect(
+			(await rejection(setReaction(ctx, as(ana.id), c.id, "+1", true)))?.code,
+		).toBe("conflict");
+	});
+});

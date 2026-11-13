@@ -1,0 +1,288 @@
+import {
+	type CommentDTO,
+	type CreateCommentInput,
+	CreateCommentInput as CreateCommentInputSchema,
+	extractMentionIds,
+	PulsoError,
+	REACTIONS,
+	type Reaction,
+	ReactionEmoji,
+	type UpdateCommentInput,
+	UpdateCommentInput as UpdateCommentInputSchema,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import { commentMentions, commentReactions, comments } from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx, Tx } from "../db/types";
+import { can } from "../policy";
+import { newOrderedId } from "./events";
+import { type ProjectRow, projectResource } from "./projects";
+import { loadTaskFor } from "./taskReads";
+import { parseInput } from "./validate";
+
+export type CommentRow = typeof comments.$inferSelect;
+
+const commentNotFound = () =>
+	new PulsoError("not_found", "No encontramos ese comentario");
+
+const chunked = <T>(items: T[], size = 500): T[][] => {
+	const out: T[][] = [];
+	for (let i = 0; i < items.length; i += size)
+		out.push(items.slice(i, i + size));
+	return out;
+};
+
+/** DTOs for comment rows, in the order given: two reads however many rows. */
+export async function toCommentDTOs(
+	db: DbOrTx,
+	rows: CommentRow[],
+): Promise<CommentDTO[]> {
+	const mentions = new Map<string, Set<string>>();
+	const reactions = new Map<string, Map<string, string[]>>();
+	for (const part of chunked(rows.map((r) => r.id))) {
+		const m = await db
+			.select()
+			.from(commentMentions)
+			.where(inArray(commentMentions.commentId, part));
+		for (const r of m) {
+			const set = mentions.get(r.commentId) ?? new Set<string>();
+			set.add(r.userId);
+			mentions.set(r.commentId, set);
+		}
+		const x = await db
+			.select()
+			.from(commentReactions)
+			.where(inArray(commentReactions.commentId, part))
+			.orderBy(asc(commentReactions.createdAt), asc(commentReactions.userId));
+		for (const r of x) {
+			const byReaction =
+				reactions.get(r.commentId) ?? new Map<string, string[]>();
+			byReaction.set(r.reaction, [
+				...(byReaction.get(r.reaction) ?? []),
+				r.userId,
+			]);
+			reactions.set(r.commentId, byReaction);
+		}
+	}
+	return rows.map((row) => {
+		const stored = mentions.get(row.id) ?? new Set<string>();
+		const byReaction = reactions.get(row.id);
+		return {
+			id: row.id,
+			taskId: row.taskId,
+			authorId: row.authorId,
+			body: row.body,
+			createdAt: row.createdAt,
+			editedAt: row.editedAt,
+			// Body order, so the answer is the same on every read.
+			mentionIds: extractMentionIds(row.body).filter((id) => stored.has(id)),
+			reactions: REACTIONS.flatMap((reaction) => {
+				const userIds = byReaction?.get(reaction);
+				return userIds ? [{ reaction, userIds }] : [];
+			}),
+		};
+	});
+}
+
+/** Everyone mentioned must be able to read the project; says which ids cannot. */
+async function assertMentionable(
+	ctx: Ctx,
+	db: DbOrTx,
+	project: ProjectRow,
+	ids: string[],
+) {
+	const invalid: string[] = [];
+	for (const userId of ids) {
+		const ok = await can(
+			ctx,
+			{ kind: "user", userId, via: "web" },
+			"project.read",
+			projectResource(project),
+			db,
+		);
+		if (!ok) invalid.push(userId);
+	}
+	if (invalid.length > 0)
+		throw new PulsoError(
+			"validation",
+			"Solo puedes mencionar a personas con acceso a este proyecto",
+			{ field: "body", invalidMentions: invalid },
+		);
+}
+
+async function writeMentions(tx: Tx, commentId: string, ids: string[]) {
+	await tx
+		.delete(commentMentions)
+		.where(eq(commentMentions.commentId, commentId));
+	if (ids.length > 0)
+		await tx
+			.insert(commentMentions)
+			.values(ids.map((userId) => ({ commentId, userId })));
+}
+
+export async function createComment(
+	ctx: Ctx,
+	actor: Actor,
+	taskId: string,
+	input: CreateCommentInput,
+): Promise<CommentDTO> {
+	const data = parseInput(CreateCommentInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const { task, project } = await loadTaskFor(
+			ctx,
+			actor,
+			taskId,
+			"project.comment",
+			tx,
+		);
+		const mentionIds = extractMentionIds(data.body);
+		await assertMentionable(ctx, tx, project, mentionIds);
+		const row = {
+			id: newOrderedId(ctx),
+			taskId: task.id,
+			authorId: actor.kind === "user" ? actor.userId : null,
+			body: data.body,
+			createdAt: ctx.now(),
+			editedAt: null,
+		} satisfies typeof comments.$inferInsert;
+		await tx.insert(comments).values(row);
+		await writeMentions(tx, row.id, mentionIds);
+		const [dto] = await toCommentDTOs(tx, [row]);
+		if (!dto) throw commentNotFound();
+		return dto;
+	});
+}
+
+/** Loads a comment through the door of its task; unseen ones are `not_found`. */
+async function loadCommentFor(
+	ctx: Ctx,
+	actor: Actor,
+	commentId: string,
+	tx: Tx,
+) {
+	const [comment] = await tx
+		.select()
+		.from(comments)
+		.where(eq(comments.id, commentId))
+		.limit(1);
+	if (!comment) throw commentNotFound();
+	try {
+		const { project } = await loadTaskFor(
+			ctx,
+			actor,
+			comment.taskId,
+			"project.comment",
+			tx,
+		);
+		return { comment, project };
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found")
+			throw commentNotFound();
+		throw e;
+	}
+}
+
+export async function updateComment(
+	ctx: Ctx,
+	actor: Actor,
+	commentId: string,
+	input: UpdateCommentInput,
+): Promise<CommentDTO> {
+	const data = parseInput(UpdateCommentInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const { comment, project } = await loadCommentFor(
+			ctx,
+			actor,
+			commentId,
+			tx,
+		);
+		if (actor.kind !== "user" || comment.authorId !== actor.userId)
+			throw new PulsoError(
+				"forbidden",
+				"Solo quien escribió el comentario puede editarlo",
+			);
+		const mentionIds = extractMentionIds(data.body);
+		await assertMentionable(ctx, tx, project, mentionIds);
+		const editedAt = ctx.now();
+		await tx
+			.update(comments)
+			.set({ body: data.body, editedAt })
+			.where(eq(comments.id, comment.id));
+		await writeMentions(tx, comment.id, mentionIds);
+		const [dto] = await toCommentDTOs(tx, [
+			{ ...comment, body: data.body, editedAt },
+		]);
+		if (!dto) throw commentNotFound();
+		return dto;
+	});
+}
+
+export async function deleteComment(
+	ctx: Ctx,
+	actor: Actor,
+	commentId: string,
+): Promise<void> {
+	await runTx(ctx, async (tx) => {
+		const { comment, project } = await loadCommentFor(
+			ctx,
+			actor,
+			commentId,
+			tx,
+		);
+		const own = actor.kind === "user" && comment.authorId === actor.userId;
+		if (
+			!own &&
+			!(await can(
+				ctx,
+				actor,
+				"workspace.manage",
+				{ type: "workspace", workspaceId: project.workspaceId },
+				tx,
+			))
+		)
+			throw new PulsoError(
+				"forbidden",
+				"Solo quien escribió el comentario o quien administra el espacio puede borrarlo",
+			);
+		// Reactions and mentions go with it (foreign keys cascade).
+		await tx.delete(comments).where(eq(comments.id, comment.id));
+	});
+}
+
+export async function setReaction(
+	ctx: Ctx,
+	actor: Actor,
+	commentId: string,
+	reaction: Reaction,
+	on: boolean,
+): Promise<CommentDTO> {
+	const emoji = parseInput(ReactionEmoji, reaction);
+	return runTx(ctx, async (tx) => {
+		const { comment } = await loadCommentFor(ctx, actor, commentId, tx);
+		if (actor.kind !== "user")
+			throw new PulsoError("forbidden", "Solo las personas pueden reaccionar");
+		const mine = and(
+			eq(commentReactions.commentId, comment.id),
+			eq(commentReactions.userId, actor.userId),
+			eq(commentReactions.reaction, emoji),
+		);
+		if (on) {
+			const [existing] = await tx
+				.select({ userId: commentReactions.userId })
+				.from(commentReactions)
+				.where(mine)
+				.limit(1);
+			if (!existing)
+				await tx.insert(commentReactions).values({
+					commentId: comment.id,
+					userId: actor.userId,
+					reaction: emoji,
+					createdAt: ctx.now(),
+				});
+		} else await tx.delete(commentReactions).where(mine);
+		const [dto] = await toCommentDTOs(tx, [comment]);
+		if (!dto) throw commentNotFound();
+		return dto;
+	});
+}
