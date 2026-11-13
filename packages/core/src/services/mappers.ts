@@ -2,6 +2,8 @@ import type {
 	InvitationDTO,
 	MemberDTO,
 	MeUserDTO,
+	ProjectBriefDTO,
+	ProjectDTO,
 	TeamDTO,
 	UserDTO,
 	WorkspaceDTO,
@@ -9,6 +11,7 @@ import type {
 import type {
 	invitations,
 	memberships,
+	projects,
 	teams,
 	users,
 	workspaces,
@@ -87,5 +90,28 @@ export function toInvitationDTO(
 		createdBy: row.createdBy,
 		createdAt: row.createdAt,
 		expiresAt: row.expiresAt,
+	};
+}
+
+export function toProjectBriefDTO(
+	row: typeof projects.$inferSelect,
+): ProjectBriefDTO {
+	return {
+		id: row.id,
+		key: row.key,
+		name: row.name,
+		color: row.color as ProjectBriefDTO["color"],
+		icon: row.icon as ProjectBriefDTO["icon"],
+	};
+}
+
+export function toProjectDTO(row: typeof projects.$inferSelect): ProjectDTO {
+	return {
+		...toProjectBriefDTO(row),
+		workspaceId: row.workspaceId,
+		description: row.description,
+		visibility: row.visibility as ProjectDTO["visibility"],
+		archivedAt: row.archivedAt,
+		createdAt: row.createdAt,
 	};
 }

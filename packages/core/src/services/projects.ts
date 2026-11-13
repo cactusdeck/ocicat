@@ -1,0 +1,532 @@
+import {
+	type CreateProjectInput,
+	CreateProjectInput as CreateProjectInputSchema,
+	DEFAULT_STATUSES,
+	generateNKeysBetween,
+	type ProjectAccessDTO,
+	type ProjectDetailDTO,
+	type ProjectDTO,
+	PulsoError,
+	type SetProjectAccessInput,
+	SetProjectAccessInput as SetProjectAccessInputSchema,
+	type StatusDTO,
+	suggestProjectKey,
+	type UpdateProjectInput,
+	UpdateProjectInput as UpdateProjectInputSchema,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import type { Action, Actor, Ctx, Resource } from "../ctx";
+import { isUniqueViolation } from "../db/errors";
+import {
+	memberships,
+	projectKeys,
+	projectMembers,
+	projects,
+	projectTeams,
+	statuses,
+	tasks,
+	teamMembers,
+	teams,
+	users,
+} from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
+import { assertCan, can, projectNotFound } from "../policy";
+import { toProjectDTO } from "./mappers";
+import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
+
+export { projectNotFound };
+
+export type ProjectRow = typeof projects.$inferSelect;
+
+export const projectResource = (p: ProjectRow): Resource => ({
+	type: "project",
+	workspaceId: p.workspaceId,
+	projectId: p.id,
+});
+
+/**
+ * Finds a project of the workspace by id, then by current or previous key
+ * (case-insensitive). Checks no permission: callers must follow with
+ * `assertCan(project.read)`, which answers `not_found` for hidden projects.
+ */
+export async function resolveProject(
+	db: DbOrTx,
+	workspaceId: string,
+	ref: string,
+): Promise<ProjectRow> {
+	const [byId] = await db
+		.select()
+		.from(projects)
+		.where(and(eq(projects.id, ref), eq(projects.workspaceId, workspaceId)))
+		.limit(1);
+	if (byId) return byId;
+	const [byKey] = await db
+		.select({ project: projects })
+		.from(projectKeys)
+		.innerJoin(projects, eq(projects.id, projectKeys.projectId))
+		.where(
+			and(
+				eq(projectKeys.workspaceId, workspaceId),
+				eq(projectKeys.key, ref.trim().toUpperCase()),
+			),
+		)
+		.limit(1);
+	if (byKey) return byKey.project;
+	throw projectNotFound();
+}
+
+/**
+ * Loads a project and checks `action` on it. Unknown and invisible projects
+ * are the same `not_found`; an archived project only allows reading unless
+ * `allowArchived` (restoring it, reading its access list).
+ */
+export async function loadProjectFor(
+	ctx: Ctx,
+	actor: Actor,
+	projectId: string,
+	action: Action,
+	db: DbOrTx = ctx.db,
+	opts: { allowArchived?: boolean } = {},
+): Promise<ProjectRow> {
+	const [project] = await db
+		.select()
+		.from(projects)
+		.where(eq(projects.id, projectId))
+		.limit(1);
+	if (!project) throw projectNotFound();
+	await assertCan(ctx, actor, action, projectResource(project), db);
+	if (
+		project.archivedAt !== null &&
+		action !== "project.read" &&
+		!opts.allowArchived
+	)
+		throw new PulsoError("conflict", "El proyecto está archivado");
+	return project;
+}
+
+async function takenKeys(db: DbOrTx, workspaceId: string): Promise<string[]> {
+	const rows = await db
+		.select({ key: projectKeys.key })
+		.from(projectKeys)
+		.where(eq(projectKeys.workspaceId, workspaceId));
+	return rows.map((r) => r.key);
+}
+
+function keyConflict(key: string, taken: readonly string[]): PulsoError {
+	const base = key.replace(/[0-9]+$/, "") || key;
+	const used = new Set(taken);
+	let suggestion = base;
+	for (let n = 2; used.has(suggestion) || suggestion === key; n++) {
+		const suffix = String(n);
+		suggestion = base.slice(0, 10 - suffix.length) + suffix;
+	}
+	return new PulsoError("conflict", "Esa clave ya está en uso", {
+		field: "key",
+		suggestion,
+	});
+}
+
+/** Checks the ids of an access list; returns them without duplicates. */
+async function validateAccess(
+	db: DbOrTx,
+	workspaceId: string,
+	input: { teamIds: string[]; memberIds: string[] },
+) {
+	const teamIds = [...new Set(input.teamIds)];
+	const memberIds = [...new Set(input.memberIds)];
+	if (teamIds.length > 0) {
+		const found = await db
+			.select({ id: teams.id })
+			.from(teams)
+			.where(
+				and(eq(teams.workspaceId, workspaceId), inArray(teams.id, teamIds)),
+			);
+		if (found.length !== teamIds.length)
+			throw new PulsoError(
+				"validation",
+				"Alguno de los equipos no pertenece a este espacio",
+				{ field: "teamIds" },
+			);
+	}
+	if (memberIds.length > 0) {
+		const found = await db
+			.select({ id: users.id })
+			.from(memberships)
+			.innerJoin(users, eq(users.id, memberships.userId))
+			.where(
+				and(
+					eq(memberships.workspaceId, workspaceId),
+					inArray(memberships.userId, memberIds),
+					isNull(users.disabledAt),
+				),
+			);
+		if (found.length !== memberIds.length)
+			throw new PulsoError(
+				"validation",
+				"Alguna de las personas no está activa en este espacio",
+				{ field: "memberIds" },
+			);
+	}
+	return { teamIds, memberIds };
+}
+
+async function replaceAccess(
+	db: DbOrTx,
+	projectId: string,
+	access: { teamIds: string[]; memberIds: string[] },
+	now: number,
+) {
+	await db.delete(projectTeams).where(eq(projectTeams.projectId, projectId));
+	await db
+		.delete(projectMembers)
+		.where(eq(projectMembers.projectId, projectId));
+	if (access.teamIds.length > 0)
+		await db
+			.insert(projectTeams)
+			.values(access.teamIds.map((teamId) => ({ projectId, teamId })));
+	if (access.memberIds.length > 0)
+		await db.insert(projectMembers).values(
+			access.memberIds.map((userId) => ({
+				projectId,
+				userId,
+				createdAt: now,
+			})),
+		);
+}
+
+async function loadStatusDTOs(
+	db: DbOrTx,
+	projectId: string,
+): Promise<StatusDTO[]> {
+	const rows = await db
+		.select()
+		.from(statuses)
+		.where(eq(statuses.projectId, projectId))
+		.orderBy(asc(statuses.position));
+	const counts = await db
+		.select({ statusId: tasks.statusId, n: count() })
+		.from(tasks)
+		.where(and(eq(tasks.projectId, projectId), isNull(tasks.deletedAt)))
+		.groupBy(tasks.statusId);
+	const byStatus = new Map(counts.map((c) => [c.statusId, c.n]));
+	return rows.map((s) => ({
+		id: s.id,
+		projectId: s.projectId,
+		name: s.name,
+		category: s.category as StatusDTO["category"],
+		color: s.color as StatusDTO["color"],
+		position: s.position,
+		taskCount: byStatus.get(s.id) ?? 0,
+	}));
+}
+
+export async function createProject(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	input: Partial<CreateProjectInput> & Pick<CreateProjectInput, "name">,
+): Promise<ProjectDetailDTO> {
+	const data = parseInput(CreateProjectInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const ws = await resolveWorkspace(tx, wsRef);
+		await assertCan(
+			ctx,
+			actor,
+			"project.create",
+			{ type: "workspace", workspaceId: ws.id },
+			tx,
+		);
+		const taken = await takenKeys(tx, ws.id);
+		const key = data.key ?? suggestProjectKey(data.name, taken);
+		if (taken.includes(key)) throw keyConflict(key, taken);
+		const access = await validateAccess(tx, ws.id, data);
+
+		let locale: "es" | "en" = "es";
+		if (actor.kind === "user") {
+			const [creator] = await tx
+				.select({
+					locale: users.locale,
+					isInstanceAdmin: users.isInstanceAdmin,
+					role: memberships.role,
+				})
+				.from(users)
+				.leftJoin(
+					memberships,
+					and(
+						eq(memberships.userId, users.id),
+						eq(memberships.workspaceId, ws.id),
+					),
+				)
+				.where(eq(users.id, actor.userId))
+				.limit(1);
+			if (creator?.locale === "en") locale = "en";
+			if (
+				creator &&
+				data.visibility === "restricted" &&
+				!creator.isInstanceAdmin &&
+				creator.role !== "admin" &&
+				!access.memberIds.includes(actor.userId)
+			) {
+				const viaTeam =
+					access.teamIds.length > 0 &&
+					(
+						await tx
+							.select({ teamId: teamMembers.teamId })
+							.from(teamMembers)
+							.where(
+								and(
+									eq(teamMembers.userId, actor.userId),
+									inArray(teamMembers.teamId, access.teamIds),
+								),
+							)
+							.limit(1)
+					).length > 0;
+				if (!viaTeam) access.memberIds.push(actor.userId);
+			}
+		}
+
+		const now = ctx.now();
+		const row = {
+			id: ctx.newId(),
+			workspaceId: ws.id,
+			key,
+			name: data.name,
+			description: data.description,
+			color: data.color,
+			icon: data.icon,
+			visibility: data.visibility,
+			nextNumber: 1,
+			createdBy: actor.kind === "user" ? actor.userId : null,
+			createdAt: now,
+			archivedAt: null,
+		} satisfies typeof projects.$inferInsert;
+		try {
+			await tx.insert(projects).values(row);
+			await tx.insert(projectKeys).values({
+				workspaceId: ws.id,
+				key,
+				projectId: row.id,
+				createdAt: now,
+			});
+		} catch (e) {
+			if (isUniqueViolation(e)) throw keyConflict(key, taken);
+			throw e;
+		}
+		await replaceAccess(tx, row.id, access, now);
+		const defaults = DEFAULT_STATUSES[locale];
+		const positions = generateNKeysBetween(null, null, defaults.length);
+		await tx.insert(statuses).values(
+			defaults.map((d, i) => ({
+				id: ctx.newId(),
+				projectId: row.id,
+				name: d.name,
+				category: d.category,
+				color: d.color,
+				position: positions[i] ?? "",
+				createdAt: now,
+			})),
+		);
+		return {
+			...toProjectDTO(row),
+			statuses: await loadStatusDTOs(tx, row.id),
+		};
+	});
+}
+
+export async function listProjects(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	opts: { archived?: boolean } = {},
+): Promise<ProjectDTO[]> {
+	const ws = await resolveWorkspace(ctx.db, wsRef);
+	await assertCan(ctx, actor, "workspace.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const rows = await ctx.db
+		.select()
+		.from(projects)
+		.where(
+			and(
+				eq(projects.workspaceId, ws.id),
+				opts.archived === true
+					? isNotNull(projects.archivedAt)
+					: isNull(projects.archivedAt),
+			),
+		)
+		.orderBy(asc(projects.name), asc(projects.id));
+	const visible: ProjectDTO[] = [];
+	for (const row of rows) {
+		if (await can(ctx, actor, "project.read", projectResource(row)))
+			visible.push(toProjectDTO(row));
+	}
+	return visible;
+}
+
+export async function getProject(
+	ctx: Ctx,
+	actor: Actor,
+	wsRef: string,
+	ref: string,
+): Promise<ProjectDetailDTO> {
+	const ws = await resolveWorkspace(ctx.db, wsRef);
+	await assertCan(ctx, actor, "workspace.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const project = await resolveProject(ctx.db, ws.id, ref);
+	await assertCan(ctx, actor, "project.read", projectResource(project));
+	return {
+		...toProjectDTO(project),
+		statuses: await loadStatusDTOs(ctx.db, project.id),
+	};
+}
+
+export async function updateProject(
+	ctx: Ctx,
+	actor: Actor,
+	projectId: string,
+	input: UpdateProjectInput,
+): Promise<ProjectDTO> {
+	const data = parseInput(UpdateProjectInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const project = await loadProjectFor(
+			ctx,
+			actor,
+			projectId,
+			"project.manage",
+			tx,
+		);
+		const changes: Partial<typeof projects.$inferInsert> = {};
+		if (data.name !== undefined) changes.name = data.name;
+		if (data.color !== undefined) changes.color = data.color;
+		if (data.icon !== undefined) changes.icon = data.icon;
+		if (data.description !== undefined) changes.description = data.description;
+		if (data.key !== undefined && data.key !== project.key) {
+			const [owner] = await tx
+				.select({ projectId: projectKeys.projectId })
+				.from(projectKeys)
+				.where(
+					and(
+						eq(projectKeys.workspaceId, project.workspaceId),
+						eq(projectKeys.key, data.key),
+					),
+				)
+				.limit(1);
+			if (owner && owner.projectId !== project.id)
+				throw keyConflict(data.key, await takenKeys(tx, project.workspaceId));
+			if (!owner) {
+				try {
+					await tx.insert(projectKeys).values({
+						workspaceId: project.workspaceId,
+						key: data.key,
+						projectId: project.id,
+						createdAt: ctx.now(),
+					});
+				} catch (e) {
+					if (isUniqueViolation(e))
+						throw keyConflict(
+							data.key,
+							await takenKeys(tx, project.workspaceId),
+						);
+					throw e;
+				}
+			}
+			changes.key = data.key;
+		}
+		if (Object.keys(changes).length > 0)
+			await tx.update(projects).set(changes).where(eq(projects.id, project.id));
+		return toProjectDTO({ ...project, ...changes });
+	});
+}
+
+export async function setProjectArchived(
+	ctx: Ctx,
+	actor: Actor,
+	projectId: string,
+	archived: boolean,
+): Promise<ProjectDTO> {
+	return runTx(ctx, async (tx) => {
+		const project = await loadProjectFor(
+			ctx,
+			actor,
+			projectId,
+			"project.manage",
+			tx,
+			{ allowArchived: true },
+		);
+		if ((project.archivedAt !== null) === archived)
+			return toProjectDTO(project);
+		const archivedAt = archived ? ctx.now() : null;
+		await tx
+			.update(projects)
+			.set({ archivedAt })
+			.where(eq(projects.id, project.id));
+		return toProjectDTO({ ...project, archivedAt });
+	});
+}
+
+async function accessOf(
+	db: DbOrTx,
+	project: ProjectRow,
+): Promise<ProjectAccessDTO> {
+	const teamRows = await db
+		.select({ id: projectTeams.teamId })
+		.from(projectTeams)
+		.where(eq(projectTeams.projectId, project.id))
+		.orderBy(asc(projectTeams.teamId));
+	const memberRows = await db
+		.select({ id: projectMembers.userId })
+		.from(projectMembers)
+		.where(eq(projectMembers.projectId, project.id))
+		.orderBy(asc(projectMembers.userId));
+	return {
+		visibility: project.visibility as ProjectAccessDTO["visibility"],
+		teamIds: teamRows.map((r) => r.id),
+		memberIds: memberRows.map((r) => r.id),
+	};
+}
+
+export async function getProjectAccess(
+	ctx: Ctx,
+	actor: Actor,
+	projectId: string,
+): Promise<ProjectAccessDTO> {
+	const project = await loadProjectFor(
+		ctx,
+		actor,
+		projectId,
+		"project.manage",
+		ctx.db,
+		{ allowArchived: true },
+	);
+	return accessOf(ctx.db, project);
+}
+
+export async function setProjectAccess(
+	ctx: Ctx,
+	actor: Actor,
+	projectId: string,
+	input: SetProjectAccessInput,
+): Promise<ProjectAccessDTO> {
+	const data = parseInput(SetProjectAccessInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const project = await loadProjectFor(
+			ctx,
+			actor,
+			projectId,
+			"project.manage",
+			tx,
+		);
+		const access = await validateAccess(tx, project.workspaceId, data);
+		await tx
+			.update(projects)
+			.set({ visibility: data.visibility })
+			.where(eq(projects.id, project.id));
+		await replaceAccess(tx, project.id, access, ctx.now());
+		return accessOf(tx, { ...project, visibility: data.visibility });
+	});
+}

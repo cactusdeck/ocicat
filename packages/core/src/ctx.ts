@@ -9,11 +9,18 @@ export type Action =
 	| "member.invite"
 	| "member.manage"
 	| "team.read"
-	| "team.manage";
+	| "team.manage"
+	| "project.create"
+	| "project.read"
+	| "project.comment"
+	| "project.write"
+	| "project.manage"
+	| "label.manage";
 
 export type Resource =
 	| { type: "instance" }
-	| { type: "workspace"; workspaceId: string };
+	| { type: "workspace"; workspaceId: string }
+	| { type: "project"; workspaceId: string; projectId: string };
 
 export type Actor =
 	| {
