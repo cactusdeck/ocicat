@@ -22,7 +22,7 @@ export function WorkspaceSwitcher() {
 					title={name}
 					aria-label={t("shell.workspace.switch", { name })}
 				>
-					<Avatar name={name} size="md" />
+					<Avatar name={name} size="md" decorative />
 					<span className={styles.label}>{name}</span>
 					<span className={styles.chevron}>
 						<SelectorIcon />

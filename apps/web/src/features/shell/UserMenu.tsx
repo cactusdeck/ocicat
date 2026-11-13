@@ -39,7 +39,12 @@ export function UserMenu() {
 					title={me.user.name}
 					aria-label={t("shell.user.menu", { name: me.user.name })}
 				>
-					<Avatar name={me.user.name} size="md" src={me.user.avatarUrl} />
+					<Avatar
+						name={me.user.name}
+						size="md"
+						src={me.user.avatarUrl}
+						decorative
+					/>
 					<span className={styles.label}>{me.user.name}</span>
 					<span className={styles.chevron}>
 						<SelectorIcon />

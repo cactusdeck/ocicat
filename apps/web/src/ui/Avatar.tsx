@@ -5,6 +5,8 @@ export interface AvatarProps {
 	name: string;
 	src?: string | null;
 	size?: "sm" | "md" | "lg";
+	/** The name is already shown next to the avatar (or in the control's own name). */
+	decorative?: boolean;
 }
 
 const HUES = 8;
@@ -21,17 +23,28 @@ function initialsOf(name: string): string {
 	return letters.join("").toUpperCase();
 }
 
-export function Avatar({ name, src, size = "md" }: AvatarProps) {
+export function Avatar({
+	name,
+	src,
+	size = "md",
+	decorative = false,
+}: AvatarProps) {
 	// Remember which src failed, so a new src gets a fresh try.
 	const [failedSrc, setFailedSrc] = useState<string | null>(null);
 	const failed = src != null && failedSrc === src;
+	const a11y = decorative
+		? ({ "aria-hidden": true } as const)
+		: ({ role: "img", "aria-label": name } as const);
 	return (
 		<span
-			role="img"
-			aria-label={name}
+			{...a11y}
 			className={styles.avatar}
 			data-size={size}
 			data-hue={hueOf(name)}
+			// Decorative initials are painted by CSS so they are not read as the control's text.
+			data-initials={
+				decorative && !(src && !failed) ? initialsOf(name) : undefined
+			}
 		>
 			{src && !failed ? (
 				<img
@@ -40,7 +53,7 @@ export function Avatar({ name, src, size = "md" }: AvatarProps) {
 					className={styles.image}
 					onError={() => setFailedSrc(src)}
 				/>
-			) : (
+			) : decorative ? null : (
 				<span aria-hidden="true">{initialsOf(name)}</span>
 			)}
 		</span>

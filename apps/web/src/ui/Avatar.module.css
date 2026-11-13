@@ -61,3 +61,6 @@
 .avatar[data-hue="7"] {
 	--avatar-h: 105;
 }
+.avatar[data-initials]::before {
+	content: attr(data-initials);
+}
