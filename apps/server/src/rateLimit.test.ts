@@ -34,24 +34,16 @@ describe("createRateLimiter", () => {
 		}
 	});
 
-	it("check/record/clear count only recorded failures", () => {
-		let now = 0;
+	it("clear forgets a key", () => {
 		const limiter = createRateLimiter({
-			limit: 2,
+			limit: 1,
 			windowMs: 1000,
-			now: () => now,
+			now: () => 0,
 		});
-		for (let i = 0; i < 5; i++) limiter.check("a");
-		limiter.record("a");
-		limiter.record("a");
-		expect(() => limiter.check("a")).toThrow(PulsoError);
-		limiter.check("b");
+		limiter.hit("a");
 		limiter.clear("a");
-		limiter.check("a");
-		limiter.record("a");
-		limiter.record("a");
-		now = 1001;
-		limiter.check("a");
+		limiter.hit("a");
+		expect(() => limiter.hit("a")).toThrow(PulsoError);
 	});
 
 	it("prunes expired entries so memory stays bounded", () => {
@@ -61,10 +53,10 @@ describe("createRateLimiter", () => {
 			windowMs: 1000,
 			now: () => now,
 		});
-		for (let i = 0; i < 100; i++) limiter.record(`k${i}`);
+		for (let i = 0; i < 100; i++) limiter.hit(`k${i}`);
 		expect(limiter.size()).toBe(100);
 		now = 5000;
-		limiter.record("fresh");
+		limiter.hit("fresh");
 		expect(limiter.size()).toBe(1);
 	});
 

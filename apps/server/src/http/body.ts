@@ -9,8 +9,10 @@ const tooLarge = () => new HTTPException(413, { message: "Payload too large" });
 /**
  * Reads a JSON request body, enforcing the size limit while streaming.
  * An empty body is `{}` so the service's own validation names what is missing.
+ * `T` only labels what the receiving service expects: the body is NOT
+ * validated here, every core service parses its own input.
  */
-export async function readJson(c: Context): Promise<unknown> {
+export async function readJson<T = unknown>(c: Context): Promise<T> {
 	const declared = Number(c.req.header("content-length"));
 	if (Number.isFinite(declared) && declared > BODY_LIMIT_BYTES)
 		throw tooLarge();
@@ -37,9 +39,9 @@ export async function readJson(c: Context): Promise<unknown> {
 		offset += chunk.byteLength;
 	}
 	const text = new TextDecoder().decode(bytes);
-	if (text.trim() === "") return {};
+	if (text.trim() === "") return {} as T;
 	try {
-		return JSON.parse(text);
+		return JSON.parse(text) as T;
 	} catch {
 		throw new PulsoError(
 			"validation",

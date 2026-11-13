@@ -1,0 +1,101 @@
+import {
+	changePassword,
+	confirmPasswordReset,
+	getMe,
+	login,
+	logout,
+	requestPasswordReset,
+	setup,
+	updateProfile,
+} from "@cactusdeck/pulso-core";
+import {
+	type ChangePasswordInput,
+	type LoginInput,
+	normalizeEmail,
+	type ResetConfirmInput,
+	type ResetRequestInput,
+	type SetupInput,
+	type UpdateProfileInput,
+} from "@cactusdeck/pulso-shared";
+import { Hono } from "hono";
+import type { RouteDeps } from "../app";
+import { readJson } from "../body";
+import { clientIp } from "../clientIp";
+import {
+	type AppEnv,
+	clearSessionCookie,
+	requireActor,
+	setSessionCookie,
+} from "../session";
+
+function emailOf(body: LoginInput | null): string {
+	const email: unknown = body?.email;
+	return typeof email === "string" ? normalizeEmail(email) : "";
+}
+
+export function authRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
+	const routes = new Hono<AppEnv>();
+	const ip = (c: Parameters<typeof clientIp>[0]) =>
+		clientIp(c, config.trustProxy);
+
+	routes.post("/setup", async (c) => {
+		limits.setup.hit(ip(c));
+		const { sessionToken, ...result } = await setup(
+			ctx,
+			await readJson<SetupInput>(c),
+		);
+		setSessionCookie(c, config, sessionToken);
+		return c.json(result, 201);
+	});
+
+	routes.post("/auth/login", async (c) => {
+		const body = await readJson<LoginInput>(c);
+		// Counted up front so concurrent guesses cannot slip past the limit.
+		const key = `${emailOf(body)}|${ip(c)}`;
+		limits.login.hit(key);
+		const { sessionToken, user } = await login(ctx, body, {
+			userAgent: c.req.header("user-agent") ?? "",
+		});
+		limits.login.clear(key);
+		setSessionCookie(c, config, sessionToken);
+		return c.json(user);
+	});
+
+	routes.post("/auth/logout", async (c) => {
+		const actor = c.var.actor;
+		if (actor) await logout(ctx, actor);
+		clearSessionCookie(c, config);
+		return c.body(null, 204);
+	});
+
+	routes.get("/auth/me", async (c) =>
+		c.json(await getMe(ctx, requireActor(c.var.actor))),
+	);
+
+	routes.patch("/auth/me", async (c) => {
+		const actor = requireActor(c.var.actor);
+		return c.json(
+			await updateProfile(ctx, actor, await readJson<UpdateProfileInput>(c)),
+		);
+	});
+
+	routes.post("/auth/password", async (c) => {
+		const actor = requireActor(c.var.actor);
+		await changePassword(ctx, actor, await readJson<ChangePasswordInput>(c));
+		return c.body(null, 204);
+	});
+
+	routes.post("/auth/password-reset/request", async (c) => {
+		limits.resetRequest.hit(ip(c));
+		await requestPasswordReset(ctx, await readJson<ResetRequestInput>(c));
+		return c.body(null, 204);
+	});
+
+	routes.post("/auth/password-reset/confirm", async (c) => {
+		limits.resetConfirm.hit(ip(c));
+		await confirmPasswordReset(ctx, await readJson<ResetConfirmInput>(c));
+		return c.body(null, 204);
+	});
+
+	return routes;
+}

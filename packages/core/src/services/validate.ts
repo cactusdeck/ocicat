@@ -15,6 +15,7 @@ export function parseInput<T>(schema: Schema<T>, input: unknown): T {
 	if (result.success) return result.data;
 	const issues = result.error.issues.map((i) => ({
 		field: i.path.map(String).join("."),
+		path: i.path.map(String),
 		message: i.message,
 	}));
 	const first = issues[0];

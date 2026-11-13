@@ -5,6 +5,7 @@ import type { Config } from "../config";
 import { handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
+import { authRoutes } from "./routes/auth";
 import { instanceRoutes } from "./routes/instance";
 import { type AppEnv, sessionMiddleware } from "./session";
 import { staticFiles } from "./static";
@@ -38,6 +39,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.use("/api/*", sessionMiddleware(deps));
 
 	app.route("/api/v1", instanceRoutes(routeDeps));
+	app.route("/api/v1", authRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));
