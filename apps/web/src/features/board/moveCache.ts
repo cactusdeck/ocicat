@@ -230,6 +230,27 @@ export function rollbackMove(qc: QueryClient, snapshot: Snapshot): void {
 	for (const [key, data] of snapshot.entries) qc.setQueryData(key, data);
 }
 
+/**
+ * The card (or row) that moved is a new element once the screen shows it in its place, and the menu
+ * that held the focus went with the old one: the focus goes to the new "Mover" button as soon as it
+ * exists (a few frames), or stays with the old one if the card did not change place.
+ */
+function refocusMoved(taskId: string) {
+	const find = () =>
+		document.querySelector<HTMLElement>(
+			`[data-task-id="${taskId}"] [data-move-trigger]`,
+		);
+	const before = find();
+	let frames = 0;
+	const look = () => {
+		const now = find();
+		if (now && now !== before) now.focus();
+		else if (++frames < 30) requestAnimationFrame(look);
+		else before?.focus();
+	};
+	requestAnimationFrame(look);
+}
+
 /** What a screen with draggable or movable tasks needs from a move. */
 export interface BoardMover {
 	/**
@@ -276,6 +297,7 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 			const atEnd = manual && options?.atEnd === true;
 			const after = manual ? afterTaskId : null;
 			const finished = to.category === "done" || to.category === "canceled";
+			refocusMoved(task.id);
 			void (async () => {
 				// A refetch under way would bring back the old picture over this one.
 				await qc.cancelQueries({ queryKey: searchKeys.scope(scope) });

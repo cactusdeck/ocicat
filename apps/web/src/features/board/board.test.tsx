@@ -243,6 +243,21 @@ describe("moving from the menu", () => {
 		expect(await within(await column("En curso")).findByText("Tarea 1"));
 	});
 
+	it("keeps the focus on the card's Mover button after it changes column", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: two() },
+		});
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		await open(user, "PUL-1");
+		await choose(user, "En curso · Al principio");
+		const doing = await column("En curso");
+		await waitFor(() =>
+			expect(
+				within(doing).getByRole("button", { name: "Mover PUL-1" }),
+			).toHaveFocus(),
+		);
+	});
+
 	it("goes to the end of the column with atEnd, even in the same column", async () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: two() },

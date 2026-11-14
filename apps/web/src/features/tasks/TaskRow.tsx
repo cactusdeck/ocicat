@@ -36,7 +36,7 @@ export function TaskRow({
 	const t = useT();
 	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
 	return (
-		<li className={styles.row}>
+		<li className={styles.row} data-task-id={task.id}>
 			<span className={styles.ref}>{task.ref}</span>
 			<span
 				role="img"

@@ -85,8 +85,8 @@ export function MoveMenu({
 					variant="ghost"
 					size="sm"
 					className={styles.moveButton}
+					data-move-trigger=""
 					aria-label={t("board.move.label", { ref: task.ref })}
-					disabled={move.pending}
 				>
 					<MoveIcon />
 				</Button>
