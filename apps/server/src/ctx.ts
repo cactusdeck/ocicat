@@ -30,7 +30,7 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		hasher: scryptHasher,
 		mailer: config.smtp ? createMailer(config.smtp) : null,
 		files: createDiskFileStore(join(config.dataDir, "files")),
-		// Replaced by the live hub in a later task; until then events go nowhere.
+		// `attachRealtime` (realtime/socket.ts) replaces this with the live hub.
 		bus: { publish() {} },
 		log: { warn: (message) => console.warn(`[pulso] ${message}`) },
 		policies: [],

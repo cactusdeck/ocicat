@@ -3,7 +3,7 @@ import type { Ctx } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
 import { createProviders, type Providers } from "../oauth/providers";
-import { handleError, notFound } from "./errors";
+import { errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
 import { adminRoutes } from "./routes/admin";
@@ -69,6 +69,14 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.use("/api/*", originCheck(deps.config));
 	app.use("/api/*", sessionMiddleware(deps));
 
+	// The live endpoint is a WebSocket upgrade served by realtime/socket.ts before
+	// Hono sees the request; a plain GET lands here.
+	app.get("/api/v1/realtime", (c) =>
+		c.json(
+			errorBody("validation", "Este punto solo acepta conexiones WebSocket"),
+			426,
+		),
+	);
 	app.route("/api/v1", instanceRoutes(routeDeps));
 	app.route("/api/v1", authRoutes(routeDeps));
 	app.route("/api/v1", oauthRoutes(routeDeps));

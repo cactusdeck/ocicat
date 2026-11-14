@@ -20,6 +20,7 @@ export * from "./services/notifications";
 export * from "./services/oauthLogin";
 export * from "./services/passwordReset";
 export * from "./services/people";
+export * from "./services/presence";
 export * from "./services/projects";
 export * from "./services/realtime";
 export * from "./services/relations";

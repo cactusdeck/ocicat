@@ -8,6 +8,7 @@ import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { setupTokenFor } from "./http/setupToken";
 import { listenErrorMessage } from "./listenError";
+import { attachRealtime } from "./realtime/socket";
 
 function fail(message: string): never {
 	console.error(message);
@@ -50,6 +51,9 @@ async function main(): Promise<void> {
 			);
 	});
 
+	// The live hub becomes `ctx.bus`; the upgrade is answered before Hono.
+	const realtime = attachRealtime({ server, ctx, config });
+
 	server.on("error", (err: unknown) => {
 		const message = listenErrorMessage(err, config.port);
 		database
@@ -67,18 +71,27 @@ async function main(): Promise<void> {
 		if (stopping) return;
 		stopping = true;
 		console.log(`${signal} recibido, cerrando…`);
-		server.close(() => {
-			database
-				.close()
-				.then(() => process.exit(0))
-				.catch((err: unknown) => {
-					console.error(err);
-					process.exit(1);
-				});
-		});
-		// Idle keep-alive connections would hold close() open.
-		if ("closeIdleConnections" in server) server.closeIdleConnections();
 		setTimeout(() => process.exit(1), 10_000).unref();
+		// Order matters: (background jobs stop here once there are any), then the
+		// live sockets get `bye shutdown` and close, then the server, then the
+		// database. Upgraded sockets are not idle keep-alives: server.close()
+		// would wait for them forever.
+		realtime
+			.stop()
+			.catch((err: unknown) => console.error(err))
+			.finally(() => {
+				server.close(() => {
+					database
+						.close()
+						.then(() => process.exit(0))
+						.catch((err: unknown) => {
+							console.error(err);
+							process.exit(1);
+						});
+				});
+				// Idle keep-alive connections would hold close() open.
+				if ("closeIdleConnections" in server) server.closeIdleConnections();
+			});
 	};
 	process.on("SIGTERM", () => shutdown("SIGTERM"));
 	process.on("SIGINT", () => shutdown("SIGINT"));
