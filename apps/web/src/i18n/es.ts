@@ -360,6 +360,8 @@ const es = {
 	"board.move.label": "Mover {ref}",
 	"board.move.start": "{status} · Al principio",
 	"board.move.end": "{status} · Al final",
+	"board.moved": "{ref} se movió a {status}",
+	"board.stillMoving": "{ref} todavía se está moviendo",
 	"board.moveFailed": "No se pudo mover {ref}; la devolvimos a su sitio",
 	"board.movedHidden": "{ref} se movió a {status}, que este filtro oculta",
 	"board.dnd.role": "tarjeta arrastrable",

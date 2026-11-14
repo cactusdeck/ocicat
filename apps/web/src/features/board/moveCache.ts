@@ -13,11 +13,12 @@ import {
 	type QueryKey,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invalidateTaskSearch, searchKeys } from "../../api/search";
 import { useMoveTask } from "../../api/tasks";
 import { useT } from "../../i18n";
 import { useToast } from "../../ui";
+import { announce } from "../common/announce";
 import { useShell } from "../shell/ShellContext";
 import type { Scope } from "../views/TaskScope";
 
@@ -230,25 +231,110 @@ export function rollbackMove(qc: QueryClient, snapshot: Snapshot): void {
 	for (const [key, data] of snapshot.entries) qc.setQueryData(key, data);
 }
 
+type FocusKind = "trigger" | "card" | "none";
+
+const liOf = (taskId: string) =>
+	document.querySelector<HTMLElement>(
+		`li[data-task-id="${taskId}"]:not([data-overlay])`,
+	);
+/** The control of a card or row that holds the focus: its "Mover" button, or the card itself. */
+const controlOf = (li: HTMLElement | null, kind: FocusKind) => {
+	if (!li) return null;
+	const trigger = li.querySelector<HTMLElement>("[data-move-trigger]");
+	return kind === "card" && li.tabIndex >= 0 ? li : trigger;
+};
+const focusAnything = (el: HTMLElement | null) => {
+	if (!el) return false;
+	if (!el.hasAttribute("tabindex") && !/^(A|BUTTON|INPUT)$/.test(el.tagName))
+		el.setAttribute("tabindex", "-1");
+	el.focus();
+	return true;
+};
+
 /**
- * The card (or row) that moved is a new element once the screen shows it in its place, and the menu
- * that held the focus went with the old one: the focus goes to the new "Mover" button as soon as it
- * exists (a few frames), or stays with the old one if the card did not change place.
+ * A moved card is a new element once the screen shows it in its place, and whatever held the focus
+ * went with the old one. This watches the page (not frames) for that change, once, and then:
+ * the card is on screen again, so its control gets the focus (`kind`: the "Mover" button or the card
+ * itself); it is gone (`leaves`: the filter hides where it went), so the next card, else the previous, else
+ * the column heading, else the board. It only acts if the focus is nowhere (on the page, in the
+ * closing menu or in the old card): a person who went elsewhere keeps it. Returns the cancel.
  */
-function refocusMoved(taskId: string) {
-	const find = () =>
-		document.querySelector<HTMLElement>(
-			`[data-task-id="${taskId}"] [data-move-trigger]`,
-		);
-	const before = find();
-	let frames = 0;
-	const look = () => {
-		const now = find();
-		if (now && now !== before) now.focus();
-		else if (++frames < 30) requestAnimationFrame(look);
-		else before?.focus();
+function followFocus(
+	taskId: string,
+	kind: FocusKind,
+	leaves: boolean,
+): () => void {
+	if (kind === "none") return () => {};
+	const before = liOf(taskId);
+	// The neighbours are asked now: afterwards the card and its place are gone.
+	const sibling = (step: "nextElementSibling" | "previousElementSibling") => {
+		for (let el = before?.[step] ?? null; el; el = (el as HTMLElement)[step]) {
+			const id = (el as HTMLElement).dataset.taskId;
+			if (id) return id;
+		}
+		return null;
 	};
-	requestAnimationFrame(look);
+	const neighbours = [
+		sibling("nextElementSibling"),
+		sibling("previousElementSibling"),
+	];
+	const columnId = before?.closest("section[id^='column-']")?.id ?? null;
+	const nowhere = () => {
+		const active = document.activeElement;
+		return (
+			!active ||
+			active === document.body ||
+			active.closest("[role='menu']") !== null ||
+			(before?.contains(active) ?? false)
+		);
+	};
+	let stopped = false;
+	const stop = () => {
+		stopped = true;
+		observer.disconnect();
+		clearTimeout(timer);
+	};
+	const toNeighbour = () => {
+		for (const id of neighbours)
+			if (id && focusAnything(controlOf(liOf(id), kind))) return;
+		const column = columnId ? document.getElementById(columnId) : null;
+		focusAnything(
+			column?.querySelector<HTMLElement>("h2") ??
+				document.querySelector<HTMLElement>("section[aria-label]"),
+		);
+	};
+	const check = () => {
+		if (stopped || (before?.isConnected ?? false)) return;
+		const now = liOf(taskId);
+		// The card's two places are redrawn one after the other: until it is there, wait.
+		if (!now && !leaves) return;
+		stop();
+		if (!nowhere()) return;
+		if (now) focusAnything(controlOf(now, kind));
+		else toNeighbour();
+	};
+	const observer = new MutationObserver(check);
+	observer.observe(document.body, { childList: true, subtree: true });
+	// A card that never comes back (it waits for the server's answer) leaves the focus to a neighbour;
+	// a move that changes nothing on screen leaves nothing to follow.
+	const timer = setTimeout(() => {
+		if (stopped) return;
+		stop();
+		if (before && !before.isConnected && nowhere()) toNeighbour();
+	}, 2000);
+	return stop;
+}
+
+export interface MoveOptions {
+	/** To the bottom of the column (manual order only). */
+	atEnd?: boolean;
+	/**
+	 * What keeps the focus once the card is in its new place: its "Mover" button (the default, for
+	 * the menu), the card itself (a keyboard drag) or nothing (a mouse drag).
+	 */
+	focus?: FocusKind;
+	/** The caller already says it out loud (a drag announces its own drop). */
+	silent?: boolean;
 }
 
 /** What a screen with draggable or movable tasks needs from a move. */
@@ -261,7 +347,7 @@ export interface BoardMover {
 		task: TaskSummaryDTO,
 		toStatusId: string,
 		afterTaskId: string | null,
-		options?: { atEnd?: boolean },
+		options?: MoveOptions,
 	): void;
 	/** Tasks whose move has not been answered yet. */
 	pendingIds: ReadonlySet<string>;
@@ -271,8 +357,8 @@ export interface BoardMover {
 
 /**
  * Optimistic moves of tasks between the status columns of a view (the board, or the list grouped by
- * status). Without the manual order a move only changes the status: the server is asked to put the
- * task on top, which nobody sees, and the card takes its place from the view's own order.
+ * status). Without the manual order a move only changes the status ({ statusId } alone: the task
+ * keeps its place in the manual order) and the card takes its place from the view's own order.
  */
 export function useBoardMove(scope: Scope, config: Config): BoardMover {
 	const qc = useQueryClient();
@@ -282,22 +368,48 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 	const mutation = useMoveTask();
 	const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
 	const inFlight = useRef(new Set<string>());
+	const watchers = useRef(new Set<() => void>());
 	const { filter, sort } = config;
 	const project = scope.project;
 	const canMove = !!project && !isGuest && project.archivedAt === null;
 
+	// Nothing is followed once the screen is gone.
+	useEffect(() => {
+		const all = watchers.current;
+		return () => {
+			for (const stop of all) stop();
+			all.clear();
+		};
+	}, []);
+	const follow = useCallback(
+		(taskId: string, kind: FocusKind, leaves = false) => {
+			const stop = followFocus(taskId, kind, leaves);
+			watchers.current.add(stop);
+		},
+		[],
+	);
+
 	const move = useCallback<BoardMover["move"]>(
 		(task, toStatusId, afterTaskId, options) => {
 			const to = scope.statuses.find((s) => s.id === toStatusId);
-			if (!canMove || !to || inFlight.current.has(task.id)) return;
+			if (!canMove || !to) return;
+			if (inFlight.current.has(task.id)) {
+				toast.show({
+					title: t("board.stillMoving", { ref: task.ref }),
+					tone: "info",
+				});
+				return;
+			}
 			inFlight.current.add(task.id);
 			setPendingIds(new Set(inFlight.current));
 			const view = { filter, sort };
 			const manual = isManualOrder(sort);
 			const atEnd = manual && options?.atEnd === true;
 			const after = manual ? afterTaskId : null;
+			// Without the manual order only the status travels; the place stays as it was.
+			const place = !manual ? {} : atEnd ? { atEnd } : { afterTaskId: after };
+			const kind = options?.focus ?? "trigger";
 			const finished = to.category === "done" || to.category === "canceled";
-			refocusMoved(task.id);
 			void (async () => {
 				// A refetch under way would bring back the old picture over this one.
 				await qc.cancelQueries({ queryKey: searchKeys.scope(scope) });
@@ -307,20 +419,24 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 					...(atEnd ? { atEnd } : { afterTaskId: after }),
 					completedAt: finished ? (task.completedAt ?? Date.now()) : null,
 				});
-				if (snapshot.hidden)
-					toast.show({
-						title: t("board.movedHidden", { ref: task.ref, status: to.name }),
-						tone: "info",
-					});
+				follow(task.id, kind, snapshot.hidden);
 				try {
 					await mutation.mutateAsync({
 						id: task.id,
 						statusId: to.id,
-						...(atEnd ? { atEnd } : { afterTaskId: after }),
+						...place,
 					});
+					if (snapshot.hidden)
+						toast.show({
+							title: t("board.movedHidden", { ref: task.ref, status: to.name }),
+							tone: "info",
+						});
+					else if (!options?.silent)
+						announce(t("board.moved", { ref: task.ref, status: to.name }));
 				} catch {
 					// Any failure (a refusal, a task that is gone, no network) shows the old picture.
 					rollbackMove(qc, snapshot);
+					follow(task.id, kind === "none" ? "card" : kind);
 					toast.show({
 						title: t("board.moveFailed", { ref: task.ref }),
 						tone: "error",
@@ -332,7 +448,7 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 				}
 			})();
 		},
-		[canMove, filter, sort, scope, project, qc, t, toast, mutation],
+		[canMove, filter, sort, scope, project, qc, t, toast, mutation, follow],
 	);
 	return { move, pendingIds, canMove };
 }

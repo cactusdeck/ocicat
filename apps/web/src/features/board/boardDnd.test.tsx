@@ -48,12 +48,8 @@ const inStatus = (n: number, statusId: string) =>
 const three = () => [inStatus(1, TODO), inStatus(2, TODO), inStatus(3, DOING)];
 
 type Call = { path: string; body: unknown };
-let moved = false;
-const moves = (db: { calls: Call[] }) => {
-	const found = db.calls.filter((c) => /\/tasks\/[^/]+\/move$/.test(c.path));
-	if (found.length > 0) moved = true;
-	return found;
-};
+const moves = (db: { calls: Call[] }) =>
+	db.calls.filter((c) => /\/tasks\/[^/]+\/move$/.test(c.path));
 
 describe("dropTarget", () => {
 	const columns: DropColumn[] = [
@@ -294,10 +290,6 @@ beforeEach(() => {
 });
 afterEach(async () => {
 	vi.restoreAllMocks();
-	// After a move the board looks for the moved card's button for up to 30 frames to give it the
-	// focus (moveCache.refocusMoved), even after the screen is gone: let it finish before the next test.
-	if (moved) await new Promise((resolve) => setTimeout(resolve, 560));
-	moved = false;
 });
 
 describe("dragging with the keyboard", () => {
@@ -326,6 +318,14 @@ describe("dragging with the keyboard", () => {
 			}),
 		);
 		expect(announced()).toBe("Soltaste PUL-2 en En curso, posición 2 de 2.");
+		// A keyboard drop leaves the focus on the card, in its new column.
+		await waitFor(() =>
+			expect(
+				within(document.getElementById(`column-${DOING}`) as HTMLElement)
+					.getByText("Tarea 2")
+					.closest("li"),
+			).toHaveFocus(),
+		);
 		expect(
 			within(document.getElementById(`column-${DOING}`) as HTMLElement)
 				.getAllByRole("listitem")
@@ -453,10 +453,7 @@ describe("dragging with the keyboard", () => {
 		await waitFor(() => expect(announced()).toBe("PUL-1 está sobre En curso."));
 		await user.keyboard(" ");
 		await waitFor(() =>
-			expect(moves(db)[0]?.body).toEqual({
-				statusId: DOING,
-				afterTaskId: null,
-			}),
+			expect(moves(db)[0]?.body).toEqual({ statusId: DOING }),
 		);
 		expect(moves(db)).toHaveLength(1);
 	});

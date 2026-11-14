@@ -324,10 +324,7 @@ describe("moving from the menu", () => {
 		).toBeNull();
 		await choose(user, "En curso");
 		await waitFor(() =>
-			expect(moves(db)[0]?.body).toEqual({
-				statusId: DOING,
-				afterTaskId: null,
-			}),
+			expect(moves(db)[0]?.body).toEqual({ statusId: DOING }),
 		);
 		const doing = await column("En curso");
 		await waitFor(() =>
@@ -474,5 +471,165 @@ describe("the default layout", () => {
 		await waitFor(() =>
 			expect(path()).toBe("/w/acme/p/PUL/board?f=priority:high"),
 		);
+	});
+});
+
+describe("focus, announcements and notices around a move", () => {
+	const filtered = "/w/acme/p/PUL/board?f=statusCategory:unstarted,started";
+	const three = () => [inStatus(1, TODO), inStatus(2, TODO), inStatus(3, TODO)];
+
+	it("a status-only move under another order keeps the place in the manual order", async () => {
+		const { db, user, go } = await renderApp(
+			"/w/acme/p/PUL/board?sort=priority.asc",
+			{ db: { tasks: [inStatus(1, DOING), inStatus(2, TODO)] } },
+		);
+		await within(await column("Por hacer")).findByText("Tarea 2");
+		await open(user, "PUL-2");
+		await choose(user, "En curso");
+		await waitFor(() =>
+			expect(db.tasks.find((t) => t.id === "t2")?.statusId).toBe(DOING),
+		);
+		await go("/w/acme/p/PUL/board");
+		const doing = await column("En curso");
+		await waitFor(() =>
+			expect(
+				within(doing)
+					.getAllByRole("listitem")
+					.map((c) => within(c).getByRole("link").textContent),
+			).toEqual(["Tarea 1", "Tarea 2"]),
+		);
+	});
+
+	it("when the filter hides the destination, focus goes to the next card, else the previous, else the column", async () => {
+		const { user } = await renderApp(filtered, { db: { tasks: three() } });
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		await open(user, "PUL-2");
+		await choose(user, "Hecho · Al principio");
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Mover PUL-3" })).toHaveFocus(),
+		);
+		await open(user, "PUL-3");
+		await choose(user, "Hecho · Al principio");
+		await waitFor(() =>
+			expect(screen.getByRole("button", { name: "Mover PUL-1" })).toHaveFocus(),
+		);
+		await open(user, "PUL-1");
+		await choose(user, "Hecho · Al principio");
+		await waitFor(() =>
+			expect(
+				screen.getByRole("heading", { level: 2, name: /^Por hacer/ }),
+			).toHaveFocus(),
+		);
+	});
+
+	it("after a failure the card gets its control back, unless focus went elsewhere", {
+		timeout: 15000,
+	}, async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		await within(await column("Por hacer")).findByText("Tarea 2");
+		db.failures["POST /tasks/t2/move"] = {
+			status: 409,
+			code: "conflict",
+			message: "x",
+		};
+		db.latency = 150;
+		await open(user, "PUL-2");
+		await choose(user, "En curso · Al principio");
+		await screen.findByText("No se pudo mover PUL-2; la devolvimos a su sitio");
+		await waitFor(() =>
+			expect(
+				within(
+					document.getElementById(`column-${TODO}`) as HTMLElement,
+				).getByRole("button", { name: "Mover PUL-2" }),
+			).toHaveFocus(),
+		);
+		// Now the person goes to the search box while a move is on its way.
+		db.latency = 300;
+		await open(user, "PUL-2");
+		await choose(user, "En curso · Al principio");
+		const search = screen.getByRole("searchbox", {
+			name: "Buscar en las tareas",
+		});
+		await user.click(search);
+		await screen.findAllByText(
+			"No se pudo mover PUL-2; la devolvimos a su sitio",
+		);
+		await waitFor(() =>
+			expect(
+				within(
+					document.getElementById(`column-${TODO}`) as HTMLElement,
+				).getByText("Tarea 2"),
+			),
+		);
+		expect(search).toHaveFocus();
+	});
+
+	it("announces a finished move to screen readers, without a toast", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		await open(user, "PUL-1");
+		await choose(user, "En curso · Al principio");
+		await waitFor(() =>
+			expect(document.getElementById("pulso-live")).toHaveTextContent(
+				"PUL-1 se movió a En curso",
+			),
+		);
+		expect(document.getElementById("pulso-live")).toHaveAttribute(
+			"aria-live",
+			"polite",
+		);
+		expect(
+			screen.queryByText("PUL-1 se movió a En curso", { selector: "li *" }),
+		).toBeNull();
+	});
+
+	it("says so when a second move of a task still on its way is ignored", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		db.latency = 400;
+		await open(user, "PUL-1");
+		await choose(user, "En curso · Al principio");
+		await within(await column("En curso")).findByText("Tarea 1");
+		await open(user, "PUL-1");
+		await choose(user, "Hecho · Al principio");
+		expect(
+			await screen.findByText("PUL-1 todavía se está moviendo"),
+		).toBeInTheDocument();
+		await waitFor(() => expect(moves(db)).toHaveLength(1));
+	});
+
+	it("when the destination is hidden and the request fails, only the failure is shown", async () => {
+		const { db, user } = await renderApp(filtered, { db: { tasks: three() } });
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		db.failures["POST /tasks/t1/move"] = {
+			status: 409,
+			code: "conflict",
+			message: "x",
+		};
+		db.latency = 100;
+		await open(user, "PUL-1");
+		await choose(user, "Hecho · Al principio");
+		await screen.findByText("No se pudo mover PUL-1; la devolvimos a su sitio");
+		expect(
+			screen.queryByText("PUL-1 se movió a Hecho, que este filtro oculta"),
+		).toBeNull();
+	});
+
+	it("leaves nothing behind when the board goes away while a move is on its way", async () => {
+		const { db, user, view } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		db.latency = 100;
+		await open(user, "PUL-1");
+		await choose(user, "En curso · Al principio");
+		view.unmount();
+		await new Promise((r) => setTimeout(r, 300));
 	});
 });

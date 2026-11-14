@@ -357,6 +357,8 @@ const en: Record<keyof typeof es, string> = {
 	"board.move.label": "Move {ref}",
 	"board.move.start": "{status} · At the top",
 	"board.move.end": "{status} · At the bottom",
+	"board.moved": "{ref} was moved to {status}",
+	"board.stillMoving": "{ref} is still being moved",
 	"board.moveFailed": "Could not move {ref}; we put it back where it was",
 	"board.movedHidden": "{ref} was moved to {status}, which this filter hides",
 	"board.dnd.role": "draggable card",

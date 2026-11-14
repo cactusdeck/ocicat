@@ -296,10 +296,15 @@ export function BoardDnd({
 		finish();
 		if (!found || found.same || !task) return;
 		// Without the manual order nothing says "where": the status only, as the "Mover" menu does.
+		// A keyboard drop keeps the focus on the card; a drag announces its own drop.
 		mover.move(
 			task,
 			found.target.toStatusId,
 			manual ? found.target.afterTaskId : null,
+			{
+				focus: event.activatorEvent instanceof KeyboardEvent ? "card" : "none",
+				silent: true,
+			},
 		);
 	};
 

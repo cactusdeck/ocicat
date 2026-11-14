@@ -339,7 +339,17 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				return err(422, "validation", "Valor no válido en «afterTaskId»", {
 					field: "afterTaskId",
 				});
-			if (!atEnd && b.afterTaskId !== null && typeof b.afterTaskId !== "string")
+			const statusOnly = b.afterTaskId === undefined && !atEnd;
+			if (statusOnly && b.statusId === undefined)
+				return err(422, "validation", "Valor no válido en «statusId»", {
+					field: "statusId",
+				});
+			if (
+				!atEnd &&
+				!statusOnly &&
+				b.afterTaskId !== null &&
+				typeof b.afterTaskId !== "string"
+			)
 				return err(422, "validation", "Falta la tarea de referencia", {
 					field: "afterTaskId",
 				});
@@ -353,6 +363,18 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				return err(422, "validation", "Ese estado no existe en el proyecto", {
 					field: "statusId",
 				});
+			if (statusOnly) {
+				// Only the status changes: the task keeps its place in the order.
+				if (target.id !== task.statusId) {
+					task.statusId = target.id;
+					task.completedAt =
+						target.category === "done" || target.category === "canceled"
+							? (task.completedAt ?? Date.now())
+							: null;
+					task.updatedAt = Date.now();
+				}
+				return HttpResponse.json(task);
+			}
 			// Same order of effects as the server: the reference must sit in the target column.
 			const others = db.tasks
 				.filter((x) => x.projectId === project.id && x.id !== task.id)
