@@ -4,7 +4,7 @@ import {
 	REVALIDATE_MS,
 } from "@cactusdeck/pulso-shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import type { Actor, Ctx } from "../ctx";
+import type { Actor, ActorToken, Ctx } from "../ctx";
 import {
 	memberships,
 	projects,
@@ -18,6 +18,7 @@ import { can } from "../policy";
 import { sessionValid } from "./auth";
 import { type ProjectRow, readableProjectIds } from "./projects";
 import type { TaskRow } from "./taskReads";
+import { tokenStillValid } from "./tokenAccess";
 
 export const actorIdOf = (actor: Actor): string | null =>
 	actor.kind === "user" ? actor.userId : null;
@@ -237,7 +238,11 @@ export interface Audience {
 	 * their recipient (after `stillAllowed`), so `notification` answers false.
 	 * Calls `observe(event)` first.
 	 */
-	canReceive(userId: string, event: LiveEvent): Promise<boolean>;
+	canReceive(
+		userId: string,
+		event: LiveEvent,
+		token?: ActorToken,
+	): Promise<boolean>;
 	/**
 	 * Synchronous. Forgets the cached readable projects of EVERY person of the
 	 * workspace when the event can change who reads what (`project`
@@ -256,6 +261,7 @@ export interface Audience {
 		userId: string,
 		workspaceId: string,
 		projectId: string,
+		token?: ActorToken,
 	): Promise<boolean>;
 	/**
 	 * Resolves a presence scope for this person: null when it does not exist,
@@ -266,22 +272,29 @@ export interface Audience {
 		userId: string,
 		workspaceId: string,
 		scope: PresenceScope,
+		token?: ActorToken,
 	): Promise<ResolvedScope | null>;
 	/**
 	 * Fresh, uncached: live session (read-only, never extended), person not
 	 * disabled, and able to read the workspace (member, guest or instance admin
-	 * of an existing workspace).
+	 * of an existing workspace). A connection made with a token passes `token`
+	 * (and no session): then the token must still be live (not revoked, not
+	 * expired, its person enabled and in the workspace) and belong to this
+	 * workspace, instead of a session.
 	 */
 	stillAllowed(
 		userId: string,
 		workspaceId: string,
-		sessionId: string,
+		sessionId: string | null,
+		token?: ActorToken,
 	): Promise<boolean>;
 }
 
 interface AudienceEntry {
 	userId: string;
 	workspaceId: string;
+	/** The token the answers were computed for; `null` for a cookie session. */
+	tokenId: string | null;
 	loadedAt: number;
 	workspaceRead: boolean;
 	readable: Set<string>;
@@ -311,21 +324,33 @@ export function createAudience(
 	const entries = new Map<string, AudienceEntry>();
 	const filling = new Map<string, Promise<AudienceEntry>>();
 	const seen = new WeakSet<LiveEvent>();
-	const keyOf = (userId: string, workspaceId: string) =>
-		`${workspaceId}\u0000${userId}`;
+	// A token only narrows what its person reads, so every answer is kept per
+	// (workspace, person, token): a cached answer of one token is never given to
+	// the person's session or to another token.
+	const keyOf = (
+		userId: string,
+		workspaceId: string,
+		token: ActorToken | undefined,
+	) => `${workspaceId}\u0000${userId}\u0000${token?.id ?? ""}`;
 
-	/** The fill in progress per key: forgetting a key removes its token, so that fill is redone. */
-	const tokens = new Map<string, { userId: string; workspaceId: string }>();
+	/** The fill in progress per key: forgetting a key removes its guard, so that fill is redone. */
+	const guards = new Map<string, { userId: string; workspaceId: string }>();
 
 	const load = async (
 		userId: string,
 		workspaceId: string,
+		token: ActorToken | undefined,
 	): Promise<AudienceEntry> => {
-		const key = keyOf(userId, workspaceId);
+		const key = keyOf(userId, workspaceId, token);
 		for (;;) {
-			const token = { userId, workspaceId };
-			tokens.set(key, token);
-			const actor = { kind: "user", userId, via: "web" } as const;
+			const guard = { userId, workspaceId };
+			guards.set(key, guard);
+			const actor: Actor = {
+				kind: "user",
+				userId,
+				via: token ? "api" : "web",
+				...(token ? { token } : {}),
+			};
 			const workspaceRead = await can(ctx, actor, "workspace.read", {
 				type: "workspace",
 				workspaceId,
@@ -333,11 +358,12 @@ export function createAudience(
 			const readable = workspaceRead
 				? new Set(await readableProjectIds(ctx, actor, workspaceId))
 				: new Set<string>();
-			if (tokens.get(key) !== token) continue;
-			tokens.delete(key);
+			if (guards.get(key) !== guard) continue;
+			guards.delete(key);
 			const entry = {
 				userId,
 				workspaceId,
+				tokenId: token?.id ?? null,
 				loadedAt: ctx.now(),
 				workspaceRead,
 				readable,
@@ -347,28 +373,33 @@ export function createAudience(
 		}
 	};
 
-	/** One fill at a time per person and workspace; concurrent callers share it. */
+	/** One fill at a time per person, workspace and token; concurrent callers share it. */
 	const fill = (
 		userId: string,
 		workspaceId: string,
+		token: ActorToken | undefined,
 	): Promise<AudienceEntry> => {
-		const key = keyOf(userId, workspaceId);
+		const key = keyOf(userId, workspaceId, token);
 		const running = filling.get(key);
 		if (running) return running;
-		const run = load(userId, workspaceId).finally(() => {
+		const run = load(userId, workspaceId, token).finally(() => {
 			if (filling.get(key) === run) filling.delete(key);
-			tokens.delete(key);
+			guards.delete(key);
 		});
 		filling.set(key, run);
 		return run;
 	};
 
-	const get = async (userId: string, workspaceId: string) => {
-		const key = keyOf(userId, workspaceId);
+	const get = async (
+		userId: string,
+		workspaceId: string,
+		token?: ActorToken,
+	) => {
+		const key = keyOf(userId, workspaceId, token);
 		const hit = entries.get(key);
 		if (hit && ctx.now() - hit.loadedAt < ttlMs) return hit;
 		entries.delete(key);
-		return fill(userId, workspaceId);
+		return fill(userId, workspaceId, token);
 	};
 
 	const forget = (userId?: string, workspaceId?: string) => {
@@ -379,12 +410,12 @@ export function createAudience(
 			)
 				entries.delete(key);
 		// Fills in progress: their answer may predate the change.
-		for (const [key, t] of [...tokens])
+		for (const [key, t] of [...guards])
 			if (
 				(userId === undefined || t.userId === userId) &&
 				(workspaceId === undefined || t.workspaceId === workspaceId)
 			)
-				tokens.delete(key);
+				guards.delete(key);
 	};
 
 	const observe = (event: LiveEvent) => {
@@ -402,12 +433,12 @@ export function createAudience(
 			for (const [key, e] of [...entries])
 				if (t - e.loadedAt >= ttlMs) entries.delete(key);
 		},
-		async canReceive(userId, event) {
+		async canReceive(userId, event, token) {
 			observe(event);
 			// Presence goes through `canSee` on its scope's project, not here.
 			if (event.type === "notification" || event.type === "presence")
 				return false;
-			const entry = await get(userId, event.workspaceId);
+			const entry = await get(userId, event.workspaceId, token);
 			switch (event.type) {
 				case "task":
 				case "comments":
@@ -423,10 +454,10 @@ export function createAudience(
 					return entry.workspaceRead;
 			}
 		},
-		async canSee(userId, workspaceId, projectId) {
-			return (await get(userId, workspaceId)).readable.has(projectId);
+		async canSee(userId, workspaceId, projectId, token) {
+			return (await get(userId, workspaceId, token)).readable.has(projectId);
 		},
-		async resolveScope(userId, workspaceId, scope) {
+		async resolveScope(userId, workspaceId, scope, token) {
 			let projectId: string;
 			if ("projectId" in scope) projectId = scope.projectId;
 			else {
@@ -442,14 +473,27 @@ export function createAudience(
 				if (!row || row.workspaceId !== workspaceId) return null;
 				projectId = row.projectId;
 			}
-			const entry = await get(userId, workspaceId);
+			const entry = await get(userId, workspaceId, token);
 			return entry.readable.has(projectId)
 				? { scope, workspaceId, projectId }
 				: null;
 		},
-		async stillAllowed(userId, workspaceId, sessionId) {
-			if (!(await sessionValid(ctx, sessionId, userId))) return false;
-			const actor = { kind: "user", userId, via: "web" } as const;
+		async stillAllowed(userId, workspaceId, sessionId, token) {
+			if (token) {
+				// A token connection has no session: the token itself must still be live.
+				if (token.workspaceId !== workspaceId) return false;
+				if (!(await tokenStillValid(ctx, token.id, userId))) return false;
+			} else if (
+				sessionId === null ||
+				!(await sessionValid(ctx, sessionId, userId))
+			)
+				return false;
+			const actor: Actor = {
+				kind: "user",
+				userId,
+				via: token ? "api" : "web",
+				...(token ? { token } : {}),
+			};
 			if (
 				!(await can(ctx, actor, "workspace.read", {
 					type: "workspace",

@@ -1,0 +1,81 @@
+import { and, eq } from "drizzle-orm";
+import type { Ctx } from "../ctx";
+import { apiTokens, memberships, oauthClients, users } from "../db/schema";
+import type { DbOrTx } from "../db/types";
+
+/** A token row with what decides whether it still opens a door. */
+export interface TokenRecord {
+	token: typeof apiTokens.$inferSelect;
+	userDisabledAt: number | null;
+	/** `null` when the person is not (or no longer) in the token's workspace. */
+	role: string | null;
+	clientName: string | null;
+}
+
+/** One query: the token row, its person's state, their membership and the OAuth client name. */
+function recordQuery(db: DbOrTx) {
+	return db
+		.select({
+			token: apiTokens,
+			userDisabledAt: users.disabledAt,
+			role: memberships.role,
+			clientName: oauthClients.name,
+		})
+		.from(apiTokens)
+		.innerJoin(users, eq(users.id, apiTokens.userId))
+		.leftJoin(
+			memberships,
+			and(
+				eq(memberships.workspaceId, apiTokens.workspaceId),
+				eq(memberships.userId, apiTokens.userId),
+			),
+		)
+		.leftJoin(oauthClients, eq(oauthClients.id, apiTokens.clientId));
+}
+
+export async function loadTokenByPrefix(
+	db: DbOrTx,
+	prefix: string,
+): Promise<TokenRecord | null> {
+	const [row] = await recordQuery(db)
+		.where(eq(apiTokens.prefix, prefix))
+		.limit(1);
+	return row ?? null;
+}
+
+export async function loadTokenById(
+	db: DbOrTx,
+	id: string,
+): Promise<TokenRecord | null> {
+	const [row] = await recordQuery(db).where(eq(apiTokens.id, id)).limit(1);
+	return row ?? null;
+}
+
+/** Not revoked, not expired at `now`, person enabled and still in the workspace. */
+export function isLive(record: TokenRecord, now: number): boolean {
+	const { token } = record;
+	return (
+		token.revokedAt === null &&
+		(token.expiresAt === null || token.expiresAt > now) &&
+		record.userDisabledAt === null &&
+		record.role !== null
+	);
+}
+
+/**
+ * Fresh and uncached: whether the token still opens the door right now. Open
+ * connections (MCP, live channel) ask this again from time to time; pass
+ * `userId` to also require that the token belongs to that person.
+ */
+export async function tokenStillValid(
+	ctx: Ctx,
+	tokenId: string,
+	userId?: string,
+): Promise<boolean> {
+	const record = await loadTokenById(ctx.db, tokenId);
+	return (
+		record !== null &&
+		(userId === undefined || record.token.userId === userId) &&
+		isLive(record, ctx.now())
+	);
+}

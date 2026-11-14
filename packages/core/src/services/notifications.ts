@@ -94,8 +94,10 @@ async function unreadOf(
 	db: DbOrTx,
 	userId: string,
 	workspaceId: string,
+	/** Whose reading rights count: the person's own unless a token narrows them. */
+	reader: Actor = asUser(userId),
 ): Promise<number> {
-	const ids = await readableProjectIds(ctx, asUser(userId), workspaceId, db);
+	const ids = await readableProjectIds(ctx, reader, workspaceId, db);
 	return countUnreadIn(db, userId, workspaceId, ids);
 }
 
@@ -485,7 +487,7 @@ export async function unreadCount(
 	workspace: string,
 ): Promise<number> {
 	const { ws, me } = await loadScope(ctx, actor, workspace, ctx.db);
-	return unreadOf(ctx, ctx.db, me.id, ws.id);
+	return unreadOf(ctx, ctx.db, me.id, ws.id, actor);
 }
 
 /** The union fails without a field (`{}`): it is `ids` that is missing (or `all`). */
@@ -524,9 +526,16 @@ export async function markNotifications(
 					"ids" in data ? inArray(notifications.id, data.ids) : undefined,
 				),
 			);
+		// The live count goes to the person's own screens: all they can read.
 		const unread = await unreadOf(ctx, tx, me.id, ws.id);
 		announce(tx, { type: "notification", workspaceId: ws.id, unread }, me.id);
-		return { unread };
+		// A token is told only about what it can read.
+		return {
+			unread:
+				actor.kind === "user" && actor.token
+					? await unreadOf(ctx, tx, me.id, ws.id, actor)
+					: unread,
+		};
 	});
 }
 

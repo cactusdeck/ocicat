@@ -39,6 +39,28 @@ export function actorVia(actor: Actor): ActorVia {
 	return actor.kind === "user" ? actor.via : "system";
 }
 
+/** Token, client and agent session of an actor, as the history columns store them. */
+export function eventOrigin(actor: Actor): {
+	tokenId: string | null;
+	tokenName: string | null;
+	clientName: string | null;
+	agentSessionId: string | null;
+} {
+	if (actor.kind !== "user")
+		return {
+			tokenId: null,
+			tokenName: null,
+			clientName: null,
+			agentSessionId: null,
+		};
+	return {
+		tokenId: actor.token?.id ?? null,
+		tokenName: actor.token?.name ?? null,
+		clientName: actor.token?.clientName ?? null,
+		agentSessionId: actor.agentSessionId ?? null,
+	};
+}
+
 const CHUNK = 500;
 
 // Ids that sort in write order: rows written in the same millisecond (one
@@ -67,12 +89,14 @@ export async function recordTaskEvents(
 	const now = ctx.now();
 	const actorId = actor.kind === "user" ? actor.userId : null;
 	const via = actorVia(actor);
+	const origin = eventOrigin(actor);
 	const rows = entries.flatMap((entry) =>
 		entry.events.map((e) => ({
 			id: newOrderedId(ctx),
 			taskId: entry.taskId,
 			actorId,
 			via,
+			...origin,
 			kind: e.kind,
 			data: JSON.stringify(e.data),
 			createdAt: now,
@@ -119,6 +143,8 @@ export function toTaskEventDTO(
 		actorId: row.actorId,
 		via: row.via as ActorVia,
 		clientName: row.clientName,
+		tokenName: row.tokenName,
+		agentSessionId: row.agentSessionId,
 		kind: row.kind as TaskEventKind,
 		data: parseData(row.data),
 		createdAt: row.createdAt,

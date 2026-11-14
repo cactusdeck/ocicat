@@ -31,6 +31,7 @@ import { can } from "../policy";
 import {
 	actorVia,
 	type EventInput,
+	eventOrigin,
 	labelRemovedEvent,
 	recordEvents,
 	statusEvent,
@@ -265,6 +266,22 @@ async function assertValidParent(db: DbOrTx, task: TaskRow, parentId: string) {
 	}
 }
 
+/** Whether a stored event came from the same token, client and agent session as `actor`. */
+function sameOrigin(
+	prev: Pick<
+		typeof taskEvents.$inferSelect,
+		"tokenId" | "clientName" | "agentSessionId"
+	>,
+	actor: Actor,
+): boolean {
+	const o = eventOrigin(actor);
+	return (
+		prev.tokenId === o.tokenId &&
+		prev.clientName === o.clientName &&
+		prev.agentSessionId === o.agentSessionId
+	);
+}
+
 /** Merges a description edit into the actor's latest description event while its window is open. */
 async function recordDescriptionEdit(
 	tx: DbOrTx,
@@ -287,6 +304,7 @@ async function recordDescriptionEdit(
 		prev &&
 		prev.actorId === actorId &&
 		prev.via === actorVia(actor) &&
+		sameOrigin(prev, actor) &&
 		now - prev.createdAt < DESCRIPTION_MERGE_WINDOW_MS
 	) {
 		let original: unknown;

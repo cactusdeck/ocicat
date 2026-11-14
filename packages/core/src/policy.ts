@@ -1,6 +1,6 @@
 import { PulsoError, unauthenticated } from "@cactusdeck/pulso-shared";
 import { and, eq } from "drizzle-orm";
-import type { Action, Actor, Ctx, Policy, Resource } from "./ctx";
+import type { Action, Actor, ActorToken, Ctx, Policy, Resource } from "./ctx";
 import {
 	memberships,
 	projectMembers,
@@ -38,6 +38,52 @@ const PROJECT_ACTIONS: readonly Action[] = [
 	"project.write",
 	"project.manage",
 ];
+
+/** The only actions a read token may perform. */
+const TOKEN_READ_ACTIONS: readonly Action[] = [
+	"workspace.read",
+	"member.read",
+	"team.read",
+	"project.read",
+];
+/** Member-level work a write token may add. Administration is never open to a token. */
+const TOKEN_WRITE_ACTIONS: readonly Action[] = [
+	"project.comment",
+	"project.write",
+	"project.create",
+	"label.manage",
+];
+
+const tokenOf = (actor: Actor): ActorToken | undefined =>
+	actor.kind === "user" ? actor.token : undefined;
+
+/**
+ * What the token itself allows, before any rule about the person. A token can
+ * only take rights away: it never makes `can` answer yes where the person
+ * could not. Tokens do not administer (project, workspace, members, teams) and
+ * never touch the instance.
+ */
+function tokenAllows(
+	token: ActorToken,
+	action: Action,
+	resource: Resource,
+): boolean {
+	if (resource.type === "instance") return false;
+	if (resource.workspaceId !== token.workspaceId) return false;
+	const read = TOKEN_READ_ACTIONS.includes(action);
+	if (
+		!read &&
+		!(token.scope === "write" && TOKEN_WRITE_ACTIONS.includes(action))
+	)
+		return false;
+	if (resource.type === "project")
+		return (
+			token.projectIds === null || token.projectIds.includes(resource.projectId)
+		);
+	// A token tied to some projects could not see a project it creates.
+	if (action === "project.create") return token.projectIds === null;
+	return true;
+}
 
 export const projectNotFound = () =>
 	new PulsoError("not_found", "No encontramos ese proyecto");
@@ -109,6 +155,8 @@ export interface AccessMemo {
 	readonly db: DbOrTx;
 	/** Whose facts these are: a user id, or null for the system actor. */
 	readonly userId: string | null;
+	/** The token the memo was made for (`null` = a cookie session or the system). */
+	readonly tokenId: string | null;
 	user(): Promise<{
 		isInstanceAdmin: boolean;
 		disabledAt: number | null;
@@ -138,6 +186,7 @@ export function createAccessMemo(
 		workspaceId,
 		db,
 		userId,
+		tokenId: tokenOf(actor)?.id ?? null,
 		user: once(async () => (userId ? loadUser(db, userId) : null)),
 		role: once(async () => (userId ? loadRole(db, workspaceId, userId) : null)),
 		visibility: once(async () => {
@@ -189,6 +238,7 @@ const usableMemo = (
 	memo &&
 	memo.db === db &&
 	memo.userId === (actor.kind === "user" ? actor.userId : null) &&
+	memo.tokenId === (tokenOf(actor)?.id ?? null) &&
 	resource.type !== "instance" &&
 	resource.workspaceId === memo.workspaceId
 		? memo
@@ -272,7 +322,8 @@ export const communityPolicy: Policy = communityWith();
 /**
  * Whether `actor` may perform `action` on `resource`. Runs `ctx.policies` in
  * order (each may answer or call `next()`), ending in `communityPolicy`.
- * Unknown or disabled users are denied before any extension policy runs.
+ * Unknown or disabled users are denied before any extension policy runs, and a
+ * token's own limits (scope, project list, workspace) come right after that.
  * `memo` (one service call, same `db`) only saves queries: it changes no answer,
  * and extension policies are still called for every resource.
  */
@@ -288,6 +339,9 @@ export async function can(
 	if (actor.kind === "user") {
 		const user = m ? await m.user() : await loadUser(db, actor.userId);
 		if (!user || user.disabledAt !== null) return false;
+		// The token's own limits come before every rule, extension ones included.
+		if (actor.token && !tokenAllows(actor.token, action, resource))
+			return false;
 	}
 
 	// Policies read through `ctx.db`; point it at `db` so a transaction is honoured.
@@ -316,6 +370,13 @@ export async function assertCan(
 	if (actor.kind === "user") {
 		const user = m ? await m.user() : await loadUser(db, actor.userId);
 		if (!user || user.disabledAt !== null) throw unauthenticated();
+		// Another workspace does not exist for a token, whoever the person is.
+		if (
+			actor.token &&
+			resource.type !== "instance" &&
+			resource.workspaceId !== actor.token.workspaceId
+		)
+			throw resource.type === "project" ? projectNotFound() : notFound();
 		if (resource.type !== "instance" && !user.isInstanceAdmin) {
 			const role = m
 				? await m.role()

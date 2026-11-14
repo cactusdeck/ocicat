@@ -162,13 +162,16 @@ export async function listMembers(
 		.innerJoin(teams, eq(teams.id, teamMembers.teamId))
 		.where(eq(teams.workspaceId, ws.id))
 		.orderBy(asc(teams.name), asc(teams.id));
-	return rows.map((r) =>
-		toMemberDTO(
+	// A token learns who is in the workspace, not their e-mail addresses.
+	const hideEmail = actor.kind === "user" && actor.token !== undefined;
+	return rows.map((r) => {
+		const dto = toMemberDTO(
 			r.user,
 			r.membership,
 			links.filter((l) => l.userId === r.user.id).map((l) => l.teamId),
-		),
-	);
+		);
+		return hideEmail ? { ...dto, user: { ...dto.user, email: null } } : dto;
+	});
 }
 
 export async function updateMember(

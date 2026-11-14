@@ -7,7 +7,7 @@ import {
 	UpdateWorkspaceInput as UpdateWorkspaceInputSchema,
 	type WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { memberships, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
@@ -103,6 +103,21 @@ export async function listWorkspaces(
 ): Promise<WorkspaceDTO[]> {
 	const user = await requireUser(ctx.db, actor);
 	const order = [asc(workspaces.name), asc(workspaces.id)] as const;
+	// A token belongs to one workspace: the others do not exist for it.
+	if (actor.kind === "user" && actor.token) {
+		const rows = await ctx.db
+			.select({ workspace: workspaces })
+			.from(memberships)
+			.innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
+			.where(
+				and(
+					eq(memberships.userId, user.id),
+					eq(memberships.workspaceId, actor.token.workspaceId),
+				),
+			)
+			.orderBy(...order);
+		return rows.map((r) => toWorkspaceDTO(r.workspace));
+	}
 	if (user.isInstanceAdmin) {
 		const rows = await ctx.db
 			.select()
