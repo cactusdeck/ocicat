@@ -161,6 +161,27 @@ describe("grouped and sortable task list", () => {
 		expect(screen.getByText("Mostrando 2 de 2")).toBeInTheDocument();
 	});
 
+	it("regrouping asks nothing about the new field until its own counts arrive", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: [task(1), task(2, { statusId: "p1-s2" })] },
+		});
+		await screen.findByText("Tarea 2");
+		const before = db.calls.length;
+		db.latency = 250;
+		await choose(user, "Persona asignada");
+		// While the new counts are in flight no section is drawn from the old ones.
+		await new Promise((r) => setTimeout(r, 100));
+		expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
+		expect(await headings()).toEqual(["Sin asignar 2"]);
+		await new Promise((r) => setTimeout(r, 300));
+		const after = db.calls
+			.slice(before)
+			.filter((c) => c.path.endsWith("/tasks/search"))
+			.map((c) => (c.body as SearchBody).within);
+		expect(after.filter((w) => w && w.field !== "assignee")).toEqual([]);
+		expect(after.filter((w) => w?.field === "assignee")).toHaveLength(1);
+	});
+
 	it("shows a task with two assignees in each section but counts it once", async () => {
 		await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: {

@@ -1,6 +1,7 @@
 import type {
 	ProjectDetailDTO,
 	TaskDetailDTO,
+	TaskFilter,
 	TaskSummaryDTO,
 	ViewConfig,
 } from "@cactusdeck/pulso-shared";
@@ -205,6 +206,45 @@ describe("useTaskSearch and useTaskCounts", () => {
 	});
 });
 
+describe("counts placeholder", () => {
+	it("keeps the old numbers for the same scope and grouping, never across them", async () => {
+		const db = installFakeApi({ tasks: [makeTask({ number: 1 })] });
+		const filtered: TaskFilter = {
+			conditions: [{ field: "priority", op: "is", values: ["high"] }],
+		};
+		const { result, rerender } = renderHook(
+			({ scope, filter, by }) => useTaskCounts(scope, filter, by),
+			{
+				wrapper,
+				initialProps: {
+					scope: projectScope,
+					filter: config.filter,
+					by: "status" as "status" | "assignee",
+				},
+			},
+		);
+		await waitFor(() => expect(result.current.data).toBeDefined());
+		db.latency = 200;
+		rerender({ scope: projectScope, filter: filtered, by: "status" });
+		expect(result.current.isPlaceholderData).toBe(true);
+		expect(result.current.data).toBeDefined();
+		await waitFor(() => expect(result.current.isPlaceholderData).toBe(false));
+		rerender({
+			scope: projectScope,
+			filter: filtered,
+			by: "assignee" as const,
+		});
+		expect(result.current.data).toBeUndefined();
+		await waitFor(() => expect(result.current.data).toBeDefined());
+		rerender({
+			scope: workspaceScope,
+			filter: filtered,
+			by: "assignee" as const,
+		});
+		expect(result.current.data).toBeUndefined();
+	});
+});
+
 /** Every mutation that changes tasks must leave cached searches and counts stale, at both scopes. */
 describe("task changes refresh searches and counts", () => {
 	const task = makeTask({ number: 1, statusId: "p1-s1" });
@@ -258,11 +298,34 @@ describe("task changes refresh searches and counts", () => {
 		);
 	});
 
-	it("moving a task", async () => {
-		await refreshed(
-			() => useMoveTask(),
-			(m) => m.mutateAsync({ id: "t1", statusId: "p1-s2", afterTaskId: null }),
+	it("moving a task leaves searches and counts to useBoardMove, which refreshes them once", async () => {
+		const db = installFakeApi({ tasks: [task] });
+		const { result } = renderHook(
+			() => ({
+				search: useTaskSearch(projectScope, config),
+				counts: useTaskCounts(projectScope, config.filter, "status"),
+				move: useMoveTask(),
+			}),
+			{ wrapper },
 		);
+		await waitFor(() => {
+			expect(result.current.search.data).toBeDefined();
+			expect(result.current.counts.data).toBeDefined();
+		});
+		const asked = () =>
+			db.calls.filter(
+				(c) =>
+					c.path.endsWith("/tasks/search") || c.path.endsWith("/tasks/counts"),
+			).length;
+		const before = asked();
+		await result.current.move.mutateAsync({
+			id: "t1",
+			statusId: "p1-s2",
+			afterTaskId: null,
+		});
+		await new Promise((r) => setTimeout(r, 300));
+		// The board's refresh after the optimistic picture is the only one (see board.test.tsx).
+		expect(asked()).toBe(before);
 	});
 
 	it("deleting and restoring a task", async () => {

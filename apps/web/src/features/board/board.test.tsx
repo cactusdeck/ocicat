@@ -1,7 +1,7 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	fireIntersection,
 	rootMarginOf,
@@ -438,6 +438,41 @@ describe("moving from the menu", () => {
 			expect(await headings()).toContain("Cancelado 1"),
 		);
 		expect(screen.queryByText("Tarea 1")).not.toBeInTheDocument();
+	});
+
+	it("reloads each open column and the counts once after a move, never twice", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: two() },
+		});
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		// Let the first load finish before counting.
+		await new Promise((r) => setTimeout(r, 300));
+		// A request cancelled in the browser still reached the server: count at fetch.
+		const real = globalThis.fetch;
+		const sent: string[] = [];
+		const spy = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async (input, init) => {
+				const url = String(input instanceof Request ? input.url : input);
+				if (/\/tasks\/(search|counts)$/.test(url.split("?")[0] ?? ""))
+					sent.push(
+						`${url.split("/").pop()} ${JSON.stringify(
+							(JSON.parse(String(init?.body ?? "{}")) as { within?: unknown })
+								.within ?? "",
+						)}`,
+					);
+				return real(input, init);
+			});
+		try {
+			await open(user, "PUL-1");
+			await choose(user, "En curso · Al principio");
+			await waitFor(() => expect(moves(db)).toHaveLength(1));
+			await new Promise((r) => setTimeout(r, 600));
+		} finally {
+			spy.mockRestore();
+		}
+		expect(sent.filter((s) => s.startsWith("counts"))).toHaveLength(1);
+		expect(new Set(sent).size).toBe(sent.length);
 	});
 
 	it("offers no Mover to guests, nor in an archived project", async () => {

@@ -7,7 +7,6 @@ import type {
 	ViewConfig,
 } from "@cactusdeck/pulso-shared";
 import {
-	keepPreviousData,
 	type QueryClient,
 	useInfiniteQuery,
 	useQuery,
@@ -62,6 +61,21 @@ export const searchKeys = {
 			{ filter, groupBy, today: todayLocal() },
 		] as const,
 };
+
+/** Counts of the same scope and grouping: a different filter may reuse the old numbers meanwhile. */
+function sameCountsShape(
+	key: readonly unknown[],
+	scope: KeyScope,
+	groupBy: Within["field"],
+) {
+	const mine = searchKeys.counts(scope, { conditions: [] }, groupBy);
+	const options = key[5] as { groupBy?: unknown } | undefined;
+	return (
+		key.length === mine.length &&
+		mine.slice(0, 5).every((part, i) => part === key[i]) &&
+		options?.groupBy === groupBy
+	);
+}
 
 /** Every search and every count is stale: a task changed (or was created, moved, removed). */
 export function invalidateTaskSearch(qc: QueryClient, projectId?: string) {
@@ -127,10 +141,14 @@ export function useTaskCounts(
 	groupBy: Within["field"],
 	opts: { enabled?: boolean } = {},
 ) {
-	return useQuery({
+	return useQuery<TaskCountsDTO>({
 		queryKey: searchKeys.counts(scope, filter, groupBy),
-		// The numbers stay on screen until the new ones arrive: no blank between two filters.
-		placeholderData: keepPreviousData,
+		// The numbers stay on screen until the new ones arrive: no blank between two filters. Only
+		// within the same scope and grouping: the old groups are not the new ones.
+		placeholderData: (previous, previousQuery) =>
+			previousQuery && sameCountsShape(previousQuery.queryKey, scope, groupBy)
+				? previous
+				: undefined,
 		enabled: opts.enabled !== false,
 		queryFn: async ({ signal }) => {
 			const body: Omit<CountTasksInput, "workspaceId"> = {

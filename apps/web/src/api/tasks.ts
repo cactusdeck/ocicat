@@ -281,8 +281,7 @@ export function useMoveTask() {
 			api<void>("POST", `/tasks/${id}/move`, body),
 		onSuccess: () => {
 			void invalidateTaskDetails(qc);
-			void qc.invalidateQueries({ queryKey: ["projects"] });
-			void invalidateTaskSearch(qc);
+			// Searches and counts are refreshed once, by `useBoardMove`, after the optimistic picture.
 			// The status totals live in the project details.
 			void qc.invalidateQueries({
 				queryKey: ["workspaces"],

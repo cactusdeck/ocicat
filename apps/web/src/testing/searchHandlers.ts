@@ -9,7 +9,7 @@ import {
 	STATUS_CATEGORIES,
 	type TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
-import { HttpResponse, http } from "msw";
+import { delay, HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 import type { TaskHandlerHelpers } from "./taskHandlers";
 
@@ -547,6 +547,7 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				if ("reply" in scope) return scope.reply;
 				const bad = h.failure("POST", `/workspaces/${params.ws}/tasks/counts`);
 				if (bad) return bad;
+				if (db.latency > 0) await delay(db.latency);
 				const tasks = matching(scope.projects, input.filter, input.today);
 				return HttpResponse.json({
 					total: tasks.length,
