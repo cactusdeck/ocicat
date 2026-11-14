@@ -32,10 +32,10 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
 	return (
 		<li
+			data-task-id={task.id}
 			{...rest}
 			ref={ref}
 			className={styles.card}
-			data-task-id={task.id}
 			data-pending={move?.pending || undefined}
 		>
 			<div className={styles.cardTop}>

@@ -31,6 +31,7 @@ import { getEventCoordinates } from "@dnd-kit/utilities";
 import {
 	createContext,
 	type ReactNode,
+	type SyntheticEvent,
 	useCallback,
 	useContext,
 	useEffect,
@@ -419,8 +420,14 @@ export function BoardDnd({
 			<Dnd.Provider value={state}>{children}</Dnd.Provider>
 			<DragOverlay dropAnimation={null}>
 				{active ? (
-					<ul className={styles.overlay}>
-						<TaskCard task={active} lookups={lookups} data-overlay="" />
+					// A picture of the card, not a second task: hidden from readers, nothing focusable.
+					<ul className={styles.overlay} aria-hidden="true" inert>
+						<TaskCard
+							task={active}
+							lookups={lookups}
+							data-overlay={active.id}
+							data-task-id={undefined}
+						/>
 					</ul>
 				) : null}
 			</DragOverlay>
@@ -538,6 +545,17 @@ function SortableCard({
 	});
 	// The card is a list item with a hint, not a button inside the list.
 	const { role: _role, "aria-pressed": _pressed, ...aria } = attributes;
+	// The "Mover" menu is drawn in a portal, but React events still reach the card through it:
+	// only what happens inside the card itself may lift it.
+	const own = Object.fromEntries(
+		Object.entries(listeners ?? {}).map(([name, handler]) => [
+			name,
+			(event: SyntheticEvent<HTMLElement>) => {
+				if (event.currentTarget.contains(event.target as Node))
+					(handler as (e: SyntheticEvent) => void)(event);
+			},
+		]),
+	);
 	return (
 		<TaskCard
 			task={task}
@@ -545,7 +563,7 @@ function SortableCard({
 			move={move}
 			ref={setNodeRef}
 			{...aria}
-			{...listeners}
+			{...own}
 			data-dragging={isDragging || undefined}
 			// The title link would start the browser's own link drag, which takes the pointer away.
 			onDragStart={(event) => event.preventDefault()}

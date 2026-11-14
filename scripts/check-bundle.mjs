@@ -1,6 +1,6 @@
 // Fails when the JavaScript the web app loads at startup exceeds 250 KB gzip, or contains code
 // that must only load with its own screen (see LAZY_ONLY). Usage: check-bundle.mjs [dist-dir]
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -75,9 +75,23 @@ for (const src of js) {
 		if (lib.markers.some((m) => code.includes(m)))
 			leaks.push(`${lib.name} is in ${src}`);
 }
+// Positive control: the markers must exist in some chunk of the build (the lazy one), or the leak
+// check above could pass for ever after a library upgrade renames them.
+const allChunks = readdirSync(join(dist, "assets")).filter((f) =>
+	f.endsWith(".js"),
+);
+for (const lib of LAZY_ONLY) {
+	const found = allChunks.some((f) => {
+		const code = readFileSync(join(dist, "assets", f), "utf8");
+		return lib.markers.some((m) => code.includes(m));
+	});
+	if (!found)
+		leaks.push(
+			`the markers of ${lib.name} are stale: no chunk of the build contains any of ${lib.markers.join(", ")}`,
+		);
+}
 if (leaks.length > 0) {
-	for (const leak of leaks)
-		console.error(`Initial JavaScript must not contain: ${leak}`);
+	for (const leak of leaks) console.error(`check-bundle: ${leak}`);
 	process.exit(1);
 }
 if (total > LIMIT) {

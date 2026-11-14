@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 
 /** A dist folder whose index.html loads `entry` and preloads the other initial chunks. */
-function makeDist(chunks) {
+function makeDist(chunks, { board = 'const x = "DndLiveRegion";' } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
 	mkdirSync(join(dir, "assets"));
 	const [entry, ...preloaded] = Object.keys(chunks);
@@ -22,10 +22,7 @@ function makeDist(chunks) {
 			.join("")}`,
 	);
 	// A lazy chunk that index.html does not mention.
-	writeFileSync(
-		join(dir, "assets", "BoardPage.js"),
-		'const x = "DndLiveRegion";',
-	);
+	writeFileSync(join(dir, "assets", "BoardPage.js"), board);
 	return dir;
 }
 
@@ -63,6 +60,21 @@ test("fails when a preloaded chunk carries it, even without the live-region mark
 		const r = run(dir);
 		assert.equal(r.status, 1);
 		assert.match(r.stderr, /\/assets\/vendor\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when no chunk of the build carries the markers any more (they went stale)", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{ board: "const x = 1;" },
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /@dnd-kit/);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

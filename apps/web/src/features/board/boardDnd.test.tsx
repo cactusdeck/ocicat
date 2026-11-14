@@ -251,7 +251,9 @@ function stubLayout() {
 		const copy =
 			el.closest("[data-overlay]") ?? el.querySelector("[data-overlay]");
 		if (copy) {
-			const id = copy.getAttribute("data-task-id");
+			const id =
+				copy.getAttribute("data-overlay") ||
+				copy.querySelector("[data-overlay]")?.getAttribute("data-overlay");
 			const original = document.querySelector(
 				`li[data-task-id="${id}"]:not([data-overlay])`,
 			);
@@ -610,6 +612,51 @@ describe("dragging with the mouse", () => {
 			timeout: 1500,
 		});
 		fireEvent.keyDown(document, { code: "Escape" });
+	});
+});
+
+describe("the Mover menu is not part of the card's drag", () => {
+	it("pressing and moving on a menu option, with the mouse or a finger, lifts nothing; choosing it still moves the card", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		await screen.findByText("Tarea 3");
+		await user.click(
+			await screen.findByRole("button", { name: "Mover PUL-1" }),
+		);
+		const option = await screen.findByRole("menuitem", {
+			name: "En curso · Al final",
+		});
+		fireEvent.mouseDown(option, { button: 0, clientX: 20, clientY: 60 });
+		fireEvent.mouseMove(document, { clientX: 40, clientY: 80 });
+		fireEvent.mouseUp(document, { clientX: 40, clientY: 80 });
+		const point = { clientX: 20, clientY: 60, identifier: 1, target: option };
+		const touch = { touches: [point], changedTouches: [point] };
+		fireEvent.touchStart(option, touch);
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		fireEvent.touchEnd(option, { touches: [], changedTouches: [point] });
+		expect(announced()).not.toMatch(/Levantaste/);
+		expect(document.querySelector("[data-overlay]")).toBeNull();
+		await user.click(option);
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({ statusId: DOING, atEnd: true }),
+		);
+	});
+
+	it("keeps the copy that follows the pointer out of the reading order: hidden, inert, not a second task", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		await screen.findByText("Tarea 3");
+		card.focus();
+		await user.keyboard(" ");
+		await waitFor(() => expect(announced()).toMatch(/Levantaste/));
+		const copy = document.querySelector("[data-overlay]") as HTMLElement;
+		expect(copy.closest("[aria-hidden='true']")).not.toBeNull();
+		expect(copy.closest("[inert]")).not.toBeNull();
+		expect(document.querySelectorAll('[data-task-id="t2"]')).toHaveLength(1);
+		await user.keyboard("{Escape}");
 	});
 });
 
