@@ -13,6 +13,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
 import { labelRemovedEvent, recordTaskEvents } from "./events";
+import { announce, announceFewTasks, groupEvent } from "./realtime";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
@@ -126,6 +127,7 @@ export async function createLabel(
 			createdAt: ctx.now(),
 		} satisfies typeof labels.$inferInsert;
 		await tx.insert(labels).values(row);
+		announce(tx, groupEvent("labels", ws.id, null, actor, ctx));
 		return toLabelDTO(row);
 	});
 }
@@ -145,6 +147,7 @@ export async function updateLabel(
 		if (data.name !== undefined) changes.name = data.name;
 		if (data.color !== undefined) changes.color = data.color;
 		await tx.update(labels).set(changes).where(eq(labels.id, label.id));
+		announce(tx, groupEvent("labels", label.workspaceId, null, actor, ctx));
 		return toLabelDTO({ ...label, ...changes });
 	});
 }
@@ -172,5 +175,13 @@ export async function deleteLabel(
 			})),
 		);
 		await tx.delete(labels).where(eq(labels.id, label.id));
+		announce(tx, groupEvent("labels", label.workspaceId, null, actor, ctx));
+		await announceFewTasks(
+			tx,
+			ctx,
+			actor,
+			linked.map((t) => t.taskId),
+			"updated",
+		);
 	});
 }

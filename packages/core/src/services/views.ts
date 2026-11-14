@@ -12,9 +12,10 @@ import { and, count, eq, isNull, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { views } from "../db/schema";
 import { runTx } from "../db/tx";
-import type { DbOrTx } from "../db/types";
+import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, can, projectNotFound } from "../policy";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
+import { announce, groupEvent } from "./realtime";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -244,6 +245,25 @@ export async function listViews(
 		.map((r) => toViewDTO(r, actor, manage, project));
 }
 
+/**
+ * Shared views are the workspace's business; personal ones are announced only
+ * to their owner (never to the workspace, which would reveal they exist). A
+ * view that changes sharing was visible on both sides, so it goes both ways.
+ */
+function announceView(
+	tx: Tx,
+	ctx: Ctx,
+	actor: Actor,
+	row: Pick<ViewRow, "workspaceId" | "projectId" | "ownerId">,
+	wasShared: boolean,
+	isShared: boolean,
+) {
+	const event = groupEvent("views", row.workspaceId, row.projectId, actor, ctx);
+	if (wasShared || isShared) announce(tx, event);
+	if ((!wasShared || !isShared) && row.ownerId !== null)
+		announce(tx, event, row.ownerId);
+}
+
 export async function createView(
 	ctx: Ctx,
 	actor: Actor,
@@ -272,6 +292,7 @@ export async function createView(
 			updatedAt: now,
 		};
 		await tx.insert(views).values(row);
+		announceView(tx, ctx, actor, row, row.shared, row.shared);
 		return toViewDTO(row, actor, true, project);
 	});
 }
@@ -323,6 +344,7 @@ export async function updateView(
 				updatedAt: next.updatedAt,
 			})
 			.where(eq(views.id, id));
+		announceView(tx, ctx, actor, row, row.shared, next.shared);
 		return toViewDTO(next, actor, manage, project);
 	});
 }
@@ -341,5 +363,6 @@ export async function deleteView(
 		)
 			throw forbidden();
 		await tx.delete(views).where(eq(views.id, id));
+		announceView(tx, ctx, actor, row, row.shared, row.shared);
 	});
 }

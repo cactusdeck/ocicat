@@ -1,9 +1,9 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { LiveEvent, ViewConfig } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { projects, type tasks, users } from "../db/schema";
-import { seedTask } from "../testing/fixtures";
+import { projects, taskLabels, type tasks, users } from "../db/schema";
+import { seedLabel, seedTask } from "../testing/fixtures";
 import { as, setupTasks } from "../testing/taskFixtures";
 import { addAttachment, deleteAttachment } from "./attachments";
 import {
@@ -12,7 +12,20 @@ import {
 	setReaction,
 	updateComment,
 } from "./comments";
+import { createLabel, deleteLabel, updateLabel } from "./labels";
+import {
+	createProject,
+	setProjectAccess,
+	setProjectArchived,
+	updateProject,
+} from "./projects";
 import { addRelation, removeRelation } from "./relations";
+import {
+	createStatus,
+	deleteStatus,
+	moveStatus,
+	updateStatus,
+} from "./statuses";
 import {
 	createTask,
 	deleteTask,
@@ -20,6 +33,7 @@ import {
 	restoreTask,
 	updateTask,
 } from "./tasks";
+import { createView, deleteView, updateView } from "./views";
 
 // Every piece of content in the fixtures carries this word; no event may.
 const SECRET = "Quokka";
@@ -342,5 +356,196 @@ describe("every writing service announces what changed", () => {
 			updateTask(w.ctx, w.actor, t.id, { statusId: "nope" }),
 		).rejects.toThrow();
 		expect(events(w)).toEqual([]);
+	});
+});
+
+const viewConfig: ViewConfig = {
+	layout: "list",
+	filter: { conditions: [] },
+	sort: { field: "rank", dir: "asc" },
+	groupBy: "none",
+};
+
+const only = (w: World, expected: Record<string, unknown>[]) =>
+	expect(w.ctx.published).toEqual(
+		expected.map((e) =>
+			typeof e.event === "object"
+				? e
+				: {
+						event: expect.objectContaining({
+							workspaceId: w.ws.id,
+							actorId: w.ana.id,
+							...e,
+						}),
+					},
+		),
+	);
+
+describe("statuses, labels, projects and views announce what changed", () => {
+	it("createStatus, updateStatus and moveStatus announce project statuses", async () => {
+		const w = await world();
+		const st = await createStatus(w.ctx, w.actor, w.project.id, {
+			name: `${SECRET} status`,
+			category: "started",
+			color: "blue",
+		});
+		await updateStatus(w.ctx, w.actor, st.id, { name: `${SECRET} two` });
+		await moveStatus(w.ctx, w.actor, st.id, { afterStatusId: null });
+		const e = { type: "project", op: "statuses", projectId: w.project.id };
+		only(w, [e, e, e]);
+		noLeak(w);
+	});
+
+	it("deleteStatus announces the project and the few tasks it moved", async () => {
+		const w = await world();
+		const extra = await createStatus(w.ctx, w.actor, w.project.id, {
+			name: `${SECRET} extra`,
+			category: "started",
+			color: "blue",
+		});
+		const a = await w.seed({ statusId: extra.id });
+		const b = await w.seed({ statusId: extra.id });
+		const gone = await w.seed({ statusId: extra.id, deletedAt: 5 });
+		w.ctx.published.splice(0);
+		await deleteStatus(w.ctx, w.actor, extra.id, {
+			replacementStatusId: w.todo,
+		});
+		only(w, [
+			{ type: "project", op: "statuses", projectId: w.project.id },
+			{ type: "task", op: "moved", taskId: a.id, ref: "PUL-1" },
+			{ type: "task", op: "moved", taskId: b.id, ref: "PUL-2" },
+		]);
+		expect(JSON.stringify(w.ctx.published)).not.toContain(gone.id);
+	});
+
+	it("deleteStatus over 20 tasks announces ONE project event, not 100 task events", async () => {
+		const w = await world();
+		const extra = await createStatus(w.ctx, w.actor, w.project.id, {
+			name: `${SECRET} extra`,
+			category: "started",
+			color: "blue",
+		});
+		for (let i = 0; i < 100; i++) await w.seed({ statusId: extra.id });
+		w.ctx.published.splice(0);
+		await deleteStatus(w.ctx, w.actor, extra.id, {
+			replacementStatusId: w.todo,
+		});
+		only(w, [{ type: "project", op: "statuses", projectId: w.project.id }]);
+	});
+
+	it("createLabel and updateLabel announce labels for the workspace", async () => {
+		const w = await world();
+		const l = await createLabel(w.ctx, w.actor, w.ws.id, {
+			name: `${SECRET} label`,
+			color: "red",
+		});
+		await updateLabel(w.ctx, w.actor, l.id, { color: "blue" });
+		const e = { type: "labels", projectId: null };
+		only(w, [e, e]);
+		noLeak(w);
+	});
+
+	it("deleteLabel announces labels and the few tasks that had it", async () => {
+		const w = await world();
+		const l = await seedLabel(w.ctx, { workspaceId: w.ws.id });
+		const a = await w.seed();
+		const b = await w.seed();
+		await w.ctx.db.insert(taskLabels).values([
+			{ taskId: a.id, labelId: l.id },
+			{ taskId: b.id, labelId: l.id },
+		]);
+		await deleteLabel(w.ctx, w.actor, l.id);
+		only(w, [
+			{ type: "labels", projectId: null },
+			{ type: "task", op: "updated", taskId: a.id, ref: "PUL-1" },
+			{ type: "task", op: "updated", taskId: b.id, ref: "PUL-2" },
+		]);
+	});
+
+	it("deleteLabel over 20 tasks announces ONE labels event", async () => {
+		const w = await world();
+		const l = await seedLabel(w.ctx, { workspaceId: w.ws.id });
+		for (let i = 0; i < 100; i++) {
+			const t = await w.seed();
+			await w.ctx.db.insert(taskLabels).values({ taskId: t.id, labelId: l.id });
+		}
+		await deleteLabel(w.ctx, w.actor, l.id);
+		only(w, [{ type: "labels", projectId: null }]);
+	});
+
+	it("project create, update, archive, unarchive and access", async () => {
+		const w = await world();
+		const p = await createProject(w.ctx, w.actor, w.ws.id, {
+			name: `${SECRET} Other`,
+		});
+		await updateProject(w.ctx, w.actor, p.id, { name: `${SECRET} Renamed` });
+		await setProjectAccess(w.ctx, w.actor, p.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [w.ana.id],
+		});
+		await setProjectArchived(w.ctx, w.actor, p.id, true);
+		await setProjectArchived(w.ctx, w.actor, p.id, true); // no change
+		await setProjectArchived(w.ctx, w.actor, p.id, false);
+		const at = (op: string) => ({ type: "project", op, projectId: p.id });
+		only(w, [
+			at("created"),
+			at("updated"),
+			at("access"),
+			at("archived"),
+			at("unarchived"),
+		]);
+		noLeak(w);
+	});
+
+	it("a shared view is announced to the workspace, a personal one only to its owner", async () => {
+		const w = await world();
+		const shared = await createView(w.ctx, w.actor, {
+			workspaceId: w.ws.id,
+			projectId: w.project.id,
+			name: `${SECRET} shared`,
+			shared: true,
+			config: viewConfig,
+		});
+		const personal = await createView(w.ctx, w.actor, {
+			workspaceId: w.ws.id,
+			projectId: null,
+			name: `${SECRET} mine`,
+			shared: false,
+			config: viewConfig,
+		});
+		await updateView(w.ctx, w.actor, personal.id, { name: `${SECRET} mine 2` });
+		await deleteView(w.ctx, w.actor, shared.id);
+		const items = w.ctx.published;
+		expect(items.map((i) => [i.event.type, i.to])).toEqual([
+			["views", undefined],
+			["views", w.ana.id],
+			["views", w.ana.id],
+			["views", undefined],
+		]);
+		expect(
+			items.map((i) => (i.event as { projectId?: string }).projectId),
+		).toEqual([w.project.id, null, null, w.project.id]);
+		noLeak(w);
+	});
+
+	it("sharing a personal view tells the owner and the workspace; unsharing too", async () => {
+		const w = await world();
+		const v = await createView(w.ctx, w.actor, {
+			workspaceId: w.ws.id,
+			projectId: null,
+			name: `${SECRET} v`,
+			shared: false,
+			config: viewConfig,
+		});
+		w.ctx.published.splice(0);
+		await updateView(w.ctx, w.actor, v.id, { shared: true });
+		await updateView(w.ctx, w.actor, v.id, { shared: false });
+		expect(w.ctx.published.map((i) => i.to)).toEqual([
+			undefined,
+			w.ana.id,
+			undefined,
+			w.ana.id,
+		]);
 	});
 });

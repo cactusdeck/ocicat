@@ -14,6 +14,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
 import { toWorkspaceDTO } from "./mappers";
+import { announce, groupEvent } from "./realtime";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 
@@ -150,6 +151,7 @@ export async function updateWorkspace(
 		}
 		if (Object.keys(changes).length === 0) return toWorkspaceDTO(ws);
 		await tx.update(workspaces).set(changes).where(eq(workspaces.id, ws.id));
+		announce(tx, groupEvent("members", ws.id, null, actor, ctx));
 		return toWorkspaceDTO({ ...ws, ...changes });
 	});
 }

@@ -18,6 +18,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { recordTaskEvents, statusEvent } from "./events";
 import { loadProjectFor, loadStatusDTOs } from "./projects";
+import { announce, announceFewTasks, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
 
 type StatusRow = typeof statuses.$inferSelect;
@@ -187,6 +188,7 @@ export async function createStatus(
 			createdAt: ctx.now(),
 		} satisfies typeof statuses.$inferInsert;
 		await tx.insert(statuses).values(row);
+		announce(tx, projectEvent("statuses", project, actor, ctx));
 		return {
 			id: row.id,
 			projectId: row.projectId,
@@ -227,6 +229,8 @@ export async function updateStatus(
 			await tx.update(statuses).set(changes).where(eq(statuses.id, status.id));
 		if (recategorized && data.category !== undefined)
 			await syncCompletedAt(tx, status.id, data.category, ctx.now());
+		if (Object.keys(changes).length > 0)
+			announce(tx, projectEvent("statuses", project, actor, ctx));
 		return dtoOf(tx, project.id, status.id);
 	});
 }
@@ -271,6 +275,7 @@ export async function moveStatus(
 			.update(statuses)
 			.set({ position: generateKeyBetween(before, after) })
 			.where(eq(statuses.id, status.id));
+		announce(tx, projectEvent("statuses", project, actor, ctx));
 		return dtoOf(tx, project.id, status.id);
 	});
 }
@@ -315,7 +320,7 @@ export async function deleteStatus(
 		// covers them) and every one gets a history entry, so a restored task
 		// explains why it sits in another status.
 		const moved = await tx
-			.select({ id: tasks.id })
+			.select({ id: tasks.id, deletedAt: tasks.deletedAt })
 			.from(tasks)
 			.where(eq(tasks.statusId, status.id));
 		await tx
@@ -338,5 +343,13 @@ export async function deleteStatus(
 			})),
 		);
 		await tx.delete(statuses).where(eq(statuses.id, status.id));
+		announce(tx, projectEvent("statuses", project, actor, ctx));
+		await announceFewTasks(
+			tx,
+			ctx,
+			actor,
+			moved.filter((t) => t.deletedAt === null).map((t) => t.id),
+			"moved",
+		);
 	});
 }

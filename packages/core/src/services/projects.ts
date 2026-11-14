@@ -33,6 +33,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, can, createAccessMemo, projectNotFound } from "../policy";
 import { toProjectDTO } from "./mappers";
+import { announce, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
@@ -355,6 +356,7 @@ export async function createProject(
 				createdAt: now,
 			})),
 		);
+		announce(tx, projectEvent("created", row, actor, ctx));
 		return {
 			...toProjectDTO(row),
 			statuses: await loadStatusDTOs(tx, row.id),
@@ -481,8 +483,10 @@ export async function updateProject(
 			}
 			changes.key = data.key;
 		}
-		if (Object.keys(changes).length > 0)
+		if (Object.keys(changes).length > 0) {
 			await tx.update(projects).set(changes).where(eq(projects.id, project.id));
+			announce(tx, projectEvent("updated", project, actor, ctx));
+		}
 		return toProjectDTO({ ...project, ...changes });
 	});
 }
@@ -509,6 +513,10 @@ export async function setProjectArchived(
 			.update(projects)
 			.set({ archivedAt })
 			.where(eq(projects.id, project.id));
+		announce(
+			tx,
+			projectEvent(archived ? "archived" : "unarchived", project, actor, ctx),
+		);
 		return toProjectDTO({ ...project, archivedAt });
 	});
 }
@@ -599,6 +607,7 @@ export async function setProjectAccess(
 			.set({ visibility: data.visibility })
 			.where(eq(projects.id, project.id));
 		await replaceAccess(tx, project.id, access, ctx.now());
+		announce(tx, projectEvent("access", project, actor, ctx));
 		return accessOf(tx, { ...project, visibility: data.visibility });
 	});
 }

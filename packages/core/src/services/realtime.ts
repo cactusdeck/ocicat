@@ -95,30 +95,11 @@ export function groupEvent(
 	};
 }
 
-/** Above this many touched tasks, announce one project-level event instead of one per task. */
-export const BULK_TASK_EVENT_LIMIT = 20;
-
 /**
- * One `task` event per touched task, or, past the limit, a single project
- * event with `bulkOp` (`statuses`/`updated`) so the hub and clients are not flooded.
+ * Above this many touched tasks an operation announces only its project-level
+ * (or workspace-level) event, never one `task` event per task.
  */
-export function announceTasks(
-	tx: Tx,
-	ctx: Pick<Ctx, "now">,
-	actor: Actor,
-	project: Pick<ProjectRow, "id" | "workspaceId" | "key">,
-	op: TaskOp,
-	touched: Pick<TaskRow, "id" | "number">[],
-	bulkOp: ProjectOp,
-): void {
-	if (touched.length === 0) return;
-	if (touched.length > BULK_TASK_EVENT_LIMIT) {
-		announce(tx, projectEvent(bulkOp, project, actor, ctx));
-		return;
-	}
-	for (const task of touched)
-		announce(tx, taskEvent(op, task, project, actor, ctx));
-}
+export const BULK_TASK_EVENT_LIMIT = 20;
 
 /**
  * Announces `op` for live tasks by id, in the order given, each with its own
@@ -146,4 +127,20 @@ export async function announceTaskIds(
 		if (row && row.task.deletedAt === null)
 			announce(tx, taskEvent(op, row.task, row.project, actor, ctx));
 	}
+}
+
+/**
+ * For operations that touch many tasks: one `task` event per task while there
+ * are at most `BULK_TASK_EVENT_LIMIT`; past that, none (the caller has already
+ * announced the one project- or workspace-level event that covers them).
+ */
+export async function announceFewTasks(
+	tx: Tx,
+	ctx: Pick<Ctx, "now">,
+	actor: Actor,
+	taskIds: string[],
+	op: TaskOp,
+): Promise<void> {
+	if (taskIds.length > BULK_TASK_EVENT_LIMIT) return;
+	await announceTaskIds(tx, ctx, actor, taskIds, op);
 }
