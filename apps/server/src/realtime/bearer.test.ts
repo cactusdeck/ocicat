@@ -1,0 +1,185 @@
+import { apiTokens } from "@cactusdeck/pulso-core";
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { mintToken } from "../testing/bearer";
+import {
+	bootRealtime,
+	flipTask,
+	openTask,
+	TestSocket,
+	waitUntil,
+} from "../testing/realtime";
+
+async function refused(
+	url: string,
+	opts: { cookie?: string; bearer?: string; origin?: string | null },
+): Promise<number> {
+	try {
+		await TestSocket.open(url, opts);
+	} catch (err) {
+		return (err as { status: number }).status;
+	}
+	throw new Error("the upgrade was accepted");
+}
+
+async function connectToken(
+	r: Awaited<ReturnType<typeof bootRealtime>>,
+	token: string,
+	opts: { watch?: boolean } = {},
+) {
+	const s = await TestSocket.open(r.wsUrl, { bearer: token, origin: null });
+	await s.hello();
+	if (opts.watch === false) return s;
+	s.send({ kind: "watch", workspaceId: r.ws.id });
+	await s.next((m) => m.kind === "watching");
+	return s;
+}
+
+describe("live connection with a Bearer token", () => {
+	it("opens without Origin or cookie and receives the events its person may read", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const s = await connectToken(r, tok.token);
+		const task = await openTask(r);
+		await flipTask(r, r.open.id, task.id);
+		await waitUntil(() => s.eventsOf("task").length > 0);
+		expect(r.rt.hub.size()).toBe(1);
+	});
+
+	it("refuses 401 for an unknown, revoked or refresh token, and 400 with cookie + Bearer", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		expect(await refused(r.wsUrl, { bearer: "nope", origin: null })).toBe(401);
+		expect(
+			await refused(r.wsUrl, {
+				bearer: "pulso_ort_abcd1234_xxxxxxxxxxxxxxxx",
+				origin: null,
+			}),
+		).toBe(401);
+		expect(
+			await refused(r.wsUrl, {
+				bearer: tok.token,
+				cookie: r.cookieOf(r.ana),
+				origin: r.origin,
+			}),
+		).toBe(400);
+		await r.ana.delete(`/tokens/${tok.id}`);
+		expect(await refused(r.wsUrl, { bearer: tok.token, origin: null })).toBe(
+			401,
+		);
+		expect(r.rt.hub.size()).toBe(0);
+	});
+
+	it("a token limited to OPN gets no event of another project", async () => {
+		const r = await bootRealtime();
+		const web = await r.ana.post<{ id: string }>(
+			`/workspaces/${r.ws.id}/projects`,
+			{
+				name: "Web",
+				key: "WEB",
+			},
+		);
+		const tok = await mintToken(r.ana, r.ws.id, { projectIds: [r.open.id] });
+		const s = await connectToken(r, tok.token);
+		const full = await r.connect(r.ana);
+		const mine = await openTask(r);
+		const theirs = await r.ana.post<{ id: string }>("/tasks", {
+			projectId: web.body.id,
+			title: "Web",
+		});
+		await flipTask(r, r.open.id, mine.id);
+		await flipTask(r, web.body.id, theirs.body.id);
+		await r.flush(s, full);
+		const tasks = s.eventsOf("task");
+		expect(tasks.length).toBeGreaterThan(0);
+		expect(
+			tasks.every((e) => "projectId" in e && e.projectId === r.open.id),
+		).toBe(true);
+		expect(
+			full
+				.eventsOf("task")
+				.some((e) => "projectId" in e && e.projectId === web.body.id),
+		).toBe(true);
+	});
+
+	it("revoking the token says bye token and closes only that token's connections", async () => {
+		const r = await bootRealtime();
+		const a = await mintToken(r.ana, r.ws.id, { name: "A" });
+		const b = await mintToken(r.ana, r.ws.id, { name: "B" });
+		const sa = await connectToken(r, a.token);
+		const sb = await connectToken(r, b.token);
+		const cookie = await r.connect(r.ana);
+		expect(r.rt.hub.size()).toBe(3);
+		expect((await r.ana.delete(`/tokens/${a.id}`)).status).toBe(204);
+		await sa.next((m) => m.kind === "bye");
+		expect(sa.byes()).toEqual(["token"]);
+		expect((await sa.closed()).code).toBe(1000);
+		await r.flush(sb, cookie);
+		expect(sb.closeInfo).toBeNull();
+		expect(cookie.closeInfo).toBeNull();
+		expect(r.rt.hub.size()).toBe(2);
+	});
+
+	it("revalidation alone (every 60 s) closes a revoked token's connection", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const s = await connectToken(r, tok.token);
+		// the revocation happens without any event reaching the hub (as after a restart of the bus)
+		// revoked straight in the database: no live event announces it
+		await r.t.ctx.db
+			.update(apiTokens)
+			.set({ revokedAt: r.t.ctx.now() })
+			.where(eq(apiTokens.id, tok.id));
+		r.rt.hub.revalidate();
+		await s.closed();
+		expect(s.byes()).toEqual(["token"]);
+	});
+
+	it("deactivating the person, taking them out of the workspace or expiring the token closes it on revalidation", async () => {
+		const r = await bootRealtime();
+		const expiring = await mintToken(r.bea.client, r.ws.id, {
+			expiresInDays: 7,
+			name: "Caduca",
+		});
+		const s1 = await connectToken(r, expiring.token);
+		r.t.ctx.advance(8 * 24 * 60 * 60 * 1000);
+		r.rt.hub.revalidate();
+		await s1.closed();
+		expect(s1.byes()).toEqual(["token"]);
+
+		const r2 = await bootRealtime();
+		const t2 = await mintToken(r2.bea.client, r2.ws.id);
+		const s2 = await connectToken(r2, t2.token);
+		expect(
+			(await r2.ana.post(`/admin/users/${r2.bea.user.id}/disable`)).status,
+		).toBe(204);
+		await s2.closed();
+		expect(s2.byes()).toEqual(["token"]);
+
+		const r3 = await bootRealtime();
+		const t3 = await mintToken(r3.bea.client, r3.ws.id);
+		const s3 = await connectToken(r3, t3.token);
+		expect(
+			(await r3.ana.delete(`/workspaces/${r3.ws.id}/members/${r3.bea.user.id}`))
+				.status,
+		).toBe(204);
+		await s3.closed();
+		expect(s3.byes()).toEqual(["token"]);
+	});
+
+	it("watching a workspace the token does not belong to closes with bye access", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const s = await connectToken(r, tok.token, { watch: false });
+		s.send({ kind: "watch", workspaceId: "otro-espacio" });
+		await s.closed();
+		expect(s.byes()).toEqual(["access"]);
+	});
+
+	it("cookie connections still need the public Origin", async () => {
+		const r = await bootRealtime();
+		expect(
+			await refused(r.wsUrl, { cookie: r.cookieOf(r.ana), origin: null }),
+		).toBe(403);
+	});
+});

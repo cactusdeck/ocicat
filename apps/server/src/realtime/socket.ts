@@ -1,21 +1,23 @@
 import type { Server as HttpServer, IncomingMessage } from "node:http";
 import type { Http2SecureServer, Http2Server } from "node:http2";
 import type { Duplex } from "node:stream";
-import { type Ctx, resolveSession } from "@cactusdeck/pulso-core";
+import {
+	authenticateToken,
+	type Ctx,
+	resolveSession,
+} from "@cactusdeck/pulso-core";
 import { MAX_FRAME_BYTES } from "@cactusdeck/pulso-shared";
 import { parse as parseCookie } from "hono/utils/cookie";
 import { type RawData, WebSocketServer } from "ws";
 import type { Config } from "../config";
+import { bearerOf } from "../http/bearer";
 import { SESSION_COOKIE } from "../http/session";
 import { linkFor } from "./connection";
 import { createHub, type Hub, type HubOptions, type Identity } from "./hub";
 
 export const REALTIME_PATH = "/api/v1/realtime";
 
-/**
- * Who is behind an upgrade request, or null. Today: the session cookie. The
- * MCP plan adds `Authorization: Bearer` here and nowhere else.
- */
+/** Who is behind an upgrade request, or null: a Bearer token or the session cookie. */
 export type Authenticate = (req: IncomingMessage) => Promise<Identity | null>;
 
 export function cookieAuthenticator(ctx: Ctx): Authenticate {
@@ -31,6 +33,32 @@ export function cookieAuthenticator(ctx: Ctx): Authenticate {
 	};
 }
 
+/** The same checks as the REST API: a valid token is as good as it is there. Never logs the token. */
+export function bearerAuthenticator(ctx: Ctx): Authenticate {
+	return async (req) => {
+		const raw = bearerOf(req.headers.authorization);
+		if (raw === null) return null;
+		const found = await authenticateToken(ctx, raw, ctx.now(), { via: "api" });
+		if (found?.actor.kind !== "user" || !found.actor.token) return null;
+		return { userId: found.actor.userId, token: found.actor.token };
+	};
+}
+
+function sessionCookieOf(req: IncomingMessage): string | undefined {
+	const header = req.headers.cookie;
+	return header ? parseCookie(header)[SESSION_COOKIE] : undefined;
+}
+
+/** Bearer when the request carries one, else the cookie. */
+export function defaultAuthenticator(ctx: Ctx): Authenticate {
+	const byBearer = bearerAuthenticator(ctx);
+	const byCookie = cookieAuthenticator(ctx);
+	return (req) =>
+		bearerOf(req.headers.authorization) !== null
+			? byBearer(req)
+			: byCookie(req);
+}
+
 /**
  * Same rule as `originCheck` for state-changing requests (an upgrade is a GET,
  * so that middleware never sees it): an `Origin` must be the public URL; none
@@ -38,6 +66,8 @@ export function cookieAuthenticator(ctx: Ctx): Authenticate {
  * authenticate unless a later plan adds another credential).
  */
 export function originAllowed(req: IncomingMessage, config: Config): boolean {
+	// A Bearer connection has no cookie (the upgrade refuses the mix): nothing to forge.
+	if (bearerOf(req.headers.authorization) !== null) return true;
 	const origin = req.headers.origin;
 	if (origin === undefined) return req.headers.cookie === undefined;
 	return origin === config.publicUrl;
@@ -84,7 +114,7 @@ export function attachRealtime(args: {
 	const { server, ctx, config } = args;
 	const hub = createHub(ctx, args.hub);
 	ctx.bus = hub.bus;
-	const authenticate = args.authenticate ?? cookieAuthenticator(ctx);
+	const authenticate = args.authenticate ?? defaultAuthenticator(ctx);
 	const wss = new WebSocketServer({
 		noServer: true,
 		maxPayload: MAX_FRAME_BYTES,
@@ -101,6 +131,11 @@ export function attachRealtime(args: {
 		if (path !== REALTIME_PATH) return refuse(socket, 404, "Not Found");
 		if (req.method !== "GET") return refuse(socket, 405, "Method Not Allowed");
 		if (stopping) return refuse(socket, 503, "Service Unavailable");
+		if (
+			bearerOf(req.headers.authorization) !== null &&
+			sessionCookieOf(req) !== undefined
+		)
+			return refuse(socket, 400, "Bad Request");
 		if (!originAllowed(req, config)) return refuse(socket, 403, "Forbidden");
 		authenticate(req)
 			.then((identity) => {

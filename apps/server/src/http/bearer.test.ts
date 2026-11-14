@@ -1,0 +1,337 @@
+import { taskEvents } from "@cactusdeck/pulso-core";
+import type {
+	CreatedTokenDTO,
+	ProjectDetailDTO,
+	SearchTasksDTO,
+	TaskDetailDTO,
+	WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { bearer, mintToken } from "../testing/bearer";
+import { createClient } from "../testing/client";
+import { bootWork } from "../testing/work";
+import { bearerAllowed } from "./bearer";
+
+type ErrorBody = { error: { code: string; message: string } };
+
+async function setup() {
+	const w = await bootWork();
+	const anon = () =>
+		createClient(w.t.app, w.t.config.publicUrl, { origin: null });
+	const task = await w.ana.post<TaskDetailDTO>("/tasks", {
+		projectId: w.open.id,
+		title: "Abierta",
+	});
+	return { ...w, anon, task: task.body };
+}
+
+describe("Bearer authentication of the REST API", () => {
+	it("a write token reads and writes, with no cookie and no Origin", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const c = s.anon();
+		const got = await c.get<TaskDetailDTO>(
+			`/tasks/${s.task.id}`,
+			bearer(tok.token),
+		);
+		expect(got.status).toBe(200);
+		const patched = await c.patch<TaskDetailDTO>(
+			`/tasks/${s.task.id}`,
+			{ priority: "high" },
+			bearer(tok.token),
+		);
+		expect(patched.status).toBe(200);
+		expect(patched.body.priority).toBe("high");
+	});
+
+	it("a Bearer request ignores Origin (a foreign one included) and creates no cookie", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const c = createClient(s.t.app, s.t.config.publicUrl, {
+			origin: "https://elsewhere.example",
+		});
+		const res = await c.patch(
+			`/tasks/${s.task.id}`,
+			{ priority: "low" },
+			bearer(tok.token),
+		);
+		expect(res.status).toBe(200);
+		expect(res.res.headers.getSetCookie()).toEqual([]);
+	});
+
+	it("a read token reads but every write is 403", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id, { scope: "read" });
+		const c = s.anon();
+		expect((await c.get(`/tasks/${s.task.id}`, bearer(tok.token))).status).toBe(
+			200,
+		);
+		for (const [method, path, body] of [
+			["PATCH", `/tasks/${s.task.id}`, { title: "x" }],
+			["POST", "/tasks", { projectId: s.open.id, title: "y" }],
+			["DELETE", `/tasks/${s.task.id}`, undefined],
+			["POST", `/tasks/${s.task.id}/comments`, { body: "hola" }],
+		] as const) {
+			const res = await c.request<ErrorBody>(
+				method,
+				path,
+				body,
+				bearer(tok.token),
+			);
+			expect({ method, path, status: res.status }).toEqual({
+				method,
+				path,
+				status: 403,
+			});
+			expect(res.body.error.code).toBe("forbidden");
+		}
+	});
+
+	it("a token limited to OPN gets 404 on a task of another project and does not see it in search", async () => {
+		const s = await setup();
+		const web = await s.ana.post<ProjectDetailDTO>(
+			`/workspaces/${s.ws.id}/projects`,
+			{
+				name: "Web",
+				key: "WEB",
+			},
+		);
+		const other = await s.ana.post<TaskDetailDTO>("/tasks", {
+			projectId: web.body.id,
+			title: "Cosa de la web",
+		});
+		const tok = await mintToken(s.ana, s.ws.id, { projectIds: [s.open.id] });
+		const c = s.anon();
+		const direct = await c.get<ErrorBody>(
+			`/tasks/${other.body.id}`,
+			bearer(tok.token),
+		);
+		expect(direct.status).toBe(404);
+		expect(direct.text).not.toContain("Cosa de la web");
+		const write = await c.patch(
+			`/tasks/${other.body.id}`,
+			{ title: "z" },
+			bearer(tok.token),
+		);
+		expect(write.status).toBe(404);
+		const search = await c.post<SearchTasksDTO>(
+			`/workspaces/${s.ws.id}/tasks/search`,
+			{
+				filter: { conditions: [] },
+				sort: { field: "createdAt", dir: "asc" },
+				today: "2026-11-13",
+			},
+			bearer(tok.token),
+		);
+		expect(search.status).toBe(200);
+		expect(search.text).not.toContain("Cosa de la web");
+		expect(search.text).toContain("Abierta");
+		const mine = await c.get<WorkspaceDTO[]>("/workspaces", bearer(tok.token));
+		expect(mine.body.map((w) => w.id)).toEqual([s.ws.id]);
+	});
+
+	it("an unknown, malformed or revoked token is 401; revoking takes effect on the next request", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const c = s.anon();
+		expect((await c.get("/workspaces", bearer(tok.token))).status).toBe(200);
+		for (const bad of ["nope", "pulso_pat_abcd1234_wrong", `${tok.token}x`]) {
+			const res = await c.get<ErrorBody>("/workspaces", bearer(bad));
+			expect(res.status).toBe(401);
+			expect(res.text).not.toContain(bad);
+		}
+		const revoked = await s.ana.delete(`/tokens/${tok.id}`);
+		expect(revoked.status).toBe(204);
+		expect((await c.get("/workspaces", bearer(tok.token))).status).toBe(401);
+	});
+
+	it("a refresh token (ort) and a non-Bearer scheme do not authenticate", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const c = s.anon();
+		expect(
+			(await c.get("/workspaces", { authorization: `Basic ${tok.token}` }))
+				.status,
+		).toBe(401);
+		expect(
+			(
+				await c.get("/workspaces", {
+					authorization: "Bearer pulso_ort_abcd1234_xxxxxxxx",
+				})
+			).status,
+		).toBe(401);
+	});
+
+	it("cookie + Bearer is 400, before the Origin check", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const res = await s.ana.patch<ErrorBody>(
+			`/tasks/${s.task.id}`,
+			{ title: "x" },
+			{ ...bearer(tok.token), origin: "https://evil.example" },
+		);
+		expect(res.status).toBe(400);
+		expect(res.body.error.code).toBe("validation");
+		const get = await s.ana.get<ErrorBody>("/workspaces", bearer(tok.token));
+		expect(get.status).toBe(400);
+		expect(get.text).not.toContain(tok.token);
+	});
+
+	it("account, setup, admin and workspace-creation routes need the cookie: 403 with a token", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const c = s.anon();
+		const rows: [string, string, unknown?][] = [
+			["GET", "/auth/me"],
+			["PATCH", "/auth/me", { name: "Otro" }],
+			["POST", "/auth/password", { currentPassword: "a", newPassword: "b" }],
+			["POST", "/auth/logout"],
+			["POST", "/workspaces", { name: "Nuevo" }],
+			["PATCH", `/workspaces/${s.ws.id}`, { name: "Nuevo" }],
+			["GET", "/admin/users"],
+			["POST", `/admin/users/${s.bea.user.id}/disable`],
+			["POST", "/setup", { name: "x" }],
+			[
+				"POST",
+				`/workspaces/${s.ws.id}/invitations`,
+				{ email: "a@b.co", role: "member", teamIds: [] },
+			],
+			["POST", `/workspaces/${s.ws.id}/leave`],
+			["GET", `/workspaces/${s.ws.id}/tokens`],
+			[
+				"POST",
+				`/workspaces/${s.ws.id}/tokens`,
+				{ name: "otro", scope: "read", projectIds: null, expiresInDays: null },
+			],
+			["DELETE", `/tokens/${tok.id}`],
+			["GET", `/workspaces/${s.ws.id}/agents`],
+			[
+				"POST",
+				`/workspaces/${s.ws.id}/agents`,
+				{ workspaceId: s.ws.id, name: "Bot" },
+			],
+		];
+		for (const [method, path, body] of rows) {
+			const res = await c.request<ErrorBody>(
+				method,
+				path,
+				body,
+				bearer(tok.token),
+			);
+			expect({ method, path, status: res.status }).toEqual({
+				method,
+				path,
+				status: 403,
+			});
+			expect(res.body.error.code).toBe("forbidden");
+		}
+		// the token still works and the cookie routes still work for the cookie
+		expect((await s.ana.get("/auth/me")).status).toBe(200);
+		const count = await s.ana.get<unknown[]>(`/workspaces/${s.ws.id}/tokens`);
+		expect(count.body).toHaveLength(1);
+	});
+
+	it("the allow-list is explicit about what a token may reach", () => {
+		for (const [m, p] of [
+			["GET", "/workspaces"],
+			["GET", "/workspaces/x"],
+			["GET", "/workspaces/x/projects"],
+			["POST", "/tasks"],
+			["PATCH", "/tasks/abc"],
+			["POST", "/events/abc/undo"],
+			["POST", "/workspaces/x/agent-sessions/s/undo"],
+			["GET", "/workspaces/x/agent-sessions"],
+			["PATCH", "/projects/p/agent-instructions"],
+			["POST", "/workspaces/x/tasks/search"],
+			["GET", "/attachments/a/content"],
+		] as const)
+			expect(bearerAllowed(m, p), `${m} ${p}`).toBe(true);
+		for (const [m, p] of [
+			["GET", "/auth/me"],
+			["POST", "/workspaces"],
+			["PATCH", "/workspaces/x"],
+			["GET", "/admin/users"],
+			["POST", "/setup"],
+			["GET", "/workspaces/x/tokens"],
+			["DELETE", "/tokens/t"],
+			["POST", "/agents/a/tokens"],
+			["PATCH", "/agents/a"],
+			["GET", "/workspaces/x/invitations"],
+			["GET", "/instance"],
+			["GET", "/auth/oauth/google/start"],
+			["GET", "/projects/p/access"],
+			["PUT", "/projects/p/access"],
+		] as const)
+			expect(bearerAllowed(m, p), `${m} ${p}`).toBe(false);
+	});
+
+	it("the 601st request in a minute is 429 with Retry-After; another token is unaffected; the window resets", async () => {
+		const s = await setup();
+		const a = await mintToken(s.ana, s.ws.id, { name: "A" });
+		const b = await mintToken(s.ana, s.ws.id, { name: "B" });
+		const c = s.anon();
+		for (let i = 0; i < 600; i++) {
+			const res = await c.get("/workspaces", bearer(a.token));
+			if (res.status !== 200)
+				throw new Error(`request ${i + 1}: ${res.status}`);
+		}
+		const over = await c.get<ErrorBody>("/workspaces", bearer(a.token));
+		expect(over.status).toBe(429);
+		expect(over.body.error.code).toBe("rate_limited");
+		const retry = Number(over.res.headers.get("retry-after"));
+		expect(retry).toBeGreaterThan(0);
+		expect(retry).toBeLessThanOrEqual(60);
+		expect((await c.get("/workspaces", bearer(b.token))).status).toBe(200);
+		s.t.clock.now += 61_000;
+		expect((await c.get("/workspaces", bearer(a.token))).status).toBe(200);
+	});
+
+	it("Pulso-Session groups the changes of one agent run under its session id", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const c = s.anon();
+		const made = await c.post<TaskDetailDTO>(
+			"/tasks",
+			{ projectId: s.open.id, title: "De agente" },
+			bearer(tok.token, { "pulso-session": "run-1" }),
+		);
+		expect(made.status).toBe(201);
+		const rows = await s.t.ctx.db
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.taskId, made.body.id));
+		expect(rows.length).toBeGreaterThan(0);
+		expect(rows.every((r) => r.agentSessionId === `${tok.prefix}.run-1`)).toBe(
+			true,
+		);
+		expect(rows.every((r) => r.tokenId === tok.id && r.via === "api")).toBe(
+			true,
+		);
+		const bad = await c.get<ErrorBody>(
+			"/workspaces",
+			bearer(tok.token, { "pulso-session": "x y!" }),
+		);
+		expect(bad.status).toBe(422);
+	});
+
+	it("a token of a disabled person or of an agent that was disabled stops working", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.bea.client, s.ws.id);
+		const c = s.anon();
+		expect((await c.get("/workspaces", bearer(tok.token))).status).toBe(200);
+		const off = await s.ana.post(`/admin/users/${s.bea.user.id}/disable`);
+		expect(off.status).toBe(204);
+		expect((await c.get("/workspaces", bearer(tok.token))).status).toBe(401);
+	});
+
+	it("cookie sessions behave as before (a CreatedTokenDTO secret never shows up in a list)", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const list = await s.ana.get<CreatedTokenDTO[]>(
+			`/workspaces/${s.ws.id}/tokens`,
+		);
+		expect(list.status).toBe(200);
+		expect(list.text).not.toContain(tok.token);
+	});
+});

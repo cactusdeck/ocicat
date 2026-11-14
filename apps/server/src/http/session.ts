@@ -3,7 +3,8 @@ import { type UserDTO, unauthenticated } from "@cactusdeck/pulso-shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import type { Config } from "../config";
-import type { AppDeps } from "./app";
+import type { RouteDeps } from "./app";
+import { authenticateBearer } from "./bearer";
 
 export const SESSION_COOKIE = "pulso_session";
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -14,12 +15,27 @@ export type AppEnv = {
 		actor: Actor | null;
 		user: UserDTO | null;
 		sessionToken: string | null;
+		/** The raw `Authorization: Bearer` token, when the request carries one. */
+		bearer: string | null;
 	};
 };
 
-/** Resolves the `pulso_session` cookie into `c.var.actor` (or `null`). */
-export function sessionMiddleware({ ctx }: AppDeps): MiddlewareHandler<AppEnv> {
+/**
+ * Resolves who is calling into `c.var.actor` (or `null`): the Bearer token
+ * when there is one (`bearerGuard` already refused cookie + Bearer), else the
+ * `pulso_session` cookie.
+ */
+export function sessionMiddleware(
+	deps: Pick<RouteDeps, "ctx" | "limits">,
+): MiddlewareHandler<AppEnv> {
+	const { ctx } = deps;
 	return async (c, next) => {
+		const bearer = c.get("bearer");
+		if (bearer) {
+			await authenticateBearer(deps, c, bearer);
+			await next();
+			return;
+		}
 		const token = getCookie(c, SESSION_COOKIE) ?? null;
 		const resolved = token ? await resolveSession(ctx, token) : null;
 		c.set("actor", resolved?.actor ?? null);

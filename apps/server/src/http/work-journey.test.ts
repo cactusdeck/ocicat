@@ -1,6 +1,9 @@
 import {
 	ActivityPageDTO,
+	AgentDTO,
+	AgentSessionDTO,
 	CommentDTO,
+	CreatedTokenDTO,
 	NotificationPageDTO,
 	ProjectDetailDTO,
 	SearchTasksDTO,
@@ -11,6 +14,7 @@ import {
 	ViewDTO,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
+import { bearer } from "../testing/bearer";
 import { bootWork } from "../testing/work";
 
 type ErrorBody = {
@@ -358,5 +362,53 @@ describe("work journey", () => {
 		);
 		expect(marked.body.unread).toBe(1);
 		expect((await unread()).body.unread).toBe(1);
+	});
+
+	it("an admin makes an agent and its token; the agent works over Bearer; the run is listed and undone", async () => {
+		const { t, ana, ws, open } = await bootWork();
+		const agent = conforms(
+			AgentDTO,
+			(await ana.post(`/workspaces/${ws.id}/agents`, { name: "Ada" })).body,
+		);
+		const token = conforms(
+			CreatedTokenDTO,
+			(
+				await ana.post(`/agents/${agent.id}/tokens`, {
+					workspaceId: ws.id,
+					name: "Claude Code",
+					scope: "write",
+					projectIds: [open.id],
+					expiresInDays: 30,
+				})
+			).body,
+		);
+		const c = t.client({ origin: null });
+		const h = bearer(token.token, { "pulso-session": "corrida" });
+		const made = await c.post<{ id: string }>(
+			"/tasks",
+			{ projectId: open.id, title: "Hecha por Ada" },
+			h,
+		);
+		expect(made.status).toBe(201);
+		const patched = await c.patch(
+			`/tasks/${made.body.id}`,
+			{ priority: "high" },
+			h,
+		);
+		expect(patched.status).toBe(200);
+
+		const sessions = await ana.get<unknown[]>(
+			`/workspaces/${ws.id}/agent-sessions`,
+		);
+		const [session] = sessions.body.map((s) => conforms(AgentSessionDTO, s));
+		expect(session?.userId).toBe(agent.id);
+		expect(session?.tokenName).toBe("Claude Code");
+		const undone = await ana.post<{ undone: number }>(
+			`/workspaces/${ws.id}/agent-sessions/${session?.id}/undo`,
+		);
+		expect(undone.status).toBe(200);
+		expect(undone.body.undone).toBe(2);
+		const gone = await ana.get(`/tasks/${made.body.id}`);
+		expect(gone.status).toBe(404);
 	});
 });

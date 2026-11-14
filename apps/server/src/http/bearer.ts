@@ -1,0 +1,164 @@
+import { authenticateToken } from "@cactusdeck/pulso-core";
+import {
+	PulsoError,
+	parseToken,
+	unauthenticated,
+} from "@cactusdeck/pulso-shared";
+import type { Context, MiddlewareHandler } from "hono";
+import { getCookie } from "hono/cookie";
+import type { AppDeps, RouteDeps } from "./app";
+import { errorBody } from "./errors";
+import { type AppEnv, SESSION_COOKIE } from "./session";
+
+const API_PREFIX = "/api/v1";
+/** `Pulso-Session`: the caller's name for one run; kept short and plain so it is safe in the history. */
+const SESSION_HEADER = "pulso-session";
+const SESSION_VALUE = /^[A-Za-z0-9_.-]{1,40}$/;
+
+const BEARER = /^Bearer[ \t]+(\S+)[ \t]*$/i;
+
+/** The raw token of an `Authorization: Bearer` header, or null (absent or another scheme). */
+export function bearerOf(header: string | undefined): string | null {
+	const m = header ? BEARER.exec(header) : null;
+	return m ? (m[1] ?? null) : null;
+}
+
+type Rule = [method: string, path: RegExp];
+const seg = "[^/]+";
+const rule = (method: string, path: string): Rule => [
+	method,
+	new RegExp(`^${path.replaceAll(":", seg)}$`),
+];
+
+/**
+ * The routes a token may reach (paths after `/api/v1`). Everything else is
+ * account, setup, instance administration, workspace management, tokens and
+ * agent management, project access lists and sign-in: the cookie session only.
+ * Reaching a route here still goes through the services' own checks (scope,
+ * project list, role), so being listed grants nothing by itself.
+ */
+const ALLOWED: Rule[] = [
+	rule("GET", "/health"),
+	rule("GET", "/realtime"),
+	rule("GET", "/workspaces"),
+	rule("GET", "/workspaces/:"),
+	...["members", "teams", "labels", "projects", "views", "agent-sessions"].map(
+		(p) => rule("GET", `/workspaces/:/${p}`),
+	),
+	rule("GET", "/workspaces/:/notifications"),
+	rule("GET", "/workspaces/:/notifications/unread"),
+	rule("POST", "/workspaces/:/notifications/read"),
+	rule("GET", "/workspaces/:/projects/:"),
+	rule("POST", "/workspaces/:/projects"),
+	rule("POST", "/workspaces/:/labels"),
+	rule("POST", "/workspaces/:/views"),
+	rule("GET", "/workspaces/:/tasks/:"),
+	rule("POST", "/workspaces/:/tasks/search"),
+	rule("POST", "/workspaces/:/tasks/counts"),
+	rule("POST", "/workspaces/:/agent-sessions/:/undo"),
+	rule("PATCH", "/projects/:"),
+	rule("PATCH", "/projects/:/agent-instructions"),
+	rule("POST", "/projects/:/archive"),
+	rule("POST", "/projects/:/unarchive"),
+	...["statuses", "tasks", "people"].map((p) =>
+		rule("GET", `/projects/:/${p}`),
+	),
+	rule("POST", "/projects/:/statuses"),
+	rule("PATCH", "/statuses/:"),
+	rule("DELETE", "/statuses/:"),
+	rule("POST", "/statuses/:/move"),
+	rule("PATCH", "/labels/:"),
+	rule("DELETE", "/labels/:"),
+	rule("PATCH", "/views/:"),
+	rule("DELETE", "/views/:"),
+	rule("POST", "/tasks"),
+	rule("GET", "/tasks/:"),
+	rule("PATCH", "/tasks/:"),
+	rule("DELETE", "/tasks/:"),
+	rule("GET", "/tasks/:/activity"),
+	...["move", "restore", "comments", "attachments", "relations"].map((p) =>
+		rule("POST", `/tasks/:/${p}`),
+	),
+	rule("DELETE", "/relations/:"),
+	rule("PATCH", "/comments/:"),
+	rule("DELETE", "/comments/:"),
+	rule("PUT", "/comments/:/reactions/:"),
+	rule("DELETE", "/comments/:/reactions/:"),
+	rule("GET", "/attachments/:/content"),
+	rule("DELETE", "/attachments/:"),
+	rule("POST", "/events/:/undo"),
+];
+
+/** Whether a request made with a token may use this route. `path` is relative to `/api/v1`. */
+export function bearerAllowed(method: string, path: string): boolean {
+	const m = method.toUpperCase();
+	return ALLOWED.some(([rm, re]) => rm === m && re.test(path));
+}
+
+/**
+ * First gate of `/api/*`: notes the Bearer credential and refuses (400) a
+ * request that carries both a session cookie and a Bearer token, before the
+ * Origin check and before anything else looks at either.
+ */
+export function bearerGuard(): MiddlewareHandler<AppEnv> {
+	return async (c, next) => {
+		const raw = bearerOf(c.req.header("authorization"));
+		c.set("bearer", raw);
+		if (raw !== null && getCookie(c, SESSION_COOKIE) !== undefined)
+			return c.json(
+				errorBody(
+					"validation",
+					"Usa la sesión del navegador o un token, no las dos cosas a la vez",
+				),
+				400,
+			);
+		await next();
+	};
+}
+
+function agentSessionOf(c: Context, raw: string): string | undefined {
+	const value = c.req.header(SESSION_HEADER);
+	if (value === undefined) return undefined;
+	if (!SESSION_VALUE.test(value))
+		throw new PulsoError(
+			"validation",
+			"Pulso-Session debe tener 1 a 40 letras, números, punto, guion o guion bajo",
+			{ field: "Pulso-Session" },
+		);
+	// Namespaced by the token so two people choosing the same name never share a session.
+	const prefix = parseToken(raw)?.prefix ?? "";
+	return `${prefix}.${value}`;
+}
+
+/**
+ * Turns the Bearer token into `c.var.actor`: invalid or revoked is 401; routes
+ * outside the allow-list are 403; 600 requests per minute per token (429).
+ * Never logs or echoes the token.
+ */
+export async function authenticateBearer(
+	{ ctx, limits }: Pick<RouteDeps, "ctx" | "limits">,
+	c: Context<AppEnv>,
+	raw: string,
+): Promise<void> {
+	const found = await authenticateToken(ctx, raw, ctx.now(), { via: "api" });
+	if (found?.actor.kind !== "user" || !found.actor.token)
+		throw unauthenticated();
+	limits.token.hit(found.actor.token.id);
+	const path = c.req.path.startsWith(API_PREFIX)
+		? c.req.path.slice(API_PREFIX.length)
+		: c.req.path;
+	if (!bearerAllowed(c.req.method, path))
+		throw new PulsoError(
+			"forbidden",
+			"Esta acción solo se hace desde el navegador, con tu sesión",
+		);
+	const agentSessionId = agentSessionOf(c, raw);
+	c.set("actor", {
+		...found.actor,
+		...(agentSessionId ? { agentSessionId } : {}),
+	});
+	c.set("user", null);
+	c.set("sessionToken", null);
+}
+
+export type { AppDeps };

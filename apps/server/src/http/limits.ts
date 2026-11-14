@@ -16,6 +16,8 @@ export type Limits = {
 	oauth: RateLimiter;
 	/** Attachment uploads per user id. */
 	upload: RateLimiter;
+	/** Requests per token id (Bearer): 600 a minute. */
+	token: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -29,6 +31,11 @@ export function createLimits(now?: () => number): Limits {
 		setup: make(10),
 		passwordChange: make(5),
 		oauth: make(30),
+		token: createRateLimiter({
+			limit: 600,
+			windowMs: 60 * 1000,
+			...(now ? { now } : {}),
+		}),
 		upload: createRateLimiter({
 			limit: 60,
 			windowMs: 60 * 60 * 1000,

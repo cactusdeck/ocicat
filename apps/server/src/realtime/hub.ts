@@ -1,4 +1,5 @@
 import {
+	type ActorToken,
 	type Audience,
 	type Ctx,
 	createAudience,
@@ -7,6 +8,7 @@ import {
 	type Presence,
 	type ResolvedScope,
 	sessionValid,
+	tokenStillValid,
 } from "@cactusdeck/pulso-core";
 import {
 	type ByeReason,
@@ -58,10 +60,10 @@ export const CLOSE = {
 const MAX_PENDING_JOBS = 1000;
 const MESSAGE_WINDOW_MS = 10_000;
 
-export interface Identity {
-	userId: string;
-	sessionId: string;
-}
+/** A cookie session (`sessionId`) or a Bearer token (`token`, no session): exactly one. */
+export type Identity =
+	| { userId: string; sessionId: string; token?: undefined }
+	| { userId: string; sessionId?: undefined; token: ActorToken };
 
 export interface HubOptions {
 	/** Clock (default `ctx.now`). */
@@ -118,7 +120,10 @@ export interface ConnectionHandle {
 interface Conn {
 	connId: string;
 	userId: string;
-	sessionId: string;
+	/** Set for a cookie connection. */
+	sessionId: string | null;
+	/** Set for a token connection: what it may read is narrowed by it. */
+	token: ActorToken | undefined;
 	link: Link;
 	/** What the person asked to watch (set on arrival; the job that checks it follows). */
 	wantWorkspace: string | null;
@@ -305,19 +310,32 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 
 	// ---- access checks -------------------------------------------------------
 
-	/** Whether the connection may stay; if not, says bye (session or access) and closes. */
+	/** Why a connection that failed its check has to go: its token, its session or its access. */
+	const lostBecause = async (conn: Conn): Promise<ByeReason> => {
+		if (conn.token)
+			return (await tokenStillValid(ctx, conn.token.id, conn.userId))
+				? "access"
+				: "token";
+		return conn.sessionId !== null &&
+			(await sessionValid(ctx, conn.sessionId, conn.userId))
+			? "access"
+			: "session";
+	};
+
+	/** The connection's own check against what it may watch: a token is judged with its scope, never as its person. */
+	const allowedIn = (conn: Conn, workspaceId: string): Promise<boolean> =>
+		audience.stillAllowed(conn.userId, workspaceId, conn.sessionId, conn.token);
+
+	/** Whether the connection may stay; if not, says bye (token, session or access) and closes. */
 	const stillAllowed = async (conn: Conn): Promise<boolean> => {
+		const workspaceId = conn.workspaceId ?? conn.token?.workspaceId ?? null;
 		const ok =
-			conn.workspaceId === null
-				? await sessionValid(ctx, conn.sessionId, conn.userId)
-				: await audience.stillAllowed(
-						conn.userId,
-						conn.workspaceId,
-						conn.sessionId,
-					);
+			workspaceId === null
+				? conn.sessionId !== null &&
+					(await sessionValid(ctx, conn.sessionId, conn.userId))
+				: await allowedIn(conn, workspaceId);
 		if (ok) return true;
-		const session = await sessionValid(ctx, conn.sessionId, conn.userId);
-		closeConn(conn, CLOSE.normal, "revoked", session ? "access" : "session");
+		closeConn(conn, CLOSE.normal, "revoked", await lostBecause(conn));
 		return false;
 	};
 
@@ -336,12 +354,12 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			if (
 				event.type !== "notification" &&
 				event.type !== "members" &&
-				!(await audience.canReceive(conn.userId, event))
+				!(await audience.canReceive(conn.userId, event, conn.token))
 			)
 				return;
 		} else {
 			if (event.type === "notification") return;
-			if (!(await audience.canReceive(conn.userId, event))) return;
+			if (!(await audience.canReceive(conn.userId, event, conn.token))) return;
 		}
 		send(conn, { kind: "event", event });
 		if (to !== undefined && changesAccess(event))
@@ -384,14 +402,8 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 	// ---- client messages -----------------------------------------------------
 
 	const onWatch = async (conn: Conn, workspaceId: string): Promise<void> => {
-		const ok = await audience.stillAllowed(
-			conn.userId,
-			workspaceId,
-			conn.sessionId,
-		);
-		if (!ok) {
-			const session = await sessionValid(ctx, conn.sessionId, conn.userId);
-			closeConn(conn, CLOSE.normal, "revoked", session ? "access" : "session");
+		if (!(await allowedIn(conn, workspaceId))) {
+			closeConn(conn, CLOSE.normal, "revoked", await lostBecause(conn));
 			return;
 		}
 		if (conn.workspaceId !== null && conn.workspaceId !== workspaceId)
@@ -433,7 +445,12 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 		conn.deferredHere = null;
 		const resolved: ResolvedScope[] = [];
 		for (const scope of scopes) {
-			const r = await audience.resolveScope(conn.userId, workspaceId, scope);
+			const r = await audience.resolveScope(
+				conn.userId,
+				workspaceId,
+				scope,
+				conn.token,
+			);
 			if (r) resolved.push(r);
 		}
 		if (conn.closed) return;
@@ -544,7 +561,8 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			const conn: Conn = {
 				connId: ctx.newId(),
 				userId: identity.userId,
-				sessionId: identity.sessionId,
+				sessionId: identity.sessionId ?? null,
+				token: identity.token,
 				link,
 				wantWorkspace: null,
 				workspaceId: null,

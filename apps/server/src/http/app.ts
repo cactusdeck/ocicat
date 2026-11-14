@@ -3,10 +3,12 @@ import type { Ctx } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
 import { createProviders, type Providers } from "../oauth/providers";
+import { bearerGuard } from "./bearer";
 import { errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
 import { adminRoutes } from "./routes/admin";
+import { agentRoutes } from "./routes/agents";
 import { attachmentRoutes } from "./routes/attachments";
 import { authRoutes } from "./routes/auth";
 import { commentRoutes } from "./routes/comments";
@@ -21,6 +23,7 @@ import { searchRoutes } from "./routes/search";
 import { statusRoutes } from "./routes/statuses";
 import { taskRoutes } from "./routes/tasks";
 import { teamRoutes } from "./routes/teams";
+import { tokenRoutes } from "./routes/tokens";
 import { viewRoutes } from "./routes/views";
 import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
@@ -67,8 +70,9 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		await next();
 		c.header("Cache-Control", "no-store");
 	});
+	app.use("/api/*", bearerGuard());
 	app.use("/api/*", originCheck(deps.config));
-	app.use("/api/*", sessionMiddleware(deps));
+	app.use("/api/*", sessionMiddleware(routeDeps));
 
 	// The live endpoint is a WebSocket upgrade served by realtime/socket.ts before
 	// Hono sees the request; a plain GET lands here.
@@ -95,6 +99,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", searchRoutes(routeDeps));
 	app.route("/api/v1", viewRoutes(routeDeps));
 	app.route("/api/v1", notificationRoutes(routeDeps));
+	app.route("/api/v1", tokenRoutes(routeDeps));
+	app.route("/api/v1", agentRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));

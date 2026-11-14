@@ -35,11 +35,17 @@ export class TestSocket {
 	/** Resolves when open; rejects with `{ status }` when the upgrade is refused. */
 	static open(
 		url: string,
-		opts: { cookie?: string; origin?: string | null; autoPong?: boolean } = {},
+		opts: {
+			cookie?: string;
+			bearer?: string;
+			origin?: string | null;
+			autoPong?: boolean;
+		} = {},
 	): Promise<TestSocket> {
 		return new Promise((resolve, reject) => {
 			const headers: Record<string, string> = {};
 			if (opts.cookie) headers.cookie = `pulso_session=${opts.cookie}`;
+			if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;
 			const ws = new WebSocket(url, {
 				headers,
 				...(opts.origin ? { origin: opts.origin } : {}),

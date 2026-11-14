@@ -1,0 +1,243 @@
+import {
+	AgentDTO,
+	CreatedTokenDTO,
+	type ProjectDetailDTO,
+	type TaskDetailDTO,
+	type TokenDTO,
+} from "@cactusdeck/pulso-shared";
+import { describe, expect, it } from "vitest";
+import { bearer } from "../../testing/bearer";
+import { bootWork } from "../../testing/work";
+
+type ErrorBody = { error: { code: string } };
+const tokenBody = (ws: string) => ({
+	workspaceId: ws,
+	name: "Claude Code",
+	scope: "write",
+	projectIds: null,
+	expiresInDays: 90,
+});
+
+async function withAgent() {
+	const w = await bootWork();
+	const made = await w.ana.post<AgentDTO>(`/workspaces/${w.ws.id}/agents`, {
+		name: "Ada",
+		avatarColor: "violet",
+	});
+	return { ...w, agent: made.body, made };
+}
+
+describe("agent routes", () => {
+	it("POST creates an agent (201), GET lists it", async () => {
+		const { ana, ws, agent, made } = await withAgent();
+		expect(made.status).toBe(201);
+		AgentDTO.parse(agent);
+		expect(agent.name).toBe("Ada");
+		const list = await ana.get<AgentDTO[]>(`/workspaces/${ws.slug}/agents`);
+		expect(list.status).toBe(200);
+		expect(list.body.map((a) => a.id)).toEqual([agent.id]);
+	});
+
+	it("only an admin manages agents: a member gets 403, a stranger 401", async () => {
+		const { bea, t, ws, agent } = await withAgent();
+		const c = bea.client;
+		expect((await c.get(`/workspaces/${ws.id}/agents`)).status).toBe(403);
+		expect(
+			(await c.post(`/workspaces/${ws.id}/agents`, { name: "X" })).status,
+		).toBe(403);
+		expect((await c.patch(`/agents/${agent.id}`, { name: "Z" })).status).toBe(
+			403,
+		);
+		expect((await c.post(`/agents/${agent.id}/disable`)).status).toBe(403);
+		expect(
+			(await c.post(`/agents/${agent.id}/tokens`, tokenBody(ws.id))).status,
+		).toBe(403);
+		expect((await t.client().get(`/workspaces/${ws.id}/agents`)).status).toBe(
+			401,
+		);
+	});
+
+	it("PATCH renames, disable and enable flip the state", async () => {
+		const { ana, agent } = await withAgent();
+		const renamed = await ana.patch<AgentDTO>(`/agents/${agent.id}`, {
+			name: "Ada 2",
+		});
+		expect(renamed.status).toBe(200);
+		expect(renamed.body.name).toBe("Ada 2");
+		const off = await ana.post<AgentDTO>(`/agents/${agent.id}/disable`);
+		expect(off.status).toBe(200);
+		expect(off.body.disabled).toBe(true);
+		const on = await ana.post<AgentDTO>(`/agents/${agent.id}/enable`);
+		expect(on.status).toBe(200);
+		expect(on.body.disabled).toBe(false);
+		expect((await ana.patch("/agents/nope", { name: "x" })).status).toBe(404);
+		expect((await ana.patch(`/agents/${agent.id}`, {})).status).toBe(422);
+	});
+
+	it("an agent token works as the agent, lists without the secret and is revocable", async () => {
+		const { ana, t, ws, agent, open } = await withAgent();
+		const made = await ana.post<CreatedTokenDTO>(
+			`/agents/${agent.id}/tokens`,
+			tokenBody(ws.id),
+		);
+		expect(made.status).toBe(201);
+		CreatedTokenDTO.parse(made.body);
+		const list = await ana.get<TokenDTO[]>(`/agents/${agent.id}/tokens`);
+		expect(list.status).toBe(200);
+		expect(list.body).toHaveLength(1);
+		expect(list.text).not.toContain(made.body.token);
+
+		const c = t.client({ origin: null });
+		const task = await c.post<TaskDetailDTO>(
+			"/tasks",
+			{ projectId: open.id, title: "Hecha por Ada" },
+			bearer(made.body.token),
+		);
+		expect(task.status).toBe(201);
+		const events = await ana.get<{
+			items: { type: string; event?: { actorId: string; via: string } }[];
+		}>(`/tasks/${task.body.id}/activity`);
+		const first = events.body.items.find((i) => i.type === "event");
+		expect(first?.event?.actorId).toBe(agent.id);
+		expect(first?.event?.via).toBe("api");
+
+		expect(
+			(await ana.delete(`/agents/${agent.id}/tokens/${made.body.id}`)).status,
+		).toBe(204);
+		expect((await c.get("/workspaces", bearer(made.body.token))).status).toBe(
+			401,
+		);
+		expect((await ana.delete(`/agents/${agent.id}/tokens/nope`)).status).toBe(
+			404,
+		);
+	});
+
+	it("disabling the agent revokes its tokens at once", async () => {
+		const { ana, t, ws, agent } = await withAgent();
+		const made = await ana.post<CreatedTokenDTO>(
+			`/agents/${agent.id}/tokens`,
+			tokenBody(ws.id),
+		);
+		const c = t.client({ origin: null });
+		expect((await c.get("/workspaces", bearer(made.body.token))).status).toBe(
+			200,
+		);
+		await ana.post(`/agents/${agent.id}/disable`);
+		expect((await c.get("/workspaces", bearer(made.body.token))).status).toBe(
+			401,
+		);
+		const again = await ana.post<ErrorBody>(
+			`/agents/${agent.id}/tokens`,
+			tokenBody(ws.id),
+		);
+		expect(again.status).toBe(422);
+	});
+
+	it("PUT /agents/:id/webhook sets it (secret once), rotates and removes it", async () => {
+		const { ana, agent } = await withAgent();
+		const set = await ana.put<{
+			webhook: { url: string } | null;
+			secret: string | null;
+		}>(`/agents/${agent.id}/webhook`, { url: "https://hooks.example.com/ada" });
+		expect(set.status).toBe(200);
+		expect(set.body.webhook?.url).toBe("https://hooks.example.com/ada");
+		expect(set.body.secret).toMatch(/\S{16,}/);
+		const same = await ana.put<{ secret: string | null }>(
+			`/agents/${agent.id}/webhook`,
+			{
+				url: "https://hooks.example.com/ada",
+			},
+		);
+		expect(same.body.secret).toBeNull();
+		const rotated = await ana.put<{ secret: string | null }>(
+			`/agents/${agent.id}/webhook`,
+			{
+				url: "https://hooks.example.com/ada",
+				rotateSecret: true,
+			},
+		);
+		expect(rotated.body.secret).not.toBeNull();
+		expect(rotated.body.secret).not.toBe(set.body.secret);
+		const gone = await ana.put<{ webhook: unknown }>(
+			`/agents/${agent.id}/webhook`,
+			{ url: null },
+		);
+		expect(gone.body.webhook).toBeNull();
+		const bad = await ana.put(`/agents/${agent.id}/webhook`, {
+			url: "ftp://x",
+		});
+		expect(bad.status).toBe(422);
+	});
+
+	it("an agent token cannot manage agents (403 from the allow-list)", async () => {
+		const { ana, t, ws, agent } = await withAgent();
+		const made = await ana.post<CreatedTokenDTO>(
+			`/agents/${agent.id}/tokens`,
+			tokenBody(ws.id),
+		);
+		const c = t.client({ origin: null });
+		for (const [m, p, b] of [
+			["GET", `/workspaces/${ws.id}/agents`, undefined],
+			["PATCH", `/agents/${agent.id}`, { name: "Yo" }],
+			["POST", `/agents/${agent.id}/disable`, undefined],
+			["POST", `/agents/${agent.id}/tokens`, tokenBody(ws.id)],
+			["PUT", `/agents/${agent.id}/webhook`, { url: null }],
+		] as const) {
+			const res = await c.request<ErrorBody>(m, p, b, bearer(made.body.token));
+			expect({ m, p, status: res.status }).toEqual({ m, p, status: 403 });
+		}
+	});
+});
+
+describe("PATCH /projects/:id/agent-instructions", () => {
+	it("sets the text agents get as context (204) and the project shows it", async () => {
+		const { ana, ws, open } = await bootWork();
+		const res = await ana.patch(`/projects/${open.id}/agent-instructions`, {
+			agentInstructions: "Responde en español.",
+		});
+		expect(res.status).toBe(204);
+		const project = await ana.get<
+			ProjectDetailDTO & { agentInstructions?: string }
+		>(`/workspaces/${ws.slug}/projects/OPN`);
+		expect(project.body.agentInstructions).toBe("Responde en español.");
+		expect(
+			(await ana.patch(`/projects/${open.id}/agent-instructions`, {})).status,
+		).toBe(422);
+		expect(
+			(
+				await ana.patch(`/projects/${open.id}/agent-instructions`, {
+					agentInstructions: "x".repeat(20_001),
+				})
+			).status,
+		).toBe(422);
+	});
+
+	it("a token never edits them (managing a project is for people); an outsider sees 404", async () => {
+		const { ana, bea, t, ws, open, secret } = await bootWork();
+		const c = t.client({ origin: null });
+		const mk = async (scope: "read" | "write") =>
+			(
+				await ana.post<CreatedTokenDTO>(`/workspaces/${ws.id}/tokens`, {
+					name: scope,
+					scope,
+					projectIds: null,
+					expiresInDays: null,
+				})
+			).body.token;
+		const read = await mk("read");
+		const write = await mk("write");
+		const path = `/projects/${open.id}/agent-instructions`;
+		const text = { agentInstructions: "Hola" };
+		expect((await c.patch(path, text, bearer(read))).status).toBe(403);
+		expect((await c.patch(path, text, bearer(write))).status).toBe(403);
+		expect((await ana.patch(path, text)).status).toBe(204);
+		expect(
+			(
+				await bea.client.patch(
+					`/projects/${secret.id}/agent-instructions`,
+					text,
+				)
+			).status,
+		).toBe(404);
+	});
+});

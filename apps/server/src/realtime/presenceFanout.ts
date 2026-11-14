@@ -1,4 +1,5 @@
 import type {
+	ActorToken,
 	Audience,
 	Presence,
 	PresenceChange,
@@ -18,6 +19,8 @@ export const scopeKey = (s: PresenceScope): string =>
 /** What the fan-out needs to know of a connection. */
 export interface FanoutConn {
 	userId: string;
+	/** Set for a token connection: it reads only what the token allows. */
+	token?: ActorToken | undefined;
 	wantWorkspace: string | null;
 	workspaceId: string | null;
 	closed: boolean;
@@ -87,7 +90,12 @@ export function createPresenceFanout<C extends FanoutConn>(
 			deps.enqueue(conn, async () => {
 				if (conn.workspaceId !== info.workspaceId) return;
 				if (
-					await audience.canSee(conn.userId, info.workspaceId, info.projectId)
+					await audience.canSee(
+						conn.userId,
+						info.workspaceId,
+						info.projectId,
+						conn.token,
+					)
 				)
 					deps.sendText(conn, text);
 			});

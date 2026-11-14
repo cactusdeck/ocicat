@@ -79,6 +79,9 @@ function httpExceptionResponse(err: HTTPException, c: Context): Response {
 /** `app.onError` handler: PulsoError and ZodError are expected, anything else is a 500. */
 export function handleError(err: unknown, c: Context): Response {
 	if (err instanceof PulsoError) {
+		const wait = err.details?.retryAfterSeconds;
+		if (err.code === "rate_limited" && typeof wait === "number")
+			c.header("Retry-After", String(Math.max(1, Math.ceil(wait))));
 		return c.json(
 			errorBody(err.code, err.message, err.details),
 			HTTP_STATUS[err.code] as ContentfulStatusCode,
