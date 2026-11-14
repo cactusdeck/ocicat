@@ -38,14 +38,11 @@ export function TaskDetail({
 	task,
 	variant,
 	onDeleted,
-	onDeleting,
 }: {
 	task: TaskDetailDTO;
 	variant: "page" | "peek";
 	/** Panel only: the task was deleted from it, so the panel has to go. */
 	onDeleted?: () => void;
-	/** Panel only: a delete is about to be sent (true), or it was refused (false). */
-	onDeleting?: (going: boolean) => void;
 }) {
 	const t = useT();
 	const toast = useToast();
@@ -100,11 +97,9 @@ export function TaskDetail({
 
 	async function confirmDelete() {
 		setDeleteError(null);
-		onDeleting?.(true);
 		try {
 			await del.mutateAsync(task);
 		} catch (error) {
-			onDeleting?.(false);
 			setDeleteError(errorTitle(error));
 			return;
 		}

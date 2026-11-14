@@ -332,7 +332,8 @@ describe("saved views: opening and unsaved changes", () => {
 		});
 		await screen.findByRole("button", { name: "Alta prioridad" });
 		const status = await screen.findByRole("status");
-		expect(status).toBeEmptyDOMElement();
+		// The view applies itself on arrival; once it has, nothing is unsaved.
+		await waitFor(() => expect(status).toBeEmptyDOMElement());
 		await user.click(
 			await screen.findByRole("button", { name: "Limpiar filtros" }),
 		);

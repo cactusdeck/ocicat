@@ -117,6 +117,8 @@ function refreshAround(
 	qc: QueryClient,
 	task: TaskDetailDTO,
 	parentIds: readonly (string | null | undefined)[] = [task.parentId],
+	/** False for a task that was just deleted: its history is gone, asking for it answers 404. */
+	withActivity = true,
 ) {
 	for (const parentId of new Set(parentIds)) {
 		if (parentId) {
@@ -129,7 +131,8 @@ function refreshAround(
 		predicate: (q) =>
 			q.queryKey[2] === "projects" && q.queryKey[3] === "detail",
 	});
-	void qc.invalidateQueries({ queryKey: taskKeys.activity(task.id) });
+	if (withActivity)
+		void qc.invalidateQueries({ queryKey: taskKeys.activity(task.id) });
 }
 
 /** A patch, plus the parent the screen already knows (the server only needs `parentId`). */
@@ -292,14 +295,30 @@ export function useMoveTask() {
 	});
 }
 
+/**
+ * References of tasks this person deleted (or is deleting): a screen that still names one asks the
+ * server, gets a 404 and must not say "not found" about something it just removed. Outside React
+ * on purpose: the screen that asks may not be the one that deleted.
+ */
+const deletedRefs = new Set<string>();
+export const wasDeletedHere = (ref: string | null) =>
+	ref !== null && deletedRefs.has(ref.toUpperCase());
+/** The screen that was closing is gone: a later visit to a deleted reference says "not found". */
+export const forgetDeletedHere = () => deletedRefs.clear();
+
 export function useDeleteTask() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (task: TaskDetailDTO) =>
-			api<void>("DELETE", `/tasks/${task.id}`),
+		mutationFn: (task: TaskDetailDTO) => {
+			deletedRefs.add(task.ref.toUpperCase());
+			return api<void>("DELETE", `/tasks/${task.id}`).catch((error) => {
+				deletedRefs.delete(task.ref.toUpperCase());
+				throw error;
+			});
+		},
 		onSuccess: (_void, task) => {
 			qc.removeQueries({ predicate: isCopyOf(task.id) });
-			refreshAround(qc, task);
+			refreshAround(qc, task, [task.parentId], false);
 		},
 	});
 }
@@ -312,7 +331,10 @@ export function useRestoreTask() {
 				await api<TaskDetailDTO>("POST", `/tasks/${id}/restore`),
 				(s) => s.TaskDetailDTO,
 			),
-		onSuccess: (task) => refreshAround(qc, task),
+		onSuccess: (task) => {
+			deletedRefs.delete(task.ref.toUpperCase());
+			refreshAround(qc, task);
+		},
 	});
 }
 

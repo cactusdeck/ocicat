@@ -1,8 +1,11 @@
-import type { TaskDetailDTO } from "@cactusdeck/pulso-shared";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { type KeyboardEvent, lazy, Suspense, useEffect, useRef } from "react";
 import { ApiError } from "../../api/client";
-import { useTaskByRef } from "../../api/tasks";
+import {
+	forgetDeletedHere,
+	useTaskByRef,
+	wasDeletedHere,
+} from "../../api/tasks";
 import { useT } from "../../i18n";
 import { Button, useToast } from "../../ui";
 import { CloseIcon } from "../../ui/icons";
@@ -40,16 +43,13 @@ export function TaskPeek({
 	const { workspace } = useShell();
 	const query = useTaskByRef(workspace?.id, reference ?? undefined);
 	const content = useRef<HTMLDivElement>(null);
-	// What was on screen, kept while the panel closes after deleting its task (the cache no longer
-	// has it, and the panel must not say "not found" about a task it just deleted).
-	const lastTask = useRef<TaskDetailDTO | null>(null);
-	const deleting = useRef(false);
 	// Set while an Escape that reaches this panel (and no menu or list above it) is on its way.
 	const escaping = useRef(false);
 	const task = query.data;
 	const renamed = task !== undefined && task.ref !== reference;
-	if (task && !renamed) lastTask.current = task;
-	if (reference === null) deleting.current = false;
+	useEffect(() => {
+		if (reference === null) forgetDeletedHere();
+	}, [reference]);
 	useEffect(() => {
 		if (task && renamed) onRename(task.ref);
 	}, [task, renamed, onRename]);
@@ -67,13 +67,14 @@ export function TaskPeek({
 		onClose();
 	}
 
-	const shown = deleting.current ? lastTask.current : null;
 	let body: React.ReactNode;
-	if (shown && (query.isError || !task)) {
+	// A task deleted from here answers 404 until the panel has closed: that is not "not found".
+	if (query.isError && wasDeletedHere(reference)) {
 		body = (
-			<Suspense fallback={<Bar title={shown.ref} />}>
-				<TaskDetail task={shown} variant="peek" />
-			</Suspense>
+			<div aria-busy="true">
+				<Bar title={reference ?? t("peek.loading")} />
+				<Skeleton width="60%" height={20} />
+			</div>
 		);
 	} else if (query.isError) {
 		const missing =
@@ -108,14 +109,7 @@ export function TaskPeek({
 					</div>
 				}
 			>
-				<TaskDetail
-					task={task}
-					variant="peek"
-					onDeleting={(going) => {
-						deleting.current = going;
-					}}
-					onDeleted={onDeleted}
-				/>
+				<TaskDetail task={task} variant="peek" onDeleted={onDeleted} />
 			</Suspense>
 		);
 	}
