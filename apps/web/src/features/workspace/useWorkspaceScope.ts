@@ -1,13 +1,16 @@
-import type {
-	FilterField,
-	PersonDTO,
-	WorkspaceDTO,
+import {
+	EMPTY_FILTER,
+	type FilterField,
+	MAX_FILTER_VALUES,
+	type PersonDTO,
+	type WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useLabels } from "../../api/labels";
 import { projectKeys, useProjects } from "../../api/projects";
 import { checked, get, useMembers } from "../../api/queries";
+import { useTaskCounts } from "../../api/search";
 import { useShell } from "../shell/ShellContext";
 import type { Scope } from "../views/TaskScope";
 
@@ -49,11 +52,49 @@ function useProjectsPeople(ids: readonly string[], enabled: boolean) {
 }
 
 /**
+ * Former members who are still assigned to something. The members list does not name them, so the
+ * counts say who they are and which projects hold their tasks; only those projects are asked for
+ * their people (in the background: the list never waits for this).
+ */
+function useFormerAssigneeProjects(
+	workspace: WorkspaceDTO,
+	knownIds: ReadonlySet<string>,
+	enabled: boolean,
+) {
+	const scope = useMemo(() => ({ workspace }), [workspace]);
+	const assignees = useTaskCounts(scope, EMPTY_FILTER, "assignee", { enabled });
+	const former = useMemo(
+		() =>
+			(assignees.data?.groups ?? [])
+				.map((g) => g.key)
+				.filter((key): key is string => key !== null && !knownIds.has(key))
+				.slice(0, MAX_FILTER_VALUES),
+		[assignees.data, knownIds],
+	);
+	const holders = useTaskCounts(
+		scope,
+		{ conditions: [{ field: "assignee", op: "is", values: former }] },
+		"project",
+		{ enabled: enabled && former.length > 0 },
+	);
+	return useMemo(
+		() =>
+			former.length === 0
+				? []
+				: (holders.data?.groups ?? [])
+						.map((g) => g.key)
+						.filter((key): key is string => key !== null),
+		[former, holders.data],
+	);
+}
+
+/**
  * The scope of a page that spans the workspace ("Mis tareas", "Todas las tareas"): the projects the
  * person can read, the labels, and the people. A guest cannot read the member list, so they get the
- * people of the projects they can read; everyone else gets the members plus those same people, so a
- * former member who is still assigned keeps their name. Statuses belong to each project, so there are
- * none here and "status" reads "…" if an address names one. `ready` is false while names load.
+ * people of the projects they can read (and the page waits for them). Everyone else gets the members;
+ * a former member who is still assigned is named afterwards, from the people of only the projects
+ * that hold their tasks. Statuses belong to each project, so there are none here and "status" reads
+ * "…" if an address names one. `ready` is false while names load.
  */
 export function useWorkspaceScope(workspace: WorkspaceDTO): {
 	scope: Scope;
@@ -63,11 +104,24 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 	const projects = useProjects(workspace.id);
 	const labels = useLabels(workspace.id);
 	const members = useMembers(isGuest ? undefined : workspace.id);
-	const projectIds = useMemo(
-		() => (projects.data ?? []).map((p) => p.id),
-		[projects.data],
+	const memberIds = useMemo(
+		() => new Set((members.data ?? []).map((m) => m.user.id)),
+		[members.data],
 	);
-	const projectPeople = useProjectsPeople(projectIds, projects.isSuccess);
+	const guestProjectIds = useMemo(
+		() => (isGuest ? (projects.data ?? []).map((p) => p.id) : []),
+		[isGuest, projects.data],
+	);
+	const formerProjectIds = useFormerAssigneeProjects(
+		workspace,
+		memberIds,
+		!isGuest && members.isSuccess,
+	);
+	const projectIds = isGuest ? guestProjectIds : formerProjectIds;
+	const projectPeople = useProjectsPeople(
+		projectIds,
+		isGuest ? projects.isSuccess : true,
+	);
 	const people = useMemo<PersonDTO[]>(() => {
 		const known = new Map<string, PersonDTO>();
 		for (const m of members.data ?? [])
@@ -86,10 +140,9 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 	}, [members.data, projectPeople.data]);
 	// A guest has only the project people; for the rest a failure of those just loses former members.
 	const peopleFailed = isGuest ? projectPeople.isError : members.isError;
-	const peoplePending =
-		projects.isPending ||
-		projectPeople.isPending ||
-		(!isGuest && members.isPending);
+	const peoplePending = isGuest
+		? projects.isPending || projectPeople.isPending
+		: members.isPending;
 	const scope = useMemo<Scope>(
 		() => ({
 			workspace,

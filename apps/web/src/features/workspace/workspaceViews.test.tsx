@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
 	makeMember,
+	makeProject,
 	makeStatuses,
 	makeTask,
 	makeUser,
@@ -95,6 +96,10 @@ const bodies = (db: FakeDb, tail: "search" | "counts") =>
 				},
 		);
 
+/** The counts the page itself asks for: not the lookup that names former members (by assignee). */
+const pageCounts = (db: FakeDb) =>
+	bodies(db, "counts").filter((b) => b.groupBy !== "assignee");
+
 const MINE = [
 	{ field: "assignee", op: "is", values: ["me"] },
 	{ field: "statusCategory", op: "is_not", values: ["done", "canceled"] },
@@ -117,7 +122,7 @@ describe("Mis tareas", () => {
 			expect(body.filter.conditions).toEqual(MINE);
 			expect(body.sort).toEqual({ field: "dueDate", dir: "asc" });
 		}
-		const counts = bodies(db, "counts");
+		const counts = pageCounts(db);
 		expect(counts.length).toBeGreaterThan(0);
 		for (const body of counts) {
 			expect(body.projectId).toBeUndefined();
@@ -370,7 +375,7 @@ describe("Todas las tareas", () => {
 			expect(body.filter.conditions).toEqual([]);
 			expect(body.sort).toEqual({ field: "updatedAt", dir: "desc" });
 		}
-		expect(bodies(db, "counts")[0]?.groupBy).toBe("project");
+		expect(pageCounts(db)[0]?.groupBy).toBe("project");
 		expect(await group("Pulso 4")).toBeInTheDocument();
 		expect(await group("Operaciones 3")).toBeInTheDocument();
 	});
@@ -438,6 +443,49 @@ describe("round 1", () => {
 		});
 		expect(await group("Dora Gil 1")).toBeInTheDocument();
 		expect(screen.queryByText("Alguien del equipo")).toBeNull();
+	});
+
+	it("a member with thirty projects loads no project people at all when nobody left", async () => {
+		const many = Array.from({ length: 30 }, (_, i) =>
+			makeProject({
+				id: `x${i}`,
+				key: `X${i}`,
+				name: `Extra ${i}`,
+				workspaceId: "w1",
+			}),
+		);
+		const { db } = await renderApp("/w/acme/tasks", {
+			db: {
+				...asBeto,
+				projects: [
+					...many,
+					makeProject(),
+					makeProject({ id: "p2", key: "OPS" }),
+				],
+			},
+		});
+		await group("Pulso 4");
+		await new Promise((r) => setTimeout(r, 300));
+		expect(db.reads.filter((r) => r.endsWith("/people"))).toEqual([]);
+	});
+
+	it("asks only for the projects where a former member is assigned, after painting the list", async () => {
+		const dora = makeUser({
+			id: "u9",
+			name: "Dora Gil",
+			email: "d@example.com",
+		});
+		const { db } = await renderApp("/w/acme/tasks?group=assignee", {
+			db: {
+				...withPeople,
+				users: [ana, beto, carla, dora],
+				tasks: [...TASKS, makeTask({ number: 9, assigneeIds: ["u9"] })],
+			},
+		});
+		expect(await group("Dora Gil 1")).toBeInTheDocument();
+		expect(db.reads.filter((r) => r.endsWith("/people"))).toEqual([
+			"/projects/p1/people",
+		]);
 	});
 
 	it("a saved workspace view stored with layout board opens as a list", async () => {

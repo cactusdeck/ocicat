@@ -821,6 +821,7 @@ export function handlersFor(db: FakeDb) {
 			return HttpResponse.json(saved);
 		}),
 		http.get(`${BASE}/projects/:id/people`, ({ params }) => {
+			db.reads.push(`/projects/${params.id}/people`);
 			if (!me()) return unauth();
 			const project = db.projects.find((p) => p.id === params.id);
 			if (!project || !canRead(project))
