@@ -49,7 +49,12 @@ function readConfig(row: ViewRow): { config: ViewConfig; broken: boolean } {
 	return { config: defaultConfig(row.projectId), broken: true };
 }
 
-function toViewDTO(row: ViewRow, actor: Actor, canManage: boolean): ViewDTO {
+function toViewDTO(
+	row: ViewRow,
+	actor: Actor,
+	canManage: boolean,
+	project: ProjectRow | null,
+): ViewDTO {
 	const mine = row.ownerId !== null && row.ownerId === userIdOf(actor);
 	return {
 		id: row.id,
@@ -60,7 +65,8 @@ function toViewDTO(row: ViewRow, actor: Actor, canManage: boolean): ViewDTO {
 		shared: row.shared,
 		...readConfig(row),
 		mine,
-		canEdit: mine || (row.shared && canManage),
+		// An archived project's views are frozen: editing them is a conflict.
+		canEdit: project?.archivedAt == null && (mine || (row.shared && canManage)),
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	};
@@ -235,7 +241,7 @@ export async function listViews(
 				a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
 				a.id.localeCompare(b.id),
 		)
-		.map((r) => toViewDTO(r, actor, manage));
+		.map((r) => toViewDTO(r, actor, manage, project));
 }
 
 export async function createView(
@@ -266,7 +272,7 @@ export async function createView(
 			updatedAt: now,
 		};
 		await tx.insert(views).values(row);
-		return toViewDTO(row, actor, true);
+		return toViewDTO(row, actor, true, project);
 	});
 }
 
@@ -317,7 +323,7 @@ export async function updateView(
 				updatedAt: next.updatedAt,
 			})
 			.where(eq(views.id, id));
-		return toViewDTO(next, actor, manage);
+		return toViewDTO(next, actor, manage, project);
 	});
 }
 
@@ -336,21 +342,4 @@ export async function deleteView(
 			throw forbidden();
 		await tx.delete(views).where(eq(views.id, id));
 	});
-}
-
-/**
- * Cleanup when a person leaves a workspace (call inside the transaction that
- * removes them): their personal views go, the shared ones stay ownerless.
- */
-export async function dropViewsOf(
-	db: DbOrTx,
-	workspaceId: string,
-	userId: string,
-): Promise<void> {
-	const mine = and(
-		eq(views.workspaceId, workspaceId),
-		eq(views.ownerId, userId),
-	);
-	await db.delete(views).where(and(mine, eq(views.shared, false)));
-	await db.update(views).set({ ownerId: null }).where(mine);
 }

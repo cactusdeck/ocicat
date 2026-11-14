@@ -21,7 +21,7 @@ import { revokeUserSessions } from "./auth";
 import { toMemberDTO } from "./mappers";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
-import { dropViewsOf } from "./views";
+import { dropViewsOf } from "./viewCleanup";
 import { resolveWorkspace, workspaceNotFound } from "./workspaces";
 
 const lastAdmin = () =>

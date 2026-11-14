@@ -675,7 +675,10 @@ describe("archived projects", () => {
 			.set({ archivedAt: 5 })
 			.where(eq(projects.id, e.project.id));
 		const scope = { workspaceId: e.ws, projectId: e.project.id };
-		expect(await listViews(e.ctx, o, scope)).toHaveLength(1);
+		const listed = await listViews(e.ctx, o, scope);
+		expect(listed).toHaveLength(1);
+		// What cannot be edited does not say it can.
+		expect(listed[0]?.canEdit).toBe(false);
 		expect(await code(createView(e.ctx, o, e.input({ name: "n" })))).toBe(
 			"conflict",
 		);
@@ -687,6 +690,13 @@ describe("archived projects", () => {
 		);
 		expect(await code(deleteView(e.ctx, o, v.id))).toBe("ok");
 		expect(await e.ctx.db.select().from(views)).toHaveLength(0);
+	});
+});
+
+describe("the public surface", () => {
+	it("does not expose the unchecked cleanup of a leaving member's views", async () => {
+		const core = await import("../index");
+		expect("dropViewsOf" in core).toBe(false);
 	});
 });
 
