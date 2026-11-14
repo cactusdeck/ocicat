@@ -67,10 +67,15 @@ export function FilterBar({
 	scope,
 	view,
 	counts,
+	countsFailed = false,
+	onRetryCounts,
 }: {
 	scope: Scope;
 	view: ViewState;
 	counts?: { total: number; scopeTotal: number } | undefined;
+	/** The counts could not be loaded (and there are none to keep showing). */
+	countsFailed?: boolean;
+	onRetryCounts?: () => void;
 }) {
 	const t = useT();
 	const { filter } = view.config;
@@ -96,27 +101,27 @@ export function FilterBar({
 	}
 	const hasFilter = filter.conditions.length > 0 || filter.q !== undefined;
 
-	const change = (conditions: Condition[]) =>
-		view.setFilter({ ...filter, conditions });
 	const edit = (
 		field: FilterField,
 		apply: (c: Condition) => Condition | null,
 	) => {
-		const current = filter.conditions.find((c) => c.field === field) ?? {
-			field,
-			op: "is" as const,
-			values: [],
-		};
-		const next = apply(current);
-		const rest = filter.conditions.filter((c) => c.field !== field);
-		const exists = filter.conditions.some((c) => c.field === field);
-		if (next === null) {
-			change(rest);
+		let removed = false;
+		view.setFilter((current) => {
+			const existing = current.conditions.find((c) => c.field === field);
+			const next = apply(existing ?? { field, op: "is", values: [] });
+			removed = next === null;
+			const rest = current.conditions.filter((c) => c.field !== field);
+			if (next === null) return { ...current, conditions: rest };
+			return {
+				...current,
+				conditions: existing
+					? current.conditions.map((c) => (c.field === field ? next : c))
+					: [...rest, next],
+			};
+		});
+		if (removed) {
+			setDraft(null);
 			backToAdd();
-		} else if (exists) {
-			change(filter.conditions.map((c) => (c.field === field ? next : c)));
-		} else {
-			change([...rest, next]);
 		}
 	};
 	const withValues = (c: Condition, values: string[]) =>
@@ -162,10 +167,7 @@ export function FilterBar({
 								)
 							}
 							onOperator={(op) => edit(condition.field, (c) => ({ ...c, op }))}
-							onRemove={() => {
-								setDraft(null);
-								edit(condition.field, () => null);
-							}}
+							onRemove={() => edit(condition.field, () => null)}
 							onClose={() => {
 								if (pending && condition.field === draft) {
 									setDraft(null);
@@ -191,13 +193,21 @@ export function FilterBar({
 						})
 					}
 				/>
-				{counts ? (
-					<output className={styles.showing}>
-						{t("filter.showing", {
-							shown: counts.total,
-							total: counts.scopeTotal,
-						})}
-					</output>
+				{/* One live region for good: its text changes in place, so screen readers announce it. */}
+				<output className={styles.showing}>
+					{counts
+						? t("filter.showing", {
+								shown: counts.total,
+								total: counts.scopeTotal,
+							})
+						: countsFailed
+							? t("filter.countsError")
+							: ""}
+				</output>
+				{countsFailed && !counts && onRetryCounts ? (
+					<Button size="sm" variant="ghost" onClick={onRetryCounts}>
+						{t("filter.countsRetry")}
+					</Button>
 				) : null}
 				{hasFilter ? (
 					<Button

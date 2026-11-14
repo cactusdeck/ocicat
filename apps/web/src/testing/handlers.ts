@@ -820,6 +820,8 @@ export function handlersFor(db: FakeDb) {
 			const project = db.projects.find((p) => p.id === params.id);
 			if (!project || !canRead(project))
 				return err(404, "not_found", "No encontramos ese proyecto");
+			const broken = failure("GET", `/projects/${project.id}/people`);
+			if (broken) return broken;
 			// Whoever can read it, plus whoever appears in its tasks without access.
 			const inTasks = new Set(
 				db.tasks

@@ -11,7 +11,7 @@ import {
 	type TaskSort,
 	type ViewConfig,
 } from "@cactusdeck/pulso-shared";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
 /**
@@ -107,8 +107,12 @@ export function parseView(
 	const q = params.get("q");
 	const sort = params.get("sort");
 	const group = params.get("group");
+	// Only a present and empty `f=` clears the default filters; text that parses to nothing is ignored.
+	const parsed = f === null || f === "" ? [] : parseConditions(f);
 	const conditions =
-		f === null ? defaults.filter.conditions : parseConditions(f);
+		f === null || (f !== "" && parsed.length === 0)
+			? defaults.filter.conditions
+			: parsed;
 	const text =
 		q === null ? defaults.filter.q : q.slice(0, MAX_Q).trim() || undefined;
 	const groupBy: GroupField =
@@ -150,8 +154,11 @@ export function writeView(
 
 export interface ViewState {
 	config: ViewConfig;
-	/** Replaces the filter. Only a change to the text `q` replaces the history entry; the rest adds one. */
-	setFilter(filter: TaskFilter): void;
+	/**
+	 * Replaces the filter, or derives it from the current one (`(current) => next`; several calls in one
+	 * tick chain). Only a change to the text `q` replaces the history entry; the rest adds one.
+	 */
+	setFilter(filter: TaskFilter | ((current: TaskFilter) => TaskFilter)): void;
 	setSort(sort: TaskSort): void;
 	setGroupBy(groupBy: GroupField): void;
 	/** Moves to the route of another layout (see `layoutPath`); without it there is nowhere to go. */
@@ -175,22 +182,34 @@ export function useViewState(
 	const navigate = useNavigate();
 	const { layoutPath } = options;
 	const config = useMemo(() => parseView(params, defaults), [params, defaults]);
+	// What the address will be once the router commits: calls in one tick chain on it.
+	const latest = useRef(params);
+	latest.current = params;
 	const update = useCallback(
-		(change: (current: ViewConfig) => ViewConfig, replace = false) => {
-			setParams(
-				(prev) => writeView(change(parseView(prev, defaults)), defaults, prev),
-				{ replace },
-			);
+		(
+			change: (current: ViewConfig) => ViewConfig,
+			replaceWhen?: (current: ViewConfig, next: ViewConfig) => boolean,
+		) => {
+			const current = parseView(latest.current, defaults);
+			const next = change(current);
+			const query = writeView(next, defaults, latest.current);
+			latest.current = query;
+			setParams(query, { replace: replaceWhen?.(current, next) ?? false });
 		},
 		[setParams, defaults],
 	);
 	const setFilter = useCallback(
-		(filter: TaskFilter) =>
+		(filter: TaskFilter | ((current: TaskFilter) => TaskFilter)) =>
 			update(
-				(current) => ({ ...current, filter }),
-				sameConditions(filter.conditions, config.filter.conditions),
+				(current) => ({
+					...current,
+					filter:
+						typeof filter === "function" ? filter(current.filter) : filter,
+				}),
+				(current, next) =>
+					sameConditions(next.filter.conditions, current.filter.conditions),
 			),
-		[update, config.filter.conditions],
+		[update],
 	);
 	const setSort = useCallback(
 		(sort: TaskSort) => update((current) => ({ ...current, sort })),

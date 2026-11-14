@@ -17,6 +17,8 @@ export interface SentenceLookups {
 	people: NameLookup;
 	labels: NameLookup;
 	projects: NameLookup;
+	/** Fields whose names could not be loaded: their ids read "…", not "(eliminado)". */
+	unavailable?: ReadonlySet<FilterField>;
 }
 
 export interface SentenceValue {
@@ -60,10 +62,16 @@ function valueLabel(
 		case "assignee":
 			if (id === "me") return t("filter.value.me");
 			if (id === "none") return t("filter.value.noAssignee");
-			return lookups.people.get(id)?.name ?? null;
+			return (
+				lookups.people.get(id)?.name ??
+				(lookups.unavailable?.has(field) ? t("filter.unknown") : null)
+			);
 		case "label":
 			if (id === "none") return t("filter.value.noLabel");
-			return lookups.labels.get(id)?.name ?? null;
+			return (
+				lookups.labels.get(id)?.name ??
+				(lookups.unavailable?.has(field) ? t("filter.unknown") : null)
+			);
 		case "status":
 			return lookups.statuses.get(id)?.name ?? null;
 		case "project":

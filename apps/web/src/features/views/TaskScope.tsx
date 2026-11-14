@@ -1,4 +1,5 @@
 import type {
+	FilterField,
 	LabelDTO,
 	PersonDTO,
 	ProjectDetailDTO,
@@ -23,6 +24,8 @@ export interface Scope {
 	labels: LabelDTO[];
 	/** The projects a task in this scope can belong to (just the project on a project page). */
 	projects: ProjectDTO[];
+	/** Lookups that failed to load: names of these fields cannot be shown. */
+	unavailable?: ReadonlySet<FilterField>;
 }
 
 const byName = <T extends { id: string; name: string }>(items: readonly T[]) =>
@@ -30,13 +33,16 @@ const byName = <T extends { id: string; name: string }>(items: readonly T[]) =>
 
 /** The id-to-name maps of a scope, for the sentence and the pickers. */
 export function scopeLookups(
-	scope: Pick<Scope, "statuses" | "people" | "labels" | "projects">,
+	scope: Pick<Scope, "statuses" | "people" | "labels" | "projects"> & {
+		unavailable?: ReadonlySet<FilterField>;
+	},
 ): SentenceLookups {
 	return {
 		statuses: byName(scope.statuses),
 		people: byName(scope.people),
 		labels: byName(scope.labels),
 		projects: byName(scope.projects),
+		...(scope.unavailable ? { unavailable: scope.unavailable } : {}),
 	};
 }
 
@@ -50,8 +56,8 @@ export function rowLookups(scope: Scope): TaskLookups {
 }
 
 /**
- * The scope of a project page. `ready` is false until the people and the labels have loaded: a
- * sentence built before that would call every name "(eliminado)".
+ * The scope of a project page. `ready` is false only while the people and the labels are loading; if
+ * one fails, `unavailable` says so and its names read "…" instead of "(eliminado)".
  */
 export function useProjectScope(
 	workspace: WorkspaceDTO,
@@ -69,11 +75,20 @@ export function useProjectScope(
 			people: people.data ?? [],
 			labels: labels.data ?? [],
 			projects: [project],
+			unavailable: new Set<FilterField>([
+				...(people.isError ? (["assignee"] as const) : []),
+				...(labels.isError ? (["label"] as const) : []),
+			]),
 		}),
-		[workspace, project, people.data, labels.data],
+		[
+			workspace,
+			project,
+			people.data,
+			labels.data,
+			people.isError,
+			labels.isError,
+		],
 	);
-	return {
-		scope,
-		ready: people.data !== undefined && labels.data !== undefined,
-	};
+	// A failed load is settled too: the bar must not hide behind it.
+	return { scope, ready: !people.isPending && !labels.isPending };
 }

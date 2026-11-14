@@ -1,5 +1,11 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
@@ -276,5 +282,149 @@ describe("filter bar", () => {
 		const clear = screen.getAllByRole("button", { name: "Limpiar filtros" });
 		await user.click(clear[clear.length - 1] as HTMLElement);
 		await showing("Mostrando 12 de 12");
+	});
+
+	it("keeps the bar when the people fail to load: names read '…', not '(eliminado)', and clearing works", async () => {
+		const { user, path } = await renderApp("/w/acme/p/PUL?f=assignee:u2", {
+			db: {
+				tasks: TASKS,
+				failures: {
+					"GET /projects/p1/people": {
+						status: 500,
+						code: "internal",
+						message: "Error",
+					},
+				},
+			},
+		});
+		const button = await screen.findByRole(
+			"button",
+			{ name: /asignada a es …/ },
+			{ timeout: 9000 },
+		);
+		expect(button).not.toHaveTextContent("(eliminado)");
+		await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list"));
+		expect(screen.getByText("Todas las tareas")).toBeInTheDocument();
+	}, 15000);
+
+	it("keeps one status region across filter changes and never empties it", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL", { db: { tasks: TASKS } });
+		await showing("Mostrando 12 de 12");
+		const region = screen.getByRole("status");
+		const seen: string[] = [];
+		const watcher = new MutationObserver(() =>
+			seen.push(region.textContent ?? ""),
+		);
+		watcher.observe(region, {
+			childList: true,
+			characterData: true,
+			subtree: true,
+		});
+		await user.click(screen.getByRole("button", { name: "Añadir filtro" }));
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Prioridad" }),
+		);
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: prioridad",
+		});
+		await user.click(within(picker).getByRole("checkbox", { name: "Alta" }));
+		await showing("Mostrando 3 de 12");
+		await user.click(within(picker).getByRole("checkbox", { name: "Baja" }));
+		await showing("Mostrando 6 de 12");
+		watcher.disconnect();
+		expect(screen.getByRole("status")).toBe(region);
+		expect(region.isConnected).toBe(true);
+		expect(seen.length).toBeGreaterThan(0);
+		expect(seen.every((text) => text !== "")).toBe(true);
+	});
+
+	it("says the counts failed and retries them", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL", {
+			db: {
+				tasks: TASKS,
+				failures: {
+					"POST /workspaces/w1/tasks/counts": {
+						status: 422,
+						code: "validation",
+						message: "No",
+					},
+				},
+			},
+		});
+		const region = await bar();
+		expect(
+			await within(region).findByText("No se pudieron cargar los recuentos"),
+		).toBeInTheDocument();
+		delete db.failures["POST /workspaces/w1/tasks/counts"];
+		await user.click(
+			within(region).getByRole("button", { name: "Reintentar" }),
+		);
+		await showing("Mostrando 12 de 12");
+		expect(
+			within(region).queryByText("No se pudieron cargar los recuentos"),
+		).not.toBeInTheDocument();
+	});
+
+	it("two toggles in the same tick both stick", async () => {
+		const { user, path } = await renderApp("/w/acme/p/PUL?f=priority:urgent", {
+			db: { tasks: TASKS },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: /^prioridad es Urgente$/ }),
+		);
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: prioridad",
+		});
+		const alta = within(picker).getByRole("checkbox", { name: "Alta" });
+		const media = within(picker).getByRole("checkbox", { name: "Media" });
+		act(() => {
+			fireEvent.click(alta);
+			fireEvent.click(media);
+		});
+		await waitFor(() =>
+			expect(query(path()).get("f")).toBe("priority:urgent,high,medium"),
+		);
+	});
+
+	it("checking and unchecking a value of a new field leaves no empty condition behind", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL", { db: { tasks: TASKS } });
+		await showing("Mostrando 12 de 12");
+		await user.click(screen.getByRole("button", { name: "Añadir filtro" }));
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Prioridad" }),
+		);
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: prioridad",
+		});
+		await user.click(within(picker).getByRole("checkbox", { name: "Alta" }));
+		await showing("Mostrando 3 de 12");
+		await user.click(screen.getByRole("checkbox", { name: "Alta" }));
+		await showing("Mostrando 12 de 12");
+		expect(screen.getByText("Todas las tareas")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: /^prioridad/ }),
+		).not.toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Añadir filtro" })).toHaveFocus();
+	});
+
+	it("ArrowDown from 'Quitar' does not jump back to the first value", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL?f=priority:high", {
+			db: { tasks: TASKS },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: /^prioridad es Alta$/ }),
+		);
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: prioridad",
+		});
+		const remove = within(picker).getByRole("button", { name: "Quitar" });
+		remove.focus();
+		await user.keyboard("{ArrowDown}");
+		expect(remove).toHaveFocus();
+		await user.keyboard("{ArrowUp}");
+		expect(document.activeElement).toBe(
+			within(picker).getAllByRole("checkbox").at(-1),
+		);
 	});
 });

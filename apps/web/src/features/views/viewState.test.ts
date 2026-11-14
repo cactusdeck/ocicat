@@ -169,4 +169,13 @@ describe("parseView", () => {
 	it("never changes the layout (it lives in the route)", () => {
 		expect(parseView(params("layout=board"), DEFAULTS).layout).toBe("list");
 	});
+
+	it("ignores an invalid f when the default has filters: only a present and empty f clears them", () => {
+		const defaults = withFilter({
+			conditions: [{ field: "priority", op: "is", values: ["high"] }],
+		});
+		expect(parseView(params("f=zzz"), defaults)).toEqual(defaults);
+		expect(parseView(params("f=;;;"), defaults)).toEqual(defaults);
+		expect(parseView(params("f="), defaults).filter.conditions).toEqual([]);
+	});
 });

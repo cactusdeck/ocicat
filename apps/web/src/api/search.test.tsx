@@ -19,7 +19,12 @@ import {
 } from "../testing/fixtures";
 import { installFakeApi } from "../testing/server";
 import { useDeleteLabel } from "./labels";
-import { useSetProjectArchived, useUpdateStatus } from "./projects";
+import {
+	useSetProjectAccess,
+	useSetProjectArchived,
+	useUpdateProject,
+	useUpdateStatus,
+} from "./projects";
 import {
 	invalidateTaskSearch,
 	searchKeys,
@@ -291,6 +296,21 @@ describe("task changes refresh searches and counts", () => {
 		await refreshed(
 			() => useSetProjectArchived("w1"),
 			(m) => m.mutateAsync({ id: "p1", archived: true }),
+		);
+	});
+
+	it("changing the project key", async () => {
+		await refreshed(
+			() => useUpdateProject("w1"),
+			(m) => m.mutateAsync({ id: "p1", key: "WEB" }),
+		);
+	});
+
+	it("changing who can see the project", async () => {
+		await refreshed(
+			() => useSetProjectAccess("w1", "p1"),
+			(m) =>
+				m.mutateAsync({ visibility: "workspace", teamIds: [], memberIds: [] }),
 		);
 	});
 

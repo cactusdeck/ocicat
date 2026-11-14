@@ -61,13 +61,13 @@ export function ConditionPicker({
 		if ((event.target as HTMLElement).getAttribute("type") === "radio") return;
 		const stops = [
 			...(panel.current?.querySelectorAll<HTMLElement>(
-				"input[type='search'], input[type='checkbox']:not(:disabled)",
+				"input[type='search'], input[type='checkbox']:not(:disabled), button:not(:disabled)",
 			) ?? []),
 		];
 		const at = stops.indexOf(document.activeElement as HTMLElement);
-		const next = stops[at + step];
 		event.preventDefault();
-		next?.focus();
+		if (at === -1) return;
+		stops[at + step]?.focus();
 	}
 
 	return (

@@ -84,7 +84,13 @@ function ProjectTasks({
 				</div>
 			)}
 			{empty ? null : ready ? (
-				<FilterBar scope={scope} view={view} counts={counts.data} />
+				<FilterBar
+					scope={scope}
+					view={view}
+					counts={counts.data}
+					countsFailed={counts.isError}
+					onRetryCounts={() => counts.refetch()}
+				/>
 			) : (
 				<div className={styles.barSkeleton} aria-hidden="true">
 					<Skeleton width="50%" height={20} />

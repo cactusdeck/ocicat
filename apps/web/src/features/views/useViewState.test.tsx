@@ -112,4 +112,24 @@ describe("useViewState", () => {
 		rerender();
 		expect(result.current.view.config).toBe(first);
 	});
+
+	it("setFilter takes an updater, and two in the same tick both apply", () => {
+		const { result } = setup();
+		act(() => {
+			result.current.view.setFilter((f) => ({
+				...f,
+				conditions: [...f.conditions, ...high.conditions],
+			}));
+			result.current.view.setFilter((f) => ({
+				...f,
+				conditions: [
+					...f.conditions,
+					{ field: "label" as const, op: "is" as const, values: ["none"] },
+				],
+			}));
+		});
+		expect(new URLSearchParams(result.current.location.search).get("f")).toBe(
+			"priority:high;label:none",
+		);
+	});
 });

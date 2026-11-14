@@ -52,13 +52,13 @@ describe("filterSentence", () => {
 			{ field: "priority", label: "prioridad", op: "is_not", values: ["Baja"] },
 			{
 				field: "due",
-				label: "vence",
+				label: "fecha límite",
 				op: "is",
-				values: ["vencida", "sin fecha"],
+				values: ["vencida", "ninguna"],
 			},
 			{
 				field: "statusCategory",
-				label: "categoría",
+				label: "categoría del estado",
 				op: "is",
 				values: ["En curso"],
 			},
@@ -117,5 +117,28 @@ describe("filterSentence", () => {
 			t,
 		);
 		expect(sentence.map((c) => c.values[0]?.missing)).toEqual([true, true]);
+	});
+
+	it("shows '…' for names of a lookup that could not load, and '(eliminado)' only for one that did", () => {
+		const down: SentenceLookups = {
+			...lookups,
+			people: new Map(),
+			unavailable: new Set(["assignee"]),
+		};
+		const [a, b] = filterSentence(
+			{
+				conditions: [
+					{ field: "assignee", op: "is", values: ["me", "u1"] },
+					{ field: "label", op: "is", values: ["gone"] },
+				],
+			},
+			down,
+			t,
+		);
+		expect(a?.values).toEqual([
+			{ id: "me", label: "yo", missing: false },
+			{ id: "u1", label: "…", missing: false },
+		]);
+		expect(b?.values[0]).toMatchObject({ label: "(eliminado)", missing: true });
 	});
 });

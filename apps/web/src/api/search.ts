@@ -7,6 +7,7 @@ import type {
 	ViewConfig,
 } from "@cactusdeck/pulso-shared";
 import {
+	keepPreviousData,
 	type QueryClient,
 	useInfiniteQuery,
 	useQuery,
@@ -128,6 +129,8 @@ export function useTaskCounts(
 ) {
 	return useQuery({
 		queryKey: searchKeys.counts(scope, filter, groupBy),
+		// The numbers stay on screen until the new ones arrive: no blank between two filters.
+		placeholderData: keepPreviousData,
 		enabled: opts.enabled !== false,
 		queryFn: async ({ signal }) => {
 			const body: Omit<CountTasksInput, "workspaceId"> = {
