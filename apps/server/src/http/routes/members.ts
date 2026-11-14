@@ -3,7 +3,6 @@ import {
 	leaveWorkspace,
 	listMembers,
 	removeMember,
-	setUserDisabled,
 	updateMember,
 } from "@cactusdeck/pulso-core";
 import type { UpdateMemberInput } from "@cactusdeck/pulso-shared";
@@ -55,18 +54,6 @@ export function memberRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 			c.req.param("userId"),
 		);
 		return c.json(link, 201);
-	});
-
-	routes.post("/admin/users/:userId/disable", async (c) => {
-		const actor = requireActor(c.var.actor);
-		await setUserDisabled(ctx, actor, c.req.param("userId"), true);
-		return c.body(null, 204);
-	});
-
-	routes.post("/admin/users/:userId/enable", async (c) => {
-		const actor = requireActor(c.var.actor);
-		await setUserDisabled(ctx, actor, c.req.param("userId"), false);
-		return c.body(null, 204);
 	});
 
 	return routes;

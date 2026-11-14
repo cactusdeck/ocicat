@@ -6,6 +6,7 @@ import { createProviders, type Providers } from "../oauth/providers";
 import { handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { originCheck } from "./origin";
+import { adminRoutes } from "./routes/admin";
 import { attachmentRoutes } from "./routes/attachments";
 import { authRoutes } from "./routes/auth";
 import { commentRoutes } from "./routes/comments";
@@ -71,6 +72,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", oauthRoutes(routeDeps));
 	app.route("/api/v1", workspaceRoutes(routeDeps));
 	app.route("/api/v1", memberRoutes(routeDeps));
+	app.route("/api/v1", adminRoutes(routeDeps));
 	app.route("/api/v1", teamRoutes(routeDeps));
 	app.route("/api/v1", invitationRoutes(routeDeps));
 	app.route("/api/v1", attachmentRoutes(routeDeps));
