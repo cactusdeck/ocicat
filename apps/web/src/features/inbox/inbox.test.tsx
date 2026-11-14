@@ -1,5 +1,6 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	makeComment,
@@ -12,7 +13,7 @@ import type { FakeDb } from "../../testing/handlers";
 import type { FakeNotice } from "../../testing/notificationHandlers";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
-import { installRealtime } from "../../testing/server";
+import { installRealtime, server } from "../../testing/server";
 
 const MIN = 60_000;
 const notice = (n: number, over: Partial<FakeNotice> = {}): FakeNotice => ({
@@ -461,5 +462,146 @@ describe("going there from the keyboard and the palette", () => {
 		expect(option).toHaveTextContent("G");
 		await user.keyboard("{Enter}");
 		await waitFor(() => expect(path()).toBe("/w/acme/inbox"));
+	});
+});
+
+describe("an empty list when the notice arrives", () => {
+	it("announces the first notice of a page that opened on 'Estás al día'", async () => {
+		const rt = installRealtime();
+		const db = { ...seed(), notices: [] as FakeNotice[] };
+		await renderApp("/w/acme/inbox", { db });
+		await screen.findByText("Estás al día");
+		db.notices.push(notice(5, { taskId: "t2", createdAt: Date.now() }));
+		await fire(rt, { type: "notification", workspaceId: "w1", unread: 1 });
+		await waitFor(() =>
+			expect(live()).toHaveTextContent(
+				"Nuevo aviso: Beto Ruiz te mencionó en PUL-2",
+			),
+		);
+		expect(screen.getAllByRole("listitem")).toHaveLength(1);
+	});
+
+	it("announces it after switching to a filter whose list is empty", async () => {
+		const rt = installRealtime();
+		const db = {
+			...seed(),
+			notices: [notice(1, { kind: "comment", readAt: Date.now() })],
+		};
+		const { user } = await renderApp("/w/acme/inbox", { db });
+		await screen.findByText("Estás al día");
+		await user.click(screen.getByRole("button", { name: "Todos" }));
+		await screen.findByRole("list", { name: "Avisos" });
+		await user.click(screen.getByRole("button", { name: "No leídos" }));
+		await screen.findByText("Estás al día");
+		db.notices.push(notice(5, { taskId: "t2", createdAt: Date.now() }));
+		await fire(rt, { type: "notification", workspaceId: "w1", unread: 1 });
+		await waitFor(() =>
+			expect(live()).toHaveTextContent(
+				"Nuevo aviso: Beto Ruiz te mencionó en PUL-2",
+			),
+		);
+	});
+});
+
+describe("the order of the unread number", () => {
+	const UNREAD = "/api/v1/workspaces/w1/notifications/unread";
+	const READ_URL = "/api/v1/workspaces/w1/notifications/read";
+	const gate = () => {
+		let release: () => void = () => {};
+		const done = new Promise<void>((r) => {
+			release = r;
+		});
+		return { done, release };
+	};
+	const badge = (n: string) =>
+		waitFor(() =>
+			expect(
+				within(
+					document.querySelector("a[href$='/inbox']") as HTMLElement,
+				).getByText(n),
+			).toBeInTheDocument(),
+		);
+
+	it("an event that arrives while the first request is in flight is not overwritten by its answer", async () => {
+		const rt = installRealtime();
+		await renderApp("/w/acme", { db: seed() });
+		const link = await inboxLink();
+		await badge("3");
+		const held = gate();
+		let hit = 0;
+		server.use(
+			http.get(UNREAD, async () => {
+				hit++;
+				await held.done;
+				return HttpResponse.json({ unread: 4 });
+			}),
+		);
+		// A drop and a reconnect make the page ask everything again.
+		await act(async () => rt.drop());
+		await waitFor(() => expect(hit).toBeGreaterThan(0), { timeout: 5000 });
+		await fire(rt, { type: "notification", workspaceId: "w1", unread: 5 });
+		await badge("5");
+		held.release();
+		await new Promise((r) => setTimeout(r, 200));
+		expect(within(link).getByText("5")).toBeInTheDocument();
+	}, 10_000);
+
+	it("two quick marks answered out of order leave the number of the latest one", async () => {
+		const { user } = await renderApp("/w/acme/inbox", { db: seed() });
+		await badge("3");
+		const first = gate();
+		const second = gate();
+		const gates = [first, second];
+		let n = 0;
+		server.use(
+			http.post(READ_URL, async () => {
+				const index = n++;
+				await (gates[index] as ReturnType<typeof gate>).done;
+				return HttpResponse.json({ unread: index === 0 ? 2 : 1 });
+			}),
+		);
+		const a = (await screen.findByRole("link", { name: "Segunda" })).closest(
+			"li",
+		) as HTMLElement;
+		const b = (await screen.findByRole("link", { name: "Tercera" })).closest(
+			"li",
+		) as HTMLElement;
+		await user.click(
+			within(a).getByRole("button", { name: /Marcar como leído/ }),
+		);
+		await user.click(
+			within(b).getByRole("button", { name: /Marcar como leído/ }),
+		);
+		await waitFor(() => expect(n).toBe(2));
+		second.release();
+		await new Promise((r) => setTimeout(r, 100));
+		first.release();
+		await new Promise((r) => setTimeout(r, 200));
+		await badge("1");
+	});
+
+	it("the answer of a mark does not undo a newer creation event", async () => {
+		const rt = installRealtime();
+		const { user } = await renderApp("/w/acme/inbox", { db: seed() });
+		await badge("3");
+		const held = gate();
+		server.use(
+			http.post(READ_URL, async () => {
+				await held.done;
+				return HttpResponse.json({ unread: 2 });
+			}),
+		);
+		const row = (await screen.findByRole("link", { name: "Segunda" })).closest(
+			"li",
+		) as HTMLElement;
+		await user.click(
+			within(row).getByRole("button", { name: /Marcar como leído/ }),
+		);
+		await badge("2");
+		await fire(rt, { type: "notification", workspaceId: "w1", unread: 4 });
+		await badge("4");
+		held.release();
+		await new Promise((r) => setTimeout(r, 200));
+		await badge("4");
 	});
 });

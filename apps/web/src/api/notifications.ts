@@ -82,9 +82,47 @@ export function useInbox(ws: string, filter: InboxFilter) {
 	});
 }
 
-/** Puts a number from the server (an event or an answer) as the unread count; the latest one wins. */
-export function setUnread(qc: QueryClient, ws: string, unread: number) {
+/**
+ * Which number is the latest. Per client and workspace: `events` counts the live events applied,
+ * `marks` numbers the "mark as read" requests. An answer is only a later fact than an event if no
+ * event arrived since its request left, and only the newest request's answer counts.
+ */
+const ordering = new WeakMap<
+	QueryClient,
+	Map<string, { events: number; marks: number }>
+>();
+function orderOf(qc: QueryClient, ws: string) {
+	const perWs = ordering.get(qc) ?? new Map();
+	ordering.set(qc, perWs);
+	const order = perWs.get(ws) ?? { events: 0, marks: 0 };
+	perWs.set(ws, order);
+	return order;
+}
+
+/** Puts a number as the unread count; a request for it still in flight is dropped, so it cannot land on top. */
+function putUnread(qc: QueryClient, ws: string, unread: number) {
+	void qc.cancelQueries(
+		{ queryKey: inboxQueryKeys.unread(ws) },
+		{ revert: false },
+	);
 	qc.setQueryData<Unread>(inboxQueryKeys.unread(ws), { unread });
+}
+
+/** The number a live `notification` event carries: the latest word, whatever is in flight. */
+export function setUnread(qc: QueryClient, ws: string, unread: number) {
+	orderOf(qc, ws).events++;
+	putUnread(qc, ws, unread);
+}
+
+/** Starts a "mark as read" request: its answer is applied only if it is still the latest. */
+function startMark(qc: QueryClient, ws: string) {
+	const order = orderOf(qc, ws);
+	const mine = ++order.marks;
+	const eventsAtStart = order.events;
+	return (unread: number) => {
+		if (order.marks === mine && order.events === eventsAtStart)
+			putUnread(qc, ws, unread);
+	};
 }
 
 const mapItems = (
@@ -145,8 +183,9 @@ export function useInboxMarking(ws: string, onFail: () => void): InboxMarking {
 				qc.setQueryData<Unread>(inboxQueryKeys.unread(ws), (old) =>
 					old ? { unread: Math.max(0, old.unread - 1) } : old,
 				);
+			const answer = startMark(qc, ws);
 			try {
-				setUnread(qc, ws, (await postRead(ws, { ids: [item.id] })).unread);
+				answer((await postRead(ws, { ids: [item.id] })).unread);
 			} catch {
 				sent.current.delete(item.id);
 				mapItems(qc, ws, (items) =>
@@ -175,9 +214,10 @@ export function useInboxMarking(ws: string, onFail: () => void): InboxMarking {
 				? []
 				: items.map((n) => ({ ...n, readAt: n.readAt ?? now })),
 		);
-		setUnread(qc, ws, 0);
+		putUnread(qc, ws, 0);
+		const answer = startMark(qc, ws);
 		try {
-			setUnread(qc, ws, (await postRead(ws, { all: true })).unread);
+			answer((await postRead(ws, { all: true })).unread);
 			return true;
 		} catch {
 			for (const [key, data] of lists) qc.setQueryData(key, data);

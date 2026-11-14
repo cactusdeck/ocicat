@@ -121,7 +121,7 @@ function Body({ workspaceId, slug }: { workspaceId: string; slug: string }) {
 		await marking.markAll();
 	};
 
-	useAnnounceNew(items, filter, (newOnes) => {
+	useAnnounceNew(items, filter, inbox.isSuccess, (newOnes) => {
 		const [only] = newOnes;
 		announce(
 			newOnes.length === 1 && only
@@ -227,24 +227,26 @@ function Body({ workspaceId, slug }: { workspaceId: string; slug: string }) {
 function useAnnounceNew(
 	items: readonly NotificationDTO[],
 	filter: InboxFilter,
+	loaded: boolean,
 	say: (fresh: NotificationDTO[]) => void,
 ) {
 	const seen = useRef<{ filter: InboxFilter; newest: string } | null>(null);
 	const latest = useRef(say);
 	latest.current = say;
 	useEffect(() => {
+		// Nothing is "new" before the list has loaded; an empty list is a baseline too (""): the first notice that comes is news.
+		if (!loaded) return;
 		const head = items[0];
-		if (!head) return;
 		const before = seen.current;
 		if (!before || before.filter !== filter) {
-			seen.current = { filter, newest: head.id };
+			seen.current = { filter, newest: head?.id ?? "" };
 			return;
 		}
-		if (head.id <= before.newest) return;
+		if (!head || head.id <= before.newest) return;
 		const fresh = items.filter(
 			(n) => n.id > before.newest && n.readAt === null && n.task !== null,
 		);
 		seen.current = { filter, newest: head.id };
 		if (fresh.length > 0) latest.current(fresh);
-	}, [items, filter]);
+	}, [items, filter, loaded]);
 }
