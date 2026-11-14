@@ -156,12 +156,10 @@ test("b. a card moves to the next column with the keyboard and stays there after
 		await expect(live).toContainText(ref);
 		// The board may scroll before the card crosses to the next column: press the arrow
 		// until the announcement names the target, as a person would.
-		for (let presses = 0; presses < 6; presses++) {
-			if ((await live.textContent())?.includes(`${target}`)) break;
+		await expect(async () => {
 			await page.keyboard.press("ArrowRight");
-			await page.waitForTimeout(150);
-		}
-		await expect(live).toContainText(target);
+			await expect(live).toContainText(target, { timeout: 600 });
+		}).toPass({ timeout: 10_000 });
 		await page.keyboard.press("Space");
 		await expect(column(page, 1).locator("li[data-task-id]")).toHaveCount(2);
 		await expect(column(page, 1)).toContainText(ref);
@@ -346,6 +344,18 @@ test("f. a shared saved view opens from the sidebar for others; a guest cannot o
 		await expect(
 			page.getByRole("button", { name: t("views.save"), exact: true }),
 		).toHaveCount(0);
+		// Positive control for the guest below: a member who can edit the project, after the same
+		// change, does get "Guardar".
+		await page
+			.getByRole("button", { name: t("view.options"), exact: true })
+			.click();
+		await page
+			.getByRole("menuitemcheckbox", { name: t("view.sort.title") })
+			.click();
+		await expect(page.getByText(t("views.dirty"))).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: t("views.save"), exact: true }),
+		).toBeVisible();
 	} finally {
 		await beto.context.close();
 	}
@@ -474,7 +484,14 @@ test("h. the palette finds a task by its reference; the help lists the shortcuts
 		await page.goto(`/w/${slug}/p/VIS/board`);
 		await expect(column(page, 0)).toBeVisible();
 		await page.keyboard.press("c");
-		await page.waitForTimeout(500);
+		// Nothing is left to load or paint: if `c` still did something, its dialog would be here.
+		await page.waitForLoadState("networkidle");
+		await page.evaluate(
+			() =>
+				new Promise<void>((done) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => done())),
+				),
+		);
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		// The palette still opens: it is not a one-key shortcut.
 		await page.keyboard.press("ControlOrMeta+k");

@@ -248,7 +248,15 @@ test("a project with a thousand tasks: board in under a second, moves under 100 
 			await page.waitForTimeout(30);
 		}
 		expect(await inColumn()).toBe(5 * MAX_PAGE);
-		await page.waitForTimeout(500);
+		// Let the last page paint and the observers report (no fixed wait): the network is quiet
+		// and two frames have passed.
+		await page.waitForLoadState("networkidle");
+		await page.evaluate(
+			() =>
+				new Promise<void>((done) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => done())),
+				),
+		);
 		const { long, shift } = await page.evaluate(() => {
 			const w = window as unknown as { __long: number[]; __shift: number };
 			return { long: w.__long, shift: w.__shift };

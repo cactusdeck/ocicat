@@ -20,7 +20,7 @@
 		"e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
 		"check:bundle": "node scripts/check-bundle.mjs",
 		"check:rss": "node scripts/check-rss.mjs",
-		"check:perf": "playwright test -c e2e/playwright.perf.config.ts"
+		"check:perf": "pnpm build && playwright test -c e2e/playwright.perf.config.ts"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.0",
