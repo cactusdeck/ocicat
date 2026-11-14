@@ -471,3 +471,35 @@ export const views = sqliteTable(
 		index("views_workspace_id_project_id_idx").on(t.workspaceId, t.projectId),
 	],
 );
+
+/**
+ * One inbox entry per person and event (a mention, an assignment, a comment or
+ * a status change on a task they follow). Carries references only, never the
+ * content: the reader asks the API again, which checks permissions. The id is
+ * ordered (`newOrderedId`) so `(user_id, id)` pages newest-first.
+ */
+export const notifications = sqliteTable(
+	"notifications",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, cascade),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => tasks.id, cascade),
+		commentId: text("comment_id").references(() => comments.id, setNull),
+		actorId: text("actor_id").references(() => users.id, setNull),
+		/** A `NotificationKind` of `@cactusdeck/pulso-shared`. */
+		kind: text("kind").notNull(),
+		createdAt: integer("created_at").notNull(),
+		readAt: integer("read_at"),
+	},
+	(t) => [
+		index("notifications_user_id_read_at_idx").on(t.userId, t.readAt),
+		index("notifications_user_id_id_idx").on(t.userId, t.id),
+	],
+);

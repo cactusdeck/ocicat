@@ -2,6 +2,7 @@ import {
 	DEFAULT_STATUSES,
 	generateKeyBetween,
 	generateNKeysBetween,
+	type NotificationKind,
 	normalizeSearch,
 	type SetupInput,
 } from "@cactusdeck/pulso-shared";
@@ -11,6 +12,7 @@ import {
 	invitations,
 	labels,
 	memberships,
+	notifications,
 	projectKeys,
 	projects,
 	statuses,
@@ -242,6 +244,30 @@ export async function makeView(
 		...input,
 	} satisfies NewView;
 	await ctx.db.insert(views).values(row);
+	return row;
+}
+
+type NewNotification = typeof notifications.$inferInsert;
+
+/**
+ * Inserts an inbox entry directly. Defaults: an unread "mention" with no
+ * comment or actor; the id is a random UUID (the service uses `newOrderedId`).
+ */
+export async function makeNotification(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewNotification, "userId" | "workspaceId" | "taskId"> &
+		Partial<NewNotification>,
+) {
+	const row = {
+		id: crypto.randomUUID(),
+		commentId: null,
+		actorId: null,
+		kind: "mention" satisfies NotificationKind,
+		createdAt: TEST_EPOCH,
+		readAt: null,
+		...input,
+	} satisfies NewNotification;
+	await ctx.db.insert(notifications).values(row);
 	return row;
 }
 

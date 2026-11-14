@@ -1,7 +1,9 @@
+import { NotificationKind } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
 	expectDefined,
+	makeNotification,
 	makeView,
 	seedLabel,
 	seedProject,
@@ -19,6 +21,7 @@ import {
 	commentReactions,
 	comments,
 	labels,
+	notifications,
 	projectKeys,
 	projects,
 	statuses,
@@ -38,13 +41,44 @@ const rejection = async (p: PromiseLike<unknown>) =>
 		(e: unknown) => e,
 	);
 
-describe("migrations 0002 and 0003", () => {
-	it("applies four tags on an empty database", async () => {
+describe("migrations 0002, 0003 and 0004", () => {
+	it("applies five tags on an empty database", async () => {
 		const db = await openTestDb();
 		const { applied } = await migrate(db);
-		expect(applied).toHaveLength(4);
+		expect(applied).toHaveLength(5);
 		expect(applied[2]).toBe("0002_projects_tasks");
 		expect(applied[3]).toBe("0003_views");
+		expect(applied[4]).toBe("0004_notifications");
+	});
+
+	it("keeps the data of a plan-03 database when 0004 is applied", async () => {
+		const db = await openTestDb();
+		const upToPlan03 = migrations.slice(0, 4);
+		expect(upToPlan03[3]?.tag).toBe("0003_views");
+		await migrate(db, { migrations: upToPlan03 });
+		const ws = await seedWorkspace({ db });
+		const user = await seedUser({ db });
+		const { project, statuses: sts } = await seedProject(
+			{ db },
+			{ workspaceId: ws.id },
+		);
+		const task = await seedTask(
+			{ db },
+			{ projectId: project.id, statusId: expectDefined(sts[0]).id },
+		);
+		const view = await makeView(
+			{ db },
+			{ workspaceId: ws.id, projectId: project.id, ownerId: user.id },
+		);
+		const { applied } = await migrate(db);
+		expect(applied).toEqual(["0004_notifications"]);
+		expect(await db.select().from(tasks)).toEqual([task]);
+		expect(await db.select().from(views)).toEqual([view]);
+		const note = await makeNotification(
+			{ db },
+			{ userId: user.id, workspaceId: ws.id, taskId: task.id },
+		);
+		expect(await db.select().from(notifications)).toEqual([note]);
 	});
 
 	it("keeps the data of a plan-02 database when 0003 is applied", async () => {
@@ -56,7 +90,7 @@ describe("migrations 0002 and 0003", () => {
 		const user = await seedUser({ db });
 		const { project } = await seedProject({ db }, { workspaceId: ws.id });
 		const { applied } = await migrate(db);
-		expect(applied).toEqual(["0003_views"]);
+		expect(applied).toEqual(["0003_views", "0004_notifications"]);
 		expect(await db.select().from(projects)).toEqual([project]);
 		expect(await db.select().from(users)).toHaveLength(1);
 		const view = await makeView(
@@ -326,5 +360,114 @@ describe("projects and tasks tables", () => {
 			.from(tasks)
 			.where(eq(tasks.id, child.id));
 		expect(row?.parentId).toBeNull();
+	});
+});
+
+describe("notifications table", () => {
+	async function setUp() {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const user = await seedUser(ctx);
+		const actor = await seedUser(ctx);
+		const { project, statuses: sts } = await seedProject(ctx, {
+			workspaceId: ws.id,
+		});
+		const task = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: expectDefined(sts[0]).id,
+		});
+		return { ctx, ws, user, actor, task };
+	}
+
+	it("builds the fixture with a kind the shared schema accepts", async () => {
+		const { ctx, ws, user, task } = await setUp();
+		const note = await makeNotification(ctx, {
+			userId: user.id,
+			workspaceId: ws.id,
+			taskId: task.id,
+		});
+		expect(NotificationKind.parse(note.kind)).toBe(note.kind);
+		expect(note.readAt).toBeNull();
+		expect(note.commentId).toBeNull();
+		expect(note.actorId).toBeNull();
+	});
+
+	it("deletes the notifications of a deleted task", async () => {
+		const { ctx, ws, user, task } = await setUp();
+		await makeNotification(ctx, {
+			userId: user.id,
+			workspaceId: ws.id,
+			taskId: task.id,
+		});
+		await ctx.db.delete(tasks).where(eq(tasks.id, task.id));
+		expect(await ctx.db.select().from(notifications)).toEqual([]);
+	});
+
+	it("leaves comment_id null when the comment is deleted", async () => {
+		const { ctx, ws, user, task } = await setUp();
+		const commentId = crypto.randomUUID();
+		await ctx.db.insert(comments).values({
+			id: commentId,
+			taskId: task.id,
+			authorId: user.id,
+			body: "hi",
+			createdAt: 1,
+			editedAt: null,
+		});
+		const note = await makeNotification(ctx, {
+			userId: user.id,
+			workspaceId: ws.id,
+			taskId: task.id,
+			commentId,
+		});
+		await ctx.db.delete(comments).where(eq(comments.id, commentId));
+		expect(await ctx.db.select().from(notifications)).toEqual([
+			{ ...note, commentId: null },
+		]);
+	});
+
+	it("leaves actor_id null when the actor is deleted", async () => {
+		const { ctx, ws, user, actor, task } = await setUp();
+		const note = await makeNotification(ctx, {
+			userId: user.id,
+			workspaceId: ws.id,
+			taskId: task.id,
+			actorId: actor.id,
+		});
+		await ctx.db.delete(users).where(eq(users.id, actor.id));
+		expect(await ctx.db.select().from(notifications)).toEqual([
+			{ ...note, actorId: null },
+		]);
+	});
+
+	it("deletes the notifications of a deleted recipient and of a deleted workspace", async () => {
+		const { ctx, ws, user, task } = await setUp();
+		await makeNotification(ctx, {
+			userId: user.id,
+			workspaceId: ws.id,
+			taskId: task.id,
+		});
+		await ctx.db.delete(users).where(eq(users.id, user.id));
+		expect(await ctx.db.select().from(notifications)).toEqual([]);
+		const other = await seedUser(ctx);
+		await makeNotification(ctx, {
+			userId: other.id,
+			workspaceId: ws.id,
+			taskId: task.id,
+		});
+		await ctx.db.delete(workspaces).where(eq(workspaces.id, ws.id));
+		expect(await ctx.db.select().from(notifications)).toEqual([]);
+	});
+
+	it("rejects a notification of an unknown task", async () => {
+		const { ctx, ws, user } = await setUp();
+		const err = await rejection(
+			makeNotification(ctx, {
+				userId: user.id,
+				workspaceId: ws.id,
+				taskId: "nope",
+			}),
+		);
+		expect(err).not.toBeNull();
 	});
 });

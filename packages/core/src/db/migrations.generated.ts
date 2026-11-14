@@ -15,5 +15,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0003_views",
 		"sql": "CREATE TABLE `views` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`workspace_id` text NOT NULL,\n\t`project_id` text,\n\t`owner_id` text,\n\t`name` text NOT NULL,\n\t`shared` integer NOT NULL,\n\t`config` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\tFOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`owner_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE INDEX `views_workspace_id_project_id_idx` ON `views` (`workspace_id`,`project_id`);"
+	},
+	{
+		"tag": "0004_notifications",
+		"sql": "CREATE TABLE `notifications` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`workspace_id` text NOT NULL,\n\t`task_id` text NOT NULL,\n\t`comment_id` text,\n\t`actor_id` text,\n\t`kind` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`read_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`task_id`) REFERENCES `tasks`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`comment_id`) REFERENCES `comments`(`id`) ON UPDATE no action ON DELETE set null,\n\tFOREIGN KEY (`actor_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE INDEX `notifications_user_id_read_at_idx` ON `notifications` (`user_id`,`read_at`);--> statement-breakpoint\nCREATE INDEX `notifications_user_id_id_idx` ON `notifications` (`user_id`,`id`);"
 	}
 ];
