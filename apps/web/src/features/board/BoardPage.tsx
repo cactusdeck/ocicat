@@ -1,0 +1,153 @@
+import type {
+	ProjectDetailDTO,
+	ViewConfig,
+	WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
+import { useEffect, useMemo, useState } from "react";
+import { useTaskCounts } from "../../api/search";
+import { useT } from "../../i18n";
+import { writeLastLayout } from "../../storage/lastLayout";
+import { Button } from "../../ui";
+import { PlusIcon } from "../../ui/icons";
+import { Notice } from "../common/Notice";
+import { Skeleton } from "../common/Skeleton";
+import { EmptyState, ErrorState } from "../common/states";
+import { useCurrentProject } from "../projects/ProjectContext";
+import { useShell } from "../shell/ShellContext";
+import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
+import taskStyles from "../tasks/Tasks.module.css";
+import { FilterBar } from "../views/FilterBar";
+import { rowLookups, useProjectScope } from "../views/TaskScope";
+import { ViewOptions } from "../views/ViewOptions";
+import { useViewState } from "../views/viewState";
+import styles from "./Board.module.css";
+import { BoardColumn } from "./BoardColumn";
+import { useBoardMove } from "./moveCache";
+
+/** What the board shows when the address says nothing: every task, in the project's own order. */
+const BOARD_DEFAULTS: ViewConfig = {
+	layout: "board",
+	filter: { conditions: [] },
+	sort: { field: "rank", dir: "asc" },
+	groupBy: "status",
+};
+
+/** The project's board: a column per status, filtered and sorted as the address says. */
+export default function BoardPage() {
+	const project = useCurrentProject();
+	const { workspace } = useShell();
+	return workspace ? <Board workspace={workspace} project={project} /> : null;
+}
+
+function Board({
+	workspace,
+	project,
+}: {
+	workspace: WorkspaceDTO;
+	project: ProjectDetailDTO;
+}) {
+	const t = useT();
+	const { isGuest } = useShell();
+	const [creating, setCreating] = useState(false);
+	const view = useViewState(BOARD_DEFAULTS, {
+		layoutPath: (layout) => `/w/${workspace.slug}/p/${project.key}/${layout}`,
+	});
+	const { config } = view;
+	const { scope, ready } = useProjectScope(workspace, project);
+	// One request for the filter bar and for every column's count.
+	const counts = useTaskCounts(scope, config.filter, "status");
+	const mover = useBoardMove(scope, config);
+	const lookups = useMemo(() => rowLookups(scope), [scope]);
+	const archived = project.archivedAt !== null;
+	const canCreate = !isGuest && !archived;
+	const empty = scope.statuses.every((status) => status.taskCount === 0);
+	const filtered =
+		config.filter.conditions.length > 0 || config.filter.q !== undefined;
+	useEffect(() => writeLastLayout(project.id, "board"), [project.id]);
+
+	let body: React.ReactNode;
+	if (empty) {
+		body = (
+			<div className={taskStyles.emptyCard}>
+				<EmptyState
+					title={t("tasks.empty.title")}
+					description={t(canCreate ? "tasks.empty.create" : "tasks.empty.read")}
+				/>
+			</div>
+		);
+	} else if (counts.isError) {
+		body = (
+			<ErrorState
+				message={t("tasks.loadError")}
+				onRetry={() => counts.refetch()}
+			/>
+		);
+	} else if (!ready || !counts.data) {
+		body = (
+			<div className={taskStyles.barSkeleton} aria-hidden="true">
+				<Skeleton width="60%" height={16} />
+			</div>
+		);
+	} else {
+		const byStatus = new Map(counts.data.groups.map((g) => [g.key, g.count]));
+		body = (
+			<section className={styles.board} aria-label={t("board.label")}>
+				{scope.statuses.map((status) => (
+					<BoardColumn
+						key={status.id}
+						scope={scope}
+						config={config}
+						status={status}
+						count={byStatus.get(status.id) ?? 0}
+						filtered={filtered}
+						lookups={lookups}
+						mover={mover}
+					/>
+				))}
+			</section>
+		);
+	}
+	return (
+		<div>
+			{archived ? (
+				<div className={taskStyles.notice}>
+					<Notice>{t("project.archivedNotice")}</Notice>
+				</div>
+			) : null}
+			{empty && !canCreate ? null : (
+				<div className={taskStyles.toolbar}>
+					{empty ? null : (
+						<ViewOptions scope={scope} view={view} grouping={false} />
+					)}
+					{canCreate ? (
+						<Button variant="primary" onClick={() => setCreating(true)}>
+							<PlusIcon />
+							{t("tasks.new")}
+						</Button>
+					) : null}
+				</div>
+			)}
+			{empty ? null : ready ? (
+				<FilterBar
+					scope={scope}
+					view={view}
+					counts={counts.data}
+					countsFailed={counts.isError}
+					onRetryCounts={() => counts.refetch()}
+				/>
+			) : (
+				<div className={taskStyles.barSkeleton} aria-hidden="true">
+					<Skeleton width="50%" height={20} />
+				</div>
+			)}
+			{body}
+			{canCreate ? (
+				<CreateTaskDialog
+					open={creating}
+					onOpenChange={setCreating}
+					project={project}
+				/>
+			) : null}
+		</div>
+	);
+}

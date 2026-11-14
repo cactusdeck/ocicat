@@ -28,6 +28,7 @@ const ProjectLayout = lazy(() => import("../features/projects/ProjectLayout"));
 const ProjectIndexRedirect = lazy(
 	() => import("../features/projects/ProjectIndexRedirect"),
 );
+const BoardPage = lazy(() => import("../features/board/BoardPage"));
 const ProjectTasksPage = lazy(
 	() => import("../features/tasks/ProjectTasksPage"),
 );
@@ -88,7 +89,8 @@ const UiGallery = import.meta.env.DEV
  *   /setup /login /reset /reset/:token /invite/:token   public (everything first needs setupDone)
  *   /                                                   session → last or first workspace
  *   /w/:ws                                              session → projects page (the workspace home)
- *   /w/:ws/p/:key                                       session → the project's last layout (a previous key is replaced)
+ *   /w/:ws/p/:key                                       session → the project's last layout, the board at first (a previous key is replaced)
+ *   /w/:ws/p/:key/board                                 session → the project's tasks as columns, one per status
  *   /w/:ws/p/:key/list                                  session → the project's tasks, grouped and sorted
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
@@ -114,6 +116,7 @@ export function AppRoutes() {
 							<Route path="/w/:ws" element={<ProjectsPage />} />
 							<Route path="/w/:ws/p/:key" element={<ProjectLayout />}>
 								<Route index element={<ProjectIndexRedirect />} />
+								<Route path="board" element={<BoardPage />} />
 								<Route path="list" element={<ProjectTasksPage />} />
 								<Route
 									path="settings"

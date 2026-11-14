@@ -4,6 +4,8 @@ import { useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button, colorVars } from "../../ui";
 import { ChevronDownIcon } from "../../ui/icons";
+import { moveControl } from "../board/MoveMenu";
+import type { BoardMover } from "../board/moveCache";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import type { Scope } from "../views/TaskScope";
@@ -27,6 +29,7 @@ export function TaskGroup({
 	lookups,
 	eager,
 	count,
+	mover,
 }: {
 	scope: Scope;
 	config: Pick<ViewConfig, "filter" | "sort">;
@@ -35,6 +38,8 @@ export function TaskGroup({
 	eager: boolean;
 	/** Only for a list without groups: how many tasks match (the server's count). */
 	count?: number;
+	/** Moves tasks between statuses from each row's menu. */
+	mover: BoardMover;
 }) {
 	const t = useT();
 	const bodyId = useId();
@@ -112,7 +117,12 @@ export function TaskGroup({
 							}
 						>
 							{tasks.map((task) => (
-								<TaskRow key={task.id} task={task} lookups={lookups} />
+								<TaskRow
+									key={task.id}
+									task={task}
+									lookups={lookups}
+									move={moveControl(mover, scope.statuses, config.sort, task)}
+								/>
 							))}
 						</ul>
 					)}

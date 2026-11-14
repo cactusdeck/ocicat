@@ -1,0 +1,126 @@
+import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import { useLocale, useT } from "../../i18n";
+import { Avatar, colorVars } from "../../ui";
+import { CalendarIcon } from "../../ui/icons";
+import type { TaskLookups } from "./TaskRow";
+import styles from "./Tasks.module.css";
+import { formatCalendarDate, todayISO } from "./taskDates";
+
+const MAX_LABELS = 3;
+const MAX_AVATARS = 3;
+
+/** The label chips of a task (the first few, then "+n"); nothing when it has none. */
+export function TaskLabels({
+	task,
+	lookups,
+}: {
+	task: TaskSummaryDTO;
+	lookups: Pick<TaskLookups, "labels">;
+}) {
+	const labels = task.labelIds.flatMap((id) => lookups.labels.get(id) ?? []);
+	if (labels.length === 0) return null;
+	const hidden = labels.slice(MAX_LABELS);
+	return (
+		<span className={styles.labels}>
+			{labels.slice(0, MAX_LABELS).map((label) => (
+				<span
+					key={label.id}
+					className={styles.label}
+					style={colorVars(label.color)}
+				>
+					{label.name}
+				</span>
+			))}
+			{hidden.length > 0 ? (
+				<span
+					className={styles.moreLabels}
+					title={hidden.map((l) => l.name).join(", ")}
+				>
+					+{hidden.length}
+				</span>
+			) : null}
+		</span>
+	);
+}
+
+/** "2/5" with a spoken version; nothing when the task has no sub-tasks. */
+export function SubtaskProgress({ task }: { task: TaskSummaryDTO }) {
+	const t = useT();
+	if (task.subtasks.total === 0) return null;
+	return (
+		<span className={styles.progress}>
+			<span aria-hidden="true">
+				{task.subtasks.done}/{task.subtasks.total}
+			</span>
+			<span className={styles.srOnly}>
+				{t("tasks.row.subtasks", {
+					done: task.subtasks.done,
+					total: task.subtasks.total,
+				})}
+			</span>
+		</span>
+	);
+}
+
+/** The due date, in red and spoken as overdue when it has passed and the task is not finished. */
+export function DueDate({ task }: { task: TaskSummaryDTO }) {
+	const t = useT();
+	const { locale } = useLocale();
+	if (!task.dueDate) return null;
+	// Overdue = the date has passed and the task is not finished (the same rule as the server's filter).
+	const overdue = task.dueDate < todayISO() && task.completedAt === null;
+	return (
+		<span className={styles.due} data-overdue={overdue || undefined}>
+			<CalendarIcon size={13} />
+			<span className={styles.srOnly}>{t("tasks.row.dueDate")}: </span>
+			<time dateTime={task.dueDate}>
+				{formatCalendarDate(task.dueDate, locale)}
+			</time>
+			{overdue ? (
+				<span className={styles.srOnly}> ({t("tasks.row.overdue")})</span>
+			) : null}
+		</span>
+	);
+}
+
+/** The assignees' avatars, the main one first, then "+n"; nothing when nobody is assigned. */
+export function AssigneeAvatars({
+	task,
+	lookups,
+}: {
+	task: TaskSummaryDTO;
+	lookups: Pick<TaskLookups, "people">;
+}) {
+	const t = useT();
+	const ids = [
+		...task.assigneeIds.filter((id) => id === task.primaryAssigneeId),
+		...task.assigneeIds.filter((id) => id !== task.primaryAssigneeId),
+	];
+	if (ids.length === 0) return null;
+	const name = (id: string) =>
+		lookups.people.get(id)?.name ?? t("tasks.row.unknownPerson");
+	return (
+		<span className={styles.avatars}>
+			{ids.slice(0, MAX_AVATARS).map((id) => (
+				<Avatar
+					key={id}
+					name={name(id)}
+					src={lookups.people.get(id)?.avatarUrl ?? null}
+					size="sm"
+				/>
+			))}
+			{ids.length > MAX_AVATARS ? (
+				<span
+					role="img"
+					className={styles.moreAvatars}
+					aria-label={t("tasks.row.moreAssignees", {
+						count: ids.length - MAX_AVATARS,
+						names: ids.slice(MAX_AVATARS).map(name).join(", "),
+					})}
+				>
+					+{ids.length - MAX_AVATARS}
+				</span>
+			) : null}
+		</span>
+	);
+}

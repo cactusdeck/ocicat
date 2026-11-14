@@ -1,0 +1,190 @@
+/* The board scrolls sideways inside its own box; the page never does. */
+.board {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	min-width: 0;
+	padding-bottom: var(--space-3);
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scroll-snap-type: x proximity;
+}
+.column {
+	display: flex;
+	flex: 0 0 clamp(220px, 58vw, 288px);
+	flex-direction: column;
+	max-height: calc(100dvh - 260px);
+	min-height: 120px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	background: var(--surface);
+	scroll-snap-align: start;
+}
+.column[data-empty] {
+	opacity: 0.6;
+}
+.column[data-folded] {
+	flex: 0 0 44px;
+	min-height: 160px;
+	align-items: center;
+}
+.columnHead {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: 600;
+}
+.columnToggle {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	width: 100%;
+	padding: var(--space-3);
+	border: 0;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+}
+button.columnToggle {
+	border-radius: var(--radius-3);
+	cursor: pointer;
+}
+button.columnToggle:hover {
+	background: var(--surface-2);
+}
+.columnToggle svg {
+	flex: none;
+	color: var(--text-2);
+	transition: transform var(--duration) ease;
+}
+.columnToggle[aria-expanded="false"] svg {
+	transform: rotate(-90deg);
+}
+.columnName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* A folded column is a strip: its name reads downwards. */
+.column[data-folded] .columnToggle {
+	flex-direction: column;
+	height: 100%;
+	padding: var(--space-3) 0;
+	justify-content: flex-start;
+	text-align: center;
+}
+.column[data-folded] .columnName {
+	writing-mode: vertical-rl;
+}
+.dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--c);
+}
+.count {
+	color: var(--text-2);
+	font-weight: 400;
+}
+.columnBody {
+	min-height: 0;
+	padding: 0 var(--space-2) var(--space-2);
+	overflow-y: auto;
+}
+.columnEmpty {
+	margin: 0;
+	padding: var(--space-2) var(--space-2) var(--space-3);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.more {
+	padding: var(--space-2) 0 0;
+	text-align: center;
+}
+
+/* ---- cards ---- */
+.cards {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+/* A column can hold hundreds of cards: the browser skips drawing the ones off screen, and the
+   height it remembers keeps the scrollbar from jumping. */
+.card {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 92px;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3) var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+	background: var(--bg);
+}
+.card:hover {
+	border-color: var(--border-control);
+}
+.card[data-pending] {
+	opacity: 0.7;
+}
+.cardPlaceholder {
+	display: flex;
+	align-items: center;
+	min-height: 64px;
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+}
+.cardTop {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 28px;
+}
+.ref {
+	color: var(--text-2);
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+}
+.priority {
+	display: inline-flex;
+	color: var(--text-2);
+}
+.moveButton {
+	position: relative;
+	z-index: 1;
+	margin-left: auto;
+}
+.cardTitle {
+	color: var(--text);
+	overflow-wrap: anywhere;
+	text-decoration: none;
+}
+.cardTitle:hover {
+	text-decoration: underline;
+}
+/* The link covers the whole card; the Move button sits above it. */
+.cardTitle::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: var(--radius-2);
+}
+.cardMeta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+}
+.cardMeta:empty {
+	display: none;
+}
+.cardMeta > :last-child:not(:first-child) {
+	margin-left: auto;
+}

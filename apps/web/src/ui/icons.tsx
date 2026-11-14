@@ -38,6 +38,11 @@ export const ChevronDownIcon = (p: IconProps) => (
 		<path d="M4 6l4 4 4-4" />
 	</Icon>
 );
+export const MoveIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M2.5 8h9M8.5 4.5L12 8l-3.5 3.5M13.5 3v10" />
+	</Icon>
+);
 export const AlertIcon = (p: IconProps) => (
 	<Icon {...p}>
 		<circle cx="8" cy="8" r="6" />

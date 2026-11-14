@@ -48,7 +48,7 @@ const showing = (text: string) => screen.findByText(text);
 
 describe("filter bar", () => {
 	it("says 'Todas las tareas' with no filters, counts everything and offers no clearing", async () => {
-		await renderApp("/w/acme/p/PUL", { db: { tasks: TASKS } });
+		await renderApp("/w/acme/p/PUL/list", { db: { tasks: TASKS } });
 		const region = await bar();
 		expect(within(region).getByText("Todas las tareas")).toBeInTheDocument();
 		await showing("Mostrando 12 de 12");
@@ -62,7 +62,7 @@ describe("filter bar", () => {
 	});
 
 	it("adds 'Prioridad es Alta' with the keyboard alone: URL, request and the count follow", async () => {
-		const { db, user, path } = await renderApp("/w/acme/p/PUL", {
+		const { db, user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: TASKS },
 		});
 		await showing("Mostrando 12 de 12");
@@ -100,7 +100,7 @@ describe("filter bar", () => {
 	});
 
 	it("reads the sentence from the address: two conditions, 'o' between values, 'y' between conditions", async () => {
-		await renderApp("/w/acme/p/PUL?f=assignee:me,u2;priority!:low", {
+		await renderApp("/w/acme/p/PUL/list?f=assignee:me,u2;priority!:low", {
 			db: { tasks: TASKS },
 		});
 		const region = await bar();
@@ -122,7 +122,7 @@ describe("filter bar", () => {
 
 	it("switches 'es' to 'no es' and asks the server again", async () => {
 		const { user, path, db } = await renderApp(
-			"/w/acme/p/PUL?f=priority:high",
+			"/w/acme/p/PUL/list?f=priority:high",
 			{
 				db: { tasks: TASKS },
 			},
@@ -143,9 +143,12 @@ describe("filter bar", () => {
 	});
 
 	it("removing the last checked value removes the whole condition and the focus goes to 'Añadir filtro'", async () => {
-		const { user, path } = await renderApp("/w/acme/p/PUL?f=priority:high", {
-			db: { tasks: TASKS },
-		});
+		const { user, path } = await renderApp(
+			"/w/acme/p/PUL/list?f=priority:high",
+			{
+				db: { tasks: TASKS },
+			},
+		);
 		await showing("Mostrando 3 de 12");
 		await user.click(
 			await screen.findByRole("button", { name: /^prioridad es Alta$/ }),
@@ -162,7 +165,7 @@ describe("filter bar", () => {
 
 	it("'Quitar' takes the condition off", async () => {
 		const { user, path } = await renderApp(
-			"/w/acme/p/PUL?f=priority:high;assignee:me",
+			"/w/acme/p/PUL/list?f=priority:high;assignee:me",
 			{
 				db: { tasks: TASKS },
 			},
@@ -180,7 +183,7 @@ describe("filter bar", () => {
 
 	it("'Limpiar filtros' goes back to 'Todas las tareas' and the focus to 'Añadir filtro'", async () => {
 		const { user, path } = await renderApp(
-			"/w/acme/p/PUL?f=priority:high&q=tarea",
+			"/w/acme/p/PUL/list?f=priority:high&q=tarea",
 			{ db: { tasks: TASKS } },
 		);
 		await showing("Mostrando 3 de 12");
@@ -195,7 +198,7 @@ describe("filter bar", () => {
 	});
 
 	it("offers only the fields that are not in use", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL?f=priority:high,low", {
+		const { user } = await renderApp("/w/acme/p/PUL/list?f=priority:high,low", {
 			db: { tasks: TASKS },
 		});
 		await user.click(
@@ -210,9 +213,12 @@ describe("filter bar", () => {
 	});
 
 	it("shows a value that no longer exists struck through as '(eliminado)', with 'Quitar'", async () => {
-		const { user, path } = await renderApp("/w/acme/p/PUL?f=assignee:me,gone", {
-			db: { tasks: TASKS },
-		});
+		const { user, path } = await renderApp(
+			"/w/acme/p/PUL/list?f=assignee:me,gone",
+			{
+				db: { tasks: TASKS },
+			},
+		);
 		const button = await screen.findByRole("button", {
 			name: /asignada a es yo o \(eliminado\)/,
 		});
@@ -228,7 +234,7 @@ describe("filter bar", () => {
 	});
 
 	it("searches by text after 250 ms without a history entry per key", async () => {
-		const { user, path, db } = await renderApp("/w/acme/p/PUL", {
+		const { user, path, db } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: TASKS },
 		});
 		await showing("Mostrando 12 de 12");
@@ -248,7 +254,7 @@ describe("filter bar", () => {
 	});
 
 	it("looks the same to a guest", async () => {
-		await renderApp("/w/acme/p/PUL", { db: { ...asGuest, tasks: TASKS } });
+		await renderApp("/w/acme/p/PUL/list", { db: { ...asGuest, tasks: TASKS } });
 		const region = await bar();
 		expect(within(region).getByText("Todas las tareas")).toBeInTheDocument();
 		expect(
@@ -258,7 +264,7 @@ describe("filter bar", () => {
 	});
 
 	it("speaks English", async () => {
-		await renderApp("/w/acme/p/PUL?f=priority!:low", {
+		await renderApp("/w/acme/p/PUL/list?f=priority!:low", {
 			db: { tasks: TASKS, users: [makeUser({ locale: "en" }), beto] },
 			locale: "en",
 		});
@@ -272,7 +278,7 @@ describe("filter bar", () => {
 	});
 
 	it("says so when no task matches, with a way back", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL?f=priority:urgent", {
+		const { user } = await renderApp("/w/acme/p/PUL/list?f=priority:urgent", {
 			db: { tasks: TASKS },
 		});
 		await showing("Mostrando 0 de 12");
@@ -285,7 +291,7 @@ describe("filter bar", () => {
 	});
 
 	it("keeps the bar when the people fail to load: names read '…', not '(eliminado)', and clearing works", async () => {
-		const { user, path } = await renderApp("/w/acme/p/PUL?f=assignee:u2", {
+		const { user, path } = await renderApp("/w/acme/p/PUL/list?f=assignee:u2", {
 			db: {
 				tasks: TASKS,
 				failures: {
@@ -309,7 +315,9 @@ describe("filter bar", () => {
 	}, 15000);
 
 	it("keeps one status region across filter changes and never empties it", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL", { db: { tasks: TASKS } });
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: TASKS },
+		});
 		await showing("Mostrando 12 de 12");
 		const region = screen.getByRole("status");
 		const seen: string[] = [];
@@ -340,7 +348,7 @@ describe("filter bar", () => {
 	});
 
 	it("says the counts failed and retries them", async () => {
-		const { db, user } = await renderApp("/w/acme/p/PUL", {
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				tasks: TASKS,
 				failures: {
@@ -367,9 +375,12 @@ describe("filter bar", () => {
 	});
 
 	it("two toggles in the same tick both stick", async () => {
-		const { user, path } = await renderApp("/w/acme/p/PUL?f=priority:urgent", {
-			db: { tasks: TASKS },
-		});
+		const { user, path } = await renderApp(
+			"/w/acme/p/PUL/list?f=priority:urgent",
+			{
+				db: { tasks: TASKS },
+			},
+		);
 		await user.click(
 			await screen.findByRole("button", { name: /^prioridad es Urgente$/ }),
 		);
@@ -388,7 +399,9 @@ describe("filter bar", () => {
 	});
 
 	it("checking and unchecking a value of a new field leaves no empty condition behind", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL", { db: { tasks: TASKS } });
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: TASKS },
+		});
 		await showing("Mostrando 12 de 12");
 		await user.click(screen.getByRole("button", { name: "Añadir filtro" }));
 		await user.click(
@@ -409,7 +422,7 @@ describe("filter bar", () => {
 	});
 
 	it("ArrowDown from 'Quitar' does not jump back to the first value", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL?f=priority:high", {
+		const { user } = await renderApp("/w/acme/p/PUL/list?f=priority:high", {
 			db: { tasks: TASKS },
 		});
 		await user.click(

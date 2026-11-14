@@ -33,7 +33,7 @@ describe("projects in the sidebar", () => {
 	});
 
 	it("marks the project being looked at", async () => {
-		await renderApp("/w/acme/p/PUL");
+		await renderApp("/w/acme/p/PUL/list");
 		expect(
 			await within(await sidebar()).findByRole("link", { name: "Pulso" }),
 		).toHaveAttribute("aria-current", "page");

@@ -91,6 +91,9 @@ export default function ProjectLayout() {
 				<span className={projectStyles.badgeKey}>{project.key}</span>
 			</div>
 			<nav aria-label={t("project.tabs.label")} className={styles.tabs}>
+				<NavLink to={`${base}/board`} className={styles.tab}>
+					{t("project.tabs.board")}
+				</NavLink>
 				<NavLink to={`${base}/list`} className={styles.tab}>
 					{t("project.tabs.tasks")}
 				</NavLink>

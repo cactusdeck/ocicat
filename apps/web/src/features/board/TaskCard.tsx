@@ -1,0 +1,69 @@
+import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import type { HTMLAttributes, Ref } from "react";
+import { Link } from "react-router";
+import { useT } from "../../i18n";
+import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
+import {
+	AssigneeAvatars,
+	DueDate,
+	SubtaskProgress,
+	TaskLabels,
+} from "../tasks/TaskBits";
+import type { TaskLookups } from "../tasks/TaskRow";
+import styles from "./Board.module.css";
+import { type MoveControl, MoveMenu } from "./MoveMenu";
+
+export interface TaskCardProps extends HTMLAttributes<HTMLLIElement> {
+	task: TaskSummaryDTO;
+	lookups: TaskLookups;
+	/** The "Mover" menu; left out when the person cannot move tasks here. */
+	move?: MoveControl | undefined;
+	/** Reaches the `<li>`, so something that drags it can hold on to it. */
+	ref?: Ref<HTMLLIElement>;
+}
+
+/**
+ * One task on the board. The whole card is the link to the task (the title's link stretches over
+ * it); the "Mover" button sits above that. Extra props and the ref go to the `<li>`, and nothing
+ * here takes pointer events, so a drag can start anywhere on it.
+ */
+export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
+	const t = useT();
+	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
+	return (
+		<li
+			{...rest}
+			ref={ref}
+			className={styles.card}
+			data-task-id={task.id}
+			data-pending={move?.pending || undefined}
+		>
+			<div className={styles.cardTop}>
+				<span className={styles.ref}>{task.ref}</span>
+				<span
+					role="img"
+					className={styles.priority}
+					aria-label={t("tasks.row.priority", {
+						name: t(`priority.${task.priority}`),
+					})}
+				>
+					<Priority size={14} />
+				</span>
+				{move ? <MoveMenu task={task} move={move} /> : null}
+			</div>
+			<Link
+				to={`/w/${lookups.slug}/t/${task.ref}`}
+				className={styles.cardTitle}
+				data-task-link
+			>
+				{task.title}
+			</Link>
+			<TaskLabels task={task} lookups={lookups} />
+			<div className={styles.cardMeta}>
+				<SubtaskProgress task={task} />
+				<DueDate task={task} />
+				<AssigneeAvatars task={task} lookups={lookups} />
+			</div>
+		</li>
+	);
+}

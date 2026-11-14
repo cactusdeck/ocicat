@@ -2,6 +2,7 @@ import type {
 	AttachmentDTO,
 	CreateRelationInput,
 	CreateTaskInput,
+	MoveTaskInput,
 	RelationDTO,
 	TaskDetailDTO,
 	TaskRefDTO,
@@ -276,14 +277,8 @@ export function invalidateTaskDetails(qc: QueryClient) {
 export function useMoveTask() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: ({
-			id,
-			...body
-		}: {
-			id: string;
-			statusId?: string;
-			afterTaskId: string | null;
-		}) => api<void>("POST", `/tasks/${id}/move`, body),
+		mutationFn: ({ id, ...body }: { id: string } & MoveTaskInput) =>
+			api<void>("POST", `/tasks/${id}/move`, body),
 		onSuccess: () => {
 			void invalidateTaskDetails(qc);
 			void qc.invalidateQueries({ queryKey: ["projects"] });

@@ -55,7 +55,7 @@ const section = async (name: string) =>
 
 describe("project task list", () => {
 	it("shows one section per status in order, with the status totals", async () => {
-		await renderApp("/w/acme/p/PUL", {
+		await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				tasks: [
 					inStatus(1, "p1-s1"),
@@ -81,7 +81,7 @@ describe("project task list", () => {
 	});
 
 	it("keeps done and canceled folded and asks for their tasks only when opened", async () => {
-		const { db, user } = await renderApp("/w/acme/p/PUL", {
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				tasks: [
 					inStatus(1, "p1-s1"),
@@ -107,7 +107,9 @@ describe("project task list", () => {
 		const tasks = Array.from({ length: 60 }, (_, i) =>
 			inStatus(i + 1, "p1-s1"),
 		);
-		const { db, user } = await renderApp("/w/acme/p/PUL", { db: { tasks } });
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks },
+		});
 		const todo = await section("Por hacer");
 		await within(todo).findByText("Tarea 50");
 		expect(within(todo).queryByText("Tarea 51")).not.toBeInTheDocument();
@@ -121,7 +123,7 @@ describe("project task list", () => {
 	});
 
 	it("shows ref, priority, title link, labels, sub-tasks, due date and assignees", async () => {
-		await renderApp("/w/acme/p/PUL", {
+		await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				labels: [
 					makeLabel({ id: "l1", name: "Bug" }),
@@ -177,7 +179,7 @@ describe("project task list", () => {
 	});
 
 	it("does not mark a finished task as overdue", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL", {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				tasks: [
 					inStatus(4, "p1-s4", {
@@ -204,7 +206,7 @@ describe("project task list", () => {
 			},
 		});
 		await screen.findByRole("heading", { level: 1, name: "Pulso" });
-		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list"));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/board"));
 	});
 
 	it("says so when the project does not exist or is not visible", async () => {
@@ -235,7 +237,7 @@ describe("project list with a view in the address", () => {
 	];
 
 	it("shows the matching tasks and the server's count in each section", async () => {
-		const { db } = await renderApp("/w/acme/p/PUL?f=priority:high", {
+		const { db } = await renderApp("/w/acme/p/PUL/list?f=priority:high", {
 			db: { tasks },
 		});
 		const todo = await section("Por hacer");
@@ -259,9 +261,12 @@ describe("project list with a view in the address", () => {
 	});
 
 	it("takes the order from the address and ignores what it does not understand", async () => {
-		const { db } = await renderApp("/w/acme/p/PUL?sort=title.desc&f=nonsense", {
-			db: { tasks },
-		});
+		const { db } = await renderApp(
+			"/w/acme/p/PUL/list?sort=title.desc&f=nonsense",
+			{
+				db: { tasks },
+			},
+		);
 		const todo = await section("Por hacer");
 		await within(todo).findByText("Alta uno");
 		const rows = within(todo).getAllByRole("link");
@@ -273,7 +278,7 @@ describe("project list with a view in the address", () => {
 	});
 
 	it("a task created while a filter is on shows up when it matches", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL?f=priority:high", {
+		const { user } = await renderApp("/w/acme/p/PUL/list?f=priority:high", {
 			db: { tasks },
 		});
 		const todo = await section("Por hacer");
@@ -293,7 +298,7 @@ describe("project list with a view in the address", () => {
 	});
 
 	it("the project's own empty state wins over the bar when it has no tasks at all", async () => {
-		await renderApp("/w/acme/p/PUL");
+		await renderApp("/w/acme/p/PUL/list");
 		expect(await screen.findByText("Aún no hay tareas")).toBeInTheDocument();
 		expect(
 			screen.queryByRole("group", { name: "Filtros" }),
@@ -303,7 +308,7 @@ describe("project list with a view in the address", () => {
 
 describe("guests", () => {
 	it("see the list without the create button or the settings tab", async () => {
-		await renderApp("/w/acme/p/PUL", {
+		await renderApp("/w/acme/p/PUL/list", {
 			db: { ...asGuest, tasks: [inStatus(1, "p1-s1")] },
 		});
 		await screen.findByText("Tarea 1");
@@ -322,7 +327,7 @@ describe("guests", () => {
 	});
 
 	it("members get both the button and the settings tab", async () => {
-		await renderApp("/w/acme/p/PUL");
+		await renderApp("/w/acme/p/PUL/list");
 		const tabs = await screen.findByRole("navigation", {
 			name: "Secciones del proyecto",
 		});
@@ -338,7 +343,7 @@ describe("guests", () => {
 
 describe("create task", () => {
 	it("sends the chosen values and announces the new task with a link to it", async () => {
-		const { db, user, path } = await renderApp("/w/acme/p/PUL", {
+		const { db, user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { labels: [makeLabel()] },
 		});
 		await user.click(
@@ -395,7 +400,7 @@ describe("create task", () => {
 	});
 
 	it("'Crear y seguir' keeps the dialog open with an empty title that has the focus", async () => {
-		const { db, user } = await renderApp("/w/acme/p/PUL");
+		const { db, user } = await renderApp("/w/acme/p/PUL/list");
 		await user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
@@ -421,7 +426,7 @@ describe("create task", () => {
 	});
 
 	it("asks for a title and shows the server's complaint without closing", async () => {
-		const { db, user } = await renderApp("/w/acme/p/PUL");
+		const { db, user } = await renderApp("/w/acme/p/PUL/list");
 		await user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
@@ -448,7 +453,7 @@ describe("create task", () => {
 	});
 
 	it("offers only people who can work on the project as assignees", async () => {
-		const { user } = await renderApp("/w/acme/p/PUL", {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				users: [
 					ana,
@@ -494,7 +499,7 @@ describe("create task", () => {
 
 describe("create dialog fixes of the final wave", () => {
 	it("locks the title while 'Crear y seguir' is on its way, so typing is never erased", async () => {
-		const { db, user } = await renderApp("/w/acme/p/PUL", {
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { latency: 300 },
 		});
 		await user.click(
@@ -521,7 +526,7 @@ describe("create dialog fixes of the final wave", () => {
 				name: `Etiqueta ${String(i).padStart(2, "0")}`,
 			}),
 		);
-		const { user } = await renderApp("/w/acme/p/PUL", {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { labels: many },
 		});
 		await user.click(

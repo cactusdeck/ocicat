@@ -3,6 +3,7 @@ import { useMemo, useRef } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button } from "../../ui";
+import { useBoardMove } from "../board/moveCache";
 import { Skeleton } from "../common/Skeleton";
 import { EmptyState, ErrorState } from "../common/states";
 import { rowLookups, type Scope } from "../views/TaskScope";
@@ -46,6 +47,7 @@ export function TaskList({
 		[grouped, groupBy, counts.data, scope, t, filtered],
 	);
 	const view = { filter, sort };
+	const mover = useBoardMove(scope, view);
 
 	let body: React.ReactNode;
 	if (counts.isError) {
@@ -84,6 +86,7 @@ export function TaskList({
 				lookups={lookups}
 				eager
 				count={counts.data.total}
+				mover={mover}
 			/>
 		);
 	} else {
@@ -95,6 +98,7 @@ export function TaskList({
 				group={group}
 				lookups={lookups}
 				eager={i < EAGER_GROUPS}
+				mover={mover}
 			/>
 		));
 	}

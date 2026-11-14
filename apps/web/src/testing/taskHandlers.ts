@@ -327,6 +327,9 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			);
 			if ("reply" in found) return found.reply;
 			const { task, project } = found;
+			if (db.latency > 0) await delay(db.latency);
+			const bad = h.failure("POST", `/tasks/${task.id}/move`);
+			if (bad) return bad;
 			const atEnd = b.atEnd === true;
 			if (b.atEnd !== undefined && !atEnd)
 				return err(422, "validation", "Valor no válido en «atEnd»", {

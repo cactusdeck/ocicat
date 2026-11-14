@@ -1,0 +1,153 @@
+import type { StatusDTO, ViewConfig } from "@cactusdeck/pulso-shared";
+import { useEffect, useId, useRef, useState } from "react";
+import { useTaskSearch } from "../../api/search";
+import { useT } from "../../i18n";
+import { Button, colorVars } from "../../ui";
+import { ChevronDownIcon } from "../../ui/icons";
+import { Skeleton } from "../common/Skeleton";
+import { ErrorState } from "../common/states";
+import type { TaskLookups } from "../tasks/TaskRow";
+import type { Scope } from "../views/TaskScope";
+import styles from "./Board.module.css";
+import { moveControl } from "./MoveMenu";
+import type { BoardMover } from "./moveCache";
+import { TaskCard } from "./TaskCard";
+
+/** Closer than this to the end of the column counts as "at the end": the next page comes before it is reached. */
+const LOOK_AHEAD = "200px";
+
+/**
+ * One status of the board: its name, color and count (from the server, with the filter on), and
+ * its cards 50 at a time in the view's order. A canceled column starts folded into a strip and
+ * asks for nothing until it is opened. With a filter, a column with nothing to show stays, dimmed.
+ */
+export function BoardColumn({
+	scope,
+	config,
+	status,
+	count,
+	filtered,
+	lookups,
+	mover,
+}: {
+	scope: Scope;
+	config: Pick<ViewConfig, "filter" | "sort">;
+	status: StatusDTO;
+	count: number;
+	filtered: boolean;
+	lookups: TaskLookups;
+	mover: BoardMover;
+}) {
+	const t = useT();
+	const bodyId = useId();
+	const foldable = status.category === "canceled";
+	const [open, setOpen] = useState(!foldable);
+	const pages = useTaskSearch(
+		scope,
+		config,
+		{ field: "status", key: status.id },
+		{ enabled: open },
+	);
+	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
+	const loadedPages = pages.data?.pages.length ?? 0;
+	const moreRef = useRef<HTMLButtonElement>(null);
+	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+	// The next page is asked for as the end of the column comes near; the button is there for
+	// whoever cannot scroll (and for a browser without the observer).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new page re-arms the observer
+	useEffect(() => {
+		const node = moreRef.current;
+		if (!node || !hasNextPage || isFetchingNextPage) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
+			},
+			{ rootMargin: LOOK_AHEAD },
+		);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [hasNextPage, isFetchingNextPage, fetchNextPage, loadedPages]);
+
+	const head = (
+		<>
+			{foldable ? <ChevronDownIcon size={14} /> : null}
+			<span className={styles.dot} aria-hidden="true" />
+			<span className={styles.columnName}>{status.name}</span>{" "}
+			<span className={styles.count}>{count}</span>
+		</>
+	);
+	return (
+		<section
+			id={`column-${status.id}`}
+			className={styles.column}
+			style={colorVars(status.color)}
+			data-folded={!open || undefined}
+			data-empty={(filtered && count === 0) || undefined}
+		>
+			<h2 className={styles.columnHead}>
+				{foldable ? (
+					<button
+						type="button"
+						className={styles.columnToggle}
+						aria-expanded={open}
+						aria-controls={bodyId}
+						onClick={() => setOpen((v) => !v)}
+					>
+						{head}
+					</button>
+				) : (
+					<span className={styles.columnToggle}>{head}</span>
+				)}
+			</h2>
+			{open ? (
+				<div id={bodyId} className={styles.columnBody}>
+					{pages.isError ? (
+						<ErrorState
+							message={t("tasks.loadError")}
+							onRetry={() => pages.refetch()}
+						/>
+					) : pages.data === undefined ? (
+						<ul className={styles.cards} aria-busy="true">
+							{Array.from({ length: Math.min(count, 3) || 1 }, (_, n) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
+								<li key={n} className={styles.cardPlaceholder}>
+									<Skeleton width="70%" height={14} />
+								</li>
+							))}
+						</ul>
+					) : tasks.length === 0 ? (
+						<p className={styles.columnEmpty}>{t("tasks.sectionEmpty")}</p>
+					) : (
+						<ul
+							className={styles.cards}
+							aria-label={t("tasks.group.list", { group: status.name })}
+						>
+							{tasks.map((task) => (
+								<TaskCard
+									key={task.id}
+									task={task}
+									lookups={lookups}
+									move={moveControl(mover, scope.statuses, config.sort, task)}
+								/>
+							))}
+						</ul>
+					)}
+					{pages.hasNextPage ? (
+						<div className={styles.more}>
+							<Button
+								ref={moreRef}
+								size="sm"
+								loading={pages.isFetchingNextPage}
+								onClick={() => {
+									void pages.fetchNextPage();
+								}}
+							>
+								{t("tasks.loadMore")}
+							</Button>
+						</div>
+					) : null}
+				</div>
+			) : null}
+		</section>
+	);
+}

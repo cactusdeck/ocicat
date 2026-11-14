@@ -46,7 +46,7 @@ const choose = async (
 
 describe("grouped and sortable task list", () => {
 	it("groups by assignee: counts asked with the field, people by name, 'Sin asignar' last", async () => {
-		const { db } = await renderApp("/w/acme/p/PUL?group=assignee", {
+		const { db } = await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: {
 				tasks: [
 					task(1, { assigneeIds: ["u2"] }),
@@ -72,7 +72,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("orders priorities as the product does and labels by name with 'Sin etiqueta' last", async () => {
-		await renderApp("/w/acme/p/PUL?group=priority", {
+		await renderApp("/w/acme/p/PUL/list?group=priority", {
 			db: {
 				tasks: [
 					task(1, { priority: "low" }),
@@ -89,7 +89,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("orders labels by name with 'Sin etiqueta' last", async () => {
-		await renderApp("/w/acme/p/PUL?group=label", {
+		await renderApp("/w/acme/p/PUL/list?group=label", {
 			db: {
 				labels: [
 					makeLabel({ id: "l1", name: "Zeta" }),
@@ -106,14 +106,17 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("keeps 'Hecho' folded, and asks for its tasks only once opened", async () => {
-		const { db, user } = await renderApp("/w/acme/p/PUL?group=statusCategory", {
-			db: {
-				tasks: [
-					task(1),
-					task(4, { statusId: "p1-s4", title: "Ya lista", completedAt: 1 }),
-				],
+		const { db, user } = await renderApp(
+			"/w/acme/p/PUL/list?group=statusCategory",
+			{
+				db: {
+					tasks: [
+						task(1),
+						task(4, { statusId: "p1-s4", title: "Ya lista", completedAt: 1 }),
+					],
+				},
 			},
-		});
+		);
 		const done = await section("Hecho");
 		await within(await section("Sin empezar")).findByText("Tarea 1");
 		const toggle = within(done).getByRole("button", { name: /Hecho/ });
@@ -159,7 +162,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("shows a task with two assignees in each section but counts it once", async () => {
-		await renderApp("/w/acme/p/PUL?group=assignee", {
+		await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: {
 				tasks: [
 					task(1, { assigneeIds: ["u1", "u2"], title: "En pareja" }),
@@ -182,7 +185,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("does not draw a group that the filter leaves empty", async () => {
-		await renderApp("/w/acme/p/PUL?f=priority:high", {
+		await renderApp("/w/acme/p/PUL/list?f=priority:high", {
 			db: {
 				tasks: [
 					task(1, { priority: "high", statusId: "p1-s2" }),
@@ -194,9 +197,12 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("tells a filter that matches nothing apart from an empty project", async () => {
-		const { user, path } = await renderApp("/w/acme/p/PUL?f=priority:high", {
-			db: { tasks: [task(1, { priority: "low" })] },
-		});
+		const { user, path } = await renderApp(
+			"/w/acme/p/PUL/list?f=priority:high",
+			{
+				db: { tasks: [task(1, { priority: "low" })] },
+			},
+		);
 		expect(
 			await screen.findByText("Ninguna tarea coincide con los filtros"),
 		).toBeInTheDocument();
@@ -214,7 +220,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("shows its own message when the project has no tasks", async () => {
-		await renderApp("/w/acme/p/PUL");
+		await renderApp("/w/acme/p/PUL/list");
 		expect(await screen.findByText("Aún no hay tareas")).toBeInTheDocument();
 		expect(
 			screen.queryByText("Ninguna tarea coincide con los filtros"),
@@ -222,7 +228,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("loads the groups below the first screens only when they come into view", async () => {
-		const { db } = await renderApp("/w/acme/p/PUL?group=priority", {
+		const { db } = await renderApp("/w/acme/p/PUL/list?group=priority", {
 			db: {
 				tasks: [
 					task(1, { priority: "urgent" }),
@@ -241,7 +247,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("moves the focus between rows with the arrows across groups, Home and End", async () => {
-		const { user, path } = await renderApp("/w/acme/p/PUL", {
+		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				tasks: [task(1), task(2), task(3, { statusId: "p1-s2" })],
 			},
@@ -266,7 +272,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("marks a task overdue by its date and the lack of completion, not by its status", async () => {
-		await renderApp("/w/acme/p/PUL", {
+		await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				tasks: [
 					task(1, { title: "Tarde", dueDate: "2020-01-15" }),
@@ -291,7 +297,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("renames the tab 'Lista', redirects the project address to /list and remembers the layout", async () => {
-		const { path } = await renderApp("/w/acme/p/PUL?group=assignee", {
+		const { path } = await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: { tasks: [task(1)] },
 		});
 		await screen.findByText("Tarea 1");
@@ -305,7 +311,7 @@ describe("grouped and sortable task list", () => {
 
 	it("falls back to the list while the remembered layout has no route", async () => {
 		localStorage.setItem("pulso.layout.p1", "board");
-		const { path } = await renderApp("/w/acme/p/PUL", {
+		const { path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1)] },
 		});
 		await screen.findByText("Tarea 1");
@@ -313,7 +319,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("has no accessibility violations grouped", async () => {
-		await renderApp("/w/acme/p/PUL?group=assignee", {
+		await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: { tasks: [task(1, { assigneeIds: ["u1"] }), task(2)] },
 		});
 		await screen.findByText("Tarea 2");

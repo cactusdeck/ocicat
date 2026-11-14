@@ -17,9 +17,12 @@ import type { ViewState } from "./viewState";
 export function ViewOptions({
 	scope,
 	view,
+	grouping = true,
 }: {
 	scope: Pick<Scope, "project">;
 	view: Pick<ViewState, "config" | "setGroupBy" | "setSort">;
+	/** False where the layout has its own columns (the board): no "Agrupar por". */
+	grouping?: boolean;
 }) {
 	const t = useT();
 	const { groupBy, sort } = view.config;
@@ -27,14 +30,18 @@ export function ViewOptions({
 		(field: GroupField) => field !== "project" || !scope.project,
 	);
 	const items: MenuItem[] = [
-		{ heading: t("view.group") },
-		...groups.map((field) => ({
-			id: `group-${field}`,
-			label: t(`view.group.${field}`),
-			checked: groupBy === field,
-			onSelect: () => view.setGroupBy(field),
-		})),
-		{ separator: true },
+		...(grouping
+			? [
+					{ heading: t("view.group") },
+					...groups.map((field) => ({
+						id: `group-${field}`,
+						label: t(`view.group.${field}`),
+						checked: groupBy === field,
+						onSelect: () => view.setGroupBy(field),
+					})),
+					{ separator: true as const },
+				]
+			: []),
 		{ heading: t("view.sort") },
 		...SORT_FIELDS.map((field) => ({
 			id: `sort-${field}`,
