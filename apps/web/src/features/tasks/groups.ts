@@ -19,6 +19,8 @@ export interface GroupInfo {
 	label: string;
 	count: number;
 	color?: ColorName;
+	/** Where the group leads to, if anywhere (a project group opens the project). */
+	to?: string;
 	/** Done and canceled start folded: nobody scans the long tail. */
 	startsFolded: boolean;
 }
@@ -47,7 +49,10 @@ const rankIn = (order: readonly string[], key: string | null) => {
 export function buildGroups(
 	field: Exclude<GroupField, "none">,
 	groups: TaskCountsDTO["groups"],
-	scope: Pick<Scope, "statuses" | "people" | "labels" | "projects">,
+	scope: Pick<
+		Scope,
+		"statuses" | "people" | "labels" | "projects" | "workspace"
+	>,
 	t: Translate,
 	filtered: boolean,
 ): GroupInfo[] {
@@ -116,7 +121,12 @@ export function buildGroups(
 					return {
 						...base,
 						label: project?.name ?? missing,
-						...(project ? { color: project.color } : {}),
+						...(project
+							? {
+									color: project.color,
+									to: `/w/${scope.workspace.slug}/p/${project.key}`,
+								}
+							: {}),
 						startsFolded: false,
 					};
 				}

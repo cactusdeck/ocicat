@@ -10,11 +10,18 @@ const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** "Añadir filtro": a menu of the fields that no condition uses yet. */
 export const AddFilterMenu = forwardRef<
 	HTMLButtonElement,
-	{ used: readonly FilterField[]; onPick(field: FilterField): void }
->(function AddFilterMenu({ used, onPick }, ref) {
+	{
+		used: readonly FilterField[];
+		/** The fields this scope can filter by; all of them when left out. */
+		offered?: readonly FilterField[];
+		onPick(field: FilterField): void;
+	}
+>(function AddFilterMenu({ used, offered = FILTER_FIELDS, onPick }, ref) {
 	const t = useT();
 	const picked = useRef(false);
-	const items = FILTER_FIELDS.filter((f) => !used.includes(f)).map((field) => ({
+	const items = FILTER_FIELDS.filter(
+		(f) => offered.includes(f) && !used.includes(f),
+	).map((field) => ({
 		id: field,
 		label: upperFirst(fieldLabel(field, t)),
 		onSelect: () => {

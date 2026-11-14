@@ -391,6 +391,16 @@ const es = {
 	"tasks.group.unassigned": "Sin asignar",
 	"tasks.group.noLabel": "Sin etiqueta",
 	"tasks.group.list": "Tareas de {group}",
+	"tasks.group.open": "Abrir",
+	"tasks.group.openProject": "Abrir el proyecto {project}",
+	"shell.nav.myTasks": "Mis tareas",
+	"shell.nav.allTasks": "Todas las tareas",
+	"workspaceTasks.mine.empty.title": "No tienes tareas asignadas",
+	"workspaceTasks.mine.empty.description":
+		"Cuando alguien te asigne una tarea abierta, aparecerá aquí.",
+	"workspaceTasks.all.empty.title": "Aún no hay tareas",
+	"workspaceTasks.all.empty.description":
+		"Las tareas de los proyectos que ves aparecerán aquí.",
 	"tasks.group.all": "Tareas",
 	"board.label": "Tablero de tareas",
 	"board.move.heading": "Mover a",

@@ -15,7 +15,14 @@ import {
 	writeLastWorkspace,
 } from "../../storage/lastWorkspace";
 import { Button, Spinner, Wordmark } from "../../ui";
-import { HomeIcon, MenuIcon, SettingsIcon, UsersIcon } from "../../ui/icons";
+import {
+	BoxIcon,
+	CheckCircleIcon,
+	HomeIcon,
+	MenuIcon,
+	SettingsIcon,
+	UsersIcon,
+} from "../../ui/icons";
 import { ProjectNav } from "../projects/ProjectNav";
 import { AsAdminBanner } from "./AsAdminBanner";
 import NotFound from "./NotFound";
@@ -180,6 +187,28 @@ export default function Shell() {
 								<HomeIcon />
 								<span className={styles.label}>{t("shell.nav.home")}</span>
 							</NavLink>
+						) : null}
+						{base ? (
+							<>
+								<NavLink
+									to={`${base}/my`}
+									className={styles.link}
+									title={t("shell.nav.myTasks")}
+								>
+									<CheckCircleIcon />
+									<span className={styles.label}>{t("shell.nav.myTasks")}</span>
+								</NavLink>
+								<NavLink
+									to={`${base}/tasks`}
+									className={styles.link}
+									title={t("shell.nav.allTasks")}
+								>
+									<BoxIcon />
+									<span className={styles.label}>
+										{t("shell.nav.allTasks")}
+									</span>
+								</NavLink>
+							</>
 						) : null}
 						<Link
 							to={settingsHome}

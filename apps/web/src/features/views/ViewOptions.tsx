@@ -12,7 +12,8 @@ import type { ViewState } from "./viewState";
 /**
  * The "Vista" menu: what to group the tasks by, what to sort them by and in which direction. Each
  * choice goes to the address (see `useViewState`). Grouping by project only makes sense where
- * several projects mix, so a project's own page leaves it out.
+ * several projects mix, so a project's own page leaves it out; statuses belong to each project, so a
+ * view of the workspace leaves "status" out.
  */
 export function ViewOptions({
 	scope,
@@ -26,8 +27,9 @@ export function ViewOptions({
 }) {
 	const t = useT();
 	const { groupBy, sort } = view.config;
-	const groups = GROUP_FIELDS.filter(
-		(field: GroupField) => field !== "project" || !scope.project,
+	// A project's own page has no project groups; a view of the workspace has no status groups.
+	const groups = GROUP_FIELDS.filter((field: GroupField) =>
+		scope.project ? field !== "project" : field !== "status",
 	);
 	const items: MenuItem[] = [
 		...(grouping

@@ -9,7 +9,13 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import { useMemo } from "react";
 import { useLabels } from "../../api/labels";
-import { useProjectPeople } from "../../api/projects";
+import {
+	useProjectPeople,
+	useProjects,
+	useProjectsPeople,
+} from "../../api/projects";
+import { useMembers } from "../../api/queries";
+import { useShell } from "../shell/ShellContext";
 import type { TaskLookups } from "../tasks/TaskRow";
 import type { SentenceLookups } from "./filterSentence";
 
@@ -52,6 +58,10 @@ export function rowLookups(scope: Scope): TaskLookups {
 		slug: scope.workspace.slug,
 		people: new Map(scope.people.map((p) => [p.id, p])),
 		labels: new Map(scope.labels.map((l) => [l.id, l])),
+		// Rows of a view that mixes projects say which one each belongs to.
+		...(scope.project
+			? {}
+			: { projects: new Map(scope.projects.map((p) => [p.id, p])) }),
 	};
 }
 
@@ -91,4 +101,75 @@ export function useProjectScope(
 	);
 	// A failed load is settled too: the bar must not hide behind it.
 	return { scope, ready: !people.isPending && !labels.isPending };
+}
+
+/**
+ * The scope of a page that spans the workspace ("Mis tareas", "Todas las tareas"): the projects the
+ * person can read, the labels, and the people (the member list, or for a guest, who cannot read
+ * it, the people of the projects they can read). Statuses belong to each project, so there are none
+ * here and "status" reads "…" if an address names one. `ready` is false while names load.
+ */
+export function useWorkspaceScope(workspace: WorkspaceDTO): {
+	scope: Scope;
+	ready: boolean;
+} {
+	const { isGuest } = useShell();
+	const projects = useProjects(workspace.id);
+	const labels = useLabels(workspace.id);
+	const members = useMembers(isGuest ? undefined : workspace.id);
+	const projectIds = useMemo(
+		() => (projects.data ?? []).map((p) => p.id),
+		[projects.data],
+	);
+	const guestPeople = useProjectsPeople(
+		projectIds,
+		isGuest && projects.isSuccess,
+	);
+	const people = useMemo<PersonDTO[]>(
+		() =>
+			isGuest
+				? guestPeople.data
+				: (members.data ?? []).map((m) => ({
+						id: m.user.id,
+						name: m.user.name,
+						avatarUrl: m.user.avatarUrl,
+						kind: m.user.kind,
+						disabled: m.user.disabled,
+						role: m.role,
+						hasAccess: true,
+					})),
+		[isGuest, guestPeople.data, members.data],
+	);
+	const peopleFailed = isGuest ? guestPeople.isError : members.isError;
+	const peoplePending = isGuest
+		? projects.isPending || guestPeople.isPending
+		: members.isPending;
+	const scope = useMemo<Scope>(
+		() => ({
+			workspace,
+			statuses: [],
+			people,
+			labels: labels.data ?? [],
+			projects: projects.data ?? [],
+			unavailable: new Set<FilterField>([
+				"status",
+				...(peopleFailed ? (["assignee"] as const) : []),
+				...(labels.isError ? (["label"] as const) : []),
+				...(projects.isError ? (["project"] as const) : []),
+			]),
+		}),
+		[
+			workspace,
+			people,
+			labels.data,
+			projects.data,
+			peopleFailed,
+			labels.isError,
+			projects.isError,
+		],
+	);
+	return {
+		scope,
+		ready: !peoplePending && !labels.isPending && !projects.isPending,
+	};
 }

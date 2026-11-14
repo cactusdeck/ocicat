@@ -1,0 +1,438 @@
+import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import {
+	makeMember,
+	makeStatuses,
+	makeTask,
+	makeUser,
+} from "../../testing/fixtures";
+import type { FakeDb } from "../../testing/handlers";
+import { expectNoA11yViolations, renderApp } from "../../testing/render";
+
+const ana = makeUser();
+const beto = makeUser({
+	id: "u2",
+	name: "Beto Ruiz",
+	email: "beto@example.com",
+});
+const carla = makeUser({
+	id: "u3",
+	name: "Carla Gil",
+	email: "carla@example.com",
+});
+
+const inOps = (number: number, over: Partial<TaskSummaryDTO> = {}) =>
+	makeTask({
+		id: `o${number}`,
+		ref: `OPS-${number}`,
+		number,
+		projectId: "p2",
+		statusId: "p2-s1",
+		...over,
+	});
+
+/**
+ * PUL (p1): 1 Ana, 2 Ana (hecha), 3 Beto, 4 nadie. OPS (p2): 1 Ana, 2 Beto, 3 Ana (cancelada).
+ * Ana tiene 2 abiertas; Beto 2; Carla (invitada solo a PUL) ninguna.
+ */
+const TASKS: TaskSummaryDTO[] = [
+	makeTask({
+		number: 1,
+		title: "Preparar el lanzamiento",
+		assigneeIds: ["u1"],
+		dueDate: "2026-12-01",
+	}),
+	makeTask({
+		number: 2,
+		title: "Ya hecha",
+		assigneeIds: ["u1"],
+		statusId: "p1-s4",
+		completedAt: 1_700_000_500_000,
+	}),
+	makeTask({ number: 3, title: "Revisar copy", assigneeIds: ["u2"] }),
+	makeTask({ number: 4, title: "Sin dueño" }),
+	inOps(1, {
+		title: "Contratar proveedor",
+		assigneeIds: ["u1"],
+		dueDate: "2026-11-20",
+	}),
+	inOps(2, { title: "Pagar facturas", assigneeIds: ["u2"] }),
+	inOps(3, {
+		title: "Cancelada",
+		assigneeIds: ["u1"],
+		statusId: "p2-s5",
+	}),
+];
+
+const withPeople = {
+	users: [ana, beto, carla],
+	members: {
+		w1: [
+			makeMember(ana, "admin"),
+			makeMember(beto, "member"),
+			makeMember(carla, "guest"),
+		],
+	},
+	statuses: [...makeStatuses("p1"), ...makeStatuses("p2")],
+	tasks: TASKS,
+};
+const asBeto = { ...withPeople, session: "u2" };
+const asCarla = { ...withPeople, session: "u3", guestGrants: ["p1"] };
+
+const bodies = (db: FakeDb, tail: "search" | "counts") =>
+	db.calls
+		.filter((c) => c.path === `/workspaces/w1/tasks/${tail}`)
+		.map(
+			(c) =>
+				c.body as {
+					projectId?: string;
+					groupBy?: string;
+					sort?: { field: string; dir: string };
+					filter: {
+						conditions: { field: string; op: string; values: string[] }[];
+					};
+				},
+		);
+
+const MINE = [
+	{ field: "assignee", op: "is", values: ["me"] },
+	{ field: "statusCategory", op: "is_not", values: ["done", "canceled"] },
+];
+
+const group = async (name: string) =>
+	(await screen.findByRole("heading", { level: 2, name })).closest("section");
+
+describe("Mis tareas", () => {
+	it("asks the whole workspace for my open tasks, grouped by project, by due date", async () => {
+		const { db } = await renderApp("/w/acme/my", { db: withPeople });
+		expect(
+			await screen.findByRole("heading", { level: 1, name: "Mis tareas" }),
+		).toBeInTheDocument();
+		await screen.findByText("Mostrando 2 de 7");
+		const search = bodies(db, "search");
+		expect(search.length).toBeGreaterThan(0);
+		for (const body of search) {
+			expect(body.projectId).toBeUndefined();
+			expect(body.filter.conditions).toEqual(MINE);
+			expect(body.sort).toEqual({ field: "dueDate", dir: "asc" });
+		}
+		const counts = bodies(db, "counts");
+		expect(counts.length).toBeGreaterThan(0);
+		for (const body of counts) {
+			expect(body.projectId).toBeUndefined();
+			expect(body.groupBy).toBe("project");
+			expect(body.filter.conditions).toEqual(MINE);
+		}
+		// Two project groups, each with the project's name and its count.
+		expect(await group("Operaciones 1")).toBeInTheDocument();
+		expect(await group("Pulso 1")).toBeInTheDocument();
+	});
+
+	it("shows the project badge on every row and lists the person's own tasks", async () => {
+		await renderApp("/w/acme/my", { db: withPeople });
+		const pulso = await group("Pulso 1");
+		const row = (
+			await within(pulso as HTMLElement).findByRole("link", {
+				name: "Preparar el lanzamiento",
+			})
+		).closest("li") as HTMLElement;
+		expect(within(row).getByText("Pulso")).toBeInTheDocument();
+		const ops = await group("Operaciones 1");
+		const opsRow = (
+			await within(ops as HTMLElement).findByRole("link", {
+				name: "Contratar proveedor",
+			})
+		).closest("li") as HTMLElement;
+		expect(within(opsRow).getByText("Operaciones")).toBeInTheDocument();
+		// Not Ana's open tasks: somebody else's, hers but done, hers but canceled.
+		for (const title of ["Revisar copy", "Ya hecha", "Cancelada"]) {
+			expect(screen.queryByText(title)).not.toBeInTheDocument();
+		}
+	});
+
+	it("the group header names the project and leads to it", async () => {
+		await renderApp("/w/acme/my", { db: withPeople });
+		await group("Pulso 1");
+		expect(
+			screen.getByRole("link", { name: "Abrir el proyecto Pulso" }),
+		).toHaveAttribute("href", "/w/acme/p/PUL");
+	});
+
+	it("shows only my own tasks: Beto sees his, not Ana's", async () => {
+		await renderApp("/w/acme/my", { db: asBeto });
+		await screen.findByText("Mostrando 2 de 7");
+		expect(await screen.findByText("Revisar copy")).toBeInTheDocument();
+		expect(screen.getByText("Pagar facturas")).toBeInTheDocument();
+		expect(screen.queryByText("Preparar el lanzamiento")).toBeNull();
+	});
+
+	it("a guest sees only the groups of the projects they can read, and the names resolve", async () => {
+		const { db } = await renderApp("/w/acme/tasks?group=assignee", {
+			db: asCarla,
+		});
+		await screen.findByText("Mostrando 4 de 4");
+		expect(await group("Ana Pérez 2")).toBeInTheDocument();
+		expect(await group("Beto Ruiz 1")).toBeInTheDocument();
+		expect(screen.queryByText("Alguien del equipo")).toBeNull();
+		// The guest cannot read the member list: no such request is made.
+		expect(db.reads).not.toContain("/workspaces/w1/members");
+		expect(screen.queryByText("Contratar proveedor")).toBeNull();
+	});
+
+	it("'Todas las tareas' for a guest does not show groups of projects they cannot read", async () => {
+		await renderApp("/w/acme/tasks?group=project", { db: asCarla });
+		await screen.findByText("Mostrando 4 de 4");
+		expect(await group("Pulso 4")).toBeInTheDocument();
+		expect(screen.queryByRole("heading", { name: /Operaciones/ })).toBeNull();
+	});
+
+	it("says there is nothing assigned, with no way to create from here", async () => {
+		await renderApp("/w/acme/my", {
+			db: { ...asCarla, tasks: TASKS.filter((t) => t.assigneeIds[0] !== "u3") },
+		});
+		expect(
+			await screen.findByText("No tienes tareas asignadas"),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: /Nueva tarea/ }),
+		).not.toBeInTheDocument();
+	});
+
+	it("removing 'asignada a' keeps the count coherent: 5 of 7, and the address keeps the other condition", async () => {
+		const { user, path } = await renderApp("/w/acme/my", { db: withPeople });
+		await screen.findByText("Mostrando 2 de 7");
+		await user.click(await screen.findByRole("button", { name: /asignada a/ }));
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: asignada a",
+		});
+		await user.click(within(picker).getByRole("button", { name: /Quitar/ }));
+		await screen.findByText("Mostrando 5 de 7");
+		const f = new URLSearchParams(path().split("?")[1]).get("f");
+		expect(f).toBe("statusCategory!:done,canceled");
+	});
+
+	it("clearing every filter writes an explicit empty f= and shows everything", async () => {
+		const { user, path } = await renderApp("/w/acme/my", { db: withPeople });
+		await screen.findByText("Mostrando 2 de 7");
+		await user.click(
+			await screen.findByRole("button", { name: "Limpiar filtros" }),
+		);
+		await screen.findByText("Mostrando 7 de 7");
+		expect(path()).toContain("f=");
+		expect(new URLSearchParams(path().split("?")[1]).get("f")).toBe("");
+	});
+
+	it("the filter menu offers project and status category, never status", async () => {
+		const { user } = await renderApp("/w/acme/my", { db: withPeople });
+		await user.click(
+			await screen.findByRole("button", { name: "Añadir filtro" }),
+		);
+		const menu = await screen.findByRole("menu");
+		const names = within(menu)
+			.getAllByRole("menuitem")
+			.map((i) => i.textContent);
+		expect(names).toContain("Proyecto");
+		expect(names).not.toContain("Estado");
+		// Assignee and status category are already in use here.
+		expect(names).toContain("Prioridad");
+	});
+
+	it("filters by project from the menu: the request carries the project id", async () => {
+		const { db, user } = await renderApp("/w/acme/tasks", { db: withPeople });
+		await screen.findByText("Mostrando 7 de 7");
+		await user.click(
+			await screen.findByRole("button", { name: "Añadir filtro" }),
+		);
+		const menu = await screen.findByRole("menu");
+		const items = within(menu).getAllByRole("menuitem");
+		expect(items.map((i) => i.textContent)).toContain("Categoría del estado");
+		await user.click(within(menu).getByRole("menuitem", { name: "Proyecto" }));
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: proyecto",
+		});
+		await user.click(
+			within(picker).getByRole("checkbox", { name: "Operaciones" }),
+		);
+		await screen.findByText("Mostrando 3 de 7");
+		expect(
+			bodies(db, "search").some((b) =>
+				b.filter.conditions.some(
+					(c) => c.field === "project" && c.values[0] === "p2",
+				),
+			),
+		).toBe(true);
+	});
+
+	it("filters by status category", async () => {
+		await renderApp("/w/acme/tasks?f=statusCategory:done", {
+			db: withPeople,
+		});
+		await screen.findByText("Mostrando 1 de 7");
+		expect(await screen.findByText("Ya hecha")).toBeInTheDocument();
+	});
+
+	it("the 'Vista' menu groups by project, category, person, priority and label, not by status", async () => {
+		const { user } = await renderApp("/w/acme/my", { db: withPeople });
+		await user.click(await screen.findByRole("button", { name: "Vista" }));
+		const menu = await screen.findByRole("menu");
+		const groups = within(menu)
+			.getAllByRole("menuitemcheckbox")
+			.map((i) => i.textContent);
+		expect(groups).toEqual(
+			expect.arrayContaining([
+				"Proyecto",
+				"Categoría",
+				"Persona asignada",
+				"Prioridad",
+				"Etiqueta",
+				"Ninguno",
+			]),
+		);
+		expect(groups).not.toContain("Estado");
+	});
+
+	it("saves a workspace view: the body has projectId null and a list config", async () => {
+		const { db, user } = await renderApp("/w/acme/my?f=priority:high", {
+			db: withPeople,
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Sin guardar" }),
+		);
+		const menu = await screen.findByRole("menu");
+		await user.click(
+			within(menu).getByRole("menuitem", { name: "Guardar como nueva…" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Guardar vista" });
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Nombre" }),
+			"Urgentes de todos",
+		);
+		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
+		await waitFor(() =>
+			expect(
+				db.calls.filter(
+					(c) => c.method === "POST" && c.path === "/workspaces/w1/views",
+				),
+			).toHaveLength(1),
+		);
+		expect(
+			db.calls.find(
+				(c) => c.method === "POST" && c.path === "/workspaces/w1/views",
+			)?.body,
+		).toEqual({
+			projectId: null,
+			name: "Urgentes de todos",
+			shared: false,
+			config: {
+				layout: "list",
+				filter: {
+					conditions: [{ field: "priority", op: "is", values: ["high"] }],
+				},
+				sort: { field: "dueDate", dir: "asc" },
+				groupBy: "project",
+			},
+		});
+		await screen.findByRole("button", { name: "Urgentes de todos" });
+	});
+
+	it("a click on a row opens the side panel (and the address says which)", async () => {
+		const { user, path } = await renderApp("/w/acme/my", { db: withPeople });
+		await user.click(
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(dialog).toHaveAttribute("data-shortcut-scope", "task");
+		expect(path()).toContain("peek=PUL-1");
+		expect(path().startsWith("/w/acme/my")).toBe(true);
+	});
+
+	it("has no accessibility violations", async () => {
+		await renderApp("/w/acme/my", { db: withPeople });
+		await screen.findByText("Mostrando 2 de 7");
+		await group("Pulso 1");
+		await expectNoA11yViolations();
+	});
+});
+
+describe("Todas las tareas", () => {
+	it("has no filter, groups by project and sorts by update, newest first", async () => {
+		const { db } = await renderApp("/w/acme/tasks", { db: withPeople });
+		expect(
+			await screen.findByRole("heading", {
+				level: 1,
+				name: "Todas las tareas",
+			}),
+		).toBeInTheDocument();
+		await screen.findByText("Mostrando 7 de 7");
+		for (const body of bodies(db, "search")) {
+			expect(body.projectId).toBeUndefined();
+			expect(body.filter.conditions).toEqual([]);
+			expect(body.sort).toEqual({ field: "updatedAt", dir: "desc" });
+		}
+		expect(bodies(db, "counts")[0]?.groupBy).toBe("project");
+		expect(await group("Pulso 4")).toBeInTheDocument();
+		expect(await group("Operaciones 3")).toBeInTheDocument();
+	});
+
+	it("every row carries its project's badge", async () => {
+		await renderApp("/w/acme/tasks", { db: withPeople });
+		const ops = await group("Operaciones 3");
+		await within(ops as HTMLElement).findByRole("link", { name: "Cancelada" });
+		const rows = within(ops as HTMLElement).getAllByRole("listitem");
+		expect(rows).toHaveLength(3);
+		for (const row of rows) {
+			expect(within(row).getByText("Operaciones")).toBeInTheDocument();
+		}
+	});
+
+	it("is not a board: no layout switch, no 'Mover' menu", async () => {
+		await renderApp("/w/acme/tasks", { db: withPeople });
+		await group("Pulso 4");
+		expect(screen.queryByRole("link", { name: "Tablero" })).toBeNull();
+		expect(screen.queryByRole("button", { name: /Mover/ })).toBeNull();
+	});
+
+	it("opens the side panel from a row too", async () => {
+		const { user, path } = await renderApp("/w/acme/tasks", { db: withPeople });
+		await user.click(await screen.findByRole("link", { name: "Revisar copy" }));
+		await screen.findByRole("dialog");
+		expect(path()).toContain("peek=PUL-3");
+	});
+
+	it("has no accessibility violations", async () => {
+		await renderApp("/w/acme/tasks", { db: withPeople });
+		await screen.findByText("Mostrando 7 de 7");
+		await group("Pulso 4");
+		await expectNoA11yViolations();
+	});
+});
+
+describe("navigation", () => {
+	it("lists 'Mis tareas' and 'Todas las tareas' above 'Proyectos', and they lead to the pages", async () => {
+		const { user, path } = await renderApp("/w/acme", { db: withPeople });
+		const nav = await screen.findByRole("navigation", { name: "Principal" });
+		const links = within(nav)
+			.getAllByRole("link")
+			.map((l) => l.textContent);
+		expect(links).toEqual(
+			expect.arrayContaining(["Mis tareas", "Todas las tareas"]),
+		);
+		const projects = await screen.findByText("Proyectos");
+		const mine = within(nav).getByRole("link", { name: "Mis tareas" });
+		expect(
+			mine.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
+		await user.click(mine);
+		await screen.findByRole("heading", { level: 1, name: "Mis tareas" });
+		expect(path()).toBe("/w/acme/my");
+		expect(mine).toHaveAttribute("aria-current", "page");
+	});
+
+	it("the workspace home is still the projects page", async () => {
+		await renderApp("/w/acme", { db: withPeople });
+		expect(
+			await screen.findByRole("heading", { level: 1, name: "Acme" }),
+		).toBeInTheDocument();
+	});
+});

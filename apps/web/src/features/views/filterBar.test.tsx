@@ -159,7 +159,11 @@ describe("filter bar", () => {
 		await user.click(within(picker).getByRole("checkbox", { name: "Alta" }));
 		await waitFor(() => expect(query(path()).has("f")).toBe(false));
 		await showing("Mostrando 12 de 12");
-		expect(screen.getByText("Todas las tareas")).toBeInTheDocument();
+		expect(
+			within(screen.getByRole("group", { name: "Filtros" })).getByText(
+				"Todas las tareas",
+			),
+		).toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Añadir filtro" })).toHaveFocus();
 	});
 
@@ -189,7 +193,11 @@ describe("filter bar", () => {
 		await showing("Mostrando 3 de 12");
 		await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 		await showing("Mostrando 12 de 12");
-		expect(screen.getByText("Todas las tareas")).toBeInTheDocument();
+		expect(
+			within(screen.getByRole("group", { name: "Filtros" })).getByText(
+				"Todas las tareas",
+			),
+		).toBeInTheDocument();
 		expect(path()).toBe("/w/acme/p/PUL/list");
 		expect(screen.getByRole("button", { name: "Añadir filtro" })).toHaveFocus();
 		expect(
@@ -311,7 +319,11 @@ describe("filter bar", () => {
 		expect(button).not.toHaveTextContent("(eliminado)");
 		await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list"));
-		expect(screen.getByText("Todas las tareas")).toBeInTheDocument();
+		expect(
+			within(screen.getByRole("group", { name: "Filtros" })).getByText(
+				"Todas las tareas",
+			),
+		).toBeInTheDocument();
 	}, 15000);
 
 	it("keeps one status region across filter changes and never empties it", async () => {
@@ -414,7 +426,11 @@ describe("filter bar", () => {
 		await showing("Mostrando 3 de 12");
 		await user.click(screen.getByRole("checkbox", { name: "Alta" }));
 		await showing("Mostrando 12 de 12");
-		expect(screen.getByText("Todas las tareas")).toBeInTheDocument();
+		expect(
+			within(screen.getByRole("group", { name: "Filtros" })).getByText(
+				"Todas las tareas",
+			),
+		).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: /^prioridad/ }),
 		).not.toBeInTheDocument();

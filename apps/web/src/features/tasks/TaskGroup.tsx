@@ -1,5 +1,6 @@
 import type { ViewConfig } from "@cactusdeck/pulso-shared";
 import { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import { useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button, colorVars } from "../../ui";
@@ -71,25 +72,38 @@ export function TaskGroup({
 			style={group?.color ? colorVars(group.color) : undefined}
 		>
 			{group ? (
-				<h2 className={styles.sectionHead}>
-					<button
-						type="button"
-						className={styles.sectionToggle}
-						aria-expanded={open}
-						aria-controls={bodyId}
-						onClick={() => {
-							if (!open) setNear(true);
-							setOpen((v) => !v);
-						}}
-					>
-						<ChevronDownIcon size={14} />
-						{group.color ? (
-							<span className={styles.dot} aria-hidden="true" />
-						) : null}
-						<span className={styles.sectionName}>{group.label}</span>{" "}
-						<span className={styles.count}>{group.count}</span>
-					</button>
-				</h2>
+				<div className={styles.sectionHeadRow}>
+					<h2 className={styles.sectionHead}>
+						<button
+							type="button"
+							className={styles.sectionToggle}
+							aria-expanded={open}
+							aria-controls={bodyId}
+							onClick={() => {
+								if (!open) setNear(true);
+								setOpen((v) => !v);
+							}}
+						>
+							<ChevronDownIcon size={14} />
+							{group.color ? (
+								<span className={styles.dot} aria-hidden="true" />
+							) : null}
+							<span className={styles.sectionName}>{group.label}</span>{" "}
+							<span className={styles.count}>{group.count}</span>
+						</button>
+					</h2>
+					{group.to ? (
+						<Link
+							to={group.to}
+							className={styles.sectionLink}
+							aria-label={t("tasks.group.openProject", {
+								project: group.label,
+							})}
+						>
+							{t("tasks.group.open")}
+						</Link>
+					) : null}
+				</div>
 			) : null}
 			{open ? (
 				<div id={bodyId}>

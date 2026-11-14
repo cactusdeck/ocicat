@@ -25,10 +25,13 @@ export function TaskList({
 	scope,
 	config,
 	onClear,
+	emptyState,
 }: {
 	scope: Scope;
 	config: Pick<ViewConfig, "filter" | "sort" | "groupBy">;
 	onClear(): void;
+	/** What to say when nothing matches and the view is the page's own (not one the person narrowed). */
+	emptyState?: React.ReactNode;
 }) {
 	const t = useT();
 	const listRef = useRef<HTMLDivElement>(null);
@@ -63,6 +66,8 @@ export function TaskList({
 				<Skeleton width="60%" height={16} />
 			</div>
 		);
+	} else if (counts.data.total === 0 && emptyState) {
+		body = <div className={styles.emptyCard}>{emptyState}</div>;
 	} else if (counts.data.total === 0 && filtered) {
 		body = (
 			<div className={styles.emptyCard}>

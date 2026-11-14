@@ -1,4 +1,8 @@
-import type { FilterField, TaskFilter } from "@cactusdeck/pulso-shared";
+import {
+	FILTER_FIELDS,
+	type FilterField,
+	type TaskFilter,
+} from "@cactusdeck/pulso-shared";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Button } from "../../ui";
@@ -13,6 +17,9 @@ import {
 } from "./filterSentence";
 import { type Scope, scopeLookups } from "./TaskScope";
 import type { ViewState } from "./viewState";
+
+/** Statuses belong to each project: a view of the whole workspace filters by their category instead. */
+const WORKSPACE_FIELDS = FILTER_FIELDS.filter((f) => f !== "status");
 
 /** How long typing pauses before the text goes to the address and the server. */
 const SEARCH_DELAY_MS = 250;
@@ -180,6 +187,7 @@ export function FilterBar({
 				<AddFilterMenu
 					ref={addRef}
 					used={conditions.map((c) => c.field)}
+					offered={scope.project ? FILTER_FIELDS : WORKSPACE_FIELDS}
 					onPick={setDraft}
 				/>
 			</div>

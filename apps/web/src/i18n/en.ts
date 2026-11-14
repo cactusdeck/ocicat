@@ -387,6 +387,16 @@ const en: Record<keyof typeof es, string> = {
 	"tasks.group.unassigned": "Unassigned",
 	"tasks.group.noLabel": "No label",
 	"tasks.group.list": "Tasks in {group}",
+	"tasks.group.open": "Open",
+	"tasks.group.openProject": "Open the project {project}",
+	"shell.nav.myTasks": "My tasks",
+	"shell.nav.allTasks": "All tasks",
+	"workspaceTasks.mine.empty.title": "You have no assigned tasks",
+	"workspaceTasks.mine.empty.description":
+		"When someone assigns you an open task, it will show up here.",
+	"workspaceTasks.all.empty.title": "No tasks yet",
+	"workspaceTasks.all.empty.description":
+		"The tasks of the projects you can see will show up here.",
 	"tasks.group.all": "Tasks",
 	"board.label": "Task board",
 	"board.move.heading": "Move to",
