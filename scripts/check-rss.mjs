@@ -1,4 +1,5 @@
-// Fails when the idle server uses more than 300 MB of resident memory.
+// Fails when the server uses more than 300 MB of resident memory with 200 realtime sockets
+// open (20 people x 10 connections, the per-person limit) after a few requests.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -6,8 +7,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { closeAll, countOpen, openWatchers } from "./rss-sockets.mjs";
 
 const LIMIT_KB = 300 * 1024;
+const PEOPLE = 20;
+const CONNECTIONS_PER_PERSON = 10;
+const SETTLE_MS = 10_000;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function freePort() {
@@ -24,6 +29,7 @@ function freePort() {
 const dataDir = mkdtempSync(join(tmpdir(), "pulso-rss-"));
 let child;
 let exited = false;
+let sockets = [];
 
 async function run() {
 	const port = await freePort();
@@ -82,7 +88,64 @@ async function run() {
 		if (!res.ok) throw new Error(`Request ${i + 1} failed with ${res.status}.`);
 	}
 
-	await sleep(5000);
+	const api = async (path, init, cookieHeader) => {
+		const res = await fetch(`${origin}/api/v1${path}`, {
+			...init,
+			headers: {
+				"content-type": "application/json",
+				origin,
+				...(cookieHeader ? { cookie: cookieHeader } : {}),
+			},
+		});
+		if (!res.ok) throw new Error(`${path} failed with ${res.status}.`);
+		return res;
+	};
+	const workspace = (await (await api("/workspaces", {}, cookie)).json())[0];
+
+	// Twenty people, each through an invitation, because one person may hold ten sockets.
+	const cookies = [];
+	for (let i = 0; i < PEOPLE; i++) {
+		const invite = await api(
+			`/workspaces/${workspace.slug}/invitations`,
+			{
+				method: "POST",
+				body: JSON.stringify({
+					email: `person${i}@example.com`,
+					role: "member",
+				}),
+			},
+			cookie,
+		);
+		const token = (await invite.json()).url.split("/").pop();
+		const accepted = await api(`/invitations/by-token/${token}/accept`, {
+			method: "POST",
+			body: JSON.stringify({
+				name: `Person ${i}`,
+				password: "correct horse battery",
+				locale: "en",
+			}),
+		});
+		await accepted.arrayBuffer();
+		cookies.push(
+			(accepted.headers.getSetCookie?.() ?? [])
+				.map((c) => c.split(";")[0])
+				.join("; "),
+		);
+	}
+
+	sockets = await openWatchers({
+		url: `ws://127.0.0.1:${port}/api/v1/realtime`,
+		origin,
+		workspaceId: workspace.id,
+		cookies,
+		perPerson: CONNECTIONS_PER_PERSON,
+	});
+	await sleep(SETTLE_MS);
+	const open = countOpen(sockets);
+	const expected = PEOPLE * CONNECTIONS_PER_PERSON;
+	if (open !== expected)
+		throw new Error(`${open} of ${expected} sockets are still open.`);
+
 	const ps = spawnSync("ps", ["-o", "rss=", "-p", String(child.pid)], {
 		encoding: "utf8",
 	});
@@ -91,7 +154,7 @@ async function run() {
 		throw new Error("Could not read the process memory.");
 	const mb = (kb) => `${(kb / 1024).toFixed(1)} MB`;
 	console.log(
-		`Resident memory after 50 requests: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
+		`Resident memory with ${open} open sockets: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
 	);
 	if (rssKb > LIMIT_KB) {
 		console.error("The server is over the memory budget.");
@@ -105,6 +168,7 @@ try {
 	console.error(error instanceof Error ? error.message : error);
 	process.exitCode = 1;
 } finally {
+	closeAll(sockets);
 	if (child && !exited) child.kill("SIGKILL");
 	rmSync(dataDir, { recursive: true, force: true });
 }

@@ -1,0 +1,368 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, type Page, test } from "@playwright/test";
+import {
+	ADMIN,
+	type Api,
+	dictionary,
+	ensurePerson,
+	expectNoSeriousViolations,
+	freePort,
+	GUEST,
+	MEMBER,
+	openApi,
+	openSession,
+	ownServer,
+	PASSWORD,
+	type SeededProject,
+	seedProject,
+	signInAsAdmin,
+} from "./support";
+
+// Live updates, presence and the inbox, seen from two browsers: Ada (admin, the one who
+// works), Beto (member, who watches) and Gus (guest, who must see nothing of the restricted
+// project RT). Ada's changes go through the API: the screen under test is the receiver's.
+test.describe.configure({ mode: "serial" });
+
+let slug = "";
+let betoId = "";
+let rt: SeededProject;
+let visible: SeededProject;
+const taskIds: Record<string, string> = {};
+
+function setup(testInfo: { project: { metadata: unknown } }) {
+	const locale = (testInfo.project.metadata as { locale: "es" | "en" }).locale;
+	return { locale, t: dictionary(locale) };
+}
+
+async function taskId(api: Api, workspace: string, ref: string) {
+	const found = taskIds[ref];
+	if (found) return found;
+	const task = await api.get<{ id: string }>(
+		`/workspaces/${workspace}/tasks/${ref}`,
+	);
+	taskIds[ref] = task.id;
+	return task.id;
+}
+
+function column(page: Page, index: number) {
+	return page.locator("section[id^=column-]").nth(index);
+}
+
+/** The number the inbox link announces, 0 when it announces none. */
+async function unreadOf(page: Page): Promise<number> {
+	const text = await page
+		.locator('nav a[href$="/inbox"]')
+		.first()
+		.textContent();
+	return Number(text?.match(/\d+/)?.[0] ?? 0);
+}
+
+test.beforeAll(async ({ playwright }, testInfo) => {
+	const { locale } = setup(testInfo);
+	const baseURL = String(testInfo.project.use.baseURL);
+	const admin = await openApi(playwright, baseURL);
+	try {
+		const workspace = await signInAsAdmin(admin, locale);
+		slug = workspace.slug;
+		betoId = await ensurePerson(
+			admin,
+			playwright,
+			slug,
+			MEMBER,
+			"member",
+			locale,
+		);
+		const gusId = await ensurePerson(
+			admin,
+			playwright,
+			slug,
+			GUEST,
+			"guest",
+			locale,
+		);
+		// RT: the guest is not a member of it. GV: the one the guest can see.
+		rt = await seedProject(admin, slug, { name: "Realtime", key: "RT" }, [
+			{ title: "Preparar el lanzamiento" },
+			{ title: "Revisar la copia secreta" },
+			{ title: "Cerrar el trimestre" },
+		]);
+		visible = await seedProject(
+			admin,
+			slug,
+			{ name: "Visible", key: "GV", memberIds: [gusId] },
+			[{ title: "Tarea visible" }],
+		);
+	} finally {
+		await admin.dispose();
+	}
+});
+
+test("a. a card Ada moves shows in its new column for Beto, with no reload, in under 2 s", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const ref = rt.refs[1] ?? "";
+	const ada = await openApi(playwright, String(testInfo.project.use.baseURL));
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	try {
+		await ada.post("/auth/login", {
+			email: ADMIN.email,
+			password: PASSWORD,
+		});
+		await beto.page.goto(`/w/${slug}/p/RT/board`);
+		await expect(column(beto.page, 0)).toContainText(ref);
+		// Connected: the page said `watch`. Give the socket a moment to be live.
+		await beto.page.waitForTimeout(500);
+		await ada.post(`/tasks/${await taskId(ada, slug, ref)}/move`, {
+			statusId: rt.statusIds[1],
+		});
+		await expect(column(beto.page, 1)).toContainText(ref, { timeout: 2000 });
+		await expect(column(beto.page, 0)).not.toContainText(ref);
+	} finally {
+		await beto.context.close();
+		await ada.dispose();
+	}
+});
+
+test("b. a mention raises Beto's inbox number, he opens the notice, reads the comment and the number drops", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const ref = rt.refs[0] ?? "";
+	const named = (count: number) =>
+		count === 0
+			? t("shell.nav.inbox")
+			: `${t("shell.nav.inbox")} ${count} ${t("inbox.unreadSuffix")}`;
+	const comment = "¿Puedes confirmar la fecha del lanzamiento?";
+	const ada = await openApi(playwright, String(testInfo.project.use.baseURL));
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	try {
+		await ada.post("/auth/login", {
+			email: ADMIN.email,
+			password: PASSWORD,
+		});
+		await beto.page.goto(`/w/${slug}/p/RT/board`);
+		await expect(column(beto.page, 0)).toContainText(ref);
+		await beto.page.waitForTimeout(500);
+		const before = await unreadOf(beto.page);
+		await ada.post(`/tasks/${await taskId(ada, slug, ref)}/comments`, {
+			body: `<@${betoId}> ${comment}`,
+		});
+		const link = beto.page.locator('nav a[href$="/inbox"]').first();
+		await expect(link).toHaveAccessibleName(named(before + 1));
+		await link.click();
+		const list = beto.page.getByRole("list", { name: t("inbox.list") });
+		const row = list
+			.getByRole("listitem")
+			.filter({ hasText: `${ADMIN.name} ${t("inbox.verb.mention")}` })
+			.filter({ hasText: ref });
+		await expect(row.first()).toBeVisible();
+		await expectNoSeriousViolations(beto.page);
+		// A notice that arrives while the inbox is open is announced, and the focus stays.
+		await beto.page.evaluate(() => {
+			(window as unknown as { held: Element | null }).held =
+				document.activeElement;
+		});
+		const other = rt.refs[2] ?? "";
+		await ada.post(`/tasks/${await taskId(ada, slug, other)}/comments`, {
+			body: `<@${betoId}> segundo aviso`,
+		});
+		await expect(beto.page.locator("#pulso-live")).toContainText(
+			`${ADMIN.name} ${t("inbox.verb.mention")} ${other}`,
+		);
+		expect(
+			await beto.page.evaluate(
+				() =>
+					document.activeElement ===
+					(window as unknown as { held: Element | null }).held,
+			),
+		).toBe(true);
+		await row.first().locator("a[data-task-link]").click();
+		await expect(beto.page).toHaveURL(new RegExp(`peek=${ref}`));
+		const panel = beto.page.locator("[role=dialog][data-shortcut-scope=task]");
+		await expect(panel).toContainText(comment);
+		await expectNoSeriousViolations(beto.page);
+		// Opened = read: one of the two new notices is gone from the number (the page behind
+		// the panel is hidden from the accessibility tree, so read the number from its text).
+		await expect.poll(() => unreadOf(beto.page)).toBe(before + 1);
+	} finally {
+		await beto.context.close();
+		await ada.dispose();
+	}
+});
+
+test("c. two people on the same task each see the other's avatar", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const label = (name: string) =>
+		new RegExp(
+			`^${t("presence.label", { names: "" }).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}.*${name}`,
+		);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	try {
+		const ref = rt.refs[0] ?? "";
+		await ada.page.goto(`/w/${slug}/t/${ref}`);
+		await beto.page.goto(`/w/${slug}/t/${ref}`);
+		await expect(
+			ada.page.getByRole("button", { name: label(MEMBER.name) }).first(),
+		).toBeVisible();
+		await expect(
+			beto.page.getByRole("button", { name: label(ADMIN.name) }).first(),
+		).toBeVisible();
+		await expectNoSeriousViolations(ada.page);
+		// When Beto leaves, his avatar goes.
+		await beto.page.goto(`/w/${slug}`);
+		await expect(
+			ada.page.getByRole("button", { name: label(MEMBER.name) }),
+		).toHaveCount(0);
+	} finally {
+		await ada.context.close();
+		await beto.context.close();
+	}
+});
+
+test("d. a guest without access to RT receives no frame that mentions it", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const ada = await openApi(playwright, String(testInfo.project.use.baseURL));
+	const gus = await openSession(browser, testInfo, playwright, GUEST.email);
+	const frames: string[] = [];
+	// Before `goto`, or the first frames (`hello`) are lost.
+	gus.page.on("websocket", (socket) => {
+		socket.on("framereceived", (frame) => frames.push(String(frame.payload)));
+	});
+	try {
+		await ada.post("/auth/login", {
+			email: ADMIN.email,
+			password: PASSWORD,
+		});
+		await gus.page.goto(`/w/${slug}`);
+		await expect
+			.poll(() => frames.some((f) => f.includes('"hello"')))
+			.toBe(true);
+		await gus.page.waitForTimeout(500);
+
+		// Everything Ada does in RT...
+		const title = "Tarea secreta de RT";
+		const created = await ada.post<{ id: string; ref: string }>("/tasks", {
+			projectId: rt.id,
+			title,
+			statusId: rt.statusIds[0],
+		});
+		await ada.patch(`/tasks/${created.id}`, { title: `${title} v2` });
+		await ada.post(`/tasks/${created.id}/move`, { statusId: rt.statusIds[2] });
+		await ada.post(`/tasks/${created.id}/comments`, {
+			body: `<@${betoId}> el plan secreto`,
+		});
+		await ada.post(`/tasks/${await taskId(ada, slug, rt.refs[2] ?? "")}/move`, {
+			statusId: rt.statusIds[1],
+		});
+		await ada.patch(`/projects/${rt.id}`, { description: "reservado" });
+		// ...then one change the guest may see. Frames arrive in order, so once it shows up
+		// everything before it has been delivered or never will be.
+		const marker = await ada.post<{ id: string }>("/tasks", {
+			projectId: visible.id,
+			title: "Marcador visible",
+			statusId: visible.statusIds[0],
+		});
+		await expect
+			.poll(() => frames.some((f) => f.includes(visible.id)), { timeout: 5000 })
+			.toBe(true);
+		expect(marker.id).toBeTruthy();
+
+		expect(frames.length).toBeGreaterThan(1);
+		const forbidden = [
+			rt.id,
+			created.id,
+			created.ref,
+			title,
+			...rt.refs,
+			"Realtime",
+			"secreto",
+			...Object.values(taskIds),
+		];
+		for (const frame of frames) {
+			for (const needle of forbidden) expect(frame).not.toContain(needle);
+			expect(frame).not.toMatch(/\bRT-\d+/);
+			expect(frame).not.toContain('"RT"');
+		}
+		// And the guest's own screen does not know the project.
+		await expect(gus.page.getByText("Realtime")).toHaveCount(0);
+	} finally {
+		await gus.context.close();
+		await ada.dispose();
+	}
+});
+
+test("e. when the server restarts the notice appears and goes by itself, and a later change still reaches Beto", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	test.setTimeout(150_000);
+	const { locale, t } = setup(testInfo);
+	const dataDir = mkdtempSync(join(tmpdir(), "pulso-e2e-restart-"));
+	const server = ownServer(await freePort(), dataDir);
+	await server.start();
+	const adaApi = await openApi(playwright, server.origin);
+	let beto: Awaited<ReturnType<typeof openSession>> | undefined;
+	try {
+		const workspace = await signInAsAdmin(adaApi, locale);
+		await ensurePerson(
+			adaApi,
+			playwright,
+			workspace.slug,
+			MEMBER,
+			"member",
+			locale,
+		);
+		const project = await seedProject(
+			adaApi,
+			workspace.slug,
+			{ name: "Restart", key: "RS" },
+			[{ title: "Antes del reinicio" }, { title: "Después del reinicio" }],
+		);
+		const ref = project.refs[1] ?? "";
+		beto = await openSession(
+			browser,
+			testInfo,
+			playwright,
+			MEMBER.email,
+			server.origin,
+		);
+		await beto.page.goto(`${server.origin}/w/${workspace.slug}/p/RS/board`);
+		await expect(column(beto.page, 0)).toContainText(ref);
+		const notice = beto.page.getByText(t("realtime.offline"));
+		await expect(notice).toHaveCount(0);
+
+		await server.stop();
+		// The notice waits ~10 s so a blink does not flash it.
+		await expect(notice).toBeVisible({ timeout: 30_000 });
+		await expectNoSeriousViolations(beto.page);
+
+		await server.start();
+		await expect(notice).toHaveCount(0, { timeout: 60_000 });
+
+		// Same data: Ada's session is still good.
+		const id = await adaApi.get<{ id: string }>(
+			`/workspaces/${workspace.slug}/tasks/${ref}`,
+		);
+		await beto.page.waitForTimeout(500);
+		await adaApi.post(`/tasks/${id.id}/move`, {
+			statusId: project.statusIds[1],
+		});
+		await expect(column(beto.page, 1)).toContainText(ref, { timeout: 5000 });
+		await expectNoSeriousViolations(beto.page);
+	} finally {
+		await beto?.context.close();
+		await adaApi.dispose();
+		await server.stop();
+		rmSync(dataDir, { recursive: true, force: true });
+	}
+});

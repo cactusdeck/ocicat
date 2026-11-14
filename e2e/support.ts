@@ -1,3 +1,6 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import {
 	type APIRequestContext,
@@ -155,8 +158,11 @@ export async function openSession(
 	testInfo: TestInfo,
 	playwright: PlaywrightWorkerArgs["playwright"],
 	email: string,
+	/** Another server than the project's (the restart case runs its own). */
+	serverURL?: string,
 ) {
-	const baseURL = String(testInfo.project.use.baseURL);
+	const projectURL = String(testInfo.project.use.baseURL);
+	const baseURL = serverURL ?? projectURL;
 	const api = await openApi(playwright, baseURL);
 	try {
 		await api.post("/auth/login", { email, password: PASSWORD });
@@ -166,7 +172,12 @@ export async function openSession(
 		)?.origins;
 		const context = await browser.newContext({
 			...testInfo.project.use,
-			storageState: { cookies, origins: origins ?? [] },
+			baseURL,
+			storageState: {
+				cookies,
+				// The theme and language are remembered per origin: carry them to this server's.
+				origins: (origins ?? []).map((o) => ({ ...o, origin: baseURL })),
+			},
 		});
 		return { context, page: await context.newPage() };
 	} finally {
@@ -241,4 +252,74 @@ export async function seedMany(
 			),
 		);
 	}
+}
+
+// ---- A server of its own ------------------------------------------------------------------
+// For the case that stops and starts the server: the servers behind `webServer` belong to
+// Playwright and must not be touched.
+
+const repoRoot = join(__dirname, "..");
+
+export function freePort(): Promise<number> {
+	return new Promise((resolve, reject) => {
+		const server = createServer();
+		server.once("error", reject);
+		server.listen(0, "127.0.0.1", () => {
+			const { port } = server.address() as { port: number };
+			server.close(() => resolve(port));
+		});
+	});
+}
+
+export interface OwnServer {
+	origin: string;
+	start(): Promise<void>;
+	/** SIGTERM, like a deploy: waits until the process is gone. */
+	stop(): Promise<void>;
+}
+
+/** A Pulso on its own port that keeps `dataDir` between `stop()` and `start()`. */
+export function ownServer(port: number, dataDir: string): OwnServer {
+	const origin = `http://localhost:${port}`;
+	let child: ChildProcess | undefined;
+	return {
+		origin,
+		async start() {
+			const started = spawn(
+				process.execPath,
+				[join(repoRoot, "apps/server/dist/main.js")],
+				{
+					stdio: ["ignore", "ignore", "inherit"],
+					env: {
+						...process.env,
+						PORT: String(port),
+						PULSO_PUBLIC_URL: origin,
+						PULSO_DATA_DIR: dataDir,
+						PULSO_WEB_DIR: join(repoRoot, "apps/web/dist"),
+					},
+				},
+			);
+			child = started;
+			for (let i = 0; i < 150; i++) {
+				if (started.exitCode !== null) throw new Error("the server exited");
+				try {
+					if ((await fetch(`${origin}/api/v1/health`)).ok) return;
+				} catch {}
+				await new Promise((r) => setTimeout(r, 200));
+			}
+			throw new Error("the server did not answer /api/v1/health in 30 s");
+		},
+		async stop() {
+			const running = child;
+			child = undefined;
+			if (!running || running.exitCode !== null) return;
+			const gone = new Promise<void>((resolve) =>
+				running.once("exit", () => resolve()),
+			);
+			running.kill("SIGTERM");
+			const timer = setTimeout(() => running.kill("SIGKILL"), 15_000);
+			await gone;
+			clearTimeout(timer);
+		},
+	};
 }
