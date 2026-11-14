@@ -3,7 +3,7 @@ import {
 	MarkNotificationsInput,
 	NOTIFICATION_KINDS,
 	type NotificationDTO,
-	type NotificationKind,
+	NotificationKind,
 	type NotificationPageDTO,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
@@ -11,6 +11,7 @@ import {
 	and,
 	desc,
 	eq,
+	gt,
 	inArray,
 	isNotNull,
 	isNull,
@@ -27,7 +28,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import { assertCan, can } from "../policy";
+import { type AccessMemo, assertCan, can, createAccessMemo } from "../policy";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { newOrderedId } from "./events";
 import { toProjectBriefDTO } from "./mappers";
@@ -119,6 +120,7 @@ export async function createNotifications(
 	notices: NewNotice[],
 ): Promise<void> {
 	const authorId = actorIdOf(actor);
+	for (const n of notices) parseInput(NotificationKind, n.kind);
 	const seen = new Set<string>();
 	const candidates: NewNotice[] = [];
 	for (const n of notices) {
@@ -127,7 +129,14 @@ export async function createNotifications(
 		candidates.push(n);
 	}
 	const allowed: NewNotice[] = [];
-	for (const n of candidates)
+	const memos = new Map<string, AccessMemo>();
+	for (const n of candidates) {
+		const memo = createAccessMemo(
+			ctx,
+			asUser(n.userId),
+			project.workspaceId,
+			tx,
+		);
 		if (
 			await can(
 				ctx,
@@ -135,9 +144,13 @@ export async function createNotifications(
 				"project.read",
 				projectResource(project),
 				tx,
+				memo,
 			)
-		)
+		) {
 			allowed.push(n);
+			memos.set(n.userId, memo);
+		}
+	}
 	const now = ctx.now();
 	let fresh = allowed;
 	const assigned = allowed.filter((n) => n.kind === "assigned");
@@ -153,7 +166,7 @@ export async function createNotifications(
 						? isNull(notifications.actorId)
 						: eq(notifications.actorId, authorId),
 					isNull(notifications.readAt),
-					sql`${notifications.createdAt} > ${now - ASSIGNED_DEDUP_WINDOW_MS}`,
+					gt(notifications.createdAt, now - ASSIGNED_DEDUP_WINDOW_MS),
 					inArray(
 						notifications.userId,
 						assigned.map((n) => n.userId),
@@ -177,16 +190,78 @@ export async function createNotifications(
 			readAt: null,
 		})),
 	);
+	const unread = await unreadForMany(
+		ctx,
+		tx,
+		project,
+		fresh.map((n) => ({ userId: n.userId, memo: memos.get(n.userId) })),
+	);
 	for (const n of fresh)
 		announce(
 			tx,
 			{
 				type: "notification",
 				workspaceId: project.workspaceId,
-				unread: await unreadOf(ctx, tx, n.userId, project.workspaceId),
+				unread: unread.get(n.userId) ?? 0,
 			},
 			n.userId,
 		);
+}
+
+/**
+ * Unread counts for several people in ONE grouped query, with the same rule as
+ * `unreadCount` (live tasks of projects the person can read, archived
+ * included). Projects other than `project` (already checked by the caller) are
+ * checked per person with their memo, and only when they hold unread notices.
+ */
+async function unreadForMany(
+	ctx: Ctx,
+	tx: Tx,
+	project: ProjectRow,
+	people: { userId: string; memo?: AccessMemo }[],
+): Promise<Map<string, number>> {
+	const out = new Map<string, number>();
+	if (people.length === 0) return out;
+	const rows = await tx
+		.select({
+			userId: notifications.userId,
+			projectId: tasks.projectId,
+			n: sql<number>`count(*)`,
+		})
+		.from(notifications)
+		.innerJoin(tasks, eq(tasks.id, notifications.taskId))
+		.where(
+			and(
+				inArray(
+					notifications.userId,
+					people.map((p) => p.userId),
+				),
+				eq(notifications.workspaceId, project.workspaceId),
+				isNull(notifications.readAt),
+				inArray(notifications.kind, KNOWN_KINDS),
+				isNull(tasks.deletedAt),
+			),
+		)
+		.groupBy(notifications.userId, tasks.projectId);
+	const memoOf = new Map(people.map((p) => [p.userId, p.memo]));
+	for (const r of rows) {
+		let ok = r.projectId === project.id;
+		if (!ok)
+			ok = await can(
+				ctx,
+				asUser(r.userId),
+				"project.read",
+				{
+					type: "project",
+					workspaceId: project.workspaceId,
+					projectId: r.projectId,
+				},
+				tx,
+				memoOf.get(r.userId),
+			);
+		if (ok) out.set(r.userId, (out.get(r.userId) ?? 0) + Number(r.n));
+	}
+	return out;
 }
 
 /** Who follows a task: its assignees and its creator. */
@@ -377,10 +452,10 @@ export async function listNotifications(
 						}
 					: null,
 			actor:
-				r.actorId !== null && r.actorDisabledAt === null
+				live && r.actorId !== null && r.actorDisabledAt === null
 					? { id: r.actorId, name: r.actorName ?? "", avatarUrl: r.actorAvatar }
 					: null,
-			commentId: r.n.commentId,
+			commentId: live ? r.n.commentId : null,
 			createdAt: r.n.createdAt,
 			readAt: r.n.readAt,
 		};
@@ -423,7 +498,9 @@ export async function markNotifications(
 					"ids" in data ? inArray(notifications.id, data.ids) : undefined,
 				),
 			);
-		return { unread: await unreadOf(ctx, tx, me.id, ws.id) };
+		const unread = await unreadOf(ctx, tx, me.id, ws.id);
+		announce(tx, { type: "notification", workspaceId: ws.id, unread }, me.id);
+		return { unread };
 	});
 }
 

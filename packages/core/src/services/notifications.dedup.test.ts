@@ -81,3 +81,20 @@ describe("assigned dedup", () => {
 		expect(await count(s)).toBe(3);
 	});
 });
+
+describe("kind on write", () => {
+	it("rejects an unknown kind", async () => {
+		const { createNotifications } = await import("./notifications");
+		const s = await setup();
+		const { runTx } = await import("../db/tx");
+		const { projects } = await import("../db/schema");
+		const [project] = await s.ctx.db.select().from(projects);
+		await expect(
+			runTx(s.ctx, (tx) =>
+				createNotifications(s.ctx, tx, as(s.bob.id), s.task, project as never, [
+					{ userId: s.cat.id, kind: "teleport" as never },
+				]),
+			),
+		).rejects.toMatchObject({ code: "validation" });
+	});
+});

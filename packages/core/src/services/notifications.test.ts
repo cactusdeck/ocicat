@@ -24,6 +24,38 @@ import {
 } from "./notifications";
 import { readableProjectIds } from "./projects";
 
+type TxClient = {
+	transaction: (...a: unknown[]) => Promise<{
+		execute: (...a: unknown[]) => Promise<unknown>;
+	}>;
+};
+
+/** SQL text of every statement run inside transactions while `run` works. */
+async function txStatements(
+	ctx: Parameters<typeof countQueries>[0],
+	run: () => Promise<unknown>,
+): Promise<string[]> {
+	const client = (ctx.db as unknown as { $client: TxClient }).$client;
+	const original = client.transaction;
+	const seen: string[] = [];
+	client.transaction = async (...args) => {
+		const t = await original.apply(client, args);
+		const exec = t.execute;
+		t.execute = (...a: unknown[]) => {
+			const q = a[0];
+			seen.push(typeof q === "string" ? q : String((q as { sql: string }).sql));
+			return exec.apply(t, a);
+		};
+		return t;
+	};
+	try {
+		await run();
+	} finally {
+		client.transaction = original;
+	}
+	return seen;
+}
+
 const oid = (n: number) => `${String(n).padStart(10, "0")}-x`;
 
 async function setup() {
@@ -344,5 +376,67 @@ describe("purgeNotifications", () => {
 		expect(deleted).toBe(1);
 		const left = (await s.ctx.db.select().from(notifications)).map((r) => r.id);
 		expect(left.sort()).toEqual([oid(2), oid(3)]);
+	});
+});
+
+describe("round 1", () => {
+	it("marking publishes one targeted event with the new count, after commit", async () => {
+		const s = await setup();
+		for (const n of [1, 2, 3]) await give(s, n);
+		const ev = () =>
+			s.ctx.published.filter((i) => i.event.type === "notification");
+		await markNotifications(s.ctx, as(s.bob.id), s.ws.id, { ids: [oid(1)] });
+		expect(ev()).toEqual([
+			{
+				to: s.bob.id,
+				event: { type: "notification", workspaceId: s.ws.id, unread: 2 },
+			},
+		]);
+		await markNotifications(s.ctx, as(s.bob.id), s.ws.id, { all: true });
+		expect(ev()).toHaveLength(2);
+		expect(ev()[1]).toEqual({
+			to: s.bob.id,
+			event: { type: "notification", workspaceId: s.ws.id, unread: 0 },
+		});
+	});
+	it("a notice whose task is gone reveals neither actor nor comment", async () => {
+		const s = await setup();
+		await give(s, 1, { commentId: null });
+		await s.ctx.db
+			.update(tasks)
+			.set({ deletedAt: 7 })
+			.where(eq(tasks.id, s.task.id));
+		const page = await listNotifications(s.ctx, as(s.bob.id), s.ws.id, {
+			limit: 30,
+		});
+		expect(page.items[0]).toMatchObject({
+			task: null,
+			actor: null,
+			commentId: null,
+		});
+	});
+	it("creation events agree with unreadCount and use one grouped count", async () => {
+		const { createComment } = await import("./comments");
+		const s = await setup();
+		const people = [];
+		for (let i = 0; i < 20; i++) {
+			const u = await seedUser(s.ctx, { name: `P${i}` });
+			await seedMembership(s.ctx, { workspaceId: s.ws.id, userId: u.id });
+			people.push(u);
+		}
+		const body = people.map((p) => `<@${p.id}>`).join(" ");
+		const sqls = await txStatements(s.ctx, () =>
+			createComment(s.ctx, as(s.ana.id), s.task.id, { body }),
+		);
+		for (const p of people) {
+			const item = s.ctx.published.find(
+				(i) => i.event.type === "notification" && i.to === p.id,
+			);
+			expect(item?.event).toMatchObject({
+				unread: await unreadCount(s.ctx, as(p.id), s.ws.id),
+			});
+		}
+		// One grouped count for the whole change, not one per recipient.
+		expect(sqls.filter((q) => /count\(\*\)/i.test(q))).toHaveLength(1);
 	});
 });
