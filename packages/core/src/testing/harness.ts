@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { LiveEventItem } from "@cactusdeck/pulso-shared";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { onTestFinished } from "vitest";
@@ -18,6 +19,10 @@ export type TestCtx = Ctx & {
 	sent: Parameters<Mailer["send"]>[0][];
 	/** What the default in-memory file store holds, by key. */
 	storedFiles: Map<string, Uint8Array>;
+	/** Every live event published through the default test bus, in order. */
+	published: LiveEventItem[];
+	/** The same events grouped by `publish` call (one call per committed transaction). */
+	batches: LiveEventItem[][];
 	/** Every warning passed to the default test logger. */
 	warnings: string[];
 };
@@ -74,6 +79,8 @@ export async function createTestCtx(
 	let clock = TEST_EPOCH;
 	const sent: TestCtx["sent"] = [];
 	const warnings: string[] = [];
+	const published: LiveEventItem[] = [];
+	const batches: LiveEventItem[][] = [];
 	const storedFiles = new Map<string, Uint8Array>();
 	const files: FileStore = {
 		put: async (key, data) => {
@@ -110,6 +117,12 @@ export async function createTestCtx(
 			},
 		},
 		files,
+		bus: {
+			publish: (items) => {
+				batches.push(items);
+				published.push(...items);
+			},
+		},
 		log: { warn: (message) => warnings.push(message) },
 		policies: [],
 		publicUrl: "https://pulso.test",
@@ -118,6 +131,8 @@ export async function createTestCtx(
 		sent,
 		storedFiles,
 		warnings,
+		published,
+		batches,
 		close,
 		...overrides,
 	};

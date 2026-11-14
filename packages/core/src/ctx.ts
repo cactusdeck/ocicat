@@ -1,3 +1,4 @@
+import type { LiveEventItem } from "@cactusdeck/pulso-shared";
 import type { Db } from "./db/types";
 
 export type Action =
@@ -63,6 +64,14 @@ export interface FileStore {
 	delete(key: string): Promise<void>;
 }
 
+/**
+ * Where live events go once the transaction that announced them has committed.
+ * Synchronous; the caller (`runTx`) guards against it throwing.
+ */
+export interface EventBus {
+	publish(items: LiveEventItem[]): void;
+}
+
 /** Everything a service needs from its environment; core never reaches for globals. */
 export interface Ctx {
 	db: Db;
@@ -77,6 +86,8 @@ export interface Ctx {
 	/** `null` when the instance has no mail configured. */
 	mailer: Mailer | null;
 	files: FileStore;
+	/** Receives announced live events after their transaction commits. */
+	bus: EventBus;
 	/** One-line operational warnings (never user-facing). */
 	log: { warn(message: string): void };
 	policies: Policy[];
