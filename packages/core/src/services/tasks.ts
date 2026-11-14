@@ -568,6 +568,9 @@ export async function moveTask(
 		const target = list.find((s) => s.id === targetId);
 		if (!target) throw invalidStatus(list);
 		if (data.afterTaskId === task.id) return summary(task);
+		// No position asked: only the status changes and the task keeps its place in the order.
+		const statusOnly = data.afterTaskId === undefined && !data.atEnd;
+		if (statusOnly && target.id === task.statusId) return summary(task);
 		if (data.atEnd && target.id === task.statusId) {
 			const [after] = await tx
 				.select({ id: tasks.id })
@@ -601,15 +604,17 @@ export async function moveTask(
 			if ((before?.id ?? null) === (data.afterTaskId ?? null))
 				return summary(task);
 		}
-		const rank = data.atEnd
-			? await rankAtEnd(tx, project.id)
-			: await rankAfter(
-					tx,
-					project.id,
-					target.id,
-					data.afterTaskId ?? null,
-					task.id,
-				);
+		const rank = statusOnly
+			? task.rank
+			: data.atEnd
+				? await rankAtEnd(tx, project.id)
+				: await rankAfter(
+						tx,
+						project.id,
+						target.id,
+						data.afterTaskId ?? null,
+						task.id,
+					);
 		const statusChanged = target.id !== task.statusId;
 		const now = ctx.now();
 		const changes: Partial<typeof tasks.$inferInsert> = { rank };

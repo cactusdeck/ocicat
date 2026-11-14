@@ -1,4 +1,5 @@
 import type {
+	ProjectDetailDTO,
 	RelationDTO,
 	TaskDetailDTO,
 	TaskPageDTO,
@@ -74,6 +75,31 @@ describe("task routes", () => {
 			afterTaskId: ids[1],
 		});
 		expect(bad.status).toBe(422);
+	});
+
+	it("moves the status only when no position is given, and rejects an empty body", async () => {
+		const { ana, open } = await bootWork();
+		const made = await ana.post<TaskDetailDTO>("/tasks", {
+			projectId: open.id,
+			title: "uno",
+		});
+		const detail = await ana.get<TaskDetailDTO>(`/tasks/${made.body.id}`);
+		const other = (
+			await ana.get<ProjectDetailDTO>(
+				`/workspaces/${open.workspaceId}/projects/${open.key}`,
+			)
+		).body.statuses.find((s) => s.id !== detail.body.statusId);
+		const moved = await ana.post<TaskSummaryDTO>(
+			`/tasks/${made.body.id}/move`,
+			{
+				statusId: other?.id,
+			},
+		);
+		expect(moved.status).toBe(200);
+		expect(moved.body.statusId).toBe(other?.id);
+		expect(moved.body.rank).toBe(detail.body.rank);
+		const empty = await ana.post<ErrorBody>(`/tasks/${made.body.id}/move`, {});
+		expect(empty.status).toBe(422);
 	});
 
 	it("an unknown task id is 404", async () => {

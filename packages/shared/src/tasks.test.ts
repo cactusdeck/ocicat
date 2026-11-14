@@ -73,6 +73,11 @@ describe("other task inputs", () => {
 			MoveTaskInput.safeParse({ atEnd: true, afterTaskId: "t1" }).success,
 		).toBe(false);
 		expect(MoveTaskInput.safeParse({ atEnd: false }).success).toBe(false);
+		// Status only: the task keeps its place in the order.
+		expect(MoveTaskInput.safeParse({ statusId: "s2" }).success).toBe(true);
+		expect(
+			MoveTaskInput.safeParse({ statusId: "s2", afterTaskId: null }).success,
+		).toBe(true);
 	});
 	it("list query limit", () => {
 		expect(

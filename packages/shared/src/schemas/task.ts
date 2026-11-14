@@ -92,26 +92,28 @@ export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 export const MoveTaskInput = z
 	.object({
 		statusId: z.string().optional(),
-		/** null = top of the column; required unless `atEnd` is set. */
+		/** null = top of the column. Absent (and no `atEnd`) = status only: the task keeps its place. */
 		afterTaskId: z.string().nullable().optional(),
 		/** The bottom of the column, even when the caller has not loaded all of it. */
 		atEnd: z.literal(true).optional(),
 	})
 	.superRefine((v, ctx) => {
-		if (v.atEnd) {
-			if (v.afterTaskId != null)
-				ctx.addIssue({
-					code: "custom",
-					path: ["afterTaskId"],
-					message: "Not allowed together with atEnd",
-				});
-		} else if (v.afterTaskId === undefined) {
+		if (v.atEnd && v.afterTaskId != null)
 			ctx.addIssue({
 				code: "custom",
 				path: ["afterTaskId"],
-				message: "Required unless atEnd is set",
+				message: "Not allowed together with atEnd",
 			});
-		}
+		else if (
+			v.statusId === undefined &&
+			v.afterTaskId === undefined &&
+			!v.atEnd
+		)
+			ctx.addIssue({
+				code: "custom",
+				path: ["statusId"],
+				message: "Give a status, a position or atEnd",
+			});
 	});
 export type MoveTaskInput = z.infer<typeof MoveTaskInput>;
 

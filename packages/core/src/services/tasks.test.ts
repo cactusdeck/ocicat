@@ -642,6 +642,34 @@ describe("moveTask and ordering", () => {
 		expect(await ids("Hecho")).toEqual(["A"]);
 	});
 
+	it("moves the status only, keeping the rank, the event and completedAt", async () => {
+		const { ctx, ana, mk, ids, status } = await column();
+		const a = await mk("A");
+		const b = await mk("B");
+		await mk("X", "En curso");
+		const rankOf = async (id: string) =>
+			(await ctx.db.select().from(tasks).where(eq(tasks.id, id)))[0]?.rank;
+		const before = await rankOf(a.id);
+		const moved = await moveTask(ctx, as(ana.id), a.id, {
+			statusId: status("En curso").id,
+		});
+		expect(moved.statusId).toBe(status("En curso").id);
+		expect(await rankOf(a.id)).toBe(before);
+		// Back in the manual order of the column, A is still ahead of X (it was created first).
+		expect(await ids("En curso")).toEqual(["A", "X"]);
+		expect((await eventsOf(ctx, a.id)).map((e) => e.kind)).toEqual(["status"]);
+		const done = await moveTask(ctx, as(ana.id), b.id, {
+			statusId: status("Hecho").id,
+		});
+		expect(done.completedAt).toBe(ctx.now());
+		// Nothing changes: no rank move, no event.
+		await moveTask(ctx, as(ana.id), a.id, { statusId: status("En curso").id });
+		expect((await eventsOf(ctx, a.id)).length).toBe(1);
+		expect(await rankOf(a.id)).toBe(before);
+		const e = await rejection(moveTask(ctx, as(ana.id), a.id, {}));
+		expect(e?.code).toBe("validation");
+	});
+
 	it("rejects atEnd together with a reference", async () => {
 		const { ctx, ana, mk } = await column();
 		const a = await mk("A");
