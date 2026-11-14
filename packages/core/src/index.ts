@@ -36,6 +36,7 @@ export * from "./services/taskSearch";
 export * from "./services/tasks";
 export * from "./services/teams";
 export * from "./services/tokens";
+export * from "./services/undo";
 export * from "./services/users";
 export * from "./services/views";
 export * from "./services/wakeups";

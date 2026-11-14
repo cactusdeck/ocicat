@@ -1,0 +1,796 @@
+import {
+	MAX_ASSIGNEES,
+	MAX_LABELS,
+	normalizeSearch,
+	PulsoError,
+	type StatusCategory,
+	UndoInput,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import {
+	commentReactions,
+	comments,
+	labels,
+	projects,
+	statuses,
+	taskAssignees,
+	taskEvents,
+	taskLabels,
+	taskRelations,
+	tasks,
+} from "../db/schema";
+import { runTx } from "../db/tx";
+import type { Tx } from "../db/types";
+import { can } from "../policy";
+import { releaseClaimsIfClosing } from "./claims";
+import {
+	type EventInput,
+	labelRemovedEvent,
+	newOrderedId,
+	recordEvents,
+	statusEvent,
+} from "./events";
+import { projectResource } from "./projects";
+import {
+	announce,
+	announceTaskIds,
+	BULK_TASK_EVENT_LIMIT,
+	commentsEvent,
+	projectEvent,
+} from "./realtime";
+import { completedAtFor } from "./statuses";
+import { loadTaskFor, type TaskRow } from "./taskReads";
+import { assertAssignable, assertValidParent, softDeleteLoaded } from "./tasks";
+import { parseInput } from "./validate";
+import { queueAgentWakeups } from "./wakeups";
+
+export type UndoReason = "changed_since" | "not_undoable" | "forbidden";
+
+/**
+ * The closed list of history events an undo may reverse. Everything else
+ * (attachments, deleted, restored, the events an undo itself writes) is
+ * `not_undoable`. How "the value is still the one the event left" is decided
+ * for each kind is in the handler below and in the task-6 report.
+ */
+export const UNDOABLE_KINDS = [
+	"created",
+	"title",
+	"description",
+	"status",
+	"priority",
+	"estimate",
+	"start_date",
+	"due_date",
+	"parent",
+	"primary_assignee",
+	"assignee_added",
+	"assignee_removed",
+	"label_added",
+	"label_removed",
+	"relation_added",
+	"relation_removed",
+	"comment_added",
+] as const;
+type UndoableKind = (typeof UNDOABLE_KINDS)[number];
+
+type EventRow = typeof taskEvents.$inferSelect;
+type Outcome = { ok: true } | { ok: false; reason: UndoReason };
+const ok: Outcome = { ok: true };
+const no = (reason: UndoReason): Outcome => ({ ok: false, reason });
+
+function parseData(json: string): Record<string, unknown> {
+	try {
+		const v: unknown = JSON.parse(json);
+		return typeof v === "object" && v !== null && !Array.isArray(v)
+			? (v as Record<string, unknown>)
+			: {};
+	} catch {
+		return {};
+	}
+}
+
+const isUndoEvent = (row: EventRow) => "undoOf" in parseData(row.data);
+
+/** What one undo did, so the caller can announce once per task. */
+interface Applied {
+	touched: Set<string>;
+}
+
+/** The events one undo writes: the first one's id is what `undone_by` points to. */
+class Emit {
+	readonly firstId: string;
+	private readonly entries: { taskId: string; event: EventInput }[] = [];
+	constructor(
+		ctx: Ctx,
+		private readonly sourceId: string,
+	) {
+		this.firstId = newOrderedId(ctx);
+	}
+	add(taskId: string, kind: EventInput["kind"], data: Record<string, unknown>) {
+		this.entries.push({
+			taskId,
+			event: {
+				kind,
+				data: { ...data, undoOf: this.sourceId },
+				...(this.entries.length === 0 ? { id: this.firstId } : {}),
+			},
+		});
+	}
+	get empty() {
+		return this.entries.length === 0;
+	}
+	async flush(ctx: Ctx, tx: Tx, actor: Actor) {
+		for (const { taskId, event } of this.entries)
+			await recordEvents(ctx, tx, actor, taskId, [event]);
+	}
+}
+
+interface Env {
+	ctx: Ctx;
+	actor: Actor;
+	tx: Tx;
+	row: EventRow;
+	data: Record<string, unknown>;
+	task: TaskRow;
+	project: Awaited<ReturnType<typeof loadTaskFor>>["project"];
+	emit: Emit;
+	applied: Applied;
+}
+
+type Scalar = {
+	column:
+		| "title"
+		| "description"
+		| "priority"
+		| "estimate"
+		| "startDate"
+		| "dueDate"
+		| "parentId"
+		| "primaryAssigneeId";
+	string?: boolean;
+};
+
+const SCALARS: Record<string, Scalar> = {
+	title: { column: "title", string: true },
+	description: { column: "description", string: true },
+	priority: { column: "priority", string: true },
+	estimate: { column: "estimate" },
+	start_date: { column: "startDate" },
+	due_date: { column: "dueDate" },
+	parent: { column: "parentId" },
+	primary_assignee: { column: "primaryAssigneeId" },
+};
+
+const sameValue = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
+
+/** title, description, priority, estimate, dates, parent, primary assignee: restore `from` if the column still holds `to`. */
+async function undoScalar(env: Env, kind: string): Promise<Outcome> {
+	const spec = SCALARS[kind];
+	if (!spec || !("from" in env.data) || !("to" in env.data))
+		return no("not_undoable");
+	const { column } = spec;
+	const current = env.task[column];
+	// changed_since: the column no longer holds the value this event wrote.
+	if (!sameValue(current, env.data.to)) return no("changed_since");
+	const from = env.data.from ?? null;
+	const { tx, task } = env;
+	if (column === "startDate" || column === "dueDate") {
+		const start = column === "startDate" ? from : task.startDate;
+		const due = column === "dueDate" ? from : task.dueDate;
+		if (typeof start === "string" && typeof due === "string" && start > due)
+			return no("changed_since");
+	}
+	if (column === "parentId" && typeof from === "string") {
+		try {
+			await assertValidParent(tx, task, from);
+		} catch (e) {
+			if (e instanceof PulsoError) return no("changed_since");
+			throw e;
+		}
+	}
+	if (column === "primaryAssigneeId" && typeof from === "string") {
+		const [still] = await tx
+			.select({ userId: taskAssignees.userId })
+			.from(taskAssignees)
+			.where(
+				and(eq(taskAssignees.taskId, task.id), eq(taskAssignees.userId, from)),
+			)
+			.limit(1);
+		if (!still) return no("changed_since");
+	}
+	const changes: Partial<typeof tasks.$inferInsert> = {
+		[column]: from,
+		updatedAt: env.ctx.now(),
+	};
+	if (column === "title" && typeof from === "string")
+		changes.searchText = normalizeSearch(from);
+	await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
+	env.emit.add(task.id, kind as EventInput["kind"], {
+		from: current,
+		to: from,
+	});
+	env.applied.touched.add(task.id);
+	return ok;
+}
+
+async function undoStatus(env: Env): Promise<Outcome> {
+	const { tx, task, project, data } = env;
+	const to = typeof data.to === "string" ? data.to : null;
+	const from = typeof data.from === "string" ? data.from : null;
+	if (!to || !from) return no("not_undoable");
+	const [origin] = await tx
+		.select()
+		.from(statuses)
+		.where(and(eq(statuses.id, from), eq(statuses.projectId, project.id)))
+		.limit(1);
+	// The status the task came from was deleted: there is nowhere to go back to.
+	if (!origin) return no("not_undoable");
+	if (task.statusId !== to) return no("changed_since");
+	const [now] = await tx
+		.select()
+		.from(statuses)
+		.where(eq(statuses.id, task.statusId))
+		.limit(1);
+	const at = env.ctx.now();
+	await tx
+		.update(tasks)
+		.set({
+			statusId: origin.id,
+			completedAt: completedAtFor(
+				origin.category as StatusCategory,
+				task.completedAt,
+				at,
+			),
+			updatedAt: at,
+		})
+		.where(eq(tasks.id, task.id));
+	const e = statusEvent(
+		{ id: task.statusId, name: now?.name ?? "" },
+		{ id: origin.id, name: origin.name },
+	);
+	env.emit.add(task.id, "status", e.data);
+	await releaseClaimsIfClosing(tx, [task.id], origin.category);
+	env.applied.touched.add(task.id);
+	return ok;
+}
+
+async function currentAssignees(tx: Tx, taskId: string): Promise<string[]> {
+	const rows = await tx
+		.select({ userId: taskAssignees.userId })
+		.from(taskAssignees)
+		.where(eq(taskAssignees.taskId, taskId))
+		.orderBy(asc(taskAssignees.createdAt), asc(taskAssignees.userId));
+	return rows.map((r) => r.userId);
+}
+
+async function undoAssigneeAdded(env: Env): Promise<Outcome> {
+	const { tx, task, data } = env;
+	const userId = typeof data.userId === "string" ? data.userId : null;
+	if (!userId) return no("not_undoable");
+	if (!(await currentAssignees(tx, task.id)).includes(userId))
+		return no("changed_since");
+	await tx
+		.delete(taskAssignees)
+		.where(
+			and(eq(taskAssignees.taskId, task.id), eq(taskAssignees.userId, userId)),
+		);
+	env.emit.add(task.id, "assignee_removed", { userId });
+	const set: Partial<typeof tasks.$inferInsert> = { updatedAt: env.ctx.now() };
+	if (task.primaryAssigneeId === userId) {
+		set.primaryAssigneeId = null;
+		env.emit.add(task.id, "primary_assignee", { from: userId, to: null });
+	}
+	await tx.update(tasks).set(set).where(eq(tasks.id, task.id));
+	env.applied.touched.add(task.id);
+	return ok;
+}
+
+async function undoAssigneeRemoved(env: Env): Promise<Outcome> {
+	const { tx, task, data, ctx, actor, project } = env;
+	const userId = typeof data.userId === "string" ? data.userId : null;
+	if (!userId) return no("not_undoable");
+	const current = await currentAssignees(tx, task.id);
+	if (current.includes(userId) || current.length >= MAX_ASSIGNEES)
+		return no("changed_since");
+	try {
+		await assertAssignable(ctx, tx, project, [userId]);
+	} catch (e) {
+		if (e instanceof PulsoError) return no("changed_since");
+		throw e;
+	}
+	const now = ctx.now();
+	await tx
+		.insert(taskAssignees)
+		.values({ taskId: task.id, userId, createdAt: now });
+	await tx.update(tasks).set({ updatedAt: now }).where(eq(tasks.id, task.id));
+	await queueAgentWakeups(ctx, tx, actor, task, project, [userId]);
+	env.emit.add(task.id, "assignee_added", { userId });
+	env.applied.touched.add(task.id);
+	return ok;
+}
+
+async function labelsOf(tx: Tx, taskId: string): Promise<string[]> {
+	const rows = await tx
+		.select({ labelId: taskLabels.labelId })
+		.from(taskLabels)
+		.where(eq(taskLabels.taskId, taskId));
+	return rows.map((r) => r.labelId);
+}
+
+async function undoLabelAdded(env: Env): Promise<Outcome> {
+	const { tx, task, data } = env;
+	const labelId = typeof data.labelId === "string" ? data.labelId : null;
+	if (!labelId) return no("not_undoable");
+	if (!(await labelsOf(tx, task.id)).includes(labelId))
+		return no("changed_since");
+	const [label] = await tx
+		.select({ id: labels.id, name: labels.name })
+		.from(labels)
+		.where(eq(labels.id, labelId))
+		.limit(1);
+	await tx
+		.delete(taskLabels)
+		.where(
+			and(eq(taskLabels.taskId, task.id), eq(taskLabels.labelId, labelId)),
+		);
+	await tx
+		.update(tasks)
+		.set({ updatedAt: env.ctx.now() })
+		.where(eq(tasks.id, task.id));
+	const removed = labelRemovedEvent({ id: labelId, name: label?.name ?? "" });
+	env.emit.add(task.id, "label_removed", removed.data);
+	env.applied.touched.add(task.id);
+	return ok;
+}
+
+async function undoLabelRemoved(env: Env): Promise<Outcome> {
+	const { tx, task, data, project } = env;
+	const labelId = typeof data.labelId === "string" ? data.labelId : null;
+	if (!labelId) return no("not_undoable");
+	const current = await labelsOf(tx, task.id);
+	if (current.includes(labelId) || current.length >= MAX_LABELS)
+		return no("changed_since");
+	const [label] = await tx
+		.select({ id: labels.id })
+		.from(labels)
+		.where(
+			and(eq(labels.id, labelId), eq(labels.workspaceId, project.workspaceId)),
+		)
+		.limit(1);
+	if (!label) return no("changed_since");
+	await tx.insert(taskLabels).values({ taskId: task.id, labelId });
+	await tx
+		.update(tasks)
+		.set({ updatedAt: env.ctx.now() })
+		.where(eq(tasks.id, task.id));
+	env.emit.add(task.id, "label_added", { labelId });
+	env.applied.touched.add(task.id);
+	return ok;
+}
+
+/** The relation row an event of `task` talks about, if it still exists. */
+async function relationOf(env: Env) {
+	const { tx, task, data } = env;
+	const other = typeof data.taskId === "string" ? data.taskId : null;
+	const type = typeof data.type === "string" ? data.type : null;
+	const outgoing = data.direction === "outgoing";
+	if (!other || !type || (!outgoing && data.direction !== "incoming"))
+		return null;
+	const from = outgoing ? task.id : other;
+	const to = outgoing ? other : task.id;
+	const [rel] = await tx
+		.select()
+		.from(taskRelations)
+		.where(
+			and(
+				eq(taskRelations.fromTaskId, from),
+				eq(taskRelations.toTaskId, to),
+				eq(taskRelations.type, type),
+			),
+		)
+		.limit(1);
+	return { other, type, from, to, rel: rel ?? null };
+}
+
+async function liveTaskId(tx: Tx, id: string): Promise<boolean> {
+	const [t] = await tx
+		.select({ deletedAt: tasks.deletedAt })
+		.from(tasks)
+		.where(eq(tasks.id, id))
+		.limit(1);
+	return !!t && t.deletedAt === null;
+}
+
+async function undoRelationAdded(env: Env): Promise<Outcome> {
+	const { tx, task } = env;
+	const info = await relationOf(env);
+	if (!info) return no("not_undoable");
+	if (!info.rel) return no("changed_since");
+	await tx.delete(taskRelations).where(eq(taskRelations.id, info.rel.id));
+	const outgoing = info.from === task.id;
+	env.emit.add(task.id, "relation_removed", {
+		type: info.type,
+		taskId: info.other,
+		direction: outgoing ? "outgoing" : "incoming",
+	});
+	if (await liveTaskId(tx, info.other)) {
+		env.emit.add(info.other, "relation_removed", {
+			type: info.type,
+			taskId: task.id,
+			direction: outgoing ? "incoming" : "outgoing",
+		});
+		env.applied.touched.add(info.other);
+	}
+	env.applied.touched.add(task.id);
+	return ok;
+}
+
+async function undoRelationRemoved(env: Env): Promise<Outcome> {
+	const { tx, task, ctx, actor } = env;
+	const info = await relationOf(env);
+	if (!info) return no("not_undoable");
+	if (!(await liveTaskId(tx, info.other))) return no("changed_since");
+	try {
+		await loadTaskFor(ctx, actor, info.other, "project.read", tx);
+	} catch (e) {
+		if (e instanceof PulsoError) return no("changed_since");
+		throw e;
+	}
+	// Any relation of that type between the two, in either direction, blocks it
+	// (the same rule `addRelation` applies).
+	const [existing] = await tx
+		.select({ id: taskRelations.id })
+		.from(taskRelations)
+		.where(
+			and(
+				eq(taskRelations.type, info.type),
+				or(
+					and(
+						eq(taskRelations.fromTaskId, info.from),
+						eq(taskRelations.toTaskId, info.to),
+					),
+					and(
+						eq(taskRelations.fromTaskId, info.to),
+						eq(taskRelations.toTaskId, info.from),
+					),
+				),
+			),
+		)
+		.limit(1);
+	if (existing) return no("changed_since");
+	await tx.insert(taskRelations).values({
+		id: ctx.newId(),
+		fromTaskId: info.from,
+		toTaskId: info.to,
+		type: info.type,
+		createdBy: actor.kind === "user" ? actor.userId : null,
+		createdAt: ctx.now(),
+	});
+	const outgoing = info.from === task.id;
+	env.emit.add(task.id, "relation_added", {
+		type: info.type,
+		taskId: info.other,
+		direction: outgoing ? "outgoing" : "incoming",
+	});
+	env.emit.add(info.other, "relation_added", {
+		type: info.type,
+		taskId: task.id,
+		direction: outgoing ? "incoming" : "outgoing",
+	});
+	env.applied.touched.add(task.id);
+	env.applied.touched.add(info.other);
+	return ok;
+}
+
+/**
+ * `created` -> soft-delete the task through the internal path (no
+ * `mcp_allow_delete` check). Allowed only if nobody else touched the task
+ * after: no later event of another actor that is not itself undone.
+ */
+async function undoCreated(env: Env): Promise<Outcome> {
+	const { tx, task, project, row, ctx, actor } = env;
+	const later = await tx
+		.select()
+		.from(taskEvents)
+		.where(
+			and(
+				eq(taskEvents.taskId, task.id),
+				or(
+					gt(taskEvents.createdAt, row.createdAt),
+					and(
+						eq(taskEvents.createdAt, row.createdAt),
+						gt(taskEvents.id, row.id),
+					),
+				),
+				isNull(taskEvents.undoneBy),
+			),
+		);
+	const touchedByOther = later.some(
+		(e) => !isUndoEvent(e) && e.actorId !== row.actorId,
+	);
+	if (touchedByOther) return no("changed_since");
+	await softDeleteLoaded(ctx, actor, tx, task, project, {
+		kind: "deleted",
+		data: { undoOf: row.id },
+		id: env.emit.firstId,
+	});
+	return ok;
+}
+
+/** `comment_added` -> delete the comment if it has no edits and no reactions. */
+async function undoCommentAdded(env: Env): Promise<Outcome> {
+	const { tx, task, project, data, ctx, actor } = env;
+	const commentId = typeof data.commentId === "string" ? data.commentId : null;
+	if (!commentId) return no("not_undoable");
+	const [comment] = await tx
+		.select()
+		.from(comments)
+		.where(and(eq(comments.id, commentId), eq(comments.taskId, task.id)))
+		.limit(1);
+	if (!comment || comment.editedAt !== null) return no("changed_since");
+	const [{ n } = { n: 0 }] = await tx
+		.select({ n: count() })
+		.from(commentReactions)
+		.where(eq(commentReactions.commentId, commentId));
+	if (n > 0) return no("changed_since");
+	// The same rule as deleting a comment by hand: its author or a workspace admin.
+	const own = actor.kind === "user" && comment.authorId === actor.userId;
+	if (
+		!own &&
+		!(await can(
+			ctx,
+			actor,
+			"workspace.manage",
+			{ type: "workspace", workspaceId: project.workspaceId },
+			tx,
+		))
+	)
+		return no("forbidden");
+	await tx.delete(comments).where(eq(comments.id, comment.id));
+	env.emit.add(task.id, "comment_removed", { commentId });
+	announce(tx, commentsEvent(task, project, actor, ctx));
+	return ok;
+}
+
+const HANDLERS: Record<UndoableKind, (env: Env) => Promise<Outcome>> = {
+	created: undoCreated,
+	title: (e) => undoScalar(e, "title"),
+	description: (e) => undoScalar(e, "description"),
+	status: undoStatus,
+	priority: (e) => undoScalar(e, "priority"),
+	estimate: (e) => undoScalar(e, "estimate"),
+	start_date: (e) => undoScalar(e, "start_date"),
+	due_date: (e) => undoScalar(e, "due_date"),
+	parent: (e) => undoScalar(e, "parent"),
+	primary_assignee: (e) => undoScalar(e, "primary_assignee"),
+	assignee_added: undoAssigneeAdded,
+	assignee_removed: undoAssigneeRemoved,
+	label_added: undoLabelAdded,
+	label_removed: undoLabelRemoved,
+	relation_added: undoRelationAdded,
+	relation_removed: undoRelationRemoved,
+	comment_added: undoCommentAdded,
+};
+
+const eventNotFound = () =>
+	new PulsoError("not_found", "No encontramos ese cambio");
+
+/**
+ * Undoes one history event inside `tx`. Throws `not_found` for a task the
+ * actor cannot read; every other refusal is an `Outcome`. Nothing is written
+ * unless the outcome is ok.
+ */
+async function undoOne(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	fresh: EventRow,
+	touched: Set<string>,
+): Promise<Outcome> {
+	// Read again inside the transaction: it may have been undone a moment ago.
+	const [row] = await tx
+		.select()
+		.from(taskEvents)
+		.where(eq(taskEvents.id, fresh.id))
+		.limit(1);
+	if (!row) throw eventNotFound();
+	const { task, project } = await loadTaskFor(
+		ctx,
+		actor,
+		row.taskId,
+		"project.read",
+		tx,
+		{ includeDeleted: true },
+	);
+	if (!(await can(ctx, actor, "project.write", projectResource(project), tx)))
+		return no("forbidden");
+	if (
+		row.undoneBy !== null ||
+		isUndoEvent(row) ||
+		!(UNDOABLE_KINDS as readonly string[]).includes(row.kind)
+	)
+		return no("not_undoable");
+	if (task.deletedAt !== null || project.archivedAt !== null)
+		return no("changed_since");
+	const emit = new Emit(ctx, row.id);
+	const applied: Applied = { touched: new Set() };
+	const handler = HANDLERS[row.kind as UndoableKind];
+	const outcome = await handler({
+		ctx,
+		actor,
+		tx,
+		row,
+		data: parseData(row.data),
+		task,
+		project,
+		emit,
+		applied,
+	});
+	if (!outcome.ok) return outcome;
+	// `created` writes its own event through the soft-delete path.
+	if (row.kind !== "created") await emit.flush(ctx, tx, actor);
+	const marked = await tx
+		.update(taskEvents)
+		.set({ undoneBy: emit.firstId })
+		.where(and(eq(taskEvents.id, row.id), isNull(taskEvents.undoneBy)))
+		.returning({ id: taskEvents.id });
+	// Writers are serialized, so this cannot happen; if it did, roll everything back.
+	if (marked.length === 0) throw new Error("undo: event already undone");
+	for (const id of applied.touched) touched.add(id);
+	return ok;
+}
+
+async function announceTouched(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	touched: Set<string>,
+) {
+	if (touched.size === 0) return;
+	const ids = [...touched];
+	if (ids.length <= BULK_TASK_EVENT_LIMIT) {
+		await announceTaskIds(tx, ctx, actor, ids, "updated");
+		return;
+	}
+	// Many tasks: one event per project, as every bulk operation does.
+	const byProject = new Map<string, typeof projects.$inferSelect>();
+	for (let i = 0; i < ids.length; i += 500) {
+		const rows = await tx
+			.select({ project: projects })
+			.from(tasks)
+			.innerJoin(projects, eq(projects.id, tasks.projectId))
+			.where(inArray(tasks.id, ids.slice(i, i + 500)));
+		for (const r of rows) byProject.set(r.project.id, r.project);
+	}
+	for (const project of byProject.values())
+		announce(tx, projectEvent("updated", project, actor, ctx));
+}
+
+/**
+ * Undoes one history event. Restores exactly the previous value only while the
+ * current value is still the one the event left (`changed_since` otherwise),
+ * once per event, and writes its own history and live events. Whoever cannot
+ * read the task gets `not_found`; a reader who cannot write gets
+ * `{ undone: false, reason: "forbidden" }`.
+ */
+export async function undoEvent(
+	ctx: Ctx,
+	actor: Actor,
+	eventId: string,
+): Promise<{ undone: boolean; reason?: UndoReason }> {
+	return runTx(ctx, async (tx) => {
+		const [row] = await tx
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.id, eventId))
+			.limit(1);
+		if (!row) throw eventNotFound();
+		const touched = new Set<string>();
+		const outcome = await undoOne(ctx, actor, tx, row, touched);
+		if (!outcome.ok) return { undone: false, reason: outcome.reason };
+		await announceTouched(ctx, actor, tx, touched);
+		return { undone: true };
+	});
+}
+
+/**
+ * Undoes every change of an agent session, newest to oldest, in one
+ * transaction, and reports what it left alone. Allowed to the person the
+ * session belongs to and to a workspace admin; anyone else gets `not_found`
+ * (the same as for a session that does not exist).
+ */
+export async function undoSession(
+	ctx: Ctx,
+	actor: Actor,
+	agentSessionId: string,
+): Promise<{
+	undone: number;
+	skipped: { eventId: string; reason: UndoReason }[];
+}> {
+	if (actor.kind !== "user")
+		throw new PulsoError(
+			"forbidden",
+			"Solo una persona o un agente puede deshacer",
+		);
+	return runTx(ctx, async (tx) => {
+		const all = await tx
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.agentSessionId, agentSessionId));
+		// The owner is whoever made the changes, not whoever undid some of them.
+		const first = all.find((e) => !isUndoEvent(e));
+		if (!first) throw eventNotFound();
+		const owner = first.actorId;
+		if (owner !== actor.userId) {
+			const workspaceId = await workspaceOfTask(tx, first.taskId);
+			const admin =
+				workspaceId !== null &&
+				(await can(
+					ctx,
+					actor,
+					"workspace.manage",
+					{ type: "workspace", workspaceId },
+					tx,
+				));
+			if (!admin) throw eventNotFound();
+		}
+		const pending = all
+			.filter((e) => e.undoneBy === null && !isUndoEvent(e))
+			.sort(
+				(a, b) =>
+					b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+			);
+		const touched = new Set<string>();
+		const skipped: { eventId: string; reason: UndoReason }[] = [];
+		let undone = 0;
+		for (const e of pending) {
+			let outcome: Outcome;
+			try {
+				outcome = await undoOne(ctx, actor, tx, e, touched);
+			} catch (err) {
+				// A task the actor cannot see any more: nothing to touch, nothing to say.
+				if (err instanceof PulsoError && err.code === "not_found")
+					outcome = no("forbidden");
+				else throw err;
+			}
+			if (outcome.ok) undone++;
+			else skipped.push({ eventId: e.id, reason: outcome.reason });
+		}
+		await announceTouched(ctx, actor, tx, touched);
+		return { undone, skipped };
+	});
+}
+
+async function workspaceOfTask(tx: Tx, taskId: string): Promise<string | null> {
+	const [row] = await tx
+		.select({ workspaceId: projects.workspaceId })
+		.from(tasks)
+		.innerJoin(projects, eq(projects.id, tasks.projectId))
+		.where(eq(tasks.id, taskId))
+		.limit(1);
+	return row?.workspaceId ?? null;
+}
+
+const exactlyOne = () =>
+	new PulsoError(
+		"validation",
+		"Indica eventId o sessionId, solo uno de los dos",
+		{ field: "eventId", fields: ["eventId", "sessionId"] },
+	);
+
+/** The `undo` entry point of REST and MCP: exactly one of `eventId` and `sessionId`. */
+export async function undo(
+	ctx: Ctx,
+	actor: Actor,
+	input: UndoInput,
+): Promise<
+	| { undone: boolean; reason?: UndoReason }
+	| { undone: number; skipped: { eventId: string; reason: UndoReason }[] }
+> {
+	const data = parseInput(UndoInput, input);
+	if ((data.eventId === undefined) === (data.sessionId === undefined))
+		throw exactlyOne();
+	if (data.eventId !== undefined) return undoEvent(ctx, actor, data.eventId);
+	return undoSession(ctx, actor, data.sessionId ?? "");
+}
