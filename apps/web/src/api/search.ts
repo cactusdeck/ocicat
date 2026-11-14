@@ -11,10 +11,10 @@ import {
 	useInfiniteQuery,
 	useQuery,
 } from "@tanstack/react-query";
-import { todayISO } from "../features/tasks/taskDates";
 import type { Scope } from "../features/views/TaskScope";
 import { api } from "./client";
 import { checked } from "./queries";
+import { todayISO } from "./today";
 
 /** Tasks per request of a search: a group shows this many and "Cargar más" asks for the next. */
 export const SEARCH_PAGE_SIZE = 50;

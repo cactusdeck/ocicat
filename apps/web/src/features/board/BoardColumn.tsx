@@ -50,7 +50,7 @@ export function BoardColumn({
 		scope,
 		config,
 		{ field: "status", key: status.id },
-		{ enabled: open },
+		{ enabled: open && count > 0 },
 	);
 	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
 	const loadedPages = pages.data?.pages.length ?? 0;
@@ -116,7 +116,7 @@ export function BoardColumn({
 							message={t("tasks.loadError")}
 							onRetry={() => pages.refetch()}
 						/>
-					) : pages.data === undefined ? (
+					) : pages.data === undefined && count > 0 ? (
 						<ul className={styles.cards} aria-busy="true">
 							{Array.from({ length: Math.min(count, 3) || 1 }, (_, n) => (
 								// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders

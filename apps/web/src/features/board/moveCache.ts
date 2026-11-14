@@ -208,6 +208,31 @@ export function applyMove(
 		}
 	}
 
+	if (!sameColumn && !hidden) {
+		// A column the counts say is empty is never asked for: the card still lands in it now.
+		const lists = columnLists(qc, scope, config);
+		const known = statusCounts(qc, scope, config).find(
+			({ data }) => data.groups.find((g) => g.key === to.id)?.count === 0,
+		);
+		if (known && !lists.some((l) => l.status === to.id)) {
+			set(
+				searchKeys.list(scope, config, { field: "status", key: to.id }),
+				undefined as Pages | undefined,
+				{
+					pages: [
+						{
+							items: [moved],
+							total: 1,
+							scopeTotal: known.data.scopeTotal,
+							nextCursor: null,
+						},
+					],
+					pageParams: [null],
+				},
+			);
+		}
+	}
+
 	if (!sameColumn) {
 		for (const { key, data } of statusCounts(qc, scope, config)) {
 			set(key, data, {
@@ -228,7 +253,11 @@ export function applyMove(
 
 /** Puts every cache `applyMove` touched back exactly as it was. */
 export function rollbackMove(qc: QueryClient, snapshot: Snapshot): void {
-	for (const [key, data] of snapshot.entries) qc.setQueryData(key, data);
+	for (const [key, data] of snapshot.entries) {
+		// A cache the move created (an empty column) goes away; `setQueryData(undefined)` would keep it.
+		if (data === undefined) qc.removeQueries({ queryKey: key, exact: true });
+		else qc.setQueryData(key, data);
+	}
 }
 
 type FocusKind = "trigger" | "card" | "none";
@@ -259,10 +288,12 @@ const focusAnything = (el: HTMLElement | null) => {
  * the column heading, else the board. It only acts if the focus is nowhere (on the page, in the
  * closing menu or in the old card): a person who went elsewhere keeps it. Returns the cancel.
  */
-function followFocus(
+export function followFocus(
 	taskId: string,
 	kind: FocusKind,
 	leaves: boolean,
+	/** Called once, whenever the watching ends (it did its job, gave up or was cancelled). */
+	onStop: () => void = () => {},
 ): () => void {
 	if (kind === "none") return () => {};
 	const before = liOf(taskId);
@@ -290,9 +321,11 @@ function followFocus(
 	};
 	let stopped = false;
 	const stop = () => {
+		if (stopped) return;
 		stopped = true;
 		observer.disconnect();
 		clearTimeout(timer);
+		onStop();
 	};
 	const toNeighbour = () => {
 		for (const id of neighbours)
@@ -383,7 +416,10 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 	}, []);
 	const follow = useCallback(
 		(taskId: string, kind: FocusKind, leaves = false) => {
-			const stop = followFocus(taskId, kind, leaves);
+			// Each watcher leaves the set when it ends: one is added per move.
+			const stop: () => void = followFocus(taskId, kind, leaves, () =>
+				watchers.current.delete(stop),
+			);
 			watchers.current.add(stop);
 		},
 		[],

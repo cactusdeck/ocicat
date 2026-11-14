@@ -182,6 +182,19 @@ describe("grouped and sortable task list", () => {
 		expect(after.filter((w) => w?.field === "assignee")).toHaveLength(1);
 	});
 
+	it("does not ask for the tasks of a group whose count is zero", async () => {
+		const { db } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: [task(1)] },
+		});
+		await screen.findByText("Tarea 1");
+		const empty = await section("En curso");
+		expect(within(empty).getByText("Sin tareas aquí")).toBeInTheDocument();
+		await new Promise((r) => setTimeout(r, 200));
+		const keys = searches(db).map((b) => b.within?.key);
+		expect(keys).toContain("p1-s1");
+		expect(keys).not.toContain("p1-s2");
+	});
+
 	it("shows a task with two assignees in each section but counts it once", async () => {
 		await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: {
@@ -267,6 +280,26 @@ describe("grouped and sortable task list", () => {
 		expect(await within(low).findByText("Lejos")).toBeInTheDocument();
 	});
 
+	it("ArrowDown from a group header goes to the first row of that group", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: [task(1), task(2, { statusId: "p1-s2" })] },
+		});
+		await screen.findByRole("link", { name: "Tarea 2" });
+		const header = within(await section("En curso")).getByRole("button", {
+			name: /En curso/,
+		});
+		header.focus();
+		await user.keyboard("{ArrowDown}");
+		expect(screen.getByRole("link", { name: "Tarea 2" })).toHaveFocus();
+		// A header with nothing under it (nothing to go to) keeps the focus.
+		const empty = within(await section("Hecho")).getByRole("button", {
+			name: /Hecho/,
+		});
+		empty.focus();
+		await user.keyboard("{ArrowDown}");
+		expect(empty).toHaveFocus();
+	});
+
 	it("moves the focus between rows with the arrows across groups, Home and End", async () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
@@ -311,10 +344,13 @@ describe("grouped and sortable task list", () => {
 		expect(
 			within(late).getByText(/2020/).closest("[data-overdue]"),
 		).not.toBeNull();
+		// Not only red: an overdue date has its own icon.
+		expect(late.querySelector("[data-overdue-icon]")).not.toBeNull();
 		const done = (await screen.findByText("Terminada")).closest(
 			"li",
 		) as HTMLElement;
 		expect(within(done).getByText(/2020/).closest("[data-overdue]")).toBeNull();
+		expect(done.querySelector("[data-overdue-icon]")).toBeNull();
 	});
 
 	it("renames the tab 'Lista', redirects the project address to /list and remembers the layout", async () => {

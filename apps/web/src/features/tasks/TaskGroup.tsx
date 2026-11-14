@@ -59,11 +59,12 @@ export function TaskGroup({
 		observer.observe(node);
 		return () => observer.disconnect();
 	}, [near]);
+	const total = group?.count ?? count ?? 0;
+	// Nothing to fetch for a group the counts say is empty.
 	const pages = useTaskSearch(scope, config, group?.within, {
-		enabled: open && near,
+		enabled: open && near && total > 0,
 	});
 	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
-	const total = group?.count ?? count ?? 0;
 	const name = group?.label ?? t("tasks.group.all");
 	return (
 		<section
@@ -119,7 +120,7 @@ export function TaskGroup({
 							message={t("tasks.loadError")}
 							onRetry={() => pages.refetch()}
 						/>
-					) : pages.data === undefined ? (
+					) : pages.data === undefined && total > 0 ? (
 						<ul className={styles.list} aria-busy="true">
 							{Array.from({ length: Math.min(total, 3) || 1 }, (_, n) => (
 								// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders

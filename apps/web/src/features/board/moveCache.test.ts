@@ -6,7 +6,7 @@ import type {
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import { type InfiniteData, QueryClient } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { searchKeys } from "../../api/search";
 import {
 	makeProject,
@@ -158,23 +158,49 @@ describe("applyMove", () => {
 		expect(titles(qc, doing.id)).toEqual([["T1", "T4", "T5", "T2"]]);
 	});
 
-	it("only changes the counts when the target column has no pages loaded", () => {
+	it("only changes the counts when a target column with cards has no pages loaded", () => {
 		const qc = board();
 		qc.removeQueries({
 			queryKey: searchKeys.list(scope, config, {
 				field: "status",
-				key: review.id,
+				key: doing.id,
 			}),
 		});
-		applyMove(qc, scope, config, { task: a, to: review, afterTaskId: null });
+		applyMove(qc, scope, config, { task: a, to: doing, afterTaskId: null });
 		expect(titles(qc, todo.id)).toEqual([["T2", "T3"]]);
+		expect(
+			qc.getQueryData(
+				searchKeys.list(scope, config, { field: "status", key: doing.id }),
+			),
+		).toBeUndefined();
+		expect(countOf(qc, todo.id)).toBe(2);
+		expect(countOf(qc, doing.id)).toBe(3);
+	});
+
+	it("puts the card into a column the counts say is empty, though it was never asked for", () => {
+		const qc = board();
 		expect(
 			qc.getQueryData(
 				searchKeys.list(scope, config, { field: "status", key: review.id }),
 			),
 		).toBeUndefined();
-		expect(countOf(qc, todo.id)).toBe(2);
+		const snap = applyMove(qc, scope, config, {
+			task: a,
+			to: review,
+			afterTaskId: null,
+		});
+		expect(titles(qc, review.id)).toEqual([["T1"]]);
+		expect(totals(qc, review.id)).toEqual([1]);
 		expect(countOf(qc, review.id)).toBe(1);
+		// A refusal takes the column back to "never asked for", not to a column holding the card.
+		rollbackMove(qc, snap);
+		expect(
+			qc.getQueryData(
+				searchKeys.list(scope, config, { field: "status", key: review.id }),
+			),
+		).toBeUndefined();
+		expect(titles(qc, todo.id)).toEqual([["T1", "T2", "T3"]]);
+		expect(countOf(qc, review.id)).toBe(0);
 	});
 
 	it("does not place a card after a neighbour that is not loaded, nor at the end of a partial column", () => {
@@ -288,6 +314,24 @@ describe("applyMove", () => {
 		qc.setQueryData(key, data);
 		applyMove(qc, scope, config, { task: a, to: doing, afterTaskId: null });
 		expect(qc.getQueryData(key)).toStrictEqual(data);
+	});
+});
+
+describe("followFocus", () => {
+	it("tells when it ends, once, so the owner can forget it", async () => {
+		const { followFocus } = await import("./moveCache");
+		vi.useFakeTimers();
+		try {
+			const ended = vi.fn();
+			const stop = followFocus("nobody", "card", false, ended);
+			expect(ended).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(2100);
+			expect(ended).toHaveBeenCalledTimes(1);
+			stop();
+			expect(ended).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

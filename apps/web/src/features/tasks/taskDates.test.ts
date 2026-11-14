@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatCalendarDate, todayISO } from "./taskDates";
+import { todayISO } from "../../api/today";
+import { formatCalendarDate } from "./taskDates";
 
 describe("task dates", () => {
 	it("todayISO is the local calendar day", () => {

@@ -1,11 +1,5 @@
 import type { Locale } from "../../i18n";
 
-/** Today as a `YYYY-MM-DD` calendar day in the viewer's time zone (task dates are calendar days, not instants). */
-export function todayISO(now: Date = new Date()): string {
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
 /** "15 ene" this year, "15 ene 2020" otherwise; the day never shifts with the time zone. */
 export function formatCalendarDate(
 	day: string,

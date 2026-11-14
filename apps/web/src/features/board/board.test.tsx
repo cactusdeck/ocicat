@@ -185,6 +185,21 @@ describe("board columns and cards", () => {
 		expect(await screen.findByText("Descartada")).toBeInTheDocument();
 	});
 
+	it("does not ask for the tasks of a column whose count is zero", async () => {
+		const { db } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: [inStatus(1, TODO)] },
+		});
+		await within(await column("Por hacer")).findByText("Tarea 1");
+		expect(
+			await within(await column("En curso")).findByText("Sin tareas aquí"),
+		).toBeInTheDocument();
+		await new Promise((r) => setTimeout(r, 200));
+		const keys = searches(db).map((b) => b.within?.key);
+		expect(keys).toContain(TODO);
+		expect(keys).not.toContain(DOING);
+		expect(keys).not.toContain(DONE);
+	});
+
 	it("loads the next 50 when the end of a column comes into view", async () => {
 		const tasks = Array.from({ length: 60 }, (_, i) => inStatus(i + 1, TODO));
 		const { db } = await renderApp("/w/acme/p/PUL/board", { db: { tasks } });

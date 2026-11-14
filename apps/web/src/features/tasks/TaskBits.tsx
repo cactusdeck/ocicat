@@ -1,10 +1,11 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import { todayISO } from "../../api/today";
 import { useLocale, useT } from "../../i18n";
 import { Avatar, colorVars } from "../../ui";
-import { CalendarIcon } from "../../ui/icons";
+import { AlertIcon, CalendarIcon } from "../../ui/icons";
 import type { TaskLookups } from "./TaskRow";
 import styles from "./Tasks.module.css";
-import { formatCalendarDate, todayISO } from "./taskDates";
+import { formatCalendarDate } from "./taskDates";
 
 const MAX_LABELS = 3;
 const MAX_AVATARS = 3;
@@ -71,7 +72,12 @@ export function DueDate({ task }: { task: TaskSummaryDTO }) {
 	const overdue = task.dueDate < todayISO() && task.completedAt === null;
 	return (
 		<span className={styles.due} data-overdue={overdue || undefined}>
-			<CalendarIcon size={13} />
+			{/* Not by colour alone (WCAG 1.4.1): an overdue date also swaps its icon. */}
+			{overdue ? (
+				<AlertIcon size={13} data-overdue-icon="" />
+			) : (
+				<CalendarIcon size={13} />
+			)}
 			<span className={styles.srOnly}>{t("tasks.row.dueDate")}: </span>
 			<time dateTime={task.dueDate}>
 				{formatCalendarDate(task.dueDate, locale)}
