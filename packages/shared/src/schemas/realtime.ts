@@ -1,0 +1,135 @@
+import { z } from "zod";
+import { MAX_PRESENCE_SCOPES } from "../realtimeLimits";
+
+// Events never carry content: ids, reference, type, author and instant only.
+// Whoever receives one asks the API again, which checks permissions.
+// Server -> client schemas are lenient (unknown keys are dropped), so a newer
+// server can add fields; client -> server schemas are strict.
+
+const Id = z.string().min(1).max(100);
+const At = z.number().int().nonnegative();
+
+export const PresenceScope = z.union([
+	z.strictObject({ projectId: Id }),
+	z.strictObject({ taskId: Id }),
+]);
+export type PresenceScope = z.infer<typeof PresenceScope>;
+
+export const TaskLiveOp = z.enum([
+	"created",
+	"updated",
+	"moved",
+	"deleted",
+	"restored",
+]);
+export const ProjectLiveOp = z.enum([
+	"updated",
+	"archived",
+	"unarchived",
+	"access",
+	"statuses",
+	"created",
+]);
+
+export const LiveEvent = z.discriminatedUnion("type", [
+	z.object({
+		type: z.literal("task"),
+		op: TaskLiveOp,
+		workspaceId: Id,
+		projectId: Id,
+		taskId: Id,
+		ref: Id,
+		actorId: Id.nullable(),
+		at: At,
+	}),
+	// A comment created, edited, deleted or reacted to.
+	z.object({
+		type: z.literal("comments"),
+		workspaceId: Id,
+		projectId: Id,
+		taskId: Id,
+		ref: Id,
+		actorId: Id.nullable(),
+		at: At,
+	}),
+	z.object({
+		type: z.literal("project"),
+		op: ProjectLiveOp,
+		workspaceId: Id,
+		projectId: Id,
+		actorId: Id.nullable(),
+		at: At,
+	}),
+	z.object({
+		type: z.enum(["labels", "views", "members"]),
+		workspaceId: Id,
+		projectId: Id.nullable().optional(),
+		actorId: Id.nullable(),
+		at: At,
+	}),
+	// Delivered only to its recipient (see LiveEventItem.to).
+	z.object({
+		type: z.literal("notification"),
+		workspaceId: Id,
+		unread: z.number().int().nonnegative(),
+	}),
+	z.object({
+		type: z.literal("presence"),
+		scope: PresenceScope,
+		people: z.array(z.object({ userId: Id, since: At })).max(200),
+	}),
+]);
+export type LiveEvent = z.infer<typeof LiveEvent>;
+
+/** What announce()/EventBus.publish handle: `to` set = only that person's connections. */
+export type LiveEventItem = { event: LiveEvent; to?: string };
+
+export const ByeReason = z.enum([
+	"session",
+	"access",
+	"limit",
+	"overflow",
+	"shutdown",
+]);
+export type ByeReason = z.infer<typeof ByeReason>;
+
+export const ServerMessage = z.discriminatedUnion("kind", [
+	z.object({
+		kind: z.literal("hello"),
+		protocol: z.number().int().positive(),
+		connId: Id,
+		serverTime: At,
+	}),
+	z.object({ kind: z.literal("event"), event: LiveEvent }),
+	z.object({ kind: z.literal("ping") }),
+	z.object({ kind: z.literal("bye"), reason: ByeReason }),
+]);
+export type ServerMessage = z.infer<typeof ServerMessage>;
+
+/**
+ * Parser for clients. Returns null (ignore the message, keep the socket) for
+ * anything it does not understand: bad JSON, an unknown `kind`, an event type
+ * a newer server added, or a known one that fails validation. Never throws.
+ */
+export function parseServerMessage(raw: unknown): ServerMessage | null {
+	let value = raw;
+	if (typeof raw === "string") {
+		try {
+			value = JSON.parse(raw);
+		} catch {
+			return null;
+		}
+	}
+	const parsed = ServerMessage.safeParse(value);
+	return parsed.success ? parsed.data : null;
+}
+
+export const ClientMessage = z.discriminatedUnion("kind", [
+	z.strictObject({ kind: z.literal("watch"), workspaceId: Id }),
+	z.strictObject({
+		kind: z.literal("here"),
+		scopes: z.array(PresenceScope).max(MAX_PRESENCE_SCOPES),
+	}),
+	z.strictObject({ kind: z.literal("pong") }),
+]);
+export type ClientMessage = z.infer<typeof ClientMessage>;
