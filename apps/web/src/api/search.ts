@@ -62,17 +62,22 @@ export const searchKeys = {
 		] as const,
 };
 
-/** Counts of the same scope and grouping: a different filter may reuse the old numbers meanwhile. */
+/**
+ * Counts of the same scope and grouping: a different filter may reuse the old numbers meanwhile.
+ * The key is `[...scope, "counts", { filter, groupBy, today }]` for a project and for the whole
+ * workspace alike, so the options are always the last part and the rest is compared as it is.
+ */
 function sameCountsShape(
 	key: readonly unknown[],
 	scope: KeyScope,
 	groupBy: Within["field"],
 ) {
 	const mine = searchKeys.counts(scope, { conditions: [] }, groupBy);
-	const options = key[5] as { groupBy?: unknown } | undefined;
+	const last = mine.length - 1;
+	const options = key[last] as { groupBy?: unknown } | undefined;
 	return (
 		key.length === mine.length &&
-		mine.slice(0, 5).every((part, i) => part === key[i]) &&
+		mine.slice(0, last).every((part, i) => part === key[i]) &&
 		options?.groupBy === groupBy
 	);
 }

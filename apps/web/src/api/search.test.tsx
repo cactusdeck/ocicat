@@ -243,6 +243,23 @@ describe("counts placeholder", () => {
 		});
 		expect(result.current.data).toBeUndefined();
 	});
+
+	it("keeps the old numbers when refiltering a workspace page", async () => {
+		const db = installFakeApi({ tasks: [makeTask({ number: 1 })] });
+		const filtered: TaskFilter = {
+			conditions: [{ field: "priority", op: "is", values: ["high"] }],
+		};
+		const { result, rerender } = renderHook(
+			({ filter }) => useTaskCounts(workspaceScope, filter, "assignee"),
+			{ wrapper, initialProps: { filter: config.filter } },
+		);
+		await waitFor(() => expect(result.current.data).toBeDefined());
+		db.latency = 200;
+		rerender({ filter: filtered });
+		expect(result.current.isPlaceholderData).toBe(true);
+		expect(result.current.data).toBeDefined();
+		await waitFor(() => expect(result.current.isPlaceholderData).toBe(false));
+	});
 });
 
 /** Every mutation that changes tasks must leave cached searches and counts stale, at both scopes. */

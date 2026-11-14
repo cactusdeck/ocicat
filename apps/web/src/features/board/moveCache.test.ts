@@ -335,6 +335,15 @@ describe("followFocus", () => {
 	});
 });
 
+describe("followFocus without a focus to follow", () => {
+	it("reports the end at once, so a mouse drag leaves nothing in the watchers", async () => {
+		const { followFocus } = await import("./moveCache");
+		const ended = vi.fn();
+		followFocus("nobody", "none", false, ended);
+		expect(ended).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("rollbackMove", () => {
 	it("leaves every cache as it was", () => {
 		const qc = board();

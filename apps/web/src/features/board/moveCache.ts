@@ -295,7 +295,10 @@ export function followFocus(
 	/** Called once, whenever the watching ends (it did its job, gave up or was cancelled). */
 	onStop: () => void = () => {},
 ): () => void {
-	if (kind === "none") return () => {};
+	if (kind === "none") {
+		onStop();
+		return () => {};
+	}
 	const before = liOf(taskId);
 	// The neighbours are asked now: afterwards the card and its place are gone.
 	const sibling = (step: "nextElementSibling" | "previousElementSibling") => {
@@ -417,10 +420,14 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 	const follow = useCallback(
 		(taskId: string, kind: FocusKind, leaves = false) => {
 			// Each watcher leaves the set when it ends: one is added per move.
-			const stop: () => void = followFocus(taskId, kind, leaves, () =>
-				watchers.current.delete(stop),
-			);
-			watchers.current.add(stop);
+			// A watch that ends at once (no focus to follow) is never kept.
+			let ended = false;
+			let stop: (() => void) | undefined;
+			stop = followFocus(taskId, kind, leaves, () => {
+				ended = true;
+				if (stop) watchers.current.delete(stop);
+			});
+			if (!ended) watchers.current.add(stop);
 		},
 		[],
 	);
