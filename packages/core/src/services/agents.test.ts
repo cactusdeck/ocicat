@@ -22,12 +22,14 @@ import {
 	createAgent,
 	createAgentToken,
 	disableAgent,
+	enableAgent,
 	listAgents,
 	listAgentTokens,
 	revokeAgentToken,
 	setAgentWebhook,
 	updateAgent,
 } from "./agents";
+import { removeMember } from "./members";
 import { authenticateToken, createToken } from "./tokens";
 
 /** A browser session (agents and tokens are managed only from one). */
@@ -528,5 +530,107 @@ describe("setAgentWebhook", () => {
 			rotateSecret: true,
 		});
 		expect(none.secret).toBeNull();
+	});
+});
+
+describe("fix round 1", () => {
+	const URL1 = "https://hook.example.com/a";
+
+	it("moving the webhook clears the local-network mark; keeping the url keeps it", async () => {
+		const { ctx, ana, make } = await setup();
+		const agent = await make();
+		await makeAgentWebhook(ctx, {
+			userId: agent.id,
+			url: URL1,
+			allowPrivate: true,
+		});
+		await setAgentWebhook(ctx, as(ana.id), agent.id, { url: URL1 });
+		expect((await ctx.db.select().from(agentWebhooks))[0]?.allowPrivate).toBe(
+			true,
+		);
+		await setAgentWebhook(ctx, as(ana.id), agent.id, {
+			url: "http://10.0.0.5/hook",
+		});
+		expect((await ctx.db.select().from(agentWebhooks))[0]?.allowPrivate).toBe(
+			false,
+		);
+	});
+
+	async function adminToken(s: Awaited<ReturnType<typeof setup>>) {
+		const t = await createToken(s.ctx, as(s.ana.id), s.ws.id, s.tokenInput());
+		return expectDefined(await authenticateToken(s.ctx, t.token, s.ctx.now()))
+			.actor;
+	}
+
+	it("setAgentWebhook and disableAgent refuse a token actor (even an admin's) and a non-admin", async () => {
+		const s = await setup();
+		const agent = await s.make();
+		const tok = await adminToken(s);
+		for (const actor of [tok, as(s.bob.id)]) {
+			expect(
+				await rejection(setAgentWebhook(s.ctx, actor, agent.id, { url: URL1 })),
+			).toMatchObject({ code: "forbidden" });
+			expect(
+				await rejection(disableAgent(s.ctx, actor, agent.id)),
+			).toMatchObject({ code: "forbidden" });
+			expect(
+				await rejection(enableAgent(s.ctx, actor, agent.id)),
+			).toMatchObject({ code: "forbidden" });
+		}
+		expect(await ctx_disabled(s.ctx, agent.id)).toBe(false);
+	});
+
+	async function ctx_disabled(
+		ctx: Awaited<ReturnType<typeof setup>>["ctx"],
+		id: string,
+	) {
+		const [r] = await ctx.db.select().from(users).where(eq(users.id, id));
+		return r?.disabledAt !== null;
+	}
+
+	it("enableAgent re-enables it, keeps old tokens revoked, allows new ones, is idempotent", async () => {
+		const { ctx, ana, ws, make, tokenInput } = await setup();
+		const agent = await make();
+		const old = await createAgentToken(ctx, as(ana.id), agent.id, tokenInput());
+		await disableAgent(ctx, as(ana.id), agent.id);
+		ctx.published.length = 0;
+		const out = await enableAgent(ctx, as(ana.id), agent.id);
+		expect(out).toMatchObject({ disabled: false, tokens: 0 });
+		expect(
+			ctx.published.some(
+				(p) =>
+					p.to === agent.id &&
+					p.event.type === "members" &&
+					p.event.workspaceId === ws.id,
+			),
+		).toBe(true);
+		expect(await authenticateToken(ctx, old.token, ctx.now())).toBeNull();
+		const fresh = await createAgentToken(
+			ctx,
+			as(ana.id),
+			agent.id,
+			tokenInput(),
+		);
+		expect(await authenticateToken(ctx, fresh.token, ctx.now())).not.toBeNull();
+		ctx.published.length = 0;
+		await enableAgent(ctx, as(ana.id), agent.id);
+		expect(ctx.published).toHaveLength(0);
+	});
+
+	it("removing an agent from the workspace revokes its tokens; it then vanishes from listAgents and answers not_found", async () => {
+		const { ctx, ana, ws, make, tokenInput } = await setup();
+		const agent = await make();
+		const t = await createAgentToken(ctx, as(ana.id), agent.id, tokenInput());
+		await removeMember(ctx, as(ana.id), ws.id, agent.id);
+		const [row] = await ctx.db
+			.select()
+			.from(apiTokens)
+			.where(eq(apiTokens.id, t.id));
+		expect(row?.revokedAt).toBe(ctx.now());
+		expect(await authenticateToken(ctx, t.token, ctx.now())).toBeNull();
+		expect(await listAgents(ctx, as(ana.id), ws.id)).toHaveLength(0);
+		expect(
+			await rejection(disableAgent(ctx, as(ana.id), agent.id)),
+		).toMatchObject({ code: "not_found" });
 	});
 });

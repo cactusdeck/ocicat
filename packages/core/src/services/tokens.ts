@@ -17,6 +17,7 @@ import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import { apiTokens, memberships, oauthClients } from "../db/schema";
 import { runTx } from "../db/tx";
+import type { Tx } from "../db/types";
 import { assertCan } from "../policy";
 import { readableProjectIds } from "./projects";
 import { announceAccessOf } from "./realtime";
@@ -124,6 +125,8 @@ export async function issueToken(
 	owner: Extract<Actor, { kind: "user" }>,
 	ws: { id: string },
 	data: CreateTokenInput,
+	/** Extra precondition checked inside the writing transaction. */
+	recheck?: (tx: Tx) => Promise<void>,
 ): Promise<CreatedTokenDTO> {
 	if (data.workspaceId !== ws.id)
 		throw new PulsoError(
@@ -171,6 +174,7 @@ export async function issueToken(
 		const hash = await ctx.sha256(raw);
 		try {
 			const row = await runTx(ctx, async (tx) => {
+				await recheck?.(tx);
 				const now = ctx.now();
 				const [active] = await tx
 					.select({ n: count() })

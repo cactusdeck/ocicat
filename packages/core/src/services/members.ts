@@ -7,6 +7,7 @@ import {
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
+	apiTokens,
 	memberships,
 	projectMembers,
 	projects,
@@ -242,6 +243,18 @@ export async function removeMember(
 		if (!target) throw notAMember();
 		if (await isLastAdmin(tx, ws.id, target)) throw lastAdmin();
 		await dropMember(tx, ws.id, userId);
+		// An agent that leaves keeps no live token for this workspace.
+		if (target.user.kind === "agent")
+			await tx
+				.update(apiTokens)
+				.set({ revokedAt: ctx.now() })
+				.where(
+					and(
+						eq(apiTokens.userId, userId),
+						eq(apiTokens.workspaceId, ws.id),
+						isNull(apiTokens.revokedAt),
+					),
+				);
 		announceMember(tx, ctx, actor, ws.id, userId);
 	});
 }

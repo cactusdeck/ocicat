@@ -307,6 +307,27 @@ export async function disableAgent(
 	});
 }
 
+/** Re-enables a disabled agent of the workspace. Its old tokens stay revoked: new ones must be issued. Idempotent. */
+export async function enableAgent(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+): Promise<AgentDTO> {
+	const session = requireSession(actor);
+	await manageAgent(ctx, session, agentId);
+	return runTx(ctx, async (tx) => {
+		const { user, workspaceId } = await manageAgent(ctx, session, agentId, tx);
+		if (user.disabledAt === null) return describeOne(tx, ctx, user);
+		await tx
+			.update(users)
+			.set({ disabledAt: null })
+			.where(eq(users.id, user.id));
+		announceMember(tx, ctx, session, workspaceId, null);
+		announceAccessOf(tx, ctx, session, [workspaceId], user.id);
+		return describeOne(tx, ctx, { ...user, disabledAt: null });
+	});
+}
+
 /** An admin, signed in with the browser, creates a token whose person is the agent. Same rules as a person's token. */
 export async function createAgentToken(
 	ctx: Ctx,
@@ -317,17 +338,23 @@ export async function createAgentToken(
 	const session = requireSession(actor);
 	const { user, workspaceId } = await manageAgent(ctx, session, agentId);
 	const data = parseInput(CreateTokenInput, input);
-	if (user.disabledAt !== null)
-		throw new PulsoError(
+	const disabled = () =>
+		new PulsoError(
 			"validation",
 			"El agente está desactivado y no puede tener tokens nuevos",
 			{ field: "agentId" },
 		);
+	if (user.disabledAt !== null) throw disabled();
 	return issueToken(
 		ctx,
 		{ kind: "user", userId: user.id, via: "web" },
 		{ id: workspaceId },
 		data,
+		// Re-checked inside the writing transaction: a concurrent disable wins.
+		async (tx) => {
+			const { user: now } = await loadAgent(tx, agentId);
+			if (now.disabledAt !== null) throw disabled();
+		},
 	);
 }
 
@@ -426,7 +453,10 @@ export async function setAgentWebhook(
 			...current,
 			url: data.url,
 			secretEnc: rotate ? freshEnc : current.secretEnc,
-			...(moved ? { lastStatus: null, lastAt: null, failures: 0 } : {}),
+			// A new address forgets its history and the "local network" mark: the server must allow it again.
+			...(moved
+				? { lastStatus: null, lastAt: null, failures: 0, allowPrivate: false }
+				: {}),
 		};
 		await tx
 			.update(agentWebhooks)
@@ -436,6 +466,7 @@ export async function setAgentWebhook(
 				lastStatus: next.lastStatus,
 				lastAt: next.lastAt,
 				failures: next.failures,
+				allowPrivate: next.allowPrivate,
 			})
 			.where(eq(agentWebhooks.userId, user.id));
 		return { webhook: toWebhookDTO(next), secret: rotate ? fresh : null };
