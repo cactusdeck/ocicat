@@ -1,4 +1,4 @@
-import type {
+import {
 	ActivityPageDTO,
 	CommentDTO,
 	ProjectDetailDTO,
@@ -13,6 +13,10 @@ type ErrorBody = {
 	error: { code: string; message: string; details?: Record<string, unknown> };
 };
 
+/** What the real server sends must satisfy the schema the web checks it against. */
+const conforms = <T>(schema: { parse: (v: unknown) => T }, body: unknown): T =>
+	schema.parse(body);
+
 describe("work journey", () => {
 	it("project -> task -> edit -> move -> comment -> activity -> delete -> restore", async () => {
 		const { ana, ws } = await bootWork();
@@ -21,11 +25,13 @@ describe("work journey", () => {
 			{ name: "Plataforma", key: "PUL" },
 		);
 		expect(created.status).toBe(201);
+		conforms(ProjectDetailDTO, created.body);
 
 		const project = await ana.get<ProjectDetailDTO>(
 			`/workspaces/${ws.slug}/projects/PUL`,
 		);
 		expect(project.status).toBe(200);
+		conforms(ProjectDetailDTO, project.body);
 		expect(project.body.statuses).toHaveLength(5);
 
 		const [todo, doing] = project.body.statuses;
@@ -34,12 +40,14 @@ describe("work journey", () => {
 			title: "Primera",
 		});
 		expect(made.status).toBe(201);
+		conforms(TaskDetailDTO, made.body);
 		expect(made.body.ref).toBe("PUL-1");
 
 		const byRef = await ana.get<TaskDetailDTO>(
 			`/workspaces/${ws.slug}/tasks/PUL-1`,
 		);
 		expect(byRef.status).toBe(200);
+		conforms(TaskDetailDTO, byRef.body);
 		expect(byRef.body.id).toBe(made.body.id);
 		const byId = await ana.get<TaskDetailDTO>(`/tasks/${made.body.id}`);
 		expect(byId.body.ref).toBe("PUL-1");
@@ -48,6 +56,7 @@ describe("work journey", () => {
 			priority: "high",
 		});
 		expect(patched.status).toBe(200);
+		conforms(TaskDetailDTO, patched.body);
 		expect(patched.body.priority).toBe("high");
 
 		const moved = await ana.post<TaskSummaryDTO>(
@@ -55,6 +64,7 @@ describe("work journey", () => {
 			{ statusId: doing?.id, afterTaskId: null },
 		);
 		expect(moved.status).toBe(200);
+		conforms(TaskSummaryDTO, moved.body);
 		expect(moved.body.statusId).toBe(doing?.id);
 		expect(todo?.id).not.toBe(doing?.id);
 
@@ -63,11 +73,13 @@ describe("work journey", () => {
 			{ body: "Vamos bien" },
 		);
 		expect(comment.status).toBe(201);
+		conforms(CommentDTO, comment.body);
 
 		const activity = await ana.get<ActivityPageDTO>(
 			`/tasks/${made.body.id}/activity`,
 		);
 		expect(activity.status).toBe(200);
+		conforms(ActivityPageDTO, activity.body);
 		const kinds = activity.body.items.map((i) =>
 			i.type === "comment" ? "comment" : i.event.kind,
 		);
@@ -83,6 +95,7 @@ describe("work journey", () => {
 			`/tasks/${made.body.id}/restore`,
 		);
 		expect(back.status).toBe(200);
+		conforms(TaskDetailDTO, back.body);
 		expect(back.body.id).toBe(made.body.id);
 	});
 
@@ -114,6 +127,7 @@ describe("work journey", () => {
 			`/workspaces/${ws.slug}/tasks/OPN-1`,
 		);
 		expect(read.status).toBe(200);
+		conforms(TaskDetailDTO, read.body);
 		const comment = await gus.client.post<CommentDTO>(
 			`/tasks/${task.body.id}/comments`,
 			{ body: "Hola" },
@@ -194,11 +208,13 @@ describe("work journey", () => {
 			`/comments/${comment.body.id}/reactions/%2B1`,
 		);
 		expect(on.status).toBe(200);
+		conforms(CommentDTO, on.body);
 		expect(on.body.reactions[0]?.reaction).toBe("+1");
 		const off = await ana.delete<CommentDTO>(
 			`/comments/${comment.body.id}/reactions/%2B1`,
 		);
 		expect(off.status).toBe(200);
+		conforms(CommentDTO, off.body);
 		expect(off.body.reactions).toHaveLength(0);
 		const bad = await ana.put<ErrorBody>(
 			`/comments/${comment.body.id}/reactions/pizza`,
@@ -217,6 +233,7 @@ describe("work journey", () => {
 		});
 		const page = await ana.get<TaskPageDTO>(`/projects/${open.id}/tasks`);
 		expect(page.status).toBe(200);
+		conforms(TaskPageDTO, page.body);
 		expect(page.body.items).toHaveLength(1);
 		expect(page.body.items[0]).not.toHaveProperty("description");
 	});

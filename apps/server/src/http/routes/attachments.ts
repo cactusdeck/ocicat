@@ -6,6 +6,7 @@ import {
 } from "@cactusdeck/pulso-core";
 import {
 	ATTACHMENT_MAX_BYTES,
+	ATTACHMENT_READ_DEADLINE_MS,
 	INLINE_IMAGE_TYPES,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
@@ -63,7 +64,11 @@ export function attachmentRoutes({ ctx, limits }: RouteDeps): Hono<AppEnv> {
 		reading++;
 		let data: Uint8Array;
 		try {
-			data = await readBytes(c, ATTACHMENT_MAX_BYTES);
+			data = await readBytes(
+				c,
+				ATTACHMENT_MAX_BYTES,
+				ATTACHMENT_READ_DEADLINE_MS,
+			);
 		} finally {
 			reading--;
 		}

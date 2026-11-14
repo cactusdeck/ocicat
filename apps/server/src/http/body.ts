@@ -5,15 +5,19 @@ import { HTTPException } from "hono/http-exception";
 export const BODY_LIMIT_BYTES = 100 * 1024;
 
 const tooLarge = () => new HTTPException(413, { message: "Payload too large" });
+const tooSlow = () => new HTTPException(408, { message: "Request timeout" });
 
 /**
  * Reads the request body in chunks, refusing it with 413 as soon as it passes
  * `maxBytes` (declared by Content-Length or counted while streaming). The one
  * size-limited reader: JSON bodies and file uploads both go through it.
+ * With `deadlineMs` the whole body must arrive in that time (408 otherwise),
+ * so a client that goes quiet cannot hold its place forever.
  */
 export async function readBytes(
 	c: Context,
 	maxBytes: number,
+	deadlineMs?: number,
 ): Promise<Uint8Array> {
 	const header = c.req.header("content-length");
 	const declared = header === undefined ? Number.NaN : Number(header);
@@ -28,16 +32,33 @@ export async function readBytes(
 	const chunks: Uint8Array[] = [];
 	let total = 0;
 	const limit = known ? declared : maxBytes;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		total += value.byteLength;
-		if (total > limit) {
-			await reader.cancel().catch(() => {});
-			throw tooLarge();
+
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const expired =
+		deadlineMs === undefined
+			? null
+			: new Promise<never>((_, reject) => {
+					timer = setTimeout(() => reject(tooSlow()), deadlineMs);
+				});
+	expired?.catch(() => {});
+	try {
+		for (;;) {
+			const next = await (expired
+				? Promise.race([reader.read(), expired])
+				: reader.read());
+			if (next.done) break;
+			const { value } = next;
+			total += value.byteLength;
+			if (total > limit) throw tooLarge();
+			if (fixed) fixed.set(value, total - value.byteLength);
+			else chunks.push(value);
 		}
-		if (fixed) fixed.set(value, total - value.byteLength);
-		else chunks.push(value);
+	} catch (e) {
+		// Stop pulling from the client; do not wait for a stalled stream to answer.
+		reader.cancel().catch(() => {});
+		throw e;
+	} finally {
+		clearTimeout(timer);
 	}
 	if (fixed)
 		return total === fixed.byteLength ? fixed : fixed.subarray(0, total);

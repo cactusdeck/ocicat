@@ -3,6 +3,8 @@ import { z } from "zod";
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
 /** Most attachments one task may hold. */
 export const ATTACHMENTS_MAX_PER_TASK = 50;
+/** The whole upload body must arrive within this time, or the request ends with 408 and frees its slot. */
+export const ATTACHMENT_READ_DEADLINE_MS = 60_000;
 /** The only types ever served inline; everything else is a download. */
 export const INLINE_IMAGE_TYPES = [
 	"image/png",

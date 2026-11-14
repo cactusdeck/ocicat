@@ -5,6 +5,7 @@ import {
 } from "@cactusdeck/pulso-core";
 import {
 	ATTACHMENT_MAX_BYTES,
+	ATTACHMENT_READ_DEADLINE_MS,
 	ATTACHMENTS_MAX_PER_TASK,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it, vi } from "vitest";
@@ -472,6 +473,44 @@ describe("attachment upload resources", () => {
 		]);
 		const later = await post(b, b.ana, b.task.id, new Uint8Array([1]));
 		expect(later.status).toBe(201);
+	});
+
+	it("gives the whole body ATTACHMENT_READ_DEADLINE_MS; a slow client gets 408 and frees its slot", async () => {
+		const b = await boot();
+		const original = await vi.importActual<typeof import("../body")>("../body");
+		expect(ATTACHMENT_READ_DEADLINE_MS).toBe(60_000);
+		// The route passes the shared deadline...
+		vi.mocked(readBytes).mockClear();
+		await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(readBytes).toHaveBeenCalledWith(
+			expect.anything(),
+			ATTACHMENT_MAX_BYTES,
+			ATTACHMENT_READ_DEADLINE_MS,
+		);
+		const stored = b.t.ctx.storedFiles.size;
+		// ...and four stalled clients, with a short deadline for the test, are cut off.
+		vi.mocked(readBytes).mockImplementation((c, max) =>
+			original.readBytes(c, max, 40),
+		);
+		try {
+			let pulls = 0;
+			const bodies = Array.from({ length: 4 }, () =>
+				streamBody({ onPull: () => pulls++ }),
+			);
+			const running = bodies.map((x) => post(b, b.ana, b.task.id, x.stream));
+			await until(() => pulls >= 4);
+			const answers = await Promise.all(running);
+			expect(answers.map((r) => r.status)).toEqual([408, 408, 408, 408]);
+			const [first] = answers;
+			expect(((await first?.json()) as ErrBody | undefined)?.error.code).toBe(
+				"validation",
+			);
+			expect(b.t.ctx.storedFiles.size).toBe(stored);
+		} finally {
+			vi.mocked(readBytes).mockImplementation(original.readBytes);
+		}
+		const ok = await post(b, b.ana, b.task.id, new Uint8Array([1]));
+		expect(ok.status).toBe(201);
 	});
 
 	it("frees the slot after a failed or aborted upload", async () => {

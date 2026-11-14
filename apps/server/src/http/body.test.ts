@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
-import { BODY_LIMIT_BYTES, readJson } from "./body";
+import { BODY_LIMIT_BYTES, readBytes, readJson } from "./body";
 import { handleError } from "./errors";
 
 function makeApp() {
@@ -57,5 +57,39 @@ describe("readJson", () => {
 		};
 		const res = await makeApp().request("/echo", init);
 		expect(res.status).toBe(413);
+	});
+});
+
+describe("readBytes deadline", () => {
+	const stalled = () =>
+		new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array([1, 2, 3]));
+				// never closes: a client that went quiet
+			},
+		});
+
+	it("answers 408 when the whole body does not arrive in time", async () => {
+		const app = new Hono();
+		app.post("/up", async (c) =>
+			c.json({ n: (await readBytes(c, 100, 30)).length }),
+		);
+		app.onError(handleError);
+		const res = await app.request("/up", {
+			method: "POST",
+			body: stalled(),
+			duplex: "half",
+		} as RequestInit);
+		expect(res.status).toBe(408);
+		expect(await res.json()).toMatchObject({ error: { code: "validation" } });
+	});
+
+	it("does not interfere with a body that arrives in time", async () => {
+		const app = new Hono();
+		app.post("/up", async (c) =>
+			c.json({ n: (await readBytes(c, 100, 5000)).length }),
+		);
+		const res = await app.request("/up", { method: "POST", body: "hola" });
+		expect(await res.json()).toEqual({ n: 4 });
 	});
 });

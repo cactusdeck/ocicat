@@ -38,6 +38,15 @@ function httpExceptionResponse(err: HTTPException, c: Context): Response {
 			413,
 		);
 	}
+	if (err.status === 408) {
+		return c.json(
+			errorBody(
+				"validation",
+				"La subida tardó demasiado en llegar. Inténtalo de nuevo.",
+			),
+			408,
+		);
+	}
 	if (err.status === 400) {
 		const message = /json/i.test(err.message)
 			? "El cuerpo de la petición no es JSON válido"
