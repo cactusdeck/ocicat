@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { PRIORITIES } from "../priorities";
 import { AttachmentDTO } from "./attachment";
 import { trimmed } from "./common";
 import { ProjectBriefDTO } from "./project";
 import { StatusCategory } from "./status";
 
-export const PRIORITIES = ["urgent", "high", "medium", "low", "none"] as const;
 export const Priority = z.enum(PRIORITIES);
 export type Priority = z.infer<typeof Priority>;
 

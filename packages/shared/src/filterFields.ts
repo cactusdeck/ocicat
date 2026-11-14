@@ -1,0 +1,47 @@
+// Zod-free lists shared by the schemas and the web's initial chunk.
+export { PRIORITIES } from "./priorities";
+export { STATUS_CATEGORIES } from "./statusCategories";
+
+export const FILTER_FIELDS = [
+	"status",
+	"statusCategory",
+	"assignee",
+	"label",
+	"priority",
+	"project",
+	"due",
+] as const;
+
+export const SORT_FIELDS = [
+	"rank",
+	"priority",
+	"dueDate",
+	"createdAt",
+	"updatedAt",
+	"title",
+	"number",
+] as const;
+
+export const GROUP_FIELDS = [
+	"status",
+	"statusCategory",
+	"assignee",
+	"priority",
+	"label",
+	"project",
+	"none",
+] as const;
+
+export const LAYOUTS = ["board", "list"] as const;
+
+export const DUE_BUCKETS = [
+	"overdue",
+	"today",
+	"this_week",
+	"next_week",
+	"later",
+	"none",
+] as const;
+export type DueBucket = (typeof DUE_BUCKETS)[number];
+
+export const MAX_VIEWS_PER_SCOPE = 100;

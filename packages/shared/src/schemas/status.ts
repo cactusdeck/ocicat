@@ -1,13 +1,8 @@
 import { z } from "zod";
 import { ColorName } from "../palette";
+import { STATUS_CATEGORIES } from "../statusCategories";
 import { type Locale, trimmed } from "./common";
 
-export const STATUS_CATEGORIES = [
-	"unstarted",
-	"started",
-	"done",
-	"canceled",
-] as const;
 export const StatusCategory = z.enum(STATUS_CATEGORIES);
 export type StatusCategory = z.infer<typeof StatusCategory>;
 
