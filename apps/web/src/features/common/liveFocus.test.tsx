@@ -103,6 +103,24 @@ describe("the row you are on is moved away by someone else", () => {
 		expect(said()).toBe("");
 	});
 
+	it("lets go when the person blurs the row themselves before the change shows", async () => {
+		const rt = installRealtime();
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
+		await screen.findByRole("link", { name: "Tarea 3" });
+		link("Tarea 2").focus();
+		moveTo(db as Seeded, 2, DONE);
+		await fire(rt, event("moved", 2));
+		// The person clicks on an empty spot: the focus is on the page, by their own hand.
+		await user.click(document.body);
+		(document.activeElement as HTMLElement | null)?.blur();
+		await waitFor(() =>
+			expect(screen.queryByRole("link", { name: "Tarea 2" })).not.toBeNull(),
+		);
+		await new Promise((r) => setTimeout(r, 800));
+		expect(document.activeElement).toBe(document.body);
+		expect(said()).toBe("");
+	});
+
 	it("does not talk over your own move: the menu move keeps its own announcement", async () => {
 		const rt = installRealtime();
 		const { user } = await renderApp("/w/acme/p/PUL/board", { db: seed() });

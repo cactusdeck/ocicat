@@ -5,10 +5,11 @@ import { Link } from "react-router";
 import { useMembers } from "../../api/queries";
 import { useT } from "../../i18n";
 import { lastTaskChange } from "../../realtime/lastChange";
-import { Button } from "../../ui";
+import { Button, useToast } from "../../ui";
 import { announce } from "../common/announce";
 import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
 import { useShell } from "../shell/ShellContext";
+import { type DraftField, draftsOf } from "./drafts";
 import styles from "./TaskDetail.module.css";
 import peek from "./TaskPeek.module.css";
 
@@ -37,8 +38,58 @@ function useAnnounced(message: string) {
 	useEffect(() => announce(message), [message]);
 }
 
+/** What the person had typed in the task that is gone: selectable, read only, with a way to copy it. */
+function KeptDrafts({ taskId }: { taskId: string }) {
+	const t = useT();
+	const toast = useToast();
+	const kept = draftsOf(taskId);
+	if (kept.length === 0) return null;
+	const names: Record<DraftField, string> = {
+		title: t("live.field.title"),
+		description: t("live.field.description"),
+		comment: t("live.field.comment"),
+	};
+	async function copy(text: string) {
+		try {
+			await navigator.clipboard.writeText(text);
+			toast.show({ title: t("live.copied"), tone: "success" });
+		} catch {
+			toast.show({ title: t("live.copyManual"), tone: "info" });
+		}
+	}
+	return (
+		<section aria-label={t("live.draftTitle")} className={styles.kept}>
+			<p className={styles.muted}>{t("live.draftTitle")}</p>
+			{kept.map(([field, text]) => (
+				<div key={field} className={styles.keptItem}>
+					<textarea
+						readOnly
+						rows={4}
+						value={text}
+						aria-label={names[field]}
+						className={styles.currentVersion}
+					/>
+					<Button
+						size="sm"
+						aria-label={t("live.copyField", { field: names[field] })}
+						onClick={() => void copy(text)}
+					>
+						{t("live.copy")}
+					</Button>
+				</div>
+			))}
+		</section>
+	);
+}
+
 /** The side panel when its task was deleted: the message names the dialog, "Cerrar" takes the focus. */
-export function DeletedPanel({ message }: { message: string }) {
+export function DeletedPanel({
+	message,
+	taskId,
+}: {
+	message: string;
+	taskId: string;
+}) {
 	const t = useT();
 	const close = useRef<HTMLButtonElement>(null);
 	useAnnounced(message);
@@ -52,6 +103,9 @@ export function DeletedPanel({ message }: { message: string }) {
 				</RadixDialog.Title>
 			</div>
 			<p className={peek.hint}>{t("live.deleted.hint")}</p>
+			<div className={peek.hint}>
+				<KeptDrafts taskId={taskId} />
+			</div>
 			<div className={peek.bar}>
 				<RadixDialog.Close asChild>
 					<Button ref={close} size="sm">
@@ -64,7 +118,15 @@ export function DeletedPanel({ message }: { message: string }) {
 }
 
 /** The full page of a task that was deleted: "Cerrar" goes to its project with the focus on the heading. */
-export function DeletedPage({ message, to }: { message: string; to: string }) {
+export function DeletedPage({
+	message,
+	to,
+	taskId,
+}: {
+	message: string;
+	to: string;
+	taskId: string;
+}) {
 	const t = useT();
 	const close = useRef<HTMLAnchorElement>(null);
 	useAnnounced(message);
@@ -75,6 +137,7 @@ export function DeletedPage({ message, to }: { message: string; to: string }) {
 				{message}
 			</h1>
 			<p className={styles.muted}>{t("live.deleted.hint")}</p>
+			<KeptDrafts taskId={taskId} />
 			<p>
 				<Link
 					ref={close}

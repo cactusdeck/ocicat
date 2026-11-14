@@ -79,7 +79,7 @@ export function TaskPeek({
 			</div>
 		);
 	} else if (query.isError && deletedBy) {
-		body = <DeletedPanel message={deletedBy} />;
+		body = <DeletedPanel message={deletedBy} taskId={task?.id ?? ""} />;
 	} else if (query.isError) {
 		const missing =
 			query.error instanceof ApiError && query.error.status === 404;

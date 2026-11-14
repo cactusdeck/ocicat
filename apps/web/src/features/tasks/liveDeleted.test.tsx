@@ -5,6 +5,7 @@ import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { renderApp } from "../../testing/render";
 import { installRealtime } from "../../testing/server";
+import { forgetDrafts } from "./drafts";
 
 const ana = makeUser();
 const beto = makeUser({
@@ -42,7 +43,10 @@ async function otherDeletes(
 	});
 }
 
-afterEach(() => document.getElementById("pulso-live")?.remove());
+afterEach(() => {
+	document.getElementById("pulso-live")?.remove();
+	forgetDrafts("t1");
+});
 
 describe("the task you have open is deleted by someone else", () => {
 	it("in the side panel: says who, takes the focus to Cerrar, and closes with the focus somewhere real", async () => {
@@ -107,5 +111,65 @@ describe("the task you have open is deleted by someone else", () => {
 		expect(
 			await screen.findByText("Alguien borró esta tarea"),
 		).toBeInTheDocument();
+	});
+
+	it("keeps what was being typed, in a block that can be copied: description in the panel", async () => {
+		const rt = installRealtime();
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
+		await user.click(
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.click(
+			await within(dialog).findByRole("button", { name: "Editar" }),
+		);
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Descripción" }),
+			"Un texto largo sin guardar",
+		);
+		await otherDeletes(rt, db);
+		await within(dialog).findByText("Beto Ruiz borró esta tarea");
+		const kept = within(dialog).getByRole("textbox", {
+			name: "Descripción",
+		}) as HTMLTextAreaElement;
+		expect(kept.value).toBe("Un texto largo sin guardar");
+		expect(kept.readOnly).toBe(true);
+		expect(
+			within(dialog).getByRole("button", { name: "Copiar Descripción" }),
+		).toBeInTheDocument();
+		await waitFor(() =>
+			expect(
+				within(dialog).getByRole("button", { name: "Cerrar" }),
+			).toHaveFocus(),
+		);
+	});
+
+	it("keeps an unsent comment on the full page", async () => {
+		const rt = installRealtime();
+		const { db, user } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
+		await user.type(
+			await screen.findByRole("textbox", { name: "Comentario" }),
+			"Mi comentario a medias",
+		);
+		await otherDeletes(rt, db);
+		await screen.findByText("Beto Ruiz borró esta tarea");
+		const kept = screen.getByRole("textbox", {
+			name: "Comentario",
+		}) as HTMLTextAreaElement;
+		expect(kept.value).toBe("Mi comentario a medias");
+		expect(kept.readOnly).toBe(true);
+		expect(screen.getByRole("link", { name: "Cerrar" })).toHaveFocus();
+	});
+
+	it("shows no block when nothing was being typed", async () => {
+		const rt = installRealtime();
+		const { db } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
+		await screen.findByRole("heading", {
+			level: 1,
+			name: "Preparar el lanzamiento",
+		});
+		await otherDeletes(rt, db);
+		await screen.findByText("Beto Ruiz borró esta tarea");
+		expect(screen.queryByRole("textbox")).toBeNull();
 	});
 });

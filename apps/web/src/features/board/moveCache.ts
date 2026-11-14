@@ -462,16 +462,17 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 			const kind = options?.focus ?? "trigger";
 			const finished = to.category === "done" || to.category === "canceled";
 			void (async () => {
-				// A refetch under way would bring back the old picture over this one.
-				await qc.cancelQueries({ queryKey: searchKeys.scope(scope) });
-				const snapshot = applyMove(qc, scope, view, {
-					task,
-					to,
-					...(atEnd ? { atEnd } : { afterTaskId: after }),
-					completedAt: finished ? (task.completedAt ?? Date.now()) : null,
-				});
-				follow(task.id, kind, snapshot.hidden);
+				let snapshot: Snapshot | undefined;
 				try {
+					// A refetch under way would bring back the old picture over this one.
+					await qc.cancelQueries({ queryKey: searchKeys.scope(scope) });
+					snapshot = applyMove(qc, scope, view, {
+						task,
+						to,
+						...(atEnd ? { atEnd } : { afterTaskId: after }),
+						completedAt: finished ? (task.completedAt ?? Date.now()) : null,
+					});
+					follow(task.id, kind, snapshot.hidden);
 					await mutation.mutateAsync({
 						id: task.id,
 						statusId: to.id,
@@ -486,7 +487,7 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 						announce(t("board.moved", { ref: task.ref, status: to.name }));
 				} catch {
 					// Any failure (a refusal, a task that is gone, no network) shows the old picture.
-					rollbackMove(qc, snapshot);
+					if (snapshot) rollbackMove(qc, snapshot);
 					follow(task.id, kind === "none" ? "card" : kind);
 					toast.show({
 						title: t("board.moveFailed", { ref: task.ref }),

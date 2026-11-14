@@ -29,6 +29,7 @@ import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useTargetDialog } from "../common/useTargetDialog";
 import { useShell } from "../shell/ShellContext";
+import { reportDraft } from "../tasks/drafts";
 import styles from "./Activity.module.css";
 import { CommentComposer } from "./CommentComposer";
 import { CommentItem } from "./CommentItem";
@@ -305,6 +306,7 @@ export function ActivitySection({
 					label={t("activity.comment.label")}
 					submitLabel={t("activity.comment.submit")}
 					clearOnSuccess
+					onDraft={(text) => reportDraft(task.id, "comment", text)}
 					onSubmit={send}
 				/>
 			) : null}

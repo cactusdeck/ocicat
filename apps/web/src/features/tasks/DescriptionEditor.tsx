@@ -47,7 +47,11 @@ export function DescriptionEditor({
 	const [uploading, setUploading] = useState(0);
 	const area = useRef<HTMLTextAreaElement>(null);
 	const busy = pending || uploading > 0;
-	const { begin, end } = guard;
+	const { begin, end, report } = guard;
+	useEffect(
+		() => report("description", draft === initial ? null : draft),
+		[draft, initial, report],
+	);
 	useEffect(() => {
 		begin();
 		return end;

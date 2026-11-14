@@ -42,7 +42,11 @@ export function TitleEditor({
 	}, [editing]);
 
 	// A draft in the open: changes of the task made by others are told, not applied.
-	const { begin, end } = guard;
+	const { begin, end, report } = guard;
+	useEffect(
+		() => report("title", editing && draft !== title ? draft : null),
+		[editing, draft, title, report],
+	);
 	useEffect(() => {
 		if (!editing) return;
 		begin();

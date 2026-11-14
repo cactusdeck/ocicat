@@ -39,6 +39,7 @@ export function CommentComposer({
 	autoFocus = false,
 	onSubmit,
 	onCancel,
+	onDraft,
 }: {
 	people: readonly PersonDTO[];
 	label: string;
@@ -52,6 +53,8 @@ export function CommentComposer({
 	autoFocus?: boolean;
 	onSubmit(body: string): Promise<boolean>;
 	onCancel?(): void;
+	/** Tells the owner what is typed (for a draft that must survive the box). */
+	onDraft?(text: string): void;
 }) {
 	const t = useT();
 	const ids = useId();
@@ -61,6 +64,10 @@ export function CommentComposer({
 	const [mentions, setMentions] = useState<MentionMap>(
 		() => new Map(initialMentions),
 	);
+	const reportDraft = useRef(onDraft);
+	reportDraft.current = onDraft;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reports each change of the text
+	useEffect(() => reportDraft.current?.(text), [text]);
 	const [caret, setCaret] = useState(initialText.length);
 	const [active, setActive] = useState(0);
 	/** The "@" the list was closed on with Escape; it stays closed until the text changes. */

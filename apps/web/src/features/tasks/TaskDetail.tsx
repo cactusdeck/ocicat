@@ -1,6 +1,6 @@
 import type { TaskDetailDTO } from "@cactusdeck/pulso-shared";
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useLabels } from "../../api/labels";
 import { useProject, useProjectPeople } from "../../api/projects";
@@ -12,6 +12,7 @@ import {
 	useUploadAttachment,
 } from "../../api/tasks";
 import { useT } from "../../i18n";
+import { lastTaskChange } from "../../realtime/lastChange";
 import { useAnnounceHere } from "../../realtime/usePresence";
 import { Button, Menu, useMenuDialog, useToast } from "../../ui";
 import { CloseIcon, MoreIcon } from "../../ui/icons";
@@ -25,6 +26,7 @@ import { useShell } from "../shell/ShellContext";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { DescriptionEditor } from "./DescriptionEditor";
 import { useDraftGuard } from "./DraftChanged";
+import { forgetDrafts } from "./drafts";
 import { MarkdownView } from "./MarkdownView";
 import { RelationsSection } from "./RelationsSection";
 import { SubtasksSection } from "./SubtasksSection";
@@ -62,8 +64,16 @@ export function TaskDetail({
 	const upload = useUploadAttachment(task.id);
 	const removeDialog = useMenuDialog();
 	useAnnounceHere([{ projectId: task.projectId }, { taskId: task.id }]);
-	const { guard, saved } = useDraftGuard(task.updatedAt);
+	const { guard, saved } = useDraftGuard(task.updatedAt, task.id);
 	const [editingDescription, setEditingDescription] = useState(false);
+	// Leaving the task forgets what was typed in it, unless it is being deleted under the person.
+	const taskId = task.id;
+	useEffect(
+		() => () => {
+			if (lastTaskChange(taskId)?.op !== "deleted") forgetDrafts(taskId);
+		},
+		[taskId],
+	);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 
 	const people = peopleQuery.data;
@@ -161,15 +171,22 @@ export function TaskDetail({
 					current={task.description}
 					guard={guard}
 					people={peopleById}
-					onCancel={() => setEditingDescription(false)}
+					onCancel={() => {
+						guard.report("description", null);
+						setEditingDescription(false);
+					}}
 					onUpload={(file, name) => upload.mutateAsync({ file, name })}
 					onSave={async (next) => {
 						if (next === task.description) {
+							guard.report("description", null);
 							setEditingDescription(false);
 							return true;
 						}
 						const ok = await save({ description: next });
-						if (ok) setEditingDescription(false);
+						if (ok) {
+							guard.report("description", null);
+							setEditingDescription(false);
+						}
 						return ok;
 					}}
 				/>

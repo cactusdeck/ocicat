@@ -28,6 +28,7 @@ export default function TaskDetailPage() {
 			<DeletedPage
 				message={deletedBy}
 				to={`/w/${workspace.slug}/p/${query.data.project.key}`}
+				taskId={query.data.id}
 			/>
 		);
 	}

@@ -216,10 +216,16 @@ export function LiveFocusKeeper() {
 			void describe(qc, ws, meId, event, tr).then(announce);
 		};
 		const observer = new MutationObserver(watch);
+		// A click or a key press is the person acting: from then on the focus is theirs, whatever changes.
+		const person = () => done();
+		for (const type of ["pointerdown", "mousedown", "keydown"])
+			document.addEventListener(type, person, true);
 		const timer = setTimeout(() => done(), WATCH_MS);
 		const done = () => {
 			observer.disconnect();
 			clearTimeout(timer);
+			for (const type of ["pointerdown", "mousedown", "keydown"])
+				document.removeEventListener(type, person, true);
 			if (stop.current === done) stop.current = null;
 		};
 		stop.current = done;

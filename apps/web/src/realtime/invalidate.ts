@@ -113,6 +113,9 @@ export function eventKey(event: LiveEvent): string | null {
 
 export const BATCH_MS = 150;
 
+/** The longest a hold lasts, however it ends up forgotten. */
+export const MAX_HOLD_MS = 30_000;
+
 /**
  * Projects the person is working in right now (a card is being dragged, a move waits for its
  * answer): what the other people do to their tasks must not reorder the screen under the hands, so
@@ -130,9 +133,12 @@ const waiting = new Map<
 export function holdProject(projectId: string): () => void {
 	holds.set(projectId, (holds.get(projectId) ?? 0) + 1);
 	let released = false;
-	return () => {
+	// A release that never comes must not freeze the project: after this long the hold lets go by itself.
+	const timer = setTimeout(() => release(), MAX_HOLD_MS);
+	function release() {
 		if (released) return;
 		released = true;
+		clearTimeout(timer);
 		const left = (holds.get(projectId) ?? 1) - 1;
 		if (left > 0) {
 			holds.set(projectId, left);
@@ -143,7 +149,8 @@ export function holdProject(projectId: string): () => void {
 		waiting.delete(projectId);
 		for (const { qc, event } of events?.values() ?? [])
 			invalidateFor(qc, event);
-	};
+	}
+	return release;
 }
 
 /** True when `event` has to wait: a task event of a project the person holds. */

@@ -1,4 +1,5 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
@@ -124,5 +125,33 @@ describe("changes of other people while your own move is on its way", () => {
 		expect(searches(db)).toBe(before);
 		await waitFor(() => expect(titles(TODO)).toEqual(["Tarea 3", "Tarea 2"]));
 		expect(titles(DOING)).toEqual(["Tarea 1"]);
+	});
+});
+
+describe("a move that fails before it is sent", () => {
+	it("does not keep the project held: what others did shows up", async () => {
+		const rt = installRealtime();
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: seed(),
+		});
+		await screen.findByText("Tarea 3");
+		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
+		await user.click(
+			await screen.findByRole("button", { name: "Mover PUL-1" }),
+		);
+		const menuItem = await screen.findByRole("menuitem", {
+			name: "En curso · Al final",
+		});
+		vi.spyOn(QueryClient.prototype, "cancelQueries").mockRejectedValueOnce(
+			new Error("boom"),
+		);
+		await user.click(menuItem);
+		await screen.findByText("No se pudo mover PUL-1; la devolvimos a su sitio");
+		const t3 = db.tasks.find((t) => t.id === "t3");
+		if (t3) t3.rank = "r0000";
+		await fire(rt, taskEvent("moved", 3));
+		await waitFor(() =>
+			expect(titles(TODO)).toEqual(["Tarea 3", "Tarea 1", "Tarea 2"]),
+		);
 	});
 });

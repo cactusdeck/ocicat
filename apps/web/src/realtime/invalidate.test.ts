@@ -1,7 +1,12 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBatcher, holdProject, invalidateFor } from "./invalidate";
+import {
+	createBatcher,
+	holdProject,
+	invalidateFor,
+	MAX_HOLD_MS,
+} from "./invalidate";
 
 const WS = "w1";
 const base = { workspaceId: WS, actorId: "u1", at: 1 };
@@ -274,12 +279,12 @@ describe("holding a project while the person works in it", () => {
 		projectId: "p2",
 	});
 
-	it("keeps the task events of that project waiting, however long, and lets other projects through", () => {
+	it("keeps the task events of that project waiting, until it ends, and lets other projects through", () => {
 		const { qc, batcher } = run();
 		const release = holdProject("p1");
 		batcher.push(task("moved", "t1"));
 		batcher.push(inP2("t9"));
-		vi.advanceTimersByTime(60_000);
+		vi.advanceTimersByTime(MAX_HOLD_MS - 1000);
 		expect(isStale(qc, KEYS.searchP1 as unknown[])).toBe(false);
 		expect(isStale(qc, KEYS.detailT1 as unknown[])).toBe(false);
 		expect(isStale(qc, KEYS.searchP2 as unknown[])).toBe(true);
@@ -326,5 +331,19 @@ describe("holding a project while the person works in it", () => {
 		vi.advanceTimersByTime(150);
 		expect(isStale(qc, KEYS.detailT1 as unknown[])).toBe(true);
 		release();
+	});
+
+	it("a hold nobody releases lets go after 30 s and applies what waited", () => {
+		const { qc, batcher } = run();
+		holdProject("p1");
+		batcher.push(task("moved", "t1"));
+		vi.advanceTimersByTime(MAX_HOLD_MS - 1000);
+		expect(isStale(qc, KEYS.searchP1 as unknown[])).toBe(false);
+		vi.advanceTimersByTime(1500);
+		expect(isStale(qc, KEYS.searchP1 as unknown[])).toBe(true);
+		// Later events are not held any more.
+		batcher.push(task("updated", "t2"));
+		vi.advanceTimersByTime(150);
+		expect(isStale(qc, KEYS.detailT1 as unknown[])).toBe(true);
 	});
 });

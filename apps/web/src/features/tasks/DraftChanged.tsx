@@ -3,6 +3,7 @@ import { useT } from "../../i18n";
 import { Button } from "../../ui";
 import { announce } from "../common/announce";
 import { Notice } from "../common/Notice";
+import { type DraftField, reportDraft } from "./drafts";
 import styles from "./TaskDetail.module.css";
 
 /**
@@ -16,13 +17,15 @@ export interface DraftGuard {
 	begin(): void;
 	/** An editor closed. */
 	end(): void;
+	/** The text an editor holds now (null once saved or cancelled), kept in case the task is deleted. */
+	report(field: DraftField, text: string | null): void;
 }
 
 /**
  * Tracks the `updatedAt` the task had when the first editor opened; what this tab saved itself
  * (`saved`) is not "somebody else's". The same person in another tab counts as somebody else.
  */
-export function useDraftGuard(updatedAt: number) {
+export function useDraftGuard(updatedAt: number, taskId: string) {
 	const base = useRef<number | null>(null);
 	const open = useRef(0);
 	const own = useRef(0);
@@ -43,7 +46,13 @@ export function useDraftGuard(updatedAt: number) {
 	const saved = useCallback((at: number) => {
 		own.current = Math.max(own.current, at);
 	}, []);
+	const report = useCallback(
+		(field: DraftField, text: string | null) =>
+			reportDraft(taskId, field, text),
+		[taskId],
+	);
 	const guard: DraftGuard = {
+		report,
 		changed:
 			base.current !== null && updatedAt > Math.max(base.current, own.current),
 		begin,
