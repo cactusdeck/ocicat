@@ -111,10 +111,10 @@ export function TaskPeek({
 				<TaskDetail
 					task={task}
 					variant="peek"
-					onDeleted={() => {
-						deleting.current = true;
-						onDeleted();
+					onDeleting={(going) => {
+						deleting.current = going;
 					}}
+					onDeleted={onDeleted}
 				/>
 			</Suspense>
 		);
