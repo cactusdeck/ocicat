@@ -12,7 +12,7 @@ import { toTaskEventDTO } from "./events";
 import { loadTaskFor } from "./taskReads";
 
 const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
+const MAX_LIMIT = 100;
 
 const invalidCursor = () =>
 	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });

@@ -1,8 +1,20 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { memberships, sessions, teamMembers, teams, users } from "../db/schema";
-import { seedMembership, seedSetup, seedUser } from "../testing/fixtures";
+import {
+	memberships,
+	projectMembers,
+	sessions,
+	teamMembers,
+	teams,
+	users,
+} from "../db/schema";
+import {
+	seedMembership,
+	seedProject,
+	seedSetup,
+	seedUser,
+} from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
 import { createSession, getMe, resolveSession } from "./auth";
 import {
@@ -12,6 +24,7 @@ import {
 	setUserDisabled,
 	updateMember,
 } from "./members";
+import { getProjectAccess, listProjects } from "./projects";
 import { createWorkspace } from "./workspaces";
 
 const as = (userId: string): Actor => ({ kind: "user", userId, via: "web" });
@@ -187,6 +200,32 @@ describe("removeMember", () => {
 		expect(
 			await ctx.db.select().from(users).where(eq(users.id, bob.id)),
 		).toHaveLength(1);
+	});
+
+	it("drops direct project grants so a re-added guest does not regain a restricted project", async () => {
+		const { ctx, ana, ws, add } = await setupWs();
+		const bob = await add("member");
+		const { project: sec } = await seedProject(ctx, {
+			workspaceId: ws,
+			key: "SEC",
+			visibility: "restricted",
+		});
+		await ctx.db
+			.insert(projectMembers)
+			.values({ projectId: sec.id, userId: bob.id, createdAt: 1 });
+		await removeMember(ctx, as(ana.id), ws, bob.id);
+		expect(await ctx.db.select().from(projectMembers)).toEqual([]);
+		await seedMembership(ctx, {
+			workspaceId: ws,
+			userId: bob.id,
+			role: "guest",
+		});
+		expect(
+			(await listProjects(ctx, as(bob.id), ws)).map((p) => p.id),
+		).not.toContain(sec.id);
+		expect((await getProjectAccess(ctx, as(ana.id), sec.id)).memberIds).toEqual(
+			[],
+		);
 	});
 
 	it("keeps the account of someone with no other workspace", async () => {

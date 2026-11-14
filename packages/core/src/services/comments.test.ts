@@ -1,9 +1,11 @@
+import { MAX_MENTIONS_PER_COMMENT } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
 	commentMentions,
 	commentReactions,
 	comments,
+	memberships,
 	projectMembers,
 	projects,
 } from "../db/schema";
@@ -64,6 +66,41 @@ describe("createComment", () => {
 		expect(c.mentionIds).toEqual([bob.id, ana.id]);
 		const rows = await ctx.db.select().from(commentMentions);
 		expect(rows.map((r) => r.userId).sort()).toEqual([ana.id, bob.id].sort());
+	});
+
+	it("mentioning a disabled person is a validation error", async () => {
+		const { ctx, ana, ws, task } = await setup();
+		const off = await seedUser(ctx, { disabledAt: ctx.now() });
+		await seedMembership(ctx, { workspaceId: ws.id, userId: off.id });
+		const e = await rejection(
+			createComment(ctx, as(ana.id), task.id, { body: `<@${off.id}>` }),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.invalidMentions).toEqual([off.id]);
+	});
+
+	it("caps distinct mentions per comment and does not check access for any of them", async () => {
+		const { ctx, ana, task } = await setup();
+		const many = (n: number) =>
+			Array.from({ length: n }, (_, i) => `<@u${i}>`).join(" ");
+		const e = await rejection(
+			createComment(ctx, as(ana.id), task.id, {
+				body: many(MAX_MENTIONS_PER_COMMENT + 1),
+			}),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("body");
+		expect(e?.details?.limit).toBe(MAX_MENTIONS_PER_COMMENT);
+		expect(e?.details?.invalidMentions).toBeUndefined();
+		// Repeats of one person count once.
+		const repeated = await rejection(
+			createComment(ctx, as(ana.id), task.id, {
+				body: Array(MAX_MENTIONS_PER_COMMENT + 5)
+					.fill(`<@${ana.id}>`)
+					.join(" "),
+			}),
+		);
+		expect(repeated).toBeNull();
 	});
 
 	it("mentioning someone without access is a validation error naming them, and nothing is saved", async () => {
@@ -176,6 +213,46 @@ describe("updateComment", () => {
 		const [row] = await ctx.db.select().from(comments);
 		expect(row?.body).toBe("ok");
 		expect(row?.editedAt).toBeNull();
+	});
+
+	it("keeps the mentions already stored without checking access again; only new ones are validated", async () => {
+		const { ctx, ana, bob, ws, task } = await setup();
+		const lost = await seedUser(ctx);
+		const m = await seedMembership(ctx, {
+			workspaceId: ws.id,
+			userId: lost.id,
+		});
+		void m;
+		const c = await createComment(ctx, as(bob.id), task.id, {
+			body: `hola <@${lost.id}> <@${ana.id}>`,
+		});
+		// The person loses access to the workspace after being mentioned.
+		await ctx.db.delete(memberships).where(eq(memberships.userId, lost.id));
+		const edited = await updateComment(ctx, as(bob.id), c.id, {
+			body: `hola de nuevo <@${lost.id}>`,
+		});
+		expect(edited.mentionIds).toEqual([lost.id]);
+		expect(
+			(await ctx.db.select().from(commentMentions)).map((r) => r.userId),
+		).toEqual([lost.id]);
+		// A newly added mention of someone without access is still refused.
+		const stranger = await seedUser(ctx);
+		const e = await rejection(
+			updateComment(ctx, as(bob.id), c.id, {
+				body: `<@${lost.id}> <@${stranger.id}>`,
+			}),
+		);
+		expect(e?.details?.invalidMentions).toEqual([stranger.id]);
+		// The cap counts the whole body.
+		const over = await rejection(
+			updateComment(ctx, as(bob.id), c.id, {
+				body: Array.from(
+					{ length: MAX_MENTIONS_PER_COMMENT + 1 },
+					(_, i) => `<@u${i}>`,
+				).join(""),
+			}),
+		);
+		expect(over?.details?.limit).toBe(MAX_MENTIONS_PER_COMMENT);
 	});
 
 	it("unknown comment and outsiders are not_found", async () => {

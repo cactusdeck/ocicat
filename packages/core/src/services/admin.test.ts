@@ -20,6 +20,15 @@ import {
 import { createSession } from "./auth";
 import { setUserDisabled } from "./members";
 
+const toHexDigest = async (value: string) =>
+	[
+		...new Uint8Array(
+			await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+		),
+	]
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+
 const as = (userId: string): Actor => ({ kind: "user", userId, via: "web" });
 
 async function setup() {
@@ -50,6 +59,16 @@ describe("instance administration is only for instance admins", () => {
 		await expect(
 			setInstanceAdmin(ctx, me, "ghost", { isInstanceAdmin: true }),
 		).rejects.toMatchObject({ code: "forbidden" });
+	});
+
+	it("permission comes before input validation: a bad body from a member is forbidden, not 422", async () => {
+		const { ctx, ana, member } = await setup();
+		await expect(
+			setInstanceAdmin(ctx, as(member.id), ana.id, {} as never),
+		).rejects.toMatchObject({ code: "forbidden" });
+		await expect(
+			setInstanceAdmin(ctx, as(ana.id), ana.id, {} as never),
+		).rejects.toMatchObject({ code: "validation" });
 	});
 });
 
@@ -169,6 +188,52 @@ describe("lock-out protection elsewhere in the admin screens", () => {
 		});
 		await expect(
 			createUserResetLink(ctx, as(wsAdmin.id), member.id),
+		).rejects.toMatchObject({ code: "forbidden" });
+	});
+});
+
+describe("createUserResetLink", () => {
+	it("refuses agents, disabled accounts and unknown ids with a clear error; a person with no password gets a link", async () => {
+		const { ctx, ana, member } = await setup();
+		const agent = await seedUser(ctx, { kind: "agent", email: null });
+		await expect(
+			createUserResetLink(ctx, as(ana.id), agent.id),
+		).rejects.toMatchObject({ code: "validation" });
+		const off = await seedUser(ctx, { disabledAt: ctx.now() });
+		await expect(
+			createUserResetLink(ctx, as(ana.id), off.id),
+		).rejects.toMatchObject({ code: "validation" });
+		await expect(
+			createUserResetLink(ctx, as(ana.id), "ghost"),
+		).rejects.toMatchObject({ code: "not_found" });
+		await ctx.db
+			.update(users)
+			.set({ passwordHash: null })
+			.where(eq(users.id, member.id));
+		const { url } = await createUserResetLink(ctx, as(ana.id), member.id);
+		expect(url.startsWith("https://pulso.test/reset/")).toBe(true);
+	});
+
+	it("is still instance-admin only when the actor loses the role while the link is being prepared", async () => {
+		let beforeWrite: () => Promise<void> = async () => {};
+		const ctx = await createTestCtx({
+			sha256: async (value) => {
+				await beforeWrite();
+				return toHexDigest(value);
+			},
+		});
+		const { user: ana, workspace } = await seedSetup(ctx);
+		const member = await seedUser(ctx);
+		await seedMembership(ctx, { workspaceId: workspace.id, userId: member.id });
+		// The caller keeps admin rights over the space but loses the installation role.
+		beforeWrite = async () => {
+			await ctx.db
+				.update(users)
+				.set({ isInstanceAdmin: false })
+				.where(eq(users.id, ana.id));
+		};
+		await expect(
+			createUserResetLink(ctx, as(ana.id), member.id),
 		).rejects.toMatchObject({ code: "forbidden" });
 	});
 });

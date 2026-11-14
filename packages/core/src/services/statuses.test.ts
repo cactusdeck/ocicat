@@ -266,7 +266,7 @@ describe("moveStatus", () => {
 });
 
 describe("deleteStatus", () => {
-	it("moves live and soft-deleted tasks, keeps ranks, sets completedAt, records one status event per live task", async () => {
+	it("moves live and soft-deleted tasks, keeps ranks, sets completedAt, records one status event per task, soft-deleted included", async () => {
 		const { ctx, ana, project, byName } = await setupProject();
 		const inProgress = byName("En curso");
 		const done = byName("Hecho");
@@ -298,10 +298,17 @@ describe("deleteStatus", () => {
 		expect(ranks.get(a.id)).toBe(a.rank);
 		expect(ranks.get(gone.id)).toBe(gone.rank);
 		const events = (await ctx.db.select().from(taskEvents)).map(toTaskEventDTO);
-		expect(events.map((e) => e.taskId).sort()).toEqual([a.id, b.id].sort());
+		expect(events.map((e) => e.taskId).sort()).toEqual(
+			[a.id, b.id, gone.id].sort(),
+		);
 		for (const e of events) {
 			expect(e.kind).toBe("status");
-			expect(e.data).toEqual({ from: inProgress.id, to: done.id });
+			expect(e.data).toEqual({
+				from: inProgress.id,
+				to: done.id,
+				fromName: "En curso",
+				toName: "Hecho",
+			});
 			expect(e.actorId).toBe(ana.id);
 			expect(e.via).toBe("web");
 			expect(e.createdAt).toBe(now);

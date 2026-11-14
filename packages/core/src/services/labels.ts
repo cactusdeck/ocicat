@@ -6,13 +6,13 @@ import {
 	type UpdateLabelInput,
 	UpdateLabelInput as UpdateLabelInputSchema,
 } from "@cactusdeck/pulso-shared";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { labels, taskLabels, tasks } from "../db/schema";
+import { labels, taskLabels } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
-import { recordTaskEvents } from "./events";
+import { labelRemovedEvent, recordTaskEvents } from "./events";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
@@ -156,24 +156,19 @@ export async function deleteLabel(
 ): Promise<void> {
 	await runTx(ctx, async (tx) => {
 		const label = await loadLabelForManage(ctx, actor, labelId, tx);
-		// The link goes for every task; history only for live ones.
-		const live = await tx
+		// The link goes for every task, and so does the history entry (soft-deleted
+		// tasks too, so a restored one explains its labels).
+		const linked = await tx
 			.select({ taskId: taskLabels.taskId })
 			.from(taskLabels)
-			.innerJoin(tasks, eq(tasks.id, taskLabels.taskId))
-			.where(and(eq(taskLabels.labelId, label.id), isNull(tasks.deletedAt)));
+			.where(eq(taskLabels.labelId, label.id));
 		await recordTaskEvents(
 			ctx,
 			tx,
 			actor,
-			live.map((t) => ({
+			linked.map((t) => ({
 				taskId: t.taskId,
-				events: [
-					{
-						kind: "label_removed" as const,
-						data: { labelId: label.id, name: label.name },
-					},
-				],
+				events: [labelRemovedEvent(label)],
 			})),
 		);
 		await tx.delete(labels).where(eq(labels.id, label.id));

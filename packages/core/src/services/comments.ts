@@ -3,6 +3,7 @@ import {
 	type CreateCommentInput,
 	CreateCommentInput as CreateCommentInputSchema,
 	extractMentionIds,
+	MAX_MENTIONS_PER_COMMENT,
 	PulsoError,
 	REACTIONS,
 	type Reaction,
@@ -111,14 +112,38 @@ async function assertMentionable(
 		);
 }
 
-async function writeMentions(tx: Tx, commentId: string, ids: string[]) {
-	await tx
-		.delete(commentMentions)
-		.where(eq(commentMentions.commentId, commentId));
-	if (ids.length > 0)
+function assertFewMentions(ids: string[]) {
+	if (ids.length > MAX_MENTIONS_PER_COMMENT)
+		throw new PulsoError(
+			"validation",
+			`Un comentario admite como máximo ${MAX_MENTIONS_PER_COMMENT} menciones distintas`,
+			{ field: "body", limit: MAX_MENTIONS_PER_COMMENT },
+		);
+}
+
+/** Makes the stored mentions equal `ids`, touching only the rows that differ. */
+async function writeMentions(
+	tx: Tx,
+	commentId: string,
+	ids: string[],
+	stored: ReadonlySet<string> = new Set(),
+) {
+	const wanted = new Set(ids);
+	const removed = [...stored].filter((id) => !wanted.has(id));
+	if (removed.length > 0)
+		await tx
+			.delete(commentMentions)
+			.where(
+				and(
+					eq(commentMentions.commentId, commentId),
+					inArray(commentMentions.userId, removed),
+				),
+			);
+	const added = ids.filter((id) => !stored.has(id));
+	if (added.length > 0)
 		await tx
 			.insert(commentMentions)
-			.values(ids.map((userId) => ({ commentId, userId })));
+			.values(added.map((userId) => ({ commentId, userId })));
 }
 
 export async function createComment(
@@ -137,6 +162,7 @@ export async function createComment(
 			tx,
 		);
 		const mentionIds = extractMentionIds(data.body);
+		assertFewMentions(mentionIds);
 		await assertMentionable(ctx, tx, project, mentionIds);
 		const row = {
 			id: newOrderedId(ctx),
@@ -203,13 +229,26 @@ export async function updateComment(
 				"Solo quien escribió el comentario puede editarlo",
 			);
 		const mentionIds = extractMentionIds(data.body);
-		await assertMentionable(ctx, tx, project, mentionIds);
+		assertFewMentions(mentionIds);
+		// Mentions already saved stay as they were, whatever the person can see
+		// now; only the ones this edit adds are checked.
+		const storedRows = await tx
+			.select({ userId: commentMentions.userId })
+			.from(commentMentions)
+			.where(eq(commentMentions.commentId, comment.id));
+		const stored = new Set(storedRows.map((r) => r.userId));
+		await assertMentionable(
+			ctx,
+			tx,
+			project,
+			mentionIds.filter((id) => !stored.has(id)),
+		);
 		const editedAt = ctx.now();
 		await tx
 			.update(comments)
 			.set({ body: data.body, editedAt })
 			.where(eq(comments.id, comment.id));
-		await writeMentions(tx, comment.id, mentionIds);
+		await writeMentions(tx, comment.id, mentionIds, stored);
 		const [dto] = await toCommentDTOs(tx, [
 			{ ...comment, body: data.body, editedAt },
 		]);
@@ -267,20 +306,17 @@ export async function setReaction(
 			eq(commentReactions.userId, actor.userId),
 			eq(commentReactions.reaction, emoji),
 		);
-		if (on) {
-			const [existing] = await tx
-				.select({ userId: commentReactions.userId })
-				.from(commentReactions)
-				.where(mine)
-				.limit(1);
-			if (!existing)
-				await tx.insert(commentReactions).values({
+		if (on)
+			await tx
+				.insert(commentReactions)
+				.values({
 					commentId: comment.id,
 					userId: actor.userId,
 					reaction: emoji,
 					createdAt: ctx.now(),
-				});
-		} else await tx.delete(commentReactions).where(mine);
+				})
+				.onConflictDoNothing();
+		else await tx.delete(commentReactions).where(mine);
 		const [dto] = await toCommentDTOs(tx, [comment]);
 		if (!dto) throw commentNotFound();
 		return dto;

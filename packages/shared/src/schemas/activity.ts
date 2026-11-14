@@ -29,7 +29,26 @@ export type TaskEventKind = z.infer<typeof TaskEventKind>;
 export const ActorVia = z.enum(["web", "api", "mcp", "system"]);
 export type ActorVia = z.infer<typeof ActorVia>;
 
-/** `label_removed` data is always `{ labelId, name }` so history reads well after the label is deleted. */
+/**
+ * `status` data is `{ from, to, fromName, toName }`: the names are copied when
+ * the event is written, so history keeps reading after a status is renamed or
+ * deleted.
+ */
+export const StatusEventData = z.object({
+	from: z.string(),
+	to: z.string(),
+	fromName: z.string(),
+	toName: z.string(),
+});
+export type StatusEventData = z.infer<typeof StatusEventData>;
+
+/** `label_removed` data is `{ labelId, name }` so history reads well after the label is deleted. */
+export const LabelRemovedEventData = z.object({
+	labelId: z.string(),
+	name: z.string(),
+});
+export type LabelRemovedEventData = z.infer<typeof LabelRemovedEventData>;
+
 export const TaskEventDTO = z.object({
 	id: z.string(),
 	taskId: z.string(),

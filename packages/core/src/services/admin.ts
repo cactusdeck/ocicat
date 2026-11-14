@@ -64,6 +64,8 @@ export async function setInstanceAdmin(
 	userId: string,
 	input: SetInstanceAdminInput,
 ): Promise<AdminUserDTO> {
+	// Permission before input, so a bad body never tells a non-admin anything.
+	await assertCan(ctx, actor, "instance.manage", INSTANCE);
 	const { isInstanceAdmin } = parseInput(SetInstanceAdminInputSchema, input);
 	return runTx(ctx, async (tx) => {
 		await assertCan(ctx, actor, "instance.manage", INSTANCE, tx);
@@ -220,5 +222,9 @@ export async function createUserResetLink(
 	userId: string,
 ): Promise<{ url: string }> {
 	await assertCan(ctx, actor, "instance.manage", INSTANCE);
-	return createPasswordResetLink(ctx, actor, userId);
+	// The reset rules are laxer (workspace admins may reset their own people),
+	// so the instance role is required again inside the writing transaction.
+	return createPasswordResetLink(ctx, actor, userId, {
+		instanceAdminOnly: true,
+	});
 }

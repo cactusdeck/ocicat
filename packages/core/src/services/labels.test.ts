@@ -131,7 +131,7 @@ describe("labels", () => {
 		expect(await ctx.db.select().from(taskLabels)).toHaveLength(2);
 	});
 
-	it("writes events only for live tasks but unlinks the label from all", async () => {
+	it("writes events for soft-deleted tasks too, so a restored task explains itself", async () => {
 		const { ctx, ana, ws } = await setup();
 		const { project, statuses: sts } = await seedProject(ctx, {
 			workspaceId: ws,
@@ -150,7 +150,9 @@ describe("labels", () => {
 		]);
 		await deleteLabel(ctx, as(ana.id), bug.id);
 		const events = await ctx.db.select().from(taskEvents);
-		expect(events.map((e) => e.taskId)).toEqual([live.id]);
+		expect(events.map((e) => e.taskId).sort()).toEqual(
+			[live.id, gone.id].sort(),
+		);
 		expect(await ctx.db.select().from(taskLabels)).toHaveLength(0);
 	});
 

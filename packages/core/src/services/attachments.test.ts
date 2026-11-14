@@ -319,6 +319,13 @@ describe("attachment quota and access pre-check", () => {
 				createdAt: now,
 			})),
 		);
+		// Refused at the door too, before any body is read.
+		expect(
+			await rejection(assertCanAttach(ctx, as(ana.id), task.id)),
+		).toMatchObject({
+			code: "validation",
+			details: { limit: ATTACHMENTS_MAX_PER_TASK },
+		});
 		const err = await rejection(
 			addAttachment(ctx, as(ana.id), task.id, TEXT, bytes(1)),
 		);

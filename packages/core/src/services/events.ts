@@ -1,5 +1,7 @@
 import type {
 	ActorVia,
+	LabelRemovedEventData,
+	StatusEventData,
 	TaskEventDTO,
 	TaskEventKind,
 } from "@cactusdeck/pulso-shared";
@@ -8,6 +10,29 @@ import { taskEvents } from "../db/schema";
 import type { Tx } from "../db/types";
 
 export type EventInput = { kind: TaskEventKind; data: Record<string, unknown> };
+
+/** A `status` event; the names are stored so the line survives a rename or a delete. */
+export function statusEvent(
+	from: { id: string; name: string },
+	to: { id: string; name: string },
+): EventInput {
+	const data: StatusEventData = {
+		from: from.id,
+		to: to.id,
+		fromName: from.name,
+		toName: to.name,
+	};
+	return { kind: "status", data };
+}
+
+/** A `label_removed` event; the name is stored so the line survives the label's deletion. */
+export function labelRemovedEvent(label: {
+	id: string;
+	name: string;
+}): EventInput {
+	const data: LabelRemovedEventData = { labelId: label.id, name: label.name };
+	return { kind: "label_removed", data };
+}
 
 /** Where a change came from: the surface of a user actor, `system` otherwise. */
 export function actorVia(actor: Actor): ActorVia {

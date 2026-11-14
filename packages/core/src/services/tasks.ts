@@ -1,6 +1,8 @@
 import {
 	type CreateTaskInput,
 	CreateTaskInput as CreateTaskInputSchema,
+	MAX_ASSIGNEES,
+	MAX_LABELS,
 	type MoveTaskInput,
 	MoveTaskInput as MoveTaskInputSchema,
 	normalizeSearch,
@@ -26,7 +28,13 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { can } from "../policy";
-import { actorVia, type EventInput, recordEvents } from "./events";
+import {
+	actorVia,
+	type EventInput,
+	labelRemovedEvent,
+	recordEvents,
+	statusEvent,
+} from "./events";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import { completedAtFor } from "./statuses";
 import { rankAfter, rankAtEnd } from "./taskRank";
@@ -341,10 +349,10 @@ export async function updateTask(
 				task.completedAt,
 				now,
 			);
-			events.push({
-				kind: "status",
-				data: { from: task.statusId, to: next.id },
-			});
+			const prev = list.find((s) => s.id === task.statusId);
+			events.push(
+				statusEvent({ id: task.statusId, name: prev?.name ?? "" }, next),
+			);
 		}
 		if (data.priority !== undefined && data.priority !== task.priority) {
 			changes.priority = data.priority;
@@ -407,6 +415,12 @@ export async function updateTask(
 		for (const id of data.removeAssigneeIds ?? []) finalSet.delete(id);
 		const addedUsers = [...finalSet].filter((id) => !current.includes(id));
 		const removedUsers = current.filter((id) => !finalSet.has(id));
+		if (addedUsers.length > 0 && finalSet.size > MAX_ASSIGNEES)
+			throw new PulsoError(
+				"validation",
+				`Una tarea admite como máximo ${MAX_ASSIGNEES} asignados`,
+				{ field: "assigneeIds", limit: MAX_ASSIGNEES },
+			);
 		await assertAssignable(ctx, tx, project, addedUsers);
 		for (const userId of addedUsers)
 			events.push({ kind: "assignee_added", data: { userId } });
@@ -448,6 +462,12 @@ export async function updateTask(
 			(id) => !currentLabels.includes(id),
 		);
 		const removedLabels = currentLabels.filter((id) => !finalLabels.has(id));
+		if (addedLabels.length > 0 && finalLabels.size > MAX_LABELS)
+			throw new PulsoError(
+				"validation",
+				`Una tarea admite como máximo ${MAX_LABELS} etiquetas`,
+				{ field: "addLabelIds", limit: MAX_LABELS },
+			);
 		await assertLabelsInWorkspace(
 			tx,
 			project.workspaceId,
@@ -463,10 +483,9 @@ export async function updateTask(
 				.where(inArray(labels.id, removedLabels));
 			const nameOf = new Map(names.map((n) => [n.id, n.name]));
 			for (const labelId of removedLabels)
-				events.push({
-					kind: "label_removed",
-					data: { labelId, name: nameOf.get(labelId) ?? "" },
-				});
+				events.push(
+					labelRemovedEvent({ id: labelId, name: nameOf.get(labelId) ?? "" }),
+				);
 		}
 
 		const columnsChanged = Object.keys(changes).length > 0;
@@ -598,7 +617,13 @@ export async function moveTask(
 		}
 		if (statusChanged)
 			await recordEvents(ctx, tx, actor, task.id, [
-				{ kind: "status", data: { from: task.statusId, to: target.id } },
+				statusEvent(
+					{
+						id: task.statusId,
+						name: list.find((s) => s.id === task.statusId)?.name ?? "",
+					},
+					target,
+				),
 			]);
 		return summary({ ...task, ...changes } as TaskRow);
 	});

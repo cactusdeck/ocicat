@@ -16,7 +16,7 @@ import type { Action, Actor, Ctx } from "../ctx";
 import { statuses, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { recordTaskEvents } from "./events";
+import { recordTaskEvents, statusEvent } from "./events";
 import { loadProjectFor, loadStatusDTOs } from "./projects";
 import { parseInput } from "./validate";
 
@@ -311,12 +311,13 @@ export async function deleteStatus(
 			);
 		await assertCategoryKeepsAnother(tx, status);
 		const now = ctx.now();
-		const live = await tx
+		// Every task of the status moves (soft-deleted ones too: the foreign key
+		// covers them) and every one gets a history entry, so a restored task
+		// explains why it sits in another status.
+		const moved = await tx
 			.select({ id: tasks.id })
 			.from(tasks)
-			.where(and(eq(tasks.statusId, status.id), isNull(tasks.deletedAt)));
-		// Every task of the status moves (soft-deleted ones too: the foreign key
-		// covers them); only the live ones get a history entry.
+			.where(eq(tasks.statusId, status.id));
 		await tx
 			.update(tasks)
 			.set({ statusId: replacement.id, updatedAt: now })
@@ -331,11 +332,9 @@ export async function deleteStatus(
 			ctx,
 			tx,
 			actor,
-			live.map((t) => ({
+			moved.map((t) => ({
 				taskId: t.id,
-				events: [
-					{ kind: "status", data: { from: status.id, to: replacement.id } },
-				],
+				events: [statusEvent(status, replacement)],
 			})),
 		);
 		await tx.delete(statuses).where(eq(statuses.id, status.id));

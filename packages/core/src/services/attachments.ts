@@ -79,6 +79,13 @@ function warnOrphan(ctx: Ctx, key: string, e: unknown) {
 	);
 }
 
+const tooManyAttachments = () =>
+	new PulsoError(
+		"validation",
+		`Una tarea admite como máximo ${ATTACHMENTS_MAX_PER_TASK} adjuntos`,
+		{ field: "file", limit: ATTACHMENTS_MAX_PER_TASK },
+	);
+
 /** Throws unless `actor` may attach to the task (not_found if they cannot see it). */
 export async function assertCanAttach(
 	ctx: Ctx,
@@ -86,6 +93,13 @@ export async function assertCanAttach(
 	taskId: string,
 ): Promise<void> {
 	await loadTaskFor(ctx, actor, taskId, "project.write", ctx.db);
+	// Checked before the body is read; `addAttachment` checks it again inside
+	// the transaction that writes.
+	const [{ n } = { n: 0 }] = await ctx.db
+		.select({ n: count() })
+		.from(attachments)
+		.where(eq(attachments.taskId, taskId));
+	if (n >= ATTACHMENTS_MAX_PER_TASK) throw tooManyAttachments();
 }
 
 /**
@@ -132,12 +146,7 @@ export async function addAttachment(
 				.select({ n: count() })
 				.from(attachments)
 				.where(eq(attachments.taskId, taskId));
-			if (n >= ATTACHMENTS_MAX_PER_TASK)
-				throw new PulsoError(
-					"validation",
-					`Una tarea admite como máximo ${ATTACHMENTS_MAX_PER_TASK} adjuntos`,
-					{ field: "file", limit: ATTACHMENTS_MAX_PER_TASK },
-				);
+			if (n >= ATTACHMENTS_MAX_PER_TASK) throw tooManyAttachments();
 			await tx.insert(attachments).values(row);
 			await recordEvents(ctx, tx, actor, taskId, [
 				{ kind: "attachment_added", data: { attachmentId: row.id, name } },

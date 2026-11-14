@@ -159,6 +159,29 @@ describe("listActivity", () => {
 		expect(page.items.map(label)).toEqual(["tres", "dos", "uno"]);
 	});
 
+	it("an event and comments written in the same instant page without skips or repeats", async () => {
+		const { ctx, ana, task } = await setup();
+		const ev = (kind: "created" | "deleted") =>
+			ctx.db.transaction((tx) =>
+				recordEvents(ctx, tx, as(ana.id), task.id, [{ kind, data: {} }]),
+			);
+		await ev("created");
+		await createComment(ctx, as(ana.id), task.id, { body: "uno" });
+		await ev("deleted");
+		await createComment(ctx, as(ana.id), task.id, { body: "dos" });
+		const seen: string[] = [];
+		let cursor: string | undefined;
+		do {
+			const page = await listActivity(ctx, as(ana.id), task.id, {
+				limit: 1,
+				cursor,
+			});
+			seen.push(...page.items.map(label));
+			cursor = page.nextCursor ?? undefined;
+		} while (cursor);
+		expect(seen).toEqual(["dos", "deleted", "uno", "created"]);
+	});
+
 	it("comments carry mentions and reactions", async () => {
 		const { ctx, ana, bob, task } = await setup();
 		await createComment(ctx, as(ana.id), task.id, { body: `<@${bob.id}>` });
@@ -179,7 +202,7 @@ describe("listActivity", () => {
 		);
 	});
 
-	it("clamps the limit to 200", async () => {
+	it("clamps the limit to 100, like the shared query schema", async () => {
 		const { ctx, ana, task } = await setup();
 		await ctx.db.insert(comments).values(
 			Array.from({ length: 205 }, (_, i) => ({
@@ -191,7 +214,7 @@ describe("listActivity", () => {
 			})),
 		);
 		const page = await listActivity(ctx, as(ana.id), task.id, { limit: 999 });
-		expect(page.items).toHaveLength(200);
+		expect(page.items).toHaveLength(100);
 		expect(page.nextCursor).not.toBeNull();
 	});
 });

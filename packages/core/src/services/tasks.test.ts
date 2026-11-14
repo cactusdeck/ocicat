@@ -285,8 +285,22 @@ describe("updateTask: fields", () => {
 			statusId: status("En curso").id,
 		});
 		expect(back.completedAt).toBeNull();
-		const kinds = (await eventsOf(ctx, t.id)).map((e) => e.kind);
-		expect(kinds).toEqual(["status", "status"]);
+		const events = await eventsOf(ctx, t.id);
+		expect(events.map((e) => e.kind)).toEqual(["status", "status"]);
+		expect(events.map((e) => e.data)).toEqual([
+			{
+				from: status("Por hacer").id,
+				to: status("Hecho").id,
+				fromName: "Por hacer",
+				toName: "Hecho",
+			},
+			{
+				from: status("Hecho").id,
+				to: status("En curso").id,
+				fromName: "Hecho",
+				toName: "En curso",
+			},
+		]);
 		const e = await rejection(
 			updateTask(ctx, as(ana.id), t.id, { statusId: "nope" }),
 		);
@@ -417,6 +431,45 @@ describe("updateTask: assignees and labels", () => {
 		).toEqual([...bad].sort());
 	});
 
+	it("caps the total of assignees and of labels at 20 across several updates", async () => {
+		const { ctx, ana, ws, t } = await oneTask();
+		const people = [];
+		for (let i = 0; i < 21; i++) {
+			const u = await seedUser(ctx);
+			await seedMembership(ctx, { workspaceId: ws.id, userId: u.id });
+			people.push(u.id);
+		}
+		await updateTask(ctx, as(ana.id), t.id, {
+			addAssigneeIds: people.slice(0, 20),
+		});
+		const e = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { addAssigneeIds: people.slice(20) }),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details?.field).toBe("assigneeIds");
+		expect(e?.details?.limit).toBe(20);
+		// Swapping one for another stays within the cap.
+		await updateTask(ctx, as(ana.id), t.id, {
+			addAssigneeIds: people.slice(20),
+			removeAssigneeIds: people.slice(0, 1),
+		});
+
+		const labelIds = [];
+		for (let i = 0; i < 21; i++)
+			labelIds.push(
+				(await seedLabel(ctx, { workspaceId: ws.id, name: `L${i}` })).id,
+			);
+		await updateTask(ctx, as(ana.id), t.id, {
+			addLabelIds: labelIds.slice(0, 20),
+		});
+		const e2 = await rejection(
+			updateTask(ctx, as(ana.id), t.id, { addLabelIds: labelIds.slice(20) }),
+		);
+		expect(e2?.code).toBe("validation");
+		expect(e2?.details?.field).toBe("addLabelIds");
+		expect(e2?.details?.limit).toBe(20);
+	});
+
 	it("adds and removes labels with name in the removal event", async () => {
 		const { ctx, ana, ws, t } = await oneTask();
 		const l = await seedLabel(ctx, { workspaceId: ws.id, name: "Bug" });
@@ -544,6 +597,10 @@ describe("moveTask and ordering", () => {
 		expect(await ids("En curso")).toEqual(["A"]);
 		expect(await ids("Por hacer")).toEqual(["B"]);
 		expect((await eventsOf(ctx, a.id)).map((e) => e.kind)).toEqual(["status"]);
+		expect((await eventsOf(ctx, a.id))[0]?.data).toMatchObject({
+			fromName: "Por hacer",
+			toName: "En curso",
+		});
 		const done = await moveTask(ctx, as(ana.id), a.id, {
 			statusId: status("Hecho").id,
 			afterTaskId: null,

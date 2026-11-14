@@ -6,7 +6,14 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { and, asc, count, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { memberships, teamMembers, teams, users } from "../db/schema";
+import {
+	memberships,
+	projectMembers,
+	projects,
+	teamMembers,
+	teams,
+	users,
+} from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
@@ -94,9 +101,26 @@ async function dropTeamRows(db: DbOrTx, workspaceId: string, userId: string) {
 		);
 }
 
-/** Deletes the membership and the person's team rows in this workspace. */
+/**
+ * Deletes the membership, the person's team rows and their direct project
+ * grants in this workspace (a returning guest must not inherit old grants).
+ */
 async function dropMember(db: DbOrTx, workspaceId: string, userId: string) {
 	await dropTeamRows(db, workspaceId, userId);
+	await db
+		.delete(projectMembers)
+		.where(
+			and(
+				eq(projectMembers.userId, userId),
+				inArray(
+					projectMembers.projectId,
+					db
+						.select({ id: projects.id })
+						.from(projects)
+						.where(eq(projects.workspaceId, workspaceId)),
+				),
+			),
+		);
 	await db
 		.delete(memberships)
 		.where(

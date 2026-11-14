@@ -164,7 +164,7 @@ describe("confirmPasswordReset", () => {
 	it("a newer request invalidates the previous link", async () => {
 		const { ctx, token, input } = await flow();
 		await requestPasswordReset(ctx, { email: input.email });
-		await waitForMail(ctx);
+		await waitForMail(ctx, 2);
 		await expect(
 			confirmPasswordReset(ctx, { token, password: PW }),
 		).rejects.toMatchObject({

@@ -57,7 +57,7 @@ describe("addRelation", () => {
 	});
 
 	it("finds the other task by KEY-N inside the same workspace, across projects", async () => {
-		const { ctx, ana, ws, a, statusId } = await setup();
+		const { ctx, ana, ws, a } = await setup();
 		const other = await seedProject(ctx, { workspaceId: ws.id, key: "WEB" });
 		const w = await seedTask(ctx, {
 			projectId: other.project.id,
@@ -69,7 +69,6 @@ describe("addRelation", () => {
 		});
 		expect(rel.task.id).toBe(w.id);
 		expect(rel.task.ref).toBe("WEB-1");
-		expect(statusId).toBeTruthy();
 	});
 
 	it("a task cannot relate to itself, by id or by its ref", async () => {

@@ -176,13 +176,24 @@ export async function createPasswordResetLink(
 	ctx: Ctx,
 	actor: Actor,
 	userId: string,
+	opts: { instanceAdminOnly?: boolean } = {},
 ): Promise<{ url: string }> {
 	// Handed over by an admin, not mailed: proves nothing about the address.
 	// The rules run inside the transaction that writes the link.
 	return {
 		url: await issueReset(
 			ctx,
-			(tx) => authorizeResetLink(ctx, actor, userId, tx),
+			async (tx) => {
+				if (opts.instanceAdminOnly)
+					await assertCan(
+						ctx,
+						actor,
+						"instance.manage",
+						{ type: "instance" },
+						tx,
+					);
+				return authorizeResetLink(ctx, actor, userId, tx);
+			},
 			false,
 		),
 	};
