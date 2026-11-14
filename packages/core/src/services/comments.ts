@@ -19,6 +19,7 @@ import type { DbOrTx, Tx } from "../db/types";
 import { can } from "../policy";
 import { newOrderedId } from "./events";
 import { type ProjectRow, projectResource } from "./projects";
+import { announce, commentsEvent } from "./realtime";
 import { loadTaskFor } from "./taskReads";
 import { parseInput } from "./validate";
 
@@ -174,6 +175,7 @@ export async function createComment(
 		} satisfies typeof comments.$inferInsert;
 		await tx.insert(comments).values(row);
 		await writeMentions(tx, row.id, mentionIds);
+		announce(tx, commentsEvent(task, project, actor, ctx));
 		const [dto] = await toCommentDTOs(tx, [row]);
 		if (!dto) throw commentNotFound();
 		return dto;
@@ -194,14 +196,14 @@ async function loadCommentFor(
 		.limit(1);
 	if (!comment) throw commentNotFound();
 	try {
-		const { project } = await loadTaskFor(
+		const { task, project } = await loadTaskFor(
 			ctx,
 			actor,
 			comment.taskId,
 			"project.comment",
 			tx,
 		);
-		return { comment, project };
+		return { comment, task, project };
 	} catch (e) {
 		if (e instanceof PulsoError && e.code === "not_found")
 			throw commentNotFound();
@@ -217,7 +219,7 @@ export async function updateComment(
 ): Promise<CommentDTO> {
 	const data = parseInput(UpdateCommentInputSchema, input);
 	return runTx(ctx, async (tx) => {
-		const { comment, project } = await loadCommentFor(
+		const { comment, task, project } = await loadCommentFor(
 			ctx,
 			actor,
 			commentId,
@@ -249,6 +251,7 @@ export async function updateComment(
 			.set({ body: data.body, editedAt })
 			.where(eq(comments.id, comment.id));
 		await writeMentions(tx, comment.id, mentionIds, stored);
+		announce(tx, commentsEvent(task, project, actor, ctx));
 		const [dto] = await toCommentDTOs(tx, [
 			{ ...comment, body: data.body, editedAt },
 		]);
@@ -263,7 +266,7 @@ export async function deleteComment(
 	commentId: string,
 ): Promise<void> {
 	await runTx(ctx, async (tx) => {
-		const { comment, project } = await loadCommentFor(
+		const { comment, task, project } = await loadCommentFor(
 			ctx,
 			actor,
 			commentId,
@@ -286,6 +289,7 @@ export async function deleteComment(
 			);
 		// Reactions and mentions go with it (foreign keys cascade).
 		await tx.delete(comments).where(eq(comments.id, comment.id));
+		announce(tx, commentsEvent(task, project, actor, ctx));
 	});
 }
 
@@ -298,7 +302,12 @@ export async function setReaction(
 ): Promise<CommentDTO> {
 	const emoji = parseInput(ReactionEmoji, reaction);
 	return runTx(ctx, async (tx) => {
-		const { comment } = await loadCommentFor(ctx, actor, commentId, tx);
+		const { comment, task, project } = await loadCommentFor(
+			ctx,
+			actor,
+			commentId,
+			tx,
+		);
 		if (actor.kind !== "user")
 			throw new PulsoError("forbidden", "Solo las personas pueden reaccionar");
 		const mine = and(
@@ -317,6 +326,7 @@ export async function setReaction(
 				})
 				.onConflictDoNothing();
 		else await tx.delete(commentReactions).where(mine);
+		announce(tx, commentsEvent(task, project, actor, ctx));
 		const [dto] = await toCommentDTOs(tx, [comment]);
 		if (!dto) throw commentNotFound();
 		return dto;

@@ -36,6 +36,7 @@ import {
 	statusEvent,
 } from "./events";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
+import { announce, announceTaskIds, taskEvent } from "./realtime";
 import { completedAtFor } from "./statuses";
 import { rankAfter, rankAtEnd } from "./taskRank";
 import {
@@ -220,6 +221,8 @@ export async function createTask(
 				.insert(taskLabels)
 				.values(labelIds.map((labelId) => ({ taskId: row.id, labelId })));
 		await recordEvents(ctx, tx, actor, row.id, [{ kind: "created", data: {} }]);
+		announce(tx, taskEvent("created", row, project, actor, ctx));
+		await announceTaskIds(tx, ctx, actor, [row.parentId], "updated");
 		return toTaskDetail(ctx, actor, tx, row as TaskRow, project);
 	});
 }
@@ -539,6 +542,15 @@ export async function updateTask(
 			if (e) events.push(e);
 		}
 		if (events.length > 0) await recordEvents(ctx, tx, actor, task.id, events);
+		announce(tx, taskEvent("updated", task, project, actor, ctx));
+		if (changes.parentId !== undefined)
+			await announceTaskIds(
+				tx,
+				ctx,
+				actor,
+				[task.parentId, changes.parentId],
+				"updated",
+			);
 		return toTaskDetail(ctx, actor, tx, updated, project);
 	});
 }
@@ -647,6 +659,7 @@ export async function moveTask(
 					target,
 				),
 			]);
+		announce(tx, taskEvent("moved", task, project, actor, ctx));
 		return summary({ ...task, ...changes } as TaskRow);
 	});
 }
@@ -657,7 +670,13 @@ export async function deleteTask(
 	taskId: string,
 ): Promise<void> {
 	await runTx(ctx, async (tx) => {
-		const { task } = await loadTaskFor(ctx, actor, taskId, "project.write", tx);
+		const { task, project } = await loadTaskFor(
+			ctx,
+			actor,
+			taskId,
+			"project.write",
+			tx,
+		);
 		const now = ctx.now();
 		await tx
 			.update(tasks)
@@ -666,6 +685,8 @@ export async function deleteTask(
 		await recordEvents(ctx, tx, actor, task.id, [
 			{ kind: "deleted", data: {} },
 		]);
+		announce(tx, taskEvent("deleted", task, project, actor, ctx));
+		await announceTaskIds(tx, ctx, actor, [task.parentId], "updated");
 	});
 }
 
@@ -693,6 +714,8 @@ export async function restoreTask(
 		await recordEvents(ctx, tx, actor, task.id, [
 			{ kind: "restored", data: {} },
 		]);
+		announce(tx, taskEvent("restored", task, project, actor, ctx));
+		await announceTaskIds(tx, ctx, actor, [task.parentId], "updated");
 		return toTaskDetail(
 			ctx,
 			actor,

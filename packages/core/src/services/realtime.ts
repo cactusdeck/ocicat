@@ -1,5 +1,7 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import { eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
+import { projects, tasks } from "../db/schema";
 import { queueLiveEvent } from "../db/tx";
 import type { Tx } from "../db/types";
 import type { ProjectRow } from "./projects";
@@ -116,4 +118,32 @@ export function announceTasks(
 	}
 	for (const task of touched)
 		announce(tx, taskEvent(op, task, project, actor, ctx));
+}
+
+/**
+ * Announces `op` for live tasks by id, in the order given, each with its own
+ * project (the tasks may belong to different ones). Deleted or unknown ids are skipped.
+ */
+export async function announceTaskIds(
+	tx: Tx,
+	ctx: Pick<Ctx, "now">,
+	actor: Actor,
+	taskIds: (string | null | undefined)[],
+	op: TaskOp,
+): Promise<void> {
+	const ids = [
+		...new Set(taskIds.filter((id): id is string => typeof id === "string")),
+	];
+	if (ids.length === 0) return;
+	const rows = await tx
+		.select({ task: tasks, project: projects })
+		.from(tasks)
+		.innerJoin(projects, eq(projects.id, tasks.projectId))
+		.where(inArray(tasks.id, ids));
+	const byId = new Map(rows.map((r) => [r.task.id, r]));
+	for (const id of ids) {
+		const row = byId.get(id);
+		if (row && row.task.deletedAt === null)
+			announce(tx, taskEvent(op, row.task, row.project, actor, ctx));
+	}
 }

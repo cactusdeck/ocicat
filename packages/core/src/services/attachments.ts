@@ -13,6 +13,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { recordEvents } from "./events";
 import { toAttachmentDTO } from "./mappers";
+import { announce, announceTaskIds, taskEvent } from "./realtime";
 import { loadTaskFor } from "./taskReads";
 
 type AttachmentRow = typeof attachments.$inferSelect;
@@ -141,7 +142,13 @@ export async function addAttachment(
 	try {
 		return await runTx(ctx, async (tx) => {
 			// The task may have been deleted or the access withdrawn meanwhile.
-			await loadTaskFor(ctx, actor, taskId, "project.write", tx);
+			const { task, project } = await loadTaskFor(
+				ctx,
+				actor,
+				taskId,
+				"project.write",
+				tx,
+			);
 			const [{ n } = { n: 0 }] = await tx
 				.select({ n: count() })
 				.from(attachments)
@@ -151,6 +158,7 @@ export async function addAttachment(
 			await recordEvents(ctx, tx, actor, taskId, [
 				{ kind: "attachment_added", data: { attachmentId: row.id, name } },
 			]);
+			announce(tx, taskEvent("updated", task, project, actor, ctx));
 			return toAttachmentDTO(row);
 		});
 	} catch (e) {
@@ -199,6 +207,7 @@ export async function deleteAttachment(
 				data: { attachmentId: found.id, name: found.name },
 			},
 		]);
+		await announceTaskIds(tx, ctx, actor, [found.taskId], "updated");
 		return found;
 	});
 	// The row is already gone; a file that cannot be removed now is only orphaned.

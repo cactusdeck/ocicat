@@ -11,6 +11,7 @@ import { taskRelations, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { recordEvents } from "./events";
+import { announceTaskIds } from "./realtime";
 import {
 	loadTaskFor,
 	resolveTask,
@@ -118,6 +119,7 @@ export async function addRelation(
 				data: { type: data.type, taskId: task.id, direction: "incoming" },
 			},
 		]);
+		await announceTaskIds(tx, ctx, actor, [task.id, other.id], "updated");
 		const { visible } = await toTaskRefs(ctx, actor, tx, [other.id]);
 		const ref = visible[0];
 		if (!ref) throw taskNotFound();
@@ -158,6 +160,13 @@ export async function removeRelation(
 		if (!allowed) throw failure ?? relationNotFound();
 		await tx.delete(taskRelations).where(eq(taskRelations.id, rel.id));
 		await recordEnds(ctx, tx, actor, rel);
+		await announceTaskIds(
+			tx,
+			ctx,
+			actor,
+			[rel.fromTaskId, rel.toTaskId],
+			"updated",
+		);
 	});
 }
 
