@@ -8,12 +8,14 @@ import {
 import { ApiError } from "../../api/client";
 import { useProject } from "../../api/projects";
 import { useT } from "../../i18n";
+import { useAnnounceHere } from "../../realtime/usePresence";
 import { colorVars } from "../../ui";
 import { PROJECT_ICON_COMPONENTS } from "../../ui/icons";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useFocusHeadingOnArrival } from "../common/useFocusHeadingOnArrival";
+import { PresenceAvatars } from "../presence/PresenceAvatars";
 import NotFound from "../shell/NotFound";
 import { useShell } from "../shell/ShellContext";
 import styles from "./ProjectLayout.module.css";
@@ -38,6 +40,7 @@ export default function ProjectLayout() {
 	const query = useProject(workspace?.id, key);
 	const project = query.data;
 	useDocumentTitle(project?.name, workspace?.name);
+	useAnnounceHere(project ? [{ projectId: project.id }] : []);
 	if (!workspace) return null;
 
 	if (query.isError) {
@@ -93,6 +96,12 @@ export default function ProjectLayout() {
 					{project.name}
 				</h1>
 				<span className={projectStyles.badgeKey}>{project.key}</span>
+				<div className={styles.presence}>
+					<PresenceAvatars
+						scope={{ projectId: project.id }}
+						projectId={project.id}
+					/>
+				</div>
 			</div>
 			<nav aria-label={t("project.tabs.label")} className={styles.tabs}>
 				<NavLink

@@ -331,7 +331,12 @@ describe("saved views: opening and unsaved changes", () => {
 			db: { tasks: TASKS, views: [saved()] },
 		});
 		await screen.findByRole("button", { name: "Alta prioridad" });
-		const status = await screen.findByRole("status");
+		// The count under the list is a status too (an `output`): this is the marker's own `span`.
+		const status = await waitFor(() => {
+			const region = document.querySelector<HTMLElement>('span[role="status"]');
+			if (!region) throw new Error("the region is not there yet");
+			return region;
+		});
 		// The view applies itself on arrival; once it has, nothing is unsaved.
 		await waitFor(() => expect(status).toBeEmptyDOMElement());
 		await user.click(

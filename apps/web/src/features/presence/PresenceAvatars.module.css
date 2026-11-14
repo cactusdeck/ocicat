@@ -1,0 +1,51 @@
+.root {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+.button {
+	display: inline-flex;
+	align-items: center;
+	padding: var(--space-1);
+	border: 0;
+	border-radius: var(--radius-2);
+	background: transparent;
+	color: var(--text-2);
+	cursor: pointer;
+}
+.button:hover {
+	background: var(--surface-2);
+}
+.button:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+/* Avatars overlap a little, each ringed in the page color so they stay apart. */
+.person {
+	display: inline-flex;
+	border-radius: 50%;
+	box-shadow: 0 0 0 2px var(--bg);
+}
+.person + .person {
+	margin-left: -6px;
+}
+.more {
+	margin-left: var(--space-2);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.item {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-sm);
+}

@@ -12,12 +12,14 @@ import {
 	useUploadAttachment,
 } from "../../api/tasks";
 import { useT } from "../../i18n";
+import { useAnnounceHere } from "../../realtime/usePresence";
 import { Button, Menu, useMenuDialog, useToast } from "../../ui";
 import { CloseIcon, MoreIcon } from "../../ui/icons";
 import { ActivitySection } from "../activity/ActivitySection";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Notice } from "../common/Notice";
 import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
+import { PresenceAvatars } from "../presence/PresenceAvatars";
 import { ProjectBadge } from "../projects/ProjectBadge";
 import { useShell } from "../shell/ShellContext";
 import { AttachmentsSection } from "./AttachmentsSection";
@@ -58,6 +60,7 @@ export function TaskDetail({
 	const restore = useRestoreTask();
 	const upload = useUploadAttachment(task.id);
 	const removeDialog = useMenuDialog();
+	useAnnounceHere([{ projectId: task.projectId }, { taskId: task.id }]);
 	const [editingDescription, setEditingDescription] = useState(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -223,6 +226,10 @@ export function TaskDetail({
 				</Link>
 				<span className={styles.ref}>{task.ref}</span>
 				<div className={styles.topActions}>
+					<PresenceAvatars
+						scope={{ taskId: task.id }}
+						projectId={task.projectId}
+					/>
 					{peek ? (
 						<Link to={`/w/${slug}/t/${task.ref}`} className={styles.openFull}>
 							{t("peek.openFull")}
