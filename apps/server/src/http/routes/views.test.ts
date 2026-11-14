@@ -77,6 +77,48 @@ describe("saved views routes", () => {
 		expect(res.body.workspaceId).toBe(ws.id);
 	});
 
+	it("an unknown workspace is 404 for listing and creating", async () => {
+		const { ana } = await bootWork();
+		const list = await ana.get<ErrorBody>("/workspaces/inventado/views");
+		const make = await ana.post<ErrorBody>(
+			"/workspaces/inventado/views",
+			body(),
+		);
+		expect(list.status).toBe(404);
+		expect(make.status).toBe(404);
+		expect(list.body.error.code).toBe("not_found");
+	});
+
+	it("an empty ?projectId= is a project that does not exist, not the workspace's views", async () => {
+		const { ana, ws } = await bootWork();
+		await ana.post(`/workspaces/${ws.id}/views`, body({ name: "Espacio" }));
+		const empty = await ana.get<ErrorBody>(
+			`/workspaces/${ws.id}/views?projectId=`,
+		);
+		const invented = await ana.get<ErrorBody>(
+			`/workspaces/${ws.id}/views?projectId=inventado`,
+		);
+		expect(empty.status).toBe(404);
+		expect(empty.body).toEqual(invented.body);
+	});
+
+	it("a foreign Origin is refused on every unsafe route", async () => {
+		const { ana, ws } = await bootWork();
+		const made = await ana.post<ViewDTO>(`/workspaces/${ws.id}/views`, body());
+		const evil = { origin: "https://evil.example" };
+		for (const [m, p, b] of [
+			["POST", `/workspaces/${ws.id}/views`, body()],
+			["PATCH", `/views/${made.body.id}`, { name: "x" }],
+			["DELETE", `/views/${made.body.id}`, undefined],
+		] as const) {
+			const res = await ana.request<ErrorBody>(m, p, b, evil);
+			expect(res.status, `${m} ${p}`).toBe(403);
+		}
+		const still = await ana.get<ViewDTO[]>(`/workspaces/${ws.id}/views`);
+		expect(still.body).toHaveLength(1);
+		expect(still.body[0]?.name).toBe("Mis tareas");
+	});
+
 	it("401 without a session on every route", async () => {
 		const { t, ana, ws } = await bootWork();
 		const made = await ana.post<ViewDTO>(`/workspaces/${ws.id}/views`, body());

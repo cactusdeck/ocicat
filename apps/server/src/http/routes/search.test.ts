@@ -175,6 +175,59 @@ describe("POST /workspaces/:ws/tasks/search", () => {
 	});
 });
 
+describe("the path and the origin rule the new routes", () => {
+	it("a workspaceId in the body never beats the path", async () => {
+		const { ana, ws, open } = await seed();
+		for (const [tail, extra] of [
+			["search", searchBody({ projectId: open.id })],
+			["counts", countBody()],
+		] as const) {
+			const plain = await ana.post<SearchTasksDTO>(
+				`/workspaces/${ws.id}/tasks/${tail}`,
+				extra,
+			);
+			const forged = await ana.post<SearchTasksDTO>(
+				`/workspaces/${ws.id}/tasks/${tail}`,
+				{ ...extra, workspaceId: "otro-espacio" },
+			);
+			expect(forged.status, tail).toBe(200);
+			expect(forged.body, tail).toEqual(plain.body);
+		}
+	});
+
+	it("an invalid body is the same 422 for an existing and an invented workspace", async () => {
+		const { ana, ws } = await seed();
+		for (const tail of ["search", "counts"]) {
+			const real = await ana.post<ErrorBody>(
+				`/workspaces/${ws.id}/tasks/${tail}`,
+				{ ...searchBody({ today: "13/11/2026" }), groupBy: "project" },
+			);
+			const invented = await ana.post<ErrorBody>(
+				`/workspaces/inventado/tasks/${tail}`,
+				{ ...searchBody({ today: "13/11/2026" }), groupBy: "project" },
+			);
+			expect(real.status, tail).toBe(422);
+			expect(invented.body, tail).toEqual(real.body);
+		}
+	});
+
+	it("a foreign Origin is refused on both routes", async () => {
+		const { ana, ws } = await seed();
+		for (const [tail, b] of [
+			["search", searchBody()],
+			["counts", countBody()],
+		] as const) {
+			const res = await ana.post<ErrorBody>(
+				`/workspaces/${ws.id}/tasks/${tail}`,
+				b,
+				{ origin: "https://evil.example" },
+			);
+			expect(res.status, tail).toBe(403);
+			expect(res.body.error.code).toBe("forbidden");
+		}
+	});
+});
+
 describe("POST /workspaces/:ws/tasks/counts", () => {
 	it("returns 200 with a TaskCountsDTO", async () => {
 		const { ana, ws, open } = await seed();
