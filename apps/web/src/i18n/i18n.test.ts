@@ -133,3 +133,22 @@ describe("when a dictionary fails to load", () => {
 		Reflect.deleteProperty(navigator, "language");
 	});
 });
+
+describe("accessible names of buttons that name their target", () => {
+	// A button whose visible text is "Move up" and whose aria-label is "Move To do up" fails WCAG 2.5.3
+	// (label in name): the visible text must appear, in order, in the label.
+	const pairs = [
+		["statuses.up", "statuses.upOf"],
+		["statuses.down", "statuses.downOf"],
+	] as const;
+
+	it.each(["es", "en"] as const)(
+		"starts with the visible text in %s",
+		(lang) => {
+			const dictionary = { es, en }[lang];
+			for (const [visible, label] of pairs) {
+				expect(dictionary[label].startsWith(dictionary[visible])).toBe(true);
+			}
+		},
+	);
+});

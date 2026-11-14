@@ -528,15 +528,19 @@ describe("comments", () => {
 			expect(calls(db, "PUT", "/comments/c1/reactions")).toHaveLength(1),
 		);
 		expect(calls(db, "PUT")[0]?.path).toBe("/comments/c1/reactions/%2B1");
-		const pressed = await screen.findByRole("button", { name: "Me gusta" });
+		const pressed = await screen.findByRole("button", { name: /^Me gusta/ });
 		expect(pressed).toHaveAttribute("aria-pressed", "true");
 		expect(pressed).toHaveTextContent("1");
+		// The visible count must be part of the accessible name (axe label-content-name-mismatch), so the name
+		// comes from the content, not from an aria-label that leaves the count out.
+		expect(pressed).not.toHaveAttribute("aria-label");
+		expect(pressed).toHaveAccessibleName(/^Me gusta\s*1$/);
 		await user.click(pressed);
 		await waitFor(() =>
 			expect(calls(db, "DELETE", "/comments/c1/reactions")).toHaveLength(1),
 		);
 		await waitFor(() =>
-			expect(screen.queryByRole("button", { name: "Me gusta" })).toBeNull(),
+			expect(screen.queryByRole("button", { name: /^Me gusta/ })).toBeNull(),
 		);
 		// The reaction's button is gone: the focus went to the add button, not to the page body.
 		expect(
@@ -553,7 +557,7 @@ describe("comments", () => {
 				}),
 			],
 		});
-		const heart = await screen.findByRole("button", { name: "Corazón" });
+		const heart = await screen.findByRole("button", { name: /^Corazón/ });
 		expect(heart).toHaveAttribute("aria-pressed", "false");
 		expect(heart).toHaveTextContent("1");
 		await user.click(heart);
@@ -571,7 +575,7 @@ describe("comments", () => {
 				}),
 			],
 		});
-		const heart = await screen.findByRole("button", { name: "Corazón" });
+		const heart = await screen.findByRole("button", { name: /^Corazón/ });
 		expect(heart).toHaveAccessibleDescription(
 			/Reaccionaron: Beto Ruiz, Ana Pérez/,
 		);
@@ -594,7 +598,7 @@ describe("comments", () => {
 				},
 			},
 		});
-		const heart = await screen.findByRole("button", { name: "Corazón" });
+		const heart = await screen.findByRole("button", { name: /^Corazón/ });
 		await user.click(heart);
 		expect(await screen.findByText("Falló")).toBeInTheDocument();
 		expect(heart).toHaveAttribute("aria-pressed", "false");
@@ -750,6 +754,6 @@ describe("who can write", () => {
 		const activity = await section();
 		expect(activity.queryByRole("button", { name: "Editar" })).toBeNull();
 		expect(activity.queryByRole("button", { name: "Eliminar" })).toBeNull();
-		expect(activity.getByRole("button", { name: "Corazón" })).toBeDisabled();
+		expect(activity.getByRole("button", { name: /^Corazón/ })).toBeDisabled();
 	});
 });

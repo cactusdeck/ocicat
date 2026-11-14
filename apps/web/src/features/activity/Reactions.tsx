@@ -67,7 +67,6 @@ export function Reactions({
 						type="button"
 						className={styles.reaction}
 						aria-pressed={pressed}
-						aria-label={t(nameKey(r.reaction))}
 						aria-describedby={`${countId} ${countId}-by`}
 						aria-disabled={busy || undefined}
 						disabled={locked}
@@ -81,10 +80,17 @@ export function Reactions({
 						}}
 					>
 						<span aria-hidden="true">{REACTION_EMOJI[r.reaction]}</span>
+						{/* The name comes from the content, so it includes the visible count (WCAG 2.5.3). */}
+						<span className={styles.srOnly}>{t(nameKey(r.reaction))} </span>
 						<span id={countId} className={styles.reactionCount}>
 							{r.userIds.length}
 						</span>
-						<span id={`${countId}-by`} className={styles.srOnly}>
+						{/* Hidden from the name (it is the description), still readable as one. */}
+						<span
+							id={`${countId}-by`}
+							className={styles.srOnly}
+							aria-hidden="true"
+						>
 							{t("activity.reaction.by", { names })}
 						</span>
 					</button>
