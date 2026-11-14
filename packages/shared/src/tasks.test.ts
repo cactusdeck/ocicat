@@ -65,6 +65,14 @@ describe("other task inputs", () => {
 	it("move", () => {
 		expect(MoveTaskInput.safeParse({ afterTaskId: null }).success).toBe(true);
 		expect(MoveTaskInput.safeParse({}).success).toBe(false);
+		expect(MoveTaskInput.safeParse({ atEnd: true }).success).toBe(true);
+		expect(
+			MoveTaskInput.safeParse({ atEnd: true, afterTaskId: null }).success,
+		).toBe(true);
+		expect(
+			MoveTaskInput.safeParse({ atEnd: true, afterTaskId: "t1" }).success,
+		).toBe(false);
+		expect(MoveTaskInput.safeParse({ atEnd: false }).success).toBe(false);
 	});
 	it("list query limit", () => {
 		expect(

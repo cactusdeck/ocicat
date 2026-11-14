@@ -613,6 +613,45 @@ describe("moveTask and ordering", () => {
 		expect(back.completedAt).toBeNull();
 	});
 
+	it("moves to the end of a column, with its event, and is a no-op when already last", async () => {
+		const { ctx, ana, mk, ids, status } = await column();
+		const a = await mk("A");
+		await mk("B");
+		const x = await mk("X", "En curso");
+		await mk("Y", "En curso");
+		await moveTask(ctx, as(ana.id), a.id, { atEnd: true });
+		expect(await ids("Por hacer")).toEqual(["B", "A"]);
+		await moveTask(ctx, as(ana.id), x.id, {
+			statusId: status("Por hacer").id,
+			atEnd: true,
+		});
+		expect(await ids("Por hacer")).toEqual(["B", "A", "X"]);
+		expect(await ids("En curso")).toEqual(["Y"]);
+		expect((await eventsOf(ctx, x.id)).map((e) => e.kind)).toEqual(["status"]);
+		const before = await getTaskById(ctx, as(ana.id), x.id);
+		await moveTask(ctx, as(ana.id), x.id, { atEnd: true });
+		expect(await ids("Por hacer")).toEqual(["B", "A", "X"]);
+		expect((await getTaskById(ctx, as(ana.id), x.id)).updatedAt).toBe(
+			before.updatedAt,
+		);
+		// An empty column too.
+		await moveTask(ctx, as(ana.id), a.id, {
+			statusId: status("Hecho").id,
+			atEnd: true,
+		});
+		expect(await ids("Hecho")).toEqual(["A"]);
+	});
+
+	it("rejects atEnd together with a reference", async () => {
+		const { ctx, ana, mk } = await column();
+		const a = await mk("A");
+		const b = await mk("B");
+		const e = await rejection(
+			moveTask(ctx, as(ana.id), a.id, { atEnd: true, afterTaskId: b.id }),
+		);
+		expect(e?.code).toBe("validation");
+	});
+
 	it("rejects a reference from another column or a missing one", async () => {
 		const { ctx, ana, mk, status } = await column();
 		const a = await mk("A");

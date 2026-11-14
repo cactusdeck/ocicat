@@ -2,6 +2,7 @@ import type {
 	RelationDTO,
 	TaskDetailDTO,
 	TaskPageDTO,
+	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../../testing/work";
@@ -50,6 +51,29 @@ describe("task routes", () => {
 		expect(del.status).toBe(204);
 		const after = await ana.get<TaskDetailDTO>(`/tasks/${a.body.id}`);
 		expect(after.body.relations).toHaveLength(0);
+	});
+
+	it("moves to the end of a column with atEnd and rejects atEnd with a reference", async () => {
+		const { ana, open } = await bootWork();
+		const ids: string[] = [];
+		for (const title of ["uno", "dos", "tres"]) {
+			const r = await ana.post<TaskDetailDTO>("/tasks", {
+				projectId: open.id,
+				title,
+			});
+			ids.push(r.body.id);
+		}
+		const moved = await ana.post<TaskSummaryDTO>(`/tasks/${ids[0]}/move`, {
+			atEnd: true,
+		});
+		expect(moved.status).toBe(200);
+		const page = await ana.get<TaskPageDTO>(`/projects/${open.id}/tasks`);
+		expect(page.body.items.map((t) => t.title)).toEqual(["dos", "tres", "uno"]);
+		const bad = await ana.post<ErrorBody>(`/tasks/${ids[0]}/move`, {
+			atEnd: true,
+			afterTaskId: ids[1],
+		});
+		expect(bad.status).toBe(422);
 	});
 
 	it("an unknown task id is 404", async () => {

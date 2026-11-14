@@ -89,11 +89,30 @@ export const UpdateTaskInput = z
 	});
 export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 
-export const MoveTaskInput = z.object({
-	statusId: z.string().optional(),
-	/** null = top of the column. */
-	afterTaskId: z.string().nullable(),
-});
+export const MoveTaskInput = z
+	.object({
+		statusId: z.string().optional(),
+		/** null = top of the column; required unless `atEnd` is set. */
+		afterTaskId: z.string().nullable().optional(),
+		/** The bottom of the column, even when the caller has not loaded all of it. */
+		atEnd: z.literal(true).optional(),
+	})
+	.superRefine((v, ctx) => {
+		if (v.atEnd) {
+			if (v.afterTaskId != null)
+				ctx.addIssue({
+					code: "custom",
+					path: ["afterTaskId"],
+					message: "Not allowed together with atEnd",
+				});
+		} else if (v.afterTaskId === undefined) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["afterTaskId"],
+				message: "Required unless atEnd is set",
+			});
+		}
+	});
 export type MoveTaskInput = z.infer<typeof MoveTaskInput>;
 
 export const ListTasksQuery = z.object({

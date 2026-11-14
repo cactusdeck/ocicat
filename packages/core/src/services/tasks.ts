@@ -13,7 +13,7 @@ import {
 	type UpdateTaskInput,
 	UpdateTaskInput as UpdateTaskInputSchema,
 } from "@cactusdeck/pulso-shared";
-import { and, asc, desc, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import {
@@ -568,7 +568,21 @@ export async function moveTask(
 		const target = list.find((s) => s.id === targetId);
 		if (!target) throw invalidStatus(list);
 		if (data.afterTaskId === task.id) return summary(task);
-		if (target.id === task.statusId) {
+		if (data.atEnd && target.id === task.statusId) {
+			const [after] = await tx
+				.select({ id: tasks.id })
+				.from(tasks)
+				.where(
+					and(
+						eq(tasks.projectId, project.id),
+						eq(tasks.statusId, target.id),
+						isNull(tasks.deletedAt),
+						gt(tasks.rank, task.rank),
+					),
+				)
+				.limit(1);
+			if (!after) return summary(task);
+		} else if (target.id === task.statusId && !data.atEnd) {
 			// Already there: the live task right before it in the column is the
 			// requested reference (or there is none and it goes to the top).
 			const [before] = await tx
@@ -584,15 +598,18 @@ export async function moveTask(
 				)
 				.orderBy(desc(tasks.rank))
 				.limit(1);
-			if ((before?.id ?? null) === data.afterTaskId) return summary(task);
+			if ((before?.id ?? null) === (data.afterTaskId ?? null))
+				return summary(task);
 		}
-		const rank = await rankAfter(
-			tx,
-			project.id,
-			target.id,
-			data.afterTaskId,
-			task.id,
-		);
+		const rank = data.atEnd
+			? await rankAtEnd(tx, project.id)
+			: await rankAfter(
+					tx,
+					project.id,
+					target.id,
+					data.afterTaskId ?? null,
+					task.id,
+				);
 		const statusChanged = target.id !== task.statusId;
 		const now = ctx.now();
 		const changes: Partial<typeof tasks.$inferInsert> = { rank };

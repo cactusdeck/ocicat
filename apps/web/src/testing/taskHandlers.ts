@@ -327,7 +327,16 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			);
 			if ("reply" in found) return found.reply;
 			const { task, project } = found;
-			if (b.afterTaskId !== null && typeof b.afterTaskId !== "string")
+			const atEnd = b.atEnd === true;
+			if (b.atEnd !== undefined && !atEnd)
+				return err(422, "validation", "Valor no válido en «atEnd»", {
+					field: "atEnd",
+				});
+			if (atEnd && b.afterTaskId != null)
+				return err(422, "validation", "Valor no válido en «afterTaskId»", {
+					field: "afterTaskId",
+				});
+			if (!atEnd && b.afterTaskId !== null && typeof b.afterTaskId !== "string")
 				return err(422, "validation", "Falta la tarea de referencia", {
 					field: "afterTaskId",
 				});
@@ -346,7 +355,9 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				.filter((x) => x.projectId === project.id && x.id !== task.id)
 				.sort((a, c) => (a.rank < c.rank ? -1 : a.rank > c.rank ? 1 : 0));
 			let at: number;
-			if (b.afterTaskId === null) {
+			if (atEnd) {
+				at = others.length;
+			} else if (b.afterTaskId === null) {
 				const top = others.findIndex((x) => x.statusId === target.id);
 				at = top === -1 ? others.length : top;
 			} else {
