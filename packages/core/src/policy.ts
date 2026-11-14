@@ -80,8 +80,11 @@ function tokenAllows(
 		return (
 			token.projectIds === null || token.projectIds.includes(resource.projectId)
 		);
-	// A token tied to some projects could not see a project it creates.
-	if (action === "project.create") return token.projectIds === null;
+	// A token tied to some projects could not see a project it creates, and
+	// labels belong to the whole workspace (a label removed or renamed there
+	// changes tasks of projects outside the list).
+	if (action === "project.create" || action === "label.manage")
+		return token.projectIds === null;
 	return true;
 }
 
@@ -420,3 +423,27 @@ export async function assertCan(
 
 const notFound = () =>
 	new PulsoError("not_found", "No encontramos ese espacio de trabajo");
+
+const FORBIDDEN = () =>
+	new PulsoError("forbidden", "No tienes permiso para hacer esto");
+
+/**
+ * For writes made on the person's behalf that are not guarded by a write
+ * action in `can` (their own saved views, inbox marks): a token needs scope
+ * `write`, and `workspaceWide` things also need a token without project list.
+ * A cookie session passes.
+ */
+export function assertTokenMayWrite(
+	actor: Actor,
+	opts: { workspaceWide?: boolean } = {},
+): void {
+	const token = tokenOf(actor);
+	if (!token) return;
+	if (token.scope !== "write") throw FORBIDDEN();
+	if (opts.workspaceWide && token.projectIds !== null) throw FORBIDDEN();
+}
+
+/** For account-level services (profile, password, session, joining): never with a token. */
+export function assertNoToken(actor: Actor | null): void {
+	if (actor && tokenOf(actor)) throw FORBIDDEN();
+}

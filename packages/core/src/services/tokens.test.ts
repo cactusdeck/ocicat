@@ -52,7 +52,12 @@ async function setup() {
 		userId: bob.id,
 		role: "member",
 	});
-	const web = (userId: string): Actor => ({ kind: "user", userId, via: "web" });
+	const web = (userId: string): Actor => ({
+		kind: "user",
+		userId,
+		via: "web",
+		sessionId: "sess",
+	});
 	const pul = (await seedProject(ctx, { workspaceId: ws.id, key: "PUL" }))
 		.project;
 	const web2 = (await seedProject(ctx, { workspaceId: ws.id, key: "WEB" }))

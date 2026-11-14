@@ -44,7 +44,12 @@ export function requireSession(
 	actor: Actor | null,
 ): Extract<Actor, { kind: "user" }> {
 	if (!actor) throw unauthenticated();
-	if (actor.kind !== "user" || actor.token || actor.via !== "web")
+	if (
+		actor.kind !== "user" ||
+		actor.token ||
+		actor.via !== "web" ||
+		!actor.sessionId
+	)
 		throw new PulsoError(
 			"forbidden",
 			"Los tokens solo se gestionan desde una sesión del navegador",

@@ -13,7 +13,12 @@ import type { Actor, Ctx } from "../ctx";
 import { views } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import { assertCan, can, projectNotFound } from "../policy";
+import {
+	assertCan,
+	assertTokenMayWrite,
+	can,
+	projectNotFound,
+} from "../policy";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import { announce, groupEvent } from "./realtime";
 import { requireUser } from "./users";
@@ -274,6 +279,7 @@ export async function createView(
 		const user = await requireUser(tx, actor);
 		const ws = await resolveWorkspace(tx, data.workspaceId);
 		const project = await loadScope(ctx, actor, tx, ws.id, data.projectId);
+		assertTokenMayWrite(actor, { workspaceWide: data.projectId === null });
 		if (data.shared && !(await canShare(ctx, actor, tx, ws.id, project)))
 			throw forbidden();
 		if (project?.archivedAt != null) throw archived();
@@ -306,6 +312,7 @@ export async function updateView(
 	const data = parseInput(UpdateViewInputSchema, patch);
 	return runTx(ctx, async (tx) => {
 		const { row, project, isOwner } = await loadViewFor(ctx, actor, id, tx);
+		assertTokenMayWrite(actor, { workspaceWide: row.projectId === null });
 		const manage = await canManageShared(
 			ctx,
 			actor,
@@ -356,6 +363,7 @@ export async function deleteView(
 ): Promise<void> {
 	await runTx(ctx, async (tx) => {
 		const { row, project, isOwner } = await loadViewFor(ctx, actor, id, tx);
+		assertTokenMayWrite(actor, { workspaceWide: row.projectId === null });
 		if (
 			row.shared &&
 			!isOwner &&

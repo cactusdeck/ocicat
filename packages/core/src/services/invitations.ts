@@ -24,7 +24,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import { assertCan, can } from "../policy";
+import { assertCan, assertNoToken, can } from "../policy";
 import { createSession } from "./auth";
 import { textToHtml } from "./mail";
 import {
@@ -484,6 +484,7 @@ export async function acceptInvitation(
 	token: string,
 	input: AcceptInvitationInput,
 ): Promise<{ user: UserDTO; workspace: WorkspaceDTO; sessionToken?: string }> {
+	assertNoToken(actor);
 	const data = parseInput(AcceptInvitationInputSchema, input);
 	const tokenHash = await ctx.sha256(token);
 	// Cheap read first: don't spend a password hash on a dead token.

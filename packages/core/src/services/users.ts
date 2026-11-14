@@ -10,6 +10,7 @@ import type { Actor, Ctx } from "../ctx";
 import { users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
+import { assertNoToken } from "../policy";
 import { revokeUserSessions } from "./auth";
 import { toMeUserDTO } from "./mappers";
 import { announce, groupEvent, workspaceIdsOfUser } from "./realtime";
@@ -30,6 +31,7 @@ export async function updateProfile(
 	actor: Actor,
 	input: UpdateProfileInput,
 ): Promise<MeUserDTO> {
+	assertNoToken(actor);
 	const patch = parseInput(UpdateProfileInput, input);
 	const current = await requireUser(ctx.db, actor);
 	const changes = Object.fromEntries(
@@ -56,6 +58,7 @@ export async function changePassword(
 	actor: Actor,
 	input: ChangePasswordInput,
 ): Promise<void> {
+	assertNoToken(actor);
 	const { currentPassword, newPassword } = parseInput(
 		ChangePasswordInput,
 		input,

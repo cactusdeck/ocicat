@@ -30,7 +30,13 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import { type AccessMemo, assertCan, can, createAccessMemo } from "../policy";
+import {
+	type AccessMemo,
+	assertCan,
+	assertTokenMayWrite,
+	can,
+	createAccessMemo,
+} from "../policy";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { newOrderedId } from "./events";
 import { toProjectBriefDTO } from "./mappers";
@@ -515,6 +521,14 @@ export async function markNotifications(
 	const data = parseMarkInput(input);
 	return runTx(ctx, async (tx) => {
 		const { ws, me } = await loadScope(ctx, actor, workspace, tx);
+		assertTokenMayWrite(actor);
+		// A token marks only the notices of the projects it can read.
+		const tokenReadable =
+			actor.kind === "user" && actor.token
+				? await readableProjectIds(ctx, actor, ws.id, tx)
+				: null;
+		if (tokenReadable !== null && tokenReadable.length === 0)
+			return { unread: 0 };
 		await tx
 			.update(notifications)
 			.set({ readAt: ctx.now() })
@@ -524,6 +538,15 @@ export async function markNotifications(
 					eq(notifications.workspaceId, ws.id),
 					isNull(notifications.readAt),
 					"ids" in data ? inArray(notifications.id, data.ids) : undefined,
+					tokenReadable === null
+						? undefined
+						: inArray(
+								notifications.taskId,
+								tx
+									.select({ id: tasks.id })
+									.from(tasks)
+									.where(inArray(tasks.projectId, tokenReadable)),
+							),
 				),
 			);
 		// The live count goes to the person's own screens: all they can read.

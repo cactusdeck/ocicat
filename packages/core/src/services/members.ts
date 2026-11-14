@@ -16,7 +16,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import { assertCan } from "../policy";
+import { assertCan, assertNoToken } from "../policy";
 import { revokeUserSessions } from "./auth";
 import { toMemberDTO } from "./mappers";
 import {
@@ -251,6 +251,12 @@ export async function leaveWorkspace(
 	actor: Actor,
 	wsRef: string,
 ): Promise<void> {
+	// Leaving is the person's own decision: a token never does it, whatever its scope.
+	if (actor.kind === "user" && actor.token) {
+		const ws = await resolveWorkspace(ctx.db, wsRef);
+		if (ws.id !== actor.token.workspaceId) throw workspaceNotFound();
+		assertNoToken(actor);
+	}
 	await runTx(ctx, async (tx) => {
 		const user = await requireUser(tx, actor);
 		const ws = await resolveWorkspace(tx, wsRef);

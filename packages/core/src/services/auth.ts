@@ -13,6 +13,7 @@ import type { Actor, Ctx } from "../ctx";
 import { memberships, sessions, users, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
+import { assertNoToken } from "../policy";
 import { toMeUserDTO, toUserDTO, toWorkspaceDTO } from "./mappers";
 import { parseInput } from "./validate";
 
@@ -176,6 +177,7 @@ export async function sessionValid(
 }
 
 export async function logout(ctx: Ctx, actor: Actor): Promise<void> {
+	assertNoToken(actor);
 	if (actor.kind !== "user" || !actor.sessionId) return;
 	const sessionId = actor.sessionId;
 	await runTx(ctx, (tx) =>

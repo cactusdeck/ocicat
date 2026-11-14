@@ -17,7 +17,7 @@ import {
 	seedUser,
 	seedWorkspace,
 } from "../testing/fixtures";
-import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import { rejection, setupTasks } from "../testing/taskFixtures";
 import {
 	createAgent,
 	createAgentToken,
@@ -29,6 +29,14 @@ import {
 	updateAgent,
 } from "./agents";
 import { authenticateToken, createToken } from "./tokens";
+
+/** A browser session (agents and tokens are managed only from one). */
+const as = (userId: string): Actor => ({
+	kind: "user",
+	userId,
+	via: "web",
+	sessionId: "sess",
+});
 
 async function setup() {
 	const s = await setupTasks();
