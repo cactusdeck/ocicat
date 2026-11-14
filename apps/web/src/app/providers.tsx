@@ -7,7 +7,11 @@ import {
 import { type ReactNode, useState } from "react";
 import { ApiError } from "../api/client";
 import { queryKeys, shouldRetry } from "../api/queries";
+import { isPolling } from "../realtime/status";
 import { ToastProvider } from "../ui";
+
+/** How often queries on screen ask again while the live connection is down. */
+export const POLL_MS = 30_000;
 
 /**
  * A 401 on anything that needs a session means it ended: refetching `me` makes the route guard
@@ -32,7 +36,13 @@ export function createQueryClient() {
 			onError: (error, _v, _c, mutation) => sessionEnded(error, mutation.meta),
 		}),
 		defaultOptions: {
-			queries: { retry: shouldRetry, staleTime: 30_000 },
+			queries: {
+				retry: shouldRetry,
+				staleTime: 30_000,
+				// With the live connection nothing is polled (events say what changed); without it
+				// every query on screen asks again every 30 s, as well as when the focus returns.
+				refetchInterval: () => (isPolling() ? POLL_MS : false),
+			},
 		},
 	});
 	return client;

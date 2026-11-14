@@ -10,6 +10,8 @@ import {
 import { useWorkspace } from "../../api/admin";
 import { useMe } from "../../api/queries";
 import { useT } from "../../i18n";
+import { ConnectionNotice } from "../../realtime/ConnectionNotice";
+import { RealtimeProvider } from "../../realtime/RealtimeProvider";
 import {
 	readLastWorkspace,
 	writeLastWorkspace,
@@ -150,112 +152,117 @@ export default function Shell() {
 
 	return (
 		<ShellContext.Provider value={value}>
-			<PaletteHost>
-				<div className={styles.shell} data-open={open || undefined}>
-					<a href="#main" className={styles.skip}>
-						{t("shell.skip")}
-					</a>
-					<header className={styles.topbar}>
-						<Button
-							ref={menuButton}
-							variant="ghost"
-							aria-label={t("shell.menu")}
-							aria-expanded={open}
-							aria-controls="sidebar"
-							onClick={() => (open ? closeDrawer() : setOpen(true))}
-						>
-							<MenuIcon size={18} />
-						</Button>
-						<Wordmark size={18} />
-					</header>
-					<div
-						className={styles.backdrop}
-						aria-hidden="true"
-						onClick={closeDrawer}
-					/>
-					<aside id="sidebar" ref={sidebar} className={styles.sidebar}>
-						<div className={styles.brand}>
-							<Wordmark size={18} />
-						</div>
-						<WorkspaceSwitcher />
-						<nav aria-label={t("shell.nav.label")} className={styles.nav}>
-							{base ? (
-								<NavLink
-									to={base}
-									end
-									className={styles.link}
-									title={t("shell.nav.home")}
-								>
-									<HomeIcon />
-									<span className={styles.label}>{t("shell.nav.home")}</span>
-								</NavLink>
-							) : null}
-							{base ? (
-								<>
-									<NavLink
-										to={`${base}/my`}
-										className={styles.link}
-										title={t("shell.nav.myTasks")}
-									>
-										<CheckCircleIcon />
-										<span className={styles.label}>
-											{t("shell.nav.myTasks")}
-										</span>
-									</NavLink>
-									<NavLink
-										to={`${base}/tasks`}
-										className={styles.link}
-										title={t("shell.nav.allTasks")}
-									>
-										<BoxIcon />
-										<span className={styles.label}>
-											{t("shell.nav.allTasks")}
-										</span>
-									</NavLink>
-								</>
-							) : null}
-							<Link
-								to={settingsHome}
-								className={styles.link}
-								title={t("shell.nav.settings")}
-								aria-current={onSettings ? "page" : undefined}
+			<RealtimeProvider workspaceId={value.workspace?.id}>
+				<PaletteHost>
+					<div className={styles.shell} data-open={open || undefined}>
+						<a href="#main" className={styles.skip}>
+							{t("shell.skip")}
+						</a>
+						<header className={styles.topbar}>
+							<Button
+								ref={menuButton}
+								variant="ghost"
+								aria-label={t("shell.menu")}
+								aria-expanded={open}
+								aria-controls="sidebar"
+								onClick={() => (open ? closeDrawer() : setOpen(true))}
 							>
-								<SettingsIcon />
-								<span className={styles.label}>{t("shell.nav.settings")}</span>
-							</Link>
-							{value.me.user.isInstanceAdmin ? (
-								<NavLink
-									to="/admin/people"
-									className={styles.link}
-									title={t("shell.nav.admin")}
-								>
-									<UsersIcon />
-									<span className={styles.label}>{t("shell.nav.admin")}</span>
-								</NavLink>
-							) : null}
-						</nav>
-						<ProjectNav />
-						<div className={styles.spacer} />
-						<UserMenu />
-					</aside>
-					<main id="main" className={styles.main} tabIndex={-1}>
-						{missing ? (
-							<NotFound />
-						) : checkingOutsider ? (
-							<MainLoading />
-						) : (
-							<>
-								{asInstanceAdmin && value.workspace ? (
-									<AsAdminBanner slug={value.workspace.slug} />
+								<MenuIcon size={18} />
+							</Button>
+							<Wordmark size={18} />
+						</header>
+						<div
+							className={styles.backdrop}
+							aria-hidden="true"
+							onClick={closeDrawer}
+						/>
+						<aside id="sidebar" ref={sidebar} className={styles.sidebar}>
+							<div className={styles.brand}>
+								<Wordmark size={18} />
+							</div>
+							<WorkspaceSwitcher />
+							<nav aria-label={t("shell.nav.label")} className={styles.nav}>
+								{base ? (
+									<NavLink
+										to={base}
+										end
+										className={styles.link}
+										title={t("shell.nav.home")}
+									>
+										<HomeIcon />
+										<span className={styles.label}>{t("shell.nav.home")}</span>
+									</NavLink>
 								) : null}
-								<Suspense fallback={<MainLoading />}>
-									<Outlet />
-								</Suspense>
-							</>
-						)}
-					</main>
-				</div>
-			</PaletteHost>
+								{base ? (
+									<>
+										<NavLink
+											to={`${base}/my`}
+											className={styles.link}
+											title={t("shell.nav.myTasks")}
+										>
+											<CheckCircleIcon />
+											<span className={styles.label}>
+												{t("shell.nav.myTasks")}
+											</span>
+										</NavLink>
+										<NavLink
+											to={`${base}/tasks`}
+											className={styles.link}
+											title={t("shell.nav.allTasks")}
+										>
+											<BoxIcon />
+											<span className={styles.label}>
+												{t("shell.nav.allTasks")}
+											</span>
+										</NavLink>
+									</>
+								) : null}
+								<Link
+									to={settingsHome}
+									className={styles.link}
+									title={t("shell.nav.settings")}
+									aria-current={onSettings ? "page" : undefined}
+								>
+									<SettingsIcon />
+									<span className={styles.label}>
+										{t("shell.nav.settings")}
+									</span>
+								</Link>
+								{value.me.user.isInstanceAdmin ? (
+									<NavLink
+										to="/admin/people"
+										className={styles.link}
+										title={t("shell.nav.admin")}
+									>
+										<UsersIcon />
+										<span className={styles.label}>{t("shell.nav.admin")}</span>
+									</NavLink>
+								) : null}
+							</nav>
+							<ProjectNav />
+							<div className={styles.spacer} />
+							<UserMenu />
+						</aside>
+						<main id="main" className={styles.main} tabIndex={-1}>
+							<ConnectionNotice />
+							{missing ? (
+								<NotFound />
+							) : checkingOutsider ? (
+								<MainLoading />
+							) : (
+								<>
+									{asInstanceAdmin && value.workspace ? (
+										<AsAdminBanner slug={value.workspace.slug} />
+									) : null}
+									<Suspense fallback={<MainLoading />}>
+										<Outlet />
+									</Suspense>
+								</>
+							)}
+						</main>
+					</div>
+				</PaletteHost>
+			</RealtimeProvider>
 		</ShellContext.Provider>
 	);
 }

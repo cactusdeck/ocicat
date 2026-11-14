@@ -873,6 +873,8 @@ const es = {
 	"newTask.pick.none": "No hay proyectos en los que puedas crear tareas.",
 	"palette.group.reference": "Ir a la tarea",
 	"palette.count": "Resultados: {count}",
+	"realtime.offline": "Sin conexión en vivo",
+	"realtime.retry": "Reintentar",
 } as const;
 
 export type MessageKey = keyof typeof es;

@@ -871,6 +871,8 @@ const en: Record<keyof typeof es, string> = {
 	"newTask.pick.none": "There are no projects where you can create tasks.",
 	"palette.group.reference": "Go to the task",
 	"palette.count": "Results: {count}",
+	"realtime.offline": "No live connection",
+	"realtime.retry": "Retry",
 };
 
 export default en;

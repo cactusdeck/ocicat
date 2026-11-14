@@ -1,6 +1,8 @@
+import "./maxListeners";
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
+import { defaultRealtime } from "../testing/realtimeHandlers";
 import { server } from "../testing/server";
 import { installIntersectionObserverStub } from "./intersection";
 
@@ -14,6 +16,7 @@ afterAll(() => server.close());
 afterEach(() => {
 	cleanup();
 	server.resetHandlers();
+	defaultRealtime.mute(false);
 	try {
 		localStorage.clear();
 	} catch {

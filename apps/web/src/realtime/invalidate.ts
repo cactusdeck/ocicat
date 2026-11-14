@@ -1,0 +1,145 @@
+import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { QueryClient } from "@tanstack/react-query";
+import { labelKeys } from "../api/labels";
+import { projectKeys } from "../api/projects";
+import { queryKeys } from "../api/queries";
+import { invalidateTaskSearch } from "../api/search";
+import { invalidateTaskDetails, taskKeys } from "../api/tasks";
+import { viewKeys } from "../api/views";
+
+/** Everything the inbox caches (the list, the unread number); the page that shows it adds its own keys below. */
+export const inboxKeys = {
+	all: (ws: string) => ["workspaces", ws, "inbox"] as const,
+};
+
+/**
+ * An event never carries content: it says what changed and the page asks the API again, which
+ * checks permissions. Only queries on screen refetch; the rest are marked stale.
+ *
+ * | event                         | stale after it                                                          |
+ * | ----------------------------- | ----------------------------------------------------------------------- |
+ * | task (any op)                 | searches and counts of its project and of the workspace, the task by id |
+ * |                               | (with its activity) and by reference, the status totals of the projects |
+ * | comments                      | the task by id (with its activity) and by reference                     |
+ * | project created               | project lists (sidebar)                                                 |
+ * | project updated / statuses    | project lists and details, searches, every task detail                  |
+ * | project archived / unarchived | project lists and details, searches of the project                      |
+ * | project access                | the above, plus who can see it (access, people)                         |
+ * | labels                        | labels, every search and count, every task detail (a big delete is one  |
+ * |                               | workspace-level event)                                                  |
+ * | views                         | saved views of the workspace                                            |
+ * | members                       | members, teams, invitations, `me`, people of every project, projects    |
+ * | notification                  | the inbox of the workspace                                              |
+ * | presence                      | nothing (listeners of `useRealtimeEvents` handle it)                    |
+ */
+export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
+	const stale = (queryKey: readonly unknown[]) =>
+		void qc.invalidateQueries({ queryKey });
+	switch (event.type) {
+		case "task": {
+			const ws = event.workspaceId;
+			// Lists of the workspace always go; those of other projects stay.
+			void invalidateTaskSearch(qc, event.projectId);
+			stale(taskKeys.detail(event.taskId));
+			stale(taskKeys.byRef(ws, event.ref));
+			stale([...projectKeys.all(ws), "detail"]);
+			return;
+		}
+		case "comments":
+			stale(taskKeys.detail(event.taskId));
+			stale(taskKeys.byRef(event.workspaceId, event.ref));
+			return;
+		case "project": {
+			const ws = event.workspaceId;
+			stale(projectKeys.all(ws));
+			if (event.op === "created") return;
+			void invalidateTaskSearch(qc, event.projectId);
+			if (event.op === "archived" || event.op === "unarchived") return;
+			void invalidateTaskDetails(qc);
+			if (event.op === "access") {
+				stale(projectKeys.access(event.projectId));
+				stale(projectKeys.people(event.projectId));
+			}
+			return;
+		}
+		case "labels":
+			stale(labelKeys.all(event.workspaceId));
+			void invalidateTaskSearch(qc);
+			void invalidateTaskDetails(qc);
+			return;
+		case "views":
+			stale(viewKeys.all(event.workspaceId));
+			return;
+		case "members": {
+			const ws = event.workspaceId;
+			stale(queryKeys.members(ws));
+			stale(queryKeys.teams(ws));
+			stale(queryKeys.invitations(ws));
+			stale(queryKeys.me);
+			stale(projectKeys.all(ws));
+			void qc.invalidateQueries({
+				queryKey: ["projects"],
+				predicate: (q) => q.queryKey[2] === "people",
+			});
+			return;
+		}
+		case "notification":
+			stale(inboxKeys.all(event.workspaceId));
+			return;
+		case "presence":
+			return;
+	}
+}
+
+/** Events of the same thing in a short time are one refresh: the first starts the wait, the rest ride on it. */
+export function eventKey(event: LiveEvent): string | null {
+	switch (event.type) {
+		case "task":
+		case "comments":
+			return `${event.type}:${event.taskId}`;
+		case "project":
+			return `project:${event.projectId}:${event.op}`;
+		case "labels":
+		case "views":
+		case "members":
+			return `${event.type}:${event.projectId ?? ""}`;
+		case "notification":
+			return "notification";
+		case "presence":
+			return null;
+	}
+}
+
+export const BATCH_MS = 150;
+
+export function createBatcher(
+	qc: QueryClient,
+	opts: {
+		ms?: number;
+		setTimer?: (fn: () => void, ms: number) => unknown;
+		clearTimer?: (handle: unknown) => void;
+	} = {},
+) {
+	const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+	const clearTimer =
+		opts.clearTimer ??
+		((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+	const pending = new Map<string, unknown>();
+	return {
+		push(event: LiveEvent) {
+			const key = eventKey(event);
+			if (key === null || pending.has(key)) return;
+			pending.set(
+				key,
+				setTimer(() => {
+					pending.delete(key);
+					invalidateFor(qc, event);
+				}, opts.ms ?? BATCH_MS),
+			);
+		},
+		cancel() {
+			for (const h of pending.values()) clearTimer(h);
+			pending.clear();
+		},
+	};
+}
