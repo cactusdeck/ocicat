@@ -38,6 +38,7 @@ import {
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
+import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
 import { searchHandlers } from "./searchHandlers";
 import { type FakeRelation, taskHandlers } from "./taskHandlers";
 import { type FakeView, viewHandlers } from "./viewHandlers";
@@ -74,6 +75,8 @@ export interface FakeDb {
 	relations: FakeRelation[];
 	/** Saved views of every workspace, as stored. */
 	views: FakeView[];
+	/** Inbox notices of every person, as stored (the routes show the signed-in person's own). */
+	notices: FakeNotice[];
 	attachments: AttachmentDTO[];
 	/** Comments of every task (reactions inside), in any order. */
 	comments: CommentDTO[];
@@ -154,6 +157,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		deletedTasks: [],
 		relations: [],
 		views: [],
+		notices: [],
 		attachments: [],
 		comments: [],
 		events: [],
@@ -324,6 +328,7 @@ export function handlersFor(db: FakeDb) {
 		...searchHandlers(db, taskHelpers),
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
+		...notificationHandlers(db, { ...taskHelpers, canReadAs }),
 		...adminHandlers(db, {
 			err,
 			rec,

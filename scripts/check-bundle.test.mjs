@@ -12,7 +12,7 @@ const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 function makeDist(
 	chunks,
 	{
-		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette";',
+		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page";',
 	} = {},
 ) {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
@@ -107,6 +107,33 @@ test("fails when the palette marker went stale in every chunk", () => {
 		assert.equal(r.status, 1);
 		assert.match(r.stderr, /stale/);
 		assert.match(r.stderr, /palette/i);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails and names the inbox when its page leaked into the entry chunk", () => {
+	const dir = makeDist({ "index.js": 'const a = "pulso-inbox-page";' });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /inbox/i);
+		assert.match(r.stderr, /\/assets\/index\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when the inbox marker went stale in every chunk", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{ board: 'const x = "DndLiveRegion"; const y = "pulso-command-palette";' },
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /inbox/i);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

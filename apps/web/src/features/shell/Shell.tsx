@@ -25,6 +25,7 @@ import {
 	SettingsIcon,
 	UsersIcon,
 } from "../../ui/icons";
+import { InboxBell } from "../inbox/InboxBell";
 import { PaletteHost } from "../palette/PaletteHost";
 import { ProjectNav } from "../projects/ProjectNav";
 import { AsAdminBanner } from "./AsAdminBanner";
@@ -195,6 +196,9 @@ export default function Shell() {
 								) : null}
 								{base ? (
 									<>
+										{value.workspace && !value.asInstanceAdmin ? (
+											<InboxBell workspaceId={value.workspace.id} base={base} />
+										) : null}
 										<NavLink
 											to={`${base}/my`}
 											className={styles.link}

@@ -26,6 +26,11 @@ const LAZY_ONLY = [
 		name: "the command palette (⌘K belongs to its own chunk, loaded at first use)",
 		markers: ["pulso-command-palette"],
 	},
+	{
+		// The inbox page loads by route; the sidebar's badge (in the entry) must not drag it in.
+		name: "the inbox page (/inbox belongs to its own chunk)",
+		markers: ["pulso-inbox-page"],
+	},
 ];
 
 let html;

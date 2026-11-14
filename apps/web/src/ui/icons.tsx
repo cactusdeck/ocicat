@@ -67,6 +67,12 @@ export const InfoIcon = (p: IconProps) => (
 		<path d="M8 7.25v3.5M8 5.25v.01" />
 	</Icon>
 );
+export const InboxIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M2.5 9.5l1.6-5.2A1 1 0 015 3.5h6a1 1 0 01.9.8l1.6 5.2" />
+		<path d="M2.5 9.5v3a1 1 0 001 1h9a1 1 0 001-1v-3h-3a2 2 0 01-4 0z" />
+	</Icon>
+);
 export const HomeIcon = (p: IconProps) => (
 	<Icon {...p}>
 		<path d="M2.5 7.25L8 2.5l5.5 4.75M3.75 6.5v6.25a.75.75 0 00.75.75h7a.75.75 0 00.75-.75V6.5M6.5 13.5V9.75h3v3.75" />

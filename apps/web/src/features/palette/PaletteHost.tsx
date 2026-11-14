@@ -25,7 +25,9 @@ const NewTaskFlow = lazy(() => import("./NewTaskFlow"));
  */
 export function PaletteHost({ children }: { children: ReactNode }) {
 	useShortcutHost();
-	const { workspace, isGuest } = useShell();
+	const { workspace, isGuest, asInstanceAdmin } = useShell();
+	// An installation admin looking into a space they are not in has no inbox there.
+	const hasInbox = !asInstanceAdmin;
 	const navigate = useNavigate();
 	const projectKey = useMatch("/w/:ws/p/:key/*")?.params.key;
 	const slug = workspace?.slug;
@@ -63,6 +65,11 @@ export function PaletteHost({ children }: { children: ReactNode }) {
 	);
 	const go = (path: string) => () => navigate(path);
 	useShortcut("go-projects", go(`/w/${slug}`), slug !== undefined);
+	useShortcut(
+		"go-inbox",
+		go(`/w/${slug}/inbox`),
+		slug !== undefined && hasInbox,
+	);
 	useShortcut("go-my", go(`/w/${slug}/my`), slug !== undefined);
 	useShortcut("go-all", go(`/w/${slug}/tasks`), slug !== undefined);
 	useShortcut(

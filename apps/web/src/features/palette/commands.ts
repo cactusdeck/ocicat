@@ -36,6 +36,8 @@ export interface CommandContext {
 	isGuest: boolean;
 	isAdmin: boolean;
 	isInstanceAdmin: boolean;
+	/** The person belongs to the workspace (an installation admin looking in does not: no inbox there). */
+	hasInbox: boolean;
 	/** The project whose pages are open, if any. */
 	project: ProjectDTO | undefined;
 	/** The active projects the person can read. */
@@ -133,6 +135,14 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		group: "navigation",
 		run: go(base),
 	});
+	if (ctx.hasInbox)
+		add({
+			id: "go-inbox",
+			label: t("palette.cmd.inbox"),
+			hint: keys("go-inbox"),
+			group: "navigation",
+			run: go(`${base}/inbox`),
+		});
 	add({
 		id: "go-my",
 		label: t("palette.cmd.my"),

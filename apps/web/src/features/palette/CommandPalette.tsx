@@ -156,6 +156,9 @@ function Body({
 						isGuest,
 						isAdmin,
 						isInstanceAdmin: me.user.isInstanceAdmin,
+						hasInbox: me.workspaces.some(
+							(w) => w.workspace.id === workspace.id,
+						),
 						project,
 						projects: readable,
 						projectViews: projectViews.data ?? [],

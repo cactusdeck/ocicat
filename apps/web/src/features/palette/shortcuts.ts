@@ -45,6 +45,12 @@ export const SHORTCUTS = [
 		scope: "global",
 		labelKey: "shortcut.goProjects",
 	},
+	{
+		id: "go-inbox",
+		keys: "g i",
+		scope: "global",
+		labelKey: "shortcut.goInbox",
+	},
 	{ id: "go-my", keys: "g m", scope: "global", labelKey: "shortcut.goMy" },
 	{ id: "go-all", keys: "g t", scope: "global", labelKey: "shortcut.goAll" },
 	{
