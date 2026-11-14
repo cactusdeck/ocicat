@@ -16,6 +16,7 @@ import {
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 import { ariaKeys, formatKeys } from "../../ui/shortcutKeys";
 import { SHORTCUTS, setShortcutsEnabled, shortcutsEnabled } from "./shortcuts";
+import { SEQUENCE_MS } from "./useShortcuts";
 
 const tasks = (): TaskSummaryDTO[] => [
 	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
@@ -173,7 +174,7 @@ describe("single-key shortcuts", () => {
 		).toBeInTheDocument();
 	});
 
-	it("g then p goes to the projects; g, a pause longer than a second, then p does not", async () => {
+	it("g then p, m and t go to the projects, my tasks and all tasks", async () => {
 		const { user, path } = await open();
 		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
 		await user.keyboard("gp");
@@ -182,13 +183,30 @@ describe("single-key shortcuts", () => {
 		await waitFor(() => expect(path()).toBe("/w/acme/my"));
 		await user.keyboard("gt");
 		await waitFor(() => expect(path()).toBe("/w/acme/tasks"));
-		await user.keyboard("{Escape}");
-		const { path: path2, user: user2 } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
-		await user2.keyboard("g");
-		await new Promise((r) => setTimeout(r, 1200));
-		await user2.keyboard("p");
-		expect(path2()).toBe(LIST);
+	});
+
+	it("g, a pause longer than a second, then p does not go anywhere", async () => {
+		// The clock moves by hand: the pause is exactly what the test says, however busy the machine is.
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const { path } = await open();
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+			fireEvent.keyDown(document.body, { key: "g" });
+			act(() => {
+				vi.advanceTimersByTime(SEQUENCE_MS + 200);
+			});
+			fireEvent.keyDown(document.body, { key: "p" });
+			expect(path()).toBe(LIST);
+			// Inside the window the same two keys do go.
+			fireEvent.keyDown(document.body, { key: "g" });
+			act(() => {
+				vi.advanceTimersByTime(SEQUENCE_MS - 200);
+			});
+			fireEvent.keyDown(document.body, { key: "p" });
+			await waitFor(() => expect(path()).toBe("/w/acme"));
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("g b and g l switch between the board and the list of the open project", async () => {

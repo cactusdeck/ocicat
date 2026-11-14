@@ -94,6 +94,19 @@ function release(id: symbol) {
 	schedule();
 }
 
+/** Forgets everything this module remembers between screens: what every test starts from. */
+export function resetPresenceForTests(): void {
+	if (timer !== null) clearTimeout(timer);
+	timer = null;
+	claims.clear();
+	snapshots.clear();
+	sender = null;
+	lastSent = "[]";
+	lastSentAt = Number.NEGATIVE_INFINITY;
+	if (watching) document.removeEventListener("visibilitychange", onVisibility);
+	watching = false;
+}
+
 /**
  * Tells the server where this tab is while the calling screen is mounted (`[]` announces nothing).
  * Several screens can announce at once (a project and the task open over it); the tab sends them

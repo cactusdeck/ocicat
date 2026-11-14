@@ -11,10 +11,29 @@ configure({ asyncUtilTimeout: 4000 });
 
 // Any request a test did not mock is a bug in the test.
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+
+// The first test of a file would pay for loading the lazy chunks the app imports on demand (task
+// detail with its Markdown, the palette, the project and inbox pages) and could outlast the wait of
+// its own assertions on a busy machine: load them once, before any test, where the time is not measured.
+beforeAll(async () => {
+	await Promise.all([
+		import("../features/tasks/TaskDetail"),
+		import("../features/tasks/ProjectTasksPage"),
+		import("../features/projects/ProjectLayout"),
+		import("../features/inbox/InboxPage"),
+		import("../features/palette/CommandPalette"),
+		import("../features/palette/ShortcutsDialog"),
+		import("../features/palette/NewTaskFlow"),
+		import("../features/projects/ProjectViewsNav"),
+	]);
+}, 30_000);
 afterAll(() => server.close());
 
-afterEach(() => {
+afterEach(async () => {
 	cleanup();
+	// Imported late on purpose: a test file that mocks the provider must be the first to load it.
+	const { resetPresenceForTests } = await import("../realtime/usePresence");
+	resetPresenceForTests();
 	server.resetHandlers();
 	defaultRealtime.mute(false);
 	try {

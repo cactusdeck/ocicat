@@ -65,6 +65,8 @@ const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const counts: Record<string, number> = {};
 /** What `me` says about the workspace; the `bye access` tests change it. */
 let meShowsWorkspace = true;
+/** When set, `me` answers only once this resolves (the race of an answer that arrives after the unmount). */
+let meGate: Promise<void> | null = null;
 function Counted({
 	name,
 	queryKey,
@@ -76,11 +78,13 @@ function Counted({
 		queryKey,
 		queryFn: async () => {
 			counts[name] = (counts[name] ?? 0) + 1;
-			if (name === "me")
+			if (name === "me") {
+				await meGate;
 				return {
 					user: { isInstanceAdmin: false },
 					workspaces: meShowsWorkspace ? [{ workspace: { id: WS } }] : [],
 				};
+			}
 			return counts[name];
 		},
 	});
@@ -133,6 +137,7 @@ async function loaded(rt: ReturnType<typeof installRealtime>) {
 
 afterEach(() => {
 	meShowsWorkspace = true;
+	meGate = null;
 	for (const k of Object.keys(counts)) delete counts[k];
 	setConnectionState("idle");
 	vi.useRealTimers();
@@ -267,8 +272,15 @@ describe("RealtimeProvider", () => {
 		});
 		await waitFor(() => expect(status()).toBe("live"));
 		await waitFor(() => expect(counts.me).toBe(1));
+		let release: () => void = () => {};
+		meGate = new Promise<void>((r) => {
+			release = r;
+		});
 		act(() => rt.bye("access"));
+		// The provider is gone while `me` is still being asked: its answer must find nobody to reconnect.
+		await waitFor(() => expect(counts.me).toBe(2));
 		view.unmount();
+		release();
 		await tick(50);
 		act(() => clock.advance(120_000));
 		await tick(50);
