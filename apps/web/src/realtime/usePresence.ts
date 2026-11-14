@@ -4,6 +4,8 @@ import { useRealtime, useRealtimeEvents } from "./RealtimeProvider";
 
 /** The server accepts 20 messages per 10 s per connection: changes wait for a quiet moment. */
 export const HERE_DEBOUNCE_MS = 300;
+/** At least this long between two messages: a hard bound under the server's 20 per 10 s. */
+export const HERE_MIN_INTERVAL_MS = 1000;
 /** The most a tab can announce (the server keeps the first four). */
 const MAX_SCOPES = 4;
 
@@ -14,6 +16,7 @@ const claims = new Map<symbol, PresenceScope[]>();
 let sender: Here | null = null;
 let lastSent: string = "[]";
 let timer: ReturnType<typeof setTimeout> | null = null;
+let lastSentAt = Number.NEGATIVE_INFINITY;
 let watching = false;
 /** Latest list of people (ids, in order) of every scope somebody here is looking at. */
 const snapshots = new Map<string, string[]>();
@@ -39,22 +42,32 @@ function flush() {
 	timer = null;
 	if (!sender) return;
 	const scopes = wanted();
+	// What nobody announces any more is forgotten here, not on release: a screen that goes and
+	// comes back (panel -> page, StrictMode) keeps its snapshot, and the server sends no second one.
+	const alive = new Set(scopes.map(scopeKey));
+	for (const key of snapshots.keys())
+		if (!alive.has(key)) snapshots.delete(key);
 	const text = JSON.stringify(scopes);
 	if (text === lastSent) return;
+	const wait = lastSentAt + HERE_MIN_INTERVAL_MS - Date.now();
+	if (wait > 0) {
+		timer = setTimeout(flush, wait);
+		return;
+	}
 	lastSent = text;
+	lastSentAt = Date.now();
 	sender(scopes);
 }
 
-function schedule() {
+function schedule(ms = HERE_DEBOUNCE_MS) {
 	if (timer !== null) clearTimeout(timer);
-	timer = setTimeout(flush, HERE_DEBOUNCE_MS);
+	timer = setTimeout(flush, ms);
 }
 
 function onVisibility() {
 	if (hidden()) {
-		// Going away is said at once; coming back waits like any other change.
-		if (timer !== null) clearTimeout(timer);
-		flush();
+		// Going away is said as soon as the interval allows; coming back waits like any other change.
+		schedule(0);
 	} else schedule();
 }
 
@@ -73,9 +86,6 @@ function claim(id: symbol, scopes: PresenceScope[], here: Here) {
 
 function release(id: symbol) {
 	claims.delete(id);
-	const alive = new Set([...claims.values()].flat().map(scopeKey));
-	for (const key of snapshots.keys())
-		if (!alive.has(key)) snapshots.delete(key);
 	if (claims.size === 0 && watching) {
 		watching = false;
 		document.removeEventListener("visibilitychange", onVisibility);

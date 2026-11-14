@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -249,5 +251,72 @@ describe("who else is here", () => {
 		await waitFor(() =>
 			expect(screen.queryByRole("button", { name: /También aquí/ })).toBeNull(),
 		);
+	});
+});
+
+describe("fix round 1", () => {
+	it("keeps who is here when the task goes from the side panel to its own page, without a new here", async () => {
+		const rt = installRealtime();
+		const { user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
+		await user.click(await screen.findByRole("link", { name: "Tercera" }));
+		const dialog = await screen.findByRole("dialog");
+		await within(dialog).findByRole("heading", { level: 2, name: "Tercera" });
+		await waitFor(() =>
+			expect(lastHere(rt)).toEqual([{ projectId: "p1" }, { taskId: "t3" }]),
+		);
+		await fire(rt, presence({ taskId: "t3" }, ["u3"]));
+		await within(dialog).findByRole("button", {
+			name: "También aquí: Carla Mora",
+		});
+		const before = hereMessages(rt).length;
+		await user.click(
+			within(dialog).getByRole("link", { name: "Abrir página completa" }),
+		);
+		await screen.findByRole("heading", { level: 1, name: "Tercera" });
+		expect(
+			await screen.findByRole("button", { name: "También aquí: Carla Mora" }),
+		).toBeInTheDocument();
+		// Any later render of the page (here: opening and closing a menu) must still find them.
+		await user.click(screen.getByRole("button", { name: "Más acciones" }));
+		await user.keyboard("{Escape}");
+		await new Promise((r) => setTimeout(r, 600));
+		expect(
+			screen.getByRole("button", { name: "También aquí: Carla Mora" }),
+		).toBeInTheDocument();
+		expect(hereMessages(rt).length).toBe(before);
+	});
+
+	it("asks for the project's people once when somebody new shows up", async () => {
+		const rt = installRealtime();
+		const { db } = await renderApp("/w/acme/p/PUL/list", { db: seed(2) });
+		await screen.findByRole("heading", { level: 1 });
+		// Gus joins the project after the page loaded its people.
+		const gus = makeUser({
+			id: "u9",
+			name: "Gus Vera",
+			email: "g@example.com",
+		});
+		db.users.push(gus);
+		db.members.w1?.push(makeMember(gus, "member"));
+		await fire(rt, presence({ projectId: "p1" }, ["u9"]));
+		expect(
+			await screen.findByRole("button", { name: "También aquí: Gus Vera" }),
+		).toBeInTheDocument();
+		const reads = () => db.reads.filter((r) => r === "/projects/p1/people");
+		// Somebody the list never has: asked once, not again and again.
+		await fire(rt, presence({ projectId: "p1" }, ["u9", "u99"]));
+		await new Promise((r) => setTimeout(r, 300));
+		const after = reads().length;
+		await fire(rt, presence({ projectId: "p1" }, ["u9", "u99", "u9"]));
+		await new Promise((r) => setTimeout(r, 300));
+		expect(reads().length).toBe(after);
+	});
+
+	it("the ring around an avatar in the side panel is the panel's color", () => {
+		const css = readFileSync(
+			join(import.meta.dirname, "../tasks/TaskPeek.module.css"),
+			"utf8",
+		);
+		expect(css).toMatch(/--presence-ring:\s*var\(--bg-elevated\)/);
 	});
 });

@@ -24,7 +24,8 @@
 .person {
 	display: inline-flex;
 	border-radius: 50%;
-	box-shadow: 0 0 0 2px var(--bg);
+	/* The color of the surface the avatars sit on (a panel sets it). */
+	box-shadow: 0 0 0 2px var(--presence-ring, var(--bg));
 }
 .person + .person {
 	margin-left: -3px;

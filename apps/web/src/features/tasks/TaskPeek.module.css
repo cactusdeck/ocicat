@@ -16,6 +16,7 @@
 	overscroll-behavior: contain;
 	border-left: 1px solid var(--border);
 	background: var(--bg-elevated);
+	--presence-ring: var(--bg-elevated);
 	box-shadow: var(--shadow-lg);
 	animation: slide-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }

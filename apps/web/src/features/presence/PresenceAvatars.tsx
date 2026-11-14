@@ -1,4 +1,5 @@
 import type { PersonDTO, PresenceScope } from "@cactusdeck/pulso-shared";
+import { useEffect, useRef } from "react";
 import { useProjectPeople } from "../../api/projects";
 import { useT } from "../../i18n";
 import { useOthersHere } from "../../realtime/usePresence";
@@ -24,7 +25,19 @@ export function PresenceAvatars({
 	const t = useT();
 	const { me } = useShell();
 	const ids = useOthersHere(scope, me.user.id);
-	const directory = useProjectPeople(projectId).data;
+	const people = useProjectPeople(projectId);
+	const directory = people.data;
+	// Somebody the list does not have yet (new to the project): ask again, once for each such group.
+	const unknown = directory
+		? ids.filter((id) => !directory.some((p) => p.id === id)).join(",")
+		: "";
+	const asked = useRef("");
+	const { refetch } = people;
+	useEffect(() => {
+		if (unknown === "" || asked.current === unknown) return;
+		asked.current = unknown;
+		void refetch();
+	}, [unknown, refetch]);
 	if (ids.length === 0 || !directory) return null;
 	const byId = new Map(directory.map((p) => [p.id, p]));
 	const here = ids.flatMap((id) => byId.get(id) ?? []);
