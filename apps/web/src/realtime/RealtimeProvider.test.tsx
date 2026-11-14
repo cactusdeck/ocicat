@@ -2,11 +2,12 @@ import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
 import { useQuery } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../api/queries";
-import { createQueryClient, POLL_MS, Providers } from "../app/providers";
+import { POLL_MS, Providers } from "../app/providers";
 import { activateLocale } from "../i18n";
-import { installRealtime } from "../testing/server";
+import { installFakeApi, installRealtime, server } from "../testing/server";
 import { ConnectionNotice } from "./ConnectionNotice";
 import {
 	OFFLINE_NOTICE_MS,
@@ -205,40 +206,77 @@ describe("RealtimeProvider", () => {
 
 describe("polling while the connection is down", () => {
 	it("is on for `connecting` and `offline`, off for `live` and when no connection is wanted", () => {
-		const poll = () => {
-			const interval = createQueryClient().getDefaultOptions().queries
-				?.refetchInterval as (() => unknown) | undefined;
-			return interval?.();
-		};
 		for (const [state, expected] of [
 			["idle", false],
 			["live", false],
-			["connecting", POLL_MS],
-			["offline", POLL_MS],
+			["connecting", true],
+			["offline", true],
 		] as const) {
 			setConnectionState(state);
-			expect(poll()).toBe(expected);
-			expect(isPolling()).toBe(expected !== false);
+			expect(isPolling()).toBe(expected);
 		}
 		expect(POLL_MS).toBe(30_000);
 	});
 
-	it("queries on screen ask again every 30 s only while the connection is down", async () => {
-		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	it("queries on screen ask again every 30 s only while the connection is down, never `me`", async () => {
 		const rt = installRealtime();
-		// Waits that never end: once down, it stays down.
-		mount({ ...fast, setTimer: () => 0, clearTimer: () => {} });
+		installFakeApi();
+		const ticks = new Set<() => void>();
+		// Waits that never end: once down, it stays down. The 30 s tick is fired by hand.
+		mount({
+			...fast,
+			setTimer: () => 0,
+			clearTimer: () => {},
+			setInterval: (fn) => {
+				ticks.add(fn);
+				return fn;
+			},
+			clearInterval: (h) => {
+				ticks.delete(h as () => void);
+			},
+		});
 		await waitFor(() => expect(status()).toBe("live"));
 		await waitFor(() => expect(counts.members).toBe(1));
-		await act(async () => {
-			vi.advanceTimersByTime(POLL_MS * 3);
+		await waitFor(() => expect(counts.me).toBe(1));
+		act(() => {
+			for (const t of ticks) t();
 		});
+		await new Promise((r) => setTimeout(r, 50));
 		expect(counts.members).toBe(1);
 		act(() => rt.drop());
 		await waitFor(() => expect(status()).toBe("offline"));
-		await act(async () => {
-			vi.advanceTimersByTime(POLL_MS);
+		await waitFor(() => expect(ticks.size).toBeGreaterThan(0));
+		act(() => {
+			for (const t of ticks) t();
 		});
 		await waitFor(() => expect(counts.members).toBe(2));
+		expect(counts.me).toBe(1);
+	});
+
+	it("does not refetch while the server does not answer (the screens would show an error)", async () => {
+		const rt = installRealtime();
+		server.use(http.get("/api/v1/instance", () => HttpResponse.error()));
+		const ticks = new Set<() => void>();
+		mount({
+			...fast,
+			setTimer: () => 0,
+			clearTimer: () => {},
+			setInterval: (fn) => {
+				ticks.add(fn);
+				return fn;
+			},
+			clearInterval: (h) => {
+				ticks.delete(h as () => void);
+			},
+		});
+		await waitFor(() => expect(status()).toBe("live"));
+		await waitFor(() => expect(counts.members).toBe(1));
+		act(() => rt.drop());
+		await waitFor(() => expect(ticks.size).toBeGreaterThan(0));
+		act(() => {
+			for (const t of ticks) t();
+		});
+		await new Promise((r) => setTimeout(r, 100));
+		expect(counts.members).toBe(1);
 	});
 });

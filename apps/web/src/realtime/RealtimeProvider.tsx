@@ -1,5 +1,5 @@
 import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
 	type ReactNode,
@@ -11,6 +11,7 @@ import {
 	useState,
 } from "react";
 import { queryKeys } from "../api/queries";
+import { pollWhileDown } from "../app/providers";
 import {
 	createRealtimeClient,
 	type RealtimeClient,
@@ -51,13 +52,8 @@ export interface RealtimeConfig {
 	setTimer?: (fn: () => void, ms: number) => unknown;
 	clearTimer?: (handle: unknown) => void;
 	batchMs?: number;
-}
-
-/** Observers read `refetchInterval` when they render or fetch: after a change of connection they must read it again. */
-function reevaluateIntervals(qc: QueryClient) {
-	for (const query of qc.getQueryCache().findAll({ type: "active" }))
-		for (const observer of query.observers)
-			observer.setOptions(observer.options);
+	setInterval?: (fn: () => void, ms: number) => unknown;
+	clearInterval?: (handle: unknown) => void;
 }
 
 function wsUrl(): string {
@@ -114,7 +110,6 @@ export function RealtimeProvider({
 			onStatus(s) {
 				setStatus(s);
 				setConnectionState(s);
-				reevaluateIntervals(qc);
 			},
 			onEvent(event) {
 				if ("workspaceId" in event && event.workspaceId !== workspace.current)
@@ -133,16 +128,20 @@ export function RealtimeProvider({
 			},
 		});
 		client.current = next;
+		const stopPolling = pollWhileDown(qc, {
+			...(c.setInterval ? { setInterval: c.setInterval } : {}),
+			...(c.clearInterval ? { clearInterval: c.clearInterval } : {}),
+		});
 		next.here(pendingScopes.current);
 		setConnectionState("connecting");
 		next.start(workspace.current ?? "");
 		return () => {
 			if (recheck !== null) clearTimer(recheck);
 			batcher.cancel();
+			stopPolling();
 			next.stop();
 			client.current = null;
 			setConnectionState("idle");
-			reevaluateIntervals(qc);
 		};
 	}, [has, qc]);
 
