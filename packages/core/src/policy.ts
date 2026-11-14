@@ -7,6 +7,7 @@ import {
 	projects,
 	projectTeams,
 	teamMembers,
+	teams,
 	users,
 	workspaces,
 } from "./db/schema";
@@ -96,6 +97,98 @@ async function hasTeamGrant(db: DbOrTx, projectId: string, userId: string) {
 	return row !== undefined;
 }
 
+/**
+ * What the community rules need to know about one actor in one workspace,
+ * loaded on first use and kept for the life of ONE service call (one `db`):
+ * the user row, the membership, the teams and the direct and team grants by
+ * project. Lets a service ask `can` about many projects in a fixed number of
+ * queries. Never stored on `ctx`, never shared between calls or transactions.
+ */
+export interface AccessMemo {
+	readonly workspaceId: string;
+	readonly db: DbOrTx;
+	user(): Promise<{
+		isInstanceAdmin: boolean;
+		disabledAt: number | null;
+	} | null>;
+	role(): Promise<string | null>;
+	visibility(): Promise<Map<string, string>>;
+	directGrants(): Promise<Set<string>>;
+	teamGrants(): Promise<Set<string>>;
+}
+
+const once = <T>(load: () => Promise<T>): (() => Promise<T>) => {
+	let pending: Promise<T> | undefined;
+	return () => {
+		pending ??= load();
+		return pending;
+	};
+};
+
+export function createAccessMemo(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	db: DbOrTx = ctx.db,
+): AccessMemo {
+	const userId = actor.kind === "user" ? actor.userId : null;
+	return {
+		workspaceId,
+		db,
+		user: once(async () => (userId ? loadUser(db, userId) : null)),
+		role: once(async () => (userId ? loadRole(db, workspaceId, userId) : null)),
+		visibility: once(async () => {
+			const rows = await db
+				.select({ id: projects.id, visibility: projects.visibility })
+				.from(projects)
+				.where(eq(projects.workspaceId, workspaceId));
+			return new Map(rows.map((r) => [r.id, r.visibility]));
+		}),
+		directGrants: once(async () => {
+			if (!userId) return new Set<string>();
+			const rows = await db
+				.select({ projectId: projectMembers.projectId })
+				.from(projectMembers)
+				.innerJoin(projects, eq(projects.id, projectMembers.projectId))
+				.where(
+					and(
+						eq(projectMembers.userId, userId),
+						eq(projects.workspaceId, workspaceId),
+					),
+				);
+			return new Set(rows.map((r) => r.projectId));
+		}),
+		teamGrants: once(async () => {
+			if (!userId) return new Set<string>();
+			const rows = await db
+				.select({ projectId: projectTeams.projectId })
+				.from(projectTeams)
+				.innerJoin(teamMembers, eq(teamMembers.teamId, projectTeams.teamId))
+				.innerJoin(teams, eq(teams.id, teamMembers.teamId))
+				.where(
+					and(
+						eq(teamMembers.userId, userId),
+						eq(teams.workspaceId, workspaceId),
+					),
+				);
+			return new Set(rows.map((r) => r.projectId));
+		}),
+	};
+}
+
+/** The memo only counts for the same transaction/db and the workspace it was made for. */
+const usableMemo = (
+	memo: AccessMemo | undefined,
+	db: DbOrTx,
+	resource: Resource,
+): AccessMemo | undefined =>
+	memo &&
+	memo.db === db &&
+	resource.type !== "instance" &&
+	resource.workspaceId === memo.workspaceId
+		? memo
+		: undefined;
+
 /** Project rules for a non-instance-admin user; the project must live in the resource's workspace. */
 async function canOnProject(
 	db: DbOrTx,
@@ -103,67 +196,80 @@ async function canOnProject(
 	role: string | null,
 	userId: string,
 	resource: { workspaceId: string; projectId: string },
+	memo?: AccessMemo,
 ): Promise<boolean> {
 	if (!PROJECT_ACTIONS.includes(action) || role === null) return false;
-	const [project] = await db
-		.select({ visibility: projects.visibility })
-		.from(projects)
-		.where(
-			and(
-				eq(projects.id, resource.projectId),
-				eq(projects.workspaceId, resource.workspaceId),
-			),
-		)
-		.limit(1);
-	if (!project) return false;
+	let visibility: string | undefined;
+	if (memo) visibility = (await memo.visibility()).get(resource.projectId);
+	else {
+		const [project] = await db
+			.select({ visibility: projects.visibility })
+			.from(projects)
+			.where(
+				and(
+					eq(projects.id, resource.projectId),
+					eq(projects.workspaceId, resource.workspaceId),
+				),
+			)
+			.limit(1);
+		visibility = project?.visibility;
+	}
+	if (visibility === undefined) return false;
+	const direct = async () =>
+		memo
+			? (await memo.directGrants()).has(resource.projectId)
+			: hasDirectGrant(db, resource.projectId, userId);
+	const viaTeam = async () =>
+		memo
+			? (await memo.teamGrants()).has(resource.projectId)
+			: hasTeamGrant(db, resource.projectId, userId);
 	if (role === "admin") return true;
 	if (role === "guest")
-		return (
-			GUEST_PROJECT_ACTIONS.includes(action) &&
-			(await hasDirectGrant(db, resource.projectId, userId))
-		);
+		return GUEST_PROJECT_ACTIONS.includes(action) && (await direct());
 	if (role !== "member") return false;
-	if (project.visibility === "workspace") return true;
-	return (
-		(await hasDirectGrant(db, resource.projectId, userId)) ||
-		(await hasTeamGrant(db, resource.projectId, userId))
-	);
+	if (visibility === "workspace") return true;
+	return (await direct()) || (await viaTeam());
 }
 
 /** Built-in rules of the Community edition; terminal, so it ignores `next`. */
-export const communityPolicy: Policy = async ({
-	ctx,
-	actor,
-	action,
-	resource,
-}) => {
-	if (actor.kind === "system") return true;
+const communityWith =
+	(memo?: AccessMemo): Policy =>
+	async ({ ctx, actor, action, resource }) => {
+		if (actor.kind === "system") return true;
 
-	const user = await loadUser(ctx.db, actor.userId);
-	if (!user || user.disabledAt !== null) return false;
-	if (user.isInstanceAdmin) return true;
-	// Instance-level actions, or any action aimed at the instance itself,
-	// belong to instance admins only, whatever the resource says.
-	if (resource.type === "instance" || INSTANCE_ACTIONS.includes(action))
+		const user = memo
+			? await memo.user()
+			: await loadUser(ctx.db, actor.userId);
+		if (!user || user.disabledAt !== null) return false;
+		if (user.isInstanceAdmin) return true;
+		// Instance-level actions, or any action aimed at the instance itself,
+		// belong to instance admins only, whatever the resource says.
+		if (resource.type === "instance" || INSTANCE_ACTIONS.includes(action))
+			return false;
+
+		const role = memo
+			? await memo.role()
+			: await loadRole(ctx.db, resource.workspaceId, actor.userId);
+		if (resource.type === "project")
+			return canOnProject(ctx.db, action, role, actor.userId, resource, memo);
+		if (role === "admin") return true;
+		if (role === "member")
+			return (
+				MEMBER_ACTIONS.includes(action) ||
+				MEMBER_WORKSPACE_ACTIONS.includes(action)
+			);
+		if (role === "guest") return GUEST_ACTIONS.includes(action);
 		return false;
+	};
 
-	const role = await loadRole(ctx.db, resource.workspaceId, actor.userId);
-	if (resource.type === "project")
-		return canOnProject(ctx.db, action, role, actor.userId, resource);
-	if (role === "admin") return true;
-	if (role === "member")
-		return (
-			MEMBER_ACTIONS.includes(action) ||
-			MEMBER_WORKSPACE_ACTIONS.includes(action)
-		);
-	if (role === "guest") return GUEST_ACTIONS.includes(action);
-	return false;
-};
+export const communityPolicy: Policy = communityWith();
 
 /**
  * Whether `actor` may perform `action` on `resource`. Runs `ctx.policies` in
  * order (each may answer or call `next()`), ending in `communityPolicy`.
  * Unknown or disabled users are denied before any extension policy runs.
+ * `memo` (one service call, same `db`) only saves queries: it changes no answer,
+ * and extension policies are still called for every resource.
  */
 export async function can(
 	ctx: Ctx,
@@ -171,9 +277,11 @@ export async function can(
 	action: Action,
 	resource: Resource,
 	db: DbOrTx = ctx.db,
+	memo?: AccessMemo,
 ): Promise<boolean> {
+	const m = usableMemo(memo, db, resource);
 	if (actor.kind === "user") {
-		const user = await loadUser(db, actor.userId);
+		const user = m ? await m.user() : await loadUser(db, actor.userId);
 		if (!user || user.disabledAt !== null) return false;
 	}
 
@@ -184,7 +292,7 @@ export async function can(
 		const policy = scoped.policies[i];
 		return policy
 			? policy(q, () => run(i + 1))
-			: communityPolicy(q, async () => false);
+			: communityWith(m)(q, async () => false);
 	};
 	return run(0);
 }
@@ -196,13 +304,17 @@ export async function assertCan(
 	action: Action,
 	resource: Resource,
 	db: DbOrTx = ctx.db,
+	memo?: AccessMemo,
 ): Promise<void> {
 	if (!actor) throw unauthenticated();
+	const m = usableMemo(memo, db, resource);
 	if (actor.kind === "user") {
-		const user = await loadUser(db, actor.userId);
+		const user = m ? await m.user() : await loadUser(db, actor.userId);
 		if (!user || user.disabledAt !== null) throw unauthenticated();
 		if (resource.type !== "instance" && !user.isInstanceAdmin) {
-			const role = await loadRole(db, resource.workspaceId, actor.userId);
+			const role = m
+				? await m.role()
+				: await loadRole(db, resource.workspaceId, actor.userId);
 			if (role === null)
 				throw resource.type === "project" ? projectNotFound() : notFound();
 		}
@@ -216,22 +328,26 @@ export async function assertCan(
 		if (!ws) throw notFound();
 	}
 	if (resource.type === "project") {
-		const [project] = await db
-			.select({ id: projects.id })
-			.from(projects)
-			.where(
-				and(
-					eq(projects.id, resource.projectId),
-					eq(projects.workspaceId, resource.workspaceId),
-				),
-			)
-			.limit(1);
-		if (!project) throw projectNotFound();
+		const exists = m
+			? (await m.visibility()).has(resource.projectId)
+			: (
+					await db
+						.select({ id: projects.id })
+						.from(projects)
+						.where(
+							and(
+								eq(projects.id, resource.projectId),
+								eq(projects.workspaceId, resource.workspaceId),
+							),
+						)
+						.limit(1)
+				).length > 0;
+		if (!exists) throw projectNotFound();
 		// Whoever cannot even read the project must not learn that it exists.
-		if (!(await can(ctx, actor, "project.read", resource, db)))
+		if (!(await can(ctx, actor, "project.read", resource, db, m)))
 			throw projectNotFound();
 	}
-	if (!(await can(ctx, actor, action, resource, db))) {
+	if (!(await can(ctx, actor, action, resource, db, m))) {
 		throw new PulsoError("forbidden", "No tienes permiso para hacer esto");
 	}
 }

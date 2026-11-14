@@ -31,7 +31,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { assertCan, can, projectNotFound } from "../policy";
+import { assertCan, can, createAccessMemo, projectNotFound } from "../policy";
 import { toProjectDTO } from "./mappers";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -362,6 +362,39 @@ export async function createProject(
 	});
 }
 
+/**
+ * The projects of a workspace the actor can read (archived ones only with
+ * `archived: true`), by name. One access memo for the whole call, so the
+ * number of queries does not grow with the number of projects.
+ */
+export async function readableProjects(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	db: DbOrTx = ctx.db,
+	opts: { archived?: boolean } = {},
+): Promise<ProjectRow[]> {
+	const rows = await db
+		.select()
+		.from(projects)
+		.where(
+			and(
+				eq(projects.workspaceId, workspaceId),
+				opts.archived === true
+					? isNotNull(projects.archivedAt)
+					: isNull(projects.archivedAt),
+			),
+		)
+		.orderBy(asc(projects.name), asc(projects.id));
+	const memo = createAccessMemo(ctx, actor, workspaceId, db);
+	const visible: ProjectRow[] = [];
+	for (const row of rows) {
+		if (await can(ctx, actor, "project.read", projectResource(row), db, memo))
+			visible.push(row);
+	}
+	return visible;
+}
+
 export async function listProjects(
 	ctx: Ctx,
 	actor: Actor,
@@ -373,24 +406,8 @@ export async function listProjects(
 		type: "workspace",
 		workspaceId: ws.id,
 	});
-	const rows = await ctx.db
-		.select()
-		.from(projects)
-		.where(
-			and(
-				eq(projects.workspaceId, ws.id),
-				opts.archived === true
-					? isNotNull(projects.archivedAt)
-					: isNull(projects.archivedAt),
-			),
-		)
-		.orderBy(asc(projects.name), asc(projects.id));
-	const visible: ProjectDTO[] = [];
-	for (const row of rows) {
-		if (await can(ctx, actor, "project.read", projectResource(row)))
-			visible.push(toProjectDTO(row));
-	}
-	return visible;
+	const rows = await readableProjects(ctx, actor, ws.id, ctx.db, opts);
+	return rows.map(toProjectDTO);
 }
 
 export async function getProject(

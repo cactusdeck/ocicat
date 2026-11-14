@@ -24,6 +24,7 @@ export * from "./services/relations";
 export * from "./services/statuses";
 export * from "./services/taskRank";
 export * from "./services/taskReads";
+export * from "./services/taskSearch";
 export * from "./services/tasks";
 export * from "./services/teams";
 export * from "./services/users";

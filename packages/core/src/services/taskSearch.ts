@@ -1,0 +1,617 @@
+import {
+	type CountTasksInput,
+	CountTasksInput as CountTasksInputSchema,
+	type DueBucket,
+	dueRange,
+	type FilterCondition,
+	normalizeSearch,
+	PRIORITIES,
+	PulsoError,
+	parseTaskRef,
+	type SearchTasksDTO,
+	type SearchTasksInput,
+	SearchTasksInput as SearchTasksInputSchema,
+	type SortField,
+	type TaskCountsDTO,
+	type TaskFilter,
+	type TaskSort,
+	type TaskSummaryDTO,
+} from "@cactusdeck/pulso-shared";
+import {
+	type AnyColumn,
+	and,
+	asc,
+	count,
+	countDistinct,
+	desc,
+	eq,
+	exists,
+	gt,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	lte,
+	not,
+	notExists,
+	or,
+	type SQL,
+	sql,
+} from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import {
+	projectKeys,
+	statuses,
+	taskAssignees,
+	taskLabels,
+	tasks,
+} from "../db/schema";
+import type { DbOrTx } from "../db/types";
+import { assertCan } from "../policy";
+import { fromBase64Url, toBase64Url } from "./cursor";
+import {
+	loadProjectFor,
+	type ProjectRow,
+	projectNotFound,
+	readableProjects,
+} from "./projects";
+import { type TaskRow, toTaskSummaries } from "./taskReads";
+import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
+
+const LIKE_ESCAPE = "\\";
+const escapeLike = (s: string) =>
+	s.replace(/[\\%_]/g, (c) => `${LIKE_ESCAPE}${c}`);
+
+/**
+ * The one `case` expression allowed in services: priority as a number in the
+ * order of `PRIORITIES` (urgent first). Same in SQLite and PostgreSQL.
+ */
+const priorityOrder = sql<number>`case ${tasks.priority} ${sql.join(
+	PRIORITIES.map((p, i) => sql`when ${p} then ${i}`),
+	sql` `,
+)} else ${PRIORITIES.length} end`;
+
+const priorityIndex = (p: string): number => {
+	const i = PRIORITIES.indexOf(p as (typeof PRIORITIES)[number]);
+	return i < 0 ? PRIORITIES.length : i;
+};
+
+interface Scope {
+	workspaceId: string;
+	projects: ProjectRow[];
+}
+
+/**
+ * Where the search looks: one project the actor can read (archived too) or
+ * every non-archived project of the workspace they can read. Anything outside
+ * is simply not there for this call.
+ */
+async function resolveScope(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceRef: string,
+	projectId: string | undefined,
+): Promise<Scope> {
+	const ws = await resolveWorkspace(ctx.db, workspaceRef);
+	await assertCan(ctx, actor, "workspace.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	if (projectId !== undefined) {
+		const project = await loadProjectFor(ctx, actor, projectId, "project.read");
+		if (project.workspaceId !== ws.id) throw projectNotFound();
+		return { workspaceId: ws.id, projects: [project] };
+	}
+	return {
+		workspaceId: ws.id,
+		projects: await readableProjects(ctx, actor, ws.id),
+	};
+}
+
+const inScope = (scope: Scope): SQL =>
+	and(
+		isNull(tasks.deletedAt),
+		inArray(
+			tasks.projectId,
+			scope.projects.map((p) => p.id),
+		),
+	) as SQL;
+
+// Every predicate below is never NULL (guards with isNotNull, exists), so
+// `not(...)` for `is_not` also keeps the tasks where the field is empty.
+
+function assigneeMatch(db: DbOrTx, ids: string[], none: boolean): SQL {
+	const parts: SQL[] = [];
+	if (ids.length > 0)
+		parts.push(
+			exists(
+				db
+					.select({ one: taskAssignees.taskId })
+					.from(taskAssignees)
+					.where(
+						and(
+							eq(taskAssignees.taskId, tasks.id),
+							inArray(taskAssignees.userId, ids),
+						),
+					),
+			),
+		);
+	if (none)
+		parts.push(
+			notExists(
+				db
+					.select({ one: taskAssignees.taskId })
+					.from(taskAssignees)
+					.where(eq(taskAssignees.taskId, tasks.id)),
+			),
+		);
+	return (or(...parts) ?? inArray(tasks.id, [])) as SQL;
+}
+
+function labelMatch(db: DbOrTx, ids: string[], none: boolean): SQL {
+	const parts: SQL[] = [];
+	if (ids.length > 0)
+		parts.push(
+			exists(
+				db
+					.select({ one: taskLabels.taskId })
+					.from(taskLabels)
+					.where(
+						and(
+							eq(taskLabels.taskId, tasks.id),
+							inArray(taskLabels.labelId, ids),
+						),
+					),
+			),
+		);
+	if (none)
+		parts.push(
+			notExists(
+				db
+					.select({ one: taskLabels.taskId })
+					.from(taskLabels)
+					.where(eq(taskLabels.taskId, tasks.id)),
+			),
+		);
+	return (or(...parts) ?? inArray(tasks.id, [])) as SQL;
+}
+
+const categoryMatch = (db: DbOrTx, categories: string[]): SQL =>
+	inArray(
+		tasks.statusId,
+		db
+			.select({ id: statuses.id })
+			.from(statuses)
+			.where(inArray(statuses.category, categories)),
+	);
+
+function dueMatch(buckets: string[], today: string): SQL {
+	const parts: SQL[] = buckets.map((b) => {
+		if (b === "none") return isNull(tasks.dueDate);
+		if (b === "overdue")
+			return and(
+				isNotNull(tasks.dueDate),
+				lt(tasks.dueDate, today),
+				isNull(tasks.completedAt),
+			) as SQL;
+		const { from, to } = dueRange(
+			b as Exclude<DueBucket, "overdue" | "none">,
+			today,
+		);
+		return and(
+			isNotNull(tasks.dueDate),
+			gte(tasks.dueDate, from),
+			to === null ? undefined : lte(tasks.dueDate, to),
+		) as SQL;
+	});
+	return (or(...parts) ?? inArray(tasks.id, [])) as SQL;
+}
+
+/** One filter condition as SQL; `me` is the actor, ids that do not exist match nothing. */
+function conditionSql(
+	db: DbOrTx,
+	actor: Actor,
+	c: FilterCondition,
+	today: string,
+): SQL {
+	const { values } = c;
+	let match: SQL;
+	switch (c.field) {
+		case "status":
+			match = inArray(tasks.statusId, values);
+			break;
+		case "statusCategory":
+			match = categoryMatch(db, values);
+			break;
+		case "priority":
+			match = inArray(tasks.priority, values);
+			break;
+		case "project":
+			match = inArray(tasks.projectId, values);
+			break;
+		case "due":
+			match = dueMatch(values, today);
+			break;
+		case "assignee":
+		case "label": {
+			const ids = values.flatMap((v) => {
+				if (v === "none") return [];
+				if (v === "me" && c.field === "assignee")
+					return actor.kind === "user" ? [actor.userId] : [];
+				return [v];
+			});
+			const none = values.includes("none");
+			match =
+				c.field === "assignee"
+					? assigneeMatch(db, ids, none)
+					: labelMatch(db, ids, none);
+			break;
+		}
+	}
+	return c.op === "is_not" ? not(match) : match;
+}
+
+/** `PUL-12` finds that task among the projects in scope that have the key; anything else is text. */
+async function textSql(db: DbOrTx, scope: Scope, q: string): Promise<SQL> {
+	const ref = parseTaskRef(q);
+	if (ref) {
+		const owners = await db
+			.select({ projectId: projectKeys.projectId })
+			.from(projectKeys)
+			.where(
+				and(
+					eq(projectKeys.workspaceId, scope.workspaceId),
+					eq(projectKeys.key, ref.key),
+					inArray(
+						projectKeys.projectId,
+						scope.projects.map((p) => p.id),
+					),
+				),
+			);
+		if (owners.length > 0)
+			return and(
+				inArray(
+					tasks.projectId,
+					owners.map((o) => o.projectId),
+				),
+				eq(tasks.number, ref.number),
+			) as SQL;
+	}
+	return sql`${tasks.searchText} like ${`%${escapeLike(normalizeSearch(q))}%`} escape ${LIKE_ESCAPE}`;
+}
+
+async function filterSql(
+	db: DbOrTx,
+	actor: Actor,
+	scope: Scope,
+	filter: TaskFilter,
+	today: string,
+): Promise<SQL[]> {
+	const out = filter.conditions.map((c) => conditionSql(db, actor, c, today));
+	if (filter.q !== undefined) out.push(await textSql(db, scope, filter.q));
+	return out;
+}
+
+/** "Only this group", added on top of the filter. */
+function withinSql(
+	db: DbOrTx,
+	within: NonNullable<SearchTasksInput["within"]>,
+): SQL {
+	const { field, key } = within;
+	switch (field) {
+		case "assignee":
+			return key === null
+				? assigneeMatch(db, [], true)
+				: assigneeMatch(db, [key], false);
+		case "label":
+			return key === null
+				? labelMatch(db, [], true)
+				: labelMatch(db, [key], false);
+		case "statusCategory":
+			return categoryMatch(db, [key ?? ""]);
+		case "status":
+			return eq(tasks.statusId, key ?? "");
+		case "priority":
+			return eq(tasks.priority, key ?? "");
+		case "project":
+			return eq(tasks.projectId, key ?? "");
+	}
+}
+
+// --- order and cursor -------------------------------------------------------
+
+type CursorValue = string | number | null;
+interface Cursor {
+	f: SortField;
+	d: "asc" | "desc";
+	v: CursorValue;
+	i: string;
+}
+
+const badCursor = () =>
+	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });
+
+const encodeCursor = (c: Cursor): string => toBase64Url(JSON.stringify(c));
+
+function decodeCursor(text: string, sort: TaskSort): Cursor {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(fromBase64Url(text));
+	} catch {
+		throw badCursor();
+	}
+	if (typeof parsed !== "object" || parsed === null) throw badCursor();
+	const c = parsed as Partial<Cursor>;
+	if (typeof c.i !== "string" || c.f !== sort.field || c.d !== sort.dir)
+		throw badCursor();
+	const expected = SORT_COLUMNS[sort.field].type;
+	const v = c.v;
+	const ok =
+		v === null ? SORT_COLUMNS[sort.field].nullable : typeof v === expected;
+	if (v === undefined || !ok) throw badCursor();
+	return { f: c.f, d: c.d, v, i: c.i };
+}
+
+interface SortColumn {
+	expr: SQL | AnyColumn;
+	type: "string" | "number";
+	nullable: boolean;
+	valueOf(row: TaskRow): CursorValue;
+}
+
+const SORT_COLUMNS: Record<SortField, SortColumn> = {
+	rank: {
+		expr: tasks.rank,
+		type: "string",
+		nullable: false,
+		valueOf: (r) => r.rank,
+	},
+	priority: {
+		expr: priorityOrder,
+		type: "number",
+		nullable: false,
+		valueOf: (r) => priorityIndex(r.priority),
+	},
+	dueDate: {
+		expr: tasks.dueDate,
+		type: "string",
+		nullable: true,
+		valueOf: (r) => r.dueDate,
+	},
+	createdAt: {
+		expr: tasks.createdAt,
+		type: "number",
+		nullable: false,
+		valueOf: (r) => r.createdAt,
+	},
+	updatedAt: {
+		expr: tasks.updatedAt,
+		type: "number",
+		nullable: false,
+		valueOf: (r) => r.updatedAt,
+	},
+	// `search_text` is the normalized title, so titles sort without case or accents.
+	title: {
+		expr: tasks.searchText,
+		type: "string",
+		nullable: false,
+		valueOf: (r) => r.searchText,
+	},
+	number: {
+		expr: tasks.number,
+		type: "number",
+		nullable: false,
+		valueOf: (r) => r.number,
+	},
+};
+
+/** Order by the field (empty values last either way), then by id. */
+function orderBy(sort: TaskSort): SQL[] {
+	const col = SORT_COLUMNS[sort.field];
+	const dir = sort.dir === "asc" ? asc : desc;
+	const out: SQL[] = [];
+	if (col.nullable) out.push(asc(isNull(col.expr as AnyColumn)));
+	out.push(dir(col.expr), asc(tasks.id));
+	return out;
+}
+
+/** Rows strictly after the cursor in `orderBy` order. */
+function afterCursor(sort: TaskSort, c: Cursor): SQL {
+	const col = SORT_COLUMNS[sort.field];
+	const beyond = sort.dir === "asc" ? gt : lt;
+	if (c.v === null)
+		return and(isNull(col.expr as AnyColumn), gt(tasks.id, c.i)) as SQL;
+	const next = or(
+		beyond(col.expr as AnyColumn, c.v),
+		and(eq(col.expr as AnyColumn, c.v), gt(tasks.id, c.i)),
+	) as SQL;
+	// Rows without a value come after every row with one.
+	return col.nullable ? (or(next, isNull(col.expr as AnyColumn)) as SQL) : next;
+}
+
+// --- public services ----------------------------------------------------------
+
+export async function searchTasks(
+	ctx: Ctx,
+	actor: Actor,
+	input: SearchTasksInput,
+): Promise<SearchTasksDTO> {
+	const data = parseInput(SearchTasksInputSchema, input);
+	const scope = await resolveScope(
+		ctx,
+		actor,
+		data.workspaceId,
+		data.projectId,
+	);
+	if (scope.projects.length === 0)
+		return { items: [], total: 0, nextCursor: null, scopeTotal: 0 };
+	const base = inScope(scope);
+	const matching = [
+		base,
+		...(await filterSql(ctx.db, actor, scope, data.filter, data.today)),
+		...(data.within ? [withinSql(ctx.db, data.within)] : []),
+	];
+	const where = and(...matching);
+	const [{ n: total } = { n: 0 }] = await ctx.db
+		.select({ n: count() })
+		.from(tasks)
+		.where(where);
+	const [{ n: scopeTotal } = { n: 0 }] = await ctx.db
+		.select({ n: count() })
+		.from(tasks)
+		.where(base);
+	const page = [where];
+	if (data.cursor !== undefined)
+		page.push(afterCursor(data.sort, decodeCursor(data.cursor, data.sort)));
+	const rows = await ctx.db
+		.select()
+		.from(tasks)
+		.where(and(...page))
+		.orderBy(...orderBy(data.sort))
+		.limit(data.limit + 1);
+	const items = rows.slice(0, data.limit);
+	const last = items.at(-1);
+
+	const byProject = new Map<string, TaskRow[]>();
+	for (const r of items)
+		byProject.set(r.projectId, [...(byProject.get(r.projectId) ?? []), r]);
+	const summaries = new Map<string, TaskSummaryDTO>();
+	for (const project of scope.projects) {
+		const part = byProject.get(project.id);
+		if (!part) continue;
+		for (const s of await toTaskSummaries(ctx.db, part, project))
+			summaries.set(s.id, s);
+	}
+	return {
+		items: items.flatMap((r) => summaries.get(r.id) ?? []),
+		total,
+		scopeTotal,
+		nextCursor:
+			rows.length > data.limit && last
+				? encodeCursor({
+						f: data.sort.field,
+						d: data.sort.dir,
+						v: SORT_COLUMNS[data.sort.field].valueOf(last),
+						i: last.id,
+					})
+				: null,
+	};
+}
+
+export async function countTasks(
+	ctx: Ctx,
+	actor: Actor,
+	input: CountTasksInput,
+): Promise<TaskCountsDTO> {
+	const data = parseInput(CountTasksInputSchema, input);
+	const scope = await resolveScope(
+		ctx,
+		actor,
+		data.workspaceId,
+		data.projectId,
+	);
+	if (scope.projects.length === 0)
+		return { total: 0, scopeTotal: 0, groups: [] };
+	const base = inScope(scope);
+	const where = and(
+		base,
+		...(await filterSql(ctx.db, actor, scope, data.filter, data.today)),
+	);
+	const [{ n: total } = { n: 0 }] = await ctx.db
+		.select({ n: count() })
+		.from(tasks)
+		.where(where);
+	const [{ n: scopeTotal } = { n: 0 }] = await ctx.db
+		.select({ n: count() })
+		.from(tasks)
+		.where(base);
+	const groups = await groupCounts(
+		ctx.db,
+		data.groupBy,
+		where,
+		data.projectId === undefined ? undefined : scope.projects[0],
+	);
+	return { total, scopeTotal, groups };
+}
+
+type Group = TaskCountsDTO["groups"][number];
+
+const byKey = (a: Group, b: Group): number =>
+	a.key === b.key
+		? 0
+		: a.key === null
+			? 1
+			: b.key === null
+				? -1
+				: a.key < b.key
+					? -1
+					: 1;
+
+async function groupCounts(
+	db: DbOrTx,
+	field: CountTasksInput["groupBy"],
+	where: SQL | undefined,
+	onlyProject: ProjectRow | undefined,
+): Promise<Group[]> {
+	let rows: { key: string | null; n: number }[];
+	switch (field) {
+		case "status":
+		case "priority":
+		case "project": {
+			const col =
+				field === "status"
+					? tasks.statusId
+					: field === "priority"
+						? tasks.priority
+						: tasks.projectId;
+			rows = await db
+				.select({ key: col, n: count() })
+				.from(tasks)
+				.where(where)
+				.groupBy(col);
+			break;
+		}
+		case "statusCategory":
+			rows = await db
+				.select({ key: statuses.category, n: count() })
+				.from(tasks)
+				.innerJoin(statuses, eq(statuses.id, tasks.statusId))
+				.where(where)
+				.groupBy(statuses.category);
+			break;
+		case "assignee":
+			rows = await db
+				.select({ key: taskAssignees.userId, n: countDistinct(tasks.id) })
+				.from(tasks)
+				.leftJoin(taskAssignees, eq(taskAssignees.taskId, tasks.id))
+				.where(where)
+				.groupBy(taskAssignees.userId);
+			break;
+		case "label":
+			rows = await db
+				.select({ key: taskLabels.labelId, n: countDistinct(tasks.id) })
+				.from(tasks)
+				.leftJoin(taskLabels, eq(taskLabels.taskId, tasks.id))
+				.where(where)
+				.groupBy(taskLabels.labelId);
+			break;
+	}
+	const counted = new Map(rows.filter((r) => r.n > 0).map((r) => [r.key, r.n]));
+	if (field === "status" && onlyProject) {
+		// A project's board shows every column, empty ones too, in order.
+		const all = await db
+			.select({ id: statuses.id })
+			.from(statuses)
+			.where(eq(statuses.projectId, onlyProject.id))
+			.orderBy(asc(statuses.position), asc(statuses.id));
+		return all.map((s) => ({ key: s.id, count: counted.get(s.id) ?? 0 }));
+	}
+	const groups = [...counted].map(([key, n]) => ({ key, count: n }));
+	if (field === "priority")
+		return groups.sort(
+			(a, b) => priorityIndex(a.key ?? "") - priorityIndex(b.key ?? ""),
+		);
+	return groups.sort(byKey);
+}
