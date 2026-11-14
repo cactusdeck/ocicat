@@ -443,3 +443,31 @@ export const attachments = sqliteTable(
 	},
 	(t) => [index("attachments_task_id_idx").on(t.taskId)],
 );
+
+/**
+ * Saved views (filters, sort, grouping and layout). `project_id` null means a
+ * workspace view. A personal view (`shared` = 0) belongs to `owner_id`; because
+ * `set null` cannot tell personal from shared, the views service must never
+ * return a personal view whose owner is null and must delete a person's
+ * personal views when it removes them.
+ */
+export const views = sqliteTable(
+	"views",
+	{
+		id: text("id").primaryKey(),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		projectId: text("project_id").references(() => projects.id, cascade),
+		ownerId: text("owner_id").references(() => users.id, setNull),
+		name: text("name").notNull(),
+		shared: integer("shared", { mode: "boolean" }).notNull(),
+		/** JSON of ViewConfig, validated with zod by the services. */
+		config: text("config").notNull(),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [
+		index("views_workspace_id_project_id_idx").on(t.workspaceId, t.projectId),
+	],
+);

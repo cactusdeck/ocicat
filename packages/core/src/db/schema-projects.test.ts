@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
 	expectDefined,
+	makeView,
 	seedLabel,
 	seedProject,
 	seedTask,
@@ -11,6 +12,7 @@ import {
 import { createTestCtx, openTestDb } from "../testing/harness";
 import { isUniqueViolation } from "./errors";
 import { migrate } from "./migrate";
+import { migrations } from "./migrations.generated";
 import {
 	attachments,
 	commentMentions,
@@ -26,6 +28,7 @@ import {
 	taskRelations,
 	tasks,
 	users,
+	views,
 	workspaces,
 } from "./schema";
 
@@ -35,12 +38,90 @@ const rejection = async (p: PromiseLike<unknown>) =>
 		(e: unknown) => e,
 	);
 
-describe("migration 0002", () => {
-	it("applies three tags on an empty database", async () => {
+describe("migrations 0002 and 0003", () => {
+	it("applies four tags on an empty database", async () => {
 		const db = await openTestDb();
 		const { applied } = await migrate(db);
-		expect(applied).toHaveLength(3);
+		expect(applied).toHaveLength(4);
 		expect(applied[2]).toBe("0002_projects_tasks");
+		expect(applied[3]).toBe("0003_views");
+	});
+
+	it("keeps the data of a plan-02 database when 0003 is applied", async () => {
+		const db = await openTestDb();
+		const upToPlan02 = migrations.slice(0, 3);
+		expect(upToPlan02[2]?.tag).toBe("0002_projects_tasks");
+		await migrate(db, { migrations: upToPlan02 });
+		const ws = await seedWorkspace({ db });
+		const user = await seedUser({ db });
+		const { project } = await seedProject({ db }, { workspaceId: ws.id });
+		const { applied } = await migrate(db);
+		expect(applied).toEqual(["0003_views"]);
+		expect(await db.select().from(projects)).toEqual([project]);
+		expect(await db.select().from(users)).toHaveLength(1);
+		const view = await makeView(
+			{ db },
+			{ workspaceId: ws.id, projectId: project.id, ownerId: user.id },
+		);
+		expect(await db.select().from(views)).toEqual([view]);
+	});
+});
+
+describe("views table", () => {
+	it("deletes a project's views with the project and keeps the workspace's", async () => {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const user = await seedUser(ctx);
+		const { project } = await seedProject(ctx, { workspaceId: ws.id });
+		await makeView(ctx, {
+			workspaceId: ws.id,
+			projectId: project.id,
+			ownerId: user.id,
+		});
+		const wide = await makeView(ctx, {
+			workspaceId: ws.id,
+			projectId: null,
+			ownerId: user.id,
+		});
+		await ctx.db.delete(projects).where(eq(projects.id, project.id));
+		expect(await ctx.db.select().from(views)).toEqual([wide]);
+	});
+
+	it("deletes the views with their workspace", async () => {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const user = await seedUser(ctx);
+		await makeView(ctx, { workspaceId: ws.id, ownerId: user.id });
+		await ctx.db.delete(workspaces).where(eq(workspaces.id, ws.id));
+		expect(await ctx.db.select().from(views)).toEqual([]);
+	});
+
+	// A foreign-key action cannot tell personal views from shared ones, so the
+	// schema keeps `set null` and views.ts (plan 03, task 4) must never return
+	// a personal view whose owner is null and must delete them when it removes
+	// a person. This test pins the schema half of that contract.
+	it("leaves owner_id null when the person is deleted", async () => {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const user = await seedUser(ctx);
+		const view = await makeView(ctx, {
+			workspaceId: ws.id,
+			ownerId: user.id,
+			shared: true,
+		});
+		await ctx.db.delete(users).where(eq(users.id, user.id));
+		expect(await ctx.db.select().from(views)).toEqual([
+			{ ...view, ownerId: null },
+		]);
+	});
+
+	it("rejects a view of an unknown workspace", async () => {
+		const ctx = await createTestCtx();
+		const user = await seedUser(ctx);
+		const err = await rejection(
+			makeView(ctx, { workspaceId: "nope", ownerId: user.id }),
+		);
+		expect(err).not.toBeNull();
 	});
 });
 

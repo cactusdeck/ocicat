@@ -18,6 +18,7 @@ import {
 	teamMembers,
 	teams,
 	users,
+	views,
 	workspaces,
 } from "../db/schema";
 import { setup } from "../services/instance";
@@ -104,6 +105,7 @@ export async function seedTeam(
 type NewProject = typeof projects.$inferInsert;
 type NewTask = typeof tasks.$inferInsert;
 type NewLabel = typeof labels.$inferInsert;
+type NewView = typeof views.$inferInsert;
 
 /**
  * Inserts a project directly, its row in `project_keys` and the five default
@@ -215,6 +217,31 @@ export async function seedLabel(
 		...input,
 	} satisfies NewLabel;
 	await ctx.db.insert(labels).values(row);
+	return row;
+}
+
+/** Inserts a saved view directly; `config` is the JSON text of a ViewConfig (defaults to a list with no filter). */
+export async function makeView(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewView, "workspaceId" | "ownerId"> & Partial<NewView>,
+) {
+	const id = input.id ?? crypto.randomUUID();
+	const row = {
+		id,
+		projectId: null,
+		name: `View ${id}`,
+		shared: false,
+		config: JSON.stringify({
+			layout: "list",
+			filter: { conditions: [] },
+			sort: [],
+			group: null,
+		}),
+		createdAt: TEST_EPOCH,
+		updatedAt: TEST_EPOCH,
+		...input,
+	} satisfies NewView;
+	await ctx.db.insert(views).values(row);
 	return row;
 }
 
