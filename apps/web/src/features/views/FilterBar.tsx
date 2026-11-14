@@ -194,10 +194,11 @@ export function FilterBar({
 							onOperator={(op) => edit(condition.field, (c) => ({ ...c, op }))}
 							onRemove={() => edit(condition.field, () => null)}
 							onClose={() => {
-								if (pending && condition.field === draft) {
-									setDraft(null);
-									backToAdd();
-								}
+								if (condition.field !== draft) return;
+								// The draft has done its job once the picker closes: with values it is a
+								// real condition now, and must not come back as an empty one after Back.
+								setDraft(null);
+								if (pending) backToAdd();
 							}}
 						/>
 					</Fragment>

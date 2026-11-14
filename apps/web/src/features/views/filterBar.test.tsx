@@ -437,6 +437,33 @@ describe("filter bar", () => {
 		expect(screen.getByRole("button", { name: "Añadir filtro" })).toHaveFocus();
 	});
 
+	it("going Back after adding a value leaves no empty condition behind", async () => {
+		const { user, back } = await renderApp("/w/acme/p/PUL/list", {
+			db: { tasks: TASKS },
+		});
+		await showing("Mostrando 12 de 12");
+		await user.click(screen.getByRole("button", { name: "Añadir filtro" }));
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Prioridad" }),
+		);
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: prioridad",
+		});
+		await user.click(within(picker).getByRole("checkbox", { name: "Alta" }));
+		await showing("Mostrando 3 de 12");
+		await user.keyboard("{Escape}");
+		await back();
+		await showing("Mostrando 12 de 12");
+		expect(
+			within(screen.getByRole("group", { name: "Filtros" })).getByText(
+				"Todas las tareas",
+			),
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole("button", { name: /^prioridad/ }),
+		).not.toBeInTheDocument();
+	});
+
 	it("ArrowDown from 'Quitar' does not jump back to the first value", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list?f=priority:high", {
 			db: { tasks: TASKS },
