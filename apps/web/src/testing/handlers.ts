@@ -38,6 +38,7 @@ import {
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
+import { searchHandlers } from "./searchHandlers";
 import { type FakeRelation, taskHandlers } from "./taskHandlers";
 
 const BASE = "/api/v1";
@@ -316,6 +317,7 @@ export function handlersFor(db: FakeDb) {
 	};
 	return [
 		...taskHandlers(db, taskHelpers),
+		...searchHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
 		...adminHandlers(db, {
 			err,

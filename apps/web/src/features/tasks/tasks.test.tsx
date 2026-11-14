@@ -32,6 +32,19 @@ const inStatus = (
 	over: Partial<TaskSummaryDTO> = {},
 ) => makeTask({ number: n, statusId, ...over });
 
+type SearchBody = {
+	limit: number;
+	cursor?: string;
+	within?: { field: string; key: string | null };
+};
+/** The bodies of the searches asked so far, in order. */
+const searches = (db: { calls: { path: string; body: unknown }[] }) =>
+	db.calls
+		.filter((c) => c.path.endsWith("/tasks/search"))
+		.map((c) => c.body as SearchBody);
+const inColumn = (db: Parameters<typeof searches>[0], statusId: string) =>
+	searches(db).filter((b) => b.within?.key === statusId);
+
 const section = async (name: string) =>
 	(
 		await screen.findByRole("heading", {
@@ -81,15 +94,13 @@ describe("project task list", () => {
 		const toggle = within(done).getByRole("button", { name: /Hecho/ });
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
 		expect(screen.queryByText("Ya lista")).not.toBeInTheDocument();
-		expect(db.reads.filter((r) => r.includes("statusId=p1-s4"))).toEqual([]);
-		expect(db.reads.some((r) => r.includes("statusId=p1-s5"))).toBe(false);
+		expect(inColumn(db, "p1-s4")).toEqual([]);
+		expect(inColumn(db, "p1-s5")).toEqual([]);
 
 		await user.click(toggle);
 		expect(await screen.findByText("Ya lista")).toBeInTheDocument();
 		expect(toggle).toHaveAttribute("aria-expanded", "true");
-		expect(db.reads.filter((r) => r.includes("statusId=p1-s4"))).toHaveLength(
-			1,
-		);
+		expect(inColumn(db, "p1-s4")).toHaveLength(1);
 	});
 
 	it("loads 50 at a time and asks for the next page with the cursor", async () => {
@@ -100,12 +111,10 @@ describe("project task list", () => {
 		const todo = await section("Por hacer");
 		await within(todo).findByText("Tarea 50");
 		expect(within(todo).queryByText("Tarea 51")).not.toBeInTheDocument();
-		expect(db.reads.find((r) => r.includes("statusId=p1-s1"))).toContain(
-			"limit=50",
-		);
+		expect(inColumn(db, "p1-s1")[0]?.limit).toBe(50);
 		await user.click(within(todo).getByRole("button", { name: "Cargar más" }));
 		expect(await within(todo).findByText("Tarea 60")).toBeInTheDocument();
-		expect(db.reads.some((r) => r.includes("cursor=50"))).toBe(true);
+		expect(inColumn(db, "p1-s1")[1]?.cursor).toEqual(expect.any(String));
 		expect(
 			within(todo).queryByRole("button", { name: "Cargar más" }),
 		).not.toBeInTheDocument();
@@ -209,6 +218,84 @@ describe("project task list", () => {
 		expect(await screen.findByRole("note")).toHaveTextContent(/archivado/);
 		expect(
 			screen.queryByRole("button", { name: "Nueva tarea" }),
+		).not.toBeInTheDocument();
+	});
+});
+
+describe("project list with a view in the address", () => {
+	const tasks = [
+		inStatus(1, "p1-s1", { priority: "high", title: "Alta uno" }),
+		inStatus(2, "p1-s1", { priority: "low", title: "Baja dos" }),
+		inStatus(3, "p1-s2", { priority: "high", title: "Alta tres" }),
+		inStatus(4, "p1-s2", { priority: "none", title: "Nada cuatro" }),
+	];
+
+	it("shows the matching tasks and the server's count in each section", async () => {
+		const { db } = await renderApp("/w/acme/p/PUL?f=priority:high", {
+			db: { tasks },
+		});
+		const todo = await section("Por hacer");
+		expect(await within(todo).findByText("Alta uno")).toBeInTheDocument();
+		expect(within(todo).queryByText("Baja dos")).not.toBeInTheDocument();
+		const headings = await screen.findAllByRole("heading", { level: 2 });
+		await waitFor(() =>
+			expect(headings.map((h) => h.textContent)).toEqual([
+				"Por hacer 1",
+				"En curso 1",
+				"En revisión 0",
+				"Hecho 0",
+				"Cancelado 0",
+			]),
+		);
+		const first = inColumn(db, "p1-s1")[0] as unknown as {
+			filter: unknown;
+			sort: unknown;
+		};
+		expect(first.filter).toEqual({
+			conditions: [{ field: "priority", op: "is", values: ["high"] }],
+		});
+		expect(first.sort).toEqual({ field: "rank", dir: "asc" });
+	});
+
+	it("takes the order from the address and ignores what it does not understand", async () => {
+		const { db } = await renderApp("/w/acme/p/PUL?sort=title.desc&f=nonsense", {
+			db: { tasks },
+		});
+		const todo = await section("Por hacer");
+		await within(todo).findByText("Alta uno");
+		const rows = within(todo).getAllByRole("link");
+		expect(rows.map((r) => r.textContent)).toEqual(["Baja dos", "Alta uno"]);
+		expect(inColumn(db, "p1-s1")[0]).toMatchObject({
+			sort: { field: "title", dir: "desc" },
+			filter: { conditions: [] },
+		});
+	});
+
+	it("a task created while a filter is on shows up when it matches", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL?f=priority:high", {
+			db: { tasks },
+		});
+		const todo = await section("Por hacer");
+		await within(todo).findByText("Alta uno");
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		await user.type(within(dialog).getByLabelText(/Título/), "Otra alta");
+		await user.click(
+			within(dialog).getByRole("combobox", { name: "Prioridad" }),
+		);
+		await user.click(await screen.findByRole("option", { name: "Alta" }));
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		expect(await within(todo).findByText("Otra alta")).toBeInTheDocument();
+		await screen.findByText("Mostrando 3 de 5");
+	});
+
+	it("the project's own empty state wins over the bar when it has no tasks at all", async () => {
+		await renderApp("/w/acme/p/PUL");
+		expect(await screen.findByText("Aún no hay tareas")).toBeInTheDocument();
+		expect(
+			screen.queryByRole("group", { name: "Filtros" }),
 		).not.toBeInTheDocument();
 	});
 });

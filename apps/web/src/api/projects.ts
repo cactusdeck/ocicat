@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "./client";
 import { checked, get } from "./queries";
+import { invalidateTaskSearch } from "./search";
 import { invalidateTaskDetails } from "./tasks";
 
 /**
@@ -124,7 +125,10 @@ export function useUpdateProject(ws: string) {
 			),
 		onSuccess: (_project, variables) => {
 			// A new key changes every reference (`PUL-1` becomes `WEB-1`): tasks read by reference are stale.
-			if (variables.key !== undefined) void invalidateTaskDetails(qc);
+			if (variables.key !== undefined) {
+				void invalidateTaskDetails(qc);
+				void invalidateTaskSearch(qc);
+			}
 			return refresh(qc, ws);
 		},
 	});
@@ -150,6 +154,8 @@ export function useSetProjectArchived(
 				(s) => s.ProjectDTO,
 			),
 		onSuccess: () => {
+			// An archived project's tasks leave the workspace-wide lists (and come back when restored).
+			void invalidateTaskSearch(qc);
 			const refreshed = refresh(qc, ws);
 			return wait ? refreshed : undefined;
 		},
@@ -166,6 +172,8 @@ export function useSetProjectAccess(ws: string, id: string) {
 			),
 		onSuccess: async (saved) => {
 			qc.setQueryData(projectKeys.access(id), saved);
+			// Who can see the project's tasks changed too.
+			void invalidateTaskSearch(qc);
 			// Who can see the project changed with it: the people list and every project list follow.
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: projectKeys.people(id) }),
@@ -192,6 +200,7 @@ function useRefreshStatuses(projectId: string, withTasks: boolean) {
 		if (withTasks) {
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ["projects", projectId, "tasks"] }),
+				invalidateTaskSearch(qc, projectId),
 				invalidateTaskDetails(qc),
 			]);
 		}

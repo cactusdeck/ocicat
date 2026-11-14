@@ -1,0 +1,62 @@
+/** jsdom has no IntersectionObserver: a stub that records what is observed and lets a test fire it. */
+type Callback = IntersectionObserverCallback;
+
+const live = new Set<StubIntersectionObserver>();
+
+class StubIntersectionObserver implements IntersectionObserver {
+	readonly root = null;
+	readonly rootMargin = "0px";
+	readonly scrollMargin = "0px";
+	readonly thresholds = [0];
+	readonly targets = new Set<Element>();
+	constructor(private readonly callback: Callback) {
+		live.add(this);
+	}
+	observe(target: Element) {
+		this.targets.add(target);
+	}
+	unobserve(target: Element) {
+		this.targets.delete(target);
+	}
+	disconnect() {
+		this.targets.clear();
+		live.delete(this);
+	}
+	takeRecords(): IntersectionObserverEntry[] {
+		return [];
+	}
+	fire(target: Element, isIntersecting: boolean) {
+		this.callback(
+			[
+				{
+					target,
+					isIntersecting,
+					intersectionRatio: isIntersecting ? 1 : 0,
+					time: 0,
+					boundingClientRect: target.getBoundingClientRect(),
+					intersectionRect: target.getBoundingClientRect(),
+					rootBounds: null,
+				},
+			],
+			this,
+		);
+	}
+}
+
+export function installIntersectionObserverStub() {
+	if (!("IntersectionObserver" in globalThis)) {
+		globalThis.IntersectionObserver =
+			StubIntersectionObserver as unknown as typeof IntersectionObserver;
+	}
+}
+
+/** Tells every observer watching `target` that it came into view (or left it). */
+export function fireIntersection(target: Element, isIntersecting = true) {
+	for (const observer of live) {
+		if (observer.targets.has(target)) observer.fire(target, isIntersecting);
+	}
+}
+
+/** How many elements are being observed right now (a test of cleanup). */
+export const observedCount = () =>
+	[...live].reduce((n, o) => n + o.targets.size, 0);

@@ -118,4 +118,35 @@ describe("MultiPicker", () => {
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 		expect(trigger).toHaveFocus();
 	});
+	it("arrow keys skip the disabled rows once the limit is reached", async () => {
+		const user = userEvent.setup();
+		const many = Array.from({ length: 40 }, (_, i) => ({
+			id: `i${i}`,
+			label: `Persona ${i}`,
+		}));
+		// 20 picked (the even ones) at a limit of 20: every odd row is disabled.
+		const picked = many.filter((_, i) => i % 2 === 0).map((x) => x.id);
+		render(
+			<MultiPicker
+				items={many}
+				selected={picked}
+				onToggle={() => {}}
+				label="Asignados"
+				filterPlaceholder="Buscar"
+				emptyText="Nadie coincide"
+				max={20}
+			/>,
+		);
+		await user.click(screen.getByRole("button", { name: /Asignados/ }));
+		const popover = await screen.findByRole("dialog", { name: "Asignados" });
+		const boxes = within(popover).getAllByRole("checkbox");
+		await user.keyboard("{ArrowDown}");
+		expect(boxes[0]).toHaveFocus();
+		await user.keyboard("{ArrowDown}");
+		expect(boxes[2]).toHaveFocus();
+		await user.keyboard("{ArrowDown}{ArrowUp}");
+		expect(boxes[2]).toHaveFocus();
+		await user.keyboard("{ArrowUp}{ArrowUp}");
+		expect(within(popover).getByRole("textbox")).toHaveFocus();
+	});
 });

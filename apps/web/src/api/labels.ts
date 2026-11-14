@@ -6,6 +6,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { checked, get } from "./queries";
+import { invalidateTaskSearch } from "./search";
 
 /** Label queries live under ["workspaces", ws, "labels"]. Always pass the workspace id. */
 export const labelKeys = {
@@ -35,6 +36,7 @@ function useRefreshLabels(ws: string, withTasks: boolean) {
 		await qc.invalidateQueries({ queryKey: labelKeys.all(ws) });
 		if (withTasks) {
 			await Promise.all([
+				invalidateTaskSearch(qc),
 				qc.invalidateQueries({ queryKey: ["tasks"] }),
 				qc.invalidateQueries({
 					predicate: (q) =>

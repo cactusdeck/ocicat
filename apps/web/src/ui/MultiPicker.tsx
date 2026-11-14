@@ -73,7 +73,7 @@ export function MultiPicker({
 		if (step === undefined) return;
 		const stops = [
 			...(panel.current?.querySelectorAll<HTMLElement>(
-				"input[type='text'], input[type='checkbox']",
+				"input[type='text'], input[type='checkbox']:not(:disabled)",
 			) ?? []),
 		];
 		const at = stops.indexOf(document.activeElement as HTMLElement);

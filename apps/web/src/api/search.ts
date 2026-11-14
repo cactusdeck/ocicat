@@ -1,0 +1,150 @@
+import type {
+	CountTasksInput,
+	GroupField,
+	SearchTasksDTO,
+	TaskCountsDTO,
+	TaskFilter,
+	ViewConfig,
+} from "@cactusdeck/pulso-shared";
+import {
+	type QueryClient,
+	useInfiniteQuery,
+	useQuery,
+} from "@tanstack/react-query";
+import { todayISO } from "../features/tasks/taskDates";
+import type { Scope } from "../features/views/TaskScope";
+import { api } from "./client";
+import { checked } from "./queries";
+
+/** Tasks per request of a search: a group shows this many and "Cargar más" asks for the next. */
+export const SEARCH_PAGE_SIZE = 50;
+
+/** Today as a `YYYY-MM-DD` calendar day on the clock of the person (the server never guesses it). */
+export const todayLocal = (): string => todayISO();
+
+/** "Only this group" of a grouped view; a null key is the group without a value. */
+export type Within = {
+	field: Exclude<GroupField, "none">;
+	key: string | null;
+};
+
+type KeyScope = Pick<Scope, "workspace" | "project">;
+
+/**
+ * Search and counts of one scope share a prefix: a project's is under that project, the whole
+ * workspace's under the workspace. `scope(...)` is what every task mutation invalidates.
+ */
+export const searchKeys = {
+	scope: ({ workspace, project }: KeyScope) =>
+		project
+			? (["projects", project.id, "tasks", "search"] as const)
+			: (["workspaces", workspace.id, "tasks-search"] as const),
+	list: (
+		scope: KeyScope,
+		config: Pick<ViewConfig, "filter" | "sort">,
+		within?: Within,
+	) =>
+		[
+			...searchKeys.scope(scope),
+			"list",
+			{
+				filter: config.filter,
+				sort: config.sort,
+				within: within ?? null,
+				today: todayLocal(),
+			},
+		] as const,
+	counts: (scope: KeyScope, filter: TaskFilter, groupBy: Within["field"]) =>
+		[
+			...searchKeys.scope(scope),
+			"counts",
+			{ filter, groupBy, today: todayLocal() },
+		] as const,
+};
+
+/** Every search and every count is stale: a task changed (or was created, moved, removed). */
+export function invalidateTaskSearch(qc: QueryClient, projectId?: string) {
+	const jobs = [
+		qc.invalidateQueries({
+			queryKey: ["workspaces"],
+			predicate: (q) => q.queryKey[2] === "tasks-search",
+		}),
+		qc.invalidateQueries({
+			queryKey: ["projects"],
+			predicate: (q) =>
+				q.queryKey[2] === "tasks" &&
+				q.queryKey[3] === "search" &&
+				(projectId === undefined || q.queryKey[1] === projectId),
+		}),
+	];
+	return Promise.all(jobs);
+}
+
+const wsPath = (scope: KeyScope) =>
+	`/workspaces/${encodeURIComponent(scope.workspace.id)}`;
+
+/**
+ * The tasks of a scope that match a view, 50 at a time, in the view's order. `within` narrows it to
+ * one group. Every page carries `total` (matching) and `scopeTotal` (everything in scope).
+ */
+export function useTaskSearch(
+	scope: KeyScope,
+	config: Pick<ViewConfig, "filter" | "sort">,
+	within?: Within,
+	opts: { enabled?: boolean } = {},
+) {
+	return useInfiniteQuery({
+		queryKey: searchKeys.list(scope, config, within),
+		enabled: opts.enabled !== false,
+		initialPageParam: null as string | null,
+		queryFn: async ({ pageParam, signal }) =>
+			checked(
+				await api<SearchTasksDTO>(
+					"POST",
+					`${wsPath(scope)}/tasks/search`,
+					{
+						...(scope.project ? { projectId: scope.project.id } : {}),
+						filter: config.filter,
+						sort: config.sort,
+						...(within ? { within } : {}),
+						today: todayLocal(),
+						limit: SEARCH_PAGE_SIZE,
+						...(pageParam !== null ? { cursor: pageParam } : {}),
+					},
+					{ signal },
+				),
+				(s) => s.SearchTasksDTO,
+			),
+		getNextPageParam: (last) => last.nextCursor ?? undefined,
+	});
+}
+
+/** How many tasks match the filter in each group (`status` of a project lists every status, zeros included). */
+export function useTaskCounts(
+	scope: KeyScope,
+	filter: TaskFilter,
+	groupBy: Within["field"],
+	opts: { enabled?: boolean } = {},
+) {
+	return useQuery({
+		queryKey: searchKeys.counts(scope, filter, groupBy),
+		enabled: opts.enabled !== false,
+		queryFn: async ({ signal }) => {
+			const body: Omit<CountTasksInput, "workspaceId"> = {
+				...(scope.project ? { projectId: scope.project.id } : {}),
+				filter,
+				today: todayLocal(),
+				groupBy,
+			};
+			return checked(
+				await api<TaskCountsDTO>(
+					"POST",
+					`${wsPath(scope)}/tasks/counts`,
+					body,
+					{ signal },
+				),
+				(s) => s.TaskCountsDTO,
+			);
+		},
+	});
+}

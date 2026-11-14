@@ -326,8 +326,56 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				{ write: true },
 			);
 			if ("reply" in found) return found.reply;
-			if (typeof b.statusId === "string") found.task.statusId = b.statusId;
-			return HttpResponse.json(found.task);
+			const { task, project } = found;
+			if (b.afterTaskId !== null && typeof b.afterTaskId !== "string")
+				return err(422, "validation", "Falta la tarea de referencia", {
+					field: "afterTaskId",
+				});
+			const target =
+				typeof b.statusId === "string"
+					? db.statuses.find(
+							(s) => s.id === b.statusId && s.projectId === project.id,
+						)
+					: db.statuses.find((s) => s.id === task.statusId);
+			if (!target)
+				return err(422, "validation", "Ese estado no existe en el proyecto", {
+					field: "statusId",
+				});
+			// Same order of effects as the server: the reference must sit in the target column.
+			const others = db.tasks
+				.filter((x) => x.projectId === project.id && x.id !== task.id)
+				.sort((a, c) => (a.rank < c.rank ? -1 : a.rank > c.rank ? 1 : 0));
+			let at: number;
+			if (b.afterTaskId === null) {
+				const top = others.findIndex((x) => x.statusId === target.id);
+				at = top === -1 ? others.length : top;
+			} else {
+				const after = others.findIndex(
+					(x) => x.id === b.afterTaskId && x.statusId === target.id,
+				);
+				if (after === -1)
+					return err(
+						422,
+						"validation",
+						"La tarea de referencia no está en esa columna de este proyecto",
+						{ field: "afterTaskId" },
+					);
+				at = after + 1;
+			}
+			if (target.id !== task.statusId) {
+				task.statusId = target.id;
+				task.completedAt =
+					target.category === "done" || target.category === "canceled"
+						? (task.completedAt ?? Date.now())
+						: null;
+				task.updatedAt = Date.now();
+			}
+			// Ranks are renumbered for the whole project: only their order matters to the screens.
+			others.splice(at, 0, task);
+			others.forEach((x, i) => {
+				x.rank = `r${String(i + 1).padStart(6, "0")}`;
+			});
+			return HttpResponse.json(task);
 		}),
 
 		http.delete(`${BASE}/tasks/:id`, async ({ request, params }) => {

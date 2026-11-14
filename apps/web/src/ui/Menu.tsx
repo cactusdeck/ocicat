@@ -35,9 +35,16 @@ export interface MenuProps {
 	trigger: ReactElement;
 	items: MenuItem[];
 	align?: "start" | "center" | "end";
+	/** Called as the menu closes; `preventDefault()` keeps focus where the chosen item sent it. */
+	onCloseAutoFocus?(event: Event): void;
 }
 
-export function Menu({ trigger, items, align = "start" }: MenuProps) {
+export function Menu({
+	trigger,
+	items,
+	align = "start",
+	onCloseAutoFocus,
+}: MenuProps) {
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	return (
 		<DropdownMenu.Root>
@@ -51,6 +58,7 @@ export function Menu({ trigger, items, align = "start" }: MenuProps) {
 					align={align}
 					sideOffset={4}
 					loop
+					{...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
 				>
 					{items.map((item, i) => {
 						if (item.separator) {

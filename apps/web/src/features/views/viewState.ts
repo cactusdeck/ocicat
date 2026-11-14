@@ -1,0 +1,227 @@
+import {
+	DUE_BUCKETS,
+	FILTER_FIELDS,
+	GROUP_FIELDS,
+	type GroupField,
+	type Layout,
+	PRIORITIES,
+	SORT_FIELDS,
+	STATUS_CATEGORIES,
+	type TaskFilter,
+	type TaskSort,
+	type ViewConfig,
+} from "@cactusdeck/pulso-shared";
+import { useCallback, useMemo } from "react";
+import { useNavigate, useSearchParams } from "react-router";
+
+/**
+ * The state of a task view lives in the address:
+ *   f=assignee:me,u2;priority!:low;due:overdue   (conditions; `!` before `:` is "is not")
+ *   q=text · sort=dueDate.desc · group=assignee
+ * The layout is part of the route, not of the query, and `view` / `peek` belong to other code.
+ */
+const OWNED = ["f", "q", "sort", "group"] as const;
+
+/** Mirrors `MAX_FILTER_VALUES`, `MAX_FILTER_CONDITIONS` and the `q` limit of the shared schema. */
+export const MAX_FILTER_VALUES = 50;
+const MAX_CONDITIONS = 10;
+const MAX_Q = 200;
+const MAX_VALUE_LENGTH = 100;
+
+type Condition = TaskFilter["conditions"][number];
+
+const CLOSED: Record<string, readonly string[] | undefined> = {
+	statusCategory: STATUS_CATEGORIES,
+	priority: PRIORITIES,
+	due: DUE_BUCKETS,
+};
+
+// Only the characters that separate things are escaped, so ids stay readable in the address.
+const escapeValue = (v: string) =>
+	v
+		.replace(/%/g, "%25")
+		.replace(/,/g, "%2C")
+		.replace(/;/g, "%3B")
+		.replace(/:/g, "%3A");
+const unescapeValue = (v: string) =>
+	v
+		.replace(/%2C/g, ",")
+		.replace(/%3B/g, ";")
+		.replace(/%3A/g, ":")
+		.replace(/%25/g, "%");
+
+function parseConditions(text: string): Condition[] {
+	const conditions: Condition[] = [];
+	const seen = new Set<string>();
+	for (const part of text.split(";")) {
+		const colon = part.indexOf(":");
+		if (colon < 1) continue;
+		let name = part.slice(0, colon);
+		const op = name.endsWith("!") ? "is_not" : "is";
+		if (op === "is_not") name = name.slice(0, -1);
+		const field = FILTER_FIELDS.find((f) => f === name);
+		if (!field || seen.has(field)) continue;
+		const closed = CLOSED[field];
+		const values: string[] = [];
+		for (const raw of part.slice(colon + 1).split(",")) {
+			const value = unescapeValue(raw);
+			if (value === "" || value.length > MAX_VALUE_LENGTH) continue;
+			if (closed && !closed.includes(value)) continue;
+			if (values.includes(value) || values.length >= MAX_FILTER_VALUES)
+				continue;
+			values.push(value);
+		}
+		if (values.length === 0) continue;
+		seen.add(field);
+		conditions.push({ field, op, values });
+		if (conditions.length >= MAX_CONDITIONS) break;
+	}
+	return conditions;
+}
+
+const writeConditions = (conditions: readonly Condition[]) =>
+	conditions
+		.map(
+			(c) =>
+				`${c.field}${c.op === "is_not" ? "!" : ""}:${c.values.map(escapeValue).join(",")}`,
+		)
+		.join(";");
+
+function parseSort(text: string): TaskSort | null {
+	const dot = text.lastIndexOf(".");
+	const field = SORT_FIELDS.find((f) => f === text.slice(0, dot));
+	const dir = text.slice(dot + 1);
+	if (dot < 1 || !field || (dir !== "asc" && dir !== "desc")) return null;
+	return { field, dir };
+}
+
+const sameConditions = (a: readonly Condition[], b: readonly Condition[]) =>
+	writeConditions(a) === writeConditions(b);
+
+/** The view the address describes; what it does not say comes from `defaults`. Never throws: what is invalid is ignored. */
+export function parseView(
+	params: URLSearchParams,
+	defaults: ViewConfig,
+): ViewConfig {
+	const f = params.get("f");
+	const q = params.get("q");
+	const sort = params.get("sort");
+	const group = params.get("group");
+	const conditions =
+		f === null ? defaults.filter.conditions : parseConditions(f);
+	const text =
+		q === null ? defaults.filter.q : q.slice(0, MAX_Q).trim() || undefined;
+	const groupBy: GroupField =
+		GROUP_FIELDS.find((g) => g === group) ?? defaults.groupBy;
+	return {
+		layout: defaults.layout,
+		filter: { conditions, ...(text ? { q: text } : {}) },
+		sort: (sort === null ? null : parseSort(sort)) ?? defaults.sort,
+		groupBy,
+	};
+}
+
+/**
+ * The query for `config`: only what differs from `defaults`. `keep` is the current query, whose
+ * parameters this module does not own (`view`, `peek`) pass through. A filter that is empty where
+ * the default has conditions or text is written as `f=` / `q=` (present and empty).
+ */
+export function writeView(
+	config: ViewConfig,
+	defaults: ViewConfig,
+	keep?: URLSearchParams,
+): URLSearchParams {
+	const out = new URLSearchParams(keep);
+	for (const key of OWNED) out.delete(key);
+	const { conditions, q } = config.filter;
+	if (!sameConditions(conditions, defaults.filter.conditions)) {
+		out.set("f", writeConditions(conditions));
+	}
+	if (q !== defaults.filter.q) out.set("q", q ?? "");
+	if (
+		config.sort.field !== defaults.sort.field ||
+		config.sort.dir !== defaults.sort.dir
+	) {
+		out.set("sort", `${config.sort.field}.${config.sort.dir}`);
+	}
+	if (config.groupBy !== defaults.groupBy) out.set("group", config.groupBy);
+	return out;
+}
+
+export interface ViewState {
+	config: ViewConfig;
+	/** Replaces the filter. Only a change to the text `q` replaces the history entry; the rest adds one. */
+	setFilter(filter: TaskFilter): void;
+	setSort(sort: TaskSort): void;
+	setGroupBy(groupBy: GroupField): void;
+	/** Moves to the route of another layout (see `layoutPath`); without it there is nowhere to go. */
+	setLayout(layout: Layout): void;
+	/** Takes every condition and the text off (the sort and the grouping stay). */
+	clear(): void;
+	/** The address says nothing of its own: this is the default view. */
+	isDefault: boolean;
+}
+
+/**
+ * The view of the current page, read from and written to the address. Pass a stable `defaults`
+ * (a module constant or a memo). `layoutPath` maps a layout to the path of its route (the query
+ * travels along); the layout itself is `defaults.layout`.
+ */
+export function useViewState(
+	defaults: ViewConfig,
+	options: { layoutPath?: (layout: Layout) => string } = {},
+): ViewState {
+	const [params, setParams] = useSearchParams();
+	const navigate = useNavigate();
+	const { layoutPath } = options;
+	const config = useMemo(() => parseView(params, defaults), [params, defaults]);
+	const update = useCallback(
+		(change: (current: ViewConfig) => ViewConfig, replace = false) => {
+			setParams(
+				(prev) => writeView(change(parseView(prev, defaults)), defaults, prev),
+				{ replace },
+			);
+		},
+		[setParams, defaults],
+	);
+	const setFilter = useCallback(
+		(filter: TaskFilter) =>
+			update(
+				(current) => ({ ...current, filter }),
+				sameConditions(filter.conditions, config.filter.conditions),
+			),
+		[update, config.filter.conditions],
+	);
+	const setSort = useCallback(
+		(sort: TaskSort) => update((current) => ({ ...current, sort })),
+		[update],
+	);
+	const setGroupBy = useCallback(
+		(groupBy: GroupField) => update((current) => ({ ...current, groupBy })),
+		[update],
+	);
+	const setLayout = useCallback(
+		(layout: Layout) => {
+			if (!layoutPath) return;
+			navigate({ pathname: layoutPath(layout), search: params.toString() });
+		},
+		[layoutPath, navigate, params],
+	);
+	const clear = useCallback(
+		() => update((current) => ({ ...current, filter: { conditions: [] } })),
+		[update],
+	);
+	const isDefault = useMemo(
+		() => OWNED.every((key) => !params.has(key)),
+		[params],
+	);
+	return {
+		config,
+		setFilter,
+		setSort,
+		setGroupBy,
+		setLayout,
+		clear,
+		isDefault,
+	};
+}

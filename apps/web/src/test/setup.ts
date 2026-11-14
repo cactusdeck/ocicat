@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { server } from "../testing/server";
+import { installIntersectionObserverStub } from "./intersection";
 
 // Screens load lazily and Radix animates; a busy machine needs more than the 1 s default.
 configure({ asyncUtilTimeout: 4000 });
@@ -28,6 +29,7 @@ if (!("ResizeObserver" in globalThis)) {
 		disconnect() {}
 	};
 }
+installIntersectionObserverStub();
 Element.prototype.scrollIntoView ??= () => {};
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};

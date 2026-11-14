@@ -1,11 +1,12 @@
-import type { ProjectDetailDTO, StatusDTO } from "@cactusdeck/pulso-shared";
+import type { StatusDTO, ViewConfig } from "@cactusdeck/pulso-shared";
 import { useId, useState } from "react";
-import { useTaskPages } from "../../api/tasks";
+import { useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button, colorVars } from "../../ui";
 import { ChevronDownIcon } from "../../ui/icons";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
+import type { Scope } from "../views/TaskScope";
 import { type TaskLookups, TaskRow } from "./TaskRow";
 import styles from "./Tasks.module.css";
 
@@ -13,20 +14,32 @@ import styles from "./Tasks.module.css";
 const startsFolded = (status: StatusDTO) =>
 	status.category === "done" || status.category === "canceled";
 
-/** One status of the project: a header that folds it, and its tasks 50 at a time. */
+/**
+ * One status of the project: a header that folds it, and the tasks of the view in it, 50 at a time.
+ * `count` is how many match (from the server); `undefined` while it is not known yet.
+ */
 export function TaskSection({
-	project,
+	scope,
+	config,
 	status,
+	count,
 	lookups,
 }: {
-	project: ProjectDetailDTO;
+	scope: Scope;
+	config: Pick<ViewConfig, "filter" | "sort">;
 	status: StatusDTO;
+	count: number | undefined;
 	lookups: TaskLookups;
 }) {
 	const t = useT();
 	const bodyId = useId();
 	const [open, setOpen] = useState(!startsFolded(status));
-	const pages = useTaskPages(project.id, status.id, { enabled: open });
+	const pages = useTaskSearch(
+		scope,
+		config,
+		{ field: "status", key: status.id },
+		{ enabled: open },
+	);
 	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
 	return (
 		<section className={styles.section} style={colorVars(status.color)}>
@@ -41,7 +54,7 @@ export function TaskSection({
 					<ChevronDownIcon size={14} />
 					<span className={styles.dot} aria-hidden="true" />
 					<span className={styles.sectionName}>{status.name}</span>{" "}
-					<span className={styles.count}>{status.taskCount}</span>
+					<span className={styles.count}>{count}</span>
 				</button>
 			</h2>
 			{open ? (
@@ -53,15 +66,12 @@ export function TaskSection({
 						/>
 					) : pages.data === undefined ? (
 						<ul className={styles.list} aria-busy="true">
-							{Array.from(
-								{ length: Math.min(status.taskCount, 3) || 1 },
-								(_, n) => (
-									// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-									<li key={n} className={styles.row}>
-										<Skeleton width="60%" height={16} />
-									</li>
-								),
-							)}
+							{Array.from({ length: Math.min(count ?? 1, 3) || 1 }, (_, n) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
+								<li key={n} className={styles.row}>
+									<Skeleton width="60%" height={16} />
+								</li>
+							))}
 						</ul>
 					) : tasks.length === 0 ? (
 						<p className={styles.sectionEmpty}>{t("tasks.sectionEmpty")}</p>
