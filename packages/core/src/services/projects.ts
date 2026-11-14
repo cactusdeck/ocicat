@@ -329,6 +329,7 @@ export async function createProject(
 			createdBy: actor.kind === "user" ? actor.userId : null,
 			createdAt: now,
 			archivedAt: null,
+			agentInstructions: "",
 		} satisfies typeof projects.$inferInsert;
 		try {
 			await tx.insert(projects).values(row);

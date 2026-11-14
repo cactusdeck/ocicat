@@ -467,6 +467,7 @@ export async function createUserFromInvitation(
 		isInstanceAdmin: false,
 		createdAt: ctx.now(),
 		disabledAt: null,
+		avatarColor: null,
 		// The token was addressed to this email, or the provider vouched for it.
 		emailVerifiedAt:
 			inv.email !== null || profile.emailVerified === true ? ctx.now() : null,

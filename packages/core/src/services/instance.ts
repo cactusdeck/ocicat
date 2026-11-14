@@ -82,6 +82,7 @@ export async function setup(
 				createdAt: now,
 				disabledAt: null,
 				emailVerifiedAt: now,
+				avatarColor: null,
 			};
 			await tx.insert(users).values(userRow);
 
@@ -90,6 +91,7 @@ export async function setup(
 				slug: slug.length >= 2 ? slug : "equipo",
 				name: data.workspaceName,
 				createdAt: now,
+				mcpAllowDelete: false,
 			};
 			await tx.insert(workspaces).values(workspaceRow);
 			await tx.insert(memberships).values({

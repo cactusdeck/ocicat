@@ -79,7 +79,13 @@ export async function createWorkspace(
 		const creator = await requireUser(tx, actor);
 		if (await slugTaken(tx, slug)) throw await slugConflict(tx, slug);
 		const now = ctx.now();
-		const row = { id: ctx.newId(), slug, name: data.name, createdAt: now };
+		const row = {
+			id: ctx.newId(),
+			slug,
+			name: data.name,
+			createdAt: now,
+			mcpAllowDelete: false,
+		};
 		await tx.insert(workspaces).values(row);
 		await tx.insert(memberships).values({
 			workspaceId: row.id,

@@ -36,6 +36,13 @@
       "when": 1794680281942,
       "tag": "0004_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1794696052495,
+      "tag": "0005_tokens_agents",
+      "breakpoints": true
     }
   ]
 }

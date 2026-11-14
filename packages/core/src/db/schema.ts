@@ -30,6 +30,8 @@ export const users = sqliteTable("users", {
 	disabledAt: integer("disabled_at"),
 	/** When this email was proven to belong to the person; NULL = never proven. */
 	emailVerifiedAt: integer("email_verified_at"),
+	/** A `ColorName` for an agent's avatar; NULL = derive one from the id. */
+	avatarColor: text("avatar_color"),
 });
 
 export const oauthAccounts = sqliteTable(
@@ -81,6 +83,10 @@ export const workspaces = sqliteTable("workspaces", {
 	slug: text("slug").notNull().unique(),
 	name: text("name").notNull(),
 	createdAt: integer("created_at").notNull(),
+	/** Whether tokens may delete tasks through MCP/API (default: no). */
+	mcpAllowDelete: integer("mcp_allow_delete", { mode: "boolean" })
+		.notNull()
+		.default(false),
 });
 
 export const memberships = sqliteTable(
@@ -173,6 +179,8 @@ export const projects = sqliteTable(
 		createdBy: text("created_by").references(() => users.id, setNull),
 		createdAt: integer("created_at").notNull(),
 		archivedAt: integer("archived_at"),
+		/** Free text the MCP `get_context` tool hands to agents. */
+		agentInstructions: text("agent_instructions").notNull().default(""),
 	},
 	(t) => [index("projects_workspace_id_idx").on(t.workspaceId)],
 );
@@ -413,17 +421,28 @@ export const taskEvents = sqliteTable(
 			.references(() => tasks.id, cascade),
 		actorId: text("actor_id").references(() => users.id, setNull),
 		via: text("via").notNull(),
-		// token_id, client_name and agent_session_id stay empty until plan 05.
+		// Set by token-authenticated writes (plan 05); empty for web changes.
+		// token_name is kept apart because token_id has no foreign key and the
+		// name must outlive the token.
 		tokenId: text("token_id"),
+		tokenName: text("token_name"),
 		clientName: text("client_name"),
 		agentSessionId: text("agent_session_id"),
 		kind: text("kind").notNull(),
 		/** JSON, validated with zod by the services. */
 		data: text("data").notNull(),
 		createdAt: integer("created_at").notNull(),
+		/**
+		 * Id of the event that undid this one. No foreign key on purpose:
+		 * drizzle-kit emits `ALTER TABLE ADD COLUMN ... REFERENCES` without the
+		 * `on delete` action, which would block deleting the undoing event.
+		 * Both rows belong to the same task, so they leave together with it.
+		 */
+		undoneBy: text("undone_by"),
 	},
 	(t) => [
 		index("task_events_task_id_created_at_idx").on(t.taskId, t.createdAt),
+		index("task_events_agent_session_id_idx").on(t.agentSessionId),
 	],
 );
 
@@ -501,5 +520,147 @@ export const notifications = sqliteTable(
 	(t) => [
 		index("notifications_user_id_read_at_idx").on(t.userId, t.readAt),
 		index("notifications_user_id_id_idx").on(t.userId, t.id),
+	],
+);
+
+/**
+ * Personal and OAuth tokens. Only `hash` (sha256 of the whole token) and the
+ * visible `prefix` are stored. An OAuth authorization is ONE row for its whole
+ * refresh family: `hash` and `expires_at` change on each refresh.
+ */
+export const apiTokens = sqliteTable(
+	"api_tokens",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, cascade),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		name: text("name").notNull(),
+		kind: text("kind", { enum: ["pat", "oauth"] }).notNull(),
+		prefix: text("prefix").notNull().unique(),
+		hash: text("hash").notNull(),
+		scope: text("scope", { enum: ["read", "write"] }).notNull(),
+		/** JSON array of project ids, validated with zod; NULL = every project the person can see. */
+		projectIds: text("project_ids"),
+		clientId: text("client_id").references(() => oauthClients.id, setNull),
+		createdAt: integer("created_at").notNull(),
+		lastUsedAt: integer("last_used_at"),
+		expiresAt: integer("expires_at"),
+		revokedAt: integer("revoked_at"),
+	},
+	(t) => [
+		index("api_tokens_user_id_idx").on(t.userId),
+		index("api_tokens_workspace_id_idx").on(t.workspaceId),
+	],
+);
+
+/** Dynamically registered (RFC 7591) public OAuth clients. */
+export const oauthClients = sqliteTable("oauth_clients", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull(),
+	/** JSON array of redirect URIs, validated with zod. */
+	redirectUris: text("redirect_uris").notNull(),
+	createdAt: integer("created_at").notNull(),
+	lastUsedAt: integer("last_used_at"),
+});
+
+/** Single-use authorization codes, stored as sha256 only. */
+export const oauthCodes = sqliteTable(
+	"oauth_codes",
+	{
+		hash: text("hash").primaryKey(),
+		clientId: text("client_id")
+			.notNull()
+			.references(() => oauthClients.id, cascade),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, cascade),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		redirectUri: text("redirect_uri").notNull(),
+		codeChallenge: text("code_challenge").notNull(),
+		scope: text("scope", { enum: ["read", "write"] }).notNull(),
+		projectIds: text("project_ids"),
+		expiresAt: integer("expires_at").notNull(),
+		usedAt: integer("used_at"),
+	},
+	(t) => [index("oauth_codes_expires_at_idx").on(t.expiresAt)],
+);
+
+/** Refresh tokens (sha256 only) of an authorization family; reuse of a used one kills the family. */
+export const oauthRefresh = sqliteTable(
+	"oauth_refresh",
+	{
+		hash: text("hash").primaryKey(),
+		tokenId: text("token_id")
+			.notNull()
+			.references(() => apiTokens.id, cascade),
+		familyId: text("family_id").notNull(),
+		expiresAt: integer("expires_at").notNull(),
+		usedAt: integer("used_at"),
+	},
+	(t) => [
+		index("oauth_refresh_family_id_idx").on(t.familyId),
+		index("oauth_refresh_token_id_idx").on(t.tokenId),
+	],
+);
+
+/** "Taken by X until ...": a notice between agents, not a lock. One per task. */
+export const taskClaims = sqliteTable(
+	"task_claims",
+	{
+		taskId: text("task_id")
+			.primaryKey()
+			.references(() => tasks.id, cascade),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, cascade),
+		expiresAt: integer("expires_at").notNull(),
+	},
+	(t) => [index("task_claims_user_id_idx").on(t.userId)],
+);
+
+/** One webhook per agent. `secret_enc` is encrypted with the installation key (Ctx.secrets). */
+export const agentWebhooks = sqliteTable("agent_webhooks", {
+	userId: text("user_id")
+		.primaryKey()
+		.references(() => users.id, cascade),
+	url: text("url").notNull(),
+	allowPrivate: integer("allow_private", { mode: "boolean" })
+		.notNull()
+		.default(false),
+	secretEnc: text("secret_enc").notNull(),
+	lastStatus: integer("last_status"),
+	lastAt: integer("last_at"),
+	failures: integer("failures").notNull().default(0),
+});
+
+/** Persistent queue of webhook posts, so retries survive a restart. */
+export const webhookDeliveries = sqliteTable(
+	"webhook_deliveries",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, cascade),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => tasks.id, cascade),
+		/** JSON body to post; carries references only, never content. */
+		body: text("body").notNull(),
+		attempt: integer("attempt").notNull().default(0),
+		nextAt: integer("next_at").notNull(),
+		state: text("state", { enum: ["pending", "done", "failed"] })
+			.notNull()
+			.default("pending"),
+	},
+	(t) => [
+		index("webhook_deliveries_state_next_at_idx").on(t.state, t.nextAt),
+		index("webhook_deliveries_user_id_idx").on(t.userId),
+		index("webhook_deliveries_task_id_idx").on(t.taskId),
 	],
 );

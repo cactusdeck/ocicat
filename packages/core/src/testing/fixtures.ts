@@ -9,18 +9,25 @@ import {
 import { desc, eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
+	agentWebhooks,
+	apiTokens,
 	invitations,
 	labels,
 	memberships,
 	notifications,
+	oauthClients,
+	oauthCodes,
+	oauthRefresh,
 	projectKeys,
 	projects,
 	statuses,
+	taskClaims,
 	tasks,
 	teamMembers,
 	teams,
 	users,
 	views,
+	webhookDeliveries,
 	workspaces,
 } from "../db/schema";
 import { setup } from "../services/instance";
@@ -49,6 +56,7 @@ export async function seedUser(
 		isInstanceAdmin: false,
 		createdAt: TEST_EPOCH,
 		disabledAt: null,
+		avatarColor: null,
 		...overrides,
 	} satisfies NewUser;
 	await ctx.db.insert(users).values(row);
@@ -66,6 +74,7 @@ export async function seedWorkspace(
 		slug: `ws-${id}`,
 		name: "Test Workspace",
 		createdAt: TEST_EPOCH,
+		mcpAllowDelete: false,
 		...overrides,
 	} satisfies NewWorkspace;
 	await ctx.db.insert(workspaces).values(row);
@@ -133,6 +142,7 @@ export async function seedProject(
 		createdBy: null,
 		createdAt: TEST_EPOCH,
 		archivedAt: null,
+		agentInstructions: "",
 		...input,
 	} satisfies NewProject;
 	await ctx.db.insert(projects).values(project);
@@ -268,6 +278,144 @@ export async function makeNotification(
 		...input,
 	} satisfies NewNotification;
 	await ctx.db.insert(notifications).values(row);
+	return row;
+}
+
+type NewApiToken = typeof apiTokens.$inferInsert;
+type NewOauthClient = typeof oauthClients.$inferInsert;
+type NewOauthCode = typeof oauthCodes.$inferInsert;
+type NewOauthRefresh = typeof oauthRefresh.$inferInsert;
+type NewTaskClaim = typeof taskClaims.$inferInsert;
+type NewAgentWebhook = typeof agentWebhooks.$inferInsert;
+type NewWebhookDelivery = typeof webhookDeliveries.$inferInsert;
+
+/** 64 hex characters derived from an id, like a sha256 digest (the real hashing is the services' job). */
+const fakeHash = (id: string) => id.replaceAll("-", "").padEnd(64, "0");
+
+/** Inserts a personal token directly. The prefix is 8 letters/digits taken from the id. */
+export async function makeApiToken(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewApiToken, "userId" | "workspaceId"> & Partial<NewApiToken>,
+) {
+	const id = input.id ?? crypto.randomUUID();
+	const row = {
+		id,
+		name: "Laptop",
+		kind: "pat",
+		prefix: id.replaceAll("-", "").slice(0, 8),
+		hash: fakeHash(id),
+		scope: "write",
+		projectIds: null,
+		clientId: null,
+		createdAt: TEST_EPOCH,
+		lastUsedAt: null,
+		expiresAt: null,
+		revokedAt: null,
+		...input,
+	} satisfies NewApiToken;
+	await ctx.db.insert(apiTokens).values(row);
+	return row;
+}
+
+/** Inserts a registered OAuth client with one loopback redirect URI. */
+export async function makeOauthClient(
+	ctx: Pick<Ctx, "db">,
+	overrides: Partial<NewOauthClient> = {},
+) {
+	const row = {
+		id: crypto.randomUUID(),
+		name: "Test client",
+		redirectUris: JSON.stringify(["http://127.0.0.1:8123/callback"]),
+		createdAt: TEST_EPOCH,
+		lastUsedAt: null,
+		...overrides,
+	} satisfies NewOauthClient;
+	await ctx.db.insert(oauthClients).values(row);
+	return row;
+}
+
+/** Inserts an unused authorization code that expires ten minutes after the test epoch. */
+export async function makeOauthCode(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewOauthCode, "clientId" | "userId" | "workspaceId"> &
+		Partial<NewOauthCode>,
+) {
+	const row = {
+		hash: fakeHash(crypto.randomUUID()),
+		redirectUri: "http://127.0.0.1:8123/callback",
+		codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+		scope: "write",
+		projectIds: null,
+		expiresAt: TEST_EPOCH + 10 * 60_000,
+		usedAt: null,
+		...input,
+	} satisfies NewOauthCode;
+	await ctx.db.insert(oauthCodes).values(row);
+	return row;
+}
+
+/** Inserts an unused refresh token; the family id defaults to a fresh one. */
+export async function makeOauthRefresh(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewOauthRefresh, "tokenId"> & Partial<NewOauthRefresh>,
+) {
+	const row = {
+		hash: fakeHash(crypto.randomUUID()),
+		familyId: crypto.randomUUID(),
+		expiresAt: TEST_EPOCH + 30 * 24 * 60 * 60_000,
+		usedAt: null,
+		...input,
+	} satisfies NewOauthRefresh;
+	await ctx.db.insert(oauthRefresh).values(row);
+	return row;
+}
+
+/** Inserts a task claim that lasts 30 minutes from the test epoch. */
+export async function makeTaskClaim(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewTaskClaim, "taskId" | "userId"> & Partial<NewTaskClaim>,
+) {
+	const row = {
+		expiresAt: TEST_EPOCH + 30 * 60_000,
+		...input,
+	} satisfies NewTaskClaim;
+	await ctx.db.insert(taskClaims).values(row);
+	return row;
+}
+
+/** Inserts an agent webhook with a placeholder encrypted secret (never a real one). */
+export async function makeAgentWebhook(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewAgentWebhook, "userId"> & Partial<NewAgentWebhook>,
+) {
+	const row = {
+		url: "https://agent.example.com/hook",
+		allowPrivate: false,
+		secretEnc: "test-encrypted-secret",
+		lastStatus: null,
+		lastAt: null,
+		failures: 0,
+		...input,
+	} satisfies NewAgentWebhook;
+	await ctx.db.insert(agentWebhooks).values(row);
+	return row;
+}
+
+/** Inserts a pending webhook delivery due at the test epoch. */
+export async function makeWebhookDelivery(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewWebhookDelivery, "userId" | "taskId"> &
+		Partial<NewWebhookDelivery>,
+) {
+	const row = {
+		id: crypto.randomUUID(),
+		body: "{}",
+		attempt: 0,
+		nextAt: TEST_EPOCH,
+		state: "pending",
+		...input,
+	} satisfies NewWebhookDelivery;
+	await ctx.db.insert(webhookDeliveries).values(row);
 	return row;
 }
 
