@@ -77,6 +77,10 @@ export default function ProjectLayout() {
 	}
 
 	const base = `/w/${workspace.slug}/p/${project.key}`;
+	// The tabs carry the view and the filters over, as the layout picker does (not an open panel).
+	const carried = new URLSearchParams(location.search);
+	carried.delete("peek");
+	const search = carried.toString() ? `?${carried.toString()}` : "";
 	const Glyph = PROJECT_ICON_COMPONENTS[project.icon];
 	return (
 		<div className={styles.page}>
@@ -91,10 +95,16 @@ export default function ProjectLayout() {
 				<span className={projectStyles.badgeKey}>{project.key}</span>
 			</div>
 			<nav aria-label={t("project.tabs.label")} className={styles.tabs}>
-				<NavLink to={`${base}/board`} className={styles.tab}>
+				<NavLink
+					to={{ pathname: `${base}/board`, search }}
+					className={styles.tab}
+				>
 					{t("project.tabs.board")}
 				</NavLink>
-				<NavLink to={`${base}/list`} className={styles.tab}>
+				<NavLink
+					to={{ pathname: `${base}/list`, search }}
+					className={styles.tab}
+				>
 					{t("project.tabs.tasks")}
 				</NavLink>
 				{isGuest || project.archivedAt !== null ? null : (

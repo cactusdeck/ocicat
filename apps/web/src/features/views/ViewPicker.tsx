@@ -218,7 +218,12 @@ export function ViewPicker({
 			: t("views.untitled");
 	return (
 		<>
-			<div className={styles.picker}>
+			{/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring its own box and legend */}
+			<div
+				className={styles.picker}
+				role="group"
+				aria-label={t("views.picker.label")}
+			>
 				<Menu
 					trigger={
 						<Button ref={trigger} size="sm" className={styles.trigger}>
@@ -228,39 +233,45 @@ export function ViewPicker({
 					}
 					items={items}
 				/>
-				{dirty && current ? (
+				{current ? (
 					<div className={styles.strip}>
+						{/* Always there, so a screen reader hears the text arrive. */}
 						<span role="status" className={styles.dirty}>
-							{t("views.dirty")}
+							{dirty ? t("views.dirty") : null}
 						</span>
-						{canEdit && !archived ? (
-							<Button
-								size="sm"
-								variant="primary"
-								loading={update.isPending}
-								onClick={() => void save()}
-							>
-								{t("views.save")}
-							</Button>
+						{dirty ? (
+							<>
+								{canEdit && !archived ? (
+									<Button
+										size="sm"
+										variant="primary"
+										loading={update.isPending}
+										onClick={() => void save()}
+									>
+										{t("views.save")}
+									</Button>
+								) : null}
+								{archived ? null : (
+									<Button
+										size="sm"
+										onClick={() => saveAs.openFrom({ triggerRef: trigger })}
+									>
+										{t("views.saveAs")}
+									</Button>
+								)}
+								<Button
+									size="sm"
+									variant="ghost"
+									onClick={() => {
+										// The discarded edits leave the history too: Back must not bring them back.
+										open(target(current), current.id, { replace: true });
+										trigger.current?.focus();
+									}}
+								>
+									{t("views.discard")}
+								</Button>
+							</>
 						) : null}
-						{archived ? null : (
-							<Button
-								size="sm"
-								onClick={() => saveAs.openFrom({ triggerRef: trigger })}
-							>
-								{t("views.saveAs")}
-							</Button>
-						)}
-						<Button
-							size="sm"
-							variant="ghost"
-							onClick={() => {
-								open(target(current), current.id);
-								trigger.current?.focus();
-							}}
-						>
-							{t("views.discard")}
-						</Button>
 					</div>
 				) : null}
 			</div>

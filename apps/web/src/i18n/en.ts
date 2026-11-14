@@ -354,6 +354,7 @@ const en: Record<keyof typeof es, string> = {
 	"views.menu.shared": "Shared",
 	"views.menu.empty": "No saved views yet",
 	"views.loadError": "The views could not be loaded",
+	"views.picker.label": "Saved views",
 	"views.dirty": "Unsaved changes",
 	"views.save": "Save",
 	"views.saveAs": "Save as new…",

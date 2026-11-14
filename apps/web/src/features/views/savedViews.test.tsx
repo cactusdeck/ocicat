@@ -309,6 +309,49 @@ describe("saved views: opening and unsaved changes", () => {
 		expect(calls(db, "PATCH", "/views/v1")).toHaveLength(0);
 	});
 
+	it("'Descartar' replaces the history entry: Back does not return to the discarded changes", async () => {
+		const { user, path, back } = await renderApp("/w/acme/p/PUL/list?view=v1", {
+			db: { tasks: TASKS, views: [saved()] },
+		});
+		await waitFor(() => expect(query(path()).get("f")).toBe("priority:high"));
+		await user.click(await screen.findByRole("button", { name: "Vista" }));
+		await user.click(
+			await screen.findByRole("menuitemcheckbox", { name: "Título" }),
+		);
+		await screen.findByText("Cambios sin guardar");
+		expect(query(path()).get("sort")).toBe("title.asc");
+		await user.click(screen.getByRole("button", { name: "Descartar" }));
+		await waitFor(() => expect(query(path()).has("sort")).toBe(false));
+		await back();
+		expect(query(path()).has("sort")).toBe(false);
+	});
+
+	it("announces the unsaved changes in a status region that is there from the start", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
+			db: { tasks: TASKS, views: [saved()] },
+		});
+		await screen.findByRole("button", { name: "Alta prioridad" });
+		const status = await screen.findByRole("status");
+		expect(status).toHaveTextContent("");
+		await user.click(
+			await screen.findByRole("button", { name: "Limpiar filtros" }),
+		);
+		await waitFor(() =>
+			expect(status).toHaveTextContent("Cambios sin guardar"),
+		);
+		expect(status.isConnected).toBe(true);
+	});
+
+	it("names the picker's group 'Vistas guardadas'", async () => {
+		await renderApp("/w/acme/p/PUL/list?view=v1", {
+			db: { tasks: TASKS, views: [saved()] },
+		});
+		await screen.findByRole("button", { name: "Alta prioridad" });
+		expect(
+			screen.getByRole("group", { name: "Vistas guardadas" }),
+		).toContainElement(screen.getByRole("button", { name: "Alta prioridad" }));
+	});
+
 	it("compares configs, not addresses: another order of values is not a change", async () => {
 		const view = saved({
 			config: cfg({

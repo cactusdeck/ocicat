@@ -357,6 +357,7 @@ const es = {
 	"views.menu.shared": "Compartidas",
 	"views.menu.empty": "Aún no hay vistas guardadas",
 	"views.loadError": "No se pudieron cargar las vistas",
+	"views.picker.label": "Vistas guardadas",
 	"views.dirty": "Cambios sin guardar",
 	"views.save": "Guardar",
 	"views.saveAs": "Guardar como nueva…",

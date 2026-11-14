@@ -366,6 +366,48 @@ describe("grouped and sortable task list", () => {
 		expect(localStorage.getItem("pulso.layout.p1")).toBe("list");
 	});
 
+	it("the Tablero and Lista tabs keep the view and the filters in the address", async () => {
+		const { user, path } = await renderApp(
+			"/w/acme/p/PUL/list?view=v9&f=priority:high&sort=title.asc",
+			{
+				db: {
+					tasks: [task(1)],
+					views: [
+						{
+							id: "v9",
+							workspaceId: "w1",
+							projectId: "p1",
+							ownerId: "u1",
+							name: "Alta",
+							shared: false,
+							config: {
+								layout: "list",
+								filter: {
+									conditions: [
+										{ field: "priority", op: "is", values: ["high"] },
+									],
+								},
+								sort: { field: "title", dir: "asc" },
+								groupBy: "status",
+							},
+							createdAt: 1,
+							updatedAt: 1,
+						},
+					],
+				},
+			},
+		);
+		await screen.findByRole("heading", { level: 1, name: "Pulso" });
+		await user.click(screen.getByRole("link", { name: "Tablero" }));
+		await waitFor(() => expect(path()).toContain("/board"));
+		expect(query(path()).get("view")).toBe("v9");
+		expect(query(path()).get("f")).toBe("priority:high");
+		expect(query(path()).get("sort")).toBe("title.asc");
+		await user.click(await screen.findByRole("link", { name: "Lista" }));
+		await waitFor(() => expect(path()).toContain("/list"));
+		expect(query(path()).get("f")).toBe("priority:high");
+	});
+
 	it("falls back to the list while the remembered layout has no route", async () => {
 		localStorage.setItem("pulso.layout.p1", "board");
 		const { path } = await renderApp("/w/acme/p/PUL/list", {
