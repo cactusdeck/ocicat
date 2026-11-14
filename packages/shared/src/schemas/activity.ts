@@ -22,6 +22,10 @@ export const TASK_EVENT_KINDS = [
 	"attachment_removed",
 	"deleted",
 	"restored",
+	/** `{ commentId }`: the comment itself is the content; the event only attributes it (token, client, session) and lets undo find it. */
+	"comment_added",
+	/** `{ commentId, undoOf }`: written when an undo deletes a comment. */
+	"comment_removed",
 ] as const;
 export const TaskEventKind = z.enum(TASK_EVENT_KINDS);
 export type TaskEventKind = z.infer<typeof TaskEventKind>;

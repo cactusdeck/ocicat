@@ -230,6 +230,11 @@ export function EventLine({
 		case "restored":
 			line = sentence("activity.restored");
 			break;
+		// The comment itself is in the timeline; these only attribute it.
+		case "comment_added":
+		case "comment_removed":
+			line = [];
+			break;
 	}
 	const via =
 		event.via === "mcp"

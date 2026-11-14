@@ -458,6 +458,7 @@ export async function getProject(
 	return {
 		...toProjectDTO(project),
 		statuses: await loadStatusDTOs(ctx.db, project.id),
+		agentInstructions: project.agentInstructions,
 	};
 }
 
@@ -481,6 +482,8 @@ export async function updateProject(
 		if (data.color !== undefined) changes.color = data.color;
 		if (data.icon !== undefined) changes.icon = data.icon;
 		if (data.description !== undefined) changes.description = data.description;
+		if (data.agentInstructions !== undefined)
+			changes.agentInstructions = data.agentInstructions;
 		if (data.key !== undefined && data.key !== project.key) {
 			const [owner] = await tx
 				.select({ projectId: projectKeys.projectId })

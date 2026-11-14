@@ -17,7 +17,7 @@ import { commentMentions, commentReactions, comments } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { can } from "../policy";
-import { newOrderedId } from "./events";
+import { newOrderedId, recordEvents } from "./events";
 import { notifyComment } from "./notifications";
 import { type ProjectRow, projectResource } from "./projects";
 import { announce, commentsEvent } from "./realtime";
@@ -176,6 +176,10 @@ export async function createComment(
 		} satisfies typeof comments.$inferInsert;
 		await tx.insert(comments).values(row);
 		await writeMentions(tx, row.id, mentionIds);
+		// Attribution (token, client, session) and the handle undo needs; never the text.
+		await recordEvents(ctx, tx, actor, task.id, [
+			{ kind: "comment_added", data: { commentId: row.id } },
+		]);
 		await notifyComment(
 			ctx,
 			tx,

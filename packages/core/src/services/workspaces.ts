@@ -163,8 +163,14 @@ export async function updateWorkspace(
 			{ type: "workspace", workspaceId: ws.id },
 			tx,
 		);
-		const changes: { name?: string; slug?: string } = {};
+		const changes: { name?: string; slug?: string; mcpAllowDelete?: boolean } =
+			{};
 		if (patch.name !== undefined) changes.name = patch.name;
+		if (
+			patch.mcpAllowDelete !== undefined &&
+			patch.mcpAllowDelete !== ws.mcpAllowDelete
+		)
+			changes.mcpAllowDelete = patch.mcpAllowDelete;
 		if (patch.slug !== undefined && patch.slug !== ws.slug) {
 			if (await slugTaken(tx, patch.slug))
 				throw await slugConflict(tx, patch.slug);

@@ -34,7 +34,7 @@ export const ProjectVisibility = z.enum(["workspace", "restricted"]);
 export type ProjectVisibility = z.infer<typeof ProjectVisibility>;
 
 /** Read by agents through `get_context`. */
-export const AGENT_INSTRUCTIONS_MAX = 10_000;
+export const AGENT_INSTRUCTIONS_MAX = 20_000;
 export const AgentInstructions = z.string().max(AGENT_INSTRUCTIONS_MAX);
 
 export const CreateProjectInput = z.object({

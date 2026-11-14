@@ -9,7 +9,12 @@ import type { Actor, Ctx } from "../ctx";
 import { taskEvents } from "../db/schema";
 import type { Tx } from "../db/types";
 
-export type EventInput = { kind: TaskEventKind; data: Record<string, unknown> };
+export type EventInput = {
+	kind: TaskEventKind;
+	data: Record<string, unknown>;
+	/** Set when the caller must know the id (undo links the event it undoes to it). */
+	id?: string;
+};
 
 /** A `status` event; the names are stored so the line survives a rename or a delete. */
 export function statusEvent(
@@ -92,7 +97,7 @@ export async function recordTaskEvents(
 	const origin = eventOrigin(actor);
 	const rows = entries.flatMap((entry) =>
 		entry.events.map((e) => ({
-			id: newOrderedId(ctx),
+			id: e.id ?? newOrderedId(ctx),
 			taskId: entry.taskId,
 			actorId,
 			via,

@@ -47,6 +47,7 @@ export function toWorkspaceDTO(
 		slug: row.slug,
 		name: row.name,
 		createdAt: row.createdAt,
+		mcpAllowDelete: row.mcpAllowDelete,
 	};
 }
 

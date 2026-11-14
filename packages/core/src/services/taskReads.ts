@@ -39,6 +39,7 @@ import {
 } from "../db/schema";
 import type { DbOrTx } from "../db/types";
 import { assertCan, can } from "../policy";
+import { activeClaims, withClaims } from "./claims";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { toAttachmentDTO, toProjectBriefDTO } from "./mappers";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
@@ -87,6 +88,33 @@ export async function resolveTask(
 		if (byRef && byRef.task.deletedAt === null) return byRef.task;
 	}
 	throw taskNotFound();
+}
+
+/**
+ * Finds a live task by id, or by `KEY-N` inside `workspaceId` (else the
+ * workspace of the actor's token). Checks no permission: callers follow with
+ * `loadTaskFor`. A reference with no workspace to look in is `not_found`.
+ */
+export async function resolveTaskAnyRef(
+	db: DbOrTx,
+	actor: Actor,
+	ref: string,
+	workspaceId?: string,
+): Promise<TaskRow> {
+	const [byId] = await db
+		.select()
+		.from(tasks)
+		.where(eq(tasks.id, ref))
+		.limit(1);
+	if (byId) {
+		if (byId.deletedAt !== null) throw taskNotFound();
+		return byId;
+	}
+	const ws =
+		workspaceId ??
+		(actor.kind === "user" ? actor.token?.workspaceId : undefined);
+	if (!ws) throw taskNotFound();
+	return resolveTask(db, ws, ref);
 }
 
 /**
@@ -285,6 +313,8 @@ export async function toTaskDetail(
 ): Promise<TaskDetailDTO> {
 	const [summary] = await toTaskSummaries(db, [task], project);
 	if (!summary) throw taskNotFound();
+	const claim = (await activeClaims(db, [task.id], ctx.now())).get(task.id);
+	if (claim) summary.claim = claim;
 	const children = await db
 		.select({ id: tasks.id })
 		.from(tasks)
@@ -459,7 +489,11 @@ export async function listTasks(
 	const items = rows.slice(0, q.limit);
 	const last = items.at(-1);
 	return {
-		items: await toTaskSummaries(ctx.db, items, project),
+		items: await withClaims(
+			ctx.db,
+			await toTaskSummaries(ctx.db, items, project),
+			ctx.now(),
+		),
 		total,
 		nextCursor:
 			rows.length > q.limit && last ? encodeCursor(last.rank, last.id) : null,

@@ -68,7 +68,7 @@ const escapeLike = (s: string) =>
  * The one `case` expression allowed in services: priority as a number in the
  * order of `PRIORITIES` (urgent first). Same in SQLite and PostgreSQL.
  */
-const priorityOrder = sql<number>`case ${tasks.priority} ${sql.join(
+export const priorityOrder = sql<number>`case ${tasks.priority} ${sql.join(
 	PRIORITIES.map((p, i) => sql`when ${p} then ${i}`),
 	sql` `,
 )} else ${PRIORITIES.length} end`;

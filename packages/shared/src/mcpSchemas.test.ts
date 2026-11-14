@@ -341,7 +341,7 @@ describe("fields the plan forgot (C9)", () => {
 				.agentInstructions,
 		).toBe("Be brief");
 		expect(
-			UpdateProjectInput.safeParse({ agentInstructions: "x".repeat(10_001) })
+			UpdateProjectInput.safeParse({ agentInstructions: "x".repeat(20_001) })
 				.success,
 		).toBe(false);
 		expect(ProjectDetailDTO.shape.agentInstructions).toBeDefined();

@@ -16,6 +16,7 @@ import type { Action, Actor, Ctx } from "../ctx";
 import { statuses, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
+import { releaseClaimsIfClosing } from "./claims";
 import { recordTaskEvents, statusEvent } from "./events";
 import { loadProjectFor, loadStatusDTOs } from "./projects";
 import { announce, announceFewTasks, projectEvent } from "./realtime";
@@ -227,8 +228,18 @@ export async function updateStatus(
 		if (data.category !== undefined) changes.category = data.category;
 		if (Object.keys(changes).length > 0)
 			await tx.update(statuses).set(changes).where(eq(statuses.id, status.id));
-		if (recategorized && data.category !== undefined)
+		if (recategorized && data.category !== undefined) {
 			await syncCompletedAt(tx, status.id, data.category, ctx.now());
+			const inStatus = await tx
+				.select({ id: tasks.id })
+				.from(tasks)
+				.where(eq(tasks.statusId, status.id));
+			await releaseClaimsIfClosing(
+				tx,
+				inStatus.map((t) => t.id),
+				data.category,
+			);
+		}
 		if (Object.keys(changes).length > 0)
 			announce(tx, projectEvent("statuses", project, actor, ctx));
 		return dtoOf(tx, project.id, status.id);
@@ -332,6 +343,11 @@ export async function deleteStatus(
 			replacement.id,
 			replacement.category as StatusCategory,
 			now,
+		);
+		await releaseClaimsIfClosing(
+			tx,
+			moved.map((t) => t.id),
+			replacement.category,
 		);
 		await recordTaskEvents(
 			ctx,

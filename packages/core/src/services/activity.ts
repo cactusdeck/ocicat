@@ -3,7 +3,7 @@ import {
 	type ActivityPageDTO,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, notInArray, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { comments, taskEvents } from "../db/schema";
 import { toCommentDTOs } from "./comments";
@@ -61,8 +61,10 @@ export async function listActivity(
 		MAX_LIMIT,
 	);
 	const cursor = opts.cursor === undefined ? null : decodeCursor(opts.cursor);
+	// The comment is in the timeline already; its event only attributes it.
 	const eventWhere = and(
 		eq(taskEvents.taskId, task.id),
+		notInArray(taskEvents.kind, ["comment_added", "comment_removed"]),
 		cursor
 			? or(
 					lt(taskEvents.createdAt, cursor.t),

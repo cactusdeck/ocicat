@@ -3,6 +3,8 @@ import {
 	CreateTaskInput as CreateTaskInputSchema,
 	MAX_ASSIGNEES,
 	MAX_LABELS,
+	MCP_BULK_MAX,
+	MCP_CREATE_MAX,
 	type MoveTaskInput,
 	MoveTaskInput as MoveTaskInputSchema,
 	normalizeSearch,
@@ -18,36 +20,50 @@ import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import {
 	labels,
+	memberships,
 	projects,
 	statuses,
 	taskAssignees,
 	taskEvents,
 	taskLabels,
 	tasks,
+	users,
+	workspaces,
 } from "../db/schema";
 import { runTx } from "../db/tx";
-import type { DbOrTx } from "../db/types";
+import type { DbOrTx, Tx } from "../db/types";
 import { can } from "../policy";
+import { releaseClaims, releaseClaimsIfClosing, withClaims } from "./claims";
 import {
 	actorVia,
 	type EventInput,
 	eventOrigin,
 	labelRemovedEvent,
 	recordEvents,
+	recordTaskEvents,
 	statusEvent,
 } from "./events";
 import { notifyAssigned, notifyStatusChange } from "./notifications";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
-import { announce, announceTaskIds, taskEvent } from "./realtime";
+import {
+	announce,
+	announceTaskIds,
+	BULK_TASK_EVENT_LIMIT,
+	projectEvent,
+	taskEvent,
+} from "./realtime";
+import { maskEmail, REF_VALID_MAX } from "./refs";
 import { completedAtFor } from "./statuses";
 import { rankAfter, rankAtEnd } from "./taskRank";
 import {
 	loadTaskFor,
+	resolveTaskAnyRef,
 	type TaskRow,
 	toTaskDetail,
 	toTaskSummaries,
 } from "./taskReads";
 import { parseInput } from "./validate";
+import { queueAgentWakeups } from "./wakeups";
 
 type StatusRow = typeof statuses.$inferSelect;
 
@@ -94,6 +110,46 @@ async function unassignable(
 	return bad;
 }
 
+/**
+ * Enabled members of the project's workspace who may receive its tasks, as
+ * `{ id, name, hint }` (the shape every agent error uses), at most 20.
+ */
+async function assignableOptions(
+	ctx: Ctx,
+	db: DbOrTx,
+	project: ProjectRow,
+): Promise<{ id: string; name: string; hint: string }[]> {
+	const members = await db
+		.select({ id: users.id, name: users.name, email: users.email })
+		.from(memberships)
+		.innerJoin(users, eq(users.id, memberships.userId))
+		.where(
+			and(
+				eq(memberships.workspaceId, project.workspaceId),
+				isNull(users.disabledAt),
+			),
+		)
+		.orderBy(asc(users.name), asc(users.id));
+	const out: { id: string; name: string; hint: string }[] = [];
+	for (const m of members) {
+		if (out.length >= REF_VALID_MAX) break;
+		const ok = await can(
+			ctx,
+			{ kind: "user", userId: m.id, via: "web" },
+			"project.write",
+			projectResource(project),
+			db,
+		);
+		if (ok) out.push({ id: m.id, name: m.name, hint: maskEmail(m.email) });
+	}
+	return out;
+}
+
+/**
+ * Rejects people who cannot receive tasks of the project (no write access).
+ * The error is actionable: `details.field` names the argument and
+ * `details.valid` lists who can be assigned.
+ */
 export async function assertAssignable(
 	ctx: Ctx,
 	db: DbOrTx,
@@ -106,7 +162,7 @@ export async function assertAssignable(
 		throw new PulsoError(
 			"validation",
 			"Alguna de las personas no puede recibir tareas de este proyecto",
-			{ field, invalid },
+			{ field, invalid, valid: await assignableOptions(ctx, db, project) },
 		);
 }
 
@@ -131,6 +187,105 @@ export async function assertLabelsInWorkspace(
 		);
 }
 
+/** Writes one task (with its history, assignees, labels, wake-ups and live event) inside `tx`. */
+async function insertTask(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	data: CreateTaskInput,
+	assigneeField?: string,
+): Promise<{ row: TaskRow; project: ProjectRow }> {
+	const project = await loadProjectFor(
+		ctx,
+		actor,
+		data.projectId,
+		"project.write",
+		tx,
+	);
+	const list = await projectStatuses(tx, project.id);
+	const status =
+		data.statusId === undefined
+			? list.find((s) => s.category === "unstarted")
+			: list.find((s) => s.id === data.statusId);
+	if (!status) throw invalidStatus(list);
+	const assigneeIds = [...new Set(data.assigneeIds)];
+	const labelIds = [...new Set(data.labelIds)];
+	await assertAssignable(ctx, tx, project, assigneeIds, assigneeField);
+	await assertLabelsInWorkspace(tx, project.workspaceId, labelIds);
+	if (data.parentId) {
+		const [parent] = await tx
+			.select({ projectId: tasks.projectId, deletedAt: tasks.deletedAt })
+			.from(tasks)
+			.where(eq(tasks.id, data.parentId))
+			.limit(1);
+		if (!parent || parent.projectId !== project.id || parent.deletedAt)
+			throw new PulsoError(
+				"validation",
+				"La tarea padre debe existir en este mismo proyecto",
+				{ field: "parentId" },
+			);
+	}
+	// Numbering is read-then-write on purpose: `runTx` serializes every writer
+	// of a database and Pulso runs one process per database, so nobody can
+	// take `next_number` between the read in `loadProjectFor` and the update
+	// below. A database shared by several processes must switch to an atomic
+	// increment (`update ... returning`) before it is supported.
+	const now = ctx.now();
+	const row = {
+		id: ctx.newId(),
+		projectId: project.id,
+		number: project.nextNumber,
+		title: data.title,
+		searchText: normalizeSearch(data.title),
+		description: data.description,
+		statusId: status.id,
+		priority: data.priority,
+		estimate: data.estimate ?? null,
+		startDate: data.startDate ?? null,
+		dueDate: data.dueDate ?? null,
+		parentId: data.parentId ?? null,
+		primaryAssigneeId: data.primaryAssigneeId ?? null,
+		rank: await rankAtEnd(tx, project.id),
+		createdBy: actor.kind === "user" ? actor.userId : null,
+		createdAt: now,
+		updatedAt: now,
+		completedAt: completedAtFor(status.category as StatusCategory, null, now),
+		deletedAt: null,
+	} satisfies typeof tasks.$inferInsert;
+	try {
+		await tx.insert(tasks).values(row);
+	} catch (e) {
+		if (isUniqueViolation(e))
+			throw new PulsoError(
+				"conflict",
+				"Prueba de nuevo: otra persona creó una tarea a la vez",
+			);
+		throw e;
+	}
+	await tx
+		.update(projects)
+		.set({ nextNumber: project.nextNumber + 1 })
+		.where(eq(projects.id, project.id));
+	if (assigneeIds.length > 0)
+		await tx.insert(taskAssignees).values(
+			assigneeIds.map((userId) => ({
+				taskId: row.id,
+				userId,
+				createdAt: now,
+			})),
+		);
+	if (labelIds.length > 0)
+		await tx
+			.insert(taskLabels)
+			.values(labelIds.map((labelId) => ({ taskId: row.id, labelId })));
+	await recordEvents(ctx, tx, actor, row.id, [{ kind: "created", data: {} }]);
+	await notifyAssigned(ctx, tx, actor, row, project, assigneeIds);
+	await queueAgentWakeups(ctx, tx, actor, row, project, assigneeIds);
+	announce(tx, taskEvent("created", row, project, actor, ctx));
+	await announceTaskIds(tx, ctx, actor, [row.parentId], "updated");
+	return { row: row as TaskRow, project };
+}
+
 export async function createTask(
 	ctx: Ctx,
 	actor: Actor,
@@ -139,94 +294,67 @@ export async function createTask(
 ): Promise<TaskDetailDTO> {
 	const data = parseInput(CreateTaskInputSchema, input);
 	return runTx(ctx, async (tx) => {
-		const project = await loadProjectFor(
-			ctx,
-			actor,
-			data.projectId,
-			"project.write",
-			tx,
-		);
-		const list = await projectStatuses(tx, project.id);
-		const status =
-			data.statusId === undefined
-				? list.find((s) => s.category === "unstarted")
-				: list.find((s) => s.id === data.statusId);
-		if (!status) throw invalidStatus(list);
-		const assigneeIds = [...new Set(data.assigneeIds)];
-		const labelIds = [...new Set(data.labelIds)];
-		await assertAssignable(ctx, tx, project, assigneeIds);
-		await assertLabelsInWorkspace(tx, project.workspaceId, labelIds);
-		if (data.parentId) {
-			const [parent] = await tx
-				.select({ projectId: tasks.projectId, deletedAt: tasks.deletedAt })
-				.from(tasks)
-				.where(eq(tasks.id, data.parentId))
-				.limit(1);
-			if (!parent || parent.projectId !== project.id || parent.deletedAt)
-				throw new PulsoError(
-					"validation",
-					"La tarea padre debe existir en este mismo proyecto",
-					{ field: "parentId" },
-				);
-		}
-		// Numbering is read-then-write on purpose: `runTx` serializes every writer
-		// of a database and Pulso runs one process per database, so nobody can
-		// take `next_number` between the read in `loadProjectFor` and the update
-		// below. A database shared by several processes must switch to an atomic
-		// increment (`update ... returning`) before it is supported.
-		const now = ctx.now();
-		const row = {
-			id: ctx.newId(),
-			projectId: project.id,
-			number: project.nextNumber,
-			title: data.title,
-			searchText: normalizeSearch(data.title),
-			description: data.description,
-			statusId: status.id,
-			priority: data.priority,
-			estimate: data.estimate ?? null,
-			startDate: data.startDate ?? null,
-			dueDate: data.dueDate ?? null,
-			parentId: data.parentId ?? null,
-			primaryAssigneeId: data.primaryAssigneeId ?? null,
-			rank: await rankAtEnd(tx, project.id),
-			createdBy: actor.kind === "user" ? actor.userId : null,
-			createdAt: now,
-			updatedAt: now,
-			completedAt: completedAtFor(status.category as StatusCategory, null, now),
-			deletedAt: null,
-		} satisfies typeof tasks.$inferInsert;
+		const { row, project } = await insertTask(ctx, actor, tx, data);
+		return toTaskDetail(ctx, actor, tx, row, project);
+	});
+}
+
+/** How a caller wants rejections to name its arguments (the MCP tools say `assignees`, not `assigneeIds`). */
+export interface TaskToolFields {
+	fields?: { assignees?: string };
+}
+
+/** Adds the position of the failing item to a rejection, keeping its code and details. */
+function withDetail(e: unknown, extra: Record<string, unknown>): unknown {
+	return e instanceof PulsoError
+		? new PulsoError(e.code, e.message, { ...e.details, ...extra })
+		: e;
+}
+
+const wrongCount = (max: number) =>
+	new PulsoError("validation", `Indica entre 1 y ${max} tareas`, {
+		field: "issues",
+		max,
+	});
+
+/**
+ * Creates 1 to 20 tasks in one transaction (all or nothing, one batch of live
+ * events). REST and MCP both use it; a failing item names its position in
+ * `details.index`.
+ */
+export async function createTasks(
+	ctx: Ctx,
+	actor: Actor,
+	inputs: (Partial<CreateTaskInput> &
+		Pick<CreateTaskInput, "projectId" | "title">)[],
+	opts: TaskToolFields = {},
+): Promise<TaskDetailDTO[]> {
+	if (inputs.length < 1 || inputs.length > MCP_CREATE_MAX)
+		throw wrongCount(MCP_CREATE_MAX);
+	const parsed = inputs.map((input, index) => {
 		try {
-			await tx.insert(tasks).values(row);
+			return parseInput(CreateTaskInputSchema, input);
 		} catch (e) {
-			if (isUniqueViolation(e))
-				throw new PulsoError(
-					"conflict",
-					"Prueba de nuevo: otra persona creó una tarea a la vez",
-				);
-			throw e;
+			throw withDetail(e, { index });
 		}
-		await tx
-			.update(projects)
-			.set({ nextNumber: project.nextNumber + 1 })
-			.where(eq(projects.id, project.id));
-		if (assigneeIds.length > 0)
-			await tx.insert(taskAssignees).values(
-				assigneeIds.map((userId) => ({
-					taskId: row.id,
-					userId,
-					createdAt: now,
-				})),
-			);
-		if (labelIds.length > 0)
-			await tx
-				.insert(taskLabels)
-				.values(labelIds.map((labelId) => ({ taskId: row.id, labelId })));
-		await recordEvents(ctx, tx, actor, row.id, [{ kind: "created", data: {} }]);
-		await notifyAssigned(ctx, tx, actor, row, project, assigneeIds);
-		announce(tx, taskEvent("created", row, project, actor, ctx));
-		await announceTaskIds(tx, ctx, actor, [row.parentId], "updated");
-		return toTaskDetail(ctx, actor, tx, row as TaskRow, project);
+	});
+	return runTx(ctx, async (tx) => {
+		const out: TaskDetailDTO[] = [];
+		for (const [index, data] of parsed.entries()) {
+			try {
+				const { row, project } = await insertTask(
+					ctx,
+					actor,
+					tx,
+					data,
+					opts.fields?.assignees,
+				);
+				out.push(await toTaskDetail(ctx, actor, tx, row, project));
+			} catch (e) {
+				throw withDetail(e, { index });
+			}
+		}
+		return out;
 	});
 }
 
@@ -236,7 +364,11 @@ const DESCRIPTION_MERGE_WINDOW_MS = 10 * 60_000;
 const CYCLE_MESSAGE =
 	"Una tarea no puede ser sub-tarea de sí misma ni de sus sub-tareas";
 
-async function assertValidParent(db: DbOrTx, task: TaskRow, parentId: string) {
+export async function assertValidParent(
+	db: DbOrTx,
+	task: TaskRow,
+	parentId: string,
+) {
 	const invalid = (message: string) =>
 		new PulsoError("validation", message, { field: "parentId" });
 	if (parentId === task.id) throw invalid(CYCLE_MESSAGE);
@@ -327,6 +459,288 @@ async function recordDescriptionEdit(
 	return { kind: "description", data: { from, to } };
 }
 
+interface AppliedUpdate {
+	task: TaskRow;
+	project: ProjectRow;
+	/** The row after the change (the same row when nothing changed). */
+	updated: TaskRow;
+	/** History to record for the task (the caller writes it, in one batch for many). */
+	events: EventInput[];
+	changed: boolean;
+	/** Parent tasks whose sub-task counts moved. */
+	parentIds: (string | null)[];
+}
+
+/**
+ * Applies `data` to one task inside `tx`: row, assignees, labels, notices,
+ * wake-ups and claim release. History and live events are left to the caller
+ * so a bulk change can write them in one batch.
+ */
+async function applyUpdate(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	taskId: string,
+	data: UpdateTaskInput,
+	assigneeField?: string,
+): Promise<AppliedUpdate> {
+	const { task, project } = await loadTaskFor(
+		ctx,
+		actor,
+		taskId,
+		"project.write",
+		tx,
+	);
+	const now = ctx.now();
+	const changes: Partial<typeof tasks.$inferInsert> = {};
+	const events: EventInput[] = [];
+	let descriptionEdit: { from: string; to: string } | null = null;
+	let enteredCategory: string | null = null;
+
+	if (data.title !== undefined && data.title !== task.title) {
+		changes.title = data.title;
+		changes.searchText = normalizeSearch(data.title);
+		events.push({
+			kind: "title",
+			data: { from: task.title, to: data.title },
+		});
+	}
+	if (data.description !== undefined && data.description !== task.description) {
+		changes.description = data.description;
+		descriptionEdit = { from: task.description, to: data.description };
+	}
+	if (data.statusId !== undefined && data.statusId !== task.statusId) {
+		const list = await projectStatuses(tx, project.id);
+		const next = list.find((s) => s.id === data.statusId);
+		if (!next) throw invalidStatus(list);
+		changes.statusId = next.id;
+		enteredCategory = next.category;
+		changes.completedAt = completedAtFor(
+			next.category as StatusCategory,
+			task.completedAt,
+			now,
+		);
+		const prev = list.find((s) => s.id === task.statusId);
+		events.push(
+			statusEvent({ id: task.statusId, name: prev?.name ?? "" }, next),
+		);
+	}
+	if (data.priority !== undefined && data.priority !== task.priority) {
+		changes.priority = data.priority;
+		events.push({
+			kind: "priority",
+			data: { from: task.priority, to: data.priority },
+		});
+	}
+	if (data.estimate !== undefined && data.estimate !== task.estimate) {
+		changes.estimate = data.estimate;
+		events.push({
+			kind: "estimate",
+			data: { from: task.estimate, to: data.estimate },
+		});
+	}
+	if (data.startDate !== undefined || data.dueDate !== undefined) {
+		const start =
+			data.startDate !== undefined ? data.startDate : task.startDate;
+		const due = data.dueDate !== undefined ? data.dueDate : task.dueDate;
+		if (start && due && start > due)
+			throw new PulsoError(
+				"validation",
+				"La fecha límite no puede ser anterior a la de inicio",
+				{ field: data.dueDate !== undefined ? "dueDate" : "startDate" },
+			);
+	}
+	if (data.startDate !== undefined && data.startDate !== task.startDate) {
+		changes.startDate = data.startDate;
+		events.push({
+			kind: "start_date",
+			data: { from: task.startDate, to: data.startDate },
+		});
+	}
+	if (data.dueDate !== undefined && data.dueDate !== task.dueDate) {
+		changes.dueDate = data.dueDate;
+		events.push({
+			kind: "due_date",
+			data: { from: task.dueDate, to: data.dueDate },
+		});
+	}
+	if (data.parentId !== undefined && data.parentId !== task.parentId) {
+		if (data.parentId !== null)
+			await assertValidParent(tx, task, data.parentId);
+		changes.parentId = data.parentId;
+		events.push({
+			kind: "parent",
+			data: { from: task.parentId, to: data.parentId },
+		});
+	}
+
+	// Assignees: final = current + added - removed; events from the real diff.
+	const currentRows = await tx
+		.select({ userId: taskAssignees.userId })
+		.from(taskAssignees)
+		.where(eq(taskAssignees.taskId, task.id))
+		.orderBy(asc(taskAssignees.createdAt), asc(taskAssignees.userId));
+	const current = currentRows.map((r) => r.userId);
+	const finalSet = new Set(current);
+	for (const id of data.addAssigneeIds ?? []) finalSet.add(id);
+	for (const id of data.removeAssigneeIds ?? []) finalSet.delete(id);
+	const addedUsers = [...finalSet].filter((id) => !current.includes(id));
+	const removedUsers = current.filter((id) => !finalSet.has(id));
+	if (addedUsers.length > 0 && finalSet.size > MAX_ASSIGNEES)
+		throw new PulsoError(
+			"validation",
+			`Una tarea admite como máximo ${MAX_ASSIGNEES} asignados`,
+			{ field: "assigneeIds", limit: MAX_ASSIGNEES },
+		);
+	await assertAssignable(ctx, tx, project, addedUsers, assigneeField);
+	for (const userId of addedUsers)
+		events.push({ kind: "assignee_added", data: { userId } });
+	for (const userId of removedUsers)
+		events.push({ kind: "assignee_removed", data: { userId } });
+
+	const wantedPrimary =
+		data.primaryAssigneeId !== undefined
+			? data.primaryAssigneeId
+			: task.primaryAssigneeId;
+	let primary = wantedPrimary;
+	if (primary !== null && !finalSet.has(primary)) {
+		if (data.primaryAssigneeId === undefined) primary = null;
+		else
+			throw new PulsoError(
+				"validation",
+				"El responsable principal debe estar entre los asignados",
+				{ field: "primaryAssigneeId" },
+			);
+	}
+	if (primary !== task.primaryAssigneeId) {
+		changes.primaryAssigneeId = primary;
+		events.push({
+			kind: "primary_assignee",
+			data: { from: task.primaryAssigneeId, to: primary },
+		});
+	}
+
+	// Labels.
+	const labelRows = await tx
+		.select({ labelId: taskLabels.labelId })
+		.from(taskLabels)
+		.where(eq(taskLabels.taskId, task.id));
+	const currentLabels = labelRows.map((r) => r.labelId);
+	const finalLabels = new Set(currentLabels);
+	for (const id of data.addLabelIds ?? []) finalLabels.add(id);
+	for (const id of data.removeLabelIds ?? []) finalLabels.delete(id);
+	const addedLabels = [...finalLabels].filter(
+		(id) => !currentLabels.includes(id),
+	);
+	const removedLabels = currentLabels.filter((id) => !finalLabels.has(id));
+	if (addedLabels.length > 0 && finalLabels.size > MAX_LABELS)
+		throw new PulsoError(
+			"validation",
+			`Una tarea admite como máximo ${MAX_LABELS} etiquetas`,
+			{ field: "addLabelIds", limit: MAX_LABELS },
+		);
+	await assertLabelsInWorkspace(
+		tx,
+		project.workspaceId,
+		addedLabels,
+		"addLabelIds",
+	);
+	for (const labelId of addedLabels)
+		events.push({ kind: "label_added", data: { labelId } });
+	if (removedLabels.length > 0) {
+		const names = await tx
+			.select({ id: labels.id, name: labels.name })
+			.from(labels)
+			.where(inArray(labels.id, removedLabels));
+		const nameOf = new Map(names.map((n) => [n.id, n.name]));
+		for (const labelId of removedLabels)
+			events.push(
+				labelRemovedEvent({ id: labelId, name: nameOf.get(labelId) ?? "" }),
+			);
+	}
+
+	const columnsChanged = Object.keys(changes).length > 0;
+	if (!columnsChanged && events.length === 0)
+		return {
+			task,
+			project,
+			updated: task,
+			events,
+			changed: false,
+			parentIds: [],
+		};
+
+	const updated = { ...task, ...changes, updatedAt: now } as TaskRow;
+	await tx
+		.update(tasks)
+		.set({ ...changes, updatedAt: now })
+		.where(eq(tasks.id, task.id));
+	if (removedUsers.length > 0)
+		await tx
+			.delete(taskAssignees)
+			.where(
+				and(
+					eq(taskAssignees.taskId, task.id),
+					inArray(taskAssignees.userId, removedUsers),
+				),
+			);
+	if (addedUsers.length > 0)
+		await tx.insert(taskAssignees).values(
+			addedUsers.map((userId) => ({
+				taskId: task.id,
+				userId,
+				createdAt: now,
+			})),
+		);
+	await notifyAssigned(ctx, tx, actor, task, project, addedUsers);
+	await queueAgentWakeups(ctx, tx, actor, task, project, addedUsers);
+	if (enteredCategory !== null)
+		await notifyStatusChange(
+			ctx,
+			tx,
+			actor,
+			updated,
+			project,
+			enteredCategory,
+			addedUsers,
+		);
+	if (enteredCategory !== null)
+		await releaseClaimsIfClosing(tx, [task.id], enteredCategory);
+	if (removedLabels.length > 0)
+		await tx
+			.delete(taskLabels)
+			.where(
+				and(
+					eq(taskLabels.taskId, task.id),
+					inArray(taskLabels.labelId, removedLabels),
+				),
+			);
+	if (addedLabels.length > 0)
+		await tx
+			.insert(taskLabels)
+			.values(addedLabels.map((labelId) => ({ taskId: task.id, labelId })));
+	if (descriptionEdit) {
+		const e = await recordDescriptionEdit(
+			tx,
+			actor,
+			task.id,
+			descriptionEdit.from,
+			descriptionEdit.to,
+			now,
+		);
+		if (e) events.push(e);
+	}
+	return {
+		task,
+		project,
+		updated,
+		events,
+		changed: true,
+		parentIds:
+			changes.parentId !== undefined ? [task.parentId, changes.parentId] : [],
+	};
+}
+
 export async function updateTask(
 	ctx: Ctx,
 	actor: Actor,
@@ -335,256 +749,100 @@ export async function updateTask(
 ): Promise<TaskDetailDTO> {
 	const data = parseInput(UpdateTaskInputSchema, input);
 	return runTx(ctx, async (tx) => {
-		const { task, project } = await loadTaskFor(
+		const done = await applyUpdate(ctx, actor, tx, taskId, data);
+		if (!done.changed)
+			return toTaskDetail(ctx, actor, tx, done.task, done.project);
+		if (done.events.length > 0)
+			await recordEvents(ctx, tx, actor, done.task.id, done.events);
+		announce(tx, taskEvent("updated", done.task, done.project, actor, ctx));
+		if (done.parentIds.length > 0)
+			await announceTaskIds(tx, ctx, actor, done.parentIds, "updated");
+		return toTaskDetail(ctx, actor, tx, done.updated, done.project);
+	});
+}
+
+/**
+ * Applies the same change to 1 to 100 tasks (ids or `KEY-N` references of
+ * `opts.workspace`, else of the token's workspace) in ONE transaction: all or
+ * nothing, history in one batch, and past 20 tasks one live event per project
+ * instead of one per task. A failing task names itself in `details.task`.
+ */
+export async function updateTasks(
+	ctx: Ctx,
+	actor: Actor,
+	refs: string[],
+	patch: UpdateTaskInput,
+	opts: TaskToolFields & { workspace?: string } = {},
+): Promise<TaskSummaryDTO[]> {
+	if (refs.length < 1 || refs.length > MCP_BULK_MAX)
+		throw wrongCount(MCP_BULK_MAX);
+	const data = parseInput(UpdateTaskInputSchema, patch);
+	return runTx(ctx, async (tx) => {
+		const seen = new Set<string>();
+		const applied: AppliedUpdate[] = [];
+		for (const ref of refs) {
+			try {
+				const row = await resolveTaskAnyRef(tx, actor, ref, opts.workspace);
+				if (seen.has(row.id)) continue;
+				seen.add(row.id);
+				applied.push(
+					await applyUpdate(
+						ctx,
+						actor,
+						tx,
+						row.id,
+						data,
+						opts.fields?.assignees,
+					),
+				);
+			} catch (e) {
+				throw withDetail(e, { task: ref });
+			}
+		}
+		const changed = applied.filter((a) => a.changed);
+		await recordTaskEvents(
 			ctx,
+			tx,
 			actor,
-			taskId,
-			"project.write",
-			tx,
+			changed
+				.filter((a) => a.events.length > 0)
+				.map((a) => ({ taskId: a.task.id, events: a.events })),
 		);
-		const now = ctx.now();
-		const changes: Partial<typeof tasks.$inferInsert> = {};
-		const events: EventInput[] = [];
-		let descriptionEdit: { from: string; to: string } | null = null;
-		let enteredCategory: string | null = null;
-
-		if (data.title !== undefined && data.title !== task.title) {
-			changes.title = data.title;
-			changes.searchText = normalizeSearch(data.title);
-			events.push({
-				kind: "title",
-				data: { from: task.title, to: data.title },
-			});
-		}
-		if (
-			data.description !== undefined &&
-			data.description !== task.description
-		) {
-			changes.description = data.description;
-			descriptionEdit = { from: task.description, to: data.description };
-		}
-		if (data.statusId !== undefined && data.statusId !== task.statusId) {
-			const list = await projectStatuses(tx, project.id);
-			const next = list.find((s) => s.id === data.statusId);
-			if (!next) throw invalidStatus(list);
-			changes.statusId = next.id;
-			enteredCategory = next.category;
-			changes.completedAt = completedAtFor(
-				next.category as StatusCategory,
-				task.completedAt,
-				now,
-			);
-			const prev = list.find((s) => s.id === task.statusId);
-			events.push(
-				statusEvent({ id: task.statusId, name: prev?.name ?? "" }, next),
-			);
-		}
-		if (data.priority !== undefined && data.priority !== task.priority) {
-			changes.priority = data.priority;
-			events.push({
-				kind: "priority",
-				data: { from: task.priority, to: data.priority },
-			});
-		}
-		if (data.estimate !== undefined && data.estimate !== task.estimate) {
-			changes.estimate = data.estimate;
-			events.push({
-				kind: "estimate",
-				data: { from: task.estimate, to: data.estimate },
-			});
-		}
-		if (data.startDate !== undefined || data.dueDate !== undefined) {
-			const start =
-				data.startDate !== undefined ? data.startDate : task.startDate;
-			const due = data.dueDate !== undefined ? data.dueDate : task.dueDate;
-			if (start && due && start > due)
-				throw new PulsoError(
-					"validation",
-					"La fecha límite no puede ser anterior a la de inicio",
-					{ field: data.dueDate !== undefined ? "dueDate" : "startDate" },
-				);
-		}
-		if (data.startDate !== undefined && data.startDate !== task.startDate) {
-			changes.startDate = data.startDate;
-			events.push({
-				kind: "start_date",
-				data: { from: task.startDate, to: data.startDate },
-			});
-		}
-		if (data.dueDate !== undefined && data.dueDate !== task.dueDate) {
-			changes.dueDate = data.dueDate;
-			events.push({
-				kind: "due_date",
-				data: { from: task.dueDate, to: data.dueDate },
-			});
-		}
-		if (data.parentId !== undefined && data.parentId !== task.parentId) {
-			if (data.parentId !== null)
-				await assertValidParent(tx, task, data.parentId);
-			changes.parentId = data.parentId;
-			events.push({
-				kind: "parent",
-				data: { from: task.parentId, to: data.parentId },
-			});
-		}
-
-		// Assignees: final = current + added - removed; events from the real diff.
-		const currentRows = await tx
-			.select({ userId: taskAssignees.userId })
-			.from(taskAssignees)
-			.where(eq(taskAssignees.taskId, task.id))
-			.orderBy(asc(taskAssignees.createdAt), asc(taskAssignees.userId));
-		const current = currentRows.map((r) => r.userId);
-		const finalSet = new Set(current);
-		for (const id of data.addAssigneeIds ?? []) finalSet.add(id);
-		for (const id of data.removeAssigneeIds ?? []) finalSet.delete(id);
-		const addedUsers = [...finalSet].filter((id) => !current.includes(id));
-		const removedUsers = current.filter((id) => !finalSet.has(id));
-		if (addedUsers.length > 0 && finalSet.size > MAX_ASSIGNEES)
-			throw new PulsoError(
-				"validation",
-				`Una tarea admite como máximo ${MAX_ASSIGNEES} asignados`,
-				{ field: "assigneeIds", limit: MAX_ASSIGNEES },
-			);
-		await assertAssignable(ctx, tx, project, addedUsers);
-		for (const userId of addedUsers)
-			events.push({ kind: "assignee_added", data: { userId } });
-		for (const userId of removedUsers)
-			events.push({ kind: "assignee_removed", data: { userId } });
-
-		const wantedPrimary =
-			data.primaryAssigneeId !== undefined
-				? data.primaryAssigneeId
-				: task.primaryAssigneeId;
-		let primary = wantedPrimary;
-		if (primary !== null && !finalSet.has(primary)) {
-			if (data.primaryAssigneeId === undefined) primary = null;
-			else
-				throw new PulsoError(
-					"validation",
-					"El responsable principal debe estar entre los asignados",
-					{ field: "primaryAssigneeId" },
-				);
-		}
-		if (primary !== task.primaryAssigneeId) {
-			changes.primaryAssigneeId = primary;
-			events.push({
-				kind: "primary_assignee",
-				data: { from: task.primaryAssigneeId, to: primary },
-			});
-		}
-
-		// Labels.
-		const labelRows = await tx
-			.select({ labelId: taskLabels.labelId })
-			.from(taskLabels)
-			.where(eq(taskLabels.taskId, task.id));
-		const currentLabels = labelRows.map((r) => r.labelId);
-		const finalLabels = new Set(currentLabels);
-		for (const id of data.addLabelIds ?? []) finalLabels.add(id);
-		for (const id of data.removeLabelIds ?? []) finalLabels.delete(id);
-		const addedLabels = [...finalLabels].filter(
-			(id) => !currentLabels.includes(id),
-		);
-		const removedLabels = currentLabels.filter((id) => !finalLabels.has(id));
-		if (addedLabels.length > 0 && finalLabels.size > MAX_LABELS)
-			throw new PulsoError(
-				"validation",
-				`Una tarea admite como máximo ${MAX_LABELS} etiquetas`,
-				{ field: "addLabelIds", limit: MAX_LABELS },
-			);
-		await assertLabelsInWorkspace(
-			tx,
-			project.workspaceId,
-			addedLabels,
-			"addLabelIds",
-		);
-		for (const labelId of addedLabels)
-			events.push({ kind: "label_added", data: { labelId } });
-		if (removedLabels.length > 0) {
-			const names = await tx
-				.select({ id: labels.id, name: labels.name })
-				.from(labels)
-				.where(inArray(labels.id, removedLabels));
-			const nameOf = new Map(names.map((n) => [n.id, n.name]));
-			for (const labelId of removedLabels)
-				events.push(
-					labelRemovedEvent({ id: labelId, name: nameOf.get(labelId) ?? "" }),
-				);
-		}
-
-		const columnsChanged = Object.keys(changes).length > 0;
-		if (!columnsChanged && events.length === 0)
-			return toTaskDetail(ctx, actor, tx, task, project);
-
-		const updated = { ...task, ...changes, updatedAt: now } as TaskRow;
-		await tx
-			.update(tasks)
-			.set({ ...changes, updatedAt: now })
-			.where(eq(tasks.id, task.id));
-		if (removedUsers.length > 0)
-			await tx
-				.delete(taskAssignees)
-				.where(
-					and(
-						eq(taskAssignees.taskId, task.id),
-						inArray(taskAssignees.userId, removedUsers),
-					),
-				);
-		if (addedUsers.length > 0)
-			await tx.insert(taskAssignees).values(
-				addedUsers.map((userId) => ({
-					taskId: task.id,
-					userId,
-					createdAt: now,
-				})),
-			);
-		await notifyAssigned(ctx, tx, actor, task, project, addedUsers);
-		if (enteredCategory !== null)
-			await notifyStatusChange(
-				ctx,
-				tx,
-				actor,
-				updated,
-				project,
-				enteredCategory,
-				addedUsers,
-			);
-		if (removedLabels.length > 0)
-			await tx
-				.delete(taskLabels)
-				.where(
-					and(
-						eq(taskLabels.taskId, task.id),
-						inArray(taskLabels.labelId, removedLabels),
-					),
-				);
-		if (addedLabels.length > 0)
-			await tx
-				.insert(taskLabels)
-				.values(addedLabels.map((labelId) => ({ taskId: task.id, labelId })));
-		if (descriptionEdit) {
-			const e = await recordDescriptionEdit(
-				tx,
-				actor,
-				task.id,
-				descriptionEdit.from,
-				descriptionEdit.to,
-				now,
-			);
-			if (e) events.push(e);
-		}
-		if (events.length > 0) await recordEvents(ctx, tx, actor, task.id, events);
-		announce(tx, taskEvent("updated", task, project, actor, ctx));
-		if (changes.parentId !== undefined)
+		if (changed.length <= BULK_TASK_EVENT_LIMIT) {
+			for (const a of changed)
+				announce(tx, taskEvent("updated", a.task, a.project, actor, ctx));
 			await announceTaskIds(
 				tx,
 				ctx,
 				actor,
-				[task.parentId, changes.parentId],
+				changed.flatMap((a) => a.parentIds),
 				"updated",
 			);
-		return toTaskDetail(ctx, actor, tx, updated, project);
+		} else {
+			const projectsTouched = new Map(
+				changed.map((a) => [a.project.id, a.project]),
+			);
+			for (const project of projectsTouched.values())
+				announce(tx, projectEvent("updated", project, actor, ctx));
+		}
+		const byProject = new Map<
+			string,
+			{ project: ProjectRow; rows: TaskRow[] }
+		>();
+		for (const a of applied) {
+			const group = byProject.get(a.project.id) ?? {
+				project: a.project,
+				rows: [],
+			};
+			group.rows.push(a.updated);
+			byProject.set(a.project.id, group);
+		}
+		const summaries = new Map<string, TaskSummaryDTO>();
+		for (const { project, rows } of byProject.values())
+			for (const one of await toTaskSummaries(tx, rows, project))
+				summaries.set(one.id, one);
+		const out = applied.flatMap((a) => summaries.get(a.updated.id) ?? []);
+		return withClaims(tx, out, ctx.now());
 	});
 }
 
@@ -694,9 +952,31 @@ export async function moveTask(
 			]);
 		if (statusChanged)
 			await notifyStatusChange(ctx, tx, actor, task, project, target.category);
+		if (statusChanged)
+			await releaseClaimsIfClosing(tx, [task.id], target.category);
 		announce(tx, taskEvent("moved", task, project, actor, ctx));
 		return summary({ ...task, ...changes } as TaskRow);
 	});
+}
+
+/** Soft-deletes a task the caller already loaded and checked inside `tx`. */
+export async function softDeleteLoaded(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	task: TaskRow,
+	project: ProjectRow,
+	event: EventInput = { kind: "deleted", data: {} },
+): Promise<void> {
+	const now = ctx.now();
+	await tx
+		.update(tasks)
+		.set({ deletedAt: now, updatedAt: now })
+		.where(eq(tasks.id, task.id));
+	await releaseClaims(tx, [task.id]);
+	await recordEvents(ctx, tx, actor, task.id, [event]);
+	announce(tx, taskEvent("deleted", task, project, actor, ctx));
+	await announceTaskIds(tx, ctx, actor, [task.parentId], "updated");
 }
 
 export async function deleteTask(
@@ -712,16 +992,21 @@ export async function deleteTask(
 			"project.write",
 			tx,
 		);
-		const now = ctx.now();
-		await tx
-			.update(tasks)
-			.set({ deletedAt: now, updatedAt: now })
-			.where(eq(tasks.id, task.id));
-		await recordEvents(ctx, tx, actor, task.id, [
-			{ kind: "deleted", data: {} },
-		]);
-		announce(tx, taskEvent("deleted", task, project, actor, ctx));
-		await announceTaskIds(tx, ctx, actor, [task.parentId], "updated");
+		// Whatever arrives with a token (MCP or REST) may delete only when the
+		// workspace allows it; people on the web are never held back.
+		if (actor.kind === "user" && actor.token) {
+			const [ws] = await tx
+				.select({ allow: workspaces.mcpAllowDelete })
+				.from(workspaces)
+				.where(eq(workspaces.id, project.workspaceId))
+				.limit(1);
+			if (!ws?.allow)
+				throw new PulsoError(
+					"forbidden",
+					"Borrar tareas con un token está desactivado en este espacio; una persona administradora puede activarlo en los ajustes",
+				);
+		}
+		await softDeleteLoaded(ctx, actor, tx, task, project);
 	});
 }
 
