@@ -89,7 +89,9 @@ export default function WorkspacesPage() {
 									{t("admin.workspaces.col.address")}
 								</th>
 								<th scope="col">{t("admin.workspaces.col.members")}</th>
-								<th scope="col">{t("admin.workspaces.col.admins")}</th>
+								<th scope="col" className={tableStyles.hideSmall}>
+									{t("admin.workspaces.col.admins")}
+								</th>
 								<th scope="col" className={tableStyles.hideSmall}>
 									{t("admin.workspaces.col.projects")}
 								</th>
@@ -126,7 +128,9 @@ export default function WorkspacesPage() {
 												{workspace.slug}
 											</td>
 											<td className={styles.num}>{row.memberCount}</td>
-											<td className={styles.num}>{row.activeAdminCount}</td>
+											<td className={`${tableStyles.hideSmall} ${styles.num}`}>
+												{row.activeAdminCount}
+											</td>
 											<td className={`${tableStyles.hideSmall} ${styles.num}`}>
 												{row.projectCount}
 											</td>
