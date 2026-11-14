@@ -3,7 +3,6 @@ import {
 	DEAD_AFTER_MS,
 	HEARTBEAT_MS,
 	type LiveEvent,
-	MAX_CONNECTIONS_PER_USER,
 	MAX_OUTBOX_BYTES,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";

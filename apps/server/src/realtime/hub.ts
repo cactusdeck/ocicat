@@ -5,7 +5,6 @@ import {
 	createPresence,
 	type EventBus,
 	type Presence,
-	type PresenceChange,
 	type ResolvedScope,
 	sessionValid,
 } from "@cactusdeck/pulso-core";
