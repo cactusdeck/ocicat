@@ -96,7 +96,8 @@ export function eventKey(event: LiveEvent): string | null {
 	switch (event.type) {
 		case "task":
 		case "comments":
-			return `${event.type}:${event.taskId}`;
+			// The project too: a task that moved between projects must refresh both.
+			return `${event.type}:${event.taskId}:${event.projectId}`;
 		case "project":
 			return `project:${event.projectId}:${event.op}`;
 		case "labels":

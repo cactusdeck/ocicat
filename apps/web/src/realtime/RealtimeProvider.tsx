@@ -1,5 +1,5 @@
-import type { LiveEvent, PresenceScope } from "@cactusdeck/pulso-shared";
-import { useQueryClient } from "@tanstack/react-query";
+import type { LiveEvent, MeDTO, PresenceScope } from "@cactusdeck/pulso-shared";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import {
 	createContext,
 	type ReactNode,
@@ -11,13 +11,13 @@ import {
 	useState,
 } from "react";
 import { queryKeys } from "../api/queries";
-import { pollWhileDown } from "../app/providers";
 import {
 	createRealtimeClient,
 	type RealtimeClient,
 	type RealtimeStatus,
 } from "./client";
 import { createBatcher } from "./invalidate";
+import { pollWhileDown } from "./polling";
 import { setConnectionState } from "./status";
 
 /** A connection that stays down this long is worth telling the person about. */
@@ -56,6 +56,16 @@ export interface RealtimeConfig {
 	clearInterval?: (handle: unknown) => void;
 }
 
+/** After `bye access`: does `me` still list the workspace (or is this an installation admin, who may look at any)? */
+function canStillRead(qc: QueryClient, workspaceId: string | undefined) {
+	const me = qc.getQueryData<MeDTO>(queryKeys.me);
+	if (!me) return false;
+	return (
+		me.user.isInstanceAdmin ||
+		me.workspaces.some((w) => w.workspace.id === workspaceId)
+	);
+}
+
 function wsUrl(): string {
 	const { protocol, host } = window.location;
 	return `${protocol === "https:" ? "wss" : "ws"}://${host}/api/v1/realtime`;
@@ -64,7 +74,7 @@ function wsUrl(): string {
 /**
  * The live connection of this tab, open while a workspace is: events turn into refreshes of what is
  * on screen (see `invalidateFor`), and when the connection is down the queries ask again every 30 s
- * (`createQueryClient`). One per tab: mount it once, under the query client.
+ * (`pollWhileDown`). One per tab: mount it once, under the query client.
  */
 export function RealtimeProvider({
 	workspaceId,
@@ -103,6 +113,7 @@ export function RealtimeProvider({
 		const clearTimer =
 			c.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
 		let recheck: unknown = null;
+		let disposed = false;
 		const next = createRealtimeClient({
 			url: wsUrl(),
 			...(c.random ? { random: c.random } : {}),
@@ -121,8 +132,10 @@ export function RealtimeProvider({
 				void qc.invalidateQueries();
 			},
 			onBye() {
-				// The session or the access is gone: ask who this is now, and come back once if it is still allowed.
+				// The session or the access is gone: ask who this is now. Only if the workspace is still
+				// there is the connection tried once more; otherwise it stays down (notice, "Reintentar").
 				void qc.invalidateQueries({ queryKey: queryKeys.me }).then(() => {
+					if (disposed || !canStillRead(qc, workspace.current)) return;
 					recheck = setTimer(() => next.retry(), RECHECK_ACCESS_MS);
 				});
 			},
@@ -136,6 +149,7 @@ export function RealtimeProvider({
 		setConnectionState("connecting");
 		next.start(workspace.current ?? "");
 		return () => {
+			disposed = true;
 			if (recheck !== null) clearTimer(recheck);
 			batcher.cancel();
 			stopPolling();
@@ -149,9 +163,11 @@ export function RealtimeProvider({
 		if (workspaceId) client.current?.watch(workspaceId);
 	}, [workspaceId]);
 
-	// Down for 10 s in a row: say so. Live again: the notice goes.
+	// Down for 10 s: say so. The wait starts when the connection stops being live and runs through
+	// every retry (offline <-> connecting); only being live again ends it and takes the notice away.
+	const live = status === "live";
 	useEffect(() => {
-		if (status === "live") {
+		if (live) {
 			setShowNotice(false);
 			return;
 		}
@@ -161,7 +177,7 @@ export function RealtimeProvider({
 			c.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
 		const handle = setTimer(() => setShowNotice(true), OFFLINE_NOTICE_MS);
 		return () => clearTimer(handle);
-	}, [status]);
+	}, [live]);
 
 	const here = useCallback((scopes: PresenceScope[]) => {
 		pendingScopes.current = scopes;

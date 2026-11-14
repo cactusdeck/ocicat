@@ -5,10 +5,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../api/queries";
-import { POLL_MS, Providers } from "../app/providers";
+import { Providers } from "../app/providers";
 import { activateLocale } from "../i18n";
 import { installFakeApi, installRealtime, server } from "../testing/server";
 import { ConnectionNotice } from "./ConnectionNotice";
+import { POLL_MS } from "./polling";
 import {
 	OFFLINE_NOTICE_MS,
 	type RealtimeConfig,
@@ -30,7 +31,40 @@ const fast: RealtimeConfig = {
 	batchMs: 5,
 };
 
+/** Time you move by hand, in real scale: `setTimer` queues, `advance` runs what is due. */
+function virtualClock() {
+	let now = 0;
+	let seq = 0;
+	const queue = new Map<number, { at: number; fn: () => void }>();
+	return {
+		setTimer(fn: () => void, ms: number) {
+			const id = ++seq;
+			queue.set(id, { at: now + ms, fn });
+			return id;
+		},
+		clearTimer(h: unknown) {
+			queue.delete(h as number);
+		},
+		advance(ms: number) {
+			const end = now + ms;
+			for (;;) {
+				const due = [...queue.entries()]
+					.filter(([, t]) => t.at <= end)
+					.sort((a, b) => a[1].at - b[1].at)[0];
+				if (!due) break;
+				queue.delete(due[0]);
+				now = due[1].at;
+				due[1].fn();
+			}
+			now = end;
+		},
+	};
+}
+const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
+
 const counts: Record<string, number> = {};
+/** What `me` says about the workspace; the `bye access` tests change it. */
+let meShowsWorkspace = true;
 function Counted({
 	name,
 	queryKey,
@@ -42,6 +76,11 @@ function Counted({
 		queryKey,
 		queryFn: async () => {
 			counts[name] = (counts[name] ?? 0) + 1;
+			if (name === "me")
+				return {
+					user: { isInstanceAdmin: false },
+					workspaces: meShowsWorkspace ? [{ workspace: { id: WS } }] : [],
+				};
 			return counts[name];
 		},
 	});
@@ -80,6 +119,7 @@ beforeAll(() => activateLocale("es"));
 const status = () => screen.getByTestId("status").textContent;
 
 afterEach(() => {
+	meShowsWorkspace = true;
 	for (const k of Object.keys(counts)) delete counts[k];
 	setConnectionState("idle");
 	vi.useRealTimers();
@@ -181,26 +221,92 @@ describe("RealtimeProvider", () => {
 		await waitFor(() => expect(status()).toBe("live"));
 	});
 
-	it("tells after 10 s without a connection, and Retry reconnects", async () => {
+	it("`bye access` with no access left in `me` stays offline: no loop, the notice, and Retry tries again", async () => {
+		const rt = installRealtime();
+		const clock = virtualClock();
+		const user = userEvent.setup();
+		mount({ ...fast, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+		await waitFor(() => expect(status()).toBe("live"));
+		await waitFor(() => expect(counts.me).toBe(1));
+		meShowsWorkspace = false;
+		act(() => rt.bye("access"));
+		await waitFor(() => expect(counts.me).toBe(2));
+		await tick();
+		for (let i = 0; i < 5; i++) {
+			act(() => clock.advance(30_000));
+			await tick();
+		}
+		expect(rt.connections).toBe(1);
+		expect(status()).toBe("offline");
+		expect(screen.getByRole("status")).toHaveTextContent(
+			"Sin conexión en vivo",
+		);
+		meShowsWorkspace = true;
+		await user.click(screen.getByRole("button", { name: "Reintentar" }));
+		await waitFor(() => expect(status()).toBe("live"));
+		expect(rt.connections).toBe(2);
+	});
+
+	it("nothing reconnects after the provider is gone, even if `me` answers late", async () => {
+		const rt = installRealtime();
+		const clock = virtualClock();
+		const view = mount({
+			...fast,
+			setTimer: clock.setTimer,
+			clearTimer: clock.clearTimer,
+		});
+		await waitFor(() => expect(status()).toBe("live"));
+		await waitFor(() => expect(counts.me).toBe(1));
+		act(() => rt.bye("access"));
+		view.unmount();
+		await tick(50);
+		act(() => clock.advance(120_000));
+		await tick(50);
+		expect(rt.connections).toBe(1);
+		expect(rt.open).toBe(0);
+	});
+});
+
+describe("the offline notice", () => {
+	it("keeps its live region mounted and fills it 10 s after the connection is lost, whatever the retries do", async () => {
+		const rt = installRealtime();
+		rt.refuse();
+		const clock = virtualClock();
+		mount({ ...fast, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+		// The region exists, empty, before there is anything to say.
+		const region = screen.getByRole("status");
+		expect(region).toBeEmptyDOMElement();
+		// Retries wait 1 s, 2 s, 4 s: the status flips offline/connecting several times before 10 s.
+		for (let i = 0; i < 9; i++) {
+			act(() => clock.advance(1000));
+			await tick();
+		}
+		expect(rt.connections).toBeGreaterThan(2);
+		expect(region).toBeEmptyDOMElement();
+		act(() => clock.advance(1000));
+		await tick();
+		expect(screen.getByRole("status")).toBe(region);
+		expect(region).toHaveTextContent("Sin conexión en vivo");
+		expect(OFFLINE_NOTICE_MS).toBe(10_000);
+	});
+
+	it("Retry reconnects and the text goes, the region stays", async () => {
 		const rt = installRealtime();
 		rt.refuse();
 		const user = userEvent.setup();
 		mount();
-		expect(screen.queryByRole("status", { name: "" })).toBeNull();
-		await waitFor(() => expect(status()).not.toBe("live"));
-		const notice = await screen.findByText(
-			"Sin conexión en vivo",
-			{},
-			{ timeout: 2000 },
+		const region = screen.getByRole("status");
+		await waitFor(
+			() => expect(region).toHaveTextContent("Sin conexión en vivo"),
+			{
+				timeout: 2000,
+			},
 		);
-		expect(notice).toBeInTheDocument();
 		rt.refuse(false);
 		await user.click(screen.getByRole("button", { name: "Reintentar" }));
 		await waitFor(() => expect(status()).toBe("live"));
-		await waitFor(() =>
-			expect(screen.queryByText("Sin conexión en vivo")).toBeNull(),
-		);
-		expect(OFFLINE_NOTICE_MS).toBe(10_000);
+		await waitFor(() => expect(region).toBeEmptyDOMElement());
+		expect(screen.getByRole("status")).toBe(region);
 	});
 });
 

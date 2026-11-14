@@ -9,3 +9,10 @@
 	color: var(--text-2);
 	font-size: var(--text-sm);
 }
+/* Empty, it takes no room but stays rendered (display: none would drop it from the accessibility tree). */
+.notice:empty {
+	height: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+}

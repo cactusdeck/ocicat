@@ -223,6 +223,24 @@ describe("batching by key", () => {
 		expect(spy.mock.calls.length).toBe(one * 3);
 	});
 
+	it("two events of one task for different projects (it moved) refresh both projects", () => {
+		const qc = new QueryClient();
+		const other = ["projects", "p9", "tasks", "search", "list", {}];
+		qc.setQueryData(KEYS.searchP1 as unknown[], 1);
+		qc.setQueryData(other, 1);
+		const batcher = createBatcher(qc);
+		batcher.push(task("moved"));
+		batcher.push({
+			...(task("moved") as Extract<LiveEvent, { type: "task" }>),
+			projectId: "p9",
+		});
+		vi.advanceTimersByTime(150);
+		expect(qc.getQueryState(KEYS.searchP1 as unknown[])?.isInvalidated).toBe(
+			true,
+		);
+		expect(qc.getQueryState(other)?.isInvalidated).toBe(true);
+	});
+
 	it("presence is not refreshed and cancel drops what waits", () => {
 		const { spy, batcher } = run();
 		batcher.push({

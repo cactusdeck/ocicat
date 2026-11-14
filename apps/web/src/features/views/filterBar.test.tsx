@@ -331,7 +331,12 @@ describe("filter bar", () => {
 			db: { tasks: TASKS },
 		});
 		await showing("Mostrando 12 de 12");
-		const region = screen.getByRole("status");
+		// The shell keeps its own (empty) status region for the connection notice: pick this one.
+		const countRegion = () =>
+			screen
+				.getAllByRole("status")
+				.find((el) => el.textContent?.includes("Mostrando")) as HTMLElement;
+		const region = countRegion();
 		const seen: string[] = [];
 		const watcher = new MutationObserver(() =>
 			seen.push(region.textContent ?? ""),
@@ -353,7 +358,7 @@ describe("filter bar", () => {
 		await user.click(within(picker).getByRole("checkbox", { name: "Baja" }));
 		await showing("Mostrando 6 de 12");
 		watcher.disconnect();
-		expect(screen.getByRole("status")).toBe(region);
+		expect(countRegion()).toBe(region);
 		expect(region.isConnected).toBe(true);
 		expect(seen.length).toBeGreaterThan(0);
 		expect(seen.every((text) => text !== "")).toBe(true);
