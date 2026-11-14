@@ -395,7 +395,7 @@ const en: Record<keyof typeof es, string> = {
 	"shell.nav.inbox": "Inbox",
 	"shell.nav.allTasks": "All tasks",
 	"inbox.title": "Inbox",
-	"inbox.linkCount": "Inbox, {count} unread",
+	"inbox.unreadSuffix": "unread",
 	"inbox.list": "Notices",
 	"inbox.filter.label": "Show",
 	"inbox.filter.unread": "Unread",

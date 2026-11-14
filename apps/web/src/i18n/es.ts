@@ -399,7 +399,7 @@ const es = {
 	"shell.nav.inbox": "Bandeja",
 	"shell.nav.allTasks": "Todas las tareas",
 	"inbox.title": "Bandeja",
-	"inbox.linkCount": "Bandeja, {count} sin leer",
+	"inbox.unreadSuffix": "sin leer",
 	"inbox.list": "Avisos",
 	"inbox.filter.label": "Mostrar",
 	"inbox.filter.unread": "No leídos",

@@ -25,6 +25,9 @@ export function InboxBell({
 	const t = useT();
 	const qc = useQueryClient();
 	const unread = useUnreadCount(workspaceId).data ?? 0;
+	// No `aria-label`: the link is named by its content ("Bandeja 3 sin leer"), so the name
+	// always holds what is on screen (WCAG 2.5.3).
+	const shown = unread > BADGE_MAX ? `${BADGE_MAX}+` : unread;
 	useRealtimeEvents((event) => {
 		if (event.type === "notification" && event.workspaceId === workspaceId)
 			setUnread(qc, workspaceId, event.unread);
@@ -34,16 +37,17 @@ export function InboxBell({
 			to={`${base}/inbox`}
 			className={shell.link}
 			title={t("shell.nav.inbox")}
-			aria-label={
-				unread > 0 ? t("inbox.linkCount", { count: unread }) : undefined
-			}
 		>
 			<InboxIcon />
 			<span className={shell.label}>{t("shell.nav.inbox")}</span>
 			{unread > 0 ? (
-				<span className={styles.badge} aria-hidden="true">
-					{unread > BADGE_MAX ? `${BADGE_MAX}+` : unread}
-				</span>
+				<>
+					{" "}
+					<span className={styles.badge}>
+						{shown}{" "}
+						<span className={styles.srOnly}>{t("inbox.unreadSuffix")}</span>
+					</span>
+				</>
 			) : null}
 		</NavLink>
 	);

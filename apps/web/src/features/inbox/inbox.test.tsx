@@ -97,12 +97,14 @@ describe("the Bandeja link", () => {
 		await renderApp("/w/acme", { db });
 		const link = await inboxLink();
 		await waitFor(() =>
-			expect(link).toHaveAccessibleName("Bandeja, 3 sin leer"),
+			expect(link).toHaveAccessibleName("Bandeja 3 sin leer"),
 		);
 		await fire(rt, { type: "notification", workspaceId: "w1", unread: 120 });
 		await waitFor(() =>
 			expect(within(link).getByText("99+")).toBeInTheDocument(),
 		);
+		// The name starts with what is on screen (WCAG 2.5.3): "Bandeja 99+", not "Bandeja, 120".
+		expect(link).toHaveAccessibleName("Bandeja 99+ sin leer");
 		await fire(rt, { type: "notification", workspaceId: "w1", unread: 0 });
 		await waitFor(() => expect(link).toHaveAccessibleName("Bandeja"));
 		expect(within(link).queryByText("0")).toBeNull();
