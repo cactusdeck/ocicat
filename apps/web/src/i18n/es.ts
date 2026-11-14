@@ -571,6 +571,7 @@ const es = {
 	"labels.deleted": "Se eliminó la etiqueta {name}",
 	"peek.openFull": "Abrir página completa",
 	"peek.close": "Cerrar",
+	"peek.unsaved": "Hay texto sin guardar en el panel",
 	"peek.notFound": "No encontramos esa tarea",
 	"peek.notFound.hint": "Puede que ya no exista o que no tengas acceso.",
 	"peek.loading": "Cargando la tarea",

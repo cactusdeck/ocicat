@@ -103,7 +103,6 @@ export function TitleEditor({
 					variant="ghost"
 					disabled={readOnly}
 					aria-label={t("task.title.edit")}
-					title={t("task.title.edit")}
 					onClick={start}
 				>
 					<PencilIcon />

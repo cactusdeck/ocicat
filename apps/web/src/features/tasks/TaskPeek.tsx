@@ -1,9 +1,10 @@
+import type { TaskDetailDTO } from "@cactusdeck/pulso-shared";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { type KeyboardEvent, lazy, Suspense, useEffect, useRef } from "react";
 import { ApiError } from "../../api/client";
 import { useTaskByRef } from "../../api/tasks";
 import { useT } from "../../i18n";
-import { Button } from "../../ui";
+import { Button, useToast } from "../../ui";
 import { CloseIcon } from "../../ui/icons";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
@@ -35,13 +36,20 @@ export function TaskPeek({
 	restoreFocus(): void;
 }) {
 	const t = useT();
+	const toast = useToast();
 	const { workspace } = useShell();
 	const query = useTaskByRef(workspace?.id, reference ?? undefined);
 	const content = useRef<HTMLDivElement>(null);
+	// What was on screen, kept while the panel closes after deleting its task (the cache no longer
+	// has it, and the panel must not say "not found" about a task it just deleted).
+	const lastTask = useRef<TaskDetailDTO | null>(null);
+	const deleting = useRef(false);
 	// Set while an Escape that reaches this panel (and no menu or list above it) is on its way.
 	const escaping = useRef(false);
 	const task = query.data;
 	const renamed = task !== undefined && task.ref !== reference;
+	if (task && !renamed) lastTask.current = task;
+	if (reference === null) deleting.current = false;
 	useEffect(() => {
 		if (task && renamed) onRename(task.ref);
 	}, [task, renamed, onRename]);
@@ -59,8 +67,15 @@ export function TaskPeek({
 		onClose();
 	}
 
+	const shown = deleting.current ? lastTask.current : null;
 	let body: React.ReactNode;
-	if (query.isError) {
+	if (shown && (query.isError || !task)) {
+		body = (
+			<Suspense fallback={<Bar title={shown.ref} />}>
+				<TaskDetail task={shown} variant="peek" />
+			</Suspense>
+		);
+	} else if (query.isError) {
 		const missing =
 			query.error instanceof ApiError && query.error.status === 404;
 		body = (
@@ -93,7 +108,14 @@ export function TaskPeek({
 					</div>
 				}
 			>
-				<TaskDetail task={task} variant="peek" onDeleted={onDeleted} />
+				<TaskDetail
+					task={task}
+					variant="peek"
+					onDeleted={() => {
+						deleting.current = true;
+						onDeleted();
+					}}
+				/>
 			</Suspense>
 		);
 	}
@@ -130,6 +152,14 @@ export function TaskPeek({
 						}, 0);
 					}}
 					onKeyDown={onKeyDown}
+					onInteractOutside={(event) => {
+						// A click outside would drop a comment or description that is not saved yet.
+						const drafts = content.current?.querySelectorAll("textarea") ?? [];
+						if (Array.from(drafts).some((el) => el.value.trim() !== "")) {
+							event.preventDefault();
+							toast.show({ title: t("peek.unsaved"), tone: "info" });
+						}
+					}}
 				>
 					{body}
 				</RadixDialog.Content>

@@ -567,6 +567,7 @@ const en: Record<keyof typeof es, string> = {
 	"labels.deleted": "Label {name} deleted",
 	"peek.openFull": "Open full page",
 	"peek.close": "Close",
+	"peek.unsaved": "There is unsaved text in the panel",
 	"peek.notFound": "We could not find that task",
 	"peek.notFound.hint": "It may be gone, or you may not have access.",
 	"peek.loading": "Loading the task",

@@ -54,7 +54,8 @@ export function PeekProvider({ children }: { children: ReactNode }) {
 	const location = useLocation();
 	const navigate = useNavigate();
 	const { workspace } = useShell();
-	const reference = params.get(PEEK_PARAM);
+	// An empty `?peek=` is no reference: no panel, nothing waiting for a task that is not coming.
+	const reference = params.get(PEEK_PARAM) || null;
 
 	const latest = useRef({ params, setParams });
 	latest.current = { params, setParams };

@@ -17,6 +17,9 @@ const query = (path: string) => new URLSearchParams(path.split("?")[1] ?? "");
 const rowLink = (title: string) =>
 	screen.findByRole("link", { name: title, hidden: true });
 const panel = () => screen.findByRole("dialog");
+/** The dimmed area around the panel: a click there is a click outside it. */
+const outside = () =>
+	document.querySelector<HTMLElement>('[class*="overlay"]') as HTMLElement;
 
 describe.each([
 	["list", "/w/acme/p/PUL/list"],
@@ -297,6 +300,60 @@ describe.each([
 		);
 	});
 
+	it("does not flash 'not found' while a task deleted from the panel closes it", async () => {
+		const { user, path } = await open();
+		await user.click(
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+		);
+		const dialog = await panel();
+		await user.click(
+			await within(dialog).findByRole("button", { name: "Más acciones" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
+		const confirm = (await screen.findAllByRole("dialog")).at(-1);
+		let flashed = false;
+		const watch = new MutationObserver(() => {
+			if (document.body.textContent?.includes("No encontramos esa tarea"))
+				flashed = true;
+		});
+		watch.observe(document.body, {
+			childList: true,
+			subtree: true,
+			characterData: true,
+		});
+		await user.click(
+			within(confirm as HTMLElement).getByRole("button", { name: "Eliminar" }),
+		);
+		await waitFor(() => expect(path()).toBe(base));
+		await screen.findByText("PUL-1 eliminada");
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		watch.disconnect();
+		expect(flashed).toBe(false);
+	});
+
+	it("a click outside the panel closes it, unless a text is waiting to be saved", async () => {
+		const { user, path } = await open();
+		await user.click(
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+		);
+		const dialog = await panel();
+		const box = await within(dialog).findByRole("textbox", {
+			name: "Comentario",
+		});
+		await user.type(box, "Algo a medias");
+		await new Promise((r) => setTimeout(r, 50));
+		await user.click(outside());
+		expect(
+			await screen.findByText("Hay texto sin guardar en el panel"),
+		).toBeInTheDocument();
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		expect(box).toHaveValue("Algo a medias");
+		expect(query(path()).get("peek")).toBe("PUL-1");
+		await user.clear(box);
+		await user.click(outside());
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	});
+
 	it("Escape while editing the title cancels the edit, not the panel", async () => {
 		const { user } = await open();
 		await user.click(
@@ -339,6 +396,15 @@ describe.each([
 
 describe("task side panel details", () => {
 	afterEach(() => document.body.removeAttribute("style"));
+
+	it("an empty ?peek= opens no panel", async () => {
+		const { path } = await renderApp("/w/acme/p/PUL/list?peek=", {
+			db: { tasks: tasks() },
+		});
+		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		expect(screen.queryByRole("dialog")).toBeNull();
+		expect(path()).toContain("peek=");
+	});
 
 	it("a wrong reference inside a project view does not break the board's heading", async () => {
 		await renderApp("/w/acme/p/PUL/board?peek=NOPE-1", {

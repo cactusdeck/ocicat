@@ -144,9 +144,10 @@ describe("task detail", () => {
 
 	it("edits the title with Enter and cancels with Escape returning the focus", async () => {
 		const { db, user } = await open();
-		await user.click(
-			await screen.findByRole("button", { name: "Editar título" }),
-		);
+		const pencil = await screen.findByRole("button", { name: "Editar título" });
+		// The name is the aria-label alone: a `title` too would be read twice.
+		expect(pencil).not.toHaveAttribute("title");
+		await user.click(pencil);
 		const input = screen.getByRole("textbox", { name: "Título" });
 		await user.clear(input);
 		await user.type(input, "Otro título{Escape}");
