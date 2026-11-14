@@ -16,9 +16,11 @@ import { labelRoutes } from "./routes/labels";
 import { memberRoutes } from "./routes/members";
 import { oauthRoutes } from "./routes/oauth";
 import { projectRoutes } from "./routes/projects";
+import { searchRoutes } from "./routes/search";
 import { statusRoutes } from "./routes/statuses";
 import { taskRoutes } from "./routes/tasks";
 import { teamRoutes } from "./routes/teams";
+import { viewRoutes } from "./routes/views";
 import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
 import { createSetupGate, type SetupGate } from "./setupToken";
@@ -81,6 +83,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", labelRoutes(routeDeps));
 	app.route("/api/v1", taskRoutes(routeDeps));
 	app.route("/api/v1", commentRoutes(routeDeps));
+	app.route("/api/v1", searchRoutes(routeDeps));
+	app.route("/api/v1", viewRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));

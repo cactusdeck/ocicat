@@ -40,7 +40,60 @@ describe("project-scoped routes hide the project from outsiders", () => {
 		);
 		await createLabel(t.ctx, admin, ws.id, { name: "x", color: "red" });
 
+		const sharedView = await ana.post<{ id: string }>(
+			`/workspaces/${ws.id}/views`,
+			{
+				projectId: secret.id,
+				name: "Vista secreta",
+				shared: true,
+				config: {
+					layout: "list",
+					filter: { conditions: [] },
+					sort: { field: "createdAt", dir: "asc" },
+					groupBy: "none",
+				},
+			},
+		);
+		const search = {
+			filter: { conditions: [] },
+			sort: { field: "createdAt", dir: "asc" },
+			today: "2026-11-13",
+		};
+
 		const rows: Row[] = [
+			[
+				"POST",
+				`/workspaces/${ws.id}/tasks/search`,
+				{ ...search, projectId: secret.id },
+			],
+			[
+				"POST",
+				`/workspaces/${ws.id}/tasks/counts`,
+				{
+					filter: search.filter,
+					today: search.today,
+					projectId: secret.id,
+					groupBy: "status",
+				},
+			],
+			["GET", `/workspaces/${ws.id}/views?projectId=${secret.id}`],
+			[
+				"POST",
+				`/workspaces/${ws.id}/views`,
+				{
+					projectId: secret.id,
+					name: "x",
+					shared: false,
+					config: {
+						layout: "list",
+						filter: { conditions: [] },
+						sort: { field: "createdAt", dir: "asc" },
+						groupBy: "none",
+					},
+				},
+			],
+			["PATCH", `/views/${sharedView.body.id}`, { name: "Otro" }],
+			["DELETE", `/views/${sharedView.body.id}`],
 			["GET", `/workspaces/${ws.slug}/projects/SEC`],
 			["PATCH", `/projects/${secret.id}`, { name: "Otro" }],
 			["POST", `/projects/${secret.id}/archive`],
@@ -85,7 +138,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			["GET", `/attachments/${file.id}/content`],
 			["DELETE", `/attachments/${file.id}`],
 		];
-		expect(rows.length).toBeGreaterThanOrEqual(31);
+		expect(rows.length).toBeGreaterThanOrEqual(37);
 
 		for (const [who, client] of [
 			["member", bea.client],
@@ -102,6 +155,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 					`${who} ${method} ${path}`,
 				).toEqual({ who, method, path, status: 404 });
 				expect(res.text).not.toContain("Secret");
+				expect(res.text).not.toContain("Vista secreta");
 				expect(res.text).not.toContain("plano-secreto");
 			}
 		}

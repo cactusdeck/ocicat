@@ -2,9 +2,12 @@ import {
 	ActivityPageDTO,
 	CommentDTO,
 	ProjectDetailDTO,
+	SearchTasksDTO,
+	TaskCountsDTO,
 	TaskDetailDTO,
 	TaskPageDTO,
 	TaskSummaryDTO,
+	ViewDTO,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { bootWork } from "../testing/work";
@@ -236,5 +239,97 @@ describe("work journey", () => {
 		conforms(TaskPageDTO, page.body);
 		expect(page.body.items).toHaveLength(1);
 		expect(page.body.items[0]).not.toHaveProperty("description");
+	});
+
+	it("my overdue tasks -> counts by status -> save the view -> share it -> another member opens it", async () => {
+		const { ana, admin, bea, ws, open } = await bootWork();
+		const mine = [admin.userId];
+		for (const [title, dueDate, assigneeIds] of [
+			["Vencida mía", "2026-11-01", mine],
+			["Futura mía", "2026-12-24", mine],
+			["Vencida de nadie", "2026-11-02", []],
+		] as const) {
+			const r = await ana.post("/tasks", {
+				projectId: open.id,
+				title,
+				dueDate,
+				assigneeIds,
+			});
+			expect(r.status).toBe(201);
+		}
+		const filter = {
+			conditions: [
+				{ field: "assignee", op: "is", values: ["me"] },
+				{ field: "due", op: "is", values: ["overdue"] },
+			],
+		};
+		const found = await ana.post<SearchTasksDTO>(
+			`/workspaces/${ws.slug}/tasks/search`,
+			{
+				filter,
+				sort: { field: "dueDate", dir: "asc" },
+				today: "2026-11-13",
+			},
+		);
+		expect(found.status).toBe(200);
+		conforms(SearchTasksDTO, found.body);
+		expect(found.body.items.map((i) => i.title)).toEqual(["Vencida mía"]);
+		expect(found.body.total).toBe(1);
+
+		const counts = await ana.post<TaskCountsDTO>(
+			`/workspaces/${ws.slug}/tasks/counts`,
+			{ filter, today: "2026-11-13", groupBy: "status", projectId: open.id },
+		);
+		expect(counts.status).toBe(200);
+		conforms(TaskCountsDTO, counts.body);
+		expect(counts.body.total).toBe(1);
+		expect(counts.body.groups.reduce((n, g) => n + g.count, 0)).toBe(1);
+
+		const config = {
+			layout: "list",
+			filter,
+			sort: { field: "dueDate", dir: "asc" },
+			groupBy: "status",
+		};
+		const saved = await ana.post<ViewDTO>(`/workspaces/${ws.slug}/views`, {
+			projectId: open.id,
+			name: "Mis vencidas",
+			shared: false,
+			config,
+		});
+		expect(saved.status).toBe(201);
+		conforms(ViewDTO, saved.body);
+		const hidden = await bea.client.get<ViewDTO[]>(
+			`/workspaces/${ws.id}/views?projectId=${open.id}`,
+		);
+		expect(hidden.body).toEqual([]);
+
+		const shared = await ana.patch<ViewDTO>(`/views/${saved.body.id}`, {
+			shared: true,
+		});
+		expect(shared.status).toBe(200);
+		conforms(ViewDTO, shared.body);
+		const seen = await bea.client.get<ViewDTO[]>(
+			`/workspaces/${ws.id}/views?projectId=${open.id}`,
+		);
+		expect(seen.status).toBe(200);
+		seen.body.forEach((v) => {
+			conforms(ViewDTO, v);
+		});
+		expect(seen.body).toHaveLength(1);
+		expect(seen.body[0]?.mine).toBe(false);
+		expect(seen.body[0]?.config).toEqual(config);
+
+		// "me" means the caller: Bea opens the same view and gets her own (empty) answer.
+		const bea1 = await bea.client.post<SearchTasksDTO>(
+			`/workspaces/${ws.id}/tasks/search`,
+			{
+				filter: seen.body[0]?.config.filter,
+				sort: seen.body[0]?.config.sort,
+				today: "2026-11-13",
+			},
+		);
+		conforms(SearchTasksDTO, bea1.body);
+		expect(bea1.body.total).toBe(0);
 	});
 });
