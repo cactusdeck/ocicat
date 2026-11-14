@@ -9,6 +9,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import {
 	and,
+	count,
 	desc,
 	eq,
 	gt,
@@ -16,12 +17,13 @@ import {
 	isNotNull,
 	isNull,
 	lt,
-	sql,
+	or,
 } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
 	notifications,
 	projects,
+	statuses,
 	taskAssignees,
 	tasks,
 	users,
@@ -67,7 +69,7 @@ async function countUnreadIn(
 ): Promise<number> {
 	if (projectIds.length === 0) return 0;
 	const [row] = await db
-		.select({ n: sql<number>`count(*)` })
+		.select({ n: count() })
 		.from(notifications)
 		.innerJoin(tasks, eq(tasks.id, notifications.taskId))
 		.where(
@@ -226,7 +228,7 @@ async function unreadForMany(
 		.select({
 			userId: notifications.userId,
 			projectId: tasks.projectId,
-			n: sql<number>`count(*)`,
+			n: count(),
 		})
 		.from(notifications)
 		.innerJoin(tasks, eq(tasks.id, notifications.taskId))
@@ -395,6 +397,9 @@ export async function listNotifications(
 	const q = parseInput(ListNotificationsQuery, query);
 	const { ws, me } = await loadScope(ctx, actor, workspace, ctx.db);
 	const readable = await readableProjectIds(ctx, actor, ws.id);
+	// Nothing unread can be shown or counted without a readable project.
+	if (q.unread && readable.length === 0)
+		return { items: [], unread: 0, nextCursor: null };
 	const visible = new Set(readable);
 	const rows = await ctx.db
 		.select({
@@ -403,6 +408,7 @@ export async function listNotifications(
 			number: tasks.number,
 			title: tasks.title,
 			deletedAt: tasks.deletedAt,
+			statusCategory: statuses.category,
 			project: projects,
 			actorId: users.id,
 			actorName: users.name,
@@ -412,6 +418,7 @@ export async function listNotifications(
 		.from(notifications)
 		.leftJoin(tasks, eq(tasks.id, notifications.taskId))
 		.leftJoin(projects, eq(projects.id, tasks.projectId))
+		.leftJoin(statuses, eq(statuses.id, tasks.statusId))
 		.leftJoin(users, eq(users.id, notifications.actorId))
 		.where(
 			and(
@@ -424,7 +431,7 @@ export async function listNotifications(
 					? and(
 							isNull(notifications.readAt),
 							isNull(tasks.deletedAt),
-							readable.length > 0 ? inArray(tasks.projectId, readable) : sql`0`,
+							inArray(tasks.projectId, readable),
 						)
 					: undefined,
 			),
@@ -448,6 +455,10 @@ export async function listNotifications(
 							id: r.n.taskId,
 							ref: taskRef({ number: r.number }, r.project),
 							title: r.title,
+							statusCategory:
+								r.statusCategory === "done" || r.statusCategory === "canceled"
+									? r.statusCategory
+									: null,
 							project: toProjectBriefDTO(r.project),
 						}
 					: null,
@@ -505,23 +516,35 @@ export async function markNotifications(
 }
 
 /**
- * Deletes READ notifications created more than `olderThanMs` ago (age by
- * `createdAt`); unread ones are never purged. Returns how many went.
+ * Deletes READ notifications created more than `readOlderThanMs` ago and, when
+ * `unreadOlderThanMs` is given, unread ones older than that (age by
+ * `createdAt`: whoever left the workspace never reads theirs). Returns how
+ * many went.
  */
 export async function purgeNotifications(
 	ctx: Ctx,
-	olderThanMs: number,
+	readOlderThanMs: number,
+	unreadOlderThanMs: number | null = null,
 ): Promise<number> {
-	if (!Number.isFinite(olderThanMs) || olderThanMs < 0)
-		throw new PulsoError("validation", "La antigüedad no es válida");
-	const cutoff = ctx.now() - olderThanMs;
+	for (const age of [readOlderThanMs, unreadOlderThanMs])
+		if (age !== null && (!Number.isFinite(age) || age < 0))
+			throw new PulsoError("validation", "La antigüedad no es válida");
+	const now = ctx.now();
 	return runTx(ctx, async (tx) => {
 		const gone = await tx
 			.delete(notifications)
 			.where(
-				and(
-					isNotNull(notifications.readAt),
-					lt(notifications.createdAt, cutoff),
+				or(
+					and(
+						isNotNull(notifications.readAt),
+						lt(notifications.createdAt, now - readOlderThanMs),
+					),
+					unreadOlderThanMs === null
+						? undefined
+						: and(
+								isNull(notifications.readAt),
+								lt(notifications.createdAt, now - unreadOlderThanMs),
+							),
 				),
 			)
 			.returning({ id: notifications.id });

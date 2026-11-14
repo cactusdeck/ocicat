@@ -15,6 +15,8 @@ export const NotificationDTO = z.object({
 			id: z.string(),
 			ref: z.string(),
 			title: z.string(),
+			/** The category of the task's status now ("done"/"canceled"), else null: it tells "closed" from "canceled". */
+			statusCategory: z.enum(["done", "canceled"]).nullable(),
 			project: ProjectBriefDTO,
 		})
 		.nullable(),

@@ -29,6 +29,30 @@ describe("announce / runTx", () => {
 		]);
 	});
 
+	it("two overlapping transactions publish in commit order", async () => {
+		const ctx = await createTestCtx();
+		await Promise.all([
+			runTx(ctx, async (tx) => {
+				announce(tx, event(1));
+				await new Promise((r) => setTimeout(r, 15));
+				announce(tx, event(2));
+			}),
+			runTx(ctx, async (tx) => {
+				announce(tx, event(3));
+			}),
+		]);
+		expect(ctx.published.map((i) => (i.event as { at: number }).at)).toEqual([
+			1, 2, 3,
+		]);
+		expect(ctx.batches).toHaveLength(2);
+	});
+
+	it("announce outside a transaction throws and publishes nothing", async () => {
+		const ctx = await createTestCtx();
+		expect(() => announce(ctx.db as never, event(1))).toThrow(/runTx/);
+		expect(ctx.published).toEqual([]);
+	});
+
 	it("publishes nothing when the callback throws", async () => {
 		const ctx = await createTestCtx();
 		await expect(

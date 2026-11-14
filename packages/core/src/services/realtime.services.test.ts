@@ -605,6 +605,25 @@ describe("people, teams, invitations and admin announce access changes", () => {
 		noLeak(w);
 	});
 
+	it("updateMember to the same role and claimWorkspaceAdmin by an admin announce nothing", async () => {
+		const w = await world();
+		await updateMember(w.ctx, w.actor, w.ws.id, w.bob.id, { role: "member" });
+		await claimWorkspaceAdmin(w.ctx, w.actor, w.ws.id);
+		expect(w.ctx.published).toEqual([]);
+	});
+
+	it("disabling an installation admin who is not a member still tells every workspace", async () => {
+		const w = await world();
+		const other = await seedWorkspace(w.ctx);
+		const root = await seedUser(w.ctx, { isInstanceAdmin: true });
+		await setUserDisabled(w.ctx, w.actor, root.id, true);
+		const wsIds = w.ctx.published.map(
+			(i) => (i.event as { workspaceId: string }).workspaceId,
+		);
+		expect(new Set(wsIds)).toEqual(new Set([w.ws.id, other.id]));
+		expect(w.ctx.published.every((i) => i.to === root.id)).toBe(true);
+	});
+
 	it("setUserDisabled announces one targeted members event per workspace of the person, only when it changes", async () => {
 		const w = await world();
 		const other = await seedWorkspace(w.ctx);

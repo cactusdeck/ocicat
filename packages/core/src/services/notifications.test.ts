@@ -364,6 +364,61 @@ describe("markNotifications", () => {
 	});
 });
 
+describe("final wave", () => {
+	it("a guest with no readable project gets an empty unread page", async () => {
+		const s = await setup();
+		const guest = await seedUser(s.ctx, { name: "Guest" });
+		await seedMembership(s.ctx, {
+			workspaceId: s.ws.id,
+			userId: guest.id,
+			role: "guest",
+		});
+		await makeNotification(s.ctx, {
+			userId: guest.id,
+			workspaceId: s.ws.id,
+			taskId: s.task.id,
+		});
+		const page = await listNotifications(s.ctx, as(guest.id), s.ws.id, {
+			limit: 30,
+			unread: true,
+		});
+		expect(page).toEqual({ items: [], unread: 0, nextCursor: null });
+	});
+	it("a status notice carries the category the task is in now: done or canceled, else null", async () => {
+		const s = await setup();
+		await give(s, 1, { kind: "status" });
+		await give(s, 2, { kind: "mention" });
+		const cat = async () =>
+			(
+				await listNotifications(s.ctx, as(s.bob.id), s.ws.id, { limit: 30 })
+			).items.map((i) => i.task?.statusCategory ?? null);
+		expect(await cat()).toEqual([null, null]);
+		for (const [name, expected] of [
+			["Hecho", "done"],
+			["Cancelado", "canceled"],
+			["Por hacer", null],
+		] as const) {
+			await s.ctx.db
+				.update(tasks)
+				.set({ statusId: s.status(name).id })
+				.where(eq(tasks.id, s.task.id));
+			expect(await cat()).toEqual([expected, expected]);
+		}
+	});
+	it("purges unread notices older than the unread age too, and only those", async () => {
+		const s = await setup();
+		const now = s.ctx.now();
+		const day = 86_400_000;
+		await give(s, 1, { createdAt: now - 400 * day, readAt: null });
+		await give(s, 2, { createdAt: now - 300 * day, readAt: null });
+		await give(s, 3, { createdAt: now - 10 * day, readAt: null });
+		expect(await purgeNotifications(s.ctx, 90 * day)).toBe(0);
+		expect(await purgeNotifications(s.ctx, 90 * day, 365 * day)).toBe(1);
+		const left = (await s.ctx.db.select().from(notifications)).map((r) => r.id);
+		expect(left.sort()).toEqual([oid(2), oid(3)]);
+	});
+});
+
 describe("purgeNotifications", () => {
 	it("deletes only read notifications older than the age", async () => {
 		const s = await setup();

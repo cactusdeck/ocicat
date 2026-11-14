@@ -101,6 +101,8 @@ export const ServerMessage = z.discriminatedUnion("kind", [
 		serverTime: At,
 	}),
 	z.object({ kind: z.literal("event"), event: LiveEvent }),
+	// The server has processed `watch` for this workspace: from now on events arrive.
+	z.object({ kind: z.literal("watching"), workspaceId: Id }),
 	z.object({ kind: z.literal("ping") }),
 	z.object({ kind: z.literal("bye"), reason: ByeReason }),
 ]);

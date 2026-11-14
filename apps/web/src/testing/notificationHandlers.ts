@@ -66,6 +66,12 @@ export function notificationHandlers(
 		return { wsId: workspace.id, userId };
 	};
 
+	/** Like core: the category of the task's status now, only when it is done or canceled. */
+	const statusCategoryOf = (statusId: string) => {
+		const c = db.statuses.find((x) => x.id === statusId)?.category;
+		return c === "done" || c === "canceled" ? c : null;
+	};
+
 	/** What the signed-in person may see of a notice: a task they can no longer read comes without task, author or comment. */
 	const toDto = (n: FakeNotice): NotificationDTO => {
 		const task = db.tasks.find((x) => x.id === n.taskId);
@@ -84,6 +90,7 @@ export function notificationHandlers(
 							id: task.id,
 							ref: task.ref,
 							title: task.title,
+							statusCategory: statusCategoryOf(task.statusId),
 							project: {
 								id: project.id,
 								key: project.key,

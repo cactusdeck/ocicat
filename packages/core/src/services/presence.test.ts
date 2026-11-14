@@ -121,6 +121,19 @@ describe("presence", () => {
 		expect(pr.here("c1", "ana", [P1])).toHaveLength(1);
 	});
 
+	it("after a revoke the same here again enters the scope again (the hub decides whether it may)", () => {
+		const pr = createPresence(clock().now);
+		pr.here("c1", "ana", [P1]);
+		pr.revoke("ana", [P1]);
+		expect(pr.snapshot(P1)).toEqual([]);
+		expect(pr.here("c1", "ana", [P1])).toEqual([
+			{ scope: P1, changed: true, entered: true },
+		]);
+		expect(pr.snapshot(P1)).toHaveLength(1);
+		// and the repeat of that one is quiet again
+		expect(pr.here("c1", "ana", [P1])).toEqual([]);
+	});
+
 	it("caps the snapshot at the 200 most recent people", () => {
 		const c = clock();
 		const pr = createPresence(c.now);

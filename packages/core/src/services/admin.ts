@@ -193,6 +193,7 @@ export async function claimWorkspaceAdmin(
 				and(eq(memberships.workspaceId, ws.id), eq(memberships.userId, me.id)),
 			)
 			.limit(1);
+		if (existing?.role === "admin") return;
 		if (!existing) {
 			await tx.insert(memberships).values({
 				workspaceId: ws.id,
@@ -200,7 +201,7 @@ export async function claimWorkspaceAdmin(
 				role: "admin",
 				createdAt: ctx.now(),
 			});
-		} else if (existing.role !== "admin") {
+		} else {
 			await tx
 				.update(memberships)
 				.set({ role: "admin" })

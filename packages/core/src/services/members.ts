@@ -15,11 +15,12 @@ import {
 	users,
 } from "../db/schema";
 import { runTx } from "../db/tx";
-import type { DbOrTx } from "../db/types";
+import type { DbOrTx, Tx } from "../db/types";
 import { assertCan } from "../policy";
 import { revokeUserSessions } from "./auth";
 import { toMemberDTO } from "./mappers";
 import {
+	allWorkspaceIds,
 	announceAccessOf,
 	announceMember,
 	workspaceIdsOfUser,
@@ -197,15 +198,20 @@ export async function updateMember(
 			);
 		if (role !== "admin" && (await isLastAdmin(tx, ws.id, target)))
 			throw lastAdmin();
-		await tx
-			.update(memberships)
-			.set({ role })
-			.where(
-				and(eq(memberships.workspaceId, ws.id), eq(memberships.userId, userId)),
-			);
-		// Guests cannot be in teams.
-		if (role === "guest") await dropTeamRows(tx, ws.id, userId);
-		announceMember(tx, ctx, actor, ws.id, userId);
+		if (target.membership.role !== role) {
+			await tx
+				.update(memberships)
+				.set({ role })
+				.where(
+					and(
+						eq(memberships.workspaceId, ws.id),
+						eq(memberships.userId, userId),
+					),
+				);
+			// Guests cannot be in teams.
+			if (role === "guest") await dropTeamRows(tx, ws.id, userId);
+			announceMember(tx, ctx, actor, ws.id, userId);
+		}
 		return toMemberDTO(
 			target.user,
 			{ ...target.membership, role },
@@ -253,6 +259,16 @@ export async function leaveWorkspace(
 	});
 }
 
+/** Where a person's screens may be open: their workspaces, or every one for an installation admin (who can look at any). */
+async function watchedWorkspacesOf(
+	tx: Tx,
+	user: { id: string; isInstanceAdmin: boolean },
+): Promise<string[]> {
+	return user.isInstanceAdmin
+		? allWorkspaceIds(tx)
+		: workspaceIdsOfUser(tx, user.id);
+}
+
 export async function setUserDisabled(
 	ctx: Ctx,
 	actor: Actor,
@@ -280,7 +296,7 @@ export async function setUserDisabled(
 					tx,
 					ctx,
 					actor,
-					await workspaceIdsOfUser(tx, userId),
+					await watchedWorkspacesOf(tx, target),
 					userId,
 				);
 			return;
@@ -307,7 +323,7 @@ export async function setUserDisabled(
 				tx,
 				ctx,
 				actor,
-				await workspaceIdsOfUser(tx, userId),
+				await watchedWorkspacesOf(tx, target),
 				userId,
 			);
 	});

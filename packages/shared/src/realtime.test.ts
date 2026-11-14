@@ -238,6 +238,21 @@ describe("ServerMessage", () => {
 	});
 });
 
+describe("watching acknowledgement", () => {
+	it("is a server message with the workspace id", () => {
+		expect(
+			ServerMessage.safeParse({ kind: "watching", workspaceId: "w1" }).success,
+		).toBe(true);
+		expect(ServerMessage.safeParse({ kind: "watching" }).success).toBe(false);
+		expect(parseServerMessage({ kind: "watching", workspaceId: "w1" })).toEqual(
+			{
+				kind: "watching",
+				workspaceId: "w1",
+			},
+		);
+	});
+});
+
 describe("parseServerMessage (tolerant)", () => {
 	it("parses JSON text and objects of known messages", () => {
 		expect(parseServerMessage(JSON.stringify({ kind: "ping" }))).toEqual({

@@ -414,6 +414,8 @@ export function createAudience(
 				case "project":
 					return entry.readable.has(event.projectId);
 				case "views":
+				case "labels":
+				case "members":
 					return event.projectId
 						? entry.readable.has(event.projectId)
 						: entry.workspaceRead;

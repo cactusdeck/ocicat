@@ -168,6 +168,18 @@ describe("Audience.canReceive: role x event matrix", () => {
 		});
 	}
 
+	it("labels and members that name a restricted project are delivered only to who can read it", async () => {
+		const w = await audienceWorld();
+		const aud = createAudience(w.ctx);
+		for (const type of ["labels", "members"] as const) {
+			const ev = mk.group(type, w.ws.id, w.restricted.id);
+			expect(await aud.canReceive(w.people.memberNone.id, ev)).toBe(false);
+			expect(await aud.canReceive(w.people.guestNone.id, ev)).toBe(false);
+			expect(await aud.canReceive(w.people.admin.id, ev)).toBe(true);
+			expect(await aud.canReceive(w.people.memberDirect.id, ev)).toBe(true);
+		}
+	});
+
 	it("a member of another workspace receives nothing of this one", async () => {
 		const w = await audienceWorld();
 		const other = await seedUser(w.ctx);
