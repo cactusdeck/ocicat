@@ -2,7 +2,11 @@ import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { fireIntersection, rootMarginOf, rootOf } from "../../test/intersection";
+import {
+	fireIntersection,
+	rootMarginOf,
+	rootOf,
+} from "../../test/intersection";
 import {
 	makeLabel,
 	makeMember,
