@@ -12,6 +12,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { revokeUserSessions } from "./auth";
 import { toMeUserDTO } from "./mappers";
+import { announce, groupEvent, workspaceIdsOfUser } from "./realtime";
 import { parseInput } from "./validate";
 
 /** The signed-in, enabled person behind `actor`; anything else is unauthenticated. */
@@ -35,9 +36,18 @@ export async function updateProfile(
 		Object.entries(patch).filter(([, v]) => v !== undefined),
 	);
 	if (Object.keys(changes).length === 0) return toMeUserDTO(current);
-	const [updated] = await runTx(ctx, (tx) =>
-		tx.update(users).set(changes).where(eq(users.id, current.id)).returning(),
-	);
+	const [updated] = await runTx(ctx, async (tx) => {
+		const rows = await tx
+			.update(users)
+			.set(changes)
+			.where(eq(users.id, current.id))
+			.returning();
+		// Name and avatar show in people lists, avatars and the inbox.
+		if ("name" in changes || "avatarUrl" in changes)
+			for (const workspaceId of await workspaceIdsOfUser(tx, current.id))
+				announce(tx, groupEvent("members", workspaceId, null, actor, ctx));
+		return rows;
+	});
 	return toMeUserDTO(updated ?? current);
 }
 

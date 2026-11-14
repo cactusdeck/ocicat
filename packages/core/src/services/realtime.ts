@@ -1,7 +1,13 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
 import { eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { projects, tasks } from "../db/schema";
+import {
+	memberships,
+	projects,
+	projectTeams,
+	tasks,
+	workspaces,
+} from "../db/schema";
 import { queueLiveEvent } from "../db/tx";
 import type { Tx } from "../db/types";
 import type { ProjectRow } from "./projects";
@@ -143,4 +149,70 @@ export async function announceFewTasks(
 ): Promise<void> {
 	if (taskIds.length > BULK_TASK_EVENT_LIMIT) return;
 	await announceTaskIds(tx, ctx, actor, taskIds, op);
+}
+
+/**
+ * A change in who is in a workspace or what role they have. Everyone in the
+ * workspace gets a `members` event; the affected person also gets a targeted
+ * one so the hub revalidates only them (access, role, removal).
+ */
+export function announceMember(
+	tx: Tx,
+	ctx: Pick<Ctx, "now">,
+	actor: Actor,
+	workspaceId: string,
+	userId: string | null,
+): void {
+	const event = groupEvent("members", workspaceId, null, actor, ctx);
+	announce(tx, event);
+	if (userId !== null) announce(tx, event, userId);
+}
+
+/**
+ * Tells only `userId`, once per workspace in `workspaceIds`, that their access
+ * changed (disabled, instance admin): the hub revalidates just that person.
+ */
+export function announceAccessOf(
+	tx: Tx,
+	ctx: Pick<Ctx, "now">,
+	actor: Actor,
+	workspaceIds: string[],
+	userId: string,
+): void {
+	for (const workspaceId of workspaceIds)
+		announce(tx, groupEvent("members", workspaceId, null, actor, ctx), userId);
+}
+
+export async function workspaceIdsOfUser(
+	tx: Tx,
+	userId: string,
+): Promise<string[]> {
+	const rows = await tx
+		.select({ id: memberships.workspaceId })
+		.from(memberships)
+		.where(eq(memberships.userId, userId));
+	return rows.map((r) => r.id);
+}
+
+export async function allWorkspaceIds(tx: Tx): Promise<string[]> {
+	const rows = await tx.select({ id: workspaces.id }).from(workspaces);
+	return rows.map((r) => r.id);
+}
+
+/** `project access` for every project that grants access to one of these teams. */
+export async function announceTeamProjects(
+	tx: Tx,
+	ctx: Pick<Ctx, "now">,
+	actor: Actor,
+	teamIds: string[],
+): Promise<void> {
+	if (teamIds.length === 0) return;
+	const rows = await tx
+		.selectDistinct({ id: projects.id, workspaceId: projects.workspaceId })
+		.from(projectTeams)
+		.innerJoin(projects, eq(projects.id, projectTeams.projectId))
+		.where(inArray(projectTeams.teamId, teamIds))
+		.orderBy(projects.id);
+	for (const project of rows)
+		announce(tx, projectEvent("access", project, actor, ctx));
 }

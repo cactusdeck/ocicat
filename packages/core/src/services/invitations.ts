@@ -32,6 +32,7 @@ import {
 	toUserDTO,
 	toWorkspaceDTO,
 } from "./mappers";
+import { announceMember, announceTeamProjects } from "./realtime";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -391,6 +392,7 @@ export async function addMemberFromInvitation(
 		)
 		.limit(1);
 	if (!existing) {
+		let joinedTeams: string[] = [];
 		await tx.insert(memberships).values({
 			workspaceId: fresh.workspaceId,
 			userId,
@@ -412,7 +414,11 @@ export async function addMemberFromInvitation(
 				await tx
 					.insert(teamMembers)
 					.values(alive.map((t) => ({ teamId: t.id, userId })));
+			joinedTeams = alive.map((t) => t.id);
 		}
+		const joined: Actor = { kind: "user", userId, via: "web" };
+		announceMember(tx, ctx, joined, fresh.workspaceId, userId);
+		await announceTeamProjects(tx, ctx, joined, joinedTeams);
 	}
 	if (fresh.email !== null)
 		await tx

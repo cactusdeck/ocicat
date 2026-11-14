@@ -2,9 +2,17 @@ import type { LiveEvent, ViewConfig } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { projects, taskLabels, type tasks, users } from "../db/schema";
-import { seedLabel, seedTask } from "../testing/fixtures";
+import { projects, taskLabels, tasks, users } from "../db/schema";
+import {
+	seedLabel,
+	seedMembership,
+	seedTask,
+	seedTeam,
+	seedUser,
+	seedWorkspace,
+} from "../testing/fixtures";
 import { as, setupTasks } from "../testing/taskFixtures";
+import { claimWorkspaceAdmin, setInstanceAdmin } from "./admin";
 import { addAttachment, deleteAttachment } from "./attachments";
 import {
 	createComment,
@@ -12,7 +20,15 @@ import {
 	setReaction,
 	updateComment,
 } from "./comments";
+import { acceptInvitation, createInvitation } from "./invitations";
 import { createLabel, deleteLabel, updateLabel } from "./labels";
+import {
+	leaveWorkspace,
+	removeMember,
+	setUserDisabled,
+	updateMember,
+} from "./members";
+import { loginWithProvider } from "./oauthLogin";
 import {
 	createProject,
 	setProjectAccess,
@@ -33,6 +49,14 @@ import {
 	restoreTask,
 	updateTask,
 } from "./tasks";
+import {
+	addTeamMember,
+	createTeam,
+	deleteTeam,
+	removeTeamMember,
+	updateTeam,
+} from "./teams";
+import { updateProfile } from "./users";
 import { createView, deleteView, updateView } from "./views";
 
 // Every piece of content in the fixtures carries this word; no event may.
@@ -547,5 +571,294 @@ describe("statuses, labels, projects and views announce what changed", () => {
 			undefined,
 			w.ana.id,
 		]);
+	});
+});
+
+const members = (w: World, to?: string, workspaceId = w.ws.id) => ({
+	event: expect.objectContaining({
+		type: "members",
+		workspaceId,
+		projectId: null,
+	}),
+	...(to === undefined ? {} : { to }),
+});
+const publicMembers = (w: World) => members(w);
+
+describe("people, teams, invitations and admin announce access changes", () => {
+	it("updateMember, removeMember and leaveWorkspace tell the workspace and the person", async () => {
+		const w = await world();
+		await updateMember(w.ctx, w.actor, w.ws.id, w.bob.id, { role: "guest" });
+		await removeMember(w.ctx, w.actor, w.ws.id, w.bob.id);
+		await seedMembership(w.ctx, { workspaceId: w.ws.id, userId: w.bob.id });
+		await leaveWorkspace(w.ctx, as(w.bob.id), w.ws.id);
+		expect(w.ctx.published).toEqual([
+			publicMembers(w),
+			members(w, w.bob.id),
+			publicMembers(w),
+			members(w, w.bob.id),
+			publicMembers(w),
+			members(w, w.bob.id),
+		]);
+		expect(w.ctx.published[4]?.event).toEqual(
+			expect.objectContaining({ actorId: w.bob.id }),
+		);
+		noLeak(w);
+	});
+
+	it("setUserDisabled announces one targeted members event per workspace of the person, only when it changes", async () => {
+		const w = await world();
+		const other = await seedWorkspace(w.ctx);
+		await seedMembership(w.ctx, { workspaceId: other.id, userId: w.bob.id });
+		await setUserDisabled(w.ctx, w.actor, w.bob.id, true);
+		const wsIds = w.ctx.published.map(
+			(i) => (i.event as { workspaceId: string }).workspaceId,
+		);
+		expect(new Set(wsIds)).toEqual(new Set([w.ws.id, other.id]));
+		expect(w.ctx.published.every((i) => i.to === w.bob.id)).toBe(true);
+		expect(w.ctx.published).toHaveLength(2);
+		w.ctx.published.splice(0);
+		await setUserDisabled(w.ctx, w.actor, w.bob.id, false);
+		expect(w.ctx.published).toHaveLength(2);
+	});
+
+	it("setInstanceAdmin tells the person in every workspace, only when it changes", async () => {
+		const w = await world();
+		const other = await seedWorkspace(w.ctx);
+		await setInstanceAdmin(w.ctx, w.actor, w.bob.id, { isInstanceAdmin: true });
+		expect(w.ctx.published).toHaveLength(2);
+		expect(w.ctx.published.every((i) => i.to === w.bob.id)).toBe(true);
+		expect(
+			new Set(
+				w.ctx.published.map(
+					(i) => (i.event as { workspaceId: string }).workspaceId,
+				),
+			),
+		).toEqual(new Set([w.ws.id, other.id]));
+		w.ctx.published.splice(0);
+		await setInstanceAdmin(w.ctx, w.actor, w.bob.id, { isInstanceAdmin: true });
+		expect(w.ctx.published).toEqual([]);
+	});
+
+	it("claimWorkspaceAdmin tells the workspace and the claimant", async () => {
+		const w = await world();
+		const other = await seedWorkspace(w.ctx);
+		await claimWorkspaceAdmin(w.ctx, w.actor, other.id);
+		expect(w.ctx.published).toEqual([
+			members(w, undefined, other.id),
+			members(w, w.ana.id, other.id),
+		]);
+	});
+
+	it("updateProfile announces members for each workspace only when name or avatar changes", async () => {
+		const w = await world();
+		const other = await seedWorkspace(w.ctx);
+		await seedMembership(w.ctx, { workspaceId: other.id, userId: w.bob.id });
+		await updateProfile(w.ctx, as(w.bob.id), { theme: "dark" });
+		expect(w.ctx.published).toEqual([]);
+		await updateProfile(w.ctx, as(w.bob.id), { name: `${SECRET} Robert` });
+		expect(w.ctx.published).toHaveLength(2);
+		expect(w.ctx.published.every((i) => i.to === undefined)).toBe(true);
+		expect(
+			w.ctx.published.every(
+				(i) => (i.event as { actorId: string }).actorId === w.bob.id,
+			),
+		).toBe(true);
+		noLeak(w);
+	});
+
+	it("team changes announce members; membership changes also tell the person and the projects of the team", async () => {
+		const w = await world();
+		const t = await createTeam(w.ctx, w.actor, w.ws.id, {
+			name: `${SECRET} team`,
+		});
+		await updateTeam(w.ctx, w.actor, t.id, { name: `${SECRET} team 2` });
+		await setProjectAccess(w.ctx, w.actor, w.project.id, {
+			visibility: "restricted",
+			teamIds: [t.id],
+			memberIds: [w.ana.id],
+		});
+		w.ctx.published.splice(0);
+		await addTeamMember(w.ctx, w.actor, t.id, w.bob.id);
+		await removeTeamMember(w.ctx, w.actor, t.id, w.bob.id);
+		const access = {
+			event: expect.objectContaining({
+				type: "project",
+				op: "access",
+				projectId: w.project.id,
+			}),
+		};
+		expect(w.ctx.published).toEqual([
+			publicMembers(w),
+			members(w, w.bob.id),
+			access,
+			publicMembers(w),
+			members(w, w.bob.id),
+			access,
+		]);
+		w.ctx.published.splice(0);
+		await deleteTeam(w.ctx, w.actor, t.id);
+		expect(w.ctx.published).toEqual([publicMembers(w), access]);
+		noLeak(w);
+	});
+
+	it("createTeam and updateTeam announce members", async () => {
+		const w = await world();
+		const t = await createTeam(w.ctx, w.actor, w.ws.id, {
+			name: `${SECRET} team`,
+		});
+		await updateTeam(w.ctx, w.actor, t.id, { name: `${SECRET} team 2` });
+		expect(w.ctx.published).toEqual([publicMembers(w), publicMembers(w)]);
+	});
+
+	it("accepting an invitation (new account) announces the new member, the person and the team's projects", async () => {
+		const w = await world();
+		const team = await seedTeam(w.ctx, { workspaceId: w.ws.id });
+		await setProjectAccess(w.ctx, w.actor, w.project.id, {
+			visibility: "restricted",
+			teamIds: [team.id],
+			memberIds: [w.ana.id],
+		});
+		w.ctx.published.splice(0);
+		const inv = await createInvitation(w.ctx, w.actor, w.ws.id, {
+			email: "new@pulso.test",
+			role: "member",
+			teamIds: [team.id],
+		});
+		expect(w.ctx.published).toEqual([]);
+		const token = inv.url.split("/invite/")[1] ?? "";
+		w.ctx.published.splice(0);
+		const res = await acceptInvitation(w.ctx, null, token, {
+			name: `${SECRET} Newcomer`,
+			password: "a long enough password",
+		});
+		expect(w.ctx.published).toEqual([
+			publicMembers(w),
+			members(w, res.user.id),
+			{
+				event: expect.objectContaining({
+					type: "project",
+					op: "access",
+					projectId: w.project.id,
+				}),
+			},
+		]);
+		expect(w.ctx.published[0]?.event).toEqual(
+			expect.objectContaining({ actorId: res.user.id }),
+		);
+		noLeak(w);
+	});
+
+	it("accepting an invitation with a session, and a provider sign-up, announce the new member; a plain provider login does not", async () => {
+		const w = await world();
+		const mk = async (email: string) =>
+			(
+				await createInvitation(w.ctx, w.actor, w.ws.id, {
+					email,
+					role: "member",
+					teamIds: [],
+				})
+			).url.split("/invite/")[1] ?? "";
+		const carlos = await seedMemberless(w, "carlos@pulso.test");
+		w.ctx.published.splice(0);
+		await acceptInvitation(
+			w.ctx,
+			as(carlos.id),
+			await mk("carlos@pulso.test"),
+			{},
+		);
+		expect(w.ctx.published).toEqual([publicMembers(w), members(w, carlos.id)]);
+		w.ctx.published.splice(0);
+		const token = await mk("luz@pulso.test");
+		w.ctx.published.splice(0);
+		const login = await loginWithProvider(w.ctx, {
+			provider: "google",
+			providerUserId: "g-9",
+			email: "luz@pulso.test",
+			emailVerified: true,
+			name: `${SECRET} Luz`,
+			inviteToken: token,
+		} as Parameters<typeof loginWithProvider>[1]);
+		expect(login.invitation).toBe("accepted");
+		expect(w.ctx.published).toEqual([
+			publicMembers(w),
+			members(w, login.user.id),
+		]);
+		w.ctx.published.splice(0);
+		await loginWithProvider(w.ctx, {
+			provider: "google",
+			providerUserId: "g-9",
+			email: "luz@pulso.test",
+			emailVerified: true,
+			name: "Luz",
+		} as Parameters<typeof loginWithProvider>[1]);
+		expect(w.ctx.published).toEqual([]);
+	});
+});
+
+const seedMemberless = (w: World, email: string) =>
+	seedUser(w.ctx, { email, name: `${SECRET} Carlos` });
+
+describe("delivery guarantees seen through a real service", () => {
+	it("createTask is already readable when its event is published, and a throwing bus never breaks it", async () => {
+		const seen: number[] = [];
+		const w = await world();
+		const bus = {
+			publish: () => {
+				seen.push(1);
+				// Runs after the commit: the new task is visible to a plain read.
+				void w.ctx.db
+					.select()
+					.from(tasks)
+					.then((rows) => seen.push(rows.length));
+				throw new Error("hub down");
+			},
+		};
+		const ctx = { ...w.ctx, bus };
+		const out = await createTask(ctx, w.actor, {
+			projectId: w.project.id,
+			title: `${SECRET} title`,
+		});
+		await new Promise((r) => setTimeout(r, 20));
+		expect(out.ref).toBe("PUL-1");
+		expect(seen).toEqual([1, 1]);
+		expect(w.ctx.warnings).toHaveLength(1);
+		expect(w.ctx.warnings[0]).toContain("hub down");
+	});
+
+	it("a service that fails after announcing publishes nothing", async () => {
+		const w = await world();
+		const t = await w.seed();
+		await expect(
+			updateTask(w.ctx, w.actor, t.id, {
+				title: `${SECRET} new`,
+				statusId: "nope",
+			}),
+		).rejects.toThrow();
+		await expect(
+			createComment(w.ctx, as("ghost"), t.id, { body: `${SECRET} hi` }),
+		).rejects.toThrow();
+		expect(w.ctx.published).toEqual([]);
+	});
+
+	it("no event of a whole session carries any content", async () => {
+		const w = await world();
+		const t = await createTask(w.ctx, w.actor, {
+			projectId: w.project.id,
+			title: `${SECRET} title`,
+			description: `${SECRET} description`,
+		});
+		await updateTask(w.ctx, w.actor, t.id, { description: `${SECRET} again` });
+		await createComment(w.ctx, w.actor, t.id, { body: `${SECRET} comment` });
+		await createLabel(w.ctx, w.actor, w.ws.id, {
+			name: `${SECRET} label`,
+			color: "red",
+		});
+		expect(w.ctx.published.length).toBeGreaterThan(3);
+		const text = JSON.stringify(w.ctx.published);
+		for (const word of [SECRET, "title", "description"])
+			expect(text).not.toContain(word);
+		// Only ids, reference, type, author and instant.
+		for (const { event } of w.ctx.published)
+			expect(Object.keys(event).sort()).not.toContain("title");
 	});
 });

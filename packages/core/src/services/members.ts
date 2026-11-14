@@ -19,6 +19,11 @@ import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
 import { revokeUserSessions } from "./auth";
 import { toMemberDTO } from "./mappers";
+import {
+	announceAccessOf,
+	announceMember,
+	workspaceIdsOfUser,
+} from "./realtime";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { dropViewsOf } from "./viewCleanup";
@@ -200,6 +205,7 @@ export async function updateMember(
 			);
 		// Guests cannot be in teams.
 		if (role === "guest") await dropTeamRows(tx, ws.id, userId);
+		announceMember(tx, ctx, actor, ws.id, userId);
 		return toMemberDTO(
 			target.user,
 			{ ...target.membership, role },
@@ -227,6 +233,7 @@ export async function removeMember(
 		if (!target) throw notAMember();
 		if (await isLastAdmin(tx, ws.id, target)) throw lastAdmin();
 		await dropMember(tx, ws.id, userId);
+		announceMember(tx, ctx, actor, ws.id, userId);
 	});
 }
 
@@ -242,6 +249,7 @@ export async function leaveWorkspace(
 		if (!mine) throw workspaceNotFound();
 		if (await isLastAdmin(tx, ws.id, mine)) throw lastAdmin();
 		await dropMember(tx, ws.id, user.id);
+		announceMember(tx, ctx, actor, ws.id, user.id);
 	});
 }
 
@@ -267,6 +275,14 @@ export async function setUserDisabled(
 				.update(users)
 				.set({ disabledAt: null })
 				.where(eq(users.id, userId));
+			if (target.disabledAt !== null)
+				announceAccessOf(
+					tx,
+					ctx,
+					actor,
+					await workspaceIdsOfUser(tx, userId),
+					userId,
+				);
 			return;
 		}
 		if (target.isInstanceAdmin && target.disabledAt === null) {
@@ -286,5 +302,13 @@ export async function setUserDisabled(
 				.set({ disabledAt: ctx.now() })
 				.where(eq(users.id, userId));
 		await revokeUserSessions(ctx, userId, undefined, tx);
+		if (target.disabledAt === null)
+			announceAccessOf(
+				tx,
+				ctx,
+				actor,
+				await workspaceIdsOfUser(tx, userId),
+				userId,
+			);
 	});
 }

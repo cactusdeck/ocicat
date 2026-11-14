@@ -13,6 +13,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
 import { toTeamDTO } from "./mappers";
+import { announceMember, announceTeamProjects } from "./realtime";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
@@ -106,6 +107,7 @@ export async function createTeam(
 			createdAt: ctx.now(),
 		};
 		await tx.insert(teams).values(row);
+		announceMember(tx, ctx, actor, ws.id, null);
 		return toTeamDTO(row, []);
 	});
 }
@@ -153,6 +155,7 @@ export async function updateTeam(
 			.update(teams)
 			.set({ name: data.name })
 			.where(eq(teams.id, team.id));
+		announceMember(tx, ctx, actor, team.workspaceId, null);
 		return toTeamDTO(
 			{ ...team, name: data.name },
 			await memberIdsOf(tx, team.id),
@@ -167,6 +170,9 @@ export async function deleteTeam(
 ): Promise<void> {
 	await runTx(ctx, async (tx) => {
 		const team = await loadTeam(ctx, actor, teamId, "team.manage", tx);
+		announceMember(tx, ctx, actor, team.workspaceId, null);
+		// Before the delete, which cascades away the projects' grants to the team.
+		await announceTeamProjects(tx, ctx, actor, [team.id]);
 		await tx.delete(teamMembers).where(eq(teamMembers.teamId, team.id));
 		await tx.delete(teams).where(eq(teams.id, team.id));
 	});
@@ -211,6 +217,8 @@ export async function addTeamMember(
 			.insert(teamMembers)
 			.values({ teamId: team.id, userId })
 			.onConflictDoNothing();
+		announceMember(tx, ctx, actor, team.workspaceId, userId);
+		await announceTeamProjects(tx, ctx, actor, [team.id]);
 		return toTeamDTO(team, await memberIdsOf(tx, team.id));
 	});
 }
@@ -228,6 +236,8 @@ export async function removeTeamMember(
 			.where(
 				and(eq(teamMembers.teamId, team.id), eq(teamMembers.userId, userId)),
 			);
+		announceMember(tx, ctx, actor, team.workspaceId, userId);
+		await announceTeamProjects(tx, ctx, actor, [team.id]);
 		return toTeamDTO(team, await memberIdsOf(tx, team.id));
 	});
 }
