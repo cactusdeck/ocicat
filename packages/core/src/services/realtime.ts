@@ -1,5 +1,9 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
-import { eq, inArray } from "drizzle-orm";
+import {
+	type LiveEvent,
+	type PresenceScope,
+	REVALIDATE_MS,
+} from "@cactusdeck/pulso-shared";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
 	memberships,
@@ -10,7 +14,9 @@ import {
 } from "../db/schema";
 import { queueLiveEvent } from "../db/tx";
 import type { Tx } from "../db/types";
-import type { ProjectRow } from "./projects";
+import { can } from "../policy";
+import { sessionValid } from "./auth";
+import { type ProjectRow, readableProjectIds } from "./projects";
 import type { TaskRow } from "./taskReads";
 
 export const actorIdOf = (actor: Actor): string | null =>
@@ -215,4 +221,246 @@ export async function announceTeamProjects(
 		.orderBy(projects.id);
 	for (const project of rows)
 		announce(tx, projectEvent("access", project, actor, ctx));
+}
+
+/** A presence scope resolved to where it lives; what the hub keeps per scope. */
+export interface ResolvedScope {
+	scope: PresenceScope;
+	workspaceId: string;
+	projectId: string;
+}
+
+export interface Audience {
+	/**
+	 * Whether `userId` may be sent `event`. Targeted events (`to`) and
+	 * `notification` never go through here: the hub delivers those only to
+	 * their recipient (after `stillAllowed`), so `notification` answers false.
+	 * Calls `observe(event)` first.
+	 */
+	canReceive(userId: string, event: LiveEvent): Promise<boolean>;
+	/**
+	 * Synchronous. Forgets the cached readable projects of EVERY person of the
+	 * workspace when the event can change who reads what (`project`
+	 * access/created/archived/unarchived, `members`). Idempotent per event
+	 * object. The hub must call it for each event at publish time, before
+	 * queueing any delivery, so no later event is judged with the old cache.
+	 */
+	observe(event: LiveEvent): void;
+	/** Synchronous. `forget()` all, `forget(user)` one person, `forget(undefined, ws)` one workspace, `forget(user, ws)` one entry. */
+	forget(userId?: string, workspaceId?: string): void;
+	/** Drops entries older than the TTL; the hub calls it on its own timer. */
+	sweep(): void;
+	size(): number;
+	/** Whether the person reads that project right now (cached). */
+	canSee(
+		userId: string,
+		workspaceId: string,
+		projectId: string,
+	): Promise<boolean>;
+	/**
+	 * Resolves a presence scope for this person: null when it does not exist,
+	 * is a deleted task, is outside `workspaceId` or the person cannot read its
+	 * project. Not cached for tasks (one query).
+	 */
+	resolveScope(
+		userId: string,
+		workspaceId: string,
+		scope: PresenceScope,
+	): Promise<ResolvedScope | null>;
+	/**
+	 * Fresh, uncached: live session (read-only, never extended), person not
+	 * disabled, and able to read the workspace (member, guest or instance admin
+	 * of an existing workspace).
+	 */
+	stillAllowed(
+		userId: string,
+		workspaceId: string,
+		sessionId: string,
+	): Promise<boolean>;
+}
+
+interface AudienceEntry {
+	userId: string;
+	workspaceId: string;
+	loadedAt: number;
+	workspaceRead: boolean;
+	readable: Set<string>;
+}
+
+const clearsWorkspace = (
+	event: Exclude<LiveEvent, { type: "presence" }>,
+): boolean =>
+	event.type === "members" ||
+	(event.type === "project" &&
+		(event.op === "access" ||
+			event.op === "created" ||
+			event.op === "archived" ||
+			event.op === "unarchived"));
+
+/**
+ * Who receives which live event. Keeps, per person and workspace, whether they
+ * read the workspace and the ids of the projects they read (archived ones
+ * included), at a fixed number of queries per fill, for `ttlMs` (default
+ * REVALIDATE_MS) or until forgotten. Permission rules are `can`, never copied.
+ */
+export function createAudience(
+	ctx: Ctx,
+	opts: { ttlMs?: number } = {},
+): Audience {
+	const ttlMs = opts.ttlMs ?? REVALIDATE_MS;
+	const entries = new Map<string, AudienceEntry>();
+	const filling = new Map<string, Promise<AudienceEntry>>();
+	const seen = new WeakSet<LiveEvent>();
+	const keyOf = (userId: string, workspaceId: string) =>
+		`${workspaceId}\u0000${userId}`;
+
+	/** The fill in progress per key: forgetting a key removes its token, so that fill is redone. */
+	const tokens = new Map<string, { userId: string; workspaceId: string }>();
+
+	const load = async (
+		userId: string,
+		workspaceId: string,
+	): Promise<AudienceEntry> => {
+		const key = keyOf(userId, workspaceId);
+		for (;;) {
+			const token = { userId, workspaceId };
+			tokens.set(key, token);
+			const actor = { kind: "user", userId, via: "web" } as const;
+			const workspaceRead = await can(ctx, actor, "workspace.read", {
+				type: "workspace",
+				workspaceId,
+			});
+			const readable = workspaceRead
+				? new Set(await readableProjectIds(ctx, actor, workspaceId))
+				: new Set<string>();
+			if (tokens.get(key) !== token) continue;
+			tokens.delete(key);
+			const entry = {
+				userId,
+				workspaceId,
+				loadedAt: ctx.now(),
+				workspaceRead,
+				readable,
+			};
+			entries.set(key, entry);
+			return entry;
+		}
+	};
+
+	/** One fill at a time per person and workspace; concurrent callers share it. */
+	const fill = (
+		userId: string,
+		workspaceId: string,
+	): Promise<AudienceEntry> => {
+		const key = keyOf(userId, workspaceId);
+		const running = filling.get(key);
+		if (running) return running;
+		const run = load(userId, workspaceId).finally(() => {
+			if (filling.get(key) === run) filling.delete(key);
+			tokens.delete(key);
+		});
+		filling.set(key, run);
+		return run;
+	};
+
+	const get = async (userId: string, workspaceId: string) => {
+		const key = keyOf(userId, workspaceId);
+		const hit = entries.get(key);
+		if (hit && ctx.now() - hit.loadedAt < ttlMs) return hit;
+		entries.delete(key);
+		return fill(userId, workspaceId);
+	};
+
+	const forget = (userId?: string, workspaceId?: string) => {
+		for (const [key, e] of [...entries])
+			if (
+				(userId === undefined || e.userId === userId) &&
+				(workspaceId === undefined || e.workspaceId === workspaceId)
+			)
+				entries.delete(key);
+		// Fills in progress: their answer may predate the change.
+		for (const [key, t] of [...tokens])
+			if (
+				(userId === undefined || t.userId === userId) &&
+				(workspaceId === undefined || t.workspaceId === workspaceId)
+			)
+				tokens.delete(key);
+	};
+
+	const observe = (event: LiveEvent) => {
+		if (event.type === "presence" || seen.has(event)) return;
+		seen.add(event);
+		if (clearsWorkspace(event)) forget(undefined, event.workspaceId);
+	};
+
+	return {
+		observe,
+		forget,
+		size: () => entries.size,
+		sweep() {
+			const t = ctx.now();
+			for (const [key, e] of [...entries])
+				if (t - e.loadedAt >= ttlMs) entries.delete(key);
+		},
+		async canReceive(userId, event) {
+			observe(event);
+			// Presence goes through `canSee` on its scope's project, not here.
+			if (event.type === "notification" || event.type === "presence")
+				return false;
+			const entry = await get(userId, event.workspaceId);
+			switch (event.type) {
+				case "task":
+				case "comments":
+				case "project":
+					return entry.readable.has(event.projectId);
+				case "views":
+					return event.projectId
+						? entry.readable.has(event.projectId)
+						: entry.workspaceRead;
+				default:
+					return entry.workspaceRead;
+			}
+		},
+		async canSee(userId, workspaceId, projectId) {
+			return (await get(userId, workspaceId)).readable.has(projectId);
+		},
+		async resolveScope(userId, workspaceId, scope) {
+			let projectId: string;
+			if ("projectId" in scope) projectId = scope.projectId;
+			else {
+				const [row] = await ctx.db
+					.select({
+						projectId: tasks.projectId,
+						workspaceId: projects.workspaceId,
+					})
+					.from(tasks)
+					.innerJoin(projects, eq(projects.id, tasks.projectId))
+					.where(and(eq(tasks.id, scope.taskId), isNull(tasks.deletedAt)))
+					.limit(1);
+				if (!row || row.workspaceId !== workspaceId) return null;
+				projectId = row.projectId;
+			}
+			const entry = await get(userId, workspaceId);
+			return entry.readable.has(projectId)
+				? { scope, workspaceId, projectId }
+				: null;
+		},
+		async stillAllowed(userId, workspaceId, sessionId) {
+			if (!(await sessionValid(ctx, sessionId, userId))) return false;
+			const actor = { kind: "user", userId, via: "web" } as const;
+			if (
+				!(await can(ctx, actor, "workspace.read", {
+					type: "workspace",
+					workspaceId,
+				}))
+			)
+				return false;
+			const [ws] = await ctx.db
+				.select({ id: workspaces.id })
+				.from(workspaces)
+				.where(eq(workspaces.id, workspaceId))
+				.limit(1);
+			return ws !== undefined;
+		},
+	};
 }

@@ -141,6 +141,33 @@ export async function resolveSession(
 	};
 }
 
+/**
+ * Read-only check of a session: it exists, has not expired and its person is
+ * not disabled (and, when `userId` is given, it belongs to that person).
+ * Unlike `resolveSession` it never extends or writes the session, so a socket
+ * that revalidates every minute cannot keep a session alive.
+ */
+export async function sessionValid(
+	ctx: Ctx,
+	sessionId: string,
+	userId?: string,
+): Promise<boolean> {
+	if (!sessionId) return false;
+	const [found] = await ctx.db
+		.select({
+			userId: sessions.userId,
+			expiresAt: sessions.expiresAt,
+			disabledAt: users.disabledAt,
+		})
+		.from(sessions)
+		.innerJoin(users, eq(users.id, sessions.userId))
+		.where(eq(sessions.id, sessionId))
+		.limit(1);
+	if (!found) return false;
+	if (userId !== undefined && found.userId !== userId) return false;
+	return found.expiresAt > ctx.now() && found.disabledAt === null;
+}
+
 export async function logout(ctx: Ctx, actor: Actor): Promise<void> {
 	if (actor.kind !== "user" || !actor.sessionId) return;
 	const sessionId = actor.sessionId;
