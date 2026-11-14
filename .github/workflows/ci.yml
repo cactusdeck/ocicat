@@ -30,6 +30,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+      - name: Budget of a project with a thousand tasks
+        run: pnpm check:perf
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

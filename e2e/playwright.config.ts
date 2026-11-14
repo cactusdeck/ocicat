@@ -8,39 +8,49 @@ const matrix = locales.flatMap((locale) =>
 	themes.map((theme) => ({ locale, theme })),
 );
 
-// One isolated server (own port and data dir) per project, so projects can run in parallel.
-const projects = matrix.map(({ locale, theme }, index) => {
+// One isolated server (own port and data dir) per theme/language, so they can run in parallel.
+// Each server serves two Playwright projects: the account journey first (it creates the
+// instance) and the views spec after it (`dependencies`), never at the same time.
+const servers = matrix.map(({ locale, theme }, index) => {
 	const port = BASE_PORT + index;
 	const origin = `http://localhost:${port}`;
-	return {
-		port,
-		project: {
-			name: `${theme}-${locale}`,
-			use: {
-				baseURL: origin,
-				locale: locale === "es" ? "es-ES" : "en-US",
-				colorScheme: theme,
-				storageState: {
-					cookies: [],
-					origins: [
-						{
-							origin,
-							localStorage: [
-								{ name: "pulso.theme", value: theme },
-								{ name: "pulso.locale", value: locale },
-							],
-						},
+	const name = `${theme}-${locale}`;
+	const use = {
+		baseURL: origin,
+		locale: locale === "es" ? "es-ES" : "en-US",
+		colorScheme: theme,
+		storageState: {
+			cookies: [],
+			origins: [
+				{
+					origin,
+					localStorage: [
+						{ name: "pulso.theme", value: theme },
+						{ name: "pulso.locale", value: locale },
 					],
 				},
-			},
-			metadata: { locale, theme },
+			],
 		},
+	};
+	const metadata = { locale, theme };
+	return {
+		port,
+		projects: [
+			{ name, testMatch: "accounts.spec.ts", use, metadata },
+			{
+				name: `${name}-views`,
+				testMatch: "views.spec.ts",
+				dependencies: [name],
+				use,
+				metadata,
+			},
+		],
 	};
 });
 
+// `perf.spec.ts` is not in any of these: it has its own config (`pnpm check:perf`).
 export default defineConfig({
 	testDir: ".",
-	testMatch: "*.spec.ts",
 	outputDir: "../test-results",
 	reporter: process.env.CI
 		? [
@@ -49,18 +59,18 @@ export default defineConfig({
 			]
 		: "list",
 	retries: 0,
-	workers: projects.length,
+	workers: servers.length,
 	use: {
 		browserName: "chromium",
 		trace: "retain-on-failure",
 		// A wait that never resolves fails with its call log long before the test timeout.
 		actionTimeout: 15_000,
 	},
-	projects: projects.map((p) => p.project),
-	webServer: projects.map((p) => ({
-		command: `node e2e/serve.mjs ${p.port}`,
+	projects: servers.flatMap((s) => s.projects),
+	webServer: servers.map((s) => ({
+		command: `node e2e/serve.mjs ${s.port}`,
 		cwd: "..",
-		url: `http://localhost:${p.port}/api/v1/health`,
+		url: `http://localhost:${s.port}/api/v1/health`,
 		reuseExistingServer: false,
 		timeout: 60_000,
 	})),

@@ -16,6 +16,7 @@ pnpm start      # build everything and serve the web app from the server (needs 
 pnpm exec playwright install chromium   # once, for the end-to-end tests
 pnpm e2e        # build, then run the end-to-end tests
 pnpm check:bundle && pnpm check:rss     # size (250 KB gzip) and memory (300 MB) budgets
+pnpm check:perf    # a thousand tasks: board < 1 s, a move < 100 ms (needs the build; runs apart from e2e)
 ```
 
 ## Configuration notes

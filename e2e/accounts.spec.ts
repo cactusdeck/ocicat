@@ -224,11 +224,17 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await dialog
 				.getByRole("button", { name: t("projects.dialog.create") })
 				.click();
-			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/PUL$`));
+			// A project opens on its board; this journey works from the list.
+			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/PUL/board$`));
 			await expect(
 				page.getByRole("heading", { level: 1, name: "Pulso" }),
 			).toBeVisible();
 			await expectNoSeriousViolations(page);
+			await page
+				.getByRole("navigation", { name: t("project.tabs.label") })
+				.getByRole("link", { name: t("project.tabs.tasks") })
+				.click();
+			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/PUL/list$`));
 		});
 
 		await test.step("a task is created with priority and assignee", async () => {
@@ -249,7 +255,9 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				.click();
 			await expect(dialog).toBeHidden();
 			const row = page
-				.getByRole("list", { name: t("tasks.list", { status: firstStatus }) })
+				.getByRole("list", {
+					name: t("tasks.group.list", { group: firstStatus }),
+				})
 				.getByRole("listitem")
 				.filter({ hasText: "PUL-1" });
 			await expect(row).toBeVisible();
@@ -262,6 +270,11 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await expect(row.getByRole("img", { name: ADMIN.name })).toBeVisible();
 			await expectNoSeriousViolations(page);
 			await row.getByRole("link", { name: "Preparar la demo" }).click();
+			// A click opens the side panel; the full page is one more click away.
+			await page
+				.getByRole("dialog")
+				.getByRole("link", { name: t("peek.openFull") })
+				.click();
 		});
 
 		await test.step("the task page: status, description, sub-task, comment, reaction", async () => {
