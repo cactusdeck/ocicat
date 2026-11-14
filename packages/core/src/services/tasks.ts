@@ -432,8 +432,12 @@ async function recordDescriptionEdit(
 		)
 		.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
 		.limit(1);
+	// Never merge into an undo's own event or into one that was undone: that
+	// would rewrite (or delete) history an undo depends on.
 	if (
 		prev &&
+		prev.undoneBy === null &&
+		!prev.data.includes('"undoOf"') &&
 		prev.actorId === actorId &&
 		prev.via === actorVia(actor) &&
 		sameOrigin(prev, actor) &&
@@ -967,6 +971,7 @@ export async function softDeleteLoaded(
 	task: TaskRow,
 	project: ProjectRow,
 	event: EventInput = { kind: "deleted", data: {} },
+	announceNow = true,
 ): Promise<void> {
 	const now = ctx.now();
 	await tx
@@ -975,6 +980,7 @@ export async function softDeleteLoaded(
 		.where(eq(tasks.id, task.id));
 	await releaseClaims(tx, [task.id]);
 	await recordEvents(ctx, tx, actor, task.id, [event]);
+	if (!announceNow) return;
 	announce(tx, taskEvent("deleted", task, project, actor, ctx));
 	await announceTaskIds(tx, ctx, actor, [task.parentId], "updated");
 }

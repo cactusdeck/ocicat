@@ -6,7 +6,20 @@ import {
 	type StatusCategory,
 	UndoInput,
 } from "@cactusdeck/pulso-shared";
-import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNull,
+	ne,
+	notLike,
+	or,
+	type SQL,
+} from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
 	commentReactions,
@@ -19,6 +32,7 @@ import {
 	taskLabels,
 	taskRelations,
 	tasks,
+	webhookDeliveries,
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
@@ -38,12 +52,16 @@ import {
 	BULK_TASK_EVENT_LIMIT,
 	commentsEvent,
 	projectEvent,
+	taskEvent,
 } from "./realtime";
 import { completedAtFor } from "./statuses";
 import { loadTaskFor, type TaskRow } from "./taskReads";
 import { assertAssignable, assertValidParent, softDeleteLoaded } from "./tasks";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
+
+/** Marks the events an undo writes (`data.undoOf`). */
+const UNDO_MARK = '%"undoOf"%';
 
 export type UndoReason = "changed_since" | "not_undoable" | "forbidden";
 
@@ -92,10 +110,14 @@ function parseData(json: string): Record<string, unknown> {
 
 const isUndoEvent = (row: EventRow) => "undoOf" in parseData(row.data);
 
-/** What one undo did, so the caller can announce once per task. */
+/** What one undo did; the caller announces it after the whole group succeeded. */
 interface Applied {
 	touched: Set<string>;
+	comments: { task: TaskRow; project: ProjectOf }[];
+	deleted: { task: TaskRow; project: ProjectOf }[];
 }
+
+type ProjectOf = Awaited<ReturnType<typeof loadTaskFor>>["project"];
 
 /** The events one undo writes: the first one's id is what `undone_by` points to. */
 class Emit {
@@ -133,7 +155,7 @@ interface Env {
 	row: EventRow;
 	data: Record<string, unknown>;
 	task: TaskRow;
-	project: Awaited<ReturnType<typeof loadTaskFor>>["project"];
+	project: ProjectOf;
 	emit: Emit;
 	applied: Applied;
 }
@@ -211,6 +233,11 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 		to: from,
 	});
 	env.applied.touched.add(task.id);
+	if (column === "parentId") {
+		// Both parents' sub-task counts move.
+		for (const id of [current, from])
+			if (typeof id === "string") env.applied.touched.add(id);
+	}
 	return ok;
 }
 
@@ -274,6 +301,16 @@ async function undoAssigneeAdded(env: Env): Promise<Outcome> {
 		.delete(taskAssignees)
 		.where(
 			and(eq(taskAssignees.taskId, task.id), eq(taskAssignees.userId, userId)),
+		);
+	// The agent was woken (or about to be) for an assignment that no longer stands.
+	await tx
+		.delete(webhookDeliveries)
+		.where(
+			and(
+				eq(webhookDeliveries.taskId, task.id),
+				eq(webhookDeliveries.userId, userId),
+				eq(webhookDeliveries.state, "pending"),
+			),
 		);
 	env.emit.add(task.id, "assignee_removed", { userId });
 	const set: Partial<typeof tasks.$inferInsert> = { updatedAt: env.ctx.now() };
@@ -510,11 +547,39 @@ async function undoCreated(env: Env): Promise<Outcome> {
 		(e) => !isUndoEvent(e) && e.actorId !== row.actorId,
 	);
 	if (touchedByOther) return no("changed_since");
-	await softDeleteLoaded(ctx, actor, tx, task, project, {
-		kind: "deleted",
-		data: { undoOf: row.id },
-		id: env.emit.firstId,
-	});
+	// Sub-tasks someone else put under it are work this undo would orphan.
+	const subs = await tx
+		.select({ id: tasks.id })
+		.from(tasks)
+		.where(
+			and(
+				eq(tasks.parentId, task.id),
+				isNull(tasks.deletedAt),
+				row.actorId === null
+					? undefined
+					: or(isNull(tasks.createdBy), ne(tasks.createdBy, row.actorId)),
+			),
+		)
+		.limit(1);
+	if (subs.length > 0) return no("changed_since");
+	await softDeleteLoaded(
+		ctx,
+		actor,
+		tx,
+		task,
+		project,
+		{ kind: "deleted", data: { undoOf: row.id }, id: env.emit.firstId },
+		false,
+	);
+	await tx
+		.delete(webhookDeliveries)
+		.where(
+			and(
+				eq(webhookDeliveries.taskId, task.id),
+				eq(webhookDeliveries.state, "pending"),
+			),
+		);
+	env.applied.deleted.push({ task, project });
 	return ok;
 }
 
@@ -549,7 +614,7 @@ async function undoCommentAdded(env: Env): Promise<Outcome> {
 		return no("forbidden");
 	await tx.delete(comments).where(eq(comments.id, comment.id));
 	env.emit.add(task.id, "comment_removed", { commentId });
-	announce(tx, commentsEvent(task, project, actor, ctx));
+	env.applied.comments.push({ task, project });
 	return ok;
 }
 
@@ -576,18 +641,149 @@ const HANDLERS: Record<UndoableKind, (env: Env) => Promise<Outcome>> = {
 const eventNotFound = () =>
 	new PulsoError("not_found", "No encontramos ese cambio");
 
+/** Most events one session undo touches; a longer run is undone event by event. */
+export const UNDO_SESSION_MAX = 500;
+
+/** Thrown inside a group's savepoint to roll it back as a whole. */
+class GroupFailed extends Error {
+	constructor(readonly outcome: Outcome) {
+		super("undo group failed");
+	}
+}
+
+const sameOrNull = <T>(
+	column: Parameters<typeof eq>[0],
+	value: T | null,
+): SQL => (value === null ? isNull(column) : eq(column, value)) as SQL;
+
 /**
- * Undoes one history event inside `tx`. Throws `not_found` for a task the
- * actor cannot read; every other refusal is an `Outcome`. Nothing is written
- * unless the outcome is ok.
+ * Who may undo `row`. Only changes made with a token are undoable (the web is
+ * not an agent surface); a token actor may undo only what that same token did;
+ * a person on a cookie session, only changes of their own (the token's owner)
+ * unless they administer the workspace. Then the usual `project.write`.
  */
-async function undoOne(
+async function authorize(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	row: EventRow,
+	project: ProjectOf,
+): Promise<Outcome> {
+	if (actor.kind !== "user") return no("forbidden");
+	if (actor.token) {
+		if (row.tokenId === null || actor.token.id !== row.tokenId)
+			return no("forbidden");
+	} else if (
+		row.actorId !== actor.userId &&
+		!(await can(
+			ctx,
+			actor,
+			"workspace.manage",
+			{ type: "workspace", workspaceId: project.workspaceId },
+			tx,
+		))
+	)
+		return no("forbidden");
+	if (!(await can(ctx, actor, "project.write", projectResource(project), tx)))
+		return no("forbidden");
+	return ok;
+}
+
+/**
+ * Fields that only make sense together: who is assigned and who is primary,
+ * and the start and due dates. Events of one call (same task, instant and
+ * origin) in the same family revert as one change. Other kinds revert alone,
+ * so two calls landing in the same millisecond never drag each other along.
+ */
+const FAMILIES: readonly (readonly string[])[] = [
+	["assignee_added", "assignee_removed", "primary_assignee"],
+	["start_date", "due_date"],
+];
+
+async function groupOf(tx: Tx, row: EventRow): Promise<EventRow[]> {
+	const family = FAMILIES.find((f) => f.includes(row.kind));
+	if (!family) return [row];
+	const rows = await tx
+		.select()
+		.from(taskEvents)
+		.where(
+			and(
+				eq(taskEvents.taskId, row.taskId),
+				eq(taskEvents.createdAt, row.createdAt),
+				eq(taskEvents.via, row.via),
+				sameOrNull(taskEvents.actorId, row.actorId),
+				sameOrNull(taskEvents.tokenId, row.tokenId),
+				sameOrNull(taskEvents.agentSessionId, row.agentSessionId),
+				sameOrNull(taskEvents.clientName, row.clientName),
+				inArray(taskEvents.kind, [...family]),
+				isNull(taskEvents.undoneBy),
+			),
+		);
+	return rows
+		.filter((e) => e.id === row.id || !isUndoEvent(e))
+		.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+}
+
+/** Undoes one member inside the group's savepoint `sp`, on fresh task state. */
+async function undoMember(
+	ctx: Ctx,
+	actor: Actor,
+	sp: Tx,
+	member: EventRow,
+	applied: Applied,
+): Promise<Outcome> {
+	const { task, project } = await loadTaskFor(
+		ctx,
+		actor,
+		member.taskId,
+		"project.read",
+		sp,
+		{ includeDeleted: true },
+	);
+	if (task.deletedAt !== null) return no("changed_since");
+	const emit = new Emit(ctx, member.id);
+	const outcome = await HANDLERS[member.kind as UndoableKind]({
+		ctx,
+		actor,
+		tx: sp,
+		row: member,
+		data: parseData(member.data),
+		task,
+		project,
+		emit,
+		applied,
+	});
+	if (!outcome.ok) return outcome;
+	// `created` writes its own event through the soft-delete path.
+	if (member.kind !== "created") await emit.flush(ctx, sp, actor);
+	const marked = await sp
+		.update(taskEvents)
+		.set({ undoneBy: emit.firstId })
+		.where(and(eq(taskEvents.id, member.id), isNull(taskEvents.undoneBy)))
+		.returning({ id: taskEvents.id });
+	// Writers are serialized, so this cannot happen; if it did, roll everything back.
+	if (marked.length === 0)
+		throw new PulsoError(
+			"conflict",
+			"Ese cambio ya se deshizo; inténtalo de nuevo",
+		);
+	return ok;
+}
+
+/**
+ * Undoes the event and the events of its call that depend on it (see
+ * `FAMILIES`) as ONE change: all of them or none, so fields that depend on
+ * each other (primary assignee and who is assigned, start and due dates) come
+ * back consistently. Members that depend on a later one are retried once the
+ * rest is done. Throws `not_found` for a task the actor cannot read.
+ */
+async function undoGroup(
 	ctx: Ctx,
 	actor: Actor,
 	tx: Tx,
 	fresh: EventRow,
 	touched: Set<string>,
-): Promise<Outcome> {
+): Promise<{ members: EventRow[]; outcome: Outcome }> {
 	// Read again inside the transaction: it may have been undone a moment ago.
 	const [row] = await tx
 		.select()
@@ -603,42 +799,53 @@ async function undoOne(
 		tx,
 		{ includeDeleted: true },
 	);
-	if (!(await can(ctx, actor, "project.write", projectResource(project), tx)))
-		return no("forbidden");
+	const alone = (outcome: Outcome) => ({ members: [row], outcome });
+	const allowed = await authorize(ctx, actor, tx, row, project);
+	if (!allowed.ok) return alone(allowed);
 	if (
+		row.tokenId === null ||
 		row.undoneBy !== null ||
 		isUndoEvent(row) ||
 		!(UNDOABLE_KINDS as readonly string[]).includes(row.kind)
 	)
-		return no("not_undoable");
+		return alone(no("not_undoable"));
 	if (task.deletedAt !== null || project.archivedAt !== null)
-		return no("changed_since");
-	const emit = new Emit(ctx, row.id);
-	const applied: Applied = { touched: new Set() };
-	const handler = HANDLERS[row.kind as UndoableKind];
-	const outcome = await handler({
-		ctx,
-		actor,
-		tx,
-		row,
-		data: parseData(row.data),
-		task,
-		project,
-		emit,
-		applied,
-	});
-	if (!outcome.ok) return outcome;
-	// `created` writes its own event through the soft-delete path.
-	if (row.kind !== "created") await emit.flush(ctx, tx, actor);
-	const marked = await tx
-		.update(taskEvents)
-		.set({ undoneBy: emit.firstId })
-		.where(and(eq(taskEvents.id, row.id), isNull(taskEvents.undoneBy)))
-		.returning({ id: taskEvents.id });
-	// Writers are serialized, so this cannot happen; if it did, roll everything back.
-	if (marked.length === 0) throw new Error("undo: event already undone");
+		return alone(no("changed_since"));
+	const members = await groupOf(tx, row);
+	const applied: Applied = {
+		touched: new Set(),
+		comments: [],
+		deleted: [],
+	};
+	try {
+		await tx.transaction(async (sp) => {
+			let remaining = members;
+			let last: Outcome = no("changed_since");
+			while (remaining.length > 0) {
+				const next: EventRow[] = [];
+				for (const m of remaining) {
+					const out = await undoMember(ctx, actor, sp, m, applied);
+					if (!out.ok) {
+						next.push(m);
+						last = out;
+					}
+				}
+				if (next.length === remaining.length) throw new GroupFailed(last);
+				remaining = next;
+			}
+		});
+	} catch (e) {
+		if (e instanceof GroupFailed) return { members, outcome: e.outcome };
+		throw e;
+	}
 	for (const id of applied.touched) touched.add(id);
-	return ok;
+	for (const c of applied.comments)
+		announce(tx, commentsEvent(c.task, c.project, actor, ctx));
+	for (const d of applied.deleted) {
+		announce(tx, taskEvent("deleted", d.task, d.project, actor, ctx));
+		await announceTaskIds(tx, ctx, actor, [d.task.parentId], "updated");
+	}
+	return { members, outcome: ok };
 }
 
 async function announceTouched(
@@ -668,11 +875,12 @@ async function announceTouched(
 }
 
 /**
- * Undoes one history event. Restores exactly the previous value only while the
- * current value is still the one the event left (`changed_since` otherwise),
- * once per event, and writes its own history and live events. Whoever cannot
- * read the task gets `not_found`; a reader who cannot write gets
- * `{ undone: false, reason: "forbidden" }`.
+ * Undoes one history event (with the rest of its call, see `undoGroup`).
+ * Restores exactly the previous value only while the current value is still
+ * the one the event left (`changed_since` otherwise), once per event, and
+ * writes its own history and live events. Whoever cannot read the task gets
+ * `not_found`; anyone not allowed to undo it, `{ undone: false, reason:
+ * "forbidden" }`. Only changes made with a token can be undone.
  */
 export async function undoEvent(
 	ctx: Ctx,
@@ -687,7 +895,7 @@ export async function undoEvent(
 			.limit(1);
 		if (!row) throw eventNotFound();
 		const touched = new Set<string>();
-		const outcome = await undoOne(ctx, actor, tx, row, touched);
+		const { outcome } = await undoGroup(ctx, actor, tx, row, touched);
 		if (!outcome.ok) return { undone: false, reason: outcome.reason };
 		await announceTouched(ctx, actor, tx, touched);
 		return { undone: true };
@@ -695,10 +903,13 @@ export async function undoEvent(
 }
 
 /**
- * Undoes every change of an agent session, newest to oldest, in one
- * transaction, and reports what it left alone. Allowed to the person the
- * session belongs to and to a workspace admin; anyone else gets `not_found`
- * (the same as for a session that does not exist).
+ * Undoes the changes of an agent session, newest to oldest, in one
+ * transaction. Scope: the events of that session in the workspace of its
+ * oldest event, by the person or agent who made it (and, for a token, only
+ * those made with that same token). Allowed to that owner and to a workspace
+ * admin; anyone else, or an unknown session, gets `not_found`. Events on
+ * tasks the actor cannot see are neither undone nor mentioned. At most
+ * `UNDO_SESSION_MAX` events; a longer run is undone event by event.
  */
 export async function undoSession(
 	ctx: Ctx,
@@ -714,62 +925,79 @@ export async function undoSession(
 			"Solo una persona o un agente puede deshacer",
 		);
 	return runTx(ctx, async (tx) => {
-		const all = await tx
-			.select()
+		const own: SQL[] = [
+			eq(taskEvents.agentSessionId, agentSessionId),
+			notLike(taskEvents.data, UNDO_MARK),
+			...(actor.token ? [eq(taskEvents.tokenId, actor.token.id)] : []),
+		];
+		const [oldest] = await tx
+			.select({ event: taskEvents, workspaceId: projects.workspaceId })
 			.from(taskEvents)
-			.where(eq(taskEvents.agentSessionId, agentSessionId));
-		// The owner is whoever made the changes, not whoever undid some of them.
-		const first = all.find((e) => !isUndoEvent(e));
-		if (!first) throw eventNotFound();
-		const owner = first.actorId;
-		if (owner !== actor.userId) {
-			const workspaceId = await workspaceOfTask(tx, first.taskId);
-			const admin =
-				workspaceId !== null &&
-				(await can(
-					ctx,
-					actor,
-					"workspace.manage",
-					{ type: "workspace", workspaceId },
-					tx,
-				));
-			if (!admin) throw eventNotFound();
-		}
-		const pending = all
-			.filter((e) => e.undoneBy === null && !isUndoEvent(e))
-			.sort(
-				(a, b) =>
-					b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+			.innerJoin(tasks, eq(tasks.id, taskEvents.taskId))
+			.innerJoin(projects, eq(projects.id, tasks.projectId))
+			.where(and(...own))
+			.orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
+			.limit(1);
+		if (!oldest) throw eventNotFound();
+		const owner = oldest.event.actorId;
+		const workspaceId = oldest.workspaceId;
+		const isOwner = owner === actor.userId;
+		const admin =
+			!isOwner &&
+			!actor.token &&
+			(await can(
+				ctx,
+				actor,
+				"workspace.manage",
+				{ type: "workspace", workspaceId },
+				tx,
+			));
+		if (!isOwner && !admin) throw eventNotFound();
+		const rows = await tx
+			.select({ event: taskEvents })
+			.from(taskEvents)
+			.innerJoin(tasks, eq(tasks.id, taskEvents.taskId))
+			.innerJoin(projects, eq(projects.id, tasks.projectId))
+			.where(
+				and(
+					...own,
+					sameOrNull(taskEvents.actorId, owner),
+					eq(projects.workspaceId, workspaceId),
+					isNull(taskEvents.undoneBy),
+				),
+			)
+			.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
+			.limit(UNDO_SESSION_MAX + 1);
+		if (rows.length > UNDO_SESSION_MAX)
+			throw new PulsoError(
+				"validation",
+				`La sesión tiene más de ${UNDO_SESSION_MAX} cambios; deshaz por evento (eventId)`,
+				{ field: "sessionId", max: UNDO_SESSION_MAX },
 			);
 		const touched = new Set<string>();
+		const handled = new Set<string>();
 		const skipped: { eventId: string; reason: UndoReason }[] = [];
 		let undone = 0;
-		for (const e of pending) {
-			let outcome: Outcome;
+		for (const { event: e } of rows) {
+			if (handled.has(e.id)) continue;
+			handled.add(e.id);
+			let result: { members: EventRow[]; outcome: Outcome };
 			try {
-				outcome = await undoOne(ctx, actor, tx, e, touched);
+				result = await undoGroup(ctx, actor, tx, e, touched);
 			} catch (err) {
-				// A task the actor cannot see any more: nothing to touch, nothing to say.
-				if (err instanceof PulsoError && err.code === "not_found")
-					outcome = no("forbidden");
-				else throw err;
+				// A task the actor cannot see: nothing is done and nothing is said about it.
+				if (err instanceof PulsoError && err.code === "not_found") continue;
+				throw err;
 			}
-			if (outcome.ok) undone++;
-			else skipped.push({ eventId: e.id, reason: outcome.reason });
+			for (const m of result.members) handled.add(m.id);
+			if (result.outcome.ok) undone += result.members.length;
+			else
+				for (const m of result.members)
+					skipped.push({ eventId: m.id, reason: result.outcome.reason });
 		}
 		await announceTouched(ctx, actor, tx, touched);
 		return { undone, skipped };
 	});
-}
-
-async function workspaceOfTask(tx: Tx, taskId: string): Promise<string | null> {
-	const [row] = await tx
-		.select({ workspaceId: projects.workspaceId })
-		.from(tasks)
-		.innerJoin(projects, eq(projects.id, tasks.projectId))
-		.where(eq(tasks.id, taskId))
-		.limit(1);
-	return row?.workspaceId ?? null;
 }
 
 const exactlyOne = () =>

@@ -73,7 +73,7 @@ export const priorityOrder = sql<number>`case ${tasks.priority} ${sql.join(
 	sql` `,
 )} else ${PRIORITIES.length} end`;
 
-const priorityIndex = (p: string): number => {
+export const priorityIndex = (p: string): number => {
 	const i = PRIORITIES.indexOf(p as (typeof PRIORITIES)[number]);
 	return i < 0 ? PRIORITIES.length : i;
 };

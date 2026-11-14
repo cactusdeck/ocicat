@@ -9,7 +9,18 @@ import {
 	type TaskPageDTO,
 	type TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
-import { and, asc, count, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	eq,
+	gt,
+	inArray,
+	isNull,
+	notInArray,
+	or,
+	type SQL,
+} from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
 	statuses,
@@ -33,7 +44,7 @@ import {
 import { announce, taskEvent } from "./realtime";
 import { resolveRefs } from "./refs";
 import { loadTaskFor, resolveTaskAnyRef, toTaskSummaries } from "./taskReads";
-import { priorityOrder } from "./taskSearch";
+import { priorityIndex, priorityOrder } from "./taskSearch";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -43,23 +54,49 @@ const DEFAULT_QUEUE_LIMIT = 20;
 const badCursor = () =>
 	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });
 
-function decodeOffset(cursor: string): number {
+interface QueueCursor {
+	/** Priority index, whether the due date is empty (1) and the due date, then the id. */
+	p: number;
+	n: 0 | 1;
+	d: string;
+	i: string;
+}
+
+function decodeCursor(cursor: string): QueueCursor {
 	try {
-		const parsed: unknown = JSON.parse(fromBase64Url(cursor));
-		const o = (parsed as { o?: unknown } | null)?.o;
-		if (typeof o === "number" && Number.isInteger(o) && o > 0) return o;
+		const c = JSON.parse(fromBase64Url(cursor)) as Partial<QueueCursor> | null;
+		if (
+			c &&
+			typeof c.p === "number" &&
+			(c.n === 0 || c.n === 1) &&
+			typeof c.d === "string" &&
+			typeof c.i === "string"
+		)
+			return { p: c.p, n: c.n, d: c.d, i: c.i };
 	} catch {
 		// falls through to the validation error
 	}
 	throw badCursor();
 }
 
+/** Rows strictly after the cursor in the queue order (priority, due date with none last, id). */
+function afterCursor(c: QueueCursor): SQL {
+	const within =
+		c.n === 1
+			? and(isNull(tasks.dueDate), gt(tasks.id, c.i))
+			: or(
+					isNull(tasks.dueDate),
+					gt(tasks.dueDate, c.d),
+					and(eq(tasks.dueDate, c.d), gt(tasks.id, c.i)),
+				);
+	return or(gt(priorityOrder, c.p), and(eq(priorityOrder, c.p), within)) as SQL;
+}
+
 /**
  * What is assigned to the actor and still open (not done, not canceled, not
  * deleted, project not archived), most urgent first, then the earliest due
- * date, tasks without one last. The cursor is an offset: the queue of one
- * agent is short and a task that changes between two pages may shift one row,
- * never lose or repeat more than that.
+ * date, tasks without one last. The cursor is a keyset on that order, so
+ * closing or reprioritising tasks between two pages never skips one.
  */
 export async function myQueue(
 	ctx: Ctx,
@@ -77,7 +114,7 @@ export async function myQueue(
 		Math.max(Math.trunc(opts.limit ?? DEFAULT_QUEUE_LIMIT) || 1, 1),
 		MCP_LIST_MAX,
 	);
-	const offset = opts.cursor === undefined ? 0 : decodeOffset(opts.cursor);
+	const after = opts.cursor === undefined ? null : decodeCursor(opts.cursor);
 	const readable = await readableProjects(ctx, actor, ws.id);
 	if (readable.length === 0) return { items: [], total: 0, nextCursor: null };
 	const where = and(
@@ -100,16 +137,14 @@ export async function myQueue(
 		.from(tasks)
 		.innerJoin(taskAssignees, eq(taskAssignees.taskId, tasks.id))
 		.innerJoin(statuses, eq(statuses.id, tasks.statusId))
-		.where(where)
+		.where(after ? and(where, afterCursor(after)) : where)
 		.orderBy(
 			asc(priorityOrder),
 			asc(isNull(tasks.dueDate)),
 			asc(tasks.dueDate),
-			asc(tasks.number),
 			asc(tasks.id),
 		)
-		.limit(limit + 1)
-		.offset(offset);
+		.limit(limit + 1);
 	const page = rows.slice(0, limit).map((r) => r.task);
 	const summaries = new Map<string, TaskSummaryDTO>();
 	for (const project of readable) {
@@ -123,12 +158,20 @@ export async function myQueue(
 		page.flatMap((t) => summaries.get(t.id) ?? []),
 		ctx.now(),
 	);
+	const last = page.at(-1);
 	return {
 		items,
 		total,
 		nextCursor:
-			rows.length > limit
-				? toBase64Url(JSON.stringify({ o: offset + limit }))
+			rows.length > limit && last
+				? toBase64Url(
+						JSON.stringify({
+							p: priorityIndex(last.priority),
+							n: last.dueDate === null ? 1 : 0,
+							d: last.dueDate ?? "",
+							i: last.id,
+						} satisfies QueueCursor),
+					)
 				: null,
 	};
 }

@@ -514,7 +514,9 @@ describe("undoEvent: refusals", () => {
 			[w.t.id, "attachment_removed"],
 		] as const) {
 			const ev = await w.eventOf(taskId, kind);
-			expect(await undoEvent(w.ctx, w.agent, ev.id)).toEqual({
+			// `deleted` and `restored` were made on the web by their owner.
+			const by = ev.tokenId === null ? as(w.ana.id) : w.agent;
+			expect(await undoEvent(w.ctx, by, ev.id)).toEqual({
 				undone: false,
 				reason: "not_undoable",
 			});
@@ -573,17 +575,22 @@ describe("undoEvent: refusals", () => {
 		);
 	});
 
-	it("a person can undo from the web when they can write the task", async () => {
+	it("the token's owner on the web and a workspace admin can undo; another member cannot", async () => {
 		const w = await world();
 		await updateTask(w.ctx, w.agent, w.t.id, { priority: "high" });
 		const ev = await w.eventOf(w.t.id, "priority");
 		expect(await undoEvent(w.ctx, as(w.bob.id), ev.id)).toEqual({
+			undone: false,
+			reason: "forbidden",
+		});
+		expect((await w.row(w.t.id)).priority).toBe("high");
+		expect(await undoEvent(w.ctx, as(w.ana.id), ev.id)).toEqual({
 			undone: true,
 		});
 		const own = (await w.ctx.db.select().from(taskEvents)).find((e) =>
 			e.data.includes("undoOf"),
 		);
-		expect(own).toMatchObject({ via: "web", actorId: w.bob.id });
+		expect(own).toMatchObject({ via: "web", actorId: w.ana.id });
 	});
 
 	it("a deleted task is changed_since and rolls nothing", async () => {
