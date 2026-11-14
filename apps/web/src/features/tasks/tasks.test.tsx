@@ -180,7 +180,11 @@ describe("project task list", () => {
 		const { user } = await renderApp("/w/acme/p/PUL", {
 			db: {
 				tasks: [
-					inStatus(4, "p1-s4", { title: "Cerrada", dueDate: "2020-01-15" }),
+					inStatus(4, "p1-s4", {
+						title: "Cerrada",
+						dueDate: "2020-01-15",
+						completedAt: 1_700_000_000_000,
+					}),
 				],
 			},
 		});
@@ -200,7 +204,7 @@ describe("project task list", () => {
 			},
 		});
 		await screen.findByRole("heading", { level: 1, name: "Pulso" });
-		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL"));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list"));
 	});
 
 	it("says so when the project does not exist or is not visible", async () => {
@@ -242,9 +246,6 @@ describe("project list with a view in the address", () => {
 			expect(headings.map((h) => h.textContent)).toEqual([
 				"Por hacer 1",
 				"En curso 1",
-				"En revisión 0",
-				"Hecho 0",
-				"Cancelado 0",
 			]),
 		);
 		const first = inColumn(db, "p1-s1")[0] as unknown as {
@@ -310,7 +311,7 @@ describe("guests", () => {
 			name: "Secciones del proyecto",
 		});
 		expect(
-			within(tabs).getByRole("link", { name: "Tareas" }),
+			within(tabs).getByRole("link", { name: "Lista" }),
 		).toBeInTheDocument();
 		expect(
 			within(tabs).queryByRole("link", { name: "Ajustes" }),

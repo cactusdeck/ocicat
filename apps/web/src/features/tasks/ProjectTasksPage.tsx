@@ -3,9 +3,10 @@ import type {
 	ViewConfig,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";
+import { writeLastLayout } from "../../storage/lastLayout";
 import { Button } from "../../ui";
 import { PlusIcon } from "../../ui/icons";
 import { Notice } from "../common/Notice";
@@ -14,10 +15,11 @@ import { EmptyState } from "../common/states";
 import { useCurrentProject } from "../projects/ProjectContext";
 import { useShell } from "../shell/ShellContext";
 import { FilterBar } from "../views/FilterBar";
-import { rowLookups, useProjectScope } from "../views/TaskScope";
+import { useProjectScope } from "../views/TaskScope";
+import { ViewOptions } from "../views/ViewOptions";
 import { useViewState } from "../views/viewState";
 import { CreateTaskDialog } from "./CreateTaskDialog";
-import { TaskSection } from "./TaskSection";
+import { TaskList } from "./TaskList";
 import styles from "./Tasks.module.css";
 
 /** What the list shows when the address says nothing: every task, in the project's own order. */
@@ -28,7 +30,7 @@ const LIST_DEFAULTS: ViewConfig = {
 	groupBy: "status",
 };
 
-/** The project's home: its tasks grouped by status, and the way to add one. */
+/** The project's list: its tasks grouped and sorted as the address says, and the way to add one. */
 export default function ProjectTasksPage() {
 	const project = useCurrentProject();
 	const { workspace } = useShell();
@@ -47,21 +49,21 @@ function ProjectTasks({
 	const t = useT();
 	const { isGuest } = useShell();
 	const [creating, setCreating] = useState(false);
-	const view = useViewState(LIST_DEFAULTS);
+	const view = useViewState(LIST_DEFAULTS, {
+		layoutPath: (layout) => `/w/${workspace.slug}/p/${project.key}/${layout}`,
+	});
 	const { config } = view;
 	const { scope, ready } = useProjectScope(workspace, project);
-	const lookups = useMemo(() => rowLookups(scope), [scope]);
-	const counts = useTaskCounts(scope, config.filter, "status");
-	const filtered =
-		config.filter.conditions.length > 0 || config.filter.q !== undefined;
-	const countOf = (statusId: string, fallback: number) =>
-		counts.data?.groups.find((g) => g.key === statusId)?.count ??
-		// Without filters the project detail already knows the totals.
-		(filtered || counts.data ? undefined : fallback);
+	// The same request the list makes (one cache entry): the totals the bar shows come from it.
+	const counts = useTaskCounts(
+		scope,
+		config.filter,
+		config.groupBy === "none" ? "status" : config.groupBy,
+	);
 	const archived = project.archivedAt !== null;
 	const canCreate = !isGuest && !archived;
-	const statuses = scope.statuses;
-	const empty = statuses.every((status) => status.taskCount === 0);
+	const empty = scope.statuses.every((status) => status.taskCount === 0);
+	useEffect(() => writeLastLayout(project.id, "list"), [project.id]);
 	const createButton = (
 		<Button variant="primary" onClick={() => setCreating(true)}>
 			<PlusIcon />
@@ -75,7 +77,12 @@ function ProjectTasks({
 					<Notice>{t("project.archivedNotice")}</Notice>
 				</div>
 			) : null}
-			{canCreate ? <div className={styles.toolbar}>{createButton}</div> : null}
+			{empty && !canCreate ? null : (
+				<div className={styles.toolbar}>
+					{empty ? null : <ViewOptions scope={scope} view={view} />}
+					{canCreate ? createButton : null}
+				</div>
+			)}
 			{empty ? null : ready ? (
 				<FilterBar scope={scope} view={view} counts={counts.data} />
 			) : (
@@ -92,33 +99,9 @@ function ProjectTasks({
 						)}
 					/>
 				</div>
-			) : (
-				<>
-					{counts.data?.total === 0 && filtered ? (
-						<div className={styles.emptyCard}>
-							<EmptyState
-								title={t("filter.noMatches.title")}
-								description={t("filter.noMatches.description")}
-								action={
-									<Button size="sm" onClick={view.clear}>
-										{t("filter.clear")}
-									</Button>
-								}
-							/>
-						</div>
-					) : null}
-					{statuses.map((status) => (
-						<TaskSection
-							key={status.id}
-							scope={scope}
-							config={config}
-							status={status}
-							count={countOf(status.id, status.taskCount)}
-							lookups={lookups}
-						/>
-					))}
-				</>
-			)}
+			) : ready ? (
+				<TaskList scope={scope} config={config} onClear={view.clear} />
+			) : null}
 			{canCreate ? (
 				<CreateTaskDialog
 					open={creating}

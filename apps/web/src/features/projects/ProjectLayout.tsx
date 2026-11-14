@@ -91,7 +91,7 @@ export default function ProjectLayout() {
 				<span className={projectStyles.badgeKey}>{project.key}</span>
 			</div>
 			<nav aria-label={t("project.tabs.label")} className={styles.tabs}>
-				<NavLink end to={base} className={styles.tab}>
+				<NavLink to={`${base}/list`} className={styles.tab}>
 					{t("project.tabs.tasks")}
 				</NavLink>
 				{isGuest || project.archivedAt !== null ? null : (

@@ -3,7 +3,9 @@
 }
 .toolbar {
 	display: flex;
+	align-items: center;
 	justify-content: flex-end;
+	gap: var(--space-2);
 	margin-bottom: var(--space-4);
 }
 .emptyCard {
@@ -88,10 +90,20 @@
 	border-radius: var(--radius-3);
 	list-style: none;
 }
+/* A list can hold hundreds of rows: the browser skips drawing the ones off screen, and the
+   height it remembers keeps the scrollbar from jumping. */
 .row {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 40px;
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
+	min-height: 40px;
+	padding: var(--space-1) var(--space-3);
+}
+.rowPlaceholder {
+	display: flex;
+	align-items: center;
 	min-height: 40px;
 	padding: var(--space-1) var(--space-3);
 }
@@ -103,7 +115,7 @@
 }
 .ref {
 	flex: none;
-	min-width: 5ch;
+	min-width: 7ch;
 	color: var(--text-2);
 	font-family: var(--font-mono);
 	font-size: var(--text-xs);

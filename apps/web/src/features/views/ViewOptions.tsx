@@ -1,0 +1,67 @@
+import {
+	GROUP_FIELDS,
+	type GroupField,
+	SORT_FIELDS,
+} from "@cactusdeck/pulso-shared";
+import { useT } from "../../i18n";
+import { Button, Menu, type MenuItem } from "../../ui";
+import { ChevronDownIcon } from "../../ui/icons";
+import type { Scope } from "./TaskScope";
+import type { ViewState } from "./viewState";
+
+/**
+ * The "Vista" menu: what to group the tasks by, what to sort them by and in which direction. Each
+ * choice goes to the address (see `useViewState`). Grouping by project only makes sense where
+ * several projects mix, so a project's own page leaves it out.
+ */
+export function ViewOptions({
+	scope,
+	view,
+}: {
+	scope: Pick<Scope, "project">;
+	view: Pick<ViewState, "config" | "setGroupBy" | "setSort">;
+}) {
+	const t = useT();
+	const { groupBy, sort } = view.config;
+	const groups = GROUP_FIELDS.filter(
+		(field: GroupField) => field !== "project" || !scope.project,
+	);
+	const items: MenuItem[] = [
+		{ heading: t("view.group") },
+		...groups.map((field) => ({
+			id: `group-${field}`,
+			label: t(`view.group.${field}`),
+			checked: groupBy === field,
+			onSelect: () => view.setGroupBy(field),
+		})),
+		{ separator: true },
+		{ heading: t("view.sort") },
+		...SORT_FIELDS.map((field) => ({
+			id: `sort-${field}`,
+			label: t(`view.sort.${field}`),
+			checked: sort.field === field,
+			onSelect: () => view.setSort({ field, dir: sort.dir }),
+		})),
+		{ separator: true },
+		{ heading: t("view.direction") },
+		...(["asc", "desc"] as const).map((dir) => ({
+			id: `dir-${dir}`,
+			label: t(`view.dir.${dir}`),
+			checked: sort.dir === dir,
+			disabled: sort.field === "rank",
+			onSelect: () => view.setSort({ field: sort.field, dir }),
+		})),
+	];
+	return (
+		<Menu
+			align="end"
+			trigger={
+				<Button size="sm" variant="ghost">
+					{t("view.options")}
+					<ChevronDownIcon size={14} />
+				</Button>
+			}
+			items={items}
+		/>
+	);
+}

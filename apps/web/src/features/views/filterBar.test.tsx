@@ -181,7 +181,7 @@ describe("filter bar", () => {
 		await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 		await showing("Mostrando 12 de 12");
 		expect(screen.getByText("Todas las tareas")).toBeInTheDocument();
-		expect(path()).toBe("/w/acme/p/PUL");
+		expect(path()).toBe("/w/acme/p/PUL/list");
 		expect(screen.getByRole("button", { name: "Añadir filtro" })).toHaveFocus();
 		expect(
 			screen.getByRole("searchbox", { name: "Buscar en las tareas" }),
@@ -230,7 +230,7 @@ describe("filter bar", () => {
 			await screen.findByRole("searchbox", { name: "Buscar en las tareas" }),
 			"tarea 1",
 		);
-		expect(path()).toBe("/w/acme/p/PUL");
+		expect(path()).toBe("/w/acme/p/PUL/list");
 		await waitFor(() => expect(query(path()).get("q")).toBe("tarea 1"));
 		// "tarea 1", "tarea 10", "tarea 11", "tarea 12".
 		await showing("Mostrando 4 de 12");

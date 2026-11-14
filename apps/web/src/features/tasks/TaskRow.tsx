@@ -1,7 +1,6 @@
 import type {
 	LabelDTO,
 	PersonDTO,
-	StatusCategory,
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import { Link } from "react-router";
@@ -24,12 +23,9 @@ const MAX_AVATARS = 3;
 /** One task in a list: reference, priority, title and the small facts that fit on a line. */
 export function TaskRow({
 	task,
-	category,
 	lookups,
 }: {
 	task: TaskSummaryDTO;
-	/** The category of the task's status: finished tasks are never overdue. */
-	category: StatusCategory;
 	lookups: TaskLookups;
 }) {
 	const t = useT();
@@ -41,11 +37,11 @@ export function TaskRow({
 	const names = task.assigneeIds.map(
 		(id) => lookups.people.get(id)?.name ?? t("tasks.row.unknownPerson"),
 	);
+	// Overdue = the date has passed and the task is not finished (the same rule as the server's filter).
 	const overdue =
 		task.dueDate !== null &&
 		task.dueDate < todayISO() &&
-		category !== "done" &&
-		category !== "canceled";
+		task.completedAt === null;
 	return (
 		<li className={styles.row}>
 			<span className={styles.ref}>{task.ref}</span>
@@ -58,7 +54,11 @@ export function TaskRow({
 			>
 				<Priority size={14} />
 			</span>
-			<Link to={`/w/${lookups.slug}/t/${task.ref}`} className={styles.title}>
+			<Link
+				to={`/w/${lookups.slug}/t/${task.ref}`}
+				className={styles.title}
+				data-task-link
+			>
 				{task.title}
 			</Link>
 			{labels.length > 0 ? (
