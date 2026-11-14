@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ColorName } from "../palette";
 import { trimmed } from "./common";
-import { isValidRedirectUri } from "./oauth";
+import { isValidWebhookUrl } from "./oauth";
 
 export const AGENT_PROJECTS_MAX = 50;
 
@@ -43,13 +43,13 @@ export const AgentDTO = z.object({
 });
 export type AgentDTO = z.infer<typeof AgentDTO>;
 
-/** `url: null` removes the webhook. https, or http on loopback; reachability is checked in the server. */
+/** `url: null` removes the webhook. http or https; private-network policy is checked in the server. */
 export const SetAgentWebhookInput = z.object({
 	url: z
 		.string()
 		.max(2000)
-		.refine(isValidRedirectUri, {
-			message: "Use https, or http on a loopback address; no fragment",
+		.refine(isValidWebhookUrl, {
+			message: "Use an http or https address without credentials or fragment",
 		})
 		.nullable(),
 	rotateSecret: z.boolean().optional(),

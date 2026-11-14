@@ -7,10 +7,20 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
  * https anywhere, or http on a loopback host with any port (native clients).
  * No fragments, no credentials, no wildcards.
  */
+/** Space, C0 controls (0x00-0x20) and DEL. */
+function hasControlOrSpace(s: string): boolean {
+	for (let i = 0; i < s.length; i++) {
+		const c = s.charCodeAt(i);
+		if (c <= 0x20 || c === 0x7f) return true;
+	}
+	return false;
+}
+
 export function isValidRedirectUri(s: string): boolean {
-	if (s.includes("*") || s.includes("#")) return false;
+	// Control characters, spaces, `#` and `*` are never valid.
+	if (hasControlOrSpace(s) || /[*#]/.test(s)) return false;
 	// shared has no DOM or Node types, so no `URL`: split the authority by hand.
-	const m = /^(https?):\/\/([^/?\s@]+)([/?][^\s]*)?$/i.exec(s);
+	const m = /^(https?):\/\/([^/?@]+)([/?].*)?$/i.exec(s);
 	if (!m?.[1] || !m[2]) return false;
 	const hostPort =
 		/^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)(:(\d{1,5}))?$/i.exec(
@@ -20,6 +30,20 @@ export function isValidRedirectUri(s: string): boolean {
 	if (hostPort[4] !== undefined && Number(hostPort[4]) > 65_535) return false;
 	if (m[1].toLowerCase() === "https") return true;
 	return LOOPBACK_HOSTS.has(hostPort[1].toLowerCase());
+}
+
+/**
+ * Webhook target: http or https, any host, no userinfo, no fragment, no
+ * whitespace or control characters. Whether the host is on a private network
+ * is decided by the server, not here.
+ */
+export function isValidWebhookUrl(s: string): boolean {
+	if (s.length > 2000 || hasControlOrSpace(s) || s.includes("#")) return false;
+	const m = /^https?:\/\/([^/?@]+)([/?].*)?$/i.exec(s);
+	if (!m?.[1]) return false;
+	return /^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9._-]*[a-z0-9])?)(:\d{1,5})?$/i.test(
+		m[1],
+	);
 }
 
 export const RedirectUri = z.string().max(2000).refine(isValidRedirectUri, {
@@ -60,12 +84,14 @@ const PkceString = z
 	.min(43)
 	.max(128)
 	.regex(/^[A-Za-z0-9\-._~]+$/);
+/** An S256 challenge is a SHA-256 digest in base64url: exactly 43 characters. */
+const PkceChallenge = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 export const AuthorizeQuery = z.object({
 	response_type: z.literal("code"),
 	client_id: z.string().min(1).max(200),
-	redirect_uri: z.string().max(2000),
-	code_challenge: PkceString,
+	redirect_uri: RedirectUri,
+	code_challenge: PkceChallenge,
 	code_challenge_method: z.literal("S256"),
 	scope: z.string().max(200).optional(),
 	state: z.string().max(2000).optional(),
@@ -109,6 +135,7 @@ export const OAuthErrorBody = z.object({
 		"invalid_grant",
 		"unauthorized_client",
 		"unsupported_grant_type",
+		"unsupported_response_type",
 		"invalid_scope",
 		"invalid_redirect_uri",
 		"invalid_client_metadata",

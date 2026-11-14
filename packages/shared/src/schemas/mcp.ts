@@ -79,7 +79,7 @@ const Limit = z
 	.default(20)
 	.describe(`How many items to return, 1 to ${MCP_LIST_MAX} (default 20).`);
 
-export const SearchIssuesInput = z.object({
+export const SearchIssuesInput = z.strictObject({
 	query: z
 		.string()
 		.trim()
@@ -104,15 +104,16 @@ export const SearchIssuesInput = z.object({
 	cursor: Cursor,
 	detail: Detail,
 });
-export type SearchIssuesInput = z.infer<typeof SearchIssuesInput>;
+/** Input type: `limit` is optional for callers. */
+export type SearchIssuesInput = z.input<typeof SearchIssuesInput>;
 
-export const GetIssueInput = z.object({
+export const GetIssueInput = z.strictObject({
 	issue: TaskRefInput,
 	detail: Detail,
 });
 export type GetIssueInput = z.infer<typeof GetIssueInput>;
 
-const NewIssue = z.object({
+const NewIssue = z.strictObject({
 	project: ProjectRef,
 	title: z
 		.string()
@@ -149,7 +150,7 @@ const NewIssue = z.object({
 	parent: TaskRefInput.optional().describe('Parent task, for example "PUL-3".'),
 });
 
-export const CreateIssueInput = z.object({
+export const CreateIssueInput = z.strictObject({
 	issues: z
 		.array(NewIssue)
 		.min(1)
@@ -158,7 +159,7 @@ export const CreateIssueInput = z.object({
 });
 export type CreateIssueInput = z.infer<typeof CreateIssueInput>;
 
-const BulkChanges = z.object({
+const BulkChanges = z.strictObject({
 	status: StatusRef.optional(),
 	priority: Priority.optional(),
 	addAssignees: z
@@ -200,7 +201,8 @@ const BulkChanges = z.object({
 		.describe('Parent task, for example "PUL-3"; null removes the parent.'),
 });
 
-export const UpdateIssueInput = BulkChanges.extend({
+export const UpdateIssueInput = z.strictObject({
+	...BulkChanges.shape,
 	issue: TaskRefInput,
 	title: z.string().trim().min(1).max(200).optional().describe("New title."),
 	description: z
@@ -211,7 +213,7 @@ export const UpdateIssueInput = BulkChanges.extend({
 });
 export type UpdateIssueInput = z.infer<typeof UpdateIssueInput>;
 
-export const BulkUpdateInput = z.object({
+export const BulkUpdateInput = z.strictObject({
 	issues: z
 		.array(TaskRefInput)
 		.min(1)
@@ -223,7 +225,7 @@ export const BulkUpdateInput = z.object({
 });
 export type BulkUpdateInput = z.infer<typeof BulkUpdateInput>;
 
-export const AddCommentInput = z.object({
+export const AddCommentInput = z.strictObject({
 	issue: TaskRefInput,
 	body: z
 		.string()
@@ -234,7 +236,7 @@ export const AddCommentInput = z.object({
 });
 export type AddCommentInput = z.infer<typeof AddCommentInput>;
 
-export const LinkIssuesInput = z.object({
+export const LinkIssuesInput = z.strictObject({
 	issue: TaskRefInput,
 	target: TaskRefInput.describe('The other task, for example "PUL-13".'),
 	type: z
@@ -247,7 +249,7 @@ export const LinkIssuesInput = z.object({
 });
 export type LinkIssuesInput = z.infer<typeof LinkIssuesInput>;
 
-export const ListProjectsInput = z.object({
+export const ListProjectsInput = z.strictObject({
 	includeArchived: z
 		.boolean()
 		.optional()
@@ -255,52 +257,49 @@ export const ListProjectsInput = z.object({
 	limit: Limit,
 	cursor: Cursor,
 });
-export type ListProjectsInput = z.infer<typeof ListProjectsInput>;
+/** Input type: `limit` is optional for callers. */
+export type ListProjectsInput = z.input<typeof ListProjectsInput>;
 
-export const MyQueueInput = z.object({
+export const MyQueueInput = z.strictObject({
 	project: ProjectRef.optional(),
 	limit: Limit,
 	cursor: Cursor,
 	detail: Detail,
 });
-export type MyQueueInput = z.infer<typeof MyQueueInput>;
+/** Input type: `limit` is optional for callers. */
+export type MyQueueInput = z.input<typeof MyQueueInput>;
 
-export const ClaimIssueInput = z.object({ issue: TaskRefInput });
+export const ClaimIssueInput = z.strictObject({ issue: TaskRefInput });
 export type ClaimIssueInput = z.infer<typeof ClaimIssueInput>;
 
-export const ReleaseIssueInput = z.object({ issue: TaskRefInput });
+export const ReleaseIssueInput = z.strictObject({ issue: TaskRefInput });
 export type ReleaseIssueInput = z.infer<typeof ReleaseIssueInput>;
 
-export const DeleteIssueInput = z.object({ issue: TaskRefInput });
+export const DeleteIssueInput = z.strictObject({ issue: TaskRefInput });
 export type DeleteIssueInput = z.infer<typeof DeleteIssueInput>;
 
-export const GetContextInput = z.object({
+export const GetContextInput = z.strictObject({
 	project: ProjectRef.optional().describe(
 		'Project whose statuses, labels and instructions you want, for example "PUL". Omit to get the workspace overview.',
 	),
 });
 export type GetContextInput = z.infer<typeof GetContextInput>;
 
-export const UndoInput = z.union([
-	z
-		.object({
-			eventId: z
-				.string()
-				.min(1)
-				.max(64)
-				.describe("Id of one history event to undo."),
-		})
-		.strict(),
-	z
-		.object({
-			sessionId: z
-				.string()
-				.min(1)
-				.max(64)
-				.describe("Id of an agent session whose changes are all undone."),
-		})
-		.strict(),
-]);
+/** Give `eventId` or `sessionId`; core rejects none or both (a JSON Schema `oneOf` would hide `type: "object"` from MCP). */
+export const UndoInput = z.strictObject({
+	eventId: z
+		.string()
+		.min(1)
+		.max(64)
+		.optional()
+		.describe("Id of one history event to undo."),
+	sessionId: z
+		.string()
+		.min(1)
+		.max(64)
+		.optional()
+		.describe("Id of an agent session whose changes are all undone."),
+});
 export type UndoInput = z.infer<typeof UndoInput>;
 
 /** Tool name to input schema; the server registers each of these. */

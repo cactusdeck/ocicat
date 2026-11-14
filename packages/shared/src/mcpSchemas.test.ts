@@ -16,10 +16,12 @@ import {
 	GetContextInput,
 	GetIssueInput,
 	isValidRedirectUri,
+	isValidWebhookUrl,
 	LinkIssuesInput,
 	ListProjectsInput,
 	MCP_TOOL_INPUTS,
 	MyQueueInput,
+	OAuthErrorBody,
 	PersonRef,
 	ProjectDetailDTO,
 	ReleaseIssueInput,
@@ -126,6 +128,13 @@ describe("OAuth schemas", () => {
 		expect(isValidRedirectUri("https://a.com/cb")).toBe(true);
 	});
 
+	it("redirect URIs reject control characters anywhere", () => {
+		expect(isValidRedirectUri("https://a.com/cb\u0000x")).toBe(false);
+		expect(isValidRedirectUri("https://a.com/cb?x=\u007f")).toBe(false);
+		expect(isValidRedirectUri("https://a.com/cb\ty")).toBe(false);
+		expect(isValidRedirectUri("https://a.com/cb\u001fy")).toBe(false);
+	});
+
 	it("registration keeps RFC 7591 snake_case and only public clients", () => {
 		const ok = ClientRegistrationInput.parse({
 			client_name: "Cursor",
@@ -169,6 +178,27 @@ describe("OAuth schemas", () => {
 				state: "s",
 				resource: "https://p.example/mcp",
 			}).success,
+		).toBe(true);
+	});
+
+	it("AuthorizeQuery challenge and redirect_uri are checked strictly", () => {
+		const base = {
+			response_type: "code",
+			client_id: "c1",
+			redirect_uri: "https://a.com/cb",
+			code_challenge: "a".repeat(43),
+			code_challenge_method: "S256",
+		};
+		const ok = (o: object) =>
+			AuthorizeQuery.safeParse({ ...base, ...o }).success;
+		expect(ok({})).toBe(true);
+		expect(ok({ code_challenge: "a".repeat(44) })).toBe(false);
+		expect(ok({ code_challenge: `${"a".repeat(42)}.` })).toBe(false);
+		expect(ok({ code_challenge: `${"a".repeat(42)}-` })).toBe(true);
+		expect(ok({ redirect_uri: "http://evil.com/cb" })).toBe(false);
+		expect(ok({ redirect_uri: "http://127.0.0.1:3333/cb" })).toBe(true);
+		expect(
+			OAuthErrorBody.safeParse({ error: "unsupported_response_type" }).success,
 		).toBe(true);
 	});
 
@@ -245,6 +275,21 @@ describe("agent schemas", () => {
 			}).success,
 		).toBe(true);
 	});
+	it("webhook URLs have their own rule", () => {
+		// Any host over http(s); the "local network" decision is the server's.
+		expect(isValidWebhookUrl("http://n8n:5678/hook?a=*")).toBe(true);
+		expect(isValidWebhookUrl("http://192.168.1.5/hook")).toBe(true);
+		expect(isValidWebhookUrl("https://u:p@h.example/x")).toBe(false);
+		expect(isValidWebhookUrl("https://h.example/x#a")).toBe(false);
+		expect(isValidWebhookUrl("https://h.example/x y")).toBe(false);
+		expect(isValidWebhookUrl("https://h.example/x\u0000")).toBe(false);
+		expect(isValidWebhookUrl("javascript:alert(1)")).toBe(false);
+		expect(isValidWebhookUrl("https://")).toBe(false);
+		expect(
+			SetAgentWebhookInput.safeParse({ url: "http://n8n:5678/hook" }).success,
+		).toBe(true);
+	});
+
 	it("SetAgentWebhookInput", () => {
 		expect(SetAgentWebhookInput.safeParse({ url: null }).success).toBe(true);
 		expect(
@@ -387,13 +432,38 @@ describe("MCP tool inputs", () => {
 		expect(GetContextInput.safeParse({ project: "PUL" }).success).toBe(true);
 	});
 
-	it("UndoInput is an event or a session, never both or neither", () => {
+	it("UndoInput is one flat object; exactly-one is enforced in core", () => {
 		expect(UndoInput.safeParse({ eventId: "e" }).success).toBe(true);
 		expect(UndoInput.safeParse({ sessionId: "s" }).success).toBe(true);
-		expect(UndoInput.safeParse({}).success).toBe(false);
 		expect(UndoInput.safeParse({ eventId: "e", sessionId: "s" }).success).toBe(
-			false,
+			true,
 		);
+		expect(UndoInput.safeParse({ eventId: "e", other: 1 }).success).toBe(false);
+	});
+
+	it("every tool input is strict: a misnamed field fails instead of being dropped", () => {
+		const r = UpdateIssueInput.safeParse({ issue: "PUL-1", assignees: ["me"] });
+		expect(r.success).toBe(false);
+		if (!r.success)
+			expect(JSON.stringify(r.error.issues)).toContain("assignees");
+		expect(
+			CreateIssueInput.safeParse({
+				issues: [{ project: "PUL", title: "t", assignee: "me" }],
+			}).success,
+		).toBe(false);
+		expect(
+			BulkUpdateInput.safeParse({
+				issues: ["PUL-1"],
+				changes: { status: "Done", title: "x" },
+			}).success,
+		).toBe(false);
+		for (const [name, schema] of Object.entries(MCP_TOOL_INPUTS)) {
+			const js = z.toJSONSchema(schema, { io: "input" }) as Record<
+				string,
+				unknown
+			>;
+			expect(js.additionalProperties, name).toBe(false);
+		}
 	});
 
 	it("every tool input converts to JSON Schema with every field described", () => {
@@ -437,7 +507,7 @@ describe("MCP tool inputs", () => {
 		};
 		for (const [name, schema] of Object.entries(MCP_TOOL_INPUTS)) {
 			const js = z.toJSONSchema(schema, { io: "input" });
-			expect(js.type === "object" || Array.isArray(js.anyOf), name).toBe(true);
+			expect(js.type, name).toBe("object");
 			walk(name, js);
 		}
 		expect(missing).toEqual([]);
