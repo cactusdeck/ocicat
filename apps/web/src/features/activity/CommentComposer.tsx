@@ -6,13 +6,19 @@ import {
 	useEffect,
 	useId,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { useT } from "../../i18n";
 import { Avatar, Button, Textarea } from "../../ui";
 import styles from "./Activity.module.css";
-import { activeMentionQuery, type MentionMap, toWire } from "./mentionInput";
+import {
+	activeMentionQuery,
+	type MentionMap,
+	mentionLabels,
+	toWire,
+} from "./mentionInput";
 
 const MAX_SUGGESTIONS = 8;
 const plain = (text: string) =>
@@ -60,6 +66,9 @@ export function CommentComposer({
 	const area = useRef<HTMLTextAreaElement>(null);
 	const nextCaret = useRef<number | null>(null);
 
+	const labels = useMemo(() => mentionLabels(people), [people]);
+	const labelOf = (person: PersonDTO) =>
+		labels.get(person.id) ?? `@${person.name}`;
 	const query = pending ? null : activeMentionQuery(text, caret);
 	const open = query !== null && dismissed !== query.start;
 	const candidates = open
@@ -106,7 +115,7 @@ export function CommentComposer({
 
 	function insert(person: PersonDTO) {
 		if (!query) return;
-		const name = `@${person.name}`;
+		const name = labelOf(person);
 		const inserted = `${name} `;
 		setText(text.slice(0, query.start) + inserted + text.slice(caret));
 		setMentions((old) => new Map(old).set(name, person.id));
@@ -217,7 +226,7 @@ export function CommentComposer({
 											size="sm"
 											decorative
 										/>
-										<span>{person.name}</span>
+										<span>{labelOf(person).slice(1)}</span>
 									</div>
 								))}
 							</div>

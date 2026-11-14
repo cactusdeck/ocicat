@@ -151,7 +151,9 @@ export function useSetReaction(taskId: string) {
 				),
 				(s) => s.CommentDTO,
 			),
-		onMutate: ({ comment, reaction, on, userId }) => {
+		onMutate: async ({ comment, reaction, on, userId }) => {
+			// A refetch already on its way must not land on top of the change.
+			await qc.cancelQueries({ queryKey: taskKeys.activity(taskId) });
 			patchComment(qc, taskId, comment.id, (old) => ({
 				...old,
 				reactions: withReaction(old.reactions, reaction, userId, on),

@@ -24,20 +24,49 @@ export function toWire(text: string, mentions: MentionMap): string {
 	return text.replace(pattern, (name) => `<@${mentions.get(name)}>`);
 }
 
-/** A stored comment as editable text: `<@id>` becomes "@Name" again (unknown people stay as they were). */
+/**
+ * The label each person gets in the box: "@Name", and when a name repeats among `people`,
+ * "@Name (2)", "@Name (3)" in order of id (the first keeps the plain one), so a label is never shared.
+ */
+export function mentionLabels(
+	people: readonly PersonDTO[],
+): Map<string, string> {
+	const labels = new Map<string, string>();
+	const seen = new Map<string, number>();
+	for (const person of [...people].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+		const n = (seen.get(person.name) ?? 0) + 1;
+		seen.set(person.name, n);
+		labels.set(
+			person.id,
+			n === 1 ? `@${person.name}` : `@${person.name} (${n})`,
+		);
+	}
+	return labels;
+}
+
+const WORD = /[\p{L}\p{N}_]/u;
+
+/**
+ * A stored comment as editable text: `<@id>` becomes its label again; unknown people stay as they were.
+ * A mention glued to a letter or digit gets a space on that side, so it is still read back as a mention.
+ */
 export function fromWire(
 	body: string,
 	people: readonly PersonDTO[],
 ): { text: string; mentions: MentionMap } {
-	const byId = new Map(people.map((p) => [p.id, p]));
+	const labels = mentionLabels(people);
 	const mentions: MentionMap = new Map();
-	const text = body.replace(WIRE_MENTION, (whole, id: string) => {
-		const person = byId.get(id);
-		if (!person) return whole;
-		const name = `@${person.name}`;
-		mentions.set(name, id);
-		return name;
-	});
+	const text = body.replace(
+		WIRE_MENTION,
+		(whole, id: string, offset: number) => {
+			const label = labels.get(id);
+			if (!label) return whole;
+			mentions.set(label, id);
+			const before = body.charAt(offset - 1);
+			const after = body.charAt(offset + whole.length);
+			return `${before && WORD.test(before) ? " " : ""}${label}${after && WORD.test(after) ? " " : ""}`;
+		},
+	);
 	return { text, mentions };
 }
 

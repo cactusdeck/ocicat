@@ -562,6 +562,22 @@ describe("comments", () => {
 		expect(calls(db, "PUT")[0]?.path).toBe("/comments/c1/reactions/heart");
 	});
 
+	it("names who reacted in the accessible description, not only in the title", async () => {
+		await open({
+			comments: [
+				makeComment({
+					id: "c1",
+					reactions: [{ reaction: "heart", userIds: ["u2", "u1"] }],
+				}),
+			],
+		});
+		const heart = await screen.findByRole("button", { name: "Corazón" });
+		expect(heart).toHaveAccessibleDescription(
+			/Reaccionaron: Beto Ruiz, Ana Pérez/,
+		);
+		expect(heart).toHaveAccessibleDescription(/2/);
+	});
+
 	it("puts a reaction back when the server refuses it", async () => {
 		const { user } = await open({
 			comments: [
@@ -599,6 +615,70 @@ describe("comments", () => {
 		await user.type(box, "@");
 		await screen.findByRole("listbox");
 		await expectNoA11yViolations();
+	});
+});
+
+describe("people with the same name", () => {
+	const twin = makeUser({
+		id: "u3",
+		name: "Ana Pérez",
+		email: "ana2@example.com",
+	});
+	const twins = {
+		users: [ana, beto, twin],
+		members: {
+			w1: [
+				makeMember(ana, "admin"),
+				makeMember(beto, "member"),
+				makeMember(twin, "member"),
+			],
+		},
+	};
+
+	it("tells them apart in the list and mentions the chosen one", async () => {
+		const { db, user } = await open(twins);
+		const box = await composer();
+		await user.type(box, "@ana");
+		const options = await screen.findAllByRole("option");
+		expect(options.map((o) => o.textContent)).toEqual([
+			"Ana Pérez",
+			"Ana Pérez (2)",
+		]);
+		await user.keyboard("{ArrowDown}{Enter}");
+		expect(box).toHaveValue("@Ana Pérez (2) ");
+		await user.type(box, "{Control>}{Enter}{/Control}");
+		await waitFor(() =>
+			expect(calls(db, "POST", "/tasks/t1/comments")[0]?.body).toEqual({
+				body: "<@u3>",
+			}),
+		);
+	});
+
+	it("opens a comment that mentions both with two different labels and saves the same two", async () => {
+		const { db, user } = await open({
+			...twins,
+			comments: [
+				makeComment({
+					id: "c1",
+					body: "<@u1> y <@u3>",
+					mentionIds: ["u1", "u3"],
+				}),
+			],
+		});
+		await user.click(
+			await (await section()).findByRole("button", { name: "Editar" }),
+		);
+		const box = await screen.findByRole("textbox", {
+			name: "Editar comentario",
+		});
+		expect(box).toHaveValue("@Ana Pérez y @Ana Pérez (2)");
+		await user.type(box, " ok");
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await waitFor(() =>
+			expect(calls(db, "PATCH", "/comments/c1")[0]?.body).toEqual({
+				body: "<@u1> y <@u3> ok",
+			}),
+		);
 	});
 });
 

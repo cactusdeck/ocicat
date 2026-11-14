@@ -68,7 +68,7 @@ export function Reactions({
 						className={styles.reaction}
 						aria-pressed={pressed}
 						aria-label={t(nameKey(r.reaction))}
-						aria-describedby={countId}
+						aria-describedby={`${countId} ${countId}-by`}
 						aria-disabled={busy || undefined}
 						disabled={locked}
 						title={t("activity.reaction.by", { names })}
@@ -83,6 +83,9 @@ export function Reactions({
 						<span aria-hidden="true">{REACTION_EMOJI[r.reaction]}</span>
 						<span id={countId} className={styles.reactionCount}>
 							{r.userIds.length}
+						</span>
+						<span id={`${countId}-by`} className={styles.srOnly}>
+							{t("activity.reaction.by", { names })}
 						</span>
 					</button>
 				);
