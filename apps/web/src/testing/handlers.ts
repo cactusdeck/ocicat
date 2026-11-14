@@ -1,5 +1,6 @@
 import type {
 	AttachmentDTO,
+	CommentDTO,
 	InstanceDTO,
 	InvitationDTO,
 	InvitationPreviewDTO,
@@ -14,6 +15,7 @@ import type {
 	Role,
 	StatusDTO,
 	TaskDetailDTO,
+	TaskEventDTO,
 	TaskSummaryDTO,
 	TeamDTO,
 	UserDTO,
@@ -24,6 +26,7 @@ import {
 	suggestProjectKey,
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
+import { activityHandlers } from "./activityHandlers";
 import {
 	makeInstance,
 	makeInvitation,
@@ -67,6 +70,10 @@ export interface FakeDb {
 	/** Relations between tasks, as stored: `from` blocks/relates/duplicates `to`. */
 	relations: FakeRelation[];
 	attachments: AttachmentDTO[];
+	/** Comments of every task (reactions inside), in any order. */
+	comments: CommentDTO[];
+	/** History events of every task. */
+	events: TaskEventDTO[];
 	/** Uploads already counted against the hourly quota of the signed-in person (the server allows 60). */
 	uploadHits: number;
 	/** Descriptions by task id (summaries carry none). */
@@ -140,6 +147,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		deletedTasks: [],
 		relations: [],
 		attachments: [],
+		comments: [],
+		events: [],
 		uploadHits: 0,
 		descriptions: {},
 		labels: [],
@@ -273,20 +282,22 @@ export function handlersFor(db: FakeDb) {
 		};
 	};
 
+	const taskHelpers = {
+		err,
+		rec,
+		failure,
+		me,
+		unauth,
+		forbidden,
+		roleIn,
+		canRead,
+		canManage,
+		id,
+		ws,
+	};
 	return [
-		...taskHandlers(db, {
-			err,
-			rec,
-			failure,
-			me,
-			unauth,
-			forbidden,
-			roleIn,
-			canRead,
-			canManage,
-			id,
-			ws,
-		}),
+		...taskHandlers(db, taskHelpers),
+		...activityHandlers(db, { ...taskHelpers, canReadAs }),
 		http.get(`${BASE}/instance`, () => HttpResponse.json(db.instance)),
 
 		http.post(`${BASE}/setup`, async ({ request }) => {

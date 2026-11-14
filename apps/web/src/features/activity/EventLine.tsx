@@ -1,0 +1,249 @@
+import type {
+	PersonDTO,
+	StatusDTO,
+	TaskDetailDTO,
+	TaskEventDTO,
+} from "@cactusdeck/pulso-shared";
+import { useQuery } from "@tanstack/react-query";
+import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router";
+import { get } from "../../api/queries";
+import { taskKeys } from "../../api/tasks";
+import { type Locale, type MessageKey, useT } from "../../i18n";
+import { formatCalendarDate } from "../tasks/taskDates";
+import styles from "./Activity.module.css";
+import { formatAbsolute, formatRelative } from "./time";
+
+/** What a history line needs to name things: whatever the page already loaded. */
+export interface EventLookups {
+	slug: string;
+	people: ReadonlyMap<string, PersonDTO>;
+	statuses: ReadonlyMap<string, StatusDTO>;
+	labels: ReadonlyMap<string, { name: string }>;
+}
+
+const str = (value: unknown): string | null =>
+	typeof value === "string" ? value : null;
+
+type Vars = Record<string, ReactNode>;
+
+/** A template with `{name}` holes, filled with text or elements (the line stays one sentence in the page). */
+function fill(template: string, vars: Vars): ReactNode[] {
+	return template.split(/(\{\w+\})/).map((part) => {
+		const name = /^\{(\w+)\}$/.exec(part)?.[1];
+		if (name !== undefined && name in vars) {
+			return <Fragment key={name}>{vars[name]}</Fragment>;
+		}
+		return part;
+	});
+}
+
+/** A task named in the history: its reference and title when the viewer can read it, otherwise a neutral chip. */
+function TaskMention({ id, slug }: { id: string; slug: string }) {
+	const t = useT();
+	const task = useQuery({
+		queryKey: taskKeys.detail(id),
+		queryFn: ({ signal }) =>
+			get<TaskDetailDTO>(`/tasks/${encodeURIComponent(id)}`, signal),
+		staleTime: 5 * 60_000,
+	});
+	if (task.data) {
+		return (
+			<Link to={`/w/${slug}/t/${task.data.ref}`} className={styles.taskLink}>
+				<span className={styles.taskRef}>{task.data.ref}</span>{" "}
+				{task.data.title}
+			</Link>
+		);
+	}
+	if (task.isError) {
+		return (
+			<span className={styles.hiddenTask}>{t("activity.hiddenTask")}</span>
+		);
+	}
+	return <span className={styles.hiddenTask}>…</span>;
+}
+
+const RELATION_KEYS: Readonly<
+	Record<string, readonly [MessageKey, MessageKey]>
+> = {
+	blocks: ["task.relations.blocks", "task.relations.blockedBy"],
+	relates: ["task.relations.relates", "task.relations.relates"],
+	duplicates: ["task.relations.duplicates", "task.relations.duplicatedBy"],
+};
+
+/** One line of history: who did what, with the names of what changed, how, and when. */
+export function EventLine({
+	event,
+	lookups,
+	now,
+	locale,
+}: {
+	event: TaskEventDTO;
+	lookups: EventLookups;
+	now: number;
+	locale: Locale;
+}) {
+	const t = useT();
+	const { data } = event;
+	const gone = t("activity.deleted");
+	const person = (id: unknown, none?: MessageKey) => {
+		const key = str(id);
+		if (key === null) return none ? t(none) : gone;
+		return lookups.people.get(key)?.name ?? gone;
+	};
+	const status = (id: unknown) => {
+		const key = str(id);
+		return (key && lookups.statuses.get(key)?.name) || gone;
+	};
+	const date = (value: unknown) => {
+		const day = str(value);
+		return day ? formatCalendarDate(day, locale) : t("activity.noDate");
+	};
+	const actor =
+		event.actorId === null
+			? t("activity.system")
+			: (lookups.people.get(event.actorId)?.name ?? gone);
+	const task = (id: unknown) => {
+		const key = str(id);
+		return key ? <TaskMention id={key} slug={lookups.slug} /> : gone;
+	};
+	const relationType = () => {
+		const keys = RELATION_KEYS[str(data.type) ?? ""];
+		return keys ? t(keys[data.direction === "incoming" ? 1 : 0]) : "";
+	};
+	const label = (id: unknown) => {
+		const key = str(id);
+		return (key && lookups.labels.get(key)?.name) || gone;
+	};
+	const estimate = (value: unknown) =>
+		typeof value === "number" ? String(value) : t("activity.noEstimate");
+
+	const sentence = (key: MessageKey, vars: Vars = {}) =>
+		fill(t(key), { actor, ...vars });
+	let line: ReactNode[];
+	switch (event.kind) {
+		case "created":
+			line = sentence("activity.created");
+			break;
+		case "title":
+			line = sentence("activity.title.changed", {
+				from: str(data.from) ?? "",
+				to: str(data.to) ?? "",
+			});
+			break;
+		case "description":
+			line = sentence("activity.description");
+			break;
+		case "status":
+			line = sentence("activity.status", {
+				from: status(data.from),
+				to: status(data.to),
+			});
+			break;
+		case "priority":
+			line = sentence("activity.priority", {
+				from: t(`priority.${str(data.from) ?? "none"}` as MessageKey),
+				to: t(`priority.${str(data.to) ?? "none"}` as MessageKey),
+			});
+			break;
+		case "estimate":
+			line = sentence("activity.estimate", {
+				from: estimate(data.from),
+				to: estimate(data.to),
+			});
+			break;
+		case "start_date":
+			line = sentence("activity.startDate", {
+				from: date(data.from),
+				to: date(data.to),
+			});
+			break;
+		case "due_date":
+			line = sentence("activity.dueDate", {
+				from: date(data.from),
+				to: date(data.to),
+			});
+			break;
+		case "parent":
+			line = sentence("activity.parent", {
+				from: data.from ? task(data.from) : t("activity.noParent"),
+				to: data.to ? task(data.to) : t("activity.noParent"),
+			});
+			break;
+		case "assignee_added":
+			line = sentence("activity.assigneeAdded", {
+				person: person(data.userId),
+			});
+			break;
+		case "assignee_removed":
+			line = sentence("activity.assigneeRemoved", {
+				person: person(data.userId),
+			});
+			break;
+		case "primary_assignee":
+			line = sentence("activity.primaryAssignee", {
+				from: person(data.from, "activity.nobody"),
+				to: person(data.to, "activity.nobody"),
+			});
+			break;
+		case "label_added":
+			line = sentence("activity.labelAdded", { label: label(data.labelId) });
+			break;
+		case "label_removed":
+			// The history keeps the name, so it reads well after the label is deleted.
+			line = sentence("activity.labelRemoved", {
+				label: str(data.name) || label(data.labelId),
+			});
+			break;
+		case "relation_added":
+			line = sentence("activity.relationAdded", {
+				type: relationType(),
+				task: task(data.taskId),
+			});
+			break;
+		case "relation_removed":
+			line = sentence("activity.relationRemoved", {
+				type: relationType(),
+				task: task(data.taskId),
+			});
+			break;
+		case "attachment_added":
+			line = sentence("activity.attachmentAdded", {
+				name: str(data.name) ?? "",
+			});
+			break;
+		case "attachment_removed":
+			line = sentence("activity.attachmentRemoved", {
+				name: str(data.name) ?? "",
+			});
+			break;
+		case "deleted":
+			line = sentence("activity.deletedTask");
+			break;
+		case "restored":
+			line = sentence("activity.restored");
+			break;
+	}
+	const via =
+		event.via === "mcp"
+			? event.clientName
+				? t("activity.via.mcpClient", { client: event.clientName })
+				: t("activity.via.mcp")
+			: null;
+	return (
+		<li className={styles.event} data-activity-id={`event-${event.id}`}>
+			<span className={styles.eventDot} aria-hidden="true" />
+			<span className={styles.eventLine}>
+				{line}
+				{via ? ` ${via}` : null}
+			</span>
+			<time
+				className={styles.time}
+				dateTime={new Date(event.createdAt).toISOString()}
+				title={formatAbsolute(event.createdAt, locale)}
+			>
+				{formatRelative(event.createdAt, now, locale)}
+			</time>
+		</li>
+	);
+}

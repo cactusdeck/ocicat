@@ -1,0 +1,234 @@
+.section {
+	min-width: 0;
+}
+.sectionTitle {
+	margin: 0 0 var(--space-3);
+	font-size: var(--text-base);
+	font-weight: 600;
+}
+.sectionTitle:focus {
+	outline: none;
+}
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.grow {
+	flex: 1;
+}
+.muted {
+	margin: 0 0 var(--space-3);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin-bottom: var(--space-3);
+}
+.older {
+	display: flex;
+	justify-content: center;
+	margin-bottom: var(--space-3);
+}
+.timeline {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0 0 var(--space-4);
+	padding: 0;
+	list-style: none;
+}
+
+/* ---- history lines ---- */
+.event {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	min-width: 0;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.eventDot {
+	flex: none;
+	align-self: center;
+	width: 6px;
+	height: 6px;
+	margin: 0 var(--space-3);
+	border-radius: 50%;
+	background: var(--border-control);
+}
+.eventLine {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.time {
+	flex: none;
+	margin-left: auto;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	white-space: nowrap;
+}
+.taskLink {
+	color: var(--text);
+	text-decoration: underline;
+	text-decoration-color: var(--border-control);
+}
+.taskRef {
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+}
+.hiddenTask {
+	display: inline-block;
+	padding: 0 var(--space-2);
+	border: 1px dashed var(--border-control);
+	border-radius: var(--radius-1);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+
+/* ---- comments ---- */
+.comment {
+	display: flex;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.commentBody {
+	flex: 1;
+	min-width: 0;
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	background: var(--surface);
+}
+.commentHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin-bottom: var(--space-2);
+}
+.commentHead .time {
+	margin-left: 0;
+}
+.author {
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+.reactions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1);
+	margin-top: var(--space-2);
+}
+.reaction {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	height: 26px;
+	padding: 0 var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: 13px;
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+	font-size: var(--text-sm);
+	cursor: pointer;
+}
+.reaction:hover:not(:disabled) {
+	background: var(--surface-2);
+}
+.reaction[aria-pressed="true"] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+.reaction[aria-disabled="true"] {
+	opacity: 0.7;
+}
+.reaction:disabled {
+	cursor: default;
+}
+.reactionCount {
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---- composer ---- */
+.composer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.composerBox {
+	position: relative;
+}
+.hint {
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.composerActions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+.mentions {
+	position: absolute;
+	z-index: 20;
+	left: 0;
+	bottom: calc(100% + var(--space-1));
+	min-width: 220px;
+	max-width: 100%;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+	background: var(--bg-elevated);
+	box-shadow: var(--shadow-md);
+}
+.mentionList {
+	max-height: 220px;
+	margin: 0;
+	padding: var(--space-1);
+	overflow-y: auto;
+	list-style: none;
+}
+.mentionOption {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-1);
+	font-size: var(--text-sm);
+	cursor: pointer;
+}
+.mentionOption[aria-selected="true"] {
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 2px var(--focus);
+}
+.mentionNone {
+	margin: 0;
+	padding: var(--space-2) var(--space-3);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+@media (max-width: 480px) {
+	.comment {
+		gap: var(--space-2);
+	}
+	.commentBody {
+		padding: var(--space-2);
+	}
+	.event {
+		flex-wrap: wrap;
+	}
+	.eventDot {
+		display: none;
+	}
+	.time {
+		margin-left: 0;
+	}
+}

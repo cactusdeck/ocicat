@@ -38,6 +38,12 @@ function useRefreshLabels(ws: string, withTasks: boolean) {
 				qc.invalidateQueries({ queryKey: ["tasks"] }),
 				qc.invalidateQueries({
 					predicate: (q) =>
+						q.queryKey[0] === "workspaces" &&
+						q.queryKey[2] === "tasks" &&
+						q.queryKey.length === 4,
+				}),
+				qc.invalidateQueries({
+					predicate: (q) =>
 						q.queryKey[0] === "projects" && q.queryKey[2] === "tasks",
 				}),
 			]);

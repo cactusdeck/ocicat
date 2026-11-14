@@ -15,6 +15,7 @@ import {
 import { useT } from "../../i18n";
 import { Button, Menu, useMenuDialog, useToast } from "../../ui";
 import { MoreIcon } from "../../ui/icons";
+import { ActivitySection } from "../activity/ActivitySection";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Notice } from "../common/Notice";
 import { Skeleton } from "../common/Skeleton";
@@ -265,12 +266,15 @@ function TaskDetail({ task }: { task: TaskDetailDTO }) {
 						people={peopleById}
 						readOnly={readOnly}
 					/>
-					{/* Task 14 fills this with the comments and the history. */}
-					<section aria-labelledby="activity-title">
-						<h2 id="activity-title" className={styles.srOnly}>
-							{t("task.activity")}
-						</h2>
-					</section>
+					<ActivitySection
+						task={task}
+						project={project}
+						people={people ?? []}
+						peopleById={peopleById}
+						labels={labelsQuery.data ?? []}
+						slug={slug}
+						canComment={project !== undefined && !archived}
+					/>
 				</div>
 				<aside className={styles.side} aria-label={t("task.properties")}>
 					<TaskProperties

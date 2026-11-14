@@ -1,4 +1,5 @@
 import type {
+	CommentDTO,
 	InstanceDTO,
 	InvitationDTO,
 	LabelDTO,
@@ -7,6 +8,7 @@ import type {
 	ProjectDTO,
 	Role,
 	StatusDTO,
+	TaskEventDTO,
 	TaskSummaryDTO,
 	TeamDTO,
 	UserDTO,
@@ -160,6 +162,34 @@ export function makeTask(over: Partial<TaskSummaryDTO> = {}): TaskSummaryDTO {
 		createdAt: 1_700_000_000_000,
 		updatedAt: 1_700_000_000_000,
 		completedAt: null,
+		...over,
+	};
+}
+
+export function makeComment(over: Partial<CommentDTO> = {}): CommentDTO {
+	return {
+		id: "c000001",
+		taskId: "t1",
+		authorId: "u1",
+		body: "Un comentario",
+		createdAt: 1_700_000_000_000,
+		editedAt: null,
+		mentionIds: [],
+		reactions: [],
+		...over,
+	};
+}
+
+export function makeEvent(over: Partial<TaskEventDTO> = {}): TaskEventDTO {
+	return {
+		id: "e000001",
+		taskId: "t1",
+		actorId: "u1",
+		via: "web",
+		clientName: null,
+		kind: "created",
+		data: {},
+		createdAt: 1_700_000_000_000,
 		...over,
 	};
 }
