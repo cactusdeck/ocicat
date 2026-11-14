@@ -382,7 +382,8 @@ const es = {
 	"views.toast.shared": "Vista compartida",
 	"views.toast.unshared": "Ya no se comparte la vista",
 	"views.toast.deleted": "Vista «{name}» eliminada",
-	"views.notice.missing": "Esta vista usa valores que ya no existen",
+	"views.notice.missing":
+		"Esta vista usa valores que ya no existen o que no puedes ver",
 	"views.notice.gone": "Esa vista ya no existe",
 	"views.notice.broken":
 		"Esta vista estaba dañada y se abrió con los valores por defecto",
@@ -477,7 +478,7 @@ const es = {
 	"filter.due.next_week": "la semana que viene",
 	"filter.due.later": "más adelante",
 	"filter.due.none": "ninguna",
-	"filter.missing": "(eliminado)",
+	"filter.missing": "(no disponible)",
 	"filter.add": "Añadir filtro",
 	"filter.unknown": "…",
 	"filter.countsError": "No se pudieron cargar los recuentos",

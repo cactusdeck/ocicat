@@ -61,7 +61,7 @@ export function rowLookups(scope: Scope): TaskLookups {
 
 /**
  * The scope of a project page. `ready` is false only while the people and the labels are loading; if
- * one fails, `unavailable` says so and its names read "…" instead of "(eliminado)".
+ * one fails, `unavailable` says so and its names read "…" instead of "(no disponible)".
  */
 export function useProjectScope(
 	workspace: WorkspaceDTO,

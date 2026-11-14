@@ -378,7 +378,8 @@ const en: Record<keyof typeof es, string> = {
 	"views.toast.shared": "View shared",
 	"views.toast.unshared": "The view is no longer shared",
 	"views.toast.deleted": "View “{name}” deleted",
-	"views.notice.missing": "This view uses values that no longer exist",
+	"views.notice.missing":
+		"This view uses values that no longer exist or that you cannot see",
 	"views.notice.gone": "That view no longer exists",
 	"views.notice.broken":
 		"This view was damaged and opened with the default values",
@@ -472,7 +473,7 @@ const en: Record<keyof typeof es, string> = {
 	"filter.due.next_week": "next week",
 	"filter.due.later": "later",
 	"filter.due.none": "none",
-	"filter.missing": "(deleted)",
+	"filter.missing": "(unavailable)",
 	"filter.add": "Add filter",
 	"filter.unknown": "…",
 	"filter.countsError": "Could not load the counts",

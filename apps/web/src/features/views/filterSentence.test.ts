@@ -101,7 +101,7 @@ describe("filterSentence", () => {
 		);
 		expect(assignee?.values).toEqual([
 			{ id: "u1", label: "Ana Pérez", missing: false },
-			{ id: "gone", label: "(eliminado)", missing: true },
+			{ id: "gone", label: "(no disponible)", missing: true },
 		]);
 	});
 
@@ -119,7 +119,7 @@ describe("filterSentence", () => {
 		expect(sentence.map((c) => c.values[0]?.missing)).toEqual([true, true]);
 	});
 
-	it("shows '…' for names of a lookup that could not load, and '(eliminado)' only for one that did", () => {
+	it("shows '…' for names of a lookup that could not load, and '(no disponible)' only for one that did", () => {
 		const down: SentenceLookups = {
 			...lookups,
 			people: new Map(),
@@ -139,6 +139,9 @@ describe("filterSentence", () => {
 			{ id: "me", label: "yo", missing: false },
 			{ id: "u1", label: "…", missing: false },
 		]);
-		expect(b?.values[0]).toMatchObject({ label: "(eliminado)", missing: true });
+		expect(b?.values[0]).toMatchObject({
+			label: "(no disponible)",
+			missing: true,
+		});
 	});
 });

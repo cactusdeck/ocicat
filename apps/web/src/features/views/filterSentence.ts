@@ -17,7 +17,7 @@ export interface SentenceLookups {
 	people: NameLookup;
 	labels: NameLookup;
 	projects: NameLookup;
-	/** Fields whose names could not be loaded: their ids read "…", not "(eliminado)". */
+	/** Fields whose names could not be loaded: their ids read "…", not "(no disponible)". */
 	unavailable?: ReadonlySet<FilterField>;
 }
 

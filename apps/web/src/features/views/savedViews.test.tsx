@@ -332,7 +332,7 @@ describe("saved views: opening and unsaved changes", () => {
 		});
 		await screen.findByRole("button", { name: "Alta prioridad" });
 		const status = await screen.findByRole("status");
-		expect(status).toHaveTextContent("");
+		expect(status).toBeEmptyDOMElement();
 		await user.click(
 			await screen.findByRole("button", { name: "Limpiar filtros" }),
 		);
@@ -570,14 +570,38 @@ describe("saved views: values that no longer exist, broken and gone views", () =
 		}),
 	});
 
-	it("a deleted label reads '(eliminado)' in the bar and a quiet notice says so", async () => {
+	it("a deleted label reads '(no disponible)' in the bar and a quiet notice says so", async () => {
 		await renderApp("/w/acme/p/PUL/list?view=v1", {
 			db: { tasks: TASKS, views: [missingLabel] },
 		});
 		expect(
-			await screen.findByText("Esta vista usa valores que ya no existen"),
+			await screen.findByText(
+				"Esta vista usa valores que ya no existen o que no puedes ver",
+			),
 		).toBeInTheDocument();
-		expect(screen.getByText("(eliminado)")).toBeInTheDocument();
+		expect(screen.getByText("(no disponible)")).toBeInTheDocument();
+	});
+
+	it("a guest looking at a shared view with a person they cannot see is told so, not that it was deleted", async () => {
+		const sharedWithOther = saved({
+			shared: true,
+			ownerId: "u1",
+			config: cfg({
+				filter: {
+					conditions: [{ field: "assignee", op: "is", values: ["u-hidden"] }],
+				},
+			}),
+		});
+		await renderApp("/w/acme/p/PUL/list?view=v1", {
+			db: { ...asGuest, tasks: TASKS, views: [sharedWithOther] },
+		});
+		expect(
+			await screen.findByText(
+				"Esta vista usa valores que ya no existen o que no puedes ver",
+			),
+		).toBeInTheDocument();
+		expect(screen.getByText("(no disponible)")).toBeInTheDocument();
+		expect(screen.queryByText(/eliminado/)).not.toBeInTheDocument();
 	});
 
 	it("no notice when every value still exists", async () => {
@@ -591,7 +615,9 @@ describe("saved views: values that no longer exist, broken and gone views", () =
 		});
 		await screen.findByText("Mostrando 0 de 12");
 		expect(
-			screen.queryByText("Esta vista usa valores que ya no existen"),
+			screen.queryByText(
+				"Esta vista usa valores que ya no existen o que no puedes ver",
+			),
 		).not.toBeInTheDocument();
 	});
 

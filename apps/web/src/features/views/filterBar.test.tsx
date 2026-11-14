@@ -220,7 +220,7 @@ describe("filter bar", () => {
 		expect(names).not.toContain("Prioridad");
 	});
 
-	it("shows a value that no longer exists struck through as '(eliminado)', with 'Quitar'", async () => {
+	it("shows a value that no longer exists struck through as '(no disponible)', with 'Quitar'", async () => {
 		const { user, path } = await renderApp(
 			"/w/acme/p/PUL/list?f=assignee:me,gone",
 			{
@@ -228,15 +228,15 @@ describe("filter bar", () => {
 			},
 		);
 		const button = await screen.findByRole("button", {
-			name: /asignada a es yo o \(eliminado\)/,
+			name: /asignada a es yo o \(no disponible\)/,
 		});
-		expect(within(button).getByText("(eliminado)").tagName).toBe("S");
+		expect(within(button).getByText("(no disponible)").tagName).toBe("S");
 		await user.click(button);
 		const picker = await screen.findByRole("dialog", {
 			name: "Filtro: asignada a",
 		});
 		await user.click(
-			within(picker).getByRole("button", { name: "Quitar (eliminado)" }),
+			within(picker).getByRole("button", { name: "Quitar (no disponible)" }),
 		);
 		await waitFor(() => expect(query(path()).get("f")).toBe("assignee:me"));
 	});
@@ -298,7 +298,7 @@ describe("filter bar", () => {
 		await showing("Mostrando 12 de 12");
 	});
 
-	it("keeps the bar when the people fail to load: names read '…', not '(eliminado)', and clearing works", async () => {
+	it("keeps the bar when the people fail to load: names read '…', not '(no disponible)', and clearing works", async () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/list?f=assignee:u2", {
 			db: {
 				tasks: TASKS,
@@ -316,7 +316,7 @@ describe("filter bar", () => {
 			{ name: /asignada a es …/ },
 			{ timeout: 9000 },
 		);
-		expect(button).not.toHaveTextContent("(eliminado)");
+		expect(button).not.toHaveTextContent("(no disponible)");
 		await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list"));
 		expect(

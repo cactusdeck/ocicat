@@ -281,7 +281,7 @@ describe("single-key shortcuts", () => {
 		expect(await screen.findByRole("listbox")).toBeInTheDocument();
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-		// On the select itself a letter picks by name (type-ahead): the shortcuts leave it alone.
+		// With the focus on the panel itself, a letter is a shortcut: "d" goes to the due date.
 		panel.focus();
 		await user.keyboard("d");
 		expect(within(panel).getByLabelText(/^Fecha límite/)).toHaveFocus();
