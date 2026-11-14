@@ -16,7 +16,7 @@ import {
 	type RealtimeClient,
 	type RealtimeStatus,
 } from "./client";
-import { createBatcher } from "./invalidate";
+import { createBatcher, invalidateAll } from "./invalidate";
 import { noteTaskChange } from "./lastChange";
 import { pollWhileDown } from "./polling";
 import { setConnectionState } from "./status";
@@ -138,19 +138,18 @@ export function RealtimeProvider({
 				for (const l of [...listeners.current]) l(event);
 			},
 			onResync() {
-				void qc.invalidateQueries();
+				invalidateAll(qc);
 			},
 			onWatching(sentAt) {
 				// What was loaded before the server watched may have missed a change: ask again once.
 				// `me` and `instance` stay (the guards); what is loading now is already fresh enough.
-				void qc.invalidateQueries(
-					{
-						predicate: (q) =>
-							q.queryKey[0] !== "me" &&
-							q.queryKey[0] !== "instance" &&
-							q.state.dataUpdatedAt > 0 &&
-							q.state.dataUpdatedAt <= sentAt,
-					},
+				invalidateAll(
+					qc,
+					(q) =>
+						q.queryKey[0] !== "me" &&
+						q.queryKey[0] !== "instance" &&
+						q.state.dataUpdatedAt > 0 &&
+						q.state.dataUpdatedAt <= sentAt,
 					{ cancelRefetch: false },
 				);
 			},

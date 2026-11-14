@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createBatcher,
 	holdProject,
+	invalidateAll,
 	invalidateFor,
 	MAX_HOLD_MS,
 } from "./invalidate";
@@ -355,5 +356,41 @@ describe("holding a project while the person works in it", () => {
 		batcher.push(task("updated", "t2"));
 		vi.advanceTimersByTime(150);
 		expect(isStale(qc, KEYS.detailT1 as unknown[])).toBe(true);
+	});
+});
+
+describe("asking everything again (reconnection, catch-up) while a project is held", () => {
+	function world() {
+		const qc = new QueryClient();
+		for (const name of ["searchP1", "searchP2", "detailT1", "members", "me"])
+			qc.setQueryData(KEYS[name] as unknown[], 1);
+		return qc;
+	}
+	const isStale = (qc: QueryClient, name: string) =>
+		qc.getQueryState(KEYS[name] as unknown[])?.isInvalidated === true;
+
+	it("leaves the lists of the held project alone and asks for them once when it is let go", () => {
+		const qc = world();
+		const release = holdProject("p1");
+		invalidateAll(qc);
+		expect(isStale(qc, "searchP1")).toBe(false);
+		expect(isStale(qc, "searchP2")).toBe(true);
+		expect(isStale(qc, "detailT1")).toBe(true);
+		expect(isStale(qc, "members")).toBe(true);
+		release();
+		expect(isStale(qc, "searchP1")).toBe(true);
+	});
+
+	it("takes a filter for what to leave out, and leaves a project that was not held to the plain rule", () => {
+		const qc = world();
+		invalidateAll(qc, (q) => q.queryKey[0] !== "me");
+		expect(isStale(qc, "me")).toBe(false);
+		expect(isStale(qc, "searchP1")).toBe(true);
+	});
+
+	it("a project that was never touched while held is not asked again on release", () => {
+		const qc = world();
+		holdProject("p1")();
+		expect(isStale(qc, "searchP1")).toBe(false);
 	});
 });

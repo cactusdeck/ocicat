@@ -1,5 +1,9 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
-import type { QueryClient } from "@tanstack/react-query";
+import type {
+	InvalidateOptions,
+	Query,
+	QueryClient,
+} from "@tanstack/react-query";
 import { labelKeys } from "../api/labels";
 import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
@@ -151,6 +155,31 @@ const waiting = new Map<
 	Map<string, { qc: QueryClient; event: LiveEvent }>
 >();
 
+/** Held projects that were skipped by `invalidateAll`: their lists are asked for once, on release. */
+const skipped = new Map<string, QueryClient>();
+
+/**
+ * Marks everything stale (a reconnection, the catch-up after `watching`) except the task lists of
+ * the projects held right now, which would reorder under the person's hands; those are asked for
+ * once when the hold ends. `only` leaves out what it says no to (`me`, `instance`).
+ */
+export function invalidateAll(
+	qc: QueryClient,
+	only?: (query: Query) => boolean,
+	options?: InvalidateOptions,
+): void {
+	const heldNow = new Set(holds.keys());
+	const inHeld = (q: Query) =>
+		q.queryKey[0] === "projects" &&
+		q.queryKey[2] === "tasks" &&
+		heldNow.has(String(q.queryKey[1]));
+	void qc.invalidateQueries(
+		{ predicate: (q) => (only?.(q) ?? true) && !inHeld(q) },
+		options,
+	);
+	for (const id of heldNow) skipped.set(id, qc);
+}
+
 /** Holds task events of `projectId` until the returned function is called (once; more calls do nothing). */
 export function holdProject(projectId: string): () => void {
 	holds.set(projectId, (holds.get(projectId) ?? 0) + 1);
@@ -167,6 +196,9 @@ export function holdProject(projectId: string): () => void {
 			return;
 		}
 		holds.delete(projectId);
+		const behind = skipped.get(projectId);
+		skipped.delete(projectId);
+		if (behind) void invalidateTaskSearch(behind, projectId);
 		const events = waiting.get(projectId);
 		waiting.delete(projectId);
 		for (const { qc, event } of events?.values() ?? [])
