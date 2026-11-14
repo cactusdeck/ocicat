@@ -1,8 +1,4 @@
-import type {
-	ProjectDetailDTO,
-	ViewConfig,
-	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
 import { useEffect, useMemo, useState } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";
@@ -17,22 +13,18 @@ import { useShell } from "../shell/ShellContext";
 import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
 import { PeekProvider } from "../tasks/PeekProvider";
 import taskStyles from "../tasks/Tasks.module.css";
+import { PROJECT_DEFAULTS } from "../views/defaults";
 import { FilterBar } from "../views/FilterBar";
 import { rowLookups, useProjectScope } from "../views/TaskScope";
 import { ViewOptions } from "../views/ViewOptions";
+import { ViewPicker } from "../views/ViewPicker";
 import { useViewState } from "../views/viewState";
 import styles from "./Board.module.css";
 import { BoardColumn } from "./BoardColumn";
 import { BoardDnd } from "./BoardDnd";
 import { useBoardMove } from "./moveCache";
 
-/** What the board shows when the address says nothing: every task, in the project's own order. */
-const BOARD_DEFAULTS: ViewConfig = {
-	layout: "board",
-	filter: { conditions: [] },
-	sort: { field: "rank", dir: "asc" },
-	groupBy: "status",
-};
+const BOARD_DEFAULTS = PROJECT_DEFAULTS.board;
 
 /** The project's board: a column per status, filtered and sorted as the address says. */
 export default function BoardPage() {
@@ -127,7 +119,10 @@ function Board({
 				{empty && !canCreate ? null : (
 					<div className={taskStyles.toolbar}>
 						{empty ? null : (
-							<ViewOptions scope={scope} view={view} grouping={false} />
+							<>
+								<ViewPicker scope={scope} view={view} ready={ready} />
+								<ViewOptions scope={scope} view={view} grouping={false} />
+							</>
 						)}
 						{canCreate ? (
 							<Button variant="primary" onClick={() => setCreating(true)}>

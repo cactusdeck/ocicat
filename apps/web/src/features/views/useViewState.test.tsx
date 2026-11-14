@@ -132,4 +132,56 @@ describe("useViewState", () => {
 			"priority:high;label:none",
 		);
 	});
+
+	describe("saved views", () => {
+		const board: ViewConfig = { ...DEFAULTS, layout: "board", filter: high };
+
+		it("reads the view the address names", () => {
+			expect(
+				setup("/w/acme/p/PUL/list?view=v1").result.current.view.viewId,
+			).toBe("v1");
+			expect(setup().result.current.view.viewId).toBeNull();
+		});
+
+		it("open goes to the config, names the view, and drops what was there (the panel too)", () => {
+			const { result } = setup(
+				"/w/acme/p/PUL/list?q=old&peek=PUL-1&sort=title.asc",
+			);
+			act(() => result.current.view.open({ ...DEFAULTS, filter: high }, "v1"));
+			const search = new URLSearchParams(result.current.location.search);
+			expect(search.get("view")).toBe("v1");
+			expect(search.get("f")).toBe("priority:high");
+			expect(search.has("q")).toBe(false);
+			expect(search.has("sort")).toBe(false);
+			expect(search.has("peek")).toBe(false);
+			expect(result.current.type).toBe("PUSH");
+		});
+
+		it("open moves to the other layout's route when it differs, and replace replaces", () => {
+			const { result } = setup("/w/acme/p/PUL/list", {
+				layoutPath: (layout: string) => `/w/acme/p/PUL/${layout}`,
+			});
+			act(() => result.current.view.open(board, "v2", { replace: true }));
+			expect(result.current.location.pathname).toBe("/w/acme/p/PUL/board");
+			expect(result.current.location.search).toBe("?view=v2&f=priority%3Ahigh");
+			expect(result.current.type).toBe("REPLACE");
+		});
+
+		it("stays where it is when there is no route for the layout", () => {
+			const { result } = setup("/w/acme/tasks");
+			act(() => result.current.view.open(board, "v2"));
+			expect(result.current.location.pathname).toBe("/w/acme/tasks");
+		});
+
+		it("setViewId replaces the entry and keeps the rest of the address", () => {
+			const { result } = setup("/w/acme/p/PUL/list?f=priority:high&view=v1");
+			act(() => result.current.view.setViewId(null));
+			expect(result.current.location.search).toBe("?f=priority%3Ahigh");
+			expect(result.current.type).toBe("REPLACE");
+			act(() => result.current.view.setViewId("v3"));
+			expect(
+				new URLSearchParams(result.current.location.search).get("view"),
+			).toBe("v3");
+		});
+	});
 });

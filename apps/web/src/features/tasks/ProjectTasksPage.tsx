@@ -1,8 +1,4 @@
-import type {
-	ProjectDetailDTO,
-	ViewConfig,
-	WorkspaceDTO,
-} from "@cactusdeck/pulso-shared";
+import type { ProjectDetailDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
 import { useEffect, useState } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";
@@ -14,22 +10,18 @@ import { Skeleton } from "../common/Skeleton";
 import { EmptyState } from "../common/states";
 import { useCurrentProject } from "../projects/ProjectContext";
 import { useShell } from "../shell/ShellContext";
+import { PROJECT_DEFAULTS } from "../views/defaults";
 import { FilterBar } from "../views/FilterBar";
 import { useProjectScope } from "../views/TaskScope";
 import { ViewOptions } from "../views/ViewOptions";
+import { ViewPicker } from "../views/ViewPicker";
 import { useViewState } from "../views/viewState";
 import { CreateTaskDialog } from "./CreateTaskDialog";
 import { PeekProvider } from "./PeekProvider";
 import { TaskList } from "./TaskList";
 import styles from "./Tasks.module.css";
 
-/** What the list shows when the address says nothing: every task, in the project's own order. */
-const LIST_DEFAULTS: ViewConfig = {
-	layout: "list",
-	filter: { conditions: [] },
-	sort: { field: "rank", dir: "asc" },
-	groupBy: "status",
-};
+const LIST_DEFAULTS = PROJECT_DEFAULTS.list;
 
 /** The project's list: its tasks grouped and sorted as the address says, and the way to add one. */
 export default function ProjectTasksPage() {
@@ -81,6 +73,9 @@ function ProjectTasks({
 				) : null}
 				{empty && !canCreate ? null : (
 					<div className={styles.toolbar}>
+						{empty ? null : (
+							<ViewPicker scope={scope} view={view} ready={ready} />
+						)}
 						{empty ? null : <ViewOptions scope={scope} view={view} />}
 						{canCreate ? createButton : null}
 					</div>

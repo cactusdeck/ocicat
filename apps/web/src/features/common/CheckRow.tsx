@@ -6,11 +6,14 @@ export function CheckRow({
 	checked,
 	onChange,
 	disabled,
+	describedBy,
 	children,
 }: {
 	checked: boolean;
 	onChange(checked: boolean): void;
 	disabled?: boolean;
+	/** The id of text that explains the box (why it is disabled, say). */
+	describedBy?: string;
 	children: ReactNode;
 }) {
 	return (
@@ -20,6 +23,7 @@ export function CheckRow({
 				className={styles.box}
 				checked={checked}
 				disabled={disabled}
+				aria-describedby={describedBy}
 				onChange={(e) => onChange(e.target.checked)}
 			/>
 			<span className={styles.content}>{children}</span>

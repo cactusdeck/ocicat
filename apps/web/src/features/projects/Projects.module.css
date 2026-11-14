@@ -65,6 +65,47 @@
 	flex: none;
 	color: var(--c);
 }
+/* Shared views of the open project: indented under its link. */
+.viewList {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin: 0 0 var(--space-1) 0;
+	padding: 0 0 0 calc(var(--space-2) + 22px);
+	list-style: none;
+}
+.viewLink,
+.viewMore {
+	display: block;
+	width: 100%;
+	min-height: 28px;
+	padding: 4px var(--space-2);
+	overflow: hidden;
+	border: 0;
+	border-radius: var(--radius-1);
+	background: none;
+	color: var(--text-2);
+	font: inherit;
+	font-size: var(--text-sm);
+	line-height: 20px;
+	text-align: left;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+.viewLink:hover,
+.viewMore:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.viewLink[aria-current="page"] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.viewMore {
+	color: var(--text-3, var(--text-2));
+}
 
 /* ---- projects page ---- */
 .head {
@@ -244,6 +285,9 @@ a.rowLink:hover {
 
 /* The sidebar shrinks to icons on medium screens: the section keeps only its "+" and the icons. */
 @media (min-width: 640px) and (max-width: 899px) {
+	.viewList {
+		display: none;
+	}
 	.navTitle {
 		position: absolute;
 		width: 1px;

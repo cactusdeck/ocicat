@@ -40,6 +40,7 @@ import {
 } from "./fixtures";
 import { searchHandlers } from "./searchHandlers";
 import { type FakeRelation, taskHandlers } from "./taskHandlers";
+import { type FakeView, viewHandlers } from "./viewHandlers";
 
 const BASE = "/api/v1";
 
@@ -71,6 +72,8 @@ export interface FakeDb {
 	deletedTasks: TaskSummaryDTO[];
 	/** Relations between tasks, as stored: `from` blocks/relates/duplicates `to`. */
 	relations: FakeRelation[];
+	/** Saved views of every workspace, as stored. */
+	views: FakeView[];
 	attachments: AttachmentDTO[];
 	/** Comments of every task (reactions inside), in any order. */
 	comments: CommentDTO[];
@@ -150,6 +153,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		tasks: [],
 		deletedTasks: [],
 		relations: [],
+		views: [],
 		attachments: [],
 		comments: [],
 		events: [],
@@ -318,6 +322,7 @@ export function handlersFor(db: FakeDb) {
 	return [
 		...taskHandlers(db, taskHelpers),
 		...searchHandlers(db, taskHelpers),
+		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
 		...adminHandlers(db, {
 			err,

@@ -12,7 +12,7 @@ import {
 	type ViewConfig,
 } from "@cactusdeck/pulso-shared";
 import { useCallback, useMemo, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 /**
  * The state of a task view lives in the address:
@@ -167,6 +167,20 @@ export interface ViewState {
 	clear(): void;
 	/** The address says nothing of its own: this is the default view. */
 	isDefault: boolean;
+	/** The saved view this one started from (`?view=`), if the address names one. */
+	viewId: string | null;
+	/**
+	 * Goes to `config` (a saved view's, say) and names `viewId` as where it came from. When the layout
+	 * differs from this page's it moves to that layout's route (see `layoutPath`). Adds a history
+	 * entry unless `replace`.
+	 */
+	open(
+		config: ViewConfig,
+		viewId: string | null,
+		options?: { replace?: boolean },
+	): void;
+	/** Names (or, with null, forgets) the saved view the address started from; the rest stays. */
+	setViewId(viewId: string | null): void;
 }
 
 /**
@@ -180,6 +194,7 @@ export function useViewState(
 ): ViewState {
 	const [params, setParams] = useSearchParams();
 	const navigate = useNavigate();
+	const { pathname } = useLocation();
 	const { layoutPath } = options;
 	const config = useMemo(() => parseView(params, defaults), [params, defaults]);
 	// What the address will be once the router commits: calls in one tick chain on it.
@@ -234,6 +249,39 @@ export function useViewState(
 		() => OWNED.every((key) => !params.has(key)),
 		[params],
 	);
+	const viewId = params.get("view") || null;
+	const open = useCallback(
+		(
+			target: ViewConfig,
+			id: string | null,
+			opts: { replace?: boolean } = {},
+		) => {
+			const keep = new URLSearchParams();
+			if (id) keep.set("view", id);
+			const query = writeView(target, defaults, keep);
+			latest.current = query;
+			const to =
+				layoutPath && target.layout !== defaults.layout
+					? layoutPath(target.layout)
+					: pathname;
+			const search = query.toString();
+			navigate(
+				{ pathname: to, search: search ? `?${search}` : "" },
+				{ replace: opts.replace === true },
+			);
+		},
+		[defaults, layoutPath, navigate, pathname],
+	);
+	const setViewId = useCallback(
+		(id: string | null) => {
+			const query = new URLSearchParams(latest.current);
+			if (id) query.set("view", id);
+			else query.delete("view");
+			latest.current = query;
+			setParams(query, { replace: true });
+		},
+		[setParams],
+	);
 	return {
 		config,
 		setFilter,
@@ -242,5 +290,8 @@ export function useViewState(
 		setLayout,
 		clear,
 		isDefault,
+		viewId,
+		open,
+		setViewId,
 	};
 }
