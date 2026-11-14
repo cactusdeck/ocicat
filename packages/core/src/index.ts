@@ -16,6 +16,7 @@ export * from "./services/invitations";
 export * from "./services/labels";
 export * from "./services/mappers";
 export * from "./services/members";
+export * from "./services/notifications";
 export * from "./services/oauthLogin";
 export * from "./services/passwordReset";
 export * from "./services/people";

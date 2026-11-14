@@ -18,6 +18,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { can } from "../policy";
 import { newOrderedId } from "./events";
+import { notifyComment } from "./notifications";
 import { type ProjectRow, projectResource } from "./projects";
 import { announce, commentsEvent } from "./realtime";
 import { loadTaskFor } from "./taskReads";
@@ -175,6 +176,16 @@ export async function createComment(
 		} satisfies typeof comments.$inferInsert;
 		await tx.insert(comments).values(row);
 		await writeMentions(tx, row.id, mentionIds);
+		await notifyComment(
+			ctx,
+			tx,
+			actor,
+			task,
+			project,
+			row.id,
+			mentionIds,
+			true,
+		);
 		announce(tx, commentsEvent(task, project, actor, ctx));
 		const [dto] = await toCommentDTOs(tx, [row]);
 		if (!dto) throw commentNotFound();
@@ -251,6 +262,16 @@ export async function updateComment(
 			.set({ body: data.body, editedAt })
 			.where(eq(comments.id, comment.id));
 		await writeMentions(tx, comment.id, mentionIds, stored);
+		await notifyComment(
+			ctx,
+			tx,
+			actor,
+			task,
+			project,
+			comment.id,
+			mentionIds.filter((id) => !stored.has(id)),
+			false,
+		);
 		announce(tx, commentsEvent(task, project, actor, ctx));
 		const [dto] = await toCommentDTOs(tx, [
 			{ ...comment, body: data.body, editedAt },

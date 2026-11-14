@@ -397,6 +397,35 @@ export async function readableProjects(
 	return visible;
 }
 
+/**
+ * Ids of EVERY project of the workspace the actor can read, archived ones
+ * included (an archived project is still readable). Evaluates `can` with one
+ * access memo, so the number of queries does not grow with the projects.
+ */
+export async function readableProjectIds(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	db: DbOrTx = ctx.db,
+): Promise<string[]> {
+	const rows = await db
+		.select({ id: projects.id })
+		.from(projects)
+		.where(eq(projects.workspaceId, workspaceId));
+	const memo = createAccessMemo(ctx, actor, workspaceId, db);
+	const ids: string[] = [];
+	for (const row of rows) {
+		const resource: Resource = {
+			type: "project",
+			workspaceId,
+			projectId: row.id,
+		};
+		if (await can(ctx, actor, "project.read", resource, db, memo))
+			ids.push(row.id);
+	}
+	return ids;
+}
+
 export async function listProjects(
 	ctx: Ctx,
 	actor: Actor,

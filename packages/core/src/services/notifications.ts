@@ -1,0 +1,453 @@
+import {
+	ListNotificationsQuery,
+	MarkNotificationsInput,
+	NOTIFICATION_KINDS,
+	type NotificationDTO,
+	type NotificationKind,
+	type NotificationPageDTO,
+	PulsoError,
+} from "@cactusdeck/pulso-shared";
+import {
+	and,
+	desc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	sql,
+} from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import {
+	notifications,
+	projects,
+	taskAssignees,
+	tasks,
+	users,
+} from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx, Tx } from "../db/types";
+import { assertCan, can } from "../policy";
+import { fromBase64Url, toBase64Url } from "./cursor";
+import { newOrderedId } from "./events";
+import { toProjectBriefDTO } from "./mappers";
+import {
+	type ProjectRow,
+	projectResource,
+	readableProjectIds,
+} from "./projects";
+import { actorIdOf, announce, taskRef } from "./realtime";
+import type { TaskRow } from "./taskReads";
+import { requireUser } from "./users";
+import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
+
+/** The same person assigned again by the same author within this time, unread, is one notice. */
+export const ASSIGNED_DEDUP_WINDOW_MS = 10 * 60_000;
+
+const asUser = (userId: string): Actor => ({
+	kind: "user",
+	userId,
+	via: "web",
+});
+
+/** Only kinds the shared schema knows are ever read or counted. */
+const KNOWN_KINDS = [...NOTIFICATION_KINDS];
+
+/**
+ * Unread notices of `userId` in the workspace whose task is live and lives in
+ * one of `projectIds` (the projects the person can read). One query.
+ */
+async function countUnreadIn(
+	db: DbOrTx,
+	userId: string,
+	workspaceId: string,
+	projectIds: string[],
+): Promise<number> {
+	if (projectIds.length === 0) return 0;
+	const [row] = await db
+		.select({ n: sql<number>`count(*)` })
+		.from(notifications)
+		.innerJoin(tasks, eq(tasks.id, notifications.taskId))
+		.where(
+			and(
+				eq(notifications.userId, userId),
+				eq(notifications.workspaceId, workspaceId),
+				isNull(notifications.readAt),
+				inArray(notifications.kind, KNOWN_KINDS),
+				isNull(tasks.deletedAt),
+				inArray(tasks.projectId, projectIds),
+			),
+		);
+	return Number(row?.n ?? 0);
+}
+
+/**
+ * Unread count in two steps (R9): the projects the person can read now
+ * (archived included), then one `count` over those. Works on `db` or a `tx`.
+ */
+async function unreadOf(
+	ctx: Ctx,
+	db: DbOrTx,
+	userId: string,
+	workspaceId: string,
+): Promise<number> {
+	const ids = await readableProjectIds(ctx, asUser(userId), workspaceId, db);
+	return countUnreadIn(db, userId, workspaceId, ids);
+}
+
+export interface NewNotice {
+	userId: string;
+	kind: NotificationKind;
+	commentId?: string | null;
+}
+
+/**
+ * Creates the notices a change causes, INSIDE the transaction of that change.
+ * Never for the author; only for people who can read the project right now;
+ * one per person (first wins); an `assigned` notice is skipped when the same
+ * author assigned the same person on this task in the last 10 minutes and it
+ * is still unread. Each person gets a targeted `notification` live event with
+ * their new unread count (computed after the insert, same transaction).
+ */
+export async function createNotifications(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	task: Pick<TaskRow, "id">,
+	project: ProjectRow,
+	notices: NewNotice[],
+): Promise<void> {
+	const authorId = actorIdOf(actor);
+	const seen = new Set<string>();
+	const candidates: NewNotice[] = [];
+	for (const n of notices) {
+		if (n.userId === authorId || seen.has(n.userId)) continue;
+		seen.add(n.userId);
+		candidates.push(n);
+	}
+	const allowed: NewNotice[] = [];
+	for (const n of candidates)
+		if (
+			await can(
+				ctx,
+				asUser(n.userId),
+				"project.read",
+				projectResource(project),
+				tx,
+			)
+		)
+			allowed.push(n);
+	const now = ctx.now();
+	let fresh = allowed;
+	const assigned = allowed.filter((n) => n.kind === "assigned");
+	if (assigned.length > 0) {
+		const recent = await tx
+			.select({ userId: notifications.userId })
+			.from(notifications)
+			.where(
+				and(
+					eq(notifications.taskId, task.id),
+					eq(notifications.kind, "assigned"),
+					authorId === null
+						? isNull(notifications.actorId)
+						: eq(notifications.actorId, authorId),
+					isNull(notifications.readAt),
+					sql`${notifications.createdAt} > ${now - ASSIGNED_DEDUP_WINDOW_MS}`,
+					inArray(
+						notifications.userId,
+						assigned.map((n) => n.userId),
+					),
+				),
+			);
+		const dup = new Set(recent.map((r) => r.userId));
+		fresh = allowed.filter((n) => n.kind !== "assigned" || !dup.has(n.userId));
+	}
+	if (fresh.length === 0) return;
+	await tx.insert(notifications).values(
+		fresh.map((n) => ({
+			id: newOrderedId(ctx),
+			userId: n.userId,
+			workspaceId: project.workspaceId,
+			taskId: task.id,
+			commentId: n.commentId ?? null,
+			actorId: authorId,
+			kind: n.kind,
+			createdAt: now,
+			readAt: null,
+		})),
+	);
+	for (const n of fresh)
+		announce(
+			tx,
+			{
+				type: "notification",
+				workspaceId: project.workspaceId,
+				unread: await unreadOf(ctx, tx, n.userId, project.workspaceId),
+			},
+			n.userId,
+		);
+}
+
+/** Who follows a task: its assignees and its creator. */
+export async function taskFollowerIds(
+	tx: Tx,
+	task: Pick<TaskRow, "id" | "createdBy">,
+): Promise<string[]> {
+	const rows = await tx
+		.select({ userId: taskAssignees.userId })
+		.from(taskAssignees)
+		.where(eq(taskAssignees.taskId, task.id));
+	const ids = new Set(rows.map((r) => r.userId));
+	if (task.createdBy) ids.add(task.createdBy);
+	return [...ids];
+}
+
+/** `assigned` for the people just added to a task. */
+export async function notifyAssigned(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	task: Pick<TaskRow, "id">,
+	project: ProjectRow,
+	addedUserIds: string[],
+): Promise<void> {
+	await createNotifications(
+		ctx,
+		tx,
+		actor,
+		task,
+		project,
+		addedUserIds.map((userId) => ({ userId, kind: "assigned" as const })),
+	);
+}
+
+/**
+ * `status` for the followers of a task that just entered a `done` or
+ * `canceled` category (call after the change is written). `except` are people
+ * already told something else by the same change.
+ */
+export async function notifyStatusChange(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	task: Pick<TaskRow, "id" | "createdBy">,
+	project: ProjectRow,
+	category: string,
+	except: string[] = [],
+): Promise<void> {
+	if (category !== "done" && category !== "canceled") return;
+	const skip = new Set(except);
+	const followers = (await taskFollowerIds(tx, task)).filter(
+		(id) => !skip.has(id),
+	);
+	await createNotifications(
+		ctx,
+		tx,
+		actor,
+		task,
+		project,
+		followers.map((userId) => ({ userId, kind: "status" as const })),
+	);
+}
+
+/**
+ * `mention` for the mentions a comment ADDS (all of them on create, only the
+ * new ones on edit). With `created`, the followers of the task who were not
+ * mentioned get a `comment` notice (a mention wins over a comment).
+ */
+export async function notifyComment(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	task: Pick<TaskRow, "id" | "createdBy">,
+	project: ProjectRow,
+	commentId: string,
+	newMentionIds: string[],
+	created: boolean,
+): Promise<void> {
+	const notices: NewNotice[] = newMentionIds.map((userId) => ({
+		userId,
+		kind: "mention",
+		commentId,
+	}));
+	if (created) {
+		const mentioned = new Set(newMentionIds);
+		for (const userId of await taskFollowerIds(tx, task))
+			if (!mentioned.has(userId))
+				notices.push({ userId, kind: "comment", commentId });
+	}
+	await createNotifications(ctx, tx, actor, task, project, notices);
+}
+
+const CURSOR_ERROR = () =>
+	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });
+
+function decodeCursor(cursor: string): string {
+	try {
+		const id = fromBase64Url(cursor);
+		if (id.length > 0) return id;
+	} catch {
+		// falls through to the error below
+	}
+	throw CURSOR_ERROR();
+}
+
+async function loadScope(
+	ctx: Ctx,
+	actor: Actor,
+	workspace: string,
+	db: DbOrTx,
+) {
+	const ws = await resolveWorkspace(db, workspace);
+	await assertCan(
+		ctx,
+		actor,
+		"workspace.read",
+		{ type: "workspace", workspaceId: ws.id },
+		db,
+	);
+	const me = await requireUser(db, actor);
+	return { ws, me };
+}
+
+export async function listNotifications(
+	ctx: Ctx,
+	actor: Actor,
+	workspace: string,
+	query: ListNotificationsQuery | Record<string, unknown>,
+): Promise<NotificationPageDTO> {
+	const q = parseInput(ListNotificationsQuery, query);
+	const { ws, me } = await loadScope(ctx, actor, workspace, ctx.db);
+	const readable = await readableProjectIds(ctx, actor, ws.id);
+	const visible = new Set(readable);
+	const rows = await ctx.db
+		.select({
+			n: notifications,
+			taskId: tasks.id,
+			number: tasks.number,
+			title: tasks.title,
+			deletedAt: tasks.deletedAt,
+			project: projects,
+			actorId: users.id,
+			actorName: users.name,
+			actorAvatar: users.avatarUrl,
+			actorDisabledAt: users.disabledAt,
+		})
+		.from(notifications)
+		.leftJoin(tasks, eq(tasks.id, notifications.taskId))
+		.leftJoin(projects, eq(projects.id, tasks.projectId))
+		.leftJoin(users, eq(users.id, notifications.actorId))
+		.where(
+			and(
+				eq(notifications.userId, me.id),
+				eq(notifications.workspaceId, ws.id),
+				inArray(notifications.kind, KNOWN_KINDS),
+				q.cursor ? lt(notifications.id, decodeCursor(q.cursor)) : undefined,
+				// Unread list = exactly what the counter counts.
+				q.unread
+					? and(
+							isNull(notifications.readAt),
+							isNull(tasks.deletedAt),
+							readable.length > 0 ? inArray(tasks.projectId, readable) : sql`0`,
+						)
+					: undefined,
+			),
+		)
+		.orderBy(desc(notifications.id))
+		.limit(q.limit + 1);
+	const page = rows.slice(0, q.limit);
+	const items: NotificationDTO[] = page.map((r) => {
+		const live =
+			r.taskId !== null &&
+			r.deletedAt === null &&
+			r.project !== null &&
+			visible.has(r.project.id);
+		return {
+			id: r.n.id,
+			kind: r.n.kind as NotificationKind,
+			workspaceId: r.n.workspaceId,
+			task:
+				live && r.project && r.number !== null && r.title !== null
+					? {
+							id: r.n.taskId,
+							ref: taskRef({ number: r.number }, r.project),
+							title: r.title,
+							project: toProjectBriefDTO(r.project),
+						}
+					: null,
+			actor:
+				r.actorId !== null && r.actorDisabledAt === null
+					? { id: r.actorId, name: r.actorName ?? "", avatarUrl: r.actorAvatar }
+					: null,
+			commentId: r.n.commentId,
+			createdAt: r.n.createdAt,
+			readAt: r.n.readAt,
+		};
+	});
+	const last = page[page.length - 1];
+	return {
+		items,
+		unread: await countUnreadIn(ctx.db, me.id, ws.id, readable),
+		nextCursor: rows.length > q.limit && last ? toBase64Url(last.n.id) : null,
+	};
+}
+
+export async function unreadCount(
+	ctx: Ctx,
+	actor: Actor,
+	workspace: string,
+): Promise<number> {
+	const { ws, me } = await loadScope(ctx, actor, workspace, ctx.db);
+	return unreadOf(ctx, ctx.db, me.id, ws.id);
+}
+
+/** Marks as read; only the caller's own (other ids are ignored). Returns the new unread count. */
+export async function markNotifications(
+	ctx: Ctx,
+	actor: Actor,
+	workspace: string,
+	input: MarkNotificationsInput,
+): Promise<{ unread: number }> {
+	const data = parseInput(MarkNotificationsInput, input);
+	return runTx(ctx, async (tx) => {
+		const { ws, me } = await loadScope(ctx, actor, workspace, tx);
+		await tx
+			.update(notifications)
+			.set({ readAt: ctx.now() })
+			.where(
+				and(
+					eq(notifications.userId, me.id),
+					eq(notifications.workspaceId, ws.id),
+					isNull(notifications.readAt),
+					"ids" in data ? inArray(notifications.id, data.ids) : undefined,
+				),
+			);
+		return { unread: await unreadOf(ctx, tx, me.id, ws.id) };
+	});
+}
+
+/**
+ * Deletes READ notifications created more than `olderThanMs` ago (age by
+ * `createdAt`); unread ones are never purged. Returns how many went.
+ */
+export async function purgeNotifications(
+	ctx: Ctx,
+	olderThanMs: number,
+): Promise<number> {
+	if (!Number.isFinite(olderThanMs) || olderThanMs < 0)
+		throw new PulsoError("validation", "La antigüedad no es válida");
+	const cutoff = ctx.now() - olderThanMs;
+	return runTx(ctx, async (tx) => {
+		const gone = await tx
+			.delete(notifications)
+			.where(
+				and(
+					isNotNull(notifications.readAt),
+					lt(notifications.createdAt, cutoff),
+				),
+			)
+			.returning({ id: notifications.id });
+		return gone.length;
+	});
+}

@@ -35,6 +35,7 @@ import {
 	recordEvents,
 	statusEvent,
 } from "./events";
+import { notifyAssigned, notifyStatusChange } from "./notifications";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import { announce, announceTaskIds, taskEvent } from "./realtime";
 import { completedAtFor } from "./statuses";
@@ -221,6 +222,7 @@ export async function createTask(
 				.insert(taskLabels)
 				.values(labelIds.map((labelId) => ({ taskId: row.id, labelId })));
 		await recordEvents(ctx, tx, actor, row.id, [{ kind: "created", data: {} }]);
+		await notifyAssigned(ctx, tx, actor, row, project, assigneeIds);
 		announce(tx, taskEvent("created", row, project, actor, ctx));
 		await announceTaskIds(tx, ctx, actor, [row.parentId], "updated");
 		return toTaskDetail(ctx, actor, tx, row as TaskRow, project);
@@ -326,6 +328,7 @@ export async function updateTask(
 		const changes: Partial<typeof tasks.$inferInsert> = {};
 		const events: EventInput[] = [];
 		let descriptionEdit: { from: string; to: string } | null = null;
+		let enteredCategory: string | null = null;
 
 		if (data.title !== undefined && data.title !== task.title) {
 			changes.title = data.title;
@@ -347,6 +350,7 @@ export async function updateTask(
 			const next = list.find((s) => s.id === data.statusId);
 			if (!next) throw invalidStatus(list);
 			changes.statusId = next.id;
+			enteredCategory = next.category;
 			changes.completedAt = completedAtFor(
 				next.category as StatusCategory,
 				task.completedAt,
@@ -517,6 +521,17 @@ export async function updateTask(
 					createdAt: now,
 				})),
 			);
+		await notifyAssigned(ctx, tx, actor, task, project, addedUsers);
+		if (enteredCategory !== null)
+			await notifyStatusChange(
+				ctx,
+				tx,
+				actor,
+				updated,
+				project,
+				enteredCategory,
+				addedUsers,
+			);
 		if (removedLabels.length > 0)
 			await tx
 				.delete(taskLabels)
@@ -659,6 +674,8 @@ export async function moveTask(
 					target,
 				),
 			]);
+		if (statusChanged)
+			await notifyStatusChange(ctx, tx, actor, task, project, target.category);
 		announce(tx, taskEvent("moved", task, project, actor, ctx));
 		return summary({ ...task, ...changes } as TaskRow);
 	});
