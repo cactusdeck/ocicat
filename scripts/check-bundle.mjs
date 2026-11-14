@@ -1,11 +1,26 @@
-// Fails when the JavaScript the web app loads at startup exceeds 250 KB gzip.
+// Fails when the JavaScript the web app loads at startup exceeds 250 KB gzip, or contains code
+// that must only load with its own screen (see LAZY_ONLY). Usage: check-bundle.mjs [dist-dir]
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const LIMIT = 256_000;
-const dist = join(dirname(fileURLToPath(import.meta.url)), "../apps/web/dist");
+const dist =
+	process.argv[2] ??
+	join(dirname(fileURLToPath(import.meta.url)), "../apps/web/dist");
+
+/**
+ * Libraries that belong to one lazy chunk. A minifier drops package names, so each is told by
+ * strings its code keeps. If any of them shows up in a chunk `index.html` loads at startup, the
+ * library has leaked into the initial JavaScript.
+ */
+const LAZY_ONLY = [
+	{
+		name: "@dnd-kit (drag and drop belongs to the board chunk)",
+		markers: ["@dnd-kit", "DndDescribedBy", "DndLiveRegion"],
+	},
+];
 
 let html;
 try {
@@ -51,6 +66,18 @@ console.log(`Initial CSS (gzip, informational): ${kb(cssTotal)}`);
 
 if (js.size === 0) {
 	console.error("No scripts found in index.html; the check cannot run.");
+	process.exit(1);
+}
+const leaks = [];
+for (const src of js) {
+	const code = readFileSync(join(dist, src.replace(/^\//, "")), "utf8");
+	for (const lib of LAZY_ONLY)
+		if (lib.markers.some((m) => code.includes(m)))
+			leaks.push(`${lib.name} is in ${src}`);
+}
+if (leaks.length > 0) {
+	for (const leak of leaks)
+		console.error(`Initial JavaScript must not contain: ${leak}`);
 	process.exit(1);
 }
 if (total > LIMIT) {

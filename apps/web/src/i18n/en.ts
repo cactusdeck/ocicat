@@ -359,6 +359,19 @@ const en: Record<keyof typeof es, string> = {
 	"board.move.end": "{status} · At the bottom",
 	"board.moveFailed": "Could not move {ref}; we put it back where it was",
 	"board.movedHidden": "{ref} was moved to {status}, which this filter hides",
+	"board.dnd.role": "draggable card",
+	"board.dnd.instructions":
+		"To move the card press Space, choose the place with the arrow keys, drop with Space or cancel with Escape.",
+	"board.dnd.pickedUp":
+		"You picked up {ref}. It is in {status}, position {position} of {total}.",
+	"board.dnd.pickedUpStatus": "You picked up {ref}. It is in {status}.",
+	"board.dnd.over": "{ref} is over {status}, position {position} of {total}.",
+	"board.dnd.overStatus": "{ref} is over {status}.",
+	"board.dnd.dropped":
+		"You dropped {ref} in {status}, position {position} of {total}.",
+	"board.dnd.droppedStatus": "You dropped {ref} in {status}.",
+	"board.dnd.cancelled": "You canceled the move: {ref} is still in {status}.",
+	"board.dnd.outside": "{ref} is not over any column.",
 	"tasks.new": "New task",
 	"tasks.loadError": "We could not load the tasks",
 	"tasks.loadMore": "Load more",

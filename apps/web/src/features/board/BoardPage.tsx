@@ -22,6 +22,7 @@ import { ViewOptions } from "../views/ViewOptions";
 import { useViewState } from "../views/viewState";
 import styles from "./Board.module.css";
 import { BoardColumn } from "./BoardColumn";
+import { BoardDnd } from "./BoardDnd";
 import { useBoardMove } from "./moveCache";
 
 /** What the board shows when the address says nothing: every task, in the project's own order. */
@@ -91,20 +92,27 @@ function Board({
 	} else {
 		const byStatus = new Map(counts.data.groups.map((g) => [g.key, g.count]));
 		body = (
-			<section className={styles.board} aria-label={t("board.label")}>
-				{scope.statuses.map((status) => (
-					<BoardColumn
-						key={status.id}
-						scope={scope}
-						config={config}
-						status={status}
-						count={byStatus.get(status.id) ?? 0}
-						filtered={filtered}
-						lookups={lookups}
-						mover={mover}
-					/>
-				))}
-			</section>
+			<BoardDnd
+				mover={mover}
+				statuses={scope.statuses}
+				sort={config.sort}
+				lookups={lookups}
+			>
+				<section className={styles.board} aria-label={t("board.label")}>
+					{scope.statuses.map((status) => (
+						<BoardColumn
+							key={status.id}
+							scope={scope}
+							config={config}
+							status={status}
+							count={byStatus.get(status.id) ?? 0}
+							filtered={filtered}
+							lookups={lookups}
+							mover={mover}
+						/>
+					))}
+				</section>
+			</BoardDnd>
 		);
 	}
 	return (

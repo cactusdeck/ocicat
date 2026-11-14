@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
+
+/** A dist folder whose index.html loads `entry` and preloads the other initial chunks. */
+function makeDist(chunks) {
+	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
+	mkdirSync(join(dir, "assets"));
+	const [entry, ...preloaded] = Object.keys(chunks);
+	for (const [name, code] of Object.entries(chunks))
+		writeFileSync(join(dir, "assets", name), code);
+	writeFileSync(
+		join(dir, "index.html"),
+		`<!doctype html><script type="module" src="/assets/${entry}"></script>${preloaded
+			.map((n) => `<link rel="modulepreload" href="/assets/${n}">`)
+			.join("")}`,
+	);
+	// A lazy chunk that index.html does not mention.
+	writeFileSync(
+		join(dir, "assets", "BoardPage.js"),
+		'const x = "DndLiveRegion";',
+	);
+	return dir;
+}
+
+const run = (dir) => spawnSync("node", [script, dir], { encoding: "utf8" });
+
+test("passes when the initial chunks are small and free of the lazy-only libraries", () => {
+	const dir = makeDist({ "index.js": "console.log(1)", "ui.js": "export {}" });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 0, r.stderr);
+		assert.match(r.stdout, /total/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails and names the chunk when drag and drop is in the entry chunk", () => {
+	const dir = makeDist({ "index.js": 'const a = "DndDescribedBy-";' });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /@dnd-kit/);
+		assert.match(r.stderr, /\/assets\/index\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when a preloaded chunk carries it, even without the live-region marker", () => {
+	const dir = makeDist({
+		"index.js": "console.log(1)",
+		"vendor.js": 'import "@dnd-kit/core";',
+	});
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /\/assets\/vendor\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

@@ -1,5 +1,5 @@
 import type { StatusDTO, ViewConfig } from "@cactusdeck/pulso-shared";
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button, colorVars } from "../../ui";
@@ -9,9 +9,9 @@ import { ErrorState } from "../common/states";
 import type { TaskLookups } from "../tasks/TaskRow";
 import type { Scope } from "../views/TaskScope";
 import styles from "./Board.module.css";
+import { ColumnCards, DraggableCard, DropGap, useColumnDnd } from "./BoardDnd";
 import { moveControl } from "./MoveMenu";
 import type { BoardMover } from "./moveCache";
-import { TaskCard } from "./TaskCard";
 
 /** Closer than this to the end of the column counts as "at the end": the next page comes before it is reached. */
 const LOOK_AHEAD = "200px";
@@ -50,6 +50,7 @@ export function BoardColumn({
 	);
 	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
 	const loadedPages = pages.data?.pages.length ?? 0;
+	const dnd = useColumnDnd({ status, tasks, open, setOpen });
 	const moreRef = useRef<HTMLButtonElement>(null);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
 	// The next page is asked for as the end of the column comes near; the button is there for
@@ -78,6 +79,8 @@ export function BoardColumn({
 	);
 	return (
 		<section
+			ref={dnd.ref}
+			{...dnd.props}
 			id={`column-${status.id}`}
 			className={styles.column}
 			style={colorVars(status.color)}
@@ -118,19 +121,29 @@ export function BoardColumn({
 					) : tasks.length === 0 ? (
 						<p className={styles.columnEmpty}>{t("tasks.sectionEmpty")}</p>
 					) : (
-						<ul
-							className={styles.cards}
-							aria-label={t("tasks.group.list", { group: status.name })}
-						>
-							{tasks.map((task) => (
-								<TaskCard
-									key={task.id}
-									task={task}
-									lookups={lookups}
-									move={moveControl(mover, scope.statuses, config.sort, task)}
-								/>
-							))}
-						</ul>
+						<ColumnCards tasks={tasks}>
+							<ul
+								className={styles.cards}
+								aria-label={t("tasks.group.list", { group: status.name })}
+							>
+								<DropGap statusId={status.id} afterTaskId={null} />
+								{tasks.map((task) => (
+									<Fragment key={task.id}>
+										<DraggableCard
+											task={task}
+											lookups={lookups}
+											move={moveControl(
+												mover,
+												scope.statuses,
+												config.sort,
+												task,
+											)}
+										/>
+										<DropGap statusId={status.id} afterTaskId={task.id} />
+									</Fragment>
+								))}
+							</ul>
+						</ColumnCards>
 					)}
 					{pages.hasNextPage ? (
 						<div className={styles.more}>

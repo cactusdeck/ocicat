@@ -1,0 +1,659 @@
+import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import {
+	act,
+	fireEvent,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activateLocale } from "../../i18n";
+import {
+	makeMember,
+	makeProject,
+	makeTask,
+	makeUser,
+} from "../../testing/fixtures";
+import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import {
+	boardKeyboardCoordinates,
+	boardSlots,
+	type KeyboardColumn,
+	nextSlot,
+} from "./boardKeyboard";
+import {
+	columnDropId,
+	type DropColumn,
+	dropTarget,
+	isSamePlace,
+} from "./dropTarget";
+
+const ana = makeUser();
+const beto = makeUser({
+	id: "u2",
+	name: "Beto Ruiz",
+	email: "beto@example.com",
+});
+const asGuest = {
+	session: "u2",
+	guestGrants: ["p1"],
+	members: { w1: [makeMember(ana, "admin"), makeMember(beto, "guest")] },
+};
+
+const TODO = "p1-s1";
+const DOING = "p1-s2";
+const CANCELED = "p1-s5";
+const inStatus = (n: number, statusId: string) =>
+	makeTask({ number: n, statusId }) satisfies TaskSummaryDTO;
+const three = () => [inStatus(1, TODO), inStatus(2, TODO), inStatus(3, DOING)];
+
+type Call = { path: string; body: unknown };
+let moved = false;
+const moves = (db: { calls: Call[] }) => {
+	const found = db.calls.filter((c) => /\/tasks\/[^/]+\/move$/.test(c.path));
+	if (found.length > 0) moved = true;
+	return found;
+};
+
+describe("dropTarget", () => {
+	const columns: DropColumn[] = [
+		{ statusId: "a", taskIds: ["t1", "t2", "t3"] },
+		{ statusId: "b", taskIds: [] },
+		{ statusId: "c", taskIds: ["t4"] },
+	];
+
+	it("puts the card at the top of a column when it is dropped on the upper half of the first card", () => {
+		expect(dropTarget(columns, "t1", "top")).toEqual({
+			toStatusId: "a",
+			afterTaskId: null,
+		});
+	});
+
+	it("puts it after a card when dropped on its lower half", () => {
+		expect(dropTarget(columns, "t1", "bottom")).toEqual({
+			toStatusId: "a",
+			afterTaskId: "t1",
+		});
+		expect(dropTarget(columns, "t4", "bottom")).toEqual({
+			toStatusId: "c",
+			afterTaskId: "t4",
+		});
+	});
+
+	it("puts it after the card above when dropped on the upper half of a later card", () => {
+		expect(dropTarget(columns, "t3", "top")).toEqual({
+			toStatusId: "a",
+			afterTaskId: "t2",
+		});
+	});
+
+	it("goes to the top of an empty or folded column", () => {
+		expect(dropTarget(columns, columnDropId("b"), "bottom")).toEqual({
+			toStatusId: "b",
+			afterTaskId: null,
+		});
+	});
+
+	it("leaves the dragged card out of the neighbours", () => {
+		// Dragging t2, dropped on the upper half of t3: right where it is, so after t1.
+		expect(dropTarget(columns, "t3", "top", "t2")).toEqual({
+			toStatusId: "a",
+			afterTaskId: "t1",
+		});
+		// Dropped on the lower half of t1 while dragging t1 over itself: its own place.
+		expect(dropTarget(columns, "t1", "bottom", "t1")).toEqual({
+			toStatusId: "a",
+			afterTaskId: null,
+		});
+	});
+
+	it("knows nothing about an id that is not on the board", () => {
+		expect(dropTarget(columns, "nope", "top")).toBeNull();
+		expect(dropTarget(columns, columnDropId("zzz"), "top")).toBeNull();
+	});
+
+	it("says when a target is the dragged card's own place", () => {
+		expect(
+			isSamePlace(columns, "t2", { toStatusId: "a", afterTaskId: "t1" }),
+		).toBe(true);
+		expect(
+			isSamePlace(columns, "t1", { toStatusId: "a", afterTaskId: null }),
+		).toBe(true);
+		expect(
+			isSamePlace(columns, "t2", { toStatusId: "a", afterTaskId: "t3" }),
+		).toBe(false);
+		expect(
+			isSamePlace(columns, "t2", { toStatusId: "b", afterTaskId: null }),
+		).toBe(false);
+	});
+});
+
+describe("the keyboard's places", () => {
+	const box = (left: number, top: number, height = 90) => ({
+		left,
+		top,
+		width: 200,
+		height,
+	});
+	const columns: KeyboardColumn[] = [
+		{
+			statusId: "a",
+			box: box(0, 0, 600),
+			cards: [
+				{ id: "t1", box: box(0, 40) },
+				{ id: "t2", box: box(0, 140) },
+				{ id: "t3", box: box(0, 240) },
+			],
+		},
+		{ statusId: "b", box: box(300, 0, 600), cards: [] },
+		{
+			statusId: "c",
+			box: box(600, 0, 600),
+			cards: [{ id: "t4", box: box(600, 40) }],
+		},
+	];
+
+	it("has a place before each other card and one after the last, the card's own place at its centre", () => {
+		const slots = boardSlots(columns, "t2");
+		expect(
+			slots.map((col) =>
+				col.map((s) => `${s.toStatusId}:${s.afterTaskId ?? "top"}`),
+			),
+		).toEqual([["a:top", "a:t1", "a:t3"], ["b:top"], ["c:top", "c:t4"]]);
+		const own = slots[0]?.[1];
+		expect(own).toMatchObject({ x: 100, y: 185 });
+	});
+
+	it("walks down and up a column, one place per key", () => {
+		const slots = boardSlots(columns, "t1");
+		const own = slots[0]?.[0];
+		expect(own).toMatchObject({ afterTaskId: null, y: 85 });
+		const down = nextSlot(
+			slots,
+			{ x: own?.x ?? 0, y: own?.y ?? 0 },
+			"ArrowDown",
+		);
+		expect(down).toMatchObject({ toStatusId: "a", afterTaskId: "t2" });
+		expect(
+			nextSlot(slots, { x: own?.x ?? 0, y: own?.y ?? 0 }, "ArrowUp"),
+		).toBeNull();
+		const last = slots[0]?.[2];
+		expect(
+			nextSlot(slots, { x: last?.x ?? 0, y: last?.y ?? 0 }, "ArrowDown"),
+		).toBeNull();
+	});
+
+	it("goes to the next column on the right at the same place from the top, and back", () => {
+		const slots = boardSlots(columns, "t3");
+		const own = slots[0]?.[2];
+		const here = { x: own?.x ?? 0, y: own?.y ?? 0 };
+		const empty = nextSlot(slots, here, "ArrowRight");
+		expect(empty).toMatchObject({ toStatusId: "b", afterTaskId: null });
+		const further = nextSlot(
+			slots,
+			{ x: empty?.x ?? 0, y: empty?.y ?? 0 },
+			"ArrowRight",
+		);
+		expect(further).toMatchObject({ toStatusId: "c" });
+		expect(
+			nextSlot(slots, { x: empty?.x ?? 0, y: empty?.y ?? 0 }, "ArrowLeft"),
+		).toMatchObject({ toStatusId: "a" });
+		expect(
+			nextSlot(slots, { x: further?.x ?? 0, y: further?.y ?? 0 }, "ArrowRight"),
+		).toBeNull();
+		expect(nextSlot(slots, here, "KeyA")).toBeNull();
+	});
+
+	it("is the coordinate getter dnd-kit calls: a corner that centres the card on the place", () => {
+		const rects = new Map<string, ReturnType<typeof box>>();
+		const containers = [
+			{ id: "column:a", data: { current: { type: "column", statusId: "a" } } },
+			{ id: "column:b", data: { current: { type: "column", statusId: "b" } } },
+			{ id: "t1", data: { current: { type: "card", statusId: "a" } } },
+			{ id: "t2", data: { current: { type: "card", statusId: "a" } } },
+		];
+		rects.set("column:a", box(0, 0, 600));
+		rects.set("column:b", box(300, 0, 600));
+		rects.set("t1", box(0, 40));
+		rects.set("t2", box(0, 140));
+		const result = boardKeyboardCoordinates(
+			new KeyboardEvent("keydown", { code: "ArrowRight" }),
+			{
+				active: { id: "t1" },
+				currentCoordinates: { x: 0, y: 40 },
+				context: {
+					active: { id: "t1" },
+					collisionRect: { left: 0, top: 40, width: 200, height: 90 },
+					droppableRects: rects,
+					droppableContainers: { getEnabled: () => containers },
+				},
+			} as unknown as Parameters<typeof boardKeyboardCoordinates>[1],
+		);
+		// Column b is empty: its place is x = 300 + 100, y = 60; the corner is half a card up and left.
+		expect(result).toEqual({ x: 300, y: 60 - 45 });
+	});
+});
+
+/** jsdom has no layout: columns sit 300 px apart, cards 100 px apart, each 92 px tall. */
+function stubLayout() {
+	const rect = (left: number, top: number, width: number, height: number) =>
+		({
+			left,
+			top,
+			width,
+			height,
+			right: left + width,
+			bottom: top + height,
+			x: left,
+			y: top,
+			toJSON: () => ({}),
+		}) as DOMRect;
+	const indexIn = (el: Element) =>
+		Array.from(el.parentElement?.children ?? []).indexOf(el);
+	const layout = (el: Element): DOMRect => {
+		// The copy that follows the pointer is as big as, and starts where, the card it copies.
+		const copy =
+			el.closest("[data-overlay]") ?? el.querySelector("[data-overlay]");
+		if (copy) {
+			const id = copy.getAttribute("data-task-id");
+			const original = document.querySelector(
+				`li[data-task-id="${id}"]:not([data-overlay])`,
+			);
+			return original ? layout(original) : rect(0, 0, 0, 0);
+		}
+		const section = el.closest("section[id^='column-']");
+		if (!section) return rect(0, 0, 0, 0);
+		const left = indexIn(section) * 300;
+		if (el === section) return rect(left, 0, 288, 800);
+		const card = el.closest("li[data-task-id]");
+		if (card && card === el) {
+			const cards = Array.from(
+				section.querySelectorAll("li[data-task-id]"),
+			).filter((c) => !c.closest("[data-overlay]"));
+			return rect(left + 8, 40 + cards.indexOf(card) * 100, 272, 92);
+		}
+		return rect(left + 8, 40, 272, 700);
+	};
+	return vi
+		.spyOn(Element.prototype, "getBoundingClientRect")
+		.mockImplementation(function (this: Element) {
+			return layout(this);
+		});
+}
+
+const cardOf = async (title: string) =>
+	(await screen.findByText(title)).closest("li") as HTMLElement;
+/** A key press is settled once dnd-kit has measured it; a real person is never faster than this. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+const announced = () =>
+	document.querySelector('[aria-live="assertive"]')?.textContent ?? "";
+
+beforeEach(() => {
+	localStorage.clear();
+	stubLayout();
+});
+afterEach(async () => {
+	vi.restoreAllMocks();
+	// After a move the board looks for the moved card's button for up to 30 frames to give it the
+	// focus (moveCache.refocusMoved), even after the screen is gone: let it finish before the next test.
+	if (moved) await new Promise((resolve) => setTimeout(resolve, 560));
+	moved = false;
+});
+
+describe("dragging with the keyboard", () => {
+	it("lifts with Space, moves with the arrows, drops with Space, and says where it is each time", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		await screen.findByText("Tarea 3");
+		card.focus();
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(announced()).toBe(
+				"Levantaste PUL-2. Está en Por hacer, posición 2 de 2.",
+			),
+		);
+		await user.keyboard("{ArrowRight}");
+		await waitFor(() =>
+			expect(announced()).toBe("PUL-2 está sobre En curso, posición 2 de 2."),
+		);
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				statusId: DOING,
+				afterTaskId: "t3",
+			}),
+		);
+		expect(announced()).toBe("Soltaste PUL-2 en En curso, posición 2 de 2.");
+		expect(
+			within(document.getElementById(`column-${DOING}`) as HTMLElement)
+				.getAllByRole("listitem")
+				.map((c) => within(c).getByRole("link").textContent),
+		).toEqual(["Tarea 3", "Tarea 2"]);
+	});
+
+	it("moves within a column and lands on the place it said", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowUp}");
+		await waitFor(() =>
+			expect(announced()).toBe("PUL-2 está sobre Por hacer, posición 1 de 2."),
+		);
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({ statusId: TODO, afterTaskId: null }),
+		);
+	});
+
+	it("drops on its own place without asking for anything", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowUp}");
+		await waitFor(() => expect(announced()).toMatch(/posición 1 de 2/));
+		await user.keyboard("{ArrowDown}");
+		await waitFor(() => expect(announced()).toMatch(/posición 2 de 2/));
+		await user.keyboard(" ");
+		await waitFor(() => expect(announced()).toMatch(/^Soltaste PUL-2/));
+		expect(moves(db)).toHaveLength(0);
+	});
+
+	it("has no accessibility violations while a card is lifted, with its copy and its gap on screen", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		await screen.findByText("Tarea 3");
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowRight}");
+		await waitFor(() => expect(announced()).toMatch(/En curso/));
+		expect(
+			document.querySelector("[aria-hidden='true'][class*='dropGap']"),
+		).not.toBeNull();
+		expect(document.querySelector("[data-overlay]")).not.toBeNull();
+		await expectNoA11yViolations();
+		await user.keyboard("{Escape}");
+	});
+
+	it("Escape cancels: nothing is sent and the card stays", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowRight}");
+		await settle();
+		await user.keyboard("{Escape}");
+		await waitFor(() =>
+			expect(announced()).toBe(
+				"Cancelaste el movimiento: PUL-2 sigue en Por hacer.",
+			),
+		);
+		expect(moves(db)).toHaveLength(0);
+		expect(
+			within(
+				document.getElementById(`column-${TODO}`) as HTMLElement,
+			).getByText("Tarea 2"),
+		).toBeInTheDocument();
+	});
+
+	it("gives the card a role description in the language of the page, and tells how to use it", async () => {
+		await renderApp("/w/acme/p/PUL/board", { db: { tasks: three() } });
+		const card = await cardOf("Tarea 1");
+		expect(card).toHaveAttribute("aria-roledescription", "tarjeta arrastrable");
+		expect(card).toHaveAttribute("tabindex", "0");
+		const hint = document.getElementById(
+			card.getAttribute("aria-describedby") ?? "none",
+		);
+		expect(hint?.textContent).toMatch(/Espacio/);
+	});
+
+	it("announces in English with the English interface", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		await act(() => activateLocale("en"));
+		card.focus();
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(announced()).toBe(
+				"You picked up PUL-2. It is in Por hacer, position 2 of 2.",
+			),
+		);
+	});
+
+	it("with another order only the status travels, and the same column is never a move", async () => {
+		const { db, user } = await renderApp(
+			"/w/acme/p/PUL/board?sort=priority.asc",
+			{ db: { tasks: three() } },
+		);
+		const card = await cardOf("Tarea 1");
+		await screen.findByText("Tarea 3");
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowDown}");
+		await settle();
+		await user.keyboard(" ");
+		await waitFor(() => expect(announced()).toMatch(/^Soltaste PUL-1/));
+		expect(moves(db)).toHaveLength(0);
+		(await cardOf("Tarea 1")).focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowRight}");
+		await waitFor(() => expect(announced()).toBe("PUL-1 está sobre En curso."));
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				statusId: DOING,
+				afterTaskId: null,
+			}),
+		);
+		expect(moves(db)).toHaveLength(1);
+	});
+
+	it("brings the card back, with the toast, when the server says the neighbour is gone (422)", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 2");
+		await screen.findByText("Tarea 3");
+		db.failures["POST /tasks/t2/move"] = {
+			status: 422,
+			code: "validation",
+			message: "La tarea de referencia no está en esa columna",
+		};
+		db.latency = 100;
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowRight}");
+		await settle();
+		await user.keyboard(" ");
+		expect(
+			await screen.findByText(
+				"No se pudo mover PUL-2; la devolvimos a su sitio",
+			),
+		).toBeInTheDocument();
+		expect(
+			await within(
+				document.getElementById(`column-${TODO}`) as HTMLElement,
+			).findByText("Tarea 2"),
+		).toBeInTheDocument();
+		expect(
+			within(
+				document.getElementById(`column-${DOING}`) as HTMLElement,
+			).queryByText("Tarea 2"),
+		).toBeNull();
+	});
+
+	it("cannot lift a card whose move has not been answered", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		await screen.findByText("Tarea 3");
+		db.latency = 600;
+		await user.click(
+			await screen.findByRole("button", { name: "Mover PUL-1" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "En curso · Al final" }),
+		);
+		const card = await cardOf("Tarea 1");
+		expect(card).toHaveAttribute("aria-disabled", "true");
+		card.focus();
+		await user.keyboard(" ");
+		expect(announced()).not.toMatch(/Levantaste/);
+		await waitFor(() => expect(moves(db)).toHaveLength(1));
+	});
+});
+
+describe("dragging with the mouse", () => {
+	const press = (el: Element, x: number, y: number) =>
+		fireEvent.mouseDown(el, { button: 0, clientX: x, clientY: y });
+	const moveTo = (x: number, y: number) =>
+		fireEvent.mouseMove(document, { clientX: x, clientY: y });
+
+	it("a plain click still opens the task, and a few pixels do not start a drag", async () => {
+		const { path, user } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 1");
+		press(card, 20, 60);
+		moveTo(23, 62);
+		expect(announced()).not.toMatch(/Levantaste/);
+		fireEvent.mouseUp(document, { clientX: 23, clientY: 62 });
+		await user.click(within(card).getByRole("link"));
+		await waitFor(() => expect(path()).toBe("/w/acme/t/PUL-1"));
+	});
+
+	it("starts after 6 px, drops on the lower half of a card in another column, and does not follow the link", async () => {
+		const { db, path } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 1");
+		await screen.findByText("Tarea 3");
+		press(card, 20, 60);
+		moveTo(30, 62);
+		await waitFor(() => expect(announced()).toMatch(/^Levantaste PUL-1/));
+		moveTo(320, 40 + 70);
+		await waitFor(() =>
+			expect(announced()).toBe("PUL-1 está sobre En curso, posición 2 de 2."),
+		);
+		fireEvent.mouseUp(document, { clientX: 320, clientY: 110 });
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				statusId: DOING,
+				afterTaskId: "t3",
+			}),
+		);
+		expect(path()).toBe("/w/acme/p/PUL/board");
+	});
+
+	it("drops on the upper half of the first card to put it on top", async () => {
+		const { db } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 1");
+		await screen.findByText("Tarea 3");
+		press(card, 20, 60);
+		moveTo(40, 62);
+		moveTo(320, 40 + 10);
+		fireEvent.mouseUp(document, { clientX: 320, clientY: 50 });
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				statusId: DOING,
+				afterTaskId: null,
+			}),
+		);
+	});
+
+	it("dropped on a folded column it goes there, on top, and the column opens when held over", async () => {
+		const { db } = await renderApp("/w/acme/p/PUL/board", {
+			db: { tasks: three() },
+		});
+		const card = await cardOf("Tarea 1");
+		await screen.findByText("Tarea 3");
+		press(card, 20, 60);
+		moveTo(40, 62);
+		moveTo(4 * 300 + 20, 200);
+		const column = document.getElementById(`column-${CANCELED}`) as HTMLElement;
+		await waitFor(() =>
+			expect(column).toHaveAttribute("data-drop-target", "true"),
+		);
+		fireEvent.mouseUp(document, { clientX: 1220, clientY: 200 });
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				statusId: CANCELED,
+				afterTaskId: null,
+			}),
+		);
+	});
+
+	it("unfolds a folded column after 600 ms over it", async () => {
+		await renderApp("/w/acme/p/PUL/board", { db: { tasks: three() } });
+		const card = await cardOf("Tarea 1");
+		await screen.findByText("Tarea 3");
+		press(card, 20, 60);
+		moveTo(40, 62);
+		moveTo(4 * 300 + 20, 200);
+		const column = document.getElementById(`column-${CANCELED}`) as HTMLElement;
+		expect(column).toHaveAttribute("data-folded", "true");
+		await new Promise((r) => setTimeout(r, 300));
+		expect(column).toHaveAttribute("data-folded", "true");
+		await waitFor(() => expect(column).not.toHaveAttribute("data-folded"), {
+			timeout: 1500,
+		});
+		fireEvent.keyDown(document, { code: "Escape" });
+	});
+});
+
+describe("dragging with a finger", () => {
+	it("needs a 200 ms press: moving earlier is the page scrolling", async () => {
+		await renderApp("/w/acme/p/PUL/board", { db: { tasks: three() } });
+		const card = await cardOf("Tarea 1");
+		const touch = (x: number, y: number) => ({
+			touches: [{ clientX: x, clientY: y, identifier: 1, target: card }],
+		});
+		fireEvent.touchStart(card, touch(20, 60));
+		fireEvent.touchMove(card, touch(20, 90));
+		await new Promise((r) => setTimeout(r, 300));
+		expect(announced()).not.toMatch(/Levantaste/);
+		fireEvent.touchEnd(card);
+		fireEvent.touchStart(card, touch(20, 60));
+		await waitFor(() => expect(announced()).toMatch(/^Levantaste PUL-1/), {
+			timeout: 1500,
+		});
+		fireEvent.keyDown(document, { code: "Escape" });
+	});
+});
+
+describe("who can drag", () => {
+	it("a guest gets cards nobody can drag", async () => {
+		await renderApp("/w/acme/p/PUL/board", {
+			db: { ...asGuest, tasks: three() },
+		});
+		const card = await cardOf("Tarea 1");
+		expect(document.querySelector("[aria-roledescription]")).toBeNull();
+		expect(card).not.toHaveAttribute("tabindex");
+		fireEvent.mouseDown(card, { button: 0, clientX: 20, clientY: 60 });
+		fireEvent.mouseMove(document, { clientX: 60, clientY: 60 });
+		expect(announced()).toBe("");
+	});
+
+	it("an archived project is read-only too", async () => {
+		await renderApp("/w/acme/p/PUL/board", {
+			db: { projects: [makeProject({ archivedAt: 1 })], tasks: three() },
+		});
+		await cardOf("Tarea 1");
+		expect(document.querySelector("[aria-roledescription]")).toBeNull();
+	});
+});

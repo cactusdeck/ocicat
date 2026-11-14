@@ -188,3 +188,52 @@ button.columnToggle:hover {
 .cardMeta > :last-child:not(:first-child) {
 	margin-left: auto;
 }
+
+/* ---- dragging ---- */
+.card[tabindex] {
+	-webkit-touch-callout: none;
+	cursor: grab;
+}
+.card[tabindex][aria-disabled="true"] {
+	cursor: default;
+}
+.card[tabindex]:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+/* The card that was lifted stays as a ghost where it was; its copy follows the pointer. */
+.card[data-dragging] {
+	opacity: 0.4;
+	border-style: dashed;
+}
+.overlay {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	cursor: grabbing;
+}
+.overlay .card {
+	box-shadow: var(--shadow-lg);
+	border-color: var(--accent);
+	cursor: grabbing;
+}
+/* Where it would land: a gap the size of a small card. */
+.dropGap {
+	min-height: 56px;
+	border: 2px dashed var(--accent);
+	border-radius: var(--radius-2);
+	background: var(--accent-soft);
+}
+.column[data-drop-target] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+	.card,
+	.dropGap,
+	.column,
+	.overlay .card {
+		transition: none;
+		animation: none;
+	}
+}

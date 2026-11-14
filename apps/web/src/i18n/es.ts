@@ -362,6 +362,20 @@ const es = {
 	"board.move.end": "{status} · Al final",
 	"board.moveFailed": "No se pudo mover {ref}; la devolvimos a su sitio",
 	"board.movedHidden": "{ref} se movió a {status}, que este filtro oculta",
+	"board.dnd.role": "tarjeta arrastrable",
+	"board.dnd.instructions":
+		"Para mover la tarjeta pulsa Espacio, elige el sitio con las flechas, suelta con Espacio o cancela con Escape.",
+	"board.dnd.pickedUp":
+		"Levantaste {ref}. Está en {status}, posición {position} de {total}.",
+	"board.dnd.pickedUpStatus": "Levantaste {ref}. Está en {status}.",
+	"board.dnd.over":
+		"{ref} está sobre {status}, posición {position} de {total}.",
+	"board.dnd.overStatus": "{ref} está sobre {status}.",
+	"board.dnd.dropped":
+		"Soltaste {ref} en {status}, posición {position} de {total}.",
+	"board.dnd.droppedStatus": "Soltaste {ref} en {status}.",
+	"board.dnd.cancelled": "Cancelaste el movimiento: {ref} sigue en {status}.",
+	"board.dnd.outside": "{ref} no está sobre ninguna columna.",
 	"tasks.new": "Nueva tarea",
 	"tasks.loadError": "No pudimos cargar las tareas",
 	"tasks.loadMore": "Cargar más",
