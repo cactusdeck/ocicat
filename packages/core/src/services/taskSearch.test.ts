@@ -507,6 +507,34 @@ describe("searchTasks: Review Focus 1 (nothing leaks)", () => {
 		);
 	});
 
+	it("is_not over hidden ids equals is_not over an invented id and never shows hidden tasks", async () => {
+		const w = await secretWorld();
+		const bob = as(w.bob.id);
+		const hiddenTask = await w.ctx.db.query.tasks.findFirst({
+			where: (t, { eq }) => eq(t.projectId, w.sec.project.id),
+		});
+		const cases: [FilterCondition["field"], string][] = [
+			["project", w.sec.project.id],
+			["status", w.secStatus],
+			["assignee", w.ana.id],
+			["label", w.lab.id],
+		];
+		for (const [field, hidden] of cases) {
+			const ask = (v: string) =>
+				w.search(bob, { conditions: [cond(field, [v], "is_not")] });
+			const real = await ask(hidden);
+			expect(real).toEqual(await ask("invented-id"));
+			expect(titles(real)).toEqual(["open one"]);
+			expect(real.items.map((i) => i.id)).not.toContain(hiddenTask?.id);
+			const counted = (v: string) =>
+				w.count(bob, {
+					conditions: [cond(field, [v], "is_not")],
+					groupBy: "project",
+				});
+			expect(await counted(hidden)).toEqual(await counted("invented-id"));
+		}
+	});
+
 	it("asking for a hidden project directly is not_found, as for an invented one", async () => {
 		const w = await secretWorld();
 		const a = await rejection(

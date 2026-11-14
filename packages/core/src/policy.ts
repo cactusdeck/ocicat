@@ -107,6 +107,8 @@ async function hasTeamGrant(db: DbOrTx, projectId: string, userId: string) {
 export interface AccessMemo {
 	readonly workspaceId: string;
 	readonly db: DbOrTx;
+	/** Whose facts these are: a user id, or null for the system actor. */
+	readonly userId: string | null;
 	user(): Promise<{
 		isInstanceAdmin: boolean;
 		disabledAt: number | null;
@@ -135,6 +137,7 @@ export function createAccessMemo(
 	return {
 		workspaceId,
 		db,
+		userId,
 		user: once(async () => (userId ? loadUser(db, userId) : null)),
 		role: once(async () => (userId ? loadRole(db, workspaceId, userId) : null)),
 		visibility: once(async () => {
@@ -176,14 +179,16 @@ export function createAccessMemo(
 	};
 }
 
-/** The memo only counts for the same transaction/db and the workspace it was made for. */
+/** The memo only counts for the same actor, transaction/db and workspace it was made for. */
 const usableMemo = (
 	memo: AccessMemo | undefined,
+	actor: Actor,
 	db: DbOrTx,
 	resource: Resource,
 ): AccessMemo | undefined =>
 	memo &&
 	memo.db === db &&
+	memo.userId === (actor.kind === "user" ? actor.userId : null) &&
 	resource.type !== "instance" &&
 	resource.workspaceId === memo.workspaceId
 		? memo
@@ -279,7 +284,7 @@ export async function can(
 	db: DbOrTx = ctx.db,
 	memo?: AccessMemo,
 ): Promise<boolean> {
-	const m = usableMemo(memo, db, resource);
+	const m = usableMemo(memo, actor, db, resource);
 	if (actor.kind === "user") {
 		const user = m ? await m.user() : await loadUser(db, actor.userId);
 		if (!user || user.disabledAt !== null) return false;
@@ -307,7 +312,7 @@ export async function assertCan(
 	memo?: AccessMemo,
 ): Promise<void> {
 	if (!actor) throw unauthenticated();
-	const m = usableMemo(memo, db, resource);
+	const m = usableMemo(memo, actor, db, resource);
 	if (actor.kind === "user") {
 		const user = m ? await m.user() : await loadUser(db, actor.userId);
 		if (!user || user.disabledAt !== null) throw unauthenticated();
