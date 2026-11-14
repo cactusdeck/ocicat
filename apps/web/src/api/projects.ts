@@ -13,7 +13,6 @@ import type {
 import {
 	type QueryClient,
 	useMutation,
-	useQueries,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
@@ -92,46 +91,6 @@ export function useProjectPeople(id: string | undefined) {
 			checked(await get<PersonDTO[]>(`/projects/${id}/people`, signal), (s) =>
 				s.PersonDTO.array(),
 			),
-	});
-}
-
-const mergePeople = (
-	results: {
-		data: PersonDTO[] | undefined;
-		isPending: boolean;
-		isError: boolean;
-	}[],
-) => {
-	const byId = new Map<string, PersonDTO>();
-	for (const result of results)
-		for (const person of result.data ?? []) {
-			const known = byId.get(person.id);
-			// Somebody who can read one of the projects counts as having access.
-			if (!known || (person.hasAccess && !known.hasAccess))
-				byId.set(person.id, person);
-		}
-	return {
-		data: [...byId.values()],
-		isPending: results.some((r) => r.isPending),
-		isError: results.some((r) => r.isError),
-	};
-};
-
-/**
- * The people of several projects at once, each person once: what a guest has instead of the member
- * list (which they cannot read) when a view spans the projects they can see.
- */
-export function useProjectsPeople(ids: readonly string[], enabled = true) {
-	return useQueries({
-		queries: ids.map((id) => ({
-			queryKey: projectKeys.people(id),
-			enabled,
-			queryFn: async ({ signal }: { signal: AbortSignal }) =>
-				checked(await get<PersonDTO[]>(`/projects/${id}/people`, signal), (s) =>
-					s.PersonDTO.array(),
-				),
-		})),
-		combine: mergePeople,
 	});
 }
 

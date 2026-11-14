@@ -11,10 +11,10 @@ import { PeekProvider } from "../tasks/PeekProvider";
 import { TaskList } from "../tasks/TaskList";
 import styles from "../tasks/Tasks.module.css";
 import { FilterBar } from "../views/FilterBar";
-import { useWorkspaceScope } from "../views/TaskScope";
 import { ViewOptions } from "../views/ViewOptions";
 import { ViewPicker } from "../views/ViewPicker";
 import { useViewState } from "../views/viewState";
+import { useWorkspaceScope } from "./useWorkspaceScope";
 
 /**
  * A page of tasks across projects: the list (never a board: statuses are each project's own), the
@@ -93,10 +93,15 @@ function Body({
 					onClear={view.clear}
 					emptyState={
 						// Only the page's own view says "nothing here"; a narrowed one says "no matches".
+						// "Mis tareas" with its filters cleared is an unfiltered view: the generic text.
 						view.isDefault || !filtered ? (
 							<EmptyState
-								title={t(`workspaceTasks.${kind}.empty.title`)}
-								description={t(`workspaceTasks.${kind}.empty.description`)}
+								title={t(
+									`workspaceTasks.${view.isDefault ? kind : "all"}.empty.title`,
+								)}
+								description={t(
+									`workspaceTasks.${view.isDefault ? kind : "all"}.empty.description`,
+								)}
 							/>
 						) : undefined
 					}

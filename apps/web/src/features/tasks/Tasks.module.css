@@ -58,6 +58,14 @@
 .sectionToggle[aria-expanded="false"] svg {
 	transform: rotate(-90deg);
 }
+.groupIcon {
+	display: inline-flex;
+	flex: none;
+}
+.sectionToggle .groupIcon svg {
+	color: var(--c);
+	transform: none;
+}
 .dot {
 	flex: none;
 	width: 10px;

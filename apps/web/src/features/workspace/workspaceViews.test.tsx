@@ -408,6 +408,145 @@ describe("Todas las tareas", () => {
 	});
 });
 
+describe("round 1", () => {
+	it("a project group shows the project's icon next to its colour", async () => {
+		await renderApp("/w/acme/tasks", { db: withPeople });
+		const section = (await group("Pulso 4")) as HTMLElement;
+		const toggle = within(section).getByRole("button", { name: "Pulso 4" });
+		// The chevron and the project's icon.
+		expect(toggle.querySelectorAll("svg")).toHaveLength(2);
+	});
+
+	it("an unfiltered 'Mis tareas' (f= cleared) in an empty workspace uses the generic empty state", async () => {
+		await renderApp("/w/acme/my?f=", { db: { ...withPeople, tasks: [] } });
+		expect(await screen.findByText("Aún no hay tareas")).toBeInTheDocument();
+		expect(screen.queryByText("No tienes tareas asignadas")).toBeNull();
+	});
+
+	it("names a former member who is still assigned, for members and admins", async () => {
+		const dora = makeUser({
+			id: "u9",
+			name: "Dora Gil",
+			email: "d@example.com",
+		});
+		await renderApp("/w/acme/tasks?group=assignee", {
+			db: {
+				...withPeople,
+				users: [ana, beto, carla, dora],
+				tasks: [...TASKS, makeTask({ number: 9, assigneeIds: ["u9"] })],
+			},
+		});
+		expect(await group("Dora Gil 1")).toBeInTheDocument();
+		expect(screen.queryByText("Alguien del equipo")).toBeNull();
+	});
+
+	it("a saved workspace view stored with layout board opens as a list", async () => {
+		const { db, path } = await renderApp("/w/acme/tasks?view=v1", {
+			db: {
+				...withPeople,
+				views: [
+					{
+						id: "v1",
+						workspaceId: "w1",
+						projectId: null,
+						ownerId: "u1",
+						name: "Mi tablero",
+						shared: false,
+						config: {
+							layout: "board",
+							filter: { conditions: [] },
+							sort: { field: "rank", dir: "asc" },
+							groupBy: "project",
+						},
+						createdAt: 1,
+						updatedAt: 1,
+					},
+				],
+			},
+		});
+		await screen.findByRole("button", { name: "Mi tablero" });
+		expect(await group("Pulso 4")).toBeInTheDocument();
+		// Applied once the views arrive: manual order from the view, still a list.
+		await waitFor(() => expect(path()).toContain("sort="));
+		await waitFor(() =>
+			expect(screen.queryByText("Cambios sin guardar")).toBeNull(),
+		);
+		expect(screen.queryByRole("link", { name: "Tablero" })).toBeNull();
+		expect(db.views).toHaveLength(1);
+	});
+
+	it("the share action of a workspace view reads 'Compartir con todo el espacio'", async () => {
+		const { user } = await renderApp("/w/acme/tasks?view=v1", {
+			db: {
+				...withPeople,
+				views: [
+					{
+						id: "v1",
+						workspaceId: "w1",
+						projectId: null,
+						ownerId: "u1",
+						name: "Mía",
+						shared: false,
+						config: {
+							layout: "list",
+							filter: { conditions: [] },
+							sort: { field: "updatedAt", dir: "desc" },
+							groupBy: "project",
+						},
+						createdAt: 1,
+						updatedAt: 1,
+					},
+				],
+			},
+		});
+		await user.click(await screen.findByRole("button", { name: "Mía" }));
+		const menu = await screen.findByRole("menu");
+		expect(
+			within(menu).getByRole("menuitem", {
+				name: "Compartir con todo el espacio",
+			}),
+		).toBeInTheDocument();
+	});
+
+	it("a guest's project filter offers only the projects they can read", async () => {
+		const { user } = await renderApp("/w/acme/tasks", { db: asCarla });
+		await screen.findByText("Mostrando 4 de 4");
+		await user.click(
+			await screen.findByRole("button", { name: "Añadir filtro" }),
+		);
+		await user.click(
+			within(await screen.findByRole("menu")).getByRole("menuitem", {
+				name: "Proyecto",
+			}),
+		);
+		const picker = await screen.findByRole("dialog", {
+			name: "Filtro: proyecto",
+		});
+		expect(
+			within(picker).getByRole("checkbox", { name: "Pulso" }),
+		).toBeInTheDocument();
+		expect(
+			within(picker).queryByRole("checkbox", { name: "Operaciones" }),
+		).toBeNull();
+	});
+
+	it("closing the side panel with Escape gives the focus back to the row's link", async () => {
+		const { user } = await renderApp("/w/acme/my", { db: withPeople });
+		const link = await screen.findByRole("link", {
+			name: "Preparar el lanzamiento",
+		});
+		await user.click(link);
+		await screen.findByRole("dialog");
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		await waitFor(() =>
+			expect(
+				screen.getByRole("link", { name: "Preparar el lanzamiento" }),
+			).toHaveFocus(),
+		);
+	});
+});
+
 describe("navigation", () => {
 	it("lists 'Mis tareas' and 'Todas las tareas' above 'Proyectos', and they lead to the pages", async () => {
 		const { user, path } = await renderApp("/w/acme", { db: withPeople });

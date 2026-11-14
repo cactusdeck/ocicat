@@ -2,6 +2,7 @@ import {
 	type ColorName,
 	type GroupField,
 	PRIORITIES,
+	type ProjectIcon,
 	STATUS_CATEGORIES,
 	type TaskCountsDTO,
 } from "@cactusdeck/pulso-shared";
@@ -19,6 +20,8 @@ export interface GroupInfo {
 	label: string;
 	count: number;
 	color?: ColorName;
+	/** A project group wears the project's icon. */
+	icon?: ProjectIcon;
 	/** Where the group leads to, if anywhere (a project group opens the project). */
 	to?: string;
 	/** Done and canceled start folded: nobody scans the long tail. */
@@ -124,6 +127,7 @@ export function buildGroups(
 						...(project
 							? {
 									color: project.color,
+									icon: project.icon,
 									to: `/w/${scope.workspace.slug}/p/${project.key}`,
 								}
 							: {}),

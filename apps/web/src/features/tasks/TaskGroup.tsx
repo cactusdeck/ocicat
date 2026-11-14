@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button, colorVars } from "../../ui";
-import { ChevronDownIcon } from "../../ui/icons";
+import { ChevronDownIcon, PROJECT_ICON_COMPONENTS } from "../../ui/icons";
 import { moveControl } from "../board/MoveMenu";
 import type { BoardMover } from "../board/moveCache";
 import { Skeleton } from "../common/Skeleton";
@@ -85,7 +85,14 @@ export function TaskGroup({
 							}}
 						>
 							<ChevronDownIcon size={14} />
-							{group.color ? (
+							{group.icon ? (
+								<span className={styles.groupIcon} aria-hidden="true">
+									{(() => {
+										const Glyph = PROJECT_ICON_COMPONENTS[group.icon];
+										return <Glyph size={14} />;
+									})()}
+								</span>
+							) : group.color ? (
 								<span className={styles.dot} aria-hidden="true" />
 							) : null}
 							<span className={styles.sectionName}>{group.label}</span>{" "}
