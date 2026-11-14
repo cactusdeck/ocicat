@@ -25,21 +25,35 @@ export function toWire(text: string, mentions: MentionMap): string {
 }
 
 /**
- * The label each person gets in the box: "@Name", and when a name repeats among `people`,
- * "@Name (2)", "@Name (3)" in order of id (the first keeps the plain one), so a label is never shared.
+ * The label each person gets in the box. Labels are unique across everyone: real names claim their
+ * plain "@Name" first (in order of id); whoever is left gets "@Name (2)", "@Name (3)"... skipping any
+ * label already taken. `frozen` (id to label) is kept as it is, so a label never changes owner
+ * while it is in use; only people missing from it receive new free labels.
  */
 export function mentionLabels(
 	people: readonly PersonDTO[],
+	frozen: ReadonlyMap<string, string> = new Map(),
 ): Map<string, string> {
-	const labels = new Map<string, string>();
-	const seen = new Map<string, number>();
-	for (const person of [...people].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-		const n = (seen.get(person.name) ?? 0) + 1;
-		seen.set(person.name, n);
-		labels.set(
-			person.id,
-			n === 1 ? `@${person.name}` : `@${person.name} (${n})`,
-		);
+	const labels = new Map(frozen);
+	const taken = new Set(labels.values());
+	const pending = [...people]
+		.filter((p) => !labels.has(p.id))
+		.sort((a, b) => (a.id < b.id ? -1 : 1));
+	const rest: PersonDTO[] = [];
+	for (const person of pending) {
+		const plain = `@${person.name}`;
+		if (taken.has(plain)) rest.push(person);
+		else {
+			labels.set(person.id, plain);
+			taken.add(plain);
+		}
+	}
+	for (const person of rest) {
+		let n = 2;
+		while (taken.has(`@${person.name} (${n})`)) n++;
+		const label = `@${person.name} (${n})`;
+		labels.set(person.id, label);
+		taken.add(label);
 	}
 	return labels;
 }
@@ -53,8 +67,8 @@ const WORD = /[\p{L}\p{N}_]/u;
 export function fromWire(
 	body: string,
 	people: readonly PersonDTO[],
+	labels: ReadonlyMap<string, string> = mentionLabels(people),
 ): { text: string; mentions: MentionMap } {
-	const labels = mentionLabels(people);
 	const mentions: MentionMap = new Map();
 	const text = body.replace(
 		WIRE_MENTION,

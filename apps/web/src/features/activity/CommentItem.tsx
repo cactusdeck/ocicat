@@ -5,7 +5,7 @@ import { Avatar, Button } from "../../ui";
 import { MarkdownView } from "../tasks/MarkdownView";
 import styles from "./Activity.module.css";
 import { CommentComposer } from "./CommentComposer";
-import { fromWire } from "./mentionInput";
+import { fromWire, mentionLabels } from "./mentionInput";
 import { Reactions } from "./Reactions";
 import { formatAbsolute, formatRelative } from "./time";
 
@@ -53,10 +53,17 @@ export function CommentItem({
 			? t("activity.system")
 			: (author?.name ?? t("activity.deleted"));
 	const when = formatRelative(comment.createdAt, now, locale);
-	const draft = useMemo(
-		() => (editing ? fromWire(comment.body, people) : null),
-		[editing, comment.body, people],
-	);
+	// The labels are fixed when the editor opens and kept until it closes.
+	const labelsAtOpen = useRef<Map<string, string> | null>(null);
+	const draft = useMemo(() => {
+		if (!editing) {
+			labelsAtOpen.current = null;
+			return null;
+		}
+		const labels = labelsAtOpen.current ?? mentionLabels(people);
+		labelsAtOpen.current = labels;
+		return { ...fromWire(comment.body, people, labels), labels };
+	}, [editing, comment.body, people]);
 
 	// Closing the editor removes the focused control: the Edit button, back in place, takes the focus.
 	const wasEditing = useRef(false);
@@ -126,6 +133,7 @@ export function CommentItem({
 						submitLabel={t("activity.comment.save")}
 						initialText={draft.text}
 						initialMentions={draft.mentions}
+						initialLabels={draft.labels}
 						autoFocus
 						onCancel={() => setEditing(false)}
 						onSubmit={async (body) => {

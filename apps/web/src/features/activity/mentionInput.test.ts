@@ -135,3 +135,48 @@ describe("edge mentions", () => {
 		}
 	});
 });
+
+describe("labels are unique whatever the names", () => {
+	const lists: [string, string[]][] = [
+		[
+			"a real name that looks generated",
+			["Ana Pérez", "Ana Pérez (2)", "Ana Pérez"],
+		],
+		["several with generated-looking names", ["A", "A (2)", "A (2)", "A (3)"]],
+		["all the same", ["Ana", "Ana", "Ana", "Ana"]],
+		["no repeats", ["Ana", "Beto"]],
+	];
+	for (const [what, names] of lists) {
+		it(`${what}: pairwise distinct and a stored body round-trips`, () => {
+			const people = names.map((name, i) => person(`u${i + 1}`, name));
+			const labels = mentionLabels(people);
+			expect(new Set(labels.values()).size).toBe(people.length);
+			const wire = people.map((p) => `<@${p.id}>`).join(" y ");
+			const { text, mentions } = fromWire(wire, people);
+			expect(toWire(text, mentions)).toBe(wire);
+			// Any order of the list gives the same labels.
+			expect(mentionLabels([...people].reverse())).toEqual(labels);
+		});
+	}
+
+	it("keeps a plain real name for its owner and skips taken labels", () => {
+		const labels = mentionLabels([
+			person("u1", "Ana Pérez"),
+			person("u2", "Ana Pérez (2)"),
+			person("u3", "Ana Pérez"),
+		]);
+		expect(labels.get("u2")).toBe("@Ana Pérez (2)");
+		expect(labels.get("u3")).toBe("@Ana Pérez (3)");
+	});
+
+	it("never moves an existing label when the list changes", () => {
+		const before = mentionLabels([person("u2", "Ana"), person("u3", "Ana")]);
+		const after = mentionLabels(
+			[person("u1", "Ana"), person("u2", "Ana"), person("u3", "Ana")],
+			before,
+		);
+		expect(after.get("u2")).toBe("@Ana");
+		expect(after.get("u3")).toBe("@Ana (2)");
+		expect(after.get("u1")).toBe("@Ana (3)");
+	});
+});

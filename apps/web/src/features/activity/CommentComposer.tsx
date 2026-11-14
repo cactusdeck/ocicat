@@ -34,6 +34,7 @@ export function CommentComposer({
 	submitLabel,
 	initialText = "",
 	initialMentions,
+	initialLabels,
 	clearOnSuccess = false,
 	autoFocus = false,
 	onSubmit,
@@ -44,6 +45,8 @@ export function CommentComposer({
 	submitLabel: string;
 	initialText?: string;
 	initialMentions?: MentionMap;
+	/** The labels `initialText` was written with; they stay with their people while the box is open. */
+	initialLabels?: ReadonlyMap<string, string>;
 	/** A new comment starts over once sent; an edit is closed by whoever owns it. */
 	clearOnSuccess?: boolean;
 	autoFocus?: boolean;
@@ -66,7 +69,15 @@ export function CommentComposer({
 	const area = useRef<HTMLTextAreaElement>(null);
 	const nextCaret = useRef<number | null>(null);
 
-	const labels = useMemo(() => mentionLabels(people), [people]);
+	// The table is frozen at open: someone who appears later gets a new free label, nobody's changes.
+	const frozen = useRef<ReadonlyMap<string, string>>(
+		initialLabels ?? new Map(),
+	);
+	const labels = useMemo(() => {
+		const next = mentionLabels(people, frozen.current);
+		frozen.current = next;
+		return next;
+	}, [people]);
 	const labelOf = (person: PersonDTO) =>
 		labels.get(person.id) ?? `@${person.name}`;
 	const query = pending ? null : activeMentionQuery(text, caret);
