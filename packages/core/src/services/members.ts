@@ -21,6 +21,7 @@ import { revokeUserSessions } from "./auth";
 import { toMemberDTO } from "./mappers";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
+import { dropViewsOf } from "./views";
 import { resolveWorkspace, workspaceNotFound } from "./workspaces";
 
 const lastAdmin = () =>
@@ -104,9 +105,11 @@ async function dropTeamRows(db: DbOrTx, workspaceId: string, userId: string) {
 /**
  * Deletes the membership, the person's team rows and their direct project
  * grants in this workspace (a returning guest must not inherit old grants).
+ * Their personal saved views go; the shared ones stay with no owner.
  */
 async function dropMember(db: DbOrTx, workspaceId: string, userId: string) {
 	await dropTeamRows(db, workspaceId, userId);
+	await dropViewsOf(db, workspaceId, userId);
 	await db
 		.delete(projectMembers)
 		.where(

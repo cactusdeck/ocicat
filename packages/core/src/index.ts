@@ -28,4 +28,5 @@ export * from "./services/taskSearch";
 export * from "./services/tasks";
 export * from "./services/teams";
 export * from "./services/users";
+export * from "./services/views";
 export * from "./services/workspaces";

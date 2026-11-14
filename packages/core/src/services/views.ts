@@ -1,0 +1,356 @@
+import {
+	type CreateViewInput,
+	CreateViewInput as CreateViewInputSchema,
+	EMPTY_FILTER,
+	PulsoError,
+	type UpdateViewInput,
+	UpdateViewInput as UpdateViewInputSchema,
+	ViewConfig,
+	type ViewDTO,
+} from "@cactusdeck/pulso-shared";
+import { and, count, eq, isNull, or } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import { views } from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
+import { assertCan, can, projectNotFound } from "../policy";
+import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
+import { requireUser } from "./users";
+import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
+
+type ViewRow = typeof views.$inferSelect;
+
+const MAX_PER_SCOPE = 100;
+
+const viewNotFound = () =>
+	new PulsoError("not_found", "No encontramos esa vista");
+
+const userIdOf = (actor: Actor) =>
+	actor.kind === "user" ? actor.userId : null;
+
+/** The config a view falls back to when the stored one no longer parses. */
+function defaultConfig(projectId: string | null): ViewConfig {
+	return {
+		layout: "list",
+		filter: EMPTY_FILTER,
+		sort: { field: "rank", dir: "asc" },
+		groupBy: projectId === null ? "project" : "status",
+	};
+}
+
+function readConfig(row: ViewRow): { config: ViewConfig; broken: boolean } {
+	try {
+		const parsed = ViewConfig.safeParse(JSON.parse(row.config));
+		if (parsed.success) return { config: parsed.data, broken: false };
+	} catch {
+		// Falls through to the default config.
+	}
+	return { config: defaultConfig(row.projectId), broken: true };
+}
+
+function toViewDTO(row: ViewRow, actor: Actor, canManage: boolean): ViewDTO {
+	const mine = row.ownerId !== null && row.ownerId === userIdOf(actor);
+	return {
+		id: row.id,
+		workspaceId: row.workspaceId,
+		projectId: row.projectId,
+		ownerId: row.ownerId,
+		name: row.name,
+		shared: row.shared,
+		...readConfig(row),
+		mine,
+		canEdit: mine || (row.shared && canManage),
+		createdAt: row.createdAt,
+		updatedAt: row.updatedAt,
+	};
+}
+
+/**
+ * Checks that the actor can read the scope (`project.read` of the project, or
+ * `workspace.read`) and that the project belongs to the workspace. Returns
+ * the project, or null for a workspace view. Hidden scopes are `not_found`.
+ */
+async function loadScope(
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx,
+	workspaceId: string,
+	projectId: string | null,
+): Promise<ProjectRow | null> {
+	if (projectId === null) {
+		await assertCan(
+			ctx,
+			actor,
+			"workspace.read",
+			{ type: "workspace", workspaceId },
+			db,
+		);
+		return null;
+	}
+	const project = await loadProjectFor(
+		ctx,
+		actor,
+		projectId,
+		"project.read",
+		db,
+	);
+	if (project.workspaceId !== workspaceId) throw projectNotFound();
+	return project;
+}
+
+const scopeResource = (workspaceId: string, project: ProjectRow | null) =>
+	project
+		? projectResource(project)
+		: ({ type: "workspace", workspaceId } as const);
+
+/** Sharing: `project.write` on a project, `project.create` on the workspace (never a guest). */
+const canShare = (
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx,
+	workspaceId: string,
+	project: ProjectRow | null,
+) =>
+	can(
+		ctx,
+		actor,
+		project ? "project.write" : "project.create",
+		scopeResource(workspaceId, project),
+		db,
+	);
+
+/** Editing or deleting somebody else's shared view. */
+const canManageShared = (
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx,
+	workspaceId: string,
+	project: ProjectRow | null,
+) =>
+	can(
+		ctx,
+		actor,
+		project ? "project.manage" : "workspace.manage",
+		scopeResource(workspaceId, project),
+		db,
+	);
+
+const forbidden = () =>
+	new PulsoError("forbidden", "No tienes permiso para hacer esto");
+
+const archived = () => new PulsoError("conflict", "El proyecto está archivado");
+
+const inScope = (workspaceId: string, projectId: string | null) =>
+	and(
+		eq(views.workspaceId, workspaceId),
+		projectId === null
+			? isNull(views.projectId)
+			: eq(views.projectId, projectId),
+	);
+
+async function assertRoomForShared(
+	db: DbOrTx,
+	workspaceId: string,
+	projectId: string | null,
+) {
+	const [row] = await db
+		.select({ n: count() })
+		.from(views)
+		.where(and(inScope(workspaceId, projectId), eq(views.shared, true)));
+	if ((row?.n ?? 0) >= MAX_PER_SCOPE)
+		throw new PulsoError(
+			"conflict",
+			`Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas compartidas en este ámbito`,
+		);
+}
+
+async function assertRoomForPersonal(
+	db: DbOrTx,
+	workspaceId: string,
+	projectId: string | null,
+	ownerId: string,
+) {
+	const [row] = await db
+		.select({ n: count() })
+		.from(views)
+		.where(
+			and(
+				inScope(workspaceId, projectId),
+				eq(views.shared, false),
+				eq(views.ownerId, ownerId),
+			),
+		);
+	if ((row?.n ?? 0) >= MAX_PER_SCOPE)
+		throw new PulsoError(
+			"conflict",
+			`Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas personales en este ámbito`,
+		);
+}
+
+/**
+ * Loads a view the actor may at least see. Hidden scope, unknown id, somebody
+ * else's personal view and a personal view with no owner are all the same
+ * `not_found`.
+ */
+async function loadViewFor(ctx: Ctx, actor: Actor, id: string, db: DbOrTx) {
+	const [row] = await db.select().from(views).where(eq(views.id, id)).limit(1);
+	if (!row) throw viewNotFound();
+	let project: ProjectRow | null;
+	try {
+		project = await loadScope(ctx, actor, db, row.workspaceId, row.projectId);
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found") throw viewNotFound();
+		throw e;
+	}
+	const isOwner = row.ownerId !== null && row.ownerId === userIdOf(actor);
+	if (!row.shared && !isOwner) throw viewNotFound();
+	return { row, project, isOwner };
+}
+
+export async function listViews(
+	ctx: Ctx,
+	actor: Actor,
+	scope: { workspaceId: string; projectId: string | null },
+): Promise<ViewDTO[]> {
+	const ws = await resolveWorkspace(ctx.db, scope.workspaceId);
+	const project = await loadScope(ctx, actor, ctx.db, ws.id, scope.projectId);
+	const userId = userIdOf(actor);
+	const rows = await ctx.db
+		.select()
+		.from(views)
+		.where(
+			and(
+				inScope(ws.id, scope.projectId),
+				userId === null
+					? eq(views.shared, true)
+					: or(eq(views.shared, true), eq(views.ownerId, userId)),
+			),
+		);
+	const manage = await canManageShared(ctx, actor, ctx.db, ws.id, project);
+	return rows
+		.sort(
+			(a, b) =>
+				Number(b.shared) - Number(a.shared) ||
+				a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
+				a.id.localeCompare(b.id),
+		)
+		.map((r) => toViewDTO(r, actor, manage));
+}
+
+export async function createView(
+	ctx: Ctx,
+	actor: Actor,
+	input: CreateViewInput,
+): Promise<ViewDTO> {
+	const data = parseInput(CreateViewInputSchema, input);
+	return runTx(ctx, async (tx) => {
+		const user = await requireUser(tx, actor);
+		const ws = await resolveWorkspace(tx, data.workspaceId);
+		const project = await loadScope(ctx, actor, tx, ws.id, data.projectId);
+		if (data.shared && !(await canShare(ctx, actor, tx, ws.id, project)))
+			throw forbidden();
+		if (project?.archivedAt != null) throw archived();
+		if (data.shared) await assertRoomForShared(tx, ws.id, data.projectId);
+		else await assertRoomForPersonal(tx, ws.id, data.projectId, user.id);
+		const now = ctx.now();
+		const row: ViewRow = {
+			id: ctx.newId(),
+			workspaceId: ws.id,
+			projectId: data.projectId,
+			ownerId: user.id,
+			name: data.name,
+			shared: data.shared,
+			config: JSON.stringify(data.config),
+			createdAt: now,
+			updatedAt: now,
+		};
+		await tx.insert(views).values(row);
+		return toViewDTO(row, actor, true);
+	});
+}
+
+export async function updateView(
+	ctx: Ctx,
+	actor: Actor,
+	id: string,
+	patch: UpdateViewInput,
+): Promise<ViewDTO> {
+	const data = parseInput(UpdateViewInputSchema, patch);
+	return runTx(ctx, async (tx) => {
+		const { row, project, isOwner } = await loadViewFor(ctx, actor, id, tx);
+		const manage = await canManageShared(
+			ctx,
+			actor,
+			tx,
+			row.workspaceId,
+			project,
+		);
+		if (row.shared && !isOwner && !manage) throw forbidden();
+		const sharing = data.shared === true && !row.shared;
+		const unsharing = data.shared === false && row.shared;
+		if (unsharing && !isOwner) throw forbidden();
+		if (sharing && !(await canShare(ctx, actor, tx, row.workspaceId, project)))
+			throw forbidden();
+		if (project?.archivedAt != null) throw archived();
+		if (sharing) await assertRoomForShared(tx, row.workspaceId, row.projectId);
+		if (unsharing && row.ownerId !== null)
+			await assertRoomForPersonal(
+				tx,
+				row.workspaceId,
+				row.projectId,
+				row.ownerId,
+			);
+		const next: ViewRow = {
+			...row,
+			name: data.name ?? row.name,
+			shared: data.shared ?? row.shared,
+			config: data.config ? JSON.stringify(data.config) : row.config,
+			updatedAt: ctx.now(),
+		};
+		await tx
+			.update(views)
+			.set({
+				name: next.name,
+				shared: next.shared,
+				config: next.config,
+				updatedAt: next.updatedAt,
+			})
+			.where(eq(views.id, id));
+		return toViewDTO(next, actor, manage);
+	});
+}
+
+export async function deleteView(
+	ctx: Ctx,
+	actor: Actor,
+	id: string,
+): Promise<void> {
+	await runTx(ctx, async (tx) => {
+		const { row, project, isOwner } = await loadViewFor(ctx, actor, id, tx);
+		if (
+			row.shared &&
+			!isOwner &&
+			!(await canManageShared(ctx, actor, tx, row.workspaceId, project))
+		)
+			throw forbidden();
+		await tx.delete(views).where(eq(views.id, id));
+	});
+}
+
+/**
+ * Cleanup when a person leaves a workspace (call inside the transaction that
+ * removes them): their personal views go, the shared ones stay ownerless.
+ */
+export async function dropViewsOf(
+	db: DbOrTx,
+	workspaceId: string,
+	userId: string,
+): Promise<void> {
+	const mine = and(
+		eq(views.workspaceId, workspaceId),
+		eq(views.ownerId, userId),
+	);
+	await db.delete(views).where(and(mine, eq(views.shared, false)));
+	await db.update(views).set({ ownerId: null }).where(mine);
+}
