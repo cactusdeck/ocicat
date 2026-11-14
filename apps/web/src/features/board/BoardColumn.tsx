@@ -13,8 +13,12 @@ import { ColumnCards, DraggableCard, DropGap, useColumnDnd } from "./BoardDnd";
 import { moveControl } from "./MoveMenu";
 import type { BoardMover } from "./moveCache";
 
-/** Closer than this to the end of the column counts as "at the end": the next page comes before it is reached. */
-const LOOK_AHEAD = "200px";
+/**
+ * Closer than this to the end of the column counts as "at the end": the next page comes before it
+ * is reached, even when the wheel is spun faster than the answer arrives. Otherwise "Cargar más"
+ * is on screen when the cards land above it and is pushed away (a layout shift).
+ */
+const LOOK_AHEAD = "800px";
 
 /**
  * One status of the board: its name, color and count (from the server, with the filter on), and
@@ -52,6 +56,7 @@ export function BoardColumn({
 	const loadedPages = pages.data?.pages.length ?? 0;
 	const dnd = useColumnDnd({ status, tasks, open, setOpen });
 	const moreRef = useRef<HTMLButtonElement>(null);
+	const scrollRef = useRef<HTMLDivElement>(null);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
 	// The next page is asked for as the end of the column comes near; the button is there for
 	// whoever cannot scroll (and for a browser without the observer).
@@ -59,11 +64,13 @@ export function BoardColumn({
 	useEffect(() => {
 		const node = moreRef.current;
 		if (!node || !hasNextPage || isFetchingNextPage) return;
+		// The root is the column's own scroll box: against the window the column clips the
+		// button, and the margin would do nothing.
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
 			},
-			{ rootMargin: LOOK_AHEAD },
+			{ root: scrollRef.current, rootMargin: LOOK_AHEAD },
 		);
 		observer.observe(node);
 		return () => observer.disconnect();
@@ -103,7 +110,7 @@ export function BoardColumn({
 				)}
 			</h2>
 			{open ? (
-				<div id={bodyId} className={styles.columnBody}>
+				<div id={bodyId} ref={scrollRef} className={styles.columnBody}>
 					{pages.isError ? (
 						<ErrorState
 							message={t("tasks.loadError")}

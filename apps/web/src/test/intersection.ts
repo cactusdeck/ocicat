@@ -4,12 +4,17 @@ type Callback = IntersectionObserverCallback;
 const live = new Set<StubIntersectionObserver>();
 
 class StubIntersectionObserver implements IntersectionObserver {
-	readonly root = null;
-	readonly rootMargin = "0px";
+	readonly root: Element | Document | null;
+	readonly rootMargin: string;
 	readonly scrollMargin = "0px";
 	readonly thresholds = [0];
 	readonly targets = new Set<Element>();
-	constructor(private readonly callback: Callback) {
+	constructor(
+		private readonly callback: Callback,
+		options?: IntersectionObserverInit,
+	) {
+		this.root = options?.root ?? null;
+		this.rootMargin = options?.rootMargin ?? "0px";
 		live.add(this);
 	}
 	observe(target: Element) {
@@ -60,3 +65,19 @@ export function fireIntersection(target: Element, isIntersecting = true) {
 /** How many elements are being observed right now (a test of cleanup). */
 export const observedCount = () =>
 	[...live].reduce((n, o) => n + o.targets.size, 0);
+
+/** The `rootMargin` of the observer watching `target` (how early it fires), or undefined. */
+export function rootMarginOf(target: Element) {
+	for (const observer of live) {
+		if (observer.targets.has(target)) return observer.rootMargin;
+	}
+	return undefined;
+}
+
+/** The `root` (scroll container) of the observer watching `target`; null means the window. */
+export function rootOf(target: Element) {
+	for (const observer of live) {
+		if (observer.targets.has(target)) return observer.root;
+	}
+	return undefined;
+}

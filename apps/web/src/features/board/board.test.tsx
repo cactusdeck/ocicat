@@ -2,7 +2,7 @@ import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
-import { fireIntersection } from "../../test/intersection";
+import { fireIntersection, rootMarginOf, rootOf } from "../../test/intersection";
 import {
 	makeLabel,
 	makeMember,
@@ -192,6 +192,25 @@ describe("board columns and cards", () => {
 		expect(
 			searches(db).filter((b) => b.within?.key === TODO)[1]?.cursor,
 		).toEqual(expect.any(String));
+	});
+});
+
+describe("asking for the next page", () => {
+	it("asks while the end is still well below the screen, so the button is not pushed away in view", async () => {
+		const tasks = Array.from({ length: 60 }, (_, i) => inStatus(i + 1, TODO));
+		await renderApp("/w/acme/p/PUL/board", { db: { tasks } });
+		const todo = await column("Por hacer");
+		await within(todo).findByText("Tarea 50");
+		const more = within(todo).getByRole("button", { name: "Cargar más" });
+		// The margin only counts when the column's own scroll box is the root: against the
+		// window, the column clips the button and the margin does nothing.
+		const root = rootOf(more);
+		expect(root).toBeInstanceOf(HTMLElement);
+		expect((root as HTMLElement).contains(more)).toBe(true);
+		expect(todo.contains(root as HTMLElement)).toBe(true);
+		const margin = rootMarginOf(more);
+		// A flick of the wheel covers a few hundred pixels while the page is on its way.
+		expect(Number.parseInt(margin ?? "0", 10)).toBeGreaterThanOrEqual(800);
 	});
 });
 
