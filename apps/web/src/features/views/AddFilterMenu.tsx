@@ -3,6 +3,8 @@ import { forwardRef, useRef } from "react";
 import { useT } from "../../i18n";
 import { Button, Menu } from "../../ui";
 import { PlusIcon } from "../../ui/icons";
+import { ariaKeys } from "../../ui/shortcutKeys";
+import { keysOf } from "../palette/shortcuts";
 import { fieldLabel } from "./filterSentence";
 
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -36,6 +38,7 @@ export const AddFilterMenu = forwardRef<
 					ref={ref}
 					size="sm"
 					variant="ghost"
+					aria-keyshortcuts={ariaKeys(keysOf("add-filter"))}
 					disabled={items.length === 0}
 				>
 					<PlusIcon size={14} />

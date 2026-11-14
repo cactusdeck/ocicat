@@ -6,6 +6,8 @@ import type {
 import { useT } from "../../i18n";
 import { Button, Menu, type MenuItem } from "../../ui";
 import { MoveIcon } from "../../ui/icons";
+import { ariaKeys } from "../../ui/shortcutKeys";
+import { keysOf } from "../palette/shortcuts";
 import styles from "./Board.module.css";
 import { type BoardMover, isManualOrder } from "./moveCache";
 
@@ -49,7 +51,7 @@ export function MoveMenu({
 }) {
 	const t = useT();
 	const items: MenuItem[] = [
-		{ heading: t("board.move.heading") },
+		{ heading: t("board.move.heading"), shortcut: keysOf("move") },
 		...move.statuses.flatMap((status): MenuItem[] => {
 			if (!move.manual) {
 				// Without the manual order there is no place to choose, and no sense in "moving" to where it is.
@@ -86,6 +88,7 @@ export function MoveMenu({
 					size="sm"
 					className={styles.moveButton}
 					data-move-trigger=""
+					aria-keyshortcuts={ariaKeys(keysOf("move"))}
 					aria-label={t("board.move.label", { ref: task.ref })}
 				>
 					<MoveIcon />

@@ -10,6 +10,7 @@ import { rowLookups, type Scope } from "../views/TaskScope";
 import { buildGroups } from "./groups";
 import { TaskGroup } from "./TaskGroup";
 import styles from "./Tasks.module.css";
+import { useListShortcuts } from "./useListShortcuts";
 import { useRowKeys } from "./useRowKeys";
 
 /** The first groups load as soon as they are drawn: they are above the fold on any screen. */
@@ -36,6 +37,7 @@ export function TaskList({
 	const t = useT();
 	const listRef = useRef<HTMLDivElement>(null);
 	useRowKeys(listRef);
+	useListShortcuts(listRef);
 	const { filter, sort, groupBy } = config;
 	const grouped = groupBy !== "none";
 	const lookups = useMemo(() => rowLookups(scope), [scope]);

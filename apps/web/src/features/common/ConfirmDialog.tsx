@@ -36,6 +36,7 @@ export function ConfirmDialog({
 			{...(returnFocusTo ? { returnFocusTo } : {})}
 			title={title}
 			description={description}
+			confirm
 			footer={
 				<>
 					<Button onClick={() => onOpenChange(false)}>

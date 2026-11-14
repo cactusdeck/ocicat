@@ -7,7 +7,7 @@ import {
 	type ProjectDetailDTO,
 	type TaskDetailDTO,
 } from "@cactusdeck/pulso-shared";
-import { useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { TaskPatch } from "../../api/tasks";
 import { type MessageKey, useLocale, useT } from "../../i18n";
 import {
@@ -22,6 +22,9 @@ import {
 } from "../../ui";
 import { StarIcon } from "../../ui/icons";
 import { formatDate } from "../common/dates";
+import { openControl } from "../palette/openControl";
+import { useShortcut } from "../palette/useShortcuts";
+import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
 import { TaskChip } from "./TaskChip";
 import styles from "./TaskDetail.module.css";
 import { type PickedTask, TaskPicker } from "./TaskPicker";
@@ -63,56 +66,77 @@ export function TaskProperties({
 	}));
 	const statuses = project?.statuses ?? [];
 
+	// `s a p l d` (and a request made from a row of the list) go to the property.
+	const root = useRef<HTMLDivElement>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reads the DOM only; once on arrival
+	useEffect(() => {
+		const wanted = takePropertyRequest();
+		if (wanted && !readOnly) focusProperty(root.current, wanted);
+	}, []);
+	const on = (property: TaskProperty) => () =>
+		focusProperty(root.current, property);
+	useShortcut("status", on("status"), !readOnly, 1);
+	useShortcut("assign", on("assign"), !readOnly, 1);
+	useShortcut("priority", on("priority"), !readOnly, 1);
+	useShortcut("labels", on("labels"), !readOnly, 1);
+	useShortcut("due", on("due"), !readOnly, 1);
+
 	return (
-		<div className={styles.props}>
-			<Field label={t("task.status")}>
-				<Select
-					value={task.statusId}
-					disabled={readOnly || project === undefined}
-					onValueChange={(statusId) => onChange({ statusId })}
-					options={
-						statuses.length > 0
-							? statuses.map((s) => ({ value: s.id, label: s.name }))
-							: [{ value: task.statusId, label: "" }]
-					}
-				/>
-			</Field>
-			<Field label={t("task.priority")}>
-				<Select
-					value={task.priority}
-					disabled={readOnly}
-					onValueChange={(priority) =>
-						onChange({ priority: priority as Priority })
-					}
-					options={PRIORITIES.map((p) => ({
-						value: p,
-						label: t(`priority.${p}` satisfies MessageKey),
-					}))}
-				/>
-			</Field>
-			<Field label={t("task.assignees")}>
-				<MultiPicker
-					label={t("task.assignees")}
-					filterPlaceholder={t("task.assignees.filter")}
-					emptyText={t("task.assignees.none")}
-					disabled={readOnly}
-					items={assignable.map((p) => ({
-						id: p.id,
-						label: p.name,
-						leading: (
-							<Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
-						),
-					}))}
-					selected={task.assigneeIds}
-					max={MAX_ASSIGNEES}
-					maxText={t("task.assignees.limit", { max: MAX_ASSIGNEES })}
-					onToggle={(id, on) =>
-						onChange(
-							on ? { addAssigneeIds: [id] } : { removeAssigneeIds: [id] },
-						)
-					}
-				/>
-			</Field>
+		<div ref={root} className={styles.props}>
+			<Property name="status">
+				<Field label={t("task.status")}>
+					<Select
+						value={task.statusId}
+						disabled={readOnly || project === undefined}
+						onValueChange={(statusId) => onChange({ statusId })}
+						options={
+							statuses.length > 0
+								? statuses.map((s) => ({ value: s.id, label: s.name }))
+								: [{ value: task.statusId, label: "" }]
+						}
+					/>
+				</Field>
+			</Property>
+			<Property name="priority">
+				<Field label={t("task.priority")}>
+					<Select
+						value={task.priority}
+						disabled={readOnly}
+						onValueChange={(priority) =>
+							onChange({ priority: priority as Priority })
+						}
+						options={PRIORITIES.map((p) => ({
+							value: p,
+							label: t(`priority.${p}` satisfies MessageKey),
+						}))}
+					/>
+				</Field>
+			</Property>
+			<Property name="assign">
+				<Field label={t("task.assignees")}>
+					<MultiPicker
+						label={t("task.assignees")}
+						filterPlaceholder={t("task.assignees.filter")}
+						emptyText={t("task.assignees.none")}
+						disabled={readOnly}
+						items={assignable.map((p) => ({
+							id: p.id,
+							label: p.name,
+							leading: (
+								<Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
+							),
+						}))}
+						selected={task.assigneeIds}
+						max={MAX_ASSIGNEES}
+						maxText={t("task.assignees.limit", { max: MAX_ASSIGNEES })}
+						onToggle={(id, on) =>
+							onChange(
+								on ? { addAssigneeIds: [id] } : { removeAssigneeIds: [id] },
+							)
+						}
+					/>
+				</Field>
+			</Property>
 			{assigned.length > 0 ? (
 				<ul className={styles.assignees}>
 					{assigned.map(({ id, person }) => {
@@ -143,31 +167,33 @@ export function TaskProperties({
 					})}
 				</ul>
 			) : null}
-			<Field label={t("task.labels")}>
-				<MultiPicker
-					label={t("task.labels")}
-					filterPlaceholder={t("task.labels.filter")}
-					emptyText={t("task.labels.none")}
-					disabled={readOnly}
-					items={labels.map((l) => ({
-						id: l.id,
-						label: l.name,
-						leading: (
-							<span
-								className={styles.labelDot}
-								style={colorVars(l.color)}
-								aria-hidden="true"
-							/>
-						),
-					}))}
-					selected={task.labelIds}
-					max={MAX_LABELS}
-					maxText={t("task.labels.limit", { max: MAX_LABELS })}
-					onToggle={(id, on) =>
-						onChange(on ? { addLabelIds: [id] } : { removeLabelIds: [id] })
-					}
-				/>
-			</Field>
+			<Property name="labels">
+				<Field label={t("task.labels")}>
+					<MultiPicker
+						label={t("task.labels")}
+						filterPlaceholder={t("task.labels.filter")}
+						emptyText={t("task.labels.none")}
+						disabled={readOnly}
+						items={labels.map((l) => ({
+							id: l.id,
+							label: l.name,
+							leading: (
+								<span
+									className={styles.labelDot}
+									style={colorVars(l.color)}
+									aria-hidden="true"
+								/>
+							),
+						}))}
+						selected={task.labelIds}
+						max={MAX_LABELS}
+						maxText={t("task.labels.limit", { max: MAX_LABELS })}
+						onToggle={(id, on) =>
+							onChange(on ? { addLabelIds: [id] } : { removeLabelIds: [id] })
+						}
+					/>
+				</Field>
+			</Property>
 			<EstimateField
 				value={task.estimate}
 				readOnly={readOnly}
@@ -182,14 +208,16 @@ export function TaskProperties({
 						onChange={(e) => onChange({ startDate: e.target.value || null })}
 					/>
 				</Field>
-				<Field label={t("task.dueDate")}>
-					<Input
-						type="date"
-						value={task.dueDate ?? ""}
-						disabled={readOnly}
-						onChange={(e) => onChange({ dueDate: e.target.value || null })}
-					/>
-				</Field>
+				<Property name="due">
+					<Field label={t("task.dueDate")}>
+						<Input
+							type="date"
+							value={task.dueDate ?? ""}
+							disabled={readOnly}
+							onChange={(e) => onChange({ dueDate: e.target.value || null })}
+						/>
+					</Field>
+				</Property>
 			</div>
 			<ParentField
 				task={task}
@@ -208,6 +236,32 @@ export function TaskProperties({
 			</p>
 		</div>
 	);
+}
+
+/** Marks the control of one property, so a shortcut can find it. Draws nothing of its own. */
+function Property({
+	name,
+	children,
+}: {
+	name: TaskProperty;
+	children: ReactNode;
+}) {
+	return (
+		<div data-property={name} className={styles.property}>
+			{children}
+		</div>
+	);
+}
+
+/** Puts the person on the control of a property: pickers open, the date field takes the focus. */
+function focusProperty(root: HTMLElement | null, property: TaskProperty) {
+	const control = root?.querySelector<HTMLElement>(
+		`[data-property="${property}"] button, [data-property="${property}"] input`,
+	);
+	if (!control) return;
+	if (property === "assign" || property === "labels") control.click();
+	else if (property === "due") control.focus();
+	else openControl(control);
 }
 
 function EstimateField({

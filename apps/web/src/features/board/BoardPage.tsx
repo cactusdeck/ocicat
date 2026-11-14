@@ -1,5 +1,5 @@
 import type { ProjectDetailDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";
 import { writeLastLayout } from "../../storage/lastLayout";
@@ -13,6 +13,7 @@ import { useShell } from "../shell/ShellContext";
 import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
 import { PeekProvider } from "../tasks/PeekProvider";
 import taskStyles from "../tasks/Tasks.module.css";
+import { useListShortcuts } from "../tasks/useListShortcuts";
 import { PROJECT_DEFAULTS } from "../views/defaults";
 import { FilterBar } from "../views/FilterBar";
 import { rowLookups, useProjectScope } from "../views/TaskScope";
@@ -43,6 +44,8 @@ function Board({
 	const t = useT();
 	const { isGuest } = useShell();
 	const [creating, setCreating] = useState(false);
+	const boardRef = useRef<HTMLElement>(null);
+	useListShortcuts(boardRef);
 	const view = useViewState(BOARD_DEFAULTS, {
 		layoutPath: (layout) => `/w/${workspace.slug}/p/${project.key}/${layout}`,
 	});
@@ -91,7 +94,11 @@ function Board({
 				sort={config.sort}
 				lookups={lookups}
 			>
-				<section className={styles.board} aria-label={t("board.label")}>
+				<section
+					ref={boardRef}
+					className={styles.board}
+					aria-label={t("board.label")}
+				>
 					{scope.statuses.map((status) => (
 						<BoardColumn
 							key={status.id}

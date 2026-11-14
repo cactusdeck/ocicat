@@ -4,7 +4,7 @@ import {
 	type Priority,
 	type ProjectDetailDTO,
 } from "@cactusdeck/pulso-shared";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useLabels } from "../../api/labels";
 import { useProjectPeople } from "../../api/projects";
@@ -36,14 +36,22 @@ export function CreateTaskDialog({
 	open,
 	onOpenChange,
 	project,
+	returnFocusTo,
 }: {
 	open: boolean;
 	onOpenChange(open: boolean): void;
 	project: ProjectDetailDTO;
+	/** Where focus goes on close when the opener is gone (the shortcut's project picker). */
+	returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
 	const t = useT();
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange} title={t("tasks.new")}>
+		<Dialog
+			open={open}
+			onOpenChange={onOpenChange}
+			title={t("tasks.new")}
+			{...(returnFocusTo ? { returnFocusTo } : {})}
+		>
 			{/* Inside the dialog, so every opening starts from a clean form. */}
 			<CreateTaskForm project={project} onClose={() => onOpenChange(false)} />
 		</Dialog>

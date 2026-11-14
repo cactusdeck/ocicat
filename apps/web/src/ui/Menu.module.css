@@ -78,3 +78,17 @@
 		transform: translateY(-2px);
 	}
 }
+
+.shortcut {
+	flex: none;
+	margin-left: var(--space-4);
+	color: var(--text-2);
+	font: inherit;
+	font-size: var(--text-xs);
+	letter-spacing: 0.02em;
+	text-transform: none;
+}
+.heading {
+	display: flex;
+	align-items: center;
+}

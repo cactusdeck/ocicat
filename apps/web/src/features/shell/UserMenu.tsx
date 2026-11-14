@@ -1,33 +1,20 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { useLogout, useUpdateProfile } from "../../api/queries";
-import { useTheme } from "../../app/theme";
-import { type Locale, useLocale, useT } from "../../i18n";
-import { Avatar, Menu, useToast } from "../../ui";
+import { useT } from "../../i18n";
+import { Avatar, Menu } from "../../ui";
 import { SelectorIcon } from "../../ui/icons";
-import { describeError } from "../common/validation";
+import { usePalette } from "../palette/PaletteContext";
+import { keysOf } from "../palette/shortcuts";
 import styles from "./Shell.module.css";
 import { useShell } from "./ShellContext";
+import { useAccountActions } from "./useAccountActions";
 
 /** Profile, theme, language and sign-out: everything personal in one place. */
 export function UserMenu() {
 	const t = useT();
 	const navigate = useNavigate();
-	const toast = useToast();
 	const { me } = useShell();
-	const { pref, setPref } = useTheme();
-	const { locale, setLocale } = useLocale();
-	const update = useUpdateProfile();
-	const logout = useLogout();
-	const queryClient = useQueryClient();
-
-	const save = (input: {
-		locale?: Locale;
-		theme?: "system" | "light" | "dark";
-	}) =>
-		update
-			.mutateAsync(input)
-			.catch(() => toast.show({ title: t("errors.generic"), tone: "error" }));
+	const palette = usePalette();
+	const account = useAccountActions();
 
 	return (
 		<Menu
@@ -57,50 +44,39 @@ export function UserMenu() {
 					label: t("shell.user.profile"),
 					onSelect: () => navigate("/settings/profile"),
 				},
+				{
+					id: "palette",
+					label: t("shell.user.palette"),
+					shortcut: keysOf("palette"),
+					onSelect: palette.openPalette,
+				},
+				{
+					id: "shortcuts",
+					label: t("shortcut.help"),
+					shortcut: keysOf("help"),
+					onSelect: palette.openHelp,
+				},
 				{ separator: true },
 				{ heading: t("shell.user.theme") },
 				...(["system", "light", "dark"] as const).map((value) => ({
 					id: `theme-${value}`,
 					label: t(`theme.${value}`),
-					checked: pref === value,
-					onSelect: () => {
-						setPref(value);
-						save({ theme: value });
-					},
+					checked: account.theme === value,
+					onSelect: () => account.setTheme(value),
 				})),
 				{ separator: true },
 				{ heading: t("shell.user.language") },
 				...(["es", "en"] as const).map((value) => ({
 					id: `locale-${value}`,
 					label: t(`locale.${value}`),
-					checked: locale === value,
-					onSelect: () => {
-						setLocale(value)
-							.then(() => save({ locale: value }))
-							.catch(() =>
-								toast.show({ title: t("errors.generic"), tone: "error" }),
-							);
-					},
+					checked: account.locale === value,
+					onSelect: () => account.setLanguage(value),
 				})),
 				{ separator: true },
 				{
 					id: "logout",
 					label: t("shell.user.logout"),
-					onSelect: async () => {
-						try {
-							await logout.mutateAsync();
-						} catch (error) {
-							// Still signed in: say so, and leave everything as it was.
-							toast.show({
-								title: describeError(error).form ?? t("errors.generic"),
-								tone: "error",
-							});
-							return;
-						}
-						navigate("/login", { replace: true });
-						// After the route changed, so nothing that is still mounted refetches.
-						setTimeout(() => queryClient.clear(), 0);
-					},
+					onSelect: () => void account.signOut(),
 				},
 			]}
 		/>

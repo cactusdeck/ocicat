@@ -399,3 +399,8 @@
 		gap: var(--space-5);
 	}
 }
+
+/* Wraps one property for the shortcuts: it must not change the layout. */
+.property {
+	display: contents;
+}

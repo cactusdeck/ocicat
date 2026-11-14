@@ -8,6 +8,7 @@ import {
 import { CheckIcon } from "./icons";
 import { modalityProps } from "./inputModality";
 import styles from "./Menu.module.css";
+import { ariaKeys, formatKeys } from "./shortcutKeys";
 
 /** Passed to `onSelect` so an item can hand focus back to the menu trigger (e.g. after a Dialog). */
 export interface MenuSelectContext {
@@ -16,7 +17,7 @@ export interface MenuSelectContext {
 
 export type MenuItem =
 	| { separator: true }
-	| { heading: string; separator?: false }
+	| { heading: string; separator?: false; shortcut?: string }
 	| {
 			separator?: false;
 			heading?: undefined;
@@ -28,6 +29,8 @@ export type MenuItem =
 			disabled?: boolean;
 			/** Set (true or false) for a choice among several: the item becomes a checkable one. */
 			checked?: boolean;
+			/** The keys that do the same from the keyboard, as the shortcut table writes them ("m", "mod+k"); shown on the right. */
+			shortcut?: string;
 	  };
 
 export interface MenuProps {
@@ -75,7 +78,8 @@ export function Menu({
 									key={`head-${item.heading}`}
 									className={styles.heading}
 								>
-									{item.heading}
+									<span className={styles.label}>{item.heading}</span>
+									{item.shortcut ? <Hint keys={item.shortcut} /> : null}
 								</DropdownMenu.Label>
 							);
 						}
@@ -85,6 +89,7 @@ export function Menu({
 									<span className={styles.icon}>{item.icon}</span>
 								) : null}
 								<span className={styles.label}>{item.label}</span>
+								{item.shortcut ? <Hint keys={item.shortcut} /> : null}
 							</>
 						);
 						if (item.checked !== undefined) {
@@ -94,6 +99,7 @@ export function Menu({
 									className={styles.item}
 									data-tone={item.tone ?? "default"}
 									disabled={item.disabled}
+									{...keyShortcuts(item.shortcut)}
 									checked={item.checked}
 									onSelect={() => item.onSelect({ triggerRef })}
 								>
@@ -110,6 +116,7 @@ export function Menu({
 								className={styles.item}
 								data-tone={item.tone ?? "default"}
 								disabled={item.disabled}
+								{...keyShortcuts(item.shortcut)}
 								onSelect={() => item.onSelect({ triggerRef })}
 							>
 								{content}
@@ -119,5 +126,17 @@ export function Menu({
 				</DropdownMenu.Content>
 			</DropdownMenu.Portal>
 		</DropdownMenu.Root>
+	);
+}
+
+const keyShortcuts = (keys: string | undefined) =>
+	keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {};
+
+/** The keys of an option, drawn at its right edge; the option itself carries them for assistive technology. */
+function Hint({ keys }: { keys: string }) {
+	return (
+		<kbd className={styles.shortcut} data-shortcut-hint="">
+			{formatKeys(keys)}
+		</kbd>
 	);
 }

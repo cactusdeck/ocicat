@@ -26,6 +26,27 @@
 .content:focus {
 	outline: none;
 }
+.bare {
+	top: 14vh;
+	gap: 0;
+	width: min(600px, calc(100vw - 2 * var(--space-4)));
+	max-height: min(480px, 72dvh);
+	padding: 0;
+	transform: translateX(-50%);
+	overflow: hidden;
+	animation-name: pop-in-bare;
+}
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
 .header {
 	padding-right: var(--space-6);
 }
@@ -77,6 +98,13 @@
 	margin: -4px;
 	padding: 4px;
 }
+.bare .body {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+}
 .footer {
 	display: flex;
 	justify-content: flex-end;
@@ -85,6 +113,12 @@
 @keyframes fade-in {
 	from {
 		opacity: 0;
+	}
+}
+@keyframes pop-in-bare {
+	from {
+		opacity: 0;
+		transform: translateX(-50%) scale(0.98);
 	}
 }
 @keyframes pop-in {

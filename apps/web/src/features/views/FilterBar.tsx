@@ -3,9 +3,19 @@ import {
 	type FilterField,
 	type TaskFilter,
 } from "@cactusdeck/pulso-shared";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+	Fragment,
+	type RefObject,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useT } from "../../i18n";
 import { Button } from "../../ui";
+import { openControl } from "../palette/openControl";
+import { keysOf } from "../palette/shortcuts";
+import { useShortcut } from "../palette/useShortcuts";
 import { AddFilterMenu } from "./AddFilterMenu";
 import { ConditionPicker } from "./ConditionPicker";
 import styles from "./FilterBar.module.css";
@@ -30,9 +40,11 @@ type Condition = TaskFilter["conditions"][number];
 function SearchField({
 	value,
 	onChange,
+	inputRef,
 }: {
 	value: string;
 	onChange(text: string): void;
+	inputRef: RefObject<HTMLInputElement | null>;
 }) {
 	const t = useT();
 	const [text, setText] = useState(value);
@@ -52,12 +64,14 @@ function SearchField({
 	}, [text, value]);
 	return (
 		<input
+			ref={inputRef}
 			type="search"
 			className={styles.search}
 			value={text}
 			placeholder={t("filter.search")}
 			aria-label={t("filter.search")}
 			autoComplete="off"
+			aria-keyshortcuts={keysOf("focus-search")}
 			maxLength={200}
 			onChange={(e) => setText(e.target.value)}
 		/>
@@ -90,6 +104,10 @@ export function FilterBar({
 	const sentence = filterSentence(filter, lookups, t);
 	const [draft, setDraft] = useState<FilterField | null>(null);
 	const addRef = useRef<HTMLButtonElement>(null);
+	const searchRef = useRef<HTMLInputElement>(null);
+	// `/` goes to the text of the filter and `f` opens "Añadir filtro".
+	useShortcut("focus-search", () => searchRef.current?.focus(), true, 1);
+	useShortcut("add-filter", () => openControl(addRef.current), true, 1);
 	const [focusAdd, setFocusAdd] = useState(0);
 	useEffect(() => {
 		if (focusAdd > 0) addRef.current?.focus();
@@ -193,6 +211,7 @@ export function FilterBar({
 			</div>
 			<div className={styles.tools}>
 				<SearchField
+					inputRef={searchRef}
 					value={filter.q ?? ""}
 					onChange={(q) =>
 						view.setFilter({

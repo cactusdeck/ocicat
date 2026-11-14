@@ -9,7 +9,12 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 
 /** A dist folder whose index.html loads `entry` and preloads the other initial chunks. */
-function makeDist(chunks, { board = 'const x = "DndLiveRegion";' } = {}) {
+function makeDist(
+	chunks,
+	{
+		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette";',
+	} = {},
+) {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
 	mkdirSync(join(dir, "assets"));
 	const [entry, ...preloaded] = Object.keys(chunks);
@@ -75,6 +80,33 @@ test("fails when no chunk of the build carries the markers any more (they went s
 		assert.equal(r.status, 1);
 		assert.match(r.stderr, /stale/);
 		assert.match(r.stderr, /@dnd-kit/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails and names the palette when its chunk leaked into the entry chunk", () => {
+	const dir = makeDist({ "index.js": 'const a = "pulso-command-palette";' });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /palette/i);
+		assert.match(r.stderr, /\/assets\/index\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when the palette marker went stale in every chunk", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{ board: 'const x = "DndLiveRegion";' },
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /palette/i);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

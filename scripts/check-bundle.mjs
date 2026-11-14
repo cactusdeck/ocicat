@@ -20,6 +20,12 @@ const LAZY_ONLY = [
 		name: "@dnd-kit (drag and drop belongs to the board chunk)",
 		markers: ["@dnd-kit", "DndDescribedBy", "DndLiveRegion"],
 	},
+	{
+		// The component names are minified away and the chunk's file name is in the entry's preload
+		// list, so the marker is a string only the palette's chunk contains (CommandPalette.tsx).
+		name: "the command palette (⌘K belongs to its own chunk, loaded at first use)",
+		markers: ["pulso-command-palette"],
+	},
 ];
 
 let html;

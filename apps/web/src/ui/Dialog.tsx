@@ -13,6 +13,12 @@ export interface DialogProps {
 	footer?: ReactNode;
 	/** Where focus goes on close when the opener is gone (e.g. a menu item). Defaults to the opener. */
 	returnFocusTo?: RefObject<HTMLElement | null>;
+	/** A confirmation of something destructive: the command palette does not open over it. */
+	confirm?: boolean;
+	/** Runs once the dialog has closed and focus went back (what a command does after the palette). */
+	afterClose?(): void;
+	/** A dialog that is only its content (the command palette): near the top, the title read but not drawn, no close button. */
+	bare?: boolean;
 }
 
 export function Dialog({
@@ -23,6 +29,9 @@ export function Dialog({
 	children,
 	footer,
 	returnFocusTo,
+	confirm,
+	afterClose,
+	bare,
 }: DialogProps) {
 	const t = useT();
 	// Controlled dialogs have no Radix trigger, so remember who had focus when it opened.
@@ -38,7 +47,8 @@ export function Dialog({
 			<RadixDialog.Portal>
 				<RadixDialog.Overlay className={styles.overlay} />
 				<RadixDialog.Content
-					className={styles.content}
+					className={bare ? `${styles.content} ${styles.bare}` : styles.content}
+					{...(confirm ? { "data-confirm": "" } : {})}
 					onCloseAutoFocus={(event) => {
 						event.preventDefault();
 						// The opener may have unmounted (a menu item), so prefer the explicit target.
@@ -46,10 +56,11 @@ export function Dialog({
 							(el) => el?.isConnected,
 						);
 						target?.focus();
+						afterClose?.();
 					}}
 					{...(description ? {} : { "aria-describedby": undefined })}
 				>
-					<header className={styles.header}>
+					<header className={bare ? styles.srOnly : styles.header}>
 						<div className={styles.heading}>
 							<RadixDialog.Title className={styles.title}>
 								{title}
@@ -64,12 +75,14 @@ export function Dialog({
 					{children ? <div className={styles.body}>{children}</div> : null}
 					{footer ? <footer className={styles.footer}>{footer}</footer> : null}
 					{/* Last in DOM so initial focus lands on the first control, not on "close". */}
-					<RadixDialog.Close
-						className={styles.close}
-						aria-label={t("ui.dialog.close")}
-					>
-						<CloseIcon />
-					</RadixDialog.Close>
+					{bare ? null : (
+						<RadixDialog.Close
+							className={styles.close}
+							aria-label={t("ui.dialog.close")}
+						>
+							<CloseIcon />
+						</RadixDialog.Close>
+					)}
 				</RadixDialog.Content>
 			</RadixDialog.Portal>
 		</RadixDialog.Root>
