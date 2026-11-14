@@ -9,7 +9,10 @@ const WebSocketServer = createRequire(
 )("ws").WebSocketServer;
 
 /** A fake realtime endpoint: records what each upgrade carried and what the clients said. */
-async function fakeServer({ closeAfterHello = () => false } = {}) {
+async function fakeServer({
+	closeAfterHello = () => false,
+	acknowledge = true,
+} = {}) {
 	const wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
 	const seen = { upgrades: [], messages: [] };
 	let hellos = 0;
@@ -19,9 +22,14 @@ async function fakeServer({ closeAfterHello = () => false } = {}) {
 			origin: req.headers.origin,
 		});
 		const index = hellos++;
-		socket.on("message", (data) =>
-			seen.messages.push(JSON.parse(String(data))),
-		);
+		socket.on("message", (data) => {
+			const message = JSON.parse(String(data));
+			seen.messages.push(message);
+			if (acknowledge && message.kind === "watch")
+				socket.send(
+					JSON.stringify({ kind: "watching", workspaceId: message.workspaceId }),
+				);
+		});
 		socket.send(JSON.stringify({ kind: "hello", protocol: 1 }));
 		if (closeAfterHello(index)) setTimeout(() => socket.close(1000), 100);
 	});
@@ -85,7 +93,7 @@ test("countOpen does not count sockets the server closed", async () => {
 	}
 });
 
-test("fails when a socket never says hello", async () => {
+test("fails when a socket never connects", async () => {
 	const server = await fakeServer();
 	try {
 		await assert.rejects(
@@ -97,7 +105,26 @@ test("fails when a socket never says hello", async () => {
 				perPerson: 1,
 				timeoutMs: 300,
 			}),
-			/Only 0 of 1 sockets/,
+			/Only 0 of 1 sockets were watching/,
+		);
+	} finally {
+		await server.stop();
+	}
+});
+
+test("fails when the server never acknowledges the watch", async () => {
+	const server = await fakeServer({ acknowledge: false });
+	try {
+		await assert.rejects(
+			openWatchers({
+				url: server.url,
+				origin: "http://localhost:1",
+				workspaceId: "w1",
+				cookies: ["a=1"],
+				perPerson: 2,
+				timeoutMs: 400,
+			}),
+			/Only 0 of 2 sockets were watching/,
 		);
 	} finally {
 		await server.stop();

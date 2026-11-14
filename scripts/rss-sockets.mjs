@@ -1,5 +1,6 @@
 // Opens many authenticated realtime sockets for `check:rss`, as the web app would:
 // session cookie and Origin on the upgrade, `watch` after `hello`, `pong` for every `ping`.
+// A socket counts as ready once the server answered `watching` (it applied the watch).
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -10,8 +11,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const WebSocket = createRequire(join(root, "apps/server/package.json"))("ws");
 
 /**
- * Opens `perPerson` sockets for each cookie and waits until all of them said `hello` and were
- * told to watch the workspace. Returns the sockets; the caller closes them.
+ * Opens `perPerson` sockets for each cookie and waits until all of them said `hello` and the
+ * server acknowledged their `watch` with `watching`. Returns the sockets; the caller closes them.
  * Use an IP address in `url`: 200 simultaneous connects to "localhost" overrun the
  * IPv4/IPv6 fallback timer and some fail.
  * Throws if any socket fails to open within `timeoutMs`.
@@ -38,6 +39,7 @@ export async function openWatchers({
 				}
 				if (message.kind === "hello") {
 					socket.send(JSON.stringify({ kind: "watch", workspaceId }));
+				} else if (message.kind === "watching") {
 					ready++;
 				} else if (message.kind === "ping") {
 					socket.send(JSON.stringify({ kind: "pong" }));
@@ -52,7 +54,7 @@ export async function openWatchers({
 	if (ready < sockets.length) {
 		closeAll(sockets);
 		throw new Error(
-			`Only ${ready} of ${sockets.length} sockets said hello within ${timeoutMs / 1000} s.`,
+			`Only ${ready} of ${sockets.length} sockets were watching within ${timeoutMs / 1000} s.`,
 		);
 	}
 	return sockets;
