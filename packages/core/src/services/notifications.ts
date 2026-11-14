@@ -488,6 +488,21 @@ export async function unreadCount(
 	return unreadOf(ctx, ctx.db, me.id, ws.id);
 }
 
+/** The union fails without a field (`{}`): it is `ids` that is missing (or `all`). */
+function parseMarkInput(input: unknown): MarkNotificationsInput {
+	try {
+		return parseInput(MarkNotificationsInput, input);
+	} catch (e) {
+		if (e instanceof PulsoError && e.details?.field === "")
+			throw new PulsoError(
+				"validation",
+				"Indica «ids» (hasta 100) o «all»: true",
+				{ field: "ids" },
+			);
+		throw e;
+	}
+}
+
 /** Marks as read; only the caller's own (other ids are ignored). Returns the new unread count. */
 export async function markNotifications(
 	ctx: Ctx,
@@ -495,7 +510,7 @@ export async function markNotifications(
 	workspace: string,
 	input: MarkNotificationsInput,
 ): Promise<{ unread: number }> {
-	const data = parseInput(MarkNotificationsInput, input);
+	const data = parseMarkInput(input);
 	return runTx(ctx, async (tx) => {
 		const { ws, me } = await loadScope(ctx, actor, workspace, tx);
 		await tx

@@ -365,6 +365,14 @@ describe("markNotifications", () => {
 });
 
 describe("final wave", () => {
+	it("marking with neither ids nor all names the field `ids`", async () => {
+		const s = await setup();
+		const e = await rejection(
+			markNotifications(s.ctx, as(s.bob.id), s.ws.id, {} as never),
+		);
+		expect(e?.code).toBe("validation");
+		expect(e?.details).toMatchObject({ field: "ids" });
+	});
 	it("a guest with no readable project gets an empty unread page", async () => {
 		const s = await setup();
 		const guest = await seedUser(s.ctx, { name: "Guest" });
