@@ -223,6 +223,7 @@ describe("ServerMessage", () => {
 			"limit",
 			"overflow",
 			"shutdown",
+			"token",
 		]) {
 			expect(ServerMessage.safeParse({ kind: "bye", reason }).success).toBe(
 				true,

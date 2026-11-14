@@ -91,6 +91,8 @@ export const ByeReason = z.enum([
 	"limit",
 	"overflow",
 	"shutdown",
+	/** The token of this connection was revoked, expired, or its person lost access. */
+	"token",
 ]);
 export type ByeReason = z.infer<typeof ByeReason>;
 

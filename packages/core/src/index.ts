@@ -7,6 +7,7 @@ export * from "./db/types";
 export * from "./policy";
 export * from "./services/activity";
 export * from "./services/admin";
+export * from "./services/agentSessions";
 export * from "./services/agents";
 export * from "./services/agentWork";
 export * from "./services/attachments";
