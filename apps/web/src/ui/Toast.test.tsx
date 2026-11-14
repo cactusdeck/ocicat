@@ -20,6 +20,23 @@ function Trigger({ tone }: { tone?: "success" | "error" | "info" }) {
 	);
 }
 
+function WithAction() {
+	const toast = useToast();
+	return (
+		<button
+			type="button"
+			onClick={() =>
+				toast.show({
+					title: "Gone",
+					action: { label: "Undo", onSelect: () => {} },
+				})
+			}
+		>
+			fire
+		</button>
+	);
+}
+
 describe("Toast", () => {
 	it("shows a toast with title and description", async () => {
 		render(
@@ -67,22 +84,6 @@ describe("Toast", () => {
 
 	it("keeps a toast with an action open for at least ten seconds", async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
-		function WithAction() {
-			const toast = useToast();
-			return (
-				<button
-					type="button"
-					onClick={() =>
-						toast.show({
-							title: "Gone",
-							action: { label: "Undo", onSelect: () => {} },
-						})
-					}
-				>
-					fire
-				</button>
-			);
-		}
 		render(
 			<ToastProvider>
 				<WithAction />
