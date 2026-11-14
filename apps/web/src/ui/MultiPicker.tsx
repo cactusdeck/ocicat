@@ -95,6 +95,7 @@ export function MultiPicker({
 					type="button"
 					id={field.id}
 					disabled={disabled}
+					aria-keyshortcuts={field.keyShortcuts}
 					className={styles.trigger}
 					aria-describedby={
 						[summaryId, field.describedBy].filter(Boolean).join(" ") ||

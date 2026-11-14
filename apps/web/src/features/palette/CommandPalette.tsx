@@ -204,7 +204,11 @@ function Body({
 			group: command.group,
 			command,
 		});
-		const tasks = (found.data?.pages[0]?.items ?? []).slice(0, MAX_TASKS);
+		// The tasks found belong to the text searched: until the pause is over they are not offered.
+		const tasks =
+			text === searched
+				? (found.data?.pages[0]?.items ?? []).slice(0, MAX_TASKS)
+				: [];
 		const exact = REFERENCE.test(text)
 			? tasks.find((task) => task.ref.toLowerCase() === text.toLowerCase())
 			: undefined;
@@ -221,7 +225,7 @@ function Body({
 				.filter((task) => task !== exact)
 				.map((task) => toTask(task, "tasks")),
 		];
-	}, [commands, query, text, found.data]);
+	}, [commands, query, text, searched, found.data]);
 
 	// A new query starts again at the top; the list under the cursor can also shrink.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the query is the trigger

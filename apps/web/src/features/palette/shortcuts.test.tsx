@@ -89,6 +89,19 @@ describe("the shortcut table", () => {
 		expect(ariaKeys("g p", false)).toBe("G P");
 	});
 
+	it("keeps the switch for the session when the browser refuses to store it", () => {
+		const spy = vi
+			.spyOn(Storage.prototype, "setItem")
+			.mockImplementation(() => {
+				throw new Error("quota");
+			});
+		setShortcutsEnabled(false);
+		expect(shortcutsEnabled()).toBe(false);
+		spy.mockRestore();
+		setShortcutsEnabled(true);
+		expect(shortcutsEnabled()).toBe(true);
+	});
+
 	it("is on by default and remembers the switch", () => {
 		expect(shortcutsEnabled()).toBe(true);
 		setShortcutsEnabled(false);
@@ -271,7 +284,7 @@ describe("single-key shortcuts", () => {
 		// On the select itself a letter picks by name (type-ahead): the shortcuts leave it alone.
 		panel.focus();
 		await user.keyboard("d");
-		expect(within(panel).getByLabelText("Fecha límite")).toHaveFocus();
+		expect(within(panel).getByLabelText(/^Fecha límite/)).toHaveFocus();
 	});
 
 	it("s, a and l in the panel open their pickers", async () => {
@@ -295,6 +308,61 @@ describe("single-key shortcuts", () => {
 		).toBeInTheDocument();
 	});
 
+	it("keeps working after a value was chosen: s, choose, then p and s again, nothing typed ahead", async () => {
+		const { user } = await open();
+		await user.click(
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+		);
+		const panel = await screen.findByRole("dialog");
+		await within(panel).findByRole("heading", {
+			level: 2,
+			name: "Preparar el lanzamiento",
+		});
+		await user.keyboard("s");
+		await user.click(await screen.findByRole("option", { name: "En curso" }));
+		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+		const status = within(panel).getByRole("combobox", { name: "Estado" });
+		await waitFor(() => expect(status).toHaveTextContent("En curso"));
+		expect(status).toHaveFocus();
+		// "p" on the focused select would type ahead to "Por hacer": it opens the priority instead.
+		await user.keyboard("p");
+		expect(await screen.findByRole("listbox")).toBeInTheDocument();
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+		expect(status).toHaveTextContent("En curso");
+		(status as HTMLElement).focus();
+		await user.keyboard("s");
+		expect(await screen.findByRole("listbox")).toBeInTheDocument();
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+		expect(status).toHaveTextContent("En curso");
+	});
+
+	it("the fields of a task show the key that reaches them and declare it", async () => {
+		const { user } = await open();
+		await user.click(
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+		);
+		const panel = await screen.findByRole("dialog");
+		const status = await within(panel).findByRole("combobox", {
+			name: "Estado",
+		});
+		expect(status).toHaveAttribute("aria-keyshortcuts", "S");
+		expect(
+			within(panel).getByRole("combobox", { name: "Prioridad" }),
+		).toHaveAttribute("aria-keyshortcuts", "P");
+		expect(within(panel).getByLabelText(/^Fecha límite/)).toHaveAttribute(
+			"aria-keyshortcuts",
+			"D",
+		);
+		const props = panel.querySelector("[data-property=labels]") as HTMLElement;
+		expect(props.querySelector("button")).toHaveAttribute(
+			"aria-keyshortcuts",
+			"L",
+		);
+		expect(within(props).getByText("L")).toBeInTheDocument();
+	});
+
 	it("s on a focused row opens the panel on the status", async () => {
 		const { user, path } = await open();
 		const first = await screen.findByRole("link", {
@@ -315,6 +383,21 @@ describe("single-key shortcuts", () => {
 });
 
 describe("help dialog", () => {
+	it("opens with ? typed as Shift plus the key of a Spanish layout", async () => {
+		const { user } = await open();
+		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await user.keyboard("{Shift>}'{/Shift}");
+		expect(screen.queryByRole("dialog")).toBeNull();
+		fireEvent.keyDown(document.body, {
+			key: "?",
+			code: "Quote",
+			shiftKey: true,
+		});
+		expect(
+			await screen.findByRole("dialog", { name: "Atajos de teclado" }),
+		).toBeInTheDocument();
+	});
+
 	it("? lists the shortcuts by area and has the switch for single keys", async () => {
 		const { user } = await open();
 		await screen.findByRole("link", { name: "Preparar el lanzamiento" });

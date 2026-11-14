@@ -92,9 +92,18 @@ const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 /** Time to press the second key of a sequence ("g" then "p"). */
 export const SEQUENCE_MS = 1000;
 
+/** The button of a select (Radix: `<button role="combobox">`): it takes letters only to type ahead, never as text. */
+function isSelectTrigger(target: EventTarget | null): boolean {
+	return (
+		target instanceof HTMLButtonElement &&
+		target.getAttribute("role") === "combobox"
+	);
+}
+
 /** Typing into something: a field, a select, a rich text area. */
 function isTyping(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return false;
+	if (isSelectTrigger(target)) return false;
 	if (target.isContentEditable) return true;
 	if (target instanceof HTMLTextAreaElement) return true;
 	if (target instanceof HTMLSelectElement) return true;
@@ -163,23 +172,43 @@ export function useShortcutHost() {
 			return runShortcut(shortcut.id as ShortcutId);
 		};
 
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.isComposing || event.keyCode === 229) return;
+		/** True when the key was a shortcut and something answered it. */
+		const handle = (event: KeyboardEvent): boolean => {
+			if (event.isComposing || event.keyCode === 229) return false;
 			if (isPaletteKey(event)) {
 				clear();
-				if (document.querySelector("[data-confirm]")) return;
-				if (runShortcut("palette")) event.preventDefault();
-				return;
+				if (document.querySelector("[data-confirm]")) return false;
+				if (!runShortcut("palette")) return false;
+				event.preventDefault();
+				return true;
 			}
-			if (MODIFIER_KEYS.has(event.key)) return;
-			if (event.ctrlKey || event.altKey || event.metaKey) return clear();
-			if (!shortcutsEnabled() || event.defaultPrevented) return clear();
-			if (isTyping(event.target)) return clear();
-			if (document.querySelector("[data-overlay]")) return clear();
+			if (MODIFIER_KEYS.has(event.key)) return false;
+			if (event.ctrlKey || event.altKey || event.metaKey) {
+				clear();
+				return false;
+			}
+			if (!shortcutsEnabled() || event.defaultPrevented) {
+				clear();
+				return false;
+			}
+			if (isTyping(event.target)) {
+				clear();
+				return false;
+			}
+			if (document.querySelector("[data-overlay]")) {
+				clear();
+				return false;
+			}
 			const overlay = overlayState();
-			if (overlay === "blocked") return clear();
+			if (overlay === "blocked") {
+				clear();
+				return false;
+			}
 			const token = tokenOf(event);
-			if (token === null) return clear();
+			if (token === null) {
+				clear();
+				return false;
+			}
 
 			if (pending !== null) {
 				const sequence = `${pending} ${token}`;
@@ -187,22 +216,39 @@ export function useShortcutHost() {
 				const hit = SHORTCUTS.find((s) => s.keys === sequence);
 				if (hit && dispatch(hit, overlay)) {
 					event.preventDefault();
-					return;
+					return true;
 				}
 			}
 			const single = SHORTCUTS.find((s) => s.keys === token);
 			if (single) {
-				if (dispatch(single, overlay)) event.preventDefault();
-				return;
+				if (!dispatch(single, overlay)) return false;
+				event.preventDefault();
+				return true;
 			}
 			if (SHORTCUTS.some((s) => s.keys.startsWith(`${token} `))) {
 				pending = token;
 				timer = setTimeout(clear, SEQUENCE_MS);
 			}
+			return false;
 		};
+
+		// A closed select would use the letter to type ahead and change its value before the bubble
+		// phase: its keys are answered here, first, and kept from the select when they are shortcuts.
+		const onCapture = (event: KeyboardEvent) => {
+			if (!isSelectTrigger(event.target)) return;
+			if ((event.target as Element).getAttribute("aria-expanded") === "true")
+				return;
+			if (handle(event)) event.stopPropagation();
+		};
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (isSelectTrigger(event.target)) return;
+			handle(event);
+		};
+		document.addEventListener("keydown", onCapture, true);
 		document.addEventListener("keydown", onKeyDown);
 		return () => {
 			document.removeEventListener("keydown", onKeyDown);
+			document.removeEventListener("keydown", onCapture, true);
 			clear();
 		};
 	}, []);

@@ -21,6 +21,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
 			id={id ?? field.id}
 			required={required ?? field.required}
 			aria-describedby={describedBy || undefined}
+			aria-keyshortcuts={rest["aria-keyshortcuts"] ?? field.keyShortcuts}
 			aria-invalid={invalid || field.invalid || undefined}
 			className={className ? `${styles.input} ${className}` : styles.input}
 		/>

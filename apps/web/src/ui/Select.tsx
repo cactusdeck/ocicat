@@ -46,6 +46,7 @@ export function Select({
 				className={styles.trigger}
 				aria-label={ariaLabel}
 				aria-describedby={field.describedBy}
+				aria-keyshortcuts={field.keyShortcuts}
 				aria-invalid={invalid || field.invalid || undefined}
 			>
 				<RadixSelect.Value

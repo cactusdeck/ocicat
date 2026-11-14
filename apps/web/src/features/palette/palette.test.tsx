@@ -150,6 +150,28 @@ describe("command palette", () => {
 		await waitFor(() => expect(path()).toBe("/w/acme/t/PUL-1"));
 	});
 
+	it("never opens a task of an older text: Enter while the new text is still waiting", async () => {
+		const { user, path } = await open();
+		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await user.keyboard("{Control>}k{/Control}");
+		const dialog = await palette();
+		await user.type(field(dialog), "PUL-1");
+		await within(dialog).findByRole("option", {
+			name: /Preparar el lanzamiento/,
+		});
+		await user.type(field(dialog), "2");
+		// Within the 250 ms: the old task is not offered and Enter does not open it.
+		expect(
+			within(dialog).queryByRole("option", { name: /Preparar el lanzamiento/ }),
+		).toBeNull();
+		await user.keyboard("{Enter}");
+		await new Promise((r) => setTimeout(r, 400));
+		expect(path()).toBe(LIST);
+		expect(
+			within(dialog).queryByRole("option", { name: /Preparar el lanzamiento/ }),
+		).toBeNull();
+	});
+
 	it("searches the tasks of the workspace by words, with their project", async () => {
 		const { user, db } = await open();
 		await screen.findByRole("link", { name: "Preparar el lanzamiento" });

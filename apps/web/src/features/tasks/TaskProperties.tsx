@@ -23,6 +23,7 @@ import {
 import { StarIcon } from "../../ui/icons";
 import { formatDate } from "../common/dates";
 import { openControl } from "../palette/openControl";
+import { keysOf } from "../palette/shortcuts";
 import { useShortcut } from "../palette/useShortcuts";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
 import { TaskChip } from "./TaskChip";
@@ -84,7 +85,7 @@ export function TaskProperties({
 	return (
 		<div ref={root} className={styles.props}>
 			<Property name="status">
-				<Field label={t("task.status")}>
+				<Field label={t("task.status")} shortcut={keysOf("status")}>
 					<Select
 						value={task.statusId}
 						disabled={readOnly || project === undefined}
@@ -98,7 +99,7 @@ export function TaskProperties({
 				</Field>
 			</Property>
 			<Property name="priority">
-				<Field label={t("task.priority")}>
+				<Field label={t("task.priority")} shortcut={keysOf("priority")}>
 					<Select
 						value={task.priority}
 						disabled={readOnly}
@@ -113,7 +114,7 @@ export function TaskProperties({
 				</Field>
 			</Property>
 			<Property name="assign">
-				<Field label={t("task.assignees")}>
+				<Field label={t("task.assignees")} shortcut={keysOf("assign")}>
 					<MultiPicker
 						label={t("task.assignees")}
 						filterPlaceholder={t("task.assignees.filter")}
@@ -168,7 +169,7 @@ export function TaskProperties({
 				</ul>
 			) : null}
 			<Property name="labels">
-				<Field label={t("task.labels")}>
+				<Field label={t("task.labels")} shortcut={keysOf("labels")}>
 					<MultiPicker
 						label={t("task.labels")}
 						filterPlaceholder={t("task.labels.filter")}
@@ -209,7 +210,7 @@ export function TaskProperties({
 					/>
 				</Field>
 				<Property name="due">
-					<Field label={t("task.dueDate")}>
+					<Field label={t("task.dueDate")} shortcut={keysOf("due")}>
 						<Input
 							type="date"
 							value={task.dueDate ?? ""}

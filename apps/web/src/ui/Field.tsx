@@ -1,12 +1,15 @@
 import { createContext, type ReactNode, useContext, useId } from "react";
 import styles from "./Field.module.css";
 import { AlertIcon } from "./icons";
+import { ariaKeys, formatKeys } from "./shortcutKeys";
 
 interface FieldControl {
 	id: string;
 	describedBy: string | undefined;
 	invalid: boolean;
 	required: boolean;
+	/** The control declares the keys that reach it (`aria-keyshortcuts`). */
+	keyShortcuts: string | undefined;
 }
 
 const FieldContext = createContext<FieldControl | null>(null);
@@ -21,6 +24,8 @@ export interface FieldProps {
 	error?: string | undefined;
 	hint?: string | undefined;
 	required?: boolean;
+	/** The keys that jump to this field, as the shortcut table writes them ("s"): shown beside the label and declared on the control. */
+	shortcut?: string;
 	children: ReactNode;
 }
 
@@ -29,6 +34,7 @@ export function Field({
 	error,
 	hint,
 	required = false,
+	shortcut,
 	children,
 }: FieldProps) {
 	const id = useId();
@@ -37,7 +43,13 @@ export function Field({
 	const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
 	return (
 		<FieldContext.Provider
-			value={{ id, describedBy, invalid: Boolean(error), required }}
+			value={{
+				id,
+				describedBy,
+				invalid: Boolean(error),
+				required,
+				keyShortcuts: shortcut ? ariaKeys(shortcut) : undefined,
+			}}
 		>
 			<div className={styles.field}>
 				<label htmlFor={id} className={styles.label}>
@@ -45,6 +57,11 @@ export function Field({
 					{required ? (
 						<span aria-hidden="true" className={styles.star}>
 							{" *"}
+						</span>
+					) : null}
+					{shortcut ? (
+						<span aria-hidden="true" className={styles.keys}>
+							{formatKeys(shortcut)}
 						</span>
 					) : null}
 				</label>

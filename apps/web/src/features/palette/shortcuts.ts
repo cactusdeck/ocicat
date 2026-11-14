@@ -93,13 +93,15 @@ export const labelOf = (id: ShortcutId): string => formatKeys(keysOf(id));
 
 const STORAGE_KEY = "pulso.shortcuts";
 const listeners = new Set<() => void>();
-let memory = true;
+/** Set only when the browser refused to store the choice: it then lasts for the session, from here. */
+let unstored: boolean | null = null;
 
 function read(): boolean {
+	if (unstored !== null) return unstored;
 	try {
 		return localStorage.getItem(STORAGE_KEY) !== "off";
 	} catch {
-		return memory;
+		return true;
 	}
 }
 
@@ -107,11 +109,11 @@ function read(): boolean {
 export const shortcutsEnabled = (): boolean => read();
 
 export function setShortcutsEnabled(on: boolean): void {
-	memory = on;
 	try {
 		localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
+		unstored = null;
 	} catch {
-		// storage can be unavailable: the choice then lasts until the page is closed
+		unstored = on;
 	}
 	for (const listener of listeners) listener();
 }
