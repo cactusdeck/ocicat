@@ -11,6 +11,8 @@ export type CreateWorkspaceInput = z.infer<typeof CreateWorkspaceInput>;
 export const UpdateWorkspaceInput = z.object({
 	name: WorkspaceName.optional(),
 	slug: Slug.optional(),
+	/** Lets MCP clients delete tasks (off by default). */
+	mcpAllowDelete: z.boolean().optional(),
 });
 export type UpdateWorkspaceInput = z.infer<typeof UpdateWorkspaceInput>;
 
@@ -22,6 +24,7 @@ export const WorkspaceDTO = z.object({
 	slug: z.string(),
 	name: z.string(),
 	createdAt: z.number(),
+	mcpAllowDelete: z.boolean().optional(),
 });
 export type WorkspaceDTO = z.infer<typeof WorkspaceDTO>;
 

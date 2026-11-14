@@ -33,6 +33,10 @@ export const ProjectName = trimmed(1, 60);
 export const ProjectVisibility = z.enum(["workspace", "restricted"]);
 export type ProjectVisibility = z.infer<typeof ProjectVisibility>;
 
+/** Read by agents through `get_context`. */
+export const AGENT_INSTRUCTIONS_MAX = 10_000;
+export const AgentInstructions = z.string().max(AGENT_INSTRUCTIONS_MAX);
+
 export const CreateProjectInput = z.object({
 	name: ProjectName,
 	key: ProjectKey.optional(),
@@ -52,6 +56,7 @@ export const UpdateProjectInput = z
 		color: ColorName.optional(),
 		icon: ProjectIcon.optional(),
 		description: z.string().trim().max(500).optional(),
+		agentInstructions: AgentInstructions.optional(),
 	})
 	.refine((v) => Object.values(v).some((x) => x !== undefined), {
 		message: "Nothing to update",
@@ -87,6 +92,7 @@ export type ProjectDTO = z.infer<typeof ProjectDTO>;
 export const ProjectDetailDTO = ProjectDTO.extend({
 	/** In position order. */
 	statuses: z.array(StatusDTO),
+	agentInstructions: z.string().optional(),
 });
 export type ProjectDetailDTO = z.infer<typeof ProjectDetailDTO>;
 

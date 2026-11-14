@@ -1,0 +1,323 @@
+import { z } from "zod";
+import { PRIORITIES } from "../priorities";
+import { MCP_LIST_MAX } from "../tokenFormat";
+import { RELATION_TYPES } from "./task";
+
+/*
+ * Inputs of the MCP tools. They become JSON Schema for `tools/list`, so they
+ * stay plain: objects, strings, enums and bounded arrays, a `.describe()` on
+ * every field, no transforms. Cross-field rules ("nothing to update", a status
+ * that does not exist) are enforced in core, which answers with `details.valid`.
+ */
+
+export const MCP_CREATE_MAX = 20;
+export const MCP_BULK_MAX = 100;
+const MCP_REFS_MAX = 20;
+const MCP_BODY_MAX = 10_000;
+
+export const TaskRefInput = z
+	.string()
+	.trim()
+	.min(1)
+	.max(64)
+	.describe('A task reference such as "PUL-12" (or a task id).');
+export const PersonRef = z
+	.string()
+	.trim()
+	.min(1)
+	.max(200)
+	.describe(
+		'A person: "me" or "yo" for yourself, or a name ("Ada Lovelace") or email ("ada@acme.com").',
+	);
+export const ProjectRef = z
+	.string()
+	.trim()
+	.min(1)
+	.max(80)
+	.describe('A project key ("PUL"), name ("Website") or id.');
+export const StatusRef = z
+	.string()
+	.trim()
+	.min(1)
+	.max(60)
+	.describe('A status name ("In review") or category ("started", "done").');
+export const LabelRef = z
+	.string()
+	.trim()
+	.min(1)
+	.max(60)
+	.describe('A label name, for example "bug".');
+export type TaskRefInput = z.infer<typeof TaskRefInput>;
+export type PersonRef = z.infer<typeof PersonRef>;
+export type ProjectRef = z.infer<typeof ProjectRef>;
+export type StatusRef = z.infer<typeof StatusRef>;
+export type LabelRef = z.infer<typeof LabelRef>;
+
+const Priority = z
+	.enum(PRIORITIES)
+	.describe('Priority: "urgent", "high", "medium", "low" or "none".');
+const Day = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/)
+	.describe('A calendar day as "2026-03-31".');
+const Detail = z
+	.enum(["summary", "full"])
+	.optional()
+	.describe(
+		'"summary" (default) returns the essential fields; "full" adds the rest.',
+	);
+const Cursor = z
+	.string()
+	.max(500)
+	.optional()
+	.describe("The nextCursor of the previous page, to get the next one.");
+const Limit = z
+	.number()
+	.int()
+	.min(1)
+	.max(MCP_LIST_MAX)
+	.default(20)
+	.describe(`How many items to return, 1 to ${MCP_LIST_MAX} (default 20).`);
+
+export const SearchIssuesInput = z.object({
+	query: z
+		.string()
+		.trim()
+		.max(200)
+		.optional()
+		.describe(
+			'Words to look for in titles and descriptions, for example "login bug".',
+		),
+	project: ProjectRef.optional(),
+	status: StatusRef.optional(),
+	assignee: PersonRef.optional(),
+	labels: z
+		.array(LabelRef)
+		.max(MCP_REFS_MAX)
+		.optional()
+		.describe('Only tasks with all of these labels, for example ["bug"].'),
+	priority: Priority.optional(),
+	dueBefore: Day.optional().describe(
+		'Only tasks due on or before this day, for example "2026-03-31".',
+	),
+	limit: Limit,
+	cursor: Cursor,
+	detail: Detail,
+});
+export type SearchIssuesInput = z.infer<typeof SearchIssuesInput>;
+
+export const GetIssueInput = z.object({
+	issue: TaskRefInput,
+	detail: Detail,
+});
+export type GetIssueInput = z.infer<typeof GetIssueInput>;
+
+const NewIssue = z.object({
+	project: ProjectRef,
+	title: z
+		.string()
+		.trim()
+		.min(1)
+		.max(200)
+		.describe('Task title, for example "Fix login redirect".'),
+	description: z
+		.string()
+		.max(MCP_BODY_MAX)
+		.optional()
+		.describe("Markdown description."),
+	status: StatusRef.optional(),
+	priority: Priority.optional(),
+	assignees: z
+		.array(PersonRef)
+		.max(MCP_REFS_MAX)
+		.optional()
+		.describe('People to assign, for example ["me"].'),
+	labels: z
+		.array(LabelRef)
+		.max(MCP_REFS_MAX)
+		.optional()
+		.describe('Labels to add, for example ["bug"].'),
+	estimate: z
+		.number()
+		.int()
+		.min(0)
+		.max(100)
+		.optional()
+		.describe("Estimate in points, 0 to 100."),
+	startDate: Day.optional(),
+	dueDate: Day.optional(),
+	parent: TaskRefInput.optional().describe('Parent task, for example "PUL-3".'),
+});
+
+export const CreateIssueInput = z.object({
+	issues: z
+		.array(NewIssue)
+		.min(1)
+		.max(MCP_CREATE_MAX)
+		.describe(`The tasks to create, 1 to ${MCP_CREATE_MAX}.`),
+});
+export type CreateIssueInput = z.infer<typeof CreateIssueInput>;
+
+const BulkChanges = z.object({
+	status: StatusRef.optional(),
+	priority: Priority.optional(),
+	addAssignees: z
+		.array(PersonRef)
+		.max(MCP_REFS_MAX)
+		.optional()
+		.describe('People to add as assignees, for example ["me"].'),
+	removeAssignees: z
+		.array(PersonRef)
+		.max(MCP_REFS_MAX)
+		.optional()
+		.describe('People to remove from assignees, for example ["ada@acme.com"].'),
+	addLabels: z
+		.array(LabelRef)
+		.max(MCP_REFS_MAX)
+		.optional()
+		.describe('Labels to add, for example ["bug"].'),
+	removeLabels: z
+		.array(LabelRef)
+		.max(MCP_REFS_MAX)
+		.optional()
+		.describe('Labels to remove, for example ["wontfix"].'),
+	estimate: z
+		.number()
+		.int()
+		.min(0)
+		.max(100)
+		.nullable()
+		.optional()
+		.describe("Estimate in points; null clears it."),
+	startDate: Day.nullable()
+		.optional()
+		.describe('Start day, for example "2026-03-01"; null clears it.'),
+	dueDate: Day.nullable()
+		.optional()
+		.describe('Due day, for example "2026-03-31"; null clears it.'),
+	parent: TaskRefInput.nullable()
+		.optional()
+		.describe('Parent task, for example "PUL-3"; null removes the parent.'),
+});
+
+export const UpdateIssueInput = BulkChanges.extend({
+	issue: TaskRefInput,
+	title: z.string().trim().min(1).max(200).optional().describe("New title."),
+	description: z
+		.string()
+		.max(MCP_BODY_MAX)
+		.optional()
+		.describe("New Markdown description (replaces the old one)."),
+});
+export type UpdateIssueInput = z.infer<typeof UpdateIssueInput>;
+
+export const BulkUpdateInput = z.object({
+	issues: z
+		.array(TaskRefInput)
+		.min(1)
+		.max(MCP_BULK_MAX)
+		.describe(
+			`Tasks to change, 1 to ${MCP_BULK_MAX}, for example ["PUL-1","PUL-2"].`,
+		),
+	changes: BulkChanges.describe("The same changes applied to every task."),
+});
+export type BulkUpdateInput = z.infer<typeof BulkUpdateInput>;
+
+export const AddCommentInput = z.object({
+	issue: TaskRefInput,
+	body: z
+		.string()
+		.trim()
+		.min(1)
+		.max(MCP_BODY_MAX)
+		.describe("Markdown comment text."),
+});
+export type AddCommentInput = z.infer<typeof AddCommentInput>;
+
+export const LinkIssuesInput = z.object({
+	issue: TaskRefInput,
+	target: TaskRefInput.describe('The other task, for example "PUL-13".'),
+	type: z
+		.enum(RELATION_TYPES)
+		.describe('"blocks" (issue blocks target), "relates" or "duplicates".'),
+	remove: z
+		.boolean()
+		.optional()
+		.describe("true removes the link instead of adding it."),
+});
+export type LinkIssuesInput = z.infer<typeof LinkIssuesInput>;
+
+export const ListProjectsInput = z.object({
+	includeArchived: z
+		.boolean()
+		.optional()
+		.describe("true also lists archived projects."),
+	limit: Limit,
+	cursor: Cursor,
+});
+export type ListProjectsInput = z.infer<typeof ListProjectsInput>;
+
+export const MyQueueInput = z.object({
+	project: ProjectRef.optional(),
+	limit: Limit,
+	cursor: Cursor,
+	detail: Detail,
+});
+export type MyQueueInput = z.infer<typeof MyQueueInput>;
+
+export const ClaimIssueInput = z.object({ issue: TaskRefInput });
+export type ClaimIssueInput = z.infer<typeof ClaimIssueInput>;
+
+export const ReleaseIssueInput = z.object({ issue: TaskRefInput });
+export type ReleaseIssueInput = z.infer<typeof ReleaseIssueInput>;
+
+export const DeleteIssueInput = z.object({ issue: TaskRefInput });
+export type DeleteIssueInput = z.infer<typeof DeleteIssueInput>;
+
+export const GetContextInput = z.object({
+	project: ProjectRef.optional().describe(
+		'Project whose statuses, labels and instructions you want, for example "PUL". Omit to get the workspace overview.',
+	),
+});
+export type GetContextInput = z.infer<typeof GetContextInput>;
+
+export const UndoInput = z.union([
+	z
+		.object({
+			eventId: z
+				.string()
+				.min(1)
+				.max(64)
+				.describe("Id of one history event to undo."),
+		})
+		.strict(),
+	z
+		.object({
+			sessionId: z
+				.string()
+				.min(1)
+				.max(64)
+				.describe("Id of an agent session whose changes are all undone."),
+		})
+		.strict(),
+]);
+export type UndoInput = z.infer<typeof UndoInput>;
+
+/** Tool name to input schema; the server registers each of these. */
+export const MCP_TOOL_INPUTS = {
+	search_issues: SearchIssuesInput,
+	get_issue: GetIssueInput,
+	create_issue: CreateIssueInput,
+	update_issue: UpdateIssueInput,
+	bulk_update: BulkUpdateInput,
+	add_comment: AddCommentInput,
+	link_issues: LinkIssuesInput,
+	list_projects: ListProjectsInput,
+	my_queue: MyQueueInput,
+	claim_issue: ClaimIssueInput,
+	release_issue: ReleaseIssueInput,
+	get_context: GetContextInput,
+	undo: UndoInput,
+	delete_issue: DeleteIssueInput,
+} as const;
+export type McpToolName = keyof typeof MCP_TOOL_INPUTS;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PRIORITIES } from "../priorities";
+import { TaskClaimDTO } from "./agent";
 import { AttachmentDTO } from "./attachment";
 import { trimmed } from "./common";
 import { ProjectBriefDTO } from "./project";
@@ -147,6 +148,8 @@ export const TaskSummaryDTO = z.object({
 	createdAt: z.number(),
 	updatedAt: z.number(),
 	completedAt: z.number().nullable(),
+	/** Present only while an agent holds the task. */
+	claim: TaskClaimDTO.nullable().optional(),
 });
 export type TaskSummaryDTO = z.infer<typeof TaskSummaryDTO>;
 

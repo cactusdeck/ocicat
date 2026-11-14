@@ -55,6 +55,11 @@ export const TaskEventDTO = z.object({
 	actorId: z.string().nullable(),
 	via: ActorVia,
 	clientName: z.string().nullable(),
+	/** Name of the token behind an MCP or API change, copied when the event is written. */
+	tokenName: z.string().nullable().optional(),
+	agentSessionId: z.string().nullable().optional(),
+	/** Set once the change was undone. */
+	undoneAt: z.number().nullable().optional(),
 	kind: TaskEventKind,
 	data: z.record(z.string(), z.unknown()),
 	createdAt: z.number(),
