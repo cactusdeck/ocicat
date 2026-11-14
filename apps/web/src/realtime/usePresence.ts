@@ -42,11 +42,6 @@ function flush() {
 	timer = null;
 	if (!sender) return;
 	const scopes = wanted();
-	// What nobody announces any more is forgotten here, not on release: a screen that goes and
-	// comes back (panel -> page, StrictMode) keeps its snapshot, and the server sends no second one.
-	const alive = new Set(scopes.map(scopeKey));
-	for (const key of snapshots.keys())
-		if (!alive.has(key)) snapshots.delete(key);
 	const text = JSON.stringify(scopes);
 	if (text === lastSent) return;
 	const wait = lastSentAt + HERE_MIN_INTERVAL_MS - Date.now();
@@ -57,6 +52,12 @@ function flush() {
 	lastSent = text;
 	lastSentAt = Date.now();
 	sender(scopes);
+	// What is no longer announced is forgotten once the message that says so has gone out: a screen
+	// that goes and comes back (panel -> page, StrictMode, hide -> show) keeps its snapshot, and the
+	// server sends no second one for a place the tab never left.
+	const alive = new Set(scopes.map(scopeKey));
+	for (const key of snapshots.keys())
+		if (!alive.has(key)) snapshots.delete(key);
 }
 
 function schedule(ms = HERE_DEBOUNCE_MS) {

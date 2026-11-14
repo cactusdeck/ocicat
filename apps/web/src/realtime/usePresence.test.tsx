@@ -22,8 +22,16 @@ function Where({ id }: { id: string }) {
 	return null;
 }
 
+// The tab's send times live in the module: every test starts well after the last one ended.
+let clock = Date.now();
+const later = () => {
+	vi.useFakeTimers();
+	clock += 1_000_000;
+	vi.setSystemTime(clock);
+};
+
 describe("what a tab remembers of who is here", () => {
-	beforeEach(() => vi.useFakeTimers());
+	beforeEach(later);
 	afterEach(() => vi.useRealTimers());
 
 	it("keeps the list when the screen that claims the place goes and comes back within the debounce", async () => {
@@ -54,9 +62,58 @@ describe("what a tab remembers of who is here", () => {
 	});
 });
 
+describe("hiding and showing the tab quickly", () => {
+	beforeEach(() => {
+		later();
+		here.mockClear();
+	});
+	afterEach(() => vi.useRealTimers());
+
+	it("keeps the list when the tab comes back before the hidden message could go out", async () => {
+		const state = (v: "hidden" | "visible") => {
+			Object.defineProperty(document, "visibilityState", {
+				configurable: true,
+				get: () => v,
+			});
+			document.dispatchEvent(new Event("visibilitychange"));
+		};
+		const where = render(<Where id="h1" />);
+		const seen = render(<Seen id="h1" />);
+		act(() =>
+			listener({
+				type: "presence",
+				scope: { projectId: "h1" },
+				people: [{ userId: "u2", since: 1 }],
+			}),
+		);
+		try {
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(400);
+			});
+			expect(here).toHaveBeenCalledTimes(1);
+			// Hidden right after a send: the message has to wait for the interval; shown again first.
+			await act(async () => {
+				state("hidden");
+				await vi.advanceTimersByTimeAsync(100);
+				state("visible");
+				await vi.advanceTimersByTimeAsync(2000);
+			});
+			seen.rerender(<Seen id="h1" />);
+			expect(screen.getByText("u2")).toBeInTheDocument();
+			expect(here).toHaveBeenCalledTimes(1);
+		} finally {
+			state("visible");
+			where.unmount();
+			await act(async () => {
+				await vi.advanceTimersByTimeAsync(2000);
+			});
+		}
+	});
+});
+
 describe("how often a tab says where it is", () => {
 	beforeEach(() => {
-		vi.useFakeTimers();
+		later();
 		here.mockClear();
 	});
 	afterEach(() => vi.useRealTimers());

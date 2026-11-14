@@ -27,17 +27,18 @@ export function PresenceAvatars({
 	const ids = useOthersHere(scope, me.user.id);
 	const people = useProjectPeople(projectId);
 	const directory = people.data;
-	// Somebody the list does not have yet (new to the project): ask again, once for each such group.
+	// Somebody the list does not have yet (new to the project): ask again, once for each such person.
 	const unknown = directory
-		? ids.filter((id) => !directory.some((p) => p.id === id)).join(",")
-		: "";
-	const asked = useRef("");
+		? ids.filter((id) => !directory.some((p) => p.id === id))
+		: [];
+	const asked = useRef(new Set<string>());
 	const { refetch } = people;
+	const fresh = unknown.filter((id) => !asked.current.has(id)).join(",");
 	useEffect(() => {
-		if (unknown === "" || asked.current === unknown) return;
-		asked.current = unknown;
+		if (fresh === "") return;
+		for (const id of fresh.split(",")) asked.current.add(id);
 		void refetch();
-	}, [unknown, refetch]);
+	}, [fresh, refetch]);
 	if (ids.length === 0 || !directory) return null;
 	const byId = new Map(directory.map((p) => [p.id, p]));
 	const here = ids.flatMap((id) => byId.get(id) ?? []);
