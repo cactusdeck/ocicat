@@ -7,6 +7,7 @@ import {
 	useMatch,
 	useNavigate,
 } from "react-router";
+import { useWorkspace } from "../../api/admin";
 import { useMe } from "../../api/queries";
 import { useT } from "../../i18n";
 import {
@@ -14,8 +15,9 @@ import {
 	writeLastWorkspace,
 } from "../../storage/lastWorkspace";
 import { Button, Spinner, Wordmark } from "../../ui";
-import { HomeIcon, MenuIcon, SettingsIcon } from "../../ui/icons";
+import { HomeIcon, MenuIcon, SettingsIcon, UsersIcon } from "../../ui/icons";
 import { ProjectNav } from "../projects/ProjectNav";
+import { AsAdminBanner } from "./AsAdminBanner";
 import NotFound from "./NotFound";
 import styles from "./Shell.module.css";
 import { ShellContext, type ShellValue } from "./ShellContext";
@@ -55,7 +57,14 @@ export default function Shell() {
 			? workspaces.find((w) => w.workspace.id === seenBefore.id)
 			: undefined;
 	const found = byAddress ?? renamed;
-	const missing = Boolean(requested) && !found;
+	// An installation admin may look at a space they are not a member of.
+	const outsider =
+		Boolean(requested) && !found && user?.isInstanceAdmin === true;
+	const outsiderView = useWorkspace(requested, outsider);
+	const asInstanceAdmin = outsider && outsiderView.data !== undefined;
+	const checkingOutsider = outsider && outsiderView.isPending;
+	const missing =
+		Boolean(requested) && !found && !asInstanceAdmin && !checkingOutsider;
 	const navigate = useNavigate();
 	const renamedTo = renamed?.workspace.slug;
 	useEffect(() => {
@@ -108,14 +117,19 @@ export default function Shell() {
 			me.data
 				? {
 						me: me.data,
-						workspace: found?.workspace ?? null,
+						workspace:
+							found?.workspace ??
+							(asInstanceAdmin ? (outsiderView.data ?? null) : null),
 						role: found?.role ?? null,
-						isAdmin: found?.role === "admin",
+						isAdmin: found?.role === "admin" || asInstanceAdmin,
 						isGuest: found?.role === "guest",
-						canCreateProjects: found !== undefined && found.role !== "guest",
+						canCreateProjects:
+							asInstanceAdmin ||
+							(found !== undefined && found.role !== "guest"),
+						asInstanceAdmin,
 					}
 				: null,
-		[me.data, found],
+		[me.data, found, asInstanceAdmin, outsiderView.data],
 	);
 	if (!value) return null;
 	const base = value.workspace ? `/w/${value.workspace.slug}` : null;
@@ -176,6 +190,16 @@ export default function Shell() {
 							<SettingsIcon />
 							<span className={styles.label}>{t("shell.nav.settings")}</span>
 						</Link>
+						{value.me.user.isInstanceAdmin ? (
+							<NavLink
+								to="/admin/people"
+								className={styles.link}
+								title={t("shell.nav.admin")}
+							>
+								<UsersIcon />
+								<span className={styles.label}>{t("shell.nav.admin")}</span>
+							</NavLink>
+						) : null}
 					</nav>
 					<ProjectNav />
 					<div className={styles.spacer} />
@@ -184,10 +208,17 @@ export default function Shell() {
 				<main id="main" className={styles.main} tabIndex={-1}>
 					{missing ? (
 						<NotFound />
+					) : checkingOutsider ? (
+						<MainLoading />
 					) : (
-						<Suspense fallback={<MainLoading />}>
-							<Outlet />
-						</Suspense>
+						<>
+							{asInstanceAdmin && value.workspace ? (
+								<AsAdminBanner slug={value.workspace.slug} />
+							) : null}
+							<Suspense fallback={<MainLoading />}>
+								<Outlet />
+							</Suspense>
+						</>
 					)}
 				</main>
 			</div>

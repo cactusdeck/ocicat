@@ -11,6 +11,8 @@ export interface ShellValue {
 	isGuest: boolean;
 	/** Whoever is not a guest may start projects (one place to change if the policy does). */
 	canCreateProjects: boolean;
+	/** An installation admin looking at a space they do not belong to: everything open, nothing joined. */
+	asInstanceAdmin: boolean;
 }
 
 export const ShellContext = createContext<ShellValue | null>(null);

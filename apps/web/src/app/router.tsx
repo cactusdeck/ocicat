@@ -67,6 +67,14 @@ const NotGuest = lazy(() =>
 		default: m.NotGuest,
 	})),
 );
+const InstanceAdminOnly = lazy(() =>
+	import("../features/admin/InstanceAdminOnly").then((m) => ({
+		default: m.InstanceAdminOnly,
+	})),
+);
+const AdminLayout = lazy(() => import("../features/admin/AdminLayout"));
+const PeoplePage = lazy(() => import("../features/admin/PeoplePage"));
+const WorkspacesPage = lazy(() => import("../features/admin/WorkspacesPage"));
 // Dev-only: the condition is a build-time constant, so the gallery never reaches production.
 const UiGallery = import.meta.env.DEV
 	? lazy(() => import("../dev/UiGallery"))
@@ -83,6 +91,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /settings/profile                                   session
+ *   /admin/{people,workspaces}                          session + installation admin (anyone else: not found)
  */
 export function AppRoutes() {
 	return (
@@ -159,6 +168,19 @@ export function AppRoutes() {
 									}
 								/>
 								<Route path="/settings/profile" element={<ProfilePage />} />
+							</Route>
+							<Route
+								path="/admin"
+								element={
+									<InstanceAdminOnly>
+										<AdminLayout />
+									</InstanceAdminOnly>
+								}
+							>
+								<Route index element={<Navigate to="people" replace />} />
+								<Route path="people" element={<PeoplePage />} />
+								<Route path="workspaces" element={<WorkspacesPage />} />
+								<Route path="*" element={<NotFound />} />
 							</Route>
 							<Route path="*" element={<NotFound />} />
 						</Route>

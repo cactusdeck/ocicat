@@ -1,0 +1,44 @@
+.toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	margin-bottom: var(--space-4);
+}
+.filter {
+	flex: 1 1 220px;
+	max-width: 360px;
+}
+.chip {
+	display: inline-block;
+	padding: 1px var(--space-2);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	white-space: nowrap;
+}
+.warn {
+	background: var(--danger-soft);
+	color: var(--danger);
+	font-weight: 600;
+}
+.num {
+	font-variant-numeric: tabular-nums;
+}
+.address {
+	color: var(--text-2);
+	font-family: var(--font-mono, monospace);
+	font-size: var(--text-xs);
+}
+.wsName {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+@media (max-width: 720px) {
+	.filter {
+		max-width: none;
+	}
+}

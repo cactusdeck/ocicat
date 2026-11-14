@@ -14,6 +14,7 @@ export function ConfirmDialog({
 	onConfirm,
 	pending,
 	error,
+	tone = "danger",
 }: {
 	open: boolean;
 	onOpenChange(open: boolean): void;
@@ -24,6 +25,8 @@ export function ConfirmDialog({
 	onConfirm(): void;
 	pending: boolean;
 	error: string | null;
+	/** Danger for what cannot be undone; primary for a plain yes/no. */
+	tone?: "danger" | "primary";
 }) {
 	const t = useT();
 	return (
@@ -38,7 +41,7 @@ export function ConfirmDialog({
 					<Button onClick={() => onOpenChange(false)}>
 						{t("common.cancel")}
 					</Button>
-					<Button variant="danger" loading={pending} onClick={onConfirm}>
+					<Button variant={tone} loading={pending} onClick={onConfirm}>
 						{confirmLabel}
 					</Button>
 				</>

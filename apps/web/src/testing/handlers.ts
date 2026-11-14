@@ -27,6 +27,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import { activityHandlers } from "./activityHandlers";
+import { adminHandlers } from "./adminHandlers";
 import {
 	makeInstance,
 	makeInvitation,
@@ -83,6 +84,8 @@ export interface FakeDb {
 	oldKeys: Record<string, string>;
 	/** Preview per token; "expired" answers 410. */
 	previews: Record<string, InvitationPreviewDTO | "expired">;
+	/** When each person last used the app (ms), for the installation people list. */
+	lastSeen: Record<string, number>;
 	/** Every non-GET request, in order. */
 	calls: { method: string; path: string; body: unknown }[];
 	nextId: number;
@@ -154,6 +157,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		labels: [],
 		oldKeys: {},
 		previews: {},
+		lastSeen: {},
 		calls: [],
 		reads: [],
 		latency: 0,
@@ -206,8 +210,10 @@ export function handlersFor(db: FakeDb) {
 	const unauth = () => err(401, "unauthenticated", "Necesitas iniciar sesión");
 	const ws = (ref: string | readonly string[] | undefined) =>
 		db.workspaces.find((w) => w.id === ref || w.slug === ref);
+	/** Installation admins act as admins of every space, member or not (the server's policy). */
 	const roleIn = (wsId: string) =>
-		db.members[wsId]?.find((m) => m.user.id === db.session)?.role;
+		db.members[wsId]?.find((m) => m.user.id === db.session)?.role ??
+		(me()?.isInstanceAdmin ? "admin" : undefined);
 	const isAdmin = (wsId: string) => roleIn(wsId) === "admin";
 	const forbidden = () =>
 		err(403, "forbidden", "No tienes permiso para hacer eso");
@@ -216,6 +222,7 @@ export function handlersFor(db: FakeDb) {
 		db.members[wsId]?.find((m) => m.user.id === userId)?.role;
 	/** Same rules as the server's policy: admins everything, members open projects and their grants, guests only direct grants. */
 	const canReadAs = (project: ProjectDTO, userId: string) => {
+		if (db.users.find((u) => u.id === userId)?.isInstanceAdmin) return true;
 		const role = roleOf(project.workspaceId, userId);
 		if (!role) return false;
 		if (role === "admin") return true;
@@ -298,6 +305,16 @@ export function handlersFor(db: FakeDb) {
 	return [
 		...taskHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
+		...adminHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			forbidden,
+			id,
+			ws,
+		}),
 		http.get(`${BASE}/instance`, () => HttpResponse.json(db.instance)),
 
 		http.post(`${BASE}/setup`, async ({ request }) => {
