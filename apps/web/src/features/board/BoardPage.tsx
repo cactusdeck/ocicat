@@ -15,6 +15,7 @@ import { EmptyState, ErrorState } from "../common/states";
 import { useCurrentProject } from "../projects/ProjectContext";
 import { useShell } from "../shell/ShellContext";
 import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
+import { PeekProvider } from "../tasks/PeekProvider";
 import taskStyles from "../tasks/Tasks.module.css";
 import { FilterBar } from "../views/FilterBar";
 import { rowLookups, useProjectScope } from "../views/TaskScope";
@@ -116,46 +117,48 @@ function Board({
 		);
 	}
 	return (
-		<div>
-			{archived ? (
-				<div className={taskStyles.notice}>
-					<Notice>{t("project.archivedNotice")}</Notice>
-				</div>
-			) : null}
-			{empty && !canCreate ? null : (
-				<div className={taskStyles.toolbar}>
-					{empty ? null : (
-						<ViewOptions scope={scope} view={view} grouping={false} />
-					)}
-					{canCreate ? (
-						<Button variant="primary" onClick={() => setCreating(true)}>
-							<PlusIcon />
-							{t("tasks.new")}
-						</Button>
-					) : null}
-				</div>
-			)}
-			{empty ? null : ready ? (
-				<FilterBar
-					scope={scope}
-					view={view}
-					counts={counts.data}
-					countsFailed={counts.isError}
-					onRetryCounts={() => counts.refetch()}
-				/>
-			) : (
-				<div className={taskStyles.barSkeleton} aria-hidden="true">
-					<Skeleton width="50%" height={20} />
-				</div>
-			)}
-			{body}
-			{canCreate ? (
-				<CreateTaskDialog
-					open={creating}
-					onOpenChange={setCreating}
-					project={project}
-				/>
-			) : null}
-		</div>
+		<PeekProvider>
+			<div>
+				{archived ? (
+					<div className={taskStyles.notice}>
+						<Notice>{t("project.archivedNotice")}</Notice>
+					</div>
+				) : null}
+				{empty && !canCreate ? null : (
+					<div className={taskStyles.toolbar}>
+						{empty ? null : (
+							<ViewOptions scope={scope} view={view} grouping={false} />
+						)}
+						{canCreate ? (
+							<Button variant="primary" onClick={() => setCreating(true)}>
+								<PlusIcon />
+								{t("tasks.new")}
+							</Button>
+						) : null}
+					</div>
+				)}
+				{empty ? null : ready ? (
+					<FilterBar
+						scope={scope}
+						view={view}
+						counts={counts.data}
+						countsFailed={counts.isError}
+						onRetryCounts={() => counts.refetch()}
+					/>
+				) : (
+					<div className={taskStyles.barSkeleton} aria-hidden="true">
+						<Skeleton width="50%" height={20} />
+					</div>
+				)}
+				{body}
+				{canCreate ? (
+					<CreateTaskDialog
+						open={creating}
+						onOpenChange={setCreating}
+						project={project}
+					/>
+				) : null}
+			</div>
+		</PeekProvider>
 	);
 }

@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import { useT } from "../../i18n";
 import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
 import { type MoveControl, MoveMenu } from "../board/MoveMenu";
+import { peekClick, usePeekOpener } from "./PeekProvider";
 import {
 	AssigneeAvatars,
 	DueDate,
@@ -35,6 +36,7 @@ export function TaskRow({
 }) {
 	const t = useT();
 	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
+	const peek = usePeekOpener();
 	return (
 		<li className={styles.row} data-task-id={task.id}>
 			<span className={styles.ref}>{task.ref}</span>
@@ -51,6 +53,7 @@ export function TaskRow({
 				to={`/w/${lookups.slug}/t/${task.ref}`}
 				className={styles.title}
 				data-task-link
+				onClick={(event) => peekClick(event, peek, task.ref)}
 			>
 				{task.title}
 			</Link>

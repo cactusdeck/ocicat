@@ -521,7 +521,7 @@ describe("dragging with the mouse", () => {
 	const moveTo = (x: number, y: number) =>
 		fireEvent.mouseMove(document, { clientX: x, clientY: y });
 
-	it("a plain click still opens the task, and a few pixels do not start a drag", async () => {
+	it("a plain click still opens the task (in the side panel), and a few pixels do not start a drag", async () => {
 		const { path, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
@@ -531,7 +531,7 @@ describe("dragging with the mouse", () => {
 		expect(announced()).not.toMatch(/Levantaste/);
 		fireEvent.mouseUp(document, { clientX: 23, clientY: 62 });
 		await user.click(within(card).getByRole("link"));
-		await waitFor(() => expect(path()).toBe("/w/acme/t/PUL-1"));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/board?peek=PUL-1"));
 	});
 
 	it("starts after 6 px, drops on the lower half of a card in another column, and does not follow the link", async () => {

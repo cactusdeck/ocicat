@@ -268,7 +268,7 @@ describe("grouped and sortable task list", () => {
 		await user.keyboard("{End}");
 		expect(screen.getByRole("link", { name: "Tarea 3" })).toHaveFocus();
 		await user.keyboard("{Enter}");
-		await waitFor(() => expect(path()).toBe("/w/acme/t/PUL-3"));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list?peek=PUL-3"));
 	});
 
 	it("marks a task overdue by its date and the lack of completion, not by its status", async () => {

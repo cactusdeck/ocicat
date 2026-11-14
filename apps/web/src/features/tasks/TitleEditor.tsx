@@ -1,16 +1,23 @@
+import * as RadixDialog from "@radix-ui/react-dialog";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Button, Input } from "../../ui";
+import { PencilIcon } from "../../ui/icons";
 import styles from "./TaskDetail.module.css";
 
 const MAX_TITLE = 200;
 
-/** The task's `h1`, with a button that swaps it for an input: Enter saves, Escape cancels. */
+/**
+ * The task's heading (`h1` on the page, `h2` in the side panel, where it also names the dialog),
+ * with an icon button that swaps it for an input: Enter saves, Escape cancels.
+ */
 export function TitleEditor({
+	level,
 	title,
 	readOnly,
 	onSave,
 }: {
+	level: 1 | 2;
 	title: string;
 	readOnly: boolean;
 	/** Resolves true once the server accepted the change. */
@@ -61,34 +68,45 @@ export function TitleEditor({
 		}
 	}
 
+	const Heading = level === 1 ? "h1" : "h2";
+	const heading = (
+		<Heading className={styles.title} tabIndex={-1}>
+			<span className={editing ? styles.srOnly : undefined}>{title}</span>
+			{editing ? (
+				<Input
+					value={draft}
+					disabled={pending}
+					autoFocus
+					autoComplete="off"
+					aria-label={t("task.title.label")}
+					invalid={error !== null}
+					aria-describedby={error ? "title-error" : undefined}
+					className={styles.titleInput}
+					onChange={(e) => setDraft(e.target.value)}
+					onKeyDown={onKeyDown}
+				/>
+			) : null}
+		</Heading>
+	);
+
 	return (
 		<div className={styles.titleRow}>
-			<h1 className={styles.title} tabIndex={-1}>
-				<span className={editing ? styles.srOnly : undefined}>{title}</span>
-				{editing ? (
-					<Input
-						value={draft}
-						disabled={pending}
-						autoFocus
-						autoComplete="off"
-						aria-label={t("task.title.label")}
-						invalid={error !== null}
-						aria-describedby={error ? "title-error" : undefined}
-						className={styles.titleInput}
-						onChange={(e) => setDraft(e.target.value)}
-						onKeyDown={onKeyDown}
-					/>
-				) : null}
-			</h1>
+			{level === 2 ? (
+				<RadixDialog.Title asChild>{heading}</RadixDialog.Title>
+			) : (
+				heading
+			)}
 			{editing ? null : (
 				<Button
 					ref={button}
 					size="sm"
 					variant="ghost"
 					disabled={readOnly}
+					aria-label={t("task.title.edit")}
+					title={t("task.title.edit")}
 					onClick={start}
 				>
-					{t("task.title.edit")}
+					<PencilIcon />
 				</Button>
 			)}
 			{error ? (

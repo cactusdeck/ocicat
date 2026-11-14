@@ -11,10 +11,13 @@ import { installFakeApi } from "./server";
 
 let currentPath = "";
 let navigateTo: (to: string) => void = () => {};
+let navigateBack: () => void = () => {};
 function LocationProbe() {
 	const { pathname, search } = useLocation();
 	currentPath = pathname + search;
-	navigateTo = useNavigate();
+	const navigate = useNavigate();
+	navigateTo = navigate;
+	navigateBack = () => navigate(-1);
 	return null;
 }
 
@@ -36,7 +39,9 @@ export async function renderApp(
 	);
 	/** Moves the app to `to` the way a link would (no page load). */
 	const go = (to: string) => act(() => navigateTo(to));
-	return { db, user, view, path: () => currentPath, go };
+	/** The browser's Back button. */
+	const back = () => act(() => navigateBack());
+	return { db, user, view, path: () => currentPath, go, back };
 }
 
 /** Fails the test on any accessibility violation (colour contrast needs a real browser, so it is skipped). */

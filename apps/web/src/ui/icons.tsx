@@ -28,6 +28,12 @@ export const CheckIcon = (p: IconProps) => (
 		<path d="M3.5 8.5l3 3 6-7" />
 	</Icon>
 );
+export const PencilIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M10.5 3.5l2 2M3 13l.5-2.75L11 2.75a1.41 1.41 0 0 1 2 2L5.75 12.5 3 13z" />
+	</Icon>
+);
+
 export const CloseIcon = (p: IconProps) => (
 	<Icon {...p}>
 		<path d="M4 4l8 8M12 4l-8 8" />

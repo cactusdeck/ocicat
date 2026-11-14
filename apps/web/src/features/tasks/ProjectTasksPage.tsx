@@ -19,6 +19,7 @@ import { useProjectScope } from "../views/TaskScope";
 import { ViewOptions } from "../views/ViewOptions";
 import { useViewState } from "../views/viewState";
 import { CreateTaskDialog } from "./CreateTaskDialog";
+import { PeekProvider } from "./PeekProvider";
 import { TaskList } from "./TaskList";
 import styles from "./Tasks.module.css";
 
@@ -71,50 +72,52 @@ function ProjectTasks({
 		</Button>
 	);
 	return (
-		<div>
-			{archived ? (
-				<div className={styles.notice}>
-					<Notice>{t("project.archivedNotice")}</Notice>
-				</div>
-			) : null}
-			{empty && !canCreate ? null : (
-				<div className={styles.toolbar}>
-					{empty ? null : <ViewOptions scope={scope} view={view} />}
-					{canCreate ? createButton : null}
-				</div>
-			)}
-			{empty ? null : ready ? (
-				<FilterBar
-					scope={scope}
-					view={view}
-					counts={counts.data}
-					countsFailed={counts.isError}
-					onRetryCounts={() => counts.refetch()}
-				/>
-			) : (
-				<div className={styles.barSkeleton} aria-hidden="true">
-					<Skeleton width="50%" height={20} />
-				</div>
-			)}
-			{empty ? (
-				<div className={styles.emptyCard}>
-					<EmptyState
-						title={t("tasks.empty.title")}
-						description={t(
-							canCreate ? "tasks.empty.create" : "tasks.empty.read",
-						)}
+		<PeekProvider>
+			<div>
+				{archived ? (
+					<div className={styles.notice}>
+						<Notice>{t("project.archivedNotice")}</Notice>
+					</div>
+				) : null}
+				{empty && !canCreate ? null : (
+					<div className={styles.toolbar}>
+						{empty ? null : <ViewOptions scope={scope} view={view} />}
+						{canCreate ? createButton : null}
+					</div>
+				)}
+				{empty ? null : ready ? (
+					<FilterBar
+						scope={scope}
+						view={view}
+						counts={counts.data}
+						countsFailed={counts.isError}
+						onRetryCounts={() => counts.refetch()}
 					/>
-				</div>
-			) : ready ? (
-				<TaskList scope={scope} config={config} onClear={view.clear} />
-			) : null}
-			{canCreate ? (
-				<CreateTaskDialog
-					open={creating}
-					onOpenChange={setCreating}
-					project={project}
-				/>
-			) : null}
-		</div>
+				) : (
+					<div className={styles.barSkeleton} aria-hidden="true">
+						<Skeleton width="50%" height={20} />
+					</div>
+				)}
+				{empty ? (
+					<div className={styles.emptyCard}>
+						<EmptyState
+							title={t("tasks.empty.title")}
+							description={t(
+								canCreate ? "tasks.empty.create" : "tasks.empty.read",
+							)}
+						/>
+					</div>
+				) : ready ? (
+					<TaskList scope={scope} config={config} onClear={view.clear} />
+				) : null}
+				{canCreate ? (
+					<CreateTaskDialog
+						open={creating}
+						onOpenChange={setCreating}
+						project={project}
+					/>
+				) : null}
+			</div>
+		</PeekProvider>
 	);
 }

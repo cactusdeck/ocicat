@@ -3,6 +3,7 @@ import type { HTMLAttributes, Ref } from "react";
 import { Link } from "react-router";
 import { useT } from "../../i18n";
 import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
+import { peekClick, usePeekOpener } from "../tasks/PeekProvider";
 import {
 	AssigneeAvatars,
 	DueDate,
@@ -30,6 +31,7 @@ export interface TaskCardProps extends HTMLAttributes<HTMLLIElement> {
 export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 	const t = useT();
 	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
+	const peek = usePeekOpener();
 	return (
 		<li
 			data-task-id={task.id}
@@ -55,6 +57,7 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 				to={`/w/${lookups.slug}/t/${task.ref}`}
 				className={styles.cardTitle}
 				data-task-link
+				onClick={(event) => peekClick(event, peek, task.ref)}
 			>
 				{task.title}
 			</Link>
