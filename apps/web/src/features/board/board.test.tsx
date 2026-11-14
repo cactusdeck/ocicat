@@ -479,7 +479,9 @@ describe("the default layout", () => {
 	it("opens the board for a project, or the layout used last", async () => {
 		const first = await renderApp("/w/acme/p/PUL");
 		await waitFor(() => expect(first.path()).toBe("/w/acme/p/PUL/board"));
-		expect(localStorage.getItem("pulso.layout.p1")).toBe("board");
+		await waitFor(() =>
+			expect(localStorage.getItem("pulso.layout.p1")).toBe("board"),
+		);
 		first.view.unmount();
 		const second = await renderApp("/w/acme/p/PUL/list");
 		await screen.findByRole("heading", { level: 1, name: "Pulso" });

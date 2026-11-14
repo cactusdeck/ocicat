@@ -65,6 +65,44 @@ describe("Toast", () => {
 		vi.useRealTimers();
 	});
 
+	it("keeps a toast with an action open for at least ten seconds", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		function WithAction() {
+			const toast = useToast();
+			return (
+				<button
+					type="button"
+					onClick={() =>
+						toast.show({
+							title: "Gone",
+							action: { label: "Undo", onSelect: () => {} },
+						})
+					}
+				>
+					fire
+				</button>
+			);
+		}
+		render(
+			<ToastProvider>
+				<WithAction />
+			</ToastProvider>,
+		);
+		await userEvent.click(screen.getByRole("button", { name: "fire" }));
+		expect(await screen.findByText("Gone")).toBeInTheDocument();
+		await act(async () => {
+			vi.advanceTimersByTime(9_000);
+		});
+		expect(screen.getByText("Gone")).toBeInTheDocument();
+		await act(async () => {
+			vi.advanceTimersByTime(3_000);
+		});
+		await waitFor(() =>
+			expect(screen.queryByText("Gone")).not.toBeInTheDocument(),
+		);
+		vi.useRealTimers();
+	});
+
 	it("throws a clear error outside the provider", () => {
 		const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
 		expect(() => render(<Trigger />)).toThrow(/ToastProvider/);

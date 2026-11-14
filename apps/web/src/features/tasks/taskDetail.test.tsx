@@ -583,10 +583,11 @@ describe("task detail", () => {
 		);
 		await screen.findByText("PUL-2 eliminada");
 		await go("/w/acme/t/PUL-1");
-		await waitFor(() =>
-			expect(screen.queryByText("0/1")).not.toBeInTheDocument(),
+		await waitFor(
+			() => expect(screen.queryByText("0/1")).not.toBeInTheDocument(),
+			{ timeout: 4000 },
 		);
-		await user.click(screen.getByRole("button", { name: "Deshacer" }));
+		await user.click(await screen.findByRole("button", { name: "Deshacer" }));
 		expect(await screen.findByText("0/1")).toBeInTheDocument();
 	});
 

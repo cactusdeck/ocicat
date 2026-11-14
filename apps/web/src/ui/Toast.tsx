@@ -13,13 +13,16 @@ import { useT } from "../i18n";
 import { AlertIcon, CheckCircleIcon, CloseIcon, InfoIcon } from "./icons";
 import styles from "./Toast.module.css";
 
+/** A toast with a button needs time to be read and reached (WCAG 2.2.1). */
+const ACTION_MS = 10_000;
+
 export type ToastTone = "success" | "error" | "info";
 
 export interface ToastInput {
 	title: string;
 	description?: string;
 	tone?: ToastTone;
-	/** Milliseconds before it closes by itself (default 5000; errors stay until dismissed). */
+	/** Milliseconds before it closes by itself (default 5000, 10000 with an action so \"Undo\" can be reached; errors stay until dismissed). */
 	duration?: number;
 	/** One button next to the text, such as "Abrir"; using it closes the toast. */
 	action?: { label: string; onSelect(): void };
@@ -103,7 +106,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 							// Errors stay until dismissed; the rest close by themselves.
 							duration={
 								item.duration ??
-								(tone === "error" ? Number.POSITIVE_INFINITY : undefined)
+								(tone === "error"
+									? Number.POSITIVE_INFINITY
+									: item.action
+										? ACTION_MS
+										: undefined)
 							}
 							open={item.open}
 							onOpenChange={(open) => {
