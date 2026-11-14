@@ -40,7 +40,9 @@ const tokenNotFound = () =>
 	new PulsoError("not_found", "No encontramos ese token");
 
 /** A session of a person (cookie), never a token or the system: the only way to manage tokens. */
-function requireSession(actor: Actor | null): Extract<Actor, { kind: "user" }> {
+export function requireSession(
+	actor: Actor | null,
+): Extract<Actor, { kind: "user" }> {
 	if (!actor) throw unauthenticated();
 	if (actor.kind !== "user" || actor.token || actor.via !== "web")
 		throw new PulsoError(
@@ -70,7 +72,7 @@ function parseProjectIds(json: string | null): string[] | null {
 	return [];
 }
 
-function toTokenDTO(
+export function toTokenDTO(
 	row: typeof apiTokens.$inferSelect,
 	clientName: string | null,
 ): TokenDTO {
@@ -103,6 +105,21 @@ export async function createToken(
 		type: "workspace",
 		workspaceId: ws.id,
 	});
+	return issueToken(ctx, session, ws, data);
+}
+
+/**
+ * Mints a personal token for `owner` (the person, or an agent whose token an
+ * admin is creating); the caller already checked who may ask. Rules about the
+ * owner: workspace member, project list readable by the owner, guest cannot
+ * write, at most MAX_TOKENS_PER_USER live ones.
+ */
+export async function issueToken(
+	ctx: Ctx,
+	owner: Extract<Actor, { kind: "user" }>,
+	ws: { id: string },
+	data: CreateTokenInput,
+): Promise<CreatedTokenDTO> {
 	if (data.workspaceId !== ws.id)
 		throw new PulsoError(
 			"validation",
@@ -115,7 +132,7 @@ export async function createToken(
 		.where(
 			and(
 				eq(memberships.workspaceId, ws.id),
-				eq(memberships.userId, session.userId),
+				eq(memberships.userId, owner.userId),
 			),
 		)
 		.limit(1);
@@ -129,7 +146,7 @@ export async function createToken(
 	const projectIds =
 		data.projectIds === null ? null : [...new Set(data.projectIds)];
 	if (projectIds !== null) {
-		const readable = new Set(await readableProjectIds(ctx, session, ws.id));
+		const readable = new Set(await readableProjectIds(ctx, owner, ws.id));
 		const bad =
 			projectIds.length === 0 || projectIds.some((id) => !readable.has(id));
 		if (bad)
@@ -155,7 +172,7 @@ export async function createToken(
 					.from(apiTokens)
 					.where(
 						and(
-							eq(apiTokens.userId, session.userId),
+							eq(apiTokens.userId, owner.userId),
 							isNull(apiTokens.revokedAt),
 							or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now)),
 						),
@@ -172,7 +189,7 @@ export async function createToken(
 					.where(
 						and(
 							eq(memberships.workspaceId, ws.id),
-							eq(memberships.userId, session.userId),
+							eq(memberships.userId, owner.userId),
 						),
 					)
 					.limit(1);
@@ -183,7 +200,7 @@ export async function createToken(
 					);
 				const values = {
 					id: ctx.newId(),
-					userId: session.userId,
+					userId: owner.userId,
 					workspaceId: ws.id,
 					name: data.name,
 					kind: "pat" as const,

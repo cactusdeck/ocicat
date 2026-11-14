@@ -185,6 +185,11 @@ export async function claimWorkspaceAdmin(
 	await runTx(ctx, async (tx) => {
 		await assertCan(ctx, actor, "instance.manage", INSTANCE, tx);
 		const me = await requireUser(tx, actor);
+		if (me.kind !== "person")
+			throw new PulsoError(
+				"validation",
+				"Un agente no puede administrar el espacio",
+			);
 		const ws = await resolveWorkspace(tx, wsRef);
 		const [existing] = await tx
 			.select()

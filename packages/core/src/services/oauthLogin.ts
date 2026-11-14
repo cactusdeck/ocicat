@@ -3,7 +3,7 @@ import {
 	PulsoError,
 	type UserDTO,
 } from "@cactusdeck/pulso-shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import { oauthAccounts, passwordResets, users } from "../db/schema";
@@ -112,13 +112,12 @@ function attempt(
 				),
 			)
 			.limit(1);
-		if (link) {
-			const [row] = await tx
-				.select()
-				.from(users)
-				.where(eq(users.id, link.userId))
-				.limit(1);
-			const user = assertCanSignIn(row);
+		const [linked] = link
+			? await tx.select().from(users).where(eq(users.id, link.userId)).limit(1)
+			: [];
+		// An identity somehow linked to an agent counts as unknown: agents never sign in.
+		if (link && linked?.kind !== "agent") {
+			const user = assertCanSignIn(linked);
 			return finish(ctx, tx, user, meta, applyInvitation(tokenHash));
 		}
 
@@ -132,7 +131,7 @@ function attempt(
 		const [existing] = await tx
 			.select()
 			.from(users)
-			.where(eq(users.email, email))
+			.where(and(eq(users.email, email), ne(users.kind, "agent")))
 			.limit(1);
 		if (existing) {
 			let user = assertCanSignIn(existing);

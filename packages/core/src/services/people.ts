@@ -10,6 +10,7 @@ import {
 	users,
 } from "../db/schema";
 import { can } from "../policy";
+import { agentColor } from "./agents";
 import { loadProjectFor, projectResource } from "./projects";
 
 /** Ids of everyone that appears in the project's live tasks, whatever their access today. */
@@ -69,6 +70,7 @@ export async function listProjectPeople(
 			name: users.name,
 			avatarUrl: users.avatarUrl,
 			kind: users.kind,
+			avatarColor: users.avatarColor,
 			disabledAt: users.disabledAt,
 			role: memberships.role,
 		})
@@ -95,6 +97,9 @@ export async function listProjectPeople(
 			name: r.name,
 			avatarUrl: r.avatarUrl,
 			kind: r.kind as PersonDTO["kind"],
+			...(r.kind === "agent"
+				? { avatarColor: agentColor(r.id, r.avatarColor) }
+				: {}),
 			disabled: r.disabledAt !== null,
 			role: r.role as PersonDTO["role"],
 			hasAccess,

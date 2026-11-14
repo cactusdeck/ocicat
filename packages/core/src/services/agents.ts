@@ -1,0 +1,443 @@
+import {
+	type AgentDTO,
+	type AgentWebhookDTO,
+	COLOR_NAMES,
+	type ColorName,
+	CreateAgentInput,
+	type CreatedTokenDTO,
+	CreateTokenInput,
+	PulsoError,
+	SetAgentWebhookInput,
+	stripToTokenAlphabet,
+	type TokenDTO,
+	UpdateAgentInput,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import {
+	agentWebhooks,
+	apiTokens,
+	memberships,
+	projectMembers,
+	projects,
+	users,
+} from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
+import { assertCan } from "../policy";
+import {
+	announce,
+	announceAccessOf,
+	announceMember,
+	projectEvent,
+} from "./realtime";
+import { issueToken, requireSession, toTokenDTO } from "./tokens";
+import { parseInput } from "./validate";
+import { resolveWorkspace } from "./workspaces";
+
+const WEBHOOK_SECRET_LENGTH = 40;
+
+const agentNotFound = () =>
+	new PulsoError("not_found", "No encontramos a ese agente");
+
+type UserRow = typeof users.$inferSelect;
+
+/** The palette colour an agent shows when none was chosen: stable per id, never gray. */
+export function agentColor(id: string, stored: string | null): ColorName {
+	if (stored !== null && (COLOR_NAMES as readonly string[]).includes(stored))
+		return stored as ColorName;
+	let sum = 0;
+	for (const ch of id) sum = (sum + ch.charCodeAt(0)) % 997;
+	const colors = COLOR_NAMES.filter((c) => c !== "gray");
+	return colors[sum % colors.length] ?? "blue";
+}
+
+/** `whsec_` + letters and digits: shown once, then only readable through `ctx.secrets`. */
+function newWebhookSecret(ctx: Ctx): string {
+	let out = "";
+	while (out.length < WEBHOOK_SECRET_LENGTH)
+		out += stripToTokenAlphabet(ctx.randomToken());
+	return `whsec_${out.slice(0, WEBHOOK_SECRET_LENGTH)}`;
+}
+
+const liveToken = (now: number) =>
+	and(
+		isNull(apiTokens.revokedAt),
+		or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now)),
+	);
+
+function toAgentDTO(
+	row: UserRow,
+	webhook: typeof agentWebhooks.$inferSelect | undefined,
+	tokens: number,
+): AgentDTO {
+	return {
+		id: row.id,
+		name: row.name,
+		avatarUrl: row.avatarUrl,
+		avatarColor: agentColor(row.id, row.avatarColor),
+		createdAt: row.createdAt,
+		disabled: row.disabledAt !== null,
+		webhook: webhook ? toWebhookDTO(webhook) : null,
+		tokens,
+	};
+}
+
+function toWebhookDTO(row: typeof agentWebhooks.$inferSelect): AgentWebhookDTO {
+	return { url: row.url, lastStatus: row.lastStatus, lastAt: row.lastAt };
+}
+
+/** The agent and the workspace it belongs to; anything else (a person, a ghost) is not an agent. */
+async function loadAgent(db: DbOrTx, agentId: string) {
+	const [row] = await db
+		.select({ user: users, workspaceId: memberships.workspaceId })
+		.from(users)
+		.innerJoin(memberships, eq(memberships.userId, users.id))
+		.where(and(eq(users.id, agentId), eq(users.kind, "agent")))
+		.orderBy(asc(memberships.createdAt), asc(memberships.workspaceId))
+		.limit(1);
+	if (!row) throw agentNotFound();
+	return row;
+}
+
+/** Loads the agent and checks that `actor` administers its workspace (permission decides existence for outsiders). */
+async function manageAgent(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+	db: DbOrTx = ctx.db,
+) {
+	const found = await loadAgent(db, agentId);
+	await assertCan(
+		ctx,
+		actor,
+		"member.manage",
+		{ type: "workspace", workspaceId: found.workspaceId },
+		db,
+	);
+	return found;
+}
+
+async function describe(
+	db: DbOrTx,
+	ctx: Pick<Ctx, "now">,
+	rows: UserRow[],
+): Promise<AgentDTO[]> {
+	if (rows.length === 0) return [];
+	const ids = rows.map((r) => r.id);
+	const hooks = await db
+		.select()
+		.from(agentWebhooks)
+		.where(inArray(agentWebhooks.userId, ids));
+	const counts = await db
+		.select({ userId: apiTokens.userId, n: count() })
+		.from(apiTokens)
+		.where(and(inArray(apiTokens.userId, ids), liveToken(ctx.now())))
+		.groupBy(apiTokens.userId);
+	return rows.map((r) =>
+		toAgentDTO(
+			r,
+			hooks.find((h) => h.userId === r.id),
+			counts.find((c) => c.userId === r.id)?.n ?? 0,
+		),
+	);
+}
+
+async function describeOne(
+	db: DbOrTx,
+	ctx: Pick<Ctx, "now">,
+	row: UserRow,
+): Promise<AgentDTO> {
+	const [dto] = await describe(db, ctx, [row]);
+	return dto as AgentDTO;
+}
+
+export async function createAgent(
+	ctx: Ctx,
+	actor: Actor,
+	input: CreateAgentInput,
+): Promise<AgentDTO> {
+	const ws = await resolveWorkspace(ctx.db, input.workspaceId);
+	await assertCan(ctx, actor, "member.manage", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const data = parseInput(CreateAgentInput, input);
+	const projectIds = [...new Set(data.projectIds ?? [])];
+	return runTx(ctx, async (tx) => {
+		await assertCan(
+			ctx,
+			actor,
+			"member.manage",
+			{ type: "workspace", workspaceId: ws.id },
+			tx,
+		);
+		const granted =
+			projectIds.length === 0
+				? []
+				: await tx
+						.select({ id: projects.id, workspaceId: projects.workspaceId })
+						.from(projects)
+						.where(
+							and(
+								inArray(projects.id, projectIds),
+								eq(projects.workspaceId, ws.id),
+							),
+						);
+		if (granted.length !== projectIds.length)
+			throw new PulsoError(
+				"validation",
+				"Alguno de los proyectos no existe en este espacio",
+				{ field: "projectIds" },
+			);
+		// Its errors and mails are written in the language of whoever set it up.
+		const [admin] =
+			actor.kind === "user"
+				? await tx
+						.select({ locale: users.locale, theme: users.theme })
+						.from(users)
+						.where(eq(users.id, actor.userId))
+						.limit(1)
+				: [];
+		const now = ctx.now();
+		const row = {
+			id: ctx.newId(),
+			kind: "agent" as const,
+			email: null,
+			name: data.name,
+			passwordHash: null,
+			avatarUrl: null,
+			locale: admin?.locale ?? "en",
+			theme: admin?.theme ?? "system",
+			isInstanceAdmin: false,
+			createdAt: now,
+			disabledAt: null,
+			emailVerifiedAt: null,
+			avatarColor: data.avatarColor ?? null,
+		};
+		await tx.insert(users).values(row);
+		await tx.insert(memberships).values({
+			workspaceId: ws.id,
+			userId: row.id,
+			role: "member",
+			createdAt: now,
+		});
+		if (granted.length > 0)
+			await tx.insert(projectMembers).values(
+				granted.map((p) => ({
+					projectId: p.id,
+					userId: row.id,
+					createdAt: now,
+				})),
+			);
+		announceMember(tx, ctx, actor, ws.id, row.id);
+		for (const p of granted)
+			announce(tx, projectEvent("access", p, actor, ctx));
+		return toAgentDTO(row, undefined, 0);
+	});
+}
+
+export async function listAgents(
+	ctx: Ctx,
+	actor: Actor,
+	workspace: string,
+): Promise<AgentDTO[]> {
+	const ws = await resolveWorkspace(ctx.db, workspace);
+	await assertCan(ctx, actor, "member.manage", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	const rows = await ctx.db
+		.select({ user: users })
+		.from(users)
+		.innerJoin(memberships, eq(memberships.userId, users.id))
+		.where(and(eq(memberships.workspaceId, ws.id), eq(users.kind, "agent")))
+		.orderBy(asc(users.name), asc(users.id));
+	return describe(
+		ctx.db,
+		ctx,
+		rows.map((r) => r.user),
+	);
+}
+
+export async function updateAgent(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+	input: UpdateAgentInput,
+): Promise<AgentDTO> {
+	await manageAgent(ctx, actor, agentId);
+	const data = parseInput(UpdateAgentInput, input);
+	return runTx(ctx, async (tx) => {
+		const { user, workspaceId } = await manageAgent(ctx, actor, agentId, tx);
+		const patch = {
+			...(data.name !== undefined ? { name: data.name } : {}),
+			...(data.avatarColor !== undefined
+				? { avatarColor: data.avatarColor }
+				: {}),
+		};
+		await tx.update(users).set(patch).where(eq(users.id, user.id));
+		announceMember(tx, ctx, actor, workspaceId, null);
+		return describeOne(tx, ctx, { ...user, ...patch });
+	});
+}
+
+/** Disables the agent and revokes every token it has; its open connections are told to look again. Idempotent. */
+export async function disableAgent(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+): Promise<AgentDTO> {
+	await manageAgent(ctx, actor, agentId);
+	return runTx(ctx, async (tx) => {
+		const { user, workspaceId } = await manageAgent(ctx, actor, agentId, tx);
+		const now = ctx.now();
+		if (user.disabledAt !== null) return describeOne(tx, ctx, user);
+		await tx
+			.update(users)
+			.set({ disabledAt: now })
+			.where(eq(users.id, user.id));
+		await tx
+			.update(apiTokens)
+			.set({ revokedAt: now })
+			.where(and(eq(apiTokens.userId, user.id), isNull(apiTokens.revokedAt)));
+		announceMember(tx, ctx, actor, workspaceId, null);
+		announceAccessOf(tx, ctx, actor, [workspaceId], user.id);
+		return describeOne(tx, ctx, { ...user, disabledAt: now });
+	});
+}
+
+/** An admin, signed in with the browser, creates a token whose person is the agent. Same rules as a person's token. */
+export async function createAgentToken(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+	input: CreateTokenInput,
+): Promise<CreatedTokenDTO> {
+	const session = requireSession(actor);
+	const { user, workspaceId } = await manageAgent(ctx, session, agentId);
+	const data = parseInput(CreateTokenInput, input);
+	if (user.disabledAt !== null)
+		throw new PulsoError(
+			"validation",
+			"El agente está desactivado y no puede tener tokens nuevos",
+			{ field: "agentId" },
+		);
+	return issueToken(
+		ctx,
+		{ kind: "user", userId: user.id, via: "web" },
+		{ id: workspaceId },
+		data,
+	);
+}
+
+export async function listAgentTokens(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+): Promise<TokenDTO[]> {
+	const session = requireSession(actor);
+	const { user, workspaceId } = await manageAgent(ctx, session, agentId);
+	const rows = await ctx.db
+		.select()
+		.from(apiTokens)
+		.where(
+			and(
+				eq(apiTokens.userId, user.id),
+				eq(apiTokens.workspaceId, workspaceId),
+			),
+		)
+		.orderBy(asc(apiTokens.createdAt), asc(apiTokens.id));
+	return rows.reverse().map((r) => toTokenDTO(r, null));
+}
+
+export async function revokeAgentToken(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+	tokenId: string,
+): Promise<void> {
+	const session = requireSession(actor);
+	await manageAgent(ctx, session, agentId);
+	await runTx(ctx, async (tx) => {
+		const { user, workspaceId } = await manageAgent(ctx, session, agentId, tx);
+		const [row] = await tx
+			.select()
+			.from(apiTokens)
+			.where(and(eq(apiTokens.id, tokenId), eq(apiTokens.userId, user.id)))
+			.limit(1);
+		if (!row) throw new PulsoError("not_found", "No encontramos ese token");
+		if (row.revokedAt !== null) return;
+		await tx
+			.update(apiTokens)
+			.set({ revokedAt: ctx.now() })
+			.where(eq(apiTokens.id, row.id));
+		announceAccessOf(tx, ctx, session, [workspaceId], user.id);
+	});
+}
+
+/**
+ * Sets, moves or removes the agent's wake-up webhook. The secret is made here,
+ * stored only encrypted (`ctx.secrets`) and returned in this answer alone:
+ * when the webhook is first created or `rotateSecret` is true. Changing the
+ * address keeps the secret and forgets the old delivery status. Whether the
+ * address may be a private one is the server's decision at delivery time.
+ */
+export async function setAgentWebhook(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+	input: SetAgentWebhookInput,
+): Promise<{ webhook: AgentWebhookDTO | null; secret: string | null }> {
+	await manageAgent(ctx, actor, agentId);
+	const data = parseInput(SetAgentWebhookInput, input);
+	// Encryption is slow and may touch disk: done before the transaction, used only if needed.
+	const fresh = data.url === null ? null : newWebhookSecret(ctx);
+	const freshEnc = fresh === null ? null : await ctx.secrets.encrypt(fresh);
+	return runTx(ctx, async (tx) => {
+		const { user } = await manageAgent(ctx, actor, agentId, tx);
+		const [current] = await tx
+			.select()
+			.from(agentWebhooks)
+			.where(eq(agentWebhooks.userId, user.id))
+			.limit(1);
+		if (data.url === null) {
+			if (current)
+				await tx.delete(agentWebhooks).where(eq(agentWebhooks.userId, user.id));
+			return { webhook: null, secret: null };
+		}
+		if (fresh === null || freshEnc === null) throw agentNotFound();
+		if (!current) {
+			const row = {
+				userId: user.id,
+				url: data.url,
+				allowPrivate: false,
+				secretEnc: freshEnc,
+				lastStatus: null,
+				lastAt: null,
+				failures: 0,
+			};
+			await tx.insert(agentWebhooks).values(row);
+			return { webhook: toWebhookDTO(row), secret: fresh };
+		}
+		const moved = current.url !== data.url;
+		const rotate = data.rotateSecret === true;
+		const next = {
+			...current,
+			url: data.url,
+			secretEnc: rotate ? freshEnc : current.secretEnc,
+			...(moved ? { lastStatus: null, lastAt: null, failures: 0 } : {}),
+		};
+		await tx
+			.update(agentWebhooks)
+			.set({
+				url: next.url,
+				secretEnc: next.secretEnc,
+				lastStatus: next.lastStatus,
+				lastAt: next.lastAt,
+				failures: next.failures,
+			})
+			.where(eq(agentWebhooks.userId, user.id));
+		return { webhook: toWebhookDTO(next), secret: rotate ? fresh : null };
+	});
+}

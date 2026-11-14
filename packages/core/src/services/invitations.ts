@@ -9,6 +9,7 @@ import {
 	PulsoError,
 	type Role,
 	type UserDTO,
+	unauthenticated,
 	type WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
 import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
@@ -559,11 +560,8 @@ async function acceptWithSession(
 	try {
 		return await runTx(ctx, async (tx) => {
 			const me = await requireUser(tx, actor);
-			if (me.kind !== "person")
-				throw new PulsoError(
-					"forbidden",
-					"Los agentes no pueden aceptar invitaciones",
-				);
+			// An agent has no session: it is answered like a missing one.
+			if (me.kind !== "person") throw unauthenticated();
 			const inv = await loadLiveInvitation(ctx, tx, tokenHash);
 			if (inv.email !== null && inv.email !== me.email)
 				throw new PulsoError(

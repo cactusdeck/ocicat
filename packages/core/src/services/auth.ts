@@ -31,6 +31,13 @@ export async function createSession(
 	userId: string,
 	userAgent?: string,
 ): Promise<string> {
+	// The single place every sign-in path ends: an agent never gets a session.
+	const [who] = await db
+		.select({ kind: users.kind })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1);
+	if (who?.kind !== "person") throw badCredentials();
 	const token = ctx.randomToken();
 	const now = ctx.now();
 	await db.insert(sessions).values({

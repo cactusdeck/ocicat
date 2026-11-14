@@ -755,12 +755,10 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
-		const e = await expectError(
+		// An agent has no session: answered like a missing one.
+		await expectError(
 			acceptInvitation(ctx, userActor(bot.id), tokenFrom(open.url), {}),
-			"forbidden",
-		);
-		expect((e as unknown as Error).message).toBe(
-			"Los agentes no pueden aceptar invitaciones",
+			"unauthenticated",
 		);
 	});
 
