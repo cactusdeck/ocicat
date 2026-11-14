@@ -14,6 +14,7 @@ import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
 import { labelRoutes } from "./routes/labels";
 import { memberRoutes } from "./routes/members";
+import { notificationRoutes } from "./routes/notifications";
 import { oauthRoutes } from "./routes/oauth";
 import { projectRoutes } from "./routes/projects";
 import { searchRoutes } from "./routes/search";
@@ -93,6 +94,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", commentRoutes(routeDeps));
 	app.route("/api/v1", searchRoutes(routeDeps));
 	app.route("/api/v1", viewRoutes(routeDeps));
+	app.route("/api/v1", notificationRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));

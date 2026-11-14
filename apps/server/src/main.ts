@@ -7,6 +7,7 @@ import { buildCtx } from "./ctx";
 import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { setupTokenFor } from "./http/setupToken";
+import { startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
 import { attachRealtime } from "./realtime/socket";
 
@@ -53,6 +54,8 @@ async function main(): Promise<void> {
 
 	// The live hub becomes `ctx.bus`; the upgrade is answered before Hono.
 	const realtime = attachRealtime({ server, ctx, config });
+	// Housekeeping: first sweep after a minute, then every 6 hours.
+	const jobs = startJobs({ ctx });
 
 	server.on("error", (err: unknown) => {
 		const message = listenErrorMessage(err, config.port);
@@ -72,12 +75,13 @@ async function main(): Promise<void> {
 		stopping = true;
 		console.log(`${signal} recibido, cerrando…`);
 		setTimeout(() => process.exit(1), 10_000).unref();
-		// Order matters: (background jobs stop here once there are any), then the
-		// live sockets get `bye shutdown` and close, then the server, then the
-		// database. Upgraded sockets are not idle keep-alives: server.close()
-		// would wait for them forever.
-		realtime
+		// Order matters: the background jobs stop first (and a sweep in progress
+		// finishes), then the live sockets get `bye shutdown` and close, then the
+		// server, then the database. Upgraded sockets are not idle keep-alives:
+		// server.close() would wait for them forever.
+		jobs
 			.stop()
+			.then(() => realtime.stop())
 			.catch((err: unknown) => console.error(err))
 			.finally(() => {
 				server.close(() => {

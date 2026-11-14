@@ -14,6 +14,7 @@ export * from "./services/events";
 export * from "./services/instance";
 export * from "./services/invitations";
 export * from "./services/labels";
+export * from "./services/maintenance";
 export * from "./services/mappers";
 export * from "./services/members";
 export * from "./services/notifications";

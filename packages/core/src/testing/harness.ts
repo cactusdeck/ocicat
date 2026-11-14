@@ -82,13 +82,23 @@ export async function createTestCtx(
 	const published: LiveEventItem[] = [];
 	const batches: LiveEventItem[][] = [];
 	const storedFiles = new Map<string, Uint8Array>();
+	// When each key was last put, by the test clock (what `list` reports).
+	const storedAt = new Map<string, number>();
 	const files: FileStore = {
 		put: async (key, data) => {
 			storedFiles.set(key, data.slice());
+			storedAt.set(key, clock);
 		},
 		get: async (key) => storedFiles.get(key)?.slice() ?? null,
 		delete: async (key) => {
 			storedFiles.delete(key);
+			storedAt.delete(key);
+		},
+		list: async function* (prefix) {
+			for (const key of [...storedFiles.keys()]) {
+				if (key.startsWith(prefix))
+					yield { key, modifiedAt: storedAt.get(key) ?? clock };
+			}
 		},
 	};
 

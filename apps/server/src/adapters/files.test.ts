@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	symlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "../testing";
@@ -66,5 +73,47 @@ describe("createDiskFileStore", () => {
 		expect(readdirSync(outside)).toEqual([]);
 		await expect(files.get(key)).rejects.toThrow();
 		await expect(files.delete(key)).rejects.toThrow();
+	});
+
+	it("lists stored keys with their modification time, skipping temporary and foreign entries", async () => {
+		const { dir, files } = store();
+		const a = randomUUID();
+		const b = randomUUID();
+		await files.put(a, new Uint8Array([1]));
+		await files.put(b, new Uint8Array([2]));
+		const shard = join(dir, a.slice(0, 2));
+		writeFileSync(join(shard, `${a}.${randomUUID()}.tmp`), "x");
+		writeFileSync(join(shard, "notes.txt"), "x");
+		mkdirSync(join(dir, "not-a-shard"), { recursive: true });
+		writeFileSync(join(dir, "not-a-shard", randomUUID()), "x");
+		const old = new Date(
+			Math.floor(Date.now() / 1000) * 1000 - 3 * 24 * 3600 * 1000,
+		);
+		utimesSync(join(shard, a), old, old);
+
+		const seen = new Map<string, number>();
+		for await (const f of files.list("")) seen.set(f.key, f.modifiedAt);
+		expect([...seen.keys()].sort()).toEqual([a, b].sort());
+		expect(seen.get(a)).toBe(old.getTime());
+		expect(Date.now() - (seen.get(b) ?? 0)).toBeLessThan(60_000);
+
+		const some: string[] = [];
+		for await (const f of files.list(a.slice(0, 4))) some.push(f.key);
+		expect(some).toContain(a);
+		expect(some.every((k) => k.startsWith(a.slice(0, 4)))).toBe(true);
+	});
+
+	it("lists nothing for an empty or missing directory, and does not follow a symlinked shard", async () => {
+		const { dir, files } = store();
+		const seen: string[] = [];
+		for await (const f of files.list("")) seen.push(f.key);
+		expect(seen).toEqual([]);
+		const outside = tempDir();
+		const key = randomUUID();
+		writeFileSync(join(outside, key), "x");
+		mkdirSync(dir, { recursive: true });
+		symlinkSync(outside, join(dir, key.slice(0, 2)));
+		for await (const f of files.list("")) seen.push(f.key);
+		expect(seen).toEqual([]);
 	});
 });

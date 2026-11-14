@@ -1,16 +1,21 @@
 import { randomUUID } from "node:crypto";
+import type { Dirent } from "node:fs";
 import {
 	mkdir,
+	readdir,
 	readFile,
 	realpath,
 	rename,
 	rm,
+	stat,
 	writeFile,
 } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import type { FileStore } from "@cactusdeck/pulso-core";
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const SHARD = /^[0-9a-f]{2}$/;
 
 const isMissing = (e: unknown) =>
 	typeof e === "object" &&
@@ -72,6 +77,52 @@ export function createDiskFileStore(dir: string): FileStore {
 		async delete(key) {
 			const file = await locate(key, false);
 			if (file !== null) await rm(file, { force: true });
+		},
+		/**
+		 * Walks `<dir>/<shard>/<key>`: only real files named like a key, inside real
+		 * shard directories (symlinks and `*.tmp` leftovers are not listed).
+		 */
+		async *list(prefix) {
+			let shards: Dirent[];
+			try {
+				shards = await readdir(root, { withFileTypes: true });
+			} catch (e) {
+				if (isMissing(e)) return;
+				throw e;
+			}
+			for (const shard of shards) {
+				if (!shard.isDirectory() || !SHARD.test(shard.name)) continue;
+				// A shard that cannot hold keys with this prefix is not opened.
+				if (
+					prefix.length >= 2
+						? !prefix.startsWith(shard.name)
+						: !shard.name.startsWith(prefix)
+				)
+					continue;
+				const base = join(root, shard.name);
+				const entries = await readdir(base, { withFileTypes: true }).catch(
+					(e: unknown) => {
+						if (isMissing(e)) return [];
+						throw e;
+					},
+				);
+				for (const entry of entries) {
+					if (!entry.isFile() || !KEY.test(entry.name)) continue;
+					if (
+						!entry.name.startsWith(prefix) ||
+						!entry.name.startsWith(shard.name)
+					)
+						continue;
+					const info = await stat(join(base, entry.name)).catch(
+						(e: unknown) => {
+							if (isMissing(e)) return null;
+							throw e;
+						},
+					);
+					if (info)
+						yield { key: entry.name, modifiedAt: Math.floor(info.mtimeMs) };
+				}
+			}
 		},
 	};
 }

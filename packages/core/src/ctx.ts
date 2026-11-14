@@ -62,6 +62,12 @@ export interface FileStore {
 	get(key: string): Promise<Uint8Array | null>;
 	/** Deleting a key that is not there is not an error. */
 	delete(key: string): Promise<void>;
+	/**
+	 * Every stored key that starts with `prefix` (`""` = all) and when it was
+	 * last written (ms since epoch). Order is not defined. Temporary or foreign
+	 * entries the adapter keeps next to the files are not listed.
+	 */
+	list(prefix: string): AsyncIterable<{ key: string; modifiedAt: number }>;
 }
 
 /**

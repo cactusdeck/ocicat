@@ -1,0 +1,257 @@
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import {
+	attachments,
+	invitations,
+	notifications,
+	passwordResets,
+	sessions,
+	tasks,
+} from "../db/schema";
+import {
+	makeNotification,
+	seedInvitation,
+	seedTask,
+} from "../testing/fixtures";
+import { setupTasks } from "../testing/taskFixtures";
+import {
+	purgeDeletedTasks,
+	purgeExpired,
+	purgeOrphanFiles,
+} from "./maintenance";
+
+const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+
+async function setup() {
+	const s = await setupTasks();
+	const statusId = s.status("Por hacer").id;
+	/** A task deleted `ageMs` ago, with one stored attachment. */
+	const deletedTask = async (title: string, ageMs: number | null) => {
+		const task = await seedTask(s.ctx, {
+			projectId: s.project.id,
+			statusId,
+			title,
+			deletedAt: ageMs === null ? null : s.ctx.now() - ageMs,
+		});
+		const key = crypto.randomUUID();
+		await s.ctx.files.put(key, new Uint8Array([1, 2, 3]));
+		await s.ctx.db.insert(attachments).values({
+			id: crypto.randomUUID(),
+			taskId: task.id,
+			uploadedBy: null,
+			name: "a.txt",
+			contentType: "text/plain",
+			size: 3,
+			storageKey: key,
+			createdAt: s.ctx.now(),
+		});
+		return { task, key };
+	};
+	return { ...s, statusId, deletedTask };
+}
+
+describe("purgeDeletedTasks", () => {
+	it("keeps a task deleted 29 days ago and removes one deleted 31 days ago with its file", async () => {
+		const s = await setup();
+		const recent = await s.deletedTask("Reciente", 29 * DAY);
+		const old = await s.deletedTask("Vieja", 31 * DAY);
+		const alive = await s.deletedTask("Viva", null);
+
+		const out = await purgeDeletedTasks(s.ctx, 30 * DAY);
+
+		expect(out).toEqual({ tasks: 1, files: 1 });
+		const left = (await s.ctx.db.select({ id: tasks.id }).from(tasks)).map(
+			(t) => t.id,
+		);
+		expect(left.sort()).toEqual([recent.task.id, alive.task.id].sort());
+		expect(await s.ctx.files.get(old.key)).toBeNull();
+		expect(await s.ctx.files.get(recent.key)).not.toBeNull();
+		expect(await s.ctx.files.get(alive.key)).not.toBeNull();
+		const rows = await s.ctx.db.select().from(attachments);
+		expect(rows.map((r) => r.storageKey).sort()).toEqual(
+			[recent.key, alive.key].sort(),
+		);
+	});
+
+	it("cascades notices of the purged task and detaches its sub-tasks", async () => {
+		const s = await setup();
+		const old = await s.deletedTask("Vieja", 40 * DAY);
+		const child = await seedTask(s.ctx, {
+			projectId: s.project.id,
+			statusId: s.statusId,
+			title: "Hija",
+			parentId: old.task.id,
+		});
+		await makeNotification(s.ctx, {
+			userId: s.bob.id,
+			workspaceId: s.ws.id,
+			taskId: old.task.id,
+		});
+		await purgeDeletedTasks(s.ctx, 30 * DAY);
+		expect(await s.ctx.db.select().from(notifications)).toEqual([]);
+		const [kept] = await s.ctx.db
+			.select()
+			.from(tasks)
+			.where(eq(tasks.id, child.id));
+		expect(kept?.parentId).toBeNull();
+	});
+
+	it("does not purge a task that was restored in the meantime", async () => {
+		const s = await setup();
+		const old = await s.deletedTask("Vieja", 40 * DAY);
+		await s.ctx.db
+			.update(tasks)
+			.set({ deletedAt: null })
+			.where(eq(tasks.id, old.task.id));
+		// Concurrent purge and restore: whichever the write queue runs first, a
+		// restored task is never purged and its file stays.
+		const out = await purgeDeletedTasks(s.ctx, 30 * DAY);
+		expect(out).toEqual({ tasks: 0, files: 0 });
+		expect(await s.ctx.db.select().from(tasks)).toHaveLength(1);
+		expect(await s.ctx.files.get(old.key)).not.toBeNull();
+	});
+
+	it("deletes the files after the commit, and logs a file that fails to go", async () => {
+		const s = await setup();
+		const old = await s.deletedTask("Vieja", 40 * DAY);
+		const seenRows: number[] = [];
+		const ctx = {
+			...s.ctx,
+			files: {
+				...s.ctx.files,
+				delete: async (key: string) => {
+					seenRows.push((await s.ctx.db.select().from(tasks)).length);
+					throw new Error(`boom ${key}`);
+				},
+			},
+		};
+		const out = await purgeDeletedTasks(ctx, 30 * DAY);
+		expect(seenRows).toEqual([0]);
+		expect(out).toEqual({ tasks: 1, files: 0 });
+		expect(s.ctx.warnings.join("\n")).toContain(old.key);
+		// The file stays for the orphan sweep.
+		expect(await s.ctx.files.get(old.key)).not.toBeNull();
+	});
+
+	it("rejects an age that is not a non-negative number", async () => {
+		const s = await setup();
+		await expect(purgeDeletedTasks(s.ctx, -1)).rejects.toMatchObject({
+			code: "validation",
+		});
+	});
+});
+
+describe("purgeOrphanFiles", () => {
+	it("keeps a 2 h old orphan and a referenced file, removes a 2 day old orphan", async () => {
+		const s = await setup();
+		const kept = await s.deletedTask("Con archivo", null);
+		const old = crypto.randomUUID();
+		await s.ctx.files.put(old, new Uint8Array([9]));
+		s.ctx.advance(2 * DAY - 2 * HOUR);
+		const fresh = crypto.randomUUID();
+		await s.ctx.files.put(fresh, new Uint8Array([9]));
+		s.ctx.advance(2 * HOUR);
+
+		expect(await purgeOrphanFiles(s.ctx)).toBe(1);
+		expect(await s.ctx.files.get(old)).toBeNull();
+		expect(await s.ctx.files.get(fresh)).not.toBeNull();
+		expect(await s.ctx.files.get(kept.key)).not.toBeNull();
+	});
+
+	it("only touches keys of the attachment shape", async () => {
+		const s = await setup();
+		await s.ctx.files.put("not-a-uuid", new Uint8Array([1]));
+		await s.ctx.files.put(`${crypto.randomUUID()}.1.tmp`, new Uint8Array([1]));
+		s.ctx.advance(3 * DAY);
+		expect(await purgeOrphanFiles(s.ctx)).toBe(0);
+		expect(s.ctx.storedFiles.size).toBe(2);
+	});
+
+	it("keeps going when one delete fails", async () => {
+		const s = await setup();
+		const a = crypto.randomUUID();
+		const b = crypto.randomUUID();
+		await s.ctx.files.put(a, new Uint8Array([1]));
+		await s.ctx.files.put(b, new Uint8Array([1]));
+		s.ctx.advance(3 * DAY);
+		const ctx = {
+			...s.ctx,
+			files: {
+				...s.ctx.files,
+				delete: async (key: string) => {
+					if (key === a) throw new Error("boom");
+					await s.ctx.files.delete(key);
+				},
+			},
+		};
+		expect(await purgeOrphanFiles(ctx)).toBe(1);
+		expect(await s.ctx.files.get(b)).toBeNull();
+		expect(s.ctx.warnings.join("\n")).toContain(a);
+	});
+});
+
+describe("purgeExpired", () => {
+	it("removes expired sessions, reset links and open invitations, never accepted ones", async () => {
+		const s = await setup();
+		const now = s.ctx.now();
+		const session = (n: number, expiresAt: number) =>
+			s.ctx.db.insert(sessions).values({
+				id: `s${n}`,
+				tokenHash: `h${n}`,
+				userId: s.bob.id,
+				createdAt: now - 10 * DAY,
+				expiresAt,
+				lastSeenAt: now - 10 * DAY,
+				userAgent: null,
+			});
+		await session(1, now - 1);
+		await session(2, now + DAY);
+		const reset = (n: number, expiresAt: number) =>
+			s.ctx.db.insert(passwordResets).values({
+				id: `r${n}`,
+				userId: s.bob.id,
+				tokenHash: `rh${n}`,
+				createdAt: now - DAY,
+				expiresAt,
+				usedAt: null,
+				verifiesEmail: false,
+			});
+		await reset(1, now - 1);
+		await reset(2, now + HOUR);
+		const base = { workspaceId: s.ws.id, createdBy: s.ana.id };
+		await seedInvitation(s.ctx, {
+			...base,
+			token: "t1",
+			expiresAt: now - 1,
+		});
+		await seedInvitation(s.ctx, {
+			...base,
+			token: "t2",
+			expiresAt: now - 1,
+			acceptedAt: now - 2 * DAY,
+			acceptedBy: s.bob.id,
+		});
+		await seedInvitation(s.ctx, { ...base, token: "t3", expiresAt: now + DAY });
+
+		expect(await purgeExpired(s.ctx)).toEqual({
+			sessions: 1,
+			passwordResets: 1,
+			invitations: 1,
+		});
+		// (setup also left Ana's own live session.)
+		expect(
+			(await s.ctx.db.select().from(sessions))
+				.map((r) => r.id)
+				.filter((id) => id.startsWith("s") && id.length === 2),
+		).toEqual(["s2"]);
+		expect(
+			(await s.ctx.db.select().from(passwordResets)).map((r) => r.id),
+		).toEqual(["r2"]);
+		const left = await s.ctx.db.select().from(invitations);
+		expect(left.map((i) => i.acceptedAt !== null).sort()).toEqual([
+			false,
+			true,
+		]);
+	});
+});

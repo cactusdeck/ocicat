@@ -1,0 +1,136 @@
+import {
+	type Ctx,
+	purgeDeletedTasks,
+	purgeExpired,
+	purgeNotifications,
+	purgeOrphanFiles,
+} from "@cactusdeck/pulso-core";
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** First sweep after the server has settled; then every 6 hours. */
+export const FIRST_RUN_DELAY_MS = MINUTE;
+export const RUN_EVERY_MS = 6 * 60 * MINUTE;
+
+/** Soft-deleted tasks live 30 days before they go for good; read notices 90. */
+export const DELETED_TASK_AGE_MS = 30 * DAY;
+export const READ_NOTICE_AGE_MS = 90 * DAY;
+
+/** One piece of housekeeping; `run` resolves with a short phrase saying what it did. */
+export type JobStep = { name: string; run(): Promise<string> };
+
+export function maintenanceSteps(ctx: Ctx): JobStep[] {
+	return [
+		{
+			name: "tareas borradas",
+			run: async () => {
+				const r = await purgeDeletedTasks(ctx, DELETED_TASK_AGE_MS);
+				return `${r.tasks} tareas borradas (${r.files} archivos)`;
+			},
+		},
+		{
+			name: "archivos huérfanos",
+			run: async () => `${await purgeOrphanFiles(ctx)} archivos huérfanos`,
+		},
+		{
+			name: "avisos leídos",
+			run: async () =>
+				`${await purgeNotifications(ctx, READ_NOTICE_AGE_MS)} avisos leídos`,
+		},
+		{
+			name: "caducados",
+			run: async () => {
+				const r = await purgeExpired(ctx);
+				return `${r.sessions} sesiones, ${r.passwordResets} enlaces de contraseña, ${r.invitations} invitaciones caducadas`;
+			},
+		},
+	];
+}
+
+/** Runs every sweep once, in order, and returns the one-line summary (throws on the first failure). */
+export async function runMaintenance(ctx: Ctx): Promise<string> {
+	const parts: string[] = [];
+	for (const step of maintenanceSteps(ctx)) parts.push(await step.run());
+	return `Mantenimiento: ${parts.join("; ")}`;
+}
+
+export type JobsOptions = {
+	ctx: Ctx;
+	/** Replaces the real sweeps (tests). */
+	steps?: JobStep[];
+	firstDelayMs?: number;
+	everyMs?: number;
+	log?: (line: string) => void;
+	error?: (line: string) => void;
+};
+
+export type Jobs = {
+	/**
+	 * Runs one sweep now unless one is already running or the jobs were stopped;
+	 * resolves `true` when it ran, `false` when it was skipped.
+	 */
+	runNow(): Promise<boolean>;
+	/** Cancels the timers and waits for a sweep in progress (it starts no further step). */
+	stop(): Promise<void>;
+};
+
+/**
+ * Housekeeping on a timer: first after 1 minute, then every 6 hours. Sweeps
+ * never overlap (a tick that finds one running is skipped), a failing step is
+ * logged and the next one still runs, the timers are unref'd so they never keep
+ * the process alive, and `stop()` is for the shutdown to call first.
+ */
+export function startJobs(opts: JobsOptions): Jobs {
+	const steps = opts.steps ?? maintenanceSteps(opts.ctx);
+	const log = opts.log ?? ((line) => console.log(line));
+	const error = opts.error ?? ((line) => console.error(line));
+	let running: Promise<void> | null = null;
+	let stopped = false;
+
+	async function sweep(): Promise<void> {
+		const parts: string[] = [];
+		for (const step of steps) {
+			if (stopped) break;
+			try {
+				parts.push(await step.run());
+			} catch (e) {
+				error(
+					`Mantenimiento: falló «${step.name}»: ${e instanceof Error ? e.message : String(e)}`,
+				);
+			}
+		}
+		if (parts.length > 0) log(`Mantenimiento: ${parts.join("; ")}`);
+	}
+
+	async function runNow(): Promise<boolean> {
+		if (stopped || running) return false;
+		const current = sweep().finally(() => {
+			running = null;
+		});
+		running = current;
+		await current;
+		return true;
+	}
+
+	let every: ReturnType<typeof setInterval> | null = null;
+	const tick = () => {
+		void runNow();
+	};
+	const first = setTimeout(() => {
+		tick();
+		every = setInterval(tick, opts.everyMs ?? RUN_EVERY_MS);
+		every.unref();
+	}, opts.firstDelayMs ?? FIRST_RUN_DELAY_MS);
+	first.unref();
+
+	return {
+		runNow,
+		async stop() {
+			stopped = true;
+			clearTimeout(first);
+			if (every) clearInterval(every);
+			await running;
+		},
+	};
+}

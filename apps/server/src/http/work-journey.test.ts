@@ -1,6 +1,7 @@
 import {
 	ActivityPageDTO,
 	CommentDTO,
+	NotificationPageDTO,
 	ProjectDetailDTO,
 	SearchTasksDTO,
 	TaskCountsDTO,
@@ -331,5 +332,31 @@ describe("work journey", () => {
 		);
 		conforms(SearchTasksDTO, bea1.body);
 		expect(bea1.body.total).toBe(0);
+	});
+
+	it("assigned -> the inbox shows it and counts it -> read -> the number goes down", async () => {
+		const { ana, bea, ws, open } = await bootWork();
+		for (const title of ["Una", "Otra"]) {
+			const r = await ana.post("/tasks", {
+				projectId: open.id,
+				title,
+				assigneeIds: [bea.user.id],
+			});
+			expect(r.status).toBe(201);
+		}
+		const unread = () =>
+			bea.client.get<{ unread: number }>(
+				`/workspaces/${ws.slug}/notifications/unread`,
+			);
+		expect((await unread()).body.unread).toBe(2);
+		const page = await bea.client.get(`/workspaces/${ws.slug}/notifications`);
+		const parsed = conforms(NotificationPageDTO, page.body);
+		expect(parsed.items.map((i) => i.kind)).toEqual(["assigned", "assigned"]);
+		const marked = await bea.client.post<{ unread: number }>(
+			`/workspaces/${ws.slug}/notifications/read`,
+			{ ids: [parsed.items[0]?.id] },
+		);
+		expect(marked.body.unread).toBe(1);
+		expect((await unread()).body.unread).toBe(1);
 	});
 });

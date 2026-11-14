@@ -1,0 +1,181 @@
+import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type JobStep, runMaintenance, startJobs } from "./jobs";
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+function deferred() {
+	let resolve!: () => void;
+	const promise = new Promise<void>((r) => {
+		resolve = r;
+	});
+	return { promise, resolve };
+}
+
+beforeEach(() => {
+	vi.useFakeTimers();
+});
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+const quiet = () => ({ log: vi.fn(), error: vi.fn() });
+
+describe("startJobs", () => {
+	it("runs after 1 minute, then every 6 hours, in order, one line per run", async () => {
+		const ctx = await createTestCtx();
+		const order: string[] = [];
+		const steps: JobStep[] = [
+			{
+				name: "a",
+				run: async () => {
+					order.push("a");
+					return "a: 1";
+				},
+			},
+			{
+				name: "b",
+				run: async () => {
+					order.push("b");
+					return "b: 2";
+				},
+			},
+		];
+		const out = quiet();
+		const jobs = startJobs({ ctx, steps, ...out });
+		await vi.advanceTimersByTimeAsync(MIN - 1);
+		expect(order).toEqual([]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(order).toEqual(["a", "b"]);
+		expect(out.log).toHaveBeenCalledTimes(1);
+		expect(out.log.mock.calls[0]?.[0]).toBe("Mantenimiento: a: 1; b: 2");
+		await vi.advanceTimersByTimeAsync(6 * HOUR);
+		expect(order).toEqual(["a", "b", "a", "b"]);
+		await jobs.stop();
+	});
+
+	it("never runs two sweeps at once: a tick that finds one running is skipped", async () => {
+		const ctx = await createTestCtx();
+		const gate = deferred();
+		let started = 0;
+		let live = 0;
+		let peak = 0;
+		const steps: JobStep[] = [
+			{
+				name: "slow",
+				run: async () => {
+					started += 1;
+					live += 1;
+					peak = Math.max(peak, live);
+					await gate.promise;
+					live -= 1;
+					return "slow";
+				},
+			},
+		];
+		const jobs = startJobs({ ctx, steps, ...quiet() });
+		await vi.advanceTimersByTimeAsync(MIN);
+		await vi.advanceTimersByTimeAsync(12 * HOUR);
+		expect(started).toBe(1);
+		expect(await jobs.runNow()).toBe(false);
+		gate.resolve();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await jobs.runNow()).toBe(true);
+		expect(started).toBe(2);
+		expect(peak).toBe(1);
+		await jobs.stop();
+	});
+
+	it("keeps going when a step fails, and says so", async () => {
+		const ctx = await createTestCtx();
+		const ran: string[] = [];
+		const steps: JobStep[] = [
+			{
+				name: "bad",
+				run: async () => {
+					throw new Error("boom");
+				},
+			},
+			{
+				name: "good",
+				run: async () => {
+					ran.push("good");
+					return "good: 1";
+				},
+			},
+		];
+		const out = quiet();
+		const jobs = startJobs({ ctx, steps, ...out });
+		await jobs.runNow();
+		expect(ran).toEqual(["good"]);
+		expect(out.error).toHaveBeenCalledTimes(1);
+		expect(String(out.error.mock.calls[0]?.[0])).toContain("bad");
+		expect(out.log.mock.calls[0]?.[0]).toContain("good: 1");
+		await jobs.stop();
+	});
+
+	it("stop() cancels the timers and waits for the running sweep without starting its next step", async () => {
+		const ctx = await createTestCtx();
+		const gate = deferred();
+		const ran: string[] = [];
+		const steps: JobStep[] = [
+			{
+				name: "first",
+				run: async () => {
+					ran.push("first");
+					await gate.promise;
+					return "first";
+				},
+			},
+			{
+				name: "second",
+				run: async () => {
+					ran.push("second");
+					return "second";
+				},
+			},
+		];
+		const jobs = startJobs({ ctx, steps, ...quiet() });
+		await vi.advanceTimersByTimeAsync(MIN);
+		let stopped = false;
+		const stopping = jobs.stop().then(() => {
+			stopped = true;
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(stopped).toBe(false);
+		gate.resolve();
+		await stopping;
+		expect(ran).toEqual(["first"]);
+		await vi.advanceTimersByTimeAsync(24 * HOUR);
+		expect(ran).toEqual(["first"]);
+		expect(await jobs.runNow()).toBe(false);
+	});
+
+	it("stop() before the first run means it never runs, and timers do not keep the process alive", async () => {
+		const ctx = await createTestCtx();
+		const run = vi.fn(async () => "x");
+		const unref = vi.spyOn(globalThis, "setTimeout");
+		const jobs = startJobs({ ctx, steps: [{ name: "x", run }], ...quiet() });
+		const timers = unref.mock.results
+			.map((r) => r.value as { hasRef?: () => boolean })
+			.filter((t) => typeof t?.hasRef === "function");
+		expect(timers.length).toBeGreaterThan(0);
+		for (const t of timers) expect(t.hasRef?.()).toBe(false);
+		await jobs.stop();
+		await vi.advanceTimersByTimeAsync(24 * HOUR);
+		expect(run).not.toHaveBeenCalled();
+	});
+});
+
+describe("runMaintenance", () => {
+	it("sweeps with the real services and reports one line", async () => {
+		const ctx = await createTestCtx();
+		const line = await runMaintenance(ctx);
+		expect(line).toMatch(/tareas/);
+		expect(line).toMatch(/archivos/);
+		expect(line).toMatch(/avisos/);
+		expect(line).toMatch(/sesiones/);
+		expect(line).not.toContain("\n");
+	});
+});
