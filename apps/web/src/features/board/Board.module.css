@@ -20,8 +20,10 @@
 	background: var(--surface);
 	scroll-snap-align: start;
 }
+/* Nothing matches here: no fill and a dashed edge. Fading the text would fail color contrast. */
 .column[data-empty] {
-	opacity: 0.6;
+	border-style: dashed;
+	background: transparent;
 }
 .column[data-folded] {
 	flex: 0 0 44px;
