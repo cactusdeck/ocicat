@@ -186,6 +186,8 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		http.get(`${BASE}/tasks/:id`, ({ params }) => {
 			db.reads.push(`/tasks/${params.id}`);
 			if (!h.me()) return h.unauth();
+			const broken = h.failure("GET", `/tasks/${params.id}`);
+			if (broken) return broken;
 			const found = load(db.tasks.find((x) => x.id === params.id));
 			if ("reply" in found) return found.reply;
 			return HttpResponse.json(detailOf(found.task));

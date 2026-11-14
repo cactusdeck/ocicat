@@ -265,6 +265,18 @@ export function handlersFor(db: FakeDb) {
 		return { project };
 	};
 
+	/** Every key of the workspace the server would refuse: current ones and retired aliases. */
+	const takenKeys = (workspaceId: string): string[] => [
+		...db.projects
+			.filter((p) => p.workspaceId === workspaceId)
+			.map((p) => p.key),
+		...Object.entries(db.oldKeys)
+			.filter(([, pid]) =>
+				db.projects.some((p) => p.id === pid && p.workspaceId === workspaceId),
+			)
+			.map(([key]) => key),
+	];
+
 	/** A project's statuses in position order, with the live task count of each. */
 	const statusesOf = (projectId: string): StatusDTO[] =>
 		db.statuses
@@ -623,7 +635,10 @@ export function handlersFor(db: FakeDb) {
 			}
 			const archived = flag === "1" || flag === "true";
 			return (
-				failure("GET", `/workspaces/${w.id}/projects`) ??
+				failure(
+					"GET",
+					`/workspaces/${w.id}/projects${archived ? "?archived=1" : ""}`,
+				) ??
 				HttpResponse.json(
 					visibleProjects(w.id).filter(
 						(p) => (p.archivedAt !== null) === archived,
@@ -644,9 +659,7 @@ export function handlersFor(db: FakeDb) {
 				if (roleIn(w.id) === "guest") return forbidden();
 				const bad = failure("POST", `/workspaces/${w.id}/projects`);
 				if (bad) return bad;
-				const taken = db.projects
-					.filter((p) => p.workspaceId === w.id)
-					.map((p) => p.key);
+				const taken = takenKeys(w.id);
 				const key = (
 					b.key ?? suggestProjectKey(b.name ?? "", taken)
 				).toUpperCase();
@@ -667,8 +680,13 @@ export function handlersFor(db: FakeDb) {
 					visibility: b.visibility ?? "workspace",
 				});
 				db.projects.push(project);
+				// Like the server: a new project starts with the five default statuses.
+				db.statuses.push(...makeStatuses(project.id));
 				if (b.teamIds?.length) db.projectTeams[project.id] = b.teamIds;
-				return HttpResponse.json({ ...project, statuses: [] }, { status: 201 });
+				return HttpResponse.json(
+					{ ...project, statuses: statusesOf(project.id) },
+					{ status: 201 },
+				);
 			},
 		),
 		http.get(`${BASE}/workspaces/:ws/projects/:ref`, ({ params }) => {
@@ -696,10 +714,10 @@ export function handlersFor(db: FakeDb) {
 				return err(409, "conflict", "El proyecto está archivado");
 			const key = b.key?.toUpperCase();
 			if (key && key !== project.key) {
-				const taken = db.projects
-					.filter((p) => p.workspaceId === project.workspaceId)
-					.map((p) => p.key);
-				if (taken.includes(key)) {
+				const taken = takenKeys(project.workspaceId);
+				// A retired key stays reserved for the project that had it.
+				const ownAlias = db.oldKeys[key] === project.id;
+				if (taken.includes(key) && !ownAlias) {
 					return err(409, "conflict", "Esa clave ya está en uso", {
 						field: "key",
 						suggestion: suggestProjectKey(key.replace(/[0-9]+$/, ""), taken),
@@ -806,17 +824,33 @@ export function handlersFor(db: FakeDb) {
 					.filter((task) => task.projectId === project.id)
 					.flatMap((task) => task.assigneeIds),
 			);
-			const people: PersonDTO[] = (db.members[project.workspaceId] ?? [])
+			const members = db.members[project.workspaceId] ?? [];
+			const people: PersonDTO[] = members
 				.map((m) => ({
 					id: m.user.id,
 					name: m.user.name,
 					avatarUrl: m.user.avatarUrl,
 					kind: m.user.kind,
 					disabled: m.user.disabled,
-					role: m.role,
+					role: m.role as PersonDTO["role"],
 					hasAccess: canReadAs(project, m.user.id),
 				}))
 				.filter((p) => p.hasAccess || inTasks.has(p.id));
+			// Former members still named in its tasks, like the server: no role, no access.
+			for (const userId of inTasks) {
+				if (members.some((m) => m.user.id === userId)) continue;
+				const user = db.users.find((u) => u.id === userId);
+				if (user)
+					people.push({
+						id: user.id,
+						name: user.name,
+						avatarUrl: user.avatarUrl,
+						kind: user.kind,
+						disabled: user.disabled,
+						role: null,
+						hasAccess: false,
+					});
+			}
 			return HttpResponse.json(people);
 		}),
 
@@ -1143,6 +1177,7 @@ export function handlersFor(db: FakeDb) {
 			if (roleIn(project.workspaceId) === "guest") return forbidden();
 			const bad = failure("POST", "/tasks");
 			if (bad) return bad;
+			if (db.latency > 0) await delay(db.latency);
 			if (project.archivedAt !== null)
 				return err(409, "conflict", "El proyecto está archivado");
 			const title = (b.title ?? "").trim();

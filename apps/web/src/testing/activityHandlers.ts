@@ -4,6 +4,7 @@ import {
 	type CommentDTO,
 	CreateCommentInput,
 	extractMentionIds,
+	MAX_MENTIONS_PER_COMMENT,
 	type ProjectDTO,
 	REACTIONS,
 	ReactionEmoji,
@@ -95,9 +96,22 @@ export function activityHandlers(db: FakeDb, h: ActivityHandlerHelpers) {
 			),
 		};
 	};
-	const badMentions = (project: ProjectDTO, body: string) => {
-		const invalid = extractMentionIds(body).filter(
-			(id) => !h.canReadAs(project, id),
+	/** Like the server: at most 50 distinct mentions; mentions the comment already had are not checked again. */
+	const badMentions = (
+		project: ProjectDTO,
+		body: string,
+		stored: readonly string[] = [],
+	) => {
+		const ids = extractMentionIds(body);
+		if (ids.length > MAX_MENTIONS_PER_COMMENT)
+			return err(
+				422,
+				"validation",
+				`Un comentario admite como máximo ${MAX_MENTIONS_PER_COMMENT} menciones distintas`,
+				{ field: "body", limit: MAX_MENTIONS_PER_COMMENT },
+			);
+		const invalid = ids.filter(
+			(id) => !stored.includes(id) && !h.canReadAs(project, id),
 		);
 		return invalid.length > 0
 			? err(
@@ -207,7 +221,11 @@ export function activityHandlers(db: FakeDb, h: ActivityHandlerHelpers) {
 					"forbidden",
 					"Solo quien escribió el comentario puede editarlo",
 				);
-			const mentions = badMentions(found.project, parsed.body);
+			const mentions = badMentions(
+				found.project,
+				parsed.body,
+				found.comment.mentionIds,
+			);
 			if (mentions) return mentions;
 			const bad = h.failure("PATCH", `/comments/${found.comment.id}`);
 			if (bad) return bad;
