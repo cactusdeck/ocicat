@@ -51,6 +51,8 @@ function setup(over: { random?: () => number } = {}) {
 	const events: unknown[] = [];
 	const onResync = vi.fn();
 	const onBye = vi.fn();
+	const onLimit = vi.fn();
+	const onWatching = vi.fn();
 	const client = createRealtimeClient({
 		url: "ws://x/api/v1/realtime",
 		socket: (url) => new FakeSocket(url) as unknown as WebSocket,
@@ -67,10 +69,23 @@ function setup(over: { random?: () => number } = {}) {
 		onEvent: (e) => events.push(e),
 		onResync,
 		onBye,
+		onLimit,
+		onWatching,
 	});
 	const last = () => FakeSocket.all[FakeSocket.all.length - 1] as FakeSocket;
 	const fire = () => due.pop()?.();
-	return { client, statuses, waits, events, onResync, onBye, last, fire };
+	return {
+		client,
+		statuses,
+		waits,
+		events,
+		onResync,
+		onBye,
+		onLimit,
+		onWatching,
+		last,
+		fire,
+	};
 }
 
 describe("spike: the client against the fake channel's shape", () => {
@@ -106,6 +121,8 @@ describe("messages", () => {
 		const samples: unknown[] = [
 			{ kind: "hello", protocol: 1, connId: "c1", serverTime: 1 },
 			{ kind: "ping" },
+			{ kind: "watching", workspaceId: "w" },
+			{ kind: "watching" },
 			{ kind: "bye", reason: "access" },
 			{ kind: "bye", reason: "nope" },
 			{
@@ -263,14 +280,19 @@ describe("reconnecting", () => {
 		}
 	});
 
-	it("`bye limit` waits the longest, so two tabs do not fight for the slot", () => {
-		const { client, waits, last } = setup();
+	it("`bye limit` (the tab was refused) stays down: no retry loop, until asked", () => {
+		const { client, waits, onLimit, onBye, last, statuses } = setup();
 		client.start("w1");
 		last().open();
-		last().hello();
 		last().say({ kind: "bye", reason: "limit" });
 		last().drop();
-		expect(waits).toEqual([30_000]);
+		expect(onLimit).toHaveBeenCalledTimes(1);
+		expect(onBye).not.toHaveBeenCalled();
+		expect(waits).toEqual([]);
+		expect(statuses.at(-1)).toBe("offline");
+		expect(FakeSocket.all).toHaveLength(1);
+		client.retry();
+		expect(FakeSocket.all).toHaveLength(2);
 	});
 
 	it("`retry` connects now and `stop` closes for good", () => {
@@ -294,6 +316,52 @@ describe("reconnecting", () => {
 		client.watch("w2");
 		expect(last().sent.at(-1)).toEqual({ kind: "watch", workspaceId: "w2" });
 		expect(FakeSocket.all).toHaveLength(1);
+	});
+});
+
+describe("watching acknowledgement", () => {
+	it("tells when the watch was applied, with the time it was sent, on the first connection", () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(1000);
+		try {
+			const { client, onWatching, last } = setup();
+			client.start("w1");
+			last().open();
+			last().hello();
+			vi.setSystemTime(1500);
+			last().say({ kind: "watching", workspaceId: "w1" });
+			expect(onWatching).toHaveBeenCalledWith(1000);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("is not needed after a reconnection (everything is asked again anyway)", () => {
+		const { client, onResync, onWatching, last, fire } = setup();
+		client.start("w1");
+		last().open();
+		last().hello();
+		last().say({ kind: "watching", workspaceId: "w1" });
+		last().drop();
+		fire();
+		last().open();
+		last().hello();
+		last().say({ kind: "watching", workspaceId: "w1" });
+		expect(onResync).toHaveBeenCalledTimes(1);
+		expect(onWatching).toHaveBeenCalledTimes(1);
+	});
+
+	it("comes again after switching workspace; one for another workspace is ignored", () => {
+		const { client, onWatching, last } = setup();
+		client.start("w1");
+		last().open();
+		last().hello();
+		last().say({ kind: "watching", workspaceId: "w1" });
+		client.watch("w2");
+		last().say({ kind: "watching", workspaceId: "w1" });
+		expect(onWatching).toHaveBeenCalledTimes(1);
+		last().say({ kind: "watching", workspaceId: "w2" });
+		expect(onWatching).toHaveBeenCalledTimes(2);
 	});
 });
 

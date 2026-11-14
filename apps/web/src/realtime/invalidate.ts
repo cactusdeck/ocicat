@@ -7,9 +7,14 @@ import { invalidateTaskSearch } from "../api/search";
 import { invalidateTaskDetails, taskKeys } from "../api/tasks";
 import { viewKeys } from "../api/views";
 
-/** Everything the inbox caches (the list, the unread number); the page that shows it adds its own keys below. */
+/**
+ * What the inbox caches: the lists live under `all`; the unread number is outside it on purpose (the
+ * `notification` event carries it, so the badge never asks for a list) and is asked again only when
+ * what it counts can change without a `notification`: a task deleted or back, access gained or lost.
+ */
 export const inboxKeys = {
 	all: (ws: string) => ["workspaces", ws, "inbox"] as const,
+	unread: (ws: string) => ["workspaces", ws, "inbox-unread"] as const,
 };
 
 /**
@@ -20,16 +25,20 @@ export const inboxKeys = {
  * | ----------------------------- | ----------------------------------------------------------------------- |
  * | task (any op)                 | searches and counts of its project and of the workspace, the task by id |
  * |                               | (with its activity) and by reference, the status totals of the projects |
+ * | task updated / deleted /      | the inbox lists (titles, a task that is gone); deleted / restored also  |
+ * | restored                      | the unread number                                                       |
  * | comments                      | the task by id (with its activity) and by reference                     |
  * | project created               | project lists (sidebar)                                                 |
  * | project updated / statuses    | project lists and details, searches, every task detail                  |
  * | project archived / unarchived | project lists and details, searches of the project                      |
- * | project access                | the above, plus who can see it (access, people)                         |
+ * | project access                | the above, plus who can see it (access, people), the inbox and its      |
+ * |                               | number                                                                  |
  * | labels                        | labels, every search and count, every task detail (a big delete is one  |
  * |                               | workspace-level event)                                                  |
  * | views                         | saved views of the workspace                                            |
- * | members                       | members, teams, invitations, `me`, people of every project, projects    |
- * | notification                  | the inbox of the workspace                                              |
+ * | members                       | members, teams, invitations, `me`, people of every project, projects,   |
+ * |                               | the inbox and its number                                                |
+ * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
  * | presence                      | nothing (listeners of `useRealtimeEvents` handle it)                    |
  */
 export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
@@ -43,6 +52,14 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(taskKeys.detail(event.taskId));
 			stale(taskKeys.byRef(ws, event.ref));
 			stale([...projectKeys.all(ws), "detail"]);
+			if (
+				event.op === "updated" ||
+				event.op === "deleted" ||
+				event.op === "restored"
+			)
+				stale(inboxKeys.all(ws));
+			if (event.op === "deleted" || event.op === "restored")
+				stale(inboxKeys.unread(ws));
 			return;
 		}
 		case "comments":
@@ -59,6 +76,9 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			if (event.op === "access") {
 				stale(projectKeys.access(event.projectId));
 				stale(projectKeys.people(event.projectId));
+				// What the person can read changed: so did what the inbox shows and counts.
+				stale(inboxKeys.all(ws));
+				stale(inboxKeys.unread(ws));
 			}
 			return;
 		}
@@ -77,6 +97,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(queryKeys.invitations(ws));
 			stale(queryKeys.me);
 			stale(projectKeys.all(ws));
+			stale(inboxKeys.all(ws));
+			stale(inboxKeys.unread(ws));
 			void qc.invalidateQueries({
 				queryKey: ["projects"],
 				predicate: (q) => q.queryKey[2] === "people",

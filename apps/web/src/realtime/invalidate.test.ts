@@ -46,7 +46,7 @@ const KEYS: Record<string, readonly unknown[]> = {
 	invitations: ["workspaces", WS, "invitations"],
 	me: ["me"],
 	inbox: ["workspaces", WS, "inbox", "list"],
-	inboxCount: ["workspaces", WS, "inbox", "unread"],
+	inboxCount: ["workspaces", WS, "inbox-unread"],
 	instance: ["instance"],
 };
 
@@ -70,21 +70,27 @@ const TASK_DETAILS = [
 const ALL_SEARCH = ["searchP1", "countsP1", "searchP2", "searchWs", "countsWs"];
 
 describe("invalidateFor: what each event marks stale", () => {
-	it.each(["created", "updated", "moved", "deleted", "restored"] as const)(
-		"task %s: the searches of its project and workspace, the task itself, the status totals",
-		(op) => {
-			expect(stale(task(op))).toEqual(
-				[
-					"searchP1",
-					"countsP1",
-					"searchWs",
-					"countsWs",
-					"detailT1",
-					"activityT1",
-					"byRefT1",
-					"projectDetail",
-				].sort(),
-			);
+	const TASK_BASE = [
+		"searchP1",
+		"countsP1",
+		"searchWs",
+		"countsWs",
+		"detailT1",
+		"activityT1",
+		"byRefT1",
+		"projectDetail",
+	];
+	it.each([
+		["created", []],
+		["moved", []],
+		// A title that changed shows in the inbox list; a task that is gone or back changes the number too.
+		["updated", ["inbox"]],
+		["deleted", ["inbox", "inboxCount"]],
+		["restored", ["inbox", "inboxCount"]],
+	] as const)(
+		"task %s: the searches of its project and workspace, the task itself, the status totals, and %j of the inbox",
+		(op, inbox) => {
+			expect(stale(task(op))).toEqual([...TASK_BASE, ...inbox].sort());
 		},
 	);
 
@@ -136,7 +142,7 @@ describe("invalidateFor: what each event marks stale", () => {
 		expect(stale(project("updated"))).toEqual(expected);
 		expect(stale(project("statuses"))).toEqual(expected);
 	});
-	it("project access: also who can see it", () => {
+	it("project access: also who can see it and what the inbox shows", () => {
 		expect(stale(project("access"))).toEqual(
 			[
 				"projectDetail",
@@ -147,6 +153,8 @@ describe("invalidateFor: what each event marks stale", () => {
 				"countsWs",
 				"accessP1",
 				"peopleP1",
+				"inbox",
+				"inboxCount",
 				...TASK_DETAILS,
 			].sort(),
 		);
@@ -173,12 +181,14 @@ describe("invalidateFor: what each event marks stale", () => {
 				"peopleP2",
 				"projectList",
 				"projectDetail",
+				"inbox",
+				"inboxCount",
 			].sort(),
 		);
 	});
-	it("notification: the inbox, list and number", () => {
+	it("notification: the inbox lists (the number comes in the event itself)", () => {
 		expect(stale({ type: "notification", workspaceId: WS, unread: 2 })).toEqual(
-			["inbox", "inboxCount"],
+			["inbox"],
 		);
 	});
 	it("presence: nothing (the screens that show it listen)", () => {

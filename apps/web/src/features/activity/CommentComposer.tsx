@@ -66,7 +66,6 @@ export function CommentComposer({
 	);
 	const reportDraft = useRef(onDraft);
 	reportDraft.current = onDraft;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reports each change of the text
 	useEffect(() => reportDraft.current?.(text), [text]);
 	const [caret, setCaret] = useState(initialText.length);
 	const [active, setActive] = useState(0);

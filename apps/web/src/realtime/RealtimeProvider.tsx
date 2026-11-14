@@ -28,8 +28,10 @@ const RECHECK_ACCESS_MS = 30_000;
 
 interface RealtimeValue {
 	status: RealtimeStatus;
-	/** True once the connection has been down for `OFFLINE_NOTICE_MS` (and until it is live again). */
+	/** True once the connection has been down for `OFFLINE_NOTICE_MS` (and until it is live again), or while this tab is refused. */
 	showNotice: boolean;
+	/** The server refused this tab because the person has too many open: it stays down until they close one (or `retry`). */
+	limited: boolean;
 	/** Tells the server what this tab looks at (at most 4); sent again after every reconnection. */
 	here(scopes: PresenceScope[]): void;
 	/** Tries to connect now. */
@@ -41,6 +43,7 @@ interface RealtimeValue {
 const none: RealtimeValue = {
 	status: "offline",
 	showNotice: false,
+	limited: false,
 	here() {},
 	retry() {},
 	subscribe: () => () => {},
@@ -89,6 +92,9 @@ export function RealtimeProvider({
 	const qc = useQueryClient();
 	const [status, setStatus] = useState<RealtimeStatus>("connecting");
 	const [showNotice, setShowNotice] = useState(false);
+	const [limited, setLimited] = useState(false);
+	const isLimited = useRef(false);
+	isLimited.current = limited;
 	const listeners = useRef(new Set<(event: LiveEvent) => void>());
 	const client = useRef<RealtimeClient | null>(null);
 	const workspace = useRef(workspaceId);
@@ -120,6 +126,7 @@ export function RealtimeProvider({
 			...(c.random ? { random: c.random } : {}),
 			...timers,
 			onStatus(s) {
+				if (s !== "offline") setLimited(false);
 				setStatus(s);
 				setConnectionState(s);
 			},
@@ -132,6 +139,23 @@ export function RealtimeProvider({
 			},
 			onResync() {
 				void qc.invalidateQueries();
+			},
+			onWatching(sentAt) {
+				// What was loaded before the server watched may have missed a change: ask again once.
+				// `me` and `instance` stay (the guards); what is loading now is already fresh enough.
+				void qc.invalidateQueries(
+					{
+						predicate: (q) =>
+							q.queryKey[0] !== "me" &&
+							q.queryKey[0] !== "instance" &&
+							q.state.dataUpdatedAt > 0 &&
+							q.state.dataUpdatedAt <= sentAt,
+					},
+					{ cancelRefetch: false },
+				);
+			},
+			onLimit() {
+				setLimited(true);
 			},
 			onBye() {
 				// The session or the access is gone: ask who this is now. Only if the workspace is still
@@ -150,7 +174,17 @@ export function RealtimeProvider({
 		next.here(pendingScopes.current);
 		setConnectionState("connecting");
 		next.start(workspace.current ?? "");
+		// A refused tab does not keep knocking: it tries again when the person comes back to it
+		// (maybe they closed another tab meanwhile).
+		const seen = () => {
+			if (document.visibilityState === "visible" && isLimited.current)
+				next.retry();
+		};
+		document.addEventListener("visibilitychange", seen);
+		window.addEventListener("focus", seen);
 		return () => {
+			document.removeEventListener("visibilitychange", seen);
+			window.removeEventListener("focus", seen);
 			disposed = true;
 			if (recheck !== null) clearTimer(recheck);
 			batcher.cancel();
@@ -169,7 +203,8 @@ export function RealtimeProvider({
 	// every retry (offline <-> connecting); only being live again ends it and takes the notice away.
 	const live = status === "live";
 	useEffect(() => {
-		if (live) {
+		// Without a workspace there is no connection to lose: the status is not news.
+		if (live || !has) {
 			setShowNotice(false);
 			return;
 		}
@@ -179,7 +214,7 @@ export function RealtimeProvider({
 			c.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
 		const handle = setTimer(() => setShowNotice(true), OFFLINE_NOTICE_MS);
 		return () => clearTimer(handle);
-	}, [live]);
+	}, [live, has]);
 
 	const here = useCallback((scopes: PresenceScope[]) => {
 		pendingScopes.current = scopes;
@@ -196,12 +231,13 @@ export function RealtimeProvider({
 	const value = useMemo<RealtimeValue>(
 		() => ({
 			status: has ? status : "offline",
-			showNotice,
+			showNotice: has && (showNotice || limited),
+			limited: has && limited,
 			here,
 			retry,
 			subscribe,
 		}),
-		[has, status, showNotice, here, retry, subscribe],
+		[has, status, showNotice, limited, here, retry, subscribe],
 	);
 	return (
 		<RealtimeContext.Provider value={value}>

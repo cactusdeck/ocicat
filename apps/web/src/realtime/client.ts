@@ -47,6 +47,8 @@ export function parseMessage(raw: unknown): ServerMessage | null {
 			return str(m.connId) ? (m as unknown as ServerMessage) : null;
 		case "ping":
 			return { kind: "ping" };
+		case "watching":
+			return str(m.workspaceId) ? (m as unknown as ServerMessage) : null;
 		case "bye":
 			return BYE_REASONS.has(m.reason as ByeReason)
 				? (m as unknown as ServerMessage)
@@ -89,6 +91,14 @@ export interface RealtimeClientOptions {
 	onResync(): void;
 	/** The server ended the connection because the session or the access is gone: no retries. */
 	onBye(reason: "session" | "access"): void;
+	/** The server refused this tab (the person has too many open): it stays down until `retry`. */
+	onLimit(): void;
+	/**
+	 * The server applied the `watch`: events flow from here on. `sentAt` is when that `watch` left;
+	 * whatever was loaded before could have missed a change in between. Not called after a
+	 * reconnection (`onResync` already asks for everything).
+	 */
+	onWatching(sentAt: number): void;
 	/** Injected in tests. */
 	socket?: (url: string) => WebSocket;
 	random?: () => number;
@@ -98,7 +108,7 @@ export interface RealtimeClientOptions {
 
 /**
  * One WebSocket for the tab: `hello` makes it live, then `watch`, and every drop (anything but a
- * `bye` for `session` or `access`) is retried after 1 s, 2 s, 4 s … up to 30 s, with some chance
+ * `bye` for `session`, `access` or `limit`) is retried after 1 s, 2 s, 4 s … up to 30 s, with some chance
  * added so many tabs do not come back together.
  */
 export function createRealtimeClient(opts: RealtimeClientOptions) {
@@ -117,7 +127,9 @@ export function createRealtimeClient(opts: RealtimeClientOptions) {
 	let status: RealtimeStatus = "offline";
 	let running = false;
 	let resync = false;
-	let slow = false;
+	let watchSentAt = 0;
+	/** The connection came back after a drop: `onResync` covers what `watching` would. */
+	let covered = false;
 
 	const set = (next: RealtimeStatus) => {
 		if (next === status) return;
@@ -128,14 +140,16 @@ export function createRealtimeClient(opts: RealtimeClientOptions) {
 		if (socket?.readyState === 1) socket.send(JSON.stringify(message));
 	};
 	const sendWatch = () => {
-		if (workspaceId) send({ kind: "watch", workspaceId });
+		if (workspaceId) {
+			watchSentAt = Date.now();
+			send({ kind: "watch", workspaceId });
+		}
 		if (scopes.length > 0) send({ kind: "here", scopes });
 	};
 
 	const wait = () => {
-		const ceiling = slow ? CAP_MS : Math.min(CAP_MS, BASE_MS * 2 ** attempts);
+		const ceiling = Math.min(CAP_MS, BASE_MS * 2 ** attempts);
 		attempts++;
-		slow = false;
 		set("offline");
 		timer = setTimer(connect, ceiling * (0.5 + random() / 2));
 	};
@@ -164,8 +178,13 @@ export function createRealtimeClient(opts: RealtimeClientOptions) {
 			if (m.kind === "hello") {
 				attempts = 0;
 				set("live");
+				covered = resync;
 				if (resync) opts.onResync();
 				resync = false;
+			} else if (m.kind === "watching") {
+				if (m.workspaceId !== workspaceId) return;
+				if (!covered) opts.onWatching(watchSentAt);
+				covered = false;
 			} else if (m.kind === "event") opts.onEvent(m.event);
 			else if (m.kind === "ping") send({ kind: "pong" });
 			else if (m.kind === "bye") {
@@ -173,7 +192,11 @@ export function createRealtimeClient(opts: RealtimeClientOptions) {
 					running = false;
 					resync = true;
 					opts.onBye(m.reason);
-				} else if (m.reason === "limit") slow = true;
+				} else if (m.reason === "limit") {
+					running = false;
+					resync = true;
+					opts.onLimit();
+				}
 			}
 		};
 		ws.onclose = () => {

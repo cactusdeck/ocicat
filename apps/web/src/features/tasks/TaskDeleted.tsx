@@ -1,6 +1,6 @@
 import type { TaskDetailDTO } from "@cactusdeck/pulso-shared";
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMembers } from "../../api/queries";
 import { useT } from "../../i18n";
@@ -9,7 +9,7 @@ import { Button, useToast } from "../../ui";
 import { announce } from "../common/announce";
 import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
 import { useShell } from "../shell/ShellContext";
-import { type DraftField, draftsOf } from "./drafts";
+import { type DraftField, draftsOf, forgetDrafts } from "./drafts";
 import styles from "./TaskDetail.module.css";
 import peek from "./TaskPeek.module.css";
 
@@ -38,11 +38,17 @@ function useAnnounced(message: string) {
 	useEffect(() => announce(message), [message]);
 }
 
+/** The message is on screen to be read and copied; once it goes, so does what it kept. */
+function useForgetDraftsOnLeave(taskId: string) {
+	useEffect(() => () => forgetDrafts(taskId), [taskId]);
+}
+
 /** What the person had typed in the task that is gone: selectable, read only, with a way to copy it. */
 function KeptDrafts({ taskId }: { taskId: string }) {
 	const t = useT();
 	const toast = useToast();
-	const kept = draftsOf(taskId);
+	// Taken once: the store is emptied when this goes away, and a re-render must not lose the text.
+	const [kept] = useState(() => draftsOf(taskId));
 	if (kept.length === 0) return null;
 	const names: Record<DraftField, string> = {
 		title: t("live.field.title"),
@@ -93,6 +99,7 @@ export function DeletedPanel({
 	const t = useT();
 	const close = useRef<HTMLButtonElement>(null);
 	useAnnounced(message);
+	useForgetDraftsOnLeave(taskId);
 	// What had the focus (a field of the task) is gone: the way out is the next thing.
 	useEffect(() => close.current?.focus(), []);
 	return (
@@ -130,6 +137,7 @@ export function DeletedPage({
 	const t = useT();
 	const close = useRef<HTMLAnchorElement>(null);
 	useAnnounced(message);
+	useForgetDraftsOnLeave(taskId);
 	useEffect(() => close.current?.focus(), []);
 	return (
 		<div className={styles.page}>

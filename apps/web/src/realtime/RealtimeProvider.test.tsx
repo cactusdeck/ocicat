@@ -117,6 +117,19 @@ function mount(config: RealtimeConfig = fast, extra?: React.ReactNode) {
 }
 beforeAll(() => activateLocale("es"));
 const status = () => screen.getByTestId("status").textContent;
+/**
+ * `members` is loaded and the server is watching. A query loaded before the `watch` was sent is asked
+ * again once (the catch-up); counting starts after that, so the tests count what an event or a drop adds.
+ */
+async function loaded(rt: ReturnType<typeof installRealtime>) {
+	await waitFor(() => expect(counts.members).toBeGreaterThanOrEqual(1));
+	await waitFor(() => expect(status()).toBe("live"));
+	await waitFor(() =>
+		expect(rt.received.some((m) => m.kind === "watch")).toBe(true),
+	);
+	await tick(80);
+	counts.members = 1;
+}
 
 afterEach(() => {
 	meShowsWorkspace = true;
@@ -141,8 +154,7 @@ describe("RealtimeProvider", () => {
 	it("an event refreshes what is on screen, once for a burst, own events included", async () => {
 		const rt = installRealtime();
 		mount();
-		await waitFor(() => expect(counts.members).toBe(1));
-		await waitFor(() => expect(status()).toBe("live"));
+		await loaded(rt);
 		const own: LiveEvent = { type: "members", ...base };
 		act(() => {
 			for (let i = 0; i < 5; i++) rt.event(own);
@@ -155,8 +167,7 @@ describe("RealtimeProvider", () => {
 	it("ignores an event of another workspace", async () => {
 		const rt = installRealtime();
 		mount();
-		await waitFor(() => expect(status()).toBe("live"));
-		await waitFor(() => expect(counts.members).toBe(1));
+		await loaded(rt);
 		act(() => rt.event({ type: "members", ...base, workspaceId: "other" }));
 		await new Promise((r) => setTimeout(r, 60));
 		expect(counts.members).toBe(1);
@@ -198,8 +209,7 @@ describe("RealtimeProvider", () => {
 	it("after a drop it goes offline, comes back, and refreshes everything on screen", async () => {
 		const rt = installRealtime();
 		mount();
-		await waitFor(() => expect(status()).toBe("live"));
-		await waitFor(() => expect(counts.members).toBe(1));
+		await loaded(rt);
 		act(() => rt.drop());
 		await waitFor(() => expect(status()).not.toBe("live"));
 		await waitFor(() => expect(status()).toBe("live"));
@@ -264,6 +274,97 @@ describe("RealtimeProvider", () => {
 		await tick(50);
 		expect(rt.connections).toBe(1);
 		expect(rt.open).toBe(0);
+	});
+});
+
+describe("the offline notice without a workspace", () => {
+	it("never appears: there is nothing to connect to, so nothing to report", async () => {
+		const clock = virtualClock();
+		render(
+			<Providers>
+				<RealtimeProvider
+					workspaceId={undefined}
+					config={{
+						...fast,
+						setTimer: clock.setTimer,
+						clearTimer: clock.clearTimer,
+					}}
+				>
+					<ConnectionNotice />
+				</RealtimeProvider>
+			</Providers>,
+		);
+		const region = screen.getByRole("status");
+		act(() => clock.advance(15_000));
+		await tick();
+		expect(region).toBeEmptyDOMElement();
+		expect(screen.queryByRole("button")).toBeNull();
+	});
+});
+
+describe("too many tabs", () => {
+	it("the refused tab stays down with its own notice and does not retry; it tries again when it is seen", async () => {
+		const rt = installRealtime();
+		rt.limit();
+		const clock = virtualClock();
+		mount({ ...fast, setTimer: clock.setTimer, clearTimer: clock.clearTimer });
+		const region = screen.getByRole("status");
+		await waitFor(() =>
+			expect(region).toHaveTextContent("Demasiadas pestañas abiertas"),
+		);
+		await waitFor(() => expect(status()).toBe("offline"));
+		for (let i = 0; i < 6; i++) {
+			act(() => clock.advance(30_000));
+			await tick();
+		}
+		expect(rt.connections).toBe(1);
+		// Another tab was closed; this one comes into view.
+		rt.limit(false);
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		await waitFor(() => expect(status()).toBe("live"));
+		expect(rt.connections).toBe(2);
+		await waitFor(() => expect(region).toBeEmptyDOMElement());
+	});
+
+	it("a tab that is hidden does not try again", async () => {
+		const rt = installRealtime();
+		rt.limit();
+		mount();
+		await waitFor(() =>
+			expect(screen.getByRole("status")).toHaveTextContent(
+				"Demasiadas pestañas abiertas",
+			),
+		);
+		const hidden = vi
+			.spyOn(document, "visibilityState", "get")
+			.mockReturnValue("hidden");
+		try {
+			rt.limit(false);
+			act(() => {
+				document.dispatchEvent(new Event("visibilitychange"));
+			});
+			await tick(100);
+			expect(rt.connections).toBe(1);
+		} finally {
+			hidden.mockRestore();
+		}
+	});
+});
+
+describe("catching up once the server watches", () => {
+	it("refetches what was loaded before the watch was sent, but not `me`", async () => {
+		const rt = installRealtime();
+		mount();
+		await waitFor(() => expect(counts.members).toBe(1));
+		await waitFor(() => expect(status()).toBe("live"));
+		await waitFor(() =>
+			expect(rt.received.some((m) => m.kind === "watch")).toBe(true),
+		);
+		await waitFor(() => expect(counts.members).toBe(2));
+		await tick(60);
+		expect(counts.me).toBe(1);
 	});
 });
 
@@ -341,8 +442,7 @@ describe("polling while the connection is down", () => {
 				ticks.delete(h as () => void);
 			},
 		});
-		await waitFor(() => expect(status()).toBe("live"));
-		await waitFor(() => expect(counts.members).toBe(1));
+		await loaded(rt);
 		await waitFor(() => expect(counts.me).toBe(1));
 		act(() => {
 			for (const t of ticks) t();
@@ -375,8 +475,7 @@ describe("polling while the connection is down", () => {
 				ticks.delete(h as () => void);
 			},
 		});
-		await waitFor(() => expect(status()).toBe("live"));
-		await waitFor(() => expect(counts.members).toBe(1));
+		await loaded(rt);
 		act(() => rt.drop());
 		await waitFor(() => expect(ticks.size).toBeGreaterThan(0));
 		act(() => {

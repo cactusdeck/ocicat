@@ -34,7 +34,7 @@ const seed = () => ({
 	failures: {} as FakeDb["failures"],
 	statuses: makeStatuses("p1"),
 	tasks: [
-		makeTask({ number: 1, title: "Primera" }),
+		makeTask({ number: 1, title: "Primera", statusId: "p1-s4" }),
 		makeTask({ number: 2, title: "Segunda" }),
 		makeTask({ number: 3, title: "Tercera" }),
 	],
@@ -125,6 +125,33 @@ describe("the Bandeja link", () => {
 		expect(reads(db, LIST)).toHaveLength(0);
 	});
 
+	it("goes down, and the open list loses the title, when another person deletes the task it was about", async () => {
+		const rt = installRealtime();
+		const { db } = await renderApp("/w/acme/inbox", { db: seed() });
+		const link = await inboxLink();
+		await waitFor(() =>
+			expect(within(link).getByText("3")).toBeInTheDocument(),
+		);
+		await screen.findByRole("link", { name: "Tercera" });
+		db.tasks = db.tasks.filter((t) => t.id !== "t3");
+		await fire(rt, {
+			type: "task",
+			op: "deleted",
+			workspaceId: "w1",
+			projectId: "p1",
+			taskId: "t3",
+			ref: "PUL-3",
+			actorId: "u2",
+			at: 1,
+		});
+		await waitFor(() =>
+			expect(within(link).getByText("2")).toBeInTheDocument(),
+		);
+		await waitFor(() =>
+			expect(screen.queryByRole("link", { name: "Tercera" })).toBeNull(),
+		);
+	});
+
 	it("ignores the event of another workspace", async () => {
 		const rt = installRealtime();
 		await renderApp("/w/acme", { db: seed() });
@@ -167,12 +194,27 @@ describe("the page", () => {
 			"aria-pressed",
 			"true",
 		);
-		expect(screen.queryByText("cerró o canceló")).toBeNull();
+		expect(screen.queryByText("cerró")).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Todos" }));
 		await waitFor(() =>
 			expect(screen.getAllByRole("listitem")).toHaveLength(4),
 		);
-		expect(screen.getByText("cerró o canceló")).toBeInTheDocument();
+		expect(screen.getByText("cerró")).toBeInTheDocument();
+	});
+
+	it("says 'cerró' for a task that is done, 'canceló' for a canceled one and a plain 'cambió el estado de' when it is in neither now", async () => {
+		const db = seed();
+		db.tasks[0] = {
+			...makeTask({ number: 1, title: "Primera" }),
+			statusId: "p1-s5",
+		};
+		db.notices.push(notice(5, { kind: "status", taskId: "t2" }));
+		const { user } = await renderApp("/w/acme/inbox", { db });
+		await screen.findByRole("list", { name: "Avisos" });
+		await user.click(screen.getByRole("button", { name: "Todos" }));
+		await screen.findByText("canceló");
+		expect(screen.getByText("cambió el estado de")).toBeInTheDocument();
+		expect(screen.queryByText("cerró")).toBeNull();
 	});
 
 	it("says 'Alguien' when the author is gone and 'Una tarea que ya no puedes ver' without a link when the task is", async () => {
@@ -605,5 +647,86 @@ describe("the order of the unread number", () => {
 		held.release();
 		await new Promise((r) => setTimeout(r, 200));
 		await badge("4");
+	});
+
+	it("a request for the number already in flight does not undo marking one notice", async () => {
+		const rt = installRealtime();
+		const { user } = await renderApp("/w/acme/inbox", { db: seed() });
+		await badge("3");
+		const held = gate();
+		let hit = 0;
+		server.use(
+			http.get(UNREAD, async () => {
+				hit++;
+				await held.done;
+				return HttpResponse.json({ unread: 3 });
+			}),
+		);
+		// Someone deletes a task: the number is asked again, and that answer is slow.
+		await fire(rt, {
+			type: "task",
+			op: "deleted",
+			workspaceId: "w1",
+			projectId: "p1",
+			taskId: "t99",
+			ref: "PUL-99",
+			actorId: "u2",
+			at: 1,
+		});
+		await waitFor(() => expect(hit).toBe(1));
+		// The mark itself answers late: between the click and its answer the number is the optimistic one.
+		const marking = gate();
+		server.use(
+			http.post(READ_URL, async () => {
+				await marking.done;
+				return HttpResponse.json({ unread: 2 });
+			}),
+		);
+		const row = (await screen.findByRole("link", { name: "Segunda" })).closest(
+			"li",
+		) as HTMLElement;
+		await user.click(
+			within(row).getByRole("button", { name: /Marcar como leído/ }),
+		);
+		await badge("2");
+		held.release();
+		await new Promise((r) => setTimeout(r, 200));
+		await badge("2");
+		marking.release();
+		await new Promise((r) => setTimeout(r, 100));
+		await badge("2");
+	});
+
+	it("the same for 'Marcar todo como leído': no '1 sin leer' left by a slow answer", async () => {
+		const rt = installRealtime();
+		const { user } = await renderApp("/w/acme/inbox", { db: seed() });
+		await badge("3");
+		const held = gate();
+		let hit = 0;
+		server.use(
+			http.get(UNREAD, async () => {
+				hit++;
+				await held.done;
+				return HttpResponse.json({ unread: 1 });
+			}),
+		);
+		await fire(rt, {
+			type: "task",
+			op: "restored",
+			workspaceId: "w1",
+			projectId: "p1",
+			taskId: "t99",
+			ref: "PUL-99",
+			actorId: "u2",
+			at: 1,
+		});
+		await waitFor(() => expect(hit).toBe(1));
+		await user.click(
+			screen.getByRole("button", { name: "Marcar todo como leído" }),
+		);
+		await screen.findByText("Estás al día");
+		held.release();
+		await new Promise((r) => setTimeout(r, 200));
+		expect(await inboxLink()).toHaveAccessibleName("Bandeja");
 	});
 });

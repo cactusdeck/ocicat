@@ -5,7 +5,7 @@ import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { renderApp } from "../../testing/render";
 import { installRealtime } from "../../testing/server";
-import { forgetDrafts } from "./drafts";
+import { draftsOf, forgetDrafts } from "./drafts";
 
 const ana = makeUser();
 const beto = makeUser({
@@ -159,6 +159,46 @@ describe("the task you have open is deleted by someone else", () => {
 		expect(kept.value).toBe("Mi comentario a medias");
 		expect(kept.readOnly).toBe(true);
 		expect(screen.getByRole("link", { name: "Cerrar" })).toHaveFocus();
+	});
+
+	it("keeps a title that was being typed", async () => {
+		const rt = installRealtime();
+		const { db, user } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
+		await user.click(
+			await screen.findByRole("button", { name: "Editar título" }),
+		);
+		const input = screen.getByRole("textbox", { name: "Título" });
+		await user.clear(input);
+		await user.type(input, "Un título nuevo a medias");
+		await otherDeletes(rt, db);
+		await screen.findByText("Beto Ruiz borró esta tarea");
+		const kept = screen.getByRole("textbox", {
+			name: "Título",
+		}) as HTMLTextAreaElement;
+		expect(kept.value).toBe("Un título nuevo a medias");
+		expect(kept.readOnly).toBe(true);
+	});
+
+	it("forgets what it kept once the message is closed (panel and page)", async () => {
+		const rt = installRealtime();
+		const { db, user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
+		await user.click(
+			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.click(
+			await within(dialog).findByRole("button", { name: "Editar" }),
+		);
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Descripción" }),
+			"Texto que ya no importa",
+		);
+		await otherDeletes(rt, db);
+		await within(dialog).findByText("Beto Ruiz borró esta tarea");
+		expect(draftsOf("t1")).toHaveLength(1);
+		await user.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(draftsOf("t1")).toEqual([]);
 	});
 
 	it("shows no block when nothing was being typed", async () => {

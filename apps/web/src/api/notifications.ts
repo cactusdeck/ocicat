@@ -30,7 +30,7 @@ export const INBOX_PAGE_SIZE = 30;
  * itself (and in the answer of every "mark as read"), so the badge never asks for a list.
  */
 export const inboxQueryKeys = {
-	unread: (ws: string) => ["workspaces", ws, "inbox-unread"] as const,
+	unread: inboxKeys.unread,
 	lists: (ws: string) => [...inboxKeys.all(ws), "list"] as const,
 	list: (ws: string, filter: InboxFilter) =>
 		[...inboxKeys.all(ws), "list", filter] as const,
@@ -179,10 +179,16 @@ export function useInboxMarking(ws: string, onFail: () => void): InboxMarking {
 			mapItems(qc, ws, (items) =>
 				items.map((n) => (n.id === item.id ? { ...n, readAt: now } : n)),
 			);
-			if (counted)
+			if (counted) {
+				// A request for the number already on its way would land on top of the subtraction.
+				void qc.cancelQueries(
+					{ queryKey: inboxQueryKeys.unread(ws) },
+					{ revert: false },
+				);
 				qc.setQueryData<Unread>(inboxQueryKeys.unread(ws), (old) =>
 					old ? { unread: Math.max(0, old.unread - 1) } : old,
 				);
+			}
 			const answer = startMark(qc, ws);
 			try {
 				answer((await postRead(ws, { ids: [item.id] })).unread);

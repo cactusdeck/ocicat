@@ -9,8 +9,13 @@ type Translate = (
 /** The sentence without the task: "Ana te mencionó en". An author who is gone reads "Alguien". */
 export const actorName = (item: NotificationDTO, t: Translate) =>
 	item.actor?.name ?? t("inbox.someone");
+/** "cerró" / "canceló" for a status notice by the category the task is in now; the plain wording when it is in neither. */
 export const verbOf = (item: NotificationDTO, t: Translate) =>
-	t(`inbox.verb.${item.kind}`);
+	item.kind === "status"
+		? t(
+				`inbox.verb.status.${item.task?.statusCategory ?? "changed"}` as MessageKey,
+			)
+		: t(`inbox.verb.${item.kind}`);
 
 /** The whole notice as one line, as it is announced: "Ana te mencionó en PUL-3". */
 export function lineOf(item: NotificationDTO, t: Translate): string {

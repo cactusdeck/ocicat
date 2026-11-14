@@ -18,14 +18,15 @@ type Client = {
 
 /**
  * Stand-in for the live channel (the real one is `apps/server/src/realtime`): it answers every
- * connection with `hello` and keeps what the page sends. Tests drive it with `event`, `bye`,
- * `ping`, `drop`; there is no ack for `watch` or `here`, as in the server.
+ * connection with `hello` and every `watch` with `watching`, and keeps what the page sends. Tests
+ * drive it with `event`, `bye`, `ping`, `drop`, `limit`; there is no ack for `here`, as in the server.
  */
 export function createFakeRealtime() {
 	const clients: Client[] = [];
 	const received: ClientMessage[] = [];
 	let connections = 0;
 	let refusing = false;
+	let limited = false;
 	let muted = false;
 	const out = (message: unknown) => {
 		for (const c of clients) c.send(JSON.stringify(message));
@@ -37,6 +38,12 @@ export function createFakeRealtime() {
 			client.close(1006);
 			return;
 		}
+		if (limited) {
+			// The person has too many tabs: the newest is told and closed, without `hello`.
+			client.send(JSON.stringify({ kind: "bye", reason: "limit" }));
+			setTimeout(() => client.close(1000), 10);
+			return;
+		}
 		clients.push(client);
 		client.addEventListener("close", () => {
 			const at = clients.indexOf(client);
@@ -44,7 +51,15 @@ export function createFakeRealtime() {
 		});
 		client.addEventListener("message", (e) => {
 			try {
-				received.push(JSON.parse(String(e.data)) as ClientMessage);
+				const message = JSON.parse(String(e.data)) as ClientMessage;
+				received.push(message);
+				if (message.kind === "watch")
+					client.send(
+						JSON.stringify({
+							kind: "watching",
+							workspaceId: message.workspaceId,
+						}),
+					);
 			} catch {
 				// not ours
 			}
@@ -88,6 +103,10 @@ export function createFakeRealtime() {
 		/** The connection drops (server restart, network): the page sees a close without `bye`. */
 		drop(code = 1006) {
 			for (const c of [...clients]) c.close(code);
+		},
+		/** New connections are told `bye limit` and closed (the person has too many tabs open). */
+		limit(on = true) {
+			limited = on;
 		},
 		/** New connections are closed at once, as when the server is down. */
 		refuse(on = true) {
