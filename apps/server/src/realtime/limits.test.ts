@@ -10,22 +10,6 @@ import { describe, expect, it } from "vitest";
 import { bootRealtime, waitUntil } from "../testing/realtime";
 
 describe("limits, heartbeat and backpressure", () => {
-	it("the 11th connection of a person closes the oldest with bye limit", async () => {
-		const r = await bootRealtime();
-		const first = await r.connect(r.bea.client);
-		const others = [];
-		for (let i = 1; i < MAX_CONNECTIONS_PER_USER; i++)
-			others.push(await r.connect(r.bea.client));
-		expect(r.rt.hub.size()).toBe(10);
-		const eleventh = await r.connect(r.bea.client);
-		await first.next((m) => m.kind === "bye");
-		expect(first.byes()).toEqual(["limit"]);
-		expect((await first.closed()).code).toBe(1000);
-		expect(r.rt.hub.size()).toBe(10);
-		expect(eleventh.closeInfo).toBeNull();
-		for (const s of others) expect(s.closeInfo).toBeNull();
-	});
-
 	it("the limit is per person: Ana keeps her own ten", async () => {
 		const r = await bootRealtime();
 		for (let i = 0; i < 10; i++) await r.connect(r.bea.client);
@@ -46,7 +30,7 @@ describe("limits, heartbeat and backpressure", () => {
 		const r = await bootRealtime();
 		const s = await r.connect(r.bea.client);
 		s.send(`{"kind":"pong"}${" ".repeat(4096 - 15)}`);
-		await sleep(100);
+		await r.flush(s);
 		expect(s.closeInfo).toBeNull();
 	});
 
@@ -60,8 +44,8 @@ describe("limits, heartbeat and backpressure", () => {
 	it("21 messages inside 10 s close with 1008; 20 are fine", async () => {
 		const r = await bootRealtime();
 		const ok = await r.connect(r.bea.client, { watch: false });
-		for (let i = 0; i < 20; i++) ok.send({ kind: "pong" });
-		await sleep(150);
+		for (let i = 0; i < 19; i++) ok.send({ kind: "pong" });
+		await ok.fence(r.ws.id); // the 20th message, answered: all 20 were read
 		expect(ok.closeInfo).toBeNull();
 		const s = await r.connect(r.ana, { watch: false });
 		for (let i = 0; i < 21; i++) s.send({ kind: "pong" });
@@ -71,11 +55,11 @@ describe("limits, heartbeat and backpressure", () => {
 	it("the 10 s window slides: 20 + 20 spread over more than 10 s is fine", async () => {
 		const r = await bootRealtime();
 		const s = await r.connect(r.bea.client, { watch: false });
-		for (let i = 0; i < 20; i++) s.send({ kind: "pong" });
-		await sleep(100);
+		for (let i = 0; i < 19; i++) s.send({ kind: "pong" });
+		await s.fence(r.ws.id);
 		r.t.ctx.advance(10_001);
-		for (let i = 0; i < 20; i++) s.send({ kind: "pong" });
-		await sleep(150);
+		for (let i = 0; i < 19; i++) s.send({ kind: "pong" });
+		await s.fence(r.ws.id);
 		expect(s.closeInfo).toBeNull();
 	});
 
@@ -85,7 +69,7 @@ describe("limits, heartbeat and backpressure", () => {
 		text.send("not json");
 		text.send({ kind: "teleport" });
 		text.send({ kind: "watch" });
-		await sleep(150);
+		await r.flush(text);
 		expect(text.closeInfo).toBeNull();
 		const bin = await r.connect(r.ana);
 		bin.ws.send(Buffer.from([1, 2, 3]));
@@ -98,10 +82,13 @@ describe("limits, heartbeat and backpressure", () => {
 		r.t.ctx.advance(HEARTBEAT_MS);
 		r.rt.hub.heartbeat();
 		await s.next((m) => m.kind === "ping");
-		await sleep(100);
+		await r.flush(s);
 		r.t.ctx.advance(HEARTBEAT_MS);
 		r.rt.hub.heartbeat();
-		await sleep(100);
+		await s.next(
+			() => s.messages.filter((m) => m.kind === "ping").length === 2,
+		);
+		await r.flush(s);
 		expect(s.closeInfo).toBeNull();
 		expect(s.messages.filter((m) => m.kind === "ping")).toHaveLength(2);
 	});

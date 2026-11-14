@@ -52,7 +52,7 @@ describe("revalidation and access loss", () => {
 		});
 		await flipTask(r, r.secret.id, r.secretTask.id);
 		await flipTask(r, r.secret.id, r.secretTask.id);
-		await bea.settle(300);
+		await r.flush(bea);
 		expect(bea.eventsOf("task")).toHaveLength(1);
 		expect(bea.eventsOf("project")).toEqual([]);
 		expect(bea.closeInfo).toBeNull();
@@ -62,7 +62,8 @@ describe("revalidation and access loss", () => {
 		const r = await bootRealtime();
 		const bea = await r.connect(r.bea.client);
 		await flipTask(r, r.secret.id, r.secretTask.id);
-		expect(await bea.settle()).toEqual([]);
+		await r.flush(bea);
+		expect(bea.events()).toEqual([]);
 		await setProjectAccess(r.t.ctx, r.admin, r.secret.id, {
 			visibility: "restricted",
 			teamIds: [],
@@ -86,7 +87,8 @@ describe("revalidation and access loss", () => {
 		const bea = await r.connect(r.bea.client);
 		const out = await r.bea.client.post("/auth/logout");
 		expect(out.status).toBeLessThan(300);
-		await bea.settle(100);
+		// Nothing revalidates until the beat: the connection is still registered.
+		expect(r.rt.hub.size()).toBe(1);
 		expect(bea.closeInfo).toBeNull();
 		r.t.ctx.advance(REVALIDATE_MS);
 		r.rt.hub.revalidate();
@@ -109,7 +111,7 @@ describe("revalidation and access loss", () => {
 		const bea = await r.connect(r.bea.client);
 		r.t.ctx.advance(REVALIDATE_MS);
 		r.rt.hub.revalidate();
-		await bea.settle(200);
+		await r.flush(bea);
 		expect(bea.closeInfo).toBeNull();
 	});
 
@@ -124,12 +126,16 @@ describe("revalidation and access loss", () => {
 
 	it("a database error while revalidating keeps the connection and the next beat tries again", async () => {
 		let fail = false;
+		let failures = 0;
 		const r = await bootRealtime({
 			hub: {
 				wrapAudience: (real) => ({
 					...real,
 					stillAllowed: async (u, w, s) => {
-						if (fail) throw new Error("db down");
+						if (fail) {
+							failures++;
+							throw new Error("db down");
+						}
 						return real.stillAllowed(u, w, s);
 					},
 				}),
@@ -138,7 +144,8 @@ describe("revalidation and access loss", () => {
 		const bea = await r.connect(r.bea.client);
 		fail = true;
 		r.rt.hub.revalidate();
-		await bea.settle(150);
+		await waitUntil(() => failures >= 1);
+		await new Promise((resolve) => setImmediate(resolve));
 		expect(bea.closeInfo).toBeNull();
 		fail = false;
 		await removeMember(r.t.ctx, r.admin, r.ws.id, r.bea.user.id);

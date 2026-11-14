@@ -99,8 +99,11 @@ export class TestSocket {
 		return this.next((m) => m.kind === "hello");
 	}
 
+	/** Every event seen, without the `flush` sentinels. */
 	events(): LiveEvent[] {
-		return this.messages.flatMap((m) => (m.kind === "event" ? [m.event] : []));
+		return this.messages.flatMap((m) =>
+			m.kind === "event" && !isSentinel(m.event) ? [m.event] : [],
+		);
 	}
 	eventsOf(type: LiveEvent["type"]): LiveEvent[] {
 		return this.events().filter((e) => e.type === type);
@@ -118,16 +121,36 @@ export class TestSocket {
 		return this.closeInfo;
 	}
 
-	/** Lets pending deliveries settle, then returns the events seen so far. */
-	async settle(ms = 150): Promise<LiveEvent[]> {
-		await sleep(ms);
-		return this.events();
+	/** Resolves once the server has handled everything this socket sent before (it answers a repeated `watch`). */
+	async fence(workspaceId: string, ms = 3000): Promise<void> {
+		const acks = () =>
+			this.messages.filter((m) => m.kind === "watching").length;
+		const seen = acks();
+		this.send({ kind: "watch", workspaceId });
+		const deadline = Date.now() + ms;
+		while (acks() === seen) {
+			if (this.closeInfo || Date.now() > deadline)
+				throw new Error("the server did not answer the fence");
+			await sleep(5);
+		}
+	}
+
+	hasSentinel(at: number): boolean {
+		return this.messages.some(
+			(m) => m.kind === "event" && "at" in m.event && m.event.at === at,
+		);
 	}
 
 	close(): void {
 		if (this.ws.readyState < 2) this.ws.close();
 	}
 }
+
+/** Events with this `at` or more are `flush` sentinels, never part of what a test asserts. */
+const SENTINEL_AT = 9_000_000_000_000_000;
+const isSentinel = (event: LiveEvent): boolean =>
+	event.type === "labels" && event.at >= SENTINEL_AT;
+let sentinelCount = 0;
 
 const sockets: TestSocket[] = [];
 const cleanups: (() => Promise<void>)[] = [];
@@ -145,6 +168,14 @@ export type RealtimeBoot = Work & {
 	wsUrl: string;
 	origin: string;
 	cookieOf(client: { cookies: Map<string, string> }): string;
+	/**
+	 * Proof that nothing more is on its way to these sockets: each one first
+	 * round-trips a message (so what it sent was handled), then a sentinel event
+	 * published afterwards reaches all of them; every delivery queued before it,
+	 * in their ordered queues, has gone out by then. Replaces fixed waits before
+	 * "nothing arrived" assertions. Sockets must be watching and able to read the workspace.
+	 */
+	flush(...sockets: TestSocket[]): Promise<void>;
 	connect(
 		who: { cookies: Map<string, string> },
 		opts?: { origin?: string | null; autoPong?: boolean; watch?: boolean },
@@ -193,6 +224,22 @@ export async function bootRealtime(
 		wsUrl,
 		origin,
 		cookieOf,
+		async flush(...socks) {
+			for (const s of socks) await s.fence(w.ws.id);
+			const at = SENTINEL_AT + ++sentinelCount;
+			w.t.ctx.bus.publish([
+				{
+					event: {
+						type: "labels",
+						workspaceId: w.ws.id,
+						projectId: null,
+						actorId: null,
+						at,
+					},
+				},
+			]);
+			await waitUntil(() => socks.every((s) => s.hasSentinel(at)));
+		},
 		async connect(who, opts = {}) {
 			const s = await TestSocket.open(wsUrl, {
 				cookie: cookieOf(who),
@@ -202,11 +249,8 @@ export async function bootRealtime(
 			const hello = await s.hello();
 			if (opts.watch === false || hello.kind !== "hello") return s;
 			s.send({ kind: "watch", workspaceId: w.ws.id });
-			for (let i = 0; i < 200; i++) {
-				if (rt.hub.info(hello.connId)?.workspaceId === w.ws.id) return s;
-				await sleep(10);
-			}
-			throw new Error("watch was not applied");
+			await s.next((m) => m.kind === "watching" && m.workspaceId === w.ws.id);
+			return s;
 		},
 	};
 }

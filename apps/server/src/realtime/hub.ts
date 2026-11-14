@@ -26,6 +26,14 @@ import {
 	type ServerMessage,
 } from "@cactusdeck/pulso-shared";
 import type { Link } from "./connection";
+import {
+	createHereBudget,
+	createPresenceFanout,
+	HERE_MAX_PER_WINDOW,
+	HERE_WINDOW_MS,
+	PRESENCE_COALESCE_MS,
+	scopeKey,
+} from "./presenceFanout";
 
 /**
  * Close codes the server uses (the `bye` reasons ride in the message before
@@ -68,6 +76,11 @@ export interface HubOptions {
 	overflowGraceMs?: number;
 	/** The same, for every other close. */
 	closeGraceMs?: number;
+	/** Presence broadcasts per scope at most once in this time (default 500). */
+	presenceCoalesceMs?: number;
+	/** One person's `here` changes per window across their tabs (default 30 per minute). */
+	hereMaxPerWindow?: number;
+	hereWindowMs?: number;
 	/** Test seams: wrap the real audience / presence. */
 	wrapAudience?: (real: Audience) => Audience;
 	wrapPresence?: (real: Presence) => Presence;
@@ -117,10 +130,9 @@ interface Conn {
 	received: number[];
 	tail: Promise<void>;
 	pending: number;
+	/** The latest `here` held back by the person's budget; applied when it frees up. */
+	deferredHere: PresenceScope[] | null;
 }
-
-const scopeKey = (s: PresenceScope): string =>
-	"projectId" in s ? `p:${s.projectId}` : `t:${s.taskId}`;
 
 /** Events after which who-may-read-what may have changed. */
 type Published = Exclude<LiveEvent, { type: "presence" }>;
@@ -187,7 +199,7 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			byUser.delete(conn.userId);
 			audience.forget(conn.userId);
 		}
-		broadcast(presence.leave(conn.connId));
+		fanout.broadcast(presence.leave(conn.connId));
 	};
 
 	const closeConn = (
@@ -214,9 +226,11 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 	const overflow = (conn: Conn): void =>
 		closeConn(conn, CLOSE.overflow, "overflow", undefined, overflowGraceMs);
 
-	const send = (conn: Conn, message: ServerMessage): void => {
+	const send = (conn: Conn, message: ServerMessage): void =>
+		sendText(conn, JSON.stringify(message));
+
+	const sendText = (conn: Conn, text: string): void => {
 		if (conn.closed) return;
-		const text = JSON.stringify(message);
 		if (conn.link.outboxBytes() + text.length > MAX_OUTBOX_BYTES) {
 			overflow(conn);
 			return;
@@ -253,40 +267,22 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 
 	// ---- presence ------------------------------------------------------------
 
-	const presenceEvent = (scope: PresenceScope): LiveEvent => ({
-		type: "presence",
-		scope,
-		// The client schema drops a list over 200: send the most recent 200.
-		people: presence
-			.snapshot(scope)
-			.slice(-200)
-			.map((p) => ({ userId: p.userId, since: p.since })),
+	const fanout = createPresenceFanout<Conn>({
+		presence,
+		audience,
+		scopeInfo,
+		connections: () => conns.values(),
+		enqueue,
+		sendText,
+		coalesceMs: options.presenceCoalesceMs ?? PRESENCE_COALESCE_MS,
 	});
-
-	/** Tells everyone who may read the scope's project that its people changed. */
-	const announcePresence = (scope: PresenceScope, except?: Conn): void => {
-		const key = scopeKey(scope);
-		const info = scopeInfo.get(key);
-		if (!info) return;
-		const event = presenceEvent(scope);
-		if (event.type === "presence" && event.people.length === 0)
-			scopeInfo.delete(key);
-		for (const conn of conns.values()) {
-			if (conn === except || conn.wantWorkspace !== info.workspaceId) continue;
-			enqueue(conn, async () => {
-				if (conn.workspaceId !== info.workspaceId) return;
-				if (
-					await audience.canSee(conn.userId, info.workspaceId, info.projectId)
-				)
-					send(conn, { kind: "event", event });
-			});
-		}
-	};
-
-	function broadcast(changes: PresenceChange[]): void {
-		for (const change of changes)
-			if (change.changed) announcePresence(change.scope);
-	}
+	const hereBudget = createHereBudget(
+		now,
+		options.hereMaxPerWindow ?? HERE_MAX_PER_WINDOW,
+		options.hereWindowMs ?? HERE_WINDOW_MS,
+	);
+	/** One timer per person while some of their `here` waits for budget. */
+	const deferTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 	/**
 	 * Re-resolves where a person is looking after anything that can change what
@@ -305,7 +301,7 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			if (resolved) scopeInfo.set(scopeKey(scope), resolved);
 			else lost.push(scope);
 		}
-		if (lost.length > 0) broadcast(presence.revoke(userId, lost));
+		if (lost.length > 0) fanout.broadcast(presence.revoke(userId, lost));
 	};
 
 	// ---- access checks -------------------------------------------------------
@@ -400,13 +396,42 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			return;
 		}
 		if (conn.workspaceId !== null && conn.workspaceId !== workspaceId)
-			broadcast(presence.leave(conn.connId));
+			fanout.broadcast(presence.leave(conn.connId));
 		conn.workspaceId = workspaceId;
+		// Events flow from here on: the client asks for whatever it missed before this.
+		send(conn, { kind: "watching", workspaceId });
+	};
+
+	/** Applies, when the person's budget allows, the latest `here` that had to wait. */
+	const retryDeferred = (userId: string): void => {
+		deferTimers.delete(userId);
+		for (const conn of byUser.get(userId) ?? []) {
+			const scopes = conn.deferredHere;
+			if (!scopes) continue;
+			conn.deferredHere = null;
+			enqueue(conn, () => onHere(conn, scopes));
+		}
+	};
+
+	const deferHere = (conn: Conn, scopes: PresenceScope[]): void => {
+		conn.deferredHere = scopes;
+		if (deferTimers.has(conn.userId)) return;
+		const timer = setTimeout(
+			() => retryDeferred(conn.userId),
+			Math.max(20, hereBudget.waitMs(conn.userId)),
+		);
+		timer.unref();
+		deferTimers.set(conn.userId, timer);
 	};
 
 	const onHere = async (conn: Conn, scopes: PresenceScope[]): Promise<void> => {
 		const workspaceId = conn.workspaceId;
 		if (workspaceId === null || conn.wantWorkspace !== workspaceId) return;
+		if (!hereBudget.available(conn.userId)) {
+			deferHere(conn, scopes);
+			return;
+		}
+		conn.deferredHere = null;
 		const resolved: ResolvedScope[] = [];
 		for (const scope of scopes) {
 			const r = await audience.resolveScope(conn.userId, workspaceId, scope);
@@ -419,11 +444,12 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			conn.userId,
 			resolved.map((r) => r.scope),
 		);
+		if (changes.length > 0) hereBudget.spend(conn.userId);
 		for (const change of changes) {
 			if (change.entered)
-				send(conn, { kind: "event", event: presenceEvent(change.scope) });
+				send(conn, { kind: "event", event: fanout.eventOf(change.scope) });
 			if (change.changed)
-				announcePresence(change.scope, change.entered ? conn : undefined);
+				fanout.announce(change.scope, change.entered ? conn : undefined);
 		}
 	};
 
@@ -480,7 +506,7 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 				closeConn(conn, CLOSE.dead, "timeout");
 			else send(conn, { kind: "ping" });
 		}
-		broadcast(presence.sweep());
+		fanout.broadcast(presence.sweep());
 		audience.sweep();
 	};
 
@@ -516,12 +542,6 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			};
 		},
 		open(link, identity) {
-			for (;;) {
-				const list = byUser.get(identity.userId) ?? [];
-				const oldest = list[0];
-				if (list.length < MAX_CONNECTIONS_PER_USER || !oldest) break;
-				closeConn(oldest, CLOSE.normal, "limit", "limit");
-			}
 			const conn: Conn = {
 				connId: ctx.newId(),
 				userId: identity.userId,
@@ -534,7 +554,16 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 				received: [],
 				tail: Promise.resolve(),
 				pending: 0,
+				deferredHere: null,
 			};
+			// The newest tab is the one refused: evicting an older one would make the
+			// tabs take each other's place forever (each reconnects and evicts the next).
+			if (
+				(byUser.get(identity.userId) ?? []).length >= MAX_CONNECTIONS_PER_USER
+			) {
+				closeConn(conn, CLOSE.normal, "limit", "limit");
+				return { connId: conn.connId, message: () => {}, closed: () => {} };
+			}
 			conns.set(conn.connId, conn);
 			byUser.set(identity.userId, [
 				...(byUser.get(identity.userId) ?? []),
@@ -554,6 +583,9 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 		},
 		async closeAll() {
 			for (const cancel of cancelers.splice(0)) cancel();
+			fanout.stop();
+			for (const t of deferTimers.values()) clearTimeout(t);
+			deferTimers.clear();
 			const all = [...conns.values()];
 			for (const conn of all)
 				closeConn(conn, CLOSE.shutdown, "shutdown", "shutdown");

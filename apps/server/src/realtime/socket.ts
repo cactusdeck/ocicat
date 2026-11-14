@@ -108,12 +108,20 @@ export function attachRealtime(args: {
 				if (stopping) return refuse(socket, 503, "Service Unavailable");
 				if (socket.destroyed) return;
 				wss.handleUpgrade(req, socket, head, (ws) => {
-					const handle = hub.open(linkFor(ws, req.socket), identity);
-					ws.on("message", (data, isBinary) =>
-						handle.message(asBuffer(data), isBinary),
-					);
-					ws.on("close", () => handle.closed());
+					// Past the upgrade the socket speaks WebSocket: a failure here ends it, never an HTTP error.
 					ws.on("error", () => ws.terminate());
+					try {
+						const handle = hub.open(linkFor(ws, req.socket), identity);
+						ws.on("message", (data, isBinary) =>
+							handle.message(asBuffer(data), isBinary),
+						);
+						ws.on("close", () => handle.closed());
+					} catch (err) {
+						ctx.log.warn(
+							`live open failed: ${err instanceof Error ? err.message : String(err)}`,
+						);
+						ws.terminate();
+					}
 				});
 			})
 			.catch((err: unknown) => {

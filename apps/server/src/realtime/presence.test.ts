@@ -49,7 +49,7 @@ describe("presence over the socket", () => {
 		await waitUntil(() => presenceOf(a1).length === 1);
 		a1.send({ kind: "here", scopes });
 		a1.send({ kind: "here", scopes });
-		await a1.settle(200);
+		await r.flush(a1);
 		expect(presenceOf(a1)).toHaveLength(1);
 		a2.send({ kind: "here", scopes });
 		await waitUntil(() => presenceOf(a2).length === 1);
@@ -69,7 +69,7 @@ describe("presence over the socket", () => {
 			],
 		});
 		await waitUntil(() => presenceOf(bea).length === 1);
-		await bea.settle(200);
+		await r.flush(bea);
 		expect(presenceOf(bea)).toHaveLength(1);
 		expect(presenceOf(bea)[0]).toMatchObject({
 			scope: { projectId: r.open.id },
@@ -84,7 +84,8 @@ describe("presence over the socket", () => {
 		const bea = await r.connect(r.bea.client);
 		ana.send({ kind: "here", scopes: [{ projectId: r.secret.id }] });
 		await waitUntil(() => presenceOf(ana).length === 1);
-		expect(await bea.settle(200)).toEqual([]);
+		await r.flush(bea);
+		expect(bea.events()).toEqual([]);
 	});
 
 	it("a task scope works and reports the people looking at that task", async () => {
@@ -104,7 +105,8 @@ describe("presence over the socket", () => {
 			projectId,
 		}));
 		ana.send({ kind: "here", scopes: many });
-		expect(await ana.settle(200)).toEqual([]);
+		await r.flush(ana);
+		expect(ana.events()).toEqual([]);
 		ana.send({ kind: "here", scopes: many.slice(0, 2) });
 		await waitUntil(() => presenceOf(ana).length === 2);
 	});
@@ -113,7 +115,8 @@ describe("presence over the socket", () => {
 		const r = await bootRealtime();
 		const ana = await r.connect(r.ana, { watch: false });
 		ana.send({ kind: "here", scopes: [{ projectId: r.open.id }] });
-		expect(await ana.settle(200)).toEqual([]);
+		await r.flush(ana);
+		expect(ana.events()).toEqual([]);
 	});
 
 	it("losing access to a project takes the person out of its presence without closing the socket", async () => {
@@ -158,7 +161,7 @@ describe("presence over the socket", () => {
 		await waitUntil(() => lastPeople(ana)?.length === 2);
 		r.t.ctx.advance(HEARTBEAT_MS);
 		r.rt.hub.heartbeat();
-		await ana.settle(100);
+		await r.flush(ana);
 		r.t.ctx.advance(HEARTBEAT_MS);
 		r.rt.hub.heartbeat();
 		await waitUntil(() => lastPeople(ana)?.length === 1);

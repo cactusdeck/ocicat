@@ -29,7 +29,8 @@ describe("event delivery and filtering", () => {
 				workspaceId: r.ws.id,
 			},
 		});
-		expect(await gus.settle()).toEqual([]);
+		await r.flush(gus);
+		expect(gus.events()).toEqual([]);
 	});
 
 	it("an event of a restricted project reaches only people who can read it", async () => {
@@ -40,8 +41,10 @@ describe("event delivery and filtering", () => {
 		await flipTask(r, r.secret.id, r.secretTask.id);
 		await ana.next((m) => m.kind === "event");
 		expect(ana.eventsOf("task")).toHaveLength(1);
-		expect(await bea.settle()).toEqual([]);
-		expect(await gus.settle()).toEqual([]);
+		await r.flush(bea);
+		expect(bea.events()).toEqual([]);
+		await r.flush(gus);
+		expect(gus.events()).toEqual([]);
 	});
 
 	it("every tab of a person receives the event, and the author too", async () => {
@@ -99,7 +102,8 @@ describe("event delivery and filtering", () => {
 		await bea1.next((m) => m.kind === "event");
 		await bea2.next((m) => m.kind === "event");
 		expect(bea1.events()).toEqual([event]);
-		expect(await ana.settle()).toEqual([]);
+		await r.flush(ana);
+		expect(ana.events()).toEqual([]);
 	});
 
 	it("an untargeted notification or a forged presence event is dropped", async () => {
@@ -115,7 +119,8 @@ describe("event delivery and filtering", () => {
 				},
 			},
 		]);
-		expect(await bea.settle()).toEqual([]);
+		await r.flush(bea);
+		expect(bea.events()).toEqual([]);
 	});
 
 	it("does not deliver events of another workspace", async () => {
@@ -133,7 +138,8 @@ describe("event delivery and filtering", () => {
 				},
 			},
 		]);
-		expect(await bea.settle()).toEqual([]);
+		await r.flush(bea);
+		expect(bea.events()).toEqual([]);
 	});
 
 	it("a failing audience lookup loses that event but not the connection or the queue", async () => {

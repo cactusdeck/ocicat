@@ -81,7 +81,7 @@ async function main(): Promise<void> {
 		// server.close() would wait for them forever.
 		jobs
 			.stop()
-			.then(() => realtime.stop())
+			.finally(() => realtime.stop())
 			.catch((err: unknown) => console.error(err))
 			.finally(() => {
 				server.close(() => {

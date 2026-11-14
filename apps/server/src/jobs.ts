@@ -13,9 +13,11 @@ const DAY = 24 * 60 * MINUTE;
 export const FIRST_RUN_DELAY_MS = MINUTE;
 export const RUN_EVERY_MS = 6 * 60 * MINUTE;
 
-/** Soft-deleted tasks live 30 days before they go for good; read notices 90. */
+/** Soft-deleted tasks live 30 days before they go for good; read notices 90, unread ones 365. */
 export const DELETED_TASK_AGE_MS = 30 * DAY;
 export const READ_NOTICE_AGE_MS = 90 * DAY;
+/** Unread notices (of people who left, say) are dropped after a year. */
+export const UNREAD_NOTICE_AGE_MS = 365 * DAY;
 
 /** One piece of housekeeping; `run` resolves with a short phrase saying what it did. */
 export type JobStep = { name: string; run(): Promise<string> };
@@ -34,9 +36,15 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 			run: async () => `${await purgeOrphanFiles(ctx)} archivos huérfanos`,
 		},
 		{
-			name: "avisos leídos",
-			run: async () =>
-				`${await purgeNotifications(ctx, READ_NOTICE_AGE_MS)} avisos leídos`,
+			name: "avisos",
+			run: async () => {
+				const gone = await purgeNotifications(
+					ctx,
+					READ_NOTICE_AGE_MS,
+					UNREAD_NOTICE_AGE_MS,
+				);
+				return `${gone} avisos antiguos`;
+			},
 		},
 		{
 			name: "caducados",

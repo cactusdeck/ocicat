@@ -1,6 +1,11 @@
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type JobStep, runMaintenance, startJobs } from "./jobs";
+import {
+	type JobStep,
+	runMaintenance,
+	startJobs,
+	UNREAD_NOTICE_AGE_MS,
+} from "./jobs";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -169,12 +174,16 @@ describe("startJobs", () => {
 });
 
 describe("runMaintenance", () => {
+	it("unread notices go after a year", () => {
+		expect(UNREAD_NOTICE_AGE_MS).toBe(365 * 24 * HOUR);
+	});
+
 	it("sweeps with the real services and reports one line", async () => {
 		const ctx = await createTestCtx();
 		const line = await runMaintenance(ctx);
 		expect(line).toMatch(/tareas/);
 		expect(line).toMatch(/archivos/);
-		expect(line).toMatch(/avisos/);
+		expect(line).toMatch(/avisos antiguos/);
 		expect(line).toMatch(/sesiones/);
 		expect(line).not.toContain("\n");
 	});

@@ -111,6 +111,7 @@ describe("GET /api/v1/realtime: handshake, auth and origin", () => {
 		const s = await r.connect(r.bea.client, { watch: false });
 		const task = await openTask(r);
 		await flipTask(r, r.open.id, task.id);
-		expect(await s.settle()).toEqual([]);
+		await r.flush(s);
+		expect(s.events()).toEqual([]);
 	});
 });

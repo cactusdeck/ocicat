@@ -84,6 +84,7 @@ export type LiveEvent = z.infer<typeof LiveEvent>;
 /** What announce()/EventBus.publish handle: `to` set = only that person's connections. */
 export type LiveEventItem = { event: LiveEvent; to?: string };
 
+// `overflow` is part of the vocabulary but the server never says it: a full queue closes with 1013 and no `bye`.
 export const ByeReason = z.enum([
 	"session",
 	"access",
