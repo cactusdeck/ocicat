@@ -17,6 +17,7 @@ import {
 	type RealtimeStatus,
 } from "./client";
 import { createBatcher } from "./invalidate";
+import { noteTaskChange } from "./lastChange";
 import { pollWhileDown } from "./polling";
 import { setConnectionState } from "./status";
 
@@ -125,6 +126,7 @@ export function RealtimeProvider({
 			onEvent(event) {
 				if ("workspaceId" in event && event.workspaceId !== workspace.current)
 					return;
+				noteTaskChange(event);
 				batcher.push(event);
 				for (const l of [...listeners.current]) l(event);
 			},

@@ -25,6 +25,7 @@ import {
 	SettingsIcon,
 	UsersIcon,
 } from "../../ui/icons";
+import { LiveFocusKeeper } from "../common/LiveFocusKeeper";
 import { InboxBell } from "../inbox/InboxBell";
 import { PaletteHost } from "../palette/PaletteHost";
 import { ProjectNav } from "../projects/ProjectNav";
@@ -249,6 +250,7 @@ export default function Shell() {
 						</aside>
 						<main id="main" className={styles.main} tabIndex={-1}>
 							<ConnectionNotice />
+							<LiveFocusKeeper />
 							{missing ? (
 								<NotFound />
 							) : checkingOutsider ? (

@@ -906,6 +906,19 @@ const en: Record<keyof typeof es, string> = {
 	"palette.count": "Results: {count}",
 	"realtime.offline": "No live connection",
 	"realtime.retry": "Retry",
+	"live.deleted.hint": "What you were writing in it can no longer be saved.",
+	"live.changed": "This task changed while you were editing",
+	"live.seeChanges": "See changes",
+	"live.hideChanges": "Hide changes",
+	"live.currentVersion": "Current version",
+	"live.currentEmpty": "(empty)",
+	"live.deleted": "{who} deleted this task",
+	"live.deletedByYou": "You deleted this task from another tab",
+	"live.someone": "Someone",
+	"live.you": "you in another tab",
+	"live.movedTo": "{ref} moved to {status} ({who})",
+	"live.removed": "{ref} was deleted ({who})",
+	"live.left": "{ref} is no longer here ({who})",
 };
 
 export default en;

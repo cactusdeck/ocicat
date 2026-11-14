@@ -1,0 +1,90 @@
+import type { TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import * as RadixDialog from "@radix-ui/react-dialog";
+import { useEffect, useRef } from "react";
+import { Link } from "react-router";
+import { useMembers } from "../../api/queries";
+import { useT } from "../../i18n";
+import { lastTaskChange } from "../../realtime/lastChange";
+import { Button } from "../../ui";
+import { announce } from "../common/announce";
+import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
+import { useShell } from "../shell/ShellContext";
+import styles from "./TaskDetail.module.css";
+import peek from "./TaskPeek.module.css";
+
+/**
+ * "Ana borró esta tarea", when the task that is open was deleted by somebody else (or by this person
+ * in another tab): the live event said so before the next request answered 404. Null for any other
+ * reason the task is not there (no access, never existed), which keeps its plain "not found".
+ */
+export function useDeletedByOther(
+	task: TaskDetailDTO | undefined,
+): string | null {
+	const t = useT();
+	const { me, workspace } = useShell();
+	const change = task ? lastTaskChange(task.id) : undefined;
+	const deleted = change?.op === "deleted";
+	const members = useMembers(deleted ? workspace?.id : undefined);
+	if (!deleted || !change) return null;
+	if (change.actorId === me.user.id) return t("live.deletedByYou");
+	const name = members.data?.find((m) => m.user.id === change.actorId)?.user
+		.name;
+	return t("live.deleted", { who: name ?? t("live.someone") });
+}
+
+/** Says it out loud once, whenever the message first appears (and again if it changes, e.g. the name arrives). */
+function useAnnounced(message: string) {
+	useEffect(() => announce(message), [message]);
+}
+
+/** The side panel when its task was deleted: the message names the dialog, "Cerrar" takes the focus. */
+export function DeletedPanel({ message }: { message: string }) {
+	const t = useT();
+	const close = useRef<HTMLButtonElement>(null);
+	useAnnounced(message);
+	// What had the focus (a field of the task) is gone: the way out is the next thing.
+	useEffect(() => close.current?.focus(), []);
+	return (
+		<div>
+			<div className={peek.bar}>
+				<RadixDialog.Title className={peek.barTitle}>
+					{message}
+				</RadixDialog.Title>
+			</div>
+			<p className={peek.hint}>{t("live.deleted.hint")}</p>
+			<div className={peek.bar}>
+				<RadixDialog.Close asChild>
+					<Button ref={close} size="sm">
+						{t("common.close")}
+					</Button>
+				</RadixDialog.Close>
+			</div>
+		</div>
+	);
+}
+
+/** The full page of a task that was deleted: "Cerrar" goes to its project with the focus on the heading. */
+export function DeletedPage({ message, to }: { message: string; to: string }) {
+	const t = useT();
+	const close = useRef<HTMLAnchorElement>(null);
+	useAnnounced(message);
+	useEffect(() => close.current?.focus(), []);
+	return (
+		<div className={styles.page}>
+			<h1 className={styles.title} tabIndex={-1}>
+				{message}
+			</h1>
+			<p className={styles.muted}>{t("live.deleted.hint")}</p>
+			<p>
+				<Link
+					ref={close}
+					to={to}
+					state={FOCUS_HEADING_STATE}
+					className={styles.closeLink}
+				>
+					{t("common.close")}
+				</Link>
+			</p>
+		</div>
+	);
+}

@@ -7,6 +7,7 @@ import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import NotFound from "../shell/NotFound";
 import { useShell } from "../shell/ShellContext";
+import { DeletedPage, useDeletedByOther } from "./TaskDeleted";
 import { TaskDetail } from "./TaskDetail";
 import styles from "./TaskDetail.module.css";
 
@@ -16,11 +17,20 @@ export default function TaskDetailPage() {
 	const { workspace } = useShell();
 	const { ref } = useParams();
 	const query = useTaskByRef(workspace?.id, ref);
+	const deletedBy = useDeletedByOther(query.isError ? query.data : undefined);
 	useDocumentTitle(
 		query.data ? `${query.data.ref} ${query.data.title}` : undefined,
 		workspace?.name,
 	);
 	if (!workspace) return null;
+	if (query.isError && deletedBy && query.data) {
+		return (
+			<DeletedPage
+				message={deletedBy}
+				to={`/w/${workspace.slug}/p/${query.data.project.key}`}
+			/>
+		);
+	}
 	if (query.isError) {
 		// No access and no such task look the same on purpose.
 		if (query.error instanceof ApiError && query.error.status === 404) {

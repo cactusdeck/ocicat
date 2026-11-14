@@ -24,6 +24,7 @@ import { ProjectBadge } from "../projects/ProjectBadge";
 import { useShell } from "../shell/ShellContext";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { DescriptionEditor } from "./DescriptionEditor";
+import { useDraftGuard } from "./DraftChanged";
 import { MarkdownView } from "./MarkdownView";
 import { RelationsSection } from "./RelationsSection";
 import { SubtasksSection } from "./SubtasksSection";
@@ -61,6 +62,7 @@ export function TaskDetail({
 	const upload = useUploadAttachment(task.id);
 	const removeDialog = useMenuDialog();
 	useAnnounceHere([{ projectId: task.projectId }, { taskId: task.id }]);
+	const { guard, saved } = useDraftGuard(task.updatedAt);
 	const [editingDescription, setEditingDescription] = useState(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -81,7 +83,9 @@ export function TaskDetail({
 	/** Applies a change at once; resolves false (and says why) when the server refused it. */
 	async function save(patch: TaskPatch): Promise<boolean> {
 		try {
-			await update.mutateAsync(patch);
+			const done = await update.mutateAsync(patch);
+			// What this tab saved is not somebody else's change to a draft in the open.
+			saved(done.updatedAt);
 			return true;
 		} catch (error) {
 			toast.show({ title: errorTitle(error), tone: "error" });
@@ -154,6 +158,8 @@ export function TaskDetail({
 			{editingDescription ? (
 				<DescriptionEditor
 					initial={task.description}
+					current={task.description}
+					guard={guard}
 					people={peopleById}
 					onCancel={() => setEditingDescription(false)}
 					onUpload={(file, name) => upload.mutateAsync({ file, name })}
@@ -275,6 +281,7 @@ export function TaskDetail({
 				level={peek ? 2 : 1}
 				title={task.title}
 				readOnly={readOnly}
+				guard={guard}
 				onSave={(title) => save({ title })}
 			/>
 			{reason ? (

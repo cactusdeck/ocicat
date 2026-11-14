@@ -1,7 +1,7 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createBatcher, invalidateFor } from "./invalidate";
+import { createBatcher, holdProject, invalidateFor } from "./invalidate";
 
 const WS = "w1";
 const base = { workspaceId: WS, actorId: "u1", at: 1 };
@@ -252,5 +252,79 @@ describe("batching by key", () => {
 		batcher.cancel();
 		vi.advanceTimersByTime(1000);
 		expect(spy).not.toHaveBeenCalled();
+	});
+});
+
+describe("holding a project while the person works in it", () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	function run() {
+		const qc = new QueryClient();
+		qc.setQueryData(KEYS.searchP1 as unknown[], 1);
+		qc.setQueryData(KEYS.searchP2 as unknown[], 1);
+		qc.setQueryData(KEYS.detailT1 as unknown[], 1);
+		const spy = vi.spyOn(qc, "invalidateQueries");
+		return { qc, spy, batcher: createBatcher(qc) };
+	}
+	const isStale = (qc: QueryClient, key: readonly unknown[]) =>
+		qc.getQueryState(key)?.isInvalidated === true;
+	const inP2 = (taskId: string): LiveEvent => ({
+		...(task("moved", taskId) as Extract<LiveEvent, { type: "task" }>),
+		projectId: "p2",
+	});
+
+	it("keeps the task events of that project waiting, however long, and lets other projects through", () => {
+		const { qc, batcher } = run();
+		const release = holdProject("p1");
+		batcher.push(task("moved", "t1"));
+		batcher.push(inP2("t9"));
+		vi.advanceTimersByTime(60_000);
+		expect(isStale(qc, KEYS.searchP1 as unknown[])).toBe(false);
+		expect(isStale(qc, KEYS.detailT1 as unknown[])).toBe(false);
+		expect(isStale(qc, KEYS.searchP2 as unknown[])).toBe(true);
+		release();
+	});
+
+	it("applies what waited when the last hold ends, once per task, and not before", () => {
+		const { qc, spy, batcher } = run();
+		const first = holdProject("p1");
+		const second = holdProject("p1");
+		batcher.push(task("moved", "t1"));
+		batcher.push(task("updated", "t2"));
+		vi.advanceTimersByTime(150);
+		first();
+		expect(spy).not.toHaveBeenCalled();
+		second();
+		expect(isStale(qc, KEYS.searchP1 as unknown[])).toBe(true);
+		expect(isStale(qc, KEYS.detailT1 as unknown[])).toBe(true);
+		const once = spy.mock.calls.length;
+		second();
+		vi.advanceTimersByTime(1000);
+		expect(spy.mock.calls.length).toBe(once);
+	});
+
+	it("an event that was not held keeps its old way, and a hold that finds nothing waiting does nothing", () => {
+		const { spy, batcher } = run();
+		holdProject("p1")();
+		expect(spy).not.toHaveBeenCalled();
+		batcher.push(task("moved"));
+		vi.advanceTimersByTime(150);
+		expect(spy).toHaveBeenCalled();
+	});
+
+	it("comments of a held task are not held: they never change a column", () => {
+		const { qc, batcher } = run();
+		const release = holdProject("p1");
+		batcher.push({
+			type: "comments",
+			projectId: "p1",
+			taskId: "t1",
+			ref: "PUL-1",
+			...base,
+		});
+		vi.advanceTimersByTime(150);
+		expect(isStale(qc, KEYS.detailT1 as unknown[])).toBe(true);
+		release();
 	});
 });

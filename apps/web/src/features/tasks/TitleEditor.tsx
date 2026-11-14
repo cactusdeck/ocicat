@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Button, Input } from "../../ui";
 import { PencilIcon } from "../../ui/icons";
+import { DraftChanged, type DraftGuard } from "./DraftChanged";
 import styles from "./TaskDetail.module.css";
 
 const MAX_TITLE = 200;
@@ -15,11 +16,14 @@ export function TitleEditor({
 	level,
 	title,
 	readOnly,
+	guard,
 	onSave,
 }: {
 	level: 1 | 2;
 	title: string;
 	readOnly: boolean;
+	/** Says when the task changed behind the open draft; the draft itself is never replaced. */
+	guard: DraftGuard;
 	/** Resolves true once the server accepted the change. */
 	onSave(title: string): Promise<boolean>;
 }) {
@@ -36,6 +40,14 @@ export function TitleEditor({
 		if (wasEditing.current && !editing) button.current?.focus();
 		wasEditing.current = editing;
 	}, [editing]);
+
+	// A draft in the open: changes of the task made by others are told, not applied.
+	const { begin, end } = guard;
+	useEffect(() => {
+		if (!editing) return;
+		begin();
+		return end;
+	}, [editing, begin, end]);
 
 	function start() {
 		setDraft(title);
@@ -108,6 +120,7 @@ export function TitleEditor({
 					<PencilIcon />
 				</Button>
 			)}
+			{editing && guard.changed ? <DraftChanged current={title} /> : null}
 			{error ? (
 				<p id="title-error" role="alert" className={styles.titleError}>
 					{error}

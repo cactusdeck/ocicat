@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invalidateTaskSearch, searchKeys } from "../../api/search";
 import { useMoveTask } from "../../api/tasks";
 import { useT } from "../../i18n";
+import { holdProject } from "../../realtime/invalidate";
 import { useToast } from "../../ui";
 import { announce } from "../common/announce";
 import { useShell } from "../shell/ShellContext";
@@ -389,6 +390,11 @@ export interface BoardMover {
 	pendingIds: ReadonlySet<string>;
 	/** Whoever can write in an open project (not a guest, not archived, one project). */
 	canMove: boolean;
+	/**
+	 * While a card is in the air the changes other people make to the project wait (their events
+	 * are applied once, when the returned function is called). A move holds by itself.
+	 */
+	hold(): () => void;
 }
 
 /**
@@ -445,6 +451,8 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 			}
 			inFlight.current.add(task.id);
 			setPendingIds(new Set(inFlight.current));
+			// What other people do to this project waits for the answer: the card must not jump back.
+			const release = project ? holdProject(project.id) : () => {};
 			const view = { filter, sort };
 			const manual = isManualOrder(sort);
 			const atEnd = manual && options?.atEnd === true;
@@ -488,10 +496,16 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 					inFlight.current.delete(task.id);
 					setPendingIds(new Set(inFlight.current));
 					void invalidateTaskSearch(qc, project?.id);
+					release();
 				}
 			})();
 		},
 		[canMove, filter, sort, scope, project, qc, t, toast, mutation, follow],
 	);
-	return { move, pendingIds, canMove };
+	const projectId = project?.id;
+	const hold = useCallback(
+		() => (projectId ? holdProject(projectId) : () => {}),
+		[projectId],
+	);
+	return { move, pendingIds, canMove, hold };
 }

@@ -272,7 +272,16 @@ export function BoardDnd({
 		return start ? start.y + event.delta.y : null;
 	};
 
+	// What others do to the project waits while a card is in the air (see `BoardMover.hold`).
+	const releaseHold = useRef<(() => void) | null>(null);
+	const stopHolding = () => {
+		releaseHold.current?.();
+		releaseHold.current = null;
+	};
+	useEffect(() => () => releaseHold.current?.(), []);
 	const onDragStart = (event: DragStartEvent) => {
+		stopHolding();
+		releaseHold.current = mover.hold();
 		setActiveId(String(event.active.id));
 		setDrop(null);
 	};
@@ -290,14 +299,15 @@ export function BoardDnd({
 	const finish = () => {
 		setActiveId(null);
 		setDrop(null);
+		stopHolding();
 	};
 	const onDragEnd = (event: DragEndEvent) => {
 		const found = resolve(event.active, event.over, pointerYOf(event));
 		const task = find(String(event.active.id))?.task;
-		finish();
-		if (!found || found.same || !task) return;
+		if (!found || found.same || !task) return finish();
 		// Without the manual order nothing says "where": the status only, as the "Mover" menu does.
 		// A keyboard drop keeps the focus on the card; a drag announces its own drop.
+		// The move holds the project by itself before the drag lets go.
 		mover.move(
 			task,
 			found.target.toStatusId,
@@ -307,6 +317,7 @@ export function BoardDnd({
 				silent: true,
 			},
 		);
+		finish();
 	};
 
 	const announcements = useMemo<Announcements>(() => {

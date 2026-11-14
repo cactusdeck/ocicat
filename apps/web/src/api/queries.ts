@@ -104,18 +104,23 @@ export function useMe() {
 	});
 }
 
+/** The members of a workspace; also used outside React to name who did something. */
+export const membersOptions = (ws: string) => ({
+	queryKey: queryKeys.members(ws),
+	queryFn: async ({ signal }: { signal: AbortSignal }) =>
+		checked(
+			await get<MemberDTO[]>(
+				`/workspaces/${encodeURIComponent(ws)}/members`,
+				signal,
+			),
+			(s) => s.MemberDTO.array(),
+		),
+});
+
 export function useMembers(ws: string | undefined) {
 	return useQuery({
-		queryKey: queryKeys.members(ws ?? ""),
+		...membersOptions(ws ?? ""),
 		enabled: Boolean(ws),
-		queryFn: async ({ signal }) =>
-			checked(
-				await get<MemberDTO[]>(
-					`/workspaces/${encodeURIComponent(ws ?? "")}/members`,
-					signal,
-				),
-				(s) => s.MemberDTO.array(),
-			),
 	});
 }
 

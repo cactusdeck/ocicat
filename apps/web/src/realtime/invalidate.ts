@@ -113,6 +113,48 @@ export function eventKey(event: LiveEvent): string | null {
 
 export const BATCH_MS = 150;
 
+/**
+ * Projects the person is working in right now (a card is being dragged, a move waits for its
+ * answer): what the other people do to their tasks must not reorder the screen under the hands, so
+ * the task events of a held project wait, and the last release applies them once. Module state on
+ * purpose: the screen that holds (the board) and the connection that receives (the provider) are
+ * far apart.
+ */
+const holds = new Map<string, number>();
+const waiting = new Map<
+	string,
+	Map<string, { qc: QueryClient; event: LiveEvent }>
+>();
+
+/** Holds task events of `projectId` until the returned function is called (once; more calls do nothing). */
+export function holdProject(projectId: string): () => void {
+	holds.set(projectId, (holds.get(projectId) ?? 0) + 1);
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		const left = (holds.get(projectId) ?? 1) - 1;
+		if (left > 0) {
+			holds.set(projectId, left);
+			return;
+		}
+		holds.delete(projectId);
+		const events = waiting.get(projectId);
+		waiting.delete(projectId);
+		for (const { qc, event } of events?.values() ?? [])
+			invalidateFor(qc, event);
+	};
+}
+
+/** True when `event` has to wait: a task event of a project the person holds. */
+function held(qc: QueryClient, event: LiveEvent, key: string): boolean {
+	if (event.type !== "task" || !holds.has(event.projectId)) return false;
+	const events = waiting.get(event.projectId) ?? new Map();
+	waiting.set(event.projectId, events);
+	events.set(key, { qc, event });
+	return true;
+}
+
 export function createBatcher(
 	qc: QueryClient,
 	opts: {
@@ -134,7 +176,7 @@ export function createBatcher(
 				key,
 				setTimer(() => {
 					pending.delete(key);
-					invalidateFor(qc, event);
+					if (!held(qc, event, key)) invalidateFor(qc, event);
 				}, opts.ms ?? BATCH_MS),
 			);
 		},

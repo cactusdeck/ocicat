@@ -908,6 +908,19 @@ const es = {
 	"palette.count": "Resultados: {count}",
 	"realtime.offline": "Sin conexión en vivo",
 	"realtime.retry": "Reintentar",
+	"live.deleted.hint": "Lo que escribías en ella ya no se puede guardar.",
+	"live.changed": "Esta tarea cambió mientras editabas",
+	"live.seeChanges": "Ver cambios",
+	"live.hideChanges": "Ocultar cambios",
+	"live.currentVersion": "Versión actual",
+	"live.currentEmpty": "(vacío)",
+	"live.deleted": "{who} borró esta tarea",
+	"live.deletedByYou": "Borraste esta tarea desde otra pestaña",
+	"live.someone": "Alguien",
+	"live.you": "tú en otra pestaña",
+	"live.movedTo": "{ref} se movió a {status} ({who})",
+	"live.removed": "{ref} se borró ({who})",
+	"live.left": "{ref} ya no aparece aquí ({who})",
 } as const;
 
 export type MessageKey = keyof typeof es;

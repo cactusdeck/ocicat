@@ -2,11 +2,13 @@ import type { AttachmentDTO, PersonDTO } from "@cactusdeck/pulso-shared";
 import {
 	type ClipboardEvent,
 	type KeyboardEvent,
+	useEffect,
 	useRef,
 	useState,
 } from "react";
 import { useT } from "../../i18n";
 import { Button, Tabs, Textarea, useToast } from "../../ui";
+import { DraftChanged, type DraftGuard } from "./DraftChanged";
 import { MarkdownView } from "./MarkdownView";
 import styles from "./TaskDetail.module.css";
 
@@ -19,12 +21,18 @@ export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 /** Write / preview tabs for the description. Pasting an image uploads it and writes its Markdown. */
 export function DescriptionEditor({
 	initial,
+	current,
+	guard,
 	people,
 	onSave,
 	onCancel,
 	onUpload,
 }: {
+	/** The text the draft started from; later changes of the task never replace the draft. */
 	initial: string;
+	/** What the task says now (it can differ from `initial` when somebody else changed it). */
+	current: string;
+	guard: DraftGuard;
 	people: ReadonlyMap<string, PersonDTO>;
 	/** Resolves true once the server accepted the change. */
 	onSave(text: string): Promise<boolean>;
@@ -39,6 +47,11 @@ export function DescriptionEditor({
 	const [uploading, setUploading] = useState(0);
 	const area = useRef<HTMLTextAreaElement>(null);
 	const busy = pending || uploading > 0;
+	const { begin, end } = guard;
+	useEffect(() => {
+		begin();
+		return end;
+	}, [begin, end]);
 
 	async function save() {
 		if (busy) return;
@@ -130,6 +143,7 @@ export function DescriptionEditor({
 					<MarkdownView source={draft} people={people} />
 				)}
 			</Tabs>
+			{guard.changed ? <DraftChanged current={current} /> : null}
 			<p className={styles.hint}>{t("task.description.hint")}</p>
 			<div className={styles.actions}>
 				<Button onClick={onCancel} disabled={pending}>

@@ -12,6 +12,7 @@ import { CloseIcon } from "../../ui/icons";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useShell } from "../shell/ShellContext";
+import { DeletedPanel, useDeletedByOther } from "./TaskDeleted";
 import styles from "./TaskPeek.module.css";
 
 // The task itself (Markdown, activity, pickers) loads the first time a panel opens.
@@ -47,6 +48,7 @@ export function TaskPeek({
 	const escaping = useRef(false);
 	const task = query.data;
 	const renamed = task !== undefined && task.ref !== reference;
+	const deletedBy = useDeletedByOther(query.isError ? task : undefined);
 	useEffect(() => {
 		if (reference === null) forgetDeletedHere();
 	}, [reference]);
@@ -76,6 +78,8 @@ export function TaskPeek({
 				<Skeleton width="60%" height={20} />
 			</div>
 		);
+	} else if (query.isError && deletedBy) {
+		body = <DeletedPanel message={deletedBy} />;
 	} else if (query.isError) {
 		const missing =
 			query.error instanceof ApiError && query.error.status === 404;
