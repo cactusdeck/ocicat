@@ -306,6 +306,7 @@ describe("notifications", () => {
 			id: "t",
 			ref: "PUL-1",
 			title: "Hi",
+			statusCategory: null,
 			project: {
 				id: "p",
 				key: "PUL",
@@ -328,6 +329,17 @@ describe("notifications", () => {
 		expect(NotificationDTO.safeParse({ ...dto, kind: "poke" }).success).toBe(
 			false,
 		);
+	});
+	it("the task of a notice carries done, canceled or null as its status category", () => {
+		const withCategory = (statusCategory: unknown) =>
+			NotificationDTO.safeParse({
+				...dto,
+				task: { ...dto.task, statusCategory },
+			}).success;
+		expect(withCategory("done")).toBe(true);
+		expect(withCategory("canceled")).toBe(true);
+		expect(withCategory(null)).toBe(true);
+		expect(withCategory("started")).toBe(false);
 	});
 	it("NotificationPageDTO", () => {
 		expect(
