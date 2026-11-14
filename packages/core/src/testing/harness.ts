@@ -5,7 +5,7 @@ import type { LiveEventItem } from "@cactusdeck/pulso-shared";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { onTestFinished } from "vitest";
-import type { Ctx, FileStore, Mailer } from "../ctx";
+import type { Ctx, FileStore, Mailer, Secrets } from "../ctx";
 import { migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
@@ -102,6 +102,19 @@ export async function createTestCtx(
 		},
 	};
 
+	// Reversible and visibly not the plaintext; never use outside tests.
+	const secrets: Secrets = {
+		encrypt: async (plain) =>
+			`fake:${toBase64Url(new TextEncoder().encode(plain))}`,
+		decrypt: async (blob) => {
+			if (!blob.startsWith("fake:")) throw new Error("Unreadable secret");
+			const b64 = blob.slice(5).replace(/-/g, "+").replace(/_/g, "/");
+			return new TextDecoder().decode(
+				Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
+			);
+		},
+	};
+
 	return {
 		db,
 		now: () => clock,
@@ -127,6 +140,7 @@ export async function createTestCtx(
 			},
 		},
 		files,
+		secrets,
 		bus: {
 			publish: (items) => {
 				batches.push(items);

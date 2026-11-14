@@ -5,6 +5,7 @@ import { newId, randomToken, sha256Hex } from "./adapters/crypto";
 import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
 import { createMailer } from "./adapters/mailer";
+import { createSecrets } from "./adapters/secrets";
 import type { Config } from "./config";
 
 // Injected by scripts/build.mjs (esbuild `define`); undefined in dev and tests.
@@ -30,6 +31,8 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		hasher: scryptHasher,
 		mailer: config.smtp ? createMailer(config.smtp) : null,
 		files: createDiskFileStore(join(config.dataDir, "files")),
+		// Creates `<dataDir>/secret.key` (mode 600) on first use.
+		secrets: createSecrets(join(config.dataDir, "secret.key")),
 		// `attachRealtime` (realtime/socket.ts) replaces this with the live hub.
 		bus: { publish() {} },
 		log: { warn: (message) => console.warn(`[pulso] ${message}`) },

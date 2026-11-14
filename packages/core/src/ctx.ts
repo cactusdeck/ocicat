@@ -23,12 +23,35 @@ export type Resource =
 	| { type: "workspace"; workspaceId: string }
 	| { type: "project"; workspaceId: string; projectId: string };
 
+/**
+ * What a personal or OAuth token is allowed to do, carried by the actor that
+ * authenticated with it. It only narrows the person's own rights (see the
+ * scope wrapper in `policy.ts`), never widens them.
+ */
+export interface ActorToken {
+	id: string;
+	/** A token belongs to ONE workspace; anything of another one does not exist for it. */
+	workspaceId: string;
+	scope: "read" | "write";
+	/** `null` = every project the person can read in the workspace. */
+	projectIds: string[] | null;
+	/** The OAuth client's name (or what an MCP client reported); `null` for personal tokens. */
+	clientName: string | null;
+	/** The token's own name, kept in the history after the token is gone. */
+	name?: string;
+}
+
 export type Actor =
 	| {
 			kind: "user";
 			userId: string;
 			via: "web" | "api" | "mcp";
+			/** Cookie session; absent for token actors. */
 			sessionId?: string;
+			/** Present only when the action comes with a token. */
+			token?: ActorToken;
+			/** Groups what one agent session did (MCP), for the history and undo. */
+			agentSessionId?: string;
 	  }
 	| { kind: "system" };
 
@@ -78,6 +101,16 @@ export interface EventBus {
 	publish(items: LiveEventItem[]): void;
 }
 
+/**
+ * Symmetric encryption for secrets kept in the database (webhook secrets).
+ * The adapter owns the key; a blob only decrypts with the key that made it.
+ */
+export interface Secrets {
+	encrypt(plain: string): Promise<string>;
+	/** Rejects when the blob is corrupt or was made with another key. */
+	decrypt(blob: string): Promise<string>;
+}
+
 /** Everything a service needs from its environment; core never reaches for globals. */
 export interface Ctx {
 	db: Db;
@@ -92,6 +125,7 @@ export interface Ctx {
 	/** `null` when the instance has no mail configured. */
 	mailer: Mailer | null;
 	files: FileStore;
+	secrets: Secrets;
 	/** Receives announced live events after their transaction commits. */
 	bus: EventBus;
 	/** One-line operational warnings (never user-facing). */
