@@ -27,7 +27,10 @@ async function fakeServer({
 			seen.messages.push(message);
 			if (acknowledge && message.kind === "watch")
 				socket.send(
-					JSON.stringify({ kind: "watching", workspaceId: message.workspaceId }),
+					JSON.stringify({
+						kind: "watching",
+						workspaceId: message.workspaceId,
+					}),
 				);
 		});
 		socket.send(JSON.stringify({ kind: "hello", protocol: 1 }));
