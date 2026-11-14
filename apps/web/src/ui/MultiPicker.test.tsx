@@ -10,7 +10,13 @@ const ITEMS = [
 	{ id: "c", label: "Carla Gómez" },
 ];
 
-function Harness({ initial = [] as string[] }) {
+function Harness({
+	initial = [] as string[],
+	max,
+}: {
+	initial?: string[];
+	max?: number;
+}) {
 	const [selected, setSelected] = useState(initial);
 	return (
 		<>
@@ -23,6 +29,8 @@ function Harness({ initial = [] as string[] }) {
 				label="Asignados"
 				filterPlaceholder="Buscar"
 				emptyText="Nadie coincide"
+				max={max}
+				maxText={max === undefined ? undefined : `Máximo ${max}`}
 			/>
 			<output data-testid="selected">{selected.join(",")}</output>
 		</>
@@ -30,6 +38,35 @@ function Harness({ initial = [] as string[] }) {
 }
 
 describe("MultiPicker", () => {
+	it("names the empty trigger once, not 'Asignados: Asignados'", () => {
+		render(<Harness />);
+		expect(
+			screen.getByRole("button", { name: "Asignados" }),
+		).toBeInTheDocument();
+	});
+
+	it("keeps the label in the name when something is picked", () => {
+		render(<Harness initial={["a"]} />);
+		expect(
+			screen.getByRole("button", { name: /^Asignados:\s*Ana Pérez$/ }),
+		).toBeInTheDocument();
+	});
+
+	it("stops at max: unchecked rows are disabled, checked ones can still be removed, and it says why", async () => {
+		const user = userEvent.setup();
+		render(<Harness initial={["a", "b"]} max={2} />);
+		await user.click(screen.getByRole("button", { name: /Asignados/ }));
+		const popover = await screen.findByRole("dialog", { name: "Asignados" });
+		const [ana, beto, carla] = within(popover).getAllByRole("checkbox");
+		expect(carla).toBeDisabled();
+		expect(ana).toBeEnabled();
+		expect(beto).toBeEnabled();
+		expect(within(popover).getByText("Máximo 2")).toBeInTheDocument();
+		await user.click(beto as HTMLElement);
+		expect(carla).toBeEnabled();
+		expect(within(popover).queryByText("Máximo 2")).not.toBeInTheDocument();
+	});
+
 	it("opens a filterable list of checkboxes and toggles with Space", async () => {
 		const user = userEvent.setup();
 		render(<Harness />);

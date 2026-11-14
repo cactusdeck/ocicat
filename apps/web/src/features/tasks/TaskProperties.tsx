@@ -1,9 +1,11 @@
-import type {
-	LabelDTO,
-	PersonDTO,
-	Priority,
-	ProjectDetailDTO,
-	TaskDetailDTO,
+import {
+	type LabelDTO,
+	MAX_ASSIGNEES,
+	MAX_LABELS,
+	type PersonDTO,
+	type Priority,
+	type ProjectDetailDTO,
+	type TaskDetailDTO,
 } from "@cactusdeck/pulso-shared";
 import { useId, useState } from "react";
 import type { TaskPatch } from "../../api/tasks";
@@ -102,6 +104,8 @@ export function TaskProperties({
 						),
 					}))}
 					selected={task.assigneeIds}
+					max={MAX_ASSIGNEES}
+					maxText={t("task.assignees.limit", { max: MAX_ASSIGNEES })}
 					onToggle={(id, on) =>
 						onChange(
 							on ? { addAssigneeIds: [id] } : { removeAssigneeIds: [id] },
@@ -157,6 +161,8 @@ export function TaskProperties({
 						),
 					}))}
 					selected={task.labelIds}
+					max={MAX_LABELS}
+					maxText={t("task.labels.limit", { max: MAX_LABELS })}
 					onToggle={(id, on) =>
 						onChange(on ? { addLabelIds: [id] } : { removeLabelIds: [id] })
 					}

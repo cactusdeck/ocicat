@@ -18,6 +18,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "./client";
 import { checked, get } from "./queries";
+import { invalidateTaskDetails } from "./tasks";
 
 /**
  * Project queries live under ["workspaces", ws, "projects"], so one invalidation of that prefix
@@ -121,12 +122,24 @@ export function useUpdateProject(ws: string) {
 				await api<ProjectDTO>("PATCH", `/projects/${id}`, patch),
 				(s) => s.ProjectDTO,
 			),
-		onSuccess: () => refresh(qc, ws),
+		onSuccess: (_project, variables) => {
+			// A new key changes every reference (`PUL-1` becomes `WEB-1`): tasks read by reference are stale.
+			if (variables.key !== undefined) void invalidateTaskDetails(qc);
+			return refresh(qc, ws);
+		},
 	});
 }
 
-export function useSetProjectArchived(ws: string) {
+/**
+ * Archives or restores a project. With `awaitRefresh: false` the lists refresh behind the answer,
+ * for the page that leaves right after (a detail that arrives first would bounce it back to the tasks).
+ */
+export function useSetProjectArchived(
+	ws: string,
+	opts: { awaitRefresh?: boolean } = {},
+) {
 	const qc = useQueryClient();
+	const wait = opts.awaitRefresh !== false;
 	return useMutation({
 		mutationFn: async ({ id, archived }: { id: string; archived: boolean }) =>
 			checked(
@@ -136,24 +149,9 @@ export function useSetProjectArchived(ws: string) {
 				),
 				(s) => s.ProjectDTO,
 			),
-		onSuccess: () => refresh(qc, ws),
-	});
-}
-
-/**
- * Archives the project being looked at. The lists refresh without being waited for: the page that
- * calls this leaves right after, and a detail that arrives first would bounce it back to the tasks.
- */
-export function useArchiveProject(ws: string) {
-	const qc = useQueryClient();
-	return useMutation({
-		mutationFn: async (id: string) =>
-			checked(
-				await api<ProjectDTO>("POST", `/projects/${id}/archive`),
-				(s) => s.ProjectDTO,
-			),
 		onSuccess: () => {
-			void refresh(qc, ws);
+			const refreshed = refresh(qc, ws);
+			return wait ? refreshed : undefined;
 		},
 	});
 }
@@ -194,7 +192,7 @@ function useRefreshStatuses(projectId: string, withTasks: boolean) {
 		if (withTasks) {
 			await Promise.all([
 				qc.invalidateQueries({ queryKey: ["projects", projectId, "tasks"] }),
-				qc.invalidateQueries({ queryKey: ["tasks"] }),
+				invalidateTaskDetails(qc),
 			]);
 		}
 	};

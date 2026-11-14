@@ -1,10 +1,10 @@
-import type { PersonDTO } from "@cactusdeck/pulso-shared";
+import { MENTION_SOURCE, type PersonDTO } from "@cactusdeck/pulso-shared";
 
 /** "@Ana Pérez" (as typed in the box) to the id it stands for. */
 export type MentionMap = Map<string, string>;
 
-/** Same shape the server reads (`<@id>`, see `extractMentionIds` in shared). */
-const WIRE_MENTION = /<@([A-Za-z0-9-]{1,64})>/g;
+/** The shape the server reads (`<@id>`): the one definition lives in shared. */
+const WIRE_MENTION = new RegExp(MENTION_SOURCE, "g");
 const escapeRegExp = (text: string) =>
 	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

@@ -30,6 +30,10 @@ export interface MultiPickerProps {
 	emptyText: string;
 	/** The trigger cannot open the panel. */
 	disabled?: boolean;
+	/** At most this many can be picked: once reached, the rest cannot be added (removing still works). */
+	max?: number | undefined;
+	/** Says why the rest are disabled; shown at the top of the panel while the limit is reached. */
+	maxText?: string | undefined;
 }
 
 const plain = (s: string) =>
@@ -47,6 +51,8 @@ export function MultiPicker({
 	filterPlaceholder,
 	emptyText,
 	disabled = false,
+	max,
+	maxText,
 }: MultiPickerProps) {
 	const field = useFieldControl();
 	const summaryId = useId();
@@ -60,6 +66,7 @@ export function MultiPicker({
 			plain(`${item.label} ${item.hint ?? ""}`).includes(needle),
 	);
 	const picked = items.filter((item) => selected.includes(item.id));
+	const full = max !== undefined && selected.length >= max;
 
 	function onKeyDown(event: KeyboardEvent) {
 		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -94,7 +101,9 @@ export function MultiPicker({
 						undefined
 					}
 				>
-					<span className={styles.srOnly}>{label}: </span>
+					{picked.length === 0 ? null : (
+						<span className={styles.srOnly}>{label}: </span>
+					)}
 					<span
 						id={summaryId}
 						className={styles.summary}
@@ -121,6 +130,7 @@ export function MultiPicker({
 						onChange={(e) => setQuery(e.target.value)}
 					/>
 				</div>
+				{full && maxText ? <p className={styles.limit}>{maxText}</p> : null}
 				{shown.length === 0 ? (
 					<p className={styles.empty}>{emptyText}</p>
 				) : (
@@ -131,6 +141,7 @@ export function MultiPicker({
 									type="checkbox"
 									className={styles.box}
 									checked={selected.includes(item.id)}
+									disabled={full && !selected.includes(item.id)}
 									onChange={(e) => onToggle(item.id, e.target.checked)}
 								/>
 								{item.leading}

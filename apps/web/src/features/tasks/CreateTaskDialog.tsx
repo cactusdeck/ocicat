@@ -1,4 +1,9 @@
-import type { Priority, ProjectDetailDTO } from "@cactusdeck/pulso-shared";
+import {
+	MAX_ASSIGNEES,
+	MAX_LABELS,
+	type Priority,
+	type ProjectDetailDTO,
+} from "@cactusdeck/pulso-shared";
 import { type FormEvent, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useLabels } from "../../api/labels";
@@ -144,6 +149,8 @@ function CreateTaskForm({
 					onChange={(e) => setTitle(e.target.value)}
 					autoComplete="off"
 					autoFocus
+					// While a task is being created the title cannot change, so "Crear y seguir" never erases typing.
+					readOnly={pending !== null}
 				/>
 			</Field>
 			<Field
@@ -193,6 +200,8 @@ function CreateTaskForm({
 					}))}
 					selected={assigneeIds}
 					onToggle={toggle(setAssigneeIds)}
+					max={MAX_ASSIGNEES}
+					maxText={t("task.assignees.limit", { max: MAX_ASSIGNEES })}
 				/>
 			</Field>
 			<Field label={t("tasks.dialog.labels")}>
@@ -213,6 +222,8 @@ function CreateTaskForm({
 					}))}
 					selected={labelIds}
 					onToggle={toggle(setLabelIds)}
+					max={MAX_LABELS}
+					maxText={t("task.labels.limit", { max: MAX_LABELS })}
 				/>
 			</Field>
 			<div className={styles.actions}>

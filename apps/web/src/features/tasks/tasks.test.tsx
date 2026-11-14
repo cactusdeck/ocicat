@@ -404,6 +404,54 @@ describe("create task", () => {
 	});
 });
 
+describe("create dialog fixes of the final wave", () => {
+	it("locks the title while 'Crear y seguir' is on its way, so typing is never erased", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL", {
+			db: { latency: 300 },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		const title = within(dialog).getByLabelText(/Título/);
+		await user.type(title, "Primera");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+		);
+		expect(title).toHaveAttribute("readonly");
+		await user.type(title, "extra");
+		expect(title).toHaveValue("Primera");
+		await waitFor(() => expect(title).toHaveValue(""));
+		expect(title).not.toHaveAttribute("readonly");
+		expect(db.tasks.map((x) => x.title)).toEqual(["Primera"]);
+	});
+
+	it("stops at 20 labels and says why", async () => {
+		const many = Array.from({ length: 21 }, (_, i) =>
+			makeLabel({
+				id: `l${i}`,
+				name: `Etiqueta ${String(i).padStart(2, "0")}`,
+			}),
+		);
+		const { user } = await renderApp("/w/acme/p/PUL", {
+			db: { labels: many },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		await user.click(within(dialog).getByRole("button", { name: /Etiquetas/ }));
+		const picker = await screen.findByRole("dialog", { name: "Etiquetas" });
+		const boxes = within(picker).getAllByRole("checkbox");
+		expect(boxes).toHaveLength(21);
+		for (const box of boxes.slice(0, 20)) await user.click(box);
+		expect(boxes[20]).toBeDisabled();
+		expect(within(picker).getByText(/Máximo 20 etiquetas/)).toBeInTheDocument();
+		await user.click(boxes[0] as HTMLElement);
+		expect(boxes[20]).toBeEnabled();
+	});
+});
+
 describe("TaskChip and ProjectEditorOnly", () => {
 	it("TaskChip shows the project badge, the ref and the title", () => {
 		render(

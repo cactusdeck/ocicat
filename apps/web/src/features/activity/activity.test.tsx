@@ -57,6 +57,79 @@ describe("task history", () => {
 		).toBeInTheDocument();
 	});
 
+	it("reads the names kept in the event, also after a status was renamed or deleted", async () => {
+		await open({
+			events: [
+				makeEvent({
+					kind: "status",
+					data: {
+						from: "gone-1",
+						to: "gone-2",
+						fromName: "En revisión",
+						toName: "Listo para salir",
+					},
+				}),
+			],
+		});
+		expect(
+			await screen.findByText(
+				"Ana Pérez cambió el estado de En revisión a Listo para salir",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("prefers the stored name over the current name of the status", async () => {
+		await open({
+			events: [
+				makeEvent({
+					kind: "status",
+					data: {
+						from: "p1-s1",
+						to: "p1-s2",
+						fromName: "Nombre de entonces",
+						toName: "Otro de entonces",
+					},
+				}),
+			],
+		});
+		expect(
+			await screen.findByText(
+				"Ana Pérez cambió el estado de Nombre de entonces a Otro de entonces",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("says a related task could not be loaded when the server fails, and 'not visible' only on 404", async () => {
+		await open({
+			tasks: [
+				makeTask({ number: 1, title: "Con historial" }),
+				makeTask({ number: 2, title: "Otra tarea" }),
+			],
+			failures: {
+				"GET /tasks/t2": {
+					status: 500,
+					code: "internal",
+					message: "boom",
+				},
+			},
+			events: [
+				makeEvent({
+					id: "e1",
+					kind: "relation_added",
+					data: { type: "blocks", taskId: "t2", direction: "outgoing" },
+				}),
+				makeEvent({
+					id: "e2",
+					kind: "relation_removed",
+					createdAt: at(1),
+					data: { type: "blocks", taskId: "zz-secret", direction: "incoming" },
+				}),
+			],
+		});
+		expect(await screen.findByText("no se pudo cargar")).toBeInTheDocument();
+		expect(await screen.findByText("tarea no visible")).toBeInTheDocument();
+	});
+
 	it("reads in English and names a deleted status as deleted", async () => {
 		await renderApp("/w/acme/t/PUL-1", {
 			locale: "en",
@@ -452,6 +525,35 @@ describe("comments", () => {
 		await waitFor(() =>
 			expect(activity.getByRole("button", { name: "Editar" })).toHaveFocus(),
 		);
+	});
+
+	it("saves an edit of a comment whose mention the editor cannot name, keeping it as it was", async () => {
+		const { db, user } = await open({
+			comments: [
+				makeComment({
+					id: "c1",
+					body: "<@ghost> mira esto",
+					mentionIds: ["ghost"],
+				}),
+			],
+		});
+		await user.click(
+			await (await section()).findByRole("button", { name: "Editar" }),
+		);
+		const box = await screen.findByRole("textbox", {
+			name: "Editar comentario",
+		});
+		expect(box).toHaveValue("<@ghost> mira esto");
+		await user.type(box, " ya");
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await waitFor(() =>
+			expect(calls(db, "PATCH", "/comments/c1")).toHaveLength(1),
+		);
+		expect(calls(db, "PATCH", "/comments/c1")[0]?.body).toEqual({
+			body: "<@ghost> mira esto ya",
+		});
+		expect(await screen.findByText("(editado)")).toBeInTheDocument();
+		expect(screen.queryByRole("alert")).toBeNull();
 	});
 
 	it("cancels an edit with Escape without a request", async () => {

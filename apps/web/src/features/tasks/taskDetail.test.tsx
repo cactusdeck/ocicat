@@ -452,6 +452,49 @@ describe("task detail", () => {
 		);
 	});
 
+	it("stops at 20 labels in the side panel and says why", async () => {
+		const many = Array.from({ length: 21 }, (_, i) =>
+			makeLabel({
+				id: `l${i}`,
+				name: `Etiqueta ${String(i).padStart(2, "0")}`,
+			}),
+		);
+		const { user } = await open({
+			labels: many,
+			tasks: [
+				makeTask({
+					number: 1,
+					title: "Preparar el lanzamiento",
+					labelIds: many.slice(0, 20).map((l) => l.id),
+				}),
+			],
+		});
+		await user.click(await screen.findByRole("button", { name: /Etiquetas/ }));
+		const picker = await screen.findByRole("dialog", { name: "Etiquetas" });
+		const boxes = within(picker).getAllByRole("checkbox");
+		expect(boxes[20]).toBeDisabled();
+		expect(boxes[0]).toBeEnabled();
+		expect(within(picker).getByText(/Máximo 20 etiquetas/)).toBeInTheDocument();
+	});
+
+	it("treats a relation that is already gone as removed, without a warning", async () => {
+		const { user, db } = await open({
+			relations: [
+				{ id: "r1", fromTaskId: "t1", toTaskId: "t2", type: "relates" },
+			],
+		});
+		const remove = await screen.findByRole("button", {
+			name: "Quitar la relación con PUL-2",
+		});
+		// Someone else (or a double click) removed it first: the server answers 404.
+		db.relations = [];
+		await user.click(remove);
+		await waitFor(() =>
+			expect(screen.queryByText("Escribir las notas")).not.toBeInTheDocument(),
+		);
+		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+	});
+
 	it("refreshes the parent's progress after a sub-task is finished", async () => {
 		const { user, go } = await renderApp("/w/acme/t/PUL-1", {
 			db: {

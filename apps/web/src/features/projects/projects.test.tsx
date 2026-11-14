@@ -453,6 +453,97 @@ describe("project dialog", () => {
 	});
 });
 
+describe("project fixes of the final wave", () => {
+	it("a refused archive says why in the toast even when the server sent no message", async () => {
+		const { user } = await renderApp("/w/acme", {
+			db: {
+				failures: {
+					"POST /projects/p2/archive": {
+						status: 500,
+						code: "internal",
+						message: "",
+					},
+				},
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Acciones de Operaciones" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Archivar" }));
+		expect(
+			await screen.findByText("Algo salió mal. Inténtalo de nuevo."),
+		).toBeVisible();
+	});
+
+	it("says so when the archived list cannot be loaded, and retries", async () => {
+		const { user, db } = await renderApp("/w/acme", {
+			db: {
+				failures: {
+					"GET /workspaces/w1/projects?archived=1": {
+						status: 500,
+						code: "internal",
+						message: "boom",
+					},
+				},
+			},
+		});
+		// The active list is fine and still shown.
+		await screen.findByRole("list", { name: "Proyectos activos" });
+		expect(
+			await screen.findByText("No pudimos cargar los proyectos archivados"),
+		).toBeVisible();
+		db.failures = {};
+		await user.click(screen.getByRole("button", { name: "Reintentar" }));
+		expect(
+			await screen.findByRole("button", { name: "Archivados (1)" }),
+		).toBeVisible();
+	});
+
+	it("shows the key conflict of an edit as sent, with the suggestion", async () => {
+		const { user } = await renderApp("/w/acme");
+		await user.click(
+			await screen.findByRole("button", { name: "Acciones de Operaciones" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Editar" }));
+		const dialog = await screen.findByRole("dialog", {
+			name: "Editar proyecto",
+		});
+		const key = within(dialog).getByRole("textbox", { name: /Clave/ });
+		await user.clear(key);
+		await user.type(key, "PUL");
+		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
+		expect(
+			await within(dialog).findByText(/Esa clave ya está en uso/),
+		).toBeVisible();
+		expect(
+			screen.getByRole("dialog", { name: "Editar proyecto" }),
+		).toBeVisible();
+	});
+
+	it("the fake server reserves retired keys and starts a project with its five statuses", async () => {
+		const { db } = await renderApp("/w/acme", {
+			db: { oldKeys: { OLD: "p2" } },
+		});
+		const created = await fetch("/api/v1/workspaces/w1/projects", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ name: "Nuevo", key: "OLD" }),
+		});
+		expect(created.status).toBe(409);
+		const ok = await fetch("/api/v1/workspaces/w1/projects", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ name: "Nuevo", key: "NEW" }),
+		});
+		expect(ok.status).toBe(201);
+		const body = (await ok.json()) as { statuses: unknown[] };
+		expect(body.statuses).toHaveLength(5);
+		expect(
+			db.statuses.filter((x) => x.projectId !== "p1" && x.projectId !== "p2"),
+		).toHaveLength(5);
+	});
+});
+
 describe("ui gallery", () => {
 	it("shows the three new components", async () => {
 		await renderApp("/dev/ui");

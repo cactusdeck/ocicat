@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
-	useArchiveProject,
 	useProjects,
+	useSetProjectArchived,
 	useUpdateProject,
 } from "../../../api/projects";
 import { useT } from "../../../i18n";
@@ -27,7 +27,8 @@ export default function GeneralPage() {
 	const { workspace } = useShell();
 	const ws = workspace?.id ?? "";
 	const update = useUpdateProject(ws);
-	const archive = useArchiveProject(ws);
+	// The page leaves right after: the lists refresh behind it.
+	const archive = useSetProjectArchived(ws, { awaitRefresh: false });
 	const confirm = useTargetDialog<true>();
 	const [error, setError] = useState<string | null>(null);
 	const active = useProjects(workspace?.id);
@@ -60,7 +61,7 @@ export default function GeneralPage() {
 	async function doArchive() {
 		setError(null);
 		try {
-			await archive.mutateAsync(project.id);
+			await archive.mutateAsync({ id: project.id, archived: true });
 			toast.show({
 				title: t("projects.archivedDone", { name: project.name }),
 				tone: "success",

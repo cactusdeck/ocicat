@@ -50,7 +50,10 @@ export default function ProjectsPage() {
 			// The control that did this is gone with the row: the heading takes focus.
 			focusHeading();
 		} catch (error) {
-			toast.show({ title: describeError(error).form ?? "", tone: "error" });
+			toast.show({
+				title: describeError(error).form || t("errors.generic"),
+				tone: "error",
+			});
 		}
 	}
 
@@ -177,6 +180,14 @@ export default function ProjectsPage() {
 					})}
 				</ul>
 			)}
+			{archived.isError ? (
+				<div className={styles.archived} role="alert">
+					<span>{t("projects.archivedLoadError")}</span>{" "}
+					<Button size="sm" onClick={() => archived.refetch()}>
+						{t("common.retry")}
+					</Button>
+				</div>
+			) : null}
 			{archivedProjects.length > 0 ? (
 				<section className={styles.archived}>
 					<button

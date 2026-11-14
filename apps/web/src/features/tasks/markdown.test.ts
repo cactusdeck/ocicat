@@ -101,6 +101,12 @@ describe("renderMarkdown", () => {
 		expect(mentions[0]?.tagName).toBe("SPAN");
 	});
 
+	it("reads a mention the way the server stores it: ids with an underscore are text", () => {
+		const box = html("hola <@a_b> y <@u1>");
+		expect(box.querySelectorAll(".mention")).toHaveLength(1);
+		expect(box.textContent).toContain("<@a_b>");
+	});
+
 	it("leaves a mention inside code as written", () => {
 		const box = html("`<@u1>`");
 		expect(box.querySelector(".mention")).toBeNull();

@@ -1,7 +1,11 @@
+import { MENTION_SOURCE } from "@cactusdeck/pulso-shared";
 import DOMPurify from "dompurify";
 import { Marked, type Tokens } from "marked";
 
 // This module (marked and DOMPurify) is only imported by the task detail chunk.
+
+/** A mention at the start of the text, shaped exactly like the one the server stores. */
+const MENTION_AT_START = new RegExp(`^${MENTION_SOURCE}`);
 
 export interface MarkdownOptions {
 	/** The name shown for `<@id>`; null when the person is unknown. */
@@ -67,7 +71,7 @@ const marked = new Marked({
 			level: "inline",
 			start: (src: string) => src.indexOf("<@"),
 			tokenizer(src: string) {
-				const match = /^<@([A-Za-z0-9_-]{1,64})>/.exec(src);
+				const match = MENTION_AT_START.exec(src);
 				if (!match) return undefined;
 				return { type: "mention", raw: match[0], id: match[1] };
 			},

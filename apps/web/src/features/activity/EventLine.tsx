@@ -7,6 +7,7 @@ import type {
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
+import { ApiError } from "../../api/client";
 import { get } from "../../api/queries";
 import { taskKeys } from "../../api/tasks";
 import { type Locale, type MessageKey, useT } from "../../i18n";
@@ -56,8 +57,13 @@ function TaskMention({ id, slug }: { id: string; slug: string }) {
 		);
 	}
 	if (task.isError) {
+		// Only a 404 means "not visible to you"; any other failure is just that: it did not load.
+		const notVisible =
+			task.error instanceof ApiError && task.error.status === 404;
 		return (
-			<span className={styles.hiddenTask}>{t("activity.hiddenTask")}</span>
+			<span className={styles.hiddenTask}>
+				{t(notVisible ? "activity.hiddenTask" : "activity.unavailableTask")}
+			</span>
 		);
 	}
 	return <span className={styles.hiddenTask}>…</span>;
@@ -91,9 +97,10 @@ export function EventLine({
 		if (key === null) return none ? t(none) : gone;
 		return lookups.people.get(key)?.name ?? gone;
 	};
-	const status = (id: unknown) => {
+	// The name saved with the event wins (it survives renames and deletions); the lookup is for older events.
+	const status = (id: unknown, storedName: unknown) => {
 		const key = str(id);
-		return (key && lookups.statuses.get(key)?.name) || gone;
+		return str(storedName) || (key && lookups.statuses.get(key)?.name) || gone;
 	};
 	const date = (value: unknown) => {
 		const day = str(value);
@@ -136,8 +143,8 @@ export function EventLine({
 			break;
 		case "status":
 			line = sentence("activity.status", {
-				from: status(data.from),
-				to: status(data.to),
+				from: status(data.from, data.fromName),
+				to: status(data.to, data.toName),
 			});
 			break;
 		case "priority":

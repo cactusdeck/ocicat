@@ -15,7 +15,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { api, upload } from "./client";
+import { ApiError, api, upload } from "./client";
 import { checked, get } from "./queries";
 
 /** Tasks of a status are one infinite query; `page` is also the prefix to invalidate. */
@@ -75,22 +75,21 @@ export function useCreateTask() {
 				await api<TaskDetailDTO>("POST", "/tasks", input),
 				(s) => s.TaskDetailDTO,
 			),
-		onSuccess: async (task) => {
+		onSuccess: (task) => {
 			// A new sub-task changes its parent's progress.
 			if (task.parentId) {
 				void qc.invalidateQueries({ predicate: isCopyOf(task.parentId) });
 			}
 			// The status page gets the new row; project details carry each status' total.
-			await Promise.all([
-				qc.invalidateQueries({
-					queryKey: taskKeys.page(task.projectId, task.statusId),
-				}),
-				qc.invalidateQueries({
-					queryKey: ["workspaces"],
-					predicate: (q) =>
-						q.queryKey[2] === "projects" && q.queryKey[3] === "detail",
-				}),
-			]);
+			// Not awaited: the dialog closes now and the lists refresh behind it.
+			void qc.invalidateQueries({
+				queryKey: taskKeys.page(task.projectId, task.statusId),
+			});
+			void qc.invalidateQueries({
+				queryKey: ["workspaces"],
+				predicate: (q) =>
+					q.queryKey[2] === "projects" && q.queryKey[3] === "detail",
+			});
 		},
 	});
 }
@@ -296,6 +295,22 @@ function changedBy(patch: TaskPatch, field: keyof TaskDetailDTO): boolean {
 	}
 }
 
+/**
+ * Every cached copy of a task detail (by id and by reference) is stale: a change that reaches many
+ * tasks at once (a status, a project key) cannot patch them one by one.
+ */
+export function invalidateTaskDetails(qc: QueryClient) {
+	return Promise.all([
+		qc.invalidateQueries({ queryKey: ["tasks"] }),
+		qc.invalidateQueries({
+			predicate: (q) =>
+				q.queryKey[0] === "workspaces" &&
+				q.queryKey[2] === "tasks" &&
+				q.queryKey.length === 4,
+		}),
+	]);
+}
+
 export function useMoveTask() {
 	const qc = useQueryClient();
 	return useMutation({
@@ -308,8 +323,14 @@ export function useMoveTask() {
 			afterTaskId: string | null;
 		}) => api<void>("POST", `/tasks/${id}/move`, body),
 		onSuccess: () => {
-			void qc.invalidateQueries({ queryKey: ["tasks"] });
+			void invalidateTaskDetails(qc);
 			void qc.invalidateQueries({ queryKey: ["projects"] });
+			// The status totals live in the project details.
+			void qc.invalidateQueries({
+				queryKey: ["workspaces"],
+				predicate: (q) =>
+					q.queryKey[2] === "projects" && q.queryKey[3] === "detail",
+			});
 		},
 	});
 }
@@ -371,8 +392,14 @@ export function useAddRelation(taskId: string) {
 export function useRemoveRelation(taskId: string) {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (relationId: string) =>
-			api<void>("DELETE", `/relations/${relationId}`),
+		mutationFn: async (relationId: string) => {
+			try {
+				await api<void>("DELETE", `/relations/${relationId}`);
+			} catch (error) {
+				// Already gone (another click or another person got there first): that is the wanted state.
+				if (!(error instanceof ApiError && error.status === 404)) throw error;
+			}
+		},
 		onSuccess: (_void, relationId) => {
 			patchCopies(qc, taskId, (old) => ({
 				...old,

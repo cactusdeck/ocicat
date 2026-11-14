@@ -6,12 +6,14 @@ import {
 	CreateTeamInput,
 	CreateWorkspaceInput,
 	InstanceDTO,
+	LabelRemovedEventData,
 	LoginInput,
 	MeDTO,
 	ProviderLoginInput,
 	ResetConfirmInput,
 	ResetRequestInput,
 	SetupInput,
+	StatusEventData,
 	UpdateProfileInput,
 } from "./index";
 
@@ -218,5 +220,23 @@ describe("ProviderLoginInput", () => {
 			expect(ProviderLoginInput.safeParse({ ...ok, ...bad }).success).toBe(
 				false,
 			);
+	});
+});
+
+describe("event payloads", () => {
+	it("a status event carries ids and the names of both statuses", () => {
+		const data = { from: "s1", to: "s2", fromName: "Antes", toName: "Después" };
+		expect(StatusEventData.parse(data)).toEqual(data);
+		expect(StatusEventData.safeParse({ from: "s1", to: "s2" }).success).toBe(
+			false,
+		);
+	});
+
+	it("a label_removed event carries the label's id and name", () => {
+		const data = { labelId: "l1", name: "Bug" };
+		expect(LabelRemovedEventData.parse(data)).toEqual(data);
+		expect(LabelRemovedEventData.safeParse({ labelId: "l1" }).success).toBe(
+			false,
+		);
 	});
 });
