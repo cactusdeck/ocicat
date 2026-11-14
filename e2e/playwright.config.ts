@@ -50,7 +50,12 @@ export default defineConfig({
 		: "list",
 	retries: 0,
 	workers: projects.length,
-	use: { browserName: "chromium", trace: "retain-on-failure" },
+	use: {
+		browserName: "chromium",
+		trace: "retain-on-failure",
+		// A wait that never resolves fails with its call log long before the test timeout.
+		actionTimeout: 15_000,
+	},
 	projects: projects.map((p) => p.project),
 	webServer: projects.map((p) => ({
 		command: `node e2e/serve.mjs ${p.port}`,

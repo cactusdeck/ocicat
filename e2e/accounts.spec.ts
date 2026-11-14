@@ -1,36 +1,14 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
-import en from "../apps/web/src/i18n/en";
-import es from "../apps/web/src/i18n/es";
+import { expect, test } from "@playwright/test";
+import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
+import {
+	ADMIN,
+	dictionary,
+	expectNoSeriousViolations,
+	GUEST,
+	PASSWORD,
+} from "./support";
 
-type Key = keyof typeof es;
-const dictionaries = { es, en };
-
-const PASSWORD = "correct horse battery";
-const ADMIN = { name: "Ada Admin", email: "ada@example.com" };
-const GUEST = { name: "Gus Guest", email: "gus@example.com" };
-
-/** Text the page shows for `key`, in the language this project runs in. */
-function dictionary(locale: "es" | "en") {
-	return (key: Key, vars: Record<string, string> = {}) =>
-		dictionaries[locale][key].replace(
-			/\{(\w+)\}/g,
-			(_, name) => vars[name] ?? "",
-		);
-}
-
-async function expectNoSeriousViolations(page: Page) {
-	const { violations } = await new AxeBuilder({ page }).analyze();
-	const serious = violations.filter(
-		(v) => v.impact === "serious" || v.impact === "critical",
-	);
-	expect(
-		serious.map(
-			(v) =>
-				`${v.id}: ${v.nodes.map((n) => `${n.html} :: ${n.failureSummary}`).join(" | ")}`,
-		),
-	).toEqual([]);
-}
+test.describe.configure({ mode: "serial" });
 
 test("account flow: setup, invite, members, sign out and in, reload", async ({
 	page,
@@ -70,7 +48,7 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 		await expect(
 			page.getByRole("heading", { name: workspaceName }),
 		).toBeVisible();
-		await expect(page.getByText(t("home.empty.title"))).toBeVisible();
+		await expect(page.getByText(t("projects.empty.title"))).toBeVisible();
 		await expectNoSeriousViolations(page);
 	});
 
@@ -120,7 +98,7 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 			await expect(
 				guest.getByRole("heading", { name: workspaceName }),
 			).toBeVisible();
-			await expect(guest.getByText(t("home.empty.title"))).toBeVisible();
+			await expect(guest.getByText(t("projects.empty.title"))).toBeVisible();
 			// The new person gets the language of the page they signed up from, not the inviter's.
 			const me = await guest.request.get("/api/v1/auth/me", {
 				headers: { origin: new URL(guest.url()).origin },
@@ -192,4 +170,250 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 			page.getByRole("row").filter({ hasText: GUEST.email }),
 		).toBeVisible();
 	});
+});
+
+test("projects and tasks: create, work a task, grant a guest, administer", async ({
+	browser,
+}, testInfo) => {
+	test.setTimeout(60_000); // a long journey, four browsers at once
+	const locale = testInfo.project.metadata.locale as "es" | "en";
+	const t = dictionary(locale);
+	const statuses = DEFAULT_STATUSES[locale];
+	const firstStatus = statuses[0]?.name ?? "";
+	const secondStatus = statuses[1]?.name ?? "";
+	const workspaceName = "Acme";
+
+	async function signIn(user: { email: string }) {
+		const context = await browser.newContext({ ...testInfo.project.use });
+		const page = await context.newPage();
+		await page.goto("/login");
+		await page.getByLabel(t("auth.login.email")).fill(user.email);
+		await page.getByLabel(t("auth.login.password")).fill(PASSWORD);
+		await page.getByRole("button", { name: t("auth.login.submit") }).click();
+		await expect(page).toHaveURL(/\/w\/[^/]+$/);
+		return { context, page, slug: new URL(page.url()).pathname.split("/")[2] };
+	}
+
+	const ada = await signIn(ADMIN);
+	const { page, slug } = ada;
+	let gus: Awaited<ReturnType<typeof signIn>> | undefined;
+	try {
+		await test.step("a new project suggests its key and opens", async () => {
+			await page
+				.getByRole("button", { name: t("projects.new") })
+				.first()
+				.click();
+			const dialog = page.getByRole("dialog", {
+				name: t("projects.dialog.newTitle"),
+			});
+			await dialog.getByLabel(t("projects.dialog.name")).fill("Pulso");
+			await expect(dialog.getByLabel(t("projects.dialog.key"))).toHaveValue(
+				"PUL",
+			);
+			await dialog
+				.getByRole("button", { name: t("projects.dialog.create") })
+				.click();
+			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/PUL$`));
+			await expect(
+				page.getByRole("heading", { level: 1, name: "Pulso" }),
+			).toBeVisible();
+			await expectNoSeriousViolations(page);
+		});
+
+		await test.step("a task is created with priority and assignee", async () => {
+			await page.getByRole("button", { name: t("tasks.new") }).click();
+			const dialog = page.getByRole("dialog", { name: t("tasks.new") });
+			await dialog.getByLabel(t("tasks.dialog.title")).fill("Preparar la demo");
+			await dialog
+				.getByRole("combobox", { name: t("tasks.dialog.priority") })
+				.click();
+			await page.getByRole("option", { name: t("priority.high") }).click();
+			await dialog
+				.getByRole("button", { name: t("tasks.dialog.assignees") })
+				.click();
+			await page.getByRole("checkbox", { name: ADMIN.name }).check();
+			await page.keyboard.press("Escape");
+			await dialog
+				.getByRole("button", { name: t("tasks.dialog.create"), exact: true })
+				.click();
+			await expect(dialog).toBeHidden();
+			const row = page
+				.getByRole("list", { name: t("tasks.list", { status: firstStatus }) })
+				.getByRole("listitem")
+				.filter({ hasText: "PUL-1" });
+			await expect(row).toBeVisible();
+			await expect(row).toContainText("Preparar la demo");
+			await expectNoSeriousViolations(page);
+			await row.getByRole("link", { name: "Preparar la demo" }).click();
+		});
+
+		await test.step("the task page: status, description, sub-task, comment, reaction", async () => {
+			await expect(page).toHaveURL(new RegExp(`/w/${slug}/t/PUL-1$`));
+			await expect(
+				page.getByRole("link", { name: "Pulso" }).first(),
+			).toBeVisible();
+
+			await page.getByRole("combobox", { name: t("task.status") }).click();
+			await page.getByRole("option", { name: secondStatus }).click();
+			await expect(
+				page.getByRole("combobox", { name: t("task.status") }),
+			).toContainText(secondStatus);
+
+			await page
+				.getByRole("button", { name: t("task.description.edit"), exact: true })
+				.click();
+			await page
+				.getByRole("textbox", { name: t("task.description") })
+				.fill("**hola**");
+			await page
+				.getByRole("button", { name: t("task.description.save") })
+				.click();
+			await expect(page.locator("strong", { hasText: "hola" })).toBeVisible();
+
+			await page.getByRole("button", { name: t("task.subtasks.add") }).click();
+			await page
+				.getByRole("textbox", { name: t("task.subtasks.placeholder") })
+				.fill("Escribir guion");
+			await page
+				.getByRole("button", { name: t("task.subtasks.create"), exact: true })
+				.click();
+			const subtasks = page.getByRole("region", { name: t("task.subtasks") });
+			await expect(subtasks.getByText("PUL-2")).toBeVisible();
+			await expect(subtasks.getByText("0/1")).toBeVisible();
+
+			const box = page.getByRole("textbox", {
+				name: t("activity.comment.label"),
+			});
+			await box.click();
+			await box.pressSequentially("@Ada");
+			await page.getByRole("option", { name: ADMIN.name }).click();
+			await box.pressSequentially("listo");
+			await page
+				.getByRole("button", { name: t("activity.comment.submit") })
+				.click();
+			const timeline = page.getByRole("list", { name: t("activity.list") });
+			await expect(
+				timeline.locator(".mention", { hasText: `@${ADMIN.name}` }),
+			).toBeVisible();
+			await expect(timeline.getByText("listo")).toBeVisible();
+
+			await page
+				.getByRole("button", { name: t("activity.addReaction") })
+				.click();
+			await page
+				.getByRole("menuitemcheckbox", { name: t("reaction.+1"), exact: true })
+				.click();
+			await expect(
+				page.getByRole("button", { name: t("reaction.+1") }),
+			).toContainText("1");
+
+			await expect(
+				timeline.getByText(
+					t("activity.status", {
+						actor: ADMIN.name,
+						from: firstStatus,
+						to: secondStatus,
+					}),
+				),
+			).toBeVisible();
+			await expectNoSeriousViolations(page);
+		});
+
+		await test.step("reloading keeps description, sub-task and comment", async () => {
+			await page.reload();
+			await expect(page.locator("strong", { hasText: "hola" })).toBeVisible();
+			await expect(
+				page
+					.getByRole("region", { name: t("task.subtasks") })
+					.getByText("PUL-2"),
+			).toBeVisible();
+			await expect(
+				page.getByRole("list", { name: t("activity.list") }).getByText("listo"),
+			).toBeVisible();
+		});
+
+		await test.step("project settings: statuses and access, then a guest is added", async () => {
+			await page.goto(`/w/${slug}/p/PUL`);
+			await page
+				.getByRole("navigation", { name: t("project.tabs.label") })
+				.getByRole("link", { name: t("project.tabs.settings") })
+				.click();
+			const settingsNav = page.getByRole("navigation", {
+				name: t("projectSettings.nav"),
+			});
+			await settingsNav
+				.getByRole("link", { name: t("projectSettings.statuses") })
+				.click();
+			await expect(
+				page.getByRole("heading", { name: t("projectSettings.statuses") }),
+			).toBeVisible();
+			await expectNoSeriousViolations(page);
+
+			await settingsNav
+				.getByRole("link", { name: t("projectSettings.access") })
+				.click();
+			await expect(
+				page.getByRole("heading", { name: t("projectSettings.access") }),
+			).toBeVisible();
+			await expectNoSeriousViolations(page);
+
+			await page.getByRole("button", { name: t("access.addPerson") }).click();
+			await page.getByRole("checkbox", { name: GUEST.name }).check();
+			await page.keyboard.press("Escape");
+			await page.getByRole("button", { name: t("access.save") }).click();
+			await expect(page.getByText(t("common.saved"))).toBeVisible();
+			await expect(
+				page.getByRole("button", {
+					name: t("access.removeOf", { name: GUEST.name }),
+				}),
+			).toBeVisible();
+		});
+
+		await test.step("the guest sees the project, can read and comment, cannot change", async () => {
+			gus = await signIn(GUEST);
+			const g = gus.page;
+			await expect(
+				g
+					.getByRole("navigation", { name: t("shell.nav.projects") })
+					.getByRole("link", { name: "Pulso" }),
+			).toBeVisible();
+			await g.goto(`/w/${slug}/p/PUL`);
+			await expect(
+				g.getByRole("heading", { level: 1, name: "Pulso" }),
+			).toBeVisible();
+			await expect(g.getByRole("button", { name: t("tasks.new") })).toHaveCount(
+				0,
+			);
+
+			await g.goto(`/w/${slug}/t/PUL-1`);
+			await expect(
+				g.getByRole("combobox", { name: t("task.status") }),
+			).toBeDisabled();
+			const box = g.getByRole("textbox", { name: t("activity.comment.label") });
+			await box.fill("visto");
+			await g
+				.getByRole("button", { name: t("activity.comment.submit") })
+				.click();
+			await expect(
+				g.getByRole("list", { name: t("activity.list") }).getByText("visto"),
+			).toBeVisible();
+		});
+
+		await test.step("instance administration lists the guest and the space", async () => {
+			await page.goto("/admin/people");
+			await expect(
+				page.getByRole("row").filter({ hasText: GUEST.email }),
+			).toBeVisible();
+			await expectNoSeriousViolations(page);
+
+			await page.goto("/admin/workspaces");
+			const row = page.getByRole("row").filter({ hasText: workspaceName });
+			await expect(row).toBeVisible();
+			await expect(row.getByRole("cell").nth(2)).toHaveText("2");
+			await expectNoSeriousViolations(page);
+		});
+	} finally {
+		await ada.context.close();
+		await gus?.context.close();
+	}
 });
