@@ -234,8 +234,8 @@ export async function makeView(
 		config: JSON.stringify({
 			layout: "list",
 			filter: { conditions: [] },
-			sort: [],
-			group: null,
+			sort: { field: "rank", dir: "asc" },
+			groupBy: "none",
 		}),
 		createdAt: TEST_EPOCH,
 		updatedAt: TEST_EPOCH,
