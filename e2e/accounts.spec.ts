@@ -185,19 +185,30 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 
 	async function signIn(user: { email: string }) {
 		const context = await browser.newContext({ ...testInfo.project.use });
-		const page = await context.newPage();
-		await page.goto("/login");
-		await page.getByLabel(t("auth.login.email")).fill(user.email);
-		await page.getByLabel(t("auth.login.password")).fill(PASSWORD);
-		await page.getByRole("button", { name: t("auth.login.submit") }).click();
-		await expect(page).toHaveURL(/\/w\/[^/]+$/);
-		return { context, page, slug: new URL(page.url()).pathname.split("/")[2] };
+		try {
+			const page = await context.newPage();
+			await page.goto("/login");
+			await page.getByLabel(t("auth.login.email")).fill(user.email);
+			await page.getByLabel(t("auth.login.password")).fill(PASSWORD);
+			await page.getByRole("button", { name: t("auth.login.submit") }).click();
+			await expect(page).toHaveURL(/\/w\/[^/]+$/);
+			return {
+				context,
+				page,
+				slug: new URL(page.url()).pathname.split("/")[2] ?? "",
+			};
+		} catch (error) {
+			await context.close(); // a failed login must not leak its browser context
+			throw error;
+		}
 	}
 
-	const ada = await signIn(ADMIN);
-	const { page, slug } = ada;
-	let gus: Awaited<ReturnType<typeof signIn>> | undefined;
+	type Session = Awaited<ReturnType<typeof signIn>>;
+	let ada: Session | undefined;
+	let gus: Session | undefined;
 	try {
+		ada = await signIn(ADMIN);
+		const { page, slug } = ada;
 		await test.step("a new project suggests its key and opens", async () => {
 			await page
 				.getByRole("button", { name: t("projects.new") })
@@ -243,14 +254,21 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				.filter({ hasText: "PUL-1" });
 			await expect(row).toBeVisible();
 			await expect(row).toContainText("Preparar la demo");
+			await expect(
+				row.getByRole("img", {
+					name: t("tasks.row.priority", { name: t("priority.high") }),
+				}),
+			).toBeVisible();
+			await expect(row.getByRole("img", { name: ADMIN.name })).toBeVisible();
 			await expectNoSeriousViolations(page);
 			await row.getByRole("link", { name: "Preparar la demo" }).click();
 		});
 
 		await test.step("the task page: status, description, sub-task, comment, reaction", async () => {
 			await expect(page).toHaveURL(new RegExp(`/w/${slug}/t/PUL-1$`));
+			// The badge in the task's own header, not the sidebar link to the same project.
 			await expect(
-				page.getByRole("link", { name: "Pulso" }).first(),
+				page.getByRole("main").getByRole("link", { name: "Pulso" }),
 			).toBeVisible();
 
 			await page.getByRole("combobox", { name: t("task.status") }).click();
@@ -361,7 +379,9 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await page.getByRole("checkbox", { name: GUEST.name }).check();
 			await page.keyboard.press("Escape");
 			await page.getByRole("button", { name: t("access.save") }).click();
-			await expect(page.getByText(t("common.saved"))).toBeVisible();
+			await expect(
+				page.getByText(t("common.saved"), { exact: true }),
+			).toBeVisible();
 			await expect(
 				page.getByRole("button", {
 					name: t("access.removeOf", { name: GUEST.name }),
@@ -409,11 +429,18 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await page.goto("/admin/workspaces");
 			const row = page.getByRole("row").filter({ hasText: workspaceName });
 			await expect(row).toBeVisible();
-			await expect(row.getByRole("cell").nth(2)).toHaveText("2");
+			const headers = await page.getByRole("columnheader").allInnerTexts();
+			const members = headers.findIndex(
+				(text) =>
+					text.trim().toLowerCase() ===
+					t("admin.workspaces.col.members").toLowerCase(),
+			);
+			expect(members).toBeGreaterThanOrEqual(0);
+			await expect(row.getByRole("cell").nth(members)).toHaveText("2");
 			await expectNoSeriousViolations(page);
 		});
 	} finally {
-		await ada.context.close();
+		await ada?.context.close();
 		await gus?.context.close();
 	}
 });
