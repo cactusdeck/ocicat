@@ -21,6 +21,7 @@ const REFUSALS: Record<string, MessageKey> = {
 	blocked: "webhook.refused.blocked",
 	private: "webhook.refused.private",
 	self: "webhook.refused.self",
+	refused: "webhook.refused.refused",
 };
 
 /** The interface's words for a refused address or mark; `null` for anything else. */

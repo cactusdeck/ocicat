@@ -1154,6 +1154,7 @@ const es = {
 	"webhook.refused.private":
 		"Es una dirección de red privada: marca «Red local» para usarla.",
 	"webhook.refused.self": "Esa dirección es el propio Pulso.",
+	"webhook.refused.refused": "No se puede usar esa dirección.",
 	"webhook.refused.mark":
 		"Solo quien administra la instalación puede marcar una dirección como red local.",
 	"webhook.pausedFailures": "En pausa tras 10 fallos seguidos.",

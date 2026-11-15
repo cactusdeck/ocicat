@@ -19,8 +19,21 @@ const DAY_MS = 86_400_000;
 /**
  * The save-time check of `apps/server/src/webhooks.ts` (`checkTarget`), for IP
  * literals only: the fake resolves no names. `null` when the address passes.
+ * Like `webhookAddressCheck`, someone who does not run the installation gets
+ * one generic reason instead of `private` or `blocked`.
  */
 function refusal(
+	url: string,
+	allowPrivate: boolean,
+	detailed: boolean,
+): { reason: string; message: string } | null {
+	const found = addressRefusal(url, allowPrivate);
+	if (found && !detailed && found.reason !== "http")
+		return { reason: "refused", message: "No se puede usar esa dirección" };
+	return found;
+}
+
+function addressRefusal(
 	url: string,
 	allowPrivate: boolean,
 ): { reason: string; message: string } | null {
@@ -345,7 +358,11 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 					"Solo quien administra la instalación puede marcar una dirección como red local",
 					{ field: "allowPrivate" },
 				);
-			const refused = refusal(input.url, allowPrivate);
+			const refused = refusal(
+				input.url,
+				allowPrivate,
+				h.me()?.isInstanceAdmin === true,
+			);
 			if (refused)
 				return err(422, "validation", refused.message, {
 					field: "url",

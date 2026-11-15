@@ -5,7 +5,7 @@ import {
 	type TaskDetailDTO,
 	type TokenDTO,
 } from "@cactusdeck/pulso-shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bearer } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";
 
@@ -209,6 +209,51 @@ describe("agent routes", () => {
 			allowPrivate: true,
 		});
 		expect(ok.status).toBe(200);
+	});
+
+	it("N1: a workspace admin who does not run the installation gets one generic reason; the log keeps the detail", async () => {
+		const { t, ws, agent, admin } = await withAgent();
+		const wanda = await t.addMember({
+			workspace: ws.id,
+			inviterId: admin.userId,
+			email: "wanda@example.com",
+			role: "admin",
+		});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			const put = (body: unknown) =>
+				wanda.client.put<{
+					error: {
+						code: string;
+						message: string;
+						details: { field: string; reason: string };
+					};
+				}>(`/agents/${agent.id}/webhook`, body);
+			for (const [url, detail] of [
+				["https://10.0.0.5:8080/hook", "private"],
+				["https://nas.internal/hook", "private"],
+				["https://169.254.169.254/latest", "blocked"],
+			] as const) {
+				const res = await put({ url });
+				expect(res.status, url).toBe(422);
+				expect(res.body.error).toEqual({
+					code: "validation",
+					message: "No se puede usar esa dirección",
+					details: { field: "url", reason: "refused" },
+				});
+				const line = String(warn.mock.calls.at(-1)?.[0]);
+				expect(line).toContain(agent.id);
+				expect(line).toContain(detail);
+				expect(line).not.toContain(new URL(url).hostname);
+			}
+			// What the person already knows is still said plainly.
+			const http = await put({ url: "http://hooks.example.com/x" });
+			expect(http.body.error.details.reason).toBe("http");
+			const self = await put({ url: "https://pulso.test/api" });
+			expect(self.body.error.details.reason).toBe("self");
+		} finally {
+			warn.mockRestore();
+		}
 	});
 
 	it("an agent token cannot manage agents (403 from the allow-list)", async () => {

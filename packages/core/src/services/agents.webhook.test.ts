@@ -5,7 +5,12 @@ import type { Actor } from "../ctx";
 import { agentWebhooks } from "../db/schema";
 import { expectDefined, seedMembership, seedUser } from "../testing/fixtures";
 import { rejection, setupTasks } from "../testing/taskFixtures";
-import { createAgent, listAgents, setAgentWebhook } from "./agents";
+import {
+	createAgent,
+	listAgents,
+	setAgentWebhook,
+	type WebhookAddressCheck,
+} from "./agents";
 import { pauseWebhook } from "./webhookQueue";
 
 const as = (userId: string): Actor => ({
@@ -195,6 +200,40 @@ describe("final wave I4: the address is checked before it is saved", () => {
 			["http://10.0.0.5/hook", true],
 			["http://10.0.0.5/hook", true],
 			["http://10.0.0.6/hook", false],
+		]);
+	});
+});
+
+describe("N1: only an installation admin learns why an address was refused", () => {
+	it("the check is told which agent and whether the person runs the installation", async () => {
+		const w = await world();
+		const wanda = await seedUser(w.ctx, { name: "Wanda" });
+		await seedMembership(w.ctx, {
+			workspaceId: w.ws.id,
+			userId: wanda.id,
+			role: "admin",
+		});
+		const seen: unknown[] = [];
+		const check: WebhookAddressCheck = async (_url, _mark, who) => {
+			seen.push(who);
+		};
+		await setAgentWebhook(
+			w.ctx,
+			as(w.ana.id),
+			w.agent.id,
+			{ url: "https://hook.example.com/a" },
+			check,
+		);
+		await setAgentWebhook(
+			w.ctx,
+			as(wanda.id),
+			w.agent.id,
+			{ url: "https://hook.example.com/b" },
+			check,
+		);
+		expect(seen).toEqual([
+			{ agentId: w.agent.id, detailed: true },
+			{ agentId: w.agent.id, detailed: false },
 		]);
 	});
 });

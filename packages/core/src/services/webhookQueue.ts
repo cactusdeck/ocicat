@@ -11,7 +11,14 @@ import {
 	or,
 } from "drizzle-orm";
 import type { Ctx } from "../ctx";
-import { agentWebhooks, users, webhookDeliveries } from "../db/schema";
+import {
+	agentWebhooks,
+	memberships,
+	projects,
+	tasks,
+	users,
+	webhookDeliveries,
+} from "../db/schema";
 import { runTx } from "../db/tx";
 
 /**
@@ -67,9 +74,10 @@ export interface DeliveryOutcome {
 
 /**
  * Pending deliveries that are due, oldest first. Rows whose webhook was
- * removed can never be sent, and rows due more than
- * `WEBHOOK_PENDING_MAX_AGE_MS` ago are stale: both are marked `failed` here
- * (without counting as a failure of the webhook). A paused webhook or a
+ * removed can never be sent, rows of an agent no longer in the task's
+ * workspace must not be (it can no longer read the task), and rows due more
+ * than `WEBHOOK_PENDING_MAX_AGE_MS` ago are stale: all are marked `failed`
+ * here (without counting as a failure of the webhook). A paused webhook or a
  * disabled agent keeps its recent rows pending, untouched.
  */
 export async function listDueDeliveries(
@@ -80,6 +88,19 @@ export async function listDueDeliveries(
 	const withHook = ctx.db
 		.select({ id: agentWebhooks.userId })
 		.from(agentWebhooks);
+	// Rows whose agent is still a member of the workspace the task lives in.
+	const ofMembers = ctx.db
+		.select({ id: webhookDeliveries.id })
+		.from(webhookDeliveries)
+		.innerJoin(tasks, eq(tasks.id, webhookDeliveries.taskId))
+		.innerJoin(projects, eq(projects.id, tasks.projectId))
+		.innerJoin(
+			memberships,
+			and(
+				eq(memberships.workspaceId, projects.workspaceId),
+				eq(memberships.userId, webhookDeliveries.userId),
+			),
+		);
 	await runTx(ctx, async (tx) => {
 		await tx
 			.update(webhookDeliveries)
@@ -89,6 +110,7 @@ export async function listDueDeliveries(
 					eq(webhookDeliveries.state, "pending"),
 					or(
 						notInArray(webhookDeliveries.userId, withHook),
+						notInArray(webhookDeliveries.id, ofMembers),
 						lt(webhookDeliveries.nextAt, now - WEBHOOK_PENDING_MAX_AGE_MS),
 					),
 				),
@@ -114,6 +136,7 @@ export async function listDueDeliveries(
 		.where(
 			and(
 				eq(webhookDeliveries.state, "pending"),
+				inArray(webhookDeliveries.id, ofMembers),
 				lte(webhookDeliveries.nextAt, now),
 				isNull(agentWebhooks.pausedReason),
 				isNull(users.disabledAt),

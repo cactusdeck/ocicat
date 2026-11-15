@@ -1151,6 +1151,7 @@ const en: Record<keyof typeof es, string> = {
 	"webhook.refused.private":
 		"That is a private-network address: tick “Local network” to use it.",
 	"webhook.refused.self": "That address is Pulso itself.",
+	"webhook.refused.refused": "That address cannot be used.",
 	"webhook.refused.mark":
 		"Only an installation admin can mark an address as local network.",
 	"webhook.pausedFailures": "Paused after 10 failures in a row.",

@@ -34,7 +34,11 @@ import type { Config } from "./config";
 export const DELIVERY_EVERY_MS = 15_000;
 export const POST_TIMEOUT_MS = 5_000;
 
-/** Why an address was refused, in a short code the web translates. */
+/**
+ * Why an address was refused, in a short code the web translates. `refused`
+ * is what someone who does not run the installation sees instead of a reason
+ * that would describe the server's network (see `webhookAddressCheck`).
+ */
 export type RefusalReason =
 	| "invalid"
 	| "scheme"
@@ -43,12 +47,19 @@ export type RefusalReason =
 	| "dns"
 	| "blocked"
 	| "private"
-	| "self";
+	| "self"
+	| "refused";
 
 export class TargetRefused extends Error {
 	constructor(
 		readonly reason: RefusalReason,
 		message: string,
+		/**
+		 * The refusal tells something about the server's own network: how a
+		 * name resolves (or that it does not), that an address is private or
+		 * blocked, or that a private address is the server itself.
+		 */
+		readonly internal = false,
 	) {
 		super(message);
 	}
@@ -178,27 +189,37 @@ export async function checkTarget(
 			throw new TargetRefused(
 				"dns",
 				"No se pudo resolver el nombre del servidor (o tardó demasiado)",
+				true,
 			);
 		}
 	}
 	if (addresses.length === 0)
-		throw new TargetRefused("dns", "El nombre del servidor no tiene dirección");
+		throw new TargetRefused(
+			"dns",
+			"El nombre del servidor no tiene dirección",
+			true,
+		);
 	for (const address of addresses) {
 		const why = verdict(address, opts.allowPrivate);
 		if (why === "blocked")
 			throw new TargetRefused(
 				"blocked",
 				"Esa dirección no está permitida (enlace local, metadatos, multidifusión, documentación o reservada)",
+				true,
+			);
+		// Before "private": behind a proxy the public host may resolve to a
+		// private or loopback address, and "it is Pulso" is the useful answer.
+		if (await opts.isSelf(address, port, host))
+			throw new TargetRefused(
+				"self",
+				"Esa dirección es el propio servidor de Pulso",
+				classifyAddress(address) !== "public",
 			);
 		if (why === "private")
 			throw new TargetRefused(
 				"private",
 				"Es una dirección de red privada: márcala como red local para usarla",
-			);
-		if (await opts.isSelf(address, port, host))
-			throw new TargetRefused(
-				"self",
-				"Esa dirección es el propio servidor de Pulso",
+				true,
 			);
 	}
 	const address = addresses[0] as string;
@@ -478,23 +499,37 @@ export async function guardSecretKey(
  * The check `setAgentWebhook` runs before saving: the delivery rules
  * (`checkTarget`) under the same deadline, a refusal turned into a
  * `validation` error on `url` with its reason, so the admin learns at once
- * what the delivery loop would only show as "no answer".
+ * what the delivery loop would only show as "no answer". Only an
+ * installation admin is told a reason that describes the server's network
+ * (`TargetRefused.internal`): anyone else gets `refused`, and the reason goes
+ * to the server log (without the address), so a workspace admin cannot use
+ * the form to probe internal names.
  */
 export function webhookAddressCheck(opts: {
 	isSelf: IsSelf;
 	lookup?: Lookup;
 	timeoutMs?: number;
+	log?: (line: string) => void;
 }): WebhookAddressCheck {
-	return async (url, allowPrivate) => {
+	const { log = (line) => console.warn(`[pulso] ${line}`), ...rules } = opts;
+	return async (url, allowPrivate, who) => {
 		try {
-			await checkTarget(url, { allowPrivate, ...opts });
+			await checkTarget(url, { allowPrivate, ...rules });
 		} catch (e) {
-			if (e instanceof TargetRefused)
-				throw new PulsoError("validation", e.message, {
+			if (!(e instanceof TargetRefused)) throw e;
+			if (e.internal && !who.detailed) {
+				log(
+					`Dirección de webhook rechazada al guardar (agente ${who.agentId}, quien guarda no administra la instalación): ${e.reason}, ${e.message}`,
+				);
+				throw new PulsoError("validation", "No se puede usar esa dirección", {
 					field: "url",
-					reason: e.reason,
+					reason: "refused",
 				});
-			throw e;
+			}
+			throw new PulsoError("validation", e.message, {
+				field: "url",
+				reason: e.reason,
+			});
 		}
 	};
 }

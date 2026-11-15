@@ -237,6 +237,24 @@ describe("agent members: webhook", () => {
 		);
 	});
 
+	it("a workspace admin who does not run the installation gets one generic refusal for a private address (N1)", async () => {
+		const { user, db } = await open(robo(), false);
+		await user.type(
+			await screen.findByLabelText("Dirección del webhook"),
+			"https://10.0.0.5:8080/hook",
+		);
+		await user.click(screen.getByRole("button", { name: "Guardar webhook" }));
+		expect(
+			await screen.findByText("No se puede usar esa dirección."),
+		).toBeInTheDocument();
+		expect(screen.queryByText(/red privada/)).not.toBeInTheDocument();
+		expect(db.agents[0]?.webhook).toBeNull();
+		expect(screen.getByLabelText("Dirección del webhook")).toHaveAttribute(
+			"aria-invalid",
+			"true",
+		);
+	});
+
 	it("a workspace admin who does not run the installation is told the mark is not theirs (final wave I2)", async () => {
 		const { user, db } = await open(robo(), false);
 		await user.type(

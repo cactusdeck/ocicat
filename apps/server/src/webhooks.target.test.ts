@@ -262,3 +262,77 @@ describe("final wave: refusal reasons, DNS deadline and the server itself", () =
 		await checkTarget("https://93.184.216.34:8443/api", target);
 	});
 });
+
+describe("behind a proxy: the public host is the server before it is a private address", () => {
+	it("the public URL's host and port are 'self' even when they resolve to loopback, without the mark", async () => {
+		const self = selfGuard(
+			{ port: 3000, publicUrl: "https://localhost:18443" },
+			{ lookup: answers("127.0.0.1") },
+		);
+		const target = {
+			allowPrivate: false,
+			lookup: answers("127.0.0.1"),
+			isSelf: self,
+		};
+		expect(await reason("https://localhost:18443/", target)).toBe("self");
+		// Another port on loopback is just a private address.
+		expect(await reason("https://localhost:2019/", target)).toBe("private");
+	});
+
+	it("N1: a refusal says whether it reveals the server's network (internal)", async () => {
+		const internal = async (
+			url: string,
+			opts: Parameters<typeof checkTarget>[1],
+		) => {
+			try {
+				await checkTarget(url, opts);
+			} catch (e) {
+				if (e instanceof TargetRefused) return [e.reason, e.internal];
+				throw e;
+			}
+			throw new Error(`${url} was accepted`);
+		};
+		const base = { allowPrivate: false, isSelf: never };
+		expect(await internal("http://h.example.com/", base)).toEqual([
+			"http",
+			false,
+		]);
+		expect(await internal("https://10.0.0.5/", base)).toEqual([
+			"private",
+			true,
+		]);
+		expect(await internal("https://169.254.169.254/", base)).toEqual([
+			"blocked",
+			true,
+		]);
+		expect(
+			await internal("https://nope.example.com/", {
+				...base,
+				lookup: async () => {
+					throw new Error("ENOTFOUND");
+				},
+			}),
+		).toEqual(["dns", true]);
+		// The public host is public knowledge; the server's own private address is not.
+		const self = selfGuard(
+			{ port: 3000, publicUrl: "https://pulso.example.com" },
+			{ lookup: answers("93.184.216.34") },
+		);
+		expect(
+			await internal("https://pulso.example.com/", {
+				...base,
+				lookup: answers("93.184.216.34"),
+				isSelf: self,
+			}),
+		).toEqual(["self", false]);
+		expect(
+			await internal("http://127.0.0.1:3000/", {
+				allowPrivate: false,
+				isSelf: self,
+			}),
+		).toEqual(["http", false]);
+		expect(
+			await internal("https://127.0.0.1:3000/", { ...base, isSelf: self }),
+		).toEqual(["self", true]);
+	});
+});

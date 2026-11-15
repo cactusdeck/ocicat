@@ -10,6 +10,7 @@ import {
 } from "../testing/fixtures";
 import { setupTasks } from "../testing/taskFixtures";
 import { createAgent, disableAgent, setAgentWebhook } from "./agents";
+import { removeMember } from "./members";
 import {
 	listDueDeliveries,
 	pauseAllWebhooks,
@@ -113,6 +114,15 @@ describe("listDueDeliveries", () => {
 		await setAgentWebhook(w2.ctx, as(w2.ana.id), w2.agent.id, { url: null });
 		expect(await listDueDeliveries(w2.ctx, 2_000)).toEqual([]);
 		expect((await w2.row()).state).toBe("failed");
+	});
+
+	it("M9: an agent removed from the workspace gets nothing; its pending rows there are failed", async () => {
+		const w = await world();
+		await removeMember(w.ctx, as(w.ana.id), w.ws.id, w.agent.id);
+		expect(await listDueDeliveries(w.ctx, 2_000)).toEqual([]);
+		expect((await w.row()).state).toBe("failed");
+		// Expiring is not a delivery failure: the webhook's counters stay as they were.
+		expect((await w.webhook()).failures).toBe(0);
 	});
 });
 

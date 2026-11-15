@@ -423,11 +423,15 @@ export async function revokeAgentToken(
 /**
  * Checks a webhook address before it is saved, with the "local network" mark
  * the save would leave (the server resolves the name and applies the same
- * rules as at delivery). Throws a `PulsoError` to refuse.
+ * rules as at delivery). Throws a `PulsoError` to refuse. `who.detailed`:
+ * the person saving runs the installation, so a refusal may say what it
+ * learned about the server's network (how a name resolves, whether it is
+ * private); anyone else gets one generic reason.
  */
 export type WebhookAddressCheck = (
 	url: string,
 	allowPrivate: boolean,
+	who: { agentId: string; detailed: boolean },
 ) => Promise<void>;
 
 type WebhookRow = typeof agentWebhooks.$inferSelect;
@@ -501,7 +505,17 @@ export async function setAgentWebhook(
 		const before = await webhookOf(ctx.db, target.id);
 		await assertMayMark(ctx, actor, before, data, ctx.db);
 		// Name resolution is slow I/O: done here, never inside the transaction.
-		if (checkAddress) await checkAddress(data.url, markAfter(before, data));
+		if (checkAddress)
+			await checkAddress(data.url, markAfter(before, data), {
+				agentId: target.id,
+				detailed: await can(
+					ctx,
+					actor,
+					"instance.manage",
+					{ type: "instance" },
+					ctx.db,
+				),
+			});
 	}
 	// Encryption is slow and may touch disk: done before the transaction, used only if needed.
 	const fresh = data.url === null ? null : newWebhookSecret(ctx);
