@@ -1,7 +1,4 @@
-import {
-	type AgentSessionDTO,
-	UNDOABLE_EVENT_KINDS,
-} from "@cactusdeck/pulso-shared";
+import type { AgentSessionDTO } from "@cactusdeck/pulso-shared";
 import {
 	and,
 	count,
@@ -9,7 +6,6 @@ import {
 	eq,
 	inArray,
 	isNotNull,
-	isNull,
 	max,
 	min,
 	notInArray,
