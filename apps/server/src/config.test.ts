@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, loadConfig } from "./config";
+import { ConfigError, loadConfig, parseS3Config } from "./config";
 
 const base = { PULSO_PUBLIC_URL: "https://tablero.miempresa.com" };
 
@@ -150,5 +150,112 @@ describe("loadConfig", () => {
 			expect(() => loadConfig({ ...base, PULSO_TRUST_PROXY: bad })).toThrow(
 				/PULSO_TRUST_PROXY.*1.*0/,
 			);
+	});
+});
+
+describe("S3 storage configuration", () => {
+	const s3 = {
+		PULSO_S3_ENDPOINT: "https://s3.eu-west-1.amazonaws.com",
+		PULSO_S3_BUCKET: "pulso-files",
+		PULSO_S3_ACCESS_KEY_ID: "AKID",
+		PULSO_S3_SECRET_ACCESS_KEY: "shh-secret",
+	};
+
+	it("is null when no PULSO_S3_* variable is defined", () => {
+		expect(loadConfig(base).s3).toBeNull();
+		expect(parseS3Config({})).toBeNull();
+		expect(parseS3Config({ PULSO_S3_BUCKET: "  " })).toBeNull();
+	});
+
+	it("reads the variables with their defaults", () => {
+		expect(loadConfig({ ...base, ...s3 }).s3).toEqual({
+			endpoint: "https://s3.eu-west-1.amazonaws.com",
+			bucket: "pulso-files",
+			region: "auto",
+			accessKeyId: "AKID",
+			secretAccessKey: "shh-secret",
+			prefix: "pulso/",
+			pathStyle: false,
+		});
+	});
+
+	it("uses path style by default for every endpoint that is not amazonaws.com", () => {
+		for (const endpoint of [
+			"http://localhost:9000",
+			"https://abc.r2.cloudflarestorage.com",
+			"https://s3.us-west-004.backblazeb2.com",
+			"https://nyc3.digitaloceanspaces.com",
+			"https://s3.wasabisys.com",
+			"https://notamazonaws.com",
+		])
+			expect(
+				parseS3Config({ ...s3, PULSO_S3_ENDPOINT: endpoint })?.pathStyle,
+			).toBe(true);
+		expect(
+			parseS3Config({ ...s3, PULSO_S3_ENDPOINT: "https://amazonaws.com" })
+				?.pathStyle,
+		).toBe(false);
+	});
+
+	it("honours PULSO_S3_PATH_STYLE, region and prefix, normalising the prefix", () => {
+		const cfg = parseS3Config({
+			...s3,
+			PULSO_S3_PATH_STYLE: "1",
+			PULSO_S3_REGION: "eu-west-1",
+			PULSO_S3_PREFIX: "/equipo/archivos",
+			PULSO_S3_ENDPOINT: "https://s3.eu-west-1.amazonaws.com/",
+		});
+		expect(cfg).toMatchObject({
+			pathStyle: true,
+			region: "eu-west-1",
+			prefix: "equipo/archivos/",
+			endpoint: "https://s3.eu-west-1.amazonaws.com",
+		});
+		expect(parseS3Config({ ...s3, PULSO_S3_PATH_STYLE: "0" })?.pathStyle).toBe(
+			false,
+		);
+		expect(
+			parseS3Config({
+				...s3,
+				PULSO_S3_ENDPOINT: "http://localhost:9000",
+				PULSO_S3_PATH_STYLE: "0",
+			})?.pathStyle,
+		).toBe(false);
+		expect(() => parseS3Config({ ...s3, PULSO_S3_PATH_STYLE: "yes" })).toThrow(
+			"PULSO_S3_PATH_STYLE",
+		);
+	});
+
+	it.each([
+		"PULSO_S3_ENDPOINT",
+		"PULSO_S3_BUCKET",
+		"PULSO_S3_ACCESS_KEY_ID",
+		"PULSO_S3_SECRET_ACCESS_KEY",
+	])("names %s when it is missing and another one is defined", (name) => {
+		const env: Record<string, string> = { ...s3 };
+		delete env[name];
+		const err = (() => {
+			try {
+				parseS3Config(env);
+			} catch (e) {
+				return e;
+			}
+		})();
+		expect(err).toBeInstanceOf(ConfigError);
+		expect((err as ConfigError).message).toContain(name);
+		expect((err as ConfigError).message).not.toContain("\n");
+		expect((err as ConfigError).message).not.toContain("shh-secret");
+	});
+
+	it("rejects a bad endpoint without echoing the secret", () => {
+		for (const endpoint of [
+			"s3.example.com",
+			"ftp://x.com",
+			"https://u:p@x.com",
+			"https://x.com/path?q=1",
+		])
+			expect(() =>
+				parseS3Config({ ...s3, PULSO_S3_ENDPOINT: endpoint }),
+			).toThrow("PULSO_S3_ENDPOINT");
 	});
 });

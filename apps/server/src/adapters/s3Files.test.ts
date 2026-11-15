@@ -1,0 +1,280 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, describe, expect, it } from "vitest";
+import type { S3Config } from "../config";
+import { startFakeS3 } from "../testing/fakeS3";
+import { fileStoreContract } from "./fileStoreContract";
+import { checkS3Storage, createS3FileStore } from "./s3Files";
+
+const SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+const base = {
+	bucket: "pulso-files",
+	region: "eu-west-1",
+	accessKeyId: "AKIDEXAMPLE",
+	secretAccessKey: SECRET,
+};
+
+const closers: Array<() => Promise<void>> = [];
+afterEach(async () => {
+	for (const close of closers.splice(0)) await close();
+});
+
+async function fake(pageSize?: number, overrides: Partial<S3Config> = {}) {
+	const s3 = await startFakeS3({ ...base, pageSize });
+	closers.push(() => s3.close());
+	const cfg: S3Config = {
+		...base,
+		endpoint: s3.endpoint,
+		prefix: "pulso/",
+		pathStyle: true,
+		...overrides,
+	};
+	return { s3, cfg };
+}
+
+fileStoreContract("S3 (fake server)", async () => {
+	const { cfg } = await fake(2);
+	return createS3FileStore(cfg);
+});
+
+const collect = async (
+	it: AsyncIterable<{ key: string; modifiedAt: number }>,
+) => {
+	const out: Array<{ key: string; modifiedAt: number }> = [];
+	for await (const f of it) out.push(f);
+	return out;
+};
+
+/** A local port nobody listens on. */
+async function closedPort(): Promise<number> {
+	const s = createServer();
+	await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+	const { port } = s.address() as AddressInfo;
+	await new Promise((r) => s.close(r));
+	return port;
+}
+
+describe("createS3FileStore", () => {
+	it("stores under <prefix><key> in path style, signed with SigV4", async () => {
+		const { s3, cfg } = await fake();
+		const files = createS3FileStore(cfg);
+		const key = randomUUID();
+		await files.put(key, new Uint8Array([1, 2, 3]));
+		expect(s3.objects.has(`pulso/${key}`)).toBe(true);
+		await files.get(key);
+		await files.delete(key);
+		expect(s3.requests.map((r) => `${r.method} ${r.url}`)).toEqual([
+			`PUT /pulso-files/pulso/${key}`,
+			`GET /pulso-files/pulso/${key}`,
+			`DELETE /pulso-files/pulso/${key}`,
+		]);
+		for (const r of s3.requests)
+			expect(r.authorization).toMatch(
+				/^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\/\d{8}\/eu-west-1\/s3\/aws4_request, SignedHeaders=[^,]+, Signature=[0-9a-f]{64}$/,
+			);
+	});
+
+	it("is refused by the server when the secret is wrong (the fake checks the signature)", async () => {
+		const { cfg } = await fake();
+		const files = createS3FileStore({ ...cfg, secretAccessKey: "other" });
+		await expect(files.put(randomUUID(), new Uint8Array([1]))).rejects.toThrow(
+			/403/,
+		);
+	});
+
+	it("builds the URL for path style and for virtual-host style", async () => {
+		const seen: Array<{ url: string; auth: string | null; method: string }> =
+			[];
+		const record = async (input: Request | string | URL) => {
+			const req = input as Request;
+			seen.push({
+				url: req.url,
+				auth: req.headers.get("authorization"),
+				method: req.method,
+			});
+			return new Response(
+				req.method === "GET" && new URL(req.url).searchParams.has("list-type")
+					? "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>"
+					: "",
+				{ status: req.method === "DELETE" ? 204 : 200 },
+			);
+		};
+		const key = randomUUID();
+		const common = {
+			...base,
+			endpoint: "https://s3.eu-west-1.amazonaws.com",
+			prefix: "equipo/ñ x/",
+		};
+		const virtual = createS3FileStore(
+			{ ...common, pathStyle: false },
+			record as typeof fetch,
+		);
+		await virtual.put(key, new Uint8Array([1]));
+		await collect(virtual.list(""));
+		const path = createS3FileStore(
+			{ ...common, pathStyle: true },
+			record as typeof fetch,
+		);
+		await path.put(key, new Uint8Array([1]));
+		await collect(path.list("ab"));
+		const enc = "equipo/%C3%B1%20x";
+		expect(seen.map((s) => s.url)).toEqual([
+			`https://pulso-files.s3.eu-west-1.amazonaws.com/${enc}/${key}`,
+			`https://pulso-files.s3.eu-west-1.amazonaws.com/?list-type=2&prefix=${encodeURIComponent("equipo/ñ x/")}`,
+			`https://s3.eu-west-1.amazonaws.com/pulso-files/${enc}/${key}`,
+			`https://s3.eu-west-1.amazonaws.com/pulso-files?list-type=2&prefix=${encodeURIComponent("equipo/ñ x/ab")}`,
+		]);
+		for (const s of seen)
+			expect(s.auth).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\//);
+	});
+
+	it("lists two pages with continuation tokens, only UUID keys under the prefix, with modifiedAt", async () => {
+		const { s3, cfg } = await fake(2);
+		const files = createS3FileStore(cfg);
+		const keys = [
+			randomUUID(),
+			randomUUID(),
+			randomUUID(),
+			randomUUID(),
+			randomUUID(),
+		];
+		for (const k of keys) await files.put(k, new Uint8Array([1]));
+		const modified = new Date("2026-01-02T03:04:05.000Z");
+		const stale = s3.objects.get(`pulso/${keys[0]}`);
+		if (stale) stale.modified = modified;
+		// foreign things: other prefix, not a UUID, nested, the boot probe
+		for (const k of [
+			`other/${randomUUID()}`,
+			"pulso/notes.txt",
+			`pulso/sub/${randomUUID()}`,
+			`pulso/pulso-check-${randomUUID()}`,
+			`pulso/${randomUUID().toUpperCase()}`,
+		])
+			s3.objects.set(k, { data: Buffer.from("x"), modified: new Date() });
+		s3.requests.length = 0;
+		const listed = await collect(files.list(""));
+		expect(listed.map((f) => f.key).sort()).toEqual([...keys].sort());
+		expect(listed.find((f) => f.key === keys[0])?.modifiedAt).toBe(
+			modified.getTime(),
+		);
+		const pages = s3.requests.filter((r) => r.url.includes("list-type=2"));
+		// 5 keys + 4 foreign objects under pulso/, two per page.
+		expect(pages).toHaveLength(5);
+		expect(pages[0]?.url).not.toContain("continuation-token");
+		expect(pages[1]?.url).toContain("continuation-token=");
+	});
+
+	it("returns null for 404 and fails on any other status with a one-line error that holds no secret", async () => {
+		const { s3, cfg } = await fake();
+		const files = createS3FileStore(cfg);
+		expect(await files.get(randomUUID())).toBeNull();
+		s3.failWith(403);
+		const errors: Error[] = [];
+		for (const op of [
+			() => files.put(randomUUID(), new Uint8Array([1])),
+			() => files.get(randomUUID()),
+			() => files.stream(randomUUID()),
+			() => files.delete(randomUUID()),
+			() => collect(files.list("")),
+		])
+			errors.push(
+				await op().then(
+					() => new Error("no error"),
+					(e: Error) => e,
+				),
+			);
+		for (const e of errors) {
+			expect(e.message).toMatch(/403.*AccessDenied/);
+			expect(e.message).not.toContain("\n");
+			expect(e.message).not.toContain(SECRET);
+			expect(e.message).not.toMatch(/[0-9a-f]{64}/);
+			expect(JSON.stringify(e, Object.getOwnPropertyNames(e))).not.toContain(
+				SECRET,
+			);
+		}
+		s3.failWith(500);
+		await expect(files.get(randomUUID())).rejects.toThrow(/500/);
+	});
+
+	it("does not leak the secret when the connection fails", async () => {
+		const files = createS3FileStore({
+			...base,
+			endpoint: `http://127.0.0.1:${await closedPort()}`,
+			prefix: "pulso/",
+			pathStyle: true,
+		});
+		const e = await files.put(randomUUID(), new Uint8Array([1])).then(
+			() => new Error("no error"),
+			(x: Error) => x,
+		);
+		expect(e.message).toContain("ECONNREFUSED");
+		expect(e.message).not.toContain(SECRET);
+		expect(e.message).not.toContain("\n");
+	});
+
+	it("streams a large object without reading it all: cancelling stops the server", async () => {
+		const { s3, cfg } = await fake();
+		const files = createS3FileStore(cfg);
+		const key = randomUUID();
+		const total = 96 * 1024 * 1024;
+		s3.objects.set(`pulso/${key}`, {
+			data: Buffer.alloc(total, 7),
+			modified: new Date(),
+		});
+		const got = await files.stream(key);
+		expect(got?.size).toBe(total);
+		const reader = got?.body.getReader();
+		const first = await reader?.read();
+		expect(first?.value?.byteLength).toBeGreaterThan(0);
+		await reader?.cancel();
+		await new Promise((r) => setTimeout(r, 200));
+		expect(s3.lastBodyBytesSent).toBeLessThan(total / 2);
+	});
+});
+
+describe("checkS3Storage", () => {
+	it("writes, reads and deletes a pulso-check key that list ignores", async () => {
+		const { s3, cfg } = await fake();
+		const files = createS3FileStore(cfg);
+		await checkS3Storage(files, cfg);
+		const calls = s3.requests.map((r) => r.method);
+		expect(calls).toEqual(["PUT", "GET", "DELETE"]);
+		expect(s3.requests[0]?.url).toMatch(
+			/^\/pulso-files\/pulso\/pulso-check-[0-9a-f-]{36}$/,
+		);
+		expect(s3.objects.size).toBe(0);
+		s3.objects.set(`pulso/pulso-check-${randomUUID()}`, {
+			data: Buffer.from("x"),
+			modified: new Date(),
+		});
+		expect(await collect(files.list(""))).toEqual([]);
+	});
+
+	it("turns a 403 into a one-line BootError with the code and no secret", async () => {
+		const { s3, cfg } = await fake();
+		s3.failWith(403);
+		const e = await checkS3Storage(createS3FileStore(cfg), cfg).then(
+			() => new Error("no error"),
+			(x: Error) => x,
+		);
+		expect(e.name).toBe("BootError");
+		expect(e.message).toMatch(
+			/^No se puede usar el almacenamiento S3 \(.*pulso-files.*\): 403 AccessDenied/,
+		);
+		expect(e.message).not.toContain("\n");
+		expect(e.message).not.toContain(SECRET);
+	});
+
+	it("reports an unreachable endpoint and a missing bucket", async () => {
+		const { cfg } = await fake();
+		const down = { ...cfg, endpoint: `http://127.0.0.1:${await closedPort()}` };
+		await expect(checkS3Storage(createS3FileStore(down), down)).rejects.toThrow(
+			/ECONNREFUSED/,
+		);
+		const wrong = { ...cfg, bucket: "nope" };
+		await expect(
+			checkS3Storage(createS3FileStore(wrong), wrong),
+		).rejects.toThrow(/404 NoSuchBucket/);
+	});
+});

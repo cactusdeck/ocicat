@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { getInstance } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
+import { checkS3Storage, createS3FileStore } from "./adapters/s3Files";
 import { ConfigError, loadConfig } from "./config";
 import { buildCtx, secretKeyPath } from "./ctx";
 import { BootError, openDatabase } from "./db";
@@ -27,6 +28,15 @@ async function main(): Promise<void> {
 			throw err;
 		}
 	})();
+
+	// Cheap and without side effects: check the bucket before touching the database.
+	if (config.s3) {
+		const s3 = config.s3;
+		await checkS3Storage(createS3FileStore(s3), s3).catch((err: unknown) => {
+			if (err instanceof BootError) return fail(err.message);
+			throw err;
+		});
+	}
 
 	const database = await openDatabase(config).catch((err: unknown) => {
 		if (err instanceof PulsoError || err instanceof BootError)

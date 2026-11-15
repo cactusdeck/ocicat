@@ -11,6 +11,20 @@ export class ConfigError extends Error {
 export type SmtpConfig = { url: string; from: string };
 export type OAuthConfig = { clientId: string; clientSecret: string };
 
+/** S3-compatible object storage for uploaded files (`PULSO_S3_*`). */
+export type S3Config = {
+	/** Origin of the service without trailing slash, e.g. `https://s3.eu-west-1.amazonaws.com`. */
+	endpoint: string;
+	bucket: string;
+	region: string;
+	accessKeyId: string;
+	secretAccessKey: string;
+	/** Always ends with `/` (no leading one), e.g. `pulso/`. */
+	prefix: string;
+	/** `https://host/bucket/key` (true) or `https://bucket.host/key` (false). */
+	pathStyle: boolean;
+};
+
 export type Config = {
 	/** Public origin without trailing slash, e.g. `https://tablero.miempresa.com`. */
 	publicUrl: string;
@@ -28,6 +42,8 @@ export type Config = {
 	 * when the socket peer is loopback or a private address.
 	 */
 	trustProxy: TrustProxy;
+	/** Files in S3-compatible storage; `null` keeps them on disk under `dataDir/files`. */
+	s3: S3Config | null;
 };
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -116,6 +132,88 @@ function parseTrustProxy(raw: string | undefined): TrustProxy {
 	);
 }
 
+const S3_REQUIRED = [
+	"PULSO_S3_ENDPOINT",
+	"PULSO_S3_BUCKET",
+	"PULSO_S3_ACCESS_KEY_ID",
+	"PULSO_S3_SECRET_ACCESS_KEY",
+] as const;
+
+/**
+ * Reads `PULSO_S3_*`. `null` when none is defined; a `ConfigError` naming the
+ * missing variable when only some are. Needs nothing else from the
+ * environment, so the CLI can use it without `PULSO_PUBLIC_URL`.
+ */
+export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
+	const get = (name: string) => env[name]?.trim() || undefined;
+	const anyDefined = Object.keys(env).some(
+		(k) => k.startsWith("PULSO_S3_") && get(k) !== undefined,
+	);
+	if (!anyDefined) return null;
+	for (const name of S3_REQUIRED) {
+		if (get(name) === undefined)
+			throw new ConfigError(
+				`${name} es obligatoria cuando se define alguna variable PULSO_S3_*. Ejemplo: ${name}=${S3_EXAMPLES[name]}`,
+			);
+	}
+	const raw = get("PULSO_S3_ENDPOINT") as string;
+	const endpointExample =
+		"PULSO_S3_ENDPOINT=https://s3.eu-west-1.amazonaws.com";
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		throw new ConfigError(
+			`PULSO_S3_ENDPOINT no es una dirección válida (debe empezar por https://). Ejemplo: ${endpointExample}`,
+		);
+	}
+	if (url.protocol !== "https:" && url.protocol !== "http:")
+		throw new ConfigError(
+			`PULSO_S3_ENDPOINT debe empezar por https:// (o http://). Ejemplo: ${endpointExample}`,
+		);
+	if (
+		url.username !== "" ||
+		url.password !== "" ||
+		url.pathname !== "/" ||
+		url.search !== "" ||
+		url.hash !== ""
+	)
+		throw new ConfigError(
+			`PULSO_S3_ENDPOINT solo puede ser el servidor, sin usuario, ruta ni parámetros. Ejemplo: ${endpointExample}`,
+		);
+	const style = get("PULSO_S3_PATH_STYLE");
+	if (style !== undefined && style !== "1" && style !== "0")
+		throw new ConfigError(
+			`PULSO_S3_PATH_STYLE debe ser 1 (bucket en la ruta) o 0 (bucket en el host); recibido «${style}». Ejemplo: PULSO_S3_PATH_STYLE=1`,
+		);
+	const prefix = (get("PULSO_S3_PREFIX") ?? "pulso/")
+		.replace(/^\/+/, "")
+		.replace(/\/*$/, "/");
+	return {
+		endpoint: url.origin,
+		bucket: get("PULSO_S3_BUCKET") as string,
+		region: get("PULSO_S3_REGION") ?? "auto",
+		accessKeyId: get("PULSO_S3_ACCESS_KEY_ID") as string,
+		secretAccessKey: get("PULSO_S3_SECRET_ACCESS_KEY") as string,
+		prefix: prefix === "/" ? "" : prefix,
+		// AWS wants the bucket in the host; MinIO, R2, B2, Spaces and Wasabi work with paths.
+		pathStyle:
+			style !== undefined
+				? style === "1"
+				: !(
+						url.hostname === "amazonaws.com" ||
+						url.hostname.endsWith(".amazonaws.com")
+					),
+	};
+}
+
+const S3_EXAMPLES: Record<(typeof S3_REQUIRED)[number], string> = {
+	PULSO_S3_ENDPOINT: "https://s3.eu-west-1.amazonaws.com",
+	PULSO_S3_BUCKET: "pulso-archivos",
+	PULSO_S3_ACCESS_KEY_ID: "AKIA…",
+	PULSO_S3_SECRET_ACCESS_KEY: "…",
+};
+
 /** Reads and validates the environment; throws a one-line `ConfigError`. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	const publicUrl = parsePublicUrl(env.PULSO_PUBLIC_URL);
@@ -143,5 +241,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		github: parseOAuth(env, "GITHUB"),
 		webDir: webDir ? resolve(webDir) : null,
 		trustProxy: parseTrustProxy(env.PULSO_TRUST_PROXY),
+		s3: parseS3Config(env),
 	};
 }

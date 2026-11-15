@@ -5,6 +5,7 @@ import { newId, randomToken, sha256Hex } from "./adapters/crypto";
 import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
 import { createMailer } from "./adapters/mailer";
+import { createS3FileStore } from "./adapters/s3Files";
 import { createSecrets } from "./adapters/secrets";
 import type { Config } from "./config";
 
@@ -35,7 +36,9 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		sha256: sha256Hex,
 		hasher: scryptHasher,
 		mailer: config.smtp ? createMailer(config.smtp) : null,
-		files: createDiskFileStore(join(config.dataDir, "files")),
+		files: config.s3
+			? createS3FileStore(config.s3)
+			: createDiskFileStore(join(config.dataDir, "files")),
 		// Creates `<dataDir>/secret.key` (mode 600) on first use.
 		secrets: createSecrets(secretKeyPath(config)),
 		// `attachRealtime` (realtime/socket.ts) replaces this with the live hub.
