@@ -19,7 +19,14 @@ import { knownMigrationTags } from "@cactusdeck/pulso-core";
 import { createClient } from "@libsql/client";
 import type { CliConfig } from "./config";
 import { readVersion } from "./ctx";
-import { BUSY_TIMEOUT_MS, stamp, vacuumInto } from "./db";
+import {
+	BUSY_TIMEOUT_MS,
+	interruptedRestore,
+	RESTORE_MARKER,
+	type RestoreMark,
+	stamp,
+	vacuumInto,
+} from "./db";
 
 /**
  * Full backups (`pulso backup`) and restores (`pulso restore`).
@@ -40,11 +47,20 @@ export const HEARTBEAT_FILE = ".running";
 export const HEARTBEAT_EVERY_MS = 10_000;
 /** A heartbeat younger than this means the server is running: restore refuses. */
 export const HEARTBEAT_FRESH_MS = 30_000;
+/**
+ * A heartbeat that says "migrating" holds restore off this long: the database
+ * driver is synchronous, so the timer cannot beat while a migration runs.
+ */
+export const HEARTBEAT_MIGRATING_MS = 6 * 3600_000;
+/** Half-made backups and restores older than this are left by killed runs. */
+const STALE_AFTER_MS = 24 * 3600_000;
 /** Full backups kept; the pre-migration files `db.ts` writes keep their own limit. */
 export const KEEP_FULL_BACKUPS = 7;
 /** Free space a backup or restore must leave on the volume, for SQLite. */
 const FREE_MARGIN_BYTES = 512 * 1024 * 1024;
 const FULL_BACKUP_NAME = /^\d{8}-\d{6}$/;
+const PARTIAL_BACKUP_NAME = /^\d{8}-\d{6}\.partial$/;
+const STAGED_RESTORE_NAME = /^\.restore-\d{8}-\d{6}$/;
 
 const DB = "pulso.db";
 const KEY = "secret.key";
@@ -79,6 +95,11 @@ export type BackupManifest = {
 	s3: boolean;
 	/** `secret.key` is in the copy (false when the installation had none). */
 	secretKey: boolean;
+	/**
+	 * What `files/` holds, checked on restore; `null` with S3 (the attachments
+	 * are in the bucket, not in the copy). Absent in copies made before it existed.
+	 */
+	attachments?: { count: number; bytes: number } | null;
 };
 
 export type BackupResult = {
@@ -173,6 +194,18 @@ async function readFree(
 	}
 }
 
+const countFiles = (n: number): string =>
+	`${n} ${n === 1 ? "archivo" : "archivos"}`;
+
+/** The heartbeat's content; anything unreadable counts as an ordinary beat. */
+function parseBeat(raw: string): { migrating: boolean } {
+	try {
+		return { migrating: JSON.parse(raw)?.migrating === true };
+	} catch {
+		return { migrating: false };
+	}
+}
+
 const newerVersion = (tag: string) =>
 	new BackupError(
 		`Esta copia es de una versión más nueva de Pulso (${tag}). Actualiza Pulso antes de restaurarla.`,
@@ -229,16 +262,91 @@ async function copyFiles(from: string, to: string): Promise<void> {
 	});
 }
 
-async function pruneFullBackups(backups: string): Promise<void> {
-	const names = (await readdir(backups, { withFileTypes: true }))
-		.filter((e) => e.isDirectory() && FULL_BACKUP_NAME.test(e.name))
+/**
+ * Keeps `KEEP_FULL_BACKUPS` full backups and never deletes `made`, the one
+ * just created, even when folders with later stamps exist (a clock that was
+ * once ahead, a copy brought in by hand). Says so when that happens.
+ */
+async function pruneFullBackups(
+	backups: string,
+	made: string,
+	warnings: string[],
+): Promise<void> {
+	const others = (await readdir(backups, { withFileTypes: true }))
+		.filter(
+			(e) =>
+				e.isDirectory() && FULL_BACKUP_NAME.test(e.name) && e.name !== made,
+		)
 		.map((e) => e.name)
 		.sort();
-	for (const name of names.slice(
+	const later = others.filter((n) => n > made);
+	if (later.length > 0)
+		warnings.push(
+			`hay ${later.length} copia(s) con fecha posterior a esta (${later.join(", ")}): ¿el reloj estuvo adelantado? Esta copia se guarda igualmente`,
+		);
+	for (const name of others.slice(
 		0,
-		Math.max(0, names.length - KEEP_FULL_BACKUPS),
+		Math.max(0, others.length - (KEEP_FULL_BACKUPS - 1)),
 	))
 		await rm(join(backups, name), { recursive: true, force: true });
+}
+
+/** Folders in `dir` whose names match and whose last change is older than 24 h. */
+async function staleFolders(
+	dir: string,
+	pattern: RegExp,
+	now: number,
+): Promise<string[]> {
+	let entries: string[];
+	try {
+		entries = await readdir(dir);
+	} catch (err) {
+		if (codeOf(err) === "ENOENT") return [];
+		throw err;
+	}
+	const stale: string[] = [];
+	for (const name of entries) {
+		if (!pattern.test(name)) continue;
+		const info = await lstat(join(dir, name));
+		if (info.isDirectory() && now - info.mtimeMs > STALE_AFTER_MS)
+			stale.push(join(dir, name));
+	}
+	return stale;
+}
+
+/**
+ * Removes the `.partial` backups and `.restore-*` stagings a killed run left
+ * more than 24 h ago, one line each. A staging is never removed while a
+ * restore marker exists: it may hold half of the data.
+ */
+async function removeStale(
+	dataDir: string,
+	now: number,
+	warnings: string[],
+): Promise<void> {
+	for (const path of await staleFolders(
+		join(dataDir, "backups"),
+		PARTIAL_BACKUP_NAME,
+		now,
+	)) {
+		await rm(path, { recursive: true, force: true });
+		warnings.push(
+			`se borró una copia a medias de una ejecución interrumpida: ${path}`,
+		);
+	}
+	if (await exists(join(dataDir, RESTORE_MARKER))) return;
+	for (const path of await staleFolders(dataDir, STAGED_RESTORE_NAME, now)) {
+		await rm(path, { recursive: true, force: true });
+		warnings.push(
+			`se borró una restauración a medias de una ejecución interrumpida: ${path}`,
+		);
+	}
+}
+
+/** Refuses to work on a data directory a restore left half-way. */
+function assertNotMidRestore(dataDir: string): void {
+	const interrupted = interruptedRestore(dataDir);
+	if (interrupted !== null) throw new BackupError(interrupted);
 }
 
 /**
@@ -256,10 +364,14 @@ export async function createBackup(
 		throw new BackupError(
 			`No hay base de datos en ${live}; revisa PULSO_DATA_DIR.`,
 		);
+	// A copy of a half-restored directory would be worse than none (and pruning
+	// would make room for it by deleting a good one).
+	assertNotMidRestore(config.dataDir);
 	const s3 = config.s3 !== null;
 	const warnings: string[] = [];
 	const backups = join(config.dataDir, "backups");
 	await mkdir(backups, { recursive: true });
+	await removeStale(config.dataDir, now, warnings);
 
 	// A backup must never be what fills the disk under SQLite.
 	const need =
@@ -296,17 +408,21 @@ export async function createBackup(
 			join(config.dataDir, KEY),
 			join(partial, KEY),
 		);
-		let files = 0;
-		if (!s3 && (await exists(join(config.dataDir, FILES)))) {
-			await copyFiles(join(config.dataDir, FILES), join(partial, FILES));
-			files = (await treeSize(join(partial, FILES))).files;
+		let attachments: { count: number; bytes: number } | null = null;
+		if (!s3) {
+			if (await exists(join(config.dataDir, FILES)))
+				await copyFiles(join(config.dataDir, FILES), join(partial, FILES));
+			const copied = await treeSize(join(partial, FILES));
+			attachments = { count: copied.files, bytes: copied.bytes };
 		}
+		const files = attachments?.count ?? 0;
 		const manifest: BackupManifest = {
 			version: readVersion(),
 			schema: tags[tags.length - 1] as string,
 			createdAt: new Date(now).toISOString(),
 			s3,
 			secretKey,
+			attachments,
 		};
 		await writeFile(
 			join(partial, MANIFEST),
@@ -332,7 +448,7 @@ export async function createBackup(
 		);
 	}
 	try {
-		await pruneFullBackups(backups);
+		await pruneFullBackups(backups, name, warnings);
 	} catch (err) {
 		warnings.push(`no se pudieron borrar las copias antiguas: ${oneLine(err)}`);
 	}
@@ -363,7 +479,13 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 		typeof m.schema !== "string" ||
 		typeof m.createdAt !== "string" ||
 		typeof m.s3 !== "boolean" ||
-		typeof m.secretKey !== "boolean"
+		typeof m.secretKey !== "boolean" ||
+		!(
+			m.attachments === undefined ||
+			m.attachments === null ||
+			(typeof (m.attachments as { count?: unknown }).count === "number" &&
+				typeof (m.attachments as { bytes?: unknown }).bytes === "number")
+		)
 	)
 		throw new BackupError(
 			`${join(dir, MANIFEST)} está dañado: no es una copia de Pulso que se pueda restaurar.`,
@@ -372,13 +494,20 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 }
 
 async function assertStopped(dataDir: string, now: number): Promise<void> {
+	const file = join(dataDir, HEARTBEAT_FILE);
 	let beat: number;
+	let migrating = false;
 	try {
-		beat = (await stat(join(dataDir, HEARTBEAT_FILE))).mtimeMs;
+		beat = (await stat(file)).mtimeMs;
+		migrating = parseBeat(await readFile(file, "utf8")).migrating;
 	} catch (err) {
 		if (codeOf(err) === "ENOENT") return;
 		throw err;
 	}
+	if (migrating && now - beat < HEARTBEAT_MIGRATING_MS)
+		throw new BackupError(
+			`Pulso está migrando la base de datos (lo dice ${file}): espera a que termine y detén Pulso antes de restaurar (docker compose stop pulso). Si el servidor se cortó a mitad de la migración, espera a que pasen 6 horas desde la última vez que se escribió ese archivo o bórralo a mano.`,
+		);
 	// A heartbeat from the future (clock changed) counts as fresh.
 	if (now - beat < HEARTBEAT_FRESH_MS)
 		throw new BackupError(
@@ -404,12 +533,22 @@ export async function restoreBackup(
 	const manifest = await readManifest(source);
 	const known = knownMigrationTags();
 	if (!known.includes(manifest.schema)) throw newerVersion(manifest.schema);
+	assertNotMidRestore(dataDir);
 	await assertStopped(dataDir, now);
 	if (!(await exists(join(source, DB))))
 		throw new BackupError(`${source} no es una copia de Pulso: falta ${DB}.`);
+	if (manifest.secretKey && !(await exists(join(source, KEY))))
+		throw new BackupError(
+			`La copia está incompleta: falta secret.key en ${source} (su ${MANIFEST} dice que la lleva). Sin ella, los secretos guardados no se pueden leer. Los datos actuales no se tocaron.`,
+		);
 
 	await mkdir(dataDir, { recursive: true });
 	const warnings: string[] = [];
+	await removeStale(dataDir, now, warnings);
+	if (!manifest.s3 && manifest.attachments === undefined)
+		warnings.push(
+			"esta copia es de una versión anterior y no dice cuántos archivos adjuntos lleva: no se pudo comprobar que files/ esté completa",
+		);
 	const need = (await treeSize(source)).bytes + FREE_MARGIN_BYTES;
 	const free = await readFree(opts.freeBytes ?? volumeFree, dataDir, warnings);
 	if (free !== null && free < need)
@@ -439,6 +578,14 @@ export async function restoreBackup(
 		await copyKey(join(source, KEY), join(staging, KEY));
 		if (await exists(join(source, FILES)))
 			await copyFiles(join(source, FILES), join(staging, FILES));
+		const expected = manifest.s3 ? null : manifest.attachments;
+		if (expected) {
+			const got = await treeSize(join(staging, FILES));
+			if (got.files !== expected.count || got.bytes !== expected.bytes)
+				throw new BackupError(
+					`La copia está incompleta: files/ tiene ${countFiles(got.files)} (${got.bytes} bytes) y su ${MANIFEST} dice ${countFiles(expected.count)} (${expected.bytes} bytes). Los datos actuales no se tocaron.`,
+				);
+		}
 	} catch (err) {
 		await rm(staging, { recursive: true, force: true }).catch(() => {});
 		if (err instanceof BackupError) throw err;
@@ -455,43 +602,74 @@ export async function restoreBackup(
 		await rm(staging, { recursive: true, force: true }).catch(() => {});
 		throw err;
 	}
+	// The marker says, after every move, which items are where; the server
+	// will not start while it exists (a kill or power cut mid-swap).
 	const present: string[] = [];
 	const moved: string[] = [];
 	const placed: string[] = [];
+	const marker = join(dataDir, RESTORE_MARKER);
+	const mark = () => {
+		const state: RestoreMark = {
+			previous,
+			staging,
+			aside: [...moved],
+			placed: [...placed],
+		};
+		writeFileSync(marker, `${JSON.stringify(state, null, 2)}\n`);
+	};
 	try {
 		for (const item of LIVE_ITEMS)
 			if (await exists(join(dataDir, item))) present.push(item);
 		const staged = await readdir(staging);
+		mark();
 		if (present.length > 0) await mkdir(previous, { mode: 0o700 });
 		for (const item of present) {
 			await move(join(dataDir, item), join(previous, item));
 			moved.push(item);
+			mark();
 		}
 		for (const item of staged) {
 			await move(join(staging, item), join(dataDir, item));
 			placed.push(item);
+			mark();
 		}
 	} catch (err) {
-		const stuck: string[] = [];
-		for (const item of placed.reverse())
-			await move(join(dataDir, item), join(staging, item)).catch(() =>
-				stuck.push(item),
-			);
-		for (const item of moved.reverse())
-			await move(join(previous, item), join(dataDir, item)).catch(() =>
-				stuck.push(item),
-			);
-		if (stuck.length > 0)
+		let stuck = false;
+		for (const item of [...placed].reverse()) {
+			try {
+				await move(join(dataDir, item), join(staging, item));
+				placed.splice(placed.indexOf(item), 1);
+			} catch {
+				stuck = true;
+			}
+		}
+		for (const item of [...moved].reverse()) {
+			try {
+				await move(join(previous, item), join(dataDir, item));
+				moved.splice(moved.indexOf(item), 1);
+			} catch {
+				stuck = true;
+			}
+		}
+		if (stuck) {
+			try {
+				mark();
+			} catch {
+				// the marker from the last successful move still stands
+			}
 			throw new BackupError(
-				`No se pudo restaurar la copia (${oneLine(err)}) ni deshacerlo del todo: lo que había está en ${previous} y la copia preparada en ${staging}. No borres nada y colócalo a mano.`,
+				`No se pudo restaurar la copia (${oneLine(err)}) ni deshacerlo del todo: lo que había está en ${previous} y la copia preparada en ${staging}; ${marker} dice qué está dónde y Pulso no arrancará hasta resolverlo. No borres nada y colócalo a mano.`,
 			);
+		}
 		await rm(staging, { recursive: true, force: true }).catch(() => {});
 		// Empty again; `rmdir` would never remove anything still in it.
 		if (present.length > 0) await rmdir(previous).catch(() => {});
+		rmSync(marker, { force: true });
 		throw new BackupError(
 			`No se pudo restaurar la copia: ${oneLine(err)}. Los datos actuales siguen como estaban.`,
 		);
 	}
+	rmSync(marker, { force: true });
 	await rmdir(staging).catch(() => {});
 	return {
 		previous: present.length > 0 ? previous : null,
@@ -502,20 +680,26 @@ export async function restoreBackup(
 
 /**
  * Touches `<dataDir>/.running` now and every `everyMs` until `stop()`, which
- * removes it. A file that cannot be written warns once and never throws.
+ * removes it. The content says whether the server is migrating
+ * (`setMigrating`), which holds restore off for 6 h instead of 30 s. A file
+ * that cannot be written warns once and never throws.
  */
 export function startHeartbeat(
 	dataDir: string,
 	opts: { everyMs?: number; warn?: (line: string) => void } = {},
-): { stop(): void } {
+): { stop(): void; setMigrating(on: boolean): void } {
 	const file = join(dataDir, HEARTBEAT_FILE);
+	let migrating = false;
 	const warn = opts.warn ?? ((line: string) => console.warn(`[pulso] ${line}`));
 	let warned = false;
 	const beat = () => {
 		try {
 			// Before the first boot creates it, the data directory may not exist.
 			mkdirSync(dataDir, { recursive: true });
-			writeFileSync(file, `${new Date().toISOString()}\n`);
+			writeFileSync(
+				file,
+				`${JSON.stringify({ at: new Date().toISOString(), migrating })}\n`,
+			);
 		} catch (err) {
 			if (warned) return;
 			warned = true;
@@ -530,6 +714,10 @@ export function startHeartbeat(
 	timer.unref();
 	let stopped = false;
 	return {
+		setMigrating(on) {
+			migrating = on;
+			if (!stopped) beat();
+		},
 		stop() {
 			if (stopped) return;
 			stopped = true;

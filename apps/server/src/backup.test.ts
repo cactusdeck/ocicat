@@ -26,7 +26,12 @@ import {
 } from "./backup";
 import type { CliConfig } from "./config";
 import { buildCtx, secretKeyPath } from "./ctx";
-import { openDatabase } from "./db";
+import {
+	BootError,
+	openDatabase,
+	RESTORE_MARKER,
+	type RestoreMark,
+} from "./db";
 import { testConfig } from "./testing";
 import { guardSecretKey } from "./webhooks";
 
@@ -150,6 +155,7 @@ describe("createBackup", () => {
 			createdAt: new Date(T0).toISOString(),
 			s3: false,
 			secretKey: true,
+			attachments: { count: 2, bytes: 6 },
 		});
 		// The copy is a plain database: no WAL beside it, nothing left half-made.
 		expect(existsSync(join(result.dir, "pulso.db-wal"))).toBe(false);
@@ -234,6 +240,46 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 		expect(existsSync(dirs[0] as string)).toBe(false);
 	});
 
+	it("never prunes the copy just made, even when the clock was once ahead (and says so)", async () => {
+		const config = await installation();
+		const backups = live(config, "backups");
+		const future = Array.from({ length: 7 }, (_, i) => `20991231-00000${i}`);
+		for (const name of future)
+			mkdirSync(join(backups, name), { recursive: true });
+		const result = await createBackup(config, { now: T0 });
+		expect(existsSync(result.dir)).toBe(true);
+		const left = readdirSync(backups).sort();
+		expect(left).toHaveLength(7);
+		expect(left).toContain("20261115-100000");
+		expect(left).not.toContain(future[0]);
+		expect(result.warnings.join("\n")).toMatch(/posterior/);
+	});
+
+	it("removes half-made backups and restores older than 24 h left by a killed run, one line each", async () => {
+		const config = await installation();
+		const backups = live(config, "backups");
+		const old = new Date(T0 - 25 * 3600_000);
+		const recent = new Date(T0 - 3600_000);
+		const make = (path: string, at: Date) => {
+			mkdirSync(path, { recursive: true });
+			writeFileSync(join(path, "x"), "x");
+			utimesSync(path, at, at);
+		};
+		make(join(backups, "20250101-000000.partial"), old);
+		make(join(backups, "20261115-090000.partial"), recent);
+		make(live(config, ".restore-20250101-000000"), old);
+		make(live(config, ".restore-20261115-090000"), recent);
+		const result = await createBackup(config, { now: T0 });
+		expect(existsSync(join(backups, "20250101-000000.partial"))).toBe(false);
+		expect(existsSync(live(config, ".restore-20250101-000000"))).toBe(false);
+		expect(existsSync(join(backups, "20261115-090000.partial"))).toBe(true);
+		expect(existsSync(live(config, ".restore-20261115-090000"))).toBe(true);
+		const lines = result.warnings.filter((w) => /a medias/.test(w));
+		expect(lines).toHaveLength(2);
+		expect(lines.join("\n")).toContain("20250101-000000.partial");
+		expect(lines.join("\n")).toContain(".restore-20250101-000000");
+	});
+
 	it("refuses when database + files + 512 MiB do not fit, and leaves nothing behind", async () => {
 		const config = await installation();
 		const err = await createBackup(config, {
@@ -282,6 +328,8 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 			readFileSync(join(result.dir, "manifest.json"), "utf8"),
 		);
 		expect(manifest.s3).toBe(true);
+		// Not in the copy, so nothing to count: restore skips the check.
+		expect(manifest.attachments).toBeNull();
 	});
 
 	it("without secret.key says so in the result and the manifest", async () => {
@@ -513,6 +561,180 @@ describe("restoreBackup", () => {
 		).toEqual([]);
 	});
 
+	it("refuses a copy whose manifest says it holds secret.key when the file is missing", async () => {
+		const { config, backup } = await changedAfterBackup();
+		rmSync(join(backup.dir, "secret.key"));
+		const before = snapshot(config.dataDir);
+		await expect(
+			restoreBackup(config, backup.dir, { now: T0 }),
+		).rejects.toThrow(/incompleta: falta secret\.key/);
+		expect(snapshot(config.dataDir)).toEqual(before);
+	});
+
+	it("refuses a disk copy that lost an attachment, or all of files/, and touches nothing", async () => {
+		const { config, backup } = await changedAfterBackup();
+		const before = snapshot(config.dataDir);
+		rmSync(
+			join(backup.dir, "files", "ab", "ab000000-0000-4000-8000-000000000002"),
+		);
+		const err = await restoreBackup(config, backup.dir, { now: T0 }).catch(
+			(e: unknown) => e,
+		);
+		expect(err).toBeInstanceOf(BackupError);
+		expect((err as Error).message).toMatch(/incompleta/);
+		expect((err as Error).message).toMatch(/1 archivo.*2/);
+		expect((err as Error).message).toMatch(/Los datos actuales no se tocaron/);
+		expect(snapshot(config.dataDir)).toEqual(before);
+		rmSync(join(backup.dir, "files"), { recursive: true });
+		await expect(
+			restoreBackup(config, backup.dir, { now: T0 }),
+		).rejects.toThrow(/incompleta/);
+		expect(snapshot(config.dataDir)).toEqual(before);
+	});
+
+	it("refuses a disk copy whose attachment changed size", async () => {
+		const { config, backup } = await changedAfterBackup();
+		writeFileSync(
+			join(backup.dir, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
+			"u",
+		);
+		await expect(
+			restoreBackup(config, backup.dir, { now: T0 }),
+		).rejects.toThrow(/incompleta/);
+	});
+
+	it("accepts an older manifest without the attachment count, with a warning", async () => {
+		const { config, backup } = await changedAfterBackup();
+		const file = join(backup.dir, "manifest.json");
+		const { attachments: _, ...older } = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify(older));
+		const { warnings } = await restoreBackup(config, backup.dir, { now: T0 });
+		expect(warnings.join("\n")).toMatch(/no dice cuántos archivos/);
+		expect(await note(live(config, "pulso.db"))).toBe("antes");
+	});
+
+	it("a server migrating holds restore off for up to 6 hours, and says how to get past a dead one", async () => {
+		const { config, backup } = await changedAfterBackup();
+		const beat = live(config, HEARTBEAT_FILE);
+		writeFileSync(beat, JSON.stringify({ at: "x", migrating: true }));
+		const at = (ms: number) => utimesSync(beat, new Date(ms), new Date(ms));
+		at(T0);
+		const before = snapshot(config.dataDir);
+		const err = await restoreBackup(config, backup.dir, {
+			now: T0 + 5 * 3600_000,
+		}).catch((e: unknown) => e);
+		expect((err as Error).message).toMatch(/migrando/);
+		expect((err as Error).message).toContain(beat);
+		expect(snapshot(config.dataDir)).toEqual(before);
+		// An ordinary heartbeat that old is stale; a migrating one after 6 h too.
+		await restoreBackup(config, backup.dir, { now: T0 + 6 * 3600_000 + 1 });
+		expect(await note(live(config, "pulso.db"))).toBe("antes");
+	});
+
+	it("marks the data directory while swapping and clears the mark after the swap or the undo", async () => {
+		const { config, backup } = await changedAfterBackup();
+		const marker = live(config, RESTORE_MARKER);
+		const states: (RestoreMark | null)[] = [];
+		const watching = async (from: string, to: string) => {
+			states.push(
+				existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : null,
+			);
+			await rename(from, to);
+		};
+		await restoreBackup(config, backup.dir, { now: T0, rename: watching });
+		// There before the first move, and rewritten after each one.
+		const aside = join(config.dataDir, "before-restore-20261115-100000");
+		expect(states[0]).toEqual({
+			previous: aside,
+			staging: join(config.dataDir, ".restore-20261115-100000"),
+			aside: [],
+			placed: [],
+		});
+		const live5 = [
+			"pulso.db",
+			"pulso.db-wal",
+			"pulso.db-shm",
+			"secret.key",
+			"files",
+		];
+		expect(states[5]).toMatchObject({ aside: live5, placed: [] });
+		expect(states[6]).toMatchObject({
+			aside: live5,
+			placed: [expect.any(String)],
+		});
+		expect(existsSync(marker)).toBe(false);
+
+		// A swap that fails and is undone clears it too.
+		const again = await changedAfterBackup();
+		let staged = 0;
+		await expect(
+			restoreBackup(again.config, again.backup.dir, {
+				now: T0,
+				rename: async (from, to) => {
+					if (from.includes(".restore-") && ++staged === 2)
+						throw new Error("EIO: simulated");
+					await rename(from, to);
+				},
+			}),
+		).rejects.toThrow(/siguen como estaban/);
+		expect(existsSync(live(again.config, RESTORE_MARKER))).toBe(false);
+	});
+
+	it("an interrupted swap leaves the mark: the server refuses to start and restore refuses to run", async () => {
+		const { config, backup } = await changedAfterBackup();
+		const marker = live(config, RESTORE_MARKER);
+		// Every move after the first fails, the undo included: stuck half-way.
+		let moves = 0;
+		await expect(
+			restoreBackup(config, backup.dir, {
+				now: T0,
+				rename: async (from, to) => {
+					if (++moves > 1) throw new Error("EIO: simulated");
+					await rename(from, to);
+				},
+			}),
+		).rejects.toThrow(/No borres nada/);
+		expect(existsSync(marker)).toBe(true);
+		const boot = await openDatabase({
+			...testConfig(),
+			dataDir: config.dataDir,
+		}).catch((e: unknown) => e);
+		expect(boot).toBeInstanceOf(BootError);
+		const message = (boot as Error).message;
+		expect(message).toMatch(/restauración se interrumpió/);
+		expect(message).toContain(
+			join(config.dataDir, "before-restore-20261115-100000"),
+		);
+		expect(message).toContain(join(config.dataDir, ".restore-20261115-100000"));
+		expect(message).toContain(marker);
+		// pulso.db went aside before the failure: nothing was created in its place.
+		expect(existsSync(live(config, "pulso.db"))).toBe(false);
+		await expect(
+			restoreBackup(config, backup.dir, { now: T0 + 60_000 }),
+		).rejects.toThrow(/restauración se interrumpió/);
+	});
+
+	it("restore also removes a stale half-made restore; with a restore marker, backup refuses and keeps it", async () => {
+		const { config, backup } = await changedAfterBackup();
+		const old = new Date(T0 - 25 * 3600_000);
+		const stale = live(config, ".restore-20250101-000000");
+		mkdirSync(stale);
+		utimesSync(stale, old, old);
+		const { warnings } = await restoreBackup(config, backup.dir, { now: T0 });
+		expect(existsSync(stale)).toBe(false);
+		expect(warnings.join("\n")).toContain(".restore-20250101-000000");
+
+		const other = await changedAfterBackup();
+		const kept = live(other.config, ".restore-20250101-000000");
+		mkdirSync(kept);
+		utimesSync(kept, old, old);
+		writeFileSync(live(other.config, RESTORE_MARKER), "{}");
+		await expect(createBackup(other.config, { now: T0 })).rejects.toThrow(
+			/restauración se interrumpió/,
+		);
+		expect(existsSync(kept)).toBe(true);
+	});
+
 	it("refuses a folder that is not a backup", async () => {
 		const { config } = await changedAfterBackup();
 		await expect(
@@ -593,6 +815,23 @@ describe("startHeartbeat", () => {
 			hb.stop();
 		}
 		expect(existsSync(beat)).toBe(false);
+	});
+
+	it("says when the server is migrating, in the file and on every beat", async () => {
+		const config = await installation();
+		const beat = live(config, HEARTBEAT_FILE);
+		const hb = startHeartbeat(config.dataDir, { everyMs: 20 });
+		try {
+			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(false);
+			hb.setMigrating(true);
+			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(true);
+			await new Promise((r) => setTimeout(r, 60));
+			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(true);
+			hb.setMigrating(false);
+			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(false);
+		} finally {
+			hb.stop();
+		}
 	});
 
 	it("a heartbeat that cannot be written warns once and does not throw", async () => {

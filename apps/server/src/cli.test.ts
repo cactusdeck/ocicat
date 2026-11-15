@@ -123,6 +123,37 @@ describe("pulso CLI", () => {
 		expect(ok.out).toMatch(/before-restore-/);
 	});
 
+	it("round trip with a space and an apostrophe in the data path and a trailing slash on the backup path", async () => {
+		const config = testConfig({
+			dataDir: join(tempDir(), "mis datos", "pulso's data"),
+		});
+		await (await openDatabase(config)).close();
+		const dir = config.dataDir;
+		writeFileSync(join(dir, "secret.key"), "k", { mode: 0o600 });
+		mkdirSync(join(dir, "files", "ab"), { recursive: true });
+		const file = join(
+			dir,
+			"files",
+			"ab",
+			"ab000000-0000-4000-8000-000000000001",
+		);
+		writeFileSync(file, "uno");
+		const env = { PULSO_DATA_DIR: dir };
+		const made = await run(["backup"], env);
+		expect(made.err).toBe("");
+		expect(made.code).toBe(0);
+		writeFileSync(file, "cambiado");
+		const back = await run(
+			["restore", `${join(dir, "backups", "20261115-100000")}/`],
+			env,
+			T0 + 60_000,
+		);
+		expect(back.err).toBe("");
+		expect(back.code).toBe(0);
+		expect(readFileSync(file, "utf8")).toBe("uno");
+		expect(readdirSync(dir)).toContain("before-restore-20261115-100100");
+	});
+
 	it("restore without a folder is a usage error", async () => {
 		const r = await run(["restore"], { PULSO_DATA_DIR: tempDir() });
 		expect(r.code).toBe(2);

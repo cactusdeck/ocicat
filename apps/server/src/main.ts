@@ -42,14 +42,19 @@ async function main(): Promise<void> {
 
 	// `pulso restore` refuses while this file is fresh, from before the
 	// migration until the process exits (after the database closes); a crash
-	// leaves it to go stale in 30 s.
+	// leaves it to go stale in 30 s (6 h if it died migrating).
 	const heartbeat = startHeartbeat(config.dataDir);
 	process.on("exit", () => heartbeat.stop());
-	const database = await openDatabase(config).catch((err: unknown) => {
+	// The database driver is synchronous: no beat while migrating, so the
+	// heartbeat says "migrating" (restore then waits up to 6 h, not 30 s).
+	const database = await openDatabase(config, {
+		beforeMigrating: () => heartbeat.setMigrating(true),
+	}).catch((err: unknown) => {
 		if (err instanceof PulsoError || err instanceof BootError)
 			return fail(err.message);
 		throw err;
 	});
+	heartbeat.setMigrating(false);
 	if (config.webDir && !existsSync(config.webDir)) {
 		console.error(
 			`Aviso: PULSO_WEB_DIR apunta a una carpeta que no existe (${config.webDir}); se sirve solo la API.`,

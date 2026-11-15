@@ -34,6 +34,27 @@ describe("openDatabase", () => {
 		}
 	});
 
+	it("calls beforeMigrating only when there is something to migrate, before the pre-migration copy", async () => {
+		const config = testConfig();
+		const calls: string[] = [];
+		const hook = () =>
+			calls.push(
+				existsSync(join(config.dataDir, "backups")) ? "after-copy" : "before",
+			);
+		await (
+			await openDatabase(config, { migrations: [a], beforeMigrating: hook })
+		).close();
+		expect(calls).toEqual(["before"]);
+		await (
+			await openDatabase(config, { migrations: [a], beforeMigrating: hook })
+		).close();
+		expect(calls).toEqual(["before"]);
+		await (
+			await openDatabase(config, { migrations: [a, b], beforeMigrating: hook })
+		).close();
+		expect(calls).toEqual(["before", "before"]);
+	});
+
 	it("does not back up when nothing is pending", async () => {
 		const config = testConfig();
 		await (await openDatabase(config)).close();
