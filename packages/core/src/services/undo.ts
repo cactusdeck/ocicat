@@ -706,6 +706,68 @@ async function groupOf(tx: Tx, row: EventRow): Promise<EventRow[]> {
 		.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
+/** Kinds whose later events touch the same thing, and the data fields that say which thing. */
+const SAME_THING: Record<string, { kinds: string[]; keys: string[] }> = {
+	assignee_added: {
+		kinds: ["assignee_added", "assignee_removed"],
+		keys: ["userId"],
+	},
+	assignee_removed: {
+		kinds: ["assignee_added", "assignee_removed"],
+		keys: ["userId"],
+	},
+	label_added: { kinds: ["label_added", "label_removed"], keys: ["labelId"] },
+	label_removed: { kinds: ["label_added", "label_removed"], keys: ["labelId"] },
+	relation_added: {
+		kinds: ["relation_added", "relation_removed"],
+		keys: ["type", "taskId"],
+	},
+	relation_removed: {
+		kinds: ["relation_added", "relation_removed"],
+		keys: ["type", "taskId"],
+	},
+};
+
+/**
+ * Whether the task's history has a later change to the same field (or the
+ * same assignee, label or relation) that is still standing: not undone, not
+ * an undo itself and not part of this group. The current value alone cannot
+ * tell: A→B, then someone's B→A and A→B again leaves B where the event left
+ * it, and undoing would erase that person's last change. Ordered by
+ * (created_at, id), the order events are written in.
+ */
+async function changedLater(
+	tx: Tx,
+	row: EventRow,
+	groupIds: ReadonlySet<string>,
+): Promise<boolean> {
+	const same = SAME_THING[row.kind] ?? { kinds: [row.kind], keys: [] };
+	const later = await tx
+		.select()
+		.from(taskEvents)
+		.where(
+			and(
+				eq(taskEvents.taskId, row.taskId),
+				inArray(taskEvents.kind, same.kinds),
+				or(
+					gt(taskEvents.createdAt, row.createdAt),
+					and(
+						eq(taskEvents.createdAt, row.createdAt),
+						gt(taskEvents.id, row.id),
+					),
+				),
+				isNull(taskEvents.undoneBy),
+			),
+		);
+	if (later.length === 0) return false;
+	const mine = parseData(row.data);
+	return later.some((e) => {
+		if (groupIds.has(e.id) || isUndoEvent(e)) return false;
+		const theirs = parseData(e.data);
+		return same.keys.every((k) => theirs[k] === mine[k]);
+	});
+}
+
 /** Undoes one member inside the group's savepoint `sp`, on fresh task state. */
 async function undoMember(
 	ctx: Ctx,
@@ -713,6 +775,7 @@ async function undoMember(
 	sp: Tx,
 	member: EventRow,
 	applied: Applied,
+	groupIds: ReadonlySet<string>,
 ): Promise<Outcome> {
 	const { task, project } = await loadTaskFor(
 		ctx,
@@ -723,6 +786,13 @@ async function undoMember(
 		{ includeDeleted: true },
 	);
 	if (task.deletedAt !== null) return no("changed_since");
+	// `created` and `comment_added` have their own rules for what came after.
+	if (
+		member.kind !== "created" &&
+		member.kind !== "comment_added" &&
+		(await changedLater(sp, member, groupIds))
+	)
+		return no("changed_since");
 	const emit = new Emit(ctx, member.id);
 	const outcome = await HANDLERS[member.kind as UndoableKind]({
 		ctx,
@@ -794,6 +864,7 @@ async function undoGroup(
 	if (task.deletedAt !== null || project.archivedAt !== null)
 		return alone(no("changed_since"));
 	const members = await groupOf(tx, row);
+	const groupIds = new Set(members.map((m) => m.id));
 	const applied: Applied = {
 		touched: new Set(),
 		comments: [],
@@ -806,7 +877,7 @@ async function undoGroup(
 			while (remaining.length > 0) {
 				const next: EventRow[] = [];
 				for (const m of remaining) {
-					const out = await undoMember(ctx, actor, sp, m, applied);
+					const out = await undoMember(ctx, actor, sp, m, applied, groupIds);
 					if (!out.ok) {
 						next.push(m);
 						last = out;
@@ -859,7 +930,8 @@ async function announceTouched(
 /**
  * Undoes one history event (with the rest of its call, see `undoGroup`).
  * Restores exactly the previous value only while the current value is still
- * the one the event left (`changed_since` otherwise), once per event, and
+ * the one the event left and no later standing change touched the same thing
+ * (`changed_since` otherwise, see `changedLater`), once per event, and
  * writes its own history and live events. Whoever cannot read the task gets
  * `not_found`; anyone not allowed to undo it, `{ undone: false, reason:
  * "forbidden" }`. Only changes made with a token can be undone.

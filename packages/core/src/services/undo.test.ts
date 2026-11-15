@@ -797,3 +797,118 @@ describe("UndoInput", () => {
 		});
 	});
 });
+
+describe("final wave I3: a later change counts even when the value matches again", () => {
+	interface Bounce {
+		kind: string;
+		/** The agent's change (A→B). */
+		change(w: W): Promise<void>;
+		/** Someone else's back-and-forth (B→A, then A→B again). */
+		bounce(w: W): Promise<void>;
+	}
+	const bounces: Bounce[] = [
+		{
+			kind: "status",
+			change: async (w) => {
+				await updateTask(w.ctx, w.agent, w.t.id, {
+					statusId: w.status("En curso").id,
+				});
+			},
+			bounce: async (w) => {
+				await updateTask(w.ctx, as(w.bob.id), w.t.id, {
+					statusId: w.status("Por hacer").id,
+				});
+				w.ctx.advance(1000);
+				await updateTask(w.ctx, as(w.bob.id), w.t.id, {
+					statusId: w.status("En curso").id,
+				});
+			},
+		},
+		{
+			kind: "title",
+			change: async (w) => {
+				await updateTask(w.ctx, w.agent, w.t.id, { title: "B" });
+			},
+			bounce: async (w) => {
+				await updateTask(w.ctx, as(w.bob.id), w.t.id, { title: "Original" });
+				w.ctx.advance(1000);
+				await updateTask(w.ctx, as(w.bob.id), w.t.id, { title: "B" });
+			},
+		},
+		{
+			kind: "assignee_added",
+			change: async (w) => {
+				await updateTask(w.ctx, w.agent, w.t.id, {
+					addAssigneeIds: [w.bob.id],
+				});
+			},
+			bounce: async (w) => {
+				await updateTask(w.ctx, as(w.carol.id), w.t.id, {
+					removeAssigneeIds: [w.bob.id],
+				});
+				w.ctx.advance(1000);
+				await updateTask(w.ctx, as(w.carol.id), w.t.id, {
+					addAssigneeIds: [w.bob.id],
+				});
+			},
+		},
+		{
+			kind: "label_added",
+			change: async (w) => {
+				await updateTask(w.ctx, w.agent, w.t.id, { addLabelIds: [w.label.id] });
+			},
+			bounce: async (w) => {
+				await updateTask(w.ctx, as(w.bob.id), w.t.id, {
+					removeLabelIds: [w.label.id],
+				});
+				w.ctx.advance(1000);
+				await updateTask(w.ctx, as(w.bob.id), w.t.id, {
+					addLabelIds: [w.label.id],
+				});
+			},
+		},
+	];
+
+	for (const b of bounces)
+		it(`${b.kind}: A→B by the agent, B→A→B by someone else is changed_since`, async () => {
+			const w = await world();
+			await b.change(w);
+			const ev = await w.eventOf(w.t.id, b.kind);
+			w.ctx.advance(1000);
+			await b.bounce(w);
+			const before = await w.row(w.t.id);
+			const out = await undoEvent(w.ctx, w.agent, ev.id);
+			expect(out).toEqual({ undone: false, reason: "changed_since" });
+			expect(await w.row(w.t.id)).toEqual(before);
+		});
+
+	it("the agent's session with two status changes of its own still undoes entirely", async () => {
+		const w = await world();
+		await updateTask(w.ctx, w.agent, w.t.id, {
+			statusId: w.status("En curso").id,
+		});
+		w.ctx.advance(1000);
+		await updateTask(w.ctx, w.agent, w.t.id, {
+			statusId: w.status("Hecho").id,
+		});
+		const out = await undoSession(w.ctx, w.agent, "S1");
+		expect(out).toEqual({ undone: 2, skipped: [] });
+		expect((await w.row(w.t.id)).statusId).toBe(w.status("Por hacer").id);
+	});
+
+	it("a later change that was itself undone does not block", async () => {
+		const w = await world();
+		await updateTask(w.ctx, w.agent, w.t.id, { title: "B" });
+		const first = await w.eventOf(w.t.id, "title");
+		w.ctx.advance(1000);
+		await updateTask(w.ctx, w.agent, w.t.id, { title: "C" });
+		const second = await w.eventOf(w.t.id, "title", 1);
+		w.ctx.advance(1000);
+		expect(await undoEvent(w.ctx, w.agent, second.id)).toEqual({
+			undone: true,
+		});
+		w.ctx.advance(1000);
+		expect(await undoEvent(w.ctx, w.agent, first.id)).toEqual({ undone: true });
+		expect((await w.row(w.t.id)).title).toBe("Original");
+	});
+});
