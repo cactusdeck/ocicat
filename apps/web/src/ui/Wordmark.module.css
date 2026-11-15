@@ -1,9 +1,0 @@
-.wordmark {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.45em;
-	color: var(--accent);
-	font-weight: 600;
-	letter-spacing: -0.015em;
-	line-height: 1;
-}

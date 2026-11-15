@@ -181,6 +181,16 @@ describe("messages", () => {
 			{ kind: "event", event: { type: "mcp", at } },
 			{
 				kind: "event",
+				event: { type: "theme", workspaceId: "w", version: 4, at },
+			},
+			{ kind: "event", event: { type: "theme", workspaceId: "w", at } },
+			{
+				kind: "event",
+				event: { type: "theme", workspaceId: "w", version: "4", at },
+			},
+			{ kind: "event", event: { type: "theme", version: 4, at } },
+			{
+				kind: "event",
 				event: {
 					type: "presence",
 					scope: { projectId: "p" },

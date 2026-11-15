@@ -80,6 +80,17 @@ export default function ResetConfirmPage() {
 				onSubmit={onSubmit}
 				noValidate
 			>
+				{/* Tells password managers this is a new password for an account; not for people. */}
+				<input
+					type="text"
+					name="username"
+					autoComplete="username"
+					value=""
+					readOnly
+					tabIndex={-1}
+					aria-hidden="true"
+					className={styles.srOnly}
+				/>
 				<FormError message={form.formError} />
 				<Field
 					label={t("auth.resetConfirm.password")}

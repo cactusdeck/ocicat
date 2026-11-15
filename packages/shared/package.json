@@ -5,6 +5,9 @@
 	"license": "AGPL-3.0-only",
 	"type": "module",
 	"main": "src/index.ts",
+	"sideEffects": [
+		"./src/zodConfig.ts"
+	],
 	"scripts": {
 		"typecheck": "tsc -p tsconfig.json",
 		"test": "vitest run",

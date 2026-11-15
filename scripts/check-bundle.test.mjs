@@ -138,3 +138,48 @@ test("fails when the inbox marker went stale in every chunk", () => {
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("fails and names the theme engine when it leaked into the entry chunk", () => {
+	const dir = makeDist({
+		"index.js": 'throw new Error("pulso-theme-engine: invalid color");',
+	});
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /theme engine/i);
+		assert.match(r.stderr, /\/assets\/index\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("accepts a lazy chunk that carries the theme engine", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{
+			board:
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine";',
+		},
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 0, r.stderr);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("ignores stylesheets the server serves (like /theme.css) instead of the build", () => {
+	const dir = makeDist({ "index.js": "console.log(1)" });
+	try {
+		writeFileSync(
+			join(dir, "index.html"),
+			'<!doctype html><link rel="stylesheet" href="/theme.css"><script type="module" src="/assets/index.js"></script>',
+		);
+		const r = run(dir);
+		assert.equal(r.status, 0, r.stderr);
+		assert.match(r.stdout, /Initial CSS/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

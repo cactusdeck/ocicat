@@ -1,0 +1,22 @@
+.mark {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45em;
+	color: var(--accent);
+	font-weight: 600;
+	letter-spacing: -0.015em;
+	line-height: 1;
+}
+/* A logo keeps its proportions, whatever the person uploaded. */
+.logo {
+	display: block;
+	max-width: 2.4em;
+	height: 1.4em;
+	object-fit: contain;
+}
+.mark [data-brand-text] {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

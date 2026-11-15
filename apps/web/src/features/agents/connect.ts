@@ -1,32 +1,9 @@
 /*
  * What each client needs to reach this installation's MCP endpoint. Pure text builders: the
- * address is the page's own origin (the server only serves the app on `PULSO_PUBLIC_URL`, and
- * checks every browser request against it), the token is optional: without one, clients that
- * speak OAuth ask the person to sign in.
+ * address is the one the installation publishes in `pulso.json` (built from `PULSO_PUBLIC_URL`, not
+ * from where the page was opened), the token is optional: without one, clients that speak OAuth
+ * ask the person to sign in.
  */
-
-/** The MCP endpoint of the installation served at `origin`. */
-export const mcpEndpoint = (origin: string) =>
-	`${origin.replace(/\/+$/, "")}/mcp`;
-
-/** The origin the page was loaded from. */
-export const pageOrigin = () => window.location.origin;
-
-/** claude.ai reaches the server from the internet: a local address cannot work there. */
-export function isLocalOrigin(origin: string): boolean {
-	try {
-		const { hostname } = new URL(origin);
-		return (
-			hostname === "localhost" ||
-			hostname.endsWith(".localhost") ||
-			hostname === "127.0.0.1" ||
-			hostname === "[::1]" ||
-			hostname === "::1"
-		);
-	} catch {
-		return false;
-	}
-}
 
 const SERVER = "pulso";
 const authHeader = (token: string) => `Bearer ${token}`;

@@ -27,6 +27,16 @@ const LAZY_ONLY = [
 		markers: ["pulso-command-palette"],
 	},
 	{
+		// `resolveTheme` and friends (shared/src/theme: OKLCH math and contrast search) run only in
+		// the appearance settings, which load by route; the app paints the server's colors with
+		// `themeToCss`, which does not import the engine. The marker is the text of its error messages.
+		name: "the theme engine (it belongs to the appearance settings chunk)",
+		markers: ["pulso-theme-engine"],
+		// Until a lazy chunk imports the engine (the appearance settings), no chunk carries the
+		// marker: the stale check below would fail for the right reason. Remove this line then.
+		awaitingLazyChunk: true,
+	},
+	{
 		// The inbox page loads by route; the sidebar's badge (in the entry) must not drag it in.
 		name: "the inbox page (/inbox belongs to its own chunk)",
 		markers: ["pulso-inbox-page"],
@@ -54,7 +64,9 @@ for (const tag of tags) {
 	const rel = attr(tag, "rel");
 	if (isScript && attr(tag, "type") === "module") js.add(src);
 	else if (!isScript && rel === "modulepreload") js.add(src);
-	else if (!isScript && rel === "stylesheet") css.add(src);
+	// Only what the build emitted: `/theme.css` and the like are served by the server, not built.
+	else if (!isScript && rel === "stylesheet" && src.startsWith("/assets/"))
+		css.add(src);
 }
 
 const gzipSize = (src) =>
@@ -92,6 +104,7 @@ const allChunks = readdirSync(join(dist, "assets")).filter((f) =>
 	f.endsWith(".js"),
 );
 for (const lib of LAZY_ONLY) {
+	if (lib.awaitingLazyChunk) continue;
 	const found = allChunks.some((f) => {
 		const code = readFileSync(join(dist, "assets", f), "utf8");
 		return lib.markers.some((m) => code.includes(m));

@@ -1,4 +1,5 @@
 import * as RadixSelect from "@radix-ui/react-select";
+import type { ReactNode } from "react";
 import { useT } from "../i18n";
 import { useFieldControl } from "./Field";
 import { CheckIcon, ChevronDownIcon } from "./icons";
@@ -8,6 +9,8 @@ import styles from "./Select.module.css";
 export interface SelectOption {
 	value: string;
 	label: string;
+	/** Decorative mark before the label, in the list and in the closed control. */
+	icon?: ReactNode;
 	disabled?: boolean;
 }
 
@@ -71,7 +74,12 @@ export function Select({
 								disabled={o.disabled}
 								className={styles.item}
 							>
-								<RadixSelect.ItemText>{o.label}</RadixSelect.ItemText>
+								<RadixSelect.ItemText>
+									{o.icon ? (
+										<span className={styles.optionIcon}>{o.icon}</span>
+									) : null}
+									{o.label}
+								</RadixSelect.ItemText>
 								<RadixSelect.ItemIndicator className={styles.check}>
 									<CheckIcon />
 								</RadixSelect.ItemIndicator>

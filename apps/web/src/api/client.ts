@@ -66,10 +66,14 @@ async function readError(res: Response): Promise<ApiError> {
 	return new ApiError("unknown", t("errors.generic"), res.status);
 }
 
-async function send<T>(path: string, init: RequestInit): Promise<T> {
+async function send<T>(
+	path: string,
+	init: RequestInit,
+	base: string = API_BASE,
+): Promise<T> {
 	let res: Response;
 	try {
-		res = await fetch(`${API_BASE}${path}`, init);
+		res = await fetch(`${base}${path}`, init);
 	} catch (e) {
 		rethrowIfAborted(e);
 		throw new ApiError("network", t("errors.network"), 0);
@@ -104,6 +108,15 @@ export async function api<T>(
 		init.body = JSON.stringify(body);
 	}
 	return send<T>(path, init);
+}
+
+/** GET of a public document served outside `/api/v1` (such as `/.well-known/pulso.json`): no session needed. */
+export function publicGet<T>(path: string, signal: AbortSignal): Promise<T> {
+	return send<T>(
+		path,
+		{ method: "GET", headers: { accept: "application/json" }, signal },
+		"",
+	);
 }
 
 /** POST a file as the request body, its name in `?name=`. Same answers and errors as {@link api}. */

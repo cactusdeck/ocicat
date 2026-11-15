@@ -6,7 +6,7 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import { Link } from "react-router";
 import { useT } from "../../i18n";
-import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
+import { PriorityIcon } from "../../ui/PriorityIcon";
 import { type MoveControl, MoveMenu } from "../board/MoveMenu";
 import { ProjectBadge } from "../projects/ProjectBadge";
 import { peekClick, usePeekOpener } from "./PeekProvider";
@@ -40,7 +40,6 @@ export function TaskRow({
 	move?: MoveControl | undefined;
 }) {
 	const t = useT();
-	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
 	const peek = usePeekOpener();
 	const project = lookups.projects?.get(task.projectId);
 	return (
@@ -53,7 +52,7 @@ export function TaskRow({
 					name: t(`priority.${task.priority}`),
 				})}
 			>
-				<Priority size={14} />
+				<PriorityIcon priority={task.priority} size={14} />
 			</span>
 			<Link
 				to={`/w/${lookups.slug}/t/${task.ref}`}

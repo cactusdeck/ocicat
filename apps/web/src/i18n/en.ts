@@ -79,6 +79,7 @@ const en: Record<keyof typeof es, string> = {
 	"auth.resetConfirm.title": "Choose a new password",
 	"auth.resetConfirm.subtitle": "Then you can sign in with it.",
 	"auth.resetConfirm.password": "New password",
+	"auth.poweredBy": "Powered by Pulso",
 	"auth.resetConfirm.confirm": "Repeat the password",
 	"auth.resetConfirm.submit": "Save password",
 	"auth.resetConfirm.doneTitle": "Password changed",
@@ -978,6 +979,8 @@ const en: Record<keyof typeof es, string> = {
 	"agents.url.label": "MCP address",
 	"agents.url.local":
 		"localhost does not work with claude.ai: that service reaches your installation from the internet. It works for Claude Code, Cursor and other clients on this same machine.",
+	"agents.url.failed":
+		"We could not read this installation's MCP address. Reload the page.",
 	"agents.clients.label": "Client",
 	"agents.client.claude": "claude.ai and Claude Desktop",
 	"agents.client.code": "Claude Code",

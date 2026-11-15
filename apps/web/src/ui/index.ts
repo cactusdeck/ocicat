@@ -1,4 +1,5 @@
 export { Avatar, type AvatarProps } from "./Avatar";
+export { BrandMark } from "./BrandMark";
 export { Button, type ButtonProps } from "./Button";
 export { ColorPicker, type ColorPickerProps } from "./ColorPicker";
 export { colorVars } from "./colors";
@@ -18,6 +19,7 @@ export {
 	type MultiPickerProps,
 } from "./MultiPicker";
 export { Popover, type PopoverProps } from "./Popover";
+export { PriorityIcon } from "./PriorityIcon";
 export { Select, type SelectOption, type SelectProps } from "./Select";
 export { Spinner, type SpinnerProps } from "./Spinner";
 export { Tabs, type TabsProps } from "./Tabs";
@@ -29,4 +31,3 @@ export {
 	useToast,
 } from "./Toast";
 export { type MenuDialog, useMenuDialog } from "./useMenuDialog";
-export { Wordmark } from "./Wordmark";

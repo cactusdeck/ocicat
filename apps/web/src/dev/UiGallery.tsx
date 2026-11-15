@@ -1,9 +1,11 @@
 import type { ColorName, ProjectIcon } from "@cactusdeck/pulso-shared";
+import { PRIORITY_ICON_NAMES } from "@cactusdeck/pulso-shared";
 import { type ReactNode, useState } from "react";
 import { useTheme } from "../app/theme";
 import { useLocale } from "../i18n";
 import {
 	Avatar,
+	BrandMark,
 	Button,
 	ColorPicker,
 	Dialog,
@@ -13,6 +15,7 @@ import {
 	Menu,
 	MultiPicker,
 	Popover,
+	PriorityIcon,
 	Select,
 	Spinner,
 	Textarea,
@@ -324,14 +327,31 @@ export default function UiGallery() {
 
 			<Section title="Priority icons">
 				<div className={styles.row}>
-					{(["urgent", "high", "medium", "low", "none"] as const).map((p) => {
-						const Glyph = PRIORITY_ICON_COMPONENTS[p];
+					{PRIORITY_ICON_NAMES.map((name) => {
+						const Glyph = PRIORITY_ICON_COMPONENTS[name];
 						return (
-							<span key={p} className={styles.row}>
-								<Glyph size={18} /> {p}
+							<span key={name} className={styles.row}>
+								<Glyph size={18} /> {name}
 							</span>
 						);
 					})}
+				</div>
+			</Section>
+
+			<Section title="Priorities (as the installation draws them)">
+				<div className={styles.row}>
+					{(["urgent", "high", "medium", "low", "none"] as const).map((p) => (
+						<span key={p} className={styles.row}>
+							<PriorityIcon priority={p} size={18} /> {p}
+						</span>
+					))}
+				</div>
+			</Section>
+
+			<Section title="Brand mark">
+				<div className={styles.row}>
+					<BrandMark size={20} />
+					<BrandMark size={28} />
 				</div>
 			</Section>
 

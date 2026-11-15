@@ -86,3 +86,8 @@
 		transform: translateY(-2px);
 	}
 }
+.optionIcon {
+	display: inline-flex;
+	margin-right: var(--space-2);
+	vertical-align: middle;
+}

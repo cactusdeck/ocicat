@@ -13,11 +13,8 @@ import { useProjects } from "../../api/projects";
 import { useTaskSearch } from "../../api/search";
 import { useViews } from "../../api/views";
 import { useT } from "../../i18n";
-import { colorVars, Dialog, Spinner } from "../../ui";
-import {
-	PRIORITY_ICON_COMPONENTS,
-	PROJECT_ICON_COMPONENTS,
-} from "../../ui/icons";
+import { colorVars, Dialog, PriorityIcon, Spinner } from "../../ui";
+import { PROJECT_ICON_COMPONENTS } from "../../ui/icons";
 import { ProjectBadge } from "../projects/ProjectBadge";
 import { useShell } from "../shell/ShellContext";
 import { useAccountActions } from "../shell/useAccountActions";
@@ -408,12 +405,11 @@ function TaskRow({
 	project: ProjectDTO | undefined;
 }) {
 	const t = useT();
-	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
 	return (
 		<>
 			<span className={styles.ref}>{task.ref}</span>
 			<span className={styles.priority} aria-hidden="true">
-				<Priority size={14} />
+				<PriorityIcon priority={task.priority} size={14} />
 			</span>
 			<span className={styles.label}>{task.title}</span>
 			{project ? (

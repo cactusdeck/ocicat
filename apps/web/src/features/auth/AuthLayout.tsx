@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { useLocale, useT } from "../../i18n";
-import { Wordmark } from "../../ui";
+import { BrandMark } from "../../ui";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import styles from "./AuthLayout.module.css";
 
-/** The page every signed-out screen shares: calm background, wordmark, one centered card. */
+/** The page every signed-out screen shares: calm background, installation brand, one centered card. */
 export function AuthLayout({
 	title,
 	subtitle,
@@ -25,7 +25,7 @@ export function AuthLayout({
 		<div className={styles.page}>
 			<main className={styles.main}>
 				<div className={styles.brand}>
-					<Wordmark size={24} />
+					<BrandMark size={24} />
 				</div>
 				<div className={styles.card}>
 					<header className={styles.header}>
@@ -36,6 +36,7 @@ export function AuthLayout({
 				</div>
 			</main>
 			<footer className={styles.footer}>
+				<p className={styles.poweredBy}>{t("auth.poweredBy")}</p>
 				<button
 					type="button"
 					className={styles.locale}

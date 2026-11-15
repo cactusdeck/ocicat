@@ -18,6 +18,7 @@ import {
 	Input,
 	MultiPicker,
 	Popover,
+	PriorityIcon,
 	Select,
 } from "../../ui";
 import { StarIcon } from "../../ui/icons";
@@ -109,6 +110,7 @@ export function TaskProperties({
 						options={PRIORITIES.map((p) => ({
 							value: p,
 							label: t(`priority.${p}` satisfies MessageKey),
+							icon: <PriorityIcon priority={p} size={14} />,
 						}))}
 					/>
 				</Field>

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
+import { usePulsoJson } from "../../api/queries";
 import { useT } from "../../i18n";
-import { Tabs } from "../../ui";
+import { Spinner, Tabs } from "../../ui";
 import { CopyLink } from "../common/CopyLink";
 import { Notice } from "../common/Notice";
 import styles from "./Agents.module.css";
@@ -10,9 +11,6 @@ import {
 	claudeCodeCommand,
 	cursorJson,
 	cursorLink,
-	isLocalOrigin,
-	mcpEndpoint,
-	pageOrigin,
 	vscodeJson,
 	vscodeLink,
 	windsurfJson,
@@ -42,8 +40,19 @@ function InstallLink({
 export function ConnectAgent({ token }: { token: string | null }) {
 	const t = useT();
 	const [client, setClient] = useState<Client>("claude");
-	const origin = pageOrigin();
-	const url = mcpEndpoint(origin);
+	const published = usePulsoJson();
+	const url = published.data?.mcp.url;
+	if (!url) {
+		return (
+			<div className={styles.connect}>
+				{published.isError ? (
+					<Notice>{t("agents.url.failed")}</Notice>
+				) : (
+					<Spinner size={20} />
+				)}
+			</div>
+		);
+	}
 	const header = `Authorization: Bearer ${token ?? t("agents.token.placeholder")}`;
 	const tabs: { id: Client; label: string }[] = [
 		{ id: "claude", label: t("agents.client.claude") },
@@ -56,7 +65,9 @@ export function ConnectAgent({ token }: { token: string | null }) {
 	return (
 		<div className={styles.connect}>
 			<CopyLink url={url} label={t("agents.url.label")} />
-			{isLocalOrigin(origin) ? <Notice>{t("agents.url.local")}</Notice> : null}
+			{published.data?.mcp.requiresHttps === false ? (
+				<Notice>{t("agents.url.local")}</Notice>
+			) : null}
 			<Tabs
 				tabs={tabs}
 				value={client}

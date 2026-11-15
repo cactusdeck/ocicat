@@ -1,4 +1,4 @@
-import type { Priority, ProjectIcon } from "@cactusdeck/pulso-shared";
+import type { PriorityIconName, ProjectIcon } from "@cactusdeck/pulso-shared";
 import type { ReactElement, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
@@ -251,13 +251,40 @@ export const PriorityNoneIcon = (p: IconProps) => (
 	</Icon>
 );
 
+export const FlameIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 14c-2.5 0-4-1.6-4-3.6 0-1.9 1.4-3 2.2-4.4.4-.7.5-1.5.4-2.5 2.3 1 3.9 3.1 4 5.2.4-.3.7-.8.8-1.3C12 8.3 12 9.3 12 10.4 12 12.4 10.5 14 8 14z" />
+	</Icon>
+);
+export const ArrowUpIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 13V3M4 7l4-4 4 4" />
+	</Icon>
+);
+export const ArrowDownIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M8 3v10M4 9l4 4 4-4" />
+	</Icon>
+);
+export const CircleIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<circle cx="8" cy="8" r="5" />
+	</Icon>
+);
+
+/** The icon component for each name an installation can give a priority (`PRIORITY_ICON_NAMES`). */
 export const PRIORITY_ICON_COMPONENTS: Record<
-	Priority,
+	PriorityIconName,
 	(p: IconProps) => ReactElement
 > = {
-	urgent: PriorityUrgentIcon,
-	high: PriorityHighIcon,
-	medium: PriorityMediumIcon,
-	low: PriorityLowIcon,
-	none: PriorityNoneIcon,
+	alert: PriorityUrgentIcon,
+	"bars-3": PriorityHighIcon,
+	"bars-2": PriorityMediumIcon,
+	"bars-1": PriorityLowIcon,
+	dash: PriorityNoneIcon,
+	flame: FlameIcon,
+	"arrow-up": ArrowUpIcon,
+	"arrow-down": ArrowDownIcon,
+	flag: FlagIcon,
+	circle: CircleIcon,
 };

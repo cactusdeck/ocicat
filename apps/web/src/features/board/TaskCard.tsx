@@ -2,7 +2,7 @@ import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import type { HTMLAttributes, Ref } from "react";
 import { Link } from "react-router";
 import { useT } from "../../i18n";
-import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
+import { PriorityIcon } from "../../ui/PriorityIcon";
 import { peekClick, usePeekOpener } from "../tasks/PeekProvider";
 import {
 	AgentEditedMark,
@@ -31,7 +31,6 @@ export interface TaskCardProps extends HTMLAttributes<HTMLLIElement> {
  */
 export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 	const t = useT();
-	const Priority = PRIORITY_ICON_COMPONENTS[task.priority];
 	const peek = usePeekOpener();
 	return (
 		<li
@@ -50,7 +49,7 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 						name: t(`priority.${task.priority}`),
 					})}
 				>
-					<Priority size={14} />
+					<PriorityIcon priority={task.priority} size={14} />
 				</span>
 				{move ? <MoveMenu task={task} move={move} /> : null}
 			</div>

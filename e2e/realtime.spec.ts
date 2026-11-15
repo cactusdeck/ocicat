@@ -413,3 +413,49 @@ test("e. when the server restarts the notice appears and goes by itself, and a l
 		rmSync(dataDir, { recursive: true, force: true });
 	}
 });
+
+test("f. an accent Ada gives the space repaints Beto's open page with no reload, and putting it back does too", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const ada = await openApi(playwright, String(testInfo.project.use.baseURL));
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	const tracked = trackFrames(beto.page);
+	const accent = () =>
+		beto.page.evaluate(() =>
+			getComputedStyle(document.documentElement)
+				.getPropertyValue("--accent")
+				.trim(),
+		);
+	try {
+		await ada.post("/auth/login", {
+			email: ADMIN.email,
+			password: PASSWORD,
+		});
+		await beto.page.goto(`/w/${slug}/p/RT/board`);
+		await expect(column(beto.page, 0)).toContainText(rt.refs[0] ?? "");
+		await tracked.live();
+		await expect(beto.page.locator("link[rel=icon]")).toHaveAttribute(
+			"href",
+			"/brand/favicon",
+		);
+		const before = await accent();
+		expect(before).toMatch(/^#[0-9a-f]{6}$/);
+
+		await ada.patch(`/workspaces/${slug}/appearance`, { accent: "#7c3aed" });
+		await expect.poll(accent, { timeout: 5000 }).not.toBe(before);
+		await expect(beto.page.locator("#pulso-workspace-theme")).toHaveCount(1);
+		await expect(
+			beto.page.locator('link[rel=stylesheet][href^="/theme.css?v="]'),
+		).toHaveCount(1);
+		await expectNoSeriousViolations(beto.page);
+
+		// Back to the installation's own: the space stops overriding, with no reload either.
+		await ada.patch(`/workspaces/${slug}/appearance`, { accent: null });
+		await expect.poll(accent, { timeout: 5000 }).toBe(before);
+	} finally {
+		await ada.patch(`/workspaces/${slug}/appearance`, { accent: null });
+		await beto.context.close();
+		await ada.dispose();
+	}
+});

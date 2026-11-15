@@ -80,6 +80,7 @@ const es = {
 	"auth.resetConfirm.title": "Elige una contraseña nueva",
 	"auth.resetConfirm.subtitle": "Después podrás entrar con ella.",
 	"auth.resetConfirm.password": "Contraseña nueva",
+	"auth.poweredBy": "Funciona con Pulso",
 	"auth.resetConfirm.confirm": "Repite la contraseña",
 	"auth.resetConfirm.submit": "Guardar contraseña",
 	"auth.resetConfirm.doneTitle": "Contraseña cambiada",
@@ -979,6 +980,8 @@ const es = {
 	"agents.url.label": "Dirección del MCP",
 	"agents.url.local":
 		"localhost no funciona con claude.ai: ese servicio llega a tu instalación desde internet. Sirve para Claude Code, Cursor y otros clientes en esta misma máquina.",
+	"agents.url.failed":
+		"No pudimos leer la dirección del MCP de esta instalación. Recarga la página.",
 	"agents.clients.label": "Cliente",
 	"agents.client.claude": "claude.ai y Claude Desktop",
 	"agents.client.code": "Claude Code",

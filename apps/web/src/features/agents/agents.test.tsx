@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { makeMember, makeUser } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 import { installRealtime } from "../../testing/server";
-import { isLocalOrigin, mcpEndpoint } from "./connect";
 
 const ana = makeUser();
 const URL_MCP = `${window.location.origin}/mcp`;
@@ -27,14 +26,18 @@ describe("the MCP address", () => {
 		expect(await screen.findByText("Enlace copiado")).toBeInTheDocument();
 	});
 
-	it("builds it from the origin and knows which origins are local", () => {
-		expect(mcpEndpoint("https://pulso.acme.com")).toBe(
-			"https://pulso.acme.com/mcp",
-		);
-		expect(isLocalOrigin("http://localhost:8787")).toBe(true);
-		expect(isLocalOrigin("http://127.0.0.1:8787")).toBe(true);
-		expect(isLocalOrigin("http://[::1]:8787")).toBe(true);
-		expect(isLocalOrigin("https://pulso.acme.com")).toBe(false);
+	it("is the one pulso.json publishes, whatever origin the page is on", async () => {
+		await renderApp(PAGE, {
+			db: {
+				mcp: { url: "https://tablero.example.com/mcp", requiresHttps: true },
+			},
+		});
+		const field = await screen.findByRole("textbox", {
+			name: "Dirección del MCP",
+		});
+		expect(field).toHaveValue("https://tablero.example.com/mcp");
+		expect(window.location.origin).not.toBe("https://tablero.example.com");
+		expect(screen.queryByRole("note")).toBeNull();
 	});
 
 	it("warns that localhost does not work with claude.ai", async () => {

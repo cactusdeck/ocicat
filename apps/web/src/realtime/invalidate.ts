@@ -13,6 +13,7 @@ import { invalidateTaskDetails, taskKeys } from "../api/tasks";
 import { tokenKeys } from "../api/tokens";
 import { agentSessionKeys } from "../api/undo";
 import { viewKeys } from "../api/views";
+import { setThemeLinkVersion } from "../app/workspaceTheme";
 
 /**
  * What the inbox caches: the lists live under `all`; the unread number is outside it on purpose (the
@@ -48,6 +49,8 @@ export const inboxKeys = {
  * |                               | the inbox and its number                                                |
  * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
  * | mcp                           | the person's recent MCP sessions ("Probar conexión")                    |
+ * | theme                         | `pulso.json` and the workspace's theme; the page's `/theme.css` link    |
+ * |                               | moves to `?v=<version>` so the stylesheet is fetched again              |
  * | presence                      | nothing (listeners of `useRealtimeEvents` handle it)                    |
  */
 export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
@@ -125,7 +128,10 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(tokenKeys.connections(event.workspaceId));
 			return;
 		case "theme":
-			// Task 8 wires the repaint; until then the event is received and does nothing.
+			// The installation's colors are a stylesheet: a new `?v=` makes the browser fetch it again.
+			setThemeLinkVersion(event.version);
+			stale(queryKeys.pulsoJson);
+			stale(queryKeys.workspaceTheme(event.workspaceId));
 			return;
 		case "presence":
 			return;

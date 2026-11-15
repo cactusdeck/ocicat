@@ -1,0 +1,4 @@
+/* The palette color the installation chose, or the secondary text color when it chose none. */
+.icon {
+	color: var(--priority-color, var(--text-2));
+}

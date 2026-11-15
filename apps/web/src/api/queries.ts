@@ -9,11 +9,13 @@ import type {
 	MeDTO,
 	MemberDTO,
 	MeUserDTO,
+	PulsoJson,
 	ResetConfirmInput,
 	ResetRequestInput,
 	Role,
 	SetupInput,
 	TeamDTO,
+	ThemeDTO,
 	UpdateProfileInput,
 	UpdateWorkspaceInput,
 	UserDTO,
@@ -29,7 +31,7 @@ import {
 	readLastWorkspace,
 	writeLastWorkspace,
 } from "../storage/lastWorkspace";
-import { ApiError, api } from "./client";
+import { ApiError, api, publicGet } from "./client";
 
 export const queryKeys = {
 	instance: ["instance"] as const,
@@ -38,6 +40,9 @@ export const queryKeys = {
 	teams: (ws: string) => ["workspaces", ws, "teams"] as const,
 	invitations: (ws: string) => ["workspaces", ws, "invitations"] as const,
 	invitation: (token: string) => ["invitation", token] as const,
+	/** `/.well-known/pulso.json`: public and about the installation, so it outlives a change of person. */
+	pulsoJson: ["pulso-json"] as const,
+	workspaceTheme: (ws: string) => ["workspaces", ws, "theme"] as const,
 };
 
 /** Never retry a 4xx (it will not change); retry network/5xx twice. */
@@ -88,6 +93,34 @@ export function useInstance() {
 			checked(
 				await get<InstanceDTO>("/instance", signal),
 				(s) => s.InstanceDTO,
+			),
+	});
+}
+
+/** What the installation publishes without a session: its name, theme, MCP address and sign-in methods. */
+export function usePulsoJson() {
+	return useQuery({
+		queryKey: queryKeys.pulsoJson,
+		queryFn: async ({ signal }) =>
+			checked(
+				await publicGet<PulsoJson>("/.well-known/pulso.json", signal),
+				(s) => s.PulsoJson,
+			),
+	});
+}
+
+/** The theme of one workspace: the installation's, with the space's own accent and logos on top. */
+export function useWorkspaceTheme(workspaceId: string | undefined) {
+	return useQuery({
+		queryKey: queryKeys.workspaceTheme(workspaceId ?? ""),
+		enabled: Boolean(workspaceId),
+		queryFn: async ({ signal }) =>
+			checked(
+				await get<ThemeDTO>(
+					`/workspaces/${encodeURIComponent(workspaceId ?? "")}/theme`,
+					signal,
+				),
+				(s) => s.ThemeDTO,
 			),
 	});
 }
@@ -180,7 +213,9 @@ const PUBLIC = { public: true } as const;
 export function clearUserCaches(qc: QueryClient) {
 	qc.removeQueries({
 		predicate: (q) =>
-			q.queryKey[0] !== "instance" && q.queryKey[0] !== "invitation",
+			q.queryKey[0] !== "instance" &&
+			q.queryKey[0] !== "invitation" &&
+			q.queryKey[0] !== "pulso-json",
 	});
 }
 
@@ -209,6 +244,8 @@ export function useSetup() {
 		onSuccess: async () => {
 			clearUserCaches(qc);
 			await qc.invalidateQueries({ queryKey: queryKeys.instance });
+			// Setup names the installation, which is what the entry screens show.
+			await qc.invalidateQueries({ queryKey: queryKeys.pulsoJson });
 			await loadMe(qc);
 		},
 	});

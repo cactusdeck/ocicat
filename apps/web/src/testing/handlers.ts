@@ -18,6 +18,7 @@ import type {
 	TaskEventDTO,
 	TaskSummaryDTO,
 	TeamDTO,
+	ThemeDTO,
 	UserDTO,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
@@ -40,12 +41,14 @@ import {
 	makeProject,
 	makeStatuses,
 	makeTeam,
+	makeTheme,
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
 import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
 import { searchHandlers } from "./searchHandlers";
 import { type FakeRelation, taskHandlers } from "./taskHandlers";
+import { themeHandlers } from "./themeHandlers";
 import {
 	type FakeMcpSession,
 	type FakeToken,
@@ -59,6 +62,12 @@ const BASE = "/api/v1";
 /** In-memory stand-in for the server. Typed from the shared DTOs, so it cannot drift from them. */
 export interface FakeDb {
 	instance: InstanceDTO;
+	/** The installation's published theme (its `name` always follows `instance.name`). */
+	theme: ThemeDTO;
+	/** Themes of the spaces that have their own accent or logos, by workspace id; the rest inherit `theme`. */
+	workspaceThemes: Record<string, ThemeDTO>;
+	/** What `pulso.json` says about the MCP endpoint. */
+	mcp: { url: string; requiresHttps: boolean };
 	/** Password per user id. */
 	passwords: Record<string, string>;
 	users: UserDTO[];
@@ -151,6 +160,9 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 	const ws = makeWorkspace();
 	return {
 		instance: makeInstance(),
+		theme: makeTheme(),
+		workspaceThemes: {},
+		mcp: { url: `${window.location.origin}/mcp`, requiresHttps: false },
 		passwords: { u1: "correct-horse-1", u2: "correct-horse-2" },
 		users: [ana, beto],
 		session: "u1",
@@ -368,6 +380,7 @@ export function handlersFor(db: FakeDb) {
 		...tokenHandlers(db, taskHelpers),
 		...agentHandlers(db, taskHelpers),
 		...undoHandlers(db, taskHelpers),
+		...themeHandlers(db, { err, me, unauth, roleIn, ws }),
 		...adminHandlers(db, {
 			err,
 			rec,

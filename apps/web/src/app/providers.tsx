@@ -8,6 +8,7 @@ import { type ReactNode, useState } from "react";
 import { ApiError } from "../api/client";
 import { queryKeys, shouldRetry } from "../api/queries";
 import { ToastProvider } from "../ui";
+import { ThemeLinkSync } from "./workspaceTheme";
 
 /**
  * A 401 on anything that needs a session means it ended: refetching `me` makes the route guard
@@ -43,6 +44,7 @@ export function Providers({ children }: { children: ReactNode }) {
 	const [client] = useState(createQueryClient);
 	return (
 		<QueryClientProvider client={client}>
+			<ThemeLinkSync />
 			<ToastProvider>{children}</ToastProvider>
 		</QueryClientProvider>
 	);

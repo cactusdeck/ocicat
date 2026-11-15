@@ -64,6 +64,12 @@ export function parseMessage(raw: unknown): ServerMessage | null {
 					? (m as unknown as ServerMessage)
 					: null;
 			if (!str(e.workspaceId)) return null;
+			if (e.type === "theme")
+				return typeof e.version === "number" &&
+					Number.isInteger(e.version) &&
+					e.version >= 0
+					? (m as unknown as ServerMessage)
+					: null;
 			if (e.type === "notification")
 				return typeof e.unread === "number"
 					? (m as unknown as ServerMessage)

@@ -9,6 +9,7 @@ import {
 } from "react-router";
 import { useWorkspace } from "../../api/admin";
 import { useMe } from "../../api/queries";
+import { usePaintWorkspaceTheme } from "../../app/workspaceTheme";
 import { useT } from "../../i18n";
 import { ConnectionNotice } from "../../realtime/ConnectionNotice";
 import { RealtimeProvider } from "../../realtime/RealtimeProvider";
@@ -16,7 +17,7 @@ import {
 	readLastWorkspace,
 	writeLastWorkspace,
 } from "../../storage/lastWorkspace";
-import { Button, Spinner, Wordmark } from "../../ui";
+import { BrandMark, Button, Spinner } from "../../ui";
 import {
 	BoxIcon,
 	CheckCircleIcon,
@@ -124,6 +125,11 @@ export default function Shell() {
 		return () => document.removeEventListener("keydown", onKey);
 	}, [open]);
 
+	usePaintWorkspaceTheme(
+		found?.workspace.id ??
+			(asInstanceAdmin ? outsiderView.data?.id : undefined),
+	);
+
 	const value = useMemo<ShellValue | null>(
 		() =>
 			me.data
@@ -171,7 +177,7 @@ export default function Shell() {
 							>
 								<MenuIcon size={18} />
 							</Button>
-							<Wordmark size={18} />
+							<BrandMark size={18} workspaceId={value.workspace?.id} />
 						</header>
 						<div
 							className={styles.backdrop}
@@ -180,7 +186,7 @@ export default function Shell() {
 						/>
 						<aside id="sidebar" ref={sidebar} className={styles.sidebar}>
 							<div className={styles.brand}>
-								<Wordmark size={18} />
+								<BrandMark size={18} workspaceId={value.workspace?.id} />
 							</div>
 							<WorkspaceSwitcher />
 							<nav aria-label={t("shell.nav.label")} className={styles.nav}>

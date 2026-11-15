@@ -43,14 +43,8 @@ export const PrioritiesAppearance = z.object({
 });
 export type PrioritiesAppearance = Record<Priority, PriorityAppearance>;
 
-/** What the app shows today. */
-export const DEFAULT_PRIORITY_APPEARANCE: PrioritiesAppearance = {
-	urgent: { color: null, icon: "alert" },
-	high: { color: null, icon: "bars-3" },
-	medium: { color: null, icon: "bars-2" },
-	low: { color: null, icon: "bars-1" },
-	none: { color: null, icon: "dash" },
-};
+// Lives outside this file so the web can read it without loading the schemas (zod) at startup.
+export { DEFAULT_PRIORITY_APPEARANCE } from "../theme/priorities";
 
 /** Monday (default), Sunday, Saturday: `Date#getUTCDay` numbering. */
 export const WEEK_STARTS = [1, 0, 6] as const;

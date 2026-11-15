@@ -11,8 +11,14 @@ import type {
 	TaskEventDTO,
 	TaskSummaryDTO,
 	TeamDTO,
+	ThemeDTO,
 	UserDTO,
 	WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
+import {
+	DEFAULT_ACCENT,
+	DEFAULT_PRIORITY_APPEARANCE,
+	resolveTheme,
 } from "@cactusdeck/pulso-shared";
 
 export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
@@ -82,6 +88,25 @@ export function makeInstance(over: Partial<InstanceDTO> = {}): InstanceDTO {
 		auth: { password: true, google: false, github: false },
 		mail: false,
 		setupTokenRequired: false,
+		...over,
+	};
+}
+
+/** What the server publishes for an accent: the resolved colors and the rest of the appearance. */
+export function makeTheme(over: Partial<ThemeDTO> = {}): ThemeDTO {
+	const accent = over.accent ?? DEFAULT_ACCENT;
+	const { colors, adjusted } = resolveTheme(accent);
+	return {
+		version: 0,
+		workspaceId: null,
+		name: "Acme HQ",
+		accent,
+		colors,
+		adjusted,
+		logo: { light: null, dark: null },
+		favicon: null,
+		priorities: DEFAULT_PRIORITY_APPEARANCE,
+		weekStartsOn: 1,
 		...over,
 	};
 }
