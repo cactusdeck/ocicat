@@ -215,12 +215,13 @@ describe("recordDeliveryResult", () => {
 });
 
 describe("pausing", () => {
-	it("pauseWebhook records the reason once; pauseAllWebhooks pauses every webhook still running", async () => {
+	it("pauseWebhook records the reason once and says whether it changed anything; pauseAllWebhooks pauses every webhook still running", async () => {
 		const w = await world();
-		await pauseWebhook(w.ctx, w.agent.id, "secret");
+		expect(await pauseWebhook(w.ctx, w.agent.id, "secret")).toBe(true);
 		expect((await w.webhook()).pausedReason).toBe("secret");
-		await pauseWebhook(w.ctx, w.agent.id, "failures");
+		expect(await pauseWebhook(w.ctx, w.agent.id, "failures")).toBe(false);
 		expect((await w.webhook()).pausedReason).toBe("secret");
+		expect(await pauseWebhook(w.ctx, "no-such-agent", "secret")).toBe(false);
 		const other = await createAgent(w.ctx, as(w.ana.id), {
 			workspaceId: w.ws.id,
 			name: "Bot 2",

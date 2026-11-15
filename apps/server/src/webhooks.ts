@@ -365,11 +365,12 @@ export function createWebhookRunner(
 		try {
 			secret = await ctx.secrets.decrypt(d.secretEnc);
 		} catch {
-			// Another key (a restored database without `secret.key`): only rotating helps.
-			await pauseWebhook(ctx, d.userId, "secret");
-			log(
-				`Webhook del agente ${d.userId} pausado: el secreto no se puede leer con la clave de esta instalación; rota el secreto`,
-			);
+			// Another key (a restored database without `secret.key`): only rotating
+			// helps. Several deliveries to one webhook fail here; one line is enough.
+			if (await pauseWebhook(ctx, d.userId, "secret"))
+				log(
+					`Webhook del agente ${d.userId} pausado: el secreto no se puede leer con la clave de esta instalación; rota el secreto`,
+				);
 			return;
 		}
 		const now = ctx.now();

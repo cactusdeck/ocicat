@@ -186,14 +186,17 @@ export async function recordDeliveryResult(
 	});
 }
 
-/** Stops deliveries to one agent's webhook; an earlier reason is kept. */
+/**
+ * Stops deliveries to one agent's webhook; an earlier reason is kept. Resolves
+ * `true` only when this call paused it (so the caller logs it once).
+ */
 export async function pauseWebhook(
 	ctx: Ctx,
 	userId: string,
 	reason: WebhookPauseReason,
-): Promise<void> {
-	await runTx(ctx, async (tx) => {
-		await tx
+): Promise<boolean> {
+	return runTx(ctx, async (tx) => {
+		const changed = await tx
 			.update(agentWebhooks)
 			.set({ pausedReason: reason })
 			.where(
@@ -201,7 +204,9 @@ export async function pauseWebhook(
 					eq(agentWebhooks.userId, userId),
 					isNull(agentWebhooks.pausedReason),
 				),
-			);
+			)
+			.returning({ id: agentWebhooks.userId });
+		return changed.length > 0;
 	});
 }
 

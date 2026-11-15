@@ -368,6 +368,19 @@ describe("secrets", () => {
 		);
 	});
 
+	it("an unreadable secret logs one line per webhook, however many deliveries were due", async () => {
+		const target = await listen();
+		const w = await world({ url: target.url });
+		await w.ctx.db.update(agentWebhooks).set({ secretEnc: "garbage" });
+		await w.assign("Uno");
+		await w.assign("Dos");
+		await w.assign("Tres");
+		expect(await w.runner.tick()).toBe(3);
+		await w.runner.tick();
+		expect(target.seen).toHaveLength(0);
+		expect(w.logs.filter((l) => /secreto/i.test(l))).toHaveLength(1);
+	});
+
 	it("the secret never shows up in logs or in what agents are listed", async () => {
 		const target = await listen(() => 500);
 		const w = await world({ url: target.url });
