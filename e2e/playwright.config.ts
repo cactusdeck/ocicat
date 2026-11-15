@@ -9,8 +9,9 @@ const matrix = locales.flatMap((locale) =>
 );
 
 // One isolated server (own port and data dir) per theme/language, so they can run in parallel.
-// Each server serves three Playwright projects, one after the other (`dependencies`): the
-// account journey (it creates the instance), the views spec and the live-updates spec.
+// Each server serves four Playwright projects, one after the other (`dependencies`): the
+// account journey (it creates the instance), the views spec, the live-updates spec and the
+// agents-over-MCP spec.
 const servers = matrix.map(({ locale, theme }, index) => {
 	const port = BASE_PORT + index;
 	const origin = `http://localhost:${port}`;
@@ -48,6 +49,13 @@ const servers = matrix.map(({ locale, theme }, index) => {
 				name: `${name}-realtime`,
 				testMatch: "realtime.spec.ts",
 				dependencies: [`${name}-views`],
+				use,
+				metadata,
+			},
+			{
+				name: `${name}-mcp`,
+				testMatch: "mcp.spec.ts",
+				dependencies: [`${name}-realtime`],
 				use,
 				metadata,
 			},

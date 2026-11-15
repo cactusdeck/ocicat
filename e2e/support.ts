@@ -1,7 +1,11 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
 	type APIRequestContext,
 	type Browser,
@@ -322,4 +326,125 @@ export function ownServer(port: number, dataDir: string): OwnServer {
 			clearTimeout(timer);
 		},
 	};
+}
+
+// ---- A real MCP client and the receivers it needs -----------------------------------------
+// The SDK client connects to `<origin>/mcp` the way an agent does; the receivers are the
+// loopback servers an OAuth redirect and a webhook need.
+
+/** An MCP client of the SDK, connected over HTTP with a Bearer token. */
+export async function connectMcp(
+	origin: string,
+	token: string,
+	name = "cliente de prueba",
+) {
+	const client = new Client({ name, version: "1.0.0" });
+	const transport = new StreamableHTTPClientTransport(
+		new URL(`${origin}/mcp`),
+		{
+			requestInit: { headers: { authorization: `Bearer ${token}` } },
+		},
+	);
+	await client.connect(transport);
+	return client;
+}
+
+/** What a tool answered: its JSON block parsed, or the error text of an `isError` result. */
+export async function callTool(
+	client: Client,
+	name: string,
+	args: Record<string, unknown> = {},
+): Promise<{ ok: boolean; text: string; json: Record<string, unknown> }> {
+	const result = (await client.callTool({ name, arguments: args })) as {
+		isError?: boolean;
+		content: { type: string; text?: string }[];
+	};
+	const text = result.content.map((c) => c.text ?? "").join("\n");
+	let json: Record<string, unknown> = {};
+	if (!result.isError) {
+		try {
+			json = JSON.parse(text);
+		} catch {}
+	}
+	return { ok: !result.isError, text, json };
+}
+
+export interface Receiver {
+	url: string;
+	/** Resolves with the first request that satisfies `match`, or rejects after `timeoutMs`. */
+	next(
+		match: (request: ReceivedRequest) => boolean,
+		timeoutMs?: number,
+	): Promise<ReceivedRequest>;
+	close(): Promise<void>;
+}
+export interface ReceivedRequest {
+	method: string;
+	url: string;
+	headers: Record<string, string | string[] | undefined>;
+	body: string;
+}
+
+/** A loopback HTTP server that answers 200 and keeps every request it gets. */
+export async function startReceiver(): Promise<Receiver> {
+	const seen: ReceivedRequest[] = [];
+	const waiting = new Set<() => void>();
+	const server = createHttpServer((req, res) => {
+		const chunks: Buffer[] = [];
+		req.on("data", (c: Buffer) => chunks.push(c));
+		req.on("end", () => {
+			seen.push({
+				method: req.method ?? "",
+				url: req.url ?? "",
+				headers: req.headers,
+				body: Buffer.concat(chunks).toString("utf8"),
+			});
+			res.writeHead(200, { "content-type": "text/plain" });
+			res.end("ok");
+			for (const wake of [...waiting]) wake();
+		});
+	});
+	await new Promise<void>((resolve) =>
+		server.listen(0, "127.0.0.1", () => resolve()),
+	);
+	const { port } = server.address() as { port: number };
+	return {
+		url: `http://127.0.0.1:${port}`,
+		next(match, timeoutMs = 60_000) {
+			return new Promise((resolve, reject) => {
+				const check = () => {
+					const found = seen.find(match);
+					if (!found) return false;
+					waiting.delete(check);
+					clearTimeout(timer);
+					resolve(found);
+					return true;
+				};
+				const timer = setTimeout(() => {
+					waiting.delete(check);
+					reject(new Error("no matching request reached the receiver"));
+				}, timeoutMs);
+				if (!check()) waiting.add(check);
+			});
+		},
+		close: () =>
+			new Promise<void>((resolve) => {
+				server.closeAllConnections();
+				server.close(() => resolve());
+			}),
+	};
+}
+
+/** True when `header` (`t=<s>,v1=<hex>`) is the HMAC-SHA256 of `<t>.<body>` under `secret`. */
+export function signatureMatches(
+	secret: string,
+	header: string,
+	body: string,
+): boolean {
+	const t = /(?:^|,)t=(\d+)/.exec(header)?.[1];
+	const v1 = /(?:^|,)v1=([0-9a-f]+)/.exec(header)?.[1];
+	if (!t || !v1) return false;
+	return (
+		createHmac("sha256", secret).update(`${t}.${body}`).digest("hex") === v1
+	);
 }
