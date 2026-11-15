@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeTask } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 
@@ -64,7 +64,16 @@ describe("'Tomada por' in the task", () => {
 			minute: "2-digit",
 		}).format(new Date(ms));
 
+	// Only `Date` is faked, so timers, msw and the page keep running for real.
+	const at = (hour: number, minute: number) =>
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: new Date(2026, 10, 10, hour, minute, 0),
+		});
+	afterEach(() => vi.useRealTimers());
+
 	it("says who holds the task and until when, in the viewer's language", async () => {
+		at(12, 0);
 		const until = Date.now() + 30 * 60_000;
 		await renderApp("/w/acme/t/PUL-1", {
 			db: {
@@ -78,6 +87,25 @@ describe("'Tomada por' in the task", () => {
 			`Tomada por Agente de pruebas hasta las ${clock(until)}`,
 		);
 		await expectNoA11yViolations();
+	});
+
+	it("names the day when a short claim crosses midnight", async () => {
+		at(23, 50);
+		const until = Date.now() + 30 * 60_000;
+		await renderApp("/w/acme/t/PUL-1", {
+			db: {
+				tasks: [
+					makeTask({ number: 1, title: "Reservada", claim: claim(until) }),
+				],
+			},
+		});
+		const day = new Intl.DateTimeFormat("es", {
+			day: "numeric",
+			month: "short",
+		}).format(new Date(until));
+		expect(await screen.findByRole("note")).toHaveTextContent(
+			new RegExp(`hasta el ${day.replace(".", "\\.")}.*${clock(until)}`),
+		);
 	});
 
 	it("does not show a claim that already ran out", async () => {
