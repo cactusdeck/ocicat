@@ -36,17 +36,29 @@ async function readLockId(path: string): Promise<string | undefined> {
 	}
 }
 
-/** Moves an expired lock aside atomically; gives it back if it turns out to be a live one. */
-async function breakStale(path: string): Promise<void> {
-	const seen = await readLockId(path);
+/** What the waiter saw of the lock it judged expired. */
+export type SeenLock = { id: string | undefined; mtimeMs: number };
+
+/**
+ * Breaks a lock judged expired, but only that very lock. It is moved aside under a unique name
+ * and the moved file is compared (id and mtime) with what was seen: if it is the same, it is
+ * deleted and the caller goes on to create its own lock with `wx` (never by taking over). If it
+ * is not the same, it is somebody's live lock: it is linked back, and if a new lock already
+ * exists both stay and only our renamed copy is removed.
+ */
+export async function breakStale(path: string, seen: SeenLock): Promise<void> {
 	const aside = `${path}.${randomBytes(6).toString("hex")}.stale`;
 	try {
 		await rename(path, aside);
 	} catch {
 		return; // Someone else already took it.
 	}
-	if ((await readLockId(aside)) !== seen)
-		await link(aside, path).catch(() => {}); // A live lock was moved: restore it.
+	const moved = await stat(aside).catch(() => undefined);
+	const same =
+		moved !== undefined &&
+		moved.mtimeMs === seen.mtimeMs &&
+		(await readLockId(aside)) === seen.id;
+	if (!same) await link(aside, path).catch(() => {});
 	await unlink(aside).catch(() => {});
 }
 
@@ -133,7 +145,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 	private refreshedThisRun = false;
 	/** Why an exclusive refresh could not happen (lock), for the exit message. */
 	lockProblem: string | undefined;
-	private release: (() => Promise<void>) | undefined;
+	private readonly held = new Set<() => Promise<void>>();
 	private readonly inflight = new AbortController();
 	private readonly stateValue = randomBytes(16).toString("hex");
 
@@ -212,7 +224,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 			this.lockProblem = err instanceof Error ? err.message : String(err);
 			throw err;
 		}
-		this.release = release;
+		this.held.add(release);
 		try {
 			const stored = (await this.load()).tokens;
 			if (stored?.refresh_token && stored.refresh_token !== offered)
@@ -233,7 +245,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 			}
 			return res;
 		} finally {
-			this.release = undefined;
+			this.held.delete(release);
 			await release();
 		}
 	}
@@ -258,11 +270,15 @@ export class FileOAuthProvider implements OAuthClientProvider {
 			} catch (err) {
 				if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
 			}
-			const age = await stat(path).then(
-				(st) => Date.now() - st.mtimeMs,
-				() => 0,
+			const seen = await stat(path).then(
+				(st) => st.mtimeMs,
+				() => undefined,
 			);
-			if (age > this.timing.staleMs) await breakStale(path);
+			if (seen !== undefined && Date.now() - seen > this.timing.staleMs)
+				await breakStale(path, {
+					id: await readLockId(path),
+					mtimeMs: seen,
+				});
 			else if (Date.now() > deadline)
 				throw new SignInError(
 					"another pulso-mcp process holds the refresh lock and did not finish in time",
@@ -375,7 +391,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 	/** Stops listening, aborts a refresh in flight and frees the lock if we hold it. */
 	async close(): Promise<void> {
 		this.inflight.abort();
-		await this.release?.();
+		await Promise.all([...this.held].map((release) => release()));
 		this.server?.close();
 		this.server?.closeAllConnections();
 	}

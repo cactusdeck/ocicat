@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { canOpenBrowser, FileOAuthProvider } from "./oauth";
+import { breakStale, canOpenBrowser, FileOAuthProvider } from "./oauth";
 import { readStore } from "./store";
 
 const dirs: string[] = [];
@@ -365,5 +365,82 @@ describe("rejected / forget (round 2)", () => {
 		await withTokens(file, "r0");
 		await p.forget();
 		expect((await readStore(file)).tokens).toBeUndefined();
+	});
+});
+
+describe("breaking a stale lock (round 3)", () => {
+	it("never deletes a live lock whose id it did not see as stale", async () => {
+		const { readFileSync, writeFileSync, utimesSync, readdirSync } =
+			await import("node:fs");
+		const file = mkFile();
+		const path = `${file}.lock`;
+		writeFileSync(path, JSON.stringify({ id: "live", pid: 1, at: Date.now() }));
+		// The caller judged lock "S" (old) stale, but "live" replaced it in the meantime.
+		await breakStale(path, { id: "S", mtimeMs: Date.now() - 120_000 });
+		expect(JSON.parse(readFileSync(path, "utf8")).id).toBe("live");
+		expect(
+			readdirSync(join(file, "..")).filter((f) => f.endsWith(".stale")),
+		).toEqual([]);
+		// Same id but a different mtime is not the lock that was judged either.
+		const old = new Date(Date.now() - 120_000);
+		utimesSync(path, old, old);
+		const st = (await import("node:fs")).statSync(path);
+		await breakStale(path, { id: "live", mtimeMs: st.mtimeMs - 5_000 });
+		expect(JSON.parse(readFileSync(path, "utf8")).id).toBe("live");
+		// The very lock that was judged goes away.
+		await breakStale(path, { id: "live", mtimeMs: st.mtimeMs });
+		expect((await import("node:fs")).existsSync(path)).toBe(false);
+	});
+
+	it("two waiters on one stale lock never refresh at the same time", async () => {
+		const { writeFileSync, utimesSync } = await import("node:fs");
+		for (let round = 0; round < 5; round++) {
+			const file = mkFile();
+			await withTokens(file, "r0");
+			writeFileSync(
+				`${file}.lock`,
+				JSON.stringify({ id: "dead", pid: 1, at: 0 }),
+			);
+			const old = new Date(Date.now() - 60_000);
+			utimesSync(`${file}.lock`, old, old);
+			let active = 0;
+			let max = 0;
+			const failing = async () => {
+				active++;
+				max = Math.max(max, active);
+				await new Promise((r) => setTimeout(r, 60));
+				active--;
+				return new Response("{}", { status: 500 });
+			};
+			const t = { waitMs: 3_000, staleMs: 1_000, refreshMs: 500 };
+			const a = new FileOAuthProvider(file, () => {}, {}, "darwin", t);
+			const b = new FileOAuthProvider(file, () => {}, {}, "darwin", t);
+			await Promise.all([post(a, failing, "r0"), post(b, failing, "r0")]);
+			expect(max).toBe(1);
+		}
+	});
+
+	it("two concurrent refreshes in one process are both released by close()", async () => {
+		const { existsSync } = await import("node:fs");
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const t = { waitMs: 3_000, staleMs: 10_000, refreshMs: 5_000 };
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", t);
+		const hang = (_u: string | URL, init?: RequestInit) =>
+			new Promise<Response>((_r, rej) => {
+				const stop = () => rej(new Error("aborted"));
+				if (init?.signal?.aborted) stop();
+				init?.signal?.addEventListener("abort", stop);
+			});
+		const one = post(p, hang, "r0").catch((e) => e);
+		await new Promise((r) => setTimeout(r, 50));
+		// A second refresh queues on the lock; after the first ends it takes it and hangs too.
+		const two = post(p, hang, "r0").catch((e) => e);
+		await new Promise((r) => setTimeout(r, 50));
+		await p.close();
+		expect(existsSync(`${file}.lock`)).toBe(false);
+		expect(await one).toBeInstanceOf(Error);
+		expect(await two).toBeInstanceOf(Error);
+		expect(existsSync(`${file}.lock`)).toBe(false);
 	});
 });
