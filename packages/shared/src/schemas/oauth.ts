@@ -3,10 +3,6 @@ import { z } from "zod";
 export const REDIRECT_URIS_MAX = 5;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
 
-/**
- * https anywhere, or http on a loopback host with any port (native clients).
- * No fragments, no credentials, no wildcards.
- */
 /** Space, C0 controls (0x00-0x20) and DEL. */
 function hasControlOrSpace(s: string): boolean {
 	for (let i = 0; i < s.length; i++) {
@@ -16,6 +12,10 @@ function hasControlOrSpace(s: string): boolean {
 	return false;
 }
 
+/**
+ * https anywhere, or http on a loopback host with any port (native clients).
+ * No fragments, no credentials, no wildcards.
+ */
 export function isValidRedirectUri(s: string): boolean {
 	// Control characters, spaces, `#` and `*` are never valid.
 	if (hasControlOrSpace(s) || /[*#]/.test(s)) return false;
