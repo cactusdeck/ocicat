@@ -2,10 +2,12 @@ import { existsSync } from "node:fs";
 import type { Ctx } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
+import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
 import { bearerGuard } from "./bearer";
 import { errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
+import { mcpRoutes } from "./mcpRoute";
 import { originCheck } from "./origin";
 import { adminRoutes } from "./routes/admin";
 import { agentRoutes } from "./routes/agents";
@@ -43,6 +45,8 @@ export type AppDeps = {
 	providers?: Providers;
 	/** The token `POST /setup` must carry; null or absent when none is required. */
 	setupToken?: string | null;
+	/** The MCP endpoint's sessions; built without timers when omitted (`main.ts` starts and stops its own). */
+	mcp?: Mcp;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */
@@ -50,6 +54,7 @@ export type RouteDeps = AppDeps & {
 	limits: Limits;
 	providers: Providers;
 	setupGate: SetupGate;
+	mcp: Mcp;
 };
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
@@ -59,6 +64,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		limits: deps.limits ?? createLimits(deps.now),
 		providers: createProviders(deps.config, deps.providers),
 		setupGate: createSetupGate(deps.setupToken ?? null),
+		mcp: deps.mcp ?? createMcp({ ctx: deps.ctx }),
 	};
 
 	app.use("*", async (c, next) => {
@@ -108,6 +114,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	// Outside /api: no session middleware and no Origin check (see each module).
 	app.route("/", wellKnownRoutes(routeDeps));
 	app.route("/", oauth2Routes(routeDeps));
+	app.route("/", mcpRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));

@@ -192,9 +192,12 @@ describe("static files", () => {
 
 	it("does not fall back for API, MCP, well-known or missing assets", async () => {
 		const { app } = await makeApp({ webDir: webDir() });
+		// /mcp is a real endpoint: without a token it answers 401 JSON, never index.html.
+		const mcp = await app.request("/mcp");
+		expect(mcp.status).toBe(401);
+		expect(mcp.headers.get("content-type")).toContain("application/json");
 		for (const path of [
 			"/api/v1/nope",
-			"/mcp",
 			"/.well-known/nope",
 			"/oauth/token",
 			"/oauth/register",

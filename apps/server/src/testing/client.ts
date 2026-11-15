@@ -6,6 +6,7 @@ import type { Config } from "../config";
 import { createApp } from "../http/app";
 import { createLimits, type Limits } from "../http/limits";
 import type { AppEnv } from "../http/session";
+import { createMcp, type Mcp } from "../mcp/server";
 import type { Providers } from "../oauth/providers";
 import { testConfig } from "../testing";
 
@@ -141,6 +142,8 @@ export type TestApp = {
 	config: Config;
 	/** Mutable clock that drives the rate limiters. */
 	clock: { now: number };
+	/** The MCP endpoint's sessions (no timers: tests call `sweep()` themselves). */
+	mcp: Mcp;
 	/** The app's rate limiters (to observe or wrap in tests). */
 	limits: Limits;
 	client(options?: ClientOptions): TestClient;
@@ -175,7 +178,8 @@ export async function makeTestApp(
 	const config = testConfig(configOverrides);
 	const clock = { now: 1_000_000 };
 	const limits = createLimits(() => clock.now);
-	const app = createApp({ ctx, config, limits, ...appOverrides });
+	const mcp = createMcp({ ctx });
+	const app = createApp({ ctx, config, limits, mcp, ...appOverrides });
 	const client = (options?: ClientOptions) =>
 		createClient(app, config.publicUrl, options);
 	return {
@@ -183,6 +187,7 @@ export async function makeTestApp(
 		ctx,
 		config,
 		clock,
+		mcp,
 		limits,
 		client,
 		async addMember({ workspace, inviterId, email, name, role, ip }) {

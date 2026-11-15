@@ -9,6 +9,7 @@ import { createApp } from "./http/app";
 import { setupTokenFor } from "./http/setupToken";
 import { startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
+import { createMcp } from "./mcp/server";
 import { attachRealtime } from "./realtime/socket";
 
 function fail(message: string): never {
@@ -40,7 +41,8 @@ async function main(): Promise<void> {
 	// A fresh public instance can be claimed by whoever reaches /setup first:
 	// the person with console access gets a link that carries the secret.
 	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
-	const app = createApp({ ctx, config, setupToken });
+	const mcp = createMcp({ ctx });
+	const app = createApp({ ctx, config, setupToken, mcp });
 
 	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 		console.log(
@@ -56,6 +58,7 @@ async function main(): Promise<void> {
 	const realtime = attachRealtime({ server, ctx, config });
 	// Housekeeping: first sweep after a minute, then every 6 hours.
 	const jobs = startJobs({ ctx });
+	mcp.start();
 
 	server.on("error", (err: unknown) => {
 		const message = listenErrorMessage(err, config.port);
@@ -77,11 +80,13 @@ async function main(): Promise<void> {
 		setTimeout(() => process.exit(1), 10_000).unref();
 		// Order matters: the background jobs stop first (and a sweep in progress
 		// finishes), then the live sockets get `bye shutdown` and close, then the
-		// server, then the database. Upgraded sockets are not idle keep-alives:
-		// server.close() would wait for them forever.
+		// MCP sessions (their open streams would hold server.close() just like
+		// the sockets), then the server, then the database. Upgraded sockets are
+		// not idle keep-alives: server.close() would wait for them forever.
 		jobs
 			.stop()
 			.finally(() => realtime.stop())
+			.finally(() => mcp.stop())
 			.catch((err: unknown) => console.error(err))
 			.finally(() => {
 				server.close(() => {

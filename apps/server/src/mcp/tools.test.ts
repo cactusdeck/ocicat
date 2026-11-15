@@ -1,0 +1,653 @@
+import {
+	addRelation,
+	createComment,
+	createLabel,
+	createProject,
+	createTasks,
+	listActivity,
+	listStatuses,
+	setAgentInstructions,
+	updateProfile,
+	updateWorkspace,
+} from "@cactusdeck/pulso-core";
+import { describe, expect, it } from "vitest";
+import { mintToken } from "../testing/bearer";
+import { bootMcp, call } from "../testing/mcp";
+
+const WRITE_TOOLS = [
+	"create_issue",
+	"update_issue",
+	"bulk_update",
+	"add_comment",
+	"link_issues",
+	"claim_issue",
+	"release_issue",
+	"undo",
+];
+const READ_TOOLS = [
+	"search_issues",
+	"get_issue",
+	"list_projects",
+	"my_queue",
+	"get_context",
+];
+
+async function boot() {
+	const r = await bootMcp();
+	const tok = await mintToken(r.ana, r.ws.id);
+	const c = await r.connect(tok.token, { name: "Claude Desktop" });
+	const statuses = await listStatuses(r.t.ctx, r.admin, r.open.id);
+	await createLabel(r.t.ctx, r.admin, r.ws.id, { name: "bug", color: "red" });
+	await createLabel(r.t.ctx, r.admin, r.ws.id, { name: "ui", color: "blue" });
+	return { r, tok, c, statuses };
+}
+
+type Item = Record<string, unknown>;
+const items = (d: Record<string, unknown>, key = "items") => d[key] as Item[];
+
+describe("tools/list", () => {
+	it("offers the closed list, without delete_issue by default", async () => {
+		const { c } = await boot();
+		const { tools } = await c.listTools();
+		expect(tools.map((t) => t.name).sort()).toEqual(
+			[...READ_TOOLS, ...WRITE_TOOLS].sort(),
+		);
+	});
+
+	it("describes each tool briefly, in English, with an example reference and a strict object schema", async () => {
+		const { c } = await boot();
+		const { tools } = await c.listTools();
+		for (const t of tools) {
+			expect(t.description?.length ?? 0, t.name).toBeGreaterThan(20);
+			expect(t.description?.length ?? 0, t.name).toBeLessThanOrEqual(400);
+			expect(t.description, t.name).toMatch(/e\.g\./);
+			expect(t.description, t.name).not.toMatch(/[áéíóúñ¿¡]/i);
+			expect(t.inputSchema.type, t.name).toBe("object");
+			expect(
+				(t.inputSchema as { additionalProperties?: boolean })
+					.additionalProperties,
+				t.name,
+			).toBe(false);
+		}
+	});
+
+	it("announces delete_issue only while the workspace allows it, also in a session already open", async () => {
+		const { r, c } = await boot();
+		const names = async () => (await c.listTools()).tools.map((t) => t.name);
+		expect(await names()).not.toContain("delete_issue");
+		await updateWorkspace(r.t.ctx, r.admin, r.ws.id, { mcpAllowDelete: true });
+		expect(await names()).toContain("delete_issue");
+		const made = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Borrable" }],
+		});
+		const ref = items(made.data, "created")[0]?.ref as string;
+		const del = await call(c, "delete_issue", { issue: ref });
+		expect(del.isError).toBe(false);
+		expect(del.data.deleted).toBe(ref);
+		expect((await call(c, "get_issue", { issue: ref })).isError).toBe(true);
+		await updateWorkspace(r.t.ctx, r.admin, r.ws.id, { mcpAllowDelete: false });
+		expect(await names()).not.toContain("delete_issue");
+		expect((await call(c, "delete_issue", { issue: ref })).isError).toBe(true);
+	});
+});
+
+describe("create_issue and get_issue", () => {
+	it("creates three tasks from human references in one call", async () => {
+		const { c, statuses } = await boot();
+		const second = statuses[1]?.name as string;
+		const res = await call(c, "create_issue", {
+			issues: [
+				{
+					project: "OPN",
+					title: "Uno",
+					priority: "high",
+					assignees: ["me"],
+					labels: ["bug"],
+					dueDate: "2026-03-31",
+				},
+				{ project: "Abierto", title: "Dos", status: second },
+				{ project: "opn", title: "Tres", description: "Detalle" },
+			],
+		});
+		expect(res.isError, res.text).toBe(false);
+		const created = items(res.data, "created");
+		expect(created.map((t) => t.ref)).toEqual(["OPN-1", "OPN-2", "OPN-3"]);
+		expect(created[0]).toMatchObject({ title: "Uno", priority: "high" });
+		const one = await call(c, "get_issue", { issue: "opn-1" });
+		expect(one.data).toMatchObject({
+			ref: "OPN-1",
+			title: "Uno",
+			priority: "high",
+			assignees: ["Ana"],
+			labels: ["bug"],
+			due: "2026-03-31",
+		});
+		const two = await call(c, "get_issue", { issue: "OPN-2" });
+		expect(two.data.status).toBe(second);
+	});
+
+	it("a bad item rejects the whole call and names its position", async () => {
+		const { c, r } = await boot();
+		const res = await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "Bien" },
+				{ project: "OPN", title: "Mal", status: "No existe" },
+			],
+		});
+		expect(res.isError).toBe(true);
+		expect(res.text).toContain("status");
+		const after = await call(c, "search_issues", { project: "OPN" });
+		expect(after.data.total).toBe(0);
+		expect(r.t.mcp.size()).toBe(1);
+	});
+
+	it("checks real calendar dates (core), not just the pattern", async () => {
+		const { c } = await boot();
+		const res = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Fecha", dueDate: "2026-02-30" }],
+		});
+		expect(res.isError).toBe(true);
+		expect(res.text.toLowerCase()).toMatch(/due|fecha|date/);
+	});
+
+	it("an invalid status answers with the list of valid statuses, in the owner's language", async () => {
+		const { c, r, statuses } = await boot();
+		await call(c, "create_issue", { issues: [{ project: "OPN", title: "T" }] });
+		const bad = await call(c, "update_issue", {
+			issue: "OPN-1",
+			status: "Nope",
+		});
+		expect(bad.isError).toBe(true);
+		for (const s of statuses) expect(bad.text).toContain(s.name);
+		expect(bad.text).toContain("Valores válidos");
+		await updateProfile(r.t.ctx, r.admin, { locale: "en" });
+		const en = await call(c, "update_issue", {
+			issue: "OPN-1",
+			status: "Nope",
+		});
+		expect(en.text).toContain("Valid values");
+		expect(en.text).not.toContain("Valores");
+	});
+
+	it("an unknown assignee lists the people who can be assigned, with masked emails", async () => {
+		const { c } = await boot();
+		const res = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "T", assignees: ["Zoe"] }],
+		});
+		expect(res.isError).toBe(true);
+		expect(res.text).toContain("assignees");
+		expect(res.text).toContain("Ana");
+		expect(res.text).not.toContain("ana@example.com");
+	});
+
+	it("trims long descriptions to 2000 characters with a notice; detail full returns more and the last 10 comments", async () => {
+		const { c, r } = await boot();
+		const long = "x".repeat(5000);
+		const made = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Larga", description: long }],
+		});
+		expect(made.isError, made.text).toBe(false);
+		const sum = await call(c, "get_issue", { issue: "OPN-1" });
+		const d = sum.data.description as string;
+		expect(d.startsWith("x".repeat(2000))).toBe(true);
+		expect(d).not.toContain("x".repeat(2001));
+		expect(d).toContain("5000");
+		expect(d).toContain("detail");
+		expect(sum.data.comments).toBeUndefined();
+		const task = await r.ana.get<{ id: string }>(
+			`/workspaces/${r.ws.id}/tasks/OPN-1`,
+		);
+		for (let i = 1; i <= 12; i++)
+			await createComment(r.t.ctx, r.admin, task.body.id, { body: `c${i}` });
+		const full = await call(c, "get_issue", { issue: "OPN-1", detail: "full" });
+		expect((full.data.description as string).length).toBe(5000);
+		const comments = items(full.data, "comments");
+		expect(comments).toHaveLength(10);
+		expect(comments[0]?.body).toBe("c3");
+		expect(comments[9]?.body).toBe("c12");
+		expect(comments[0]?.author).toBe("Ana");
+		expect(typeof full.data.id).toBe("string");
+	});
+
+	it("an unknown task reference is an error that names the field", async () => {
+		const { c } = await boot();
+		const res = await call(c, "get_issue", { issue: "OPN-99" });
+		expect(res.isError).toBe(true);
+		expect(res.text).toContain("OPN-99");
+	});
+});
+
+describe("search_issues and my_queue", () => {
+	async function seed() {
+		const b = await boot();
+		const { c, statuses } = b;
+		await call(c, "create_issue", {
+			issues: [
+				{
+					project: "OPN",
+					title: "Login roto",
+					priority: "urgent",
+					labels: ["bug"],
+					assignees: ["me"],
+					dueDate: "2026-01-10",
+				},
+				{
+					project: "OPN",
+					title: "Mejorar login",
+					priority: "low",
+					labels: ["ui"],
+					dueDate: "2026-06-01",
+				},
+				{
+					project: "OPN",
+					title: "Exportar CSV",
+					priority: "high",
+					assignees: ["me"],
+					status: statuses[1]?.name,
+				},
+			],
+		});
+		return b;
+	}
+
+	it("filters by text, status, assignee, labels, priority and due date", async () => {
+		const { c, statuses } = await seed();
+		const refs = async (args: Record<string, unknown>) =>
+			items((await call(c, "search_issues", args)).data).map((t) => t.ref);
+		expect(await refs({ query: "login" })).toEqual(
+			expect.arrayContaining(["OPN-1", "OPN-2"]),
+		);
+		expect(await refs({ query: "OPN-3" })).toEqual(["OPN-3"]);
+		expect(await refs({ project: "OPN", status: statuses[1]?.name })).toEqual([
+			"OPN-3",
+		]);
+		expect(await refs({ status: "unstarted" })).toEqual(
+			expect.arrayContaining(["OPN-1", "OPN-2"]),
+		);
+		expect(await refs({ assignee: "me" })).toEqual(
+			expect.arrayContaining(["OPN-1", "OPN-3"]),
+		);
+		expect(await refs({ assignee: "me" })).not.toContain("OPN-2");
+		expect(await refs({ labels: ["ui"] })).toEqual(["OPN-2"]);
+		expect(await refs({ priority: "urgent" })).toEqual(["OPN-1"]);
+		expect(await refs({ dueBefore: "2026-03-01" })).toEqual(["OPN-1"]);
+	});
+
+	it("a status name needs its project; the error says so", async () => {
+		const { c, statuses } = await seed();
+		const res = await call(c, "search_issues", { status: statuses[1]?.name });
+		expect(res.isError).toBe(true);
+		expect(res.text).toContain("project");
+	});
+
+	it("pages with a cursor, 2 at a time, and reports the total", async () => {
+		const { c } = await seed();
+		const first = await call(c, "search_issues", { project: "OPN", limit: 2 });
+		expect(items(first.data)).toHaveLength(2);
+		expect(first.data.total).toBe(3);
+		expect(typeof first.data.nextCursor).toBe("string");
+		const second = await call(c, "search_issues", {
+			project: "OPN",
+			limit: 2,
+			cursor: first.data.nextCursor,
+		});
+		expect(items(second.data)).toHaveLength(1);
+		expect(second.data.nextCursor).toBeUndefined();
+		const seen = [...items(first.data), ...items(second.data)].map(
+			(t) => t.ref,
+		);
+		expect(new Set(seen).size).toBe(3);
+	});
+
+	it("compact items omit empty fields; detail full adds ids, dates and counts", async () => {
+		const { c } = await seed();
+		const compact =
+			items((await call(c, "search_issues", { query: "csv" })).data)[0] ?? {};
+		expect(compact).toMatchObject({
+			ref: "OPN-3",
+			title: "Exportar CSV",
+			priority: "high",
+		});
+		expect(compact.labels).toBeUndefined();
+		expect(compact.id).toBeUndefined();
+		const full =
+			items(
+				(await call(c, "search_issues", { query: "csv", detail: "full" })).data,
+			)[0] ?? {};
+		expect(typeof full.id).toBe("string");
+		expect(typeof full.updatedAt).toBe("string");
+	});
+
+	it("my_queue lists what is assigned to the token's person, urgent first, not done", async () => {
+		const { c, statuses } = await seed();
+		const q = await call(c, "my_queue", {});
+		expect(items(q.data).map((t) => t.ref)).toEqual(["OPN-1", "OPN-3"]);
+		await call(c, "update_issue", {
+			issue: "OPN-1",
+			status: statuses.find((s) => s.category === "done")?.name,
+		});
+		expect(
+			items((await call(c, "my_queue", {})).data).map((t) => t.ref),
+		).toEqual(["OPN-3"]);
+		const paged = await call(c, "my_queue", { limit: 1, project: "OPN" });
+		expect(items(paged.data)).toHaveLength(1);
+	});
+});
+
+describe("update_issue, bulk_update, comments and links", () => {
+	it("updates with human references and reports the result compactly", async () => {
+		const { c, statuses } = await boot();
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Base" }],
+		});
+		const res = await call(c, "update_issue", {
+			issue: "OPN-1",
+			title: "Nuevo",
+			status: statuses[1]?.name,
+			addAssignees: ["me"],
+			addLabels: ["bug", "ui"],
+			removeLabels: ["ui"],
+			dueDate: "2026-04-01",
+			estimate: 3,
+		});
+		expect(res.isError, res.text).toBe(false);
+		expect(res.data).toMatchObject({
+			ref: "OPN-1",
+			title: "Nuevo",
+			status: statuses[1]?.name,
+			assignees: ["Ana"],
+			labels: ["bug"],
+			due: "2026-04-01",
+			estimate: 3,
+		});
+	});
+
+	it("update_issue with nothing to change says so", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Base" }],
+		});
+		const res = await call(c, "update_issue", { issue: "OPN-1" });
+		expect(res.isError).toBe(true);
+	});
+
+	it("bulk_update changes 100 tasks at once; 101 is an error", async () => {
+		const { c, r, statuses } = await boot();
+		const target = statuses.find((s) => s.category === "done")?.name;
+		for (let i = 0; i < 5; i++)
+			await createTasks(
+				r.t.ctx,
+				r.admin,
+				Array.from({ length: 20 }, (_, k) => ({
+					projectId: r.open.id,
+					title: `T${i}-${k}`,
+				})),
+			);
+		const refs = Array.from({ length: 100 }, (_, i) => `OPN-${i + 1}`);
+		const ok = await call(c, "bulk_update", {
+			issues: refs,
+			changes: { status: target, priority: "low" },
+		});
+		expect(ok.isError, ok.text).toBe(false);
+		expect(ok.data.updated).toBe(100);
+		expect((await call(c, "get_issue", { issue: "OPN-100" })).data.status).toBe(
+			target,
+		);
+		const tooMany = await call(c, "bulk_update", {
+			issues: [...refs, "OPN-101"],
+			changes: { priority: "high" },
+		});
+		expect(tooMany.isError).toBe(true);
+		expect(tooMany.text).toContain("100");
+	});
+
+	it("a bulk change that fails on one task changes none and names the task", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", { issues: [{ project: "OPN", title: "A" }] });
+		const res = await call(c, "bulk_update", {
+			issues: ["OPN-1", "OPN-77"],
+			changes: { priority: "high" },
+		});
+		expect(res.isError).toBe(true);
+		expect(res.text).toContain("OPN-77");
+		expect(
+			(await call(c, "get_issue", { issue: "OPN-1" })).data.priority,
+		).toBeUndefined();
+	});
+
+	it("adds a comment by reference", async () => {
+		const { c, r } = await boot();
+		await call(c, "create_issue", { issues: [{ project: "OPN", title: "A" }] });
+		const res = await call(c, "add_comment", {
+			issue: "OPN-1",
+			body: "Probado en staging",
+		});
+		expect(res.isError, res.text).toBe(false);
+		expect(res.data.commented).toBe("OPN-1");
+		const task = await r.ana.get<{ id: string }>(
+			`/workspaces/${r.ws.id}/tasks/OPN-1`,
+		);
+		const feed = await listActivity(r.t.ctx, r.admin, task.body.id);
+		const comment = feed.items.find((i) => i.type === "comment");
+		expect(comment?.type === "comment" && comment.comment.body).toBe(
+			"Probado en staging",
+		);
+	});
+
+	it("links and unlinks two tasks; a task cannot block itself", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "A" },
+				{ project: "OPN", title: "B" },
+			],
+		});
+		const link = await call(c, "link_issues", {
+			issue: "OPN-1",
+			target: "OPN-2",
+			type: "blocks",
+		});
+		expect(link.isError, link.text).toBe(false);
+		expect(link.data.linked).toBe("OPN-1 blocks OPN-2");
+		const shown = await call(c, "get_issue", { issue: "OPN-2" });
+		expect(JSON.stringify(shown.data.relations)).toContain("OPN-1");
+		const gone = await call(c, "link_issues", {
+			issue: "OPN-1",
+			target: "OPN-2",
+			type: "blocks",
+			remove: true,
+		});
+		expect(gone.isError, gone.text).toBe(false);
+		expect(gone.data.unlinked).toBe("OPN-1 blocks OPN-2");
+		expect(
+			(
+				await call(c, "link_issues", {
+					issue: "OPN-1",
+					target: "OPN-1",
+					type: "relates",
+				})
+			).isError,
+		).toBe(true);
+	});
+
+	it("removing a link that does not exist is an error, not silence", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "A" },
+				{ project: "OPN", title: "B" },
+			],
+		});
+		const res = await call(c, "link_issues", {
+			issue: "OPN-1",
+			target: "OPN-2",
+			type: "relates",
+			remove: true,
+		});
+		expect(res.isError).toBe(true);
+	});
+});
+
+describe("list_projects and get_context", () => {
+	it("lists readable projects compactly; full adds statuses and labels", async () => {
+		const { c } = await boot();
+		const sum = await call(c, "list_projects", {});
+		expect(
+			items(sum.data, "projects")
+				.map((p) => p.key)
+				.sort(),
+		).toEqual(["OPN", "SEC"]);
+		const paged = await call(c, "list_projects", { limit: 1 });
+		expect(items(paged.data, "projects")).toHaveLength(1);
+		const next = await call(c, "list_projects", {
+			limit: 1,
+			cursor: paged.data.nextCursor,
+		});
+		expect(items(next.data, "projects")).toHaveLength(1);
+		expect(next.data.nextCursor).toBeUndefined();
+	});
+
+	it("detail full on list_projects includes statuses and labels, capped at 50 projects (C14)", async () => {
+		const { c, r } = await boot();
+		for (let i = 0; i < 53; i++)
+			await createProject(r.t.ctx, r.admin, r.ws.id, {
+				name: `Proyecto ${i}`,
+				key: `Q${i.toString(36).toUpperCase()}X`,
+			});
+		const full = await call(c, "list_projects", { detail: "full", limit: 50 });
+		expect(full.isError, full.text).toBe(false);
+		const projects = items(full.data, "projects");
+		expect(projects).toHaveLength(50);
+		expect(typeof full.data.nextCursor).toBe("string");
+		expect(projects[0]?.statuses).toEqual(
+			expect.arrayContaining([
+				expect.stringMatching(/\((unstarted|started|done|canceled)\)$/),
+			]),
+		);
+		expect(full.data.labels).toEqual(["bug", "ui"]);
+		const summary = await call(c, "list_projects", {});
+		expect(items(summary.data, "projects")[0]?.statuses).toBeUndefined();
+		expect(summary.data.labels).toBeUndefined();
+	});
+
+	it("get_context returns the statuses and labels of one project", async () => {
+		const { c, statuses } = await boot();
+		const ctxFull = await call(c, "get_context", { project: "OPN" });
+		expect(ctxFull.data.statuses).toEqual(
+			statuses.map((s) => ({ name: s.name, category: s.category })),
+		);
+		expect(ctxFull.data.labels).toEqual(["bug", "ui"]);
+	});
+
+	it("get_context returns the project's statuses, labels and agent instructions, and the session id", async () => {
+		const { c, r } = await boot();
+		await setAgentInstructions(
+			r.t.ctx,
+			r.admin,
+			r.open.id,
+			"Usa prefijo fix: en los títulos.",
+		);
+		const res = await call(c, "get_context", { project: "opn" });
+		expect(res.data).toMatchObject({
+			project: { key: "OPN", name: "Abierto" },
+			instructions: "Usa prefijo fix: en los títulos.",
+		});
+		expect(typeof res.data.session).toBe("string");
+	});
+
+	it("get_context without a project is the overview: who you are, your scope and your projects", async () => {
+		const { c } = await boot();
+		const res = await call(c, "get_context", {});
+		expect(res.data).toMatchObject({
+			workspace: "Equipo Uno",
+			you: { name: "Ana", scope: "write" },
+		});
+		expect(
+			items(res.data, "projects")
+				.map((p) => p.key)
+				.sort(),
+		).toEqual(["OPN", "SEC"]);
+	});
+});
+
+describe("claims and undo", () => {
+	it("one agent claims a task; another is told who holds it; the holder can release", async () => {
+		const { c, r } = await boot();
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Reñida" }],
+		});
+		const beaTok = await mintToken(r.bea.client, r.ws.id);
+		const other = await r.connect(beaTok.token, { name: "Otro agente" });
+		const claim = await call(c, "claim_issue", { issue: "OPN-1" });
+		expect(claim.isError, claim.text).toBe(false);
+		expect(claim.data.ref).toBe("OPN-1");
+		expect(typeof claim.data.claimedUntil).toBe("string");
+		const clash = await call(other, "claim_issue", { issue: "OPN-1" });
+		expect(clash.isError).toBe(true);
+		expect(clash.text).toContain("Ana");
+		const seen = await call(other, "get_issue", { issue: "OPN-1" });
+		expect(JSON.stringify(seen.data.claim)).toContain("Ana");
+		expect(
+			(await call(other, "release_issue", { issue: "OPN-1" })).isError,
+		).toBe(true);
+		const freed = await call(c, "release_issue", { issue: "OPN-1" });
+		expect(freed.data.released).toBe(true);
+		expect((await call(other, "claim_issue", { issue: "OPN-1" })).isError).toBe(
+			false,
+		);
+	});
+
+	it("undo reverts a whole agent session, or one event found in the history", async () => {
+		const { c, statuses } = await boot();
+		const info = await call(c, "get_context", {});
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Efímera" }],
+		});
+		await call(c, "update_issue", { issue: "OPN-1", title: "Cambiada" });
+		const full = await call(c, "get_issue", { issue: "OPN-1", detail: "full" });
+		const titleEvent = items(full.data, "recentChanges").find(
+			(e) => e.kind === "title",
+		);
+		expect(typeof titleEvent?.id).toBe("string");
+		const one = await call(c, "undo", { eventId: titleEvent?.id });
+		expect(one.isError, one.text).toBe(false);
+		expect((await call(c, "get_issue", { issue: "OPN-1" })).data.title).toBe(
+			"Efímera",
+		);
+		const all = await call(c, "undo", { sessionId: info.data.session });
+		expect(all.isError, all.text).toBe(false);
+		expect(all.data.undone).toBeGreaterThan(0);
+		expect((await call(c, "get_issue", { issue: "OPN-1" })).isError).toBe(true);
+		expect(statuses.length).toBeGreaterThan(0);
+	});
+
+	it("undo needs exactly one of eventId and sessionId", async () => {
+		const { c } = await boot();
+		const none = await call(c, "undo", {});
+		expect(none.isError).toBe(true);
+		expect(none.text).toContain("eventId");
+		expect(none.text).toContain("sessionId");
+		expect(
+			(await call(c, "undo", { eventId: "a", sessionId: "b" })).isError,
+		).toBe(true);
+	});
+
+	it("a task linked by an earlier relation stays out of the picture (relations written by core show up in get_issue)", async () => {
+		const { c, r } = await boot();
+		await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "A" },
+				{ project: "OPN", title: "B" },
+			],
+		});
+		const a = await r.ana.get<{ id: string }>(
+			`/workspaces/${r.ws.id}/tasks/OPN-1`,
+		);
+		await addRelation(r.t.ctx, r.admin, a.body.id, {
+			type: "relates",
+			taskId: "OPN-2",
+		});
+		const res = await call(c, "get_issue", { issue: "OPN-1" });
+		expect(JSON.stringify(res.data.relations)).toContain("OPN-2");
+	});
+});

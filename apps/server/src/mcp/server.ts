@@ -1,0 +1,268 @@
+import {
+	type Actor,
+	authenticateToken,
+	type Ctx,
+	getWorkspace,
+} from "@cactusdeck/pulso-core";
+import {
+	parseToken,
+	stripToTokenAlphabet,
+	TOOL_CALLS_PER_MIN,
+} from "@cactusdeck/pulso-shared";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
+import { bearerOf } from "../http/bearer";
+import { readBytes } from "../http/body";
+import { errorBody } from "../http/errors";
+import { SESSION_COOKIE } from "../http/session";
+import { baseUrl } from "../http/wellKnown";
+import { createRateLimiter } from "../rateLimit";
+import { registerPrompts } from "./prompts";
+import { createSessions, type McpSession } from "./sessions";
+import { registerTools } from "./tools";
+
+/** The largest `/mcp` request body: 100 tasks of 10,000 characters still fit. */
+const BODY_MAX_BYTES = 512 * 1024;
+const SWEEP_EVERY_MS = 30_000;
+const CLIENT_NAME_MAX = 60;
+
+const INSTRUCTIONS =
+	'Pulso is a project board. Refer to things the way people do: tasks as "PUL-12", projects by key or name, people by name, e-mail or "me", statuses and labels by name. Responses are compact; pass detail "full" for more. An error says which field failed and lists the valid values. Call get_context first to learn a project\'s statuses, labels and instructions.';
+
+export type Mcp = {
+	/** Serves `POST`, `GET` and `DELETE` on `/mcp`. */
+	handle(c: Context, publicUrl: string): Promise<Response>;
+	/** Open sessions. */
+	size(): number;
+	/** Closes idle sessions and those whose token stopped being valid. */
+	sweep(): Promise<void>;
+	/** Starts the periodic sweep (no timers until then, so tests stay deterministic). */
+	start(): void;
+	/** Closes every session and refuses new ones. Call before `server.close()`: open streams would hold it. */
+	stop(): Promise<void>;
+};
+
+export type McpOptions = {
+	ctx: Ctx;
+	idleMs?: number;
+	maxPerToken?: number;
+};
+
+const rpcError = (status: number, code: number, message: string): Response =>
+	Response.json(
+		{ jsonrpc: "2.0", error: { code, message }, id: null },
+		{ status },
+	);
+
+/** A name a client reports about itself: printable, short, never empty. */
+function clientNameOf(raw: string | undefined): string | null {
+	if (!raw) return null;
+	const clean = Array.from(raw)
+		.filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127)
+		.join("")
+		.trim();
+	return clean === ""
+		? null
+		: Array.from(clean).slice(0, CLIENT_NAME_MAX).join("");
+}
+
+export function createMcp(options: McpOptions): Mcp {
+	const { ctx } = options;
+	const sessions = createSessions(ctx, {
+		...(options.idleMs ? { idleMs: options.idleMs } : {}),
+		...(options.maxPerToken ? { maxPerToken: options.maxPerToken } : {}),
+	});
+	const limiter = createRateLimiter({
+		limit: TOOL_CALLS_PER_MIN,
+		windowMs: 60_000,
+		now: () => ctx.now(),
+	});
+	let timer: ReturnType<typeof setInterval> | null = null;
+	let stopping = false;
+
+	const unauthorized = (publicUrl: string, invalid: boolean): Response =>
+		Response.json(
+			errorBody("unauthenticated", "Inicia sesión para continuar"),
+			{
+				status: 401,
+				headers: {
+					"www-authenticate": `Bearer resource_metadata="${baseUrl(publicUrl)}/.well-known/oauth-protected-resource/mcp"${invalid ? ', error="invalid_token"' : ""}`,
+				},
+			},
+		);
+
+	/** One server per session (the SDK binds a server to one transport). */
+	async function create(
+		actor: Actor & { kind: "user" },
+		prefix: string,
+	): Promise<McpSession> {
+		const token = actor.token;
+		if (!token) throw new Error("an MCP session needs a token");
+		const id = stripToTokenAlphabet(ctx.randomToken()).slice(0, 32);
+		const server = new McpServer(
+			{ name: "pulso", version: ctx.version },
+			{ instructions: INSTRUCTIONS },
+		);
+		const transport = new WebStandardStreamableHTTPServerTransport({
+			sessionIdGenerator: () => id,
+			enableJsonResponse: true,
+			onsessionclosed: (sid) => {
+				void sessions.close(sid);
+			},
+		});
+		const handles = registerTools(
+			server,
+			{ ctx, limiter, sessionKey: id },
+			token.scope,
+		);
+		registerPrompts(server);
+		transport.onclose = () => {
+			void sessions.close(id);
+		};
+		await server.connect(transport);
+		return {
+			id,
+			agentSessionId: `${prefix}.mcp-${id.slice(0, 16)}`,
+			tokenId: token.id,
+			prefix,
+			userId: actor.userId,
+			workspaceId: token.workspaceId,
+			server,
+			transport,
+			setDeleteAllowed: (allowed) => {
+				if (allowed && token.scope === "write") handles.delete.enable();
+				else handles.delete.disable();
+			},
+			lastSeen: ctx.now(),
+		};
+	}
+
+	async function handle(c: Context, publicUrl: string): Promise<Response> {
+		if (stopping)
+			return Response.json(errorBody("unavailable", "Pulso se está cerrando"), {
+				status: 503,
+			});
+		const method = c.req.method;
+		if (method !== "POST" && method !== "GET" && method !== "DELETE")
+			return Response.json(errorBody("validation", "Método no permitido"), {
+				status: 405,
+				headers: { allow: "GET, POST, DELETE, OPTIONS" },
+			});
+		const header = c.req.header("authorization");
+		if (
+			header !== undefined &&
+			/^Bearer\b/i.test(header) &&
+			header.includes(",")
+		)
+			return Response.json(
+				errorBody("validation", "Envía una sola cabecera Authorization"),
+				{ status: 400 },
+			);
+		const raw = bearerOf(header);
+		if (raw === null) return unauthorized(publicUrl, false);
+		if (getCookie(c, SESSION_COOKIE) !== undefined)
+			return Response.json(
+				errorBody(
+					"validation",
+					"Usa la sesión del navegador o un token, no las dos cosas a la vez",
+				),
+				{ status: 400 },
+			);
+
+		const found = await authenticateToken(ctx, raw, ctx.now(), { via: "mcp" });
+		const prefix = parseToken(raw)?.prefix ?? "";
+		if (found?.actor.kind !== "user" || !found.actor.token) {
+			// A token that stopped working takes its open sessions with it.
+			if (prefix !== "") await sessions.closeByPrefix(prefix);
+			return unauthorized(publicUrl, true);
+		}
+		const base = found.actor;
+		const token = base.token;
+		if (!token) return unauthorized(publicUrl, true);
+
+		const sid = c.req.header("mcp-session-id");
+		let body: unknown;
+		if (method === "POST") {
+			const bytes = await readBytes(c, BODY_MAX_BYTES);
+			try {
+				body = JSON.parse(new TextDecoder().decode(bytes));
+			} catch {
+				return rpcError(400, -32700, "Parse error: the body is not valid JSON");
+			}
+		}
+
+		let session: McpSession | undefined;
+		let fresh = false;
+		if (sid !== undefined) {
+			session = sessions.get(sid);
+			// A session id works only for the token that made it.
+			if (!session || session.tokenId !== token.id)
+				return rpcError(404, -32001, "Session not found");
+		} else if (method === "POST" && isInitializeRequest(body)) {
+			session = await create(base, prefix);
+			await sessions.add(session);
+			fresh = true;
+		} else {
+			return rpcError(
+				400,
+				-32000,
+				"Bad Request: send initialize first and then the Mcp-Session-Id header",
+			);
+		}
+		session.lastSeen = ctx.now();
+
+		// What this call is, as the services see it: the session groups its changes in the history.
+		const clientName =
+			token.clientName ??
+			clientNameOf(
+				body !== undefined && isInitializeRequest(body)
+					? (body.params.clientInfo?.name as string | undefined)
+					: session.server.server.getClientVersion()?.name,
+			);
+		const actor: Actor = {
+			...base,
+			via: "mcp",
+			agentSessionId: session.agentSessionId,
+			token: { ...token, clientName },
+		};
+		try {
+			const ws = await getWorkspace(ctx, actor, token.workspaceId);
+			session.setDeleteAllowed(ws.mcpAllowDelete === true);
+		} catch {
+			ctx.log.warn("could not read the workspace for an MCP request");
+		}
+		const res = await session.transport.handleRequest(c.req.raw, {
+			...(body !== undefined ? { parsedBody: body } : {}),
+			authInfo: {
+				token: "",
+				clientId: token.id,
+				scopes: [token.scope],
+				extra: { actor },
+			},
+		});
+		if (fresh && res.status >= 400) await sessions.close(session.id);
+		return res;
+	}
+
+	return {
+		handle,
+		size: () => sessions.size(),
+		sweep: () => sessions.sweep(),
+		start() {
+			if (timer) return;
+			timer = setInterval(() => {
+				sessions.sweep().catch(() => ctx.log.warn("MCP session sweep failed"));
+			}, SWEEP_EVERY_MS);
+			timer.unref();
+		},
+		async stop() {
+			stopping = true;
+			if (timer) clearInterval(timer);
+			timer = null;
+			await sessions.closeAll();
+		},
+	};
+}

@@ -1,0 +1,289 @@
+import {
+	MCP_TEXT_MAX,
+	PulsoError,
+	type TaskDetailDTO,
+	type TaskSummaryDTO,
+	truncateByCodePoints,
+} from "@cactusdeck/pulso-shared";
+
+/*
+ * What an agent reads: compact JSON (essential fields, empty ones left out),
+ * names instead of ids, long text clipped with a notice, errors that say what
+ * failed and what is valid, in the language of the token's owner.
+ * "Tokens" are measured as characters / 4: no tokenizer, no new dependency.
+ */
+
+export type McpLocale = "es" | "en";
+
+/** The most a single text field returns with `detail: "full"` (the MCP input maximum). */
+export const MCP_FULL_TEXT_MAX = 10_000;
+/** A list response never goes past this: 16,000 characters is about 4,000 tokens. */
+export const MAX_RESPONSE_CHARS = 16_000;
+
+export const approxTokens = (text: string): number =>
+	Math.ceil(text.length / 4);
+
+export const pick = (locale: McpLocale, es: string, en: string): string =>
+	locale === "es" ? es : en;
+
+/** A long text cut by code points, with a notice of how to read the rest. */
+export function clip(
+	text: string,
+	locale: McpLocale,
+	opts: { full: boolean; ask: string },
+): string {
+	const cut = truncateByCodePoints(
+		text,
+		opts.full ? MCP_FULL_TEXT_MAX : MCP_TEXT_MAX,
+	);
+	if (!cut.truncated) return text;
+	const shown = cut.text.length === 0 ? 0 : Array.from(cut.text).length;
+	const notice = opts.full
+		? pick(
+				locale,
+				`[Recortado: ${shown} de ${cut.total} caracteres, el máximo de este campo.]`,
+				`[Truncated: ${shown} of ${cut.total} characters, the maximum for this field.]`,
+			)
+		: pick(
+				locale,
+				`[Recortado: ${shown} de ${cut.total} caracteres. Para leerlo entero usa ${opts.ask}.]`,
+				`[Truncated: ${shown} of ${cut.total} characters. To read all of it use ${opts.ask}.]`,
+			);
+	return `${cut.text}\n${notice}`;
+}
+
+const HEADLINE: Record<string, [es: string, en: string]> = {
+	validation: ["Valor no válido", "Invalid value"],
+	not_found: ["No encontrado", "Not found"],
+	forbidden: ["Sin permiso", "Not allowed"],
+	conflict: ["Conflicto", "Conflict"],
+	rate_limited: ["Demasiadas llamadas", "Too many calls"],
+	unauthenticated: ["Sin sesión válida", "Not signed in"],
+	expired: ["Caducado", "Expired"],
+	setup_token_required: ["Sin permiso", "Not allowed"],
+};
+
+const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
+
+function validList(valid: unknown): string | null {
+	if (!Array.isArray(valid) || valid.length === 0) return null;
+	const parts = valid.flatMap((v: unknown) => {
+		if (typeof v === "string") return [v];
+		if (typeof v === "object" && v !== null) {
+			const { name, hint } = v as { name?: unknown; hint?: unknown };
+			if (typeof name === "string")
+				return [typeof hint === "string" ? `${name} (${hint})` : name];
+		}
+		return [];
+	});
+	return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/** An actionable error: what failed, which field, what values are valid, when to retry. */
+export function errorText(err: unknown, locale: McpLocale): string {
+	if (!(err instanceof PulsoError))
+		return pick(
+			locale,
+			"Error inesperado. Inténtalo de nuevo; si sigue fallando, avisa a la persona que administra Pulso.",
+			"Unexpected error. Try again; if it keeps failing, tell whoever runs Pulso.",
+		);
+	const [es, en] = HEADLINE[err.code] ?? ["Error", "Error"];
+	const lines = [`${pick(locale, es, en)}: ${err.message}`];
+	const d = err.details ?? {};
+	const field = str(d.field);
+	if (field) lines.push(`${pick(locale, "Campo", "Field")}: ${field}`);
+	if (Array.isArray(d.fields))
+		lines.push(
+			`${pick(locale, "Campos", "Fields")}: ${d.fields.filter((f) => typeof f === "string").join(", ")}`,
+		);
+	const task = str(d.task);
+	if (task) lines.push(`${pick(locale, "Tarea", "Task")}: ${task}`);
+	if (typeof d.index === "number")
+		lines.push(`${pick(locale, "Elemento", "Item")}: ${d.index + 1}`);
+	const valid = validList(d.valid);
+	if (valid)
+		lines.push(`${pick(locale, "Valores válidos", "Valid values")}: ${valid}`);
+	if (typeof d.max === "number")
+		lines.push(`${pick(locale, "Máximo", "Maximum")}: ${d.max}`);
+	const held = d.claimedBy;
+	if (typeof held === "object" && held !== null) {
+		const name = str((held as { name?: unknown }).name);
+		if (name) {
+			const until =
+				typeof d.expiresAt === "number"
+					? new Date(d.expiresAt).toISOString()
+					: null;
+			lines.push(
+				`${pick(locale, "Tomada por", "Claimed by")}: ${name}${until ? ` (${pick(locale, "hasta", "until")} ${until})` : ""}`,
+			);
+		}
+	}
+	if (typeof d.retryAfterSeconds === "number")
+		lines.push(
+			pick(
+				locale,
+				`Reintenta en ${d.retryAfterSeconds} s`,
+				`Retry in ${d.retryAfterSeconds} s`,
+			),
+		);
+	return lines.join("\n");
+}
+
+export type ToolReply = {
+	content: { type: "text"; text: string }[];
+	isError?: boolean;
+};
+
+export const failure = (text: string): ToolReply => ({
+	content: [{ type: "text", text }],
+	isError: true,
+});
+
+/**
+ * Compact JSON. A response with a list that would pass `MAX_RESPONSE_CHARS` is
+ * shortened (its cursor dropped, because it would skip what was cut) and says
+ * which `limit` to repeat the call with.
+ */
+export function respond(
+	value: Record<string, unknown>,
+	locale: McpLocale,
+	opts: { list?: string } = {},
+): ToolReply {
+	let text = JSON.stringify(value);
+	const key = opts.list;
+	const list = key === undefined ? undefined : value[key];
+	if (
+		text.length > MAX_RESPONSE_CHARS &&
+		key !== undefined &&
+		Array.isArray(list)
+	) {
+		let keep = list.length;
+		const { nextCursor: _dropped, ...rest } = value;
+		const build = (n: number): string => {
+			const notice = pick(
+				locale,
+				`Respuesta recortada a ${n} de ${list.length} elementos para ser compacta; repite la llamada con limit ${n} (o menos) para recibirlos por páginas.`,
+				`Response cut to ${n} of ${list.length} items to stay compact; repeat the call with limit ${n} (or less) to get them in pages.`,
+			);
+			return JSON.stringify({ ...rest, [key]: list.slice(0, n), notice });
+		};
+		text = build(keep);
+		while (text.length > MAX_RESPONSE_CHARS && keep > 1) {
+			keep = Math.max(1, Math.floor(keep * 0.8));
+			text = build(keep);
+		}
+	}
+	return { content: [{ type: "text", text }] };
+}
+
+/** Where a task's ids turn into the names an agent reads. */
+export interface Names {
+	status: Map<string, { name: string; category: string }>;
+	person: Map<string, string>;
+	label: Map<string, string>;
+}
+
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+/** The essential fields of a task; `full` adds ids, dates and counts. Empty fields are left out. */
+export function compactTask(
+	t: TaskSummaryDTO,
+	names: Names,
+	full: boolean,
+): Record<string, unknown> {
+	const out: Record<string, unknown> = {
+		ref: t.ref,
+		title: t.title,
+		status: names.status.get(t.statusId)?.name ?? t.statusId,
+	};
+	if (t.priority !== "none") out.priority = t.priority;
+	const assignees = t.assigneeIds.map((id) => names.person.get(id) ?? id);
+	if (assignees.length > 0) out.assignees = assignees;
+	const labels = t.labelIds.map((id) => names.label.get(id) ?? id);
+	if (labels.length > 0) out.labels = labels;
+	if (t.dueDate) out.due = t.dueDate;
+	if (t.claim)
+		out.claim = {
+			by: t.claim.name,
+			until: iso(t.claim.expiresAt),
+		};
+	if (full) {
+		out.id = t.id;
+		if (t.startDate) out.start = t.startDate;
+		if (t.estimate !== null) out.estimate = t.estimate;
+		if (t.subtasks.total > 0)
+			out.subtasks = `${t.subtasks.done}/${t.subtasks.total}`;
+		out.createdAt = iso(t.createdAt);
+		out.updatedAt = iso(t.updatedAt);
+		if (t.completedAt !== null) out.completedAt = iso(t.completedAt);
+		const category = names.status.get(t.statusId)?.category;
+		if (category) out.statusCategory = category;
+	}
+	return out;
+}
+
+/** "blocks OPN-3", "blocked by OPN-1", "relates OPN-4", "duplicates …", "duplicated by …". */
+function relationLine(r: TaskDetailDTO["relations"][number]): string {
+	const out = r.direction === "outgoing";
+	const verb =
+		r.type === "blocks"
+			? out
+				? "blocks"
+				: "blocked by"
+			: r.type === "duplicates"
+				? out
+					? "duplicates"
+					: "duplicated by"
+				: "relates";
+	return `${verb} ${r.task.ref}`;
+}
+
+/** A task as `get_issue` shows it (description clipped unless `full`). */
+export function compactDetail(
+	t: TaskDetailDTO,
+	names: Names,
+	locale: McpLocale,
+	full: boolean,
+): Record<string, unknown> {
+	const out = compactTask(t, names, full);
+	if (t.description !== "")
+		out.description = clip(t.description, locale, {
+			full,
+			ask: 'get_issue with detail "full"',
+		});
+	if (!full) {
+		if (t.startDate) out.start = t.startDate;
+		if (t.estimate !== null) out.estimate = t.estimate;
+		if (t.subtasks.total > 0)
+			out.subtasks = `${t.subtasks.done}/${t.subtasks.total}`;
+	}
+	if (t.parent) out.parent = t.parent.ref;
+	if (t.relations.length > 0) out.relations = t.relations.map(relationLine);
+	if (t.hiddenRelationCount > 0) out.hiddenRelations = t.hiddenRelationCount;
+	if (t.attachments.length > 0) out.attachments = t.attachments.length;
+	return out;
+}
+
+/** An opaque cursor for lists paged by position. */
+export const encodeOffset = (offset: number): string =>
+	Buffer.from(JSON.stringify({ o: offset })).toString("base64url");
+
+export function decodeOffset(cursor: string | undefined): number {
+	if (cursor === undefined) return 0;
+	try {
+		const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString()) as {
+			o?: unknown;
+		};
+		if (
+			typeof parsed.o === "number" &&
+			Number.isInteger(parsed.o) &&
+			parsed.o >= 0
+		)
+			return parsed.o;
+	} catch {
+		// falls through to the validation error
+	}
+	throw new PulsoError("validation", "El cursor no es válido", {
+		field: "cursor",
+	});
+}

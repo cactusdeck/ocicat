@@ -1,5 +1,5 @@
 // Fails when the server uses more than 300 MB of resident memory with 200 realtime sockets
-// open (20 people x 10 connections, the per-person limit) after a few requests.
+// open (20 people x 10 connections, the per-person limit) and 20 MCP sessions after a few requests.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -7,11 +7,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { closeSessions, openSessions } from "./rss-mcp.mjs";
 import { closeAll, countOpen, openWatchers } from "./rss-sockets.mjs";
 
 const LIMIT_KB = 300 * 1024;
 const PEOPLE = 20;
 const CONNECTIONS_PER_PERSON = 10;
+const MCP_TOKENS = 4;
+const MCP_SESSIONS_PER_TOKEN = 5;
 const SETTLE_MS = 10_000;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,6 +33,7 @@ const dataDir = mkdtempSync(join(tmpdir(), "pulso-rss-"));
 let child;
 let exited = false;
 let sockets = [];
+let mcpClients = [];
 
 async function run() {
 	const port = await freePort();
@@ -140,6 +144,30 @@ async function run() {
 		cookies,
 		perPerson: CONNECTIONS_PER_PERSON,
 	});
+	// Twenty agent sessions: four personal tokens with five sessions each (a token may hold ten).
+	const tokens = [];
+	for (let i = 0; i < MCP_TOKENS; i++) {
+		const created = await api(
+			`/workspaces/${workspace.id}/tokens`,
+			{
+				method: "POST",
+				body: JSON.stringify({
+					workspaceId: workspace.id,
+					name: `rss ${i}`,
+					scope: "write",
+					projectIds: null,
+					expiresInDays: null,
+				}),
+			},
+			cookie,
+		);
+		tokens.push((await created.json()).token);
+	}
+	mcpClients = await openSessions({
+		url: `http://127.0.0.1:${port}/mcp`,
+		tokens,
+		perToken: MCP_SESSIONS_PER_TOKEN,
+	});
 	await sleep(SETTLE_MS);
 	const open = countOpen(sockets);
 	const expected = PEOPLE * CONNECTIONS_PER_PERSON;
@@ -154,7 +182,7 @@ async function run() {
 		throw new Error("Could not read the process memory.");
 	const mb = (kb) => `${(kb / 1024).toFixed(1)} MB`;
 	console.log(
-		`Resident memory with ${open} open sockets: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
+		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
 	);
 	if (rssKb > LIMIT_KB) {
 		console.error("The server is over the memory budget.");
@@ -169,6 +197,7 @@ try {
 	process.exitCode = 1;
 } finally {
 	closeAll(sockets);
+	await closeSessions(mcpClients);
 	if (child && !exited) child.kill("SIGKILL");
 	rmSync(dataDir, { recursive: true, force: true });
 }
