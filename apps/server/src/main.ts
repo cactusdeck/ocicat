@@ -7,6 +7,7 @@ import { ConfigError, loadConfig } from "./config";
 import { buildCtx, secretKeyPath } from "./ctx";
 import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
+import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
 import { startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
@@ -58,7 +59,8 @@ async function main(): Promise<void> {
 	// the person with console access gets a link that carries the secret.
 	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
 	const mcp = createMcp({ ctx });
-	const app = createApp({ ctx, config, setupToken, mcp });
+	const limits = createLimits();
+	const app = createApp({ ctx, config, setupToken, mcp, limits });
 
 	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 		console.log(
@@ -71,7 +73,7 @@ async function main(): Promise<void> {
 	});
 
 	// The live hub becomes `ctx.bus`; the upgrade is answered before Hono.
-	const realtime = attachRealtime({ server, ctx, config });
+	const realtime = attachRealtime({ server, ctx, config, limits });
 	// Housekeeping: first sweep after a minute, then every 6 hours.
 	const jobs = startJobs({ ctx });
 	mcp.start();

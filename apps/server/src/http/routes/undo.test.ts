@@ -164,3 +164,25 @@ describe("agent sessions", () => {
 		expect(res.status).toBe(404);
 	});
 });
+
+describe("POST /workspaces/:ws/agent-sessions/:sid/undo names its workspace", () => {
+	it("a cookie session cannot undo a run through another workspace's URL (404), only through its own", async () => {
+		const r = await agentRun();
+		const second = await r.ana.post<{ id: string }>("/workspaces", {
+			name: "Otro espacio",
+			slug: "otro",
+		});
+		expect(second.status).toBe(201);
+		const wrong = await r.ana.post<{ error: { code: string } }>(
+			`/workspaces/${second.body.id}/agent-sessions/${r.sid}/undo`,
+		);
+		expect(wrong.status).toBe(404);
+		const still = await r.ana.get<TaskDetailDTO>(`/tasks/${r.task.id}`);
+		expect(still.body.title).toBe("Cambiado");
+		const right = await r.ana.post<{ undone: number }>(
+			`/workspaces/${r.ws.id}/agent-sessions/${r.sid}/undo`,
+		);
+		expect(right.status).toBe(200);
+		expect(right.body.undone).toBeGreaterThan(0);
+	});
+});

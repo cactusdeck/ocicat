@@ -962,13 +962,16 @@ export async function undoEvent(
  * oldest event, by the person or agent who made it (and, for a token, only
  * those made with that same token). Allowed to that owner and to a workspace
  * admin; anyone else, or an unknown session, gets `not_found`. Events on
- * tasks the actor cannot see are neither undone nor mentioned. At most
+ * tasks the actor cannot see are neither undone nor mentioned. With
+ * `inWorkspaceId` (the workspace a route names) a session whose events are in
+ * another workspace is `not_found`. At most
  * `UNDO_SESSION_MAX` events; a longer run is undone event by event.
  */
 export async function undoSession(
 	ctx: Ctx,
 	actor: Actor,
 	agentSessionId: string,
+	inWorkspaceId?: string,
 ): Promise<{
 	undone: number;
 	skipped: { eventId: string; reason: UndoReason }[];
@@ -993,6 +996,8 @@ export async function undoSession(
 			.orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
 			.limit(1);
 		if (!oldest) throw eventNotFound();
+		if (inWorkspaceId !== undefined && oldest.workspaceId !== inWorkspaceId)
+			throw eventNotFound();
 		const owner = oldest.event.actorId;
 		const workspaceId = oldest.workspaceId;
 		const isOwner = owner === actor.userId;

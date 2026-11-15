@@ -2,7 +2,7 @@ import { connect } from "node:net";
 import { apiTokens } from "@cactusdeck/pulso-core";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { mintToken } from "../testing/bearer";
+import { bearer, mintToken } from "../testing/bearer";
 import {
 	bootRealtime,
 	flipTask,
@@ -45,6 +45,22 @@ describe("live connection with a Bearer token", () => {
 		await flipTask(r, r.open.id, task.id);
 		await waitUntil(() => s.eventsOf("task").length > 0);
 		expect(r.rt.hub.size()).toBe(1);
+	});
+
+	it("a connection counts one hit in the token's 600 a minute, and the 601st is refused (429)", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const c = r.t.client({ origin: null });
+		const h = bearer(tok.token);
+		for (let i = 0; i < 599; i++)
+			expect((await c.get("/workspaces", h)).status).toBe(200);
+		// The 600th hit is the socket's own.
+		const s = await connectToken(r, tok.token, { watch: false });
+		expect((await c.get("/workspaces", h)).status).toBe(429);
+		expect(await refused(r.wsUrl, { bearer: tok.token, origin: null })).toBe(
+			429,
+		);
+		s.ws.terminate();
 	});
 
 	it("refuses 401 for an unknown, revoked or refresh token, and 400 with cookie + Bearer", async () => {

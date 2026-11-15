@@ -166,7 +166,7 @@ export function agentRoutes({
 			actor.token.workspaceId !== ws.id
 		)
 			throw new PulsoError("not_found", "No encontramos esa sesión");
-		return c.json(await undoSession(ctx, actor, c.req.param("sid")));
+		return c.json(await undoSession(ctx, actor, c.req.param("sid"), ws.id));
 	});
 
 	return routes;

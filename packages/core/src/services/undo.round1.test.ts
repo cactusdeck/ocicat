@@ -499,3 +499,25 @@ describe("minors", () => {
 		expect(second.items.map((t) => t.id)).toEqual(expected.slice(0, 2));
 	});
 });
+
+describe("M8: a session undo asked for a workspace", () => {
+	it("refuses (not_found) a session whose events are in another workspace, and works for its own", async () => {
+		const w = await world();
+		const other = await seedWorkspace(w.ctx);
+		await seedMembership(w.ctx, {
+			workspaceId: other.id,
+			userId: w.ana.id,
+			role: "admin",
+		});
+		const a = await w.mk("a");
+		await updateTask(w.ctx, w.agent, a.id, { priority: "high" });
+		const wrong = await rejection(
+			undoSession(w.ctx, as(w.ana.id), "S1", other.id),
+		);
+		expect(wrong).toMatchObject({ code: "not_found" });
+		expect((await w.row(a.id)).priority).toBe("high");
+		const right = await undoSession(w.ctx, as(w.ana.id), "S1", w.ws.id);
+		expect(right.undone).toBe(1);
+		expect((await w.row(a.id)).priority).toBe("none");
+	});
+});

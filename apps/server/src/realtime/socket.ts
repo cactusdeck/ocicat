@@ -6,11 +6,12 @@ import {
 	type Ctx,
 	resolveSession,
 } from "@cactusdeck/pulso-core";
-import { MAX_FRAME_BYTES } from "@cactusdeck/pulso-shared";
+import { MAX_FRAME_BYTES, PulsoError } from "@cactusdeck/pulso-shared";
 import { parse as parseCookie } from "hono/utils/cookie";
 import { type RawData, WebSocketServer } from "ws";
 import type { Config } from "../config";
 import { bearerOf } from "../http/bearer";
+import type { Limits } from "../http/limits";
 import { SESSION_COOKIE } from "../http/session";
 import { linkFor } from "./connection";
 import { createHub, type Hub, type HubOptions, type Identity } from "./hub";
@@ -33,13 +34,21 @@ export function cookieAuthenticator(ctx: Ctx): Authenticate {
 	};
 }
 
-/** The same checks as the REST API: a valid token is as good as it is there. Never logs the token. */
-export function bearerAuthenticator(ctx: Ctx): Authenticate {
+/**
+ * The same checks as the REST API: a valid token is as good as it is there, and
+ * opening a connection counts one hit in its 600 a minute (over the limit the
+ * upgrade is refused 429). Never logs the token.
+ */
+export function bearerAuthenticator(
+	ctx: Ctx,
+	limits: Pick<Limits, "token">,
+): Authenticate {
 	return async (req) => {
 		const raw = bearerOf(req.headers.authorization);
 		if (raw === null) return null;
 		const found = await authenticateToken(ctx, raw, ctx.now(), { via: "api" });
 		if (found?.actor.kind !== "user" || !found.actor.token) return null;
+		limits.token.hit(found.actor.token.id);
 		return { userId: found.actor.userId, token: found.actor.token };
 	};
 }
@@ -50,8 +59,11 @@ function sessionCookieOf(req: IncomingMessage): string | undefined {
 }
 
 /** Bearer when the request carries one, else the cookie. */
-export function defaultAuthenticator(ctx: Ctx): Authenticate {
-	const byBearer = bearerAuthenticator(ctx);
+export function defaultAuthenticator(
+	ctx: Ctx,
+	limits: Pick<Limits, "token">,
+): Authenticate {
+	const byBearer = bearerAuthenticator(ctx, limits);
 	const byCookie = cookieAuthenticator(ctx);
 	return (req) =>
 		bearerOf(req.headers.authorization) !== null
@@ -108,13 +120,16 @@ export function attachRealtime(args: {
 	server: Listening;
 	ctx: Ctx;
 	config: Config;
+	/** The app's limiters: a Bearer connection counts in the token's. */
+	limits: Pick<Limits, "token">;
 	hub?: HubOptions;
 	authenticate?: Authenticate;
 }): Realtime {
 	const { server, ctx, config } = args;
 	const hub = createHub(ctx, args.hub);
 	ctx.bus = hub.bus;
-	const authenticate = args.authenticate ?? defaultAuthenticator(ctx);
+	const authenticate =
+		args.authenticate ?? defaultAuthenticator(ctx, args.limits);
 	const wss = new WebSocketServer({
 		noServer: true,
 		maxPayload: MAX_FRAME_BYTES,
@@ -166,6 +181,8 @@ export function attachRealtime(args: {
 				});
 			})
 			.catch((err: unknown) => {
+				if (err instanceof PulsoError && err.code === "rate_limited")
+					return refuse(socket, 429, "Too Many Requests");
 				ctx.log.warn(
 					`live upgrade failed: ${err instanceof Error ? err.message : String(err)}`,
 				);

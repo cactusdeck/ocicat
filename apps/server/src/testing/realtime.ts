@@ -208,6 +208,7 @@ export async function bootRealtime(
 		server,
 		ctx: w.t.ctx,
 		config: w.t.config,
+		limits: w.t.limits,
 		...options,
 		hub: { schedule: () => () => {}, ...options.hub },
 	});
