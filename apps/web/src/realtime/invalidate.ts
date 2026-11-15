@@ -9,6 +9,7 @@ import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
 import { invalidateTaskSearch } from "../api/search";
 import { invalidateTaskDetails, taskKeys } from "../api/tasks";
+import { tokenKeys } from "../api/tokens";
 import { viewKeys } from "../api/views";
 
 /**
@@ -43,6 +44,7 @@ export const inboxKeys = {
  * | members                       | members, teams, invitations, `me`, people of every project, projects,   |
  * |                               | the inbox and its number                                                |
  * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
+ * | mcp                           | the person's recent MCP sessions ("Probar conexión")                    |
  * | presence                      | nothing (listeners of `useRealtimeEvents` handle it)                    |
  */
 export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
@@ -113,7 +115,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(inboxKeys.all(event.workspaceId));
 			return;
 		case "mcp":
-			// "Probar conexión" (a later task) refreshes its own list from this cue.
+			// "Probar conexión": the person's recent MCP sessions changed.
+			stale(tokenKeys.connections(event.workspaceId));
 			return;
 		case "presence":
 			return;

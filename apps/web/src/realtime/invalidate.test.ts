@@ -48,6 +48,7 @@ const KEYS: Record<string, readonly unknown[]> = {
 	me: ["me"],
 	inbox: ["workspaces", WS, "inbox", "list"],
 	inboxCount: ["workspaces", WS, "inbox-unread"],
+	mcpConnections: ["workspaces", WS, "mcp-connections"],
 	instance: ["instance"],
 };
 
@@ -191,6 +192,9 @@ describe("invalidateFor: what each event marks stale", () => {
 		expect(stale({ type: "notification", workspaceId: WS, unread: 2 })).toEqual(
 			["inbox"],
 		);
+	});
+	it('mcp: the recent MCP sessions ("Probar conexión")', () => {
+		expect(stale({ type: "mcp", ...base })).toEqual(["mcpConnections"]);
 	});
 	it("presence: nothing (the screens that show it listen)", () => {
 		expect(

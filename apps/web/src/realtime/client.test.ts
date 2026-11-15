@@ -177,6 +177,8 @@ describe("messages", () => {
 				kind: "event",
 				event: { type: "notification", workspaceId: "w" },
 			},
+			{ kind: "event", event: { type: "mcp", workspaceId: "w", at } },
+			{ kind: "event", event: { type: "mcp", at } },
 			{
 				kind: "event",
 				event: {

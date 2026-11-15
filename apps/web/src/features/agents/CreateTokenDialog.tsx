@@ -1,0 +1,210 @@
+import {
+	type CreatedTokenDTO,
+	CreateTokenInput,
+	type ProjectDTO,
+	TOKEN_EXPIRY_DAYS,
+	type TokenScope,
+} from "@cactusdeck/pulso-shared";
+import { type FormEvent, useEffect, useState } from "react";
+import { useCreateToken } from "../../api/tokens";
+import { useT } from "../../i18n";
+import { Button, Dialog, Field, Input, MultiPicker, Select } from "../../ui";
+import { FormError } from "../common/FormError";
+import { describeError, validate } from "../common/validation";
+import styles from "./Agents.module.css";
+
+type Expiry = "never" | `${(typeof TOKEN_EXPIRY_DAYS)[number]}`;
+
+/** Name, what the token may do, which projects, and when it stops working. */
+export function CreateTokenDialog({
+	open,
+	onOpenChange,
+	workspaceId,
+	projects,
+	onCreated,
+}: {
+	open: boolean;
+	onOpenChange(open: boolean): void;
+	workspaceId: string;
+	projects: ProjectDTO[];
+	onCreated(token: CreatedTokenDTO): void;
+}) {
+	const t = useT();
+	const create = useCreateToken(workspaceId);
+	const [name, setName] = useState("");
+	const [scope, setScope] = useState<TokenScope>("read");
+	const [all, setAll] = useState(true);
+	const [picked, setPicked] = useState<string[]>([]);
+	const [expiry, setExpiry] = useState<Expiry>("90");
+	const [invalid, setInvalid] = useState<Record<string, string>>({});
+	const [error, setError] = useState<string | null>(null);
+
+	// A fresh form every time it opens (a refusal keeps what was typed while it stays open).
+	useEffect(() => {
+		if (!open) return;
+		setName("");
+		setScope("read");
+		setAll(true);
+		setPicked([]);
+		setExpiry("90");
+		setInvalid({});
+		setError(null);
+	}, [open]);
+
+	async function submit(event: FormEvent) {
+		event.preventDefault();
+		setError(null);
+		const result = validate(
+			CreateTokenInput,
+			{
+				workspaceId,
+				name,
+				scope,
+				projectIds: all ? null : picked,
+				expiresInDays: expiry === "never" ? null : Number(expiry),
+			},
+			["name"],
+		);
+		if (!result.ok) {
+			setInvalid(result.errors);
+			if (!result.errors.name && !all && picked.length === 0)
+				setError(t("agents.create.noProjects"));
+			return;
+		}
+		setInvalid({});
+		try {
+			const created = await create.mutateAsync(result.data);
+			onCreated(created);
+			onOpenChange(false);
+		} catch (e) {
+			setError(describeError(e).form ?? t("errors.generic"));
+		}
+	}
+
+	const expiryOptions = [
+		...TOKEN_EXPIRY_DAYS.map((days) => ({
+			value: String(days),
+			label:
+				days === 365
+					? t("agents.expiry.year")
+					: t("agents.expiry.days", { n: days }),
+		})),
+		{ value: "never", label: t("agents.expiry.never") },
+	];
+
+	return (
+		<Dialog
+			open={open}
+			onOpenChange={onOpenChange}
+			title={t("agents.create.title")}
+			description={t("agents.create.description")}
+			footer={
+				<>
+					<Button onClick={() => onOpenChange(false)}>
+						{t("common.cancel")}
+					</Button>
+					<Button
+						type="submit"
+						form="create-token-form"
+						variant="primary"
+						loading={create.isPending}
+					>
+						{t("agents.create.submit")}
+					</Button>
+				</>
+			}
+		>
+			<form
+				id="create-token-form"
+				className={styles.form}
+				onSubmit={submit}
+				noValidate
+			>
+				<FormError message={error} />
+				<Field label={t("agents.create.name")} error={invalid.name} required>
+					<Input
+						value={name}
+						maxLength={60}
+						autoComplete="off"
+						placeholder={t("agents.create.namePlaceholder")}
+						onChange={(e) => setName(e.target.value)}
+					/>
+				</Field>
+				<fieldset className={styles.fieldset}>
+					<legend className={styles.legend}>{t("agents.create.scope")}</legend>
+					<label className={styles.choice}>
+						<input
+							type="radio"
+							name="scope"
+							checked={scope === "read"}
+							onChange={() => setScope("read")}
+						/>
+						<span>
+							{t("agents.scope.read")}
+							<small>{t("agents.scope.readHelp")}</small>
+						</span>
+					</label>
+					<label className={styles.choice}>
+						<input
+							type="radio"
+							name="scope"
+							checked={scope === "write"}
+							onChange={() => setScope("write")}
+						/>
+						<span>
+							{t("agents.scope.write")}
+							<small>{t("agents.scope.writeHelp")}</small>
+						</span>
+					</label>
+				</fieldset>
+				<fieldset className={styles.fieldset}>
+					<legend className={styles.legend}>
+						{t("agents.create.projects")}
+					</legend>
+					<label className={styles.choice}>
+						<input
+							type="radio"
+							name="projects"
+							checked={all}
+							onChange={() => setAll(true)}
+						/>
+						<span>{t("agents.projects.all")}</span>
+					</label>
+					<label className={styles.choice}>
+						<input
+							type="radio"
+							name="projects"
+							checked={!all}
+							onChange={() => setAll(false)}
+						/>
+						<span>{t("agents.projects.some")}</span>
+					</label>
+					{all ? null : (
+						<MultiPicker
+							label={t("agents.projects.picker")}
+							filterPlaceholder={t("agents.projects.filter")}
+							emptyText={t("agents.projects.empty")}
+							items={projects.map((p) => ({
+								id: p.id,
+								label: `${p.name} (${p.key})`,
+							}))}
+							selected={picked}
+							onToggle={(id, on) =>
+								setPicked((cur) =>
+									on ? [...cur, id] : cur.filter((x) => x !== id),
+								)
+							}
+						/>
+					)}
+				</fieldset>
+				<Field label={t("agents.create.expiry")}>
+					<Select
+						options={expiryOptions}
+						value={expiry}
+						onValueChange={(v) => setExpiry(v as Expiry)}
+					/>
+				</Field>
+			</form>
+		</Dialog>
+	);
+}

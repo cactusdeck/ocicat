@@ -1,0 +1,129 @@
+import { type ReactNode, useState } from "react";
+import { useT } from "../../i18n";
+import { Tabs } from "../../ui";
+import { CopyLink } from "../common/CopyLink";
+import { Notice } from "../common/Notice";
+import styles from "./Agents.module.css";
+import { CodeBlock } from "./CodeBlock";
+import {
+	bridgeCommand,
+	claudeCodeCommand,
+	cursorJson,
+	cursorLink,
+	isLocalOrigin,
+	mcpEndpoint,
+	pageOrigin,
+	vscodeJson,
+	vscodeLink,
+	windsurfJson,
+} from "./connect";
+
+type Client = "claude" | "code" | "cursor" | "vscode" | "windsurf" | "other";
+
+/** An install button is a link to a custom scheme: the client opens it. */
+function InstallLink({
+	href,
+	children,
+}: {
+	href: string;
+	children: ReactNode;
+}) {
+	return (
+		<a className={styles.install} href={href}>
+			{children}
+		</a>
+	);
+}
+
+/**
+ * The address of this installation's MCP and, per client, what to paste. `token` is the secret
+ * just created (kept by the page only until it is dismissed): blocks carry it while it is there.
+ */
+export function ConnectAgent({ token }: { token: string | null }) {
+	const t = useT();
+	const [client, setClient] = useState<Client>("claude");
+	const origin = pageOrigin();
+	const url = mcpEndpoint(origin);
+	const header = `Authorization: Bearer ${token ?? t("agents.token.placeholder")}`;
+	const tabs: { id: Client; label: string }[] = [
+		{ id: "claude", label: t("agents.client.claude") },
+		{ id: "code", label: t("agents.client.code") },
+		{ id: "cursor", label: t("agents.client.cursor") },
+		{ id: "vscode", label: t("agents.client.vscode") },
+		{ id: "windsurf", label: t("agents.client.windsurf") },
+		{ id: "other", label: t("agents.client.other") },
+	];
+	return (
+		<div className={styles.connect}>
+			<CopyLink url={url} label={t("agents.url.label")} />
+			{isLocalOrigin(origin) ? <Notice>{t("agents.url.local")}</Notice> : null}
+			<Tabs
+				tabs={tabs}
+				value={client}
+				onValueChange={(id) => setClient(id as Client)}
+				aria-label={t("agents.clients.label")}
+			>
+				{client === "claude" ? (
+					<div className={styles.panelBody}>
+						<p>{t("agents.claude.steps")}</p>
+						<p className={styles.note}>{t("agents.claude.oauth")}</p>
+					</div>
+				) : null}
+				{client === "code" ? (
+					<div className={styles.panelBody}>
+						<p>{t("agents.code.help")}</p>
+						<CodeBlock
+							text={claudeCodeCommand(url, token)}
+							copyLabel={t("agents.copyCommand")}
+						/>
+					</div>
+				) : null}
+				{client === "cursor" ? (
+					<div className={styles.panelBody}>
+						<InstallLink href={cursorLink(url, token)}>
+							{t("agents.cursor.install")}
+						</InstallLink>
+						<p>{t("agents.cursor.json")}</p>
+						<CodeBlock
+							text={cursorJson(url, token)}
+							copyLabel={t("agents.copyConfig")}
+						/>
+					</div>
+				) : null}
+				{client === "vscode" ? (
+					<div className={styles.panelBody}>
+						<InstallLink href={vscodeLink(url, token)}>
+							{t("agents.vscode.install")}
+						</InstallLink>
+						<p>{t("agents.vscode.json")}</p>
+						<CodeBlock
+							text={vscodeJson(url, token)}
+							copyLabel={t("agents.copyConfig")}
+						/>
+					</div>
+				) : null}
+				{client === "windsurf" ? (
+					<div className={styles.panelBody}>
+						<p>{t("agents.windsurf.json")}</p>
+						<CodeBlock
+							text={windsurfJson(url, token)}
+							copyLabel={t("agents.copyConfig")}
+						/>
+					</div>
+				) : null}
+				{client === "other" ? (
+					<div className={styles.panelBody}>
+						<p>{t("agents.other.http")}</p>
+						<CodeBlock text={url} copyLabel={t("agents.copyUrl")} />
+						<CodeBlock text={header} copyLabel={t("agents.copyHeader")} />
+						<p>{t("agents.other.bridge")}</p>
+						<CodeBlock
+							text={bridgeCommand(url, token)}
+							copyLabel={t("agents.copyCommand")}
+						/>
+					</div>
+				) : null}
+			</Tabs>
+		</div>
+	);
+}

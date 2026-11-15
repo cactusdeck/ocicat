@@ -63,6 +63,9 @@ const TeamsPage = lazy(() => import("../features/settings/TeamsPage"));
 const InvitationsPage = lazy(
 	() => import("../features/settings/InvitationsPage"),
 );
+const AgentsSettingsPage = lazy(
+	() => import("../features/agents/AgentsSettingsPage"),
+);
 const ProfilePage = lazy(() => import("../features/settings/ProfilePage"));
 const AdminOnly = lazy(() =>
 	import("../features/settings/AdminOnly").then((m) => ({
@@ -102,6 +105,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
+ *   /w/:ws/settings/agents                              session, not a guest
  *   /settings/profile                                   session
  *   /admin/{people,workspaces}                          session + installation admin (anyone else: not found)
  */
@@ -173,6 +177,14 @@ export function AppRoutes() {
 									element={
 										<NotGuest>
 											<LabelsPage />
+										</NotGuest>
+									}
+								/>
+								<Route
+									path="/w/:ws/settings/agents"
+									element={
+										<NotGuest>
+											<AgentsSettingsPage />
 										</NotGuest>
 									}
 								/>

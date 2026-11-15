@@ -17,6 +17,7 @@ const EVENT_TYPES = new Set([
 	"views",
 	"members",
 	"notification",
+	"mcp",
 	"presence",
 ]);
 const BYE_REASONS = new Set<ByeReason>([

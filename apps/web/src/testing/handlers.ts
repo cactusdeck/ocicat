@@ -41,6 +41,11 @@ import {
 import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
 import { searchHandlers } from "./searchHandlers";
 import { type FakeRelation, taskHandlers } from "./taskHandlers";
+import {
+	type FakeMcpSession,
+	type FakeToken,
+	tokenHandlers,
+} from "./tokenHandlers";
 import { type FakeView, viewHandlers } from "./viewHandlers";
 
 const BASE = "/api/v1";
@@ -78,6 +83,10 @@ export interface FakeDb {
 	/** Inbox notices of every person, as stored (the routes show the signed-in person's own). */
 	notices: FakeNotice[];
 	attachments: AttachmentDTO[];
+	/** Personal tokens of every person, as stored (the routes show the signed-in person's own). */
+	tokens: FakeToken[];
+	/** Recent MCP sessions of every person (in memory on the real server). */
+	mcpSessions: FakeMcpSession[];
 	/** Comments of every task (reactions inside), in any order. */
 	comments: CommentDTO[];
 	/** History events of every task. */
@@ -159,6 +168,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		views: [],
 		notices: [],
 		attachments: [],
+		tokens: [],
+		mcpSessions: [],
 		comments: [],
 		events: [],
 		uploadHits: 0,
@@ -329,6 +340,7 @@ export function handlersFor(db: FakeDb) {
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
 		...notificationHandlers(db, { ...taskHelpers, canReadAs }),
+		...tokenHandlers(db, taskHelpers),
 		...adminHandlers(db, {
 			err,
 			rec,
