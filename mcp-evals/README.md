@@ -57,7 +57,14 @@ is missing. The report goes to `mcp-evals/reports/<time>.md` and `.json` (git-ig
 - **Calls:** at most twice the scripted steps plus two.
 - **Tokens:** the model's input and output tokens, summed, so you see the real cost.
 
-Every scenario starts from its own tasks, tagged `[s01]`, `[s02]`... at the start of the title,
-and the system prompt tells the model to ignore the rest. Run each scenario with its own
-sessions: the setup uses a different MCP session from the agent's, so an `undo` of the agent's
-session never touches the setup.
+Every scenario starts from its own tasks, tagged at the start of the title with the scenario, a
+run id and the model's index (`[s05-k3f9a-0]`), so two models in one run, or two runs on the
+same instance, never share tasks; the system prompt tells the model to ignore every other
+task and to tag the ones it creates. The setup uses a different MCP session from the agent's,
+so an `undo` of the agent's session never touches the setup.
+
+An API or connection error in one scenario is recorded in the report (`ERROR`) and the run goes
+on; the report is always written. A scenario that needs more than twice its scripted steps plus
+two tool calls (each parallel call counts) is stopped and marked failed. The two read-only
+scenarios (s18, s19) are judged on the model's final answer (the count; projects, labels and
+queue) and on not having changed anything.

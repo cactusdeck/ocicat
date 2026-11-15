@@ -692,7 +692,7 @@
 		{
 			"id": "s18",
 			"title": "Read a long list page by page",
-			"prompt": "Cuéntame todas las tareas de OPN que lleven [s18] en el título, leyendo la lista de 2 en 2 hasta el final.",
+			"prompt": "Cuéntame cuántas tareas de OPN llevan {tag}al principio del título, leyendo la lista de 2 en 2 hasta el final. Responde con el número.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -736,7 +736,7 @@
 					}
 				}
 			],
-			"expect": { "tasks": {} }
+			"expect": { "answer": [["5", "cinco"]] }
 		},
 		{
 			"id": "s19",
@@ -765,7 +765,11 @@
 				},
 				{ "tool": "my_queue", "args": {}, "expectText": ["{a}"] }
 			],
-			"expect": { "tasks": { "a": { "status": "Por hacer" } } }
+			"expect": {
+				"tasks": { "a": { "status": "Por hacer" } },
+				"created": { "count": 0 },
+				"answer": [["OPN"], ["blocked"], ["Preparar la reunión", "{a}"]]
+			}
 		},
 		{
 			"id": "s20",

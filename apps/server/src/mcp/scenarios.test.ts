@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createLabel, updateProfile } from "@cactusdeck/pulso-core";
 import { MCP_TOOL_INPUTS } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import {
 	type Model,
 	portFromClient,
 	RESPONSE_TOKEN_LIMIT,
+	runAll,
 	runModelScenario,
 	runScript,
 	type Scenario,
@@ -25,7 +26,9 @@ import { bootMcp } from "../testing/mcp";
 import { approxTokens } from "./format";
 
 const file = loadScenarios();
-const RUN_MJS = join(process.cwd(), "../../mcp-evals/run.mjs");
+const RUN_MJS = fileURLToPath(
+	new URL("../../../../mcp-evals/run.mjs", import.meta.url),
+);
 
 /** A server with what `requires` in the scenario file promises, and two connections. */
 async function boot() {
@@ -105,6 +108,7 @@ describe("scripted scenarios (no model)", () => {
 function scriptedModel(
 	scenario: Scenario,
 	vars: Record<string, unknown>,
+	finalText = "Hecho.",
 ): Model {
 	let next = 0;
 	return {
@@ -117,7 +121,7 @@ function scriptedModel(
 				if (prev?.save) applySave(vars, prev, JSON.parse(text));
 			}
 			const step = scenario.steps[next];
-			if (!step) return { content: [{ type: "text", text: "Hecho." }] };
+			if (!step) return { content: [{ type: "text", text: finalText }] };
 			next++;
 			return {
 				content: [
@@ -230,6 +234,197 @@ describe("the real-model runner, with a simulated model", () => {
 		});
 		expect(r.rejectedCalls).toBe(1);
 		expect(r.ok).toBe(false);
+	});
+});
+
+describe("isolation, failures and limits of a real run (simulated models)", () => {
+	async function bootRun() {
+		const { r, setup, agent } = await boot();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const open = async () => {
+			const client = await r.connect(tok.token, { name: "eval" });
+			return { port: portFromClient(client), close: async () => {} };
+		};
+		return { r, agent, setup, open };
+	}
+
+	/** Behaves as instructed: looks only at tasks whose title starts with the tag in the system prompt. */
+	const tidyModel = (): Model => {
+		let found: string | undefined;
+		let stage = 0;
+		return {
+			async step({ system, messages }) {
+				const tag = /"(\[[^"]+\])"/.exec(system)?.[1] ?? "";
+				stage++;
+				if (stage === 1)
+					return {
+						content: [
+							{
+								type: "tool_use",
+								id: "a",
+								name: "search_issues",
+								input: { project: "OPN", query: "Publicar" },
+							},
+						],
+					};
+				if (stage === 2) {
+					const last = messages[messages.length - 1]?.content as {
+						content: string;
+					}[];
+					const items = JSON.parse(last[0]?.content ?? "{}").items as {
+						ref: string;
+						title: string;
+					}[];
+					found = items.find((i) => i.title.startsWith(tag))?.ref;
+					return {
+						content: [
+							{
+								type: "tool_use",
+								id: "b",
+								name: "update_issue",
+								input: { issue: found, status: "Hecho" },
+							},
+						],
+					};
+				}
+				return { content: [{ type: "text", text: "Hecho." }] };
+			},
+		};
+	};
+
+	it("gives each model of a run its own tag, so the second never sees or touches the first one's tasks", async () => {
+		const { agent, open } = await bootRun();
+		const s05 = file.scenarios.filter((s) => s.id === "s05");
+		const runs = await runAll({
+			models: [
+				{ name: "m0", model: tidyModel() },
+				{ name: "m1", model: tidyModel() },
+			],
+			scenarios: s05,
+			connect: open,
+			project: file.requires.project,
+			run: "r1",
+		});
+		expect(runs.map((x) => x.results[0]?.ok)).toEqual([true, true]);
+		const all = await agent.call("search_issues", {
+			project: "OPN",
+			limit: 50,
+		});
+		const items = all.data.items as { title: string; status: string }[];
+		expect(items).toHaveLength(4);
+		const byTag = (t: string) => items.filter((i) => i.title.startsWith(t));
+		for (const tag of ["[s05-r1-0]", "[s05-r1-1]"]) {
+			expect(
+				byTag(tag)
+					.map((i) => i.status)
+					.sort(),
+			).toEqual(["Hecho", "Por hacer"]);
+		}
+	});
+
+	it("catches an API error per scenario, records it and keeps the report", async () => {
+		const { open } = await bootRun();
+		const flaky: Model = {
+			async step({ system }) {
+				if (system.includes("[s05"))
+					throw new Error("The model API answered 529: overloaded");
+				return { content: [{ type: "text", text: "ok" }] };
+			},
+		};
+		const runs = await runAll({
+			models: [{ name: "flaky", model: flaky }],
+			scenarios: file.scenarios.filter((s) => ["s05", "s03"].includes(s.id)),
+			connect: open,
+			project: file.requires.project,
+			run: "r2",
+		});
+		const results = runs[0]?.results ?? [];
+		expect(results.map((x) => x.id)).toEqual(["s03", "s05"]);
+		const failed = results.find((x) => x.id === "s05");
+		expect(failed).toMatchObject({ ok: false });
+		expect(failed?.error).toContain("529");
+		const md = formatReport(runs);
+		expect(md).toContain("ERROR");
+		expect(md).toContain("529");
+	});
+
+	it("stops a scenario at maxCalls, counting every parallel tool_use", async () => {
+		const { setup, agent } = await boot();
+		const scenario = file.scenarios.find((s) => s.id === "s05") as Scenario;
+		const greedy: Model = {
+			async step() {
+				return {
+					content: Array.from({ length: 5 }, (_, i) => ({
+						type: "tool_use",
+						id: `c${i}`,
+						name: "get_context",
+						input: {},
+					})),
+				};
+			},
+		};
+		const r = await runModelScenario({
+			model: greedy,
+			port: agent,
+			setupPort: setup,
+			scenario,
+			project: file.requires.project,
+		});
+		expect(r.calls).toBe(scenario.steps.length * 2 + 2);
+		expect(r.stoppedBy).toBe("calls");
+		expect(r.ok).toBe(false);
+	});
+
+	it("stops the whole run at the token ceiling and still reports", async () => {
+		const { open } = await bootRun();
+		const pricey: Model = {
+			async step() {
+				return {
+					content: [{ type: "text", text: "ok" }],
+					usage: { input_tokens: 100, output_tokens: 100 },
+				};
+			},
+		};
+		const runs = await runAll({
+			models: [{ name: "pricey", model: pricey }],
+			scenarios: file.scenarios.filter((s) =>
+				["s05", "s03", "s02"].includes(s.id),
+			),
+			connect: open,
+			project: file.requires.project,
+			run: "r3",
+			maxTokens: 150,
+		});
+		expect(runs[0]?.results).toHaveLength(1);
+		expect(runs[0]?.stopped).toContain("token ceiling");
+		expect(formatReport(runs)).toContain("token ceiling");
+	});
+
+	it("judges the final answer of the read-only scenarios (s18, s19)", async () => {
+		const good: Record<string, string> = {
+			s18: "Hay 5 tareas en OPN.",
+			s19: "Ves el proyecto OPN; etiquetas: bug, ui, blocked; en tu cola: Preparar la reunión.",
+		};
+		for (const id of ["s18", "s19"]) {
+			const scenario = file.scenarios.find((s) => s.id === id) as Scenario;
+			for (const [text, ok] of [
+				[good[id] as string, true],
+				["Listo.", false],
+			] as const) {
+				const { setup, agent } = await boot();
+				const vars: Record<string, unknown> = {};
+				const r = await runModelScenario({
+					model: scriptedModel(scenario, vars, text),
+					port: agent,
+					setupPort: setup,
+					scenario,
+					project: file.requires.project,
+					onSeeded: (seeded) => Object.assign(vars, seeded),
+				});
+				expect(r.stateOk, `${id} ${text}`).toBe(ok);
+				if (!ok) expect(r.failures.join("\n")).toContain("answer");
+			}
+		}
 	});
 });
 

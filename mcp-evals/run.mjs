@@ -72,22 +72,30 @@ export function portFromClient(client) {
 	};
 }
 
-/** The tag that keeps one scenario's tasks apart from the others in a shared project. */
-export const tagOf = (scenario) => `[${scenario.id}] `;
+/**
+ * The tag that keeps one scenario's tasks apart from the others in a shared project. `run` is
+ * `<run id>-<model index>` in a real run, so two models or two runs never share tasks.
+ */
+export const tagOf = (scenario, run = "") =>
+	`[${scenario.id}${run ? `-${run}` : ""}] `;
 
 /**
  * Runs the scenario's `setup` calls (with a port that is NOT the agent's session, so an undo
  * of the agent's session never touches the setup). Titles get the scenario tag. Returns the
  * `vars` that map aliases to references (and `tag` to the scenario tag).
  */
-export async function seedScenario(setupPort, scenario, { tag = true } = {}) {
-	const vars = { tag: tagOf(scenario) };
+export async function seedScenario(
+	setupPort,
+	scenario,
+	{ tag = true, run = "" } = {},
+) {
+	const vars = { tag: tagOf(scenario, run) };
 	for (const step of scenario.setup) {
 		const args = structuredClone(step.args);
 		if (tag && Array.isArray(args.issues))
 			for (const issue of args.issues)
 				if (typeof issue.title === "string")
-					issue.title = tagOf(scenario) + issue.title;
+					issue.title = vars.tag + issue.title;
 		const res = await setupPort.call(step.tool, fill(args, vars));
 		if (res.isError)
 			throw new Error(`${scenario.id} setup ${step.tool}: ${res.text}`);
@@ -201,7 +209,14 @@ function diffTask(ref, data, want) {
  * Compares the final state with `scenario.expect`. `before` is the set of references that
  * existed before the agent started (for the tasks it created). Returns the list of failures.
  */
-export async function checkFinalState(port, scenario, vars, before, project) {
+export async function checkFinalState(
+	port,
+	scenario,
+	vars,
+	before,
+	project,
+	answer = null,
+) {
 	const failures = [];
 	const read = async (ref) => {
 		const res = await port.call("get_issue", { issue: ref, detail: "full" });
@@ -228,16 +243,24 @@ export async function checkFinalState(port, scenario, vars, before, project) {
 				);
 		}
 	}
+	// `expect.answer`: groups of alternatives; the model's final text must contain one of each.
+	// Only judged when there is a final text (the scripted run has none).
+	if (answer !== null)
+		for (const group of fill(scenario.expect.answer ?? [], vars))
+			if (!group.some((a) => answer.toLowerCase().includes(a.toLowerCase())))
+				failures.push(
+					`the answer lacks any of ${JSON.stringify(group)} (answer: "${answer.slice(0, 120)}")`,
+				);
 	return failures;
 }
 
 // ---------------------------------------------------------------- real models
 
-const SYSTEM = (scenario) =>
+const SYSTEM = (scenario, run) =>
 	[
 		"Eres un agente que trabaja en un tablero de proyectos (Pulso) solo con las herramientas MCP que se te dan.",
 		"Haz lo que pide la persona sin pedir confirmación; cuando termines, responde con una frase breve.",
-		`Las tareas de este ejercicio llevan "${tagOf(scenario).trim()}" al principio del título: ignora las que no lo lleven.`,
+		`Las tareas de este ejercicio llevan "${tagOf(scenario, run).trim()}" al principio del título: ignora las que no lo lleven, y pon esa marca al principio del título de las tareas nuevas.`,
 		"Usa referencias como OPN-12 cuando las herramientas las pidan.",
 	].join("\n");
 
@@ -295,31 +318,51 @@ export async function runModelScenario({
 	scenario,
 	project,
 	onSeeded,
+	run = "",
+	budget = { used: 0, max: Number.POSITIVE_INFINITY },
 }) {
-	const vars = await seedScenario(setupPort, scenario);
+	const vars = await seedScenario(setupPort, scenario, { run });
 	onSeeded?.(vars);
 	const before = await listRefs(port, project);
 	const tools = await port.tools();
 	const wanted = [...new Set(scenario.steps.map((s) => s.tool))];
 	const maxCalls = scenario.steps.length * 2 + 2;
-	const messages = [{ role: "user", content: scenario.prompt }];
+	const messages = [{ role: "user", content: fill(scenario.prompt, vars) }];
+	let stoppedBy = null;
+	let answer = "";
 	const used = [];
 	let rejected = 0;
 	let oversize = 0;
 	const usage = { input: 0, output: 0 };
 	for (let turn = 0; turn < scenario.steps.length * 3 + 4; turn++) {
 		const reply = await model.step({
-			system: SYSTEM(scenario),
+			system: SYSTEM(scenario, run),
 			messages,
 			tools,
 		});
 		usage.input += reply.usage?.input_tokens ?? 0;
 		usage.output += reply.usage?.output_tokens ?? 0;
+		budget.used +=
+			(reply.usage?.input_tokens ?? 0) + (reply.usage?.output_tokens ?? 0);
 		messages.push({ role: "assistant", content: reply.content });
 		const calls = reply.content.filter((b) => b.type === "tool_use");
-		if (calls.length === 0) break;
+		if (calls.length === 0) {
+			answer = reply.content
+				.filter((b) => b.type === "text")
+				.map((b) => b.text)
+				.join("\n");
+			break;
+		}
+		if (budget.used >= budget.max) {
+			stoppedBy = "tokens";
+			break;
+		}
 		const results = [];
 		for (const c of calls) {
+			if (used.length >= maxCalls) {
+				stoppedBy = "calls";
+				break;
+			}
 			const res = await port.call(c.name, c.input ?? {});
 			used.push(c.name);
 			if (res.isError) rejected++;
@@ -331,16 +374,30 @@ export async function runModelScenario({
 				...(res.isError ? { is_error: true } : {}),
 			});
 		}
+		if (stoppedBy) break;
 		messages.push({ role: "user", content: results });
 	}
-	const failures = await checkFinalState(port, scenario, vars, before, project);
+	const failures = await checkFinalState(
+		port,
+		scenario,
+		vars,
+		before,
+		project,
+		answer,
+	);
 	const missingTools = wanted.filter((t) => !used.includes(t));
 	const toolsOk = missingTools.length === 0;
-	const callsOk = used.length <= maxCalls;
+	const callsOk = used.length <= maxCalls && stoppedBy !== "calls";
 	return {
 		id: scenario.id,
 		title: scenario.title,
-		ok: failures.length === 0 && toolsOk && callsOk && oversize === 0,
+		ok:
+			failures.length === 0 &&
+			toolsOk &&
+			callsOk &&
+			oversize === 0 &&
+			stoppedBy === null,
+		stoppedBy,
 		toolsOk,
 		missingTools,
 		extraTools: [...new Set(used)].filter((t) => !wanted.includes(t)),
@@ -382,8 +439,9 @@ export function formatReport(runs) {
 		);
 		for (const r of run.results)
 			lines.push(
-				`| ${r.id} ${r.title} | ${r.ok ? "ok" : "FAIL"} | ${r.toolsOk ? "ok" : `missing ${r.missingTools.join(", ")}`} | ${r.stateOk ? "ok" : "wrong"} | ${r.calls} (${r.scriptedCalls}) | ${r.rejectedCalls} |`,
+				`| ${r.id} ${r.title} | ${r.error ? "ERROR" : r.ok ? "ok" : "FAIL"}${r.stoppedBy ? ` (stopped: ${r.stoppedBy})` : ""} | ${r.toolsOk ? "ok" : `missing ${r.missingTools.join(", ")}`} | ${r.stateOk ? "ok" : "wrong"} | ${r.calls} (${r.scriptedCalls}) | ${r.rejectedCalls} |`,
 			);
+		if (run.stopped) lines.push("", `**Run stopped:** ${run.stopped}`);
 		const bad = run.results.filter((r) => r.failures.length > 0);
 		if (bad.length > 0) {
 			lines.push("", "### Differences", "");
@@ -393,6 +451,88 @@ export function formatReport(runs) {
 		lines.push("");
 	}
 	return lines.join("\n");
+}
+
+/** The result recorded for a scenario that could not be played (API or connection error). */
+function errorResult(scenario, error) {
+	return {
+		id: scenario.id,
+		title: scenario.title,
+		ok: false,
+		error,
+		toolsOk: false,
+		missingTools: [...new Set(scenario.steps.map((s) => s.tool))],
+		extraTools: [],
+		stateOk: false,
+		failures: [error],
+		calls: 0,
+		scriptedCalls: scenario.steps.length,
+		callsOk: true,
+		rejectedCalls: 0,
+		oversizeAnswers: 0,
+		stoppedBy: null,
+		usage: { input: 0, output: 0 },
+	};
+}
+
+/** Total tokens (input + output, all models) a run may spend before it stops by itself. */
+export const DEFAULT_MAX_TOKENS = 3_000_000;
+
+/**
+ * Plays `scenarios` for each of `models` ([{ name, model }]). `connect(name)` opens an MCP
+ * session and answers `{ port, close }`. Every model gets its own tag (`<run>-<index>`), so
+ * nothing of one model or run is visible to another. An error in one scenario is recorded and
+ * the run goes on; when `maxTokens` is spent the run stops. Never throws: it returns the
+ * runs so the caller can always write the report.
+ */
+export async function runAll({
+	models,
+	scenarios,
+	connect,
+	project,
+	run = Date.now().toString(36).slice(-5),
+	maxTokens = DEFAULT_MAX_TOKENS,
+	io = { log() {} },
+}) {
+	const budget = { used: 0, max: maxTokens };
+	const runs = [];
+	for (const [index, { name, model }] of models.entries()) {
+		const entry = { model: name, results: [] };
+		runs.push(entry);
+		for (const scenario of scenarios) {
+			if (budget.used >= budget.max) {
+				entry.stopped = `token ceiling reached (${budget.used} of ${budget.max}); the rest was not run`;
+				break;
+			}
+			let setup;
+			let agent;
+			try {
+				setup = await connect("eval-setup");
+				agent = await connect(`eval-${name}`);
+				const r = await runModelScenario({
+					model,
+					port: agent.port,
+					setupPort: setup.port,
+					scenario,
+					project,
+					run: `${run}-${index}`,
+					budget,
+				});
+				io.log(`${name} ${r.id} ${r.ok ? "ok" : "FAIL"} (${r.calls} calls)`);
+				entry.results.push(r);
+			} catch (err) {
+				const message = err instanceof Error ? err.message : String(err);
+				io.log(`${name} ${scenario.id} ERROR ${message}`);
+				entry.results.push(errorResult(scenario, message));
+			} finally {
+				await agent?.close().catch(() => {});
+				await setup?.close().catch(() => {});
+			}
+		}
+		if (!entry.stopped && budget.used >= budget.max)
+			entry.stopped = `token ceiling reached (${budget.used} of ${budget.max}); the rest was not run`;
+	}
+	return runs;
 }
 
 export const SKIP_MESSAGE =
@@ -444,40 +584,24 @@ export async function main(
 				},
 			),
 		);
-		return client;
+		return { port: portFromClient(client), close: () => client.close() };
 	};
-
-	const runs = [];
-	for (const modelName of models) {
-		const model = anthropicModel({
-			apiKey,
-			model: modelName,
-			...(env.PULSO_EVAL_API_URL ? { baseUrl: env.PULSO_EVAL_API_URL } : {}),
-		});
-		const results = [];
-		for (const scenario of scenarios) {
-			// A fresh agent session per scenario, and another one for the setup.
-			const setup = await connect("eval-setup");
-			const agent = await connect(`eval-${modelName}`);
-			try {
-				const r = await runModelScenario({
-					model,
-					port: portFromClient(agent),
-					setupPort: portFromClient(setup),
-					scenario,
-					project: file.requires.project,
-				});
-				io.log(
-					`${modelName} ${r.id} ${r.ok ? "ok" : "FAIL"} (${r.calls} calls)`,
-				);
-				results.push(r);
-			} finally {
-				await agent.close().catch(() => {});
-				await setup.close().catch(() => {});
-			}
-		}
-		runs.push({ model: modelName, results });
-	}
+	const maxTokens = Number(env.PULSO_EVAL_MAX_TOKENS) || DEFAULT_MAX_TOKENS;
+	const runs = await runAll({
+		models: models.map((name) => ({
+			name,
+			model: anthropicModel({
+				apiKey,
+				model: name,
+				...(env.PULSO_EVAL_API_URL ? { baseUrl: env.PULSO_EVAL_API_URL } : {}),
+			}),
+		})),
+		scenarios,
+		connect,
+		project: file.requires.project,
+		maxTokens,
+		io,
+	});
 
 	const dir = join(here, "reports");
 	mkdirSync(dir, { recursive: true });
@@ -485,7 +609,7 @@ export async function main(
 	writeFileSync(join(dir, `${stamp}.json`), JSON.stringify(runs, null, 2));
 	writeFileSync(join(dir, `${stamp}.md`), formatReport(runs));
 	io.log(`Report: mcp-evals/reports/${stamp}.md`);
-	return runs.every((r) => r.results.every((x) => x.ok)) ? 0 : 1;
+	return runs.every((r) => !r.stopped && r.results.every((x) => x.ok)) ? 0 : 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

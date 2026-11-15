@@ -25,6 +25,7 @@ export interface Scenario {
 	setup: Step[];
 	steps: Step[];
 	expect: {
+		answer?: string[][];
 		tasks?: Record<string, Record<string, unknown>>;
 		created?: { count: number; each?: Record<string, unknown> };
 	};
@@ -54,6 +55,8 @@ export interface ScenarioResult {
 	rejectedCalls: number;
 	oversizeAnswers: number;
 	usage: { input: number; output: number };
+	stoppedBy: "calls" | "tokens" | null;
+	error?: string;
 }
 export interface ModelReply {
 	content: ({ type: string } & Record<string, unknown>)[];
@@ -78,11 +81,11 @@ export function applySave(
 	data: unknown,
 ): void;
 export function portFromClient(client: unknown): Port;
-export function tagOf(scenario: Scenario): string;
+export function tagOf(scenario: Scenario, run?: string): string;
 export function seedScenario(
 	setupPort: Port,
 	scenario: Scenario,
-	opts?: { tag?: boolean },
+	opts?: { tag?: boolean; run?: string },
 ): Promise<Record<string, string>>;
 export function listRefs(port: Port, project: string): Promise<Set<string>>;
 export function runStep(
@@ -101,6 +104,7 @@ export function checkFinalState(
 	vars: Record<string, unknown>,
 	before: Set<string>,
 	project: string,
+	answer?: string | null,
 ): Promise<string[]>;
 export function toAnthropicTools(
 	tools: Awaited<ReturnType<Port["tools"]>>,
@@ -118,10 +122,27 @@ export function runModelScenario(opts: {
 	scenario: Scenario;
 	project: string;
 	onSeeded?: (vars: Record<string, string>) => void;
+	run?: string;
+	budget?: { used: number; max: number };
 }): Promise<ScenarioResult>;
-export function formatReport(
-	runs: { model: string; results: ScenarioResult[] }[],
-): string;
+export interface Run {
+	model: string;
+	results: ScenarioResult[];
+	stopped?: string;
+}
+export const DEFAULT_MAX_TOKENS: number;
+export function runAll(opts: {
+	models: { name: string; model: Model }[];
+	scenarios: Scenario[];
+	connect: (
+		name: string,
+	) => Promise<{ port: Port; close: () => Promise<unknown> }>;
+	project: string;
+	run?: string;
+	maxTokens?: number;
+	io?: { log(m: string): void };
+}): Promise<Run[]>;
+export function formatReport(runs: Run[]): string;
 export function main(
 	env?: Record<string, string | undefined>,
 	argv?: string[],
