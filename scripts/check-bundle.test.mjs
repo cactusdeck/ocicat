@@ -12,7 +12,7 @@ const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 function makeDist(
 	chunks,
 	{
-		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page";',
+		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine";',
 	} = {},
 ) {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
@@ -148,6 +148,24 @@ test("fails and names the theme engine when it leaked into the entry chunk", () 
 		assert.equal(r.status, 1);
 		assert.match(r.stderr, /theme engine/i);
 		assert.match(r.stderr, /\/assets\/index\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when the theme engine marker went stale in every chunk", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{
+			board:
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page";',
+		},
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /theme engine/i);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

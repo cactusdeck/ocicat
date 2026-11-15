@@ -274,6 +274,7 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					const { from, to } = dueRange(
 						b as "today" | "this_week" | "next_week" | "later",
 						today,
+						db.theme.weekStartsOn,
 					);
 					return (
 						task.dueDate !== null &&

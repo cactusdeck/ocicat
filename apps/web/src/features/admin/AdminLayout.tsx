@@ -8,6 +8,7 @@ export default function AdminLayout() {
 	const tabs = [
 		{ to: "/admin/people", label: t("admin.people.title") },
 		{ to: "/admin/workspaces", label: t("admin.workspaces.title") },
+		{ to: "/admin/appearance", label: t("appearance.title") },
 	];
 	return (
 		<div className={styles.page}>

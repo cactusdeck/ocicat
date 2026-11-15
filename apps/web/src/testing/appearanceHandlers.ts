@@ -1,0 +1,261 @@
+import {
+	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_TYPES,
+	type BrandAssetDTO,
+	type InstanceAppearance,
+	sniffImageType,
+	type UpdateInstanceAppearanceInput,
+	type UpdateWorkspaceAppearanceInput,
+	type UserDTO,
+	type WorkspaceAppearance,
+	type WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
+import { HttpResponse, http } from "msw";
+import { makeTheme } from "./fixtures";
+import type { FakeDb } from "./handlers";
+
+const BASE = "/api/v1";
+const NO_WORKSPACE_APPEARANCE: WorkspaceAppearance = {
+	accent: null,
+	logoLightId: null,
+	logoDarkId: null,
+};
+
+export interface AppearanceHandlerHelpers {
+	err(
+		status: number,
+		code: string,
+		message: string,
+		details?: unknown,
+	): Response;
+	rec(
+		method: string,
+		request: Request,
+	): Promise<Record<string, unknown> | undefined>;
+	failure(method: string, path: string): Response | null;
+	me(): UserDTO | null;
+	unauth(): Response;
+	forbidden(): Response;
+	roleIn(wsId: string): string | undefined;
+	id(prefix: string): string;
+	ws(ref: string | readonly string[] | undefined): WorkspaceDTO | undefined;
+}
+
+const idOf = (path: string | null) =>
+	path ? path.slice("/brand/".length) : null;
+const pathOf = (id: string | null | undefined) => (id ? `/brand/${id}` : null);
+
+/** The appearance routes, in the server's order of checks: session, permission, existence, rules. Saving writes into `db.theme` / `db.workspaceThemes`, so the entry screens and the shell follow. */
+export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
+	const instanceAppearance = (): InstanceAppearance => ({
+		name: db.instance.name,
+		accent: db.theme.accent,
+		logoLightId: idOf(db.theme.logo.light),
+		logoDarkId: idOf(db.theme.logo.dark),
+		faviconId: idOf(db.theme.favicon),
+		priorities: db.theme.priorities,
+		weekStartsOn: db.theme.weekStartsOn,
+	});
+	const ownOf = (wsId: string): WorkspaceAppearance =>
+		db.workspaceAppearance[wsId] ?? NO_WORKSPACE_APPEARANCE;
+
+	/** Rebuilds the published themes after any change; one counter for the installation and every space. */
+	const publish = () => {
+		const version = db.theme.version + 1;
+		db.theme = { ...db.theme, name: db.instance.name, version };
+		for (const [wsId, own] of Object.entries(db.workspaceAppearance)) {
+			const inherits =
+				own.accent === null &&
+				own.logoLightId === null &&
+				own.logoDarkId === null;
+			if (inherits) {
+				delete db.workspaceThemes[wsId];
+				continue;
+			}
+			db.workspaceThemes[wsId] = makeTheme({
+				...db.theme,
+				workspaceId: wsId,
+				accent: own.accent ?? db.theme.accent,
+				logo: {
+					light: pathOf(own.logoLightId) ?? db.theme.logo.light,
+					dark: pathOf(own.logoDarkId) ?? db.theme.logo.dark,
+				},
+			});
+		}
+		return version;
+	};
+	const instanceTheme = () => ({ ...db.theme, workspaceId: null });
+	const badAsset = (field: string) =>
+		h.err(422, "validation", "Ese logo no existe o no es de este dueño", {
+			field,
+		});
+	const ownsAssets = (
+		owner: string | null,
+		ids: Record<string, string | null | undefined>,
+	) =>
+		Object.entries(ids).find(
+			([, id]) =>
+				id !== null &&
+				id !== undefined &&
+				db.brandAssets[id]?.workspaceId !== owner,
+		)?.[0];
+
+	const upload = async (request: Request, owner: string | null) => {
+		const data = new Uint8Array(await request.arrayBuffer());
+		db.calls.push({
+			method: "POST",
+			path: owner
+				? `/workspaces/${owner}/appearance/assets`
+				: "/admin/appearance/assets",
+			body: { size: data.byteLength },
+		});
+		if (data.byteLength === 0)
+			return h.err(422, "validation", "El archivo está vacío", {
+				field: "file",
+			});
+		if (data.byteLength > BRAND_ASSET_MAX_BYTES)
+			return h.err(413, "validation", "La petición es demasiado grande");
+		const type = sniffImageType(data);
+		if (
+			type === null ||
+			!(BRAND_ASSET_TYPES as readonly string[]).includes(type)
+		)
+			return h.err(422, "validation", "El logo debe ser PNG, JPEG o WebP", {
+				field: "file",
+				valid: [...BRAND_ASSET_TYPES],
+			});
+		const id = h.id("brand");
+		db.brandAssets[id] = { workspaceId: owner };
+		const asset: BrandAssetDTO = {
+			id,
+			url: `/brand/${id}`,
+			contentType: type,
+			size: data.byteLength,
+		};
+		return HttpResponse.json(asset, { status: 201 });
+	};
+
+	const instanceGate = () => {
+		const user = h.me();
+		if (!user) return { reply: h.unauth() };
+		if (!user.isInstanceAdmin) return { reply: h.forbidden() };
+		return { user };
+	};
+	/** Session, then existence for non-members (404), then admin (403). */
+	const workspaceGate = (ref: unknown) => {
+		if (!h.me()) return { reply: h.unauth() };
+		const workspace = h.ws(ref as string);
+		const role = workspace ? h.roleIn(workspace.id) : undefined;
+		if (!workspace || !role)
+			return { reply: h.err(404, "not_found", "No encontramos ese espacio") };
+		if (role !== "admin") return { reply: h.forbidden() };
+		return { workspace };
+	};
+
+	return [
+		http.get(`${BASE}/admin/appearance`, () => {
+			const gate = instanceGate();
+			if ("reply" in gate) return gate.reply;
+			return HttpResponse.json({
+				appearance: instanceAppearance(),
+				theme: instanceTheme(),
+			});
+		}),
+		http.patch(`${BASE}/admin/appearance`, async ({ request }) => {
+			const gate = instanceGate();
+			if ("reply" in gate) return gate.reply;
+			const bad = h.failure("PATCH", "/admin/appearance");
+			if (bad) return bad;
+			const patch = (await h.rec(
+				"PATCH",
+				request,
+			)) as UpdateInstanceAppearanceInput;
+			const field = ownsAssets(null, {
+				logoLightId: patch.logoLightId,
+				logoDarkId: patch.logoDarkId,
+				faviconId: patch.faviconId,
+			});
+			if (field) return badAsset(field);
+			if (patch.name !== undefined)
+				db.instance = { ...db.instance, name: patch.name };
+			db.theme = makeTheme({
+				...db.theme,
+				accent: patch.accent ?? db.theme.accent,
+				logo: {
+					light:
+						patch.logoLightId === undefined
+							? db.theme.logo.light
+							: pathOf(patch.logoLightId),
+					dark:
+						patch.logoDarkId === undefined
+							? db.theme.logo.dark
+							: pathOf(patch.logoDarkId),
+				},
+				favicon:
+					patch.faviconId === undefined
+						? db.theme.favicon
+						: pathOf(patch.faviconId),
+				priorities: patch.priorities ?? db.theme.priorities,
+				weekStartsOn: patch.weekStartsOn ?? db.theme.weekStartsOn,
+			});
+			publish();
+			return HttpResponse.json({
+				appearance: instanceAppearance(),
+				theme: instanceTheme(),
+			});
+		}),
+		http.post(`${BASE}/admin/appearance/assets`, async ({ request }) => {
+			const gate = instanceGate();
+			if ("reply" in gate) return gate.reply;
+			const bad = h.failure("POST", "/admin/appearance/assets");
+			if (bad) return bad;
+			return upload(request, null);
+		}),
+		http.get(`${BASE}/workspaces/:ws/appearance`, ({ params }) => {
+			const gate = workspaceGate(params.ws);
+			if ("reply" in gate) return gate.reply;
+			return HttpResponse.json(ownOf(gate.workspace.id));
+		}),
+		http.patch(
+			`${BASE}/workspaces/:ws/appearance`,
+			async ({ request, params }) => {
+				const gate = workspaceGate(params.ws);
+				if ("reply" in gate) return gate.reply;
+				const wsId = gate.workspace.id;
+				const bad = h.failure("PATCH", `/workspaces/${wsId}/appearance`);
+				if (bad) return bad;
+				const patch = (await h.rec(
+					"PATCH",
+					request,
+				)) as UpdateWorkspaceAppearanceInput;
+				const field = ownsAssets(wsId, {
+					logoLightId: patch.logoLightId,
+					logoDarkId: patch.logoDarkId,
+				});
+				if (field) return badAsset(field);
+				db.workspaceAppearance[wsId] = { ...ownOf(wsId), ...patch };
+				publish();
+				return HttpResponse.json({
+					appearance: ownOf(wsId),
+					theme: db.workspaceThemes[wsId] ?? {
+						...instanceTheme(),
+						workspaceId: wsId,
+					},
+				});
+			},
+		),
+		http.post(
+			`${BASE}/workspaces/:ws/appearance/assets`,
+			async ({ request, params }) => {
+				const gate = workspaceGate(params.ws);
+				if ("reply" in gate) return gate.reply;
+				const bad = h.failure(
+					"POST",
+					`/workspaces/${gate.workspace.id}/appearance/assets`,
+				);
+				if (bad) return bad;
+				return upload(request, gate.workspace.id);
+			},
+		),
+	];
+}

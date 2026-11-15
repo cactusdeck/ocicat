@@ -23,12 +23,21 @@ const BASE_VARS = [
 	["overlay", "overlay"],
 ] as const;
 
-function block(mode: ThemeColors["light"]): string {
-	let out = "";
-	for (const [key, name] of BASE_VARS) out += `--${name}:${mode[key]};`;
+/** One mode's colors as CSS custom properties (`--bg`, `--color-red-soft`, ...), in the order the stylesheet writes them. */
+export function themeVars(mode: ThemeColors["light"]): [string, string][] {
+	const vars: [string, string][] = BASE_VARS.map(([key, name]) => [
+		`--${name}`,
+		mode[key],
+	]);
 	for (const [name, v] of Object.entries(mode.palette))
-		out += `--color-${name}:${v.color};--color-${name}-soft:${v.soft};`;
-	return out;
+		vars.push([`--color-${name}`, v.color], [`--color-${name}-soft`, v.soft]);
+	return vars;
+}
+
+function block(mode: ThemeColors["light"]): string {
+	return themeVars(mode)
+		.map(([name, value]) => `${name}:${value};`)
+		.join("");
 }
 
 /** Only colors: shadows, radii and color-scheme stay in tokens.css. */

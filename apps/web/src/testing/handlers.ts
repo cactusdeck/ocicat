@@ -20,6 +20,7 @@ import type {
 	TeamDTO,
 	ThemeDTO,
 	UserDTO,
+	WorkspaceAppearance,
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
 import {
@@ -34,6 +35,7 @@ import {
 	type FakeAgent,
 	type FakeConsent,
 } from "./agentHandlers";
+import { appearanceHandlers } from "./appearanceHandlers";
 import {
 	makeInstance,
 	makeInvitation,
@@ -66,6 +68,10 @@ export interface FakeDb {
 	theme: ThemeDTO;
 	/** Themes of the spaces that have their own accent or logos, by workspace id; the rest inherit `theme`. */
 	workspaceThemes: Record<string, ThemeDTO>;
+	/** What each space chose for itself (null = inherits), by workspace id; `workspaceThemes` is built from it. */
+	workspaceAppearance: Record<string, WorkspaceAppearance>;
+	/** Logos and favicons uploaded so far, by id, with their owner (null = the installation). */
+	brandAssets: Record<string, { workspaceId: string | null }>;
 	/** What `pulso.json` says about the MCP endpoint. */
 	mcp: { url: string; requiresHttps: boolean };
 	/** Password per user id. */
@@ -162,6 +168,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		instance: makeInstance(),
 		theme: makeTheme(),
 		workspaceThemes: {},
+		workspaceAppearance: {},
+		brandAssets: {},
 		mcp: { url: `${window.location.origin}/mcp`, requiresHttps: false },
 		passwords: { u1: "correct-horse-1", u2: "correct-horse-2" },
 		users: [ana, beto],
@@ -381,6 +389,17 @@ export function handlersFor(db: FakeDb) {
 		...agentHandlers(db, taskHelpers),
 		...undoHandlers(db, taskHelpers),
 		...themeHandlers(db, { err, me, unauth, roleIn, ws }),
+		...appearanceHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			forbidden,
+			roleIn,
+			id,
+			ws,
+		}),
 		...adminHandlers(db, {
 			err,
 			rec,

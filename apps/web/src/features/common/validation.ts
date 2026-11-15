@@ -79,6 +79,7 @@ export function describeError(
 	if (!(error instanceof ApiError)) return { form: t("errors.generic") };
 	if (error.code === "network") return { form: t("errors.network") };
 	if (error.code === "rate_limited") return { form: t("errors.rateLimited") };
+	if (error.code === "storage_full") return { form: t("errors.storageFull") };
 	if (error.code === "unauthenticated" && options.unauthenticated) {
 		return { form: t(options.unauthenticated) };
 	}

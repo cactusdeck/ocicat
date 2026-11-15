@@ -24,6 +24,9 @@ export default function SettingsLayout() {
 				]
 			: []),
 		...(base && isAdmin
+			? [{ to: `${base}/appearance`, label: t("appearance.title") }]
+			: []),
+		...(base && isAdmin
 			? [{ to: `${base}/agent-members`, label: t("settings.nav.agentMembers") }]
 			: []),
 		...(base && isAdmin

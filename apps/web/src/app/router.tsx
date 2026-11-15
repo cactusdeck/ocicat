@@ -89,6 +89,12 @@ const InstanceAdminOnly = lazy(() =>
 		default: m.InstanceAdminOnly,
 	})),
 );
+const AppearancePage = lazy(
+	() => import("../features/appearance/AppearancePage"),
+);
+const WorkspaceAppearancePage = lazy(
+	() => import("../features/appearance/WorkspaceAppearancePage"),
+);
 const AdminLayout = lazy(() => import("../features/admin/AdminLayout"));
 const PeoplePage = lazy(() => import("../features/admin/PeoplePage"));
 const WorkspacesPage = lazy(() => import("../features/admin/WorkspacesPage"));
@@ -109,14 +115,14 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/p/:key/board                                 session → the project's tasks as columns, one per status
  *   /w/:ws/p/:key/list                                  session → the project's tasks, grouped and sorted
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
- *   /w/:ws/settings/{workspace,invitations}             session + workspace admin
+ *   /w/:ws/settings/{workspace,appearance,invitations}  session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
  *   /w/:ws/settings/agent-members                       session + workspace admin
  *   /oauth/consent                                      session (no shell): the OAuth consent step
  *   /settings/profile                                   session
- *   /admin/{people,workspaces}                          session + installation admin (anyone else: not found)
+ *   /admin/{people,workspaces,appearance}               session + installation admin (anyone else: not found)
  */
 export function AppRoutes() {
 	return (
@@ -208,6 +214,14 @@ export function AppRoutes() {
 									}
 								/>
 								<Route
+									path="/w/:ws/settings/appearance"
+									element={
+										<AdminOnly>
+											<WorkspaceAppearancePage />
+										</AdminOnly>
+									}
+								/>
+								<Route
 									path="/w/:ws/settings/invitations"
 									element={
 										<AdminOnly>
@@ -228,6 +242,7 @@ export function AppRoutes() {
 								<Route index element={<Navigate to="people" replace />} />
 								<Route path="people" element={<PeoplePage />} />
 								<Route path="workspaces" element={<WorkspacesPage />} />
+								<Route path="appearance" element={<AppearancePage />} />
 								<Route path="*" element={<NotFound />} />
 							</Route>
 							<Route path="*" element={<NotFound />} />

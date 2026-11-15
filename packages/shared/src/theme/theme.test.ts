@@ -14,6 +14,7 @@ import {
 	TEXT_CONTRAST,
 	type ThemeMode,
 	themeToCss,
+	themeVars,
 	toOklch,
 } from "./index";
 
@@ -259,5 +260,21 @@ describe("themeToCss", () => {
 		expect(custom).toContain(
 			`--accent:${resolveAccent("#2f6bd8", "light").tokens.accent};`,
 		);
+	});
+});
+
+describe("themeVars", () => {
+	it("gives the same variables, in the same order, as the stylesheet's light block", () => {
+		const colors = resolveTheme("#2f6bd8").colors;
+		const vars = themeVars(colors.light);
+		const light = themeToCss(colors).split("html:root[data-theme=dark]")[0];
+		expect(light).toBe(
+			`html:root{${vars.map(([name, value]) => `${name}:${value};`).join("")}}`,
+		);
+		expect(vars).toContainEqual(["--accent", colors.light.accent]);
+		expect(vars).toContainEqual([
+			"--color-red-soft",
+			colors.light.palette.red.soft,
+		]);
 	});
 });

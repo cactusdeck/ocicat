@@ -32,9 +32,6 @@ const LAZY_ONLY = [
 		// `themeToCss`, which does not import the engine. The marker is the text of its error messages.
 		name: "the theme engine (it belongs to the appearance settings chunk)",
 		markers: ["pulso-theme-engine"],
-		// Until a lazy chunk imports the engine (the appearance settings), no chunk carries the
-		// marker: the stale check below would fail for the right reason. Remove this line then.
-		awaitingLazyChunk: true,
 	},
 	{
 		// The inbox page loads by route; the sidebar's badge (in the entry) must not drag it in.
