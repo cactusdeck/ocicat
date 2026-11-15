@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { createReadStream, type Dirent } from "node:fs";
+import type { Dirent } from "node:fs";
 import {
+	type FileHandle,
 	mkdir,
+	open,
 	readdir,
 	readFile,
 	realpath,
@@ -33,6 +35,8 @@ export type DiskFileStoreOptions = {
 	minFreeBytes?: number;
 	/** Free bytes on the volume of `dir`; injectable for tests. */
 	freeBytes?: () => Promise<number>;
+	/** Where the one-time "cannot read free space" warning goes (default `console.warn`). */
+	warn?: (message: string) => void;
 };
 
 /**
@@ -46,7 +50,8 @@ export function createDiskFileStore(
 ): FileStore {
 	const root = resolve(dir);
 	const minFree = opts.minFreeBytes ?? DEFAULT_MIN_FREE_BYTES;
-	const freeBytes =
+	const warn = opts.warn ?? ((m: string) => console.warn(m));
+	const readFree =
 		opts.freeBytes ??
 		(async () => {
 			// The data directory may not exist yet: ask the nearest existing parent.
@@ -61,6 +66,24 @@ export function createDiskFileStore(
 				}
 			}
 		});
+
+	// Free space that cannot be read (FUSE, odd mounts) must not stop uploads:
+	// the guard fails open and says so once.
+	let warned = false;
+	async function freeBytes(): Promise<number> {
+		try {
+			return await readFree();
+		} catch (e) {
+			if (!warned) {
+				warned = true;
+				const code = (e as { code?: unknown })?.code;
+				warn(
+					`[pulso] cannot read the free disk space (${typeof code === "string" ? code : "unknown error"}); the low-disk guard is off`,
+				);
+			}
+			return Number.POSITIVE_INFINITY;
+		}
+	}
 
 	/** Checked path of a key; creates the shard directory when `create`. */
 	async function locate(key: string, create: boolean): Promise<string | null> {
@@ -115,18 +138,30 @@ export function createDiskFileStore(
 		async stream(key) {
 			const file = await locate(key, false);
 			if (file === null) return null;
-			let size: number;
+			// Open first and measure the descriptor, so a file deleted or replaced
+			// meanwhile cannot make the size and the bytes disagree.
+			let handle: FileHandle;
 			try {
-				const info = await stat(file);
-				if (!info.isFile()) return null;
-				size = info.size;
+				handle = await open(file, "r");
 			} catch (e) {
 				if (isMissing(e)) return null;
 				throw e;
 			}
-			// Cancelling the web stream destroys the read stream, which closes the fd.
+			let size: number;
+			try {
+				const info = await handle.stat();
+				if (!info.isFile()) {
+					await handle.close();
+					return null;
+				}
+				size = info.size;
+			} catch (e) {
+				await handle.close().catch(() => {});
+				throw e;
+			}
+			// Cancelling the web stream destroys the read stream, which closes the handle.
 			const body = Readable.toWeb(
-				createReadStream(file, { highWaterMark: 16 * 1024 }),
+				handle.createReadStream({ highWaterMark: 16 * 1024 }),
 			) as ReadableStream<Uint8Array>;
 			return { body, size };
 		},

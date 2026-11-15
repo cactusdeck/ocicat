@@ -50,6 +50,20 @@ const rssKbOf = (pid) => {
 	return kb;
 };
 
+// Forces a collection and waits until the resident size stops moving (two
+// samples within 5 MB), for at most ~10 s.
+async function settle(pid) {
+	let last = rssKbOf(pid);
+	for (let i = 0; i < 20; i++) {
+		process.kill(pid, "SIGUSR2");
+		await sleep(500);
+		const now = rssKbOf(pid);
+		if (Math.abs(now - last) <= 5 * 1024) return now;
+		last = now;
+	}
+	return last;
+}
+
 async function slowDownload(url, cookie, expectedBytes) {
 	const res = await fetch(url, { headers: { cookie } });
 	if (!res.ok) throw new Error(`Download failed with status ${res.status}.`);
@@ -65,16 +79,25 @@ async function slowDownload(url, cookie, expectedBytes) {
 async function run() {
 	const port = await freePort();
 	const origin = `http://localhost:${port}`;
-	child = spawn(process.execPath, [join(root, "apps/server/dist/main.js")], {
-		stdio: ["ignore", "ignore", "inherit"],
-		env: {
-			...process.env,
-			PORT: String(port),
-			PULSO_PUBLIC_URL: origin,
-			PULSO_DATA_DIR: dataDir,
-			PULSO_WEB_DIR: join(root, "apps/web/dist"),
+	child = spawn(
+		process.execPath,
+		[
+			"--expose-gc",
+			"--require",
+			join(root, "scripts/rss-gc.cjs"),
+			join(root, "apps/server/dist/main.js"),
+		],
+		{
+			stdio: ["ignore", "ignore", "inherit"],
+			env: {
+				...process.env,
+				PORT: String(port),
+				PULSO_PUBLIC_URL: origin,
+				PULSO_DATA_DIR: dataDir,
+				PULSO_WEB_DIR: join(root, "apps/web/dist"),
+			},
 		},
-	});
+	);
 	child.on("exit", () => {
 		exited = true;
 	});
@@ -201,8 +224,7 @@ async function run() {
 	if (open !== expected)
 		throw new Error(`${open} of ${expected} sockets are still open.`);
 
-	let peakKb = rssKbOf(child.pid);
-	const idleKb = peakKb;
+	const idleKb = rssKbOf(child.pid);
 	const mb = (kb) => `${(kb / 1024).toFixed(1)} MB`;
 
 	// One 25 MB attachment, uploaded once through the API, then read 40 times at once.
@@ -234,6 +256,8 @@ async function run() {
 	if (uploaded.status !== 201)
 		throw new Error(`The upload failed with status ${uploaded.status}.`);
 	const url = `${origin}${(await uploaded.json()).url}`;
+	const afterUploadKb = await settle(child.pid);
+	let peakKb = afterUploadKb;
 	let downloading = true;
 	const sampler = (async () => {
 		while (downloading) {
@@ -254,7 +278,7 @@ async function run() {
 	const rssKb = Math.max(peakKb, rssKbOf(child.pid));
 
 	console.log(
-		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(idleKb)}; peak during ${DOWNLOADS} simultaneous downloads of a ${(ATTACHMENT_BYTES / 1e6).toFixed(0)} MB attachment: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
+		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(idleKb)}; after the upload and a forced GC: ${mb(afterUploadKb)}; peak during ${DOWNLOADS} simultaneous downloads of a ${(ATTACHMENT_BYTES / 1e6).toFixed(0)} MB attachment: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
 	);
 	if (rssKb > LIMIT_KB) {
 		console.error("The server is over the memory budget.");

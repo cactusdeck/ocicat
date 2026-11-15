@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	readdirSync,
+	rmSync,
 	symlinkSync,
 	utimesSync,
 	writeFileSync,
@@ -178,5 +179,29 @@ describe("createDiskFileStore", () => {
 		}
 		await new Promise((r) => setTimeout(r, 100));
 		expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1);
+	});
+
+	it("fails open, warning once with the error code, when free space cannot be read", async () => {
+		const warnings: string[] = [];
+		const files = createDiskFileStore(join(tempDir(), "files"), {
+			freeBytes: async () => {
+				throw Object.assign(new Error("not supported"), { code: "ENOSYS" });
+			},
+			warn: (m) => warnings.push(m),
+		});
+		const a = randomUUID();
+		await files.put(a, new Uint8Array([1]));
+		await files.put(randomUUID(), new Uint8Array([2]));
+		expect(Array.from((await files.get(a)) ?? [])).toEqual([1]);
+		expect(warnings).toHaveLength(1);
+		expect(warnings[0]).toContain("ENOSYS");
+	});
+
+	it("streams as null, not an error, when the file is deleted before it is opened", async () => {
+		const { dir, files } = store();
+		const key = randomUUID();
+		await files.put(key, new Uint8Array([1]));
+		rmSync(join(dir, key.slice(0, 2), key));
+		expect(await files.stream(key)).toBeNull();
 	});
 });
