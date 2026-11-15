@@ -1,0 +1,36 @@
+# Pulso solo, para plataformas que ponen su propio https delante
+# (Coolify, Easypanel, Railway): apunta el dominio de la plataforma al puerto 3000.
+# Las variables se ponen en la plataforma; PULSO_PUBLIC_URL es la dirección
+# https que abre la gente, por ejemplo https://tablero.miempresa.com.
+
+services:
+  pulso:
+    image: ${PULSO_IMAGE:-ghcr.io/cactusdeck/pulso:latest}
+    restart: unless-stopped
+    init: true
+    expose:
+      - "3000"
+    environment:
+      PULSO_PUBLIC_URL: ${PULSO_PUBLIC_URL:?Define PULSO_PUBLIC_URL, por ejemplo https://tablero.miempresa.com}
+      # Solo se llega a Pulso a través del proxy de la plataforma.
+      PULSO_TRUST_PROXY: "1"
+      PULSO_SMTP_URL: ${PULSO_SMTP_URL:-}
+      PULSO_MAIL_FROM: ${PULSO_MAIL_FROM:-}
+      PULSO_GOOGLE_CLIENT_ID: ${PULSO_GOOGLE_CLIENT_ID:-}
+      PULSO_GOOGLE_CLIENT_SECRET: ${PULSO_GOOGLE_CLIENT_SECRET:-}
+      PULSO_GITHUB_CLIENT_ID: ${PULSO_GITHUB_CLIENT_ID:-}
+      PULSO_GITHUB_CLIENT_SECRET: ${PULSO_GITHUB_CLIENT_SECRET:-}
+      PULSO_S3_ENDPOINT: ${PULSO_S3_ENDPOINT:-}
+      PULSO_S3_BUCKET: ${PULSO_S3_BUCKET:-}
+      PULSO_S3_REGION: ${PULSO_S3_REGION:-}
+      PULSO_S3_ACCESS_KEY_ID: ${PULSO_S3_ACCESS_KEY_ID:-}
+      PULSO_S3_SECRET_ACCESS_KEY: ${PULSO_S3_SECRET_ACCESS_KEY:-}
+      PULSO_S3_PREFIX: ${PULSO_S3_PREFIX:-}
+      PULSO_S3_PATH_STYLE: ${PULSO_S3_PATH_STYLE:-}
+      PULSO_MIN_FREE_MB: ${PULSO_MIN_FREE_MB:-}
+    volumes:
+      # UN solo volumen para todo /data: restaurar cambia files/ dentro de él.
+      - pulso-data:/data
+
+volumes:
+  pulso-data:

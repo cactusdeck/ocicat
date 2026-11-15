@@ -4,6 +4,10 @@ Pulso is a self-hosted board for planning and tracking work, in the spirit of Ji
 
 Status: under construction. Nothing is released yet.
 
+## Installation
+
+With Docker, on a server with a domain pointing at it: copy `deploy/.env.example` to `deploy/.env`, set the domain, and `docker compose up -d` in `deploy/` starts Pulso behind Caddy (automatic https). For Coolify, Easypanel or Railway, which put their own https in front, use `deploy/docker-compose.platform.yml`. The step-by-step guides (in Spanish) are in [docs/install/](docs/install/).
+
 ## Development
 
 Requirements: Node 22 and pnpm 10.
@@ -17,11 +21,13 @@ pnpm exec playwright install chromium   # once, for the end-to-end tests
 pnpm e2e        # build, then run the end-to-end tests
 pnpm check:bundle && pnpm check:rss     # size (250 KB gzip) and memory (300 MB) budgets
 pnpm check:perf    # a thousand tasks: board < 1 s, a move < 100 ms (needs the build; runs apart from e2e)
+pnpm check:docker  # builds the image as pulso:check and checks it, alone and behind Caddy (needs Docker)
 ```
 
 ## Configuration notes
 
 - `PULSO_TRUST_PROXY` decides whether the client address comes from the right-most `X-Forwarded-For` hop (used for rate limits). Unset (the default) trusts it only when the connection comes from a loopback or private address, which is how a reverse proxy on the same host or network (Caddy, Coolify, Easypanel) reaches Pulso. `1` always trusts the header, `0` never does. Set `1` only if the proxy is the sole way in; set `0` if Pulso is reachable directly from the internet and a private-network peer should not be believed.
+- `PULSO_MIN_FREE_MB` (default 512) is the free space an upload to disk must leave on the volume; lower it only on small volumes.
 - On a fresh instance with a public `PULSO_PUBLIC_URL`, Pulso prints one line at boot, `Para configurar Pulso abre: <PULSO_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed.
 
 ## License

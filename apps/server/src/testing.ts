@@ -28,6 +28,8 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 		webDir: null,
 		trustProxy: false,
 		s3: null,
+		inDocker: false,
+		minFreeBytes: 512 * 1024 * 1024,
 		...overrides,
 	};
 }

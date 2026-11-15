@@ -39,7 +39,9 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		mailer: config.smtp ? createMailer(config.smtp) : null,
 		files: config.s3
 			? createS3FileStore(config.s3)
-			: createDiskFileStore(join(config.dataDir, "files")),
+			: createDiskFileStore(join(config.dataDir, "files"), {
+					minFreeBytes: config.minFreeBytes,
+				}),
 		// Creates `<dataDir>/secret.key` (mode 600) on first use.
 		secrets: createSecrets(secretKeyPath(config)),
 		// `attachRealtime` (realtime/socket.ts) replaces this with the live hub.

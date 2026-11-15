@@ -28,6 +28,29 @@ describe("buildCtx secrets", () => {
 });
 
 describe("buildCtx files", () => {
+	it("the disk store keeps PULSO_MIN_FREE_MB free (minFreeBytes)", async () => {
+		const config = testConfig({ minFreeBytes: Number.MAX_SAFE_INTEGER });
+		const { db, close } = await openDatabase(config);
+		try {
+			const err = await buildCtx(config, db)
+				.files.put(randomUUID(), new Uint8Array([1]))
+				.catch((e: unknown) => e);
+			expect((err as { code?: string }).code).toBe("storage_full");
+			const roomy = testConfig({ minFreeBytes: 0 });
+			const other = await openDatabase(roomy);
+			try {
+				await buildCtx(roomy, other.db).files.put(
+					randomUUID(),
+					new Uint8Array([1]),
+				);
+			} finally {
+				await other.close();
+			}
+		} finally {
+			await close();
+		}
+	});
+
 	it("keeps files on disk without PULSO_S3_*, and in the bucket with them", async () => {
 		const fake = await startFakeS3({
 			bucket: "b",

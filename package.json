@@ -21,6 +21,7 @@
 		"check:bundle": "node scripts/check-bundle.mjs",
 		"check:rss": "node scripts/check-rss.mjs",
 		"check:perf": "pnpm build && playwright test -c e2e/playwright.perf.config.ts",
+		"check:docker": "node scripts/check-docker.mjs",
 		"pulso": "node apps/server/dist/cli.js"
 	},
 	"devDependencies": {

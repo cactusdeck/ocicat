@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+	backupDirOf,
+	imageBytes,
+	parseMemUsage,
+	parseSize,
+	waitForHealthy,
+} from "./check-docker.mjs";
+
+test("parseSize reads the units docker prints, binary and decimal", () => {
+	assert.equal(parseSize("0B"), 0);
+	assert.equal(parseSize("512B"), 512);
+	assert.equal(parseSize("1.5KiB"), 1536);
+	assert.equal(parseSize("2kB"), 2000);
+	assert.equal(parseSize("45.2MiB"), Math.round(45.2 * 1024 * 1024));
+	assert.equal(parseSize("100MB"), 100_000_000);
+	assert.equal(parseSize("7.6GiB"), Math.round(7.6 * 1024 ** 3));
+	assert.equal(parseSize(" 1GB "), 1_000_000_000);
+	assert.throws(() => parseSize("lots"), /size/);
+	assert.throws(() => parseSize("12 parsecs"), /size/);
+});
+
+test("parseMemUsage takes the used part of docker stats' MemUsage", () => {
+	assert.equal(parseMemUsage("45.2MiB / 7.6GiB"), Math.round(45.2 * 1024 ** 2));
+	assert.equal(parseMemUsage("1.01GiB / 2GiB\n"), Math.round(1.01 * 1024 ** 3));
+	assert.throws(() => parseMemUsage("--"), /size/);
+});
+
+test("imageBytes adds up the layer sizes of docker history", () => {
+	assert.equal(imageBytes("266260000\n0\n12345\n\n"), 266_272_345);
+	assert.equal(imageBytes(""), 0);
+	assert.throws(() => imageBytes("12\nabc\n"), /layer size/);
+});
+
+test("backupDirOf finds the folder in the output of `pulso backup`", () => {
+	const out =
+		"Copia creada en /data/backups/20261115-211753 (492 KB).\nIncluye la base de datos.\n";
+	assert.equal(backupDirOf(out), "/data/backups/20261115-211753");
+	assert.throws(() => backupDirOf("nada"), /backup folder/);
+});
+
+/** A clock that only moves when the code sleeps. */
+function fakeClock() {
+	let t = 0;
+	return {
+		now: () => t,
+		sleep: async (ms) => {
+			t += ms;
+		},
+	};
+}
+
+test("waitForHealthy reports how long the container took to become healthy", async () => {
+	const clock = fakeClock();
+	const seen = ["starting", "starting", "starting", "healthy"];
+	const r = await waitForHealthy({
+		status: () => seen.shift() ?? "healthy",
+		...clock,
+		everyMs: 500,
+		timeoutMs: 30_000,
+	});
+	assert.deepEqual(r, { healthy: true, ms: 1500, last: "healthy" });
+});
+
+test("waitForHealthy gives up at the deadline and says what it last saw", async () => {
+	const clock = fakeClock();
+	const r = await waitForHealthy({
+		status: () => "starting",
+		...clock,
+		everyMs: 1000,
+		timeoutMs: 30_000,
+	});
+	assert.equal(r.healthy, false);
+	assert.equal(r.last, "starting");
+	assert.ok(r.ms >= 30_000 && r.ms <= 31_000, String(r.ms));
+});
+
+test("waitForHealthy stops at once when the container exits or turns unhealthy", async () => {
+	for (const end of ["exited", "unhealthy"]) {
+		const clock = fakeClock();
+		const seen = ["starting", end];
+		const r = await waitForHealthy({
+			status: () => seen.shift() ?? end,
+			...clock,
+			everyMs: 1000,
+			timeoutMs: 30_000,
+		});
+		assert.deepEqual(r, { healthy: false, ms: 1000, last: end });
+	}
+});

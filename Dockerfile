@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1
+# Pulso: one image with the server, the web app and the `pulso` command line.
+# Build:  docker build -t pulso --build-arg PULSO_VERSION=<version> .
+# Run:    deploy/docker-compose.yml (with Caddy) or deploy/docker-compose.platform.yml.
+
+ARG NODE_IMAGE=node:22.22.2-bookworm-slim
+
+# ---- build: install everything, build every package, keep the server's runtime dependencies
+FROM ${NODE_IMAGE} AS build
+ENV CI=1 COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+WORKDIR /src
+# pnpm at the version of `packageManager` in package.json.
+RUN corepack enable
+# Manifests first: the install layer is reused while only sources change.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/core/package.json packages/core/
+COPY packages/shared/package.json packages/shared/
+COPY packages/mcp-bridge/package.json packages/mcp-bridge/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm -r build && find apps/server/dist -name '*.map' -delete
+# Only node_modules is taken from here: dist/ is git-ignored and a deploy may leave it out.
+# Then what the bundle never loads goes: core and shared are inlined in dist/,
+# type packages are for the editor, and the image is glibc (Debian), not musl.
+RUN pnpm --filter @cactusdeck/pulso-server deploy --prod --legacy /out \
+	&& cd /out/node_modules \
+	&& rm -rf @cactusdeck .pnpm/@cactusdeck+* .pnpm/@types+* .pnpm/@libsql+linux-*-musl@*
+
+# ---- runtime
+FROM ${NODE_IMAGE}
+ARG PULSO_VERSION=0.0.0
+LABEL org.opencontainers.image.title="Pulso" \
+	org.opencontainers.image.description="Tableros de trabajo con MCP, autoalojados" \
+	org.opencontainers.image.licenses="AGPL-3.0-only" \
+	org.opencontainers.image.version="${PULSO_VERSION}" \
+	org.opencontainers.image.vendor="Cactus Deck"
+# Fixed ids, so a host folder can be prepared with `chown -R 10001:10001`.
+RUN groupadd --system --gid 10001 pulso \
+	&& useradd --system --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin pulso \
+	&& mkdir -p /data \
+	&& chown pulso:pulso /data
+WORKDIR /app
+COPY --from=build /out/node_modules ./node_modules
+COPY --from=build /src/apps/server/package.json ./package.json
+COPY --from=build /src/apps/server/dist ./dist
+COPY --from=build /src/apps/web/dist ./web
+# `pulso backup` / `pulso restore` (dist/cli.js has a shebang and the executable bit).
+RUN ln -s /app/dist/cli.js /usr/local/bin/pulso
+# In the environment (not only in CMD): `docker compose exec|run pulso pulso …` needs them too.
+ENV NODE_ENV=production \
+	PULSO_DATA_DIR=/data \
+	PULSO_WEB_DIR=/app/web \
+	PORT=3000 \
+	PULSO_IN_DOCKER=1
+USER pulso
+# One volume for everything: restore swaps files/ inside it by renaming.
+VOLUME /data
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
+	CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+# No ENTRYPOINT: `docker compose run --rm --no-deps pulso pulso restore …` replaces this command.
+CMD ["node", "dist/main.js"]

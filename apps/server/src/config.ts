@@ -44,6 +44,10 @@ export type Config = {
 	trustProxy: TrustProxy;
 	/** Files in S3-compatible storage; `null` keeps them on disk under `dataDir/files`. */
 	s3: S3Config | null;
+	/** Running in the official image (`PULSO_IN_DOCKER=1`, set by its Dockerfile): messages add Docker hints. */
+	inDocker: boolean;
+	/** Free space an upload to disk must leave on the volume (`PULSO_MIN_FREE_MB`, default 512). */
+	minFreeBytes: number;
 };
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -130,6 +134,18 @@ function parseTrustProxy(raw: string | undefined): TrustProxy {
 	throw new ConfigError(
 		`PULSO_TRUST_PROXY debe ser 1 (confiar siempre) o 0 (nunca), o no definirla (automático); recibido «${value}». Ejemplo: PULSO_TRUST_PROXY=1`,
 	);
+}
+
+const DEFAULT_MIN_FREE_MB = 512;
+
+function parseMinFreeBytes(raw: string | undefined): number {
+	const value = raw?.trim();
+	if (!value) return DEFAULT_MIN_FREE_MB * 1024 * 1024;
+	if (!/^\d+$/.test(value))
+		throw new ConfigError(
+			`PULSO_MIN_FREE_MB debe ser un número entero de megabytes (recibido «${value}»). Ejemplo: PULSO_MIN_FREE_MB=${DEFAULT_MIN_FREE_MB}`,
+		);
+	return Number(value) * 1024 * 1024;
 }
 
 const S3_REQUIRED = [
@@ -252,6 +268,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		webDir: webDir ? resolve(webDir) : null,
 		trustProxy: parseTrustProxy(env.PULSO_TRUST_PROXY),
 		s3: parseS3Config(env),
+		inDocker: env.PULSO_IN_DOCKER?.trim() === "1",
+		minFreeBytes: parseMinFreeBytes(env.PULSO_MIN_FREE_MB),
 	};
 }
 

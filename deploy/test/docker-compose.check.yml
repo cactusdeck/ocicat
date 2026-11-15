@@ -1,0 +1,12 @@
+# Only for `pnpm check:docker`, on top of ../docker-compose.yml:
+#   PULSO_DOMAIN=localhost:18443 (Caddy issues it from its internal CA, as for
+#   any localhost name), the image built as pulso:check, and ports 18080/18443
+#   on 127.0.0.1 so the check never takes 80/443 on the machine.
+services:
+  pulso:
+    env_file: !override
+      - ${PULSO_CHECK_ENV_FILE:?Lo pone scripts/check-docker.mjs}
+  caddy:
+    ports: !override
+      - "127.0.0.1:18080:80"
+      - "127.0.0.1:18443:18443"

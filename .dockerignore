@@ -1,0 +1,19 @@
+# Only the sources go into the build: dependencies are installed and the apps
+# are built inside the image (binaries from macOS would not run on Linux).
+node_modules
+**/node_modules
+**/dist
+data
+.git
+.github
+.superpowers
+test-results
+playwright-report
+mcp-evals/reports
+coverage
+**/*.tsbuildinfo
+.DS_Store
+**/.DS_Store
+deploy/.env
+.env
+**/.env

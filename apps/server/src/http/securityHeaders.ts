@@ -2,7 +2,6 @@ import { promisify } from "node:util";
 import { gzip as gzipCallback } from "node:zlib";
 import type { MiddlewareHandler } from "hono";
 import type { Config } from "../config";
-import { isLocalOrigin } from "../config";
 
 /** Paths that keep their own headers (JSON, MCP, sandboxed brand images). */
 const OWN_POLICY = ["/api/", "/mcp", "/brand/"];
@@ -16,7 +15,8 @@ const startsWithAny = (path: string, prefixes: string[]): boolean =>
 /** The policy for pages and files of this installation (`PULSO_PUBLIC_URL`). */
 export function contentSecurityPolicy(publicUrl: string): string {
 	const url = new URL(publicUrl);
-	const socket = `${isLocalOrigin(publicUrl) ? "ws" : "wss"}://${url.host}`;
+	// The socket's scheme follows the page's: https (even on localhost, behind Caddy) is wss.
+	const socket = `${url.protocol === "https:" ? "wss" : "ws"}://${url.host}`;
 	return [
 		"default-src 'self'",
 		"script-src 'self'",

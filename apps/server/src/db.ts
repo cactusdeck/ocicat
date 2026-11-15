@@ -5,6 +5,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import {
@@ -163,9 +164,16 @@ export async function openDatabase(
 ): Promise<{ db: Db; close(): Promise<void> }> {
 	try {
 		mkdirSync(config.dataDir, { recursive: true });
+		// An existing folder owned by someone else passes mkdir: try a real write.
+		const probe = join(config.dataDir, `.write-test-${process.pid}`);
+		writeFileSync(probe, "");
+		rmSync(probe);
 	} catch (err) {
+		const hint = config.inDocker
+			? " En Docker: sudo chown -R 10001:10001 <carpeta del volumen>"
+			: "";
 		throw new BootError(
-			`No se puede escribir en PULSO_DATA_DIR (${config.dataDir}): ${oneLine(err)}`,
+			`No se puede escribir en PULSO_DATA_DIR (${config.dataDir}): ${oneLine(err)}.${hint}`,
 		);
 	}
 	const interrupted = interruptedRestore(config.dataDir);

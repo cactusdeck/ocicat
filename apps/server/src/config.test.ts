@@ -145,6 +145,38 @@ describe("loadConfig", () => {
 		);
 	});
 
+	it("PULSO_IN_DOCKER (set by the image) is on only with 1", () => {
+		expect(loadConfig(base).inDocker).toBe(false);
+		expect(loadConfig({ ...base, PULSO_IN_DOCKER: "1" }).inDocker).toBe(true);
+		expect(loadConfig({ ...base, PULSO_IN_DOCKER: "0" }).inDocker).toBe(false);
+	});
+
+	it("PULSO_MIN_FREE_MB sets the free-space floor for uploads (512 MB by default)", () => {
+		const MB = 1024 * 1024;
+		expect(loadConfig(base).minFreeBytes).toBe(512 * MB);
+		expect(loadConfig({ ...base, PULSO_MIN_FREE_MB: "" }).minFreeBytes).toBe(
+			512 * MB,
+		);
+		expect(
+			loadConfig({ ...base, PULSO_MIN_FREE_MB: " 64 " }).minFreeBytes,
+		).toBe(64 * MB);
+		expect(loadConfig({ ...base, PULSO_MIN_FREE_MB: "0" }).minFreeBytes).toBe(
+			0,
+		);
+		for (const bad of ["-1", "1.5", "mucho", "1e3"]) {
+			let message = "";
+			try {
+				loadConfig({ ...base, PULSO_MIN_FREE_MB: bad });
+			} catch (e) {
+				if (e instanceof ConfigError) message = e.message;
+			}
+			expect(message, bad).toMatch(
+				/^PULSO_MIN_FREE_MB .*PULSO_MIN_FREE_MB=\d+/,
+			);
+			expect(message).not.toContain("\n");
+		}
+	});
+
 	it("rejects any other PULSO_TRUST_PROXY value with one line saying what is valid", () => {
 		for (const bad of ["true", "yes", "2"])
 			expect(() => loadConfig({ ...base, PULSO_TRUST_PROXY: bad })).toThrow(

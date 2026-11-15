@@ -51,6 +51,14 @@ describe("content security policy", () => {
 		);
 	});
 
+	it("uses wss:// for https on localhost too (Caddy in front, as in check:docker)", async () => {
+		const app = await makeApp("https://localhost:18443");
+		const res = await app.request("/");
+		expect(res.headers.get("content-security-policy")).toContain(
+			"connect-src 'self' wss://localhost:18443;",
+		);
+	});
+
 	it("also covers /theme.css, /.well-known and static files, but not /api, /mcp or /brand", async () => {
 		const app = await makeApp("https://pulso.example.com");
 		for (const path of [

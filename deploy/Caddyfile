@@ -1,0 +1,19 @@
+# Caddy delante de Pulso: https con certificados automáticos, http → https,
+# HSTS y compresión. El dominio sale de PULSO_DOMAIN (ver .env).
+{
+	# Puede quedar vacío: la cuenta de certificados se crea sin correo.
+	email "{$ACME_EMAIL}"
+}
+
+{$PULSO_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+
+	# Nunca en el flujo del MCP (/mcp) ni en el socket en vivo: la compresión
+	# retendría sus eventos. Pulso ya comprime sus archivos web, y Caddy no toca
+	# una respuesta que ya trae Content-Encoding.
+	@compress not path /mcp* /api/v1/realtime
+	encode @compress zstd gzip
+
+	# Pulso confía en el X-Forwarded-For que pone Caddy (PULSO_TRUST_PROXY=1).
+	reverse_proxy pulso:3000
+}

@@ -7,5 +7,6 @@ coverage
 playwright-report
 test-results
 .env*
+!**/.env.example
 .DS_Store
 mcp-evals/reports/

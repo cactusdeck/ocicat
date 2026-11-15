@@ -1,0 +1,44 @@
+# Pulso con Caddy delante (https con certificados automáticos, http → https).
+#   cp .env.example .env   # pon tu dominio en PULSO_DOMAIN (y lo demás que uses)
+#   docker compose up -d
+# Pulso no publica ningún puerto: solo Caddy llega a él, por la red del compose.
+# Copia:     docker compose exec pulso pulso backup
+# Restaurar: docker compose stop pulso
+#            docker compose run --rm --no-deps pulso pulso restore /data/backups/<carpeta>
+#            docker compose start pulso
+
+services:
+  pulso:
+    image: ${PULSO_IMAGE:-ghcr.io/cactusdeck/pulso:latest}
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      PULSO_PUBLIC_URL: https://${PULSO_DOMAIN:?Define PULSO_DOMAIN en .env}
+      PULSO_TRUST_PROXY: "1"
+    volumes:
+      # UN solo volumen para todo /data: restaurar cambia files/ dentro de él.
+      - pulso-data:/data
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PULSO_DOMAIN: ${PULSO_DOMAIN:?Define PULSO_DOMAIN en .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      pulso:
+        condition: service_healthy
+
+volumes:
+  pulso-data:
+  caddy-data:
+  caddy-config:
