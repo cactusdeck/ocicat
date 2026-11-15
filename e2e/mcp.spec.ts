@@ -142,9 +142,23 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 				{ title: "Tarea base del agente" },
 			]);
 		}
-		web = await seedProject(admin, slug, { name: "Sitio web", key: "WEB" }, [
-			{ title: SECRET_TITLE },
-		]);
+		// WEB is the project the token must not see; a rerun on the same data reuses it.
+		const known = projects.find((p) => p.key === "WEB");
+		if (known) {
+			const tasks = await admin.get<{ items: { ref: string }[] }>(
+				`/projects/${known.id}/tasks`,
+			);
+			web = {
+				id: known.id,
+				key: "WEB",
+				statusIds: [],
+				refs: [tasks.items[0]?.ref ?? "WEB-1"],
+			};
+		} else {
+			web = await seedProject(admin, slug, { name: "Sitio web", key: "WEB" }, [
+				{ title: SECRET_TITLE },
+			]);
+		}
 	} finally {
 		await admin.dispose();
 	}
@@ -206,7 +220,9 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 				.getByRole("button", { name: t("agents.create.submit") })
 				.click();
 			token = await shownSecret(page, /^pulso_pat_/);
-			expect(token).toMatch(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
+			expect(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/.test(token)).toBe(
+				true,
+			);
 			await expectNoSeriousViolations(page);
 			await page
 				.getByRole("button", { name: t("agents.fresh.dismiss") })
@@ -291,16 +307,26 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 		});
 
 		await test.step("b. the same token sees nothing of WEB", async () => {
+			const webRef = web.refs[0] ?? "WEB-1";
+			// Positive control: the task exists and Ada, through the API, finds it by that title.
+			const visible = await rest?.get<{ title: string }>(
+				`/workspaces/${slug}/tasks/${webRef}`,
+			);
+			expect(visible?.title).toBe(SECRET_TITLE);
 			const search = await callTool(agent, "search_issues", {
 				query: SECRET_TITLE,
 			});
+			expect(search.ok, search.text).toBe(true);
 			expect(search.text).not.toContain(SECRET_TITLE);
-			expect(search.text).not.toContain(web.refs[0] ?? "WEB-1");
-			const get = await callTool(agent, "get_issue", {
-				issue: web.refs[0] ?? "WEB-1",
-			});
+			expect(search.text).not.toContain(webRef);
+			// The refusal is the plain "not found" a missing task gets, not another error.
+			const missingRef = "PUL-99999";
+			const missing = await callTool(agent, "get_issue", { issue: missingRef });
+			expect(missing.ok).toBe(false);
+			const get = await callTool(agent, "get_issue", { issue: webRef });
 			expect(get.ok).toBe(false);
 			expect(get.text).not.toContain(SECRET_TITLE);
+			expect(get.text.replaceAll(webRef, missingRef)).toBe(missing.text);
 			const projects = await callTool(agent, "list_projects", {});
 			expect(projects.ok, projects.text).toBe(true);
 			expect(projects.text).toContain("PUL");
@@ -445,10 +471,11 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await expect(dialog).toHaveCSS("opacity", "1");
 			await expectNoSeriousViolations(page);
 			await dialog.getByRole("button", { name: t("sessions.undo") }).click();
-			const undone = t("sessions.result.done", { count: "@n@" })
-				.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-				.replace("@n@", "\\d+");
-			await expect(page.getByText(new RegExp(undone)).first()).toBeVisible();
+			// Exactly the agent's three changes: the task made, its status and its comment (a claim
+			// is a notice, not an event).
+			await expect(
+				page.getByText(t("sessions.result.done", { count: 3 })).first(),
+			).toBeVisible();
 			// Created by the agent, so undone: the task is gone for Ada's API and her board.
 			await expect
 				.poll(async () => {
@@ -463,6 +490,12 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 		});
 
 		await test.step("f. revoking the token ends the MCP session", async () => {
+			const sessionId =
+				(agent.transport as StreamableHTTPClientTransport | undefined)
+					?.sessionId ?? "";
+			expect(sessionId).not.toBe("");
+			// Control: before the revocation this very request is answered.
+			expect(await rawMcp(origin, token, sessionId)).toBe(200);
 			await page.goto(`/w/${slug}/settings/agents`);
 			await page
 				.getByRole("button", {
@@ -476,16 +509,8 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await expect(
 				page.getByText(t("agents.revoked", { name: TOKEN_NAME })).first(),
 			).toBeVisible();
-			await expect
-				.poll(async () => {
-					try {
-						const r = await callTool(agent, "get_context", {});
-						return r.ok ? "alive" : "refused";
-					} catch {
-						return "closed";
-					}
-				})
-				.not.toBe("alive");
+			// The session the agent had is gone: the same request that worked is now refused.
+			await expect.poll(() => rawMcp(origin, token, sessionId)).toBe(401);
 			await expect(connectMcp(origin, token)).rejects.toThrow();
 		});
 	} finally {
@@ -496,6 +521,26 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 		await ada.context.close();
 	}
 });
+
+/** A bare `tools/list` on an open MCP session: the HTTP status the server gives it. */
+async function rawMcp(
+	origin: string,
+	token: string,
+	sessionId: string,
+): Promise<number> {
+	const response = await fetch(`${origin}/mcp`, {
+		method: "POST",
+		headers: {
+			authorization: `Bearer ${token}`,
+			"mcp-session-id": sessionId,
+			"content-type": "application/json",
+			accept: "application/json, text/event-stream",
+		},
+		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+	});
+	await response.body?.cancel();
+	return response.status;
+}
 
 async function restStatusName(
 	api: Api | undefined,
