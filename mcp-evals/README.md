@@ -36,18 +36,23 @@ PULSO_EVAL_TOKEN=pulso_pat_... \
 node mcp-evals/run.mjs
 ```
 
-| Variable                                    | Meaning                                                  |
-| ------------------------------------------- | -------------------------------------------------------- |
-| `ANTHROPIC_API_KEY` or `PULSO_EVAL_API_KEY` | The model key. Missing: the run is skipped (exit 0).     |
-| `PULSO_EVAL_URL`                            | Origin of the throwaway Pulso (the harness adds `/mcp`). |
-| `PULSO_EVAL_TOKEN`                          | A `write` token of that instance.                        |
-| `PULSO_EVAL_MODELS`                         | Comma-separated model ids; default `claude-sonnet-5-5`.  |
-| `PULSO_EVAL_API_URL`                        | Optional base URL of an Anthropic-compatible API.        |
+| Variable                                    | Meaning                                                                             |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY` or `PULSO_EVAL_API_KEY` | The model key. Missing: the run is skipped (exit 0).                                |
+| `PULSO_EVAL_URL`                            | Origin of the throwaway Pulso (the harness adds `/mcp`).                            |
+| `PULSO_EVAL_TOKEN`                          | A `write` token of that instance.                                                   |
+| `PULSO_EVAL_MODELS`                         | Comma-separated model ids; default `claude-sonnet-5-5`.                             |
+| `PULSO_EVAL_API_URL`                        | Optional base URL of an Anthropic-compatible API.                                   |
+| `PULSO_EVAL_MAX_TOKENS`                     | Ceiling of input + output tokens for the whole run (all models). Default 3,000,000. |
 
 Options: `--only s01,s05` runs just those scenarios.
 
-Exit code 0 when everything passed (or was skipped), 1 when a scenario failed, 2 when something
-is missing. The report goes to `mcp-evals/reports/<time>.md` and `.json` (git-ignored).
+Exit code 0 when everything passed (or was skipped), 1 when a scenario failed **or the token
+ceiling was reached**, 2 when something is missing. At the ceiling the run stops by itself:
+the scenario in progress is stopped and marked failed, the rest is not run, the report is
+written with a **Run stopped: token ceiling reached** line, and the exit code is 1.
+Secrets (the model key, the Pulso token, anything shaped like `sk-ant-...` or `pulso_pat_...`)
+are blanked out of the log, the `.md` and the `.json`. The report goes to `mcp-evals/reports/<time>.md` and `.json` (git-ignored).
 
 ## What the report measures
 

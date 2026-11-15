@@ -11,6 +11,24 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
 
+/**
+ * A function that blanks every secret in a text: the given literals (keys, tokens) and anything
+ * shaped like a Pulso token (`pulso_pat_`, `pulso_oat_`, `pulso_ort_`) or an Anthropic key.
+ * Every message that is logged or stored goes through one.
+ */
+export function makeRedactor(secrets = []) {
+	const literals = secrets.filter(
+		(x) => typeof x === "string" && x.length >= 8,
+	);
+	return (text) => {
+		let out = String(text);
+		for (const secret of literals) out = out.split(secret).join("[redacted]");
+		return out
+			.replace(/pulso_(?:pat|oat|ort)_[A-Za-z0-9_-]+/g, "[redacted]")
+			.replace(/sk-ant-[A-Za-z0-9_-]+/g, "[redacted]");
+	};
+}
+
 /** Documented approximation (no tokenizer dependency): four characters per token. */
 export const approxTokens = (text) => Math.ceil(text.length / 4);
 /** What one tool answer may weigh (spec 7.8). */
@@ -205,6 +223,15 @@ function diffTask(ref, data, want) {
 	return bad;
 }
 
+/** Whether `text` contains `needle` as a whole word or number ("5" is not in "15" or "2025"). */
+function mentions(text, needle) {
+	const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(
+		`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`,
+		"iu",
+	).test(text);
+}
+
 /**
  * Compares the final state with `scenario.expect`. `before` is the set of references that
  * existed before the agent started (for the tasks it created). Returns the list of failures.
@@ -247,7 +274,7 @@ export async function checkFinalState(
 	// Only judged when there is a final text (the scripted run has none).
 	if (answer !== null)
 		for (const group of fill(scenario.expect.answer ?? [], vars))
-			if (!group.some((a) => answer.toLowerCase().includes(a.toLowerCase())))
+			if (!group.some((a) => mentions(answer, a)))
 				failures.push(
 					`the answer lacks any of ${JSON.stringify(group)} (answer: "${answer.slice(0, 120)}")`,
 				);
@@ -493,7 +520,9 @@ export async function runAll({
 	run = Date.now().toString(36).slice(-5),
 	maxTokens = DEFAULT_MAX_TOKENS,
 	io = { log() {} },
+	secrets = [],
 }) {
+	const redact = makeRedactor(secrets);
 	const budget = { used: 0, max: maxTokens };
 	const runs = [];
 	for (const [index, { name, model }] of models.entries()) {
@@ -519,9 +548,12 @@ export async function runAll({
 					budget,
 				});
 				io.log(`${name} ${r.id} ${r.ok ? "ok" : "FAIL"} (${r.calls} calls)`);
+				r.failures = r.failures.map(redact);
 				entry.results.push(r);
 			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
+				const message = redact(
+					err instanceof Error ? err.message : String(err),
+				);
 				io.log(`${name} ${scenario.id} ERROR ${message}`);
 				entry.results.push(errorResult(scenario, message));
 			} finally {
@@ -545,9 +577,15 @@ export const SKIP_MESSAGE =
 export async function main(
 	env = process.env,
 	argv = process.argv.slice(2),
-	io = console,
+	rawIo = console,
+	deps = {},
 ) {
 	const apiKey = env.ANTHROPIC_API_KEY || env.PULSO_EVAL_API_KEY;
+	const redact = makeRedactor([apiKey, env.PULSO_EVAL_TOKEN]);
+	const io = {
+		log: (m) => rawIo.log(redact(m)),
+		error: (m) => rawIo.error(redact(m)),
+	};
 	if (!apiKey) {
 		io.log(SKIP_MESSAGE);
 		return 0;
@@ -593,6 +631,7 @@ export async function main(
 			model: anthropicModel({
 				apiKey,
 				model: name,
+				...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}),
 				...(env.PULSO_EVAL_API_URL ? { baseUrl: env.PULSO_EVAL_API_URL } : {}),
 			}),
 		})),
@@ -601,14 +640,18 @@ export async function main(
 		project: file.requires.project,
 		maxTokens,
 		io,
+		secrets: [apiKey, token],
 	});
 
-	const dir = join(here, "reports");
+	const dir = deps.reportDir ?? join(here, "reports");
 	mkdirSync(dir, { recursive: true });
 	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-	writeFileSync(join(dir, `${stamp}.json`), JSON.stringify(runs, null, 2));
-	writeFileSync(join(dir, `${stamp}.md`), formatReport(runs));
-	io.log(`Report: mcp-evals/reports/${stamp}.md`);
+	writeFileSync(
+		join(dir, `${stamp}.json`),
+		redact(JSON.stringify(runs, null, 2)),
+	);
+	writeFileSync(join(dir, `${stamp}.md`), redact(formatReport(runs)));
+	io.log(`Report: ${join(dir, `${stamp}.md`)}`);
 	return runs.every((r) => !r.stopped && r.results.every((x) => x.ok)) ? 0 : 1;
 }
 
@@ -616,7 +659,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	main().then(
 		(code) => process.exit(code),
 		(err) => {
-			console.error(err instanceof Error ? err.message : String(err));
+			const redact = makeRedactor([
+				process.env.ANTHROPIC_API_KEY,
+				process.env.PULSO_EVAL_API_KEY,
+				process.env.PULSO_EVAL_TOKEN,
+			]);
+			console.error(redact(err instanceof Error ? err.message : String(err)));
 			process.exit(2);
 		},
 	);

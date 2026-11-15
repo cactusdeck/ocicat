@@ -141,10 +141,15 @@ export function runAll(opts: {
 	run?: string;
 	maxTokens?: number;
 	io?: { log(m: string): void };
+	secrets?: (string | undefined)[];
 }): Promise<Run[]>;
 export function formatReport(runs: Run[]): string;
+export function makeRedactor(
+	secrets?: (string | undefined)[],
+): (text: string) => string;
 export function main(
 	env?: Record<string, string | undefined>,
 	argv?: string[],
 	io?: { log(m: string): void; error(m: string): void },
+	deps?: { fetchFn?: typeof fetch; reportDir?: string },
 ): Promise<number>;

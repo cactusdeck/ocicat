@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createLabel, updateProfile } from "@cactusdeck/pulso-core";
 import { MCP_TOOL_INPUTS } from "@cactusdeck/pulso-shared";
@@ -12,6 +15,8 @@ import {
 	listRefs,
 	loadScenarios,
 	type Model,
+	main,
+	makeRedactor,
 	portFromClient,
 	RESPONSE_TOKEN_LIMIT,
 	runAll,
@@ -424,6 +429,89 @@ describe("isolation, failures and limits of a real run (simulated models)", () =
 				expect(r.stateOk, `${id} ${text}`).toBe(ok);
 				if (!ok) expect(r.failures.join("\n")).toContain("answer");
 			}
+		}
+	});
+});
+
+describe("secrets never reach the log or the reports", () => {
+	it("redacts the keys and anything shaped like a token", () => {
+		const redact = makeRedactor(["my-own-secret-value"]);
+		const out = redact(
+			"a sk-ant-api03-AbC_d-9 b pulso_pat_abcd1234_xyz c pulso_oat_q1 d pulso_ort_w2 e my-own-secret-value f",
+		);
+		expect(out).not.toMatch(/sk-ant|pulso_(pat|oat|ort)|my-own/);
+		expect(out).toContain("[redacted]");
+		expect(out).toContain(" f");
+	});
+
+	it("an API error that echoes the key and the Pulso token is clean in the log, the .md and the .json", async () => {
+		const { r } = await boot();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const key = "sk-ant-fakekey-1234567890";
+		const dir = mkdtempSync(join(tmpdir(), "pulso-evals-"));
+		const lines: string[] = [];
+		const io = {
+			log: (m: string) => lines.push(m),
+			error: (m: string) => lines.push(m),
+		};
+		const fetchFn = (async () =>
+			new Response(
+				`invalid x-api-key ${key}; Authorization: Bearer ${tok.token}`,
+				{
+					status: 401,
+				},
+			)) as unknown as typeof fetch;
+		try {
+			const code = await main(
+				{
+					ANTHROPIC_API_KEY: key,
+					PULSO_EVAL_URL: r.url,
+					PULSO_EVAL_TOKEN: tok.token,
+					PULSO_EVAL_MODELS: "m",
+				},
+				["--only", "s05"],
+				io,
+				{ fetchFn, reportDir: dir },
+			);
+			expect(code).toBe(1);
+			const files = readdirSync(dir);
+			expect(files.some((f) => f.endsWith(".md"))).toBe(true);
+			expect(files.some((f) => f.endsWith(".json"))).toBe(true);
+			const everything = [
+				...lines,
+				...files.map((f) => readFileSync(join(dir, f), "utf8")),
+			].join("\n");
+			expect(everything).toContain("401");
+			expect(everything).toContain("ERROR");
+			expect(everything).not.toContain(key);
+			expect(everything).not.toContain(tok.token);
+			expect(everything).not.toMatch(/sk-ant-|pulso_pat_/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the s18 answer", () => {
+	it("accepts 5 as a number, not inside 15 or 2025", async () => {
+		const scenario = file.scenarios.find((s) => s.id === "s18") as Scenario;
+		for (const [text, ok] of [
+			["Hay 5 tareas.", true],
+			["Son cinco.", true],
+			["Hay 15 tareas.", false],
+			["En 2025 hubo 50.", false],
+		] as const) {
+			const { setup, agent } = await boot();
+			const vars: Record<string, unknown> = {};
+			const r = await runModelScenario({
+				model: scriptedModel(scenario, vars, text),
+				port: agent,
+				setupPort: setup,
+				scenario,
+				project: file.requires.project,
+				onSeeded: (seeded) => Object.assign(vars, seeded),
+			});
+			expect(r.stateOk, text).toBe(ok);
 		}
 	});
 });
