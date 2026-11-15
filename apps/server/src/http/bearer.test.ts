@@ -178,6 +178,22 @@ describe("Bearer authentication of the REST API", () => {
 		expect(get.text).not.toContain(tok.token);
 	});
 
+	it("two Authorization headers are 400, with or without a cookie, never silently ignored", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const headers = new Headers();
+		headers.append("authorization", `Bearer ${tok.token}`);
+		headers.append("authorization", `Bearer ${tok.token}`);
+		const plain = await s.t.app.request("/api/v1/workspaces", { headers });
+		expect(plain.status).toBe(400);
+		const cookie = s.ana.cookies.get("pulso_session") ?? "";
+		const mixed = new Headers(headers);
+		mixed.set("cookie", `pulso_session=${cookie}`);
+		const res = await s.t.app.request("/api/v1/workspaces", { headers: mixed });
+		expect(res.status).toBe(400);
+		expect(await res.text()).not.toContain(tok.token);
+	});
+
 	it("account, setup, admin and workspace-creation routes need the cookie: 403 with a token", async () => {
 		const s = await setup();
 		const tok = await mintToken(s.ana, s.ws.id);
@@ -242,7 +258,6 @@ describe("Bearer authentication of the REST API", () => {
 			["POST", "/events/abc/undo"],
 			["POST", "/workspaces/x/agent-sessions/s/undo"],
 			["GET", "/workspaces/x/agent-sessions"],
-			["PATCH", "/projects/p/agent-instructions"],
 			["POST", "/workspaces/x/tasks/search"],
 			["GET", "/attachments/a/content"],
 		] as const)
@@ -260,6 +275,10 @@ describe("Bearer authentication of the REST API", () => {
 			["GET", "/workspaces/x/invitations"],
 			["GET", "/instance"],
 			["GET", "/auth/oauth/google/start"],
+			["PATCH", "/projects/p/agent-instructions"],
+			["PATCH", "/projects/p"],
+			["POST", "/projects/p/archive"],
+			["POST", "/projects/p/unarchive"],
 			["GET", "/projects/p/access"],
 			["PUT", "/projects/p/access"],
 		] as const)

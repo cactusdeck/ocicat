@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { seedTask, seedUser } from "../testing/fixtures";
+import { statuses } from "../db/schema";
+import { seedProject, seedTask, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { listAgentSessions } from "./agentSessions";
 import { createTask, updateTask } from "./tasks";
@@ -105,5 +107,49 @@ describe("listAgentSessions", () => {
 			listAgentSessions(w.ctx, as(stranger.id), w.ws.id),
 		);
 		expect(err?.code).toBe("not_found");
+	});
+
+	it("a token limited to one project does not list a session that touched another (nor mixed ones)", async () => {
+		const w = await world();
+		const { project: other } = await seedProject(w.ctx, {
+			workspaceId: w.ws.id,
+			key: "SEC",
+		});
+		const hiddenTask = await seedTask(w.ctx, {
+			projectId: other.id,
+			statusId:
+				(
+					await w.ctx.db
+						.select()
+						.from(statuses)
+						.where(eq(statuses.projectId, other.id))
+				)[0]?.id ?? "",
+			title: "Oculta",
+		});
+		const full = tokenActor(w.ana.id, w.ws.id, "ONLY-SEC");
+		await updateTask(w.ctx, full, hiddenTask.id, { title: "Secreto" });
+		const mixed = tokenActor(w.ana.id, w.ws.id, "MIXED");
+		await updateTask(w.ctx, mixed, w.t.id, { title: "visible" });
+		await updateTask(w.ctx, mixed, hiddenTask.id, { title: "oculto" });
+		const open = tokenActor(w.ana.id, w.ws.id, "ONLY-PUL");
+		await updateTask(w.ctx, open, w.t.id, { priority: "high" });
+		const limited: Actor = {
+			...open,
+			token: {
+				...(open as { token: object }).token,
+				scope: "read",
+				projectIds: [w.project.id],
+			},
+		} as Actor;
+		const rows = await listAgentSessions(w.ctx, limited, w.ws.id);
+		expect(rows.map((r) => r.id)).toEqual(["ONLY-PUL"]);
+		expect(JSON.stringify(rows)).not.toContain("ONLY-SEC");
+		expect(JSON.stringify(rows)).not.toContain("MIXED");
+		const all = await listAgentSessions(w.ctx, as(w.ana.id), w.ws.id);
+		expect(all.map((r) => r.id).sort()).toEqual([
+			"MIXED",
+			"ONLY-PUL",
+			"ONLY-SEC",
+		]);
 	});
 });

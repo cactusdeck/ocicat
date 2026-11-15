@@ -33,7 +33,8 @@ const rule = (method: string, path: string): Rule => [
 /**
  * The routes a token may reach (paths after `/api/v1`). Everything else is
  * account, setup, instance administration, workspace management, tokens and
- * agent management, project access lists and sign-in: the cookie session only.
+ * agent management, project management (settings, archive, access lists, agent
+ * instructions: core never gives those to a token) and sign-in: the cookie session only.
  * Reaching a route here still goes through the services' own checks (scope,
  * project list, role), so being listed grants nothing by itself.
  */
@@ -56,10 +57,6 @@ const ALLOWED: Rule[] = [
 	rule("POST", "/workspaces/:/tasks/search"),
 	rule("POST", "/workspaces/:/tasks/counts"),
 	rule("POST", "/workspaces/:/agent-sessions/:/undo"),
-	rule("PATCH", "/projects/:"),
-	rule("PATCH", "/projects/:/agent-instructions"),
-	rule("POST", "/projects/:/archive"),
-	rule("POST", "/projects/:/unarchive"),
 	...["statuses", "tasks", "people"].map((p) =>
 		rule("GET", `/projects/:/${p}`),
 	),
@@ -102,7 +99,18 @@ export function bearerAllowed(method: string, path: string): boolean {
  */
 export function bearerGuard(): MiddlewareHandler<AppEnv> {
 	return async (c, next) => {
-		const raw = bearerOf(c.req.header("authorization"));
+		const header = c.req.header("authorization");
+		// Two Authorization headers arrive joined by a comma; no token has one.
+		if (
+			header !== undefined &&
+			/^Bearer\b/i.test(header) &&
+			header.includes(",")
+		)
+			return c.json(
+				errorBody("validation", "Envía una sola cabecera Authorization"),
+				400,
+			);
+		const raw = bearerOf(header);
 		c.set("bearer", raw);
 		if (raw !== null && getCookie(c, SESSION_COOKIE) !== undefined)
 			return c.json(

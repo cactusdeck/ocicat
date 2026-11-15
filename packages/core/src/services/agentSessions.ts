@@ -9,11 +9,13 @@ import {
 	isNull,
 	max,
 	min,
+	notInArray,
 	notLike,
 } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { projects, taskEvents, tasks } from "../db/schema";
 import { assertCan, can } from "../policy";
+import { readableProjectIds } from "./projects";
 import { resolveWorkspace } from "./workspaces";
 
 /** Sessions a list shows at most (newest first). */
@@ -27,6 +29,7 @@ const UNDO_MARK = '%"undoOf"%';
  * list survives restarts. A person sees their own sessions, a workspace admin
  * everybody's. `changes` leaves out the events an undo wrote; `undoneAt` is
  * the instant of the last undo, once nothing of the session is left to undo.
+ * Sessions that touched a project the actor cannot read are left out whole.
  */
 export async function listAgentSessions(
 	ctx: Ctx,
@@ -51,6 +54,21 @@ export async function listAgentSessions(
 		notLike(taskEvents.data, UNDO_MARK),
 		...(all ? [] : [eq(taskEvents.actorId, actor.userId)]),
 	);
+	// A session that touched any project the actor cannot read (with this token, if
+	// it is one) does not exist for them: no id, no count, no names.
+	const readable = await readableProjectIds(ctx, actor, ws.id);
+	const hidden = await ctx.db
+		.selectDistinct({ id: taskEvents.agentSessionId })
+		.from(taskEvents)
+		.innerJoin(tasks, eq(tasks.id, taskEvents.taskId))
+		.innerJoin(projects, eq(projects.id, tasks.projectId))
+		.where(
+			and(
+				inScope,
+				...(readable.length > 0 ? [notInArray(projects.id, readable)] : []),
+			),
+		);
+	const hiddenIds = hidden.flatMap((h) => (h.id === null ? [] : [h.id]));
 	const last = max(taskEvents.createdAt);
 	const groups = await ctx.db
 		.select({
@@ -66,7 +84,14 @@ export async function listAgentSessions(
 		.from(taskEvents)
 		.innerJoin(tasks, eq(tasks.id, taskEvents.taskId))
 		.innerJoin(projects, eq(projects.id, tasks.projectId))
-		.where(inScope)
+		.where(
+			and(
+				inScope,
+				...(hiddenIds.length > 0
+					? [notInArray(taskEvents.agentSessionId, hiddenIds)]
+					: []),
+			),
+		)
 		.groupBy(taskEvents.agentSessionId, taskEvents.actorId)
 		.orderBy(desc(last), desc(taskEvents.agentSessionId))
 		.limit(SESSIONS_LIMIT);

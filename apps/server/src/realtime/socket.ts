@@ -132,6 +132,12 @@ export function attachRealtime(args: {
 		if (req.method !== "GET") return refuse(socket, 405, "Method Not Allowed");
 		if (stopping) return refuse(socket, 503, "Service Unavailable");
 		if (
+			req.rawHeaders.filter(
+				(h, i) => i % 2 === 0 && h.toLowerCase() === "authorization",
+			).length > 1
+		)
+			return refuse(socket, 400, "Bad Request");
+		if (
 			bearerOf(req.headers.authorization) !== null &&
 			sessionCookieOf(req) !== undefined
 		)

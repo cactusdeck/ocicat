@@ -1,3 +1,4 @@
+import { connect } from "node:net";
 import { apiTokens } from "@cactusdeck/pulso-core";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -181,5 +182,65 @@ describe("live connection with a Bearer token", () => {
 		expect(
 			await refused(r.wsUrl, { cookie: r.cookieOf(r.ana), origin: null }),
 		).toBe(403);
+	});
+
+	it("a token connection that has not sent watch yet is closed at once when its token is revoked", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const s = await connectToken(r, tok.token, { watch: false });
+		expect((await r.ana.delete(`/tokens/${tok.id}`)).status).toBe(204);
+		await s.closed();
+		expect(s.byes()).toEqual(["token"]);
+	});
+
+	it("tokens have their own cap of 10 connections each and do not push out the person's tabs", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const socks = [];
+		for (let i = 0; i < 10; i++) socks.push(await connectToken(r, tok.token));
+		const eleventh = await TestSocket.open(r.wsUrl, {
+			bearer: tok.token,
+			origin: null,
+		});
+		await eleventh.closed();
+		expect(eleventh.byes()).toEqual(["limit"]);
+		// the person's browser tabs still get their ten
+		const tabs = [];
+		for (let i = 0; i < 10; i++) tabs.push(await r.connect(r.ana));
+		expect(tabs.every((t) => t.closeInfo === null)).toBe(true);
+		expect(socks.every((t) => t.closeInfo === null)).toBe(true);
+		const other = await mintToken(r.ana, r.ws.id, { name: "otro" });
+		const fine = await connectToken(r, other.token);
+		expect(fine.closeInfo).toBeNull();
+	});
+
+	it("two Authorization headers on the upgrade are refused with 400", async () => {
+		const r = await bootRealtime();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const line = await new Promise<string>((resolve, reject) => {
+			const sock = connect(r.port, "127.0.0.1", () =>
+				sock.write(
+					[
+						"GET /api/v1/realtime HTTP/1.1",
+						`Host: 127.0.0.1:${r.port}`,
+						"Connection: Upgrade",
+						"Upgrade: websocket",
+						"Sec-WebSocket-Version: 13",
+						"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+						`Authorization: Bearer ${tok.token}`,
+						`Authorization: Bearer ${tok.token}`,
+						"",
+						"",
+					].join("\r\n"),
+				),
+			);
+			sock.once("data", (d) => {
+				resolve(d.toString().split("\r\n")[0] ?? "");
+				sock.destroy();
+			});
+			sock.once("error", reject);
+		});
+		expect(line).toContain("400");
+		expect(r.rt.hub.size()).toBe(0);
 	});
 });

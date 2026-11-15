@@ -344,6 +344,18 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 	const deliver = async (conn: Conn, item: LiveEventItem): Promise<void> => {
 		const { event, to } = item;
 		if (event.type === "presence") return;
+		// A token connection that has not asked to watch anything yet still goes
+		// when its token is revoked (the targeted `members` event).
+		if (
+			conn.workspaceId === null &&
+			to === conn.userId &&
+			event.type === "members" &&
+			conn.token?.workspaceId === event.workspaceId
+		) {
+			audience.forget(conn.userId, event.workspaceId);
+			await stillAllowed(conn);
+			return;
+		}
 		if (conn.workspaceId === null || conn.workspaceId !== event.workspaceId)
 			return;
 		if (to !== undefined) {
@@ -390,7 +402,11 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			const targets =
 				to !== undefined ? (byUser.get(to) ?? []) : [...conns.values()];
 			for (const conn of targets) {
-				if (conn.wantWorkspace !== event.workspaceId) continue;
+				const unwatched =
+					to !== undefined &&
+					conn.wantWorkspace === null &&
+					conn.token?.workspaceId === event.workspaceId;
+				if (conn.wantWorkspace !== event.workspaceId && !unwatched) continue;
 				enqueue(conn, async () => {
 					await deliver(conn, item);
 					if (to === undefined) await afterAccessEvent(conn, published);
@@ -575,9 +591,12 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 			};
 			// The newest tab is the one refused: evicting an older one would make the
 			// tabs take each other's place forever (each reconnects and evicts the next).
-			if (
-				(byUser.get(identity.userId) ?? []).length >= MAX_CONNECTIONS_PER_USER
-			) {
+			// A person's tabs and each of their tokens have separate caps: a busy agent
+			// must not push out the person's browser.
+			const sameKind = (byUser.get(identity.userId) ?? []).filter((c) =>
+				identity.token ? c.token?.id === identity.token.id : !c.token,
+			);
+			if (sameKind.length >= MAX_CONNECTIONS_PER_USER) {
 				closeConn(conn, CLOSE.normal, "limit", "limit");
 				return { connId: conn.connId, message: () => {}, closed: () => {} };
 			}

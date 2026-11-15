@@ -7,7 +7,6 @@ import type { CommentDTO, StatusDTO } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";
-import { bearerAllowed } from "../bearer";
 
 type Row = [method: string, path: string, body?: unknown];
 
@@ -197,7 +196,14 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			// person it answers 200 with the hidden events listed as `skipped`.
 			if (path.includes("/agent-sessions/")) continue;
 			const res = await anon.request(method, path, body, bearer(limited.token));
-			const want = bearerAllowed(method, path.replace(/\?.*$/, "")) ? 404 : 403;
+			// Written by hand, not derived from the allow-list: a route put there by mistake fails here.
+			const cookieOnly =
+				path.endsWith("/access") ||
+				path.endsWith("/agent-instructions") ||
+				(method === "PATCH" && path === `/projects/${secret.id}`) ||
+				path.endsWith("/archive") ||
+				path.endsWith("/unarchive");
+			const want = cookieOnly ? 403 : 404;
 			expect(
 				{ method, path, status: res.status },
 				`token ${method} ${path}`,
