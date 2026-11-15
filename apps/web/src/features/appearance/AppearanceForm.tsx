@@ -89,9 +89,9 @@ const samePriority = (
 /** Only what differs from what is saved, so saving never overwrites what someone else changed. */
 function changes(
 	scope: AppearanceScope,
+	saved: AppearanceScope["saved"],
 	draft: Draft,
 ): Record<string, unknown> {
-	const saved = scope.saved;
 	const patch: Record<string, unknown> = {};
 	if (draft.accent !== saved.accent) patch.accent = draft.accent;
 	if (draft.logoLightId !== saved.logoLightId)
@@ -99,7 +99,7 @@ function changes(
 	if (draft.logoDarkId !== saved.logoDarkId)
 		patch.logoDarkId = draft.logoDarkId;
 	if (scope.kind === "instance") {
-		const s = scope.saved;
+		const s = saved as InstanceAppearance;
 		if (draft.name !== s.name) patch.name = draft.name;
 		if (draft.faviconId !== s.faviconId) patch.faviconId = draft.faviconId;
 		if (!samePriority(draft.priorities, s.priorities))
@@ -122,7 +122,12 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 	const saving = isInstance ? updateInstance : updateWorkspace;
 	const form = useFormErrors(FIELDS);
 	const [draft, setDraft] = useState<Draft>(() => draftOf(scope));
-	const patch = changes(scope, draft);
+	// What the draft started from (reset on save and on Discard). A refetch that brings someone
+	// else's change must not make untouched fields look edited, or Save would revert it.
+	const [baseline, setBaseline] = useState(scope.saved);
+	// Bumped to start the logo fields afresh (their own messages go with it).
+	const [epoch, setEpoch] = useState(0);
+	const patch = changes(scope, baseline, draft);
 	const dirty = Object.keys(patch).length > 0 || accentText(draft) !== null;
 	const inheritedAccent =
 		scope.kind === "workspace" ? scope.inherited.accent : null;
@@ -164,12 +169,16 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 					checked.data as UpdateInstanceAppearanceInput,
 				);
 				setDraft(draftOf({ ...scope, saved: answer.appearance }));
+				setBaseline(answer.appearance);
 			} else {
 				const answer = await updateWorkspace.mutateAsync(
 					checked.data as UpdateWorkspaceAppearanceInput,
 				);
 				setDraft(draftOf({ ...scope, saved: answer.appearance }));
+				setBaseline(answer.appearance);
 			}
+			setEpoch((n) => n + 1);
+			form.formRef.current?.focus();
 			toast.show({ title: t("common.saved"), tone: "success" });
 		} catch (error) {
 			form.failFrom(error);
@@ -179,6 +188,9 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 	function discard() {
 		form.clear();
 		setDraft(draftOf(scope));
+		setBaseline(scope.saved);
+		setEpoch((n) => n + 1);
+		form.formRef.current?.focus();
 	}
 
 	const previewName =
@@ -210,6 +222,8 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 			/>
 			<form
 				ref={form.formRef}
+				tabIndex={-1}
+				aria-label={t("appearance.title")}
 				className={styles.form}
 				onSubmit={onSubmit}
 				noValidate
@@ -241,6 +255,7 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 					onTextChange={setAccentText}
 				/>
 				<LogoField
+					key={`light-${epoch}`}
 					label={t("appearance.logoLight")}
 					value={draft.logoLightId}
 					onChange={(id) => set({ logoLightId: id })}
@@ -253,6 +268,7 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 					error={form.fieldErrors.logoLightId ?? form.fieldErrors.file}
 				/>
 				<LogoField
+					key={`dark-${epoch}`}
 					label={t("appearance.logoDark")}
 					value={draft.logoDarkId}
 					onChange={(id) => set({ logoDarkId: id })}
@@ -267,6 +283,7 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 				{isInstance ? (
 					<>
 						<LogoField
+							key={`favicon-${epoch}`}
 							label={t("appearance.favicon")}
 							value={draft.faviconId}
 							onChange={(id) => set({ faviconId: id })}
@@ -304,14 +321,17 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 								draft.logoLightId === null &&
 								draft.logoDarkId === null
 							}
-							onClick={() =>
+							onClick={() => {
 								set({
 									accent: null,
 									accentText: "",
 									logoLightId: null,
 									logoDarkId: null,
-								})
-							}
+								});
+								setEpoch((n) => n + 1);
+								// The button disables itself: keep the keyboard in the form.
+								form.formRef.current?.focus();
+							}}
 						>
 							{t("appearance.useInstance")}
 						</Button>

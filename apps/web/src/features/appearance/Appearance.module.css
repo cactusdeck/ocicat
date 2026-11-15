@@ -309,3 +309,6 @@
 	height: 12px;
 	border-radius: 50%;
 }
+.form:focus {
+	outline: none;
+}

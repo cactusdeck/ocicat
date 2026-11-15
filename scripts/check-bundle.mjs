@@ -101,7 +101,6 @@ const allChunks = readdirSync(join(dist, "assets")).filter((f) =>
 	f.endsWith(".js"),
 );
 for (const lib of LAZY_ONLY) {
-	if (lib.awaitingLazyChunk) continue;
 	const found = allChunks.some((f) => {
 		const code = readFileSync(join(dist, "assets", f), "utf8");
 		return lib.markers.some((m) => code.includes(m));

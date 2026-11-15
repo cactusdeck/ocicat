@@ -94,18 +94,25 @@ test("an admin previews, saves and sees the app repaint, logo included", async (
 			page.getByLabel(t("appearance.accent"), { exact: true }),
 		).toHaveValue("#2f6bd8");
 	} finally {
-		// Back to the defaults for the specs that follow.
-		await page.goto("/admin/appearance");
-		const accent = page.getByLabel(t("appearance.accent"), { exact: true });
-		await accent.fill("#1a7f55");
-		const remove = page.getByRole("button", {
-			name: `${t("appearance.logo.remove")}: ${t("appearance.logoLight")}`,
-		});
-		if (await remove.isVisible()) await remove.click();
-		await page.getByRole("button", { name: t("common.save") }).click();
-		await expect(
-			page.getByText(t("common.saved"), { exact: true }),
-		).toBeVisible();
-		await context.close();
+		try {
+			// Back to the defaults for the specs that follow. When nothing was saved there is
+			// nothing to put back (Save is off), and the real failure must not be hidden.
+			await page.goto("/admin/appearance");
+			const accent = page.getByLabel(t("appearance.accent"), { exact: true });
+			await accent.fill("#1a7f55");
+			const remove = page.getByRole("button", {
+				name: `${t("appearance.logo.remove")}: ${t("appearance.logoLight")}`,
+			});
+			if (await remove.isVisible()) await remove.click();
+			const save = page.getByRole("button", { name: t("common.save") });
+			if (await save.isEnabled()) {
+				await save.click();
+				await expect(
+					page.getByText(t("common.saved"), { exact: true }),
+				).toBeVisible();
+			}
+		} finally {
+			await context.close();
+		}
 	}
 });

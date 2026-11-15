@@ -1,6 +1,12 @@
 import { PALETTE, resolveAccent } from "@cactusdeck/pulso-shared";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import {
+	act,
+	fireEvent,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import {
 	makeMember,
 	makeTheme,
@@ -475,5 +481,94 @@ describe("in English", () => {
 		});
 		expect(await screen.findByLabelText("Accent color")).toBeInTheDocument();
 		expect(screen.getByText("Light mode")).toBeInTheDocument();
+	});
+});
+
+describe("round 1", () => {
+	it("a refetch that brings another admin's change does not turn Save on or revert it", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+		try {
+			const { user, db } = await open();
+			const reads = () =>
+				db.reads.filter((r) => r === "/admin/appearance").length;
+			const before = reads();
+			// Another admin saves while this tab is open; the tab comes back to the foreground later.
+			db.theme = makeTheme({ accent: "#2f6bd8", version: 1 });
+			vi.setSystemTime(Date.now() + 60_000);
+			await act(async () => {
+				window.dispatchEvent(new Event("visibilitychange"));
+			});
+			await waitFor(() => expect(reads()).toBeGreaterThan(before));
+			expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+			const name = screen.getByLabelText(/Nombre de la instalación/);
+			await user.clear(name);
+			await user.type(name, "Otro nombre");
+			await user.click(screen.getByRole("button", { name: "Guardar" }));
+			await waitFor(() => expect(writes(db)).toHaveLength(1));
+			expect(writes(db)[0]?.body).toEqual({ name: "Otro nombre" });
+			expect(db.theme.accent).toBe("#2f6bd8");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("keyboard focus stays in the form when Save and Discard disable themselves", async () => {
+		const { user } = await open();
+		const name = screen.getByLabelText(/Nombre de la instalación/);
+		await user.type(name, "x");
+		await user.click(screen.getByRole("button", { name: "Descartar cambios" }));
+		expect(screen.getByRole("form")).toHaveFocus();
+		await user.type(name, "y");
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await screen.findByText("Guardado");
+		expect(screen.getByRole("form")).toHaveFocus();
+	});
+
+	it("'Use the installation's' keeps focus too, and Discard clears a stale logo message", async () => {
+		const { user } = await renderApp("/w/acme/settings/appearance", {
+			db: {
+				...adminDb(),
+				workspaceAppearance: {
+					w1: { accent: "#aa3344", logoLightId: null, logoDarkId: null },
+				},
+			},
+		});
+		await accentBox();
+		fireEvent.change(screen.getByLabelText(/Logo para el modo claro/), {
+			target: {
+				files: [
+					file(
+						"animado.gif",
+						"image/gif",
+						[0x47, 0x49, 0x46, 0x38, 0x39, 0x61],
+					),
+				],
+			},
+		});
+		expect(
+			await screen.findByText("Usa una imagen PNG, JPEG o WebP"),
+		).toBeInTheDocument();
+		await user.click(
+			screen.getByRole("button", { name: "Usar los de la instalación" }),
+		);
+		expect(screen.queryByText("Usa una imagen PNG, JPEG o WebP")).toBeNull();
+		expect(screen.getByRole("form")).toHaveFocus();
+	});
+
+	it("Discard clears a stale logo message", async () => {
+		const { user } = await open();
+		await user.type(screen.getByLabelText(/Nombre de la instalación/), "x");
+		fireEvent.change(screen.getByLabelText(/Logo para el modo claro/), {
+			target: { files: [file("grande.png", "image/png", PNG, 600 * 1024)] },
+		});
+		await screen.findByText("El archivo pesa más de 512 KB");
+		await user.click(screen.getByRole("button", { name: "Descartar cambios" }));
+		expect(screen.queryByText("El archivo pesa más de 512 KB")).toBeNull();
+	});
+
+	it("the space page has no accessibility violations", async () => {
+		await renderApp("/w/acme/settings/appearance", { db: adminDb() });
+		await accentBox();
+		await expectNoA11yViolations();
 	});
 });

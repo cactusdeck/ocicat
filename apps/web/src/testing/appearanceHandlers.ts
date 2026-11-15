@@ -156,6 +156,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 		http.get(`${BASE}/admin/appearance`, () => {
 			const gate = instanceGate();
 			if ("reply" in gate) return gate.reply;
+			db.reads.push("/admin/appearance");
 			return HttpResponse.json({
 				appearance: instanceAppearance(),
 				theme: instanceTheme(),
