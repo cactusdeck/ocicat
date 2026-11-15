@@ -79,6 +79,13 @@ export const LiveEvent = z.discriminatedUnion("type", [
 		workspaceId: Id,
 		at: At,
 	}),
+	// The appearance of the installation or a workspace changed: fetch /theme again.
+	z.object({
+		type: z.literal("theme"),
+		workspaceId: Id,
+		version: z.number().int().nonnegative(),
+		at: At,
+	}),
 	z.object({
 		type: z.literal("presence"),
 		scope: PresenceScope,

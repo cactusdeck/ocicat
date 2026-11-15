@@ -69,3 +69,49 @@ describe("dueRange", () => {
 		}
 	});
 });
+
+describe("week start", () => {
+	const sunday = "2026-11-15";
+	it("endOfWeek ends the week the day belongs to", () => {
+		expect(endOfWeek("2026-11-15", 0)).toBe("2026-11-21"); // Sunday starts a new week
+		expect(endOfWeek("2026-11-14", 0)).toBe("2026-11-14"); // Saturday
+		expect(endOfWeek("2026-11-15", 6)).toBe("2026-11-20"); // Sat-start: Sunday..Friday
+		expect(endOfWeek("2026-11-14", 6)).toBe("2026-11-20"); // Saturday starts
+		expect(endOfWeek("2026-11-13", 6)).toBe("2026-11-13"); // Friday ends it
+		expect(endOfWeek("2026-11-15", 1)).toBe("2026-11-15");
+	});
+	it("Monday start: this_week is empty on a Sunday", () => {
+		expect(dueRange("this_week", sunday, 1)).toEqual({
+			from: "2026-11-16",
+			to: "2026-11-15",
+		});
+	});
+	it("Sunday start", () => {
+		expect(dueRange("this_week", sunday, 0)).toEqual({
+			from: "2026-11-16",
+			to: "2026-11-21",
+		});
+		expect(dueRange("next_week", sunday, 0)).toEqual({
+			from: "2026-11-22",
+			to: "2026-11-28",
+		});
+		expect(dueRange("later", sunday, 0)).toEqual({
+			from: "2026-11-29",
+			to: null,
+		});
+	});
+	it("Saturday start", () => {
+		expect(dueRange("this_week", sunday, 6)).toEqual({
+			from: "2026-11-16",
+			to: "2026-11-20",
+		});
+		expect(dueRange("next_week", sunday, 6)).toEqual({
+			from: "2026-11-21",
+			to: "2026-11-27",
+		});
+		expect(dueRange("later", sunday, 6)).toEqual({
+			from: "2026-11-28",
+			to: null,
+		});
+	});
+});

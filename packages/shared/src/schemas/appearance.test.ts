@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { resolveTheme } from "../theme";
+import {
+	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_TYPES,
+	DEFAULT_PRIORITY_APPEARANCE,
+	HexColor,
+	InstanceAppearance,
+	PRIORITY_ICON_NAMES,
+	PriorityAppearance,
+	ThemeColorsSchema,
+	ThemeDTO,
+	UpdateInstanceAppearanceInput,
+	UpdateWorkspaceAppearanceInput,
+	WEEK_STARTS,
+	WorkspaceAppearance,
+} from "./appearance";
+
+describe("HexColor", () => {
+	it("rejects short, named and malformed values", () => {
+		for (const bad of ["#abc", "red", "#12345g", "1a7f55", "#1a7f55ff", ""]) {
+			expect(HexColor.safeParse(bad).success, bad).toBe(false);
+		}
+	});
+	it("lowercases a valid color", () => {
+		expect(HexColor.parse("#1A7F55")).toBe("#1a7f55");
+	});
+});
+
+describe("priorities", () => {
+	it("default appearance is what the app shows today", () => {
+		expect(DEFAULT_PRIORITY_APPEARANCE).toEqual({
+			urgent: { color: null, icon: "alert" },
+			high: { color: null, icon: "bars-3" },
+			medium: { color: null, icon: "bars-2" },
+			low: { color: null, icon: "bars-1" },
+			none: { color: null, icon: "dash" },
+		});
+	});
+	it("rejects an unknown icon or color name", () => {
+		expect(
+			PriorityAppearance.safeParse({ color: null, icon: "star" }).success,
+		).toBe(false);
+		expect(
+			PriorityAppearance.safeParse({ color: "chartreuse", icon: "flag" })
+				.success,
+		).toBe(false);
+		expect(
+			PriorityAppearance.safeParse({ color: "red", icon: "flag" }).success,
+		).toBe(true);
+		expect(PRIORITY_ICON_NAMES).toHaveLength(10);
+	});
+});
+
+describe("instance appearance", () => {
+	const full = {
+		name: "  Acme  ",
+		accent: "#1A7F55",
+		logoLightId: null,
+		logoDarkId: "b1",
+		faviconId: null,
+		priorities: DEFAULT_PRIORITY_APPEARANCE,
+		weekStartsOn: 1,
+	};
+	it("parses a full value, trimming and normalizing", () => {
+		const r = InstanceAppearance.parse(full);
+		expect(r.name).toBe("Acme");
+		expect(r.accent).toBe("#1a7f55");
+	});
+	it("only accepts the three week starts", () => {
+		expect(WEEK_STARTS).toEqual([1, 0, 6]);
+		expect(
+			InstanceAppearance.safeParse({ ...full, weekStartsOn: 3 }).success,
+		).toBe(false);
+		expect(
+			InstanceAppearance.safeParse({ ...full, weekStartsOn: 6 }).success,
+		).toBe(true);
+	});
+	it("update needs at least one field", () => {
+		expect(UpdateInstanceAppearanceInput.safeParse({}).success).toBe(false);
+		expect(
+			UpdateInstanceAppearanceInput.safeParse({ accent: "#abc" }).success,
+		).toBe(false);
+		expect(
+			UpdateInstanceAppearanceInput.safeParse({ accent: "#ABCDEF" }).success,
+		).toBe(true);
+	});
+	it("workspace appearance inherits with null; update needs a field", () => {
+		expect(
+			WorkspaceAppearance.parse({
+				accent: null,
+				logoLightId: null,
+				logoDarkId: null,
+			}).accent,
+		).toBeNull();
+		expect(UpdateWorkspaceAppearanceInput.safeParse({}).success).toBe(false);
+		expect(
+			UpdateWorkspaceAppearanceInput.safeParse({ accent: null }).success,
+		).toBe(true);
+	});
+});
+
+describe("brand assets", () => {
+	it("limits", () => {
+		expect(BRAND_ASSET_MAX_BYTES).toBe(524288);
+		expect(BRAND_ASSET_TYPES).toEqual([
+			"image/png",
+			"image/jpeg",
+			"image/webp",
+		]);
+	});
+});
+
+describe("ThemeDTO", () => {
+	const { colors, adjusted } = resolveTheme("#1a7f55");
+	const theme = {
+		version: 3,
+		workspaceId: null,
+		name: "Pulso",
+		accent: "#1a7f55",
+		colors,
+		adjusted,
+		logo: { light: null, dark: "/brand/x" },
+		favicon: null,
+		priorities: DEFAULT_PRIORITY_APPEARANCE,
+		weekStartsOn: 1,
+	};
+	it("accepts the engine output, including the rgb overlay", () => {
+		expect(ThemeColorsSchema.safeParse(colors).success).toBe(true);
+		expect(ThemeDTO.safeParse(theme).success).toBe(true);
+	});
+	it("rejects a token that is not a color", () => {
+		const bad = { ...colors, light: { ...colors.light, bg: "url(x)" } };
+		expect(ThemeColorsSchema.safeParse(bad).success).toBe(false);
+	});
+	it("tolerates unknown keys", () => {
+		expect(ThemeDTO.safeParse({ ...theme, extra: 1 }).success).toBe(true);
+	});
+});

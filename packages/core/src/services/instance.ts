@@ -1,4 +1,5 @@
 import {
+	API_VERSION,
 	type InstanceDTO,
 	PulsoError,
 	type SetupInput,
@@ -27,7 +28,7 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 		name: settings.get("instance_name") ?? DEFAULT_NAME,
 		setupDone: settings.get("setup_done") === "true",
 		version: ctx.version,
-		apiVersion: 1,
+		apiVersion: API_VERSION,
 		auth: {
 			password: true,
 			google: ctx.providers.google,

@@ -16,6 +16,7 @@ describe("errors", () => {
 			rate_limited: 429,
 			expired: 410,
 			setup_token_required: 403,
+			storage_full: 507,
 		});
 	});
 

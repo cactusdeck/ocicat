@@ -6,7 +6,8 @@ export type ErrorCode =
 	| "validation"
 	| "rate_limited"
 	| "expired"
-	| "setup_token_required";
+	| "setup_token_required"
+	| "storage_full";
 
 export const HTTP_STATUS: Record<ErrorCode, number> = {
 	unauthenticated: 401,
@@ -17,6 +18,7 @@ export const HTTP_STATUS: Record<ErrorCode, number> = {
 	rate_limited: 429,
 	expired: 410,
 	setup_token_required: 403,
+	storage_full: 507,
 };
 
 export class PulsoError extends Error {

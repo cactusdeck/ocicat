@@ -161,6 +161,7 @@ describe("LiveEvent", () => {
 			},
 			{ type: "notification", workspaceId: "w", unread: 3 },
 			{ type: "mcp", workspaceId: "w", at: 5 },
+			{ type: "theme", workspaceId: "w", version: 4, at: 5 },
 			{
 				type: "presence",
 				scope: { projectId: "p" },
@@ -388,5 +389,26 @@ describe("notifications", () => {
 		expect(
 			MarkNotificationsInput.safeParse({ ids: ["a"], all: true }).success,
 		).toBe(false);
+	});
+});
+
+describe("theme event", () => {
+	it("parseServerMessage accepts it and drops extra keys", () => {
+		const m = parseServerMessage({
+			kind: "event",
+			event: { type: "theme", workspaceId: "w", version: 2, at: 1, x: 1 },
+		});
+		expect(m).toEqual({
+			kind: "event",
+			event: { type: "theme", workspaceId: "w", version: 2, at: 1 },
+		});
+	});
+	it("an event type this client does not know is ignored, not fatal", () => {
+		expect(
+			parseServerMessage({
+				kind: "event",
+				event: { type: "zzz", workspaceId: "w", at: 1 },
+			}),
+		).toBeNull();
 	});
 });

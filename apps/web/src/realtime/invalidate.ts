@@ -124,6 +124,9 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			// "Probar conexión": the person's recent MCP sessions changed.
 			stale(tokenKeys.connections(event.workspaceId));
 			return;
+		case "theme":
+			// Task 8 wires the repaint; until then the event is received and does nothing.
+			return;
 		case "presence":
 			return;
 	}
@@ -146,6 +149,8 @@ export function eventKey(event: LiveEvent): string | null {
 			return "notification";
 		case "mcp":
 			return "mcp";
+		case "theme":
+			return `theme:${event.workspaceId}`;
 		case "presence":
 			return null;
 	}

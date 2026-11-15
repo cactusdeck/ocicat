@@ -22,21 +22,26 @@ export function addDays(day: string, n: number): string {
 	return format(date);
 }
 
-/** The Sunday of the Monday-to-Sunday week that contains `day`. */
-export function endOfWeek(day: string): string {
+/** First day of the week: 1 = Monday (default), 0 = Sunday, 6 = Saturday (`getUTCDay` numbering). */
+export type WeekStart = 0 | 1 | 6;
+
+/** The last day of the week (starting on `weekStartsOn`) that contains `day`. */
+export function endOfWeek(day: string, weekStartsOn: WeekStart = 1): string {
 	const dow = parse(day).getUTCDay(); // 0 = Sunday
-	return addDays(day, dow === 0 ? 0 : 7 - dow);
+	const sinceStart = (dow - weekStartsOn + 7) % 7;
+	return addDays(day, 6 - sinceStart);
 }
 
 /**
  * The days a bucket covers. The four buckets partition the calendar from
- * `today` on: this_week is empty on a Sunday (`from > to`), which is valid.
+ * `today` on: this_week is empty on the last day of the week (`from > to`), which is valid.
  */
 export function dueRange(
 	bucket: Exclude<DueBucket, "overdue" | "none">,
 	today: string,
+	weekStartsOn: WeekStart = 1,
 ): { from: string; to: string | null } {
-	const sunday = endOfWeek(today);
+	const sunday = endOfWeek(today, weekStartsOn);
 	switch (bucket) {
 		case "today":
 			return { from: today, to: today };
