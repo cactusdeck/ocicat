@@ -35,7 +35,7 @@ export async function startFakeS3(opts: FakeS3Options) {
 	const objects = new Map<string, { data: Buffer; modified: Date }>();
 	const requests: FakeS3Request[] = [];
 	const pageSize = opts.pageSize ?? 1000;
-	let forced: number | null = null;
+	let forced: { status: number; only?: string } | null = null;
 	let lastBodyBytesSent = 0;
 	const client = new AwsClient({
 		accessKeyId: opts.accessKeyId,
@@ -91,6 +91,12 @@ export async function startFakeS3(opts: FakeS3Options) {
 		return signed.headers.get("authorization") === auth;
 	}
 
+	/** "list" for a ListObjectsV2 call, otherwise the HTTP method. */
+	const listOrMethod = (req: IncomingMessage) =>
+		req.method === "GET" && (req.url ?? "").includes("list-type=2")
+			? "list"
+			: (req.method ?? "");
+
 	const server = createServer(async (req, res) => {
 		try {
 			const chunks: Buffer[] = [];
@@ -101,8 +107,11 @@ export async function startFakeS3(opts: FakeS3Options) {
 				url: req.url ?? "",
 				authorization: req.headers.authorization,
 			});
-			if (forced !== null)
-				return send(res, forced, xml("AccessDenied", "Access Denied"));
+			if (
+				forced !== null &&
+				(forced.only === undefined || forced.only === listOrMethod(req))
+			)
+				return send(res, forced.status, xml("AccessDenied", "Access Denied"));
 			if (!(await signatureOk(req, body)))
 				return send(
 					res,
@@ -124,7 +133,8 @@ export async function startFakeS3(opts: FakeS3Options) {
 				const all = [...objects.keys()]
 					.filter((k) => k.startsWith(prefix) && k > after)
 					.sort();
-				const page = all.slice(0, pageSize);
+				const max = Number(url.searchParams.get("max-keys") ?? pageSize);
+				const page = all.slice(0, Math.min(pageSize, max));
 				const truncated = all.length > page.length;
 				const contents = page
 					.map((k) => {
@@ -182,9 +192,12 @@ export async function startFakeS3(opts: FakeS3Options) {
 		endpoint: `http://127.0.0.1:${port}`,
 		objects,
 		requests,
-		/** Answer every request with this status (403 = bad credentials) from now on. */
-		failWith(status: number | null) {
-			forced = status;
+		/**
+		 * Answer requests with this status (403 = bad credentials) from now on:
+		 * all of them, or only "list" / an HTTP method ("PUT", "GET", "DELETE").
+		 */
+		failWith(status: number | null, only?: string) {
+			forced = status === null ? null : { status, only };
 		},
 		/** Bytes of the last GET body handed to the socket. */
 		get lastBodyBytesSent() {

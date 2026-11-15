@@ -239,8 +239,8 @@ describe("checkS3Storage", () => {
 		const files = createS3FileStore(cfg);
 		await checkS3Storage(files, cfg);
 		const calls = s3.requests.map((r) => r.method);
-		expect(calls).toEqual(["PUT", "GET", "DELETE"]);
-		expect(s3.requests[0]?.url).toMatch(
+		expect(calls).toEqual(["GET", "PUT", "GET", "DELETE"]);
+		expect(s3.requests[1]?.url).toMatch(
 			/^\/pulso-files\/pulso\/pulso-check-[0-9a-f-]{36}$/,
 		);
 		expect(s3.objects.size).toBe(0);
@@ -264,6 +264,33 @@ describe("checkS3Storage", () => {
 		);
 		expect(e.message).not.toContain("\n");
 		expect(e.message).not.toContain(SECRET);
+	});
+
+	it.each([
+		["list", /403 AccessDenied \(list\)/],
+		["DELETE", /403 AccessDenied \(delete\)/],
+	])(
+		"fails at boot when only %s is denied, naming the operation",
+		async (only, re) => {
+			const { s3, cfg } = await fake();
+			s3.failWith(403, only);
+			const e = await checkS3Storage(createS3FileStore(cfg), cfg).then(
+				() => new Error("no error"),
+				(x: Error) => x,
+			);
+			expect(e.name).toBe("BootError");
+			expect(e.message).toMatch(re);
+			expect(e.message).not.toContain(SECRET);
+			expect(e.message).not.toContain("\n");
+		},
+	);
+
+	it("lists one page (max-keys=1) under the prefix", async () => {
+		const { s3, cfg } = await fake();
+		await checkS3Storage(createS3FileStore(cfg), cfg);
+		const l = s3.requests.find((r) => r.url.includes("list-type=2"));
+		expect(l?.url).toContain("max-keys=1");
+		expect(l?.url).toContain("prefix=pulso%2F");
 	});
 
 	it("reports an unreachable endpoint and a missing bucket", async () => {

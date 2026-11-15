@@ -189,6 +189,16 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 	const prefix = (get("PULSO_S3_PREFIX") ?? "pulso/")
 		.replace(/^\/+/, "")
 		.replace(/\/*$/, "/");
+	if (
+		prefix !== "/" &&
+		prefix
+			.slice(0, -1)
+			.split("/")
+			.some((seg) => seg === "" || seg === "." || seg === "..")
+	)
+		throw new ConfigError(
+			"PULSO_S3_PREFIX no puede tener segmentos vacíos, «.» ni «..». Ejemplo: PULSO_S3_PREFIX=pulso/",
+		);
 	return {
 		endpoint: url.origin,
 		bucket: get("PULSO_S3_BUCKET") as string,

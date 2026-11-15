@@ -9,7 +9,7 @@ const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A failed S3 call: one line, with a status or network code and never a secret. */
 class S3Error extends Error {
 	constructor(
-		op: string,
+		readonly op: string,
 		readonly code: string,
 	) {
 		super(`S3 ${op}: ${code}`);
@@ -128,6 +128,27 @@ export function createS3FileStore(
 		if (!res.ok) return fail("delete", res);
 		await res.body?.cancel();
 	};
+	/** One ListObjectsV2 page (raw XML) under `cfg.prefix + prefix`. */
+	const listPage = async (
+		prefix: string,
+		token: string | null,
+		maxKeys?: number,
+	): Promise<string> => {
+		const url = urlFor(null);
+		// Built by hand: URLSearchParams writes a space as "+", S3 signs "%20".
+		const query: string[][] = [
+			["list-type", "2"],
+			["prefix", cfg.prefix + prefix],
+		];
+		if (maxKeys !== undefined) query.push(["max-keys", String(maxKeys)]);
+		if (token) query.push(["continuation-token", token]);
+		url.search = query
+			.map(([k, v]) => `${k}=${encodeURIComponent(v ?? "")}`)
+			.join("&");
+		const res = await call("list", url, { method: "GET" });
+		if (!res.ok) await fail("list", res);
+		return res.text();
+	};
 	const checked = (key: string) => {
 		if (!KEY.test(key)) throw new Error("Invalid file key");
 		return key;
@@ -157,19 +178,7 @@ export function createS3FileStore(
 		async *list(prefix) {
 			let token: string | null = null;
 			do {
-				const url = urlFor(null);
-				// Built by hand: URLSearchParams writes a space as "+", S3 signs "%20".
-				const query = [
-					["list-type", "2"],
-					["prefix", cfg.prefix + prefix],
-					...(token ? [["continuation-token", token]] : []),
-				];
-				url.search = query
-					.map(([k, v]) => `${k}=${encodeURIComponent(v ?? "")}`)
-					.join("&");
-				const res = await call("list", url, { method: "GET" });
-				if (!res.ok) await fail("list", res);
-				const xml = await res.text();
+				const xml = await listPage(prefix, token);
 				for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
 					const full = tag(m[1] ?? "", "Key");
 					if (full === null || !full.startsWith(cfg.prefix)) continue;
@@ -188,15 +197,25 @@ export function createS3FileStore(
 		async probe() {
 			const name = `pulso-check-${randomUUID()}`;
 			const data = new TextEncoder().encode(name);
+			// Without list rights S3 also answers 403 for a missing key: check it now.
+			await listPage("", null, 1);
 			await putRaw(name, data);
+			let failure: unknown = null;
 			try {
 				const res = await getRaw(name);
 				const back = res ? new Uint8Array(await res.arrayBuffer()) : null;
 				if (!back || new TextDecoder().decode(back) !== name)
 					throw new S3Error("get", "el contenido leído no coincide");
-			} finally {
-				await deleteRaw(name).catch(() => {});
+			} catch (e) {
+				failure = e;
 			}
+			try {
+				await deleteRaw(name);
+			} catch (e) {
+				// The first failure explains more; a lone delete failure must not hide.
+				failure ??= e;
+			}
+			if (failure) throw failure;
 		},
 	};
 }
@@ -212,7 +231,8 @@ export async function checkS3Storage(
 	try {
 		await store.probe();
 	} catch (e) {
-		const code = e instanceof S3Error ? e.code : "error inesperado";
+		const code =
+			e instanceof S3Error ? `${e.code} (${e.op})` : "error inesperado";
 		throw new BootError(
 			`No se puede usar el almacenamiento S3 (${new URL(cfg.endpoint).host}, bucket ${cfg.bucket}): ${code}`,
 		);

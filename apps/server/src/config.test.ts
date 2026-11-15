@@ -247,6 +247,15 @@ describe("S3 storage configuration", () => {
 		expect((err as ConfigError).message).not.toContain("shh-secret");
 	});
 
+	it.each(["../x", "a/./b", "a/../b", "a//b", "./", ".."])(
+		"rejects the prefix %j naming PULSO_S3_PREFIX",
+		(prefix) => {
+			expect(() => parseS3Config({ ...s3, PULSO_S3_PREFIX: prefix })).toThrow(
+				"PULSO_S3_PREFIX",
+			);
+		},
+	);
+
 	it("rejects a bad endpoint without echoing the secret", () => {
 		for (const endpoint of [
 			"s3.example.com",
