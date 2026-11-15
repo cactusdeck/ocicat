@@ -1,5 +1,5 @@
 import type { TokenRequest } from "@cactusdeck/pulso-shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import {
@@ -22,6 +22,7 @@ import {
 import { createTestCtx } from "../testing/harness";
 import { pkcePair } from "../testing/oauth";
 import { rejection } from "../testing/taskFixtures";
+import { leaveWorkspace, removeMember } from "./members";
 import {
 	createAuthorizeRequest,
 	decideAuthorization,
@@ -33,7 +34,7 @@ import {
 	registerClient,
 	revokeOAuthToken,
 } from "./oauthServer";
-import { authenticateToken } from "./tokens";
+import { authenticateToken, createToken } from "./tokens";
 
 const DAY = 86_400_000;
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
@@ -900,5 +901,85 @@ describe("round 1 fixes", () => {
 				)
 			)?.code,
 		).toBe("invalid_grant");
+	});
+});
+
+describe("final wave: leaving a workspace ends every grant there", () => {
+	async function granted() {
+		const s = await setup();
+		const admin = await seedUser(s.ctx, { name: "Wanda" });
+		await seedMembership(s.ctx, {
+			workspaceId: s.ws.id,
+			userId: admin.id,
+			role: "admin",
+		});
+		const pat = await createToken(s.ctx, s.web(s.ana.id), s.ws.id, {
+			workspaceId: s.ws.id,
+			name: "CI",
+			scope: "write",
+			projectIds: null,
+			expiresInDays: null,
+		});
+		const elsewhere = await createToken(s.ctx, s.web(s.ana.id), s.other.id, {
+			workspaceId: s.other.id,
+			name: "Otro espacio",
+			scope: "write",
+			projectIds: null,
+			expiresInDays: null,
+		});
+		const oauth = await s.exchange((await s.approve(s.web(s.ana.id))).code);
+		const refresh = (token: string) =>
+			refreshAccessToken(s.ctx, {
+				grant_type: "refresh_token",
+				refresh_token: token,
+				client_id: s.client.client_id,
+			});
+		/** Back in the workspace with the same account, as a re-invitation would do. */
+		const rejoin = () =>
+			seedMembership(s.ctx, { workspaceId: s.ws.id, userId: s.ana.id });
+		const expectDead = async () => {
+			expect(await authenticateToken(s.ctx, pat.token, s.ctx.now())).toBeNull();
+			expect(
+				await authenticateToken(s.ctx, oauth.access_token, s.ctx.now()),
+			).toBeNull();
+			expect((await oauthError(refresh(oauth.refresh_token ?? "")))?.code).toBe(
+				"invalid_grant",
+			);
+			// Another workspace's token is not touched.
+			expect(
+				await authenticateToken(s.ctx, elsewhere.token, s.ctx.now()),
+			).not.toBeNull();
+		};
+		return { s, admin, pat, elsewhere, oauth, rejoin, expectDead };
+	}
+
+	it("removing a person revokes their tokens and OAuth grants there; coming back does not revive them", async () => {
+		const g = await granted();
+		g.s.ctx.published.length = 0;
+		await removeMember(g.s.ctx, g.s.web(g.admin.id), g.s.ws.id, g.s.ana.id);
+		const rows = await g.s.ctx.db
+			.select()
+			.from(apiTokens)
+			.where(eq(apiTokens.workspaceId, g.s.ws.id));
+		expect(rows.every((r) => r.revokedAt === g.s.ctx.now())).toBe(true);
+		const live = await g.s.ctx.db
+			.select()
+			.from(oauthRefresh)
+			.where(isNull(oauthRefresh.usedAt));
+		expect(live).toHaveLength(0);
+		expect(
+			g.s.ctx.published.some(
+				(p) => p.event.type === "members" && p.to === g.s.ana.id,
+			),
+		).toBe(true);
+		await g.rejoin();
+		await g.expectDead();
+	});
+
+	it("leaving on one's own does the same", async () => {
+		const g = await granted();
+		await leaveWorkspace(g.s.ctx, g.s.web(g.s.ana.id), g.s.ws.id);
+		await g.rejoin();
+		await g.expectDead();
 	});
 });

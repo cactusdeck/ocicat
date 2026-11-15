@@ -202,7 +202,9 @@ describe("project-scoped routes hide the project from outsiders", () => {
 				path.endsWith("/agent-instructions") ||
 				(method === "PATCH" && path === `/projects/${secret.id}`) ||
 				path.endsWith("/archive") ||
-				path.endsWith("/unarchive");
+				path.endsWith("/unarchive") ||
+				// Managing statuses needs project.manage, which no token holds.
+				(method !== "GET" && path.includes("/statuses"));
 			const want = cookieOnly ? 403 : 404;
 			expect(
 				{ method, path, status: res.status },

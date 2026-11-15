@@ -51,12 +51,15 @@ interface Candidate extends RefOption {
 	keys?: string[];
 }
 
-/** `a***@x.com`; agents have no e-mail. */
+/** `a***@x.com` (`***@x.com` when the local part is one character); agents have no e-mail. */
 export function maskEmail(email: string | null): string {
 	if (email === null) return "agent";
 	const at = email.lastIndexOf("@");
 	if (at < 1) return "***";
-	return `${email.slice(0, 1)}***${email.slice(at)}`;
+	// Code points, so an emoji is never cut in half.
+	const local = [...email.slice(0, at)];
+	const shown = local.length > 1 ? local[0] : "";
+	return `${shown}***${email.slice(at)}`;
 }
 
 function fail(

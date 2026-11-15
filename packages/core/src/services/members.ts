@@ -9,6 +9,7 @@ import type { Actor, Ctx } from "../ctx";
 import {
 	apiTokens,
 	memberships,
+	oauthRefresh,
 	projectMembers,
 	projects,
 	teamMembers,
@@ -110,11 +111,56 @@ async function dropTeamRows(db: DbOrTx, workspaceId: string, userId: string) {
 }
 
 /**
- * Deletes the membership, the person's team rows and their direct project
- * grants in this workspace (a returning guest must not inherit old grants).
- * Their personal saved views go; the shared ones stay with no owner.
+ * Revokes every token and OAuth authorization the person holds for this
+ * workspace and spends their refresh tokens. Leaving is final for them: coming
+ * back later (a new invitation, the same account) never revives a grant.
  */
-async function dropMember(db: DbOrTx, workspaceId: string, userId: string) {
+async function revokeGrantsIn(
+	db: DbOrTx,
+	now: number,
+	workspaceId: string,
+	userId: string,
+) {
+	const revoked = await db
+		.update(apiTokens)
+		.set({ revokedAt: now })
+		.where(
+			and(
+				eq(apiTokens.userId, userId),
+				eq(apiTokens.workspaceId, workspaceId),
+				isNull(apiTokens.revokedAt),
+			),
+		)
+		.returning({ id: apiTokens.id });
+	if (revoked.length === 0) return;
+	await db
+		.update(oauthRefresh)
+		.set({ usedAt: now })
+		.where(
+			and(
+				inArray(
+					oauthRefresh.tokenId,
+					revoked.map((r) => r.id),
+				),
+				isNull(oauthRefresh.usedAt),
+			),
+		);
+}
+
+/**
+ * Deletes the membership, the person's team rows and their direct project
+ * grants in this workspace (a returning guest must not inherit old grants),
+ * and revokes their tokens and OAuth authorizations there. Their personal
+ * saved views go; the shared ones stay with no owner. The caller announces
+ * the change (`announceMember` reaches the person's own connections).
+ */
+async function dropMember(
+	db: DbOrTx,
+	now: number,
+	workspaceId: string,
+	userId: string,
+) {
+	await revokeGrantsIn(db, now, workspaceId, userId);
 	await dropTeamRows(db, workspaceId, userId);
 	await dropViewsOf(db, workspaceId, userId);
 	await db
@@ -242,19 +288,7 @@ export async function removeMember(
 		const target = await findMembership(tx, ws.id, userId);
 		if (!target) throw notAMember();
 		if (await isLastAdmin(tx, ws.id, target)) throw lastAdmin();
-		await dropMember(tx, ws.id, userId);
-		// An agent that leaves keeps no live token for this workspace.
-		if (target.user.kind === "agent")
-			await tx
-				.update(apiTokens)
-				.set({ revokedAt: ctx.now() })
-				.where(
-					and(
-						eq(apiTokens.userId, userId),
-						eq(apiTokens.workspaceId, ws.id),
-						isNull(apiTokens.revokedAt),
-					),
-				);
+		await dropMember(tx, ctx.now(), ws.id, userId);
 		announceMember(tx, ctx, actor, ws.id, userId);
 	});
 }
@@ -276,7 +310,7 @@ export async function leaveWorkspace(
 		const mine = await findMembership(tx, ws.id, user.id);
 		if (!mine) throw workspaceNotFound();
 		if (await isLastAdmin(tx, ws.id, mine)) throw lastAdmin();
-		await dropMember(tx, ws.id, user.id);
+		await dropMember(tx, ctx.now(), ws.id, user.id);
 		announceMember(tx, ctx, actor, ws.id, user.id);
 	});
 }

@@ -281,6 +281,11 @@ describe("Bearer authentication of the REST API", () => {
 			["POST", "/projects/p/unarchive"],
 			["GET", "/projects/p/access"],
 			["PUT", "/projects/p/access"],
+			// Status management needs project.manage, which no token holds (final wave M4).
+			["POST", "/projects/p/statuses"],
+			["PATCH", "/statuses/s"],
+			["DELETE", "/statuses/s"],
+			["POST", "/statuses/s/move"],
 		] as const)
 			expect(bearerAllowed(m, p), `${m} ${p}`).toBe(false);
 	});

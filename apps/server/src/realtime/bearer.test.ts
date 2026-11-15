@@ -193,13 +193,17 @@ describe("live connection with a Bearer token", () => {
 		expect(s.byes()).toEqual(["token"]);
 	});
 
-	it("tokens have their own cap of 10 connections each and do not push out the person's tabs", async () => {
+	it("all of a person's token connections share one cap of 10, apart from their tabs (final wave M2)", async () => {
 		const r = await bootRealtime();
-		const tok = await mintToken(r.ana, r.ws.id);
+		const a = await mintToken(r.ana, r.ws.id, { name: "A" });
+		const b = await mintToken(r.ana, r.ws.id, { name: "B" });
 		const socks = [];
-		for (let i = 0; i < 10; i++) socks.push(await connectToken(r, tok.token));
+		for (let i = 0; i < 5; i++) socks.push(await connectToken(r, a.token));
+		for (let i = 0; i < 5; i++) socks.push(await connectToken(r, b.token));
+		// The 11th, with a third token of the same person, is refused: tokens do not multiply the cap.
+		const c = await mintToken(r.ana, r.ws.id, { name: "C" });
 		const eleventh = await TestSocket.open(r.wsUrl, {
-			bearer: tok.token,
+			bearer: c.token,
 			origin: null,
 		});
 		await eleventh.closed();
@@ -209,8 +213,9 @@ describe("live connection with a Bearer token", () => {
 		for (let i = 0; i < 10; i++) tabs.push(await r.connect(r.ana));
 		expect(tabs.every((t) => t.closeInfo === null)).toBe(true);
 		expect(socks.every((t) => t.closeInfo === null)).toBe(true);
-		const other = await mintToken(r.ana, r.ws.id, { name: "otro" });
-		const fine = await connectToken(r, other.token);
+		// Another person's tokens have their own cap.
+		const bea = await mintToken(r.bea.client, r.ws.id, { name: "Bea" });
+		const fine = await connectToken(r, bea.token);
 		expect(fine.closeInfo).toBeNull();
 	});
 

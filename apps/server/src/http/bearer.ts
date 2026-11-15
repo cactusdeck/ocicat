@@ -34,7 +34,8 @@ const rule = (method: string, path: string): Rule => [
  * The routes a token may reach (paths after `/api/v1`). Everything else is
  * account, setup, instance administration, workspace management, tokens and
  * agent management, project management (settings, archive, access lists, agent
- * instructions: core never gives those to a token) and sign-in: the cookie session only.
+ * instructions, statuses: core never gives those to a token) and sign-in: the
+ * cookie session only.
  * Reaching a route here still goes through the services' own checks (scope,
  * project list, role), so being listed grants nothing by itself.
  */
@@ -60,10 +61,6 @@ const ALLOWED: Rule[] = [
 	...["statuses", "tasks", "people"].map((p) =>
 		rule("GET", `/projects/:/${p}`),
 	),
-	rule("POST", "/projects/:/statuses"),
-	rule("PATCH", "/statuses/:"),
-	rule("DELETE", "/statuses/:"),
-	rule("POST", "/statuses/:/move"),
 	rule("PATCH", "/labels/:"),
 	rule("DELETE", "/labels/:"),
 	rule("PATCH", "/views/:"),

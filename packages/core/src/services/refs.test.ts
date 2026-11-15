@@ -9,7 +9,7 @@ import {
 } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { createAgent } from "./agents";
-import { resolveRefs } from "./refs";
+import { maskEmail, resolveRefs } from "./refs";
 
 function validOf<T>(e: { details?: Record<string, unknown> } | null): T[] {
 	const v = e?.details?.valid;
@@ -358,5 +358,17 @@ describe("resolveRefs never reaches outside what the actor reads (R1)", () => {
 		);
 		expect(e?.code).toBe("validation");
 		expect(JSON.stringify(e?.details)).not.toContain(ana.id);
+	});
+});
+
+describe("maskEmail (final wave M11)", () => {
+	it("works on code points and hides a one-character local part entirely", () => {
+		expect(maskEmail("zeta@x.com")).toBe("z***@x.com");
+		expect(maskEmail("a@x.com")).toBe("***@x.com");
+		// An emoji is one character, never split into half a surrogate pair.
+		expect(maskEmail("😀ana@x.com")).toBe("😀***@x.com");
+		expect(maskEmail("😀@x.com")).toBe("***@x.com");
+		expect(maskEmail("@x.com")).toBe("***");
+		expect(maskEmail(null)).toBe("agent");
 	});
 });

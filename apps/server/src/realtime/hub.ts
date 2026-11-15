@@ -589,12 +589,14 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 				pending: 0,
 				deferredHere: null,
 			};
-			// The newest tab is the one refused: evicting an older one would make the
-			// tabs take each other's place forever (each reconnects and evicts the next).
-			// A person's tabs and each of their tokens have separate caps: a busy agent
-			// must not push out the person's browser.
-			const sameKind = (byUser.get(identity.userId) ?? []).filter((c) =>
-				identity.token ? c.token?.id === identity.token.id : !c.token,
+			// The newest one is refused: evicting an older one would make them take
+			// each other's place forever (each reconnects and evicts the next).
+			// A person has two pools of MAX_CONNECTIONS_PER_USER: their browser tabs,
+			// and all their token connections together (whatever the number of
+			// tokens), so a busy agent never pushes out the person's browser and
+			// fifty tokens do not mean five hundred sockets.
+			const sameKind = (byUser.get(identity.userId) ?? []).filter(
+				(c) => !!c.token === !!identity.token,
 			);
 			if (sameKind.length >= MAX_CONNECTIONS_PER_USER) {
 				closeConn(conn, CLOSE.normal, "limit", "limit");

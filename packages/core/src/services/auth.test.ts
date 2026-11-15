@@ -139,6 +139,16 @@ describe("resolveSession", () => {
 		expect(await resolveSession(ctx, sessionToken)).toBeNull();
 	});
 
+	it("returns null for a session row whose user is not a person (final wave M10)", async () => {
+		const ctx = await createTestCtx();
+		const { sessionToken, user } = await seedSetup(ctx);
+		await ctx.db
+			.update(users)
+			.set({ kind: "agent" })
+			.where(eq(users.id, user.id));
+		expect(await resolveSession(ctx, sessionToken)).toBeNull();
+	});
+
 	it("returns null when the user is disabled", async () => {
 		const ctx = await createTestCtx();
 		const { sessionToken, user } = await seedSetup(ctx);

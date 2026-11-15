@@ -126,6 +126,8 @@ export async function resolveSession(
 	const now = ctx.now();
 	if (session.expiresAt <= now) return null;
 	if (user.disabledAt !== null) return null;
+	// Only people sign in; an agent never holds a browser session.
+	if (user.kind !== "person") return null;
 
 	const patch: Partial<typeof sessions.$inferInsert> = {};
 	if (now - session.lastSeenAt >= LAST_SEEN_GRANULARITY_MS)
