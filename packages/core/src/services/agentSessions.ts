@@ -57,17 +57,14 @@ export async function listAgentSessions(
 	// A session that touched any project the actor cannot read (with this token, if
 	// it is one) does not exist for them: no id, no count, no names.
 	const readable = await readableProjectIds(ctx, actor, ws.id);
+	// Nothing readable, nothing to list (an empty set must never mean "no filter").
+	if (readable.length === 0) return [];
 	const hidden = await ctx.db
 		.selectDistinct({ id: taskEvents.agentSessionId })
 		.from(taskEvents)
 		.innerJoin(tasks, eq(tasks.id, taskEvents.taskId))
 		.innerJoin(projects, eq(projects.id, tasks.projectId))
-		.where(
-			and(
-				inScope,
-				...(readable.length > 0 ? [notInArray(projects.id, readable)] : []),
-			),
-		);
+		.where(and(inScope, notInArray(projects.id, readable)));
 	const hiddenIds = hidden.flatMap((h) => (h.id === null ? [] : [h.id]));
 	const last = max(taskEvents.createdAt);
 	const groups = await ctx.db

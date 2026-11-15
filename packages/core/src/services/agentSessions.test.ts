@@ -5,6 +5,7 @@ import { statuses } from "../db/schema";
 import { seedProject, seedTask, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { listAgentSessions } from "./agentSessions";
+import { searchTasks } from "./taskSearch";
 import { createTask, updateTask } from "./tasks";
 import { undoSession } from "./undo";
 
@@ -151,5 +152,30 @@ describe("listAgentSessions", () => {
 			"ONLY-PUL",
 			"ONLY-SEC",
 		]);
+	});
+
+	it("a token that can read no project at all lists no session (empty readable set is closed, not open)", async () => {
+		const w = await world();
+		const agent = tokenActor(w.ana.id, w.ws.id, "S-ANY");
+		await updateTask(w.ctx, agent, w.t.id, { title: "algo" });
+		const nothing: Actor = {
+			...agent,
+			token: {
+				...(agent as { token: object }).token,
+				scope: "read",
+				projectIds: ["no-such-project"],
+			},
+		} as Actor;
+		expect(await listAgentSessions(w.ctx, nothing, w.ws.id)).toEqual([]);
+		// the same empty set is closed for search and counts too
+		const found = await searchTasks(w.ctx, nothing, {
+			workspaceId: w.ws.id,
+			filter: { conditions: [] },
+			sort: { field: "number", dir: "asc" },
+			today: "2026-11-13",
+			limit: 50,
+		});
+		expect(found.items).toEqual([]);
+		expect(found.total).toBe(0);
 	});
 });
