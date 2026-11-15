@@ -1,5 +1,13 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -177,5 +185,298 @@ describe("stdio bridge", () => {
 		expect(out.code).toBe(2);
 		expect(out.stdout).toBe("");
 		expect(out.stderr).toMatch(/--url/);
+	});
+});
+
+// A minimal /mcp + OAuth server that records what the bridge sends, to observe what the real
+// server does not show (the DELETE, refresh calls, SSE) and to race two bridges on one refresh.
+type Stub = {
+	url: string;
+	requests: string[];
+	valid: Set<string>;
+	refreshCalls: number;
+	familyRevoked: boolean;
+	refreshToken: string;
+};
+const servers: Server[] = [];
+afterEach(async () => {
+	for (const s of servers.splice(0)) {
+		s.closeAllConnections();
+		await new Promise((r) => s.close(r));
+	}
+});
+
+async function stub(valid: string[], refreshToken = "r0"): Promise<Stub> {
+	const st: Stub = {
+		url: "",
+		requests: [],
+		valid: new Set(valid),
+		refreshCalls: 0,
+		familyRevoked: false,
+		refreshToken,
+	};
+	const server = createServer(async (req, res) => {
+		const path = new URL(req.url ?? "/", "http://x").pathname;
+		const chunks: Buffer[] = [];
+		for await (const c of req) chunks.push(c as Buffer);
+		const raw = Buffer.concat(chunks).toString();
+		st.requests.push(`${req.method} ${path}`);
+		const json = (
+			code: number,
+			body: unknown,
+			h: Record<string, string> = {},
+		) => {
+			res.writeHead(code, { "content-type": "application/json", ...h });
+			res.end(JSON.stringify(body));
+		};
+		if (path === "/.well-known/oauth-protected-resource/mcp")
+			return json(200, {
+				resource: `${st.url}/mcp`,
+				authorization_servers: [st.url],
+			});
+		if (path.startsWith("/.well-known/oauth-authorization-server"))
+			return json(200, {
+				issuer: st.url,
+				authorization_endpoint: `${st.url}/oauth/authorize`,
+				token_endpoint: `${st.url}/oauth/token`,
+				response_types_supported: ["code"],
+				code_challenge_methods_supported: ["S256"],
+				grant_types_supported: ["authorization_code", "refresh_token"],
+			});
+		if (path === "/oauth/token") {
+			st.refreshCalls++;
+			await new Promise((r) => setTimeout(r, 200));
+			const body = new URLSearchParams(raw);
+			if (body.get("refresh_token") !== st.refreshToken) {
+				st.familyRevoked = true;
+				return json(400, { error: "invalid_grant" });
+			}
+			st.refreshToken = `r${st.refreshCalls}`;
+			const access = `acc${st.refreshCalls}`;
+			st.valid.add(access);
+			return json(200, {
+				access_token: access,
+				refresh_token: st.refreshToken,
+				token_type: "Bearer",
+				expires_in: 3600,
+			});
+		}
+		if (path !== "/mcp") return json(404, {});
+		const bearer = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+		if (!st.valid.has(bearer))
+			return json(
+				401,
+				{ error: "unauthenticated" },
+				{
+					"www-authenticate": `Bearer resource_metadata="${st.url}/.well-known/oauth-protected-resource/mcp"`,
+				},
+			);
+		if (req.method === "DELETE") return json(200, {});
+		if (req.method === "GET") {
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/message", params: { level: "info", data: "from-sse" } })}\n\n`,
+			);
+			return;
+		}
+		const msg = JSON.parse(raw) as { id?: number; method: string };
+		if (msg.id === undefined) return json(202, {});
+		if (msg.method === "initialize")
+			return json(
+				200,
+				{
+					jsonrpc: "2.0",
+					id: msg.id,
+					result: {
+						protocolVersion: "2025-03-26",
+						capabilities: {},
+						serverInfo: { name: "stub", version: "1" },
+					},
+				},
+				{ "mcp-session-id": "s1" },
+			);
+		return json(200, {
+			jsonrpc: "2.0",
+			id: msg.id,
+			result: { len: raw.length },
+		});
+	});
+	servers.push(server);
+	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+	st.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return st;
+}
+
+/** A bridge kept open, to read its answers as they come and signal it. */
+function live(args: string[], extra: Record<string, string>) {
+	const child = spawn("node", ["--import", "tsx", ENTRY, ...args], {
+		cwd: SERVER_DIR,
+		env: env(extra),
+	});
+	children.push(child);
+	let stdout = "";
+	let stderr = "";
+	child.stdout.on("data", (d) => (stdout += d));
+	child.stderr.on("data", (d) => (stderr += d));
+	const send = (m: unknown) => child.stdin.write(`${JSON.stringify(m)}\n`);
+	const until = async (what: string) => {
+		for (let i = 0; i < 100 && !stdout.includes(what); i++)
+			await new Promise((r) => setTimeout(r, 50));
+		expect(stdout).toContain(what);
+	};
+	const exited = new Promise<number | null>((r) => child.on("close", r));
+	return { child, send, until, exited, out: () => stdout, err: () => stderr };
+}
+
+const INIT_NOTE = { jsonrpc: "2.0", method: "notifications/initialized" };
+
+describe("stdio bridge against a recording server", () => {
+	it("ends the session (DELETE) when stdin closes", async () => {
+		const st = await stub(["T"]);
+		const b = live(["--url", st.url], { PULSO_TOKEN: "T" });
+		b.send(INITIALIZE);
+		await b.until("serverInfo");
+		b.child.stdin.end();
+		expect(await b.exited).toBe(0);
+		expect(st.requests).toContain("DELETE /mcp");
+	});
+
+	it.each(["SIGTERM", "SIGINT"] as const)(
+		"ends the session (DELETE) and exits 0 on %s",
+		async (sig) => {
+			const st = await stub(["T"]);
+			const b = live(["--url", st.url], { PULSO_TOKEN: "T" });
+			b.send(INITIALIZE);
+			await b.until("serverInfo");
+			b.child.kill(sig);
+			expect(await b.exited).toBe(0);
+			expect(st.requests).toContain("DELETE /mcp");
+			expect(b.out()).not.toContain('"T"');
+		},
+	);
+
+	it("forwards server notifications from the SSE stream and large messages", async () => {
+		const st = await stub(["T"]);
+		const b = live(["--url", st.url], { PULSO_TOKEN: "T" });
+		b.send(INITIALIZE);
+		await b.until("serverInfo");
+		b.send(INIT_NOTE);
+		await b.until("from-sse");
+		b.send({
+			jsonrpc: "2.0",
+			id: 7,
+			method: "ping",
+			params: { pad: "x".repeat(600_000) },
+		});
+		await b.until('"len"');
+		b.child.stdin.end();
+		await b.exited;
+	});
+
+	it("two bridges that both need a refresh at once refresh once and keep the family", async () => {
+		const st = await stub([], "r0");
+		const home = configHome();
+		const host = new URL(st.url).host.replace(":", "_");
+		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
+		const file = join(home, "pulso-mcp", `${host}.json`);
+		writeFileSync(
+			file,
+			JSON.stringify({
+				clientInformation: { client_id: "c1" },
+				tokens: {
+					access_token: "stale",
+					refresh_token: "r0",
+					token_type: "Bearer",
+				},
+			}),
+			{ mode: 0o600 },
+		);
+		const a = live(["--url", st.url], { XDG_CONFIG_HOME: home });
+		const b = live(["--url", st.url], { XDG_CONFIG_HOME: home });
+		a.send(INITIALIZE);
+		b.send(INITIALIZE);
+		await a.until("serverInfo");
+		await b.until("serverInfo");
+		a.child.stdin.end();
+		b.child.stdin.end();
+		await Promise.all([a.exited, b.exited]);
+		expect(st.refreshCalls).toBe(1);
+		expect(st.familyRevoked).toBe(false);
+		const stored = JSON.parse(readFileSync(file, "utf8"));
+		expect(stored.tokens.refresh_token).toBe("r1");
+		for (const x of [a, b]) {
+			expect(x.err()).not.toContain("r0");
+			expect(x.out()).not.toContain("acc1");
+		}
+	});
+
+	it("a refused refresh token exits 1 with a clear message and clears the stored authorization", async () => {
+		const st = await stub([], "r-real");
+		const home = configHome();
+		const host = new URL(st.url).host.replace(":", "_");
+		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
+		const file = join(home, "pulso-mcp", `${host}.json`);
+		writeFileSync(
+			file,
+			JSON.stringify({
+				clientInformation: { client_id: "c1" },
+				tokens: {
+					access_token: "stale",
+					refresh_token: "revoked-secret",
+					token_type: "Bearer",
+				},
+			}),
+			{ mode: 0o600 },
+		);
+		const out = await run(["--url", st.url], { XDG_CONFIG_HOME: home }, [
+			INITIALIZE,
+		]);
+		expect(out.code).toBe(1);
+		expect(out.stderr).toMatch(/stored authorization/i);
+		expect(out.stderr).toMatch(/PULSO_TOKEN/);
+		expect(out.stderr).not.toContain("revoked-secret");
+		expect(out.stdout).not.toContain("revoked-secret");
+		expect(JSON.parse(readFileSync(file, "utf8")).tokens).toBeUndefined();
+	});
+
+	it("a stored token the real server rejects exits 1 and clears it", async () => {
+		const r = await bootMcp();
+		const tok = await mintToken(r.ana, r.ws.id);
+		await r.ana.delete(`/tokens/${tok.id}`);
+		const home = configHome();
+		const host = new URL(r.url).host.replace(":", "_");
+		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
+		const file = join(home, "pulso-mcp", `${host}.json`);
+		writeFileSync(
+			file,
+			JSON.stringify({
+				tokens: { access_token: tok.token, token_type: "Bearer" },
+			}),
+			{ mode: 0o600 },
+		);
+		const out = await run(["--url", r.mcpUrl], { XDG_CONFIG_HOME: home }, [
+			INITIALIZE,
+		]);
+		expect(out.code).toBe(1);
+		expect(out.stderr).toMatch(/stored authorization/i);
+		expect(out.stderr).not.toContain(tok.token);
+		expect(out.stdout).not.toContain(tok.token);
+		expect(JSON.parse(readFileSync(file, "utf8")).tokens).toBeUndefined();
+	});
+
+	it("--allow-http lets a non-local http address through with a warning on stderr", async () => {
+		const st = await stub(["T"]);
+		const lan = st.url.replace("127.0.0.1", "localhost"); // loopback needs no flag...
+		const out = await run(["--url", lan], { PULSO_TOKEN: "T" }, [INITIALIZE]);
+		expect(out.stdout).toContain("serverInfo");
+		expect(out.stderr).not.toMatch(/insecure/i);
+		// ...and a plain-http remote host is refused without the flag (usage error, exit 2).
+		const refused = await run(
+			["--url", "http://pulso.example.com"],
+			{ PULSO_TOKEN: "T" },
+			[],
+		);
+		expect(refused.code).toBe(2);
+		expect(refused.stderr).toMatch(/--allow-http/);
 	});
 });

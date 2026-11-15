@@ -58,3 +58,94 @@ describe("FileOAuthProvider", () => {
 		}
 	});
 });
+
+describe("refresh serialisation (I3)", () => {
+	it("two providers on one file refresh once; the second reuses the first result and the family survives", async () => {
+		const d = mkdtempSync(join(tmpdir(), "pulso-oauth-"));
+		dirs.push(d);
+		const file = join(d, "h.json");
+		const { writeStore } = await import("./store");
+		await writeStore(file, {
+			clientInformation: { client_id: "c1" },
+			tokens: {
+				access_token: "old",
+				refresh_token: "r0",
+				token_type: "Bearer",
+			},
+		});
+		let calls = 0;
+		let revoked = false;
+		let current = "r0";
+		const upstream = async (_url: string | URL, init?: RequestInit) => {
+			const body = new URLSearchParams(String(init?.body));
+			calls++;
+			await new Promise((r) => setTimeout(r, 100));
+			if (body.get("refresh_token") !== current) {
+				revoked = true;
+				return Response.json({ error: "invalid_grant" }, { status: 400 });
+			}
+			current = `r${calls}`;
+			return Response.json({
+				access_token: `a${calls}`,
+				refresh_token: current,
+				token_type: "Bearer",
+			});
+		};
+		const mk = () => new FileOAuthProvider(file, () => {}, {}, "darwin");
+		const one = mk();
+		const two = mk();
+		const refresh = (p: FileOAuthProvider, rt: string) =>
+			p.fetch(upstream)("https://x.test/oauth/token", {
+				method: "POST",
+				body: new URLSearchParams({
+					grant_type: "refresh_token",
+					refresh_token: rt,
+					client_id: "c1",
+				}),
+			});
+		// Both read "r0" before either refreshes: the race of two bridges.
+		const [a, b] = await Promise.all([refresh(one, "r0"), refresh(two, "r0")]);
+		expect(a.status).toBe(200);
+		expect(b.status).toBe(200);
+		expect(calls).toBe(1);
+		expect(revoked).toBe(false);
+		const stored = await readStore(file);
+		expect(stored.tokens?.refresh_token).toBe("r1");
+		expect(((await b.json()) as { refresh_token: string }).refresh_token).toBe(
+			"r1",
+		);
+	});
+
+	it("clears a stale lock left by a dead process", async () => {
+		const d = mkdtempSync(join(tmpdir(), "pulso-oauth-"));
+		dirs.push(d);
+		const file = join(d, "h.json");
+		const { writeFileSync, utimesSync } = await import("node:fs");
+		writeFileSync(`${file}.lock`, "999999");
+		const old = new Date(Date.now() - 120_000);
+		utimesSync(`${file}.lock`, old, old);
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin");
+		const res = await p.fetch(async () =>
+			Response.json({ access_token: "a", token_type: "Bearer" }),
+		)("https://x.test/oauth/token", {
+			method: "POST",
+			body: new URLSearchParams({
+				grant_type: "refresh_token",
+				refresh_token: "r",
+			}),
+		});
+		expect(res.status).toBe(200);
+	});
+});
+
+describe("sign-in details", () => {
+	it("forget() clears tokens but keeps the registered client", async () => {
+		const { file, p } = provider();
+		await p.saveClientInformation({ client_id: "c1" });
+		await p.saveTokens({ access_token: "a", token_type: "Bearer" });
+		await p.forget();
+		const s = await readStore(file);
+		expect(s.tokens).toBeUndefined();
+		expect(s.clientInformation?.client_id).toBe("c1");
+	});
+});

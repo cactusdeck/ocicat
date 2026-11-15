@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdir, open, stat, unlink } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -7,7 +9,14 @@ import type {
 	OAuthClientMetadata,
 	OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
+import type { FetchLike } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { readStore, type Store, writeStore } from "./store";
+
+/** Why a sign-in is not possible or did not finish: fatal for the bridge. */
+export class SignInError extends Error {}
+
+const LOCK_WAIT_MS = 15_000;
+const LOCK_STALE_MS = 30_000;
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
@@ -43,7 +52,6 @@ function openBrowser(url: string, platform: string): void {
  * port, which the server accepts on any port (RFC 8252).
  */
 export class FileOAuthProvider implements OAuthClientProvider {
-	private store: Store | undefined;
 	private verifier = "";
 	private server: Server | undefined;
 	private port = 0;
@@ -72,14 +80,88 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		};
 	}
 
-	private async load(): Promise<Store> {
-		this.store ??= await readStore(this.file);
-		return this.store;
+	/** Always from disk: another bridge on this host may have refreshed in the meantime. */
+	private load(): Promise<Store> {
+		return readStore(this.file);
 	}
 
 	private async save(patch: Partial<Store>): Promise<void> {
-		this.store = { ...(await this.load()), ...patch };
-		await writeStore(this.file, this.store);
+		await writeStore(this.file, { ...(await this.load()), ...patch });
+	}
+
+	/** True once any request came back 401: the stored authorization is not being accepted. */
+	rejected = false;
+	private readonly stateValue = randomBytes(16).toString("hex");
+
+	state(): string {
+		return this.stateValue;
+	}
+
+	/** A sign-in page can be shown (the loopback listener is up). */
+	get canSignIn(): boolean {
+		return this.server !== undefined;
+	}
+
+	/** Drops the stored tokens (keeps the registered client): they are no longer accepted. */
+	async forget(): Promise<void> {
+		await this.save({ tokens: undefined });
+	}
+
+	/**
+	 * Wraps `fetch` for the SDK. Refresh tokens rotate and a reused one revokes the whole
+	 * authorization, so refreshes are serialised across bridge processes with a lock file: whoever
+	 * gets the lock re-reads the store, and if another process already refreshed it returns that
+	 * result instead of presenting the old refresh token again.
+	 */
+	fetch(upstream: FetchLike = fetch): FetchLike {
+		return async (url, init) => {
+			const body = init?.body instanceof URLSearchParams ? init.body : null;
+			if (body?.get("grant_type") === "refresh_token") {
+				const release = await this.lock();
+				try {
+					const stored = (await this.load()).tokens;
+					if (
+						stored?.refresh_token &&
+						stored.refresh_token !== body.get("refresh_token")
+					)
+						return Response.json(stored);
+					const res = await upstream(url, init);
+					if (res.ok)
+						await this.saveTokens((await res.clone().json()) as OAuthTokens);
+					return res;
+				} finally {
+					await release();
+				}
+			}
+			const res = await upstream(url, init);
+			if (res.status === 401) this.rejected = true;
+			return res;
+		};
+	}
+
+	private async lock(): Promise<() => Promise<void>> {
+		const path = `${this.file}.lock`;
+		await mkdir(this.file.slice(0, this.file.lastIndexOf("/")), {
+			recursive: true,
+			mode: 0o700,
+		});
+		const deadline = Date.now() + LOCK_WAIT_MS;
+		for (;;) {
+			try {
+				const handle = await open(path, "wx", 0o600);
+				await handle.close();
+				return () => unlink(path).catch(() => {});
+			} catch (err) {
+				if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+			}
+			const age = await stat(path).then(
+				(st) => Date.now() - st.mtimeMs,
+				() => 0,
+			);
+			if (age > LOCK_STALE_MS) await unlink(path).catch(() => {});
+			else if (Date.now() > deadline) return async () => {};
+			else await new Promise((r) => setTimeout(r, 50));
+		}
 	}
 
 	async clientInformation(): Promise<OAuthClientInformationMixed | undefined> {
@@ -135,6 +217,11 @@ export class FileOAuthProvider implements OAuthClientProvider {
 				res.writeHead(404).end();
 				return;
 			}
+			// Only the sign-in this process started: ignore anything without our state.
+			if (url.searchParams.get("state") !== this.stateValue) {
+				res.writeHead(400).end();
+				return;
+			}
 			const code = url.searchParams.get("code");
 			const error = url.searchParams.get("error");
 			res.writeHead(code ? 200 : 400, {
@@ -157,7 +244,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		});
 		this.port = (this.server.address() as AddressInfo).port;
 		const timer = setTimeout(
-			() => rejectCode(new Error("Timed out waiting for the sign-in.")),
+			() => rejectCode(new SignInError("Timed out waiting for the sign-in.")),
 			LOGIN_TIMEOUT_MS,
 		);
 		timer.unref();
@@ -170,7 +257,8 @@ export class FileOAuthProvider implements OAuthClientProvider {
 	/** Opens the sign-in page and waits for the code it sends back to the loopback address. */
 	async signIn(): Promise<string> {
 		const url = this.authorizationUrl;
-		if (!url || !this.code) throw new Error("no sign-in is possible here");
+		if (!url || !this.code)
+			throw new SignInError("no sign-in is possible on this machine");
 		this.log(
 			`Opening your browser to sign in to Pulso. If nothing opens, visit:\n${url.href}`,
 		);

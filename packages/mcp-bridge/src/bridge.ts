@@ -6,13 +6,15 @@ import {
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
-import type { FileOAuthProvider } from "./oauth";
+import { type FileOAuthProvider, SignInError } from "./oauth";
 
 export type BridgeOptions = {
 	url: URL;
 	/** A fixed Bearer token; without it `oauth` signs in. */
 	token: string | null;
 	oauth: FileOAuthProvider | null;
+	/** Aborting (SIGTERM, SIGINT) ends the session on the server and resolves 0. */
+	signal?: AbortSignal;
 	stdin: Readable;
 	stdout: Writable;
 	/** Everything human-readable goes here (stderr), never to stdout. */
@@ -28,6 +30,13 @@ const isRequest = (m: JSONRPCMessage): m is Request =>
 
 /** The longest the bridge waits for answers after the client closed stdin. */
 const IDLE_EXIT_MS = 15_000;
+const SESSION_END_MS = 3_000;
+
+const STORED_REJECTED =
+	"The stored authorization was rejected and has been removed. Set PULSO_TOKEN with a token from Settings > Agents, or run again where a browser can open to sign in.";
+
+/** Credentials are definitively unusable: the bridge reports and exits 1. */
+class Fatal extends Error {}
 
 const REJECTED =
 	"Pulso rejected the credentials (401). The token is wrong, expired or revoked: create a new one in Settings > Agents.";
@@ -46,7 +55,7 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 		...(token
 			? { requestInit: { headers: { authorization: `Bearer ${token}` } } }
 			: {}),
-		...(oauth ? { authProvider: oauth } : {}),
+		...(oauth ? { authProvider: oauth, fetch: oauth.fetch() } : {}),
 	});
 
 	return new Promise<ExitCode>((resolve) => {
@@ -57,7 +66,11 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 			done = true;
 			code = exit;
 			oauth?.close();
-			await http.terminateSession().catch(() => {});
+			// A hung server must not keep a terminating bridge alive.
+			await Promise.race([
+				http.terminateSession().catch(() => {}),
+				new Promise((r) => setTimeout(r, SESSION_END_MS).unref()),
+			]);
 			await http.close().catch(() => {});
 			await stdio.close().catch(() => {});
 			resolve(code);
@@ -65,10 +78,13 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 
 		const fail = async (message: JSONRPCMessage, err: unknown) => {
 			const fatal =
+				err instanceof Fatal ||
 				err instanceof UnauthorizedError ||
 				(err instanceof StreamableHTTPError && err.code === 401);
 			const text = fatal
-				? REJECTED
+				? err instanceof Fatal
+					? err.message
+					: REJECTED
 				: `Could not reach Pulso: ${redact(err instanceof Error ? err.message : String(err))}`;
 			log(text);
 			if (isRequest(message))
@@ -82,14 +98,20 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 			if (fatal) await finish(1);
 		};
 
-		// One sign-in at most per run: it is serialised so concurrent requests wait for it.
+		// One sign-in at most per run: concurrent requests wait for the same one.
 		let signingIn: Promise<void> | undefined;
 		const signIn = (): Promise<void> => {
 			signingIn ??= (async () => {
-				if (!oauth?.authorizationUrl)
-					throw new UnauthorizedError("No sign-in available");
-				const authCode = await oauth.signIn();
-				await http.finishAuth(authCode);
+				if (!oauth) throw new UnauthorizedError("No sign-in available");
+				try {
+					await http.finishAuth(await oauth.signIn());
+				} catch (err) {
+					throw new Fatal(
+						err instanceof SignInError
+							? `Sign-in failed: ${err.message}.`
+							: STORED_REJECTED,
+					);
+				}
 			})();
 			return signingIn;
 		};
@@ -98,10 +120,19 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 			try {
 				await http.send(message);
 			} catch (err) {
-				if (!(err instanceof UnauthorizedError) || !oauth?.authorizationUrl)
-					throw err;
-				await signIn();
-				await http.send(message);
+				if (!oauth || err instanceof Fatal) throw err;
+				if (err instanceof UnauthorizedError && oauth.canSignIn) {
+					if (!oauth.authorizationUrl) throw new Fatal(STORED_REJECTED);
+					await signIn();
+					await http.send(message);
+					return;
+				}
+				// The server answered 401 and there is nobody to sign in again.
+				if (err instanceof UnauthorizedError || oauth.rejected) {
+					await oauth.forget();
+					throw new Fatal(STORED_REJECTED);
+				}
+				throw err;
 			}
 		};
 
@@ -138,6 +169,9 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 			leaveWhenIdle();
 		});
 
+		opts.signal?.addEventListener("abort", () => void finish(0), {
+			once: true,
+		});
 		stdio.start().catch((err) => {
 			log(String(err));
 			void finish(1);

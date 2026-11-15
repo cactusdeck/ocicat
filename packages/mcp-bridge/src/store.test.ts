@@ -1,4 +1,13 @@
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -23,6 +32,23 @@ describe("store", () => {
 		expect(storePath(new URL("https://p.example.com/mcp"), {}, "/home/u")).toBe(
 			"/home/u/.config/pulso-mcp/p.example.com.json",
 		);
+	});
+
+	it("tightens an existing config directory to 700 and does not follow a planted temp link", async () => {
+		const root = tmp();
+		const dir = join(root, "pulso-mcp");
+		mkdirSync(dir, { mode: 0o755 });
+		chmodSync(dir, 0o755);
+		const victim = join(root, "victim");
+		writeFileSync(victim, "keep");
+		const file = join(dir, "h.json");
+		symlinkSync(victim, `${file}.${process.pid}.tmp`);
+		await writeStore(file, {
+			tokens: { access_token: "a", token_type: "Bearer" },
+		});
+		expect(statSync(dir).mode & 0o777).toBe(0o700);
+		expect(readFileSync(victim, "utf8")).toBe("keep");
+		expect((await readStore(file)).tokens?.access_token).toBe("a");
 	});
 
 	it("round-trips with mode 600 and reads nothing from a missing or broken file", async () => {

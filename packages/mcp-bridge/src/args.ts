@@ -6,15 +6,18 @@ export const USAGE = `Usage: pulso-mcp --url <https://your-pulso/mcp> [--token <
 Relays MCP over stdio to the /mcp endpoint of a Pulso installation.
 
   --url     The installation: the full /mcp address or just its origin.
+  --allow-http  Accept plain http:// to a non-local host (the token travels unencrypted).
   --token   An API token. Prefer the PULSO_TOKEN environment variable: an argument
             shows in the process list.
 Without a token the bridge reuses a stored authorization (~/.config/pulso-mcp/) or,
 when a browser can be opened, asks you to sign in there.`;
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const isLocal = (host: string) =>
+	LOOPBACK.has(host) || host.endsWith(".localhost");
 
 /** The `/mcp` endpoint for an address given as origin, `…/mcp` or a prefix path. */
-export function mcpUrl(input: string): URL {
+export function mcpUrl(input: string, allowHttp = false): URL {
 	let url: URL;
 	try {
 		url = new URL(input);
@@ -29,22 +32,30 @@ export function mcpUrl(input: string): URL {
 		);
 	if (url.username || url.password)
 		throw new UsageError("--url must not carry credentials; use PULSO_TOKEN.");
-	if (
-		url.protocol === "http:" &&
-		!LOOPBACK.has(url.hostname) &&
-		!url.hostname.endsWith(".localhost")
-	)
+	if (url.protocol === "http:" && !isLocal(url.hostname) && !allowHttp)
 		throw new UsageError(
-			"--url must use https:// (plain http is only accepted for localhost): the token would travel in the clear.",
+			"--url must use https:// (plain http is only accepted for localhost): the token would travel in the clear. Pass --allow-http to accept that risk.",
+		);
+	if (url.search || url.hash)
+		throw new UsageError(
+			"--url must not have a query or fragment; pass the token with PULSO_TOKEN.",
 		);
 	const path = url.pathname.replace(/\/+$/, "");
+	if (path.split("/").slice(0, -1).includes("mcp"))
+		throw new UsageError(
+			"--url has /mcp in the middle of its path: give the origin or the exact /mcp address.",
+		);
 	url.pathname = path.endsWith("/mcp") ? path : `${path}/mcp`;
-	url.search = "";
-	url.hash = "";
 	return url;
 }
 
-export type Args = { url: URL; token: string | null; help: boolean };
+export type Args = {
+	url: URL;
+	token: string | null;
+	help: boolean;
+	/** `--allow-http`: the person accepted plain http to a non-local host. */
+	insecureHttp: boolean;
+};
 
 export function parseArgs(
 	argv: string[],
@@ -53,17 +64,27 @@ export function parseArgs(
 	let rawUrl: string | undefined;
 	let token: string | undefined;
 	let help = false;
+	let allowHttp = false;
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i] ?? "";
 		if (arg === "--help" || arg === "-h") {
 			help = true;
 			continue;
 		}
+		if (arg === "--allow-http") {
+			allowHttp = true;
+			continue;
+		}
 		const [flag, inline] = arg.startsWith("--")
 			? splitOnce(arg)
 			: [arg, undefined];
 		if (flag !== "--url" && flag !== "--token")
-			throw new UsageError(`Unknown argument: ${flag}`);
+			// Never repeat the value: a token pasted without its flag would reach stderr.
+			throw new UsageError(
+				/^--[a-z][a-z-]*$/.test(flag)
+					? `Unknown option: ${flag}`
+					: "Unexpected argument (values go after --url or --token).",
+			);
 		let value = inline;
 		if (value === undefined) {
 			value = argv[++i];
@@ -74,10 +95,17 @@ export function parseArgs(
 		else token = value;
 	}
 	if (help)
-		return { url: new URL("https://help.invalid/mcp"), token: null, help };
+		return {
+			url: new URL("https://help.invalid/mcp"),
+			token: null,
+			help,
+			insecureHttp: false,
+		};
 	if (!rawUrl) throw new UsageError("--url is required.");
 	const chosen = (token ?? env.PULSO_TOKEN ?? "").trim();
-	return { url: mcpUrl(rawUrl), token: chosen || null, help };
+	const url = mcpUrl(rawUrl, allowHttp);
+	const insecureHttp = url.protocol === "http:" && !isLocal(url.hostname);
+	return { url, token: chosen || null, help, insecureHttp };
 }
 
 function splitOnce(arg: string): [string, string | undefined] {

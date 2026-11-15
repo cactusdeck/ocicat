@@ -33,6 +33,23 @@ describe("mcpUrl", () => {
 			expect(() => mcpUrl(bad)).toThrow(UsageError);
 	});
 
+	it("rejects a query or fragment (a token pasted there would be lost) and a path with /mcp in the middle", () => {
+		expect(() => mcpUrl("https://x.test/mcp?token=abc")).toThrow(/query/);
+		expect(() => mcpUrl("https://x.test/mcp#frag")).toThrow(UsageError);
+		expect(() => mcpUrl("https://x.test/mcp/sse")).toThrow(/\/mcp/);
+		try {
+			mcpUrl("https://x.test/mcp?token=pulso_pat_secret");
+		} catch (e) {
+			expect(String(e)).not.toContain("pulso_pat_secret");
+		}
+	});
+
+	it("allows plain http to other hosts only with allowHttp", () => {
+		expect(mcpUrl("http://pulso.lan/mcp", true).href).toBe(
+			"http://pulso.lan/mcp",
+		);
+	});
+
 	it("never echoes a password from the URL in the error", () => {
 		try {
 			mcpUrl("https://u:hunter2@x.test/mcp");
@@ -60,6 +77,27 @@ describe("parseArgs", () => {
 		expect(
 			parseArgs(["--url", "https://x.test"], { PULSO_TOKEN: "  " }).token,
 		).toBeNull();
+	});
+
+	it("--allow-http is a flag, and a stray value is never repeated back", () => {
+		const a = parseArgs(["--url", "http://pulso.lan", "--allow-http"], {});
+		expect(a.insecureHttp).toBe(true);
+		expect(parseArgs(["--url", "https://x.test"], {}).insecureHttp).toBe(false);
+		try {
+			parseArgs(
+				["--url", "https://x.test", "pulso_pat_abcd1234_secretsecret"],
+				{},
+			);
+			expect.unreachable();
+		} catch (e) {
+			expect(String(e)).not.toContain("pulso_pat_");
+		}
+		try {
+			parseArgs(["--pulso_pat_abcd1234_secretsecret=1"], {});
+			expect.unreachable();
+		} catch (e) {
+			expect(String(e)).not.toContain("secretsecret");
+		}
 	});
 
 	it("needs --url, rejects unknown flags and a flag without value", () => {

@@ -39,7 +39,17 @@ async function main(): Promise<number> {
 		await oauth.listen();
 	}
 
+	if (args.insecureHttp)
+		log(
+			"warning: --allow-http: this address is plain http and the token travels unencrypted.",
+		);
+	// A client that kills the bridge still gets the session closed on the server.
+	const stop = new AbortController();
+	for (const sig of ["SIGTERM", "SIGINT"] as const)
+		process.once(sig, () => stop.abort());
+
 	return runBridge({
+		signal: stop.signal,
 		url: args.url,
 		token: args.token,
 		oauth,
@@ -52,6 +62,9 @@ async function main(): Promise<number> {
 main().then(
 	(code) => {
 		process.exitCode = code;
+		// An open SSE stream can keep the event loop alive after the session ended: leave
+		// once stdout had a moment to drain.
+		setTimeout(() => process.exit(code), 200).unref();
 	},
 	(err) => {
 		log(err instanceof Error ? err.message : String(err));

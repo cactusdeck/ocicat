@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type {
@@ -33,9 +34,15 @@ export async function readStore(file: string): Promise<Store> {
 
 /** Written to a sibling file with mode 600 and renamed, so it is never readable by others. */
 export async function writeStore(file: string, store: Store): Promise<void> {
-	await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-	const tmp = `${file}.${process.pid}.tmp`;
-	await writeFile(tmp, JSON.stringify(store, null, 2), { mode: 0o600 });
+	const dir = dirname(file);
+	await mkdir(dir, { recursive: true, mode: 0o700 });
+	await chmod(dir, 0o700);
+	// A random name opened with `wx` never follows a link planted at a predictable path.
+	const tmp = `${file}.${randomBytes(8).toString("hex")}.tmp`;
+	await writeFile(tmp, JSON.stringify(store, null, 2), {
+		mode: 0o600,
+		flag: "wx",
+	});
 	await chmod(tmp, 0o600);
 	await rename(tmp, file);
 }
