@@ -42,4 +42,11 @@ describe("Avatar", () => {
 		const [a, b] = screen.getAllByRole("img");
 		expect(a?.getAttribute("data-hue")).toBe(b?.getAttribute("data-hue"));
 	});
+	it("draws an agent as a bot icon in its colour, still labelled", () => {
+		const { container } = render(<Avatar name="Robo" agent color="violet" />);
+		const a = screen.getByRole("img", { name: "Robo" });
+		expect(a).toHaveAttribute("data-agent");
+		expect(a).not.toHaveTextContent("R");
+		expect(container.querySelector("svg")).not.toBeNull();
+	});
 });

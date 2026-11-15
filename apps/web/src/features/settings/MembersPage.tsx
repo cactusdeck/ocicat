@@ -187,7 +187,12 @@ function MemberRow({
 		<tr>
 			<td>
 				<div className={tableStyles.person}>
-					<Avatar name={user.name} src={user.avatarUrl} size="md" />
+					<Avatar
+						name={user.name}
+						src={user.avatarUrl}
+						size="md"
+						agent={user.kind === "agent"}
+					/>
 					<div className={tableStyles.personText}>
 						<span className={tableStyles.personName}>{user.name}</span>
 						{user.email ? (

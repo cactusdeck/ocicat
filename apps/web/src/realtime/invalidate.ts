@@ -4,6 +4,7 @@ import type {
 	Query,
 	QueryClient,
 } from "@tanstack/react-query";
+import { agentKeys } from "../api/agents";
 import { labelKeys } from "../api/labels";
 import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
@@ -99,6 +100,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "members": {
 			const ws = event.workspaceId;
 			stale(queryKeys.members(ws));
+			stale(agentKeys.list(ws));
 			stale(queryKeys.teams(ws));
 			stale(queryKeys.invitations(ws));
 			stale(queryKeys.me);

@@ -45,6 +45,9 @@ const GeneralPage = lazy(
 const StatusesPage = lazy(
 	() => import("../features/projects/settings/StatusesPage"),
 );
+const AgentInstructions = lazy(
+	() => import("../features/projects/settings/AgentInstructions"),
+);
 const AccessPage = lazy(
 	() => import("../features/projects/settings/AccessPage"),
 );
@@ -63,6 +66,10 @@ const TeamsPage = lazy(() => import("../features/settings/TeamsPage"));
 const InvitationsPage = lazy(
 	() => import("../features/settings/InvitationsPage"),
 );
+const AgentMembersPage = lazy(
+	() => import("../features/agents/AgentMembersPage"),
+);
+const ConsentPage = lazy(() => import("../features/oauth/ConsentPage"));
 const AgentsSettingsPage = lazy(
 	() => import("../features/agents/AgentsSettingsPage"),
 );
@@ -106,6 +113,8 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
+ *   /w/:ws/settings/agent-members                       session + workspace admin
+ *   /oauth/consent                                      session (no shell): the OAuth consent step
  *   /settings/profile                                   session
  *   /admin/{people,workspaces}                          session + installation admin (anyone else: not found)
  */
@@ -121,6 +130,7 @@ export function AppRoutes() {
 					<Route path="/reset/:token" element={<ResetConfirmPage />} />
 					<Route path="/invite/:token" element={<AcceptInvitePage />} />
 					<Route element={<RequireSession />}>
+						<Route path="/oauth/consent" element={<ConsentPage />} />
 						<Route element={<Shell />}>
 							<Route path="/" element={<RootRedirect />} />
 							<Route path="/w/:ws" element={<ProjectsPage />} />
@@ -142,6 +152,7 @@ export function AppRoutes() {
 									<Route index element={<GeneralPage />} />
 									<Route path="statuses" element={<StatusesPage />} />
 									<Route path="access" element={<AccessPage />} />
+									<Route path="agents" element={<AgentInstructions />} />
 								</Route>
 								<Route path="*" element={<NotFound />} />
 							</Route>
@@ -186,6 +197,14 @@ export function AppRoutes() {
 										<NotGuest>
 											<AgentsSettingsPage />
 										</NotGuest>
+									}
+								/>
+								<Route
+									path="/w/:ws/settings/agent-members"
+									element={
+										<AdminOnly>
+											<AgentMembersPage />
+										</AdminOnly>
 									}
 								/>
 								<Route

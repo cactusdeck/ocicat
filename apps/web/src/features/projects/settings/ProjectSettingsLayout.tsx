@@ -23,6 +23,9 @@ export default function ProjectSettingsLayout() {
 				<NavLink to={`${base}/access`} className={styles.subtab}>
 					{t("projectSettings.access")}
 				</NavLink>
+				<NavLink to={`${base}/agents`} className={styles.subtab}>
+					{t("projectSettings.agents")}
+				</NavLink>
 			</nav>
 			<Outlet context={project} />
 		</div>

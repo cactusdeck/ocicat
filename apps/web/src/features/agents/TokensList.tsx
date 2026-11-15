@@ -66,15 +66,15 @@ export function TokensList({ workspaceId }: { workspaceId: string }) {
 						</li>
 					) : (
 						live.map((token) => {
+							// An authorization's `expiresAt` is only the current access token: it renews itself.
+							const personal = token.kind === "pat";
 							const expired =
-								token.expiresAt !== null && token.expiresAt <= now;
+								personal && token.expiresAt !== null && token.expiresAt <= now;
 							return (
 								<li key={token.id} className={styles.token}>
 									<div className={styles.tokenMain}>
 										<span className={styles.tokenName}>{token.name}</span>
-										<code className={styles.prefix}>
-											{tokenLabel(token.prefix)}
-										</code>
+										<code className={styles.prefix}>{tokenLabel(token)}</code>
 										<span className={styles.badge}>
 											{token.scope === "write"
 												? t("agents.scope.writeShort")
@@ -92,8 +92,10 @@ export function TokensList({ workspaceId }: { workspaceId: string }) {
 											: t("agents.tokens.lastUsed", {
 													date: formatDate(token.lastUsedAt, locale),
 												})}
-										{token.clientName ? ` · ${token.clientName}` : ""}
-										{token.expiresAt !== null && !expired
+										{token.clientName && personal
+											? ` · ${token.clientName}`
+											: ""}
+										{personal && token.expiresAt !== null && !expired
 											? ` · ${t("agents.tokens.expires", {
 													date: formatDate(token.expiresAt, locale),
 												})}`

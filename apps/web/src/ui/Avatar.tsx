@@ -1,5 +1,8 @@
+import type { ColorName } from "@cactusdeck/pulso-shared";
 import { useState } from "react";
 import styles from "./Avatar.module.css";
+import { colorVars } from "./colors";
+import { BotIcon } from "./icons";
 
 export interface AvatarProps {
 	name: string;
@@ -7,6 +10,9 @@ export interface AvatarProps {
 	size?: "sm" | "md" | "lg";
 	/** The name is already shown next to the avatar (or in the control's own name). */
 	decorative?: boolean;
+	/** An agent member: a bot icon in its colour instead of a picture or initials. */
+	agent?: boolean;
+	color?: ColorName | null | undefined;
 }
 
 const HUES = 8;
@@ -28,6 +34,8 @@ export function Avatar({
 	src,
 	size = "md",
 	decorative = false,
+	agent = false,
+	color,
 }: AvatarProps) {
 	// Remember which src failed, so a new src gets a fresh try.
 	const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -35,6 +43,18 @@ export function Avatar({
 	const a11y = decorative
 		? ({ "aria-hidden": true } as const)
 		: ({ role: "img", "aria-label": name } as const);
+	if (agent)
+		return (
+			<span
+				{...a11y}
+				className={styles.avatar}
+				data-size={size}
+				data-agent=""
+				style={colorVars(color ?? "green")}
+			>
+				<BotIcon size={size === "sm" ? 12 : size === "lg" ? 22 : 16} />
+			</span>
+		);
 	return (
 		<span
 			{...a11y}

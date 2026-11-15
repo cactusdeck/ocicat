@@ -203,7 +203,14 @@ function CreateTaskForm({
 						id: p.id,
 						label: p.name,
 						leading: (
-							<Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
+							<Avatar
+								name={p.name}
+								src={p.avatarUrl}
+								size="sm"
+								decorative
+								agent={p.kind === "agent"}
+								color={p.avatarColor}
+							/>
 						),
 					}))}
 					selected={assigneeIds}

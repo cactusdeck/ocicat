@@ -1,14 +1,18 @@
-import { UpdateWorkspaceInput } from "@cactusdeck/pulso-shared";
+import {
+	UpdateWorkspaceInput,
+	type WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
 import { useUpdateWorkspace } from "../../api/queries";
 import { useT } from "../../i18n";
 import { Button, Field, Input, useToast } from "../../ui";
+import agents from "../agents/Agents.module.css";
 import { FormError } from "../common/FormError";
 import { SectionHeader } from "../common/SectionHeader";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useFormErrors } from "../common/useFormErrors";
-import { validate } from "../common/validation";
+import { describeError, validate } from "../common/validation";
 import { useShell } from "../shell/ShellContext";
 import styles from "./Settings.module.css";
 
@@ -103,6 +107,41 @@ function WorkspaceForm() {
 					</Button>
 				</div>
 			</form>
+			<McpDeleteSwitch workspace={workspace} />
 		</section>
+	);
+}
+
+/** Off by default; saved at once, because it is a switch and not a field of the form above. */
+function McpDeleteSwitch({ workspace }: { workspace: WorkspaceDTO }) {
+	const t = useT();
+	const toast = useToast();
+	const update = useUpdateWorkspace(workspace.id);
+	const [error, setError] = useState<string | null>(null);
+	async function toggle(next: boolean) {
+		setError(null);
+		try {
+			await update.mutateAsync({ mcpAllowDelete: next });
+			toast.show({ title: t("common.saved"), tone: "success" });
+		} catch (e) {
+			setError(describeError(e).form ?? t("errors.generic"));
+		}
+	}
+	return (
+		<div className={styles.formCard}>
+			<FormError message={error} />
+			<label className={agents.choice}>
+				<input
+					type="checkbox"
+					checked={workspace.mcpAllowDelete === true}
+					disabled={update.isPending}
+					onChange={(e) => void toggle(e.target.checked)}
+				/>
+				<span>
+					{t("workspace.mcpDelete")}
+					<small>{t("workspace.mcpDeleteHelp")}</small>
+				</span>
+			</label>
+		</div>
 	);
 }

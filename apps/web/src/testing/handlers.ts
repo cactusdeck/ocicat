@@ -29,6 +29,11 @@ import { delay, HttpResponse, http } from "msw";
 import { activityHandlers } from "./activityHandlers";
 import { adminHandlers } from "./adminHandlers";
 import {
+	agentHandlers,
+	type FakeAgent,
+	type FakeConsent,
+} from "./agentHandlers";
+import {
 	makeInstance,
 	makeInvitation,
 	makeMember,
@@ -87,6 +92,18 @@ export interface FakeDb {
 	tokens: FakeToken[];
 	/** Recent MCP sessions of every person (in memory on the real server). */
 	mcpSessions: FakeMcpSession[];
+	/** Agent members of every workspace, as stored. */
+	agents: FakeAgent[];
+	/** Project instructions for agents, by project id. */
+	agentInstructions: Record<string, string>;
+	/** Pending OAuth authorizations by sealed request id. */
+	consents: Record<string, FakeConsent>;
+	/** What the signed-in person allowed in the consent screen, in order. */
+	consentDecisions: {
+		workspaceId: string;
+		scope: "read" | "write";
+		projectIds: string[] | null;
+	}[];
 	/** Comments of every task (reactions inside), in any order. */
 	comments: CommentDTO[];
 	/** History events of every task. */
@@ -170,6 +187,10 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		attachments: [],
 		tokens: [],
 		mcpSessions: [],
+		agents: [],
+		agentInstructions: {},
+		consents: {},
+		consentDecisions: [],
 		comments: [],
 		events: [],
 		uploadHits: 0,
@@ -341,6 +362,7 @@ export function handlersFor(db: FakeDb) {
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
 		...notificationHandlers(db, { ...taskHelpers, canReadAs }),
 		...tokenHandlers(db, taskHelpers),
+		...agentHandlers(db, taskHelpers),
 		...adminHandlers(db, {
 			err,
 			rec,
@@ -723,7 +745,11 @@ export function handlersFor(db: FakeDb) {
 				visible.find((p) => p.id === ref || p.key === ref.toUpperCase()) ??
 				visible.find((p) => p.id === db.oldKeys[ref.toUpperCase()]);
 			return project
-				? HttpResponse.json({ ...project, statuses: statusesOf(project.id) })
+				? HttpResponse.json({
+						...project,
+						statuses: statusesOf(project.id),
+						agentInstructions: db.agentInstructions[project.id] ?? "",
+					})
 				: err(404, "not_found", "No encontramos ese proyecto");
 		}),
 		http.patch(`${BASE}/projects/:id`, async ({ request, params }) => {

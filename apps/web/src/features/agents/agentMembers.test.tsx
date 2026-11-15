@@ -1,0 +1,365 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { FakeAgent } from "../../testing/agentHandlers";
+import { makeMember, makeUser } from "../../testing/fixtures";
+import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { tokenLabel } from "./connect";
+
+const PAGE = "/w/acme/settings/agent-members";
+
+const robo = (over: Partial<FakeAgent> = {}): FakeAgent => ({
+	id: "a1",
+	workspaceId: "w1",
+	name: "Robo",
+	avatarUrl: null,
+	avatarColor: "violet",
+	createdAt: 1_700_000_000_000,
+	disabled: false,
+	webhook: null,
+	failures: 0,
+	...over,
+});
+
+describe("agent members: who sees the page", () => {
+	it("has a tab for admins", async () => {
+		await renderApp("/w/acme/settings/members");
+		expect(
+			await screen.findByRole("link", { name: "Miembros agente" }),
+		).toBeInTheDocument();
+	});
+
+	it("is not for a member: no tab, and the address leads to the members list", async () => {
+		const ana = makeUser();
+		const beto = makeUser({ id: "u2", name: "Beto Ruiz", email: "b@x.com" });
+		const { path } = await renderApp(PAGE, {
+			db: {
+				session: "u2",
+				members: { w1: [makeMember(ana, "admin"), makeMember(beto, "member")] },
+			},
+		});
+		await waitFor(() => expect(path()).toBe("/w/acme/settings/members"));
+		expect(
+			screen.queryByRole("link", { name: "Miembros agente" }),
+		).not.toBeInTheDocument();
+	});
+
+	it("is not for a guest either", async () => {
+		const ana = makeUser();
+		const gus = makeUser({ id: "u3", name: "Gus", email: "g@x.com" });
+		const { path } = await renderApp(PAGE, {
+			db: {
+				session: "u3",
+				users: [ana, gus],
+				members: { w1: [makeMember(ana, "admin"), makeMember(gus, "guest")] },
+			},
+		});
+		await waitFor(() => expect(path()).toBe("/settings/profile"));
+	});
+});
+
+describe("agent members: create and manage", () => {
+	it("creates an agent with a name and a colour, then makes its token", async () => {
+		const { user, db } = await renderApp(PAGE);
+		await user.click(
+			await screen.findByRole("button", { name: "Nuevo agente" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.type(within(dialog).getByLabelText(/Nombre/), "Revisor");
+		await user.click(within(dialog).getByRole("radio", { name: "Violeta" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear agente" }),
+		);
+		expect(
+			await screen.findByRole("button", { name: "Administrar Revisor" }),
+		).toBeInTheDocument();
+		expect(db.agents[0]).toMatchObject({
+			name: "Revisor",
+			avatarColor: "violet",
+		});
+		expect(
+			db.calls.find((c) => c.path === "/workspaces/w1/agents")?.body,
+		).toEqual({ name: "Revisor", avatarColor: "violet", projectIds: [] });
+
+		// The panel opened by itself: make its token.
+		await user.click(
+			await screen.findByRole("button", { name: "Crear token" }),
+		);
+		const tokenDialog = await screen.findByRole("dialog");
+		await user.type(within(tokenDialog).getByLabelText(/Nombre/), "CI");
+		await user.click(
+			within(tokenDialog).getByRole("button", { name: "Crear token" }),
+		);
+		const secret = await screen.findByText(
+			/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/,
+		);
+		expect(secret).toBeInTheDocument();
+		expect(db.tokens[0]?.userId).toBe(db.agents[0]?.id);
+		// The agent's token never shows in the signed-in person's own list.
+		expect(
+			db.calls.some((c) => c.path === `/agents/${db.agents[0]?.id}/tokens`),
+		).toBe(true);
+	});
+
+	it("edits name and colour", async () => {
+		const { user, db } = await renderApp(PAGE, { db: { agents: [robo()] } });
+		await user.click(
+			await screen.findByRole("button", { name: "Editar Robo" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		const name = within(dialog).getByLabelText(/Nombre/);
+		await user.clear(name);
+		await user.type(name, "Robo 2");
+		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
+		expect(await screen.findByText("Robo 2")).toBeInTheDocument();
+		expect(db.agents[0]?.name).toBe("Robo 2");
+	});
+
+	it("disables after a confirmation, and enables again", async () => {
+		const { user, db } = await renderApp(PAGE, { db: { agents: [robo()] } });
+		await user.click(
+			await screen.findByRole("button", { name: "Desactivar Robo" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Desactivar" }),
+		);
+		expect(await screen.findByText("Desactivado")).toBeInTheDocument();
+		expect(db.agents[0]?.disabled).toBe(true);
+		await user.click(screen.getByRole("button", { name: "Activar Robo" }));
+		await waitFor(() => expect(db.agents[0]?.disabled).toBe(false));
+	});
+
+	it("shows an agent token's prefix and revokes it", async () => {
+		const { user, db } = await renderApp(PAGE, {
+			db: {
+				agents: [robo()],
+				tokens: [
+					{
+						id: "k9",
+						userId: "a1",
+						workspaceId: "w1",
+						name: "Servidor",
+						prefix: "AbCd1234",
+						scope: "write",
+						projectIds: null,
+						createdAt: 1_700_000_000_000,
+						lastUsedAt: null,
+						expiresAt: null,
+						revokedAt: null,
+						clientName: null,
+						kind: "pat",
+					},
+				],
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		expect(await screen.findByText("pulso_pat_AbCd1234_…")).toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "Revocar Servidor" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("button", { name: "Revocar" }));
+		await waitFor(() => expect(db.tokens[0]?.revokedAt).not.toBeNull());
+	});
+});
+
+describe("agent members: webhook", () => {
+	const open = async (agent = robo()) => {
+		const view = await renderApp(PAGE, { db: { agents: [agent] } });
+		await view.user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		return view;
+	};
+
+	it("saves the address with the 'local network' mark and shows the secret once", async () => {
+		const { user, db } = await open();
+		await user.type(
+			await screen.findByLabelText("Dirección del webhook"),
+			"http://127.0.0.1:9000/hook",
+		);
+		await user.click(screen.getByRole("checkbox", { name: /Red local/ }));
+		await user.click(screen.getByRole("button", { name: "Guardar webhook" }));
+		expect(await screen.findByText(/^whsec_/)).toBeInTheDocument();
+		expect(db.agents[0]?.webhook).toMatchObject({
+			url: "http://127.0.0.1:9000/hook",
+			allowPrivate: true,
+		});
+		await user.click(
+			screen.getByRole("button", { name: "Ya copié el secreto" }),
+		);
+		expect(screen.queryByText(/^whsec_/)).not.toBeInTheDocument();
+	});
+
+	it("shows the server's refusal of a bad address", async () => {
+		const { user, db } = await open();
+		db.failures["PUT /agents/a1/webhook"] = {
+			status: 422,
+			code: "validation",
+			message: "Usa una dirección http o https sin credenciales",
+			details: { field: "url" },
+		};
+		await user.type(
+			await screen.findByLabelText("Dirección del webhook"),
+			"http://10.0.0.5/x",
+		);
+		await user.click(screen.getByRole("button", { name: "Guardar webhook" }));
+		expect(
+			await screen.findByText(
+				"Usa una dirección http o https sin credenciales",
+			),
+		).toBeInTheDocument();
+	});
+
+	it("explains a private address that nothing answered, without the mark", async () => {
+		await open(
+			robo({
+				webhook: {
+					url: "http://10.0.0.5/x",
+					allowPrivate: false,
+					lastStatus: 0,
+					lastAt: 1_700_000_000_000,
+					paused: null,
+				},
+			}),
+		);
+		expect(await screen.findByText(/sin respuesta/)).toBeInTheDocument();
+		expect(screen.getByRole("note")).toHaveTextContent(
+			/necesitan la marca «Red local»/,
+		);
+	});
+
+	it("resumes after 10 failures and tells to rotate when the secret is lost", async () => {
+		const { user, db } = await open(
+			robo({
+				webhook: {
+					url: "https://a.example.com/x",
+					allowPrivate: false,
+					lastStatus: 500,
+					lastAt: 1_700_000_000_000,
+					paused: "failures",
+				},
+			}),
+		);
+		expect(
+			await screen.findByText("En pausa tras 10 fallos seguidos."),
+		).toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "Reanudar" }));
+		await waitFor(() => expect(db.agents[0]?.webhook?.paused).toBeNull());
+		expect(db.calls.at(-1)?.body).toEqual({
+			url: "https://a.example.com/x",
+			resume: true,
+		});
+	});
+
+	it("says to rotate the secret when it can no longer be read", async () => {
+		await open(
+			robo({
+				webhook: {
+					url: "https://a.example.com/x",
+					allowPrivate: false,
+					lastStatus: null,
+					lastAt: null,
+					paused: "secret",
+				},
+			}),
+		);
+		expect(
+			await screen.findByText(/Rota el secreto para reanudar/),
+		).toBeInTheDocument();
+	});
+});
+
+describe("agent members: accessibility and language", () => {
+	it("has no axe violations with an agent panel open", async () => {
+		const { user } = await renderApp(PAGE, { db: { agents: [robo()] } });
+		await user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		await screen.findByLabelText("Dirección del webhook");
+		await expectNoA11yViolations();
+	});
+
+	it("speaks English", async () => {
+		await renderApp(PAGE, {
+			locale: "en",
+			db: {
+				agents: [robo()],
+				users: [makeUser({ locale: "en" })],
+			},
+		});
+		expect(
+			await screen.findByRole("button", { name: "New agent" }),
+		).toBeInTheDocument();
+		expect(
+			await screen.findByRole("button", { name: "Manage Robo" }),
+		).toBeInTheDocument();
+	});
+});
+
+describe("token labels", () => {
+	it("shows the client name for an OAuth authorization, the prefix for a personal token", () => {
+		const base = {
+			prefix: "AbCd1234",
+			name: "Claude",
+			clientName: "Claude Desktop",
+		};
+		expect(tokenLabel({ ...base, kind: "oauth" })).toBe("Claude Desktop");
+		expect(tokenLabel({ ...base, clientName: null, kind: "oauth" })).toBe(
+			"Claude",
+		);
+		expect(tokenLabel({ ...base, kind: "pat" })).toBe("pulso_pat_AbCd1234_…");
+	});
+
+	it("the token list shows an OAuth row by client, with no 'expires' line", async () => {
+		await renderApp("/w/acme/settings/agents", {
+			db: {
+				tokens: [
+					{
+						id: "o1",
+						userId: "u1",
+						workspaceId: "w1",
+						name: "Claude Desktop",
+						prefix: "ZzZz9999",
+						scope: "read",
+						projectIds: null,
+						createdAt: 1_700_000_000_000,
+						lastUsedAt: null,
+						expiresAt: 1_700_003_600_000,
+						revokedAt: null,
+						clientName: "Claude Desktop",
+						kind: "oauth",
+					},
+				],
+			},
+		});
+		const list = await screen.findByRole("list", { name: "Tus tokens" });
+		expect(within(list).queryByText(/pulso_pat_/)).not.toBeInTheDocument();
+		expect(
+			(await within(list).findAllByText("Claude Desktop")).length,
+		).toBeGreaterThan(0);
+		expect(within(list).queryByText("Caducado")).not.toBeInTheDocument();
+		expect(within(list).queryByText(/caduca el/)).not.toBeInTheDocument();
+	});
+});
+
+describe("agents in people lists", () => {
+	it("an agent member shows a bot icon instead of initials in the members list", async () => {
+		const ana = makeUser();
+		const bot = makeUser({
+			id: "a1",
+			kind: "agent",
+			name: "Robo",
+			email: null,
+		});
+		await renderApp("/w/acme/settings/members", {
+			db: {
+				users: [ana, bot],
+				members: { w1: [makeMember(ana, "admin"), makeMember(bot, "member")] },
+			},
+		});
+		const avatar = await screen.findByRole("img", { name: "Robo" });
+		expect(avatar).toHaveAttribute("data-agent");
+		expect(avatar).not.toHaveTextContent("R");
+	});
+});

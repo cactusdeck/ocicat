@@ -124,7 +124,14 @@ export function TaskProperties({
 							id: p.id,
 							label: p.name,
 							leading: (
-								<Avatar name={p.name} src={p.avatarUrl} size="sm" decorative />
+								<Avatar
+									name={p.name}
+									src={p.avatarUrl}
+									size="sm"
+									decorative
+									agent={p.kind === "agent"}
+									color={p.avatarColor}
+								/>
 							),
 						}))}
 						selected={task.assigneeIds}
@@ -147,6 +154,8 @@ export function TaskProperties({
 								<Avatar
 									name={nameOf(id)}
 									src={person?.avatarUrl ?? null}
+									agent={person?.kind === "agent"}
+									color={person?.avatarColor}
 									size="sm"
 									decorative
 								/>

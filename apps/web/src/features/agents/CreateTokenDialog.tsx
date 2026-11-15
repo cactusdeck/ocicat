@@ -6,6 +6,7 @@ import {
 	type TokenScope,
 } from "@cactusdeck/pulso-shared";
 import { type FormEvent, useEffect, useState } from "react";
+import { useCreateAgentToken } from "../../api/agents";
 import { useCreateToken } from "../../api/tokens";
 import { useT } from "../../i18n";
 import { Button, Dialog, Field, Input, MultiPicker, Select } from "../../ui";
@@ -22,15 +23,20 @@ export function CreateTokenDialog({
 	workspaceId,
 	projects,
 	onCreated,
+	agentId,
 }: {
 	open: boolean;
 	onOpenChange(open: boolean): void;
 	workspaceId: string;
 	projects: ProjectDTO[];
 	onCreated(token: CreatedTokenDTO): void;
+	/** Makes the token for this agent member instead of for the signed-in person. */
+	agentId?: string;
 }) {
 	const t = useT();
-	const create = useCreateToken(workspaceId);
+	const own = useCreateToken(workspaceId);
+	const forAgent = useCreateAgentToken(workspaceId, agentId ?? "");
+	const create = agentId ? forAgent : own;
 	const [name, setName] = useState("");
 	const [scope, setScope] = useState<TokenScope>("read");
 	const [all, setAll] = useState(true);

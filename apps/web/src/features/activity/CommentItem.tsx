@@ -78,7 +78,13 @@ export function CommentItem({
 			data-activity-id={`comment-${comment.id}`}
 			aria-labelledby={nameId}
 		>
-			<Avatar name={name} src={author?.avatarUrl} decorative />
+			<Avatar
+				name={name}
+				src={author?.avatarUrl}
+				decorative
+				agent={author?.kind === "agent"}
+				color={author?.avatarColor}
+			/>
 			<div className={styles.commentBody}>
 				<div className={styles.commentHead}>
 					<span id={nameId} className={styles.author}>

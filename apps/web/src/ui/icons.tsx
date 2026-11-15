@@ -117,6 +117,12 @@ export const GitHubIcon = (p: IconProps) => (
 );
 
 // ---- project icons: one per name in the shared PROJECT_ICONS list ----
+export const BotIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M3 6h10v7H3zM8 6V3.5M6 9v1M10 9v1" />
+		<circle cx="8" cy="3" r="0.8" />
+	</Icon>
+);
 export const BoxIcon = (p: IconProps) => (
 	<Icon {...p}>
 		<path d="M8 2l5 2.5v7L8 14l-5-2.5v-7zM3 4.5l5 2.5 5-2.5M8 7v7" />

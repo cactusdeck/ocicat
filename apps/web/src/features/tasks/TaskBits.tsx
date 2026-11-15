@@ -112,6 +112,8 @@ export function AssigneeAvatars({
 					key={id}
 					name={name(id)}
 					src={lookups.people.get(id)?.avatarUrl ?? null}
+					agent={lookups.people.get(id)?.kind === "agent"}
+					color={lookups.people.get(id)?.avatarColor}
 					size="sm"
 				/>
 			))}

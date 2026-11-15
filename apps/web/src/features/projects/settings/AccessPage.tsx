@@ -152,6 +152,7 @@ function AccessForm({ saved }: { saved: ProjectAccessDTO }) {
 										<Avatar
 											name={name}
 											src={member?.user.avatarUrl ?? null}
+											agent={member?.user.kind === "agent"}
 											size="sm"
 											decorative
 										/>
@@ -193,6 +194,7 @@ function AccessForm({ saved }: { saved: ProjectAccessDTO }) {
 									<Avatar
 										name={m.user.name}
 										src={m.user.avatarUrl}
+										agent={m.user.kind === "agent"}
 										size="sm"
 										decorative
 									/>

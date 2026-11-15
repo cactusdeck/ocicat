@@ -240,6 +240,8 @@ export function CommentComposer({
 										<Avatar
 											name={person.name}
 											src={person.avatarUrl}
+											agent={person.kind === "agent"}
+											color={person.avatarColor}
 											size="sm"
 											decorative
 										/>

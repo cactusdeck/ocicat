@@ -73,5 +73,16 @@ export function bridgeCommand(url: string, token: string | null): string {
 	return token ? `PULSO_TOKEN=${token} ${run}` : run;
 }
 
-/** How the list names a token it can no longer show: the visible prefix, never the secret. */
-export const tokenLabel = (prefix: string) => `pulso_pat_${prefix}_…`;
+/**
+ * How the list names a token it can no longer show: the visible prefix, never the secret.
+ * An OAuth authorization has no `pulso_pat_` token: it shows the name of the client that holds it.
+ */
+export const tokenLabel = (token: {
+	prefix: string;
+	kind: "pat" | "oauth";
+	clientName: string | null;
+	name: string;
+}) =>
+	token.kind === "oauth"
+		? (token.clientName ?? token.name)
+		: `pulso_pat_${token.prefix}_…`;
