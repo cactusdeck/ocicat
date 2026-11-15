@@ -1,0 +1,63 @@
+# MCP evaluations
+
+Twenty scenarios of the kind an agent gets ("move what is blocked to urgent and tell its owner",
+"take the next task of my queue and leave it in review with a comment", "create three tasks to
+prepare the demo"), in `scenarios.json`. Each one has a prompt, the state it starts from
+(`setup`, MCP calls), a fixed script (`steps`) and the state it must end in (`expect`).
+
+## Two ways to use them
+
+1. **Scripted, no model, in `pnpm test`.** `apps/server/src/mcp/scenarios.test.ts` boots the real
+   server, seeds each scenario, plays the script through the real MCP endpoint, checks the final
+   state and checks that every answer weighs at most 4,000 tokens (measured as characters / 4,
+   no tokenizer dependency). It proves each scenario can be solved with the tools as they are.
+2. **Against real models, by hand.** `node mcp-evals/run.mjs` lets a model solve the same
+   prompts with the same tools and reports tool choice, parameters (final state) and number of
+   calls. It costs money, so it never runs in CI or in `pnpm test`; without a key it prints why
+   and exits 0.
+
+## Running it against a real model
+
+Use a **throwaway** Pulso (a scratch data directory), never your real one: the scenarios create
+and change tasks. Prepare it once:
+
+- a project with key `OPN` and the default statuses (`Por hacer`, `En curso`, `En revisión`,
+  `Hecho`, `Cancelado`; Spanish workspace);
+- workspace labels `bug`, `ui` and `blocked`;
+- a second member whose name is `Bea`;
+- a token with scope `write` for the other person (Settings, Agents and MCP).
+
+Then:
+
+```sh
+ANTHROPIC_API_KEY=... \
+PULSO_EVAL_URL=http://127.0.0.1:8790 \
+PULSO_EVAL_TOKEN=pulso_pat_... \
+node mcp-evals/run.mjs
+```
+
+| Variable                                    | Meaning                                                  |
+| ------------------------------------------- | -------------------------------------------------------- |
+| `ANTHROPIC_API_KEY` or `PULSO_EVAL_API_KEY` | The model key. Missing: the run is skipped (exit 0).     |
+| `PULSO_EVAL_URL`                            | Origin of the throwaway Pulso (the harness adds `/mcp`). |
+| `PULSO_EVAL_TOKEN`                          | A `write` token of that instance.                        |
+| `PULSO_EVAL_MODELS`                         | Comma-separated model ids; default `claude-sonnet-5-5`.  |
+| `PULSO_EVAL_API_URL`                        | Optional base URL of an Anthropic-compatible API.        |
+
+Options: `--only s01,s05` runs just those scenarios.
+
+Exit code 0 when everything passed (or was skipped), 1 when a scenario failed, 2 when something
+is missing. The report goes to `mcp-evals/reports/<time>.md` and `.json` (git-ignored).
+
+## What the report measures
+
+- **Tool choice:** every tool of the script was used at least once (extra tools are listed).
+- **Parameters:** the final state equals the expected one (the tool calls that the server
+  rejected are counted separately, as `Rejected`).
+- **Calls:** at most twice the scripted steps plus two.
+- **Tokens:** the model's input and output tokens, summed, so you see the real cost.
+
+Every scenario starts from its own tasks, tagged `[s01]`, `[s02]`... at the start of the title,
+and the system prompt tells the model to ignore the rest. Run each scenario with its own
+sessions: the setup uses a different MCP session from the agent's, so an `undo` of the agent's
+session never touches the setup.
