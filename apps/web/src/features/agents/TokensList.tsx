@@ -34,6 +34,7 @@ export function TokensList({ workspaceId }: { workspaceId: string }) {
 			});
 			confirm.finish();
 		} catch (e) {
+			// The list reloads by itself (onSettled): a token already gone disappears from it.
 			setDialogError(describeError(e).form ?? t("errors.generic"));
 		}
 	}
@@ -108,11 +109,12 @@ export function TokensList({ workspaceId }: { workspaceId: string }) {
 										size="sm"
 										variant="ghost"
 										aria-label={t("agents.revokeOf", { name: token.name })}
-										onClick={(e) =>
+										onClick={(e) => {
+											setDialogError(null);
 											confirm.openFor(token)({
 												triggerRef: { current: e.currentTarget },
-											})
-										}
+											});
+										}}
 									>
 										{t("agents.revoke")}
 									</Button>

@@ -5,7 +5,7 @@ import {
 	TOKEN_EXPIRY_DAYS,
 	type TokenScope,
 } from "@cactusdeck/pulso-shared";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type RefObject, useEffect, useState } from "react";
 import { useCreateAgentToken } from "../../api/agents";
 import { useCreateToken } from "../../api/tokens";
 import { useT } from "../../i18n";
@@ -24,6 +24,7 @@ export function CreateTokenDialog({
 	projects,
 	onCreated,
 	agentId,
+	returnFocusTo,
 }: {
 	open: boolean;
 	onOpenChange(open: boolean): void;
@@ -32,6 +33,8 @@ export function CreateTokenDialog({
 	onCreated(token: CreatedTokenDTO): void;
 	/** Makes the token for this agent member instead of for the signed-in person. */
 	agentId?: string;
+	/** Where focus goes on close: the secret's copy button, which exists by then. */
+	returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
 	const t = useT();
 	const own = useCreateToken(workspaceId);
@@ -60,6 +63,11 @@ export function CreateTokenDialog({
 	async function submit(event: FormEvent) {
 		event.preventDefault();
 		setError(null);
+		if (!all && picked.length === 0) {
+			setInvalid({});
+			setError(t("agents.create.noProjects"));
+			return;
+		}
 		const result = validate(
 			CreateTokenInput,
 			{
@@ -73,14 +81,14 @@ export function CreateTokenDialog({
 		);
 		if (!result.ok) {
 			setInvalid(result.errors);
-			if (!result.errors.name && !all && picked.length === 0)
-				setError(t("agents.create.noProjects"));
 			return;
 		}
 		setInvalid({});
 		try {
 			const created = await create.mutateAsync(result.data);
 			onCreated(created);
+			// The secret now lives only in the caller's state, not in this mutation's result.
+			create.reset();
 			onOpenChange(false);
 		} catch (e) {
 			setError(describeError(e).form ?? t("errors.generic"));
@@ -101,6 +109,7 @@ export function CreateTokenDialog({
 	return (
 		<Dialog
 			open={open}
+			{...(returnFocusTo ? { returnFocusTo } : {})}
 			onOpenChange={onOpenChange}
 			title={t("agents.create.title")}
 			description={t("agents.create.description")}

@@ -91,7 +91,11 @@ export function AgentWebhook({
 				<div className={styles.fresh} role="status">
 					<p className={styles.freshTitle}>{t("webhook.secret.title")}</p>
 					<p className={styles.note}>{t("webhook.secret.help")}</p>
-					<CodeBlock text={secret} copyLabel={t("webhook.secret.copy")} />
+					<CodeBlock
+						text={secret}
+						copyLabel={t("webhook.secret.copy")}
+						focusCopy
+					/>
 					<div>
 						<Button onClick={() => setSecret(null)}>
 							{t("webhook.secret.dismiss")}

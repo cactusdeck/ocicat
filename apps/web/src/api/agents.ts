@@ -99,6 +99,7 @@ export function useAgentTokens(ws: string, agentId: string, enabled = true) {
 export function useCreateAgentToken(ws: string, agentId: string) {
 	const qc = useQueryClient();
 	return useMutation({
+		gcTime: 0,
 		mutationFn: async (input: CreateTokenInput) =>
 			checked(
 				await api<CreatedTokenDTO>(
@@ -141,6 +142,8 @@ export interface WebhookResult {
 export function useSetAgentWebhook(ws: string, agentId: string) {
 	const qc = useQueryClient();
 	return useMutation({
+		// The answer may carry the webhook secret.
+		gcTime: 0,
 		mutationFn: (input: SetAgentWebhookInput) =>
 			api<WebhookResult>("PUT", `${agentPath(agentId)}/webhook`, input),
 		onSuccess: () => qc.invalidateQueries({ queryKey: agentKeys.list(ws) }),

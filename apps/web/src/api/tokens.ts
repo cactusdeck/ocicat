@@ -41,6 +41,8 @@ export function useTokens(ws: string | undefined) {
 export function useCreateToken(ws: string) {
 	const qc = useQueryClient();
 	return useMutation({
+		// Its answer carries the secret: keep it in the cache for no longer than the call itself.
+		gcTime: 0,
 		mutationFn: async (input: CreateTokenInput) =>
 			checked(
 				await api<CreatedTokenDTO>("POST", `${wsPath(ws)}/tokens`, input),
@@ -55,7 +57,8 @@ export function useRevokeToken(ws: string) {
 	return useMutation({
 		mutationFn: (id: string) =>
 			api<void>("DELETE", `/tokens/${encodeURIComponent(id)}`),
-		onSuccess: () => qc.invalidateQueries({ queryKey: tokenKeys.list(ws) }),
+		// Also after a failure: "already gone" means the list on screen is the stale one.
+		onSettled: () => qc.invalidateQueries({ queryKey: tokenKeys.list(ws) }),
 	});
 }
 

@@ -1,5 +1,5 @@
 import type { CreatedTokenDTO } from "@cactusdeck/pulso-shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useProjects } from "../../api/projects";
 import { useT } from "../../i18n";
 import { Button } from "../../ui";
@@ -20,6 +20,7 @@ export default function AgentsSettingsPage() {
 	const { workspace } = useShell();
 	const projects = useProjects(workspace?.id);
 	const [creating, setCreating] = useState(false);
+	const copyRef = useRef<HTMLButtonElement>(null);
 	// The secret lives only here, until the person says they copied it: never in the query cache.
 	const [fresh, setFresh] = useState<CreatedTokenDTO | null>(null);
 	useDocumentTitle(t("settings.nav.agents"), workspace?.name);
@@ -49,7 +50,11 @@ export default function AgentsSettingsPage() {
 							{t("agents.fresh.title", { name: fresh.name })}
 						</p>
 						<p className={agents.note}>{t("agents.fresh.help")}</p>
-						<CodeBlock text={fresh.token} copyLabel={t("agents.fresh.copy")} />
+						<CodeBlock
+							text={fresh.token}
+							copyLabel={t("agents.fresh.copy")}
+							copyRef={copyRef}
+						/>
 						<div>
 							<Button onClick={() => setFresh(null)}>
 								{t("agents.fresh.dismiss")}
@@ -72,6 +77,7 @@ export default function AgentsSettingsPage() {
 				workspaceId={workspace.id}
 				projects={projects.data ?? []}
 				onCreated={setFresh}
+				returnFocusTo={copyRef}
 			/>
 		</div>
 	);

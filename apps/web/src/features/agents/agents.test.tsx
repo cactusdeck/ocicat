@@ -116,7 +116,9 @@ describe("one tab per client", () => {
 		const { user } = await renderApp(PAGE);
 		await openTab(user, "Otro cliente");
 		expect(
-			await screen.findByText(`npx @cactusdeck/pulso-mcp --url ${URL_MCP}`),
+			await screen.findByText(
+				`PULSO_TOKEN=<TU_TOKEN> npx @cactusdeck/pulso-mcp --url ${URL_MCP}`,
+			),
 		).toBeInTheDocument();
 		expect(
 			screen.getByText("Authorization: Bearer <TU_TOKEN>"),

@@ -3,7 +3,7 @@ import type {
 	CreatedTokenDTO,
 	TokenDTO,
 } from "@cactusdeck/pulso-shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useAgentTokens, useRevokeAgentToken } from "../../api/agents";
 import { useProjects } from "../../api/projects";
 import { useLocale, useT } from "../../i18n";
@@ -34,6 +34,7 @@ export function AgentTokens({
 	const projects = useProjects(workspaceId);
 	const confirm = useTargetDialog<TokenDTO>();
 	const [creating, setCreating] = useState(false);
+	const copyRef = useRef<HTMLButtonElement>(null);
 	const [fresh, setFresh] = useState<CreatedTokenDTO | null>(null);
 	const [dialogError, setDialogError] = useState<string | null>(null);
 	const live = tokens.data?.filter((x) => x.revokedAt === null);
@@ -82,7 +83,11 @@ export function AgentTokens({
 						{t("agents.fresh.title", { name: fresh.name })}
 					</p>
 					<p className={styles.note}>{t("agents.fresh.help")}</p>
-					<CodeBlock text={fresh.token} copyLabel={t("agents.fresh.copy")} />
+					<CodeBlock
+						text={fresh.token}
+						copyLabel={t("agents.fresh.copy")}
+						copyRef={copyRef}
+					/>
 					<div>
 						<Button onClick={() => setFresh(null)}>
 							{t("agents.fresh.dismiss")}
@@ -157,6 +162,7 @@ export function AgentTokens({
 				workspaceId={workspaceId}
 				projects={projects.data ?? []}
 				onCreated={setFresh}
+				returnFocusTo={copyRef}
 				agentId={agent.id}
 			/>
 			<ConfirmDialog

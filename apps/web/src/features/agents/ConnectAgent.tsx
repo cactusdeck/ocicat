@@ -118,7 +118,7 @@ export function ConnectAgent({ token }: { token: string | null }) {
 						<CodeBlock text={header} copyLabel={t("agents.copyHeader")} />
 						<p>{t("agents.other.bridge")}</p>
 						<CodeBlock
-							text={bridgeCommand(url, token)}
+							text={bridgeCommand(url, token ?? t("agents.token.placeholder"))}
 							copyLabel={t("agents.copyCommand")}
 						/>
 					</div>
