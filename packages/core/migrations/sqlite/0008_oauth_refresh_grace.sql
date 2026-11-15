@@ -1,0 +1,1 @@
+ALTER TABLE `oauth_refresh` ADD `replaced_by` text;

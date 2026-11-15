@@ -703,6 +703,8 @@ describe("refresh tokens", () => {
 		const s = await boot();
 		const first = await s.exchange((await s.getCode(s.ana)).code);
 		const next = await s.refresh(first.body.refresh_token ?? "");
+		// Past the 30 s grace window a retry is no longer a lost answer.
+		s.t.ctx.advance(31_000);
 		const reuse = await s.refresh(first.body.refresh_token ?? "");
 		expect(reuse.status).toBe(400);
 		expect(reuse.body.error).toBe("invalid_grant");
@@ -715,6 +717,22 @@ describe("refresh tokens", () => {
 		);
 		const list = await s.ana.get<TokenDTO[]>(`/workspaces/${s.ws.id}/tokens`);
 		expect(list.body[0]?.revokedAt).not.toBeNull();
+	});
+
+	it("a retry of the previous refresh token within 30 s answers 200 and keeps the authorization (final wave I5)", async () => {
+		const s = await boot();
+		const first = await s.exchange((await s.getCode(s.ana)).code);
+		const lost = await s.refresh(first.body.refresh_token ?? "");
+		expect(lost.status).toBe(200);
+		s.t.ctx.advance(5_000);
+		const retry = await s.refresh(first.body.refresh_token ?? "");
+		expect(retry.status).toBe(200);
+		const anon = s.anon();
+		expect(
+			(await anon.get("/workspaces", bearer(retry.body.access_token))).status,
+		).toBe(200);
+		const list = await s.ana.get<TokenDTO[]>(`/workspaces/${s.ws.id}/tokens`);
+		expect(list.body[0]?.revokedAt).toBeNull();
 	});
 
 	it("errors in RFC form: unknown client, garbage, widening scope", async () => {

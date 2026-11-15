@@ -31,5 +31,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0007_webhook_pause",
 		"sql": "ALTER TABLE `agent_webhooks` ADD `paused_reason` text;--> statement-breakpoint\nCREATE INDEX `webhook_deliveries_user_id_task_id_idx` ON `webhook_deliveries` (`user_id`,`task_id`);"
+	},
+	{
+		"tag": "0008_oauth_refresh_grace",
+		"sql": "ALTER TABLE `oauth_refresh` ADD `replaced_by` text;"
 	}
 ];

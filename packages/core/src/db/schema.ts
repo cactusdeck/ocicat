@@ -595,7 +595,11 @@ export const oauthCodes = sqliteTable(
 	(t) => [index("oauth_codes_expires_at_idx").on(t.expiresAt)],
 );
 
-/** Refresh tokens (sha256 only) of an authorization family; reuse of a used one kills the family. */
+/**
+ * Refresh tokens (sha256 only) of an authorization family; reuse of a used one
+ * kills the family, except a retry of the immediately previous one within the
+ * grace window (a lost answer): `replaced_by` is the hash of its successor.
+ */
 export const oauthRefresh = sqliteTable(
 	"oauth_refresh",
 	{
@@ -606,6 +610,8 @@ export const oauthRefresh = sqliteTable(
 		familyId: text("family_id").notNull(),
 		expiresAt: integer("expires_at").notNull(),
 		usedAt: integer("used_at"),
+		/** sha256 of the refresh token this one was rotated into; null if never rotated. */
+		replacedBy: text("replaced_by"),
 	},
 	(t) => [
 		index("oauth_refresh_family_id_idx").on(t.familyId),

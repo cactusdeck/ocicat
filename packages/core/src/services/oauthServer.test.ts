@@ -572,6 +572,8 @@ describe("refreshAccessToken", () => {
 	it("reusing a used refresh token revokes the whole family", async () => {
 		const { s, t, refresh } = await started();
 		const r = await refresh(t.refresh_token ?? "");
+		// Past the 30 s grace window a retry is no longer a lost answer.
+		s.ctx.advance(31_000);
 		const reuse = await oauthError(refresh(t.refresh_token ?? ""));
 		expect(reuse?.code).toBe("invalid_grant");
 		// The legitimate newest pair is dead too.
@@ -723,7 +725,13 @@ describe("purgeOAuth", () => {
 		});
 		await makeOauthClient(s.ctx, {
 			id: "never-new",
-			createdAt: now - DAY,
+			createdAt: now - 23 * 3_600_000,
+			lastUsedAt: null,
+		});
+		// Registered more than a day ago and never used: gone (final wave M3).
+		await makeOauthClient(s.ctx, {
+			id: "never-day",
+			createdAt: now - 25 * 3_600_000,
 			lastUsedAt: null,
 		});
 		// A stale client that still holds a live authorization is kept.
@@ -755,8 +763,8 @@ describe("purgeOAuth", () => {
 		// The exchanged code (31 days old) and the 2-day-old one; the 1-hour-old one stays.
 		expect(r.codes).toBe(2);
 		expect(r.refresh).toBe(1);
-		// stale, never-old and "Claude" (its last use was 31 days ago).
-		expect(r.clients).toBe(3);
+		// stale, never-old, never-day and "Claude" (its last use was 31 days ago).
+		expect(r.clients).toBe(4);
 		const left = (
 			await s.ctx.db.select({ id: oauthClients.id }).from(oauthClients)
 		)
@@ -981,5 +989,97 @@ describe("final wave: leaving a workspace ends every grant there", () => {
 		await leaveWorkspace(g.s.ctx, g.s.web(g.s.ana.id), g.s.ws.id);
 		await g.rejoin();
 		await g.expectDead();
+	});
+});
+
+describe("final wave: grace window for a lost refresh answer (I5)", () => {
+	async function started() {
+		const s = await setup();
+		const t = await s.exchange((await s.approve(s.web(s.ana.id))).code);
+		const refresh = (token: string) =>
+			refreshAccessToken(s.ctx, {
+				grant_type: "refresh_token",
+				refresh_token: token,
+				client_id: s.client.client_id,
+			});
+		const alive = async (access: string) =>
+			(await authenticateToken(s.ctx, access, s.ctx.now())) !== null;
+		const revoked = async () =>
+			(await s.ctx.db.select().from(apiTokens))[0]?.revokedAt !== null;
+		return { s, t, refresh, alive, revoked };
+	}
+
+	it("retrying the previous refresh token within 30 s gives a working pair and keeps the authorization", async () => {
+		const { s, t, refresh, alive, revoked } = await started();
+		s.ctx.advance(60 * 60_000);
+		const lost = await refresh(t.refresh_token ?? "");
+		s.ctx.advance(5_000);
+		const again = await refresh(t.refresh_token ?? "");
+		expect(again.access_token).toMatch(/^pulso_oat_/);
+		expect(again.refresh_token).toMatch(/^pulso_ort_/);
+		expect(await revoked()).toBe(false);
+		expect(await alive(again.access_token)).toBe(true);
+		// The answer that never arrived is spent: its access no longer opens anything.
+		expect(await alive(lost.access_token)).toBe(false);
+		// The new refresh token rotates normally.
+		s.ctx.advance(60 * 60_000);
+		const next = await refresh(again.refresh_token ?? "");
+		expect(await alive(next.access_token)).toBe(true);
+		expect(await revoked()).toBe(false);
+	});
+
+	it("a second retry inside the same window also works", async () => {
+		const { s, t, refresh, alive, revoked } = await started();
+		await refresh(t.refresh_token ?? "");
+		s.ctx.advance(10_000);
+		await refresh(t.refresh_token ?? "");
+		s.ctx.advance(10_000);
+		const third = await refresh(t.refresh_token ?? "");
+		expect(await alive(third.access_token)).toBe(true);
+		expect(await revoked()).toBe(false);
+	});
+
+	it("at 31 s the reuse revokes the whole family", async () => {
+		const { s, t, refresh, alive, revoked } = await started();
+		const r = await refresh(t.refresh_token ?? "");
+		s.ctx.advance(31_000);
+		expect((await oauthError(refresh(t.refresh_token ?? "")))?.code).toBe(
+			"invalid_grant",
+		);
+		expect(await revoked()).toBe(true);
+		expect(await alive(r.access_token)).toBe(false);
+	});
+
+	it("reusing an older token (not the immediately previous one) revokes, even within 30 s", async () => {
+		const { s, t, refresh, revoked } = await started();
+		const r1 = await refresh(t.refresh_token ?? "");
+		s.ctx.advance(1_000);
+		await refresh(r1.refresh_token ?? "");
+		s.ctx.advance(1_000);
+		expect((await oauthError(refresh(t.refresh_token ?? "")))?.code).toBe(
+			"invalid_grant",
+		);
+		expect(await revoked()).toBe(true);
+	});
+
+	it("presenting the successor that a retry replaced revokes the family", async () => {
+		const { s, t, refresh, revoked } = await started();
+		const lost = await refresh(t.refresh_token ?? "");
+		s.ctx.advance(2_000);
+		await refresh(t.refresh_token ?? "");
+		s.ctx.advance(2_000);
+		expect((await oauthError(refresh(lost.refresh_token ?? "")))?.code).toBe(
+			"invalid_grant",
+		);
+		expect(await revoked()).toBe(true);
+	});
+
+	it("only hashes are stored: the successor is remembered by its hash", async () => {
+		const { s, t, refresh } = await started();
+		const r = await refresh(t.refresh_token ?? "");
+		const rows = await s.ctx.db.select().from(oauthRefresh);
+		const old = rows.find((x) => x.usedAt !== null);
+		expect(old?.replacedBy).toBe(await s.ctx.sha256(r.refresh_token ?? ""));
+		expect(JSON.stringify(rows)).not.toContain(r.refresh_token ?? "");
 	});
 });

@@ -55,6 +55,13 @@ import { parseInput } from "./validate";
 const DAY_MS = 86_400_000;
 const PREFIX_TRIES = 5;
 const CLIENT_UNUSED_MS = 30 * DAY_MS;
+/** A registered client nobody ever used is dropped after a day (codes live 60 s, requests 10 min). */
+const CLIENT_NEVER_USED_MS = DAY_MS;
+/**
+ * A retry of the refresh token rotated a moment ago is a lost answer, not a
+ * theft: within this window it gets a fresh pair instead of revoking the family.
+ */
+export const REFRESH_REUSE_GRACE_MS = 30_000;
 const CODE_KEEP_MS = DAY_MS;
 const CONSENT_PROJECTS_MAX = 200;
 
@@ -705,7 +712,10 @@ export async function exchangeAuthorizationCode(
 /**
  * `refresh_token` grant with rotation: each refresh token works once and gives
  * a new access token (same `api_tokens` row, new secret and expiry) and a new
- * refresh token of the same family. Presenting a used one revokes the family.
+ * refresh token of the same family. Presenting a used one revokes the family,
+ * except the immediately previous one retried within `REFRESH_REUSE_GRACE_MS`
+ * while its successor is unused: that gets a fresh pair (only hashes are
+ * stored, so the lost pair cannot be sent again) and the lost successor is spent.
  */
 export async function refreshAccessToken(
 	ctx: Ctx,
@@ -748,9 +758,27 @@ export async function refreshAccessToken(
 			.limit(1);
 		if (row?.token.kind !== "oauth" || row.token.clientId !== client.id)
 			return { fail: "Token de renovación no válido" };
+		// A used token is a replay, unless it is the immediately previous one,
+		// retried within the grace window while its successor was never used:
+		// the answer that carried the successor got lost on the way.
+		let lostSuccessor: string | null = null;
 		if (row.refresh.usedAt !== null) {
-			await revokeFamily(tx, ctx, row.refresh.familyId, now);
-			return { fail: "Token de renovación ya usado" };
+			const successor =
+				row.refresh.replacedBy !== null &&
+				now - row.refresh.usedAt <= REFRESH_REUSE_GRACE_MS
+					? (
+							await tx
+								.select({ usedAt: oauthRefresh.usedAt })
+								.from(oauthRefresh)
+								.where(eq(oauthRefresh.hash, row.refresh.replacedBy))
+								.limit(1)
+						)[0]
+					: undefined;
+			if (!successor || successor.usedAt !== null) {
+				await revokeFamily(tx, ctx, row.refresh.familyId, now);
+				return { fail: "Token de renovación ya usado" };
+			}
+			lostSuccessor = row.refresh.replacedBy;
 		}
 		if (row.refresh.expiresAt <= now)
 			return { fail: "El token de renovación caducó" };
@@ -766,10 +794,23 @@ export async function refreshAccessToken(
 		)
 			return { fail: "La persona ya no tiene acceso a ese espacio" };
 		if (askedWrite && row.token.scope === "read") return { scopeError: true };
-		await tx
-			.update(oauthRefresh)
-			.set({ usedAt: now })
-			.where(eq(oauthRefresh.hash, oldHash));
+		if (lostSuccessor !== null) {
+			// The successor nobody received is spent without a successor of its
+			// own: presenting it later is a replay and revokes the family. The
+			// window keeps counting from the first rotation.
+			await tx
+				.update(oauthRefresh)
+				.set({ usedAt: now })
+				.where(eq(oauthRefresh.hash, lostSuccessor));
+			await tx
+				.update(oauthRefresh)
+				.set({ replacedBy: refreshHash })
+				.where(eq(oauthRefresh.hash, oldHash));
+		} else
+			await tx
+				.update(oauthRefresh)
+				.set({ usedAt: now, replacedBy: refreshHash })
+				.where(eq(oauthRefresh.hash, oldHash));
 		await tx.insert(oauthRefresh).values({
 			hash: refreshHash,
 			tokenId: row.token.id,
@@ -839,14 +880,16 @@ export async function revokeOAuthToken(ctx: Ctx, raw: string): Promise<void> {
 
 /**
  * Sweeps the OAuth tables: codes expired more than a day ago, expired refresh
- * tokens, and registered clients nobody used for 30 days (never one that still
- * holds a live authorization). Anonymous registration makes the last one matter.
+ * tokens, registered clients never used within a day of registering, and
+ * clients nobody used for 30 days (never one that still holds a live
+ * authorization). Anonymous registration makes the last one matter.
  */
 export async function purgeOAuth(
 	ctx: Ctx,
 ): Promise<{ codes: number; refresh: number; clients: number }> {
 	const now = ctx.now();
 	const unusedBefore = now - CLIENT_UNUSED_MS;
+	const neverUsedBefore = now - CLIENT_NEVER_USED_MS;
 	return runTx(ctx, async (tx) => {
 		const codes = await tx
 			.delete(oauthCodes)
@@ -863,7 +906,7 @@ export async function purgeOAuth(
 					or(
 						and(
 							isNull(oauthClients.lastUsedAt),
-							lt(oauthClients.createdAt, unusedBefore),
+							lt(oauthClients.createdAt, neverUsedBefore),
 						),
 						lt(oauthClients.lastUsedAt, unusedBefore),
 					),

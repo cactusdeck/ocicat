@@ -57,6 +57,13 @@
       "when": 1794710384726,
       "tag": "0007_webhook_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1794722451918,
+      "tag": "0008_oauth_refresh_grace",
+      "breakpoints": true
     }
   ]
 }
