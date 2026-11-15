@@ -809,6 +809,37 @@ describe("POST /oauth/revoke", () => {
 	});
 });
 
+describe("round 1 fixes", () => {
+	it("M5: the refresh grant validates resource like the code grant", async () => {
+		const s = await boot();
+		const first = await s.exchange((await s.getCode(s.ana)).code);
+		const bad = await s.refresh(first.body.refresh_token ?? "", {
+			resource: "https://other.example/mcp",
+		});
+		expect(bad.status).toBe(400);
+		expect(bad.body.error).toBe("invalid_target");
+		const ok = await s.refresh(first.body.refresh_token ?? "", {
+			resource: "https://pulso.test/mcp",
+		});
+		expect(ok.status).toBe(200);
+	});
+
+	it("M6: authorize accepts a loopback redirect_uri on another port", async () => {
+		const s = await boot();
+		const id = await register(
+			s.t,
+			{ redirect_uris: ["http://127.0.0.1:8123/cb"] },
+			"198.51.100.61",
+		);
+		const res = await s.ana.get(
+			authorizeQuery(id, s.pair.challenge, {
+				redirect_uri: "http://127.0.0.1:40000/cb",
+			}),
+		);
+		expect(res.res.headers.get("location")).toMatch(/^\/oauth\/consent\?/);
+	});
+});
+
 describe("purges", () => {
 	it("maintenance removes old codes, expired refresh tokens and unused clients", async () => {
 		const s = await boot();

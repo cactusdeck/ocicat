@@ -167,8 +167,6 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 				);
 			}
 			const req = parsed.data;
-			if (req.grant_type === "refresh_token")
-				return c.json(await refreshAccessToken(ctx, req));
 			if (
 				req.resource !== undefined &&
 				req.resource !== resourceUrl(config.publicUrl)
@@ -177,6 +175,8 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 					"invalid_target",
 					"resource no es la URL MCP de este servidor",
 				);
+			if (req.grant_type === "refresh_token")
+				return c.json(await refreshAccessToken(ctx, req));
 			return c.json(await exchangeAuthorizationCode(ctx, req));
 		}),
 	);

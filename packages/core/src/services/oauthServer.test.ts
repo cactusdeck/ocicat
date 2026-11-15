@@ -777,3 +777,128 @@ describe("purgeOAuth", () => {
 		expect(await s.ctx.db.select().from(oauthRefresh)).toHaveLength(1);
 	});
 });
+
+describe("round 1 fixes", () => {
+	it("I1: unknown scope words on refresh are ignored, as at /authorize", async () => {
+		const s = await setup();
+		const t = await s.exchange(
+			(
+				await s.approve(
+					s.web(s.ana.id),
+					{ scope: "read" },
+					{ scope: "claudeai" },
+				)
+			).code,
+		);
+		const r = await refreshAccessToken(s.ctx, {
+			grant_type: "refresh_token",
+			refresh_token: t.refresh_token ?? "",
+			client_id: s.client.client_id,
+			scope: "claudeai",
+		});
+		expect(r.scope).toBe("read");
+		const widen = await oauthError(
+			refreshAccessToken(s.ctx, {
+				grant_type: "refresh_token",
+				refresh_token: r.refresh_token ?? "",
+				client_id: s.client.client_id,
+				scope: "claudeai write",
+			}),
+		);
+		expect(widen?.code).toBe("invalid_scope");
+	});
+
+	it("M1: revoking with an already-rotated refresh token revokes the whole authorization", async () => {
+		const s = await setup();
+		const t = await s.exchange((await s.approve(s.web(s.ana.id))).code);
+		const r = await refreshAccessToken(s.ctx, {
+			grant_type: "refresh_token",
+			refresh_token: t.refresh_token ?? "",
+			client_id: s.client.client_id,
+		});
+		await revokeOAuthToken(s.ctx, t.refresh_token ?? "");
+		expect(
+			await authenticateToken(s.ctx, r.access_token, s.ctx.now()),
+		).toBeNull();
+		const [row] = await s.ctx.db.select().from(apiTokens);
+		expect(row?.revokedAt).not.toBeNull();
+	});
+
+	it("M2: the purge keeps a client with an unexpired refresh token even when unused for 30 days", async () => {
+		const s = await setup();
+		await s.exchange((await s.approve(s.web(s.ana.id))).code);
+		// Make the client look unused and the access token expired, refresh still valid.
+		s.ctx.advance(2 * DAY);
+		await s.ctx.db
+			.update(oauthClients)
+			.set({ lastUsedAt: s.ctx.now() - 40 * DAY });
+		const r = await purgeOAuth(s.ctx);
+		expect(r.clients).toBe(0);
+		expect(await s.ctx.db.select().from(oauthClients)).toHaveLength(1);
+	});
+
+	it("M3: the 50-token cap counts authorizations whose refresh token is still valid", async () => {
+		const s = await setup();
+		for (let i = 0; i < 49; i++)
+			await makeApiToken(s.ctx, { userId: s.ana.id, workspaceId: s.ws.id });
+		const first = await s.exchange((await s.approve(s.web(s.ana.id))).code);
+		expect(first.access_token).toBeTruthy();
+		// 50 live now; its access token expires but its refresh stays valid.
+		s.ctx.advance(2 * 3_600_000);
+		const e = await oauthError(
+			s.exchange((await s.approve(s.web(s.ana.id))).code),
+		);
+		expect(e?.code).toBe("invalid_grant");
+	});
+
+	it("M6: a loopback redirect_uri matches any port (same scheme, host, path)", async () => {
+		const s = await setup();
+		const c = await registerClient(s.ctx, {
+			client_name: "CLI",
+			redirect_uris: ["http://127.0.0.1:8123/callback", "http://localhost/cb"],
+		});
+		const ok = (uri: string) =>
+			createAuthorizeRequest(s.ctx, s.web(s.ana.id), {
+				clientId: c.client_id,
+				redirectUri: uri,
+				codeChallenge: s.pkce.challenge,
+			});
+		await ok("http://127.0.0.1:54321/callback");
+		await ok("http://localhost:9999/cb");
+		for (const bad of [
+			"http://127.0.0.1:54321/other",
+			"https://127.0.0.1:54321/callback",
+			"http://localhost:9999/callback",
+			"http://[::1]:54321/callback",
+			"http://127.0.0.1.evil.example/callback",
+		])
+			expect((await rejection(ok(bad)))?.code, bad).toBe("validation");
+		// The code exchange then needs the exact URI that was requested.
+		const actor = s.web(s.ana.id);
+		const id = await createAuthorizeRequest(s.ctx, actor, {
+			clientId: c.client_id,
+			redirectUri: "http://127.0.0.1:54321/callback",
+			codeChallenge: s.pkce.challenge,
+		});
+		const { redirect } = await decideAuthorization(s.ctx, actor, {
+			request_id: id,
+			decision: "allow",
+			workspaceId: s.ws.id,
+			scope: "read",
+		});
+		expect(redirect.startsWith("http://127.0.0.1:54321/callback?code=")).toBe(
+			true,
+		);
+		const code = new URL(redirect).searchParams.get("code") ?? "";
+		expect(
+			(
+				await oauthError(
+					s.exchange(code, {
+						client_id: c.client_id,
+						redirect_uri: "http://127.0.0.1:8123/callback",
+					}),
+				)
+			)?.code,
+		).toBe("invalid_grant");
+	});
+});

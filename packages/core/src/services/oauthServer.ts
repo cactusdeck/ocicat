@@ -105,14 +105,39 @@ async function loadClient(db: DbOrTx, id: string): Promise<Client | null> {
 		: null;
 }
 
-/** The client, but only when `redirectUri` is one of its registered ones, character for character. */
+const LOOPBACK_URI =
+	/^(https?):\/\/(127\.0\.0\.1|\[::1\]|localhost)(?::\d{1,5})?(\/[^?#]*)?(\?.*)?$/i;
+
+/**
+ * Registered redirect URIs match character for character, except loopback ones
+ * (`127.0.0.1`, `[::1]`, `localhost`), which match on any port (RFC 8252 7.3):
+ * same scheme, host, path and query.
+ */
+function redirectAllowed(registered: string[], uri: string): boolean {
+	if (registered.includes(uri)) return true;
+	const want = LOOPBACK_URI.exec(uri);
+	if (!want) return false;
+	return registered.some((r) => {
+		const have = LOOPBACK_URI.exec(r);
+		return (
+			!!have &&
+			have[1]?.toLowerCase() === want[1]?.toLowerCase() &&
+			have[2]?.toLowerCase() === want[2]?.toLowerCase() &&
+			(have[3] ?? "") === (want[3] ?? "") &&
+			(have[4] ?? "") === (want[4] ?? "")
+		);
+	});
+}
+
+/** The client, but only when `redirectUri` is one of its registered ones (see `redirectAllowed`). */
 export async function checkClientRedirect(
 	ctx: Ctx,
 	clientId: string,
 	redirectUri: string,
 ): Promise<{ id: string; name: string } | null> {
 	const client = await loadClient(ctx.db, clientId);
-	if (!client?.redirectUris.includes(redirectUri)) return null;
+	if (!client || !redirectAllowed(client.redirectUris, redirectUri))
+		return null;
 	return { id: client.id, name: client.name };
 }
 
@@ -291,7 +316,8 @@ export async function readAuthorizeRequest(
 	const session = requireSession(actor);
 	const pending = await openRequest(ctx, session, requestId);
 	const client = await loadClient(ctx.db, pending.c);
-	if (!client?.redirectUris.includes(pending.r)) throw badRequest();
+	if (!client || !redirectAllowed(client.redirectUris, pending.r))
+		throw badRequest();
 	const rows = await ctx.db
 		.select({
 			id: workspaces.id,
@@ -348,7 +374,8 @@ export async function decideAuthorization(
 	const input = parseInput(ConsentDecisionInput, rawInput);
 	const pending = await openRequest(ctx, session, input.request_id);
 	const client = await loadClient(ctx.db, pending.c);
-	if (!client?.redirectUris.includes(pending.r)) throw badRequest();
+	if (!client || !redirectAllowed(client.redirectUris, pending.r))
+		throw badRequest();
 	if (input.decision === "deny")
 		return {
 			redirect: redirectWith(pending.r, {
@@ -607,7 +634,23 @@ export async function exchangeAuthorizationCode(
 						and(
 							eq(apiTokens.userId, code.userId),
 							isNull(apiTokens.revokedAt),
-							or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now)),
+							or(
+								isNull(apiTokens.expiresAt),
+								gt(apiTokens.expiresAt, now),
+								// An authorization lives as long as its refresh token.
+								inArray(
+									apiTokens.id,
+									tx
+										.select({ id: oauthRefresh.tokenId })
+										.from(oauthRefresh)
+										.where(
+											and(
+												isNull(oauthRefresh.usedAt),
+												gt(oauthRefresh.expiresAt, now),
+											),
+										),
+								),
+							),
 						),
 					);
 				if ((active?.n ?? 0) >= MAX_TOKENS_PER_USER)
@@ -692,8 +735,8 @@ export async function refreshAccessToken(
 	);
 	const accessHash = await ctx.sha256(access);
 	const refreshHash = await ctx.sha256(refresh);
-	const askedWrite =
-		req.scope !== undefined && requestedMax(req.scope) === "write";
+	// Only the word "write" can widen a read grant; unknown words are ignored.
+	const askedWrite = (req.scope ?? "").split(/\s+/).includes("write");
 
 	const result = await runTx(ctx, async (tx): Promise<Outcome> => {
 		const now = ctx.now();
@@ -755,8 +798,9 @@ export async function refreshAccessToken(
 
 /**
  * RFC 7009: revokes the authorization an access or refresh token belongs to.
- * Unknown, malformed, personal or already-rotated tokens are ignored (no
- * error, nothing learned by the caller).
+ * Unknown, malformed or personal tokens are ignored (no error, nothing learned
+ * by the caller). An already-rotated refresh token still revokes the whole
+ * authorization: presenting one is a sign it leaked.
  */
 export async function revokeOAuthToken(ctx: Ctx, raw: string): Promise<void> {
 	const parsed = parseToken(raw);
@@ -833,6 +877,20 @@ export async function purgeOAuth(
 									isNotNull(apiTokens.clientId),
 									isNull(apiTokens.revokedAt),
 									or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, now)),
+								),
+							),
+					),
+					// Whatever the unused window, a client with an unexpired refresh token stays.
+					notInArray(
+						oauthClients.id,
+						tx
+							.select({ id: apiTokens.clientId })
+							.from(oauthRefresh)
+							.innerJoin(apiTokens, eq(apiTokens.id, oauthRefresh.tokenId))
+							.where(
+								and(
+									isNotNull(apiTokens.clientId),
+									gt(oauthRefresh.expiresAt, now),
 								),
 							),
 					),

@@ -114,6 +114,7 @@ export const TokenRequest = z.discriminatedUnion("grant_type", [
 		refresh_token: z.string().min(1).max(500),
 		client_id: z.string().min(1).max(200),
 		scope: z.string().max(200).optional(),
+		resource: z.string().max(2000).optional(),
 	}),
 ]);
 export type TokenRequest = z.infer<typeof TokenRequest>;
