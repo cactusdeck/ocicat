@@ -44,6 +44,8 @@ const ALLOWED: Rule[] = [
 	rule("GET", "/realtime"),
 	rule("GET", "/workspaces"),
 	rule("GET", "/workspaces/:"),
+	// Tokens read how the workspace looks; writing appearance is administering.
+	rule("GET", "/workspaces/:/theme"),
 	...["members", "teams", "labels", "projects", "views", "agent-sessions"].map(
 		(p) => rule("GET", `/workspaces/:/${p}`),
 	),

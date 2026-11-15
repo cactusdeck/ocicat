@@ -6,12 +6,14 @@ import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
 import type { Lookup } from "../webhooks";
 import { bearerGuard } from "./bearer";
+import { brandRoutes } from "./brand";
 import { errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { mcpRoutes } from "./mcpRoute";
 import { originCheck } from "./origin";
 import { adminRoutes } from "./routes/admin";
 import { agentRoutes } from "./routes/agents";
+import { appearanceRoutes } from "./routes/appearance";
 import { attachmentRoutes } from "./routes/attachments";
 import { authRoutes } from "./routes/auth";
 import { commentRoutes } from "./routes/comments";
@@ -34,6 +36,7 @@ import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
 import { createSetupGate, type SetupGate } from "./setupToken";
 import { staticFiles } from "./static";
+import { createUploadGate, type UploadGate } from "./uploadGate";
 import { wellKnownRoutes } from "./wellKnown";
 
 export type AppDeps = {
@@ -59,6 +62,7 @@ export type RouteDeps = AppDeps & {
 	providers: Providers;
 	setupGate: SetupGate;
 	mcp: Mcp;
+	uploads: UploadGate;
 };
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
@@ -69,6 +73,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		providers: createProviders(deps.config, deps.providers),
 		setupGate: createSetupGate(deps.setupToken ?? null),
 		mcp: deps.mcp ?? createMcp({ ctx: deps.ctx }),
+		uploads: createUploadGate(),
 	};
 
 	app.use("*", async (c, next) => {
@@ -114,10 +119,12 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", tokenRoutes(routeDeps));
 	app.route("/api/v1", agentRoutes(routeDeps));
 	app.route("/api/v1", mcpConnectionRoutes(routeDeps));
+	app.route("/api/v1", appearanceRoutes(routeDeps));
 	app.route("/api/v1", consentRoutes(routeDeps));
 
 	// Outside /api: no session middleware and no Origin check (see each module).
 	app.route("/", wellKnownRoutes(routeDeps));
+	app.route("/", brandRoutes(routeDeps));
 	app.route("/", oauth2Routes(routeDeps));
 	app.route("/", mcpRoutes(routeDeps));
 

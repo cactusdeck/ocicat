@@ -1,0 +1,222 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+	type BrandAssetDTO,
+	PulsoJson,
+	type ThemeDTO,
+} from "@cactusdeck/pulso-shared";
+import { describe, expect, it } from "vitest";
+import { tempDir } from "../testing";
+import { PNG, putBytes } from "../testing/brand";
+import { makeTestApp, SETUP_BODY } from "../testing/client";
+
+async function boot(publicUrl = "https://pulso.test") {
+	const t = await makeTestApp({ publicUrl });
+	const ana = t.client();
+	const setup = await ana.post<{
+		user: { id: string };
+		workspace: { id: string };
+	}>("/setup", SETUP_BODY);
+	const anon = t.client({ origin: null });
+	return { t, ana, anon, ws: setup.body.workspace };
+}
+
+describe("GET /.well-known/pulso.json", () => {
+	it("is public, parses as PulsoJson and is cached for a minute", async () => {
+		const { anon } = await boot();
+		const res = await anon.get("/.well-known/pulso.json");
+		expect(res.status).toBe(200);
+		expect(res.res.headers.get("cache-control")).toBe("public, max-age=60");
+		expect(res.res.headers.get("access-control-allow-origin")).toBe("*");
+		const doc = PulsoJson.parse(res.body);
+		expect(doc.url).toBe("https://pulso.test");
+		expect(doc.mcp).toEqual({
+			url: "https://pulso.test/mcp",
+			requiresHttps: true,
+			oauth: true,
+		});
+		expect(doc.name).toBe(SETUP_BODY.instanceName);
+		expect(doc.theme.workspaceId).toBeNull();
+	});
+
+	it("says nothing about workspaces, people or the setup", async () => {
+		const { anon, ws } = await boot();
+		const res = await anon.get("/.well-known/pulso.json");
+		for (const secret of [
+			SETUP_BODY.workspaceName,
+			ws.id,
+			SETUP_BODY.email,
+			SETUP_BODY.name,
+			"setup",
+		])
+			expect(res.text, secret).not.toContain(secret);
+	});
+
+	it("builds the URLs from PULSO_PUBLIC_URL, never from Host or X-Forwarded-Host", async () => {
+		const { anon } = await boot();
+		const res = await anon.get("/.well-known/pulso.json", {
+			host: "evil.example",
+			"x-forwarded-host": "evil.example",
+			"x-forwarded-proto": "http",
+		});
+		const doc = PulsoJson.parse(res.body);
+		expect(doc.url).toBe("https://pulso.test");
+		expect(doc.mcp.url).toBe("https://pulso.test/mcp");
+		expect(res.text).not.toContain("evil.example");
+	});
+
+	it("requiresHttps is false on localhost and true on https", async () => {
+		const local = await boot("http://localhost:3000");
+		const doc = PulsoJson.parse(
+			(await local.anon.get("/.well-known/pulso.json")).body,
+		);
+		expect(doc.url).toBe("http://localhost:3000");
+		expect(doc.mcp.requiresHttps).toBe(false);
+		const remote = await boot("https://pulso.example.org/");
+		const doc2 = PulsoJson.parse(
+			(await remote.anon.get("/.well-known/pulso.json")).body,
+		);
+		expect(doc2.url).toBe("https://pulso.example.org");
+		expect(doc2.mcp.requiresHttps).toBe(true);
+	});
+
+	it("answers 304 to its own ETag, and the ETag changes with the theme", async () => {
+		const { anon, ana } = await boot();
+		const first = await anon.get("/.well-known/pulso.json");
+		const etag = first.res.headers.get("etag");
+		expect(etag).toMatch(/^"/);
+		const again = await anon.get("/.well-known/pulso.json", {
+			"if-none-match": etag as string,
+		});
+		expect(again.status).toBe(304);
+		expect(again.text).toBe("");
+		expect(again.res.headers.get("etag")).toBe(etag);
+		expect(again.res.headers.get("cache-control")).toBe("public, max-age=60");
+
+		await ana.patch("/admin/appearance", { accent: "#0a7a3c" });
+		const after = await anon.get("/.well-known/pulso.json", {
+			"if-none-match": etag as string,
+		});
+		expect(after.status).toBe(200);
+		expect(after.res.headers.get("etag")).not.toBe(etag);
+		expect(PulsoJson.parse(after.body).theme.accent).toBe("#0a7a3c");
+	});
+
+	it("shows the installation's logo path and no workspace logo", async () => {
+		const { t, ana, anon, ws } = await boot();
+		const logo = (await putBytes(t, ana, "/admin/appearance/assets", PNG))
+			.body as BrandAssetDTO;
+		await ana.patch("/admin/appearance", { logoLightId: logo.id });
+		const own = (
+			await putBytes(t, ana, `/workspaces/${ws.id}/appearance/assets`, PNG)
+		).body as BrandAssetDTO;
+		await ana.patch(`/workspaces/${ws.id}/appearance`, { logoDarkId: own.id });
+		const res = await anon.get("/.well-known/pulso.json");
+		const doc = PulsoJson.parse(res.body);
+		expect(doc.theme.logo).toEqual({ light: logo.url, dark: null });
+		expect(res.text).not.toContain(own.id);
+	});
+});
+
+describe("GET /theme.css", () => {
+	it("serves the installation's theme as CSS, revalidated with an ETag", async () => {
+		const { anon, ana } = await boot();
+		const res = await anon.get("/theme.css");
+		expect(res.status).toBe(200);
+		expect(res.res.headers.get("content-type")).toContain("text/css");
+		expect(res.res.headers.get("cache-control")).toBe("no-cache");
+		expect(res.text).toContain("html:root{");
+		const etag = res.res.headers.get("etag") as string;
+		expect(
+			(await anon.get("/theme.css", { "if-none-match": etag })).status,
+		).toBe(304);
+
+		await ana.patch("/admin/appearance", { accent: "#0a7a3c" });
+		const changed = await anon.get("/theme.css", { "if-none-match": etag });
+		expect(changed.status).toBe(200);
+		expect(changed.text).not.toBe(res.text);
+		expect(changed.res.headers.get("etag")).not.toBe(etag);
+	});
+
+	it("does not carry a workspace accent", async () => {
+		const { anon, ana, ws } = await boot();
+		const before = (await anon.get("/theme.css")).text;
+		await ana.patch(`/workspaces/${ws.id}/appearance`, { accent: "#aa3355" });
+		expect((await anon.get("/theme.css")).text).toBe(before);
+	});
+});
+
+describe("GET /brand/:id", () => {
+	it("serves a logo without a session, immutable and sandboxed, with the detected type", async () => {
+		const { t, ana, ws } = await boot();
+		for (const path of [
+			"/admin/appearance/assets",
+			`/workspaces/${ws.id}/appearance/assets`,
+		]) {
+			const asset = (await putBytes(t, ana, path, PNG)).body as BrandAssetDTO;
+			const res = await t.app.request(asset.url);
+			expect(res.status, path).toBe(200);
+			expect(res.headers.get("content-type")).toBe("image/png");
+			expect(res.headers.get("cache-control")).toBe(
+				"public, max-age=31536000, immutable",
+			);
+			expect(res.headers.get("content-security-policy")).toBe(
+				"sandbox; default-src 'none'",
+			);
+			expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+			expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+		}
+	});
+
+	it("an unknown id or one that is not a UUID is 404", async () => {
+		const { anon } = await boot();
+		for (const id of [
+			"4b2f1f6e-5d1e-4a39-9a55-0d6a6c8c1e11",
+			"nope",
+			"..%2Fsecret",
+			"abc.png",
+		])
+			expect((await anon.get(`/brand/${id}`)).status, id).toBe(404);
+	});
+});
+
+describe("GET /brand/favicon", () => {
+	it("falls back to /favicon.svg and, once set, redirects to the installation's favicon", async () => {
+		const { t, ana, anon } = await boot();
+		const none = await t.app.request("/brand/favicon", { redirect: "manual" });
+		expect(none.status).toBe(302);
+		expect(none.headers.get("location")).toBe("/favicon.svg");
+		expect(none.headers.get("cache-control")).toBe("no-cache");
+
+		const fav = (await putBytes(t, ana, "/admin/appearance/assets", PNG))
+			.body as BrandAssetDTO;
+		await ana.patch("/admin/appearance", { faviconId: fav.id });
+		const set = await t.app.request("/brand/favicon", { redirect: "manual" });
+		expect(set.status).toBe(302);
+		expect(set.headers.get("location")).toBe(`/brand/${fav.id}`);
+		expect(set.headers.get("cache-control")).toBe("no-cache");
+		const doc = await anon.get<{ theme: ThemeDTO }>("/.well-known/pulso.json");
+		expect(doc.body.theme.favicon).toBe(`/brand/${fav.id}`);
+	});
+});
+
+describe("the web app and the reserved paths", () => {
+	it("a web route called /brand-algo still serves the SPA; /brand/ and /theme.css never do", async () => {
+		const webDir = tempDir();
+		mkdirSync(webDir, { recursive: true });
+		writeFileSync(join(webDir, "index.html"), "<!doctype html><p>spa</p>");
+		const t = await makeTestApp({ webDir });
+		const anon = t.client({ origin: null });
+		const spa = await t.app.request("/brand-algo");
+		expect(spa.status).toBe(200);
+		expect(await spa.text()).toContain("spa");
+		const css = await anon.get("/theme.css");
+		expect(css.res.headers.get("content-type")).toContain("text/css");
+		expect(css.text).not.toContain("spa");
+		const missing = await anon.get(
+			"/brand/4b2f1f6e-5d1e-4a39-9a55-0d6a6c8c1e11",
+		);
+		expect(missing.status).toBe(404);
+		expect(missing.text).not.toContain("spa");
+	});
+});

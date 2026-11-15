@@ -60,7 +60,8 @@ export type ClientOptions = {
 
 const API = "/api/v1";
 /** Paths served outside `/api/v1` (OAuth, metadata, MCP) are requested as written. */
-const OUTSIDE_API = /^\/(api|oauth|\.well-known|mcp)(\/|\?|$)/;
+const OUTSIDE_API =
+	/^\/(api|oauth|\.well-known|mcp|brand|theme\.css)(\/|\?|$|\.)/;
 
 function hasHeader(h: Headers_, name: string): boolean {
 	return Object.keys(h).some((k) => k.toLowerCase() === name);

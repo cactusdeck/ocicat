@@ -26,6 +26,8 @@ const RESERVED = [
 	"/api/",
 	"/mcp",
 	"/.well-known/",
+	"/brand/",
+	"/theme.css",
 	"/oauth/authorize",
 	"/oauth/token",
 	"/oauth/register",

@@ -11,6 +11,7 @@ import {
 	TaskDetailDTO,
 	TaskPageDTO,
 	TaskSummaryDTO,
+	ThemeDTO,
 	ViewDTO,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
@@ -152,6 +153,22 @@ describe("work journey", () => {
 		);
 		expect(other.status).toBe(404);
 		expect(t.ctx).toBeDefined();
+	});
+
+	it("the theme a member paints follows the workspace accent and conforms to ThemeDTO", async () => {
+		const { ana, bea, ws } = await bootWork();
+		const before = await bea.client.get<ThemeDTO>(`/workspaces/${ws.id}/theme`);
+		expect(before.status).toBe(200);
+		conforms(ThemeDTO, before.body);
+		const saved = await ana.patch<{ theme: ThemeDTO }>(
+			`/workspaces/${ws.id}/appearance`,
+			{ accent: "#aa3355" },
+		);
+		expect(saved.status).toBe(200);
+		conforms(ThemeDTO, saved.body.theme);
+		const after = await bea.client.get<ThemeDTO>(`/workspaces/${ws.id}/theme`);
+		expect(after.body.accent).toBe("#aa3355");
+		expect(after.body.version).toBe(before.body.version + 1);
 	});
 
 	it("an outsider guessing a reference gets 404", async () => {

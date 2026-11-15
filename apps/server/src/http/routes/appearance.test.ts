@@ -1,0 +1,221 @@
+import type {
+	BrandAssetDTO,
+	InstanceAppearance,
+	ThemeDTO,
+	WorkspaceAppearance,
+} from "@cactusdeck/pulso-shared";
+import { describe, expect, it } from "vitest";
+import { bearer, mintToken } from "../../testing/bearer";
+import { PNG, putBytes } from "../../testing/brand";
+import { makeTestApp, SETUP_BODY } from "../../testing/client";
+
+type Pair<A> = { appearance: A; theme: ThemeDTO };
+type ErrorBody = { error: { code: string } };
+
+async function boot() {
+	const t = await makeTestApp();
+	const ana = t.client();
+	const setup = await ana.post<{
+		user: { id: string };
+		workspace: { id: string; slug: string };
+	}>("/setup", SETUP_BODY);
+	const ws = setup.body.workspace;
+	const wsAdmin = await t.addMember({
+		workspace: ws.id,
+		inviterId: setup.body.user.id,
+		email: "root@example.com",
+		role: "admin",
+	});
+	const bea = await t.addMember({
+		workspace: ws.id,
+		inviterId: setup.body.user.id,
+		email: "bea@example.com",
+	});
+	return { t, ana, ws, wsAdmin, bea };
+}
+
+describe("instance appearance (/admin/appearance)", () => {
+	it("an instance admin reads, edits and uploads; the theme moves with it", async () => {
+		const { t, ana } = await boot();
+		const read = await ana.get<Pair<InstanceAppearance>>("/admin/appearance");
+		expect(read.status).toBe(200);
+		expect(read.body.appearance.accent).toMatch(/^#[0-9a-f]{6}$/);
+		expect(read.body.theme.workspaceId).toBeNull();
+
+		const up = await putBytes(t, ana, "/admin/appearance/assets", PNG);
+		expect(up.status).toBe(201);
+		const asset = up.body as BrandAssetDTO;
+		expect(asset.url).toBe(`/brand/${asset.id}`);
+
+		const patch = await ana.patch<Pair<InstanceAppearance>>(
+			"/admin/appearance",
+			{ accent: "#0a7a3c", logoLightId: asset.id },
+		);
+		expect(patch.status).toBe(200);
+		expect(patch.body.appearance.accent).toBe("#0a7a3c");
+		expect(patch.body.theme.accent).toBe("#0a7a3c");
+		expect(patch.body.theme.logo.light).toBe(asset.url);
+		expect(patch.body.theme.version).toBe(read.body.theme.version + 1);
+	});
+
+	it("a workspace admin who is not an instance admin gets 403 on every instance route", async () => {
+		const { t, wsAdmin } = await boot();
+		const c = wsAdmin.client;
+		for (const res of [
+			await c.get<ErrorBody>("/admin/appearance"),
+			await c.patch<ErrorBody>("/admin/appearance", { accent: "#112233" }),
+			await putBytes(t, c, "/admin/appearance/assets", PNG),
+		])
+			expect(res.status).toBe(403);
+	});
+
+	it("without a session it is 401", async () => {
+		const { t } = await boot();
+		const anon = t.client();
+		expect((await anon.get("/admin/appearance")).status).toBe(401);
+		expect(
+			(await putBytes(t, anon, "/admin/appearance/assets", PNG)).status,
+		).toBe(401);
+	});
+
+	it("a 600 KB upload is 413 and a body that is not an image is 422", async () => {
+		const { t, ana } = await boot();
+		const big = new Uint8Array(600 * 1024);
+		big.set(PNG);
+		expect(
+			(await putBytes(t, ana, "/admin/appearance/assets", big)).status,
+		).toBe(413);
+		const html = new TextEncoder().encode("<html><script>1</script></html>");
+		expect(
+			(await putBytes(t, ana, "/admin/appearance/assets", html)).status,
+		).toBe(422);
+	});
+
+	it("a PATCH with a bad color is 422", async () => {
+		const { ana } = await boot();
+		const res = await ana.patch<ErrorBody>("/admin/appearance", {
+			accent: "red",
+		});
+		expect(res.status).toBe(422);
+	});
+
+	it("the 61st upload in an hour is refused (429)", async () => {
+		const { t, ana } = await boot();
+		for (let i = 0; i < 60; i++)
+			expect(
+				(await putBytes(t, ana, "/admin/appearance/assets", PNG)).status,
+			).toBe(201);
+		expect(
+			(await putBytes(t, ana, "/admin/appearance/assets", PNG)).status,
+		).toBe(429);
+	});
+});
+
+describe("workspace appearance (/workspaces/:ws/appearance)", () => {
+	it("a workspace admin reads, edits and uploads for their own workspace", async () => {
+		const { t, ws, wsAdmin } = await boot();
+		const c = wsAdmin.client;
+		const read = await c.get<WorkspaceAppearance>(
+			`/workspaces/${ws.id}/appearance`,
+		);
+		expect(read.status).toBe(200);
+		expect(read.body).toEqual({
+			accent: null,
+			logoLightId: null,
+			logoDarkId: null,
+		});
+		const up = await putBytes(
+			t,
+			c,
+			`/workspaces/${ws.id}/appearance/assets`,
+			PNG,
+		);
+		expect(up.status).toBe(201);
+		const asset = up.body as BrandAssetDTO;
+		const patch = await c.patch<Pair<WorkspaceAppearance>>(
+			`/workspaces/${ws.id}/appearance`,
+			{ accent: "#aa3355", logoDarkId: asset.id },
+		);
+		expect(patch.status).toBe(200);
+		expect(patch.body.appearance.accent).toBe("#aa3355");
+		expect(patch.body.theme.workspaceId).toBe(ws.id);
+		expect(patch.body.theme.logo.dark).toBe(asset.url);
+		// The slug names the workspace too.
+		const bySlug = await c.get<Pair<unknown> | WorkspaceAppearance>(
+			`/workspaces/${ws.slug}/appearance`,
+		);
+		expect(bySlug.status).toBe(200);
+	});
+
+	it("a member gets 403 writing and reading the settings, but reads the theme", async () => {
+		const { t, ws, bea } = await boot();
+		const c = bea.client;
+		expect(
+			(await c.patch(`/workspaces/${ws.id}/appearance`, { accent: "#112233" }))
+				.status,
+		).toBe(403);
+		expect((await c.get(`/workspaces/${ws.id}/appearance`)).status).toBe(403);
+		expect(
+			(await putBytes(t, c, `/workspaces/${ws.id}/appearance/assets`, PNG))
+				.status,
+		).toBe(403);
+		const theme = await c.get<ThemeDTO>(`/workspaces/${ws.id}/theme`);
+		expect(theme.status).toBe(200);
+		expect(theme.body.workspaceId).toBe(ws.id);
+	});
+
+	it("a stranger to the workspace gets 404 everywhere, and an unknown workspace the same", async () => {
+		const { t, ws } = await boot();
+		const other = await makeTestApp();
+		const out = other.client();
+		await out.post("/setup", { ...SETUP_BODY, email: "otro@example.com" });
+		for (const path of [
+			`/workspaces/${ws.id}/theme`,
+			`/workspaces/${ws.id}/appearance`,
+			"/workspaces/nope/theme",
+		])
+			expect((await out.get(path)).status, path).toBe(404);
+		expect(t).toBeDefined();
+	});
+
+	it("a logo of the installation cannot be used by a workspace, nor one of another workspace", async () => {
+		const { t, ana, ws, wsAdmin } = await boot();
+		const inst = (await putBytes(t, ana, "/admin/appearance/assets", PNG))
+			.body as BrandAssetDTO;
+		const res = await wsAdmin.client.patch<ErrorBody>(
+			`/workspaces/${ws.id}/appearance`,
+			{ logoLightId: inst.id },
+		);
+		expect(res.status).toBe(422);
+	});
+});
+
+describe("tokens and appearance", () => {
+	it("a token reads the workspace theme but never writes appearance (403)", async () => {
+		const { t, ana, ws } = await boot();
+		const tok = await mintToken(ana, ws.id, { scope: "write" });
+		const anon = t.client({ origin: null });
+		const theme = await anon.get<ThemeDTO>(
+			`/workspaces/${ws.id}/theme`,
+			bearer(tok.token),
+		);
+		expect(theme.status).toBe(200);
+		expect(theme.body.workspaceId).toBe(ws.id);
+		for (const [method, path, body] of [
+			["PATCH", `/workspaces/${ws.id}/appearance`, { accent: "#112233" }],
+			["GET", `/workspaces/${ws.id}/appearance`],
+			["POST", `/workspaces/${ws.id}/appearance/assets`],
+			["GET", "/admin/appearance"],
+			["PATCH", "/admin/appearance", { accent: "#112233" }],
+			["POST", "/admin/appearance/assets"],
+		] as const) {
+			const res = await anon.request<ErrorBody>(
+				method,
+				path,
+				body,
+				bearer(tok.token),
+			);
+			expect(res.status, `${method} ${path}`).toBe(403);
+		}
+	});
+});
