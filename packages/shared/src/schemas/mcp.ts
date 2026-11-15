@@ -95,7 +95,9 @@ export const SearchIssuesInput = z.strictObject({
 		.array(LabelRef)
 		.max(MCP_REFS_MAX)
 		.optional()
-		.describe('Only tasks with all of these labels, for example ["bug"].'),
+		.describe(
+			'Only tasks with at least one of these labels, for example ["bug"].',
+		),
 	priority: Priority.optional(),
 	dueBefore: Day.optional().describe(
 		'Only tasks due on or before this day, for example "2026-03-31".',
@@ -250,6 +252,9 @@ export const LinkIssuesInput = z.strictObject({
 export type LinkIssuesInput = z.infer<typeof LinkIssuesInput>;
 
 export const ListProjectsInput = z.strictObject({
+	detail: Detail.describe(
+		'"summary" (default) lists key and name; "full" adds each project\'s statuses and the workspace labels.',
+	),
 	includeArchived: z
 		.boolean()
 		.optional()
@@ -320,3 +325,17 @@ export const MCP_TOOL_INPUTS = {
 	delete_issue: DeleteIssueInput,
 } as const;
 export type McpToolName = keyof typeof MCP_TOOL_INPUTS;
+
+/** Arguments of the MCP prompts (`/triage`, `/standup`), as raw zod shapes the SDK registers. */
+export const MCP_PROMPT_ARGS = {
+	triage: {
+		project: ProjectRef.optional().describe(
+			'Project to triage, for example "PUL". Omit for every project you can read.',
+		),
+	},
+	standup: {
+		project: ProjectRef.optional().describe(
+			'Limit the summary to one project, for example "PUL".',
+		),
+	},
+} as const;

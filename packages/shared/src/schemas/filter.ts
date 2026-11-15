@@ -103,6 +103,8 @@ export const SearchTasksInput = z
 			})
 			.optional(),
 		today: CalendarDate,
+		/** Only tasks with a due date on or before this day (MCP `search_issues`). */
+		dueBefore: CalendarDate.optional(),
 		cursor: z.string().optional(),
 		limit: z.number().int().min(1).max(200).default(50),
 	})

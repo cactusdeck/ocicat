@@ -102,7 +102,7 @@ export async function myQueue(
 	ctx: Ctx,
 	actor: Actor,
 	workspace: string,
-	opts: { cursor?: string; limit?: number } = {},
+	opts: { cursor?: string; limit?: number; projectId?: string } = {},
 ): Promise<TaskPageDTO> {
 	const me = await requireUser(ctx.db, actor);
 	const ws = await resolveWorkspace(ctx.db, workspace);
@@ -115,7 +115,9 @@ export async function myQueue(
 		MCP_LIST_MAX,
 	);
 	const after = opts.cursor === undefined ? null : decodeCursor(opts.cursor);
-	const readable = await readableProjects(ctx, actor, ws.id);
+	const readable = (await readableProjects(ctx, actor, ws.id)).filter(
+		(p) => opts.projectId === undefined || p.id === opts.projectId,
+	);
 	if (readable.length === 0) return { items: [], total: 0, nextCursor: null };
 	const where = and(
 		inArray(

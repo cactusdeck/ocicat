@@ -389,6 +389,37 @@ describe("searchTasks: due", () => {
 	});
 });
 
+describe("searchTasks: dueBefore", () => {
+	it("keeps tasks due on or before that day and drops those with no due date (MCP search_issues)", async () => {
+		const w = await world();
+		await w.mk("early", { dueDate: "2026-01-10" });
+		await w.mk("edge", { dueDate: "2026-03-01" });
+		await w.mk("late", { dueDate: "2026-03-02" });
+		await w.mk("none");
+		const ana = as(w.ana.id);
+		expect(titles(await w.search(ana, { dueBefore: "2026-03-01" }))).toEqual([
+			"early",
+			"edge",
+		]);
+		const both = await w.search(ana, {
+			dueBefore: "2026-03-01",
+			conditions: [cond("priority", ["none"])],
+		});
+		expect(both.total).toBe(2);
+		expect(
+			(await w.search(ana, { dueBefore: "2026-03-01", limit: 1 })).nextCursor,
+		).not.toBeNull();
+	});
+
+	it("is a real calendar day", async () => {
+		const w = await world();
+		const bad = await rejection(
+			w.search(as(w.ana.id), { dueBefore: "2026-02-30" }),
+		);
+		expect(bad?.code).toBe("validation");
+	});
+});
+
 describe("searchTasks: within", () => {
 	it("restricts to a group, on top of the filter", async () => {
 		const w = await world();

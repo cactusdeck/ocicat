@@ -126,6 +126,38 @@ describe("myQueue", () => {
 		expect(page.nextCursor).toBeNull();
 	});
 
+	it("narrows to one project when asked (MCP my_queue project); a project the actor cannot read gives nothing", async () => {
+		const { ctx, ana, ws, project, status } = await agentsWorld();
+		const seeded = await seedProject(ctx, {
+			workspaceId: ws.id,
+			key: "OTH",
+			name: "Otro",
+		});
+		const other = seeded.project;
+		const mk = async (projectId: string, title: string) => {
+			const t = await seedTask(ctx, {
+				projectId,
+				statusId:
+					projectId === other.id
+						? (seeded.statuses[0]?.id ?? "")
+						: status("Por hacer").id,
+				title,
+			});
+			await assign(ctx, t.id, ana.id);
+		};
+		await mk(project.id, "aqui");
+		await mk(other.id, "alli");
+		const one = await myQueue(ctx, as(ana.id), ws.id, {
+			projectId: project.id,
+		});
+		expect(one.items.map((t) => t.title)).toEqual(["aqui"]);
+		expect(one.total).toBe(1);
+		const none = await myQueue(ctx, as(ana.id), ws.id, {
+			projectId: "no-such-project",
+		});
+		expect(none).toEqual({ items: [], total: 0, nextCursor: null });
+	});
+
 	it("pages with a cursor and never repeats a task", async () => {
 		const { ctx, ana, ws, project, status } = await agentsWorld();
 		for (let i = 0; i < 5; i++) {

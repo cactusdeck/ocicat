@@ -452,6 +452,14 @@ export async function searchTasks(
 		base,
 		...(await filterSql(ctx.db, actor, scope, data.filter, data.today)),
 		...(data.within ? [withinSql(ctx.db, data.within)] : []),
+		...(data.dueBefore
+			? [
+					and(
+						isNotNull(tasks.dueDate),
+						lte(tasks.dueDate, data.dueBefore),
+					) as SQL,
+				]
+			: []),
 	];
 	const where = and(...matching);
 	const [{ n: total } = { n: 0 }] = await ctx.db
