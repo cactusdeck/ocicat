@@ -290,7 +290,16 @@ describe.each([
 		await waitFor(() =>
 			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
 		);
-		await user.click(screen.getByRole("button", { name: "Deshacer" }));
+		// Wait until the toast is on screen and finished entering before clicking Undo.
+		const undo = await screen.findByRole("button", { name: "Deshacer" });
+		await waitFor(() => {
+			expect(undo).toBeVisible();
+			expect(undo.closest("[data-state]")).toHaveAttribute(
+				"data-state",
+				"open",
+			);
+		});
+		await user.click(undo);
 		await waitFor(() =>
 			expect(
 				db.calls.some(
