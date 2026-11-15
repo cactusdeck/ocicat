@@ -3,7 +3,7 @@ import { getInstance } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
 import { ConfigError, loadConfig } from "./config";
-import { buildCtx } from "./ctx";
+import { buildCtx, secretKeyPath } from "./ctx";
 import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { setupTokenFor } from "./http/setupToken";
@@ -11,6 +11,7 @@ import { startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
 import { createMcp } from "./mcp/server";
 import { attachRealtime } from "./realtime/socket";
+import { createWebhookRunner, guardSecretKey, selfGuard } from "./webhooks";
 
 function fail(message: string): never {
 	console.error(message);
@@ -37,7 +38,12 @@ async function main(): Promise<void> {
 			`Aviso: PULSO_WEB_DIR apunta a una carpeta que no existe (${config.webDir}); se sirve solo la API.`,
 		);
 	}
+	const keyExisted = existsSync(secretKeyPath(config));
 	const ctx = buildCtx(config, database.db);
+	// A key created now cannot read secrets stored with an older one: say so and pause them.
+	await guardSecretKey(ctx, keyExisted, (line) =>
+		console.warn(`[pulso] ${line}`),
+	);
 	// A fresh public instance can be claimed by whoever reaches /setup first:
 	// the person with console access gets a link that carries the secret.
 	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
@@ -59,6 +65,9 @@ async function main(): Promise<void> {
 	// Housekeeping: first sweep after a minute, then every 6 hours.
 	const jobs = startJobs({ ctx });
 	mcp.start();
+	// Wake-up webhooks for agents: a pass every 15 s over what core queued.
+	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
+	webhooks.start();
 
 	server.on("error", (err: unknown) => {
 		const message = listenErrorMessage(err, config.port);
@@ -78,13 +87,14 @@ async function main(): Promise<void> {
 		stopping = true;
 		console.log(`${signal} recibido, cerrando…`);
 		setTimeout(() => process.exit(1), 10_000).unref();
-		// Order matters: the background jobs stop first (and a sweep in progress
-		// finishes), then the live sockets get `bye shutdown` and close, then the
+		// Order matters: the background jobs and the webhook loop stop first (a
+		// sweep or delivery in progress finishes), then the live sockets get `bye shutdown` and close, then the
 		// MCP sessions (their open streams would hold server.close() just like
 		// the sockets), then the server, then the database. Upgraded sockets are
 		// not idle keep-alives: server.close() would wait for them forever.
 		jobs
 			.stop()
+			.finally(() => webhooks.stop())
 			.finally(() => realtime.stop())
 			.finally(() => mcp.stop())
 			.catch((err: unknown) => console.error(err))

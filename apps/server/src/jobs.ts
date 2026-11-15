@@ -1,6 +1,7 @@
 import {
 	type Ctx,
 	purgeDeletedTasks,
+	purgeDeliveries,
 	purgeExpired,
 	purgeNotifications,
 	purgeOAuth,
@@ -17,6 +18,8 @@ export const RUN_EVERY_MS = 6 * 60 * MINUTE;
 /** Soft-deleted tasks live 30 days before they go for good; read notices 90, unread ones 365. */
 export const DELETED_TASK_AGE_MS = 30 * DAY;
 export const READ_NOTICE_AGE_MS = 90 * DAY;
+/** Finished webhook deliveries (sent or given up) are kept a week, for support. */
+export const WEBHOOK_DELIVERY_AGE_MS = 7 * DAY;
 /** Unread notices (of people who left, say) are dropped after a year. */
 export const UNREAD_NOTICE_AGE_MS = 365 * DAY;
 
@@ -59,6 +62,17 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 			run: async () => {
 				const r = await purgeOAuth(ctx);
 				return `OAuth: ${r.codes} códigos, ${r.refresh} renovaciones, ${r.clients} clientes sin uso`;
+			},
+		},
+		{
+			name: "webhooks",
+			run: async () => {
+				const n = await purgeDeliveries(
+					ctx,
+					ctx.now(),
+					WEBHOOK_DELIVERY_AGE_MS,
+				);
+				return `${n} entregas de webhook antiguas`;
 			},
 		},
 	];

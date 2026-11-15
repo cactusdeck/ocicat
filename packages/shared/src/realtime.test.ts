@@ -160,6 +160,7 @@ describe("LiveEvent", () => {
 				projectId: "p",
 			},
 			{ type: "notification", workspaceId: "w", unread: 3 },
+			{ type: "mcp", workspaceId: "w", at: 5 },
 			{
 				type: "presence",
 				scope: { projectId: "p" },

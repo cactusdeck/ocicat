@@ -112,6 +112,9 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "notification":
 			stale(inboxKeys.all(event.workspaceId));
 			return;
+		case "mcp":
+			// "Probar conexión" (a later task) refreshes its own list from this cue.
+			return;
 		case "presence":
 			return;
 	}
@@ -132,6 +135,8 @@ export function eventKey(event: LiveEvent): string | null {
 			return `${event.type}:${event.projectId ?? ""}`;
 		case "notification":
 			return "notification";
+		case "mcp":
+			return "mcp";
 		case "presence":
 			return null;
 	}

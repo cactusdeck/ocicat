@@ -17,6 +17,11 @@ function readVersion(): string {
 	return (JSON.parse(raw) as { version: string }).version;
 }
 
+/** Where the installation's encryption key lives; back it up together with the database. */
+export function secretKeyPath(config: Pick<Config, "dataDir">): string {
+	return join(config.dataDir, "secret.key");
+}
+
 /**
  * The one base `Ctx` of the process. Build it once per database: core's write
  * queue is keyed on the identity of `ctx.db`, so never clone or rebuild it.
@@ -32,7 +37,7 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		mailer: config.smtp ? createMailer(config.smtp) : null,
 		files: createDiskFileStore(join(config.dataDir, "files")),
 		// Creates `<dataDir>/secret.key` (mode 600) on first use.
-		secrets: createSecrets(join(config.dataDir, "secret.key")),
+		secrets: createSecrets(secretKeyPath(config)),
 		// `attachRealtime` (realtime/socket.ts) replaces this with the live hub.
 		bus: { publish() {} },
 		log: { warn: (message) => console.warn(`[pulso] ${message}`) },

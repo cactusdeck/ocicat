@@ -21,6 +21,11 @@ import { SESSION_COOKIE } from "../http/session";
 import { baseUrl } from "../http/wellKnown";
 import { createRateLimiter } from "../rateLimit";
 import { registerPrompts } from "./prompts";
+import {
+	createRecentSessions,
+	type RecentSession,
+	type RecentSessions,
+} from "./recent";
 import { createSessions, type McpSession } from "./sessions";
 import { registerTools } from "./tools";
 
@@ -37,6 +42,8 @@ export type Mcp = {
 	handle(c: Context, publicUrl: string): Promise<Response>;
 	/** Open sessions. */
 	size(): number;
+	/** The person's recent sessions in a workspace, for "Probar conexión" (in memory only). */
+	connections(userId: string, workspaceId: string): RecentSession[];
 	/** Closes idle sessions and those whose token stopped being valid. */
 	sweep(): Promise<void>;
 	/** Starts the periodic sweep (no timers until then, so tests stay deterministic). */
@@ -80,6 +87,14 @@ export function createMcp(options: McpOptions): Mcp {
 		windowMs: 60_000,
 		now: () => ctx.now(),
 	});
+	// `ctx.bus` is read at call time: the live hub replaces it after this is built.
+	const recent: RecentSessions = createRecentSessions({
+		now: () => ctx.now(),
+		onChange: (userId, workspaceId, at) =>
+			ctx.bus.publish([
+				{ event: { type: "mcp", workspaceId, at }, to: userId },
+			]),
+	});
 	let timer: ReturnType<typeof setInterval> | null = null;
 	let stopping = false;
 
@@ -113,9 +128,16 @@ export function createMcp(options: McpOptions): Mcp {
 				void sessions.close(sid);
 			},
 		});
+		const agentSessionId = `${prefix}.mcp-${id.slice(0, 16)}`;
 		const handles = registerTools(
 			server,
-			{ ctx, limiter, sessionKey: id },
+			{
+				ctx,
+				limiter,
+				sessionKey: id,
+				onCall: (tool) =>
+					recent.called(actor.userId, token.workspaceId, agentSessionId, tool),
+			},
 			token.scope,
 		);
 		registerPrompts(server);
@@ -125,7 +147,7 @@ export function createMcp(options: McpOptions): Mcp {
 		await server.connect(transport);
 		return {
 			id,
-			agentSessionId: `${prefix}.mcp-${id.slice(0, 16)}`,
+			agentSessionId,
 			tokenId: token.id,
 			prefix,
 			userId: actor.userId,
@@ -228,6 +250,14 @@ export function createMcp(options: McpOptions): Mcp {
 			agentSessionId: session.agentSessionId,
 			token: { ...token, clientName },
 		};
+		// A new session shows in "Probar conexión" as soon as it says hello.
+		if (fresh)
+			recent.started(
+				actor.userId,
+				token.workspaceId,
+				session.agentSessionId,
+				clientName,
+			);
 		try {
 			const ws = await getWorkspace(ctx, actor, token.workspaceId);
 			session.setDeleteAllowed(ws.mcpAllowDelete === true);
@@ -250,6 +280,7 @@ export function createMcp(options: McpOptions): Mcp {
 	return {
 		handle,
 		size: () => sessions.size(),
+		connections: (userId, workspaceId) => recent.list(userId, workspaceId),
 		sweep: () => sessions.sweep(),
 		start() {
 			if (timer) return;

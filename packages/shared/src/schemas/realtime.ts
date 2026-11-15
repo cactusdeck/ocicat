@@ -73,6 +73,12 @@ export const LiveEvent = z.discriminatedUnion("type", [
 		workspaceId: Id,
 		unread: z.number().int().nonnegative(),
 	}),
+	// Delivered only to the person whose MCP connections changed ("Probar conexión"): ask the API again.
+	z.object({
+		type: z.literal("mcp"),
+		workspaceId: Id,
+		at: At,
+	}),
 	z.object({
 		type: z.literal("presence"),
 		scope: PresenceScope,

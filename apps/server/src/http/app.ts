@@ -17,6 +17,7 @@ import { commentRoutes } from "./routes/comments";
 import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
 import { labelRoutes } from "./routes/labels";
+import { mcpConnectionRoutes } from "./routes/mcpConnections";
 import { memberRoutes } from "./routes/members";
 import { notificationRoutes } from "./routes/notifications";
 import { oauthRoutes } from "./routes/oauth";
@@ -109,6 +110,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", notificationRoutes(routeDeps));
 	app.route("/api/v1", tokenRoutes(routeDeps));
 	app.route("/api/v1", agentRoutes(routeDeps));
+	app.route("/api/v1", mcpConnectionRoutes(routeDeps));
 	app.route("/api/v1", consentRoutes(routeDeps));
 
 	// Outside /api: no session middleware and no Origin check (see each module).

@@ -678,7 +678,13 @@ interface Extra {
 /** Registers every tool on a session's server. Write tools stay hidden for a read token. */
 export function registerTools(
 	server: McpServer,
-	env: { ctx: Ctx; limiter: RateLimiter; sessionKey: string },
+	env: {
+		ctx: Ctx;
+		limiter: RateLimiter;
+		sessionKey: string;
+		/** Told the name of every tool a client calls (for "Probar conexión"). */
+		onCall?: (tool: string) => void;
+	},
 	scope: "read" | "write",
 ): ToolHandles {
 	const handles: Partial<Record<McpToolName, RegisteredTool>> = {};
@@ -711,6 +717,7 @@ export function registerTools(
 							? "en"
 							: "es";
 					env.limiter.hit(env.sessionKey);
+					env.onCall?.(name);
 					const call: Call = {
 						ctx: env.ctx,
 						actor,

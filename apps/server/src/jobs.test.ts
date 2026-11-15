@@ -5,6 +5,7 @@ import {
 	runMaintenance,
 	startJobs,
 	UNREAD_NOTICE_AGE_MS,
+	WEBHOOK_DELIVERY_AGE_MS,
 } from "./jobs";
 
 const MIN = 60_000;
@@ -178,6 +179,10 @@ describe("runMaintenance", () => {
 		expect(UNREAD_NOTICE_AGE_MS).toBe(365 * 24 * HOUR);
 	});
 
+	it("finished webhook deliveries are kept a week", () => {
+		expect(WEBHOOK_DELIVERY_AGE_MS).toBe(7 * 24 * HOUR);
+	});
+
 	it("sweeps with the real services and reports one line", async () => {
 		const ctx = await createTestCtx();
 		const line = await runMaintenance(ctx);
@@ -185,6 +190,7 @@ describe("runMaintenance", () => {
 		expect(line).toMatch(/archivos/);
 		expect(line).toMatch(/avisos antiguos/);
 		expect(line).toMatch(/sesiones/);
+		expect(line).toMatch(/entregas de webhook/);
 		expect(line).not.toContain("\n");
 	});
 });
