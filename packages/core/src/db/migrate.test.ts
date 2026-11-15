@@ -2,7 +2,7 @@ import { PulsoError } from "@cactusdeck/pulso-shared";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createTestCtx, openTestDb } from "../testing/harness";
-import { migrate, pendingMigrations } from "./migrate";
+import { knownMigrationTags, migrate, pendingMigrations } from "./migrate";
 import { migrations } from "./migrations.generated";
 import { memberships, teams, users, workspaces } from "./schema";
 
@@ -22,6 +22,13 @@ describe("migrate", () => {
 		const ctx = await createTestCtx();
 		expect(await pendingMigrations(ctx.db)).toEqual([]);
 		expect(await migrate(ctx.db)).toEqual({ applied: [] });
+	});
+
+	it("knownMigrationTags lists the embedded tags, oldest first, in an order that sorts by name", () => {
+		const tags = knownMigrationTags();
+		expect(tags).toEqual(migrations.map((m) => m.tag));
+		expect(tags.length).toBeGreaterThan(0);
+		expect([...tags].sort()).toEqual(tags);
 	});
 
 	it("returns the applied tags on an empty database", async () => {

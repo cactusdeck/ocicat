@@ -245,7 +245,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	return {
 		publicUrl,
 		port,
-		dataDir: resolve(env.PULSO_DATA_DIR?.trim() || "./data"),
+		dataDir: parseDataDir(env),
 		smtp,
 		google: parseOAuth(env, "GOOGLE"),
 		github: parseOAuth(env, "GITHUB"),
@@ -253,4 +253,20 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		trustProxy: parseTrustProxy(env.PULSO_TRUST_PROXY),
 		s3: parseS3Config(env),
 	};
+}
+
+/** What the `pulso` command line needs: where the data is and whether files are in S3. */
+export type CliConfig = Pick<Config, "dataDir" | "s3">;
+
+/** `PULSO_DATA_DIR` as an absolute path (default `./data`). */
+export function parseDataDir(env: NodeJS.ProcessEnv): string {
+	return resolve(env.PULSO_DATA_DIR?.trim() || "./data");
+}
+
+/**
+ * The CLI's configuration: only `PULSO_DATA_DIR` and `PULSO_S3_*`, so it runs
+ * without `PULSO_PUBLIC_URL` or anything else the server needs.
+ */
+export function loadCliConfig(env: NodeJS.ProcessEnv): CliConfig {
+	return { dataDir: parseDataDir(env), s3: parseS3Config(env) };
 }

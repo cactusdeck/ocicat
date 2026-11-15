@@ -65,3 +65,8 @@ export async function migrate(
 	}
 	return { applied };
 }
+
+/** Tags of every migration this code knows, oldest first (backups check theirs against it). */
+export function knownMigrationTags(): string[] {
+	return migrations.map((m) => m.tag);
+}

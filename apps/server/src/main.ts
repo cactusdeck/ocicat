@@ -3,6 +3,7 @@ import { getInstance } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
 import { checkS3Storage, createS3FileStore } from "./adapters/s3Files";
+import { startHeartbeat } from "./backup";
 import { ConfigError, loadConfig } from "./config";
 import { buildCtx, secretKeyPath } from "./ctx";
 import { BootError, openDatabase } from "./db";
@@ -39,6 +40,11 @@ async function main(): Promise<void> {
 		});
 	}
 
+	// `pulso restore` refuses while this file is fresh, from before the
+	// migration until the process exits (after the database closes); a crash
+	// leaves it to go stale in 30 s.
+	const heartbeat = startHeartbeat(config.dataDir);
+	process.on("exit", () => heartbeat.stop());
 	const database = await openDatabase(config).catch((err: unknown) => {
 		if (err instanceof PulsoError || err instanceof BootError)
 			return fail(err.message);

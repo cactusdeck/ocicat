@@ -18,7 +18,7 @@ import { type Client, createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import type { Config } from "./config";
 
-const BUSY_TIMEOUT_MS = 5000;
+export const BUSY_TIMEOUT_MS = 5000;
 const KEEP_BACKUPS = 5;
 
 /** A one-line, user-facing boot failure (no stack trace needed). */
@@ -32,7 +32,8 @@ export class BootError extends Error {
 const oneLine = (err: unknown): string =>
 	(err instanceof Error ? err.message : String(err)).replace(/\s+/g, " ");
 
-const stamp = (d: Date): string =>
+/** `YYYYMMDD-HHMMSS` in UTC: the name of every backup, so name order is age order. */
+export const stamp = (d: Date): string =>
 	d
 		.toISOString()
 		.replace(/\.\d+Z$/, "")
@@ -50,7 +51,19 @@ function pruneBackups(dir: string): void {
 }
 
 /**
- * Snapshot with `VACUUM INTO` (consistent whatever the WAL holds), written to a
+ * Writes a consistent copy of the database open in `client` to `target` (a
+ * new file): `VACUUM INTO` reads one snapshot, committed WAL content included,
+ * while other connections keep writing.
+ */
+export async function vacuumInto(
+	client: Client,
+	target: string,
+): Promise<void> {
+	await client.execute(`VACUUM INTO '${target.replaceAll("'", "''")}'`);
+}
+
+/**
+ * Snapshot with `vacuumInto`, written to a
  * temp name and renamed when complete. Any failure removes the partial file
  * and throws, so the caller never migrates without a backup.
  */
@@ -68,7 +81,7 @@ async function backupDatabase(
 	try {
 		mkdirSync(backups, { recursive: true });
 		rmSync(partial, { force: true });
-		await client.execute(`VACUUM INTO '${partial.replaceAll("'", "''")}'`);
+		await vacuumInto(client, partial);
 		renameSync(partial, final);
 	} catch (err) {
 		try {

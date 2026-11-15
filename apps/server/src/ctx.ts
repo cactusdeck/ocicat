@@ -12,7 +12,8 @@ import type { Config } from "./config";
 // Injected by scripts/build.mjs (esbuild `define`); undefined in dev and tests.
 declare const __PULSO_VERSION__: string | undefined;
 
-function readVersion(): string {
+/** This build's Pulso version (also written into backups). */
+export function readVersion(): string {
 	if (typeof __PULSO_VERSION__ !== "undefined") return __PULSO_VERSION__;
 	const raw = readFileSync(new URL("../package.json", import.meta.url), "utf8");
 	return (JSON.parse(raw) as { version: string }).version;
