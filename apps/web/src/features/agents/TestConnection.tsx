@@ -1,3 +1,4 @@
+import { useAgentConnections } from "../../api/agents";
 import { useMcpConnections } from "../../api/tokens";
 import { useLocale, useT } from "../../i18n";
 import { Button } from "../../ui";
@@ -15,10 +16,19 @@ const time = (ms: number, locale: string) =>
  * "Probar conexión": the person's recent MCP sessions. The page asks again when the live channel
  * says they changed; the button asks by hand. A session that has called a tool is proof it works.
  */
-export function TestConnection({ workspaceId }: { workspaceId: string }) {
+export function TestConnection({
+	workspaceId,
+	agentId,
+}: {
+	workspaceId: string;
+	/** An admin looking at an agent's sessions instead of their own. */
+	agentId?: string;
+}) {
 	const t = useT();
 	const { locale } = useLocale();
-	const sessions = useMcpConnections(workspaceId);
+	const own = useMcpConnections(agentId ? undefined : workspaceId);
+	const theirs = useAgentConnections(agentId);
+	const sessions = agentId ? theirs : own;
 	const list = sessions.data ?? [];
 	return (
 		<div className={styles.panelBody}>

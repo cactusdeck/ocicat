@@ -1,3 +1,5 @@
+import { createWorkspace } from "@cactusdeck/pulso-core";
+import type { AgentDTO, CreatedTokenDTO } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootMcp, call } from "../../testing/mcp";
@@ -79,5 +81,83 @@ describe("GET /workspaces/:ws/mcp-connections (Probar conexión)", () => {
 			});
 		}
 		expect(JSON.stringify(items)).not.toContain("Claude Code");
+	});
+});
+
+describe('GET /agents/:id/mcp-connections (an admin\'s "Probar conexión" for an agent)', () => {
+	async function withAgentSession() {
+		const r = await bootMcp();
+		const made = await r.ana.post<AgentDTO>(`/workspaces/${r.ws.id}/agents`, {
+			name: "Ada",
+		});
+		const agent = made.body;
+		const tok = await r.ana.post<CreatedTokenDTO>(
+			`/agents/${agent.id}/tokens`,
+			{
+				workspaceId: r.ws.id,
+				name: "CI",
+				scope: "write",
+				projectIds: null,
+				expiresInDays: null,
+			},
+		);
+		const client = await r.connect(tok.body.token, { name: "Claude Code" });
+		return { r, agent, tok: tok.body, client };
+	}
+
+	it("an admin sees the agent's recent sessions, and not their own", async () => {
+		const { r, agent, client } = await withAgentSession();
+		await call(client, "list_projects");
+		const res = await r.ana.get<Sessions>(
+			`/agents/${agent.id}/mcp-connections`,
+		);
+		expect(res.status).toBe(200);
+		expect(res.body.sessions).toHaveLength(1);
+		expect(res.body.sessions[0]).toMatchObject({
+			clientName: "Claude Code",
+			tools: ["list_projects"],
+		});
+		// The person route is per signed-in person: the admin has none of their own.
+		const own = await r.ana.get<Sessions>(
+			`/workspaces/${r.ws.id}/mcp-connections`,
+		);
+		expect(own.body.sessions).toEqual([]);
+	});
+
+	it("a member gets 403, no cookie 401, an unknown agent 404", async () => {
+		const { r, agent } = await withAgentSession();
+		const url = `/agents/${agent.id}/mcp-connections`;
+		expect((await r.bea.client.get(url)).status).toBe(403);
+		expect((await r.t.client().get(url)).status).toBe(401);
+		expect((await r.ana.get("/agents/nope/mcp-connections")).status).toBe(404);
+	});
+
+	it("someone from another workspace gets 404", async () => {
+		const { r, agent } = await withAgentSession();
+		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Otro" });
+		const stranger = await r.t.addMember({
+			workspace: other.id,
+			inviterId: r.admin.userId,
+			email: "zoe@example.com",
+			role: "admin",
+		});
+		const res = await stranger.client.get(
+			`/agents/${agent.id}/mcp-connections`,
+		);
+		expect(res.status).toBe(404);
+	});
+
+	it("a token never reaches it, not even the agent's own", async () => {
+		const { r, agent, tok } = await withAgentSession();
+		const url = `/agents/${agent.id}/mcp-connections`;
+		const viaAgent = await r.t
+			.client({ origin: null })
+			.get(url, bearer(tok.token));
+		expect([401, 403]).toContain(viaAgent.status);
+		const mine = await mintToken(r.ana, r.ws.id);
+		const viaAdmin = await r.t
+			.client({ origin: null })
+			.get(url, bearer(mine.token));
+		expect([401, 403]).toContain(viaAdmin.status);
 	});
 });

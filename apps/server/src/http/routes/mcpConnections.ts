@@ -1,4 +1,4 @@
-import { getWorkspace } from "@cactusdeck/pulso-core";
+import { getManagedAgent, getWorkspace } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { type AppEnv, requireActor } from "../session";
@@ -18,6 +18,15 @@ export function mcpConnectionRoutes({ ctx, mcp }: RouteDeps): Hono<AppEnv> {
 			sessions:
 				actor.kind === "user" ? mcp.connections(actor.userId, ws.id) : [],
 		});
+	});
+	// An admin looks at an agent's sessions (the agent has no browser session of its own).
+	routes.get("/agents/:id/mcp-connections", async (c) => {
+		const agent = await getManagedAgent(
+			ctx,
+			requireActor(c.var.actor),
+			c.req.param("id"),
+		);
+		return c.json({ sessions: mcp.connections(agent.id, agent.workspaceId) });
 	});
 	return routes;
 }

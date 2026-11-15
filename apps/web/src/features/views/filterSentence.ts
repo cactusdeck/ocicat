@@ -10,7 +10,13 @@ import type { MessageKey, t as translate } from "../../i18n";
 type Translate = typeof translate;
 
 /** What names an id: only a `name` is needed, so people, statuses, labels and projects all fit. */
-export type NameLookup = ReadonlyMap<string, { name: string }>;
+export type NameLookup = ReadonlyMap<
+	string,
+	{
+		name: string /** Only people have it: "agent" gets a marker. */;
+		kind?: string;
+	}
+>;
 
 export interface SentenceLookups {
 	statuses: NameLookup;
@@ -26,7 +32,12 @@ export interface SentenceValue {
 	label: string;
 	/** The id names something that no longer exists (or that this person cannot see). */
 	missing: boolean;
+	/** An agent member (not a person): drawn with an icon and read as "agente". */
+	agent?: boolean;
 }
+
+const isAgent = (field: FilterField, id: string, lookups: SentenceLookups) =>
+	field === "assignee" && lookups.people.get(id)?.kind === "agent";
 
 export interface SentenceCondition {
 	field: FilterField;
@@ -93,7 +104,12 @@ export function filterSentence(
 			const label = valueLabel(condition.field, id, lookups, t);
 			return label === null
 				? { id, label: t("filter.missing"), missing: true }
-				: { id, label, missing: false };
+				: {
+						id,
+						label,
+						missing: false,
+						...(isAgent(condition.field, id, lookups) ? { agent: true } : {}),
+					};
 		}),
 	}));
 }
@@ -103,7 +119,7 @@ export function valueOptions(
 	field: FilterField,
 	lookups: SentenceLookups,
 	t: Translate,
-): { id: string; label: string }[] {
+): { id: string; label: string; agent?: boolean }[] {
 	const named = (lookup: NameLookup, first: string[] = []) => [
 		...first,
 		...[...lookup.keys()].filter((id) => !first.includes(id)),
@@ -129,5 +145,6 @@ export function valueOptions(
 	return ids.map((id) => ({
 		id,
 		label: valueLabel(field, id, lookups, t) ?? id,
+		...(isAgent(field, id, lookups) ? { agent: true } : {}),
 	}));
 }

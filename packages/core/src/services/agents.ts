@@ -124,6 +124,17 @@ async function manageAgent(
 	return found;
 }
 
+/** For an admin looking at an agent (e.g. its live connections): the agent's id and workspace, or the usual refusals. */
+export async function getManagedAgent(
+	ctx: Ctx,
+	actor: Actor,
+	agentId: string,
+): Promise<{ id: string; workspaceId: string }> {
+	const session = requireSession(actor);
+	const { user, workspaceId } = await manageAgent(ctx, session, agentId);
+	return { id: user.id, workspaceId };
+}
+
 async function describe(
 	db: DbOrTx,
 	ctx: Pick<Ctx, "now">,

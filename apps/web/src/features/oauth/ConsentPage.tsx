@@ -87,16 +87,12 @@ export default function ConsentPage() {
 						},
 			);
 			setLeaving(consent?.redirectHost ?? "");
-			// A full navigation: it is the client's own address (possibly a custom scheme or host).
+			// A full navigation: it is the client's own address (https, or http on a loopback address).
 			window.location.assign(result.redirect);
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 410)
 				setError(t("consent.expired"));
-			else if (
-				e instanceof ApiError &&
-				e.status === 422 &&
-				e.details?.field === "request_id"
-			)
+			else if (e instanceof ApiError && e.status === 422 && !e.details?.field)
 				setError(t("consent.invalid"));
 			else setError(describeError(e).form ?? t("errors.generic"));
 		}

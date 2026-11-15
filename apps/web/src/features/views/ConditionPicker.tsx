@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Button, Popover } from "../../ui";
+import { BotIcon } from "../../ui/icons";
 import { CheckRow } from "../common/CheckRow";
 import styles from "./FilterBar.module.css";
 import type { SentenceCondition } from "./filterSentence";
@@ -9,6 +10,25 @@ import { MAX_FILTER_VALUES } from "./viewState";
 export interface ConditionOption {
 	id: string;
 	label: string;
+	agent?: boolean;
+}
+
+/** The name, and for an agent a bot icon plus " (agente)" for screen readers. */
+function Named({
+	label,
+	agent,
+}: {
+	label: string;
+	agent?: boolean | undefined;
+}) {
+	const t = useT();
+	if (!agent) return <>{label}</>;
+	return (
+		<>
+			<BotIcon size={12} />
+			{label} <span className={styles.srOnly}>({t("filter.agentMark")})</span>
+		</>
+	);
 }
 
 /** Longer lists than this get a text field to narrow them. */
@@ -108,7 +128,7 @@ export function ConditionPicker({
 								</s>
 							) : (
 								<em key={value.id} className={styles.value}>
-									{value.label}
+									<Named label={value.label} agent={value.agent} />
 								</em>
 							),
 						])
@@ -142,7 +162,7 @@ export function ConditionPicker({
 								disabled={full && !chosen.has(option.id)}
 								onChange={(on) => onToggle(option.id, on)}
 							>
-								{option.label}
+								<Named label={option.label} agent={option.agent} />
 							</CheckRow>
 						))
 					)}

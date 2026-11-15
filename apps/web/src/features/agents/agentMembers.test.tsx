@@ -1,5 +1,6 @@
+import { MutationCache } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FakeAgent } from "../../testing/agentHandlers";
 import { makeMember, makeUser } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
@@ -358,8 +359,208 @@ describe("agents in people lists", () => {
 				members: { w1: [makeMember(ana, "admin"), makeMember(bot, "member")] },
 			},
 		});
-		const avatar = await screen.findByRole("img", { name: "Robo" });
+		const avatar = await screen.findByRole("img", { name: /^Robo/ });
 		expect(avatar).toHaveAttribute("data-agent");
 		expect(avatar).not.toHaveTextContent("R");
+	});
+});
+
+const agentToken = (id: string, name: string) => ({
+	id,
+	userId: "a1",
+	workspaceId: "w1",
+	name,
+	prefix: `Pref${id}ab`.slice(0, 8),
+	scope: "write" as const,
+	projectIds: null,
+	createdAt: 1_700_000_000_000,
+	lastUsedAt: null,
+	expiresAt: null,
+	revokedAt: null,
+	clientName: null,
+	kind: "pat" as const,
+});
+
+describe("round 1: an agent's token list", () => {
+	it("does not show an old revoke error when the dialog opens for another token", async () => {
+		const { user, db } = await renderApp(PAGE, {
+			db: {
+				agents: [robo()],
+				tokens: [agentToken("k1", "Uno"), agentToken("k2", "Dos")],
+			},
+		});
+		db.failures["DELETE /agents/a1/tokens/x"] = {
+			status: 500,
+			code: "internal",
+			message: "Algo falló en el servidor",
+		};
+		await user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		await user.click(
+			await screen.findByRole("button", { name: "Revocar Uno" }),
+		);
+		let dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("button", { name: "Revocar" }));
+		expect(
+			await within(dialog).findByText("Algo falló en el servidor"),
+		).toBeInTheDocument();
+		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		await user.click(screen.getByRole("button", { name: "Revocar Dos" }));
+		dialog = await screen.findByRole("dialog");
+		expect(within(dialog).queryByText("Algo falló en el servidor")).toBeNull();
+	});
+
+	it("reloads the list when the revoke fails because the token is already gone", async () => {
+		const { user, db } = await renderApp(PAGE, {
+			db: { agents: [robo()], tokens: [agentToken("k1", "Uno")] },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		await screen.findByText("Uno");
+		db.failures["DELETE /agents/a1/tokens/x"] = {
+			status: 404,
+			code: "not_found",
+			message: "No encontramos ese token",
+		};
+		const row = db.tokens[0];
+		if (row) row.revokedAt = Date.now();
+		await user.click(screen.getByRole("button", { name: "Revocar Uno" }));
+		await user.click(
+			within(await screen.findByRole("dialog")).getByRole("button", {
+				name: "Revocar",
+			}),
+		);
+		await waitFor(() => expect(screen.queryByText("Uno")).toBeNull());
+	});
+});
+
+describe("round 1: webhook secrets and focus", () => {
+	const open = async (agent = robo(), over = {}) => {
+		const view = await renderApp(PAGE, { db: { agents: [agent], ...over } });
+		await view.user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		return view;
+	};
+	const hooked = () =>
+		robo({
+			webhook: {
+				url: "https://a.example.com/x",
+				allowPrivate: false,
+				lastStatus: 200,
+				lastAt: 1_700_000_000_000,
+				paused: null,
+			},
+		});
+
+	it("rotating shows a new secret once and keeps the address", async () => {
+		const { user, db } = await open(hooked());
+		await user.click(
+			await screen.findByRole("button", { name: "Rotar secreto" }),
+		);
+		expect(await screen.findByText(/^whsec_/)).toBeInTheDocument();
+		expect(db.calls.at(-1)?.body).toEqual({
+			url: "https://a.example.com/x",
+			rotateSecret: true,
+		});
+		expect(db.agents[0]?.webhook?.url).toBe("https://a.example.com/x");
+	});
+
+	it("removing clears the address and sends url null", async () => {
+		const { user, db } = await open(hooked());
+		await user.click(
+			await screen.findByRole("button", { name: "Quitar webhook" }),
+		);
+		await waitFor(() => expect(db.agents[0]?.webhook).toBeNull());
+		expect(db.calls.at(-1)?.body).toEqual({ url: null });
+		expect(screen.getByLabelText("Dirección del webhook")).toHaveValue("");
+		expect(screen.queryByRole("button", { name: "Quitar webhook" })).toBeNull();
+	});
+
+	it("the webhook secret is not left in the mutation cache", async () => {
+		const caches = new Set<MutationCache>();
+		const build = MutationCache.prototype.build;
+		vi.spyOn(MutationCache.prototype, "build").mockImplementation(function (
+			this: MutationCache,
+			...args: Parameters<MutationCache["build"]>
+		) {
+			caches.add(this);
+			return build.apply(this, args);
+		} as MutationCache["build"]);
+		const { user } = await open();
+		await user.type(
+			await screen.findByLabelText("Dirección del webhook"),
+			"https://a.example.com/hook",
+		);
+		await user.click(screen.getByRole("button", { name: "Guardar webhook" }));
+		expect(await screen.findByText(/^whsec_/)).toBeInTheDocument();
+		const held = [...caches]
+			.flatMap((c) => c.getAll())
+			.filter((m) => JSON.stringify(m.state.data ?? null).includes("whsec_"));
+		expect(held).toEqual([]);
+		vi.restoreAllMocks();
+	});
+
+	it("cancelling the token dialog returns focus to its opener, not to an older secret", async () => {
+		const { user } = await open();
+		const make = async (name: string) => {
+			await user.click(
+				(
+					await screen.findAllByRole("button", { name: "Crear token" })
+				)[0] as HTMLElement,
+			);
+			const dialog = await screen.findByRole("dialog");
+			await user.type(within(dialog).getByLabelText(/Nombre/), name);
+			await user.click(
+				within(dialog).getByRole("button", { name: "Crear token" }),
+			);
+			await screen.findByText(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
+		};
+		await make("Primero");
+		const opener = screen.getByRole("button", { name: "Crear token" });
+		await user.click(opener);
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		await waitFor(() => expect(opener).toHaveFocus());
+	});
+});
+
+describe("round 1: the agent's own 'Probar conexión'", () => {
+	it("shows the agent's recent MCP sessions in its panel", async () => {
+		const { user } = await renderApp(PAGE, {
+			db: {
+				agents: [robo()],
+				mcpSessions: [
+					{
+						id: "s1",
+						userId: "a1",
+						workspaceId: "w1",
+						clientName: "Claude Code",
+						startedAt: 1_700_000_000_000,
+						lastCallAt: 1_700_000_100_000,
+						tools: ["list_projects"],
+					},
+				],
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		expect(await screen.findByText("Claude Code")).toBeInTheDocument();
+		expect(screen.getByText(/Funciona/)).toBeInTheDocument();
+	});
+
+	it("says there are no recent connections yet", async () => {
+		const { user } = await renderApp(PAGE, { db: { agents: [robo()] } });
+		await user.click(
+			await screen.findByRole("button", { name: "Administrar Robo" }),
+		);
+		expect(
+			await screen.findByText("Aún no hay conexiones recientes."),
+		).toBeInTheDocument();
 	});
 });

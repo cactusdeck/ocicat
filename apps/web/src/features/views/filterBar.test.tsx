@@ -489,3 +489,45 @@ describe("filter bar", () => {
 		);
 	});
 });
+
+describe("round 1: agents in the assignee filter", () => {
+	it("tells an agent from a person with the same name, by an icon and by text", async () => {
+		const revisor = makeUser({ id: "u3", name: "Revisor", email: "r@x.com" });
+		const bot = makeUser({
+			id: "a1",
+			kind: "agent",
+			name: "Revisor",
+			email: null,
+		});
+		const { user } = await renderApp("/w/acme/p/PUL/list?f=assignee:me", {
+			db: {
+				tasks: TASKS,
+				users: [ana, beto, revisor, bot],
+				members: {
+					w1: [
+						makeMember(ana, "admin"),
+						makeMember(beto, "member"),
+						makeMember(revisor, "member"),
+						makeMember(bot, "member"),
+					],
+				},
+			},
+		});
+		const region = await bar();
+		await user.click(
+			await within(region).findByRole("button", { name: /asignada a es yo/ }),
+		);
+		const person = await screen.findByRole("checkbox", { name: "Revisor" });
+		const agent = screen.getByRole("checkbox", { name: "Revisor (agente)" });
+		expect(person).not.toBe(agent);
+		expect(agent.closest("label")?.querySelector("svg")).not.toBeNull();
+		expect(person.closest("label")?.querySelector("svg")).toBeNull();
+		// Chosen, the sentence keeps the difference.
+		await user.click(agent);
+		expect(
+			await within(region).findByRole("button", {
+				name: /asignada a es yo o Revisor \(agente\)/,
+			}),
+		).toBeInTheDocument();
+	});
+});

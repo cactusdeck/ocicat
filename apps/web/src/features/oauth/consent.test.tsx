@@ -117,6 +117,19 @@ describe("the consent page", () => {
 		).toBeInTheDocument();
 	});
 
+	it("a client that asked for read only cannot be given write", async () => {
+		const readOnly = consent();
+		readOnly.request.maxScope = "read";
+		await renderApp(PAGE, { db: { consents: { [REQUEST]: readOnly } } });
+		await screen.findByRole("button", { name: "Permitir" });
+		expect(
+			screen.getByRole("radio", { name: /Lectura y escritura/ }),
+		).toBeDisabled();
+		expect(
+			screen.getByText("La aplicación pidió solo lectura."),
+		).toBeInTheDocument();
+	});
+
 	it("'Cancelar' goes back to the client with access_denied", async () => {
 		const assign = stubLocation();
 		const { user, db } = await renderApp(PAGE, {

@@ -1181,6 +1181,12 @@ const es = {
 	"workspace.mcpDelete": "Permitir borrar tareas por MCP",
 	"workspace.mcpDeleteHelp":
 		"Apagado por defecto: sin esto, los agentes no pueden borrar tareas.",
+	"ui.avatar.agent": "Agente",
+	"ui.avatar.agentNamed": "{name} (agente)",
+	"filter.agentMark": "agente",
+	"agentMembers.connections.title": "Probar conexión",
+	"agentMembers.connections.description":
+		"Las sesiones MCP recientes de este agente. La primera herramienta que use confirma que funciona.",
 } as const;
 
 export type MessageKey = keyof typeof es;

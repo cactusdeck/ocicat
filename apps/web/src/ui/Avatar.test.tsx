@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { activateLocale } from "../i18n";
 import { Avatar } from "./Avatar";
 
 describe("Avatar", () => {
@@ -42,11 +43,21 @@ describe("Avatar", () => {
 		const [a, b] = screen.getAllByRole("img");
 		expect(a?.getAttribute("data-hue")).toBe(b?.getAttribute("data-hue"));
 	});
-	it("draws an agent as a bot icon in its colour, still labelled", () => {
+	it("draws an agent as a bot icon in its colour, still labelled", async () => {
+		await activateLocale("es");
 		const { container } = render(<Avatar name="Robo" agent color="violet" />);
-		const a = screen.getByRole("img", { name: "Robo" });
+		const a = screen.getByRole("img", { name: /^Robo/ });
 		expect(a).toHaveAttribute("data-agent");
 		expect(a).not.toHaveTextContent("R");
 		expect(container.querySelector("svg")).not.toBeNull();
+	});
+	it("an agent is announced as an agent, decorative or not", async () => {
+		await activateLocale("es");
+		const { rerender } = render(
+			<Avatar name="Robo" agent color="violet" decorative />,
+		);
+		expect(screen.getByRole("img")).toHaveAccessibleName("Agente");
+		rerender(<Avatar name="Robo" agent color="violet" />);
+		expect(screen.getByRole("img")).toHaveAccessibleName("Robo (agente)");
 	});
 });

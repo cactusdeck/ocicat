@@ -1,5 +1,6 @@
 import type { ColorName } from "@cactusdeck/pulso-shared";
 import { useState } from "react";
+import { useT } from "../i18n";
 import styles from "./Avatar.module.css";
 import { colorVars } from "./colors";
 import { BotIcon } from "./icons";
@@ -37,6 +38,7 @@ export function Avatar({
 	agent = false,
 	color,
 }: AvatarProps) {
+	const t = useT();
 	// Remember which src failed, so a new src gets a fresh try.
 	const [failedSrc, setFailedSrc] = useState<string | null>(null);
 	const failed = src != null && failedSrc === src;
@@ -46,7 +48,13 @@ export function Avatar({
 	if (agent)
 		return (
 			<span
-				{...a11y}
+				// An agent is heard, not only seen: "Agente" before the name next to it.
+				role="img"
+				aria-label={
+					decorative
+						? t("ui.avatar.agent")
+						: t("ui.avatar.agentNamed", { name })
+				}
 				className={styles.avatar}
 				data-size={size}
 				data-agent=""

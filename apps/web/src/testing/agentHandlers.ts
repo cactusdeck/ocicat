@@ -184,6 +184,18 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 				return HttpResponse.json(toDto(g.agent));
 			}),
 		),
+		http.get(`${BASE}/agents/:id/mcp-connections`, ({ params }) => {
+			const g = agentFor(params.id);
+			if ("reply" in g) return g.reply;
+			return HttpResponse.json({
+				sessions: db.mcpSessions
+					.filter(
+						(s) =>
+							s.userId === g.agent.id && s.workspaceId === g.agent.workspaceId,
+					)
+					.map(({ userId: _u, workspaceId: _w, ...s }) => s),
+			});
+		}),
 		http.get(`${BASE}/agents/:id/tokens`, ({ params }) => {
 			const g = agentFor(params.id);
 			if ("reply" in g) return g.reply;
@@ -332,9 +344,11 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 			const id = new URL(request.url).searchParams.get("request_id") ?? "";
 			const found = db.consents[id];
 			if (!found)
-				return err(422, "validation", "Esta solicitud no es válida", {
-					field: "request_id",
-				});
+				return err(
+					422,
+					"validation",
+					"La solicitud de autorización no es válida. Vuelve a empezar desde la aplicación que quiere conectarse.",
+				);
 			if (found.state === "expired")
 				return err(410, "expired", "La solicitud caducó");
 			return HttpResponse.json(found.request);
@@ -354,9 +368,11 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 			if (bad) return bad;
 			const found = db.consents[body?.request_id ?? ""];
 			if (!found)
-				return err(422, "validation", "Esta solicitud no es válida", {
-					field: "request_id",
-				});
+				return err(
+					422,
+					"validation",
+					"La solicitud de autorización no es válida. Vuelve a empezar desde la aplicación que quiere conectarse.",
+				);
 			if (found.state === "expired")
 				return err(410, "expired", "La solicitud caducó");
 			const to = (params: Record<string, string>) => {
@@ -373,6 +389,11 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 				return err(404, "not_found", "No encontramos ese espacio de trabajo");
 			if (!body?.scope)
 				return err(422, "validation", "Elige un alcance", { field: "scope" });
+			if (body.scope === "write" && found.request.maxScope === "read")
+				return err(422, "validation", "La aplicación solo pidió lectura", {
+					field: "scope",
+					valid: ["read"],
+				});
 			if (body.scope === "write" && !ws.canWrite)
 				return err(403, "forbidden", "Un invitado solo puede dar lectura");
 			if (body.projectIds && body.projectIds.length === 0)

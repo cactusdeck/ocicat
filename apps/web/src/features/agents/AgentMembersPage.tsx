@@ -16,6 +16,7 @@ import { AgentDialog } from "./AgentDialog";
 import styles from "./Agents.module.css";
 import { AgentTokens } from "./AgentTokens";
 import { AgentWebhook } from "./AgentWebhook";
+import { TestConnection } from "./TestConnection";
 
 /** Settings → Agent members (admins): make agents, give them tokens and a webhook, disable them. */
 export default function AgentMembersPage() {
@@ -189,6 +190,15 @@ export default function AgentMembersPage() {
 									{expanded ? (
 										<div id={panelId} className={styles.panel}>
 											<AgentTokens workspaceId={ws} agent={agent} />
+											<section>
+												<h3 className={styles.panelTitle}>
+													{t("agentMembers.connections.title")}
+												</h3>
+												<p className={styles.note}>
+													{t("agentMembers.connections.description")}
+												</p>
+												<TestConnection workspaceId={ws} agentId={agent.id} />
+											</section>
 											<section>
 												<h3 className={styles.panelTitle}>
 													{t("webhook.title")}

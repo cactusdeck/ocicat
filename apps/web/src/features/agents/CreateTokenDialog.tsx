@@ -5,7 +5,14 @@ import {
 	TOKEN_EXPIRY_DAYS,
 	type TokenScope,
 } from "@cactusdeck/pulso-shared";
-import { type FormEvent, type RefObject, useEffect, useState } from "react";
+import {
+	type FormEvent,
+	type RefObject,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useCreateAgentToken } from "../../api/agents";
 import { useCreateToken } from "../../api/tokens";
 import { useT } from "../../i18n";
@@ -47,10 +54,23 @@ export function CreateTokenDialog({
 	const [expiry, setExpiry] = useState<Expiry>("90");
 	const [invalid, setInvalid] = useState<Record<string, string>>({});
 	const [error, setError] = useState<string | null>(null);
+	// Focus goes to the secret's copy button only after a token was made here; cancelling returns
+	// it to whoever opened the dialog (an older secret block may still be on screen).
+	const madeOne = useRef(false);
+	const focusTarget = useMemo<RefObject<HTMLElement | null>>(
+		() => ({
+			get current() {
+				return madeOne.current ? (returnFocusTo?.current ?? null) : null;
+			},
+			set current(_value) {},
+		}),
+		[returnFocusTo],
+	);
 
 	// A fresh form every time it opens (a refusal keeps what was typed while it stays open).
 	useEffect(() => {
 		if (!open) return;
+		madeOne.current = false;
 		setName("");
 		setScope("read");
 		setAll(true);
@@ -86,6 +106,7 @@ export function CreateTokenDialog({
 		setInvalid({});
 		try {
 			const created = await create.mutateAsync(result.data);
+			madeOne.current = true;
 			onCreated(created);
 			// The secret now lives only in the caller's state, not in this mutation's result.
 			create.reset();
@@ -109,7 +130,7 @@ export function CreateTokenDialog({
 	return (
 		<Dialog
 			open={open}
-			{...(returnFocusTo ? { returnFocusTo } : {})}
+			{...(returnFocusTo ? { returnFocusTo: focusTarget } : {})}
 			onOpenChange={onOpenChange}
 			title={t("agents.create.title")}
 			description={t("agents.create.description")}

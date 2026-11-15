@@ -1178,6 +1178,12 @@ const en: Record<keyof typeof es, string> = {
 	"workspace.mcpDelete": "Allow deleting tasks through MCP",
 	"workspace.mcpDeleteHelp":
 		"Off by default: without it agents cannot delete tasks.",
+	"ui.avatar.agent": "Agent",
+	"ui.avatar.agentNamed": "{name} (agent)",
+	"filter.agentMark": "agent",
+	"agentMembers.connections.title": "Test connection",
+	"agentMembers.connections.description":
+		"This agent's recent MCP sessions. The first tool it uses confirms it works.",
 };
 
 export default en;
