@@ -65,7 +65,7 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 			if (done) return;
 			done = true;
 			code = exit;
-			oauth?.close();
+			await oauth?.close();
 			// A hung server must not keep a terminating bridge alive.
 			await Promise.race([
 				http.terminateSession().catch(() => {}),
@@ -128,10 +128,14 @@ export function runBridge(opts: BridgeOptions): Promise<ExitCode> {
 					return;
 				}
 				// The server answered 401 and there is nobody to sign in again.
-				if (err instanceof UnauthorizedError || oauth.rejected) {
+				if (oauth.rejected) {
 					await oauth.forget();
 					throw new Fatal(STORED_REJECTED);
 				}
+				if (err instanceof UnauthorizedError || oauth.lockProblem)
+					throw new Fatal(
+						`Could not renew the stored authorization${oauth.lockProblem ? ` (${oauth.lockProblem})` : ""}. Nothing was removed: try again, or set PULSO_TOKEN.`,
+					);
 				throw err;
 			}
 		};

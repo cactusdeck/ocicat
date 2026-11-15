@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -197,6 +198,8 @@ type Stub = {
 	refreshCalls: number;
 	familyRevoked: boolean;
 	refreshToken: string;
+	tokenDelay: number;
+	dropPing: boolean;
 };
 const servers: Server[] = [];
 afterEach(async () => {
@@ -214,6 +217,8 @@ async function stub(valid: string[], refreshToken = "r0"): Promise<Stub> {
 		refreshCalls: 0,
 		familyRevoked: false,
 		refreshToken,
+		tokenDelay: 200,
+		dropPing: false,
 	};
 	const server = createServer(async (req, res) => {
 		const path = new URL(req.url ?? "/", "http://x").pathname;
@@ -245,7 +250,7 @@ async function stub(valid: string[], refreshToken = "r0"): Promise<Stub> {
 			});
 		if (path === "/oauth/token") {
 			st.refreshCalls++;
-			await new Promise((r) => setTimeout(r, 200));
+			await new Promise((r) => setTimeout(r, st.tokenDelay));
 			const body = new URLSearchParams(raw);
 			if (body.get("refresh_token") !== st.refreshToken) {
 				st.familyRevoked = true;
@@ -295,6 +300,7 @@ async function stub(valid: string[], refreshToken = "r0"): Promise<Stub> {
 				},
 				{ "mcp-session-id": "s1" },
 			);
+		if (st.dropPing && msg.method === "ping") return req.socket.destroy();
 		return json(200, {
 			jsonrpc: "2.0",
 			id: msg.id,
@@ -478,5 +484,69 @@ describe("stdio bridge against a recording server", () => {
 		);
 		expect(refused.code).toBe(2);
 		expect(refused.stderr).toMatch(/--allow-http/);
+	});
+
+	it("a network error after a good refresh does not wipe the stored tokens or stop the bridge", async () => {
+		const st = await stub([], "r0");
+		const home = configHome();
+		const host = new URL(st.url).host.replace(":", "_");
+		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
+		const file = join(home, "pulso-mcp", `${host}.json`);
+		writeFileSync(
+			file,
+			JSON.stringify({
+				clientInformation: { client_id: "c1" },
+				tokens: {
+					access_token: "stale",
+					refresh_token: "r0",
+					token_type: "Bearer",
+				},
+			}),
+			{ mode: 0o600 },
+		);
+		const b = live(["--url", st.url], { XDG_CONFIG_HOME: home });
+		b.send(INITIALIZE); // 401 -> refresh ok -> served
+		await b.until("serverInfo");
+		st.dropPing = true;
+		b.send({ jsonrpc: "2.0", id: 5, method: "ping" });
+		await b.until('"id":5');
+		expect(b.out()).toContain("Could not reach Pulso");
+		st.dropPing = false;
+		b.send({ jsonrpc: "2.0", id: 6, method: "ping" });
+		await b.until('"id":6'); // still alive and authorized
+		b.child.stdin.end();
+		expect(await b.exited).toBe(0);
+		expect(JSON.parse(readFileSync(file, "utf8")).tokens.refresh_token).toBe(
+			"r1",
+		);
+	});
+
+	it("SIGTERM in the middle of a refresh frees the lock and exits", async () => {
+		const st = await stub([], "r0");
+		st.tokenDelay = 4_000;
+		const home = configHome();
+		const host = new URL(st.url).host.replace(":", "_");
+		mkdirSync(join(home, "pulso-mcp"), { recursive: true });
+		const file = join(home, "pulso-mcp", `${host}.json`);
+		writeFileSync(
+			file,
+			JSON.stringify({
+				clientInformation: { client_id: "c1" },
+				tokens: {
+					access_token: "stale",
+					refresh_token: "r0",
+					token_type: "Bearer",
+				},
+			}),
+			{ mode: 0o600 },
+		);
+		const b = live(["--url", st.url], { XDG_CONFIG_HOME: home });
+		b.send(INITIALIZE);
+		for (let i = 0; i < 100 && !existsSync(`${file}.lock`); i++)
+			await new Promise((r) => setTimeout(r, 50));
+		expect(existsSync(`${file}.lock`)).toBe(true);
+		b.child.kill("SIGTERM");
+		await b.exited;
+		expect(existsSync(`${file}.lock`)).toBe(false);
 	});
 });

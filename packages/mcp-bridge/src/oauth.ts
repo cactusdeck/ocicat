@@ -1,8 +1,17 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdir, open, stat, unlink } from "node:fs/promises";
+import {
+	link,
+	mkdir,
+	readFile,
+	rename,
+	stat,
+	unlink,
+	writeFile,
+} from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { dirname } from "node:path";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
 	OAuthClientInformationMixed,
@@ -15,8 +24,31 @@ import { readStore, type Store, writeStore } from "./store";
 /** Why a sign-in is not possible or did not finish: fatal for the bridge. */
 export class SignInError extends Error {}
 
-const LOCK_WAIT_MS = 15_000;
-const LOCK_STALE_MS = 30_000;
+export type Timing = { waitMs: number; staleMs: number; refreshMs: number };
+/** `staleMs` must exceed `waitMs + refreshMs`: a live holder is never taken for dead. */
+const TIMING: Timing = { waitMs: 15_000, staleMs: 30_000, refreshMs: 10_000 };
+
+async function readLockId(path: string): Promise<string | undefined> {
+	try {
+		return (JSON.parse(await readFile(path, "utf8")) as { id?: string }).id;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Moves an expired lock aside atomically; gives it back if it turns out to be a live one. */
+async function breakStale(path: string): Promise<void> {
+	const seen = await readLockId(path);
+	const aside = `${path}.${randomBytes(6).toString("hex")}.stale`;
+	try {
+		await rename(path, aside);
+	} catch {
+		return; // Someone else already took it.
+	}
+	if ((await readLockId(aside)) !== seen)
+		await link(aside, path).catch(() => {}); // A live lock was moved: restore it.
+	await unlink(aside).catch(() => {});
+}
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 
@@ -64,6 +96,7 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		private readonly log: (line: string) => void,
 		private readonly env: Record<string, string | undefined>,
 		private readonly platform: string,
+		private readonly timing: Timing = TIMING,
 	) {}
 
 	get redirectUrl(): string {
@@ -89,8 +122,19 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		await writeStore(this.file, { ...(await this.load()), ...patch });
 	}
 
-	/** True once any request came back 401: the stored authorization is not being accepted. */
+	/**
+	 * The stored authorization is being refused: the refresh itself was refused, a request right
+	 * after a good refresh got 401, or there was nothing to renew. A plain 401 from an expired
+	 * access token is not one, and a later 2xx clears it.
+	 */
 	rejected = false;
+	/** What was refused, so only that token is ever removed. */
+	private refused: { refresh?: string; access?: string } = {};
+	private refreshedThisRun = false;
+	/** Why an exclusive refresh could not happen (lock), for the exit message. */
+	lockProblem: string | undefined;
+	private release: (() => Promise<void>) | undefined;
+	private readonly inflight = new AbortController();
 	private readonly stateValue = randomBytes(16).toString("hex");
 
 	state(): string {
@@ -102,55 +146,115 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		return this.server !== undefined;
 	}
 
-	/** Drops the stored tokens (keeps the registered client): they are no longer accepted. */
+	/**
+	 * Drops the stored tokens (keeps the registered client) when they are the ones that were
+	 * refused. Tokens another process just refreshed are left alone.
+	 */
 	async forget(): Promise<void> {
-		await this.save({ tokens: undefined });
+		const release = await this.lock().catch(() => undefined);
+		if (!release) return;
+		try {
+			const stored = (await this.load()).tokens;
+			const same = this.refused.refresh
+				? stored?.refresh_token === this.refused.refresh
+				: this.refused.access !== undefined &&
+					stored?.access_token === this.refused.access;
+			if (same) await this.save({ tokens: undefined });
+		} finally {
+			await release();
+		}
 	}
 
 	/**
 	 * Wraps `fetch` for the SDK. Refresh tokens rotate and a reused one revokes the whole
 	 * authorization, so refreshes are serialised across bridge processes with a lock file: whoever
 	 * gets the lock re-reads the store, and if another process already refreshed it returns that
-	 * result instead of presenting the old refresh token again.
+	 * result instead of presenting the old refresh token again. Never refreshes without the lock.
 	 */
 	fetch(upstream: FetchLike = fetch): FetchLike {
 		return async (url, init) => {
 			const body = init?.body instanceof URLSearchParams ? init.body : null;
-			if (body?.get("grant_type") === "refresh_token") {
-				const release = await this.lock();
-				try {
-					const stored = (await this.load()).tokens;
-					if (
-						stored?.refresh_token &&
-						stored.refresh_token !== body.get("refresh_token")
-					)
-						return Response.json(stored);
-					const res = await upstream(url, init);
-					if (res.ok)
-						await this.saveTokens((await res.clone().json()) as OAuthTokens);
-					return res;
-				} finally {
-					await release();
+			if (body?.get("grant_type") === "refresh_token")
+				return this.refresh(upstream, url, init, body);
+			const res = await upstream(url, init);
+			// Only requests that carried our credentials say anything about them (not discovery).
+			const authed = new Headers(init?.headers).has("authorization");
+			if (authed && res.ok) this.rejected = false;
+			else if (authed && res.status === 401) {
+				const stored = (await this.load()).tokens;
+				if (this.refreshedThisRun || (stored && !stored.refresh_token)) {
+					this.rejected = true;
+					this.refused = stored?.refresh_token
+						? { refresh: stored.refresh_token }
+						: { access: stored?.access_token };
 				}
 			}
-			const res = await upstream(url, init);
-			if (res.status === 401) this.rejected = true;
 			return res;
 		};
 	}
 
+	private async refresh(
+		upstream: FetchLike,
+		url: string | URL,
+		init: RequestInit | undefined,
+		body: URLSearchParams,
+	): Promise<Response> {
+		const offered = body.get("refresh_token") ?? "";
+		let release: () => Promise<void>;
+		try {
+			release = await this.lock();
+		} catch (err) {
+			// Could not get exclusive access in time: use what another process stored, never
+			// present the same refresh token twice.
+			const stored = (await this.load()).tokens;
+			if (stored?.refresh_token && stored.refresh_token !== offered)
+				return Response.json(stored);
+			this.lockProblem = err instanceof Error ? err.message : String(err);
+			throw err;
+		}
+		this.release = release;
+		try {
+			const stored = (await this.load()).tokens;
+			if (stored?.refresh_token && stored.refresh_token !== offered)
+				return Response.json(stored);
+			const signal = AbortSignal.any([
+				this.inflight.signal,
+				AbortSignal.timeout(this.timing.refreshMs),
+				...(init?.signal ? [init.signal] : []),
+			]);
+			const res = await upstream(url, { ...init, signal });
+			if (res.ok) {
+				await this.saveTokens((await res.clone().json()) as OAuthTokens);
+				this.refreshedThisRun = true;
+				this.rejected = false;
+			} else if (res.status >= 400 && res.status < 500) {
+				this.rejected = true;
+				this.refused = { refresh: offered };
+			}
+			return res;
+		} finally {
+			this.release = undefined;
+			await release();
+		}
+	}
+
+	/** An exclusive lock file holding our own id; it is only ever removed by its owner. */
 	private async lock(): Promise<() => Promise<void>> {
 		const path = `${this.file}.lock`;
-		await mkdir(this.file.slice(0, this.file.lastIndexOf("/")), {
-			recursive: true,
-			mode: 0o700,
-		});
-		const deadline = Date.now() + LOCK_WAIT_MS;
+		await mkdir(dirname(this.file), { recursive: true, mode: 0o700 });
+		const id = randomBytes(12).toString("hex");
+		const deadline = Date.now() + this.timing.waitMs;
 		for (;;) {
 			try {
-				const handle = await open(path, "wx", 0o600);
-				await handle.close();
-				return () => unlink(path).catch(() => {});
+				await writeFile(
+					path,
+					JSON.stringify({ id, pid: process.pid, at: Date.now() }),
+					{ mode: 0o600, flag: "wx" },
+				);
+				return async () => {
+					if ((await readLockId(path)) === id)
+						await unlink(path).catch(() => {});
+				};
 			} catch (err) {
 				if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
 			}
@@ -158,9 +262,12 @@ export class FileOAuthProvider implements OAuthClientProvider {
 				(st) => Date.now() - st.mtimeMs,
 				() => 0,
 			);
-			if (age > LOCK_STALE_MS) await unlink(path).catch(() => {});
-			else if (Date.now() > deadline) return async () => {};
-			else await new Promise((r) => setTimeout(r, 50));
+			if (age > this.timing.staleMs) await breakStale(path);
+			else if (Date.now() > deadline)
+				throw new SignInError(
+					"another pulso-mcp process holds the refresh lock and did not finish in time",
+				);
+			else await new Promise((r) => setTimeout(r, 25));
 		}
 	}
 
@@ -194,11 +301,10 @@ export class FileOAuthProvider implements OAuthClientProvider {
 	async invalidateCredentials(
 		scope: "all" | "client" | "tokens" | "verifier" | "discovery",
 	): Promise<void> {
-		if (scope === "all")
-			await this.save({ clientInformation: undefined, tokens: undefined });
-		else if (scope === "client")
+		// Tokens only go if they are the refused ones (see `forget`).
+		if (scope === "all" || scope === "tokens") await this.forget();
+		if (scope === "all" || scope === "client")
 			await this.save({ clientInformation: undefined });
-		else if (scope === "tokens") await this.save({ tokens: undefined });
 	}
 
 	/** Starts the loopback listener (needed before the SDK reads `redirectUrl`). */
@@ -266,7 +372,10 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		return this.code;
 	}
 
-	close(): void {
+	/** Stops listening, aborts a refresh in flight and frees the lock if we hold it. */
+	async close(): Promise<void> {
+		this.inflight.abort();
+		await this.release?.();
 		this.server?.close();
 		this.server?.closeAllConnections();
 	}

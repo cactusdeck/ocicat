@@ -47,6 +47,10 @@ describe("FileOAuthProvider", () => {
 	it("clears credentials on request and registers a loopback redirect", async () => {
 		const { file, p } = provider();
 		await p.saveTokens({ access_token: "a", token_type: "Bearer" });
+		await p.fetch(async () => new Response("{}", { status: 401 }))(
+			"https://x.test/mcp",
+			{ headers: { authorization: "Bearer x" } },
+		);
 		await p.invalidateCredentials("tokens");
 		expect((await readStore(file)).tokens).toBeUndefined();
 		await p.listen();
@@ -143,9 +147,223 @@ describe("sign-in details", () => {
 		const { file, p } = provider();
 		await p.saveClientInformation({ client_id: "c1" });
 		await p.saveTokens({ access_token: "a", token_type: "Bearer" });
+		await p.fetch(async () => new Response("{}", { status: 401 }))(
+			"https://x.test/mcp",
+			{ headers: { authorization: "Bearer x" } },
+		);
 		await p.forget();
 		const s = await readStore(file);
 		expect(s.tokens).toBeUndefined();
 		expect(s.clientInformation?.client_id).toBe("c1");
+	});
+});
+
+const AUTHED = { headers: { authorization: "Bearer x" } };
+const FAST = { waitMs: 400, staleMs: 2_000, refreshMs: 500 };
+const mkFile = () => {
+	const d = mkdtempSync(join(tmpdir(), "pulso-oauth-"));
+	dirs.push(d);
+	return join(d, "h.json");
+};
+const refreshBody = (rt: string) =>
+	new URLSearchParams({
+		grant_type: "refresh_token",
+		refresh_token: rt,
+		client_id: "c1",
+	});
+const withTokens = async (file: string, refresh: string, access = "old") => {
+	const { writeStore } = await import("./store");
+	await writeStore(file, {
+		clientInformation: { client_id: "c1" },
+		tokens: {
+			access_token: access,
+			refresh_token: refresh,
+			token_type: "Bearer",
+		},
+	});
+};
+const ok = (n: number) =>
+	Response.json({
+		access_token: `a${n}`,
+		refresh_token: `r${n}`,
+		token_type: "Bearer",
+	});
+const post = (
+	p: FileOAuthProvider,
+	up: Parameters<FileOAuthProvider["fetch"]>[0],
+	rt: string,
+) =>
+	p.fetch(up)("https://x.test/oauth/token", {
+		method: "POST",
+		body: refreshBody(rt),
+	});
+
+describe("lock safety (round 2)", () => {
+	it("a refresh slower than the others' patience is not robbed: they wait, then reuse its result", async () => {
+		const file = mkFile();
+		await withTokens(file, "r0");
+		let calls = 0;
+		const slow = async () => {
+			calls++;
+			await new Promise((r) => setTimeout(r, 300));
+			return ok(1);
+		};
+		const one = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		const two = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		const [a, b] = await Promise.all([
+			post(one, slow, "r0"),
+			post(two, slow, "r0"),
+		]);
+		expect([a.status, b.status]).toEqual([200, 200]);
+		expect(calls).toBe(1);
+	});
+
+	it("does not refresh without the lock: waits out, finds the store unchanged, fails with a clear error", async () => {
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const { writeFileSync } = await import("node:fs");
+		writeFileSync(
+			`${file}.lock`,
+			JSON.stringify({ id: "other", pid: 1, at: Date.now() }),
+		);
+		let calls = 0;
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		await expect(
+			post(
+				p,
+				async () => {
+					calls++;
+					return ok(1);
+				},
+				"r0",
+			),
+		).rejects.toThrow(/lock/i);
+		expect(calls).toBe(0);
+		expect((await readStore(file)).tokens?.refresh_token).toBe("r0");
+	});
+
+	it("while waiting, uses what another process stored instead of failing", async () => {
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const { writeFileSync } = await import("node:fs");
+		writeFileSync(
+			`${file}.lock`,
+			JSON.stringify({ id: "other", pid: 1, at: Date.now() }),
+		);
+		setTimeout(() => void withTokens(file, "r7", "fresh"), 100);
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		const res = await post(p, async () => ok(9), "r0");
+		expect(
+			((await res.json()) as { refresh_token: string }).refresh_token,
+		).toBe("r7");
+	});
+
+	it("releases the lock when the refresh fails or times out, and only if it is still ours", async () => {
+		const { existsSync, readFileSync, writeFileSync } = await import("node:fs");
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		await expect(
+			post(p, async () => Promise.reject(new Error("boom")), "r0"),
+		).rejects.toThrow("boom");
+		expect(existsSync(`${file}.lock`)).toBe(false);
+		// Hangs past the refresh timeout: aborted, lock released.
+		const hang = (_u: string | URL, init?: RequestInit) =>
+			new Promise<Response>((_r, rej) =>
+				init?.signal?.addEventListener("abort", () =>
+					rej(new Error("aborted")),
+				),
+			);
+		await expect(post(p, hang, "r0")).rejects.toThrow();
+		expect(existsSync(`${file}.lock`)).toBe(false);
+		// Someone else broke our lock and holds a new one: our release leaves it alone.
+		const theirs = JSON.stringify({ id: "theirs", pid: 2, at: Date.now() });
+		await post(
+			p,
+			async () => {
+				writeFileSync(`${file}.lock`, theirs);
+				return ok(1);
+			},
+			"r0",
+		);
+		expect(readFileSync(`${file}.lock`, "utf8")).toBe(theirs);
+	});
+
+	it("close() mid-refresh aborts the request and frees the lock", async () => {
+		const { existsSync } = await import("node:fs");
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", {
+			...FAST,
+			refreshMs: 5_000,
+		});
+		const hang = (_u: string | URL, init?: RequestInit) =>
+			new Promise<Response>((_r, rej) =>
+				init?.signal?.addEventListener("abort", () =>
+					rej(new Error("aborted")),
+				),
+			);
+		const pending = post(p, hang, "r0").catch((e) => e);
+		await new Promise((r) => setTimeout(r, 100));
+		expect(existsSync(`${file}.lock`)).toBe(true);
+		await p.close();
+		expect(existsSync(`${file}.lock`)).toBe(false);
+		expect(await pending).toBeInstanceOf(Error);
+	});
+});
+
+describe("rejected / forget (round 2)", () => {
+	const mcp = (status: number) => async () => new Response("{}", { status });
+
+	it("an expired access token's 401 alone is not a rejection while a refresh token exists; a 2xx clears it", async () => {
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		await p.fetch(mcp(401))("https://x.test/mcp", AUTHED);
+		expect(p.rejected).toBe(false);
+		await post(p, async () => ok(1), "r0");
+		await p.fetch(mcp(401))("https://x.test/mcp", AUTHED);
+		expect(p.rejected).toBe(true); // refused right after a good refresh
+		await p.fetch(mcp(200))("https://x.test/mcp", AUTHED);
+		expect(p.rejected).toBe(false);
+	});
+
+	it("a refused refresh, or a 401 with nothing to renew, is a rejection", async () => {
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		await post(
+			p,
+			async () => Response.json({ error: "invalid_grant" }, { status: 400 }),
+			"r0",
+		);
+		expect(p.rejected).toBe(true);
+		const { writeStore } = await import("./store");
+		const file2 = mkFile();
+		await writeStore(file2, {
+			tokens: { access_token: "pat", token_type: "Bearer" },
+		});
+		const q = new FileOAuthProvider(file2, () => {}, {}, "darwin", FAST);
+		await q.fetch(mcp(401))("https://x.test/mcp", AUTHED);
+		expect(q.rejected).toBe(true);
+	});
+
+	it("forget() and invalidateCredentials('tokens') keep tokens another process just refreshed", async () => {
+		const file = mkFile();
+		await withTokens(file, "r0");
+		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", FAST);
+		await post(
+			p,
+			async () => Response.json({ error: "invalid_grant" }, { status: 400 }),
+			"r0",
+		);
+		await withTokens(file, "r9", "newer");
+		await p.forget();
+		await p.invalidateCredentials("tokens");
+		expect((await readStore(file)).tokens?.refresh_token).toBe("r9");
+		// ...but clears the very token that was refused.
+		await withTokens(file, "r0");
+		await p.forget();
+		expect((await readStore(file)).tokens).toBeUndefined();
 	});
 });
