@@ -8,13 +8,14 @@ import type {
 	OAuthClientMetadata,
 	OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
 	ADMIN,
 	type Api,
 	callTool,
 	connectMcp,
 	dictionary,
+	expect,
 	expectNoSeriousViolations,
 	openApi,
 	openSession,
@@ -24,6 +25,7 @@ import {
 	signatureMatches,
 	signInAsAdmin,
 	startReceiver,
+	test,
 } from "./support";
 
 // An agent as an MCP client of the SDK sees Pulso, and Ada's browser, open the whole time, as

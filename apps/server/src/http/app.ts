@@ -33,6 +33,7 @@ import { teamRoutes } from "./routes/teams";
 import { tokenRoutes } from "./routes/tokens";
 import { viewRoutes } from "./routes/views";
 import { workspaceRoutes } from "./routes/workspaces";
+import { securityHeaders, staticCompression } from "./securityHeaders";
 import { type AppEnv, sessionMiddleware } from "./session";
 import { createSetupGate, type SetupGate } from "./setupToken";
 import { staticFiles } from "./static";
@@ -76,12 +77,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		uploads: createUploadGate(),
 	};
 
-	app.use("*", async (c, next) => {
-		await next();
-		c.header("X-Content-Type-Options", "nosniff");
-		c.header("Referrer-Policy", "same-origin");
-		c.header("X-Frame-Options", "DENY");
-	});
+	app.use("*", securityHeaders(deps.config));
+	app.use("*", staticCompression);
 
 	app.use("/api/*", async (c, next) => {
 		await next();

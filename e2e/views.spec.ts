@@ -1,9 +1,10 @@
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
 import {
 	ADMIN,
 	dictionary,
 	ensurePerson,
+	expect,
 	expectNoSeriousViolations,
 	MEMBER,
 	openApi,
@@ -11,6 +12,7 @@ import {
 	type SeededProject,
 	seedProject,
 	signInAsAdmin,
+	test,
 	VIEWER,
 } from "./support";
 

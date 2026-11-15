@@ -1,11 +1,12 @@
-import { expect, test } from "@playwright/test";
 import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
 import {
 	ADMIN,
 	dictionary,
+	expect,
 	expectNoSeriousViolations,
 	GUEST,
 	PASSWORD,
+	test,
 } from "./support";
 
 test.describe.configure({ mode: "serial" });

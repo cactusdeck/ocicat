@@ -1,11 +1,13 @@
-import { expect, type Page, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
 import {
 	ADMIN,
+	expect,
 	openApi,
 	openSession,
 	seedMany,
 	signInAsAdmin,
+	test,
 } from "./support";
 
 // The budget of a project with a thousand tasks (plan 03, task 14). Run with `pnpm check:perf`.

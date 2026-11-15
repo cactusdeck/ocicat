@@ -9,6 +9,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import {
 	type APIRequestContext,
 	type Browser,
+	type BrowserContext,
+	test as base,
 	expect,
 	type Page,
 	type PlaywrightWorkerArgs,
@@ -19,6 +21,54 @@ import es from "../apps/web/src/i18n/es";
 
 type Key = keyof typeof es;
 const dictionaries = { es, en };
+
+// ---- Content Security Policy watcher -----------------------------------------------------
+// Every spec imports `test` and `expect` from here. A page that breaks the policy (blocked
+// script, style, image, form target or connection) fails the test that loaded it.
+
+export { expect };
+
+const VIOLATION_MARK = "PULSO-CSP-VIOLATION";
+
+/** Reports every `securitypolicyviolation` of the context's pages through the console. */
+const REPORT_VIOLATIONS = `document.addEventListener("securitypolicyviolation", (e) => {
+	console.error("${VIOLATION_MARK} " + e.violatedDirective + " " + e.blockedURI + " at " + e.documentURI);
+});`;
+
+function watchContext(context: BrowserContext, violations: string[]) {
+	void context.addInitScript(REPORT_VIOLATIONS);
+	context.on("console", (message) => {
+		const text = message.text();
+		if (
+			text.includes(VIOLATION_MARK) ||
+			text.includes("Content Security Policy")
+		)
+			violations.push(text);
+	});
+}
+
+export const test = base.extend<{ cspWatcher: undefined }>({
+	cspWatcher: [
+		async ({ browser, context }, use) => {
+			const violations: string[] = [];
+			watchContext(context, violations);
+			// Contexts a spec opens itself (a second person, a visitor) are watched too.
+			const open = browser.newContext.bind(browser);
+			browser.newContext = async (...args) => {
+				const created = await open(...args);
+				watchContext(created, violations);
+				return created;
+			};
+			try {
+				await use();
+			} finally {
+				browser.newContext = open;
+			}
+			expect(violations, "Content Security Policy violations").toEqual([]);
+		},
+		{ auto: true },
+	],
+});
 
 export const PASSWORD = "correct horse battery";
 export const ADMIN = { name: "Ada Admin", email: "ada@example.com" };

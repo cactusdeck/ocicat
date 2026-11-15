@@ -1,3 +1,4 @@
+import "@cactusdeck/pulso-shared/src/zodConfig";
 import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-ext-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
