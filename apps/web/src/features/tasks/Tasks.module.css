@@ -208,6 +208,11 @@
 	color: var(--text-2);
 	font-size: var(--text-xs);
 }
+.agentMark {
+	display: inline-flex;
+	flex: none;
+	color: var(--text-2);
+}
 .due {
 	display: inline-flex;
 	flex: none;

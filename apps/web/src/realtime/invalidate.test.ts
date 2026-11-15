@@ -49,6 +49,7 @@ const KEYS: Record<string, readonly unknown[]> = {
 	inbox: ["workspaces", WS, "inbox", "list"],
 	inboxCount: ["workspaces", WS, "inbox-unread"],
 	mcpConnections: ["workspaces", WS, "mcp-connections"],
+	agentSessions: ["workspaces", WS, "agent-sessions"],
 	instance: ["instance"],
 };
 
@@ -81,6 +82,7 @@ describe("invalidateFor: what each event marks stale", () => {
 		"activityT1",
 		"byRefT1",
 		"projectDetail",
+		"agentSessions",
 	];
 	it.each([
 		["created", []],

@@ -2,7 +2,7 @@ import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { todayISO } from "../../api/today";
 import { useLocale, useT } from "../../i18n";
 import { Avatar, colorVars } from "../../ui";
-import { AlertIcon, CalendarIcon } from "../../ui/icons";
+import { AlertIcon, BotIcon, CalendarIcon } from "../../ui/icons";
 import type { TaskLookups } from "./TaskRow";
 import styles from "./Tasks.module.css";
 import { formatCalendarDate } from "./taskDates";
@@ -59,6 +59,22 @@ export function SubtaskProgress({ task }: { task: TaskSummaryDTO }) {
 					total: task.subtasks.total,
 				})}
 			</span>
+		</span>
+	);
+}
+
+/** A small bot: the latest change to this task came through MCP. Nothing when it did not. */
+export function AgentEditedMark({ task }: { task: TaskSummaryDTO }) {
+	const t = useT();
+	if (!task.editedByAgent) return null;
+	return (
+		<span
+			role="img"
+			className={styles.agentMark}
+			aria-label={t("agentMark.label")}
+			title={t("agentMark.label")}
+		>
+			<BotIcon size={14} />
 		</span>
 	);
 }

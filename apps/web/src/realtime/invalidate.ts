@@ -11,6 +11,7 @@ import { queryKeys } from "../api/queries";
 import { invalidateTaskSearch } from "../api/search";
 import { invalidateTaskDetails, taskKeys } from "../api/tasks";
 import { tokenKeys } from "../api/tokens";
+import { agentSessionKeys } from "../api/undo";
 import { viewKeys } from "../api/views";
 
 /**
@@ -30,7 +31,8 @@ export const inboxKeys = {
  * | event                         | stale after it                                                          |
  * | ----------------------------- | ----------------------------------------------------------------------- |
  * | task (any op)                 | searches and counts of its project and of the workspace, the task by id |
- * |                               | (with its activity) and by reference, the status totals of the projects |
+ * |                               | (with its activity) and by reference, the status totals of the projects,|
+ * |                               | the agent sessions list                                                 |
  * | task updated / deleted /      | the inbox lists (titles, a task that is gone); deleted / restored also  |
  * | restored                      | the unread number                                                       |
  * | comments                      | the task by id (with its activity) and by reference                     |
@@ -59,6 +61,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(taskKeys.detail(event.taskId));
 			stale(taskKeys.byRef(ws, event.ref));
 			stale([...projectKeys.all(ws), "detail"]);
+			// A change by an agent starts or grows a session of "Sesiones de agentes".
+			stale(agentSessionKeys.list(ws));
 			if (
 				event.op === "updated" ||
 				event.op === "deleted" ||

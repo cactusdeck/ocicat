@@ -171,11 +171,11 @@ describe("task history", () => {
 		});
 		expect(
 			await screen.findByText(
-				"Ana Pérez cambió la prioridad de Sin prioridad a Alta · vía MCP (Claude Code)",
+				"Ana Pérez vía MCP (Claude Code) cambió la prioridad de Sin prioridad a Alta",
 			),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez editó la descripción · vía MCP"),
+			screen.getByText("Ana Pérez vía MCP editó la descripción"),
 		).toBeInTheDocument();
 	});
 

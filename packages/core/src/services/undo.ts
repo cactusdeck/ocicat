@@ -4,6 +4,7 @@ import {
 	normalizeSearch,
 	PulsoError,
 	type StatusCategory,
+	UNDOABLE_EVENT_KINDS,
 	UndoInput,
 } from "@cactusdeck/pulso-shared";
 import {
@@ -71,25 +72,7 @@ export type UndoReason = "changed_since" | "not_undoable" | "forbidden";
  * `not_undoable`. How "the value is still the one the event left" is decided
  * for each kind is in the handler below and in the task-6 report.
  */
-export const UNDOABLE_KINDS = [
-	"created",
-	"title",
-	"description",
-	"status",
-	"priority",
-	"estimate",
-	"start_date",
-	"due_date",
-	"parent",
-	"primary_assignee",
-	"assignee_added",
-	"assignee_removed",
-	"label_added",
-	"label_removed",
-	"relation_added",
-	"relation_removed",
-	"comment_added",
-] as const;
+export const UNDOABLE_KINDS = UNDOABLE_EVENT_KINDS;
 type UndoableKind = (typeof UNDOABLE_KINDS)[number];
 
 type EventRow = typeof taskEvents.$inferSelect;

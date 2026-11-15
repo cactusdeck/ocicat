@@ -21,6 +21,7 @@ import {
 	gt,
 	inArray,
 	isNull,
+	max,
 	or,
 	type SQL,
 	sql,
@@ -33,6 +34,7 @@ import {
 	projects,
 	statuses,
 	taskAssignees,
+	taskEvents,
 	taskLabels,
 	taskRelations,
 	tasks,
@@ -166,7 +168,7 @@ const chunked = <T>(items: T[], size = 500): T[][] => {
 	return out;
 };
 
-/** Summaries for a page of tasks of one project: three reads however many rows. */
+/** Summaries for a page of tasks of one project: five reads per 500 rows. */
 export async function toTaskSummaries(
 	db: DbOrTx,
 	rows: TaskRow[],
@@ -176,6 +178,7 @@ export async function toTaskSummaries(
 	const assignees = new Map<string, string[]>();
 	const labelIds = new Map<string, string[]>();
 	const subtasks = new Map<string, { total: number; done: number }>();
+	const editedByAgent = new Set<string>();
 	for (const part of chunked(ids)) {
 		const a = await db
 			.select({ taskId: taskAssignees.taskId, userId: taskAssignees.userId })
@@ -209,6 +212,21 @@ export async function toTaskSummaries(
 			if (r.category === "done") cur.done += r.n;
 			subtasks.set(r.parentId, cur);
 		}
+		// "Edited by an agent": the newest event of the task is the newest MCP one.
+		const lastEvent = await db
+			.select({ taskId: taskEvents.taskId, at: max(taskEvents.createdAt) })
+			.from(taskEvents)
+			.where(inArray(taskEvents.taskId, part))
+			.groupBy(taskEvents.taskId);
+		const lastMcp = await db
+			.select({ taskId: taskEvents.taskId, at: max(taskEvents.createdAt) })
+			.from(taskEvents)
+			.where(and(inArray(taskEvents.taskId, part), eq(taskEvents.via, "mcp")))
+			.groupBy(taskEvents.taskId);
+		const lastAt = new Map(lastEvent.map((e) => [e.taskId, e.at]));
+		for (const e of lastMcp)
+			if (e.at !== null && e.at === lastAt.get(e.taskId))
+				editedByAgent.add(e.taskId);
 	}
 	return rows.map((t) => ({
 		id: t.id,
@@ -230,6 +248,7 @@ export async function toTaskSummaries(
 		createdAt: t.createdAt,
 		updatedAt: t.updatedAt,
 		completedAt: t.completedAt,
+		...(editedByAgent.has(t.id) ? { editedByAgent: true as const } : {}),
 	}));
 }
 

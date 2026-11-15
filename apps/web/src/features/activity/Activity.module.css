@@ -74,6 +74,19 @@
 	font-size: var(--text-xs);
 	white-space: nowrap;
 }
+.undo {
+	display: inline-flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-2);
+}
+.undoResult:empty {
+	display: none;
+}
+.undoResult[data-failed] {
+	color: var(--danger);
+}
 .taskLink {
 	color: var(--text);
 	text-decoration: underline;

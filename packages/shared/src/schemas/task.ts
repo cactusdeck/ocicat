@@ -150,6 +150,8 @@ export const TaskSummaryDTO = z.object({
 	completedAt: z.number().nullable(),
 	/** Present only while an agent holds the task. */
 	claim: TaskClaimDTO.nullable().optional(),
+	/** `true` only while the latest change to the task came through MCP; left out otherwise. */
+	editedByAgent: z.boolean().optional(),
 });
 export type TaskSummaryDTO = z.infer<typeof TaskSummaryDTO>;
 

@@ -11,6 +11,7 @@ import { type MoveControl, MoveMenu } from "../board/MoveMenu";
 import { ProjectBadge } from "../projects/ProjectBadge";
 import { peekClick, usePeekOpener } from "./PeekProvider";
 import {
+	AgentEditedMark,
 	AssigneeAvatars,
 	DueDate,
 	SubtaskProgress,
@@ -62,6 +63,7 @@ export function TaskRow({
 			>
 				{task.title}
 			</Link>
+			<AgentEditedMark task={task} />
 			{project ? (
 				<span className={styles.project}>
 					<ProjectBadge project={project} />

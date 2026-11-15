@@ -355,7 +355,7 @@ describe("task detail", () => {
 				screen.getByRole("heading", { level: 1, name: "Pulso" }),
 			).toHaveFocus(),
 		);
-		await user.click(screen.getByRole("button", { name: "Deshacer" }));
+		await user.click(await screen.findByRole("button", { name: "Deshacer" }));
 		await waitFor(() =>
 			expect(
 				db.calls.some(

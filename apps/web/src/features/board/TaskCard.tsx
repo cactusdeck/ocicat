@@ -5,6 +5,7 @@ import { useT } from "../../i18n";
 import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
 import { peekClick, usePeekOpener } from "../tasks/PeekProvider";
 import {
+	AgentEditedMark,
 	AssigneeAvatars,
 	DueDate,
 	SubtaskProgress,
@@ -63,6 +64,7 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 			</Link>
 			<TaskLabels task={task} lookups={lookups} />
 			<div className={styles.cardMeta}>
+				<AgentEditedMark task={task} />
 				<SubtaskProgress task={task} />
 				<DueDate task={task} />
 				<AssigneeAvatars task={task} lookups={lookups} />

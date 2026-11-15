@@ -3,7 +3,7 @@ import {
 	type ActivityPageDTO,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
-import { and, desc, eq, lt, notInArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, notInArray, or } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { comments, taskEvents } from "../db/schema";
 import { toCommentDTOs } from "./comments";
@@ -108,11 +108,28 @@ export async function listActivity(
 			)
 		).map((c) => [c.id, c]),
 	);
+	// When an event was undone: the instant of the event that undid it.
+	const undoers = page.flatMap((m) =>
+		m.kind === "event" && m.row.undoneBy ? [m.row.undoneBy] : [],
+	);
+	const undoneAt = new Map(
+		undoers.length === 0
+			? []
+			: (
+					await ctx.db
+						.select({ id: taskEvents.id, at: taskEvents.createdAt })
+						.from(taskEvents)
+						.where(inArray(taskEvents.id, undoers))
+				).map((u) => [u.id, u.at] as const),
+	);
 	const items: ActivityItemDTO[] = [];
 	for (const m of page) {
-		if (m.kind === "event")
-			items.push({ type: "event", event: toTaskEventDTO(m.row) });
-		else {
+		if (m.kind === "event") {
+			const event = toTaskEventDTO(m.row);
+			const at = m.row.undoneBy ? undoneAt.get(m.row.undoneBy) : undefined;
+			if (at !== undefined) event.undoneAt = at;
+			items.push({ type: "event", event });
+		} else {
 			const comment = dtos.get(m.row.id);
 			if (comment) items.push({ type: "comment", comment });
 		}

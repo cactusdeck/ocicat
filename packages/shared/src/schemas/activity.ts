@@ -30,6 +30,31 @@ export const TASK_EVENT_KINDS = [
 export const TaskEventKind = z.enum(TASK_EVENT_KINDS);
 export type TaskEventKind = z.infer<typeof TaskEventKind>;
 
+/**
+ * The history events an undo may reverse (the rest, such as attachments or
+ * the events an undo itself writes, are not undoable). Core decides each
+ * case; the web uses the list to show "Deshacer" only where it can apply.
+ */
+export const UNDOABLE_EVENT_KINDS = [
+	"created",
+	"title",
+	"description",
+	"status",
+	"priority",
+	"estimate",
+	"start_date",
+	"due_date",
+	"parent",
+	"primary_assignee",
+	"assignee_added",
+	"assignee_removed",
+	"label_added",
+	"label_removed",
+	"relation_added",
+	"relation_removed",
+	"comment_added",
+] as const satisfies readonly TaskEventKind[];
+
 export const ActorVia = z.enum(["web", "api", "mcp", "system"]);
 export type ActorVia = z.infer<typeof ActorVia>;
 

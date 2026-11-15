@@ -78,7 +78,7 @@ export function ActivitySection({
 	const t = useT();
 	const { locale } = useLocale();
 	const toast = useToast();
-	const { me, isAdmin } = useShell();
+	const { me, isAdmin, isGuest, workspace } = useShell();
 	const meId = me.user.id;
 	const now = useNow();
 	const activity = useActivity(task.id);
@@ -265,6 +265,12 @@ export function ActivitySection({
 										lookups={lookups}
 										now={now}
 										locale={locale}
+										workspaceId={workspace?.id}
+										canUndo={
+											!isGuest &&
+											!archived &&
+											(isAdmin || item.event.actorId === meId)
+										}
 									/>
 								) : (
 									<CommentItem

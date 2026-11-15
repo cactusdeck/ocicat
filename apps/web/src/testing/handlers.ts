@@ -51,6 +51,7 @@ import {
 	type FakeToken,
 	tokenHandlers,
 } from "./tokenHandlers";
+import { undoHandlers } from "./undoHandlers";
 import { type FakeView, viewHandlers } from "./viewHandlers";
 
 const BASE = "/api/v1";
@@ -108,6 +109,8 @@ export interface FakeDb {
 	comments: CommentDTO[];
 	/** History events of every task. */
 	events: TaskEventDTO[];
+	/** Events an undo refuses: the reason the fake answers instead of undoing (event id to reason). */
+	undoBlocked: Record<string, "changed_since" | "not_undoable">;
 	/** Uploads already counted against the hourly quota of the signed-in person (the server allows 60). */
 	uploadHits: number;
 	/** Descriptions by task id (summaries carry none). */
@@ -193,6 +196,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		consentDecisions: [],
 		comments: [],
 		events: [],
+		undoBlocked: {},
 		uploadHits: 0,
 		descriptions: {},
 		labels: [],
@@ -363,6 +367,7 @@ export function handlersFor(db: FakeDb) {
 		...notificationHandlers(db, { ...taskHelpers, canReadAs }),
 		...tokenHandlers(db, taskHelpers),
 		...agentHandlers(db, taskHelpers),
+		...undoHandlers(db, taskHelpers),
 		...adminHandlers(db, {
 			err,
 			rec,

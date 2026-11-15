@@ -7,6 +7,7 @@ import { SectionHeader } from "../common/SectionHeader";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import styles from "../projects/settings/ProjectSettings.module.css";
 import { useShell } from "../shell/ShellContext";
+import { AgentSessionsPanel } from "./AgentSessionsPanel";
 import agents from "./Agents.module.css";
 import { CodeBlock } from "./CodeBlock";
 import { ConnectAgent } from "./ConnectAgent";
@@ -70,6 +71,13 @@ export default function AgentsSettingsPage() {
 					description={t("agents.test.description")}
 				/>
 				<TestConnection workspaceId={workspace.id} />
+			</section>
+			<section className={`${styles.card} ${styles.wide}`}>
+				<SectionHeader
+					title={t("sessions.title")}
+					description={t("sessions.description")}
+				/>
+				<AgentSessionsPanel workspaceId={workspace.id} />
 			</section>
 			<CreateTokenDialog
 				open={creating}

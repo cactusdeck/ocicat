@@ -11,7 +11,7 @@ import {
 	useUpdateTask,
 	useUploadAttachment,
 } from "../../api/tasks";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { lastTaskChange } from "../../realtime/lastChange";
 import { useAnnounceHere } from "../../realtime/usePresence";
 import { Button, Menu, useMenuDialog, useToast } from "../../ui";
@@ -50,6 +50,7 @@ export function TaskDetail({
 	onDeleted?: () => void;
 }) {
 	const t = useT();
+	const { locale } = useLocale();
 	const toast = useToast();
 	const navigate = useNavigate();
 	const { workspace, isGuest } = useShell();
@@ -149,6 +150,17 @@ export function TaskDetail({
 	}
 
 	const peek = variant === "peek";
+	// "Tomada por X hasta las 15:30": a notice between agents; a claim that ran out is not shown.
+	const claim =
+		task.claim && task.claim.expiresAt > Date.now()
+			? t("task.claim", {
+					name: task.claim.name,
+					time: new Intl.DateTimeFormat(locale, {
+						hour: "2-digit",
+						minute: "2-digit",
+					}).format(new Date(task.claim.expiresAt)),
+				})
+			: null;
 	const description = (
 		<section aria-labelledby="description-title" className={styles.section}>
 			<div className={styles.sectionHead}>
@@ -304,6 +316,11 @@ export function TaskDetail({
 			{reason ? (
 				<div className={styles.notice}>
 					<Notice>{t(`task.readonly.${reason}`)}</Notice>
+				</div>
+			) : null}
+			{claim ? (
+				<div className={styles.notice}>
+					<Notice>{claim}</Notice>
 				</div>
 			) : null}
 			{peek ? (

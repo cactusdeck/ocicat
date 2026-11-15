@@ -14,6 +14,7 @@ import { type Locale, type MessageKey, useT } from "../../i18n";
 import { formatCalendarDate } from "../tasks/taskDates";
 import styles from "./Activity.module.css";
 import { formatAbsolute, formatRelative } from "./time";
+import { UndoButton } from "./UndoButton";
 
 /** What a history line needs to name things: whatever the page already loaded. */
 export interface EventLookups {
@@ -83,11 +84,17 @@ export function EventLine({
 	lookups,
 	now,
 	locale,
+	workspaceId,
+	canUndo = false,
 }: {
 	event: TaskEventDTO;
 	lookups: EventLookups;
 	now: number;
 	locale: Locale;
+	/** For "Deshacer": the workspace the history belongs to. */
+	workspaceId?: string | undefined;
+	/** Whether this person may try to undo it (who made it, or an admin). */
+	canUndo?: boolean;
 }) {
 	const t = useT();
 	const { data } = event;
@@ -106,10 +113,20 @@ export function EventLine({
 		const day = str(value);
 		return day ? formatCalendarDate(day, locale) : t("activity.noDate");
 	};
-	const actor =
+	const person0 =
 		event.actorId === null
 			? t("activity.system")
 			: (lookups.people.get(event.actorId)?.name ?? gone);
+	// A change made through MCP says so next to the name: "Ana vía MCP (Claude Code)", then the token.
+	const actor =
+		event.via === "mcp"
+			? event.clientName
+				? t("activity.viaMcpClient", {
+						actor: person0,
+						client: event.clientName,
+					})
+				: t("activity.viaMcp", { actor: person0 })
+			: person0;
 	const task = (id: unknown) => {
 		const key = str(id);
 		return key ? <TaskMention id={key} slug={lookups.slug} /> : gone;
@@ -236,19 +253,18 @@ export function EventLine({
 			line = [];
 			break;
 	}
-	const via =
-		event.via === "mcp"
-			? event.clientName
-				? t("activity.via.mcpClient", { client: event.clientName })
-				: t("activity.via.mcp")
+	const token =
+		event.via === "mcp" && event.tokenName
+			? ` ${t("activity.tokenName", { token: event.tokenName })}`
 			: null;
 	return (
 		<li className={styles.event} data-activity-id={`event-${event.id}`}>
 			<span className={styles.eventDot} aria-hidden="true" />
 			<span className={styles.eventLine}>
 				{line}
-				{via ? ` ${via}` : null}
+				{token}
 			</span>
+			<UndoButton event={event} workspaceId={workspaceId} canUndo={canUndo} />
 			<time
 				className={styles.time}
 				dateTime={new Date(event.createdAt).toISOString()}
