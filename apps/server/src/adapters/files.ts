@@ -126,7 +126,7 @@ export function createDiskFileStore(
 			}
 			// Cancelling the web stream destroys the read stream, which closes the fd.
 			const body = Readable.toWeb(
-				createReadStream(file),
+				createReadStream(file, { highWaterMark: 16 * 1024 }),
 			) as ReadableStream<Uint8Array>;
 			return { body, size };
 		},
