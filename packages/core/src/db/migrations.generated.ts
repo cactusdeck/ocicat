@@ -35,5 +35,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0008_oauth_refresh_grace",
 		"sql": "ALTER TABLE `oauth_refresh` ADD `replaced_by` text;"
+	},
+	{
+		"tag": "0009_appearance",
+		"sql": "CREATE TABLE `brand_assets` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`workspace_id` text,\n\t`storage_key` text NOT NULL,\n\t`content_type` text NOT NULL,\n\t`size` integer NOT NULL,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `brand_assets_storage_key_unique` ON `brand_assets` (`storage_key`);--> statement-breakpoint\nCREATE INDEX `brand_assets_workspace_id_idx` ON `brand_assets` (`workspace_id`);--> statement-breakpoint\nALTER TABLE `workspaces` ADD `appearance` text;"
 	}
 ];

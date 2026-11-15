@@ -11,6 +11,8 @@ export * from "./services/admin";
 export * from "./services/agentSessions";
 export * from "./services/agents";
 export * from "./services/agentWork";
+
+export * from "./services/appearance";
 export * from "./services/attachments";
 export * from "./services/auth";
 export * from "./services/claims";

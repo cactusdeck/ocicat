@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
 	attachments,
+	brandAssets,
 	invitations,
 	notifications,
 	passwordResets,
@@ -13,11 +14,17 @@ import {
 	seedInvitation,
 	seedTask,
 } from "../testing/fixtures";
-import { setupTasks } from "../testing/taskFixtures";
+import { as, setupTasks } from "../testing/taskFixtures";
+import {
+	addBrandAsset,
+	updateInstanceAppearance,
+	updateWorkspaceAppearance,
+} from "./appearance";
 import {
 	purgeDeletedTasks,
 	purgeExpired,
 	purgeOrphanFiles,
+	purgeUnusedBrandAssets,
 } from "./maintenance";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -188,6 +195,107 @@ describe("purgeOrphanFiles", () => {
 		expect(await purgeOrphanFiles(ctx)).toBe(1);
 		expect(await s.ctx.files.get(b)).toBeNull();
 		expect(s.ctx.warnings.join("\n")).toContain(a);
+	});
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+
+describe("brand assets and the sweeps", () => {
+	it("purgeOrphanFiles keeps the file of a logo in use and of one not yet saved, removes a stray one", async () => {
+		const s = await setup();
+		const admin = as(s.ana.id);
+		const inUse = await addBrandAsset(s.ctx, admin, { workspaceId: null }, PNG);
+		await updateInstanceAppearance(s.ctx, admin, { logoLightId: inUse.id });
+		const unused = await addBrandAsset(
+			s.ctx,
+			admin,
+			{ workspaceId: null },
+			PNG,
+		);
+		const stray = crypto.randomUUID();
+		await s.ctx.files.put(stray, PNG);
+		const keyOf = async (id: string) => {
+			const [row] = await s.ctx.db
+				.select()
+				.from(brandAssets)
+				.where(eq(brandAssets.id, id));
+			return row?.storageKey ?? "";
+		};
+		const inUseKey = await keyOf(inUse.id);
+		const unusedKey = await keyOf(unused.id);
+		s.ctx.advance(3 * DAY);
+
+		expect(await purgeOrphanFiles(s.ctx)).toBe(1);
+		expect(await s.ctx.files.get(stray)).toBeNull();
+		// Referenced by a brand_assets row, even though no appearance points to it.
+		expect(await s.ctx.files.get(inUseKey)).not.toBeNull();
+		expect(await s.ctx.files.get(unusedKey)).not.toBeNull();
+	});
+
+	it("purgeUnusedBrandAssets removes a 25 h old unused logo (row and file) and keeps the used and the young ones", async () => {
+		const s = await setup();
+		const admin = as(s.ana.id);
+		const one = async (workspaceId: string | null) =>
+			addBrandAsset(s.ctx, admin, { workspaceId }, PNG);
+		const instanceUsed = await one(null);
+		const workspaceUsed = await one(s.ws.id);
+		await one(null);
+		await one(s.ws.id);
+		await updateInstanceAppearance(s.ctx, admin, {
+			logoDarkId: instanceUsed.id,
+		});
+		await updateWorkspaceAppearance(s.ctx, admin, s.ws.id, {
+			logoLightId: workspaceUsed.id,
+		});
+		s.ctx.advance(25 * HOUR);
+		const young = await one(null);
+		const files = s.ctx.storedFiles.size;
+
+		expect(await purgeUnusedBrandAssets(s.ctx)).toBe(2);
+		const left = (await s.ctx.db.select().from(brandAssets)).map((r) => r.id);
+		expect(left.sort()).toEqual(
+			[instanceUsed.id, workspaceUsed.id, young.id].sort(),
+		);
+		expect(s.ctx.storedFiles.size).toBe(files - 2);
+		expect(await purgeUnusedBrandAssets(s.ctx)).toBe(0);
+	});
+
+	it("a logo replaced yesterday goes away, the one that replaced it stays", async () => {
+		const s = await setup();
+		const admin = as(s.ana.id);
+		const first = await addBrandAsset(s.ctx, admin, { workspaceId: null }, PNG);
+		await updateInstanceAppearance(s.ctx, admin, { logoLightId: first.id });
+		const second = await addBrandAsset(
+			s.ctx,
+			admin,
+			{ workspaceId: null },
+			PNG,
+		);
+		await updateInstanceAppearance(s.ctx, admin, { logoLightId: second.id });
+		s.ctx.advance(25 * HOUR);
+		expect(await purgeUnusedBrandAssets(s.ctx)).toBe(1);
+		expect(
+			(await s.ctx.db.select().from(brandAssets)).map((r) => r.id),
+		).toEqual([second.id]);
+	});
+
+	it("keeps going when a file cannot be deleted", async () => {
+		const s = await setup();
+		const admin = as(s.ana.id);
+		await addBrandAsset(s.ctx, admin, { workspaceId: null }, PNG);
+		s.ctx.advance(25 * HOUR);
+		const ctx = {
+			...s.ctx,
+			files: {
+				...s.ctx.files,
+				delete: async () => {
+					throw new Error("boom");
+				},
+			},
+		};
+		expect(await purgeUnusedBrandAssets(ctx)).toBe(1);
+		expect(await s.ctx.db.select().from(brandAssets)).toEqual([]);
+		expect(s.ctx.warnings.join("\n")).toContain("boom");
 	});
 });
 

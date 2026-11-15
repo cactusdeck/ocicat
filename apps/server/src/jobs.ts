@@ -6,6 +6,7 @@ import {
 	purgeNotifications,
 	purgeOAuth,
 	purgeOrphanFiles,
+	purgeUnusedBrandAssets,
 } from "@cactusdeck/pulso-core";
 
 const MINUTE = 60_000;
@@ -38,6 +39,10 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 		{
 			name: "archivos huérfanos",
 			run: async () => `${await purgeOrphanFiles(ctx)} archivos huérfanos`,
+		},
+		{
+			name: "logos sin usar",
+			run: async () => `${await purgeUnusedBrandAssets(ctx)} logos sin usar`,
 		},
 		{
 			name: "avisos",

@@ -1,14 +1,18 @@
 import { PulsoError } from "@cactusdeck/pulso-shared";
-import { and, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
 	attachments,
+	brandAssets,
+	instanceSettings,
 	invitations,
 	passwordResets,
 	sessions,
 	tasks,
+	workspaces,
 } from "../db/schema";
 import { runTx } from "../db/tx";
+import type { DbOrTx } from "../db/types";
 
 /** Housekeeping the server runs on a timer. No actor: these are system sweeps. */
 
@@ -115,6 +119,12 @@ export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 					.where(inArray(attachments.storageKey, keys))
 			).map((r) => r.key),
 		);
+		// Logos and favicons live in the same store: a file they use is not an orphan.
+		for (const r of await ctx.db
+			.select({ key: brandAssets.storageKey })
+			.from(brandAssets)
+			.where(inArray(brandAssets.storageKey, keys)))
+			used.add(r.key);
 		gone += await deleteFiles(
 			ctx,
 			keys.filter((k) => !used.has(k)),
@@ -127,6 +137,60 @@ export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 	}
 	await sweep();
 	return gone;
+}
+
+/** Every brand asset id the installation or a workspace points to. */
+async function usedBrandAssetIds(db: DbOrTx): Promise<Set<string>> {
+	const used = new Set<string>();
+	const add = (raw: string | null | undefined) => {
+		if (!raw) return;
+		try {
+			const v: unknown = JSON.parse(raw);
+			if (v && typeof v === "object")
+				for (const id of Object.values(v))
+					if (typeof id === "string") used.add(id);
+		} catch {
+			// an unreadable value references nothing
+		}
+	};
+	const [setting] = await db
+		.select({ value: instanceSettings.value })
+		.from(instanceSettings)
+		.where(eq(instanceSettings.key, "appearance"));
+	add(setting?.value);
+	for (const w of await db
+		.select({ appearance: workspaces.appearance })
+		.from(workspaces)
+		.where(isNotNull(workspaces.appearance)))
+		add(w.appearance);
+	return used;
+}
+
+/**
+ * Removes the logos and favicons uploaded more than 24 h ago that neither the
+ * installation nor a workspace uses (a replaced logo, an upload never saved),
+ * row and file. The use is checked in the same transaction that deletes the row.
+ */
+export async function purgeUnusedBrandAssets(ctx: Ctx): Promise<number> {
+	const cutoff = ctx.now() - ORPHAN_MIN_AGE_MS;
+	const keys = await runTx(ctx, async (tx) => {
+		const used = await usedBrandAssetIds(tx);
+		const old = await tx
+			.select({ id: brandAssets.id, key: brandAssets.storageKey })
+			.from(brandAssets)
+			.where(lt(brandAssets.createdAt, cutoff));
+		const unused = old.filter((a) => !used.has(a.id));
+		for (let i = 0; i < unused.length; i += BATCH)
+			await tx.delete(brandAssets).where(
+				inArray(
+					brandAssets.id,
+					unused.slice(i, i + BATCH).map((a) => a.id),
+				),
+			);
+		return unused.map((a) => a.key);
+	});
+	await deleteFiles(ctx, keys);
+	return keys.length;
 }
 
 /**

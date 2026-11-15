@@ -1,16 +1,22 @@
 import {
 	AgentWebhookDTO,
 	ClientRegistrationInput,
+	TaskClaimDTO,
 	TokenDTO,
 	TokenScope,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import {
+	expectDefined,
 	makeAgentWebhook,
 	makeApiToken,
 	makeOauthClient,
 	makeOauthCode,
 	makeOauthRefresh,
+	makeTaskClaim,
+	makeWebhookDelivery,
+	seedProject,
+	seedTask,
 	seedUser,
 	seedWorkspace,
 } from "./fixtures";
@@ -69,5 +75,40 @@ describe("agent fixtures", () => {
 				paused: null,
 			}),
 		).toBeDefined();
+	});
+
+	it("store a task claim and a webhook delivery that read back as the shared shapes", async () => {
+		const ctx = await createTestCtx();
+		const ws = await seedWorkspace(ctx);
+		const user = await seedUser(ctx, { name: "Agente" });
+		const { project, statuses } = await seedProject(ctx, {
+			workspaceId: ws.id,
+		});
+		const task = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: expectDefined(statuses[0]).id,
+		});
+		const claim = await makeTaskClaim(ctx, {
+			taskId: task.id,
+			userId: user.id,
+		});
+		expect(
+			TaskClaimDTO.parse({
+				userId: claim.userId,
+				name: user.name,
+				expiresAt: claim.expiresAt,
+			}),
+		).toEqual({
+			userId: user.id,
+			name: "Agente",
+			expiresAt: claim.expiresAt,
+		});
+		// No shared schema exists for a delivery or a refresh row: only their literal shape is fixed.
+		const delivery = await makeWebhookDelivery(ctx, {
+			userId: user.id,
+			taskId: task.id,
+		});
+		expect(JSON.parse(delivery.body)).toEqual({});
+		expect(["pending", "done", "failed"]).toContain(delivery.state);
 	});
 });

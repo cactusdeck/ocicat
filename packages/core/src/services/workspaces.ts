@@ -85,6 +85,7 @@ export async function createWorkspace(
 			name: data.name,
 			createdAt: now,
 			mcpAllowDelete: false,
+			appearance: null,
 		};
 		await tx.insert(workspaces).values(row);
 		await tx.insert(memberships).values({

@@ -87,6 +87,8 @@ export const workspaces = sqliteTable("workspaces", {
 	mcpAllowDelete: integer("mcp_allow_delete", { mode: "boolean" })
 		.notNull()
 		.default(false),
+	/** JSON of `WorkspaceAppearance` (accent and logos); null = inherits everything. */
+	appearance: text("appearance"),
 });
 
 export const memberships = sqliteTable(
@@ -444,6 +446,21 @@ export const taskEvents = sqliteTable(
 		index("task_events_task_id_created_at_idx").on(t.taskId, t.createdAt),
 		index("task_events_agent_session_id_idx").on(t.agentSessionId),
 	],
+);
+
+/** Logos and favicons. `workspace_id` null = the installation's own. */
+export const brandAssets = sqliteTable(
+	"brand_assets",
+	{
+		id: text("id").primaryKey(),
+		workspaceId: text("workspace_id").references(() => workspaces.id, cascade),
+		storageKey: text("storage_key").notNull().unique(),
+		contentType: text("content_type").notNull(),
+		size: integer("size").notNull(),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [index("brand_assets_workspace_id_idx").on(t.workspaceId)],
 );
 
 export const attachments = sqliteTable(

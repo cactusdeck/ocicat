@@ -21,6 +21,7 @@ import {
 } from "../testing/fixtures";
 import type { TestCtx } from "../testing/harness";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import { updateInstanceAppearance } from "./appearance";
 import { countTasks, searchTasks } from "./taskSearch";
 
 const TODAY = "2026-11-13";
@@ -386,6 +387,33 @@ describe("searchTasks: due", () => {
 			"none",
 		]);
 		expect(await by("none", "is_not")).toHaveLength(7);
+	});
+});
+
+describe("searchTasks: due with the installation's first day of the week", () => {
+	it("this_week and next_week follow a week that starts on Sunday (today is Friday 2026-11-13)", async () => {
+		const w = await world();
+		await w.mk("sat", { dueDate: "2026-11-14" });
+		await w.mk("sun", { dueDate: "2026-11-15" });
+		await w.mk("next-sat", { dueDate: "2026-11-21" });
+		await w.mk("next-sun", { dueDate: "2026-11-22" });
+		const ana = as(w.ana.id);
+		const by = async (v: string) =>
+			titles(await w.search(ana, { conditions: [cond("due", [v])] }));
+		// Monday (default): the week ends Sunday the 15th.
+		expect(await by("this_week")).toEqual(["sat", "sun"]);
+		expect(await by("next_week")).toEqual(["next-sat", "next-sun"]);
+
+		await updateInstanceAppearance(w.ctx, ana, { weekStartsOn: 0 });
+		// Sunday: the week ends Saturday the 14th.
+		expect(await by("this_week")).toEqual(["sat"]);
+		expect(await by("next_week")).toEqual(["sun", "next-sat"]);
+		expect(await by("later")).toEqual(["next-sun"]);
+		const counted = await w.count(ana, {
+			conditions: [cond("due", ["this_week"])],
+			groupBy: "status",
+		});
+		expect(counted.total).toBe(1);
 	});
 });
 

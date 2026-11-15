@@ -16,6 +16,7 @@ import {
 	type TaskFilter,
 	type TaskSort,
 	type TaskSummaryDTO,
+	type WeekStart,
 } from "@cactusdeck/pulso-shared";
 import {
 	type AnyColumn,
@@ -49,6 +50,7 @@ import {
 } from "../db/schema";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
+import { getWeekStartsOn } from "./appearance";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import {
 	loadProjectFor,
@@ -187,7 +189,11 @@ const categoryMatch = (db: DbOrTx, categories: string[]): SQL =>
 			.where(inArray(statuses.category, categories)),
 	);
 
-function dueMatch(buckets: string[], today: string): SQL {
+function dueMatch(
+	buckets: string[],
+	today: string,
+	weekStartsOn: WeekStart,
+): SQL {
 	const parts: SQL[] = buckets.map((b) => {
 		if (b === "none") return isNull(tasks.dueDate);
 		if (b === "overdue")
@@ -199,6 +205,7 @@ function dueMatch(buckets: string[], today: string): SQL {
 		const { from, to } = dueRange(
 			b as Exclude<DueBucket, "overdue" | "none">,
 			today,
+			weekStartsOn,
 		);
 		return and(
 			isNotNull(tasks.dueDate),
@@ -215,6 +222,7 @@ function conditionSql(
 	actor: Actor,
 	c: FilterCondition,
 	today: string,
+	weekStartsOn: WeekStart,
 ): SQL {
 	const { values } = c;
 	let match: SQL;
@@ -232,7 +240,7 @@ function conditionSql(
 			match = inArray(tasks.projectId, values);
 			break;
 		case "due":
-			match = dueMatch(values, today);
+			match = dueMatch(values, today, weekStartsOn);
 			break;
 		case "assignee":
 		case "label": {
@@ -283,13 +291,20 @@ async function textSql(db: DbOrTx, scope: Scope, q: string): Promise<SQL> {
 }
 
 async function filterSql(
+	ctx: Pick<Ctx, "db" | "log">,
 	db: DbOrTx,
 	actor: Actor,
 	scope: Scope,
 	filter: TaskFilter,
 	today: string,
 ): Promise<SQL[]> {
-	const out = filter.conditions.map((c) => conditionSql(db, actor, c, today));
+	// The installation's first day of the week, read only when a due filter needs it.
+	const weekStartsOn = filter.conditions.some((c) => c.field === "due")
+		? await getWeekStartsOn(ctx)
+		: 1;
+	const out = filter.conditions.map((c) =>
+		conditionSql(db, actor, c, today, weekStartsOn),
+	);
 	if (filter.q !== undefined) out.push(await textSql(db, scope, filter.q));
 	return out;
 }
@@ -450,7 +465,7 @@ export async function searchTasks(
 	const base = inScope(scope);
 	const matching = [
 		base,
-		...(await filterSql(ctx.db, actor, scope, data.filter, data.today)),
+		...(await filterSql(ctx, ctx.db, actor, scope, data.filter, data.today)),
 		...(data.within ? [withinSql(ctx.db, data.within)] : []),
 		...(data.dueBefore
 			? [
@@ -525,7 +540,7 @@ export async function countTasks(
 	const base = inScope(scope);
 	const where = and(
 		base,
-		...(await filterSql(ctx.db, actor, scope, data.filter, data.today)),
+		...(await filterSql(ctx, ctx.db, actor, scope, data.filter, data.today)),
 	);
 	const [{ n: total } = { n: 0 }] = await ctx.db
 		.select({ n: count() })

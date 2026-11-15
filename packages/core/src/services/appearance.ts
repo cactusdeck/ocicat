@@ -1,0 +1,424 @@
+import {
+	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_TYPES,
+	type BrandAssetDTO,
+	DEFAULT_ACCENT,
+	DEFAULT_PRIORITY_APPEARANCE,
+	InstanceAppearance,
+	PulsoError,
+	resolveTheme,
+	sniffImageType,
+	type ThemeDTO,
+	UpdateInstanceAppearanceInput,
+	UpdateWorkspaceAppearanceInput,
+	type WeekStart,
+	WorkspaceAppearance,
+} from "@cactusdeck/pulso-shared";
+import { and, eq, isNull } from "drizzle-orm";
+import type { Actor, Ctx } from "../ctx";
+import { brandAssets, instanceSettings, workspaces } from "../db/schema";
+import { runTx } from "../db/tx";
+import type { DbOrTx, Tx } from "../db/types";
+import { assertCan } from "../policy";
+import { allWorkspaceIds, announce } from "./realtime";
+import { parseInput } from "./validate";
+
+/** What an installation looks like before anyone customizes it. */
+export const DEFAULT_INSTANCE_NAME = "Pulso";
+
+/** Everything but the name, which lives in its own `instance_name` setting. */
+const StoredInstanceAppearance = InstanceAppearance.omit({ name: true });
+type StoredInstanceAppearance = ReturnType<
+	typeof StoredInstanceAppearance.parse
+>;
+
+const DEFAULTS: StoredInstanceAppearance = {
+	accent: DEFAULT_ACCENT,
+	logoLightId: null,
+	logoDarkId: null,
+	faviconId: null,
+	priorities: DEFAULT_PRIORITY_APPEARANCE,
+	weekStartsOn: 1,
+};
+
+const NO_WORKSPACE_APPEARANCE: WorkspaceAppearance = {
+	accent: null,
+	logoLightId: null,
+	logoDarkId: null,
+};
+
+async function readSettings(db: DbOrTx) {
+	const rows = await db.select().from(instanceSettings);
+	return new Map(rows.map((r) => [r.key, r.value]));
+}
+
+function parseStored<T>(
+	ctx: Pick<Ctx, "log">,
+	what: string,
+	raw: string | null | undefined,
+	parse: (value: unknown) => T | null,
+	fallback: T,
+): T {
+	if (raw === null || raw === undefined) return fallback;
+	try {
+		const parsed = parse(JSON.parse(raw));
+		if (parsed !== null) return parsed;
+	} catch {
+		// falls through to the warning
+	}
+	ctx.log.warn(`[pulso] the stored ${what} is not valid; using the defaults`);
+	return fallback;
+}
+
+function instanceFrom(
+	ctx: Pick<Ctx, "log">,
+	settings: Map<string, string>,
+): InstanceAppearance {
+	const rest = parseStored(
+		ctx,
+		"installation appearance",
+		settings.get("appearance"),
+		(v) => {
+			const r = StoredInstanceAppearance.safeParse(v);
+			return r.success ? r.data : null;
+		},
+		DEFAULTS,
+	);
+	return {
+		name: settings.get("instance_name") ?? DEFAULT_INSTANCE_NAME,
+		...rest,
+	};
+}
+
+function workspaceFrom(
+	ctx: Pick<Ctx, "log">,
+	raw: string | null,
+): WorkspaceAppearance {
+	return parseStored(
+		ctx,
+		"workspace appearance",
+		raw,
+		(v) => {
+			const r = WorkspaceAppearance.safeParse(v);
+			return r.success ? r.data : null;
+		},
+		NO_WORKSPACE_APPEARANCE,
+	);
+}
+
+const versionOf = (settings: Map<string, string>): number => {
+	const n = Number(settings.get("theme_version"));
+	return Number.isInteger(n) && n >= 0 ? n : 0;
+};
+
+/** The appearance of the installation; no rows or an unreadable value give the defaults. */
+export async function getInstanceAppearance(
+	ctx: Pick<Ctx, "db" | "log">,
+): Promise<InstanceAppearance> {
+	return instanceFrom(ctx, await readSettings(ctx.db));
+}
+
+/** The first day of the week, which belongs to the installation. */
+export async function getWeekStartsOn(
+	ctx: Pick<Ctx, "db" | "log">,
+): Promise<WeekStart> {
+	return (await getInstanceAppearance(ctx)).weekStartsOn;
+}
+
+const brandPath = (id: string | null) => (id === null ? null : `/brand/${id}`);
+
+function buildTheme(
+	version: number,
+	workspaceId: string | null,
+	base: InstanceAppearance,
+	own: WorkspaceAppearance | null,
+): ThemeDTO {
+	const accent = own?.accent ?? base.accent;
+	const { colors, adjusted } = resolveTheme(accent);
+	return {
+		version,
+		workspaceId,
+		name: base.name,
+		accent,
+		colors,
+		adjusted,
+		logo: {
+			light: brandPath(own?.logoLightId ?? base.logoLightId),
+			dark: brandPath(own?.logoDarkId ?? base.logoDarkId),
+		},
+		favicon: brandPath(base.faviconId),
+		priorities: base.priorities,
+		weekStartsOn: base.weekStartsOn,
+	};
+}
+
+/** Public: what an unauthenticated screen paints. */
+export async function getInstanceTheme(
+	ctx: Pick<Ctx, "db" | "log">,
+): Promise<ThemeDTO> {
+	const settings = await readSettings(ctx.db);
+	return buildTheme(
+		versionOf(settings),
+		null,
+		instanceFrom(ctx, settings),
+		null,
+	);
+}
+
+async function workspaceRow(db: DbOrTx, workspaceId: string) {
+	const [row] = await db
+		.select()
+		.from(workspaces)
+		.where(eq(workspaces.id, workspaceId))
+		.limit(1);
+	if (!row) throw new PulsoError("not_found", "No encontramos ese espacio");
+	return row;
+}
+
+/** The theme of a workspace: its accent and logos over those of the installation. */
+export async function getWorkspaceTheme(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+): Promise<ThemeDTO> {
+	await assertCan(ctx, actor, "workspace.read", {
+		type: "workspace",
+		workspaceId,
+	});
+	const settings = await readSettings(ctx.db);
+	const ws = await workspaceRow(ctx.db, workspaceId);
+	return buildTheme(
+		versionOf(settings),
+		ws.id,
+		instanceFrom(ctx, settings),
+		workspaceFrom(ctx, ws.appearance),
+	);
+}
+
+export async function getWorkspaceAppearance(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+): Promise<WorkspaceAppearance> {
+	await assertCan(ctx, actor, "workspace.manage", {
+		type: "workspace",
+		workspaceId,
+	});
+	const ws = await workspaceRow(ctx.db, workspaceId);
+	return workspaceFrom(ctx, ws.appearance);
+}
+
+const badAsset = (field: string) =>
+	new PulsoError("validation", "Ese logo no existe o no es de este dueño", {
+		field,
+	});
+
+/** Every id must be a brand asset of `ownerId` (null = the installation). */
+async function assertAssetsOwnedBy(
+	db: DbOrTx,
+	ownerId: string | null,
+	ids: Record<string, string | null | undefined>,
+): Promise<void> {
+	for (const [field, id] of Object.entries(ids)) {
+		if (id === null || id === undefined) continue;
+		const [row] = await db
+			.select({ id: brandAssets.id })
+			.from(brandAssets)
+			.where(
+				and(
+					eq(brandAssets.id, id),
+					ownerId === null
+						? isNull(brandAssets.workspaceId)
+						: eq(brandAssets.workspaceId, ownerId),
+				),
+			)
+			.limit(1);
+		if (!row) throw badAsset(field);
+	}
+}
+
+async function bumpVersion(
+	tx: Tx,
+	settings: Map<string, string>,
+): Promise<number> {
+	const version = versionOf(settings) + 1;
+	await tx
+		.insert(instanceSettings)
+		.values({ key: "theme_version", value: String(version) })
+		.onConflictDoUpdate({
+			target: instanceSettings.key,
+			set: { value: String(version) },
+		});
+	return version;
+}
+
+/** Saves the appearance of the installation (administrators of the installation only). */
+export async function updateInstanceAppearance(
+	ctx: Ctx,
+	actor: Actor,
+	input: UpdateInstanceAppearanceInput,
+): Promise<ThemeDTO> {
+	const patch = parseInput(UpdateInstanceAppearanceInput, input);
+	return runTx(ctx, async (tx) => {
+		await assertCan(ctx, actor, "instance.manage", { type: "instance" }, tx);
+		const settings = await readSettings(tx);
+		const merged = { ...instanceFrom(ctx, settings), ...patch };
+		await assertAssetsOwnedBy(tx, null, {
+			logoLightId: patch.logoLightId,
+			logoDarkId: patch.logoDarkId,
+			faviconId: patch.faviconId,
+		});
+		const { name, ...rest } = merged;
+		const stored = StoredInstanceAppearance.parse(rest);
+		for (const [key, value] of [
+			["instance_name", name],
+			["appearance", JSON.stringify(stored)],
+		] as const)
+			await tx
+				.insert(instanceSettings)
+				.values({ key, value })
+				.onConflictDoUpdate({ target: instanceSettings.key, set: { value } });
+		const version = await bumpVersion(tx, settings);
+		const at = ctx.now();
+		for (const workspaceId of await allWorkspaceIds(tx))
+			announce(tx, { type: "theme", workspaceId, version, at });
+		return buildTheme(version, null, merged, null);
+	});
+}
+
+/** Saves the accent and logos of one workspace (its administrators only). */
+export async function updateWorkspaceAppearance(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	input: UpdateWorkspaceAppearanceInput,
+): Promise<ThemeDTO> {
+	const patch = parseInput(UpdateWorkspaceAppearanceInput, input);
+	return runTx(ctx, async (tx) => {
+		await assertCan(
+			ctx,
+			actor,
+			"workspace.manage",
+			{ type: "workspace", workspaceId },
+			tx,
+		);
+		const ws = await workspaceRow(tx, workspaceId);
+		await assertAssetsOwnedBy(tx, workspaceId, {
+			logoLightId: patch.logoLightId,
+			logoDarkId: patch.logoDarkId,
+		});
+		const merged = WorkspaceAppearance.parse({
+			...workspaceFrom(ctx, ws.appearance),
+			...patch,
+		});
+		await tx
+			.update(workspaces)
+			.set({ appearance: JSON.stringify(merged) })
+			.where(eq(workspaces.id, workspaceId));
+		const settings = await readSettings(tx);
+		const version = await bumpVersion(tx, settings);
+		announce(tx, {
+			type: "theme",
+			workspaceId,
+			version,
+			at: ctx.now(),
+		});
+		return buildTheme(
+			version,
+			workspaceId,
+			instanceFrom(ctx, settings),
+			merged,
+		);
+	});
+}
+
+const unsupported = () =>
+	new PulsoError("validation", "El logo debe ser PNG, JPEG o WebP", {
+		field: "file",
+		valid: [...BRAND_ASSET_TYPES],
+	});
+
+/**
+ * Stores a logo or favicon. The type comes from the bytes; the file goes to the
+ * store before the transaction and is removed again if the transaction fails.
+ */
+export async function addBrandAsset(
+	ctx: Ctx,
+	actor: Actor,
+	owner: { workspaceId: string | null },
+	data: Uint8Array,
+): Promise<BrandAssetDTO> {
+	// Permission first: nothing is stored for someone who may not manage this.
+	const assertOwner = (db: DbOrTx) =>
+		owner.workspaceId === null
+			? assertCan(ctx, actor, "instance.manage", { type: "instance" }, db)
+			: assertCan(
+					ctx,
+					actor,
+					"workspace.manage",
+					{ type: "workspace", workspaceId: owner.workspaceId },
+					db,
+				);
+	await assertOwner(ctx.db);
+	if (data.byteLength === 0)
+		throw new PulsoError("validation", "El archivo está vacío", {
+			field: "file",
+		});
+	if (data.byteLength > BRAND_ASSET_MAX_BYTES)
+		throw new PulsoError("validation", "El logo supera el máximo de 512 KB", {
+			field: "file",
+			max: BRAND_ASSET_MAX_BYTES,
+		});
+	const type = sniffImageType(data);
+	if (type === null || !(BRAND_ASSET_TYPES as readonly string[]).includes(type))
+		throw unsupported();
+
+	const row = {
+		id: ctx.newId(),
+		workspaceId: owner.workspaceId,
+		storageKey: ctx.newId(),
+		contentType: type,
+		size: data.byteLength,
+		createdBy: actor.kind === "user" ? actor.userId : null,
+		createdAt: ctx.now(),
+	} satisfies typeof brandAssets.$inferInsert;
+
+	await ctx.files.put(row.storageKey, data);
+	try {
+		return await runTx(ctx, async (tx) => {
+			await assertOwner(tx);
+			if (owner.workspaceId !== null) await workspaceRow(tx, owner.workspaceId);
+			await tx.insert(brandAssets).values(row);
+			return {
+				id: row.id,
+				url: `/brand/${row.id}`,
+				contentType: row.contentType,
+				size: row.size,
+			};
+		});
+	} catch (e) {
+		await ctx.files
+			.delete(row.storageKey)
+			.catch((err: unknown) =>
+				ctx.log.warn(
+					`[pulso] could not remove stored file ${row.storageKey}: ${err instanceof Error ? err.message : String(err)}`,
+				),
+			);
+		throw e;
+	}
+}
+
+/** Public: the bytes of a logo, or null when it (or its file) is gone. */
+export async function getBrandAsset(
+	ctx: Pick<Ctx, "db" | "files">,
+	id: string,
+): Promise<{ contentType: string; data: Uint8Array } | null> {
+	const [row] = await ctx.db
+		.select()
+		.from(brandAssets)
+		.where(eq(brandAssets.id, id))
+		.limit(1);
+	if (!row) return null;
+	const data = await ctx.files.get(row.storageKey);
+	return data ? { contentType: row.contentType, data } : null;
+}
