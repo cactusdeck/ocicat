@@ -55,6 +55,9 @@ export const UNDOABLE_EVENT_KINDS = [
 	"comment_added",
 ] as const satisfies readonly TaskEventKind[];
 
+/** Most changes one "undo the whole session" takes; a longer run is undone event by event. */
+export const UNDO_SESSION_MAX = 500;
+
 export const ActorVia = z.enum(["web", "api", "mcp", "system"]);
 export type ActorVia = z.infer<typeof ActorVia>;
 

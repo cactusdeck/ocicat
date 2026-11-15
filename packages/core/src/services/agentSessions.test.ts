@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { statuses } from "../db/schema";
+import { statuses, taskEvents } from "../db/schema";
 import { seedProject, seedTask, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { listAgentSessions } from "./agentSessions";
 import { searchTasks } from "./taskSearch";
 import { createTask, updateTask } from "./tasks";
-import { undoSession } from "./undo";
+import { undoEvent, undoSession } from "./undo";
 
 const tokenActor = (
 	userId: string,
@@ -75,6 +75,23 @@ describe("listAgentSessions", () => {
 		expect(after.find((r) => r.id === "A")?.changes).toBe(1);
 		expect(after.find((r) => r.id === "A")?.undoneAt).not.toBeNull();
 		expect(after.find((r) => r.id === "B")?.undoneAt).toBeNull();
+	});
+
+	it("counts what is still to undo (`pending`): less than `changes` after a partial undo", async () => {
+		const w = await world();
+		const agent = tokenActor(w.bob.id, w.ws.id, "S1");
+		await updateTask(w.ctx, agent, w.t.id, { title: "Uno" });
+		w.ctx.advance(1_000);
+		await updateTask(w.ctx, agent, w.t.id, { priority: "high" });
+		const before = await listAgentSessions(w.ctx, as(w.bob.id), w.ws.id);
+		expect(before[0]).toMatchObject({ changes: 2, pending: 2 });
+		const [first] = await w.ctx.db
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.kind, "priority"));
+		await undoEvent(w.ctx, as(w.bob.id), first?.id ?? "");
+		const after = await listAgentSessions(w.ctx, as(w.bob.id), w.ws.id);
+		expect(after[0]).toMatchObject({ changes: 2, pending: 1, undoneAt: null });
 	});
 
 	it("a person sees their own sessions, an admin sees all, a token sees its person's", async () => {

@@ -277,6 +277,7 @@ describe("agent schemas", () => {
 				startedAt: 1,
 				lastSeenAt: 2,
 				changes: 3,
+				pending: 2,
 				undoneAt: null,
 			}).success,
 		).toBe(true);

@@ -2,7 +2,7 @@ import {
 	type TaskEventDTO,
 	UNDOABLE_EVENT_KINDS,
 } from "@cactusdeck/pulso-shared";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type UndoReason, useUndoEvent } from "../../api/undo";
 import { type MessageKey, useT } from "../../i18n";
 import { Button } from "../../ui";
@@ -34,8 +34,13 @@ export function UndoButton({
 	const t = useT();
 	const undo = useUndoEvent(workspaceId);
 	const [outcome, setOutcome] = useState<Outcome | null>(null);
+	const result = useRef<HTMLSpanElement>(null);
 	const undone = event.undoneAt != null || outcome === "done";
 	const offer = canUndo && isUndoable(event) && !undone;
+	// The button that had the focus goes away once undone: the result takes it.
+	useEffect(() => {
+		if (outcome === "done") result.current?.focus();
+	}, [outcome]);
 	if (!offer && !undone) return null;
 
 	async function run() {
@@ -56,7 +61,9 @@ export function UndoButton({
 	return (
 		<span className={styles.undo}>
 			<span
+				ref={result}
 				role="status"
+				tabIndex={-1}
 				className={styles.undoResult}
 				data-failed={!undone || undefined}
 			>

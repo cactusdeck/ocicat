@@ -4,6 +4,7 @@ import {
 	normalizeSearch,
 	PulsoError,
 	type StatusCategory,
+	UNDO_SESSION_MAX,
 	UNDOABLE_EVENT_KINDS,
 	UndoInput,
 } from "@cactusdeck/pulso-shared";
@@ -625,7 +626,7 @@ const eventNotFound = () =>
 	new PulsoError("not_found", "No encontramos ese cambio");
 
 /** Most events one session undo touches; a longer run is undone event by event. */
-export const UNDO_SESSION_MAX = 500;
+export { UNDO_SESSION_MAX };
 
 /** Thrown inside a group's savepoint to roll it back as a whole. */
 class GroupFailed extends Error {

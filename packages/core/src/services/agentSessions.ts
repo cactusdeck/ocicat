@@ -1,4 +1,7 @@
-import type { AgentSessionDTO } from "@cactusdeck/pulso-shared";
+import {
+	type AgentSessionDTO,
+	UNDOABLE_EVENT_KINDS,
+} from "@cactusdeck/pulso-shared";
 import {
 	and,
 	count,
@@ -103,6 +106,7 @@ export async function listAgentSessions(
 			and(
 				inArray(taskEvents.agentSessionId, ids),
 				notLike(taskEvents.data, UNDO_MARK),
+				inArray(taskEvents.kind, [...UNDOABLE_EVENT_KINDS]),
 				isNull(taskEvents.undoneBy),
 			),
 		)
@@ -148,6 +152,7 @@ export async function listAgentSessions(
 						startedAt: g.startedAt ?? 0,
 						lastSeenAt: g.lastSeenAt ?? 0,
 						changes: g.changes,
+						pending: pendingOf.get(g.id) ?? 0,
 						undoneAt: pendingOf.has(g.id) ? null : (undoneAt.get(g.id) ?? null),
 					},
 				],

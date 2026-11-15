@@ -716,6 +716,7 @@ const es = {
 	"activity.undo.error": "No pudimos deshacerlo. Inténtalo otra vez.",
 	"agentMark.label": "Editada por un agente",
 	"task.claim": "Tomada por {name} hasta las {time}",
+	"task.claim.day": "Tomada por {name} hasta el {day}, {time}",
 	"sessions.title": "Sesiones de agentes",
 	"sessions.description":
 		"Los cambios que hicieron los agentes, agrupados por conexión. Puedes deshacer una sesión entera; lo que alguien cambió después se queda como está.",
@@ -728,6 +729,8 @@ const es = {
 	"sessions.changes.one": "1 cambio",
 	"sessions.by": "de {name}",
 	"sessions.when": "{start} · última actividad {last}",
+	"sessions.tooLong":
+		"Tiene más de {max} cambios y no se puede deshacer de una vez: deshaz los cambios uno por uno desde el historial de cada tarea.",
 	"sessions.undone": "Deshecha",
 	"sessions.undo": "Deshacer toda la sesión",
 	"sessions.undoOf": "Deshacer toda la sesión de {client}",

@@ -79,6 +79,8 @@ export const AgentSessionDTO = z.object({
 	lastSeenAt: z.number(),
 	/** Task changes it made. */
 	changes: z.number(),
+	/** Changes an undo of the whole session would still take: not undone yet, of an undoable kind. */
+	pending: z.number(),
 	undoneAt: z.number().nullable(),
 });
 export type AgentSessionDTO = z.infer<typeof AgentSessionDTO>;

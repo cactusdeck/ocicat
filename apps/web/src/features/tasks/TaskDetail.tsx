@@ -1,4 +1,4 @@
-import type { TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type { TaskClaimDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -39,6 +39,51 @@ import { TitleEditor } from "./TitleEditor";
  * (`variant="peek"`) the title is an `h2` (the page behind keeps its `h1`), the top row gains the
  * way to the full page and the way to close it, and the properties come right after the description.
  */
+/** The longest a timer may wait (setTimeout overflows above 2^31 ms). */
+const MAX_WAIT_MS = 2_000_000_000;
+
+/**
+ * "Tomada por X hasta las 15:30" (with the day when it does not end today). It takes itself away at
+ * the instant the claim runs out, with nothing else on the page changing.
+ */
+function ClaimNotice({ claim }: { claim: TaskClaimDTO }) {
+	const t = useT();
+	const { locale } = useLocale();
+	const [now, setNow] = useState(() => Date.now());
+	const left = claim.expiresAt - now;
+	useEffect(() => {
+		if (left <= 0) return;
+		const timer = setTimeout(
+			() => setNow(Date.now()),
+			Math.min(left, MAX_WAIT_MS) + 50,
+		);
+		return () => clearTimeout(timer);
+	}, [left]);
+	if (left <= 0) return null;
+	const end = new Date(claim.expiresAt);
+	const time = new Intl.DateTimeFormat(locale, {
+		hour: "2-digit",
+		minute: "2-digit",
+	}).format(end);
+	const today = end.toDateString() === new Date(now).toDateString();
+	return (
+		<div className={styles.notice}>
+			<Notice>
+				{today
+					? t("task.claim", { name: claim.name, time })
+					: t("task.claim.day", {
+							name: claim.name,
+							time,
+							day: new Intl.DateTimeFormat(locale, {
+								day: "numeric",
+								month: "short",
+							}).format(end),
+						})}
+			</Notice>
+		</div>
+	);
+}
+
 export function TaskDetail({
 	task,
 	variant,
@@ -50,7 +95,6 @@ export function TaskDetail({
 	onDeleted?: () => void;
 }) {
 	const t = useT();
-	const { locale } = useLocale();
 	const toast = useToast();
 	const navigate = useNavigate();
 	const { workspace, isGuest } = useShell();
@@ -150,17 +194,6 @@ export function TaskDetail({
 	}
 
 	const peek = variant === "peek";
-	// "Tomada por X hasta las 15:30": a notice between agents; a claim that ran out is not shown.
-	const claim =
-		task.claim && task.claim.expiresAt > Date.now()
-			? t("task.claim", {
-					name: task.claim.name,
-					time: new Intl.DateTimeFormat(locale, {
-						hour: "2-digit",
-						minute: "2-digit",
-					}).format(new Date(task.claim.expiresAt)),
-				})
-			: null;
 	const description = (
 		<section aria-labelledby="description-title" className={styles.section}>
 			<div className={styles.sectionHead}>
@@ -318,11 +351,7 @@ export function TaskDetail({
 					<Notice>{t(`task.readonly.${reason}`)}</Notice>
 				</div>
 			) : null}
-			{claim ? (
-				<div className={styles.notice}>
-					<Notice>{claim}</Notice>
-				</div>
-			) : null}
+			{task.claim ? <ClaimNotice claim={task.claim} /> : null}
 			{peek ? (
 				<div className={styles.stack}>
 					{description}

@@ -1,4 +1,7 @@
-import type { AgentSessionDTO } from "@cactusdeck/pulso-shared";
+import {
+	type AgentSessionDTO,
+	UNDO_SESSION_MAX,
+} from "@cactusdeck/pulso-shared";
 import { useState } from "react";
 import { useMembers } from "../../api/queries";
 import {
@@ -94,7 +97,7 @@ export function AgentSessionsPanel({ workspaceId }: { workspaceId: string }) {
 	}
 
 	const list = sessions.data;
-	const pending = confirm.item?.changes ?? 0;
+	const pending = confirm.item?.pending ?? 0;
 	return (
 		<section aria-label={t("sessions.title")} className={styles.panelBody}>
 			<div role="status">{result}</div>
@@ -128,7 +131,7 @@ export function AgentSessionsPanel({ workspaceId }: { workspaceId: string }) {
 								) : null}
 							</div>
 							<span className={styles.meta}>
-								{s.userId !== me.user.id
+								{s.userId !== me.user.id && names.get(s.userId)
 									? `${t("sessions.by", { name: names.get(s.userId) ?? "" })} · `
 									: ""}
 								{t("sessions.when", {
@@ -136,9 +139,15 @@ export function AgentSessionsPanel({ workspaceId }: { workspaceId: string }) {
 									last: stamp(s.lastSeenAt),
 								})}
 							</span>
+							{s.undoneAt === null && s.pending > UNDO_SESSION_MAX ? (
+								<p className={styles.note}>
+									{t("sessions.tooLong", { max: UNDO_SESSION_MAX })}
+								</p>
+							) : null}
 							{s.undoneAt === null ? (
 								<Button
 									size="sm"
+									disabled={s.pending > UNDO_SESSION_MAX}
 									aria-label={t("sessions.undoOf", { client: clientOf(s) })}
 									onClick={(e) => {
 										setDialogError(null);

@@ -3,14 +3,15 @@ import type {
 	TaskEventDTO,
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
-import { UNDOABLE_EVENT_KINDS } from "@cactusdeck/pulso-shared";
+import {
+	UNDO_SESSION_MAX,
+	UNDOABLE_EVENT_KINDS,
+} from "@cactusdeck/pulso-shared";
 import { HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 import type { TaskHandlerHelpers } from "./taskHandlers";
 
 const BASE = "/api/v1";
-/** The most changes the server undoes in one session call (`UNDO_SESSION_MAX`). */
-const SESSION_MAX = 500;
 
 export type FakeUndoReason = "changed_since" | "not_undoable" | "forbidden";
 
@@ -107,6 +108,12 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 						startedAt: Math.min(...times),
 						lastSeenAt: Math.max(...times),
 						changes: events.length,
+						pending: events.filter(
+							(e) =>
+								e.undoneAt == null &&
+								madeByToken(e) &&
+								(UNDOABLE_EVENT_KINDS as readonly string[]).includes(e.kind),
+						).length,
 						undoneAt: undone
 							? Math.max(...events.map((e) => e.undoneAt ?? 0))
 							: null,
@@ -144,12 +151,12 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				);
 				if (bad) return bad;
 				const pending = events.filter((e) => e.undoneAt == null);
-				if (pending.length > SESSION_MAX)
+				if (pending.length > UNDO_SESSION_MAX)
 					return err(
 						422,
 						"validation",
-						`La sesión tiene más de ${SESSION_MAX} cambios; deshaz por evento (eventId)`,
-						{ field: "sessionId", max: SESSION_MAX },
+						`La sesión tiene más de ${UNDO_SESSION_MAX} cambios; deshaz por evento (eventId)`,
+						{ field: "sessionId", max: UNDO_SESSION_MAX },
 					);
 				let undone = 0;
 				const skipped: { eventId: string; reason: FakeUndoReason }[] = [];

@@ -714,6 +714,7 @@ const en: Record<keyof typeof es, string> = {
 	"activity.undo.error": "We could not undo it. Try again.",
 	"agentMark.label": "Edited by an agent",
 	"task.claim": "Taken by {name} until {time}",
+	"task.claim.day": "Taken by {name} until {day}, {time}",
 	"sessions.title": "Agent sessions",
 	"sessions.description":
 		"The changes agents made, grouped by connection. You can undo a whole session; anything someone changed afterwards stays as it is.",
@@ -726,6 +727,8 @@ const en: Record<keyof typeof es, string> = {
 	"sessions.changes.one": "1 change",
 	"sessions.by": "by {name}",
 	"sessions.when": "{start} · last activity {last}",
+	"sessions.tooLong":
+		"It has more than {max} changes and cannot be undone at once: undo the changes one by one from each task's history.",
 	"sessions.undone": "Undone",
 	"sessions.undo": "Undo whole session",
 	"sessions.undoOf": "Undo the whole session of {client}",

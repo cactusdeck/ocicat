@@ -105,4 +105,41 @@ describe("'Tomada por' in the task", () => {
 			expect(screen.queryByText(/Tomada por/)).not.toBeInTheDocument(),
 		);
 	});
+
+	it("takes the notice away when the claim runs out, with no other change on the page", async () => {
+		await renderApp("/w/acme/t/PUL-1", {
+			db: {
+				tasks: [
+					makeTask({
+						number: 1,
+						title: "Reservada",
+						claim: claim(Date.now() + 1500),
+					}),
+				],
+			},
+		});
+		expect(await screen.findByText(/Tomada por/)).toBeInTheDocument();
+		await waitFor(
+			() => expect(screen.queryByText(/Tomada por/)).not.toBeInTheDocument(),
+			{ timeout: 4000 },
+		);
+	});
+
+	it("names the day when the claim does not end today", async () => {
+		const until = Date.now() + 26 * 3_600_000;
+		await renderApp("/w/acme/t/PUL-1", {
+			db: {
+				tasks: [
+					makeTask({ number: 1, title: "Reservada", claim: claim(until) }),
+				],
+			},
+		});
+		const day = new Intl.DateTimeFormat("es", {
+			day: "numeric",
+			month: "short",
+		}).format(new Date(until));
+		expect(await screen.findByRole("note")).toHaveTextContent(
+			new RegExp(`hasta el ${day.replace(".", "\\.")}.*${clock(until)}`),
+		);
+	});
 });

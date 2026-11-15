@@ -201,4 +201,11 @@ describe("undoing a change made through MCP", () => {
 		expect(message).toHaveAttribute("role", "status");
 		await expectNoA11yViolations();
 	});
+
+	it("keeps the focus inside the line after undoing, never on the page body", async () => {
+		const { user } = await open([byAgent()]);
+		await user.click(await screen.findByRole("button", { name: "Deshacer" }));
+		const message = await screen.findByText("Deshecho");
+		await waitFor(() => expect(document.activeElement).toBe(message));
+	});
 });

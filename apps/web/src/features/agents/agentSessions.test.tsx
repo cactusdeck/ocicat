@@ -189,4 +189,45 @@ describe("agent sessions panel", () => {
 		expect(await all.findAllByRole("listitem")).toHaveLength(2);
 		expect(all.getByText(/Beto Ruiz/)).toBeInTheDocument();
 	});
+
+	it("counts only what is still to undo in the confirmation (a partly undone session)", async () => {
+		const { user } = await renderApp(
+			PAGE,
+			world([
+				change(1, { undoneAt: 1_700_000_100_000 }),
+				change(2),
+				change(3),
+				change(4, { kind: "attachment_added", data: { name: "a.png" } }),
+			]),
+		);
+		await user.click(
+			await screen.findByRole("button", { name: /Deshacer toda la sesión/ }),
+		);
+		expect(await screen.findByRole("dialog")).toHaveTextContent(
+			"Se deshacerán 2 cambios",
+		);
+	});
+
+	it("explains a session above the server's cap instead of offering a button that fails", async () => {
+		const many = Array.from({ length: 501 }, (_, i) =>
+			change(i + 1, { id: `e${String(i + 1).padStart(6, "0")}` }),
+		);
+		await renderApp(PAGE, world(many));
+		const p = await panel();
+		expect(
+			await p.findByText(/más de 500 cambios.*uno por uno/s),
+		).toBeInTheDocument();
+		expect(
+			p.getByRole("button", { name: /Deshacer toda la sesión/ }),
+		).toBeDisabled();
+	});
+
+	it("does not write 'de' with no name while people load, or for someone unknown", async () => {
+		await renderApp(
+			PAGE,
+			world([change(1, { actorId: "ghost", agentSessionId: "g.mcp-1" })]),
+		);
+		const item = await (await panel()).findByRole("listitem");
+		expect(item.textContent).not.toMatch(/de\s+·/);
+	});
 });
