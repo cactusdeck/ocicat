@@ -30,3 +30,11 @@ export function safeNext(value: string | null | undefined): string | null {
 export function loginUrl(next: string): string {
 	return `/login?next=${encodeURIComponent(next)}`;
 }
+
+/**
+ * Paths the server answers itself (the OAuth authorize step): the router does not know
+ * them, so the browser has to load them.
+ */
+export function isServerPath(next: string | null): next is string {
+	return next?.startsWith("/oauth/") === true;
+}

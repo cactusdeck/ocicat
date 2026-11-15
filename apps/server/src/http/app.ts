@@ -18,6 +18,7 @@ import { labelRoutes } from "./routes/labels";
 import { memberRoutes } from "./routes/members";
 import { notificationRoutes } from "./routes/notifications";
 import { oauthRoutes } from "./routes/oauth";
+import { consentRoutes, oauth2Routes } from "./routes/oauth2";
 import { projectRoutes } from "./routes/projects";
 import { searchRoutes } from "./routes/search";
 import { statusRoutes } from "./routes/statuses";
@@ -29,6 +30,7 @@ import { workspaceRoutes } from "./routes/workspaces";
 import { type AppEnv, sessionMiddleware } from "./session";
 import { createSetupGate, type SetupGate } from "./setupToken";
 import { staticFiles } from "./static";
+import { wellKnownRoutes } from "./wellKnown";
 
 export type AppDeps = {
 	ctx: Ctx;
@@ -101,6 +103,11 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", notificationRoutes(routeDeps));
 	app.route("/api/v1", tokenRoutes(routeDeps));
 	app.route("/api/v1", agentRoutes(routeDeps));
+	app.route("/api/v1", consentRoutes(routeDeps));
+
+	// Outside /api: no session middleware and no Origin check (see each module).
+	app.route("/", wellKnownRoutes(routeDeps));
+	app.route("/", oauth2Routes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir));

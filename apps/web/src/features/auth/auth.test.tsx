@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeInstance } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 
@@ -196,6 +196,37 @@ describe("sign in", () => {
 		await user.type(screen.getByLabelText(/Contraseña/), "correct-horse-1");
 		await user.click(screen.getByRole("button", { name: "Entrar" }));
 		await waitFor(() => expect(path()).toBe("/w/acme/settings/teams"));
+	});
+
+	it("returns to the server's OAuth authorize step with a full page load", async () => {
+		const assign = vi.fn();
+		const real = window.location;
+		vi.stubGlobal("location", {
+			origin: real.origin,
+			pathname: real.pathname,
+			search: real.search,
+			hash: real.hash,
+			href: real.href,
+			assign,
+		});
+		try {
+			const next =
+				"/oauth/authorize?client_id=c1&redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb";
+			const { user, path } = await renderApp(
+				`/login?next=${encodeURIComponent(next)}`,
+				{ db: out },
+			);
+			await user.type(
+				await screen.findByLabelText(/Correo electrónico/),
+				"ana@example.com",
+			);
+			await user.type(screen.getByLabelText(/Contraseña/), "correct-horse-1");
+			await user.click(screen.getByRole("button", { name: "Entrar" }));
+			await waitFor(() => expect(assign).toHaveBeenCalledWith(next));
+			expect(path()).not.toBe("/oauth/authorize");
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("ignores a next that leaves the site", async () => {

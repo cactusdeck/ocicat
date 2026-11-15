@@ -22,7 +22,15 @@ const TYPES: Record<string, string> = {
 };
 
 // Paths the web app must never shadow.
-const RESERVED = ["/api/", "/mcp", "/.well-known/"];
+const RESERVED = [
+	"/api/",
+	"/mcp",
+	"/.well-known/",
+	"/oauth/authorize",
+	"/oauth/token",
+	"/oauth/register",
+	"/oauth/revoke",
+];
 const isReserved = (path: string): boolean =>
 	RESERVED.some((p) => path === p.replace(/\/$/, "") || path.startsWith(p));
 

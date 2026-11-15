@@ -58,6 +58,8 @@ export type ClientOptions = {
 };
 
 const API = "/api/v1";
+/** Paths served outside `/api/v1` (OAuth, metadata, MCP) are requested as written. */
+const OUTSIDE_API = /^\/(api|oauth|\.well-known|mcp)(\/|\?|$)/;
 
 function hasHeader(h: Headers_, name: string): boolean {
 	return Object.keys(h).some((k) => k.toLowerCase() === name);
@@ -66,7 +68,7 @@ function hasHeader(h: Headers_, name: string): boolean {
 /**
  * A cookie-jar wrapper over `app.request`: keeps `Set-Cookie` values, sends
  * `Origin` by default, and prefixes paths with `/api/v1` unless they start
- * with `/api/`.
+ * with `/api/`, `/oauth/`, `/.well-known/` or `/mcp`.
  */
 export function createClient(
 	app: Hono<AppEnv>,
@@ -93,7 +95,7 @@ export function createClient(
 			payload = typeof body === "string" ? body : JSON.stringify(body);
 			if (!hasHeader(h, "content-type")) h["content-type"] = "application/json";
 		}
-		const url = path.startsWith("/api/") ? path : `${API}${path}`;
+		const url = OUTSIDE_API.test(path) ? path : `${API}${path}`;
 		const res = await app.request(
 			url,
 			{ method, headers: h, body: payload },

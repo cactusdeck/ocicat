@@ -3,6 +3,7 @@ import {
 	purgeDeletedTasks,
 	purgeExpired,
 	purgeNotifications,
+	purgeOAuth,
 	purgeOrphanFiles,
 } from "@cactusdeck/pulso-core";
 
@@ -51,6 +52,13 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 			run: async () => {
 				const r = await purgeExpired(ctx);
 				return `${r.sessions} sesiones, ${r.passwordResets} enlaces de contraseña, ${r.invitations} invitaciones caducadas`;
+			},
+		},
+		{
+			name: "OAuth",
+			run: async () => {
+				const r = await purgeOAuth(ctx);
+				return `OAuth: ${r.codes} códigos, ${r.refresh} renovaciones, ${r.clients} clientes sin uso`;
 			},
 		},
 	];

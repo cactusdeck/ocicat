@@ -195,7 +195,10 @@ describe("static files", () => {
 		for (const path of [
 			"/api/v1/nope",
 			"/mcp",
-			"/.well-known/oauth-authorization-server",
+			"/.well-known/nope",
+			"/oauth/token",
+			"/oauth/register",
+			"/oauth/revoke",
 			"/assets/missing.js",
 		]) {
 			const res = await app.request(path);

@@ -1,5 +1,5 @@
 import { LoginInput } from "@cactusdeck/pulso-shared";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useInstance, useLogin, useMe } from "../../api/queries";
 import { type MessageKey, useT } from "../../i18n";
@@ -9,7 +9,7 @@ import { useFormErrors } from "../common/useFormErrors";
 import { validate } from "../common/validation";
 import styles from "./AuthForm.module.css";
 import { AuthLayout } from "./AuthLayout";
-import { safeNext } from "./next";
+import { isServerPath, safeNext } from "./next";
 import { OAuthButtons } from "./OAuthButtons";
 
 const FIELDS = ["email", "password"] as const;
@@ -33,7 +33,14 @@ export default function LoginPage() {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 
-	if (me.isSuccess) return <Navigate to={next ?? "/"} replace />;
+	const alreadyIn = me.isSuccess;
+	useEffect(() => {
+		if (alreadyIn && isServerPath(next)) window.location.assign(next);
+	}, [alreadyIn, next]);
+	if (alreadyIn) {
+		if (isServerPath(next)) return null;
+		return <Navigate to={next ?? "/"} replace />;
+	}
 
 	// A provider sign-in that failed lands here with ?error=<code>.
 	const providerError = errorCode
@@ -48,7 +55,9 @@ export default function LoginPage() {
 		form.clear();
 		try {
 			await login.mutateAsync(result.data);
-			navigate(next ?? "/", { replace: true });
+			// Back to the OAuth authorize step, which the server answers (not the router).
+			if (isServerPath(next)) window.location.assign(next);
+			else navigate(next ?? "/", { replace: true });
 		} catch (error) {
 			form.failFrom(error, "auth.login.error.credentials");
 		}
