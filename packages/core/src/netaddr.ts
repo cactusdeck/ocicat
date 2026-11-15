@@ -6,7 +6,8 @@
  * - `private`: loopback, RFC 1918, carrier-grade NAT and unique-local; only
  *   allowed when the admin marks the webhook as "local network".
  * - `blocked`: never allowed (link-local and cloud metadata, multicast,
- *   broadcast, unspecified, reserved, or text that is not an address).
+ *   broadcast, unspecified, reserved, benchmarking, documentation, Teredo,
+ *   SIIT, site-local, or text that is not an address).
  */
 export type AddressClass = "public" | "private" | "blocked";
 
@@ -112,6 +113,11 @@ function classifyV4(b: number[]): AddressClass {
 	if (a === 169 && c === 254) return "blocked"; // link-local, cloud metadata
 	if (a === 100 && c === 100 && d === 100 && b[3] === 200) return "blocked"; // Alibaba metadata
 	if (a === 192 && c === 0 && d === 0) return "blocked"; // IETF protocol assignments
+	if (a === 198 && (c === 18 || c === 19)) return "blocked"; // benchmarking, 198.18.0.0/15
+	// Documentation: TEST-NET-1, TEST-NET-2, TEST-NET-3
+	if (a === 192 && c === 0 && d === 2) return "blocked";
+	if (a === 198 && c === 51 && d === 100) return "blocked";
+	if (a === 203 && c === 0 && d === 113) return "blocked";
 	if (a === 127) return "private";
 	if (a === 10) return "private";
 	if (a === 172 && c >= 16 && c <= 31) return "private";
@@ -132,11 +138,21 @@ function classifyV6(b: number[]): AddressClass {
 	if (zeros(0, 10) && b[10] === 0xff && b[11] === 0xff)
 		return classifyV4(b.slice(12));
 	if (zeros(0, 12)) return classifyV4(b.slice(12));
+	// SIIT IPv4-translated (::ffff:0:a.b.c.d, ::ffff:0:0:0/96): never a real host
+	if (zeros(0, 8) && b[8] === 0xff && b[9] === 0xff && zeros(10, 12))
+		return "blocked";
 	if (same(b, [0x00, 0x64, 0xff, 0x9b]) && zeros(4, 12))
 		return classifyV4(b.slice(12));
+	// Local-use NAT64 (64:ff9b:1::/48): the IPv4 it reaches is in the last 4 bytes
+	if (same(b, [0x00, 0x64, 0xff, 0x9b, 0x00, 0x01]))
+		return classifyV4(b.slice(12));
 	if (b[0] === 0x20 && b[1] === 0x02) return classifyV4(b.slice(2, 6)); // 6to4
+	// Teredo (2001::/32) tunnels to an obfuscated IPv4
+	if (same(b, [0x20, 0x01, 0x00, 0x00])) return "blocked";
+	if (same(b, [0x20, 0x01, 0x0d, 0xb8])) return "blocked"; // documentation, 2001:db8::/32
 	if (b[0] === 0xff) return "blocked"; // multicast
 	if (b[0] === 0xfe && ((b[1] as number) & 0xc0) === 0x80) return "blocked"; // fe80::/10
+	if (b[0] === 0xfe && ((b[1] as number) & 0xc0) === 0xc0) return "blocked"; // site-local, fec0::/10
 	// AWS IPv6 metadata endpoint, inside the unique-local range
 	if (
 		same(b, [0xfd, 0x00, 0x0e, 0xc2]) &&

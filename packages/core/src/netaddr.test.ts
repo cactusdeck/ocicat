@@ -73,6 +73,38 @@ const TABLE: Row[] = [
 	["0:0:0:0:0:ffff:127.0.0.1", "private"],
 	["[::1]", "private"],
 	["fe80::1%eth0", "blocked"],
+	// final wave I7: benchmarking (198.18.0.0/15)
+	["198.18.0.10", "blocked"],
+	["198.19.255.255", "blocked"],
+	["198.17.255.255", "public"],
+	["198.20.0.1", "public"],
+	// documentation ranges (TEST-NET-1/2/3)
+	["192.0.2.1", "blocked"],
+	["192.0.3.1", "public"],
+	["198.51.100.7", "blocked"],
+	["198.51.101.1", "public"],
+	["203.0.113.9", "blocked"],
+	["203.0.114.1", "public"],
+	["::ffff:198.51.100.7", "blocked"],
+	// Teredo (2001::/32) reaches an embedded IPv4
+	["2001::1", "blocked"],
+	["2001:0:4136:e378:8000:63bf:3fff:fdd2", "blocked"],
+	["2001:1::1", "public"],
+	// local-use NAT64 (64:ff9b:1::/48): classified by the IPv4 in the last 4 bytes
+	["64:ff9b:1::a00:5", "private"],
+	["64:ff9b:1::a9fe:a9fe", "blocked"],
+	["64:ff9b:1::808:808", "public"],
+	["64:ff9b:1:ffff::7f00:1", "private"],
+	["64:ff9b:2::808:808", "public"],
+	// SIIT IPv4-translated (::ffff:0:0:0/96)
+	["::ffff:0:a00:5", "blocked"],
+	["::ffff:0:808:808", "blocked"],
+	// IPv6 documentation (2001:db8::/32) and deprecated site-local (fec0::/10)
+	["2001:db8::1", "blocked"],
+	["2001:db8:ffff::1", "blocked"],
+	["2001:db9::1", "public"],
+	["fec0::1", "blocked"],
+	["feff::1", "blocked"],
 ];
 
 describe("classifyAddress", () => {

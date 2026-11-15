@@ -1,7 +1,8 @@
 import type { AgentDTO } from "@cactusdeck/pulso-shared";
 import { type FormEvent, useState } from "react";
 import { useSetAgentWebhook } from "../../api/agents";
-import { useLocale, useT } from "../../i18n";
+import { ApiError } from "../../api/client";
+import { type MessageKey, useLocale, useT } from "../../i18n";
 import { Button, Field, Input, useToast } from "../../ui";
 import { formatDate } from "../common/dates";
 import { FormError } from "../common/FormError";
@@ -9,6 +10,28 @@ import { Notice } from "../common/Notice";
 import { describeError } from "../common/validation";
 import styles from "./Agents.module.css";
 import { CodeBlock } from "./CodeBlock";
+
+/** The server's refusal codes for an address (`webhooks.ts`), each with its own words. */
+const REFUSALS: Record<string, MessageKey> = {
+	invalid: "webhook.refused.invalid",
+	scheme: "webhook.refused.scheme",
+	credentials: "webhook.refused.credentials",
+	http: "webhook.refused.http",
+	dns: "webhook.refused.dns",
+	blocked: "webhook.refused.blocked",
+	private: "webhook.refused.private",
+	self: "webhook.refused.self",
+};
+
+/** The interface's words for a refused address or mark; `null` for anything else. */
+function refusalKey(e: unknown): MessageKey | null {
+	if (!(e instanceof ApiError)) return null;
+	if (e.code === "forbidden" && e.details?.field === "allowPrivate")
+		return "webhook.refused.mark";
+	const reason = e.details?.reason;
+	if (e.code !== "validation" || typeof reason !== "string") return null;
+	return REFUSALS[reason] ?? null;
+}
 
 /** The agent's wake-up webhook: address, "local network", secret (shown once) and last delivery. */
 export function AgentWebhook({
@@ -43,6 +66,15 @@ export function AgentWebhook({
 			toast.show({ title: done, tone: "success" });
 			return result;
 		} catch (e) {
+			const refused = refusalKey(e);
+			if (refused === "webhook.refused.mark") {
+				setError(t(refused));
+				return null;
+			}
+			if (refused) {
+				setInvalid(t(refused));
+				return null;
+			}
 			const described = describeError(e, { fields: ["url"] });
 			if (described.field) setInvalid(described.field.message);
 			else setError(described.form ?? t("errors.generic"));
@@ -154,9 +186,6 @@ export function AgentWebhook({
 			{hook ? (
 				<>
 					<p className={styles.note}>{status}</p>
-					{hook.lastStatus === 0 && !hook.allowPrivate ? (
-						<Notice>{t("webhook.noAnswerHelp")}</Notice>
-					) : null}
 					{hook.paused === "failures" ? (
 						<div className={styles.actions}>
 							<Notice>{t("webhook.pausedFailures")}</Notice>

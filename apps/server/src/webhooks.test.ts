@@ -248,6 +248,30 @@ describe("delivery", () => {
 	});
 });
 
+describe("final wave M1: a slow resolver", () => {
+	it("does not hold the pass: the delivery fails within the deadline and is retried later", async () => {
+		const w = await world({
+			url: "https://slow.example.com/hook",
+			allowPrivate: false,
+		});
+		const runner = createWebhookRunner({
+			ctx: w.ctx,
+			isSelf: () => false,
+			lookup: () => new Promise<string[]>(() => {}),
+			timeoutMs: 80,
+		});
+		await w.assign();
+		const started = Date.now();
+		expect(await runner.tick()).toBe(1);
+		expect(Date.now() - started).toBeLessThan(2_000);
+		expect(await w.row()).toMatchObject({ lastStatus: 0, failures: 1 });
+		expect((await w.deliveries())[0]).toMatchObject({
+			state: "pending",
+			attempt: 1,
+		});
+	});
+});
+
 describe("redirects and addresses", () => {
 	it("a redirect is not followed: the second server is never called and the delivery counts as failed", async () => {
 		const second = await listen();

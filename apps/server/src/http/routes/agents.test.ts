@@ -169,6 +169,48 @@ describe("agent routes", () => {
 		expect(bad.status).toBe(422);
 	});
 
+	it("PUT /agents/:id/webhook refuses at save time what delivery would refuse (final wave I4)", async () => {
+		const { ana, agent } = await withAgent();
+		const put = (body: unknown) =>
+			ana.put<{
+				error: {
+					code: string;
+					message: string;
+					details: { field: string; reason: string };
+				};
+			}>(`/agents/${agent.id}/webhook`, body);
+		const cases: [unknown, string][] = [
+			[{ url: "http://10.0.0.5:8080/hook" }, "http"],
+			[{ url: "https://10.0.0.5:8080/hook" }, "private"],
+			// The default test resolver answers 10.0.0.7 for *.internal names.
+			[{ url: "https://nas.internal/hook" }, "private"],
+			[{ url: "https://169.254.169.254/latest" }, "blocked"],
+			[
+				{ url: "https://169.254.169.254/latest", allowPrivate: true },
+				"blocked",
+			],
+			[{ url: "https://pulso.test/api" }, "self"],
+		];
+		for (const [body, why] of cases) {
+			const res = await put(body);
+			expect(res.status, JSON.stringify(body)).toBe(422);
+			expect(res.body.error.code).toBe("validation");
+			expect(res.body.error.details).toMatchObject({
+				field: "url",
+				reason: why,
+			});
+			expect(res.body.error.message.length).toBeGreaterThan(10);
+		}
+		const port = await put({ url: "https://hooks.example.com:99999/x" });
+		expect(port.status).toBe(422);
+		// With the mark (Ana runs the installation) a private address saves.
+		const ok = await put({
+			url: "http://10.0.0.5:8080/hook",
+			allowPrivate: true,
+		});
+		expect(ok.status).toBe(200);
+	});
+
 	it("an agent token cannot manage agents (403 from the allow-list)", async () => {
 		const { ana, t, ws, agent } = await withAgent();
 		const made = await ana.post<CreatedTokenDTO>(

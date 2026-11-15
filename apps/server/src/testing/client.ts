@@ -169,6 +169,13 @@ export const SETUP_BODY = {
 	password: "una contraseña larga",
 };
 
+/**
+ * Webhook names never reach real DNS in tests: `*.internal` answers a private
+ * address, anything else a public one.
+ */
+export const testLookup = async (host: string): Promise<string[]> =>
+	host.endsWith(".internal") ? ["10.0.0.7"] : ["93.184.216.34"];
+
 /** A full app on a fresh test database, with a controllable rate-limit clock. */
 export async function makeTestApp(
 	configOverrides: Partial<Config> = {},
@@ -179,7 +186,14 @@ export async function makeTestApp(
 	const clock = { now: 1_000_000 };
 	const limits = createLimits(() => clock.now);
 	const mcp = createMcp({ ctx });
-	const app = createApp({ ctx, config, limits, mcp, ...appOverrides });
+	const app = createApp({
+		ctx,
+		config,
+		limits,
+		mcp,
+		webhookLookup: testLookup,
+		...appOverrides,
+	});
 	const client = (options?: ClientOptions) =>
 		createClient(app, config.publicUrl, options);
 	return {

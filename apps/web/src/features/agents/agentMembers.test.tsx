@@ -165,8 +165,14 @@ describe("agent members: create and manage", () => {
 });
 
 describe("agent members: webhook", () => {
-	const open = async (agent = robo()) => {
-		const view = await renderApp(PAGE, { db: { agents: [agent] } });
+	/** Ana runs the installation unless told otherwise: only then may she set "local network". */
+	const open = async (agent = robo(), instanceAdmin = true) => {
+		const view = await renderApp(PAGE, {
+			db: {
+				agents: [agent],
+				users: [makeUser({ isInstanceAdmin: instanceAdmin })],
+			},
+		});
 		await view.user.click(
 			await screen.findByRole("button", { name: "Administrar Robo" }),
 		);
@@ -212,11 +218,46 @@ describe("agent members: webhook", () => {
 		).toBeInTheDocument();
 	});
 
-	it("explains a private address that nothing answered, without the mark", async () => {
+	it("refuses a private address without the mark when saving, in words of the interface (final wave I4)", async () => {
+		const { user, db } = await open();
+		await user.type(
+			await screen.findByLabelText("Dirección del webhook"),
+			"https://10.0.0.5:8080/hook",
+		);
+		await user.click(screen.getByRole("button", { name: "Guardar webhook" }));
+		expect(
+			await screen.findByText(
+				"Es una dirección de red privada: marca «Red local» para usarla.",
+			),
+		).toBeInTheDocument();
+		expect(db.agents[0]?.webhook).toBeNull();
+		expect(screen.getByLabelText("Dirección del webhook")).toHaveAttribute(
+			"aria-invalid",
+			"true",
+		);
+	});
+
+	it("a workspace admin who does not run the installation is told the mark is not theirs (final wave I2)", async () => {
+		const { user, db } = await open(robo(), false);
+		await user.type(
+			await screen.findByLabelText("Dirección del webhook"),
+			"http://10.0.0.5:8080/hook",
+		);
+		await user.click(screen.getByRole("checkbox", { name: /Red local/ }));
+		await user.click(screen.getByRole("button", { name: "Guardar webhook" }));
+		expect(
+			await screen.findByText(
+				"Solo quien administra la instalación puede marcar una dirección como red local.",
+			),
+		).toBeInTheDocument();
+		expect(db.agents[0]?.webhook).toBeNull();
+	});
+
+	it("an address nothing answered shows the last status, with no extra note", async () => {
 		await open(
 			robo({
 				webhook: {
-					url: "http://10.0.0.5/x",
+					url: "https://agent.example.com/x",
 					allowPrivate: false,
 					lastStatus: 0,
 					lastAt: 1_700_000_000_000,
@@ -225,9 +266,7 @@ describe("agent members: webhook", () => {
 			}),
 		);
 		expect(await screen.findByText(/sin respuesta/)).toBeInTheDocument();
-		expect(screen.getByRole("note")).toHaveTextContent(
-			/necesitan la marca «Red local»/,
-		);
+		expect(screen.queryByRole("note")).not.toBeInTheDocument();
 	});
 
 	it("resumes after 10 failures and tells to rotate when the secret is lost", async () => {

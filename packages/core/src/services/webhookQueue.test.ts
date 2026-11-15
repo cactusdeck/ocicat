@@ -17,6 +17,7 @@ import {
 	purgeDeliveries,
 	recordDeliveryResult,
 	WEBHOOK_PAUSE_AFTER,
+	WEBHOOK_PENDING_MAX_AGE_MS,
 	WEBHOOK_RETRY_DELAYS_MS,
 } from "./webhookQueue";
 
@@ -251,5 +252,56 @@ describe("purgeDeliveries", () => {
 		expect(left.sort()).toEqual(
 			["new-done", "old-pending", w.delivery.id].sort(),
 		);
+	});
+});
+
+describe("final wave I6: stale pending rows expire instead of going out", () => {
+	it("resuming a paused webhook sends only what waited less than 24 h; the rest is failed", async () => {
+		const w = await world();
+		const now = w.ctx.now();
+		await w.ctx.db.delete(webhookDeliveries);
+		await pauseWebhook(w.ctx, w.agent.id, "failures");
+		const old = [];
+		for (let i = 0; i < 3; i++)
+			old.push(
+				await makeWebhookDelivery(w.ctx, {
+					userId: w.agent.id,
+					taskId: w.t.id,
+					nextAt: now - 2 * 86_400_000 + i,
+				}),
+			);
+		const recent = await makeWebhookDelivery(w.ctx, {
+			userId: w.agent.id,
+			taskId: w.t.id,
+			nextAt: now - 3_600_000,
+		});
+		const edge = await makeWebhookDelivery(w.ctx, {
+			userId: w.agent.id,
+			taskId: w.t.id,
+			nextAt: now - WEBHOOK_PENDING_MAX_AGE_MS,
+		});
+		await setAgentWebhook(w.ctx, as(w.ana.id), w.agent.id, {
+			url: (await w.webhook()).url,
+			resume: true,
+		});
+		const due = await listDueDeliveries(w.ctx, now);
+		expect(due.map((d) => d.id).sort()).toEqual([recent.id, edge.id].sort());
+		for (const o of old) expect((await w.row(o.id)).state).toBe("failed");
+		// Expiring is not a delivery failure: the webhook's counters stay as they were.
+		expect((await w.webhook()).failures).toBe(0);
+	});
+
+	it("a disabled agent's old rows expire too, so enabling it later sends nothing stale", async () => {
+		const w = await world();
+		const now = w.ctx.now();
+		await w.ctx.db.delete(webhookDeliveries);
+		const stale = await makeWebhookDelivery(w.ctx, {
+			userId: w.agent.id,
+			taskId: w.t.id,
+			nextAt: now - 3 * 86_400_000,
+		});
+		await disableAgent(w.ctx, as(w.ana.id), w.agent.id);
+		expect(await listDueDeliveries(w.ctx, now)).toEqual([]);
+		expect((await w.row(stale.id)).state).toBe("failed");
 	});
 });

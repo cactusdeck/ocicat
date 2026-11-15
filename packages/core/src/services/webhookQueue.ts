@@ -4,9 +4,11 @@ import {
 	eq,
 	inArray,
 	isNull,
+	lt,
 	lte,
 	ne,
 	notInArray,
+	or,
 } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { agentWebhooks, users, webhookDeliveries } from "../db/schema";
@@ -28,6 +30,12 @@ export const WEBHOOK_RETRY_DELAYS_MS = [
 /** Failures in a row (across deliveries) after which a webhook is paused. */
 export const WEBHOOK_PAUSE_AFTER = 10;
 export const WEBHOOK_BATCH = 20;
+/**
+ * A wake-up still pending this long after it was due waited behind a pause
+ * or a disabled agent (the longest retry is 2 h): it is failed, never sent,
+ * so resuming does not unleash a backlog of runs on tasks long since moved.
+ */
+export const WEBHOOK_PENDING_MAX_AGE_MS = 24 * 3_600_000;
 
 export type WebhookPauseReason = "failures" | "secret";
 
@@ -59,8 +67,10 @@ export interface DeliveryOutcome {
 
 /**
  * Pending deliveries that are due, oldest first. Rows whose webhook was
- * removed can never be sent: they are marked `failed` here. A paused webhook
- * or a disabled agent keeps its rows pending, untouched.
+ * removed can never be sent, and rows due more than
+ * `WEBHOOK_PENDING_MAX_AGE_MS` ago are stale: both are marked `failed` here
+ * (without counting as a failure of the webhook). A paused webhook or a
+ * disabled agent keeps its recent rows pending, untouched.
  */
 export async function listDueDeliveries(
 	ctx: Ctx,
@@ -77,7 +87,10 @@ export async function listDueDeliveries(
 			.where(
 				and(
 					eq(webhookDeliveries.state, "pending"),
-					notInArray(webhookDeliveries.userId, withHook),
+					or(
+						notInArray(webhookDeliveries.userId, withHook),
+						lt(webhookDeliveries.nextAt, now - WEBHOOK_PENDING_MAX_AGE_MS),
+					),
 				),
 			);
 	});

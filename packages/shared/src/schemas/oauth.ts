@@ -41,9 +41,12 @@ export function isValidWebhookUrl(s: string): boolean {
 	if (s.length > 2000 || hasControlOrSpace(s) || s.includes("#")) return false;
 	const m = /^https?:\/\/([^/?@]+)([/?].*)?$/i.exec(s);
 	if (!m?.[1]) return false;
-	return /^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9._-]*[a-z0-9])?)(:\d{1,5})?$/i.test(
-		m[1],
-	);
+	const hostPort =
+		/^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9._-]*[a-z0-9])?)(:(\d{1,5}))?$/i.exec(
+			m[1],
+		);
+	if (!hostPort) return false;
+	return hostPort[4] === undefined || Number(hostPort[4]) <= 65_535;
 }
 
 export const RedirectUri = z.string().max(2000).refine(isValidRedirectUri, {

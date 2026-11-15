@@ -1135,8 +1135,21 @@ const en: Record<keyof typeof es, string> = {
 	"webhook.status.ok": "Last notice: status {status}, {date}.",
 	"webhook.status.error": "Last notice: error {status}, {date}.",
 	"webhook.status.noAnswer": "Last notice: no answer, {date}.",
-	"webhook.noAnswerHelp":
-		"Nothing answered. http and private-network addresses need the “Local network” mark; link-local and metadata addresses never work.",
+	"webhook.refused.invalid": "That address is not valid.",
+	"webhook.refused.scheme": "Use an http or https address.",
+	"webhook.refused.credentials":
+		"The address cannot carry a user name or password.",
+	"webhook.refused.http":
+		"An http address is only allowed on a local network: use https or tick “Local network”.",
+	"webhook.refused.dns":
+		"The server name could not be resolved. Check the address and try again.",
+	"webhook.refused.blocked":
+		"That address is never allowed (link-local, metadata, documentation or reserved).",
+	"webhook.refused.private":
+		"That is a private-network address: tick “Local network” to use it.",
+	"webhook.refused.self": "That address is Pulso itself.",
+	"webhook.refused.mark":
+		"Only an installation admin can mark an address as local network.",
 	"webhook.pausedFailures": "Paused after 10 failures in a row.",
 	"webhook.pausedSecret":
 		"Paused: the secret can no longer be read. Rotate the secret to resume.",

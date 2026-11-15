@@ -1138,8 +1138,21 @@ const es = {
 	"webhook.status.ok": "Último aviso: respuesta {status}, {date}.",
 	"webhook.status.error": "Último aviso: error {status}, {date}.",
 	"webhook.status.noAnswer": "Último aviso: sin respuesta, {date}.",
-	"webhook.noAnswerHelp":
-		"Nadie respondió. Las direcciones http y las de red privada necesitan la marca «Red local»; las de enlace local y de metadatos nunca funcionan.",
+	"webhook.refused.invalid": "Esa dirección no es válida.",
+	"webhook.refused.scheme": "Usa una dirección http o https.",
+	"webhook.refused.credentials":
+		"La dirección no puede llevar usuario ni clave.",
+	"webhook.refused.http":
+		"Una dirección http solo se admite en una red local: usa https o marca «Red local».",
+	"webhook.refused.dns":
+		"No se pudo resolver el nombre del servidor. Revisa la dirección e inténtalo de nuevo.",
+	"webhook.refused.blocked":
+		"Esa dirección nunca se admite (enlace local, metadatos, documentación o reservada).",
+	"webhook.refused.private":
+		"Es una dirección de red privada: marca «Red local» para usarla.",
+	"webhook.refused.self": "Esa dirección es el propio Pulso.",
+	"webhook.refused.mark":
+		"Solo quien administra la instalación puede marcar una dirección como red local.",
 	"webhook.pausedFailures": "En pausa tras 10 fallos seguidos.",
 	"webhook.pausedSecret":
 		"En pausa: el secreto ya no se puede leer. Rota el secreto para reanudar.",

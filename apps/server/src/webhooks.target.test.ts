@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkTarget, TargetRefused } from "./webhooks";
+import { checkTarget, selfGuard, TargetRefused } from "./webhooks";
 
 const never = () => false;
 const answers =
@@ -166,5 +166,99 @@ describe("checkTarget: literal hosts and spellings", () => {
 			isSelf: self,
 		});
 		await checkTarget("http://127.0.0.1:3001/api", { ...local, isSelf: self });
+	});
+});
+
+async function reason(
+	url: string,
+	opts: Parameters<typeof checkTarget>[1],
+): Promise<string> {
+	try {
+		await checkTarget(url, opts);
+	} catch (e) {
+		if (e instanceof TargetRefused) return e.reason;
+		throw e;
+	}
+	throw new Error(`${url} was accepted`);
+}
+
+describe("final wave: refusal reasons, DNS deadline and the server itself", () => {
+	it("each refusal says why in a short code (the save route shows it)", async () => {
+		const base = { allowPrivate: false, isSelf: never };
+		expect(await reason("not a url", base)).toBe("invalid");
+		expect(await reason("ftp://h.example.com/", base)).toBe("scheme");
+		expect(await reason("https://u:p@h.example.com/", base)).toBe(
+			"credentials",
+		);
+		expect(await reason("http://h.example.com/", base)).toBe("http");
+		expect(await reason("https://10.0.0.5:8080/hook", base)).toBe("private");
+		expect(await reason("https://169.254.169.254/", base)).toBe("blocked");
+		expect(
+			await reason("https://nope.example.com/", {
+				...base,
+				lookup: async () => {
+					throw new Error("ENOTFOUND");
+				},
+			}),
+		).toBe("dns");
+		expect(
+			await reason("https://pulso.example.com/", {
+				...base,
+				lookup: answers("93.184.216.34"),
+				isSelf: () => true,
+			}),
+		).toBe("self");
+	});
+
+	it("M1: a resolver that never answers is refused within the deadline", async () => {
+		const started = Date.now();
+		const why = await reason("https://slow.example.com/", {
+			allowPrivate: false,
+			isSelf: never,
+			lookup: () => new Promise<string[]>(() => {}),
+			timeoutMs: 60,
+		});
+		expect(why).toBe("dns");
+		expect(Date.now() - started).toBeLessThan(2_000);
+	});
+
+	it("M6: the public host matches whatever its case or trailing dot", async () => {
+		const self = selfGuard(
+			{ port: 3000, publicUrl: "https://pulso.example.com" },
+			{ lookup: answers("93.184.216.34") },
+		);
+		const target = { allowPrivate: false, lookup: answers("93.184.216.34") };
+		for (const host of [
+			"pulso.example.com",
+			"PULSO.Example.COM",
+			"pulso.example.com.",
+		])
+			expect(
+				await reason(`https://${host}/api`, { ...target, isSelf: self }),
+				host,
+			).toBe("self");
+		// Another port of the same host is another service.
+		await checkTarget("https://pulso.example.com:8443/api", {
+			...target,
+			isSelf: self,
+		});
+	});
+
+	it("M6: an IP address of the public host is the server; another name on the same address is not", async () => {
+		const self = selfGuard(
+			{ port: 3000, publicUrl: "https://pulso.example.com" },
+			{ lookup: answers("93.184.216.34", "2606:2800:220:1::1") },
+		);
+		const target = { allowPrivate: false, isSelf: self };
+		expect(await reason("https://93.184.216.34/api", target)).toBe("self");
+		expect(await reason("https://[2606:2800:220:1::1]/api", target)).toBe(
+			"self",
+		);
+		// A different site behind the same proxy is routed by its name: allowed.
+		await checkTarget("https://n8n.example.com/hook", {
+			...target,
+			lookup: answers("93.184.216.34"),
+		});
+		await checkTarget("https://93.184.216.34:8443/api", target);
 	});
 });

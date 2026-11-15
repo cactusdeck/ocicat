@@ -16,6 +16,45 @@ import type { TokenHandlerHelpers } from "./tokenHandlers";
 const BASE = "/api/v1";
 const DAY_MS = 86_400_000;
 
+/**
+ * The save-time check of `apps/server/src/webhooks.ts` (`checkTarget`), for IP
+ * literals only: the fake resolves no names. `null` when the address passes.
+ */
+function refusal(
+	url: string,
+	allowPrivate: boolean,
+): { reason: string; message: string } | null {
+	const parsed = new URL(url);
+	if (parsed.protocol === "http:" && !allowPrivate)
+		return {
+			reason: "http",
+			message:
+				"Una dirección http solo se admite marcada como red local; usa https o marca «Red local»",
+		};
+	const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(parsed.hostname);
+	if (!ip) return null;
+	const [a, b] = [Number(ip[1]), Number(ip[2])];
+	if (a === 0 || a >= 224 || (a === 169 && b === 254))
+		return {
+			reason: "blocked",
+			message:
+				"Esa dirección no está permitida (enlace local, metadatos, multidifusión, documentación o reservada)",
+		};
+	const isPrivate =
+		a === 10 ||
+		a === 127 ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 168) ||
+		(a === 100 && b >= 64 && b <= 127);
+	if (isPrivate && !allowPrivate)
+		return {
+			reason: "private",
+			message:
+				"Es una dirección de red privada: márcala como red local para usarla",
+		};
+	return null;
+}
+
 /** An agent member as stored: the DTO (minus the live token count) plus where it lives. */
 export interface FakeAgent extends Omit<AgentDTO, "tokens"> {
 	workspaceId: string;
@@ -33,6 +72,7 @@ export interface FakeConsent {
 }
 
 export interface AgentHandlerHelpers extends TokenHandlerHelpers {
+	me(): { id: string; isInstanceAdmin: boolean } | null;
 	forbidden(): Response;
 	roleIn(wsId: string): string | undefined;
 }
@@ -296,6 +336,21 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 			const allowPrivate = moved
 				? (input.allowPrivate ?? false)
 				: (input.allowPrivate ?? old?.allowPrivate ?? false);
+			// Only an installation admin puts the mark on an address; keeping or clearing it is fine.
+			const kept = !moved && old?.allowPrivate === true;
+			if (allowPrivate && !kept && !h.me()?.isInstanceAdmin)
+				return err(
+					403,
+					"forbidden",
+					"Solo quien administra la instalación puede marcar una dirección como red local",
+					{ field: "allowPrivate" },
+				);
+			const refused = refusal(input.url, allowPrivate);
+			if (refused)
+				return err(422, "validation", refused.message, {
+					field: "url",
+					reason: refused.reason,
+				});
 			const next = hookDto(input.url, allowPrivate, moved ? null : old);
 			if (
 				moved ||

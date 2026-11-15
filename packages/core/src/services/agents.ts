@@ -24,7 +24,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { assertCan } from "../policy";
+import { assertCan, can } from "../policy";
 import {
 	announce,
 	announceAccessOf,
@@ -421,32 +421,95 @@ export async function revokeAgentToken(
 }
 
 /**
+ * Checks a webhook address before it is saved, with the "local network" mark
+ * the save would leave (the server resolves the name and applies the same
+ * rules as at delivery). Throws a `PulsoError` to refuse.
+ */
+export type WebhookAddressCheck = (
+	url: string,
+	allowPrivate: boolean,
+) => Promise<void>;
+
+type WebhookRow = typeof agentWebhooks.$inferSelect;
+type WebhookData = ReturnType<typeof SetAgentWebhookInput.parse>;
+
+/** The mark a save leaves: a new address takes it from the input only; the same address keeps it unless told. */
+function markAfter(
+	current: WebhookRow | undefined,
+	data: WebhookData,
+): boolean {
+	const moved = !current || current.url !== data.url;
+	return moved
+		? (data.allowPrivate ?? false)
+		: (data.allowPrivate ?? current.allowPrivate);
+}
+
+/**
+ * The mark opens the server's own network (loopback, internal APIs): only an
+ * installation admin may put it on an address. A workspace admin may keep a
+ * mark already there (same address) or clear it, never set it.
+ */
+async function assertMayMark(
+	ctx: Ctx,
+	actor: Actor,
+	current: WebhookRow | undefined,
+	data: WebhookData,
+	db: DbOrTx,
+): Promise<void> {
+	if (data.url === null || !markAfter(current, data)) return;
+	const kept = !!current && current.url === data.url && current.allowPrivate;
+	if (kept) return;
+	if (await can(ctx, actor, "instance.manage", { type: "instance" }, db))
+		return;
+	throw new PulsoError(
+		"forbidden",
+		"Solo quien administra la instalación puede marcar una dirección como red local",
+		{ field: "allowPrivate" },
+	);
+}
+
+async function webhookOf(db: DbOrTx, userId: string) {
+	const [row] = await db
+		.select()
+		.from(agentWebhooks)
+		.where(eq(agentWebhooks.userId, userId))
+		.limit(1);
+	return row;
+}
+
+/**
  * Sets, moves or removes the agent's wake-up webhook. The secret is made here,
  * stored only encrypted (`ctx.secrets`) and returned in this answer alone:
  * when the webhook is first created or `rotateSecret` is true. Changing the
  * address keeps the secret and forgets the old delivery status. `allowPrivate`
- * ("local network") is stored here; the server applies it at delivery time.
- * A new address without it is a public-only address. Moving, rotating, `resume`
- * or changing the mark ends a pause.
+ * ("local network") is stored here and only an installation admin may set it
+ * (see `assertMayMark`); a new address without it is a public-only address.
+ * `checkAddress` (the server's) refuses, before anything is written, an
+ * address the delivery loop would refuse; the loop checks again at each send.
+ * Moving, rotating, `resume` or changing the mark ends a pause.
  */
 export async function setAgentWebhook(
 	ctx: Ctx,
 	actor: Actor,
 	agentId: string,
 	input: SetAgentWebhookInput,
+	checkAddress?: WebhookAddressCheck,
 ): Promise<{ webhook: AgentWebhookDTO | null; secret: string | null }> {
-	await manageAgent(ctx, actor, agentId);
+	const { user: target } = await manageAgent(ctx, actor, agentId);
 	const data = parseInput(SetAgentWebhookInput, input);
+	if (data.url !== null) {
+		const before = await webhookOf(ctx.db, target.id);
+		await assertMayMark(ctx, actor, before, data, ctx.db);
+		// Name resolution is slow I/O: done here, never inside the transaction.
+		if (checkAddress) await checkAddress(data.url, markAfter(before, data));
+	}
 	// Encryption is slow and may touch disk: done before the transaction, used only if needed.
 	const fresh = data.url === null ? null : newWebhookSecret(ctx);
 	const freshEnc = fresh === null ? null : await ctx.secrets.encrypt(fresh);
 	return runTx(ctx, async (tx) => {
 		const { user } = await manageAgent(ctx, actor, agentId, tx);
-		const [current] = await tx
-			.select()
-			.from(agentWebhooks)
-			.where(eq(agentWebhooks.userId, user.id))
-			.limit(1);
+		const current = await webhookOf(tx, user.id);
+		await assertMayMark(ctx, actor, current, data, tx);
 		if (data.url === null) {
 			if (current)
 				await tx.delete(agentWebhooks).where(eq(agentWebhooks.userId, user.id));
@@ -469,9 +532,7 @@ export async function setAgentWebhook(
 		}
 		const moved = current.url !== data.url;
 		const rotate = data.rotateSecret === true;
-		const allowPrivate = moved
-			? (data.allowPrivate ?? false)
-			: (data.allowPrivate ?? current.allowPrivate);
+		const allowPrivate = markAfter(current, data);
 		// Anything the admin changes on purpose starts deliveries again.
 		const restart =
 			moved ||

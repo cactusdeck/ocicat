@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { Config } from "../config";
 import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
+import type { Lookup } from "../webhooks";
 import { bearerGuard } from "./bearer";
 import { errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
@@ -48,6 +49,8 @@ export type AppDeps = {
 	setupToken?: string | null;
 	/** The MCP endpoint's sessions; built without timers when omitted (`main.ts` starts and stops its own). */
 	mcp?: Mcp;
+	/** Name resolution for webhook addresses checked at save time (tests inject one; the system resolver otherwise). */
+	webhookLookup?: Lookup;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */

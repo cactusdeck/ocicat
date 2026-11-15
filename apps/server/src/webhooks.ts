@@ -14,7 +14,9 @@ import {
 	pauseAllWebhooks,
 	pauseWebhook,
 	recordDeliveryResult,
+	type WebhookAddressCheck,
 } from "@cactusdeck/pulso-core";
+import { PulsoError } from "@cactusdeck/pulso-shared";
 import type { Config } from "./config";
 
 /**
@@ -32,11 +34,33 @@ import type { Config } from "./config";
 export const DELIVERY_EVERY_MS = 15_000;
 export const POST_TIMEOUT_MS = 5_000;
 
-export class TargetRefused extends Error {}
+/** Why an address was refused, in a short code the web translates. */
+export type RefusalReason =
+	| "invalid"
+	| "scheme"
+	| "credentials"
+	| "http"
+	| "dns"
+	| "blocked"
+	| "private"
+	| "self";
+
+export class TargetRefused extends Error {
+	constructor(
+		readonly reason: RefusalReason,
+		message: string,
+	) {
+		super(message);
+	}
+}
 
 export type Lookup = (host: string) => Promise<string[]>;
 /** Is this address and port the server itself (so a webhook would call back into Pulso)? */
-export type IsSelf = (address: string, port: number, host: string) => boolean;
+export type IsSelf = (
+	address: string,
+	port: number,
+	host: string,
+) => boolean | Promise<boolean>;
 
 export interface WebhookTarget {
 	url: URL;
@@ -73,6 +97,24 @@ export function signBody(
 const defaultLookup: Lookup = async (host) =>
 	(await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
+/**
+ * Resolves within `ms`. A resolver that hangs must not hold the delivery pass
+ * (nor a save): past the deadline the name counts as unresolvable. The libuv
+ * lookup itself cannot be cancelled and finishes on its own.
+ */
+function lookupWithin(lookup: Lookup, host: string, ms: number) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error("dns timeout")), ms);
+	});
+	return Promise.race([lookup(host), late]).finally(() => clearTimeout(timer));
+}
+
+/** Lower case and no trailing dot: `Pulso.Example.com.` is `pulso.example.com`. */
+function normalHost(host: string): string {
+	return host.toLowerCase().replace(/\.+$/, "");
+}
+
 function verdict(address: string, allowPrivate: boolean): AddressClass | null {
 	const c = classifyAddress(address);
 	if (c === "blocked") return "blocked";
@@ -91,21 +133,34 @@ function verdict(address: string, allowPrivate: boolean): AddressClass | null {
  */
 export async function checkTarget(
 	raw: string,
-	opts: { allowPrivate: boolean; lookup?: Lookup; isSelf: IsSelf },
+	opts: {
+		allowPrivate: boolean;
+		lookup?: Lookup;
+		isSelf: IsSelf;
+		/** Longest wait for the name to resolve (defaults to `POST_TIMEOUT_MS`). */
+		timeoutMs?: number;
+	},
 ): Promise<WebhookTarget> {
 	let url: URL;
 	try {
 		url = new URL(raw);
 	} catch {
-		throw new TargetRefused("La dirección del webhook no es válida");
+		throw new TargetRefused("invalid", "La dirección del webhook no es válida");
 	}
 	if (url.protocol !== "https:" && url.protocol !== "http:")
-		throw new TargetRefused("Solo se admiten direcciones http o https");
+		throw new TargetRefused(
+			"scheme",
+			"Solo se admiten direcciones http o https",
+		);
 	if (url.username !== "" || url.password !== "")
-		throw new TargetRefused("La dirección no puede llevar usuario ni clave");
+		throw new TargetRefused(
+			"credentials",
+			"La dirección no puede llevar usuario ni clave",
+		);
 	if (url.protocol === "http:" && !opts.allowPrivate)
 		throw new TargetRefused(
-			"Una dirección http solo se admite en una red local marcada",
+			"http",
+			"Una dirección http solo se admite marcada como red local; usa https o marca «Red local»",
 		);
 	const host = url.hostname;
 	const port = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
@@ -114,25 +169,37 @@ export async function checkTarget(
 		addresses = [host];
 	} else {
 		try {
-			addresses = await (opts.lookup ?? defaultLookup)(host);
+			addresses = await lookupWithin(
+				opts.lookup ?? defaultLookup,
+				host,
+				opts.timeoutMs ?? POST_TIMEOUT_MS,
+			);
 		} catch {
-			throw new TargetRefused("No se pudo resolver el nombre del servidor");
+			throw new TargetRefused(
+				"dns",
+				"No se pudo resolver el nombre del servidor (o tardó demasiado)",
+			);
 		}
 	}
 	if (addresses.length === 0)
-		throw new TargetRefused("El nombre del servidor no tiene dirección");
+		throw new TargetRefused("dns", "El nombre del servidor no tiene dirección");
 	for (const address of addresses) {
 		const why = verdict(address, opts.allowPrivate);
 		if (why === "blocked")
 			throw new TargetRefused(
-				"Esa dirección no está permitida (enlace local, metadatos, multidifusión o reservada)",
+				"blocked",
+				"Esa dirección no está permitida (enlace local, metadatos, multidifusión, documentación o reservada)",
 			);
 		if (why === "private")
 			throw new TargetRefused(
+				"private",
 				"Es una dirección de red privada: márcala como red local para usarla",
 			);
-		if (opts.isSelf(address, port, host))
-			throw new TargetRefused("Esa dirección es el propio servidor de Pulso");
+		if (await opts.isSelf(address, port, host))
+			throw new TargetRefused(
+				"self",
+				"Esa dirección es el propio servidor de Pulso",
+			);
 	}
 	const address = addresses[0] as string;
 	const parsed = parseAddress(address);
@@ -159,12 +226,58 @@ function key(address: string): string | null {
 	return bytes.join(".");
 }
 
-/** The server itself: its own interface addresses on its own port, or the public URL's host and port. */
-export function selfGuard(config: Pick<Config, "port" | "publicUrl">): IsSelf {
+/** How long the addresses of the public host are remembered. */
+const PUBLIC_ADDRESSES_TTL_MS = 5 * 60_000;
+
+/**
+ * The server itself: its own interface addresses on its own port, or the
+ * public URL's host and port (any case, with or without a trailing dot), or an
+ * IP address of the public host written as the target on the public port.
+ * A different NAME that resolves to the public host's address is not the
+ * server: the proxy in front routes by name, so it is another site.
+ */
+export function selfGuard(
+	config: Pick<Config, "port" | "publicUrl">,
+	opts: { lookup?: Lookup; timeoutMs?: number } = {},
+): IsSelf {
 	const pub = new URL(config.publicUrl);
+	const pubHost = normalHost(pub.hostname);
 	const pubPort = Number(pub.port) || (pub.protocol === "https:" ? 443 : 80);
-	return (address, port, host) => {
-		if (host === pub.hostname && port === pubPort) return true;
+	let cached: { at: number; keys: Set<string> } | null = null;
+	async function publicKeys(): Promise<Set<string>> {
+		if (cached && Date.now() - cached.at < PUBLIC_ADDRESSES_TTL_MS)
+			return cached.keys;
+		let addresses: string[] = [];
+		const literal = pubHost.replace(/^\[|\]$/g, "");
+		if (parseAddress(literal)) addresses = [literal];
+		else
+			try {
+				addresses = await lookupWithin(
+					opts.lookup ?? defaultLookup,
+					pubHost,
+					opts.timeoutMs ?? POST_TIMEOUT_MS,
+				);
+			} catch {
+				addresses = [];
+			}
+		const keys = new Set(
+			addresses.map(key).filter((k): k is string => k !== null),
+		);
+		cached = { at: Date.now(), keys };
+		return keys;
+	}
+	return async (address, port, host) => {
+		const target = normalHost(host);
+		if (port === pubPort) {
+			if (target === pubHost) return true;
+			const k = key(address);
+			if (
+				parseAddress(target.replace(/^\[|\]$/g, "")) &&
+				k !== null &&
+				(await publicKeys()).has(k)
+			)
+				return true;
+		}
 		if (port !== config.port) return false;
 		const k = key(address);
 		if (k === null) return false;
@@ -262,9 +375,12 @@ export function createWebhookRunner(
 		const now = ctx.now();
 		let status: number | null = null;
 		try {
+			// One deadline for the whole attempt: resolving the name and the POST.
+			const started = Date.now();
 			const target = await checkTarget(d.url, {
 				allowPrivate: d.allowPrivate,
 				isSelf: options.isSelf,
+				timeoutMs,
 				...(options.lookup ? { lookup: options.lookup } : {}),
 			});
 			const res = await send(target, {
@@ -275,7 +391,7 @@ export function createWebhookRunner(
 					"pulso-signature": signBody(secret, Math.floor(now / 1000), d.body),
 				},
 				body: d.body,
-				timeoutMs,
+				timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
 			});
 			status = res.status;
 		} catch {
@@ -355,4 +471,29 @@ export async function guardSecretKey(
 			`Se creó una clave nueva (secret.key) pero hay ${paused} webhook(s) cifrados con otra: quedan pausados; rota el secreto de cada uno. Copia siempre secret.key junto con la base de datos.`,
 		);
 	return paused;
+}
+
+/**
+ * The check `setAgentWebhook` runs before saving: the delivery rules
+ * (`checkTarget`) under the same deadline, a refusal turned into a
+ * `validation` error on `url` with its reason, so the admin learns at once
+ * what the delivery loop would only show as "no answer".
+ */
+export function webhookAddressCheck(opts: {
+	isSelf: IsSelf;
+	lookup?: Lookup;
+	timeoutMs?: number;
+}): WebhookAddressCheck {
+	return async (url, allowPrivate) => {
+		try {
+			await checkTarget(url, { allowPrivate, ...opts });
+		} catch (e) {
+			if (e instanceof TargetRefused)
+				throw new PulsoError("validation", e.message, {
+					field: "url",
+					reason: e.reason,
+				});
+			throw e;
+		}
+	};
 }

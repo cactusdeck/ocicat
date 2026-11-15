@@ -286,6 +286,10 @@ describe("agent schemas", () => {
 		// Any host over http(s); the "local network" decision is the server's.
 		expect(isValidWebhookUrl("http://n8n:5678/hook?a=*")).toBe(true);
 		expect(isValidWebhookUrl("http://192.168.1.5/hook")).toBe(true);
+		// final wave I4: a port is at most 65535
+		expect(isValidWebhookUrl("https://hooks.example.com:65535/x")).toBe(true);
+		expect(isValidWebhookUrl("https://hooks.example.com:65536/x")).toBe(false);
+		expect(isValidWebhookUrl("https://hooks.example.com:99999/x")).toBe(false);
 		expect(isValidWebhookUrl("https://u:p@h.example/x")).toBe(false);
 		expect(isValidWebhookUrl("https://h.example/x#a")).toBe(false);
 		expect(isValidWebhookUrl("https://h.example/x y")).toBe(false);

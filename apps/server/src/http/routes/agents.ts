@@ -22,6 +22,7 @@ import {
 	type UpdateAgentInput,
 } from "@cactusdeck/pulso-shared";
 import { Hono } from "hono";
+import { selfGuard, webhookAddressCheck } from "../../webhooks";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
 import { type AppEnv, requireActor } from "../session";
@@ -31,8 +32,18 @@ import { withWorkspace } from "./withWorkspace";
  * Agent members (cookie session of an admin only: the allow-list keeps tokens
  * out), the agents' instructions, and undo for people and agents.
  */
-export function agentRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
+export function agentRoutes({
+	ctx,
+	config,
+	webhookLookup,
+}: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
+	const lookup = webhookLookup ? { lookup: webhookLookup } : {};
+	// The delivery loop's own rules, applied before saving (it checks again at each send).
+	const checkAddress = webhookAddressCheck({
+		isSelf: selfGuard(config, lookup),
+		...lookup,
+	});
 
 	routes.get("/workspaces/:ws/agents", async (c) =>
 		c.json(await listAgents(ctx, requireActor(c.var.actor), c.req.param("ws"))),
@@ -108,6 +119,7 @@ export function agentRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 				actor,
 				c.req.param("id"),
 				await readJson<SetAgentWebhookInput>(c),
+				checkAddress,
 			),
 		);
 	});
