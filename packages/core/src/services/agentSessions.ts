@@ -19,12 +19,11 @@ import type { Actor, Ctx } from "../ctx";
 import { projects, taskEvents, tasks } from "../db/schema";
 import { assertCan, can } from "../policy";
 import { readableProjectIds } from "./projects";
+import { UNDO_MARK, undoableSessionEvents } from "./sessionUndoScope";
 import { resolveWorkspace } from "./workspaces";
 
 /** Sessions a list shows at most (newest first). */
 const SESSIONS_LIMIT = 100;
-/** Marks the events an undo writes (`data.undoOf`): they are not changes of a session. */
-const UNDO_MARK = '%"undoOf"%';
 
 /**
  * The agent sessions that changed tasks of a workspace, newest first. A
@@ -99,20 +98,35 @@ export async function listAgentSessions(
 	if (ids.length === 0) return [];
 
 	// What is still to undo per session; a session with nothing left, and some changes, is undone.
-	const pending = await ctx.db
-		.select({ id: taskEvents.agentSessionId, n: count() })
+	const pendingRows = await ctx.db
+		.select({
+			id: taskEvents.agentSessionId,
+			userId: taskEvents.actorId,
+			n: count(),
+		})
 		.from(taskEvents)
+		.innerJoin(tasks, eq(tasks.id, taskEvents.taskId))
+		.innerJoin(projects, eq(projects.id, tasks.projectId))
 		.where(
-			and(
-				inArray(taskEvents.agentSessionId, ids),
-				notLike(taskEvents.data, UNDO_MARK),
-				inArray(taskEvents.kind, [...UNDOABLE_EVENT_KINDS]),
-				isNull(taskEvents.undoneBy),
-			),
+			undoableSessionEvents({
+				sessionIds: ids,
+				workspaceId: ws.id,
+				tokenId: actor.token?.id,
+			}),
 		)
-		.groupBy(taskEvents.agentSessionId);
-	const pendingOf = new Map(pending.map((p) => [p.id, p.n]));
-	const settled = ids.filter((id) => !pendingOf.has(id));
+		.groupBy(taskEvents.agentSessionId, taskEvents.actorId);
+	// `undoSession` takes the events of the session's first author (or nobody's).
+	const pendingFor = (id: string, userId: string) =>
+		pendingRows
+			.filter((p) => p.id === id && (p.userId === userId || p.userId === null))
+			.reduce((sum, p) => sum + p.n, 0);
+	const pendingOf = new Map(
+		ids.map((id) => [
+			id,
+			pendingRows.filter((p) => p.id === id).reduce((n, p) => n + p.n, 0),
+		]),
+	);
+	const settled = ids.filter((id) => pendingOf.get(id) === 0);
 	const undoneAt = new Map<string, number>();
 	if (settled.length > 0) {
 		const undoers = await ctx.db
@@ -152,8 +166,11 @@ export async function listAgentSessions(
 						startedAt: g.startedAt ?? 0,
 						lastSeenAt: g.lastSeenAt ?? 0,
 						changes: g.changes,
-						pending: pendingOf.get(g.id) ?? 0,
-						undoneAt: pendingOf.has(g.id) ? null : (undoneAt.get(g.id) ?? null),
+						pending: pendingFor(g.id, g.userId),
+						undoneAt:
+							(pendingOf.get(g.id) ?? 0) > 0
+								? null
+								: (undoneAt.get(g.id) ?? null),
 					},
 				],
 	);

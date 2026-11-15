@@ -208,11 +208,21 @@ describe("agent sessions panel", () => {
 		);
 	});
 
-	it("explains a session above the server's cap instead of offering a button that fails", async () => {
-		const many = Array.from({ length: 501 }, (_, i) =>
+	const many = (undoable: number, others: number) => [
+		...Array.from({ length: undoable }, (_, i) =>
 			change(i + 1, { id: `e${String(i + 1).padStart(6, "0")}` }),
-		);
-		await renderApp(PAGE, world(many));
+		),
+		...Array.from({ length: others }, (_, i) =>
+			change(undoable + i + 1, {
+				id: `f${String(i + 1).padStart(6, "0")}`,
+				kind: "attachment_added",
+				data: { name: "a.png" },
+			}),
+		),
+	];
+
+	it("explains a session above the server's cap instead of offering a button that fails", async () => {
+		await renderApp(PAGE, world(many(501, 5)));
 		const p = await panel();
 		expect(
 			await p.findByText(/más de 500 cambios.*uno por uno/s),
@@ -220,6 +230,21 @@ describe("agent sessions panel", () => {
 		expect(
 			p.getByRole("button", { name: /Deshacer toda la sesión/ }),
 		).toBeDisabled();
+	});
+
+	it("follows what would be undone, not every event: 480 undoable plus 30 attachments is allowed", async () => {
+		const { user, db } = await renderApp(PAGE, world(many(480, 30)));
+		const p = await panel();
+		const button = await p.findByRole("button", {
+			name: /Deshacer toda la sesión/,
+		});
+		expect(button).toBeEnabled();
+		expect(p.queryByText(/uno por uno/)).not.toBeInTheDocument();
+		await user.click(button);
+		expect(await screen.findByRole("dialog")).toHaveTextContent(
+			"Se deshacerán 480 cambios",
+		);
+		expect(undoPosts(db)).toEqual([]);
 	});
 
 	it("does not write 'de' with no name while people load, or for someone unknown", async () => {

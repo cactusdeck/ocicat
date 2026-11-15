@@ -2,7 +2,13 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import { statuses, taskEvents } from "../db/schema";
-import { seedProject, seedTask, seedUser } from "../testing/fixtures";
+import {
+	seedMembership,
+	seedProject,
+	seedTask,
+	seedUser,
+	seedWorkspace,
+} from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { listAgentSessions } from "./agentSessions";
 import { searchTasks } from "./taskSearch";
@@ -194,5 +200,91 @@ describe("listAgentSessions", () => {
 		});
 		expect(found.items).toEqual([]);
 		expect(found.total).toBe(0);
+	});
+
+	describe("pending and the cap of undoSession are the same set", () => {
+		type Seed = {
+			kind: string;
+			n: number;
+			session?: string;
+			tokenId?: string;
+			taskId?: string;
+		};
+		const seedEvents = async (
+			w: Awaited<ReturnType<typeof world>>,
+			actorId: string,
+			seeds: Seed[],
+		) => {
+			let i = 0;
+			const rows = seeds.flatMap((sd) =>
+				Array.from({ length: sd.n }, () => ({
+					id: `x${String(++i).padStart(8, "0")}`,
+					taskId: sd.taskId ?? w.t.id,
+					actorId,
+					via: "mcp",
+					tokenId: sd.tokenId ?? `tok-${actorId}`,
+					tokenName: "portátil",
+					clientName: "Claude",
+					agentSessionId: sd.session ?? "BIG",
+					kind: sd.kind,
+					data: "{}",
+					createdAt: w.ctx.now() + i,
+				})),
+			);
+			for (let k = 0; k < rows.length; k += 100)
+				await w.ctx.db.insert(taskEvents).values(rows.slice(k, k + 100));
+		};
+
+		it("480 undoable plus 30 not undoable: pending is 480 and the undo is not refused", async () => {
+			const w = await world();
+			await seedEvents(w, w.bob.id, [
+				{ kind: "priority", n: 480 },
+				{ kind: "attachment_added", n: 30 },
+			]);
+			const [row] = await listAgentSessions(w.ctx, as(w.bob.id), w.ws.id);
+			expect(row).toMatchObject({ pending: 480, changes: 510 });
+			const done = await undoSession(
+				w.ctx,
+				tokenActor(w.bob.id, w.ws.id, "BIG"),
+				"BIG",
+			);
+			expect(done.undone + done.skipped.length).toBeGreaterThanOrEqual(480);
+		}, 60_000);
+
+		it("501 undoable: pending is 501 and the undo is refused", async () => {
+			const w = await world();
+			await seedEvents(w, w.bob.id, [{ kind: "priority", n: 501 }]);
+			const [row] = await listAgentSessions(w.ctx, as(w.bob.id), w.ws.id);
+			expect(row?.pending).toBe(501);
+			const e = await rejection(
+				undoSession(w.ctx, tokenActor(w.bob.id, w.ws.id, "BIG"), "BIG"),
+			);
+			expect(e?.code).toBe("validation");
+		}, 60_000);
+
+		it("an event of the same session id made with another token, or in another workspace, is not counted", async () => {
+			const w = await world();
+			const other = await seedWorkspace(w.ctx, { name: "Otro", slug: "otro" });
+			await seedMembership(w.ctx, { workspaceId: other.id, userId: w.bob.id });
+			const { project: p2, statuses: sts } = await seedProject(w.ctx, {
+				workspaceId: other.id,
+				key: "OTR",
+			});
+			const t2 = await seedTask(w.ctx, {
+				projectId: p2.id,
+				statusId: sts[0]?.id ?? "",
+				title: "En otro espacio",
+			});
+			await seedEvents(w, w.bob.id, [
+				{ kind: "priority", n: 3 },
+				{ kind: "priority", n: 2, tokenId: "tok-other" },
+				{ kind: "priority", n: 4, taskId: t2.id },
+			]);
+			const mine = tokenActor(w.bob.id, w.ws.id, "BIG");
+			const [asToken] = await listAgentSessions(w.ctx, mine, w.ws.id);
+			expect(asToken?.pending).toBe(3);
+			const [asPerson] = await listAgentSessions(w.ctx, as(w.bob.id), w.ws.id);
+			expect(asPerson?.pending).toBe(5);
+		}, 60_000);
 	});
 });

@@ -56,14 +56,12 @@ import {
 	projectEvent,
 	taskEvent,
 } from "./realtime";
+import { UNDO_MARK, undoableSessionEvents } from "./sessionUndoScope";
 import { completedAtFor } from "./statuses";
 import { loadTaskFor, type TaskRow } from "./taskReads";
 import { assertAssignable, assertValidParent, softDeleteLoaded } from "./tasks";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
-
-/** Marks the events an undo writes (`data.undoOf`). */
-const UNDO_MARK = '%"undoOf"%';
 
 export type UndoReason = "changed_since" | "not_undoable" | "forbidden";
 
@@ -943,12 +941,12 @@ export async function undoSession(
 			.innerJoin(tasks, eq(tasks.id, taskEvents.taskId))
 			.innerJoin(projects, eq(projects.id, tasks.projectId))
 			.where(
-				and(
-					...own,
-					sameOrNull(taskEvents.actorId, owner),
-					eq(projects.workspaceId, workspaceId),
-					isNull(taskEvents.undoneBy),
-				),
+				undoableSessionEvents({
+					sessionIds: [agentSessionId],
+					workspaceId,
+					tokenId: actor.token?.id,
+					ownerId: owner,
+				}),
 			)
 			.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
 			.limit(UNDO_SESSION_MAX + 1);

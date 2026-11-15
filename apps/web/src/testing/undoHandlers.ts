@@ -150,7 +150,13 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					`/workspaces/${ws.id}/agent-sessions/${String(params.sid)}/undo`,
 				);
 				if (bad) return bad;
-				const pending = events.filter((e) => e.undoneAt == null);
+				// The cap counts what would be undone, as the server does (`undoableSessionEvents`).
+				const pending = events.filter(
+					(e) =>
+						e.undoneAt == null &&
+						madeByToken(e) &&
+						(UNDOABLE_EVENT_KINDS as readonly string[]).includes(e.kind),
+				);
 				if (pending.length > UNDO_SESSION_MAX)
 					return err(
 						422,
