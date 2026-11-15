@@ -43,6 +43,13 @@
       "when": 1794696052495,
       "tag": "0005_tokens_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1794701102177,
+      "tag": "0006_oauth_clients_index",
+      "breakpoints": true
     }
   ]
 }

@@ -558,14 +558,18 @@ export const apiTokens = sqliteTable(
 );
 
 /** Dynamically registered (RFC 7591) public OAuth clients. */
-export const oauthClients = sqliteTable("oauth_clients", {
-	id: text("id").primaryKey(),
-	name: text("name").notNull(),
-	/** JSON array of redirect URIs, validated with zod. */
-	redirectUris: text("redirect_uris").notNull(),
-	createdAt: integer("created_at").notNull(),
-	lastUsedAt: integer("last_used_at"),
-});
+export const oauthClients = sqliteTable(
+	"oauth_clients",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		/** JSON array of redirect URIs, validated with zod. */
+		redirectUris: text("redirect_uris").notNull(),
+		createdAt: integer("created_at").notNull(),
+		lastUsedAt: integer("last_used_at"),
+	},
+	(t) => [index("oauth_clients_last_used_at_idx").on(t.lastUsedAt)],
+);
 
 /** Single-use authorization codes, stored as sha256 only. */
 export const oauthCodes = sqliteTable(

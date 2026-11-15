@@ -23,6 +23,7 @@ export * from "./services/mappers";
 export * from "./services/members";
 export * from "./services/notifications";
 export * from "./services/oauthLogin";
+export * from "./services/oauthServer";
 export * from "./services/passwordReset";
 export * from "./services/people";
 export * from "./services/presence";

@@ -43,9 +43,9 @@ const rejection = async (p: PromiseLike<unknown>) =>
 const TAG = "tokens_agents";
 
 describe("the tokens and agents migration", () => {
-	it("is the last migration and keeps the data of a plan-04 database", async () => {
+	it("keeps the data of a plan-04 database (later migrations apply after it)", async () => {
 		const index = migrations.findIndex((m) => m.tag.endsWith(`_${TAG}`));
-		expect(index).toBe(migrations.length - 1);
+		expect(index).toBeGreaterThan(0);
 		const db = await openTestDb();
 		await migrate(db, { migrations: migrations.slice(0, index) });
 		const src = await createTestCtx();
@@ -67,7 +67,7 @@ describe("the tokens and agents migration", () => {
 			"tasks",
 		]);
 		const { applied } = await migrate(db);
-		expect(applied).toHaveLength(1);
+		expect(applied).toHaveLength(migrations.length - index);
 		expect(applied[0]).toMatch(new RegExp(`_${TAG}$`));
 		expect(await db.select().from(tasks)).toEqual([task]);
 		const [p] = await db.select().from(projects);

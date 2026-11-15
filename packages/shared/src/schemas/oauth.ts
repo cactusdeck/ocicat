@@ -139,6 +139,7 @@ export const OAuthErrorBody = z.object({
 		"invalid_scope",
 		"invalid_redirect_uri",
 		"invalid_client_metadata",
+		"invalid_target",
 		"access_denied",
 		"server_error",
 	]),
@@ -152,6 +153,7 @@ export const AuthorizationServerMetadata = z.object({
 	authorization_endpoint: z.string(),
 	token_endpoint: z.string(),
 	registration_endpoint: z.string(),
+	revocation_endpoint: z.string(),
 	response_types_supported: z.array(z.string()),
 	grant_types_supported: z.array(z.string()),
 	code_challenge_methods_supported: z.array(z.string()),
@@ -172,3 +174,47 @@ export const ProtectedResourceMetadata = z.object({
 export type ProtectedResourceMetadata = z.infer<
 	typeof ProtectedResourceMetadata
 >;
+
+/** Authorization codes live this long and work once. */
+export const OAUTH_CODE_TTL_MS = 60_000;
+export const OAUTH_ACCESS_TTL_MS = 60 * 60_000;
+export const OAUTH_REFRESH_TTL_MS = 30 * 24 * 60 * 60_000;
+/** A pending authorization (the signed `request_id`) can be decided for this long. */
+export const OAUTH_REQUEST_TTL_MS = 10 * 60_000;
+export const OAUTH_MAX_CLIENTS = 1000;
+
+/** The person's answer on the consent screen: `POST /api/v1/oauth2/consent/decision`. */
+export const ConsentDecisionInput = z
+	.object({
+		request_id: z.string().min(1).max(20_000),
+		decision: z.enum(["allow", "deny"]),
+		workspaceId: z.string().min(1).max(100).optional(),
+		scope: z.enum(["read", "write"]).optional(),
+		/** `null` or absent = every project the person can read there. */
+		projectIds: z.array(z.string().min(1).max(100)).max(200).nullish(),
+	})
+	.refine((v) => v.decision === "deny" || (v.workspaceId && v.scope), {
+		message: "Elige un espacio de trabajo y un alcance",
+	});
+export type ConsentDecisionInput = z.infer<typeof ConsentDecisionInput>;
+
+/** What the consent screen needs, read with the signed `request_id`. */
+export type ConsentRequestDTO = {
+	client: { name: string };
+	/** Host (and port) the person is sent back to: show it next to the client's name. */
+	redirectHost: string;
+	/** The most the client asked for; the person may grant less. `write` when it did not say. */
+	maxScope: "read" | "write";
+	/** Only workspaces where the person is a member. A guest cannot grant `write`. */
+	workspaces: {
+		id: string;
+		name: string;
+		slug: string;
+		role: string;
+		canWrite: boolean;
+		projects: { id: string; name: string; key: string }[];
+	}[];
+	expiresAt: number;
+};
+
+export type ConsentDecisionResult = { redirect: string };

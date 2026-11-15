@@ -59,7 +59,7 @@ export function requireSession(
 }
 
 /** Letters and digits only, from the process' randomness. */
-function material(ctx: Ctx, length: number): string {
+export function material(ctx: Ctx, length: number): string {
 	let out = "";
 	while (out.length < length) out += stripToTokenAlphabet(ctx.randomToken());
 	return out.slice(0, length);
