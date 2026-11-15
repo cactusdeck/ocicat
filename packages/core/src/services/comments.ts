@@ -11,7 +11,7 @@ import {
 	type UpdateCommentInput,
 	UpdateCommentInput as UpdateCommentInputSchema,
 } from "@cactusdeck/pulso-shared";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { commentMentions, commentReactions, comments } from "../db/schema";
 import { runTx } from "../db/tx";
@@ -356,4 +356,21 @@ export async function setReaction(
 		if (!dto) throw commentNotFound();
 		return dto;
 	});
+}
+
+/** The newest `limit` comments of a task (readable by the actor), oldest first. */
+export async function listRecentComments(
+	ctx: Ctx,
+	actor: Actor,
+	taskId: string,
+	limit: number,
+): Promise<CommentDTO[]> {
+	await loadTaskFor(ctx, actor, taskId, "project.read", ctx.db);
+	const rows = await ctx.db
+		.select()
+		.from(comments)
+		.where(eq(comments.taskId, taskId))
+		.orderBy(desc(comments.createdAt), desc(comments.id))
+		.limit(Math.min(Math.max(Math.trunc(limit) || 1, 1), 50));
+	return toCommentDTOs(ctx.db, rows.reverse());
 }

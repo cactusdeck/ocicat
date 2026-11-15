@@ -1,11 +1,14 @@
+import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import {
 	approxTokens,
 	clip,
+	compactTask,
 	errorText,
 	MAX_RESPONSE_CHARS,
 	MCP_FULL_TEXT_MAX,
+	NO_NAMES,
 	respond,
 } from "./format";
 
@@ -121,5 +124,38 @@ describe("respond", () => {
 		expect(parsed.items.length).toBeLessThan(400);
 		expect(parsed.notice).toContain("limit");
 		expect(parsed.nextCursor).toBeUndefined();
+	});
+});
+
+describe("M5: ids that have no name", () => {
+	const task = {
+		id: "t1",
+		ref: "OPN-1",
+		number: 1,
+		projectId: "p",
+		title: "T",
+		statusId: "9f1c0d2e-aaaa",
+		priority: "none",
+		assigneeIds: ["u-123456"],
+		primaryAssigneeId: null,
+		labelIds: ["l-654321"],
+		estimate: null,
+		startDate: null,
+		dueDate: null,
+		parentId: null,
+		subtasks: { total: 0, done: 0 },
+		rank: "a",
+		createdAt: 1,
+		updatedAt: 1,
+		completedAt: null,
+	} as TaskSummaryDTO;
+
+	it("shows a localized placeholder, never the raw id", () => {
+		const es = JSON.stringify(compactTask(task, NO_NAMES("es"), false));
+		expect(es).toContain("(desconocido)");
+		expect(es).not.toMatch(/9f1c0d2e|u-123456|l-654321/);
+		expect(JSON.stringify(compactTask(task, NO_NAMES("en"), false))).toContain(
+			"(unknown)",
+		);
 	});
 });

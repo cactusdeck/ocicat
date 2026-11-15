@@ -40,7 +40,7 @@ export const StatusRef = z
 	.trim()
 	.min(1)
 	.max(60)
-	.describe('A status name ("In review") or category ("started", "done").');
+	.describe('A status name, for example "In review".');
 export const LabelRef = z
 	.string()
 	.trim()
@@ -89,7 +89,9 @@ export const SearchIssuesInput = z.strictObject({
 			'Words to look for in titles and descriptions, for example "login bug".',
 		),
 	project: ProjectRef.optional(),
-	status: StatusRef.optional(),
+	status: StatusRef.optional().describe(
+		'A status name (needs project), for example "In review", or a category: "unstarted", "started", "done" or "canceled".',
+	),
 	assignee: PersonRef.optional(),
 	labels: z
 		.array(LabelRef)

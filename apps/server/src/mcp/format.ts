@@ -181,7 +181,17 @@ export interface Names {
 	status: Map<string, { name: string; category: string }>;
 	person: Map<string, string>;
 	label: Map<string, string>;
+	/** Shown for an id that has no name (a person who left, a deleted label): never the raw id. */
+	unknown: string;
 }
+
+/** Empty lookups: every id shows as the localized placeholder. */
+export const NO_NAMES = (locale: McpLocale): Names => ({
+	status: new Map(),
+	person: new Map(),
+	label: new Map(),
+	unknown: pick(locale, "(desconocido)", "(unknown)"),
+});
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 
@@ -194,12 +204,14 @@ export function compactTask(
 	const out: Record<string, unknown> = {
 		ref: t.ref,
 		title: t.title,
-		status: names.status.get(t.statusId)?.name ?? t.statusId,
+		status: names.status.get(t.statusId)?.name ?? names.unknown,
 	};
 	if (t.priority !== "none") out.priority = t.priority;
-	const assignees = t.assigneeIds.map((id) => names.person.get(id) ?? id);
+	const assignees = t.assigneeIds.map(
+		(id) => names.person.get(id) ?? names.unknown,
+	);
 	if (assignees.length > 0) out.assignees = assignees;
-	const labels = t.labelIds.map((id) => names.label.get(id) ?? id);
+	const labels = t.labelIds.map((id) => names.label.get(id) ?? names.unknown);
 	if (labels.length > 0) out.labels = labels;
 	if (t.dueDate) out.due = t.dueDate;
 	if (t.claim)

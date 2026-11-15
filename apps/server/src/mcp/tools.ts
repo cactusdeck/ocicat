@@ -13,6 +13,7 @@ import {
 	listActivity,
 	listLabels,
 	listProjects,
+	listRecentComments,
 	listStatuses,
 	myQueue,
 	releaseClaim,
@@ -54,6 +55,7 @@ import type {
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RateLimiter } from "../rateLimit";
 import {
+	clip,
 	compactDetail,
 	compactTask,
 	decodeOffset,
@@ -144,6 +146,7 @@ function namesFor(
 		c.actor,
 		c.ws,
 		tasks.map((t) => t.projectId),
+		c.locale,
 		opts,
 	);
 }
@@ -222,24 +225,21 @@ async function getIssue(input: GetIssueInput, c: Call) {
 	const out = compactDetail(task, names, c.locale, full);
 	if (full) {
 		// The last 10 comments, oldest first, and the last 5 changes (ids to undo them).
-		const feed = await listActivity(c.ctx, c.actor, task.id, { limit: 100 });
-		const comments = feed.items.flatMap((i) =>
-			i.type === "comment" ? [i.comment] : [],
-		);
+		const comments = await listRecentComments(c.ctx, c.actor, task.id, 10);
+		const feed = await listActivity(c.ctx, c.actor, task.id, { limit: 30 });
 		const events = feed.items.flatMap((i) =>
 			i.type === "event" ? [i.event] : [],
 		);
-		const authors = comments.flatMap((m) => (m.authorId ? [m.authorId] : []));
-		for (const id of authors)
-			if (!names.person.has(id)) names.person.set(id, id);
-		out.comments = comments
-			.slice(0, 10)
-			.reverse()
-			.map((m) => ({
-				author: (m.authorId && names.person.get(m.authorId)) || null,
-				at: iso(m.createdAt),
-				body: m.body,
-			}));
+		out.comments = comments.map((m) => ({
+			author:
+				(m.authorId && names.person.get(m.authorId)) ||
+				(m.authorId ? names.unknown : null),
+			at: iso(m.createdAt),
+			body: clip(m.body, c.locale, {
+				full: false,
+				ask: pick(c.locale, "la web de Pulso", "the Pulso web app"),
+			}),
+		}));
 		out.recentChanges = events.slice(0, 5).map((e) => ({
 			id: e.id,
 			kind: e.kind,
@@ -247,7 +247,7 @@ async function getIssue(input: GetIssueInput, c: Call) {
 			via: e.clientName ?? e.via,
 		}));
 		if (task.createdBy)
-			out.createdBy = names.person.get(task.createdBy) ?? task.createdBy;
+			out.createdBy = names.person.get(task.createdBy) ?? names.unknown;
 	}
 	return respond(out, c.locale);
 }
@@ -666,6 +666,11 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 		run: deleteIssue,
 	},
 };
+
+/** Tools that change things: hidden from a read token, which gets a permission error if it calls one. */
+export const WRITE_TOOLS: ReadonlySet<string> = new Set(
+	(Object.keys(SPECS) as McpToolName[]).filter((n) => SPECS[n].write),
+);
 
 export interface ToolHandles {
 	delete: RegisteredTool;

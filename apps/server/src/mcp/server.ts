@@ -3,11 +3,16 @@ import {
 	authenticateToken,
 	type Ctx,
 	getWorkspace,
+	isLive,
+	loadTokenByPrefix,
+	requireUser,
 } from "@cactusdeck/pulso-core";
 import {
+	PulsoError,
 	parseToken,
 	stripToTokenAlphabet,
 	TOOL_CALLS_PER_MIN,
+	tokensEqual,
 } from "@cactusdeck/pulso-shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -19,7 +24,8 @@ import { readBytes } from "../http/body";
 import { errorBody } from "../http/errors";
 import { SESSION_COOKIE } from "../http/session";
 import { baseUrl } from "../http/wellKnown";
-import { createRateLimiter } from "../rateLimit";
+import { createRateLimiter, type RateLimiter } from "../rateLimit";
+import { errorText, failure, type McpLocale, pick } from "./format";
 import { registerPrompts } from "./prompts";
 import {
 	createRecentSessions,
@@ -27,7 +33,7 @@ import {
 	type RecentSessions,
 } from "./recent";
 import { createSessions, type McpSession } from "./sessions";
-import { registerTools } from "./tools";
+import { registerTools, WRITE_TOOLS } from "./tools";
 
 /** The largest `/mcp` request body: 100 tasks of 10,000 characters still fit. */
 const BODY_MAX_BYTES = 512 * 1024;
@@ -39,7 +45,11 @@ const INSTRUCTIONS =
 
 export type Mcp = {
 	/** Serves `POST`, `GET` and `DELETE` on `/mcp`. */
-	handle(c: Context, publicUrl: string): Promise<Response>;
+	handle(
+		c: Context,
+		publicUrl: string,
+		tokenLimit: RateLimiter,
+	): Promise<Response>;
 	/** Open sessions. */
 	size(): number;
 	/** The person's recent sessions in a workspace, for "Probar conexión" (in memory only). */
@@ -128,7 +138,8 @@ export function createMcp(options: McpOptions): Mcp {
 				void sessions.close(sid);
 			},
 		});
-		const agentSessionId = `${prefix}.mcp-${id.slice(0, 16)}`;
+		// Independent of the secret `Mcp-Session-Id`: this one is shown in the history.
+		const agentSessionId = `${prefix}.mcp-${stripToTokenAlphabet(ctx.randomToken()).slice(0, 16)}`;
 		const handles = registerTools(
 			server,
 			{
@@ -154,15 +165,33 @@ export function createMcp(options: McpOptions): Mcp {
 			workspaceId: token.workspaceId,
 			server,
 			transport,
+			// Only on a change: every enable/disable tells the client `tools/list_changed`.
 			setDeleteAllowed: (allowed) => {
-				if (allowed && token.scope === "write") handles.delete.enable();
+				const wanted = allowed && token.scope === "write";
+				if (handles.delete.enabled === wanted) return;
+				if (wanted) handles.delete.enable();
 				else handles.delete.disable();
 			},
 			lastSeen: ctx.now(),
 		};
 	}
 
-	async function handle(c: Context, publicUrl: string): Promise<Response> {
+	/** Closes the sessions of a token that is known (hash matched) and no longer live. */
+	async function closeIfDead(raw: string, prefix: string): Promise<void> {
+		const record = await loadTokenByPrefix(ctx.db, prefix);
+		if (
+			record &&
+			tokensEqual(record.token.hash, await ctx.sha256(raw)) &&
+			!isLive(record, ctx.now())
+		)
+			await sessions.closeByPrefix(prefix);
+	}
+
+	async function handle(
+		c: Context,
+		publicUrl: string,
+		tokenLimit: RateLimiter,
+	): Promise<Response> {
 		if (stopping)
 			return Response.json(errorBody("unavailable", "Pulso se está cerrando"), {
 				status: 503,
@@ -197,13 +226,17 @@ export function createMcp(options: McpOptions): Mcp {
 		const found = await authenticateToken(ctx, raw, ctx.now(), { via: "mcp" });
 		const prefix = parseToken(raw)?.prefix ?? "";
 		if (found?.actor.kind !== "user" || !found.actor.token) {
-			// A token that stopped working takes its open sessions with it.
-			if (prefix !== "") await sessions.closeByPrefix(prefix);
+			// A token that stopped working takes its open sessions with it, but only
+			// when the secret matched: a prefix alone (it is public) closes nothing.
+			if (prefix !== "") await closeIfDead(raw, prefix);
 			return unauthorized(publicUrl, true);
 		}
 		const base = found.actor;
 		const token = base.token;
 		if (!token) return unauthorized(publicUrl, true);
+
+		// The same 600 requests a minute per token as the REST API (429 + Retry-After).
+		tokenLimit.hit(token.id);
 
 		const sid = c.req.header("mcp-session-id");
 		let body: unknown;
@@ -235,6 +268,43 @@ export function createMcp(options: McpOptions): Mcp {
 			);
 		}
 		session.lastSeen = ctx.now();
+
+		// A read token that calls a write tool (hidden from its list) is told why.
+		if (
+			token.scope === "read" &&
+			typeof body === "object" &&
+			body !== null &&
+			!Array.isArray(body) &&
+			(body as { method?: unknown }).method === "tools/call" &&
+			WRITE_TOOLS.has(
+				String((body as { params?: { name?: unknown } }).params?.name),
+			)
+		) {
+			let locale: McpLocale = "es";
+			try {
+				locale =
+					(await requireUser(ctx.db, base)).locale === "en" ? "en" : "es";
+			} catch {
+				// keeps Spanish
+			}
+			return Response.json({
+				jsonrpc: "2.0",
+				id: (body as { id?: unknown }).id ?? null,
+				result: failure(
+					errorText(
+						new PulsoError(
+							"forbidden",
+							pick(
+								locale,
+								"Tu token es de solo lectura y esta herramienta modifica datos.",
+								"Your token is read-only and this tool changes data.",
+							),
+						),
+						locale,
+					),
+				),
+			});
+		}
 
 		// What this call is, as the services see it: the session groups its changes in the history.
 		const clientName =

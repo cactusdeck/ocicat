@@ -5,7 +5,7 @@ import {
 	listProjectPeople,
 	listStatuses,
 } from "@cactusdeck/pulso-core";
-import type { Names } from "./format";
+import { type McpLocale, type Names, NO_NAMES } from "./format";
 
 /**
  * The names behind the ids of tasks of these projects, read through the
@@ -17,13 +17,10 @@ export async function loadNames(
 	actor: Actor,
 	workspaceId: string,
 	projectIds: string[],
+	locale: McpLocale,
 	opts: { people?: boolean; labels?: boolean } = {},
 ): Promise<Names> {
-	const names: Names = {
-		status: new Map(),
-		person: new Map(),
-		label: new Map(),
-	};
+	const names = NO_NAMES(locale);
 	for (const projectId of new Set(projectIds)) {
 		for (const s of await listStatuses(ctx, actor, projectId))
 			names.status.set(s.id, { name: s.name, category: s.category });

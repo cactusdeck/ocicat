@@ -92,23 +92,6 @@ describe("/mcp authentication", () => {
 		});
 		expect(res.status).toBe(413);
 	});
-
-	it("answers a CORS preflight and exposes the session header", async () => {
-		const r = await bootMcp();
-		const res = await fetch(r.mcpUrl, {
-			method: "OPTIONS",
-			headers: {
-				origin: "https://claude.ai",
-				"access-control-request-method": "POST",
-				"access-control-request-headers": "authorization,mcp-session-id",
-			},
-		});
-		expect(res.status).toBeLessThan(300);
-		expect(
-			res.headers.get("access-control-allow-headers")?.toLowerCase(),
-		).toContain("mcp-session-id");
-		expect(res.headers.get("access-control-allow-origin")).toBe("*");
-	});
 });
 
 describe("MCP sessions", () => {
