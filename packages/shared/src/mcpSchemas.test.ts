@@ -257,7 +257,13 @@ describe("agent schemas", () => {
 				avatarColor: "teal",
 				createdAt: 1,
 				disabled: false,
-				webhook: { url: "https://h.example/x", lastStatus: null, lastAt: null },
+				webhook: {
+					url: "https://h.example/x",
+					lastStatus: null,
+					lastAt: null,
+					allowPrivate: false,
+					paused: null,
+				},
 				tokens: 2,
 			}).success,
 		).toBe(true);

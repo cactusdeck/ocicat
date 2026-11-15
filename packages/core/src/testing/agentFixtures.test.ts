@@ -65,6 +65,8 @@ describe("agent fixtures", () => {
 				url: hook.url,
 				lastStatus: hook.lastStatus,
 				lastAt: hook.lastAt,
+				allowPrivate: hook.allowPrivate,
+				paused: null,
 			}),
 		).toBeDefined();
 	});

@@ -1,0 +1,159 @@
+/**
+ * Pure IP address classification, used to decide where a webhook may connect.
+ * No Node imports: parsing is done here so the same table runs anywhere.
+ *
+ * - `public`: any other host on the internet.
+ * - `private`: loopback, RFC 1918, carrier-grade NAT and unique-local; only
+ *   allowed when the admin marks the webhook as "local network".
+ * - `blocked`: never allowed (link-local and cloud metadata, multicast,
+ *   broadcast, unspecified, reserved, or text that is not an address).
+ */
+export type AddressClass = "public" | "private" | "blocked";
+
+export type ParsedAddress =
+	| { family: 4; bytes: number[] }
+	| { family: 6; bytes: number[] };
+
+const STRICT_V4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+function parseV4Number(part: string): number | null {
+	if (part === "") return null;
+	if (/^0[xX][0-9a-fA-F]+$/.test(part)) return Number.parseInt(part, 16);
+	if (/^0[0-7]+$/.test(part)) return Number.parseInt(part, 8);
+	if (/^(0|[1-9]\d*)$/.test(part)) return Number.parseInt(part, 10);
+	return null;
+}
+
+/** inet_aton forms: `a.b.c.d`, `a.b.c`, `a.b`, `a`, each part decimal, octal (`0177`) or hex (`0x7f`). */
+function parseV4(text: string): number[] | null {
+	const parts = text.split(".");
+	if (parts.length > 4) return null;
+	const nums = parts.map(parseV4Number);
+	if (nums.some((n) => n === null)) return null;
+	const values = nums as number[];
+	const last = values[values.length - 1] as number;
+	const head = values.slice(0, -1);
+	if (head.some((n) => n > 255)) return null;
+	const tailBytes = 4 - head.length;
+	if (last >= 256 ** tailBytes) return null;
+	const out = [...head];
+	for (let i = tailBytes - 1; i >= 0; i--)
+		out.push(Math.floor(last / 256 ** i) % 256);
+	return out;
+}
+
+function parseStrictV4(text: string): number[] | null {
+	const m = STRICT_V4.exec(text);
+	if (!m) return null;
+	const bytes = m.slice(1).map(Number);
+	return bytes.every((b) => b <= 255) ? bytes : null;
+}
+
+function parseV6(raw: string): number[] | null {
+	let text = raw;
+	const zone = text.indexOf("%");
+	if (zone >= 0) text = text.slice(0, zone);
+	if (!text.includes(":")) return null;
+	let tail: number[] = [];
+	const lastColon = text.lastIndexOf(":");
+	if (text.slice(lastColon + 1).includes(".")) {
+		const v4 = parseStrictV4(text.slice(lastColon + 1));
+		if (!v4) return null;
+		tail = v4;
+		text = `${text.slice(0, lastColon + 1)}0:0`;
+	}
+	const halves = text.split("::");
+	if (halves.length > 2) return null;
+	const groups = (s: string): number[] | null => {
+		if (s === "") return [];
+		const out: number[] = [];
+		for (const g of s.split(":")) {
+			if (!/^[0-9a-fA-F]{1,4}$/.test(g)) return null;
+			out.push(Number.parseInt(g, 16));
+		}
+		return out;
+	};
+	const head = groups(halves[0] ?? "");
+	const rest = halves.length === 2 ? groups(halves[1] ?? "") : [];
+	if (!head || !rest) return null;
+	let words: number[];
+	if (halves.length === 2) {
+		const missing = 8 - head.length - rest.length;
+		if (missing < 1) return null;
+		words = [...head, ...new Array<number>(missing).fill(0), ...rest];
+	} else {
+		words = head;
+	}
+	if (words.length !== 8) return null;
+	if (tail.length === 4) {
+		words[6] = (tail[0] as number) * 256 + (tail[1] as number);
+		words[7] = (tail[2] as number) * 256 + (tail[3] as number);
+	}
+	return words.flatMap((w) => [w >> 8, w & 255]);
+}
+
+/** Parses an IPv4 or IPv6 literal (also the legacy IPv4 spellings); `null` when it is not one. */
+export function parseAddress(text: string): ParsedAddress | null {
+	let t = text.trim();
+	if (t.startsWith("[") && t.endsWith("]")) t = t.slice(1, -1);
+	if (t === "") return null;
+	if (t.includes(":")) {
+		const bytes = parseV6(t);
+		return bytes ? { family: 6, bytes } : null;
+	}
+	const bytes = parseV4(t);
+	return bytes ? { family: 4, bytes } : null;
+}
+
+function classifyV4(b: number[]): AddressClass {
+	const [a, c, d] = [b[0] as number, b[1] as number, b[2] as number];
+	if (a === 0) return "blocked"; // 0.0.0.0/8, "this network"
+	if (a >= 224) return "blocked"; // multicast, reserved and broadcast
+	if (a === 169 && c === 254) return "blocked"; // link-local, cloud metadata
+	if (a === 100 && c === 100 && d === 100 && b[3] === 200) return "blocked"; // Alibaba metadata
+	if (a === 192 && c === 0 && d === 0) return "blocked"; // IETF protocol assignments
+	if (a === 127) return "private";
+	if (a === 10) return "private";
+	if (a === 172 && c >= 16 && c <= 31) return "private";
+	if (a === 192 && c === 168) return "private";
+	if (a === 100 && c >= 64 && c <= 127) return "private"; // CGNAT
+	return "public";
+}
+
+const same = (b: number[], prefix: number[]): boolean =>
+	prefix.every((v, i) => b[i] === v);
+
+function classifyV6(b: number[]): AddressClass {
+	const zeros = (from: number, to: number) =>
+		b.slice(from, to).every((x) => x === 0);
+	if (zeros(0, 16)) return "blocked"; // ::
+	if (zeros(0, 15) && b[15] === 1) return "private"; // ::1
+	// IPv4-mapped (::ffff:a.b.c.d), IPv4-compatible (::a.b.c.d) and NAT64 (64:ff9b::/96)
+	if (zeros(0, 10) && b[10] === 0xff && b[11] === 0xff)
+		return classifyV4(b.slice(12));
+	if (zeros(0, 12)) return classifyV4(b.slice(12));
+	if (same(b, [0x00, 0x64, 0xff, 0x9b]) && zeros(4, 12))
+		return classifyV4(b.slice(12));
+	if (b[0] === 0x20 && b[1] === 0x02) return classifyV4(b.slice(2, 6)); // 6to4
+	if (b[0] === 0xff) return "blocked"; // multicast
+	if (b[0] === 0xfe && ((b[1] as number) & 0xc0) === 0x80) return "blocked"; // fe80::/10
+	// AWS IPv6 metadata endpoint, inside the unique-local range
+	if (
+		same(b, [0xfd, 0x00, 0x0e, 0xc2]) &&
+		zeros(4, 14) &&
+		b[14] === 0x02 &&
+		b[15] === 0x54
+	)
+		return "blocked";
+	if (((b[0] as number) & 0xfe) === 0xfc) return "private"; // fc00::/7
+	return "public";
+}
+
+/** Where may a connection to this address go? Text that is not an address is `blocked`. */
+export function classifyAddress(text: string): AddressClass {
+	const parsed = parseAddress(text);
+	if (!parsed) return "blocked";
+	return parsed.family === 4
+		? classifyV4(parsed.bytes)
+		: classifyV6(parsed.bytes);
+}

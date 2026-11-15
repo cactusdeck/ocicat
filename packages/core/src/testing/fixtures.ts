@@ -395,6 +395,7 @@ export async function makeAgentWebhook(
 		lastStatus: null,
 		lastAt: null,
 		failures: 0,
+		pausedReason: null,
 		...input,
 	} satisfies NewAgentWebhook;
 	await ctx.db.insert(agentWebhooks).values(row);

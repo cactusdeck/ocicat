@@ -641,6 +641,8 @@ export const agentWebhooks = sqliteTable("agent_webhooks", {
 	lastStatus: integer("last_status"),
 	lastAt: integer("last_at"),
 	failures: integer("failures").notNull().default(0),
+	/** Why deliveries stopped: 10 failures in a row, or a secret the installation key cannot read. */
+	pausedReason: text("paused_reason", { enum: ["failures", "secret"] }),
 });
 
 /** Persistent queue of webhook posts, so retries survive a restart. */
@@ -666,5 +668,6 @@ export const webhookDeliveries = sqliteTable(
 		index("webhook_deliveries_state_next_at_idx").on(t.state, t.nextAt),
 		index("webhook_deliveries_user_id_idx").on(t.userId),
 		index("webhook_deliveries_task_id_idx").on(t.taskId),
+		index("webhook_deliveries_user_id_task_id_idx").on(t.userId, t.taskId),
 	],
 );

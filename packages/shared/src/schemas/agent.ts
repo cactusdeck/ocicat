@@ -23,10 +23,18 @@ export const UpdateAgentInput = z
 	});
 export type UpdateAgentInput = z.infer<typeof UpdateAgentInput>;
 
+export const WebhookPause = z.enum(["failures", "secret"]);
+export type WebhookPause = z.infer<typeof WebhookPause>;
+
 export const AgentWebhookDTO = z.object({
 	url: z.string(),
+	/** Last HTTP status; `0` when nothing answered (refused address, timeout, network). */
 	lastStatus: z.number().nullable(),
 	lastAt: z.number().nullable(),
+	/** The admin marked this address as a local-network one (private addresses allowed). */
+	allowPrivate: z.boolean(),
+	/** Why deliveries stopped: 10 failures in a row, or the secret can no longer be read (rotate it). */
+	paused: WebhookPause.nullable(),
 });
 export type AgentWebhookDTO = z.infer<typeof AgentWebhookDTO>;
 
@@ -53,6 +61,10 @@ export const SetAgentWebhookInput = z.object({
 		})
 		.nullable(),
 	rotateSecret: z.boolean().optional(),
+	/** "Local network": allow private addresses (10/8, 172.16/12, 192.168/16, loopback). Omitted: kept for the same address, off for a new one. */
+	allowPrivate: z.boolean().optional(),
+	/** Start deliveries again after a pause for failures. */
+	resume: z.boolean().optional(),
 });
 export type SetAgentWebhookInput = z.infer<typeof SetAgentWebhookInput>;
 

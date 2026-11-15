@@ -426,7 +426,13 @@ describe("setAgentWebhook", () => {
 		const { ctx, ana, make } = await setup();
 		const agent = await make();
 		const out = await setAgentWebhook(ctx, as(ana.id), agent.id, { url: URL1 });
-		expect(out.webhook).toEqual({ url: URL1, lastStatus: null, lastAt: null });
+		expect(out.webhook).toEqual({
+			url: URL1,
+			lastStatus: null,
+			lastAt: null,
+			allowPrivate: false,
+			paused: null,
+		});
 		const secret = expectDefined(out.secret);
 		expect(secret.length).toBeGreaterThanOrEqual(32);
 		const [row] = await ctx.db

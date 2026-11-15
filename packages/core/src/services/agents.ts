@@ -84,7 +84,13 @@ function toAgentDTO(
 }
 
 function toWebhookDTO(row: typeof agentWebhooks.$inferSelect): AgentWebhookDTO {
-	return { url: row.url, lastStatus: row.lastStatus, lastAt: row.lastAt };
+	return {
+		url: row.url,
+		lastStatus: row.lastStatus,
+		lastAt: row.lastAt,
+		allowPrivate: row.allowPrivate,
+		paused: row.pausedReason,
+	};
 }
 
 /** The agent and the workspace it belongs to; anything else (a person, a ghost) is not an agent. */
@@ -407,8 +413,10 @@ export async function revokeAgentToken(
  * Sets, moves or removes the agent's wake-up webhook. The secret is made here,
  * stored only encrypted (`ctx.secrets`) and returned in this answer alone:
  * when the webhook is first created or `rotateSecret` is true. Changing the
- * address keeps the secret and forgets the old delivery status. Whether the
- * address may be a private one is the server's decision at delivery time.
+ * address keeps the secret and forgets the old delivery status. `allowPrivate`
+ * ("local network") is stored here; the server applies it at delivery time.
+ * A new address without it is a public-only address. Moving, rotating, `resume`
+ * or changing the mark ends a pause.
  */
 export async function setAgentWebhook(
 	ctx: Ctx,
@@ -438,25 +446,35 @@ export async function setAgentWebhook(
 			const row = {
 				userId: user.id,
 				url: data.url,
-				allowPrivate: false,
+				allowPrivate: data.allowPrivate ?? false,
 				secretEnc: freshEnc,
 				lastStatus: null,
 				lastAt: null,
 				failures: 0,
+				pausedReason: null,
 			};
 			await tx.insert(agentWebhooks).values(row);
 			return { webhook: toWebhookDTO(row), secret: fresh };
 		}
 		const moved = current.url !== data.url;
 		const rotate = data.rotateSecret === true;
+		const allowPrivate = moved
+			? (data.allowPrivate ?? false)
+			: (data.allowPrivate ?? current.allowPrivate);
+		// Anything the admin changes on purpose starts deliveries again.
+		const restart =
+			moved ||
+			rotate ||
+			data.resume === true ||
+			allowPrivate !== current.allowPrivate;
 		const next = {
 			...current,
 			url: data.url,
 			secretEnc: rotate ? freshEnc : current.secretEnc,
-			// A new address forgets its history and the "local network" mark: the server must allow it again.
-			...(moved
-				? { lastStatus: null, lastAt: null, failures: 0, allowPrivate: false }
-				: {}),
+			allowPrivate,
+			// A new address forgets its history.
+			...(moved ? { lastStatus: null, lastAt: null } : {}),
+			...(restart ? { failures: 0, pausedReason: null } : {}),
 		};
 		await tx
 			.update(agentWebhooks)
@@ -467,6 +485,7 @@ export async function setAgentWebhook(
 				lastAt: next.lastAt,
 				failures: next.failures,
 				allowPrivate: next.allowPrivate,
+				pausedReason: next.pausedReason,
 			})
 			.where(eq(agentWebhooks.userId, user.id));
 		return { webhook: toWebhookDTO(next), secret: rotate ? fresh : null };
