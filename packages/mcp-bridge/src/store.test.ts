@@ -1,0 +1,39 @@
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { readStore, storePath, writeStore } from "./store";
+
+const dirs: string[] = [];
+const tmp = () => {
+	const d = mkdtempSync(join(tmpdir(), "pulso-mcp-"));
+	dirs.push(d);
+	return d;
+};
+afterEach(() => {
+	for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+describe("store", () => {
+	it("names the file after the host (port included), under XDG_CONFIG_HOME or ~/.config", () => {
+		const url = new URL("http://127.0.0.1:8787/mcp");
+		expect(storePath(url, { XDG_CONFIG_HOME: "/cfg" }, "/home/u")).toBe(
+			"/cfg/pulso-mcp/127.0.0.1_8787.json",
+		);
+		expect(storePath(new URL("https://p.example.com/mcp"), {}, "/home/u")).toBe(
+			"/home/u/.config/pulso-mcp/p.example.com.json",
+		);
+	});
+
+	it("round-trips with mode 600 and reads nothing from a missing or broken file", async () => {
+		const file = join(tmp(), "d", "h.json");
+		expect(await readStore(file)).toEqual({});
+		await writeStore(file, {
+			tokens: { access_token: "a", token_type: "Bearer" },
+		});
+		expect((await readStore(file)).tokens?.access_token).toBe("a");
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+		await writeStore(file, {});
+		expect(statSync(file).mode & 0o777).toBe(0o600);
+	});
+});

@@ -1,0 +1,26 @@
+{
+	"name": "@cactusdeck/pulso-mcp",
+	"version": "0.0.0",
+	"private": true,
+	"license": "AGPL-3.0-only",
+	"description": "Stdio bridge for MCP clients that cannot speak HTTP: relays to the /mcp endpoint of a Pulso installation.",
+	"type": "module",
+	"bin": {
+		"pulso-mcp": "dist/index.js"
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"test": "vitest run",
+		"build": "node scripts/build.mjs"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.2"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.6",
+		"esbuild": "^0.28.2"
+	}
+}

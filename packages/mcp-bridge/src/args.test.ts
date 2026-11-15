@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { mcpUrl, parseArgs, UsageError } from "./args";
+
+describe("mcpUrl", () => {
+	it("accepts the full /mcp URL and a bare origin without doubling /mcp", () => {
+		expect(mcpUrl("https://pulso.example.com/mcp").href).toBe(
+			"https://pulso.example.com/mcp",
+		);
+		expect(mcpUrl("https://pulso.example.com").href).toBe(
+			"https://pulso.example.com/mcp",
+		);
+		expect(mcpUrl("https://pulso.example.com/").href).toBe(
+			"https://pulso.example.com/mcp",
+		);
+		expect(mcpUrl("https://pulso.example.com/mcp/").href).toBe(
+			"https://pulso.example.com/mcp",
+		);
+		expect(mcpUrl("https://x.test/pulso").href).toBe(
+			"https://x.test/pulso/mcp",
+		);
+	});
+
+	it("allows plain http only for loopback", () => {
+		expect(mcpUrl("http://localhost:8787/mcp").href).toBe(
+			"http://localhost:8787/mcp",
+		);
+		expect(mcpUrl("http://127.0.0.1:1").href).toBe("http://127.0.0.1:1/mcp");
+		expect(() => mcpUrl("http://pulso.example.com/mcp")).toThrow(UsageError);
+	});
+
+	it("rejects junk, other schemes and credentials in the URL", () => {
+		for (const bad of ["nope", "ftp://x.test/mcp", "https://u:p@x.test/mcp"])
+			expect(() => mcpUrl(bad)).toThrow(UsageError);
+	});
+
+	it("never echoes a password from the URL in the error", () => {
+		try {
+			mcpUrl("https://u:hunter2@x.test/mcp");
+		} catch (e) {
+			expect(String(e)).not.toContain("hunter2");
+		}
+	});
+});
+
+describe("parseArgs", () => {
+	it("reads --url and --token in both spellings", () => {
+		const a = parseArgs(["--url", "https://x.test", "--token", "T1"], {});
+		expect(a).toMatchObject({ token: "T1", help: false });
+		expect(a.url.href).toBe("https://x.test/mcp");
+		const b = parseArgs(["--url=https://x.test/mcp", "--token=T2"], {});
+		expect(b.token).toBe("T2");
+	});
+
+	it("falls back to PULSO_TOKEN, the argument wins, empty means none", () => {
+		const env = { PULSO_TOKEN: "ENV" };
+		expect(parseArgs(["--url", "https://x.test"], env).token).toBe("ENV");
+		expect(
+			parseArgs(["--url", "https://x.test", "--token", "A"], env).token,
+		).toBe("A");
+		expect(
+			parseArgs(["--url", "https://x.test"], { PULSO_TOKEN: "  " }).token,
+		).toBeNull();
+	});
+
+	it("needs --url, rejects unknown flags and a flag without value", () => {
+		expect(() => parseArgs([], {})).toThrow(/--url/);
+		expect(() => parseArgs(["--url", "https://x.test", "--wat"], {})).toThrow(
+			UsageError,
+		);
+		expect(() => parseArgs(["--url"], {})).toThrow(UsageError);
+		expect(parseArgs(["--help"], {}).help).toBe(true);
+	});
+});
