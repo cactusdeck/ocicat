@@ -48,8 +48,9 @@ export function TestConnection({
 					<p className={styles.note}>{t("agents.test.empty")}</p>
 				) : (
 					<ul className={styles.sessions}>
-						{list.map((s) => (
-							<li key={s.id} className={styles.session}>
+						{list.map((s, i) => (
+							// biome-ignore lint/suspicious/noArrayIndexKey: an agent's sessions carry no id on purpose (it holds the token prefix); the list is read-only and replaced whole
+							<li key={`${s.startedAt}:${i}`} className={styles.session}>
 								<strong>
 									{s.clientName ?? t("agents.test.unknownClient")}
 								</strong>

@@ -26,7 +26,12 @@ export function mcpConnectionRoutes({ ctx, mcp }: RouteDeps): Hono<AppEnv> {
 			requireActor(c.var.actor),
 			c.req.param("id"),
 		);
-		return c.json({ sessions: mcp.connections(agent.id, agent.workspaceId) });
+		// Without `id`: it starts with the token's prefix, which the admin has no use for.
+		return c.json({
+			sessions: mcp
+				.connections(agent.id, agent.workspaceId)
+				.map(({ id: _id, ...session }) => session),
+		});
 	});
 	return routes;
 }

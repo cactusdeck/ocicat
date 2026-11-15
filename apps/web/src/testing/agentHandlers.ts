@@ -233,7 +233,7 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 						(s) =>
 							s.userId === g.agent.id && s.workspaceId === g.agent.workspaceId,
 					)
-					.map(({ userId: _u, workspaceId: _w, ...s }) => s),
+					.map(({ userId: _u, workspaceId: _w, id: _id, ...s }) => s),
 			});
 		}),
 		http.get(`${BASE}/agents/:id/tokens`, ({ params }) => {

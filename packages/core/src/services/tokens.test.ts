@@ -2,7 +2,7 @@ import { parseToken, tokensEqual } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "../ctx";
-import { apiTokens, memberships, users } from "../db/schema";
+import { apiTokens, memberships, projectMembers, users } from "../db/schema";
 import { can } from "../policy";
 import {
 	makeApiToken,
@@ -15,6 +15,7 @@ import {
 import { createTestCtx } from "../testing/harness";
 import { countQueries } from "../testing/queryCount";
 import { rejection } from "../testing/taskFixtures";
+import { createTask } from "./tasks";
 import {
 	authenticateToken,
 	createToken,
@@ -591,5 +592,41 @@ describe("tokenStillValid (for open connections)", () => {
 		const t = await make();
 		await ctx.db.delete(memberships).where(eq(memberships.userId, ana.id));
 		expect(await tokenStillValid(ctx, t.id)).toBe(false);
+	});
+});
+
+describe("a write token of someone demoted to guest (final wave M12)", () => {
+	it("keeps opening the door but writes nothing: the role decides, not the token's scope", async () => {
+		const { ctx, ws, ana, pul, make } = await setup();
+		const t = await make({ scope: "write" });
+		await ctx.db
+			.update(memberships)
+			.set({ role: "guest" })
+			.where(eq(memberships.userId, ana.id));
+		// A guest with a grant still reads the project, so the refusal is about writing.
+		await ctx.db
+			.insert(projectMembers)
+			.values({ projectId: pul.id, userId: ana.id, createdAt: 0 });
+		const got = await authenticateToken(ctx, t.token, ctx.now());
+		expect(got).not.toBeNull();
+		const actor = got?.actor as Actor;
+		expect(
+			await can(ctx, actor, "project.read", {
+				type: "project",
+				workspaceId: ws.id,
+				projectId: pul.id,
+			}),
+		).toBe(true);
+		expect(
+			await can(ctx, actor, "project.write", {
+				type: "project",
+				workspaceId: ws.id,
+				projectId: pul.id,
+			}),
+		).toBe(false);
+		const e = await rejection(
+			createTask(ctx, actor, { projectId: pul.id, title: "No" }),
+		);
+		expect(e?.code).toBe("forbidden");
 	});
 });

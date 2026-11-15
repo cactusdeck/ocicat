@@ -117,6 +117,8 @@ describe('GET /agents/:id/mcp-connections (an admin\'s "Probar conexión" for an
 			clientName: "Claude Code",
 			tools: ["list_projects"],
 		});
+		// The session id starts with the token's prefix: an admin has no use for it (final wave M12).
+		expect(res.body.sessions[0]).not.toHaveProperty("id");
 		// The person route is per signed-in person: the admin has none of their own.
 		const own = await r.ana.get<Sessions>(
 			`/workspaces/${r.ws.id}/mcp-connections`,
@@ -153,11 +155,11 @@ describe('GET /agents/:id/mcp-connections (an admin\'s "Probar conexión" for an
 		const viaAgent = await r.t
 			.client({ origin: null })
 			.get(url, bearer(tok.token));
-		expect([401, 403]).toContain(viaAgent.status);
+		expect(viaAgent.status).toBe(403);
 		const mine = await mintToken(r.ana, r.ws.id);
 		const viaAdmin = await r.t
 			.client({ origin: null })
 			.get(url, bearer(mine.token));
-		expect([401, 403]).toContain(viaAdmin.status);
+		expect(viaAdmin.status).toBe(403);
 	});
 });

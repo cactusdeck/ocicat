@@ -17,6 +17,9 @@ export interface McpSessionDTO {
 	tools: string[];
 }
 
+/** An agent's session as an admin sees it: no id (it starts with the token's prefix). */
+export type AgentMcpSessionDTO = Omit<McpSessionDTO, "id">;
+
 export const tokenKeys = {
 	list: (ws: string) => ["workspaces", ws, "tokens"] as const,
 	connections: (ws: string) => ["workspaces", ws, "mcp-connections"] as const,

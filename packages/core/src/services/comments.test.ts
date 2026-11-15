@@ -20,6 +20,7 @@ import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import {
 	createComment,
 	deleteComment,
+	listRecentComments,
 	setReaction,
 	updateComment,
 } from "./comments";
@@ -376,5 +377,43 @@ describe("setReaction", () => {
 		expect(
 			(await rejection(setReaction(ctx, as(ana.id), c.id, "+1", true)))?.code,
 		).toBe("conflict");
+	});
+});
+
+describe("listRecentComments (final wave M12)", () => {
+	it("the newest ones, at most 50, oldest first among them", async () => {
+		const { ctx, bob, task } = await setup();
+		for (let i = 1; i <= 55; i++) {
+			ctx.advance(1000);
+			await createComment(ctx, as(bob.id), task.id, { body: `c${i}` });
+		}
+		const all = await listRecentComments(ctx, as(bob.id), task.id, 500);
+		expect(all).toHaveLength(50);
+		expect(all[0]?.body).toBe("c6");
+		expect(all.at(-1)?.body).toBe("c55");
+		const three = await listRecentComments(ctx, as(bob.id), task.id, 3);
+		expect(three.map((c) => c.body)).toEqual(["c53", "c54", "c55"]);
+		expect(await listRecentComments(ctx, as(bob.id), task.id, 0)).toHaveLength(
+			1,
+		);
+	});
+
+	it("a task in a project the reader cannot see is not_found, never its comments", async () => {
+		const { ctx, ana, bob, ws } = await setup();
+		const { project, statuses } = await seedProject(ctx, {
+			workspaceId: ws.id,
+			key: "SEC",
+			visibility: "restricted",
+		});
+		const hidden = await seedTask(ctx, {
+			projectId: project.id,
+			statusId: expectDefined(statuses[0]).id,
+		});
+		await createComment(ctx, as(ana.id), hidden.id, { body: "secreto" });
+		const e = await rejection(
+			listRecentComments(ctx, as(bob.id), hidden.id, 10),
+		);
+		expect(e?.code).toBe("not_found");
+		expect(JSON.stringify(e)).not.toContain("secreto");
 	});
 });

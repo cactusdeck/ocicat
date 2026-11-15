@@ -11,7 +11,7 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import { checked, get } from "./queries";
-import type { McpSessionDTO } from "./tokens";
+import type { AgentMcpSessionDTO } from "./tokens";
 
 export const agentKeys = {
 	list: (ws: string) => ["workspaces", ws, "agents"] as const,
@@ -103,7 +103,7 @@ export function useAgentConnections(agentId: string | undefined) {
 		enabled: Boolean(agentId),
 		queryFn: async ({ signal }) =>
 			(
-				await get<{ sessions: McpSessionDTO[] }>(
+				await get<{ sessions: AgentMcpSessionDTO[] }>(
 					`${agentPath(agentId ?? "")}/mcp-connections`,
 					signal,
 				)
