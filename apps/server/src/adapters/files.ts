@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Dirent } from "node:fs";
+import { createReadStream, type Dirent } from "node:fs";
 import {
 	mkdir,
 	readdir,
@@ -8,10 +8,13 @@ import {
 	rename,
 	rm,
 	stat,
+	statfs,
 	writeFile,
 } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
+import { Readable } from "node:stream";
 import type { FileStore } from "@cactusdeck/pulso-core";
+import { PulsoError } from "@cactusdeck/pulso-shared";
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -22,13 +25,42 @@ const isMissing = (e: unknown) =>
 	e !== null &&
 	(e as { code?: unknown }).code === "ENOENT";
 
+/** Free space always left for SQLite and everything else on the volume. */
+const DEFAULT_MIN_FREE_BYTES = 512 * 1024 * 1024;
+
+export type DiskFileStoreOptions = {
+	/** A `put` that would leave less than this free is refused (`storage_full`). */
+	minFreeBytes?: number;
+	/** Free bytes on the volume of `dir`; injectable for tests. */
+	freeBytes?: () => Promise<number>;
+};
+
 /**
  * Stores files as `<dir>/<first two chars of the key>/<key>`. Keys must be
  * lowercase UUIDs, and the resolved path (symlinks included) must stay inside
  * `dir`, so no key can name anything else on the disk.
  */
-export function createDiskFileStore(dir: string): FileStore {
+export function createDiskFileStore(
+	dir: string,
+	opts: DiskFileStoreOptions = {},
+): FileStore {
 	const root = resolve(dir);
+	const minFree = opts.minFreeBytes ?? DEFAULT_MIN_FREE_BYTES;
+	const freeBytes =
+		opts.freeBytes ??
+		(async () => {
+			// The data directory may not exist yet: ask the nearest existing parent.
+			let at = root;
+			for (;;) {
+				try {
+					const s = await statfs(at);
+					return s.bavail * s.bsize;
+				} catch (e) {
+					if (!isMissing(e) || at === dirname(at)) throw e;
+					at = dirname(at);
+				}
+			}
+		});
 
 	/** Checked path of a key; creates the shard directory when `create`. */
 	async function locate(key: string, create: boolean): Promise<string | null> {
@@ -52,6 +84,12 @@ export function createDiskFileStore(dir: string): FileStore {
 
 	return {
 		async put(key, data) {
+			if (!KEY.test(key)) throw new Error("Invalid file key");
+			if ((await freeBytes()) - data.byteLength < minFree)
+				throw new PulsoError(
+					"storage_full",
+					"El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra Pulso.",
+				);
 			const file = await locate(key, true);
 			if (file === null) throw new Error("Could not create the file directory");
 			// Write beside the target and rename, so a reader never sees half a file.
@@ -73,6 +111,24 @@ export function createDiskFileStore(dir: string): FileStore {
 				if (isMissing(e)) return null;
 				throw e;
 			}
+		},
+		async stream(key) {
+			const file = await locate(key, false);
+			if (file === null) return null;
+			let size: number;
+			try {
+				const info = await stat(file);
+				if (!info.isFile()) return null;
+				size = info.size;
+			} catch (e) {
+				if (isMissing(e)) return null;
+				throw e;
+			}
+			// Cancelling the web stream destroys the read stream, which closes the fd.
+			const body = Readable.toWeb(
+				createReadStream(file),
+			) as ReadableStream<Uint8Array>;
+			return { body, size };
 		},
 		async delete(key) {
 			const file = await locate(key, false);

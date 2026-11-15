@@ -8,9 +8,16 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { describe, expect, it } from "vitest";
 import { tempDir } from "../testing";
+import { fileStoreContract } from "./fileStoreContract";
 import { createDiskFileStore } from "./files";
+
+fileStoreContract("disk", async () =>
+	createDiskFileStore(join(tempDir(), "files")),
+);
+fileStoreContract("memory", async () => (await createTestCtx()).files);
 
 const store = () => {
 	const dir = join(tempDir(), "files");
@@ -115,5 +122,61 @@ describe("createDiskFileStore", () => {
 		symlinkSync(outside, join(dir, key.slice(0, 2)));
 		for await (const f of files.list("")) seen.push(f.key);
 		expect(seen).toEqual([]);
+	});
+
+	it("refuses to put when the disk would be left under minFreeBytes, and writes nothing", async () => {
+		const dir = join(tempDir(), "files");
+		const free = { bytes: 600 * 1024 * 1024 };
+		const files = createDiskFileStore(dir, {
+			freeBytes: async () => free.bytes,
+		});
+		const key = randomUUID();
+		// 600 MiB free, 512 MiB floor: 100 MiB would not leave enough, 1 KiB does.
+		await expect(
+			files.put(key, { byteLength: 100 * 1024 * 1024 } as Uint8Array),
+		).rejects.toMatchObject({
+			code: "storage_full",
+			message: expect.stringContaining("se est\u00e1 quedando sin espacio"),
+		});
+		expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([]);
+		await files.put(key, new Uint8Array(1024));
+		free.bytes = 100;
+		await expect(
+			files.put(randomUUID(), new Uint8Array(1)),
+		).rejects.toMatchObject({ code: "storage_full" });
+		// reading and deleting still work with a full disk
+		expect(await files.get(key)).not.toBeNull();
+		await files.delete(key);
+	});
+
+	it("honours a custom minFreeBytes", async () => {
+		const files = createDiskFileStore(join(tempDir(), "files"), {
+			minFreeBytes: 1000,
+			freeBytes: async () => 1500,
+		});
+		await files.put(randomUUID(), new Uint8Array(400));
+		await expect(
+			files.put(randomUUID(), new Uint8Array(600)),
+		).rejects.toMatchObject({ code: "storage_full" });
+	});
+
+	it("reads the real free space by default", async () => {
+		const files = createDiskFileStore(join(tempDir(), "files"));
+		await files.put(randomUUID(), new Uint8Array([1]));
+	});
+
+	it("closes the file when the reader cancels half way", async () => {
+		const { files } = store();
+		const key = randomUUID();
+		await files.put(key, new Uint8Array(5 * 1024 * 1024));
+		const before = readdirSync("/dev/fd").length;
+		for (let i = 0; i < 20; i++) {
+			const got = await files.stream(key);
+			const reader = got?.body.getReader();
+			await reader?.read();
+			await reader?.cancel();
+		}
+		await new Promise((r) => setTimeout(r, 100));
+		expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1);
 	});
 });

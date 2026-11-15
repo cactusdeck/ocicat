@@ -167,6 +167,21 @@ describe("addAttachment", () => {
 	});
 });
 
+async function drain(body: {
+	getReader(): {
+		read(): Promise<{ done: boolean; value?: Uint8Array }>;
+	};
+}): Promise<Uint8Array> {
+	const reader = body.getReader();
+	const parts: number[] = [];
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		parts.push(...(value ?? []));
+	}
+	return Uint8Array.from(parts);
+}
+
 describe("getAttachmentContent", () => {
 	it("returns the bytes to a reader and not_found to someone without access", async () => {
 		const { ctx, ana, bob, guest, task } = await setup({
@@ -181,7 +196,8 @@ describe("getAttachmentContent", () => {
 		);
 		const got = await getAttachmentContent(ctx, as(guest.id), a.id);
 		expect(got.attachment).toEqual(a);
-		expect(Array.from(got.data)).toEqual([9, 8, 7]);
+		expect(got.size).toBe(3);
+		expect(Array.from(await drain(got.body))).toEqual([9, 8, 7]);
 		const denied = await rejection(getAttachmentContent(ctx, as(bob.id), a.id));
 		expect(denied).toMatchObject({
 			code: "not_found",

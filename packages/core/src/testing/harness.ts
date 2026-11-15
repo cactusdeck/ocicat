@@ -30,6 +30,13 @@ export type TestCtx = Ctx & {
 /** Fixed instant the test clock starts at: 2026-01-01T00:00:00Z. */
 export const TEST_EPOCH = Date.UTC(2026, 0, 1);
 
+const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Like the disk adapter: only UUID keys are storable. */
+function checkKey(key: string): void {
+	if (!KEY.test(key)) throw new Error("Invalid file key");
+}
+
 const toHex = (bytes: Uint8Array): string =>
 	Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -86,11 +93,30 @@ export async function createTestCtx(
 	const storedAt = new Map<string, number>();
 	const files: FileStore = {
 		put: async (key, data) => {
+			checkKey(key);
 			storedFiles.set(key, data.slice());
 			storedAt.set(key, clock);
 		},
-		get: async (key) => storedFiles.get(key)?.slice() ?? null,
+		get: async (key) => {
+			checkKey(key);
+			return storedFiles.get(key)?.slice() ?? null;
+		},
+		stream: async (key) => {
+			checkKey(key);
+			const data = storedFiles.get(key)?.slice();
+			if (!data) return null;
+			return {
+				size: data.byteLength,
+				body: new ReadableStream<Uint8Array>({
+					start(controller) {
+						if (data.byteLength > 0) controller.enqueue(data);
+						controller.close();
+					},
+				}),
+			};
+		},
 		delete: async (key) => {
+			checkKey(key);
 			storedFiles.delete(key);
 			storedAt.delete(key);
 		},

@@ -87,17 +87,18 @@ export function attachmentRoutes({ ctx, limits }: RouteDeps): Hono<AppEnv> {
 
 	routes.get("/attachments/:id/content", async (c) => {
 		const actor = requireActor(c.var.actor);
-		const { attachment, data } = await getAttachmentContent(
+		const { attachment, body, size } = await getAttachmentContent(
 			ctx,
 			actor,
 			plainId(c.req.param("id"), "ese adjunto"),
 		);
 		const inline = isInline(attachment.contentType);
-		return c.body(data as Uint8Array<ArrayBuffer>, 200, {
+		// A client that goes away cancels the stream, which closes the file.
+		return c.body(body as ReadableStream<Uint8Array>, 200, {
 			"Content-Type": inline
 				? attachment.contentType
 				: "application/octet-stream",
-			"Content-Length": String(data.byteLength),
+			"Content-Length": String(size),
 			"Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${asciiFallback(attachment.name)}"; filename*=UTF-8''${encodeFilename(attachment.name)}`,
 			"Cross-Origin-Resource-Policy": "same-origin",
 			"Content-Security-Policy": "sandbox; default-src 'none'",

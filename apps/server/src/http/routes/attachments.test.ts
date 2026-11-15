@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import {
 	createTask,
 	setProjectAccess,
@@ -9,6 +11,8 @@ import {
 	ATTACHMENTS_MAX_PER_TASK,
 } from "@cactusdeck/pulso-shared";
 import { describe, expect, it, vi } from "vitest";
+import { createDiskFileStore } from "../../adapters/files";
+import { tempDir } from "../../testing";
 import type { TestClient } from "../../testing/client";
 import { bootWork } from "../../testing/work";
 import { readBytes } from "../body";
@@ -123,6 +127,53 @@ describe("attachment routes", () => {
 		);
 		expect(got.headers.get("x-content-type-options")).toBe("nosniff");
 		expect(got.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+	});
+
+	it("sends a 3 MB download byte for byte with its Content-Length", async () => {
+		const b = await boot();
+		b.t.ctx.files = createDiskFileStore(join(tempDir(), "files"));
+		const big = new Uint8Array(3 * 1024 * 1024).map((_, i) => (i * 7) % 256);
+		const { dto } = await upload(
+			b,
+			b.ana,
+			b.task.id,
+			"big.bin",
+			"application/zip",
+			big,
+		);
+		const got = await raw(b, b.ana, "GET", apiPath(dto.url));
+		expect(got.status).toBe(200);
+		expect(got.headers.get("content-length")).toBe(String(big.length));
+		expect(got.headers.get("content-disposition")).toMatch(/^attachment/);
+		expect(got.headers.get("content-security-policy")).toContain("sandbox");
+		expect(got.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+		expect(got.bytes).toEqual(big);
+	});
+
+	it("answers 507 with the standard error body and stores nothing when the disk is nearly full", async () => {
+		const b = await boot();
+		const dir = join(tempDir(), "files");
+		b.t.ctx.files = createDiskFileStore(dir, { freeBytes: async () => 1024 });
+		const { res } = await upload(
+			b,
+			b.ana,
+			b.task.id,
+			"a.png",
+			"image/png",
+			PNG,
+		);
+		expect(res.status).toBe(507);
+		expect(json(res)).toMatchObject({
+			error: {
+				code: "storage_full",
+				message: expect.stringContaining("espacio"),
+			},
+		});
+		expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([]);
+		const list = await b.ana.get<{ attachments?: unknown[] }>(
+			`/tasks/${b.task.id}`,
+		);
+		expect(JSON.stringify(list.body)).not.toContain("a.png");
 	});
 
 	it.each([

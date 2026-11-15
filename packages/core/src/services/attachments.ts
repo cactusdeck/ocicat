@@ -7,7 +7,7 @@ import {
 	sniffImageType,
 } from "@cactusdeck/pulso-shared";
 import { count, eq } from "drizzle-orm";
-import type { Actor, Ctx } from "../ctx";
+import type { Actor, ByteStream, Ctx } from "../ctx";
 import { attachments } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
@@ -174,7 +174,7 @@ export async function getAttachmentContent(
 	ctx: Ctx,
 	actor: Actor,
 	attachmentId: string,
-): Promise<{ attachment: AttachmentDTO; data: Uint8Array }> {
+): Promise<{ attachment: AttachmentDTO; body: ByteStream; size: number }> {
 	const row = await loadAttachmentFor(
 		ctx,
 		actor,
@@ -182,9 +182,9 @@ export async function getAttachmentContent(
 		"project.read",
 		ctx.db,
 	);
-	const data = await ctx.files.get(row.storageKey);
-	if (!data) throw attachmentNotFound();
-	return { attachment: toAttachmentDTO(row), data };
+	const found = await ctx.files.stream(row.storageKey);
+	if (!found) throw attachmentNotFound();
+	return { attachment: toAttachmentDTO(row), ...found };
 }
 
 export async function deleteAttachment(

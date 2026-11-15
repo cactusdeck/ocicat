@@ -168,11 +168,24 @@ describe("purgeOrphanFiles", () => {
 
 	it("only touches keys of the attachment shape", async () => {
 		const s = await setup();
-		await s.ctx.files.put("not-a-uuid", new Uint8Array([1]));
-		await s.ctx.files.put(`${crypto.randomUUID()}.1.tmp`, new Uint8Array([1]));
+		// Stores refuse keys like these, so a store that lists them is simulated.
+		const foreign = ["not-a-uuid", `${crypto.randomUUID()}.1.tmp`];
+		const deleted: string[] = [];
+		const ctx = {
+			...s.ctx,
+			files: {
+				...s.ctx.files,
+				list: async function* () {
+					for (const key of foreign) yield { key, modifiedAt: 0 };
+				},
+				delete: async (key: string) => {
+					deleted.push(key);
+				},
+			},
+		};
 		s.ctx.advance(3 * DAY);
-		expect(await purgeOrphanFiles(s.ctx)).toBe(0);
-		expect(s.ctx.storedFiles.size).toBe(2);
+		expect(await purgeOrphanFiles(ctx)).toBe(0);
+		expect(deleted).toEqual([]);
 	});
 
 	it("keeps going when one delete fails", async () => {

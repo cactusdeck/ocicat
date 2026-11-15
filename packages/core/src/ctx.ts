@@ -76,6 +76,20 @@ export interface Mailer {
 }
 
 /**
+ * The part of a Web `ReadableStream<Uint8Array>` that core relies on. Core has
+ * neither DOM nor Node types, so it names the shape and the server hands over
+ * a real `ReadableStream`.
+ */
+export interface ByteStream {
+	getReader(): {
+		read(): Promise<{ done: boolean; value?: Uint8Array }>;
+		cancel(reason?: unknown): Promise<void>;
+		releaseLock(): void;
+	};
+	cancel(reason?: unknown): Promise<void>;
+}
+
+/**
  * Where uploaded bytes live. Keys are opaque ids made by core; an adapter must
  * refuse any key it cannot store safely (the disk adapter accepts only UUIDs).
  */
@@ -83,6 +97,12 @@ export interface FileStore {
 	put(key: string, data: Uint8Array): Promise<void>;
 	/** `null` when nothing is stored under `key`. */
 	get(key: string): Promise<Uint8Array | null>;
+	/**
+	 * The file as a Web stream plus its size, for downloads that must not hold
+	 * the whole file in memory. `null` when nothing is stored under `key`.
+	 * Cancelling the stream releases whatever the adapter opened for it.
+	 */
+	stream(key: string): Promise<{ body: ByteStream; size: number } | null>;
 	/** Deleting a key that is not there is not an error. */
 	delete(key: string): Promise<void>;
 	/**

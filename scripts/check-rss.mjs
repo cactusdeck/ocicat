@@ -1,5 +1,6 @@
 // Fails when the server uses more than 300 MB of resident memory with 200 realtime sockets
-// open (20 people x 10 connections, the per-person limit) and 20 MCP sessions after a few requests.
+// open (20 people x 10 connections, the per-person limit), 20 MCP sessions after a few requests, and
+// 40 slow simultaneous downloads of a 25 MB attachment (peak resident memory while they run).
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -16,6 +17,10 @@ const CONNECTIONS_PER_PERSON = 10;
 const MCP_TOKENS = 4;
 const MCP_SESSIONS_PER_TOKEN = 5;
 const SETTLE_MS = 10_000;
+const DOWNLOADS = 40;
+const ATTACHMENT_BYTES = 25 * 1000 * 1000;
+// A slow reader: pauses after each chunk so the server must hold back (backpressure).
+const READER_PAUSE_MS = 4;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function freePort() {
@@ -34,6 +39,28 @@ let child;
 let exited = false;
 let sockets = [];
 let mcpClients = [];
+
+const rssKbOf = (pid) => {
+	const ps = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], {
+		encoding: "utf8",
+	});
+	const kb = Number.parseInt(ps.stdout.trim(), 10);
+	if (!Number.isFinite(kb))
+		throw new Error("Could not read the process memory.");
+	return kb;
+};
+
+async function slowDownload(url, cookie, expectedBytes) {
+	const res = await fetch(url, { headers: { cookie } });
+	if (!res.ok) throw new Error(`Download failed with status ${res.status}.`);
+	let got = 0;
+	for await (const chunk of res.body) {
+		got += chunk.byteLength;
+		await sleep(READER_PAUSE_MS);
+	}
+	if (got !== expectedBytes)
+		throw new Error(`A download got ${got} of ${expectedBytes} bytes.`);
+}
 
 async function run() {
 	const port = await freePort();
@@ -174,15 +201,60 @@ async function run() {
 	if (open !== expected)
 		throw new Error(`${open} of ${expected} sockets are still open.`);
 
-	const ps = spawnSync("ps", ["-o", "rss=", "-p", String(child.pid)], {
-		encoding: "utf8",
-	});
-	const rssKb = Number.parseInt(ps.stdout.trim(), 10);
-	if (!Number.isFinite(rssKb))
-		throw new Error("Could not read the process memory.");
+	let peakKb = rssKbOf(child.pid);
+	const idleKb = peakKb;
 	const mb = (kb) => `${(kb / 1024).toFixed(1)} MB`;
+
+	// One 25 MB attachment, uploaded once through the API, then read 40 times at once.
+	const project = await (
+		await api(
+			`/workspaces/${workspace.id}/projects`,
+			{ method: "POST", body: JSON.stringify({ name: "Files", key: "FIL" }) },
+			cookie,
+		)
+	).json();
+	const task = await (
+		await api(
+			"/tasks",
+			{
+				method: "POST",
+				body: JSON.stringify({ projectId: project.id, title: "Big file" }),
+			},
+			cookie,
+		)
+	).json();
+	const uploaded = await fetch(
+		`${origin}/api/v1/tasks/${task.id}/attachments?name=big.bin`,
+		{
+			method: "POST",
+			headers: { "content-type": "application/zip", origin, cookie },
+			body: new Uint8Array(ATTACHMENT_BYTES).fill(7),
+		},
+	);
+	if (uploaded.status !== 201)
+		throw new Error(`The upload failed with status ${uploaded.status}.`);
+	const url = `${origin}${(await uploaded.json()).url}`;
+	let downloading = true;
+	const sampler = (async () => {
+		while (downloading) {
+			peakKb = Math.max(peakKb, rssKbOf(child.pid));
+			await sleep(100);
+		}
+	})();
+	try {
+		await Promise.all(
+			Array.from({ length: DOWNLOADS }, () =>
+				slowDownload(url, cookie, ATTACHMENT_BYTES),
+			),
+		);
+	} finally {
+		downloading = false;
+		await sampler;
+	}
+	const rssKb = Math.max(peakKb, rssKbOf(child.pid));
+
 	console.log(
-		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
+		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(idleKb)}; peak during ${DOWNLOADS} simultaneous downloads of a ${(ATTACHMENT_BYTES / 1e6).toFixed(0)} MB attachment: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
 	);
 	if (rssKb > LIMIT_KB) {
 		console.error("The server is over the memory budget.");
