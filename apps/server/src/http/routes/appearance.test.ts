@@ -164,18 +164,51 @@ describe("workspace appearance (/workspaces/:ws/appearance)", () => {
 		expect(theme.body.workspaceId).toBe(ws.id);
 	});
 
-	it("a stranger to the workspace gets 404 everywhere, and an unknown workspace the same", async () => {
-		const { t, ws } = await boot();
-		const other = await makeTestApp();
-		const out = other.client();
-		await out.post("/setup", { ...SETUP_BODY, email: "otro@example.com" });
-		for (const path of [
-			`/workspaces/${ws.id}/theme`,
+	it("a person of the same installation who is not in the workspace gets 404 on every appearance route", async () => {
+		const { t, ana, ws } = await boot();
+		// Same app, same install: a second workspace with an admin who is not in the first.
+		const me = await ana.get<{ user: { id: string } }>("/auth/me");
+		const second = await ana.post<{ id: string }>("/workspaces", {
+			name: "Otro espacio",
+			slug: "otro",
+		});
+		expect(second.status).toBe(201);
+		const out = await t.addMember({
+			workspace: second.body.id,
+			inviterId: me.body.user.id,
+			email: "forastera@example.com",
+			role: "admin",
+		});
+		// Her own workspace works, so the 404s below are about membership.
+		expect(
+			(await out.client.get(`/workspaces/${second.body.id}/theme`)).status,
+		).toBe(200);
+		const big = new Uint8Array(600 * 1024);
+		big.set(PNG);
+		for (const [method, path, body] of [
+			["GET", `/workspaces/${ws.id}/theme`],
+			["GET", `/workspaces/${ws.slug}/theme`],
+			["GET", `/workspaces/${ws.id}/appearance`],
+			["PATCH", `/workspaces/${ws.id}/appearance`, { accent: "#112233" }],
+		] as const) {
+			const res = await out.client.request<ErrorBody>(method, path, body);
+			expect(res.status, `${method} ${path}`).toBe(404);
+			expect(res.text).not.toContain(ws.id);
+			expect(res.text).not.toContain(SETUP_BODY.workspaceName);
+		}
+		// Permission comes before the body: 404, not 413.
+		const up = await putBytes(
+			t,
+			out.client,
+			`/workspaces/${ws.id}/appearance/assets`,
+			big,
+		);
+		expect(up.status).toBe(404);
+		// Nothing changed in the first workspace.
+		const mine = await ana.get<WorkspaceAppearance>(
 			`/workspaces/${ws.id}/appearance`,
-			"/workspaces/nope/theme",
-		])
-			expect((await out.get(path)).status, path).toBe(404);
-		expect(t).toBeDefined();
+		);
+		expect(mine.body.accent).toBeNull();
 	});
 
 	it("a logo of the installation cannot be used by a workspace, nor one of another workspace", async () => {

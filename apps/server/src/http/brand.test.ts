@@ -164,6 +164,9 @@ describe("GET /brand/:id", () => {
 				"sandbox; default-src 'none'",
 			);
 			expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+			expect(res.headers.get("cross-origin-resource-policy")).toBe(
+				"cross-origin",
+			);
 			expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
 		}
 	});

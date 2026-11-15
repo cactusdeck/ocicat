@@ -51,6 +51,8 @@ export function brandRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 			"Content-Length": String(asset.data.byteLength),
 			"Cache-Control": "public, max-age=31536000, immutable",
 			"Content-Security-Policy": "sandbox; default-src 'none'",
+			// Public by design: other origins (mobile app, email clients) embed them.
+			"Cross-Origin-Resource-Policy": "cross-origin",
 		});
 	});
 
