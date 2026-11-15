@@ -33,4 +33,5 @@ export * from "./schemas/view";
 export * from "./schemas/workspace";
 export * from "./slug";
 export * from "./text";
+export * from "./theme";
 export * from "./tokenFormat";

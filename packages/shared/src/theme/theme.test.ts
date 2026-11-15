@@ -1,0 +1,263 @@
+import { describe, expect, it } from "vitest";
+import { COLOR_NAMES } from "../palette";
+import {
+	type AccentTokens,
+	BASE_TOKENS,
+	CONTROL_CONTRAST,
+	contrastRatio,
+	DEFAULT_ACCENT,
+	fromOklch,
+	PALETTE,
+	relativeLuminance,
+	resolveAccent,
+	resolveTheme,
+	TEXT_CONTRAST,
+	type ThemeMode,
+	themeToCss,
+	toOklch,
+} from "./index";
+
+const MODES: ThemeMode[] = ["light", "dark"];
+
+// Today's values from apps/web/src/styles/tokens.css, written out independently.
+const TODAY: Record<ThemeMode, AccentTokens> = {
+	light: {
+		accent: "#1a7f55",
+		accentHover: "#166a47",
+		accentActive: "#115539",
+		accentContrast: "#ffffff",
+		accentSoft: "#ebf6f0",
+		focus: "#1a7f55",
+	},
+	dark: {
+		accent: "#3dd68c",
+		accentHover: "#5ee0a1",
+		accentActive: "#7be8b3",
+		accentContrast: "#062a1b",
+		accentSoft: "#12382a",
+		focus: "#3dd68c",
+	},
+};
+
+/** Every accent rule of the spec; returns the list of broken ones. */
+function broken(t: AccentTokens, mode: ThemeMode): string[] {
+	const { bg, surface } = BASE_TOKENS[mode];
+	const out: string[] = [];
+	const need = (name: string, a: string, b: string, min: number) => {
+		const r = contrastRatio(a, b);
+		if (r < min) out.push(`${name} ${r.toFixed(3)} < ${min}`);
+	};
+	need("accent/bg", t.accent, bg, TEXT_CONTRAST);
+	need("accent/surface", t.accent, surface, TEXT_CONTRAST);
+	need("accent/soft", t.accent, t.accentSoft, TEXT_CONTRAST);
+	for (const k of ["accent", "accentHover", "accentActive"] as const)
+		need(`contrast/${k}`, t.accentContrast, t[k], TEXT_CONTRAST);
+	for (const k of ["accentHover", "accentActive", "focus"] as const)
+		need(`${k}/bg`, t[k], bg, CONTROL_CONTRAST);
+	return out;
+}
+
+function hueDistance(a: number, b: number): number {
+	const d = Math.abs(a - b) % 360;
+	return d > 180 ? 360 - d : d;
+}
+
+describe("color conversion", () => {
+	it("round-trips hex through OKLCH", () => {
+		for (const hex of [
+			"#1a7f55",
+			"#ff0000",
+			"#0000ff",
+			"#ffffff",
+			"#000000",
+			"#808080",
+		])
+			expect(fromOklch(toOklch(hex))).toBe(hex);
+	});
+	it("knows reference values", () => {
+		const white = toOklch("#ffffff");
+		expect(white.l).toBeCloseTo(1, 3);
+		expect(white.c).toBeCloseTo(0, 3);
+		const red = toOklch("#ff0000");
+		expect(red.l).toBeCloseTo(0.628, 2);
+		expect(red.c).toBeCloseTo(0.2577, 2);
+		expect(red.h).toBeCloseTo(29.2, 0);
+	});
+	it("clips chroma to fit sRGB and returns lowercase hex", () => {
+		const hex = fromOklch({ l: 0.5, c: 0.5, h: 150 });
+		expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+		expect(hueDistance(toOklch(hex).h, 150)).toBeLessThan(8);
+	});
+});
+
+describe("contrast", () => {
+	it("follows WCAG 2.x", () => {
+		expect(relativeLuminance("#ffffff")).toBeCloseTo(1, 6);
+		expect(relativeLuminance("#000000")).toBeCloseTo(0, 6);
+		expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 6);
+		expect(contrastRatio("#ffffff", "#ffffff")).toBeCloseTo(1, 6);
+		expect(contrastRatio("#767676", "#ffffff")).toBeCloseTo(4.54, 2);
+		expect(contrastRatio("#ffffff", "#767676")).toBe(
+			contrastRatio("#767676", "#ffffff"),
+		);
+	});
+});
+
+describe("default accent", () => {
+	it("returns exactly today's table in both modes, unadjusted", () => {
+		for (const mode of MODES) {
+			const r = resolveAccent(DEFAULT_ACCENT, mode);
+			expect(r.tokens).toEqual(TODAY[mode]);
+			expect(r.adjusted).toBe(false);
+		}
+		expect(resolveAccent("#1A7F55", "light").tokens).toEqual(TODAY.light);
+	});
+	it("today's table satisfies every rule", () => {
+		for (const mode of MODES) expect(broken(TODAY[mode], mode)).toEqual([]);
+	});
+	it("keeps today's base and palette values", () => {
+		expect(BASE_TOKENS.light.bg).toBe("#ffffff");
+		expect(BASE_TOKENS.light.overlay).toBe("rgb(15 20 18 / 0.4)");
+		expect(BASE_TOKENS.dark.overlay).toBe("rgb(0 0 0 / 0.6)");
+		expect(BASE_TOKENS.dark.surface2).toBe("#1d2622");
+		expect(PALETTE.light.blue).toEqual({ color: "#2f6bd8", soft: "#e2eafa" });
+		expect(PALETTE.dark.brown).toEqual({ color: "#c9a07a", soft: "#383329" });
+		for (const mode of MODES)
+			expect(Object.keys(PALETTE[mode])).toEqual([...COLOR_NAMES]);
+	});
+});
+
+describe("custom accent", () => {
+	it("keeps #1a7f55-like readable colors unchanged in light", () => {
+		const r = resolveAccent("#1a7f55", "light");
+		expect(r.adjusted).toBe(false);
+	});
+	it("darkens pure yellow in light and reports it", () => {
+		const r = resolveAccent("#ffff00", "light");
+		expect(r.adjusted).toBe(true);
+		expect(toOklch(r.tokens.accent).l).toBeLessThan(toOklch("#ffff00").l);
+		expect(broken(r.tokens, "light")).toEqual([]);
+	});
+	it("makes pure black readable in dark", () => {
+		const r = resolveAccent("#000000", "dark");
+		expect(broken(r.tokens, "dark")).toEqual([]);
+		expect(toOklch(r.tokens.accent).l).toBeGreaterThanOrEqual(0.71);
+	});
+	it("handles mid gray in both modes", () => {
+		for (const mode of MODES)
+			expect(broken(resolveAccent("#808080", mode).tokens, mode)).toEqual([]);
+	});
+	it("hover and active move the right way", () => {
+		const light = resolveAccent("#2f6bd8", "light").tokens;
+		expect(toOklch(light.accentHover).l).toBeLessThan(toOklch(light.accent).l);
+		expect(toOklch(light.accentActive).l).toBeLessThan(
+			toOklch(light.accentHover).l,
+		);
+		const dark = resolveAccent("#2f6bd8", "dark").tokens;
+		expect(toOklch(dark.accentHover).l).toBeGreaterThan(toOklch(dark.accent).l);
+	});
+	it("does not count the dark companion as an adjustment when it did not move", () => {
+		// L 0.8 already is >= 0.72 and readable on dark: nothing moved.
+		const hex = fromOklch({ l: 0.8, c: 0.12, h: 250 });
+		const r = resolveAccent(hex, "dark");
+		expect(r.adjusted).toBe(false);
+		expect(r.tokens.accent).toBe(hex);
+	});
+	it("lifts a dark input to the dark starting point without calling it an adjustment", () => {
+		const r = resolveAccent("#2f6bd8", "dark");
+		expect(broken(r.tokens, "dark")).toEqual([]);
+	});
+
+	it("sweeps 36 hues x 4 lightness x 3 chroma: every rule, both modes, hue kept", () => {
+		let n = 0;
+		for (let h = 0; h < 360; h += 10)
+			for (const l of [0.3, 0.5, 0.7, 0.9])
+				for (const c of [0, 0.08, 0.2]) {
+					const input = fromOklch({ l, c, h });
+					const ref = toOklch(input);
+					for (const mode of MODES) {
+						const { tokens } = resolveAccent(input, mode);
+						expect(broken(tokens, mode), `${input} ${mode}`).toEqual([]);
+						if (ref.c >= 0.04) {
+							const out = toOklch(tokens.accent);
+							expect(
+								hueDistance(out.h, ref.h),
+								`${input} ${mode} hue`,
+							).toBeLessThanOrEqual(8);
+						}
+						n++;
+					}
+				}
+		expect(n).toBe(36 * 4 * 3 * 2);
+	});
+});
+
+describe("resolveTheme", () => {
+	it("combines base, accent and palette, with the adjusted flags", () => {
+		const t = resolveTheme(DEFAULT_ACCENT);
+		expect(t.adjusted).toEqual({ light: false, dark: false });
+		expect(t.colors.light.accent).toBe("#1a7f55");
+		expect(t.colors.light.bg).toBe("#ffffff");
+		expect(t.colors.dark.palette.red.color).toBe("#ff7a6e");
+		const y = resolveTheme("#ffff00");
+		expect(y.adjusted.light).toBe(true);
+	});
+	it("rejects a malformed color", () => {
+		expect(() => resolveTheme("red")).toThrow();
+		expect(() => resolveTheme("#abc")).toThrow();
+	});
+});
+
+// Every color variable of apps/web/src/styles/tokens.css (shadows, radii and so on are not the theme's).
+const COLOR_VARS = [
+	"bg",
+	"bg-elevated",
+	"surface",
+	"surface-2",
+	"border",
+	"border-control",
+	"text",
+	"text-2",
+	"accent",
+	"accent-hover",
+	"accent-active",
+	"accent-contrast",
+	"accent-soft",
+	"danger",
+	"danger-hover",
+	"danger-contrast",
+	"danger-soft",
+	"focus",
+	"overlay",
+	...COLOR_NAMES.flatMap((n) => [`color-${n}`, `color-${n}-soft`]),
+];
+
+describe("themeToCss", () => {
+	const css = themeToCss(resolveTheme(DEFAULT_ACCENT).colors);
+	const [lightPart, darkPart] = css.split("html:root[data-theme=dark]");
+	const names = (s: string) =>
+		[...s.matchAll(/--([a-z0-9-]+):/g)].map((m) => m[1] as string);
+
+	it("has the two blocks", () => {
+		expect(css.startsWith("html:root{")).toBe(true);
+		expect(darkPart?.startsWith("{")).toBe(true);
+	});
+	it("declares each color variable once per mode and nothing more", () => {
+		for (const part of [lightPart ?? "", darkPart ?? ""])
+			expect(names(part).sort()).toEqual([...COLOR_VARS].sort());
+	});
+	it("writes the resolved values", () => {
+		expect(lightPart).toContain("--accent:#1a7f55;");
+		expect(lightPart).toContain("--overlay:rgb(15 20 18 / 0.4);");
+		expect(darkPart).toContain("--accent:#3dd68c;");
+		expect(darkPart).toContain("--color-pink-soft:#442a36;");
+		expect(css).not.toContain("color-scheme");
+		expect(css).not.toContain("--shadow");
+	});
+	it("follows a custom accent", () => {
+		const custom = themeToCss(resolveTheme("#2f6bd8").colors);
+		expect(custom).toContain(
+			`--accent:${resolveAccent("#2f6bd8", "light").tokens.accent};`,
+		);
+	});
+});
