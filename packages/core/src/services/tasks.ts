@@ -382,6 +382,22 @@ export async function assertValidEpic(
 		throw invalid(EPIC_MISSING_MESSAGE);
 }
 
+/** Whether `epicId` names a live epic: a task of type `epic` that is not in the trash. */
+export async function isLiveEpic(db: DbOrTx, epicId: string): Promise<boolean> {
+	const [epic] = await db
+		.select({ id: tasks.id })
+		.from(tasks)
+		.where(
+			and(
+				eq(tasks.id, epicId),
+				eq(tasks.type, "epic"),
+				isNull(tasks.deletedAt),
+			),
+		)
+		.limit(1);
+	return epic !== undefined;
+}
+
 /** Whether a stored event came from the same token, client and agent session as `actor`. */
 function sameOrigin(
 	prev: Pick<
@@ -587,8 +603,23 @@ async function applyUpdate(
 		});
 	}
 	{
-		const epicId = data.epicId !== undefined ? data.epicId : task.epicId;
-		const epicChanged = epicId !== task.epicId;
+		// A link to an epic in the trash shows as "no epic"; becoming an epic drops
+		// it without an event (nothing visible changes), so restoring the old epic
+		// can never hang an epic under an epic.
+		if (
+			changes.type === "epic" &&
+			data.epicId === undefined &&
+			task.epicId !== null &&
+			!(await isLiveEpic(tx, task.epicId))
+		)
+			changes.epicId = null;
+		const epicId =
+			data.epicId !== undefined
+				? data.epicId
+				: changes.epicId === null
+					? null
+					: task.epicId;
+		const epicChanged = data.epicId !== undefined && epicId !== task.epicId;
 		if (epicChanged || (changes.type === "epic" && epicId !== null))
 			await assertValidEpic(
 				tx,

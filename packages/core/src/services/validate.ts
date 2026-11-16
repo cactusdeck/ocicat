@@ -5,11 +5,27 @@ interface Schema<T> {
 		| { success: true; data: T }
 		| {
 				success: false;
-				error: { issues: { path: PropertyKey[]; message: string }[] };
+				error: { issues: Issue[] };
 		  };
 }
 
-/** Parses service input; a failure becomes a `validation` PulsoError naming the field. */
+interface Issue {
+	path: PropertyKey[];
+	message: string;
+	/** The allowed values of an enum or literal (zod `invalid_value`). */
+	values?: readonly unknown[];
+	/** A refinement over a closed list puts the list in `params.valid`. */
+	params?: { valid?: readonly unknown[] };
+}
+
+/** The closed list an issue was checked against, if any. */
+const validOf = (i: Issue): readonly unknown[] | undefined =>
+	i.params?.valid ?? i.values;
+
+/**
+ * Parses service input; a failure becomes a `validation` PulsoError naming the
+ * field, with `details.valid` when the value had to come from a closed list.
+ */
 export function parseInput<T>(schema: Schema<T>, input: unknown): T {
 	const result = schema.safeParse(input);
 	if (result.success) return result.data;
@@ -19,9 +35,11 @@ export function parseInput<T>(schema: Schema<T>, input: unknown): T {
 		message: i.message,
 	}));
 	const first = issues[0];
+	const firstIssue = result.error.issues[0];
+	const valid = firstIssue ? validOf(firstIssue) : undefined;
 	throw new PulsoError(
 		"validation",
 		`Valor no válido${first?.field ? ` en «${first.field}»` : ""}: ${first?.message ?? ""}`.trim(),
-		{ field: first?.field, issues },
+		{ field: first?.field, issues, ...(valid ? { valid: [...valid] } : {}) },
 	);
 }

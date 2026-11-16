@@ -58,6 +58,7 @@ export const FilterCondition = z
 					code: "custom",
 					path: ["values", i],
 					message: `Not a valid ${c.field}; valid values: ${closed.join(", ")}`,
+					params: { valid: closed },
 				});
 			}
 		});

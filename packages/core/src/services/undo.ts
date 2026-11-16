@@ -64,7 +64,12 @@ import {
 import { UNDO_MARK, undoableSessionEvents } from "./sessionUndoScope";
 import { completedAtFor } from "./statuses";
 import { loadTaskFor, type TaskRow } from "./taskReads";
-import { assertValidEpic, assertValidParent, softDeleteLoaded } from "./tasks";
+import {
+	assertValidEpic,
+	assertValidParent,
+	isLiveEpic,
+	softDeleteLoaded,
+} from "./tasks";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
 
@@ -218,9 +223,14 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 			throw e;
 		}
 	}
+	// Back to epic drops a link to an epic in the trash (it shows as no epic).
+	let dropDeadEpic = false;
 	if (column === "type" && typeof from === "string") {
 		// Back to epic needs no epic of its own; away from epic needs no linked tasks.
-		if (from === "epic" && task.epicId !== null) return no("not_undoable");
+		if (from === "epic" && task.epicId !== null) {
+			if (await isLiveEpic(tx, task.epicId)) return no("not_undoable");
+			dropDeadEpic = true;
+		}
 		if (task.type === "epic") {
 			const [linked] = await tx
 				.select({ n: count() })
@@ -245,6 +255,7 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 	};
 	if (column === "title" && typeof from === "string")
 		changes.searchText = normalizeSearch(from);
+	if (dropDeadEpic) changes.epicId = null;
 	await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
 	env.emit.add(task.id, kind as EventInput["kind"], {
 		from: current,

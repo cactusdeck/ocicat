@@ -319,6 +319,8 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				if (problem) return fail("epicId", problem);
 				next.epicId = b.epicId as string | null;
 			} else if (next.type === "epic" && next.epicId !== null) {
+				// A link to an epic in the trash is dropped quietly, as on the server.
+				if (!liveEpicOf(db, next)) next.epicId = null;
 				const problem = epicProblem(
 					db,
 					{ id: task.id, projectId: task.projectId, type: next.type },

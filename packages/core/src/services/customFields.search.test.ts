@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { projects } from "../db/schema";
 import { seedMembership, seedProject, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { createCustomField, deleteCustomField } from "./customFields";
@@ -181,6 +183,30 @@ describe("cf: filters", () => {
 		expect(r.ignoredConditions).toEqual([f]);
 		const clean = await s.find({ conditions: [] });
 		expect(clean.ignoredConditions).toBeUndefined();
+	});
+
+	it("ignores a field of an archived project in the workspace search, like a deleted one", async () => {
+		const s = await setup();
+		const other = await seedProject(s.ctx, {
+			workspaceId: s.ws.id,
+			key: "OTR",
+		});
+		const archived = await createCustomField(s.ctx, s.admin, other.project.id, {
+			name: "Fase vieja",
+			kind: "select",
+			options: [{ name: "Z" }],
+		});
+		await s.ctx.db
+			.update(projects)
+			.set({ archivedAt: 1 })
+			.where(eq(projects.id, other.project.id));
+		const f = `cf:${archived.id}`;
+		const r = await s.find(
+			{ conditions: [{ field: f, op: "is", values: ["none"] }] },
+			null,
+		);
+		expect(s.titles(r)).toEqual(["A1", "B1", "N1"]);
+		expect(r.ignoredConditions).toEqual([f]);
 	});
 
 	it("parses cf: in the schema and rejects a bare prefix", async () => {

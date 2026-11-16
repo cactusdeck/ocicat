@@ -262,7 +262,11 @@ function conditionSql(
 			const parts: SQL[] = [];
 			if (ids.length > 0)
 				parts.push(
-					and(isNotNull(tasks.epicId), inArray(tasks.epicId, ids)) as SQL,
+					and(
+						isNotNull(tasks.epicId),
+						inArray(tasks.epicId, ids),
+						inArray(tasks.epicId, liveEpicIds(db)),
+					) as SQL,
 				);
 			if (values.includes("none"))
 				parts.push(
@@ -350,7 +354,10 @@ async function customFieldSql(
 		// A field of a project the viewer cannot read answers exactly like an id
 		// that does not exist (permission before existence).
 		const [owner] = await db
-			.select({ workspaceId: projects.workspaceId })
+			.select({
+				workspaceId: projects.workspaceId,
+				archivedAt: projects.archivedAt,
+			})
 			.from(projects)
 			.where(eq(projects.id, field.projectId))
 			.limit(1);
@@ -368,6 +375,9 @@ async function customFieldSql(
 				db,
 			));
 		if (!readable) return null;
+		// An archived project leaves the workspace search, and its fields with
+		// it: a saved view filtering by one keeps working, without that part.
+		if (owner.archivedAt !== null) return null;
 		throw new PulsoError(
 			"validation",
 			"Ese campo no pertenece a este proyecto",

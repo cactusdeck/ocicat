@@ -386,6 +386,7 @@ describe("searchTasks: type and epic", () => {
 		);
 		expect(bad?.code).toBe("validation");
 		expect(bad?.message).toContain("task, story, bug, epic");
+		expect(bad?.details?.valid).toEqual(["task", "story", "bug", "epic"]);
 	});
 
 	it("epic: by id, none, and is_not", async () => {
@@ -421,6 +422,17 @@ describe("searchTasks: type and epic", () => {
 			await w.search(ana, { conditions: [cond("epic", ["none"])] }),
 		);
 		expect(none).toContain("in epic");
+		// ...and its id finds nothing, as everywhere the epic shows as gone.
+		expect(
+			titles(await w.search(ana, { conditions: [cond("epic", [epic.id])] })),
+		).toEqual([]);
+		expect(
+			titles(
+				await w.search(ana, {
+					conditions: [cond("epic", [epic.id], "is_not")],
+				}),
+			),
+		).toContain("in epic");
 	});
 
 	it("groups and restricts by type", async () => {

@@ -59,6 +59,20 @@ describe("task type", () => {
 		expect(page.items.find((t) => t.id === bug.id)?.type).toBe("bug");
 	});
 
+	it("rejects a type outside the list with the valid ones in details.valid", async () => {
+		const s = await setup();
+		const err = await rejection(
+			createTask(s.ctx, s.actor, {
+				projectId: s.project.id,
+				title: "T",
+				type: "saga" as "task",
+			}),
+		);
+		expect(err?.code).toBe("validation");
+		expect(err?.details?.field).toBe("type");
+		expect(err?.details?.valid).toEqual(["task", "story", "bug", "epic"]);
+	});
+
 	it("changes with a history event {from,to}", async () => {
 		const s = await setup();
 		const t = await createTask(s.ctx, s.actor, {
@@ -237,6 +251,23 @@ describe("epics", () => {
 		);
 		expect(err?.code).toBe("validation");
 		expect(err?.details?.field).toBe("epicId");
+	});
+
+	it("turns a task whose epic is in the trash into an epic, dropping the dead link quietly", async () => {
+		const s = await setup();
+		const t = await createTask(s.ctx, s.actor, {
+			projectId: s.project.id,
+			title: "T",
+			epicId: s.epic.id,
+		});
+		await deleteTask(s.ctx, s.actor, s.epic.id);
+		const out = await updateTask(s.ctx, s.actor, t.id, { type: "epic" });
+		expect([out.type, out.epicId]).toEqual(["epic", null]);
+		// The person saw "sin épica": no epic event for a link they never saw.
+		expect(await history(s, t.id, "epic")).toEqual([]);
+		// Restoring the old epic does not hang an epic under an epic.
+		await restoreTask(s.ctx, s.actor, s.epic.id);
+		expect((await getTaskById(s.ctx, s.actor, t.id)).epicId).toBeNull();
 	});
 
 	it("hides a trashed epic from its tasks and brings it back on restore", async () => {

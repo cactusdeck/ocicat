@@ -271,7 +271,8 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				break;
 			case "epic":
 				match =
-					c.values.some((v) => v !== "none" && task.epicId === v) ||
+					(c.values.some((v) => v !== "none" && task.epicId === v) &&
+						liveEpicOf(db, task) !== undefined) ||
 					(has("none") && !liveEpicOf(db, task));
 				break;
 			case "assignee":

@@ -442,6 +442,23 @@ describe("undoEvent: epic", () => {
 		expect((await w.row(w.t.id)).epicId).toBe(epic.id);
 	});
 
+	it("turns a task back into an epic when its old epic is in the trash", async () => {
+		const w = await world();
+		const epic = await createTask(w.ctx, as(w.ana.id), {
+			projectId: w.project.id,
+			title: "Épica",
+			type: "epic",
+		});
+		await updateTask(w.ctx, w.agent, w.t.id, { type: "epic" });
+		await updateTask(w.ctx, w.agent, w.t.id, { type: "task" });
+		const ev = await w.eventOf(w.t.id, "type", 1);
+		await updateTask(w.ctx, as(w.ana.id), w.t.id, { epicId: epic.id });
+		await deleteTask(w.ctx, as(w.ana.id), epic.id);
+		expect(await undoEvent(w.ctx, w.agent, ev.id)).toEqual({ undone: true });
+		const row = await w.row(w.t.id);
+		expect([row.type, row.epicId]).toEqual(["epic", null]);
+	});
+
 	it("will not turn an epic back into a task while it has tasks", async () => {
 		const w = await world();
 		await updateTask(w.ctx, w.agent, w.t.id, { type: "epic" });
