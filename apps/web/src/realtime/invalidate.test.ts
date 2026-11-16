@@ -177,6 +177,7 @@ describe("invalidateFor: what each event marks stale", () => {
 				"searchWs",
 				"countsWs",
 				"fieldsP1",
+				"templatesP1",
 				...TASK_DETAILS,
 			].sort(),
 		);
@@ -196,6 +197,7 @@ describe("invalidateFor: what each event marks stale", () => {
 				"countsWs",
 				"accessP1",
 				"peopleP1",
+				"templatesP1",
 				"inbox",
 				"inboxCount",
 				...TASK_DETAILS,
@@ -205,7 +207,13 @@ describe("invalidateFor: what each event marks stale", () => {
 
 	it("labels: the labels, every search and count, every task detail (a large delete is one event)", () => {
 		expect(stale({ type: "labels", projectId: null, ...base })).toEqual(
-			["labels", ...ALL_SEARCH, ...TASK_DETAILS].sort(),
+			[
+				"labels",
+				"templatesP1",
+				"templatesP2",
+				...ALL_SEARCH,
+				...TASK_DETAILS,
+			].sort(),
 		);
 	});
 	it("views: the saved views", () => {
@@ -222,6 +230,8 @@ describe("invalidateFor: what each event marks stale", () => {
 				"me",
 				"peopleP1",
 				"peopleP2",
+				"templatesP1",
+				"templatesP2",
 				"projectList",
 				"projectDetail",
 				"inbox",

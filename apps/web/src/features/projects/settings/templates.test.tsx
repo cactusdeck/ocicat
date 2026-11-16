@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+	makeField,
 	makeLabel,
 	makeMember,
 	makeTemplate,
@@ -212,5 +213,50 @@ describe("project settings: Plantillas", () => {
 		expect(screen.queryByRole("button", { name: /^Borrar / })).toBeNull();
 		expect(calls(db, "POST", "")).toHaveLength(0);
 		void user;
+	});
+});
+
+describe("template form while the field list is not known", () => {
+	const open = async (db: Record<string, unknown>) => {
+		const result = await renderApp(URL, { db });
+		await result.user.click(
+			await screen.findByRole("button", { name: "Editar Informe de error" }),
+		);
+		const dialog = await screen.findByRole("dialog", {
+			name: "Editar plantilla",
+		});
+		return { ...result, dialog };
+	};
+	const save = async (
+		user: Awaited<ReturnType<typeof renderApp>>["user"],
+		dialog: HTMLElement,
+		db: { calls: { method: string; path: string; body: unknown }[] },
+	) => {
+		await user.click(
+			within(dialog).getByRole("button", { name: "Guardar plantilla" }),
+		);
+		await waitFor(() =>
+			expect(calls(db, "PATCH", "/templates/tp1")).toHaveLength(1),
+		);
+		const sent = calls(db, "PATCH", "/templates/tp1")[0]?.body as
+			| { body: { fields: unknown } }
+			| undefined;
+		return sent?.body.fields;
+	};
+	const withValue = makeTemplate({ body: { fields: { f1: "o1" } } as never });
+
+	it("keeps the template's field values when the field list failed to load", async () => {
+		const { user, db, dialog } = await open({
+			customFields: [makeField()],
+			templates: [withValue],
+			failures: {
+				"GET /projects/p1/fields": {
+					status: 500,
+					code: "internal",
+					message: "Falló",
+				},
+			},
+		});
+		expect(await save(user, dialog, db)).toEqual({ f1: "o1" });
 	});
 });

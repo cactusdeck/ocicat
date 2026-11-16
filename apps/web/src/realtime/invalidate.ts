@@ -45,6 +45,7 @@ export const inboxKeys = {
  * | project fields                | the above, plus the project's field list (a task's open text is local   |
  * |                               | state: a refresh never overwrites what is being typed)                  |
  * | project templates             | the project's template list and nothing else                            |
+ * | (also) fields / access, labels, members | the template lists (of the project / of every project): they drop dead references |
  * | project archived / unarchived | project lists and details, searches of the project                      |
  * | project access                | the above, plus who can see it (access, people), the inbox and its      |
  * |                               | number                                                                  |
@@ -102,8 +103,13 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			void invalidateTaskSearch(qc, event.projectId);
 			if (event.op === "archived" || event.op === "unarchived") return;
 			void invalidateTaskDetails(qc);
-			if (event.op === "fields") stale(fieldKeys.project(event.projectId));
+			if (event.op === "fields") {
+				stale(fieldKeys.project(event.projectId));
+				// A deleted field or option is a reference the template list must drop (and say so).
+				stale(templateKeys.project(event.projectId));
+			}
 			if (event.op === "access") {
+				stale(templateKeys.project(event.projectId));
 				stale(projectKeys.access(event.projectId));
 				stale(projectKeys.people(event.projectId));
 				// What the person can read changed: so did what the inbox shows and counts.
@@ -114,6 +120,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		}
 		case "labels":
 			stale(labelKeys.all(event.workspaceId));
+			staleTemplates(qc);
 			void invalidateTaskSearch(qc);
 			void invalidateTaskDetails(qc);
 			return;
@@ -130,6 +137,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(projectKeys.all(ws));
 			stale(inboxKeys.all(ws));
 			stale(inboxKeys.unread(ws));
+			// A person who lost access is a reference every template list must drop.
+			staleTemplates(qc);
 			void qc.invalidateQueries({
 				queryKey: ["projects"],
 				predicate: (q) => q.queryKey[2] === "people",
@@ -154,6 +163,14 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "presence":
 			return;
 	}
+}
+
+/** Every cached template list: a group event does not say which projects it touches. */
+function staleTemplates(qc: QueryClient) {
+	void qc.invalidateQueries({
+		queryKey: ["projects"],
+		predicate: (q) => q.queryKey[2] === "templates",
+	});
 }
 
 /** Events of the same thing in a short time are one refresh: the first starts the wait, the rest ride on it. */

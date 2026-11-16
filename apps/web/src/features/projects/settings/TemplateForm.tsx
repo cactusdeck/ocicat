@@ -60,7 +60,8 @@ export function TemplateForm({
 	const update = useUpdateTemplate(project.id);
 	const people = useProjectPeople(project.id);
 	const labels = useLabels(workspace?.id);
-	const customFields = useCustomFields(project.id).data ?? [];
+	const fieldsQuery = useCustomFields(project.id);
+	const customFields = fieldsQuery.data ?? [];
 	const form = useFormErrors(FIELDS);
 	const start = template?.body;
 	const [name, setName] = useState(template?.name ?? "");
@@ -128,9 +129,13 @@ export function TemplateForm({
 			labelIds,
 			assigneeIds,
 			estimate: estimateValue,
+			// Until the field list is known nothing can be told dead: the values are kept as they are.
 			fields: Object.fromEntries(
 				Object.entries(fieldValues).filter(
-					([id, v]) => v !== null && customFields.some((f) => f.id === id),
+					([id, v]) =>
+						v !== null &&
+						(fieldsQuery.data === undefined ||
+							fieldsQuery.data.some((f) => f.id === id)),
 				),
 			) as TemplateBody["fields"],
 			subtasks,
