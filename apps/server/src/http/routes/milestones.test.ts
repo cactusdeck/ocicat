@@ -107,6 +107,58 @@ describe("milestone routes", () => {
 		expect((await ana.get(`/milestones/${made.body.id}`)).status).toBe(200);
 	});
 
+	it("a stranger and a token of another workspace cannot tell a real slug from an invented one", async () => {
+		const { ana, admin, ws, t } = await bootWork();
+		const real = `/workspaces/${ws.slug}/milestones`;
+		const fake = "/workspaces/no-such-slug/milestones";
+		const made = await ana.post<MilestoneDTO>(real, { name: "Beta" });
+		const other = await ana.post<{ id: string }>("/workspaces", {
+			name: "Otro espacio",
+		});
+		const stranger = await t.addMember({
+			workspace: other.body.id,
+			inviterId: admin.userId,
+			email: "sam@example.com",
+		});
+		const foreign = (
+			await ana.post<CreatedTokenDTO>(`/workspaces/${other.body.id}/tokens`, {
+				name: "otro",
+				scope: "write",
+				projectIds: null,
+				expiresInDays: null,
+			})
+		).body.token;
+		const anon = t.client({ origin: null });
+		const callers = [
+			(m: string, p: string, b?: object) =>
+				stranger.client.request<ErrorBody>(m, p, b),
+			(m: string, p: string, b?: object) =>
+				anon.request<ErrorBody>(m, p, b, bearer(foreign)),
+		];
+		for (const call of callers) {
+			const seen: { status: number; code: string; message: string }[] = [];
+			for (const [method, path, body] of [
+				["GET", real],
+				["GET", fake],
+				["POST", real, { name: "X" }],
+				["POST", fake, { name: "X" }],
+				["GET", `/milestones/${made.body.id}`],
+				["GET", "/milestones/no-existe"],
+			] as const) {
+				const res = await call(method, path, body);
+				seen.push({
+					status: res.status,
+					code: res.body.error.code,
+					message: res.body.error.message,
+				});
+			}
+			expect(seen[0]).toEqual(seen[1]);
+			expect(seen[2]).toEqual(seen[3]);
+			expect(seen[0]).toMatchObject({ status: 404, code: "not_found" });
+			expect(seen[4]).toEqual(seen[5]);
+		}
+	});
+
 	it("read tokens read and get 403 on writes; write tokens write", async () => {
 		const { ana, ws, t } = await bootWork();
 		const base = `/workspaces/${ws.slug}/milestones`;

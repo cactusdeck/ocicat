@@ -19,6 +19,7 @@ import {
 	can,
 	projectNotFound,
 } from "../policy";
+import { canSeeMilestones } from "./milestoneAccess";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import { announce, groupEvent } from "./realtime";
 import { requireUser } from "./users";
@@ -55,11 +56,34 @@ function readConfig(row: ViewRow): { config: ViewConfig; broken: boolean } {
 	return { config: defaultConfig(row.projectId), broken: true };
 }
 
+/** Whoever does not see milestones (guests) gets shared views without their filters and grouping. */
+function withoutMilestones(
+	read: { config: ViewConfig; broken: boolean },
+	showMilestone: boolean,
+): { config: ViewConfig; broken: boolean } {
+	if (showMilestone) return read;
+	const { config } = read;
+	return {
+		...read,
+		config: {
+			...config,
+			filter: {
+				...config.filter,
+				conditions: config.filter.conditions.filter(
+					(c) => c.field !== "milestone",
+				),
+			},
+			groupBy: config.groupBy === "milestone" ? "none" : config.groupBy,
+		},
+	};
+}
+
 function toViewDTO(
 	row: ViewRow,
 	actor: Actor,
 	canManage: boolean,
 	project: ProjectRow | null,
+	showMilestone: boolean,
 ): ViewDTO {
 	const mine = row.ownerId !== null && row.ownerId === userIdOf(actor);
 	return {
@@ -69,7 +93,7 @@ function toViewDTO(
 		ownerId: row.ownerId,
 		name: row.name,
 		shared: row.shared,
-		...readConfig(row),
+		...withoutMilestones(readConfig(row), showMilestone),
 		mine,
 		// An archived project's views are frozen: editing them is a conflict.
 		canEdit: project?.archivedAt == null && (mine || (row.shared && canManage)),
@@ -240,6 +264,7 @@ export async function listViews(
 			),
 		);
 	const manage = await canManageShared(ctx, actor, ctx.db, ws.id, project);
+	const showMilestone = await canSeeMilestones(ctx, actor, ws.id);
 	return rows
 		.sort(
 			(a, b) =>
@@ -247,7 +272,7 @@ export async function listViews(
 				a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
 				a.id.localeCompare(b.id),
 		)
-		.map((r) => toViewDTO(r, actor, manage, project));
+		.map((r) => toViewDTO(r, actor, manage, project, showMilestone));
 }
 
 /**
@@ -299,7 +324,13 @@ export async function createView(
 		};
 		await tx.insert(views).values(row);
 		announceView(tx, ctx, actor, row, row.shared, row.shared);
-		return toViewDTO(row, actor, true, project);
+		return toViewDTO(
+			row,
+			actor,
+			true,
+			project,
+			await canSeeMilestones(ctx, actor, ws.id, tx),
+		);
 	});
 }
 
@@ -352,7 +383,13 @@ export async function updateView(
 			})
 			.where(eq(views.id, id));
 		announceView(tx, ctx, actor, row, row.shared, next.shared);
-		return toViewDTO(next, actor, manage, project);
+		return toViewDTO(
+			next,
+			actor,
+			manage,
+			project,
+			await canSeeMilestones(ctx, actor, row.workspaceId, tx),
+		);
 	});
 }
 

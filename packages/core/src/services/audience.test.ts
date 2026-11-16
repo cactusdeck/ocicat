@@ -463,7 +463,7 @@ describe("Audience cache: number of queries", () => {
 		const b = await fill(big);
 		expect(a).toEqual(b);
 		expect(a[0]).toBeGreaterThan(0);
-		expect(a[0]).toBe(9);
+		expect(a[0]).toBe(8);
 		expect(a[1]).toBe(0);
 		expect(a[2]).toBe(0);
 	});

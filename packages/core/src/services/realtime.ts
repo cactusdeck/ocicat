@@ -14,7 +14,7 @@ import {
 } from "../db/schema";
 import { queueLiveEvent } from "../db/tx";
 import type { Tx } from "../db/types";
-import { can } from "../policy";
+import { can, createAccessMemo } from "../policy";
 import { sessionValid } from "./auth";
 import { type ProjectRow, readableProjectIds } from "./projects";
 import type { TaskRow } from "./taskReads";
@@ -297,6 +297,8 @@ interface AudienceEntry {
 	tokenId: string | null;
 	loadedAt: number;
 	workspaceRead: boolean;
+	/** Whether the person sees milestones (members and admins; never guests). */
+	milestoneRead: boolean;
 	readable: Set<string>;
 }
 
@@ -351,10 +353,20 @@ export function createAudience(
 				via: token ? "api" : "web",
 				...(token ? { token } : {}),
 			};
-			const workspaceRead = await can(ctx, actor, "workspace.read", {
-				type: "workspace",
-				workspaceId,
-			});
+			// One memo: both answers share the user and role reads.
+			const memo = createAccessMemo(ctx, actor, workspaceId);
+			const resource = { type: "workspace" as const, workspaceId };
+			const workspaceRead = await can(
+				ctx,
+				actor,
+				"workspace.read",
+				resource,
+				ctx.db,
+				memo,
+			);
+			const milestoneRead =
+				workspaceRead &&
+				(await can(ctx, actor, "milestone.read", resource, ctx.db, memo));
 			const readable = workspaceRead
 				? new Set(await readableProjectIds(ctx, actor, workspaceId))
 				: new Set<string>();
@@ -366,6 +378,7 @@ export function createAudience(
 				tokenId: token?.id ?? null,
 				loadedAt: ctx.now(),
 				workspaceRead,
+				milestoneRead,
 				readable,
 			};
 			entries.set(key, entry);
@@ -450,6 +463,8 @@ export function createAudience(
 					return event.projectId
 						? entry.readable.has(event.projectId)
 						: entry.workspaceRead;
+				case "milestones":
+					return entry.milestoneRead;
 				default:
 					return entry.workspaceRead;
 			}

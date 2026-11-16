@@ -14,6 +14,7 @@ import { isUniqueViolation } from "../db/errors";
 import { milestones, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
+import { assertCan } from "../policy";
 import {
 	assertMilestoneAccess,
 	loadMilestoneFor,
@@ -118,6 +119,10 @@ export async function listMilestones(
 	opts: { include?: "open" | "all" } = {},
 ): Promise<MilestoneDTO[]> {
 	const ws = await resolveWorkspace(ctx.db, wsRef);
+	await assertCan(ctx, actor, "workspace.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
 	await assertMilestoneAccess(ctx, actor, ws.id, "milestone.read");
 	const rows = await ctx.db
 		.select()
@@ -164,6 +169,13 @@ export async function createMilestone(
 	const data = parseInput(CreateMilestoneInputSchema, input);
 	return runTx(ctx, async (tx) => {
 		const ws = await resolveWorkspace(tx, wsRef);
+		await assertCan(
+			ctx,
+			actor,
+			"workspace.read",
+			{ type: "workspace", workspaceId: ws.id },
+			tx,
+		);
 		await assertMilestoneAccess(ctx, actor, ws.id, "milestone.manage", tx);
 		const nameKey = normalizeSearch(data.name);
 		await assertNameFree(tx, ws.id, nameKey);
