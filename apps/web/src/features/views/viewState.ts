@@ -12,8 +12,9 @@ import {
 	type TaskSort,
 	type ViewConfig,
 } from "@cactusdeck/pulso-shared";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useContext, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { ShellContext } from "../shell/ShellContext";
 
 /**
  * The state of a task view lives in the address:
@@ -160,6 +161,23 @@ export function writeView(
 	return out;
 }
 
+/**
+ * A guest does not see milestones: whatever an address, a shared link or a saved view says about
+ * them is left out (no condition, no grouping), silently. The server refuses them anyway.
+ */
+export function withoutMilestones(config: ViewConfig): ViewConfig {
+	return {
+		...config,
+		filter: {
+			...config.filter,
+			conditions: config.filter.conditions.filter(
+				(c) => c.field !== "milestone",
+			),
+		},
+		groupBy: config.groupBy === "milestone" ? "none" : config.groupBy,
+	};
+}
+
 export interface ViewState {
 	config: ViewConfig;
 	/**
@@ -204,7 +222,16 @@ export function useViewState(
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
 	const { layoutPath } = options;
-	const config = useMemo(() => parseView(params, defaults), [params, defaults]);
+	// Read without throwing: a view state can live outside the shell (then nobody is a guest).
+	const isGuest = useContext(ShellContext)?.isGuest === true;
+	const read = useCallback(
+		(query: URLSearchParams) => {
+			const parsed = parseView(query, defaults);
+			return isGuest ? withoutMilestones(parsed) : parsed;
+		},
+		[defaults, isGuest],
+	);
+	const config = useMemo(() => read(params), [params, read]);
 	// What the address will be once the router commits: calls in one tick chain on it.
 	const latest = useRef(params);
 	latest.current = params;
@@ -213,13 +240,13 @@ export function useViewState(
 			change: (current: ViewConfig) => ViewConfig,
 			replaceWhen?: (current: ViewConfig, next: ViewConfig) => boolean,
 		) => {
-			const current = parseView(latest.current, defaults);
+			const current = read(latest.current);
 			const next = change(current);
 			const query = writeView(next, defaults, latest.current);
 			latest.current = query;
 			setParams(query, { replace: replaceWhen?.(current, next) ?? false });
 		},
-		[setParams, defaults],
+		[setParams, defaults, read],
 	);
 	const setFilter = useCallback(
 		(filter: TaskFilter | ((current: TaskFilter) => TaskFilter)) =>
@@ -266,7 +293,11 @@ export function useViewState(
 		) => {
 			const keep = new URLSearchParams();
 			if (id) keep.set("view", id);
-			const query = writeView(target, defaults, keep);
+			const query = writeView(
+				isGuest ? withoutMilestones(target) : target,
+				defaults,
+				keep,
+			);
 			latest.current = query;
 			const to =
 				layoutPath && target.layout !== defaults.layout
@@ -278,7 +309,7 @@ export function useViewState(
 				{ replace: opts.replace === true },
 			);
 		},
-		[defaults, layoutPath, navigate, pathname],
+		[defaults, isGuest, layoutPath, navigate, pathname],
 	);
 	const setViewId = useCallback(
 		(id: string | null) => {
