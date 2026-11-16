@@ -406,6 +406,43 @@ describe("a space's appearance", () => {
 		expect(db.workspaceThemes.w1).toBeUndefined();
 	});
 
+	it("a space with only a light logo shows it in dark mode too, never the installation's dark one", async () => {
+		const both = {
+			...spaceDb(),
+			theme: makeTheme({
+				accent: "#2f6bd8",
+				logo: { light: "/brand/inst-light", dark: "/brand/inst-dark" },
+			}),
+		};
+		const { user, db } = await renderApp("/w/acme/settings/appearance", {
+			db: both,
+		});
+		const box = await accentBox();
+		expect(pane("dark").querySelector("img")?.getAttribute("src")).toBe(
+			"/brand/own",
+		);
+		// The empty dark field says so, rather than claiming the installation's logo.
+		expect(screen.getByText("Sin imagen")).toBeInTheDocument();
+		expect(screen.queryByText("Usa la de la instalación")).toBeNull();
+		// The server publishes the pair the same way.
+		box.focus();
+		await user.keyboard("{Control>}a{/Control}#aa3355");
+		await user.click(screen.getByRole("button", { name: "Guardar" }));
+		await waitFor(() => expect(db.workspaceThemes.w1?.accent).toBe("#aa3355"));
+		expect(db.workspaceThemes.w1?.logo).toEqual({
+			light: "/brand/own",
+			dark: null,
+		});
+		// Without logos of its own the space shows the installation's pair again.
+		await user.click(
+			screen.getByRole("button", { name: "Quitar: Logo para el modo claro" }),
+		);
+		expect(pane("dark").querySelector("img")?.getAttribute("src")).toBe(
+			"/brand/inst-dark",
+		);
+		expect(screen.getAllByText("Usa la de la instalación")).toHaveLength(2);
+	});
+
 	it("saves its own accent and shows the space's colors to the rest of the app", async () => {
 		const { user, db } = await renderApp("/w/acme/settings/appearance", {
 			db: { ...adminDb(), workspaces: [makeWorkspace()] },

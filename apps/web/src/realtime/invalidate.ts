@@ -49,7 +49,7 @@ export const inboxKeys = {
  * |                               | the inbox and its number                                                |
  * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
  * | mcp                           | the person's recent MCP sessions ("Probar conexión")                    |
- * | theme                         | `pulso.json` and the workspace's theme; the page's `/theme.css` link    |
+ * | theme                         | `pulso.json`, `instance`, the workspace's theme; the `/theme.css` link  |
  * |                               | moves to `?v=<version>` so the stylesheet is fetched again              |
  * | presence                      | nothing (listeners of `useRealtimeEvents` handle it)                    |
  */
@@ -131,6 +131,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			// The installation's colors are a stylesheet: a new `?v=` makes the browser fetch it again.
 			setThemeLinkVersion(event.version);
 			stale(queryKeys.pulsoJson);
+			// The installation's name also comes with `GET /instance` (consent, sign-in).
+			stale(queryKeys.instance);
 			stale(queryKeys.workspaceTheme(event.workspaceId));
 			return;
 		case "presence":

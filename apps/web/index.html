@@ -7,7 +7,7 @@
 		<link rel="icon" href="/brand/favicon" />
 		<title>Pulso</title>
 		<script src="/theme-init.js"></script>
-		<!-- The installation's colors, from the server; after the app's CSS, which only holds the first paint. -->
+		<!-- The installation's colors, from the server. They win over tokens.css (the first paint) by specificity (html:root), not by order. -->
 		<link rel="stylesheet" href="/theme.css" vite-ignore />
 	</head>
 	<body>

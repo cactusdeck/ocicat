@@ -32,9 +32,13 @@ export const appearanceKeys = {
 
 const wsPath = (ws: string) => `/workspaces/${encodeURIComponent(ws)}`;
 
-/** The live `theme` event does the same for other tabs; the saving tab does not wait for it. */
-function refreshThemes(qc: QueryClient) {
+/**
+ * The live `theme` event does the same for other tabs; the saving tab does not wait for it. The
+ * installation's name also reaches the web through `GET /instance` (consent, sign-in).
+ */
+export function refreshThemes(qc: QueryClient) {
 	void qc.invalidateQueries({ queryKey: queryKeys.pulsoJson });
+	void qc.invalidateQueries({ queryKey: queryKeys.instance });
 	void qc.invalidateQueries({
 		predicate: (q) =>
 			q.queryKey[0] === "workspaces" && q.queryKey[2] === "theme",

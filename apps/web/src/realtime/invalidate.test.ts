@@ -51,6 +51,8 @@ const KEYS: Record<string, readonly unknown[]> = {
 	mcpConnections: ["workspaces", WS, "mcp-connections"],
 	agentSessions: ["workspaces", WS, "agent-sessions"],
 	instance: ["instance"],
+	pulsoJson: ["pulso-json"],
+	themeWs: ["workspaces", WS, "theme"],
 };
 
 function stale(event: LiveEvent): string[] {
@@ -197,6 +199,11 @@ describe("invalidateFor: what each event marks stale", () => {
 	});
 	it('mcp: the recent MCP sessions ("Probar conexión")', () => {
 		expect(stale({ type: "mcp", ...base })).toEqual(["mcpConnections"]);
+	});
+	it("theme: pulso.json, the space's theme and the instance (its name shows on consent and sign-in)", () => {
+		expect(
+			stale({ type: "theme", workspaceId: WS, version: 2, at: 1 }),
+		).toEqual(["instance", "pulsoJson", "themeWs"]);
 	});
 	it("presence: nothing (the screens that show it listen)", () => {
 		expect(

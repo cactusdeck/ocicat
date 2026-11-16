@@ -195,14 +195,16 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 
 	const previewName =
 		scope.kind === "instance" ? draft.name : scope.inherited.name;
-	const previewLogo = {
-		light: draft.logoLightId
-			? `/brand/${draft.logoLightId}`
-			: (inheritedLogo?.light ?? null),
-		dark: draft.logoDarkId
-			? `/brand/${draft.logoDarkId}`
-			: (inheritedLogo?.dark ?? null),
-	};
+	// Logos go as a pair, as the server builds them: a space with either logo of its own shows its
+	// own pair; with none, the installation's.
+	const ownLogo = draft.logoLightId !== null || draft.logoDarkId !== null;
+	const previewLogo =
+		ownLogo || !inheritedLogo
+			? {
+					light: draft.logoLightId ? `/brand/${draft.logoLightId}` : null,
+					dark: draft.logoDarkId ? `/brand/${draft.logoDarkId}` : null,
+				}
+			: inheritedLogo;
 
 	return (
 		<section>
@@ -263,7 +265,9 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 						? { workspaceId: scope.workspaceId }
 						: {})}
 					emptyText={t(
-						isInstance ? "appearance.logo.none" : "appearance.logo.inherited",
+						isInstance || ownLogo
+							? "appearance.logo.none"
+							: "appearance.logo.inherited",
 					)}
 					error={form.fieldErrors.logoLightId ?? form.fieldErrors.file}
 				/>
@@ -276,7 +280,9 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 						? { workspaceId: scope.workspaceId }
 						: {})}
 					emptyText={t(
-						isInstance ? "appearance.logo.none" : "appearance.logo.inherited",
+						isInstance || ownLogo
+							? "appearance.logo.none"
+							: "appearance.logo.inherited",
 					)}
 					error={form.fieldErrors.logoDarkId}
 				/>

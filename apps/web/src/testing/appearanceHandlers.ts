@@ -76,10 +76,11 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				...db.theme,
 				workspaceId: wsId,
 				accent: own.accent ?? db.theme.accent,
-				logo: {
-					light: pathOf(own.logoLightId) ?? db.theme.logo.light,
-					dark: pathOf(own.logoDarkId) ?? db.theme.logo.dark,
-				},
+				// Logos go as a pair, like `buildTheme` on the server.
+				logo:
+					own.logoLightId === null && own.logoDarkId === null
+						? db.theme.logo
+						: { light: pathOf(own.logoLightId), dark: pathOf(own.logoDarkId) },
 			});
 		}
 		return version;

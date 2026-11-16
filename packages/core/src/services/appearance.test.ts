@@ -114,6 +114,17 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 		expect(await getWeekStartsOn(ctx)).toBe(1);
 		expect(ctx.warnings).toHaveLength(2);
 	});
+
+	it("warns once per unreadable value, not on every read", async () => {
+		const ctx = await createTestCtx();
+		await ctx.db
+			.insert(instanceSettings)
+			.values({ key: "appearance", value: '{"once":' });
+		await getInstanceTheme(ctx);
+		await getInstanceTheme(ctx);
+		await getInstanceAppearance(ctx);
+		expect(ctx.warnings).toHaveLength(1);
+	});
 });
 
 describe("updateInstanceAppearance", () => {
@@ -391,6 +402,48 @@ describe("workspace appearance", () => {
 			accent: "#2f6bd8",
 			logo: { light: `/brand/${inst.id}` },
 		});
+	});
+
+	it("inherits the logos as a pair: a space with only a light logo never shows the installation's dark one", async () => {
+		const w = await world();
+		const light = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			PNG,
+		);
+		const dark = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			PNG,
+		);
+		await updateInstanceAppearance(w.ctx, w.admin, {
+			logoLightId: light.id,
+			logoDarkId: dark.id,
+		});
+		const own = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: w.wsA.id },
+			PNG,
+		);
+		const theme = await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			logoLightId: own.id,
+		});
+		expect(theme.logo).toEqual({ light: `/brand/${own.id}`, dark: null });
+		expect(
+			(await getWorkspaceTheme(w.ctx, as(w.dani.id), w.wsA.id)).logo,
+		).toEqual({ light: `/brand/${own.id}`, dark: null });
+		// An accent alone keeps the installation's pair.
+		expect(
+			(
+				await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+					accent: "#aa3355",
+					logoLightId: null,
+				})
+			).logo,
+		).toEqual({ light: `/brand/${light.id}`, dark: `/brand/${dark.id}` });
 	});
 
 	it("the installation, not a workspace, owns priorities and the week start", async () => {

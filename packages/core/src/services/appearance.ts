@@ -52,6 +52,10 @@ async function readSettings(db: DbOrTx) {
 	return new Map(rows.map((r) => [r.key, r.value]));
 }
 
+/** Unreadable stored values already reported, so a public read cannot flood the log. */
+const reported = new Set<string>();
+const REPORTED_MAX = 100;
+
 function parseStored<T>(
 	ctx: Pick<Ctx, "log">,
 	what: string,
@@ -66,7 +70,12 @@ function parseStored<T>(
 	} catch {
 		// falls through to the warning
 	}
-	ctx.log.warn(`[pulso] the stored ${what} is not valid; using the defaults`);
+	const key = `${what}\u0000${raw}`;
+	if (!reported.has(key)) {
+		if (reported.size >= REPORTED_MAX) reported.clear();
+		reported.add(key);
+		ctx.log.warn(`[pulso] the stored ${what} is not valid; using the defaults`);
+	}
 	return fallback;
 }
 
@@ -135,6 +144,10 @@ function buildTheme(
 ): ThemeDTO {
 	const accent = own?.accent ?? base.accent;
 	const { colors, adjusted } = resolveTheme(accent);
+	// The logos go as a pair: a space with either logo of its own shows its own pair (the client
+	// falls back to its light logo in dark mode), never the installation's other logo.
+	const logos =
+		own && (own.logoLightId !== null || own.logoDarkId !== null) ? own : base;
 	return {
 		version,
 		workspaceId,
@@ -143,8 +156,8 @@ function buildTheme(
 		colors,
 		adjusted,
 		logo: {
-			light: brandPath(own?.logoLightId ?? base.logoLightId),
-			dark: brandPath(own?.logoDarkId ?? base.logoDarkId),
+			light: brandPath(logos.logoLightId),
+			dark: brandPath(logos.logoDarkId),
 		},
 		favicon: brandPath(base.faviconId),
 		priorities: base.priorities,
