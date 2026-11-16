@@ -27,6 +27,7 @@ import {
 	inArray,
 	isNull,
 	lt,
+	ne,
 } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
@@ -44,7 +45,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import { can } from "../policy";
+import { assertCan, can } from "../policy";
 import { releaseClaims, releaseClaimsIfClosing, withClaims } from "./claims";
 import {
 	actorVia,
@@ -70,6 +71,7 @@ import { completedAtFor } from "./statuses";
 import { rankAfter, rankAtEnd } from "./taskRank";
 import {
 	loadTaskFor,
+	resolveTask,
 	resolveTaskAnyRef,
 	type TaskRow,
 	toTaskDetail,
@@ -78,6 +80,7 @@ import {
 import { templateSubtaskTitles } from "./templates";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
+import { resolveWorkspace } from "./workspaces";
 
 type StatusRow = typeof statuses.$inferSelect;
 
@@ -984,6 +987,71 @@ export async function updateTasks(
 	});
 }
 
+/** Where a move puts the task: `beforeTaskId` and `atStart` become the "after" form the rest of `moveTask` works with. */
+async function placeOf(
+	tx: Tx,
+	projectId: string,
+	task: TaskRow,
+	data: MoveTaskInput,
+): Promise<
+	"same" | { statusId?: string; afterTaskId?: string | null; atEnd?: true }
+> {
+	if (data.atStart) {
+		return {
+			...(data.statusId !== undefined ? { statusId: data.statusId } : {}),
+			afterTaskId: null,
+		};
+	}
+	if (data.beforeTaskId === undefined) {
+		return {
+			...(data.statusId !== undefined ? { statusId: data.statusId } : {}),
+			...(data.afterTaskId !== undefined
+				? { afterTaskId: data.afterTaskId }
+				: {}),
+			...(data.atEnd ? { atEnd: true as const } : {}),
+		};
+	}
+	if (data.beforeTaskId === task.id) return "same";
+	const [ref] = await tx
+		.select({ statusId: tasks.statusId, rank: tasks.rank })
+		.from(tasks)
+		.where(
+			and(
+				eq(tasks.id, data.beforeTaskId),
+				eq(tasks.projectId, projectId),
+				isNull(tasks.deletedAt),
+			),
+		)
+		.limit(1);
+	if (!ref)
+		throw new PulsoError(
+			"validation",
+			"La tarea de referencia no está en este proyecto",
+			{ field: "beforeTaskId" },
+		);
+	if (data.statusId !== undefined && data.statusId !== ref.statusId)
+		throw new PulsoError(
+			"validation",
+			"La tarea de referencia está en otra columna que el estado pedido",
+			{ field: "statusId" },
+		);
+	const [prev] = await tx
+		.select({ id: tasks.id })
+		.from(tasks)
+		.where(
+			and(
+				eq(tasks.projectId, projectId),
+				eq(tasks.statusId, ref.statusId),
+				isNull(tasks.deletedAt),
+				lt(tasks.rank, ref.rank),
+				ne(tasks.id, task.id),
+			),
+		)
+		.orderBy(desc(tasks.rank))
+		.limit(1);
+	return { statusId: ref.statusId, afterTaskId: prev?.id ?? null };
+}
+
 export async function moveTask(
 	ctx: Ctx,
 	actor: Actor,
@@ -1004,15 +1072,17 @@ export async function moveTask(
 			if (!one) throw new PulsoError("not_found", "No encontramos esa tarea");
 			return one;
 		};
-		const targetId = data.statusId ?? task.statusId;
+		const place = await placeOf(tx, project.id, task, data);
+		if (place === "same") return summary(task);
+		const targetId = place.statusId ?? task.statusId;
 		const list = await projectStatuses(tx, project.id);
 		const target = list.find((s) => s.id === targetId);
 		if (!target) throw invalidStatus(list);
-		if (data.afterTaskId === task.id) return summary(task);
+		if (place.afterTaskId === task.id) return summary(task);
 		// No position asked: only the status changes and the task keeps its place in the order.
-		const statusOnly = data.afterTaskId === undefined && !data.atEnd;
+		const statusOnly = place.afterTaskId === undefined && !place.atEnd;
 		if (statusOnly && target.id === task.statusId) return summary(task);
-		if (data.atEnd && target.id === task.statusId) {
+		if (place.atEnd && target.id === task.statusId) {
 			const [after] = await tx
 				.select({ id: tasks.id })
 				.from(tasks)
@@ -1026,7 +1096,7 @@ export async function moveTask(
 				)
 				.limit(1);
 			if (!after) return summary(task);
-		} else if (target.id === task.statusId && !data.atEnd) {
+		} else if (target.id === task.statusId && !place.atEnd) {
 			// Already there: the live task right before it in the column is the
 			// requested reference (or there is none and it goes to the top).
 			const [before] = await tx
@@ -1042,18 +1112,18 @@ export async function moveTask(
 				)
 				.orderBy(desc(tasks.rank))
 				.limit(1);
-			if ((before?.id ?? null) === (data.afterTaskId ?? null))
+			if ((before?.id ?? null) === (place.afterTaskId ?? null))
 				return summary(task);
 		}
 		const rank = statusOnly
 			? task.rank
-			: data.atEnd
+			: place.atEnd
 				? await rankAtEnd(tx, project.id)
 				: await rankAfter(
 						tx,
 						project.id,
 						target.id,
-						data.afterTaskId ?? null,
+						place.afterTaskId ?? null,
 						task.id,
 					);
 		const statusChanged = target.id !== task.statusId;
@@ -1148,6 +1218,40 @@ export async function deleteTask(
 		}
 		await softDeleteLoaded(ctx, actor, tx, task, project);
 	});
+}
+
+/**
+ * A deleted (or live) task of the workspace by id or `KEY-N`, for a caller that
+ * wants to restore it. Without the right to write in its project, it is as
+ * missing as a task that never existed.
+ */
+export async function findDeletedTask(
+	ctx: Ctx,
+	actor: Actor,
+	workspace: string,
+	ref: string,
+): Promise<TaskRow> {
+	const ws = await resolveWorkspace(ctx.db, workspace);
+	await assertCan(ctx, actor, "workspace.read", {
+		type: "workspace",
+		workspaceId: ws.id,
+	});
+	try {
+		const row = await resolveTask(ctx.db, ws.id, ref, { includeDeleted: true });
+		return (
+			await loadTaskFor(ctx, actor, row.id, "project.write", ctx.db, {
+				includeDeleted: true,
+			})
+		).task;
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found")
+			throw new PulsoError(
+				"validation",
+				`No encontramos la tarea «${ref.trim()}»`,
+				{ field: "issue", valid: [] },
+			);
+		throw e;
+	}
 }
 
 export async function restoreTask(

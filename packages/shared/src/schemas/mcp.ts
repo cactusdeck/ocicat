@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { TASK_TYPES } from "../filterFields";
+import { ColorName } from "../palette";
 import { PRIORITIES } from "../priorities";
 import { MCP_LIST_MAX } from "../tokenFormat";
+import { REACTIONS } from "./comment";
 import { RELATION_TYPES } from "./task";
 
 /*
@@ -357,6 +359,90 @@ export const UndoInput = z.strictObject({
 });
 export type UndoInput = z.infer<typeof UndoInput>;
 
+export const MoveIssueInput = z.strictObject({
+	issue: TaskRefInput,
+	status: StatusRef.optional().describe(
+		"Move to this status (column). Without a position the task keeps its place in the order.",
+	),
+	before: TaskRefInput.optional().describe(
+		'Put the task right before this one, e.g. "PUL-13"; its column decides the status.',
+	),
+	after: TaskRefInput.optional().describe(
+		'Put the task right after this one, e.g. "PUL-13", in its column.',
+	),
+	position: z
+		.enum(["top", "bottom"])
+		.optional()
+		.describe('"top" or "bottom" of the column (of status, if given).'),
+});
+export type MoveIssueInput = z.infer<typeof MoveIssueInput>;
+
+export const RestoreIssueInput = z.strictObject({
+	issue: TaskRefInput.describe('The deleted task, for example "PUL-12".'),
+});
+export type RestoreIssueInput = z.infer<typeof RestoreIssueInput>;
+
+const CommentId = z
+	.string()
+	.trim()
+	.min(1)
+	.max(64)
+	.describe('A comment id, as shown by get_issue detail "full".');
+
+export const EditCommentInput = z.strictObject({
+	comment: CommentId,
+	body: z
+		.string()
+		.trim()
+		.min(1)
+		.max(MCP_BODY_MAX)
+		.describe("New Markdown text (replaces the old one)."),
+});
+export type EditCommentInput = z.infer<typeof EditCommentInput>;
+
+export const DeleteCommentInput = z.strictObject({ comment: CommentId });
+export type DeleteCommentInput = z.infer<typeof DeleteCommentInput>;
+
+export const ReactInput = z.strictObject({
+	comment: CommentId,
+	emoji: z
+		.enum(REACTIONS)
+		.describe(`One of ${REACTIONS.map((r) => `"${r}"`).join(", ")}.`),
+	on: z
+		.boolean()
+		.optional()
+		.describe("true (default) adds your reaction, false removes it."),
+});
+export type ReactInput = z.infer<typeof ReactInput>;
+
+export const NewLabelInput = z.strictObject({
+	name: z
+		.string()
+		.trim()
+		.min(1)
+		.max(40)
+		.describe('Label name, e.g. "backend".'),
+	color: ColorName.optional().describe(
+		`Color name, one of ${ColorName.options.join(", ")} (default gray).`,
+	),
+});
+export type NewLabelInput = z.infer<typeof NewLabelInput>;
+
+export const EditLabelInput = z.strictObject({
+	label: LabelRef,
+	name: z
+		.string()
+		.trim()
+		.min(1)
+		.max(40)
+		.optional()
+		.describe("New name for the label."),
+	color: ColorName.optional().describe(
+		`New color, one of ${ColorName.options.join(", ")}.`,
+	),
+});
+export type EditLabelInput = z.infer<typeof EditLabelInput>;
+
 /** Tool name to input schema; the server registers each of these. */
 export const MCP_TOOL_INPUTS = {
 	search_issues: SearchIssuesInput,
@@ -373,6 +459,13 @@ export const MCP_TOOL_INPUTS = {
 	get_context: GetContextInput,
 	undo: UndoInput,
 	delete_issue: DeleteIssueInput,
+	move_issue: MoveIssueInput,
+	restore_issue: RestoreIssueInput,
+	update_comment: EditCommentInput,
+	delete_comment: DeleteCommentInput,
+	react: ReactInput,
+	create_label: NewLabelInput,
+	update_label: EditLabelInput,
 } as const;
 export type McpToolName = keyof typeof MCP_TOOL_INPUTS;
 

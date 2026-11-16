@@ -64,6 +64,7 @@ export async function resolveTask(
 	db: DbOrTx,
 	workspaceId: string,
 	ref: string,
+	opts: { includeDeleted?: boolean } = {},
 ): Promise<TaskRow> {
 	const [byId] = await db
 		.select({ task: tasks })
@@ -72,7 +73,8 @@ export async function resolveTask(
 		.where(and(eq(tasks.id, ref), eq(projects.workspaceId, workspaceId)))
 		.limit(1);
 	if (byId) {
-		if (byId.task.deletedAt !== null) throw taskNotFound();
+		if (byId.task.deletedAt !== null && !opts.includeDeleted)
+			throw taskNotFound();
 		return byId.task;
 	}
 	const parsed = parseTaskRef(ref.trim());
@@ -89,7 +91,8 @@ export async function resolveTask(
 				),
 			)
 			.limit(1);
-		if (byRef && byRef.task.deletedAt === null) return byRef.task;
+		if (byRef && (byRef.task.deletedAt === null || opts.includeDeleted))
+			return byRef.task;
 	}
 	throw taskNotFound();
 }

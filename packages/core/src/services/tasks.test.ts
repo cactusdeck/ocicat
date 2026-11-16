@@ -14,6 +14,7 @@ import { getTaskById } from "./taskReads";
 import {
 	createTask,
 	deleteTask,
+	findDeletedTask,
 	moveTask,
 	restoreTask,
 	updateTask,
@@ -552,6 +553,29 @@ describe("updateTask: sub-tasks", () => {
 	});
 });
 
+describe("findDeletedTask", () => {
+	it("finds a deleted task by reference or id, and answers like a missing one otherwise", async () => {
+		const { ctx, ana, ws, project } = await setupTasks();
+		const t = await createTask(ctx, as(ana.id), {
+			projectId: project.id,
+			title: "Borrada",
+		});
+		await deleteTask(ctx, as(ana.id), t.id);
+		expect((await findDeletedTask(ctx, as(ana.id), ws.id, t.ref)).id).toBe(
+			t.id,
+		);
+		expect((await findDeletedTask(ctx, as(ana.id), ws.id, t.id)).id).toBe(t.id);
+		await expect(
+			findDeletedTask(ctx, as(ana.id), ws.id, "ZZZ-99"),
+		).rejects.toMatchObject({ code: "validation" });
+		// Someone with no right on the project cannot tell it exists.
+		const stranger = await seedUser(ctx, { email: "x@x.test", name: "X" });
+		await expect(
+			findDeletedTask(ctx, as(stranger.id), ws.id, t.ref),
+		).rejects.toMatchObject({ code: "not_found" });
+	});
+});
+
 describe("moveTask and ordering", () => {
 	async function column() {
 		const f = await setupTasks();
@@ -583,6 +607,52 @@ describe("moveTask and ordering", () => {
 		await moveTask(ctx, as(ana.id), c.id, { afterTaskId: null });
 		expect(await ids("Por hacer")).toEqual(["C", "A", "B"]);
 		expect(status("Por hacer").id).toBeTruthy();
+	});
+
+	it("moves before a task and to the start, also across columns", async () => {
+		const { ctx, ana, mk, ids, status } = await column();
+		const a = await mk("A");
+		const b = await mk("B");
+		const c = await mk("C");
+		await moveTask(ctx, as(ana.id), c.id, { beforeTaskId: b.id });
+		expect(await ids("Por hacer")).toEqual(["A", "C", "B"]);
+		await moveTask(ctx, as(ana.id), b.id, { atStart: true });
+		expect(await ids("Por hacer")).toEqual(["B", "A", "C"]);
+		await moveTask(ctx, as(ana.id), c.id, { beforeTaskId: a.id });
+		expect(await ids("Por hacer")).toEqual(["B", "C", "A"]);
+		// Before the first task of the column.
+		await moveTask(ctx, as(ana.id), a.id, { beforeTaskId: b.id });
+		expect(await ids("Por hacer")).toEqual(["A", "B", "C"]);
+		// Another column: the status follows the reference.
+		const x = await mk("X", "En curso");
+		const moved = await moveTask(ctx, as(ana.id), a.id, {
+			beforeTaskId: x.id,
+		});
+		expect(moved.statusId).toBe(status("En curso").id);
+		expect(await ids("En curso")).toEqual(["A", "X"]);
+		expect((await eventsOf(ctx, a.id)).map((e) => e.kind)).toEqual(["status"]);
+		await moveTask(ctx, as(ana.id), c.id, {
+			statusId: status("En curso").id,
+			atStart: true,
+		});
+		expect(await ids("En curso")).toEqual(["C", "A", "X"]);
+	});
+
+	it("before: a reference outside the project, itself or a status that disagrees", async () => {
+		const { ctx, ana, mk, status } = await column();
+		const a = await mk("A");
+		const x = await mk("X", "En curso");
+		await expect(
+			moveTask(ctx, as(ana.id), a.id, { beforeTaskId: "nope" }),
+		).rejects.toMatchObject({ code: "validation" });
+		await expect(
+			moveTask(ctx, as(ana.id), a.id, {
+				statusId: status("Hecho").id,
+				beforeTaskId: x.id,
+			}),
+		).rejects.toMatchObject({ code: "validation" });
+		const same = await moveTask(ctx, as(ana.id), a.id, { beforeTaskId: a.id });
+		expect(same.id).toBe(a.id);
 	});
 
 	it("moves to an empty column with a status event and completedAt", async () => {

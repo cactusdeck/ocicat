@@ -79,6 +79,24 @@ describe("other task inputs", () => {
 			MoveTaskInput.safeParse({ statusId: "s2", afterTaskId: null }).success,
 		).toBe(true);
 	});
+	it("move accepts exactly one position: after, before, end or start", () => {
+		expect(MoveTaskInput.safeParse({ beforeTaskId: "t1" }).success).toBe(true);
+		expect(MoveTaskInput.safeParse({ atStart: true }).success).toBe(true);
+		expect(
+			MoveTaskInput.safeParse({ statusId: "s2", atStart: true }).success,
+		).toBe(true);
+		expect(MoveTaskInput.safeParse({ atStart: false }).success).toBe(false);
+		for (const both of [
+			{ beforeTaskId: "t1", afterTaskId: "t2" },
+			{ beforeTaskId: "t1", atEnd: true },
+			{ beforeTaskId: "t1", atStart: true },
+			{ atStart: true, atEnd: true },
+			{ atStart: true, afterTaskId: "t2" },
+		])
+			expect(MoveTaskInput.safeParse(both).success, JSON.stringify(both)).toBe(
+				false,
+			);
+	});
 	it("list query limit", () => {
 		expect(
 			ListTasksQuery.safeParse({ projectId: "p", limit: "1000" }).success,

@@ -106,27 +106,34 @@ export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 export const MoveTaskInput = z
 	.object({
 		statusId: z.string().optional(),
-		/** null = top of the column. Absent (and no `atEnd`) = status only: the task keeps its place. */
+		/** null = top of the column. Absent (and no other position) = status only: the task keeps its place. */
 		afterTaskId: z.string().nullable().optional(),
+		/** Right before this task; its column decides the status. */
+		beforeTaskId: z.string().optional(),
 		/** The bottom of the column, even when the caller has not loaded all of it. */
 		atEnd: z.literal(true).optional(),
+		/** The top of the column. */
+		atStart: z.literal(true).optional(),
 	})
 	.superRefine((v, ctx) => {
-		if (v.atEnd && v.afterTaskId != null)
+		// `afterTaskId: null` next to `atEnd` is the old way of saying "end" and stays valid.
+		const positions = [
+			v.afterTaskId !== undefined && !(v.atEnd && v.afterTaskId === null),
+			v.beforeTaskId !== undefined,
+			v.atEnd === true,
+			v.atStart === true,
+		].filter(Boolean).length;
+		if (positions > 1)
 			ctx.addIssue({
 				code: "custom",
 				path: ["afterTaskId"],
-				message: "Not allowed together with atEnd",
+				message: "Give only one of afterTaskId, beforeTaskId, atEnd or atStart",
 			});
-		else if (
-			v.statusId === undefined &&
-			v.afterTaskId === undefined &&
-			!v.atEnd
-		)
+		else if (v.statusId === undefined && positions === 0)
 			ctx.addIssue({
 				code: "custom",
 				path: ["statusId"],
-				message: "Give a status, a position or atEnd",
+				message: "Give a status or a position",
 			});
 	});
 export type MoveTaskInput = z.infer<typeof MoveTaskInput>;

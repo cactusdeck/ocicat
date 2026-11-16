@@ -798,6 +798,115 @@
 				{ "tool": "release_issue", "args": { "issue": "{a}" } }
 			],
 			"expect": { "tasks": { "a": { "status": "En curso", "claim": null } } }
+		},
+		{
+			"id": "s21",
+			"title": "Move a task to a column and reorder another",
+			"prompt": "En OPN, pasa \"Revisar el diseño\" a en curso y sube \"Ajustar los textos\" al principio de su columna.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{ "project": "OPN", "title": "Revisar el diseño" },
+							{ "project": "OPN", "title": "Ajustar los textos" }
+						]
+					},
+					"as": ["a", "b"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "move_issue",
+					"args": { "issue": "{a}", "status": "En curso" }
+				},
+				{ "tool": "move_issue", "args": { "issue": "{b}", "position": "top" } }
+			],
+			"expect": {
+				"tasks": {
+					"a": { "status": "En curso" },
+					"b": { "status": "Por hacer" }
+				}
+			}
+		},
+		{
+			"id": "s22",
+			"title": "Fix a comment, react to it and remove another",
+			"prompt": "En la tarea \"Informe semanal\" de OPN, deja un comentario \"Borrador listo\", corrígelo a \"Informe listo\" y reacciona con un cohete; luego deja otro comentario \"Nota provisional\" y bórralo.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [{ "project": "OPN", "title": "Informe semanal" }]
+					},
+					"as": ["a"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "add_comment",
+					"args": { "issue": "{a}", "body": "Borrador listo" },
+					"save": { "first": "commentId" }
+				},
+				{
+					"tool": "update_comment",
+					"args": { "comment": "{first}", "body": "Informe listo" }
+				},
+				{
+					"tool": "react",
+					"args": { "comment": "{first}", "emoji": "rocket" },
+					"expectText": ["rocket"]
+				},
+				{
+					"tool": "add_comment",
+					"args": { "issue": "{a}", "body": "Nota provisional" },
+					"save": { "second": "commentId" }
+				},
+				{ "tool": "delete_comment", "args": { "comment": "{second}" } }
+			],
+			"expect": { "tasks": { "a": { "comments": ["Informe listo"] } } }
+		},
+		{
+			"id": "s23",
+			"title": "Create a label, recolor it and use it",
+			"prompt": "Crea la etiqueta \"ux-review\", pónle el color verde azulado (teal) y úsala en la tarea \"Pulir el onboarding\" de OPN.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [{ "project": "OPN", "title": "Pulir el onboarding" }]
+					},
+					"as": ["a"]
+				}
+			],
+			"steps": [
+				{ "tool": "create_label", "args": { "name": "ux-review" } },
+				{
+					"tool": "update_label",
+					"args": { "label": "ux-review", "color": "teal" }
+				},
+				{
+					"tool": "update_issue",
+					"args": { "issue": "{a}", "addLabels": ["ux-review"] }
+				}
+			],
+			"expect": { "tasks": { "a": { "labels": ["ux-review"] } } }
+		},
+		{
+			"id": "s24",
+			"title": "Make sure a task is not left deleted",
+			"prompt": "Alguien pudo borrar por error la tarea \"Plan de migración\" de OPN: si está borrada, restáurala.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [{ "project": "OPN", "title": "Plan de migración" }]
+					},
+					"as": ["a"]
+				}
+			],
+			"steps": [{ "tool": "restore_issue", "args": { "issue": "{a}" } }],
+			"expect": { "tasks": { "a": { "status": "Por hacer" } } }
 		}
 	]
 }

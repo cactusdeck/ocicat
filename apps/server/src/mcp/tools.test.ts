@@ -7,9 +7,11 @@ import {
 	createTasks,
 	createTemplate,
 	deleteLabel,
+	deleteTask,
 	listActivity,
 	listLabels,
 	listStatuses,
+	listTasks,
 	setAgentInstructions,
 	updateProfile,
 	updateWorkspace,
@@ -27,6 +29,13 @@ const WRITE_TOOLS = [
 	"claim_issue",
 	"release_issue",
 	"undo",
+	"move_issue",
+	"restore_issue",
+	"update_comment",
+	"delete_comment",
+	"react",
+	"create_label",
+	"update_label",
 ];
 const READ_TOOLS = [
 	"search_issues",
@@ -972,3 +981,329 @@ describe("types, epics, custom fields and templates", () => {
 		expect(sec.isError).toBe(false);
 	});
 });
+
+describe("parity batch 1: move, restore, comments, reactions, labels", () => {
+	async function made(titles: string[], status?: string) {
+		const b = await boot();
+		await call(b.c, "create_issue", {
+			issues: titles.map((title) => ({
+				project: "OPN",
+				title,
+				...(status ? { status } : {}),
+			})),
+		});
+		return b;
+	}
+	/** The refs of one column in board order (by rank, not by update time). */
+	const order = async (b: Awaited<ReturnType<typeof boot>>, statusId: string) =>
+		(
+			await listTasks(b.r.t.ctx, b.r.admin, {
+				projectId: b.r.open.id,
+				statusId,
+				limit: 50,
+			})
+		).items.map((t) => t.ref);
+
+	it("move_issue changes status, goes to the top or bottom and sits before or after another task", async () => {
+		const b = await made(["A", "B", "C"]);
+		const [first, second] = [
+			b.statuses[0]?.name as string,
+			b.statuses[1]?.name as string,
+		];
+		const top = await call(b.c, "move_issue", {
+			issue: "OPN-3",
+			position: "top",
+		});
+		expect(top.isError, top.text).toBe(false);
+		expect(top.data.ref).toBe("OPN-3");
+		const byRank = async () =>
+			(
+				await listTasks(b.r.t.ctx, b.r.admin, {
+					projectId: b.r.open.id,
+					statusId: b.statuses[0]?.id as string,
+					limit: 50,
+				})
+			).items.map((t) => t.ref);
+		expect(await byRank()).toEqual(["OPN-3", "OPN-1", "OPN-2"]);
+		await call(b.c, "move_issue", { issue: "OPN-3", position: "bottom" });
+		expect(await byRank()).toEqual(["OPN-1", "OPN-2", "OPN-3"]);
+		await call(b.c, "move_issue", { issue: "OPN-3", before: "OPN-2" });
+		expect(await byRank()).toEqual(["OPN-1", "OPN-3", "OPN-2"]);
+		await call(b.c, "move_issue", { issue: "OPN-1", after: "OPN-2" });
+		expect(await byRank()).toEqual(["OPN-3", "OPN-2", "OPN-1"]);
+		const st = await call(b.c, "move_issue", {
+			issue: "OPN-2",
+			status: second,
+			position: "top",
+		});
+		expect(st.data.status).toBe(second);
+		expect(first).toBeTruthy();
+	});
+
+	it("move_issue with before in another column also moves the status", async () => {
+		const b = await made(["A", "B"]);
+		const second = b.statuses[1]?.name as string;
+		await call(b.c, "update_issue", { issue: "OPN-2", status: second });
+		const res = await call(b.c, "move_issue", {
+			issue: "OPN-1",
+			before: "OPN-2",
+		});
+		expect(res.isError, res.text).toBe(false);
+		expect(res.data.status).toBe(second);
+		expect(await order(b, b.statuses[1]?.id as string)).toEqual([
+			"OPN-1",
+			"OPN-2",
+		]);
+	});
+
+	it("move_issue explains bad calls with the valid values", async () => {
+		const b = await made(["A", "B"]);
+		const both = await call(b.c, "move_issue", {
+			issue: "OPN-1",
+			before: "OPN-2",
+			after: "OPN-2",
+		});
+		expect(both.isError).toBe(true);
+		expect(both.text).toContain("before");
+		expect(both.text).toContain("position");
+		const nothing = await call(b.c, "move_issue", { issue: "OPN-1" });
+		expect(nothing.isError).toBe(true);
+		const badStatus = await call(b.c, "move_issue", {
+			issue: "OPN-1",
+			status: "No existe",
+		});
+		expect(badStatus.isError).toBe(true);
+		expect(badStatus.text).toContain(b.statuses[0]?.name as string);
+		const badPos = await call(b.c, "move_issue", {
+			issue: "OPN-1",
+			position: "middle",
+		});
+		expect(badPos.isError).toBe(true);
+		const badRef = await call(b.c, "move_issue", {
+			issue: "OPN-1",
+			before: "OPN-99",
+		});
+		expect(badRef.isError).toBe(true);
+		expect(badRef.text).toContain("before");
+		const secret = await call(b.c, "move_issue", {
+			issue: "OPN-1",
+			before: b.r.secretTask.id,
+		});
+		expect(secret.isError).toBe(true);
+	});
+
+	it("undo reverts the status a move_issue changed", async () => {
+		const b = await made(["A"]);
+		const second = b.statuses[1]?.name as string;
+		const first = b.statuses[0]?.name as string;
+		await call(b.c, "move_issue", { issue: "OPN-1", status: second });
+		const full = await call(b.c, "get_issue", {
+			issue: "OPN-1",
+			detail: "full",
+		});
+		const ev = items(full.data, "recentChanges").find(
+			(e) => e.kind === "status",
+		);
+		expect(typeof ev?.id).toBe("string");
+		const undone = await call(b.c, "undo", { eventId: ev?.id });
+		expect(undone.isError, undone.text).toBe(false);
+		expect((await call(b.c, "get_issue", { issue: "OPN-1" })).data.status).toBe(
+			first,
+		);
+	});
+
+	it("restore_issue brings back a deleted task by reference", async () => {
+		const b = await made(["Borrable"]);
+		const t = await b.r.ana.get<{ id: string }>(
+			`/workspaces/${b.r.ws.id}/tasks/OPN-1`,
+		);
+		await deleteTask(b.r.t.ctx, b.r.admin, t.body.id);
+		expect((await call(b.c, "get_issue", { issue: "OPN-1" })).isError).toBe(
+			true,
+		);
+		const res = await call(b.c, "restore_issue", { issue: "OPN-1" });
+		expect(res.isError, res.text).toBe(false);
+		expect(res.data.ref).toBe("OPN-1");
+		expect((await call(b.c, "get_issue", { issue: "OPN-1" })).data.title).toBe(
+			"Borrable",
+		);
+		// Restoring a live task changes nothing.
+		expect((await call(b.c, "restore_issue", { issue: "OPN-1" })).isError).toBe(
+			false,
+		);
+		const nope = await call(b.c, "restore_issue", { issue: "OPN-99" });
+		expect(nope.isError).toBe(true);
+		expect(nope.text).toContain("OPN-99");
+	});
+
+	it("update_comment edits an own comment found through get_issue full; another author's is forbidden", async () => {
+		const b = await made(["A"]);
+		const own = await call(b.c, "add_comment", {
+			issue: "OPN-1",
+			body: "Primero",
+		});
+		const t = await b.r.ana.get<{ id: string }>(
+			`/workspaces/${b.r.ws.id}/tasks/OPN-1`,
+		);
+		const theirs = await createComment(b.r.t.ctx, bea(b), t.body.id, {
+			body: "De Bea",
+		});
+		const full = await call(b.c, "get_issue", {
+			issue: "OPN-1",
+			detail: "full",
+		});
+		const listed = items(full.data, "comments");
+		expect(listed.map((m) => m.id)).toEqual([own.data.commentId, theirs.id]);
+		const edit = await call(b.c, "update_comment", {
+			comment: own.data.commentId,
+			body: "Editado",
+		});
+		expect(edit.isError, edit.text).toBe(false);
+		const again = await call(b.c, "get_issue", {
+			issue: "OPN-1",
+			detail: "full",
+		});
+		expect(items(again.data, "comments")[0]?.body).toBe("Editado");
+		const denied = await call(b.c, "update_comment", {
+			comment: theirs.id,
+			body: "Mío ahora",
+		});
+		expect(denied.isError).toBe(true);
+		expect(denied.text).toContain("Solo quien escribió");
+		const missing = await call(b.c, "update_comment", {
+			comment: "nope",
+			body: "x",
+		});
+		expect(missing.isError).toBe(true);
+	});
+
+	it("delete_comment removes an own comment; another author's is forbidden for a token even for an admin", async () => {
+		const b = await made(["A"]);
+		const own = await call(b.c, "add_comment", { issue: "OPN-1", body: "Mío" });
+		const t = await b.r.ana.get<{ id: string }>(
+			`/workspaces/${b.r.ws.id}/tasks/OPN-1`,
+		);
+		const theirs = await createComment(b.r.t.ctx, bea(b), t.body.id, {
+			body: "De Bea",
+		});
+		const denied = await call(b.c, "delete_comment", { comment: theirs.id });
+		expect(denied.isError).toBe(true);
+		expect(denied.text).toContain("Solo quien");
+		const gone = await call(b.c, "delete_comment", {
+			comment: own.data.commentId,
+		});
+		expect(gone.isError, gone.text).toBe(false);
+		const full = await call(b.c, "get_issue", {
+			issue: "OPN-1",
+			detail: "full",
+		});
+		expect(items(full.data, "comments").map((m) => m.id)).toEqual([theirs.id]);
+		expect(
+			(await call(b.c, "delete_comment", { comment: own.data.commentId }))
+				.isError,
+		).toBe(true);
+	});
+
+	it("react adds and removes a reaction, and only allowed emojis pass", async () => {
+		const b = await made(["A"]);
+		const cm = await call(b.c, "add_comment", { issue: "OPN-1", body: "Hola" });
+		const on = await call(b.c, "react", {
+			comment: cm.data.commentId,
+			emoji: "rocket",
+		});
+		expect(on.isError, on.text).toBe(false);
+		expect(JSON.stringify(on.data.reactions)).toContain("rocket");
+		const twice = await call(b.c, "react", {
+			comment: cm.data.commentId,
+			emoji: "rocket",
+		});
+		expect(twice.isError).toBe(false);
+		expect(JSON.stringify(twice.data.reactions)).toContain("rocket");
+		const off = await call(b.c, "react", {
+			comment: cm.data.commentId,
+			emoji: "rocket",
+			on: false,
+		});
+		expect(off.isError, off.text).toBe(false);
+		expect(JSON.stringify(off.data.reactions)).not.toContain("rocket");
+		const bad = await call(b.c, "react", {
+			comment: cm.data.commentId,
+			emoji: "poop",
+		});
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("rocket");
+		expect(
+			(await call(b.c, "react", { comment: "nope", emoji: "heart" })).isError,
+		).toBe(true);
+	});
+
+	it("create_label and update_label work by name, with a default color and clear errors", async () => {
+		const b = await boot();
+		const made = await call(b.c, "create_label", { name: "backend" });
+		expect(made.isError, made.text).toBe(false);
+		expect(made.data).toMatchObject({ name: "backend", color: "gray" });
+		const colored = await call(b.c, "create_label", {
+			name: "urgente",
+			color: "red",
+		});
+		expect(colored.data.color).toBe("red");
+		const dup = await call(b.c, "create_label", { name: "Backend" });
+		expect(dup.isError).toBe(true);
+		const badColor = await call(b.c, "create_label", {
+			name: "x",
+			color: "fucsia",
+		});
+		expect(badColor.isError).toBe(true);
+		expect(badColor.text).toContain("red");
+		const renamed = await call(b.c, "update_label", {
+			label: "backend",
+			name: "api",
+			color: "teal",
+		});
+		expect(renamed.isError, renamed.text).toBe(false);
+		expect(renamed.data).toMatchObject({ name: "api", color: "teal" });
+		const names = (await listLabels(b.r.t.ctx, b.r.admin, b.r.ws.id)).map(
+			(l) => l.name,
+		);
+		expect(names).toContain("api");
+		expect(names).not.toContain("backend");
+		const unknown = await call(b.c, "update_label", {
+			label: "nada",
+			color: "red",
+		});
+		expect(unknown.isError).toBe(true);
+		expect(unknown.text).toContain("api");
+		const nothing = await call(b.c, "update_label", { label: "api" });
+		expect(nothing.isError).toBe(true);
+	});
+
+	it("a read token does not see the new write tools and is refused if it calls them", async () => {
+		const { r } = await boot();
+		const tok = await mintToken(r.ana, r.ws.id, { scope: "read" });
+		const rc = await r.connect(tok.token, { name: "Solo lectura" });
+		const names = (await rc.listTools()).tools.map((t) => t.name);
+		for (const n of [
+			"move_issue",
+			"restore_issue",
+			"update_comment",
+			"delete_comment",
+			"react",
+			"create_label",
+			"update_label",
+		])
+			expect(names, n).not.toContain(n);
+		const res = await call(rc, "create_label", { name: "x" });
+		expect(res.isError).toBe(true);
+	});
+
+	it("delete_comment is marked destructive", async () => {
+		const { c } = await boot();
+		const { tools } = await c.listTools();
+		const by = (n: string) => tools.find((t) => t.name === n);
+		expect(by("delete_comment")?.annotations?.destructiveHint).toBe(true);
+		expect(by("react")?.annotations?.destructiveHint).toBe(false);
+	});
+});
+
+const bea = (b: { r: { bea: { user: { id: string } } } }) =>
+	({ kind: "user", userId: b.r.bea.user.id, via: "web" }) as const;

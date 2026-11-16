@@ -4,8 +4,11 @@ import {
 	type Ctx,
 	claimTask,
 	createComment,
+	createLabel,
 	createTasks,
+	deleteComment,
 	deleteTask,
+	findDeletedTask,
 	getContext,
 	getTaskById,
 	getWorkspace,
@@ -17,14 +20,19 @@ import {
 	listRecentComments,
 	listStatuses,
 	listTemplates,
+	moveTask,
 	myQueue,
 	releaseClaim,
 	removeRelation,
 	requireUser,
 	resolveRefs,
+	restoreTask,
 	searchTasks,
+	setReaction,
 	templateDefaults,
 	undo as undoChanges,
+	updateComment,
+	updateLabel,
 	updateTask,
 	updateTasks,
 	withClaims,
@@ -35,7 +43,10 @@ import {
 	type ClaimIssueInput,
 	type CreateIssueInput,
 	type CustomFieldDTO,
+	type DeleteCommentInput,
 	type DeleteIssueInput,
+	type EditCommentInput,
+	type EditLabelInput,
 	type FieldValuesInput,
 	type FilterCondition,
 	type GetContextInput,
@@ -44,10 +55,15 @@ import {
 	type ListProjectsInput,
 	MCP_TOOL_INPUTS,
 	type McpToolName,
+	type MoveIssueInput,
+	type MoveTaskInput,
 	type MyQueueInput,
+	type NewLabelInput,
 	normalizeSearch,
 	PulsoError,
+	type ReactInput,
 	type ReleaseIssueInput,
+	type RestoreIssueInput,
 	type SearchIssuesInput,
 	STATUS_CATEGORIES,
 	type TaskSummaryDTO,
@@ -100,6 +116,13 @@ type Inputs = {
 	get_context: GetContextInput;
 	undo: UndoInput;
 	delete_issue: DeleteIssueInput;
+	move_issue: MoveIssueInput;
+	restore_issue: RestoreIssueInput;
+	update_comment: EditCommentInput;
+	delete_comment: DeleteCommentInput;
+	react: ReactInput;
+	create_label: NewLabelInput;
+	update_label: EditLabelInput;
 };
 
 type Handler<N extends McpToolName> = (
@@ -341,6 +364,7 @@ async function getIssue(input: GetIssueInput, c: Call) {
 			author:
 				(m.authorId && names.person.get(m.authorId)) ||
 				(m.authorId ? names.unknown : null),
+			id: m.id,
 			at: iso(m.createdAt),
 			body: clip(m.body, c.locale, {
 				full: false,
@@ -779,6 +803,123 @@ async function deleteIssue(input: DeleteIssueInput, c: Call) {
 	return respond({ deleted: refOf(r) }, c.locale);
 }
 
+async function moveIssue(input: MoveIssueInput, c: Call) {
+	const places = ["before", "after", "position"] as const;
+	const given = places.filter((k) => input[k] !== undefined);
+	if (given.length > 1)
+		throw new PulsoError(
+			"validation",
+			pick(
+				c.locale,
+				"Usa solo una de before, after o position",
+				"Use only one of before, after or position",
+			),
+			{ field: given.join(", "), valid: [...places] },
+		);
+	if (input.status === undefined && given.length === 0)
+		throw new PulsoError(
+			"validation",
+			pick(
+				c.locale,
+				"Indica status o una posición (before, after o position)",
+				"Give a status or a position (before, after or position)",
+			),
+			{ field: "status", valid: ["status", ...places] },
+		);
+	const r = await resolve(
+		c,
+		{ task: input.issue, ...(input.status ? { status: input.status } : {}) },
+		{ fields: { task: "issue" } },
+	);
+	const neighbour = async (ref: string, field: "before" | "after") =>
+		(await resolve(c, { task: ref }, { fields: { task: field } })).task?.id;
+	const move: MoveTaskInput = {
+		...(r.statusId ? { statusId: r.statusId } : {}),
+		...(input.before
+			? { beforeTaskId: (await neighbour(input.before, "before")) ?? "" }
+			: {}),
+		...(input.after
+			? { afterTaskId: (await neighbour(input.after, "after")) ?? null }
+			: {}),
+		...(input.position === "top" ? { atStart: true as const } : {}),
+		...(input.position === "bottom" ? { atEnd: true as const } : {}),
+	};
+	const moved = await moveTask(c.ctx, c.actor, r.task?.id ?? "", move);
+	const names = await namesFor(c, [moved]);
+	return respond(compactTask(moved, names, false), c.locale);
+}
+
+async function restoreIssue(input: RestoreIssueInput, c: Call) {
+	const found = await findDeletedTask(c.ctx, c.actor, c.ws, input.issue);
+	const task = await restoreTask(c.ctx, c.actor, found.id);
+	const names = await namesFor(c, [task]);
+	const { description: _omitted, ...out } = compactDetail(
+		task,
+		names,
+		c.locale,
+		false,
+		await defsOf(c, task),
+	);
+	return respond(out, c.locale);
+}
+
+async function updateCommentTool(input: EditCommentInput, c: Call) {
+	const done = await updateComment(c.ctx, c.actor, input.comment, {
+		body: input.body,
+	});
+	return respond({ commentId: done.id, edited: true }, c.locale);
+}
+
+async function deleteCommentTool(input: DeleteCommentInput, c: Call) {
+	await deleteComment(c.ctx, c.actor, input.comment);
+	return respond({ deleted: input.comment }, c.locale);
+}
+
+async function reactTool(input: ReactInput, c: Call) {
+	const done = await setReaction(
+		c.ctx,
+		c.actor,
+		input.comment,
+		input.emoji,
+		input.on ?? true,
+	);
+	const me = c.actor.kind === "user" ? c.actor.userId : "";
+	return respond(
+		{
+			commentId: done.id,
+			reactions: done.reactions.map((x) => ({
+				emoji: x.reaction,
+				count: x.userIds.length,
+				...(x.userIds.includes(me) ? { you: true } : {}),
+			})),
+		},
+		c.locale,
+	);
+}
+
+async function createLabelTool(input: NewLabelInput, c: Call) {
+	const label = await createLabel(c.ctx, c.actor, c.ws, {
+		name: input.name,
+		color: input.color ?? "gray",
+	});
+	return respond(
+		{ id: label.id, name: label.name, color: label.color },
+		c.locale,
+	);
+}
+
+async function updateLabelTool(input: EditLabelInput, c: Call) {
+	const [id] = (await idsOf(c, "labels", [input.label], "label")) ?? [];
+	const label = await updateLabel(c.ctx, c.actor, id ?? "", {
+		...(input.name !== undefined ? { name: input.name } : {}),
+		...(input.color !== undefined ? { color: input.color } : {}),
+	});
+	return respond(
+		{ id: label.id, name: label.name, color: label.color },
+		c.locale,
+	);
+}
+
 interface Spec<N extends McpToolName> {
 	description: string;
 	write: boolean;
@@ -870,6 +1011,49 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 		write: true,
 		destructive: true,
 		run: deleteIssue,
+	},
+	move_issue: {
+		description:
+			'Move a task to another status or reorder it, e.g. {"issue":"PUL-12","status":"Done","position":"top"} or {"issue":"PUL-12","before":"PUL-13"}. Give at most one of before, after, position; before and after also set the status of that column.',
+		write: true,
+		run: moveIssue,
+	},
+	restore_issue: {
+		description:
+			'Bring back a deleted task, e.g. {"issue":"PUL-12"}. It returns to its project with its history; a task that is not deleted is left as it is.',
+		write: true,
+		run: restoreIssue,
+	},
+	update_comment: {
+		description:
+			'Edit your own comment, e.g. {"comment":"<id>","body":"Fixed in 2.2"}. Comment ids are in get_issue detail "full". Comments by other people cannot be edited.',
+		write: true,
+		run: updateCommentTool,
+	},
+	delete_comment: {
+		description:
+			'Delete one of your own comments, e.g. {"comment":"<id>"}. Comment ids are in get_issue detail "full". It cannot be undone.',
+		write: true,
+		destructive: true,
+		run: deleteCommentTool,
+	},
+	react: {
+		description:
+			'React to a comment with an emoji name, e.g. {"comment":"<id>","emoji":"rocket"}; "on":false removes your reaction. Emojis: +1, -1, laugh, hooray, confused, heart, rocket, eyes.',
+		write: true,
+		run: reactTool,
+	},
+	create_label: {
+		description:
+			'Create a workspace label, e.g. {"name":"backend","color":"blue"}. Color is optional (default gray); names are unique ignoring case.',
+		write: true,
+		run: createLabelTool,
+	},
+	update_label: {
+		description:
+			'Rename or recolor a label, e.g. {"label":"backend","name":"api","color":"teal"}. Give name, color or both; the label is found by name.',
+		write: true,
+		run: updateLabelTool,
 	},
 };
 

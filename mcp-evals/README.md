@@ -1,6 +1,6 @@
 # MCP evaluations
 
-Twenty scenarios of the kind an agent gets ("move what is blocked to urgent and tell its owner",
+Twenty-four scenarios of the kind an agent gets ("move what is blocked to urgent and tell its owner",
 "take the next task of my queue and leave it in review with a comment", "create three tasks to
 prepare the demo"), in `scenarios.json`. Each one has a prompt, the state it starts from
 (`setup`, MCP calls), a fixed script (`steps`) and the state it must end in (`expect`).
@@ -26,6 +26,8 @@ and change tasks. Prepare it once:
 - workspace labels `bug`, `ui` and `blocked`;
 - a second member whose name is `Bea`;
 - a token with scope `write` for the other person (Settings, Agents and MCP).
+
+Scenario s23 creates the label `ux-review`: a second run on the same instance needs it deleted first.
 
 Then:
 
