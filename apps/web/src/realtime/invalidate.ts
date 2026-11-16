@@ -11,6 +11,7 @@ import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
 import { invalidateTaskSearch } from "../api/search";
 import { invalidateTaskDetails, taskKeys } from "../api/tasks";
+import { templateKeys } from "../api/templates";
 import { tokenKeys } from "../api/tokens";
 import { agentSessionKeys } from "../api/undo";
 import { viewKeys } from "../api/views";
@@ -43,6 +44,7 @@ export const inboxKeys = {
  * | project updated / statuses    | project lists and details, searches, every task detail                  |
  * | project fields                | the above, plus the project's field list (a task's open text is local   |
  * |                               | state: a refresh never overwrites what is being typed)                  |
+ * | project templates             | the project's template list and nothing else                            |
  * | project archived / unarchived | project lists and details, searches of the project                      |
  * | project access                | the above, plus who can see it (access, people), the inbox and its      |
  * |                               | number                                                                  |
@@ -90,6 +92,11 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			return;
 		case "project": {
 			const ws = event.workspaceId;
+			// A template touches nothing a project list, a task or a search shows.
+			if (event.op === "templates") {
+				stale(templateKeys.project(event.projectId));
+				return;
+			}
 			stale(projectKeys.all(ws));
 			if (event.op === "created") return;
 			void invalidateTaskSearch(qc, event.projectId);

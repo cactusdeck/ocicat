@@ -4,7 +4,7 @@ import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
 import styles from "./ProjectSettings.module.css";
 
-/** The sections of a project's settings (General, Estados, Campos, Acceso) and the page below them. */
+/** The sections of a project's settings (General, Estados, Campos, Plantillas, Acceso) and the page below them. */
 export default function ProjectSettingsLayout() {
 	const t = useT();
 	const { workspace, isGuest } = useShell();
@@ -26,6 +26,9 @@ export default function ProjectSettingsLayout() {
 				)}
 				<NavLink to={`${base}/fields`} className={styles.subtab}>
 					{t("projectSettings.fields")}
+				</NavLink>
+				<NavLink to={`${base}/templates`} className={styles.subtab}>
+					{t("projectSettings.templates")}
 				</NavLink>
 				{isGuest ? null : (
 					<>

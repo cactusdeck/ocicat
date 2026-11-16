@@ -6,6 +6,7 @@ import {
 	type ProjectDetailDTO,
 	TASK_TYPES,
 	type TaskType,
+	type TemplateDTO,
 } from "@cactusdeck/pulso-shared";
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -13,6 +14,7 @@ import { useCustomFields } from "../../api/customFields";
 import { useLabels } from "../../api/labels";
 import { useProjectPeople } from "../../api/projects";
 import { useCreateTask } from "../../api/tasks";
+import { useTemplates } from "../../api/templates";
 import { type MessageKey, useT } from "../../i18n";
 import {
 	Avatar,
@@ -31,6 +33,7 @@ import { useFormErrors } from "../common/useFormErrors";
 import { useShell } from "../shell/ShellContext";
 import { FieldControl } from "./FieldControl";
 import styles from "./Tasks.module.css";
+import { TemplatePicker } from "./TemplatePicker";
 import { TypeIcon } from "./TypeIcon";
 
 const PRIORITIES = ["none", "urgent", "high", "medium", "low"] as const;
@@ -38,6 +41,42 @@ const MAX_TITLE = 200;
 const FIELDS = ["title", "description", "statusId"] as const;
 /** More custom fields than this wait behind "Más campos". */
 const VISIBLE_FIELDS = 3;
+
+/** What a template fills in; the form is "changed" when it differs from what it was last filled with. */
+interface FormValues {
+	title: string;
+	description: string;
+	priority: Priority;
+	type: TaskType;
+	assigneeIds: string[];
+	labelIds: string[];
+	estimate: number | null;
+	fieldValues: Record<string, FieldValue>;
+}
+const blank = (): FormValues => ({
+	title: "",
+	description: "",
+	priority: "none",
+	type: "task",
+	assigneeIds: [],
+	labelIds: [],
+	estimate: null,
+	fieldValues: {},
+});
+
+/** The values as one comparable shape: empty field values and the order of ids do not count. */
+function formValues(values: FormValues) {
+	return {
+		...values,
+		assigneeIds: [...values.assigneeIds].sort(),
+		labelIds: [...values.labelIds].sort(),
+		fieldValues: Object.fromEntries(
+			Object.entries(values.fieldValues)
+				.filter(([, v]) => v !== null)
+				.sort(([a], [b]) => (a < b ? -1 : 1)),
+		),
+	};
+}
 
 /** A task is started with a title and little else; everything has a default the list can change later. */
 export function CreateTaskDialog({
@@ -99,12 +138,57 @@ function CreateTaskForm({
 		{},
 	);
 	const [moreFields, setMoreFields] = useState(false);
+	const templates = useTemplates(project.id).data ?? [];
+	const [template, setTemplate] = useState<TemplateDTO | null>(null);
+	const [estimate, setEstimate] = useState<number | null>(null);
+	/** What the form held when it was last filled (blank or from a template): anything else is the person's. */
+	const baseline = useRef(JSON.stringify(formValues(blank())));
 	const [pending, setPending] = useState<"close" | "continue" | null>(null);
 
 	const toggle =
 		(set: (fn: (ids: string[]) => string[]) => void) =>
 		(id: string, on: boolean) =>
 			set((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)));
+
+	const dirty =
+		JSON.stringify(
+			formValues({
+				title,
+				description,
+				priority,
+				type,
+				assigneeIds,
+				labelIds,
+				estimate,
+				fieldValues,
+			}),
+		) !== baseline.current;
+
+	/** Fills the form from `chosen` (blank when null); the person can change every value afterwards. */
+	function applyTemplate(chosen: TemplateDTO | null) {
+		const values = chosen
+			? {
+					title: chosen.body.title,
+					description: chosen.body.description,
+					priority: chosen.body.priority,
+					type: chosen.body.type,
+					assigneeIds: chosen.body.assigneeIds,
+					labelIds: chosen.body.labelIds,
+					estimate: chosen.body.estimate,
+					fieldValues: chosen.body.fields as Record<string, FieldValue>,
+				}
+			: blank();
+		setTemplate(chosen);
+		setTitle(values.title);
+		setDescription(values.description);
+		setPriority(values.priority);
+		setType(values.type);
+		setAssigneeIds(values.assigneeIds);
+		setLabelIds(values.labelIds);
+		setEstimate(values.estimate);
+		setFieldValues(values.fieldValues);
+		baseline.current = JSON.stringify(formValues(values));
+	}
 
 	async function submit(mode: "close" | "continue") {
 		if (pending) return;
@@ -128,7 +212,10 @@ function CreateTaskForm({
 				type,
 				assigneeIds,
 				labelIds,
+				...(estimate === null ? {} : { estimate }),
 				...(Object.keys(sent).length > 0 ? { fields: sent } : {}),
+				// The values travel explicitly; the template only adds its sub-tasks on the server.
+				...(template ? { templateId: template.id } : {}),
 			});
 			toast.show({
 				title: t("tasks.created", { ref: task.ref }),
@@ -165,6 +252,15 @@ function CreateTaskForm({
 			noValidate
 		>
 			<FormError message={form.formError} />
+			{templates.length > 0 ? (
+				<TemplatePicker
+					projectId={project.id}
+					templates={templates}
+					selected={template}
+					dirty={dirty}
+					onApply={applyTemplate}
+				/>
+			) : null}
 			<Field
 				label={t("tasks.dialog.title")}
 				error={form.fieldErrors.title}

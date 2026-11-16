@@ -48,6 +48,9 @@ const StatusesPage = lazy(
 const FieldsPage = lazy(
 	() => import("../features/projects/settings/FieldsPage"),
 );
+const TemplatesPage = lazy(
+	() => import("../features/projects/settings/TemplatesPage"),
+);
 const AgentInstructions = lazy(
 	() => import("../features/projects/settings/AgentInstructions"),
 );
@@ -120,7 +123,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,appearance,invitations}  session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
- *   /w/:ws/p/:key/settings/fields                       session, project not archived (a guest sees it read-only)
+ *   /w/:ws/p/:key/settings/{fields,templates}           session, project not archived (a guest sees it read-only)
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
  *   /w/:ws/settings/agent-members                       session + workspace admin
@@ -176,6 +179,7 @@ export function AppRoutes() {
 										}
 									/>
 									<Route path="fields" element={<FieldsPage />} />
+									<Route path="templates" element={<TemplatesPage />} />
 									<Route
 										path="access"
 										element={

@@ -42,6 +42,8 @@ const KEYS: Record<string, readonly unknown[]> = {
 	accessP1: ["projects", "p1", "access"],
 	fieldsP1: ["projects", "p1", "fields"],
 	fieldsP2: ["projects", "p2", "fields"],
+	templatesP1: ["projects", "p1", "templates"],
+	templatesP2: ["projects", "p2", "templates"],
 	peopleP1: ["projects", "p1", "people"],
 	peopleP2: ["projects", "p2", "people"],
 	labels: ["workspaces", WS, "labels"],
@@ -178,6 +180,9 @@ describe("invalidateFor: what each event marks stale", () => {
 				...TASK_DETAILS,
 			].sort(),
 		);
+	});
+	it("project templates: the template list of that project and nothing else", () => {
+		expect(stale(project("templates"))).toEqual(["templatesP1"]);
 	});
 	it("project access: also who can see it and what the inbox shows", () => {
 		expect(stale(project("access"))).toEqual(

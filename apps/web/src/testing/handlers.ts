@@ -65,6 +65,7 @@ import {
 	liveEpicOf,
 	taskHandlers,
 } from "./taskHandlers";
+import { type FakeTemplate, templateHandlers } from "./templateHandlers";
 import { themeHandlers } from "./themeHandlers";
 import {
 	type FakeMcpSession,
@@ -112,6 +113,8 @@ export interface FakeDb {
 	customFields: CustomFieldDTO[];
 	/** Custom field values by task id, then field id (only the ones with a value). */
 	fieldValues: Record<string, Record<string, FieldValue>>;
+	/** Task templates of every project, as stored (the routes sanitize them when they are read). */
+	templates: FakeTemplate[];
 	/** Every task of every project, deleted ones excluded. */
 	tasks: TaskSummaryDTO[];
 	/** Tasks that were deleted (and can be restored). */
@@ -223,6 +226,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		statuses: [...makeStatuses("p1"), ...makeStatuses("p2")],
 		customFields: [],
 		fieldValues: {},
+		templates: [],
 		tasks: [],
 		deletedTasks: [],
 		relations: [],
@@ -403,6 +407,7 @@ export function handlersFor(db: FakeDb) {
 	return [
 		...taskHandlers(db, taskHelpers),
 		...fieldHandlers(db, taskHelpers),
+		...templateHandlers(db, taskHelpers),
 		...searchHandlers(db, taskHelpers),
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
@@ -1280,6 +1285,8 @@ export function handlersFor(db: FakeDb) {
 				parentId?: string | null;
 				type?: string;
 				epicId?: string | null;
+				estimate?: number | null;
+				templateId?: string;
 			};
 			if (!me()) return unauth();
 			const project = db.projects.find((p) => p.id === b.projectId);
@@ -1336,6 +1343,20 @@ export function handlersFor(db: FakeDb) {
 			);
 			if (epicIssue)
 				return err(422, "validation", epicIssue, { field: "epicId" });
+			const template =
+				b.templateId === undefined
+					? undefined
+					: db.templates.find(
+							(x) => x.id === b.templateId && x.projectId === project.id,
+						);
+			if (b.templateId !== undefined && !template) {
+				return err(
+					422,
+					"validation",
+					"Esa plantilla no existe en este proyecto",
+					{ field: "templateId" },
+				);
+			}
 			const projectStatuses = statusesOf(project.id);
 			const status = b.statusId
 				? projectStatuses.find((x) => x.id === b.statusId)
@@ -1360,7 +1381,7 @@ export function handlersFor(db: FakeDb) {
 				assigneeIds: b.assigneeIds ?? [],
 				primaryAssigneeId: null,
 				labelIds: b.labelIds ?? [],
-				estimate: null,
+				estimate: b.estimate ?? null,
 				startDate: null,
 				dueDate: null,
 				parentId: parent?.id ?? null,
@@ -1375,6 +1396,30 @@ export function handlersFor(db: FakeDb) {
 			};
 			db.tasks.push(task);
 			writeFieldValues(db, task.id, planned.values);
+			// `templateId` only adds the template's sub-tasks (the other values travel explicitly).
+			for (const [i, subtitle] of (template?.body.subtasks ?? []).entries()) {
+				const subNumber = number + 1 + i;
+				db.tasks.push({
+					...task,
+					id: id("t"),
+					ref: `${project.key}-${subNumber}`,
+					number: subNumber,
+					title: subtitle,
+					statusId:
+						projectStatuses.find((x) => x.category === "unstarted")?.id ??
+						status.id,
+					priority: "none",
+					assigneeIds: [],
+					labelIds: [],
+					estimate: null,
+					parentId: task.id,
+					type: "task",
+					epicId: null,
+					subtasks: { total: 0, done: 0 },
+					rank: `r${String(subNumber).padStart(6, "0")}`,
+				});
+				task.subtasks = { total: task.subtasks.total + 1, done: 0 };
+			}
 			if (parent)
 				parent.subtasks = {
 					...parent.subtasks,

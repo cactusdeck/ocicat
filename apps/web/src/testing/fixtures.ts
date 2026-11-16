@@ -21,6 +21,7 @@ import {
 	DEFAULT_PRIORITY_APPEARANCE,
 	resolveTheme,
 } from "@cactusdeck/pulso-shared";
+import type { FakeTemplate } from "./templateHandlers";
 
 export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
 	return {
@@ -175,6 +176,30 @@ export function makeField(over: Partial<CustomFieldDTO> = {}): CustomFieldDTO {
 			{ id: "o2", name: "Globex", color: "green" },
 		],
 		...over,
+	};
+}
+
+/** A template "Informe de error" of project p1 as stored (the fake sanitizes it when it is read). */
+export function makeTemplate(over: Partial<FakeTemplate> = {}): FakeTemplate {
+	return {
+		id: "tp1",
+		projectId: "p1",
+		name: "Informe de error",
+		createdBy: "u1",
+		updatedAt: 1_700_000_000_000,
+		...over,
+		body: {
+			type: "task",
+			title: "Error: ",
+			description: "Pasos para reproducirlo",
+			priority: "high",
+			labelIds: [],
+			assigneeIds: [],
+			estimate: null,
+			fields: {},
+			subtasks: ["Reproducir", "Corregir"],
+			...over.body,
+		},
 	};
 }
 

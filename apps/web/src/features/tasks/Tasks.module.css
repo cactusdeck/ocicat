@@ -342,3 +342,13 @@
 .customFields > :not(button) {
 	align-self: stretch;
 }
+.templateNotes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.templateSubtasks {
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}

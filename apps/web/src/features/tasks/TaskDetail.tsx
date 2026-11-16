@@ -29,6 +29,7 @@ import { useDraftGuard } from "./DraftChanged";
 import { forgetDrafts } from "./drafts";
 import { MarkdownView } from "./MarkdownView";
 import { RelationsSection } from "./RelationsSection";
+import { SaveAsTemplateDialog } from "./SaveAsTemplateDialog";
 import { SubtasksSection } from "./SubtasksSection";
 import styles from "./TaskDetail.module.css";
 import { TaskProperties } from "./TaskProperties";
@@ -108,6 +109,7 @@ export function TaskDetail({
 	const restore = useRestoreTask();
 	const upload = useUploadAttachment(task.id);
 	const removeDialog = useMenuDialog();
+	const templateDialog = useMenuDialog();
 	useAnnounceHere([{ projectId: task.projectId }, { taskId: task.id }]);
 	const { guard, saved } = useDraftGuard(task.updatedAt, task.id);
 	const [editingDescription, setEditingDescription] = useState(false);
@@ -320,6 +322,12 @@ export function TaskDetail({
 								label: t("task.copyLink"),
 								onSelect: () => void copyLink(),
 							},
+							{
+								id: "save-template",
+								label: t("templates.saveAs"),
+								disabled: readOnly,
+								onSelect: templateDialog.openFrom,
+							},
 							{ separator: true },
 							{
 								id: "delete",
@@ -367,6 +375,7 @@ export function TaskDetail({
 					{properties}
 				</div>
 			)}
+			<SaveAsTemplateDialog task={task} {...templateDialog.dialogProps} />
 			<ConfirmDialog
 				{...removeDialog.dialogProps}
 				title={t("task.delete.title", { ref: task.ref })}
