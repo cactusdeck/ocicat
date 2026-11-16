@@ -309,7 +309,16 @@ export function selfGuard(
 	};
 }
 
-const post: WebhookPost = (target, request) =>
+/** The real POST. `ca` replaces the trusted authorities: only tests pass it (a certificate that signs itself). */
+function makePost(ca?: string | Buffer): WebhookPost {
+	return (target, request) => sendPost(target, request, ca);
+}
+
+const sendPost = (
+	target: WebhookTarget,
+	request: WebhookRequest,
+	ca: string | Buffer | undefined,
+): Promise<{ status: number }> =>
 	new Promise((resolve, reject) => {
 		const secure = target.url.protocol === "https:";
 		const req = (secure ? https : http).request(
@@ -318,6 +327,7 @@ const post: WebhookPost = (target, request) =>
 				port: target.port,
 				path: `${target.url.pathname}${target.url.search}`,
 				method: "POST",
+				...(ca ? { ca } : {}),
 				headers: {
 					...request.headers,
 					"content-length": String(Buffer.byteLength(request.body)),
@@ -354,6 +364,8 @@ export interface WebhookRunnerOptions {
 	isSelf: IsSelf;
 	/** Replaces the real POST (tests). */
 	post?: WebhookPost;
+	/** Certificate authorities the real POST trusts instead of the system's (tests only). */
+	ca?: string | Buffer;
 	lookup?: Lookup;
 	timeoutMs?: number;
 	everyMs?: number;
@@ -374,7 +386,7 @@ export function createWebhookRunner(
 	options: WebhookRunnerOptions,
 ): WebhookRunner {
 	const { ctx } = options;
-	const send = options.post ?? post;
+	const send = options.post ?? makePost(options.ca);
 	const timeoutMs = options.timeoutMs ?? POST_TIMEOUT_MS;
 	const log = options.log ?? ((line: string) => ctx.log.warn(line));
 	let running: Promise<number> | null = null;
