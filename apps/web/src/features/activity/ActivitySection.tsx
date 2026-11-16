@@ -22,6 +22,7 @@ import {
 	useSetReaction,
 	useUpdateComment,
 } from "../../api/activity";
+import { useCustomFields } from "../../api/customFields";
 import { useLocale, useT } from "../../i18n";
 import { Button, Spinner, useToast } from "../../ui";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -107,14 +108,16 @@ export function ActivitySection({
 		return list.reverse();
 	}, [activity.data]);
 
+	const fields = useCustomFields(task.projectId).data;
 	const lookups = useMemo(
 		() => ({
+			fields: new Map((fields ?? []).map((f) => [f.id, f])),
 			slug,
 			people: peopleById,
 			statuses: new Map((project?.statuses ?? []).map((s) => [s.id, s])),
 			labels: new Map(labels.map((l) => [l.id, l])),
 		}),
-		[slug, peopleById, project, labels],
+		[slug, peopleById, project, labels, fields],
 	);
 
 	// ---- older items: keep what is on screen where it is ----

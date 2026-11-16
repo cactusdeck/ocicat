@@ -4,28 +4,39 @@ import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
 import styles from "./ProjectSettings.module.css";
 
-/** The sections of a project's settings (General, Estados, Acceso) and the page below them. */
+/** The sections of a project's settings (General, Estados, Campos, Acceso) and the page below them. */
 export default function ProjectSettingsLayout() {
 	const t = useT();
-	const { workspace } = useShell();
+	const { workspace, isGuest } = useShell();
 	const project = useCurrentProject();
 	if (!workspace) return null;
 	const base = `/w/${workspace.slug}/p/${project.key}/settings`;
 	return (
 		<div>
 			<nav aria-label={t("projectSettings.nav")} className={styles.subnav}>
-				<NavLink end to={base} className={styles.subtab}>
-					{t("projectSettings.general")}
+				{isGuest ? null : (
+					<>
+						<NavLink end to={base} className={styles.subtab}>
+							{t("projectSettings.general")}
+						</NavLink>
+						<NavLink to={`${base}/statuses`} className={styles.subtab}>
+							{t("projectSettings.statuses")}
+						</NavLink>
+					</>
+				)}
+				<NavLink to={`${base}/fields`} className={styles.subtab}>
+					{t("projectSettings.fields")}
 				</NavLink>
-				<NavLink to={`${base}/statuses`} className={styles.subtab}>
-					{t("projectSettings.statuses")}
-				</NavLink>
-				<NavLink to={`${base}/access`} className={styles.subtab}>
-					{t("projectSettings.access")}
-				</NavLink>
-				<NavLink to={`${base}/agents`} className={styles.subtab}>
-					{t("projectSettings.agents")}
-				</NavLink>
+				{isGuest ? null : (
+					<>
+						<NavLink to={`${base}/access`} className={styles.subtab}>
+							{t("projectSettings.access")}
+						</NavLink>
+						<NavLink to={`${base}/agents`} className={styles.subtab}>
+							{t("projectSettings.agents")}
+						</NavLink>
+					</>
+				)}
 			</nav>
 			<Outlet context={project} />
 		</div>

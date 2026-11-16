@@ -45,6 +45,9 @@ const GeneralPage = lazy(
 const StatusesPage = lazy(
 	() => import("../features/projects/settings/StatusesPage"),
 );
+const FieldsPage = lazy(
+	() => import("../features/projects/settings/FieldsPage"),
+);
 const AgentInstructions = lazy(
 	() => import("../features/projects/settings/AgentInstructions"),
 );
@@ -117,6 +120,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,appearance,invitations}  session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
+ *   /w/:ws/p/:key/settings/fields                       session, project not archived (a guest sees it read-only)
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
  *   /w/:ws/settings/agent-members                       session + workspace admin
@@ -150,15 +154,44 @@ export function AppRoutes() {
 								<Route
 									path="settings"
 									element={
-										<ProjectEditorOnly>
+										<ProjectEditorOnly allowGuests>
 											<ProjectSettingsLayout />
 										</ProjectEditorOnly>
 									}
 								>
-									<Route index element={<GeneralPage />} />
-									<Route path="statuses" element={<StatusesPage />} />
-									<Route path="access" element={<AccessPage />} />
-									<Route path="agents" element={<AgentInstructions />} />
+									<Route
+										index
+										element={
+											<ProjectEditorOnly>
+												<GeneralPage />
+											</ProjectEditorOnly>
+										}
+									/>
+									<Route
+										path="statuses"
+										element={
+											<ProjectEditorOnly>
+												<StatusesPage />
+											</ProjectEditorOnly>
+										}
+									/>
+									<Route path="fields" element={<FieldsPage />} />
+									<Route
+										path="access"
+										element={
+											<ProjectEditorOnly>
+												<AccessPage />
+											</ProjectEditorOnly>
+										}
+									/>
+									<Route
+										path="agents"
+										element={
+											<ProjectEditorOnly>
+												<AgentInstructions />
+											</ProjectEditorOnly>
+										}
+									/>
 								</Route>
 								<Route path="*" element={<NotFound />} />
 							</Route>

@@ -1,4 +1,5 @@
 import {
+	type CustomFieldDTO,
 	DUE_BUCKETS,
 	type FilterField,
 	isCustomFieldFilter,
@@ -20,6 +21,19 @@ export type NameLookup = ReadonlyMap<
 	}
 >;
 
+/** A built-in field, or `cf:<id>` for a custom one. */
+export type ConditionField = FilterField | `cf:${string}`;
+
+const isCustom = (field: ConditionField): field is `cf:${string}` =>
+	isCustomFieldFilter(field);
+const customId = (field: `cf:${string}`) => field.slice("cf:".length);
+
+/** The kinds of custom field a filter can use. */
+export const FILTERABLE_KINDS: readonly CustomFieldDTO["kind"][] = [
+	"select",
+	"person",
+];
+
 export interface SentenceLookups {
 	statuses: NameLookup;
 	people: NameLookup;
@@ -27,6 +41,10 @@ export interface SentenceLookups {
 	projects: NameLookup;
 	/** The epics of the project (a view of the whole workspace has none); `name` is their title. */
 	epics?: NameLookup;
+	/** The custom fields of the project by id; absent while they load (or on a view of the whole workspace). */
+	fields?: ReadonlyMap<string, CustomFieldDTO>;
+	/** `cf:` conditions the server left out of the last search because their field no longer exists. */
+	ignored?: ReadonlySet<string>;
 	/** Fields whose names could not be loaded: their ids read "…", not "(no disponible)". */
 	unavailable?: ReadonlySet<FilterField>;
 }
@@ -40,27 +58,64 @@ export interface SentenceValue {
 	agent?: boolean;
 }
 
-const isAgent = (field: FilterField, id: string, lookups: SentenceLookups) =>
+const isAgent = (field: ConditionField, id: string, lookups: SentenceLookups) =>
 	field === "assignee" && lookups.people.get(id)?.kind === "agent";
 
 export interface SentenceCondition {
-	field: FilterField;
+	field: ConditionField;
 	/** The field as a phrase ("asignada a"). */
 	label: string;
 	op: "is" | "is_not";
 	values: SentenceValue[];
 }
 
-export const fieldLabel = (field: FilterField, t: Translate) =>
-	t(`filter.field.${field}` as MessageKey);
+/** The custom field a `cf:` condition names; `null` when it is gone, `undefined` while they load. */
+function customField(
+	field: `cf:${string}`,
+	lookups: SentenceLookups,
+): CustomFieldDTO | null | undefined {
+	if (lookups.ignored?.has(field)) return null;
+	if (!lookups.fields) return undefined;
+	return lookups.fields.get(customId(field)) ?? null;
+}
 
-/** The text of one value of one field, or null when the id names nothing. */
-function valueLabel(
-	field: FilterField,
+export function fieldLabel(
+	field: ConditionField,
+	t: Translate,
+	lookups?: SentenceLookups,
+): string {
+	if (!isCustom(field)) return t(`filter.field.${field}` as MessageKey);
+	const def = lookups ? customField(field, lookups) : undefined;
+	if (def === null) return t("filter.fieldDeleted");
+	return def?.name ?? t("filter.unknown");
+}
+
+function customValueLabel(
+	field: `cf:${string}`,
 	id: string,
 	lookups: SentenceLookups,
 	t: Translate,
 ): string | null {
+	const def = customField(field, lookups);
+	if (def === undefined) return t("filter.unknown");
+	if (def === null) return null;
+	if (id === "none") return t("filter.value.noValue");
+	if (def.kind === "select")
+		return def.options.find((o) => o.id === id)?.name ?? null;
+	return (
+		lookups.people.get(id)?.name ??
+		(lookups.unavailable?.has("assignee") ? t("filter.unknown") : null)
+	);
+}
+
+/** The text of one value of one field, or null when the id names nothing. */
+function valueLabel(
+	field: ConditionField,
+	id: string,
+	lookups: SentenceLookups,
+	t: Translate,
+): string | null {
+	if (isCustom(field)) return customValueLabel(field, id, lookups, t);
 	switch (field) {
 		case "priority":
 			return (PRIORITIES as readonly string[]).includes(id)
@@ -110,36 +165,30 @@ export function filterSentence(
 	lookups: SentenceLookups,
 	t: Translate,
 ): SentenceCondition[] {
-	// `cf:` (custom field) conditions get their words with the field screens (plan task 7).
-	return filter.conditions.flatMap((condition) => {
-		const field = condition.field;
-		if (isCustomFieldFilter(field)) return [];
-		return [
-			{
-				field: field as FilterField,
-				label: fieldLabel(field as FilterField, t),
-				op: condition.op,
-				values: condition.values.map((id) => {
-					const label = valueLabel(field as FilterField, id, lookups, t);
-					return label === null
-						? { id, label: t("filter.missing"), missing: true }
-						: {
-								id,
-								label,
-								missing: false,
-								...(isAgent(field as FilterField, id, lookups)
-									? { agent: true }
-									: {}),
-							};
-				}),
-			},
-		];
+	return filter.conditions.map((condition) => {
+		const field = condition.field as ConditionField;
+		return {
+			field,
+			label: fieldLabel(field, t, lookups),
+			op: condition.op,
+			values: condition.values.map((id) => {
+				const label = valueLabel(field, id, lookups, t);
+				return label === null
+					? { id, label: t("filter.missing"), missing: true }
+					: {
+							id,
+							label,
+							missing: false,
+							...(isAgent(field, id, lookups) ? { agent: true } : {}),
+						};
+			}),
+		};
 	});
 }
 
 /** Every value a person can pick for `field`, in the order they should be offered. */
 export function valueOptions(
-	field: FilterField,
+	field: ConditionField,
 	lookups: SentenceLookups,
 	t: Translate,
 ): { id: string; label: string; agent?: boolean }[] {
@@ -148,6 +197,13 @@ export function valueOptions(
 		...[...lookup.keys()].filter((id) => !first.includes(id)),
 	];
 	const ids: readonly string[] = (() => {
+		if (isCustom(field)) {
+			const def = customField(field, lookups);
+			if (!def) return [];
+			return def.kind === "select"
+				? ["none", ...def.options.map((o) => o.id)]
+				: named(lookups.people, ["none"]);
+		}
 		switch (field) {
 			case "priority":
 				return PRIORITIES;

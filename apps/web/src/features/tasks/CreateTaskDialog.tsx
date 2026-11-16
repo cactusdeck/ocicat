@@ -1,4 +1,5 @@
 import {
+	type FieldValue,
 	MAX_ASSIGNEES,
 	MAX_LABELS,
 	type Priority,
@@ -8,6 +9,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { useCustomFields } from "../../api/customFields";
 import { useLabels } from "../../api/labels";
 import { useProjectPeople } from "../../api/projects";
 import { useCreateTask } from "../../api/tasks";
@@ -27,12 +29,15 @@ import {
 import { FormError } from "../common/FormError";
 import { useFormErrors } from "../common/useFormErrors";
 import { useShell } from "../shell/ShellContext";
+import { FieldControl } from "./FieldControl";
 import styles from "./Tasks.module.css";
 import { TypeIcon } from "./TypeIcon";
 
 const PRIORITIES = ["none", "urgent", "high", "medium", "low"] as const;
 const MAX_TITLE = 200;
 const FIELDS = ["title", "description", "statusId"] as const;
+/** More custom fields than this wait behind "Más campos". */
+const VISIBLE_FIELDS = 3;
 
 /** A task is started with a title and little else; everything has a default the list can change later. */
 export function CreateTaskDialog({
@@ -89,6 +94,11 @@ function CreateTaskForm({
 	const [type, setType] = useState<TaskType>("task");
 	const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
 	const [labelIds, setLabelIds] = useState<string[]>([]);
+	const customFields = useCustomFields(project.id).data ?? [];
+	const [fieldValues, setFieldValues] = useState<Record<string, FieldValue>>(
+		{},
+	);
+	const [moreFields, setMoreFields] = useState(false);
 	const [pending, setPending] = useState<"close" | "continue" | null>(null);
 
 	const toggle =
@@ -104,6 +114,9 @@ function CreateTaskForm({
 			return form.fail({ title: t("validation.tooLong", { max: MAX_TITLE }) });
 		}
 		form.clear();
+		const sent = Object.fromEntries(
+			Object.entries(fieldValues).filter(([, v]) => v !== null),
+		);
 		setPending(mode);
 		try {
 			const task = await create.mutateAsync({
@@ -115,6 +128,7 @@ function CreateTaskForm({
 				type,
 				assigneeIds,
 				labelIds,
+				...(Object.keys(sent).length > 0 ? { fields: sent } : {}),
 			});
 			toast.show({
 				title: t("tasks.created", { ref: task.ref }),
@@ -126,6 +140,7 @@ function CreateTaskForm({
 			});
 			if (mode === "close") return onClose();
 			setTitle("");
+			setFieldValues({});
 			titleInput.current?.focus();
 		} catch (error) {
 			form.failFrom(error);
@@ -257,6 +272,39 @@ function CreateTaskForm({
 					maxText={t("task.labels.limit", { max: MAX_LABELS })}
 				/>
 			</Field>
+			{customFields.length > 0 ? (
+				<div className={styles.customFields}>
+					{customFields.map((field, i) =>
+						i < VISIBLE_FIELDS || moreFields ? (
+							<FieldControl
+								key={field.id}
+								field={field}
+								value={fieldValues[field.id]}
+								people={people.data ?? []}
+								disabled={false}
+								submitOnEnter
+								onCommit={(value) =>
+									setFieldValues((all) => ({ ...all, [field.id]: value }))
+								}
+							/>
+						) : null,
+					)}
+					{customFields.length > VISIBLE_FIELDS ? (
+						<Button
+							size="sm"
+							variant="ghost"
+							aria-expanded={moreFields}
+							onClick={() => setMoreFields((open) => !open)}
+						>
+							{moreFields
+								? t("tasks.dialog.fewerFields")
+								: t("tasks.dialog.moreFields", {
+										count: customFields.length - VISIBLE_FIELDS,
+									})}
+						</Button>
+					) : null}
+				</div>
+			) : null}
 			<div className={styles.actions}>
 				<Button
 					loading={pending === "continue"}

@@ -3,6 +3,7 @@ import {
 	FILTER_FIELDS,
 	GROUP_FIELDS,
 	type GroupField,
+	isCustomFieldFilter,
 	type Layout,
 	PRIORITIES,
 	SORT_FIELDS,
@@ -27,6 +28,7 @@ export const MAX_FILTER_VALUES = 50;
 const MAX_CONDITIONS = 10;
 const MAX_Q = 200;
 const MAX_VALUE_LENGTH = 100;
+const MAX_FIELD_LENGTH = 110;
 
 type Condition = TaskFilter["conditions"][number];
 
@@ -59,7 +61,13 @@ function parseConditions(text: string): Condition[] {
 		let name = part.slice(0, colon);
 		const op = name.endsWith("!") ? "is_not" : "is";
 		if (op === "is_not") name = name.slice(0, -1);
-		const field = FILTER_FIELDS.find((f) => f === name);
+		// A custom field's name has a colon (`cf:<id>`), written escaped.
+		name = unescapeValue(name);
+		const field: string | undefined =
+			FILTER_FIELDS.find((f) => f === name) ??
+			(isCustomFieldFilter(name) && name.length <= MAX_FIELD_LENGTH
+				? name
+				: undefined);
 		if (!field || seen.has(field)) continue;
 		const closed = CLOSED[field];
 		const values: string[] = [];
@@ -83,7 +91,7 @@ const writeConditions = (conditions: readonly Condition[]) =>
 	conditions
 		.map(
 			(c) =>
-				`${c.field}${c.op === "is_not" ? "!" : ""}:${c.values.map(escapeValue).join(",")}`,
+				`${escapeValue(c.field)}${c.op === "is_not" ? "!" : ""}:${c.values.map(escapeValue).join(",")}`,
 		)
 		.join(";");
 

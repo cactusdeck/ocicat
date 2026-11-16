@@ -1,4 +1,5 @@
 import type {
+	CustomFieldDTO,
 	PersonDTO,
 	StatusDTO,
 	TaskDetailDTO,
@@ -22,6 +23,8 @@ export interface EventLookups {
 	people: ReadonlyMap<string, PersonDTO>;
 	statuses: ReadonlyMap<string, StatusDTO>;
 	labels: ReadonlyMap<string, { name: string }>;
+	/** The custom fields of the project by id: they name the options a history line mentions. */
+	fields?: ReadonlyMap<string, CustomFieldDTO>;
 }
 
 const str = (value: unknown): string | null =>
@@ -127,11 +130,17 @@ export function EventLine({
 					})
 				: t("activity.viaMcp", { actor: person0 })
 			: person0;
-	// Option and person ids read as they are until the field screens name them (plan task 7).
-	const fieldText = (v: unknown) =>
-		v === null || v === undefined || v === ""
-			? t("activity.noEpic")
-			: String(v);
+	// A custom field's value: a select's option and a person's id are named from what the page loaded.
+	const fieldText = (v: unknown) => {
+		if (v === null || v === undefined || v === "") return t("activity.noValue");
+		const def = lookups.fields?.get(str(data.fieldId) ?? "");
+		const kind = def?.kind ?? str(data.kind);
+		if (kind === "select")
+			return def?.options.find((o) => o.id === v)?.name ?? gone;
+		if (kind === "person") return person(v);
+		if (kind === "date") return date(v);
+		return String(v);
+	};
 	const task = (id: unknown) => {
 		const key = str(id);
 		return key ? <TaskMention id={key} slug={lookups.slug} /> : gone;

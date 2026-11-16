@@ -14,7 +14,7 @@ function focusRow(row: HTMLElement) {
 
 /**
  * The shortcuts of a list or a board: `j` and `k` walk the rows (or cards, column after column),
- * `m` opens the "Mover" menu of the focused one and `s a p l d` open the panel of the focused one
+ * `m` opens the "Mover" menu of the focused one and `s a p t l d` open the panel of the focused one
  * on that property. All of them need the focus to be on a row; `container` is where the rows are.
  */
 export function useListShortcuts(container: RefObject<HTMLElement | null>) {
@@ -55,6 +55,7 @@ export function useListShortcuts(container: RefObject<HTMLElement | null>) {
 	useShortcut("status", onProperty("status"));
 	useShortcut("assign", onProperty("assign"));
 	useShortcut("priority", onProperty("priority"));
+	useShortcut("type", onProperty("type"));
 	useShortcut("labels", onProperty("labels"));
 	useShortcut("due", onProperty("due"));
 }

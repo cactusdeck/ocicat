@@ -3,6 +3,7 @@ import {
 	dueRange,
 	FILTER_FIELDS,
 	GROUP_FIELDS,
+	isCustomFieldFilter,
 	PRIORITIES,
 	parseTaskRef,
 	SORT_FIELDS,
@@ -67,7 +68,10 @@ function parseFilter(raw: unknown, path: (string | number)[]): Filter {
 	const conditions = f.conditions.map((c: unknown, i: number): Condition => {
 		const at = [...path, "conditions", i];
 		const cond = (c ?? {}) as Record<string, unknown>;
-		if (!(FILTER_FIELDS as readonly unknown[]).includes(cond.field))
+		if (
+			!(FILTER_FIELDS as readonly unknown[]).includes(cond.field) &&
+			!(typeof cond.field === "string" && isCustomFieldFilter(cond.field))
+		)
 			throw new Invalid([...at, "field"], "Invalid option");
 		if (cond.op !== "is" && cond.op !== "is_not")
 			throw new Invalid([...at, "op"], "Invalid option");
@@ -237,6 +241,18 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 	): boolean => {
 		const has = (id: string) => c.values.includes(id);
 		let match: boolean;
+		if (isCustomFieldFilter(c.field)) {
+			const field = db.customFields.find(
+				(f) => f.id === c.field.slice("cf:".length),
+			);
+			// A field that no longer exists is left out of the search.
+			if (!field) return true;
+			const value = db.fieldValues[task.id]?.[field.id];
+			match =
+				(value !== undefined && has(String(value))) ||
+				(value === undefined && has("none"));
+			return c.op === "is_not" ? !match : match;
+		}
 		switch (c.field) {
 			case "status":
 				match = has(task.statusId);
@@ -535,7 +551,15 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				}
 				const items = all.slice(start, start + input.limit);
 				const last = items[items.length - 1];
+				const ignored = input.filter.conditions
+					.filter(
+						(c) =>
+							isCustomFieldFilter(c.field) &&
+							!db.customFields.some((f) => `cf:${f.id}` === c.field),
+					)
+					.map((c) => c.field);
 				return HttpResponse.json({
+					...(ignored.length > 0 ? { ignoredConditions: ignored } : {}),
 					items: items.map((x) => served(db, x)),
 					total: all.length,
 					nextCursor:

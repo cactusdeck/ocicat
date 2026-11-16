@@ -8,6 +8,11 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import { TASK_TYPES, type TaskType } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
+import {
+	planFieldValues,
+	valuesOfTask,
+	writeFieldValues,
+} from "./fieldHandlers";
 import type { FakeDb } from "./handlers";
 
 const BASE = "/api/v1";
@@ -157,7 +162,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			relations: shown,
 			hiddenRelationCount: hidden,
 			attachments: db.attachments.filter((a) => a.taskId === task.id),
-			fields: {},
+			fields: valuesOfTask(db, task.id),
 		};
 	};
 
@@ -379,6 +384,11 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			for (const x of (b.removeLabelIds as string[] | undefined) ?? [])
 				labels.delete(x);
 			next.labelIds = [...labels];
+			if (b.fields !== undefined) {
+				const planned = planFieldValues(db, h, project, b.fields);
+				if ("reply" in planned) return planned.reply;
+				writeFieldValues(db, task.id, planned.values);
+			}
 			next.updatedAt = Date.now();
 			Object.assign(task, next);
 			if (typeof b.description === "string")

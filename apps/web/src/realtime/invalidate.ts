@@ -5,6 +5,7 @@ import type {
 	QueryClient,
 } from "@tanstack/react-query";
 import { agentKeys } from "../api/agents";
+import { fieldKeys } from "../api/customFields";
 import { labelKeys } from "../api/labels";
 import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
@@ -40,6 +41,8 @@ export const inboxKeys = {
  * | comments                      | the task by id (with its activity) and by reference                     |
  * | project created               | project lists (sidebar)                                                 |
  * | project updated / statuses    | project lists and details, searches, every task detail                  |
+ * | project fields                | the above, plus the project's field list (a task's open text is local   |
+ * |                               | state: a refresh never overwrites what is being typed)                  |
  * | project archived / unarchived | project lists and details, searches of the project                      |
  * | project access                | the above, plus who can see it (access, people), the inbox and its      |
  * |                               | number                                                                  |
@@ -92,6 +95,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			void invalidateTaskSearch(qc, event.projectId);
 			if (event.op === "archived" || event.op === "unarchived") return;
 			void invalidateTaskDetails(qc);
+			if (event.op === "fields") stale(fieldKeys.project(event.projectId));
 			if (event.op === "access") {
 				stale(projectKeys.access(event.projectId));
 				stale(projectKeys.people(event.projectId));

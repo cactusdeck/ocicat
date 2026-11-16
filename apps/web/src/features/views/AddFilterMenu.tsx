@@ -1,11 +1,19 @@
-import { FILTER_FIELDS, type FilterField } from "@cactusdeck/pulso-shared";
+import {
+	type CustomFieldDTO,
+	FILTER_FIELDS,
+	type FilterField,
+} from "@cactusdeck/pulso-shared";
 import { forwardRef, useRef } from "react";
 import { useT } from "../../i18n";
 import { Button, Menu } from "../../ui";
 import { PlusIcon } from "../../ui/icons";
 import { ariaKeys } from "../../ui/shortcutKeys";
 import { keysOf } from "../palette/shortcuts";
-import { fieldLabel } from "./filterSentence";
+import {
+	type ConditionField,
+	FILTERABLE_KINDS,
+	fieldLabel,
+} from "./filterSentence";
 
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -13,24 +21,38 @@ const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const AddFilterMenu = forwardRef<
 	HTMLButtonElement,
 	{
-		used: readonly FilterField[];
+		used: readonly ConditionField[];
 		/** The fields this scope can filter by; all of them when left out. */
 		offered?: readonly FilterField[];
-		onPick(field: FilterField): void;
+		/** The custom fields of the project: the select and person ones can be filtered by. */
+		customFields?: readonly CustomFieldDTO[];
+		onPick(field: ConditionField): void;
 	}
->(function AddFilterMenu({ used, offered = FILTER_FIELDS, onPick }, ref) {
+>(function AddFilterMenu(
+	{ used, offered = FILTER_FIELDS, customFields = [], onPick },
+	ref,
+) {
 	const t = useT();
 	const picked = useRef(false);
-	const items = FILTER_FIELDS.filter(
-		(f) => offered.includes(f) && !used.includes(f),
-	).map((field) => ({
-		id: field,
-		label: upperFirst(fieldLabel(field, t)),
-		onSelect: () => {
-			picked.current = true;
-			onPick(field);
-		},
-	}));
+	const fields: { field: ConditionField; label: string }[] = [
+		...FILTER_FIELDS.filter((f) => offered.includes(f)).map((field) => ({
+			field,
+			label: upperFirst(fieldLabel(field, t)),
+		})),
+		...customFields
+			.filter((f) => FILTERABLE_KINDS.includes(f.kind))
+			.map((f) => ({ field: `cf:${f.id}` as const, label: f.name })),
+	];
+	const items = fields
+		.filter(({ field }) => !used.includes(field))
+		.map(({ field, label }) => ({
+			id: field,
+			label,
+			onSelect: () => {
+				picked.current = true;
+				onPick(field);
+			},
+		}));
 	return (
 		<Menu
 			trigger={

@@ -1,8 +1,4 @@
-import {
-	FILTER_FIELDS,
-	type FilterField,
-	type TaskFilter,
-} from "@cactusdeck/pulso-shared";
+import { FILTER_FIELDS, type TaskFilter } from "@cactusdeck/pulso-shared";
 import {
 	Fragment,
 	type RefObject,
@@ -20,6 +16,7 @@ import { AddFilterMenu } from "./AddFilterMenu";
 import { ConditionPicker } from "./ConditionPicker";
 import styles from "./FilterBar.module.css";
 import {
+	type ConditionField,
 	fieldLabel,
 	filterSentence,
 	type SentenceCondition,
@@ -102,7 +99,7 @@ export function FilterBar({
 	const { filter } = view.config;
 	const lookups = useMemo(() => scopeLookups(scope), [scope]);
 	const sentence = filterSentence(filter, lookups, t);
-	const [draft, setDraft] = useState<FilterField | null>(null);
+	const [draft, setDraft] = useState<ConditionField | null>(null);
 	const addRef = useRef<HTMLButtonElement>(null);
 	const searchRef = useRef<HTMLInputElement>(null);
 	// `/` goes to the text of the filter and `f` opens "Añadir filtro".
@@ -119,7 +116,7 @@ export function FilterBar({
 	if (draft !== null && pending) {
 		conditions.push({
 			field: draft,
-			label: fieldLabel(draft, t),
+			label: fieldLabel(draft, t, lookups),
 			op: "is",
 			values: [],
 		});
@@ -127,7 +124,7 @@ export function FilterBar({
 	const hasFilter = filter.conditions.length > 0 || filter.q !== undefined;
 
 	const edit = (
-		field: FilterField,
+		field: ConditionField,
 		apply: (c: Condition) => Condition | null,
 	) => {
 		let removed = false;
@@ -207,6 +204,7 @@ export function FilterBar({
 					ref={addRef}
 					used={conditions.map((c) => c.field)}
 					offered={scope.project ? FILTER_FIELDS : WORKSPACE_FIELDS}
+					customFields={scope.fields ?? []}
 					onPick={setDraft}
 				/>
 			</div>

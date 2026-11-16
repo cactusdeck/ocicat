@@ -36,6 +36,7 @@ export type CreateTaskBody = Pick<CreateTaskInput, "projectId" | "title"> &
 			| "labelIds"
 			| "type"
 			| "epicId"
+			| "fields"
 		>
 	> & { statusId?: string; parentId?: string };
 
@@ -170,6 +171,7 @@ const FIELDS_OF_PATCH: (keyof TaskDetailDTO)[] = [
 	"assigneeIds",
 	"primaryAssigneeId",
 	"labelIds",
+	"fields",
 ];
 
 function applyPatch(task: TaskDetailDTO, patch: TaskPatch): TaskDetailDTO {
@@ -191,6 +193,14 @@ function applyPatch(task: TaskDetailDTO, patch: TaskPatch): TaskDetailDTO {
 		next.epicId = patch.epicId;
 		next.epic =
 			patch.epicId === null ? null : (patch.optimisticEpic ?? task.epic);
+	}
+	if (patch.fields !== undefined) {
+		const merged = { ...task.fields };
+		for (const [id, value] of Object.entries(patch.fields)) {
+			if (value === null) delete merged[id];
+			else merged[id] = value;
+		}
+		next.fields = merged;
 	}
 	if (patch.addAssigneeIds || patch.removeAssigneeIds) {
 		const removed = new Set(patch.removeAssigneeIds ?? []);
@@ -251,7 +261,18 @@ export function useUpdateTask(task: TaskDetailDTO) {
 				const reverted = { ...old } as Record<string, unknown>;
 				// Only what this patch changed goes back; other edits in flight stay.
 				for (const field of touched) {
+					if (field === "fields") continue;
 					if (changedBy(_patch, field)) reverted[field] = before[field];
+				}
+				// Custom fields go back one by one: another field's edit in flight stays.
+				if (_patch.fields) {
+					const back = { ...old.fields };
+					for (const id of Object.keys(_patch.fields)) {
+						const previous = before.fields[id];
+						if (previous === undefined) delete back[id];
+						else back[id] = previous;
+					}
+					reverted.fields = back;
 				}
 				return reverted as unknown as TaskDetailDTO;
 			});

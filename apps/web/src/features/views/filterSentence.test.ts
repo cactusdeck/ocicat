@@ -1,7 +1,11 @@
 import type { TaskFilter } from "@cactusdeck/pulso-shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { activateLocale, t } from "../../i18n";
-import { filterSentence, type SentenceLookups } from "./filterSentence";
+import {
+	filterSentence,
+	type SentenceLookups,
+	valueOptions,
+} from "./filterSentence";
 
 const lookups: SentenceLookups = {
 	statuses: new Map([["s1", { name: "Por hacer" }]]),
@@ -143,5 +147,75 @@ describe("filterSentence", () => {
 			label: "(no disponible)",
 			missing: true,
 		});
+	});
+});
+
+describe("custom field conditions", () => {
+	beforeEach(async () => {
+		await activateLocale("es");
+	});
+	const field = {
+		id: "f1",
+		projectId: "p1",
+		name: "Cliente",
+		kind: "select" as const,
+		position: "a0",
+		options: [
+			{ id: "o1", name: "ACME", color: "blue" as const },
+			{ id: "o2", name: "Globex", color: "green" as const },
+		],
+	};
+	const withFields: SentenceLookups = {
+		...lookups,
+		fields: new Map([["f1", field]]),
+	};
+	const one = (
+		l: SentenceLookups,
+		conditions: { field: string; op: "is" | "is_not"; values: string[] }[],
+	) => filterSentence({ conditions }, l, t);
+
+	it("names the field and its options", () => {
+		expect(
+			one(withFields, [{ field: "cf:f1", op: "is", values: ["o1", "none"] }]),
+		).toEqual([
+			{
+				field: "cf:f1",
+				label: "Cliente",
+				op: "is",
+				values: [
+					{ id: "o1", label: "ACME", missing: false },
+					{ id: "none", label: "sin valor", missing: false },
+				],
+			},
+		]);
+	});
+	it("marks a removed option as missing", () => {
+		expect(
+			one(withFields, [{ field: "cf:f1", op: "is", values: ["zz"] }])[0]
+				?.values[0],
+		).toMatchObject({ missing: true });
+	});
+	it("says '(campo borrado)' for a field that is gone, from the list or from the server's ignoredConditions", () => {
+		const gone = one(withFields, [
+			{ field: "cf:f9", op: "is", values: ["o1"] },
+		])[0];
+		expect(gone?.label).toBe("(campo borrado)");
+		expect(gone?.values[0]).toMatchObject({ missing: true });
+		const ignored = one({ ...withFields, ignored: new Set(["cf:f1"]) }, [
+			{ field: "cf:f1", op: "is", values: ["o1"] },
+		])[0];
+		expect(ignored?.label).toBe("(campo borrado)");
+	});
+	it("does not call a field deleted while the fields are still loading", () => {
+		expect(
+			one(lookups, [{ field: "cf:f1", op: "is", values: ["o1"] }])[0]?.label,
+		).toBe("…");
+	});
+	it("lists none and the options of a select as the values to pick", () => {
+		expect(valueOptions("cf:f1", withFields, t).map((o) => o.label)).toEqual([
+			"sin valor",
+			"ACME",
+			"Globex",
+		]);
 	});
 });

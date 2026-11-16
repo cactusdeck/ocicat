@@ -1,5 +1,6 @@
 import type {
 	CommentDTO,
+	CustomFieldDTO,
 	InstanceDTO,
 	InvitationDTO,
 	LabelDTO,
@@ -159,6 +160,22 @@ export function makeStatuses(projectId: string): StatusDTO[] {
 			position: `a${i}`,
 		}),
 	);
+}
+
+/** A select field "Cliente" with two options; override `kind`, `options`... for other kinds. */
+export function makeField(over: Partial<CustomFieldDTO> = {}): CustomFieldDTO {
+	return {
+		id: "f1",
+		projectId: "p1",
+		name: "Cliente",
+		kind: "select",
+		position: "a0",
+		options: [
+			{ id: "o1", name: "ACME", color: "blue" },
+			{ id: "o2", name: "Globex", color: "green" },
+		],
+		...over,
+	};
 }
 
 export function makeLabel(over: Partial<LabelDTO> = {}): LabelDTO {

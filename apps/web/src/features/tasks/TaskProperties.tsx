@@ -30,6 +30,7 @@ import { openControl } from "../palette/openControl";
 import { keysOf } from "../palette/shortcuts";
 import { useShortcut } from "../palette/useShortcuts";
 import { useShell } from "../shell/ShellContext";
+import { CustomFieldsSection } from "./CustomFieldsSection";
 import { EpicField } from "./EpicField";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
 import { TaskChip } from "./TaskChip";
@@ -267,6 +268,12 @@ export function TaskProperties({
 				task={task}
 				project={project}
 				workspaceId={workspaceId}
+				readOnly={readOnly}
+				onChange={onChange}
+			/>
+			<CustomFieldsSection
+				task={task}
+				people={people}
 				readOnly={readOnly}
 				onChange={onChange}
 			/>

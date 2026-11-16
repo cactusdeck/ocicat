@@ -1,4 +1,5 @@
 import type {
+	CustomFieldDTO,
 	FilterField,
 	LabelDTO,
 	PersonDTO,
@@ -8,6 +9,7 @@ import type {
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
 import { useMemo } from "react";
+import { useCustomFields } from "../../api/customFields";
 import { useLabels } from "../../api/labels";
 import { useProjectPeople } from "../../api/projects";
 import { type EpicInfo, useProjectEpics } from "../../api/search";
@@ -27,6 +29,10 @@ export interface Scope {
 	projects: ProjectDTO[];
 	/** The epics of the project, for the "Épica" filter (only on a project's page). */
 	epics?: readonly EpicInfo[];
+	/** The custom fields of the project, in order; absent while they load and on a view of the whole workspace. */
+	fields?: readonly CustomFieldDTO[];
+	/** `cf:` conditions the server left out of the last search (their field is gone). */
+	ignoredConditions?: ReadonlySet<string>;
 	/** Lookups that failed to load: names of these fields cannot be shown. */
 	unavailable?: ReadonlySet<FilterField>;
 }
@@ -38,8 +44,9 @@ const byName = <T extends { id: string; name: string }>(items: readonly T[]) =>
 export function scopeLookups(
 	scope: Pick<
 		Scope,
-		"statuses" | "people" | "labels" | "projects" | "epics"
+		"statuses" | "people" | "labels" | "projects" | "epics" | "fields"
 	> & {
+		ignoredConditions?: ReadonlySet<string>;
 		unavailable?: ReadonlySet<FilterField>;
 	},
 ): SentenceLookups {
@@ -51,6 +58,10 @@ export function scopeLookups(
 		epics: new Map(
 			(scope.epics ?? []).map((e) => [e.id, { name: e.title }] as const),
 		),
+		...(scope.fields
+			? { fields: new Map(scope.fields.map((f) => [f.id, f] as const)) }
+			: {}),
+		...(scope.ignoredConditions ? { ignored: scope.ignoredConditions } : {}),
 		...(scope.unavailable ? { unavailable: scope.unavailable } : {}),
 	};
 }
@@ -79,6 +90,7 @@ export function useProjectScope(
 	const people = useProjectPeople(project.id);
 	const labels = useLabels(workspace.id);
 	const epics = useProjectEpics(workspace.id, project.id);
+	const fields = useCustomFields(project.id);
 	const scope = useMemo<Scope>(
 		() => ({
 			workspace,
@@ -90,6 +102,7 @@ export function useProjectScope(
 			labels: labels.data ?? [],
 			projects: [project],
 			epics: epics.data ?? [],
+			...(fields.data ? { fields: fields.data } : {}),
 			unavailable: new Set<FilterField>([
 				...(people.isError ? (["assignee"] as const) : []),
 				...(labels.isError ? (["label"] as const) : []),
@@ -102,6 +115,7 @@ export function useProjectScope(
 			people.data,
 			labels.data,
 			epics.data,
+			fields.data,
 			people.isError,
 			labels.isError,
 			epics.isError,

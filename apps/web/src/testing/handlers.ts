@@ -1,6 +1,8 @@
 import type {
 	AttachmentDTO,
 	CommentDTO,
+	CustomFieldDTO,
+	FieldValue,
 	InstanceDTO,
 	InvitationDTO,
 	InvitationPreviewDTO,
@@ -38,6 +40,12 @@ import {
 	type FakeConsent,
 } from "./agentHandlers";
 import { appearanceHandlers } from "./appearanceHandlers";
+import {
+	fieldHandlers,
+	planFieldValues,
+	valuesOfTask,
+	writeFieldValues,
+} from "./fieldHandlers";
 import {
 	makeInstance,
 	makeInvitation,
@@ -100,6 +108,10 @@ export interface FakeDb {
 	projectMembers: Record<string, string[]>;
 	/** Statuses of every project; `taskCount` is computed from `tasks` when they are served. */
 	statuses: StatusDTO[];
+	/** Custom field definitions of every project. */
+	customFields: CustomFieldDTO[];
+	/** Custom field values by task id, then field id (only the ones with a value). */
+	fieldValues: Record<string, Record<string, FieldValue>>;
 	/** Every task of every project, deleted ones excluded. */
 	tasks: TaskSummaryDTO[];
 	/** Tasks that were deleted (and can be restored). */
@@ -209,6 +221,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		projectTeams: {},
 		projectMembers: {},
 		statuses: [...makeStatuses("p1"), ...makeStatuses("p2")],
+		customFields: [],
+		fieldValues: {},
 		tasks: [],
 		deletedTasks: [],
 		relations: [],
@@ -388,6 +402,7 @@ export function handlersFor(db: FakeDb) {
 	};
 	return [
 		...taskHandlers(db, taskHelpers),
+		...fieldHandlers(db, taskHelpers),
 		...searchHandlers(db, taskHelpers),
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
@@ -1303,6 +1318,16 @@ export function handlersFor(db: FakeDb) {
 					valid: TASK_TYPES,
 				});
 			}
+			const planned =
+				(b as { fields?: unknown }).fields === undefined
+					? { values: [] as [string, FieldValue][] }
+					: planFieldValues(
+							db,
+							taskHelpers,
+							project,
+							(b as { fields?: unknown }).fields,
+						);
+			if ("reply" in planned) return planned.reply;
 			const epicId = b.epicId ?? null;
 			const epicIssue = epicProblem(
 				db,
@@ -1349,6 +1374,7 @@ export function handlersFor(db: FakeDb) {
 				completedAt: null,
 			};
 			db.tasks.push(task);
+			writeFieldValues(db, task.id, planned.values);
 			if (parent)
 				parent.subtasks = {
 					...parent.subtasks,
@@ -1408,7 +1434,7 @@ export function handlersFor(db: FakeDb) {
 				relations: [],
 				hiddenRelationCount: 0,
 				attachments: [],
-				fields: {},
+				fields: valuesOfTask(db, task.id),
 			};
 			return HttpResponse.json(detail, { status: 201 });
 		}),
