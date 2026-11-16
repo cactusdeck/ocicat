@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import {
 	type BrandAssetDTO,
 	PulsoJson,
@@ -232,6 +233,7 @@ describe("index.html carries the installation's name and the favicon's version",
 		'<link rel="icon" href="/brand/favicon" />',
 		"<title>Pulso</title>",
 		'<script src="/theme-init.js"></script>',
+		`<!-- ${"x".repeat(1100)} -->`,
 		'</head><body><div id="root"></div></body></html>',
 	].join("\n");
 
@@ -247,7 +249,7 @@ describe("index.html carries the installation's name and the favicon's version",
 
 	it("writes the escaped name into <title> and <meta name=pulso-name>, adds ?v= to the favicon, and no inline script", async () => {
 		const { t, ana } = await bootWeb();
-		const name = `<b>"Taller" & 'Norte'</b>`;
+		const name = `</title><script>alert(1)</script><b>"Taller" & 'Norte'</b>`;
 		expect(
 			(await ana.patch<ThemeDTO>("/admin/appearance", { name })).status,
 		).toBe(200);
@@ -257,11 +259,13 @@ describe("index.html carries the installation's name and the favicon's version",
 			.then((r) => (r.body as unknown as { theme: ThemeDTO }).theme);
 		const html = await (await t.app.request("/some/route")).text();
 		const escaped =
-			"&lt;b&gt;&quot;Taller&quot; &amp; &#39;Norte&#39;&lt;/b&gt;";
+			"&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;b&gt;&quot;Taller&quot; &amp; &#39;Norte&#39;&lt;/b&gt;";
 		expect(html).toContain(`<title>${escaped}</title>`);
 		expect(html).toContain(`<meta name="pulso-name" content="${escaped}" />`);
 		expect(html).toContain(`href="/brand/favicon?v=${theme.version}"`);
 		expect(html).not.toContain("<b>");
+		expect(html).not.toContain("</title><script>");
+		expect(html).not.toContain("alert(1)</script>");
 		// The strict policy is untouched: no inline script appeared.
 		for (const m of html.matchAll(/<script\b[^>]*>/g))
 			expect(m[0]).toContain("src=");
@@ -279,5 +283,31 @@ describe("index.html carries the installation's name and the favicon's version",
 		expect(after.match(/favicon\?v=(\d+)/)?.[1]).not.toBe(
 			before.match(/favicon\?v=(\d+)/)?.[1],
 		);
+	});
+
+	it("never serves a stale name through the gzip cache after a rename or a theme change", async () => {
+		const { t, ana } = await bootWeb();
+		const gz = { "accept-encoding": "gzip" };
+		const page = async (path = "/") => {
+			const res = await t.app.request(path, { headers: gz });
+			expect(res.headers.get("content-encoding")).toBe("gzip");
+			return gunzipSync(Buffer.from(await res.arrayBuffer())).toString();
+		};
+		const version = (html: string) => html.match(/favicon\?v=(\d+)/)?.[1];
+		const first = await page();
+		expect(await page("/w/otra/ruta")).toBe(first); // served from the cache
+		expect(first).toContain(`content="${SETUP_BODY.instanceName}"`);
+		await ana.patch("/admin/appearance", { name: "Otro Nombre" });
+		const renamed = await page();
+		expect(renamed).toContain("<title>Otro Nombre</title>");
+		expect(renamed).toContain(
+			'<meta name="pulso-name" content="Otro Nombre" />',
+		);
+		expect(version(renamed)).not.toBe(version(first));
+		// Same name, new theme version: the favicon address moves.
+		await ana.patch("/admin/appearance", { accent: "#B45309" });
+		const accented = await page();
+		expect(accented).toContain("<title>Otro Nombre</title>");
+		expect(version(accented)).not.toBe(version(renamed));
 	});
 });
