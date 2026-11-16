@@ -93,7 +93,7 @@ export function commentsEvent(
 }
 
 export function groupEvent(
-	type: "labels" | "views" | "members",
+	type: "labels" | "views" | "members" | "milestones",
 	workspaceId: string,
 	projectId: string | null,
 	actor: Actor,

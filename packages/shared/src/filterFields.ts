@@ -15,6 +15,8 @@ export const FILTER_FIELDS = [
 	"epic",
 	/** Values: a cycle id, `none` or `current`. */
 	"cycle",
+	/** Values: a milestone id or `none`. Not for guests. */
+	"milestone",
 ] as const;
 
 export const SORT_FIELDS = [
@@ -36,6 +38,7 @@ export const GROUP_FIELDS = [
 	"project",
 	"type",
 	"cycle",
+	"milestone",
 	"none",
 ] as const;
 

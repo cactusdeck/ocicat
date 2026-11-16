@@ -309,6 +309,11 @@ export const tasks = sqliteTable(
 		 * `epic_id`: services keep it valid and deleting a cycle clears it.
 		 */
 		cycleId: text("cycle_id"),
+		/**
+		 * The milestone (same workspace, not closed when set). No foreign key,
+		 * like `cycle_id`: services keep it valid and deleting a milestone clears it.
+		 */
+		milestoneId: text("milestone_id"),
 		primaryAssigneeId: text("primary_assignee_id").references(
 			() => users.id,
 			setNull,
@@ -332,6 +337,37 @@ export const tasks = sqliteTable(
 		index("tasks_parent_id_idx").on(t.parentId),
 		index("tasks_epic_id_idx").on(t.epicId),
 		index("tasks_cycle_id_idx").on(t.cycleId),
+		index("tasks_milestone_id_idx").on(t.milestoneId),
+	],
+);
+
+/**
+ * A milestone of a workspace: a target that tasks of any project can work
+ * towards. Only `closed_at` is stored of its state. Names are unique per
+ * workspace without caring for case or accents (`name_key`).
+ */
+export const milestones = sqliteTable(
+	"milestones",
+	{
+		id: text("id").primaryKey(),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		name: text("name").notNull(),
+		/** `normalizeSearch(name)`: what uniqueness compares. */
+		nameKey: text("name_key").notNull(),
+		description: text("description").notNull().default(""),
+		/** Calendar day `YYYY-MM-DD`. */
+		targetDate: text("target_date"),
+		closedAt: integer("closed_at"),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [
+		unique("milestones_workspace_id_name_key_unique").on(
+			t.workspaceId,
+			t.nameKey,
+		),
 	],
 );
 

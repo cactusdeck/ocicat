@@ -20,7 +20,7 @@ import type { DbOrTx } from "../db/types";
 import { type CycleRow, loadCycleFor } from "./cycleAccess";
 import { closeAndCarry } from "./cycleRollover";
 import { toCycleDTO } from "./mappers";
-import { cycleProgress } from "./progress";
+import { progressOfCycle } from "./progress";
 import { loadProjectFor } from "./projects";
 import { announce, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
@@ -109,7 +109,7 @@ export async function getCycle(
 	const { cycle } = await loadCycleFor(ctx, actor, cycleId, "project.read");
 	return {
 		...toCycleDTO(cycle, today),
-		progress: await cycleProgress(ctx, actor, { cycleId: cycle.id }),
+		progress: await progressOfCycle(ctx.db, cycle),
 	};
 }
 

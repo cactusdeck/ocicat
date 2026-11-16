@@ -64,7 +64,7 @@ export const LiveEvent = z.discriminatedUnion("type", [
 		at: At,
 	}),
 	z.object({
-		type: z.enum(["labels", "views", "members"]),
+		type: z.enum(["labels", "views", "members", "milestones"]),
 		workspaceId: Id,
 		projectId: Id.nullable().optional(),
 		actorId: Id.nullable(),

@@ -4,11 +4,13 @@ import { projectMembers, tasks } from "../db/schema";
 import {
 	seedCycle,
 	seedMembership,
+	seedMilestone,
 	seedProject,
 	seedTask,
 	seedUser,
 } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import { createMilestone } from "./milestones";
 import { cycleProgress } from "./progress";
 
 async function setup() {
@@ -176,5 +178,70 @@ describe("cycleProgress", () => {
 		});
 		const p = await cycleProgress(s.ctx, s.admin, { cycleId: s.cycle.id });
 		expect(p.tasks.done).toBe(0);
+	});
+});
+
+describe("progress percentage", () => {
+	it("never shows 100 while something is still open: 199 of 200 is 99", async () => {
+		const s = await setup();
+		await s.put("Por hacer");
+		for (let i = 0; i < 199; i++) await s.put("Hecho");
+		const p = await cycleProgress(s.ctx, s.admin, { cycleId: s.cycle.id });
+		expect(p.tasks).toMatchObject({ unstarted: 1, done: 199 });
+		expect(p.percent).toBe(99);
+	});
+
+	it("is 100 only when nothing is left open", async () => {
+		const s = await setup();
+		await s.put("Hecho");
+		await s.put("Cancelado");
+		expect(
+			(await cycleProgress(s.ctx, s.admin, { cycleId: s.cycle.id })).percent,
+		).toBe(100);
+		await s.put("En curso");
+		expect(
+			(await cycleProgress(s.ctx, s.admin, { cycleId: s.cycle.id })).percent,
+		).toBe(50);
+	});
+});
+
+describe("cycleProgress by milestone", () => {
+	it("counts the tasks of the milestone across projects, like a cycle does", async () => {
+		const s = await setup();
+		const other = await seedProject(s.ctx, {
+			workspaceId: s.ws.id,
+			key: "OTR",
+		});
+		const m = await seedMilestone(s.ctx, {
+			workspaceId: s.ws.id,
+			name: "Beta",
+		});
+		const put = (projectId: string, statusId: string) =>
+			seedTask(s.ctx, { projectId, statusId, milestoneId: m.id });
+		await put(s.project.id, s.status("Hecho").id);
+		await put(other.project.id, other.statuses[0]?.id ?? "");
+		const p = await cycleProgress(s.ctx, s.admin, { milestoneId: m.id });
+		expect(p.tasks).toMatchObject({ done: 1, unstarted: 1 });
+		expect(p.percent).toBe(50);
+	});
+
+	it("is not_found for a guest, a stranger and an unknown id", async () => {
+		const s = await setup();
+		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Beta" });
+		const guest = await seedUser(s.ctx);
+		await seedMembership(s.ctx, {
+			workspaceId: s.ws.id,
+			userId: guest.id,
+			role: "guest",
+		});
+		for (const who of [as(guest.id), as((await seedUser(s.ctx)).id)])
+			expect(
+				(await rejection(cycleProgress(s.ctx, who, { milestoneId: m.id })))
+					?.code,
+			).toBe("not_found");
+		expect(
+			(await rejection(cycleProgress(s.ctx, s.admin, { milestoneId: "nope" })))
+				?.code,
+		).toBe("not_found");
 	});
 });

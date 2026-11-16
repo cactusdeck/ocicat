@@ -15,6 +15,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import { loadCycleFor } from "./cycleAccess";
 import {
 	createCycle,
 	cycleState,
@@ -617,6 +618,22 @@ describe("listCycles and getCycle", () => {
 			(await rejection(listCycles(s.ctx, s.stranger, s.project.id, opts)))
 				?.code,
 		).toBe("not_found");
+	});
+
+	it("getCycle loads the cycle and checks its project once, not twice", async () => {
+		const s = await setup();
+		const c = await createCycle(s.ctx, s.admin, s.project.id, {}, opts);
+		let calls = 0;
+		s.ctx.policies.push(async (_q, next) => {
+			calls++;
+			return next();
+		});
+		await loadCycleFor(s.ctx, s.admin, c.id, "project.read");
+		const once = calls;
+		calls = 0;
+		await getCycle(s.ctx, s.admin, c.id, opts);
+		expect(once).toBeGreaterThan(0);
+		expect(calls).toBe(once);
 	});
 
 	it("getCycle returns the cycle with its progress", async () => {

@@ -59,6 +59,8 @@ export const CreateTaskInput = z
 		epicId: z.string().nullable().optional(),
 		/** A cycle of the same project that is not closed. */
 		cycleId: z.string().nullable().optional(),
+		/** An open milestone of the workspace. */
+		milestoneId: z.string().nullable().optional(),
 		fields: FieldValuesInput.optional(),
 		/** Only adds the template's subtasks; the other values travel explicitly. */
 		templateId: z.string().optional(),
@@ -95,6 +97,7 @@ export const UpdateTaskInput = z
 		type: TaskType.optional(),
 		epicId: z.string().nullable().optional(),
 		cycleId: z.string().nullable().optional(),
+		milestoneId: z.string().nullable().optional(),
 		addAssigneeIds: IdList.optional(),
 		removeAssigneeIds: IdList.optional(),
 		addLabelIds: z.array(z.string()).max(MAX_LABELS).optional(),
@@ -176,6 +179,8 @@ export const TaskSummaryDTO = z.object({
 	parentEpicId: z.string().nullable(),
 	/** The cycle the task is in (a sub-task does not inherit its parent's). */
 	cycleId: z.string().nullable(),
+	/** The milestone of the task; always null for guests, who do not see milestones. */
+	milestoneId: z.string().nullable(),
 	subtasks: z.object({ total: z.number(), done: z.number() }),
 	rank: z.string(),
 	createdAt: z.number(),

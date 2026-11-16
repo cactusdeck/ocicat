@@ -76,7 +76,7 @@ describe("editedByAgent on a 1,000-task board", () => {
 		let marked = 0;
 		for (let r = 0; r < RUNS; r++) {
 			const t0 = performance.now();
-			const out = await toTaskSummaries(ctx.db, rows, row);
+			const out = await toTaskSummaries(ctx.db, rows, row, true);
 			times.push(performance.now() - t0);
 			marked = out.filter((s) => s.editedByAgent).length;
 		}

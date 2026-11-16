@@ -85,7 +85,7 @@ describe("migrations 0002, 0003 and 0004", () => {
 		const { applied } = await migrate(db);
 		expect(applied.slice(0, 1)).toEqual(["0004_notifications"]);
 		expect(await db.select().from(tasks)).toEqual([
-			{ ...task, type: "task", epicId: null, cycleId: null }, // columns added by 0010_task_types and 0013_cycles
+			{ ...task, type: "task", epicId: null, cycleId: null, milestoneId: null }, // columns added by 0010_task_types, 0013_cycles and 0014_milestones
 		]);
 		expect(await db.select().from(views)).toEqual([view]);
 		const note = await makeNotification(

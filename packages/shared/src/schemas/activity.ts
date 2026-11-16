@@ -15,6 +15,8 @@ export const TASK_EVENT_KINDS = [
 	"epic",
 	/** `{ from, to, carried? }`: the cycle (an id or null); `carried` when the hand-over moved it. */
 	"cycle",
+	/** `{ from, to }`: the milestone (an id or null). */
+	"milestone",
 	/** `{ fieldId, name, kind, from, to }`: a custom field value. */
 	"field",
 	"assignee_added",
@@ -54,6 +56,7 @@ export const UNDOABLE_EVENT_KINDS = [
 	"type",
 	"epic",
 	"cycle",
+	"milestone",
 	"field",
 	"primary_assignee",
 	"assignee_added",

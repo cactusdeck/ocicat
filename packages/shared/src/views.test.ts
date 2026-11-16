@@ -322,6 +322,7 @@ describe("constants", () => {
 			"type",
 			"epic",
 			"cycle",
+			"milestone",
 		]);
 		expect(SORT_FIELDS).toEqual([
 			"rank",
@@ -341,6 +342,7 @@ describe("constants", () => {
 			"project",
 			"type",
 			"cycle",
+			"milestone",
 			"none",
 		]);
 		expect(LAYOUTS).toEqual(["board", "list"]);

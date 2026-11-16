@@ -9,6 +9,7 @@ import { comments, taskEvents } from "../db/schema";
 import { toCommentDTOs } from "./comments";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { toTaskEventDTO } from "./events";
+import { canSeeMilestones } from "./milestoneAccess";
 import { loadTaskFor } from "./taskReads";
 
 const DEFAULT_LIMIT = 50;
@@ -49,7 +50,7 @@ export async function listActivity(
 	taskId: string,
 	opts: { cursor?: string; limit?: number } = {},
 ): Promise<ActivityPageDTO> {
-	const { task } = await loadTaskFor(
+	const { task, project } = await loadTaskFor(
 		ctx,
 		actor,
 		taskId,
@@ -62,9 +63,13 @@ export async function listActivity(
 	);
 	const cursor = opts.cursor === undefined ? null : decodeCursor(opts.cursor);
 	// The comment is in the timeline already; its event only attributes it.
+	// Whoever does not see milestones (guests) does not see their history either.
+	const hidden = (await canSeeMilestones(ctx, actor, project.workspaceId))
+		? ["comment_added", "comment_removed"]
+		: ["comment_added", "comment_removed", "milestone"];
 	const eventWhere = and(
 		eq(taskEvents.taskId, task.id),
-		notInArray(taskEvents.kind, ["comment_added", "comment_removed"]),
+		notInArray(taskEvents.kind, hidden),
 		cursor
 			? or(
 					lt(taskEvents.createdAt, cursor.t),

@@ -22,6 +22,7 @@ export * from "./schemas/instance";
 export * from "./schemas/invitation";
 export * from "./schemas/label";
 export * from "./schemas/mcp";
+export * from "./schemas/milestone";
 export * from "./schemas/notification";
 export * from "./schemas/oauth";
 export * from "./schemas/person";

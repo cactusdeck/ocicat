@@ -70,7 +70,7 @@ describe("the tokens and agents migration", () => {
 		expect(applied).toHaveLength(migrations.length - index);
 		expect(applied[0]).toMatch(new RegExp(`_${TAG}$`));
 		expect(await db.select().from(tasks)).toEqual([
-			{ ...task, type: "task", epicId: null, cycleId: null }, // columns added by 0010_task_types and 0013_cycles
+			{ ...task, type: "task", epicId: null, cycleId: null, milestoneId: null }, // columns added by 0010_task_types, 0013_cycles and 0014_milestones
 		]);
 		const [p] = await db.select().from(projects);
 		expect(p?.agentInstructions).toBe("");

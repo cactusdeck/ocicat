@@ -52,6 +52,8 @@ export const inboxKeys = {
  * | labels                        | labels, every search and count, every task detail (a big delete is one  |
  * |                               | workspace-level event)                                                  |
  * | views                         | saved views of the workspace                                            |
+ * | milestones                    | every search and count, every task detail (a deleted milestone clears   |
+ * |                               | tasks of any project)                                                   |
  * | members                       | members, teams, invitations, `me`, people of every project, projects,   |
  * |                               | the inbox and its number                                                |
  * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
@@ -127,6 +129,11 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "views":
 			stale(viewKeys.all(event.workspaceId));
 			return;
+		// A deleted milestone leaves tasks of any project without it; its own screens come later.
+		case "milestones":
+			void invalidateTaskSearch(qc);
+			void invalidateTaskDetails(qc);
+			return;
 		case "members": {
 			const ws = event.workspaceId;
 			stale(queryKeys.members(ws));
@@ -185,6 +192,7 @@ export function eventKey(event: LiveEvent): string | null {
 		case "labels":
 		case "views":
 		case "members":
+		case "milestones":
 			return `${event.type}:${event.projectId ?? ""}`;
 		case "notification":
 			return "notification";

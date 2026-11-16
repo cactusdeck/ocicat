@@ -57,6 +57,8 @@ import {
 	statusEvent,
 } from "./events";
 import { applyFieldValues } from "./fieldValues";
+import { canSeeMilestones } from "./milestoneAccess";
+import { assertValidMilestone } from "./milestoneRules";
 import { notifyAssigned, notifyStatusChange } from "./notifications";
 import { loadProjectFor, type ProjectRow } from "./projects";
 import {
@@ -154,6 +156,7 @@ async function insertTask(
 		data.epicId ?? null,
 	);
 	await assertValidCycle(tx, project.id, data.cycleId ?? null);
+	await assertValidMilestone(tx, project.workspaceId, data.milestoneId ?? null);
 	// Numbering is read-then-write on purpose: `runTx` serializes every writer
 	// of a database and Pulso runs one process per database, so nobody can
 	// take `next_number` between the read in `loadProjectFor` and the update
@@ -176,6 +179,7 @@ async function insertTask(
 		type: data.type,
 		epicId: data.epicId ?? null,
 		cycleId: data.cycleId ?? null,
+		milestoneId: data.milestoneId ?? null,
 		primaryAssigneeId: data.primaryAssigneeId ?? null,
 		rank: await rankAtEnd(tx, project.id),
 		createdBy: actor.kind === "user" ? actor.userId : null,
@@ -651,6 +655,15 @@ async function applyUpdate(
 		});
 	}
 
+	if (data.milestoneId !== undefined && data.milestoneId !== task.milestoneId) {
+		await assertValidMilestone(tx, project.workspaceId, data.milestoneId);
+		changes.milestoneId = data.milestoneId;
+		events.push({
+			kind: "milestone",
+			data: { from: task.milestoneId, to: data.milestoneId },
+		});
+	}
+
 	// Assignees: final = current + added - removed; events from the real diff.
 	const currentRows = await tx
 		.select({ userId: taskAssignees.userId })
@@ -926,9 +939,16 @@ export async function updateTasks(
 			byProject.set(a.project.id, group);
 		}
 		const summaries = new Map<string, TaskSummaryDTO>();
-		for (const { project, rows } of byProject.values())
-			for (const one of await toTaskSummaries(tx, rows, project))
+		for (const { project, rows } of byProject.values()) {
+			const showMilestone = await canSeeMilestones(
+				ctx,
+				actor,
+				project.workspaceId,
+				tx,
+			);
+			for (const one of await toTaskSummaries(tx, rows, project, showMilestone))
 				summaries.set(one.id, one);
+		}
 		const out = applied.flatMap((a) => summaries.get(a.updated.id) ?? []);
 		return withClaims(tx, out, ctx.now());
 	});
@@ -1036,7 +1056,13 @@ export async function moveTask(
 			tx,
 		);
 		const summary = async (row: TaskRow) => {
-			const [one] = await toTaskSummaries(tx, [row], project);
+			const showMilestone = await canSeeMilestones(
+				ctx,
+				actor,
+				project.workspaceId,
+				tx,
+			);
+			const [one] = await toTaskSummaries(tx, [row], project, showMilestone);
 			if (!one) throw new PulsoError("not_found", "No encontramos esa tarea");
 			return one;
 		};

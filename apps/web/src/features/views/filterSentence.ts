@@ -153,6 +153,8 @@ function valueLabel(
 		case "cycle":
 			if (id === "none") return t("filter.value.noCycle");
 			return id === "current" ? t("filter.value.currentCycle") : null;
+		case "milestone":
+			return id === "none" ? t("filter.value.noMilestone") : null;
 		case "epic":
 			if (id === "none") return t("filter.value.noEpic");
 			return (
@@ -226,6 +228,8 @@ export function valueOptions(
 				return TASK_TYPES;
 			case "cycle":
 				return ["current", "none"];
+			case "milestone":
+				return ["none"];
 			case "epic":
 				return named(lookups.epics ?? new Map(), ["none"]);
 		}

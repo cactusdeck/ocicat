@@ -100,7 +100,12 @@ export type GroupField = z.infer<typeof GroupField>;
 const RealGroupField = GroupField.exclude(["none"]);
 
 /** Fields whose "no value" group has a null key. */
-const NULLABLE_GROUPS: readonly string[] = ["assignee", "label", "cycle"];
+const NULLABLE_GROUPS: readonly string[] = [
+	"assignee",
+	"label",
+	"cycle",
+	"milestone",
+];
 
 export const SearchTasksInput = z
 	.object({
@@ -130,7 +135,8 @@ export const SearchTasksInput = z
 			ctx.addIssue({
 				code: "custom",
 				path: ["within", "key"],
-				message: "Only assignee, label and cycle groups can be empty",
+				message:
+					"Only assignee, label, cycle and milestone groups can be empty",
 			});
 		}
 	});

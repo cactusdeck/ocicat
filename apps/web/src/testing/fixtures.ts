@@ -228,6 +228,7 @@ export function makeTask(over: Partial<TaskSummaryDTO> = {}): TaskSummaryDTO {
 		epicId: null,
 		parentEpicId: null,
 		cycleId: null,
+		milestoneId: null,
 		subtasks: { total: 0, done: 0 },
 		rank: `r${String(number).padStart(4, "0")}`,
 		createdAt: 1_700_000_000_000,

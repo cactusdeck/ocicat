@@ -16,7 +16,10 @@ export type Action =
 	| "project.comment"
 	| "project.write"
 	| "project.manage"
-	| "label.manage";
+	| "label.manage"
+	/** Milestones are for members and admins; guests do not see them. */
+	| "milestone.read"
+	| "milestone.manage";
 
 export type Resource =
 	| { type: "instance" }

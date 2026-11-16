@@ -84,6 +84,9 @@ async function world() {
 		{ startDate: "2026-11-16", endDate: "2026-11-29" },
 		{ today: "2026-11-16" },
 	);
+	const milestone = await core.createMilestone(ctx, admin, ws.id, {
+		name: "Beta",
+	});
 	const view = await core.createView(ctx, admin, {
 		workspaceId: ws.id,
 		projectId: null,
@@ -150,6 +153,7 @@ async function world() {
 		field,
 		template,
 		cycle,
+		milestone,
 		view,
 		invitation,
 		agent,
@@ -307,6 +311,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 			),
 		true,
 	],
+	createMilestone: [
+		(w, a) => core.createMilestone(w.ctx, a, w.ws.id, { name: "GA" }),
+		true,
+	],
 	createTemplate: [
 		(w, a) =>
 			core.createTemplate(w.ctx, a, w.project.id, {
@@ -383,6 +391,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	],
 	deleteTask: [(w, a) => core.deleteTask(w.ctx, a, w.t1.id), false],
 	deleteTeam: [(w, a) => core.deleteTeam(w.ctx, a, w.team.id), false],
+	deleteMilestone: [
+		(w, a) => core.deleteMilestone(w.ctx, a, w.milestone.id),
+		true,
+	],
 	deleteCycle: [(w, a) => core.deleteCycle(w.ctx, a, w.cycle.id), true],
 	closeCycle: [
 		(w, a) => core.closeCycle(w.ctx, a, w.cycle.id, { today: "2026-11-16" }),
@@ -490,6 +502,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		(w, a) => core.updateLabel(w.ctx, a, w.label.id, { name: "otro" }),
 		true,
 	],
+	updateMilestone: [
+		(w, a) => core.updateMilestone(w.ctx, a, w.milestone.id, { name: "Otro" }),
+		true,
+	],
 	updateCycle: [
 		(w, a) =>
 			core.updateCycle(
@@ -568,7 +584,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
  * Anything not named here or in WRITERS fails the completeness test.
  */
 const NOT_WRITERS = new Set(
-	"OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent cycleNotFound cycleProgress cycleState getCycle listCycles loadCycleFor progressOf toCycleDTO applyFieldValues can classifyAddress commentsEvent findDeletedTask communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive isLiveEpic knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser planFieldValues unassignable templateSubtaskTitles templateDefaults workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
+	"OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent cycleNotFound cycleProgress cycleState getCycle listCycles loadCycleFor progressOf progressOfCycle progressOfMilestones milestoneNotFound canSeeMilestones assertMilestoneAccess loadMilestoneFor listMilestones getMilestone toCycleDTO applyFieldValues can classifyAddress commentsEvent findDeletedTask communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive isLiveEpic knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser planFieldValues unassignable templateSubtaskTitles templateDefaults workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
 		" ",
 	),
 );

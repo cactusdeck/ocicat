@@ -35,6 +35,7 @@ import { activeClaims, withClaims } from "./claims";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { listLabels } from "./labels";
 import { toProjectDTO } from "./mappers";
+import { canSeeMilestones } from "./milestoneAccess";
 import {
 	loadProjectFor,
 	loadStatusDTOs,
@@ -152,7 +153,12 @@ export async function myQueue(
 	for (const project of readable) {
 		const part = page.filter((t) => t.projectId === project.id);
 		if (part.length === 0) continue;
-		for (const s of await toTaskSummaries(ctx.db, part, project))
+		const showMilestone = await canSeeMilestones(
+			ctx,
+			actor,
+			project.workspaceId,
+		);
+		for (const s of await toTaskSummaries(ctx.db, part, project, showMilestone))
 			summaries.set(s.id, s);
 	}
 	const items = await withClaims(
@@ -237,7 +243,12 @@ export async function claimTask(
 			.insert(taskClaims)
 			.values({ taskId: task.id, userId: actor.userId, expiresAt });
 		announce(tx, taskEvent("updated", task, project, actor, ctx));
-		const [summary] = await toTaskSummaries(tx, [task], project);
+		const [summary] = await toTaskSummaries(
+			tx,
+			[task],
+			project,
+			await canSeeMilestones(ctx, actor, project.workspaceId, tx),
+		);
 		if (!summary) throw new PulsoError("not_found", "No encontramos esa tarea");
 		const [me] = await tx
 			.select({ name: users.name })

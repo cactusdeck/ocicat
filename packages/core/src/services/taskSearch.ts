@@ -47,6 +47,7 @@ import type { Actor, Ctx } from "../ctx";
 import {
 	customFields,
 	cycles,
+	milestones,
 	projectKeys,
 	projects,
 	statuses,
@@ -59,6 +60,7 @@ import type { DbOrTx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { getWeekStartsOn } from "./appearance";
 import { fromBase64Url, toBase64Url } from "./cursor";
+import { canSeeMilestones } from "./milestoneAccess";
 import {
 	loadProjectFor,
 	type ProjectRow,
@@ -117,6 +119,31 @@ async function resolveScope(
 		workspaceId: ws.id,
 		projects: await readableProjects(ctx, actor, ws.id),
 	};
+}
+
+/**
+ * Milestones do not exist for whoever may not read them (guests): a filter,
+ * a group or a drill-down on them is a `validation` error, like any field
+ * the person does not have.
+ */
+async function assertMilestonesUsable(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	use: {
+		filter?: TaskFilter;
+		within?: SearchTasksInput["within"];
+		groupBy?: CountTasksInput["groupBy"];
+	},
+): Promise<void> {
+	const uses =
+		use.filter?.conditions.some((c) => c.field === "milestone") === true ||
+		use.within?.field === "milestone" ||
+		use.groupBy === "milestone";
+	if (!uses || (await canSeeMilestones(ctx, actor, workspaceId))) return;
+	throw new PulsoError("validation", "Ese campo no está disponible", {
+		field: "milestone",
+	});
 }
 
 const inScope = (scope: Scope): SQL =>
@@ -299,6 +326,18 @@ function cycleMatch(db: DbOrTx, values: string[], today: string): SQL {
 	return (or(...parts) ?? inArray(tasks.id, [])) as SQL;
 }
 
+/** The milestone filter: ids and `none`. Every part is non-null, so `is_not` keeps the tasks without one. */
+function milestoneMatch(values: string[]): SQL {
+	const ids = values.filter((v) => v !== "none");
+	const parts: SQL[] = [];
+	if (ids.length > 0)
+		parts.push(
+			and(isNotNull(tasks.milestoneId), inArray(tasks.milestoneId, ids)) as SQL,
+		);
+	if (values.includes("none")) parts.push(isNull(tasks.milestoneId));
+	return (or(...parts) ?? inArray(tasks.id, [])) as SQL;
+}
+
 /** One filter condition as SQL; `me` is the actor, ids that do not exist match nothing. */
 function conditionSql(
 	db: DbOrTx,
@@ -330,6 +369,9 @@ function conditionSql(
 			break;
 		case "cycle":
 			match = cycleMatch(db, values, today);
+			break;
+		case "milestone":
+			match = milestoneMatch(values);
 			break;
 		case "due":
 			match = dueMatch(values, today, weekStartsOn);
@@ -548,6 +590,10 @@ function withinSql(
 			return eq(tasks.type, key ?? "");
 		case "cycle":
 			return key === null ? isNull(tasks.cycleId) : eq(tasks.cycleId, key);
+		case "milestone":
+			return key === null
+				? isNull(tasks.milestoneId)
+				: eq(tasks.milestoneId, key);
 	}
 }
 
@@ -676,6 +722,7 @@ export async function searchTasks(
 		data.workspaceId,
 		data.projectId,
 	);
+	await assertMilestonesUsable(ctx, actor, scope.workspaceId, data);
 	if (scope.projects.length === 0)
 		return { items: [], total: 0, nextCursor: null, scopeTotal: 0 };
 	const base = inScope(scope);
@@ -725,10 +772,11 @@ export async function searchTasks(
 	for (const r of items)
 		byProject.set(r.projectId, [...(byProject.get(r.projectId) ?? []), r]);
 	const summaries = new Map<string, TaskSummaryDTO>();
+	const showMilestone = await canSeeMilestones(ctx, actor, scope.workspaceId);
 	for (const project of scope.projects) {
 		const part = byProject.get(project.id);
 		if (!part) continue;
-		for (const s of await toTaskSummaries(ctx.db, part, project))
+		for (const s of await toTaskSummaries(ctx.db, part, project, showMilestone))
 			summaries.set(s.id, s);
 	}
 	return {
@@ -762,6 +810,7 @@ export async function countTasks(
 		data.workspaceId,
 		data.projectId,
 	);
+	await assertMilestonesUsable(ctx, actor, scope.workspaceId, data);
 	if (scope.projects.length === 0)
 		return { total: 0, scopeTotal: 0, groups: [] };
 	const base = inScope(scope);
@@ -819,6 +868,34 @@ async function sortByCycleStart(db: DbOrTx, groups: Group[]): Promise<Group[]> {
 	});
 }
 
+/** Milestone groups by target date (those without one after), then name; the group without a milestone last. */
+async function sortByMilestoneTarget(
+	db: DbOrTx,
+	groups: Group[],
+): Promise<Group[]> {
+	const ids = groups.flatMap((g) => (g.key === null ? [] : [g.key]));
+	const info = new Map<string, string>();
+	if (ids.length > 0) {
+		const rows = await db
+			.select({
+				id: milestones.id,
+				targetDate: milestones.targetDate,
+				nameKey: milestones.nameKey,
+			})
+			.from(milestones)
+			.where(inArray(milestones.id, ids));
+		// A date sorts before "\uffff" (no date); the name breaks ties.
+		for (const r of rows)
+			info.set(r.id, `${r.targetDate ?? "\uffff"}\u0000${r.nameKey}`);
+	}
+	const rank = (g: Group) =>
+		g.key === null ? "\uffff\uffff" : (info.get(g.key) ?? "");
+	return [...groups].sort((a, b) => {
+		const [ra, rb] = [rank(a), rank(b)];
+		return ra === rb ? byKey(a, b) : ra < rb ? -1 : 1;
+	});
+}
+
 async function groupCounts(
 	db: DbOrTx,
 	field: CountTasksInput["groupBy"],
@@ -852,6 +929,13 @@ async function groupCounts(
 				.from(tasks)
 				.where(where)
 				.groupBy(tasks.cycleId);
+			break;
+		case "milestone":
+			rows = await db
+				.select({ key: tasks.milestoneId, n: count() })
+				.from(tasks)
+				.where(where)
+				.groupBy(tasks.milestoneId);
 			break;
 		case "statusCategory":
 			rows = await db
@@ -890,6 +974,7 @@ async function groupCounts(
 	}
 	const groups = [...counted].map(([key, n]) => ({ key, count: n }));
 	if (field === "cycle") return sortByCycleStart(db, groups);
+	if (field === "milestone") return sortByMilestoneTarget(db, groups);
 	if (field === "priority")
 		return groups.sort(
 			(a, b) => priorityIndex(a.key ?? "") - priorityIndex(b.key ?? ""),

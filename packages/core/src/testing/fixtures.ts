@@ -15,6 +15,7 @@ import {
 	invitations,
 	labels,
 	memberships,
+	milestones,
 	notifications,
 	oauthClients,
 	oauthCodes,
@@ -39,6 +40,8 @@ type NewWorkspace = typeof workspaces.$inferInsert;
 type NewMembership = typeof memberships.$inferInsert;
 type NewTeam = typeof teams.$inferInsert;
 type NewCycle = typeof cycles.$inferInsert;
+type NewMilestone = Omit<typeof milestones.$inferInsert, "nameKey"> &
+	Partial<Pick<typeof milestones.$inferInsert, "nameKey">>;
 
 /** Inserts a user directly (no service); every field can be overridden. */
 export async function seedUser(
@@ -257,6 +260,25 @@ export async function seedCycle(
 		...input,
 	} satisfies NewCycle;
 	await ctx.db.insert(cycles).values(row);
+	return row;
+}
+
+/** Inserts a milestone directly (`nameKey` is derived from `name` unless given). */
+export async function seedMilestone(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewMilestone, "workspaceId" | "name"> & Partial<NewMilestone>,
+) {
+	const row = {
+		id: crypto.randomUUID(),
+		nameKey: normalizeSearch(input.name),
+		description: "",
+		targetDate: null,
+		closedAt: null,
+		createdBy: null,
+		createdAt: TEST_EPOCH,
+		...input,
+	} satisfies typeof milestones.$inferInsert;
+	await ctx.db.insert(milestones).values(row);
 	return row;
 }
 

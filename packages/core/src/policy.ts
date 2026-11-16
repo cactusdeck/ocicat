@@ -27,6 +27,8 @@ const GUEST_ACTIONS: readonly Action[] = ["workspace.read"];
 const MEMBER_WORKSPACE_ACTIONS: readonly Action[] = [
 	"project.create",
 	"label.manage",
+	"milestone.read",
+	"milestone.manage",
 ];
 const GUEST_PROJECT_ACTIONS: readonly Action[] = [
 	"project.read",
@@ -45,6 +47,7 @@ const TOKEN_READ_ACTIONS: readonly Action[] = [
 	"member.read",
 	"team.read",
 	"project.read",
+	"milestone.read",
 ];
 /** Member-level work a write token may add. Administration is never open to a token. */
 const TOKEN_WRITE_ACTIONS: readonly Action[] = [
@@ -52,6 +55,7 @@ const TOKEN_WRITE_ACTIONS: readonly Action[] = [
 	"project.write",
 	"project.create",
 	"label.manage",
+	"milestone.manage",
 ];
 
 const tokenOf = (actor: Actor): ActorToken | undefined =>
@@ -81,9 +85,13 @@ function tokenAllows(
 			token.projectIds === null || token.projectIds.includes(resource.projectId)
 		);
 	// A token tied to some projects could not see a project it creates, and
-	// labels belong to the whole workspace (a label removed or renamed there
-	// changes tasks of projects outside the list).
-	if (action === "project.create" || action === "label.manage")
+	// labels and milestones belong to the whole workspace (one removed or
+	// renamed there changes tasks of projects outside the list).
+	if (
+		action === "project.create" ||
+		action === "label.manage" ||
+		action === "milestone.manage"
+	)
 		return token.projectIds === null;
 	return true;
 }

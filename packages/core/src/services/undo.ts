@@ -53,6 +53,7 @@ import {
 	statusEvent,
 } from "./events";
 import { readFieldValues, writeFieldValue } from "./fieldValues";
+import { assertValidMilestone } from "./milestoneRules";
 import { projectResource } from "./projects";
 import {
 	announce,
@@ -165,6 +166,7 @@ type Scalar = {
 		| "type"
 		| "epicId"
 		| "cycleId"
+		| "milestoneId"
 		| "primaryAssigneeId";
 	string?: boolean;
 };
@@ -180,6 +182,7 @@ const SCALARS: Record<string, Scalar> = {
 	type: { column: "type", string: true },
 	epic: { column: "epicId" },
 	cycle: { column: "cycleId" },
+	milestone: { column: "milestoneId" },
 	primary_assignee: { column: "primaryAssigneeId" },
 };
 
@@ -230,6 +233,15 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 		// The cycle it came from may be closed or gone by now.
 		try {
 			await assertValidCycle(tx, task.projectId, from);
+		} catch (e) {
+			if (e instanceof PulsoError) return no("not_undoable");
+			throw e;
+		}
+	}
+	if (column === "milestoneId" && typeof from === "string") {
+		// The milestone it came from may be closed or gone by now.
+		try {
+			await assertValidMilestone(tx, env.project.workspaceId, from);
 		} catch (e) {
 			if (e instanceof PulsoError) return no("not_undoable");
 			throw e;
@@ -734,6 +746,7 @@ const HANDLERS: Record<UndoableKind, (env: Env) => Promise<Outcome>> = {
 	type: (e) => undoScalar(e, "type"),
 	epic: (e) => undoScalar(e, "epic"),
 	cycle: (e) => undoScalar(e, "cycle"),
+	milestone: (e) => undoScalar(e, "milestone"),
 	field: undoField,
 	primary_assignee: (e) => undoScalar(e, "primary_assignee"),
 	assignee_added: undoAssigneeAdded,

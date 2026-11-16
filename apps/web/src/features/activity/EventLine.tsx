@@ -224,6 +224,10 @@ export function EventLine({
 		case "cycle":
 			line = sentence("activity.cycle");
 			break;
+		// The names of the milestones arrive with the milestones screens.
+		case "milestone":
+			line = sentence("activity.milestone");
+			break;
 		case "field":
 			line = sentence("activity.field", {
 				name: str(data.name) ?? "",

@@ -1397,6 +1397,7 @@ export function handlersFor(db: FakeDb) {
 				epicId,
 				parentEpicId: null,
 				cycleId: null,
+				milestoneId: null,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
 				rank: `r${String(number).padStart(6, "0")}`,

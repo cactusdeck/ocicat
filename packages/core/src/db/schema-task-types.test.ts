@@ -39,7 +39,7 @@ describe("the task types migration", () => {
 		expect(applied[0]).toMatch(new RegExp(`_${TAG}$`));
 		const rows = await db.select().from(tasks);
 		expect(rows).toEqual([
-			{ ...task, type: "task", epicId: null, cycleId: null },
+			{ ...task, type: "task", epicId: null, cycleId: null, milestoneId: null },
 		]);
 	});
 });

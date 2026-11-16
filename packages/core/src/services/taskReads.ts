@@ -47,6 +47,7 @@ import { activeClaims, withClaims } from "./claims";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { readFieldValues } from "./fieldValues";
 import { toAttachmentDTO, toProjectBriefDTO } from "./mappers";
+import { canSeeMilestones } from "./milestoneAccess";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -179,6 +180,8 @@ export async function toTaskSummaries(
 	db: DbOrTx,
 	rows: TaskRow[],
 	project: ProjectRow,
+	/** False for whoever does not see milestones (guests): `milestoneId` is then always null. */
+	showMilestone: boolean,
 ): Promise<TaskSummaryDTO[]> {
 	const ids = rows.map((r) => r.id);
 	const assignees = new Map<string, string[]>();
@@ -305,6 +308,7 @@ export async function toTaskSummaries(
 			epicId,
 			parentEpicId,
 			cycleId: t.cycleId,
+			milestoneId: showMilestone ? t.milestoneId : null,
 			subtasks: subtasks.get(t.id) ?? { total: 0, done: 0 },
 			rank: t.rank,
 			createdAt: t.createdAt,
@@ -393,7 +397,12 @@ export async function toTaskDetail(
 	task: TaskRow,
 	project: ProjectRow,
 ): Promise<TaskDetailDTO> {
-	const [summary] = await toTaskSummaries(db, [task], project);
+	const [summary] = await toTaskSummaries(
+		db,
+		[task],
+		project,
+		await canSeeMilestones(ctx, actor, project.workspaceId, db),
+	);
 	if (!summary) throw taskNotFound();
 	const claim = (await activeClaims(db, [task.id], ctx.now())).get(task.id);
 	if (claim) summary.claim = claim;
@@ -587,7 +596,12 @@ export async function listTasks(
 	return {
 		items: await withClaims(
 			ctx.db,
-			await toTaskSummaries(ctx.db, items, project),
+			await toTaskSummaries(
+				ctx.db,
+				items,
+				project,
+				await canSeeMilestones(ctx, actor, project.workspaceId),
+			),
 			ctx.now(),
 		),
 		total,

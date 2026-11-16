@@ -29,6 +29,8 @@ const ALL_ACTIONS: Action[] = [
 	"project.write",
 	"project.manage",
 	"label.manage",
+	"milestone.read",
+	"milestone.manage",
 ];
 const PROJECT_ACTIONS: Action[] = [
 	"project.read",
@@ -36,7 +38,12 @@ const PROJECT_ACTIONS: Action[] = [
 	"project.write",
 	"project.manage",
 ];
-const READS: Action[] = ["workspace.read", "member.read", "team.read"];
+const READS: Action[] = [
+	"workspace.read",
+	"member.read",
+	"team.read",
+	"milestone.read",
+];
 
 async function setup() {
 	const ctx = await createTestCtx();
@@ -162,6 +169,7 @@ describe("token scope matrix (person is a workspace admin; the token narrows)", 
 				"project.write",
 				"project.create",
 				"label.manage",
+				"milestone.manage",
 			].sort(),
 		);
 		// Administration is closed to tokens even though the person may do it.
@@ -175,6 +183,16 @@ describe("token scope matrix (person is a workspace admin; the token narrows)", 
 			expect(
 				await can(ctx, a, act, act === "project.manage" ? proj(inside) : wsRes),
 			).toBe(false);
+	});
+
+	it("a token tied to some projects reads milestones but never manages them", async () => {
+		const { ctx, token, wsRes, inside } = await setup();
+		const a = token({ scope: "write", projectIds: [inside.id] });
+		expect(await can(ctx, a, "milestone.read", wsRes)).toBe(true);
+		expect(await can(ctx, a, "milestone.manage", wsRes)).toBe(false);
+		expect(
+			await can(ctx, token({ scope: "read" }), "milestone.manage", wsRes),
+		).toBe(false);
 	});
 
 	it("instance actions are forbidden with a token, even for an instance admin", async () => {
