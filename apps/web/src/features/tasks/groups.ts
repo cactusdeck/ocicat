@@ -4,6 +4,7 @@ import {
 	PRIORITIES,
 	type ProjectIcon,
 	STATUS_CATEGORIES,
+	TASK_TYPES,
 	type TaskCountsDTO,
 } from "@cactusdeck/pulso-shared";
 import type { Within } from "../../api/search";
@@ -118,6 +119,12 @@ export function buildGroups(
 						label: t(`priority.${g.key as "none"}`),
 						startsFolded: false,
 					};
+				case "type":
+					return {
+						...base,
+						label: t(`task.type.${g.key as "task"}`),
+						startsFolded: false,
+					};
 				default: {
 					// "project": the only field left.
 					const project = g.key === null ? undefined : projects.get(g.key);
@@ -152,6 +159,11 @@ export function buildGroups(
 			return infos.sort(
 				(a, b) =>
 					rankIn(PRIORITIES, a.within.key) - rankIn(PRIORITIES, b.within.key),
+			);
+		case "type":
+			return infos.sort(
+				(a, b) =>
+					rankIn(TASK_TYPES, a.within.key) - rankIn(TASK_TYPES, b.within.key),
 			);
 		case "statusCategory":
 			return infos.sort(

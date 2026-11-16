@@ -28,6 +28,8 @@ const KEYS: Record<string, readonly unknown[]> = {
 	searchP1: ["projects", "p1", "tasks", "search", "list", {}],
 	countsP1: ["projects", "p1", "tasks", "search", "counts", {}],
 	searchP2: ["projects", "p2", "tasks", "search", "list", {}],
+	epicsP1: ["projects", "p1", "epics"],
+	epicsP2: ["projects", "p2", "epics"],
 	searchWs: ["workspaces", WS, "tasks-search", "list", {}],
 	countsWs: ["workspaces", WS, "tasks-search", "counts", {}],
 	detailT1: ["tasks", "t1"],
@@ -72,7 +74,15 @@ const TASK_DETAILS = [
 	"byRefT1",
 	"byRefOther",
 ];
-const ALL_SEARCH = ["searchP1", "countsP1", "searchP2", "searchWs", "countsWs"];
+const ALL_SEARCH = [
+	"searchP1",
+	"countsP1",
+	"epicsP1",
+	"epicsP2",
+	"searchP2",
+	"searchWs",
+	"countsWs",
+];
 
 describe("invalidateFor: what each event marks stale", () => {
 	const TASK_BASE = [
@@ -80,6 +90,7 @@ describe("invalidateFor: what each event marks stale", () => {
 		"countsP1",
 		"searchWs",
 		"countsWs",
+		"epicsP1",
 		"detailT1",
 		"activityT1",
 		"byRefT1",
@@ -91,10 +102,11 @@ describe("invalidateFor: what each event marks stale", () => {
 		["moved", []],
 		// A title that changed shows in the inbox list; a task that is gone or back changes the number too.
 		["updated", ["inbox"]],
-		["deleted", ["inbox", "inboxCount"]],
-		["restored", ["inbox", "inboxCount"]],
+		// ...and a task in the trash may be an epic: every cached task detail is asked for again.
+		["deleted", ["inbox", "inboxCount", "detailT2", "byRefOther"]],
+		["restored", ["inbox", "inboxCount", "detailT2", "byRefOther"]],
 	] as const)(
-		"task %s: the searches of its project and workspace, the task itself, the status totals, and %j of the inbox",
+		"task %s: the searches of its project and workspace, the task itself, the status totals, and %j more",
 		(op, inbox) => {
 			expect(stale(task(op))).toEqual([...TASK_BASE, ...inbox].sort());
 		},
@@ -129,6 +141,7 @@ describe("invalidateFor: what each event marks stale", () => {
 			"projectList",
 			"searchP1",
 			"countsP1",
+			"epicsP1",
 			"searchWs",
 			"countsWs",
 		].sort();
@@ -141,6 +154,7 @@ describe("invalidateFor: what each event marks stale", () => {
 			"projectList",
 			"searchP1",
 			"countsP1",
+			"epicsP1",
 			"searchWs",
 			"countsWs",
 			...TASK_DETAILS,
@@ -155,6 +169,7 @@ describe("invalidateFor: what each event marks stale", () => {
 				"projectList",
 				"searchP1",
 				"countsP1",
+				"epicsP1",
 				"searchWs",
 				"countsWs",
 				"accessP1",

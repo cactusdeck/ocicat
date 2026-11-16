@@ -1,4 +1,10 @@
-export type TaskProperty = "status" | "assign" | "priority" | "labels" | "due";
+export type TaskProperty =
+	| "status"
+	| "assign"
+	| "priority"
+	| "type"
+	| "labels"
+	| "due";
 
 /** How long a request waits for the panel to load the task and draw its properties. */
 const WAIT_MS = 5000;

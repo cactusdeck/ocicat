@@ -5,9 +5,12 @@ import {
 	type PersonDTO,
 	type Priority,
 	type ProjectDetailDTO,
+	TASK_TYPES,
 	type TaskDetailDTO,
+	type TaskType,
 } from "@cactusdeck/pulso-shared";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
 import type { TaskPatch } from "../../api/tasks";
 import { type MessageKey, useLocale, useT } from "../../i18n";
 import {
@@ -26,10 +29,13 @@ import { formatDate } from "../common/dates";
 import { openControl } from "../palette/openControl";
 import { keysOf } from "../palette/shortcuts";
 import { useShortcut } from "../palette/useShortcuts";
+import { useShell } from "../shell/ShellContext";
+import { EpicField } from "./EpicField";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
 import { TaskChip } from "./TaskChip";
 import styles from "./TaskDetail.module.css";
 import { type PickedTask, TaskPicker } from "./TaskPicker";
+import { TypeIcon } from "./TypeIcon";
 
 const PRIORITIES: Priority[] = ["none", "urgent", "high", "medium", "low"];
 const MAX_ESTIMATE = 100;
@@ -80,6 +86,7 @@ export function TaskProperties({
 	useShortcut("status", on("status"), !readOnly, 1);
 	useShortcut("assign", on("assign"), !readOnly, 1);
 	useShortcut("priority", on("priority"), !readOnly, 1);
+	useShortcut("type", on("type"), !readOnly, 1);
 	useShortcut("labels", on("labels"), !readOnly, 1);
 	useShortcut("due", on("due"), !readOnly, 1);
 
@@ -115,6 +122,31 @@ export function TaskProperties({
 					/>
 				</Field>
 			</Property>
+			<Property name="type">
+				<Field label={t("task.type")} shortcut={keysOf("type")}>
+					<Select
+						value={task.type}
+						disabled={readOnly}
+						onValueChange={(type) => onChange({ type: type as TaskType })}
+						options={TASK_TYPES.map((type) => ({
+							value: type,
+							label: t(`task.type.${type}` satisfies MessageKey),
+							icon: <TypeIcon type={type} />,
+						}))}
+					/>
+				</Field>
+			</Property>
+			{task.type === "epic" ? (
+				<EpicTasks task={task} />
+			) : (
+				<EpicField
+					task={task}
+					project={project}
+					workspaceId={workspaceId}
+					readOnly={readOnly}
+					onChange={onChange}
+				/>
+			)}
 			<Property name="assign">
 				<Field label={t("task.assignees")} shortcut={keysOf("assign")}>
 					<MultiPicker
@@ -274,6 +306,26 @@ function focusProperty(root: HTMLElement | null, property: TaskProperty) {
 	if (property === "assign" || property === "labels") control.click();
 	else if (property === "due") control.focus();
 	else openControl(control);
+}
+
+/** On an epic: how many tasks it has, and the way to the list of them. */
+function EpicTasks({ task }: { task: TaskDetailDTO }) {
+	const t = useT();
+	const { workspace } = useShell();
+	const count = task.epicTaskCount;
+	if (count === undefined) return null;
+	const text =
+		count === 1 ? t("task.epic.countOne") : t("task.epic.count", { count });
+	if (count === 0 || !workspace)
+		return <p className={styles.created}>{text}</p>;
+	return (
+		<Link
+			className={styles.epicLink}
+			to={`/w/${workspace.slug}/p/${task.project.key}/list?f=epic:${encodeURIComponent(task.id)}`}
+		>
+			{text}
+		</Link>
+	);
 }
 
 function EstimateField({

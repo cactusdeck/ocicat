@@ -80,6 +80,7 @@ export const SHORTCUTS = [
 	{ id: "status", keys: "s", scope: "task", labelKey: "shortcut.status" },
 	{ id: "assign", keys: "a", scope: "task", labelKey: "shortcut.assign" },
 	{ id: "priority", keys: "p", scope: "task", labelKey: "shortcut.priority" },
+	{ id: "type", keys: "t", scope: "task", labelKey: "shortcut.type" },
 	{ id: "labels", keys: "l", scope: "task", labelKey: "shortcut.labels" },
 	{ id: "due", keys: "d", scope: "task", labelKey: "shortcut.due" },
 ] as const satisfies readonly Shortcut[];

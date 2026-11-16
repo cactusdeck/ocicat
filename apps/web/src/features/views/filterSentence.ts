@@ -25,6 +25,8 @@ export interface SentenceLookups {
 	people: NameLookup;
 	labels: NameLookup;
 	projects: NameLookup;
+	/** The epics of the project (a view of the whole workspace has none); `name` is their title. */
+	epics?: NameLookup;
 	/** Fields whose names could not be loaded: their ids read "…", not "(no disponible)". */
 	unavailable?: ReadonlySet<FilterField>;
 }
@@ -94,7 +96,11 @@ function valueLabel(
 				? t(`task.type.${id}` as MessageKey)
 				: null;
 		case "epic":
-			return id === "none" ? t("filter.value.noEpic") : null;
+			if (id === "none") return t("filter.value.noEpic");
+			return (
+				lookups.epics?.get(id)?.name ??
+				(lookups.unavailable?.has(field) ? t("filter.unknown") : null)
+			);
 	}
 }
 
@@ -160,7 +166,7 @@ export function valueOptions(
 			case "type":
 				return TASK_TYPES;
 			case "epic":
-				return ["none"];
+				return named(lookups.epics ?? new Map(), ["none"]);
 		}
 	})();
 	return ids.map((id) => ({

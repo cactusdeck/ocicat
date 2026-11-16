@@ -10,6 +10,7 @@ import type {
 import { useMemo } from "react";
 import { useLabels } from "../../api/labels";
 import { useProjectPeople } from "../../api/projects";
+import { type EpicInfo, useProjectEpics } from "../../api/search";
 import type { TaskLookups } from "../tasks/TaskRow";
 import type { SentenceLookups } from "./filterSentence";
 
@@ -24,6 +25,8 @@ export interface Scope {
 	labels: LabelDTO[];
 	/** The projects a task in this scope can belong to (just the project on a project page). */
 	projects: ProjectDTO[];
+	/** The epics of the project, for the "Épica" filter (only on a project's page). */
+	epics?: readonly EpicInfo[];
 	/** Lookups that failed to load: names of these fields cannot be shown. */
 	unavailable?: ReadonlySet<FilterField>;
 }
@@ -33,7 +36,10 @@ const byName = <T extends { id: string; name: string }>(items: readonly T[]) =>
 
 /** The id-to-name maps of a scope, for the sentence and the pickers. */
 export function scopeLookups(
-	scope: Pick<Scope, "statuses" | "people" | "labels" | "projects"> & {
+	scope: Pick<
+		Scope,
+		"statuses" | "people" | "labels" | "projects" | "epics"
+	> & {
 		unavailable?: ReadonlySet<FilterField>;
 	},
 ): SentenceLookups {
@@ -42,6 +48,9 @@ export function scopeLookups(
 		people: byName(scope.people),
 		labels: byName(scope.labels),
 		projects: byName(scope.projects),
+		epics: new Map(
+			(scope.epics ?? []).map((e) => [e.id, { name: e.title }] as const),
+		),
 		...(scope.unavailable ? { unavailable: scope.unavailable } : {}),
 	};
 }
@@ -69,6 +78,7 @@ export function useProjectScope(
 ): { scope: Scope; ready: boolean } {
 	const people = useProjectPeople(project.id);
 	const labels = useLabels(workspace.id);
+	const epics = useProjectEpics(workspace.id, project.id);
 	const scope = useMemo<Scope>(
 		() => ({
 			workspace,
@@ -79,9 +89,11 @@ export function useProjectScope(
 			people: people.data ?? [],
 			labels: labels.data ?? [],
 			projects: [project],
+			epics: epics.data ?? [],
 			unavailable: new Set<FilterField>([
 				...(people.isError ? (["assignee"] as const) : []),
 				...(labels.isError ? (["label"] as const) : []),
+				...(epics.isError ? (["epic"] as const) : []),
 			]),
 		}),
 		[
@@ -89,8 +101,10 @@ export function useProjectScope(
 			project,
 			people.data,
 			labels.data,
+			epics.data,
 			people.isError,
 			labels.isError,
+			epics.isError,
 		],
 	);
 	// A failed load is settled too: the bar must not hide behind it.

@@ -300,3 +300,36 @@
 	margin-bottom: var(--space-4);
 	padding: var(--space-3);
 }
+
+/* ---- type and epic ---- */
+.typeIcon {
+	color: var(--text-2);
+}
+.typeIcon[data-type="story"] {
+	color: var(--color-green);
+}
+.typeIcon[data-type="bug"] {
+	color: var(--color-red);
+}
+.typeIcon[data-type="epic"] {
+	color: var(--color-violet);
+}
+.typeMark {
+	display: inline-flex;
+	flex: none;
+}
+.epicName {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+	min-width: 0;
+	max-width: 140px;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.epicName > span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

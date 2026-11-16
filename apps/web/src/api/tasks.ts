@@ -30,7 +30,12 @@ export type CreateTaskBody = Pick<CreateTaskInput, "projectId" | "title"> &
 	Partial<
 		Pick<
 			CreateTaskInput,
-			"description" | "priority" | "assigneeIds" | "labelIds"
+			| "description"
+			| "priority"
+			| "assigneeIds"
+			| "labelIds"
+			| "type"
+			| "epicId"
 		>
 	> & { statusId?: string; parentId?: string };
 
@@ -46,6 +51,10 @@ export function useCreateTask() {
 			// A new sub-task changes its parent's progress.
 			if (task.parentId) {
 				void qc.invalidateQueries({ predicate: isCopyOf(task.parentId) });
+			}
+			// ...and a new task of an epic changes that epic's count.
+			if (task.epicId) {
+				void qc.invalidateQueries({ predicate: isCopyOf(task.epicId) });
 			}
 			// The lists and counts get the new row; project details carry each status' total.
 			// Not awaited: the dialog closes now and the lists refresh behind it.
@@ -110,8 +119,9 @@ function patchCopies(
 
 /**
  * What lists and counts show: stale after any change to a task, refreshed without making anyone
- * wait. `parentIds` are the parents whose progress and sub-task list the change touches (the old
- * and the new one when a task moves); their cached pages are marked stale too.
+ * wait. `parentIds` are the tasks whose progress, sub-task list or epic count the change touches
+ * (parents and epics, the old and the new one when a task moves); their cached pages are marked
+ * stale too.
  */
 function refreshAround(
 	qc: QueryClient,
@@ -131,6 +141,8 @@ function refreshAround(
 		predicate: (q) =>
 			q.queryKey[2] === "projects" && q.queryKey[3] === "detail",
 	});
+	// Every task of an epic reads the epic as gone (or back) when it is trashed (or restored).
+	if (task.type === "epic") void invalidateTaskDetails(qc);
 	if (withActivity)
 		void qc.invalidateQueries({ queryKey: taskKeys.activity(task.id) });
 }
@@ -138,6 +150,8 @@ function refreshAround(
 /** A patch, plus the parent the screen already knows (the server only needs `parentId`). */
 export type TaskPatch = UpdateTaskInput & {
 	optimisticParent?: TaskRefDTO | null;
+	/** The epic the screen already knows, for `epicId`. */
+	optimisticEpic?: TaskRefDTO | null;
 };
 
 const FIELDS_OF_PATCH: (keyof TaskDetailDTO)[] = [
@@ -150,6 +164,9 @@ const FIELDS_OF_PATCH: (keyof TaskDetailDTO)[] = [
 	"dueDate",
 	"parentId",
 	"parent",
+	"type",
+	"epicId",
+	"epic",
 	"assigneeIds",
 	"primaryAssigneeId",
 	"labelIds",
@@ -168,6 +185,12 @@ function applyPatch(task: TaskDetailDTO, patch: TaskPatch): TaskDetailDTO {
 		next.parentId = patch.parentId;
 		next.parent =
 			patch.parentId === null ? null : (patch.optimisticParent ?? task.parent);
+	}
+	if (patch.type !== undefined) next.type = patch.type;
+	if (patch.epicId !== undefined) {
+		next.epicId = patch.epicId;
+		next.epic =
+			patch.epicId === null ? null : (patch.optimisticEpic ?? task.epic);
 	}
 	if (patch.addAssigneeIds || patch.removeAssigneeIds) {
 		const removed = new Set(patch.removeAssigneeIds ?? []);
@@ -201,7 +224,11 @@ export function useUpdateTask(task: TaskDetailDTO) {
 	const key = ["task-update", task.id] as const;
 	return useMutation({
 		mutationKey: key,
-		mutationFn: async ({ optimisticParent: _, ...patch }: TaskPatch) =>
+		mutationFn: async ({
+			optimisticParent: _parent,
+			optimisticEpic: _epic,
+			...patch
+		}: TaskPatch) =>
 			checked(
 				await api<TaskDetailDTO>("PATCH", `/tasks/${task.id}`, patch),
 				(s) => s.TaskDetailDTO,
@@ -234,10 +261,14 @@ export function useUpdateTask(task: TaskDetailDTO) {
 			if (qc.isMutating({ mutationKey: key }) <= 1) {
 				void qc.invalidateQueries({ predicate: isCopyOf(task.id) });
 			}
+			// The epics a task leaves or joins count their tasks: their copies are stale too.
 			refreshAround(qc, task, [
 				task.parentId,
 				patch.parentId,
 				context?.before?.parentId,
+				task.epicId,
+				patch.epicId,
+				context?.before?.epicId,
 			]);
 		},
 	});
@@ -256,6 +287,8 @@ function changedBy(patch: TaskPatch, field: keyof TaskDetailDTO): boolean {
 			);
 		case "parent":
 			return patch.parentId !== undefined;
+		case "epic":
+			return patch.epicId !== undefined;
 		default:
 			return (patch as Record<string, unknown>)[field] !== undefined;
 	}

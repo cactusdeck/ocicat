@@ -96,6 +96,13 @@ export function invalidateTaskSearch(qc: QueryClient, projectId?: string) {
 				q.queryKey[3] === "search" &&
 				(projectId === undefined || q.queryKey[1] === projectId),
 		}),
+		// The epics of a project are one more search: any task event of the project can change them.
+		qc.invalidateQueries({
+			queryKey: ["projects"],
+			predicate: (q) =>
+				q.queryKey[2] === "epics" &&
+				(projectId === undefined || q.queryKey[1] === projectId),
+		}),
 	];
 	return Promise.all(jobs);
 }
@@ -171,6 +178,62 @@ export function useTaskCounts(
 				),
 				(s) => s.TaskCountsDTO,
 			);
+		},
+	});
+}
+
+/** The most epics a project's list asks for (the server's page limit): more are not named on rows. */
+export const EPICS_LIMIT = 200;
+
+/** One epic as the rows, the filter and the epic field name it. */
+export interface EpicInfo {
+	id: string;
+	ref: string;
+	title: string;
+	statusId: string;
+}
+
+/** Cached per project, and marked stale by every task event of that project (`invalidateTaskSearch`). */
+export const epicKeys = {
+	project: (projectId: string) => ["projects", projectId, "epics"] as const,
+};
+
+/**
+ * The epics of one project (`type is epic`, up to 200): the names rows and cards show, what the epic
+ * field offers and the values of the "Épica" filter. Asks only when `enabled`.
+ */
+export function useProjectEpics(
+	workspaceId: string | undefined,
+	projectId: string,
+	enabled = true,
+) {
+	return useQuery({
+		queryKey: epicKeys.project(projectId),
+		enabled: enabled && workspaceId !== undefined,
+		queryFn: async ({ signal }): Promise<EpicInfo[]> => {
+			const result = await checked(
+				await api<SearchTasksDTO>(
+					"POST",
+					`/workspaces/${encodeURIComponent(workspaceId ?? "")}/tasks/search`,
+					{
+						projectId,
+						filter: {
+							conditions: [{ field: "type", op: "is", values: ["epic"] }],
+						},
+						sort: { field: "rank", dir: "asc" },
+						today: todayLocal(),
+						limit: EPICS_LIMIT,
+					},
+					{ signal },
+				),
+				(s) => s.SearchTasksDTO,
+			);
+			return result.items.map(({ id, ref, title, statusId }) => ({
+				id,
+				ref,
+				title,
+				statusId,
+			}));
 		},
 	});
 }

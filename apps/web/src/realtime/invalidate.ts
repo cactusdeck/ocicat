@@ -35,7 +35,8 @@ export const inboxKeys = {
  * |                               | (with its activity) and by reference, the status totals of the projects,|
  * |                               | the agent sessions list                                                 |
  * | task updated / deleted /      | the inbox lists (titles, a task that is gone); deleted / restored also  |
- * | restored                      | the unread number                                                       |
+ * | restored                      | the unread number and every task detail (an epic's tasks lose or regain |
+ * |                               | it)                                                                     |
  * | comments                      | the task by id (with its activity) and by reference                     |
  * | project created               | project lists (sidebar)                                                 |
  * | project updated / statuses    | project lists and details, searches, every task detail                  |
@@ -72,8 +73,12 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 				event.op === "restored"
 			)
 				stale(inboxKeys.all(ws));
-			if (event.op === "deleted" || event.op === "restored")
+			if (event.op === "deleted" || event.op === "restored") {
 				stale(inboxKeys.unread(ws));
+				// An epic in the trash is no epic to its tasks (and is one again when restored); the event
+				// does not say what kind of task it was, so every cached task is asked for again.
+				void invalidateTaskDetails(qc);
+			}
 			return;
 		}
 		case "comments":

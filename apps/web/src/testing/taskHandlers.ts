@@ -6,6 +6,7 @@ import type {
 	TaskRefDTO,
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
+import { TASK_TYPES, type TaskType } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
 
@@ -44,6 +45,33 @@ const cleanName = (raw: string) =>
 		.slice(0, 255) || "archivo";
 
 const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
+
+/** The epic a task counts as having: a live task of type epic (one in the trash does not count). */
+export const liveEpicOf = (db: FakeDb, task: { epicId: string | null }) =>
+	task.epicId === null
+		? undefined
+		: db.tasks.find((x) => x.id === task.epicId && x.type === "epic");
+
+/** How the server serves a summary: the epic link reads null while the epic is in the trash. */
+export const served = (db: FakeDb, task: TaskSummaryDTO): TaskSummaryDTO =>
+	task.epicId !== null && !liveEpicOf(db, task)
+		? { ...task, epicId: null }
+		: task;
+
+/** The server's `assertValidEpic` (same order, same messages); null when the link is fine. */
+export function epicProblem(
+	db: FakeDb,
+	task: { id: string; projectId: string; type: TaskType },
+	epicId: string | null,
+): string | null {
+	if (epicId === null) return null;
+	if (task.type === "epic") return "Una épica no puede tener épica";
+	if (epicId === task.id) return "Una tarea no puede ser su propia épica";
+	const epic = db.tasks.find((x) => x.id === epicId);
+	if (!epic || epic.projectId !== task.projectId || epic.type !== "epic")
+		return "La épica debe ser una tarea de tipo épica de este mismo proyecto";
+	return null;
+}
 
 /** A relation as stored: `from <type> to`. */
 export interface FakeRelation {
@@ -108,8 +136,13 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				task: refOf(other),
 			});
 		}
+		const epic = liveEpicOf(db, task);
+		const linked =
+			task.type === "epic"
+				? db.tasks.filter((x) => x.epicId === task.id).length
+				: undefined;
 		return {
-			...task,
+			...served(db, task),
 			subtasks: {
 				total: subs.length,
 				done: subs.filter((x) => x.completedAt !== null).length,
@@ -118,7 +151,8 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			createdBy: db.users[0]?.id ?? null,
 			project: brief(project),
 			parent: parent && visible(parent) ? refOf(parent) : null,
-			epic: null,
+			epic: epic && visible(epic) ? refOf(epic) : null,
+			...(linked !== undefined ? { epicTaskCount: linked } : {}),
 			subtaskRefs: subs.filter(visible).map(refOf),
 			relations: shown,
 			hiddenRelationCount: hidden,
@@ -162,6 +196,11 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		}
 		if (b.priority !== undefined && !PRIORITIES.includes(String(b.priority)))
 			return fail("priority", "Esa prioridad no existe", { valid: PRIORITIES });
+		if (
+			b.type !== undefined &&
+			!(TASK_TYPES as readonly string[]).includes(String(b.type))
+		)
+			return fail("type", "Ese tipo no existe", { valid: TASK_TYPES });
 		if (
 			b.estimate !== undefined &&
 			b.estimate !== null &&
@@ -254,6 +293,33 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					status.category === "done" || status.category === "canceled"
 						? (task.completedAt ?? Date.now())
 						: null;
+			}
+			if (b.type !== undefined && b.type !== task.type) {
+				const linked = db.tasks.filter((x) => x.epicId === task.id).length;
+				if (task.type === "epic" && linked > 0)
+					return err(
+						409,
+						"conflict",
+						`Esta épica tiene ${linked} ${linked === 1 ? "tarea" : "tareas"}; quítalas primero`,
+						{ field: "type", taskCount: linked },
+					);
+				next.type = b.type as TaskType;
+			}
+			if (b.epicId !== undefined) {
+				const problem = epicProblem(
+					db,
+					{ id: task.id, projectId: task.projectId, type: next.type },
+					b.epicId as string | null,
+				);
+				if (problem) return fail("epicId", problem);
+				next.epicId = b.epicId as string | null;
+			} else if (next.type === "epic" && next.epicId !== null) {
+				const problem = epicProblem(
+					db,
+					{ id: task.id, projectId: task.projectId, type: next.type },
+					next.epicId,
+				);
+				if (problem) return fail("epicId", problem);
 			}
 			if (b.estimate !== undefined) next.estimate = b.estimate as number | null;
 			if (b.startDate !== undefined)

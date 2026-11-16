@@ -7,11 +7,12 @@ import {
 	parseTaskRef,
 	SORT_FIELDS,
 	STATUS_CATEGORIES,
+	TASK_TYPES,
 	type TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
-import type { TaskHandlerHelpers } from "./taskHandlers";
+import { liveEpicOf, served, type TaskHandlerHelpers } from "./taskHandlers";
 
 const BASE = "/api/v1";
 
@@ -26,6 +27,7 @@ const CLOSED: Record<string, readonly string[]> = {
 	statusCategory: STATUS_CATEGORIES,
 	priority: PRIORITIES,
 	due: DUE_BUCKETS,
+	type: TASK_TYPES,
 };
 
 const plain = (s: string) =>
@@ -248,6 +250,14 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			case "project":
 				match = has(task.projectId);
 				break;
+			case "type":
+				match = has(task.type);
+				break;
+			case "epic":
+				match =
+					c.values.some((v) => v !== "none" && task.epicId === v) ||
+					(has("none") && !liveEpicOf(db, task));
+				break;
 			case "assignee":
 			case "label": {
 				const owned = c.field === "assignee" ? task.assigneeIds : task.labelIds;
@@ -323,6 +333,8 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				return task.priority === w.key;
 			case "project":
 				return task.projectId === w.key;
+			case "type":
+				return task.type === w.key;
 			default:
 				return false;
 		}
@@ -426,6 +438,9 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				case "project":
 					add(task.projectId);
 					break;
+				case "type":
+					add(task.type);
+					break;
 				case "assignee":
 					if (task.assigneeIds.length === 0) add(null);
 					for (const id of task.assigneeIds) add(id);
@@ -521,7 +536,7 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				const items = all.slice(start, start + input.limit);
 				const last = items[items.length - 1];
 				return HttpResponse.json({
-					items,
+					items: items.map((x) => served(db, x)),
 					total: all.length,
 					nextCursor:
 						start + input.limit < all.length && last

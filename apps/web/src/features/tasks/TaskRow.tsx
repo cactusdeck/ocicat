@@ -14,8 +14,10 @@ import {
 	AgentEditedMark,
 	AssigneeAvatars,
 	DueDate,
+	EpicName,
 	SubtaskProgress,
 	TaskLabels,
+	TypeMark,
 } from "./TaskBits";
 import styles from "./Tasks.module.css";
 
@@ -54,6 +56,7 @@ export function TaskRow({
 			>
 				<PriorityIcon priority={task.priority} size={14} />
 			</span>
+			<TypeMark task={task} />
 			<Link
 				to={`/w/${lookups.slug}/t/${task.ref}`}
 				className={styles.title}
@@ -63,6 +66,7 @@ export function TaskRow({
 				{task.title}
 			</Link>
 			<AgentEditedMark task={task} />
+			<EpicName task={task} />
 			{project ? (
 				<span className={styles.project}>
 					<ProjectBadge project={project} />

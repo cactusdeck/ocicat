@@ -3,6 +3,8 @@ import {
 	MAX_LABELS,
 	type Priority,
 	type ProjectDetailDTO,
+	TASK_TYPES,
+	type TaskType,
 } from "@cactusdeck/pulso-shared";
 import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -26,6 +28,7 @@ import { FormError } from "../common/FormError";
 import { useFormErrors } from "../common/useFormErrors";
 import { useShell } from "../shell/ShellContext";
 import styles from "./Tasks.module.css";
+import { TypeIcon } from "./TypeIcon";
 
 const PRIORITIES = ["none", "urgent", "high", "medium", "low"] as const;
 const MAX_TITLE = 200;
@@ -83,6 +86,7 @@ function CreateTaskForm({
 		(statuses.find((s) => s.category === "unstarted") ?? statuses[0])?.id ?? "",
 	);
 	const [priority, setPriority] = useState<Priority>("none");
+	const [type, setType] = useState<TaskType>("task");
 	const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
 	const [labelIds, setLabelIds] = useState<string[]>([]);
 	const [pending, setPending] = useState<"close" | "continue" | null>(null);
@@ -108,6 +112,7 @@ function CreateTaskForm({
 				description,
 				statusId,
 				priority,
+				type,
 				assigneeIds,
 				labelIds,
 			});
@@ -194,6 +199,17 @@ function CreateTaskForm({
 					/>
 				</Field>
 			</div>
+			<Field label={t("tasks.dialog.type")}>
+				<Select
+					value={type}
+					onValueChange={(value) => setType(value as TaskType)}
+					options={TASK_TYPES.map((value) => ({
+						value,
+						label: t(`task.type.${value}` satisfies MessageKey),
+						icon: <TypeIcon type={value} />,
+					}))}
+				/>
+			</Field>
 			<Field label={t("tasks.dialog.assignees")}>
 				<MultiPicker
 					label={t("tasks.dialog.assignees")}

@@ -143,6 +143,21 @@ export const BugIcon = (p: IconProps) => (
 		<path d="M8 4.5c-1.7 0-2.75 1.2-2.75 2.8v2.2a2.75 2.75 0 005.5 0V7.3C10.75 5.7 9.7 4.5 8 4.5zM5.25 8h-3M10.75 8h3M5.5 11L3.5 12.5M10.5 11l2 1.5M6 4.75L4.5 3M10 4.75L11.5 3" />
 	</Icon>
 );
+export const BoltIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M9 1.8L3.5 9H8l-1 5.2L12.5 7H8z" />
+	</Icon>
+);
+export const BookmarkIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<path d="M4 2.5h8v11L8 10.5 4 13.5z" />
+	</Icon>
+);
+export const SquareIcon = (p: IconProps) => (
+	<Icon {...p}>
+		<rect x="3" y="3" width="10" height="10" rx="2" />
+	</Icon>
+);
 export const BookIcon = (p: IconProps) => (
 	<Icon {...p}>
 		<path d="M2.5 3.5c1.8-.6 3.7-.4 5.5.8v8.7c-1.8-1.2-3.7-1.4-5.5-.8zM13.5 3.5c-1.8-.6-3.7-.4-5.5.8v8.7c1.8-1.2 3.7-1.4 5.5-.8z" />

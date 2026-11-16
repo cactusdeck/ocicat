@@ -381,6 +381,7 @@ describe("create task", () => {
 			description: "Con **detalle**",
 			statusId: "p1-s1",
 			priority: "high",
+			type: "task",
 			assigneeIds: ["u1"],
 			labelIds: [],
 		});

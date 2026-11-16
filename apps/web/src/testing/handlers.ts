@@ -17,6 +17,7 @@ import type {
 	TaskDetailDTO,
 	TaskEventDTO,
 	TaskSummaryDTO,
+	TaskType,
 	TeamDTO,
 	ThemeDTO,
 	UserDTO,
@@ -26,6 +27,7 @@ import type {
 import {
 	generateKeyBetween,
 	suggestProjectKey,
+	TASK_TYPES,
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import { activityHandlers } from "./activityHandlers";
@@ -49,7 +51,12 @@ import {
 } from "./fixtures";
 import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
 import { searchHandlers } from "./searchHandlers";
-import { type FakeRelation, taskHandlers } from "./taskHandlers";
+import {
+	epicProblem,
+	type FakeRelation,
+	liveEpicOf,
+	taskHandlers,
+} from "./taskHandlers";
 import { themeHandlers } from "./themeHandlers";
 import {
 	type FakeMcpSession,
@@ -1256,6 +1263,8 @@ export function handlersFor(db: FakeDb) {
 				assigneeIds?: string[];
 				labelIds?: string[];
 				parentId?: string | null;
+				type?: string;
+				epicId?: string | null;
 			};
 			if (!me()) return unauth();
 			const project = db.projects.find((p) => p.id === b.projectId);
@@ -1287,6 +1296,21 @@ export function handlersFor(db: FakeDb) {
 					{ field: "parentId" },
 				);
 			}
+			const type = (b.type ?? "task") as TaskType;
+			if (!(TASK_TYPES as readonly string[]).includes(type)) {
+				return err(422, "validation", "Ese tipo no existe", {
+					field: "type",
+					valid: TASK_TYPES,
+				});
+			}
+			const epicId = b.epicId ?? null;
+			const epicIssue = epicProblem(
+				db,
+				{ id: "", projectId: project.id, type },
+				epicId,
+			);
+			if (epicIssue)
+				return err(422, "validation", epicIssue, { field: "epicId" });
 			const projectStatuses = statusesOf(project.id);
 			const status = b.statusId
 				? projectStatuses.find((x) => x.id === b.statusId)
@@ -1315,8 +1339,8 @@ export function handlersFor(db: FakeDb) {
 				startDate: null,
 				dueDate: null,
 				parentId: parent?.id ?? null,
-				type: "task",
-				epicId: null,
+				type,
+				epicId,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
 				rank: `r${String(number).padStart(6, "0")}`,
@@ -1342,7 +1366,27 @@ export function handlersFor(db: FakeDb) {
 					color: project.color,
 					icon: project.icon,
 				},
-				epic: null,
+				epic: (() => {
+					const epic = liveEpicOf(db, task);
+					return epic
+						? {
+								id: epic.id,
+								ref: epic.ref,
+								title: epic.title,
+								statusCategory:
+									db.statuses.find((x) => x.id === epic.statusId)?.category ??
+									"unstarted",
+								project: {
+									id: project.id,
+									key: project.key,
+									name: project.name,
+									color: project.color,
+									icon: project.icon,
+								},
+							}
+						: null;
+				})(),
+				...(type === "epic" ? { epicTaskCount: 0 } : {}),
 				parent: parent
 					? {
 							id: parent.id,

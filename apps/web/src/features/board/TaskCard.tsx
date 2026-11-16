@@ -8,8 +8,10 @@ import {
 	AgentEditedMark,
 	AssigneeAvatars,
 	DueDate,
+	EpicName,
 	SubtaskProgress,
 	TaskLabels,
+	TypeMark,
 } from "../tasks/TaskBits";
 import type { TaskLookups } from "../tasks/TaskRow";
 import styles from "./Board.module.css";
@@ -51,6 +53,7 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 				>
 					<PriorityIcon priority={task.priority} size={14} />
 				</span>
+				<TypeMark task={task} />
 				{move ? <MoveMenu task={task} move={move} /> : null}
 			</div>
 			<Link
@@ -61,6 +64,7 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 			>
 				{task.title}
 			</Link>
+			<EpicName task={task} />
 			<TaskLabels task={task} lookups={lookups} />
 			<div className={styles.cardMeta}>
 				<AgentEditedMark task={task} />

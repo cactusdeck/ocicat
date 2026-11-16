@@ -384,6 +384,11 @@
 	min-width: 0;
 	overflow: hidden;
 }
+.epicLink {
+	align-self: flex-start;
+	color: var(--accent);
+	font-size: var(--text-sm);
+}
 .created {
 	margin: 0;
 	color: var(--text-2);

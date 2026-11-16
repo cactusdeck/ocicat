@@ -1,10 +1,13 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
+import { useProjectEpics } from "../../api/search";
 import { todayISO } from "../../api/today";
-import { useLocale, useT } from "../../i18n";
+import { type MessageKey, useLocale, useT } from "../../i18n";
 import { Avatar, colorVars } from "../../ui";
 import { AlertIcon, BotIcon, CalendarIcon } from "../../ui/icons";
+import { useShell } from "../shell/ShellContext";
 import type { TaskLookups } from "./TaskRow";
 import styles from "./Tasks.module.css";
+import { TypeIcon } from "./TypeIcon";
 import { formatCalendarDate } from "./taskDates";
 
 const MAX_LABELS = 3;
@@ -145,6 +148,48 @@ export function AssigneeAvatars({
 					+{ids.length - MAX_AVATARS}
 				</span>
 			) : null}
+		</span>
+	);
+}
+
+/** The icon of the task's type with its name for screen readers; nothing for a plain task. */
+export function TypeMark({ task }: { task: TaskSummaryDTO }) {
+	const t = useT();
+	if (task.type === "task") return null;
+	const name = t(`task.type.${task.type}` satisfies MessageKey);
+	return (
+		<span
+			role="img"
+			className={styles.typeMark}
+			aria-label={t("tasks.row.type", { name })}
+			title={name}
+		>
+			<TypeIcon type={task.type} />
+		</span>
+	);
+}
+
+/**
+ * The short name of the task's epic. The names come from one query per project (shared by every
+ * row and card of it); nothing is drawn for a task without an epic or while the name is unknown.
+ */
+export function EpicName({ task }: { task: TaskSummaryDTO }) {
+	const t = useT();
+	const { workspace } = useShell();
+	const epics = useProjectEpics(
+		workspace?.id,
+		task.projectId,
+		task.epicId !== null,
+	);
+	const epic = epics.data?.find((e) => e.id === task.epicId);
+	if (!epic) return null;
+	return (
+		<span className={styles.epicName} title={epic.title}>
+			<TypeIcon type="epic" size={12} />
+			<span>
+				<span className={styles.srOnly}>{t("tasks.row.epic")}: </span>
+				{epic.title}
+			</span>
 		</span>
 	);
 }
