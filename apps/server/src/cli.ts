@@ -25,7 +25,7 @@ const USAGE = [
 	"Uso: pulso <orden>",
 	"",
 	"  pulso backup             Copia completa en <PULSO_DATA_DIR>/backups/<fecha>/: base de datos,",
-	"                           secret.key y archivos adjuntos (con S3, los archivos no: copia el bucket aparte).",
+	"                           secret.key y archivos (adjuntos y logos; con S3 no van: copia el bucket aparte).",
 	`                           Se puede hacer con Pulso en marcha. Se guardan las ${KEEP_FULL_BACKUPS} más recientes.`,
 	"  pulso restore <carpeta>  Restaura una copia. Pulso tiene que estar parado; lo que había queda",
 	"                           en <PULSO_DATA_DIR>/before-restore-<fecha>/.",
@@ -57,15 +57,16 @@ function bucketOf(s3: NonNullable<CliConfig["s3"]>): string {
 async function backup(config: CliConfig, io: CliIo, now: number) {
 	const r = await createBackup(config, { now });
 	io.out(`Copia creada en ${r.dir} (${size(r.bytes)}).`);
-	const db = "la base de datos (con ajustes, apariencia y logos)";
+	// Logos are files in the file store, like attachments: on disk they go with `files/`.
+	const db = "la base de datos (con los ajustes y la apariencia)";
 	if (config.s3) {
 		io.out(`Incluye ${db}${r.secretKey ? " y secret.key" : ""}.`);
 		io.out(
-			`NO incluye los archivos adjuntos: están en S3, en ${bucketOf(config.s3)}. Copia ese bucket aparte con la herramienta de tu proveedor.`,
+			`NO incluye los archivos adjuntos ni los logos: están en S3, en ${bucketOf(config.s3)}. Copia ese bucket aparte con la herramienta de tu proveedor.`,
 		);
 	} else {
 		io.out(
-			`Incluye ${db}${r.secretKey ? ", secret.key" : ""} y ${plural(r.files, "archivo adjunto", "archivos adjuntos")}.`,
+			`Incluye ${db}${r.secretKey ? ", secret.key" : ""} y ${plural(r.files, "archivo", "archivos")} (adjuntos y logos).`,
 		);
 	}
 	if (!r.secretKey)
@@ -96,7 +97,7 @@ async function restore(config: CliConfig, io: CliIo, now: number, dir: string) {
 		);
 	if (manifest.s3)
 		io.out(
-			`La copia no trae archivos adjuntos (estaban en S3): si hace falta, recupera también ${config.s3 ? bucketOf(config.s3) : "el bucket"} con la herramienta de tu proveedor.`,
+			`La copia no trae archivos adjuntos ni logos (estaban en S3): si hace falta, recupera también ${config.s3 ? bucketOf(config.s3) : "el bucket"} con la herramienta de tu proveedor.`,
 		);
 	else if (config.s3)
 		io.out(

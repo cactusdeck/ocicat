@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "../testing";
 import { fileStoreContract } from "./fileStoreContract";
 import { createDiskFileStore } from "./files";
@@ -177,8 +177,9 @@ describe("createDiskFileStore", () => {
 			await reader?.read();
 			await reader?.cancel();
 		}
-		await new Promise((r) => setTimeout(r, 100));
-		expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1);
+		await vi.waitFor(() =>
+			expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1),
+		);
 	});
 
 	it("fails open, warning once with the error code, when free space cannot be read", async () => {

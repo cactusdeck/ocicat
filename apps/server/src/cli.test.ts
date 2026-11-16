@@ -73,14 +73,17 @@ describe("pulso CLI", () => {
 		expect(r.code).toBe(0);
 		expect(r.out).toContain(join(dir, "backups", "20261115-100000"));
 		expect(r.out).toMatch(/secret\.key/);
-		expect(r.out).toMatch(/1 archivo/);
+		expect(r.out).toMatch(/1 archivo \(adjuntos y logos\)/);
+		// Logos are files, not rows: the database line does not claim them.
+		expect(r.out).not.toMatch(/base de datos \([^)]*logos/);
 	});
 
 	it("with S3 the backup says the files are not in it and names the bucket to copy apart; never the credentials", async () => {
 		const dir = await dataDir();
 		const r = await run(["backup"], { PULSO_DATA_DIR: dir, ...S3_ENV });
 		expect(r.code).toBe(0);
-		expect(r.out).toMatch(/NO incluye los archivos adjuntos/);
+		expect(r.out).toMatch(/NO incluye los archivos adjuntos ni los logos/);
+		expect(r.out).not.toMatch(/base de datos \([^)]*logos/);
 		expect(r.out).toContain("pulso-archivos");
 		expect(r.out).toContain("pulso/");
 		expect(r.out + r.err).not.toContain("muy-secreto-no-mostrar");

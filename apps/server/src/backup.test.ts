@@ -16,7 +16,7 @@ import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { agentWebhooks, knownMigrationTags } from "@cactusdeck/pulso-core";
 import { createClient } from "@libsql/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	BackupError,
 	createBackup,
@@ -809,8 +809,9 @@ describe("startHeartbeat", () => {
 			expect(existsSync(beat)).toBe(true);
 			const old = new Date(Date.now() - 3600_000);
 			utimesSync(beat, old, old);
-			await new Promise((r) => setTimeout(r, 80));
-			expect(statSync(beat).mtimeMs).toBeGreaterThan(old.getTime() + 1000);
+			await vi.waitFor(() =>
+				expect(statSync(beat).mtimeMs).toBeGreaterThan(old.getTime() + 1000),
+			);
 		} finally {
 			hb.stop();
 		}
@@ -825,7 +826,12 @@ describe("startHeartbeat", () => {
 			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(false);
 			hb.setMigrating(true);
 			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(true);
-			await new Promise((r) => setTimeout(r, 60));
+			// A later beat (the file is fresh again) still says so.
+			const old = new Date(Date.now() - 3600_000);
+			utimesSync(beat, old, old);
+			await vi.waitFor(() =>
+				expect(statSync(beat).mtimeMs).toBeGreaterThan(old.getTime() + 1000),
+			);
 			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(true);
 			hb.setMigrating(false);
 			expect(JSON.parse(readFileSync(beat, "utf8")).migrating).toBe(false);
@@ -837,12 +843,33 @@ describe("startHeartbeat", () => {
 	it("a heartbeat that cannot be written warns once and does not throw", async () => {
 		const config = await installation();
 		const lines: string[] = [];
-		mkdirSync(live(config, HEARTBEAT_FILE)); // a directory where the file should go
+		let attempts = 0;
 		const hb = startHeartbeat(config.dataDir, {
 			everyMs: 10,
 			warn: (l) => lines.push(l),
+			write: () => {
+				attempts++;
+				throw Object.assign(new Error("read-only"), { code: "EROFS" });
+			},
 		});
-		await new Promise((r) => setTimeout(r, 50));
+		try {
+			await vi.waitFor(() => expect(attempts).toBeGreaterThanOrEqual(3));
+		} finally {
+			hb.stop();
+		}
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("EROFS");
+	});
+
+	it("a directory where the file should go is a write that fails, warned once", async () => {
+		const config = await installation();
+		const lines: string[] = [];
+		mkdirSync(live(config, HEARTBEAT_FILE));
+		const hb = startHeartbeat(config.dataDir, {
+			everyMs: 10_000,
+			warn: (l) => lines.push(l),
+		});
+		hb.setMigrating(true);
 		hb.stop();
 		expect(lines).toHaveLength(1);
 	});

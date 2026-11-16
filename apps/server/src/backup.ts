@@ -307,7 +307,14 @@ async function staleFolders(
 	const stale: string[] = [];
 	for (const name of entries) {
 		if (!pattern.test(name)) continue;
-		const info = await lstat(join(dir, name));
+		let info: Awaited<ReturnType<typeof lstat>>;
+		try {
+			info = await lstat(join(dir, name));
+		} catch (err) {
+			// A parallel run (cron and a manual backup) removed it after our readdir.
+			if (codeOf(err) === "ENOENT") continue;
+			throw err;
+		}
 		if (info.isDirectory() && now - info.mtimeMs > STALE_AFTER_MS)
 			stale.push(join(dir, name));
 	}
@@ -686,17 +693,24 @@ export async function restoreBackup(
  */
 export function startHeartbeat(
 	dataDir: string,
-	opts: { everyMs?: number; warn?: (line: string) => void } = {},
+	opts: {
+		everyMs?: number;
+		warn?: (line: string) => void;
+		/** Writes one beat; tests count the attempts through it. */
+		write?: (file: string, text: string) => void;
+	} = {},
 ): { stop(): void; setMigrating(on: boolean): void } {
 	const file = join(dataDir, HEARTBEAT_FILE);
 	let migrating = false;
 	const warn = opts.warn ?? ((line: string) => console.warn(`[pulso] ${line}`));
+	const write =
+		opts.write ?? ((f: string, text: string) => writeFileSync(f, text));
 	let warned = false;
 	const beat = () => {
 		try {
 			// Before the first boot creates it, the data directory may not exist.
 			mkdirSync(dataDir, { recursive: true });
-			writeFileSync(
+			write(
 				file,
 				`${JSON.stringify({ at: new Date().toISOString(), migrating })}\n`,
 			);

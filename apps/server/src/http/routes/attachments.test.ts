@@ -150,6 +150,29 @@ describe("attachment routes", () => {
 		expect(got.bytes).toEqual(big);
 	});
 
+	it("never compresses a download, even text asked for with gzip: it streams with the file's Content-Length", async () => {
+		const b = await boot();
+		b.t.ctx.files = createDiskFileStore(join(tempDir(), "files"));
+		const text = new TextEncoder().encode("línea de registro\n".repeat(4096));
+		const { dto } = await upload(
+			b,
+			b.ana,
+			b.task.id,
+			"registro.txt",
+			"text/plain",
+			text,
+		);
+		const got = await raw(b, b.ana, "GET", apiPath(dto.url), undefined, {
+			"accept-encoding": "gzip",
+		});
+		expect(got.status).toBe(200);
+		// Two locks: a download is never a compressible type, and /api/ is never compressed.
+		expect(got.headers.get("content-type")).toBe("application/octet-stream");
+		expect(got.headers.get("content-encoding")).toBeNull();
+		expect(got.headers.get("content-length")).toBe(String(text.length));
+		expect(got.bytes).toEqual(text);
+	});
+
 	it("answers 507 with the standard error body and stores nothing when the disk is nearly full", async () => {
 		const b = await boot();
 		const dir = join(tempDir(), "files");

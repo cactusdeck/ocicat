@@ -2,9 +2,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { tempDir, testConfig } from "../testing";
 import { createApp } from "./app";
+import { staticCompression } from "./securityHeaders";
 
 const BIG_JS = `${"export const x = 'pulso';\n".repeat(200)}`;
 
@@ -91,6 +93,22 @@ describe("compression", () => {
 			expect(res.status, path).toBe(200);
 			expect(res.headers.get("content-encoding"), path).toBe("gzip");
 		}
+	});
+
+	it("never buffers or gzips a compressible body under /api/, however large (downloads stream)", async () => {
+		const app = new Hono();
+		app.use(staticCompression);
+		const big = "texto que se comprime bien\n".repeat(400);
+		for (const path of ["/api/v1/attachments/a/content", "/assets/a.txt"])
+			app.get(path, (c) => c.text(big));
+		const api = await app.request("/api/v1/attachments/a/content", {
+			headers: gz,
+		});
+		expect(api.headers.get("content-encoding")).toBeNull();
+		expect(await api.text()).toBe(big);
+		// The same body elsewhere is compressed: the path is what keeps /api/ out.
+		const asset = await app.request("/assets/a.txt", { headers: gz });
+		expect(asset.headers.get("content-encoding")).toBe("gzip");
 	});
 
 	it("never compresses /api, /mcp or /brand", async () => {
