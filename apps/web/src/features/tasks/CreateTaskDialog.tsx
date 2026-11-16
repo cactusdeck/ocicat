@@ -139,6 +139,8 @@ function CreateTaskForm({
 		{},
 	);
 	const [moreFields, setMoreFields] = useState(false);
+	/** Fields holding something typed that cannot be saved (a number out of range): the task waits. */
+	const invalidFields = useRef(new Set<string>());
 	const templates = useTemplates(project.id).data ?? [];
 	const [template, setTemplate] = useState<TemplateDTO | null>(null);
 	const [estimate, setEstimate] = useState<number | null>(null);
@@ -198,6 +200,8 @@ function CreateTaskForm({
 		if (clean.length > MAX_TITLE) {
 			return form.fail({ title: t("validation.tooLong", { max: MAX_TITLE }) });
 		}
+		// The field already says what is wrong; sending without its value would lose it.
+		if (invalidFields.current.size > 0) return;
 		form.clear();
 		// Only what the project still defines: a field or option deleted elsewhere (also one a
 		// template filled in) would make the server refuse the whole task.
@@ -235,8 +239,10 @@ function CreateTaskForm({
 				},
 			});
 			if (mode === "close") return onClose();
+			// The next task starts from what the form shows. A template only adds its sub-tasks, so
+			// it is let go: the picker says so, and the next task does not get the same sub-tasks.
 			setTitle("");
-			setFieldValues({});
+			setTemplate(null);
 			titleInput.current?.focus();
 		} catch (error) {
 			form.failFrom(error);
@@ -388,6 +394,10 @@ function CreateTaskForm({
 								people={people.data ?? []}
 								disabled={false}
 								submitOnEnter
+								onValidity={(valid) => {
+									if (valid) invalidFields.current.delete(field.id);
+									else invalidFields.current.add(field.id);
+								}}
 								onCommit={(value) =>
 									setFieldValues((all) => ({ ...all, [field.id]: value }))
 								}

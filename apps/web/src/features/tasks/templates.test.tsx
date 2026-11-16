@@ -238,6 +238,47 @@ describe("templates in the create dialog", () => {
 		);
 	});
 
+	it("'Crear y seguir' lets the template go, so the next task gets no second set of sub-tasks", async () => {
+		const { user, db, dialog } = await openDialog();
+		await user.click(
+			await within(dialog).findByRole("combobox", { name: "Plantilla" }),
+		);
+		await user.click(
+			await screen.findByRole("option", { name: "Informe de error" }),
+		);
+		const title = within(dialog).getByRole("textbox", { name: "Título" });
+		await user.type(title, "uno");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+		);
+		await waitFor(() => expect(calls(db)).toHaveLength(1));
+		await waitFor(() => expect(title).toHaveValue(""));
+		// The picker says no template is applied any more, and no sub-tasks are announced.
+		expect(
+			within(dialog).getByRole("combobox", { name: "Plantilla" }),
+		).toHaveTextContent("Sin plantilla");
+		expect(within(dialog).queryByText(/Se crearán/)).toBeNull();
+		// What the form shows stays, the template's field value included.
+		expect(
+			within(dialog).getByRole("combobox", { name: "Cliente" }),
+		).toHaveTextContent("Globex");
+		await user.type(title, "Error: dos");
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await waitFor(() => expect(calls(db)).toHaveLength(2));
+		const second = calls(db)[1]?.body as Record<string, unknown>;
+		expect(second).toMatchObject({
+			title: "Error: dos",
+			description: "Pasos para reproducirlo",
+			fields: { f1: "o2" },
+		});
+		expect(second).not.toHaveProperty("templateId");
+		await waitFor(() =>
+			expect(
+				db.tasks.filter((t) => t.parentId !== null).map((t) => t.title),
+			).toEqual(["Reproducir", "Corregir"]),
+		);
+	});
+
 	it("says what was removed from the template", async () => {
 		const { user, dialog } = await openDialog({
 			templates: [makeTemplate({ body: { labelIds: ["l1", "l9"] } as never })],

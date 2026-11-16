@@ -166,6 +166,14 @@ describe("custom fields in the properties panel", () => {
 			{ fields: { f3: 7.5 } },
 			{ fields: { f4: "2026-12-24" } },
 		]);
+		await user.clear(hoursBox);
+		await user.type(hoursBox, "1e13{Enter}");
+		expect(
+			await screen.findByText("Escribe un número válido"),
+		).toBeInTheDocument();
+		expect(hoursBox).toHaveValue(1e13);
+		expect(patches(db)).toHaveLength(2);
+		expect(db.fieldValues.t1?.f3).toBe(7.5);
 	});
 
 	it("offers only assignable people in a person field", async () => {
@@ -366,6 +374,61 @@ describe("custom fields in the create dialog", () => {
 		);
 		const id = db.tasks.find((x) => x.title === "Con campos")?.id ?? "";
 		expect(db.fieldValues[id]).toEqual({ f1: "o2", f2: "Urgente" });
+	});
+
+	it("does not create the task while a number is not valid, and says why", async () => {
+		const { user, db, dialog } = await openDialog();
+		await user.type(within(dialog).getByLabelText(/Título/), "Con horas");
+		const hoursBox = within(dialog).getByRole("spinbutton", { name: "Horas" });
+		await user.type(hoursBox, "1e13{Enter}");
+		expect(
+			await within(dialog).findByText("Escribe un número válido"),
+		).toBeInTheDocument();
+		// What was typed stays, and neither Enter nor the buttons send the task without it.
+		expect(hoursBox).toHaveValue(1e13);
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Crear y seguir" }),
+		);
+		expect(db.calls.filter((c) => c.path === "/tasks")).toEqual([]);
+		await user.clear(hoursBox);
+		await user.type(hoursBox, "12{Enter}");
+		await waitFor(() =>
+			expect(db.tasks.some((x) => x.title === "Con horas")).toBe(true),
+		);
+		const created = db.calls.find(
+			(c) => c.method === "POST" && c.path === "/tasks",
+		);
+		expect((created?.body as { fields?: unknown } | undefined)?.fields).toEqual(
+			{ f3: 12 },
+		);
+	});
+
+	it("does not hold the task for a number folded away under 'Más campos'", async () => {
+		const { user, db, dialog } = await openDialog([
+			client,
+			notes,
+			due,
+			{ ...hours, position: "a9" },
+		]);
+		await user.type(within(dialog).getByLabelText(/Título/), "Plegada");
+		await user.click(
+			within(dialog).getByRole("button", { name: "Más campos (1)" }),
+		);
+		await user.type(
+			within(dialog).getByRole("spinbutton", { name: "Horas" }),
+			"1e13",
+		);
+		await user.click(
+			within(dialog).getByRole("button", { name: "Menos campos" }),
+		);
+		expect(
+			within(dialog).queryByRole("spinbutton", { name: "Horas" }),
+		).toBeNull();
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await waitFor(() =>
+			expect(db.tasks.some((x) => x.title === "Plegada")).toBe(true),
+		);
 	});
 
 	it("sends no fields when none was filled", async () => {

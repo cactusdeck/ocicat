@@ -4,7 +4,7 @@ import type {
 	PersonDTO,
 } from "@cactusdeck/pulso-shared";
 import { FIELD_NUMBER_ABS_MAX, FIELD_TEXT_MAX } from "@cactusdeck/pulso-shared";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../i18n";
 import { Avatar, colorVars, Field, Input, Select } from "../../ui";
 import styles from "./FieldControl.module.css";
@@ -35,14 +35,17 @@ export function FieldControl({
 	disabled,
 	onCommit,
 	submitOnEnter = false,
+	onValidity,
 }: {
 	field: CustomFieldDTO;
 	value: FieldValue | undefined;
 	people: readonly PersonDTO[];
 	disabled: boolean;
 	onCommit(value: FieldValue): void;
-	/** In a form: Enter keeps its job (sending the form) after saving what was typed. */
+	/** In a form: Enter keeps its job (sending the form) after saving what was typed, unless it is not valid. */
 	submitOnEnter?: boolean;
+	/** Told whether what is typed can be saved (false while a number is not valid). */
+	onValidity?(valid: boolean): void;
 }) {
 	const t = useT();
 	const current = value ?? null;
@@ -56,6 +59,7 @@ export function FieldControl({
 					disabled={disabled}
 					onCommit={onCommit}
 					submitOnEnter={submitOnEnter}
+					{...(onValidity ? { onValidity } : {})}
 				/>
 			);
 		case "date":
@@ -134,39 +138,52 @@ function TypedInput({
 	disabled,
 	onCommit,
 	submitOnEnter,
+	onValidity,
 }: {
 	field: CustomFieldDTO;
 	value: FieldValue;
 	disabled: boolean;
 	onCommit(value: FieldValue): void;
 	submitOnEnter: boolean;
+	onValidity?(valid: boolean): void;
 }) {
 	const t = useT();
 	const isNumber = field.kind === "number";
 	const [draft, setDraft] = useState<string | null>(null);
 	const [error, setError] = useState<string | undefined>();
 	const shown = value === null ? "" : String(value);
+	// A control that goes away (folded under "Más campos", field deleted) takes its draft with it.
+	const report = useRef(onValidity);
+	report.current = onValidity;
+	useEffect(() => () => report.current?.(true), []);
 
-	function commit() {
-		if (draft === null) return;
-		const text = draft.trim();
+	function saved(next: FieldValue | undefined) {
 		setDraft(null);
+		setError(undefined);
+		onValidity?.(true);
+		if (next !== undefined) onCommit(next);
+	}
+
+	/** Saves what was typed; false (keeping it on screen, with the reason) when it is not valid. */
+	function commit(): boolean {
+		if (draft === null) return true;
+		const text = draft.trim();
 		if (!isNumber) {
-			setError(undefined);
-			if (text !== shown) onCommit(text === "" ? null : text);
-			return;
+			saved(text === shown ? undefined : text === "" ? null : text);
+			return true;
 		}
 		if (text === "") {
-			setError(undefined);
-			if (value !== null) onCommit(null);
-			return;
+			saved(value === null ? undefined : null);
+			return true;
 		}
 		const n = Number(text);
 		if (!Number.isFinite(n) || Math.abs(n) > FIELD_NUMBER_ABS_MAX) {
-			return setError(t("fields.number.invalid"));
+			setError(t("fields.number.invalid"));
+			onValidity?.(false);
+			return false;
 		}
-		setError(undefined);
-		if (n !== value) onCommit(n);
+		saved(n === value ? undefined : n);
+		return true;
 	}
 
 	return (
@@ -182,8 +199,8 @@ function TypedInput({
 				onBlur={commit}
 				onKeyDown={(e) => {
 					if (e.key === "Enter") {
-						if (!submitOnEnter) e.preventDefault();
-						commit();
+						// A number that is not valid never sends the form without it.
+						if (!commit() || !submitOnEnter) e.preventDefault();
 					}
 				}}
 			/>
