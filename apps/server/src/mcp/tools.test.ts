@@ -742,14 +742,19 @@ describe("types, epics, custom fields and templates", () => {
 		expect(badField.isError).toBe(true);
 		expect(badField.text).toContain("Revisor");
 		expect(badField.text).toContain("Puntos");
+		const made = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Real", fields: { puntos: 5 } }],
+		});
+		expect(made.isError, made.text).toBe(false);
 		const badNumber = await call(c, "update_issue", {
 			issue: "OPN-1",
 			fields: { puntos: "doce" },
 		});
 		expect(badNumber.isError).toBe(true);
-		expect(
-			(await call(c, "search_issues", { project: "OPN" })).data.total,
-		).toBe(0);
+		expect(badNumber.text).toContain("Campo: fields.Puntos");
+		expect(badNumber.text).toMatch(/número/);
+		const after = await call(c, "get_issue", { issue: "OPN-1" });
+		expect(after.data.fields).toEqual({ Puntos: 5 });
 	});
 
 	it("links a task to an epic by reference, shows it as a ref and unlinks it with none", async () => {
