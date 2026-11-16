@@ -60,7 +60,7 @@ case "$1 $2" in
   "compose up") [ -n "$FAKE_UP_FAILS" ] && { echo "pull access denied" >&2; exit 1; }; exit 0 ;;
   "compose logs")
     case "$3" in
-      pulso) [ -n "$FAKE_SETUP_LINE" ] && echo "Para configurar Pulso abre: $FAKE_SETUP_LINE"; exit 0 ;;
+      pulso) [ -n "$FAKE_SETUP_LINE" ] && echo "Pulso-1  | Para configurar Pulso abre: $FAKE_SETUP_LINE"; exit 0 ;;
       caddy) echo "caddy: fake log line"; exit 0 ;;
     esac ;;
 esac
@@ -88,7 +88,12 @@ echo '{"ok":true}'
 	sleep: "#!/bin/sh\nexit 0\n",
 };
 
-function setup({ docker = true, getent = true } = {}) {
+function setup({
+	docker = true,
+	getent = true,
+	curl = true,
+	compose = true,
+} = {}) {
 	const root = mkdtempSync(join(tmpdir(), "pulso-install-"));
 	const bin = join(root, "bin");
 	const work = join(root, "deploy");
@@ -101,12 +106,20 @@ function setup({ docker = true, getent = true } = {}) {
 	const fakes = { ...FAKES };
 	if (!docker) delete fakes.docker;
 	if (!getent) delete fakes.getent;
+	if (!curl) delete fakes.curl;
 	for (const [name, body] of Object.entries(fakes)) {
 		writeFileSync(join(bin, name), body);
 		chmodSync(join(bin, name), 0o755);
 	}
 	copyFileSync(join(deployDir, "install.sh"), join(work, "install.sh"));
 	copyFileSync(join(deployDir, ".env.example"), join(work, ".env.example"));
+	if (compose) {
+		copyFileSync(
+			join(deployDir, "docker-compose.yml"),
+			join(work, "docker-compose.yml"),
+		);
+		copyFileSync(join(deployDir, "Caddyfile"), join(work, "Caddyfile"));
+	}
 	const log = join(root, "calls.log");
 	writeFileSync(log, "");
 	return {
@@ -114,24 +127,33 @@ function setup({ docker = true, getent = true } = {}) {
 		work,
 		log,
 		calls: () => readFileSync(log, "utf8"),
-		run(args = [], input = "", env = {}) {
-			const r = spawnSync(
-				process.env.INSTALL_TEST_SH ?? "sh",
-				[join(work, "install.sh"), ...args],
-				{
-					input,
-					encoding: "utf8",
-					cwd: root,
-					env: {
-						PATH: bin,
-						HOME: root,
-						FAKE_LOG: log,
-						FAKE_SETUP_LINE: "https://tablero.example.com/setup?token=abc123",
-						INSTALL_WAIT_SECONDS: "9",
-						...env,
-					},
+		// `input` is what the person types: it reaches the script through
+		// INSTALL_TTY (a file standing in for /dev/tty), never through stdin.
+		run(
+			args = [],
+			input = "",
+			env = {},
+			{ script = "install.sh", stdin = "" } = {},
+		) {
+			const answers = join(root, "answers.txt");
+			writeFileSync(answers, input);
+			const sh = process.env.INSTALL_TEST_SH ?? "sh";
+			const argv =
+				stdin === "" ? [join(work, script), ...args] : ["-s", "--", ...args];
+			const r = spawnSync(sh, argv, {
+				input: stdin,
+				encoding: "utf8",
+				cwd: work,
+				env: {
+					PATH: bin,
+					HOME: root,
+					FAKE_LOG: log,
+					FAKE_SETUP_LINE: "https://tablero.example.com/setup?token=abc123",
+					INSTALL_WAIT_SECONDS: "9",
+					INSTALL_TTY: answers,
+					...env,
 				},
-			);
+			});
 			return { code: r.status, out: r.stdout + r.stderr };
 		},
 		done: () => rmSync(root, { recursive: true, force: true }),
@@ -162,7 +184,7 @@ test("happy path writes .env (mode 600), starts compose and shows the setup link
 		);
 		assert.match(
 			r.out,
-			/Para configurar Pulso abre: https:\/\/tablero\.example\.com\/setup\?token=abc123/,
+			/^Para configurar Pulso abre: https:\/\/tablero\.example\.com\/setup\?token=abc123$/m,
 		);
 		assert.match(r.out, /https:\/\/tablero\.example\.com\/mcp/);
 	} finally {
@@ -312,6 +334,7 @@ test("an existing .env is left intact unless the person confirms; confirming kee
 		const ok = s.run(["--domain", "tablero.example.com"], "s\n\n");
 		assert.equal(ok.code, 0, ok.out);
 		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
+		assert.match(envOf(s), /^MIO=1$/m); // the rest of the file stays
 		const backups = readdirSync(s.work).filter((f) =>
 			f.startsWith(".env.bak-"),
 		);
@@ -416,4 +439,175 @@ test("end of input while asking exits 2 instead of looping", () => {
 	} finally {
 		s.done();
 	}
+});
+
+test("reinstalling edits only PULSO_DOMAIN and ACME_EMAIL and keeps every other key", () => {
+	const s = setup();
+	try {
+		const old =
+			"PULSO_DOMAIN=viejo.example.com\nACME_EMAIL=antes@example.com\nPULSO_S3_BUCKET=mio\nPULSO_IMAGE=pulso:local\n# nota\n";
+		writeFileSync(join(s.work, ".env"), old);
+		const r = s.run(["--domain", "nuevo.example.com", "--yes"]);
+		assert.equal(r.code, 0, r.out);
+		assert.equal(
+			envOf(s),
+			"PULSO_DOMAIN=nuevo.example.com\nACME_EMAIL=antes@example.com\nPULSO_S3_BUCKET=mio\nPULSO_IMAGE=pulso:local\n# nota\n",
+		);
+		assert.equal(statSync(join(s.work, ".env")).mode & 0o777, 0o600);
+		const r2 = s.run([
+			"--domain",
+			"nuevo.example.com",
+			"--email",
+			"otro@example.com",
+			"--yes",
+		]);
+		assert.equal(r2.code, 0, r2.out);
+		assert.match(envOf(s), /^ACME_EMAIL=otro@example\.com$/m);
+		assert.match(envOf(s), /^PULSO_S3_BUCKET=mio$/m);
+	} finally {
+		s.done();
+	}
+});
+
+test("PULSO_IMAGE in the environment is saved to .env (an image built by hand)", () => {
+	const s = setup();
+	try {
+		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+			PULSO_IMAGE: "pulso:local",
+		});
+		assert.equal(r.code, 0, r.out);
+		assert.match(envOf(s), /^PULSO_IMAGE=pulso:local$/m);
+	} finally {
+		s.done();
+	}
+});
+
+test("a truncated copy of the script runs nothing", () => {
+	const s = setup();
+	try {
+		const lines = readFileSync(join(deployDir, "install.sh"), "utf8").split(
+			"\n",
+		);
+		const cuts = {
+			"before the last call": lines.slice(0, lines.lastIndexOf('main "$@"')),
+			"half way": lines.slice(0, Math.floor(lines.length / 2)),
+			"in the first function": lines.slice(0, 40),
+		};
+		for (const [label, part] of Object.entries(cuts)) {
+			writeFileSync(join(s.work, "partial.sh"), `${part.join("\n")}\n`);
+			const r = s.run(
+				["--domain", "tablero.example.com", "--yes"],
+				"",
+				{},
+				{ script: "partial.sh" },
+			);
+			assert.equal(s.calls(), "", `${label}: ${r.out}`);
+			assert.equal(existsSync(join(s.work, ".env")), false, label);
+		}
+		// Truncated while piped, mid-line: the same.
+		const text = readFileSync(join(deployDir, "install.sh"), "utf8");
+		const r = s.run(
+			["--domain", "tablero.example.com", "--yes"],
+			"",
+			{},
+			{ stdin: text.slice(0, Math.floor(text.length * 0.8)) },
+		);
+		assert.equal(s.calls(), "", r.out);
+		assert.equal(existsSync(join(s.work, ".env")), false);
+	} finally {
+		s.done();
+	}
+});
+
+test("piped from curl with --yes it works (stdin is the script, not the answers)", () => {
+	const s = setup();
+	try {
+		const text = readFileSync(join(deployDir, "install.sh"), "utf8");
+		const r = s.run(
+			["--domain", "tablero.example.com", "--yes"],
+			"",
+			{},
+			{ stdin: text },
+		);
+		assert.equal(r.code, 0, r.out);
+		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
+	} finally {
+		s.done();
+	}
+});
+
+test("piped with no terminal and no --yes it refuses (exit 2) and writes nothing", () => {
+	const s = setup();
+	try {
+		const text = readFileSync(join(deployDir, "install.sh"), "utf8");
+		const r = s.run(
+			[],
+			"",
+			{ INSTALL_TTY: join(s.root, "no-such-tty") },
+			{ stdin: text },
+		);
+		assert.equal(r.code, 2, r.out);
+		assert.match(r.out, /No hay terminal/);
+		assert.equal(existsSync(join(s.work, ".env")), false);
+		assert.equal(s.calls().includes("compose up"), false);
+	} finally {
+		s.done();
+	}
+});
+
+test("without docker-compose.yml and Caddyfile beside it, it stops before writing .env", () => {
+	const s = setup({ compose: false });
+	try {
+		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
+		assert.equal(r.code, 1, r.out);
+		assert.match(r.out, /carpeta deploy/);
+		assert.equal(existsSync(join(s.work, ".env")), false);
+		assert.equal(s.calls(), "");
+	} finally {
+		s.done();
+	}
+});
+
+test("without curl it says so at once instead of waiting 120 s", () => {
+	const s = setup({ curl: false });
+	try {
+		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
+		assert.equal(r.code, 1, r.out);
+		assert.match(r.out, /Falta curl/);
+		assert.equal(existsSync(join(s.work, ".env")), false);
+	} finally {
+		s.done();
+	}
+});
+
+test("INSTALL_WAIT_SECONDS must be a number", () => {
+	const s = setup();
+	try {
+		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+			INSTALL_WAIT_SECONDS: "mucho",
+		});
+		assert.equal(r.code, 2, r.out);
+		assert.equal(s.calls(), "");
+	} finally {
+		s.done();
+	}
+});
+
+const shellcheck = spawnSync("shellcheck", ["--version"], { encoding: "utf8" });
+const hasShellcheck = shellcheck.error === undefined && shellcheck.status === 0;
+if (!hasShellcheck)
+	console.log(
+		"# NOTA: shellcheck no está en el PATH; se salta la prueba de shellcheck",
+	);
+test("install.sh passes shellcheck with no findings", {
+	skip: hasShellcheck ? false : "shellcheck no está instalado",
+}, () => {
+	const r = spawnSync(
+		"shellcheck",
+		["-s", "sh", join(deployDir, "install.sh")],
+		{
+			encoding: "utf8",
+		},
+	);
+	assert.equal(r.status, 0, r.stdout + r.stderr);
 });

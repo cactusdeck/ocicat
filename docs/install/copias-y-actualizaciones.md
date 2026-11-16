@@ -21,13 +21,13 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 ### Qué incluye
 
 - La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes, la apariencia y los logos.
-- La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los webhooks) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos.
+- La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos.
 - Los **adjuntos** (`files/`), si se guardan en el disco.
 - Un `manifest.json` que dice qué lleva la copia, para comprobarla al restaurar.
 
 ### Qué no incluye
 
-- **Los adjuntos guardados en S3.** Si usas almacenamiento S3 ([Configuración](configuracion.md#almacenamiento-s3)), la copia solo lleva la base, los ajustes, los logos y `secret.key`. **Los archivos del bucket hay que copiarlos aparte**, con la herramienta de tu proveedor (versionado del bucket o réplica). La orden te lo recuerda y te dice el bucket y el prefijo.
+- **Los adjuntos guardados en S3.** Si usas almacenamiento S3 ([Configuración](configuracion.md#almacenamiento-s3)), la copia solo lleva la base, los ajustes, los logos y `secret.key`. **Los archivos del bucket** (el «cubo» donde el servicio S3 guarda los archivos) **hay que copiarlos aparte**, con la herramienta de tu proveedor (versionado del bucket o réplica). La orden te lo recuerda y te dice el bucket y el prefijo.
 - Los certificados de Caddy (se vuelven a pedir solos).
 - Tu archivo `.env`: guárdalo tú en un sitio seguro, lleva claves.
 
@@ -38,10 +38,10 @@ Pulso guarda las **7 copias completas más recientes**; las más antiguas se bor
 Con `cron`, por ejemplo cada día a las 3:00 (edita con `crontab -e`):
 
 ```
-0 3 * * * cd /ruta/a/pulso/deploy && docker compose exec -T pulso pulso backup >> /var/log/pulso-backup.log 2>&1
+0 3 * * * cd /ruta/a/pulso/deploy && docker compose exec -T pulso pulso backup >> "$HOME/pulso-backup.log" 2>&1
 ```
 
-Cambia `/ruta/a/pulso/deploy` por la carpeta real. El `-T` es necesario porque `cron` no tiene terminal.
+Cambia `/ruta/a/pulso/deploy` por la carpeta real. El `-T` es necesario porque `cron` no tiene terminal. Lo ejecuta el `crontab` de un usuario que pueda usar Docker (con `sudo crontab -e`, el de root); el registro queda en la carpeta de ese usuario.
 
 ## Sacar la copia del servidor
 
@@ -77,27 +77,29 @@ Restaurar **reemplaza todo lo que hay ahora** por lo de la copia. Lo que había 
    docker compose start pulso
    ```
 
-4. **Comprueba** que todo está bien. Lo que había antes quedó en `/data/before-restore-<sello>`. Cuando estés seguro de que no lo necesitas, bórralo:
+4. **Comprueba** que todo está bien. Lo que había antes quedó en `/data/before-restore-<sello>`, donde el sello es el de **la hora en que restauraste**, no el de la copia. Cuando estés seguro de que no lo necesitas, bórralo:
 
    ```sh
-   docker compose run --rm --no-deps pulso rm -r /data/before-restore-20261116-060236
+   docker compose run --rm --no-deps pulso rm -r /data/before-restore-20261116-071500
    ```
 
-   (con el sello que tengas en `/data/before-restore-…`; puedes verlo con `docker compose run --rm --no-deps pulso ls -a /data`).
+   (cambia el sello por el que tengas en `/data/before-restore-…`; puedes verlo con `docker compose run --rm --no-deps pulso ls -a /data`).
 
 ### Restaurar una copia que tienes fuera del servidor
 
-Pon la copia dentro del volumen, dale el dueño correcto y restaura. Con Pulso parado:
+Es lo que haces en un **servidor nuevo**, o cuando has perdido el volumen. Pon la copia dentro del volumen, dale el dueño correcto y restaura. En un servidor nuevo, primero hay que arrancar Pulso **una vez** para que existan el contenedor y el volumen; después se para:
 
 ```sh
+docker compose up -d
 docker compose stop pulso
+docker compose run --rm --no-deps pulso mkdir -p /data/backups
 docker compose cp ./copias/20261116-060236 pulso:/data/backups/vuelta
 docker compose run --rm --no-deps --user root pulso chown -R 10001:10001 /data/backups/vuelta
 docker compose run --rm --no-deps pulso pulso restore /data/backups/vuelta
 docker compose start pulso
 ```
 
-El `chown` es necesario: `docker compose cp` deja los archivos a nombre de root y Pulso (que no corre como root) no los podría leer.
+El `mkdir` hace falta en un volumen recién creado, donde la carpeta `/data/backups` todavía no existe (sin ella `docker compose cp` falla con «Could not find the file /data/backups»). El `chown` es necesario: `docker compose cp` deja los archivos a nombre de root y Pulso (que no corre como root) no los podría leer.
 
 ### Si Pulso no deja restaurar
 

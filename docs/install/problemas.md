@@ -27,6 +27,8 @@ Con un dominio real, Caddy usa certificados públicos y no debería pasar: mira 
 
 ## El MCP no conecta desde claude.ai
 
+El MCP es la conexión que deja a un asistente de IA usar Pulso (leer y crear tareas); su dirección es la de tu Pulso terminada en `/mcp`.
+
 - La dirección es `https://<tu dominio>/mcp`, con `/mcp` al final y `https`.
 - Tiene que ser **alcanzable desde internet**: claude.ai se conecta desde sus servidores, no desde tu ordenador. Un Pulso en una red privada o en `localhost` no sirve.
 - El certificado tiene que ser válido y público (ver arriba).
@@ -60,7 +62,7 @@ Si no ves la línea `Para configurar Pulso abre:` en una instalación con domini
 
 ## Un webhook a una dirección que no responde ralentiza Pulso
 
-Si un webhook apunta a un nombre cuyo DNS nunca contesta, Pulso deja de esperar a los 5 segundos, pero el sistema sigue ocupando un hilo de resolución de nombres con esa consulta. Varios a la vez pueden ralentizar los inicios de sesión y el acceso al disco. Es raro. La solución es **corregir la dirección del webhook**. Como ajuste avanzado, puedes dar más hilos a Node poniendo en `.env`:
+Un webhook es un aviso que Pulso envía a otra dirección web cuando algo cambia. Si apunta a un nombre cuyo DNS nunca contesta, Pulso deja de esperar a los 5 segundos, pero el sistema sigue ocupando uno de sus «carriles» internos (hilos) para buscar nombres con esa consulta. Varios a la vez pueden ralentizar los inicios de sesión y el acceso al disco. Es raro. La solución es **corregir la dirección del webhook**. Como ajuste avanzado, puedes dar más hilos a Node poniendo en `.env`:
 
 ```
 UV_THREADPOOL_SIZE=8
