@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activateLocale } from "../i18n";
-import { ApiError, api, upload } from "./client";
+import { ApiError, api, publicGet, upload } from "./client";
 
 async function rejection(promise: Promise<unknown>): Promise<ApiError> {
 	try {
@@ -17,6 +17,20 @@ const json = (status: number, body: unknown) =>
 		status,
 		headers: { "content-type": "application/json" },
 	});
+
+describe("publicGet()", () => {
+	it("revalidates every time: the server lets a proxy keep the document for a minute, a page must not", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(json(200, { ok: true }));
+		vi.stubGlobal("fetch", fetchMock);
+		try {
+			await publicGet("/.well-known/pulso.json", new AbortController().signal);
+			const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+			expect(init.cache).toBe("no-cache");
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});
 
 describe("api()", () => {
 	const fetchMock = vi.fn();
