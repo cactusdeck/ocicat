@@ -28,6 +28,7 @@ export interface Scenario {
 		answer?: string[][];
 		tasks?: Record<string, Record<string, unknown>>;
 		created?: { count: number; each?: Record<string, unknown> };
+		inbox?: { unread: number };
 	};
 }
 export interface ScenarioFile {
@@ -37,6 +38,10 @@ export interface ScenarioFile {
 		labels: string[];
 		people: string[];
 		statuses: string[];
+		fields: { name: string; kind: "text" | "number" | "date" }[];
+		templates: { name: string; type: "task" | "story" | "bug" | "epic" }[];
+		/** Unread notices the token's person has when the run starts (s26 reads them). */
+		unreadNotices: number;
 	};
 	scenarios: Scenario[];
 }

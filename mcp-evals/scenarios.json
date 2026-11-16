@@ -4,6 +4,9 @@
 		"project": "OPN",
 		"labels": ["bug", "ui", "blocked"],
 		"people": ["Bea"],
+		"fields": [{ "name": "Cliente", "kind": "text" }],
+		"templates": [{ "name": "Bug", "type": "bug" }],
+		"unreadNotices": 1,
 		"statuses": ["Por hacer", "En curso", "En revisión", "Hecho", "Cancelado"]
 	},
 	"scenarios": [
@@ -907,6 +910,134 @@
 			],
 			"steps": [{ "tool": "restore_issue", "args": { "issue": "{a}" } }],
 			"expect": { "tasks": { "a": { "status": "Por hacer" } } }
+		},
+		{
+			"id": "s25",
+			"title": "Open a bug from the template and set the customer",
+			"prompt": "En OPN, abre un bug llamado \"Fallo al exportar\" con la plantilla «Bug» y ponle Cliente ACME.",
+			"setup": [],
+			"steps": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{
+								"project": "OPN",
+								"title": "Fallo al exportar",
+								"template": "Bug",
+								"fields": { "Cliente": "ACME" }
+							}
+						]
+					}
+				}
+			],
+			"expect": {
+				"created": {
+					"count": 1,
+					"each": { "type": "bug", "fields": { "Cliente": "ACME" } }
+				}
+			}
+		},
+		{
+			"id": "s26",
+			"title": "Read my unread notices and mark them as read",
+			"prompt": "Lee mis avisos sin leer y márcalos todos como leídos.",
+			"setup": [],
+			"steps": [
+				{ "tool": "list_inbox", "args": {} },
+				{ "tool": "mark_read", "args": { "all": true } }
+			],
+			"expect": { "inbox": { "unread": 0 } }
+		},
+		{
+			"id": "s27",
+			"title": "Put a task right after another one in a different column",
+			"prompt": "En OPN, pon \"Cerrar el trimestre\" justo después de \"Revisar las cuentas\", que está en En curso.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{
+								"project": "OPN",
+								"title": "Revisar las cuentas",
+								"status": "En curso"
+							},
+							{ "project": "OPN", "title": "Cerrar el trimestre" }
+						]
+					},
+					"as": ["a", "b"]
+				}
+			],
+			"steps": [
+				{ "tool": "move_issue", "args": { "issue": "{b}", "after": "{a}" } }
+			],
+			"expect": {
+				"tasks": {
+					"a": { "status": "En curso" },
+					"b": { "status": "En curso" }
+				}
+			}
+		},
+		{
+			"id": "s28",
+			"title": "Attach a log to a task",
+			"prompt": "Adjunta este log a la tarea \"Fallo de la importación\" de OPN, con el nombre import.log: \"ERROR 1: fila 12 sin fecha\".",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [{ "project": "OPN", "title": "Fallo de la importación" }]
+					},
+					"as": ["a"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "attach_file",
+					"args": {
+						"issue": "{a}",
+						"name": "import.log",
+						"text": "ERROR 1: fila 12 sin fecha"
+					}
+				}
+			],
+			"expect": { "tasks": { "a": { "attachments": 1 } } }
+		},
+		{
+			"id": "s29",
+			"title": "Read the history of a task and the file attached to it",
+			"prompt": "Mira el historial de \"Informe de ventas\" en OPN y dime qué dice el archivo notas.txt adjunto.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [{ "project": "OPN", "title": "Informe de ventas" }]
+					},
+					"as": ["a"]
+				},
+				{
+					"tool": "attach_file",
+					"args": {
+						"issue": "{a}",
+						"name": "notas.txt",
+						"text": "Faltan las cifras de octubre"
+					}
+				}
+			],
+			"steps": [
+				{
+					"tool": "get_activity",
+					"args": { "issue": "{a}" },
+					"save": { "att": "items.0.data.attachmentId" }
+				},
+				{
+					"tool": "get_attachment",
+					"args": { "attachment": "{att}" },
+					"expectText": ["Faltan las cifras de octubre"]
+				}
+			],
+			"expect": { "tasks": { "a": { "attachments": 1 } } }
 		}
 	]
 }

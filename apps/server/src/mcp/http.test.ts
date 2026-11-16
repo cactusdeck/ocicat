@@ -88,7 +88,7 @@ describe("/mcp authentication", () => {
 				"content-type": "application/json",
 				accept: "application/json, text/event-stream",
 			},
-			body: JSON.stringify({ ...INITIALIZE, pad: "x".repeat(600 * 1024) }),
+			body: JSON.stringify({ ...INITIALIZE, pad: "x".repeat(2 * 1024 * 1024) }),
 		});
 		expect(res.status).toBe(413);
 	});

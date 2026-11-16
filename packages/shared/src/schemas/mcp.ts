@@ -14,6 +14,11 @@ import { RELATION_TYPES } from "./task";
  */
 
 export const MCP_CREATE_MAX = 20;
+/** The most `attach_file` takes, once decoded (1 MiB). */
+export const MCP_ATTACH_MAX_BYTES = 1024 * 1024;
+/** Base64 of {@link MCP_ATTACH_MAX_BYTES} bytes is 1,398,104 characters (4 per 3 bytes, padded). */
+const MCP_BASE64_MAX_CHARS = Math.ceil(MCP_ATTACH_MAX_BYTES / 3) * 4;
+export const MCP_MARK_READ_MAX = 50;
 export const MCP_BULK_MAX = 100;
 const MCP_REFS_MAX = 20;
 const MCP_BODY_MAX = 10_000;
@@ -443,6 +448,69 @@ export const EditLabelInput = z.strictObject({
 });
 export type EditLabelInput = z.infer<typeof EditLabelInput>;
 
+export const ListInboxInput = z.strictObject({
+	unread_only: z
+		.boolean()
+		.optional()
+		.describe(
+			"true (default) lists only unread notices; false includes read ones.",
+		),
+	cursor: Cursor,
+});
+export type ListInboxInput = z.infer<typeof ListInboxInput>;
+
+/** Give `ids` or `all`; the tool rejects none or both (a JSON Schema `oneOf` would hide `type: "object"` from MCP). */
+export const MarkReadInput = z.strictObject({
+	ids: z
+		.array(z.string().trim().min(1).max(64))
+		.min(1)
+		.max(MCP_MARK_READ_MAX)
+		.optional()
+		.describe(
+			`Notice ids from list_inbox, 1 to ${MCP_MARK_READ_MAX}; ids that are not yours are ignored.`,
+		),
+	all: z.literal(true).optional().describe("true marks every notice as read."),
+});
+export type MarkReadInput = z.infer<typeof MarkReadInput>;
+
+export const GetActivityInput = z.strictObject({
+	issue: TaskRefInput,
+	cursor: Cursor,
+});
+export type GetActivityInput = z.infer<typeof GetActivityInput>;
+
+/** Give `text` or `base64`; the tool rejects none or both. */
+export const AttachFileInput = z.strictObject({
+	issue: TaskRefInput,
+	name: z
+		.string()
+		.trim()
+		.min(1)
+		.max(255)
+		.describe('File name with extension, e.g. "build.log".'),
+	text: z
+		.string()
+		.max(MCP_ATTACH_MAX_BYTES)
+		.optional()
+		.describe("The file as plain text (UTF-8), at most 1 MiB."),
+	base64: z
+		.string()
+		.max(MCP_BASE64_MAX_CHARS)
+		.optional()
+		.describe("The file as standard base64, at most 1 MiB once decoded."),
+});
+export type AttachFileInput = z.infer<typeof AttachFileInput>;
+
+export const GetAttachmentInput = z.strictObject({
+	attachment: z
+		.string()
+		.trim()
+		.min(1)
+		.max(64)
+		.describe("An attachment id, as shown by get_activity."),
+});
+export type GetAttachmentInput = z.infer<typeof GetAttachmentInput>;
+
 /** Tool name to input schema; the server registers each of these. */
 export const MCP_TOOL_INPUTS = {
 	search_issues: SearchIssuesInput,
@@ -466,6 +534,11 @@ export const MCP_TOOL_INPUTS = {
 	react: ReactInput,
 	create_label: NewLabelInput,
 	update_label: EditLabelInput,
+	list_inbox: ListInboxInput,
+	mark_read: MarkReadInput,
+	get_activity: GetActivityInput,
+	attach_file: AttachFileInput,
+	get_attachment: GetAttachmentInput,
 } as const;
 export type McpToolName = keyof typeof MCP_TOOL_INPUTS;
 

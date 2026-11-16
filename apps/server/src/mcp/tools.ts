@@ -1,5 +1,6 @@
 import {
 	type Actor,
+	addAttachment,
 	addRelation,
 	type Ctx,
 	claimTask,
@@ -9,6 +10,7 @@ import {
 	deleteComment,
 	deleteTask,
 	findDeletedTask,
+	getAttachmentContent,
 	getContext,
 	getTaskById,
 	getWorkspace,
@@ -16,10 +18,12 @@ import {
 	listActivity,
 	listCustomFields,
 	listLabels,
+	listNotifications,
 	listProjects,
 	listRecentComments,
 	listStatuses,
 	listTemplates,
+	markNotifications,
 	moveTask,
 	myQueue,
 	releaseClaim,
@@ -39,6 +43,7 @@ import {
 } from "@cactusdeck/pulso-core";
 import {
 	type AddCommentInput,
+	type AttachFileInput,
 	type BulkUpdateInput,
 	type ClaimIssueInput,
 	type CreateIssueInput,
@@ -49,10 +54,15 @@ import {
 	type EditLabelInput,
 	type FieldValuesInput,
 	type FilterCondition,
+	type GetActivityInput,
+	type GetAttachmentInput,
 	type GetContextInput,
 	type GetIssueInput,
 	type LinkIssuesInput,
+	type ListInboxInput,
 	type ListProjectsInput,
+	type MarkReadInput,
+	MCP_ATTACH_MAX_BYTES,
 	MCP_TOOL_INPUTS,
 	type McpToolName,
 	type MoveIssueInput,
@@ -78,12 +88,15 @@ import type {
 import type { RateLimiter } from "../rateLimit";
 import {
 	clip,
+	compactActivity,
 	compactDetail,
+	compactNotice,
 	compactTask,
 	decodeOffset,
 	encodeOffset,
 	errorText,
 	failure,
+	MCP_FULL_TEXT_MAX,
 	type McpLocale,
 	type Names,
 	pick,
@@ -123,6 +136,11 @@ type Inputs = {
 	react: ReactInput;
 	create_label: NewLabelInput;
 	update_label: EditLabelInput;
+	list_inbox: ListInboxInput;
+	mark_read: MarkReadInput;
+	get_activity: GetActivityInput;
+	attach_file: AttachFileInput;
+	get_attachment: GetAttachmentInput;
 };
 
 type Handler<N extends McpToolName> = (
@@ -920,6 +938,243 @@ async function updateLabelTool(input: EditLabelInput, c: Call) {
 	);
 }
 
+const INBOX_PAGE = 20;
+const ACTIVITY_PAGE = 30;
+
+async function listInbox(input: ListInboxInput, c: Call) {
+	const page = await listNotifications(c.ctx, c.actor, c.ws, {
+		unread: input.unread_only ?? true,
+		limit: INBOX_PAGE,
+		...(input.cursor ? { cursor: input.cursor } : {}),
+	});
+	return respond(
+		{
+			unread: page.unread,
+			items: page.items.map(compactNotice),
+			...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+		},
+		c.locale,
+		{ list: "items" },
+	);
+}
+
+async function markRead(input: MarkReadInput, c: Call) {
+	const given = (["ids", "all"] as const).filter((k) => input[k] !== undefined);
+	if (given.length !== 1)
+		throw new PulsoError(
+			"validation",
+			pick(
+				c.locale,
+				"Indica exactamente uno de ids o all",
+				"Give exactly one of ids or all",
+			),
+			{
+				field: given.length === 0 ? "ids" : given.join(", "),
+				valid: ["ids", "all"],
+			},
+		);
+	// Ids that are not the caller's are ignored by the service, so the answer never says whether they exist.
+	const done = await markNotifications(
+		c.ctx,
+		c.actor,
+		c.ws,
+		input.ids ? { ids: [...new Set(input.ids)] } : { all: true },
+	);
+	return respond({ unread: done.unread }, c.locale);
+}
+
+async function getActivity(input: GetActivityInput, c: Call) {
+	const r = await resolve(
+		c,
+		{ task: input.issue },
+		{ fields: { task: "issue" } },
+	);
+	const task = await getTaskById(c.ctx, c.actor, r.task?.id ?? "");
+	const page = await listActivity(c.ctx, c.actor, task.id, {
+		limit: ACTIVITY_PAGE,
+		...(input.cursor ? { cursor: input.cursor } : {}),
+	});
+	const names = await namesFor(c, [task], { labels: false });
+	return respond(
+		{
+			issue: task.ref,
+			items: page.items.map((i) => compactActivity(i, names, c.locale)),
+			...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+		},
+		c.locale,
+		{ list: "items" },
+	);
+}
+
+const BASE64 =
+	/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const FILE_TYPES: Record<string, string> = {
+	txt: "text/plain",
+	log: "text/plain",
+	md: "text/markdown",
+	csv: "text/csv",
+	json: "application/json",
+	pdf: "application/pdf",
+	png: "image/png",
+	jpg: "image/jpeg",
+	jpeg: "image/jpeg",
+	gif: "image/gif",
+	webp: "image/webp",
+};
+
+const typeOfName = (name: string): string | undefined =>
+	FILE_TYPES[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
+
+/** The bytes of `text` or `base64` (exactly one), at most 1 MiB; the server decodes, core never sees base64. */
+function bytesOf(input: AttachFileInput, c: Call): Uint8Array {
+	const bad = (message: [string, string], field: string, valid?: string[]) =>
+		new PulsoError("validation", pick(c.locale, message[0], message[1]), {
+			field,
+			...(valid ? { valid } : {}),
+		});
+	const given = (["text", "base64"] as const).filter(
+		(k) => input[k] !== undefined,
+	);
+	if (given.length !== 1)
+		throw bad(
+			[
+				"Indica exactamente uno de text o base64",
+				"Give exactly one of text or base64",
+			],
+			given.length === 0 ? "text" : given.join(", "),
+			["text", "base64"],
+		);
+	let data: Uint8Array;
+	if (input.text !== undefined) data = new TextEncoder().encode(input.text);
+	else {
+		const compact = (input.base64 ?? "").replace(/\s+/g, "");
+		if (!BASE64.test(compact))
+			throw bad(
+				[
+					"El valor de base64 no es base64 estándar válido (con relleno =)",
+					"The base64 value is not valid standard base64 (with = padding)",
+				],
+				"base64",
+			);
+		data = Buffer.from(compact, "base64");
+	}
+	if (data.length === 0)
+		throw bad(
+			["El archivo está vacío", "The file is empty"],
+			given[0] ?? "text",
+		);
+	if (data.length > MCP_ATTACH_MAX_BYTES)
+		throw bad(
+			[
+				`El archivo pesa ${data.length} bytes y el máximo es 1 MiB (${MCP_ATTACH_MAX_BYTES})`,
+				`The file is ${data.length} bytes and the maximum is 1 MiB (${MCP_ATTACH_MAX_BYTES})`,
+			],
+			given[0] ?? "text",
+		);
+	return data;
+}
+
+async function attachFile(input: AttachFileInput, c: Call) {
+	const data = bytesOf(input, c);
+	const r = await resolve(
+		c,
+		{ task: input.issue },
+		{ fields: { task: "issue" } },
+	);
+	const known = typeOfName(input.name);
+	const contentType =
+		known ??
+		(input.text !== undefined ? "text/plain" : "application/octet-stream");
+	const done = await addAttachment(
+		c.ctx,
+		c.actor,
+		r.task?.id ?? "",
+		{ name: input.name, contentType },
+		data,
+	);
+	return respond(
+		{
+			id: done.id,
+			issue: refOf(r),
+			name: done.name,
+			contentType: done.contentType,
+			size: done.size,
+		},
+		c.locale,
+	);
+}
+
+/** Types an agent can read as text: text/*, JSON, CSV and Markdown. */
+const isReadable = (type: string): boolean =>
+	type.startsWith("text/") ||
+	type.includes("json") ||
+	type.includes("csv") ||
+	type.includes("markdown");
+
+async function getAttachment(input: GetAttachmentInput, c: Call) {
+	const { attachment, body } = await getAttachmentContent(
+		c.ctx,
+		c.actor,
+		input.attachment,
+	);
+	const meta = {
+		id: attachment.id,
+		name: attachment.name,
+		contentType: attachment.contentType,
+		size: attachment.size,
+	};
+	let text: string | null = null;
+	if (
+		isReadable(attachment.contentType) &&
+		attachment.size <= MCP_FULL_TEXT_MAX
+	) {
+		const reader = body.getReader();
+		const chunks: Uint8Array[] = [];
+		let total = 0;
+		try {
+			for (;;) {
+				const part = await reader.read();
+				if (part.done) break;
+				if (part.value) {
+					total += part.value.length;
+					// The stored size is trusted, but never read past it.
+					if (total > MCP_FULL_TEXT_MAX) break;
+					chunks.push(part.value);
+				}
+			}
+		} finally {
+			await reader.cancel().catch(() => {});
+		}
+		if (total <= MCP_FULL_TEXT_MAX) {
+			const all = new Uint8Array(total);
+			let at = 0;
+			for (const ch of chunks) {
+				all.set(ch, at);
+				at += ch.length;
+			}
+			try {
+				text = new TextDecoder("utf-8", { fatal: true }).decode(all);
+			} catch {
+				text = null;
+			}
+		}
+	} else await body.cancel().catch(() => {});
+	if (text !== null) return respond({ ...meta, text }, c.locale);
+	// Never the bytes: where the file lives, for a person to open.
+	return respond(
+		{
+			...meta,
+			url: `${c.ctx.publicUrl}${attachment.url}`,
+			note: pick(
+				c.locale,
+				"El contenido no se muestra: es binario o pasa de 10.000 bytes. Ábrelo en la URL.",
+				"The content is not shown: it is binary or over 10,000 bytes. Open it at the URL.",
+			),
+		},
+		c.locale,
+	);
+}
+
 interface Spec<N extends McpToolName> {
 	description: string;
 	write: boolean;
@@ -1054,6 +1309,36 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 			'Rename or recolor a label, e.g. {"label":"backend","name":"api","color":"teal"}. Give name, color or both; the label is found by name.',
 		write: true,
 		run: updateLabelTool,
+	},
+	list_inbox: {
+		description:
+			'Your notices (assignments, comments, status changes), newest first, e.g. {} for the unread ones or {"unread_only":false} for all. Each has an id for mark_read; use cursor for more.',
+		write: false,
+		run: listInbox,
+	},
+	mark_read: {
+		description:
+			'Mark notices as read, e.g. {"ids":["<id>"]} (up to 50, from list_inbox) or {"all":true}. Give exactly one; ids that are not yours are ignored. Answers with the unread count.',
+		write: true,
+		run: markRead,
+	},
+	get_activity: {
+		description:
+			'The whole history of a task, comments and changes, newest first, e.g. {"issue":"PUL-12"}; use cursor for older entries. Attachment events carry the attachmentId for get_attachment.',
+		write: false,
+		run: getActivity,
+	},
+	attach_file: {
+		description:
+			'Attach a small file (up to 1 MiB) to a task, e.g. {"issue":"PUL-9","name":"build.log","text":"..."} or {"issue":"PUL-9","name":"shot.png","base64":"..."}. Give exactly one of text or base64.',
+		write: true,
+		run: attachFile,
+	},
+	get_attachment: {
+		description:
+			'Read an attachment by id, e.g. {"attachment":"<id>"}. Text files up to 10,000 bytes come back as text; anything else gives name, type, size and a URL, never the bytes.',
+		write: false,
+		run: getAttachment,
 	},
 };
 

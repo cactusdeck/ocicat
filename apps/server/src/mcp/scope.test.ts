@@ -11,8 +11,11 @@ describe("a read token", () => {
 		const names = (await c.listTools()).tools.map((t) => t.name).sort();
 		expect(names).toEqual(
 			[
+				"get_activity",
+				"get_attachment",
 				"get_context",
 				"get_issue",
+				"list_inbox",
 				"list_projects",
 				"my_queue",
 				"search_issues",
@@ -66,6 +69,7 @@ describe("a token limited to one project (Review Focus 1)", () => {
 		expect(leaks(JSON.stringify(all.data))).toBe(false);
 		for (const [name, args] of [
 			["get_issue", { issue: "SEC-1" }],
+			["get_activity", { issue: "SEC-1" }],
 			["get_context", { project: "SEC" }],
 			["my_queue", { project: "SEC" }],
 			["search_issues", { project: "SEC" }],

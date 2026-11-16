@@ -3,7 +3,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLabel, updateProfile } from "@cactusdeck/pulso-core";
+import {
+	createCustomField,
+	createLabel,
+	createTask,
+	createTemplate,
+	updateProfile,
+} from "@cactusdeck/pulso-core";
 import { MCP_TOOL_INPUTS } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import {
@@ -46,6 +52,34 @@ async function boot() {
 		{ kind: "user", userId: r.bea.user.id, via: "web" },
 		{ name: "Bea" },
 	);
+	for (const f of file.requires.fields)
+		await createCustomField(r.t.ctx, r.admin, r.open.id, f);
+	for (const t of file.requires.templates)
+		await createTemplate(r.t.ctx, r.admin, r.open.id, {
+			name: t.name,
+			body: {
+				type: t.type,
+				title: "",
+				description: "",
+				priority: "none",
+				labelIds: [],
+				assigneeIds: [],
+				estimate: null,
+				fields: {},
+				subtasks: [],
+			},
+		});
+	// Unread notices for the token's person: Bea assigns them tasks.
+	for (let i = 0; i < file.requires.unreadNotices; i++)
+		await createTask(
+			r.t.ctx,
+			{ kind: "user", userId: r.bea.user.id, via: "web" },
+			{
+				projectId: r.open.id,
+				title: `Aviso ${i}`,
+				assigneeIds: [r.admin.userId],
+			},
+		);
 	const tok = await mintToken(r.ana, r.ws.id);
 	const setup = portFromClient(await r.connect(tok.token, { name: "Setup" }));
 	const agent = portFromClient(
@@ -55,9 +89,9 @@ async function boot() {
 }
 
 describe("the scenario file", () => {
-	it("has 24 scenarios with unique ids and well-formed steps", () => {
-		expect(file.scenarios).toHaveLength(24);
-		expect(new Set(file.scenarios.map((s) => s.id)).size).toBe(24);
+	it("has 29 scenarios with unique ids and well-formed steps", () => {
+		expect(file.scenarios).toHaveLength(29);
+		expect(new Set(file.scenarios.map((s) => s.id)).size).toBe(29);
 		const tools = new Set<string>([...Object.keys(MCP_TOOL_INPUTS)]);
 		for (const s of file.scenarios) {
 			expect(s.prompt.length, s.id).toBeGreaterThan(20);
@@ -315,7 +349,10 @@ describe("isolation, failures and limits of a real run (simulated models)", () =
 			project: "OPN",
 			limit: 50,
 		});
-		const items = all.data.items as { title: string; status: string }[];
+		// Without the tasks that only give the token's person an unread notice.
+		const items = (
+			all.data.items as { title: string; status: string }[]
+		).filter((i) => !i.title.startsWith("Aviso "));
 		expect(items).toHaveLength(4);
 		const byTag = (t: string) => items.filter((i) => i.title.startsWith(t));
 		for (const tag of ["[s05-r1-0]", "[s05-r1-1]"]) {

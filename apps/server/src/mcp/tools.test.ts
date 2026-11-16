@@ -4,12 +4,14 @@ import {
 	createCustomField,
 	createLabel,
 	createProject,
+	createTask,
 	createTasks,
 	createTemplate,
 	deleteLabel,
 	deleteTask,
 	listActivity,
 	listLabels,
+	listNotifications,
 	listStatuses,
 	listTasks,
 	setAgentInstructions,
@@ -36,6 +38,8 @@ const WRITE_TOOLS = [
 	"react",
 	"create_label",
 	"update_label",
+	"mark_read",
+	"attach_file",
 ];
 const READ_TOOLS = [
 	"search_issues",
@@ -43,6 +47,9 @@ const READ_TOOLS = [
 	"list_projects",
 	"my_queue",
 	"get_context",
+	"list_inbox",
+	"get_activity",
+	"get_attachment",
 ];
 
 async function boot() {
@@ -1061,6 +1068,24 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 		]);
 	});
 
+	it("move_issue with after in another column takes that column's status", async () => {
+		const b = await made(["A", "B", "C"]);
+		const second = b.statuses[1]?.name as string;
+		await call(b.c, "update_issue", { issue: "OPN-2", status: second });
+		await call(b.c, "update_issue", { issue: "OPN-3", status: second });
+		const res = await call(b.c, "move_issue", {
+			issue: "OPN-1",
+			after: "OPN-2",
+		});
+		expect(res.isError, res.text).toBe(false);
+		expect(res.data.status).toBe(second);
+		expect(await order(b, b.statuses[1]?.id as string)).toEqual([
+			"OPN-2",
+			"OPN-1",
+			"OPN-3",
+		]);
+	});
+
 	it("move_issue explains bad calls with the valid values", async () => {
 		const b = await made(["A", "B"]);
 		const both = await call(b.c, "move_issue", {
@@ -1295,10 +1320,24 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 			"react",
 			"create_label",
 			"update_label",
+			"mark_read",
+			"attach_file",
 		])
 			expect(names, n).not.toContain(n);
+		for (const n of ["list_inbox", "get_activity", "get_attachment"])
+			expect(names, n).toContain(n);
 		const res = await call(rc, "create_label", { name: "x" });
 		expect(res.isError).toBe(true);
+		expect(
+			(
+				await call(rc, "attach_file", {
+					issue: "OPN-1",
+					name: "a.txt",
+					text: "x",
+				})
+			).isError,
+		).toBe(true);
+		expect((await call(rc, "mark_read", { all: true })).isError).toBe(true);
 	});
 
 	it("delete_comment is marked destructive", async () => {
@@ -1312,3 +1351,319 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 
 const bea = (b: { r: { bea: { user: { id: string } } } }) =>
 	({ kind: "user", userId: b.r.bea.user.id, via: "web" }) as const;
+
+describe("parity batch 2: inbox, history and attachments", () => {
+	async function made(titles: string[] = ["A", "B"]) {
+		const b = await boot();
+		await call(b.c, "create_issue", {
+			issues: titles.map((title) => ({ project: "OPN", title })),
+		});
+		return b;
+	}
+	const beaActor = (b: { r: { bea: { user: { id: string } } } }) =>
+		({ kind: "user", userId: b.r.bea.user.id, via: "web" }) as const;
+	/** Bea assigns tasks to Ana, who reads the inbox through the token. */
+	async function notified(b: Awaited<ReturnType<typeof made>>, n: number) {
+		for (let i = 0; i < n; i++)
+			await createTask(b.r.t.ctx, beaActor(b), {
+				projectId: b.r.open.id,
+				title: `Aviso ${i}`,
+				assigneeIds: [b.r.admin.userId],
+			});
+	}
+	const anaInbox = (b: Awaited<ReturnType<typeof made>>) =>
+		listNotifications(b.r.t.ctx, b.r.admin, b.r.ws.id, { unread: false });
+
+	it("list_inbox shows unread notices compactly, pages them and can include the read ones", async () => {
+		const b = await made();
+		await notified(b, 25);
+		const first = await call(b.c, "list_inbox", {});
+		expect(first.isError, first.text).toBe(false);
+		expect(first.data.unread).toBe(25);
+		const rows = items(first.data);
+		expect(rows.length).toBe(20);
+		expect(rows[0]).toMatchObject({ kind: "assigned", by: "bea" });
+		expect(rows[0]?.task).toMatch(/^OPN-\d+$/);
+		expect(typeof rows[0]?.title).toBe("string");
+		expect(typeof rows[0]?.at).toBe("string");
+		expect(rows[0]).not.toHaveProperty("workspaceId");
+		const next = await call(b.c, "list_inbox", {
+			cursor: first.data.nextCursor,
+		});
+		expect(items(next.data).length).toBe(5);
+		expect(next.data.nextCursor).toBeUndefined();
+		const bad = await call(b.c, "list_inbox", { cursor: "!!" });
+		expect(bad.isError).toBe(true);
+		await call(b.c, "mark_read", { all: true });
+		expect(items((await call(b.c, "list_inbox", {})).data)).toEqual([]);
+		const all = await call(b.c, "list_inbox", { unread_only: false });
+		expect(items(all.data).length).toBe(20);
+		expect(items(all.data)[0]).toMatchObject({ read: true });
+	});
+
+	it("mark_read marks given ids or all, needs exactly one, and ignores ids that are not yours", async () => {
+		const b = await made();
+		await notified(b, 3);
+		await createTask(b.r.t.ctx, b.r.admin, {
+			projectId: b.r.open.id,
+			title: "Para Bea",
+			assigneeIds: [b.r.bea.user.id],
+		});
+		const mine = (await anaInbox(b)).items.map((n) => n.id);
+		const beas = (
+			await listNotifications(b.r.t.ctx, beaActor(b), b.r.ws.id, {})
+		).items.map((n) => n.id);
+		expect(beas.length).toBe(1);
+		const one = await call(b.c, "mark_read", {
+			ids: [mine[0], beas[0], "no-existe"],
+		});
+		expect(one.isError, one.text).toBe(false);
+		expect(one.data.unread).toBe(2);
+		// Bea's notice is untouched and nothing tells Ana it exists.
+		expect(one.text).not.toContain(beas[0] as string);
+		const theirs = await listNotifications(b.r.t.ctx, beaActor(b), b.r.ws.id, {
+			unread: true,
+		});
+		expect(theirs.unread).toBe(1);
+		const onlyForeign = await call(b.c, "mark_read", { ids: [beas[0]] });
+		const ghost = await call(b.c, "mark_read", { ids: ["no-existe"] });
+		expect(onlyForeign.isError).toBe(false);
+		expect(onlyForeign.data).toEqual(ghost.data);
+		const none = await call(b.c, "mark_read", {});
+		expect(none.isError).toBe(true);
+		const both = await call(b.c, "mark_read", { ids: [mine[1]], all: true });
+		expect(both.isError).toBe(true);
+		const tooMany = await call(b.c, "mark_read", {
+			ids: Array.from({ length: 51 }, (_, i) => `x${i}`),
+		});
+		expect(tooMany.isError).toBe(true);
+		const all = await call(b.c, "mark_read", { all: true });
+		expect(all.data.unread).toBe(0);
+	});
+
+	it("get_activity returns the whole history, comments and changes, paged and compact", async () => {
+		const b = await made(["A"]);
+		await call(b.c, "update_issue", { issue: "OPN-1", priority: "high" });
+		for (let i = 0; i < 4; i++)
+			await call(b.c, "add_comment", { issue: "OPN-1", body: `Nota ${i}` });
+		const all = await call(b.c, "get_activity", { issue: "OPN-1" });
+		expect(all.isError, all.text).toBe(false);
+		const rows = items(all.data);
+		expect(rows.filter((r) => r.type === "comment").length).toBe(4);
+		expect(rows[0]).toMatchObject({
+			type: "comment",
+			body: "Nota 3",
+			by: "Ana",
+		});
+		const change = rows.find((r) => r.kind === "priority");
+		expect(change).toMatchObject({ type: "event", by: "Ana" });
+		expect(typeof change?.id).toBe("string");
+		expect(rows.find((r) => r.kind === "created")).toBeTruthy();
+		expect(JSON.stringify(rows)).not.toContain("authorId");
+		const seen: unknown[] = [];
+		let cursor: unknown;
+		for (let i = 0; i < 20; i++) {
+			const page = await call(b.c, "get_activity", {
+				issue: "OPN-1",
+				...(cursor ? { cursor } : {}),
+			});
+			seen.push(...items(page.data).map((r) => r.id));
+			cursor = page.data.nextCursor;
+			if (!cursor) break;
+		}
+		expect(seen).toEqual(rows.map((r) => r.id));
+		expect((await call(b.c, "get_activity", { issue: "OPN-99" })).isError).toBe(
+			true,
+		);
+		const beaTok = await mintToken(b.r.bea.client, b.r.ws.id);
+		const bc = await b.r.connect(beaTok.token, { name: "Bea" });
+		const secret = await call(bc, "get_activity", {
+			issue: `SEC-${b.r.secretTask.number}`,
+		});
+		expect(secret.isError).toBe(true);
+		expect(secret.text).not.toContain("Secreta");
+	});
+
+	const asText = (s: string) => Buffer.from(s).toString("base64");
+
+	it("attach_file stores text or base64, shows up in the history and in get_issue, and get_attachment reads it", async () => {
+		const b = await made(["A"]);
+		const t = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "build.log",
+			text: "línea 1\nlínea 2",
+		});
+		expect(t.isError, t.text).toBe(false);
+		expect(t.data).toMatchObject({ name: "build.log", size: 17 });
+		const id = t.data.id as string;
+		const got = await call(b.c, "get_attachment", { attachment: id });
+		expect(got.isError, got.text).toBe(false);
+		expect(got.data).toMatchObject({
+			name: "build.log",
+			text: "línea 1\nlínea 2",
+		});
+		const csv = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "datos.csv",
+			base64: asText("a,b\n1,2"),
+		});
+		expect(csv.isError, csv.text).toBe(false);
+		const csvBack = await call(b.c, "get_attachment", {
+			attachment: csv.data.id,
+		});
+		expect(csvBack.data.text).toBe("a,b\n1,2");
+		const issue = await call(b.c, "get_issue", { issue: "OPN-1" });
+		expect(issue.data.attachments).toBe(2);
+		const feed = await call(b.c, "get_activity", { issue: "OPN-1" });
+		expect(
+			items(feed.data).filter((r) => r.kind === "attachment_added").length,
+		).toBe(2);
+	});
+
+	it("attach_file refuses both or neither of text and base64, bad base64, empty and more than 1 MiB", async () => {
+		const b = await made(["A"]);
+		const both = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "a.txt",
+			text: "x",
+			base64: "eA==",
+		});
+		expect(both.isError).toBe(true);
+		expect(both.text).toContain("text");
+		const neither = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "a.txt",
+		});
+		expect(neither.isError).toBe(true);
+		for (const bad of ["***", "abc", "eA=", "e A==x", "eA==eA=="]) {
+			const r = await call(b.c, "attach_file", {
+				issue: "OPN-1",
+				name: "a.bin",
+				base64: bad,
+			});
+			expect(r.isError, bad).toBe(true);
+			expect(r.text, bad).toContain("base64");
+		}
+		const empty = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "a.txt",
+			text: "",
+		});
+		expect(empty.isError).toBe(true);
+		const max = 1024 * 1024;
+		const ok = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "grande.bin",
+			base64: Buffer.alloc(max, 1).toString("base64"),
+		});
+		expect(ok.isError, ok.text.slice(0, 200)).toBe(false);
+		expect(ok.data.size).toBe(max);
+		const over = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "mucho.bin",
+			base64: Buffer.alloc(max + 1, 1).toString("base64"),
+		});
+		expect(over.isError).toBe(true);
+		expect(over.text).toContain("1 MiB");
+		const overText = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "mucho.txt",
+			text: "é".repeat(max / 2 + 1),
+		});
+		expect(overText.isError).toBe(true);
+		const none = await call(b.c, "attach_file", {
+			issue: "OPN-99",
+			name: "a.txt",
+			text: "x",
+		});
+		expect(none.isError).toBe(true);
+	});
+
+	it("get_attachment never returns bytes: a binary file, a big text or an image gives name, type, size and URL", async () => {
+		const b = await made(["A"]);
+		const png = Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+			"base64",
+		);
+		const bin = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "foto.png",
+			base64: png.toString("base64"),
+		});
+		expect(bin.isError, bin.text).toBe(false);
+		const res = await call(b.c, "get_attachment", { attachment: bin.data.id });
+		expect(res.isError, res.text).toBe(false);
+		expect(res.data).toMatchObject({
+			name: "foto.png",
+			contentType: "image/png",
+			size: png.length,
+		});
+		expect(res.data).not.toHaveProperty("text");
+		expect(res.data).not.toHaveProperty("base64");
+		expect(res.data.url).toBe(
+			`${b.r.t.ctx.publicUrl}/api/v1/attachments/${bin.data.id}/content`,
+		);
+		expect(res.text).not.toContain(png.toString("base64"));
+		const exe = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "x.bin",
+			base64: Buffer.from([0, 1, 2, 255, 254]).toString("base64"),
+		});
+		const exeBack = await call(b.c, "get_attachment", {
+			attachment: exe.data.id,
+		});
+		expect(exeBack.data).toMatchObject({
+			contentType: "application/octet-stream",
+		});
+		expect(exeBack.data).not.toHaveProperty("text");
+		const big = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "grande.txt",
+			text: "a".repeat(10_001),
+		});
+		const bigBack = await call(b.c, "get_attachment", {
+			attachment: big.data.id,
+		});
+		expect(bigBack.data).not.toHaveProperty("text");
+		expect(bigBack.data).toMatchObject({ size: 10_001 });
+		expect(bigBack.data.url).toContain(big.data.id as string);
+		const edge = await call(b.c, "attach_file", {
+			issue: "OPN-1",
+			name: "justo.md",
+			text: "b".repeat(10_000),
+		});
+		const edgeBack = await call(b.c, "get_attachment", {
+			attachment: edge.data.id,
+		});
+		expect((edgeBack.data.text as string).length).toBe(10_000);
+		const missing = await call(b.c, "get_attachment", { attachment: "nope" });
+		expect(missing.isError).toBe(true);
+	});
+
+	it("get_attachment and attach_file keep permission before existence", async () => {
+		const b = await made(["A"]);
+		const sec = await createTask(b.r.t.ctx, b.r.admin, {
+			projectId: b.r.secret.id,
+			title: "Con adjunto",
+		});
+		const { addAttachment } = await import("@cactusdeck/pulso-core");
+		const att = await addAttachment(
+			b.r.t.ctx,
+			b.r.admin,
+			sec.id,
+			{ name: "s.txt", contentType: "text/plain" },
+			new TextEncoder().encode("secreto"),
+		);
+		const beaTok = await mintToken(b.r.bea.client, b.r.ws.id);
+		const bc = await b.r.connect(beaTok.token, { name: "Bea" });
+		const res = await call(bc, "get_attachment", { attachment: att.id });
+		expect(res.isError).toBe(true);
+		expect(res.text).not.toContain("secreto");
+		const write = await call(bc, "attach_file", {
+			issue: `SEC-${sec.number}`,
+			name: "a.txt",
+			text: "x",
+		});
+		expect(write.isError).toBe(true);
+	});
+});

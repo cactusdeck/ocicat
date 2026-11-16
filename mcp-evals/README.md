@@ -1,6 +1,6 @@
 # MCP evaluations
 
-Twenty-four scenarios of the kind an agent gets ("move what is blocked to urgent and tell its owner",
+Twenty-nine scenarios of the kind an agent gets ("move what is blocked to urgent and tell its owner",
 "take the next task of my queue and leave it in review with a comment", "create three tasks to
 prepare the demo"), in `scenarios.json`. Each one has a prompt, the state it starts from
 (`setup`, MCP calls), a fixed script (`steps`) and the state it must end in (`expect`).
@@ -25,9 +25,21 @@ and change tasks. Prepare it once:
   `Hecho`, `Cancelado`; Spanish workspace);
 - workspace labels `bug`, `ui` and `blocked`;
 - a second member whose name is `Bea`;
+- a text custom field `Cliente` and a task template `Bug` (type bug, no subtasks) in `OPN`
+  (s25 opens a bug from the template and sets the customer);
+- at least one unread notice for the token's person, for example a task that Bea assigned to them
+  (s26 reads the inbox and marks it all as read; the file says how many in `requires.unreadNotices`);
 - a token with scope `write` for the other person (Settings, Agents and MCP).
 
 Scenario s23 creates the label `ux-review`: a second run on the same instance needs it deleted first.
+Scenarios s28 and s29 attach small text files (`import.log`, `notas.txt`) to their own tasks, and s26 leaves the
+inbox empty, so a second run needs a new unread notice.
+
+The scripted test (`scenarios.test.ts`) asserts that the file has exactly 29 scenarios with unique ids, that
+together they use every MCP tool except the conditional `delete_issue`, and, for each one, that the script
+reaches the expected state. Adding a tool or a scenario means updating that count. `expect` can check a task
+(`status`, `labels`, `comments`, `attachments`, `fields`, ...), the tasks created (`created`), the answer
+(`answer`) and, for s26, the unread notices at the end (`inbox: { "unread": 0 }`).
 
 Then:
 

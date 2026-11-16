@@ -35,8 +35,8 @@ import {
 import { createSessions, type McpSession } from "./sessions";
 import { registerTools, WRITE_TOOLS } from "./tools";
 
-/** The largest `/mcp` request body: 100 tasks of 10,000 characters still fit. */
-const BODY_MAX_BYTES = 512 * 1024;
+/** The largest `/mcp` request body: 100 tasks of 10,000 characters still fit, and so does a 1 MiB `attach_file` in base64 (1.4 MB). */
+const BODY_MAX_BYTES = 1.5 * 1024 * 1024;
 const SWEEP_EVERY_MS = 30_000;
 const CLIENT_NAME_MAX = 60;
 

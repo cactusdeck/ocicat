@@ -197,6 +197,12 @@ function diffTask(ref, data, want) {
 			for (const needle of val)
 				if (!bodies.some((b) => b.includes(needle)))
 					bad.push(`${ref}: no comment contains "${needle}"`);
+		} else if (key === "fields") {
+			for (const [name, value] of Object.entries(val))
+				if (data.fields?.[name] !== value)
+					bad.push(
+						`${ref}: field ${name} is ${JSON.stringify(data.fields?.[name])}, expected ${JSON.stringify(value)}`,
+					);
 		} else if (key === "relations") {
 			const lines = data.relations ?? [];
 			for (const needle of val)
@@ -269,6 +275,15 @@ export async function checkFinalState(
 					...diffTask(ref, res.data, fill(created.each ?? {}, vars)),
 				);
 		}
+	}
+	// `expect.inbox.unread`: the unread notices the token's person has at the end.
+	if (scenario.expect.inbox) {
+		const res = await port.call("list_inbox", {});
+		if (res.isError) failures.push(`inbox: cannot be read (${res.text})`);
+		else if (res.data.unread !== scenario.expect.inbox.unread)
+			failures.push(
+				`inbox: ${res.data.unread} unread, expected ${scenario.expect.inbox.unread}`,
+			);
 	}
 	// `expect.answer`: groups of alternatives; the model's final text must contain one of each.
 	// Only judged when there is a final text (the scripted run has none).

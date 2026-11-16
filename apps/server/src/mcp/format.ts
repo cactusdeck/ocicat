@@ -1,7 +1,9 @@
 import {
+	type ActivityItemDTO,
 	type CustomFieldDTO,
 	type FieldValue,
 	MCP_TEXT_MAX,
+	type NotificationDTO,
 	PulsoError,
 	type TaskDetailDTO,
 	type TaskSummaryDTO,
@@ -309,6 +311,74 @@ export function compactDetail(
 	if (t.relations.length > 0) out.relations = t.relations.map(relationLine);
 	if (t.hiddenRelationCount > 0) out.hiddenRelations = t.hiddenRelationCount;
 	if (t.attachments.length > 0) out.attachments = t.attachments.length;
+	return out;
+}
+
+/** A notice as the inbox lists it: what happened, on which task, who did it and when. */
+export function compactNotice(n: NotificationDTO): Record<string, unknown> {
+	const out: Record<string, unknown> = { id: n.id, kind: n.kind };
+	if (n.task) {
+		out.task = n.task.ref;
+		out.title = n.task.title;
+	}
+	if (n.actor) out.by = n.actor.name;
+	out.at = iso(n.createdAt);
+	if (n.readAt !== null) out.read = true;
+	return out;
+}
+
+/** Long text in a history event's data stops here (the full text is in `get_issue`). */
+const EVENT_TEXT_MAX = 200;
+
+function shortData(value: unknown): unknown {
+	if (typeof value === "string") {
+		const chars = Array.from(value);
+		return chars.length > EVENT_TEXT_MAX
+			? `${chars.slice(0, EVENT_TEXT_MAX).join("")}…`
+			: value;
+	}
+	if (Array.isArray(value)) return value.map(shortData);
+	if (value && typeof value === "object")
+		return Object.fromEntries(
+			Object.entries(value).map(([k, v]) => [k, shortData(v)]),
+		);
+	return value;
+}
+
+/** One entry of a task's history: a comment (clipped) or a change (its data shortened). */
+export function compactActivity(
+	item: ActivityItemDTO,
+	names: Names,
+	locale: McpLocale,
+): Record<string, unknown> {
+	const who = (id: string | null) =>
+		id === null ? null : (names.person.get(id) ?? names.unknown);
+	if (item.type === "comment") {
+		const m = item.comment;
+		const out: Record<string, unknown> = {
+			type: "comment",
+			id: m.id,
+			by: who(m.authorId),
+			at: iso(m.createdAt),
+			body: clip(m.body, locale, {
+				full: false,
+				ask: pick(locale, "la web de Pulso", "the Pulso web app"),
+			}),
+		};
+		if (m.editedAt !== null) out.edited = true;
+		return out;
+	}
+	const e = item.event;
+	const out: Record<string, unknown> = {
+		type: "event",
+		id: e.id,
+		kind: e.kind,
+		by: who(e.actorId),
+		at: iso(e.createdAt),
+		via: e.clientName ?? e.via,
+	};
+	if (Object.keys(e.data).length > 0) out.data = shortData(e.data);
+	if (e.undoneAt) out.undone = true;
 	return out;
 }
 

@@ -1003,6 +1003,27 @@ async function placeOf(
 		};
 	}
 	if (data.beforeTaskId === undefined) {
+		// `after` without a status: the reference's column decides it, like `before`.
+		if (typeof data.afterTaskId === "string" && data.statusId === undefined) {
+			const [ref] = await tx
+				.select({ statusId: tasks.statusId })
+				.from(tasks)
+				.where(
+					and(
+						eq(tasks.id, data.afterTaskId),
+						eq(tasks.projectId, projectId),
+						isNull(tasks.deletedAt),
+					),
+				)
+				.limit(1);
+			if (!ref)
+				throw new PulsoError(
+					"validation",
+					"La tarea de referencia no está en este proyecto",
+					{ field: "afterTaskId" },
+				);
+			return { statusId: ref.statusId, afterTaskId: data.afterTaskId };
+		}
 		return {
 			...(data.statusId !== undefined ? { statusId: data.statusId } : {}),
 			...(data.afterTaskId !== undefined

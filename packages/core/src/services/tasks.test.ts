@@ -638,6 +638,31 @@ describe("moveTask and ordering", () => {
 		expect(await ids("En curso")).toEqual(["C", "A", "X"]);
 	});
 
+	it("after a task of another column: the status follows the reference like before does", async () => {
+		const { ctx, ana, mk, ids, status } = await column();
+		const a = await mk("A");
+		const x = await mk("X", "En curso");
+		await mk("Y", "En curso");
+		const moved = await moveTask(ctx, as(ana.id), a.id, {
+			afterTaskId: x.id,
+		});
+		expect(moved.statusId).toBe(status("En curso").id);
+		expect(await ids("En curso")).toEqual(["X", "A", "Y"]);
+		expect(await ids("Por hacer")).toEqual([]);
+		expect((await eventsOf(ctx, a.id)).map((e) => e.kind)).toEqual(["status"]);
+		// A status that disagrees with the reference's column is still refused.
+		await expect(
+			moveTask(ctx, as(ana.id), a.id, {
+				statusId: status("Hecho").id,
+				afterTaskId: x.id,
+			}),
+		).rejects.toMatchObject({ code: "validation" });
+		// A reference outside the project.
+		await expect(
+			moveTask(ctx, as(ana.id), a.id, { afterTaskId: "nope" }),
+		).rejects.toMatchObject({ code: "validation" });
+	});
+
 	it("before: a reference outside the project, itself or a status that disagrees", async () => {
 		const { ctx, ana, mk, status } = await column();
 		const a = await mk("A");
@@ -750,12 +775,15 @@ describe("moveTask and ordering", () => {
 		expect(e?.code).toBe("validation");
 	});
 
-	it("rejects a reference from another column or a missing one", async () => {
+	it("rejects a reference from another column than the requested status or a missing one", async () => {
 		const { ctx, ana, mk, status } = await column();
 		const a = await mk("A");
 		const x = await mk("X", "En curso");
 		const e = await rejection(
-			moveTask(ctx, as(ana.id), a.id, { afterTaskId: x.id }),
+			moveTask(ctx, as(ana.id), a.id, {
+				statusId: status("Hecho").id,
+				afterTaskId: x.id,
+			}),
 		);
 		expect(e?.code).toBe("validation");
 		expect(e?.details?.field).toBe("afterTaskId");
