@@ -437,7 +437,8 @@ test("f. an accent Ada gives the space repaints Beto's open page with no reload,
 		await tracked.live();
 		await expect(beto.page.locator("link[rel=icon]")).toHaveAttribute(
 			"href",
-			"/brand/favicon",
+			// The server stamps the icon with the brand version (`?v=`), so a changed logo is never stale.
+			/^\/brand\/favicon(\?v=\d+)?$/,
 		);
 		const before = await accent();
 		expect(before).toMatch(/^#[0-9a-f]{6}$/);

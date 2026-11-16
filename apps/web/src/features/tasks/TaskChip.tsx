@@ -6,8 +6,8 @@ import styles from "./Tasks.module.css";
 export function TaskChip({ task }: { task: TaskRefDTO }) {
 	return (
 		<span className={styles.chip}>
-			<ProjectBadge project={task.project} compact />
-			<span className={styles.ref}>{task.ref}</span>
+			<ProjectBadge project={task.project} compact />{" "}
+			<span className={styles.ref}>{task.ref}</span>{" "}
 			<span className={styles.chipTitle}>{task.title}</span>
 		</span>
 	);

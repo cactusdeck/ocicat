@@ -303,6 +303,8 @@ export async function seedMany(
 	count: number,
 	label: string,
 	batch = 20,
+	/** More properties for the task at `index` (0-based, across the whole call): type, epic, fields. */
+	extra?: (index: number) => Record<string, unknown>,
 ): Promise<void> {
 	for (let from = 0; from < count; from += batch) {
 		await Promise.all(
@@ -314,6 +316,7 @@ export async function seedMany(
 					priority: (["none", "low", "medium", "high"] as const)[
 						(from + i) % 4
 					],
+					...extra?.(from + i),
 				}),
 			),
 		);

@@ -22,8 +22,11 @@ const MAX_CARDS = 400;
 const MAX_LONG_TASK_MS = 200;
 const MAX_LAYOUT_SHIFT = 0.01;
 const RUNS = 5;
-// To do 300, in progress 250, in review 200, done 150, canceled 100.
+// To do 300, in progress 250, in review 200, done 150, canceled 100. The first five of the
+// to-do column are epics, so the project still holds exactly a thousand tasks.
 const SPREAD = [300, 250, 200, 150, 100];
+const EPICS = 5;
+const TYPES = ["task", "story", "bug"] as const;
 
 let slug = "";
 let statusIds: string[] = [];
@@ -40,6 +43,51 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			PROJECT,
 		);
 		statusIds = project.statuses.map((s) => s.id);
+		const me = await api.get<{ user: { id: string } }>("/auth/me");
+		// Five custom fields with a value on every task: two selects, a person, a text, a number.
+		const select = (name: string) =>
+			api.post<{ id: string; options: { id: string }[] }>(
+				`/projects/${project.id}/fields`,
+				{
+					name,
+					kind: "select",
+					options: ["A", "B", "C", "D"].map((o) => ({ name: `${name} ${o}` })),
+				},
+			);
+		const [stage, area] = [await select("Etapa"), await select("Área")];
+		const owner = await api.post<{ id: string }>(
+			`/projects/${project.id}/fields`,
+			{ name: "Responsable", kind: "person" },
+		);
+		const customer = await api.post<{ id: string }>(
+			`/projects/${project.id}/fields`,
+			{ name: "Cliente", kind: "text" },
+		);
+		const hours = await api.post<{ id: string }>(
+			`/projects/${project.id}/fields`,
+			{ name: "Horas", kind: "number" },
+		);
+		const epicIds: string[] = [];
+		for (let e = 0; e < EPICS; e++) {
+			const epic = await api.post<{ id: string }>("/tasks", {
+				projectId: project.id,
+				title: `Épica ${e + 1}`,
+				statusId: statusIds[0],
+				type: "epic",
+			});
+			epicIds.push(epic.id);
+		}
+		const extra = (n: number) => ({
+			type: TYPES[n % TYPES.length],
+			epicId: epicIds[n % EPICS],
+			fields: {
+				[stage.id]: stage.options[n % 4]?.id,
+				[area.id]: area.options[(n + 1) % 4]?.id,
+				[owner.id]: me.user.id,
+				[customer.id]: `Cliente ${n % 50}`,
+				[hours.id]: (n % 40) + 1,
+			},
+		});
 		const started = Date.now();
 		for (const [index, statusId] of project.statuses
 			.map((s) => s.id)
@@ -48,8 +96,10 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 				api,
 				project.id,
 				statusId,
-				SPREAD[index] ?? 0,
+				(SPREAD[index] ?? 0) - (index === 0 ? EPICS : 0),
 				`Tarea ${index + 1}.`,
+				20,
+				extra,
 			);
 		}
 		console.log(`seeded 1000 tasks in ${Date.now() - started} ms`);

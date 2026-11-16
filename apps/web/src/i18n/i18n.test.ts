@@ -140,6 +140,8 @@ describe("accessible names of buttons that name their target", () => {
 	const pairs = [
 		["statuses.up", "statuses.upOf"],
 		["statuses.down", "statuses.downOf"],
+		["fields.up", "fields.upOf"],
+		["fields.down", "fields.downOf"],
 	] as const;
 
 	it.each(["es", "en"] as const)(

@@ -478,3 +478,79 @@ test("urgent in red with the flame icon shows on the board card", async ({
 		}
 	}
 });
+
+test("renaming the installation shows the new name in <title> and the pulso-name meta of a fresh load, gzip included", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const origin = String(testInfo.project.use.baseURL);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const page = ada.page;
+	const NEW_NAME = "Taller Ñandú <&>";
+	const save = async (name: string) => {
+		await page.goto("/admin/appearance");
+		const field = page.getByLabel(t("appearance.name"), { exact: false });
+		await field.fill(name);
+		await page.getByRole("button", { name: t("common.save") }).click();
+		await expect(
+			page.getByText(t("common.saved"), { exact: true }),
+		).toBeVisible();
+	};
+	await page.goto("/admin/appearance");
+	const before = await page
+		.getByLabel(t("appearance.name"), { exact: false })
+		.inputValue();
+	try {
+		// Warm the gzip cache with the old name, so a stale copy would show.
+		const warm = await playwright.request.newContext({ baseURL: origin });
+		try {
+			const old = await warm.get("/", {
+				headers: { "accept-encoding": "gzip" },
+			});
+			expect(await old.text()).toContain("pulso-name");
+		} finally {
+			await warm.dispose();
+		}
+		await save(NEW_NAME);
+
+		// A browser asks for gzip: the page it gets (cached or not) carries the new name.
+		const anon = await playwright.request.newContext({ baseURL: origin });
+		try {
+			const response = await anon.get("/", {
+				headers: { "accept-encoding": "gzip" },
+			});
+			expect(response.headers()["content-encoding"]).toBe("gzip");
+			const html = await response.text();
+			expect(html).toContain("<title>Taller Ñandú &lt;&amp;&gt;");
+			expect(html).toContain(
+				'<meta name="pulso-name" content="Taller Ñandú &lt;&amp;&gt;" />',
+			);
+		} finally {
+			await anon.dispose();
+		}
+
+		// And a fresh page of a new context reads it in the document itself.
+		const fresh = await browser.newContext({
+			...testInfo.project.use,
+			storageState: undefined,
+		});
+		try {
+			const visitor = await fresh.newPage();
+			await visitor.goto("/login");
+			await expect(visitor.locator('meta[name="pulso-name"]')).toHaveAttribute(
+				"content",
+				NEW_NAME,
+			);
+			await expect(visitor).toHaveTitle(/Taller Ñandú <&>/);
+		} finally {
+			await fresh.close();
+		}
+	} finally {
+		try {
+			await save(before);
+		} finally {
+			await ada.context.close();
+		}
+	}
+});
