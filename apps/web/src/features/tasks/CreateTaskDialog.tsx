@@ -133,7 +133,8 @@ function CreateTaskForm({
 	const [type, setType] = useState<TaskType>("task");
 	const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
 	const [labelIds, setLabelIds] = useState<string[]>([]);
-	const customFields = useCustomFields(project.id).data ?? [];
+	const fieldsQuery = useCustomFields(project.id);
+	const customFields = fieldsQuery.data ?? [];
 	const [fieldValues, setFieldValues] = useState<Record<string, FieldValue>>(
 		{},
 	);
@@ -198,8 +199,16 @@ function CreateTaskForm({
 			return form.fail({ title: t("validation.tooLong", { max: MAX_TITLE }) });
 		}
 		form.clear();
+		// Only what the project still defines: a field or option deleted elsewhere (also one a
+		// template filled in) would make the server refuse the whole task.
 		const sent = Object.fromEntries(
-			Object.entries(fieldValues).filter(([, v]) => v !== null),
+			Object.entries(fieldValues).filter(([id, v]) => {
+				if (v === null) return false;
+				if (!fieldsQuery.data) return true;
+				const def = fieldsQuery.data.find((f) => f.id === id);
+				if (!def) return false;
+				return def.kind !== "select" || def.options.some((o) => o.id === v);
+			}),
 		);
 		setPending(mode);
 		try {

@@ -560,3 +560,58 @@ describe("the t shortcut in a list", () => {
 		).toHaveAttribute("aria-expanded", "true");
 	});
 });
+
+describe("create dialog and fields deleted while it is open", () => {
+	it("sends no value of a field or option that was deleted in another tab", async () => {
+		const rt = installRealtime();
+		const { user, db } = await renderApp("/w/acme/p/PUL/list", {
+			db: {
+				...people,
+				tasks: tasks(),
+				customFields: structuredClone([client, notes, hours]),
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Nueva tarea" }),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
+		await user.type(within(dialog).getByLabelText(/Título/), "Con restos");
+		await user.click(
+			await within(dialog).findByRole("combobox", { name: "Cliente" }),
+		);
+		await user.click(await screen.findByRole("option", { name: "Globex" }));
+		await user.type(
+			within(dialog).getByRole("textbox", { name: "Notas" }),
+			"Texto",
+		);
+		await user.tab();
+		// Another tab removes the option Globex and the field Notas.
+		const cliente = db.customFields.find((f) => f.id === "f1");
+		if (cliente) cliente.options = cliente.options.filter((o) => o.id !== "o2");
+		db.customFields = db.customFields.filter((f) => f.id !== "f2");
+		await act(async () => {
+			while (rt.open === 0) await new Promise((r) => setTimeout(r, 10));
+			rt.event({
+				type: "project",
+				op: "fields",
+				workspaceId: "w1",
+				projectId: "p1",
+				actorId: "u2",
+				at: Date.now(),
+			});
+		});
+		await waitFor(() =>
+			expect(
+				within(dialog).queryByRole("textbox", { name: "Notas" }),
+			).toBeNull(),
+		);
+		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
+		await waitFor(() =>
+			expect(db.tasks.some((x) => x.title === "Con restos")).toBe(true),
+		);
+		const created = db.calls.find(
+			(c) => c.method === "POST" && c.path === "/tasks",
+		);
+		expect(created?.body).not.toHaveProperty("fields");
+	});
+});
