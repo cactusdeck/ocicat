@@ -155,19 +155,26 @@ export function createS3FileStore(
 	};
 	/** PUT of a file already on disk, streamed from it with its exact length. */
 	const putFile = async (name: string, path: string, size: number) => {
-		const res = await call("put", urlFor(name), {
-			method: "PUT",
-			body: Readable.toWeb(createReadStream(path)) as ReadableStream,
-			duplex: "half",
-			headers: {
-				"content-type": "application/octet-stream",
-				"content-length": String(size),
-				// Only the headers are signed: hashing first would read the file twice.
-				"x-amz-content-sha256": "UNSIGNED-PAYLOAD",
-			},
-		} as RequestInit & { method: string });
-		if (!res.ok) return fail("put", res);
-		await res.body?.cancel();
+		const file = createReadStream(path);
+		try {
+			const res = await call("put", urlFor(name), {
+				method: "PUT",
+				body: Readable.toWeb(file) as ReadableStream,
+				duplex: "half",
+				headers: {
+					"content-type": "application/octet-stream",
+					"content-length": String(size),
+					// Only the headers are signed: hashing first would read the file twice.
+					"x-amz-content-sha256": "UNSIGNED-PAYLOAD",
+				},
+			} as RequestInit & { method: string });
+			if (!res.ok) return fail("put", res);
+			await res.body?.cancel();
+		} finally {
+			// A request that fails before sending (S3 unreachable) never reads the
+			// body: close the descriptor, or the unlinked file would keep its space.
+			file.destroy();
+		}
 	};
 	const getRaw = async (name: string): Promise<Response | null> => {
 		const res = await call("get", urlFor(name), { method: "GET" });

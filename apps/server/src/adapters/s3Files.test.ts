@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { S3Config } from "../config";
 import { filesUnder, tempDir } from "../testing";
 import { startFakeS3 } from "../testing/fakeS3";
@@ -316,6 +316,39 @@ describe("createS3FileStore putStream", () => {
 		expect(e.message).toMatch(/403.*AccessDenied/);
 		expect(e.message).not.toContain(SECRET);
 		expect(filesUnder(temp)).toEqual([]);
+	});
+});
+
+describe("createS3FileStore putStream when S3 cannot be reached", () => {
+	it("rejects with the network code and closes the temporary file it opened (no fd kept on an unlinked file)", async () => {
+		const temp = tempDir();
+		const files = s3Store(
+			{
+				...base,
+				endpoint: `http://127.0.0.1:${await closedPort()}`,
+				prefix: "pulso/",
+				pathStyle: true,
+			},
+			undefined,
+			temp,
+		);
+		// Let descriptors from earlier tests settle before counting.
+		await new Promise((r) => setTimeout(r, 50));
+		const before = readdirSync("/dev/fd").length;
+		for (let i = 0; i < 10; i++)
+			await expect(
+				files.putStream(
+					randomUUID(),
+					// Larger than the file reader's first read, so it stays open.
+					testBody(chunks(new Uint8Array(1024 * 1024).fill(1), 64 * 1024))
+						.stream,
+					{ maxBytes: 2_000_000, deadlineMs: 10_000 },
+				),
+			).rejects.toThrow(/ECONNREFUSED/);
+		expect(filesUnder(temp)).toEqual([]);
+		await vi.waitFor(() =>
+			expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1),
+		);
 	});
 });
 
