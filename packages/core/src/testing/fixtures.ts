@@ -11,6 +11,7 @@ import type { Ctx } from "../ctx";
 import {
 	agentWebhooks,
 	apiTokens,
+	cycles,
 	invitations,
 	labels,
 	memberships,
@@ -37,6 +38,7 @@ type NewUser = typeof users.$inferInsert;
 type NewWorkspace = typeof workspaces.$inferInsert;
 type NewMembership = typeof memberships.$inferInsert;
 type NewTeam = typeof teams.$inferInsert;
+type NewCycle = typeof cycles.$inferInsert;
 
 /** Inserts a user directly (no service); every field can be overridden. */
 export async function seedUser(
@@ -229,6 +231,32 @@ export async function seedLabel(
 		...input,
 	} satisfies NewLabel;
 	await ctx.db.insert(labels).values(row);
+	return row;
+}
+
+/** Inserts a cycle directly (numbered after the project's last one unless `number` is given). */
+export async function seedCycle(
+	ctx: Pick<Ctx, "db">,
+	input: Pick<NewCycle, "projectId" | "startDate" | "endDate"> &
+		Partial<NewCycle>,
+) {
+	const [last] = await ctx.db
+		.select({ number: cycles.number })
+		.from(cycles)
+		.where(eq(cycles.projectId, input.projectId))
+		.orderBy(desc(cycles.number))
+		.limit(1);
+	const row = {
+		id: crypto.randomUUID(),
+		number: (last?.number ?? 0) + 1,
+		name: null,
+		closedAt: null,
+		summary: null,
+		createdBy: null,
+		createdAt: TEST_EPOCH,
+		...input,
+	} satisfies NewCycle;
+	await ctx.db.insert(cycles).values(row);
 	return row;
 }
 

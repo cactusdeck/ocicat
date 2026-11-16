@@ -1,6 +1,7 @@
 import {
 	type CreateProjectInput,
 	CreateProjectInput as CreateProjectInputSchema,
+	CYCLE_WEEKS_DEFAULT,
 	DEFAULT_STATUSES,
 	generateNKeysBetween,
 	type ProjectAccessDTO,
@@ -330,6 +331,8 @@ export async function createProject(
 			createdAt: now,
 			archivedAt: null,
 			agentInstructions: "",
+			cyclesEnabled: false,
+			cycleWeeks: CYCLE_WEEKS_DEFAULT,
 		} satisfies typeof projects.$inferInsert;
 		try {
 			await tx.insert(projects).values(row);
@@ -361,6 +364,8 @@ export async function createProject(
 		return {
 			...toProjectDTO(row),
 			statuses: await loadStatusDTOs(tx, row.id),
+			cyclesEnabled: row.cyclesEnabled,
+			cycleWeeks: row.cycleWeeks,
 		};
 	});
 }
@@ -459,6 +464,8 @@ export async function getProject(
 		...toProjectDTO(project),
 		statuses: await loadStatusDTOs(ctx.db, project.id),
 		agentInstructions: project.agentInstructions,
+		cyclesEnabled: project.cyclesEnabled,
+		cycleWeeks: project.cycleWeeks,
 	};
 }
 
@@ -484,6 +491,9 @@ export async function updateProject(
 		if (data.description !== undefined) changes.description = data.description;
 		if (data.agentInstructions !== undefined)
 			changes.agentInstructions = data.agentInstructions;
+		if (data.cyclesEnabled !== undefined)
+			changes.cyclesEnabled = data.cyclesEnabled;
+		if (data.cycleWeeks !== undefined) changes.cycleWeeks = data.cycleWeeks;
 		if (data.key !== undefined && data.key !== project.key) {
 			const [owner] = await tx
 				.select({ projectId: projectKeys.projectId })

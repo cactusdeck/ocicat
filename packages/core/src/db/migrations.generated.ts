@@ -51,5 +51,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0012_task_templates",
 		"sql": "CREATE TABLE `task_templates` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`project_id` text NOT NULL,\n\t`name` text NOT NULL,\n\t`search_name` text NOT NULL,\n\t`body` text NOT NULL,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\t`updated_at` integer NOT NULL,\n\tFOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `task_templates_project_id_search_name_unique` ON `task_templates` (`project_id`,`search_name`);"
+	},
+	{
+		"tag": "0013_cycles",
+		"sql": "CREATE TABLE `cycles` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`project_id` text NOT NULL,\n\t`number` integer NOT NULL,\n\t`name` text,\n\t`start_date` text NOT NULL,\n\t`end_date` text NOT NULL,\n\t`closed_at` integer,\n\t`summary` text,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE INDEX `cycles_project_id_start_date_idx` ON `cycles` (`project_id`,`start_date`);--> statement-breakpoint\nCREATE UNIQUE INDEX `cycles_project_id_number_unique` ON `cycles` (`project_id`,`number`);--> statement-breakpoint\nALTER TABLE `projects` ADD `cycles_enabled` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `projects` ADD `cycle_weeks` integer DEFAULT 2 NOT NULL;--> statement-breakpoint\nALTER TABLE `tasks` ADD `cycle_id` text;--> statement-breakpoint\nCREATE INDEX `tasks_cycle_id_idx` ON `tasks` (`cycle_id`);"
 	}
 ];

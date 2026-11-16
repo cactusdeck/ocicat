@@ -304,6 +304,7 @@ export async function toTaskSummaries(
 			type: t.type as TaskType,
 			epicId,
 			parentEpicId,
+			cycleId: t.cycleId,
 			subtasks: subtasks.get(t.id) ?? { total: 0, done: 0 },
 			rank: t.rank,
 			createdAt: t.createdAt,

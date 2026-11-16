@@ -46,6 +46,7 @@ import {
 import type { Actor, Ctx } from "../ctx";
 import {
 	customFields,
+	cycles,
 	projectKeys,
 	projects,
 	statuses,
@@ -263,6 +264,41 @@ function epicMatch(db: DbOrTx, values: string[]): SQL {
 	return (parts.length === 1 ? parts[0] : or(...parts)) as SQL;
 }
 
+/**
+ * The cycle filter: ids, `none` (no cycle) and `current` (the project's cycle
+ * that is active on `today`, never a closed one). Every part is non-null
+ * (`isNotNull` guards the id lists), so `is_not` keeps the tasks without one.
+ */
+function cycleMatch(db: DbOrTx, values: string[], today: string): SQL {
+	const ids = values.filter((v) => v !== "none" && v !== "current");
+	const parts: SQL[] = [];
+	if (ids.length > 0)
+		parts.push(
+			and(isNotNull(tasks.cycleId), inArray(tasks.cycleId, ids)) as SQL,
+		);
+	if (values.includes("none")) parts.push(isNull(tasks.cycleId));
+	if (values.includes("current"))
+		parts.push(
+			and(
+				isNotNull(tasks.cycleId),
+				inArray(
+					tasks.cycleId,
+					db
+						.select({ id: cycles.id })
+						.from(cycles)
+						.where(
+							and(
+								isNull(cycles.closedAt),
+								lte(cycles.startDate, today),
+								gte(cycles.endDate, today),
+							),
+						),
+				),
+			) as SQL,
+		);
+	return (or(...parts) ?? inArray(tasks.id, [])) as SQL;
+}
+
 /** One filter condition as SQL; `me` is the actor, ids that do not exist match nothing. */
 function conditionSql(
 	db: DbOrTx,
@@ -291,6 +327,9 @@ function conditionSql(
 			break;
 		case "epic":
 			match = epicMatch(db, values);
+			break;
+		case "cycle":
+			match = cycleMatch(db, values, today);
 			break;
 		case "due":
 			match = dueMatch(values, today, weekStartsOn);
@@ -507,6 +546,8 @@ function withinSql(
 			return eq(tasks.projectId, key ?? "");
 		case "type":
 			return eq(tasks.type, key ?? "");
+		case "cycle":
+			return key === null ? isNull(tasks.cycleId) : eq(tasks.cycleId, key);
 	}
 }
 
@@ -759,6 +800,25 @@ const byKey = (a: Group, b: Group): number =>
 					? -1
 					: 1;
 
+/** Cycle groups in start-date order (then by id), the group without a cycle last. */
+async function sortByCycleStart(db: DbOrTx, groups: Group[]): Promise<Group[]> {
+	const ids = groups.flatMap((g) => (g.key === null ? [] : [g.key]));
+	const starts = new Map<string, string>();
+	if (ids.length > 0) {
+		const rows = await db
+			.select({ id: cycles.id, startDate: cycles.startDate })
+			.from(cycles)
+			.where(inArray(cycles.id, ids));
+		for (const r of rows) starts.set(r.id, r.startDate);
+	}
+	const start = (g: Group) =>
+		g.key === null ? "\uffff" : (starts.get(g.key) ?? "");
+	return [...groups].sort((a, b) => {
+		const [sa, sb] = [start(a), start(b)];
+		return sa === sb ? byKey(a, b) : sa < sb ? -1 : 1;
+	});
+}
+
 async function groupCounts(
 	db: DbOrTx,
 	field: CountTasksInput["groupBy"],
@@ -786,6 +846,13 @@ async function groupCounts(
 				.groupBy(col);
 			break;
 		}
+		case "cycle":
+			rows = await db
+				.select({ key: tasks.cycleId, n: count() })
+				.from(tasks)
+				.where(where)
+				.groupBy(tasks.cycleId);
+			break;
 		case "statusCategory":
 			rows = await db
 				.select({ key: statuses.category, n: count() })
@@ -822,6 +889,7 @@ async function groupCounts(
 		return all.map((s) => ({ key: s.id, count: counted.get(s.id) ?? 0 }));
 	}
 	const groups = [...counted].map(([key, n]) => ({ key, count: n }));
+	if (field === "cycle") return sortByCycleStart(db, groups);
 	if (field === "priority")
 		return groups.sort(
 			(a, b) => priorityIndex(a.key ?? "") - priorityIndex(b.key ?? ""),

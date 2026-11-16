@@ -150,6 +150,9 @@ function valueLabel(
 			return (TASK_TYPES as readonly string[]).includes(id)
 				? t(`task.type.${id}` as MessageKey)
 				: null;
+		case "cycle":
+			if (id === "none") return t("filter.value.noCycle");
+			return id === "current" ? t("filter.value.currentCycle") : null;
 		case "epic":
 			if (id === "none") return t("filter.value.noEpic");
 			return (
@@ -221,6 +224,8 @@ export function valueOptions(
 				return named(lookups.projects);
 			case "type":
 				return TASK_TYPES;
+			case "cycle":
+				return ["current", "none"];
 			case "epic":
 				return named(lookups.epics ?? new Map(), ["none"]);
 		}

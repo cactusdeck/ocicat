@@ -44,6 +44,7 @@ import type { Tx } from "../db/types";
 import { can } from "../policy";
 import { assertAssignable } from "./assignable";
 import { releaseClaimsIfClosing } from "./claims";
+import { assertValidCycle } from "./cycleRules";
 import {
 	type EventInput,
 	labelRemovedEvent,
@@ -163,6 +164,7 @@ type Scalar = {
 		| "parentId"
 		| "type"
 		| "epicId"
+		| "cycleId"
 		| "primaryAssigneeId";
 	string?: boolean;
 };
@@ -177,6 +179,7 @@ const SCALARS: Record<string, Scalar> = {
 	parent: { column: "parentId" },
 	type: { column: "type", string: true },
 	epic: { column: "epicId" },
+	cycle: { column: "cycleId" },
 	primary_assignee: { column: "primaryAssigneeId" },
 };
 
@@ -218,6 +221,15 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 				},
 				from,
 			);
+		} catch (e) {
+			if (e instanceof PulsoError) return no("not_undoable");
+			throw e;
+		}
+	}
+	if (column === "cycleId" && typeof from === "string") {
+		// The cycle it came from may be closed or gone by now.
+		try {
+			await assertValidCycle(tx, task.projectId, from);
 		} catch (e) {
 			if (e instanceof PulsoError) return no("not_undoable");
 			throw e;
@@ -721,6 +733,7 @@ const HANDLERS: Record<UndoableKind, (env: Env) => Promise<Outcome>> = {
 	parent: (e) => undoScalar(e, "parent"),
 	type: (e) => undoScalar(e, "type"),
 	epic: (e) => undoScalar(e, "epic"),
+	cycle: (e) => undoScalar(e, "cycle"),
 	field: undoField,
 	primary_assignee: (e) => undoScalar(e, "primary_assignee"),
 	assignee_added: undoAssigneeAdded,

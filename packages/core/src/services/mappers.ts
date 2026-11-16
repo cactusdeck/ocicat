@@ -1,6 +1,7 @@
 import {
 	type AttachmentDTO,
 	attachmentUrl,
+	type CycleDTO,
 	type InvitationDTO,
 	type MemberDTO,
 	type MeUserDTO,
@@ -12,6 +13,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import type {
 	attachments,
+	cycles,
 	invitations,
 	memberships,
 	projects,
@@ -19,6 +21,7 @@ import type {
 	users,
 	workspaces,
 } from "../db/schema";
+import { cycleState, parseCycleSummary } from "./cycleRules";
 
 export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 	return {
@@ -132,5 +135,23 @@ export function toAttachmentDTO(
 		uploadedBy: row.uploadedBy,
 		createdAt: row.createdAt,
 		url: attachmentUrl(row.id),
+	};
+}
+
+/** A cycle as the caller sees it: the state is derived from the caller's `today`. */
+export function toCycleDTO(
+	row: typeof cycles.$inferSelect,
+	today: string,
+): CycleDTO {
+	return {
+		id: row.id,
+		projectId: row.projectId,
+		number: row.number,
+		name: row.name,
+		startDate: row.startDate,
+		endDate: row.endDate,
+		state: cycleState(row, today),
+		closedAt: row.closedAt,
+		summary: parseCycleSummary(row.summary),
 	};
 }

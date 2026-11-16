@@ -13,6 +13,8 @@ export const FILTER_FIELDS = [
 	"due",
 	"type",
 	"epic",
+	/** Values: a cycle id, `none` or `current`. */
+	"cycle",
 ] as const;
 
 export const SORT_FIELDS = [
@@ -33,6 +35,7 @@ export const GROUP_FIELDS = [
 	"label",
 	"project",
 	"type",
+	"cycle",
 	"none",
 ] as const;
 

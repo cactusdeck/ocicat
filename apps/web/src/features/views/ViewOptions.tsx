@@ -28,8 +28,13 @@ export function ViewOptions({
 	const t = useT();
 	const { groupBy, sort } = view.config;
 	// A project's own page has no project groups; a view of the workspace has no status groups.
+	// There is no grouping by cycle until the cycles screens bring it.
 	const groups = GROUP_FIELDS.filter((field: GroupField) =>
-		scope.project ? field !== "project" : field !== "status",
+		field === "cycle"
+			? false
+			: scope.project
+				? field !== "project"
+				: field !== "status",
 	);
 	const items: MenuItem[] = [
 		...(grouping

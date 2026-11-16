@@ -220,6 +220,10 @@ export function EventLine({
 				to: data.to ? task(data.to) : t("activity.noEpic"),
 			});
 			break;
+		// The names of the cycles arrive with the cycles screens.
+		case "cycle":
+			line = sentence("activity.cycle");
+			break;
 		case "field":
 			line = sentence("activity.field", {
 				name: str(data.name) ?? "",

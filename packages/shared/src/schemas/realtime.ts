@@ -30,6 +30,7 @@ export const ProjectLiveOp = z.enum([
 	"statuses",
 	"fields",
 	"templates",
+	"cycles",
 	"created",
 ]);
 

@@ -46,6 +46,7 @@ import type { DbOrTx, Tx } from "../db/types";
 import { assertCan } from "../policy";
 import { assertAssignable, assertLabelsInWorkspace } from "./assignable";
 import { releaseClaims, releaseClaimsIfClosing, withClaims } from "./claims";
+import { assertValidCycle } from "./cycleRules";
 import {
 	actorVia,
 	type EventInput,
@@ -152,6 +153,7 @@ async function insertTask(
 		{ id, projectId: project.id, type: data.type },
 		data.epicId ?? null,
 	);
+	await assertValidCycle(tx, project.id, data.cycleId ?? null);
 	// Numbering is read-then-write on purpose: `runTx` serializes every writer
 	// of a database and Pulso runs one process per database, so nobody can
 	// take `next_number` between the read in `loadProjectFor` and the update
@@ -173,6 +175,7 @@ async function insertTask(
 		parentId: data.parentId ?? null,
 		type: data.type,
 		epicId: data.epicId ?? null,
+		cycleId: data.cycleId ?? null,
 		primaryAssigneeId: data.primaryAssigneeId ?? null,
 		rank: await rankAtEnd(tx, project.id),
 		createdBy: actor.kind === "user" ? actor.userId : null,
@@ -637,6 +640,15 @@ async function applyUpdate(
 				data: { from: task.epicId, to: epicId },
 			});
 		}
+	}
+
+	if (data.cycleId !== undefined && data.cycleId !== task.cycleId) {
+		await assertValidCycle(tx, task.projectId, data.cycleId);
+		changes.cycleId = data.cycleId;
+		events.push({
+			kind: "cycle",
+			data: { from: task.cycleId, to: data.cycleId },
+		});
 	}
 
 	// Assignees: final = current + added - removed; events from the real diff.

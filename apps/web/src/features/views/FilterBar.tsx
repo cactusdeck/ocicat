@@ -25,8 +25,10 @@ import {
 import { type Scope, scopeLookups } from "./TaskScope";
 import type { ViewState } from "./viewState";
 
+// The cycle filter has no picker yet (the cycles screens bring it).
+const PICKABLE_FIELDS = FILTER_FIELDS.filter((f) => f !== "cycle");
 /** Statuses belong to each project: a view of the whole workspace filters by their category instead. */
-const WORKSPACE_FIELDS = FILTER_FIELDS.filter((f) => f !== "status");
+const WORKSPACE_FIELDS = PICKABLE_FIELDS.filter((f) => f !== "status");
 
 /** How long typing pauses before the text goes to the address and the server. */
 const SEARCH_DELAY_MS = 250;
@@ -203,7 +205,7 @@ export function FilterBar({
 				<AddFilterMenu
 					ref={addRef}
 					used={conditions.map((c) => c.field)}
-					offered={scope.project ? FILTER_FIELDS : WORKSPACE_FIELDS}
+					offered={scope.project ? PICKABLE_FIELDS : WORKSPACE_FIELDS}
 					customFields={scope.fields ?? []}
 					onPick={setDraft}
 				/>

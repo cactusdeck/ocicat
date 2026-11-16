@@ -53,3 +53,14 @@ export function dueRange(
 			return { from: addDays(sunday, 8), to: null };
 	}
 }
+
+/** The first day of the week (starting on `weekStartsOn`) that contains `day`. */
+export function startOfWeek(day: string, weekStartsOn: WeekStart = 1): string {
+	const dow = parse(day).getUTCDay(); // 0 = Sunday
+	return addDays(day, -((dow - weekStartsOn + 7) % 7));
+}
+
+/** Whole days from `a` to `b` (negative when `b` is earlier); both are `YYYY-MM-DD`. */
+export function daysBetween(a: string, b: string): number {
+	return Math.round((parse(b).getTime() - parse(a).getTime()) / 86_400_000);
+}

@@ -64,7 +64,7 @@ describe("the appearance migration", () => {
 		expect(applied).toHaveLength(migrations.length - index);
 		expect(applied[0]).toMatch(new RegExp(`_${TAG}$`));
 		expect(await db.select().from(tasks)).toEqual([
-			{ ...task, type: "task", epicId: null }, // columns added by 0010_task_types
+			{ ...task, type: "task", epicId: null, cycleId: null }, // columns added by 0010_task_types and 0013_cycles
 		]);
 		expect((await db.select().from(users)).map((u) => u.id)).toEqual([user.id]);
 		const [w] = await db.select().from(workspaces);

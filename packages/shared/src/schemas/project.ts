@@ -57,6 +57,8 @@ export const UpdateProjectInput = z
 		icon: ProjectIcon.optional(),
 		description: z.string().trim().max(500).optional(),
 		agentInstructions: AgentInstructions.optional(),
+		cyclesEnabled: z.boolean().optional(),
+		cycleWeeks: z.number().int().min(1).max(8).optional(),
 	})
 	.refine((v) => Object.values(v).some((x) => x !== undefined), {
 		message: "Nothing to update",
@@ -93,6 +95,9 @@ export const ProjectDetailDTO = ProjectDTO.extend({
 	/** In position order. */
 	statuses: z.array(StatusDTO),
 	agentInstructions: z.string().optional(),
+	cyclesEnabled: z.boolean(),
+	/** Default length of a new cycle, 1 to 8 weeks. */
+	cycleWeeks: z.number().int(),
 });
 export type ProjectDetailDTO = z.infer<typeof ProjectDetailDTO>;
 

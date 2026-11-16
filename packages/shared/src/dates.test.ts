@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { addDays, dueRange, endOfWeek } from "./dates";
+import {
+	addDays,
+	daysBetween,
+	dueRange,
+	endOfWeek,
+	startOfWeek,
+} from "./dates";
 
 describe("addDays", () => {
 	it("crosses month and year boundaries both ways", () => {
@@ -113,5 +119,28 @@ describe("week start", () => {
 			from: "2026-11-28",
 			to: null,
 		});
+	});
+});
+
+describe("startOfWeek", () => {
+	it("returns the first day of the week that contains the day", () => {
+		expect(startOfWeek("2026-11-13")).toBe("2026-11-09"); // Friday -> Monday
+		expect(startOfWeek("2026-11-09")).toBe("2026-11-09"); // Monday
+		expect(startOfWeek("2026-11-15")).toBe("2026-11-09"); // Sunday
+		expect(startOfWeek("2026-11-13", 0)).toBe("2026-11-08"); // Sunday-first
+		expect(startOfWeek("2026-11-08", 0)).toBe("2026-11-08");
+		expect(startOfWeek("2026-11-13", 6)).toBe("2026-11-07"); // Saturday-first
+		expect(startOfWeek("2027-01-01")).toBe("2026-12-28");
+	});
+});
+
+describe("daysBetween", () => {
+	it("counts the days from a to b, negative when b is earlier", () => {
+		expect(daysBetween("2026-11-13", "2026-11-13")).toBe(0);
+		expect(daysBetween("2026-11-13", "2026-11-14")).toBe(1);
+		expect(daysBetween("2026-11-14", "2026-11-13")).toBe(-1);
+		expect(daysBetween("2026-12-31", "2027-01-01")).toBe(1);
+		expect(daysBetween("2028-02-28", "2028-03-01")).toBe(2);
+		expect(daysBetween("2026-01-01", "2027-01-01")).toBe(365);
 	});
 });

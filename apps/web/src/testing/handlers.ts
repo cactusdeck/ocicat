@@ -795,7 +795,12 @@ export function handlersFor(db: FakeDb) {
 				db.statuses.push(...makeStatuses(project.id));
 				if (b.teamIds?.length) db.projectTeams[project.id] = b.teamIds;
 				return HttpResponse.json(
-					{ ...project, statuses: statusesOf(project.id) },
+					{
+						...project,
+						statuses: statusesOf(project.id),
+						cyclesEnabled: false,
+						cycleWeeks: 2,
+					},
 					{ status: 201 },
 				);
 			},
@@ -814,6 +819,8 @@ export function handlersFor(db: FakeDb) {
 						...project,
 						statuses: statusesOf(project.id),
 						agentInstructions: db.agentInstructions[project.id] ?? "",
+						cyclesEnabled: false,
+						cycleWeeks: 2,
 					})
 				: err(404, "not_found", "No encontramos ese proyecto");
 		}),
@@ -1389,6 +1396,7 @@ export function handlersFor(db: FakeDb) {
 				type,
 				epicId,
 				parentEpicId: null,
+				cycleId: null,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
 				rank: `r${String(number).padStart(6, "0")}`,

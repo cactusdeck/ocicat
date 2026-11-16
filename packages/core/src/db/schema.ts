@@ -184,6 +184,12 @@ export const projects = sqliteTable(
 		archivedAt: integer("archived_at"),
 		/** Free text the MCP `get_context` tool hands to agents. */
 		agentInstructions: text("agent_instructions").notNull().default(""),
+		/** Cycles (sprints) are off until the project turns them on. */
+		cyclesEnabled: integer("cycles_enabled", { mode: "boolean" })
+			.notNull()
+			.default(false),
+		/** Default length of a new cycle, 1 to 8 weeks. */
+		cycleWeeks: integer("cycle_weeks").notNull().default(2),
 	},
 	(t) => [index("projects_workspace_id_idx").on(t.workspaceId)],
 );
@@ -298,6 +304,11 @@ export const tasks = sqliteTable(
 		 * services keep it valid and the purge of an epic clears it.
 		 */
 		epicId: text("epic_id"),
+		/**
+		 * The cycle (same project, not closed when set). No foreign key, like
+		 * `epic_id`: services keep it valid and deleting a cycle clears it.
+		 */
+		cycleId: text("cycle_id"),
 		primaryAssigneeId: text("primary_assignee_id").references(
 			() => users.id,
 			setNull,
@@ -320,6 +331,36 @@ export const tasks = sqliteTable(
 		),
 		index("tasks_parent_id_idx").on(t.parentId),
 		index("tasks_epic_id_idx").on(t.epicId),
+		index("tasks_cycle_id_idx").on(t.cycleId),
+	],
+);
+
+/**
+ * A cycle (sprint) of a project. The state (`upcoming`, `active`, `ended`) is
+ * derived from the dates; only `closed_at` is stored.
+ */
+export const cycles = sqliteTable(
+	"cycles",
+	{
+		id: text("id").primaryKey(),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => projects.id, cascade),
+		/** 1, 2, ... per project. */
+		number: integer("number").notNull(),
+		name: text("name"),
+		/** Calendar days `YYYY-MM-DD`, both included. */
+		startDate: text("start_date").notNull(),
+		endDate: text("end_date").notNull(),
+		closedAt: integer("closed_at"),
+		/** JSON `CycleSummary`, written once when the cycle closes. */
+		summary: text("summary"),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [
+		unique("cycles_project_id_number_unique").on(t.projectId, t.number),
+		index("cycles_project_id_start_date_idx").on(t.projectId, t.startDate),
 	],
 );
 
