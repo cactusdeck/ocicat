@@ -1,10 +1,14 @@
 import {
 	addRelation,
 	createComment,
+	createCustomField,
 	createLabel,
 	createProject,
 	createTasks,
+	createTemplate,
+	deleteLabel,
 	listActivity,
+	listLabels,
 	listStatuses,
 	setAgentInstructions,
 	updateProfile,
@@ -649,5 +653,322 @@ describe("claims and undo", () => {
 		});
 		const res = await call(c, "get_issue", { issue: "OPN-1" });
 		expect(JSON.stringify(res.data.relations)).toContain("OPN-2");
+	});
+});
+
+describe("types, epics, custom fields and templates", () => {
+	async function withFields() {
+		const b = await boot();
+		const { r } = b;
+		const severity = await createCustomField(r.t.ctx, r.admin, r.open.id, {
+			name: "Severidad",
+			kind: "select",
+			options: [{ name: "Baja" }, { name: "Crítica" }],
+		});
+		await createCustomField(r.t.ctx, r.admin, r.open.id, {
+			name: "Revisor",
+			kind: "person",
+		});
+		await createCustomField(r.t.ctx, r.admin, r.open.id, {
+			name: "Puntos",
+			kind: "number",
+		});
+		await createCustomField(r.t.ctx, r.admin, r.open.id, {
+			name: "Área",
+			kind: "text",
+		});
+		return { ...b, severity };
+	}
+
+	it("creates a bug with fields by name (case and accents ignored) and reads them back readable", async () => {
+		const { c } = await withFields();
+		const res = await call(c, "create_issue", {
+			issues: [
+				{
+					project: "OPN",
+					title: "Cae al iniciar",
+					type: "bug",
+					fields: {
+						severidad: "CRITICA",
+						revisor: "me",
+						puntos: 3,
+						area: "Login",
+					},
+				},
+			],
+		});
+		expect(res.isError, res.text).toBe(false);
+		expect(items(res.data, "created")[0]).toMatchObject({ type: "bug" });
+		const one = await call(c, "get_issue", { issue: "OPN-1" });
+		expect(one.data).toMatchObject({
+			type: "bug",
+			fields: {
+				Severidad: "Crítica",
+				Revisor: "Ana",
+				Puntos: 3,
+				Área: "Login",
+			},
+		});
+		const cleared = await call(c, "update_issue", {
+			issue: "OPN-1",
+			fields: { puntos: null },
+		});
+		expect(cleared.isError, cleared.text).toBe(false);
+		const after = await call(c, "get_issue", { issue: "OPN-1" });
+		expect(after.data.fields).not.toHaveProperty("Puntos");
+	});
+
+	it("an invalid option lists the valid options; an unknown field lists the valid fields", async () => {
+		const { c } = await withFields();
+		const badOption = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "X", fields: { severidad: "Media" } }],
+		});
+		expect(badOption.isError).toBe(true);
+		expect(badOption.text).toContain("Severidad");
+		expect(badOption.text).toContain("Baja");
+		expect(badOption.text).toContain("Crítica");
+		const badField = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "X", fields: { nada: "x" } }],
+		});
+		expect(badField.isError).toBe(true);
+		expect(badField.text).toContain("Revisor");
+		expect(badField.text).toContain("Puntos");
+		const badNumber = await call(c, "update_issue", {
+			issue: "OPN-1",
+			fields: { puntos: "doce" },
+		});
+		expect(badNumber.isError).toBe(true);
+		expect(
+			(await call(c, "search_issues", { project: "OPN" })).data.total,
+		).toBe(0);
+	});
+
+	it("links a task to an epic by reference, shows it as a ref and unlinks it with none", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Épica grande", type: "epic" }],
+		});
+		const made = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Parte", epic: "opn-1" }],
+		});
+		expect(made.isError, made.text).toBe(false);
+		expect(items(made.data, "created")[0]).toMatchObject({ epic: "OPN-1" });
+		expect((await call(c, "get_issue", { issue: "OPN-2" })).data.epic).toBe(
+			"OPN-1",
+		);
+		const byEpic = await call(c, "search_issues", {
+			project: "OPN",
+			epic: "OPN-1",
+		});
+		expect(items(byEpic.data).map((t) => t.ref)).toEqual(["OPN-2"]);
+		const notEpic = await call(c, "update_issue", {
+			issue: "OPN-2",
+			epic: "OPN-2",
+		});
+		expect(notEpic.isError).toBe(true);
+		const un = await call(c, "update_issue", { issue: "OPN-2", epic: "none" });
+		expect(un.isError, un.text).toBe(false);
+		expect(un.data).not.toHaveProperty("epic");
+		const none = await call(c, "search_issues", {
+			project: "OPN",
+			epic: "none",
+		});
+		expect(items(none.data).map((t) => t.ref)).toContain("OPN-2");
+	});
+
+	it("searches by type and by select and person fields", async () => {
+		const { c } = await withFields();
+		await call(c, "create_issue", {
+			issues: [
+				{
+					project: "OPN",
+					title: "Bug A",
+					type: "bug",
+					fields: { severidad: "Baja", revisor: "me" },
+				},
+				{
+					project: "OPN",
+					title: "Bug B",
+					type: "bug",
+					fields: { severidad: "Crítica" },
+				},
+				{ project: "OPN", title: "Tarea" },
+			],
+		});
+		const bugs = await call(c, "search_issues", { type: "bug" });
+		expect(
+			items(bugs.data)
+				.map((t) => t.ref)
+				.sort(),
+		).toEqual(["OPN-1", "OPN-2"]);
+		const crit = await call(c, "search_issues", {
+			project: "OPN",
+			fields: { severidad: ["critica", "Baja"], revisor: "me" },
+		});
+		expect(crit.isError, crit.text).toBe(false);
+		expect(items(crit.data).map((t) => t.ref)).toEqual(["OPN-1"]);
+		const noProject = await call(c, "search_issues", {
+			fields: { severidad: "Baja" },
+		});
+		expect(noProject.isError).toBe(true);
+		const notFilterable = await call(c, "search_issues", {
+			project: "OPN",
+			fields: { puntos: "3" },
+		});
+		expect(notFilterable.isError).toBe(true);
+		expect(notFilterable.text).toContain("Severidad");
+	});
+
+	it("bulk_update resolves field names in each task's project", async () => {
+		const { c, r } = await withFields();
+		const other = await createProject(r.t.ctx, r.admin, r.ws.id, {
+			name: "Otro",
+			key: "OTR",
+		});
+		const otherSev = await createCustomField(r.t.ctx, r.admin, other.id, {
+			name: "Severidad",
+			kind: "select",
+			options: [{ name: "Crítica" }],
+		});
+		await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "Uno" },
+				{ project: "OTR", title: "Dos" },
+			],
+		});
+		const res = await call(c, "bulk_update", {
+			issues: ["OPN-1", "OTR-1"],
+			changes: { fields: { severidad: "crítica" } },
+		});
+		expect(res.isError, res.text).toBe(false);
+		expect(res.data.updated).toBe(2);
+		const a = await call(c, "get_issue", { issue: "OPN-1" });
+		const b = await call(c, "get_issue", { issue: "OTR-1" });
+		expect(a.data.fields).toEqual({ Severidad: "Crítica" });
+		expect(b.data.fields).toEqual({ Severidad: "Crítica" });
+		expect(otherSev.options).toHaveLength(1);
+		// A project without the field rejects the whole call and names the task.
+		const bad = await call(c, "bulk_update", {
+			issues: ["OPN-1", "OTR-1"],
+			changes: { fields: { puntos: 1 } },
+		});
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("OTR-1");
+	});
+
+	it("bulk_update changes the type and the epic of several tasks", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "E", type: "epic" },
+				{ project: "OPN", title: "A" },
+				{ project: "OPN", title: "B" },
+			],
+		});
+		const res = await call(c, "bulk_update", {
+			issues: ["OPN-2", "OPN-3"],
+			changes: { type: "story", epic: "OPN-1" },
+		});
+		expect(res.isError, res.text).toBe(false);
+		const one = await call(c, "get_issue", { issue: "OPN-3" });
+		expect(one.data).toMatchObject({ type: "story", epic: "OPN-1" });
+	});
+
+	it("create_issue with a template uses it as defaults, explicit values win, and reports what it dropped", async () => {
+		const { c, r } = await withFields();
+		const labels = await listLabels(r.t.ctx, r.admin, r.ws.id);
+		const bug = labels.find((l) => l.name === "bug");
+		const ui = labels.find((l) => l.name === "ui");
+		await createTemplate(r.t.ctx, r.admin, r.open.id, {
+			name: "Reporte de bug",
+			body: {
+				type: "bug",
+				title: "",
+				description: "Pasos para reproducir",
+				priority: "high",
+				labelIds: [bug?.id ?? "", ui?.id ?? ""],
+				assigneeIds: [],
+				estimate: 2,
+				fields: {},
+				subtasks: ["Reproducir", "Escribir prueba"],
+			},
+		});
+		await deleteLabel(r.t.ctx, r.admin, ui?.id ?? "");
+		const res = await call(c, "create_issue", {
+			issues: [
+				{
+					project: "OPN",
+					title: "Se cuelga",
+					template: "reporte DE bug",
+					priority: "urgent",
+				},
+			],
+		});
+		expect(res.isError, res.text).toBe(false);
+		expect(items(res.data, "created")[0]).toMatchObject({
+			type: "bug",
+			priority: "urgent",
+			labels: ["bug"],
+		});
+		expect(JSON.stringify(res.data.dropped)).toContain("label");
+		expect(JSON.stringify(res.data.dropped)).toContain(ui?.id ?? "?");
+		const one = await call(c, "get_issue", { issue: "OPN-1" });
+		expect(one.data).toMatchObject({
+			description: "Pasos para reproducir",
+			estimate: 2,
+			subtasks: "0/2",
+		});
+		const bad = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "X", template: "nada" }],
+		});
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("Reporte de bug");
+	});
+
+	it("stays compact: no type, epic, fields or dropped on a plain task", async () => {
+		const { c } = await withFields();
+		const res = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Simple" }],
+		});
+		expect(res.data).not.toHaveProperty("dropped");
+		const made = items(res.data, "created")[0] as Item;
+		for (const k of ["type", "epic", "fields"])
+			expect(made, k).not.toHaveProperty(k);
+		const one = (await call(c, "get_issue", { issue: "OPN-1", detail: "full" }))
+			.data;
+		for (const k of ["type", "epic", "fields"])
+			expect(one, k).not.toHaveProperty(k);
+	});
+
+	it("get_context and list_projects full list the fields and templates of a project", async () => {
+		const { c, r } = await withFields();
+		await createTemplate(r.t.ctx, r.admin, r.open.id, {
+			name: "Plantilla uno",
+			body: {
+				type: "task",
+				title: "",
+				description: "",
+				priority: "none",
+				labelIds: [],
+				assigneeIds: [],
+				estimate: null,
+				fields: {},
+				subtasks: [],
+			},
+		});
+		const ctx = await call(c, "get_context", { project: "OPN" });
+		expect(ctx.data.templates).toEqual(["Plantilla uno"]);
+		expect(ctx.data.fields).toEqual([
+			{ name: "Severidad", type: "select", options: ["Baja", "Crítica"] },
+			{ name: "Revisor", type: "person" },
+			{ name: "Puntos", type: "number" },
+			{ name: "Área", type: "text" },
+		]);
+		const full = await call(c, "list_projects", { detail: "full" });
+		const opn = items(full.data, "projects").find((p) => p.key === "OPN");
+		expect(opn?.templates).toEqual(["Plantilla uno"]);
+		expect(opn?.fields).toHaveLength(4);
+		const sec = await call(c, "get_context", { project: "OPN" });
+		expect(sec.isError).toBe(false);
 	});
 });

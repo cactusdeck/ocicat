@@ -11,16 +11,19 @@ import {
 	getWorkspace,
 	type HumanRefs,
 	listActivity,
+	listCustomFields,
 	listLabels,
 	listProjects,
 	listRecentComments,
 	listStatuses,
+	listTemplates,
 	myQueue,
 	releaseClaim,
 	removeRelation,
 	requireUser,
 	resolveRefs,
 	searchTasks,
+	templateDefaults,
 	undo as undoChanges,
 	updateTask,
 	updateTasks,
@@ -31,7 +34,9 @@ import {
 	type BulkUpdateInput,
 	type ClaimIssueInput,
 	type CreateIssueInput,
+	type CustomFieldDTO,
 	type DeleteIssueInput,
+	type FieldValuesInput,
 	type FilterCondition,
 	type GetContextInput,
 	type GetIssueInput,
@@ -40,6 +45,7 @@ import {
 	MCP_TOOL_INPUTS,
 	type McpToolName,
 	type MyQueueInput,
+	normalizeSearch,
 	PulsoError,
 	type ReleaseIssueInput,
 	type SearchIssuesInput,
@@ -136,19 +142,109 @@ async function idsOf(
 }
 
 /** The ids behind a task's compact form, read with the caller's rights. */
-function namesFor(
+async function namesFor(
 	c: Call,
-	tasks: { projectId: string }[],
+	tasks: {
+		projectId: string;
+		epicId?: string | null;
+		epic?: { ref: string } | null;
+	}[],
 	opts: { people?: boolean; labels?: boolean } = {},
 ): Promise<Names> {
-	return loadNames(
+	const names = await loadNames(
 		c.ctx,
 		c.actor,
 		c.ws,
 		tasks.map((t) => t.projectId),
 		c.locale,
-		opts,
+		{
+			...opts,
+			// A detail already carries its epic's reference; a summary needs a lookup.
+			epicIds: tasks.flatMap((t) => (t.epicId && !t.epic ? [t.epicId] : [])),
+		},
 	);
+	for (const t of tasks)
+		if (t.epicId && t.epic) names.epic.set(t.epicId, t.epic.ref);
+	return names;
+}
+
+/** The custom fields of a task's project, read only when the task has values to name. */
+async function defsOf(
+	c: Call,
+	task: { projectId: string; fields: Record<string, unknown> },
+): Promise<CustomFieldDTO[]> {
+	return Object.keys(task.fields).length === 0
+		? []
+		: listCustomFields(c.ctx, c.actor, task.projectId);
+}
+
+/** The project's custom fields as an agent reads them: name, type and, for a select, its options. */
+const fieldLine = (f: CustomFieldDTO) => ({
+	name: f.name,
+	type: f.kind,
+	...(f.kind === "select" ? { options: f.options.map((o) => o.name) } : {}),
+});
+
+/** The names of a project's templates. */
+async function templateNames(c: Call, projectId: string): Promise<string[]> {
+	return (await listTemplates(c.ctx, c.actor, projectId)).map((t) => t.name);
+}
+
+/** `cf:<fieldId>` conditions for select and person fields given by name (a value or a list of values). */
+async function fieldConditions(
+	c: Call,
+	projectId: string | undefined,
+	fields: NonNullable<SearchIssuesInput["fields"]>,
+): Promise<FilterCondition[]> {
+	if (!projectId)
+		throw new PulsoError(
+			"validation",
+			pick(
+				c.locale,
+				"Filtrar por campos necesita el proyecto: indica project.",
+				"Filtering by fields needs its project: pass project.",
+			),
+			{ field: "fields", valid: [] },
+		);
+	const defs = await listCustomFields(c.ctx, c.actor, projectId);
+	const conditions: FilterCondition[] = [];
+	for (const [name, given] of Object.entries(fields)) {
+		const wantedName = normalizeSearch(name);
+		const known = defs.find(
+			(d) => d.id === name || normalizeSearch(d.name) === wantedName,
+		);
+		if (known && known.kind !== "select" && known.kind !== "person")
+			throw new PulsoError(
+				"validation",
+				pick(
+					c.locale,
+					`El campo «${known.name}» no se puede filtrar: solo los de selección y persona`,
+					`Field "${known.name}" cannot be filtered: only select and person fields`,
+				),
+				{
+					field: `fields.${known.name}`,
+					valid: defs
+						.filter((d) => d.kind === "select" || d.kind === "person")
+						.map((d) => d.name),
+				},
+			);
+		const values: string[] = [];
+		let fieldId = known?.id;
+		for (const value of Array.isArray(given) ? given : [given]) {
+			// An unknown field or value fails here, listing the valid ones.
+			const r = await resolve(c, {
+				project: projectId,
+				fields: { [name]: value },
+			});
+			const [id, resolved] = Object.entries(r.fields ?? {})[0] ?? [];
+			fieldId = id ?? fieldId;
+			if (typeof resolved === "string" && !values.includes(resolved))
+				values.push(resolved);
+		}
+		if (fieldId && values.length > 0)
+			conditions.push({ field: `cf:${fieldId}`, op: "is", values });
+	}
+	return conditions;
 }
 
 async function searchIssues(input: SearchIssuesInput, c: Call) {
@@ -174,6 +270,7 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 	}
 	if (input.assignee !== undefined) refs.people = [input.assignee];
 	if (input.labels?.length) refs.labels = input.labels;
+	if (input.epic !== undefined) refs.epic = input.epic;
 	const r = await resolve(c, refs, { fields: { people: "assignee" } });
 	if (input.status !== undefined)
 		conditions.push(
@@ -186,6 +283,16 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 	if (r.labels) conditions.push({ field: "label", op: "is", values: r.labels });
 	if (input.priority)
 		conditions.push({ field: "priority", op: "is", values: [input.priority] });
+	if (input.type)
+		conditions.push({ field: "type", op: "is", values: [input.type] });
+	if (input.epic !== undefined)
+		conditions.push({
+			field: "epic",
+			op: "is",
+			values: [r.epicId ?? "none"],
+		});
+	if (input.fields && Object.keys(input.fields).length > 0)
+		conditions.push(...(await fieldConditions(c, r.project?.id, input.fields)));
 	const page = await searchTasks(c.ctx, c.actor, {
 		workspaceId: c.ws,
 		...(r.project ? { projectId: r.project.id } : {}),
@@ -222,7 +329,7 @@ async function getIssue(input: GetIssueInput, c: Call) {
 	const task = await getTaskById(c.ctx, c.actor, r.task?.id ?? "");
 	const full = input.detail === "full";
 	const names = await namesFor(c, [task]);
-	const out = compactDetail(task, names, c.locale, full);
+	const out = compactDetail(task, names, c.locale, full, await defsOf(c, task));
 	if (full) {
 		// The last 10 comments, oldest first, and the last 5 changes (ids to undo them).
 		const comments = await listRecentComments(c.ctx, c.actor, task.id, 10);
@@ -252,8 +359,26 @@ async function getIssue(input: GetIssueInput, c: Call) {
 	return respond(out, c.locale);
 }
 
+/** The template of a project by name (case and accents ignored); an unknown one lists the valid names. */
+async function findTemplate(c: Call, projectId: string, name: string) {
+	const all = await listTemplates(c.ctx, c.actor, projectId);
+	const wanted = normalizeSearch(name);
+	const hit = all.find((t) => normalizeSearch(t.name) === wanted);
+	if (hit) return hit;
+	throw new PulsoError(
+		"validation",
+		pick(
+			c.locale,
+			`No encontramos la plantilla «${name}» en este proyecto`,
+			`No template "${name}" in this project`,
+		),
+		{ field: "template", valid: all.map((t) => t.name) },
+	);
+}
+
 async function createIssue(input: CreateIssueInput, c: Call) {
 	const inputs = [];
+	const dropped: { item: number; kind: string; id: string }[] = [];
 	for (const [i, it] of input.issues.entries())
 		inputs.push(
 			await atItem(i, async () => {
@@ -264,6 +389,8 @@ async function createIssue(input: CreateIssueInput, c: Call) {
 						...(it.status ? { status: it.status } : {}),
 						...(it.assignees?.length ? { people: it.assignees } : {}),
 						...(it.labels?.length ? { labels: it.labels } : {}),
+						...(it.epic !== undefined ? { epic: it.epic } : {}),
+						...(it.fields ? { fields: it.fields } : {}),
 					},
 					{ fields: { people: "assignees" } },
 				);
@@ -276,8 +403,17 @@ async function createIssue(input: CreateIssueInput, c: Call) {
 							)
 						).task
 					: undefined;
+				const projectId = r.project?.id ?? "";
+				// The template gives default values; whatever the call passes wins.
+				const tpl = it.template
+					? await findTemplate(c, projectId, it.template)
+					: undefined;
+				const defaults = tpl ? templateDefaults(tpl) : {};
+				for (const d of tpl?.dropped ?? []) dropped.push({ item: i + 1, ...d });
+				const fields = { ...defaults.fields, ...r.fields };
 				return {
-					projectId: r.project?.id ?? "",
+					...defaults,
+					projectId,
 					title: it.title,
 					...(it.description !== undefined
 						? { description: it.description }
@@ -290,6 +426,9 @@ async function createIssue(input: CreateIssueInput, c: Call) {
 					...(it.startDate ? { startDate: it.startDate } : {}),
 					...(it.dueDate ? { dueDate: it.dueDate } : {}),
 					...(parent ? { parentId: parent.id } : {}),
+					...(it.type ? { type: it.type } : {}),
+					...(r.epicId !== undefined ? { epicId: r.epicId } : {}),
+					...(Object.keys(fields).length > 0 ? { fields } : {}),
 				};
 			}),
 		);
@@ -298,7 +437,10 @@ async function createIssue(input: CreateIssueInput, c: Call) {
 	});
 	const names = await namesFor(c, made);
 	return respond(
-		{ created: made.map((t) => compactTask(t, names, false)) },
+		{
+			created: made.map((t) => compactTask(t, names, false)),
+			...(dropped.length > 0 ? { dropped } : {}),
+		},
 		c.locale,
 		{ list: "created" },
 	);
@@ -309,6 +451,7 @@ async function patchOf(
 	input: BulkUpdateInput["changes"] & { title?: string; description?: string },
 	c: Call,
 	statusId: string | undefined,
+	extra: { epicId?: string | null; fields?: FieldValuesInput } = {},
 ): Promise<UpdateTaskInput> {
 	const add = await idsOf(c, "people", input.addAssignees, "addAssignees");
 	const remove = await idsOf(
@@ -337,6 +480,9 @@ async function patchOf(
 			: {}),
 		...(statusId ? { statusId } : {}),
 		...(input.priority ? { priority: input.priority } : {}),
+		...(input.type ? { type: input.type } : {}),
+		...(extra.epicId !== undefined ? { epicId: extra.epicId } : {}),
+		...(extra.fields ? { fields: extra.fields } : {}),
 		...(input.estimate !== undefined ? { estimate: input.estimate } : {}),
 		...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
 		...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
@@ -351,10 +497,18 @@ async function patchOf(
 async function updateIssue(input: UpdateIssueInput, c: Call) {
 	const r = await resolve(
 		c,
-		{ task: input.issue, ...(input.status ? { status: input.status } : {}) },
+		{
+			task: input.issue,
+			...(input.status ? { status: input.status } : {}),
+			...(input.epic !== undefined ? { epic: input.epic } : {}),
+			...(input.fields ? { fields: input.fields } : {}),
+		},
 		{ fields: { task: "issue" } },
 	);
-	const patch = await patchOf(input, c, r.statusId);
+	const patch = await patchOf(input, c, r.statusId, {
+		...(r.epicId !== undefined ? { epicId: r.epicId } : {}),
+		...(r.fields ? { fields: r.fields } : {}),
+	});
 	const task = await updateTask(c.ctx, c.actor, r.task?.id ?? "", patch);
 	const names = await namesFor(c, [task]);
 	const { description: _omitted, ...out } = compactDetail(
@@ -362,8 +516,35 @@ async function updateIssue(input: UpdateIssueInput, c: Call) {
 		names,
 		c.locale,
 		false,
+		await defsOf(c, task),
 	);
 	return respond(out, c.locale);
+}
+
+/** Field names resolve in each task's own project: its ids, its options. A failure names the first task of that project. */
+async function fieldsPerProject(
+	c: Call,
+	issues: string[],
+	fields: Record<string, unknown>,
+): Promise<Record<string, FieldValuesInput>> {
+	const out: Record<string, FieldValuesInput> = {};
+	const done = new Set<string>();
+	for (const ref of issues) {
+		const task = (
+			await resolve(c, { task: ref }, { fields: { task: "issues" } })
+		).task;
+		if (!task || done.has(task.projectId)) continue;
+		done.add(task.projectId);
+		try {
+			const r = await resolve(c, { task: ref, fields });
+			if (r.fields) out[task.projectId] = r.fields;
+		} catch (e) {
+			if (e instanceof PulsoError)
+				throw new PulsoError(e.code, e.message, { ...e.details, task: ref });
+			throw e;
+		}
+	}
+	return out;
 }
 
 async function bulkUpdate(input: BulkUpdateInput, c: Call) {
@@ -379,10 +560,24 @@ async function bulkUpdate(input: BulkUpdateInput, c: Call) {
 			)
 		).statusId;
 	}
-	const patch = await patchOf(input.changes, c, statusId);
+	// An epic is one task; its project is checked by core against each task.
+	const epicId =
+		input.changes.epic !== undefined
+			? (await resolve(c, { epic: input.changes.epic })).epicId
+			: undefined;
+	const fieldsByProject = input.changes.fields
+		? await fieldsPerProject(c, input.issues, input.changes.fields)
+		: undefined;
+	// The patch must say it changes fields; core swaps in each project's own ids.
+	const sample = fieldsByProject && Object.values(fieldsByProject)[0];
+	const patch = await patchOf(input.changes, c, statusId, {
+		...(epicId !== undefined ? { epicId } : {}),
+		...(sample ? { fields: sample } : {}),
+	});
 	const changed = await updateTasks(c.ctx, c.actor, input.issues, patch, {
 		workspace: c.ws,
 		fields: { assignees: "addAssignees" },
+		...(fieldsByProject ? { fieldsByProject } : {}),
 	});
 	return respond(
 		{ updated: changed.length, refs: changed.map((t) => t.ref) },
@@ -460,10 +655,15 @@ async function listProjectsTool(input: ListProjectsInput, c: Call) {
 	for (const p of page) {
 		const row: Record<string, unknown> = { key: p.key, name: p.name };
 		if (p.archivedAt !== null) row.archived = true;
-		if (full)
+		if (full) {
 			row.statuses = (await listStatuses(c.ctx, c.actor, p.id)).map(
 				(s) => `${s.name} (${s.category})`,
 			);
+			const fields = await listCustomFields(c.ctx, c.actor, p.id);
+			if (fields.length > 0) row.fields = fields.map(fieldLine);
+			const templates = await templateNames(c, p.id);
+			if (templates.length > 0) row.templates = templates;
+		}
 		projects.push(row);
 	}
 	const out: Record<string, unknown> = { total: all.length, projects };
@@ -523,6 +723,10 @@ async function getContextTool(input: GetContextInput, c: Call) {
 		const out = await getContext(c.ctx, c.actor, input.project, {
 			workspace: c.ws,
 		});
+		const [fields, templates] = await Promise.all([
+			listCustomFields(c.ctx, c.actor, out.project.id),
+			templateNames(c, out.project.id),
+		]);
 		return respond(
 			{
 				project: { key: out.project.key, name: out.project.name },
@@ -532,6 +736,8 @@ async function getContextTool(input: GetContextInput, c: Call) {
 					category: s.category,
 				})),
 				labels: out.labels.map((l) => l.name),
+				...(fields.length > 0 ? { fields: fields.map(fieldLine) } : {}),
+				...(templates.length > 0 ? { templates } : {}),
 				...(session ? { session } : {}),
 			},
 			c.locale,
@@ -583,7 +789,7 @@ interface Spec<N extends McpToolName> {
 const SPECS: { [N in McpToolName]: Spec<N> } = {
 	search_issues: {
 		description:
-			'Find tasks by text, status, assignee, labels, priority or due date, e.g. {"query":"login","assignee":"me","status":"started"}. Compact items; use cursor for more.',
+			'Find tasks by text, status, assignee, labels, priority, type, epic, select/person fields or due date, e.g. {"query":"login","assignee":"me","type":"bug"}. Compact items; use cursor for more.',
 		write: false,
 		run: searchIssues,
 	},
@@ -595,19 +801,19 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	create_issue: {
 		description:
-			'Create 1 to 20 tasks in one call, e.g. {"issues":[{"project":"PUL","title":"Fix login","assignees":["me"],"labels":["bug"]}]}. All or nothing.',
+			'Create 1 to 20 tasks in one call, e.g. {"issues":[{"project":"PUL","title":"Fix login","type":"bug","epic":"PUL-5","fields":{"Severity":"High"},"template":"Bug report"}]}. All or nothing.',
 		write: true,
 		run: createIssue,
 	},
 	update_issue: {
 		description:
-			'Change one task, e.g. {"issue":"PUL-12","status":"In review","addAssignees":["ada@acme.com"],"dueDate":"2026-03-31"}.',
+			'Change one task, e.g. {"issue":"PUL-12","status":"In review","type":"bug","epic":"none","fields":{"Severity":"High"},"dueDate":"2026-03-31"}.',
 		write: true,
 		run: updateIssue,
 	},
 	bulk_update: {
 		description:
-			'Apply the same changes to up to 100 tasks, e.g. {"issues":["PUL-1","PUL-2"],"changes":{"status":"Done"}}. All or nothing; a status name is looked up in the first task\'s project.',
+			'Apply the same changes to up to 100 tasks, e.g. {"issues":["PUL-1","PUL-2"],"changes":{"status":"Done"}}. All or nothing; a status name is looked up in the first task\'s project, field names in each task\'s.',
 		write: true,
 		run: bulkUpdate,
 	},
@@ -648,7 +854,7 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	get_context: {
 		description:
-			'Statuses, labels and the project\'s agent instructions, e.g. {"project":"PUL"}; without project, an overview of your workspace and your session id.',
+			'Statuses, labels, custom fields, templates and the project\'s agent instructions, e.g. {"project":"PUL"}; without project, an overview of your workspace and your session id.',
 		write: false,
 		run: getContextTool,
 	},

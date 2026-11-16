@@ -1,6 +1,7 @@
 import {
 	type Actor,
 	type Ctx,
+	getTaskById,
 	listLabels,
 	listProjectPeople,
 	listStatuses,
@@ -18,7 +19,12 @@ export async function loadNames(
 	workspaceId: string,
 	projectIds: string[],
 	locale: McpLocale,
-	opts: { people?: boolean; labels?: boolean } = {},
+	opts: {
+		people?: boolean;
+		labels?: boolean;
+		/** Ids of epics to name by reference (`KEY-N`). */
+		epicIds?: string[];
+	} = {},
 ): Promise<Names> {
 	const names = NO_NAMES(locale);
 	for (const projectId of new Set(projectIds)) {
@@ -31,5 +37,12 @@ export async function loadNames(
 	if (opts.labels !== false)
 		for (const l of await listLabels(ctx, actor, workspaceId))
 			names.label.set(l.id, l.name);
+	for (const id of new Set(opts.epicIds ?? [])) {
+		try {
+			names.epic.set(id, (await getTaskById(ctx, actor, id)).ref);
+		} catch {
+			// An epic the caller cannot read has no name: the line is left out.
+		}
+	}
 	return names;
 }

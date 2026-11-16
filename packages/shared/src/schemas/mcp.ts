@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TASK_TYPES } from "../filterFields";
 import { PRIORITIES } from "../priorities";
 import { MCP_LIST_MAX } from "../tokenFormat";
 import { RELATION_TYPES } from "./task";
@@ -47,6 +48,33 @@ export const LabelRef = z
 	.min(1)
 	.max(60)
 	.describe('A label name, for example "bug".');
+export const TypeInput = z
+	.enum(TASK_TYPES)
+	.describe('Task type: "task", "story", "bug" or "epic".');
+export const EpicRef = z
+	.string()
+	.trim()
+	.min(1)
+	.max(64)
+	.describe(
+		'An epic reference such as "PUL-5" (a task of type epic in the same project); "none" removes the epic.',
+	);
+export const FieldsInput = z
+	.record(
+		z.string().min(1).max(60),
+		z.union([z.string().max(500), z.number(), z.null()]),
+	)
+	.describe(
+		'Custom field values by field name, e.g. {"Severity":"High","Points":3}. Text, number, "2026-03-31", an option name or a person ("me", name, e-mail); null clears. At most 20.',
+	);
+const FieldsFilter = z
+	.record(
+		z.string().min(1).max(60),
+		z.union([z.string().max(200), z.array(z.string().max(200)).max(20)]),
+	)
+	.describe(
+		'Only tasks whose select or person fields match, e.g. {"Severity":["High","Critical"]}. Needs project.',
+	);
 export type TaskRefInput = z.infer<typeof TaskRefInput>;
 export type PersonRef = z.infer<typeof PersonRef>;
 export type ProjectRef = z.infer<typeof ProjectRef>;
@@ -101,6 +129,11 @@ export const SearchIssuesInput = z.strictObject({
 			'Only tasks with at least one of these labels, for example ["bug"].',
 		),
 	priority: Priority.optional(),
+	type: TypeInput.optional(),
+	epic: EpicRef.optional().describe(
+		'Only tasks of this epic, e.g. "PUL-5"; "none" for tasks without an epic.',
+	),
+	fields: FieldsFilter.optional(),
 	dueBefore: Day.optional().describe(
 		'Only tasks due on or before this day, for example "2026-03-31".',
 	),
@@ -152,6 +185,18 @@ const NewIssue = z.strictObject({
 	startDate: Day.optional(),
 	dueDate: Day.optional(),
 	parent: TaskRefInput.optional().describe('Parent task, for example "PUL-3".'),
+	type: TypeInput.optional(),
+	epic: EpicRef.optional(),
+	fields: FieldsInput.optional(),
+	template: z
+		.string()
+		.trim()
+		.min(1)
+		.max(50)
+		.optional()
+		.describe(
+			'A template name of the project, e.g. "Bug report"; it gives default values and subtasks, and what you pass wins.',
+		),
 });
 
 export const CreateIssueInput = z.strictObject({
@@ -203,6 +248,9 @@ const BulkChanges = z.strictObject({
 	parent: TaskRefInput.nullable()
 		.optional()
 		.describe('Parent task, for example "PUL-3"; null removes the parent.'),
+	type: TypeInput.optional(),
+	epic: EpicRef.optional(),
+	fields: FieldsInput.optional(),
 });
 
 export const UpdateIssueInput = z.strictObject({

@@ -41,7 +41,7 @@ const SWEEP_EVERY_MS = 30_000;
 const CLIENT_NAME_MAX = 60;
 
 const INSTRUCTIONS =
-	'Pulso is a project board. Refer to things the way people do: tasks as "PUL-12", projects by key or name, people by name, e-mail or "me", statuses and labels by name. Responses are compact; pass detail "full" for more. An error says which field failed and lists the valid values. Call get_context first to learn a project\'s statuses, labels and instructions.';
+	'Pulso is a project board. Refer to things the way people do: tasks as "PUL-12", projects by key or name, people by name, e-mail or "me", statuses and labels by name. Responses are compact; pass detail "full" for more. An error says which field failed and lists the valid values. Call get_context first to learn a project\'s statuses, labels, custom fields, templates and instructions. Set type, epic and fields by name.';
 
 export type Mcp = {
 	/** Serves `POST`, `GET` and `DELETE` on `/mcp`. */

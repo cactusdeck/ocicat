@@ -1,6 +1,7 @@
 import {
 	type CreateTaskInput,
 	CreateTaskInput as CreateTaskInputSchema,
+	type FieldValuesInput,
 	MAX_ASSIGNEES,
 	MAX_LABELS,
 	MCP_BULK_MAX,
@@ -903,7 +904,11 @@ export async function updateTasks(
 	actor: Actor,
 	refs: string[],
 	patch: UpdateTaskInput,
-	opts: TaskToolFields & { workspace?: string } = {},
+	opts: TaskToolFields & {
+		workspace?: string;
+		/** Field values by project id (field ids differ per project); used for tasks of that project. */
+		fieldsByProject?: Record<string, FieldValuesInput>;
+	} = {},
 ): Promise<TaskSummaryDTO[]> {
 	if (refs.length < 1 || refs.length > MCP_BULK_MAX)
 		throw wrongCount(MCP_BULK_MAX);
@@ -922,7 +927,9 @@ export async function updateTasks(
 						actor,
 						tx,
 						row.id,
-						data,
+						opts.fieldsByProject?.[row.projectId]
+							? { ...data, fields: opts.fieldsByProject[row.projectId] }
+							: data,
 						opts.fields?.assignees,
 					),
 				);

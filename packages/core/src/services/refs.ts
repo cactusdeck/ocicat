@@ -1,8 +1,18 @@
-import { normalizeSearch, PulsoError } from "@cactusdeck/pulso-shared";
-import { and, eq } from "drizzle-orm";
+import {
+	CalendarDate,
+	FIELD_NUMBER_ABS_MAX,
+	FIELD_TEXT_MAX,
+	type FieldValue,
+	type FieldValuesInput,
+	MAX_FIELD_VALUES_PER_CALL,
+	normalizeSearch,
+	PulsoError,
+} from "@cactusdeck/pulso-shared";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { labels, memberships, projectKeys, users } from "../db/schema";
+import { labels, memberships, projectKeys, tasks, users } from "../db/schema";
 import { assertCan, can } from "../policy";
+import { loadFieldDTOs } from "./customFields";
 import {
 	loadProjectFor,
 	loadStatusDTOs,
@@ -32,6 +42,13 @@ export interface HumanRefs {
 	people?: string[];
 	/** Label name or id. */
 	labels?: string[];
+	/** `KEY-N` of an epic (or its id); `none` clears the epic. */
+	epic?: string;
+	/**
+	 * Custom field values by field name (needs a project or task): text,
+	 * number, `YYYY-MM-DD`, an option name or a person as in `people`; null clears.
+	 */
+	fields?: Record<string, unknown>;
 }
 
 export interface Resolved {
@@ -42,6 +59,10 @@ export interface Resolved {
 	statusId?: string;
 	people?: string[];
 	labels?: string[];
+	/** The epic's task id; null for `none`. */
+	epicId?: string | null;
+	/** Field id -> value, ready for `fields` of a task input. */
+	fields?: FieldValuesInput;
 }
 
 type RefField = keyof HumanRefs;
@@ -308,6 +329,179 @@ export async function resolveRefs(
 			if (!ids.includes(hit.id)) ids.push(hit.id);
 		}
 		out.labels = ids;
+	}
+	if (refs.epic !== undefined)
+		out.epicId = await resolveEpicRef(
+			ctx,
+			actor,
+			ws.id,
+			out.project,
+			refs.epic,
+			f("epic"),
+		);
+
+	if (refs.fields !== undefined) {
+		if (!out.project)
+			throw new PulsoError(
+				"validation",
+				"Para resolver campos indica el proyecto o la tarea",
+				{ field: f("fields"), valid: [] },
+			);
+		out.fields = await resolveFieldValues(
+			ctx,
+			actor,
+			ws.id,
+			out.project,
+			refs.fields,
+			f("fields"),
+		);
+	}
+	return out;
+}
+
+/** The epic a reference means (`none` is null); it must be a live epic of the project when one is given. */
+async function resolveEpicRef(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	project: ProjectRow | undefined,
+	ref: string,
+	field: string,
+): Promise<string | null> {
+	if (normalizeSearch(ref) === "none") return null;
+	const reject = async (message: string) => {
+		const epics = project
+			? await ctx.db
+					.select({ id: tasks.id, title: tasks.title, number: tasks.number })
+					.from(tasks)
+					.where(
+						and(
+							eq(tasks.projectId, project.id),
+							eq(tasks.type, "epic"),
+							isNull(tasks.deletedAt),
+						),
+					)
+					.orderBy(asc(tasks.number))
+					.limit(REF_VALID_MAX)
+			: [];
+		return new PulsoError("validation", message, {
+			field,
+			valid: epics.map((e) => ({
+				id: e.id,
+				name: `${project?.key}-${e.number}`,
+				hint: e.title,
+			})),
+		});
+	};
+	let epic: TaskRow;
+	try {
+		const row = await resolveTask(ctx.db, workspaceId, ref);
+		epic = (await loadTaskFor(ctx, actor, row.id, "project.read", ctx.db)).task;
+	} catch (e) {
+		if (e instanceof PulsoError && e.code === "not_found")
+			throw await reject(`No encontramos la épica «${ref.trim()}»`);
+		throw e;
+	}
+	if (epic.type !== "epic")
+		throw await reject(`«${ref.trim()}» no es una épica`);
+	if (project && epic.projectId !== project.id)
+		throw await reject(
+			`La épica «${ref.trim()}» no es del proyecto ${project.key}`,
+		);
+	return epic.id;
+}
+
+const invalidValue = (field: string, message: string) =>
+	new PulsoError("validation", message, { field });
+
+/** Field names and option or person names into the ids a task input carries. */
+async function resolveFieldValues(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	project: ProjectRow,
+	input: Record<string, unknown>,
+	field: string,
+): Promise<FieldValuesInput> {
+	const entries = Object.entries(input);
+	if (entries.length > MAX_FIELD_VALUES_PER_CALL)
+		throw invalidValue(
+			field,
+			`Como máximo ${MAX_FIELD_VALUES_PER_CALL} campos por llamada`,
+		);
+	const defs = await loadFieldDTOs(ctx.db, project.id);
+	const defCandidates = defs.map((d) => ({
+		id: d.id,
+		name: d.name,
+		hint: d.kind,
+	}));
+	let people: Candidate[] | undefined;
+	const out: FieldValuesInput = {};
+	for (const [name, raw] of entries) {
+		const hit = pick(
+			`${field}.${name}`,
+			`el campo personalizado en el proyecto ${project.key}`,
+			name,
+			defCandidates,
+		);
+		const def = defs.find((d) => d.id === hit.id);
+		if (!def) throw new Error("unreachable");
+		const key = `${field}.${def.name}`;
+		let value: FieldValue = null;
+		if (raw !== null) {
+			switch (def.kind) {
+				case "text":
+					if (typeof raw !== "string" || raw.trim().length > FIELD_TEXT_MAX)
+						throw invalidValue(
+							key,
+							`Este campo es de texto (hasta ${FIELD_TEXT_MAX} caracteres)`,
+						);
+					value = raw;
+					break;
+				case "number":
+					if (
+						typeof raw !== "number" ||
+						!Number.isFinite(raw) ||
+						Math.abs(raw) > FIELD_NUMBER_ABS_MAX
+					)
+						throw invalidValue(
+							key,
+							"Este campo es un número finito (hasta 1e12 en valor absoluto)",
+						);
+					value = raw;
+					break;
+				case "date":
+					if (typeof raw !== "string" || !CalendarDate.safeParse(raw).success)
+						throw invalidValue(key, "Este campo es una fecha real AAAA-MM-DD");
+					value = raw;
+					break;
+				case "select":
+					if (typeof raw !== "string")
+						throw invalidValue(key, "Este campo es una opción (su nombre)");
+					value = pick(
+						key,
+						`la opción del campo ${def.name}`,
+						raw,
+						def.options.map((o) => ({ id: o.id, name: o.name, hint: o.color })),
+					).id;
+					break;
+				default: {
+					if (typeof raw !== "string")
+						throw invalidValue(
+							key,
+							"Este campo es una persona (nombre o e-mail)",
+						);
+					people ??= await personCandidates(ctx, actor, workspaceId);
+					const wanted = normalizeSearch(raw);
+					const ref =
+						(wanted === "me" || wanted === "yo") && actor.kind === "user"
+							? actor.userId
+							: raw;
+					value = pick(key, "a la persona", ref, people).id;
+				}
+			}
+		}
+		out[def.id] = value;
 	}
 	return out;
 }

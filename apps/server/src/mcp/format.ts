@@ -1,4 +1,6 @@
 import {
+	type CustomFieldDTO,
+	type FieldValue,
 	MCP_TEXT_MAX,
 	PulsoError,
 	type TaskDetailDTO,
@@ -184,6 +186,8 @@ export interface Names {
 	status: Map<string, { name: string; category: string }>;
 	person: Map<string, string>;
 	label: Map<string, string>;
+	/** Epic id -> `KEY-N`. */
+	epic: Map<string, string>;
 	/** Shown for an id that has no name (a person who left, a deleted label): never the raw id. */
 	unknown: string;
 }
@@ -193,6 +197,7 @@ export const NO_NAMES = (locale: McpLocale): Names => ({
 	status: new Map(),
 	person: new Map(),
 	label: new Map(),
+	epic: new Map(),
 	unknown: pick(locale, "(desconocido)", "(unknown)"),
 });
 
@@ -209,7 +214,10 @@ export function compactTask(
 		title: t.title,
 		status: names.status.get(t.statusId)?.name ?? names.unknown,
 	};
+	if (t.type !== "task") out.type = t.type;
 	if (t.priority !== "none") out.priority = t.priority;
+	const epic = t.epicId ? names.epic.get(t.epicId) : undefined;
+	if (epic) out.epic = epic;
 	const assignees = t.assigneeIds.map(
 		(id) => names.person.get(id) ?? names.unknown,
 	);
@@ -253,12 +261,33 @@ function relationLine(r: TaskDetailDTO["relations"][number]): string {
 	return `${verb} ${r.task.ref}`;
 }
 
+/** Field values as `{ field name: readable value }`: option and person names, not ids. Undefined when there are none. */
+export function namedFields(
+	values: Record<string, FieldValue>,
+	defs: CustomFieldDTO[],
+	names: Names,
+): Record<string, string | number> | undefined {
+	const out: Record<string, string | number> = {};
+	for (const def of defs) {
+		const v = values[def.id];
+		if (v === undefined || v === null) continue;
+		if (def.kind === "select")
+			out[def.name] =
+				def.options.find((o) => o.id === v)?.name ?? names.unknown;
+		else if (def.kind === "person")
+			out[def.name] = names.person.get(String(v)) ?? names.unknown;
+		else out[def.name] = v;
+	}
+	return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** A task as `get_issue` shows it (description clipped unless `full`). */
 export function compactDetail(
 	t: TaskDetailDTO,
 	names: Names,
 	locale: McpLocale,
 	full: boolean,
+	defs: CustomFieldDTO[] = [],
 ): Record<string, unknown> {
 	const out = compactTask(t, names, full);
 	if (t.description !== "")
@@ -273,6 +302,10 @@ export function compactDetail(
 			out.subtasks = `${t.subtasks.done}/${t.subtasks.total}`;
 	}
 	if (t.parent) out.parent = t.parent.ref;
+	if (t.epic) out.epic = t.epic.ref;
+	if (t.epicTaskCount) out.epicTasks = t.epicTaskCount;
+	const fieldLines = namedFields(t.fields, defs, names);
+	if (fieldLines) out.fields = fieldLines;
 	if (t.relations.length > 0) out.relations = t.relations.map(relationLine);
 	if (t.hiddenRelationCount > 0) out.hiddenRelations = t.hiddenRelationCount;
 	if (t.attachments.length > 0) out.attachments = t.attachments.length;
