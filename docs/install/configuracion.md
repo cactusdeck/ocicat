@@ -1,0 +1,98 @@
+# Configuración
+
+Pulso se configura **solo con variables de entorno**. Con la instalación de Caddy (`deploy/docker-compose.yml`) se ponen en el archivo `.env` de la carpeta `deploy/`; en una plataforma, en el panel de variables. Tras cambiar una, aplica el cambio:
+
+```sh
+docker compose up -d
+```
+
+Si una variable está mal escrita, Pulso no arranca y dice en una línea cuál y cómo corregirla (míralo con `docker compose logs pulso`). Las variables que no uses, déjalas comentadas o ausentes.
+
+## Lo que ya viene puesto
+
+Con `docker-compose.yml` no tienes que tocar estas; se explican para que sepas qué hacen.
+
+| Variable           | Qué hace                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PULSO_DOMAIN`     | El dominio, sin `https://` ni barra. Lo lee Caddy y el compose lo convierte en `PULSO_PUBLIC_URL`. Solo en la instalación con Caddy.                                                                                                                                                                                                                                    |
+| `ACME_EMAIL`       | Correo para los avisos del certificado. Puede ir vacío. Solo con Caddy.                                                                                                                                                                                                                                                                                                 |
+| `PULSO_IMAGE`      | Imagen de Pulso. Por defecto `ghcr.io/cactusdeck/pulso:latest`. Úsala para fijar una versión o para una imagen construida en local (`pulso:local`).                                                                                                                                                                                                                     |
+| `PULSO_PUBLIC_URL` | La dirección https con la que la gente abre Pulso, sin ruta ni barra final (`https://tablero.miempresa.com`). Con Caddy la pone el compose; en una plataforma la defines tú. Se usa para los enlaces de los correos, el MCP, el inicio de sesión con Google o GitHub y para comprobar de dónde vienen las conexiones en vivo. `http://` solo se admite con `localhost`. |
+| `PORT`             | Puerto en el que escucha Pulso dentro del contenedor. Por defecto `3000`. Si lo cambias, el proxy (Caddy o tu plataforma) tiene que apuntar al nuevo.                                                                                                                                                                                                                   |
+| `PULSO_DATA_DIR`   | Carpeta de los datos. La imagen la fija en `/data`. No la cambies.                                                                                                                                                                                                                                                                                                      |
+| `PULSO_WEB_DIR`    | Carpeta de la interfaz web. La imagen la fija en `/app/web`. No la cambies.                                                                                                                                                                                                                                                                                             |
+| `PULSO_IN_DOCKER`  | La pone la imagen; **no la cambies**. Hace que los mensajes de error den pistas de Docker.                                                                                                                                                                                                                                                                              |
+
+## Correo
+
+Sirve para las invitaciones y para recuperar la contraseña. Sin correo, Pulso funciona, pero esas dos cosas no.
+
+| Variable          | Qué hace                                                                                                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PULSO_SMTP_URL`  | Servidor de correo, como dirección: `smtps://usuario:clave@smtp.miempresa.com:465`. Si la clave tiene caracteres especiales (`@`, `/`, `:`), escríbelos codificados (por ejemplo `@` es `%40`). |
+| `PULSO_MAIL_FROM` | Remitente: `Pulso <no-reply@miempresa.com>`. **Obligatoria si pones `PULSO_SMTP_URL`.**                                                                                                         |
+
+## Entrar con Google o GitHub
+
+Es opcional. Para cada servicio hacen falta **las dos variables**; si falta una, ese botón no aparece.
+
+| Variable                     | Qué hace                      |
+| ---------------------------- | ----------------------------- |
+| `PULSO_GOOGLE_CLIENT_ID`     | ID de cliente de Google.      |
+| `PULSO_GOOGLE_CLIENT_SECRET` | Secreto de cliente de Google. |
+| `PULSO_GITHUB_CLIENT_ID`     | ID de cliente de GitHub.      |
+| `PULSO_GITHUB_CLIENT_SECRET` | Secreto de cliente de GitHub. |
+
+Al crear la aplicación en Google (consola de Google Cloud, «Credenciales», cliente OAuth de tipo «Aplicación web») o en GitHub («Settings», «Developer settings», «OAuth Apps»), te piden la **URL de vuelta** (también llamada «redirect URI» o «callback»). Tiene que ser exactamente:
+
+- Google: `<PULSO_PUBLIC_URL>/api/v1/auth/oauth/google/callback`
+- GitHub: `<PULSO_PUBLIC_URL>/api/v1/auth/oauth/github/callback`
+
+Por ejemplo, `https://tablero.miempresa.com/api/v1/auth/oauth/google/callback`. Si no coincide al carácter, el servicio rechaza el inicio de sesión.
+
+## Almacenamiento S3
+
+Por defecto los adjuntos se guardan en el disco, dentro de `/data/files`. Si prefieres un servicio compatible con S3 (AWS S3, Cloudflare R2, Backblaze B2, DigitalOcean Spaces, Wasabi, MinIO…), define estas variables. **Las cuatro primeras son obligatorias en cuanto pones cualquiera de las `PULSO_S3_*`.**
+
+| Variable                     | Qué hace                                                                                                                                                                                                                                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PULSO_S3_ENDPOINT`          | El servidor del servicio, solo `https://servidor`, sin ruta (`https://s3.eu-west-1.amazonaws.com`).                                                                                                                                                                        |
+| `PULSO_S3_BUCKET`            | El nombre del bucket. Tiene que existir ya.                                                                                                                                                                                                                                |
+| `PULSO_S3_ACCESS_KEY_ID`     | ID de la clave de acceso.                                                                                                                                                                                                                                                  |
+| `PULSO_S3_SECRET_ACCESS_KEY` | Secreto de la clave de acceso. Guárdalo solo en `.env` o en el panel de tu plataforma.                                                                                                                                                                                     |
+| `PULSO_S3_REGION`            | Región. Por defecto `auto`, que sirve para R2 y la mayoría. **En AWS tienes que ponerla** (`eu-west-1`…).                                                                                                                                                                  |
+| `PULSO_S3_PREFIX`            | Carpeta dentro del bucket. Por defecto `pulso/`. Sin `.` ni `..`.                                                                                                                                                                                                          |
+| `PULSO_S3_PATH_STYLE`        | `1`: el bucket va en la ruta (`https://servidor/bucket/…`). `0`: va en el nombre del servidor (`https://bucket.servidor/…`). Por defecto es `0` solo en `amazonaws.com` y `1` en los demás. **Un bucket de AWS con puntos en el nombre necesita `PULSO_S3_PATH_STYLE=1`.** |
+
+Permisos de la clave: necesita **`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` y también `s3:ListBucket`** (la limpieza de archivos huérfanos recorre el bucket). Basta con que los tenga sobre el bucket (y el prefijo, si lo cambias).
+
+Al arrancar, Pulso prueba el almacenamiento (lista, escribe, lee y borra un archivo de prueba). Si algo falla, **no arranca** y dice cuál: `403 AccessDenied (list)` es que falta un permiso, `404 NoSuchBucket` que el bucket no existe, `ECONNREFUSED` que no llega al servidor.
+
+Con S3 no rige el mínimo de espacio libre en disco (`PULSO_MIN_FREE_MB`), y **la copia de seguridad de Pulso no incluye los adjuntos**: el bucket necesita su propia copia o su versionado ([Copias](copias-y-actualizaciones.md#qué-no-incluye)).
+
+### Pasar de disco a S3
+
+Pulso **no mueve** por ti los adjuntos que ya están en el disco: al activar S3 empieza a guardar y a leer en el bucket, y los archivos antiguos de `/data/files` dejan de encontrarse. Lo más sencillo es activar S3 **antes** de que haya adjuntos. Si ya los hay:
+
+1. Haz una copia ([Copias](copias-y-actualizaciones.md)).
+2. Copia al bucket cada archivo de `/data/files/<dos letras>/<identificador>` con el nombre `<PULSO_S3_PREFIX><identificador>` (todos juntos, sin las carpetas de dos letras), con la herramienta de tu proveedor.
+3. Pon las variables `PULSO_S3_*` y reinicia con `docker compose up -d`.
+4. Comprueba que se abre un adjunto antiguo. Solo entonces borra `/data/files`.
+
+## Detrás de un proxy
+
+### `PULSO_TRUST_PROXY`
+
+Pulso necesita saber la dirección real de quien se conecta (para limitar intentos de entrada). Detrás de un proxy, esa dirección llega en la cabecera `X-Forwarded-For`.
+
+- **Sin definir** (vacía): confía en la cabecera solo si la conexión viene de una red privada o local, que es como llega el proxy de una plataforma. Es lo correcto en Coolify, Easypanel y Railway.
+- **`1`**: confía siempre. **Pónla solo si el proxy es la única forma de llegar a Pulso** y es de confianza. Es lo que hace `docker-compose.yml` con Caddy, porque Pulso no abre puertos hacia fuera.
+- **`0`**: nunca confía. Úsala si Pulso es alcanzable directamente desde internet.
+
+Con `1` y Pulso expuesto sin proxy, cualquiera puede inventarse su dirección y saltarse los límites.
+
+## Disco
+
+### `PULSO_MIN_FREE_MB`
+
+Espacio libre, en megabytes, que debe quedar en el volumen tras cada subida de un archivo al disco. Por defecto `512`. Si queda menos, Pulso rechaza la subida con un aviso en vez de llenar el disco. `0` quita el mínimo. Bájala solo en volúmenes pequeños. No se aplica con S3.

@@ -1,0 +1,75 @@
+# Problemas frecuentes
+
+Empieza siempre por mirar lo que dicen los registros (en la carpeta `deploy/`):
+
+```sh
+docker compose logs pulso
+docker compose logs caddy --tail 50
+```
+
+## El asistente dice que Pulso no responde
+
+Las tres causas más probables, por orden:
+
+1. **El DNS apunta a otro sitio.** El registro A de tu dominio tiene que llevar la IP de este servidor. Cambios recientes tardan en extenderse (de minutos a unas horas).
+2. **Los puertos 80 y 443 están cerrados.** Caddy los necesita para pedir y renovar el certificado. Ábrelos en el cortafuegos del servidor y en el panel de tu proveedor, si lo tiene. Comprueba también que otro programa (otro servidor web) no los está usando.
+3. **El proxy de Cloudflare está activado** (nube naranja). Mientras no hay certificado, ponlo en «solo DNS» (nube gris). Cuando todo funcione, puedes volver a activarlo con el cifrado en modo «Full (strict)».
+
+## El certificado no se emite
+
+Mira `docker compose logs caddy --tail 50`: Caddy cuenta qué falló. Las causas casi siempre son las de arriba. Caddy reintenta solo, pero los proveedores de certificados limitan los intentos fallidos: no reinicies sin parar; arregla la causa y espera.
+
+Si cambias el dominio en `.env`, aplica con `docker compose up -d`.
+
+## El navegador dice que el certificado no es de confianza
+
+Con un dominio real, Caddy usa certificados públicos y no debería pasar: mira la causa en el registro de Caddy. Solo en pruebas locales (un dominio como `localhost`) Caddy firma con su propia autoridad interna, y el navegador la desconoce.
+
+## El MCP no conecta desde claude.ai
+
+- La dirección es `https://<tu dominio>/mcp`, con `/mcp` al final y `https`.
+- Tiene que ser **alcanzable desde internet**: claude.ai se conecta desde sus servidores, no desde tu ordenador. Un Pulso en una red privada o en `localhost` no sirve.
+- El certificado tiene que ser válido y público (ver arriba).
+- Tras añadir el conector, claude.ai te lleva a Pulso para que inicies sesión y autorices. Si esa página no abre, revisa que `PULSO_PUBLIC_URL` es exactamente la dirección con la que entras: las direcciones del inicio de sesión se construyen con ella.
+- Si usas Cloudflare, comprueba que no recomprime ni retiene `/mcp`.
+
+## «No se puede escribir en PULSO_DATA_DIR (/data)»: el volumen tiene permisos que no son
+
+El contenedor sale con el código 1 y el mensaje termina con la orden que lo arregla. Pasa cuando la carpeta del volumen tiene a root de dueño (por ejemplo, un volumen creado a mano o restaurado). Pulso no corre como root: su usuario es el `10001`. Ejecuta lo que dice el mensaje:
+
+```
+sudo chown -R 10001:10001 <carpeta del volumen>
+```
+
+y arranca de nuevo con `docker compose up -d`. Si usas un volumen de Docker normal (`pulso-data`), no debería hacer falta.
+
+## Pulso se reinicia sin parar
+
+Mira `docker compose logs pulso`: dice por qué sale. Las causas habituales:
+
+- **Una variable mal escrita**: el mensaje dice cuál y cómo corregirla.
+- **S3 mal configurado**: el mensaje empieza por «No se puede usar el almacenamiento S3» y dice el código ([Configuración](configuracion.md#almacenamiento-s3)).
+- **Una restauración interrumpida**: «Una restauración se interrumpió a mitad…». El contenedor se reinicia en bucle hasta que lo resuelvas: ver [Restauración interrumpida](copias-y-actualizaciones.md#restauración-interrumpida-el-archivo-restore-in-progress).
+- **Base de una versión más nueva**: has bajado de versión. Vuelve a la versión anterior o restaura una copia.
+
+## La instalación no pide enlace de configuración
+
+Si `PULSO_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Pulso **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador: **nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
+
+Si no ves la línea `Para configurar Pulso abre:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs pulso`.
+
+## Un webhook a una dirección que no responde ralentiza Pulso
+
+Si un webhook apunta a un nombre cuyo DNS nunca contesta, Pulso deja de esperar a los 5 segundos, pero el sistema sigue ocupando un hilo de resolución de nombres con esa consulta. Varios a la vez pueden ralentizar los inicios de sesión y el acceso al disco. Es raro. La solución es **corregir la dirección del webhook**. Como ajuste avanzado, puedes dar más hilos a Node poniendo en `.env`:
+
+```
+UV_THREADPOOL_SIZE=8
+```
+
+## Un webhook hacia otro servicio de tu red es rechazado
+
+Por seguridad, Pulso no envía webhooks a direcciones privadas, a `http://` ni a sí mismo (incluido su propio dominio público). Una dirección de la red de Docker, como `caddy`, cuenta como privada. Quien administra la instalación puede marcar una dirección como «red local» si de verdad quiere permitirla; quien no administra solo ve «No se puede usar esa dirección».
+
+## Se me llena el disco
+
+Pulso rechaza subir archivos cuando queda menos de `PULSO_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuracion.md#pasar-de-disco-a-s3)).

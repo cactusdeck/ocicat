@@ -1,0 +1,151 @@
+# Copias de seguridad y actualizaciones
+
+Todo lo que Pulso guarda vive en **un solo volumen**, montado en `/data`. Las copias se hacen con la orden `pulso backup`, que viene dentro de la imagen. Los comandos de esta guía se ejecutan en la carpeta `deploy/` (donde está tu `docker-compose.yml`).
+
+## Hacer una copia
+
+Con Pulso en marcha:
+
+```sh
+docker compose exec pulso pulso backup
+```
+
+Escribe algo como:
+
+```
+Copia creada en /data/backups/20261116-060236 (492 KB).
+```
+
+El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, mes, día, hora, minuto y segundo.
+
+### Qué incluye
+
+- La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes, la apariencia y los logos.
+- La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los webhooks) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos.
+- Los **adjuntos** (`files/`), si se guardan en el disco.
+- Un `manifest.json` que dice qué lleva la copia, para comprobarla al restaurar.
+
+### Qué no incluye
+
+- **Los adjuntos guardados en S3.** Si usas almacenamiento S3 ([Configuración](configuracion.md#almacenamiento-s3)), la copia solo lleva la base, los ajustes, los logos y `secret.key`. **Los archivos del bucket hay que copiarlos aparte**, con la herramienta de tu proveedor (versionado del bucket o réplica). La orden te lo recuerda y te dice el bucket y el prefijo.
+- Los certificados de Caddy (se vuelven a pedir solos).
+- Tu archivo `.env`: guárdalo tú en un sitio seguro, lleva claves.
+
+Pulso guarda las **7 copias completas más recientes**; las más antiguas se borran solas. Aparte, antes de cada migración al actualizar, guarda una copia de la base (ver más abajo), con un tope propio de 5.
+
+## Copia diaria automática
+
+Con `cron`, por ejemplo cada día a las 3:00 (edita con `crontab -e`):
+
+```
+0 3 * * * cd /ruta/a/pulso/deploy && docker compose exec -T pulso pulso backup >> /var/log/pulso-backup.log 2>&1
+```
+
+Cambia `/ruta/a/pulso/deploy` por la carpeta real. El `-T` es necesario porque `cron` no tiene terminal.
+
+## Sacar la copia del servidor
+
+Las copias viven en el **mismo volumen** que los datos. Si el disco del servidor se pierde, se pierden también. Llévalas a otro sitio con regularidad:
+
+```sh
+docker compose cp pulso:/data/backups/20261116-060236 ./copias/
+```
+
+(cambia el sello por el tuyo y crea antes la carpeta `copias`). Después súbela a donde guardes tus copias: otro servidor, un almacenamiento en la nube, tu ordenador. Copia **la carpeta entera**, con `manifest.json`: si falta algo, Pulso se niega a restaurarla y lo dice.
+
+## Restaurar, paso a paso
+
+Restaurar **reemplaza todo lo que hay ahora** por lo de la copia. Lo que había no se borra: queda aparte (ver el paso 4).
+
+1. **Para Pulso.** Restaurar con Pulso encendido está prohibido.
+
+   ```sh
+   docker compose stop pulso
+   ```
+
+   Si Pulso se cortó de golpe (un corte de luz, un `docker kill`), espera 30 segundos antes del paso 2: Pulso se niega a restaurar si ha latido hace menos de eso. Si el corte fue **durante una migración**, la espera es de hasta 6 horas; el mensaje lo explica y dice qué archivo (`/data/.running`) borrar a mano si estás seguro de que Pulso no está corriendo.
+
+2. **Restaura** (cambia el sello por el de tu copia):
+
+   ```sh
+   docker compose run --rm --no-deps pulso pulso restore /data/backups/20261116-060236
+   ```
+
+3. **Arranca Pulso.**
+
+   ```sh
+   docker compose start pulso
+   ```
+
+4. **Comprueba** que todo está bien. Lo que había antes quedó en `/data/before-restore-<sello>`. Cuando estés seguro de que no lo necesitas, bórralo:
+
+   ```sh
+   docker compose run --rm --no-deps pulso rm -r /data/before-restore-20261116-060236
+   ```
+
+   (con el sello que tengas en `/data/before-restore-…`; puedes verlo con `docker compose run --rm --no-deps pulso ls -a /data`).
+
+### Restaurar una copia que tienes fuera del servidor
+
+Pon la copia dentro del volumen, dale el dueño correcto y restaura. Con Pulso parado:
+
+```sh
+docker compose stop pulso
+docker compose cp ./copias/20261116-060236 pulso:/data/backups/vuelta
+docker compose run --rm --no-deps --user root pulso chown -R 10001:10001 /data/backups/vuelta
+docker compose run --rm --no-deps pulso pulso restore /data/backups/vuelta
+docker compose start pulso
+```
+
+El `chown` es necesario: `docker compose cp` deja los archivos a nombre de root y Pulso (que no corre como root) no los podría leer.
+
+### Si Pulso no deja restaurar
+
+Los mensajes de la orden dicen qué falta. Los más habituales:
+
+- **«Detén Pulso antes de restaurar»**: haz el paso 1.
+- **«La copia está incompleta»**: a la carpeta le falta `secret.key` o algún adjunto que su `manifest.json` dice que lleva. Vuelve a copiarla entera, con sus permisos (`docker compose cp` los respeta). **Tus datos actuales no se tocaron.**
+- **«Pulso está migrando la base de datos…»**: espera a que termine, o mira el paso 1 si el servidor murió migrando.
+
+## Restauración interrumpida: el archivo `.restore-in-progress`
+
+Restaurar mueve carpetas dentro de `/data`. Si el proceso se corta a mitad (apagón, disco lleno), deja un archivo, `/data/.restore-in-progress`, que significa «aquí puede haber datos viejos y restaurados mezclados». Mientras exista:
+
+- **Pulso no arranca.** Dice «Una restauración se interrumpió a mitad…». Como el contenedor tiene `restart: unless-stopped`, **se reinicia una y otra vez** hasta que lo resuelvas. No es un bucle mudo: cada intento escribe el mensaje en `docker compose logs pulso`.
+- `pulso backup` y `pulso restore` también se niegan.
+
+Cómo arreglarlo, con el contenedor parado (`docker compose stop pulso`):
+
+1. Lee el archivo, que dice qué está dónde:
+
+   ```sh
+   docker compose run --rm --no-deps pulso cat /data/.restore-in-progress
+   ```
+
+   Verás cuatro cosas: `previous` (la carpeta con lo que había antes y ya se apartó), `staging` (la copia preparada), `aside` (lo que ya se apartó) y `placed` (lo que ya se colocó de la copia).
+2. Decide con qué quedarte: **la copia** o **lo de antes**. En `/data` tienen que quedar `pulso.db`, `secret.key` y `files/` **de una sola de las dos carpetas**, sin `pulso.db-wal` ni `pulso.db-shm` de la otra. Mueve lo que haga falta con `docker compose run --rm --no-deps pulso mv …`. No borres nada más hasta comprobarlo.
+3. Borra el archivo y arranca:
+
+   ```sh
+   docker compose run --rm --no-deps pulso rm /data/.restore-in-progress
+   docker compose start pulso
+   ```
+
+### Deshacer una restauración que ya terminó
+
+Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/before-restore-<sello>`. **Deshacerlo es manual** (no hay una orden para eso ni manifiesto): con Pulso parado, mueve `pulso.db`, `secret.key` y `files/` de esa carpeta a `/data` (apartando antes lo que hay ahora) con `docker compose run --rm --no-deps pulso mv …`. Si lo dudas, haz antes una copia de lo que hay ahora.
+
+## Actualizar
+
+1. Haz una copia (arriba) y sácala del servidor.
+2. Descarga la versión nueva y reinicia:
+
+   ```sh
+   docker compose pull && docker compose up -d
+   ```
+
+3. Mira que arrancó: `docker compose logs pulso`.
+
+Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** en `/data/backups/` (un archivo `pulso-<fecha>-pre-<versión>.db`, se conservan las 5 últimas) y luego migra. Esa copia es solo de la base, no de los adjuntos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
+
+Para fijar una versión concreta en lugar de `latest`, pon `PULSO_IMAGE=ghcr.io/cactusdeck/pulso:<versión>` en `.env`.

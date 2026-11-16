@@ -1,0 +1,73 @@
+// The guides and deploy/ may only name PULSO_* variables that exist, and the
+// configuration guide must name every variable the server reads.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (rel) => readFileSync(join(root, rel), "utf8");
+
+/** `PULSO_FOO` names; a trailing underscore (`PULSO_S3_*`) is a prefix, not a name. */
+const names = (text) =>
+	new Set((text.match(/PULSO_[A-Z0-9_]*[A-Z0-9]/g) ?? []).filter(Boolean));
+
+const configNames = names(read("apps/server/src/config.ts"));
+// config.ts builds these two from a template: PULSO_${prefix}_CLIENT_ID
+for (const p of ["GOOGLE", "GITHUB"])
+	for (const k of ["CLIENT_ID", "CLIENT_SECRET"])
+		configNames.add(`PULSO_${p}_${k}`);
+
+const deployFiles = readdirSync(join(root, "deploy")).filter(
+	(f) => !f.startsWith(".env.bak"),
+);
+const composeNames = new Set();
+for (const f of deployFiles.filter((f) => /^docker-compose.*\.yml$/.test(f)))
+	for (const n of names(read(`deploy/${f}`))) composeNames.add(n);
+
+const known = new Set([...configNames, ...composeNames]);
+const guides = readdirSync(join(root, "docs/install")).filter((f) =>
+	f.endsWith(".md"),
+);
+
+test("every PULSO_* named in docs/install and deploy exists in config.ts or the compose files", () => {
+	const files = [
+		...guides.map((f) => `docs/install/${f}`),
+		...deployFiles.map((f) => `deploy/${f}`),
+	];
+	for (const file of files) {
+		if (file.endsWith("/test")) continue;
+		let text;
+		try {
+			text = read(file);
+		} catch {
+			continue; // a folder (deploy/test)
+		}
+		for (const name of names(text))
+			assert.ok(
+				known.has(name),
+				`${file} names ${name}, which nothing defines`,
+			);
+	}
+});
+
+test("configuracion.md names every variable of config.ts", () => {
+	const doc = names(read("docs/install/configuracion.md"));
+	for (const name of configNames)
+		assert.ok(doc.has(name), `configuracion.md does not mention ${name}`);
+	assert.ok(
+		doc.has("PORT") || /\bPORT\b/.test(read("docs/install/configuracion.md")),
+	);
+});
+
+test("the guides exist and the five of the brief are all there", () => {
+	for (const f of [
+		"README.md",
+		"plataformas.md",
+		"copias-y-actualizaciones.md",
+		"configuracion.md",
+		"problemas.md",
+	])
+		assert.ok(guides.includes(f), `falta docs/install/${f}`);
+});
