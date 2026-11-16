@@ -197,6 +197,9 @@ function diffTask(ref, data, want) {
 			for (const needle of val)
 				if (!bodies.some((b) => b.includes(needle)))
 					bad.push(`${ref}: no comment contains "${needle}"`);
+		} else if (key === "attachments") {
+			const n = (data.attachments ?? []).length;
+			if (n !== val) bad.push(`${ref}: ${n} attachments, expected ${val}`);
 		} else if (key === "fields") {
 			for (const [name, value] of Object.entries(val))
 				if (data.fields?.[name] !== value)

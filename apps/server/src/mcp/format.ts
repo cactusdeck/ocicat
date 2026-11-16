@@ -283,6 +283,9 @@ export function namedFields(
 	return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** Attachments listed by `get_issue`; the rest are counted, to keep the answer small. */
+const ATTACHMENTS_SHOWN = 20;
+
 /** A task as `get_issue` shows it (description clipped unless `full`). */
 export function compactDetail(
 	t: TaskDetailDTO,
@@ -310,7 +313,16 @@ export function compactDetail(
 	if (fieldLines) out.fields = fieldLines;
 	if (t.relations.length > 0) out.relations = t.relations.map(relationLine);
 	if (t.hiddenRelationCount > 0) out.hiddenRelations = t.hiddenRelationCount;
-	if (t.attachments.length > 0) out.attachments = t.attachments.length;
+	if (t.attachments.length > 0) {
+		out.attachments = t.attachments.slice(0, ATTACHMENTS_SHOWN).map((a) => ({
+			id: a.id,
+			name: a.name,
+			size: a.size,
+			contentType: a.contentType,
+		}));
+		const more = t.attachments.length - ATTACHMENTS_SHOWN;
+		if (more > 0) out.moreAttachments = more;
+	}
 	return out;
 }
 

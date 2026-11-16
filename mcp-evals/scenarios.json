@@ -1028,8 +1028,12 @@
 			"steps": [
 				{
 					"tool": "get_activity",
+					"args": { "issue": "{a}" }
+				},
+				{
+					"tool": "get_issue",
 					"args": { "issue": "{a}" },
-					"save": { "att": "items.0.data.attachmentId" }
+					"save": { "att": "attachments.0.id" }
 				},
 				{
 					"tool": "get_attachment",

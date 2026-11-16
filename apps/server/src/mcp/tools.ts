@@ -1324,7 +1324,7 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	get_activity: {
 		description:
-			'The whole history of a task, comments and changes, newest first, e.g. {"issue":"PUL-12"}; use cursor for older entries. Attachment events carry the attachmentId for get_attachment.',
+			'The whole history of a task, comments and changes, newest first, e.g. {"issue":"PUL-12"}; use cursor for older entries. Attachment events carry the attachmentId.',
 		write: false,
 		run: getActivity,
 	},

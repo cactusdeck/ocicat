@@ -1526,7 +1526,18 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		});
 		expect(csvBack.data.text).toBe("a,b\n1,2");
 		const issue = await call(b.c, "get_issue", { issue: "OPN-1" });
-		expect(issue.data.attachments).toBe(2);
+		const listed = issue.data.attachments as Item[];
+		expect(listed.map((a) => a.id)).toEqual([id, csv.data.id]);
+		expect(listed[0]).toEqual({
+			id,
+			name: "build.log",
+			size: 17,
+			contentType: "text/plain",
+		});
+		expect(listed[1]).toMatchObject({
+			name: "datos.csv",
+			contentType: "text/csv",
+		});
 		const feed = await call(b.c, "get_activity", { issue: "OPN-1" });
 		expect(
 			items(feed.data).filter((r) => r.kind === "attachment_added").length,

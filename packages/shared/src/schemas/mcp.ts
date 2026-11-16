@@ -507,7 +507,7 @@ export const GetAttachmentInput = z.strictObject({
 		.trim()
 		.min(1)
 		.max(64)
-		.describe("An attachment id, as shown by get_activity."),
+		.describe("An attachment id, as listed by get_issue."),
 });
 export type GetAttachmentInput = z.infer<typeof GetAttachmentInput>;
 
