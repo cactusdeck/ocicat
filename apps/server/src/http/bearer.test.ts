@@ -269,6 +269,17 @@ describe("Bearer authentication of the REST API", () => {
 			["GET", "/templates/t"],
 			["PATCH", "/templates/t"],
 			["DELETE", "/templates/t"],
+			["GET", "/projects/p/cycles"],
+			["POST", "/projects/p/cycles"],
+			["GET", "/cycles/c"],
+			["PATCH", "/cycles/c"],
+			["DELETE", "/cycles/c"],
+			["POST", "/cycles/c/close"],
+			["GET", "/workspaces/x/milestones"],
+			["POST", "/workspaces/x/milestones"],
+			["GET", "/milestones/m"],
+			["PATCH", "/milestones/m"],
+			["DELETE", "/milestones/m"],
 		] as const)
 			expect(bearerAllowed(m, p), `${m} ${p}`).toBe(true);
 		for (const [m, p] of [
@@ -286,6 +297,10 @@ describe("Bearer authentication of the REST API", () => {
 			["GET", "/auth/oauth/google/start"],
 			["PATCH", "/projects/p/agent-instructions"],
 			["PATCH", "/projects/p"],
+			["PUT", "/cycles/c"],
+			["POST", "/cycles/c"],
+			["PUT", "/milestones/m"],
+			["POST", "/milestones/m/close"],
 			["POST", "/projects/p/archive"],
 			["POST", "/projects/p/unarchive"],
 			["GET", "/projects/p/access"],

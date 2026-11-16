@@ -92,6 +92,18 @@ const ALLOWED: Rule[] = [
 	rule("GET", "/attachments/:/content"),
 	rule("DELETE", "/attachments/:"),
 	rule("POST", "/events/:/undo"),
+	// Cycles and milestones are project.write / membership, never administering.
+	rule("GET", "/projects/:/cycles"),
+	rule("POST", "/projects/:/cycles"),
+	rule("GET", "/cycles/:"),
+	rule("PATCH", "/cycles/:"),
+	rule("DELETE", "/cycles/:"),
+	rule("POST", "/cycles/:/close"),
+	rule("GET", "/workspaces/:/milestones"),
+	rule("POST", "/workspaces/:/milestones"),
+	rule("GET", "/milestones/:"),
+	rule("PATCH", "/milestones/:"),
+	rule("DELETE", "/milestones/:"),
 ];
 
 /** Whether a request made with a token may use this route. `path` is relative to `/api/v1`. */
