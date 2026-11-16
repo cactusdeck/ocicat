@@ -23,6 +23,7 @@ import {
 	useUpdateComment,
 } from "../../api/activity";
 import { useCustomFields } from "../../api/customFields";
+import { useCycles } from "../../api/cycles";
 import { useLocale, useT } from "../../i18n";
 import { Button, Spinner, useToast } from "../../ui";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -109,15 +110,24 @@ export function ActivitySection({
 	}, [activity.data]);
 
 	const fields = useCustomFields(task.projectId).data;
+	// Asked for only where cycles are on, or where the history already mentions one (cycles can be turned off later).
+	const mentionsCycles = items.some(
+		(item) => item.type === "event" && item.event.kind === "cycle",
+	);
+	const cycles = useCycles(
+		task.projectId,
+		project?.cyclesEnabled === true || mentionsCycles,
+	).data;
 	const lookups = useMemo(
 		() => ({
 			fields: new Map((fields ?? []).map((f) => [f.id, f])),
+			cycles: new Map((cycles ?? []).map((c) => [c.id, c])),
 			slug,
 			people: peopleById,
 			statuses: new Map((project?.statuses ?? []).map((s) => [s.id, s])),
 			labels: new Map(labels.map((l) => [l.id, l])),
 		}),
-		[slug, peopleById, project, labels, fields],
+		[slug, peopleById, project, labels, fields, cycles],
 	);
 
 	// ---- older items: keep what is on screen where it is ----

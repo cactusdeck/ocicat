@@ -44,6 +44,9 @@ const KEYS: Record<string, readonly unknown[]> = {
 	fieldsP2: ["projects", "p2", "fields"],
 	templatesP1: ["projects", "p1", "templates"],
 	templatesP2: ["projects", "p2", "templates"],
+	cyclesListP1: ["projects", "p1", "cycles", "list", {}],
+	cyclesDetailP1: ["projects", "p1", "cycles", "detail", "cy1", {}],
+	cyclesListP2: ["projects", "p2", "cycles", "list", {}],
 	peopleP1: ["projects", "p1", "people"],
 	peopleP2: ["projects", "p2", "people"],
 	labels: ["workspaces", WS, "labels"],
@@ -100,6 +103,8 @@ describe("invalidateFor: what each event marks stale", () => {
 		"byRefT1",
 		"projectDetail",
 		"agentSessions",
+		// The progress of a cycle counts the tasks.
+		"cyclesDetailP1",
 	];
 	it.each([
 		["created", []],
@@ -184,6 +189,20 @@ describe("invalidateFor: what each event marks stale", () => {
 	});
 	it("project templates: the template list of that project and nothing else", () => {
 		expect(stale(project("templates"))).toEqual(["templatesP1"]);
+	});
+	it("project cycles: the cycles of that project, every search and count, and every task detail", () => {
+		expect(stale(project("cycles"))).toEqual(
+			[
+				"cyclesListP1",
+				"cyclesDetailP1",
+				"searchP1",
+				"countsP1",
+				"epicsP1",
+				"searchWs",
+				"countsWs",
+				...TASK_DETAILS,
+			].sort(),
+		);
 	});
 	it("project access: also who can see it and what the inbox shows", () => {
 		expect(stale(project("access"))).toEqual(

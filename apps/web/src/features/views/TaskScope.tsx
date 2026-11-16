@@ -1,5 +1,6 @@
 import type {
 	CustomFieldDTO,
+	CycleDTO,
 	FilterField,
 	LabelDTO,
 	PersonDTO,
@@ -10,6 +11,7 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import { useMemo } from "react";
 import { useCustomFields } from "../../api/customFields";
+import { useCycles } from "../../api/cycles";
 import { useLabels } from "../../api/labels";
 import { useProjectPeople } from "../../api/projects";
 import { type EpicInfo, useProjectEpics } from "../../api/search";
@@ -31,6 +33,8 @@ export interface Scope {
 	epics?: readonly EpicInfo[];
 	/** The custom fields of the project, in order; absent while they load and on a view of the whole workspace. */
 	fields?: readonly CustomFieldDTO[];
+	/** The cycles of the project (closed ones too), by start date; only loaded where cycles are on. */
+	cycles?: readonly CycleDTO[];
 	/** `cf:` conditions the server left out of the last search (their field is gone). */
 	ignoredConditions?: ReadonlySet<string>;
 	/** Lookups that failed to load: names of these fields cannot be shown. */
@@ -44,7 +48,13 @@ const byName = <T extends { id: string; name: string }>(items: readonly T[]) =>
 export function scopeLookups(
 	scope: Pick<
 		Scope,
-		"statuses" | "people" | "labels" | "projects" | "epics" | "fields"
+		| "statuses"
+		| "people"
+		| "labels"
+		| "projects"
+		| "epics"
+		| "fields"
+		| "cycles"
 	> & {
 		ignoredConditions?: ReadonlySet<string>;
 		unavailable?: ReadonlySet<FilterField>;
@@ -58,6 +68,9 @@ export function scopeLookups(
 		epics: new Map(
 			(scope.epics ?? []).map((e) => [e.id, { name: e.title }] as const),
 		),
+		...(scope.cycles
+			? { cycles: new Map(scope.cycles.map((c) => [c.id, c] as const)) }
+			: {}),
 		...(scope.fields
 			? { fields: new Map(scope.fields.map((f) => [f.id, f] as const)) }
 			: {}),
@@ -91,6 +104,7 @@ export function useProjectScope(
 	const labels = useLabels(workspace.id);
 	const epics = useProjectEpics(workspace.id, project.id);
 	const fields = useCustomFields(project.id);
+	const cycles = useCycles(project.id, project.cyclesEnabled);
 	const scope = useMemo<Scope>(
 		() => ({
 			workspace,
@@ -103,10 +117,12 @@ export function useProjectScope(
 			projects: [project],
 			epics: epics.data ?? [],
 			...(fields.data ? { fields: fields.data } : {}),
+			...(cycles.data ? { cycles: cycles.data } : {}),
 			unavailable: new Set<FilterField>([
 				...(people.isError ? (["assignee"] as const) : []),
 				...(labels.isError ? (["label"] as const) : []),
 				...(epics.isError ? (["epic"] as const) : []),
+				...(cycles.isError ? (["cycle"] as const) : []),
 			]),
 		}),
 		[
@@ -116,9 +132,11 @@ export function useProjectScope(
 			labels.data,
 			epics.data,
 			fields.data,
+			cycles.data,
 			people.isError,
 			labels.isError,
 			epics.isError,
+			cycles.isError,
 		],
 	);
 	// A failed load is settled too: the bar must not hide behind it.

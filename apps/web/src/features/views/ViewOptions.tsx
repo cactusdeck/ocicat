@@ -28,13 +28,15 @@ export function ViewOptions({
 	const t = useT();
 	const { groupBy, sort } = view.config;
 	// A project's own page has no project groups; a view of the workspace has no status groups.
-	// There is no grouping by cycle or milestone until their screens bring it.
+	// Cycles belong to a project that has them on; there is no grouping by milestone until its screens bring it.
 	const groups = GROUP_FIELDS.filter((field: GroupField) =>
-		field === "cycle" || field === "milestone"
+		field === "milestone"
 			? false
-			: scope.project
-				? field !== "project"
-				: field !== "status",
+			: field === "cycle"
+				? scope.project?.cyclesEnabled === true
+				: scope.project
+					? field !== "project"
+					: field !== "status",
 	);
 	const items: MenuItem[] = [
 		...(grouping

@@ -170,7 +170,7 @@ export function TypeMark({ task }: { task: TaskSummaryDTO }) {
 }
 
 /**
- * The short name of the task's epic, or of its parent's (marked "de la madre": shown, not stored).
+ * The short name of the task's epic, or of its parent's (marked "de la tarea padre": shown, not stored).
  * The names come from one query per project (shared by every row and card of it); nothing is drawn
  * for a task without an epic or while the name is unknown.
  */

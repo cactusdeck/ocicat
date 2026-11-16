@@ -1,5 +1,6 @@
 import type {
 	CustomFieldDTO,
+	CycleDTO,
 	PersonDTO,
 	StatusDTO,
 	TaskDetailDTO,
@@ -25,6 +26,8 @@ export interface EventLookups {
 	labels: ReadonlyMap<string, { name: string }>;
 	/** The custom fields of the project by id: they name the options a history line mentions. */
 	fields?: ReadonlyMap<string, CustomFieldDTO>;
+	/** The cycles of the project by id (closed ones too): they name the ones a task went through. */
+	cycles?: ReadonlyMap<string, Pick<CycleDTO, "name" | "number">>;
 }
 
 const str = (value: unknown): string | null =>
@@ -220,10 +223,34 @@ export function EventLine({
 				to: data.to ? task(data.to) : t("activity.noEpic"),
 			});
 			break;
-		// The names of the cycles arrive with the cycles screens.
-		case "cycle":
-			line = sentence("activity.cycle");
+		case "cycle": {
+			const from = str(data.from);
+			const to = str(data.to);
+			const named = (id: string) => {
+				const cycle = lookups.cycles?.get(id);
+				return cycle
+					? (cycle.name ?? t("cycles.default", { number: cycle.number }))
+					: gone;
+			};
+			// The hand-over moves tasks by itself ("Pulso la pasó al Ciclo 4"); a person moves them one by one.
+			if (data.carried === true)
+				line =
+					to === null
+						? sentence("activity.cycleCarriedOut", {
+								from: from ? named(from) : gone,
+							})
+						: sentence("activity.cycleCarried", { to: named(to) });
+			else if (from === null && to !== null)
+				line = sentence("activity.cycleTo", { to: named(to) });
+			else if (from !== null && to === null)
+				line = sentence("activity.cycleFrom", { from: named(from) });
+			else
+				line = sentence("activity.cycleChange", {
+					from: from ? named(from) : gone,
+					to: to ? named(to) : gone,
+				});
 			break;
+		}
 		// The names of the milestones arrive with the milestones screens.
 		case "milestone":
 			line = sentence("activity.milestone");

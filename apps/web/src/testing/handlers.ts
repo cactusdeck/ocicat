@@ -41,6 +41,12 @@ import {
 } from "./agentHandlers";
 import { appearanceHandlers } from "./appearanceHandlers";
 import {
+	cycleHandlers,
+	cycleProblem,
+	cycleSettingsOf,
+	type FakeCycle,
+} from "./cycleHandlers";
+import {
 	fieldHandlers,
 	planFieldValues,
 	valuesOfTask,
@@ -116,6 +122,10 @@ export interface FakeDb {
 	fieldValues: Record<string, Record<string, FieldValue>>;
 	/** Task templates of every project, as stored (the routes sanitize them when they are read). */
 	templates: FakeTemplate[];
+	/** Cycles of every project, as stored (the state is worked out on read, from the caller's `today`). */
+	cycles: FakeCycle[];
+	/** The cycle options of the projects that changed them (off and two weeks otherwise), by project id. */
+	cycleSettings: Record<string, { cyclesEnabled: boolean; cycleWeeks: number }>;
 	/** Every task of every project, deleted ones excluded. */
 	tasks: TaskSummaryDTO[];
 	/** Tasks that were deleted (and can be restored). */
@@ -228,6 +238,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		customFields: [],
 		fieldValues: {},
 		templates: [],
+		cycles: [],
+		cycleSettings: {},
 		tasks: [],
 		deletedTasks: [],
 		relations: [],
@@ -409,6 +421,7 @@ export function handlersFor(db: FakeDb) {
 		...taskHandlers(db, taskHelpers),
 		...fieldHandlers(db, taskHelpers),
 		...templateHandlers(db, taskHelpers),
+		...cycleHandlers(db, taskHelpers),
 		...searchHandlers(db, taskHelpers),
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
@@ -798,8 +811,7 @@ export function handlersFor(db: FakeDb) {
 					{
 						...project,
 						statuses: statusesOf(project.id),
-						cyclesEnabled: false,
-						cycleWeeks: 2,
+						...cycleSettingsOf(db, project.id),
 					},
 					{ status: 201 },
 				);
@@ -819,13 +831,18 @@ export function handlersFor(db: FakeDb) {
 						...project,
 						statuses: statusesOf(project.id),
 						agentInstructions: db.agentInstructions[project.id] ?? "",
-						cyclesEnabled: false,
-						cycleWeeks: 2,
+						...cycleSettingsOf(db, project.id),
 					})
 				: err(404, "not_found", "No encontramos ese proyecto");
 		}),
 		http.patch(`${BASE}/projects/:id`, async ({ request, params }) => {
-			const b = (await rec("PATCH", request)) as Partial<ProjectDTO>;
+			const { cyclesEnabled, cycleWeeks, ...b } = ((await rec(
+				"PATCH",
+				request,
+			)) ?? {}) as Partial<ProjectDTO> & {
+				cyclesEnabled?: boolean;
+				cycleWeeks?: number;
+			};
 			if (!me()) return unauth();
 			const found = manageable(params.id, { allowArchived: true });
 			if ("reply" in found) return found.reply;
@@ -847,6 +864,22 @@ export function handlersFor(db: FakeDb) {
 				}
 				db.oldKeys[project.key] = project.id;
 			}
+			if (
+				cycleWeeks !== undefined &&
+				(!Number.isInteger(cycleWeeks) || cycleWeeks < 1 || cycleWeeks > 8)
+			)
+				return err(
+					422,
+					"validation",
+					"Valor no válido en «cycleWeeks»: debe estar entre 1 y 8",
+					{ field: "cycleWeeks" },
+				);
+			if (cyclesEnabled !== undefined || cycleWeeks !== undefined)
+				db.cycleSettings[project.id] = {
+					...cycleSettingsOf(db, project.id),
+					...(cyclesEnabled !== undefined ? { cyclesEnabled } : {}),
+					...(cycleWeeks !== undefined ? { cycleWeeks } : {}),
+				};
 			Object.assign(project, b, key ? { key } : {});
 			return HttpResponse.json(project);
 		}),
@@ -1293,6 +1326,7 @@ export function handlersFor(db: FakeDb) {
 				parentId?: string | null;
 				type?: string;
 				epicId?: string | null;
+				cycleId?: string | null;
 				estimate?: number | null;
 				templateId?: string;
 			};
@@ -1351,6 +1385,12 @@ export function handlersFor(db: FakeDb) {
 			);
 			if (epicIssue)
 				return err(422, "validation", epicIssue, { field: "epicId" });
+			const cycleIssue = cycleProblem(db, project.id, b.cycleId ?? null);
+			if (cycleIssue)
+				return err(422, "validation", cycleIssue.message, {
+					field: "cycleId",
+					valid: cycleIssue.valid,
+				});
 			const template =
 				b.templateId === undefined
 					? undefined
@@ -1396,7 +1436,7 @@ export function handlersFor(db: FakeDb) {
 				type,
 				epicId,
 				parentEpicId: null,
-				cycleId: null,
+				cycleId: b.cycleId ?? null,
 				milestoneId: null,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
@@ -1427,6 +1467,7 @@ export function handlersFor(db: FakeDb) {
 					type: "task",
 					epicId: null,
 					parentEpicId: null,
+					cycleId: null,
 					subtasks: { total: 0, done: 0 },
 					rank: `r${String(subNumber).padStart(6, "0")}`,
 				});

@@ -31,6 +31,7 @@ import {
 import { FormError } from "../common/FormError";
 import { useFormErrors } from "../common/useFormErrors";
 import { useShell } from "../shell/ShellContext";
+import { CycleField } from "./CycleField";
 import { FieldControl } from "./FieldControl";
 import styles from "./Tasks.module.css";
 import { TemplatePicker } from "./TemplatePicker";
@@ -144,6 +145,8 @@ function CreateTaskForm({
 	const templates = useTemplates(project.id).data ?? [];
 	const [template, setTemplate] = useState<TemplateDTO | null>(null);
 	const [estimate, setEstimate] = useState<number | null>(null);
+	/** Not part of a template: it is the person's to choose, and never counts as a change of the form. */
+	const [cycleId, setCycleId] = useState<string | null>(null);
 	/** What the form held when it was last filled (blank or from a template): anything else is the person's. */
 	const baseline = useRef(JSON.stringify(formValues(blank())));
 	const [pending, setPending] = useState<"close" | "continue" | null>(null);
@@ -226,6 +229,7 @@ function CreateTaskForm({
 				assigneeIds,
 				labelIds,
 				...(estimate === null ? {} : { estimate }),
+				...(cycleId === null ? {} : { cycleId }),
 				...(Object.keys(sent).length > 0 ? { fields: sent } : {}),
 				// The values travel explicitly; the template only adds its sub-tasks on the server.
 				...(template ? { templateId: template.id } : {}),
@@ -383,6 +387,14 @@ function CreateTaskForm({
 					maxText={t("task.labels.limit", { max: MAX_LABELS })}
 				/>
 			</Field>
+			{project.cyclesEnabled ? (
+				<CycleField
+					project={project}
+					value={cycleId}
+					readOnly={false}
+					onChange={setCycleId}
+				/>
+			) : null}
 			{customFields.length > 0 ? (
 				<div className={styles.customFields}>
 					{customFields.map((field, i) =>

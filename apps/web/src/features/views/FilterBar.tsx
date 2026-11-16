@@ -1,4 +1,8 @@
-import { FILTER_FIELDS, type TaskFilter } from "@cactusdeck/pulso-shared";
+import {
+	FILTER_FIELDS,
+	type FilterField,
+	type TaskFilter,
+} from "@cactusdeck/pulso-shared";
 import {
 	Fragment,
 	type RefObject,
@@ -25,12 +29,15 @@ import {
 import { type Scope, scopeLookups } from "./TaskScope";
 import type { ViewState } from "./viewState";
 
-// The cycle and milestone filters have no picker yet (their screens bring it).
-const PICKABLE_FIELDS = FILTER_FIELDS.filter(
-	(f) => f !== "cycle" && f !== "milestone",
-);
+// The milestone filter has no picker yet (its screens bring it).
+const PICKABLE_FIELDS = FILTER_FIELDS.filter((f) => f !== "milestone");
 /** Statuses belong to each project: a view of the whole workspace filters by their category instead. */
-const WORKSPACE_FIELDS = PICKABLE_FIELDS.filter((f) => f !== "status");
+const WORKSPACE_FIELDS = PICKABLE_FIELDS.filter(
+	(f) => f !== "status" && f !== "cycle",
+);
+/** Cycles belong to each project, and only where they are on. */
+const projectFields = (cyclesOn: boolean) =>
+	PICKABLE_FIELDS.filter((f) => f !== "cycle" || cyclesOn);
 
 /** How long typing pauses before the text goes to the address and the server. */
 const SEARCH_DELAY_MS = 250;
@@ -91,9 +98,12 @@ export function FilterBar({
 	counts,
 	countsFailed = false,
 	onRetryCounts,
+	exclude = [],
 }: {
 	scope: Scope;
 	view: ViewState;
+	/** Fields the page fixes by itself (the cycle on a cycle's page): they are not offered. */
+	exclude?: readonly FilterField[];
 	counts?: { total: number; scopeTotal: number } | undefined;
 	/** The counts could not be loaded (and there are none to keep showing). */
 	countsFailed?: boolean;
@@ -207,7 +217,10 @@ export function FilterBar({
 				<AddFilterMenu
 					ref={addRef}
 					used={conditions.map((c) => c.field)}
-					offered={scope.project ? PICKABLE_FIELDS : WORKSPACE_FIELDS}
+					offered={(scope.project
+						? projectFields(scope.project.cyclesEnabled)
+						: WORKSPACE_FIELDS
+					).filter((f) => !exclude.includes(f))}
 					customFields={scope.fields ?? []}
 					onPick={setDraft}
 				/>

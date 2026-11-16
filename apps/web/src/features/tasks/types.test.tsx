@@ -282,15 +282,15 @@ describe("a sub-task shows its parent's epic", () => {
 		makeTask({ number: 6, title: "Revisar la ortografía", parentId: "t3" }),
 	];
 
-	it("on its row and card, dimmed and marked 'de la madre'", async () => {
+	it("on its row and card, dimmed and marked 'de la tarea padre'", async () => {
 		await renderApp("/w/acme/p/PUL/list", { db: { tasks: withChild() } });
 		const child = await rowOf("t6");
 		expect(await child.findByText("Lanzamiento v2")).toBeInTheDocument();
-		expect(child.getByText("de la madre")).toBeInTheDocument();
+		expect(child.getByText("de la tarea padre")).toBeInTheDocument();
 		// The parent's own epic carries no such mark.
 		const story = await rowOf("t3");
 		expect(story.getByText("Lanzamiento v2")).toBeInTheDocument();
-		expect(story.queryByText("de la madre")).toBeNull();
+		expect(story.queryByText("de la tarea padre")).toBeNull();
 	});
 
 	it("in English too, on the board", async () => {
@@ -303,14 +303,14 @@ describe("a sub-task shows its parent's epic", () => {
 		});
 		const child = await rowOf("t6");
 		expect(await child.findByText("Lanzamiento v2")).toBeInTheDocument();
-		expect(child.getByText("from parent")).toBeInTheDocument();
+		expect(child.getByText("from parent task")).toBeInTheDocument();
 	});
 
 	it("in its panel, as the epic it shows until it gets one of its own", async () => {
 		const { db, user } = await open("PUL-6", { tasks: withChild() });
 		const trigger = await screen.findByRole("button", { name: /Épica/ });
 		await waitFor(() => expect(trigger).toHaveTextContent("Lanzamiento v2"));
-		expect(trigger).toHaveTextContent("de la madre");
+		expect(trigger).toHaveTextContent("de la tarea padre");
 		// Nothing was stored: choosing an epic sets its own.
 		await user.click(trigger);
 		await user.click(
@@ -324,7 +324,7 @@ describe("a sub-task shows its parent's epic", () => {
 		await waitFor(() =>
 			expect(
 				screen.getByRole("button", { name: /Épica/ }),
-			).not.toHaveTextContent("de la madre"),
+			).not.toHaveTextContent("de la tarea padre"),
 		);
 	});
 

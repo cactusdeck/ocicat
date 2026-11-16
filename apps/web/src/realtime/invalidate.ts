@@ -6,6 +6,7 @@ import type {
 } from "@tanstack/react-query";
 import { agentKeys } from "../api/agents";
 import { fieldKeys } from "../api/customFields";
+import { cycleKeys } from "../api/cycles";
 import { labelKeys } from "../api/labels";
 import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
@@ -35,13 +36,15 @@ export const inboxKeys = {
  * | ----------------------------- | ----------------------------------------------------------------------- |
  * | task (any op)                 | searches and counts of its project and of the workspace, the task by id |
  * |                               | (with its activity) and by reference, the status totals of the projects,|
- * |                               | the agent sessions list                                                 |
+ * |                               | the agent sessions list, the progress of the project's cycles           |
  * | task updated / deleted /      | the inbox lists (titles, a task that is gone); deleted / restored also  |
  * | restored                      | the unread number and every task detail (an epic's tasks lose or regain |
  * |                               | it)                                                                     |
  * | comments                      | the task by id (with its activity) and by reference                     |
  * | project created               | project lists (sidebar)                                                 |
  * | project updated / statuses    | project lists and details, searches, every task detail                  |
+ * | project cycles                | the project's cycles and their progress, every search and count,        |
+ * |                               | every task detail (a hand-over or a deleted cycle moves tasks)          |
  * | project fields                | the above, plus the project's field list (a task's open text is local   |
  * |                               | state: a refresh never overwrites what is being typed)                  |
  * | project templates             | the project's template list and nothing else                            |
@@ -73,6 +76,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(taskKeys.detail(event.taskId));
 			stale(taskKeys.byRef(ws, event.ref));
 			stale([...projectKeys.all(ws), "detail"]);
+			// The progress of a cycle counts the tasks in it.
+			stale(cycleKeys.details(event.projectId));
 			// A change by an agent starts or grows a session of "Sesiones de agentes".
 			stale(agentSessionKeys.list(ws));
 			if (
@@ -98,6 +103,13 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			// A template touches nothing a project list, a task or a search shows.
 			if (event.op === "templates") {
 				stale(templateKeys.project(event.projectId));
+				return;
+			}
+			// A cycle changed (or handed its tasks over): its list, its progress and every task it touches.
+			if (event.op === "cycles") {
+				stale(cycleKeys.project(event.projectId));
+				void invalidateTaskSearch(qc, event.projectId);
+				void invalidateTaskDetails(qc);
 				return;
 			}
 			stale(projectKeys.all(ws));

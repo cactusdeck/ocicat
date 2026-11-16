@@ -8,6 +8,7 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import { TASK_TYPES, type TaskType } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
+import { cycleProblem } from "./cycleHandlers";
 import {
 	planFieldValues,
 	valuesOfTask,
@@ -335,6 +336,19 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					next.epicId,
 				);
 				if (problem) return fail("epicId", problem);
+			}
+			if (b.cycleId !== undefined) {
+				const problem = cycleProblem(
+					db,
+					task.projectId,
+					b.cycleId as string | null,
+				);
+				if (problem)
+					return err(422, "validation", problem.message, {
+						field: "cycleId",
+						valid: problem.valid,
+					});
+				next.cycleId = b.cycleId as string | null;
 			}
 			if (b.estimate !== undefined) next.estimate = b.estimate as number | null;
 			if (b.startDate !== undefined)

@@ -55,7 +55,7 @@ export function buildGroups(
 	groups: TaskCountsDTO["groups"],
 	scope: Pick<
 		Scope,
-		"statuses" | "people" | "labels" | "projects" | "workspace"
+		"statuses" | "people" | "labels" | "projects" | "workspace" | "cycles"
 	>,
 	t: Translate,
 	filtered: boolean,
@@ -64,6 +64,7 @@ export function buildGroups(
 	const people = new Map(scope.people.map((p) => [p.id, p]));
 	const labels = new Map(scope.labels.map((l) => [l.id, l]));
 	const projects = new Map(scope.projects.map((p) => [p.id, p]));
+	const cycles = new Map((scope.cycles ?? []).map((c) => [c.id, c]));
 	const missing = t("filter.missing");
 	const infos = groups
 		.filter((g) => g.count > 0 || !filtered)
@@ -125,6 +126,21 @@ export function buildGroups(
 						label: t(`task.type.${g.key as "task"}`),
 						startsFolded: false,
 					};
+				case "cycle": {
+					const cycle = g.key === null ? undefined : cycles.get(g.key);
+					return {
+						...base,
+						label:
+							g.key === null
+								? t("tasks.group.noCycle")
+								: cycle
+									? (cycle.name ??
+										t("cycles.default", { number: cycle.number }))
+									: missing,
+						// A closed cycle is history: nobody scans it by default.
+						startsFolded: cycle?.state === "closed",
+					};
+				}
 				default: {
 					// "project": the only field left.
 					const project = g.key === null ? undefined : projects.get(g.key);

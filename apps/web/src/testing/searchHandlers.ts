@@ -12,6 +12,7 @@ import {
 	type TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
+import { cycleStateOf } from "./cycleHandlers";
 import type { FakeDb } from "./handlers";
 import { served, type TaskHandlerHelpers } from "./taskHandlers";
 
@@ -139,10 +140,15 @@ function parseSearch(body: Record<string, unknown>) {
 			throw new Invalid(["within", "field"], "Invalid option");
 		if (w.key !== null && (typeof w.key !== "string" || w.key === ""))
 			throw new Invalid(["within", "key"], "Invalid key");
-		if (w.key === null && w.field !== "assignee" && w.field !== "label")
+		if (
+			w.key === null &&
+			w.field !== "assignee" &&
+			w.field !== "label" &&
+			w.field !== "cycle"
+		)
 			throw new Invalid(
 				["within", "key"],
-				"Only assignee and label groups can be empty",
+				"Only assignee, label, cycle and milestone groups can be empty",
 			);
 		within = { field: w.field as string, key: w.key as string | null };
 	}
@@ -278,6 +284,21 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					(has("none") && epic === null);
 				break;
 			}
+			case "cycle": {
+				// The server's `cycleMatch`: ids, `none`, and `current` (an open cycle that holds `today`).
+				const current = db.cycles.some(
+					(cycle) =>
+						cycle.id === task.cycleId &&
+						cycleStateOf(cycle, today) === "active",
+				);
+				match =
+					c.values.some(
+						(v) => v !== "none" && v !== "current" && task.cycleId === v,
+					) ||
+					(has("none") && task.cycleId === null) ||
+					(has("current") && current);
+				break;
+			}
 			case "assignee":
 			case "label": {
 				const owned = c.field === "assignee" ? task.assigneeIds : task.labelIds;
@@ -355,6 +376,8 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				return task.projectId === w.key;
 			case "type":
 				return task.type === w.key;
+			case "cycle":
+				return task.cycleId === w.key;
 			default:
 				return false;
 		}
@@ -461,6 +484,9 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				case "type":
 					add(task.type);
 					break;
+				case "cycle":
+					add(task.cycleId);
+					break;
 				case "assignee":
 					if (task.assigneeIds.length === 0) add(null);
 					for (const id of task.assigneeIds) add(id);
@@ -487,6 +513,16 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					(PRIORITY_INDEX.get(a.key ?? "") ?? 99) -
 					(PRIORITY_INDEX.get(b.key ?? "") ?? 99),
 			);
+		// Cycles in start-date order, the group without a cycle last.
+		if (field === "cycle") {
+			const start = (key: string | null) =>
+				key === null
+					? "\uffff"
+					: (db.cycles.find((c) => c.id === key)?.startDate ?? "");
+			return groups.sort((a, b) =>
+				start(a.key) < start(b.key) ? -1 : start(a.key) > start(b.key) ? 1 : 0,
+			);
+		}
 		return groups.sort((a, b) =>
 			a.key === b.key
 				? 0

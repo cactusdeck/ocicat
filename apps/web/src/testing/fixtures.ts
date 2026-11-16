@@ -21,6 +21,7 @@ import {
 	DEFAULT_PRIORITY_APPEARANCE,
 	resolveTheme,
 } from "@cactusdeck/pulso-shared";
+import type { FakeCycle } from "./cycleHandlers";
 import type { FakeTemplate } from "./templateHandlers";
 
 export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
@@ -200,6 +201,22 @@ export function makeTemplate(over: Partial<FakeTemplate> = {}): FakeTemplate {
 			subtasks: ["Reproducir", "Corregir"],
 			...over.body,
 		},
+	};
+}
+
+/** Cycle 1 of project p1, open; give it `number`, dates and the rest to make others (`id` follows the number). */
+export function makeCycle(over: Partial<FakeCycle> = {}): FakeCycle {
+	const number = over.number ?? 1;
+	return {
+		id: `cy${number}`,
+		projectId: "p1",
+		number,
+		name: null,
+		startDate: "2026-01-01",
+		endDate: "2026-01-14",
+		closedAt: null,
+		summary: null,
+		...over,
 	};
 }
 

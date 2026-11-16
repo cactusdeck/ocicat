@@ -169,6 +169,7 @@ const FIELDS_OF_PATCH: (keyof TaskDetailDTO)[] = [
 	"epicId",
 	"epic",
 	"parentEpicId",
+	"cycleId",
 	"assigneeIds",
 	"primaryAssigneeId",
 	"labelIds",
@@ -190,6 +191,7 @@ function applyPatch(task: TaskDetailDTO, patch: TaskPatch): TaskDetailDTO {
 			patch.parentId === null ? null : (patch.optimisticParent ?? task.parent);
 	}
 	if (patch.type !== undefined) next.type = patch.type;
+	if (patch.cycleId !== undefined) next.cycleId = patch.cycleId;
 	if (patch.epicId !== undefined) {
 		next.epicId = patch.epicId;
 		next.epic =

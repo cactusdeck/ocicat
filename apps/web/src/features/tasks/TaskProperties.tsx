@@ -31,6 +31,7 @@ import { keysOf } from "../palette/shortcuts";
 import { useShortcut } from "../palette/useShortcuts";
 import { useShell } from "../shell/ShellContext";
 import { CustomFieldsSection } from "./CustomFieldsSection";
+import { CycleField } from "./CycleField";
 import { EpicField } from "./EpicField";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
 import { TaskChip } from "./TaskChip";
@@ -239,6 +240,16 @@ export function TaskProperties({
 					/>
 				</Field>
 			</Property>
+			{project?.cyclesEnabled ? (
+				<div className={styles.property}>
+					<CycleField
+						project={project}
+						value={task.cycleId}
+						readOnly={readOnly}
+						onChange={(cycleId) => onChange({ cycleId })}
+					/>
+				</div>
+			) : null}
 			<EstimateField
 				value={task.estimate}
 				readOnly={readOnly}

@@ -1,5 +1,6 @@
 import {
 	type CustomFieldDTO,
+	type CycleDTO,
 	DUE_BUCKETS,
 	type FilterField,
 	isCustomFieldFilter,
@@ -41,6 +42,8 @@ export interface SentenceLookups {
 	projects: NameLookup;
 	/** The epics of the project (a view of the whole workspace has none); `name` is their title. */
 	epics?: NameLookup;
+	/** The cycles of the project by id (a view of the whole workspace has none). */
+	cycles?: ReadonlyMap<string, Pick<CycleDTO, "name" | "number" | "startDate">>;
 	/** The custom fields of the project by id; absent while they load (or on a view of the whole workspace). */
 	fields?: ReadonlyMap<string, CustomFieldDTO>;
 	/** `cf:` conditions the server left out of the last search because their field no longer exists. */
@@ -150,9 +153,14 @@ function valueLabel(
 			return (TASK_TYPES as readonly string[]).includes(id)
 				? t(`task.type.${id}` as MessageKey)
 				: null;
-		case "cycle":
+		case "cycle": {
 			if (id === "none") return t("filter.value.noCycle");
-			return id === "current" ? t("filter.value.currentCycle") : null;
+			if (id === "current") return t("filter.value.currentCycle");
+			const cycle = lookups.cycles?.get(id);
+			if (cycle)
+				return cycle.name ?? t("cycles.default", { number: cycle.number });
+			return lookups.unavailable?.has(field) ? t("filter.unknown") : null;
+		}
 		case "milestone":
 			return id === "none" ? t("filter.value.noMilestone") : null;
 		case "epic":
@@ -227,7 +235,13 @@ export function valueOptions(
 			case "type":
 				return TASK_TYPES;
 			case "cycle":
-				return ["current", "none"];
+				return [
+					"current",
+					"none",
+					...[...(lookups.cycles ?? [])]
+						.sort(([, a], [, b]) => (a.startDate < b.startDate ? -1 : 1))
+						.map(([id]) => id),
+				];
 			case "milestone":
 				return ["none"];
 			case "epic":

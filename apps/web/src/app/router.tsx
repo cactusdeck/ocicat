@@ -51,6 +51,13 @@ const FieldsPage = lazy(
 const TemplatesPage = lazy(
 	() => import("../features/projects/settings/TemplatesPage"),
 );
+const CyclesPage = lazy(() => import("../features/cycles/CyclesPage"));
+const CycleDetailPage = lazy(
+	() => import("../features/cycles/CycleDetailPage"),
+);
+const CycleSettingsPage = lazy(
+	() => import("../features/cycles/CycleSettingsPage"),
+);
 const AgentInstructions = lazy(
 	() => import("../features/projects/settings/AgentInstructions"),
 );
@@ -120,10 +127,11 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/p/:key                                       session → the project's last layout, the board at first (a previous key is replaced)
  *   /w/:ws/p/:key/board                                 session → the project's tasks as columns, one per status
  *   /w/:ws/p/:key/list                                  session → the project's tasks, grouped and sorted
+ *   /w/:ws/p/:key/cycles[/:number]                      session → the cycles of the project / one cycle with its tasks
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,appearance,invitations}  session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
- *   /w/:ws/p/:key/settings/{fields,templates}           session, project not archived (a guest sees it read-only)
+ *   /w/:ws/p/:key/settings/{fields,templates,cycles}    session, project not archived (a guest sees it read-only)
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
  *   /w/:ws/settings/agent-members                       session + workspace admin
@@ -154,6 +162,8 @@ export function AppRoutes() {
 								<Route index element={<ProjectIndexRedirect />} />
 								<Route path="board" element={<BoardPage />} />
 								<Route path="list" element={<ProjectTasksPage />} />
+								<Route path="cycles" element={<CyclesPage />} />
+								<Route path="cycles/:number" element={<CycleDetailPage />} />
 								<Route
 									path="settings"
 									element={
@@ -180,6 +190,7 @@ export function AppRoutes() {
 									/>
 									<Route path="fields" element={<FieldsPage />} />
 									<Route path="templates" element={<TemplatesPage />} />
+									<Route path="cycles" element={<CycleSettingsPage />} />
 									<Route
 										path="access"
 										element={

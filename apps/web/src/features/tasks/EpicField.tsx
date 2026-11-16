@@ -13,7 +13,7 @@ const plain = (s: string) =>
 /**
  * The epic of a task: a search over the epics of its project (nothing else can be chosen) and
  * "Sin épica". Picking changes the task at once, like every other property. A sub-task without an
- * epic of its own shows its parent's, marked "de la madre" (shown, not stored; picking sets its own).
+ * epic of its own shows its parent's, marked "de la tarea padre" (shown, not stored; picking sets its own).
  */
 export function EpicField({
 	task,
