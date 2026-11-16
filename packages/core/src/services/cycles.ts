@@ -269,7 +269,14 @@ export async function closeCycle(
 		);
 		if (cycle.closedAt !== null)
 			throw new PulsoError("conflict", "Ese ciclo ya está cerrado");
-		const { closedRow } = await closeAndCarry(ctx, tx, actor, project, cycle);
+		const { closedRow } = await closeAndCarry(
+			ctx,
+			tx,
+			actor,
+			project,
+			cycle,
+			today,
+		);
 		return toCycleDTO(closedRow, today);
 	});
 }

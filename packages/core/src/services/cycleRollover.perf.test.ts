@@ -79,12 +79,23 @@ describe("rollOverCycles budget", () => {
 		expect(idleMs).toBeLessThanOrEqual(200);
 
 		// Worst case, all at once: every project's active cycle ended and its 1,000 open
-		// tasks move (50,000 tasks and as many history rows in one go); one project
-		// must still fit the budget.
+		// tasks move (50,000 tasks and as many history rows in one go). The budget is per
+		// transaction (what holds the single-writer queue): each project commits on its
+		// own and publishes then, so the gaps between publishes are the transaction times.
+		const commits: number[] = [];
+		const publish = ctx.bus.publish.bind(ctx.bus);
+		ctx.bus.publish = (items) => {
+			commits.push(performance.now());
+			publish(items);
+		};
 		const t1 = performance.now();
 		const busy = await rollOverCycles(ctx, "2026-11-30");
-		const busyMs = performance.now() - t1;
+		const totalMs = performance.now() - t1;
 		expect(busy).toMatchObject({ closed: PROJECTS, carried: PROJECTS * TASKS });
-		expect(busyMs / PROJECTS).toBeLessThanOrEqual(200);
+		expect(commits).toHaveLength(PROJECTS);
+		const times = commits.map((at, i) => at - (commits[i - 1] ?? t1));
+		const maxMs = Math.max(...times);
+		expect(maxMs).toBeLessThanOrEqual(200);
+		expect(totalMs).toBeGreaterThan(0);
 	}, 60_000);
 });

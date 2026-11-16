@@ -33,7 +33,7 @@ export type RollOverResult = {
  * Closes `cycle` inside `tx`: stores its summary, moves its open tasks (not
  * started or started) to the project's next open cycle, or to none when there
  * is no next one and cycles are off, and creates that next cycle (the day after
- * this one ends, `cycleWeeks` long) when cycles are on. Done and canceled tasks
+ * the project's last cycle ends but never before `today`, `cycleWeeks` long) when cycles are on. Done and canceled tasks
  * stay. Each moved task gets a `cycle` event with `carried: true`. The caller
  * has checked the permission and that the cycle is not closed yet.
  */
@@ -43,6 +43,7 @@ export async function closeAndCarry(
 	actor: Actor,
 	project: ProjectRow,
 	cycle: CycleRow,
+	today: string,
 ): Promise<{ closedRow: CycleRow; carried: number; created: boolean }> {
 	const now = ctx.now();
 	const progress = await progressOf(tx, eq(tasks.cycleId, cycle.id));
@@ -70,11 +71,14 @@ export async function closeAndCarry(
 	let next = await findNext(tx, project.id, cycle.endDate);
 	let created = false;
 	if (!next && project.cyclesEnabled) {
-		const [{ latest } = { latest: null }] = await tx
-			.select({ latest: max(cycles.number) })
+		const [{ latest, lastEnd } = { latest: null, lastEnd: null }] = await tx
+			.select({ latest: max(cycles.number), lastEnd: max(cycles.endDate) })
 			.from(cycles)
 			.where(eq(cycles.projectId, project.id));
-		const startDate = addDays(cycle.endDate, 1);
+		// After every cycle of the project (a later closed one included), never in
+		// the past: a gap left by a long outage stays a gap, no empty cycles.
+		let startDate = addDays(lastEnd ?? cycle.endDate, 1);
+		if (startDate < today) startDate = today;
 		const row = {
 			id: ctx.newId(),
 			projectId: project.id,
@@ -155,9 +159,9 @@ async function findNext(
  * The automatic hand-over, for the server's timer: every open cycle that ended
  * before `today` is closed, in order, and its open tasks move on (see
  * `closeAndCarry`). Acts as the system. A server that was off for weeks catches
- * up here: overdue cycles close one after another and the cycles created along
- * the way start the day after the previous one ends, so none overlaps and the
- * tasks end in the first cycle that has not ended. Idempotent: a second pass
+ * up here: overdue cycles close one after another, the tasks end in the first
+ * cycle that has not ended, and the one cycle created starts after every cycle
+ * of the project and not before today, so it never overlaps (a gap stays a gap). Idempotent: a second pass
  * finds nothing. Archived projects are left alone.
  */
 export async function rollOverCycles(
@@ -194,7 +198,7 @@ export async function rollOverCycles(
 					.orderBy(asc(cycles.startDate))
 					.limit(1);
 				if (!cycle) break;
-				const done = await closeAndCarry(ctx, tx, SYSTEM, project, cycle);
+				const done = await closeAndCarry(ctx, tx, SYSTEM, project, cycle, day);
 				sub.closed += 1;
 				sub.carried += done.carried;
 				if (done.created) sub.created += 1;

@@ -209,29 +209,59 @@ describe("rollOverCycles", () => {
 
 		const result = await rollOverCycles(s.ctx, TODAY);
 
-		// 1 and 2 existed; 3 (Nov 2-15) was created already overdue; 4 holds today.
-		expect(result).toEqual({ closed: 3, carried: 9, created: 2 });
+		// 1 and 2 existed and are closed; the gap (Nov 2-15) stays a gap; 3 holds today.
 		const rows = await allCycles(s);
 		expect(rows.map((r) => [r.number, r.startDate, r.endDate])).toEqual([
 			[1, "2026-10-05", "2026-10-18"],
 			[2, "2026-10-19", "2026-11-01"],
-			[3, "2026-11-02", "2026-11-15"],
-			[4, "2026-11-16", "2026-11-29"],
+			[3, "2026-11-16", "2026-11-29"],
 		]);
-		expect(rows.map((r) => r.closedAt !== null)).toEqual([
-			true,
-			true,
-			true,
-			false,
-		]);
+		expect(result).toEqual({ closed: 2, carried: 6, created: 1 });
+		expect(rows.map((r) => r.closedAt !== null)).toEqual([true, true, false]);
+		for (const r of rows.slice(2)) expect(r.startDate >= TODAY).toBe(true);
 		for (const t of open) {
-			expect(await cycleOf(s, t.id)).toBe(rows[3]?.id);
-			expect(await eventsOf(s, t.id)).toHaveLength(3);
+			expect(await cycleOf(s, t.id)).toBe(rows[2]?.id);
+			expect(await eventsOf(s, t.id)).toHaveLength(2);
 		}
 		for (let i = 1; i < rows.length; i++)
 			expect((rows[i]?.startDate ?? "") > (rows[i - 1]?.endDate ?? "")).toBe(
 				true,
 			);
+	});
+
+	it("a created cycle never overlaps a later closed cycle", async () => {
+		const s = await setup();
+		const old = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-11-02",
+			endDate: "2026-11-15",
+		});
+		await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-12-07",
+			endDate: "2026-12-20",
+			closedAt: 1,
+		});
+		await fillCycle(s, old.id);
+		await rollOverCycles(s.ctx, TODAY);
+		const rows = await allCycles(s);
+		expect(rows.map((r) => [r.startDate, r.endDate])).toEqual([
+			["2026-11-02", "2026-11-15"],
+			["2026-12-07", "2026-12-20"],
+			["2026-12-21", "2027-01-03"],
+		]);
+	});
+
+	it("manual close of an ended cycle creates the next one from today, not in the past", async () => {
+		const s = await setup();
+		const old = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-10-05",
+			endDate: "2026-10-18",
+		});
+		await closeCycle(s.ctx, as(s.ana.id), old.id, { today: TODAY });
+		const rows = await allCycles(s);
+		expect(rows[1]?.startDate).toBe(TODAY);
 	});
 
 	it("does nothing on a second pass", async () => {
