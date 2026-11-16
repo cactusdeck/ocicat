@@ -22,10 +22,13 @@ export const RSS_LIMIT_BYTES = 300 * 1024 * 1024;
 export const HEALTHY_WITHIN_MS = 30_000;
 export const STOP_WITHIN_MS = 10_000;
 export const EVENT_WITHIN_MS = 2_000;
-/** The official MinIO image, pinned. `PULSO_CHECK_MINIO_IMAGE` may point at a mirror of it. */
+/**
+ * MinIO built by Chainguard, pinned by digest (minio/minio is no longer published). Its
+ * entrypoint is `minio` and it runs as a non-root user. `PULSO_CHECK_MINIO_IMAGE` overrides it.
+ */
 export const MINIO_IMAGE =
 	process.env.PULSO_CHECK_MINIO_IMAGE ??
-	"minio/minio:RELEASE.2025-09-07T16-13-09Z";
+	"cgr.dev/chainguard/minio@sha256:9158c67aa441627c366442e84656f689e16bec4809851ec64318561a365b69e4";
 const PREFIX = "pulso-check";
 const DOMAIN = "localhost:18443";
 const PASSWORD = "correct horse battery";
@@ -508,7 +511,7 @@ async function stepS3() {
 	const pull = docker(["pull", "-q", MINIO_IMAGE], { allowFail: true });
 	check(
 		pull.code === 0,
-		`Cannot pull ${MINIO_IMAGE} (${pull.err.trim()}). Set PULSO_CHECK_MINIO_IMAGE to a copy of the official image.`,
+		`Cannot pull ${MINIO_IMAGE} (${pull.err.trim()}). Set PULSO_CHECK_MINIO_IMAGE to another MinIO image.`,
 	);
 	const user = "pulsocheck";
 	const secret = `s${Math.random().toString(36).slice(2)}${Date.now()}`;
@@ -531,7 +534,8 @@ async function stepS3() {
 		`MINIO_ROOT_PASSWORD=${secret}`,
 		MINIO_IMAGE,
 		"server",
-		"/data",
+		// Writable by the image's non-root user; the container is thrown away afterwards.
+		"/tmp/minio",
 	]);
 	const endpoint = `http://127.0.0.1:${minioPort}`;
 	for (let i = 0; ; i++) {
