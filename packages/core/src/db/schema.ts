@@ -580,6 +580,30 @@ export const views = sqliteTable(
 	],
 );
 
+/** Task templates of a project; `body` is the JSON of a TemplateBody (validated on save, sanitised on read). */
+export const taskTemplates = sqliteTable(
+	"task_templates",
+	{
+		id: text("id").primaryKey(),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => projects.id, cascade),
+		name: text("name").notNull(),
+		/** Normalized name (no diacritics, lowercase): unique per project. */
+		searchName: text("search_name").notNull(),
+		body: text("body").notNull(),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [
+		unique("task_templates_project_id_search_name_unique").on(
+			t.projectId,
+			t.searchName,
+		),
+	],
+);
+
 /**
  * One inbox entry per person and event (a mention, an assignment, a comment or
  * a status change on a task they follow). Carries references only, never the

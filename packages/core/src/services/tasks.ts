@@ -74,6 +74,7 @@ import {
 	toTaskDetail,
 	toTaskSummaries,
 } from "./taskReads";
+import { templateSubtaskTitles } from "./templates";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
 
@@ -102,7 +103,7 @@ function invalidStatus(list: StatusRow[]): PulsoError {
 }
 
 /** Ids among `userIds` who may NOT be assigned: whoever cannot write in the project. */
-async function unassignable(
+export async function unassignable(
 	ctx: Ctx,
 	db: DbOrTx,
 	project: ProjectRow,
@@ -214,6 +215,10 @@ async function insertTask(
 		"project.write",
 		tx,
 	);
+	const subtaskTitles =
+		data.templateId === undefined
+			? []
+			: await templateSubtaskTitles(tx, project.id, data.templateId);
 	const list = await projectStatuses(tx, project.id);
 	const status =
 		data.statusId === undefined
@@ -309,6 +314,18 @@ async function insertTask(
 	await queueAgentWakeups(ctx, tx, actor, row, project, assigneeIds);
 	announce(tx, taskEvent("created", row, project, actor, ctx));
 	await announceTaskIds(tx, ctx, actor, [row.parentId], "updated");
+	// The template adds only its subtasks; every other value arrived explicitly.
+	for (const title of subtaskTitles)
+		await insertTask(
+			ctx,
+			actor,
+			tx,
+			parseInput(CreateTaskInputSchema, {
+				projectId: project.id,
+				title,
+				parentId: row.id,
+			}),
+		);
 	return { row: row as TaskRow, project };
 }
 

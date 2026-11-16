@@ -30,6 +30,7 @@ export * from "./schemas/realtime";
 export * from "./schemas/status";
 export * from "./schemas/task";
 export * from "./schemas/team";
+export * from "./schemas/template";
 export * from "./schemas/token";
 export * from "./schemas/user";
 export * from "./schemas/view";

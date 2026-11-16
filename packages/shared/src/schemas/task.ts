@@ -58,6 +58,8 @@ export const CreateTaskInput = z
 		type: TaskType.default("task"),
 		epicId: z.string().nullable().optional(),
 		fields: FieldValuesInput.optional(),
+		/** Only adds the template's subtasks; the other values travel explicitly. */
+		templateId: z.string().optional(),
 	})
 	.superRefine((v, ctx) => {
 		if (v.primaryAssigneeId && !v.assigneeIds.includes(v.primaryAssigneeId)) {

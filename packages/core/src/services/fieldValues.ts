@@ -117,21 +117,24 @@ const invalid = (
 	extra: Record<string, unknown> = {},
 ) => new PulsoError("validation", message, { field: key, ...extra });
 
+export interface PlannedFieldValue {
+	def: typeof customFields.$inferSelect;
+	/** Normalized: text trimmed, an empty text is null. */
+	value: FieldValue;
+}
+
 /**
- * Validates `values` against the fields of the task's project, writes them
- * and returns one `field` event per value that changed. Nothing is written
- * unless every value is valid. `field` names the argument in rejections
- * (`fields.<fieldId>`). Callers run it inside their transaction.
+ * Validates `values` against the fields of `project` and returns each one
+ * normalized, writing nothing. `field` names the argument in rejections
+ * (`fields.<fieldId>`).
  */
-export async function applyFieldValues(
+export async function planFieldValues(
 	ctx: Ctx,
-	tx: Tx,
-	_actor: Actor,
-	task: { id: string; projectId: string },
+	tx: DbOrTx,
 	project: ProjectRow,
 	values: FieldValuesInput,
 	field = "fields",
-): Promise<EventInput[]> {
+): Promise<PlannedFieldValue[]> {
 	const ids = Object.keys(values);
 	if (ids.length === 0) return [];
 	const defs = await tx
@@ -145,10 +148,7 @@ export async function applyFieldValues(
 		.where(eq(customFields.projectId, project.id));
 	const validFields = inProject.map((f) => ({ id: f.id, name: f.name }));
 
-	const planned: {
-		def: typeof customFields.$inferSelect;
-		value: FieldValue;
-	}[] = [];
+	const planned: PlannedFieldValue[] = [];
 	for (const id of ids) {
 		const key = `${field}.${id}`;
 		const def = byId.get(id);
@@ -211,7 +211,25 @@ export async function applyFieldValues(
 		}
 		planned.push({ def, value });
 	}
+	return planned;
+}
 
+/**
+ * Validates `values` against the fields of the task's project, writes them
+ * and returns one `field` event per value that changed. Nothing is written
+ * unless every value is valid. Callers run it inside their transaction.
+ */
+export async function applyFieldValues(
+	ctx: Ctx,
+	tx: Tx,
+	_actor: Actor,
+	task: { id: string; projectId: string },
+	project: ProjectRow,
+	values: FieldValuesInput,
+	field = "fields",
+): Promise<EventInput[]> {
+	const planned = await planFieldValues(ctx, tx, project, values, field);
+	if (planned.length === 0) return [];
 	const current = await tx
 		.select()
 		.from(taskFieldValues)

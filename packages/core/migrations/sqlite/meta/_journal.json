@@ -85,6 +85,13 @@
       "when": 1794849184400,
       "tag": "0011_custom_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1794849922611,
+      "tag": "0012_task_templates",
+      "breakpoints": true
     }
   ]
 }

@@ -63,6 +63,20 @@ async function world() {
 		name: "Cliente",
 		kind: "text",
 	});
+	const template = await core.createTemplate(ctx, admin, project.id, {
+		name: "Plantilla",
+		body: {
+			type: "task",
+			title: "",
+			description: "",
+			priority: "none",
+			labelIds: [],
+			assigneeIds: [],
+			estimate: null,
+			fields: {},
+			subtasks: [],
+		},
+	});
 	const view = await core.createView(ctx, admin, {
 		workspaceId: ws.id,
 		projectId: null,
@@ -127,6 +141,7 @@ async function world() {
 		relation,
 		extra,
 		field,
+		template,
 		view,
 		invitation,
 		agent,
@@ -257,6 +272,24 @@ const WRITERS: Record<string, [Call, boolean]> = {
 			core.createTasks(w.ctx, a, [{ projectId: w.project.id, title: "Lote" }]),
 		true,
 	],
+	createTemplate: [
+		(w, a) =>
+			core.createTemplate(w.ctx, a, w.project.id, {
+				name: "Otra",
+				body: {
+					type: "task",
+					title: "",
+					description: "",
+					priority: "none",
+					labelIds: [],
+					assigneeIds: [],
+					estimate: null,
+					fields: {},
+					subtasks: ["Uno"],
+				},
+			}),
+		true,
+	],
 	createTeam: [
 		(w, a) => core.createTeam(w.ctx, a, w.ws.id, { name: "Equipo 2" }),
 		false,
@@ -315,6 +348,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	],
 	deleteTask: [(w, a) => core.deleteTask(w.ctx, a, w.t1.id), false],
 	deleteTeam: [(w, a) => core.deleteTeam(w.ctx, a, w.team.id), false],
+	deleteTemplate: [
+		(w, a) => core.deleteTemplate(w.ctx, a, w.template.id),
+		true,
+	],
 	deleteView: [(w, a) => core.deleteView(w.ctx, a, w.view.id), true],
 	disableAgent: [(w, a) => core.disableAgent(w.ctx, a, w.agent.id), false],
 	enableAgent: [(w, a) => core.enableAgent(w.ctx, a, w.agent.id), false],
@@ -435,6 +472,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		(w, a) => core.updateStatus(w.ctx, a, w.extra.id, { name: "Otro" }),
 		false,
 	],
+	updateTemplate: [
+		(w, a) => core.updateTemplate(w.ctx, a, w.template.id, { name: "Nueva" }),
+		true,
+	],
 	updateTask: [
 		(w, a) => core.updateTask(w.ctx, a, w.t1.id, { title: "Cambiado" }),
 		true,
@@ -476,14 +517,14 @@ const WRITERS: Record<string, [Call, boolean]> = {
  * Anything not named here or in WRITERS fails the completeness test.
  */
 const NOT_WRITERS = new Set(
-	"OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent applyFieldValues can classifyAddress commentsEvent communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
+	"OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent applyFieldValues can classifyAddress commentsEvent communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser planFieldValues unassignable templateSubtaskTitles templateDefaults workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
 		" ",
 	),
 );
 
 /** Reads, public lookups, and writers with no actor or called only by the server or a job. */
 const OTHER = new Set(
-	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions searchTasks sessionValid setup touchToken unreadCount".split(
+	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions searchTasks sessionValid setup touchToken unreadCount".split(
 		" ",
 	),
 );
