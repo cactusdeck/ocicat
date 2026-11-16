@@ -384,6 +384,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	deleteTask: [(w, a) => core.deleteTask(w.ctx, a, w.t1.id), false],
 	deleteTeam: [(w, a) => core.deleteTeam(w.ctx, a, w.team.id), false],
 	deleteCycle: [(w, a) => core.deleteCycle(w.ctx, a, w.cycle.id), true],
+	closeCycle: [
+		(w, a) => core.closeCycle(w.ctx, a, w.cycle.id, { today: "2026-11-16" }),
+		true,
+	],
 	deleteTemplate: [
 		(w, a) => core.deleteTemplate(w.ctx, a, w.template.id),
 		true,
@@ -571,7 +575,7 @@ const NOT_WRITERS = new Set(
 
 /** Reads, public lookups, and writers with no actor or called only by the server or a job. */
 const OTHER = new Set(
-	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions searchTasks sessionValid setup touchToken unreadCount".split(
+	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions rollOverCycles searchTasks sessionValid setup touchToken unreadCount".split(
 		" ",
 	),
 );

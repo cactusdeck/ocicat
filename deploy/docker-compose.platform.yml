@@ -29,6 +29,7 @@ services:
       PULSO_S3_PREFIX: ${PULSO_S3_PREFIX:-}
       PULSO_S3_PATH_STYLE: ${PULSO_S3_PATH_STYLE:-}
       PULSO_MIN_FREE_MB: ${PULSO_MIN_FREE_MB:-}
+      PULSO_TIMEZONE: ${PULSO_TIMEZONE:-}
     volumes:
       # UN solo volumen para todo /data: restaurar cambia files/ dentro de él.
       - pulso-data:/data

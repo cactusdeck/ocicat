@@ -20,6 +20,7 @@ export * from "./services/claims";
 export * from "./services/comments";
 export * from "./services/customFields";
 export * from "./services/cycleAccess";
+export { type RollOverResult, rollOverCycles } from "./services/cycleRollover";
 export * from "./services/cycles";
 export * from "./services/events";
 export * from "./services/fieldValues";

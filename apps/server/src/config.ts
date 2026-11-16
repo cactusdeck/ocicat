@@ -46,6 +46,8 @@ export type Config = {
 	s3: S3Config | null;
 	/** Running in the official image (`PULSO_IN_DOCKER=1`, set by its Dockerfile): messages add Docker hints. */
 	inDocker: boolean;
+	/** IANA zone whose calendar day is "today" for cycles (`PULSO_TIMEZONE`, default `UTC`). */
+	timeZone: string;
 	/** Free space an upload to disk must leave on the volume (`PULSO_MIN_FREE_MB`, default 512). */
 	minFreeBytes: number;
 };
@@ -240,6 +242,20 @@ const S3_EXAMPLES: Record<(typeof S3_REQUIRED)[number], string> = {
 	PULSO_S3_SECRET_ACCESS_KEY: "…",
 };
 
+/** `PULSO_TIMEZONE`: an IANA zone name (`UTC` when unset); the runtime itself says what it knows. */
+function parseTimeZone(raw: string | undefined): string {
+	const value = raw?.trim();
+	if (!value) return "UTC";
+	try {
+		new Intl.DateTimeFormat("en-CA", { timeZone: value });
+	} catch {
+		throw new ConfigError(
+			`PULSO_TIMEZONE no es una zona horaria válida: «${value}». Usa un nombre IANA. Ejemplo: PULSO_TIMEZONE=America/Guayaquil`,
+		);
+	}
+	return value;
+}
+
 /** Reads and validates the environment; throws a one-line `ConfigError`. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	const publicUrl = parsePublicUrl(env.PULSO_PUBLIC_URL);
@@ -269,6 +285,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		trustProxy: parseTrustProxy(env.PULSO_TRUST_PROXY),
 		s3: parseS3Config(env),
 		inDocker: env.PULSO_IN_DOCKER?.trim() === "1",
+		timeZone: parseTimeZone(env.PULSO_TIMEZONE),
 		minFreeBytes: parseMinFreeBytes(env.PULSO_MIN_FREE_MB),
 	};
 }

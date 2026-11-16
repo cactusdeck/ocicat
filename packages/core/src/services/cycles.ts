@@ -18,6 +18,7 @@ import { cycles, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { type CycleRow, loadCycleFor } from "./cycleAccess";
+import { closeAndCarry } from "./cycleRollover";
 import { toCycleDTO } from "./mappers";
 import { cycleProgress } from "./progress";
 import { loadProjectFor } from "./projects";
@@ -137,9 +138,10 @@ export async function createCycle(
 			.where(eq(cycles.projectId, project.id))
 			.orderBy(desc(cycles.endDate))
 			.limit(1);
-		// Without dates: the day after the last cycle (today for the first one).
-		const startDate =
-			data.startDate ?? (last ? addDays(last.endDate, 1) : today);
+		// Without dates: the day after the last cycle, but never in the past.
+		let fallback = last ? addDays(last.endDate, 1) : today;
+		if (fallback < today) fallback = today;
+		const startDate = data.startDate ?? fallback;
 		const endDate =
 			data.endDate ?? addDays(startDate, project.cycleWeeks * 7 - 1);
 		assertRange(startDate, endDate);
@@ -242,5 +244,32 @@ export async function deleteCycle(
 			.where(eq(tasks.cycleId, cycle.id));
 		await tx.delete(cycles).where(eq(cycles.id, cycle.id));
 		announce(tx, projectEvent("cycles", project, actor, ctx));
+	});
+}
+
+/**
+ * Closes a cycle now, even before its end date, and hands its open tasks over
+ * exactly like the automatic roll-over (next cycle, a new one when cycles are
+ * on, or none). Needs `project.write`; a cycle that is closed already is a `conflict`.
+ */
+export async function closeCycle(
+	ctx: Ctx,
+	actor: Actor,
+	cycleId: string,
+	opts: CycleToday,
+): Promise<CycleDTO> {
+	const today = parseToday(opts.today);
+	return runTx(ctx, async (tx) => {
+		const { cycle, project } = await loadCycleFor(
+			ctx,
+			actor,
+			cycleId,
+			"project.write",
+			tx,
+		);
+		if (cycle.closedAt !== null)
+			throw new PulsoError("conflict", "Ese ciclo ya está cerrado");
+		const { closedRow } = await closeAndCarry(ctx, tx, actor, project, cycle);
+		return toCycleDTO(closedRow, today);
 	});
 }

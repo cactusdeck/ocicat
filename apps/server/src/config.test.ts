@@ -300,3 +300,32 @@ describe("S3 storage configuration", () => {
 			).toThrow("PULSO_S3_ENDPOINT");
 	});
 });
+
+describe("PULSO_TIMEZONE", () => {
+	it("defaults to UTC", () => {
+		expect(loadConfig(base).timeZone).toBe("UTC");
+		expect(loadConfig({ ...base, PULSO_TIMEZONE: "  " }).timeZone).toBe("UTC");
+	});
+
+	it("accepts an IANA zone", () => {
+		expect(
+			loadConfig({ ...base, PULSO_TIMEZONE: "America/Guayaquil" }).timeZone,
+		).toBe("America/Guayaquil");
+	});
+
+	it("rejects an unknown zone with a one-line message in Spanish that names the variable", () => {
+		const err = (() => {
+			try {
+				loadConfig({ ...base, PULSO_TIMEZONE: "Mars/Olympus" });
+			} catch (e) {
+				return e;
+			}
+		})();
+		expect(err).toBeInstanceOf(ConfigError);
+		const message = (err as ConfigError).message;
+		expect(message).toContain("PULSO_TIMEZONE");
+		expect(message).toContain("Mars/Olympus");
+		expect(message).toContain("America/Guayaquil");
+		expect(message).not.toContain("\n");
+	});
+});

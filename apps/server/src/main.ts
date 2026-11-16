@@ -6,6 +6,7 @@ import { checkS3Storage, createS3FileStore } from "./adapters/s3Files";
 import { startHeartbeat } from "./backup";
 import { ConfigError, loadConfig } from "./config";
 import { buildCtx, prepareStorage, secretKeyPath, uploadTempDir } from "./ctx";
+import { startCycleJobs } from "./cycleJobs";
 import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { createLimits } from "./http/limits";
@@ -94,6 +95,8 @@ async function main(): Promise<void> {
 	const realtime = attachRealtime({ server, ctx, config, limits });
 	// Housekeeping: first sweep after a minute, then every 6 hours.
 	const jobs = startJobs({ ctx });
+	// Cycle hand-over: a pass 30 s after start, then every 15 minutes.
+	const cycleJobs = startCycleJobs({ ctx, timeZone: config.timeZone });
 	mcp.start();
 	// Wake-up webhooks for agents: a pass every 15 s over what core queued.
 	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
@@ -122,8 +125,7 @@ async function main(): Promise<void> {
 		// MCP sessions (their open streams would hold server.close() just like
 		// the sockets), then the server, then the database. Upgraded sockets are
 		// not idle keep-alives: server.close() would wait for them forever.
-		jobs
-			.stop()
+		Promise.all([jobs.stop(), cycleJobs.stop()])
 			.finally(() => webhooks.stop())
 			.finally(() => realtime.stop())
 			.finally(() => mcp.stop())

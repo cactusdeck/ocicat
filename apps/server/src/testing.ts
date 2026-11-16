@@ -38,6 +38,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 		trustProxy: false,
 		s3: null,
 		inDocker: false,
+		timeZone: "UTC",
 		minFreeBytes: 512 * 1024 * 1024,
 		...overrides,
 	};
