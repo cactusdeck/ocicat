@@ -27,6 +27,8 @@ import type { Actor, Ctx } from "../ctx";
 import {
 	commentReactions,
 	comments,
+	customFieldOptions,
+	customFields,
 	labels,
 	projects,
 	statuses,
@@ -48,6 +50,7 @@ import {
 	recordEvents,
 	statusEvent,
 } from "./events";
+import { readFieldValues, writeFieldValue } from "./fieldValues";
 import { projectResource } from "./projects";
 import {
 	announce,
@@ -257,6 +260,66 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 		for (const id of [current, from])
 			if (typeof id === "string") env.applied.touched.add(id);
 	}
+	return ok;
+}
+
+/** A custom field value: back to `from` if it still holds `to`; `not_undoable` once the field (or the option) is gone. */
+async function undoField(env: Env): Promise<Outcome> {
+	const { tx, task, data, ctx } = env;
+	const fieldId = typeof data.fieldId === "string" ? data.fieldId : null;
+	if (!fieldId || !("from" in data) || !("to" in data))
+		return no("not_undoable");
+	const [def] = await tx
+		.select()
+		.from(customFields)
+		.where(
+			and(
+				eq(customFields.id, fieldId),
+				eq(customFields.projectId, task.projectId),
+			),
+		)
+		.limit(1);
+	if (!def) return no("not_undoable");
+	const current = (await readFieldValues(tx, task.id))[fieldId] ?? null;
+	if (!sameValue(current, data.to)) return no("changed_since");
+	const from =
+		typeof data.from === "string" || typeof data.from === "number"
+			? data.from
+			: null;
+	if (def.kind === "select" && typeof from === "string") {
+		const [option] = await tx
+			.select({ id: customFieldOptions.id })
+			.from(customFieldOptions)
+			.where(
+				and(
+					eq(customFieldOptions.id, from),
+					eq(customFieldOptions.fieldId, fieldId),
+				),
+			)
+			.limit(1);
+		if (!option) return no("not_undoable");
+	}
+	if (def.kind === "person" && typeof from === "string") {
+		try {
+			await assertAssignable(ctx, tx, env.project, [from]);
+		} catch (e) {
+			if (e instanceof PulsoError) return no("changed_since");
+			throw e;
+		}
+	}
+	await writeFieldValue(ctx, tx, task.id, fieldId, def.kind, from);
+	await tx
+		.update(tasks)
+		.set({ updatedAt: ctx.now() })
+		.where(eq(tasks.id, task.id));
+	env.emit.add(task.id, "field", {
+		fieldId,
+		name: def.name,
+		kind: def.kind,
+		from: current,
+		to: from,
+	});
+	env.applied.touched.add(task.id);
 	return ok;
 }
 
@@ -649,6 +712,7 @@ const HANDLERS: Record<UndoableKind, (env: Env) => Promise<Outcome>> = {
 	parent: (e) => undoScalar(e, "parent"),
 	type: (e) => undoScalar(e, "type"),
 	epic: (e) => undoScalar(e, "epic"),
+	field: undoField,
 	primary_assignee: (e) => undoScalar(e, "primary_assignee"),
 	assignee_added: undoAssigneeAdded,
 	assignee_removed: undoAssigneeRemoved,
@@ -747,6 +811,7 @@ async function groupOf(tx: Tx, row: EventRow): Promise<EventRow[]> {
 
 /** Kinds whose later events touch the same thing, and the data fields that say which thing. */
 const SAME_THING: Record<string, { kinds: string[]; keys: string[] }> = {
+	field: { kinds: ["field"], keys: ["fieldId"] },
 	assignee_added: {
 		kinds: ["assignee_added", "assignee_removed"],
 		keys: ["userId"],

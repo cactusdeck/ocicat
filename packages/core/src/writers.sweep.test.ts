@@ -59,6 +59,10 @@ async function world() {
 		category: "started",
 		color: "red",
 	});
+	const field = await core.createCustomField(ctx, admin, project.id, {
+		name: "Cliente",
+		kind: "text",
+	});
 	const view = await core.createView(ctx, admin, {
 		workspaceId: ws.id,
 		projectId: null,
@@ -122,6 +126,7 @@ async function world() {
 		attachment,
 		relation,
 		extra,
+		field,
 		view,
 		invitation,
 		agent,
@@ -207,6 +212,14 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		(w, a) => core.createComment(w.ctx, a, w.t1.id, { body: "otra" }),
 		true,
 	],
+	createCustomField: [
+		(w, a) =>
+			core.createCustomField(w.ctx, a, w.project.id, {
+				name: "Horas",
+				kind: "number",
+			}),
+		false,
+	],
 	createInvitation: [
 		(w, a) =>
 			core.createInvitation(w.ctx, a, w.ws.id, { role: "member", teamIds: [] }),
@@ -288,6 +301,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		true,
 	],
 	deleteComment: [(w, a) => core.deleteComment(w.ctx, a, w.comment.id), true],
+	deleteCustomField: [
+		(w, a) => core.deleteCustomField(w.ctx, a, w.field.id),
+		false,
+	],
 	deleteLabel: [(w, a) => core.deleteLabel(w.ctx, a, w.label.id), true],
 	deleteStatus: [
 		(w, a) =>
@@ -305,6 +322,11 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	markNotifications: [
 		(w, a) => core.markNotifications(w.ctx, a, w.ws.id, { all: true }),
 		true,
+	],
+	moveCustomField: [
+		(w, a) =>
+			core.moveCustomField(w.ctx, a, w.field.id, { afterFieldId: null }),
+		false,
 	],
 	moveStatus: [
 		(w, a) => core.moveStatus(w.ctx, a, w.extra.id, { afterStatusId: null }),
@@ -391,6 +413,10 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		(w, a) => core.updateLabel(w.ctx, a, w.label.id, { name: "otro" }),
 		true,
 	],
+	updateCustomField: [
+		(w, a) => core.updateCustomField(w.ctx, a, w.field.id, { name: "Otro" }),
+		false,
+	],
 	updateMember: [
 		(w, a) =>
 			core.updateMember(w.ctx, a, w.ws.id, w.other.id, { role: "guest" }),
@@ -450,14 +476,14 @@ const WRITERS: Record<string, [Call, boolean]> = {
  * Anything not named here or in WRITERS fails the completeness test.
  */
 const NOT_WRITERS = new Set(
-	"OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent can classifyAddress commentsEvent communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive knownMigrationTags labelRemovedEvent loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid workspaceIdsOfUser workspaceNotFound activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
+	"OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent applyFieldValues can classifyAddress commentsEvent communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
 		" ",
 	),
 );
 
 /** Reads, public lookups, and writers with no actor or called only by the server or a job. */
 const OTHER = new Set(
-	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions searchTasks sessionValid setup touchToken unreadCount".split(
+	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions searchTasks sessionValid setup touchToken unreadCount".split(
 		" ",
 	),
 );

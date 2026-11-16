@@ -44,6 +44,7 @@ import type { DbOrTx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { activeClaims, withClaims } from "./claims";
 import { fromBase64Url, toBase64Url } from "./cursor";
+import { readFieldValues } from "./fieldValues";
 import { toAttachmentDTO, toProjectBriefDTO } from "./mappers";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import { parseInput } from "./validate";
@@ -418,6 +419,7 @@ export async function toTaskDetail(
 		relations,
 		hiddenRelationCount,
 		attachments: await loadTaskAttachments(db, task.id),
+		fields: await readFieldValues(db, task.id),
 	};
 }
 

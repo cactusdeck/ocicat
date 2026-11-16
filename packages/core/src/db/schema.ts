@@ -3,6 +3,7 @@ import {
 	index,
 	integer,
 	primaryKey,
+	real,
 	sqliteTable,
 	text,
 	unique,
@@ -319,6 +320,69 @@ export const tasks = sqliteTable(
 		),
 		index("tasks_parent_id_idx").on(t.parentId),
 		index("tasks_epic_id_idx").on(t.epicId),
+	],
+);
+
+export const customFields = sqliteTable(
+	"custom_fields",
+	{
+		id: text("id").primaryKey(),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => projects.id, cascade),
+		name: text("name").notNull(),
+		/** Normalized name (no diacritics, lowercase): unique per project. */
+		searchName: text("search_name").notNull(),
+		/** `text | number | date | select | person`; never changes. */
+		kind: text("kind").notNull(),
+		position: text("position").notNull(),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [
+		unique("custom_fields_project_id_search_name_unique").on(
+			t.projectId,
+			t.searchName,
+		),
+	],
+);
+
+export const customFieldOptions = sqliteTable(
+	"custom_field_options",
+	{
+		id: text("id").primaryKey(),
+		fieldId: text("field_id")
+			.notNull()
+			.references(() => customFields.id, cascade),
+		name: text("name").notNull(),
+		color: text("color").notNull(),
+		position: text("position").notNull(),
+	},
+	(t) => [index("custom_field_options_field_id_idx").on(t.fieldId)],
+);
+
+export const taskFieldValues = sqliteTable(
+	"task_field_values",
+	{
+		taskId: text("task_id")
+			.notNull()
+			.references(() => tasks.id, cascade),
+		fieldId: text("field_id")
+			.notNull()
+			.references(() => customFields.id, cascade),
+		textValue: text("text_value"),
+		numberValue: real("number_value"),
+		dateValue: text("date_value"),
+		optionId: text("option_id").references(
+			() => customFieldOptions.id,
+			cascade,
+		),
+		userId: text("user_id").references(() => users.id, setNull),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.taskId, t.fieldId] }),
+		index("task_field_values_field_id_option_id_idx").on(t.fieldId, t.optionId),
+		index("task_field_values_field_id_user_id_idx").on(t.fieldId, t.userId),
 	],
 );
 

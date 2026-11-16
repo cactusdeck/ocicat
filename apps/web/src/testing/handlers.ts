@@ -1364,6 +1364,7 @@ export function handlersFor(db: FakeDb) {
 				relations: [],
 				hiddenRelationCount: 0,
 				attachments: [],
+				fields: {},
 			};
 			return HttpResponse.json(detail, { status: 201 });
 		}),

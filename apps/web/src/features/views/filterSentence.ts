@@ -1,6 +1,7 @@
 import {
 	DUE_BUCKETS,
 	type FilterField,
+	isCustomFieldFilter,
 	PRIORITIES,
 	STATUS_CATEGORIES,
 	TASK_TYPES,
@@ -103,22 +104,31 @@ export function filterSentence(
 	lookups: SentenceLookups,
 	t: Translate,
 ): SentenceCondition[] {
-	return filter.conditions.map((condition) => ({
-		field: condition.field,
-		label: fieldLabel(condition.field, t),
-		op: condition.op,
-		values: condition.values.map((id) => {
-			const label = valueLabel(condition.field, id, lookups, t);
-			return label === null
-				? { id, label: t("filter.missing"), missing: true }
-				: {
-						id,
-						label,
-						missing: false,
-						...(isAgent(condition.field, id, lookups) ? { agent: true } : {}),
-					};
-		}),
-	}));
+	// `cf:` (custom field) conditions get their words with the field screens (plan task 7).
+	return filter.conditions.flatMap((condition) => {
+		const field = condition.field;
+		if (isCustomFieldFilter(field)) return [];
+		return [
+			{
+				field: field as FilterField,
+				label: fieldLabel(field as FilterField, t),
+				op: condition.op,
+				values: condition.values.map((id) => {
+					const label = valueLabel(field as FilterField, id, lookups, t);
+					return label === null
+						? { id, label: t("filter.missing"), missing: true }
+						: {
+								id,
+								label,
+								missing: false,
+								...(isAgent(field as FilterField, id, lookups)
+									? { agent: true }
+									: {}),
+							};
+				}),
+			},
+		];
+	});
 }
 
 /** Every value a person can pick for `field`, in the order they should be offered. */

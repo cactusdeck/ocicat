@@ -15,6 +15,7 @@ export * from "./schemas/attachment";
 export * from "./schemas/auth";
 export * from "./schemas/comment";
 export * from "./schemas/common";
+export * from "./schemas/customField";
 export * from "./schemas/filter";
 export * from "./schemas/instance";
 export * from "./schemas/invitation";

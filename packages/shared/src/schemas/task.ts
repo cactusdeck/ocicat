@@ -4,6 +4,7 @@ import { TASK_TYPES } from "../taskTypes";
 import { TaskClaimDTO } from "./agent";
 import { AttachmentDTO } from "./attachment";
 import { trimmed } from "./common";
+import { FieldValue, FieldValuesInput } from "./customField";
 import { ProjectBriefDTO } from "./project";
 import { StatusCategory } from "./status";
 
@@ -56,6 +57,7 @@ export const CreateTaskInput = z
 		parentId: z.string().nullable().optional(),
 		type: TaskType.default("task"),
 		epicId: z.string().nullable().optional(),
+		fields: FieldValuesInput.optional(),
 	})
 	.superRefine((v, ctx) => {
 		if (v.primaryAssigneeId && !v.assigneeIds.includes(v.primaryAssigneeId)) {
@@ -92,6 +94,7 @@ export const UpdateTaskInput = z
 		removeAssigneeIds: IdList.optional(),
 		addLabelIds: z.array(z.string()).max(MAX_LABELS).optional(),
 		removeLabelIds: z.array(z.string()).max(MAX_LABELS).optional(),
+		fields: FieldValuesInput.optional(),
 	})
 	.refine((v) => Object.values(v).some((x) => x !== undefined), {
 		message: "Nothing to update",
@@ -207,6 +210,8 @@ export const TaskDetailDTO = TaskSummaryDTO.extend({
 	/** Relations to tasks the viewer cannot see; counted, never described. */
 	hiddenRelationCount: z.number(),
 	attachments: z.array(AttachmentDTO),
+	/** Custom field values, only those with a value. */
+	fields: z.record(z.string(), FieldValue),
 });
 export type TaskDetailDTO = z.infer<typeof TaskDetailDTO>;
 

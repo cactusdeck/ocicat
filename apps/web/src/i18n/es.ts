@@ -707,6 +707,7 @@ const es = {
 	"activity.hiddenTask": "tarea no visible",
 	"activity.unavailableTask": "no se pudo cargar",
 	"activity.type": "{actor} cambió el tipo de {from} a {to}",
+	"activity.field": "{actor} cambió {name} de {from} a {to}",
 	"activity.epic": "{actor} cambió la épica de {from} a {to}",
 	"activity.noEpic": "ninguna",
 	"task.type.task": "Tarea",

@@ -704,6 +704,7 @@ const en: Record<keyof typeof es, string> = {
 	"activity.hiddenTask": "task not visible",
 	"activity.unavailableTask": "could not be loaded",
 	"activity.type": "{actor} changed the type from {from} to {to}",
+	"activity.field": "{actor} changed {name} from {from} to {to}",
 	"activity.epic": "{actor} changed the epic from {from} to {to}",
 	"activity.noEpic": "none",
 	"task.type.task": "Task",

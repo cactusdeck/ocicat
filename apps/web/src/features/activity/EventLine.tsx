@@ -127,6 +127,11 @@ export function EventLine({
 					})
 				: t("activity.viaMcp", { actor: person0 })
 			: person0;
+	// Option and person ids read as they are until the field screens name them (plan task 7).
+	const fieldText = (v: unknown) =>
+		v === null || v === undefined || v === ""
+			? t("activity.noEpic")
+			: String(v);
 	const task = (id: unknown) => {
 		const key = str(id);
 		return key ? <TaskMention id={key} slug={lookups.slug} /> : gone;
@@ -204,6 +209,13 @@ export function EventLine({
 			line = sentence("activity.epic", {
 				from: data.from ? task(data.from) : t("activity.noEpic"),
 				to: data.to ? task(data.to) : t("activity.noEpic"),
+			});
+			break;
+		case "field":
+			line = sentence("activity.field", {
+				name: str(data.name) ?? "",
+				from: fieldText(data.from),
+				to: fieldText(data.to),
 			});
 			break;
 		case "assignee_added":

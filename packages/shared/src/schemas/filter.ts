@@ -25,14 +25,24 @@ const CLOSED: Partial<Record<FilterField, readonly string[]>> = {
 	type: TASK_TYPES,
 };
 
+/** `cf:` + the id of a custom field (select or person); the id is checked in `core` when the filter runs. */
+export const CUSTOM_FIELD_FILTER_PREFIX = "cf:";
+export const isCustomFieldFilter = (field: string): boolean =>
+	field.startsWith(CUSTOM_FIELD_FILTER_PREFIX) &&
+	field.length > CUSTOM_FIELD_FILTER_PREFIX.length;
+const CustomFieldFilterField = z
+	.string()
+	.max(110)
+	.refine(isCustomFieldFilter, { message: "Not a filter field" });
+
 export const FilterCondition = z
 	.object({
-		field: FilterField,
+		field: z.union([FilterField, CustomFieldFilterField]),
 		op: z.enum(["is", "is_not"]),
 		values: z.array(z.string().min(1).max(100)).min(1).max(MAX_FILTER_VALUES),
 	})
 	.superRefine((c, ctx) => {
-		const closed = CLOSED[c.field];
+		const closed = CLOSED[c.field as FilterField];
 		const seen = new Set<string>();
 		c.values.forEach((v, i) => {
 			if (seen.has(v)) {
@@ -126,7 +136,11 @@ export const SearchTasksInput = z
 export type SearchTasksInput = z.infer<typeof SearchTasksInput>;
 
 /** `total` = tasks that match; `scopeTotal` = every task in scope. */
-export const SearchTasksDTO = TaskPageDTO.extend({ scopeTotal: z.number() });
+export const SearchTasksDTO = TaskPageDTO.extend({
+	scopeTotal: z.number(),
+	/** `cf:` conditions left out because their field no longer exists. */
+	ignoredConditions: z.array(z.string()).optional(),
+});
 export type SearchTasksDTO = z.infer<typeof SearchTasksDTO>;
 
 export const CountTasksInput = z.object({

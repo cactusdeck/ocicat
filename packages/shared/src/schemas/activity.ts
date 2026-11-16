@@ -13,6 +13,8 @@ export const TASK_EVENT_KINDS = [
 	"parent",
 	"type",
 	"epic",
+	/** `{ fieldId, name, kind, from, to }`: a custom field value. */
+	"field",
 	"assignee_added",
 	"assignee_removed",
 	"primary_assignee",
@@ -49,6 +51,7 @@ export const UNDOABLE_EVENT_KINDS = [
 	"parent",
 	"type",
 	"epic",
+	"field",
 	"primary_assignee",
 	"assignee_added",
 	"assignee_removed",

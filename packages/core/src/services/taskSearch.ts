@@ -4,6 +4,8 @@ import {
 	type DueBucket,
 	dueRange,
 	type FilterCondition,
+	type FilterField,
+	isCustomFieldFilter,
 	normalizeSearch,
 	PRIORITIES,
 	PulsoError,
@@ -43,9 +45,11 @@ import {
 } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import {
+	customFields,
 	projectKeys,
 	statuses,
 	taskAssignees,
+	taskFieldValues,
 	taskLabels,
 	tasks,
 } from "../db/schema";
@@ -228,7 +232,7 @@ const liveEpicIds = (db: DbOrTx) =>
 function conditionSql(
 	db: DbOrTx,
 	actor: Actor,
-	c: FilterCondition,
+	c: FilterCondition & { field: FilterField },
 	today: string,
 	weekStartsOn: WeekStart,
 ): SQL {
@@ -320,6 +324,82 @@ async function textSql(db: DbOrTx, scope: Scope, q: string): Promise<SQL> {
 	return sql`${tasks.searchText} like ${`%${escapeLike(normalizeSearch(q))}%`} escape ${LIKE_ESCAPE}`;
 }
 
+/**
+ * A `cf:<fieldId>` condition. A field that no longer exists is ignored (null:
+ * a saved view outlives its fields); one that exists but is not a select or
+ * person field, or whose project is outside the search, is a `validation`
+ * error. It only matches tasks of the field's own project; `is_not` keeps
+ * the tasks without a value (and those of other projects, where the field
+ * does not apply).
+ */
+async function customFieldSql(
+	db: DbOrTx,
+	actor: Actor,
+	scope: Scope,
+	c: FilterCondition,
+): Promise<SQL | null> {
+	const [field] = await db
+		.select()
+		.from(customFields)
+		.where(eq(customFields.id, c.field.slice("cf:".length)))
+		.limit(1);
+	if (!field) return null;
+	if (!scope.projects.some((p) => p.id === field.projectId))
+		throw new PulsoError(
+			"validation",
+			"Ese campo no pertenece a este proyecto",
+			{ field: c.field },
+		);
+	if (field.kind !== "select" && field.kind !== "person")
+		throw new PulsoError(
+			"validation",
+			"Solo se puede filtrar por campos de selección o de persona",
+			{ field: c.field },
+		);
+	const ids = c.values.flatMap((v) => {
+		if (v === "none") return [];
+		if (v === "me" && field.kind === "person")
+			return actor.kind === "user" ? [actor.userId] : [];
+		return [v];
+	});
+	const column =
+		field.kind === "select" ? taskFieldValues.optionId : taskFieldValues.userId;
+	const ofTask = and(
+		eq(taskFieldValues.taskId, tasks.id),
+		eq(taskFieldValues.fieldId, field.id),
+	);
+	const parts: SQL[] = [];
+	if (ids.length > 0)
+		parts.push(
+			exists(
+				db
+					.select({ one: taskFieldValues.taskId })
+					.from(taskFieldValues)
+					.where(and(ofTask, isNotNull(column), inArray(column, ids))),
+			),
+		);
+	if (c.values.includes("none"))
+		parts.push(
+			notExists(
+				db
+					.select({ one: taskFieldValues.taskId })
+					.from(taskFieldValues)
+					.where(and(ofTask, isNotNull(column))),
+			),
+		);
+	const match = and(
+		eq(tasks.projectId, field.projectId),
+		or(...parts) ?? inArray(tasks.id, []),
+	) as SQL;
+	return c.op === "is_not" ? not(match) : match;
+}
+
+interface FilterParts {
+	where: SQL[];
+	/** `cf:` conditions dropped because their field is gone. */
+	ignored: string[];
+}
+
 async function filterSql(
 	ctx: Pick<Ctx, "db" | "log">,
 	db: DbOrTx,
@@ -327,16 +407,31 @@ async function filterSql(
 	scope: Scope,
 	filter: TaskFilter,
 	today: string,
-): Promise<SQL[]> {
+): Promise<FilterParts> {
 	// The installation's first day of the week, read only when a due filter needs it.
 	const weekStartsOn = filter.conditions.some((c) => c.field === "due")
 		? await getWeekStartsOn(ctx)
 		: 1;
-	const out = filter.conditions.map((c) =>
-		conditionSql(db, actor, c, today, weekStartsOn),
-	);
-	if (filter.q !== undefined) out.push(await textSql(db, scope, filter.q));
-	return out;
+	const where: SQL[] = [];
+	const ignored: string[] = [];
+	for (const c of filter.conditions) {
+		if (isCustomFieldFilter(c.field)) {
+			const sqlFor = await customFieldSql(db, actor, scope, c);
+			if (sqlFor) where.push(sqlFor);
+			else ignored.push(c.field);
+		} else
+			where.push(
+				conditionSql(
+					db,
+					actor,
+					c as FilterCondition & { field: FilterField },
+					today,
+					weekStartsOn,
+				),
+			);
+	}
+	if (filter.q !== undefined) where.push(await textSql(db, scope, filter.q));
+	return { where, ignored };
 }
 
 /** "Only this group", added on top of the filter. */
@@ -495,9 +590,17 @@ export async function searchTasks(
 	if (scope.projects.length === 0)
 		return { items: [], total: 0, nextCursor: null, scopeTotal: 0 };
 	const base = inScope(scope);
+	const filtered = await filterSql(
+		ctx,
+		ctx.db,
+		actor,
+		scope,
+		data.filter,
+		data.today,
+	);
 	const matching = [
 		base,
-		...(await filterSql(ctx, ctx.db, actor, scope, data.filter, data.today)),
+		...filtered.where,
 		...(data.within ? [withinSql(ctx.db, data.within)] : []),
 		...(data.dueBefore
 			? [
@@ -543,6 +646,9 @@ export async function searchTasks(
 		items: items.flatMap((r) => summaries.get(r.id) ?? []),
 		total,
 		scopeTotal,
+		...(filtered.ignored.length > 0
+			? { ignoredConditions: filtered.ignored }
+			: {}),
 		nextCursor:
 			rows.length > data.limit && last
 				? encodeCursor({
@@ -572,7 +678,8 @@ export async function countTasks(
 	const base = inScope(scope);
 	const where = and(
 		base,
-		...(await filterSql(ctx, ctx.db, actor, scope, data.filter, data.today)),
+		...(await filterSql(ctx, ctx.db, actor, scope, data.filter, data.today))
+			.where,
 	);
 	const [{ n: total } = { n: 0 }] = await ctx.db
 		.select({ n: count() })

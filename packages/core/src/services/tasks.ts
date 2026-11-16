@@ -54,6 +54,7 @@ import {
 	recordTaskEvents,
 	statusEvent,
 } from "./events";
+import { applyFieldValues } from "./fieldValues";
 import { notifyAssigned, notifyStatusChange } from "./notifications";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
 import {
@@ -297,7 +298,13 @@ async function insertTask(
 		await tx
 			.insert(taskLabels)
 			.values(labelIds.map((labelId) => ({ taskId: row.id, labelId })));
-	await recordEvents(ctx, tx, actor, row.id, [{ kind: "created", data: {} }]);
+	const fieldEvents = data.fields
+		? await applyFieldValues(ctx, tx, actor, row, project, data.fields)
+		: [];
+	await recordEvents(ctx, tx, actor, row.id, [
+		{ kind: "created", data: {} },
+		...fieldEvents,
+	]);
 	await notifyAssigned(ctx, tx, actor, row, project, assigneeIds);
 	await queueAgentWakeups(ctx, tx, actor, row, project, assigneeIds);
 	announce(tx, taskEvent("created", row, project, actor, ctx));
@@ -760,6 +767,11 @@ async function applyUpdate(
 				labelRemovedEvent({ id: labelId, name: nameOf.get(labelId) ?? "" }),
 			);
 	}
+
+	if (data.fields)
+		events.push(
+			...(await applyFieldValues(ctx, tx, actor, task, project, data.fields)),
+		);
 
 	const columnsChanged = Object.keys(changes).length > 0;
 	if (!columnsChanged && events.length === 0)
