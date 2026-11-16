@@ -14,7 +14,6 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { Readable } from "node:stream";
 import type { ByteStream, FileStore } from "@cactusdeck/pulso-core";
 import {
 	bodyTimeout,
@@ -124,6 +123,67 @@ export async function writeBodyToFile(
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+/** Bytes a download reads from disk at a time. */
+const READ_CHUNK_BYTES = 64 * 1024;
+
+/**
+ * The bytes of `file` as a web stream that opens the file on the first read
+ * and closes it at the end, on an error or when cancelled. A stream nobody
+ * reads (Hono answers HEAD by running GET and dropping the body; a response
+ * thrown away after an error) never holds a descriptor. The file must still
+ * have the `size` already promised: one replaced or deleted in between ends
+ * the stream with an error instead of other bytes.
+ */
+function fileBody(file: string, size: number): ReadableStream<Uint8Array> {
+	let handle: FileHandle | undefined;
+	let closed = false;
+	let at = 0;
+	const close = async () => {
+		closed = true;
+		const open = handle;
+		handle = undefined;
+		await open?.close().catch(() => {});
+	};
+	return new ReadableStream<Uint8Array>(
+		{
+			async pull(controller) {
+				try {
+					if (handle === undefined) {
+						const opened = await open(file, "r");
+						if (closed) return void (await opened.close().catch(() => {}));
+						handle = opened;
+						const now = await opened.stat();
+						if (!now.isFile() || now.size !== size)
+							throw new Error("The file changed before it was read");
+					}
+					if (at < size) {
+						const chunk = new Uint8Array(Math.min(READ_CHUNK_BYTES, size - at));
+						const { bytesRead } = await handle.read(
+							chunk,
+							0,
+							chunk.byteLength,
+							at,
+						);
+						if (bytesRead === 0) throw new Error("The file ended early");
+						at += bytesRead;
+						controller.enqueue(chunk.subarray(0, bytesRead));
+					}
+					if (at >= size) {
+						await close();
+						controller.close();
+					}
+				} catch (e) {
+					await close();
+					controller.error(e);
+				}
+			},
+			cancel: close,
+		},
+		// Nothing is read (or opened) before someone asks for it.
+		{ highWaterMark: 0 },
+	);
 }
 
 export type DiskFileStoreOptions = {
@@ -261,32 +321,15 @@ export function createDiskFileStore(
 		async stream(key) {
 			const file = await locate(key, false);
 			if (file === null) return null;
-			// Open first and measure the descriptor, so a file deleted or replaced
-			// meanwhile cannot make the size and the bytes disagree.
-			let handle: FileHandle;
+			let info: Awaited<ReturnType<typeof stat>>;
 			try {
-				handle = await open(file, "r");
+				info = await stat(file);
 			} catch (e) {
 				if (isMissing(e)) return null;
 				throw e;
 			}
-			let size: number;
-			try {
-				const info = await handle.stat();
-				if (!info.isFile()) {
-					await handle.close();
-					return null;
-				}
-				size = info.size;
-			} catch (e) {
-				await handle.close().catch(() => {});
-				throw e;
-			}
-			// Cancelling the web stream destroys the read stream, which closes the handle.
-			const body = Readable.toWeb(
-				handle.createReadStream({ highWaterMark: 16 * 1024 }),
-			) as ReadableStream<Uint8Array>;
-			return { body, size };
+			if (!info.isFile()) return null;
+			return { body: fileBody(file, info.size), size: info.size };
 		},
 		async delete(key) {
 			const file = await locate(key, false);

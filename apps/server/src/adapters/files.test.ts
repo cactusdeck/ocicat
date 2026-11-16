@@ -9,6 +9,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import type { ByteStream } from "@cactusdeck/pulso-core";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { describe, expect, it, vi } from "vitest";
 import { filesUnder, tempDir } from "../testing";
@@ -19,6 +20,16 @@ fileStoreContract("disk", async () =>
 	createDiskFileStore(join(tempDir(), "files")),
 );
 fileStoreContract("memory", async () => (await createTestCtx()).files);
+
+async function readAll(body: ByteStream | undefined) {
+	const reader = body?.getReader();
+	let total = 0;
+	for (;;) {
+		const part = await reader?.read();
+		if (!part || part.done) return total;
+		total += part.value?.byteLength ?? 0;
+	}
+}
 
 const store = () => {
 	const dir = join(tempDir(), "files");
@@ -258,6 +269,50 @@ describe("createDiskFileStore", () => {
 		expect(body.pulled).toBe(0);
 		expect(body.cancelled).toBe(true);
 		expect(filesUnder(dir)).toEqual([]);
+	});
+
+	it("holds no file open for a stream nobody reads (a HEAD request, a response dropped on an error)", async () => {
+		const { files } = store();
+		const key = randomUUID();
+		await files.put(key, new Uint8Array(64 * 1024));
+		const before = readdirSync("/dev/fd").length;
+		const unread = [];
+		for (let i = 0; i < 20; i++) unread.push(await files.stream(key));
+		expect(unread.every((s) => s?.size === 64 * 1024)).toBe(true);
+		expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1);
+	});
+
+	it("closes the file once the stream has been read to the end", async () => {
+		const { files } = store();
+		const key = randomUUID();
+		await files.put(key, new Uint8Array(200 * 1024).fill(7));
+		const before = readdirSync("/dev/fd").length;
+		for (let i = 0; i < 20; i++) {
+			const got = await files.stream(key);
+			const reader = got?.body.getReader();
+			let total = 0;
+			for (;;) {
+				const part = await reader?.read();
+				if (!part || part.done) break;
+				total += part.value?.byteLength ?? 0;
+			}
+			expect(total).toBe(200 * 1024);
+		}
+		await vi.waitFor(() =>
+			expect(readdirSync("/dev/fd").length).toBeLessThanOrEqual(before + 1),
+		);
+	});
+
+	it("ends the stream with an error, not other bytes, when the file is replaced or deleted before it is read", async () => {
+		const { dir, files } = store();
+		const key = randomUUID();
+		await files.put(key, new Uint8Array(10).fill(1));
+		const replaced = await files.stream(key);
+		await files.put(key, new Uint8Array(20).fill(2));
+		await expect(readAll(replaced?.body)).rejects.toThrow();
+		const deleted = await files.stream(key);
+		rmSync(join(dir, key.slice(0, 2), key));
+		await expect(readAll(deleted?.body)).rejects.toThrow();
 	});
 
 	it("streams as null, not an error, when the file is deleted before it is opened", async () => {
