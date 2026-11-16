@@ -4,6 +4,7 @@ import type {
 	ProjectBriefDTO,
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
+import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { Link } from "react-router";
 import { useT } from "../../i18n";
 import { PriorityIcon } from "../../ui/PriorityIcon";
@@ -35,17 +36,24 @@ export function TaskRow({
 	task,
 	lookups,
 	move,
-}: {
+	menu,
+	ref,
+	...rest
+}: HTMLAttributes<HTMLLIElement> & {
 	task: TaskSummaryDTO;
 	lookups: TaskLookups;
 	/** The "Mover" menu; left out when the person cannot move tasks here. */
 	move?: MoveControl | undefined;
+	/** Another menu in its place (the backlog's "Mover a ciclo"); `move` wins when both are given. */
+	menu?: ReactNode;
+	/** Reaches the `<li>`, so something that drags it can hold on to it. */
+	ref?: Ref<HTMLLIElement>;
 }) {
 	const t = useT();
 	const peek = usePeekOpener();
 	const project = lookups.projects?.get(task.projectId);
 	return (
-		<li className={styles.row} data-task-id={task.id}>
+		<li {...rest} ref={ref} className={styles.row} data-task-id={task.id}>
 			<span className={styles.ref}>{task.ref}</span>
 			<span
 				role="img"
@@ -76,7 +84,7 @@ export function TaskRow({
 			<SubtaskProgress task={task} />
 			<DueDate task={task} />
 			<AssigneeAvatars task={task} lookups={lookups} />
-			{move ? <MoveMenu task={task} move={move} /> : null}
+			{move ? <MoveMenu task={task} move={move} /> : menu}
 		</li>
 	);
 }

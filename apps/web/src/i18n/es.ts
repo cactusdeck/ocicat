@@ -1493,6 +1493,40 @@ const es = {
 	"activity.cycleCarried": "{actor} la pasó al {to}",
 	"activity.cycleCarriedOut":
 		"{actor} la devolvió al backlog al cerrar el {from}",
+	"project.tabs.backlog": "Backlog",
+	"backlog.title": "Backlog",
+	"backlog.section": "Lista del backlog",
+	"backlog.list": "Tareas del backlog",
+	"backlog.empty.title": "El backlog está vacío",
+	"backlog.empty.description":
+		"Aquí caen las tareas abiertas que no están en un ciclo en marcha ni en uno próximo.",
+	"backlog.reorder.mixed":
+		"{ref} no se puede colocar ahí: quedaría entre tareas de otro estado",
+	"backlog.moved": "{ref} se movió a {name}",
+	"backlog.cycleGone": "{ref} no se movió: ese ciclo ya no está disponible",
+	"backlog.move.heading": "Mover a ciclo…",
+	"backlog.move.label": "Mover {ref} a un ciclo",
+	"backlog.cycles.label": "Ciclos de destino",
+	"backlog.cycles.title": "Ciclos",
+	"backlog.cycles.none": "No hay un ciclo activo ni próximos.",
+	"backlog.cycles.manage": "Ir a Ciclos",
+	"backlog.cycle.active": "Activo",
+	"backlog.cycle.task": "1 tarea",
+	"backlog.cycle.tasks": "{count} tareas",
+	"backlog.cycle.point": "1 punto",
+	"backlog.cycle.points": "{count} puntos",
+	"backlog.dnd.role": "tarea arrastrable",
+	"backlog.dnd.instructions":
+		"Para mover la tarea pulsa Espacio, elige el sitio con las flechas (derecha lleva a los ciclos), suelta con Espacio o cancela con Escape.",
+	"backlog.dnd.pickedUp":
+		"Levantaste {ref}. Está en la posición {position} de {total}.",
+	"backlog.dnd.over": "{ref} está sobre la posición {position} de {total}.",
+	"backlog.dnd.overCycle": "{ref} está sobre {name}.",
+	"backlog.dnd.dropped": "Soltaste {ref} en la posición {position} de {total}.",
+	"backlog.dnd.droppedCycle": "Soltaste {ref} en {name}.",
+	"backlog.dnd.cancelled":
+		"Cancelaste el movimiento: {ref} sigue en la posición {position} de {total}.",
+	"backlog.dnd.outside": "{ref} no está sobre ninguna tarea ni ciclo.",
 } as const;
 
 export type MessageKey = keyof typeof es;

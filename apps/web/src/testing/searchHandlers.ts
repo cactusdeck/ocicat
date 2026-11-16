@@ -285,18 +285,25 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				break;
 			}
 			case "cycle": {
-				// The server's `cycleMatch`: ids, `none`, and `current` (an open cycle that holds `today`).
-				const current = db.cycles.some(
-					(cycle) =>
-						cycle.id === task.cycleId &&
-						cycleStateOf(cycle, today) === "active",
-				);
+				// The server's `cycleMatch`: ids, `none`, `current` (an open cycle that holds `today`) and
+				// `backlog` (no cycle, or one that has ended or been closed).
+				const held = db.cycles.find((cycle) => cycle.id === task.cycleId);
+				const current = held && cycleStateOf(held, today) === "active";
+				const over =
+					held &&
+					(cycleStateOf(held, today) === "ended" ||
+						cycleStateOf(held, today) === "closed");
 				match =
 					c.values.some(
-						(v) => v !== "none" && v !== "current" && task.cycleId === v,
+						(v) =>
+							v !== "none" &&
+							v !== "current" &&
+							v !== "backlog" &&
+							task.cycleId === v,
 					) ||
 					(has("none") && task.cycleId === null) ||
-					(has("current") && current);
+					(has("current") && current === true) ||
+					(has("backlog") && (task.cycleId === null || over === true));
 				break;
 			}
 			case "assignee":

@@ -292,18 +292,35 @@ function epicMatch(db: DbOrTx, values: string[]): SQL {
 }
 
 /**
- * The cycle filter: ids, `none` (no cycle) and `current` (the project's cycle
- * that is active on `today`, never a closed one). Every part is non-null
+ * The cycle filter: ids, `none` (no cycle), `current` (the project's cycle
+ * that is active on `today`, never a closed one) and `backlog` (no cycle, or
+ * a cycle that has ended or been closed). Every part is non-null
  * (`isNotNull` guards the id lists), so `is_not` keeps the tasks without one.
  */
 function cycleMatch(db: DbOrTx, values: string[], today: string): SQL {
-	const ids = values.filter((v) => v !== "none" && v !== "current");
+	const ids = values.filter(
+		(v) => v !== "none" && v !== "current" && v !== "backlog",
+	);
 	const parts: SQL[] = [];
 	if (ids.length > 0)
 		parts.push(
 			and(isNotNull(tasks.cycleId), inArray(tasks.cycleId, ids)) as SQL,
 		);
 	if (values.includes("none")) parts.push(isNull(tasks.cycleId));
+	if (values.includes("backlog"))
+		parts.push(
+			isNull(tasks.cycleId),
+			and(
+				isNotNull(tasks.cycleId),
+				inArray(
+					tasks.cycleId,
+					db
+						.select({ id: cycles.id })
+						.from(cycles)
+						.where(or(isNotNull(cycles.closedAt), lt(cycles.endDate, today))),
+				),
+			) as SQL,
+		);
 	if (values.includes("current"))
 		parts.push(
 			and(

@@ -116,6 +116,9 @@ export default function ProjectLayout() {
 				>
 					{t("project.tabs.tasks")}
 				</NavLink>
+				<NavLink to={`${base}/backlog`} className={styles.tab}>
+					{t("project.tabs.backlog")}
+				</NavLink>
 				{project.cyclesEnabled ? (
 					<NavLink to={`${base}/cycles`} className={styles.tab}>
 						{t("project.tabs.cycles")}

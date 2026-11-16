@@ -51,6 +51,7 @@ const FieldsPage = lazy(
 const TemplatesPage = lazy(
 	() => import("../features/projects/settings/TemplatesPage"),
 );
+const BacklogPage = lazy(() => import("../features/backlog/BacklogPage"));
 const CyclesPage = lazy(() => import("../features/cycles/CyclesPage"));
 const CycleDetailPage = lazy(
 	() => import("../features/cycles/CycleDetailPage"),
@@ -127,6 +128,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/p/:key                                       session → the project's last layout, the board at first (a previous key is replaced)
  *   /w/:ws/p/:key/board                                 session → the project's tasks as columns, one per status
  *   /w/:ws/p/:key/list                                  session → the project's tasks, grouped and sorted
+ *   /w/:ws/p/:key/backlog                               session → the open tasks outside any running or next cycle, reorderable
  *   /w/:ws/p/:key/cycles[/:number]                      session → the cycles of the project / one cycle with its tasks
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,appearance,invitations}  session + workspace admin
@@ -162,6 +164,7 @@ export function AppRoutes() {
 								<Route index element={<ProjectIndexRedirect />} />
 								<Route path="board" element={<BoardPage />} />
 								<Route path="list" element={<ProjectTasksPage />} />
+								<Route path="backlog" element={<BacklogPage />} />
 								<Route path="cycles" element={<CyclesPage />} />
 								<Route path="cycles/:number" element={<CycleDetailPage />} />
 								<Route

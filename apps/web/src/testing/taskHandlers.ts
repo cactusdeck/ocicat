@@ -421,7 +421,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		}),
 
 		http.post(`${BASE}/tasks/:id/move`, async ({ request, params }) => {
-			const b = (await h.rec("POST", request)) ?? {};
+			let b = (await h.rec("POST", request)) ?? {};
 			if (!h.me()) return h.unauth();
 			const found = load(
 				db.tasks.find((x) => x.id === params.id),
@@ -432,6 +432,46 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			if (db.latency > 0) await delay(db.latency);
 			const bad = h.failure("POST", `/tasks/${task.id}/move`);
 			if (bad) return bad;
+			// The server's `placeOf`: `atStart` is "after nobody"; `beforeTaskId` is "after the task
+			// that comes before it in its column", and its column decides the status.
+			if (b.atStart === true) {
+				b = {
+					...(b.statusId !== undefined ? { statusId: b.statusId } : {}),
+					afterTaskId: null,
+				};
+			} else if (b.beforeTaskId !== undefined) {
+				if (b.beforeTaskId === task.id) return HttpResponse.json(task);
+				const ref = db.tasks.find(
+					(x) => x.id === b.beforeTaskId && x.projectId === project.id,
+				);
+				if (!ref)
+					return err(
+						422,
+						"validation",
+						"La tarea de referencia no está en este proyecto",
+						{ field: "beforeTaskId" },
+					);
+				if (b.statusId !== undefined && b.statusId !== ref.statusId)
+					return err(
+						422,
+						"validation",
+						"La tarea de referencia está en otra columna que el estado pedido",
+						{ field: "statusId" },
+					);
+				const column = db.tasks
+					.filter(
+						(x) =>
+							x.projectId === project.id &&
+							x.statusId === ref.statusId &&
+							x.id !== task.id,
+					)
+					.sort((a, c) => (a.rank < c.rank ? -1 : a.rank > c.rank ? 1 : 0));
+				const at = column.findIndex((x) => x.id === ref.id);
+				b = {
+					statusId: ref.statusId,
+					afterTaskId: at > 0 ? (column[at - 1]?.id ?? null) : null,
+				};
+			}
 			const atEnd = b.atEnd === true;
 			if (b.atEnd !== undefined && !atEnd)
 				return err(422, "validation", "Valor no válido en «atEnd»", {

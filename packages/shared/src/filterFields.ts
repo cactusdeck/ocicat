@@ -13,7 +13,7 @@ export const FILTER_FIELDS = [
 	"due",
 	"type",
 	"epic",
-	/** Values: a cycle id, `none` or `current`. */
+	/** Values: a cycle id, `none`, `current` or `backlog`. */
 	"cycle",
 	/** Values: a milestone id or `none`. Not for guests. */
 	"milestone",

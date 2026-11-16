@@ -92,6 +92,38 @@ describe("filter by cycle", () => {
 		expect(await w.titles([is(["none"])])).toEqual(["free"]);
 	});
 
+	it("is backlog: no cycle, or a cycle that ended or was closed", async () => {
+		const w = await world();
+		// The past cycle is closed; the current and next are open.
+		expect(await w.titles([is(["backlog"])])).toEqual(["old", "free"]);
+		// A cycle whose last day has passed counts as ended even if not closed yet.
+		expect(await w.titles([is(["backlog"])], { today: "2026-11-30" })).toEqual([
+			"old",
+			"now1",
+			"now2",
+			"free",
+		]);
+		// The last day of a cycle is still in the cycle.
+		expect(await w.titles([is(["backlog"])], { today: "2026-11-29" })).toEqual([
+			"old",
+			"free",
+		]);
+		expect(await w.titles([is(["backlog", w.next.id])])).toEqual([
+			"old",
+			"soon",
+			"free",
+		]);
+	});
+
+	it("is_not backlog keeps only the tasks in an open, unfinished cycle", async () => {
+		const w = await world();
+		expect(await w.titles([is(["backlog"], "is_not")])).toEqual([
+			"now1",
+			"now2",
+			"soon",
+		]);
+	});
+
 	it("is a cycle id, or several", async () => {
 		const w = await world();
 		expect(await w.titles([is([w.next.id])])).toEqual(["soon"]);

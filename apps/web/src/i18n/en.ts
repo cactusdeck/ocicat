@@ -1487,6 +1487,40 @@ const en: Record<keyof typeof es, string> = {
 	"activity.cycleCarried": "{actor} carried it over to {to}",
 	"activity.cycleCarriedOut":
 		"{actor} sent it back to the backlog when {from} closed",
+	"project.tabs.backlog": "Backlog",
+	"backlog.title": "Backlog",
+	"backlog.section": "Backlog list",
+	"backlog.list": "Backlog tasks",
+	"backlog.empty.title": "The backlog is empty",
+	"backlog.empty.description":
+		"Open tasks that are in neither a running nor a next cycle land here.",
+	"backlog.reorder.mixed":
+		"{ref} cannot go there: it would sit between tasks of another status",
+	"backlog.moved": "{ref} moved to {name}",
+	"backlog.cycleGone": "{ref} was not moved: that cycle is no longer available",
+	"backlog.move.heading": "Move to cycle…",
+	"backlog.move.label": "Move {ref} to a cycle",
+	"backlog.cycles.label": "Target cycles",
+	"backlog.cycles.title": "Cycles",
+	"backlog.cycles.none": "There is no running or next cycle.",
+	"backlog.cycles.manage": "Go to Cycles",
+	"backlog.cycle.active": "Active",
+	"backlog.cycle.task": "1 task",
+	"backlog.cycle.tasks": "{count} tasks",
+	"backlog.cycle.point": "1 point",
+	"backlog.cycle.points": "{count} points",
+	"backlog.dnd.role": "draggable task",
+	"backlog.dnd.instructions":
+		"To move the task press Space, choose the place with the arrow keys (right goes to the cycles), drop with Space or cancel with Escape.",
+	"backlog.dnd.pickedUp":
+		"You picked up {ref}. It is at position {position} of {total}.",
+	"backlog.dnd.over": "{ref} is over position {position} of {total}.",
+	"backlog.dnd.overCycle": "{ref} is over {name}.",
+	"backlog.dnd.dropped": "You dropped {ref} at position {position} of {total}.",
+	"backlog.dnd.droppedCycle": "You dropped {ref} on {name}.",
+	"backlog.dnd.cancelled":
+		"You cancelled the move: {ref} is still at position {position} of {total}.",
+	"backlog.dnd.outside": "{ref} is not over any task or cycle.",
 };
 
 export default en;
