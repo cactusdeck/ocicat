@@ -33,7 +33,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, can, createAccessMemo, projectNotFound } from "../policy";
 import { toProjectDTO } from "./mappers";
-import { announce, projectEvent } from "./realtime";
+import { announce, groupEvent, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
@@ -591,6 +591,36 @@ export async function getProjectAccess(
 	return accessOf(ctx.db, project);
 }
 
+/** Ids of the workspace members who read the project right now. */
+async function readersOf(
+	ctx: Ctx,
+	tx: DbOrTx,
+	project: { id: string; workspaceId: string },
+): Promise<string[]> {
+	const people = await tx
+		.select({ id: memberships.userId })
+		.from(memberships)
+		.where(eq(memberships.workspaceId, project.workspaceId));
+	const resource: Resource = {
+		type: "project",
+		workspaceId: project.workspaceId,
+		projectId: project.id,
+	};
+	const readers: string[] = [];
+	for (const { id } of people)
+		if (
+			await can(
+				ctx,
+				{ kind: "user", userId: id, via: "web", sessionId: "-" },
+				"project.read",
+				resource,
+				tx,
+			)
+		)
+			readers.push(id);
+	return readers;
+}
+
 export async function setProjectAccess(
 	ctx: Ctx,
 	actor: Actor,
@@ -635,12 +665,23 @@ export async function setProjectAccess(
 			if (who)
 				await keepActorInside(tx, actor.userId, who, data.visibility, access);
 		}
+		const before = await readersOf(ctx, tx, project);
 		await tx
 			.update(projects)
 			.set({ visibility: data.visibility })
 			.where(eq(projects.id, project.id));
 		await replaceAccess(tx, project.id, access, ctx.now());
 		announce(tx, projectEvent("access", project, actor, ctx));
+		// Whoever stops reading the project never gets the event above: tell them
+		// (a targeted `members` one) so their screen drops it.
+		const after = new Set(await readersOf(ctx, tx, project));
+		for (const userId of before)
+			if (!after.has(userId))
+				announce(
+					tx,
+					groupEvent("members", project.workspaceId, null, actor, ctx),
+					userId,
+				);
 		return accessOf(tx, { ...project, visibility: data.visibility });
 	});
 }

@@ -2,6 +2,7 @@ import { promisify } from "node:util";
 import { gzip as gzipCallback } from "node:zlib";
 import type { MiddlewareHandler } from "hono";
 import type { Config } from "../config";
+import type { GzipKey } from "./static";
 
 /** Paths that keep their own headers (JSON, MCP, sandboxed brand images). */
 const OWN_POLICY = ["/api/", "/mcp", "/brand/"];
@@ -54,31 +55,61 @@ const MIN_BYTES = 1024;
 const COMPRESSIBLE =
 	/^(text\/|application\/(javascript|json|manifest\+json)|image\/svg\+xml)/;
 
+/** Files the compressor remembers (one per file of the web package, plus `index.html`). */
+const GZIP_SLOTS = 512;
+
 /**
  * gzip for the web's static files, `/theme.css` and `pulso.json` only. The body is compressed
  * whole (they are small and already in memory); a streaming compressor stalled browsers that
- * load many assets at once.
+ * load many assets at once. A file served untransformed (it says so with `gzipKey`: its path and
+ * its modification time) is compressed once and remembered until it changes; `index.html` is
+ * keyed by what its rewrite depends on (theme version and name). Everything else is compressed
+ * each time.
  */
-export const staticCompression: MiddlewareHandler = async (c, next) => {
-	await next();
-	const path = c.req.path;
-	if (path !== "/.well-known/pulso.json" && startsWithAny(path, NEVER)) return;
-	const res = c.res;
-	if (c.req.method !== "GET" || res.status !== 200 || !res.body) return;
-	if (res.headers.has("Content-Encoding")) return;
-	if (!/\bgzip\b/.test(c.req.header("Accept-Encoding") ?? "")) return;
-	if (!COMPRESSIBLE.test(res.headers.get("Content-Type") ?? "")) return;
-	const body = Buffer.from(await res.arrayBuffer());
-	const headers = new Headers(res.headers);
-	headers.append("Vary", "Accept-Encoding");
-	if (body.length < MIN_BYTES) {
-		c.res = new Response(new Uint8Array(body), { status: 200, headers });
-		return;
-	}
-	const packed = await gzip(body);
-	headers.set("Content-Encoding", "gzip");
-	headers.set("Content-Length", String(packed.length));
-	const etag = headers.get("ETag");
-	if (etag && !etag.startsWith("W/")) headers.set("ETag", `W/${etag}`);
-	c.res = new Response(new Uint8Array(packed), { status: 200, headers });
-};
+export function createStaticCompression(
+	pack: (body: Buffer) => Promise<Buffer> = gzip,
+): MiddlewareHandler {
+	const remembered = new Map<string, { stamp: string; packed: Buffer }>();
+	return async (c, next) => {
+		await next();
+		const path = c.req.path;
+		if (path !== "/.well-known/pulso.json" && startsWithAny(path, NEVER))
+			return;
+		const res = c.res;
+		if (c.req.method !== "GET" || res.status !== 200 || !res.body) return;
+		if (res.headers.has("Content-Encoding")) return;
+		if (!/\bgzip\b/.test(c.req.header("Accept-Encoding") ?? "")) return;
+		if (!COMPRESSIBLE.test(res.headers.get("Content-Type") ?? "")) return;
+		const body = Buffer.from(await res.arrayBuffer());
+		const headers = new Headers(res.headers);
+		headers.append("Vary", "Accept-Encoding");
+		if (body.length < MIN_BYTES) {
+			c.res = new Response(new Uint8Array(body), { status: 200, headers });
+			return;
+		}
+		const key = c.get("gzipKey") as GzipKey | undefined;
+		let packed = key ? remembered.get(key.slot) : undefined;
+		if (!packed || !key || packed.stamp !== key.stamp) {
+			const fresh = await pack(body);
+			packed = { stamp: key?.stamp ?? "", packed: fresh };
+			if (key) {
+				remembered.delete(key.slot);
+				remembered.set(key.slot, packed);
+				if (remembered.size > GZIP_SLOTS) {
+					const oldest = remembered.keys().next();
+					if (!oldest.done) remembered.delete(oldest.value);
+				}
+			}
+		}
+		headers.set("Content-Encoding", "gzip");
+		headers.set("Content-Length", String(packed.packed.length));
+		const etag = headers.get("ETag");
+		if (etag && !etag.startsWith("W/")) headers.set("ETag", `W/${etag}`);
+		c.res = new Response(new Uint8Array(packed.packed), {
+			status: 200,
+			headers,
+		});
+	};
+}
+
+export const staticCompression: MiddlewareHandler = createStaticCompression();

@@ -610,7 +610,11 @@ async function applyUpdate(
 		);
 		const prev = list.find((s) => s.id === task.statusId);
 		events.push(
-			statusEvent({ id: task.statusId, name: prev?.name ?? "" }, next),
+			statusEvent(
+				{ id: task.statusId, name: prev?.name ?? "" },
+				next,
+				task.completedAt,
+			),
 		);
 	}
 	if (data.priority !== undefined && data.priority !== task.priority) {
@@ -1177,6 +1181,7 @@ export async function moveTask(
 						name: list.find((s) => s.id === task.statusId)?.name ?? "",
 					},
 					target,
+					task.completedAt,
 				),
 			]);
 		if (statusChanged)

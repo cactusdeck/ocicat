@@ -49,6 +49,8 @@ export type Mcp = {
 		c: Context,
 		publicUrl: string,
 		tokenLimit: RateLimiter,
+		/** Counts a Bearer request that was refused 401; throws `rate_limited` past the per-IP limit. */
+		onBadBearer?: () => void,
 	): Promise<Response>;
 	/** Open sessions. */
 	size(): number;
@@ -84,6 +86,14 @@ function clientNameOf(raw: string | undefined): string | null {
 	return clean === ""
 		? null
 		: Array.from(clean).slice(0, CLIENT_NAME_MAX).join("");
+}
+
+/** Whether a parsed JSON-RPC body is a single `tools/call` of `name`. */
+function callsTool(body: unknown, name: string): boolean {
+	if (typeof body !== "object" || body === null || Array.isArray(body))
+		return false;
+	const b = body as { method?: unknown; params?: { name?: unknown } };
+	return b.method === "tools/call" && b.params?.name === name;
 }
 
 export function createMcp(options: McpOptions): Mcp {
@@ -191,6 +201,7 @@ export function createMcp(options: McpOptions): Mcp {
 		c: Context,
 		publicUrl: string,
 		tokenLimit: RateLimiter,
+		onBadBearer?: () => void,
 	): Promise<Response> {
 		if (stopping)
 			return Response.json(errorBody("unavailable", "Pulso se está cerrando"), {
@@ -229,11 +240,15 @@ export function createMcp(options: McpOptions): Mcp {
 			// A token that stopped working takes its open sessions with it, but only
 			// when the secret matched: a prefix alone (it is public) closes nothing.
 			if (prefix !== "") await closeIfDead(raw, prefix);
+			onBadBearer?.();
 			return unauthorized(publicUrl, true);
 		}
 		const base = found.actor;
 		const token = base.token;
-		if (!token) return unauthorized(publicUrl, true);
+		if (!token) {
+			onBadBearer?.();
+			return unauthorized(publicUrl, true);
+		}
 
 		// The same 600 requests a minute per token as the REST API (429 + Retry-After).
 		tokenLimit.hit(token.id);
@@ -328,11 +343,40 @@ export function createMcp(options: McpOptions): Mcp {
 				session.agentSessionId,
 				clientName,
 			);
+		let deleteAllowed = true;
 		try {
 			const ws = await getWorkspace(ctx, actor, token.workspaceId);
-			session.setDeleteAllowed(ws.mcpAllowDelete === true);
+			deleteAllowed = ws.mcpAllowDelete === true;
+			session.setDeleteAllowed(deleteAllowed);
 		} catch {
 			ctx.log.warn("could not read the workspace for an MCP request");
+		}
+		// The SDK answers a call to a disabled tool in English: say it in the person's language.
+		if (!deleteAllowed && callsTool(body, "delete_issue")) {
+			let locale: McpLocale = "es";
+			try {
+				locale =
+					(await requireUser(ctx.db, base)).locale === "en" ? "en" : "es";
+			} catch {
+				// keeps Spanish
+			}
+			return Response.json({
+				jsonrpc: "2.0",
+				id: (body as { id?: unknown }).id ?? null,
+				result: failure(
+					errorText(
+						new PulsoError(
+							"forbidden",
+							pick(
+								locale,
+								"Tu espacio de trabajo no permite borrar tareas desde el MCP. Un administrador puede activarlo en los ajustes.",
+								"Your workspace does not allow deleting tasks from the MCP. An admin can turn it on in the settings.",
+							),
+						),
+						locale,
+					),
+				),
+			});
 		}
 		const res = await session.transport.handleRequest(c.req.raw, {
 			...(body !== undefined ? { parsedBody: body } : {}),

@@ -29,7 +29,7 @@ export function rgbToHex(r: number, g: number, b: number): string {
 	return `#${p(r)}${p(g)}${p(b)}`;
 }
 
-function toLinear(v: number): number {
+export function toLinear(v: number): number {
 	const s = v / 255;
 	return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }

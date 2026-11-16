@@ -4,6 +4,18 @@ import { useT } from "../i18n";
 import styles from "./BrandMark.module.css";
 
 /**
+ * The name the server wrote into `index.html` (`<meta name="pulso-name">`): what the mark shows
+ * until `pulso.json` arrives, so it never flashes "Pulso" on an installation with another name.
+ */
+function nameFromPage(): string | null {
+	if (typeof document === "undefined") return null;
+	const content = document
+		.querySelector('meta[name="pulso-name"]')
+		?.getAttribute("content");
+	return content?.trim() ? content : null;
+}
+
+/**
  * The installation's mark and name. A logo (the dark one in dark mode, the light one when there is
  * no dark one) replaces the Pulso tile; with none, the tile stays, in the accent color. Inside a
  * workspace (`workspaceId`) the workspace's own logos win. The name is the installation's, while
@@ -24,7 +36,7 @@ export function BrandMark({
 		workspace && workspace.workspaceId === workspaceId
 			? workspace
 			: instance?.theme;
-	const name = instance?.name ?? t("app.name");
+	const name = instance?.name ?? nameFromPage() ?? t("app.name");
 	const logo =
 		(resolved === "dark" ? theme?.logo.dark : null) ?? theme?.logo.light;
 	return (

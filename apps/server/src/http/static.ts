@@ -1,5 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
+import { type Ctx, getInstanceTheme } from "@cactusdeck/pulso-core";
 import type { Context, MiddlewareHandler } from "hono";
 
 const TYPES: Record<string, string> = {
@@ -36,16 +37,33 @@ const RESERVED = [
 const isReserved = (path: string): boolean =>
 	RESERVED.some((p) => path === p.replace(/\/$/, "") || path.startsWith(p));
 
-async function readIfFile(path: string): Promise<Buffer | null> {
+/** A file's bytes and what identifies this version of them (modification time and size). */
+type FileRead = { body: Buffer; stamp: string };
+
+async function readIfFile(path: string): Promise<FileRead | null> {
 	try {
-		if (!(await stat(path)).isFile()) return null;
-		return await readFile(path);
+		const info = await stat(path);
+		if (!info.isFile()) return null;
+		return {
+			body: await readFile(path),
+			stamp: `${info.mtimeMs}|${info.size}`,
+		};
 	} catch {
 		return null;
 	}
 }
 
-function send(c: Context, body: Buffer, file: string, cache: string): Response {
+/** What the compressor may remember about a response: one slot per file, valid while `stamp` is the same. */
+export type GzipKey = { slot: string; stamp: string };
+
+function send(
+	c: Context,
+	body: Buffer,
+	file: string,
+	cache: string,
+	gzipKey?: GzipKey,
+): Response {
+	if (gzipKey) c.set("gzipKey", gzipKey);
 	return c.body(new Uint8Array(body), 200, {
 		"Content-Type":
 			TYPES[extname(file).toLowerCase()] ?? "application/octet-stream",
@@ -53,9 +71,57 @@ function send(c: Context, body: Buffer, file: string, cache: string): Response {
 	});
 }
 
+const escapeHtml = (text: string): string =>
+	text
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+
+/**
+ * `index.html` as this installation shows it: its name in `<title>` and in
+ * `<meta name="pulso-name">` (the web reads it for its first paint) and the
+ * favicon's address with the theme version, so a new icon is fetched at once.
+ * Text only, never a script: the policy stays `script-src 'self'`.
+ */
+export function brandIndex(
+	html: string,
+	theme: { name: string; version: number },
+): string {
+	const name = escapeHtml(theme.name);
+	let out = html
+		.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${name}</title>`)
+		.replace(
+			/(<link\b[^>]*\bhref=")\/brand\/favicon(")/i,
+			(_m, a: string, b: string) => `${a}/brand/favicon?v=${theme.version}${b}`,
+		);
+	const meta = `<meta name="pulso-name" content="${name}" />`;
+	out = /<meta\s+name="pulso-name"[^>]*>/i.test(out)
+		? out.replace(/<meta\s+name="pulso-name"[^>]*>/i, () => meta)
+		: out.replace(/<\/head>/i, () => `${meta}</head>`);
+	return out;
+}
+
 /** Serves `webDir`, with SPA fallback to `index.html` for non-reserved paths. */
-export function staticFiles(webDir: string): MiddlewareHandler {
+export function staticFiles(
+	webDir: string,
+	ctx: Pick<Ctx, "db" | "log">,
+): MiddlewareHandler {
 	const root = resolve(webDir);
+
+	async function sendIndex(c: Context, file: string): Promise<Response | null> {
+		const read = await readIfFile(file);
+		if (!read) return null;
+		const theme = await getInstanceTheme(ctx);
+		const html = brandIndex(read.body.toString("utf8"), theme);
+		// This one is rewritten, so it is remembered by what the rewrite depends on.
+		return send(c, Buffer.from(html, "utf8"), file, "no-cache", {
+			slot: "index.html",
+			stamp: `${read.stamp}|${theme.version}|${theme.name}`,
+		});
+	}
+
 	return async (c, next) => {
 		const path = c.req.path;
 		if (isReserved(path)) return next();
@@ -71,22 +137,25 @@ export function staticFiles(webDir: string): MiddlewareHandler {
 		const target = resolve(join(root, relative));
 		const inside = target === root || target.startsWith(root + sep);
 		if (inside && target !== root) {
-			const body = await readIfFile(target);
-			if (body) {
+			if (target === join(root, "index.html")) {
+				const page = await sendIndex(c, target);
+				if (page) return page;
+			}
+			const read = await readIfFile(target);
+			if (read) {
 				const hashed = path.startsWith("/assets/");
 				return send(
 					c,
-					body,
+					read.body,
 					target,
 					hashed ? "public, max-age=31536000, immutable" : "no-cache",
+					{ slot: target, stamp: read.stamp },
 				);
 			}
 		}
 		// A missing hashed asset is an error, not a page.
 		if (path.startsWith("/assets/")) return next();
 
-		const index = join(root, "index.html");
-		const body = await readIfFile(index);
-		return body ? send(c, body, index, "no-cache") : next();
+		return (await sendIndex(c, join(root, "index.html"))) ?? next();
 	};
 }

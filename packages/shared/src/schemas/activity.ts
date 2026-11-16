@@ -78,6 +78,8 @@ export const StatusEventData = z.object({
 	to: z.string(),
 	fromName: z.string(),
 	toName: z.string(),
+	/** `completedAt` of the task before the change: undoing restores it. Absent in older events. */
+	fromCompletedAt: z.number().nullable().optional(),
 });
 export type StatusEventData = z.infer<typeof StatusEventData>;
 

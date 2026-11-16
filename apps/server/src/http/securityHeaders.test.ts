@@ -1,12 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { tempDir, testConfig } from "../testing";
 import { createApp } from "./app";
-import { staticCompression } from "./securityHeaders";
+import { createStaticCompression, staticCompression } from "./securityHeaders";
+import type { GzipKey } from "./static";
 
 const BIG_JS = `${"export const x = 'pulso';\n".repeat(200)}`;
 
@@ -109,6 +110,44 @@ describe("compression", () => {
 		// The same body elsewhere is compressed: the path is what keeps /api/ out.
 		const asset = await app.request("/assets/a.txt", { headers: gz });
 		expect(asset.headers.get("content-encoding")).toBe("gzip");
+	});
+
+	it("compresses an untransformed file once per modification time and a theme.css each time", async () => {
+		let packs = 0;
+		const app = new Hono<{ Variables: { gzipKey: GzipKey } }>();
+		app.use(
+			createStaticCompression(async (body) => {
+				packs++;
+				return gzipSync(body);
+			}),
+		);
+		const big = "export const y = 1;\n".repeat(200);
+		app.get("/assets/y.js", (c) => {
+			c.set("gzipKey", { slot: "/assets/y.js", stamp: stamp });
+			return c.body(big, 200, { "Content-Type": "text/javascript" });
+		});
+		app.get("/theme.css", (c) =>
+			c.body(big, 200, { "Content-Type": "text/css" }),
+		);
+		let stamp = "1";
+		const get = async (path: string) => {
+			const res = await app.request(path, { headers: gz });
+			expect(res.headers.get("content-encoding")).toBe("gzip");
+			expect(gunzipSync(Buffer.from(await res.arrayBuffer())).toString()).toBe(
+				big,
+			);
+		};
+		await get("/assets/y.js");
+		await get("/assets/y.js");
+		await get("/assets/y.js");
+		expect(packs).toBe(1);
+		stamp = "2";
+		await get("/assets/y.js");
+		await get("/assets/y.js");
+		expect(packs).toBe(2);
+		await get("/theme.css");
+		await get("/theme.css");
+		expect(packs).toBe(4);
 	});
 
 	it("never compresses /api, /mcp or /brand", async () => {

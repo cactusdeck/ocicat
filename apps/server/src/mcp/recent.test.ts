@@ -130,4 +130,15 @@ describe("recent MCP sessions", () => {
 		recent.started("u1", "w1", "s1", "Secret client name");
 		expect(JSON.stringify(changes)).not.toContain("Secret");
 	});
+
+	it("forgets who it announced once that no longer limits anything", () => {
+		const { recent } = make();
+		recent.started("u1", "w1", "s1", "A");
+		recent.started("u2", "w1", "s2", "B");
+		recent.started("u3", "w1", "s3", "C");
+		expect(recent.bookkeeping()).toBe(3);
+		clock += 5_000;
+		recent.started("u4", "w1", "s4", "D");
+		expect(recent.bookkeeping()).toBe(1);
+	});
 });

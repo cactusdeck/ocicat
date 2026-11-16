@@ -348,7 +348,9 @@ async function undoStatus(env: Env): Promise<Outcome> {
 			statusId: origin.id,
 			completedAt: completedAtFor(
 				origin.category as StatusCategory,
-				task.completedAt,
+				typeof data.fromCompletedAt === "number"
+					? data.fromCompletedAt
+					: task.completedAt,
 				at,
 			),
 			updatedAt: at,
@@ -756,7 +758,8 @@ async function authorize(
 ): Promise<Outcome> {
 	if (actor.kind !== "user") return no("forbidden");
 	if (actor.token) {
-		if (row.tokenId === null || actor.token.id !== row.tokenId)
+		// A change made on the web (no token) is not undoable: say that, once the token may write.
+		if (row.tokenId !== null && actor.token.id !== row.tokenId)
 			return no("forbidden");
 	} else if (
 		row.actorId !== actor.userId &&
@@ -771,6 +774,7 @@ async function authorize(
 		return no("forbidden");
 	if (!(await can(ctx, actor, "project.write", projectResource(project), tx)))
 		return no("forbidden");
+	if (actor.token && row.tokenId === null) return no("not_undoable");
 	return ok;
 }
 

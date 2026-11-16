@@ -109,6 +109,19 @@ describe("tools/list", () => {
 		expect(await names()).not.toContain("delete_issue");
 		expect((await call(c, "delete_issue", { issue: ref })).isError).toBe(true);
 	});
+
+	it("delete_issue called while it is off answers in the person's language, not with the SDK's English error", async () => {
+		const { r, c } = await boot();
+		const es = await call(c, "delete_issue", { issue: "OPN-1" });
+		expect(es.isError).toBe(true);
+		expect(es.text).toContain("borrar tareas");
+		expect(es.text).not.toContain("not found");
+		await updateProfile(r.t.ctx, r.admin, { locale: "en" });
+		const en = await call(c, "delete_issue", { issue: "OPN-1" });
+		expect(en.isError).toBe(true);
+		expect(en.text).toContain("deleting tasks");
+		expect(en.text).not.toContain("borrar");
+	});
 });
 
 describe("create_issue and get_issue", () => {

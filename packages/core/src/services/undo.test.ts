@@ -554,6 +554,26 @@ describe("undoEvent: created and comment_added", () => {
 });
 
 describe("undoEvent: refusals", () => {
+	it("undoing a status change out of a closed status restores the original completedAt, not the undo's instant", async () => {
+		const w = await world();
+		await updateTask(w.ctx, as(w.ana.id), w.t.id, {
+			statusId: w.status("Hecho").id,
+		});
+		const original = (await w.row(w.t.id)).completedAt;
+		expect(original).not.toBeNull();
+		w.ctx.advance(60_000);
+		await updateTask(w.ctx, w.agent, w.t.id, {
+			statusId: w.status("En curso").id,
+		});
+		expect((await w.row(w.t.id)).completedAt).toBeNull();
+		w.ctx.advance(60_000);
+		const ev = await w.eventOf(w.t.id, "status", 1);
+		expect((await undoEvent(w.ctx, w.agent, ev.id)).undone).toBe(true);
+		const back = await w.row(w.t.id);
+		expect(back.statusId).toBe(w.status("Hecho").id);
+		expect(back.completedAt).toBe(original);
+	});
+
 	it("not_undoable: attachments, deleted, restored, undo events, and a status whose origin is gone", async () => {
 		const w = await world();
 		await deleteTask(w.ctx, as(w.ana.id), w.other.id);

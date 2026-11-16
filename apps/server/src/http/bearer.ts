@@ -7,6 +7,7 @@ import {
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppDeps, RouteDeps } from "./app";
+import { clientIp } from "./clientIp";
 import { errorBody } from "./errors";
 import { type AppEnv, SESSION_COOKIE } from "./session";
 
@@ -151,13 +152,16 @@ function agentSessionOf(c: Context, raw: string): string | undefined {
  * Never logs or echoes the token.
  */
 export async function authenticateBearer(
-	{ ctx, limits }: Pick<RouteDeps, "ctx" | "limits">,
+	{ ctx, limits, config }: Pick<RouteDeps, "ctx" | "limits" | "config">,
 	c: Context<AppEnv>,
 	raw: string,
 ): Promise<void> {
 	const found = await authenticateToken(ctx, raw, ctx.now(), { via: "api" });
-	if (found?.actor.kind !== "user" || !found.actor.token)
+	if (found?.actor.kind !== "user" || !found.actor.token) {
+		// Only Bearer requests get here: the cookie's 401s never count.
+		limits.badBearer.hit(clientIp(c, config.trustProxy));
 		throw unauthenticated();
+	}
 	limits.token.hit(found.actor.token.id);
 	const path = c.req.path.startsWith(API_PREFIX)
 		? c.req.path.slice(API_PREFIX.length)

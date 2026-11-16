@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COLOR_NAMES } from "../palette";
+import { toLinear } from "./color";
 import {
 	type AccentTokens,
 	BASE_TOKENS,
@@ -95,6 +96,8 @@ describe("contrast", () => {
 	it("follows WCAG 2.x", () => {
 		expect(relativeLuminance("#ffffff")).toBeCloseTo(1, 6);
 		expect(relativeLuminance("#000000")).toBeCloseTo(0, 6);
+		// A grey is its own linear value: one sRGB curve for luminance and for OKLCH.
+		expect(relativeLuminance("#808080")).toBeCloseTo(toLinear(0x80), 6);
 		expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 6);
 		expect(contrastRatio("#ffffff", "#ffffff")).toBeCloseTo(1, 6);
 		expect(contrastRatio("#767676", "#ffffff")).toBeCloseTo(4.54, 2);

@@ -34,6 +34,8 @@ export interface RecentSessions {
 	called(userId: string, workspaceId: string, id: string, tool: string): void;
 	/** Newest activity first. */
 	list(userId: string, workspaceId: string): RecentSession[];
+	/** How many announcement marks it keeps (for tests: they must not pile up). */
+	bookkeeping(): number;
 }
 
 export interface RecentOptions {
@@ -68,7 +70,11 @@ export function createRecentSessions(opts: RecentOptions): RecentSessions {
 		if (!opts.onChange) return;
 		const key = `${userId}\0${workspaceId}`;
 		const fire = () => {
-			lastAnnounce.set(key, opts.now());
+			const t = opts.now();
+			lastAnnounce.set(key, t);
+			// A mark older than the interval limits nothing: drop it.
+			for (const [k, at] of lastAnnounce)
+				if (t - at >= ANNOUNCE_EVERY_MS) lastAnnounce.delete(k);
 			opts.onChange?.(userId, workspaceId, opts.now());
 		};
 		const since =
@@ -139,6 +145,7 @@ export function createRecentSessions(opts: RecentOptions): RecentSessions {
 				e.tools.push(tool);
 			announce(userId, workspaceId);
 		},
+		bookkeeping: () => lastAnnounce.size,
 		list(userId, workspaceId) {
 			return prune(userId)
 				.filter((e) => e.workspaceId === workspaceId)

@@ -20,12 +20,14 @@ export type EventInput = {
 export function statusEvent(
 	from: { id: string; name: string },
 	to: { id: string; name: string },
+	fromCompletedAt?: number | null,
 ): EventInput {
 	const data: StatusEventData = {
 		from: from.id,
 		to: to.id,
 		fromName: from.name,
 		toName: to.name,
+		...(fromCompletedAt !== undefined ? { fromCompletedAt } : {}),
 	};
 	return { kind: "status", data };
 }

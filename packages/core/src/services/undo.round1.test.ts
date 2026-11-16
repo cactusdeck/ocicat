@@ -82,7 +82,7 @@ describe("I1: who may undo", () => {
 		const [ev] = await w.events(made.id, "created");
 		expect(await undoEvent(w.ctx, w.agent, ev?.id ?? "")).toEqual({
 			undone: false,
-			reason: "forbidden",
+			reason: "not_undoable",
 		});
 		expect((await w.row(made.id)).deletedAt).toBeNull();
 		// Even the owner: a change made on the web is not an agent change.

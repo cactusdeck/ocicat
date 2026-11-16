@@ -223,3 +223,61 @@ describe("the web app and the reserved paths", () => {
 		expect(missing.text).not.toContain("spa");
 	});
 });
+
+describe("index.html carries the installation's name and the favicon's version", () => {
+	const PAGE = [
+		"<!doctype html><html><head>",
+		'<meta charset="UTF-8" />',
+		'<meta name="pulso-name" content="Pulso" />',
+		'<link rel="icon" href="/brand/favicon" />',
+		"<title>Pulso</title>",
+		'<script src="/theme-init.js"></script>',
+		'</head><body><div id="root"></div></body></html>',
+	].join("\n");
+
+	async function bootWeb() {
+		const webDir = tempDir();
+		mkdirSync(webDir, { recursive: true });
+		writeFileSync(join(webDir, "index.html"), PAGE);
+		const t = await makeTestApp({ webDir });
+		const ana = t.client();
+		await ana.post("/setup", SETUP_BODY);
+		return { t, ana };
+	}
+
+	it("writes the escaped name into <title> and <meta name=pulso-name>, adds ?v= to the favicon, and no inline script", async () => {
+		const { t, ana } = await bootWeb();
+		const name = `<b>"Taller" & 'Norte'</b>`;
+		expect(
+			(await ana.patch<ThemeDTO>("/admin/appearance", { name })).status,
+		).toBe(200);
+		const theme = await t
+			.client({ origin: null })
+			.get<ThemeDTO>("/.well-known/pulso.json")
+			.then((r) => (r.body as unknown as { theme: ThemeDTO }).theme);
+		const html = await (await t.app.request("/some/route")).text();
+		const escaped =
+			"&lt;b&gt;&quot;Taller&quot; &amp; &#39;Norte&#39;&lt;/b&gt;";
+		expect(html).toContain(`<title>${escaped}</title>`);
+		expect(html).toContain(`<meta name="pulso-name" content="${escaped}" />`);
+		expect(html).toContain(`href="/brand/favicon?v=${theme.version}"`);
+		expect(html).not.toContain("<b>");
+		// The strict policy is untouched: no inline script appeared.
+		for (const m of html.matchAll(/<script\b[^>]*>/g))
+			expect(m[0]).toContain("src=");
+		expect(html).not.toMatch(/<script[^>]*>[^<]+<\/script>/);
+	});
+
+	it("follows a rename on the next request (the favicon version moves too)", async () => {
+		const { t, ana } = await bootWeb();
+		const before = await (await t.app.request("/")).text();
+		await ana.patch("/admin/appearance", { name: "Otro Nombre" });
+		const after = await (await t.app.request("/")).text();
+		expect(before).toContain(`content="${SETUP_BODY.instanceName}"`);
+		expect(after).toContain('content="Otro Nombre"');
+		expect(after).toContain("<title>Otro Nombre</title>");
+		expect(after.match(/favicon\?v=(\d+)/)?.[1]).not.toBe(
+			before.match(/favicon\?v=(\d+)/)?.[1],
+		);
+	});
+});

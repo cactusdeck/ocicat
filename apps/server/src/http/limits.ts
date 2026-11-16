@@ -20,6 +20,8 @@ export type Limits = {
 	register: RateLimiter;
 	/** Requests per token id (Bearer): 600 a minute. */
 	token: RateLimiter;
+	/** Bearer requests answered 401 per IP: 60 a minute (cookie 401s never count). */
+	badBearer: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -40,6 +42,11 @@ export function createLimits(now?: () => number): Limits {
 		}),
 		token: createRateLimiter({
 			limit: 600,
+			windowMs: 60 * 1000,
+			...(now ? { now } : {}),
+		}),
+		badBearer: createRateLimiter({
+			limit: 60,
 			windowMs: 60 * 1000,
 			...(now ? { now } : {}),
 		}),

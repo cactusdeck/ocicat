@@ -294,12 +294,14 @@ describe("updateTask: fields", () => {
 				to: status("Hecho").id,
 				fromName: "Por hacer",
 				toName: "Hecho",
+				fromCompletedAt: null,
 			},
 			{
 				from: status("Hecho").id,
 				to: status("En curso").id,
 				fromName: "Hecho",
 				toName: "En curso",
+				fromCompletedAt: done.completedAt,
 			},
 		]);
 		const e = await rejection(

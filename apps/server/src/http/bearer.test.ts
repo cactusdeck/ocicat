@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../testing/bearer";
 import { createClient } from "../testing/client";
+import { bootMcp, INITIALIZE } from "../testing/mcp";
 import { bootWork } from "../testing/work";
 import { bearerAllowed } from "./bearer";
 
@@ -379,5 +380,40 @@ describe("Bearer authentication of the REST API", () => {
 		);
 		expect(list.status).toBe(200);
 		expect(list.text).not.toContain(tok.token);
+	});
+});
+
+describe("limit of failed Bearer requests per IP", () => {
+	const BAD = "pulso_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+
+	it("60 bad-token 401s a minute are answered, the next is 429 with Retry-After; a valid token still works", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const c = s.anon();
+		for (let i = 0; i < 60; i++)
+			expect((await c.get("/workspaces", bearer(BAD))).status).toBe(401);
+		const blocked = await c.get("/workspaces", bearer(BAD));
+		expect(blocked.status).toBe(429);
+		expect(Number(blocked.res.headers.get("retry-after"))).toBeGreaterThan(0);
+		expect((await c.get("/workspaces", bearer(tok.token))).status).toBe(200);
+	});
+
+	it("401s without a Bearer header (the web's cookie sessions) never count", async () => {
+		const s = await setup();
+		const c = s.anon();
+		for (let i = 0; i < 80; i++)
+			expect((await c.get("/workspaces")).status).toBe(401);
+		expect((await c.get("/workspaces", bearer(BAD))).status).toBe(401);
+	});
+
+	it("/mcp counts bad tokens the same way, and a request with no token does not count", async () => {
+		const r = await bootMcp();
+		for (let i = 0; i < 80; i++)
+			expect((await r.raw({ body: INITIALIZE })).status).toBe(401);
+		for (let i = 0; i < 60; i++)
+			expect((await r.raw({ token: BAD, body: INITIALIZE })).status).toBe(401);
+		const blocked = await r.raw({ token: BAD, body: INITIALIZE });
+		expect(blocked.status).toBe(429);
+		expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
 	});
 });

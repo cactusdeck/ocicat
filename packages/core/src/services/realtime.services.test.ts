@@ -516,9 +516,45 @@ describe("statuses, labels, projects and views announce what changed", () => {
 			at("created"),
 			at("updated"),
 			at("access"),
+			// Bob read the new project and no longer does.
+			members(w, w.bob.id),
 			at("archived"),
 			at("unarchived"),
 		]);
+		noLeak(w);
+	});
+
+	it("setProjectAccess tells, one by one, whoever stops reading the project (and nobody else)", async () => {
+		const w = await world();
+		await setProjectAccess(w.ctx, w.actor, w.project.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [w.ana.id, w.bob.id],
+		});
+		w.ctx.published.splice(0);
+		await setProjectAccess(w.ctx, w.actor, w.project.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [w.ana.id],
+		});
+		expect(w.ctx.published).toEqual([
+			{
+				event: expect.objectContaining({
+					type: "project",
+					op: "access",
+					projectId: w.project.id,
+				}),
+			},
+			members(w, w.bob.id),
+		]);
+		// Gaining or keeping access tells no one in particular.
+		w.ctx.published.splice(0);
+		await setProjectAccess(w.ctx, w.actor, w.project.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [w.ana.id, w.bob.id],
+		});
+		expect(w.ctx.published).toHaveLength(1);
 		noLeak(w);
 	});
 

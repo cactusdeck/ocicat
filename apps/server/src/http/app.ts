@@ -130,7 +130,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/", mcpRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
-		app.get("*", staticFiles(deps.config.webDir));
+		app.get("*", staticFiles(deps.config.webDir, deps.ctx));
 	}
 
 	app.notFound(notFound);
