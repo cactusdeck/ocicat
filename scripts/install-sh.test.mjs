@@ -482,6 +482,54 @@ test("PULSO_IMAGE in the environment is saved to .env (an image built by hand)",
 	}
 });
 
+test("an existing .env without a final newline gets the new key on a line of its own", () => {
+	const s = setup();
+	try {
+		writeFileSync(
+			join(s.work, ".env"),
+			"PULSO_DOMAIN=viejo.example.com\nPULSO_S3_BUCKET=x",
+		);
+		const r = s.run(
+			["--domain", "nuevo.example.com", "--email", "yo@example.com", "--yes"],
+			"",
+			{ PULSO_IMAGE: "pulso:local" },
+		);
+		assert.equal(r.code, 0, r.out);
+		assert.equal(
+			envOf(s),
+			"PULSO_DOMAIN=nuevo.example.com\nPULSO_S3_BUCKET=x\nACME_EMAIL=yo@example.com\nPULSO_IMAGE=pulso:local\n",
+		);
+	} finally {
+		s.done();
+	}
+});
+
+test("a PULSO_IMAGE that is not an image name exits 2 and writes nothing", () => {
+	for (const bad of ["pulso|x", "a&b", "pulso\\local", "dos palabras"]) {
+		const s = setup();
+		try {
+			const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+				PULSO_IMAGE: bad,
+			});
+			assert.equal(r.code, 2, `${bad}: ${r.out}`);
+			assert.match(r.out, /PULSO_IMAGE/);
+			assert.equal(existsSync(join(s.work, ".env")), false, bad);
+			assert.doesNotMatch(s.calls(), /compose up/, bad);
+		} finally {
+			s.done();
+		}
+	}
+	const s = setup();
+	try {
+		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+			PULSO_IMAGE: "registry.example.com:5000/team/pulso:1.0@sha256:abc123",
+		});
+		assert.equal(r.code, 0, r.out);
+	} finally {
+		s.done();
+	}
+});
+
 test("a truncated copy of the script runs nothing", () => {
 	const s = setup();
 	try {

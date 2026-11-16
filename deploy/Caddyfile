@@ -8,10 +8,12 @@
 {$PULSO_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 
-	# Nunca en el flujo del MCP (/mcp) ni en el socket en vivo: la compresión
-	# retendría sus eventos. Pulso ya comprime sus archivos web, y Caddy no toca
-	# una respuesta que ya trae Content-Encoding.
-	@compress not path /mcp* /api/v1/realtime
+	# Nunca en la API (/api, también el socket en vivo) ni en /oauth: llevan
+	# cookies y secretos junto a texto que elige otro (BREACH), y Pulso tampoco
+	# las comprime. Nunca en el flujo del MCP (/mcp): retendría sus eventos.
+	# Pulso ya comprime sus archivos web y pulso.json, y Caddy no toca una
+	# respuesta que ya trae Content-Encoding.
+	@compress not path /mcp* /api/* /oauth/*
 	encode @compress zstd gzip
 
 	# Pulso confía en el X-Forwarded-For que pone Caddy (PULSO_TRUST_PROXY=1).

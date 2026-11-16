@@ -105,13 +105,16 @@ resolves() {
 }
 
 # Pone CLAVE=valor en el archivo $1: cambia la línea si existe, si no la añade.
-# Los valores ya están validados (nada de | ni & ni saltos de línea).
+# Los valores ya están validados (nada de | ni & ni \ ni saltos de línea).
 set_key() {
 	file="$1"; key="$2"; value="$3"
 	if grep -q "^$key=" "$file"; then
 		sed "s|^$key=.*|$key=$value|" "$file" > "$file.new"
 		mv "$file.new" "$file"
 	else
+		# Un .env editado a mano puede no acabar en salto de línea: sin él, la
+		# clave nueva se pegaría a la última.
+		if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then printf '\n' >> "$file"; fi
 		printf '%s=%s\n' "$key" "$value" >> "$file"
 	fi
 }
@@ -141,6 +144,8 @@ main() {
 	EMAIL_GIVEN=0; [ -n "$EMAIL" ] && EMAIL_GIVEN=1
 	if [ "$YES" = 1 ] && [ "$DOMAIN_GIVEN" = 0 ]; then usage_error "Con --yes hay que dar también --domain."; fi
 	case "$WAIT_SECONDS" in ''|*[!0-9]*) usage_error "INSTALL_WAIT_SECONDS debe ser un número de segundos (recibido «$WAIT_SECONDS»)." ;; esac
+	# Va a .env con sed: solo los caracteres de un nombre de imagen.
+	case "${PULSO_IMAGE:-}" in *[!A-Za-z0-9._/:@-]*) usage_error "PULSO_IMAGE no parece un nombre de imagen (recibido «$PULSO_IMAGE»): usa letras, números y . _ / : @ -." ;; esac
 
 	# Si $0 no es este archivo (curl ... | sh), se trabaja en la carpeta actual.
 	if [ -f "$0" ] && grep -q 'Asistente de instalación de Pulso' "$0" 2>/dev/null; then
@@ -271,7 +276,7 @@ main() {
 		say "Pulso no respondió en $WAIT_SECONDS segundos en https://$DOMAIN. Las tres causas más probables:" >&2
 		say "  1. El DNS apunta a otro sitio: el registro A de $DOMAIN debe llevar la IP de este servidor." >&2
 		say "  2. Los puertos 80 y 443 están cerrados en el cortafuegos o en el panel de tu proveedor (Caddy los necesita para pedir el certificado)." >&2
-		say "  3. El proxy de Cloudflare está activado (nube naranja): ponlo en «solo DNS» (nube gris) hasta que haya certificado." >&2
+		say "  3. El proxy de Cloudflare está activado (nube naranja): ponlo en «solo DNS» (nube gris) y déjalo así (docs/install/problemas.md explica por qué)." >&2
 		say "" >&2
 		say "Para ver qué dice Caddy:" >&2
 		say "  docker compose logs caddy --tail 50" >&2

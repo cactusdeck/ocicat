@@ -13,7 +13,7 @@ Las tres causas más probables, por orden:
 
 1. **El DNS apunta a otro sitio.** El registro A de tu dominio tiene que llevar la IP de este servidor. Cambios recientes tardan en extenderse (de minutos a unas horas).
 2. **Los puertos 80 y 443 están cerrados.** Caddy los necesita para pedir y renovar el certificado. Ábrelos en el cortafuegos del servidor y en el panel de tu proveedor, si lo tiene. Comprueba también que otro programa (otro servidor web) no los está usando.
-3. **El proxy de Cloudflare está activado** (nube naranja). Mientras no hay certificado, ponlo en «solo DNS» (nube gris). Cuando todo funcione, puedes volver a activarlo con el cifrado en modo «Full (strict)».
+3. **El proxy de Cloudflare está activado** (nube naranja). Ponlo en «solo DNS» (nube gris) y **déjalo así**. Con el proxy activado, Caddy ve las direcciones de Cloudflare en lugar de las de cada persona, y Pulso limita los intentos de inicio de sesión por dirección: todas las personas que entran por el mismo punto de Cloudflare comparten un límite, y alguien que falle a propósito puede dejarlas fuera. Activarlo exige antes configurar en el `Caddyfile` las direcciones de Cloudflare como proxies de confianza (`trusted_proxies`), algo que esta guía no cubre.
 
 ## El certificado no se emite
 
@@ -33,7 +33,7 @@ El MCP es la conexión que deja a un asistente de IA usar Pulso (leer y crear ta
 - Tiene que ser **alcanzable desde internet**: claude.ai se conecta desde sus servidores, no desde tu ordenador. Un Pulso en una red privada o en `localhost` no sirve.
 - El certificado tiene que ser válido y público (ver arriba).
 - Tras añadir el conector, claude.ai te lleva a Pulso para que inicies sesión y autorices. Si esa página no abre, revisa que `PULSO_PUBLIC_URL` es exactamente la dirección con la que entras: las direcciones del inicio de sesión se construyen con ella.
-- Si usas Cloudflare, comprueba que no recomprime ni retiene `/mcp`.
+- Si usas Cloudflare, déjalo en «solo DNS» (ver arriba); con el proxy activado, además, comprueba que no recomprime ni retiene `/mcp`.
 
 ## «No se puede escribir en PULSO_DATA_DIR (/data)»: el volumen tiene permisos que no son
 

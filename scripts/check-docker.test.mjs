@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	backupDirOf,
 	imageBytes,
@@ -108,4 +110,17 @@ test("isCheckName matches only what the check creates, never a look-alike", () =
 		"",
 	])
 		assert.equal(isCheckName(name), false, name);
+});
+
+test("the shipped Caddyfile never compresses /mcp, /api or /oauth (the server refuses to, BREACH)", () => {
+	const caddy = readFileSync(
+		fileURLToPath(new URL("../deploy/Caddyfile", import.meta.url)),
+		"utf8",
+	);
+	const matcher = /^\s*@compress\s+not\s+path\s+(.+)$/m.exec(caddy);
+	assert.ok(matcher, "no `@compress not path …` matcher in deploy/Caddyfile");
+	const paths = matcher[1].trim().split(/\s+/);
+	for (const p of ["/mcp*", "/api/*", "/oauth/*"])
+		assert.ok(paths.includes(p), `@compress does not exclude ${p}`);
+	assert.match(caddy, /^\s*encode\s+@compress\b/m);
 });

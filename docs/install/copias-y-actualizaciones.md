@@ -20,14 +20,14 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 
 ### Qué incluye
 
-- La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes, la apariencia y los logos.
+- La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes y la apariencia.
 - La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos.
-- Los **adjuntos** (`files/`), si se guardan en el disco.
+- Los **archivos** (`files/`): los adjuntos y los logos, si se guardan en el disco.
 - Un `manifest.json` que dice qué lleva la copia, para comprobarla al restaurar.
 
 ### Qué no incluye
 
-- **Los adjuntos guardados en S3.** Si usas almacenamiento S3 ([Configuración](configuracion.md#almacenamiento-s3)), la copia solo lleva la base, los ajustes, los logos y `secret.key`. **Los archivos del bucket** (el «cubo» donde el servicio S3 guarda los archivos) **hay que copiarlos aparte**, con la herramienta de tu proveedor (versionado del bucket o réplica). La orden te lo recuerda y te dice el bucket y el prefijo.
+- **Los adjuntos y los logos guardados en S3.** Si usas almacenamiento S3 ([Configuración](configuracion.md#almacenamiento-s3)), la copia solo lleva la base, los ajustes y `secret.key`; los adjuntos **y los logos** están en el bucket. **Los archivos del bucket** (el «cubo» donde el servicio S3 guarda los archivos) **hay que copiarlos aparte**, con la herramienta de tu proveedor (versionado del bucket o réplica). La orden te lo recuerda y te dice el bucket y el prefijo.
 - Los certificados de Caddy (se vuelven a pedir solos).
 - Tu archivo `.env`: guárdalo tú en un sitio seguro, lleva claves.
 
@@ -52,6 +52,8 @@ docker compose cp pulso:/data/backups/20261116-060236 ./copias/
 ```
 
 (cambia el sello por el tuyo y crea antes la carpeta `copias`). Después súbela a donde guardes tus copias: otro servidor, un almacenamiento en la nube, tu ordenador. Copia **la carpeta entera**, con `manifest.json`: si falta algo, Pulso se niega a restaurarla y lo dice.
+
+**Guárdala donde solo tú tengas acceso** (cifrada, si es en la nube): la copia lleva `secret.key`, con la que se leen los secretos guardados, y la base con las contraseñas (cifradas con hash) de todas las personas.
 
 ## Restaurar, paso a paso
 
@@ -106,7 +108,7 @@ El `mkdir` hace falta en un volumen recién creado, donde la carpeta `/data/back
 Los mensajes de la orden dicen qué falta. Los más habituales:
 
 - **«Detén Pulso antes de restaurar»**: haz el paso 1.
-- **«La copia está incompleta»**: a la carpeta le falta `secret.key` o algún adjunto que su `manifest.json` dice que lleva. Vuelve a copiarla entera, con sus permisos (`docker compose cp` los respeta). **Tus datos actuales no se tocaron.**
+- **«La copia está incompleta»**: a la carpeta le falta `secret.key` o algún archivo que su `manifest.json` dice que lleva. Vuelve a copiarla **entera** y, si la subiste con `docker compose cp`, repite el `chown` de arriba (los archivos quedan a nombre de root). **Tus datos actuales no se tocaron.**
 - **«Pulso está migrando la base de datos…»**: espera a que termine, o mira el paso 1 si el servidor murió migrando.
 
 ## Restauración interrumpida: el archivo `.restore-in-progress`
@@ -148,6 +150,6 @@ Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/be
 
 3. Mira que arrancó: `docker compose logs pulso`.
 
-Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** en `/data/backups/` (un archivo `pulso-<fecha>-pre-<versión>.db`, se conservan las 5 últimas) y luego migra. Esa copia es solo de la base, no de los adjuntos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
+Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** en `/data/backups/` (un archivo `pulso-<fecha>-pre-<migración>.db`, donde `<migración>` es el nombre de la primera migración pendiente; se conservan las 5 últimas) y luego migra. Esa copia es solo de la base, no de los adjuntos ni de los logos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
 
 Para fijar una versión concreta en lugar de `latest`, pon `PULSO_IMAGE=ghcr.io/cactusdeck/pulso:<versión>` en `.env`.

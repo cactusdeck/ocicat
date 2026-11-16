@@ -751,6 +751,22 @@ async function httpsProbe() {
 	const api = apiAt(origin);
 	const { cookie, ws, task } = await api.seed("Detrás de Caddy");
 
+	// The API is never compressed, by Pulso or by Caddy (BREACH). The task is long enough for
+	// Caddy's 512-byte minimum, so a missing exclusion would show.
+	const apiRes = await fetch(`${origin}/api/v1/tasks/${task.id}`, {
+		headers: { origin, cookie, "accept-encoding": "gzip, zstd" },
+	});
+	const apiBody = await apiRes.text();
+	check(
+		apiRes.status === 200 &&
+			apiBody.length > 512 &&
+			apiRes.headers.get("content-encoding") === null,
+		`/api over Caddy: ${apiRes.status}, ${apiBody.length} chars, encoding «${apiRes.headers.get("content-encoding")}».`,
+	);
+	console.log(
+		`[check:docker] (4) /api through Caddy: not compressed (${apiBody.length} chars)`,
+	);
+
 	// The live socket over wss://.
 	const WebSocket = serverRequire("ws");
 	const hello = await new Promise((resolve, reject) => {
