@@ -667,6 +667,7 @@ const es = {
 	"task.type": "Tipo",
 	"task.epic": "Épica",
 	"task.epic.none": "Sin épica",
+	"task.epic.fromParent": "de la madre",
 	"task.epic.filter": "Buscar épica",
 	"task.epic.empty": "Este proyecto no tiene épicas",
 	"task.epic.noMatch": "Ninguna épica coincide",

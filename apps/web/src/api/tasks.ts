@@ -168,6 +168,7 @@ const FIELDS_OF_PATCH: (keyof TaskDetailDTO)[] = [
 	"type",
 	"epicId",
 	"epic",
+	"parentEpicId",
 	"assigneeIds",
 	"primaryAssigneeId",
 	"labelIds",
@@ -194,6 +195,9 @@ function applyPatch(task: TaskDetailDTO, patch: TaskPatch): TaskDetailDTO {
 		next.epic =
 			patch.epicId === null ? null : (patch.optimisticEpic ?? task.epic);
 	}
+	// An epic of its own (or being an epic) hides the parent's; the answer says the rest.
+	if ((patch.epicId ?? null) !== null || patch.type === "epic")
+		next.parentEpicId = null;
 	if (patch.fields !== undefined) {
 		const merged = { ...task.fields };
 		for (const [id, value] of Object.entries(patch.fields)) {
@@ -282,7 +286,9 @@ export function useUpdateTask(task: TaskDetailDTO) {
 			if (qc.isMutating({ mutationKey: key }) <= 1) {
 				void qc.invalidateQueries({ predicate: isCopyOf(task.id) });
 			}
-			// The epics a task leaves or joins count their tasks: their copies are stale too.
+			// The epics a task leaves or joins count their tasks: their copies are stale too. Its
+			// sub-tasks show its epic as their parent's, so theirs are too when the epic may change.
+			const epicMoves = patch.epicId !== undefined || patch.type !== undefined;
 			refreshAround(qc, task, [
 				task.parentId,
 				patch.parentId,
@@ -290,6 +296,7 @@ export function useUpdateTask(task: TaskDetailDTO) {
 				task.epicId,
 				patch.epicId,
 				context?.before?.epicId,
+				...(epicMoves ? task.subtaskRefs.map((r) => r.id) : []),
 			]);
 		},
 	});
@@ -310,6 +317,8 @@ function changedBy(patch: TaskPatch, field: keyof TaskDetailDTO): boolean {
 			return patch.parentId !== undefined;
 		case "epic":
 			return patch.epicId !== undefined;
+		case "parentEpicId":
+			return patch.epicId !== undefined || patch.type !== undefined;
 		default:
 			return (patch as Record<string, unknown>)[field] !== undefined;
 	}

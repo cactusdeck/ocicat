@@ -138,7 +138,7 @@ export const SearchIssuesInput = z.strictObject({
 	priority: Priority.optional(),
 	type: TypeInput.optional(),
 	epic: EpicRef.optional().describe(
-		'Only tasks of this epic, e.g. "PUL-5"; "none" for tasks without an epic.',
+		'Only tasks of this epic, e.g. "PUL-5" (sub-tasks without their own epic count under their parent\'s); "none" for tasks without an epic.',
 	),
 	fields: FieldsFilter.optional(),
 	dueBefore: Day.optional().describe(

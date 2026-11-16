@@ -36,9 +36,9 @@ import {
 	isNull,
 	lt,
 	lte,
+	ne,
 	not,
 	notExists,
-	notInArray,
 	or,
 	type SQL,
 	sql,
@@ -229,6 +229,40 @@ const liveEpicIds = (db: DbOrTx) =>
 		.from(tasks)
 		.where(and(eq(tasks.type, "epic"), isNull(tasks.deletedAt)));
 
+/** Tasks whose own epic is live and one of `ids` (any live epic when `ids` is null). */
+const ownEpicIn = (db: DbOrTx, ids: string[] | null): SQL =>
+	and(
+		isNotNull(tasks.epicId),
+		ids === null ? undefined : inArray(tasks.epicId, ids),
+		inArray(tasks.epicId, liveEpicIds(db)),
+	) as SQL;
+
+/**
+ * The epic a task shows: its own live epic or, without one, the live epic of
+ * its live parent (never for an epic). `ids` null = any epic. Every part is
+ * non-null, so `is_not` also keeps the tasks with no epic at all.
+ */
+function epicMatch(db: DbOrTx, values: string[]): SQL {
+	const shows = (ids: string[] | null): SQL => {
+		const parents = db
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(and(isNull(tasks.deletedAt), ownEpicIn(db, ids)));
+		const inherited = and(
+			not(ownEpicIn(db, null)),
+			ne(tasks.type, "epic"),
+			isNotNull(tasks.parentId),
+			inArray(tasks.parentId, parents),
+		) as SQL;
+		return or(ownEpicIn(db, ids), inherited) as SQL;
+	};
+	const ids = values.filter((v) => v !== "none");
+	const parts: SQL[] = [];
+	if (ids.length > 0) parts.push(shows(ids));
+	if (values.includes("none")) parts.push(not(shows(null)));
+	return (parts.length === 1 ? parts[0] : or(...parts)) as SQL;
+}
+
 /** One filter condition as SQL; `me` is the actor, ids that do not exist match nothing. */
 function conditionSql(
 	db: DbOrTx,
@@ -255,29 +289,9 @@ function conditionSql(
 		case "type":
 			match = inArray(tasks.type, values);
 			break;
-		case "epic": {
-			// "none" = no live epic (none set, or it is in the trash). Every part
-			// is non-null so `is_not` also keeps the tasks that have no epic.
-			const ids = values.filter((v) => v !== "none");
-			const parts: SQL[] = [];
-			if (ids.length > 0)
-				parts.push(
-					and(
-						isNotNull(tasks.epicId),
-						inArray(tasks.epicId, ids),
-						inArray(tasks.epicId, liveEpicIds(db)),
-					) as SQL,
-				);
-			if (values.includes("none"))
-				parts.push(
-					or(
-						isNull(tasks.epicId),
-						notInArray(tasks.epicId, liveEpicIds(db)),
-					) as SQL,
-				);
-			match = (parts.length === 1 ? parts[0] : or(...parts)) as SQL;
+		case "epic":
+			match = epicMatch(db, values);
 			break;
-		}
 		case "due":
 			match = dueMatch(values, today, weekStartsOn);
 			break;

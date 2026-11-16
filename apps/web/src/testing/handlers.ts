@@ -63,6 +63,7 @@ import {
 	epicProblem,
 	type FakeRelation,
 	liveEpicOf,
+	served,
 	taskHandlers,
 } from "./taskHandlers";
 import { type FakeTemplate, templateHandlers } from "./templateHandlers";
@@ -1387,6 +1388,7 @@ export function handlersFor(db: FakeDb) {
 				parentId: parent?.id ?? null,
 				type,
 				epicId,
+				parentEpicId: null,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
 				rank: `r${String(number).padStart(6, "0")}`,
@@ -1415,6 +1417,7 @@ export function handlersFor(db: FakeDb) {
 					parentId: task.id,
 					type: "task",
 					epicId: null,
+					parentEpicId: null,
 					subtasks: { total: 0, done: 0 },
 					rank: `r${String(subNumber).padStart(6, "0")}`,
 				});
@@ -1427,7 +1430,7 @@ export function handlersFor(db: FakeDb) {
 				};
 			db.descriptions[task.id] = b.description ?? "";
 			const detail: TaskDetailDTO = {
-				...task,
+				...served(db, task),
 				description: b.description ?? "",
 				createdBy: db.session,
 				project: {

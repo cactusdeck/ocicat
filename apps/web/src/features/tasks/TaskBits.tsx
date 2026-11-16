@@ -170,25 +170,38 @@ export function TypeMark({ task }: { task: TaskSummaryDTO }) {
 }
 
 /**
- * The short name of the task's epic. The names come from one query per project (shared by every
- * row and card of it); nothing is drawn for a task without an epic or while the name is unknown.
+ * The short name of the task's epic, or of its parent's (marked "de la madre": shown, not stored).
+ * The names come from one query per project (shared by every row and card of it); nothing is drawn
+ * for a task without an epic or while the name is unknown.
  */
 export function EpicName({ task }: { task: TaskSummaryDTO }) {
 	const t = useT();
 	const { workspace } = useShell();
-	const epics = useProjectEpics(
-		workspace?.id,
-		task.projectId,
-		task.epicId !== null,
-	);
-	const epic = epics.data?.find((e) => e.id === task.epicId);
+	const epicId = task.epicId ?? task.parentEpicId;
+	const inherited = task.epicId === null;
+	const epics = useProjectEpics(workspace?.id, task.projectId, epicId !== null);
+	const epic = epics.data?.find((e) => e.id === epicId);
 	if (!epic) return null;
+	const from = t("task.epic.fromParent");
 	return (
-		<span className={styles.epicName} title={epic.title}>
+		<span
+			className={
+				inherited
+					? `${styles.epicName} ${styles.epicInherited}`
+					: styles.epicName
+			}
+			title={inherited ? `${epic.title} · ${from}` : epic.title}
+		>
 			<TypeIcon type="epic" size={12} />
 			<span>
 				<span className={styles.srOnly}>{t("tasks.row.epic")}: </span>
 				{epic.title}
+				{inherited ? (
+					<>
+						{" "}
+						<span>{from}</span>
+					</>
+				) : null}
 			</span>
 		</span>
 	);

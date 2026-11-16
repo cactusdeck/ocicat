@@ -435,6 +435,49 @@ describe("searchTasks: type and epic", () => {
 		).toContain("in epic");
 	});
 
+	it("epic: a sub-task without an epic of its own matches its parent's", async () => {
+		const { w, epic, other, ana } = await typed();
+		const parent = (
+			await w.ctx.db
+				.select()
+				.from(tasksTable)
+				.where(eq(tasksTable.title, "in epic"))
+		)[0];
+		await w.mk("child", { parentId: parent?.id ?? null });
+		await w.mk("child with own", {
+			parentId: parent?.id ?? null,
+			epicId: other.id,
+		});
+		await w.mk("sub-epic", { type: "epic", parentId: parent?.id ?? null });
+		const search = async (values: string[], op: "is" | "is_not" = "is") =>
+			titles(await w.search(ana, { conditions: [cond("epic", values, op)] }));
+		expect(await search([epic.id])).toEqual(["in epic", "child"]);
+		expect(await search([other.id])).toEqual(["in other", "child with own"]);
+		expect(await search(["none"])).toEqual([
+			"epic",
+			"other epic",
+			"plain",
+			"bug",
+			"sub-epic",
+		]);
+		expect(await search([epic.id], "is_not")).toEqual([
+			"epic",
+			"other epic",
+			"plain",
+			"bug",
+			"in other",
+			"child with own",
+			"sub-epic",
+		]);
+		// The parent's epic in the trash: the child has no epic either way.
+		await w.ctx.db
+			.update(tasksTable)
+			.set({ deletedAt: 5 })
+			.where(eq(tasksTable.id, epic.id));
+		expect(await search([epic.id])).toEqual([]);
+		expect(await search(["none"])).toContain("child");
+	});
+
 	it("groups and restricts by type", async () => {
 		const { w, ana } = await typed();
 		const counts = await w.count(ana, { groupBy: "type" });

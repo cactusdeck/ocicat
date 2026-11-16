@@ -166,6 +166,11 @@ export const TaskSummaryDTO = z.object({
 	type: TaskType,
 	/** Null too when the epic is in the trash. */
 	epicId: z.string().nullable(),
+	/**
+	 * Shown, never stored: the live epic of the task's (live) parent when the
+	 * task has no live epic of its own and is not an epic. Null otherwise.
+	 */
+	parentEpicId: z.string().nullable(),
 	subtasks: z.object({ total: z.number(), done: z.number() }),
 	rank: z.string(),
 	createdAt: z.number(),

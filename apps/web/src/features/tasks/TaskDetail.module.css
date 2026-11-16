@@ -144,6 +144,12 @@
 	color: var(--text-2);
 	font-size: var(--text-sm);
 }
+/* The parent's epic on a sub-task without its own: shown, not stored. */
+.inheritedEpic {
+	color: var(--text-2);
+	font-size: var(--text-sm);
+	font-style: italic;
+}
 .hint {
 	margin: var(--space-2) 0;
 	color: var(--text-2);

@@ -13,7 +13,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
-import { liveEpicOf, served, type TaskHandlerHelpers } from "./taskHandlers";
+import { served, type TaskHandlerHelpers } from "./taskHandlers";
 
 const BASE = "/api/v1";
 
@@ -269,12 +269,15 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			case "type":
 				match = has(task.type);
 				break;
-			case "epic":
+			case "epic": {
+				// The epic the task shows: its own live one, else its parent's.
+				const shown = served(db, task);
+				const epic = shown.epicId ?? shown.parentEpicId;
 				match =
-					(c.values.some((v) => v !== "none" && task.epicId === v) &&
-						liveEpicOf(db, task) !== undefined) ||
-					(has("none") && !liveEpicOf(db, task));
+					c.values.some((v) => v !== "none" && epic === v) ||
+					(has("none") && epic === null);
 				break;
+			}
 			case "assignee":
 			case "label": {
 				const owned = c.field === "assignee" ? task.assigneeIds : task.labelIds;

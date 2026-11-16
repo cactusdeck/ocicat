@@ -810,6 +810,48 @@ describe("types, epics, custom fields and templates", () => {
 		expect(items(none.data).map((t) => t.ref)).toContain("OPN-2");
 	});
 
+	it("shows a sub-task its parent's epic as epicFromParent, and search_issues finds it by that epic", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Épica grande", type: "epic" }],
+		});
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Madre", epic: "OPN-1" }],
+		});
+		const made = await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Hija", parent: "OPN-2" }],
+		});
+		expect(made.isError, made.text).toBe(false);
+		const created = items(made.data, "created")[0];
+		expect(created).toMatchObject({ epicFromParent: "OPN-1" });
+		expect(created).not.toHaveProperty("epic");
+		const got = await call(c, "get_issue", { issue: "OPN-3" });
+		expect(got.data).toMatchObject({
+			parent: "OPN-2",
+			epicFromParent: "OPN-1",
+		});
+		expect(got.data).not.toHaveProperty("epic");
+		const byEpic = await call(c, "search_issues", {
+			project: "OPN",
+			epic: "OPN-1",
+		});
+		const found = items(byEpic.data);
+		expect(found.map((t) => t.ref).sort()).toEqual(["OPN-2", "OPN-3"]);
+		expect(found.find((t) => t.ref === "OPN-3")).toMatchObject({
+			epicFromParent: "OPN-1",
+		});
+		// An epic of its own wins and drops the mark.
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Otra épica", type: "epic" }],
+		});
+		const own = await call(c, "update_issue", {
+			issue: "OPN-3",
+			epic: "OPN-4",
+		});
+		expect(own.data).toMatchObject({ epic: "OPN-4" });
+		expect(own.data).not.toHaveProperty("epicFromParent");
+	});
+
 	it("searches by type and by select and person fields", async () => {
 		const { c } = await withFields();
 		await call(c, "create_issue", {
@@ -1515,6 +1557,9 @@ describe("parity batch 2: inbox, history and attachments", () => {
 			name: "build.log",
 			text: "línea 1\nlínea 2",
 		});
+		// The test clock stands still: without a tick both files share createdAt
+		// and their order would fall to their random ids.
+		b.r.t.ctx.advance(1);
 		const csv = await call(b.c, "attach_file", {
 			issue: "OPN-1",
 			name: "datos.csv",

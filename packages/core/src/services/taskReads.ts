@@ -21,6 +21,7 @@ import {
 	eq,
 	gt,
 	inArray,
+	isNotNull,
 	isNull,
 	max,
 	or,
@@ -173,7 +174,7 @@ const chunked = <T>(items: T[], size = 500): T[][] => {
 	return out;
 };
 
-/** Summaries for a page of tasks of one project: five reads per 500 rows. */
+/** Summaries for a page of tasks of one project: five reads per 500 rows, plus one per 500 parents and epics. */
 export async function toTaskSummaries(
 	db: DbOrTx,
 	rows: TaskRow[],
@@ -184,9 +185,35 @@ export async function toTaskSummaries(
 	const labelIds = new Map<string, string[]>();
 	const subtasks = new Map<string, { total: number; done: number }>();
 	const editedByAgent = new Set<string>();
+	// A sub-task shows its parent's epic (only shown, never stored): the
+	// epics of the live parents, one query per 500 parents.
+	const parentEpic = new Map<string, string>();
+	const parentIds = [
+		...new Set(
+			rows.flatMap((r) =>
+				r.parentId === null || r.type === "epic" ? [] : [r.parentId],
+			),
+		),
+	];
+	for (const part of chunked(parentIds)) {
+		const parents = await db
+			.select({ id: tasks.id, epicId: tasks.epicId })
+			.from(tasks)
+			.where(
+				and(
+					inArray(tasks.id, part),
+					isNull(tasks.deletedAt),
+					isNotNull(tasks.epicId),
+				),
+			);
+		for (const p of parents) if (p.epicId) parentEpic.set(p.id, p.epicId);
+	}
 	// An epic counts only while it is live: one query per 500 distinct epics.
 	const epicIds = [
-		...new Set(rows.flatMap((r) => (r.epicId === null ? [] : [r.epicId]))),
+		...new Set([
+			...rows.flatMap((r) => (r.epicId === null ? [] : [r.epicId])),
+			...parentEpic.values(),
+		]),
 	];
 	const liveEpics = new Set<string>();
 	for (const part of chunked(epicIds)) {
@@ -251,30 +278,40 @@ export async function toTaskSummaries(
 			if (e.at !== null && e.at === lastAt.get(e.taskId))
 				editedByAgent.add(e.taskId);
 	}
-	return rows.map((t) => ({
-		id: t.id,
-		ref: formatTaskRef(project.key, t.number),
-		number: t.number,
-		projectId: t.projectId,
-		title: t.title,
-		statusId: t.statusId,
-		priority: t.priority as TaskSummaryDTO["priority"],
-		assigneeIds: assignees.get(t.id) ?? [],
-		primaryAssigneeId: t.primaryAssigneeId,
-		labelIds: labelIds.get(t.id) ?? [],
-		estimate: t.estimate,
-		startDate: t.startDate,
-		dueDate: t.dueDate,
-		parentId: t.parentId,
-		type: t.type as TaskType,
-		epicId: t.epicId !== null && liveEpics.has(t.epicId) ? t.epicId : null,
-		subtasks: subtasks.get(t.id) ?? { total: 0, done: 0 },
-		rank: t.rank,
-		createdAt: t.createdAt,
-		updatedAt: t.updatedAt,
-		completedAt: t.completedAt,
-		...(editedByAgent.has(t.id) ? { editedByAgent: true as const } : {}),
-	}));
+	const live = (id: string | null | undefined) =>
+		id != null && liveEpics.has(id) ? id : null;
+	return rows.map((t) => {
+		const epicId = live(t.epicId);
+		const parentEpicId =
+			epicId === null && t.type !== "epic" && t.parentId !== null
+				? live(parentEpic.get(t.parentId))
+				: null;
+		return {
+			id: t.id,
+			ref: formatTaskRef(project.key, t.number),
+			number: t.number,
+			projectId: t.projectId,
+			title: t.title,
+			statusId: t.statusId,
+			priority: t.priority as TaskSummaryDTO["priority"],
+			assigneeIds: assignees.get(t.id) ?? [],
+			primaryAssigneeId: t.primaryAssigneeId,
+			labelIds: labelIds.get(t.id) ?? [],
+			estimate: t.estimate,
+			startDate: t.startDate,
+			dueDate: t.dueDate,
+			parentId: t.parentId,
+			type: t.type as TaskType,
+			epicId,
+			parentEpicId,
+			subtasks: subtasks.get(t.id) ?? { total: 0, done: 0 },
+			rank: t.rank,
+			createdAt: t.createdAt,
+			updatedAt: t.updatedAt,
+			completedAt: t.completedAt,
+			...(editedByAgent.has(t.id) ? { editedByAgent: true as const } : {}),
+		};
+	});
 }
 
 async function refsFor(

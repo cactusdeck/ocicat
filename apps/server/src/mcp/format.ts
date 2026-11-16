@@ -220,6 +220,10 @@ export function compactTask(
 	if (t.priority !== "none") out.priority = t.priority;
 	const epic = t.epicId ? names.epic.get(t.epicId) : undefined;
 	if (epic) out.epic = epic;
+	// A sub-task without its own shows its parent's epic, marked as inherited (not stored).
+	const fromParent =
+		!t.epicId && t.parentEpicId ? names.epic.get(t.parentEpicId) : undefined;
+	if (fromParent) out.epicFromParent = fromParent;
 	const assignees = t.assigneeIds.map(
 		(id) => names.person.get(id) ?? names.unknown,
 	);

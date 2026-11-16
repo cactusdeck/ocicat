@@ -189,6 +189,7 @@ async function namesFor(
 		projectId: string;
 		epicId?: string | null;
 		epic?: { ref: string } | null;
+		parentEpicId?: string | null;
 	}[],
 	opts: { people?: boolean; labels?: boolean } = {},
 ): Promise<Names> {
@@ -200,8 +201,11 @@ async function namesFor(
 		c.locale,
 		{
 			...opts,
-			// A detail already carries its epic's reference; a summary needs a lookup.
-			epicIds: tasks.flatMap((t) => (t.epicId && !t.epic ? [t.epicId] : [])),
+			// A detail already carries its epic's reference; a summary (and a parent's epic) needs a lookup.
+			epicIds: tasks.flatMap((t) => [
+				...(t.epicId && !t.epic ? [t.epicId] : []),
+				...(!t.epicId && t.parentEpicId ? [t.parentEpicId] : []),
+			]),
 		},
 	);
 	for (const t of tasks)

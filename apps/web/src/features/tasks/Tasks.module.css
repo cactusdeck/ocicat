@@ -333,6 +333,10 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+/* A parent's epic, shown and not stored: the same muted text, set apart by its style and its mark. */
+.epicInherited {
+	font-style: italic;
+}
 .customFields {
 	display: flex;
 	flex-direction: column;

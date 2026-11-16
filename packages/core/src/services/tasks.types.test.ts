@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { taskEvents } from "../db/schema";
+import { taskEvents, tasks as tasksTable } from "../db/schema";
 import { seedProject } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { getTaskById, listTasks } from "./taskReads";
@@ -284,6 +284,76 @@ describe("epics", () => {
 		await restoreTask(s.ctx, s.actor, s.epic.id);
 		const back = await listTasks(s.ctx, s.actor, { projectId: s.project.id });
 		expect(back.items.find((x) => x.id === t.id)?.epicId).toBe(s.epic.id);
+	});
+
+	it("shows a sub-task its parent's live epic as parentEpicId, without storing it", async () => {
+		const s = await setup();
+		const parent = await createTask(s.ctx, s.actor, {
+			projectId: s.project.id,
+			title: "Madre",
+			epicId: s.epic.id,
+		});
+		const child = await createTask(s.ctx, s.actor, {
+			projectId: s.project.id,
+			title: "Hija",
+			parentId: parent.id,
+		});
+		const other = await createTask(s.ctx, s.actor, {
+			projectId: s.project.id,
+			title: "Otra épica",
+			type: "epic",
+		});
+		const own = await createTask(s.ctx, s.actor, {
+			projectId: s.project.id,
+			title: "Hija con la suya",
+			parentId: parent.id,
+			epicId: other.id,
+		});
+		const summary = async (id: string) =>
+			(await listTasks(s.ctx, s.actor, { projectId: s.project.id })).items.find(
+				(t) => t.id === id,
+			);
+		expect([child.epicId, child.parentEpicId]).toEqual([null, s.epic.id]);
+		expect((await summary(child.id))?.parentEpicId).toBe(s.epic.id);
+		const detail = await getTaskById(s.ctx, s.actor, child.id);
+		expect([detail.epicId, detail.epic, detail.parentEpicId]).toEqual([
+			null,
+			null,
+			s.epic.id,
+		]);
+		// Only shown: the row still has no epic of its own.
+		const [row] = await s.ctx.db
+			.select({ epicId: tasksTable.epicId })
+			.from(tasksTable)
+			.where(eq(tasksTable.id, child.id));
+		expect(row?.epicId).toBeNull();
+		// An epic of its own wins; the parent and a task without parent show none.
+		expect((await summary(own.id))?.parentEpicId).toBeNull();
+		expect((await summary(own.id))?.epicId).toBe(other.id);
+		expect((await summary(parent.id))?.parentEpicId).toBeNull();
+		// The parent's epic in the trash, or a parent in the trash, shows nothing.
+		await deleteTask(s.ctx, s.actor, s.epic.id);
+		expect((await summary(child.id))?.parentEpicId).toBeNull();
+		await restoreTask(s.ctx, s.actor, s.epic.id);
+		expect((await summary(child.id))?.parentEpicId).toBe(s.epic.id);
+		await deleteTask(s.ctx, s.actor, parent.id);
+		expect((await summary(child.id))?.parentEpicId).toBeNull();
+	});
+
+	it("never shows an inherited epic on an epic", async () => {
+		const s = await setup();
+		const parent = await createTask(s.ctx, s.actor, {
+			projectId: s.project.id,
+			title: "Madre",
+			epicId: s.epic.id,
+		});
+		const sub = await createTask(s.ctx, s.actor, {
+			projectId: s.project.id,
+			title: "Sub-épica",
+			type: "epic",
+			parentId: parent.id,
+		});
+		expect(sub.parentEpicId).toBeNull();
 	});
 
 	it("resolves epics for a whole page without a query per row", async () => {

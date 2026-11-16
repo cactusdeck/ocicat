@@ -275,6 +275,77 @@ describe("rows and cards", () => {
 	});
 });
 
+describe("a sub-task shows its parent's epic", () => {
+	/** PUL-6 is a sub-task of PUL-3 (a story of the epic PUL-2) with no epic of its own. */
+	const withChild = () => [
+		...tasks(),
+		makeTask({ number: 6, title: "Revisar la ortografía", parentId: "t3" }),
+	];
+
+	it("on its row and card, dimmed and marked 'de la madre'", async () => {
+		await renderApp("/w/acme/p/PUL/list", { db: { tasks: withChild() } });
+		const child = await rowOf("t6");
+		expect(await child.findByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(child.getByText("de la madre")).toBeInTheDocument();
+		// The parent's own epic carries no such mark.
+		const story = await rowOf("t3");
+		expect(story.getByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(story.queryByText("de la madre")).toBeNull();
+	});
+
+	it("in English too, on the board", async () => {
+		await renderApp("/w/acme/p/PUL/board", {
+			db: {
+				tasks: withChild(),
+				users: [makeUser({ locale: "en" }), makeUser({ id: "u2" })],
+			},
+			locale: "en",
+		});
+		const child = await rowOf("t6");
+		expect(await child.findByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(child.getByText("from parent")).toBeInTheDocument();
+	});
+
+	it("in its panel, as the epic it shows until it gets one of its own", async () => {
+		const { db, user } = await open("PUL-6", { tasks: withChild() });
+		const trigger = await screen.findByRole("button", { name: /Épica/ });
+		await waitFor(() => expect(trigger).toHaveTextContent("Lanzamiento v2"));
+		expect(trigger).toHaveTextContent("de la madre");
+		// Nothing was stored: choosing an epic sets its own.
+		await user.click(trigger);
+		await user.click(
+			await within(
+				await screen.findByRole("dialog", { name: "Épica" }),
+			).findByRole("button", { name: /Lanzamiento v2/ }),
+		);
+		await waitFor(() =>
+			expect(db.tasks.find((x) => x.id === "t6")?.epicId).toBe("t2"),
+		);
+		await waitFor(() =>
+			expect(
+				screen.getByRole("button", { name: /Épica/ }),
+			).not.toHaveTextContent("de la madre"),
+		);
+	});
+
+	it("is found by 'épica es'", async () => {
+		await renderApp("/w/acme/p/PUL/list?f=epic:t2", {
+			db: { tasks: withChild() },
+		});
+		expect(
+			await screen.findByText("Revisar la ortografía"),
+		).toBeInTheDocument();
+	});
+
+	it("is left out by 'sin épica'", async () => {
+		await renderApp("/w/acme/p/PUL/list?f=epic:none", {
+			db: { tasks: withChild() },
+		});
+		await screen.findByText("Arreglar el login");
+		expect(screen.queryByText("Revisar la ortografía")).toBeNull();
+	});
+});
+
 describe("filters and grouping", () => {
 	it("offers Tipo and Épica in 'Añadir filtro'", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {

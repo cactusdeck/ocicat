@@ -664,6 +664,7 @@ const en: Record<keyof typeof es, string> = {
 	"task.type": "Type",
 	"task.epic": "Epic",
 	"task.epic.none": "No epic",
+	"task.epic.fromParent": "from parent",
 	"task.epic.filter": "Find an epic",
 	"task.epic.empty": "This project has no epics",
 	"task.epic.noMatch": "No epic matches",

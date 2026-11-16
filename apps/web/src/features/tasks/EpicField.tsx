@@ -12,7 +12,8 @@ const plain = (s: string) =>
 
 /**
  * The epic of a task: a search over the epics of its project (nothing else can be chosen) and
- * "Sin épica". Picking changes the task at once, like every other property.
+ * "Sin épica". Picking changes the task at once, like every other property. A sub-task without an
+ * epic of its own shows its parent's, marked "de la madre" (shown, not stored; picking sets its own).
  */
 export function EpicField({
 	task,
@@ -33,7 +34,13 @@ export function EpicField({
 	const list = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
-	const epics = useProjectEpics(workspaceId, task.projectId, open);
+	const inheritedId = task.epic ? null : task.parentEpicId;
+	const epics = useProjectEpics(
+		workspaceId,
+		task.projectId,
+		open || inheritedId !== null,
+	);
+	const inherited = epics.data?.find((e) => e.id === inheritedId);
 	const needle = plain(query.trim());
 	const shown = (epics.data ?? []).filter(
 		(e) => needle === "" || plain(`${e.ref} ${e.title}`).includes(needle),
@@ -91,6 +98,11 @@ export function EpicField({
 						<span id={valueId} className={styles.parentValue}>
 							{task.epic ? (
 								<TaskChip task={task.epic} />
+							) : inherited ? (
+								<span className={styles.inheritedEpic}>
+									<span className={styles.ref}>{inherited.ref}</span>{" "}
+									{inherited.title} · {t("task.epic.fromParent")}
+								</span>
 							) : (
 								<span className={styles.muted}>{t("task.epic.none")}</span>
 							)}

@@ -57,11 +57,19 @@ export const liveEpicOf = (db: FakeDb, task: { epicId: string | null }) =>
 		? undefined
 		: db.tasks.find((x) => x.id === task.epicId && x.type === "epic");
 
-/** How the server serves a summary: the epic link reads null while the epic is in the trash. */
-export const served = (db: FakeDb, task: TaskSummaryDTO): TaskSummaryDTO =>
-	task.epicId !== null && !liveEpicOf(db, task)
-		? { ...task, epicId: null }
-		: task;
+/**
+ * How the server serves a summary: the epic link reads null while the epic is in the trash, and a
+ * task without one (not an epic) shows its live parent's live epic as `parentEpicId`.
+ */
+export const served = (db: FakeDb, task: TaskSummaryDTO): TaskSummaryDTO => {
+	const epicId = liveEpicOf(db, task) ? task.epicId : null;
+	const parent =
+		epicId === null && task.type !== "epic" && task.parentId !== null
+			? db.tasks.find((x) => x.id === task.parentId)
+			: undefined;
+	const parentEpicId = parent && liveEpicOf(db, parent) ? parent.epicId : null;
+	return { ...task, epicId, parentEpicId };
+};
 
 /** The server's `assertValidEpic` (same order, same messages); null when the link is fine. */
 export function epicProblem(
