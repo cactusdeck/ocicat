@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seedProject } from "../testing/fixtures";
+import { seedMembership, seedProject, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { createCustomField, deleteCustomField } from "./customFields";
 import { countTasks, searchTasks } from "./taskSearch";
@@ -189,5 +189,48 @@ describe("cf: filters", () => {
 			s.find({ conditions: [{ field: "cf:", op: "is", values: ["x"] }] }),
 		);
 		expect(e?.code).toBe("validation");
+	});
+
+	it("a field of a project the viewer cannot read answers like an id that does not exist", async () => {
+		const w = await setupTasks({ visibility: "restricted" });
+		const admin = as(w.ana.id);
+		const field = await createCustomField(w.ctx, admin, w.project.id, {
+			name: "Fase",
+			kind: "select",
+			options: [{ name: "Alfa" }],
+		});
+		const guest = await seedUser(w.ctx, { name: "Gus" });
+		await seedMembership(w.ctx, {
+			workspaceId: w.ws.id,
+			userId: guest.id,
+			role: "guest",
+		});
+		// A readable project, so the workspace search has a scope to run in.
+		const open = await seedProject(w.ctx, { workspaceId: w.ws.id, key: "OPN" });
+		await createTask(w.ctx, admin, { projectId: open.project.id, title: "O" });
+		const search = (who: string, id: string, projectId?: string) =>
+			searchTasks(w.ctx, as(who), {
+				workspaceId: w.ws.id,
+				...(projectId ? { projectId } : {}),
+				filter: {
+					conditions: [{ field: `cf:${id}`, op: "is", values: ["none"] }],
+				},
+				sort: { field: "number", dir: "asc" },
+				today: "2026-06-15",
+				limit: 50,
+			});
+		for (const who of [w.bob.id, guest.id]) {
+			const real = await search(who, field.id);
+			const fake = await search(who, "no-such-field");
+			const same = (r: unknown, id: string) =>
+				JSON.parse(JSON.stringify(r).replaceAll(id, "ID"));
+			expect(same(real, field.id)).toEqual(same(fake, "no-such-field"));
+		}
+		const seen = await search(w.bob.id, field.id);
+		expect(seen.ignoredConditions).toEqual([`cf:${field.id}`]);
+		// The same project asked for directly stays not_found, as for any field-less search.
+		expect(
+			(await rejection(search(w.bob.id, field.id, w.project.id)))?.code,
+		).toBe("not_found");
 	});
 });

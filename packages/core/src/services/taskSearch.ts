@@ -47,6 +47,7 @@ import type { Actor, Ctx } from "../ctx";
 import {
 	customFields,
 	projectKeys,
+	projects,
 	statuses,
 	taskAssignees,
 	taskFieldValues,
@@ -54,7 +55,7 @@ import {
 	tasks,
 } from "../db/schema";
 import type { DbOrTx } from "../db/types";
-import { assertCan } from "../policy";
+import { assertCan, can } from "../policy";
 import { getWeekStartsOn } from "./appearance";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import {
@@ -333,6 +334,7 @@ async function textSql(db: DbOrTx, scope: Scope, q: string): Promise<SQL> {
  * does not apply).
  */
 async function customFieldSql(
+	ctx: Ctx,
 	db: DbOrTx,
 	actor: Actor,
 	scope: Scope,
@@ -344,12 +346,34 @@ async function customFieldSql(
 		.where(eq(customFields.id, c.field.slice("cf:".length)))
 		.limit(1);
 	if (!field) return null;
-	if (!scope.projects.some((p) => p.id === field.projectId))
+	if (!scope.projects.some((p) => p.id === field.projectId)) {
+		// A field of a project the viewer cannot read answers exactly like an id
+		// that does not exist (permission before existence).
+		const [owner] = await db
+			.select({ workspaceId: projects.workspaceId })
+			.from(projects)
+			.where(eq(projects.id, field.projectId))
+			.limit(1);
+		const readable =
+			owner !== undefined &&
+			(await can(
+				ctx,
+				actor,
+				"project.read",
+				{
+					type: "project",
+					workspaceId: owner.workspaceId,
+					projectId: field.projectId,
+				},
+				db,
+			));
+		if (!readable) return null;
 		throw new PulsoError(
 			"validation",
 			"Ese campo no pertenece a este proyecto",
 			{ field: c.field },
 		);
+	}
 	if (field.kind !== "select" && field.kind !== "person")
 		throw new PulsoError(
 			"validation",
@@ -401,7 +425,7 @@ interface FilterParts {
 }
 
 async function filterSql(
-	ctx: Pick<Ctx, "db" | "log">,
+	ctx: Ctx,
 	db: DbOrTx,
 	actor: Actor,
 	scope: Scope,
@@ -416,7 +440,7 @@ async function filterSql(
 	const ignored: string[] = [];
 	for (const c of filter.conditions) {
 		if (isCustomFieldFilter(c.field)) {
-			const sqlFor = await customFieldSql(db, actor, scope, c);
+			const sqlFor = await customFieldSql(ctx, db, actor, scope, c);
 			if (sqlFor) where.push(sqlFor);
 			else ignored.push(c.field);
 		} else
