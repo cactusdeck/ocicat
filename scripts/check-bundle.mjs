@@ -1,11 +1,18 @@
-// Fails when the JavaScript the web app loads at startup exceeds 250 KB gzip, or contains code
-// that must only load with its own screen (see LAZY_ONLY). Usage: check-bundle.mjs [dist-dir]
+// Fails when the JavaScript the web app loads at startup exceeds 250 KB gzip or the baseline
+// ceiling (EXPECTED), or contains code that must only load with its own screen (see LAZY_ONLY).
+// Usage: check-bundle.mjs [dist-dir]
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 const LIMIT = 256_000;
+/**
+ * A ratchet under the budget: plan 06 left the initial JS at ~172 KB. Dropping or widening
+ * `sideEffects` in packages/shared/package.json alone adds ~33 KB and would still pass LIMIT.
+ * Raise it on purpose when a change is meant to grow the initial JS.
+ */
+const EXPECTED = 185_000;
 const dist =
 	process.argv[2] ??
 	join(dirname(fileURLToPath(import.meta.url)), "../apps/web/dist");
@@ -79,7 +86,9 @@ for (const src of [...js].sort()) {
 	total += size;
 	console.log(`  ${kb(size).padStart(10)}  ${src}`);
 }
-console.log(`  ${kb(total).padStart(10)}  total (limit ${kb(LIMIT)})`);
+console.log(
+	`  ${kb(total).padStart(10)}  total (limit ${kb(LIMIT)}, baseline ceiling ${kb(EXPECTED)})`,
+);
 
 const cssTotal = [...css].reduce((sum, src) => sum + gzipSize(src), 0);
 console.log(`Initial CSS (gzip, informational): ${kb(cssTotal)}`);
@@ -117,6 +126,12 @@ if (leaks.length > 0) {
 if (total > LIMIT) {
 	console.error(
 		`Initial JavaScript is over the budget by ${kb(total - LIMIT)}.`,
+	);
+	process.exit(1);
+}
+if (total > EXPECTED) {
+	console.error(
+		`Initial JavaScript grew past the plan-06 baseline (~172 KB) to ${kb(total)} (ceiling ${kb(EXPECTED)}): check \`sideEffects\` in packages/shared/package.json, or raise EXPECTED in scripts/check-bundle.mjs on purpose.`,
 	);
 	process.exit(1);
 }

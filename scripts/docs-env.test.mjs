@@ -26,30 +26,48 @@ const composeNames = new Set();
 for (const f of deployFiles.filter((f) => /^docker-compose.*\.yml$/.test(f)))
 	for (const n of names(read(`deploy/${f}`))) composeNames.add(n);
 
+// The only names deploy/ may add to config.ts: Caddy's site address and the image to run.
+const deployOnly = new Set(["PULSO_DOMAIN", "PULSO_IMAGE"]);
+const deployKnown = new Set([...configNames, ...deployOnly]);
 const known = new Set([...configNames, ...composeNames]);
 const guides = readdirSync(join(root, "docs/install")).filter((f) =>
 	f.endsWith(".md"),
 );
 
-test("every PULSO_* named in docs/install and deploy exists in config.ts or the compose files", () => {
-	const files = [
-		...guides.map((f) => `docs/install/${f}`),
-		...deployFiles.map((f) => `deploy/${f}`),
-	];
+/** Text of each file in `files`, skipping folders (deploy/test). */
+function* texts(files) {
 	for (const file of files) {
-		if (file.endsWith("/test")) continue;
 		let text;
 		try {
 			text = read(file);
 		} catch {
-			continue; // a folder (deploy/test)
+			continue;
 		}
+		yield [file, text];
+	}
+}
+
+test("every PULSO_* named in deploy/ exists in config.ts (or is PULSO_DOMAIN / PULSO_IMAGE)", () => {
+	let seen = 0;
+	for (const [file, text] of texts(deployFiles.map((f) => `deploy/${f}`)))
+		for (const name of names(text)) {
+			seen++;
+			assert.ok(
+				deployKnown.has(name),
+				`${file} names ${name}, which config.ts does not read`,
+			);
+		}
+	assert.ok(composeNames.size > 0, "no PULSO_* found in the compose files");
+	assert.ok(seen > 0, "no PULSO_* found in deploy/");
+});
+
+test("every PULSO_* named in docs/install exists in config.ts or the compose files", () => {
+	for (const [file, text] of texts(guides.map((f) => `docs/install/${f}`)))
 		for (const name of names(text))
 			assert.ok(
 				known.has(name),
 				`${file} names ${name}, which nothing defines`,
 			);
-	}
 });
 
 test("configuracion.md names every variable of config.ts", () => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -197,6 +198,33 @@ test("ignores stylesheets the server serves (like /theme.css) instead of the bui
 		const r = run(dir);
 		assert.equal(r.status, 0, r.stderr);
 		assert.match(r.stdout, /Initial CSS/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+/** Code whose gzip size is about `kb` KB: base64 of random bytes gzips back to about those bytes. */
+const incompressible = (kb) =>
+	`const blob = "${randomBytes(kb * 1000).toString("base64")}";`;
+
+test("fails past the plan-06 baseline, well under the budget, and names the sideEffects setting", () => {
+	const dir = makeDist({ "index.js": incompressible(200) });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /baseline/);
+		assert.match(r.stderr, /sideEffects/);
+		assert.match(r.stderr, /packages\/shared\/package\.json/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("passes just under the baseline", () => {
+	const dir = makeDist({ "index.js": incompressible(180) });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 0, r.stderr);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
