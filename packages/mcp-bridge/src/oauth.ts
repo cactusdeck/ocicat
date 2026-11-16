@@ -256,18 +256,28 @@ export class FileOAuthProvider implements OAuthClientProvider {
 		await mkdir(dirname(this.file), { recursive: true, mode: 0o700 });
 		const id = randomBytes(12).toString("hex");
 		const deadline = Date.now() + this.timing.waitMs;
+		const closing = () => new SignInError("the bridge is closing");
 		for (;;) {
+			// After close() a queued refresh must not take the lock again: close() only frees
+			// the locks held when it ran.
+			if (this.inflight.signal.aborted) throw closing();
 			try {
 				await writeFile(
 					path,
 					JSON.stringify({ id, pid: process.pid, at: Date.now() }),
 					{ mode: 0o600, flag: "wx" },
 				);
-				return async () => {
+				const release = async () => {
 					if ((await readLockId(path)) === id)
 						await unlink(path).catch(() => {});
 				};
+				if (this.inflight.signal.aborted) {
+					await release();
+					throw closing();
+				}
+				return release;
 			} catch (err) {
+				if (err instanceof SignInError) throw err;
 				if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
 			}
 			const seen = await stat(path).then(

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { breakStale, canOpenBrowser, FileOAuthProvider } from "./oauth";
 import { readStore } from "./store";
 
@@ -424,23 +424,32 @@ describe("breaking a stale lock (round 3)", () => {
 		const { existsSync } = await import("node:fs");
 		const file = mkFile();
 		await withTokens(file, "r0");
+		const lock = `${file}.lock`;
 		const t = { waitMs: 3_000, staleMs: 10_000, refreshMs: 5_000 };
 		const p = new FileOAuthProvider(file, () => {}, {}, "darwin", t);
+		let fetched = 0;
 		const hang = (_u: string | URL, init?: RequestInit) =>
 			new Promise<Response>((_r, rej) => {
+				fetched++;
 				const stop = () => rej(new Error("aborted"));
 				if (init?.signal?.aborted) stop();
 				init?.signal?.addEventListener("abort", stop);
 			});
+		const locking = vi.spyOn(
+			p as unknown as { lock(): Promise<() => Promise<void>> },
+			"lock",
+		);
 		const one = post(p, hang, "r0").catch((e) => e);
-		await new Promise((r) => setTimeout(r, 50));
-		// A second refresh queues on the lock; after the first ends it takes it and hangs too.
+		await vi.waitFor(() => expect(fetched).toBe(1));
+		// A second refresh queues on the lock the first one holds.
 		const two = post(p, hang, "r0").catch((e) => e);
-		await new Promise((r) => setTimeout(r, 50));
+		await vi.waitFor(() => expect(locking).toHaveBeenCalledTimes(2));
 		await p.close();
-		expect(existsSync(`${file}.lock`)).toBe(false);
+		expect(existsSync(lock)).toBe(false);
 		expect(await one).toBeInstanceOf(Error);
 		expect(await two).toBeInstanceOf(Error);
-		expect(existsSync(`${file}.lock`)).toBe(false);
+		// The queued refresh never took the lock after close(), nor reached the server.
+		expect(fetched).toBe(1);
+		expect(existsSync(lock)).toBe(false);
 	});
 });
