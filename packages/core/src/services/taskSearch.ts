@@ -36,6 +36,7 @@ import {
 	lte,
 	not,
 	notExists,
+	notInArray,
 	or,
 	type SQL,
 	sql,
@@ -216,6 +217,13 @@ function dueMatch(
 	return (or(...parts) ?? inArray(tasks.id, [])) as SQL;
 }
 
+/** Ids of the epics that are not in the trash. */
+const liveEpicIds = (db: DbOrTx) =>
+	db
+		.select({ id: tasks.id })
+		.from(tasks)
+		.where(and(eq(tasks.type, "epic"), isNull(tasks.deletedAt)));
+
 /** One filter condition as SQL; `me` is the actor, ids that do not exist match nothing. */
 function conditionSql(
 	db: DbOrTx,
@@ -239,6 +247,28 @@ function conditionSql(
 		case "project":
 			match = inArray(tasks.projectId, values);
 			break;
+		case "type":
+			match = inArray(tasks.type, values);
+			break;
+		case "epic": {
+			// "none" = no live epic (none set, or it is in the trash). Every part
+			// is non-null so `is_not` also keeps the tasks that have no epic.
+			const ids = values.filter((v) => v !== "none");
+			const parts: SQL[] = [];
+			if (ids.length > 0)
+				parts.push(
+					and(isNotNull(tasks.epicId), inArray(tasks.epicId, ids)) as SQL,
+				);
+			if (values.includes("none"))
+				parts.push(
+					or(
+						isNull(tasks.epicId),
+						notInArray(tasks.epicId, liveEpicIds(db)),
+					) as SQL,
+				);
+			match = (parts.length === 1 ? parts[0] : or(...parts)) as SQL;
+			break;
+		}
 		case "due":
 			match = dueMatch(values, today, weekStartsOn);
 			break;
@@ -332,6 +362,8 @@ function withinSql(
 			return eq(tasks.priority, key ?? "");
 		case "project":
 			return eq(tasks.projectId, key ?? "");
+		case "type":
+			return eq(tasks.type, key ?? "");
 	}
 }
 
@@ -582,13 +614,16 @@ async function groupCounts(
 	switch (field) {
 		case "status":
 		case "priority":
+		case "type":
 		case "project": {
 			const col =
 				field === "status"
 					? tasks.statusId
 					: field === "priority"
 						? tasks.priority
-						: tasks.projectId;
+						: field === "type"
+							? tasks.type
+							: tasks.projectId;
 			rows = await db
 				.select({ key: col, n: count() })
 				.from(tasks)

@@ -77,6 +77,7 @@ const detailOf = (task: TaskSummaryDTO): TaskDetailDTO => ({
 		icon: "rocket",
 	},
 	parent: null,
+	epic: null,
 	subtaskRefs: [],
 	relations: [],
 	hiddenRelationCount: 0,

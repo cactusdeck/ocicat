@@ -218,6 +218,33 @@ const cases: Case[] = [
 		restored: async (w, id) => (await w.row(id)).parentId === null,
 	},
 	{
+		kind: "type",
+		change: async (w) => {
+			await updateTask(w.ctx, w.agent, w.t.id, { type: "bug" });
+			return w.t.id;
+		},
+		interfere: async (w, id) => {
+			await updateTask(w.ctx, as(w.bob.id), id, { type: "story" });
+		},
+		restored: async (w, id) => (await w.row(id)).type === "task",
+	},
+	{
+		kind: "epic",
+		change: async (w) => {
+			const epic = await createTask(w.ctx, as(w.ana.id), {
+				projectId: w.project.id,
+				title: "Épica",
+				type: "epic",
+			});
+			await updateTask(w.ctx, w.agent, w.t.id, { epicId: epic.id });
+			return w.t.id;
+		},
+		interfere: async (w, id) => {
+			await updateTask(w.ctx, as(w.bob.id), id, { epicId: null });
+		},
+		restored: async (w, id) => (await w.row(id)).epicId === null,
+	},
+	{
 		kind: "primary_assignee",
 		change: async (w) => {
 			await updateTask(w.ctx, w.agent, w.t.id, {
@@ -391,6 +418,41 @@ describe("undoEvent per kind: changed_since", () => {
 			expect(after.length).toBe(before.length);
 		});
 	}
+});
+
+describe("undoEvent: epic", () => {
+	it("says not_undoable when the previous epic is gone, and restores it once it is back", async () => {
+		const w = await world();
+		const epic = await createTask(w.ctx, as(w.ana.id), {
+			projectId: w.project.id,
+			title: "Épica",
+			type: "epic",
+		});
+		await updateTask(w.ctx, as(w.ana.id), w.t.id, { epicId: epic.id });
+		await updateTask(w.ctx, w.agent, w.t.id, { epicId: null });
+		const ev = await w.eventOf(w.t.id, "epic", 1);
+		await deleteTask(w.ctx, as(w.ana.id), epic.id);
+		expect(await undoEvent(w.ctx, w.agent, ev.id)).toEqual({
+			undone: false,
+			reason: "not_undoable",
+		});
+		expect((await w.row(w.t.id)).epicId).toBeNull();
+		await restoreTask(w.ctx, as(w.ana.id), epic.id);
+		expect(await undoEvent(w.ctx, w.agent, ev.id)).toEqual({ undone: true });
+		expect((await w.row(w.t.id)).epicId).toBe(epic.id);
+	});
+
+	it("will not turn an epic back into a task while it has tasks", async () => {
+		const w = await world();
+		await updateTask(w.ctx, w.agent, w.t.id, { type: "epic" });
+		const ev = await w.eventOf(w.t.id, "type");
+		await updateTask(w.ctx, as(w.ana.id), w.other.id, { epicId: w.t.id });
+		expect(await undoEvent(w.ctx, w.agent, ev.id)).toEqual({
+			undone: false,
+			reason: "not_undoable",
+		});
+		expect((await w.row(w.t.id)).type).toBe("epic");
+	});
 });
 
 describe("undoEvent: created and comment_added", () => {

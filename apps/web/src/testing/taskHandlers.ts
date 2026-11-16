@@ -118,6 +118,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			createdBy: db.users[0]?.id ?? null,
 			project: brief(project),
 			parent: parent && visible(parent) ? refOf(parent) : null,
+			epic: null,
 			subtaskRefs: subs.filter(visible).map(refOf),
 			relations: shown,
 			hiddenRelationCount: hidden,

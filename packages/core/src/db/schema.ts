@@ -290,6 +290,13 @@ export const tasks = sqliteTable(
 			(): AnySQLiteColumn => tasks.id,
 			setNull,
 		),
+		/** `task | story | bug | epic` (`TASK_TYPES`). */
+		type: text("type").notNull().default("task"),
+		/**
+		 * The epic (a task of type `epic` in the same project). No foreign key:
+		 * services keep it valid and the purge of an epic clears it.
+		 */
+		epicId: text("epic_id"),
 		primaryAssigneeId: text("primary_assignee_id").references(
 			() => users.id,
 			setNull,
@@ -311,6 +318,7 @@ export const tasks = sqliteTable(
 			t.rank,
 		),
 		index("tasks_parent_id_idx").on(t.parentId),
+		index("tasks_epic_id_idx").on(t.epicId),
 	],
 );
 

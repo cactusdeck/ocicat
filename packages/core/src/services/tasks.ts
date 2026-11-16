@@ -12,10 +12,21 @@ import {
 	type StatusCategory,
 	type TaskDetailDTO,
 	type TaskSummaryDTO,
+	type TaskType,
 	type UpdateTaskInput,
 	UpdateTaskInput as UpdateTaskInputSchema,
 } from "@cactusdeck/pulso-shared";
-import { and, asc, desc, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNull,
+	lt,
+} from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import {
@@ -225,6 +236,12 @@ async function insertTask(
 				{ field: "parentId" },
 			);
 	}
+	const id = ctx.newId();
+	await assertValidEpic(
+		tx,
+		{ id, projectId: project.id, type: data.type },
+		data.epicId ?? null,
+	);
 	// Numbering is read-then-write on purpose: `runTx` serializes every writer
 	// of a database and Pulso runs one process per database, so nobody can
 	// take `next_number` between the read in `loadProjectFor` and the update
@@ -232,7 +249,7 @@ async function insertTask(
 	// increment (`update ... returning`) before it is supported.
 	const now = ctx.now();
 	const row = {
-		id: ctx.newId(),
+		id,
 		projectId: project.id,
 		number: project.nextNumber,
 		title: data.title,
@@ -244,6 +261,8 @@ async function insertTask(
 		startDate: data.startDate ?? null,
 		dueDate: data.dueDate ?? null,
 		parentId: data.parentId ?? null,
+		type: data.type,
+		epicId: data.epicId ?? null,
 		primaryAssigneeId: data.primaryAssigneeId ?? null,
 		rank: await rankAtEnd(tx, project.id),
 		createdBy: actor.kind === "user" ? actor.userId : null,
@@ -396,6 +415,43 @@ export async function assertValidParent(
 			.limit(1);
 		cur = up?.parentId ?? null;
 	}
+}
+
+const EPIC_MISSING_MESSAGE =
+	"La épica debe ser una tarea de tipo épica de este mismo proyecto";
+
+/**
+ * Checks that `epicId` can be the epic of `task` (null always can). The epic
+ * must be a live task of type `epic` in the task's project; an epic cannot have
+ * an epic and no task can be its own. Rejections name `epicId`.
+ */
+export async function assertValidEpic(
+	db: DbOrTx,
+	task: { id: string; projectId: string; type: TaskType },
+	epicId: string | null,
+): Promise<void> {
+	if (epicId === null) return;
+	const invalid = (message: string) =>
+		new PulsoError("validation", message, { field: "epicId" });
+	if (task.type === "epic") throw invalid("Una épica no puede tener épica");
+	if (epicId === task.id)
+		throw invalid("Una tarea no puede ser su propia épica");
+	const [epic] = await db
+		.select({
+			projectId: tasks.projectId,
+			type: tasks.type,
+			deletedAt: tasks.deletedAt,
+		})
+		.from(tasks)
+		.where(eq(tasks.id, epicId))
+		.limit(1);
+	if (
+		!epic ||
+		epic.projectId !== task.projectId ||
+		epic.type !== "epic" ||
+		epic.deletedAt
+	)
+		throw invalid(EPIC_MISSING_MESSAGE);
 }
 
 /** Whether a stored event came from the same token, client and agent session as `actor`. */
@@ -576,6 +632,48 @@ async function applyUpdate(
 			kind: "parent",
 			data: { from: task.parentId, to: data.parentId },
 		});
+	}
+
+	if (data.type !== undefined && data.type !== task.type) {
+		if (task.type === "epic") {
+			const [linked] = await tx
+				.select({ n: count() })
+				.from(tasks)
+				.where(and(eq(tasks.epicId, task.id), isNull(tasks.deletedAt)));
+			const n = linked?.n ?? 0;
+			if (n > 0)
+				throw new PulsoError(
+					"conflict",
+					`Esta épica tiene ${n} ${n === 1 ? "tarea" : "tareas"}; quítalas primero`,
+					{ field: "type", taskCount: n },
+				);
+		}
+		changes.type = data.type;
+		events.push({
+			kind: "type",
+			data: { from: task.type, to: data.type },
+		});
+	}
+	{
+		const epicId = data.epicId !== undefined ? data.epicId : task.epicId;
+		const epicChanged = epicId !== task.epicId;
+		if (epicChanged || (changes.type === "epic" && epicId !== null))
+			await assertValidEpic(
+				tx,
+				{
+					id: task.id,
+					projectId: task.projectId,
+					type: (changes.type ?? task.type) as TaskType,
+				},
+				epicId,
+			);
+		if (epicChanged) {
+			changes.epicId = epicId;
+			events.push({
+				kind: "epic",
+				data: { from: task.epicId, to: epicId },
+			});
+		}
 	}
 
 	// Assignees: final = current + added - removed; events from the real diff.

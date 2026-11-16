@@ -3,6 +3,7 @@ import type {
 	FilterCondition,
 	SearchTasksInput,
 } from "@cactusdeck/pulso-shared";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import {
@@ -10,6 +11,7 @@ import {
 	taskAssignees,
 	taskLabels,
 	type tasks,
+	tasks as tasksTable,
 	workspaces,
 } from "../db/schema";
 import {
@@ -350,6 +352,91 @@ describe("searchTasks: filter fields", () => {
 			}),
 		);
 		expect(e?.code).toBe("not_found");
+	});
+});
+
+describe("searchTasks: type and epic", () => {
+	async function typed() {
+		const w = await world();
+		const epic = await w.mk("epic", { type: "epic" });
+		const other = await w.mk("other epic", { type: "epic" });
+		await w.mk("plain");
+		await w.mk("bug", { type: "bug" });
+		await w.mk("in epic", { epicId: epic.id });
+		await w.mk("in other", { type: "story", epicId: other.id });
+		return { w, epic, other, ana: as(w.ana.id) };
+	}
+
+	it("type: is bug, is_not epic keeps the plain tasks", async () => {
+		const { w, ana } = await typed();
+		expect(
+			titles(await w.search(ana, { conditions: [cond("type", ["bug"])] })),
+		).toEqual(["bug"]);
+		expect(
+			titles(
+				await w.search(ana, { conditions: [cond("type", ["epic"], "is_not")] }),
+			),
+		).toEqual(["plain", "bug", "in epic", "in other"]);
+	});
+
+	it("rejects a type outside the list and names the valid ones", async () => {
+		const { w, ana } = await typed();
+		const bad = await rejection(
+			w.search(ana, { conditions: [cond("type", ["saga"])] }),
+		);
+		expect(bad?.code).toBe("validation");
+		expect(bad?.message).toContain("task, story, bug, epic");
+	});
+
+	it("epic: by id, none, and is_not", async () => {
+		const { w, epic, ana } = await typed();
+		expect(
+			titles(await w.search(ana, { conditions: [cond("epic", [epic.id])] })),
+		).toEqual(["in epic"]);
+		expect(
+			titles(await w.search(ana, { conditions: [cond("epic", ["none"])] })),
+		).toEqual(["epic", "other epic", "plain", "bug"]);
+		// is_not keeps the tasks that have no epic at all
+		expect(
+			titles(
+				await w.search(ana, {
+					conditions: [cond("epic", [epic.id], "is_not")],
+				}),
+			),
+		).toEqual(["epic", "other epic", "plain", "bug", "in other"]);
+		expect(
+			titles(
+				await w.search(ana, { conditions: [cond("epic", ["none"], "is_not")] }),
+			),
+		).toEqual(["in epic", "in other"]);
+	});
+
+	it("an epic in the trash counts as no epic", async () => {
+		const { w, epic, ana } = await typed();
+		await w.ctx.db
+			.update(tasksTable)
+			.set({ deletedAt: 5 })
+			.where(eq(tasksTable.id, epic.id));
+		const none = titles(
+			await w.search(ana, { conditions: [cond("epic", ["none"])] }),
+		);
+		expect(none).toContain("in epic");
+	});
+
+	it("groups and restricts by type", async () => {
+		const { w, ana } = await typed();
+		const counts = await w.count(ana, { groupBy: "type" });
+		expect(
+			Object.fromEntries(counts.groups.map((g) => [g.key, g.count])),
+		).toEqual({
+			task: 2,
+			bug: 1,
+			epic: 2,
+			story: 1,
+		});
+		expect(
+			titles(await w.search(ana, { within: { field: "type", key: "bug" } })),
+		).toEqual(["bug"]);
 	});
 });
 

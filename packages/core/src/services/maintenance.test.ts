@@ -81,6 +81,26 @@ describe("purgeDeletedTasks", () => {
 		);
 	});
 
+	it("clears epic_id on the tasks of a purged epic and leaves other epics alone", async () => {
+		const s = await setup();
+		const gone = await s.deletedTask("Épica vieja", 40 * DAY);
+		const kept = await s.deletedTask("Épica viva", null);
+		const link = (title: string, epicId: string) =>
+			seedTask(s.ctx, {
+				projectId: s.project.id,
+				statusId: s.statusId,
+				title,
+				epicId,
+			});
+		const a = await link("De la vieja", gone.task.id);
+		const b = await link("De la viva", kept.task.id);
+		await purgeDeletedTasks(s.ctx, 30 * DAY);
+		const epicOf = async (id: string) =>
+			(await s.ctx.db.select().from(tasks).where(eq(tasks.id, id)))[0]?.epicId;
+		expect(await epicOf(a.id)).toBeNull();
+		expect(await epicOf(b.id)).toBe(kept.task.id);
+	});
+
 	it("cascades notices of the purged task and detaches its sub-tasks", async () => {
 		const s = await setup();
 		const old = await s.deletedTask("Vieja", 40 * DAY);

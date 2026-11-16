@@ -791,6 +791,33 @@ describe("create / update details", () => {
 		expect(await code(deleteView(e.ctx, o, "nope"))).toBe("not_found");
 	});
 
+	it("saves and loads a view filtered and grouped by type, and rejects an unknown type", async () => {
+		const e = await setup();
+		const o = as(e.owner.id);
+		const config: ViewConfig = {
+			...CONFIG,
+			groupBy: "type",
+			filter: {
+				conditions: [
+					{ field: "type", op: "is_not", values: ["epic"] },
+					{ field: "epic", op: "is", values: ["none"] },
+				],
+			},
+		};
+		const v = await createView(e.ctx, o, e.input({ config }));
+		expect(v.config).toEqual(config);
+		expect(
+			(await listViews(e.ctx, o, e.input())).map((x) => x.config),
+		).toContainEqual(config);
+		const bad = {
+			...config,
+			filter: { conditions: [{ field: "type", op: "is", values: ["saga"] }] },
+		} as ViewConfig;
+		expect(await code(createView(e.ctx, o, e.input({ config: bad })))).toBe(
+			"validation",
+		);
+	});
+
 	it("does not check the ids inside the filter", async () => {
 		const e = await setup();
 		const config: ViewConfig = {

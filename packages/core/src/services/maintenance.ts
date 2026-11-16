@@ -75,6 +75,11 @@ export async function purgeDeletedTasks(
 				.select({ taskId: attachments.taskId, key: attachments.storageKey })
 				.from(attachments)
 				.where(inArray(attachments.taskId, ids));
+			// No foreign key on epic_id: the tasks of a purged epic lose the link.
+			await tx
+				.update(tasks)
+				.set({ epicId: null })
+				.where(inArray(tasks.epicId, ids));
 			const removed = await tx
 				.delete(tasks)
 				.where(

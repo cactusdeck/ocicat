@@ -6,6 +6,7 @@ import {
 	PRIORITIES,
 	SORT_FIELDS,
 	STATUS_CATEGORIES,
+	TASK_TYPES,
 } from "../filterFields";
 import { trimmed } from "./common";
 import { CalendarDate, TaskPageDTO } from "./task";
@@ -21,6 +22,7 @@ const CLOSED: Partial<Record<FilterField, readonly string[]>> = {
 	statusCategory: STATUS_CATEGORIES,
 	priority: PRIORITIES,
 	due: DUE_BUCKETS,
+	type: TASK_TYPES,
 };
 
 export const FilterCondition = z
@@ -45,7 +47,7 @@ export const FilterCondition = z
 				ctx.addIssue({
 					code: "custom",
 					path: ["values", i],
-					message: `Not a valid ${c.field}`,
+					message: `Not a valid ${c.field}; valid values: ${closed.join(", ")}`,
 				});
 			}
 		});

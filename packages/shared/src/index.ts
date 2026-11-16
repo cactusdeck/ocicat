@@ -34,6 +34,7 @@ export * from "./schemas/user";
 export * from "./schemas/view";
 export * from "./schemas/workspace";
 export * from "./slug";
+export * from "./taskTypes";
 export * from "./text";
 export * from "./theme";
 export * from "./tokenFormat";

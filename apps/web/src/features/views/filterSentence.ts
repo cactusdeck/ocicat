@@ -3,6 +3,7 @@ import {
 	type FilterField,
 	PRIORITIES,
 	STATUS_CATEGORIES,
+	TASK_TYPES,
 	type TaskFilter,
 } from "@cactusdeck/pulso-shared";
 import type { MessageKey, t as translate } from "../../i18n";
@@ -87,6 +88,12 @@ function valueLabel(
 			return lookups.statuses.get(id)?.name ?? null;
 		case "project":
 			return lookups.projects.get(id)?.name ?? null;
+		case "type":
+			return (TASK_TYPES as readonly string[]).includes(id)
+				? t(`task.type.${id}` as MessageKey)
+				: null;
+		case "epic":
+			return id === "none" ? t("filter.value.noEpic") : null;
 	}
 }
 
@@ -140,6 +147,10 @@ export function valueOptions(
 				return named(lookups.statuses);
 			case "project":
 				return named(lookups.projects);
+			case "type":
+				return TASK_TYPES;
+			case "epic":
+				return ["none"];
 		}
 	})();
 	return ids.map((id) => ({

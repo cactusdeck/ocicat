@@ -71,6 +71,13 @@
       "when": 1794763841515,
       "tag": "0009_appearance",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1794847160753,
+      "tag": "0010_task_types",
+      "breakpoints": true
     }
   ]
 }

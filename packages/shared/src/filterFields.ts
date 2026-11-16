@@ -1,6 +1,7 @@
 // Zod-free lists shared by the schemas and the web's initial chunk.
 export { PRIORITIES } from "./priorities";
 export { STATUS_CATEGORIES } from "./statusCategories";
+export { TASK_TYPES } from "./taskTypes";
 
 export const FILTER_FIELDS = [
 	"status",
@@ -10,6 +11,8 @@ export const FILTER_FIELDS = [
 	"priority",
 	"project",
 	"due",
+	"type",
+	"epic",
 ] as const;
 
 export const SORT_FIELDS = [
@@ -29,6 +32,7 @@ export const GROUP_FIELDS = [
 	"priority",
 	"label",
 	"project",
+	"type",
 	"none",
 ] as const;
 

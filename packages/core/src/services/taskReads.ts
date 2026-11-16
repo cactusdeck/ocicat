@@ -12,6 +12,7 @@ import {
 	type TaskPageDTO,
 	type TaskRefDTO,
 	type TaskSummaryDTO,
+	type TaskType,
 } from "@cactusdeck/pulso-shared";
 import {
 	and,
@@ -179,6 +180,24 @@ export async function toTaskSummaries(
 	const labelIds = new Map<string, string[]>();
 	const subtasks = new Map<string, { total: number; done: number }>();
 	const editedByAgent = new Set<string>();
+	// An epic counts only while it is live: one query per 500 distinct epics.
+	const epicIds = [
+		...new Set(rows.flatMap((r) => (r.epicId === null ? [] : [r.epicId]))),
+	];
+	const liveEpics = new Set<string>();
+	for (const part of chunked(epicIds)) {
+		const live = await db
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(
+				and(
+					inArray(tasks.id, part),
+					eq(tasks.type, "epic"),
+					isNull(tasks.deletedAt),
+				),
+			);
+		for (const e of live) liveEpics.add(e.id);
+	}
 	for (const part of chunked(ids)) {
 		const a = await db
 			.select({ taskId: taskAssignees.taskId, userId: taskAssignees.userId })
@@ -243,6 +262,8 @@ export async function toTaskSummaries(
 		startDate: t.startDate,
 		dueDate: t.dueDate,
 		parentId: t.parentId,
+		type: t.type as TaskType,
+		epicId: t.epicId !== null && liveEpics.has(t.epicId) ? t.epicId : null,
 		subtasks: subtasks.get(t.id) ?? { total: 0, done: 0 },
 		rank: t.rank,
 		createdAt: t.createdAt,
@@ -354,6 +375,7 @@ export async function toTaskDetail(
 	);
 	const { visible, hiddenIds } = await refsFor(ctx, actor, db, [
 		...(task.parentId ? [task.parentId] : []),
+		...(summary.epicId ? [summary.epicId] : []),
 		...children.map((c) => c.id),
 		...others,
 	]);
@@ -373,9 +395,21 @@ export async function toTaskDetail(
 		else if (hiddenIds.has(otherId)) hiddenRelationCount++;
 	}
 	const parent = task.parentId ? (visible.get(task.parentId) ?? null) : null;
+	const epic = summary.epicId ? (visible.get(summary.epicId) ?? null) : null;
+	let epicTaskCount: number | undefined;
+	if (task.type === "epic") {
+		const [linked] = await db
+			.select({ n: count() })
+			.from(tasks)
+			.where(and(eq(tasks.epicId, task.id), isNull(tasks.deletedAt)));
+		epicTaskCount = linked?.n ?? 0;
+	}
 	return {
 		...summary,
 		parentId: parent?.id ?? null,
+		epicId: epic?.id ?? null,
+		epic,
+		...(epicTaskCount !== undefined ? { epicTaskCount } : {}),
 		description: task.description,
 		createdBy: task.createdBy,
 		project: toProjectBriefDTO(project),

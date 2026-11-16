@@ -4,6 +4,7 @@ import {
 	normalizeSearch,
 	PulsoError,
 	type StatusCategory,
+	type TaskType,
 	UNDO_SESSION_MAX,
 	UNDOABLE_EVENT_KINDS,
 	UndoInput,
@@ -59,7 +60,12 @@ import {
 import { UNDO_MARK, undoableSessionEvents } from "./sessionUndoScope";
 import { completedAtFor } from "./statuses";
 import { loadTaskFor, type TaskRow } from "./taskReads";
-import { assertAssignable, assertValidParent, softDeleteLoaded } from "./tasks";
+import {
+	assertAssignable,
+	assertValidEpic,
+	assertValidParent,
+	softDeleteLoaded,
+} from "./tasks";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
 
@@ -151,6 +157,8 @@ type Scalar = {
 		| "startDate"
 		| "dueDate"
 		| "parentId"
+		| "type"
+		| "epicId"
 		| "primaryAssigneeId";
 	string?: boolean;
 };
@@ -163,6 +171,8 @@ const SCALARS: Record<string, Scalar> = {
 	start_date: { column: "startDate" },
 	due_date: { column: "dueDate" },
 	parent: { column: "parentId" },
+	type: { column: "type", string: true },
+	epic: { column: "epicId" },
 	primary_assignee: { column: "primaryAssigneeId" },
 };
 
@@ -191,6 +201,33 @@ async function undoScalar(env: Env, kind: string): Promise<Outcome> {
 		} catch (e) {
 			if (e instanceof PulsoError) return no("changed_since");
 			throw e;
+		}
+	}
+	if (column === "epicId" && typeof from === "string") {
+		try {
+			await assertValidEpic(
+				tx,
+				{
+					id: task.id,
+					projectId: task.projectId,
+					type: task.type as TaskType,
+				},
+				from,
+			);
+		} catch (e) {
+			if (e instanceof PulsoError) return no("not_undoable");
+			throw e;
+		}
+	}
+	if (column === "type" && typeof from === "string") {
+		// Back to epic needs no epic of its own; away from epic needs no linked tasks.
+		if (from === "epic" && task.epicId !== null) return no("not_undoable");
+		if (task.type === "epic") {
+			const [linked] = await tx
+				.select({ n: count() })
+				.from(tasks)
+				.where(and(eq(tasks.epicId, task.id), isNull(tasks.deletedAt)));
+			if ((linked?.n ?? 0) > 0) return no("not_undoable");
 		}
 	}
 	if (column === "primaryAssigneeId" && typeof from === "string") {
@@ -610,6 +647,8 @@ const HANDLERS: Record<UndoableKind, (env: Env) => Promise<Outcome>> = {
 	start_date: (e) => undoScalar(e, "start_date"),
 	due_date: (e) => undoScalar(e, "due_date"),
 	parent: (e) => undoScalar(e, "parent"),
+	type: (e) => undoScalar(e, "type"),
+	epic: (e) => undoScalar(e, "epic"),
 	primary_assignee: (e) => undoScalar(e, "primary_assignee"),
 	assignee_added: undoAssigneeAdded,
 	assignee_removed: undoAssigneeRemoved,

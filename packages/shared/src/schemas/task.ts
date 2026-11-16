@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PRIORITIES } from "../priorities";
+import { TASK_TYPES } from "../taskTypes";
 import { TaskClaimDTO } from "./agent";
 import { AttachmentDTO } from "./attachment";
 import { trimmed } from "./common";
@@ -28,6 +29,9 @@ export const CalendarDate = z
 		{ message: "Not a real date" },
 	);
 
+export const TaskType = z.enum(TASK_TYPES);
+export type TaskType = z.infer<typeof TaskType>;
+
 export const TaskTitle = trimmed(1, 200);
 export const Markdown = z.string().max(50_000);
 export const Estimate = z.number().int().min(0).max(100);
@@ -50,6 +54,8 @@ export const CreateTaskInput = z
 		startDate: CalendarDate.nullable().optional(),
 		dueDate: CalendarDate.nullable().optional(),
 		parentId: z.string().nullable().optional(),
+		type: TaskType.default("task"),
+		epicId: z.string().nullable().optional(),
 	})
 	.superRefine((v, ctx) => {
 		if (v.primaryAssigneeId && !v.assigneeIds.includes(v.primaryAssigneeId)) {
@@ -80,6 +86,8 @@ export const UpdateTaskInput = z
 		startDate: CalendarDate.nullable().optional(),
 		dueDate: CalendarDate.nullable().optional(),
 		parentId: z.string().nullable().optional(),
+		type: TaskType.optional(),
+		epicId: z.string().nullable().optional(),
 		addAssigneeIds: IdList.optional(),
 		removeAssigneeIds: IdList.optional(),
 		addLabelIds: z.array(z.string()).max(MAX_LABELS).optional(),
@@ -143,6 +151,9 @@ export const TaskSummaryDTO = z.object({
 	startDate: z.string().nullable(),
 	dueDate: z.string().nullable(),
 	parentId: z.string().nullable(),
+	type: TaskType,
+	/** Null too when the epic is in the trash. */
+	epicId: z.string().nullable(),
 	subtasks: z.object({ total: z.number(), done: z.number() }),
 	rank: z.string(),
 	createdAt: z.number(),
@@ -188,6 +199,9 @@ export const TaskDetailDTO = TaskSummaryDTO.extend({
 	createdBy: z.string().nullable(),
 	project: ProjectBriefDTO,
 	parent: TaskRefDTO.nullable(),
+	epic: TaskRefDTO.nullable(),
+	/** Only when `type` is `epic`: the live tasks linked to it. */
+	epicTaskCount: z.number().optional(),
 	subtaskRefs: z.array(TaskRefDTO),
 	relations: z.array(RelationDTO),
 	/** Relations to tasks the viewer cannot see; counted, never described. */

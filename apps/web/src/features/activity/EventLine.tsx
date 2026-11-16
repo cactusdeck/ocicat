@@ -194,6 +194,18 @@ export function EventLine({
 				to: data.to ? task(data.to) : t("activity.noParent"),
 			});
 			break;
+		case "type":
+			line = sentence("activity.type", {
+				from: t(`task.type.${str(data.from) ?? "task"}` as MessageKey),
+				to: t(`task.type.${str(data.to) ?? "task"}` as MessageKey),
+			});
+			break;
+		case "epic":
+			line = sentence("activity.epic", {
+				from: data.from ? task(data.from) : t("activity.noEpic"),
+				to: data.to ? task(data.to) : t("activity.noEpic"),
+			});
+			break;
 		case "assignee_added":
 			line = sentence("activity.assigneeAdded", {
 				person: person(data.userId),

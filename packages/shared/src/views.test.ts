@@ -319,6 +319,8 @@ describe("constants", () => {
 			"priority",
 			"project",
 			"due",
+			"type",
+			"epic",
 		]);
 		expect(SORT_FIELDS).toEqual([
 			"rank",
@@ -336,6 +338,7 @@ describe("constants", () => {
 			"priority",
 			"label",
 			"project",
+			"type",
 			"none",
 		]);
 		expect(LAYOUTS).toEqual(["board", "list"]);

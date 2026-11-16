@@ -1315,6 +1315,8 @@ export function handlersFor(db: FakeDb) {
 				startDate: null,
 				dueDate: null,
 				parentId: parent?.id ?? null,
+				type: "task",
+				epicId: null,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
 				rank: `r${String(number).padStart(6, "0")}`,
@@ -1340,6 +1342,7 @@ export function handlersFor(db: FakeDb) {
 					color: project.color,
 					icon: project.icon,
 				},
+				epic: null,
 				parent: parent
 					? {
 							id: parent.id,
