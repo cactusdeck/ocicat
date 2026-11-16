@@ -8,7 +8,7 @@ const origin = `http://localhost:${PORT}`;
 
 export default defineConfig({
 	testDir: ".",
-	testMatch: "perf.spec.ts",
+	testMatch: "perf*.spec.ts",
 	outputDir: "../test-results",
 	reporter: process.env.CI
 		? [

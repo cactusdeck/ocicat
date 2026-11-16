@@ -1499,8 +1499,6 @@ const es = {
 	"backlog.empty.title": "El backlog está vacío",
 	"backlog.empty.description":
 		"Aquí caen las tareas abiertas que no están en un ciclo en marcha ni en uno próximo.",
-	"backlog.reorder.mixed":
-		"{ref} no se puede colocar ahí: quedaría entre tareas de otro estado",
 	"backlog.moved": "{ref} se movió a {name}",
 	"backlog.cycleGone": "{ref} no se movió: ese ciclo ya no está disponible",
 	"backlog.move.heading": "Mover a ciclo…",

@@ -120,6 +120,11 @@ export const MoveTaskInput = z
 		atEnd: z.literal(true).optional(),
 		/** The top of the column. */
 		atStart: z.literal(true).optional(),
+		/**
+		 * Only the project-wide order changes: the task goes next to the neighbour whatever its
+		 * status and keeps its own. Needs a position and no `statusId`.
+		 */
+		keepStatus: z.literal(true).optional(),
 	})
 	.superRefine((v, ctx) => {
 		// `afterTaskId: null` next to `atEnd` is the old way of saying "end" and stays valid.
@@ -134,6 +139,18 @@ export const MoveTaskInput = z
 				code: "custom",
 				path: ["afterTaskId"],
 				message: "Give only one of afterTaskId, beforeTaskId, atEnd or atStart",
+			});
+		else if (v.keepStatus && v.statusId !== undefined)
+			ctx.addIssue({
+				code: "custom",
+				path: ["statusId"],
+				message: "keepStatus cannot be combined with a status",
+			});
+		else if (v.keepStatus && positions === 0)
+			ctx.addIssue({
+				code: "custom",
+				path: ["keepStatus"],
+				message: "keepStatus needs a position",
 			});
 		else if (v.statusId === undefined && positions === 0)
 			ctx.addIssue({

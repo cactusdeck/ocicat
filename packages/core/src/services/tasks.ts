@@ -2,6 +2,7 @@ import {
 	type CreateTaskInput,
 	CreateTaskInput as CreateTaskInputSchema,
 	type FieldValuesInput,
+	generateKeyBetween,
 	MAX_ASSIGNEES,
 	MAX_LABELS,
 	MCP_BULK_MAX,
@@ -1040,6 +1041,89 @@ async function placeOf(
 	return { statusId: ref.statusId, afterTaskId: prev?.id ?? null };
 }
 
+/**
+ * The rank a `keepStatus` move gives: right next to the neighbour in the project-wide order, whatever
+ * its status (only a live task of this project counts). "same" when the task is already there.
+ */
+async function keepStatusRank(
+	tx: Tx,
+	projectId: string,
+	task: TaskRow,
+	data: MoveTaskInput,
+): Promise<string | "same"> {
+	const live = and(
+		eq(tasks.projectId, projectId),
+		isNull(tasks.deletedAt),
+		ne(tasks.id, task.id),
+	);
+	const others = and(eq(tasks.projectId, projectId), ne(tasks.id, task.id));
+	const rankOf = async (id: string, field: string) => {
+		const [ref] = await tx
+			.select({ rank: tasks.rank })
+			.from(tasks)
+			.where(
+				and(
+					eq(tasks.id, id),
+					eq(tasks.projectId, projectId),
+					isNull(tasks.deletedAt),
+				),
+			)
+			.limit(1);
+		if (!ref)
+			throw new PulsoError(
+				"validation",
+				"La tarea de referencia no está en este proyecto",
+				{ field },
+			);
+		return ref.rank;
+	};
+	const firstAfter = async (rank: string, where: typeof live) => {
+		const [row] = await tx
+			.select({ id: tasks.id, rank: tasks.rank })
+			.from(tasks)
+			.where(and(where, gt(tasks.rank, rank)))
+			.orderBy(asc(tasks.rank))
+			.limit(1);
+		return row;
+	};
+	const lastBefore = async (rank: string, where: typeof live) => {
+		const [row] = await tx
+			.select({ id: tasks.id, rank: tasks.rank })
+			.from(tasks)
+			.where(and(where, lt(tasks.rank, rank)))
+			.orderBy(desc(tasks.rank))
+			.limit(1);
+		return row;
+	};
+	if (data.atEnd) {
+		if (!(await firstAfter(task.rank, live))) return "same";
+		return rankAtEnd(tx, projectId);
+	}
+	if (data.beforeTaskId !== undefined) {
+		if (data.beforeTaskId === task.id) return "same";
+		const ref = await rankOf(data.beforeTaskId, "beforeTaskId");
+		if ((await firstAfter(task.rank, live))?.rank === ref) return "same";
+		const prev = await lastBefore(ref, others);
+		return generateKeyBetween(prev?.rank ?? null, ref);
+	}
+	if (typeof data.afterTaskId === "string") {
+		if (data.afterTaskId === task.id) return "same";
+		const ref = await rankOf(data.afterTaskId, "afterTaskId");
+		if ((await lastBefore(task.rank, live))?.rank === ref) return "same";
+		const next = await firstAfter(ref, others);
+		return generateKeyBetween(ref, next?.rank ?? null);
+	}
+	// `atStart` or `afterTaskId: null`: the top of the whole project.
+	if (!(await lastBefore(task.rank, live))) return "same";
+	const [first] = await tx
+		.select({ rank: tasks.rank })
+		.from(tasks)
+		.where(others)
+		.orderBy(asc(tasks.rank))
+		.limit(1);
+	return generateKeyBetween(null, first?.rank ?? null);
+}
+
 export async function moveTask(
 	ctx: Ctx,
 	actor: Actor,
@@ -1066,6 +1150,22 @@ export async function moveTask(
 			if (!one) throw new PulsoError("not_found", "No encontramos esa tarea");
 			return one;
 		};
+		if (data.keepStatus) {
+			const rank = await keepStatusRank(tx, project.id, task, data);
+			if (rank === "same") return summary(task);
+			try {
+				await tx.update(tasks).set({ rank }).where(eq(tasks.id, task.id));
+			} catch (e) {
+				if (isUniqueViolation(e))
+					throw new PulsoError(
+						"conflict",
+						"Prueba de nuevo: otra persona movió tareas a la vez",
+					);
+				throw e;
+			}
+			announce(tx, taskEvent("moved", task, project, actor, ctx));
+			return summary({ ...task, rank });
+		}
 		const place = await placeOf(tx, project.id, task, data);
 		if (place === "same") return summary(task);
 		const targetId = place.statusId ?? task.statusId;

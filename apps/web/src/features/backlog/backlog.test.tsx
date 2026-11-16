@@ -213,7 +213,7 @@ describe("reordering with the keyboard", () => {
 		await user.keyboard(" ");
 		await waitFor(() =>
 			expect(moves(db)[0]?.body).toEqual({
-				statusId: TODO,
+				keepStatus: true,
 				afterTaskId: "t2",
 			}),
 		);
@@ -235,7 +235,7 @@ describe("reordering with the keyboard", () => {
 		);
 	});
 
-	it("puts it before the next task when the one above has another status", async () => {
+	it("keeps the place it was dropped in between tasks of another status: the order is the same after the refetch", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
 		const row = await rowOf("Libre dos");
 		await screen.findByText("Del ciclo viejo");
@@ -244,17 +244,35 @@ describe("reordering with the keyboard", () => {
 		await user.keyboard("{ArrowDown}");
 		await settle();
 		await user.keyboard(" ");
-		// Now between "En marcha libre" (En curso) and "Del ciclo viejo" (Por hacer, like it).
+		// Below "En marcha libre" (En curso), which a "before the next of my status" anchor would skip.
 		await waitFor(() =>
 			expect(moves(db)[0]?.body).toEqual({
-				statusId: TODO,
-				beforeTaskId: "t4",
+				keepStatus: true,
+				afterTaskId: "t3",
 			}),
 		);
+		const order = [
+			"Libre uno",
+			"En marcha libre",
+			"Libre dos",
+			"Del ciclo viejo",
+		];
+		await waitFor(() => expect(titles()).toEqual(order));
+		// The list is read again from the server after the move, and says the same.
+		const reads = searches(db).length;
+		await waitFor(() => expect(searches(db).length).toBeGreaterThan(reads - 1));
+		await settle();
+		await waitFor(() => expect(titles()).toEqual(order));
+		expect(
+			db.tasks
+				.filter((t) => ["t1", "t2", "t3", "t4"].includes(t.id))
+				.sort((x, y) => (x.rank < y.rank ? -1 : 1))
+				.map((t) => t.id),
+		).toEqual(["t1", "t3", "t2", "t4"]);
 		expect(db.tasks.find((t) => t.id === "t2")?.statusId).toBe(TODO);
 	});
 
-	it("goes to the end of the project's order when dropped last", async () => {
+	it("goes after the last row when dropped last", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
 		const row = await rowOf("Libre uno");
 		await screen.findByText("Del ciclo viejo");
@@ -267,7 +285,7 @@ describe("reordering with the keyboard", () => {
 		await user.keyboard(" ");
 		await waitFor(() =>
 			expect(moves(db)[0]?.body).toEqual({
-				statusId: TODO,
+				keepStatus: true,
 				afterTaskId: "t4",
 			}),
 		);
@@ -368,14 +386,14 @@ describe("reordering with the mouse", () => {
 		fireEvent.mouseUp(document, { clientX: 30, clientY: 128 });
 		await waitFor(() =>
 			expect(moves(db)[0]?.body).toEqual({
-				statusId: TODO,
+				keepStatus: true,
 				afterTaskId: "t2",
 			}),
 		);
 		expect(path()).toBe(URL);
 	});
 
-	it("refuses to put a task between two of another status, since that would change its status", async () => {
+	it("puts a task between two of another status without changing its status", async () => {
 		const tasks = [
 			makeTask({ number: 1, title: "Una" }),
 			makeTask({ number: 2, title: "Dos", statusId: DOING }),
@@ -390,13 +408,46 @@ describe("reordering with the mouse", () => {
 		await user.keyboard("{ArrowUp}");
 		await settle();
 		await user.keyboard(" ");
-		expect(
-			await screen.findByText(
-				"PUL-4 no se puede colocar ahí: quedaría entre tareas de otro estado",
-			),
-		).toBeInTheDocument();
-		expect(moves(db)).toHaveLength(0);
-		expect(titles()).toEqual(["Una", "Dos", "Tres", "Cuatro"]);
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				keepStatus: true,
+				afterTaskId: "t2",
+			}),
+		);
+		await waitFor(() =>
+			expect(titles()).toEqual(["Una", "Dos", "Cuatro", "Tres"]),
+		);
+		await settle();
+		expect(titles()).toEqual(["Una", "Dos", "Cuatro", "Tres"]);
+		expect(db.tasks.find((t) => t.id === "t4")?.statusId).toBe(TODO);
+	});
+
+	it("takes a task to the top by sending the one below it as the neighbour", async () => {
+		const { db, user } = await renderApp(URL, { db: seed() });
+		const row = await rowOf("En marcha libre");
+		await screen.findByText("Del ciclo viejo");
+		row.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowUp}");
+		await settle();
+		await user.keyboard("{ArrowUp}");
+		await settle();
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				keepStatus: true,
+				beforeTaskId: "t1",
+			}),
+		);
+		await waitFor(() =>
+			expect(titles()).toEqual([
+				"En marcha libre",
+				"Libre uno",
+				"Libre dos",
+				"Del ciclo viejo",
+			]),
+		);
+		expect(db.tasks.find((t) => t.id === "t3")?.statusId).toBe(DOING);
 	});
 });
 
@@ -447,13 +498,17 @@ describe("moving into a cycle", () => {
 		row.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowRight}");
-		await waitFor(() => expect(announced()).toMatch(/^PUL-1 está sobre Ciclo/));
+		// Right from the list goes to the first cycle of the panel: the active one.
+		await waitFor(() => expect(announced()).toBe("PUL-1 está sobre Ciclo 2."));
+		await user.keyboard("{ArrowDown}");
+		await waitFor(() => expect(announced()).toBe("PUL-1 está sobre Ciclo 3."));
 		await user.keyboard(" ");
 		await waitFor(() =>
-			expect(calls(db, "PATCH", "/tasks/t1")[0]?.body).toMatchObject({
-				cycleId: expect.stringMatching(/^cy[23]$/),
+			expect(calls(db, "PATCH", "/tasks/t1")[0]?.body).toEqual({
+				cycleId: "cy3",
 			}),
 		);
+		expect(announced()).toBe("Soltaste PUL-1 en Ciclo 3.");
 	});
 
 	it("the Mover menu of a row offers the cycles, and the m key opens it on the focused row", async () => {
@@ -510,6 +565,52 @@ describe("moving into a cycle", () => {
 				).queryByLabelText("Ciclo 3"),
 			).toBeNull(),
 		);
+	});
+});
+
+describe("a cycle that closed while the person was choosing it", () => {
+	it("answers in English too: the row comes back and the notice says the cycle is gone", async () => {
+		const { db, user } = await renderApp(URL, { db: seed() });
+		await screen.findByText("Libre dos");
+		await screen.findByRole("complementary", { name: "Ciclos de destino" });
+		await act(() => activateLocale("en"));
+		const cy3 = db.cycles.find((c) => c.id === "cy3");
+		if (cy3) cy3.closedAt = Date.now();
+		db.latency = 100;
+		await user.click(
+			await screen.findByRole("button", { name: "Move PUL-2 to a cycle" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Cycle 3" }));
+		expect(
+			await screen.findByText(
+				"PUL-2 was not moved: that cycle is no longer available",
+			),
+		).toBeInTheDocument();
+		await waitFor(() => expect(titles()).toContain("Libre dos"));
+		expect(db.tasks.find((t) => t.id === "t2")?.cycleId).toBeNull();
+		await activateLocale("es");
+	});
+
+	it("a drop on a cycle someone closed is refused the same way", async () => {
+		const { db } = await renderApp(URL, { db: seed() });
+		const row = await rowOf("Libre uno");
+		await screen.findByRole("complementary", { name: "Ciclos de destino" });
+		await screen.findByLabelText("Ciclo 2");
+		const cy2 = db.cycles.find((c) => c.id === "cy2");
+		if (cy2) cy2.closedAt = Date.now();
+		press(row, 20, 60);
+		moveTo(30, 62);
+		await waitFor(() => expect(announced()).toMatch(/^Levantaste PUL-1/));
+		moveTo(800, 80);
+		await waitFor(() => expect(announced()).toBe("PUL-1 está sobre Ciclo 2."));
+		fireEvent.mouseUp(document, { clientX: 800, clientY: 80 });
+		expect(
+			await screen.findByText(
+				"PUL-1 no se movió: ese ciclo ya no está disponible",
+			),
+		).toBeInTheDocument();
+		await waitFor(() => expect(titles()[0]).toBe("Libre uno"));
+		expect(db.tasks.find((t) => t.id === "t1")?.cycleId).toBeNull();
 	});
 });
 
@@ -583,6 +684,51 @@ describe("changes of other people (live)", () => {
 		if (t2) t2.cycleId = "cy3";
 		await fire(rt, event(2));
 		await waitFor(() => expect(titles()).not.toContain("Libre dos"));
+	});
+
+	it("an event for the same task while its own move is on its way waits: the screen keeps your order and the final one is the server's", async () => {
+		const rt = installRealtime();
+		const { db, user } = await renderApp(URL, { db: seed() });
+		const row = await rowOf("Libre uno");
+		await screen.findByText("Del ciclo viejo");
+		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
+		db.latency = 600;
+		row.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowDown}");
+		await settle();
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(titles()).toEqual([
+				"Libre dos",
+				"Libre uno",
+				"En marcha libre",
+				"Del ciclo viejo",
+			]),
+		);
+		const before = searches(db).length;
+		// Beto changes the same task (its status) while our move is still on its way.
+		const t1 = db.tasks.find((t) => t.id === "t1");
+		if (t1) t1.statusId = DOING;
+		await fire(rt, event(1));
+		await wait(300);
+		expect(searches(db).length).toBe(before);
+		expect(titles()[1]).toBe("Libre uno");
+		// Once the move is answered and the hold lets go, the screen is what the server holds.
+		await waitFor(() => expect(searches(db).length).toBeGreaterThan(before));
+		await waitFor(() =>
+			expect(titles()).toEqual([
+				"Libre dos",
+				"Libre uno",
+				"En marcha libre",
+				"Del ciclo viejo",
+			]),
+		);
+		expect(db.tasks.find((t) => t.id === "t1")?.statusId).toBe(DOING);
+		expect(moves(db)[0]?.body).toEqual({
+			keepStatus: true,
+			afterTaskId: "t2",
+		});
 	});
 
 	it("while a row is in the air the list waits, then shows what others did once", async () => {

@@ -45,10 +45,7 @@ export interface BacklogActions {
  * goes after, and any failure puts the old picture back with a notice. The project is held while
  * the request is on its way so another person's change does not undo the picture.
  */
-export function useBacklogActions(
-	scope: Scope,
-	hasMore: boolean,
-): BacklogActions {
+export function useBacklogActions(scope: Scope): BacklogActions {
 	const qc = useQueryClient();
 	const t = useT();
 	const toast = useToast();
@@ -136,14 +133,7 @@ export function useBacklogActions(
 			const next = reordered(list, taskId, to);
 			if (!task || next.every((x, i) => x.id === list[i]?.id)) return;
 			const at = next.findIndex((x) => x.id === taskId);
-			const place = placeBetween(task, next[at - 1], next[at + 1], hasMore);
-			if (place === "mixed") {
-				toast.show({
-					title: t("backlog.reorder.mixed", { ref: task.ref }),
-					tone: "info",
-				});
-				return;
-			}
+			const place = placeBetween(next[at - 1], next[at + 1]);
 			void run(
 				task,
 				(data) =>
@@ -160,7 +150,7 @@ export function useBacklogActions(
 				{ kind: focus, leaves: false },
 			);
 		},
-		[canMove, qc, scope, hasMore, run, move, t, toast],
+		[canMove, qc, scope, run, move, t, toast],
 	);
 
 	const toCycle = useCallback<BacklogActions["toCycle"]>(

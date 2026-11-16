@@ -40,25 +40,18 @@ export const destinations = (cycles: readonly CycleDTO[]): CycleDTO[] =>
 		);
 
 /**
- * What to ask the server to put `task` right where the list now has it, between `before` and
- * `after`, without touching its status. The server places a task next to a reference of the same
- * status only (a reference of another status would move the task into it), so the neighbour that
- * shares the status is the anchor; at the very end of the project's order `atEnd` is exact. "mixed"
- * means both neighbours have another status: there is no way to say that place.
+ * What to ask the server to put a task right where the list now has it, between `before` and
+ * `after`, without touching its status (`keepStatus`: the project-wide order, whatever the
+ * neighbours' status). The task goes right after the one above it, or right before the one below it
+ * when it is at the top.
  */
 export function placeBetween(
-	task: Pick<TaskSummaryDTO, "id" | "statusId">,
-	before: Pick<TaskSummaryDTO, "id" | "statusId"> | undefined,
-	after: Pick<TaskSummaryDTO, "id" | "statusId"> | undefined,
-	more: boolean,
-): MoveTaskInput | "mixed" {
-	const statusId = task.statusId;
-	if (before && before.statusId === statusId)
-		return { statusId, afterTaskId: before.id };
-	if (after && after.statusId === statusId)
-		return { statusId, beforeTaskId: after.id };
-	if (!after && !more) return { statusId, atEnd: true };
-	return "mixed";
+	before: Pick<TaskSummaryDTO, "id"> | undefined,
+	after: Pick<TaskSummaryDTO, "id"> | undefined,
+): MoveTaskInput {
+	if (before) return { keepStatus: true, afterTaskId: before.id };
+	if (after) return { keepStatus: true, beforeTaskId: after.id };
+	return { keepStatus: true, atStart: true };
 }
 
 /** The list with `taskId` taken to place `to`; the same array when it would not move. */

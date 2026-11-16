@@ -79,6 +79,22 @@ describe("other task inputs", () => {
 			MoveTaskInput.safeParse({ statusId: "s2", afterTaskId: null }).success,
 		).toBe(true);
 	});
+	it("move keepStatus: a position of any status, never together with a status", () => {
+		for (const ok of [
+			{ keepStatus: true, afterTaskId: "t1" },
+			{ keepStatus: true, afterTaskId: null },
+			{ keepStatus: true, beforeTaskId: "t1" },
+			{ keepStatus: true, atStart: true },
+			{ keepStatus: true, atEnd: true },
+		])
+			expect(MoveTaskInput.safeParse(ok).success).toBe(true);
+		for (const bad of [
+			{ keepStatus: true },
+			{ keepStatus: true, statusId: "s1", afterTaskId: "t1" },
+			{ keepStatus: false, afterTaskId: "t1" },
+		])
+			expect(MoveTaskInput.safeParse(bad).success).toBe(false);
+	});
 	it("move accepts exactly one position: after, before, end or start", () => {
 		expect(MoveTaskInput.safeParse({ beforeTaskId: "t1" }).success).toBe(true);
 		expect(MoveTaskInput.safeParse({ atStart: true }).success).toBe(true);

@@ -1493,8 +1493,6 @@ const en: Record<keyof typeof es, string> = {
 	"backlog.empty.title": "The backlog is empty",
 	"backlog.empty.description":
 		"Open tasks that are in neither a running nor a next cycle land here.",
-	"backlog.reorder.mixed":
-		"{ref} cannot go there: it would sit between tasks of another status",
 	"backlog.moved": "{ref} moved to {name}",
 	"backlog.cycleGone": "{ref} was not moved: that cycle is no longer available",
 	"backlog.move.heading": "Move to cycle…",

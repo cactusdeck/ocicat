@@ -446,6 +446,48 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			if (db.latency > 0) await delay(db.latency);
 			const bad = h.failure("POST", `/tasks/${task.id}/move`);
 			if (bad) return bad;
+			// The server's `keepStatus`: a place in the project-wide order next to a task of any
+			// status; the status of the moved task never changes.
+			if (b.keepStatus === true) {
+				if (b.statusId !== undefined)
+					return err(
+						422,
+						"validation",
+						"keepStatus cannot be combined with a status",
+						{ field: "statusId" },
+					);
+				const atEnd = b.atEnd === true;
+				const refField =
+					b.beforeTaskId !== undefined ? "beforeTaskId" : "afterTaskId";
+				const refId = (
+					refField === "beforeTaskId" ? b.beforeTaskId : b.afterTaskId
+				) as string | null | undefined;
+				if (!atEnd && b.atStart !== true && refId === undefined)
+					return err(422, "validation", "keepStatus needs a position", {
+						field: "keepStatus",
+					});
+				const ordered = db.tasks
+					.filter((x) => x.projectId === project.id && x.id !== task.id)
+					.sort((a, c) => (a.rank < c.rank ? -1 : a.rank > c.rank ? 1 : 0));
+				let at = 0;
+				if (atEnd) at = ordered.length;
+				else if (typeof refId === "string" && refId !== task.id) {
+					const found = ordered.findIndex((x) => x.id === refId);
+					if (found === -1)
+						return err(
+							422,
+							"validation",
+							"La tarea de referencia no está en este proyecto",
+							{ field: refField },
+						);
+					at = refField === "beforeTaskId" ? found : found + 1;
+				} else if (refId === task.id) return HttpResponse.json(task);
+				ordered.splice(at, 0, task);
+				ordered.forEach((x, i) => {
+					x.rank = `r${String(i + 1).padStart(6, "0")}`;
+				});
+				return HttpResponse.json(task);
+			}
 			// The server's `placeOf`: `atStart` is "after nobody"; `beforeTaskId` is "after the task
 			// that comes before it in its column", and its column decides the status.
 			if (b.atStart === true) {

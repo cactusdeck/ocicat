@@ -26,6 +26,49 @@ type ErrorBody = {
 const conforms = <T>(schema: { parse: (v: unknown) => T }, body: unknown): T =>
 	schema.parse(body);
 
+describe("move with keepStatus", () => {
+	it("places a task next to one of another status without changing its status, and refuses a status next to it", async () => {
+		const { ana, ws } = await bootWork();
+		const created = await ana.post<ProjectDetailDTO>(
+			`/workspaces/${ws.id}/projects`,
+			{ name: "Plataforma", key: "PUL" },
+		);
+		const [todo, doing] = created.body.statuses;
+		const mk = (title: string, statusId?: string) =>
+			ana.post<TaskDetailDTO>("/tasks", {
+				projectId: created.body.id,
+				title,
+				...(statusId ? { statusId } : {}),
+			});
+		const a = await mk("A", todo?.id);
+		const b = await mk("B", doing?.id);
+		await mk("C", todo?.id);
+		const moved = await ana.post<TaskSummaryDTO>(`/tasks/${a.body.id}/move`, {
+			keepStatus: true,
+			afterTaskId: b.body.id,
+		});
+		expect(moved.status).toBe(200);
+		expect(moved.body.statusId).toBe(todo?.id);
+		const order = await ana.post<SearchTasksDTO>(
+			`/workspaces/${ws.id}/tasks/search`,
+			{
+				projectId: created.body.id,
+				filter: { conditions: [] },
+				sort: { field: "rank", dir: "asc" },
+				today: "2026-01-01",
+				limit: 10,
+			},
+		);
+		expect(order.body.items.map((i) => i.title)).toEqual(["B", "A", "C"]);
+		const bad = await ana.post<ErrorBody>(`/tasks/${a.body.id}/move`, {
+			keepStatus: true,
+			statusId: doing?.id,
+			afterTaskId: b.body.id,
+		});
+		expect(bad.status).toBe(422);
+	});
+});
+
 describe("work journey", () => {
 	it("project -> task -> edit -> move -> comment -> activity -> delete -> restore", async () => {
 		const { ana, ws } = await bootWork();

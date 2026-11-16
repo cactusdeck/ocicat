@@ -42,7 +42,7 @@ function Backlog({
 	const pages = useTaskSearch(scope, BACKLOG_CONFIG);
 	const tasks = useMemo(() => flat(pages.data), [pages.data]);
 	const total = pages.data?.pages[0]?.total ?? 0;
-	const actions = useBacklogActions(scope, pages.hasNextPage);
+	const actions = useBacklogActions(scope);
 	const lookups = useMemo(() => rowLookups(scope), [scope]);
 	const targets = useMemo(
 		() => (project.cyclesEnabled ? destinations(scope.cycles ?? []) : []),

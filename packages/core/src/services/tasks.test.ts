@@ -640,6 +640,152 @@ describe("moveTask and ordering", () => {
 		expect(await ids("En curso")).toEqual(["C", "A", "X"]);
 	});
 
+	describe("keepStatus: a place in the project's order, whatever the neighbours' status", () => {
+		async function mixed() {
+			const f = await column();
+			const a = await f.mk("A");
+			const b = await f.mk("B", "En curso");
+			const c = await f.mk("C");
+			const d = await f.mk("D", "En curso");
+			const order = async () => {
+				const { searchTasks } = await import("./taskSearch");
+				const page = await searchTasks(f.ctx, as(f.ana.id), {
+					workspaceId: f.ws.id,
+					projectId: f.project.id,
+					filter: { conditions: [] },
+					sort: { field: "rank", dir: "asc" },
+					today: "2026-01-01",
+					limit: 50,
+				});
+				return page.items.map((i) => i.title);
+			};
+			const status = async (id: string) =>
+				(await getTaskById(f.ctx, as(f.ana.id), id)).statusId;
+			return { ...f, a, b, c, d, order, statusOf: status };
+		}
+
+		it("puts a task after a task of another status and keeps its own", async () => {
+			const w = await mixed();
+			await moveTask(w.ctx, as(w.ana.id), w.a.id, {
+				keepStatus: true,
+				afterTaskId: w.b.id,
+			});
+			expect(await w.order()).toEqual(["B", "A", "C", "D"]);
+			expect(await w.statusOf(w.a.id)).toBe(w.status("Por hacer").id);
+			// Each board column keeps the same relative order as the project's.
+			expect(await w.ids("Por hacer")).toEqual(["A", "C"]);
+			expect(await w.ids("En curso")).toEqual(["B", "D"]);
+		});
+
+		it("puts a task before a task of another status exactly there", async () => {
+			const w = await mixed();
+			// C goes right before B: the order is A, C, B, D (not "after the previous To do task").
+			await moveTask(w.ctx, as(w.ana.id), w.c.id, {
+				keepStatus: true,
+				beforeTaskId: w.b.id,
+			});
+			expect(await w.order()).toEqual(["A", "C", "B", "D"]);
+			await moveTask(w.ctx, as(w.ana.id), w.a.id, {
+				keepStatus: true,
+				beforeTaskId: w.d.id,
+			});
+			expect(await w.order()).toEqual(["C", "B", "A", "D"]);
+			expect(await w.statusOf(w.a.id)).toBe(w.status("Por hacer").id);
+			expect(await w.ids("Por hacer")).toEqual(["C", "A"]);
+			expect(await w.ids("En curso")).toEqual(["B", "D"]);
+		});
+
+		it("goes to the top and to the end of the whole project", async () => {
+			const w = await mixed();
+			await moveTask(w.ctx, as(w.ana.id), w.d.id, {
+				keepStatus: true,
+				atStart: true,
+			});
+			expect(await w.order()).toEqual(["D", "A", "B", "C"]);
+			await moveTask(w.ctx, as(w.ana.id), w.b.id, {
+				keepStatus: true,
+				afterTaskId: null,
+			});
+			expect(await w.order()).toEqual(["B", "D", "A", "C"]);
+			await moveTask(w.ctx, as(w.ana.id), w.a.id, {
+				keepStatus: true,
+				atEnd: true,
+			});
+			expect(await w.order()).toEqual(["B", "D", "C", "A"]);
+			expect(await w.statusOf(w.d.id)).toBe(w.status("En curso").id);
+			expect(await w.statusOf(w.a.id)).toBe(w.status("Por hacer").id);
+		});
+
+		it("changes nothing when the task is already there, and writes no status event", async () => {
+			const w = await mixed();
+			await moveTask(w.ctx, as(w.ana.id), w.b.id, {
+				keepStatus: true,
+				afterTaskId: w.a.id,
+			});
+			await moveTask(w.ctx, as(w.ana.id), w.b.id, {
+				keepStatus: true,
+				beforeTaskId: w.c.id,
+			});
+			await moveTask(w.ctx, as(w.ana.id), w.a.id, {
+				keepStatus: true,
+				atStart: true,
+			});
+			await moveTask(w.ctx, as(w.ana.id), w.a.id, {
+				keepStatus: true,
+				beforeTaskId: w.a.id,
+			});
+			expect(await w.order()).toEqual(["A", "B", "C", "D"]);
+			expect((await eventsOf(w.ctx, w.a.id)).map((e) => e.kind)).toEqual([]);
+		});
+
+		it("refuses a neighbour outside the project or in the trash, and a status next to it", async () => {
+			const w = await mixed();
+			await expect(
+				moveTask(w.ctx, as(w.ana.id), w.a.id, {
+					keepStatus: true,
+					afterTaskId: "nope",
+				}),
+			).rejects.toMatchObject({
+				code: "validation",
+				details: { field: "afterTaskId" },
+			});
+			await expect(
+				moveTask(w.ctx, as(w.ana.id), w.a.id, {
+					keepStatus: true,
+					beforeTaskId: "nope",
+				}),
+			).rejects.toMatchObject({
+				code: "validation",
+				details: { field: "beforeTaskId" },
+			});
+			await deleteTask(w.ctx, as(w.ana.id), w.b.id);
+			await expect(
+				moveTask(w.ctx, as(w.ana.id), w.a.id, {
+					keepStatus: true,
+					afterTaskId: w.b.id,
+				}),
+			).rejects.toMatchObject({ code: "validation" });
+			await expect(
+				moveTask(w.ctx, as(w.ana.id), w.a.id, {
+					keepStatus: true,
+					statusId: w.status("Hecho").id,
+					afterTaskId: w.c.id,
+				} as never),
+			).rejects.toMatchObject({ code: "validation" });
+		});
+
+		it("needs the right to write", async () => {
+			const w = await mixed();
+			const stranger = await seedUser(w.ctx, { name: "Zed" });
+			await expect(
+				moveTask(w.ctx, as(stranger.id), w.a.id, {
+					keepStatus: true,
+					afterTaskId: w.b.id,
+				}),
+			).rejects.toMatchObject({ code: "not_found" });
+		});
+	});
+
 	it("after a task of another column: the status follows the reference like before does", async () => {
 		const { ctx, ana, mk, ids, status } = await column();
 		const a = await mk("A");
