@@ -171,33 +171,39 @@ describe("openDatabase", () => {
 		expect(message).not.toContain("\n");
 	});
 
-	it("C8: an existing data directory it cannot write to is refused before opening, with the chown hint in Docker", async () => {
-		const dataDir = join(tempDir(), "data");
-		mkdirSync(dataDir);
-		chmodSync(dataDir, 0o555);
-		try {
-			const plain = await openDatabase(testConfig({ dataDir })).catch(
-				(e: unknown) => e,
-			);
-			expect(plain).toBeInstanceOf(BootError);
-			const message = (plain as Error).message;
-			expect(message).toMatch(
-				new RegExp(`^No se puede escribir en PULSO_DATA_DIR \\(${dataDir}\\)`),
-			);
-			expect(message).not.toContain("chown");
-			expect(message).not.toContain("\n");
-			const docker = await openDatabase(
-				testConfig({ dataDir, inDocker: true }),
-			).catch((e: unknown) => e);
-			expect(docker).toBeInstanceOf(BootError);
-			expect((docker as Error).message).toContain(
-				"En Docker: sudo chown -R 10001:10001 <carpeta del volumen>",
-			);
-			expect(readdirSync(dataDir)).toEqual([]);
-		} finally {
-			chmodSync(dataDir, 0o755);
-		}
-	});
+	// Root ignores directory permissions, so the refusal cannot be staged as root.
+	it.skipIf(process.getuid?.() === 0)(
+		"C8: an existing data directory it cannot write to is refused before opening, with the chown hint in Docker",
+		async () => {
+			const dataDir = join(tempDir(), "data");
+			mkdirSync(dataDir);
+			chmodSync(dataDir, 0o555);
+			try {
+				const plain = await openDatabase(testConfig({ dataDir })).catch(
+					(e: unknown) => e,
+				);
+				expect(plain).toBeInstanceOf(BootError);
+				const message = (plain as Error).message;
+				expect(message).toMatch(
+					new RegExp(
+						`^No se puede escribir en PULSO_DATA_DIR \\(${dataDir}\\)`,
+					),
+				);
+				expect(message).not.toContain("chown");
+				expect(message).not.toContain("\n");
+				const docker = await openDatabase(
+					testConfig({ dataDir, inDocker: true }),
+				).catch((e: unknown) => e);
+				expect(docker).toBeInstanceOf(BootError);
+				expect((docker as Error).message).toContain(
+					"En Docker: sudo chown -R 10001:10001 <carpeta del volumen>",
+				);
+				expect(readdirSync(dataDir)).toEqual([]);
+			} finally {
+				chmodSync(dataDir, 0o755);
+			}
+		},
+	);
 
 	it("the writability probe leaves nothing behind", async () => {
 		const config = testConfig();

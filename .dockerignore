@@ -4,6 +4,7 @@ node_modules
 **/node_modules
 **/dist
 data
+**/data/
 .git
 .github
 .superpowers
@@ -14,6 +15,6 @@ coverage
 **/*.tsbuildinfo
 .DS_Store
 **/.DS_Store
-deploy/.env
-.env
-**/.env
+# Local settings and secrets (.env, .env.local, …); the example stays.
+**/.env*
+!**/.env.example

@@ -88,7 +88,8 @@ export async function listDueDeliveries(
 	const withHook = ctx.db
 		.select({ id: agentWebhooks.userId })
 		.from(agentWebhooks);
-	// Rows whose agent is still a member of the workspace the task lives in.
+	// Pending rows whose agent is still a member of the workspace the task
+	// lives in (only pending ones: finished rows pile up and are never asked about).
 	const ofMembers = ctx.db
 		.select({ id: webhookDeliveries.id })
 		.from(webhookDeliveries)
@@ -100,7 +101,8 @@ export async function listDueDeliveries(
 				eq(memberships.workspaceId, projects.workspaceId),
 				eq(memberships.userId, webhookDeliveries.userId),
 			),
-		);
+		)
+		.where(eq(webhookDeliveries.state, "pending"));
 	await runTx(ctx, async (tx) => {
 		await tx
 			.update(webhookDeliveries)

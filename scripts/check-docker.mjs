@@ -74,6 +74,11 @@ export function imageBytes(history) {
 	return total;
 }
 
+/** A container, volume or network this check made: `pulso-check-…` or compose's `pulso-check_…`. */
+export function isCheckName(name) {
+	return /^pulso-check[-_]/.test(name);
+}
+
 /** The folder `pulso backup` says it created. */
 export function backupDirOf(output) {
 	const m = /Copia creada en (\S+) \(/.exec(output);
@@ -895,7 +900,11 @@ function stepAmd64() {
 	]).then(() => say("(5) linux/amd64 build: OK (not loaded)"));
 }
 
-function cleanUp(tmp) {
+/** The temporary folder of the compose step, while it exists (the cleanup needs its env file). */
+let tmp;
+
+/** Removes everything the check made. Synchronous, so a signal handler can run it too. */
+function cleanUp() {
 	if (tmp) {
 		const envFile = join(tmp, "check.env");
 		docker([...composeArgs(envFile), "down", "-v", "--remove-orphans"], {
@@ -903,28 +912,35 @@ function cleanUp(tmp) {
 			env: { PULSO_CHECK_ENV_FILE: envFile },
 		});
 	}
-	const ids = docker(["ps", "-aq", "--filter", `name=^${PREFIX}-`], {
-		allowFail: true,
-	})
-		.out.split("\n")
-		.filter(Boolean);
-	if (ids.length > 0) docker(["rm", "-f", ...ids], { allowFail: true });
-	const volumes = docker(
-		["volume", "ls", "-q", "--filter", `name=^${PREFIX}`],
-		{ allowFail: true },
-	)
-		.out.split("\n")
-		.filter(Boolean);
+	const ours = (args) =>
+		docker(args, { allowFail: true })
+			.out.split("\n")
+			.map((n) => n.trim())
+			.filter(isCheckName);
+	const containers = ours(["ps", "-a", "--format", "{{.Names}}"]);
+	if (containers.length > 0)
+		docker(["rm", "-f", ...containers], { allowFail: true });
+	const volumes = ours(["volume", "ls", "--format", "{{.Name}}"]);
 	if (volumes.length > 0)
 		docker(["volume", "rm", "-f", ...volumes], { allowFail: true });
-	for (const network of [`${PREFIX}-s3`, `${PREFIX}_default`])
+	for (const network of ours(["network", "ls", "--format", "{{.Name}}"]))
 		docker(["network", "rm", network], { allowFail: true });
 	if (tmp) rmSync(tmp, { recursive: true, force: true });
+	tmp = undefined;
 }
 
 async function main() {
 	const allPlatforms = process.argv.includes("--all-platforms");
-	let tmp;
+	// Ctrl-C or a CI cancel: leave nothing behind either.
+	for (const [signal, code] of [
+		["SIGINT", 130],
+		["SIGTERM", 143],
+	])
+		process.once(signal, () => {
+			console.error(`[check:docker] ${signal}: cleaning up…`);
+			cleanUp();
+			process.exit(code);
+		});
 	try {
 		cleanUp();
 		await stepImage();
@@ -941,7 +957,7 @@ async function main() {
 		);
 		process.exitCode = 1;
 	} finally {
-		cleanUp(tmp);
+		cleanUp();
 	}
 }
 

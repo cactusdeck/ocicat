@@ -12,8 +12,9 @@ services:
       - "3000"
     environment:
       PULSO_PUBLIC_URL: ${PULSO_PUBLIC_URL:?Define PULSO_PUBLIC_URL, por ejemplo https://tablero.miempresa.com}
-      # Solo se llega a Pulso a través del proxy de la plataforma.
-      PULSO_TRUST_PROXY: "1"
+      # Sin definir, Pulso confía en X-Forwarded-For solo si llega de una red
+      # privada (el proxy de la plataforma). 1 = siempre, 0 = nunca.
+      PULSO_TRUST_PROXY: ${PULSO_TRUST_PROXY:-}
       PULSO_SMTP_URL: ${PULSO_SMTP_URL:-}
       PULSO_MAIL_FROM: ${PULSO_MAIL_FROM:-}
       PULSO_GOOGLE_CLIENT_ID: ${PULSO_GOOGLE_CLIENT_ID:-}

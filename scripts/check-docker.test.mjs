@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
 	backupDirOf,
 	imageBytes,
+	isCheckName,
 	parseMemUsage,
 	parseSize,
 	waitForHealthy,
@@ -88,4 +89,23 @@ test("waitForHealthy stops at once when the container exits or turns unhealthy",
 		});
 		assert.deepEqual(r, { healthy: false, ms: 1000, last: end });
 	}
+});
+
+test("isCheckName matches only what the check creates, never a look-alike", () => {
+	for (const name of [
+		"pulso-check-solo",
+		"pulso-check-s3-pulso",
+		"pulso-check_pulso-data",
+		"pulso-check_default",
+		"pulso-check-pulso-1",
+	])
+		assert.equal(isCheckName(name), true, name);
+	for (const name of [
+		"pulso-checklist",
+		"pulso-check",
+		"my-pulso-check-solo",
+		"pulso-checks_data",
+		"",
+	])
+		assert.equal(isCheckName(name), false, name);
 });
