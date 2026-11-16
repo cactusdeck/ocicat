@@ -14,9 +14,9 @@ import {
 	taskFieldValues,
 } from "../db/schema";
 import type { DbOrTx, Tx } from "../db/types";
+import { assertAssignable } from "./assignable";
 import type { EventInput } from "./events";
 import type { ProjectRow } from "./projects";
-import { assertAssignable } from "./tasks";
 
 type ValueRow = typeof taskFieldValues.$inferSelect;
 type FieldKind = "text" | "number" | "date" | "select" | "person";

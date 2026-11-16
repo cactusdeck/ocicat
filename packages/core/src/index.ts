@@ -13,6 +13,7 @@ export * from "./services/agents";
 export * from "./services/agentWork";
 
 export * from "./services/appearance";
+export * from "./services/assignable";
 export * from "./services/attachments";
 export * from "./services/auth";
 export * from "./services/claims";

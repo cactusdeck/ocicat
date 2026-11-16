@@ -19,15 +19,15 @@ import { isUniqueViolation } from "../db/errors";
 import { labels, taskTemplates } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { loadFieldDTOs } from "./customFields";
-import { planFieldValues } from "./fieldValues";
-import { loadProjectFor, type ProjectRow } from "./projects";
-import { announce, projectEvent } from "./realtime";
 import {
 	assertAssignable,
 	assertLabelsInWorkspace,
 	unassignable,
-} from "./tasks";
+} from "./assignable";
+import { loadFieldDTOs } from "./customFields";
+import { planFieldValues } from "./fieldValues";
+import { loadProjectFor, type ProjectRow } from "./projects";
+import { announce, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
 
 export { MAX_TEMPLATE_SUBTASKS, MAX_TEMPLATES } from "@cactusdeck/pulso-shared";

@@ -42,6 +42,7 @@ import {
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { can } from "../policy";
+import { assertAssignable } from "./assignable";
 import { releaseClaimsIfClosing } from "./claims";
 import {
 	type EventInput,
@@ -63,12 +64,7 @@ import {
 import { UNDO_MARK, undoableSessionEvents } from "./sessionUndoScope";
 import { completedAtFor } from "./statuses";
 import { loadTaskFor, type TaskRow } from "./taskReads";
-import {
-	assertAssignable,
-	assertValidEpic,
-	assertValidParent,
-	softDeleteLoaded,
-} from "./tasks";
+import { assertValidEpic, assertValidParent, softDeleteLoaded } from "./tasks";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
 
