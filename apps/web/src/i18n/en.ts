@@ -1218,6 +1218,9 @@ const en: Record<keyof typeof es, string> = {
 		"This agent's recent MCP sessions. The first tool it uses confirms it works.",
 	"errors.storageFull":
 		"The server has no room to store the file. Free some space and try again.",
+	"errors.tooLarge": "The file is too large to upload. Try a smaller one.",
+	"errors.timeout":
+		"The upload took too long to arrive. Check the connection and try again.",
 	"appearance.title": "Appearance",
 	"appearance.description.instance":
 		"The name, logos, color and priorities of the whole installation.",

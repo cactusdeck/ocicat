@@ -126,7 +126,7 @@ describe("HTTP exceptions", () => {
 		});
 	});
 
-	it("maps 413 to a validation error and keeps the status", async () => {
+	it("maps 413 to too_large and keeps the status", async () => {
 		const { app } = await makeApp();
 		app.post("/api/v1/big", () => {
 			throw new HTTPException(413);
@@ -134,7 +134,22 @@ describe("HTTP exceptions", () => {
 		const res = await app.request("/api/v1/big", { method: "POST" });
 		expect(res.status).toBe(413);
 		expect(await res.json()).toEqual({
-			error: { code: "validation", message: "La petición es demasiado grande" },
+			error: { code: "too_large", message: "La petición es demasiado grande" },
+		});
+	});
+
+	it("maps 408 to timeout and keeps the status", async () => {
+		const { app } = await makeApp();
+		app.post("/api/v1/slow", () => {
+			throw new HTTPException(408);
+		});
+		const res = await app.request("/api/v1/slow", { method: "POST" });
+		expect(res.status).toBe(408);
+		expect(await res.json()).toEqual({
+			error: {
+				code: "timeout",
+				message: "La subida tardó demasiado en llegar. Inténtalo de nuevo.",
+			},
 		});
 	});
 });

@@ -1221,6 +1221,10 @@ const es = {
 		"Las sesiones MCP recientes de este agente. La primera herramienta que use confirma que funciona.",
 	"errors.storageFull":
 		"No hay espacio en el servidor para guardar el archivo. Libera espacio e inténtalo de nuevo.",
+	"errors.tooLarge":
+		"El archivo es demasiado grande para subirlo. Prueba con uno más pequeño.",
+	"errors.timeout":
+		"La subida tardó demasiado en llegar. Revisa la conexión e inténtalo de nuevo.",
 	"appearance.title": "Apariencia",
 	"appearance.description.instance":
 		"El nombre, los logos, el color y las prioridades de toda la instalación.",

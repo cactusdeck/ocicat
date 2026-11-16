@@ -1,6 +1,7 @@
 // Fails when the server uses more than 300 MB of resident memory with 200 realtime sockets
 // open (20 people x 10 connections, the per-person limit), 20 MCP sessions after a few requests, and
-// 40 slow simultaneous downloads of a 25 MB attachment (peak resident memory while they run).
+// 40 slow simultaneous downloads of a 25 MB attachment while 4 uploads of 25 MB stream in at the
+// same time (peak resident memory while they run).
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -21,6 +22,12 @@ const DOWNLOADS = 40;
 const ATTACHMENT_BYTES = 25 * 1000 * 1000;
 // A slow reader: pauses after each chunk so the server must hold back (backpressure).
 const READER_PAUSE_MS = 4;
+// Uploads at once: the server's limit (MAX_CONCURRENT_UPLOADS).
+const UPLOADS = 4;
+// Upload bodies go out in chunks of this size, with this pause between them, and without
+// Content-Length: the server has to take them as they come.
+const UPLOAD_CHUNK_BYTES = 64 * 1024;
+const WRITER_PAUSE_MS = 8;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function freePort() {
@@ -74,6 +81,32 @@ async function slowDownload(url, cookie, expectedBytes) {
 	}
 	if (got !== expectedBytes)
 		throw new Error(`A download got ${got} of ${expectedBytes} bytes.`);
+}
+
+async function slowUpload(url, cookie, origin, totalBytes) {
+	const chunk = new Uint8Array(UPLOAD_CHUNK_BYTES).fill(3);
+	let sent = 0;
+	const body = new ReadableStream({
+		async pull(controller) {
+			if (sent >= totalBytes) return controller.close();
+			const n = Math.min(chunk.byteLength, totalBytes - sent);
+			sent += n;
+			controller.enqueue(chunk.slice(0, n));
+			await sleep(WRITER_PAUSE_MS);
+		},
+	});
+	const res = await fetch(url, {
+		method: "POST",
+		headers: { "content-type": "application/zip", origin, cookie },
+		body,
+		duplex: "half",
+	});
+	const text = await res.text();
+	if (res.status !== 201)
+		throw new Error(`A streamed upload failed with status ${res.status}.`);
+	const { size } = JSON.parse(text);
+	if (size !== totalBytes)
+		throw new Error(`A streamed upload stored ${size} of ${totalBytes} bytes.`);
 }
 
 async function run() {
@@ -265,12 +298,16 @@ async function run() {
 			await sleep(100);
 		}
 	})();
+	const uploadUrl = `${origin}/api/v1/tasks/${task.id}/attachments?name=more.bin`;
 	try {
-		await Promise.all(
-			Array.from({ length: DOWNLOADS }, () =>
+		await Promise.all([
+			...Array.from({ length: DOWNLOADS }, () =>
 				slowDownload(url, cookie, ATTACHMENT_BYTES),
 			),
-		);
+			...Array.from({ length: UPLOADS }, () =>
+				slowUpload(uploadUrl, cookie, origin, ATTACHMENT_BYTES),
+			),
+		]);
 	} finally {
 		downloading = false;
 		await sampler;
@@ -278,7 +315,7 @@ async function run() {
 	const rssKb = Math.max(peakKb, rssKbOf(child.pid));
 
 	console.log(
-		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(idleKb)}; after the upload and a forced GC: ${mb(afterUploadKb)}; peak during ${DOWNLOADS} simultaneous downloads of a ${(ATTACHMENT_BYTES / 1e6).toFixed(0)} MB attachment: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
+		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(idleKb)}; after the upload and a forced GC: ${mb(afterUploadKb)}; peak during ${DOWNLOADS} simultaneous downloads of a ${(ATTACHMENT_BYTES / 1e6).toFixed(0)} MB attachment and ${UPLOADS} streamed uploads of the same size: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
 	);
 	if (rssKb > LIMIT_KB) {
 		console.error("The server is over the memory budget.");

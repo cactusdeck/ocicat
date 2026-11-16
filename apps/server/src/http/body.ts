@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { PulsoError, tooLarge as tooLargeBody } from "@cactusdeck/pulso-shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
@@ -70,6 +70,83 @@ export async function readBytes(
 		offset += chunk.byteLength;
 	}
 	return bytes;
+}
+
+/**
+ * A request body that broke its word: it ended before its Content-Length, ran
+ * past it, or failed while arriving (the client went away). Answered with 400.
+ */
+export class BadRequestBody extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "BadRequestBody";
+	}
+}
+
+/**
+ * The request body as a stream for an upload that must not be held in memory.
+ * A declared Content-Length over `maxBytes` is refused with `too_large` before
+ * a byte is read; one that the bytes do not match fails the stream with
+ * {@link BadRequestBody}, as does a body that breaks off. Counting past
+ * `maxBytes` without a Content-Length is the reader's job (`putStream`).
+ * Cancelling the stream cancels the request body.
+ */
+export function requestBody(
+	c: Context,
+	maxBytes: number,
+): ReadableStream<Uint8Array> {
+	const header = c.req.header("content-length");
+	const declared = header === undefined ? Number.NaN : Number(header);
+	const known = Number.isInteger(declared) && declared >= 0;
+	if (known && declared > maxBytes) throw tooLargeBody(maxBytes);
+	const source = c.req.raw.body?.getReader();
+	let total = 0;
+	let cancelled = false;
+	return new ReadableStream<Uint8Array>(
+		{
+			async pull(controller) {
+				if (!source) return controller.close();
+				let next: Awaited<ReturnType<typeof source.read>>;
+				try {
+					next = await source.read();
+				} catch {
+					if (!cancelled)
+						controller.error(
+							new BadRequestBody(
+								"La subida se cortó antes de terminar. Inténtalo de nuevo.",
+							),
+						);
+					return;
+				}
+				if (cancelled) return;
+				if (next.done) {
+					if (known && total < declared)
+						return controller.error(
+							new BadRequestBody(
+								"El cuerpo de la petición terminó antes de lo que anunciaba Content-Length",
+							),
+						);
+					return controller.close();
+				}
+				total += next.value.byteLength;
+				if (known && total > declared) {
+					source.cancel().catch(() => {});
+					return controller.error(
+						new BadRequestBody(
+							"El cuerpo de la petición es más largo de lo que anunciaba Content-Length",
+						),
+					);
+				}
+				controller.enqueue(next.value);
+			},
+			cancel(reason) {
+				cancelled = true;
+				// Do not wait for a stalled client to answer.
+				source?.cancel(reason).catch(() => {});
+			},
+		},
+		{ highWaterMark: 0 },
+	);
 }
 
 /**

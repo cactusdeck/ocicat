@@ -571,7 +571,10 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				},
 			});
 			if (data.byteLength > MAX_BYTES)
-				return err(413, "validation", "La petición es demasiado grande");
+				return err(413, "too_large", "El archivo supera el máximo de 25 MB", {
+					field: "file",
+					max: MAX_BYTES,
+				});
 			if (data.byteLength === 0)
 				return err(422, "validation", "El archivo está vacío", {
 					field: "file",

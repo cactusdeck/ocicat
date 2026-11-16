@@ -1,7 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { LiveEventItem } from "@cactusdeck/pulso-shared";
+import {
+	bodyTimeout,
+	emptyBody,
+	type LiveEventItem,
+	tooLarge,
+} from "@cactusdeck/pulso-shared";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { onTestFinished } from "vitest";
@@ -96,6 +101,51 @@ export async function createTestCtx(
 			checkKey(key);
 			storedFiles.set(key, data.slice());
 			storedAt.set(key, clock);
+		},
+		// Same rules as the server adapters: limit, deadline, empty body, and
+		// nothing kept (the body cancelled) when it fails.
+		putStream: async (key, body, { maxBytes, deadlineMs }) => {
+			checkKey(key);
+			const reader = body.getReader();
+			const parts: Uint8Array[] = [];
+			let size = 0;
+			// The deadline cancels the body, which ends a pending read.
+			let timedOut = false;
+			const timer = setTimeout(() => {
+				timedOut = true;
+				reader.cancel().catch(() => {});
+			}, deadlineMs);
+			try {
+				for (;;) {
+					let next: Awaited<ReturnType<typeof reader.read>>;
+					try {
+						next = await reader.read();
+					} catch (e) {
+						throw timedOut ? bodyTimeout() : e;
+					}
+					if (timedOut) throw bodyTimeout();
+					if (next.done) break;
+					const value = next.value ?? new Uint8Array(0);
+					size += value.byteLength;
+					if (size > maxBytes) throw tooLarge(maxBytes);
+					parts.push(value.slice());
+				}
+			} catch (e) {
+				reader.cancel().catch(() => {});
+				throw e;
+			} finally {
+				clearTimeout(timer);
+			}
+			if (size === 0) throw emptyBody();
+			const data = new Uint8Array(size);
+			let at = 0;
+			for (const part of parts) {
+				data.set(part, at);
+				at += part.byteLength;
+			}
+			storedFiles.set(key, data);
+			storedAt.set(key, clock);
+			return { size, head: data.slice(0, 16) };
 		},
 		get: async (key) => {
 			checkKey(key);

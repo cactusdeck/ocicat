@@ -15,6 +15,8 @@ const SERVER_CODES: Record<ErrorCode | "internal", true> = {
 	expired: true,
 	setup_token_required: true,
 	storage_full: true,
+	too_large: true,
+	timeout: true,
 	internal: true,
 };
 

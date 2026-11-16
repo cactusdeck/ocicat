@@ -95,6 +95,20 @@ export interface ByteStream {
  */
 export interface FileStore {
 	put(key: string, data: Uint8Array): Promise<void>;
+	/**
+	 * Stores `body` while it arrives, never holding the whole file in memory,
+	 * and resolves once the file is complete and in place with its size and its
+	 * first 16 bytes (fewer for a shorter file). Rejects, leaving nothing stored
+	 * and the body cancelled, with `PulsoError` `too_large` past `maxBytes`,
+	 * `timeout` when the body has not ended within `deadlineMs`, `storage_full`,
+	 * or `validation` for an empty body; a body that fails (the client went
+	 * away) rejects with its own error.
+	 */
+	putStream(
+		key: string,
+		body: ByteStream,
+		opts: { maxBytes: number; deadlineMs: number },
+	): Promise<{ size: number; head: Uint8Array }>;
 	/** `null` when nothing is stored under `key`. */
 	get(key: string): Promise<Uint8Array | null>;
 	/**

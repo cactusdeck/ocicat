@@ -589,7 +589,8 @@ async function stepS3() {
 	await healthy(name, "(S3) Pulso with MinIO");
 	const api = apiAt(origin);
 	const { cookie, task } = await api.seed("Con S3");
-	const payload = new Uint8Array(50_000).map((_, i) => i % 251);
+	// Several MB, so the streamed PUT (UNSIGNED-PAYLOAD with a known length) really streams.
+	const payload = new Uint8Array(3 * 1024 * 1024).map((_, i) => i % 251);
 	const attachment = await api.upload(task.id, payload, cookie);
 	const back = await fetch(`${origin}${attachment.url}`, {
 		headers: { cookie },
@@ -613,6 +614,13 @@ async function stepS3() {
 		docker(["exec", name, "test", "-e", "/data/files"], { allowFail: true })
 			.code !== 0,
 		"With S3 the attachment must not be on disk.",
+	);
+	const temps = docker(["exec", name, "ls", "-A", "/data/tmp"], {
+		allowFail: true,
+	});
+	check(
+		temps.code === 0 && temps.out.trim() === "",
+		`With S3, /data/tmp must exist and be empty after an upload (${temps.code}: ${temps.out.trim()}).`,
 	);
 	say("(S3) upload and download through MinIO: OK");
 }

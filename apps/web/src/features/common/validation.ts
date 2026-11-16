@@ -80,6 +80,8 @@ export function describeError(
 	if (error.code === "network") return { form: t("errors.network") };
 	if (error.code === "rate_limited") return { form: t("errors.rateLimited") };
 	if (error.code === "storage_full") return { form: t("errors.storageFull") };
+	if (error.code === "too_large") return { form: t("errors.tooLarge") };
+	if (error.code === "timeout") return { form: t("errors.timeout") };
 	if (error.code === "unauthenticated" && options.unauthenticated) {
 		return { form: t(options.unauthenticated) };
 	}

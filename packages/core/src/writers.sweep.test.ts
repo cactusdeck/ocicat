@@ -177,6 +177,22 @@ const WRITERS: Record<string, [Call, boolean]> = {
 			),
 		true,
 	],
+	addAttachmentStream: [
+		(w, a) =>
+			core.addAttachmentStream(
+				w.ctx,
+				a,
+				w.t1.id,
+				{ name: "c.txt", contentType: "text/plain" },
+				new ReadableStream<Uint8Array>({
+					start(c) {
+						c.enqueue(new Uint8Array([3]));
+						c.close();
+					},
+				}),
+			),
+		true,
+	],
 	addBrandAsset: [
 		(w, a) => core.addBrandAsset(w.ctx, a, { workspaceId: null }, PNG),
 		false,

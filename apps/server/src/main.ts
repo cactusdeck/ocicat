@@ -5,7 +5,7 @@ import { serve } from "@hono/node-server";
 import { checkS3Storage, createS3FileStore } from "./adapters/s3Files";
 import { startHeartbeat } from "./backup";
 import { ConfigError, loadConfig } from "./config";
-import { buildCtx, secretKeyPath } from "./ctx";
+import { buildCtx, prepareStorage, secretKeyPath, uploadTempDir } from "./ctx";
 import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { createLimits } from "./http/limits";
@@ -34,7 +34,8 @@ async function main(): Promise<void> {
 	// Cheap and without side effects: check the bucket before touching the database.
 	if (config.s3) {
 		const s3 = config.s3;
-		await checkS3Storage(createS3FileStore(s3), s3).catch((err: unknown) => {
+		const probe = createS3FileStore(s3, { tempDir: uploadTempDir(config) });
+		await checkS3Storage(probe, s3).catch((err: unknown) => {
 			if (err instanceof BootError) return fail(err.message);
 			throw err;
 		});
@@ -55,6 +56,12 @@ async function main(): Promise<void> {
 		throw err;
 	});
 	heartbeat.setMigrating(false);
+	await prepareStorage(config).catch((err: unknown) => {
+		const code = (err as { code?: unknown })?.code;
+		return fail(
+			`No se puede preparar la carpeta temporal ${uploadTempDir(config)} (${typeof code === "string" ? code : "error inesperado"}).`,
+		);
+	});
 	if (config.webDir && !existsSync(config.webDir)) {
 		console.error(
 			`Aviso: PULSO_WEB_DIR apunta a una carpeta que no existe (${config.webDir}); se sirve solo la API.`,

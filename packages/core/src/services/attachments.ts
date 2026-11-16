@@ -1,5 +1,6 @@
 import {
 	ATTACHMENT_MAX_BYTES,
+	ATTACHMENT_READ_DEADLINE_MS,
 	ATTACHMENTS_MAX_PER_TASK,
 	type AttachmentDTO,
 	INLINE_IMAGE_TYPES,
@@ -28,14 +29,35 @@ const OCTET = "application/octet-stream";
 
 /**
  * The type to store. A claim of one of the inline image types holds only when
- * the bytes prove it; nothing is ever upgraded from what the client said.
+ * the first bytes (`head`) prove it; nothing is ever upgraded from what the
+ * client said.
  */
-function cleanContentType(raw: string, data: Uint8Array): string {
+function cleanContentType(raw: string, head: Uint8Array): string {
 	const type = (raw.split(";")[0] ?? "").trim().toLowerCase();
 	if (!TYPE_SHAPE.test(type)) return OCTET;
 	if ((INLINE_IMAGE_TYPES as readonly string[]).includes(type))
-		return sniffImageType(data) === type ? type : OCTET;
+		return sniffImageType(head) === type ? type : OCTET;
 	return type;
+}
+
+/** `data` as a one-chunk `ByteStream`, for callers that already hold the bytes. */
+function bytesBody(data: Uint8Array): ByteStream {
+	let done = data.byteLength === 0;
+	const finish = async () => {
+		done = true;
+	};
+	return {
+		getReader: () => ({
+			read: async () => {
+				if (done) return { done: true };
+				done = true;
+				return { done: false, value: data };
+			},
+			cancel: finish,
+			releaseLock() {},
+		}),
+		cancel: finish,
+	};
 }
 
 /** No path separators or control characters, at most 255 characters, never empty. */
@@ -94,8 +116,8 @@ export async function assertCanAttach(
 	taskId: string,
 ): Promise<void> {
 	await loadTaskFor(ctx, actor, taskId, "project.write", ctx.db);
-	// Checked before the body is read; `addAttachment` checks it again inside
-	// the transaction that writes.
+	// Checked before the body is read; `addAttachmentStream` checks it again
+	// inside the transaction that writes.
 	const [{ n } = { n: 0 }] = await ctx.db
 		.select({ n: count() })
 		.from(attachments)
@@ -104,41 +126,43 @@ export async function assertCanAttach(
 }
 
 /**
- * Stores `data` for a task. The bytes go to the file store first (never inside
- * a transaction); the row and the history event follow in one transaction, and
- * the file is removed again if that transaction fails.
+ * Stores a body that is still arriving for a task. Nothing is read for someone
+ * who may not attach. The bytes go to the file store as they arrive (never
+ * inside a transaction, never whole in memory); the row and the history event
+ * follow in one transaction, and the file is removed again if that fails.
  */
-export async function addAttachment(
+export async function addAttachmentStream(
 	ctx: Ctx,
 	actor: Actor,
 	taskId: string,
 	meta: { name: string; contentType: string },
-	data: Uint8Array,
+	body: ByteStream,
 ): Promise<AttachmentDTO> {
-	// Permission first: nothing is stored for someone who may not write here.
-	await assertCanAttach(ctx, actor, taskId);
-	if (data.byteLength === 0)
-		throw new PulsoError("validation", "El archivo está vacío", {
-			field: "file",
-		});
-	if (data.byteLength > ATTACHMENT_MAX_BYTES)
-		throw new PulsoError("validation", "El archivo supera el máximo de 25 MB", {
-			field: "file",
-			max: ATTACHMENT_MAX_BYTES,
-		});
+	// Permission first: nothing is read or stored for someone who may not write here.
+	try {
+		await assertCanAttach(ctx, actor, taskId);
+	} catch (e) {
+		await body.cancel().catch(() => {});
+		throw e;
+	}
+	const storageKey = ctx.newId();
+	// Too large, too slow, empty or a full disk: the store has kept nothing.
+	const { size, head } = await ctx.files.putStream(storageKey, body, {
+		maxBytes: ATTACHMENT_MAX_BYTES,
+		deadlineMs: ATTACHMENT_READ_DEADLINE_MS,
+	});
 	const name = cleanName(meta.name);
 	const row = {
 		id: ctx.newId(),
 		taskId,
 		uploadedBy: actor.kind === "user" ? actor.userId : null,
 		name,
-		contentType: cleanContentType(meta.contentType, data),
-		size: data.byteLength,
-		storageKey: ctx.newId(),
+		contentType: cleanContentType(meta.contentType, head),
+		size,
+		storageKey,
 		createdAt: ctx.now(),
 	} satisfies typeof attachments.$inferInsert;
 
-	await ctx.files.put(row.storageKey, data);
 	try {
 		return await runTx(ctx, async (tx) => {
 			// The task may have been deleted or the access withdrawn meanwhile.
@@ -168,6 +192,20 @@ export async function addAttachment(
 			.catch((err) => warnOrphan(ctx, row.storageKey, err));
 		throw e;
 	}
+}
+
+/**
+ * Stores bytes already in memory for a task (internal callers); the same rules
+ * and errors as {@link addAttachmentStream}.
+ */
+export function addAttachment(
+	ctx: Ctx,
+	actor: Actor,
+	taskId: string,
+	meta: { name: string; contentType: string },
+	data: Uint8Array,
+): Promise<AttachmentDTO> {
+	return addAttachmentStream(ctx, actor, taskId, meta, bytesBody(data));
 }
 
 export async function getAttachmentContent(

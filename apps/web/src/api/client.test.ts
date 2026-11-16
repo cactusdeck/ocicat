@@ -141,6 +141,17 @@ describe("api()", () => {
 		expect(err.status).toBe(500);
 	});
 
+	it.each([
+		[413, "too_large"],
+		[408, "timeout"],
+	] as const)("keeps the server's %s code '%s'", async (status, code) => {
+		fetchMock.mockResolvedValue(
+			json(status, { error: { code, message: "No" } }),
+		);
+		const err = await rejection(api("POST", "/x", {}));
+		expect(err.code).toBe(code);
+	});
+
 	it("keeps the server's 'internal' code", async () => {
 		fetchMock.mockResolvedValue(
 			json(500, { error: { code: "internal", message: "Algo salió mal" } }),

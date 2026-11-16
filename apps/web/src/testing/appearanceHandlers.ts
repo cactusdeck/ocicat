@@ -115,7 +115,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				field: "file",
 			});
 		if (data.byteLength > BRAND_ASSET_MAX_BYTES)
-			return h.err(413, "validation", "La petición es demasiado grande");
+			return h.err(413, "too_large", "La petición es demasiado grande");
 		const type = sniffImageType(data);
 		if (
 			type === null ||

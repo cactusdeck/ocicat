@@ -11,8 +11,8 @@ import {
 import { join } from "node:path";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { describe, expect, it, vi } from "vitest";
-import { tempDir } from "../testing";
-import { fileStoreContract } from "./fileStoreContract";
+import { filesUnder, tempDir } from "../testing";
+import { chunks, fileStoreContract, testBody } from "./fileStoreContract";
 import { createDiskFileStore } from "./files";
 
 fileStoreContract("disk", async () =>
@@ -196,6 +196,68 @@ describe("createDiskFileStore", () => {
 		expect(Array.from((await files.get(a)) ?? [])).toEqual([1]);
 		expect(warnings).toHaveLength(1);
 		expect(warnings[0]).toContain("ENOSYS");
+	});
+
+	it("putStream leaves no file at all, not even a .tmp, after any failure", async () => {
+		const { dir, files } = store();
+		const one = new Uint8Array(100).fill(1);
+		const tries: Array<[ReturnType<typeof testBody>, number, number]> = [
+			[testBody([one, one, one]), 250, 10_000],
+			[testBody([one], "error"), 1000, 10_000],
+			[testBody([one], "stall"), 1000, 30],
+			[testBody([]), 1000, 10_000],
+		];
+		for (const [body, maxBytes, deadlineMs] of tries)
+			await expect(
+				files.putStream(randomUUID(), body.stream, { maxBytes, deadlineMs }),
+			).rejects.toBeDefined();
+		expect(filesUnder(dir)).toEqual([]);
+		const ok = randomUUID();
+		await files.putStream(ok, testBody([one]).stream, {
+			maxBytes: 1000,
+			deadlineMs: 10_000,
+		});
+		expect(filesUnder(dir)).toEqual([join(ok.slice(0, 2), ok)]);
+	});
+
+	it("putStream checks the free space at the start and every 8 MiB, and stops with storage_full when it runs out half way", async () => {
+		const dir = join(tempDir(), "files");
+		const MiB = 1024 * 1024;
+		const readings = [600 * MiB, 600 * MiB, 100 * MiB];
+		let asked = 0;
+		const files = createDiskFileStore(dir, {
+			freeBytes: async () => readings[asked++] ?? 0,
+		});
+		const body = testBody(chunks(new Uint8Array(25 * MiB), MiB));
+		await expect(
+			files.putStream(randomUUID(), body.stream, {
+				maxBytes: 25 * MiB,
+				deadlineMs: 10_000,
+			}),
+		).rejects.toMatchObject({
+			code: "storage_full",
+			message: expect.stringContaining("se está quedando sin espacio"),
+		});
+		// At the start, after 8 MiB (enough), after 16 MiB (not enough).
+		expect(asked).toBe(3);
+		expect(body.pulled).toBe(16);
+		expect(body.cancelled).toBe(true);
+		expect(filesUnder(dir)).toEqual([]);
+	});
+
+	it("putStream refuses at once, without reading the body, when the disk is already under the floor", async () => {
+		const dir = join(tempDir(), "files");
+		const files = createDiskFileStore(dir, { freeBytes: async () => 1024 });
+		const body = testBody([new Uint8Array([1])]);
+		await expect(
+			files.putStream(randomUUID(), body.stream, {
+				maxBytes: 1000,
+				deadlineMs: 10_000,
+			}),
+		).rejects.toMatchObject({ code: "storage_full" });
+		expect(body.pulled).toBe(0);
+		expect(body.cancelled).toBe(true);
+		expect(filesUnder(dir)).toEqual([]);
 	});
 
 	it("streams as null, not an error, when the file is deleted before it is opened", async () => {

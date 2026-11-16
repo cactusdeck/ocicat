@@ -5,7 +5,7 @@ import { newId, randomToken, sha256Hex } from "./adapters/crypto";
 import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
 import { createMailer } from "./adapters/mailer";
-import { createS3FileStore } from "./adapters/s3Files";
+import { createS3FileStore, prepareTempDir } from "./adapters/s3Files";
 import { createSecrets } from "./adapters/secrets";
 import type { Config } from "./config";
 
@@ -24,6 +24,21 @@ export function secretKeyPath(config: Pick<Config, "dataDir">): string {
 	return join(config.dataDir, "secret.key");
 }
 
+/** Where streamed uploads wait before they go to S3: `<PULSO_DATA_DIR>/tmp`. */
+export function uploadTempDir(config: Pick<Config, "dataDir">): string {
+	return join(config.dataDir, "tmp");
+}
+
+/**
+ * Boot step for file storage, after the data directory exists: with S3, the
+ * upload temporaries' directory is created and a crash's leftovers removed.
+ */
+export async function prepareStorage(
+	config: Pick<Config, "dataDir" | "s3">,
+): Promise<void> {
+	if (config.s3) await prepareTempDir(uploadTempDir(config));
+}
+
 /**
  * The one base `Ctx` of the process. Build it once per database: core's write
  * queue is keyed on the identity of `ctx.db`, so never clone or rebuild it.
@@ -38,7 +53,7 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		hasher: scryptHasher,
 		mailer: config.smtp ? createMailer(config.smtp) : null,
 		files: config.s3
-			? createS3FileStore(config.s3)
+			? createS3FileStore(config.s3, { tempDir: uploadTempDir(config) })
 			: createDiskFileStore(join(config.dataDir, "files"), {
 					minFreeBytes: config.minFreeBytes,
 				}),

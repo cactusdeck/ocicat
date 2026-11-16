@@ -1,10 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	statSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildCtx } from "./ctx";
+import { testBody } from "./adapters/fileStoreContract";
+import { buildCtx, prepareStorage } from "./ctx";
 import { openDatabase } from "./db";
-import { testConfig } from "./testing";
+import { filesUnder, testConfig } from "./testing";
 import { startFakeS3 } from "./testing/fakeS3";
 
 describe("buildCtx secrets", () => {
@@ -75,9 +82,53 @@ describe("buildCtx files", () => {
 			await buildCtx(config, db).files.put(key, new Uint8Array([1]));
 			expect(fake.objects.has(`pulso/${key}`)).toBe(true);
 			expect(existsSync(join(config.dataDir, "files"))).toBe(false);
+			// A streamed upload passes through <dataDir>/tmp and leaves nothing there.
+			const streamed = randomUUID();
+			await buildCtx(config, db).files.putStream(
+				streamed,
+				testBody([new Uint8Array([1, 2]), new Uint8Array([3])]).stream,
+				{ maxBytes: 10, deadlineMs: 10_000 },
+			);
+			expect(fake.objects.get(`pulso/${streamed}`)?.data.byteLength).toBe(3);
+			expect(existsSync(join(config.dataDir, "tmp"))).toBe(true);
+			expect(filesUnder(join(config.dataDir, "tmp"))).toEqual([]);
+			expect(existsSync(join(config.dataDir, "files"))).toBe(false);
 		} finally {
 			await close();
 			await fake.close();
 		}
+	});
+});
+
+describe("prepareStorage", () => {
+	const s3 = {
+		endpoint: "http://127.0.0.1:9",
+		bucket: "b",
+		region: "auto",
+		accessKeyId: "AK",
+		secretAccessKey: "SK",
+		prefix: "pulso/",
+		pathStyle: true,
+	};
+
+	it("with S3, creates <dataDir>/tmp and removes the .tmp files older than 24 h", async () => {
+		const config = testConfig({ s3 });
+		const tmp = join(config.dataDir, "tmp");
+		mkdirSync(tmp, { recursive: true });
+		const old = new Date(Date.now() - 25 * 3600 * 1000);
+		writeFileSync(join(tmp, "a.tmp"), "x");
+		utimesSync(join(tmp, "a.tmp"), old, old);
+		writeFileSync(join(tmp, "b.tmp"), "x");
+		await prepareStorage(config);
+		expect(filesUnder(tmp)).toEqual(["b.tmp"]);
+		const fresh = testConfig({ s3 });
+		await prepareStorage(fresh);
+		expect(existsSync(join(fresh.dataDir, "tmp"))).toBe(true);
+	});
+
+	it("without S3, creates nothing", async () => {
+		const config = testConfig();
+		await prepareStorage(config);
+		expect(existsSync(join(config.dataDir, "tmp"))).toBe(false);
 	});
 });

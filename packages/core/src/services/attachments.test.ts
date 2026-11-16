@@ -1,5 +1,6 @@
 import {
 	ATTACHMENT_MAX_BYTES,
+	ATTACHMENT_READ_DEADLINE_MS,
 	ATTACHMENTS_MAX_PER_TASK,
 	attachmentUrl,
 } from "@cactusdeck/pulso-shared";
@@ -10,6 +11,7 @@ import { seedMembership, seedTask, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import {
 	addAttachment,
+	addAttachmentStream,
 	assertCanAttach,
 	deleteAttachment,
 	getAttachmentContent,
@@ -85,7 +87,7 @@ describe("addAttachment", () => {
 		expect(ctx.storedFiles.size).toBe(0);
 	});
 
-	it("rejects empty and oversize data as validation", async () => {
+	it("rejects empty data as validation and oversize data as too_large", async () => {
 		const { ctx, ana, task } = await setup();
 		const empty = await rejection(
 			addAttachment(ctx, as(ana.id), task.id, TEXT, new Uint8Array(0)),
@@ -100,7 +102,7 @@ describe("addAttachment", () => {
 				new Uint8Array(ATTACHMENT_MAX_BYTES + 1),
 			),
 		);
-		expect(big?.code).toBe("validation");
+		expect(big?.code).toBe("too_large");
 		expect(ctx.storedFiles.size).toBe(0);
 	});
 
@@ -135,10 +137,10 @@ describe("addAttachment", () => {
 
 	it("removes the file when the task is deleted between the check and the write", async () => {
 		const { ctx, ana, task } = await setup();
-		const put = ctx.files.put.bind(ctx.files);
-		ctx.files.put = async (key, data) => {
+		const putStream = ctx.files.putStream.bind(ctx.files);
+		ctx.files.putStream = async (key, b, opts) => {
 			await deleteTask(ctx, as(ana.id), task.id);
-			await put(key, data);
+			return putStream(key, b, opts);
 		};
 		const err = await rejection(
 			addAttachment(ctx, as(ana.id), task.id, TEXT, bytes(1)),
@@ -150,10 +152,10 @@ describe("addAttachment", () => {
 
 	it("still reports the real error when cleaning the file also fails", async () => {
 		const { ctx, ana, task } = await setup();
-		const put = ctx.files.put.bind(ctx.files);
-		ctx.files.put = async (key, data) => {
+		const putStream = ctx.files.putStream.bind(ctx.files);
+		ctx.files.putStream = async (key, b, opts) => {
 			await deleteTask(ctx, as(ana.id), task.id);
-			await put(key, data);
+			return putStream(key, b, opts);
 		};
 		ctx.files.delete = async () => {
 			throw new Error("disk gone");
@@ -164,6 +166,149 @@ describe("addAttachment", () => {
 		expect(err?.code).toBe("not_found");
 		expect(ctx.warnings).toHaveLength(1);
 		expect(ctx.warnings[0]).toMatch(/disk gone/);
+	});
+});
+
+/** A body in `parts`, one per pull; says whether it was read or cancelled. */
+function body(...parts: Uint8Array[]) {
+	let pulled = 0;
+	let cancelled = false;
+	const stream = new ReadableStream<Uint8Array>(
+		{
+			pull(c) {
+				pulled++;
+				const next = parts.shift();
+				if (next) c.enqueue(next);
+				else c.close();
+			},
+			cancel() {
+				cancelled = true;
+			},
+		},
+		{ highWaterMark: 0 },
+	);
+	return {
+		stream,
+		get pulled() {
+			return pulled;
+		},
+		get cancelled() {
+			return cancelled;
+		},
+	};
+}
+
+describe("addAttachmentStream", () => {
+	const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+	it("stores the body as it arrives, with its size and an event, deciding the image type from the first bytes", async () => {
+		const { ctx, bob, task } = await setup();
+		const b = body(
+			bytes(...PNG.slice(0, 3)),
+			bytes(...PNG.slice(3)),
+			bytes(0, 0),
+		);
+		const a = await addAttachmentStream(
+			ctx,
+			as(bob.id),
+			task.id,
+			{ name: "foto.png", contentType: "image/png" },
+			b.stream,
+		);
+		expect(a).toMatchObject({
+			taskId: task.id,
+			name: "foto.png",
+			contentType: "image/png",
+			size: PNG.length + 2,
+			uploadedBy: bob.id,
+		});
+		expect([...ctx.storedFiles.values()].map((d) => Array.from(d))).toEqual([
+			[...PNG, 0, 0],
+		]);
+		const events = await ctx.db
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.kind, "attachment_added"));
+		expect(events).toHaveLength(1);
+	});
+
+	it("never upgrades a type the first bytes do not prove", async () => {
+		const { ctx, bob, task } = await setup();
+		const a = await addAttachmentStream(
+			ctx,
+			as(bob.id),
+			task.id,
+			{ name: "x.png", contentType: "image/png" },
+			body(new Uint8Array(ascii("<svg onload=alert(1)/>"))).stream,
+		);
+		expect(a.contentType).toBe("application/octet-stream");
+	});
+
+	it("does not read the body of someone who may not attach, and cancels it", async () => {
+		const { ctx, guest, task } = await setup();
+		const b = body(bytes(1));
+		const err = await rejection(
+			addAttachmentStream(ctx, as(guest.id), task.id, TEXT, b.stream),
+		);
+		expect(err?.code).toBe("forbidden");
+		expect(b.pulled).toBe(0);
+		expect(b.cancelled).toBe(true);
+		expect(ctx.storedFiles.size).toBe(0);
+	});
+
+	it("passes the attachment limits to the store", async () => {
+		const { ctx, ana, task } = await setup();
+		const seen: unknown[] = [];
+		const putStream = ctx.files.putStream.bind(ctx.files);
+		ctx.files.putStream = (key, b, opts) => {
+			seen.push(opts);
+			return putStream(key, b, opts);
+		};
+		await addAttachmentStream(
+			ctx,
+			as(ana.id),
+			task.id,
+			TEXT,
+			body(bytes(1)).stream,
+		);
+		expect(seen).toEqual([
+			{
+				maxBytes: ATTACHMENT_MAX_BYTES,
+				deadlineMs: ATTACHMENT_READ_DEADLINE_MS,
+			},
+		]);
+	});
+
+	it("rejects an empty body as validation and stores nothing", async () => {
+		const { ctx, ana, task } = await setup();
+		const err = await rejection(
+			addAttachmentStream(ctx, as(ana.id), task.id, TEXT, body().stream),
+		);
+		expect(err?.code).toBe("validation");
+		expect(ctx.storedFiles.size).toBe(0);
+		expect(await ctx.db.select().from(attachments)).toHaveLength(0);
+	});
+
+	it("removes the stored file when the task is deleted while the body arrives", async () => {
+		const { ctx, ana, task } = await setup();
+		const putStream = ctx.files.putStream.bind(ctx.files);
+		ctx.files.putStream = async (key, b, opts) => {
+			const got = await putStream(key, b, opts);
+			await deleteTask(ctx, as(ana.id), task.id);
+			return got;
+		};
+		const err = await rejection(
+			addAttachmentStream(
+				ctx,
+				as(ana.id),
+				task.id,
+				TEXT,
+				body(bytes(1)).stream,
+			),
+		);
+		expect(err?.code).toBe("not_found");
+		expect(ctx.storedFiles.size).toBe(0);
+		expect(await ctx.db.select().from(attachments)).toHaveLength(0);
 	});
 });
 

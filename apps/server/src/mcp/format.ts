@@ -62,6 +62,8 @@ const HEADLINE: Record<string, [es: string, en: string]> = {
 	expired: ["Caducado", "Expired"],
 	setup_token_required: ["Sin permiso", "Not allowed"],
 	storage_full: ["Sin espacio en el servidor", "Server out of space"],
+	too_large: ["Demasiado grande", "Too large"],
+	timeout: ["Tiempo agotado", "Timed out"],
 };
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);

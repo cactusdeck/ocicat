@@ -1,12 +1,11 @@
 import {
-	addAttachment,
+	addAttachmentStream,
 	assertCanAttach,
 	deleteAttachment,
 	getAttachmentContent,
 } from "@cactusdeck/pulso-core";
 import {
 	ATTACHMENT_MAX_BYTES,
-	ATTACHMENT_READ_DEADLINE_MS,
 	INLINE_IMAGE_TYPES,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
@@ -49,25 +48,26 @@ export function attachmentRoutes({
 		const taskId = plainId(c.req.param("id"), "esa tarea");
 		// Access first: nothing is read for someone who cannot write here.
 		await assertCanAttach(ctx, actor, taskId);
-		const data = await uploads.read(
+		// The body goes to the file store as it arrives, never whole in memory.
+		const attachment = await uploads.stream(
 			c,
 			ATTACHMENT_MAX_BYTES,
-			ATTACHMENT_READ_DEADLINE_MS,
+			(body) =>
+				addAttachmentStream(
+					ctx,
+					actor,
+					taskId,
+					{
+						name: c.req.query("name") ?? "",
+						contentType: c.req.header("content-type") ?? "",
+					},
+					body,
+				),
 			() => {
 				if (actor.kind === "user") limits.upload.hit(actor.userId);
 			},
 		);
-		if (data instanceof Response) return data;
-		const attachment = await addAttachment(
-			ctx,
-			actor,
-			taskId,
-			{
-				name: c.req.query("name") ?? "",
-				contentType: c.req.header("content-type") ?? "",
-			},
-			data,
-		);
+		if (attachment instanceof Response) return attachment;
 		return c.json(attachment, 201);
 	});
 

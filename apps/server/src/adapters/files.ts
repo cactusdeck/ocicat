@@ -15,8 +15,13 @@ import {
 } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
-import type { FileStore } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import type { ByteStream, FileStore } from "@cactusdeck/pulso-core";
+import {
+	bodyTimeout,
+	emptyBody,
+	PulsoError,
+	tooLarge,
+} from "@cactusdeck/pulso-shared";
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -29,6 +34,97 @@ const isMissing = (e: unknown) =>
 
 /** Free space always left for SQLite and everything else on the volume. */
 const DEFAULT_MIN_FREE_BYTES = 512 * 1024 * 1024;
+
+/** A streamed write asks for the free space again after every this many bytes. */
+const FREE_SPACE_CHECK_BYTES = 8 * 1024 * 1024;
+
+/** How many first bytes a streamed write reports (enough to tell an image type). */
+const HEAD_BYTES = 16;
+
+const diskFull = () =>
+	new PulsoError(
+		"storage_full",
+		"El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra Pulso.",
+	);
+
+/**
+ * Writes `body` to a new file at `path` while it arrives, one chunk at a time
+ * (the next chunk is read only once the previous one is on disk), so memory
+ * never holds more than a chunk. Enforces `maxBytes` and `deadlineMs` like
+ * `FileStore.putStream` and calls `checkSpace` after every 8 MiB. On any
+ * failure the body is cancelled, the file removed, and the error rethrown (a
+ * full disk as `storage_full`).
+ */
+export async function writeBodyToFile(
+	path: string,
+	body: ByteStream,
+	opts: {
+		maxBytes: number;
+		deadlineMs: number;
+		checkSpace?: () => Promise<void>;
+	},
+): Promise<{ size: number; head: Uint8Array }> {
+	const reader = body.getReader();
+	const head = new Uint8Array(HEAD_BYTES);
+	let headLength = 0;
+	let size = 0;
+	let nextCheck = FREE_SPACE_CHECK_BYTES;
+	let handle: FileHandle | undefined;
+	// The deadline cancels the body, which ends a pending read. (Racing each
+	// read against one long-lived promise would keep every chunk reachable
+	// until the deadline: memory would grow with the file.)
+	let timedOut = false;
+	const timer = setTimeout(() => {
+		timedOut = true;
+		reader.cancel().catch(() => {});
+	}, opts.deadlineMs);
+	try {
+		handle = await open(path, "wx");
+		for (;;) {
+			let next: Awaited<ReturnType<typeof reader.read>>;
+			try {
+				next = await reader.read();
+			} catch (e) {
+				throw timedOut ? bodyTimeout() : e;
+			}
+			if (timedOut) throw bodyTimeout();
+			if (next.done) break;
+			const chunk = next.value;
+			if (!chunk || chunk.byteLength === 0) continue;
+			size += chunk.byteLength;
+			if (size > opts.maxBytes) throw tooLarge(opts.maxBytes);
+			if (headLength < HEAD_BYTES) {
+				const part = chunk.subarray(0, HEAD_BYTES - headLength);
+				head.set(part, headLength);
+				headLength += part.byteLength;
+			}
+			for (let at = 0; at < chunk.byteLength; ) {
+				const { bytesWritten } = await handle.write(
+					chunk,
+					at,
+					chunk.byteLength - at,
+				);
+				at += bytesWritten;
+			}
+			if (opts.checkSpace && size >= nextCheck) {
+				await opts.checkSpace();
+				while (nextCheck <= size) nextCheck += FREE_SPACE_CHECK_BYTES;
+			}
+		}
+		if (size === 0) throw emptyBody();
+		await handle.close();
+		handle = undefined;
+		return { size, head: head.slice(0, headLength) };
+	} catch (e) {
+		// Stop pulling from the client; do not wait for a stalled stream to answer.
+		reader.cancel().catch(() => {});
+		await handle?.close().catch(() => {});
+		await rm(path, { force: true }).catch(() => {});
+		throw (e as { code?: unknown })?.code === "ENOSPC" ? diskFull() : e;
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 export type DiskFileStoreOptions = {
 	/** A `put` that would leave less than this free is refused (`storage_full`). */
@@ -105,14 +201,15 @@ export function createDiskFileStore(
 		return file;
 	}
 
+	/** `storage_full` unless `need` bytes still leave `minFree` on the volume. */
+	async function assertRoom(need: number): Promise<void> {
+		if ((await freeBytes()) - need < minFree) throw diskFull();
+	}
+
 	return {
 		async put(key, data) {
 			if (!KEY.test(key)) throw new Error("Invalid file key");
-			if ((await freeBytes()) - data.byteLength < minFree)
-				throw new PulsoError(
-					"storage_full",
-					"El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra Pulso.",
-				);
+			await assertRoom(data.byteLength);
 			const file = await locate(key, true);
 			if (file === null) throw new Error("Could not create the file directory");
 			// Write beside the target and rename, so a reader never sees half a file.
@@ -124,6 +221,32 @@ export function createDiskFileStore(
 				await rm(temp, { force: true }).catch(() => {});
 				throw e;
 			}
+		},
+		async putStream(key, body, opts) {
+			let file: string | null;
+			try {
+				if (!KEY.test(key)) throw new Error("Invalid file key");
+				await assertRoom(0);
+				file = await locate(key, true);
+				if (file === null)
+					throw new Error("Could not create the file directory");
+			} catch (e) {
+				await body.cancel().catch(() => {});
+				throw e;
+			}
+			// Written beside the target and renamed, so a reader never sees half a file.
+			const temp = `${file}.${randomUUID()}.tmp`;
+			const got = await writeBodyToFile(temp, body, {
+				...opts,
+				checkSpace: () => assertRoom(0),
+			});
+			try {
+				await rename(temp, file);
+			} catch (e) {
+				await rm(temp, { force: true }).catch(() => {});
+				throw e;
+			}
+			return got;
 		},
 		async get(key) {
 			const file = await locate(key, false);

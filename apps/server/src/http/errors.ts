@@ -2,6 +2,7 @@ import { HTTP_STATUS, PulsoError } from "@cactusdeck/pulso-shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { BadRequestBody } from "./body";
 
 type ErrorBody = {
 	error: { code: string; message: string; details?: Record<string, unknown> };
@@ -34,14 +35,14 @@ export function notFound(c: Context): Response {
 function httpExceptionResponse(err: HTTPException, c: Context): Response {
 	if (err.status === 413) {
 		return c.json(
-			errorBody("validation", "La petición es demasiado grande"),
+			errorBody("too_large", "La petición es demasiado grande"),
 			413,
 		);
 	}
 	if (err.status === 408) {
 		return c.json(
 			errorBody(
-				"validation",
+				"timeout",
 				"La subida tardó demasiado en llegar. Inténtalo de nuevo.",
 			),
 			408,
@@ -88,6 +89,8 @@ export function handleError(err: unknown, c: Context): Response {
 		);
 	}
 	if (err instanceof HTTPException) return httpExceptionResponse(err, c);
+	if (err instanceof BadRequestBody)
+		return c.json(errorBody("validation", err.message), 400);
 	const issues = zodIssues(err);
 	if (issues) {
 		return c.json(

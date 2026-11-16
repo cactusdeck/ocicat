@@ -41,7 +41,7 @@ describe("readJson", () => {
 		const declared = await post(makeApp(), big);
 		expect(declared.status).toBe(413);
 		expect(await declared.json()).toEqual({
-			error: { code: "validation", message: "La petición es demasiado grande" },
+			error: { code: "too_large", message: "La petición es demasiado grande" },
 		});
 
 		const stream = new ReadableStream<Uint8Array>({
@@ -81,7 +81,7 @@ describe("readBytes deadline", () => {
 			duplex: "half",
 		} as RequestInit);
 		expect(res.status).toBe(408);
-		expect(await res.json()).toMatchObject({ error: { code: "validation" } });
+		expect(await res.json()).toMatchObject({ error: { code: "timeout" } });
 	});
 
 	it("does not interfere with a body that arrives in time", async () => {

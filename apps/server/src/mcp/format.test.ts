@@ -91,6 +91,15 @@ describe("errorText", () => {
 		expect(errorText(item, "en")).toContain("OPN-4");
 	});
 
+	it.each([
+		["too_large", "Demasiado grande", "Too large"],
+		["timeout", "Tiempo agotado", "Timed out"],
+	] as const)("has a headline for %s in both languages", (code, es, en) => {
+		const e = new PulsoError(code, "El archivo supera el máximo de 25 MB");
+		expect(errorText(e, "es")).toMatch(new RegExp(`^${es}: `));
+		expect(errorText(e, "en")).toMatch(new RegExp(`^${en}: `));
+	});
+
 	it("never leaks the message of an unexpected error", () => {
 		const t = errorText(new Error("SQLITE_BUSY: secret path /data/x"), "en");
 		expect(t).not.toContain("SQLITE");

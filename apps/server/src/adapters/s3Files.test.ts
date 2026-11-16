@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { S3Config } from "../config";
+import { filesUnder, tempDir } from "../testing";
 import { startFakeS3 } from "../testing/fakeS3";
-import { fileStoreContract } from "./fileStoreContract";
-import { checkS3Storage, createS3FileStore } from "./s3Files";
+import { chunks, fileStoreContract, testBody } from "./fileStoreContract";
+import { checkS3Storage, createS3FileStore, prepareTempDir } from "./s3Files";
 
 const SECRET = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 const base = {
@@ -33,9 +36,20 @@ async function fake(pageSize?: number, overrides: Partial<S3Config> = {}) {
 	return { s3, cfg };
 }
 
+/** A store whose temporary files go to a fresh directory. */
+const s3Store = (
+	cfg: S3Config,
+	fetchImpl?: typeof fetch,
+	dir: string = tempDir(),
+) =>
+	createS3FileStore(cfg, {
+		tempDir: dir,
+		...(fetchImpl ? { fetch: fetchImpl } : {}),
+	});
+
 fileStoreContract("S3 (fake server)", async () => {
 	const { cfg } = await fake(2);
-	return createS3FileStore(cfg);
+	return s3Store(cfg);
 });
 
 const collect = async (
@@ -58,7 +72,7 @@ async function closedPort(): Promise<number> {
 describe("createS3FileStore", () => {
 	it("stores under <prefix><key> in path style, signed with SigV4", async () => {
 		const { s3, cfg } = await fake();
-		const files = createS3FileStore(cfg);
+		const files = s3Store(cfg);
 		const key = randomUUID();
 		await files.put(key, new Uint8Array([1, 2, 3]));
 		expect(s3.objects.has(`pulso/${key}`)).toBe(true);
@@ -77,7 +91,7 @@ describe("createS3FileStore", () => {
 
 	it("is refused by the server when the secret is wrong (the fake checks the signature)", async () => {
 		const { cfg } = await fake();
-		const files = createS3FileStore({ ...cfg, secretAccessKey: "other" });
+		const files = s3Store({ ...cfg, secretAccessKey: "other" });
 		await expect(files.put(randomUUID(), new Uint8Array([1]))).rejects.toThrow(
 			/403/,
 		);
@@ -106,13 +120,13 @@ describe("createS3FileStore", () => {
 			endpoint: "https://s3.eu-west-1.amazonaws.com",
 			prefix: "equipo/ñ x/",
 		};
-		const virtual = createS3FileStore(
+		const virtual = s3Store(
 			{ ...common, pathStyle: false },
 			record as typeof fetch,
 		);
 		await virtual.put(key, new Uint8Array([1]));
 		await collect(virtual.list(""));
-		const path = createS3FileStore(
+		const path = s3Store(
 			{ ...common, pathStyle: true },
 			record as typeof fetch,
 		);
@@ -131,7 +145,7 @@ describe("createS3FileStore", () => {
 
 	it("lists two pages with continuation tokens, only UUID keys under the prefix, with modifiedAt", async () => {
 		const { s3, cfg } = await fake(2);
-		const files = createS3FileStore(cfg);
+		const files = s3Store(cfg);
 		const keys = [
 			randomUUID(),
 			randomUUID(),
@@ -167,7 +181,7 @@ describe("createS3FileStore", () => {
 
 	it("returns null for 404 and fails on any other status with a one-line error that holds no secret", async () => {
 		const { s3, cfg } = await fake();
-		const files = createS3FileStore(cfg);
+		const files = s3Store(cfg);
 		expect(await files.get(randomUUID())).toBeNull();
 		s3.failWith(403);
 		const errors: Error[] = [];
@@ -198,7 +212,7 @@ describe("createS3FileStore", () => {
 	});
 
 	it("does not leak the secret when the connection fails", async () => {
-		const files = createS3FileStore({
+		const files = s3Store({
 			...base,
 			endpoint: `http://127.0.0.1:${await closedPort()}`,
 			prefix: "pulso/",
@@ -215,7 +229,7 @@ describe("createS3FileStore", () => {
 
 	it("streams a large object without reading it all: cancelling stops the server", async () => {
 		const { s3, cfg } = await fake();
-		const files = createS3FileStore(cfg);
+		const files = s3Store(cfg);
 		const key = randomUUID();
 		const total = 96 * 1024 * 1024;
 		s3.objects.set(`pulso/${key}`, {
@@ -233,10 +247,98 @@ describe("createS3FileStore", () => {
 	});
 });
 
+describe("createS3FileStore putStream", () => {
+	const LONG = { maxBytes: 1_000_000, deadlineMs: 10_000 };
+
+	it("sends one streamed PUT with UNSIGNED-PAYLOAD and the exact Content-Length, through a temporary file it removes", async () => {
+		const { s3, cfg } = await fake();
+		const temp = tempDir();
+		const files = s3Store(cfg, undefined, temp);
+		const key = randomUUID();
+		const data = new Uint8Array(200_000).map((_, i) => i % 253);
+		const got = await files.putStream(
+			key,
+			testBody(chunks(data, 16_000, 3)).stream,
+			LONG,
+		);
+		expect(got.size).toBe(data.byteLength);
+		expect(Array.from(got.head)).toEqual(Array.from(data.subarray(0, 16)));
+		const puts = s3.requests.filter((r) => r.method === "PUT");
+		expect(puts).toHaveLength(1);
+		expect(puts[0]).toMatchObject({
+			url: `/pulso-files/pulso/${key}`,
+			contentSha256: "UNSIGNED-PAYLOAD",
+			contentLength: String(data.byteLength),
+			chunked: false,
+			bodyBytes: data.byteLength,
+		});
+		expect(new Uint8Array(s3.objects.get(`pulso/${key}`)?.data ?? [])).toEqual(
+			data,
+		);
+		expect(filesUnder(temp)).toEqual([]);
+	});
+
+	it("never calls S3 for a body it refuses, and leaves no temporary file", async () => {
+		const { s3, cfg } = await fake();
+		const temp = tempDir();
+		const files = s3Store(cfg, undefined, temp);
+		const one = new Uint8Array(100).fill(1);
+		await expect(
+			files.putStream(randomUUID(), testBody([one, one]).stream, {
+				maxBytes: 150,
+				deadlineMs: 10_000,
+			}),
+		).rejects.toMatchObject({ code: "too_large" });
+		await expect(
+			files.putStream(randomUUID(), testBody([one], "error").stream, LONG),
+		).rejects.toThrow("client went away");
+		await expect(
+			files.putStream(randomUUID(), testBody([one], "stall").stream, {
+				maxBytes: 1000,
+				deadlineMs: 30,
+			}),
+		).rejects.toMatchObject({ code: "timeout" });
+		expect(s3.requests).toEqual([]);
+		expect(filesUnder(temp)).toEqual([]);
+	});
+
+	it("removes the temporary file when S3 refuses the PUT, with a one-line error and no secret", async () => {
+		const { s3, cfg } = await fake();
+		const temp = tempDir();
+		const files = s3Store(cfg, undefined, temp);
+		s3.failWith(403, "PUT");
+		const e = await files
+			.putStream(randomUUID(), testBody([new Uint8Array(10)]).stream, LONG)
+			.then(
+				() => new Error("no error"),
+				(x: Error) => x,
+			);
+		expect(e.message).toMatch(/403.*AccessDenied/);
+		expect(e.message).not.toContain(SECRET);
+		expect(filesUnder(temp)).toEqual([]);
+	});
+});
+
+describe("prepareTempDir", () => {
+	it("creates the directory and removes only .tmp files older than 24 h", async () => {
+		const dir = join(tempDir(), "data", "tmp");
+		await prepareTempDir(dir);
+		expect(filesUnder(dir)).toEqual([]);
+		mkdirSync(dir, { recursive: true });
+		const old = new Date(Date.now() - 25 * 3600 * 1000);
+		for (const name of ["old.tmp", "fresh.tmp", "old.keep"]) {
+			writeFileSync(join(dir, name), "x");
+			if (name.startsWith("old")) utimesSync(join(dir, name), old, old);
+		}
+		await prepareTempDir(dir);
+		expect(filesUnder(dir)).toEqual(["fresh.tmp", "old.keep"]);
+	});
+});
+
 describe("checkS3Storage", () => {
 	it("writes, reads and deletes a pulso-check key that list ignores", async () => {
 		const { s3, cfg } = await fake();
-		const files = createS3FileStore(cfg);
+		const files = s3Store(cfg);
 		await checkS3Storage(files, cfg);
 		const calls = s3.requests.map((r) => r.method);
 		expect(calls).toEqual(["GET", "PUT", "GET", "DELETE"]);
@@ -254,7 +356,7 @@ describe("checkS3Storage", () => {
 	it("turns a 403 into a one-line BootError with the code and no secret", async () => {
 		const { s3, cfg } = await fake();
 		s3.failWith(403);
-		const e = await checkS3Storage(createS3FileStore(cfg), cfg).then(
+		const e = await checkS3Storage(s3Store(cfg), cfg).then(
 			() => new Error("no error"),
 			(x: Error) => x,
 		);
@@ -274,7 +376,7 @@ describe("checkS3Storage", () => {
 		async (only, re) => {
 			const { s3, cfg } = await fake();
 			s3.failWith(403, only);
-			const e = await checkS3Storage(createS3FileStore(cfg), cfg).then(
+			const e = await checkS3Storage(s3Store(cfg), cfg).then(
 				() => new Error("no error"),
 				(x: Error) => x,
 			);
@@ -287,7 +389,7 @@ describe("checkS3Storage", () => {
 
 	it("lists one page (max-keys=1) under the prefix", async () => {
 		const { s3, cfg } = await fake();
-		await checkS3Storage(createS3FileStore(cfg), cfg);
+		await checkS3Storage(s3Store(cfg), cfg);
 		const l = s3.requests.find((r) => r.url.includes("list-type=2"));
 		expect(l?.url).toContain("max-keys=1");
 		expect(l?.url).toContain("prefix=pulso%2F");
@@ -296,12 +398,12 @@ describe("checkS3Storage", () => {
 	it("reports an unreachable endpoint and a missing bucket", async () => {
 		const { cfg } = await fake();
 		const down = { ...cfg, endpoint: `http://127.0.0.1:${await closedPort()}` };
-		await expect(checkS3Storage(createS3FileStore(down), down)).rejects.toThrow(
+		await expect(checkS3Storage(s3Store(down), down)).rejects.toThrow(
 			/ECONNREFUSED/,
 		);
 		const wrong = { ...cfg, bucket: "nope" };
-		await expect(
-			checkS3Storage(createS3FileStore(wrong), wrong),
-		).rejects.toThrow(/404 NoSuchBucket/);
+		await expect(checkS3Storage(s3Store(wrong), wrong)).rejects.toThrow(
+			/404 NoSuchBucket/,
+		);
 	});
 });

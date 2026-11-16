@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { FileStore } from "@cactusdeck/pulso-core";
 import {
 	createTask,
 	setProjectAccess,
@@ -10,17 +11,12 @@ import {
 	ATTACHMENT_READ_DEADLINE_MS,
 	ATTACHMENTS_MAX_PER_TASK,
 } from "@cactusdeck/pulso-shared";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { chunks, testBody } from "../../adapters/fileStoreContract";
 import { createDiskFileStore } from "../../adapters/files";
-import { tempDir } from "../../testing";
+import { filesUnder, tempDir } from "../../testing";
 import type { TestClient } from "../../testing/client";
 import { bootWork } from "../../testing/work";
-import { readBytes } from "../body";
-
-vi.mock("../body", async (importOriginal) => {
-	const original = await importOriginal<typeof import("../body")>();
-	return { ...original, readBytes: vi.fn(original.readBytes) };
-});
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
 
@@ -266,7 +262,11 @@ describe("attachment routes", () => {
 		);
 		expect(res.status).toBe(413);
 		expect(json(res)).toEqual({
-			error: { code: "validation", message: "La petición es demasiado grande" },
+			error: {
+				code: "too_large",
+				message: "El archivo supera el máximo de 25 MB",
+				details: { field: "file", max: ATTACHMENT_MAX_BYTES },
+			},
 		});
 		expect(b.t.ctx.storedFiles.size).toBe(0);
 	});
@@ -489,18 +489,35 @@ describe("attachment upload resources", () => {
 		expect(cond()).toBe(true);
 	};
 
+	/** Counts `putStream` calls and lets a test change the options the route passes. */
+	const watchPutStream = (
+		files: FileStore,
+		opts: (o: { maxBytes: number; deadlineMs: number }) => {
+			maxBytes: number;
+			deadlineMs: number;
+		} = (o) => o,
+	) => {
+		const seen: Array<{ maxBytes: number; deadlineMs: number }> = [];
+		const real = files.putStream.bind(files);
+		files.putStream = (key, body, o) => {
+			seen.push(o);
+			return real(key, body, opts(o));
+		};
+		return seen;
+	};
+
 	it("checks access before reading: an outsider's body is never read", async () => {
 		const b = await boot();
-		vi.mocked(readBytes).mockClear();
+		const seen = watchPutStream(b.t.ctx.files);
 		let pulls = 0;
 		const body = streamBody({ onPull: () => pulls++ });
 		const res = await post(b, b.bea.client, b.secretTask.id, body.stream);
 		expect(res.status).toBe(404);
-		expect(readBytes).not.toHaveBeenCalled();
+		expect(seen).toEqual([]);
 		expect(pulls).toBe(0);
 	});
 
-	it("answers 413 from a large Content-Length without pulling a byte", async () => {
+	it("answers 413 too_large from a large Content-Length without pulling a byte", async () => {
 		const b = await boot();
 		let pulls = 0;
 		const body = streamBody({ onPull: () => pulls++ });
@@ -508,25 +525,28 @@ describe("attachment upload resources", () => {
 			"content-length": String(ATTACHMENT_MAX_BYTES + 1),
 		});
 		expect(res.status).toBe(413);
+		expect(((await res.json()) as ErrBody).error.code).toBe("too_large");
 		expect(pulls).toBe(0);
 	});
 
-	it("answers 413 when the stream is longer than its Content-Length", async () => {
+	it("answers 400 when the body is longer than its Content-Length, and stores nothing", async () => {
 		const b = await boot();
 		const res = await post(b, b.ana, b.task.id, new Uint8Array(10), {
 			"content-length": "5",
 		});
-		expect(res.status).toBe(413);
+		expect(res.status).toBe(400);
+		expect(((await res.json()) as ErrBody).error.code).toBe("validation");
 		expect(b.t.ctx.storedFiles.size).toBe(0);
 	});
 
-	it("stores exactly the bytes when Content-Length is shorter than declared", async () => {
+	it("answers 400 when the body ends before its Content-Length (the client stopped), and stores nothing", async () => {
 		const b = await boot();
 		const res = await post(b, b.ana, b.task.id, new Uint8Array(3).fill(1), {
 			"content-length": "10",
 		});
-		expect(res.status).toBe(201);
-		expect(((await res.json()) as ErrBody).size).toBe(3);
+		expect(res.status).toBe(400);
+		expect(((await res.json()) as ErrBody).error.code).toBe("validation");
+		expect(b.t.ctx.storedFiles.size).toBe(0);
 	});
 
 	it("lets 4 uploads be read at once, answers 429 to the 5th, and frees the slots", async () => {
@@ -551,38 +571,34 @@ describe("attachment upload resources", () => {
 
 	it("gives the whole body ATTACHMENT_READ_DEADLINE_MS; a slow client gets 408 and frees its slot", async () => {
 		const b = await boot();
-		const original = await vi.importActual<typeof import("../body")>("../body");
 		expect(ATTACHMENT_READ_DEADLINE_MS).toBe(60_000);
-		// The route passes the shared deadline...
-		vi.mocked(readBytes).mockClear();
+		// The route passes the shared limits...
+		const seen = watchPutStream(b.t.ctx.files, (o) => ({
+			...o,
+			deadlineMs: seen.length > 1 ? 40 : o.deadlineMs,
+		}));
 		await post(b, b.ana, b.task.id, new Uint8Array([1]));
-		expect(readBytes).toHaveBeenCalledWith(
-			expect.anything(),
-			ATTACHMENT_MAX_BYTES,
-			ATTACHMENT_READ_DEADLINE_MS,
-		);
+		expect(seen).toEqual([
+			{
+				maxBytes: ATTACHMENT_MAX_BYTES,
+				deadlineMs: ATTACHMENT_READ_DEADLINE_MS,
+			},
+		]);
 		const stored = b.t.ctx.storedFiles.size;
 		// ...and four stalled clients, with a short deadline for the test, are cut off.
-		vi.mocked(readBytes).mockImplementation((c, max) =>
-			original.readBytes(c, max, 40),
+		let pulls = 0;
+		const bodies = Array.from({ length: 4 }, () =>
+			streamBody({ onPull: () => pulls++ }),
 		);
-		try {
-			let pulls = 0;
-			const bodies = Array.from({ length: 4 }, () =>
-				streamBody({ onPull: () => pulls++ }),
-			);
-			const running = bodies.map((x) => post(b, b.ana, b.task.id, x.stream));
-			await until(() => pulls >= 4);
-			const answers = await Promise.all(running);
-			expect(answers.map((r) => r.status)).toEqual([408, 408, 408, 408]);
-			const [first] = answers;
-			expect(((await first?.json()) as ErrBody | undefined)?.error.code).toBe(
-				"validation",
-			);
-			expect(b.t.ctx.storedFiles.size).toBe(stored);
-		} finally {
-			vi.mocked(readBytes).mockImplementation(original.readBytes);
-		}
+		const running = bodies.map((x) => post(b, b.ana, b.task.id, x.stream));
+		await until(() => pulls >= 4);
+		const answers = await Promise.all(running);
+		expect(answers.map((r) => r.status)).toEqual([408, 408, 408, 408]);
+		const [first] = answers;
+		expect(((await first?.json()) as ErrBody | undefined)?.error.code).toBe(
+			"timeout",
+		);
+		expect(b.t.ctx.storedFiles.size).toBe(stored);
 		const ok = await post(b, b.ana, b.task.id, new Uint8Array([1]));
 		expect(ok.status).toBe(201);
 	});
@@ -697,5 +713,146 @@ describe("attachment upload resources", () => {
 		const res = await post(b, b.gus.client, b.task.id, new Uint8Array([1]));
 		expect(res.status).toBe(403);
 		expect(b.t.ctx.storedFiles.size).toBe(0);
+	});
+});
+
+describe("streaming uploads to disk", () => {
+	const MiB = 1024 * 1024;
+
+	const post = (
+		b: Booted,
+		taskId: string,
+		body: ReadableStream<Uint8Array> | Uint8Array,
+		headers: Record<string, string> = {},
+		name = "a.bin",
+	) => {
+		const cookie = [...b.ana.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+		return b.t.app.request(
+			`/api/v1/tasks/${taskId}/attachments?name=${name}`,
+			{
+				method: "POST",
+				headers: { origin: "https://pulso.test", cookie, ...headers },
+				body,
+				duplex: "half",
+			} as RequestInit,
+			{ incoming: { socket: { remoteAddress: "203.0.113.1" } } },
+		);
+	};
+
+	const attachedTo = async (b: Booted, taskId: string) =>
+		(await b.ana.get<{ attachments: unknown[] }>(`/tasks/${taskId}`)).body
+			.attachments;
+
+	const onDisk = async () => {
+		const b = await boot();
+		const dir = join(tempDir(), "files");
+		b.t.ctx.files = createDiskFileStore(dir);
+		return { b, dir };
+	};
+
+	it("takes 25 MB without Content-Length (201) and serves the same bytes", async () => {
+		const { b, dir } = await onDisk();
+		const data = new Uint8Array(ATTACHMENT_MAX_BYTES);
+		for (let i = 0; i < data.length; i += 4096) data[i] = (i / 4096) % 251;
+		const res = await post(b, b.task.id, testBody(chunks(data, MiB)).stream);
+		expect(res.status).toBe(201);
+		const dto = (await res.json()) as Uploaded;
+		expect(dto.size).toBe(ATTACHMENT_MAX_BYTES);
+		expect(filesUnder(dir)).toHaveLength(1);
+		expect(filesUnder(dir)[0]).not.toMatch(/\.tmp$/);
+		const got = await raw(b, b.ana, "GET", apiPath(dto.url));
+		// Compared as buffers: a deep equality over 25 MB takes seconds.
+		expect(Buffer.from(got.bytes).equals(Buffer.from(data))).toBe(true);
+	});
+
+	it("answers 413 too_large to 25 MB + 1 without Content-Length and leaves no file, not even a .tmp", async () => {
+		const { b, dir } = await onDisk();
+		const body = testBody(
+			chunks(new Uint8Array(ATTACHMENT_MAX_BYTES + 1), MiB),
+		);
+		const res = await post(b, b.task.id, body.stream);
+		expect(res.status).toBe(413);
+		expect(((await res.json()) as ErrBody).error.code).toBe("too_large");
+		expect(body.cancelled).toBe(true);
+		expect(filesUnder(dir)).toEqual([]);
+		expect(await attachedTo(b, b.task.id)).toEqual([]);
+	});
+
+	it("answers 400 when the client goes away half way, and leaves no file", async () => {
+		const { b, dir } = await onDisk();
+		const body = testBody(chunks(new Uint8Array(3 * MiB), MiB), "error");
+		const res = await post(b, b.task.id, body.stream, {
+			"content-length": String(10 * MiB),
+		});
+		expect(res.status).toBe(400);
+		expect(((await res.json()) as ErrBody).error.code).toBe("validation");
+		expect(filesUnder(dir)).toEqual([]);
+	});
+
+	it("answers 400 when the body stops short of its Content-Length, and leaves no file", async () => {
+		const { b, dir } = await onDisk();
+		const res = await post(
+			b,
+			b.task.id,
+			testBody(chunks(new Uint8Array(3 * MiB), MiB)).stream,
+			{ "content-length": String(4 * MiB) },
+		);
+		expect(res.status).toBe(400);
+		expect(filesUnder(dir)).toEqual([]);
+	});
+
+	it("answers 400 when the body runs past its Content-Length, and leaves no file", async () => {
+		const { b, dir } = await onDisk();
+		const body = testBody(chunks(new Uint8Array(3 * MiB), MiB));
+		const res = await post(b, b.task.id, body.stream, {
+			"content-length": String(2 * MiB),
+		});
+		expect(res.status).toBe(400);
+		expect(body.cancelled).toBe(true);
+		expect(filesUnder(dir)).toEqual([]);
+	});
+
+	it("answers 507 when the free space runs out half way, and leaves no file", async () => {
+		const b = await boot();
+		const dir = join(tempDir(), "files");
+		let asked = 0;
+		b.t.ctx.files = createDiskFileStore(dir, {
+			freeBytes: async () => (asked++ < 1 ? 600 * MiB : 100 * MiB),
+		});
+		const res = await post(
+			b,
+			b.task.id,
+			testBody(chunks(new Uint8Array(20 * MiB), MiB)).stream,
+		);
+		expect(res.status).toBe(507);
+		expect(((await res.json()) as ErrBody).error.code).toBe("storage_full");
+		expect(asked).toBe(2);
+		expect(filesUnder(dir)).toEqual([]);
+		expect(await attachedTo(b, b.task.id)).toEqual([]);
+	});
+
+	it("decides the image type from the first bytes even when they arrive in pieces", async () => {
+		const { b } = await onDisk();
+		const png = new Uint8Array(4096);
+		png.set(PNG);
+		const real = await post(
+			b,
+			b.task.id,
+			testBody(chunks(png, 1024, 3)).stream,
+			{ "content-type": "image/png" },
+			"a.png",
+		);
+		expect(((await real.json()) as Uploaded).contentType).toBe("image/png");
+		const fake = await post(
+			b,
+			b.task.id,
+			testBody(chunks(new TextEncoder().encode("<svg onload=alert(1)/>"), 2))
+				.stream,
+			{ "content-type": "image/png" },
+			"b.png",
+		);
+		expect(((await fake.json()) as Uploaded).contentType).toBe(
+			"application/octet-stream",
+		);
 	});
 });

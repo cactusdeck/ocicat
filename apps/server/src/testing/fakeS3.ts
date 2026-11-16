@@ -21,6 +21,13 @@ export type FakeS3Request = {
 	/** Path and query as received. */
 	url: string;
 	authorization: string | undefined;
+	/** The declared payload hash (`UNSIGNED-PAYLOAD` for a streamed upload). */
+	contentSha256: string | undefined;
+	contentLength: string | undefined;
+	/** Sent with `Transfer-Encoding: chunked` (S3 refuses a PUT without a length). */
+	chunked: boolean;
+	/** Body bytes actually received. */
+	bodyBytes: number;
 };
 
 const xml = (code: string, message: string) =>
@@ -69,12 +76,9 @@ export async function startFakeS3(opts: FakeS3Options) {
 		if (!m[1]?.startsWith(`${opts.accessKeyId}/`)) return false;
 		const declared = req.headers["x-amz-content-sha256"];
 		const actual = createHash("sha256").update(body).digest("hex");
-		// Bodies must match their hash; reads may declare UNSIGNED-PAYLOAD.
-		if (
-			declared !== actual &&
-			!(body.byteLength === 0 && declared === "UNSIGNED-PAYLOAD")
-		)
-			return false;
+		// A body must match its hash unless it is declared UNSIGNED-PAYLOAD
+		// (then only the headers are signed, as S3 does).
+		if (declared !== actual && declared !== "UNSIGNED-PAYLOAD") return false;
 		const headers = new Headers();
 		for (const name of (m[2] ?? "").split(";")) {
 			if (name === "host") continue;
@@ -102,10 +106,15 @@ export async function startFakeS3(opts: FakeS3Options) {
 			const chunks: Buffer[] = [];
 			for await (const c of req) chunks.push(c as Buffer);
 			const body = Buffer.concat(chunks);
+			const sha = req.headers["x-amz-content-sha256"];
 			requests.push({
 				method: req.method ?? "",
 				url: req.url ?? "",
 				authorization: req.headers.authorization,
+				contentSha256: typeof sha === "string" ? sha : undefined,
+				contentLength: req.headers["content-length"],
+				chunked: /chunked/i.test(req.headers["transfer-encoding"] ?? ""),
+				bodyBytes: body.byteLength,
 			});
 			if (
 				forced !== null &&
@@ -152,6 +161,12 @@ export async function startFakeS3(opts: FakeS3Options) {
 				);
 			}
 			if (req.method === "PUT") {
+				if (req.headers["content-length"] === undefined)
+					return send(
+						res,
+						411,
+						xml("MissingContentLength", "You must provide the Content-Length"),
+					);
 				objects.set(key, { data: body, modified: new Date() });
 				return send(res, 200, "", { etag: '"x"' });
 			}

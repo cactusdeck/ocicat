@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach } from "vitest";
 import type { Config } from "./config";
 
@@ -15,6 +15,15 @@ export function tempDir(): string {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-server-test-"));
 	dirs.push(dir);
 	return dir;
+}
+
+/** Every regular file under `dir`, relative to it, sorted (empty when `dir` does not exist). */
+export function filesUnder(dir: string): string[] {
+	if (!existsSync(dir)) return [];
+	return readdirSync(dir, { recursive: true, withFileTypes: true })
+		.filter((e) => e.isFile())
+		.map((e) => relative(dir, join(e.parentPath, e.name)))
+		.sort();
 }
 
 export function testConfig(overrides: Partial<Config> = {}): Config {

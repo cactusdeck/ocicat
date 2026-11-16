@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { mkdir, readdir, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { Readable } from "node:stream";
 import type { FileStore } from "@cactusdeck/pulso-core";
 import { AwsClient } from "aws4fetch";
 import type { S3Config } from "../config";
 import { BootError } from "../db";
+import { writeBodyToFile } from "./files";
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -35,15 +40,50 @@ export type S3FileStore = FileStore & {
 	probe(): Promise<void>;
 };
 
+/** Temporary files older than this are leftovers of a crash. */
+const STALE_TEMP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Boot step for the directory of upload temporaries: creates it and removes
+ * the `*.tmp` files a crash left behind (older than 24 h; a newer one may
+ * belong to an upload still running in another process).
+ */
+export async function prepareTempDir(
+	dir: string,
+	now: number = Date.now(),
+): Promise<void> {
+	await mkdir(dir, { recursive: true });
+	for (const entry of await readdir(dir, { withFileTypes: true })) {
+		if (!entry.isFile() || !entry.name.endsWith(".tmp")) continue;
+		const path = join(dir, entry.name);
+		const info = await stat(path).catch(() => null);
+		if (info && now - info.mtimeMs > STALE_TEMP_MS)
+			await rm(path, { force: true });
+	}
+}
+
+export type S3FileStoreOptions = {
+	/**
+	 * Where a streamed upload waits, as a file, until its length is known
+	 * (`<PULSO_DATA_DIR>/tmp`); created when missing.
+	 */
+	tempDir: string;
+	/** Injectable for tests. */
+	fetch?: typeof fetch;
+};
+
 /**
  * Files in an S3-compatible bucket (AWS, MinIO, R2, B2, Spaces, Wasabi), signed
  * with SigV4. Objects live at `<prefix><uuid>`. Downloads are streamed; the
- * response body is never buffered by this adapter.
+ * response body is never buffered by this adapter. A streamed upload is first
+ * written to a temporary file (S3 needs the length before the bytes), then
+ * sent from that file.
  */
 export function createS3FileStore(
 	cfg: S3Config,
-	fetchImpl: typeof fetch = fetch,
+	opts: S3FileStoreOptions,
 ): S3FileStore {
+	const fetchImpl = opts.fetch ?? fetch;
 	const client = new AwsClient({
 		accessKeyId: cfg.accessKeyId,
 		secretAccessKey: cfg.secretAccessKey,
@@ -113,6 +153,22 @@ export function createS3FileStore(
 		if (!res.ok) return fail("put", res);
 		await res.body?.cancel();
 	};
+	/** PUT of a file already on disk, streamed from it with its exact length. */
+	const putFile = async (name: string, path: string, size: number) => {
+		const res = await call("put", urlFor(name), {
+			method: "PUT",
+			body: Readable.toWeb(createReadStream(path)) as ReadableStream,
+			duplex: "half",
+			headers: {
+				"content-type": "application/octet-stream",
+				"content-length": String(size),
+				// Only the headers are signed: hashing first would read the file twice.
+				"x-amz-content-sha256": "UNSIGNED-PAYLOAD",
+			},
+		} as RequestInit & { method: string });
+		if (!res.ok) return fail("put", res);
+		await res.body?.cancel();
+	};
 	const getRaw = async (name: string): Promise<Response | null> => {
 		const res = await call("get", urlFor(name), { method: "GET" });
 		if (res.status === 404) {
@@ -157,6 +213,23 @@ export function createS3FileStore(
 	return {
 		async put(key, data) {
 			await putRaw(checked(key), data);
+		},
+		async putStream(key, body, limits) {
+			try {
+				checked(key);
+				await mkdir(opts.tempDir, { recursive: true });
+			} catch (e) {
+				await body.cancel().catch(() => {});
+				throw e;
+			}
+			const temp = join(opts.tempDir, `${randomUUID()}.tmp`);
+			const got = await writeBodyToFile(temp, body, limits);
+			try {
+				await putFile(key, temp, got.size);
+			} finally {
+				await rm(temp, { force: true }).catch(() => {});
+			}
+			return got;
 		},
 		async get(key) {
 			const res = await getRaw(checked(key));
