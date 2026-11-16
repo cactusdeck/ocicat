@@ -204,6 +204,19 @@ export async function ensurePerson(
 }
 
 /**
+ * A context of the project's own settings (theme, language, storage) for a person who is not the
+ * test's `context`: a second tab owner, a visitor. Every spec opens its contexts here, so the
+ * Content Security Policy watcher above sees what each of them loads.
+ */
+export function newContext(
+	browser: Browser,
+	testInfo: TestInfo,
+	overrides: Parameters<Browser["newContext"]>[0] = {},
+): Promise<BrowserContext> {
+	return browser.newContext({ ...testInfo.project.use, ...overrides });
+}
+
+/**
  * A browser context signed in as `person` (through the API, no login screen), with the
  * theme and language the project runs in.
  */
@@ -224,8 +237,7 @@ export async function openSession(
 		const origins = (
 			testInfo.project.use.storageState as { origins: [] } | undefined
 		)?.origins;
-		const context = await browser.newContext({
-			...testInfo.project.use,
+		const context = await newContext(browser, testInfo, {
 			baseURL,
 			storageState: {
 				cookies,

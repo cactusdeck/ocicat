@@ -1,10 +1,21 @@
+import { createHash, randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import type { Page } from "@playwright/test";
 import { resolveAccent } from "../packages/shared/src/theme";
+import { DEFAULT_PRIORITY_APPEARANCE } from "../packages/shared/src/theme/priorities";
 import {
 	ADMIN,
+	type Api,
 	dictionary,
+	ensurePerson,
 	expect,
 	expectNoSeriousViolations,
+	MEMBER,
+	openApi,
 	openSession,
+	PASSWORD,
+	seedProject,
+	signInAsAdmin,
 	test,
 } from "./support";
 
@@ -12,6 +23,89 @@ import {
 // inline variables, a logo is uploaded and served back, and the app repaints after saving.
 // Everything it changes is put back, so the specs that run after it see the defaults.
 test.describe.configure({ mode: "serial" });
+
+const LOGO = resolve(__dirname, "fixtures/logo.png");
+const DEFAULT_ACCENT = "#1a7f55";
+const URGENT_TITLE = "Entrega urgente";
+
+let slug = "";
+
+function setup(testInfo: { project: { metadata: unknown } }) {
+	const { locale, theme } = testInfo.project.metadata as {
+		locale: "es" | "en";
+		theme: "light" | "dark";
+	};
+	return { locale, theme, t: dictionary(locale) };
+}
+
+/** The accent the page paints right now (what every control reads as `var(--accent)`). */
+const accentOf = (page: Page) =>
+	page.evaluate(() =>
+		getComputedStyle(document.documentElement)
+			.getPropertyValue("--accent")
+			.trim(),
+	);
+
+interface PublicTheme {
+	version: number;
+	logo: { light: string | null; dark: string | null };
+}
+
+async function publicJson(api: Api) {
+	const response = await api.request.get("/.well-known/pulso.json");
+	expect(response.ok()).toBe(true);
+	return (await response.json()) as {
+		mcp: { url: string };
+		theme: PublicTheme;
+	};
+}
+
+/** Back to the defaults, through the API: the specs after this one must not see anything of it. */
+async function restoreDefaults(
+	playwright: Parameters<typeof openApi>[0],
+	baseURL: string,
+) {
+	const admin = await openApi(playwright, baseURL);
+	try {
+		await admin.post("/auth/login", {
+			email: ADMIN.email,
+			password: PASSWORD,
+		});
+		await admin.patch("/admin/appearance", {
+			accent: DEFAULT_ACCENT,
+			logoLightId: null,
+			logoDarkId: null,
+			priorities: DEFAULT_PRIORITY_APPEARANCE,
+		});
+		await admin.patch(`/workspaces/${slug}/appearance`, {
+			accent: null,
+			logoLightId: null,
+			logoDarkId: null,
+		});
+	} finally {
+		await admin.dispose();
+	}
+}
+
+test.beforeAll(async ({ playwright }, testInfo) => {
+	const { locale } = setup(testInfo);
+	const baseURL = String(testInfo.project.use.baseURL);
+	const admin = await openApi(playwright, baseURL);
+	try {
+		const workspace = await signInAsAdmin(admin, locale);
+		slug = workspace.slug;
+		await ensurePerson(admin, playwright, slug, MEMBER, "member", locale);
+		const projects = await admin.get<{ key: string }[]>(
+			`/workspaces/${slug}/projects`,
+		);
+		if (!projects.some((p) => p.key === "APR"))
+			await seedProject(admin, slug, { name: "Apariencia", key: "APR" }, [
+				{ title: URGENT_TITLE, priority: "urgent" },
+			]);
+	} finally {
+		await admin.dispose();
+	}
+});
 
 const PNG_1X1 = Buffer.from(
 	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
@@ -113,6 +207,274 @@ test("an admin previews, saves and sees the app repaint, logo included", async (
 			}
 		} finally {
 			await context.close();
+		}
+	}
+});
+
+test("the installation's color and logo reach another person live, the sign-in screen and the consent", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	test.setTimeout(120_000);
+	const { theme, t } = setup(testInfo);
+	const origin = String(testInfo.project.use.baseURL);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
+	const page = ada.page;
+	const watcher = beto.page;
+	const frames: string[] = [];
+	watcher.on("websocket", (socket) => {
+		socket.on("framereceived", (frame) => frames.push(String(frame.payload)));
+	});
+	try {
+		const reader = await openApi(playwright, origin);
+		let before: Awaited<ReturnType<typeof publicJson>>;
+		try {
+			before = await publicJson(reader);
+		} finally {
+			await reader.dispose();
+		}
+
+		await watcher.goto(`/w/${slug}/p/APR/board`);
+		await expect(watcher.getByText(URGENT_TITLE)).toBeVisible();
+		// The server sends presence once it watches this person's workspace: events flow from then on.
+		await expect
+			.poll(() => frames.some((f) => f.includes('"type":"presence"')))
+			.toBe(true);
+		const betoBefore = await accentOf(watcher);
+
+		await test.step("a. the preview changes before saving, a yellow is corrected, and the other tab follows in under two seconds", async () => {
+			await page.goto("/admin/appearance");
+			const accent = page.getByLabel(t("appearance.accent"), { exact: true });
+			await accent.fill("#ffd60a");
+			const corrected = resolveAccent("#ffd60a", "light").tokens.accent;
+			expect(corrected).not.toBe("#ffd60a");
+			await expect(page.locator('[data-preview="light"]')).toHaveCSS(
+				"--accent",
+				corrected,
+			);
+			await expect(
+				page.getByText(t("appearance.adjusted.light"), { exact: true }),
+			).toBeVisible();
+			await expect(
+				page.getByText(
+					`${t("appearance.adjusted.fixed", { hex: corrected })} (${t("appearance.preview.light")})`,
+					{ exact: true },
+				),
+			).toBeVisible();
+			// Nothing is saved yet: neither Ada's page nor Beto's moved.
+			expect(await accentOf(page)).toBe(betoBefore);
+			expect(await accentOf(watcher)).toBe(betoBefore);
+
+			await page.getByRole("button", { name: t("common.save") }).click();
+			await expect(
+				page.getByText(t("common.saved"), { exact: true }).last(),
+			).toBeVisible();
+			const expected = resolveAccent("#ffd60a", theme).tokens.accent;
+			expect(expected).not.toBe(betoBefore);
+			await expect
+				.poll(() => accentOf(watcher), { timeout: 2_000 })
+				.toBe(expected);
+		});
+
+		await test.step("b. the logo shows in the bar, then on the sign-in screen; pulso.json carries it", async () => {
+			await page.getByLabel(t("appearance.logoLight")).setInputFiles(LOGO);
+			await page.getByRole("button", { name: t("common.save") }).click();
+			await expect(
+				page.getByText(t("common.saved"), { exact: true }).last(),
+			).toBeVisible();
+			await expectNoSeriousViolations(page);
+			const mark = page.locator("aside img").first();
+			await expect(mark).toHaveAttribute("src", /^\/brand\/[\w-]+$/);
+			await expect
+				.poll(() =>
+					mark.evaluate((el) => (el as HTMLImageElement).naturalWidth),
+				)
+				.toBeGreaterThan(0);
+			const logoPath = await mark.getAttribute("src");
+
+			const reader = await openApi(playwright, origin);
+			try {
+				const after = await publicJson(reader);
+				expect(after.theme.version).toBeGreaterThan(before.theme.version);
+				expect(after.theme.logo.light).toBe(logoPath);
+				expect(after.mcp.url).toBe(`${origin}/mcp`);
+			} finally {
+				await reader.dispose();
+			}
+
+			await test.step("e. the consent screen of an OAuth request shows the logo", async () => {
+				const registered = await page.request.post(`${origin}/oauth/register`, {
+					data: {
+						client_name: "Cliente de apariencia",
+						redirect_uris: ["http://127.0.0.1:9/callback"],
+						grant_types: ["authorization_code", "refresh_token"],
+						response_types: ["code"],
+						token_endpoint_auth_method: "none",
+					},
+				});
+				expect(registered.ok()).toBe(true);
+				const { client_id } = (await registered.json()) as {
+					client_id: string;
+				};
+				const authorize = new URL("/oauth/authorize", origin);
+				for (const [key, value] of Object.entries({
+					response_type: "code",
+					client_id,
+					redirect_uri: "http://127.0.0.1:9/callback",
+					code_challenge: createHash("sha256")
+						.update(randomBytes(32))
+						.digest("base64url"),
+					code_challenge_method: "S256",
+					state: "apariencia",
+					resource: `${origin}/mcp`,
+					scope: "read",
+				}))
+					authorize.searchParams.set(key, value);
+				await page.goto(String(authorize));
+				await expect(
+					page.getByRole("heading", {
+						name: t("consent.title", {
+							client: "Cliente de apariencia",
+							instance: "Acme HQ",
+						}),
+					}),
+				).toBeVisible();
+				const brand = page.locator("main img").first();
+				await expect(brand).toHaveAttribute("src", logoPath ?? "");
+				await expect
+					.poll(() =>
+						brand.evaluate((el) => (el as HTMLImageElement).naturalWidth),
+					)
+					.toBeGreaterThan(0);
+			});
+
+			await page.goto(`/w/${slug}/inbox`);
+			await page
+				.getByRole("button", {
+					name: t("shell.user.menu", { name: ADMIN.name }),
+				})
+				.click();
+			await page
+				.getByRole("menuitem", { name: t("shell.user.logout") })
+				.click();
+			await expect(page).toHaveURL(/\/login/);
+			await expect(page.locator("main img")).toHaveAttribute(
+				"src",
+				logoPath ?? "",
+			);
+			await expect(page.locator("main [data-brand-text]")).toHaveText(
+				"Acme HQ",
+			);
+			await expect(
+				page.getByText(t("auth.poweredBy"), { exact: true }),
+			).toBeVisible();
+		});
+	} finally {
+		try {
+			await restoreDefaults(playwright, origin);
+		} finally {
+			await ada.context.close();
+			await beto.context.close();
+		}
+	}
+});
+
+test("a space may have its own accent, and goes back to the installation's", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { theme, t } = setup(testInfo);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const page = ada.page;
+	try {
+		await page.goto(`/w/${slug}/settings/appearance`);
+		const accent = page.getByLabel(t("appearance.accent"), { exact: true });
+		await expect(accent).toBeVisible();
+		await expectNoSeriousViolations(page);
+		const installation = await accentOf(page);
+
+		await accent.fill("#b4232f");
+		await page.getByRole("button", { name: t("common.save") }).click();
+		await expect(
+			page.getByText(t("common.saved"), { exact: true }).last(),
+		).toBeVisible();
+		const own = resolveAccent("#b4232f", theme).tokens.accent;
+		expect(own).not.toBe(installation);
+		await expect.poll(() => accentOf(page)).toBe(own);
+		await page.goto(`/w/${slug}/inbox`);
+		await expect.poll(() => accentOf(page)).toBe(own);
+
+		await page.goto(`/w/${slug}/settings/appearance`);
+		await page
+			.getByRole("button", { name: t("appearance.useInstance") })
+			.click();
+		await page.getByRole("button", { name: t("common.save") }).click();
+		await expect(
+			page.getByText(t("common.saved"), { exact: true }).last(),
+		).toBeVisible();
+		await expect.poll(() => accentOf(page)).toBe(installation);
+	} finally {
+		try {
+			await restoreDefaults(playwright, String(testInfo.project.use.baseURL));
+		} finally {
+			await ada.context.close();
+		}
+	}
+});
+
+test("urgent in red with the flame icon shows on the board card", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const page = ada.page;
+	const urgent = t("priority.urgent");
+	try {
+		await page.goto("/admin/appearance");
+		await page
+			.getByRole("combobox", {
+				name: t("appearance.priorities.color", { priority: urgent }),
+			})
+			.click();
+		await page.getByRole("option", { name: t("color.red") }).click();
+		const iconSelect = page.getByRole("combobox", {
+			name: t("appearance.priorities.icon", { priority: urgent }),
+		});
+		await iconSelect.click();
+		await page
+			.getByRole("option", { name: t("appearance.icon.flame") })
+			.click();
+		const flame = await iconSelect
+			.locator("svg")
+			.first()
+			.evaluate((svg) => svg.innerHTML);
+		await page.getByRole("button", { name: t("common.save") }).click();
+		await expect(
+			page.getByText(t("common.saved"), { exact: true }).last(),
+		).toBeVisible();
+
+		await page.goto(`/w/${slug}/p/APR/board`);
+		const card = page
+			.locator("[data-task-id]")
+			.filter({ hasText: URGENT_TITLE });
+		const mark = card.getByRole("img", {
+			name: t("tasks.row.priority", { name: urgent }),
+		});
+		await expect(mark).toBeVisible();
+		const glyph = mark.locator("svg");
+		expect(
+			await glyph.evaluate((svg) =>
+				(svg as SVGElement).style.getPropertyValue("--priority-color"),
+			),
+		).toBe("var(--color-red)");
+		expect(await glyph.evaluate((svg) => svg.innerHTML)).toBe(flame);
+	} finally {
+		try {
+			await restoreDefaults(playwright, String(testInfo.project.use.baseURL));
+		} finally {
+			await ada.context.close();
 		}
 	}
 });

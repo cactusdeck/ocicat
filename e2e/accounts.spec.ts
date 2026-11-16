@@ -5,6 +5,7 @@ import {
 	expect,
 	expectNoSeriousViolations,
 	GUEST,
+	newContext,
 	PASSWORD,
 	test,
 } from "./support";
@@ -80,7 +81,7 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 	});
 
 	await test.step("the invited person creates an account in a fresh browser context", async () => {
-		const context = await browser.newContext({ ...testInfo.project.use });
+		const context = await newContext(browser, testInfo);
 		try {
 			const guest = await context.newPage();
 			await guest.goto(inviteLink);
@@ -185,7 +186,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 	const workspaceName = "Acme";
 
 	async function signIn(user: { email: string }) {
-		const context = await browser.newContext({ ...testInfo.project.use });
+		const context = await newContext(browser, testInfo);
 		try {
 			const page = await context.newPage();
 			await page.goto("/login");

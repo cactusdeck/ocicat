@@ -17,6 +17,7 @@ import {
 	dictionary,
 	expect,
 	expectNoSeriousViolations,
+	newContext,
 	openApi,
 	openSession,
 	PASSWORD,
@@ -229,7 +230,8 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await page
 				.getByRole("button", { name: t("agents.fresh.dismiss") })
 				.click();
-			await expect(page.getByText(token)).toHaveCount(0);
+			// Not a locator on the secret: a failing trace would print it.
+			expect((await page.content()).includes(token)).toBe(false);
 		});
 
 		// The agent: a real client of the SDK, over HTTP, with the token Ada just copied.
@@ -350,8 +352,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			expect(authorize?.pathname).toBe("/oauth/authorize");
 
 			// A browser that is not signed in: the login comes first, then the consent.
-			const visitor = await browser.newContext({
-				...testInfo.project.use,
+			const visitor = await newContext(browser, testInfo, {
 				storageState: testInfo.project.use.storageState as never,
 			});
 			try {
