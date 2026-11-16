@@ -8,6 +8,7 @@ import { agentKeys } from "../api/agents";
 import { fieldKeys } from "../api/customFields";
 import { cycleKeys } from "../api/cycles";
 import { labelKeys } from "../api/labels";
+import { milestoneKeys } from "../api/milestones";
 import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
 import { invalidateTaskSearch } from "../api/search";
@@ -36,7 +37,8 @@ export const inboxKeys = {
  * | ----------------------------- | ----------------------------------------------------------------------- |
  * | task (any op)                 | searches and counts of its project and of the workspace, the task by id |
  * |                               | (with its activity) and by reference, the status totals of the projects,|
- * |                               | the agent sessions list, the progress of the project's cycles           |
+ * |                               | the agent sessions list, the progress of the project's cycles and of    |
+ * |                               | the workspace's milestones                                              |
  * | task updated / deleted /      | the inbox lists (titles, a task that is gone); deleted / restored also  |
  * | restored                      | the unread number and every task detail (an epic's tasks lose or regain |
  * |                               | it)                                                                     |
@@ -55,8 +57,8 @@ export const inboxKeys = {
  * | labels                        | labels, every search and count, every task detail (a big delete is one  |
  * |                               | workspace-level event)                                                  |
  * | views                         | saved views of the workspace                                            |
- * | milestones                    | every search and count, every task detail (a deleted milestone clears   |
- * |                               | tasks of any project)                                                   |
+ * | milestones                    | the milestones (list and progress), every search and count, every task  |
+ * |                               | detail (a deleted milestone clears tasks of any project)                |
  * | members                       | members, teams, invitations, `me`, people of every project, projects,   |
  * |                               | the inbox and its number                                                |
  * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
@@ -78,6 +80,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale([...projectKeys.all(ws), "detail"]);
 			// The progress of a cycle counts the tasks in it.
 			stale(cycleKeys.details(event.projectId));
+			// ...and so does the progress of a milestone (they span projects).
+			stale(milestoneKeys.all(ws));
 			// A change by an agent starts or grows a session of "Sesiones de agentes".
 			stale(agentSessionKeys.list(ws));
 			if (
@@ -141,8 +145,9 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "views":
 			stale(viewKeys.all(event.workspaceId));
 			return;
-		// A deleted milestone leaves tasks of any project without it; its own screens come later.
+		// A deleted milestone leaves tasks of any project without it.
 		case "milestones":
+			stale(milestoneKeys.all(event.workspaceId));
 			void invalidateTaskSearch(qc);
 			void invalidateTaskDetails(qc);
 			return;

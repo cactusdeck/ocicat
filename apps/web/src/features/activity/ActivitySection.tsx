@@ -24,6 +24,7 @@ import {
 } from "../../api/activity";
 import { useCustomFields } from "../../api/customFields";
 import { useCycles } from "../../api/cycles";
+import { useMilestones } from "../../api/milestones";
 import { useLocale, useT } from "../../i18n";
 import { Button, Spinner, useToast } from "../../ui";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -118,16 +119,19 @@ export function ActivitySection({
 		task.projectId,
 		project?.cyclesEnabled === true || mentionsCycles,
 	).data;
+	// A guest does not see milestones (nor their lines in the history): nothing is asked for them.
+	const milestones = useMilestones(workspace?.id, !isGuest).data;
 	const lookups = useMemo(
 		() => ({
 			fields: new Map((fields ?? []).map((f) => [f.id, f])),
 			cycles: new Map((cycles ?? []).map((c) => [c.id, c])),
+			milestones: new Map((milestones ?? []).map((m) => [m.id, m])),
 			slug,
 			people: peopleById,
 			statuses: new Map((project?.statuses ?? []).map((s) => [s.id, s])),
 			labels: new Map(labels.map((l) => [l.id, l])),
 		}),
-		[slug, peopleById, project, labels, fields, cycles],
+		[slug, peopleById, project, labels, fields, cycles, milestones],
 	);
 
 	// ---- older items: keep what is on screen where it is ----

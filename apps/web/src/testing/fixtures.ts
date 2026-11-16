@@ -22,6 +22,7 @@ import {
 	resolveTheme,
 } from "@cactusdeck/pulso-shared";
 import type { FakeCycle } from "./cycleHandlers";
+import type { FakeMilestone } from "./milestoneHandlers";
 import type { FakeTemplate } from "./templateHandlers";
 
 export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
@@ -216,6 +217,21 @@ export function makeCycle(over: Partial<FakeCycle> = {}): FakeCycle {
 		endDate: "2026-01-14",
 		closedAt: null,
 		summary: null,
+		...over,
+	};
+}
+
+/** An open milestone "Beta" of workspace w1; give it `id`, `name` and the rest to make others. */
+export function makeMilestone(
+	over: Partial<FakeMilestone> = {},
+): FakeMilestone {
+	return {
+		id: "m1",
+		workspaceId: "w1",
+		name: "Beta",
+		description: "",
+		targetDate: null,
+		closedAt: null,
 		...over,
 	};
 }

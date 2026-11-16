@@ -63,6 +63,11 @@ import {
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
+import {
+	type FakeMilestone,
+	milestoneHandlers,
+	milestoneProblem,
+} from "./milestoneHandlers";
 import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
 import { searchHandlers } from "./searchHandlers";
 import {
@@ -126,6 +131,8 @@ export interface FakeDb {
 	cycles: FakeCycle[];
 	/** The cycle options of the projects that changed them (off and two weeks otherwise), by project id. */
 	cycleSettings: Record<string, { cyclesEnabled: boolean; cycleWeeks: number }>;
+	/** Milestones of every workspace, as stored (the progress is worked out on read, for the caller). */
+	milestones: FakeMilestone[];
 	/** Every task of every project, deleted ones excluded. */
 	tasks: TaskSummaryDTO[];
 	/** Tasks that were deleted (and can be restored). */
@@ -240,6 +247,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		templates: [],
 		cycles: [],
 		cycleSettings: {},
+		milestones: [],
 		tasks: [],
 		deletedTasks: [],
 		relations: [],
@@ -422,6 +430,7 @@ export function handlersFor(db: FakeDb) {
 		...fieldHandlers(db, taskHelpers),
 		...templateHandlers(db, taskHelpers),
 		...cycleHandlers(db, taskHelpers),
+		...milestoneHandlers(db, taskHelpers),
 		...searchHandlers(db, taskHelpers),
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
@@ -1327,6 +1336,7 @@ export function handlersFor(db: FakeDb) {
 				type?: string;
 				epicId?: string | null;
 				cycleId?: string | null;
+				milestoneId?: string | null;
 				estimate?: number | null;
 				templateId?: string;
 			};
@@ -1391,6 +1401,16 @@ export function handlersFor(db: FakeDb) {
 					field: "cycleId",
 					valid: cycleIssue.valid,
 				});
+			const milestoneIssue = milestoneProblem(
+				db,
+				project.workspaceId,
+				b.milestoneId ?? null,
+			);
+			if (milestoneIssue)
+				return err(422, "validation", milestoneIssue.message, {
+					field: "milestoneId",
+					valid: milestoneIssue.valid,
+				});
 			const template =
 				b.templateId === undefined
 					? undefined
@@ -1437,7 +1457,7 @@ export function handlersFor(db: FakeDb) {
 				epicId,
 				parentEpicId: null,
 				cycleId: b.cycleId ?? null,
-				milestoneId: null,
+				milestoneId: b.milestoneId ?? null,
 				subtasks: { total: 0, done: 0 },
 				// New tasks go to the end of their status.
 				rank: `r${String(number).padStart(6, "0")}`,

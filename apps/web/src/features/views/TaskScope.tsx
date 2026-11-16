@@ -3,6 +3,7 @@ import type {
 	CycleDTO,
 	FilterField,
 	LabelDTO,
+	MilestoneDTO,
 	PersonDTO,
 	ProjectDetailDTO,
 	ProjectDTO,
@@ -13,8 +14,10 @@ import { useMemo } from "react";
 import { useCustomFields } from "../../api/customFields";
 import { useCycles } from "../../api/cycles";
 import { useLabels } from "../../api/labels";
+import { useMilestones } from "../../api/milestones";
 import { useProjectPeople } from "../../api/projects";
 import { type EpicInfo, useProjectEpics } from "../../api/search";
+import { useShell } from "../shell/ShellContext";
 import type { TaskLookups } from "../tasks/TaskRow";
 import type { SentenceLookups } from "./filterSentence";
 
@@ -35,6 +38,8 @@ export interface Scope {
 	fields?: readonly CustomFieldDTO[];
 	/** The cycles of the project (closed ones too), by start date; only loaded where cycles are on. */
 	cycles?: readonly CycleDTO[];
+	/** The milestones of the workspace (closed ones too), by target date; never loaded for a guest. */
+	milestones?: readonly MilestoneDTO[];
 	/** `cf:` conditions the server left out of the last search (their field is gone). */
 	ignoredConditions?: ReadonlySet<string>;
 	/** Lookups that failed to load: names of these fields cannot be shown. */
@@ -55,6 +60,7 @@ export function scopeLookups(
 		| "epics"
 		| "fields"
 		| "cycles"
+		| "milestones"
 	> & {
 		ignoredConditions?: ReadonlySet<string>;
 		unavailable?: ReadonlySet<FilterField>;
@@ -68,6 +74,11 @@ export function scopeLookups(
 		epics: new Map(
 			(scope.epics ?? []).map((e) => [e.id, { name: e.title }] as const),
 		),
+		...(scope.milestones
+			? {
+					milestones: new Map(scope.milestones.map((m) => [m.id, m] as const)),
+				}
+			: {}),
 		...(scope.cycles
 			? { cycles: new Map(scope.cycles.map((c) => [c.id, c] as const)) }
 			: {}),
@@ -105,6 +116,9 @@ export function useProjectScope(
 	const epics = useProjectEpics(workspace.id, project.id);
 	const fields = useCustomFields(project.id);
 	const cycles = useCycles(project.id, project.cyclesEnabled);
+	// A guest does not see milestones: nothing is asked for them.
+	const { isGuest } = useShell();
+	const milestones = useMilestones(workspace.id, !isGuest);
 	const scope = useMemo<Scope>(
 		() => ({
 			workspace,
@@ -118,11 +132,13 @@ export function useProjectScope(
 			epics: epics.data ?? [],
 			...(fields.data ? { fields: fields.data } : {}),
 			...(cycles.data ? { cycles: cycles.data } : {}),
+			...(milestones.data ? { milestones: milestones.data } : {}),
 			unavailable: new Set<FilterField>([
 				...(people.isError ? (["assignee"] as const) : []),
 				...(labels.isError ? (["label"] as const) : []),
 				...(epics.isError ? (["epic"] as const) : []),
 				...(cycles.isError ? (["cycle"] as const) : []),
+				...(milestones.isError ? (["milestone"] as const) : []),
 			]),
 		}),
 		[
@@ -133,10 +149,12 @@ export function useProjectScope(
 			epics.data,
 			fields.data,
 			cycles.data,
+			milestones.data,
 			people.isError,
 			labels.isError,
 			epics.isError,
 			cycles.isError,
+			milestones.isError,
 		],
 	);
 	// A failed load is settled too: the bar must not hide behind it.

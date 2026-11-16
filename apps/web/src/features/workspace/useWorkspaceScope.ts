@@ -8,6 +8,7 @@ import {
 import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useLabels } from "../../api/labels";
+import { useMilestones } from "../../api/milestones";
 import { projectKeys, useProjects } from "../../api/projects";
 import { checked, get, useMembers } from "../../api/queries";
 import { useTaskCounts } from "../../api/search";
@@ -104,6 +105,8 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 	const projects = useProjects(workspace.id);
 	const labels = useLabels(workspace.id);
 	const members = useMembers(isGuest ? undefined : workspace.id);
+	// A guest does not see milestones: nothing is asked for them.
+	const milestones = useMilestones(workspace.id, !isGuest);
 	const memberIds = useMemo(
 		() => new Set((members.data ?? []).map((m) => m.user.id)),
 		[members.data],
@@ -150,11 +153,13 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 			people,
 			labels: labels.data ?? [],
 			projects: projects.data ?? [],
+			...(milestones.data ? { milestones: milestones.data } : {}),
 			unavailable: new Set<FilterField>([
 				"status",
 				...(peopleFailed ? (["assignee"] as const) : []),
 				...(labels.isError ? (["label"] as const) : []),
 				...(projects.isError ? (["project"] as const) : []),
+				...(milestones.isError ? (["milestone"] as const) : []),
 			]),
 		}),
 		[
@@ -162,9 +167,11 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 			people,
 			labels.data,
 			projects.data,
+			milestones.data,
 			peopleFailed,
 			labels.isError,
 			projects.isError,
+			milestones.isError,
 		],
 	);
 	return {

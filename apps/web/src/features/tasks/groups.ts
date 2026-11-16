@@ -55,7 +55,13 @@ export function buildGroups(
 	groups: TaskCountsDTO["groups"],
 	scope: Pick<
 		Scope,
-		"statuses" | "people" | "labels" | "projects" | "workspace" | "cycles"
+		| "statuses"
+		| "people"
+		| "labels"
+		| "projects"
+		| "workspace"
+		| "cycles"
+		| "milestones"
 	>,
 	t: Translate,
 	filtered: boolean,
@@ -65,6 +71,7 @@ export function buildGroups(
 	const labels = new Map(scope.labels.map((l) => [l.id, l]));
 	const projects = new Map(scope.projects.map((p) => [p.id, p]));
 	const cycles = new Map((scope.cycles ?? []).map((c) => [c.id, c]));
+	const milestones = new Map((scope.milestones ?? []).map((m) => [m.id, m]));
 	const missing = t("filter.missing");
 	const infos = groups
 		.filter((g) => g.count > 0 || !filtered)
@@ -139,6 +146,18 @@ export function buildGroups(
 									: missing,
 						// A closed cycle is history: nobody scans it by default.
 						startsFolded: cycle?.state === "closed",
+					};
+				}
+				case "milestone": {
+					const milestone = g.key === null ? undefined : milestones.get(g.key);
+					return {
+						...base,
+						label:
+							g.key === null
+								? t("tasks.group.noMilestone")
+								: (milestone?.name ?? missing),
+						// A closed milestone is history: nobody scans it by default.
+						startsFolded: milestone?.closedAt != null,
 					};
 				}
 				default: {

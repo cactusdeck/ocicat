@@ -21,6 +21,7 @@ import { BrandMark, Button, Spinner } from "../../ui";
 import {
 	BoxIcon,
 	CheckCircleIcon,
+	FlagIcon,
 	HomeIcon,
 	MenuIcon,
 	SettingsIcon,
@@ -226,6 +227,18 @@ export default function Shell() {
 												{t("shell.nav.allTasks")}
 											</span>
 										</NavLink>
+										{value.isGuest ? null : (
+											<NavLink
+												to={`${base}/milestones`}
+												className={styles.link}
+												title={t("shell.nav.milestones")}
+											>
+												<FlagIcon />
+												<span className={styles.label}>
+													{t("shell.nav.milestones")}
+												</span>
+											</NavLink>
+										)}
 									</>
 								) : null}
 								<Link

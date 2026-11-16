@@ -6,6 +6,7 @@ import {
 import { useT } from "../../i18n";
 import { Button, Menu, type MenuItem } from "../../ui";
 import { ChevronDownIcon } from "../../ui/icons";
+import { useShell } from "../shell/ShellContext";
 import type { Scope } from "./TaskScope";
 import type { ViewState } from "./viewState";
 
@@ -26,12 +27,13 @@ export function ViewOptions({
 	grouping?: boolean;
 }) {
 	const t = useT();
+	const { isGuest } = useShell();
 	const { groupBy, sort } = view.config;
 	// A project's own page has no project groups; a view of the workspace has no status groups.
-	// Cycles belong to a project that has them on; there is no grouping by milestone until its screens bring it.
+	// Cycles belong to a project that has them on; a guest does not see milestones.
 	const groups = GROUP_FIELDS.filter((field: GroupField) =>
 		field === "milestone"
-			? false
+			? !isGuest
 			: field === "cycle"
 				? scope.project?.cyclesEnabled === true
 				: scope.project

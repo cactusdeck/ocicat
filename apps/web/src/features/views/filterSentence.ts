@@ -4,6 +4,7 @@ import {
 	DUE_BUCKETS,
 	type FilterField,
 	isCustomFieldFilter,
+	type MilestoneDTO,
 	PRIORITIES,
 	STATUS_CATEGORIES,
 	TASK_TYPES,
@@ -42,6 +43,8 @@ export interface SentenceLookups {
 	projects: NameLookup;
 	/** The epics of the project (a view of the whole workspace has none); `name` is their title. */
 	epics?: NameLookup;
+	/** The milestones of the workspace by id, in the server's order (target date, then name); none for a guest. */
+	milestones?: ReadonlyMap<string, Pick<MilestoneDTO, "name">>;
 	/** The cycles of the project by id (a view of the whole workspace has none). */
 	cycles?: ReadonlyMap<string, Pick<CycleDTO, "name" | "number" | "startDate">>;
 	/** The custom fields of the project by id; absent while they load (or on a view of the whole workspace). */
@@ -162,7 +165,11 @@ function valueLabel(
 			return lookups.unavailable?.has(field) ? t("filter.unknown") : null;
 		}
 		case "milestone":
-			return id === "none" ? t("filter.value.noMilestone") : null;
+			if (id === "none") return t("filter.value.noMilestone");
+			return (
+				lookups.milestones?.get(id)?.name ??
+				(lookups.unavailable?.has(field) ? t("filter.unknown") : null)
+			);
 		case "epic":
 			if (id === "none") return t("filter.value.noEpic");
 			return (
@@ -243,7 +250,7 @@ export function valueOptions(
 						.map(([id]) => id),
 				];
 			case "milestone":
-				return ["none"];
+				return ["none", ...(lookups.milestones?.keys() ?? [])];
 			case "epic":
 				return named(lookups.epics ?? new Map(), ["none"]);
 		}

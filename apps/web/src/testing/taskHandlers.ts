@@ -15,6 +15,7 @@ import {
 	writeFieldValues,
 } from "./fieldHandlers";
 import type { FakeDb } from "./handlers";
+import { milestoneProblem } from "./milestoneHandlers";
 
 const BASE = "/api/v1";
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
@@ -349,6 +350,19 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 						valid: problem.valid,
 					});
 				next.cycleId = b.cycleId as string | null;
+			}
+			if (b.milestoneId !== undefined) {
+				const problem = milestoneProblem(
+					db,
+					project.workspaceId,
+					b.milestoneId as string | null,
+				);
+				if (problem)
+					return err(422, "validation", problem.message, {
+						field: "milestoneId",
+						valid: problem.valid,
+					});
+				next.milestoneId = b.milestoneId as string | null;
 			}
 			if (b.estimate !== undefined) next.estimate = b.estimate as number | null;
 			if (b.startDate !== undefined)

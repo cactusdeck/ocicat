@@ -16,6 +16,7 @@ import { Button } from "../../ui";
 import { openControl } from "../palette/openControl";
 import { keysOf } from "../palette/shortcuts";
 import { useShortcut } from "../palette/useShortcuts";
+import { useShell } from "../shell/ShellContext";
 import { AddFilterMenu } from "./AddFilterMenu";
 import { ConditionPicker } from "./ConditionPicker";
 import styles from "./FilterBar.module.css";
@@ -29,15 +30,13 @@ import {
 import { type Scope, scopeLookups } from "./TaskScope";
 import type { ViewState } from "./viewState";
 
-// The milestone filter has no picker yet (its screens bring it).
-const PICKABLE_FIELDS = FILTER_FIELDS.filter((f) => f !== "milestone");
 /** Statuses belong to each project: a view of the whole workspace filters by their category instead. */
-const WORKSPACE_FIELDS = PICKABLE_FIELDS.filter(
+const WORKSPACE_FIELDS = FILTER_FIELDS.filter(
 	(f) => f !== "status" && f !== "cycle",
 );
 /** Cycles belong to each project, and only where they are on. */
 const projectFields = (cyclesOn: boolean) =>
-	PICKABLE_FIELDS.filter((f) => f !== "cycle" || cyclesOn);
+	FILTER_FIELDS.filter((f) => f !== "cycle" || cyclesOn);
 
 /** How long typing pauses before the text goes to the address and the server. */
 const SEARCH_DELAY_MS = 250;
@@ -110,6 +109,7 @@ export function FilterBar({
 	onRetryCounts?: () => void;
 }) {
 	const t = useT();
+	const { isGuest } = useShell();
 	const { filter } = view.config;
 	const lookups = useMemo(() => scopeLookups(scope), [scope]);
 	const sentence = filterSentence(filter, lookups, t);
@@ -220,7 +220,10 @@ export function FilterBar({
 					offered={(scope.project
 						? projectFields(scope.project.cyclesEnabled)
 						: WORKSPACE_FIELDS
-					).filter((f) => !exclude.includes(f))}
+					).filter(
+						// A guest does not see milestones: there is nothing to filter by.
+						(f) => !exclude.includes(f) && (f !== "milestone" || !isGuest),
+					)}
 					customFields={scope.fields ?? []}
 					onPick={setDraft}
 				/>

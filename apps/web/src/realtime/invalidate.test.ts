@@ -47,6 +47,7 @@ const KEYS: Record<string, readonly unknown[]> = {
 	cyclesListP1: ["projects", "p1", "cycles", "list", {}],
 	cyclesDetailP1: ["projects", "p1", "cycles", "detail", "cy1", {}],
 	cyclesListP2: ["projects", "p2", "cycles", "list", {}],
+	milestones: ["workspaces", WS, "milestones", "list", {}],
 	peopleP1: ["projects", "p1", "people"],
 	peopleP2: ["projects", "p2", "people"],
 	labels: ["workspaces", WS, "labels"],
@@ -105,6 +106,8 @@ describe("invalidateFor: what each event marks stale", () => {
 		"agentSessions",
 		// The progress of a cycle counts the tasks.
 		"cyclesDetailP1",
+		// The progress of a milestone counts the tasks.
+		"milestones",
 	];
 	it.each([
 		["created", []],
@@ -233,6 +236,11 @@ describe("invalidateFor: what each event marks stale", () => {
 				...ALL_SEARCH,
 				...TASK_DETAILS,
 			].sort(),
+		);
+	});
+	it("milestones: the milestones, every search and count, every task detail (a deleted one clears tasks of any project)", () => {
+		expect(stale({ type: "milestones", projectId: null, ...base })).toEqual(
+			["milestones", ...ALL_SEARCH, ...TASK_DETAILS].sort(),
 		);
 	});
 	it("views: the saved views", () => {

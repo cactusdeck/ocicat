@@ -89,6 +89,29 @@ export function cycleProblem(
 	};
 }
 
+/** `progressOfCycle` (and of a milestone): tasks and points per status category; `percent` is whole, done / (total - canceled). */
+export function progressOfTasks(
+	db: FakeDb,
+	tasks: TaskSummaryDTO[],
+): ProgressDTO {
+	const zero = () => ({ unstarted: 0, started: 0, done: 0, canceled: 0 });
+	const taskCount = zero();
+	const points = zero();
+	for (const task of tasks) {
+		const category = db.statuses.find((s) => s.id === task.statusId)
+			?.category as keyof ReturnType<typeof zero> | undefined;
+		if (!category) continue;
+		taskCount[category] += 1;
+		points[category] += task.estimate ?? 0;
+	}
+	const counted = taskCount.unstarted + taskCount.started + taskCount.done;
+	return {
+		tasks: taskCount,
+		points,
+		percent: counted === 0 ? 0 : Math.floor((100 * taskCount.done) / counted),
+	};
+}
+
 /** The fake of the cycle routes, copied from `apps/server/src/http/routes/cycles.ts` and core's `cycles.ts`. */
 export function cycleHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 	const { err } = h;
@@ -185,28 +208,12 @@ export function cycleHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			: null;
 	};
 
-	/** `progressOfCycle`: tasks and points per status category; `percent` is whole, done / (total - canceled). */
-	const progressOf = (tasks: TaskSummaryDTO[]): ProgressDTO => {
-		const zero = () => ({ unstarted: 0, started: 0, done: 0, canceled: 0 });
-		const taskCount = zero();
-		const points = zero();
-		for (const task of tasks) {
-			const category = db.statuses.find((s) => s.id === task.statusId)
-				?.category as keyof ReturnType<typeof zero> | undefined;
-			if (!category) continue;
-			taskCount[category] += 1;
-			points[category] += task.estimate ?? 0;
-		}
-		const counted = taskCount.unstarted + taskCount.started + taskCount.done;
-		return {
-			tasks: taskCount,
-			points,
-			percent: counted === 0 ? 0 : Math.floor((100 * taskCount.done) / counted),
-		};
-	};
 	const detailOf = (c: FakeCycle, today: string): CycleDetailDTO => ({
 		...cycleDto(c, today),
-		progress: progressOf(db.tasks.filter((t) => t.cycleId === c.id)),
+		progress: progressOfTasks(
+			db,
+			db.tasks.filter((t) => t.cycleId === c.id),
+		),
 	});
 
 	return [
@@ -352,7 +359,8 @@ export function cycleHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			if (cycle.closedAt !== null)
 				return err(409, "conflict", "Ese ciclo ya está cerrado");
 			const settings = cycleSettingsOf(db, cycle.projectId);
-			const progress = progressOf(
+			const progress = progressOfTasks(
+				db,
 				db.tasks.filter((t) => t.cycleId === cycle.id),
 			);
 			// `closeAndCarry`: the next open cycle that starts after this one, a new one, or none.

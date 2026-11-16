@@ -33,6 +33,7 @@ import { useShell } from "../shell/ShellContext";
 import { CustomFieldsSection } from "./CustomFieldsSection";
 import { CycleField } from "./CycleField";
 import { EpicField } from "./EpicField";
+import { MilestoneField } from "./MilestoneField";
 import { type TaskProperty, takePropertyRequest } from "./propertyRequest";
 import { TaskChip } from "./TaskChip";
 import styles from "./TaskDetail.module.css";
@@ -62,6 +63,7 @@ export function TaskProperties({
 }) {
 	const t = useT();
 	const { locale } = useLocale();
+	const { isGuest } = useShell();
 	const nameOf = (id: string) =>
 		people.find((p) => p.id === id)?.name ?? t("task.unknownPerson");
 	// Whoever is already assigned stays listed, even if they could not be assigned today.
@@ -247,6 +249,17 @@ export function TaskProperties({
 						value={task.cycleId}
 						readOnly={readOnly}
 						onChange={(cycleId) => onChange({ cycleId })}
+					/>
+				</div>
+			) : null}
+			{/* A guest does not see milestones: no field, and nothing asked of the server. */}
+			{!isGuest ? (
+				<div className={styles.property}>
+					<MilestoneField
+						workspaceId={workspaceId}
+						value={task.milestoneId}
+						readOnly={readOnly}
+						onChange={(milestoneId) => onChange({ milestoneId })}
 					/>
 				</div>
 			) : null}

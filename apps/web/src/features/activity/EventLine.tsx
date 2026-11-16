@@ -1,6 +1,7 @@
 import type {
 	CustomFieldDTO,
 	CycleDTO,
+	MilestoneDTO,
 	PersonDTO,
 	StatusDTO,
 	TaskDetailDTO,
@@ -28,6 +29,8 @@ export interface EventLookups {
 	fields?: ReadonlyMap<string, CustomFieldDTO>;
 	/** The cycles of the project by id (closed ones too): they name the ones a task went through. */
 	cycles?: ReadonlyMap<string, Pick<CycleDTO, "name" | "number">>;
+	/** The milestones of the workspace by id (closed ones too); empty for a guest, who never sees the lines. */
+	milestones?: ReadonlyMap<string, Pick<MilestoneDTO, "name">>;
 }
 
 const str = (value: unknown): string | null =>
@@ -251,10 +254,21 @@ export function EventLine({
 				});
 			break;
 		}
-		// The names of the milestones arrive with the milestones screens.
-		case "milestone":
-			line = sentence("activity.milestone");
+		case "milestone": {
+			const from = str(data.from);
+			const to = str(data.to);
+			const named = (id: string) => lookups.milestones?.get(id)?.name ?? gone;
+			if (from === null && to !== null)
+				line = sentence("activity.milestoneTo", { to: named(to) });
+			else if (from !== null && to === null)
+				line = sentence("activity.milestoneFrom", { from: named(from) });
+			else
+				line = sentence("activity.milestoneChange", {
+					from: from ? named(from) : gone,
+					to: to ? named(to) : gone,
+				});
 			break;
+		}
 		case "field":
 			line = sentence("activity.field", {
 				name: str(data.name) ?? "",

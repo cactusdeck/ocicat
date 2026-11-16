@@ -70,7 +70,7 @@ describe("filter bar", () => {
 		add.focus();
 		await user.keyboard("{Enter}");
 		const menu = await screen.findByRole("menu");
-		expect(within(menu).getAllByRole("menuitem")).toHaveLength(9);
+		expect(within(menu).getAllByRole("menuitem")).toHaveLength(10);
 		await user.click(within(menu).getByRole("menuitem", { name: "Prioridad" }));
 		const picker = await screen.findByRole("dialog", {
 			name: "Filtro: prioridad",
@@ -216,7 +216,7 @@ describe("filter bar", () => {
 		const names = within(menu)
 			.getAllByRole("menuitem")
 			.map((i) => i.textContent);
-		expect(names).toHaveLength(8);
+		expect(names).toHaveLength(9);
 		expect(names).not.toContain("Prioridad");
 	});
 

@@ -171,6 +171,10 @@ describe("messages", () => {
 			},
 			{
 				kind: "event",
+				event: { type: "milestones", workspaceId: "w", actorId: null, at },
+			},
+			{
+				kind: "event",
 				event: { type: "notification", workspaceId: "w", unread: 3 },
 			},
 			{

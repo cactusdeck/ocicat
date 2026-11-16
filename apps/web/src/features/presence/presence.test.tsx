@@ -190,7 +190,8 @@ describe("who else is here", () => {
 		const group = await header();
 		const button = group;
 		await user.tab();
-		for (let i = 0; i < 12 && document.activeElement !== button; i++)
+		// The tab stops before it: the side navigation (one more now: Hitos) and the project's tabs.
+		for (let i = 0; i < 13 && document.activeElement !== button; i++)
 			await user.tab();
 		expect(button).toHaveFocus();
 		await user.keyboard("{Enter}");

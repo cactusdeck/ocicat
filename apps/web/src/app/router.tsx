@@ -52,6 +52,9 @@ const TemplatesPage = lazy(
 	() => import("../features/projects/settings/TemplatesPage"),
 );
 const BacklogPage = lazy(() => import("../features/backlog/BacklogPage"));
+const MilestonesPage = lazy(
+	() => import("../features/milestones/MilestonesPage"),
+);
 const CyclesPage = lazy(() => import("../features/cycles/CyclesPage"));
 const CycleDetailPage = lazy(
 	() => import("../features/cycles/CycleDetailPage"),
@@ -125,6 +128,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/inbox                                        session → the notices of the person (mentions, assignments, comments), unread first
  *   /w/:ws/my                                           session → my open tasks across the projects (list, grouped by project)
  *   /w/:ws/tasks                                        session → every task of the readable projects (list, grouped by project)
+ *   /w/:ws/milestones                                   session, not a guest → the workspace's milestones with their progress (a guest: not found)
  *   /w/:ws/p/:key                                       session → the project's last layout, the board at first (a previous key is replaced)
  *   /w/:ws/p/:key/board                                 session → the project's tasks as columns, one per status
  *   /w/:ws/p/:key/list                                  session → the project's tasks, grouped and sorted
@@ -160,6 +164,7 @@ export function AppRoutes() {
 							<Route path="/w/:ws/inbox" element={<InboxPage />} />
 							<Route path="/w/:ws/my" element={<MyTasksPage />} />
 							<Route path="/w/:ws/tasks" element={<AllTasksPage />} />
+							<Route path="/w/:ws/milestones" element={<MilestonesPage />} />
 							<Route path="/w/:ws/p/:key" element={<ProjectLayout />}>
 								<Route index element={<ProjectIndexRedirect />} />
 								<Route path="board" element={<BoardPage />} />

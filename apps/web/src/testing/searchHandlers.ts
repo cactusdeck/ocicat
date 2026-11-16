@@ -4,6 +4,7 @@ import {
 	FILTER_FIELDS,
 	GROUP_FIELDS,
 	isCustomFieldFilter,
+	normalizeSearch,
 	PRIORITIES,
 	parseTaskRef,
 	SORT_FIELDS,
@@ -144,7 +145,8 @@ function parseSearch(body: Record<string, unknown>) {
 			w.key === null &&
 			w.field !== "assignee" &&
 			w.field !== "label" &&
-			w.field !== "cycle"
+			w.field !== "cycle" &&
+			w.field !== "milestone"
 		)
 			throw new Invalid(
 				["within", "key"],
@@ -237,6 +239,24 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		};
 	};
 
+	/** The server's `assertMilestonesUsable`: a guest has no milestone to filter, group or drill into. */
+	const milestoneBlocked = (
+		workspaceId: string,
+		use: {
+			filter: { conditions: { field: string }[] };
+			within?: { field: string } | undefined;
+			groupBy?: string;
+		},
+	) =>
+		h.roleIn(workspaceId) === "guest" &&
+		(use.filter.conditions.some((c) => c.field === "milestone") ||
+			use.within?.field === "milestone" ||
+			use.groupBy === "milestone")
+			? err(422, "validation", "Ese campo no está disponible", {
+					field: "milestone",
+				})
+			: null;
+
 	const categoryOf = (task: TaskSummaryDTO) =>
 		db.statuses.find((s) => s.id === task.statusId)?.category;
 
@@ -306,6 +326,12 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					(has("backlog") && (task.cycleId === null || over === true));
 				break;
 			}
+			case "milestone":
+				// The server's `milestoneMatch`: ids and `none`.
+				match =
+					c.values.some((v) => v !== "none" && task.milestoneId === v) ||
+					(has("none") && task.milestoneId === null);
+				break;
 			case "assignee":
 			case "label": {
 				const owned = c.field === "assignee" ? task.assigneeIds : task.labelIds;
@@ -385,6 +411,8 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				return task.type === w.key;
 			case "cycle":
 				return task.cycleId === w.key;
+			case "milestone":
+				return task.milestoneId === w.key;
 			default:
 				return false;
 		}
@@ -494,6 +522,9 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				case "cycle":
 					add(task.cycleId);
 					break;
+				case "milestone":
+					add(task.milestoneId);
+					break;
 				case "assignee":
 					if (task.assigneeIds.length === 0) add(null);
 					for (const id of task.assigneeIds) add(id);
@@ -528,6 +559,18 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					: (db.cycles.find((c) => c.id === key)?.startDate ?? "");
 			return groups.sort((a, b) =>
 				start(a.key) < start(b.key) ? -1 : start(a.key) > start(b.key) ? 1 : 0,
+			);
+		}
+		// Milestones by target date (those without one after), then name; the group without one last.
+		if (field === "milestone") {
+			const order = (key: string | null) => {
+				const m = db.milestones.find((x) => x.id === key);
+				return key === null
+					? "\uffff\uffff"
+					: `${m?.targetDate ?? "\uffff"}\u0000${normalizeSearch(m?.name ?? "")}`;
+			};
+			return groups.sort((a, b) =>
+				order(a.key) < order(b.key) ? -1 : order(a.key) > order(b.key) ? 1 : 0,
 			);
 		}
 		return groups.sort((a, b) =>
@@ -565,6 +608,8 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				}
 				const scope = scopeOf(params.ws, input.projectId);
 				if ("reply" in scope) return scope.reply;
+				const blocked = milestoneBlocked(scope.workspace.id, input);
+				if (blocked) return blocked;
 				const bad = h.failure("POST", `/workspaces/${params.ws}/tasks/search`);
 				if (bad) return bad;
 				const cursor =
@@ -632,6 +677,8 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				}
 				const scope = scopeOf(params.ws, input.projectId);
 				if ("reply" in scope) return scope.reply;
+				const blocked = milestoneBlocked(scope.workspace.id, input);
+				if (blocked) return blocked;
 				const bad = h.failure("POST", `/workspaces/${params.ws}/tasks/counts`);
 				if (bad) return bad;
 				if (db.latency > 0) await delay(db.latency);
