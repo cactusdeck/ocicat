@@ -60,9 +60,17 @@ const ALLOWED: Rule[] = [
 	rule("POST", "/workspaces/:/tasks/search"),
 	rule("POST", "/workspaces/:/tasks/counts"),
 	rule("POST", "/workspaces/:/agent-sessions/:/undo"),
-	...["statuses", "tasks", "people"].map((p) =>
+	...["statuses", "tasks", "people", "fields"].map((p) =>
 		rule("GET", `/projects/:/${p}`),
 	),
+	// Field definitions are managed with project.manage (no token holds it); only
+	// reading them is open. Templates are written with project.write.
+	rule("GET", "/fields/:/usage"),
+	rule("GET", "/projects/:/templates"),
+	rule("POST", "/projects/:/templates"),
+	rule("GET", "/templates/:"),
+	rule("PATCH", "/templates/:"),
+	rule("DELETE", "/templates/:"),
 	rule("PATCH", "/labels/:"),
 	rule("DELETE", "/labels/:"),
 	rule("PATCH", "/views/:"),

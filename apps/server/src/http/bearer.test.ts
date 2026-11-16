@@ -261,6 +261,13 @@ describe("Bearer authentication of the REST API", () => {
 			["POST", "/workspaces/x/tasks/search"],
 			["GET", "/attachments/a/content"],
 			["GET", "/workspaces/x/theme"],
+			["GET", "/projects/p/fields"],
+			["GET", "/fields/f/usage"],
+			["GET", "/projects/p/templates"],
+			["POST", "/projects/p/templates"],
+			["GET", "/templates/t"],
+			["PATCH", "/templates/t"],
+			["DELETE", "/templates/t"],
 		] as const)
 			expect(bearerAllowed(m, p), `${m} ${p}`).toBe(true);
 		for (const [m, p] of [
@@ -287,6 +294,11 @@ describe("Bearer authentication of the REST API", () => {
 			["PATCH", "/statuses/s"],
 			["DELETE", "/statuses/s"],
 			["POST", "/statuses/s/move"],
+			// Field definitions need project.manage too; only reading is open.
+			["POST", "/projects/p/fields"],
+			["PATCH", "/fields/f"],
+			["DELETE", "/fields/f"],
+			["POST", "/fields/f/move"],
 			// Appearance is read through the theme only; writing it is administering.
 			["GET", "/workspaces/x/appearance"],
 			["PATCH", "/workspaces/x/appearance"],
