@@ -30,6 +30,8 @@ import {
 import { getEventCoordinates } from "@dnd-kit/utilities";
 import {
 	createContext,
+	type DragEvent,
+	memo,
 	type ReactNode,
 	type SyntheticEvent,
 	useCallback,
@@ -52,9 +54,9 @@ import {
 	isSamePlace,
 	sameCell,
 } from "./dropTarget";
-import type { MoveControl } from "./MoveMenu";
+import { type MoveControl, sameMoveControl } from "./MoveMenu";
 import { type BoardMover, isManualOrder } from "./moveCache";
-import { TaskCard } from "./TaskCard";
+import { sameTask, TaskCard } from "./TaskCard";
 
 export { type DropTarget, dropTarget } from "./dropTarget";
 
@@ -218,22 +220,31 @@ export const boardCollisions: CollisionDetection = ({
 	];
 };
 
+// The sensors' options are the same objects at every draw: dnd-kit builds each card's listeners
+// from them, and new ones would draw every card again whenever the board draws.
+const MOUSE_OPTIONS = { activationConstraint: { distance: MOUSE_DISTANCE } };
+const TOUCH_OPTIONS = {
+	activationConstraint: { delay: TOUCH_DELAY, tolerance: TOUCH_TOLERANCE },
+};
+const keyboardOptions = (scrollBehavior: ScrollBehavior) => ({
+	keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space"] },
+	coordinateGetter: boardKeyboardCoordinates,
+	scrollBehavior,
+});
+const KEYBOARD_OPTIONS = keyboardOptions("smooth");
+const KEYBOARD_OPTIONS_REDUCED = keyboardOptions("auto");
+
 function useSensorsFor() {
 	const reduced =
 		typeof window.matchMedia === "function" &&
 		window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 	return useSensors(
-		useSensor(MouseSensor, {
-			activationConstraint: { distance: MOUSE_DISTANCE },
-		}),
-		useSensor(TouchSensor, {
-			activationConstraint: { delay: TOUCH_DELAY, tolerance: TOUCH_TOLERANCE },
-		}),
-		useSensor(KeyboardSensor, {
-			keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space"] },
-			coordinateGetter: boardKeyboardCoordinates,
-			scrollBehavior: reduced ? "auto" : "smooth",
-		}),
+		useSensor(MouseSensor, MOUSE_OPTIONS),
+		useSensor(TouchSensor, TOUCH_OPTIONS),
+		useSensor(
+			KeyboardSensor,
+			reduced ? KEYBOARD_OPTIONS_REDUCED : KEYBOARD_OPTIONS,
+		),
 	);
 }
 
@@ -641,24 +652,28 @@ export function DropGap({
 	return <li className={styles.dropGap} aria-hidden="true" />;
 }
 
+interface DraggableCardProps {
+	task: TaskSummaryDTO;
+	lookups: TaskLookups;
+	/** Its callbacks must reach the board's latest state (see `liveMoveControl`): a card is not drawn again for them. */
+	move: MoveControl | undefined;
+	/** The lane of the cell the card is in; left out on a board without lanes. */
+	laneKey?: string | null;
+	columnKey: string;
+}
+
 /**
  * A card that can be dragged when the person can move it, a plain one otherwise. `columnKey` is the
- * column it is drawn in (its status, or on the workspace's board its category).
+ * column it is drawn in (its status, or on the workspace's board its category). A move draws again
+ * only the cards whose data changed, not the hundreds around them (spec 10: a move shows in < 100 ms).
  */
-export function DraggableCard({
+export const DraggableCard = memo(function DraggableCard({
 	task,
 	lookups,
 	move,
 	laneKey,
 	columnKey,
-}: {
-	task: TaskSummaryDTO;
-	lookups: TaskLookups;
-	move: MoveControl | undefined;
-	/** The lane of the cell the card is in; left out on a board without lanes. */
-	laneKey?: string | null;
-	columnKey: string;
-}) {
+}: DraggableCardProps) {
 	const { enabled } = useContext(Dnd);
 	if (!enabled || !move)
 		return <TaskCard task={task} lookups={lookups} move={move} />;
@@ -670,6 +685,16 @@ export function DraggableCard({
 			laneKey={laneKey}
 			columnKey={columnKey}
 		/>
+	);
+}, sameCard);
+
+function sameCard(a: DraggableCardProps, b: DraggableCardProps): boolean {
+	return (
+		sameTask(a.task, b.task) &&
+		a.lookups === b.lookups &&
+		a.laneKey === b.laneKey &&
+		a.columnKey === b.columnKey &&
+		sameMoveControl(a.move, b.move)
 	);
 }
 
@@ -699,18 +724,26 @@ function SortableCard({
 		animateLayoutChanges: () => false,
 		transition: null,
 	});
-	// The card is a list item with a hint, not a button inside the list.
-	const { role: _role, "aria-pressed": _pressed, ...aria } = attributes;
+	// The card is a list item with a hint, not a button inside the list. Both are kept from one draw
+	// to the next while dnd-kit's are, so a card that did not change is not drawn again.
+	const aria = useMemo(() => {
+		const { role: _role, "aria-pressed": _pressed, ...rest } = attributes;
+		return rest;
+	}, [attributes]);
 	// The "Mover" menu is drawn in a portal, but React events still reach the card through it:
 	// only what happens inside the card itself may lift it.
-	const own = Object.fromEntries(
-		Object.entries(listeners ?? {}).map(([name, handler]) => [
-			name,
-			(event: SyntheticEvent<HTMLElement>) => {
-				if (event.currentTarget.contains(event.target as Node))
-					(handler as (e: SyntheticEvent) => void)(event);
-			},
-		]),
+	const own = useMemo(
+		() =>
+			Object.fromEntries(
+				Object.entries(listeners ?? {}).map(([name, handler]) => [
+					name,
+					(event: SyntheticEvent<HTMLElement>) => {
+						if (event.currentTarget.contains(event.target as Node))
+							(handler as (e: SyntheticEvent) => void)(event);
+					},
+				]),
+			),
+		[listeners],
 	);
 	return (
 		<TaskCard
@@ -721,8 +754,12 @@ function SortableCard({
 			{...aria}
 			{...own}
 			data-dragging={isDragging || undefined}
-			// The title link would start the browser's own link drag, which takes the pointer away.
-			onDragStart={(event) => event.preventDefault()}
+			onDragStart={noLinkDrag}
 		/>
 	);
+}
+
+/** The title link would start the browser's own link drag, which takes the pointer away. */
+function noLinkDrag(event: DragEvent<HTMLLIElement>) {
+	event.preventDefault();
 }

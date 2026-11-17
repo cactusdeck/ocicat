@@ -1,6 +1,7 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireIntersection, rootOf } from "../../test/intersection";
 import { makeMember, makeTask, makeUser } from "../../testing/fixtures";
 import type { FakeDb } from "../../testing/handlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
@@ -175,6 +176,47 @@ describe("person lanes", () => {
 			{ field: "status", key: DOING },
 		]);
 		await expectNoA11yViolations();
+	});
+
+	it("a lane past the first three looks whether it is near only once the first lanes have their cards (their short first layout never loads it)", async () => {
+		const more = ["Carla", "Dani", "Eva"].map((name, i) =>
+			makeUser({
+				id: `u${i + 3}`,
+				name: `${name} Gil`,
+				email: `${name.toLowerCase()}@example.com`,
+			}),
+		);
+		const people = [ana, beto, ...more];
+		const asked = (db: FakeDb, userId: string) =>
+			searches(db).some((s) =>
+				JSON.stringify(s.within ?? null).includes(`"${userId}"`),
+			);
+		const { db } = await renderApp("/w/acme/p/PUL/board?lanes=assignee", {
+			db: {
+				users: people,
+				members: {
+					w1: people.map((p, i) => makeMember(p, i === 0 ? "admin" : "member")),
+				},
+				tasks: people.map((p, i) =>
+					task(i + 1, TODO, { assigneeIds: [p.id], title: `De ${p.name}` }),
+				),
+				// The first lanes' cards take a while: until they come, every lane is short.
+				searchLatency: 400,
+			},
+		});
+		const dani = await lane("Dani Gil");
+		// The board's first layout: the first three lanes are still empty, Dani's is "near".
+		fireIntersection(dani);
+		await settle();
+		expect(asked(db, "u4")).toBe(false);
+		// The first three lanes have their cards; Dani's lane is not asked for until it comes near.
+		expect(await screen.findByText("De Carla Gil")).toBeInTheDocument();
+		await settle();
+		expect(asked(db, "u4")).toBe(false);
+		await waitFor(() => expect(rootOf(dani)).toBeDefined());
+		fireIntersection(dani);
+		expect(await screen.findByText("De Dani Gil")).toBeInTheDocument();
+		expect(asked(db, "u5")).toBe(false);
 	});
 
 	it("a lane with nothing that matches the filter is hidden", async () => {

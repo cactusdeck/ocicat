@@ -4,6 +4,7 @@ import type {
 	TaskSummaryDTO,
 	ViewConfig,
 } from "@cactusdeck/pulso-shared";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
 	type ReactNode,
 	type RefObject,
@@ -14,7 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useTaskSearch } from "../../api/search";
+import { searchKeys, useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Avatar, Button, colorVars, Dialog } from "../../ui";
 import { ChevronDownIcon } from "../../ui/icons";
@@ -44,12 +45,20 @@ const idOf = (key: string | null) => JSON.stringify(key);
 
 type ElementRef = RefObject<HTMLElement | null>;
 
-/** True once `ref` has come within `LOOK_AHEAD` of the box that scrolls (or at once when `eager`). */
-function useNear(ref: ElementRef, root: ElementRef, eager: boolean) {
+/**
+ * True once `ref` has come within `LOOK_AHEAD` of the box that scrolls (or at once when `eager`). It
+ * starts looking only when `watching`: before that the board's layout is not the real one yet.
+ */
+function useNear(
+	ref: ElementRef,
+	root: ElementRef,
+	eager: boolean,
+	watching: boolean,
+) {
 	const [near, setNear] = useState(eager);
 	useEffect(() => {
 		const node = ref.current;
-		if (near || !node) return;
+		if (near || !watching || !node) return;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) setNear(true);
@@ -58,8 +67,26 @@ function useNear(ref: ElementRef, root: ElementRef, eager: boolean) {
 		);
 		observer.observe(node);
 		return () => observer.disconnect();
-	}, [near, ref, root]);
+	}, [near, watching, ref, root]);
 	return near;
+}
+
+/**
+ * True once the board's first searches are answered, and from then on. Until the first lanes have
+ * their cards every lane is short, so the ones after them would look near and load hundreds of
+ * cards nobody sees (and every move would pay for them). Read after the cells have started asking.
+ */
+function useFirstCardsIn(scope: Scope): boolean {
+	const qc = useQueryClient();
+	const queryKey = searchKeys.scope(scope);
+	const fetching = useIsFetching({ queryKey });
+	const [done, setDone] = useState(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the key is rebuilt from `scope` at each draw; `fetching` is what changes
+	useEffect(() => {
+		if (!done && fetching === 0 && qc.isFetching({ queryKey }) === 0)
+			setDone(true);
+	}, [done, fetching, qc]);
+	return done;
 }
 
 interface BoardView {
@@ -76,6 +103,8 @@ interface BoardView {
 	setColumnOpen(statusId: string, open: boolean): void;
 	laneDialog: TargetDialog<TaskSummaryDTO>;
 	root: RefObject<HTMLElement | null>;
+	/** Whether the lanes past the first ones may look whether they are near (see `useFirstCardsIn`). */
+	watching: boolean;
 }
 
 /** One column of one lane: the lane's tasks of that status, 50 at a time. */
@@ -180,7 +209,7 @@ function LaneRow({
 }) {
 	const id = useId();
 	const ref = useRef<HTMLElement>(null);
-	const near = useNear(ref, view.root, eager);
+	const near = useNear(ref, view.root, eager, view.watching);
 	const [open, setOpen] = useState(true);
 	const Heading = level === 3 ? "h3" : "h4";
 	const mark =
@@ -432,6 +461,7 @@ export function BoardLanes({
 		[],
 	);
 	const laneDialog = useTargetDialog<TaskSummaryDTO>();
+	const watching = useFirstCardsIn(scope);
 	const dndLanes = useMemo<DndLanes>(
 		() => ({
 			label: (key) => laneName(field, key, names, t),
@@ -461,6 +491,7 @@ export function BoardLanes({
 		setColumnOpen,
 		laneDialog,
 		root: boardRef,
+		watching,
 	};
 	const targets = [...layout.shown, ...(layout.empty ? [layout.empty] : [])];
 	return (

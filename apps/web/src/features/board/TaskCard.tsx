@@ -1,5 +1,5 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
-import type { HTMLAttributes, Ref } from "react";
+import { type HTMLAttributes, memo, type Ref } from "react";
 import { Link } from "react-router";
 import { useDensity } from "../../app/density";
 import { useT } from "../../i18n";
@@ -34,11 +34,48 @@ export interface TaskCardProps extends HTMLAttributes<HTMLLIElement> {
 }
 
 /**
+ * Whether two copies of a task say the same: a list read again brings new objects for unchanged
+ * tasks (the cache matches them by position), and a card is not drawn again for those.
+ */
+export function sameTask(a: TaskSummaryDTO, b: TaskSummaryDTO): boolean {
+	return a === b || sameJson(a, b);
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+	if (Object.is(a, b)) return true;
+	if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+	if (Array.isArray(a) !== Array.isArray(b)) return false;
+	const keysA = Object.keys(a);
+	if (keysA.length !== Object.keys(b).length) return false;
+	return keysA.every((key) =>
+		sameJson(
+			(a as Record<string, unknown>)[key],
+			(b as Record<string, unknown>)[key],
+		),
+	);
+}
+
+function sameCardProps(a: TaskCardProps, b: TaskCardProps): boolean {
+	const keys = Object.keys(a) as (keyof TaskCardProps)[];
+	if (keys.length !== Object.keys(b).length) return false;
+	return keys.every((key) =>
+		key === "task" ? sameTask(a.task, b.task) : Object.is(a[key], b[key]),
+	);
+}
+
+/**
  * One task on the board. The whole card is the link to the task (the title's link stretches over
  * it); the "Mover" button sits above that. Extra props and the ref go to the `<li>`, and nothing
- * here takes pointer events, so a drag can start anywhere on it.
+ * here takes pointer events, so a drag can start anywhere on it. Drawn again only when something it
+ * shows changed: a move on a board of hundreds of cards draws one.
  */
-export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
+export const TaskCard = memo(function TaskCard({
+	task,
+	lookups,
+	move,
+	ref,
+	...rest
+}: TaskCardProps) {
 	const t = useT();
 	const peek = usePeekOpener();
 	// On a board that mixes projects each card says which, and its status there.
@@ -103,4 +140,4 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 			</div>
 		</li>
 	);
-}
+}, sameCardProps);

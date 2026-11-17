@@ -54,6 +54,52 @@ export function moveControl(
 }
 
 /**
+ * Whether two controls show the same menu: what it offers, not its callbacks (new at each draw of the
+ * board). A card kept from an earlier draw must therefore get callbacks that reach the latest
+ * board: see `liveMoveControl`.
+ */
+export function sameMoveControl(
+	a: MoveControl | undefined,
+	b: MoveControl | undefined,
+): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	return (
+		a.statuses === b.statuses &&
+		a.current === b.current &&
+		a.manual === b.manual &&
+		a.placeAcross === b.placeAcross &&
+		a.pending === b.pending &&
+		(a.onLane === undefined) === (b.onLane === undefined)
+	);
+}
+
+/**
+ * `control` with callbacks that ask `latest` (the board's newest way to build the task's control)
+ * when they run, so a card that was not drawn again still moves with the board's current state.
+ */
+export function liveMoveControl(
+	control: MoveControl | undefined,
+	task: TaskSummaryDTO,
+	latest: {
+		readonly current: (task: TaskSummaryDTO) => MoveControl | undefined;
+	},
+): MoveControl | undefined {
+	if (!control) return undefined;
+	return {
+		...control,
+		onMove: (toStatusId, atEnd) =>
+			latest.current(task)?.onMove(toStatusId, atEnd),
+		...(control.onLane
+			? {
+					onLane: (context: MenuSelectContext) =>
+						latest.current(task)?.onLane?.(context),
+				}
+			: {}),
+	};
+}
+
+/**
  * The "Mover" button of a card or row: a menu with each status and, in manual order, "Al principio"
  * and "Al final" of each; on a board with lanes, "Mover a carril…" too. Everything dragging does can
  * be done from here with the keyboard.

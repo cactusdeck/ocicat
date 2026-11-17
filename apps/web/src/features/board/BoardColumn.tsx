@@ -21,7 +21,7 @@ import type { TaskLookups } from "../tasks/TaskRow";
 import type { Scope } from "../views/TaskScope";
 import styles from "./Board.module.css";
 import { ColumnCards, DraggableCard, DropGap, useColumnDnd } from "./BoardDnd";
-import { type MoveControl, moveControl } from "./MoveMenu";
+import { liveMoveControl, type MoveControl, moveControl } from "./MoveMenu";
 import type { BoardMover, ColumnField } from "./moveCache";
 
 /**
@@ -124,6 +124,9 @@ export function CardList({
 }) {
 	const t = useT();
 	const moreRef = useRef<HTMLButtonElement>(null);
+	// The cards keep the "Mover" menu of the draw that made them; its callbacks ask for this one.
+	const latestMoveOf = useRef(moveOf);
+	latestMoveOf.current = moveOf;
 	const loadedPages = pages.data?.pages.length ?? 0;
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
 	// The next page is asked for as the end of the column comes near; the button is there for
@@ -176,7 +179,7 @@ export function CardList({
 								<DraggableCard
 									task={task}
 									lookups={lookups}
-									move={moveOf(task)}
+									move={liveMoveControl(moveOf(task), task, latestMoveOf)}
 									columnKey={statusId}
 									{...withLane}
 								/>
