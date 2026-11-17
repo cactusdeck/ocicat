@@ -2,6 +2,7 @@ import {
 	type Lanes,
 	MAX_LANES,
 	type PersonDTO,
+	type ProjectBriefDTO,
 	type TaskCountsDTO,
 	type TaskFilter,
 	type TaskSummaryDTO,
@@ -11,14 +12,35 @@ import type { EpicInfo } from "../../api/search";
 import type { useT } from "../../i18n";
 
 /** The field a lane is counted and searched by: `owner` is a person's lane (see `laneKeyOf`). */
-export type LaneField = "owner" | "epic";
+export type LaneField = "owner" | "epic" | "project";
 
-/** What a project's board can be split into (the workspace's board adds "project"). */
+/** What a project's board can be split into. */
 export const PROJECT_LANES: readonly Lanes[] = ["none", "assignee", "epic"];
+/** What the workspace's board can be split into: by project too. */
+export const WORKSPACE_LANES: readonly Lanes[] = [
+	"none",
+	"assignee",
+	"epic",
+	"project",
+];
 
-/** The field behind the lanes of a view, or undefined when the board has none it can draw. */
-export const laneFieldOf = (lanes: Lanes | undefined): LaneField | undefined =>
-	lanes === "assignee" ? "owner" : lanes === "epic" ? "epic" : undefined;
+/**
+ * The field behind the lanes of a view, or undefined when the board has none it can draw (`allowed`
+ * says which this board offers: a project's board has no project lanes).
+ */
+export const laneFieldOf = (
+	lanes: Lanes | undefined,
+	allowed: readonly Lanes[] = PROJECT_LANES,
+): LaneField | undefined =>
+	lanes === undefined || !allowed.includes(lanes)
+		? undefined
+		: lanes === "assignee"
+			? "owner"
+			: lanes === "epic"
+				? "epic"
+				: lanes === "project"
+					? "project"
+					: undefined;
 
 /**
  * The lane a task is in, as the server counts it: a person's lane is the primary assignee, else the
@@ -28,10 +50,15 @@ export const laneFieldOf = (lanes: Lanes | undefined): LaneField | undefined =>
 export function laneKeyOf(
 	task: Pick<
 		TaskSummaryDTO,
-		"primaryAssigneeId" | "assigneeIds" | "epicId" | "parentEpicId"
+		| "primaryAssigneeId"
+		| "assigneeIds"
+		| "epicId"
+		| "parentEpicId"
+		| "projectId"
 	>,
 	field: LaneField,
 ): string | null {
+	if (field === "project") return task.projectId;
 	return field === "owner"
 		? (task.primaryAssigneeId ?? task.assigneeIds[0] ?? null)
 		: (task.epicId ?? task.parentEpicId ?? null);
@@ -40,13 +67,20 @@ export function laneKeyOf(
 /**
  * Why `task` cannot go to the lane `key`, or null when it can. An epic has no epic, so it stays in
  * "Sin épica"; a sub-task whose epic comes from its parent cannot leave it for "Sin épica" (it
- * would still show its parent's). Returns the i18n key of the reason.
+ * would still show its parent's); a task never changes project from the board. Returns the i18n
+ * key of the reason.
  */
 export function laneRefusal(
-	task: Pick<TaskSummaryDTO, "type" | "epicId" | "parentEpicId">,
+	task: Pick<TaskSummaryDTO, "type" | "epicId" | "parentEpicId" | "projectId">,
 	field: LaneField,
 	key: string | null,
-): "board.lanes.epicHasNoEpic" | "board.lanes.inheritedEpic" | null {
+):
+	| "board.lanes.epicHasNoEpic"
+	| "board.lanes.inheritedEpic"
+	| "board.lanes.otherProject"
+	| null {
+	if (field === "project")
+		return key === task.projectId ? null : "board.lanes.otherProject";
 	if (field !== "epic") return null;
 	if (task.type === "epic")
 		return key === null ? null : "board.lanes.epicHasNoEpic";
@@ -64,6 +98,8 @@ export function lanePatch(
 	field: LaneField,
 	key: string | null,
 ): UpdateTaskInput {
+	// A project lane never changes (`laneRefusal` says so before anything is sent).
+	if (field === "project") return {} as UpdateTaskInput;
 	if (field === "epic") return { epicId: key };
 	if (key === null) return { removeAssigneeIds: [...task.assigneeIds] };
 	return task.assigneeIds.includes(key)
@@ -77,6 +113,7 @@ export function inLane(
 	field: LaneField,
 	key: string | null,
 ): TaskSummaryDTO {
+	if (field === "project") return task;
 	if (field === "epic")
 		return key === null
 			? { ...task, epicId: null }
@@ -121,13 +158,27 @@ export function hidesLane(
 
 type T = ReturnType<typeof useT>;
 
-/** What a lane is called: a person's name, an epic's reference and title, or the lane without one. */
+/** The names a board's lanes are read by. */
+export interface LaneNames {
+	people: readonly PersonDTO[];
+	epics?: readonly EpicInfo[];
+	projects?: readonly ProjectBriefDTO[];
+}
+
+/**
+ * What a lane is called: a person's name, an epic's reference and title, a project's name, or the
+ * lane without one.
+ */
 export function laneName(
 	field: LaneField,
 	key: string | null,
-	names: { people: readonly PersonDTO[]; epics?: readonly EpicInfo[] },
+	names: LaneNames,
 	t: T,
 ): string {
+	if (field === "project")
+		return (
+			names.projects?.find((p) => p.id === key)?.name ?? t("filter.missing")
+		);
 	if (field === "owner")
 		return key === null
 			? t("tasks.group.unassigned")
@@ -147,6 +198,8 @@ export interface Lane {
 	perStatus: ReadonlyMap<string, number>;
 	/** The person of a person's lane, for the avatar. */
 	person?: PersonDTO;
+	/** The project of a project's lane, for its colour. */
+	project?: ProjectBriefDTO;
 }
 
 /** The lanes of the board in order, and those past the first 50 ("Otros"). */
@@ -158,15 +211,15 @@ export interface LaneLayout {
 }
 
 /**
- * Puts the counted lanes in order: people by name, epics by the project's order (`epics` comes in
- * rank order; an epic it does not list goes after, by key). Only lanes with tasks are counted, so
+ * Puts the counted lanes in order: people and projects by name, epics by their order (`epics` comes
+ * in rank order; an epic it does not list goes after, by key). Only lanes with tasks are counted, so
  * empty ones never show. The first `MAX_LANES` with a value are shown; the rest go to "Otros"; the
  * lane without a value comes last.
  */
 export function layoutLanes(
 	field: LaneField,
 	counts: TaskCountsDTO,
-	names: { people: readonly PersonDTO[]; epics?: readonly EpicInfo[] },
+	names: LaneNames,
 	t: T,
 ): LaneLayout {
 	const lanes = counts.groups
@@ -175,6 +228,10 @@ export function layoutLanes(
 			const person =
 				field === "owner" && g.key !== null
 					? names.people.find((p) => p.id === g.key)
+					: undefined;
+			const project =
+				field === "project"
+					? names.projects?.find((p) => p.id === g.key)
 					: undefined;
 			return {
 				key: g.key,
@@ -186,6 +243,7 @@ export function layoutLanes(
 					),
 				),
 				...(person ? { person } : {}),
+				...(project ? { project } : {}),
 			};
 		});
 	const valued = lanes.filter((lane) => lane.key !== null);

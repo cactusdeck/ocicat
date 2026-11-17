@@ -231,6 +231,18 @@ h4.laneHead {
 	border-color: var(--accent);
 	background: var(--accent-soft);
 }
+/* Another project's cell while one of the cards is in the air: it takes nothing, and says so. */
+.cell[data-closed] {
+	background: var(--surface-2);
+}
+.closedNote {
+	margin: 0 0 var(--space-2);
+	padding: var(--space-2);
+	border: 1px dashed var(--border);
+	border-radius: var(--radius-1);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
 .othersNote {
 	position: sticky;
 	left: 0;
@@ -322,6 +334,25 @@ h4.laneHead {
 	position: absolute;
 	inset: 0;
 	border-radius: var(--radius-2);
+}
+.cardContext {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-3);
+	min-width: 0;
+	font-size: var(--text-xs);
+	color: var(--text-2);
+}
+.cardStatus {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-width: 0;
+}
+.cardStatus .dot {
+	width: 8px;
+	height: 8px;
 }
 .cardMeta {
 	display: flex;

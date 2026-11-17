@@ -22,7 +22,7 @@ import type { Scope } from "../views/TaskScope";
 import styles from "./Board.module.css";
 import { ColumnCards, DraggableCard, DropGap, useColumnDnd } from "./BoardDnd";
 import { type MoveControl, moveControl } from "./MoveMenu";
-import type { BoardMover } from "./moveCache";
+import type { BoardMover, ColumnField } from "./moveCache";
 
 /**
  * Closer than this to the end of the column counts as "at the end": the next page comes before it
@@ -177,6 +177,7 @@ export function CardList({
 									task={task}
 									lookups={lookups}
 									move={moveOf(task)}
+									columnKey={statusId}
 									{...withLane}
 								/>
 								<DropGap
@@ -221,9 +222,12 @@ export function BoardColumn({
 	filtered,
 	lookups,
 	mover,
+	columnField = "status",
+	statuses = scope.statuses,
 }: {
 	scope: Scope;
 	config: Pick<ViewConfig, "filter" | "sort">;
+	/** The column: a status, or on the workspace's board a category (see `columnField`). */
 	status: StatusDTO;
 	count: number;
 	/** Every live task of the column, with no filter: what the WIP limit counts. Null until known. */
@@ -231,6 +235,10 @@ export function BoardColumn({
 	filtered: boolean;
 	lookups: TaskLookups;
 	mover: BoardMover;
+	/** What the board's columns are: statuses, or the categories of the workspace's board. */
+	columnField?: ColumnField;
+	/** Every column of the board, for the "Mover" menu. */
+	statuses?: readonly StatusDTO[];
 }) {
 	const bodyId = useId();
 	const foldable = status.category === "canceled";
@@ -238,7 +246,7 @@ export function BoardColumn({
 	const pages = useTaskSearch(
 		scope,
 		config,
-		{ field: "status", key: status.id },
+		{ field: columnField, key: status.id },
 		{ enabled: open && count > 0 },
 	);
 	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
@@ -288,9 +296,7 @@ export function BoardColumn({
 						statusId={status.id}
 						group={status.name}
 						lookups={lookups}
-						moveOf={(task) =>
-							moveControl(mover, scope.statuses, config.sort, task)
-						}
+						moveOf={(task) => moveControl(mover, statuses, config.sort, task)}
 						root={scrollRef}
 						emptyText
 					/>

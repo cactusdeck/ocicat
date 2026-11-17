@@ -391,10 +391,13 @@ describe("Todas las tareas", () => {
 		}
 	});
 
-	it("is not a board: no layout switch, no 'Mover' menu", async () => {
+	it("the list has no 'Mover' menu; its Tablero tab leads to the board of the page", async () => {
 		await renderApp("/w/acme/tasks", { db: withPeople });
 		await group("Pulso 4");
-		expect(screen.queryByRole("link", { name: "Tablero" })).toBeNull();
+		expect(screen.getByRole("link", { name: "Tablero" })).toHaveAttribute(
+			"href",
+			"/w/acme/tasks/board",
+		);
 		expect(screen.queryByRole("button", { name: /Mover/ })).toBeNull();
 	});
 
@@ -488,7 +491,7 @@ describe("round 1", () => {
 		]);
 	});
 
-	it("a saved workspace view stored with layout board opens as a list", async () => {
+	it("a saved workspace view stored with layout board opens on the board", async () => {
 		const { db, path } = await renderApp("/w/acme/tasks?view=v1", {
 			db: {
 				...withPeople,
@@ -512,14 +515,16 @@ describe("round 1", () => {
 				],
 			},
 		});
+		// Applied once the views arrive: the board's route, with the view's manual order.
+		await waitFor(() => expect(path()).toMatch(/^\/w\/acme\/tasks\/board\?/));
+		expect(path()).toContain("view=v1");
 		await screen.findByRole("button", { name: "Mi tablero" });
-		expect(await group("Pulso 4")).toBeInTheDocument();
-		// Applied once the views arrive: manual order from the view, still a list.
-		await waitFor(() => expect(path()).toContain("sort="));
+		expect(
+			await screen.findByRole("heading", { level: 2, name: /^Sin empezar/ }),
+		).toBeInTheDocument();
 		await waitFor(() =>
 			expect(screen.queryByText("Cambios sin guardar")).toBeNull(),
 		);
-		expect(screen.queryByRole("link", { name: "Tablero" })).toBeNull();
 		expect(db.views).toHaveLength(1);
 	});
 
@@ -592,6 +597,47 @@ describe("round 1", () => {
 				screen.getByRole("link", { name: "Preparar el lanzamiento" }),
 			).toHaveFocus(),
 		);
+	});
+});
+
+describe("grouped by epic", () => {
+	it("names the epics of every project (not '(no disponible)'), by project and in their order, 'Sin épica' last", async () => {
+		const { db } = await renderApp("/w/acme/tasks?group=epic", {
+			db: {
+				...withPeople,
+				tasks: [
+					makeTask({ number: 10, title: "Pagos", type: "epic" }),
+					inOps(10, { title: "Compras", type: "epic" }),
+					makeTask({ number: 1, title: "Cobrar", epicId: "t10" }),
+					inOps(1, { title: "Pedir", epicId: "o10" }),
+				],
+			},
+		});
+		expect(await group("OPS-10 Compras 1")).toBeInTheDocument();
+		expect(await group("PUL-10 Pagos 1")).toBeInTheDocument();
+		expect(await group("Sin épica 2")).toBeInTheDocument();
+		expect(screen.queryByText("(no disponible)")).toBeNull();
+		const names = screen
+			.getAllByRole("heading", { level: 2 })
+			.map((h) => h.textContent);
+		expect(names.map((n) => n?.replace(/\s*\d+$/, ""))).toEqual([
+			"OPS-10 Compras",
+			"PUL-10 Pagos",
+			"Sin épica",
+		]);
+		// The epics of each project the person reads (at most 200 each), asked once per project.
+		const epicSearches = db.calls.filter(
+			(c) =>
+				c.path === "/workspaces/w1/tasks/search" &&
+				JSON.stringify((c.body as { filter: unknown }).filter).includes(
+					'"epic"]',
+				),
+		);
+		expect(
+			epicSearches.map((c) => (c.body as { projectId?: string }).projectId),
+		).toEqual(expect.arrayContaining(["p1", "p2"]));
+		for (const c of epicSearches)
+			expect((c.body as { limit: number }).limit).toBe(200);
 	});
 });
 

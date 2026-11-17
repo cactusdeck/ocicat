@@ -34,7 +34,7 @@ import {
 	layoutLanes,
 } from "./lanes";
 import { moveControl } from "./MoveMenu";
-import type { BoardMover } from "./moveCache";
+import type { BoardMover, ColumnField } from "./moveCache";
 
 /** The first lanes ask for their cards at once; the others when they come near the screen. */
 const EAGER_LANES = 3;
@@ -64,6 +64,9 @@ function useNear(ref: ElementRef, root: ElementRef, eager: boolean) {
 
 interface BoardView {
 	scope: Scope;
+	/** The columns: statuses, or on the workspace's board the categories (see `columnField`). */
+	columns: readonly StatusDTO[];
+	columnField: ColumnField;
 	config: Pick<ViewConfig, "filter" | "sort">;
 	field: LaneField;
 	lookups: TaskLookups;
@@ -98,7 +101,7 @@ function LaneCell({
 		config,
 		[
 			{ field, key: lane.key },
-			{ field: "status", key: status.id },
+			{ field: view.columnField, key: status.id },
 		],
 		{ enabled: open && near && count > 0 },
 	);
@@ -118,6 +121,8 @@ function LaneCell({
 		droppable,
 	});
 	const label = t("board.lanes.cell", { status: status.name, lane: lane.name });
+	// A card of another project is in the air: this cell takes nothing, and says why.
+	const { closed } = dnd;
 	return (
 		// biome-ignore lint/a11y/useSemanticElements: a cell of cards, not a form; a fieldset would bring its own box
 		<div
@@ -130,6 +135,7 @@ function LaneCell({
 			style={colorVars(status.color)}
 			data-folded={!open || undefined}
 		>
+			{closed ? <p className={styles.closedNote}>{closed}</p> : null}
 			{open ? (
 				<CardList
 					pages={pages}
@@ -142,10 +148,11 @@ function LaneCell({
 					moveOf={(task) =>
 						moveControl(
 							mover,
-							scope.statuses,
+							view.columns,
 							config.sort,
 							task,
-							laneDialog.openFor(task),
+							// A task never changes project here: no lane to choose.
+							field === "project" ? undefined : laneDialog.openFor(task),
 						)
 					}
 					root={view.root}
@@ -177,7 +184,15 @@ function LaneRow({
 	const [open, setOpen] = useState(true);
 	const Heading = level === 3 ? "h3" : "h4";
 	const mark =
-		lane.key === null ? null : view.field === "owner" ? (
+		lane.key === null ? null : view.field === "project" ? (
+			lane.project ? (
+				<span
+					className={styles.dot}
+					style={colorVars(lane.project.color)}
+					aria-hidden="true"
+				/>
+			) : null
+		) : view.field === "owner" ? (
 			<Avatar
 				name={lane.name}
 				src={lane.person?.avatarUrl ?? null}
@@ -213,7 +228,7 @@ function LaneRow({
 			</Heading>
 			{open ? (
 				<div id={`${id}-body`} className={styles.laneCells}>
-					{view.scope.statuses.map((status) => (
+					{view.columns.map((status) => (
 						<LaneCell
 							key={status.id}
 							view={view}
@@ -327,7 +342,7 @@ function LaneDialog({
 								onClick={() => {
 									dialog.close();
 									if (task)
-										mover.move(task, task.statusId, null, {
+										mover.move(task, mover.columnOf(task), null, {
 											lane: lane.key,
 											keepPlace: true,
 										});
@@ -361,6 +376,8 @@ function LaneDialog({
  */
 export function BoardLanes({
 	scope,
+	columns = scope.statuses,
+	columnField = "status",
 	config,
 	field,
 	laneCounts,
@@ -370,6 +387,10 @@ export function BoardLanes({
 	boardRef,
 }: {
 	scope: Scope;
+	/** The columns (a project's statuses when left out). */
+	columns?: readonly StatusDTO[];
+	/** What the columns are: statuses, or the categories of the workspace's board. */
+	columnField?: ColumnField;
 	config: Pick<ViewConfig, "filter" | "sort">;
 	field: LaneField;
 	/** The counts per lane, each split per status. */
@@ -382,8 +403,12 @@ export function BoardLanes({
 }) {
 	const t = useT();
 	const names = useMemo(
-		() => ({ people: scope.people, epics: scope.epics ?? [] }),
-		[scope.people, scope.epics],
+		() => ({
+			people: scope.people,
+			epics: scope.epics ?? [],
+			projects: scope.projects,
+		}),
+		[scope.people, scope.epics, scope.projects],
 	);
 	const layout = useMemo(
 		() => layoutLanes(field, laneCounts, names, t),
@@ -392,9 +417,7 @@ export function BoardLanes({
 	const [openColumns, setOpenColumns] = useState<ReadonlySet<string>>(
 		() =>
 			new Set(
-				scope.statuses
-					.filter((s) => s.category !== "canceled")
-					.map((s) => s.id),
+				columns.filter((s) => s.category !== "canceled").map((s) => s.id),
 			),
 	);
 	const setColumnOpen = useCallback(
@@ -416,11 +439,20 @@ export function BoardLanes({
 				const reason = laneRefusal(task, field, key);
 				return reason ? t(reason) : null;
 			},
+			// Another project's lane is closed to a card, not just refused: no drop, no keyboard stop.
+			...(field === "project"
+				? {
+						closed: (task: TaskSummaryDTO, key: string | null) =>
+							key === task.projectId ? null : t("board.lanes.otherProject"),
+					}
+				: {}),
 		}),
 		[field, names, t],
 	);
 	const view: BoardView = {
 		scope,
+		columns,
+		columnField,
 		config,
 		field,
 		lookups,
@@ -435,7 +467,7 @@ export function BoardLanes({
 		<>
 			<BoardDnd
 				mover={mover}
-				statuses={scope.statuses}
+				statuses={columns}
 				sort={config.sort}
 				lookups={lookups}
 				lanes={dndLanes}
@@ -447,7 +479,7 @@ export function BoardLanes({
 					data-lanes=""
 				>
 					<div className={styles.lanesHead}>
-						{scope.statuses.map((status) => {
+						{columns.map((status) => {
 							const foldable = status.category === "canceled";
 							const open = openColumns.has(status.id);
 							return (

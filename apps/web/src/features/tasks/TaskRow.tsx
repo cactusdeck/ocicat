@@ -2,6 +2,7 @@ import type {
 	LabelDTO,
 	PersonDTO,
 	ProjectBriefDTO,
+	StatusDTO,
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import { type HTMLAttributes, memo, type ReactNode, type Ref } from "react";
@@ -29,6 +30,8 @@ export interface TaskLookups {
 	labels: ReadonlyMap<string, LabelDTO>;
 	/** Set where tasks of several projects mix: each row then shows its project. */
 	projects?: ReadonlyMap<string, ProjectBriefDTO>;
+	/** Set on the workspace's board: each card shows its status (its project's own). */
+	statuses?: ReadonlyMap<string, Pick<StatusDTO, "name" | "color">>;
 }
 
 interface RowContent {

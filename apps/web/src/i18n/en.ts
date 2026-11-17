@@ -436,6 +436,7 @@ const en: Record<keyof typeof es, string> = {
 	"workspaceTasks.mine.empty.title": "You have no assigned tasks",
 	"workspaceTasks.mine.empty.description":
 		"When someone assigns you an open task, it will show up here.",
+	"workspaceTasks.tabs.label": "Views of {page}",
 	"workspaceTasks.all.empty.title": "No tasks yet",
 	"workspaceTasks.all.empty.description":
 		"The tasks of the projects you can see will show up here.",
@@ -452,6 +453,8 @@ const en: Record<keyof typeof es, string> = {
 		"Lanes past the first 50. Cards cannot be dropped here.",
 	"board.lanes.dialogTitle": "Move {ref} to another lane",
 	"board.lanes.dialogEmpty": "There are no other lanes on the board.",
+	"board.lanes.otherProject": "Tasks do not change project from the board",
+	"board.card.status": "Status",
 	"board.lanes.epicHasNoEpic": "An epic cannot have an epic.",
 	"board.lanes.inheritedEpic":
 		"Its epic comes from its parent task: change it there.",

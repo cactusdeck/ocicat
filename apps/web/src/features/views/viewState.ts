@@ -204,6 +204,8 @@ export interface ViewState {
 	setLanes(lanes: Lanes): void;
 	/** Moves to the route of another layout (see `layoutPath`); without it there is nowhere to go. */
 	setLayout(layout: Layout): void;
+	/** True when each layout has a route here (`layoutPath` was given). */
+	routesLayouts: boolean;
 	/** Takes every condition and the text off (the sort and the grouping stay). */
 	clear(): void;
 	/** The address says nothing of its own: this is the default view. */
@@ -231,12 +233,19 @@ export interface ViewState {
  */
 export function useViewState(
 	defaults: ViewConfig,
-	options: { layoutPath?: (layout: Layout) => string } = {},
+	options: {
+		layoutPath?: (layout: Layout) => string;
+		/**
+		 * The defaults of another layout's page, when they differ from these (the workspace's list
+		 * and board): a view opened there is written against them.
+		 */
+		defaultsOf?: (layout: Layout) => ViewConfig;
+	} = {},
 ): ViewState {
 	const [params, setParams] = useSearchParams();
 	const navigate = useNavigate();
 	const { pathname } = useLocation();
-	const { layoutPath } = options;
+	const { layoutPath, defaultsOf } = options;
 	// Read without throwing: a view state can live outside the shell (then nobody is a guest).
 	const isGuest = useContext(ShellContext)?.isGuest === true;
 	const read = useCallback(
@@ -315,23 +324,21 @@ export function useViewState(
 		) => {
 			const keep = new URLSearchParams();
 			if (id) keep.set("view", id);
+			const elsewhere = layoutPath && target.layout !== defaults.layout;
 			const query = writeView(
 				isGuest ? withoutMilestones(target) : target,
-				defaults,
+				elsewhere && defaultsOf ? defaultsOf(target.layout) : defaults,
 				keep,
 			);
 			latest.current = query;
-			const to =
-				layoutPath && target.layout !== defaults.layout
-					? layoutPath(target.layout)
-					: pathname;
+			const to = elsewhere ? layoutPath(target.layout) : pathname;
 			const search = query.toString();
 			navigate(
 				{ pathname: to, search: search ? `?${search}` : "" },
 				{ replace: opts.replace === true },
 			);
 		},
-		[defaults, isGuest, layoutPath, navigate, pathname],
+		[defaults, defaultsOf, isGuest, layoutPath, navigate, pathname],
 	);
 	const setViewId = useCallback(
 		(id: string | null) => {
@@ -350,6 +357,7 @@ export function useViewState(
 		setGroupBy,
 		setLanes,
 		setLayout,
+		routesLayouts: layoutPath !== undefined,
 		clear,
 		isDefault,
 		viewId,

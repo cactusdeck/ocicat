@@ -52,12 +52,16 @@ export function ViewPicker({
 	const archived = project?.archivedAt != null;
 	const list = views.data;
 	const current = viewId ? list?.find((v) => v.id === viewId) : undefined;
-	/** A view of the workspace is always a list; a project's keeps the layout it was saved with. */
+	/**
+	 * A view keeps the layout it was saved with where the page has a route for each layout (a
+	 * project's pages, the workspace's list and board); elsewhere it opens as a list.
+	 */
+	const routed = project !== undefined || view.routesLayouts;
 	const target = (v: ViewDTO): ViewConfig =>
-		project ? v.config : { ...v.config, layout: "list" };
+		routed ? v.config : { ...v.config, layout: "list" };
 	const dirty =
 		current !== undefined &&
-		!sameConfig(config, current.config, { ignoreLayout: !project });
+		!sameConfig(config, current.config, { ignoreLayout: !routed });
 
 	// A `?view=` that names nothing the person can see: say so once and go back to the default view.
 	const mountedAt = useRef(Date.now());
@@ -90,7 +94,7 @@ export function ViewPicker({
 		applied.current = current.id;
 		if (!view.isDefault) return;
 		const wanted = target(current);
-		if (sameConfig(config, wanted, { ignoreLayout: !project })) return;
+		if (sameConfig(config, wanted, { ignoreLayout: !routed })) return;
 		open(wanted, current.id, { replace: true });
 	}, [current]);
 

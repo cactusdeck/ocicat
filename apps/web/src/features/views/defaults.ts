@@ -41,3 +41,33 @@ export const WORKSPACE_DEFAULTS: Record<"mine" | "all", ViewConfig> = {
 		groupBy: "project",
 	},
 };
+
+/**
+ * The board of each page across projects: a column per category of status. "Mis tareas" shows the
+ * person's tasks of every category (the board is where they reach "Hecho"); "Todas las tareas"
+ * everything. The order is each list's.
+ */
+export const WORKSPACE_BOARD_DEFAULTS: Record<"mine" | "all", ViewConfig> = {
+	mine: {
+		layout: "board",
+		filter: {
+			conditions: [{ field: "assignee", op: "is", values: ["me"] }],
+		},
+		sort: { field: "dueDate", dir: "asc" },
+		groupBy: "none",
+	},
+	all: {
+		layout: "board",
+		filter: { conditions: [] },
+		sort: { field: "updatedAt", dir: "desc" },
+		groupBy: "none",
+	},
+};
+
+/** The defaults of each layout of a page across projects. */
+export const workspaceDefaultsOf =
+	(kind: "mine" | "all") =>
+	(layout: "list" | "board"): ViewConfig =>
+		layout === "board"
+			? WORKSPACE_BOARD_DEFAULTS[kind]
+			: WORKSPACE_DEFAULTS[kind];

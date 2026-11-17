@@ -187,6 +187,8 @@ export interface FakeDb {
 	reads: string[];
 	/** Milliseconds every team-membership change and every task detail read or edit takes to answer. */
 	latency: number;
+	/** Milliseconds a task search takes to answer (only searches: counts follow `latency`). */
+	searchLatency?: number;
 	/** Whether new invitations are emailed. */
 	emailed: boolean;
 	/** The token POST /setup needs when `instance.setupTokenRequired` is on. */

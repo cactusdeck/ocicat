@@ -440,6 +440,7 @@ const es = {
 	"workspaceTasks.mine.empty.title": "No tienes tareas asignadas",
 	"workspaceTasks.mine.empty.description":
 		"Cuando alguien te asigne una tarea abierta, aparecerá aquí.",
+	"workspaceTasks.tabs.label": "Vistas de {page}",
 	"workspaceTasks.all.empty.title": "Aún no hay tareas",
 	"workspaceTasks.all.empty.description":
 		"Las tareas de los proyectos que ves aparecerán aquí.",
@@ -456,6 +457,9 @@ const es = {
 		"Los carriles que pasan de 50. Aquí no se pueden soltar tarjetas.",
 	"board.lanes.dialogTitle": "Mover {ref} a otro carril",
 	"board.lanes.dialogEmpty": "No hay otros carriles en el tablero.",
+	"board.lanes.otherProject":
+		"Las tareas no cambian de proyecto desde el tablero",
+	"board.card.status": "Estado",
 	"board.lanes.epicHasNoEpic": "Una épica no puede tener épica.",
 	"board.lanes.inheritedEpic":
 		"Su épica viene de su tarea madre: cámbiala en la madre.",

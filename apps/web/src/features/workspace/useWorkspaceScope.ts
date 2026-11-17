@@ -3,6 +3,7 @@ import {
 	type FilterField,
 	MAX_FILTER_VALUES,
 	type PersonDTO,
+	type ViewConfig,
 	type WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
 import { useQueries } from "@tanstack/react-query";
@@ -11,7 +12,11 @@ import { useLabels } from "../../api/labels";
 import { useMilestones } from "../../api/milestones";
 import { projectKeys, useProjects } from "../../api/projects";
 import { checked, get, useMembers } from "../../api/queries";
-import { useTaskCounts } from "../../api/search";
+import {
+	type EpicInfo,
+	projectEpicsQuery,
+	useTaskCounts,
+} from "../../api/search";
 import { useShell } from "../shell/ShellContext";
 import type { Scope } from "../views/TaskScope";
 
@@ -89,6 +94,35 @@ function useFormerAssigneeProjects(
 	);
 }
 
+/** The epics of several projects in one list (a stable function: the result is kept between renders). */
+function mergeEpics(
+	results: { data: EpicInfo[] | undefined; isError: boolean }[],
+) {
+	return {
+		data: results.flatMap((r): EpicInfo[] => r.data ?? []),
+		isError: results.some((r) => r.isError),
+	};
+}
+
+/**
+ * The epics of every project the person reads (up to 200 each, the same request and cache as a
+ * project's page), one project after the other in the list's order (by name), each in its own order
+ * (rank). Only asked when `enabled`.
+ */
+function useWorkspaceEpics(
+	workspaceId: string,
+	projectIds: readonly string[],
+	enabled: boolean,
+) {
+	return useQueries({
+		queries: projectIds.map((id) => ({
+			...projectEpicsQuery(workspaceId, id),
+			enabled,
+		})),
+		combine: mergeEpics,
+	});
+}
+
 /**
  * The scope of a page that spans the workspace ("Mis tareas", "Todas las tareas"): the projects the
  * person can read, the labels, and the people. A guest cannot read the member list, so they get the
@@ -97,7 +131,11 @@ function useFormerAssigneeProjects(
  * that hold their tasks. Statuses belong to each project, so there are none here and "status" reads
  * "…" if an address names one. `ready` is false while names load.
  */
-export function useWorkspaceScope(workspace: WorkspaceDTO): {
+export function useWorkspaceScope(
+	workspace: WorkspaceDTO,
+	/** `epics`: the view names epics (grouped, in lanes or filtered by them), so they are asked for. */
+	options: { epics?: boolean } = {},
+): {
 	scope: Scope;
 	ready: boolean;
 } {
@@ -142,6 +180,15 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 		return [...known.values()];
 	}, [members.data, projectPeople.data]);
 	// A guest has only the project people; for the rest a failure of those just loses former members.
+	const projectIdList = useMemo(
+		() => (projects.data ?? []).map((p) => p.id),
+		[projects.data],
+	);
+	const epics = useWorkspaceEpics(
+		workspace.id,
+		projectIdList,
+		options.epics === true,
+	);
 	const peopleFailed = isGuest ? projectPeople.isError : members.isError;
 	const peoplePending = isGuest
 		? projects.isPending || projectPeople.isPending
@@ -154,12 +201,14 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 			labels: labels.data ?? [],
 			projects: projects.data ?? [],
 			...(milestones.data ? { milestones: milestones.data } : {}),
+			...(options.epics ? { epics: epics.data } : {}),
 			unavailable: new Set<FilterField>([
 				"status",
 				...(peopleFailed ? (["assignee"] as const) : []),
 				...(labels.isError ? (["label"] as const) : []),
 				...(projects.isError ? (["project"] as const) : []),
 				...(milestones.isError ? (["milestone"] as const) : []),
+				...(options.epics && epics.isError ? (["epic"] as const) : []),
 			]),
 		}),
 		[
@@ -172,6 +221,9 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 			labels.isError,
 			projects.isError,
 			milestones.isError,
+			options.epics,
+			epics.data,
+			epics.isError,
 		],
 	);
 	return {
@@ -179,3 +231,11 @@ export function useWorkspaceScope(workspace: WorkspaceDTO): {
 		ready: !peoplePending && !labels.isPending && !projects.isPending,
 	};
 }
+
+/** True when a view names epics: grouped or split in lanes by them, or filtered by one. */
+export const namesEpics = (
+	config: Pick<ViewConfig, "groupBy" | "lanes" | "filter">,
+): boolean =>
+	config.groupBy === "epic" ||
+	config.lanes === "epic" ||
+	config.filter.conditions.some((c) => c.field === "epic");

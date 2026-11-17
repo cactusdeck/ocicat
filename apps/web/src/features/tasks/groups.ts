@@ -31,7 +31,11 @@ export interface GroupInfo {
 	startsFolded: boolean;
 }
 
-const CATEGORY_COLOR: Record<(typeof STATUS_CATEGORIES)[number], ColorName> = {
+/** The colour of each category of status (its group, and its column on the workspace's board). */
+export const CATEGORY_COLOR: Record<
+	(typeof STATUS_CATEGORIES)[number],
+	ColorName
+> = {
 	unstarted: "gray",
 	started: "amber",
 	done: "green",

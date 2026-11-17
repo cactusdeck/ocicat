@@ -13,6 +13,7 @@ import { useProjects } from "../../api/projects";
 import { useTaskSearch } from "../../api/search";
 import { useViews } from "../../api/views";
 import { useT } from "../../i18n";
+import { readLastLayout, workspacePage } from "../../storage/lastLayout";
 import { colorVars, Dialog, PriorityIcon, Spinner } from "../../ui";
 import { PROJECT_ICON_COMPONENTS } from "../../ui/icons";
 import { ProjectBadge } from "../projects/ProjectBadge";
@@ -165,6 +166,8 @@ function Body({
 							.map((w) => ({ slug: w.workspace.slug, name: w.workspace.name })),
 						account,
 						navigate: (path) => navigate(path),
+						rememberedLayout: (kind) =>
+							readLastLayout(workspacePage(workspace.id, kind)) ?? "list",
 						has: hasShortcut,
 						run: runShortcut,
 						openNewTask: onNewTask,

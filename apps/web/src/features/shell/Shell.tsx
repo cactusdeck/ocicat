@@ -1,4 +1,11 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type MouseEvent,
+	Suspense,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	Link,
 	NavLink,
@@ -13,6 +20,7 @@ import { usePaintWorkspaceTheme } from "../../app/workspaceTheme";
 import { useT } from "../../i18n";
 import { ConnectionNotice } from "../../realtime/ConnectionNotice";
 import { RealtimeProvider } from "../../realtime/RealtimeProvider";
+import { readLastLayout, workspacePage } from "../../storage/lastLayout";
 import {
 	readLastWorkspace,
 	writeLastWorkspace,
@@ -153,6 +161,27 @@ export default function Shell() {
 	);
 	if (!value) return null;
 	const base = value.workspace ? `/w/${value.workspace.slug}` : null;
+	const workspaceId = value.workspace?.id;
+	/**
+	 * "Mis tareas" and "Todas las tareas" open on the layout (list or board) last used on each page:
+	 * the link is the page's (so it reads as current on both), and a plain click goes to the board
+	 * when that was the last one.
+	 */
+	const toRemembered =
+		(kind: "mine" | "all", path: string) => (event: MouseEvent) => {
+			if (
+				!workspaceId ||
+				event.button !== 0 ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.altKey ||
+				readLastLayout(workspacePage(workspaceId, kind)) !== "board"
+			)
+				return;
+			event.preventDefault();
+			navigate(`${path}/board`);
+		};
 	const settingsHome =
 		base && !value.isGuest
 			? `${base}/settings/${value.isAdmin ? "workspace" : "members"}`
@@ -210,6 +239,7 @@ export default function Shell() {
 										) : null}
 										<NavLink
 											to={`${base}/my`}
+											onClick={toRemembered("mine", `${base}/my`)}
 											className={styles.link}
 											title={t("shell.nav.myTasks")}
 										>
@@ -220,6 +250,7 @@ export default function Shell() {
 										</NavLink>
 										<NavLink
 											to={`${base}/tasks`}
+											onClick={toRemembered("all", `${base}/tasks`)}
 											className={styles.link}
 											title={t("shell.nav.allTasks")}
 										>

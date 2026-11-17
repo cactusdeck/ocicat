@@ -1,4 +1,5 @@
 import type {
+	MoveTaskInput,
 	SearchTasksDTO,
 	StatusDTO,
 	TaskCountsDTO,
@@ -37,17 +38,35 @@ import {
 	laneName,
 	lanePatch,
 	laneRefusal,
+	PROJECT_LANES,
+	WORKSPACE_LANES,
 } from "./lanes";
 
 type KeyScope = Pick<Scope, "workspace" | "project">;
-/** The view a move is drawn in: its filter, its order and, on a board with lanes, their field. */
-type Config = Pick<ViewConfig, "filter" | "sort"> & { lanes?: LaneField };
+/**
+ * What the columns of a board are: a project's statuses, or (the workspace's board) the categories
+ * of status, each holding the statuses of that category of every project.
+ */
+export type ColumnField = "status" | "statusCategory";
+/**
+ * The view a move is drawn in: its filter, its order, on a board with lanes their field, and what
+ * its columns are (statuses when left out).
+ */
+type Config = Pick<ViewConfig, "filter" | "sort"> & {
+	lanes?: LaneField;
+	columns?: ColumnField;
+};
 type Pages = InfiniteData<SearchTasksDTO, string | null>;
 
-/** One task going to a status: after a card, to the top (`afterTaskId: null`) or to the bottom. */
+/** One task going to a column: after a card, to the top (`afterTaskId: null`) or to the bottom. */
 export interface BoardMove {
 	task: TaskSummaryDTO;
+	/** The column: a status, or on the workspace's board a category (its id is the category). */
 	to: Pick<StatusDTO, "id" | "category">;
+	/** The column the task is in now (its status when left out). */
+	from?: string;
+	/** The status the moved card shows (the column's own id when left out). */
+	statusId?: string;
 	/** null = top of the column. Ignored with `atEnd`. */
 	afterTaskId?: string | null;
 	atEnd?: boolean;
@@ -61,10 +80,13 @@ export interface BoardMove {
 	me?: string;
 }
 
-/** What `applyMove` changed, enough for `rollbackMove` to put every cache back. */
+/** Puts one cache back the way this move found it, over whatever it holds now (undefined: drop it). */
+type Undo = (current: never) => unknown;
+
+/** What `applyMove` changed, enough for `rollbackMove` to undo that move alone. */
 export interface Snapshot {
-	/** The caches it touched with what they held before. */
-	entries: [QueryKey, unknown][];
+	/** The caches it touched, each with the undo of what this move did to it. */
+	entries: [QueryKey, Undo][];
 	/** The filter leaves the destination out: the card is gone from the board. */
 	hidden: boolean;
 }
@@ -89,8 +111,8 @@ const same = (a: unknown, b: unknown) =>
 	JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Where a card is: a status column of a board without lanes (`lane` left out), or one cell, the
- * column of a lane (`lane` null for the lane without a value).
+ * Where a card is: a column of a board without lanes (`lane` left out), or one cell, the column of
+ * a lane (`lane` null for the lane without a value). `status` is the column's key.
  */
 interface Cell {
 	status: string;
@@ -106,25 +128,33 @@ interface Cached<T> {
 type Level = { field: string; key: string | null };
 
 /** The cell a list was asked for, if it is one of this view's (lane and column, or column alone). */
-function cellOf(within: Level | Level[] | null, lanes: LaneField | undefined) {
+function cellOf(
+	within: Level | Level[] | null,
+	lanes: LaneField | undefined,
+	columns: ColumnField,
+) {
 	if (lanes === undefined)
-		return within && !Array.isArray(within) && within.field === "status"
+		return within && !Array.isArray(within) && within.field === columns
 			? ({ status: within.key ?? "" } satisfies Cell)
 			: null;
 	if (!Array.isArray(within) || within.length !== 2) return null;
 	const [lane, column] = within;
-	return lane?.field === lanes && column?.field === "status"
+	return lane?.field === lanes && column?.field === columns
 		? ({ lane: lane.key, status: column.key ?? "" } satisfies Cell)
 		: null;
 }
 
 /** The search of one cell (or column) of this view. */
-const withinOf = (cell: Cell, lanes: LaneField | undefined): WithinPath =>
+const withinOf = (
+	cell: Cell,
+	lanes: LaneField | undefined,
+	columns: ColumnField,
+): WithinPath =>
 	lanes === undefined
-		? { field: "status", key: cell.status }
+		? { field: columns, key: cell.status }
 		: [
 				{ field: lanes, key: cell.lane ?? null },
-				{ field: "status", key: cell.status },
+				{ field: columns, key: cell.status },
 			];
 
 /**
@@ -144,7 +174,9 @@ function columnLists(qc: QueryClient, scope: KeyScope, config: Config) {
 					within: Level | Level[] | null;
 			  }
 			| undefined;
-		const cell = opts ? cellOf(opts.within, config.lanes) : null;
+		const cell = opts
+			? cellOf(opts.within, config.lanes, config.columns ?? "status")
+			: null;
 		if (
 			!data ||
 			!opts ||
@@ -160,7 +192,7 @@ function columnLists(qc: QueryClient, scope: KeyScope, config: Config) {
 
 /**
  * The counts asked with this filter, grouped by `groupBy` and, when given, split again by `thenBy`:
- * per status (the columns), or per lane and then status (the cells).
+ * per column, or per lane and then column (the cells).
  */
 function countsBy(
 	qc: QueryClient,
@@ -189,29 +221,31 @@ function countsBy(
 	return found;
 }
 const statusCounts = (qc: QueryClient, scope: KeyScope, config: Config) =>
-	countsBy(qc, scope, config, "status");
+	countsBy(qc, scope, config, config.columns ?? "status");
 const laneCounts = (qc: QueryClient, scope: KeyScope, config: Config) =>
-	config.lanes ? countsBy(qc, scope, config, config.lanes, "status") : [];
+	config.lanes
+		? countsBy(qc, scope, config, config.lanes, config.columns ?? "status")
+		: [];
 
-/** One lane's group of the two-level counts with `delta` tasks more in `statusId`. */
+/** One lane's group of the two-level counts with `delta` tasks more in the column `key`. */
 function shifted(
 	group: TaskCountsDTO["groups"][number],
-	statusId: string,
+	key: string,
 	delta: number,
 ): TaskCountsDTO["groups"][number] {
 	const sub = group.sub ?? [];
 	return {
 		...group,
 		count: Math.max(0, group.count + delta),
-		sub: sub.some((s) => s.key === statusId)
+		sub: sub.some((s) => s.key === key)
 			? sub.map((s) =>
-					s.key === statusId
-						? { ...s, count: Math.max(0, s.count + delta) }
-						: s,
+					s.key === key ? { ...s, count: Math.max(0, s.count + delta) } : s,
 				)
-			: [...sub, { key: statusId, count: Math.max(0, delta) }],
+			: [...sub, { key, count: Math.max(0, delta) }],
 	};
 }
+
+const itemsOf = (data: Pages) => data.pages.flatMap((page) => page.items);
 
 const without = (data: Pages, taskId: string): Pages => ({
 	...data,
@@ -229,6 +263,101 @@ const withTotal = (data: Pages, delta: number): Pages =>
 				...data,
 				pages: data.pages.map((p) => ({ ...p, total: p.total + delta })),
 			};
+
+/** Where `taskId` sits in the loaded pages: the card before it (null: first) and its place. */
+function placeOf(data: Pages, taskId: string) {
+	const list = itemsOf(data);
+	const index = list.findIndex((x) => x.id === taskId);
+	if (index === -1) return null;
+	return { prevId: index > 0 ? (list[index - 1]?.id ?? null) : null, index };
+}
+
+/**
+ * `task` back after the card `prevId` (null: first), wherever that card is now; when it is gone,
+ * at `index` of the loaded cards. Nothing else changes, totals included.
+ */
+function putBack(
+	data: Pages,
+	task: TaskSummaryDTO,
+	place: { prevId: string | null; index: number },
+): Pages {
+	const rest = without(data, task.id);
+	const list = itemsOf(rest);
+	const at =
+		place.prevId === null
+			? 0
+			: list.findIndex((x) => x.id === place.prevId) + 1 ||
+				Math.min(place.index, list.length);
+	let seen = 0;
+	const last = rest.pages.length - 1;
+	return {
+		...rest,
+		pages: rest.pages.map((page, i) => {
+			const from = seen;
+			seen += page.items.length;
+			if ((at >= from && at < seen) || (i === last && at >= seen))
+				return {
+					...page,
+					items: [
+						...page.items.slice(0, at - from),
+						task,
+						...page.items.slice(at - from),
+					],
+				};
+			return page;
+		}),
+	};
+}
+
+/**
+ * The undo of a change to the counts: every group (and pair of a lane and column) gets back what
+ * the move added or took, over the numbers it holds now; a group or pair the move created goes away
+ * again once it is empty.
+ */
+function countsUndo(before: TaskCountsDTO, after: TaskCountsDTO) {
+	type Group = TaskCountsDTO["groups"][number];
+	type Sub = NonNullable<Group["sub"]>[number];
+	const diff = <T extends { key: string | null; count: number }>(
+		old: readonly T[],
+		next: readonly T[],
+	) => {
+		const was = new Map(old.map((x) => [x.key, x]));
+		return new Map(
+			next.map((x) => {
+				const o = was.get(x.key);
+				return [x.key, { delta: x.count - (o?.count ?? 0), added: !o }];
+			}),
+		);
+	};
+	const groups = diff(before.groups, after.groups);
+	const subs = new Map(
+		after.groups.map((g) => [
+			g.key,
+			diff(before.groups.find((o) => o.key === g.key)?.sub ?? [], g.sub ?? []),
+		]),
+	);
+	const totalDelta = after.total - before.total;
+	return (current: TaskCountsDTO): TaskCountsDTO => ({
+		...current,
+		total: current.total - totalDelta,
+		groups: current.groups.flatMap((g): Group[] => {
+			const d = groups.get(g.key);
+			if (!d) return [g];
+			const count = g.count - d.delta;
+			if (d.added && count <= 0) return [];
+			const subDiff = subs.get(g.key);
+			const sub = g.sub?.flatMap((s): Sub[] => {
+				const sd = subDiff?.get(s.key);
+				if (!sd) return [s];
+				const n = s.count - sd.delta;
+				if (sd.added && n <= 0) return [];
+				return [n === s.count ? s : { ...s, count: n }];
+			});
+			if (count === g.count && sub === undefined) return [g];
+			return [{ ...g, count, ...(sub !== undefined ? { sub } : {}) } as Group];
+		}),
+	});
+}
 
 /** Puts `task` where the move says, or returns null when that place is not in the loaded pages. */
 function inserted(
@@ -273,15 +402,18 @@ function inserted(
 }
 
 /**
- * Makes the screen show the move before the server answers. In every status column of the scope
- * (asked with this view's filter and sort) the card leaves its column and, in manual order, enters
- * the target at its place when that place is loaded; a column without pages, a neighbour that is
- * not loaded or another order change only the counts (the settled move refreshes the column). The
- * counts per status follow. Nothing is touched for any other filter, sort or scope.
+ * Makes the screen show the move before the server answers. In every column of the scope (asked
+ * with this view's filter and sort) the card leaves its column and, in manual order, enters the
+ * target at its place when that place is loaded; a column without pages, a neighbour that is not
+ * loaded or another order change only the counts (the settled move refreshes the column). The
+ * counts per column follow. Nothing is touched for any other filter, sort or scope.
  *
  * On a board with lanes the same happens to the cells (a lane's column): the card can change lane
  * and column at once, it reads as it will in its new lane (its person or epic), and the counts of
  * both levels (per lane and per lane and column) follow too.
+ *
+ * Every cache it changes is recorded with the undo of this move alone: `rollbackMove` puts the card
+ * back without undoing what other moves on their way did to the same caches.
  */
 export function applyMove(
 	qc: QueryClient,
@@ -290,46 +422,62 @@ export function applyMove(
 	move: BoardMove,
 ): Snapshot {
 	const { task, to } = move;
-	const entries: [QueryKey, unknown][] = [];
-	const set = <T>(key: QueryKey, before: T, after: T) => {
+	const entries: [QueryKey, Undo][] = [];
+	const set = <T>(
+		key: QueryKey,
+		before: T,
+		after: T,
+		undo: (current: T) => unknown,
+	) => {
 		if (after === before) return;
-		entries.push([key, before]);
+		entries.push([key, undo as Undo]);
 		qc.setQueryData(key, after);
 	};
+	const columns = config.columns ?? "status";
 	const lanes = config.lanes;
+	const fromKey = move.from ?? task.statusId;
 	const fromLane = lanes ? laneKeyOf(task, lanes) : undefined;
 	const toLane = lanes && move.toLane !== undefined ? move.toLane : fromLane;
 	const laneChanges = lanes !== undefined && toLane !== fromLane;
+	const statusId = move.statusId ?? to.id;
 	let moved: TaskSummaryDTO = {
 		...task,
-		statusId: to.id,
+		statusId,
 		completedAt:
 			move.completedAt !== undefined ? move.completedAt : task.completedAt,
 	};
 	if (lanes && laneChanges) moved = inLane(moved, lanes, toLane ?? null);
 	const from: Cell = lanes
-		? { status: task.statusId, lane: fromLane }
-		: { status: task.statusId };
+		? { status: fromKey, lane: fromLane }
+		: { status: fromKey };
 	const target: Cell = lanes
 		? { status: to.id, lane: toLane }
 		: { status: to.id };
-	const sameColumn = to.id === task.statusId;
+	const sameColumn = to.id === fromKey;
 	const sameCell = sameColumn && !laneChanges;
 	const manual = isManualOrder(config.sort);
 	const hidden =
-		(!sameColumn && hidesStatus(config.filter, to)) ||
+		(!sameColumn &&
+			hidesStatus(config.filter, { id: statusId, category: to.category })) ||
 		(laneChanges && hidesLane(config.filter, moved, move.me));
+	const leaves = (cur: Pages) => withTotal(without(cur, task.id), -1);
 
 	for (const { key, data, cell } of columnLists(qc, scope, config)) {
+		const place = placeOf(data, task.id);
 		if (sameCell) {
-			if (!isCell(cell, target) || !manual) continue;
+			if (!isCell(cell, target) || !manual || !place) continue;
 			const next = inserted(without(data, task.id), moved, move);
-			if (next) set(key, data, next);
+			if (next) set(key, data, next, (cur: Pages) => putBack(cur, task, place));
 		} else if (isCell(cell, from)) {
-			set(key, data, withTotal(without(data, task.id), -1));
+			set(key, data, withTotal(without(data, task.id), -1), (cur: Pages) =>
+				withTotal(
+					place && !placeOf(cur, task.id) ? putBack(cur, task, place) : cur,
+					1,
+				),
+			);
 		} else if (isCell(cell, target) && !hidden) {
 			const placed = manual ? inserted(data, moved, move) : null;
-			set(key, data, withTotal(placed ?? data, 1));
+			set(key, data, withTotal(placed ?? data, 1), leaves);
 		}
 	}
 
@@ -349,7 +497,7 @@ export function applyMove(
 				);
 		if (known && !lists.some((l) => isCell(l.cell, target))) {
 			set(
-				searchKeys.list(scope, config, withinOf(target, lanes)),
+				searchKeys.list(scope, config, withinOf(target, lanes, columns)),
 				undefined as Pages | undefined,
 				{
 					pages: [
@@ -362,17 +510,25 @@ export function applyMove(
 					],
 					pageParams: [null],
 				},
+				// The cell it made goes away again if nothing else came into it meanwhile.
+				(cur: Pages | undefined) => {
+					if (!cur) return undefined;
+					const rest = without(cur, task.id);
+					return itemsOf(rest).length === 0 ? undefined : withTotal(rest, -1);
+				},
 			);
 		}
 	}
 
+	const recount = (key: QueryKey, data: TaskCountsDTO, next: TaskCountsDTO) =>
+		set(key, data, next, countsUndo(data, next));
 	if (!sameColumn) {
 		for (const { key, data } of statusCounts(qc, scope, config)) {
-			set(key, data, {
+			recount(key, data, {
 				...data,
 				total: hidden ? Math.max(0, data.total - 1) : data.total,
 				groups: data.groups.map((g) =>
-					g.key === task.statusId
+					g.key === fromKey
 						? { ...g, count: Math.max(0, g.count - 1) }
 						: g.key === to.id && !hidden
 							? { ...g, count: g.count + 1 }
@@ -383,13 +539,11 @@ export function applyMove(
 	} else if (hidden) {
 		// Same column, but the new lane is filtered out: the column holds one task less.
 		for (const { key, data } of statusCounts(qc, scope, config)) {
-			set(key, data, {
+			recount(key, data, {
 				...data,
 				total: Math.max(0, data.total - 1),
 				groups: data.groups.map((g) =>
-					g.key === task.statusId
-						? { ...g, count: Math.max(0, g.count - 1) }
-						: g,
+					g.key === fromKey ? { ...g, count: Math.max(0, g.count - 1) } : g,
 				),
 			});
 		}
@@ -398,7 +552,7 @@ export function applyMove(
 	if (lanes && !sameCell) {
 		for (const { key, data } of laneCounts(qc, scope, config)) {
 			let groups = data.groups.map((g) =>
-				g.key === fromLane ? shifted(g, task.statusId, -1) : g,
+				g.key === fromLane ? shifted(g, fromKey, -1) : g,
 			);
 			if (!hidden)
 				groups = groups.some((g) => g.key === toLane)
@@ -411,7 +565,7 @@ export function applyMove(
 								sub: [{ key: to.id, count: 1 }],
 							},
 						];
-			set(key, data, {
+			recount(key, data, {
 				...data,
 				total: hidden ? Math.max(0, data.total - 1) : data.total,
 				groups,
@@ -421,12 +575,17 @@ export function applyMove(
 	return { entries, hidden };
 }
 
-/** Puts every cache `applyMove` touched back exactly as it was. */
+/**
+ * Undoes one move on every cache it touched, over whatever those caches hold now: another move on
+ * its way keeps its own picture. A cache the move created (an empty column) goes away.
+ */
 export function rollbackMove(qc: QueryClient, snapshot: Snapshot): void {
-	for (const [key, data] of snapshot.entries) {
-		// A cache the move created (an empty column) goes away; `setQueryData(undefined)` would keep it.
-		if (data === undefined) qc.removeQueries({ queryKey: key, exact: true });
-		else qc.setQueryData(key, data);
+	for (const [key, undo] of snapshot.entries) {
+		const current = qc.getQueryData(key);
+		const back = (undo as (c: unknown) => unknown)(current);
+		// `setQueryData(undefined)` would keep the cache: it is removed instead.
+		if (back === undefined) qc.removeQueries({ queryKey: key, exact: true });
+		else qc.setQueryData(key, back);
 	}
 }
 
@@ -552,9 +711,10 @@ export interface MoveOptions {
 /** What a screen with draggable or movable tasks needs from a move. */
 export interface BoardMover {
 	/**
-	 * Moves `task` to `toStatusId`: after `afterTaskId` (null = top of the column), or to the bottom
-	 * with `{ atEnd: true }`; on a board with lanes also to `{ lane }`. The screen changes now; the
-	 * requests go after (the lane first, then the place); any failure puts it back.
+	 * Moves `task` to the column `toStatusId` (a status, or on the workspace's board a category):
+	 * after `afterTaskId` (null = top of the column), or to the bottom with `{ atEnd: true }`; on a
+	 * board with lanes also to `{ lane }`. The screen changes now; the requests go after (the lane
+	 * first, then the place); a failure puts back this move alone.
 	 */
 	move(
 		task: TaskSummaryDTO,
@@ -564,27 +724,97 @@ export interface BoardMover {
 	): void;
 	/** Tasks whose move has not been answered yet. */
 	pendingIds: ReadonlySet<string>;
-	/** Whoever can write in an open project (not a guest, not archived, one project). */
+	/** Whoever can move tasks on this screen (not a guest; on a project's board, an open project). */
 	canMove: boolean;
+	/** True when this task can move (its project is open and its column is known). */
+	movable(task: TaskSummaryDTO): boolean;
+	/** The column a task is in: its status, or on the workspace's board its category. */
+	columnOf(task: TaskSummaryDTO): string;
 	/**
-	 * While a card is in the air the changes other people make to the project wait (their events
+	 * A place can be chosen in any column (a project's statuses). On the workspace's board a place
+	 * is only chosen inside the card's own column: in another, its project picks the status and the
+	 * card keeps its place in the project's order.
+	 */
+	placeAcross: boolean;
+	/**
+	 * While a card is in the air the changes other people make to its project wait (their events
 	 * are applied once, when the returned function is called). A move holds by itself.
 	 */
-	hold(): () => void;
+	hold(task?: TaskSummaryDTO): () => void;
 }
 
 /**
- * Optimistic moves of tasks between the status columns of a view (the board, or the list grouped by
+ * The workspace's board: its columns are the categories of status (each column's id is its
+ * category), and each task keeps the statuses of its own project.
+ */
+export interface CategoryColumns {
+	/** The categories in order, as columns. */
+	columns: readonly StatusDTO[];
+	/** Every status of the projects on the board, by id. */
+	statuses: ReadonlyMap<string, StatusDTO>;
+	/** The projects whose tasks can move: read by the person and not archived. */
+	open: ReadonlySet<string>;
+}
+
+/**
+ * The place a card gets inside its own category on the workspace's board, said the server's way:
+ * next to the nearest card of its own project in the cell (`keepStatus`: the project-wide order,
+ * whatever that card's status). Null when no card of its project is there to be next to.
+ */
+export function keepStatusPlace(
+	cell: readonly TaskSummaryDTO[],
+	task: TaskSummaryDTO,
+	afterTaskId: string | null,
+	atEnd: boolean,
+): MoveTaskInput | null {
+	if (atEnd) return { keepStatus: true, atEnd: true };
+	const others = cell.filter((x) => x.id !== task.id);
+	const at =
+		afterTaskId === null
+			? 0
+			: others.findIndex((x) => x.id === afterTaskId) + 1;
+	if (afterTaskId !== null && at === 0) return null;
+	const own = (x: TaskSummaryDTO) => x.projectId === task.projectId;
+	const above = others.slice(0, at).reverse().find(own);
+	if (above) return { keepStatus: true, afterTaskId: above.id };
+	const below = others.slice(at).find(own);
+	return below ? { keepStatus: true, beforeTaskId: below.id } : null;
+}
+
+/** The loaded cards of one cell (or column) of this view, from the cache. */
+function cellTasks(
+	qc: QueryClient,
+	scope: KeyScope,
+	config: Config,
+	cell: Cell,
+): TaskSummaryDTO[] {
+	const found = columnLists(qc, scope, config).find((l) =>
+		isCell(l.cell, cell),
+	);
+	return found ? itemsOf(found.data) : [];
+}
+
+/**
+ * Optimistic moves of tasks between the columns of a view (the board, or the list grouped by
  * status). Without the manual order a move only changes the status ({ statusId } alone: the task
  * keeps its place in the manual order) and the card takes its place from the view's own order.
  *
  * On a board with lanes a move can also change the lane: to a person's lane that person becomes the
  * primary assignee (assigned first when they were not), to "Sin asignar" everyone is taken off, to
  * an epic's lane the epic changes. That change is asked for first, then the status and place.
+ *
+ * With `categories` (the workspace's board) the columns are categories: another column sends
+ * `statusCategory` (the server picks the first status of it in the task's project, and the card
+ * shows that one meanwhile), and in the manual order a place inside the same column is sent with
+ * `keepStatus` next to a card of the same project. Tasks of an archived project do not move.
+ *
+ * The searches are read again once no move is on its way: earlier, the server's picture would
+ * undo that of a move still waiting for its answer.
  */
 export function useBoardMove(
 	scope: Scope,
 	config: Pick<ViewConfig, "filter" | "sort" | "lanes">,
+	categories?: CategoryColumns,
 ): BoardMover {
 	const qc = useQueryClient();
 	const t = useT();
@@ -593,13 +823,34 @@ export function useBoardMove(
 	const { isGuest, me } = useShell();
 	const mutation = useMoveTask();
 	const patchTask = usePatchTask();
-	const laneField = laneFieldOf(config.lanes);
+	const laneField = laneFieldOf(
+		config.lanes,
+		categories ? WORKSPACE_LANES : PROJECT_LANES,
+	);
 	const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
 	const inFlight = useRef(new Set<string>());
 	const watchers = useRef(new Set<() => void>());
 	const { filter, sort } = config;
 	const project = scope.project;
-	const canMove = !!project && !isGuest && project.archivedAt === null;
+	const canMove = categories
+		? !isGuest
+		: !!project && !isGuest && project.archivedAt === null;
+	const columns = categories ? categories.columns : scope.statuses;
+	const columnOf = useCallback(
+		(task: TaskSummaryDTO) =>
+			categories
+				? (categories.statuses.get(task.statusId)?.category ?? "")
+				: task.statusId,
+		[categories],
+	);
+	const movable = useCallback(
+		(task: TaskSummaryDTO) =>
+			canMove &&
+			(!categories ||
+				(categories.open.has(task.projectId) &&
+					categories.statuses.has(task.statusId))),
+		[canMove, categories],
+	);
 
 	// Nothing is followed once the screen is gone.
 	useEffect(() => {
@@ -626,8 +877,9 @@ export function useBoardMove(
 
 	const move = useCallback<BoardMover["move"]>(
 		(task, toStatusId, afterTaskId, options) => {
-			const to = scope.statuses.find((s) => s.id === toStatusId);
-			if (!canMove || !to) return;
+			const to = columns.find((s) => s.id === toStatusId);
+			if (!movable(task) || !to) return;
+			const fromKey = columnOf(task);
 			const fromLane = laneField ? laneKeyOf(task, laneField) : undefined;
 			const toLane =
 				laneField && options?.lane !== undefined ? options.lane : fromLane;
@@ -637,10 +889,49 @@ export function useBoardMove(
 					: null;
 			const keepPlace = options?.keepPlace === true;
 			const manual = isManualOrder(sort);
-			// A place is only asked for in the manual order; the status, when it changes.
-			const placed = to.id !== task.statusId || (manual && !keepPlace);
-			if (!lane && !placed) return;
-			const names = { people: scope.people, epics: scope.epics ?? [] };
+			const sameColumn = to.id === fromKey;
+			const atEnd = manual && options?.atEnd === true;
+			const after = manual ? afterTaskId : null;
+			const view = {
+				filter,
+				sort,
+				...(laneField ? { lanes: laneField } : {}),
+				...(categories ? { columns: "statusCategory" as const } : {}),
+			};
+			// What is asked of the server for the column and the place (null: nothing).
+			let request: MoveTaskInput | null;
+			if (!categories) {
+				// Without the manual order only the status travels; the place stays as it was.
+				const place = !manual ? {} : atEnd ? { atEnd } : { afterTaskId: after };
+				// A place is only asked for in the manual order; the status, when it changes.
+				request =
+					!sameColumn || (manual && !keepPlace)
+						? { statusId: to.id, ...(keepPlace ? {} : place) }
+						: null;
+			} else if (!sameColumn) {
+				// Another category: the task's project picks the status; the task keeps its place.
+				request = { statusCategory: to.category };
+			} else {
+				// Its own category: a place in the project's order, next to a card of its project.
+				request =
+					manual && !keepPlace
+						? keepStatusPlace(
+								cellTasks(qc, scope, view, {
+									status: to.id,
+									...(laneField ? { lane: toLane ?? null } : {}),
+								}),
+								task,
+								after,
+								atEnd,
+							)
+						: null;
+			}
+			if (!lane && !request) return;
+			const names = {
+				people: scope.people,
+				epics: scope.epics ?? [],
+				projects: scope.projects,
+			};
 			// Where it went, as a person reads it: the column, and the lane on a board with lanes.
 			const where = laneField
 				? t("board.lanes.cell", {
@@ -671,14 +962,16 @@ export function useBoardMove(
 			inFlight.current.add(task.id);
 			setPendingIds(new Set(inFlight.current));
 			// What other people do to this project waits for the answer: the card must not jump back.
-			const release = project ? holdProject(project.id) : () => {};
-			const view = { filter, sort, ...(laneField ? { lanes: laneField } : {}) };
-			const atEnd = manual && options?.atEnd === true;
-			const after = manual ? afterTaskId : null;
-			// Without the manual order only the status travels; the place stays as it was.
-			const place = !manual ? {} : atEnd ? { atEnd } : { afterTaskId: after };
+			const release = holdProject(project?.id ?? task.projectId);
 			const kind = options?.focus ?? "trigger";
 			const finished = to.category === "done" || to.category === "canceled";
+			// The status the card shows meanwhile: on the workspace's board, the one its project will pick.
+			const statusId =
+				categories && !sameColumn
+					? (statusIn(categories.statuses, task, to.category) ?? task.statusId)
+					: categories
+						? task.statusId
+						: to.id;
 			void (async () => {
 				let snapshot: Snapshot | undefined;
 				let laneAsked = false;
@@ -689,9 +982,11 @@ export function useBoardMove(
 					snapshot = applyMove(qc, scope, view, {
 						task,
 						to,
+						from: fromKey,
+						statusId,
 						...(atEnd
 							? { atEnd }
-							: keepPlace
+							: keepPlace || (categories && !sameColumn)
 								? { byRank: true }
 								: { afterTaskId: after }),
 						completedAt: finished ? (task.completedAt ?? Date.now()) : null,
@@ -709,11 +1004,10 @@ export function useBoardMove(
 						laneAsked = false;
 						laneDone = true;
 					}
-					if (placed) {
+					if (request) {
 						const answer = await mutation.mutateAsync({
 							id: task.id,
-							statusId: to.id,
-							...(keepPlace ? {} : place),
+							...request,
 						});
 						// A move into a full column is allowed; the server says so and the person is told.
 						warn(answer?.warnings);
@@ -726,15 +1020,17 @@ export function useBoardMove(
 					else if (!options?.silent)
 						announce(t("board.moved", { ref: task.ref, status: where }));
 				} catch (error) {
-					// Any failure (a refusal, a task that is gone, no network) shows the old picture.
+					// Any failure (a refusal, a task that is gone, no network) puts this move back.
 					if (snapshot) rollbackMove(qc, snapshot);
 					follow(task.id, kind === "none" ? "card" : kind);
-					const from = scope.statuses.find((s) => s.id === task.statusId);
+					const from = columns.find((s) => s.id === fromKey);
 					if (lane && laneDone && from) {
 						// The lane changed and the status did not: only the status goes back.
 						applyMove(qc, scope, view, {
 							task,
 							to: from,
+							from: fromKey,
+							statusId: task.statusId,
 							toLane: lane.key,
 							byRank: true,
 							me: me.user.id,
@@ -772,13 +1068,18 @@ export function useBoardMove(
 				} finally {
 					inFlight.current.delete(task.id);
 					setPendingIds(new Set(inFlight.current));
-					void invalidateTaskSearch(qc, project?.id);
+					// Read again once the last move is answered (see above).
+					if (inFlight.current.size === 0)
+						void invalidateTaskSearch(qc, project?.id);
 					release();
 				}
 			})();
 		},
 		[
-			canMove,
+			columns,
+			columnOf,
+			movable,
+			categories,
 			filter,
 			sort,
 			laneField,
@@ -796,8 +1097,41 @@ export function useBoardMove(
 	);
 	const projectId = project?.id;
 	const hold = useCallback(
-		() => (projectId ? holdProject(projectId) : () => {}),
+		(task?: TaskSummaryDTO) => {
+			const id = projectId ?? task?.projectId;
+			return id ? holdProject(id) : () => {};
+		},
 		[projectId],
 	);
-	return { move, pendingIds, canMove, hold };
+	return {
+		move,
+		pendingIds,
+		canMove,
+		movable,
+		columnOf,
+		placeAcross: !categories,
+		hold,
+	};
+}
+
+/**
+ * The status a task gets in `category`, as the server picks it: its own when it is already of that
+ * category, else the first of that category (by position) in its project. Undefined when unknown.
+ */
+export function statusIn(
+	statuses: ReadonlyMap<string, StatusDTO>,
+	task: Pick<TaskSummaryDTO, "statusId" | "projectId">,
+	category: StatusDTO["category"],
+): string | undefined {
+	const own = statuses.get(task.statusId);
+	if (own?.category === category) return own.id;
+	let first: StatusDTO | undefined;
+	for (const status of statuses.values())
+		if (
+			status.projectId === task.projectId &&
+			status.category === category &&
+			(!first || status.position < first.position)
+		)
+			first = status;
+	return first?.id;
 }

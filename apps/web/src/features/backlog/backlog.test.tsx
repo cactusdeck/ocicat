@@ -662,6 +662,47 @@ describe("moving into a cycle", () => {
 	});
 });
 
+describe("two moves at once", () => {
+	it("a failure puts back only its own task: the other task's move, still on its way, stays on screen", async () => {
+		const { db, user } = await renderApp(URL, { db: seed() });
+		const row = await rowOf("Libre uno");
+		await screen.findByText("Del ciclo viejo");
+		await screen.findByRole("complementary", { name: "Ciclos de destino" });
+		// PUL-1's reorder will be refused, after a while; PUL-2 goes to a cycle meanwhile.
+		db.failures["POST /tasks/t1/move"] = {
+			status: 409,
+			code: "conflict",
+			message: "Prueba de nuevo",
+		};
+		db.latency = 1500;
+		row.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowDown}");
+		await settle();
+		await user.keyboard(" ");
+		await waitFor(() => expect(titles()[0]).toBe("Libre dos"));
+		await user.click(
+			await screen.findByRole("button", { name: "Mover PUL-2 a un ciclo" }),
+		);
+		await user.click(await screen.findByRole("menuitem", { name: "Ciclo 3" }));
+		await waitFor(() => expect(titles()).not.toContain("Libre dos"));
+		expect(
+			await screen.findByText(
+				"No se pudo mover PUL-1; la devolvimos a su sitio",
+			),
+		).toBeInTheDocument();
+		// PUL-1 is back in its place; PUL-2's move is still on its way and stays as it was drawn.
+		expect(titles()[0]).toBe("Libre uno");
+		expect(titles()).not.toContain("Libre dos");
+		await waitFor(() =>
+			expect(db.tasks.find((x) => x.id === "t2")?.cycleId).toBe("cy3"),
+		);
+		await settle();
+		expect(titles()).not.toContain("Libre dos");
+		expect(titles()[0]).toBe("Libre uno");
+	});
+});
+
 describe("a cycle that closed while the person was choosing it", () => {
 	it("answers in English too: the row comes back and the notice says the cycle is gone", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });

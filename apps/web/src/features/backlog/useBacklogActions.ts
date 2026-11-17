@@ -22,7 +22,7 @@ import { announce } from "../common/announce";
 import { cycleLabel } from "../cycles/cycleModel";
 import { useShell } from "../shell/ShellContext";
 import type { Scope } from "../views/TaskScope";
-import { flat, withOrder, withoutTask } from "./backlogCache";
+import { flat, withOrder, withoutTask, withTaskAfter } from "./backlogCache";
 import { backlogConfig, placeBetween, reordered } from "./backlogModel";
 
 type Pages = InfiniteData<SearchTasksDTO, string | null>;
@@ -78,7 +78,11 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 		if (!ended) watchers.current.add(stop);
 	}, []);
 
-	/** Runs `change` on the list's cache, `send` after, and puts the cache back when `send` fails. */
+	/**
+	 * Runs `change` on the list's cache, `send` after. When `send` fails only this task goes back to
+	 * where it was (after its old neighbour), so another move still on its way keeps its picture; the
+	 * list is read again once no move is on its way any more.
+	 */
 	const run = useCallback(
 		async (
 			task: Pick<TaskSummaryDTO, "id" | "ref">,
@@ -99,24 +103,43 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 			setPendingIds(new Set(inFlight.current));
 			const release = holdProject(project.id);
 			const key: QueryKey = searchKeys.list(scope, backlogConfig(project));
-			let before: Pages | undefined;
+			let undo: ((data: Pages) => Pages) | undefined;
 			try {
 				// A refetch under way would bring back the old picture over this one.
 				await qc.cancelQueries({ queryKey: searchKeys.scope(scope) });
-				before = qc.getQueryData<Pages>(key);
-				if (before) qc.setQueryData<Pages>(key, change(before));
+				const before = qc.getQueryData<Pages>(key);
+				if (before) {
+					const list = flat(before);
+					const index = list.findIndex((x) => x.id === task.id);
+					const original = list[index];
+					if (original) {
+						const prevId = index > 0 ? (list[index - 1]?.id ?? null) : null;
+						undo = (data) => withTaskAfter(data, original, prevId, index);
+					}
+					qc.setQueryData<Pages>(key, change(before));
+				}
 				follow(task.id, focus.kind, focus.leaves);
 				await send();
 			} catch (error) {
-				if (before) qc.setQueryData<Pages>(key, before);
+				// Only this task goes back: whatever other moves drew meanwhile stays.
+				if (undo) {
+					const now = qc.getQueryData<Pages>(key);
+					if (now) qc.setQueryData<Pages>(key, undo(now));
+				}
 				follow(task.id, focus.kind === "none" ? "card" : focus.kind, false);
 				onError(error);
 			} finally {
 				inFlight.current.delete(task.id);
 				setPendingIds(new Set(inFlight.current));
-				void invalidateTaskSearch(qc, project.id);
-				void invalidateTaskDetails(qc);
-				void qc.invalidateQueries({ queryKey: cycleKeys.project(project.id) });
+				// Read again once the last move is answered: earlier, the server's list would undo the
+				// picture of a move still on its way.
+				if (inFlight.current.size === 0) {
+					void invalidateTaskSearch(qc, project.id);
+					void invalidateTaskDetails(qc);
+					void qc.invalidateQueries({
+						queryKey: cycleKeys.project(project.id),
+					});
+				}
 				release();
 			}
 		},

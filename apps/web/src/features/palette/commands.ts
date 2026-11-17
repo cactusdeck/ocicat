@@ -1,7 +1,11 @@
 import type { ProjectDTO, ThemePref, ViewDTO } from "@cactusdeck/pulso-shared";
 import type { Locale, MessageKey } from "../../i18n";
 import { formatKeys } from "../../ui/shortcutKeys";
-import { PROJECT_DEFAULTS, WORKSPACE_DEFAULTS } from "../views/defaults";
+import {
+	PROJECT_DEFAULTS,
+	WORKSPACE_BOARD_DEFAULTS,
+	WORKSPACE_DEFAULTS,
+} from "../views/defaults";
 import { writeView } from "../views/viewState";
 import { keysOf, type ShortcutId } from "./shortcuts";
 
@@ -54,6 +58,8 @@ export interface CommandContext {
 		signOut(): void;
 	};
 	navigate(path: string): void;
+	/** The layout last used on "Mis tareas" or "Todas las tareas" (the list when left out). */
+	rememberedLayout?(kind: "mine" | "all"): "list" | "board";
 	/** Whether a page registered an answer for the shortcut (the filter bar's `/` and `f`). */
 	has(id: ShortcutId): boolean;
 	run(id: ShortcutId): void;
@@ -78,12 +84,13 @@ export function viewHref(
 		);
 		return `/w/${slug}/p/${project.key}/${layout}?${query.toString()}`;
 	}
+	const board = view.config.layout === "board";
 	const query = writeView(
 		view.config,
-		WORKSPACE_DEFAULTS.all,
+		board ? WORKSPACE_BOARD_DEFAULTS.all : WORKSPACE_DEFAULTS.all,
 		new URLSearchParams({ view: view.id }),
 	);
-	return `/w/${slug}/tasks?${query.toString()}`;
+	return `/w/${slug}/tasks${board ? "/board" : ""}?${query.toString()}`;
 }
 
 /**
@@ -148,14 +155,20 @@ export function buildCommands(ctx: CommandContext): Command[] {
 		label: t("palette.cmd.my"),
 		hint: keys("go-my"),
 		group: "navigation",
-		run: go(`${base}/my`),
+		run: () =>
+			ctx.navigate(
+				`${base}/my${ctx.rememberedLayout?.("mine") === "board" ? "/board" : ""}`,
+			),
 	});
 	add({
 		id: "go-all",
 		label: t("palette.cmd.all"),
 		hint: keys("go-all"),
 		group: "navigation",
-		run: go(`${base}/tasks`),
+		run: () =>
+			ctx.navigate(
+				`${base}/tasks${ctx.rememberedLayout?.("all") === "board" ? "/board" : ""}`,
+			),
 	});
 	if (project) {
 		add({

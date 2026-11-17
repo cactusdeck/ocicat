@@ -2,7 +2,9 @@ import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import type { HTMLAttributes, Ref } from "react";
 import { Link } from "react-router";
 import { useT } from "../../i18n";
+import { colorVars } from "../../ui";
 import { PriorityIcon } from "../../ui/PriorityIcon";
+import { ProjectBadge } from "../projects/ProjectBadge";
 import { peekClick, usePeekOpener } from "../tasks/PeekProvider";
 import {
 	AgentEditedMark,
@@ -14,6 +16,7 @@ import {
 	TypeMark,
 } from "../tasks/TaskBits";
 import type { TaskLookups } from "../tasks/TaskRow";
+import taskStyles from "../tasks/Tasks.module.css";
 import styles from "./Board.module.css";
 import { type MoveControl, MoveMenu } from "./MoveMenu";
 
@@ -34,6 +37,9 @@ export interface TaskCardProps extends HTMLAttributes<HTMLLIElement> {
 export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 	const t = useT();
 	const peek = usePeekOpener();
+	// On a board that mixes projects each card says which, and its status there.
+	const project = lookups.projects?.get(task.projectId);
+	const status = lookups.statuses?.get(task.statusId);
 	return (
 		<li
 			data-task-id={task.id}
@@ -64,6 +70,20 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 			>
 				{task.title}
 			</Link>
+			{project || status ? (
+				<div className={styles.cardContext}>
+					{project ? <ProjectBadge project={project} /> : null}
+					{status ? (
+						<span className={styles.cardStatus} style={colorVars(status.color)}>
+							<span className={styles.dot} aria-hidden="true" />
+							<span className={taskStyles.srOnly}>
+								{t("board.card.status")}:{" "}
+							</span>
+							{status.name}
+						</span>
+					) : null}
+				</div>
+			) : null}
 			<EpicName task={task} />
 			<TaskLabels task={task} lookups={lookups} />
 			<div className={styles.cardMeta}>

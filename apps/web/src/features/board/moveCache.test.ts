@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { searchKeys } from "../../api/search";
 import {
 	makeProject,
+	makeStatus,
 	makeStatuses,
 	makeTask,
 	makeWorkspace,
@@ -18,7 +19,9 @@ import {
 	applyMove,
 	hidesStatus,
 	isManualOrder,
+	keepStatusPlace,
 	rollbackMove,
+	statusIn,
 } from "./moveCache";
 
 const project = { ...makeProject(), statuses: makeStatuses("p1") } as never;
@@ -363,6 +366,42 @@ describe("rollbackMove", () => {
 	});
 });
 
+describe("rollbackMove with two moves on their way", () => {
+	it("puts back only its own move: the other card keeps the place it was drawn in", () => {
+		const qc = board();
+		const first = applyMove(qc, scope, config, {
+			task: a,
+			to: doing,
+			afterTaskId: x.id,
+		});
+		applyMove(qc, scope, config, { task: c, to: doing, afterTaskId: null });
+		expect(titles(qc, todo.id)).toEqual([["T2"]]);
+		expect(titles(qc, doing.id)).toEqual([["T3", "T4", "T1", "T5"]]);
+		rollbackMove(qc, first);
+		// T1 is back after nobody (it was first); T3 is still where its own move put it.
+		expect(titles(qc, todo.id)).toEqual([["T1", "T2"]]);
+		expect(titles(qc, doing.id)).toEqual([["T3", "T4", "T5"]]);
+		expect(totals(qc, todo.id)).toEqual([2]);
+		expect(totals(qc, doing.id)).toEqual([3]);
+		expect(countOf(qc, todo.id)).toBe(2);
+		expect(countOf(qc, doing.id)).toBe(3);
+	});
+
+	it("a reorder inside a column goes back after its old neighbour, wherever that is now", () => {
+		const qc = board();
+		const first = applyMove(qc, scope, config, {
+			task: c,
+			to: todo,
+			afterTaskId: null,
+		});
+		expect(titles(qc, todo.id)).toEqual([["T3", "T1", "T2"]]);
+		applyMove(qc, scope, config, { task: a, to: doing, afterTaskId: null });
+		rollbackMove(qc, first);
+		expect(titles(qc, todo.id)).toEqual([["T2", "T3"]]);
+		expect(titles(qc, doing.id)).toEqual([["T1", "T4", "T5"]]);
+	});
+});
+
 describe("hidesStatus", () => {
 	const filter = (
 		field: "status" | "statusCategory",
@@ -567,5 +606,67 @@ describe("applyMove on a board with lanes (lane × column cells)", () => {
 			afterTaskId: null,
 		});
 		expect(qc.getQueryData(plain)).toStrictEqual(data);
+	});
+});
+
+describe("the workspace's board", () => {
+	const other = (n: number) =>
+		makeTask({ number: n, id: `o${n}`, projectId: "p2" });
+	const p1 = (n: number) => makeTask({ number: n });
+	it("keepStatusPlace: next to the nearest card of the same project, above first, else below", () => {
+		const [a1, o2, a3, o4] = [p1(1), other(2), p1(3), other(4)];
+		const cell = [a1, o2, a3, o4];
+		// a3 dropped after o4 (the end): the nearest card of PUL above is a1.
+		expect(keepStatusPlace(cell, a3, o4.id, false)).toEqual({
+			keepStatus: true,
+			afterTaskId: a1.id,
+		});
+		// a1 dropped at the top of the cell... it is already first of PUL: before a3 is its place.
+		expect(keepStatusPlace(cell, a1, null, false)).toEqual({
+			keepStatus: true,
+			beforeTaskId: a3.id,
+		});
+		// o4 dropped at the top: no card of OPS above, o2 below.
+		expect(keepStatusPlace(cell, o4, null, false)).toEqual({
+			keepStatus: true,
+			beforeTaskId: o2.id,
+		});
+		// Alone of its project in the cell: nothing to be next to.
+		expect(keepStatusPlace([a1, o2], o2, a1.id, false)).toBeNull();
+		expect(keepStatusPlace(cell, a1, null, true)).toEqual({
+			keepStatus: true,
+			atEnd: true,
+		});
+	});
+
+	it("statusIn: its own status when already in the category, else the first of that category in its project", () => {
+		const custom = [
+			...makeStatuses("p1"),
+			makeStatus({
+				id: "p2-a",
+				projectId: "p2",
+				category: "started",
+				position: "a2",
+			}),
+			makeStatus({
+				id: "p2-b",
+				projectId: "p2",
+				category: "started",
+				position: "a1",
+			}),
+		];
+		const map = new Map(custom.map((x) => [x.id, x]));
+		expect(
+			statusIn(map, { statusId: "p1-s1", projectId: "p1" }, "started"),
+		).toBe("p1-s2");
+		expect(
+			statusIn(map, { statusId: "p1-s3", projectId: "p1" }, "started"),
+		).toBe("p1-s3");
+		expect(
+			statusIn(map, { statusId: "p2-x", projectId: "p2" }, "started"),
+		).toBe("p2-b");
+		expect(
+			statusIn(map, { statusId: "p2-x", projectId: "p2" }, "done"),
+		).toBeUndefined();
 	});
 });

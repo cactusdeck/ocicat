@@ -671,6 +671,7 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				if (blocked) return blocked;
 				const bad = h.failure("POST", `/workspaces/${params.ws}/tasks/search`);
 				if (bad) return bad;
+				if (db.searchLatency) await delay(db.searchLatency);
 				const cursor =
 					input.cursor === undefined
 						? undefined

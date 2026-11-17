@@ -56,18 +56,25 @@ export function useProjects(
 	});
 }
 
-export function useProject(ws: string | undefined, ref: string | undefined) {
-	return useQuery({
-		queryKey: projectKeys.detail(ws ?? "", ref ?? ""),
-		enabled: Boolean(ws) && Boolean(ref),
-		queryFn: async ({ signal }) =>
+/** The request behind one project's details (its statuses among them), by id or key. */
+export function projectDetailQuery(ws: string, ref: string) {
+	return {
+		queryKey: projectKeys.detail(ws, ref),
+		queryFn: async ({ signal }: { signal: AbortSignal }) =>
 			checked(
 				await get<ProjectDetailDTO>(
-					`${wsPath(ws ?? "")}/projects/${encodeURIComponent(ref ?? "")}`,
+					`${wsPath(ws)}/projects/${encodeURIComponent(ref)}`,
 					signal,
 				),
 				(s) => s.ProjectDetailDTO,
 			),
+	};
+}
+
+export function useProject(ws: string | undefined, ref: string | undefined) {
+	return useQuery({
+		...projectDetailQuery(ws ?? "", ref ?? ""),
+		enabled: Boolean(ws) && Boolean(ref),
 	});
 }
 

@@ -226,23 +226,19 @@ export const epicKeys = {
 	project: (projectId: string) => ["projects", projectId, "epics"] as const,
 };
 
-/**
- * The epics of one project (`type is epic`, up to 200): the names rows and cards show, what the epic
- * field offers and the values of the "Épica" filter. Asks only when `enabled`.
- */
-export function useProjectEpics(
-	workspaceId: string | undefined,
-	projectId: string,
-	enabled = true,
-) {
-	return useQuery({
+/** The request behind the epics of one project (shared by a project's pages and the workspace's). */
+export function projectEpicsQuery(workspaceId: string, projectId: string) {
+	return {
 		queryKey: epicKeys.project(projectId),
-		enabled: enabled && workspaceId !== undefined,
-		queryFn: async ({ signal }): Promise<EpicInfo[]> => {
+		queryFn: async ({
+			signal,
+		}: {
+			signal: AbortSignal;
+		}): Promise<EpicInfo[]> => {
 			const result = await checked(
 				await api<SearchTasksDTO>(
 					"POST",
-					`/workspaces/${encodeURIComponent(workspaceId ?? "")}/tasks/search`,
+					`/workspaces/${encodeURIComponent(workspaceId)}/tasks/search`,
 					{
 						projectId,
 						filter: {
@@ -263,5 +259,20 @@ export function useProjectEpics(
 				statusId,
 			}));
 		},
+	};
+}
+
+/**
+ * The epics of one project (`type is epic`, up to 200): the names rows and cards show, what the epic
+ * field offers and the values of the "Épica" filter. Asks only when `enabled`.
+ */
+export function useProjectEpics(
+	workspaceId: string | undefined,
+	projectId: string,
+	enabled = true,
+) {
+	return useQuery({
+		...projectEpicsQuery(workspaceId ?? "", projectId),
+		enabled: enabled && workspaceId !== undefined,
 	});
 }

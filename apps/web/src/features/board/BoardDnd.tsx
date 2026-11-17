@@ -88,6 +88,11 @@ export interface DndLanes {
 	label(key: string | null): string;
 	/** Why `task` cannot go to the lane `key` (said out loud), or null when it can. */
 	refusal(task: TaskSummaryDTO, key: string | null): string | null;
+	/**
+	 * Lanes closed to `task` altogether (another project's): while it is in the air their cells take
+	 * no drop, the keyboard passes them by and they say why. Null when the lane is open to it.
+	 */
+	closed?(task: TaskSummaryDTO, key: string | null): string | null;
 }
 
 interface BoardDndState {
@@ -97,6 +102,8 @@ interface BoardDndState {
 	/** Where the dragged card would land, or null when nothing would change. */
 	drop: DropTarget | null;
 	register(info: ColumnInfo): () => void;
+	/** While a card is in the air: why the lane `key` takes nothing from it (null: it is open). */
+	closed(key: string | null | undefined): string | null;
 }
 
 const Dnd = createContext<BoardDndState>({
@@ -104,6 +111,7 @@ const Dnd = createContext<BoardDndState>({
 	manual: true,
 	drop: null,
 	register: () => () => {},
+	closed: () => null,
 });
 
 /** The cards do not make room for the dragged one: a gap shows where it will land instead. */
@@ -343,7 +351,7 @@ export function BoardDnd({
 	useEffect(() => () => releaseHold.current?.(), []);
 	const onDragStart = (event: DragStartEvent) => {
 		stopHolding();
-		releaseHold.current = mover.hold();
+		releaseHold.current = mover.hold(find(String(event.active.id))?.task);
 		setActiveId(String(event.active.id));
 		setDrop(null);
 	};
@@ -491,11 +499,18 @@ export function BoardDnd({
 		};
 	}, [find, resolve, manual, statuses, lanes, t]);
 
-	const state = useMemo<BoardDndState>(
-		() => ({ enabled: mover.canMove, manual, drop, register }),
-		[mover.canMove, manual, drop, register],
-	);
 	const active = activeId ? find(activeId)?.task : undefined;
+	const closed = useCallback(
+		(key: string | null | undefined) =>
+			active && lanes?.closed && key !== undefined
+				? lanes.closed(active, key)
+				: null,
+		[active, lanes],
+	);
+	const state = useMemo<BoardDndState>(
+		() => ({ enabled: mover.canMove, manual, drop, register, closed }),
+		[mover.canMove, manual, drop, register, closed],
+	);
 	return (
 		<DndContext
 			sensors={sensors}
@@ -551,13 +566,15 @@ export function useColumnDnd({
 	droppable?: boolean;
 }) {
 	const dnd = useContext(Dnd);
+	// Another project's lane, while one of the cards is in the air: no drop, and it says why.
+	const closed = dnd.closed(laneKey);
 	const { setNodeRef } = useDroppable({
 		id: columnDropId(status.id, laneKey),
 		data:
 			laneKey === undefined
 				? { type: "column", statusId: status.id }
 				: { type: "column", statusId: status.id, laneKey },
-		disabled: !dnd.enabled || !droppable,
+		disabled: !dnd.enabled || !droppable || closed !== null,
 	});
 	const { register } = dnd;
 	useEffect(
@@ -578,7 +595,12 @@ export function useColumnDnd({
 	}, [targeted, open, setOpen]);
 	return {
 		ref: setNodeRef,
-		props: { "data-drop-target": targeted || undefined },
+		props: {
+			"data-drop-target": targeted || undefined,
+			"aria-disabled": closed !== null || undefined,
+			"data-closed": closed !== null || undefined,
+		},
+		closed,
 	};
 }
 
@@ -619,24 +641,35 @@ export function DropGap({
 	return <li className={styles.dropGap} aria-hidden="true" />;
 }
 
-/** A card that can be dragged when the person can move tasks, a plain one otherwise. */
+/**
+ * A card that can be dragged when the person can move it, a plain one otherwise. `columnKey` is the
+ * column it is drawn in (its status, or on the workspace's board its category).
+ */
 export function DraggableCard({
 	task,
 	lookups,
 	move,
 	laneKey,
+	columnKey,
 }: {
 	task: TaskSummaryDTO;
 	lookups: TaskLookups;
 	move: MoveControl | undefined;
 	/** The lane of the cell the card is in; left out on a board without lanes. */
 	laneKey?: string | null;
+	columnKey: string;
 }) {
 	const { enabled } = useContext(Dnd);
 	if (!enabled || !move)
 		return <TaskCard task={task} lookups={lookups} move={move} />;
 	return (
-		<SortableCard task={task} lookups={lookups} move={move} laneKey={laneKey} />
+		<SortableCard
+			task={task}
+			lookups={lookups}
+			move={move}
+			laneKey={laneKey}
+			columnKey={columnKey}
+		/>
 	);
 }
 
@@ -645,19 +678,21 @@ function SortableCard({
 	lookups,
 	move,
 	laneKey,
+	columnKey,
 }: {
 	task: TaskSummaryDTO;
 	lookups: TaskLookups;
 	move: MoveControl;
 	laneKey: string | null | undefined;
+	columnKey: string;
 }) {
 	const t = useT();
 	const { attributes, listeners, setNodeRef, isDragging } = useSortable({
 		id: task.id,
 		data:
 			laneKey === undefined
-				? { type: "card", statusId: task.statusId }
-				: { type: "card", statusId: task.statusId, laneKey },
+				? { type: "card", statusId: columnKey }
+				: { type: "card", statusId: columnKey, laneKey },
 		// A card whose move is on its way cannot be lifted again, but others can land next to it.
 		disabled: { draggable: move.pending, droppable: false },
 		attributes: { roleDescription: t("board.dnd.role") },

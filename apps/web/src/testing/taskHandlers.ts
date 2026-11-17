@@ -6,7 +6,11 @@ import type {
 	TaskRefDTO,
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
-import { TASK_TYPES, type TaskType } from "@cactusdeck/pulso-shared";
+import {
+	STATUS_CATEGORIES,
+	TASK_TYPES,
+	type TaskType,
+} from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import { cycleProblem } from "./cycleHandlers";
 import {
@@ -525,6 +529,52 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			if (db.latency > 0) await delay(db.latency);
 			const bad = h.failure("POST", `/tasks/${task.id}/move`);
 			if (bad) return bad;
+			// The server's `statusCategory` (the workspace's board): checked like the shared schema,
+			// then `resolveCategory` turns it into the first status of that category in the task's
+			// project (by position), or keeps the task's own when it is already in that category.
+			if (b.statusCategory !== undefined) {
+				if (
+					!(STATUS_CATEGORIES as readonly unknown[]).includes(b.statusCategory)
+				)
+					return err(422, "validation", "Valor no válido en «statusCategory»", {
+						field: "statusCategory",
+					});
+				if (b.statusId !== undefined)
+					return err(
+						422,
+						"validation",
+						"Give a status or a category, not both",
+						{
+							field: "statusCategory",
+						},
+					);
+				if (b.keepStatus === true)
+					return err(
+						422,
+						"validation",
+						"keepStatus cannot be combined with a category",
+						{ field: "statusCategory" },
+					);
+				const list = db.statuses
+					.filter((s) => s.projectId === project.id)
+					.sort((x, y) =>
+						x.position < y.position ? -1 : x.position > y.position ? 1 : 0,
+					);
+				const own = list.find((s) => s.id === task.statusId);
+				const target =
+					own?.category === b.statusCategory
+						? own
+						: list.find((s) => s.category === b.statusCategory);
+				if (!target)
+					return err(
+						422,
+						"validation",
+						"Este proyecto no tiene ningún estado de esa categoría",
+						{ field: "statusCategory" },
+					);
+				const { statusCategory: _category, ...rest } = b;
+				b = { ...rest, statusId: target.id };
+			}
 			// The server's `keepStatus`: a place in the project-wide order next to a task of any
 			// status; the status of the moved task never changes.
 			if (b.keepStatus === true) {

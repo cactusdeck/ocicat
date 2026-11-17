@@ -13,9 +13,17 @@ import { type BoardMover, isManualOrder } from "./moveCache";
 
 /** What a card or row needs to offer "Mover" (see `moveControl`). */
 export interface MoveControl {
+	/** The columns: statuses, or on the workspace's board the categories. */
 	statuses: readonly StatusDTO[];
+	/** The column the task is in. */
+	current: string;
 	/** With the manual order the menu also asks where in the column; otherwise only which status. */
 	manual: boolean;
+	/**
+	 * False on the workspace's board: a place ("Al principio", "Al final") is chosen only in the
+	 * task's own column; another column is just its name.
+	 */
+	placeAcross: boolean;
 	/** The task's last move has not been answered yet. */
 	pending: boolean;
 	onMove(toStatusId: string, atEnd: boolean): void;
@@ -32,10 +40,12 @@ export function moveControl(
 	/** On a board with lanes: what "Mover a carril…" opens for this task. */
 	onLane?: (context: MenuSelectContext) => void,
 ): MoveControl | undefined {
-	if (!mover.canMove) return undefined;
+	if (!mover.canMove || !mover.movable(task)) return undefined;
 	return {
 		statuses,
+		current: mover.columnOf(task),
 		manual: isManualOrder(sort),
+		placeAcross: mover.placeAcross,
 		pending: mover.pendingIds.has(task.id),
 		onMove: (toStatusId, atEnd) =>
 			mover.move(task, toStatusId, null, atEnd ? { atEnd } : undefined),
@@ -59,9 +69,10 @@ export function MoveMenu({
 	const items: MenuItem[] = [
 		{ heading: t("board.move.heading"), shortcut: keysOf("move") },
 		...move.statuses.flatMap((status): MenuItem[] => {
-			if (!move.manual) {
+			const own = status.id === move.current;
+			if (!move.manual || (!move.placeAcross && !own)) {
 				// Without the manual order there is no place to choose, and no sense in "moving" to where it is.
-				return status.id === task.statusId
+				return own
 					? []
 					: [
 							{
