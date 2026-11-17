@@ -31,6 +31,24 @@ describe("windowOf", () => {
 		expect(w.columns[1]).toMatchObject({ start: "2026-04-01", quarter: 2 });
 	});
 
+	it("week zoom: twelve weeks from the Monday of the week before today's", () => {
+		// 2026-06-15 is a Monday.
+		const w = windowOf("week", TODAY, 0);
+		expect(w.start).toBe("2026-06-08");
+		expect(w.end).toBe("2026-08-31");
+		expect(w.days).toBe(84);
+		expect(w.columns).toHaveLength(12);
+		expect(w.columns[1]).toMatchObject({
+			start: "2026-06-15",
+			end: "2026-06-22",
+			days: 7,
+		});
+		expect(windowOf("week", "2026-06-21", 0).start).toBe("2026-06-08");
+		// Four weeks per step.
+		expect(windowOf("week", TODAY, 1).start).toBe("2026-07-06");
+		expect(windowOf("week", TODAY, -1).start).toBe("2026-05-11");
+	});
+
 	it("moves by three months (month) or two quarters (quarter) per step, back and forward", () => {
 		expect(windowOf("month", TODAY, 1).start).toBe("2026-08-01");
 		expect(windowOf("month", TODAY, -1).start).toBe("2026-02-01");

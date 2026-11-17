@@ -10,6 +10,7 @@ import styles from "./Roadmap.module.css";
 import {
 	columnGrid,
 	hasBar,
+	lineBackground,
 	longDay,
 	monthLabel,
 	placeDay,
@@ -36,15 +37,6 @@ export interface TimelineProps {
 	today: string;
 	locale: Locale;
 	slug: string;
-}
-
-/** A 1px line at each column start (percent of the lane), as one background: the lanes' month lines. */
-function lineBackground(lines: readonly number[]): string {
-	const stops = lines.map((at, i) => {
-		const next = lines[i + 1] ?? 100;
-		return `var(--border) ${at}% calc(${at}% + 1px), transparent calc(${at}% + 1px) ${next}%`;
-	});
-	return `linear-gradient(to right, ${stops.join(", ")})`;
 }
 
 /** The track (row) each dated milestone takes so that nearby diamonds do not cover each other. */

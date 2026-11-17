@@ -210,6 +210,54 @@ export function useTaskCounts(
 	});
 }
 
+/** Tasks per request of the timeline: the most the server gives at once. */
+const ALL_PAGE_SIZE = 200;
+
+/**
+ * Every task of a project that matches `filter`, in the project's order, up to `max` (the timeline
+ * draws them all at once). Under the scope's search key, so every task event of the project
+ * refreshes it; `truncated` says there were more.
+ */
+export function useAllTasks(scope: KeyScope, filter: TaskFilter, max: number) {
+	return useQuery({
+		queryKey: [
+			...searchKeys.scope(scope),
+			"all",
+			{ filter, max, today: todayLocal() },
+		] as const,
+		queryFn: async ({ signal }) => {
+			const items: SearchTasksDTO["items"] = [];
+			let cursor: string | undefined;
+			let truncated = false;
+			do {
+				const page = await checked(
+					await api<SearchTasksDTO>(
+						"POST",
+						`${wsPath(scope)}/tasks/search`,
+						{
+							...(scope.project ? { projectId: scope.project.id } : {}),
+							filter,
+							sort: { field: "rank", dir: "asc" },
+							today: todayLocal(),
+							limit: ALL_PAGE_SIZE,
+							...(cursor !== undefined ? { cursor } : {}),
+						},
+						{ signal },
+					),
+					(s) => s.SearchTasksDTO,
+				);
+				items.push(...page.items);
+				cursor = page.nextCursor ?? undefined;
+				if (items.length >= max) {
+					truncated = cursor !== undefined || items.length > max;
+					break;
+				}
+			} while (cursor !== undefined);
+			return { items: items.slice(0, max), truncated };
+		},
+	});
+}
+
 /** The most epics a project's list asks for (the server's page limit): more are not named on rows. */
 export const EPICS_LIMIT = 200;
 

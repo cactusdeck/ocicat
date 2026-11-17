@@ -7,6 +7,7 @@ import type {
 import { agentKeys } from "../api/agents";
 import { fieldKeys } from "../api/customFields";
 import { cycleKeys } from "../api/cycles";
+import { dependencyKeys, staleAllDependencies } from "../api/dependencies";
 import { labelKeys } from "../api/labels";
 import { milestoneKeys } from "../api/milestones";
 import { projectKeys } from "../api/projects";
@@ -39,7 +40,8 @@ export const inboxKeys = {
  * | task (any op)                 | searches and counts of its project and of the workspace, the task by id |
  * |                               | (with its activity) and by reference, the status totals of the projects,|
  * |                               | the agent sessions list, the progress of the project's cycles and of    |
- * |                               | the workspace's milestones                                              |
+ * |                               | the workspace's milestones, the project's timeline dependencies (a      |
+ * |                               | relation announces both of its tasks)                                   |
  * | task updated / deleted /      | the inbox lists (titles, a task that is gone); deleted / restored also  |
  * | restored                      | the unread number and every task detail (an epic's tasks lose or regain |
  * |                               | it)                                                                     |
@@ -54,7 +56,7 @@ export const inboxKeys = {
  * | (also) fields / access, labels, members | the template lists (of the project / of every project): they drop dead references |
  * | project archived / unarchived | project lists and details, searches of the project                      |
  * | project access                | the above, plus who can see it (access, people), the inbox and its      |
- * |                               | number                                                                  |
+ * |                               | number, and every project's dependencies (counts across projects)       |
  * | labels                        | labels, every search and count, every task detail (a big delete is one  |
  * |                               | workspace-level event)                                                  |
  * | views                         | saved views of the workspace                                            |
@@ -62,7 +64,7 @@ export const inboxKeys = {
  * | milestones                    | the milestones (list and progress), every search and count, every task  |
  * |                               | detail (a deleted milestone clears tasks of any project)                |
  * | members                       | members, teams, invitations, `me`, people of every project, projects,   |
- * |                               | the inbox and its number                                                |
+ * |                               | the inbox and its number, every project's dependencies                  |
  * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
  * | mcp                           | the person's recent MCP sessions ("Probar conexión")                    |
  * | theme                         | `pulso.json`, `instance`, the workspace's theme; the `/theme.css` link  |
@@ -86,6 +88,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(milestoneKeys.all(ws));
 			// ...and the bars of the roadmap (an epic's dates, title and progress).
 			stale(roadmapKeys.all(ws));
+			// A relation added or removed announces both tasks; a task deleted or back hides or shows its arrows.
+			stale(dependencyKeys.project(event.projectId));
 			// A change by an agent starts or grows a session of "Sesiones de agentes".
 			stale(agentSessionKeys.list(ws));
 			if (
@@ -136,6 +140,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 				stale(templateKeys.project(event.projectId));
 				stale(projectKeys.access(event.projectId));
 				stale(projectKeys.people(event.projectId));
+				// Which other projects the person reads decides what the timeline counts.
+				void staleAllDependencies(qc);
 				// What the person can read changed: so did what the inbox shows and counts.
 				stale(inboxKeys.all(ws));
 				stale(inboxKeys.unread(ws));
@@ -169,6 +175,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(roadmapKeys.all(ws));
 			stale(inboxKeys.all(ws));
 			stale(inboxKeys.unread(ws));
+			void staleAllDependencies(qc);
 			// A person who lost access is a reference every template list must drop.
 			staleTemplates(qc);
 			void qc.invalidateQueries({

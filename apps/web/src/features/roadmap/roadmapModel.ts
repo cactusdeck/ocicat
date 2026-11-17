@@ -1,8 +1,14 @@
-import { daysBetween } from "@cactusdeck/pulso-shared";
+import { addDays, daysBetween, startOfWeek } from "@cactusdeck/pulso-shared";
 import type { Locale } from "../../i18n";
 
+/** The roadmap's scales. */
 export const ZOOMS = ["month", "quarter"] as const;
 export type Zoom = (typeof ZOOMS)[number];
+/** Every scale a time window can be drawn at: the project timeline adds weeks. */
+export type ScaleZoom = Zoom | "week";
+
+/** The week zoom: twelve weeks from the Monday of the week before today's, four weeks per step. */
+const WEEKS = { columns: 12, stepWeeks: 4, back: 1 } as const;
 
 /** How many columns each zoom draws, and how many a step of "Anterior" / "Siguiente" moves. */
 const SHAPE = {
@@ -25,7 +31,7 @@ export interface RoadmapColumn {
 }
 
 export interface RoadmapWindow {
-	zoom: Zoom;
+	zoom: ScaleZoom;
 	start: string;
 	/** First day after the window. */
 	end: string;
@@ -46,15 +52,46 @@ const monthIndex = (day: string) => {
 	return year * 12 + month - 1;
 };
 
+const columnOf = (start: string, end: string): RoadmapColumn => {
+	const [year = 0, month = 1] = start.split("-").map(Number);
+	return {
+		start,
+		end,
+		year,
+		month,
+		quarter: Math.floor((month - 1) / 3) + 1,
+		days: daysBetween(start, end),
+	};
+};
+
+function weekWindow(today: string, offset: number): RoadmapWindow {
+	const first = addDays(
+		startOfWeek(today),
+		(offset * WEEKS.stepWeeks - WEEKS.back) * 7,
+	);
+	const columns = Array.from({ length: WEEKS.columns }, (_, i) =>
+		columnOf(addDays(first, i * 7), addDays(first, (i + 1) * 7)),
+	);
+	const end = addDays(first, WEEKS.columns * 7);
+	return {
+		zoom: "week",
+		start: first,
+		end,
+		columns,
+		days: daysBetween(first, end),
+	};
+}
+
 /**
- * The days a roadmap draws: 12 months or 8 quarters, starting one column before today's and moved
- * by `offset` steps (3 months or 2 quarters each).
+ * The days a roadmap draws: 12 weeks, 12 months or 8 quarters, starting one column before today's
+ * and moved by `offset` steps (4 weeks, 3 months or 2 quarters each).
  */
 export function windowOf(
-	zoom: Zoom,
+	zoom: ScaleZoom,
 	today: string,
 	offset: number,
 ): RoadmapWindow {
+	if (zoom === "week") return weekWindow(today, offset);
 	const shape = SHAPE[zoom];
 	const current = monthIndex(today);
 	const base =
@@ -64,17 +101,10 @@ export function windowOf(
 		{ length: shape.columns },
 		(_, i) => {
 			const index = first + i * shape.monthsPer;
-			const start = firstOfMonth(index);
-			const end = firstOfMonth(index + shape.monthsPer);
-			const [year = 0, month = 1] = start.split("-").map(Number);
-			return {
-				start,
-				end,
-				year,
-				month,
-				quarter: Math.floor((month - 1) / 3) + 1,
-				days: daysBetween(start, end),
-			};
+			return columnOf(
+				firstOfMonth(index),
+				firstOfMonth(index + shape.monthsPer),
+			);
 		},
 	);
 	const start = columns[0]?.start ?? today;
@@ -154,6 +184,15 @@ export function columnGrid(win: RoadmapWindow): {
 	};
 }
 
+/** A 1px line at each column start (percent of the lane), as one background: the lanes' column lines. */
+export function lineBackground(lines: readonly number[]): string {
+	const stops = lines.map((at, i) => {
+		const next = lines[i + 1] ?? 100;
+		return `var(--border) ${at}% calc(${at}% + 1px), transparent calc(${at}% + 1px) ${next}%`;
+	});
+	return `linear-gradient(to right, ${stops.join(", ")})`;
+}
+
 /** An epic is drawn as a bar only with both dates, the start not after the end. */
 export const hasBar = (epic: {
 	startDate: string | null;
@@ -189,6 +228,15 @@ export function monthLabel(day: string, locale: Locale): string {
 	return new Intl.DateTimeFormat(locale, {
 		month: "short",
 		year: "numeric",
+		timeZone: "UTC",
+	}).format(parts(day).value);
+}
+
+/** The short label of a week column, its Monday: "8 jun". */
+export function weekLabel(day: string, locale: Locale): string {
+	return new Intl.DateTimeFormat(locale, {
+		day: "numeric",
+		month: "short",
 		timeZone: "UTC",
 	}).format(parts(day).value);
 }

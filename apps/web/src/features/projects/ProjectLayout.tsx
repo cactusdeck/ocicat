@@ -119,6 +119,13 @@ export default function ProjectLayout() {
 				<NavLink to={`${base}/backlog`} className={styles.tab}>
 					{t("project.tabs.backlog")}
 				</NavLink>
+				{/* The timeline filters through the address too: it keeps the filters, like the views. */}
+				<NavLink
+					to={{ pathname: `${base}/timeline`, search }}
+					className={styles.tab}
+				>
+					{t("project.tabs.timeline")}
+				</NavLink>
 				{project.cyclesEnabled ? (
 					<NavLink to={`${base}/cycles`} className={styles.tab}>
 						{t("project.tabs.cycles")}

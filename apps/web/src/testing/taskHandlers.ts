@@ -228,6 +228,60 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		};
 	};
 
+	/**
+	 * The server's `assertNoBlockCycle`: `task blocks other` is refused when `other` already reaches
+	 * `task` through live "blocks" edges. The path names readable tasks by reference; each run of
+	 * unreadable ones is one `null`; past 10 steps it is cut with "…".
+	 */
+	const blockCycle = (
+		task: TaskSummaryDTO,
+		other: TaskSummaryDTO,
+	): Response | null => {
+		const parent = new Map<string, string | null>([[other.id, null]]);
+		let frontier = [other.id];
+		let found: string[] | null = null;
+		while (frontier.length > 0 && !found) {
+			const next: string[] = [];
+			for (const at of frontier) {
+				for (const r of db.relations) {
+					if (r.type !== "blocks" || r.fromTaskId !== at) continue;
+					if (!db.tasks.some((x) => x.id === r.toTaskId)) continue;
+					if (parent.has(r.toTaskId)) continue;
+					parent.set(r.toTaskId, at);
+					if (r.toTaskId === task.id) {
+						const path = [task.id];
+						for (let p = parent.get(task.id); p; p = parent.get(p))
+							path.unshift(p);
+						found = path;
+						break;
+					}
+					next.push(r.toTaskId);
+				}
+				if (found) break;
+			}
+			frontier = next;
+		}
+		if (!found) return null;
+		const names: (string | null)[] = [];
+		for (const id of [task.id, ...found]) {
+			const t = db.tasks.find((x) => x.id === id);
+			const ref = t && visible(t) ? t.ref : null;
+			if (ref === null && names[names.length - 1] === null) continue;
+			names.push(ref);
+		}
+		const shown =
+			names.length > 10
+				? [...names.slice(0, 8), "…", names[names.length - 1] ?? null]
+				: names;
+		const text = shown.map((n) => n ?? "(tareas ocultas)").join(" → ");
+		return err(
+			409,
+			"conflict",
+			`Eso crearía un ciclo de bloqueos: ${text}. Quita uno de los bloqueos que sí ves o pide a alguien con acceso que revise los demás`,
+			{ field: "taskId", path: shown },
+		);
+	};
+
 	/** The task for someone who can read it (404 otherwise, never 403), then who may write. */
 	const load = (
 		task: TaskSummaryDTO | undefined,
@@ -825,6 +879,10 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 						: "La otra tarea ya tiene esa relación con esta, en sentido contrario",
 					{ field: "taskId" },
 				);
+			if (b.type === "blocks") {
+				const cycle = blockCycle(task, other);
+				if (cycle) return cycle;
+			}
 			const relation: FakeRelation = {
 				id: h.id("rel"),
 				fromTaskId: task.id,
@@ -842,6 +900,60 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				{ status: 201 },
 			);
 		}),
+
+		// The server's `listDependencies`: "blocks" between live tasks of the project, and per task a
+		// count of those whose other end is in another project the person reads.
+		http.get(
+			`${BASE}/projects/:id/dependencies`,
+			async ({ request, params }) => {
+				await h.rec("GET", request);
+				if (!h.me()) return h.unauth();
+				const project = db.projects.find((p) => p.id === params.id);
+				if (!project || !h.canRead(project))
+					return err(404, "not_found", "No encontramos ese proyecto");
+				const bad = h.failure("GET", `/projects/${project.id}/dependencies`);
+				if (bad) return bad;
+				const live = (id: string) => db.tasks.find((x) => x.id === id);
+				const dependencies: {
+					id: string;
+					fromTaskId: string;
+					toTaskId: string;
+				}[] = [];
+				const counts = new Map<
+					string,
+					{ taskId: string; direction: "blocks" | "blockedBy"; count: number }
+				>();
+				for (const r of db.relations) {
+					if (r.type !== "blocks") continue;
+					const from = live(r.fromTaskId);
+					const to = live(r.toTaskId);
+					if (!from || !to) continue;
+					const fromHere = from.projectId === project.id;
+					const toHere = to.projectId === project.id;
+					if (fromHere && toHere) {
+						dependencies.push({
+							id: r.id,
+							fromTaskId: r.fromTaskId,
+							toTaskId: r.toTaskId,
+						});
+						continue;
+					}
+					if (!fromHere && !toHere) continue;
+					if (!visible(fromHere ? to : from)) continue;
+					const taskId = fromHere ? from.id : to.id;
+					const direction = fromHere ? "blocks" : "blockedBy";
+					const key = `${taskId}:${direction}`;
+					const entry = counts.get(key);
+					if (entry) entry.count++;
+					else counts.set(key, { taskId, direction, count: 1 });
+				}
+				dependencies.sort((a, b) => (a.id < b.id ? -1 : 1));
+				return HttpResponse.json({
+					dependencies,
+					external: [...counts.values()],
+				});
+			},
+		),
 
 		http.delete(`${BASE}/relations/:id`, async ({ request, params }) => {
 			await h.rec("DELETE", request);

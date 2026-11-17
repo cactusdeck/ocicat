@@ -1649,6 +1649,51 @@ const es = {
 	"activity.milestoneChange":
 		"{actor} pasó la tarea del hito {from} al hito {to}",
 	"activity.milestoneFrom": "{actor} quitó la tarea del hito {from}",
+	"project.tabs.timeline": "Cronograma",
+	"timeline.title": "Cronograma",
+	"timeline.help":
+		"Arrastra una barra para mover sus fechas o un borde para cambiar solo una. Arrastra el punto del final hasta otra barra para decir que la bloquea.",
+	"timeline.zoom.week": "Semana",
+	"timeline.scale.week": "Semanas",
+	"timeline.loadError": "No pudimos cargar el cronograma",
+	"timeline.empty":
+		"Ninguna tarea tiene fechas todavía. Dales un día desde «Sin fechas».",
+	"timeline.truncated":
+		"Se muestran las primeras {count} tareas: filtra para ver el resto.",
+	"timeline.bar": "{ref} {title}, {range}",
+	"timeline.bar.help":
+		"Flechas: mueve un día. Mayús y flechas: cambia el fin. Alt y flechas: cambia el inicio. Intro: abre la tarea.",
+	"timeline.bar.readOnly": "Intro: abre la tarea.",
+	"timeline.changed": "{ref}: {range}",
+	"timeline.actions": "Acciones de {ref}",
+	"timeline.open": "Abrir",
+	"timeline.addDependency": "Añadir dependencia…",
+	"timeline.dependency.title": "Añadir dependencia a {ref}",
+	"timeline.dependency.direction": "Sentido",
+	"timeline.dependency.blocks": "{ref} bloquea a…",
+	"timeline.dependency.blockedBy": "{ref} está bloqueada por…",
+	"timeline.dependency.pick": "La otra tarea",
+	"timeline.dependency.added": "{from} bloquea a {to}",
+	"timeline.dependency.cycle":
+		"Eso crearía un ciclo de bloqueos: {path}. Quita uno de los bloqueos que sí ves o pide a alguien con acceso que revise los demás.",
+	"timeline.dependency.hidden": "(tareas ocultas)",
+	"timeline.dependencies": "Dependencias",
+	"timeline.dependency.kept": "{from} bloquea a {to}",
+	"timeline.dependency.broken": "{from} bloquea a {to}; incumplida",
+	"timeline.external.blocks":
+		"{ref}: bloquea {count} tareas de otros proyectos",
+	"timeline.external.blocksOne": "{ref}: bloquea 1 tarea de otro proyecto",
+	"timeline.external.blockedBy":
+		"{ref}: bloqueada por {count} tareas de otros proyectos",
+	"timeline.external.blockedByOne":
+		"{ref}: bloqueada por 1 tarea de otro proyecto",
+	"timeline.noDates": "Sin fechas ({count})",
+	"timeline.noDates.help":
+		"Arrastra una tarea al día en que empieza, o elígela con Intro, busca el día con las flechas y pulsa Intro. Termina dos días después.",
+	"timeline.pickDay": "Día de inicio de {ref}",
+	"timeline.picking":
+		"Elige con las flechas el día en que empieza {ref} y pulsa Intro; Escape cancela.",
+	"timeline.pickCanceled": "{ref} sigue sin fechas",
 } as const;
 
 export type MessageKey = keyof typeof es;

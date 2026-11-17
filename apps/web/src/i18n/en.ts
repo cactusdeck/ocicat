@@ -1643,6 +1643,49 @@ const en: Record<keyof typeof es, string> = {
 	"activity.milestoneChange":
 		"{actor} moved the task from milestone {from} to milestone {to}",
 	"activity.milestoneFrom": "{actor} took the task out of milestone {from}",
+	"project.tabs.timeline": "Timeline",
+	"timeline.title": "Timeline",
+	"timeline.help":
+		"Drag a bar to move its dates, or an edge to change just one. Drag the dot at its end onto another bar to say it blocks it.",
+	"timeline.zoom.week": "Week",
+	"timeline.scale.week": "Weeks",
+	"timeline.loadError": "We couldn't load the timeline",
+	"timeline.empty": "No task has dates yet. Give them a day from “No dates”.",
+	"timeline.truncated":
+		"Showing the first {count} tasks: filter to see the rest.",
+	"timeline.bar": "{ref} {title}, {range}",
+	"timeline.bar.help":
+		"Arrows: move a day. Shift and arrows: change the end. Alt and arrows: change the start. Enter: open the task.",
+	"timeline.bar.readOnly": "Enter: open the task.",
+	"timeline.changed": "{ref}: {range}",
+	"timeline.actions": "Actions for {ref}",
+	"timeline.open": "Open",
+	"timeline.addDependency": "Add dependency…",
+	"timeline.dependency.title": "Add a dependency to {ref}",
+	"timeline.dependency.direction": "Direction",
+	"timeline.dependency.blocks": "{ref} blocks…",
+	"timeline.dependency.blockedBy": "{ref} is blocked by…",
+	"timeline.dependency.pick": "The other task",
+	"timeline.dependency.added": "{from} blocks {to}",
+	"timeline.dependency.cycle":
+		"That would create a blocking cycle: {path}. Remove one of the blocks you can see or ask someone with access to review the rest.",
+	"timeline.dependency.hidden": "(hidden tasks)",
+	"timeline.dependencies": "Dependencies",
+	"timeline.dependency.kept": "{from} blocks {to}",
+	"timeline.dependency.broken": "{from} blocks {to}; broken",
+	"timeline.external.blocks": "{ref}: blocks {count} tasks in other projects",
+	"timeline.external.blocksOne": "{ref}: blocks 1 task in another project",
+	"timeline.external.blockedBy":
+		"{ref}: blocked by {count} tasks in other projects",
+	"timeline.external.blockedByOne":
+		"{ref}: blocked by 1 task in another project",
+	"timeline.noDates": "No dates ({count})",
+	"timeline.noDates.help":
+		"Drag a task to the day it starts, or pick it with Enter, find the day with the arrows and press Enter. It ends two days later.",
+	"timeline.pickDay": "Start day of {ref}",
+	"timeline.picking":
+		"Choose with the arrows the day {ref} starts and press Enter; Escape cancels.",
+	"timeline.pickCanceled": "{ref} still has no dates",
 };
 
 export default en;

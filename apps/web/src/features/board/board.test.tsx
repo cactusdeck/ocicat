@@ -98,7 +98,7 @@ describe("board columns and cards", () => {
 		await expectNoA11yViolations();
 	});
 
-	it("has the tabs Tablero, Lista, Backlog and Ajustes, in that order", async () => {
+	it("has the tabs Tablero, Lista, Backlog, Cronograma and Ajustes, in that order", async () => {
 		await renderApp("/w/acme/p/PUL/board");
 		const tabs = await screen.findByRole("navigation", {
 			name: "Secciones del proyecto",
@@ -108,6 +108,7 @@ describe("board columns and cards", () => {
 			"Tablero",
 			"Lista",
 			"Backlog",
+			"Cronograma",
 			"Ajustes",
 		]);
 		expect(links[0]).toHaveAttribute("aria-current", "page");
