@@ -2,6 +2,7 @@ import { acceptInvitation, createInvitation } from "@cactusdeck/pulso-core";
 import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
 import type { Role, UserDTO } from "@cactusdeck/pulso-shared";
 import type { Hono } from "hono";
+import { mailEnvOf } from "../adapters/mailer";
 import type { Config } from "../config";
 import { createApp } from "../http/app";
 import { createLimits, type Limits } from "../http/limits";
@@ -182,8 +183,11 @@ export async function makeTestApp(
 	configOverrides: Partial<Config> = {},
 	appOverrides: { providers?: Providers; setupToken?: string | null } = {},
 ): Promise<TestApp> {
-	const ctx = await createTestCtx();
 	const config = testConfig(configOverrides);
+	// Like buildCtx: PULSO_SMTP_URL shows on the admin screen as the environment's.
+	const ctx = await createTestCtx(
+		config.smtp ? { mailEnv: mailEnvOf(config.smtp) } : {},
+	);
 	const clock = { now: 1_000_000 };
 	const limits = createLimits(() => clock.now);
 	const mcp = createMcp({ ctx, timeZone: config.timeZone });

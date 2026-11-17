@@ -79,6 +79,26 @@ test("configuracion.md names every variable of config.ts", () => {
 	);
 });
 
+test("configuracion.md explains mail from the admin screen and that the environment wins", () => {
+	const doc = read("docs/install/configuracion.md");
+	const mail = doc.slice(
+		doc.indexOf("## Correo"),
+		doc.indexOf("\n## ", doc.indexOf("## Correo") + 1),
+	);
+	assert.ok(mail.length > 0, "configuracion.md has no ## Correo section");
+	assert.match(mail, /Administración/, "it does not point to the admin screen");
+	assert.match(
+		mail,
+		/Correo de prueba|correo de prueba/,
+		"it does not mention the test mail",
+	);
+	assert.match(
+		mail,
+		/Configurado por el entorno/,
+		"it does not say the environment wins",
+	);
+});
+
 test("the guides exist and the five of the brief are all there", () => {
 	for (const f of [
 		"README.md",

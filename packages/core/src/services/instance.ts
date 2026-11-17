@@ -12,6 +12,7 @@ import type { Ctx } from "../ctx";
 import { instanceSettings, memberships, users, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import { createSession } from "./auth";
+import { mailReady } from "./mail";
 import { toUserDTO, toWorkspaceDTO } from "./mappers";
 import { parseInput } from "./validate";
 
@@ -34,7 +35,7 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 			google: ctx.providers.google,
 			github: ctx.providers.github,
 		},
-		mail: ctx.mailer !== null,
+		mail: await mailReady(ctx),
 		// The HTTP layer knows about the setup token; core never does.
 		setupTokenRequired: false,
 	};

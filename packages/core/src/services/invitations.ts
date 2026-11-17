@@ -26,6 +26,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken, can } from "../policy";
 import { createSession } from "./auth";
+import { mailReady } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import {
 	parseTeamIds,
@@ -255,7 +256,8 @@ export async function createInvitation(
 
 	const url = `${ctx.publicUrl}/invite/${token}`;
 	let emailed = false;
-	if (ctx.mailer && row.email) {
+	const mailer = (await mailReady(ctx)) ? ctx.mailer : null;
+	if (mailer && row.email) {
 		const locale: Locale = inviter.locale === "en" ? "en" : "es";
 		const { subject, body } = invitationMessage(
 			locale,
@@ -275,7 +277,7 @@ export async function createInvitation(
 			});
 			try {
 				await Promise.race([
-					ctx.mailer.send({ to: row.email, subject, text, html }),
+					mailer.send({ to: row.email, subject, text, html }),
 					timeout,
 				]);
 				emailed = true;

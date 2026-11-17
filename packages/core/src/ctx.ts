@@ -1,4 +1,4 @@
-import type { LiveEventItem } from "@cactusdeck/pulso-shared";
+import type { LiveEventItem, SmtpSecurity } from "@cactusdeck/pulso-shared";
 import type { Db } from "./db/types";
 
 export type Action =
@@ -88,6 +88,20 @@ export interface Mailer {
 }
 
 /**
+ * The mail configuration the environment imposes (`PULSO_SMTP_URL` and
+ * `PULSO_MAIL_FROM`), described for the admin screen. Never the password.
+ */
+export interface MailEnv {
+	host: string;
+	port: number;
+	security: SmtpSecurity;
+	username: string | null;
+	hasPassword: boolean;
+	fromAddress: string;
+	fromName: string | null;
+}
+
+/**
  * The part of a Web `ReadableStream<Uint8Array>` that core relies on. Core has
  * neither DOM nor Node types, so it names the shape and the server hands over
  * a real `ReadableStream`.
@@ -168,8 +182,13 @@ export interface Ctx {
 	/** Lowercase hex digest. */
 	sha256(s: string): Promise<string>;
 	hasher: PasswordHasher;
-	/** `null` when the instance has no mail configured. */
+	/**
+	 * `null` when the instance can never send mail; otherwise ask
+	 * `mailReady(ctx)` whether a configuration is in force right now.
+	 */
 	mailer: Mailer | null;
+	/** Set when the environment configures mail (it wins over saved settings); absent = not. */
+	mailEnv?: MailEnv | null;
 	/** How long a notice waits in the outbox for others to join it; default `NOTICE_DELAY_MS`. */
 	mailDelayMs?: number;
 	files: FileStore;

@@ -208,6 +208,9 @@ describe("Bearer authentication of the REST API", () => {
 			["PATCH", `/workspaces/${s.ws.id}`, { name: "Nuevo" }],
 			["GET", "/admin/users"],
 			["POST", `/admin/users/${s.bea.user.id}/disable`],
+			["GET", "/admin/mail"],
+			["PUT", "/admin/mail", { clear: true }],
+			["POST", "/admin/mail/test"],
 			["POST", "/setup", { name: "x" }],
 			[
 				"POST",
@@ -329,6 +332,10 @@ describe("Bearer authentication of the REST API", () => {
 			["GET", "/admin/appearance"],
 			["PATCH", "/admin/appearance"],
 			["POST", "/admin/appearance/assets"],
+			// The installation's mail is administering too.
+			["GET", "/admin/mail"],
+			["PUT", "/admin/mail"],
+			["POST", "/admin/mail/test"],
 			["PUT", "/workspaces/x/theme"],
 			["GET", "/workspaces/x/theme/y"],
 		] as const)

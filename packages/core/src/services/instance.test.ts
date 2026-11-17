@@ -32,6 +32,18 @@ describe("getInstance", () => {
 	});
 });
 
+describe("getInstance: mail", () => {
+	it("follows the mailer's configuration in force, not its mere presence", async () => {
+		let configured = false;
+		const ctx = await createTestCtx({
+			mailer: { send: async () => {}, ready: async () => configured },
+		});
+		expect((await getInstance(ctx)).mail).toBe(false);
+		configured = true;
+		expect((await getInstance(ctx)).mail).toBe(true);
+	});
+});
+
 describe("setup", () => {
 	it("creates the instance, admin, workspace and membership", async () => {
 		const ctx = await createTestCtx();

@@ -95,6 +95,28 @@ describe("loadConfig", () => {
 		});
 	});
 
+	it("refuses a PULSO_SMTP_URL that is not smtp:// or smtps:// with a server, without repeating it", () => {
+		for (const url of [
+			"mail.x.com:587",
+			"https://u:s3cr3t@mail.x.com",
+			"smtp://",
+			"smtps://u:s3cr3t@",
+		]) {
+			let message = "";
+			try {
+				loadConfig({
+					...base,
+					PULSO_SMTP_URL: url,
+					PULSO_MAIL_FROM: "no-reply@x.com",
+				});
+			} catch (e) {
+				message = (e as Error).message;
+			}
+			expect(message, url).toMatch(/PULSO_SMTP_URL/);
+			expect(message).not.toContain("s3cr3t");
+		}
+	});
+
 	it("enables OAuth providers only when both id and secret are set", () => {
 		expect(
 			loadConfig({ ...base, PULSO_GOOGLE_CLIENT_ID: "id" }).google,

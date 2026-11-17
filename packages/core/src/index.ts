@@ -31,6 +31,7 @@ export * from "./services/invitations";
 export * from "./services/labels";
 export * from "./services/mail";
 export * from "./services/mailOutbox";
+export * from "./services/mailSettings";
 export * from "./services/mailTemplates";
 export * from "./services/maintenance";
 export * from "./services/mappers";

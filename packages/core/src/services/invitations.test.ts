@@ -143,6 +143,26 @@ describe("createInvitation", () => {
 		expect(res.invitation.id).toBeTruthy();
 	});
 
+	it("a mailer without a configuration in force sends nothing: emailed false", async () => {
+		const sent: unknown[] = [];
+		const ctx = await createTestCtx({
+			mailer: {
+				send: async (msg) => {
+					sent.push(msg);
+				},
+				ready: async () => false,
+			},
+		});
+		const { admin, ws } = await setupAdmin(ctx);
+		const res = await createInvitation(ctx, admin, ws.id, {
+			email: "x@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		expect(res.emailed).toBe(false);
+		expect(sent).toHaveLength(0);
+	});
+
 	it("a throwing mailer still creates the invitation, emailed false", async () => {
 		const ctx = await createTestCtx({
 			mailer: {

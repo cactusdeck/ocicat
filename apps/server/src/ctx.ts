@@ -4,7 +4,7 @@ import type { Ctx, Db } from "@cactusdeck/pulso-core";
 import { newId, randomToken, sha256Hex } from "./adapters/crypto";
 import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
-import { createMailer } from "./adapters/mailer";
+import { createMailer, mailEnvOf } from "./adapters/mailer";
 import { createS3FileStore, prepareTempDir } from "./adapters/s3Files";
 import { createSecrets } from "./adapters/secrets";
 import type { Config } from "./config";
@@ -44,14 +44,16 @@ export async function prepareStorage(
  * queue is keyed on the identity of `ctx.db`, so never clone or rebuild it.
  */
 export function buildCtx(config: Config, db: Db): Ctx {
-	return {
+	const ctx: Ctx = {
 		db,
 		now: Date.now,
 		newId,
 		randomToken,
 		sha256: sha256Hex,
 		hasher: scryptHasher,
-		mailer: config.smtp ? createMailer(config.smtp) : null,
+		// Set below: the mailer reads the saved settings through this ctx's db and secrets.
+		mailer: null,
+		mailEnv: config.smtp ? mailEnvOf(config.smtp) : null,
 		files: config.s3
 			? createS3FileStore(config.s3, { tempDir: uploadTempDir(config) })
 			: createDiskFileStore(join(config.dataDir, "files"), {
@@ -70,4 +72,12 @@ export function buildCtx(config: Config, db: Db): Ctx {
 			github: config.github !== null,
 		},
 	};
+	// Always a mailer: whether mail is configured is `mailReady(ctx)`, which can
+	// change while running (Administración → Correo).
+	ctx.mailer = createMailer({
+		env: config.smtp,
+		db: ctx.db,
+		secrets: ctx.secrets,
+	});
+	return ctx;
 }

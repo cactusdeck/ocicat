@@ -12,6 +12,7 @@ import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { revokeUserSessions } from "./auth";
+import { mailReady } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
@@ -98,7 +99,7 @@ export async function requestPasswordReset(
 	input: ResetRequestInput,
 ): Promise<void> {
 	const { email } = parseInput(ResetRequestInput, input);
-	if (!ctx.mailer) return;
+	if (!(await mailReady(ctx))) return;
 	const [user] = await ctx.db
 		.select()
 		.from(users)

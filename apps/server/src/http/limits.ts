@@ -22,6 +22,8 @@ export type Limits = {
 	token: RateLimiter;
 	/** Bearer requests answered 401 per IP: 60 a minute (cookie 401s never count). */
 	badBearer: RateLimiter;
+	/** Test mails per admin: 5 every 15 minutes. */
+	mailTest: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -35,6 +37,7 @@ export function createLimits(now?: () => number): Limits {
 		setup: make(10),
 		passwordChange: make(5),
 		oauth: make(30),
+		mailTest: make(5),
 		register: createRateLimiter({
 			limit: 20,
 			windowMs: 60 * 60 * 1000,

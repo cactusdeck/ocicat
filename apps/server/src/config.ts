@@ -256,6 +256,19 @@ function parseTimeZone(raw: string | undefined): string {
 	return value;
 }
 
+/** `smtp://` or `smtps://` with a host (credentials and port optional). */
+function isSmtpUrl(value: string): boolean {
+	try {
+		const url = new URL(value);
+		return (
+			(url.protocol === "smtp:" || url.protocol === "smtps:") &&
+			url.hostname !== ""
+		);
+	} catch {
+		return false;
+	}
+}
+
 /** Reads and validates the environment; throws a one-line `ConfigError`. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	const publicUrl = parsePublicUrl(env.PULSO_PUBLIC_URL);
@@ -268,6 +281,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		if (!from) {
 			throw new ConfigError(
 				"PULSO_MAIL_FROM es obligatoria cuando se define PULSO_SMTP_URL. Ejemplo: PULSO_MAIL_FROM=Pulso <no-reply@miempresa.com>",
+			);
+		}
+		if (!isSmtpUrl(smtpUrl)) {
+			// Never repeat the value: it carries the password.
+			throw new ConfigError(
+				"PULSO_SMTP_URL no es válida: tiene que empezar por smtp:// o smtps:// y llevar el servidor. Ejemplo: PULSO_SMTP_URL=smtps://usuario:clave@smtp.miempresa.com:465",
 			);
 		}
 		smtp = { url: smtpUrl, from };

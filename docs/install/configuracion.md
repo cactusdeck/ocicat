@@ -1,6 +1,6 @@
 # Configuración
 
-Pulso se configura **solo con variables de entorno**. Con la instalación de Caddy (`deploy/docker-compose.yml`) se ponen en el archivo `.env` de la carpeta `deploy/`; en una plataforma, en el panel de variables. Tras cambiar una, aplica el cambio:
+Pulso se configura **con variables de entorno** (el correo también se puede configurar desde la propia aplicación, ver [Correo](#correo)). Con la instalación de Caddy (`deploy/docker-compose.yml`) se ponen en el archivo `.env` de la carpeta `deploy/`; en una plataforma, en el panel de variables. Tras cambiar una, aplica el cambio:
 
 ```sh
 docker compose up -d
@@ -25,12 +25,22 @@ Con `docker-compose.yml` no tienes que tocar estas; se explican para que sepas q
 
 ## Correo
 
-Sirve para las invitaciones y para recuperar la contraseña. Sin correo, Pulso funciona, pero esas dos cosas no.
+Sirve para las invitaciones, para recuperar la contraseña y para los avisos por correo. Sin correo, Pulso funciona, pero esas cosas no. Hay dos maneras de configurarlo; usa **una**.
 
-| Variable          | Qué hace                                                                                                                                                                                        |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PULSO_SMTP_URL`  | Servidor de correo, como dirección: `smtps://usuario:clave@smtp.miempresa.com:465`. Si la clave tiene caracteres especiales (`@`, `/`, `:`), escríbelos codificados (por ejemplo `@` es `%40`). |
-| `PULSO_MAIL_FROM` | Remitente: `Pulso <no-reply@miempresa.com>`. **Obligatoria si pones `PULSO_SMTP_URL`.**                                                                                                         |
+### Desde la pantalla (recomendado)
+
+Entra como administrador de la instalación y abre **Administración → Correo**. Rellena el servidor, el puerto, la seguridad (**TLS** en el puerto 465, **STARTTLS** en el 587, o **ninguna**), el usuario, la contraseña y la dirección y el nombre del remitente, y guarda. El cambio vale desde el siguiente correo, sin reiniciar. Con el botón **«Enviar correo de prueba»** te llega un correo a tu propia dirección y la pantalla dice si salió o qué respondió el servidor (sin mostrar la contraseña).
+
+La contraseña se guarda cifrada con la clave de la instalación (`/data/secret.key`; guárdala junto con las copias) y nunca se vuelve a mostrar: la pantalla solo dice si hay una. Si dejas el campo vacío al guardar, se conserva la anterior. **Quitar la configuración** deja la instalación sin correo.
+
+### Con variables de entorno
+
+Si defines `PULSO_SMTP_URL`, **manda el entorno**: la pantalla muestra el servidor como «Configurado por el entorno», en solo lectura y sin la contraseña, y no deja guardar otro; el botón de prueba sigue funcionando. Para volver a la pantalla, quita estas variables y reinicia.
+
+| Variable          | Qué hace                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PULSO_SMTP_URL`  | Servidor de correo, como dirección: `smtps://usuario:clave@smtp.miempresa.com:465` (TLS) o `smtp://usuario:clave@smtp.miempresa.com:587` (STARTTLS). Tiene que empezar por `smtp://` o `smtps://`; si no, Pulso no arranca. Si la clave tiene caracteres especiales (`@`, `/`, `:`), escríbelos codificados (por ejemplo `@` es `%40`). |
+| `PULSO_MAIL_FROM` | Remitente: `Pulso <no-reply@miempresa.com>`. **Obligatoria si pones `PULSO_SMTP_URL`.**                                                                                                                                                                                                                                                 |
 
 ## Entrar con Google o GitHub
 

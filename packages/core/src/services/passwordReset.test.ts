@@ -77,6 +77,23 @@ describe("requestPasswordReset", () => {
 		expect(await ctx.db.select().from(passwordResets)).toHaveLength(0);
 	});
 
+	it("issues nothing when the mailer has no configuration in force", async () => {
+		const sent: unknown[] = [];
+		const ctx = await createTestCtx({
+			mailer: {
+				send: async (msg) => {
+					sent.push(msg);
+				},
+				ready: async () => false,
+			},
+		});
+		await seedUser(ctx, { email: "a@x.com" });
+		await requestPasswordReset(ctx, { email: "a@x.com" });
+		await new Promise((r) => setTimeout(r, 20));
+		expect(sent).toHaveLength(0);
+		expect(await ctx.db.select().from(passwordResets)).toHaveLength(0);
+	});
+
 	it("resolves without a mailer and when the mailer fails", async () => {
 		const noMail = await createTestCtx({ mailer: null });
 		await seedUser(noMail, { email: "a@x.com" });
