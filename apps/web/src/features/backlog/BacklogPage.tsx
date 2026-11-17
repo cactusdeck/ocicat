@@ -1,5 +1,18 @@
-import type { ProjectDetailDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
-import { useEffect, useMemo, useRef } from "react";
+import type {
+	CycleDTO,
+	ProjectDetailDTO,
+	TaskSummaryDTO,
+	WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
+import { useDndMonitor } from "@dnd-kit/core";
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button } from "../../ui";
@@ -7,9 +20,11 @@ import { Notice } from "../common/Notice";
 import { Skeleton } from "../common/Skeleton";
 import { EmptyState, ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
+import { useRowWindow } from "../common/useRowWindow";
 import { useCurrentProject } from "../projects/ProjectContext";
 import { useShell } from "../shell/ShellContext";
 import { PeekProvider } from "../tasks/PeekProvider";
+import type { TaskLookups } from "../tasks/TaskRow";
 import taskStyles from "../tasks/Tasks.module.css";
 import { useListShortcuts } from "../tasks/useListShortcuts";
 import { rowLookups, useProjectScope } from "../views/TaskScope";
@@ -21,6 +36,12 @@ import { backlogConfig, destinations } from "./backlogModel";
 import { CyclesPanel } from "./CyclesPanel";
 import { useBacklogActions } from "./useBacklogActions";
 import { useKeepRowFocus } from "./useKeepRowFocus";
+
+/**
+ * How far below the screen the end of the loaded rows may be when the next page is asked for: about
+ * 60 rows, so a fast scroll does not reach the end (and see it pushed down) before the page arrives.
+ */
+const LOOK_AHEAD_PX = 2400;
 
 /** The "Backlog" tab: the open tasks that are in no running or next cycle, in the project's order. */
 export default function BacklogPage() {
@@ -48,6 +69,16 @@ function Backlog({
 		() => (project.cyclesEnabled ? destinations(scope.cycles ?? []) : []),
 		[project.cyclesEnabled, scope.cycles],
 	);
+	// One callback for every row for the life of the page, so no row is redrawn when `actions` is.
+	const toCycle = useRef(actions.toCycle);
+	useLayoutEffect(() => {
+		toCycle.current = actions.toCycle;
+	});
+	const onCycle = useCallback(
+		(task: TaskSummaryDTO, cycle: CycleDTO) =>
+			toCycle.current(task, cycle, "trigger"),
+		[],
+	);
 	const listRef = useRef<HTMLElement>(null);
 	const moreRef = useRef<HTMLButtonElement>(null);
 	useListShortcuts(listRef);
@@ -65,7 +96,7 @@ function Backlog({
 			(entries) => {
 				if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
 			},
-			{ rootMargin: "800px" },
+			{ rootMargin: `${LOOK_AHEAD_PX}px` },
 		);
 		observer.observe(node);
 		return () => observer.disconnect();
@@ -98,19 +129,14 @@ function Backlog({
 	} else {
 		body = (
 			<section ref={listRef} aria-label={t("backlog.section")}>
-				<ul className={styles.list} aria-label={t("backlog.list")}>
-					{tasks.map((task) => (
-						<BacklogRow
-							key={task.id}
-							task={task}
-							lookups={lookups}
-							cycles={targets}
-							canMove={actions.canMove}
-							pending={actions.pendingIds.has(task.id)}
-							onCycle={(x, cycle) => actions.toCycle(x, cycle, "trigger")}
-						/>
-					))}
-				</ul>
+				<BacklogList
+					tasks={tasks}
+					lookups={lookups}
+					cycles={targets}
+					canMove={actions.canMove}
+					pendingIds={actions.pendingIds}
+					onCycle={onCycle}
+				/>
 				{hasNextPage ? (
 					<div className={styles.more}>
 						<Button
@@ -162,5 +188,67 @@ function Backlog({
 				</div>
 			</BacklogDnd>
 		</PeekProvider>
+	);
+}
+
+/**
+ * The rows of the backlog. A long one draws only the rows near the screen (`useRowWindow`), and
+ * always the one being dragged: dnd-kit redraws every drawn row when a row is lifted or dropped,
+ * and a thousand of them would take longer than the 100 ms a move may take to show.
+ */
+function BacklogList({
+	tasks,
+	lookups,
+	cycles,
+	canMove,
+	pendingIds,
+	onCycle,
+}: {
+	tasks: readonly TaskSummaryDTO[];
+	lookups: TaskLookups;
+	cycles: readonly CycleDTO[];
+	canMove: boolean;
+	pendingIds: ReadonlySet<string>;
+	onCycle(task: TaskSummaryDTO, cycle: CycleDTO): void;
+}) {
+	const t = useT();
+	const listRef = useRef<HTMLUListElement>(null);
+	const [dragging, setDragging] = useState<string | null>(null);
+	useDndMonitor({
+		onDragStart: ({ active }) => setDragging(String(active.id)),
+		onDragEnd: () => setDragging(null),
+		onDragCancel: () => setDragging(null),
+	});
+	const keep = useMemo(
+		() =>
+			dragging === null
+				? null
+				: tasks.findIndex((task) => task.id === dragging),
+		[tasks, dragging],
+	);
+	const win = useRowWindow(listRef, tasks.length, keep);
+	return (
+		<ul
+			ref={listRef}
+			className={styles.list}
+			aria-label={t("backlog.list")}
+			style={
+				win.before > 0 || win.after > 0
+					? { paddingTop: win.before, paddingBottom: win.after }
+					: undefined
+			}
+		>
+			{tasks.slice(win.start, win.end).map((task) => (
+				<BacklogRow
+					key={task.id}
+					task={task}
+					lookups={lookups}
+					cycles={cycles}
+					canMove={canMove}
+					pending={pendingIds.has(task.id)}
+					onCycle={onCycle}
+				/>
+			))}
+		</ul>
 	);
 }

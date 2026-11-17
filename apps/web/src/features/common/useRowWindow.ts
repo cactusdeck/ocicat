@@ -1,0 +1,98 @@
+import { type RefObject, useLayoutEffect, useState } from "react";
+
+/** Lists up to this many rows draw every row; longer ones only the rows near the screen. */
+export const WINDOW_FROM = 200;
+/** Rows drawn beyond each edge of the screen (about 800 px), so a fast scroll or a key finds them there. */
+const OVERSCAN = 20;
+/** The drawn range moves in steps of this many rows: scrolling a row or two redraws nothing. */
+const STEP = 10;
+/** How far apart rows sit (a 40 px row, its line included) until two are measured. */
+const STRIDE = 40;
+
+export interface RowWindow {
+	/** First row drawn. */
+	start: number;
+	/** First row after the drawn ones. */
+	end: number;
+	/** Room (px) of the rows not drawn above and below: the list's padding, so its height never changes. */
+	before: number;
+	after: number;
+}
+
+/**
+ * Which rows of a long list (`count` rows of the same height, the list `list` in a page that scrolls)
+ * to draw: those on screen and some ahead, in steps. `keep` (a row being dragged) is always drawn,
+ * with every row between it and the screen, so the range stays one piece. Rows sit `before` px
+ * below the list's top, and the visible ones never move when the range changes. Plain rows of a list
+ * drawn this way cost nothing to a drag: there are only some sixty of them.
+ */
+export function useRowWindow(
+	list: RefObject<HTMLElement | null>,
+	count: number,
+	keep: number | null,
+): RowWindow {
+	const on = count > WINDOW_FROM;
+	const [stride, setStride] = useState(STRIDE);
+	// Null until the screen has been looked at: then every row is drawn, as before the list grew long.
+	const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
+
+	// Measures the distance between two drawn rows (the first one drawn may lack the line above it),
+	// also while every row is drawn, so the first range is right.
+	useLayoutEffect(() => {
+		const rows = list.current?.children;
+		const a = rows?.[1]?.getBoundingClientRect().top;
+		const b = rows?.[2]?.getBoundingClientRect().top;
+		if (a === undefined || b === undefined) return;
+		const measured = b - a;
+		if (measured > 0 && Math.abs(measured - stride) > 0.5) setStride(measured);
+	});
+
+	useLayoutEffect(() => {
+		if (!on) {
+			setSpan((prev) => (prev === null ? prev : null));
+			return;
+		}
+		let frame = 0;
+		const update = () => {
+			frame = 0;
+			const el = list.current;
+			if (!el) return;
+			const top = -el.getBoundingClientRect().top;
+			const screen = window.innerHeight;
+			const first = Math.floor(Math.max(0, top) / stride) - OVERSCAN;
+			const last = Math.ceil(Math.max(0, top + screen) / stride) + OVERSCAN;
+			const start = Math.max(0, Math.floor(first / STEP) * STEP);
+			const end = Math.max(start, Math.ceil(last / STEP) * STEP);
+			setSpan((prev) =>
+				prev?.start === start && prev.end === end ? prev : { start, end },
+			);
+		};
+		const soon = () => {
+			if (frame === 0) frame = requestAnimationFrame(update);
+		};
+		update();
+		// Any scroll counts: the page's or that of a box the list is in.
+		document.addEventListener("scroll", soon, { capture: true, passive: true });
+		window.addEventListener("resize", soon);
+		return () => {
+			if (frame !== 0) cancelAnimationFrame(frame);
+			document.removeEventListener("scroll", soon, { capture: true });
+			window.removeEventListener("resize", soon);
+		};
+	}, [on, list, stride]);
+
+	if (!on || span === null)
+		return { start: 0, end: count, before: 0, after: 0 };
+	let start = Math.min(span.start, count);
+	let end = Math.min(span.end, count);
+	if (keep !== null && keep >= 0 && keep < count) {
+		start = Math.min(start, keep);
+		end = Math.max(end, keep + 1);
+	}
+	return {
+		start,
+		end,
+		before: start * stride,
+		after: (count - end) * stride,
+	};
+}

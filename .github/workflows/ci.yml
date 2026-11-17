@@ -32,6 +32,8 @@ jobs:
       - run: pnpm e2e
       - name: Budget of a project with a thousand tasks
         run: pnpm check:perf
+      - name: Budget of the cycle roll-over (200 ms per project)
+        run: pnpm check:perf:core
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

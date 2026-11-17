@@ -35,6 +35,12 @@
 	position: relative;
 	background: var(--bg);
 }
+/* A long list draws only the rows near the screen (useRowWindow), so rows are always drawn at their real
+   height: a row the browser skipped would be taller than a drawn one, and the rows above the screen
+   must take exactly the room the list gives them. */
+.list > li {
+	content-visibility: visible;
+}
 .list > li[data-dragging] {
 	z-index: 2;
 	background: var(--bg-elevated);

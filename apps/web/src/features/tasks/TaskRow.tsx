@@ -4,7 +4,7 @@ import type {
 	ProjectBriefDTO,
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
-import type { HTMLAttributes, ReactNode, Ref } from "react";
+import { type HTMLAttributes, memo, type ReactNode, type Ref } from "react";
 import { Link } from "react-router";
 import { useT } from "../../i18n";
 import { PriorityIcon } from "../../ui/PriorityIcon";
@@ -31,6 +31,15 @@ export interface TaskLookups {
 	projects?: ReadonlyMap<string, ProjectBriefDTO>;
 }
 
+interface RowContent {
+	task: TaskSummaryDTO;
+	lookups: TaskLookups;
+	/** The "Mover" menu; left out when the person cannot move tasks here. */
+	move?: MoveControl | undefined;
+	/** Another menu in its place (the backlog's "Mover a ciclo"); `move` wins when both are given. */
+	menu?: ReactNode;
+}
+
 /** One task in a list: reference, priority, title and the small facts that fit on a line. */
 export function TaskRow({
 	task,
@@ -39,21 +48,34 @@ export function TaskRow({
 	menu,
 	ref,
 	...rest
-}: HTMLAttributes<HTMLLIElement> & {
-	task: TaskSummaryDTO;
-	lookups: TaskLookups;
-	/** The "Mover" menu; left out when the person cannot move tasks here. */
-	move?: MoveControl | undefined;
-	/** Another menu in its place (the backlog's "Mover a ciclo"); `move` wins when both are given. */
-	menu?: ReactNode;
-	/** Reaches the `<li>`, so something that drags it can hold on to it. */
-	ref?: Ref<HTMLLIElement>;
-}) {
+}: HTMLAttributes<HTMLLIElement> &
+	RowContent & {
+		/** Reaches the `<li>`, so something that drags it can hold on to it. */
+		ref?: Ref<HTMLLIElement>;
+	}) {
+	return (
+		<li {...rest} ref={ref} className={styles.row} data-task-id={task.id}>
+			<TaskRowContent task={task} lookups={lookups} move={move} menu={menu} />
+		</li>
+	);
+}
+
+/**
+ * What a row shows, apart from its `<li>`: drawn again only when the task, the lookups or the menu
+ * change. A long list whose rows are redrawn for something else (a drag going on around them, which
+ * only moves the `<li>`) then costs a comparison per row, not the whole row.
+ */
+const TaskRowContent = memo(function TaskRowContent({
+	task,
+	lookups,
+	move,
+	menu,
+}: RowContent) {
 	const t = useT();
 	const peek = usePeekOpener();
 	const project = lookups.projects?.get(task.projectId);
 	return (
-		<li {...rest} ref={ref} className={styles.row} data-task-id={task.id}>
+		<>
 			<span className={styles.ref}>{task.ref}</span>
 			<span
 				role="img"
@@ -85,6 +107,6 @@ export function TaskRow({
 			<DueDate task={task} />
 			<AssigneeAvatars task={task} lookups={lookups} />
 			{move ? <MoveMenu task={task} move={move} /> : menu}
-		</li>
+		</>
 	);
-}
+});

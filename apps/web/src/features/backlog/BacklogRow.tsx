@@ -1,7 +1,7 @@
 import type { CycleDTO, TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { SyntheticEvent } from "react";
+import { type DragEvent, memo, type SyntheticEvent, useMemo } from "react";
 import { useT } from "../../i18n";
 import { Button, Menu, type MenuItem } from "../../ui";
 import { MoveIcon } from "../../ui/icons";
@@ -55,8 +55,13 @@ function CycleMenu({
 /**
  * One task of the backlog. Whoever can move tasks can drag it (the row takes the focus, Space lifts
  * it) and send it to a cycle from its menu; for anyone else it is a plain row.
+ *
+ * A lift or a drop redraws every drawn row (dnd-kit tells each its place; a long backlog draws only
+ * the rows near the screen), so a row only redraws when its own props change, and the row's content
+ * (`TaskRow`'s) only when the task, the lookups or the menu do: give it stable `lookups`, `cycles`
+ * and `onCycle`.
  */
-export function BacklogRow({
+export const BacklogRow = memo(function BacklogRow({
 	task,
 	lookups,
 	cycles,
@@ -81,7 +86,23 @@ export function BacklogRow({
 			onCycle={onCycle}
 		/>
 	);
+});
+
+/** Only reacts to events that start inside the row: the menu is in a portal, but React events still reach the row through it. */
+function ownListeners(listeners: Record<string, unknown> | undefined) {
+	return Object.fromEntries(
+		Object.entries(listeners ?? {}).map(([name, handler]) => [
+			name,
+			(event: SyntheticEvent<HTMLElement>) => {
+				if (event.currentTarget.contains(event.target as Node))
+					(handler as (e: SyntheticEvent) => void)(event);
+			},
+		]),
+	);
 }
+
+/** The title link would start the browser's own link drag, which takes the pointer away. */
+const noLinkDrag = (event: DragEvent<HTMLElement>) => event.preventDefault();
 
 function SortableRow({
 	task,
@@ -109,16 +130,19 @@ function SortableRow({
 		});
 	// The row is a list item with a hint, not a button inside the list.
 	const { role: _role, "aria-pressed": _pressed, ...aria } = attributes;
-	// The menu is drawn in a portal, but React events still reach the row through it: only what
-	// happens inside the row itself may lift it.
-	const own = Object.fromEntries(
-		Object.entries(listeners ?? {}).map(([name, handler]) => [
-			name,
-			(event: SyntheticEvent<HTMLElement>) => {
-				if (event.currentTarget.contains(event.target as Node))
-					(handler as (e: SyntheticEvent) => void)(event);
-			},
-		]),
+	// Only what happens inside the row itself may lift it (the same listeners for as long as they last).
+	const own = useMemo(() => ownListeners(listeners), [listeners]);
+	// The same menu element while nothing it shows changes, so the row's content is not redrawn.
+	const menu = useMemo(
+		() =>
+			cycles.length > 0 ? (
+				<CycleMenu
+					task={task}
+					cycles={cycles}
+					onPick={(cycle) => onCycle(task, cycle)}
+				/>
+			) : null,
+		[task, cycles, onCycle],
 	);
 	return (
 		<TaskRow
@@ -130,17 +154,8 @@ function SortableRow({
 			style={{ transform: CSS.Translate.toString(transform) }}
 			data-dragging={isDragging || undefined}
 			data-pending={pending || undefined}
-			// The title link would start the browser's own link drag, which takes the pointer away.
-			onDragStart={(event) => event.preventDefault()}
-			menu={
-				cycles.length > 0 ? (
-					<CycleMenu
-						task={task}
-						cycles={cycles}
-						onPick={(cycle) => onCycle(task, cycle)}
-					/>
-				) : null
-			}
+			onDragStart={noLinkDrag}
+			menu={menu}
 		/>
 	);
 }

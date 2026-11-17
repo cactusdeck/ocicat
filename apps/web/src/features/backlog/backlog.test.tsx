@@ -192,6 +192,56 @@ describe("the list", () => {
 	});
 });
 
+describe("a long backlog", () => {
+	it("draws only the rows near the screen, keeps the room of the others, and still lifts and drops", async () => {
+		const many = Array.from({ length: 260 }, (_, i) =>
+			makeTask({ number: i + 1, title: `Pendiente ${i + 1}` }),
+		);
+		const { user, db } = await renderApp(URL, { db: seed({ tasks: many }) });
+		await screen.findByText("Pendiente 1");
+		for (let page = 1; page < 6; page++) {
+			await user.click(screen.getByRole("button", { name: "Cargar más" }));
+			await waitFor(() =>
+				expect(
+					searches(db).filter((c) =>
+						JSON.stringify(c.body).includes("statusCategory"),
+					).length,
+				).toBeGreaterThan(page),
+			);
+		}
+		await waitFor(() =>
+			expect(screen.queryByRole("button", { name: "Cargar más" })).toBeNull(),
+		);
+		// The 260 are loaded, but only the first rows (and some ahead) are drawn.
+		const list = screen.getByRole("list", { name: "Tareas del backlog" });
+		const drawn = within(list).getAllByRole("listitem");
+		expect(drawn.length).toBeLessThan(80);
+		expect(drawn[0]).toHaveTextContent("Pendiente 1");
+		// The rows below still take their room (50 px apart here), so the scrollbar does not jump.
+		expect(list.style.paddingBottom).toBe(`${(260 - drawn.length) * 50}px`);
+		expect(screen.getByRole("heading", { name: /Backlog/ })).toHaveTextContent(
+			"260",
+		);
+		// Dragging still counts every row.
+		drawn[0]?.focus();
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(announced()).toBe(
+				"Levantaste PUL-1. Está en la posición 1 de 260.",
+			),
+		);
+		await user.keyboard("{ArrowDown}");
+		await settle();
+		await user.keyboard(" ");
+		await waitFor(() =>
+			expect(moves(db)[0]?.body).toEqual({
+				keepStatus: true,
+				afterTaskId: "t2",
+			}),
+		);
+	});
+});
+
 describe("the cycles panel", () => {
 	it("lists the active and the next cycles with their tasks and points, and not the closed one", async () => {
 		await renderApp(URL, { db: seed() });
