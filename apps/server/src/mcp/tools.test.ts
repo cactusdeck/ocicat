@@ -40,8 +40,13 @@ const WRITE_TOOLS = [
 	"update_label",
 	"mark_read",
 	"attach_file",
+	"create_cycle",
+	"update_cycle",
+	"create_milestone",
+	"update_milestone",
 ];
 const READ_TOOLS = [
+	"get_cycle",
 	"search_issues",
 	"get_issue",
 	"list_projects",
@@ -1734,5 +1739,304 @@ describe("parity batch 2: inbox, history and attachments", () => {
 			text: "x",
 		});
 		expect(write.isError).toBe(true);
+	});
+});
+
+describe("planning: cycles, milestones and /plan-cycle's tools", () => {
+	// The test clock starts on 2026-01-01 (UTC) and OPN's cycles last 2 weeks.
+	async function planned() {
+		const b = await boot();
+		const made = await call(b.c, "create_cycle", { project: "OPN" });
+		return { ...b, made };
+	}
+	const create = (c: Parameters<typeof call>[0], title: string, extra = {}) =>
+		call(c, "create_issue", {
+			issues: [{ project: "OPN", title, ...extra }],
+		});
+
+	it("create_cycle without dates starts today, then goes after the last one", async () => {
+		const { c, made } = await planned();
+		expect(made.isError).toBe(false);
+		expect(made.data.cycle).toMatchObject({
+			number: 1,
+			start: "2026-01-01",
+			end: "2026-01-14",
+			state: "active",
+		});
+		const second = await call(c, "create_cycle", {
+			project: "OPN",
+			name: "Sprint Ñandú",
+		});
+		expect(second.data.cycle).toMatchObject({
+			number: 2,
+			name: "Sprint Ñandú",
+			start: "2026-01-15",
+			end: "2026-01-28",
+			state: "upcoming",
+		});
+		const clash = await call(c, "create_cycle", {
+			project: "OPN",
+			start: "2026-01-10",
+			end: "2026-01-20",
+		});
+		expect(clash.isError).toBe(true);
+		expect(clash.text).toContain("Ciclo 1");
+	});
+
+	it("get_cycle defaults to the current cycle and reads it by relative ref, number and name", async () => {
+		const { c } = await planned();
+		await call(c, "create_cycle", { project: "OPN", name: "Sprint Ñandú" });
+		const cur = await call(c, "get_cycle", { project: "OPN" });
+		expect(cur.data.cycle).toMatchObject({ number: 1, state: "active" });
+		expect(cur.data.progress).toMatchObject({ percent: 0 });
+		for (const ref of ["next", "2", "sprint nandu", "SPRINT ÑANDÚ"])
+			expect(
+				(await call(c, "get_cycle", { project: "OPN", cycle: ref })).data.cycle,
+				ref,
+			).toMatchObject({ number: 2 });
+	});
+
+	it("an unknown or missing cycle fails listing the valid ones", async () => {
+		const { c } = await planned();
+		const bad = await call(c, "get_cycle", {
+			project: "OPN",
+			cycle: "Sprint 9",
+		});
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("Valores válidos");
+		expect(bad.text).toContain("1");
+		const none = await call(c, "get_cycle", {
+			project: "OPN",
+			cycle: "previous",
+		});
+		expect(none.isError).toBe(true);
+		expect(none.text).toContain("Valores válidos");
+		const next = await call(c, "get_cycle", { project: "OPN", cycle: "next" });
+		expect(next.isError).toBe(true);
+		expect(next.text).toContain("create_cycle");
+	});
+
+	it("tasks join a cycle by ref on create, update and bulk_update, and show it", async () => {
+		const { c } = await planned();
+		await call(c, "create_cycle", { project: "OPN" });
+		const made = await create(c, "Uno", { cycle: "current" });
+		expect(made.isError).toBe(false);
+		expect(items(made.data, "created")[0]?.cycle).toBe(1);
+		await create(c, "Dos");
+		const up = await call(c, "update_issue", { issue: "OPN-2", cycle: "next" });
+		expect(up.data.cycle).toBe(2);
+		const bulk = await call(c, "bulk_update", {
+			issues: ["OPN-1", "OPN-2"],
+			changes: { cycle: "2" },
+		});
+		expect(bulk.isError).toBe(false);
+		const cyc = await call(c, "get_cycle", { project: "OPN", cycle: "next" });
+		expect(items(cyc.data, "tasks").map((t) => t.ref)).toEqual([
+			"OPN-1",
+			"OPN-2",
+		]);
+		expect(
+			(cyc.data.progress as { tasks: { unstarted: number } }).tasks.unstarted,
+		).toBe(2);
+		const out = await call(c, "update_issue", {
+			issue: "OPN-1",
+			cycle: "none",
+		});
+		expect(out.data.cycle).toBeUndefined();
+		const bad = await call(c, "update_issue", { issue: "OPN-1", cycle: "9" });
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("Valores válidos");
+	});
+
+	it("search_issues filters by current, backlog, none and by number", async () => {
+		const { c } = await planned();
+		await call(c, "create_cycle", { project: "OPN" });
+		await create(c, "En ciclo", { cycle: "current" });
+		await create(c, "Sin ciclo");
+		await create(c, "Siguiente", { cycle: "next" });
+		const refs = async (cycle: string) =>
+			items(
+				await call(c, "search_issues", { project: "OPN", cycle }).then(
+					(r) => r.data,
+				),
+			)
+				.map((t) => t.ref as string)
+				.sort();
+		expect(await refs("current")).toEqual(["OPN-1"]);
+		expect(await refs("none")).toEqual(["OPN-2"]);
+		expect(await refs("backlog")).toEqual(["OPN-2"]);
+		expect(await refs("next")).toEqual(["OPN-3"]);
+		expect(await refs("2")).toEqual(["OPN-3"]);
+		const noProject = await call(c, "search_issues", { cycle: "next" });
+		expect(noProject.isError).toBe(true);
+		expect(noProject.text).toContain("proyecto");
+	});
+
+	it("update_cycle renames, moves dates and closes, carrying open tasks on", async () => {
+		const { c } = await planned();
+		await call(c, "create_cycle", { project: "OPN" });
+		await create(c, "Abierta", { cycle: "current" });
+		const renamed = await call(c, "update_cycle", {
+			project: "OPN",
+			cycle: "current",
+			name: "Arranque",
+		});
+		expect(renamed.data.cycle).toMatchObject({ number: 1, name: "Arranque" });
+		const empty = await call(c, "update_cycle", { project: "OPN", cycle: "1" });
+		expect(empty.isError).toBe(true);
+		const closed = await call(c, "update_cycle", {
+			project: "OPN",
+			cycle: "arranque",
+			close: true,
+		});
+		expect(closed.isError).toBe(false);
+		expect(closed.data.cycle).toMatchObject({ number: 1, state: "closed" });
+		expect(closed.data.summary).toMatchObject({ carried: 1 });
+		const again = await call(c, "update_cycle", {
+			project: "OPN",
+			cycle: "1",
+			close: true,
+		});
+		expect(again.isError).toBe(true);
+		const prev = await call(c, "get_cycle", {
+			project: "OPN",
+			cycle: "previous",
+		});
+		expect(prev.data.cycle).toMatchObject({ number: 1, state: "closed" });
+	});
+
+	it("milestones: create, update, close, and tasks join them by name", async () => {
+		const { c } = await boot();
+		const m = await call(c, "create_milestone", {
+			name: "Lanzamiento",
+			description: "Salida pública",
+			target: "2026-03-30",
+		});
+		expect(m.isError).toBe(false);
+		expect(m.data.milestone).toMatchObject({
+			name: "Lanzamiento",
+			target: "2026-03-30",
+		});
+		const dup = await call(c, "create_milestone", { name: "lanzamiento" });
+		expect(dup.isError).toBe(true);
+		const made = await create(c, "Con hito", { milestone: "LANZAMIENTO" });
+		expect(items(made.data, "created")[0]?.milestone).toBe("Lanzamiento");
+		await create(c, "Sin hito");
+		const found = await call(c, "search_issues", {
+			project: "OPN",
+			milestone: "lanzamiento",
+		});
+		expect(items(found.data).map((t) => t.ref)).toEqual(["OPN-1"]);
+		const none = await call(c, "search_issues", {
+			project: "OPN",
+			milestone: "none",
+		});
+		expect(items(none.data).map((t) => t.ref)).toEqual(["OPN-2"]);
+		const bad = await call(c, "update_issue", {
+			issue: "OPN-2",
+			milestone: "Beta",
+		});
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("Lanzamiento");
+		const moved = await call(c, "update_milestone", {
+			milestone: "Lanzamiento",
+			name: "Salida",
+			target: null,
+		});
+		expect(moved.data.milestone).toMatchObject({ name: "Salida" });
+		expect((moved.data.milestone as Item).target).toBeUndefined();
+		const closed = await call(c, "update_milestone", {
+			milestone: "salida",
+			closed: true,
+		});
+		expect(closed.data.milestone).toMatchObject({ closed: true });
+		const reopened = await call(c, "update_milestone", {
+			milestone: "salida",
+			closed: false,
+		});
+		expect((reopened.data.milestone as Item).closed).toBeUndefined();
+		const cleared = await call(c, "bulk_update", {
+			issues: ["OPN-1"],
+			changes: { milestone: "none" },
+		});
+		expect(cleared.isError).toBe(false);
+		expect(
+			(await call(c, "get_issue", { issue: "OPN-1" })).data.milestone,
+		).toBeUndefined();
+	});
+
+	it("get_context shows the cycles of a project and the open milestones of the workspace", async () => {
+		const { c } = await planned();
+		await call(c, "create_cycle", { project: "OPN" });
+		await call(c, "create_milestone", {
+			name: "Lanzamiento",
+			target: "2026-03-30",
+		});
+		await call(c, "create_milestone", { name: "Cerrado" });
+		await call(c, "update_milestone", { milestone: "Cerrado", closed: true });
+		const project = await call(c, "get_context", { project: "OPN" });
+		expect(project.data.cycle).toMatchObject({
+			current: { number: 1, end: "2026-01-14", percent: 0 },
+			next: { number: 2, start: "2026-01-15" },
+		});
+		const ws = await call(c, "get_context");
+		expect(ws.data.milestones).toEqual([
+			{ name: "Lanzamiento", target: "2026-03-30", percent: 0 },
+		]);
+	});
+
+	it("a guest's token gets not_found for milestones and sees none in any output", async () => {
+		const { r, c } = await boot();
+		await call(c, "create_milestone", { name: "Lanzamiento" });
+		// A guest can only hold read tokens, so the write tools are not even offered.
+		const tok = await mintToken(r.gus.client, r.ws.id, { scope: "read" });
+		const g = await r.connect(tok.token);
+		const offered = (await g.listTools()).tools.map((t) => t.name);
+		expect(offered).not.toContain("create_milestone");
+		expect(offered).not.toContain("update_milestone");
+		for (const [name, args] of [
+			["search_issues", { milestone: "Lanzamiento" }],
+			["search_issues", { milestone: "none" }],
+		] as const) {
+			const res = await call(g, name, args);
+			expect(res.isError, name).toBe(true);
+			expect(res.text, name).not.toContain("Lanzamiento");
+			expect(res.text, name).toMatch(/hito|milestone/i);
+		}
+		const ctxOut = await call(g, "get_context");
+		expect(ctxOut.isError).toBe(false);
+		expect(ctxOut.data.milestones).toBeUndefined();
+		expect(ctxOut.text).not.toContain("Lanzamiento");
+	});
+
+	it("a read token reads cycles but cannot create or close them", async () => {
+		const { r } = await planned();
+		const tok = await mintToken(r.ana, r.ws.id, { scope: "read" });
+		const ro = await r.connect(tok.token);
+		const names = (await ro.listTools()).tools.map((t) => t.name);
+		expect(names).toContain("get_cycle");
+		for (const n of [
+			"create_cycle",
+			"update_cycle",
+			"create_milestone",
+			"update_milestone",
+		])
+			expect(names).not.toContain(n);
+		expect((await call(ro, "get_cycle", { project: "OPN" })).isError).toBe(
+			false,
+		);
+	});
+
+	it("today is the server's PULSO_TIMEZONE day, not plain UTC", async () => {
+		// 2026-01-01T00:00Z is still 2025-12-31 in Pago Pago (UTC-11).
+		const r = await bootMcp({ timeZone: "Pacific/Pago_Pago" });
+		const tok = await mintToken(r.ana, r.ws.id);
+		const c = await r.connect(tok.token);
+		const made = await call(c, "create_cycle", { project: "OPN" });
+		expect(made.data.cycle).toMatchObject({
+			start: "2025-12-31",
+			end: "2026-01-13",
+			state: "active",
+		});
 	});
 });

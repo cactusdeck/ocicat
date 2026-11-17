@@ -66,6 +66,8 @@ export type Mcp = {
 
 export type McpOptions = {
 	ctx: Ctx;
+	/** `PULSO_TIMEZONE`: the zone whose calendar day is "today" for tools (default `UTC`). */
+	timeZone?: string;
 	idleMs?: number;
 	maxPerToken?: number;
 };
@@ -156,6 +158,7 @@ export function createMcp(options: McpOptions): Mcp {
 				ctx,
 				limiter,
 				sessionKey: id,
+				timeZone: options.timeZone ?? "UTC",
 				onCall: (tool) =>
 					recent.called(actor.userId, token.workspaceId, agentSessionId, tool),
 			},

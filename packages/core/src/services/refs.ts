@@ -1,5 +1,6 @@
 import {
 	CalendarDate,
+	type CycleDTO,
 	FIELD_NUMBER_ABS_MAX,
 	FIELD_TEXT_MAX,
 	type FieldValue,
@@ -10,9 +11,18 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { labels, memberships, projectKeys, tasks, users } from "../db/schema";
+import {
+	labels,
+	memberships,
+	milestones,
+	projectKeys,
+	tasks,
+	users,
+} from "../db/schema";
 import { assertCan, can } from "../policy";
 import { loadFieldDTOs } from "./customFields";
+import { listCycles } from "./cycles";
+import { assertMilestoneAccess } from "./milestoneAccess";
 import {
 	loadProjectFor,
 	loadStatusDTOs,
@@ -39,6 +49,13 @@ export interface HumanRefs {
 	/** `KEY-N` of an epic (or its id); `none` clears the epic. */
 	epic?: string;
 	/**
+	 * A cycle of the project: `current`, `next`, `previous`, its number or its
+	 * name; `none` and `backlog` mean no cycle (and filter differently).
+	 */
+	cycle?: string;
+	/** A milestone name (or id); `none` clears it. Not for guests: `not_found`. */
+	milestone?: string;
+	/**
 	 * Custom field values by field name (needs a project or task): text,
 	 * number, `YYYY-MM-DD`, an option name or a person as in `people`; null clears.
 	 */
@@ -55,6 +72,15 @@ export interface Resolved {
 	labels?: string[];
 	/** The epic's task id; null for `none`. */
 	epicId?: string | null;
+	/**
+	 * The cycle's id for a write; null for `none` and `backlog`. Undefined when
+	 * it cannot be known (`current` as a filter without a project).
+	 */
+	cycleId?: string | null;
+	/** The value of a `cycle` filter condition: an id, `current`, `none` or `backlog`. */
+	cycleFilter?: string;
+	/** The milestone's id; null for `none`. */
+	milestoneId?: string | null;
 	/** Field id -> value, ready for `fields` of a task input. */
 	fields?: FieldValuesInput;
 }
@@ -213,7 +239,13 @@ export async function resolveRefs(
 	actor: Actor,
 	workspace: string,
 	refs: HumanRefs,
-	opts: { fields?: Partial<Record<RefField, string>> } = {},
+	opts: {
+		fields?: Partial<Record<RefField, string>>;
+		/** The caller's day (`YYYY-MM-DD`) for `current`, `next` and `previous`; the UTC day of the clock by default. */
+		today?: string;
+		/** `filter`: `current` needs no project. Default `write`. */
+		cycleFor?: "write" | "filter";
+	} = {},
 ): Promise<Resolved> {
 	const ws = await resolveWorkspace(ctx.db, workspace);
 	await assertCan(ctx, actor, "workspace.read", {
@@ -323,6 +355,28 @@ export async function resolveRefs(
 			f("epic"),
 		);
 
+	if (refs.cycle !== undefined) {
+		const cycle = await resolveCycleRef(
+			ctx,
+			actor,
+			out.project,
+			refs.cycle,
+			f("cycle"),
+			opts.today ?? new Date(ctx.now()).toISOString().slice(0, 10),
+			opts.cycleFor ?? "write",
+		);
+		out.cycleFilter = cycle.filter;
+		if (cycle.id !== undefined) out.cycleId = cycle.id;
+	}
+	if (refs.milestone !== undefined)
+		out.milestoneId = await resolveMilestoneRef(
+			ctx,
+			actor,
+			ws.id,
+			refs.milestone,
+			f("milestone"),
+		);
+
 	if (refs.fields !== undefined) {
 		if (!out.project)
 			throw new PulsoError(
@@ -340,6 +394,125 @@ export async function resolveRefs(
 		);
 	}
 	return out;
+}
+
+const CYCLE_NUMBER = /^(?:ciclo|cycle|#)\s*(\d+)$/;
+
+/** How a cycle shows up in `details.valid`: `#3 active 2026-03-02..2026-03-15`. */
+const cycleHint = (c: CycleDTO) =>
+	`#${c.number} ${c.state} ${c.startDate}..${c.endDate}`;
+
+/**
+ * The cycle a reference means. `none` and `backlog` are no cycle (null) but
+ * filter differently. `current` is the cycle active today, `next` the first
+ * one that has not started, `previous` the latest one that ended or closed;
+ * anything else is a number or a name of the project's cycles.
+ */
+async function resolveCycleRef(
+	ctx: Ctx,
+	actor: Actor,
+	project: ProjectRow | undefined,
+	ref: string,
+	field: string,
+	today: string,
+	mode: "write" | "filter",
+): Promise<{ id: string | null | undefined; filter: string }> {
+	const key = normalizeSearch(ref);
+	if (key === "none" || key === "backlog") return { id: null, filter: key };
+	if (key === "current" && mode === "filter")
+		return { id: undefined, filter: "current" };
+	if (!project)
+		throw new PulsoError(
+			"validation",
+			`Para resolver el ciclo «${ref.trim()}» indica el proyecto o la tarea`,
+			{
+				field,
+				valid: mode === "filter" ? ["current", "none", "backlog"] : [],
+			},
+		);
+	const all = await listCycles(ctx, actor, project.id, {
+		today,
+		include: "all",
+	});
+	const open = all.filter((c) => c.state !== "closed");
+	const options: Candidate[] = open.map((c) => ({
+		id: c.id,
+		name: c.name ?? String(c.number),
+		hint: cycleHint(c),
+		keys: [String(c.number)],
+	}));
+	const reject = (message: string) =>
+		new PulsoError("validation", message, {
+			field,
+			valid: options
+				.slice(0, REF_VALID_MAX)
+				.map(({ id, name, hint }) => ({ id, name, hint })),
+		});
+	const relative: Record<string, CycleDTO | undefined> = {
+		current: all.find((c) => c.state === "active"),
+		next: all.find((c) => c.state === "upcoming"),
+		previous: [...all]
+			.reverse()
+			.find((c) => c.state === "ended" || c.state === "closed"),
+	};
+	if (key in relative) {
+		const hit = relative[key];
+		if (hit) return { id: hit.id, filter: hit.id };
+		throw reject(
+			key === "next"
+				? `El proyecto ${project.key} no tiene un ciclo siguiente: créalo con create_cycle`
+				: `El proyecto ${project.key} no tiene un ciclo «${key}»`,
+		);
+	}
+	const byNumber = CYCLE_NUMBER.exec(key)?.[1];
+	const candidates: Candidate[] = all.map((c) => ({
+		id: c.id,
+		name: c.name ?? String(c.number),
+		hint: cycleHint(c),
+		keys: [String(c.number)],
+	}));
+	const hit = pick(
+		field,
+		`el ciclo en el proyecto ${project.key}`,
+		byNumber ?? ref,
+		options,
+		candidates,
+	);
+	return { id: hit.id, filter: hit.id };
+}
+
+/** The milestone a reference means (`none` is null). Whoever may not read milestones gets `not_found`. */
+async function resolveMilestoneRef(
+	ctx: Ctx,
+	actor: Actor,
+	workspaceId: string,
+	ref: string,
+	field: string,
+): Promise<string | null> {
+	await assertMilestoneAccess(ctx, actor, workspaceId, "milestone.read");
+	if (normalizeSearch(ref) === "none") return null;
+	const rows = await ctx.db
+		.select({
+			id: milestones.id,
+			name: milestones.name,
+			targetDate: milestones.targetDate,
+			closedAt: milestones.closedAt,
+		})
+		.from(milestones)
+		.where(eq(milestones.workspaceId, workspaceId))
+		.orderBy(asc(milestones.nameKey));
+	const toCandidate = (m: (typeof rows)[number]): Candidate => ({
+		id: m.id,
+		name: m.name,
+		hint: m.targetDate ?? "",
+	});
+	return pick(
+		field,
+		"el hito",
+		ref,
+		rows.filter((m) => m.closedAt === null).map(toCandidate),
+		rows.map(toCandidate),
+	).id;
 }
 
 /** The epic a reference means (`none` is null); it must be a live epic of the project when one is given. */

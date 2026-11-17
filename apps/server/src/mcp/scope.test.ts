@@ -14,6 +14,7 @@ describe("a read token", () => {
 				"get_activity",
 				"get_attachment",
 				"get_context",
+				"get_cycle",
 				"get_issue",
 				"list_inbox",
 				"list_projects",

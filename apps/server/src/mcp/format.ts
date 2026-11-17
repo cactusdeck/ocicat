@@ -190,6 +190,10 @@ export interface Names {
 	label: Map<string, string>;
 	/** Epic id -> `KEY-N`. */
 	epic: Map<string, string>;
+	/** Cycle id -> number and name. */
+	cycle: Map<string, { number: number; name: string | null }>;
+	/** Milestone id -> name. */
+	milestone: Map<string, string>;
 	/** Shown for an id that has no name (a person who left, a deleted label): never the raw id. */
 	unknown: string;
 }
@@ -200,6 +204,8 @@ export const NO_NAMES = (locale: McpLocale): Names => ({
 	person: new Map(),
 	label: new Map(),
 	epic: new Map(),
+	cycle: new Map(),
+	milestone: new Map(),
 	unknown: pick(locale, "(desconocido)", "(unknown)"),
 });
 
@@ -224,6 +230,15 @@ export function compactTask(
 	const fromParent =
 		!t.epicId && t.parentEpicId ? names.epic.get(t.parentEpicId) : undefined;
 	if (fromParent) out.epicFromParent = fromParent;
+	const cycle = t.cycleId ? names.cycle.get(t.cycleId) : undefined;
+	if (cycle) {
+		out.cycle = cycle.number;
+		if (cycle.name) out.cycleName = cycle.name;
+	}
+	const milestone = t.milestoneId
+		? names.milestone.get(t.milestoneId)
+		: undefined;
+	if (milestone) out.milestone = milestone;
 	const assignees = t.assigneeIds.map(
 		(id) => names.person.get(id) ?? names.unknown,
 	);

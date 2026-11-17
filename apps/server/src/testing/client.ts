@@ -186,7 +186,7 @@ export async function makeTestApp(
 	const config = testConfig(configOverrides);
 	const clock = { now: 1_000_000 };
 	const limits = createLimits(() => clock.now);
-	const mcp = createMcp({ ctx });
+	const mcp = createMcp({ ctx, timeZone: config.timeZone });
 	const app = createApp({
 		ctx,
 		config,

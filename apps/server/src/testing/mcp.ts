@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach } from "vitest";
+import type { Config } from "../config";
 import { bootWork } from "./work";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -42,8 +43,8 @@ export async function call(
 }
 
 /** `bootWork()` plus a real HTTP server, so the SDK's own client talks to `/mcp`. */
-export async function bootMcp() {
-	const w = await bootWork();
+export async function bootMcp(config: Partial<Config> = {}) {
+	const w = await bootWork(config);
 	const server = serve({
 		fetch: w.t.app.fetch,
 		port: 0,

@@ -82,6 +82,36 @@ const FieldsFilter = z
 	.describe(
 		'Only tasks whose select or person fields match, e.g. {"Severity":["High","Critical"]}. Needs project.',
 	);
+export const CycleRef = z
+	.string()
+	.trim()
+	.min(1)
+	.max(60)
+	.describe(
+		'A cycle of the project: "current", "next", "previous", its number ("3") or its name ("Sprint 4").',
+	);
+const CycleChoice = z
+	.string()
+	.trim()
+	.min(1)
+	.max(60)
+	.describe(
+		'The task\'s cycle: "current", "next", its number ("3") or its name; "none" or "backlog" takes it out of any cycle. Needs the project, which the task gives.',
+	);
+export const MilestoneRef = z
+	.string()
+	.trim()
+	.min(1)
+	.max(80)
+	.describe('A milestone name, for example "Lanzamiento".');
+const MilestoneChoice = z
+	.string()
+	.trim()
+	.min(1)
+	.max(80)
+	.describe(
+		'The task\'s milestone by name, for example "Lanzamiento"; "none" removes it.',
+	);
 export type TaskRefInput = z.infer<typeof TaskRefInput>;
 export type PersonRef = z.infer<typeof PersonRef>;
 export type ProjectRef = z.infer<typeof ProjectRef>;
@@ -137,6 +167,18 @@ export const SearchIssuesInput = z.strictObject({
 		),
 	priority: Priority.optional(),
 	type: TypeInput.optional(),
+	cycle: z
+		.string()
+		.trim()
+		.min(1)
+		.max(60)
+		.optional()
+		.describe(
+			'Only tasks of this cycle, e.g. "current", "next", "3" or a name (all but "current" need project); "none" for tasks without a cycle; "backlog" for no cycle or one that already ended.',
+		),
+	milestone: MilestoneChoice.optional().describe(
+		'Only tasks of this milestone, e.g. "Lanzamiento"; "none" for tasks without one.',
+	),
 	epic: EpicRef.optional().describe(
 		'Only tasks of this epic, e.g. "PUL-5" (sub-tasks without their own epic count under their parent\'s); "none" for tasks without an epic.',
 	),
@@ -194,6 +236,8 @@ const NewIssue = z.strictObject({
 	parent: TaskRefInput.optional().describe('Parent task, for example "PUL-3".'),
 	type: TypeInput.optional(),
 	epic: EpicRef.optional(),
+	cycle: CycleChoice.optional(),
+	milestone: MilestoneChoice.optional(),
 	fields: FieldsInput.optional(),
 	template: z
 		.string()
@@ -257,6 +301,8 @@ const BulkChanges = z.strictObject({
 		.describe('Parent task, for example "PUL-3"; null removes the parent.'),
 	type: TypeInput.optional(),
 	epic: EpicRef.optional(),
+	cycle: CycleChoice.optional(),
+	milestone: MilestoneChoice.optional(),
 	fields: FieldsInput.optional(),
 });
 
@@ -511,6 +557,98 @@ export const GetAttachmentInput = z.strictObject({
 });
 export type GetAttachmentInput = z.infer<typeof GetAttachmentInput>;
 
+export const GetCycleInput = z.strictObject({
+	project: ProjectRef,
+	cycle: CycleRef.optional().describe(
+		'Which cycle: "current" (default), "next", "previous", a number or a name.',
+	),
+	detail: Detail,
+	cursor: Cursor,
+});
+export type GetCycleInput = z.infer<typeof GetCycleInput>;
+
+export const NewCycleInput = z.strictObject({
+	project: ProjectRef,
+	name: z
+		.string()
+		.trim()
+		.min(1)
+		.max(60)
+		.optional()
+		.describe('Cycle name, for example "Sprint 4".'),
+	start: Day.optional().describe(
+		'First day, for example "2026-03-02". Without dates the cycle starts the day after the last one and lasts the project\'s usual weeks.',
+	),
+	end: Day.optional().describe(
+		'Last day, for example "2026-03-15"; give start too.',
+	),
+});
+export type NewCycleInput = z.infer<typeof NewCycleInput>;
+
+export const EditCycleInput = z.strictObject({
+	project: ProjectRef,
+	cycle: CycleRef,
+	name: z
+		.string()
+		.trim()
+		.max(60)
+		.optional()
+		.describe("New name; an empty text removes it."),
+	start: Day.optional(),
+	end: Day.optional(),
+	close: z
+		.literal(true)
+		.optional()
+		.describe(
+			"true closes the cycle now; its open tasks move to the next cycle.",
+		),
+});
+export type EditCycleInput = z.infer<typeof EditCycleInput>;
+
+export const NewMilestoneInput = z.strictObject({
+	name: z
+		.string()
+		.trim()
+		.min(1)
+		.max(80)
+		.describe(
+			'Milestone name, for example "Lanzamiento"; unique ignoring case.',
+		),
+	description: z
+		.string()
+		.trim()
+		.max(2000)
+		.optional()
+		.describe("What the milestone is."),
+	target: Day.optional().describe('Target day, for example "2026-03-30".'),
+});
+export type NewMilestoneInput = z.infer<typeof NewMilestoneInput>;
+
+export const EditMilestoneInput = z.strictObject({
+	milestone: MilestoneRef,
+	name: z
+		.string()
+		.trim()
+		.min(1)
+		.max(80)
+		.optional()
+		.describe("New name for the milestone."),
+	description: z
+		.string()
+		.trim()
+		.max(2000)
+		.optional()
+		.describe("New description (replaces the old one)."),
+	target: Day.nullable()
+		.optional()
+		.describe('Target day, for example "2026-03-30"; null clears it.'),
+	closed: z
+		.boolean()
+		.optional()
+		.describe("true closes the milestone, false opens it again."),
+});
+export type EditMilestoneInput = z.infer<typeof EditMilestoneInput>;
+
 /** Tool name to input schema; the server registers each of these. */
 export const MCP_TOOL_INPUTS = {
 	search_issues: SearchIssuesInput,
@@ -539,10 +677,15 @@ export const MCP_TOOL_INPUTS = {
 	get_activity: GetActivityInput,
 	attach_file: AttachFileInput,
 	get_attachment: GetAttachmentInput,
+	get_cycle: GetCycleInput,
+	create_cycle: NewCycleInput,
+	update_cycle: EditCycleInput,
+	create_milestone: NewMilestoneInput,
+	update_milestone: EditMilestoneInput,
 } as const;
 export type McpToolName = keyof typeof MCP_TOOL_INPUTS;
 
-/** Arguments of the MCP prompts (`/triage`, `/standup`), as raw zod shapes the SDK registers. */
+/** Arguments of the MCP prompts (`/triage`, `/standup`, `/plan-cycle`), as raw zod shapes the SDK registers. */
 export const MCP_PROMPT_ARGS = {
 	triage: {
 		project: ProjectRef.optional().describe(
@@ -552,6 +695,11 @@ export const MCP_PROMPT_ARGS = {
 	standup: {
 		project: ProjectRef.optional().describe(
 			'Limit the summary to one project, for example "PUL".',
+		),
+	},
+	"plan-cycle": {
+		project: ProjectRef.describe(
+			'Project whose next cycle to plan, for example "PUL".',
 		),
 	},
 } as const;

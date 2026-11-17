@@ -77,7 +77,7 @@ async function main(): Promise<void> {
 	// A fresh public instance can be claimed by whoever reaches /setup first:
 	// the person with console access gets a link that carries the secret.
 	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
-	const mcp = createMcp({ ctx });
+	const mcp = createMcp({ ctx, timeZone: config.timeZone });
 	const limits = createLimits();
 	const app = createApp({ ctx, config, setupToken, mcp, limits });
 

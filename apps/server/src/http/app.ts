@@ -78,7 +78,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		limits: deps.limits ?? createLimits(deps.now),
 		providers: createProviders(deps.config, deps.providers),
 		setupGate: createSetupGate(deps.setupToken ?? null),
-		mcp: deps.mcp ?? createMcp({ ctx: deps.ctx }),
+		mcp:
+			deps.mcp ?? createMcp({ ctx: deps.ctx, timeZone: deps.config.timeZone }),
 		uploads: createUploadGate(),
 	};
 

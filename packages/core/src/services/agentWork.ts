@@ -1,6 +1,8 @@
 import {
 	AgentInstructions,
 	CLAIM_TTL_MS,
+	type CycleDetailDTO,
+	type CycleDTO,
 	type LabelDTO,
 	MCP_LIST_MAX,
 	type ProjectDTO,
@@ -33,6 +35,7 @@ import { runTx } from "../db/tx";
 import { assertCan, can } from "../policy";
 import { activeClaims, withClaims } from "./claims";
 import { fromBase64Url, toBase64Url } from "./cursor";
+import { getCycle, listCycles } from "./cycles";
 import { listLabels } from "./labels";
 import { toProjectDTO } from "./mappers";
 import { canSeeMilestones } from "./milestoneAccess";
@@ -319,6 +322,8 @@ export interface AgentContext {
 	instructions: string;
 	statuses: StatusDTO[];
 	labels: LabelDTO[];
+	/** Only when the caller gives `today`: the cycle running today (with progress) and the next one. */
+	cycles?: { current?: CycleDetailDTO; next?: CycleDTO };
 }
 
 /**
@@ -331,7 +336,7 @@ export async function getContext(
 	ctx: Ctx,
 	actor: Actor,
 	projectRef: string,
-	opts: { workspace?: string } = {},
+	opts: { workspace?: string; today?: string } = {},
 ): Promise<AgentContext> {
 	const workspace =
 		opts.workspace ??
@@ -348,12 +353,31 @@ export async function getContext(
 		loadStatusDTOs(ctx.db, project.id),
 		listLabels(ctx, actor, project.workspaceId),
 	]);
-	return {
+	const out: AgentContext = {
 		project: toProjectDTO(project),
 		instructions: project.agentInstructions,
 		statuses: list,
 		labels,
 	};
+	if (opts.today !== undefined) {
+		const open = await listCycles(ctx, actor, project.id, {
+			today: opts.today,
+		});
+		const active = open.find((c) => c.state === "active");
+		const next = open.find((c) => c.state === "upcoming");
+		if (active || next)
+			out.cycles = {
+				...(active
+					? {
+							current: await getCycle(ctx, actor, active.id, {
+								today: opts.today,
+							}),
+						}
+					: {}),
+				...(next ? { next } : {}),
+			};
+	}
+	return out;
 }
 
 /** Sets the free text `get_context` hands to agents (up to 20,000 characters). */

@@ -147,11 +147,12 @@ describe("M4: a session dies with its token's validity", () => {
 });
 
 describe("prompts", () => {
-	it("lists triage and standup and renders them with an optional project", async () => {
+	it("lists plan-cycle, triage and standup and renders them with an optional project", async () => {
 		const r = await bootMcp();
 		const tok = await mintToken(r.ana, r.ws.id);
 		const c = await r.connect(tok.token);
 		expect((await c.listPrompts()).prompts.map((p) => p.name).sort()).toEqual([
+			"plan-cycle",
 			"standup",
 			"triage",
 		]);
@@ -164,6 +165,22 @@ describe("prompts", () => {
 		expect(text).toContain("get_context");
 		const s = await c.getPrompt({ name: "standup" });
 		expect(JSON.stringify(s.messages)).toContain("my_queue");
+		const p = await c.getPrompt({
+			name: "plan-cycle",
+			arguments: { project: "OPN" },
+		});
+		const first = p.messages[0]?.content as { text: string };
+		const plan = first.text;
+		expect(plan).toContain("project OPN");
+		for (const name of [
+			"get_context",
+			"get_cycle",
+			"search_issues",
+			"bulk_update",
+		])
+			expect(plan).toContain(name);
+		expect(plan).toContain('cycle "backlog"');
+		expect(plan).toContain('cycle "next"');
 	});
 });
 

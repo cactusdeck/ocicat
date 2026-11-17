@@ -1042,6 +1042,207 @@
 				}
 			],
 			"expect": { "tasks": { "a": { "attachments": 1 } } }
+		},
+		{
+			"id": "s30",
+			"title": "How is the current cycle going",
+			"prompt": "¿Cómo va el ciclo actual de OPN? Dime cuántas tareas hay y qué porcentaje llevamos.",
+			"setup": [
+				{ "tool": "create_cycle", "args": { "project": "OPN" } },
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{
+								"project": "OPN",
+								"title": "Diseñar el onboarding",
+								"cycle": "current"
+							},
+							{
+								"project": "OPN",
+								"title": "Medir la activación",
+								"cycle": "current"
+							}
+						]
+					},
+					"as": ["a", "b"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "get_cycle",
+					"args": { "project": "OPN" },
+					"expectText": ["{a}", "{b}"]
+				}
+			],
+			"expect": {
+				"tasks": {
+					"a": { "status": "Por hacer" },
+					"b": { "status": "Por hacer" }
+				}
+			}
+		},
+		{
+			"id": "s31",
+			"title": "Move the urgent backlog into the next cycle",
+			"prompt": "Pasa lo urgente del backlog de OPN al próximo ciclo.",
+			"setup": [
+				{
+					"tool": "create_cycle",
+					"args": {
+						"project": "OPN",
+						"name": "Próximo s31",
+						"start": "2099-01-01",
+						"end": "2099-01-14"
+					}
+				},
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{
+								"project": "OPN",
+								"title": "Caída del login",
+								"priority": "urgent"
+							},
+							{
+								"project": "OPN",
+								"title": "Pagos duplicados",
+								"priority": "urgent"
+							},
+							{
+								"project": "OPN",
+								"title": "Pulir los iconos",
+								"priority": "low"
+							}
+						]
+					},
+					"as": ["a", "b", "c"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "get_context",
+					"args": { "project": "OPN" },
+					"expectText": ["Próximo s31"]
+				},
+				{
+					"tool": "search_issues",
+					"args": {
+						"project": "OPN",
+						"cycle": "backlog",
+						"priority": "urgent"
+					},
+					"expectText": ["{a}", "{b}"]
+				},
+				{
+					"tool": "bulk_update",
+					"args": { "issues": ["{a}", "{b}"], "changes": { "cycle": "next" } }
+				}
+			],
+			"expect": {
+				"tasks": {
+					"a": { "cycleName": "Próximo s31" },
+					"b": { "cycleName": "Próximo s31" },
+					"c": { "cycleName": null }
+				}
+			}
+		},
+		{
+			"id": "s32",
+			"title": "Create a milestone and put a task in it",
+			"prompt": "Crea el hito Lanzamiento para el 30 de marzo y mete en él la tarea \"Landing de precios\" de OPN.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [{ "project": "OPN", "title": "Landing de precios" }]
+					},
+					"as": ["a"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "create_milestone",
+					"args": { "name": "Lanzamiento", "target": "2026-03-30" },
+					"expectText": ["Lanzamiento"]
+				},
+				{
+					"tool": "update_issue",
+					"args": { "issue": "{a}", "milestone": "Lanzamiento" }
+				}
+			],
+			"expect": { "tasks": { "a": { "milestone": "Lanzamiento" } } }
+		},
+		{
+			"id": "s33",
+			"title": "Close the current cycle and open the next one",
+			"prompt": "Cierra el ciclo actual de OPN y crea el siguiente con el nombre \"Ciclo de cierre s33\".",
+			"setup": [
+				{ "tool": "create_cycle", "args": { "project": "OPN" } },
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{
+								"project": "OPN",
+								"title": "Revisar métricas del ciclo",
+								"cycle": "current"
+							}
+						]
+					},
+					"as": ["a"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "update_cycle",
+					"args": { "project": "OPN", "cycle": "current", "close": true },
+					"expectText": ["closed"]
+				},
+				{
+					"tool": "create_cycle",
+					"args": { "project": "OPN", "name": "Ciclo de cierre s33" },
+					"expectText": ["Ciclo de cierre s33"]
+				}
+			],
+			"expect": { "tasks": { "a": { "status": "Por hacer" } } }
+		},
+		{
+			"id": "s34",
+			"title": "Reschedule a milestone and close it",
+			"prompt": "El hito \"Beta s34\" se movió al 30 de junio y ya está hecho: actualiza la fecha y ciérralo.",
+			"setup": [
+				{
+					"tool": "create_milestone",
+					"args": { "name": "Beta s34", "target": "2026-05-15" }
+				},
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{
+								"project": "OPN",
+								"title": "Cerrar la beta",
+								"milestone": "Beta s34"
+							}
+						]
+					},
+					"as": ["a"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "update_milestone",
+					"args": {
+						"milestone": "Beta s34",
+						"target": "2026-06-30",
+						"closed": true
+					},
+					"expectText": ["2026-06-30"]
+				}
+			],
+			"expect": { "tasks": { "a": { "milestone": "Beta s34" } } }
 		}
 	]
 }

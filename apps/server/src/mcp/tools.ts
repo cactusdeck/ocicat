@@ -4,20 +4,25 @@ import {
 	addRelation,
 	type Ctx,
 	claimTask,
+	closeCycle,
 	createComment,
+	createCycle,
 	createLabel,
+	createMilestone,
 	createTasks,
 	deleteComment,
 	deleteTask,
 	findDeletedTask,
 	getAttachmentContent,
 	getContext,
+	getCycle as getCycleById,
 	getTaskById,
 	getWorkspace,
 	type HumanRefs,
 	listActivity,
 	listCustomFields,
 	listLabels,
+	listMilestones,
 	listNotifications,
 	listProjects,
 	listRecentComments,
@@ -36,7 +41,9 @@ import {
 	templateDefaults,
 	undo as undoChanges,
 	updateComment,
+	updateCycle,
 	updateLabel,
+	updateMilestone,
 	updateTask,
 	updateTasks,
 	withClaims,
@@ -48,15 +55,19 @@ import {
 	type ClaimIssueInput,
 	type CreateIssueInput,
 	type CustomFieldDTO,
+	type CycleDTO,
 	type DeleteCommentInput,
 	type DeleteIssueInput,
 	type EditCommentInput,
+	type EditCycleInput,
 	type EditLabelInput,
+	type EditMilestoneInput,
 	type FieldValuesInput,
 	type FilterCondition,
 	type GetActivityInput,
 	type GetAttachmentInput,
 	type GetContextInput,
+	type GetCycleInput,
 	type GetIssueInput,
 	type LinkIssuesInput,
 	type ListInboxInput,
@@ -65,10 +76,13 @@ import {
 	MCP_ATTACH_MAX_BYTES,
 	MCP_TOOL_INPUTS,
 	type McpToolName,
+	type MilestoneDTO,
 	type MoveIssueInput,
 	type MoveTaskInput,
 	type MyQueueInput,
+	type NewCycleInput,
 	type NewLabelInput,
+	type NewMilestoneInput,
 	normalizeSearch,
 	PulsoError,
 	type ReactInput,
@@ -85,6 +99,7 @@ import type {
 	McpServer,
 	RegisteredTool,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { todayIn } from "../cycleJobs";
 import type { RateLimiter } from "../rateLimit";
 import {
 	clip,
@@ -112,6 +127,8 @@ export interface Call {
 	/** The workspace of the token. */
 	ws: string;
 	locale: McpLocale;
+	/** `PULSO_TIMEZONE`: the zone whose calendar day is "today". */
+	timeZone: string;
 }
 
 type Inputs = {
@@ -141,6 +158,11 @@ type Inputs = {
 	get_activity: GetActivityInput;
 	attach_file: AttachFileInput;
 	get_attachment: GetAttachmentInput;
+	get_cycle: GetCycleInput;
+	create_cycle: NewCycleInput;
+	update_cycle: EditCycleInput;
+	create_milestone: NewMilestoneInput;
+	update_milestone: EditMilestoneInput;
 };
 
 type Handler<N extends McpToolName> = (
@@ -149,7 +171,8 @@ type Handler<N extends McpToolName> = (
 ) => Promise<ToolReply>;
 
 const iso = (ms: number): string => new Date(ms).toISOString();
-const today = (ctx: Ctx): string => iso(ctx.now()).slice(0, 10);
+/** The caller's day: the server's `PULSO_TIMEZONE` calendar day, not plain UTC. */
+const today = (c: Call): string => todayIn(c.timeZone, c.ctx.now());
 const refOf = (r: { project?: { key: string }; task?: { number: number } }) =>
 	`${r.project?.key ?? "?"}-${r.task?.number ?? 0}`;
 
@@ -167,8 +190,8 @@ async function atItem<T>(index: number, fn: () => Promise<T>): Promise<T> {
 const resolve = (
 	c: Call,
 	refs: HumanRefs,
-	fields?: Parameters<typeof resolveRefs>[4],
-) => resolveRefs(c.ctx, c.actor, c.ws, refs, fields ?? {});
+	opts?: Parameters<typeof resolveRefs>[4],
+) => resolveRefs(c.ctx, c.actor, c.ws, refs, { today: today(c), ...opts });
 
 /** Ids of a list of people or labels (empty list: nothing to look up). */
 async function idsOf(
@@ -190,6 +213,8 @@ async function namesFor(
 		epicId?: string | null;
 		epic?: { ref: string } | null;
 		parentEpicId?: string | null;
+		cycleId?: string | null;
+		milestoneId?: string | null;
 	}[],
 	opts: { people?: boolean; labels?: boolean } = {},
 ): Promise<Names> {
@@ -202,6 +227,8 @@ async function namesFor(
 		{
 			...opts,
 			// A detail already carries its epic's reference; a summary (and a parent's epic) needs a lookup.
+			...(tasks.some((t) => t.cycleId) ? { cycleDay: today(c) } : {}),
+			...(tasks.some((t) => t.milestoneId) ? { milestones: true } : {}),
 			epicIds: tasks.flatMap((t) => [
 				...(t.epicId && !t.epic ? [t.epicId] : []),
 				...(!t.epicId && t.parentEpicId ? [t.parentEpicId] : []),
@@ -316,7 +343,12 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 	if (input.assignee !== undefined) refs.people = [input.assignee];
 	if (input.labels?.length) refs.labels = input.labels;
 	if (input.epic !== undefined) refs.epic = input.epic;
-	const r = await resolve(c, refs, { fields: { people: "assignee" } });
+	if (input.cycle !== undefined) refs.cycle = input.cycle;
+	if (input.milestone !== undefined) refs.milestone = input.milestone;
+	const r = await resolve(c, refs, {
+		fields: { people: "assignee" },
+		cycleFor: "filter",
+	});
 	if (input.status !== undefined)
 		conditions.push(
 			byCategory
@@ -336,6 +368,14 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 			op: "is",
 			values: [r.epicId ?? "none"],
 		});
+	if (r.cycleFilter !== undefined)
+		conditions.push({ field: "cycle", op: "is", values: [r.cycleFilter] });
+	if (input.milestone !== undefined)
+		conditions.push({
+			field: "milestone",
+			op: "is",
+			values: [r.milestoneId ?? "none"],
+		});
 	if (input.fields && Object.keys(input.fields).length > 0)
 		conditions.push(...(await fieldConditions(c, r.project?.id, input.fields)));
 	const page = await searchTasks(c.ctx, c.actor, {
@@ -346,7 +386,7 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 			...(input.query ? { q: input.query } : {}),
 		},
 		sort: { field: "updatedAt", dir: "desc" },
-		today: today(c.ctx),
+		today: today(c),
 		...(input.dueBefore ? { dueBefore: input.dueBefore } : {}),
 		...(input.cursor ? { cursor: input.cursor } : {}),
 		limit: input.limit ?? 20,
@@ -436,6 +476,8 @@ async function createIssue(input: CreateIssueInput, c: Call) {
 						...(it.assignees?.length ? { people: it.assignees } : {}),
 						...(it.labels?.length ? { labels: it.labels } : {}),
 						...(it.epic !== undefined ? { epic: it.epic } : {}),
+						...(it.cycle !== undefined ? { cycle: it.cycle } : {}),
+						...(it.milestone !== undefined ? { milestone: it.milestone } : {}),
 						...(it.fields ? { fields: it.fields } : {}),
 					},
 					{ fields: { people: "assignees" } },
@@ -474,6 +516,10 @@ async function createIssue(input: CreateIssueInput, c: Call) {
 					...(parent ? { parentId: parent.id } : {}),
 					...(it.type ? { type: it.type } : {}),
 					...(r.epicId !== undefined ? { epicId: r.epicId } : {}),
+					...(r.cycleId !== undefined ? { cycleId: r.cycleId } : {}),
+					...(r.milestoneId !== undefined
+						? { milestoneId: r.milestoneId }
+						: {}),
 					...(Object.keys(fields).length > 0 ? { fields } : {}),
 				};
 			}),
@@ -497,7 +543,12 @@ async function patchOf(
 	input: BulkUpdateInput["changes"] & { title?: string; description?: string },
 	c: Call,
 	statusId: string | undefined,
-	extra: { epicId?: string | null; fields?: FieldValuesInput } = {},
+	extra: {
+		epicId?: string | null;
+		cycleId?: string | null;
+		milestoneId?: string | null;
+		fields?: FieldValuesInput;
+	} = {},
 ): Promise<UpdateTaskInput> {
 	const add = await idsOf(c, "people", input.addAssignees, "addAssignees");
 	const remove = await idsOf(
@@ -528,6 +579,10 @@ async function patchOf(
 		...(input.priority ? { priority: input.priority } : {}),
 		...(input.type ? { type: input.type } : {}),
 		...(extra.epicId !== undefined ? { epicId: extra.epicId } : {}),
+		...(extra.cycleId !== undefined ? { cycleId: extra.cycleId } : {}),
+		...(extra.milestoneId !== undefined
+			? { milestoneId: extra.milestoneId }
+			: {}),
 		...(extra.fields ? { fields: extra.fields } : {}),
 		...(input.estimate !== undefined ? { estimate: input.estimate } : {}),
 		...(input.startDate !== undefined ? { startDate: input.startDate } : {}),
@@ -547,12 +602,16 @@ async function updateIssue(input: UpdateIssueInput, c: Call) {
 			task: input.issue,
 			...(input.status ? { status: input.status } : {}),
 			...(input.epic !== undefined ? { epic: input.epic } : {}),
+			...(input.cycle !== undefined ? { cycle: input.cycle } : {}),
+			...(input.milestone !== undefined ? { milestone: input.milestone } : {}),
 			...(input.fields ? { fields: input.fields } : {}),
 		},
 		{ fields: { task: "issue" } },
 	);
 	const patch = await patchOf(input, c, r.statusId, {
 		...(r.epicId !== undefined ? { epicId: r.epicId } : {}),
+		...(r.cycleId !== undefined ? { cycleId: r.cycleId } : {}),
+		...(r.milestoneId !== undefined ? { milestoneId: r.milestoneId } : {}),
 		...(r.fields ? { fields: r.fields } : {}),
 	});
 	const task = await updateTask(c.ctx, c.actor, r.task?.id ?? "", patch);
@@ -611,6 +670,21 @@ async function bulkUpdate(input: BulkUpdateInput, c: Call) {
 		input.changes.epic !== undefined
 			? (await resolve(c, { epic: input.changes.epic })).epicId
 			: undefined;
+	// A cycle belongs to one project: it is looked up in the project of the first task.
+	const cycleId =
+		input.changes.cycle !== undefined
+			? (
+					await resolve(
+						c,
+						{ task: input.issues[0] ?? "", cycle: input.changes.cycle },
+						{ fields: { task: "issues" } },
+					)
+				).cycleId
+			: undefined;
+	const milestoneId =
+		input.changes.milestone !== undefined
+			? (await resolve(c, { milestone: input.changes.milestone })).milestoneId
+			: undefined;
 	const fieldsByProject = input.changes.fields
 		? await fieldsPerProject(c, input.issues, input.changes.fields)
 		: undefined;
@@ -618,6 +692,8 @@ async function bulkUpdate(input: BulkUpdateInput, c: Call) {
 	const sample = fieldsByProject && Object.values(fieldsByProject)[0];
 	const patch = await patchOf(input.changes, c, statusId, {
 		...(epicId !== undefined ? { epicId } : {}),
+		...(cycleId !== undefined ? { cycleId } : {}),
+		...(milestoneId !== undefined ? { milestoneId } : {}),
 		...(sample ? { fields: sample } : {}),
 	});
 	const changed = await updateTasks(c.ctx, c.actor, input.issues, patch, {
@@ -768,6 +844,7 @@ async function getContextTool(input: GetContextInput, c: Call) {
 	if (input.project !== undefined) {
 		const out = await getContext(c.ctx, c.actor, input.project, {
 			workspace: c.ws,
+			today: today(c),
 		});
 		const [fields, templates] = await Promise.all([
 			listCustomFields(c.ctx, c.actor, out.project.id),
@@ -784,6 +861,29 @@ async function getContextTool(input: GetContextInput, c: Call) {
 				labels: out.labels.map((l) => l.name),
 				...(fields.length > 0 ? { fields: fields.map(fieldLine) } : {}),
 				...(templates.length > 0 ? { templates } : {}),
+				...(out.cycles
+					? {
+							cycle: {
+								...(out.cycles.current
+									? {
+											current: {
+												...cycleRef(out.cycles.current),
+												end: out.cycles.current.endDate,
+												percent: out.cycles.current.progress.percent,
+											},
+										}
+									: {}),
+								...(out.cycles.next
+									? {
+											next: {
+												...cycleRef(out.cycles.next),
+												start: out.cycles.next.startDate,
+											},
+										}
+									: {}),
+							},
+						}
+					: {}),
 				...(session ? { session } : {}),
 			},
 			c.locale,
@@ -796,11 +896,25 @@ async function getContextTool(input: GetContextInput, c: Call) {
 	]);
 	const scope =
 		c.actor.kind === "user" ? (c.actor.token?.scope ?? "write") : "write";
+	// A guest does not see milestones: the key is left out, not empty.
+	const open = await listMilestones(c.ctx, c.actor, c.ws).catch((e) => {
+		if (e instanceof PulsoError && e.code === "not_found") return null;
+		throw e;
+	});
 	return respond(
 		{
 			workspace: ws.name,
 			you: { name: me.name, scope },
 			projects: projects.map((p) => ({ key: p.key, name: p.name })),
+			...(open && open.length > 0
+				? {
+						milestones: open.slice(0, MILESTONES_IN_CONTEXT).map((m) => ({
+							name: m.name,
+							...(m.targetDate ? { target: m.targetDate } : {}),
+							percent: m.progress.percent,
+						})),
+					}
+				: {}),
 			...(session ? { session } : {}),
 		},
 		c.locale,
@@ -1179,6 +1293,164 @@ async function getAttachment(input: GetAttachmentInput, c: Call) {
 	);
 }
 
+/** The most open milestones `get_context` lists. */
+const MILESTONES_IN_CONTEXT = 20;
+
+/** `{ number, name? }`: how an agent names a cycle. */
+const cycleRef = (cy: { number: number; name: string | null }) => ({
+	number: cy.number,
+	...(cy.name ? { name: cy.name } : {}),
+});
+
+const cycleLine = (cy: CycleDTO) => ({
+	...cycleRef(cy),
+	start: cy.startDate,
+	end: cy.endDate,
+	state: cy.state,
+});
+
+const milestoneLine = (m: MilestoneDTO) => ({
+	name: m.name,
+	...(m.description !== "" ? { description: m.description } : {}),
+	...(m.targetDate ? { target: m.targetDate } : {}),
+	...(m.closedAt !== null ? { closed: true } : {}),
+	percent: m.progress.percent,
+});
+
+/** The id of the cycle `ref` means in `project`; `none` and `backlog` are no cycle and fail here. */
+async function cycleIdOf(c: Call, project: string, ref: string) {
+	const r = await resolve(c, { project, cycle: ref });
+	if (!r.cycleId)
+		throw new PulsoError(
+			"validation",
+			pick(
+				c.locale,
+				`«${ref}» no es un ciclo concreto`,
+				`"${ref}" is not a specific cycle`,
+			),
+			{
+				field: "cycle",
+				valid: ["current", "next", "previous", "<number>", "<name>"],
+			},
+		);
+	return { id: r.cycleId, project: r.project };
+}
+
+async function getCycleTool(input: GetCycleInput, c: Call) {
+	const { id } = await cycleIdOf(c, input.project, input.cycle ?? "current");
+	const cycle = await getCycleById(c.ctx, c.actor, id, { today: today(c) });
+	const page = await searchTasks(c.ctx, c.actor, {
+		workspaceId: c.ws,
+		projectId: cycle.projectId,
+		filter: { conditions: [{ field: "cycle", op: "is", values: [id] }] },
+		sort: { field: "rank", dir: "asc" },
+		today: today(c),
+		...(input.cursor ? { cursor: input.cursor } : {}),
+		limit: 20,
+	});
+	const items = await withClaims(c.ctx.db, page.items, c.ctx.now());
+	const names = await namesFor(c, items);
+	const p = cycle.progress;
+	const pointsTotal = Object.values(p.points).reduce((a, b) => a + b, 0);
+	return respond(
+		{
+			cycle: cycleLine(cycle),
+			progress: {
+				percent: p.percent,
+				tasks: p.tasks,
+				...(pointsTotal > 0 ? { points: p.points } : {}),
+			},
+			total: page.total,
+			tasks: items.map((t) => compactTask(t, names, input.detail === "full")),
+			...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+		},
+		c.locale,
+		{ list: "tasks" },
+	);
+}
+
+async function createCycleTool(input: NewCycleInput, c: Call) {
+	const r = await resolve(c, { project: input.project });
+	const cycle = await createCycle(
+		c.ctx,
+		c.actor,
+		r.project?.id ?? "",
+		{
+			...(input.name !== undefined ? { name: input.name } : {}),
+			...(input.start !== undefined ? { startDate: input.start } : {}),
+			...(input.end !== undefined ? { endDate: input.end } : {}),
+		},
+		{ today: today(c) },
+	);
+	return respond({ cycle: cycleLine(cycle) }, c.locale);
+}
+
+async function updateCycleTool(input: EditCycleInput, c: Call) {
+	const patch = {
+		...(input.name !== undefined ? { name: input.name } : {}),
+		...(input.start !== undefined ? { startDate: input.start } : {}),
+		...(input.end !== undefined ? { endDate: input.end } : {}),
+	};
+	if (Object.keys(patch).length === 0 && !input.close)
+		throw new PulsoError(
+			"validation",
+			pick(
+				c.locale,
+				"Indica qué cambiar: name, start, end o close",
+				"Say what to change: name, start, end or close",
+			),
+			{ field: "name", valid: ["name", "start", "end", "close"] },
+		);
+	const { id } = await cycleIdOf(c, input.project, input.cycle);
+	let cycle: CycleDTO | undefined;
+	if (Object.keys(patch).length > 0)
+		cycle = await updateCycle(c.ctx, c.actor, id, patch, { today: today(c) });
+	if (input.close)
+		cycle = await closeCycle(c.ctx, c.actor, id, { today: today(c) });
+	if (!cycle) throw new Error("unreachable");
+	return respond(
+		{
+			cycle: cycleLine(cycle),
+			...(cycle.summary ? { summary: cycle.summary } : {}),
+		},
+		c.locale,
+	);
+}
+
+async function createMilestoneTool(input: NewMilestoneInput, c: Call) {
+	const m = await createMilestone(c.ctx, c.actor, c.ws, {
+		name: input.name,
+		...(input.description !== undefined
+			? { description: input.description }
+			: {}),
+		...(input.target !== undefined ? { targetDate: input.target } : {}),
+	});
+	return respond({ milestone: milestoneLine(m) }, c.locale);
+}
+
+async function updateMilestoneTool(input: EditMilestoneInput, c: Call) {
+	const r = await resolve(c, { milestone: input.milestone });
+	if (!r.milestoneId)
+		throw new PulsoError(
+			"validation",
+			pick(
+				c.locale,
+				"«none» no es un hito: indica su nombre",
+				'"none" is not a milestone: give its name',
+			),
+			{ field: "milestone", valid: [] },
+		);
+	const m = await updateMilestone(c.ctx, c.actor, r.milestoneId, {
+		...(input.name !== undefined ? { name: input.name } : {}),
+		...(input.description !== undefined
+			? { description: input.description }
+			: {}),
+		...(input.target !== undefined ? { targetDate: input.target } : {}),
+		...(input.closed !== undefined ? { closed: input.closed } : {}),
+	});
+	return respond({ milestone: milestoneLine(m) }, c.locale);
+}
+
 interface Spec<N extends McpToolName> {
 	description: string;
 	write: boolean;
@@ -1344,6 +1616,36 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 		write: false,
 		run: getAttachment,
 	},
+	get_cycle: {
+		description:
+			'A cycle with its progress and tasks, e.g. {"project":"PUL"} for the current one or {"project":"PUL","cycle":"next"}; cycle can also be "previous", a number or a name. Use cursor for more tasks.',
+		write: false,
+		run: getCycleTool,
+	},
+	create_cycle: {
+		description:
+			'Create a cycle (sprint), e.g. {"project":"PUL","name":"Sprint 4"}; without start and end it begins after the last cycle and lasts the project\'s usual weeks. Dates cannot overlap another cycle.',
+		write: true,
+		run: createCycleTool,
+	},
+	update_cycle: {
+		description:
+			'Rename, move the dates of or close a cycle, e.g. {"project":"PUL","cycle":"current","close":true}. Closing moves its open tasks to the next cycle and answers with a summary.',
+		write: true,
+		run: updateCycleTool,
+	},
+	create_milestone: {
+		description:
+			'Create a milestone shared by the workspace, e.g. {"name":"Lanzamiento","target":"2026-03-30"}. Names are unique ignoring case; put tasks in it with update_issue milestone.',
+		write: true,
+		run: createMilestoneTool,
+	},
+	update_milestone: {
+		description:
+			'Rename, reschedule or close a milestone found by name, e.g. {"milestone":"Lanzamiento","target":"2026-04-15"} or {"milestone":"Lanzamiento","closed":true}.',
+		write: true,
+		run: updateMilestoneTool,
+	},
 };
 
 /** Tools that change things: hidden from a read token, which gets a permission error if it calls one. */
@@ -1366,6 +1668,8 @@ export function registerTools(
 		ctx: Ctx;
 		limiter: RateLimiter;
 		sessionKey: string;
+		/** `PULSO_TIMEZONE`: the zone whose day is "today". */
+		timeZone: string;
 		/** Told the name of every tool a client calls (for "Probar conexión"). */
 		onCall?: (tool: string) => void;
 	},
@@ -1407,6 +1711,7 @@ export function registerTools(
 						actor,
 						ws: actor.token.workspaceId,
 						locale,
+						timeZone: env.timeZone,
 					};
 					return await (spec.run as Handler<McpToolName>)(input, call);
 				} catch (err) {
