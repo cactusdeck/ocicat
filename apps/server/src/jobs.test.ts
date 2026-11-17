@@ -1,3 +1,4 @@
+import { mailOutbox, runTx, users } from "@cactusdeck/pulso-core";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -191,6 +192,38 @@ describe("runMaintenance", () => {
 		expect(line).toMatch(/avisos antiguos/);
 		expect(line).toMatch(/sesiones/);
 		expect(line).toMatch(/entregas de webhook/);
+		expect(line).toMatch(/correos antiguos/);
 		expect(line).not.toContain("\n");
+	});
+
+	it("drops finished mail older than 14 days from the outbox", async () => {
+		const ctx = await createTestCtx();
+		const id = ctx.newId();
+		await runTx(ctx, async (tx) => {
+			await tx.insert(users).values({
+				id,
+				kind: "person",
+				email: "a@x.co",
+				name: "A",
+				locale: "es",
+				theme: "system",
+				isInstanceAdmin: false,
+				createdAt: ctx.now(),
+			});
+			for (const status of ["sent", "pending"] as const)
+				await tx.insert(mailOutbox).values({
+					id: ctx.newId(),
+					userId: id,
+					kind: "notice",
+					refs: "[]",
+					sendAfter: ctx.now(),
+					status,
+					createdAt: ctx.now(),
+				});
+		});
+		ctx.advance(15 * 24 * HOUR);
+		expect(await runMaintenance(ctx)).toContain("1 correos antiguos");
+		const left = await ctx.db.select().from(mailOutbox);
+		expect(left.map((r) => r.status)).toEqual(["pending"]);
 	});
 });

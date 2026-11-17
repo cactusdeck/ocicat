@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "../ctx";
 import {
+	instanceSettings,
 	invitations,
 	memberships,
 	sessions,
@@ -79,6 +80,26 @@ describe("createInvitation", () => {
 		expect(mail.html).toContain(res.url);
 	});
 
+	it("the mail is the installation's branded layout, with the link as its button", async () => {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		await ctx.db
+			.update(instanceSettings)
+			.set({ value: "Acme <HQ>" })
+			.where(eq(instanceSettings.key, "instance_name"));
+		const res = await createInvitation(ctx, admin, ws.id, {
+			email: "ana2@equipo.com",
+			role: "member",
+			teamIds: [],
+		});
+		const mail = expectDefined(ctx.sent[0]);
+		expect(mail.html).toContain("Acme &lt;HQ&gt;");
+		expect(mail.html).toContain(`href="${res.url}"`);
+		expect(mail.html).toContain("Enviado con Pulso");
+		expect(mail.text).toContain("Enviado con Pulso");
+		expect(mail.text.match(/https:\/\/\S+/)?.[0]).toBe(res.url);
+	});
+
 	it("stores only the token hash", async () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);
@@ -128,6 +149,7 @@ describe("createInvitation", () => {
 				send: async () => {
 					throw new Error("smtp down");
 				},
+				ready: async () => true,
 			},
 		});
 		const { admin, ws } = await setupAdmin(ctx);
@@ -153,6 +175,7 @@ describe("createInvitation", () => {
 						onSend();
 						return new Promise(() => {});
 					},
+					ready: async () => true,
 				},
 			});
 			const { admin, ws } = await setupAdmin(ctx);

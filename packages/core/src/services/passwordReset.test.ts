@@ -40,6 +40,20 @@ describe("requestPasswordReset", () => {
 		);
 	});
 
+	it("the mail is the installation's branded layout, with the link as its button", async () => {
+		const ctx = await createTestCtx();
+		const { input } = await seedSetup(ctx);
+		await requestPasswordReset(ctx, { email: input.email });
+		await waitForMail(ctx);
+		const mail = expectDefined(ctx.sent[0]);
+		const link = sentLink(ctx, 0);
+		expect(link).toMatch(/^https:\/\/pulso\.test\/reset\/[\w-]+$/);
+		expect(mail.html).toContain(`href="${link}"`);
+		expect(mail.html).toContain("Pulso");
+		expect(mail.html).toContain("Enviado con Pulso");
+		expect(mail.text).toContain("Enviado con Pulso");
+	});
+
 	it("writes in English for English users", async () => {
 		const ctx = await createTestCtx();
 		await seedUser(ctx, { email: "en@x.com", locale: "en" });
@@ -75,6 +89,7 @@ describe("requestPasswordReset", () => {
 				send: async () => {
 					throw new Error("smtp down");
 				},
+				ready: async () => true,
 			},
 		});
 		await seedUser(failing, { email: "a@x.com" });
@@ -85,7 +100,7 @@ describe("requestPasswordReset", () => {
 
 	it("resolves even if the mailer never answers or throws synchronously", async () => {
 		const hanging = await createTestCtx({
-			mailer: { send: () => new Promise(() => {}) },
+			mailer: { send: () => new Promise(() => {}), ready: async () => true },
 		});
 		await seedUser(hanging, { email: "a@x.com" });
 		await expect(
@@ -96,6 +111,7 @@ describe("requestPasswordReset", () => {
 				send: () => {
 					throw new Error("sync");
 				},
+				ready: async () => true,
 			},
 		});
 		await seedUser(throwing, { email: "a@x.com" });

@@ -13,6 +13,7 @@ import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
 import { startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
+import { startMailJobs } from "./mailJobs";
 import { createMcp } from "./mcp/server";
 import { attachRealtime } from "./realtime/socket";
 import { createWebhookRunner, guardSecretKey, selfGuard } from "./webhooks";
@@ -98,6 +99,10 @@ async function main(): Promise<void> {
 	// Cycle hand-over: a pass 30 s after start, then every 15 minutes.
 	const cycleJobs = startCycleJobs({ ctx, timeZone: config.timeZone });
 	mcp.start();
+	// Outgoing mail: a pass every 30 s over what core queued. Notices and
+	// digests get their renderers with their own tasks; until then a queued row
+	// has nothing to say and is skipped (nothing queues one yet).
+	const mailJobs = startMailJobs({ ctx, render: async () => null });
 	// Wake-up webhooks for agents: a pass every 15 s over what core queued.
 	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
 	webhooks.start();
@@ -120,12 +125,12 @@ async function main(): Promise<void> {
 		stopping = true;
 		console.log(`${signal} recibido, cerrando…`);
 		setTimeout(() => process.exit(1), 10_000).unref();
-		// Order matters: the background jobs and the webhook loop stop first (a
-		// sweep or delivery in progress finishes), then the live sockets get `bye shutdown` and close, then the
+		// Order matters: the background jobs (mail included) and the webhook loop
+		// stop first (a sweep, send or delivery in progress finishes), then the live sockets get `bye shutdown` and close, then the
 		// MCP sessions (their open streams would hold server.close() just like
 		// the sockets), then the server, then the database. Upgraded sockets are
 		// not idle keep-alives: server.close() would wait for them forever.
-		Promise.all([jobs.stop(), cycleJobs.stop()])
+		Promise.all([jobs.stop(), cycleJobs.stop(), mailJobs.stop()])
 			.finally(() => webhooks.stop())
 			.finally(() => realtime.stop())
 			.finally(() => mcp.stop())

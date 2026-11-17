@@ -885,3 +885,40 @@ export const webhookDeliveries = sqliteTable(
 		index("webhook_deliveries_user_id_task_id_idx").on(t.userId, t.taskId),
 	],
 );
+
+/**
+ * Mail waiting to go out (`mailOutbox.ts` decides what is due; the server's
+ * mail job renders and sends). One row per mail, not per notice: notices of
+ * one person that arrive while a row is pending join it. References only:
+ * `refs` is the JSON list of notification ids (`notice`) or the digest's
+ * `YYYY-MM-DD` day (`digest`); the text is built when it is sent.
+ */
+export const mailOutbox = sqliteTable(
+	"mail_outbox",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, cascade),
+		kind: text("kind", { enum: ["notice", "digest"] }).notNull(),
+		refs: text("refs").notNull(),
+		sendAfter: integer("send_after").notNull(),
+		/** Attempts started (counted when a row is claimed). */
+		attempts: integer("attempts").notNull().default(0),
+		status: text("status", {
+			enum: ["pending", "sending", "sent", "skipped", "failed"],
+		})
+			.notNull()
+			.default("pending"),
+		/** When the row went `sending`; a stale claim is given back. */
+		claimedAt: integer("claimed_at"),
+		/** Short, one line, never with credentials. */
+		lastError: text("last_error"),
+		createdAt: integer("created_at").notNull(),
+		sentAt: integer("sent_at"),
+	},
+	(t) => [
+		index("mail_outbox_status_send_after_idx").on(t.status, t.sendAfter),
+		index("mail_outbox_user_id_status_idx").on(t.userId, t.status),
+	],
+);

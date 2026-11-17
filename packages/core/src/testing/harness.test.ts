@@ -49,6 +49,7 @@ describe("createTestCtx", () => {
 		const msg = { to: "a@b.c", subject: "s", text: "t", html: "<p>t</p>" };
 		await ctx.mailer?.send(msg);
 		expect(ctx.sent).toEqual([msg]);
+		expect(await ctx.mailer?.ready()).toBe(true);
 		expect((await createTestCtx({ mailer: null })).mailer).toBeNull();
 	});
 });

@@ -214,6 +214,7 @@ export async function createTestCtx(
 			send: async (msg) => {
 				sent.push(msg);
 			},
+			ready: async () => true,
 		},
 		files,
 		secrets,

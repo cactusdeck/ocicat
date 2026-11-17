@@ -69,13 +69,22 @@ export interface PasswordHasher {
 	verify(pw: string, stored: string): Promise<boolean>;
 }
 
+export interface MailMessage {
+	to: string;
+	subject: string;
+	text: string;
+	html: string;
+	/** Extra headers (`List-Unsubscribe`…); the adapter keeps each value on one line. */
+	headers?: Record<string, string>;
+}
+
 export interface Mailer {
-	send(msg: {
-		to: string;
-		subject: string;
-		text: string;
-		html: string;
-	}): Promise<void>;
+	send(msg: MailMessage): Promise<void>;
+	/**
+	 * Whether a configuration is in force right now. Looks at the configuration
+	 * only (no network), so it may run inside a transaction. Ask `mailReady(ctx)`.
+	 */
+	ready(): Promise<boolean>;
 }
 
 /**
@@ -161,6 +170,8 @@ export interface Ctx {
 	hasher: PasswordHasher;
 	/** `null` when the instance has no mail configured. */
 	mailer: Mailer | null;
+	/** How long a notice waits in the outbox for others to join it; default `NOTICE_DELAY_MS`. */
+	mailDelayMs?: number;
 	files: FileStore;
 	secrets: Secrets;
 	/** Receives announced live events after their transaction commits. */

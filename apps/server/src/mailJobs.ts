@@ -1,0 +1,137 @@
+import {
+	type Ctx,
+	type MailMessage,
+	mailReady,
+	markResult,
+	type OutboxRow,
+	scrubMailError,
+	takeDue,
+} from "@cactusdeck/pulso-core";
+
+/**
+ * The sending side of the mail outbox: core queues and decides (`mailOutbox.ts`),
+ * this loop claims what is due, asks `render` for the message and hands it to
+ * the mailer. Delivery is at least once (see `mailOutbox.ts`). Nothing here
+ * logs an address, a message or a credential.
+ */
+
+/** The loop looks for due mail this often (retries are due times in the table, not timers). */
+export const MAIL_EVERY_MS = 30_000;
+/**
+ * A send still unanswered after this counts as failed, so a hung server never
+ * holds a pass (the adapter's own timeouts are 10 s per step).
+ */
+export const MAIL_SEND_TIMEOUT_MS = 30_000;
+
+export type MailJobsOptions = {
+	ctx: Ctx;
+	/** The message for a claimed row, or `null` when nothing is left to say (the row is skipped). */
+	render: (row: OutboxRow) => Promise<MailMessage | null>;
+	everyMs?: number;
+	/** Where a pass that broke says so; a failed send is recorded on its row instead. */
+	error?: (line: string) => void;
+};
+
+export type MailJobs = {
+	/** Runs one pass now unless one is running or the jobs were stopped; `true` when it ran. */
+	runNow(): Promise<boolean>;
+	/** Asks for a pass soon: now, or right after the one in progress. */
+	kick(): void;
+	/** Cancels the timer and waits for the batch in progress. */
+	stop(): Promise<void>;
+};
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new Error("Tiempo de envío agotado")), ms);
+	});
+	return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Mail on a timer: a pass every 30 seconds (and on `kick()`) claims up to 20
+ * due rows and sends them side by side. Passes never overlap, the timer never
+ * keeps the process alive, and a failure is recorded on its row (retried by
+ * core), never thrown.
+ */
+export function startMailJobs(opts: MailJobsOptions): MailJobs {
+	const { ctx, render } = opts;
+	const error = opts.error ?? ((line) => console.error(line));
+	let running: Promise<void> | null = null;
+	let again = false;
+	let stopped = false;
+
+	async function attempt(row: OutboxRow): Promise<"sent" | "skipped"> {
+		// Read at send time: a configuration removed since queueing means no mail.
+		if (!(await mailReady(ctx)) || !ctx.mailer) return "skipped";
+		const message = await render(row);
+		if (message === null) return "skipped";
+		await within(ctx.mailer.send(message), MAIL_SEND_TIMEOUT_MS);
+		return "sent";
+	}
+
+	async function deliver(row: OutboxRow): Promise<void> {
+		let result: "sent" | "skipped" | { error: string };
+		try {
+			result = await attempt(row);
+		} catch (e) {
+			result = { error: messageOf(e) };
+		}
+		await markResult(ctx, row.id, result);
+	}
+
+	async function pass(): Promise<void> {
+		try {
+			const due = await takeDue(ctx);
+			await Promise.all(
+				due.map((row) =>
+					deliver(row).catch((e: unknown) =>
+						error(
+							`Correo: no se pudo anotar un envío: ${scrubMailError(messageOf(e))}`,
+						),
+					),
+				),
+			);
+		} catch (e) {
+			error(
+				`Correo: no se pudo leer la bandeja de salida: ${scrubMailError(messageOf(e))}`,
+			);
+		}
+	}
+
+	async function runNow(): Promise<boolean> {
+		if (stopped || running) return false;
+		const current = pass().finally(() => {
+			running = null;
+			if (again && !stopped) {
+				again = false;
+				void runNow();
+			}
+		});
+		running = current;
+		await current;
+		return true;
+	}
+
+	const timer = setInterval(() => {
+		void runNow();
+	}, opts.everyMs ?? MAIL_EVERY_MS);
+	timer.unref();
+
+	return {
+		runNow,
+		kick() {
+			if (stopped) return;
+			if (running) again = true;
+			else void runNow();
+		},
+		async stop() {
+			stopped = true;
+			clearInterval(timer);
+			await running;
+		},
+	};
+}

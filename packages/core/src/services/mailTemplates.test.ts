@@ -1,0 +1,173 @@
+import {
+	DEFAULT_ACCENT,
+	DEFAULT_PRIORITY_APPEARANCE,
+	resolveTheme,
+} from "@cactusdeck/pulso-shared";
+import { describe, expect, it } from "vitest";
+import { instanceSettings } from "../db/schema";
+import { createTestCtx } from "../testing/harness";
+import { loadMailBrand, type MailBrand, renderMail } from "./mailTemplates";
+
+const brand: MailBrand = {
+	instanceName: "Acme <Equipo>",
+	logoUrl: null,
+	accent: "#1a7f55",
+	accentText: "#ffffff",
+	publicUrl: "https://pulso.test",
+};
+
+const HOSTILE = `<script>alert("x")</script> & 'co'`;
+
+describe("renderMail", () => {
+	it("escapes every piece of text in the HTML and keeps it as is in the text", () => {
+		const { text, html } = renderMail(brand, "es", [
+			{ kind: "heading", text: HOSTILE },
+			{ kind: "paragraph", text: HOSTILE },
+			{ kind: "button", text: HOSTILE, url: "https://pulso.test/a?b=1&c=2" },
+			{
+				kind: "list",
+				items: [
+					{ text: HOSTILE, meta: HOSTILE, url: "https://pulso.test/t/1" },
+				],
+			},
+		]);
+		expect(html).not.toContain("<script>");
+		expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+		expect(html).toContain("Acme &lt;Equipo&gt;");
+		expect(html).not.toContain("Acme <Equipo>");
+		expect(html).toContain('href="https://pulso.test/a?b=1&amp;c=2"');
+		expect(text).toContain(HOSTILE);
+		expect(text).toContain("https://pulso.test/a?b=1&c=2");
+		expect(text).toContain("https://pulso.test/t/1");
+		expect(text).not.toContain("&lt;");
+	});
+
+	it("paints the button with the accent and its contrast text", () => {
+		const { html } = renderMail(
+			{ ...brand, accent: "#ffeb3b", accentText: "#1c1c1c" },
+			"es",
+			[{ kind: "button", text: "Abrir", url: "https://pulso.test/x" }],
+		);
+		expect(html).toMatch(/background(-color)?:\s*#ffeb3b/);
+		expect(html).toMatch(/[^-]color:\s*#1c1c1c/);
+	});
+
+	it("shows the installation's logo by its public URL, or its name without one", () => {
+		const withLogo = renderMail(
+			{ ...brand, logoUrl: "https://pulso.test/brand/abc" },
+			"es",
+			[{ kind: "paragraph", text: "Hola" }],
+		);
+		expect(withLogo.html).toContain('src="https://pulso.test/brand/abc"');
+		expect(withLogo.html).toContain('alt="Acme &lt;Equipo&gt;"');
+		const noLogo = renderMail(brand, "es", [
+			{ kind: "paragraph", text: "Hola" },
+		]);
+		expect(noLogo.html).not.toContain("<img");
+		expect(noLogo.html).toContain("Acme &lt;Equipo&gt;");
+		expect(noLogo.text).toContain("Acme <Equipo>");
+	});
+
+	it("never links anything that is not http(s)", () => {
+		const { html, text } = renderMail(brand, "es", [
+			{ kind: "button", text: "Mal", url: "javascript:alert(1)" },
+			{ kind: "list", items: [{ text: "Otro", url: "data:text/html,x" }] },
+		]);
+		expect(html).not.toContain("javascript:");
+		expect(html).not.toContain("data:text");
+		expect(text).not.toContain("javascript:");
+	});
+
+	it("signs every mail with the fixed Pulso line, in Spanish and in English", () => {
+		const body = [{ kind: "paragraph" as const, text: "x" }];
+		const es = renderMail(brand, "es", body);
+		const en = renderMail(brand, "en", body);
+		expect(es.text).toContain("Enviado con Pulso");
+		expect(es.html).toContain("Enviado con Pulso");
+		expect(en.text).toContain("Sent with Pulso");
+		expect(en.html).toContain("Sent with Pulso");
+		expect(es.html).toContain('lang="es"');
+		expect(en.html).toContain('lang="en"');
+	});
+
+	it("adds the unsubscribe link to the footer only when given, in the reader's language", () => {
+		const body = [{ kind: "paragraph" as const, text: "x" }];
+		const url = "https://pulso.test/unsubscribe/tok";
+		const es = renderMail(brand, "es", body, { unsubscribeUrl: url });
+		const en = renderMail(brand, "en", body, { unsubscribeUrl: url });
+		expect(es.text).toContain(`Dejar de recibir estos correos: ${url}`);
+		expect(es.html).toContain(`href="${url}"`);
+		expect(es.html).toContain("Dejar de recibir estos correos");
+		expect(en.text).toContain(`Stop receiving these emails: ${url}`);
+		expect(en.html).toContain("Stop receiving these emails");
+		const none = renderMail(brand, "es", body);
+		expect(none.text).not.toContain("Dejar de recibir");
+		expect(none.html).not.toContain("unsubscribe");
+	});
+
+	it("puts the body's first link before any other URL of the text", () => {
+		const { text } = renderMail(brand, "es", [
+			{ kind: "paragraph", text: "Hola" },
+			{ kind: "button", text: "Aceptar", url: "https://pulso.test/invite/t" },
+		]);
+		expect(text.match(/https:\/\/\S+/)?.[0]).toBe(
+			"https://pulso.test/invite/t",
+		);
+	});
+
+	it("lists items with their meta, and the item without a link as plain text", () => {
+		const { text, html } = renderMail(brand, "en", [
+			{
+				kind: "list",
+				items: [
+					{ text: "PUL-1 Fix it", meta: "Ana mentioned you" },
+					{ text: "PUL-2 Ship", url: "https://pulso.test/w/a/t/PUL-2" },
+				],
+			},
+		]);
+		expect(text).toContain("- PUL-1 Fix it (Ana mentioned you)");
+		expect(text).toContain("- PUL-2 Ship\n  https://pulso.test/w/a/t/PUL-2");
+		expect(html).toContain("<li");
+		expect(html).toContain('href="https://pulso.test/w/a/t/PUL-2"');
+	});
+});
+
+describe("loadMailBrand", () => {
+	it("defaults: the name Pulso, the default accent, no logo", async () => {
+		const ctx = await createTestCtx();
+		const b = await loadMailBrand(ctx);
+		const light = resolveTheme(DEFAULT_ACCENT).colors.light;
+		expect(b).toEqual({
+			instanceName: "Pulso",
+			logoUrl: null,
+			accent: light.accent,
+			accentText: light.accentContrast,
+			publicUrl: "https://pulso.test",
+		});
+	});
+
+	it("uses the installation's name, its light logo by public URL and its corrected accent", async () => {
+		const ctx = await createTestCtx();
+		const logo = "0b7a3a5e-4b8f-4f3a-9f0e-0a1b2c3d4e5f";
+		await ctx.db.insert(instanceSettings).values([
+			{ key: "instance_name", value: "Acme" },
+			{
+				key: "appearance",
+				value: JSON.stringify({
+					accent: "#ffeb3b",
+					logoLightId: logo,
+					logoDarkId: null,
+					faviconId: null,
+					priorities: DEFAULT_PRIORITY_APPEARANCE,
+					weekStartsOn: 1,
+				}),
+			},
+		]);
+		const b = await loadMailBrand(ctx);
+		const light = resolveTheme("#ffeb3b").colors.light;
+		expect(b.instanceName).toBe("Acme");
+		expect(b.logoUrl).toBe(`https://pulso.test/brand/${logo}`);
+		expect(b.accent).toBe(light.accent);
+		expect(b.accentText).toBe(light.accentContrast);
+	});
+});

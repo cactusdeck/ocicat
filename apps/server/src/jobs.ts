@@ -6,6 +6,7 @@ import {
 	purgeNotifications,
 	purgeOAuth,
 	purgeOrphanFiles,
+	purgeOutbox,
 	purgeUnusedBrandAssets,
 } from "@cactusdeck/pulso-core";
 
@@ -68,6 +69,10 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 				const r = await purgeOAuth(ctx);
 				return `OAuth: ${r.codes} códigos, ${r.refresh} renovaciones, ${r.clients} clientes sin uso`;
 			},
+		},
+		{
+			name: "correos",
+			run: async () => `${await purgeOutbox(ctx)} correos antiguos`,
 		},
 		{
 			name: "webhooks",

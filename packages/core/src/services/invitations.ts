@@ -26,7 +26,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken, can } from "../policy";
 import { createSession } from "./auth";
-import { textToHtml } from "./mail";
+import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import {
 	parseTeamIds,
 	toInvitationDTO,
@@ -118,20 +118,48 @@ export async function loadLiveInvitation(
 }
 
 function invitationMessage(
-	locale: string,
+	locale: Locale,
 	inviter: string,
 	workspace: string,
 	url: string,
-) {
+): { subject: string; body: MailBlock[] } {
 	if (locale === "en") {
 		return {
 			subject: `${inviter} invited you to ${workspace} on Pulso`,
-			text: `${inviter} invited you to join ${workspace} on Pulso.\n\nUse this link to accept. It works once and expires in 7 days:\n\n${url}\n\nIf you weren't expecting it, you can ignore this message.`,
+			body: [
+				{
+					kind: "paragraph",
+					text: `${inviter} invited you to join ${workspace} on Pulso.`,
+				},
+				{
+					kind: "paragraph",
+					text: "Use this link to accept. It works once and expires in 7 days.",
+				},
+				{ kind: "button", text: "Accept the invitation", url },
+				{
+					kind: "paragraph",
+					text: "If you weren't expecting it, you can ignore this message.",
+				},
+			],
 		};
 	}
 	return {
 		subject: `${inviter} te invitó a ${workspace} en Pulso`,
-		text: `${inviter} te invitó a unirte a ${workspace} en Pulso.\n\nUsa este enlace para aceptar. Sirve una sola vez y vence en 7 días:\n\n${url}\n\nSi no lo esperabas, puedes ignorar este mensaje.`,
+		body: [
+			{
+				kind: "paragraph",
+				text: `${inviter} te invitó a unirte a ${workspace} en Pulso.`,
+			},
+			{
+				kind: "paragraph",
+				text: "Usa este enlace para aceptar. Sirve una sola vez y vence en 7 días.",
+			},
+			{ kind: "button", text: "Aceptar la invitación", url },
+			{
+				kind: "paragraph",
+				text: "Si no lo esperabas, puedes ignorar este mensaje.",
+			},
+		],
 	};
 }
 
@@ -228,14 +256,15 @@ export async function createInvitation(
 	const url = `${ctx.publicUrl}/invite/${token}`;
 	let emailed = false;
 	if (ctx.mailer && row.email) {
-		const { subject, text } = invitationMessage(
-			inviter.locale,
+		const locale: Locale = inviter.locale === "en" ? "en" : "es";
+		const { subject, body } = invitationMessage(
+			locale,
 			inviter.name,
 			workspaceName,
 			url,
 		);
-		const html = textToHtml(text);
 		try {
+			const { text, html } = renderMail(await loadMailBrand(ctx), locale, body);
 			// After the transaction; awaited only to report `emailed` truthfully.
 			let timer: unknown;
 			const timeout = new Promise<never>((_, reject) => {

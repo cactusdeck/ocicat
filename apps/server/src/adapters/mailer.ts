@@ -10,6 +10,7 @@ type MailOptions = {
 	subject: string;
 	text: string;
 	html: string;
+	headers?: Record<string, string>;
 };
 /** The slice of a nodemailer transport the mailer needs (eases testing). */
 export type MailTransport = {
@@ -36,7 +37,19 @@ export function createMailer(
 				subject: oneLine(msg.subject),
 				text: msg.text,
 				html: msg.html,
+				...(msg.headers
+					? {
+							headers: Object.fromEntries(
+								Object.entries(msg.headers).map(([k, v]) => [
+									oneLine(k),
+									oneLine(v),
+								]),
+							),
+						}
+					: {}),
 			});
 		},
+		// Configured by the environment, which does not change while running.
+		ready: async () => true,
 	};
 }

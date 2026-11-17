@@ -1,4 +1,5 @@
 import {
+	type Locale,
 	normalizeEmail,
 	PulsoError,
 	ResetConfirmInput,
@@ -11,7 +12,7 @@ import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { revokeUserSessions } from "./auth";
-import { textToHtml } from "./mail";
+import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -54,13 +55,42 @@ async function issueReset(
 	return `${ctx.publicUrl}/reset/${token}`;
 }
 
-function resetMessage(locale: string, name: string, url: string) {
-	if (locale === "en") {
-		const text = `Hi ${name},\n\nUse this link to choose a new password. It works once and expires in 1 hour:\n\n${url}\n\nIf you didn't ask for it, you can ignore this message.`;
-		return { subject: "Reset your Pulso password", text };
-	}
-	const text = `Hola ${name},\n\nUsa este enlace para elegir una contraseña nueva. Sirve una sola vez y vence en 1 hora:\n\n${url}\n\nSi no lo pediste, puedes ignorar este mensaje.`;
-	return { subject: "Cambia tu contraseña de Pulso", text };
+function resetMessage(
+	locale: Locale,
+	name: string,
+	url: string,
+): { subject: string; body: MailBlock[] } {
+	if (locale === "en")
+		return {
+			subject: "Reset your Pulso password",
+			body: [
+				{ kind: "paragraph", text: `Hi ${name},` },
+				{
+					kind: "paragraph",
+					text: "Use this link to choose a new password. It works once and expires in 1 hour.",
+				},
+				{ kind: "button", text: "Choose a new password", url },
+				{
+					kind: "paragraph",
+					text: "If you didn't ask for it, you can ignore this message.",
+				},
+			],
+		};
+	return {
+		subject: "Cambia tu contraseña de Pulso",
+		body: [
+			{ kind: "paragraph", text: `Hola ${name},` },
+			{
+				kind: "paragraph",
+				text: "Usa este enlace para elegir una contraseña nueva. Sirve una sola vez y vence en 1 hora.",
+			},
+			{ kind: "button", text: "Elegir una contraseña nueva", url },
+			{
+				kind: "paragraph",
+				text: "Si no lo pediste, puedes ignorar este mensaje.",
+			},
+		],
+	};
 }
 
 export async function requestPasswordReset(
@@ -84,8 +114,10 @@ export async function requestPasswordReset(
 	void (async () => {
 		// Emailed to the account's own address: using it proves the address.
 		const url = await issueReset(ctx, async () => id, true);
-		const { subject, text } = resetMessage(locale, name, url);
-		await ctx.mailer?.send({ to, subject, text, html: textToHtml(text) });
+		const lang: Locale = locale === "en" ? "en" : "es";
+		const { subject, body } = resetMessage(lang, name, url);
+		const { text, html } = renderMail(await loadMailBrand(ctx), lang, body);
+		await ctx.mailer?.send({ to, subject, text, html });
 	})().catch(() => {});
 }
 
