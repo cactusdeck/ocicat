@@ -343,6 +343,7 @@ const es = {
 	"view.group.label": "Etiqueta",
 	"view.group.project": "Proyecto",
 	"view.group.type": "Tipo",
+	"view.group.epic": "Épica",
 	"view.group.milestone": "Hito",
 	"view.group.cycle": "Ciclo",
 	"view.group.none": "Ninguno",

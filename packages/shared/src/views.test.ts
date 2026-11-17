@@ -3,7 +3,9 @@ import {
 	DUE_BUCKETS,
 	FILTER_FIELDS,
 	GROUP_FIELDS,
+	LANE_FIELDS,
 	LAYOUTS,
+	MAX_LANES,
 	MAX_VIEWS_PER_SCOPE,
 	PRIORITIES,
 	SORT_FIELDS,
@@ -341,10 +343,13 @@ describe("constants", () => {
 			"label",
 			"project",
 			"type",
+			"epic",
 			"cycle",
 			"milestone",
 			"none",
 		]);
+		expect(LANE_FIELDS).toEqual(["assignee", "epic", "project"]);
+		expect(MAX_LANES).toBe(50);
 		expect(LAYOUTS).toEqual(["board", "list"]);
 		expect(MAX_VIEWS_PER_SCOPE).toBe(100);
 		expect(barrel.PRIORITIES).toBe(PRIORITIES);

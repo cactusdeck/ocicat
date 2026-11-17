@@ -14,11 +14,13 @@ import {
 	type SearchTasksInput,
 	SearchTasksInput as SearchTasksInputSchema,
 	type SortField,
+	STATUS_CATEGORIES,
 	type TaskCountsDTO,
 	type TaskFilter,
 	type TaskSort,
 	type TaskSummaryDTO,
 	type WeekStart,
+	withinLevels,
 } from "@cactusdeck/pulso-shared";
 import {
 	type AnyColumn,
@@ -134,12 +136,14 @@ async function assertMilestonesUsable(
 		filter?: TaskFilter;
 		within?: SearchTasksInput["within"];
 		groupBy?: CountTasksInput["groupBy"];
+		thenBy?: CountTasksInput["thenBy"];
 	},
 ): Promise<void> {
 	const uses =
 		use.filter?.conditions.some((c) => c.field === "milestone") === true ||
-		use.within?.field === "milestone" ||
-		use.groupBy === "milestone";
+		withinLevels(use.within).some((w) => w.field === "milestone") ||
+		use.groupBy === "milestone" ||
+		use.thenBy === "milestone";
 	if (!uses || (await canSeeMilestones(ctx, actor, workspaceId))) return;
 	throw new PulsoError("validation", "Ese campo no está disponible", {
 		field: "milestone",
@@ -580,13 +584,38 @@ async function filterSql(
 	return { where, ignored };
 }
 
-/** "Only this group", added on top of the filter. */
+/**
+ * The person lane of a task: its primary assignee or, without one, the person
+ * assigned first (assignment order, then id). Null = nobody. One value per
+ * task, unlike the list's "assignee" group.
+ */
+// Raw, qualified names: in a single-table select drizzle leaves column names
+// bare, and a bare `epic_id` inside the subqueries would bind to their own table.
+const ownerKey = sql<
+	string | null
+>`coalesce("tasks"."primary_assignee_id", (select ta.user_id from task_assignees as ta where ta.task_id = "tasks"."id" order by ta.created_at, ta.user_id limit 1))`;
+
+/**
+ * The epic a task shows (same rule as `epicMatch`): its own live epic, else the
+ * live epic of its live parent (never for an epic); null = no epic.
+ */
+const epicKey = sql<
+	string | null
+>`case when "tasks"."epic_id" is not null and exists (select 1 from tasks as own_epic where own_epic.id = "tasks"."epic_id" and own_epic.type = 'epic' and own_epic.deleted_at is null) then "tasks"."epic_id" when "tasks"."type" <> 'epic' and "tasks"."parent_id" is not null then (select parent_task.epic_id from tasks as parent_task where parent_task.id = "tasks"."parent_id" and parent_task.deleted_at is null and exists (select 1 from tasks as parent_epic where parent_epic.id = parent_task.epic_id and parent_epic.type = 'epic' and parent_epic.deleted_at is null)) else null end`;
+
+/** One level of "only this group", added on top of the filter. */
 function withinSql(
 	db: DbOrTx,
-	within: NonNullable<SearchTasksInput["within"]>,
+	within: ReturnType<typeof withinLevels>[number],
 ): SQL {
 	const { field, key } = within;
 	switch (field) {
+		case "owner":
+			return (
+				key === null ? sql`${ownerKey} is null` : sql`${ownerKey} = ${key}`
+			) as SQL;
+		case "epic":
+			return key === null ? epicMatch(db, ["none"]) : epicMatch(db, [key]);
 		case "assignee":
 			return key === null
 				? assigneeMatch(db, [], true)
@@ -754,7 +783,7 @@ export async function searchTasks(
 	const matching = [
 		base,
 		...filtered.where,
-		...(data.within ? [withinSql(ctx.db, data.within)] : []),
+		...withinLevels(data.within).map((level) => withinSql(ctx.db, level)),
 		...(data.dueBefore
 			? [
 					and(
@@ -844,13 +873,31 @@ export async function countTasks(
 		.select({ n: count() })
 		.from(tasks)
 		.where(base);
-	const groups = await groupCounts(
-		ctx.db,
-		data.groupBy,
-		where,
-		data.projectId === undefined ? undefined : scope.projects[0],
-	);
-	return { total, scopeTotal, groups };
+	const onlyProject =
+		data.projectId === undefined ? undefined : scope.projects[0];
+	const groups = await groupCounts(ctx.db, data.groupBy, where, onlyProject);
+	if (data.thenBy === undefined) return { total, scopeTotal, groups };
+	const pairs = await pairCounts(ctx.db, data.groupBy, data.thenBy, where);
+	const subs = new Map<string | null, Group[]>();
+	for (const p of pairs)
+		subs.set(p.first, [
+			...(subs.get(p.first) ?? []),
+			{ key: p.second, count: p.n },
+		]);
+	return {
+		total,
+		scopeTotal,
+		groups: await Promise.all(
+			groups.map(async (g) => ({
+				...g,
+				sub: await sortSub(
+					ctx.db,
+					data.thenBy ?? "status",
+					subs.get(g.key) ?? [],
+				),
+			})),
+		),
+	};
 }
 
 type Group = TaskCountsDTO["groups"][number];
@@ -962,6 +1009,16 @@ async function groupCounts(
 				.where(where)
 				.groupBy(statuses.category);
 			break;
+		case "owner":
+		case "epic": {
+			const key = field === "owner" ? ownerKey : epicKey;
+			rows = await db
+				.select({ key, n: count() })
+				.from(tasks)
+				.where(where)
+				.groupBy(key);
+			break;
+		}
 		case "assignee":
 			rows = await db
 				.select({ key: taskAssignees.userId, n: countDistinct(tasks.id) })
@@ -997,4 +1054,104 @@ async function groupCounts(
 			(a, b) => priorityIndex(a.key ?? "") - priorityIndex(b.key ?? ""),
 		);
 	return groups.sort(byKey);
+}
+
+/** The group key of a task for the fields that give it one value; the joins the others need. */
+function keyOf(field: CountTasksInput["groupBy"]): {
+	expr: SQL | AnyColumn;
+	join?: "assignee" | "label";
+} {
+	switch (field) {
+		case "status":
+			return { expr: tasks.statusId };
+		case "priority":
+			return { expr: tasks.priority };
+		case "type":
+			return { expr: tasks.type };
+		case "project":
+			return { expr: tasks.projectId };
+		case "cycle":
+			return { expr: tasks.cycleId };
+		case "milestone":
+			return { expr: tasks.milestoneId };
+		case "owner":
+			return { expr: ownerKey };
+		case "epic":
+			return { expr: epicKey };
+		case "statusCategory":
+			return {
+				expr: sql`(select st.category from statuses as st where st.id = "tasks"."status_id")`,
+			};
+		case "assignee":
+			return { expr: taskAssignees.userId, join: "assignee" };
+		case "label":
+			return { expr: taskLabels.labelId, join: "label" };
+	}
+}
+
+/** Tasks counted by two fields at once (distinct tasks: a multi-valued field repeats a row per value). */
+async function pairCounts(
+	db: DbOrTx,
+	first: CountTasksInput["groupBy"],
+	second: CountTasksInput["groupBy"],
+	where: SQL | undefined,
+): Promise<{ first: string | null; second: string | null; n: number }[]> {
+	const [a, b] = [keyOf(first), keyOf(second)];
+	const joins = new Set([a.join, b.join]);
+	let query = db
+		.select({
+			first: sql<string | null>`${a.expr}`.as("first_key"),
+			second: sql<string | null>`${b.expr}`.as("second_key"),
+			n: countDistinct(tasks.id),
+		})
+		.from(tasks)
+		.$dynamic();
+	if (joins.has("assignee"))
+		query = query.leftJoin(taskAssignees, eq(taskAssignees.taskId, tasks.id));
+	if (joins.has("label"))
+		query = query.leftJoin(taskLabels, eq(taskLabels.taskId, tasks.id));
+	const rows = await query
+		.where(where)
+		.groupBy(sql`first_key`, sql`second_key`);
+	return rows.filter((r) => r.n > 0);
+}
+
+/** The second level of a count: columns by position, categories in flow order, the rest as the first level. */
+async function sortSub(
+	db: DbOrTx,
+	field: CountTasksInput["groupBy"],
+	groups: Group[],
+): Promise<Group[]> {
+	switch (field) {
+		case "status": {
+			const ids = groups.flatMap((g) => (g.key === null ? [] : [g.key]));
+			const positions = new Map<string, string>();
+			if (ids.length > 0)
+				for (const r of await db
+					.select({ id: statuses.id, position: statuses.position })
+					.from(statuses)
+					.where(inArray(statuses.id, ids)))
+					positions.set(r.id, r.position);
+			const at = (g: Group) => positions.get(g.key ?? "") ?? "";
+			return [...groups].sort((x, y) =>
+				at(x) === at(y) ? byKey(x, y) : at(x) < at(y) ? -1 : 1,
+			);
+		}
+		case "statusCategory":
+			return [...groups].sort(
+				(x, y) =>
+					STATUS_CATEGORIES.indexOf(x.key as never) -
+					STATUS_CATEGORIES.indexOf(y.key as never),
+			);
+		case "cycle":
+			return sortByCycleStart(db, groups);
+		case "milestone":
+			return sortByMilestoneTarget(db, groups);
+		case "priority":
+			return [...groups].sort(
+				(x, y) => priorityIndex(x.key ?? "") - priorityIndex(y.key ?? ""),
+			);
+		default:
+			return [...groups].sort(byKey);
+	}
 }

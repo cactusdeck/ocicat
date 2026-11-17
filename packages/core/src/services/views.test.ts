@@ -831,3 +831,62 @@ describe("create / update details", () => {
 		).toBe("ok");
 	});
 });
+
+describe("lanes in a view config", () => {
+	it("saves and returns lanes; a config without lanes still reads and saves", async () => {
+		const e = await setup();
+		const o = as(e.owner.id);
+		for (const lanes of ["none", "assignee", "epic", "project"] as const) {
+			const v = await createView(
+				e.ctx,
+				o,
+				e.input({ name: lanes, config: { ...CONFIG, layout: "board", lanes } }),
+			);
+			expect(v.config.lanes).toBe(lanes);
+		}
+		const old = await createView(e.ctx, o, e.input({ name: "old" }));
+		expect(old.config.lanes).toBeUndefined();
+		// A stored config written before lanes existed is not broken.
+		await makeView(e.ctx, {
+			ownerId: e.owner.id,
+			shared: true,
+			config: JSON.stringify(CONFIG),
+			workspaceId: e.ws,
+			projectId: e.project.id,
+		});
+		const list = await listViews(e.ctx, o, {
+			workspaceId: e.ws,
+			projectId: e.project.id,
+		});
+		expect(list.every((v) => !v.broken)).toBe(true);
+	});
+
+	it("rejects an invalid lanes value as validation, on create and update", async () => {
+		const e = await setup();
+		const o = as(e.owner.id);
+		const bad = { ...CONFIG, lanes: "owner" } as unknown as ViewConfig;
+		expect(await code(createView(e.ctx, o, e.input({ config: bad })))).toBe(
+			"validation",
+		);
+		const v = await createView(e.ctx, o, e.input());
+		expect(await code(updateView(e.ctx, o, v.id, { config: bad }))).toBe(
+			"validation",
+		);
+	});
+
+	it("a stored config with an invalid lanes value comes back broken", async () => {
+		const e = await setup();
+		await makeView(e.ctx, {
+			ownerId: e.owner.id,
+			shared: true,
+			config: JSON.stringify({ ...CONFIG, lanes: "nope" }),
+			workspaceId: e.ws,
+			projectId: e.project.id,
+		});
+		const [v] = await listViews(e.ctx, as(e.owner.id), {
+			workspaceId: e.ws,
+			projectId: e.project.id,
+		});
+		expect(v?.broken).toBe(true);
+	});
+});

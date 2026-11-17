@@ -37,10 +37,16 @@ export const GROUP_FIELDS = [
 	"label",
 	"project",
 	"type",
+	"epic",
 	"cycle",
 	"milestone",
 	"none",
 ] as const;
+
+/** What a board can use as swimlanes (`ViewConfig.lanes`, besides "none"). */
+export const LANE_FIELDS = ["assignee", "epic", "project"] as const;
+/** Lanes shown at most; the rest go to "Otros". */
+export const MAX_LANES = 50;
 
 export const LAYOUTS = ["board", "list"] as const;
 

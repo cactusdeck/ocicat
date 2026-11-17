@@ -600,7 +600,10 @@ describe("searchTasks: within", () => {
 		await tag(w.ctx, b.id, w.bug.id);
 		const ana = as(w.ana.id);
 		const within = (
-			field: NonNullable<SearchTasksInput["within"]>["field"],
+			field: Exclude<
+				NonNullable<SearchTasksInput["within"]>,
+				unknown[]
+			>["field"],
 			key: string | null,
 		) => w.search(ana, { within: { field, key } });
 		expect(titles(await within("assignee", w.ana.id))).toEqual(["a"]);

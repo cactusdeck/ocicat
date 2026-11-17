@@ -340,6 +340,7 @@ const en: Record<keyof typeof es, string> = {
 	"view.group.label": "Label",
 	"view.group.project": "Project",
 	"view.group.type": "Type",
+	"view.group.epic": "Epic",
 	"view.group.milestone": "Milestone",
 	"view.group.cycle": "Cycle",
 	"view.group.none": "None",

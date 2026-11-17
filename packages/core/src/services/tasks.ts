@@ -1031,6 +1031,33 @@ export async function updateTasks(
 	});
 }
 
+/**
+ * `statusCategory` (workspace board) becomes a `statusId`: the first status by position of that
+ * category in the task's project, or its own status when it is already in the category.
+ */
+async function resolveCategory(
+	tx: Tx,
+	projectId: string,
+	task: TaskRow,
+	data: MoveTaskInput,
+): Promise<MoveTaskInput> {
+	const { statusCategory, ...rest } = data;
+	if (statusCategory === undefined) return data;
+	const list = await projectStatuses(tx, projectId);
+	const own = list.find((s) => s.id === task.statusId);
+	const target =
+		own?.category === statusCategory
+			? own
+			: list.find((s) => s.category === statusCategory);
+	if (!target)
+		throw new PulsoError(
+			"validation",
+			"Este proyecto no tiene ningún estado de esa categoría",
+			{ field: "statusCategory" },
+		);
+	return { ...rest, statusId: target.id };
+}
+
 /** Where a move puts the task: `beforeTaskId` and `atStart` become the "after" form the rest of `moveTask` works with. */
 async function placeOf(
 	tx: Tx,
@@ -1206,7 +1233,7 @@ export async function moveTask(
 	taskId: string,
 	input: MoveTaskInput,
 ): Promise<TaskSummaryDTO> {
-	const data = parseInput(MoveTaskInputSchema, input);
+	const parsed = parseInput(MoveTaskInputSchema, input);
 	return runTx(ctx, async (tx) => {
 		const { task, project } = await loadTaskFor(
 			ctx,
@@ -1215,6 +1242,7 @@ export async function moveTask(
 			"project.write",
 			tx,
 		);
+		const data = await resolveCategory(tx, project.id, task, parsed);
 		const summary = async (row: TaskRow) => {
 			const showMilestone = await canSeeMilestones(
 				ctx,

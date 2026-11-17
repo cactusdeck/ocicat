@@ -302,3 +302,37 @@ describe("POST /workspaces/:ws/tasks/counts", () => {
 		expect(hidden.body).toEqual(invented.body);
 	});
 });
+
+describe("lanes over the API", () => {
+	it("counts two levels, drills into two levels and rejects a bad pair", async () => {
+		const { ana, ws, open } = await seed();
+		const counts = await ana.post<TaskCountsDTO>(
+			`/workspaces/${ws.id}/tasks/counts`,
+			countBody({ projectId: open.id, groupBy: "owner", thenBy: "status" }),
+		);
+		expect(counts.status).toBe(200);
+		TaskCountsSchema.parse(counts.body);
+		expect(counts.body.groups).toHaveLength(1);
+		expect(counts.body.groups[0]).toMatchObject({ key: null, count: 3 });
+		expect(counts.body.groups[0]?.sub?.[0]?.count).toBe(3);
+		const status = counts.body.groups[0]?.sub?.[0]?.key;
+		const drill = await ana.post<SearchTasksDTO>(
+			`/workspaces/${ws.id}/tasks/search`,
+			searchBody({
+				projectId: open.id,
+				within: [
+					{ field: "owner", key: null },
+					{ field: "status", key: status },
+				],
+			}),
+		);
+		expect(drill.status).toBe(200);
+		expect(drill.body.items).toHaveLength(3);
+		const bad = await ana.post<ErrorBody>(
+			`/workspaces/${ws.id}/tasks/counts`,
+			countBody({ groupBy: "owner", thenBy: "owner" }),
+		);
+		expect(bad.status).toBe(422);
+		expect(bad.body.error.code).toBe("validation");
+	});
+});

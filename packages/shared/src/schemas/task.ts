@@ -112,6 +112,11 @@ export type UpdateTaskInput = z.infer<typeof UpdateTaskInput>;
 export const MoveTaskInput = z
 	.object({
 		statusId: z.string().optional(),
+		/**
+		 * Workspace board: the first status (by position) of this category in the task's
+		 * project. A task already in the category keeps its status. Excludes `statusId`.
+		 */
+		statusCategory: StatusCategory.optional(),
 		/** null = top of the column. Absent (and no other position) = status only: the task keeps its place. */
 		afterTaskId: z.string().nullable().optional(),
 		/** Right before this task; its column decides the status. */
@@ -140,6 +145,18 @@ export const MoveTaskInput = z
 				path: ["afterTaskId"],
 				message: "Give only one of afterTaskId, beforeTaskId, atEnd or atStart",
 			});
+		else if (v.statusCategory !== undefined && v.statusId !== undefined)
+			ctx.addIssue({
+				code: "custom",
+				path: ["statusCategory"],
+				message: "Give a status or a category, not both",
+			});
+		else if (v.keepStatus && v.statusCategory !== undefined)
+			ctx.addIssue({
+				code: "custom",
+				path: ["statusCategory"],
+				message: "keepStatus cannot be combined with a category",
+			});
 		else if (v.keepStatus && v.statusId !== undefined)
 			ctx.addIssue({
 				code: "custom",
@@ -152,7 +169,11 @@ export const MoveTaskInput = z
 				path: ["keepStatus"],
 				message: "keepStatus needs a position",
 			});
-		else if (v.statusId === undefined && positions === 0)
+		else if (
+			v.statusId === undefined &&
+			v.statusCategory === undefined &&
+			positions === 0
+		)
 			ctx.addIssue({
 				code: "custom",
 				path: ["statusId"],

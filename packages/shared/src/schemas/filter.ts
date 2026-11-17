@@ -98,14 +98,34 @@ export type TaskSort = z.infer<typeof TaskSort>;
 export const GroupField = z.enum(GROUP_FIELDS);
 export type GroupField = z.infer<typeof GroupField>;
 const RealGroupField = GroupField.exclude(["none"]);
+/**
+ * The groups a query can count or drill into: the list's and `owner`, the
+ * swimlane of a person (primary assignee, else the first assigned), which
+ * counts each task once, unlike the list's "assignee" group.
+ */
+const QueryGroupField = z.enum([...RealGroupField.options, "owner"]);
 
 /** Fields whose "no value" group has a null key. */
 const NULLABLE_GROUPS: readonly string[] = [
 	"assignee",
+	"owner",
 	"label",
+	"epic",
 	"cycle",
 	"milestone",
 ];
+
+const Within = z.object({
+	field: QueryGroupField,
+	key: z.string().min(1).max(100).nullable(),
+});
+export type Within = z.infer<typeof Within>;
+
+/** `within` as a list: one level or two (lane, then column). */
+export const withinLevels = (
+	within: Within | Within[] | undefined,
+): Within[] =>
+	within === undefined ? [] : Array.isArray(within) ? within : [within];
 
 export const SearchTasksInput = z
 	.object({
@@ -114,12 +134,7 @@ export const SearchTasksInput = z
 		filter: TaskFilter,
 		sort: TaskSort,
 		/** "Only this group"; a null key is the group without a value. */
-		within: z
-			.object({
-				field: RealGroupField,
-				key: z.string().min(1).max(100).nullable(),
-			})
-			.optional(),
+		within: z.union([Within, z.array(Within).min(1).max(2)]).optional(),
 		today: CalendarDate,
 		/** Only tasks with a due date on or before this day (MCP `search_issues`). */
 		dueBefore: CalendarDate.optional(),
@@ -127,18 +142,17 @@ export const SearchTasksInput = z
 		limit: z.number().int().min(1).max(200).default(50),
 	})
 	.superRefine((v, ctx) => {
-		if (
-			v.within &&
-			v.within.key === null &&
-			!NULLABLE_GROUPS.includes(v.within.field)
-		) {
-			ctx.addIssue({
-				code: "custom",
-				path: ["within", "key"],
-				message:
-					"Only assignee, label, cycle and milestone groups can be empty",
-			});
-		}
+		withinLevels(v.within).forEach((level, i) => {
+			if (level.key === null && !NULLABLE_GROUPS.includes(level.field))
+				ctx.addIssue({
+					code: "custom",
+					path: Array.isArray(v.within)
+						? ["within", i, "key"]
+						: ["within", "key"],
+					message:
+						"Only assignee, label, epic, cycle and milestone groups can be empty",
+				});
+		});
 	});
 export type SearchTasksInput = z.infer<typeof SearchTasksInput>;
 
@@ -150,18 +164,38 @@ export const SearchTasksDTO = TaskPageDTO.extend({
 });
 export type SearchTasksDTO = z.infer<typeof SearchTasksDTO>;
 
-export const CountTasksInput = z.object({
-	workspaceId: z.string(),
-	projectId: z.string().optional(),
-	filter: TaskFilter,
-	today: CalendarDate,
-	groupBy: RealGroupField,
-});
+export const CountTasksInput = z
+	.object({
+		workspaceId: z.string(),
+		projectId: z.string().optional(),
+		filter: TaskFilter,
+		today: CalendarDate,
+		groupBy: QueryGroupField,
+		/** A second level inside every group (swimlane, then column). */
+		thenBy: QueryGroupField.optional(),
+	})
+	.superRefine((v, ctx) => {
+		if (v.thenBy === v.groupBy)
+			ctx.addIssue({
+				code: "custom",
+				path: ["thenBy"],
+				message: "thenBy must differ from groupBy",
+			});
+	});
 export type CountTasksInput = z.infer<typeof CountTasksInput>;
 
 export const TaskCountsDTO = z.object({
 	total: z.number(),
 	scopeTotal: z.number(),
-	groups: z.array(z.object({ key: z.string().nullable(), count: z.number() })),
+	groups: z.array(
+		z.object({
+			key: z.string().nullable(),
+			count: z.number(),
+			/** With `thenBy`: this group's tasks split by the second field. */
+			sub: z
+				.array(z.object({ key: z.string().nullable(), count: z.number() }))
+				.optional(),
+		}),
+	),
 });
 export type TaskCountsDTO = z.infer<typeof TaskCountsDTO>;
