@@ -820,6 +820,7 @@ export function handlersFor(db: FakeDb) {
 				if (b.teamIds?.length) db.projectTeams[project.id] = b.teamIds;
 				return HttpResponse.json(
 					{
+						background: null,
 						...project,
 						statuses: statusesOf(project.id),
 						...cycleSettingsOf(db, project.id),
@@ -839,6 +840,7 @@ export function handlersFor(db: FakeDb) {
 				visible.find((p) => p.id === db.oldKeys[ref.toUpperCase()]);
 			return project
 				? HttpResponse.json({
+						background: null,
 						...project,
 						statuses: statusesOf(project.id),
 						agentInstructions: db.agentInstructions[project.id] ?? "",

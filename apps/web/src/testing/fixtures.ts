@@ -34,6 +34,7 @@ export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
 		avatarUrl: null,
 		locale: "es",
 		theme: "system",
+		density: "comfortable",
 		isInstanceAdmin: false,
 		disabled: false,
 		emailVerified: true,

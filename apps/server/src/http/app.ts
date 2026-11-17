@@ -16,6 +16,7 @@ import { agentRoutes } from "./routes/agents";
 import { appearanceRoutes } from "./routes/appearance";
 import { attachmentRoutes } from "./routes/attachments";
 import { authRoutes } from "./routes/auth";
+import { boardBackgroundRoutes } from "./routes/boardBackgrounds";
 import { commentRoutes } from "./routes/comments";
 import { customFieldRoutes } from "./routes/customFields";
 import { cycleRoutes } from "./routes/cycles";
@@ -88,7 +89,9 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 
 	app.use("/api/*", async (c, next) => {
 		await next();
-		c.header("Cache-Control", "no-store");
+		// A route that sets its own policy (a private, cacheable image) keeps it.
+		if (!c.res.headers.has("Cache-Control"))
+			c.header("Cache-Control", "no-store");
 	});
 	app.use("/api/*", bearerGuard());
 	app.use("/api/*", originCheck(deps.config));
@@ -112,6 +115,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", invitationRoutes(routeDeps));
 	app.route("/api/v1", attachmentRoutes(routeDeps));
 	app.route("/api/v1", projectRoutes(routeDeps));
+	app.route("/api/v1", boardBackgroundRoutes(routeDeps));
 	app.route("/api/v1", statusRoutes(routeDeps));
 	app.route("/api/v1", cycleRoutes(routeDeps));
 	app.route("/api/v1", milestoneRoutes(routeDeps));

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+	Density,
 	Email,
 	InstanceName,
 	Locale,
@@ -35,6 +36,7 @@ export const UpdateProfileInput = z.object({
 	name: PersonName.optional(),
 	locale: Locale.optional(),
 	theme: ThemePref.optional(),
+	density: Density.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
 

@@ -465,6 +465,7 @@ export async function createUserFromInvitation(
 		avatarUrl: profile.avatarUrl ?? null,
 		locale: profile.locale ?? DEFAULT_LOCALE,
 		theme: "system",
+		density: "comfortable",
 		isInstanceAdmin: false,
 		createdAt: ctx.now(),
 		disabledAt: null,

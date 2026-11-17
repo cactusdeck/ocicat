@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
 	attachments,
+	boardBackgrounds,
 	brandAssets,
 	instanceSettings,
 	invitations,
@@ -129,6 +130,12 @@ export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 			.select({ key: brandAssets.storageKey })
 			.from(brandAssets)
 			.where(inArray(brandAssets.storageKey, keys)))
+			used.add(r.key);
+		// So are the images behind project boards.
+		for (const r of await ctx.db
+			.select({ key: boardBackgrounds.storageKey })
+			.from(boardBackgrounds)
+			.where(inArray(boardBackgrounds.storageKey, keys)))
 			used.add(r.key);
 		gone += await deleteFiles(
 			ctx,

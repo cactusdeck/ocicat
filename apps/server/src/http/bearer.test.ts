@@ -281,6 +281,7 @@ describe("Bearer authentication of the REST API", () => {
 			["GET", "/milestones/m"],
 			["PATCH", "/milestones/m"],
 			["DELETE", "/milestones/m"],
+			["GET", "/projects/p/background"],
 		] as const)
 			expect(bearerAllowed(m, p), `${m} ${p}`).toBe(true);
 		for (const [m, p] of [
@@ -305,6 +306,8 @@ describe("Bearer authentication of the REST API", () => {
 			["POST", "/cycles/c"],
 			["PUT", "/milestones/m"],
 			["POST", "/milestones/m/close"],
+			["POST", "/projects/p/background"],
+			["DELETE", "/projects/p/background"],
 			["POST", "/projects/p/archive"],
 			["POST", "/projects/p/unarchive"],
 			["GET", "/projects/p/access"],

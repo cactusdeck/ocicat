@@ -37,6 +37,40 @@ export type ProjectVisibility = z.infer<typeof ProjectVisibility>;
 export const AGENT_INSTRUCTIONS_MAX = 20_000;
 export const AgentInstructions = z.string().max(AGENT_INSTRUCTIONS_MAX);
 
+/** A board background image: PNG, JPEG or WebP up to 2 MB, typed by its bytes. */
+export const BOARD_BACKGROUND_MAX_BYTES = 2 * 1024 * 1024;
+export const BOARD_BACKGROUND_TYPES = [
+	"image/png",
+	"image/jpeg",
+	"image/webp",
+] as const;
+/** How long a board background upload may take to arrive. */
+export const BOARD_BACKGROUND_READ_DEADLINE_MS = 30_000;
+
+/** What is stored: an image is its id (the file key), set only by the upload. */
+export const ProjectBackground = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("color"), color: ColorName }),
+	z.object({ kind: z.literal("image"), imageId: z.string() }),
+]);
+export type ProjectBackground = z.infer<typeof ProjectBackground>;
+
+/** What a client sends: a colour of the palette, or `null` to clear. */
+export const ProjectBackgroundInput = z.object({
+	kind: z.literal("color"),
+	color: ColorName,
+});
+
+/** What a client reads: the image is a private url, never a public one. */
+export const ProjectBackgroundDTO = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("color"), color: ColorName }),
+	z.object({ kind: z.literal("image"), url: z.string() }),
+]);
+export type ProjectBackgroundDTO = z.infer<typeof ProjectBackgroundDTO>;
+
+export function boardBackgroundUrl(projectId: string, imageId: string): string {
+	return `/api/v1/projects/${projectId}/background?v=${imageId}`;
+}
+
 export const CreateProjectInput = z.object({
 	name: ProjectName,
 	key: ProjectKey.optional(),
@@ -59,6 +93,8 @@ export const UpdateProjectInput = z
 		agentInstructions: AgentInstructions.optional(),
 		cyclesEnabled: z.boolean().optional(),
 		cycleWeeks: z.number().int().min(1).max(8).optional(),
+		/** A palette colour, or `null` to clear; an image only comes by upload. */
+		background: ProjectBackgroundInput.nullable().optional(),
 	})
 	.refine((v) => Object.values(v).some((x) => x !== undefined), {
 		message: "Nothing to update",
@@ -98,6 +134,7 @@ export const ProjectDetailDTO = ProjectDTO.extend({
 	cyclesEnabled: z.boolean(),
 	/** Default length of a new cycle, 1 to 8 weeks. */
 	cycleWeeks: z.number().int(),
+	background: ProjectBackgroundDTO.nullable(),
 });
 export type ProjectDetailDTO = z.infer<typeof ProjectDetailDTO>;
 

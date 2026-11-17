@@ -114,7 +114,7 @@ describe("migrations 0002, 0003 and 0004", () => {
 		const { applied } = await migrate(db);
 		expect(applied.slice(0, 2)).toEqual(["0003_views", "0004_notifications"]);
 		expect(await db.select().from(projects)).toEqual([
-			{ ...project, cyclesEnabled: false, cycleWeeks: 2 }, // columns added by 0013_cycles
+			{ ...project, cyclesEnabled: false, cycleWeeks: 2, background: null }, // columns added by 0013_cycles and 0016_board_backgrounds
 		]);
 		expect(await db.select().from(users)).toHaveLength(1);
 		const view = await makeView(

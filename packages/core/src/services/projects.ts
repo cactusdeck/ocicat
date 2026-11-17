@@ -19,6 +19,7 @@ import { and, asc, count, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Action, Actor, Ctx, Resource } from "../ctx";
 import { isUniqueViolation } from "../db/errors";
 import {
+	boardBackgrounds,
 	memberships,
 	projectKeys,
 	projectMembers,
@@ -33,7 +34,7 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, can, createAccessMemo, projectNotFound } from "../policy";
-import { toProjectDTO } from "./mappers";
+import { toBackgroundDTO, toProjectDTO } from "./mappers";
 import { announce, groupEvent, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -267,6 +268,21 @@ export async function loadStatusDTOs(
 	}));
 }
 
+/** The detail of a project as `getProject` shows it (the caller already checked access). */
+export async function toProjectDetail(
+	db: DbOrTx,
+	project: ProjectRow,
+): Promise<ProjectDetailDTO> {
+	return {
+		...toProjectDTO(project),
+		statuses: await loadStatusDTOs(db, project.id),
+		agentInstructions: project.agentInstructions,
+		cyclesEnabled: project.cyclesEnabled,
+		cycleWeeks: project.cycleWeeks,
+		background: toBackgroundDTO(project.id, project.background),
+	};
+}
+
 export async function createProject(
 	ctx: Ctx,
 	actor: Actor,
@@ -334,6 +350,7 @@ export async function createProject(
 			agentInstructions: "",
 			cyclesEnabled: false,
 			cycleWeeks: CYCLE_WEEKS_DEFAULT,
+			background: null,
 		} satisfies typeof projects.$inferInsert;
 		try {
 			await tx.insert(projects).values(row);
@@ -367,6 +384,7 @@ export async function createProject(
 			statuses: await loadStatusDTOs(tx, row.id),
 			cyclesEnabled: row.cyclesEnabled,
 			cycleWeeks: row.cycleWeeks,
+			background: null,
 		};
 	});
 }
@@ -461,13 +479,7 @@ export async function getProject(
 	});
 	const project = await resolveProject(ctx.db, ws.id, ref);
 	await assertCan(ctx, actor, "project.read", projectResource(project));
-	return {
-		...toProjectDTO(project),
-		statuses: await loadStatusDTOs(ctx.db, project.id),
-		agentInstructions: project.agentInstructions,
-		cyclesEnabled: project.cyclesEnabled,
-		cycleWeeks: project.cycleWeeks,
-	};
+	return toProjectDetail(ctx.db, project);
 }
 
 export async function updateProject(
@@ -477,7 +489,9 @@ export async function updateProject(
 	input: UpdateProjectInput,
 ): Promise<ProjectDTO> {
 	const data = parseInput(UpdateProjectInputSchema, input);
-	return runTx(ctx, async (tx) => {
+	// A background image the update replaces; its file goes after the transaction.
+	let staleFile = null as string | null;
+	const updated = await runTx(ctx, async (tx) => {
 		const project = await loadProjectFor(
 			ctx,
 			actor,
@@ -495,6 +509,16 @@ export async function updateProject(
 		if (data.cyclesEnabled !== undefined)
 			changes.cyclesEnabled = data.cyclesEnabled;
 		if (data.cycleWeeks !== undefined) changes.cycleWeeks = data.cycleWeeks;
+		if (data.background !== undefined) {
+			// A colour or none replaces any image; the image's row goes with it.
+			changes.background =
+				data.background === null ? null : JSON.stringify(data.background);
+			const [image] = await tx
+				.delete(boardBackgrounds)
+				.where(eq(boardBackgrounds.projectId, project.id))
+				.returning({ key: boardBackgrounds.storageKey });
+			staleFile = image?.key ?? null;
+		}
 		if (data.key !== undefined && data.key !== project.key) {
 			const [owner] = await tx
 				.select({ projectId: projectKeys.projectId })
@@ -533,6 +557,19 @@ export async function updateProject(
 		}
 		return toProjectDTO({ ...project, ...changes });
 	});
+	if (staleFile !== null) await removeFile(ctx, staleFile);
+	return updated;
+}
+
+/** Deletes a stored file whose row is already gone; a failure only leaves an orphan for the sweep. */
+export async function removeFile(ctx: Ctx, key: string): Promise<void> {
+	await ctx.files
+		.delete(key)
+		.catch((e: unknown) =>
+			ctx.log.warn(
+				`[pulso] could not remove stored file ${key}: ${e instanceof Error ? e.message : String(e)}`,
+			),
+		);
 }
 
 export async function setProjectArchived(

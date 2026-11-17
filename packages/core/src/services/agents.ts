@@ -226,6 +226,7 @@ export async function createAgent(
 			avatarUrl: null,
 			locale: admin?.locale ?? "en",
 			theme: admin?.theme ?? "system",
+			density: "comfortable",
 			isInstanceAdmin: false,
 			createdAt: now,
 			disabledAt: null,

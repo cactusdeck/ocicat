@@ -1,10 +1,13 @@
 import {
 	type AttachmentDTO,
 	attachmentUrl,
+	boardBackgroundUrl,
 	type CycleDTO,
 	type InvitationDTO,
 	type MemberDTO,
 	type MeUserDTO,
+	ProjectBackground,
+	type ProjectBackgroundDTO,
 	type ProjectBriefDTO,
 	type ProjectDTO,
 	type TeamDTO,
@@ -32,6 +35,7 @@ export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 		avatarUrl: row.avatarUrl,
 		locale: row.locale as UserDTO["locale"],
 		theme: row.theme as UserDTO["theme"],
+		density: row.density as UserDTO["density"],
 		isInstanceAdmin: row.isInstanceAdmin,
 		disabled: row.disabledAt !== null,
 		emailVerified: row.emailVerifiedAt !== null,
@@ -121,6 +125,28 @@ export function toProjectDTO(row: typeof projects.$inferSelect): ProjectDTO {
 		archivedAt: row.archivedAt,
 		createdAt: row.createdAt,
 	};
+}
+
+/** The stored background of a project as a client sees it; an unreadable value is none. */
+export function toBackgroundDTO(
+	projectId: string,
+	raw: string | null,
+): ProjectBackgroundDTO | null {
+	if (raw === null) return null;
+	let value: unknown;
+	try {
+		value = JSON.parse(raw);
+	} catch {
+		return null;
+	}
+	const parsed = ProjectBackground.safeParse(value);
+	if (!parsed.success) return null;
+	return parsed.data.kind === "color"
+		? parsed.data
+		: {
+				kind: "image",
+				url: boardBackgroundUrl(projectId, parsed.data.imageId),
+			};
 }
 
 export function toAttachmentDTO(

@@ -116,6 +116,9 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			["POST", `/projects/${secret.id}/archive`],
 			["POST", `/projects/${secret.id}/unarchive`],
 			["GET", `/projects/${secret.id}/access`],
+			["GET", `/projects/${secret.id}/background`],
+			["POST", `/projects/${secret.id}/background`],
+			["DELETE", `/projects/${secret.id}/background`],
 			[
 				"PUT",
 				`/projects/${secret.id}/access`,
@@ -203,6 +206,8 @@ describe("project-scoped routes hide the project from outsiders", () => {
 				(method === "PATCH" && path === `/projects/${secret.id}`) ||
 				path.endsWith("/archive") ||
 				path.endsWith("/unarchive") ||
+				// Changing the background needs project.manage; reading it is open to tokens.
+				(method !== "GET" && path.endsWith("/background")) ||
 				// Managing statuses needs project.manage, which no token holds.
 				(method !== "GET" && path.includes("/statuses"));
 			const want = cookieOnly ? 403 : 404;

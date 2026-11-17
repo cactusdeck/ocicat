@@ -79,6 +79,7 @@ export async function setup(
 				avatarUrl: null,
 				locale: data.locale ?? "es",
 				theme: "system",
+				density: "comfortable",
 				isInstanceAdmin: true,
 				createdAt: now,
 				disabledAt: null,

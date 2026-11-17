@@ -67,6 +67,8 @@ const ALLOWED: Rule[] = [
 	// Field definitions are managed with project.manage (no token holds it); only
 	// reading them is open. Templates are written with project.write.
 	rule("GET", "/fields/:/usage"),
+	// The image behind a board is read with project.read; changing it is project.manage, which no token holds.
+	rule("GET", "/projects/:/background"),
 	rule("GET", "/projects/:/templates"),
 	rule("POST", "/projects/:/templates"),
 	rule("GET", "/templates/:"),

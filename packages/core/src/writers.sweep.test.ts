@@ -205,6 +205,26 @@ const WRITERS: Record<string, [Call, boolean]> = {
 			),
 		true,
 	],
+	setBoardBackgroundImage: [
+		(w, a) =>
+			core.setBoardBackgroundImage(
+				w.ctx,
+				a,
+				w.project.id,
+				{ contentType: "image/png" },
+				new ReadableStream<Uint8Array>({
+					start(c) {
+						c.enqueue(PNG);
+						c.close();
+					},
+				}),
+			),
+		false,
+	],
+	clearBoardBackground: [
+		(w, a) => core.clearBoardBackground(w.ctx, a, w.project.id),
+		false,
+	],
 	addBrandAsset: [
 		(w, a) => core.addBrandAsset(w.ctx, a, { workspaceId: null }, PNG),
 		false,
@@ -584,14 +604,14 @@ const WRITERS: Record<string, [Call, boolean]> = {
  * Anything not named here or in WRITERS fails the completeness test.
  */
 const NOT_WRITERS = new Set(
-	"OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent cycleNotFound cycleProgress cycleState getCycle listCycles loadCycleFor progressOf progressOfCycle progressOfMilestones progressOfEpics listRoadmap findBlockPath milestoneNotFound canSeeMilestones assertMilestoneAccess loadMilestoneFor listMilestones getMilestone toCycleDTO applyFieldValues can classifyAddress commentsEvent findDeletedTask communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive isLiveEpic knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser planFieldValues unassignable templateSubtaskTitles templateDefaults workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
+	"removeFile toBackgroundDTO toProjectDetail OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent cycleNotFound cycleProgress cycleState getCycle listCycles loadCycleFor progressOf progressOfCycle progressOfMilestones progressOfEpics listRoadmap findBlockPath milestoneNotFound canSeeMilestones assertMilestoneAccess loadMilestoneFor listMilestones getMilestone toCycleDTO applyFieldValues can classifyAddress commentsEvent findDeletedTask communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive isLiveEpic knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser planFieldValues unassignable templateSubtaskTitles templateDefaults workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession".split(
 		" ",
 	),
 );
 
 /** Reads, public lookups, and writers with no actor or called only by the server or a job. */
 const OTHER = new Set(
-	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDependencies listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions rollOverCycles searchTasks sessionValid setup touchToken unreadCount".split(
+	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBoardBackground getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDependencies listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions rollOverCycles searchTasks sessionValid setup touchToken unreadCount".split(
 		" ",
 	),
 );

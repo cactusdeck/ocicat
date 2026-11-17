@@ -167,6 +167,7 @@ describe("DTO schemas", () => {
 			avatarUrl: null,
 			locale: "es",
 			theme: "system",
+			density: "comfortable",
 			isInstanceAdmin: true,
 			disabled: false,
 			emailVerified: true,

@@ -26,6 +26,8 @@ export const users = sqliteTable("users", {
 	avatarUrl: text("avatar_url"),
 	locale: text("locale").notNull(),
 	theme: text("theme").notNull(),
+	/** `comfortable` or `compact`: how tight lists and cards are drawn. */
+	density: text("density").notNull().default("comfortable"),
 	isInstanceAdmin: integer("is_instance_admin", { mode: "boolean" }).notNull(),
 	createdAt: integer("created_at").notNull(),
 	disabledAt: integer("disabled_at"),
@@ -190,9 +192,23 @@ export const projects = sqliteTable(
 			.default(false),
 		/** Default length of a new cycle, 1 to 8 weeks. */
 		cycleWeeks: integer("cycle_weeks").notNull().default(2),
+		/** JSON `ProjectBackground` (a palette colour or an image id); NULL = none. */
+		background: text("background"),
 	},
 	(t) => [index("projects_workspace_id_idx").on(t.workspaceId)],
 );
+
+/** The image behind a project's board, one per project; served only to people who can read the project. */
+export const boardBackgrounds = sqliteTable("board_backgrounds", {
+	projectId: text("project_id")
+		.primaryKey()
+		.references(() => projects.id, cascade),
+	storageKey: text("storage_key").notNull().unique(),
+	contentType: text("content_type").notNull(),
+	size: integer("size").notNull(),
+	createdBy: text("created_by").references(() => users.id, setNull),
+	createdAt: integer("created_at").notNull(),
+});
 
 /** The current and every previous key of each project: old references keep resolving and nobody else can reuse the prefix. */
 export const projectKeys = sqliteTable(

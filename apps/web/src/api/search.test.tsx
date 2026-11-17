@@ -51,6 +51,7 @@ const project: ProjectDetailDTO = {
 	statuses: makeStatuses("p1"),
 	cyclesEnabled: false,
 	cycleWeeks: 2,
+	background: null,
 };
 const projectScope: Scope = {
 	workspace,

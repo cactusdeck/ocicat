@@ -16,6 +16,7 @@ export * from "./services/appearance";
 export * from "./services/assignable";
 export * from "./services/attachments";
 export * from "./services/auth";
+export * from "./services/boardBackgrounds";
 export * from "./services/claims";
 export * from "./services/comments";
 export * from "./services/customFields";

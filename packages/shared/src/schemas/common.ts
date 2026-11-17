@@ -8,6 +8,10 @@ export const Locale = z.enum(["es", "en"]);
 export type Locale = z.infer<typeof Locale>;
 export const ThemePref = z.enum(["system", "light", "dark"]);
 export type ThemePref = z.infer<typeof ThemePref>;
+/** How tight lists and cards are drawn; a personal preference, comfortable by default. */
+export const DENSITIES = ["comfortable", "compact"] as const;
+export const Density = z.enum(DENSITIES);
+export type Density = z.infer<typeof Density>;
 
 export const Email = z.string().transform(normalizeEmail).pipe(z.email());
 export const Password = z.string().min(10).max(128);

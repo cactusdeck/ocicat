@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Locale, ThemePref } from "./common";
+import { Density, Locale, ThemePref } from "./common";
 
 export const UserDTO = z.object({
 	id: z.string(),
@@ -9,6 +9,7 @@ export const UserDTO = z.object({
 	avatarUrl: z.string().nullable(),
 	locale: Locale,
 	theme: ThemePref,
+	density: Density,
 	isInstanceAdmin: z.boolean(),
 	disabled: z.boolean(),
 	/** Whether the email was ever proven to belong to the person. */
