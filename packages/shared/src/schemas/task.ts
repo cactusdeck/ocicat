@@ -6,7 +6,7 @@ import { AttachmentDTO } from "./attachment";
 import { trimmed } from "./common";
 import { FieldValue, FieldValuesInput } from "./customField";
 import { ProjectBriefDTO } from "./project";
-import { StatusCategory } from "./status";
+import { StatusCategory, TaskWarning } from "./status";
 
 export const Priority = z.enum(PRIORITIES);
 export type Priority = z.infer<typeof Priority>;
@@ -207,6 +207,8 @@ export const TaskSummaryDTO = z.object({
 	claim: TaskClaimDTO.nullable().optional(),
 	/** `true` only while the latest change to the task came through MCP; left out otherwise. */
 	editedByAgent: z.boolean().optional(),
+	/** Only in the answer to a write that filled a column past its WIP limit. */
+	warnings: z.array(TaskWarning).optional(),
 });
 export type TaskSummaryDTO = z.infer<typeof TaskSummaryDTO>;
 

@@ -119,6 +119,8 @@ import {
 	pick,
 	respond,
 	type ToolReply,
+	warningLines,
+	warningsField,
 } from "./format";
 import { loadNames } from "./names";
 
@@ -542,6 +544,7 @@ async function createIssue(input: CreateIssueInput, c: Call) {
 	return respond(
 		{
 			created: made.map((t) => compactTask(t, names, false)),
+			...warningsField(warningLines(made, names, c.locale)),
 			...(dropped.length > 0 ? { dropped } : {}),
 		},
 		c.locale,
@@ -634,7 +637,10 @@ async function updateIssue(input: UpdateIssueInput, c: Call) {
 		false,
 		await defsOf(c, task),
 	);
-	return respond(out, c.locale);
+	return respond(
+		{ ...out, ...warningsField(warningLines([task], names, c.locale)) },
+		c.locale,
+	);
 }
 
 /** Field names resolve in each task's own project: its ids, its options. A failure names the first task of that project. */
@@ -712,8 +718,17 @@ async function bulkUpdate(input: BulkUpdateInput, c: Call) {
 		fields: { assignees: "addAssignees" },
 		...(fieldsByProject ? { fieldsByProject } : {}),
 	});
+	const lines = warningLines(
+		changed,
+		await namesFor(c, changed, { people: false, labels: false }),
+		c.locale,
+	);
 	return respond(
-		{ updated: changed.length, refs: changed.map((t) => t.ref) },
+		{
+			updated: changed.length,
+			refs: changed.map((t) => t.ref),
+			...warningsField(lines),
+		},
 		c.locale,
 		{ list: "refs" },
 	);
@@ -790,7 +805,10 @@ async function listProjectsTool(input: ListProjectsInput, c: Call) {
 		if (p.archivedAt !== null) row.archived = true;
 		if (full) {
 			row.statuses = (await listStatuses(c.ctx, c.actor, p.id)).map(
-				(s) => `${s.name} (${s.category})`,
+				(s) =>
+					`${s.name} (${s.category})${
+						s.wipLimit === null ? "" : ` wip ${s.taskCount}/${s.wipLimit}`
+					}`,
 			);
 			const fields = await listCustomFields(c.ctx, c.actor, p.id);
 			if (fields.length > 0) row.fields = fields.map(fieldLine);
@@ -868,6 +886,9 @@ async function getContextTool(input: GetContextInput, c: Call) {
 				statuses: out.statuses.map((s) => ({
 					name: s.name,
 					category: s.category,
+					...(s.wipLimit === null
+						? {}
+						: { wip: { count: s.taskCount, limit: s.wipLimit } }),
 				})),
 				labels: out.labels.map((l) => l.name),
 				// Off: people do not plan with cycles here (the web hides them and its backlog ignores them).
@@ -995,7 +1016,13 @@ async function moveIssue(input: MoveIssueInput, c: Call) {
 	};
 	const moved = await moveTask(c.ctx, c.actor, r.task?.id ?? "", move);
 	const names = await namesFor(c, [moved]);
-	return respond(compactTask(moved, names, false), c.locale);
+	return respond(
+		{
+			...compactTask(moved, names, false),
+			...warningsField(warningLines([moved], names, c.locale)),
+		},
+		c.locale,
+	);
 }
 
 async function restoreIssue(input: RestoreIssueInput, c: Call) {

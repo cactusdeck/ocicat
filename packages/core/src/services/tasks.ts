@@ -15,6 +15,7 @@ import {
 	type TaskDetailDTO,
 	type TaskSummaryDTO,
 	type TaskType,
+	type TaskWarning,
 	type UpdateTaskInput,
 	UpdateTaskInput as UpdateTaskInputSchema,
 } from "@cactusdeck/pulso-shared";
@@ -82,6 +83,7 @@ import {
 import { templateSubtaskTitles } from "./templates";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
+import { wipWarnings, withWarnings } from "./wip";
 import { resolveWorkspace } from "./workspaces";
 
 type StatusRow = typeof statuses.$inferSelect;
@@ -250,8 +252,36 @@ export async function createTask(
 	const data = parseInput(CreateTaskInputSchema, input);
 	return runTx(ctx, async (tx) => {
 		const { row, project } = await insertTask(ctx, actor, tx, data);
-		return toTaskDetail(ctx, actor, tx, row, project);
+		const warnings = await wipWarnings(
+			tx,
+			project.id,
+			await createdStatusIds(tx, [row]),
+		);
+		return withWarnings(
+			await toTaskDetail(ctx, actor, tx, row, project),
+			warnings,
+		);
 	});
+}
+
+/** The columns a fresh task fills: its own and those of the sub-tasks its template added. */
+async function createdStatusIds(tx: Tx, rows: TaskRow[]): Promise<string[]> {
+	const subs =
+		rows.length === 0
+			? []
+			: await tx
+					.select({ statusId: tasks.statusId })
+					.from(tasks)
+					.where(
+						and(
+							inArray(
+								tasks.parentId,
+								rows.map((r) => r.id),
+							),
+							isNull(tasks.deletedAt),
+						),
+					);
+	return [...rows.map((r) => r.statusId), ...subs.map((s) => s.statusId)];
 }
 
 /** How a caller wants rejections to name its arguments (the MCP tools say `assignees`, not `assigneeIds`). */
@@ -295,6 +325,7 @@ export async function createTasks(
 	});
 	return runTx(ctx, async (tx) => {
 		const out: TaskDetailDTO[] = [];
+		const created: TaskRow[] = [];
 		for (const [index, data] of parsed.entries()) {
 			try {
 				const { row, project } = await insertTask(
@@ -304,12 +335,27 @@ export async function createTasks(
 					data,
 					opts.fields?.assignees,
 				);
+				created.push(row);
 				out.push(await toTaskDetail(ctx, actor, tx, row, project));
 			} catch (e) {
 				throw withDetail(e, { index });
 			}
 		}
-		return out;
+		// Counted once at the end, so every task of a filled column reports the same count.
+		const warnings = new Map<string, TaskWarning[]>();
+		for (const projectId of new Set(created.map((r) => r.projectId))) {
+			const mine = created.filter((r) => r.projectId === projectId);
+			for (const w of await wipWarnings(
+				tx,
+				projectId,
+				await createdStatusIds(tx, mine),
+			))
+				warnings.set(w.statusId, [w]);
+		}
+		return out.map((dto) => {
+			const own = warnings.get(dto.statusId);
+			return own ? withWarnings(dto, own) : dto;
+		});
 	});
 }
 
@@ -853,7 +899,16 @@ export async function updateTask(
 		announce(tx, taskEvent("updated", done.task, done.project, actor, ctx));
 		if (done.parentIds.length > 0)
 			await announceTaskIds(tx, ctx, actor, done.parentIds, "updated");
-		return toTaskDetail(ctx, actor, tx, done.updated, done.project);
+		return withWarnings(
+			await toTaskDetail(ctx, actor, tx, done.updated, done.project),
+			await wipWarnings(
+				tx,
+				done.project.id,
+				done.updated.statusId !== done.task.statusId
+					? [done.updated.statusId]
+					: [],
+			),
+		);
 	});
 }
 
@@ -950,7 +1005,28 @@ export async function updateTasks(
 			for (const one of await toTaskSummaries(tx, rows, project, showMilestone))
 				summaries.set(one.id, one);
 		}
-		const out = applied.flatMap((a) => summaries.get(a.updated.id) ?? []);
+		// One warning per column that this call filled past its limit; each task that entered it carries it.
+		const warningsOf = new Map<string, TaskWarning[]>();
+		for (const { project } of byProject.values()) {
+			const entered = applied
+				.filter(
+					(a) =>
+						a.project.id === project.id &&
+						a.updated.statusId !== a.task.statusId,
+				)
+				.map((a) => a.updated.statusId);
+			for (const w of await wipWarnings(tx, project.id, entered))
+				warningsOf.set(w.statusId, [w]);
+		}
+		const out = applied.flatMap((a) => {
+			const one = summaries.get(a.updated.id);
+			if (!one) return [];
+			const own =
+				a.updated.statusId !== a.task.statusId
+					? warningsOf.get(a.updated.statusId)
+					: undefined;
+			return own ? [withWarnings(one, own)] : [one];
+		});
 		return withClaims(tx, out, ctx.now());
 	});
 }
@@ -1258,7 +1334,11 @@ export async function moveTask(
 		if (statusChanged)
 			await releaseClaimsIfClosing(tx, [task.id], target.category);
 		announce(tx, taskEvent("moved", task, project, actor, ctx));
-		return summary({ ...task, ...changes } as TaskRow);
+		const moved = await summary({ ...task, ...changes } as TaskRow);
+		return withWarnings(
+			moved,
+			statusChanged ? await wipWarnings(tx, project.id, [target.id]) : [],
+		);
 	});
 }
 

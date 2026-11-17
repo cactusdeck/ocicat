@@ -140,6 +140,7 @@ export function makeStatus(over: Partial<StatusDTO> = {}): StatusDTO {
 		color: "gray",
 		position: "a0",
 		taskCount: 0,
+		wipLimit: null,
 		...over,
 	};
 }

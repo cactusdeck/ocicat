@@ -198,6 +198,7 @@ export async function createStatus(
 			color: data.color,
 			position: row.position,
 			taskCount: 0,
+			wipLimit: null,
 		};
 	});
 }
@@ -225,6 +226,7 @@ export async function updateStatus(
 		const changes: Partial<typeof statuses.$inferInsert> = {};
 		if (data.name !== undefined) changes.name = data.name;
 		if (data.color !== undefined) changes.color = data.color;
+		if (data.wipLimit !== undefined) changes.wipLimit = data.wipLimit;
 		if (data.category !== undefined) changes.category = data.category;
 		if (Object.keys(changes).length > 0)
 			await tx.update(statuses).set(changes).where(eq(statuses.id, status.id));

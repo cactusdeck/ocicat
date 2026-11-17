@@ -1,0 +1,1 @@
+ALTER TABLE `statuses` ADD `wip_limit` integer;

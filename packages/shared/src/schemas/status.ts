@@ -9,6 +9,10 @@ export type StatusCategory = z.infer<typeof StatusCategory>;
 export const StatusName = trimmed(1, 40);
 export const MAX_STATUSES_PER_PROJECT = 30;
 
+export const WIP_LIMIT_MAX = 999;
+/** A column limit: a whole number from 1 to `WIP_LIMIT_MAX`. */
+export const WipLimit = z.number().int().min(1).max(WIP_LIMIT_MAX);
+
 export const CreateStatusInput = z.object({
 	name: StatusName,
 	category: StatusCategory,
@@ -21,6 +25,8 @@ export const UpdateStatusInput = z
 		name: StatusName.optional(),
 		category: StatusCategory.optional(),
 		color: ColorName.optional(),
+		/** `null` removes the limit. */
+		wipLimit: WipLimit.nullable().optional(),
 	})
 	.refine((v) => Object.values(v).some((x) => x !== undefined), {
 		message: "Nothing to update",
@@ -41,8 +47,20 @@ export const StatusDTO = z.object({
 	position: z.string(),
 	/** Non-deleted tasks in this status. */
 	taskCount: z.number(),
+	/** Work-in-progress limit of the column; a move or create past it is allowed but warns. */
+	wipLimit: z.number().nullable(),
 });
 export type StatusDTO = z.infer<typeof StatusDTO>;
+
+/** Sent with the result of a write that left a column over its limit. */
+export const TaskWarning = z.object({
+	code: z.literal("wip_exceeded"),
+	statusId: z.string(),
+	/** Live tasks in the column after the change. */
+	count: z.number(),
+	limit: z.number(),
+});
+export type TaskWarning = z.infer<typeof TaskWarning>;
 
 export const DEFAULT_STATUSES: Record<
 	Locale,

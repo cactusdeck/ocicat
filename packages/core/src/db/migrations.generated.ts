@@ -59,5 +59,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0014_milestones",
 		"sql": "CREATE TABLE `milestones` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`workspace_id` text NOT NULL,\n\t`name` text NOT NULL,\n\t`name_key` text NOT NULL,\n\t`description` text DEFAULT '' NOT NULL,\n\t`target_date` text,\n\t`closed_at` integer,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `milestones_workspace_id_name_key_unique` ON `milestones` (`workspace_id`,`name_key`);--> statement-breakpoint\nALTER TABLE `tasks` ADD `milestone_id` text;--> statement-breakpoint\nCREATE INDEX `tasks_milestone_id_idx` ON `tasks` (`milestone_id`);"
+	},
+	{
+		"tag": "0015_wip_limits",
+		"sql": "ALTER TABLE `statuses` ADD `wip_limit` integer;"
 	}
 ];

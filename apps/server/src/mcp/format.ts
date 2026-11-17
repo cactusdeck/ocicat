@@ -7,6 +7,7 @@ import {
 	PulsoError,
 	type TaskDetailDTO,
 	type TaskSummaryDTO,
+	type TaskWarning,
 	truncateByCodePoints,
 } from "@cactusdeck/pulso-shared";
 
@@ -182,6 +183,32 @@ export function respond(
 	}
 	return { content: [{ type: "text", text }] };
 }
+
+/**
+ * One "Aviso: ..." line per column that a write left over its WIP limit (the
+ * same column once, whatever the number of tasks that carry it).
+ */
+export function warningLines(
+	tasks: { warnings?: TaskWarning[] }[],
+	names: Names,
+	locale: McpLocale,
+): string[] {
+	const seen = new Map<string, TaskWarning>();
+	for (const t of tasks)
+		for (const w of t.warnings ?? []) seen.set(w.statusId, w);
+	return [...seen.values()].map((w) => {
+		const name = names.status.get(w.statusId)?.name ?? names.unknown;
+		return pick(
+			locale,
+			`Aviso: la columna «${name}» supera su límite de trabajo en curso (${w.count} de ${w.limit}).`,
+			`Warning: the "${name}" column is over its work-in-progress limit (${w.count} of ${w.limit}).`,
+		);
+	});
+}
+
+/** `{ warnings: [...] }` when there are lines, nothing otherwise. */
+export const warningsField = (lines: string[]): { warnings?: string[] } =>
+	lines.length > 0 ? { warnings: lines } : {};
 
 /** Where a task's ids turn into the names an agent reads. */
 export interface Names {

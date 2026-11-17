@@ -1,5 +1,10 @@
-import type { StatusDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
+import type {
+	StatusDTO,
+	TaskDetailDTO,
+	TaskSummaryDTO,
+} from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
+import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";
 
 describe("status routes", () => {
@@ -62,5 +67,74 @@ describe("status routes", () => {
 			bodies.push(res.body);
 		}
 		for (const b of bodies) expect(b).toEqual(bodies[0]);
+	});
+});
+
+describe("WIP limit over REST", () => {
+	it("sets and clears the limit, rejects out-of-range values and warns on move and create", async () => {
+		const { ana, open } = await bootWork();
+		const list = await ana.get<StatusDTO[]>(`/projects/${open.id}/statuses`);
+		const [todo, doing] = list.body;
+		expect(list.body.every((s) => s.wipLimit === null)).toBe(true);
+		for (const bad of [0, 1000, "3"]) {
+			const res = await ana.patch<{ error: { code: string } }>(
+				`/statuses/${doing?.id}`,
+				{ wipLimit: bad },
+			);
+			expect(res.status, String(bad)).toBe(422);
+		}
+		const set = await ana.patch<StatusDTO>(`/statuses/${doing?.id}`, {
+			wipLimit: 1,
+		});
+		expect(set.body.wipLimit).toBe(1);
+		const first = await ana.post<TaskDetailDTO>("/tasks", {
+			projectId: open.id,
+			title: "Uno",
+			statusId: doing?.id,
+		});
+		expect(first.body.warnings).toBeUndefined();
+		const second = await ana.post<TaskDetailDTO>("/tasks", {
+			projectId: open.id,
+			title: "Dos",
+			statusId: doing?.id,
+		});
+		expect(second.status).toBe(201);
+		expect(second.body.warnings).toEqual([
+			{ code: "wip_exceeded", statusId: doing?.id, count: 2, limit: 1 },
+		]);
+		const third = await ana.post<TaskDetailDTO>("/tasks", {
+			projectId: open.id,
+			title: "Tres",
+			statusId: todo?.id,
+		});
+		const moved = await ana.post<TaskSummaryDTO>(
+			`/tasks/${third.body.id}/move`,
+			{ statusId: doing?.id },
+		);
+		expect(moved.status).toBe(200);
+		expect(moved.body.warnings?.[0]).toMatchObject({ count: 3, limit: 1 });
+		const inside = await ana.post<TaskSummaryDTO>(
+			`/tasks/${third.body.id}/move`,
+			{ statusId: doing?.id, atStart: true },
+		);
+		expect(inside.body.warnings).toBeUndefined();
+		const cleared = await ana.patch<StatusDTO>(`/statuses/${doing?.id}`, {
+			wipLimit: null,
+		});
+		expect(cleared.body.wipLimit).toBeNull();
+	});
+
+	it("a token cannot set it (403)", async () => {
+		const { t, ana, ws, open } = await bootWork();
+		const list = await ana.get<StatusDTO[]>(`/projects/${open.id}/statuses`);
+		const tok = await mintToken(ana, ws.id, { scope: "write" });
+		const res = await t
+			.client({ origin: null })
+			.patch(
+				`/statuses/${list.body[1]?.id}`,
+				{ wipLimit: 2 },
+				bearer(tok.token),
+			);
+		expect(res.status).toBe(403);
 	});
 });

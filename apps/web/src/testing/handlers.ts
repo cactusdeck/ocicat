@@ -1054,6 +1054,7 @@ export function handlersFor(db: FakeDb) {
 				color: b.color,
 				position: generateKeyBetween(existing.at(-1)?.position ?? null, null),
 				taskCount: 0,
+				wipLimit: null,
 			};
 			db.statuses.push(status);
 			return HttpResponse.json(status, { status: 201 });

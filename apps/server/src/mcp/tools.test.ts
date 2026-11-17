@@ -18,6 +18,7 @@ import {
 	setAgentInstructions,
 	updateProfile,
 	updateProject,
+	updateStatus,
 	updateWorkspace,
 } from "@cactusdeck/pulso-core";
 import { describe, expect, it } from "vitest";
@@ -2090,5 +2091,76 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 			end: "2026-01-13",
 			state: "active",
 		});
+	});
+});
+
+describe("WIP limits over MCP", () => {
+	it("list_projects full and get_context show wip per status", async () => {
+		const { c, r, statuses } = await boot();
+		const doing = statuses[1];
+		await updateStatus(r.t.ctx, r.admin, doing?.id as string, { wipLimit: 2 });
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Uno", status: doing?.name }],
+		});
+		const full = await call(c, "list_projects", { detail: "full" });
+		const opn = items(full.data, "projects").find((p) => p.key === "OPN");
+		expect(opn?.statuses).toContain(
+			`${doing?.name} (${doing?.category}) wip 1/2`,
+		);
+		const ctxOut = await call(c, "get_context", { project: "OPN" });
+		expect(ctxOut.data.statuses).toContainEqual({
+			name: doing?.name,
+			category: doing?.category,
+			wip: { count: 1, limit: 2 },
+		});
+	});
+
+	it("create_issue, update_issue, move_issue and bulk_update surface an Aviso line", async () => {
+		const { c, r, statuses } = await boot();
+		const doing = statuses[1];
+		await updateStatus(r.t.ctx, r.admin, doing?.id as string, { wipLimit: 1 });
+		const made = await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "A", status: doing?.name },
+				{ project: "OPN", title: "B", status: doing?.name },
+				{ project: "OPN", title: "C" },
+			],
+		});
+		expect(made.isError, made.text).toBe(false);
+		const lines = made.data.warnings as string[];
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toMatch(/^Aviso: /);
+		expect(lines[0]).toContain(doing?.name as string);
+		expect(lines[0]).toContain("2");
+		const refs = items(made.data, "created").map((t) => t.ref as string);
+		const upd = await call(c, "update_issue", {
+			issue: refs[2],
+			status: doing?.name,
+		});
+		expect((upd.data.warnings as string[])[0]).toMatch(/^Aviso: /);
+		const plain = await call(c, "update_issue", {
+			issue: refs[2],
+			title: "C2",
+		});
+		expect(plain.data.warnings).toBeUndefined();
+		const todo = statuses[0]?.name;
+		await call(c, "update_issue", { issue: refs[2], status: todo });
+		const mv = await call(c, "move_issue", {
+			issue: refs[2],
+			status: doing?.name,
+		});
+		expect((mv.data.warnings as string[])[0]).toMatch(/^Aviso: /);
+		const same = await call(c, "move_issue", {
+			issue: refs[2],
+			position: "top",
+		});
+		expect(same.data.warnings).toBeUndefined();
+		await call(c, "update_issue", { issue: refs[2], status: todo });
+		const bulk = await call(c, "bulk_update", {
+			issues: [refs[2], refs[1]],
+			changes: { status: doing?.name },
+		});
+		expect(bulk.isError, bulk.text).toBe(false);
+		expect(bulk.data.warnings as string[]).toHaveLength(1);
 	});
 });

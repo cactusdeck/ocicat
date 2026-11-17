@@ -251,6 +251,8 @@ export const statuses = sqliteTable(
 		category: text("category").notNull(),
 		color: text("color").notNull(),
 		position: text("position").notNull(),
+		/** Work-in-progress limit (1..999); null = none. */
+		wipLimit: integer("wip_limit"),
 		createdAt: integer("created_at").notNull(),
 	},
 	(t) => [

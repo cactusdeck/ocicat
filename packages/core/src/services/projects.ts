@@ -263,6 +263,7 @@ export async function loadStatusDTOs(
 		color: s.color as StatusDTO["color"],
 		position: s.position,
 		taskCount: byStatus.get(s.id) ?? 0,
+		wipLimit: s.wipLimit,
 	}));
 }
 
