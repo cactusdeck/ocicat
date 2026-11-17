@@ -1,10 +1,11 @@
 import { PulsoError } from "@cactusdeck/pulso-shared";
-import { and, eq, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
 	attachments,
 	boardBackgrounds,
 	brandAssets,
+	emailVerifications,
 	instanceSettings,
 	invitations,
 	passwordResets,
@@ -207,11 +208,15 @@ export async function purgeUnusedBrandAssets(ctx: Ctx): Promise<number> {
 
 /**
  * Removes sessions, password-reset links and invitations whose expiry has
- * passed. Accepted invitations stay: they are the record of who joined how.
+ * passed, and email-verification links that expired or were used. Accepted
+ * invitations stay: they are the record of who joined how.
  */
-export async function purgeExpired(
-	ctx: Ctx,
-): Promise<{ sessions: number; passwordResets: number; invitations: number }> {
+export async function purgeExpired(ctx: Ctx): Promise<{
+	sessions: number;
+	passwordResets: number;
+	invitations: number;
+	emailVerifications: number;
+}> {
 	const now = ctx.now();
 	return runTx(ctx, async (tx) => {
 		const s = await tx
@@ -228,10 +233,20 @@ export async function purgeExpired(
 				and(lt(invitations.expiresAt, now), isNull(invitations.acceptedAt)),
 			)
 			.returning({ id: invitations.id });
+		const v = await tx
+			.delete(emailVerifications)
+			.where(
+				or(
+					lt(emailVerifications.expiresAt, now),
+					isNotNull(emailVerifications.usedAt),
+				),
+			)
+			.returning({ id: emailVerifications.id });
 		return {
 			sessions: s.length,
 			passwordResets: p.length,
 			invitations: i.length,
+			emailVerifications: v.length,
 		};
 	});
 }

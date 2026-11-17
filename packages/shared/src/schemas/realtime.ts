@@ -82,6 +82,13 @@ export const LiveEvent = z.discriminatedUnion("type", [
 		workspaceId: Id,
 		at: At,
 	}),
+	// Delivered only to that person, once per workspace of theirs: their own account changed
+	// (the email was verified). Ask for /auth/me again.
+	z.object({
+		type: z.literal("me"),
+		workspaceId: Id,
+		at: At,
+	}),
 	// The appearance of the installation or a workspace changed: fetch /theme again.
 	z.object({
 		type: z.literal("theme"),

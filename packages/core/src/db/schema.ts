@@ -81,6 +81,24 @@ export const passwordResets = sqliteTable("password_resets", {
 		.default(false),
 });
 
+/**
+ * Links that prove a person's email ("Enviar enlace de verificación"): one
+ * live link per person (asking again replaces it), 24 h, single use. Only the
+ * token's hash is kept, with the address it was sent to: a link proves that
+ * address and no other.
+ */
+export const emailVerifications = sqliteTable("email_verifications", {
+	id: text("id").primaryKey(),
+	userId: text("user_id")
+		.notNull()
+		.references(() => users.id, { onDelete: "cascade" }),
+	email: text("email").notNull(),
+	tokenHash: text("token_hash").notNull().unique(),
+	createdAt: integer("created_at").notNull(),
+	expiresAt: integer("expires_at").notNull(),
+	usedAt: integer("used_at"),
+});
+
 export const workspaces = sqliteTable("workspaces", {
 	id: text("id").primaryKey(),
 	slug: text("slug").notNull().unique(),
@@ -160,6 +178,8 @@ export const invitations = sqliteTable(
 		acceptedBy: text("accepted_by").references(() => users.id, {
 			onDelete: "set null",
 		}),
+		/** When the invitation mail went out; NULL = never mailed (the link was handed over). */
+		emailedAt: integer("emailed_at"),
 	},
 	(t) => [index("invitations_workspace_id_idx").on(t.workspaceId)],
 );

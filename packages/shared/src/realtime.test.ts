@@ -161,6 +161,7 @@ describe("LiveEvent", () => {
 			},
 			{ type: "notification", workspaceId: "w", unread: 3 },
 			{ type: "mcp", workspaceId: "w", at: 5 },
+			{ type: "me", workspaceId: "w", at: 5 },
 			{ type: "theme", workspaceId: "w", version: 4, at: 5 },
 			{
 				type: "presence",

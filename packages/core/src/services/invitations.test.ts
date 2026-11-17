@@ -141,6 +141,21 @@ describe("createInvitation", () => {
 		});
 		expect(res.emailed).toBe(false);
 		expect(res.invitation.id).toBeTruthy();
+		const [row] = await ctx.db.select().from(invitations);
+		expect(row?.emailedAt).toBeNull();
+	});
+
+	it("notes when the mail went out (emailed_at), after the send", async () => {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		const res = await createInvitation(ctx, admin, ws.id, {
+			email: "x@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		expect(res.emailed).toBe(true);
+		const [row] = await ctx.db.select().from(invitations);
+		expect(row?.emailedAt).toBe(ctx.now());
 	});
 
 	it("a mailer without a configuration in force sends nothing: emailed false", async () => {
@@ -704,7 +719,7 @@ describe("acceptInvitation", () => {
 		expect(row?.emailVerifiedAt).toBe(ctx.now());
 	});
 
-	it("a new account made through the emailed token has a verified email", async () => {
+	it("a new account made through a token that was never mailed (the admin passed the link) is not verified", async () => {
 		const ctx = await createTestCtx({ mailer: null });
 		const { admin, ws } = await setupAdmin(ctx);
 		const inv = await createInvitation(ctx, admin, ws.id, {
@@ -712,11 +727,75 @@ describe("acceptInvitation", () => {
 			role: "member",
 			teamIds: [],
 		});
+		expect(inv.emailed).toBe(false);
+		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+			name: "Nuevo",
+			password: PW,
+		});
+		expect(res.user.emailVerified).toBe(false);
+	});
+
+	it("a new account made through the mailed token has a verified email", async () => {
+		const ctx = await createTestCtx();
+		const { admin, ws } = await setupAdmin(ctx);
+		const inv = await createInvitation(ctx, admin, ws.id, {
+			email: "nuevo@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		expect(inv.emailed).toBe(true);
 		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
 			name: "Nuevo",
 			password: PW,
 		});
 		expect(res.user.emailVerified).toBe(true);
+	});
+
+	it("a mail that failed does not count as mailed: the account is not verified", async () => {
+		const ctx = await createTestCtx({
+			mailer: {
+				send: async () => {
+					throw new Error("smtp down");
+				},
+				ready: async () => true,
+			},
+		});
+		const { admin, ws } = await setupAdmin(ctx);
+		const inv = await createInvitation(ctx, admin, ws.id, {
+			email: "nuevo@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		const [row] = await ctx.db.select().from(invitations);
+		expect(row?.emailedAt).toBeNull();
+		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
+			name: "Nuevo",
+			password: PW,
+		});
+		expect(res.user.emailVerified).toBe(false);
+	});
+
+	it("accepting with a session an email invitation that was never mailed does not verify", async () => {
+		const ctx = await createTestCtx({ mailer: null });
+		const { admin, ws } = await setupAdmin(ctx);
+		const bob = await seedUser(ctx, {
+			email: "bob@y.co",
+			emailVerifiedAt: null,
+		});
+		const inv = await createInvitation(ctx, admin, ws.id, {
+			email: "bob@y.co",
+			role: "member",
+			teamIds: [],
+		});
+		const res = await acceptInvitation(
+			ctx,
+			userActor(bob.id),
+			tokenFrom(inv.url),
+			{},
+		);
+		expect(res.user.emailVerified).toBe(false);
+		const [row] = await ctx.db.select().from(users).where(eq(users.id, bob.id));
+		expect(row?.emailVerifiedAt).toBeNull();
 	});
 
 	it("an open link never verifies the accepting person's email", async () => {

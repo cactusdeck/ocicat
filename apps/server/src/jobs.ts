@@ -60,7 +60,7 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 			name: "caducados",
 			run: async () => {
 				const r = await purgeExpired(ctx);
-				return `${r.sessions} sesiones, ${r.passwordResets} enlaces de contraseña, ${r.invitations} invitaciones caducadas`;
+				return `${r.sessions} sesiones, ${r.passwordResets} enlaces de contraseña, ${r.invitations} invitaciones caducadas, ${r.emailVerifications} enlaces de verificación`;
 			},
 		},
 		{

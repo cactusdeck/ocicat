@@ -187,6 +187,10 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "notification":
 			stale(inboxKeys.all(event.workspaceId));
 			return;
+		case "me":
+			// The person's own account changed elsewhere (their email was verified).
+			stale(queryKeys.me);
+			return;
 		case "mcp":
 			// "Probar conexión": the person's recent MCP sessions changed.
 			stale(tokenKeys.connections(event.workspaceId));
@@ -228,6 +232,8 @@ export function eventKey(event: LiveEvent): string | null {
 			return `${event.type}:${event.projectId ?? ""}`;
 		case "notification":
 			return "notification";
+		case "me":
+			return "me";
 		case "mcp":
 			return "mcp";
 		case "theme":

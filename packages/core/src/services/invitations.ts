@@ -26,7 +26,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken, can } from "../policy";
 import { createSession } from "./auth";
-import { mailReady } from "./mail";
+import { mailReady, sendMailWithin } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import {
 	parseTeamIds,
@@ -41,11 +41,6 @@ import { resolveWorkspace } from "./workspaces";
 
 const DEFAULT_LOCALE = "es";
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const MAIL_TIMEOUT_MS = 10_000;
-
-// Core ships without DOM/Node typings; timers exist in every runtime we target.
-declare function setTimeout(fn: () => void, ms: number): unknown;
-declare function clearTimeout(handle: unknown): void;
 
 type InvitationRow = typeof invitations.$inferSelect;
 
@@ -62,6 +57,13 @@ const loginRequired = () =>
 		"Ya tienes una cuenta. Inicia sesión para aceptar la invitación.",
 		{ reason: "login_required" },
 	);
+
+/**
+ * Accepting proves the address only when the token reached it by mail
+ * (`emailed_at`); a link the admin handed over could have reached anyone.
+ */
+const provesEmail = (inv: InvitationRow): boolean =>
+	inv.email !== null && inv.emailedAt !== null;
 
 /** Pending = not revoked, not expired and, for email invitations, not yet accepted. */
 function isLive(inv: InvitationRow, now: number): boolean {
@@ -249,6 +251,7 @@ export async function createInvitation(
 			revokedAt: null,
 			acceptedAt: null,
 			acceptedBy: null,
+			emailedAt: null,
 		};
 		await tx.insert(invitations).values(row);
 		return { row, inviter, workspaceName: ws.name };
@@ -268,25 +271,23 @@ export async function createInvitation(
 		try {
 			const { text, html } = renderMail(await loadMailBrand(ctx), locale, body);
 			// After the transaction; awaited only to report `emailed` truthfully.
-			let timer: unknown;
-			const timeout = new Promise<never>((_, reject) => {
-				timer = setTimeout(
-					() => reject(new Error("mail timeout")),
-					MAIL_TIMEOUT_MS,
-				);
-			});
-			try {
-				await Promise.race([
-					mailer.send({ to: row.email, subject, text, html }),
-					timeout,
-				]);
-				emailed = true;
-			} finally {
-				clearTimeout(timer);
-			}
+			await sendMailWithin(mailer, { to: row.email, subject, text, html });
+			emailed = true;
 		} catch {
 			// Failed or slow: the invitation exists; the interface shows the link to copy.
 		}
+	}
+	if (emailed) {
+		// Only a mail that went out lets accepting prove the address; a link the
+		// admin handed over proves nothing. A failure here leaves it unproven.
+		await runTx(ctx, async (tx) => {
+			await tx
+				.update(invitations)
+				.set({ emailedAt: ctx.now() })
+				.where(eq(invitations.id, row.id));
+		}).catch(() =>
+			ctx.log.warn("No se pudo anotar el envío de una invitación"),
+		);
 	}
 	return { invitation: toInvitationDTO(row), url, emailed };
 }
@@ -475,7 +476,7 @@ export async function createUserFromInvitation(
 		name: string;
 		passwordHash: string | null;
 		avatarUrl?: string | null;
-		/** The provider vouched for the email (an email invitation vouches for it too). */
+		/** The provider vouched for the email (a mailed email invitation vouches for it too). */
 		emailVerified?: boolean;
 		/** The language of the screen the person signed up from; the default when absent. */
 		locale?: Locale;
@@ -501,9 +502,9 @@ export async function createUserFromInvitation(
 		createdAt: ctx.now(),
 		disabledAt: null,
 		avatarColor: null,
-		// The token was addressed to this email, or the provider vouched for it.
+		// The token was mailed to this email, or the provider vouched for it.
 		emailVerifiedAt:
-			inv.email !== null || profile.emailVerified === true ? ctx.now() : null,
+			provesEmail(inv) || profile.emailVerified === true ? ctx.now() : null,
 	};
 	await tx.insert(users).values(user);
 	await addMemberFromInvitation(ctx, tx, inv, user.id);
@@ -602,9 +603,9 @@ async function acceptWithSession(
 					"Esta invitación es para otro correo",
 				);
 			await addMemberFromInvitation(ctx, tx, inv, me.id);
-			// The token was addressed to this very email: following it proves it.
+			// The token was mailed to this very email: following it proves it.
 			let person = me;
-			if (inv.email !== null && me.emailVerifiedAt === null) {
+			if (provesEmail(inv) && me.emailVerifiedAt === null) {
 				const verifiedAt = ctx.now();
 				await tx
 					.update(users)

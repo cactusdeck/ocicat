@@ -512,6 +512,8 @@ describe("loginWithProvider", () => {
 				createdBy: s.user.id,
 				email: "luz@example.com",
 				token: "mail",
+				// Mailed: only then does accepting it prove the address.
+				emailedAt: ctx.now(),
 			});
 			const reg = await acceptInvitation(ctx, null, "mail", {
 				name: "Luz",

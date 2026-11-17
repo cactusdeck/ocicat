@@ -75,5 +75,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0018_mail_outbox",
 		"sql": "CREATE TABLE `mail_outbox` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`refs` text NOT NULL,\n\t`send_after` integer NOT NULL,\n\t`attempts` integer DEFAULT 0 NOT NULL,\n\t`status` text DEFAULT 'pending' NOT NULL,\n\t`claimed_at` integer,\n\t`last_error` text,\n\t`created_at` integer NOT NULL,\n\t`sent_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `mail_outbox_status_send_after_idx` ON `mail_outbox` (`status`,`send_after`);--> statement-breakpoint\nCREATE INDEX `mail_outbox_user_id_status_idx` ON `mail_outbox` (`user_id`,`status`);"
+	},
+	{
+		"tag": "0019_email_verifications",
+		"sql": "CREATE TABLE `email_verifications` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`email` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`used_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `email_verifications_token_hash_unique` ON `email_verifications` (`token_hash`);--> statement-breakpoint\nALTER TABLE `invitations` ADD `emailed_at` integer;"
 	}
 ];

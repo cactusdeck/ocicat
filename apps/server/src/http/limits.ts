@@ -24,6 +24,10 @@ export type Limits = {
 	badBearer: RateLimiter;
 	/** Test mails per admin: 5 every 15 minutes. */
 	mailTest: RateLimiter;
+	/** Verification links asked for: 5 an hour per IP and per `user:<id>`. */
+	verifyRequest: RateLimiter;
+	/** Verification links followed, per IP: 10 every 15 minutes. */
+	verifyConfirm: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -38,6 +42,12 @@ export function createLimits(now?: () => number): Limits {
 		passwordChange: make(5),
 		oauth: make(30),
 		mailTest: make(5),
+		verifyConfirm: make(10),
+		verifyRequest: createRateLimiter({
+			limit: 5,
+			windowMs: 60 * 60 * 1000,
+			...(now ? { now } : {}),
+		}),
 		register: createRateLimiter({
 			limit: 20,
 			windowMs: 60 * 60 * 1000,

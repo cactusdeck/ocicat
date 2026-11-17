@@ -24,6 +24,7 @@ export * from "./services/cycleAccess";
 export { type RollOverResult, rollOverCycles } from "./services/cycleRollover";
 export * from "./services/cycles";
 export * from "./services/dependencies";
+export * from "./services/emailVerification";
 export * from "./services/events";
 export * from "./services/fieldValues";
 export * from "./services/instance";

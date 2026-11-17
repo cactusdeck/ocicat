@@ -1,4 +1,11 @@
-import type { Ctx } from "../ctx";
+import type { Ctx, Mailer, MailMessage } from "../ctx";
+
+// Core ships without DOM/Node typings; timers exist in every runtime we target.
+declare function setTimeout(fn: () => void, ms: number): unknown;
+declare function clearTimeout(handle: unknown): void;
+
+/** How long a mail that someone waits for (an invitation, a verification link) may take. */
+const MAIL_TIMEOUT_MS = 10_000;
 
 export const escapeHtml = (s: string): string =>
 	s
@@ -13,6 +20,29 @@ export const escapeHtml = (s: string): string =>
  */
 export async function mailReady(ctx: Pick<Ctx, "mailer">): Promise<boolean> {
 	return ctx.mailer ? await ctx.mailer.ready() : false;
+}
+
+/**
+ * Sends `msg` and waits at most 10 s: a server that never answers is a
+ * failure, not a request that hangs. Rejects on failure or timeout; callers
+ * that must not fail catch it. Never inside a transaction.
+ */
+export async function sendMailWithin(
+	mailer: Mailer,
+	msg: MailMessage,
+): Promise<void> {
+	let timer: unknown;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() => reject(new Error("mail timeout")),
+			MAIL_TIMEOUT_MS,
+		);
+	});
+	try {
+		await Promise.race([mailer.send(msg), timeout]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 const MAIL_ERROR_MAX = 200;

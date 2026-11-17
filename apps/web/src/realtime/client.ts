@@ -18,6 +18,7 @@ const EVENT_TYPES = new Set([
 	"members",
 	"milestones",
 	"notification",
+	"me",
 	"mcp",
 	"theme",
 	"presence",

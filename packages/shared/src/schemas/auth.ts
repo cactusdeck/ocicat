@@ -55,6 +55,16 @@ export const ResetConfirmInput = z.object({
 });
 export type ResetConfirmInput = z.infer<typeof ResetConfirmInput>;
 
+/** "Enviar enlace de verificación": `sent` is false when already verified, without mail, or when the mail failed. */
+export const EmailVerificationRequestDTO = z.object({ sent: z.boolean() });
+export type EmailVerificationRequestDTO = z.infer<
+	typeof EmailVerificationRequestDTO
+>;
+
+/** The token of a `/verify-email/:token` link. */
+export const VerifyEmailInput = z.object({ token: z.string().min(1).max(512) });
+export type VerifyEmailInput = z.infer<typeof VerifyEmailInput>;
+
 export const MeDTO = z.object({
 	user: MeUserDTO,
 	workspaces: z.array(z.object({ workspace: WorkspaceDTO, role: Role })),

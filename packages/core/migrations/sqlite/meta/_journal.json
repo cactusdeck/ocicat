@@ -134,6 +134,13 @@
       "when": 1794954829358,
       "tag": "0018_mail_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1794956613569,
+      "tag": "0019_email_verifications",
+      "breakpoints": true
     }
   ]
 }

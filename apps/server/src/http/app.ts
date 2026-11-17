@@ -20,6 +20,7 @@ import { boardBackgroundRoutes } from "./routes/boardBackgrounds";
 import { commentRoutes } from "./routes/comments";
 import { customFieldRoutes } from "./routes/customFields";
 import { cycleRoutes } from "./routes/cycles";
+import { emailVerificationRoutes } from "./routes/emailVerification";
 import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
 import { labelRoutes } from "./routes/labels";
@@ -108,6 +109,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	);
 	app.route("/api/v1", instanceRoutes(routeDeps));
 	app.route("/api/v1", authRoutes(routeDeps));
+	app.route("/api/v1", emailVerificationRoutes(routeDeps));
 	app.route("/api/v1", oauthRoutes(routeDeps));
 	app.route("/api/v1", workspaceRoutes(routeDeps));
 	app.route("/api/v1", memberRoutes(routeDeps));

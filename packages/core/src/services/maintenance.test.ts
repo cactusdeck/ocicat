@@ -379,6 +379,7 @@ describe("purgeExpired", () => {
 			sessions: 1,
 			passwordResets: 1,
 			invitations: 1,
+			emailVerifications: 0,
 		});
 		// (setup also left Ana's own live session.)
 		expect(

@@ -279,6 +279,9 @@ describe("invalidateFor: what each event marks stale", () => {
 			["inbox"],
 		);
 	});
+	it("me: the person's own account (a verified email, in every tab)", () => {
+		expect(stale({ type: "me", ...base })).toEqual(["me"]);
+	});
 	it('mcp: the recent MCP sessions ("Probar conexión")', () => {
 		expect(stale({ type: "mcp", ...base })).toEqual(["mcpConnections"]);
 	});
