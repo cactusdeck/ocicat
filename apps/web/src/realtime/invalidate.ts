@@ -11,6 +11,7 @@ import { labelKeys } from "../api/labels";
 import { milestoneKeys } from "../api/milestones";
 import { projectKeys } from "../api/projects";
 import { queryKeys } from "../api/queries";
+import { roadmapKeys } from "../api/roadmap";
 import { invalidateTaskSearch } from "../api/search";
 import { invalidateTaskDetails, taskKeys } from "../api/tasks";
 import { templateKeys } from "../api/templates";
@@ -57,6 +58,7 @@ export const inboxKeys = {
  * | labels                        | labels, every search and count, every task detail (a big delete is one  |
  * |                               | workspace-level event)                                                  |
  * | views                         | saved views of the workspace                                            |
+ * | (also) task, project (not cycles/templates), milestones, members | the roadmap                  |
  * | milestones                    | the milestones (list and progress), every search and count, every task  |
  * |                               | detail (a deleted milestone clears tasks of any project)                |
  * | members                       | members, teams, invitations, `me`, people of every project, projects,   |
@@ -82,6 +84,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(cycleKeys.details(event.projectId));
 			// ...and so does the progress of a milestone (they span projects).
 			stale(milestoneKeys.all(ws));
+			// ...and the bars of the roadmap (an epic's dates, title and progress).
+			stale(roadmapKeys.all(ws));
 			// A change by an agent starts or grows a session of "Sesiones de agentes".
 			stale(agentSessionKeys.list(ws));
 			if (
@@ -118,6 +122,8 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			}
 			stale(projectKeys.all(ws));
 			if (event.op === "created") return;
+			// Which projects (and epics) the roadmap lists follows the project's name, archive and access.
+			stale(roadmapKeys.all(ws));
 			void invalidateTaskSearch(qc, event.projectId);
 			if (event.op === "archived" || event.op === "unarchived") return;
 			void invalidateTaskDetails(qc);
@@ -148,6 +154,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		// A deleted milestone leaves tasks of any project without it.
 		case "milestones":
 			stale(milestoneKeys.all(event.workspaceId));
+			stale(roadmapKeys.all(event.workspaceId));
 			void invalidateTaskSearch(qc);
 			void invalidateTaskDetails(qc);
 			return;
@@ -159,6 +166,7 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(queryKeys.invitations(ws));
 			stale(queryKeys.me);
 			stale(projectKeys.all(ws));
+			stale(roadmapKeys.all(ws));
 			stale(inboxKeys.all(ws));
 			stale(inboxKeys.unread(ws));
 			// A person who lost access is a reference every template list must drop.

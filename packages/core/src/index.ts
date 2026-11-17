@@ -45,6 +45,7 @@ export * from "./services/projects";
 export * from "./services/realtime";
 export * from "./services/refs";
 export * from "./services/relations";
+export * from "./services/roadmap";
 export * from "./services/statuses";
 export * from "./services/taskRank";
 export * from "./services/taskReads";

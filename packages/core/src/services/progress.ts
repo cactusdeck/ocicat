@@ -110,6 +110,36 @@ export async function progressOfMilestones(
 	return out;
 }
 
+/**
+ * Progress of several epics at once: the live tasks whose `epicId` is one of
+ * `epicIds` (all in projects the caller can read), in one query.
+ */
+export async function progressOfEpics(
+	db: DbOrTx,
+	epicIds: string[],
+): Promise<Map<string, ProgressDTO>> {
+	const out = new Map<string, ProgressDTO>();
+	if (epicIds.length === 0) return out;
+	const rows = await db
+		.select({
+			epicId: tasks.epicId,
+			category: statuses.category,
+			estimate: tasks.estimate,
+			n: count(),
+		})
+		.from(tasks)
+		.innerJoin(statuses, eq(statuses.id, tasks.statusId))
+		.where(and(isNull(tasks.deletedAt), inArray(tasks.epicId, epicIds)))
+		.groupBy(tasks.epicId, statuses.category, tasks.estimate);
+	const byEpic = new Map<string, typeof rows>();
+	for (const r of rows) {
+		if (r.epicId === null) continue;
+		byEpic.set(r.epicId, [...(byEpic.get(r.epicId) ?? []), r]);
+	}
+	for (const id of epicIds) out.set(id, toProgress(byEpic.get(id) ?? []));
+	return out;
+}
+
 /** What progress is measured over: a cycle or a milestone. */
 export type ProgressScope = { cycleId: string } | { milestoneId: string };
 

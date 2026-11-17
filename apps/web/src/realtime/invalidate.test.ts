@@ -48,6 +48,7 @@ const KEYS: Record<string, readonly unknown[]> = {
 	cyclesDetailP1: ["projects", "p1", "cycles", "detail", "cy1", {}],
 	cyclesListP2: ["projects", "p2", "cycles", "list", {}],
 	milestones: ["workspaces", WS, "milestones", "list", {}],
+	roadmap: ["workspaces", WS, "roadmap"],
 	peopleP1: ["projects", "p1", "people"],
 	peopleP2: ["projects", "p2", "people"],
 	labels: ["workspaces", WS, "labels"],
@@ -108,6 +109,8 @@ describe("invalidateFor: what each event marks stale", () => {
 		"cyclesDetailP1",
 		// The progress of a milestone counts the tasks.
 		"milestones",
+		// ...and so do the bars of the roadmap.
+		"roadmap",
 	];
 	it.each([
 		["created", []],
@@ -151,6 +154,7 @@ describe("invalidateFor: what each event marks stale", () => {
 		const expected = [
 			"projectDetail",
 			"projectList",
+			"roadmap",
 			"searchP1",
 			"countsP1",
 			"epicsP1",
@@ -164,6 +168,7 @@ describe("invalidateFor: what each event marks stale", () => {
 		const expected = [
 			"projectDetail",
 			"projectList",
+			"roadmap",
 			"searchP1",
 			"countsP1",
 			"epicsP1",
@@ -179,6 +184,7 @@ describe("invalidateFor: what each event marks stale", () => {
 			[
 				"projectDetail",
 				"projectList",
+				"roadmap",
 				"searchP1",
 				"countsP1",
 				"epicsP1",
@@ -212,6 +218,7 @@ describe("invalidateFor: what each event marks stale", () => {
 			[
 				"projectDetail",
 				"projectList",
+				"roadmap",
 				"searchP1",
 				"countsP1",
 				"epicsP1",
@@ -240,7 +247,7 @@ describe("invalidateFor: what each event marks stale", () => {
 	});
 	it("milestones: the milestones, every search and count, every task detail (a deleted one clears tasks of any project)", () => {
 		expect(stale({ type: "milestones", projectId: null, ...base })).toEqual(
-			["milestones", ...ALL_SEARCH, ...TASK_DETAILS].sort(),
+			["milestones", "roadmap", ...ALL_SEARCH, ...TASK_DETAILS].sort(),
 		);
 	});
 	it("views: the saved views", () => {
@@ -252,6 +259,7 @@ describe("invalidateFor: what each event marks stale", () => {
 		expect(stale({ type: "members", ...base })).toEqual(
 			[
 				"members",
+				"roadmap",
 				"teams",
 				"invitations",
 				"me",

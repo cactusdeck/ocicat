@@ -69,6 +69,7 @@ import {
 	milestoneProblem,
 } from "./milestoneHandlers";
 import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
+import { roadmapHandlers } from "./roadmapHandlers";
 import { searchHandlers } from "./searchHandlers";
 import {
 	epicProblem,
@@ -431,6 +432,7 @@ export function handlersFor(db: FakeDb) {
 		...templateHandlers(db, taskHelpers),
 		...cycleHandlers(db, taskHelpers),
 		...milestoneHandlers(db, taskHelpers),
+		...roadmapHandlers(db, taskHelpers),
 		...searchHandlers(db, taskHelpers),
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),

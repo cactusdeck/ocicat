@@ -29,6 +29,7 @@ import { notificationRoutes } from "./routes/notifications";
 import { oauthRoutes } from "./routes/oauth";
 import { consentRoutes, oauth2Routes } from "./routes/oauth2";
 import { projectRoutes } from "./routes/projects";
+import { roadmapRoutes } from "./routes/roadmap";
 import { searchRoutes } from "./routes/search";
 import { statusRoutes } from "./routes/statuses";
 import { taskRoutes } from "./routes/tasks";
@@ -113,6 +114,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", statusRoutes(routeDeps));
 	app.route("/api/v1", cycleRoutes(routeDeps));
 	app.route("/api/v1", milestoneRoutes(routeDeps));
+	app.route("/api/v1", roadmapRoutes(routeDeps));
 	app.route("/api/v1", customFieldRoutes(routeDeps));
 	app.route("/api/v1", templateRoutes(routeDeps));
 	app.route("/api/v1", labelRoutes(routeDeps));

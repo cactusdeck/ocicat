@@ -20,6 +20,7 @@ import {
 import { BrandMark, Button, Spinner } from "../../ui";
 import {
 	BoxIcon,
+	ChartIcon,
 	CheckCircleIcon,
 	FlagIcon,
 	HomeIcon,
@@ -225,6 +226,16 @@ export default function Shell() {
 											<BoxIcon />
 											<span className={styles.label}>
 												{t("shell.nav.allTasks")}
+											</span>
+										</NavLink>
+										<NavLink
+											to={`${base}/roadmap`}
+											className={styles.link}
+											title={t("shell.nav.roadmap")}
+										>
+											<ChartIcon />
+											<span className={styles.label}>
+												{t("shell.nav.roadmap")}
 											</span>
 										</NavLink>
 										{value.isGuest ? null : (

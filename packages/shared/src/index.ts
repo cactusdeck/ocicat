@@ -29,6 +29,7 @@ export * from "./schemas/person";
 export * from "./schemas/project";
 export * from "./schemas/pulsoJson";
 export * from "./schemas/realtime";
+export * from "./schemas/roadmap";
 export * from "./schemas/status";
 export * from "./schemas/task";
 export * from "./schemas/team";
