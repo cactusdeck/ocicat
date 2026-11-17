@@ -30,6 +30,7 @@ import {
 	type LaneField,
 	laneKeyOf,
 	laneName,
+	laneRefusal,
 	layoutLanes,
 } from "./lanes";
 import { moveControl } from "./MoveMenu";
@@ -292,9 +293,19 @@ function LaneDialog({
 	mover: BoardMover;
 }) {
 	const t = useT();
+	const reasonId = useId();
 	const task = dialog.item;
 	const current = task ? laneKeyOf(task, field) : undefined;
-	const choices = lanes.filter((lane) => lane.key !== current);
+	const choices = lanes
+		.filter((lane) => lane.key !== current)
+		.map((lane) => ({
+			lane,
+			refusal: task ? laneRefusal(task, field, lane.key) : null,
+		}));
+	// The reasons the disabled lanes give, each written once under the list.
+	const reasons = [
+		...new Set(choices.flatMap((c) => (c.refusal ? [c.refusal] : []))),
+	];
 	return (
 		<Dialog
 			{...dialog.dialogProps}
@@ -304,11 +315,15 @@ function LaneDialog({
 				<p>{t("board.lanes.dialogEmpty")}</p>
 			) : (
 				<ul className={styles.laneChoices}>
-					{choices.map((lane) => (
+					{choices.map(({ lane, refusal }) => (
 						<li key={idOf(lane.key)}>
 							<Button
 								variant="ghost"
 								className={styles.laneChoice}
+								disabled={refusal !== null}
+								aria-describedby={
+									refusal ? `${reasonId}-${refusal}` : undefined
+								}
 								onClick={() => {
 									dialog.close();
 									if (task)
@@ -324,6 +339,15 @@ function LaneDialog({
 					))}
 				</ul>
 			)}
+			{reasons.map((reason) => (
+				<p
+					key={reason}
+					id={`${reasonId}-${reason}`}
+					className={styles.othersNote}
+				>
+					{t(reason)}
+				</p>
+			))}
 		</Dialog>
 	);
 }
@@ -386,7 +410,13 @@ export function BoardLanes({
 	);
 	const laneDialog = useTargetDialog<TaskSummaryDTO>();
 	const dndLanes = useMemo<DndLanes>(
-		() => ({ label: (key) => laneName(field, key, names, t) }),
+		() => ({
+			label: (key) => laneName(field, key, names, t),
+			refusal: (task, key) => {
+				const reason = laneRefusal(task, field, key);
+				return reason ? t(reason) : null;
+			},
+		}),
 		[field, names, t],
 	);
 	const view: BoardView = {

@@ -86,6 +86,8 @@ const keyOf = (info: ColumnInfo) => cellKey(info.status.id, info.laneKey);
 export interface DndLanes {
 	/** The name a lane is read by: "Ana Pérez", "Sin épica". */
 	label(key: string | null): string;
+	/** Why `task` cannot go to the lane `key` (said out loud), or null when it can. */
+	refusal(task: TaskSummaryDTO, key: string | null): string | null;
 }
 
 interface BoardDndState {
@@ -312,9 +314,18 @@ export function BoardDnd({
 						statusId: target.toStatusId,
 						laneKey: target.toLaneKey,
 					});
-			return { target, same };
+			// A lane this card cannot go to: no gap, no move, and the reason is said.
+			const task = find(id)?.task;
+			const blocked =
+				lanes &&
+				task &&
+				target.toLaneKey !== undefined &&
+				origin?.laneKey !== target.toLaneKey
+					? lanes.refusal(task, target.toLaneKey)
+					: null;
+			return { target, same, blocked };
 		},
-		[columns, manual],
+		[columns, manual, lanes, find],
 	);
 	const pointerYOf = (event: DragMoveEvent | DragOverEvent | DragEndEvent) => {
 		const start = event.activatorEvent
@@ -339,7 +350,7 @@ export function BoardDnd({
 	/** Runs on every move, and when the card comes over something else (that move still sees the old one). */
 	const onDragMove = (event: DragMoveEvent | DragOverEvent) => {
 		const found = resolve(event.active, event.over, pointerYOf(event));
-		const next = found && !found.same ? found.target : null;
+		const next = found && !found.same && !found.blocked ? found.target : null;
 		setDrop((prev) =>
 			prev?.toStatusId === next?.toStatusId &&
 			prev?.toLaneKey === next?.toLaneKey &&
@@ -356,7 +367,7 @@ export function BoardDnd({
 	const onDragEnd = (event: DragEndEvent) => {
 		const found = resolve(event.active, event.over, pointerYOf(event));
 		const task = find(String(event.active.id))?.task;
-		if (!found || found.same || !task) return finish();
+		if (!found || found.same || found.blocked || !task) return finish();
 		// Without the manual order nothing says "where": the status only, as the "Mover" menu does.
 		// A keyboard drop keeps the focus on the card; a drag announces its own drop.
 		// The move holds the project by itself before the drag lets go.
@@ -416,11 +427,15 @@ export function BoardDnd({
 			manual
 				? t("board.dnd.over", { ref, status, position, total })
 				: t("board.dnd.overStatus", { ref, status });
+		const blockedText = (ref: string, place: string, reason: string) =>
+			t("board.lanes.blocked", { ref, place, reason });
 		const over = ({ active, over }: { active: Active; over: Over | null }) => {
 			const w = where(active, over);
-			const text = w.resolved
-				? overText(w.ref, w.status, w.position, w.total)
-				: t("board.dnd.outside", { ref: w.ref });
+			const text = !w.resolved
+				? t("board.dnd.outside", { ref: w.ref })
+				: w.resolved.blocked
+					? blockedText(w.ref, w.status, w.resolved.blocked)
+					: overText(w.ref, w.status, w.position, w.total);
 			if (text === lastOver.current) return undefined;
 			lastOver.current = text;
 			return text;
@@ -452,6 +467,9 @@ export function BoardDnd({
 			onDragEnd({ active, over }) {
 				const w = where(active, over);
 				if (!w.resolved) return t("board.dnd.outside", { ref: w.ref });
+				// Nothing moved: the reason again.
+				if (w.resolved.blocked)
+					return blockedText(w.ref, w.status, w.resolved.blocked);
 				return manual
 					? t("board.dnd.dropped", {
 							ref: w.ref,

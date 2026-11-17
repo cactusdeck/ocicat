@@ -36,6 +36,7 @@ import {
 	laneKeyOf,
 	laneName,
 	lanePatch,
+	laneRefusal,
 } from "./lanes";
 
 type KeyScope = Pick<Scope, "workspace" | "project">;
@@ -639,6 +640,27 @@ export function useBoardMove(
 			// A place is only asked for in the manual order; the status, when it changes.
 			const placed = to.id !== task.statusId || (manual && !keepPlace);
 			if (!lane && !placed) return;
+			const names = { people: scope.people, epics: scope.epics ?? [] };
+			// Where it went, as a person reads it: the column, and the lane on a board with lanes.
+			const where = laneField
+				? t("board.lanes.cell", {
+						status: to.name,
+						lane: laneName(laneField, toLane ?? null, names, t),
+					})
+				: to.name;
+			// A lane the server would refuse (an epic into an epic, an inherited epic): said, not sent.
+			const refusal = lane ? laneRefusal(task, lane.field, lane.key) : null;
+			if (refusal) {
+				toast.show({
+					title: t("board.lanes.blocked", {
+						ref: task.ref,
+						place: where,
+						reason: t(refusal),
+					}),
+					tone: "error",
+				});
+				return;
+			}
 			if (inFlight.current.has(task.id)) {
 				toast.show({
 					title: t("board.stillMoving", { ref: task.ref }),
@@ -657,17 +679,10 @@ export function useBoardMove(
 			const place = !manual ? {} : atEnd ? { atEnd } : { afterTaskId: after };
 			const kind = options?.focus ?? "trigger";
 			const finished = to.category === "done" || to.category === "canceled";
-			const names = { people: scope.people, epics: scope.epics ?? [] };
-			// Where it went, as a person reads it: the column, and the lane on a board with lanes.
-			const where = laneField
-				? t("board.lanes.cell", {
-						status: to.name,
-						lane: laneName(laneField, toLane ?? null, names, t),
-					})
-				: to.name;
 			void (async () => {
 				let snapshot: Snapshot | undefined;
 				let laneAsked = false;
+				let laneDone = false;
 				try {
 					// A refetch under way would bring back the old picture over this one.
 					await qc.cancelQueries({ queryKey: searchKeys.scope(scope) });
@@ -692,6 +707,7 @@ export function useBoardMove(
 						});
 						warn(changed.warnings);
 						laneAsked = false;
+						laneDone = true;
 					}
 					if (placed) {
 						const answer = await mutation.mutateAsync({
@@ -713,6 +729,26 @@ export function useBoardMove(
 					// Any failure (a refusal, a task that is gone, no network) shows the old picture.
 					if (snapshot) rollbackMove(qc, snapshot);
 					follow(task.id, kind === "none" ? "card" : kind);
+					const from = scope.statuses.find((s) => s.id === task.statusId);
+					if (lane && laneDone && from) {
+						// The lane changed and the status did not: only the status goes back.
+						applyMove(qc, scope, view, {
+							task,
+							to: from,
+							toLane: lane.key,
+							byRank: true,
+							me: me.user.id,
+						});
+						toast.show({
+							title: t("board.lanes.partial", {
+								ref: task.ref,
+								lane: laneName(lane.field, lane.key, names, t),
+								status: to.name,
+							}),
+							tone: "error",
+						});
+						return;
+					}
 					// A person who cannot be given tasks here: said by name.
 					const field =
 						error instanceof ApiError && error.code === "validation"
@@ -722,7 +758,7 @@ export function useBoardMove(
 						laneAsked &&
 						lane?.field === "owner" &&
 						lane.key !== null &&
-						(field === "addAssigneeIds" || field === "primaryAssigneeId");
+						(field === "assigneeIds" || field === "primaryAssigneeId");
 					toast.show({
 						title:
 							refused && lane

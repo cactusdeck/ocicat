@@ -38,6 +38,24 @@ export function laneKeyOf(
 }
 
 /**
+ * Why `task` cannot go to the lane `key`, or null when it can. An epic has no epic, so it stays in
+ * "Sin épica"; a sub-task whose epic comes from its parent cannot leave it for "Sin épica" (it
+ * would still show its parent's). Returns the i18n key of the reason.
+ */
+export function laneRefusal(
+	task: Pick<TaskSummaryDTO, "type" | "epicId" | "parentEpicId">,
+	field: LaneField,
+	key: string | null,
+): "board.lanes.epicHasNoEpic" | "board.lanes.inheritedEpic" | null {
+	if (field !== "epic") return null;
+	if (task.type === "epic")
+		return key === null ? null : "board.lanes.epicHasNoEpic";
+	if (key === null && task.epicId === null && task.parentEpicId !== null)
+		return "board.lanes.inheritedEpic";
+	return null;
+}
+
+/**
  * The change that puts `task` in the lane `key`: a person becomes the primary assignee (and is
  * assigned when they were not); "Sin asignar" takes every person off; an epic lane sets the epic.
  */

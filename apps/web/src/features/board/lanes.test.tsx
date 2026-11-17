@@ -483,3 +483,117 @@ describe("moving between cells", () => {
 		expect(moves(db)).toHaveLength(0);
 	});
 });
+
+describe("a move that is half done or cannot be done", () => {
+	it("the lane changed but the status did not: the card stays in its new lane, in its old column, and the notice says so", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board?lanes=assignee", {
+			db: { tasks: PEOPLE() },
+		});
+		const card = await cardOf("De Ana");
+		await screen.findByText("Segunda de Beto");
+		db.failures["POST /tasks/t3/move"] = {
+			status: 409,
+			code: "conflict",
+			message: "Prueba de nuevo",
+		};
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowDown}");
+		await user.keyboard("{ArrowRight}");
+		await waitFor(() =>
+			expect(announced()).toMatch(/^PUL-3 está sobre En curso · Beto Ruiz/),
+		);
+		await user.keyboard(" ");
+		expect(
+			await screen.findByText(
+				"PUL-3 quedó en el carril Beto Ruiz, pero no pudimos moverla a En curso",
+			),
+		).toBeInTheDocument();
+		expect(patches(db)).toHaveLength(1);
+		expect(db.tasks.find((x) => x.id === "t3")?.primaryAssigneeId).toBe("u2");
+		expect(
+			await within(await cell("Beto Ruiz", "Por hacer")).findByText("De Ana"),
+		).toBeInTheDocument();
+		expect(
+			within(await cell("Beto Ruiz", "En curso")).queryByText("De Ana"),
+		).toBeNull();
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("heading", { level: 3, name: /^Ana Pérez/ }),
+			).toBeNull(),
+		);
+	});
+
+	const epicBoard = () => [
+		epic(10, "Pagos", "r0002"),
+		epic(11, "Login", "r0001"),
+		task(1, TODO, { epicId: "t10", title: "Cobrar" }),
+		task(2, DOING, { parentId: "t1", title: "Sub de cobrar" }),
+		task(3, TODO, { epicId: "t11", title: "Entrar" }),
+	];
+
+	it("an epic cannot go into an epic's lane: the lane menu offers them disabled and says why", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board?lanes=epic", {
+			db: { tasks: epicBoard() },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Mover PUL-10" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Mover a carril…" }),
+		);
+		const dialog = await screen.findByRole("dialog", {
+			name: "Mover PUL-10 a otro carril",
+		});
+		const login = within(dialog).getByRole("button", { name: "PUL-11 Login" });
+		expect(login).toBeDisabled();
+		expect(login).toHaveAccessibleDescription(
+			"Una épica no puede tener épica.",
+		);
+		expect(
+			within(dialog).getByRole("button", { name: "PUL-10 Pagos" }),
+		).toBeDisabled();
+		expect(patches(db)).toHaveLength(0);
+	});
+
+	it("a sub-task whose epic is its parent's cannot go to 'Sin épica': disabled in the menu, and a drag there is refused with the reason", async () => {
+		const { db, user } = await renderApp("/w/acme/p/PUL/board?lanes=epic", {
+			db: { tasks: epicBoard() },
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Mover PUL-2" }),
+		);
+		await user.click(
+			await screen.findByRole("menuitem", { name: "Mover a carril…" }),
+		);
+		const dialog = await screen.findByRole("dialog", {
+			name: "Mover PUL-2 a otro carril",
+		});
+		const none = within(dialog).getByRole("button", { name: "Sin épica" });
+		expect(none).toBeDisabled();
+		expect(none).toHaveAccessibleDescription(
+			"Su épica viene de su tarea madre: cámbiala en la madre.",
+		);
+		// Another epic is fine: it gets an epic of its own.
+		expect(
+			within(dialog).getByRole("button", { name: "PUL-11 Login" }),
+		).toBeEnabled();
+		await user.keyboard("{Escape}");
+		const card = await cardOf("Sub de cobrar");
+		card.focus();
+		await user.keyboard(" ");
+		await user.keyboard("{ArrowDown}");
+		await waitFor(() =>
+			expect(announced()).toBe(
+				"PUL-2 no puede ir a En curso · Sin épica. Su épica viene de su tarea madre: cámbiala en la madre.",
+			),
+		);
+		await user.keyboard(" ");
+		await settle();
+		expect(patches(db)).toHaveLength(0);
+		expect(moves(db)).toHaveLength(0);
+		expect(
+			within(await cell("PUL-10 Pagos", "En curso")).getByText("Sub de cobrar"),
+		).toBeInTheDocument();
+	});
+});

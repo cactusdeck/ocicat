@@ -92,6 +92,15 @@ function answerWithWarnings(
 
 const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
 
+/** The server's `maskEmail`: `a***@x.com` (`***@x.com` when the local part is one character); agents have none. */
+const maskEmail = (email: string | null) => {
+	if (email === null) return "agent";
+	const at = email.lastIndexOf("@");
+	if (at < 1) return "***";
+	const local = [...email.slice(0, at)];
+	return `${local.length > 1 ? local[0] : ""}***${email.slice(at)}`;
+};
+
 /** The epic a task counts as having: a live task of type epic (one in the trash does not count). */
 export const liveEpicOf = (db: FakeDb, task: { epicId: string | null }) =>
 	task.epicId === null
@@ -429,8 +438,36 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			const added = ((b.addAssigneeIds as string[] | undefined) ?? []).filter(
 				(x) => !ids.has(x),
 			);
-			if (added.some((x) => !assignable(project, x)))
-				return fail("addAssigneeIds", "Esa persona no puede ser asignada");
+			// The server's `assertAssignable`: `assigneeIds` (the default field), who failed and who can.
+			const refused = added.filter((x) => !assignable(project, x));
+			if (refused.length > 0)
+				return err(
+					422,
+					"validation",
+					"Alguna de las personas no puede recibir tareas de este proyecto",
+					{
+						field: "assigneeIds",
+						invalid: refused,
+						valid: (db.members[project.workspaceId] ?? [])
+							.filter((m) => assignable(project, m.user.id))
+							.map((m) => m.user)
+							.sort((x, y) =>
+								x.name < y.name
+									? -1
+									: x.name > y.name
+										? 1
+										: x.id < y.id
+											? -1
+											: 1,
+							)
+							.slice(0, 20)
+							.map((u) => ({
+								id: u.id,
+								name: u.name,
+								hint: maskEmail(u.email),
+							})),
+					},
+				);
 			for (const x of added) ids.add(x);
 			for (const x of (b.removeAssigneeIds as string[] | undefined) ?? [])
 				ids.delete(x);

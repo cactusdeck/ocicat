@@ -41,7 +41,12 @@ let slug = "";
 let statusIds: string[] = [];
 /** The id of "Perf A", the second lane by name. */
 let perfA = "";
-const PROJECT = { name: "Rendimiento", key: "PRF" };
+// A project of its own each time this file loads: a worker that restarts after a failure seeds
+// another one instead of failing on the key the first run took (which would hide the real error).
+const RUN = Array.from({ length: 4 }, () =>
+	String.fromCharCode(65 + Math.floor(Math.random() * 26)),
+).join("");
+const PROJECT = { name: `Rendimiento ${RUN}`, key: `PRF${RUN}` };
 
 test.beforeAll(async ({ playwright }, testInfo) => {
 	test.setTimeout(150_000);
@@ -167,6 +172,7 @@ test("a project with a thousand tasks: board in under a second, moves under 100 
 		for (let run = 0; run < RUNS; run++) {
 			await page.goto(`/w/${slug}`);
 			const link = page.getByRole("main").getByRole("link", {
+				// The link also reads the key; the name is unique to this run.
 				name: PROJECT.name,
 			});
 			await expect(link.first()).toBeVisible();
@@ -434,57 +440,73 @@ test("a thousand tasks in lanes by person: board in under a second, a move to an
 		results["cards in the page (lanes)"] = await cards(page).count();
 		expect(Math.max(...sizes)).toBeLessThanOrEqual(MAX_PAGE);
 
-		// 2. "Mover a carril…" from Ada's lane to Perf A's: the card shows in the second lane in under
-		//    100 ms, and Perf A is its person in charge on the server.
-		const first = page
-			.locator("section[data-lanes] [data-lane]")
-			.first()
-			.locator("li[data-task-id]")
-			.first();
-		const taskId = (await first.getAttribute("data-task-id")) ?? "";
-		await first.locator("[data-move-trigger]").click();
-		await page.getByRole("menuitem", { name: "Mover a carril…" }).click();
-		const dialog = page.getByRole("dialog");
-		const choice = dialog.getByRole("button", { name: "Perf A", exact: true });
-		await expect(choice).toBeVisible();
-		await page.evaluate(
-			({ id }) => {
-				const w = window as unknown as { __laneMove?: number };
-				w.__laneMove = undefined;
-				let start = 0;
-				document.addEventListener("click", () => (start = performance.now()), {
-					capture: true,
-					once: true,
-				});
-				const seen = () =>
-					document
-						.querySelectorAll("section[data-lanes] [data-lane]")[1]
-						?.querySelector(`li[data-task-id="${id}"]`) != null;
-				new MutationObserver((_, observer) => {
-					if (start > 0 && seen()) {
-						w.__laneMove = performance.now() - start;
-						observer.disconnect();
-					}
-				}).observe(document.body, { childList: true, subtree: true });
-			},
-			{ id: taskId },
-		);
-		await choice.click();
-		await page.waitForFunction(
-			() =>
-				(window as unknown as { __laneMove?: number }).__laneMove !== undefined,
-		);
-		const moveMs = await page.evaluate(
-			() => (window as unknown as { __laneMove: number }).__laneMove,
-		);
-		results["move to another lane visible (ms)"] = Math.round(moveMs);
-		await expect
-			.poll(async () => {
-				const reload = await page.request.get(`/api/v1/tasks/${taskId}`);
-				return ((await reload.json()) as { primaryAssigneeId: string | null })
-					.primaryAssigneeId;
-			})
-			.toBe(perfA);
+		// 2. "Mover a carril…" from Ada's lane to Perf A's, five times (a new card each time): each
+		//    shows in the second lane in under 100 ms (median), and Perf A is its person in charge on
+		//    the server before the next one goes.
+		const laneMoves: number[] = [];
+		for (let run = 0; run < RUNS; run++) {
+			const first = page
+				.locator("section[data-lanes] [data-lane]")
+				.first()
+				.locator("li[data-task-id]")
+				.first();
+			const taskId = (await first.getAttribute("data-task-id")) ?? "";
+			await first.locator("[data-move-trigger]").click();
+			await page.getByRole("menuitem", { name: "Mover a carril…" }).click();
+			const choice = page
+				.getByRole("dialog")
+				.getByRole("button", { name: "Perf A", exact: true });
+			await expect(choice).toBeVisible();
+			await page.evaluate(
+				({ id }) => {
+					const w = window as unknown as { __laneMove?: number };
+					w.__laneMove = undefined;
+					let start = 0;
+					document.addEventListener(
+						"click",
+						() => (start = performance.now()),
+						{ capture: true, once: true },
+					);
+					const seen = () =>
+						document
+							.querySelectorAll("section[data-lanes] [data-lane]")[1]
+							?.querySelector(`li[data-task-id="${id}"]`) != null;
+					new MutationObserver((_, observer) => {
+						if (start > 0 && seen()) {
+							w.__laneMove = performance.now() - start;
+							observer.disconnect();
+						}
+					}).observe(document.body, { childList: true, subtree: true });
+				},
+				{ id: taskId },
+			);
+			await choice.click();
+			await page.waitForFunction(
+				() =>
+					(window as unknown as { __laneMove?: number }).__laneMove !==
+					undefined,
+			);
+			laneMoves.push(
+				await page.evaluate(
+					() => (window as unknown as { __laneMove: number }).__laneMove,
+				),
+			);
+			await expect
+				.poll(async () => {
+					const reload = await page.request.get(`/api/v1/tasks/${taskId}`);
+					return ((await reload.json()) as { primaryAssigneeId: string | null })
+						.primaryAssigneeId;
+				})
+				.toBe(perfA);
+			// The refresh after the answer settles before the next card is taken.
+			await page.waitForLoadState("networkidle");
+		}
+		const moveMs = median(laneMoves);
+		results["move to another lane visible, median of 5 (ms)"] =
+			Math.round(moveMs);
+		results["move to another lane visible, all runs (ms)"] = laneMoves
+			.map((t) => Math.round(t))
+			.join(", ");
 
 		console.log(`perf results (lanes)\n${JSON.stringify(results, null, 2)}`);
 		for (const [name, value] of Object.entries(results))
@@ -493,7 +515,7 @@ test("a thousand tasks in lanes by person: board in under a second, a move to an
 		expect(boardMs, "lanes board visible (median)").toBeLessThan(
 			BOARD_VISIBLE_MS,
 		);
-		expect(moveMs, "move to another lane visible").toBeLessThan(
+		expect(moveMs, "move to another lane visible (median)").toBeLessThan(
 			MOVE_VISIBLE_MS,
 		);
 	} finally {

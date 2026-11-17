@@ -456,6 +456,12 @@ const es = {
 		"Los carriles que pasan de 50. Aquí no se pueden soltar tarjetas.",
 	"board.lanes.dialogTitle": "Mover {ref} a otro carril",
 	"board.lanes.dialogEmpty": "No hay otros carriles en el tablero.",
+	"board.lanes.epicHasNoEpic": "Una épica no puede tener épica.",
+	"board.lanes.inheritedEpic":
+		"Su épica viene de su tarea madre: cámbiala en la madre.",
+	"board.lanes.blocked": "{ref} no puede ir a {place}. {reason}",
+	"board.lanes.partial":
+		"{ref} quedó en el carril {lane}, pero no pudimos moverla a {status}",
 	"board.lanes.refused":
 		"{name} no puede recibir tareas de este proyecto; {ref} volvió a su sitio",
 	"board.moved": "{ref} se movió a {status}",

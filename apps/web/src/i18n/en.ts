@@ -452,6 +452,12 @@ const en: Record<keyof typeof es, string> = {
 		"Lanes past the first 50. Cards cannot be dropped here.",
 	"board.lanes.dialogTitle": "Move {ref} to another lane",
 	"board.lanes.dialogEmpty": "There are no other lanes on the board.",
+	"board.lanes.epicHasNoEpic": "An epic cannot have an epic.",
+	"board.lanes.inheritedEpic":
+		"Its epic comes from its parent task: change it there.",
+	"board.lanes.blocked": "{ref} cannot go to {place}. {reason}",
+	"board.lanes.partial":
+		"{ref} stayed in lane {lane}, but we could not move it to {status}",
 	"board.lanes.refused":
 		"{name} cannot be given tasks in this project; {ref} went back to its place",
 	"board.moved": "{ref} was moved to {status}",
