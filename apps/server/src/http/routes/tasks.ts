@@ -5,6 +5,7 @@ import {
 	getTask,
 	getTaskById,
 	listActivity,
+	listDependencies,
 	listTasks,
 	moveTask,
 	removeRelation,
@@ -36,6 +37,12 @@ export function taskRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 		});
 		return c.json(await listTasks(ctx, actor, query));
 	});
+
+	routes.get("/projects/:id/dependencies", async (c) =>
+		c.json(
+			await listDependencies(ctx, requireActor(c.var.actor), c.req.param("id")),
+		),
+	);
 
 	routes.post("/tasks", async (c) => {
 		const actor = requireActor(c.var.actor);

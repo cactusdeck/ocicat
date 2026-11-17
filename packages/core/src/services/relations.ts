@@ -10,6 +10,7 @@ import { isUniqueViolation } from "../db/errors";
 import { taskRelations, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
+import { findBlockPath } from "./dependencies";
 import { recordEvents } from "./events";
 import { announceTaskIds } from "./realtime";
 import {
@@ -43,6 +44,45 @@ function conflictFor(type: string, inverse: boolean): PulsoError {
 		{ field: "taskId" },
 	);
 }
+
+const PATH_LIMIT = 10;
+
+/**
+ * Rejects `task blocks other` when `other` already reaches `task` through
+ * "blocks" (A→B→C plus C→A). The path is named with refs, but only of tasks
+ * the actor can read: any other is "otra tarea que no puedes ver".
+ */
+async function assertNoBlockCycle(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	taskId: string,
+	otherId: string,
+): Promise<void> {
+	const found = await findBlockPath(tx, otherId, taskId);
+	if (found.kind === "none") return;
+	if (found.kind === "too_large")
+		throw new PulsoError(
+			"conflict",
+			`Hay demasiadas dependencias encadenadas (más de 5.000) para comprobar que no se cierre un ciclo: quita alguna antes de añadir esta`,
+			{ field: "taskId" },
+		);
+	const chain = [taskId, ...found.path];
+	const { visible } = await toTaskRefs(ctx, actor, tx, chain);
+	const refs = new Map(visible.map((r) => [r.id, r.ref]));
+	const names = chain.map((id) => refs.get(id) ?? HIDDEN);
+	const shown =
+		names.length > PATH_LIMIT
+			? [...names.slice(0, PATH_LIMIT - 2), "…", names[names.length - 1]]
+			: names;
+	throw new PulsoError(
+		"conflict",
+		`Eso crearía un ciclo de bloqueos: ${shown.join(" → ")}. Quita antes uno de esos bloqueos o cambia su sentido`,
+		{ field: "taskId", path: shown },
+	);
+}
+
+const HIDDEN = "otra tarea que no puedes ver";
 
 /** Creates `task <type> other`; `other` is an id or `KEY-N` of the same workspace. */
 export async function addRelation(
@@ -93,6 +133,8 @@ export async function addRelation(
 			if (r.type !== data.type) continue;
 			throw conflictFor(data.type, r.from !== task.id);
 		}
+		if (data.type === "blocks")
+			await assertNoBlockCycle(ctx, actor, tx, task.id, other.id);
 		const row = {
 			id: ctx.newId(),
 			fromTaskId: task.id,

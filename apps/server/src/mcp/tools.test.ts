@@ -550,6 +550,30 @@ describe("update_issue, bulk_update, comments and links", () => {
 		).toBe(true);
 	});
 
+	it("a blocks link that closes a cycle tells the agent the path and what to do", async () => {
+		const { c } = await boot();
+		await call(c, "create_issue", {
+			issues: [
+				{ project: "OPN", title: "A" },
+				{ project: "OPN", title: "B" },
+				{ project: "OPN", title: "C" },
+			],
+		});
+		for (const [issue, target] of [
+			["OPN-1", "OPN-2"],
+			["OPN-2", "OPN-3"],
+		])
+			await call(c, "link_issues", { issue, target, type: "blocks" });
+		const res = await call(c, "link_issues", {
+			issue: "OPN-3",
+			target: "OPN-1",
+			type: "blocks",
+		});
+		expect(res.isError).toBe(true);
+		expect(res.text).toContain("OPN-3 → OPN-1 → OPN-2 → OPN-3");
+		expect(res.text).toMatch(/remove/i);
+	});
+
 	it("removing a link that does not exist is an error, not silence", async () => {
 		const { c } = await boot();
 		await call(c, "create_issue", {

@@ -269,6 +269,7 @@ describe("Bearer authentication of the REST API", () => {
 			["GET", "/templates/t"],
 			["PATCH", "/templates/t"],
 			["DELETE", "/templates/t"],
+			["GET", "/projects/p/dependencies"],
 			["GET", "/projects/p/cycles"],
 			["POST", "/projects/p/cycles"],
 			["GET", "/cycles/c"],
@@ -283,6 +284,9 @@ describe("Bearer authentication of the REST API", () => {
 		] as const)
 			expect(bearerAllowed(m, p), `${m} ${p}`).toBe(true);
 		for (const [m, p] of [
+			["POST", "/projects/p/dependencies"],
+			["DELETE", "/projects/p/dependencies"],
+			["GET", "/projects/p/dependencies/x"],
 			["GET", "/auth/me"],
 			["POST", "/workspaces"],
 			["PATCH", "/workspaces/x"],

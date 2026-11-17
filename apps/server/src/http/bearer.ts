@@ -61,7 +61,7 @@ const ALLOWED: Rule[] = [
 	rule("POST", "/workspaces/:/tasks/search"),
 	rule("POST", "/workspaces/:/tasks/counts"),
 	rule("POST", "/workspaces/:/agent-sessions/:/undo"),
-	...["statuses", "tasks", "people", "fields"].map((p) =>
+	...["statuses", "tasks", "people", "fields", "dependencies"].map((p) =>
 		rule("GET", `/projects/:/${p}`),
 	),
 	// Field definitions are managed with project.manage (no token holds it); only

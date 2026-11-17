@@ -240,6 +240,28 @@ export const RelationDTO = z.object({
 });
 export type RelationDTO = z.infer<typeof RelationDTO>;
 
+/** `fromTaskId` blocks `toTaskId`; both are live tasks of the same project. */
+export const DependencyDTO = z.object({
+	id: z.string(),
+	fromTaskId: z.string(),
+	toTaskId: z.string(),
+});
+export type DependencyDTO = z.infer<typeof DependencyDTO>;
+
+/** A "blocks" relation of a project task whose other end is in another project the viewer can read. */
+export const ExternalDependencyDTO = z.object({
+	taskId: z.string(),
+	direction: z.enum(["blocks", "blockedBy"]),
+	count: z.number(),
+});
+export type ExternalDependencyDTO = z.infer<typeof ExternalDependencyDTO>;
+
+export const ProjectDependenciesDTO = z.object({
+	dependencies: z.array(DependencyDTO),
+	external: z.array(ExternalDependencyDTO),
+});
+export type ProjectDependenciesDTO = z.infer<typeof ProjectDependenciesDTO>;
+
 export const TaskDetailDTO = TaskSummaryDTO.extend({
 	description: z.string(),
 	createdBy: z.string().nullable(),

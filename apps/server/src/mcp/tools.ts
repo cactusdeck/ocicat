@@ -759,10 +759,26 @@ async function linkIssues(input: LinkIssuesInput, c: Call) {
 	);
 	const text = `${refOf(a)} ${input.type} ${refOf(b)}`;
 	if (!input.remove) {
-		await addRelation(c.ctx, c.actor, a.task?.id ?? "", {
-			type: input.type,
-			taskId: b.task?.id ?? "",
-		});
+		try {
+			await addRelation(c.ctx, c.actor, a.task?.id ?? "", {
+				type: input.type,
+				taskId: b.task?.id ?? "",
+			});
+		} catch (e) {
+			const path = e instanceof PulsoError ? e.details?.path : undefined;
+			if (!(e instanceof PulsoError) || !Array.isArray(path)) throw e;
+			// A blocking cycle: say which links form it and how to break it.
+			const chain = path.join(" → ");
+			throw new PulsoError(
+				"conflict",
+				pick(
+					c.locale,
+					`Eso crearía un ciclo de bloqueos: ${chain}. Quita antes uno de esos vínculos con link_issues y remove: true, o bloquea en el otro sentido`,
+					`That would create a blocking cycle: ${chain}. First remove one of those links with link_issues and remove: true, or block in the other direction`,
+				),
+				{ ...e.details, field: "target" },
+			);
+		}
 		return respond({ linked: text }, c.locale);
 	}
 	const detail = await getTaskById(c.ctx, c.actor, a.task?.id ?? "");

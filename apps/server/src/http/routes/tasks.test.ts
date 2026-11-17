@@ -1,4 +1,5 @@
 import type {
+	ProjectDependenciesDTO,
 	ProjectDetailDTO,
 	RelationDTO,
 	TaskDetailDTO,
@@ -52,6 +53,62 @@ describe("task routes", () => {
 		expect(del.status).toBe(204);
 		const after = await ana.get<TaskDetailDTO>(`/tasks/${a.body.id}`);
 		expect(after.body.relations).toHaveLength(0);
+	});
+
+	it("lists the project's blocks relations and answers 404 to who cannot read the project", async () => {
+		const { ana, bea, open, secret } = await bootWork();
+		const mk = async (title: string) =>
+			(await ana.post<TaskDetailDTO>("/tasks", { projectId: open.id, title }))
+				.body;
+		const [a, b, c] = [await mk("A"), await mk("B"), await mk("C")];
+		await ana.post(`/tasks/${a.id}/relations`, {
+			type: "blocks",
+			taskId: b.id,
+		});
+		await ana.post(`/tasks/${b.id}/relations`, {
+			type: "relates",
+			taskId: c.id,
+		});
+		const res = await ana.get<ProjectDependenciesDTO>(
+			`/projects/${open.id}/dependencies`,
+		);
+		expect(res.status).toBe(200);
+		expect(res.body.dependencies).toHaveLength(1);
+		expect(res.body.dependencies[0]).toMatchObject({
+			fromTaskId: a.id,
+			toTaskId: b.id,
+		});
+		expect(res.body.external).toEqual([]);
+		const stranger = await bea.client.get<ErrorBody>(
+			`/projects/${secret.id}/dependencies`,
+		);
+		const missing = await bea.client.get<ErrorBody>(
+			"/projects/nope/dependencies",
+		);
+		expect(stranger.status).toBe(404);
+		expect(stranger.body).toEqual(missing.body);
+	});
+
+	it("rejects a transitive blocks cycle with 409", async () => {
+		const { ana, open } = await bootWork();
+		const mk = async (title: string) =>
+			(await ana.post<TaskDetailDTO>("/tasks", { projectId: open.id, title }))
+				.body;
+		const [a, b, c] = [await mk("A"), await mk("B"), await mk("C")];
+		await ana.post(`/tasks/${a.id}/relations`, {
+			type: "blocks",
+			taskId: b.id,
+		});
+		await ana.post(`/tasks/${b.id}/relations`, {
+			type: "blocks",
+			taskId: c.id,
+		});
+		const res = await ana.post<ErrorBody>(`/tasks/${c.id}/relations`, {
+			type: "blocks",
+			taskId: a.id,
+		});
+		expect(res.status).toBe(409);
+		expect(res.body.error.details?.path).toEqual([c.ref, a.ref, b.ref, c.ref]);
 	});
 
 	it("moves to the end of a column with atEnd and rejects atEnd with a reference", async () => {
