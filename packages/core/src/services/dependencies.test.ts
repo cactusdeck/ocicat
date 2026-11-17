@@ -349,6 +349,78 @@ describe("listDependencies", () => {
 		expect(JSON.stringify(r)).not.toContain(hidden.id);
 	});
 
+	it("gives the same answer from both ends of each relation: inside, across projects, hidden, deleted and unrelated", async () => {
+		const { ctx, ana, bob, ws, mk, project } = await setup();
+		const other = async (
+			key: string,
+			visibility: "workspace" | "restricted" = "workspace",
+		) => {
+			const p = await seedProject(ctx, { workspaceId: ws.id, key, visibility });
+			const statusId = expectDefined(p.statuses[0]).id;
+			return () => seedTask(ctx, { projectId: p.project.id, statusId });
+		};
+		const [a, b, c, gone] = [await mk(), await mk(), await mk(), await mk()];
+		const web = await other("WEB");
+		const [w1, w2] = [await web(), await web()];
+		const sec = await other("SEC", "restricted");
+		const s1 = await sec();
+		const oth = await other("OTH");
+		const [o1, o2] = [await oth(), await oth()];
+		await ctx.db
+			.update(tasks)
+			.set({ deletedAt: ctx.now() })
+			.where(eq(tasks.id, gone.id));
+		// Written in the order of their ids, which is the order the answer keeps.
+		const links: [string, string, string, string?][] = [
+			["r01", a.id, b.id],
+			["r02", b.id, c.id],
+			["r03", c.id, a.id, "relates"],
+			["r04", a.id, gone.id],
+			["r05", a.id, w1.id],
+			["r06", a.id, w2.id],
+			["r07", w1.id, b.id],
+			["r08", c.id, s1.id],
+			["r09", s1.id, a.id],
+			["r10", o1.id, o2.id],
+			["r11", o1.id, w1.id],
+			["r12", b.id, w1.id, "duplicates"],
+			["r13", w2.id, c.id],
+		];
+		for (const [id, from, to, type = "blocks"] of links)
+			await ctx.db.insert(taskRelations).values({
+				id,
+				fromTaskId: from,
+				toTaskId: to,
+				type,
+				createdBy: null,
+				createdAt: ctx.now(),
+			});
+		const inside = [
+			{ id: "r01", fromTaskId: a.id, toTaskId: b.id },
+			{ id: "r02", fromTaskId: b.id, toTaskId: c.id },
+		];
+		// Bob cannot read SEC: its ends are neither shown nor counted.
+		expect(await listDependencies(ctx, as(bob.id), project.id)).toEqual({
+			dependencies: inside,
+			external: [
+				{ taskId: a.id, direction: "blocks", count: 2 },
+				{ taskId: b.id, direction: "blockedBy", count: 1 },
+				{ taskId: c.id, direction: "blockedBy", count: 1 },
+			],
+		});
+		// Ana reads every project.
+		expect(await listDependencies(ctx, as(ana.id), project.id)).toEqual({
+			dependencies: inside,
+			external: [
+				{ taskId: a.id, direction: "blocks", count: 2 },
+				{ taskId: b.id, direction: "blockedBy", count: 1 },
+				{ taskId: c.id, direction: "blocks", count: 1 },
+				{ taskId: a.id, direction: "blockedBy", count: 1 },
+				{ taskId: c.id, direction: "blockedBy", count: 1 },
+			],
+		});
+	});
+
 	it("answers the same not_found as a missing project when the project is unreadable", async () => {
 		const { ctx, bob, ws } = await setup();
 		const secret = await seedProject(ctx, {

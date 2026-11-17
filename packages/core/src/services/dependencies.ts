@@ -4,7 +4,7 @@ import {
 	type ProjectDependenciesDTO,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Actor, Ctx } from "../ctx";
 import { taskRelations, tasks } from "../db/schema";
@@ -87,26 +87,53 @@ export async function listDependencies(
 	projectId: string,
 ): Promise<ProjectDependenciesDTO> {
 	await loadProjectFor(ctx, actor, projectId, "project.read");
-	const toTask = alias(tasks, "to_task");
-	const rows = await ctx.db
+	// Two lookups, each by an index: the project's tasks, then their relations from one end
+	// (`from`, then `to`), then the task at the other end. A relation inside the project comes
+	// back from both, once kept; all of them in the order of their ids.
+	const other = alias(tasks, "other_task");
+	const fromHere = await ctx.db
 		.select({
 			id: taskRelations.id,
 			from: taskRelations.fromTaskId,
 			to: taskRelations.toTaskId,
 			fromProject: tasks.projectId,
-			toProject: toTask.projectId,
+			toProject: other.projectId,
 		})
-		.from(taskRelations)
-		.innerJoin(tasks, eq(tasks.id, taskRelations.fromTaskId))
-		.innerJoin(toTask, eq(toTask.id, taskRelations.toTaskId))
+		.from(tasks)
+		.innerJoin(taskRelations, eq(taskRelations.fromTaskId, tasks.id))
+		.innerJoin(other, eq(other.id, taskRelations.toTaskId))
 		.where(
 			and(
+				eq(tasks.projectId, projectId),
 				eq(taskRelations.type, "blocks"),
-				or(eq(tasks.projectId, projectId), eq(toTask.projectId, projectId)),
 				isNull(tasks.deletedAt),
-				isNull(toTask.deletedAt),
+				isNull(other.deletedAt),
 			),
 		);
+	const toHere = await ctx.db
+		.select({
+			id: taskRelations.id,
+			from: taskRelations.fromTaskId,
+			to: taskRelations.toTaskId,
+			fromProject: other.projectId,
+			toProject: tasks.projectId,
+		})
+		.from(tasks)
+		.innerJoin(taskRelations, eq(taskRelations.toTaskId, tasks.id))
+		.innerJoin(other, eq(other.id, taskRelations.fromTaskId))
+		.where(
+			and(
+				eq(tasks.projectId, projectId),
+				eq(taskRelations.type, "blocks"),
+				isNull(tasks.deletedAt),
+				isNull(other.deletedAt),
+			),
+		);
+	const byId = new Map(fromHere.map((r) => [r.id, r]));
+	for (const r of toHere) byId.set(r.id, r);
+	const rows = [...byId.values()].sort((x, y) =>
+		x.id < y.id ? -1 : x.id > y.id ? 1 : 0,
+	);
 	const dependencies: DependencyDTO[] = [];
 	const outside = new Map<string, boolean>();
 	for (const r of rows) {
@@ -133,7 +160,6 @@ export async function listDependencies(
 		if (entry) entry.count++;
 		else counts.set(key, { taskId, direction, count: 1 });
 	}
-	dependencies.sort((a, b) => (a.id < b.id ? -1 : 1));
 	return { dependencies, external: [...counts.values()] };
 }
 
