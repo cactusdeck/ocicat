@@ -470,6 +470,8 @@ const es = {
 		"{name} no puede recibir tareas de este proyecto; {ref} volvió a su sitio",
 	"board.moved": "{ref} se movió a {status}",
 	"board.stillMoving": "{ref} todavía se está moviendo",
+	"board.ownProjectOnly":
+		"{ref} se queda donde está: aquí solo se ordena junto a tareas de su proyecto, y en {status} no hay otra.",
 	"board.moveFailed": "No se pudo mover {ref}; la devolvimos a su sitio",
 	"board.movedHidden": "{ref} se movió a {status}, que este filtro oculta",
 	"board.wipExceeded": "«{status}» pasó su límite: {count} / {limit}",

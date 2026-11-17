@@ -263,6 +263,57 @@ describe("the board of the workspace", () => {
 		expect(db.tasks.find((x) => x.id === "t1")?.statusId).toBe("p1-s1");
 	});
 
+	describe("in the manual order, a card with no other of its project in its category", () => {
+		const alone = () =>
+			seed([
+				ops(1, { title: "La de Operaciones", rank: "r0001" }),
+				pul(1, { title: "Sola de Pulso", rank: "r0002" }),
+			]);
+		const reason =
+			"PUL-1 se queda donde está: aquí solo se ordena junto a tareas de su proyecto, y en Sin empezar no hay otra.";
+
+		it("dragged inside it: no gap, nothing sent, and the reason said instead of a drop", async () => {
+			const { db, user } = await renderApp(
+				"/w/acme/tasks/board?sort=rank.asc",
+				{ db: alone() },
+			);
+			const card = await cardOf("Sola de Pulso");
+			await screen.findByText("La de Operaciones");
+			card.focus();
+			await user.keyboard(" ");
+			await user.keyboard("{ArrowUp}");
+			await waitFor(() => expect(announced()).toBe(reason));
+			// No gap opens: nothing is marked as the place it would land.
+			expect(document.querySelector("[data-drop-target]")).toBeNull();
+			await user.keyboard(" ");
+			await settle();
+			expect(announced()).toBe(reason);
+			expect(moves(db)).toHaveLength(0);
+			expect(titlesIn("unstarted")).toEqual([
+				"La de Operaciones",
+				"Sola de Pulso",
+			]);
+		});
+
+		it("Mover → Al principio: nothing sent, and a toast says why", async () => {
+			const { db, user } = await renderApp(
+				"/w/acme/tasks/board?sort=rank.asc",
+				{ db: alone() },
+			);
+			await user.click(
+				await screen.findByRole("button", { name: "Mover PUL-1" }),
+			);
+			await user.click(
+				await screen.findByRole("menuitem", {
+					name: "Sin empezar · Al principio",
+				}),
+			);
+			expect(await screen.findByText(reason)).toBeInTheDocument();
+			await settle();
+			expect(moves(db)).toHaveLength(0);
+		});
+	});
+
 	it("a guest sees the board with nothing to drag and no Mover menu", async () => {
 		await renderApp("/w/acme/tasks/board", {
 			db: {

@@ -14,7 +14,7 @@ import {
 	type QueryKey,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import {
 	invalidateTaskSearch,
@@ -731,6 +731,16 @@ export interface BoardMover {
 	/** The column a task is in: its status, or on the workspace's board its category. */
 	columnOf(task: TaskSummaryDTO): string;
 	/**
+	 * On the workspace's board in the manual order a place inside the card's own column is kept
+	 * next to a card of its project (each project has its own order): true when that column (in
+	 * `lane`, on a board with lanes) has none, so a move to a place there would change nothing.
+	 */
+	placeless(
+		task: TaskSummaryDTO,
+		toStatusId: string,
+		lane?: string | null,
+	): boolean;
+	/**
 	 * A place can be chosen in any column (a project's statuses). On the workspace's board a place
 	 * is only chosen inside the card's own column: in another, its project picks the status and the
 	 * card keeps its place in the project's order.
@@ -852,6 +862,35 @@ export function useBoardMove(
 		[canMove, categories],
 	);
 
+	// The view whose cached searches a move changes.
+	const view = useMemo<Config>(
+		() => ({
+			filter,
+			sort,
+			...(laneField ? { lanes: laneField } : {}),
+			...(categories ? { columns: "statusCategory" as const } : {}),
+		}),
+		[filter, sort, laneField, categories],
+	);
+	const placeless = useCallback(
+		(task: TaskSummaryDTO, toStatusId: string, lane?: string | null) => {
+			if (!categories || !isManualOrder(sort)) return false;
+			if (toStatusId !== columnOf(task)) return false;
+			const fromLane = laneField ? laneKeyOf(task, laneField) : undefined;
+			const toLane = laneField && lane !== undefined ? lane : fromLane;
+			// Another lane is a change of its own, sent whatever the place.
+			if (toLane !== fromLane) return false;
+			const cell = cellTasks(qc, scope, view, {
+				status: toStatusId,
+				...(laneField ? { lane: toLane ?? null } : {}),
+			});
+			return !cell.some(
+				(x) => x.id !== task.id && x.projectId === task.projectId,
+			);
+		},
+		[categories, sort, columnOf, laneField, qc, scope, view],
+	);
+
 	// Nothing is followed once the screen is gone.
 	useEffect(() => {
 		const all = watchers.current;
@@ -892,12 +931,6 @@ export function useBoardMove(
 			const sameColumn = to.id === fromKey;
 			const atEnd = manual && options?.atEnd === true;
 			const after = manual ? afterTaskId : null;
-			const view = {
-				filter,
-				sort,
-				...(laneField ? { lanes: laneField } : {}),
-				...(categories ? { columns: "statusCategory" as const } : {}),
-			};
 			// What is asked of the server for the column and the place (null: nothing).
 			let request: MoveTaskInput | null;
 			if (!categories) {
@@ -926,7 +959,18 @@ export function useBoardMove(
 							)
 						: null;
 			}
-			if (!lane && !request) return;
+			if (!lane && !request) {
+				// Nowhere to keep the place it was given: said, rather than nothing happening.
+				if (manual && !keepPlace && !atEnd && placeless(task, to.id, toLane))
+					toast.show({
+						title: t("board.ownProjectOnly", {
+							ref: task.ref,
+							status: to.name,
+						}),
+						tone: "info",
+					});
+				return;
+			}
 			const names = {
 				people: scope.people,
 				epics: scope.epics ?? [],
@@ -1080,7 +1124,8 @@ export function useBoardMove(
 			columnOf,
 			movable,
 			categories,
-			filter,
+			view,
+			placeless,
 			sort,
 			laneField,
 			scope,
@@ -1109,6 +1154,7 @@ export function useBoardMove(
 		canMove,
 		movable,
 		columnOf,
+		placeless,
 		placeAcross: !categories,
 		hold,
 	};

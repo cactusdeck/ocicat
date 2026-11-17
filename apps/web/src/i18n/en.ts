@@ -465,6 +465,8 @@ const en: Record<keyof typeof es, string> = {
 		"{name} cannot be given tasks in this project; {ref} went back to its place",
 	"board.moved": "{ref} was moved to {status}",
 	"board.stillMoving": "{ref} is still being moved",
+	"board.ownProjectOnly":
+		"{ref} stays where it is: here it is only ordered next to tasks of its own project, and there is none in {status}.",
 	"board.moveFailed": "Could not move {ref}; we put it back where it was",
 	"board.movedHidden": "{ref} was moved to {status}, which this filter hides",
 	"board.wipExceeded": "“{status}” is over its limit: {count} / {limit}",

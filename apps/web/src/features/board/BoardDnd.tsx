@@ -312,6 +312,7 @@ export function BoardDnd({
 		return null;
 	}, []);
 
+	const { placeless: isPlaceless } = mover;
 	/** Where dropping now would put the card; null when it would stay (or there is nowhere). */
 	const resolve = useCallback(
 		(active: Active, over: Over | null, pointerY: number | null) => {
@@ -342,9 +343,15 @@ export function BoardDnd({
 				origin?.laneKey !== target.toLaneKey
 					? lanes.refusal(task, target.toLaneKey)
 					: null;
-			return { target, same, blocked };
+			// The workspace's board orders a card only next to cards of its own project: with none
+			// in its column, no gap, no move, and that is said.
+			const placeless =
+				!same && !blocked && task
+					? isPlaceless(task, target.toStatusId, target.toLaneKey)
+					: false;
+			return { target, same, blocked, placeless };
 		},
-		[columns, manual, lanes, find],
+		[columns, manual, lanes, find, isPlaceless],
 	);
 	const pointerYOf = (event: DragMoveEvent | DragOverEvent | DragEndEvent) => {
 		const start = event.activatorEvent
@@ -369,7 +376,10 @@ export function BoardDnd({
 	/** Runs on every move, and when the card comes over something else (that move still sees the old one). */
 	const onDragMove = (event: DragMoveEvent | DragOverEvent) => {
 		const found = resolve(event.active, event.over, pointerYOf(event));
-		const next = found && !found.same && !found.blocked ? found.target : null;
+		const next =
+			found && !found.same && !found.blocked && !found.placeless
+				? found.target
+				: null;
 		setDrop((prev) =>
 			prev?.toStatusId === next?.toStatusId &&
 			prev?.toLaneKey === next?.toLaneKey &&
@@ -386,7 +396,8 @@ export function BoardDnd({
 	const onDragEnd = (event: DragEndEvent) => {
 		const found = resolve(event.active, event.over, pointerYOf(event));
 		const task = find(String(event.active.id))?.task;
-		if (!found || found.same || found.blocked || !task) return finish();
+		if (!found || found.same || found.blocked || found.placeless || !task)
+			return finish();
 		// Without the manual order nothing says "where": the status only, as the "Mover" menu does.
 		// A keyboard drop keeps the focus on the card; a drag announces its own drop.
 		// The move holds the project by itself before the drag lets go.
@@ -448,13 +459,17 @@ export function BoardDnd({
 				: t("board.dnd.overStatus", { ref, status });
 		const blockedText = (ref: string, place: string, reason: string) =>
 			t("board.lanes.blocked", { ref, place, reason });
+		const placelessText = (ref: string, status: string) =>
+			t("board.ownProjectOnly", { ref, status });
 		const over = ({ active, over }: { active: Active; over: Over | null }) => {
 			const w = where(active, over);
 			const text = !w.resolved
 				? t("board.dnd.outside", { ref: w.ref })
 				: w.resolved.blocked
 					? blockedText(w.ref, w.status, w.resolved.blocked)
-					: overText(w.ref, w.status, w.position, w.total);
+					: w.resolved.placeless
+						? placelessText(w.ref, w.status)
+						: overText(w.ref, w.status, w.position, w.total);
 			if (text === lastOver.current) return undefined;
 			lastOver.current = text;
 			return text;
@@ -489,6 +504,7 @@ export function BoardDnd({
 				// Nothing moved: the reason again.
 				if (w.resolved.blocked)
 					return blockedText(w.ref, w.status, w.resolved.blocked);
+				if (w.resolved.placeless) return placelessText(w.ref, w.status);
 				return manual
 					? t("board.dnd.dropped", {
 							ref: w.ref,
