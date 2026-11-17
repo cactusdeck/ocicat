@@ -217,6 +217,10 @@ describe("a long backlog", () => {
 		const drawn = within(list).getAllByRole("listitem");
 		expect(drawn.length).toBeLessThan(80);
 		expect(drawn[0]).toHaveTextContent("Pendiente 1");
+		// A window hides rows, so each drawn one says how many there are and which it is.
+		expect(drawn[0]).toHaveAttribute("aria-setsize", "260");
+		expect(drawn[0]).toHaveAttribute("aria-posinset", "1");
+		expect(drawn[3]).toHaveAttribute("aria-posinset", "4");
 		// The rows below still take their room (50 px apart here), so the scrollbar does not jump.
 		expect(list.style.paddingBottom).toBe(`${(260 - drawn.length) * 50}px`);
 		expect(screen.getByRole("heading", { name: /Backlog/ })).toHaveTextContent(

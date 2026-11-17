@@ -21,7 +21,7 @@ export interface RowWindow {
 
 /**
  * Which rows of a long list (`count` rows of the same height, the list `list` in a page that scrolls)
- * to draw: those on screen and some ahead, in steps. `keep` (a row being dragged) is always drawn,
+ * to draw (all of them while their heights differ): those on screen and some ahead, in steps. `keep` (a row being dragged) is always drawn,
  * with every row between it and the screen, so the range stays one piece. Rows sit `before` px
  * below the list's top, and the visible ones never move when the range changes. Plain rows of a list
  * drawn this way cost nothing to a drag: there are only some sixty of them.
@@ -31,20 +31,42 @@ export function useRowWindow(
 	count: number,
 	keep: number | null,
 ): RowWindow {
-	const on = count > WINDOW_FROM;
 	const [stride, setStride] = useState(STRIDE);
+	const [uneven, setUneven] = useState(false);
+	const on = count > WINDOW_FROM && !uneven;
 	// Null until the screen has been looked at: then every row is drawn, as before the list grew long.
 	const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
 
-	// Measures the distance between two drawn rows (the first one drawn may lack the line above it),
-	// also while every row is drawn, so the first range is right.
+	// Measures how far apart the drawn rows sit, with every row drawn too, so the first range is right.
+	// Rows of different heights (a row that wraps on a narrow screen) cannot be windowed: the room
+	// of the rows not drawn would be a guess and the list would jump, so then every row is drawn.
+	// A row being dragged is skipped: its transform moves it from its place.
 	useLayoutEffect(() => {
 		const rows = list.current?.children;
-		const a = rows?.[1]?.getBoundingClientRect().top;
-		const b = rows?.[2]?.getBoundingClientRect().top;
-		if (a === undefined || b === undefined) return;
-		const measured = b - a;
-		if (measured > 0 && Math.abs(measured - stride) > 0.5) setStride(measured);
+		if (!rows) return;
+		let min = Number.POSITIVE_INFINITY;
+		let max = 0;
+		let previous: number | undefined;
+		for (let i = 1; i < rows.length; i++) {
+			const row = rows[i] as HTMLElement;
+			if (row.dataset.dragging !== undefined) {
+				previous = undefined;
+				continue;
+			}
+			const top = row.getBoundingClientRect().top;
+			if (previous !== undefined) {
+				const gap = top - previous;
+				if (gap > 0) {
+					min = Math.min(min, gap);
+					max = Math.max(max, gap);
+				}
+			}
+			previous = top;
+		}
+		if (max === 0) return;
+		const varies = max - min > 1;
+		setUneven((prev) => (prev === varies ? prev : varies));
+		if (!varies && Math.abs(min - stride) > 0.5) setStride(min);
 	});
 
 	useLayoutEffect(() => {

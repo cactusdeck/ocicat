@@ -68,6 +68,8 @@ export const BacklogRow = memo(function BacklogRow({
 	canMove,
 	pending,
 	onCycle,
+	position,
+	size,
 }: {
 	task: TaskSummaryDTO;
 	lookups: TaskLookups;
@@ -75,10 +77,15 @@ export const BacklogRow = memo(function BacklogRow({
 	canMove: boolean;
 	pending: boolean;
 	onCycle(task: TaskSummaryDTO, cycle: CycleDTO): void;
+	/** Place in the whole list and its length, when rows are left out of the drawing. */
+	position?: number;
+	size?: number;
 }) {
-	if (!canMove) return <TaskRow task={task} lookups={lookups} />;
+	const place = { "aria-posinset": position, "aria-setsize": size };
+	if (!canMove) return <TaskRow task={task} lookups={lookups} {...place} />;
 	return (
 		<SortableRow
+			place={place}
 			task={task}
 			lookups={lookups}
 			cycles={cycles}
@@ -105,12 +112,14 @@ function ownListeners(listeners: Record<string, unknown> | undefined) {
 const noLinkDrag = (event: DragEvent<HTMLElement>) => event.preventDefault();
 
 function SortableRow({
+	place,
 	task,
 	lookups,
 	cycles,
 	pending,
 	onCycle,
 }: {
+	place: { "aria-posinset"?: number; "aria-setsize"?: number };
 	task: TaskSummaryDTO;
 	lookups: TaskLookups;
 	cycles: readonly CycleDTO[];
@@ -150,6 +159,7 @@ function SortableRow({
 			lookups={lookups}
 			ref={setNodeRef}
 			{...aria}
+			{...place}
 			{...own}
 			style={{ transform: CSS.Translate.toString(transform) }}
 			data-dragging={isDragging || undefined}

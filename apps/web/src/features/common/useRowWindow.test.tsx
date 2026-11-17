@@ -4,16 +4,32 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type RowWindow, useRowWindow, WINDOW_FROM } from "./useRowWindow";
 
 /** Where the list starts on screen (negative once scrolled past) and how far apart rows sit. */
-const screen = { listTop: 0, stride: 40 };
+const screen: {
+	listTop: number;
+	stride: number;
+	/** When set, the height of each row by index (rows of different heights). */
+	heightOf: ((index: number) => number) | null;
+	/** A row lifted by a drag sits this far from its place. */
+	liftedBy: number;
+} = { listTop: 0, stride: 40, heightOf: null, liftedBy: 0 };
+
+const topOf = (index: number) => {
+	const { heightOf } = screen;
+	if (!heightOf) return screen.listTop + index * screen.stride;
+	let top = screen.listTop;
+	for (let i = 0; i < index; i++) top += heightOf(i);
+	return top;
+};
 
 function stubLayout() {
 	vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
 		function (this: Element) {
 			const index = Number((this as HTMLElement).dataset.index ?? -1);
+			const lifted = (this as HTMLElement).dataset.dragging
+				? screen.liftedBy
+				: 0;
 			const top =
-				this.tagName === "UL"
-					? screen.listTop
-					: screen.listTop + index * screen.stride;
+				this.tagName === "UL" ? screen.listTop : topOf(index) + lifted;
 			return {
 				top,
 				bottom: top + 40,
@@ -50,7 +66,11 @@ function List({
 		>
 			{Array.from({ length: w.end - w.start }, (_, i) => w.start + i).map(
 				(row) => (
-					<li key={row} data-index={row}>
+					<li
+						key={row}
+						data-index={row}
+						data-dragging={keep === row ? "" : undefined}
+					>
 						{row}
 					</li>
 				),
@@ -71,6 +91,8 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	screen.listTop = 0;
 	screen.stride = 40;
+	screen.heightOf = null;
+	screen.liftedBy = 0;
 });
 
 describe("useRowWindow", () => {
@@ -142,5 +164,38 @@ describe("useRowWindow", () => {
 		expect(last.after).toBe((1000 - last.end) * 50);
 		expect(last.start).toBeGreaterThanOrEqual(470);
 		expect(last.start).toBeLessThanOrEqual(480);
+	});
+
+	it("draws every row, and does not loop, when the rows are not all the same height", async () => {
+		// Rows that wrap on a narrow screen: 40 px and 80 px, one after the other.
+		screen.heightOf = (index) => (index % 2 === 0 ? 40 : 80);
+		stubLayout();
+		const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+		let last = { start: -1, end: -1, before: -1, after: -1 };
+		let renders = 0;
+		const { container } = render(
+			<List
+				count={1000}
+				seen={(w) => {
+					renders++;
+					last = w;
+				}}
+			/>,
+		);
+		await scrollTo(-5000);
+		expect(last).toEqual({ start: 0, end: 1000, before: 0, after: 0 });
+		expect(container.querySelectorAll("li")).toHaveLength(1000);
+		expect(renders).toBeLessThan(10);
+		expect(errors).not.toHaveBeenCalled();
+	});
+
+	it("keeps the window when only the row being dragged is out of place", async () => {
+		screen.liftedBy = 333;
+		stubLayout();
+		let last = { start: -1, end: -1, before: -1, after: -1 };
+		render(<List count={1000} keep={5} seen={(w) => (last = w)} />);
+		await scrollTo(-500 * 40);
+		expect(last.before).toBe(last.start * 40);
+		expect(last.end).toBeLessThan(1000);
 	});
 });

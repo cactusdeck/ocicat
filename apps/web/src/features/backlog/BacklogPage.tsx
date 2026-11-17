@@ -227,6 +227,8 @@ function BacklogList({
 		[tasks, dragging],
 	);
 	const win = useRowWindow(listRef, tasks.length, keep);
+	// Rows left out make the list longer than what is drawn: each drawn one says its place.
+	const windowed = win.end - win.start < tasks.length;
 	return (
 		<ul
 			ref={listRef}
@@ -238,7 +240,7 @@ function BacklogList({
 					: undefined
 			}
 		>
-			{tasks.slice(win.start, win.end).map((task) => (
+			{tasks.slice(win.start, win.end).map((task, index) => (
 				<BacklogRow
 					key={task.id}
 					task={task}
@@ -247,6 +249,8 @@ function BacklogList({
 					canMove={canMove}
 					pending={pendingIds.has(task.id)}
 					onCycle={onCycle}
+					position={windowed ? win.start + index + 1 : undefined}
+					size={windowed ? tasks.length : undefined}
 				/>
 			))}
 		</ul>
