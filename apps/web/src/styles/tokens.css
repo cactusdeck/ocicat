@@ -81,6 +81,8 @@
 
 	/* Density (comfortable; compact below). The px match DENSITY_METRICS in app/density.ts. */
 	--row-h: 40px;
+	/* A row's top and bottom padding: with the small button (28px) and the line above it, the row stays --row-h. */
+	--row-pad-y: 4px;
 	--card-pad: 8px 12px 12px;
 	--card-gap: 8px;
 	--card-min-h: 92px;
@@ -143,6 +145,7 @@
 
 :root[data-density="compact"] {
 	--row-h: 32px;
+	--row-pad-y: 1px;
 	--card-pad: 4px 8px 8px;
 	--card-gap: 4px;
 	--card-min-h: 68px;

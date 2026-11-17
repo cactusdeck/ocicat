@@ -112,6 +112,27 @@ describe("tokens.css density tokens", () => {
 		expect(DENSITY_METRICS.compact.rowH).toBe(32);
 	});
 
+	/*
+	 * A list row of an editor holds the small "Mover" button (`--control-h-sm`); the row's own
+	 * padding and its 1 px line above must leave it inside `--row-h`, or the row grows past the
+	 * token (36 px in compact before this check) and `contain-intrinsic-size` guesses short.
+	 */
+	it.each([
+		["comfortable", ":root"],
+		["compact", ':root[data-density="compact"]'],
+	] as const)(
+		"%s: the row's padding leaves room for the small button",
+		(density, selector) => {
+			const tokens = { ...block(":root"), ...block(selector) };
+			const button = px(tokens["control-h-sm"]);
+			const pad = px(tokens["row-pad-y"]);
+			expect(button).toBe(28);
+			expect(button + 2 * pad + 1).toBeLessThanOrEqual(
+				DENSITY_METRICS[density].rowH,
+			);
+		},
+	);
+
 	it("does not redefine the spacing scale", () => {
 		expect(block(':root[data-density="compact"]')).not.toHaveProperty(
 			"space-1",

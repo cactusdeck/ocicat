@@ -1,13 +1,12 @@
 import {
 	BRAND_ASSET_MAX_BYTES,
 	BRAND_ASSET_TYPES,
-	sniffImageType,
 } from "@cactusdeck/pulso-shared";
-import { type ChangeEvent, useState } from "react";
+import { useState } from "react";
 import { useUploadBrandAsset } from "../../api/appearance";
 import { useT } from "../../i18n";
-import { Button, Field, useFieldControl } from "../../ui";
-import { describeError } from "../common/validation";
+import { Button, Field } from "../../ui";
+import { ImageFileButton } from "../common/ImageFileButton";
 import styles from "./Appearance.module.css";
 
 export interface LogoFieldProps {
@@ -21,17 +20,6 @@ export interface LogoFieldProps {
 	emptyText: string;
 	/** A message from the server about this field. */
 	error?: string | undefined;
-}
-
-/** The file's own bytes decide the type (the server does too); a client-side check only saves a round trip. */
-async function checkFile(file: File): Promise<"tooBig" | "badType" | null> {
-	if (file.size > BRAND_ASSET_MAX_BYTES) return "tooBig";
-	const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-	const type = sniffImageType(head);
-	return type !== null &&
-		(BRAND_ASSET_TYPES as readonly string[]).includes(type)
-		? null
-		: "badType";
 }
 
 /** A logo or favicon: the image, a button to choose another file and one to remove it. */
@@ -58,29 +46,7 @@ function LogoControl({
 	onProblem,
 }: LogoFieldProps & { onProblem(message: string | null): void }) {
 	const t = useT();
-	const control = useFieldControl();
 	const upload = useUploadBrandAsset(workspaceId);
-
-	async function onFile(event: ChangeEvent<HTMLInputElement>) {
-		const input = event.target;
-		const file = input.files?.[0];
-		// Choosing the same file again must fire a change.
-		input.value = "";
-		if (!file) return;
-		onProblem(null);
-		let rejected: Awaited<ReturnType<typeof checkFile>>;
-		try {
-			rejected = await checkFile(file);
-		} catch {
-			return onProblem(t("appearance.logo.readError"));
-		}
-		if (rejected) return onProblem(t(`appearance.logo.${rejected}`));
-		try {
-			onChange((await upload.mutateAsync(file)).id);
-		} catch (error) {
-			onProblem(describeError(error).form ?? t("errors.generic"));
-		}
-	}
 
 	return (
 		<div className={styles.logo}>
@@ -92,28 +58,25 @@ function LogoControl({
 				)}
 			</span>
 			<div className={styles.logoActions}>
-				<label
-					className={styles.fileButton}
-					data-busy={upload.isPending || undefined}
-				>
-					<span>
-						{upload.isPending
+				<ImageFileButton
+					text={
+						upload.isPending
 							? t("appearance.logo.uploading")
 							: value
 								? t("appearance.logo.replace")
-								: t("appearance.logo.choose")}
-					</span>
-					<input
-						type="file"
-						id={control.id}
-						className={styles.fileInput}
-						accept={BRAND_ASSET_TYPES.join(",")}
-						disabled={upload.isPending}
-						aria-describedby={control.describedBy}
-						aria-invalid={control.invalid || undefined}
-						onChange={(e) => void onFile(e)}
-					/>
-				</label>
+								: t("appearance.logo.choose")
+					}
+					busy={upload.isPending}
+					maxBytes={BRAND_ASSET_MAX_BYTES}
+					types={BRAND_ASSET_TYPES}
+					messages={{
+						tooBig: t("appearance.logo.tooBig"),
+						badType: t("appearance.logo.badType"),
+						readError: t("appearance.logo.readError"),
+					}}
+					onProblem={onProblem}
+					onFile={async (file) => onChange((await upload.mutateAsync(file)).id)}
+				/>
 				{value ? (
 					<Button
 						size="sm"

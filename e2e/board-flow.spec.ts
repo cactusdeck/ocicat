@@ -72,6 +72,21 @@ const settled = (page: Page) =>
 		Promise.allSettled(document.getAnimations().map((a) => a.finished)),
 	);
 
+/**
+ * Every drawn row of the list measures `px` in the browser (the first one and those with a line
+ * above alike), and they are an editor's rows: each carries its "Mover" button.
+ */
+async function expectRowsOf(page: Page, px: number) {
+	const rows = page.locator("li[data-task-id]");
+	await expect(rows.first()).toBeVisible();
+	await expect(rows.first().locator("[data-move-trigger]")).toBeVisible();
+	const heights = await rows.evaluateAll((els) =>
+		els.slice(0, 6).map((el) => el.getBoundingClientRect().height),
+	);
+	expect(heights.length).toBeGreaterThan(1);
+	for (const h of heights) expect(h).toBe(px);
+}
+
 /** Drags `source` onto the middle of `target` with the mouse, in small steps. */
 async function drag(page: Page, source: Locator, target: Locator) {
 	const from = await source.boundingBox();
@@ -488,7 +503,9 @@ test("e. an image behind the board: it loads with the session, an outsider gets 
 			"none",
 		);
 		await page.getByLabel(t("boardBackground.image")).setInputFiles(PICTURE);
-		await expect(page.getByText(t("boardBackground.saved"))).toBeVisible();
+		await expect(
+			page.getByText(t("boardBackground.saved"), { exact: true }),
+		).toBeVisible();
 		await expect(page.locator("[data-board-preview]")).toHaveAttribute(
 			"data-board-preview",
 			"image",
@@ -567,7 +584,7 @@ test("e. an image behind the board: it loads with the session, an outsider gets 
 	}
 });
 
-test("f. the compact density: shorter cards without the epic's name, 32 px rows, kept in the profile", async ({
+test("f. the compact density: shorter cards without the epic's name, 32 px rows (40 px comfortable), kept in the profile", async ({
 	browser,
 	playwright,
 }, testInfo) => {
@@ -584,6 +601,10 @@ test("f. the compact density: shorter cards without the epic's name, 32 px rows,
 		await expect(withEpic).toContainText(EPIC);
 		const comfortable = (await card(page, "Flujo uno").boundingBox())?.height;
 		expect(comfortable).toBeGreaterThan(0);
+
+		// Comfortable list rows are 40 px, the ones with the "Mover" button of an editor included.
+		await page.goto(`/w/${slug}/p/${FLOW.key}/list`);
+		await expectRowsOf(page, 40);
 
 		await page.goto("/settings/profile");
 		await page.getByRole("combobox", { name: t("profile.density") }).click();
@@ -612,11 +633,7 @@ test("f. the compact density: shorter cards without the epic's name, 32 px rows,
 			"data-density",
 			"compact",
 		);
-		const row = card(page, "Flujo uno");
-		await expect(row).toBeVisible();
-		expect(await row.evaluate((el) => getComputedStyle(el).minHeight)).toBe(
-			"32px",
-		);
+		await expectRowsOf(page, 32);
 		await expectNoSeriousViolations(page);
 	} finally {
 		await context.close();

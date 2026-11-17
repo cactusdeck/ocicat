@@ -110,13 +110,13 @@
 	align-items: center;
 	gap: var(--space-3);
 	min-height: var(--row-h);
-	padding: var(--space-1) var(--space-3);
+	padding: var(--row-pad-y) var(--space-3);
 }
 .rowPlaceholder {
 	display: flex;
 	align-items: center;
 	min-height: var(--row-h);
-	padding: var(--space-1) var(--space-3);
+	padding: var(--row-pad-y) var(--space-3);
 }
 .row + .row {
 	border-top: 1px solid var(--border);

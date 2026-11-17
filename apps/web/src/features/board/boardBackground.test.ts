@@ -121,6 +121,7 @@ describe("board background styles", () => {
 		const row = rule(tasks, ".row") ?? "";
 		expect(row).toMatch(/contain-intrinsic-size:\s*auto var\(--row-h\)/);
 		expect(row).toMatch(/min-height:\s*var\(--row-h\)/);
+		expect(row).toMatch(/padding:\s*var\(--row-pad-y\) var\(--space-3\)/);
 		expect(rule(tasks, ".rowPlaceholder")).toMatch(
 			/min-height:\s*var\(--row-h\)/,
 		);
