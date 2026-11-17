@@ -4,6 +4,9 @@ import { useT } from "../../i18n";
 import styles from "./Timeline.module.css";
 import { useDropClick } from "./useDropClick";
 
+/** The tray's heading: it takes the focus when a task placed from the tray has no bar to go to. */
+export const TRAY_TITLE_ID = "timeline-tray-title";
+
 /** A pointer must travel this far (px) before a press becomes a drag. */
 const DRAG_FROM_PX = 3;
 
@@ -71,8 +74,8 @@ export const NoDatesTray = memo(function NoDatesTray({
 
 	if (tasks.length === 0) return null;
 	return (
-		<section className={styles.tray} aria-labelledby="timeline-tray-title">
-			<h2 id="timeline-tray-title" className={styles.trayTitle} tabIndex={-1}>
+		<section className={styles.tray} aria-labelledby={TRAY_TITLE_ID}>
+			<h2 id={TRAY_TITLE_ID} className={styles.trayTitle} tabIndex={-1}>
 				{t("timeline.noDates", { count: tasks.length })}
 			</h2>
 			{canEdit ? (

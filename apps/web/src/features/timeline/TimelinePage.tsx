@@ -218,11 +218,8 @@ function Timeline({
 	const onPlace = useCallback(
 		(task: TaskSummaryDTO, day: string) => {
 			setPlacing(null);
+			// The bar is drawn with the new dates at once; the grid moves the focus to it.
 			schedule(task, day);
-			// The bar is drawn with the new dates at once: the focus follows the task there.
-			requestAnimationFrame(() =>
-				document.querySelector<HTMLElement>(`[data-bar="${task.id}"]`)?.focus(),
-			);
 		},
 		[schedule],
 	);

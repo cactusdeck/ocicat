@@ -422,7 +422,35 @@ describe("the tray", () => {
 			}),
 		);
 		await waitFor(() => expect(bar("t5")).not.toBeNull());
+		expect(bar("t5")).toHaveFocus();
 		expect(document.querySelector('[data-tray-task="t5"]')).toBeNull();
+	});
+
+	it("in a long project the focus follows the placed task to its row, drawn first if out of view", async () => {
+		const dated: TaskSummaryDTO[] = Array.from({ length: 1000 }, (_, i) =>
+			makeTask({
+				number: i + 1,
+				title: `Tarea ${i + 1}`,
+				startDate: day(i % 60),
+				dueDate: day((i % 60) + 3),
+				rank: `r${String(i).padStart(5, "0")}`,
+			}),
+		);
+		const last = makeTask({ number: 1001, title: "Al final", rank: "r99999" });
+		const { user } = await renderApp(URL, {
+			db: seed({ tasks: [...dated, last] }),
+		});
+		await barOf("t1");
+		const tray = screen.getByRole("region", { name: /Sin fechas/ });
+		within(tray)
+			.getByRole("button", { name: /PUL-1001/ })
+			.focus();
+		await user.keyboard("{Enter}");
+		await screen.findByRole("slider", { name: /PUL-1001/ });
+		await user.keyboard("{Enter}");
+		// Its row is the last of a thousand: far below the rows drawn at the top.
+		await waitFor(() => expect(bar(last.id)).toHaveFocus());
+		expect(bar("t1")).toBeNull();
 	});
 
 	it("Escape puts the task back and the focus on it", async () => {

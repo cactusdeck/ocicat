@@ -30,6 +30,7 @@ import {
 } from "../roadmap/roadmapModel";
 import { peekClick, usePeekOpener } from "../tasks/PeekProvider";
 import { DependencyLayer, type Link } from "./DependencyLayer";
+import { TRAY_TITLE_ID } from "./NoDatesTray";
 import styles from "./Timeline.module.css";
 import { TimelineBar } from "./TimelineBar";
 import {
@@ -111,6 +112,36 @@ export function TimelineGrid(props: GridProps) {
 		observer.observe(el);
 		return () => observer.disconnect();
 	}, [measure]);
+
+	// A task placed from the tray gets the focus on its bar. Its row may be far from the rows drawn
+	// (a long project): the box scrolls there first, and the bar is focused once it is drawn.
+	const [reveal, setReveal] = useState<string | null>(null);
+	const { onPlace } = props;
+	const place = useCallback(
+		(task: TaskSummaryDTO, day: string) => {
+			setReveal(task.id);
+			onPlace(task, day);
+		},
+		[onPlace],
+	);
+	useLayoutEffect(() => {
+		if (reveal === null) return;
+		const el = box.current;
+		const index = rows.findIndex((row) => row.task?.id === reveal);
+		if (el && index >= 0 && (index < range.start || index >= range.end)) {
+			el.scrollTop = Math.max(0, (index + 0.5) * rowPx - el.clientHeight / 2);
+			measure();
+			return;
+		}
+		setReveal(null);
+		// Its new dates are drawn in the same pass as the tray lets it go; a filter that hides it
+		// leaves no row, and the focus goes to the tray it came from (or the lanes, if it was the last).
+		const bar =
+			index >= 0
+				? el?.querySelector<HTMLElement>(`[data-bar="${reveal}"]`)
+				: null;
+		(bar ?? document.getElementById(TRAY_TITLE_ID) ?? el)?.focus();
+	}, [reveal, rows, range, rowPx, measure]);
 
 	const lanesWidth = win.days * dayPx;
 	const columns = columnGrid(win);
@@ -210,7 +241,7 @@ export function TimelineGrid(props: GridProps) {
 								dayPx={dayPx}
 								today={today}
 								locale={locale}
-								onPlace={props.onPlace}
+								onPlace={place}
 								onCancel={props.onPlaceCancel}
 							/>
 						) : null}
