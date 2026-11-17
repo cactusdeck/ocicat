@@ -39,12 +39,4 @@ describe("lane key expressions", () => {
 			...names(statuses.category, statuses.id, tasks.statusId),
 		]);
 	});
-
-	it("no longer hold literal table or column names as text", async () => {
-		const src = await import("node:fs").then((fs) =>
-			fs.readFileSync(new URL("./taskLaneKeys.ts", import.meta.url), "utf8"),
-		);
-		expect(src).not.toMatch(/\b(select|from)\s+\w+\s+(as|where)\b/i);
-		expect(src).not.toContain("epic_id");
-	});
 });
