@@ -8,9 +8,9 @@ import { asGuest, manyProjectsDb, roadmapDb } from "./roadmapTestKit";
 vi.mock("../../api/today", () => ({ todayISO: () => "2026-06-15" }));
 
 const ROUTE = "/w/acme/roadmap";
-const LAUNCH = "Épica PUL-1, del 3 al 28 de junio, 40 %";
+const LAUNCH = "Épica PUL-1, del 3 al 28 de junio, 40 %, Lanzamiento";
 const PLATFORM =
-	"Épica PUL-3, del 1 de enero de 2025 al 1 de enero de 2028, 0 %";
+	"Épica PUL-3, del 1 de enero de 2025 al 1 de enero de 2028, 0 %, Plataforma";
 
 beforeEach(() => {
 	localStorage.clear();
@@ -308,7 +308,7 @@ describe("the Roadmap page", () => {
 		});
 		expect(
 			await screen.findByRole("link", {
-				name: "Epic PUL-1, June 3 to 28, 40%",
+				name: "Epic PUL-1, June 3 to 28, 40%, Lanzamiento",
 			}),
 		).toBeInTheDocument();
 	});

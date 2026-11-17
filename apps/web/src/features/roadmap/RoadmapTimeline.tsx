@@ -220,7 +220,12 @@ function EpicBar({
 				left: `${place.left}%`,
 				width: `${place.width}%`,
 			}}
-			aria-label={t("roadmap.epicName", { ref: epic.ref, range, percent })}
+			aria-label={t("roadmap.epicName", {
+				ref: epic.ref,
+				range,
+				percent,
+				title: epic.title,
+			})}
 			data-kind="epic"
 			data-edge={place.edge ?? undefined}
 			data-clipped-start={String(place.clippedStart)}

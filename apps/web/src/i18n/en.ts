@@ -1544,7 +1544,7 @@ const en: Record<keyof typeof es, string> = {
 	"roadmap.noDates": "No dates",
 	"roadmap.noDates.help":
 		"Epics missing a start or an end date: they do not fit on the timeline.",
-	"roadmap.epicName": "Epic {ref}, {range}, {percent}%",
+	"roadmap.epicName": "Epic {ref}, {range}, {percent}%, {title}",
 	"roadmap.milestoneName": "Milestone {name}, {date}, {percent}%",
 	"roadmap.range": "{from} to {to}",
 	"roadmap.range.sameMonth": "{month} {from} to {to}",

@@ -1550,7 +1550,7 @@ const es = {
 	"roadmap.noDates": "Sin fechas",
 	"roadmap.noDates.help":
 		"Épicas a las que les falta la fecha de inicio o la de fin: no caben en la línea de tiempo.",
-	"roadmap.epicName": "Épica {ref}, {range}, {percent} %",
+	"roadmap.epicName": "Épica {ref}, {range}, {percent} %, {title}",
 	"roadmap.milestoneName": "Hito {name}, {date}, {percent} %",
 	"roadmap.range": "del {from} al {to}",
 	"roadmap.range.sameMonth": "del {from} al {to} de {month}",
