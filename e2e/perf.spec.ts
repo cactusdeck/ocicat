@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
 import {
 	ADMIN,
+	day,
 	ensurePerson,
 	expect,
 	openApi,
@@ -17,7 +18,7 @@ import {
 //   - no request returns more than 50 tasks, and fewer than 400 cards are in the page
 //   - no long task over 200 ms while 5 pages of a column load, and nothing jumps while scrolling
 //   - with swimlanes by person (plan 03 of E2, task 6) the board is visible in under 1 s too, and a
-//     card moved to another lane shows there in under 100 ms
+//     card moved to another lane shows there in under 100 ms, with fewer than 400 cards in the page
 //   - the timeline (plan 03 of E2, task 10) of the same thousand tasks, every one with dates, and 500
 //     dependencies between them: visible with its arrows in under 1 s (median of 5), only the rows
 //     near the view are in the page, no long task over 200 ms and nothing jumps while scrolling,
@@ -161,14 +162,6 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 		await api.dispose();
 	}
 });
-
-/** A calendar day `offset` days from today, in this machine's time zone (the browser's too). */
-function day(offset: number): string {
-	const d = new Date();
-	d.setDate(d.getDate() + offset);
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 function median(values: number[]) {
 	const sorted = [...values].sort((a, b) => a - b);
@@ -476,8 +469,11 @@ test("a thousand tasks in lanes by person: board in under a second, a move to an
 		await expect(lanes.nth(1)).toContainText("Perf A");
 		await expect(lanes.last()).toContainText("Sin asignar");
 		results["largest page of tasks (lanes)"] = Math.max(...sizes);
-		results["cards in the page (lanes)"] = await cards(page).count();
+		const laneCards = await cards(page).count();
+		results["cards in the page (lanes)"] = laneCards;
 		expect(Math.max(...sizes)).toBeLessThanOrEqual(MAX_PAGE);
+		// Only the lanes near the view have their cards: the ones further down wait until they come near.
+		expect(laneCards, "cards in the page (lanes)").toBeLessThan(MAX_CARDS);
 
 		// 2. "Mover a carril…" from Ada's lane to Perf A's, five times (a new card each time): each
 		//    shows in the second lane in under 100 ms (median), and Perf A is its person in charge on

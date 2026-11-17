@@ -4,7 +4,9 @@ import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
 import {
 	ADMIN,
 	type Api,
+	day,
 	dictionary,
+	drag,
 	ensurePerson,
 	expect,
 	expectNoSeriousViolations,
@@ -12,6 +14,7 @@ import {
 	openApi,
 	openSession,
 	PASSWORD,
+	settled,
 	signInAsAdmin,
 	test,
 } from "./support";
@@ -52,25 +55,11 @@ function setup(testInfo: { project: { metadata: unknown } }) {
 	};
 }
 
-/** A calendar day `offset` days from today, in this machine's time zone (the browser's too). */
-function day(offset: number): string {
-	const d = new Date();
-	d.setDate(d.getDate() + offset);
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 /** The card of a task, never the copy that follows the pointer while dragging. */
 const card = (scope: Page | Locator, title: string) =>
 	scope
 		.locator("li[data-task-id]:not([data-overlay])")
 		.filter({ hasText: title });
-
-/** Waits for the transitions to end, so a contrast check does not read a color halfway between two. */
-const settled = (page: Page) =>
-	page.evaluate(() =>
-		Promise.allSettled(document.getAnimations().map((a) => a.finished)),
-	);
 
 /**
  * Every drawn row of the list measures `px` in the browser (the first one and those with a line
@@ -85,19 +74,6 @@ async function expectRowsOf(page: Page, px: number) {
 	);
 	expect(heights.length).toBeGreaterThan(1);
 	for (const h of heights) expect(h).toBe(px);
-}
-
-/** Drags `source` onto the middle of `target` with the mouse, in small steps. */
-async function drag(page: Page, source: Locator, target: Locator) {
-	const from = await source.boundingBox();
-	const to = await target.boundingBox();
-	if (!from || !to) throw new Error("the elements are not on screen");
-	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-	await page.mouse.down();
-	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
-		steps: 15,
-	});
-	await page.mouse.up();
 }
 
 /** The page does not scroll sideways at the current width. */

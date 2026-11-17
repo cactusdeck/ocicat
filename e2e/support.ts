@@ -12,6 +12,7 @@ import {
 	type BrowserContext,
 	test as base,
 	expect,
+	type Locator,
 	type Page,
 	type PlaywrightWorkerArgs,
 	type TestInfo,
@@ -80,6 +81,33 @@ export function dictionary(locale: "es" | "en") {
 		dictionaries[locale][key].replace(/\{(\w+)\}/g, (_, name) =>
 			String(vars[name] ?? ""),
 		);
+}
+
+/** A calendar day `offset` days from today, in this machine's time zone (the browser's too). */
+export function day(offset: number): string {
+	const d = new Date();
+	d.setDate(d.getDate() + offset);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Waits for the transitions to end, so a contrast check does not read a color halfway between two. */
+export const settled = (page: Page) =>
+	page.evaluate(() =>
+		Promise.allSettled(document.getAnimations().map((a) => a.finished)),
+	);
+
+/** Drags `source` onto the middle of `target` with the mouse, in small steps. */
+export async function drag(page: Page, source: Locator, target: Locator) {
+	const from = await source.boundingBox();
+	const to = await target.boundingBox();
+	if (!from || !to) throw new Error("the elements are not on screen");
+	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+		steps: 15,
+	});
+	await page.mouse.up();
 }
 
 export async function expectNoSeriousViolations(page: Page) {

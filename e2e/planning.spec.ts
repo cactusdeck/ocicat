@@ -1,14 +1,17 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
 	ADMIN,
 	type Api,
 	callTool,
 	connectMcp,
+	day,
 	dictionary,
+	drag,
 	expect,
 	expectNoSeriousViolations,
 	openApi,
 	openSession,
+	settled,
 	signInAsAdmin,
 	test,
 } from "./support";
@@ -42,35 +45,8 @@ function setup(testInfo: { project: { metadata: unknown } }) {
 	return { locale, t: dictionary(locale) };
 }
 
-/** A calendar day `offset` days from today, in this machine's time zone (the browser's too). */
-function day(offset: number): string {
-	const d = new Date();
-	d.setDate(d.getDate() + offset);
-	const pad = (n: number) => String(n).padStart(2, "0");
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 const row = (page: Page, title: string) =>
 	page.locator("li[data-task-id]").filter({ hasText: title });
-
-/** Waits for the transitions to end, so a contrast check does not read a color halfway between two. */
-const settled = (page: Page) =>
-	page.evaluate(() =>
-		Promise.allSettled(document.getAnimations().map((a) => a.finished)),
-	);
-
-/** Drags `source` onto the middle of `target` with the mouse, in small steps. */
-async function drag(page: Page, source: Locator, target: Locator) {
-	const from = await source.boundingBox();
-	const to = await target.boundingBox();
-	if (!from || !to) throw new Error("the elements are not on screen");
-	await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-	await page.mouse.down();
-	await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
-		steps: 15,
-	});
-	await page.mouse.up();
-}
 
 test.beforeAll(async ({ playwright }, testInfo) => {
 	const { locale } = setup(testInfo);
