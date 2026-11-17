@@ -1,6 +1,6 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { useProjectEpics } from "../../api/search";
-import { todayISO } from "../../api/today";
+import { useToday } from "../../api/today";
 import { type MessageKey, useLocale, useT } from "../../i18n";
 import { Avatar, colorVars } from "../../ui";
 import { AlertIcon, BotIcon, CalendarIcon } from "../../ui/icons";
@@ -88,9 +88,12 @@ export function AgentEditedMark({ task }: { task: TaskSummaryDTO }) {
 export function DueDate({ task }: { task: TaskSummaryDTO }) {
 	const t = useT();
 	const { locale } = useLocale();
+	// From the shared day clock, not read while drawing: a card that is not drawn again (its task did
+	// not change) still turns overdue at midnight.
+	const today = useToday();
 	if (!task.dueDate) return null;
 	// Overdue = the date has passed and the task is not finished (the same rule as the server's filter).
-	const overdue = task.dueDate < todayISO() && task.completedAt === null;
+	const overdue = task.dueDate < today && task.completedAt === null;
 	return (
 		<span className={styles.due} data-overdue={overdue || undefined}>
 			{/* Not by colour alone (WCAG 1.4.1): an overdue date also swaps its icon. */}
