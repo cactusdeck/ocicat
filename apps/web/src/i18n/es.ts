@@ -1611,6 +1611,8 @@ const es = {
 	"task.milestone": "Hito",
 	"task.milestone.none": "Sin hito",
 	"tasks.group.noMilestone": "Sin hito",
+	"tasks.group.noEpic": "Sin épica",
+	"tasks.group.openEpic": "Abrir la épica {epic}",
 	"activity.milestoneTo": "{actor} puso la tarea en el hito {to}",
 	"activity.milestoneChange":
 		"{actor} pasó la tarea del hito {from} al hito {to}",

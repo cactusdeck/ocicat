@@ -69,6 +69,7 @@ import {
 	projectNotFound,
 	readableProjects,
 } from "./projects";
+import { categoryKey, epicKey, ownerKey } from "./taskLaneKeys";
 import { type TaskRow, toTaskSummaries } from "./taskReads";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -589,20 +590,6 @@ async function filterSql(
  * assigned first (assignment order, then id). Null = nobody. One value per
  * task, unlike the list's "assignee" group.
  */
-// Raw, qualified names: in a single-table select drizzle leaves column names
-// bare, and a bare `epic_id` inside the subqueries would bind to their own table.
-const ownerKey = sql<
-	string | null
->`coalesce("tasks"."primary_assignee_id", (select ta.user_id from task_assignees as ta where ta.task_id = "tasks"."id" order by ta.created_at, ta.user_id limit 1))`;
-
-/**
- * The epic a task shows (same rule as `epicMatch`): its own live epic, else the
- * live epic of its live parent (never for an epic); null = no epic.
- */
-const epicKey = sql<
-	string | null
->`case when "tasks"."epic_id" is not null and exists (select 1 from tasks as own_epic where own_epic.id = "tasks"."epic_id" and own_epic.type = 'epic' and own_epic.deleted_at is null) then "tasks"."epic_id" when "tasks"."type" <> 'epic' and "tasks"."parent_id" is not null then (select parent_task.epic_id from tasks as parent_task where parent_task.id = "tasks"."parent_id" and parent_task.deleted_at is null and exists (select 1 from tasks as parent_epic where parent_epic.id = parent_task.epic_id and parent_epic.type = 'epic' and parent_epic.deleted_at is null)) else null end`;
-
 /** One level of "only this group", added on top of the filter. */
 function withinSql(
 	db: DbOrTx,
@@ -612,7 +599,9 @@ function withinSql(
 	switch (field) {
 		case "owner":
 			return (
-				key === null ? sql`${ownerKey} is null` : sql`${ownerKey} = ${key}`
+				key === null
+					? sql`${ownerKey(db)} is null`
+					: sql`${ownerKey(db)} = ${key}`
 			) as SQL;
 		case "epic":
 			return key === null ? epicMatch(db, ["none"]) : epicMatch(db, [key]);
@@ -1011,12 +1000,12 @@ async function groupCounts(
 			break;
 		case "owner":
 		case "epic": {
-			const key = field === "owner" ? ownerKey : epicKey;
+			const key = (field === "owner" ? ownerKey : epicKey)(db);
 			rows = await db
-				.select({ key, n: count() })
+				.select({ key: key.as("lane_key"), n: count() })
 				.from(tasks)
 				.where(where)
-				.groupBy(key);
+				.groupBy(sql`${sql.identifier("lane_key")}`);
 			break;
 		}
 		case "assignee":
@@ -1057,7 +1046,10 @@ async function groupCounts(
 }
 
 /** The group key of a task for the fields that give it one value; the joins the others need. */
-function keyOf(field: CountTasksInput["groupBy"]): {
+function keyOf(
+	db: DbOrTx,
+	field: CountTasksInput["groupBy"],
+): {
 	expr: SQL | AnyColumn;
 	join?: "assignee" | "label";
 } {
@@ -1075,13 +1067,11 @@ function keyOf(field: CountTasksInput["groupBy"]): {
 		case "milestone":
 			return { expr: tasks.milestoneId };
 		case "owner":
-			return { expr: ownerKey };
+			return { expr: ownerKey(db) };
 		case "epic":
-			return { expr: epicKey };
+			return { expr: epicKey(db) };
 		case "statusCategory":
-			return {
-				expr: sql`(select st.category from statuses as st where st.id = "tasks"."status_id")`,
-			};
+			return { expr: categoryKey(db) };
 		case "assignee":
 			return { expr: taskAssignees.userId, join: "assignee" };
 		case "label":
@@ -1096,7 +1086,7 @@ async function pairCounts(
 	second: CountTasksInput["groupBy"],
 	where: SQL | undefined,
 ): Promise<{ first: string | null; second: string | null; n: number }[]> {
-	const [a, b] = [keyOf(first), keyOf(second)];
+	const [a, b] = [keyOf(db, first), keyOf(db, second)];
 	const joins = new Set([a.join, b.join]);
 	let query = db
 		.select({

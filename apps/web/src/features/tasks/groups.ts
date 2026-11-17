@@ -23,8 +23,10 @@ export interface GroupInfo {
 	color?: ColorName;
 	/** A project group wears the project's icon. */
 	icon?: ProjectIcon;
-	/** Where the group leads to, if anywhere (a project group opens the project). */
+	/** Where the group leads to, if anywhere (a project group opens the project, an epic group the epic). */
 	to?: string;
+	/** What the link announces; absent = "open the project {label}". */
+	linkLabel?: string;
 	/** Done and canceled start folded: nobody scans the long tail. */
 	startsFolded: boolean;
 }
@@ -62,6 +64,7 @@ export function buildGroups(
 		| "workspace"
 		| "cycles"
 		| "milestones"
+		| "epics"
 	>,
 	t: Translate,
 	filtered: boolean,
@@ -72,6 +75,7 @@ export function buildGroups(
 	const projects = new Map(scope.projects.map((p) => [p.id, p]));
 	const cycles = new Map((scope.cycles ?? []).map((c) => [c.id, c]));
 	const milestones = new Map((scope.milestones ?? []).map((m) => [m.id, m]));
+	const epics = new Map((scope.epics ?? []).map((e) => [e.id, e]));
 	const missing = t("filter.missing");
 	const infos = groups
 		.filter((g) => g.count > 0 || !filtered)
@@ -160,6 +164,25 @@ export function buildGroups(
 						startsFolded: milestone?.closedAt != null,
 					};
 				}
+				case "epic": {
+					const epic = g.key === null ? undefined : epics.get(g.key);
+					return {
+						...base,
+						label:
+							g.key === null
+								? t("tasks.group.noEpic")
+								: epic
+									? `${epic.ref} ${epic.title}`
+									: missing,
+						...(epic
+							? {
+									to: `/w/${scope.workspace.slug}/t/${epic.ref}`,
+									linkLabel: t("tasks.group.openEpic", { epic: epic.ref }),
+								}
+							: {}),
+						startsFolded: false,
+					};
+				}
 				default: {
 					// "project": the only field left.
 					const project = g.key === null ? undefined : projects.get(g.key);
@@ -200,6 +223,13 @@ export function buildGroups(
 				(a, b) =>
 					rankIn(TASK_TYPES, a.within.key) - rankIn(TASK_TYPES, b.within.key),
 			);
+		case "epic": {
+			// The project's order of epics (rank), the group without an epic last.
+			const order = (scope.epics ?? []).map((e) => e.id);
+			return infos.sort(
+				(a, b) => rankIn(order, a.within.key) - rankIn(order, b.within.key),
+			);
+		}
 		case "statusCategory":
 			return infos.sort(
 				(a, b) =>

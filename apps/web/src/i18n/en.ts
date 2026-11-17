@@ -1606,6 +1606,8 @@ const en: Record<keyof typeof es, string> = {
 	"task.milestone": "Milestone",
 	"task.milestone.none": "No milestone",
 	"tasks.group.noMilestone": "No milestone",
+	"tasks.group.noEpic": "No epic",
+	"tasks.group.openEpic": "Open the epic {epic}",
 	"activity.milestoneTo": "{actor} put the task in milestone {to}",
 	"activity.milestoneChange":
 		"{actor} moved the task from milestone {from} to milestone {to}",

@@ -104,9 +104,10 @@ export function TaskGroup({
 						<Link
 							to={group.to}
 							className={styles.sectionLink}
-							aria-label={t("tasks.group.openProject", {
-								project: group.label,
-							})}
+							aria-label={
+								group.linkLabel ??
+								t("tasks.group.openProject", { project: group.label })
+							}
 						>
 							{t("tasks.group.open")}
 						</Link>
