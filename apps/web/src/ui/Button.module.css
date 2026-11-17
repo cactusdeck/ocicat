@@ -29,10 +29,14 @@
 	color: var(--accent-contrast);
 	box-shadow: var(--shadow-sm);
 }
-.button[data-variant="primary"]:hover:not(:disabled) {
+.button[data-variant="primary"]:hover:not(:disabled):not(
+	[aria-disabled="true"]
+) {
 	background: var(--accent-hover);
 }
-.button[data-variant="primary"]:active:not(:disabled) {
+.button[data-variant="primary"]:active:not(:disabled):not(
+	[aria-disabled="true"]
+) {
 	background: var(--accent-active);
 }
 
@@ -42,11 +46,15 @@
 	color: var(--text);
 	box-shadow: var(--shadow-sm);
 }
-.button[data-variant="secondary"]:hover:not(:disabled) {
+.button[data-variant="secondary"]:hover:not(:disabled):not(
+	[aria-disabled="true"]
+) {
 	background: var(--surface);
 	border-color: var(--text-2);
 }
-.button[data-variant="secondary"]:active:not(:disabled) {
+.button[data-variant="secondary"]:active:not(:disabled):not(
+	[aria-disabled="true"]
+) {
 	background: var(--surface-2);
 	border-color: var(--text);
 }
@@ -55,11 +63,13 @@
 	background: transparent;
 	color: var(--text-2);
 }
-.button[data-variant="ghost"]:hover:not(:disabled) {
+.button[data-variant="ghost"]:hover:not(:disabled):not([aria-disabled="true"]) {
 	background: var(--surface-2);
 	color: var(--text);
 }
-.button[data-variant="ghost"]:active:not(:disabled) {
+.button[data-variant="ghost"]:active:not(:disabled):not(
+	[aria-disabled="true"]
+) {
 	background: var(--border);
 }
 
@@ -68,14 +78,19 @@
 	color: var(--danger-contrast);
 	box-shadow: var(--shadow-sm);
 }
-.button[data-variant="danger"]:hover:not(:disabled) {
+.button[data-variant="danger"]:hover:not(:disabled):not(
+	[aria-disabled="true"]
+) {
 	background: var(--danger-hover);
 }
-.button[data-variant="danger"]:active:not(:disabled) {
+.button[data-variant="danger"]:active:not(:disabled):not(
+	[aria-disabled="true"]
+) {
 	filter: brightness(0.92);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
 	opacity: 0.5;
 	cursor: not-allowed;
 	box-shadow: none;

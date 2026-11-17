@@ -54,6 +54,31 @@ describe("project settings: board background", () => {
 		);
 	});
 
+	it("keeps the focus on “Usar este color” after saving, and says it was saved", async () => {
+		const { user, db } = await renderApp(URL);
+		const box = await section();
+		await user.click(box.getByRole("radio", { name: "Azul" }));
+		const use = box.getByRole("button", { name: "Usar este color" });
+		await user.click(use);
+		await waitFor(() =>
+			expect(preview()?.style.getPropertyValue("--board-bg")).toBe(
+				"var(--color-blue)",
+			),
+		);
+		await waitFor(() => {
+			const live = screen.getAllByRole("status");
+			expect(live.some((s) => s.textContent?.includes("Fondo guardado"))).toBe(
+				true,
+			);
+		});
+		// The color is already the board's: the button says so, and keeps the focus it had.
+		expect(use).toHaveFocus();
+		expect(use).toHaveAttribute("aria-disabled", "true");
+		const sent = writes(db).length;
+		await user.click(use);
+		expect(writes(db)).toHaveLength(sent);
+	});
+
 	it("uploads an image and shows it", async () => {
 		const { db } = await renderApp(URL);
 		const box = await section();

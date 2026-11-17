@@ -96,9 +96,13 @@ export function BoardBackgroundSection({
 					aria-label={t("boardBackground.color")}
 				/>
 				<div>
+					{/* Not `disabled`: a native disabled button drops the focus to the page once the
+					    color is saved (it is the board's now), and it is used from the keyboard. */}
 					<Button
-						disabled={sameColor || setColor.isPending}
-						onClick={() => void applyColor()}
+						aria-disabled={sameColor || setColor.isPending || undefined}
+						onClick={() => {
+							if (!sameColor && !setColor.isPending) void applyColor();
+						}}
 					>
 						{t("boardBackground.useColor")}
 					</Button>
