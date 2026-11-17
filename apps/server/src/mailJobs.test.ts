@@ -10,7 +10,7 @@ import {
 import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAIL_EVERY_MS, startMailJobs } from "./mailJobs";
+import { MAIL_CONCURRENCY, MAIL_EVERY_MS, startMailJobs } from "./mailJobs";
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -70,6 +70,39 @@ describe("startMailJobs", () => {
 			"List-Unsubscribe": "<https://pulso.test/u>",
 		});
 		expect(await statusOf(ctx)).toEqual(["sent"]);
+		await jobs.stop();
+	});
+
+	it("never has more than 2 sends in flight, and still sends the whole batch", async () => {
+		let inFlight = 0;
+		let most = 0;
+		const sent: MailMessage[] = [];
+		const ctx = await createTestCtx({
+			mailDelayMs: 0,
+			mailer: {
+				send: async (m) => {
+					inFlight++;
+					most = Math.max(most, inFlight);
+					// Slow enough that every send would overlap if they all started at once.
+					await new Promise((r) => setTimeout(r, 15));
+					sent.push(m);
+					inFlight--;
+				},
+				ready: async () => true,
+			},
+		});
+		for (let i = 0; i < 7; i++)
+			await queue(ctx, await person(ctx, `p${i}@x.co`), `n${i}`);
+		const jobs = startMailJobs({
+			ctx,
+			render: async (row) => message(row),
+			...quiet(),
+		});
+		await jobs.runNow();
+		expect(most).toBe(2);
+		expect(MAIL_CONCURRENCY).toBe(2);
+		expect(sent).toHaveLength(7);
+		expect(await statusOf(ctx)).toEqual(Array(7).fill("sent"));
 		await jobs.stop();
 	});
 

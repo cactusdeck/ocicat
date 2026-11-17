@@ -22,6 +22,12 @@ export const MAIL_EVERY_MS = 30_000;
  * holds a pass (the adapter's own timeouts are 10 s per step).
  */
 export const MAIL_SEND_TIMEOUT_MS = 30_000;
+/**
+ * Sends in flight at once. Each send opens its own SMTP connection and many
+ * providers refuse more than a few at a time (Office 365 allows 3), so a
+ * batch goes out two by two instead of all together.
+ */
+export const MAIL_CONCURRENCY = 2;
 
 export type MailJobsOptions = {
 	ctx: Ctx;
@@ -53,7 +59,7 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
 
 /**
  * Mail on a timer: a pass every 30 seconds (and on `kick()`) claims up to 20
- * due rows and sends them side by side. Passes never overlap, the timer never
+ * due rows and sends them, at most `MAIL_CONCURRENCY` at a time. Passes never overlap, the timer never
  * keeps the process alive, and a failure is recorded on its row (retried by
  * core), never thrown.
  */
@@ -86,15 +92,17 @@ export function startMailJobs(opts: MailJobsOptions): MailJobs {
 	async function pass(): Promise<void> {
 		try {
 			const due = await takeDue(ctx);
-			await Promise.all(
-				due.map((row) =>
-					deliver(row).catch((e: unknown) =>
+			// MAIL_CONCURRENCY workers take the claimed rows one after another.
+			let next = 0;
+			const worker = async () => {
+				for (let row = due[next++]; row; row = due[next++])
+					await deliver(row).catch((e: unknown) =>
 						error(
 							`Correo: no se pudo anotar un envío: ${scrubMailError(messageOf(e))}`,
 						),
-					),
-				),
-			);
+					);
+			};
+			await Promise.all(Array.from({ length: MAIL_CONCURRENCY }, worker));
 		} catch (e) {
 			error(
 				`Correo: no se pudo leer la bandeja de salida: ${scrubMailError(messageOf(e))}`,
