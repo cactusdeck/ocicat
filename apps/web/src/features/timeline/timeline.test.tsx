@@ -284,6 +284,50 @@ describe("dragging bars", () => {
 		);
 	});
 
+	it("a short bar at the month or quarter zoom keeps a middle to move it by", async () => {
+		const { user } = await renderApp(URL, {
+			db: seed({
+				tasks: [
+					makeTask({
+						number: 2,
+						title: "Un día",
+						startDate: day(2),
+						dueDate: day(2),
+					}),
+				],
+			}),
+		});
+		await barOf("t2");
+		for (const zoom of ["Mes", "Trimestre"]) {
+			await user.click(screen.getByRole("button", { name: zoom }));
+			const b = await barOf("t2");
+			const width = Number.parseFloat(b.style.width);
+			const ends = [...b.querySelectorAll<HTMLElement>("[data-edge]")].map(
+				(e) => Number.parseFloat(e.style.width),
+			);
+			expect(ends).toHaveLength(2);
+			for (const end of ends) expect(end).toBeGreaterThanOrEqual(4);
+			expect(width - (ends[0] ?? 0) - (ends[1] ?? 0)).toBeGreaterThanOrEqual(
+				12,
+			);
+		}
+	});
+
+	it("the click the browser sends after a drop does not open the task; the next one does, even if the drop ended elsewhere", async () => {
+		const { db, path } = await renderApp(URL, { db: seed() });
+		const b = await barOf("t3");
+		await drag(b, 100, 100 + WEEK_PX);
+		// A drop on the bar itself is followed at once by a click on it.
+		fireEvent.click(b);
+		await waitFor(() => expect(patches(db, "t3")).toHaveLength(1));
+		expect(path()).not.toMatch(/peek=PUL-3/);
+		// This drop ended somewhere else: no click followed it.
+		await drag(await barOf("t3"), 100, 100 + WEEK_PX);
+		await waitFor(() => expect(patches(db, "t3")).toHaveLength(2));
+		fireEvent.click(await barOf("t3"));
+		await waitFor(() => expect(path()).toMatch(/peek=PUL-3/));
+	});
+
 	it("dragging an edge changes that date only, and never past the other end", async () => {
 		const { db } = await renderApp(URL, { db: seed() });
 		const b = await barOf("t3");
@@ -394,6 +438,27 @@ describe("the tray", () => {
 		expect(screen.queryByRole("slider")).toBeNull();
 		expect(item).toHaveFocus();
 		expect(patches(db, "t5")).toHaveLength(0);
+	});
+
+	it("after dragging one task onto the lanes, another one is still picked with a click", async () => {
+		await renderApp(URL, {
+			db: seed({
+				tasks: [
+					...seed().tasks,
+					makeTask({ number: 7, title: "También sin fecha", rank: "r07" }),
+				],
+			}),
+		});
+		await barOf("t2");
+		const tray = screen.getByRole("region", { name: /Sin fechas/ });
+		const first = within(tray).getByRole("button", { name: /PUL-5/ });
+		const lanes = document.querySelector("[data-lanes]") as HTMLElement;
+		await drag(first, 5, 10 * WEEK_PX + 3, lanes);
+		await waitFor(() => expect(bar("t5")).not.toBeNull());
+		fireEvent.click(within(tray).getByRole("button", { name: /PUL-7/ }));
+		expect(
+			await screen.findByRole("slider", { name: /PUL-7/ }),
+		).toBeInTheDocument();
 	});
 
 	it("dragging a task onto the lanes starts it on the day under the pointer", async () => {

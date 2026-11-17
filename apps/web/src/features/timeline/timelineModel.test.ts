@@ -4,7 +4,9 @@ import { windowOf } from "../roadmap/roadmapModel";
 import {
 	barBox,
 	dayAtX,
+	edgePx,
 	isBroken,
+	MOVE_ZONE_PX,
 	newSpan,
 	resizeSpan,
 	shiftSpan,
@@ -102,6 +104,25 @@ describe("bar boxes", () => {
 		const quarter = windowOf("quarter", "2026-06-15", 0);
 		const box = barBox(quarter, { start: "2026-06-15", end: "2026-06-15" }, 2);
 		expect(box.width).toBeGreaterThanOrEqual(12);
+	});
+
+	it("every bar keeps a middle to move it by, between two ends to resize it by", () => {
+		const quarter = windowOf("quarter", "2026-06-15", 0);
+		const month = windowOf("month", "2026-06-15", 0);
+		const boxes = [
+			barBox(quarter, { start: "2026-06-15", end: "2026-06-15" }, 2),
+			barBox(quarter, { start: "2026-06-15", end: "2026-06-20" }, 2),
+			barBox(month, { start: "2026-06-15", end: "2026-06-15" }, 6),
+			barBox(month, { start: "2026-06-15", end: "2026-06-16" }, 6),
+			barBox(win, { start: "2026-06-15", end: "2026-06-15" }, 32),
+		];
+		for (const box of boxes) {
+			const edge = edgePx(box.width);
+			expect(edge).toBeGreaterThanOrEqual(4);
+			expect(box.width - 2 * edge).toBeGreaterThanOrEqual(MOVE_ZONE_PX);
+		}
+		// Wide bars get the full ends.
+		expect(edgePx(96)).toBe(6);
 	});
 
 	it("a point of the lanes is the day under it", () => {

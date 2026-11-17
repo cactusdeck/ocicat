@@ -259,13 +259,13 @@
 .arrowEnd {
 	margin-left: auto;
 }
-/* The ends of a bar: holding one changes that date only. */
+/* The ends of a bar: holding one changes that date only. Their width comes from the bar's
+   (`edgePx`): never so wide that they cover the middle, which moves the bar. */
 .edge {
 	position: absolute;
 	top: 0;
 	bottom: 0;
 	left: 0;
-	width: 6px;
 	cursor: ew-resize;
 }
 .edgeEnd {

@@ -33,8 +33,21 @@ export const ROW_PX: Record<Density, number> = {
 	comfortable: 36,
 	compact: DENSITY_METRICS.compact.rowH,
 };
-/** A bar is never narrower than this (px), or a one-day bar at the quarter zoom could not be held. */
-export const MIN_BAR_PX = 12;
+/** The middle of every bar (px) that moves it: the ends never cover it. */
+export const MOVE_ZONE_PX = 12;
+/** The widest an end of a bar gets (px); holding an end changes that date only. */
+const EDGE_PX = 6;
+/** The narrowest an end gets (px), so it can still be held. */
+const MIN_EDGE_PX = 4;
+/**
+ * A bar is never narrower than this (px): a one-day bar at the quarter zoom must still have a
+ * middle to move it by and two ends to resize it by.
+ */
+export const MIN_BAR_PX = MOVE_ZONE_PX + 2 * MIN_EDGE_PX;
+
+/** How wide each end of a bar `width` px wide is: as wide as it can be without covering the middle. */
+export const edgePx = (width: number) =>
+	Math.max(0, Math.min(EDGE_PX, Math.floor((width - MOVE_ZONE_PX) / 2)));
 /** A task scheduled from the tray ends this many days after the day it starts. */
 export const NEW_SPAN_DAYS = 2;
 /** Rows drawn beyond each edge of the box. */

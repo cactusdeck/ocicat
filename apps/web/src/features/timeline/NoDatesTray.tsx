@@ -2,6 +2,7 @@ import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import { memo, type PointerEvent, useEffect, useRef } from "react";
 import { useT } from "../../i18n";
 import styles from "./Timeline.module.css";
+import { useDropClick } from "./useDropClick";
 
 /** A pointer must travel this far (px) before a press becomes a drag. */
 const DRAG_FROM_PX = 3;
@@ -28,7 +29,7 @@ export const NoDatesTray = memo(function NoDatesTray({
 	onOpen(ref: string, from: HTMLElement): void;
 }) {
 	const t = useT();
-	const dragged = useRef(false);
+	const drops = useDropClick();
 	const stop = useRef<(() => void) | null>(null);
 	useEffect(() => () => stop.current?.(), []);
 
@@ -50,7 +51,7 @@ export const NoDatesTray = memo(function NoDatesTray({
 		const up = (e: globalThis.PointerEvent) => {
 			end();
 			if (!active) return;
-			dragged.current = true;
+			drops.dropped(task.id);
 			onDrop(task, e.clientX, e.clientY);
 		};
 		function end() {
@@ -87,10 +88,7 @@ export const NoDatesTray = memo(function NoDatesTray({
 							aria-pressed={canEdit ? placingId === task.id : undefined}
 							onPointerDown={(event) => onPointerDown(event, task)}
 							onClick={(event) => {
-								if (dragged.current) {
-									dragged.current = false;
-									return;
-								}
+								if (drops.swallow(task.id)) return;
 								if (canEdit) onPick(task);
 								else onOpen(task.ref, event.currentTarget);
 							}}

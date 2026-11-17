@@ -13,12 +13,14 @@ import type { RoadmapWindow } from "../roadmap/roadmapModel";
 import styles from "./Timeline.module.css";
 import {
 	barBox,
+	edgePx,
 	MIN_BAR_PX,
 	resizeSpan,
 	type Span,
 	sameSpan,
 	shiftSpan,
 } from "./timelineModel";
+import { useDropClick } from "./useDropClick";
 
 /** A pointer must travel this far (px) before a press becomes a drag. */
 const DRAG_FROM_PX = 3;
@@ -98,7 +100,7 @@ export const TimelineBar = memo(function TimelineBar({
 	const draftRef = useRef<Span | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const stopDrag = useRef<(() => void) | null>(null);
-	const dragged = useRef(false);
+	const drops = useDropClick();
 
 	const commit = () => {
 		if (timer.current) clearTimeout(timer.current);
@@ -157,7 +159,7 @@ export const TimelineBar = memo(function TimelineBar({
 			(up) => {
 				stopDrag.current = null;
 				if (!active) return;
-				dragged.current = true;
+				drops.dropped(latest.current.task.id);
 				if (up && !sameSpan(current, latest.current.span))
 					latest.current.onSave(latest.current.task, current);
 				setDrag(null);
@@ -227,10 +229,7 @@ export const TimelineBar = memo(function TimelineBar({
 					if (draftRef.current) commit();
 				}}
 				onClick={(event) => {
-					if (dragged.current) {
-						dragged.current = false;
-						return;
-					}
+					if (drops.swallow(task.id)) return;
 					onOpen(task.ref, event.currentTarget);
 				}}
 			>
@@ -256,11 +255,13 @@ export const TimelineBar = memo(function TimelineBar({
 						<span
 							className={styles.edge}
 							data-edge="start"
+							style={{ width: `${edgePx(width)}px` }}
 							aria-hidden="true"
 						/>
 						<span
 							className={`${styles.edge} ${styles.edgeEnd}`}
 							data-edge="end"
+							style={{ width: `${edgePx(width)}px` }}
 							aria-hidden="true"
 						/>
 					</>
