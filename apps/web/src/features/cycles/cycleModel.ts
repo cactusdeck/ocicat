@@ -1,4 +1,10 @@
-import { addDays, type CycleDTO, daysBetween } from "@cactusdeck/pulso-shared";
+import {
+	addDays,
+	type CycleDTO,
+	closedEndDate,
+	daysBetween,
+	nextCycleStart,
+} from "@cactusdeck/pulso-shared";
 import type { Locale, t as translate } from "../../i18n";
 import { formatCalendarDate } from "../tasks/taskDates";
 
@@ -24,16 +30,34 @@ export const openCycles = (cycles: readonly CycleDTO[]) =>
 	cycles.filter((c) => c.state !== "closed");
 
 /**
- * Where the open tasks of `cycle` go when it closes: the next open cycle that starts after it ends
- * (the server's rule), or nothing yet.
+ * What closing `cycle` on `today` does, by the server's rule (`closeAndCarry`): the last day it keeps
+ * (the day before today when it closes early, its first day at the earliest), the next open cycle that
+ * starts after that, which gets its open tasks, and, when there is none, the day a new one would start.
  */
-export function nextCycle(
+export function closeOutcome(
 	cycles: readonly CycleDTO[],
-	cycle: Pick<CycleDTO, "endDate" | "id">,
-): CycleDTO | undefined {
-	return openCycles(cycles)
-		.filter((c) => c.id !== cycle.id && c.startDate > cycle.endDate)
+	cycle: Pick<CycleDTO, "startDate" | "endDate" | "id">,
+	today: string,
+): {
+	endDate: string;
+	early: boolean;
+	next: CycleDTO | undefined;
+	newStart: string;
+} {
+	const endDate = closedEndDate(cycle, today);
+	const next = openCycles(cycles)
+		.filter((c) => c.id !== cycle.id && c.startDate > endDate)
 		.sort((a, b) => (a.startDate < b.startDate ? -1 : 1))[0];
+	const lastEnd = cycles.reduce(
+		(max, c) => (c.id !== cycle.id && c.endDate > max ? c.endDate : max),
+		endDate,
+	);
+	return {
+		endDate,
+		early: endDate !== cycle.endDate,
+		next,
+		newStart: nextCycleStart(lastEnd, today),
+	};
 }
 
 /** The dates a new cycle starts with: the day after the last one (today at the earliest) and the project's length. */
@@ -46,8 +70,7 @@ export function proposeDates(
 		(max, c) => (max === null || c.endDate > max ? c.endDate : max),
 		null,
 	);
-	let startDate = last === null ? today : addDays(last, 1);
-	if (startDate < today) startDate = today;
+	const startDate = last === null ? today : nextCycleStart(last, today);
 	return { startDate, endDate: addDays(startDate, weeks * 7 - 1) };
 }
 

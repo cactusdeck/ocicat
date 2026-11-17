@@ -377,7 +377,7 @@ describe("rollOverCycles", () => {
 });
 
 describe("closeCycle (by hand)", () => {
-	it("closes an active cycle before its end date and carries the open tasks", async () => {
+	it("closes an active cycle on its first day: it keeps that day and the next one starts tomorrow", async () => {
 		const s = await setup();
 		const current = await seedCycle(s.ctx, {
 			projectId: s.project.id,
@@ -391,12 +391,14 @@ describe("closeCycle (by hand)", () => {
 		expect(dto).toMatchObject({
 			id: current.id,
 			state: "closed",
+			startDate: "2026-11-16",
+			endDate: "2026-11-16",
 			summary: { done: 1, canceled: 1, carried: 3 },
 		});
 		const rows = await allCycles(s);
 		expect(rows.map((r) => [r.number, r.startDate, r.endDate])).toEqual([
-			[1, "2026-11-16", "2026-11-29"],
-			[2, "2026-11-30", "2026-12-13"],
+			[1, "2026-11-16", "2026-11-16"],
+			[2, "2026-11-17", "2026-11-30"],
 		]);
 		for (const t of open) {
 			expect(await cycleOf(s, t.id)).toBe(rows[1]?.id);
@@ -406,6 +408,107 @@ describe("closeCycle (by hand)", () => {
 		}
 		expect(await cycleOf(s, done.id)).toBe(current.id);
 		expect(cycleOps(s)).toBe(1);
+	});
+
+	it("closes an active cycle early: it ends yesterday and the next one starts today", async () => {
+		const s = await setup();
+		const current = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-11-09",
+			endDate: "2026-11-22",
+		});
+		const { open } = await fillCycle(s, current.id);
+		const dto = await closeCycle(s.ctx, as(s.ana.id), current.id, {
+			today: TODAY,
+		});
+		// The real dates are kept, not the planned ones.
+		expect(dto).toMatchObject({
+			state: "closed",
+			startDate: "2026-11-09",
+			endDate: "2026-11-15",
+			summary: { done: 1, canceled: 1, carried: 3 },
+		});
+		const rows = await allCycles(s);
+		expect(rows.map((r) => [r.number, r.startDate, r.endDate])).toEqual([
+			[1, "2026-11-09", "2026-11-15"],
+			[2, "2026-11-16", "2026-11-29"],
+		]);
+		// The carried tasks are in a cycle that is running today.
+		for (const t of open) expect(await cycleOf(s, t.id)).toBe(rows[1]?.id);
+		// Nothing blocks a cycle from today anymore: the closed one no longer holds those days.
+		await s.ctx.db.delete(cycles).where(eq(cycles.id, rows[1]?.id ?? ""));
+		const fresh = await createCycle(
+			s.ctx,
+			as(s.ana.id),
+			s.project.id,
+			{ startDate: TODAY, endDate: "2026-11-22" },
+			{ today: TODAY },
+		);
+		expect(fresh.state).toBe("active");
+	});
+
+	it("closes an upcoming cycle: it keeps only its first day and the next one follows", async () => {
+		const s = await setup();
+		const upcoming = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-11-23",
+			endDate: "2026-12-06",
+		});
+		const { open } = await fillCycle(s, upcoming.id);
+		const dto = await closeCycle(s.ctx, as(s.ana.id), upcoming.id, {
+			today: TODAY,
+		});
+		expect(dto).toMatchObject({
+			state: "closed",
+			startDate: "2026-11-23",
+			endDate: "2026-11-23",
+		});
+		const rows = await allCycles(s);
+		expect(rows.map((r) => [r.number, r.startDate, r.endDate])).toEqual([
+			[1, "2026-11-23", "2026-11-23"],
+			[2, "2026-11-24", "2026-12-07"],
+		]);
+		for (const t of open) expect(await cycleOf(s, t.id)).toBe(rows[1]?.id);
+	});
+
+	it("closing early hands the tasks to a later cycle that already exists", async () => {
+		const s = await setup();
+		const current = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-11-09",
+			endDate: "2026-11-22",
+		});
+		const later = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-11-23",
+			endDate: "2026-12-06",
+		});
+		const { open } = await fillCycle(s, current.id);
+		await closeCycle(s.ctx, as(s.ana.id), current.id, { today: TODAY });
+		const rows = await allCycles(s);
+		expect(rows.map((r) => [r.startDate, r.endDate])).toEqual([
+			["2026-11-09", "2026-11-15"],
+			["2026-11-23", "2026-12-06"],
+		]);
+		for (const t of open) expect(await cycleOf(s, t.id)).toBe(later.id);
+	});
+
+	it("closing an ended cycle by hand keeps its dates", async () => {
+		const s = await setup();
+		const old = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-11-02",
+			endDate: "2026-11-15",
+		});
+		const dto = await closeCycle(s.ctx, as(s.ana.id), old.id, {
+			today: TODAY,
+		});
+		expect([dto.startDate, dto.endDate]).toEqual(["2026-11-02", "2026-11-15"]);
+		const rows = await allCycles(s);
+		expect(rows.map((r) => [r.startDate, r.endDate])).toEqual([
+			["2026-11-02", "2026-11-15"],
+			["2026-11-16", "2026-11-29"],
+		]);
 	});
 
 	it("rejects a cycle that is already closed and people who cannot see it", async () => {

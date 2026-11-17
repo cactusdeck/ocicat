@@ -2,6 +2,8 @@ import {
 	addDays,
 	CalendarDate,
 	type CycleSummary,
+	closedEndDate,
+	nextCycleStart,
 } from "@cactusdeck/pulso-shared";
 import { and, asc, eq, inArray, isNull, lt, max } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
@@ -36,6 +38,10 @@ export type RollOverResult = {
  * the project's last cycle ends but never before `today`, `cycleWeeks` long) when cycles are on. Done and canceled tasks
  * stay. Each moved task gets a `cycle` event with `carried: true`. The caller
  * has checked the permission and that the cycle is not closed yet.
+ *
+ * A cycle closed before its planned end keeps its real dates: it ends the day
+ * before `today` (or on its first day; see `closedEndDate`), so the next cycle
+ * can start today instead of waiting for the planned end.
  */
 export async function closeAndCarry(
 	ctx: Ctx,
@@ -67,8 +73,14 @@ export async function closeAndCarry(
 			? []
 			: await tx.select({ id: tasks.id }).from(tasks).where(movable);
 
+	// Closed early: the days it did not use are given back first, so the
+	// project's last end below already counts the real one.
+	const endDate = closedEndDate(cycle, today);
+	if (endDate !== cycle.endDate)
+		await tx.update(cycles).set({ endDate }).where(eq(cycles.id, cycle.id));
+
 	// The next cycle starts after this one ends, so two never overlap.
-	let next = await findNext(tx, project.id, cycle.endDate);
+	let next = await findNext(tx, project.id, endDate);
 	let created = false;
 	if (!next && project.cyclesEnabled) {
 		const [{ latest, lastEnd } = { latest: null, lastEnd: null }] = await tx
@@ -77,8 +89,7 @@ export async function closeAndCarry(
 			.where(eq(cycles.projectId, project.id));
 		// After every cycle of the project (a later closed one included), never in
 		// the past: a gap left by a long outage stays a gap, no empty cycles.
-		let startDate = addDays(lastEnd ?? cycle.endDate, 1);
-		if (startDate < today) startDate = today;
+		const startDate = nextCycleStart(lastEnd ?? endDate, today);
 		const row = {
 			id: ctx.newId(),
 			projectId: project.id,
@@ -131,6 +142,7 @@ export async function closeAndCarry(
 	};
 	const closedRow = {
 		...cycle,
+		endDate,
 		closedAt: now,
 		summary: JSON.stringify(summary),
 	};

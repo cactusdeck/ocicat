@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addDays } from "../dates";
 import { CalendarDate } from "./task";
 
 /** A cycle lasts at most this many weeks (84 days, both ends included). */
@@ -17,6 +18,27 @@ export const CYCLE_WEEKS_MAX = 8;
 export const CYCLE_STATES = ["upcoming", "active", "ended", "closed"] as const;
 export const CycleState = z.enum(CYCLE_STATES);
 export type CycleState = z.infer<typeof CycleState>;
+
+/**
+ * The last day a cycle keeps when it is closed on `today`: its planned end once that is over, or
+ * the day before `today` when it closes early (never before its first day, so an upcoming cycle
+ * keeps only that day). The days it gives back are free for the next cycle.
+ */
+export function closedEndDate(
+	cycle: { startDate: string; endDate: string },
+	today: string,
+): string {
+	let end = addDays(today, -1);
+	if (end < cycle.startDate) end = cycle.startDate;
+	if (end > cycle.endDate) end = cycle.endDate;
+	return end;
+}
+
+/** A cycle created after `lastEnd` (the last day any cycle of the project holds) starts the day after, never before `today`. */
+export function nextCycleStart(lastEnd: string, today: string): string {
+	const start = addDays(lastEnd, 1);
+	return start < today ? today : start;
+}
 
 export const CYCLE_NAME_MAX = 60;
 /** A blank name means "no name" (the interface shows "Ciclo N"). */

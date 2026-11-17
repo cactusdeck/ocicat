@@ -160,7 +160,14 @@ test("a. Ada turns cycles on and makes Cycle 1", async ({
 		});
 		await expect(cycle).toBeVisible();
 		await expect(
-			page.getByRole("heading", { name: t("cycles.section.active") }),
+			page
+				.locator("section")
+				.filter({
+					has: page.getByRole("heading", {
+						name: t("cycles.section.active"),
+					}),
+				})
+				.getByRole("listitem", { name: two }),
 		).toBeVisible();
 		await expectNoSeriousViolations(page);
 	} finally {
@@ -300,8 +307,10 @@ test("d. Ada closes Cycle 1 by hand: the open tasks go to Cycle 2 and the histor
 		const dialog = page.getByRole("dialog", {
 			name: t("cycles.close.title", { name: one }),
 		});
+		// Cycle 1 started two days ago and was planned for two weeks: it closes early, so the new
+		// cycle starts today instead of when Cycle 1 would have ended.
 		await expect(dialog).toContainText(
-			t("cycles.close.toNew", {
+			t("cycles.close.toNewToday", {
 				what: t("cycles.close.openTasks", { count: 3 }),
 			}),
 		);
@@ -309,8 +318,11 @@ test("d. Ada closes Cycle 1 by hand: the open tasks go to Cycle 2 and the histor
 			.getByRole("button", { name: t("cycles.close.confirm") })
 			.click();
 
-		// Cycle 2 was made by the close; Cycle 1 is closed with its summary line.
+		// Cycle 2 was made by the close and is running now; Cycle 1 is closed with its summary line.
 		await expect(page.getByRole("listitem", { name: two })).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: t("cycles.section.active") }),
+		).toBeVisible();
 		const closed = page.getByRole("listitem", { name: one });
 		await expect(closed).toContainText(
 			t("cycles.summary", {

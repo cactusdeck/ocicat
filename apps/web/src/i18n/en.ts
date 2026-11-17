@@ -1464,8 +1464,15 @@ const en: Record<keyof typeof es, string> = {
 	"cycles.close.openTasksOne": "1 unfinished task",
 	"cycles.close.toCycle": "{what} will move to {cycle}.",
 	"cycles.close.toCycleOne": "{what} will move to {cycle}.",
-	"cycles.close.toNew": "{what} will move to a new cycle.",
-	"cycles.close.toNewOne": "{what} will move to a new cycle.",
+	"cycles.close.toNew":
+		"{what} will move to a new cycle that starts on {date}.",
+	"cycles.close.toNewOne":
+		"{what} will move to a new cycle that starts on {date}.",
+	"cycles.close.toNewToday":
+		"{what} will move to a new cycle that starts today.",
+	"cycles.close.toNewTodayOne":
+		"{what} will move to a new cycle that starts today.",
+	"cycles.close.early": "It closes early: it will cover {from} to {to}.",
 	"cycles.close.toNone": "{what} will be left without a cycle.",
 	"cycles.close.toNoneOne": "{what} will be left without a cycle.",
 	"cycles.close.kept": "What is done or canceled stays in the cycle.",

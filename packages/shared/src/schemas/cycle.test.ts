@@ -7,6 +7,8 @@ import {
 	CYCLE_STATES,
 	CYCLE_WEEKS_DEFAULT,
 	CycleDTO,
+	closedEndDate,
+	nextCycleStart,
 	ProgressDTO,
 	UpdateCycleInput,
 } from "./cycle";
@@ -102,5 +104,26 @@ describe("cycle schemas", () => {
 				within: { field: "status", key: null },
 			}).success,
 		).toBe(false);
+	});
+});
+
+describe("closing a cycle on a given day", () => {
+	const cycle = { startDate: "2026-11-09", endDate: "2026-11-22" };
+	it("ends the day before when it closes early, never before its first day", () => {
+		expect(closedEndDate(cycle, "2026-11-16")).toBe("2026-11-15");
+		expect(closedEndDate(cycle, "2026-11-09")).toBe("2026-11-09");
+		// Upcoming: only its first day stays.
+		expect(closedEndDate(cycle, "2026-11-01")).toBe("2026-11-09");
+		// On its last day it ends the day before, so the next one can start today.
+		expect(closedEndDate(cycle, "2026-11-22")).toBe("2026-11-21");
+	});
+	it("keeps the planned end once it is over", () => {
+		expect(closedEndDate(cycle, "2026-11-23")).toBe("2026-11-22");
+		expect(closedEndDate(cycle, "2027-03-01")).toBe("2026-11-22");
+	});
+	it("starts the next cycle the day after the last end, never in the past", () => {
+		expect(nextCycleStart("2026-11-15", "2026-11-16")).toBe("2026-11-16");
+		expect(nextCycleStart("2026-11-16", "2026-11-16")).toBe("2026-11-17");
+		expect(nextCycleStart("2026-10-01", "2026-11-16")).toBe("2026-11-16");
 	});
 });

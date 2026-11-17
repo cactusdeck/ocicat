@@ -2,7 +2,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeCycle } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { formatCalendarDate } from "../tasks/taskDates";
 import { asGuest, calls, cycleDb, day } from "./cycleTestKit";
+
+const dateText = (d: string) => formatCalendarDate(d, "es");
 
 const URL = "/w/acme/p/PUL/cycles";
 const item = async (name: string) => screen.findByRole("listitem", { name });
@@ -235,12 +238,21 @@ describe("the Ciclos tab", () => {
 				/2 tareas sin terminar pasarán al Ciclo 3\./,
 			),
 		).toBeInTheDocument();
+		// It closes before its planned end: it gives back the days it did not use.
+		expect(
+			within(dialog).getByText(
+				new RegExp(
+					`Se cierra antes de tiempo: quedará del ${dateText(day(-3))} al ${dateText(day(-1))}\\.`,
+				),
+			),
+		).toBeInTheDocument();
 		await user.click(
 			within(dialog).getByRole("button", { name: "Cerrar ciclo" }),
 		);
 		await waitFor(() =>
 			expect(calls(db, "POST", "/cycles/cy2/close")).toHaveLength(1),
 		);
+		expect(db.cycles.find((c) => c.id === "cy2")?.endDate).toBe(day(-1));
 		expect(db.tasks.find((t) => t.id === "t5")?.cycleId).toBe("cy3");
 		expect(db.tasks.find((t) => t.id === "t1")?.cycleId).toBe("cy2");
 		// Ciclo 2 is closed now: it lists under Cerrados with its summary.
@@ -271,9 +283,64 @@ describe("the Ciclos tab", () => {
 		});
 		expect(
 			await within(dialog).findByText(
-				/2 tareas sin terminar pasarán a un ciclo nuevo\./,
+				/2 tareas sin terminar pasarán a un ciclo nuevo que empieza hoy\./,
 			),
 		).toBeInTheDocument();
+	});
+
+	it("says when the new cycle starts if the closed one began today", async () => {
+		const { user, db } = await renderApp(URL, {
+			db: cycleDb({
+				cycles: [makeCycle({ number: 2, startDate: day(0), endDate: day(13) })],
+			}),
+		});
+		const row = await item("Ciclo 2");
+		await user.click(
+			within(row).getByRole("button", { name: "Cerrar Ciclo 2" }),
+		);
+		const dialog = await screen.findByRole("dialog", {
+			name: "¿Cerrar Ciclo 2?",
+		});
+		expect(
+			await within(dialog).findByText(
+				new RegExp(
+					`2 tareas sin terminar pasarán a un ciclo nuevo que empieza el ${dateText(day(1))}\\.`,
+				),
+			),
+		).toBeInTheDocument();
+		await user.click(
+			within(dialog).getByRole("button", { name: "Cerrar ciclo" }),
+		);
+		// The fake server follows the same rule: Ciclo 2 keeps today, the new one starts tomorrow.
+		await waitFor(() =>
+			expect(db.cycles.map((c) => [c.number, c.startDate, c.endDate])).toEqual([
+				[2, day(0), day(0)],
+				[3, day(1), day(14)],
+			]),
+		);
+	});
+
+	it("says nothing about closing early once the cycle has ended", async () => {
+		const { user } = await renderApp(URL, {
+			db: cycleDb({
+				cycles: [
+					makeCycle({ number: 2, startDate: day(-14), endDate: day(-1) }),
+				],
+			}),
+		});
+		const row = await item("Ciclo 2");
+		await user.click(
+			within(row).getByRole("button", { name: "Cerrar Ciclo 2" }),
+		);
+		const dialog = await screen.findByRole("dialog", {
+			name: "¿Cerrar Ciclo 2?",
+		});
+		expect(
+			await within(dialog).findByText(
+				/2 tareas sin terminar pasarán a un ciclo nuevo que empieza hoy\./,
+			),
+		).toBeInTheDocument();
+		expect(within(dialog).queryByText(/antes de tiempo/)).toBeNull();
 	});
 
 	it("says the tasks go back to no cycle when cycles are off", async () => {

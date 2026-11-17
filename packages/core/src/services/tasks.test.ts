@@ -774,6 +774,46 @@ describe("moveTask and ordering", () => {
 			).rejects.toMatchObject({ code: "validation" });
 		});
 
+		it("refuses a real task of another project like one that does not exist", async () => {
+			const w = await mixed();
+			// A live task in another project of the same workspace, which ana can read and write.
+			const other = await seedProject(w.ctx, {
+				workspaceId: w.ws.id,
+				key: "OTR",
+			});
+			const foreign = await createTask(w.ctx, as(w.ana.id), {
+				projectId: other.project.id,
+				title: "Foreign",
+			});
+			for (const field of ["afterTaskId", "beforeTaskId"] as const) {
+				const real = await rejection(
+					moveTask(w.ctx, as(w.ana.id), w.a.id, {
+						keepStatus: true,
+						[field]: foreign.id,
+					}),
+				);
+				const made = await rejection(
+					moveTask(w.ctx, as(w.ana.id), w.a.id, {
+						keepStatus: true,
+						[field]: "nope",
+					}),
+				);
+				const shape = (e: typeof real) => ({
+					code: e?.code,
+					message: e?.message,
+					details: e?.details,
+				});
+				expect(shape(real)).toMatchObject({
+					code: "validation",
+					details: { field },
+				});
+				// Same answer as an id that does not exist: nothing tells the two apart.
+				expect(shape(real)).toEqual(shape(made));
+			}
+			expect(await w.order()).toEqual(["A", "B", "C", "D"]);
+			expect((await eventsOf(w.ctx, w.a.id)).map((e) => e.kind)).toEqual([]);
+		});
+
 		it("needs the right to write", async () => {
 			const w = await mixed();
 			const stranger = await seedUser(w.ctx, { name: "Zed" });

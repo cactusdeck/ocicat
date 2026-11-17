@@ -7,7 +7,9 @@ import {
 	type CycleDTO,
 	type CycleState,
 	type CycleSummary,
+	closedEndDate,
 	daysBetween,
+	nextCycleStart,
 	type ProgressDTO,
 	type ProjectDTO,
 	type TaskSummaryDTO,
@@ -254,8 +256,7 @@ export function cycleHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			const last = [...mine].sort((a, b) =>
 				a.endDate < b.endDate ? 1 : a.endDate > b.endDate ? -1 : 0,
 			)[0];
-			let fallback = last ? addDays(last.endDate, 1) : today;
-			if (fallback < today) fallback = today;
+			const fallback = last ? nextCycleStart(last.endDate, today) : today;
 			const startDate = data.startDate ?? fallback;
 			const endDate =
 				data.endDate ??
@@ -363,7 +364,9 @@ export function cycleHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				db,
 				db.tasks.filter((t) => t.cycleId === cycle.id),
 			);
-			// `closeAndCarry`: the next open cycle that starts after this one, a new one, or none.
+			// `closeAndCarry`: closed early it gives back the days it did not use; then the next open
+			// cycle that starts after it, a new one, or none.
+			cycle.endDate = closedEndDate(cycle, today);
 			let next = cyclesOfProject(db, cycle.projectId).find(
 				(c) => c.closedAt === null && c.startDate > cycle.endDate,
 			);
@@ -372,8 +375,7 @@ export function cycleHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				const lastEnd = [cycle.endDate, ...mine.map((c) => c.endDate)]
 					.sort()
 					.reverse()[0] as string;
-				let startDate = addDays(lastEnd, 1);
-				if (startDate < today) startDate = today;
+				const startDate = nextCycleStart(lastEnd, today);
 				next = {
 					id: h.id("cy"),
 					projectId: cycle.projectId,

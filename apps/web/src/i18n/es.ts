@@ -1470,8 +1470,15 @@ const es = {
 	"cycles.close.openTasksOne": "1 tarea sin terminar",
 	"cycles.close.toCycle": "{what} pasarán al {cycle}.",
 	"cycles.close.toCycleOne": "{what} pasará al {cycle}.",
-	"cycles.close.toNew": "{what} pasarán a un ciclo nuevo.",
-	"cycles.close.toNewOne": "{what} pasará a un ciclo nuevo.",
+	"cycles.close.toNew":
+		"{what} pasarán a un ciclo nuevo que empieza el {date}.",
+	"cycles.close.toNewOne":
+		"{what} pasará a un ciclo nuevo que empieza el {date}.",
+	"cycles.close.toNewToday": "{what} pasarán a un ciclo nuevo que empieza hoy.",
+	"cycles.close.toNewTodayOne":
+		"{what} pasará a un ciclo nuevo que empieza hoy.",
+	"cycles.close.early":
+		"Se cierra antes de tiempo: quedará del {from} al {to}.",
 	"cycles.close.toNone": "{what} quedarán sin ciclo.",
 	"cycles.close.toNoneOne": "{what} quedará sin ciclo.",
 	"cycles.close.kept": "Lo hecho y lo cancelado se queda en el ciclo.",
