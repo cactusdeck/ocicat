@@ -160,14 +160,7 @@ test("a. Ada turns cycles on and makes Cycle 1", async ({
 		});
 		await expect(cycle).toBeVisible();
 		await expect(
-			page
-				.locator("section")
-				.filter({
-					has: page.getByRole("heading", {
-						name: t("cycles.section.active"),
-					}),
-				})
-				.getByRole("listitem", { name: two }),
+			page.getByRole("heading", { name: t("cycles.section.active") }),
 		).toBeVisible();
 		await expectNoSeriousViolations(page);
 	} finally {
@@ -321,7 +314,14 @@ test("d. Ada closes Cycle 1 by hand: the open tasks go to Cycle 2 and the histor
 		// Cycle 2 was made by the close and is running now; Cycle 1 is closed with its summary line.
 		await expect(page.getByRole("listitem", { name: two })).toBeVisible();
 		await expect(
-			page.getByRole("heading", { name: t("cycles.section.active") }),
+			page
+				.locator("section")
+				.filter({
+					has: page.getByRole("heading", {
+						name: t("cycles.section.active"),
+					}),
+				})
+				.getByRole("listitem", { name: two }),
 		).toBeVisible();
 		const closed = page.getByRole("listitem", { name: one });
 		await expect(closed).toContainText(
