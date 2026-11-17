@@ -18,6 +18,10 @@ import {
 //   - no long task over 200 ms while 5 pages of a column load, and nothing jumps while scrolling
 //   - with swimlanes by person (plan 03 of E2, task 6) the board is visible in under 1 s too, and a
 //     card moved to another lane shows there in under 100 ms
+//   - the timeline (plan 03 of E2, task 10) of the same thousand tasks, every one with dates, and 500
+//     dependencies between them: visible with its arrows in under 1 s (median of 5), only the rows
+//     near the view are in the page, no long task over 200 ms and nothing jumps while scrolling,
+//     and a day moved with the keyboard shows in under 100 ms
 const BOARD_VISIBLE_MS = 1000;
 const MOVE_VISIBLE_MS = 100;
 const MAX_PAGE = 50;
@@ -30,6 +34,9 @@ const RUNS = 5;
 const SPREAD = [300, 250, 200, 150, 100];
 const EPICS = 5;
 const TYPES = ["task", "story", "bug"] as const;
+const DEPENDENCIES = 500;
+/** Rows a timeline may hold in the page while it shows a thousand (the ones near the view). */
+const MAX_TIMELINE_ROWS = 120;
 // Six people share the tasks (one in seven has nobody): seven lanes by person. They sort after
 // the admin ("Ada Admin"), so the lanes read Ada, Perf A, Perf B, … and "Sin asignar" last.
 const PEOPLE = ["A", "B", "C", "D", "E"].map((letter) => ({
@@ -96,10 +103,15 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 				title: `Épica ${e + 1}`,
 				statusId: statusIds[0],
 				type: "epic",
+				startDate: day(-7),
+				dueDate: day(70),
 			});
 			epicIds.push(epic.id);
 		}
+		// Every task has dates: a start in the twelve weeks the timeline opens on, one to four days long.
 		const extra = (n: number) => ({
+			startDate: day(-7 + (n % 63)),
+			dueDate: day(-7 + (n % 63) + 1 + (n % 4)),
 			type: TYPES[n % TYPES.length],
 			epicId: epicIds[n % EPICS],
 			assigneeIds: n % 7 === 6 ? [] : [people[n % 7]],
@@ -112,24 +124,51 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			},
 		});
 		const started = Date.now();
+		const taskIds: string[] = [];
 		for (const [index, statusId] of project.statuses
 			.map((s) => s.id)
 			.entries()) {
-			await seedMany(
-				api,
-				project.id,
-				statusId,
-				(SPREAD[index] ?? 0) - (index === 0 ? EPICS : 0),
-				`Tarea ${index + 1}.`,
-				20,
-				extra,
+			taskIds.push(
+				...(await seedMany(
+					api,
+					project.id,
+					statusId,
+					(SPREAD[index] ?? 0) - (index === 0 ? EPICS : 0),
+					`Tarea ${index + 1}.`,
+					20,
+					extra,
+				)),
 			);
 		}
 		console.log(`seeded 1000 tasks in ${Date.now() - started} ms`);
+		// 500 dependencies: task i blocks task i + 5 (mostly of the same epic, so many arrows sit
+		// between rows that are drawn together). Every one points forward: no cycle.
+		const linked = Date.now();
+		for (let from = 0; from < DEPENDENCIES; from += 20) {
+			await Promise.all(
+				Array.from({ length: Math.min(20, DEPENDENCIES - from) }, (_, i) =>
+					api.post(`/tasks/${taskIds[from + i]}/relations`, {
+						type: "blocks",
+						taskId: taskIds[from + i + 5],
+					}),
+				),
+			);
+		}
+		console.log(
+			`added ${DEPENDENCIES} dependencies in ${Date.now() - linked} ms`,
+		);
 	} finally {
 		await api.dispose();
 	}
 });
+
+/** A calendar day `offset` days from today, in this machine's time zone (the browser's too). */
+function day(offset: number): string {
+	const d = new Date();
+	d.setDate(d.getDate() + offset);
+	const pad = (n: number) => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 function median(values: number[]) {
 	const sorted = [...values].sort((a, b) => a - b);
@@ -516,6 +555,206 @@ test("a thousand tasks in lanes by person: board in under a second, a move to an
 			BOARD_VISIBLE_MS,
 		);
 		expect(moveMs, "move to another lane visible (median)").toBeLessThan(
+			MOVE_VISIBLE_MS,
+		);
+	} finally {
+		await context.close();
+	}
+});
+
+test("a thousand dated tasks and 500 dependencies on the timeline: visible in under a second, only the rows in view, no long tasks, a day moved under 100 ms", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { context, page } = await openSession(
+		browser,
+		testInfo,
+		playwright,
+		ADMIN.email,
+	);
+	const results: Record<string, number | string> = {};
+	try {
+		// 1. From the click on the "Cronograma" tab to a bar on screen and an arrow drawn. Each run
+		//    starts from a fresh page (the list): nothing of the timeline is cached.
+		const times: number[] = [];
+		for (let run = 0; run < RUNS; run++) {
+			await page.goto(`/w/${slug}/p/${PROJECT.key}/list`);
+			await expect(cards(page).first()).toBeVisible();
+			const tab = page.getByRole("link", { name: "Cronograma", exact: true });
+			await page.evaluate(() => {
+				const w = window as unknown as { __timeline?: number };
+				w.__timeline = undefined;
+				let start = 0;
+				document.addEventListener("click", () => (start = performance.now()), {
+					capture: true,
+					once: true,
+				});
+				const ready = () => {
+					const box = document
+						.querySelector("[data-bar]")
+						?.getBoundingClientRect();
+					return (
+						box !== undefined &&
+						box.width > 0 &&
+						box.height > 0 &&
+						document.querySelector("[data-dependency]") !== null
+					);
+				};
+				new MutationObserver((_, observer) => {
+					if (start > 0 && ready()) {
+						w.__timeline = performance.now() - start;
+						observer.disconnect();
+					}
+				}).observe(document.body, { childList: true, subtree: true });
+			});
+			await tab.click();
+			await page.waitForFunction(
+				() =>
+					(window as unknown as { __timeline?: number }).__timeline !==
+					undefined,
+			);
+			times.push(
+				await page.evaluate(
+					() => (window as unknown as { __timeline: number }).__timeline,
+				),
+			);
+		}
+		const timelineMs = median(times);
+		results["timeline visible with arrows, median of 5 (ms)"] =
+			Math.round(timelineMs);
+		results["timeline visible with arrows, all runs (ms)"] = times
+			.map((t) => Math.round(t))
+			.join(", ");
+
+		// 2. All the tasks are there (the box is as tall as a thousand rows, and no "Sin fechas" tray),
+		//    but only the rows near the view are in the page, and only the arrows that touch them.
+		const region = page.getByRole("region", { name: "Cronograma" });
+		await expect(region).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: /^Sin fechas/ }),
+		).toHaveCount(0);
+		const tall = await region.evaluate((el) => el.scrollHeight);
+		results["timeline height (px)"] = tall;
+		expect(tall).toBeGreaterThan(1000 * 32);
+		const rows = page.locator("[data-row]");
+		const arrows = page.locator("[data-dependency]");
+		results["rows in the page"] = await rows.count();
+		results["arrows in the page"] = await arrows.count();
+		expect(await rows.count()).toBeLessThan(MAX_TIMELINE_ROWS);
+		expect(await arrows.count()).toBeLessThan(DEPENDENCIES);
+
+		// 3. Scroll down the box with the wheel, 20 steps of 600 px: no long task, nothing jumps,
+		//    and still only the rows near the view.
+		await page.evaluate(() => {
+			const w = window as unknown as { __long: number[]; __shift: number };
+			w.__long = [];
+			w.__shift = 0;
+			new PerformanceObserver((list) => {
+				for (const entry of list.getEntries()) w.__long.push(entry.duration);
+			}).observe({ type: "longtask" });
+			new PerformanceObserver((list) => {
+				for (const entry of list.getEntries() as unknown as {
+					value: number;
+					hadRecentInput: boolean;
+				}[])
+					if (!entry.hadRecentInput) w.__shift += entry.value;
+			}).observe({ type: "layout-shift" });
+		});
+		const box = await region.boundingBox();
+		if (!box) throw new Error("the timeline is not on screen");
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		for (let step = 0; step < 20; step++) {
+			await page.mouse.wheel(0, 600);
+			await page.waitForTimeout(30);
+		}
+		await page.evaluate(
+			() =>
+				new Promise<void>((done) =>
+					requestAnimationFrame(() => requestAnimationFrame(() => done())),
+				),
+		);
+		const scrolled = await region.evaluate((el) => el.scrollTop);
+		const { long, shift } = await page.evaluate(() => {
+			const w = window as unknown as { __long: number[]; __shift: number };
+			return { long: w.__long, shift: w.__shift };
+		});
+		results["scrolled (px)"] = scrolled;
+		results["rows in the page after scrolling"] = await rows.count();
+		results["longest long task while scrolling (ms)"] = Math.round(
+			Math.max(0, ...long),
+		);
+		results["long tasks while scrolling"] = long.length;
+		results["layout shift while scrolling"] = Number(shift.toFixed(4));
+		expect(scrolled).toBeGreaterThan(10_000);
+		expect(await rows.count()).toBeLessThan(MAX_TIMELINE_ROWS);
+
+		// 4. A day later with the keyboard, five times (a bar each time): the bar is drawn there in
+		//    under 100 ms (median). Each change is saved half a second after the key.
+		const keyMoves: number[] = [];
+		const bars = page.locator("[data-bar][data-edit][data-kind='task']");
+		for (let run = 0; run < RUNS; run++) {
+			const bar = bars.nth(run);
+			const id = (await bar.getAttribute("data-bar")) ?? "";
+			await bar.focus();
+			await page.evaluate(
+				({ id }) => {
+					const w = window as unknown as { __key?: number };
+					w.__key = undefined;
+					const el = document.querySelector<HTMLElement>(`[data-bar="${id}"]`);
+					if (!el) return;
+					const before = el.style.left;
+					let start = 0;
+					document.addEventListener(
+						"keydown",
+						() => (start = performance.now()),
+						{ capture: true, once: true },
+					);
+					new MutationObserver((_, observer) => {
+						if (start > 0 && el.style.left !== before) {
+							w.__key = performance.now() - start;
+							observer.disconnect();
+						}
+					}).observe(el, { attributes: true, attributeFilter: ["style"] });
+				},
+				{ id },
+			);
+			await page.keyboard.press("ArrowRight");
+			await page.waitForFunction(
+				() => (window as unknown as { __key?: number }).__key !== undefined,
+			);
+			keyMoves.push(
+				await page.evaluate(
+					() => (window as unknown as { __key: number }).__key,
+				),
+			);
+			// Saved once the keys stop; the refresh after it settles before the next bar.
+			await page.waitForResponse(
+				(r) =>
+					r.request().method() === "PATCH" && r.url().endsWith(`/tasks/${id}`),
+			);
+			await page.waitForLoadState("networkidle");
+		}
+		const keyMs = median(keyMoves);
+		results["day moved with the keyboard visible, median of 5 (ms)"] =
+			Math.round(keyMs);
+		results["day moved with the keyboard visible, all runs (ms)"] = keyMoves
+			.map((t) => Math.round(t))
+			.join(", ");
+
+		console.log(`perf results (timeline)\n${JSON.stringify(results, null, 2)}`);
+		for (const [name, value] of Object.entries(results))
+			testInfo.annotations.push({ type: name, description: String(value) });
+
+		expect(timelineMs, "timeline visible (median)").toBeLessThan(
+			BOARD_VISIBLE_MS,
+		);
+		expect(Math.max(0, ...long), "longest long task").toBeLessThanOrEqual(
+			MAX_LONG_TASK_MS,
+		);
+		expect(shift, "layout shift while scrolling").toBeLessThan(
+			MAX_LAYOUT_SHIFT,
+		);
+		expect(keyMs, "day moved with the keyboard (median)").toBeLessThan(
 			MOVE_VISIBLE_MS,
 		);
 	} finally {

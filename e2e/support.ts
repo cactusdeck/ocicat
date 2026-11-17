@@ -295,7 +295,10 @@ export async function seedProject(
 	return { id: created.id, key: project.key, statusIds, refs };
 }
 
-/** Creates `count` tasks in `statusId`, `batch` requests at a time, and returns when all exist. */
+/**
+ * Creates `count` tasks in `statusId`, `batch` requests at a time, and returns when all exist,
+ * with their ids in the order of their titles.
+ */
 export async function seedMany(
 	api: Api,
 	projectId: string,
@@ -305,11 +308,12 @@ export async function seedMany(
 	batch = 20,
 	/** More properties for the task at `index` (0-based, across the whole call): type, epic, fields. */
 	extra?: (index: number) => Record<string, unknown>,
-): Promise<void> {
+): Promise<string[]> {
+	const ids: string[] = [];
 	for (let from = 0; from < count; from += batch) {
-		await Promise.all(
+		const made = await Promise.all(
 			Array.from({ length: Math.min(batch, count - from) }, (_, i) =>
-				api.post("/tasks", {
+				api.post<{ id: string }>("/tasks", {
 					projectId,
 					title: `${label} ${from + i + 1}`,
 					statusId,
@@ -320,7 +324,9 @@ export async function seedMany(
 				}),
 			),
 		);
+		ids.push(...made.map((task) => task.id));
 	}
+	return ids;
 }
 
 // ---- A server of its own ------------------------------------------------------------------
