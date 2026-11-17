@@ -51,6 +51,33 @@ const cleanName = (raw: string) =>
 		.trim()
 		.slice(0, 255) || "archivo";
 
+/**
+ * The answer to a write that may have changed a task's status: the task, with the server's
+ * `wip_exceeded` warning when it entered a column that now holds more live tasks than its limit.
+ */
+function answerWithWarnings(
+	db: FakeDb,
+	task: TaskSummaryDTO,
+	fromStatusId: string,
+) {
+	const status = db.statuses.find((x) => x.id === task.statusId);
+	if (!status || task.statusId === fromStatusId || status.wipLimit === null)
+		return HttpResponse.json(task);
+	const count = db.tasks.filter((x) => x.statusId === status.id).length;
+	if (count <= status.wipLimit) return HttpResponse.json(task);
+	return HttpResponse.json({
+		...task,
+		warnings: [
+			{
+				code: "wip_exceeded",
+				statusId: status.id,
+				count,
+				limit: status.wipLimit,
+			},
+		],
+	});
+}
+
 const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
 
 /** The epic a task counts as having: a live task of type epic (one in the trash does not count). */
@@ -561,6 +588,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				return err(422, "validation", "Ese estado no existe en el proyecto", {
 					field: "statusId",
 				});
+			const fromStatusId = task.statusId;
 			if (statusOnly) {
 				// Only the status changes: the task keeps its place in the order.
 				if (target.id !== task.statusId) {
@@ -571,7 +599,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 							: null;
 					task.updatedAt = Date.now();
 				}
-				return HttpResponse.json(task);
+				return answerWithWarnings(db, task, fromStatusId);
 			}
 			// Same order of effects as the server: the reference must sit in the target column.
 			const others = db.tasks
@@ -609,7 +637,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			others.forEach((x, i) => {
 				x.rank = `r${String(i + 1).padStart(6, "0")}`;
 			});
-			return HttpResponse.json(task);
+			return answerWithWarnings(db, task, fromStatusId);
 		}),
 
 		http.delete(`${BASE}/tasks/:id`, async ({ request, params }) => {

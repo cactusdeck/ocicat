@@ -90,6 +90,24 @@ button.columnToggle:hover {
 	color: var(--text-2);
 	font-weight: 400;
 }
+.wip {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1);
+	color: var(--text-2);
+	font-weight: 400;
+}
+.wip[data-over] {
+	color: var(--danger);
+	font-weight: 600;
+}
+.wipOver {
+	padding: 0 var(--space-1);
+	border-radius: var(--radius-1);
+	background: var(--danger-soft);
+	font-size: var(--text-xs);
+}
 .columnBody {
 	min-height: 0;
 	padding: 0 var(--space-2) var(--space-2);

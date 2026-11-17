@@ -6,6 +6,7 @@ import type {
 	RelationDTO,
 	TaskDetailDTO,
 	TaskRefDTO,
+	TaskSummaryDTO,
 	UpdateTaskInput,
 } from "@cactusdeck/pulso-shared";
 import {
@@ -346,7 +347,8 @@ export function useMoveTask() {
 	const qc = useQueryClient();
 	return useMutation({
 		mutationFn: ({ id, ...body }: { id: string } & MoveTaskInput) =>
-			api<void>("POST", `/tasks/${id}/move`, body),
+			// The answer is the task, with `warnings` when it filled a column past its WIP limit.
+			api<TaskSummaryDTO | undefined>("POST", `/tasks/${id}/move`, body),
 		onSuccess: () => {
 			void invalidateTaskDetails(qc);
 			// Searches and counts are refreshed once, by `useBoardMove`, after the optimistic picture.

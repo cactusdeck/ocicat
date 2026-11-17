@@ -21,6 +21,35 @@ import type { BoardMover } from "./moveCache";
 const LOOK_AHEAD = "800px";
 
 /**
+ * "n / limit" of a column with a WIP limit, and "Límite superado" in words once n passes it: the
+ * colour only backs the text up. Read as one phrase by screen readers.
+ */
+function WipBadge({ total, limit }: { total: number; limit: number }) {
+	const t = useT();
+	const over = total > limit;
+	return (
+		<span
+			role="img"
+			className={styles.wip}
+			data-over={over || undefined}
+			aria-label={t(over ? "board.wip.labelOver" : "board.wip.label", {
+				count: total,
+				limit,
+			})}
+		>
+			<span aria-hidden="true">
+				{total} / {limit}
+			</span>
+			{over ? (
+				<span className={styles.wipOver} aria-hidden="true">
+					{t("board.wip.over")}
+				</span>
+			) : null}
+		</span>
+	);
+}
+
+/**
  * One status of the board: its name, color and count (from the server, with the filter on), and
  * its cards 50 at a time in the view's order. A canceled column starts folded into a strip and
  * asks for nothing until it is opened. With a filter, a column with nothing to show stays, dimmed.
@@ -30,6 +59,7 @@ export function BoardColumn({
 	config,
 	status,
 	count,
+	total,
 	filtered,
 	lookups,
 	mover,
@@ -38,6 +68,8 @@ export function BoardColumn({
 	config: Pick<ViewConfig, "filter" | "sort">;
 	status: StatusDTO;
 	count: number;
+	/** Every live task of the column, with no filter: what the WIP limit counts. */
+	total: number;
 	filtered: boolean;
 	lookups: TaskLookups;
 	mover: BoardMover;
@@ -81,7 +113,12 @@ export function BoardColumn({
 			{foldable ? <ChevronDownIcon size={14} /> : null}
 			<span className={styles.dot} aria-hidden="true" />
 			<span className={styles.columnName}>{status.name}</span>{" "}
-			<span className={styles.count}>{count}</span>
+			{status.wipLimit !== null && !filtered ? null : (
+				<span className={styles.count}>{count}</span>
+			)}
+			{status.wipLimit !== null ? (
+				<WipBadge total={total} limit={status.wipLimit} />
+			) : null}
 		</>
 	);
 	return (

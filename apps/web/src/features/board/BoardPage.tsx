@@ -1,4 +1,8 @@
-import type { ProjectDetailDTO, WorkspaceDTO } from "@cactusdeck/pulso-shared";
+import {
+	EMPTY_FILTER,
+	type ProjectDetailDTO,
+	type WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTaskCounts } from "../../api/search";
 import { useT } from "../../i18n";
@@ -53,6 +57,11 @@ function Board({
 	const { scope, ready } = useProjectScope(workspace, project);
 	// One request for the filter bar and for every column's count.
 	const counts = useTaskCounts(scope, config.filter, "status");
+	// The WIP number counts every task of the column, with no filter (the tasks that count for the flow).
+	const limited = scope.statuses.some((status) => status.wipLimit !== null);
+	const totals = useTaskCounts(scope, EMPTY_FILTER, "status", {
+		enabled: limited,
+	});
 	const mover = useBoardMove(scope, config);
 	const lookups = useMemo(() => rowLookups(scope), [scope]);
 	const archived = project.archivedAt !== null;
@@ -87,6 +96,7 @@ function Board({
 		);
 	} else {
 		const byStatus = new Map(counts.data.groups.map((g) => [g.key, g.count]));
+		const totalOf = new Map(totals.data?.groups.map((g) => [g.key, g.count]));
 		body = (
 			<BoardDnd
 				mover={mover}
@@ -106,6 +116,7 @@ function Board({
 							config={config}
 							status={status}
 							count={byStatus.get(status.id) ?? 0}
+							total={totalOf.get(status.id) ?? 0}
 							filtered={filtered}
 							lookups={lookups}
 							mover={mover}

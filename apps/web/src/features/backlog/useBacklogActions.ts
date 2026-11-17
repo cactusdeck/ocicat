@@ -141,7 +141,9 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 						data,
 						next.map((x) => x.id),
 					),
-				() => move.mutateAsync({ id: task.id, ...place }),
+				async () => {
+					await move.mutateAsync({ id: task.id, ...place });
+				},
 				() =>
 					toast.show({
 						title: t("board.moveFailed", { ref: task.ref }),

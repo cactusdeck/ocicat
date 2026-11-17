@@ -30,6 +30,7 @@ import {
 	generateKeyBetween,
 	suggestProjectKey,
 	TASK_TYPES,
+	WIP_LIMIT_MAX,
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import { activityHandlers } from "./activityHandlers";
@@ -1099,9 +1100,21 @@ export function handlersFor(db: FakeDb) {
 					},
 				);
 			}
+			// The server's `WipLimit`: a whole number from 1 to 999, or null to remove it.
+			if (
+				b.wipLimit !== undefined &&
+				b.wipLimit !== null &&
+				(!Number.isInteger(b.wipLimit) ||
+					b.wipLimit < 1 ||
+					b.wipLimit > WIP_LIMIT_MAX)
+			)
+				return err(422, "validation", "Valor no válido en «wipLimit»", {
+					field: "wipLimit",
+				});
 			if (b.name !== undefined) status.name = b.name.trim();
 			if (b.category !== undefined) status.category = b.category;
 			if (b.color !== undefined) status.color = b.color;
+			if (b.wipLimit !== undefined) status.wipLimit = b.wipLimit;
 			return HttpResponse.json(
 				statusesOf(status.projectId).find((x) => x.id === status.id),
 			);

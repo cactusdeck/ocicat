@@ -473,11 +473,23 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 						completedAt: finished ? (task.completedAt ?? Date.now()) : null,
 					});
 					follow(task.id, kind, snapshot.hidden);
-					await mutation.mutateAsync({
+					const answer = await mutation.mutateAsync({
 						id: task.id,
 						statusId: to.id,
 						...place,
 					});
+					// A move into a full column is allowed; the server says so and the person is told.
+					for (const warning of answer?.warnings ?? [])
+						toast.show({
+							title: t("board.wipExceeded", {
+								status:
+									scope.statuses.find((s) => s.id === warning.statusId)?.name ??
+									to.name,
+								count: warning.count,
+								limit: warning.limit,
+							}),
+							tone: "info",
+						});
 					if (snapshot.hidden)
 						toast.show({
 							title: t("board.movedHidden", { ref: task.ref, status: to.name }),

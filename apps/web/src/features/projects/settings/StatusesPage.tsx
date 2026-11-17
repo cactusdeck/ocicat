@@ -23,6 +23,7 @@ import { describeError, validate } from "../../common/validation";
 import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
 import styles from "./ProjectSettings.module.css";
+import { WipLimitField } from "./WipLimitField";
 
 const CATEGORIES = ["unstarted", "started", "done", "canceled"] as const;
 const DEFAULT_COLOR: Record<StatusCategory, ColorName> = {
@@ -174,6 +175,16 @@ export default function StatusesPage() {
 											}
 										/>
 									</div>
+									<WipLimitField
+										name={status.name}
+										value={status.wipLimit}
+										onSave={(wipLimit) =>
+											attempt(() =>
+												update.mutateAsync({ id: status.id, wipLimit }),
+											)
+										}
+										onInvalid={setError}
+									/>
 									<span className={styles.count}>
 										{t("statuses.tasks", { count: status.taskCount })}
 									</span>
