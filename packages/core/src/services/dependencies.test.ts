@@ -10,7 +10,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
-import { listDependencies } from "./dependencies";
+import { listDependencies, MAX_CYCLE_EDGES } from "./dependencies";
 import { addRelation } from "./relations";
 
 async function setup() {
@@ -264,6 +264,8 @@ describe("addRelation: transitive cycles", () => {
 		);
 		expect(e?.code).toBe("conflict");
 		expect(e?.message).toContain("5.000");
+		// What tells this refusal apart (the MCP says it in the token owner's language).
+		expect(e?.details).toEqual({ field: "taskId", limit: MAX_CYCLE_EDGES });
 	}, 60_000);
 });
 

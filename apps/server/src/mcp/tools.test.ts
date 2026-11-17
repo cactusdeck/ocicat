@@ -14,7 +14,9 @@ import {
 	listNotifications,
 	listStatuses,
 	listTasks,
+	MAX_CYCLE_EDGES,
 	moveTask,
+	schema,
 	setAgentInstructions,
 	updateProfile,
 	updateProject,
@@ -584,6 +586,58 @@ describe("update_issue, bulk_update, comments and links", () => {
 		expect(en.text).toContain("blocking cycle");
 		expect(en.text).not.toContain("tareas");
 	});
+
+	it("a blocks link past the cycle search's bound is refused in the token owner's language", async () => {
+		const { r, c, statuses } = await boot();
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "Extra" }],
+		});
+		// A chain longer than the search reads (MAX_CYCLE_EDGES), written straight to the tables.
+		const length = MAX_CYCLE_EDGES + 2;
+		const now = r.t.ctx.now();
+		const chain = Array.from({ length }, (_, i) => ({
+			id: `chain-${i}`,
+			number: 1000 + i,
+			title: `n${i}`,
+			searchText: `n${i}`,
+			description: "",
+			priority: "none",
+			projectId: r.open.id,
+			statusId: statuses[0]?.id ?? "",
+			rank: `y${String(i).padStart(5, "0")}`,
+			createdAt: now,
+			updatedAt: now,
+		}));
+		for (let i = 0; i < chain.length; i += 50)
+			await r.t.ctx.db.insert(schema.tasks).values(chain.slice(i, i + 50));
+		const links = chain.slice(1).map((to, i) => ({
+			id: `link-${i}`,
+			fromTaskId: chain[i]?.id ?? "",
+			toTaskId: to.id,
+			type: "blocks",
+			createdBy: null,
+			createdAt: now,
+		}));
+		for (let i = 0; i < links.length; i += 100)
+			await r.t.ctx.db
+				.insert(schema.taskRelations)
+				.values(links.slice(i, i + 100));
+		const link = () =>
+			call(c, "link_issues", {
+				issue: "OPN-1",
+				target: "OPN-1000",
+				type: "blocks",
+			});
+		const es = await link();
+		expect(es.isError).toBe(true);
+		expect(es.text).toContain("5.000");
+		expect(es.text).toContain("dependencias");
+		await updateProfile(r.t.ctx, r.admin, { locale: "en" });
+		const en = await link();
+		expect(en.isError).toBe(true);
+		expect(en.text).toContain("5,000");
+		expect(en.text).not.toMatch(/dependencias|quita/i);
+	}, 60_000);
 
 	it("removing a link that does not exist is an error, not silence", async () => {
 		const { c } = await boot();

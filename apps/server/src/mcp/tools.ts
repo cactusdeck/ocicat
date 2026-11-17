@@ -28,6 +28,7 @@ import {
 	listRecentComments,
 	listStatuses,
 	listTemplates,
+	MAX_CYCLE_EDGES,
 	markNotifications,
 	moveTask,
 	myQueue,
@@ -765,6 +766,21 @@ async function linkIssues(input: LinkIssuesInput, c: Call) {
 				taskId: b.task?.id ?? "",
 			});
 		} catch (e) {
+			if (
+				e instanceof PulsoError &&
+				e.code === "conflict" &&
+				e.details?.limit === MAX_CYCLE_EDGES
+			)
+				// The chain is too long to be sure the link closes no cycle.
+				throw new PulsoError(
+					"conflict",
+					pick(
+						c.locale,
+						`Hay demasiadas dependencias encadenadas (más de 5.000) para comprobar que este bloqueo no cierre un ciclo: quita alguna (link_issues con remove: true) antes de añadir esta`,
+						`There are too many chained dependencies (more than 5,000) to check that this block closes no cycle: remove some (link_issues with remove: true) before adding this one`,
+					),
+					{ ...e.details, field: "target" },
+				);
 			const path = e instanceof PulsoError ? e.details?.path : undefined;
 			if (!(e instanceof PulsoError) || !Array.isArray(path)) throw e;
 			// A blocking cycle: say which links form it and how to break it.

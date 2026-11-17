@@ -10,7 +10,7 @@ import { isUniqueViolation } from "../db/errors";
 import { taskRelations, tasks } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
-import { findBlockPath } from "./dependencies";
+import { findBlockPath, MAX_CYCLE_EDGES } from "./dependencies";
 import { recordEvents } from "./events";
 import { announceTaskIds } from "./realtime";
 import {
@@ -65,7 +65,8 @@ async function assertNoBlockCycle(
 		throw new PulsoError(
 			"conflict",
 			`Hay demasiadas dependencias encadenadas (más de 5.000) para comprobar que no se cierre un ciclo: quita alguna antes de añadir esta`,
-			{ field: "taskId" },
+			// `limit` tells this refusal apart from the others (the MCP says it in the owner's language).
+			{ field: "taskId", limit: MAX_CYCLE_EDGES },
 		);
 	const chain = [taskId, ...found.path];
 	const { visible } = await toTaskRefs(ctx, actor, tx, chain);
