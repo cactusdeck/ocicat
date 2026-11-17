@@ -16,9 +16,10 @@ import { describeError } from "../../common/validation";
 import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
 import { ProjectForm, type ProjectFormData } from "../ProjectForm";
+import { BoardBackgroundSection } from "./BoardBackgroundSection";
 import styles from "./ProjectSettings.module.css";
 
-/** Name, key, colour, icon and description of the project, and the way to archive it. */
+/** Name, key, colour, icon and description of the project, its board's background, and the way to archive it. */
 export default function GeneralPage() {
 	const t = useT();
 	const toast = useToast();
@@ -94,6 +95,7 @@ export default function GeneralPage() {
 					onSubmit={save}
 				/>
 			</section>
+			<BoardBackgroundSection project={project} workspaceId={workspace.id} />
 			<section className={styles.card}>
 				<SectionHeader
 					title={t("projectSettings.archive.title")}

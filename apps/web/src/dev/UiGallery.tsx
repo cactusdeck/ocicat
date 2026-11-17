@@ -1,7 +1,9 @@
 import type { ColorName, ProjectIcon } from "@cactusdeck/pulso-shared";
 import { PRIORITY_ICON_NAMES } from "@cactusdeck/pulso-shared";
 import { type ReactNode, useState } from "react";
+import { useDensity } from "../app/density";
 import { useTheme } from "../app/theme";
+import { backdropVars } from "../features/board/backdrop";
 import { useLocale } from "../i18n";
 import {
 	Avatar,
@@ -43,6 +45,7 @@ const ROLES = [
 /** Dev-only gallery at /dev/ui: every primitive in every variant and state. */
 export default function UiGallery() {
 	const { pref, resolved, setPref } = useTheme();
+	const { density, setDensity } = useDensity();
 	const { locale, setLocale } = useLocale();
 	const toast = useToast();
 	const [open, setOpen] = useState(false);
@@ -59,7 +62,8 @@ export default function UiGallery() {
 				<div>
 					<h1 className={styles.h1}>UI primitives</h1>
 					<p className={styles.muted}>
-						Theme: {pref} (resolved {resolved}) · Locale: {locale}
+						Theme: {pref} (resolved {resolved}) · Locale: {locale} · Density:{" "}
+						{density}
 					</p>
 				</div>
 				<div className={styles.row}>
@@ -71,6 +75,16 @@ export default function UiGallery() {
 							onClick={() => setPref(p)}
 						>
 							{p}
+						</Button>
+					))}
+					{(["comfortable", "compact"] as const).map((d) => (
+						<Button
+							key={d}
+							size="sm"
+							variant={density === d ? "primary" : "secondary"}
+							onClick={() => setDensity(d)}
+						>
+							{d}
 						</Button>
 					))}
 					<Button
@@ -360,6 +374,36 @@ export default function UiGallery() {
 					<Spinner size={14} />
 					<Spinner size={20} />
 					<Spinner size={28} />
+				</div>
+			</Section>
+
+			<Section title="Board background (the scrim keeps text at 4.5:1)">
+				<div className={styles.swatches}>
+					{(
+						[
+							["darkest picture", "black"],
+							["lightest picture", "white"],
+							["blue", "var(--color-blue)"],
+							["amber", "var(--color-amber)"],
+						] as const
+					).map(([name, bg]) => (
+						<div
+							key={name}
+							className={`${styles.swatch} ${styles.backdrop}`}
+							style={{ "--board-bg": bg } as React.CSSProperties}
+						>
+							<strong>{name}</strong>
+							<span>Primary text on the scrim</span>
+							<span className={styles.muted}>Secondary text on the scrim</span>
+						</div>
+					))}
+					<div
+						className={`${styles.swatch} ${styles.backdrop}`}
+						style={backdropVars({ kind: "color", color: "violet" })}
+					>
+						<strong>backdropVars(violet)</strong>
+						<span className={styles.column}>A column keeps its surface</span>
+					</div>
 				</div>
 			</Section>
 

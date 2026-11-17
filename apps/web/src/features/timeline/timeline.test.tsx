@@ -649,6 +649,56 @@ describe("a long project", () => {
 	});
 });
 
+describe("density", () => {
+	const rowTops = () =>
+		[...document.querySelectorAll<HTMLElement>("[data-row]")]
+			.slice(0, 4)
+			.map((r) => r.style.top);
+	const rowPx = () =>
+		document
+			.querySelector<HTMLElement>("[data-zoom]")
+			?.style.getPropertyValue("--row-px");
+
+	it("comfortable rows are 36 px", async () => {
+		await renderApp(URL, { db: seed() });
+		await barOf("t2");
+		expect(rowPx()).toBe("36px");
+		expect(rowTops()).toEqual(["0px", "36px", "72px", "108px"]);
+	});
+
+	it("compact rows are 32 px, like the list, and the row window counts with them", async () => {
+		const tasks: TaskSummaryDTO[] = Array.from({ length: 1000 }, (_, i) =>
+			makeTask({
+				number: i + 1,
+				title: `Tarea ${i + 1}`,
+				startDate: day(i % 60),
+				dueDate: day((i % 60) + 3),
+				rank: `r${String(i).padStart(5, "0")}`,
+			}),
+		);
+		await renderApp(URL, {
+			db: seed({
+				tasks,
+				users: [makeUser({ density: "compact" }), makeUser({ id: "u2" })],
+			}),
+		});
+		await barOf("t1");
+		await waitFor(() => expect(rowPx()).toBe("32px"));
+		expect(rowTops()).toEqual(["0px", "32px", "64px", "96px"]);
+		const body = document.querySelector<HTMLElement>(`[data-row="t1"]`)
+			?.parentElement as HTMLElement;
+		expect(body.style.height).toBe(`${1000 * 32}px`);
+		// Scrolled to row 880 at 32 px a row: row 900 is drawn (at 36 px it would be ~782).
+		const box = screen.getByRole("region", { name: "Cronograma" });
+		box.scrollTop = 32 * 880;
+		fireEvent.scroll(box);
+		await waitFor(() => expect(bar("t900")).not.toBeNull());
+		expect(
+			document.querySelector<HTMLElement>(`[data-row="t900"]`)?.style.top,
+		).toBe(`${899 * 32}px`);
+	});
+});
+
 describe("accessibility and English", () => {
 	it("has no axe violations", async () => {
 		await renderApp(URL, { db: seed({ relations: DEPS }) });

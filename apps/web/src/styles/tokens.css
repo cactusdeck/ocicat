@@ -78,6 +78,16 @@
 	--control-h: 32px;
 	--control-h-sm: 28px;
 	--duration: 120ms;
+
+	/* Density (comfortable; compact below). The px match DENSITY_METRICS in app/density.ts. */
+	--row-h: 40px;
+	--card-pad: 8px 12px 12px;
+	--card-gap: 8px;
+	--card-min-h: 92px;
+
+	/* Laid over a board's picture or color so its texts keep 4.5:1 whatever is under it
+	   (worked out with the theme's contrast engine in boardBackground.test.ts). */
+	--board-scrim: color-mix(in srgb, var(--bg) 88%, transparent);
 }
 
 :root[data-theme="dark"] {
@@ -128,4 +138,12 @@
 	--shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
 	--shadow-md: 0 4px 12px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.4);
 	--shadow-lg: 0 16px 40px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+	--board-scrim: color-mix(in srgb, var(--bg) 84%, transparent);
+}
+
+:root[data-density="compact"] {
+	--row-h: 32px;
+	--card-pad: 4px 8px 8px;
+	--card-gap: 4px;
+	--card-min-h: 68px;
 }

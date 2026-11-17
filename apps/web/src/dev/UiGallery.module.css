@@ -71,3 +71,13 @@
 .danger {
 	color: var(--danger);
 }
+.backdrop {
+	background:
+		linear-gradient(var(--board-scrim), var(--board-scrim)), var(--board-bg);
+}
+.column {
+	padding: var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+	background: var(--surface);
+}

@@ -1,5 +1,6 @@
 import type {
 	AttachmentDTO,
+	ColorName,
 	CommentDTO,
 	CustomFieldDTO,
 	FieldValue,
@@ -12,6 +13,7 @@ import type {
 	MeUserDTO,
 	PersonDTO,
 	ProjectAccessDTO,
+	ProjectBackgroundDTO,
 	ProjectDTO,
 	ProjectVisibility,
 	Role,
@@ -27,6 +29,7 @@ import type {
 	WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
 import {
+	COLOR_NAMES,
 	generateKeyBetween,
 	suggestProjectKey,
 	TASK_TYPES,
@@ -41,6 +44,7 @@ import {
 	type FakeConsent,
 } from "./agentHandlers";
 import { appearanceHandlers } from "./appearanceHandlers";
+import { backgroundHandlers } from "./backgroundHandlers";
 import {
 	cycleHandlers,
 	cycleProblem,
@@ -155,6 +159,8 @@ export interface FakeDb {
 	agents: FakeAgent[];
 	/** Project instructions for agents, by project id. */
 	agentInstructions: Record<string, string>;
+	/** Board backgrounds of the projects that have one, by project id (as clients read them). */
+	backgrounds: Record<string, ProjectBackgroundDTO>;
 	/** Pending OAuth authorizations by sealed request id. */
 	consents: Record<string, FakeConsent>;
 	/** What the signed-in person allowed in the consent screen, in order. */
@@ -263,6 +269,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		mcpSessions: [],
 		agents: [],
 		agentInstructions: {},
+		backgrounds: {},
 		consents: {},
 		consentDecisions: [],
 		comments: [],
@@ -381,6 +388,15 @@ export function handlersFor(db: FakeDb) {
 		return { project };
 	};
 
+	/** A project's details as `GET /workspaces/:ws/projects/:ref` answers them. */
+	const projectDetail = (project: ProjectDTO) => ({
+		...project,
+		statuses: statusesOf(project.id),
+		agentInstructions: db.agentInstructions[project.id] ?? "",
+		...cycleSettingsOf(db, project.id),
+		background: db.backgrounds[project.id] ?? null,
+	});
+
 	/** Every key of the workspace the server would refuse: current ones and retired aliases. */
 	const takenKeys = (workspaceId: string): string[] => [
 		...db.projects
@@ -445,6 +461,17 @@ export function handlersFor(db: FakeDb) {
 		...agentHandlers(db, taskHelpers),
 		...undoHandlers(db, taskHelpers),
 		...themeHandlers(db, { err, me, unauth, roleIn, ws }),
+		...backgroundHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			canRead,
+			manageable: (projectId) => manageable(projectId),
+			id,
+			detail: projectDetail,
+		}),
 		...appearanceHandlers(db, {
 			err,
 			rec,
@@ -843,22 +870,17 @@ export function handlersFor(db: FakeDb) {
 				visible.find((p) => p.id === ref || p.key === ref.toUpperCase()) ??
 				visible.find((p) => p.id === db.oldKeys[ref.toUpperCase()]);
 			return project
-				? HttpResponse.json({
-						background: null,
-						...project,
-						statuses: statusesOf(project.id),
-						agentInstructions: db.agentInstructions[project.id] ?? "",
-						...cycleSettingsOf(db, project.id),
-					})
+				? HttpResponse.json(projectDetail(project))
 				: err(404, "not_found", "No encontramos ese proyecto");
 		}),
 		http.patch(`${BASE}/projects/:id`, async ({ request, params }) => {
-			const { cyclesEnabled, cycleWeeks, ...b } = ((await rec(
+			const { cyclesEnabled, cycleWeeks, background, ...b } = ((await rec(
 				"PATCH",
 				request,
 			)) ?? {}) as Partial<ProjectDTO> & {
 				cyclesEnabled?: boolean;
 				cycleWeeks?: number;
+				background?: { kind?: unknown; color?: unknown } | null;
 			};
 			if (!me()) return unauth();
 			const found = manageable(params.id, { allowArchived: true });
@@ -891,6 +913,24 @@ export function handlersFor(db: FakeDb) {
 					"Valor no válido en «cycleWeeks»: debe estar entre 1 y 8",
 					{ field: "cycleWeeks" },
 				);
+			// Only a palette color or null comes this way; an image comes by its own upload.
+			if (
+				background !== undefined &&
+				background !== null &&
+				(background.kind !== "color" ||
+					!(COLOR_NAMES as readonly unknown[]).includes(background.color))
+			)
+				return err(422, "validation", "Valor no válido en «background»", {
+					field: "background",
+				});
+			if (background !== undefined) {
+				if (background === null) delete db.backgrounds[project.id];
+				else
+					db.backgrounds[project.id] = {
+						kind: "color",
+						color: background.color as ColorName,
+					};
+			}
 			if (cyclesEnabled !== undefined || cycleWeeks !== undefined)
 				db.cycleSettings[project.id] = {
 					...cycleSettingsOf(db, project.id),

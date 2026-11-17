@@ -15,6 +15,7 @@ import {
 	useState,
 } from "react";
 import { Link as RouterLink } from "react-router";
+import { useDensity } from "../../app/density";
 import { type Locale, useT } from "../../i18n";
 import { Button, Menu, type MenuSelectContext } from "../../ui";
 import { MoreIcon } from "../../ui/icons";
@@ -68,7 +69,7 @@ export interface GridProps {
 /**
  * The lanes of the timeline: a header with the scale, then one row per epic and per dated task.
  * The box scrolls both ways by itself (the page never scrolls sideways) and only the rows near its
- * view are drawn: every row is `ROW_PX` tall, so the others are just room.
+ * view are drawn: every row is `ROW_PX` of the density tall, so the others are just room.
  */
 export function TimelineGrid(props: GridProps) {
 	const {
@@ -87,24 +88,21 @@ export function TimelineGrid(props: GridProps) {
 	const t = useT();
 	const peek = usePeekOpener();
 	const box = useRef<HTMLDivElement>(null);
+	// From the density's state, not measured from the stylesheet: the row window must be exact.
+	const rowPx = ROW_PX[useDensity().density];
 	const [range, setRange] = useState(() =>
-		visibleRows(0, 0, rows.length, ROW_PX),
+		visibleRows(0, 0, rows.length, rowPx),
 	);
 	const [linking, setLinking] = useState(false);
 
 	const measure = useCallback(() => {
 		const el = box.current;
 		if (!el) return;
-		const next = visibleRows(
-			el.scrollTop,
-			el.clientHeight,
-			rows.length,
-			ROW_PX,
-		);
+		const next = visibleRows(el.scrollTop, el.clientHeight, rows.length, rowPx);
 		setRange((prev) =>
 			prev.start === next.start && prev.end === next.end ? prev : next,
 		);
-	}, [rows.length]);
+	}, [rows.length, rowPx]);
 	useLayoutEffect(() => {
 		measure();
 		const el = box.current;
@@ -133,6 +131,7 @@ export function TimelineGrid(props: GridProps) {
 			onLink,
 			addDependency,
 			noEpic,
+			rowPx,
 			onOpen: open,
 			onLinking: setLinking,
 		}),
@@ -146,6 +145,7 @@ export function TimelineGrid(props: GridProps) {
 			onLink,
 			addDependency,
 			noEpic,
+			rowPx,
 			open,
 		],
 	);
@@ -178,7 +178,7 @@ export function TimelineGrid(props: GridProps) {
 						"--tracks": columns.tracks,
 						"--lines": lineBackground(columns.lines),
 						"--today": `${now.left}%`,
-						"--row-px": `${ROW_PX}px`,
+						"--row-px": `${rowPx}px`,
 					} as React.CSSProperties
 				}
 			>
@@ -218,13 +218,14 @@ export function TimelineGrid(props: GridProps) {
 				</div>
 				<div
 					className={styles.body}
-					style={{ height: `${rows.length * ROW_PX}px` }}
+					style={{ height: `${rows.length * rowPx}px` }}
 				>
 					<DependencyLayer
 						links={links}
 						win={win}
 						dayPx={dayPx}
 						rows={rows.length}
+						rowPx={rowPx}
 						range={range}
 					/>
 					{rows.slice(range.start, range.end).map((row, i) => (
@@ -257,6 +258,8 @@ interface RowContext
 		| "addDependency"
 		| "noEpic"
 	> {
+	/** How tall each row is (the density's). */
+	rowPx: number;
 	onOpen(ref: string, from: HTMLElement): void;
 	onLinking(on: boolean): void;
 }
@@ -286,7 +289,7 @@ const Row = memo(function Row({
 			className={styles.row}
 			data-row={row.key}
 			data-kind={row.kind}
-			style={{ top: `${index * ROW_PX}px` }}
+			style={{ top: `${index * grid.rowPx}px` }}
 		>
 			<div className={styles.label}>
 				{ref ? (

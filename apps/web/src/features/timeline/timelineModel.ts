@@ -4,6 +4,7 @@ import {
 	type TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import type { EpicInfo } from "../../api/search";
+import { DENSITY_METRICS, type Density } from "../../app/density";
 import {
 	placeSpan,
 	type RoadmapWindow,
@@ -24,8 +25,14 @@ export const DAY_PX: Record<TimelineZoom, number> = {
 	quarter: 2,
 };
 
-/** Every row is this tall (px), so the rows out of view need not be drawn to know where they are. */
-export const ROW_PX = 36;
+/**
+ * How tall every row is (px) at each density, so the rows out of view need not be drawn to know
+ * where they are. Compact rows are the list's own (`--row-h`, from the same number).
+ */
+export const ROW_PX: Record<Density, number> = {
+	comfortable: 36,
+	compact: DENSITY_METRICS.compact.rowH,
+};
 /** A bar is never narrower than this (px), or a one-day bar at the quarter zoom could not be held. */
 export const MIN_BAR_PX = 12;
 /** A task scheduled from the tray ends this many days after the day it starts. */

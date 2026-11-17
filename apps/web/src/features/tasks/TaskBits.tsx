@@ -13,20 +13,22 @@ import { formatCalendarDate } from "./taskDates";
 const MAX_LABELS = 3;
 const MAX_AVATARS = 3;
 
-/** The label chips of a task (the first few, then "+n"); nothing when it has none. */
+/** The label chips of a task (the first `max`, then "+n"); nothing when it has none. */
 export function TaskLabels({
 	task,
 	lookups,
+	max = MAX_LABELS,
 }: {
 	task: TaskSummaryDTO;
 	lookups: Pick<TaskLookups, "labels">;
+	max?: number;
 }) {
 	const labels = task.labelIds.flatMap((id) => lookups.labels.get(id) ?? []);
 	if (labels.length === 0) return null;
-	const hidden = labels.slice(MAX_LABELS);
+	const hidden = labels.slice(max);
 	return (
 		<span className={styles.labels}>
-			{labels.slice(0, MAX_LABELS).map((label) => (
+			{labels.slice(0, max).map((label) => (
 				<span
 					key={label.id}
 					className={styles.label}

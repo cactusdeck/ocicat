@@ -14,4 +14,11 @@
 		theme = pref;
 	}
 	document.documentElement.dataset.theme = theme;
+	// The density goes on before the first paint too, so rows do not jump when the app starts.
+	var density = "comfortable";
+	try {
+		if (localStorage.getItem("pulso.density") === "compact")
+			density = "compact";
+	} catch {}
+	document.documentElement.dataset.density = density;
 })();

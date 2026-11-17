@@ -4,6 +4,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { type FormEvent, useState } from "react";
 import { useChangePassword, useUpdateProfile } from "../../api/queries";
+import { type Density, useDensity } from "../../app/density";
 import { useTheme } from "../../app/theme";
 import { type Locale, useLocale, useT } from "../../i18n";
 import { Button, Field, Input, Select, useToast } from "../../ui";
@@ -110,6 +111,7 @@ function PreferencesSection() {
 	const t = useT();
 	const toast = useToast();
 	const { pref, setPref } = useTheme();
+	const { density, setDensity } = useDensity();
 	const { locale, setLocale } = useLocale();
 	const update = useUpdateProfile();
 	const failed = () =>
@@ -148,6 +150,24 @@ function PreferencesSection() {
 							{ value: "system", label: t("theme.system") },
 							{ value: "light", label: t("theme.light") },
 							{ value: "dark", label: t("theme.dark") },
+						]}
+					/>
+				</Field>
+				<Field label={t("profile.density")} hint={t("profile.densityHint")}>
+					<Select
+						value={density}
+						onValueChange={(value) => {
+							const before = density;
+							setDensity(value as Density);
+							// The profile keeps the choice: if it is not saved, the screen goes back to it.
+							update.mutateAsync({ density: value as Density }).catch(() => {
+								setDensity(before);
+								failed();
+							});
+						}}
+						options={[
+							{ value: "comfortable", label: t("density.comfortable") },
+							{ value: "compact", label: t("density.compact") },
 						]}
 					/>
 				</Field>

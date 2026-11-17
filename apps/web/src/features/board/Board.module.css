@@ -1,3 +1,12 @@
+/* A project's own background: its picture or color with the scrim laid over it, so every text
+   that sits on it keeps its contrast (the columns keep their surface). `--board-bg` comes from backdrop.ts. */
+.backdrop {
+	padding: var(--space-3) var(--space-3) 0;
+	border-radius: var(--radius-3);
+	background:
+		linear-gradient(var(--board-scrim), var(--board-scrim)), var(--board-bg);
+}
+
 /* The board scrolls sideways inside its own box; the page never does. */
 .board {
 	display: flex;
@@ -24,6 +33,10 @@
 .column[data-empty] {
 	border-style: dashed;
 	background: transparent;
+}
+/* On a project's background an empty column keeps its surface: its heading stays readable. */
+.backdrop .column[data-empty] {
+	background: var(--surface);
 }
 .column[data-folded] {
 	flex: 0 0 44px;
@@ -267,7 +280,7 @@ h4.laneHead {
 .cards {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--card-gap);
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -276,12 +289,12 @@ h4.laneHead {
    height it remembers keeps the scrollbar from jumping. */
 .card {
 	content-visibility: auto;
-	contain-intrinsic-size: auto 92px;
+	contain-intrinsic-size: auto var(--card-min-h);
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3) var(--space-3);
+	gap: var(--card-gap);
+	padding: var(--card-pad);
 	border: 1px solid var(--border);
 	border-radius: var(--radius-2);
 	background: var(--bg);

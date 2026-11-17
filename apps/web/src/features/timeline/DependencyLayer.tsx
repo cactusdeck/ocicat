@@ -3,7 +3,7 @@ import { memo } from "react";
 import { useT } from "../../i18n";
 import type { RoadmapWindow } from "../roadmap/roadmapModel";
 import styles from "./Timeline.module.css";
-import { isBroken, ROW_PX, type Span, xOfDay } from "./timelineModel";
+import { isBroken, type Span, xOfDay } from "./timelineModel";
 
 /** A "blocks" relation between two tasks of the project, with where its ends are drawn. */
 export interface Link {
@@ -33,16 +33,19 @@ export const DependencyLayer = memo(function DependencyLayer({
 	win,
 	dayPx,
 	rows,
+	rowPx,
 	range,
 }: {
 	links: readonly Link[];
 	win: RoadmapWindow;
 	dayPx: number;
 	rows: number;
+	/** How tall each row is (the density's). */
+	rowPx: number;
 	range: { start: number; end: number };
 }) {
 	const width = win.days * dayPx;
-	const height = rows * ROW_PX;
+	const height = rows * rowPx;
 	const drawn = links.filter(
 		(l): l is Link & { from: object; to: object } =>
 			l.from !== null &&
@@ -88,9 +91,9 @@ export const DependencyLayer = memo(function DependencyLayer({
 			{drawn.map((link) => {
 				const broken = brokenOf(link);
 				const x1 = xOfDay(win, addDays(link.from.span.end, 1), dayPx);
-				const y1 = link.from.index * ROW_PX + ROW_PX / 2;
+				const y1 = link.from.index * rowPx + rowPx / 2;
 				const x2 = xOfDay(win, link.to.span.start, dayPx);
-				const y2 = link.to.index * ROW_PX + ROW_PX / 2;
+				const y2 = link.to.index * rowPx + rowPx / 2;
 				return (
 					<path
 						key={link.id}

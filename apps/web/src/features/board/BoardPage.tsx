@@ -28,6 +28,7 @@ import styles from "./Board.module.css";
 import { BoardColumn, ColumnTitle } from "./BoardColumn";
 import { BoardDnd } from "./BoardDnd";
 import { BoardLanes } from "./BoardLanes";
+import { backdropVars } from "./backdrop";
 import { laneFieldOf, PROJECT_LANES } from "./lanes";
 import { useBoardMove } from "./moveCache";
 
@@ -82,6 +83,7 @@ function Board({
 	const mover = useBoardMove(scope, config);
 	const lookups = useMemo(() => rowLookups(scope), [scope]);
 	const archived = project.archivedAt !== null;
+	const background = project.background;
 	const canCreate = !isGuest && !archived;
 	const empty = scope.statuses.every((status) => status.taskCount === 0);
 	const filtered =
@@ -211,7 +213,14 @@ function Board({
 						<Skeleton width="50%" height={20} />
 					</div>
 				)}
-				{body}
+				{/* Always this box, so a background arriving or leaving does not remount the board. */}
+				<div
+					className={background ? styles.backdrop : undefined}
+					data-board-background={background?.kind}
+					style={background ? backdropVars(background) : undefined}
+				>
+					{body}
+				</div>
 				{canCreate ? (
 					<CreateTaskDialog
 						open={creating}

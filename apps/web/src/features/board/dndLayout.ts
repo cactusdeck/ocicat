@@ -1,8 +1,20 @@
 import { vi } from "vitest";
+import { DENSITY_METRICS } from "../../app/density";
+
+/** The card size of the density on `<html>`, as `--card-min-h` and `--card-gap` draw it. */
+function cardMetrics() {
+	const density =
+		document.documentElement.dataset.density === "compact"
+			? "compact"
+			: "comfortable";
+	const { cardMinH, cardGap } = DENSITY_METRICS[density];
+	return { height: cardMinH, stride: cardMinH + cardGap };
+}
 
 /**
- * jsdom has no layout: columns sit 300 px apart, cards 100 px apart, each 92 px tall. On a board with
- * lanes each lane is 1000 px below the one before, and its cells (`[data-cell]`) sit 300 px apart.
+ * jsdom has no layout: columns sit 300 px apart, cards one card and one gap apart, each as tall as
+ * the density's card (92 px and 8 px comfortable). On a board with lanes each lane is 1000 px below
+ * the one before, and its cells (`[data-cell]`) sit 300 px apart.
  */
 export function stubLayout() {
 	const rect = (left: number, top: number, width: number, height: number) =>
@@ -44,7 +56,13 @@ export function stubLayout() {
 				const cards = Array.from(
 					cell.querySelectorAll("li[data-task-id]"),
 				).filter((c) => !c.closest("[data-overlay]"));
-				return rect(left + 8, top + 40 + cards.indexOf(card) * 100, 272, 92);
+				const { height, stride } = cardMetrics();
+				return rect(
+					left + 8,
+					top + 40 + cards.indexOf(card) * stride,
+					272,
+					height,
+				);
 			}
 			return rect(left + 8, top + 40, 272, 800);
 		}
@@ -57,7 +75,8 @@ export function stubLayout() {
 			const cards = Array.from(
 				section.querySelectorAll("li[data-task-id]"),
 			).filter((c) => !c.closest("[data-overlay]"));
-			return rect(left + 8, 40 + cards.indexOf(card) * 100, 272, 92);
+			const { height, stride } = cardMetrics();
+			return rect(left + 8, 40 + cards.indexOf(card) * stride, 272, height);
 		}
 		return rect(left + 8, 40, 272, 700);
 	};

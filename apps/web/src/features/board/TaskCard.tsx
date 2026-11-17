@@ -1,6 +1,7 @@
 import type { TaskSummaryDTO } from "@cactusdeck/pulso-shared";
 import type { HTMLAttributes, Ref } from "react";
 import { Link } from "react-router";
+import { useDensity } from "../../app/density";
 import { useT } from "../../i18n";
 import { colorVars } from "../../ui";
 import { PriorityIcon } from "../../ui/PriorityIcon";
@@ -19,6 +20,9 @@ import type { TaskLookups } from "../tasks/TaskRow";
 import taskStyles from "../tasks/Tasks.module.css";
 import styles from "./Board.module.css";
 import { type MoveControl, MoveMenu } from "./MoveMenu";
+
+/** A compact card leaves out the epic's name and shows at most this many labels before "+n". */
+const COMPACT_LABELS = 2;
 
 export interface TaskCardProps extends HTMLAttributes<HTMLLIElement> {
 	task: TaskSummaryDTO;
@@ -40,6 +44,7 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 	// On a board that mixes projects each card says which, and its status there.
 	const project = lookups.projects?.get(task.projectId);
 	const status = lookups.statuses?.get(task.statusId);
+	const compact = useDensity().density === "compact";
 	return (
 		<li
 			data-task-id={task.id}
@@ -84,8 +89,12 @@ export function TaskCard({ task, lookups, move, ref, ...rest }: TaskCardProps) {
 					) : null}
 				</div>
 			) : null}
-			<EpicName task={task} />
-			<TaskLabels task={task} lookups={lookups} />
+			{compact ? null : <EpicName task={task} />}
+			<TaskLabels
+				task={task}
+				lookups={lookups}
+				{...(compact ? { max: COMPACT_LABELS } : {})}
+			/>
 			<div className={styles.cardMeta}>
 				<AgentEditedMark task={task} />
 				<SubtaskProgress task={task} />
