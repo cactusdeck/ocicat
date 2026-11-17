@@ -179,3 +179,37 @@ describe("parseView", () => {
 		expect(parseView(params("f="), defaults).filter.conditions).toEqual([]);
 	});
 });
+
+describe("lanes in the address", () => {
+	const BOARD: ViewConfig = { ...DEFAULTS, layout: "board" };
+
+	it("reads lanes=assignee and lanes=epic on a board, and nothing for 'none' or garbage", () => {
+		expect(parseView(params("lanes=assignee"), BOARD).lanes).toBe("assignee");
+		expect(parseView(params("lanes=epic"), BOARD).lanes).toBe("epic");
+		// No lanes is the default and is left out, as views saved before lanes are.
+		expect(parseView(params("lanes=none"), BOARD)).toEqual(BOARD);
+		expect(parseView(params("lanes=people"), BOARD)).toEqual(BOARD);
+		expect("lanes" in parseView(params(""), BOARD)).toBe(false);
+	});
+
+	it("a list has no lanes: the parameter is ignored there", () => {
+		expect(parseView(params("lanes=assignee"), DEFAULTS)).toEqual(DEFAULTS);
+	});
+
+	it("writes lanes only when they differ from the default, and drops a stale one", () => {
+		expect(writeView({ ...BOARD, lanes: "epic" }, BOARD).get("lanes")).toBe(
+			"epic",
+		);
+		expect(writeView({ ...BOARD, lanes: "none" }, BOARD).has("lanes")).toBe(
+			false,
+		);
+		expect(
+			writeView(BOARD, BOARD, params("lanes=assignee&view=v1")).toString(),
+		).toBe("view=v1");
+	});
+
+	it("round-trips", () => {
+		const config: ViewConfig = { ...BOARD, lanes: "assignee" };
+		expect(parseView(writeView(config, BOARD), BOARD)).toEqual(config);
+	});
+});

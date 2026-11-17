@@ -12,6 +12,8 @@ function canonical(config: ViewConfig, ignoreLayout: boolean): string {
 		config.sort.field,
 		config.sort.dir,
 		config.groupBy,
+		// A view saved before lanes has none.
+		config.lanes ?? "none",
 	]);
 }
 

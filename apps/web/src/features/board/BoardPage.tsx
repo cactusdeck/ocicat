@@ -25,13 +25,18 @@ import { ViewOptions } from "../views/ViewOptions";
 import { ViewPicker } from "../views/ViewPicker";
 import { useViewState } from "../views/viewState";
 import styles from "./Board.module.css";
-import { BoardColumn } from "./BoardColumn";
+import { BoardColumn, ColumnTitle } from "./BoardColumn";
 import { BoardDnd } from "./BoardDnd";
+import { BoardLanes } from "./BoardLanes";
+import { laneFieldOf, PROJECT_LANES } from "./lanes";
 import { useBoardMove } from "./moveCache";
 
 const BOARD_DEFAULTS = PROJECT_DEFAULTS.board;
 
-/** The project's board: a column per status, filtered and sorted as the address says. */
+/**
+ * The project's board: a column per status, filtered and sorted as the address says, split into
+ * swimlanes by person or epic when the view asks for them.
+ */
 export default function BoardPage() {
 	const project = useCurrentProject();
 	const { workspace } = useShell();
@@ -55,8 +60,20 @@ function Board({
 	});
 	const { config } = view;
 	const { scope, ready } = useProjectScope(workspace, project);
+	// A project's board has lanes by person or by epic (by project there would be one).
+	const laneField = laneFieldOf(config.lanes);
 	// One request for the filter bar and for every column's count.
 	const counts = useTaskCounts(scope, config.filter, "status");
+	// With lanes, one more: the tasks of each lane, per column.
+	const laneCounts = useTaskCounts(
+		scope,
+		config.filter,
+		laneField ?? "status",
+		{
+			thenBy: "status",
+			enabled: laneField !== undefined,
+		},
+	);
 	// The WIP number counts every task of the column, with no filter (the tasks that count for the flow).
 	const limited = scope.statuses.some((status) => status.wipLimit !== null);
 	const totals = useTaskCounts(scope, EMPTY_FILTER, "status", {
@@ -81,14 +98,17 @@ function Board({
 				/>
 			</div>
 		);
-	} else if (counts.isError) {
+	} else if (counts.isError || (laneField && laneCounts.isError)) {
 		body = (
 			<ErrorState
 				message={t("tasks.loadError")}
-				onRetry={() => counts.refetch()}
+				onRetry={() => {
+					if (counts.isError) void counts.refetch();
+					if (laneCounts.isError) void laneCounts.refetch();
+				}}
 			/>
 		);
-	} else if (!ready || !counts.data) {
+	} else if (!ready || !counts.data || (laneField && !laneCounts.data)) {
 		body = (
 			<div className={taskStyles.barSkeleton} aria-hidden="true">
 				<Skeleton width="60%" height={16} />
@@ -100,34 +120,54 @@ function Board({
 		const totalOf = totals.data
 			? new Map(totals.data.groups.map((g) => [g.key, g.count]))
 			: null;
-		body = (
-			<BoardDnd
-				mover={mover}
-				statuses={scope.statuses}
-				sort={config.sort}
-				lookups={lookups}
-			>
-				<section
-					ref={boardRef}
-					className={styles.board}
-					aria-label={t("board.label")}
-				>
-					{scope.statuses.map((status) => (
-						<BoardColumn
-							key={status.id}
-							scope={scope}
-							config={config}
+		body =
+			laneField && laneCounts.data ? (
+				<BoardLanes
+					scope={scope}
+					config={config}
+					field={laneField}
+					laneCounts={laneCounts.data}
+					columnHead={(status) => (
+						<ColumnTitle
 							status={status}
 							count={byStatus.get(status.id) ?? 0}
 							total={totalOf ? (totalOf.get(status.id) ?? 0) : null}
 							filtered={filtered}
-							lookups={lookups}
-							mover={mover}
+							foldable={status.category === "canceled"}
 						/>
-					))}
-				</section>
-			</BoardDnd>
-		);
+					)}
+					lookups={lookups}
+					mover={mover}
+					boardRef={boardRef}
+				/>
+			) : (
+				<BoardDnd
+					mover={mover}
+					statuses={scope.statuses}
+					sort={config.sort}
+					lookups={lookups}
+				>
+					<section
+						ref={boardRef}
+						className={styles.board}
+						aria-label={t("board.label")}
+					>
+						{scope.statuses.map((status) => (
+							<BoardColumn
+								key={status.id}
+								scope={scope}
+								config={config}
+								status={status}
+								count={byStatus.get(status.id) ?? 0}
+								total={totalOf ? (totalOf.get(status.id) ?? 0) : null}
+								filtered={filtered}
+								lookups={lookups}
+								mover={mover}
+							/>
+						))}
+					</section>
+				</BoardDnd>
+			);
 	}
 	return (
 		<PeekProvider>
@@ -142,7 +182,12 @@ function Board({
 						{empty ? null : (
 							<>
 								<ViewPicker scope={scope} view={view} ready={ready} />
-								<ViewOptions scope={scope} view={view} grouping={false} />
+								<ViewOptions
+									scope={scope}
+									view={view}
+									grouping={false}
+									lanes={PROJECT_LANES}
+								/>
 							</>
 						)}
 						{canCreate ? (

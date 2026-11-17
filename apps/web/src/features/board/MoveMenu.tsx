@@ -4,7 +4,7 @@ import type {
 	TaskSummaryDTO,
 } from "@cactusdeck/pulso-shared";
 import { useT } from "../../i18n";
-import { Button, Menu, type MenuItem } from "../../ui";
+import { Button, Menu, type MenuItem, type MenuSelectContext } from "../../ui";
 import { MoveIcon } from "../../ui/icons";
 import { ariaKeys } from "../../ui/shortcutKeys";
 import { keysOf } from "../palette/shortcuts";
@@ -19,6 +19,8 @@ export interface MoveControl {
 	/** The task's last move has not been answered yet. */
 	pending: boolean;
 	onMove(toStatusId: string, atEnd: boolean): void;
+	/** On a board with lanes: opens the choice of another lane ("Mover a carril…"). */
+	onLane?: (context: MenuSelectContext) => void;
 }
 
 /** The control for one task, or undefined where the person cannot move tasks. */
@@ -27,6 +29,8 @@ export function moveControl(
 	statuses: readonly StatusDTO[],
 	sort: TaskSort,
 	task: TaskSummaryDTO,
+	/** On a board with lanes: what "Mover a carril…" opens for this task. */
+	onLane?: (context: MenuSelectContext) => void,
 ): MoveControl | undefined {
 	if (!mover.canMove) return undefined;
 	return {
@@ -35,12 +39,14 @@ export function moveControl(
 		pending: mover.pendingIds.has(task.id),
 		onMove: (toStatusId, atEnd) =>
 			mover.move(task, toStatusId, null, atEnd ? { atEnd } : undefined),
+		...(onLane ? { onLane } : {}),
 	};
 }
 
 /**
  * The "Mover" button of a card or row: a menu with each status and, in manual order, "Al principio"
- * and "Al final" of each. Everything dragging does can be done from here with the keyboard.
+ * and "Al final" of each; on a board with lanes, "Mover a carril…" too. Everything dragging does can
+ * be done from here with the keyboard.
  */
 export function MoveMenu({
 	task,
@@ -78,6 +84,16 @@ export function MoveMenu({
 				},
 			];
 		}),
+		...(move.onLane
+			? [
+					{ separator: true as const },
+					{
+						id: "lane",
+						label: t("board.move.toLane"),
+						onSelect: move.onLane,
+					},
+				]
+			: []),
 	];
 	return (
 		<Menu

@@ -1,5 +1,16 @@
-import type { StatusDTO, ViewConfig } from "@cactusdeck/pulso-shared";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import type {
+	StatusDTO,
+	TaskSummaryDTO,
+	ViewConfig,
+} from "@cactusdeck/pulso-shared";
+import {
+	Fragment,
+	type RefObject,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
 import { useTaskSearch } from "../../api/search";
 import { useT } from "../../i18n";
 import { Button, colorVars } from "../../ui";
@@ -10,7 +21,7 @@ import type { TaskLookups } from "../tasks/TaskRow";
 import type { Scope } from "../views/TaskScope";
 import styles from "./Board.module.css";
 import { ColumnCards, DraggableCard, DropGap, useColumnDnd } from "./BoardDnd";
-import { moveControl } from "./MoveMenu";
+import { type MoveControl, moveControl } from "./MoveMenu";
 import type { BoardMover } from "./moveCache";
 
 /**
@@ -18,7 +29,7 @@ import type { BoardMover } from "./moveCache";
  * is reached, even when the wheel is spun faster than the answer arrives. Otherwise "Cargar más"
  * is on screen when the cards land above it and is pushed away (a layout shift).
  */
-const LOOK_AHEAD = "800px";
+export const LOOK_AHEAD = "800px";
 
 /**
  * "n / limit" of a column with a WIP limit, and "Límite superado" in words once n passes it: the
@@ -49,6 +60,153 @@ function WipBadge({ total, limit }: { total: number; limit: number }) {
 	);
 }
 
+/** What a column's heading says: its name, its count (with the filter on) and its WIP limit. */
+export function ColumnTitle({
+	status,
+	count,
+	total,
+	filtered,
+	foldable,
+}: {
+	status: StatusDTO;
+	count: number;
+	total: number | null;
+	filtered: boolean;
+	foldable: boolean;
+}) {
+	return (
+		<>
+			{foldable ? <ChevronDownIcon size={14} /> : null}
+			<span className={styles.dot} aria-hidden="true" />
+			<span className={styles.columnName}>{status.name}</span>{" "}
+			{status.wipLimit !== null && total !== null && !filtered ? null : (
+				<span className={styles.count}>{count}</span>
+			)}
+			{status.wipLimit !== null && total !== null ? (
+				<WipBadge total={total} limit={status.wipLimit} />
+			) : null}
+		</>
+	);
+}
+
+/** The pages of one column's (or cell's) search. */
+type Pages = ReturnType<typeof useTaskSearch>;
+
+/**
+ * The cards of a column, or of a cell of a lane, 50 at a time: placeholders while the first page
+ * comes, the error with a retry, the cards with the places a dragged card can land, and the next
+ * page asked for as the end comes near (`root` is the box that scrolls).
+ */
+export function CardList({
+	pages,
+	tasks,
+	count,
+	statusId,
+	laneKey,
+	group,
+	lookups,
+	moveOf,
+	root,
+	emptyText,
+}: {
+	pages: Pages;
+	tasks: readonly TaskSummaryDTO[];
+	count: number;
+	statusId: string;
+	laneKey?: string | null;
+	/** How the list is named: "Tareas de {group}". */
+	group: string;
+	lookups: TaskLookups;
+	moveOf(task: TaskSummaryDTO): MoveControl | undefined;
+	root: RefObject<HTMLElement | null>;
+	/** Say "nothing here" when it is empty (a column does; a cell stays quiet). */
+	emptyText: boolean;
+}) {
+	const t = useT();
+	const moreRef = useRef<HTMLButtonElement>(null);
+	const loadedPages = pages.data?.pages.length ?? 0;
+	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+	// The next page is asked for as the end of the column comes near; the button is there for
+	// whoever cannot scroll (and for a browser without the observer).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new page re-arms the observer
+	useEffect(() => {
+		const node = moreRef.current;
+		if (!node || !hasNextPage || isFetchingNextPage) return;
+		// The root is the box that scrolls: against the window the column clips the button, and
+		// the margin would do nothing.
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
+			},
+			{ root: root.current, rootMargin: LOOK_AHEAD },
+		);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [hasNextPage, isFetchingNextPage, fetchNextPage, loadedPages, root]);
+	const withLane = laneKey === undefined ? {} : { laneKey };
+	return (
+		<>
+			{pages.isError ? (
+				<ErrorState
+					message={t("tasks.loadError")}
+					onRetry={() => pages.refetch()}
+				/>
+			) : pages.data === undefined && count > 0 ? (
+				<ul className={styles.cards} aria-busy="true">
+					{Array.from({ length: Math.min(count, 3) || 1 }, (_, n) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
+						<li key={n} className={styles.cardPlaceholder}>
+							<Skeleton width="70%" height={14} />
+						</li>
+					))}
+				</ul>
+			) : tasks.length === 0 ? (
+				emptyText ? (
+					<p className={styles.columnEmpty}>{t("tasks.sectionEmpty")}</p>
+				) : null
+			) : (
+				<ColumnCards tasks={tasks}>
+					<ul
+						className={styles.cards}
+						aria-label={t("tasks.group.list", { group })}
+					>
+						<DropGap statusId={statusId} {...withLane} afterTaskId={null} />
+						{tasks.map((task) => (
+							<Fragment key={task.id}>
+								<DraggableCard
+									task={task}
+									lookups={lookups}
+									move={moveOf(task)}
+									{...withLane}
+								/>
+								<DropGap
+									statusId={statusId}
+									{...withLane}
+									afterTaskId={task.id}
+								/>
+							</Fragment>
+						))}
+					</ul>
+				</ColumnCards>
+			)}
+			{pages.hasNextPage ? (
+				<div className={styles.more}>
+					<Button
+						ref={moreRef}
+						size="sm"
+						loading={pages.isFetchingNextPage}
+						onClick={() => {
+							void pages.fetchNextPage();
+						}}
+					>
+						{t("tasks.loadMore")}
+					</Button>
+				</div>
+			) : null}
+		</>
+	);
+}
+
 /**
  * One status of the board: its name, color and count (from the server, with the filter on), and
  * its cards 50 at a time in the view's order. A canceled column starts folded into a strip and
@@ -74,7 +232,6 @@ export function BoardColumn({
 	lookups: TaskLookups;
 	mover: BoardMover;
 }) {
-	const t = useT();
 	const bodyId = useId();
 	const foldable = status.category === "canceled";
 	const [open, setOpen] = useState(!foldable);
@@ -85,41 +242,17 @@ export function BoardColumn({
 		{ enabled: open && count > 0 },
 	);
 	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
-	const loadedPages = pages.data?.pages.length ?? 0;
 	const dnd = useColumnDnd({ status, tasks, open, setOpen });
-	const moreRef = useRef<HTMLButtonElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
-	const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
-	// The next page is asked for as the end of the column comes near; the button is there for
-	// whoever cannot scroll (and for a browser without the observer).
-	// biome-ignore lint/correctness/useExhaustiveDependencies: a new page re-arms the observer
-	useEffect(() => {
-		const node = moreRef.current;
-		if (!node || !hasNextPage || isFetchingNextPage) return;
-		// The root is the column's own scroll box: against the window the column clips the
-		// button, and the margin would do nothing.
-		const observer = new IntersectionObserver(
-			(entries) => {
-				if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
-			},
-			{ root: scrollRef.current, rootMargin: LOOK_AHEAD },
-		);
-		observer.observe(node);
-		return () => observer.disconnect();
-	}, [hasNextPage, isFetchingNextPage, fetchNextPage, loadedPages]);
 
 	const head = (
-		<>
-			{foldable ? <ChevronDownIcon size={14} /> : null}
-			<span className={styles.dot} aria-hidden="true" />
-			<span className={styles.columnName}>{status.name}</span>{" "}
-			{status.wipLimit !== null && total !== null && !filtered ? null : (
-				<span className={styles.count}>{count}</span>
-			)}
-			{status.wipLimit !== null && total !== null ? (
-				<WipBadge total={total} limit={status.wipLimit} />
-			) : null}
-		</>
+		<ColumnTitle
+			status={status}
+			count={count}
+			total={total}
+			filtered={filtered}
+			foldable={foldable}
+		/>
 	);
 	return (
 		<section
@@ -148,61 +281,19 @@ export function BoardColumn({
 			</h2>
 			{open ? (
 				<div id={bodyId} ref={scrollRef} className={styles.columnBody}>
-					{pages.isError ? (
-						<ErrorState
-							message={t("tasks.loadError")}
-							onRetry={() => pages.refetch()}
-						/>
-					) : pages.data === undefined && count > 0 ? (
-						<ul className={styles.cards} aria-busy="true">
-							{Array.from({ length: Math.min(count, 3) || 1 }, (_, n) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: static placeholders
-								<li key={n} className={styles.cardPlaceholder}>
-									<Skeleton width="70%" height={14} />
-								</li>
-							))}
-						</ul>
-					) : tasks.length === 0 ? (
-						<p className={styles.columnEmpty}>{t("tasks.sectionEmpty")}</p>
-					) : (
-						<ColumnCards tasks={tasks}>
-							<ul
-								className={styles.cards}
-								aria-label={t("tasks.group.list", { group: status.name })}
-							>
-								<DropGap statusId={status.id} afterTaskId={null} />
-								{tasks.map((task) => (
-									<Fragment key={task.id}>
-										<DraggableCard
-											task={task}
-											lookups={lookups}
-											move={moveControl(
-												mover,
-												scope.statuses,
-												config.sort,
-												task,
-											)}
-										/>
-										<DropGap statusId={status.id} afterTaskId={task.id} />
-									</Fragment>
-								))}
-							</ul>
-						</ColumnCards>
-					)}
-					{pages.hasNextPage ? (
-						<div className={styles.more}>
-							<Button
-								ref={moreRef}
-								size="sm"
-								loading={pages.isFetchingNextPage}
-								onClick={() => {
-									void pages.fetchNextPage();
-								}}
-							>
-								{t("tasks.loadMore")}
-							</Button>
-						</div>
-					) : null}
+					<CardList
+						pages={pages}
+						tasks={tasks}
+						count={count}
+						statusId={status.id}
+						group={status.name}
+						lookups={lookups}
+						moveOf={(task) =>
+							moveControl(mover, scope.statuses, config.sort, task)
+						}
+						root={scrollRef}
+						emptyText
+					/>
 				</div>
 			) : null}
 		</section>

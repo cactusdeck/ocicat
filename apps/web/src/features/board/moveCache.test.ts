@@ -390,3 +390,182 @@ describe("hidesStatus", () => {
 		).toBe(false);
 	});
 });
+
+describe("applyMove on a board with lanes (lane × column cells)", () => {
+	const lanes = { filter: NO_FILTER, sort: MANUAL, lanes: "owner" } as const;
+	const own = (
+		n: number,
+		statusId: string,
+		people: string[],
+		primary?: string,
+	) =>
+		makeTask({
+			number: n,
+			statusId,
+			title: `T${n}`,
+			assigneeIds: people,
+			primaryAssigneeId: primary ?? null,
+		});
+	const cell = (lane: string | null, statusId: string) =>
+		searchKeys.list(scope, lanes, [
+			{ field: "owner", key: lane },
+			{ field: "status", key: statusId },
+		]);
+	const laneCounts = () =>
+		qcData<TaskCountsDTO>(
+			searchKeys.counts(scope, NO_FILTER, "owner", "status"),
+		);
+	let qcRef: QueryClient;
+	const qcData = <T>(key: readonly unknown[]) => qcRef.getQueryData<T>(key);
+	const cellTitles = (lane: string | null, statusId: string) =>
+		(qcData<Pages>(cell(lane, statusId))?.pages ?? []).map((p) =>
+			p.items.map((i) => i.title),
+		);
+	const sub = (lane: string | null) =>
+		Object.fromEntries(
+			(laneCounts()?.groups.find((g) => g.key === lane)?.sub ?? []).map((s) => [
+				s.key,
+				s.count,
+			]),
+		);
+
+	// Ana (u1): T1 to do (assigned to Ana and Beto, Ana first), T2 doing. Beto (u2): T3 to do.
+	const t1 = own(1, todo.id, ["u1", "u2"]);
+	const t2 = own(2, doing.id, ["u1"]);
+	const t3 = own(3, todo.id, ["u2"]);
+	const t4 = own(4, todo.id, []);
+	function lanesBoard() {
+		const qc = new QueryClient();
+		qcRef = qc;
+		qc.setQueryData(cell("u1", todo.id), pages([[t1]], 1));
+		qc.setQueryData(cell("u1", doing.id), pages([[t2]], 1));
+		qc.setQueryData(cell("u2", todo.id), pages([[t3]], 1));
+		qc.setQueryData(cell(null, todo.id), pages([[t4]], 1));
+		qc.setQueryData(
+			searchKeys.counts(scope, NO_FILTER, "status"),
+			counts({ [todo.id]: 3, [doing.id]: 1, [review.id]: 0, [done.id]: 0 }),
+		);
+		qc.setQueryData(searchKeys.counts(scope, NO_FILTER, "owner", "status"), {
+			total: 4,
+			scopeTotal: 99,
+			groups: [
+				{
+					key: "u1",
+					count: 2,
+					sub: [
+						{ key: todo.id, count: 1 },
+						{ key: doing.id, count: 1 },
+					],
+				},
+				{ key: "u2", count: 1, sub: [{ key: todo.id, count: 1 }] },
+				{ key: null, count: 1, sub: [{ key: todo.id, count: 1 }] },
+			],
+		} satisfies TaskCountsDTO);
+		return qc;
+	}
+
+	it("moves a card to another lane and column at once: the card becomes Beto's, the counts of both levels follow", () => {
+		const qc = lanesBoard();
+		const snap = applyMove(qc, scope, lanes, {
+			task: t1,
+			to: doing,
+			toLane: "u2",
+			afterTaskId: null,
+		});
+		expect(cellTitles("u1", todo.id)).toEqual([[]]);
+		expect(cellTitles("u2", doing.id)).toEqual([["T1"]]);
+		const moved = qcData<Pages>(cell("u2", doing.id))?.pages[0]?.items[0];
+		expect(moved?.statusId).toBe(doing.id);
+		expect(moved?.primaryAssigneeId).toBe("u2");
+		expect(moved?.assigneeIds).toEqual(["u1", "u2"]);
+		expect(sub("u1")).toEqual({ [todo.id]: 0, [doing.id]: 1 });
+		expect(sub("u2")).toEqual({ [todo.id]: 1, [doing.id]: 1 });
+		expect(laneCounts()?.groups.map((g) => g.count)).toEqual([1, 2, 1]);
+		expect(countOf(qc, todo.id)).toBe(2);
+		expect(countOf(qc, doing.id)).toBe(2);
+		rollbackMove(qc, snap);
+		expect(cellTitles("u1", todo.id)).toEqual([["T1"]]);
+		expect(qcData(cell("u2", doing.id))).toBeUndefined();
+		expect(sub("u2")).toEqual({ [todo.id]: 1 });
+	});
+
+	it("moving to another lane in the same column changes the lane counts, not the column's", () => {
+		const qc = lanesBoard();
+		applyMove(qc, scope, lanes, {
+			task: t3,
+			to: todo,
+			toLane: "u1",
+			afterTaskId: t1.id,
+		});
+		expect(cellTitles("u1", todo.id)).toEqual([["T1", "T3"]]);
+		expect(cellTitles("u2", todo.id)).toEqual([[]]);
+		expect(countOf(qc, todo.id)).toBe(3);
+		expect(sub("u1")).toEqual({ [todo.id]: 2, [doing.id]: 1 });
+		expect(sub("u2")).toEqual({ [todo.id]: 0 });
+	});
+
+	it("to 'Sin asignar' the card loses its people", () => {
+		lanesBoard();
+		applyMove(qcRef, scope, lanes, {
+			task: t3,
+			to: todo,
+			toLane: null,
+			afterTaskId: null,
+		});
+		const moved = qcData<Pages>(cell(null, todo.id))?.pages[0]?.items[0];
+		expect(moved?.title).toBe("T3");
+		expect(moved?.assigneeIds).toEqual([]);
+		expect(moved?.primaryAssigneeId).toBeNull();
+	});
+
+	it("a move that keeps its place (the lane menu) finds it by rank in the target cell", () => {
+		const qc = lanesBoard();
+		const t0 = own(0, todo.id, ["u2"]);
+		qc.setQueryData(cell("u2", todo.id), pages([[t0, t3]], 2));
+		applyMove(qc, scope, lanes, {
+			task: t1,
+			to: todo,
+			toLane: "u2",
+			byRank: true,
+		});
+		expect(cellTitles("u2", todo.id)).toEqual([["T0", "T1", "T3"]]);
+	});
+
+	it("an epic lane sets the card's epic", () => {
+		const qc = new QueryClient();
+		qcRef = qc;
+		const epics = { filter: NO_FILTER, sort: MANUAL, lanes: "epic" } as const;
+		const key = (lane: string | null) =>
+			searchKeys.list(scope, epics, [
+				{ field: "epic", key: lane },
+				{ field: "status", key: todo.id },
+			]);
+		const task = makeTask({ number: 7, statusId: todo.id, title: "T7" });
+		qc.setQueryData(key(null), pages([[task]], 1));
+		qc.setQueryData(key("e1"), pages([[]], 0));
+		applyMove(qc, scope, epics, {
+			task,
+			to: todo,
+			toLane: "e1",
+			afterTaskId: null,
+		});
+		expect(qcData<Pages>(key("e1"))?.pages[0]?.items[0]?.epicId).toBe("e1");
+	});
+
+	it("leaves the caches of the board without lanes alone, and those of the other lane kind", () => {
+		const qc = lanesBoard();
+		const plain = searchKeys.list(scope, config, {
+			field: "status",
+			key: todo.id,
+		});
+		const data = pages([[t1, t3, t4]], 3);
+		qc.setQueryData(plain, data);
+		applyMove(qc, scope, lanes, {
+			task: t1,
+			to: todo,
+			toLane: "u2",
+			afterTaskId: null,
+		});
+		expect(qc.getQueryData(plain)).toStrictEqual(data);
+	});
+});

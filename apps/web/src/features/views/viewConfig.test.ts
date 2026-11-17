@@ -77,3 +77,18 @@ describe("sameConfig", () => {
 		expect(sameConfig(base, board, { ignoreLayout: true })).toBe(true);
 	});
 });
+
+describe("sameConfig and lanes", () => {
+	const board: ViewConfig = { ...base, layout: "board" };
+
+	it("a view saved before lanes reads as 'none'", () => {
+		expect(sameConfig(board, { ...board, lanes: "none" })).toBe(true);
+	});
+
+	it("tells lanes apart", () => {
+		expect(sameConfig(board, { ...board, lanes: "assignee" })).toBe(false);
+		expect(
+			sameConfig({ ...board, lanes: "epic" }, { ...board, lanes: "assignee" }),
+		).toBe(false);
+	});
+});

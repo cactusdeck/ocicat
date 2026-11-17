@@ -124,6 +124,133 @@ button.columnToggle:hover {
 	text-align: center;
 }
 
+/* ---- lanes ---- */
+/* With lanes the board scrolls both ways in its own box: the columns' headings stay on top and
+   each lane's heading stays on the left while the cells scroll under them. */
+.lanes {
+	--cell-w: clamp(220px, 58vw, 288px);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
+	max-height: calc(100dvh - 260px);
+	padding-bottom: var(--space-3);
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.lanesHead,
+.laneCells {
+	display: flex;
+	gap: var(--space-3);
+	width: max-content;
+}
+.lanesHead {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--bg);
+}
+.headCell {
+	flex: 0 0 var(--cell-w);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	background: var(--surface);
+}
+.headCell[data-folded],
+.cell[data-folded] {
+	flex-basis: 44px;
+}
+.headCell[data-folded] .columnName {
+	display: none;
+}
+.headCell[data-folded] .columnToggle {
+	justify-content: center;
+	padding-inline: 0;
+}
+.lane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.laneHead {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	width: max-content;
+	max-width: 100%;
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: 600;
+}
+h4.laneHead {
+	font-size: var(--text-sm);
+}
+.laneToggle {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 32px;
+	padding: var(--space-1) var(--space-2);
+	border: 0;
+	border-radius: var(--radius-2);
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.laneToggle:hover {
+	background: var(--surface-2);
+}
+.lane .laneToggle svg {
+	flex: none;
+	color: var(--text-2);
+	transition: transform var(--duration) ease;
+}
+.laneToggle[aria-expanded="false"] > svg:first-child {
+	transform: rotate(-90deg);
+}
+.laneName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.laneCells {
+	align-items: stretch;
+}
+.cell {
+	flex: 0 0 var(--cell-w);
+	min-height: 64px;
+	padding: var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	background: var(--surface);
+}
+.cell[data-drop-target] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+.othersNote {
+	position: sticky;
+	left: 0;
+	margin: 0 0 var(--space-2);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.laneChoices {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.laneChoice {
+	justify-content: flex-start;
+	width: 100%;
+}
+
 /* ---- cards ---- */
 .cards {
 	display: flex;
@@ -252,6 +379,8 @@ button.columnToggle:hover {
 	.card,
 	.dropGap,
 	.column,
+	.cell,
+	.lane .laneToggle svg,
 	.overlay .card {
 		transition: none;
 		animation: none;

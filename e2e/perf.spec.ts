@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
 import {
 	ADMIN,
+	ensurePerson,
 	expect,
 	openApi,
 	openSession,
@@ -15,6 +16,8 @@ import {
 //   - a move shows in its destination in under 100 ms
 //   - no request returns more than 50 tasks, and fewer than 400 cards are in the page
 //   - no long task over 200 ms while 5 pages of a column load, and nothing jumps while scrolling
+//   - with swimlanes by person (plan 03 of E2, task 6) the board is visible in under 1 s too, and a
+//     card moved to another lane shows there in under 100 ms
 const BOARD_VISIBLE_MS = 1000;
 const MOVE_VISIBLE_MS = 100;
 const MAX_PAGE = 50;
@@ -27,9 +30,17 @@ const RUNS = 5;
 const SPREAD = [300, 250, 200, 150, 100];
 const EPICS = 5;
 const TYPES = ["task", "story", "bug"] as const;
+// Six people share the tasks (one in seven has nobody): seven lanes by person. They sort after
+// the admin ("Ada Admin"), so the lanes read Ada, Perf A, Perf B, … and "Sin asignar" last.
+const PEOPLE = ["A", "B", "C", "D", "E"].map((letter) => ({
+	name: `Perf ${letter}`,
+	email: `perf-${letter.toLowerCase()}@example.com`,
+}));
 
 let slug = "";
 let statusIds: string[] = [];
+/** The id of "Perf A", the second lane by name. */
+let perfA = "";
 const PROJECT = { name: "Rendimiento", key: "PRF" };
 
 test.beforeAll(async ({ playwright }, testInfo) => {
@@ -44,6 +55,12 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 		);
 		statusIds = project.statuses.map((s) => s.id);
 		const me = await api.get<{ user: { id: string } }>("/auth/me");
+		const people = [me.user.id];
+		for (const person of PEOPLE)
+			people.push(
+				await ensurePerson(api, playwright, slug, person, "member", "es"),
+			);
+		perfA = people[1] ?? "";
 		// Five custom fields with a value on every task: two selects, a person, a text, a number.
 		const select = (name: string) =>
 			api.post<{ id: string; options: { id: string }[] }>(
@@ -80,6 +97,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 		const extra = (n: number) => ({
 			type: TYPES[n % TYPES.length],
 			epicId: epicIds[n % EPICS],
+			assigneeIds: n % 7 === 6 ? [] : [people[n % 7]],
 			fields: {
 				[stage.id]: stage.options[n % 4]?.id,
 				[area.id]: area.options[(n + 1) % 4]?.id,
@@ -333,6 +351,150 @@ test("a project with a thousand tasks: board in under a second, moves under 100 
 		);
 		expect(shift, "layout shift while scrolling").toBeLessThan(
 			MAX_LAYOUT_SHIFT,
+		);
+	} finally {
+		await context.close();
+	}
+});
+
+test("a thousand tasks in lanes by person: board in under a second, a move to another lane under 100 ms", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { context, page } = await openSession(
+		browser,
+		testInfo,
+		playwright,
+		ADMIN.email,
+	);
+	const results: Record<string, number | string> = {};
+	try {
+		const sizes = watchPages(page);
+		// 1. From the click on the "Tablero" tab (the list keeps `lanes=assignee` in the address) to a
+		//    card in every open column of the first lane. Each run starts from a fresh page: nothing
+		//    of the board is cached.
+		const times: number[] = [];
+		for (let run = 0; run < RUNS; run++) {
+			await page.goto(`/w/${slug}/p/${PROJECT.key}/list?lanes=assignee`);
+			await expect(cards(page).first()).toBeVisible();
+			const tab = page.getByRole("link", { name: "Tablero", exact: true });
+			await page.evaluate(() => {
+				const w = window as unknown as { __lanes?: number };
+				w.__lanes = undefined;
+				let start = 0;
+				document.addEventListener("click", () => (start = performance.now()), {
+					capture: true,
+					once: true,
+				});
+				const ready = () => {
+					const lane = document.querySelector(
+						"section[data-lanes] [data-lane]",
+					);
+					const cells = [
+						...(lane?.querySelectorAll<HTMLElement>("[data-cell]") ?? []),
+					].filter((c) => !c.hasAttribute("data-folded"));
+					return (
+						cells.length === 4 &&
+						cells.every((c) => {
+							const box = c
+								.querySelector("li[data-task-id]:not([data-overlay])")
+								?.getBoundingClientRect();
+							return box !== undefined && box.width > 0 && box.height > 0;
+						})
+					);
+				};
+				new MutationObserver((_, observer) => {
+					if (start > 0 && ready()) {
+						w.__lanes = performance.now() - start;
+						observer.disconnect();
+					}
+				}).observe(document.body, { childList: true, subtree: true });
+			});
+			await tab.click();
+			await page.waitForFunction(
+				() => (window as unknown as { __lanes?: number }).__lanes !== undefined,
+			);
+			times.push(
+				await page.evaluate(
+					() => (window as unknown as { __lanes: number }).__lanes,
+				),
+			);
+		}
+		const boardMs = median(times);
+		results["lanes board visible, median of 5 (ms)"] = Math.round(boardMs);
+		results["lanes board visible, all runs (ms)"] = times
+			.map((t) => Math.round(t))
+			.join(", ");
+		const lanes = page.locator("section[data-lanes] h3");
+		results["lanes on the board"] = await lanes.count();
+		await expect(lanes.first()).toContainText("Ada Admin");
+		await expect(lanes.nth(1)).toContainText("Perf A");
+		await expect(lanes.last()).toContainText("Sin asignar");
+		results["largest page of tasks (lanes)"] = Math.max(...sizes);
+		results["cards in the page (lanes)"] = await cards(page).count();
+		expect(Math.max(...sizes)).toBeLessThanOrEqual(MAX_PAGE);
+
+		// 2. "Mover a carril…" from Ada's lane to Perf A's: the card shows in the second lane in under
+		//    100 ms, and Perf A is its person in charge on the server.
+		const first = page
+			.locator("section[data-lanes] [data-lane]")
+			.first()
+			.locator("li[data-task-id]")
+			.first();
+		const taskId = (await first.getAttribute("data-task-id")) ?? "";
+		await first.locator("[data-move-trigger]").click();
+		await page.getByRole("menuitem", { name: "Mover a carril…" }).click();
+		const dialog = page.getByRole("dialog");
+		const choice = dialog.getByRole("button", { name: "Perf A", exact: true });
+		await expect(choice).toBeVisible();
+		await page.evaluate(
+			({ id }) => {
+				const w = window as unknown as { __laneMove?: number };
+				w.__laneMove = undefined;
+				let start = 0;
+				document.addEventListener("click", () => (start = performance.now()), {
+					capture: true,
+					once: true,
+				});
+				const seen = () =>
+					document
+						.querySelectorAll("section[data-lanes] [data-lane]")[1]
+						?.querySelector(`li[data-task-id="${id}"]`) != null;
+				new MutationObserver((_, observer) => {
+					if (start > 0 && seen()) {
+						w.__laneMove = performance.now() - start;
+						observer.disconnect();
+					}
+				}).observe(document.body, { childList: true, subtree: true });
+			},
+			{ id: taskId },
+		);
+		await choice.click();
+		await page.waitForFunction(
+			() =>
+				(window as unknown as { __laneMove?: number }).__laneMove !== undefined,
+		);
+		const moveMs = await page.evaluate(
+			() => (window as unknown as { __laneMove: number }).__laneMove,
+		);
+		results["move to another lane visible (ms)"] = Math.round(moveMs);
+		await expect
+			.poll(async () => {
+				const reload = await page.request.get(`/api/v1/tasks/${taskId}`);
+				return ((await reload.json()) as { primaryAssigneeId: string | null })
+					.primaryAssigneeId;
+			})
+			.toBe(perfA);
+
+		console.log(`perf results (lanes)\n${JSON.stringify(results, null, 2)}`);
+		for (const [name, value] of Object.entries(results))
+			testInfo.annotations.push({ type: name, description: String(value) });
+
+		expect(boardMs, "lanes board visible (median)").toBeLessThan(
+			BOARD_VISIBLE_MS,
+		);
+		expect(moveMs, "move to another lane visible").toBeLessThan(
+			MOVE_VISIBLE_MS,
 		);
 	} finally {
 		await context.close();

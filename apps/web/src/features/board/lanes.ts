@@ -1,0 +1,193 @@
+import {
+	type Lanes,
+	MAX_LANES,
+	type PersonDTO,
+	type TaskCountsDTO,
+	type TaskFilter,
+	type TaskSummaryDTO,
+	type UpdateTaskInput,
+} from "@cactusdeck/pulso-shared";
+import type { EpicInfo } from "../../api/search";
+import type { useT } from "../../i18n";
+
+/** The field a lane is counted and searched by: `owner` is a person's lane (see `laneKeyOf`). */
+export type LaneField = "owner" | "epic";
+
+/** What a project's board can be split into (the workspace's board adds "project"). */
+export const PROJECT_LANES: readonly Lanes[] = ["none", "assignee", "epic"];
+
+/** The field behind the lanes of a view, or undefined when the board has none it can draw. */
+export const laneFieldOf = (lanes: Lanes | undefined): LaneField | undefined =>
+	lanes === "assignee" ? "owner" : lanes === "epic" ? "epic" : undefined;
+
+/**
+ * The lane a task is in, as the server counts it: a person's lane is the primary assignee, else the
+ * first person assigned; an epic's lane is the task's own epic, else its parent's. Null = the lane
+ * without a value ("Sin asignar", "Sin épica").
+ */
+export function laneKeyOf(
+	task: Pick<
+		TaskSummaryDTO,
+		"primaryAssigneeId" | "assigneeIds" | "epicId" | "parentEpicId"
+	>,
+	field: LaneField,
+): string | null {
+	return field === "owner"
+		? (task.primaryAssigneeId ?? task.assigneeIds[0] ?? null)
+		: (task.epicId ?? task.parentEpicId ?? null);
+}
+
+/**
+ * The change that puts `task` in the lane `key`: a person becomes the primary assignee (and is
+ * assigned when they were not); "Sin asignar" takes every person off; an epic lane sets the epic.
+ */
+export function lanePatch(
+	task: Pick<TaskSummaryDTO, "assigneeIds">,
+	field: LaneField,
+	key: string | null,
+): UpdateTaskInput {
+	if (field === "epic") return { epicId: key };
+	if (key === null) return { removeAssigneeIds: [...task.assigneeIds] };
+	return task.assigneeIds.includes(key)
+		? { primaryAssigneeId: key }
+		: { primaryAssigneeId: key, addAssigneeIds: [key] };
+}
+
+/** `task` as it reads once it is in the lane `key` (what the screen shows before the answer). */
+export function inLane(
+	task: TaskSummaryDTO,
+	field: LaneField,
+	key: string | null,
+): TaskSummaryDTO {
+	if (field === "epic")
+		return key === null
+			? { ...task, epicId: null }
+			: { ...task, epicId: key, parentEpicId: null };
+	if (key === null)
+		return { ...task, assigneeIds: [], primaryAssigneeId: null };
+	return {
+		...task,
+		assigneeIds: task.assigneeIds.includes(key)
+			? task.assigneeIds
+			: [...task.assigneeIds, key],
+		primaryAssigneeId: key,
+	};
+}
+
+/**
+ * True when the filter leaves out a task that changed lane: its person or epic conditions no longer
+ * match. `me` is the person looking (the filter's "me").
+ */
+export function hidesLane(
+	filter: TaskFilter,
+	task: TaskSummaryDTO,
+	me: string | undefined,
+): boolean {
+	return filter.conditions.some((c) => {
+		const has = (v: string) => c.values.includes(v);
+		let match: boolean;
+		if (c.field === "epic") {
+			const epic = task.epicId ?? task.parentEpicId;
+			match =
+				c.values.some((v) => v !== "none" && v === epic) ||
+				(has("none") && epic === null);
+		} else if (c.field === "assignee") {
+			const ids = c.values.map((v) => (v === "me" ? me : v));
+			match =
+				task.assigneeIds.some((id) => ids.includes(id)) ||
+				(has("none") && task.assigneeIds.length === 0);
+		} else return false;
+		return match !== (c.op === "is");
+	});
+}
+
+type T = ReturnType<typeof useT>;
+
+/** What a lane is called: a person's name, an epic's reference and title, or the lane without one. */
+export function laneName(
+	field: LaneField,
+	key: string | null,
+	names: { people: readonly PersonDTO[]; epics?: readonly EpicInfo[] },
+	t: T,
+): string {
+	if (field === "owner")
+		return key === null
+			? t("tasks.group.unassigned")
+			: (names.people.find((p) => p.id === key)?.name ??
+					t("tasks.row.unknownPerson"));
+	if (key === null) return t("tasks.group.noEpic");
+	const epic = names.epics?.find((e) => e.id === key);
+	return epic ? `${epic.ref} ${epic.title}` : t("filter.missing");
+}
+
+/** One lane of the board: its key, its name, how many tasks it holds and how many per column. */
+export interface Lane {
+	key: string | null;
+	name: string;
+	count: number;
+	/** Tasks per status id (from the two-level counts). */
+	perStatus: ReadonlyMap<string, number>;
+	/** The person of a person's lane, for the avatar. */
+	person?: PersonDTO;
+}
+
+/** The lanes of the board in order, and those past the first 50 ("Otros"). */
+export interface LaneLayout {
+	shown: Lane[];
+	others: Lane[];
+	/** The lane without a value, always last; null when no task is in it. */
+	empty: Lane | null;
+}
+
+/**
+ * Puts the counted lanes in order: people by name, epics by the project's order (`epics` comes in
+ * rank order; an epic it does not list goes after, by key). Only lanes with tasks are counted, so
+ * empty ones never show. The first `MAX_LANES` with a value are shown; the rest go to "Otros"; the
+ * lane without a value comes last.
+ */
+export function layoutLanes(
+	field: LaneField,
+	counts: TaskCountsDTO,
+	names: { people: readonly PersonDTO[]; epics?: readonly EpicInfo[] },
+	t: T,
+): LaneLayout {
+	const lanes = counts.groups
+		.filter((g) => g.count > 0)
+		.map((g): Lane => {
+			const person =
+				field === "owner" && g.key !== null
+					? names.people.find((p) => p.id === g.key)
+					: undefined;
+			return {
+				key: g.key,
+				name: laneName(field, g.key, names, t),
+				count: g.count,
+				perStatus: new Map(
+					(g.sub ?? []).flatMap((s) =>
+						s.key === null ? [] : [[s.key, s.count] as const],
+					),
+				),
+				...(person ? { person } : {}),
+			};
+		});
+	const valued = lanes.filter((lane) => lane.key !== null);
+	const empty = lanes.find((lane) => lane.key === null) ?? null;
+	const rankOf = new Map((names.epics ?? []).map((e, i) => [e.id, i]));
+	const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+	valued.sort((a, b) => {
+		if (field === "epic") {
+			const ra = rankOf.get(a.key ?? "") ?? Number.POSITIVE_INFINITY;
+			const rb = rankOf.get(b.key ?? "") ?? Number.POSITIVE_INFINITY;
+			if (ra !== rb) return ra - rb;
+		} else {
+			const byName = collator.compare(a.name, b.name);
+			if (byName !== 0) return byName;
+		}
+		return (a.key ?? "") < (b.key ?? "") ? -1 : 1;
+	});
+	return {
+		shown: valued.slice(0, MAX_LANES),
+		others: valued.slice(MAX_LANES),
+		empty,
+	};
+}

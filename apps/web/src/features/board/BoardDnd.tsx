@@ -50,6 +50,7 @@ import {
 	type DropTarget,
 	dropTarget,
 	isSamePlace,
+	sameCell,
 } from "./dropTarget";
 import type { MoveControl } from "./MoveMenu";
 import { type BoardMover, isManualOrder } from "./moveCache";
@@ -65,10 +66,26 @@ const TOUCH_TOLERANCE = 5;
 /** Held this long over a folded column, it opens. */
 export const UNFOLD_DELAY = 600;
 
-/** What a column tells the board about itself, for the announcements and for finding a card. */
+/**
+ * What a column (or a cell of a lane) tells the board about itself, for the announcements and for
+ * finding a card.
+ */
 interface ColumnInfo {
 	status: Pick<StatusDTO, "id" | "name">;
+	/** The lane of a cell; left out on a board without lanes. */
+	laneKey?: string | null;
 	tasks: readonly TaskSummaryDTO[];
+}
+
+/** One key per column, or per cell of a lane. */
+const cellKey = (statusId: string, laneKey: string | null | undefined) =>
+	laneKey === undefined ? statusId : JSON.stringify([laneKey, statusId]);
+const keyOf = (info: ColumnInfo) => cellKey(info.status.id, info.laneKey);
+
+/** What the board knows about its lanes (only a board with lanes has them). */
+export interface DndLanes {
+	/** The name a lane is read by: "Ana Pérez", "Sin épica". */
+	label(key: string | null): string;
 }
 
 interface BoardDndState {
@@ -101,9 +118,10 @@ const centerOf = (r: {
 });
 
 /**
- * Which card or column the dragged card is over: the column the point is in (a little leeway
- * covers the gaps between columns), then in that column the card whose rows it is in, or the
- * nearest card. A column with no cards on screen (empty, folded) answers for itself.
+ * Which card or column the dragged card is over: the lane the point is in by height, then the
+ * column of that lane it is in (a little leeway covers the gaps between lanes and columns), then in
+ * that column the card whose rows it is in, or the nearest card. A column with no cards on screen
+ * (empty, folded) answers for itself. A board without lanes is one lane as tall as its columns.
  */
 export const boardCollisions: CollisionDetection = ({
 	droppableContainers,
@@ -117,26 +135,43 @@ export const boardCollisions: CollisionDetection = ({
 	interface Entry {
 		container: DroppableContainer;
 		statusId: string;
+		laneKey: string | null | undefined;
 		rect: { left: number; right: number; top: number; bottom: number };
 	}
-	const columns: Entry[] = [];
+	const lanes = new Map<string, Entry[]>();
 	const cards: Entry[] = [];
 	for (const container of droppableContainers) {
 		const rect = droppableRects.get(container.id);
 		const data = container.data.current as
-			| { type?: string; statusId?: string }
+			| { type?: string; statusId?: string; laneKey?: string | null }
 			| undefined;
 		if (!rect || !data?.statusId) continue;
-		(data.type === "column" ? columns : cards).push({
+		const entry = {
 			container,
 			statusId: data.statusId,
+			laneKey: data.laneKey,
 			rect,
-		});
+		};
+		if (data.type !== "column") {
+			cards.push(entry);
+			continue;
+		}
+		const lane = cellKey("", data.laneKey);
+		lanes.set(lane, [...(lanes.get(lane) ?? []), entry]);
 	}
-	if (columns.length === 0) return [];
-	const top = Math.min(...columns.map((c) => c.rect.top));
-	const bottom = Math.max(...columns.map((c) => c.rect.bottom));
-	if (point.y < top - 40 || point.y > bottom + 40) return [];
+	// The lane whose height holds the point, or the nearest within 40 px.
+	let columns: Entry[] | undefined;
+	let off = 40;
+	for (const entries of lanes.values()) {
+		const top = Math.min(...entries.map((c) => c.rect.top));
+		const bottom = Math.max(...entries.map((c) => c.rect.bottom));
+		const away = Math.max(top - point.y, point.y - bottom, 0);
+		if (away <= off) {
+			columns = entries;
+			off = away;
+		}
+	}
+	if (!columns) return [];
 	let column: Entry | undefined;
 	let gap = 24;
 	for (const entry of columns) {
@@ -154,7 +189,7 @@ export const boardCollisions: CollisionDetection = ({
 	let best = column;
 	let near = Number.POSITIVE_INFINITY;
 	for (const card of cards) {
-		if (card.statusId !== column.statusId) continue;
+		if (!sameCell(card, column)) continue;
 		const away = Math.max(
 			card.rect.top - point.y,
 			point.y - card.rect.bottom,
@@ -203,12 +238,15 @@ export function BoardDnd({
 	statuses,
 	sort,
 	lookups,
+	lanes,
 	children,
 }: {
 	mover: BoardMover;
 	statuses: readonly StatusDTO[];
 	sort: TaskSort;
 	lookups: TaskLookups;
+	/** Set on a board with lanes: its cells are the places, and they are read with the lane's name. */
+	lanes?: DndLanes;
 	children: ReactNode;
 }) {
 	const t = useT();
@@ -221,19 +259,28 @@ export function BoardDnd({
 	const lastOver = useRef<string | null>(null);
 
 	const register = useCallback((info: ColumnInfo) => {
-		infos.current.set(info.status.id, info);
+		const key = keyOf(info);
+		infos.current.set(key, info);
 		return () => {
-			if (infos.current.get(info.status.id) === info)
-				infos.current.delete(info.status.id);
+			if (infos.current.get(key) === info) infos.current.delete(key);
 		};
 	}, []);
+	const hasLanes = lanes !== undefined;
 	const columns = useCallback(
 		(): DropColumn[] =>
-			statuses.map((s) => ({
-				statusId: s.id,
-				taskIds: infos.current.get(s.id)?.tasks.map((task) => task.id) ?? [],
-			})),
-		[statuses],
+			hasLanes
+				? // The cells on screen (a folded lane has none).
+					[...infos.current.values()].map((info) => ({
+						statusId: info.status.id,
+						laneKey: info.laneKey ?? null,
+						taskIds: info.tasks.map((task) => task.id),
+					}))
+				: statuses.map((s) => ({
+						statusId: s.id,
+						taskIds:
+							infos.current.get(s.id)?.tasks.map((task) => task.id) ?? [],
+					})),
+		[statuses, hasLanes],
 	);
 	const find = useCallback((id: string) => {
 		for (const info of infos.current.values()) {
@@ -260,7 +307,11 @@ export function BoardDnd({
 			const origin = cols.find((c) => c.taskIds.includes(id));
 			const same = manual
 				? isSamePlace(cols, id, target)
-				: origin?.statusId === target.toStatusId;
+				: origin !== undefined &&
+					sameCell(origin, {
+						statusId: target.toStatusId,
+						laneKey: target.toLaneKey,
+					});
 			return { target, same };
 		},
 		[columns, manual],
@@ -291,6 +342,7 @@ export function BoardDnd({
 		const next = found && !found.same ? found.target : null;
 		setDrop((prev) =>
 			prev?.toStatusId === next?.toStatusId &&
+			prev?.toLaneKey === next?.toLaneKey &&
 			prev?.afterTaskId === next?.afterTaskId
 				? prev
 				: next,
@@ -315,32 +367,42 @@ export function BoardDnd({
 			{
 				focus: event.activatorEvent instanceof KeyboardEvent ? "card" : "none",
 				silent: true,
+				...(found.target.toLaneKey !== undefined
+					? { lane: found.target.toLaneKey }
+					: {}),
 			},
 		);
 		finish();
 	};
 
 	const announcements = useMemo<Announcements>(() => {
-		const statusName = (id: string) =>
-			infos.current.get(id)?.status.name ??
-			statuses.find((s) => s.id === id)?.name ??
-			"";
+		/** A column by its name; a cell by its column and its lane ("En curso · Ana Pérez"). */
+		const placeName = (statusId: string, laneKey?: string | null) => {
+			const status =
+				infos.current.get(cellKey(statusId, laneKey))?.status.name ??
+				statuses.find((s) => s.id === statusId)?.name ??
+				"";
+			return lanes && laneKey !== undefined
+				? t("board.lanes.cell", { status, lane: lanes.label(laneKey) })
+				: status;
+		};
 		const where = (active: Active, over: Over | null) => {
 			const found = find(String(active.id));
 			const ref = found?.task.ref ?? "";
 			const resolved = resolve(active, over, null);
 			if (!resolved) return { ref, resolved: null } as const;
 			const { target } = resolved;
-			const others = (infos.current.get(target.toStatusId)?.tasks ?? []).filter(
-				(task) => task.id !== String(active.id),
-			);
+			const others = (
+				infos.current.get(cellKey(target.toStatusId, target.toLaneKey))
+					?.tasks ?? []
+			).filter((task) => task.id !== String(active.id));
 			const before = target.afterTaskId
 				? others.findIndex((task) => task.id === target.afterTaskId) + 1
 				: 0;
 			return {
 				ref,
 				resolved,
-				status: statusName(target.toStatusId),
+				status: placeName(target.toStatusId, target.toLaneKey),
 				position: before + 1,
 				total: others.length + 1,
 			} as const;
@@ -368,7 +430,7 @@ export function BoardDnd({
 				const found = find(String(active.id));
 				if (!found) return undefined;
 				const { ref } = found.task;
-				const status = found.info.status.name;
+				const status = placeName(found.info.status.id, found.info.laneKey);
 				lastOver.current = overText(
 					ref,
 					status,
@@ -403,11 +465,13 @@ export function BoardDnd({
 				const found = find(String(active.id));
 				return t("board.dnd.cancelled", {
 					ref: found?.task.ref ?? "",
-					status: found?.info.status.name ?? "",
+					status: found
+						? placeName(found.info.status.id, found.info.laneKey)
+						: "",
 				});
 			},
 		};
-	}, [find, resolve, manual, statuses, t]);
+	}, [find, resolve, manual, statuses, lanes, t]);
 
 	const state = useMemo<BoardDndState>(
 		() => ({ enabled: mover.canMove, manual, drop, register }),
@@ -453,27 +517,42 @@ export function BoardDnd({
  */
 export function useColumnDnd({
 	status,
+	laneKey,
 	tasks,
 	open,
 	setOpen,
+	droppable = true,
 }: {
 	status: Pick<StatusDTO, "id" | "name">;
+	/** The lane of a cell; left out for a column of a board without lanes. */
+	laneKey?: string | null;
 	tasks: readonly TaskSummaryDTO[];
 	open: boolean;
 	setOpen(open: boolean): void;
+	/** False where nothing may be dropped ("Otros"): its cards can still be lifted. */
+	droppable?: boolean;
 }) {
 	const dnd = useContext(Dnd);
 	const { setNodeRef } = useDroppable({
-		id: columnDropId(status.id),
-		data: { type: "column", statusId: status.id },
-		disabled: !dnd.enabled,
+		id: columnDropId(status.id, laneKey),
+		data:
+			laneKey === undefined
+				? { type: "column", statusId: status.id }
+				: { type: "column", statusId: status.id, laneKey },
+		disabled: !dnd.enabled || !droppable,
 	});
 	const { register } = dnd;
 	useEffect(
-		() => register({ status: { id: status.id, name: status.name }, tasks }),
-		[register, status.id, status.name, tasks],
+		() =>
+			register({
+				status: { id: status.id, name: status.name },
+				...(laneKey === undefined ? {} : { laneKey }),
+				tasks,
+			}),
+		[register, status.id, status.name, laneKey, tasks],
 	);
-	const targeted = dnd.drop?.toStatusId === status.id;
+	const targeted =
+		dnd.drop?.toStatusId === status.id && dnd.drop.toLaneKey === laneKey;
 	useEffect(() => {
 		if (!targeted || open) return;
 		const timer = setTimeout(() => setOpen(true), UNFOLD_DELAY);
@@ -501,18 +580,21 @@ export function ColumnCards({
 	);
 }
 
-/** The gap where the dragged card would land, when that is `afterTaskId` of `statusId`. */
+/** The gap where the dragged card would land, when that is `afterTaskId` of `statusId` (in `laneKey`). */
 export function DropGap({
 	statusId,
+	laneKey,
 	afterTaskId,
 }: {
 	statusId: string;
+	laneKey?: string | null;
 	afterTaskId: string | null;
 }) {
 	const { drop, manual } = useContext(Dnd);
 	if (
 		!manual ||
 		drop?.toStatusId !== statusId ||
+		drop.toLaneKey !== laneKey ||
 		drop.afterTaskId !== afterTaskId
 	)
 		return null;
@@ -524,30 +606,40 @@ export function DraggableCard({
 	task,
 	lookups,
 	move,
+	laneKey,
 }: {
 	task: TaskSummaryDTO;
 	lookups: TaskLookups;
 	move: MoveControl | undefined;
+	/** The lane of the cell the card is in; left out on a board without lanes. */
+	laneKey?: string | null;
 }) {
 	const { enabled } = useContext(Dnd);
 	if (!enabled || !move)
 		return <TaskCard task={task} lookups={lookups} move={move} />;
-	return <SortableCard task={task} lookups={lookups} move={move} />;
+	return (
+		<SortableCard task={task} lookups={lookups} move={move} laneKey={laneKey} />
+	);
 }
 
 function SortableCard({
 	task,
 	lookups,
 	move,
+	laneKey,
 }: {
 	task: TaskSummaryDTO;
 	lookups: TaskLookups;
 	move: MoveControl;
+	laneKey: string | null | undefined;
 }) {
 	const t = useT();
 	const { attributes, listeners, setNodeRef, isDragging } = useSortable({
 		id: task.id,
-		data: { type: "card", statusId: task.statusId },
+		data:
+			laneKey === undefined
+				? { type: "card", statusId: task.statusId }
+				: { type: "card", statusId: task.statusId, laneKey },
 		// A card whose move is on its way cannot be lifted again, but others can land next to it.
 		disabled: { draggable: move.pending, droppable: false },
 		attributes: { roleDescription: t("board.dnd.role") },

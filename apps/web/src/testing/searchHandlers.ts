@@ -42,6 +42,21 @@ const isRealDate = (s: unknown): s is string => {
 	return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
 };
 
+/** The fields a count or a search can split by: a list's groups and `owner` (a person's lane). */
+const isQueryGroupField = (field: unknown): field is string =>
+	field === "owner" ||
+	((GROUP_FIELDS as readonly unknown[]).includes(field) && field !== "none");
+
+/** Fields whose "no value" group has a null key (the server's `NULLABLE_GROUPS`). */
+const NULLABLE_GROUPS: readonly string[] = [
+	"assignee",
+	"owner",
+	"label",
+	"epic",
+	"cycle",
+	"milestone",
+];
+
 class Invalid extends Error {
 	constructor(
 		readonly path: (string | number)[],
@@ -131,28 +146,27 @@ function parseSearch(body: Record<string, unknown>) {
 		);
 	if (sort.dir !== "asc" && sort.dir !== "desc")
 		throw new Invalid(["sort", "dir"], "Invalid option");
-	let within: Within | undefined;
+	// `within` is one group or a list of one or two levels (a lane, then a column).
+	let within: Within[] | undefined;
 	if (body.within !== undefined) {
-		const w = (body.within ?? {}) as Record<string, unknown>;
-		if (
-			!(GROUP_FIELDS as readonly unknown[]).includes(w.field) ||
-			w.field === "none"
-		)
-			throw new Invalid(["within", "field"], "Invalid option");
-		if (w.key !== null && (typeof w.key !== "string" || w.key === ""))
-			throw new Invalid(["within", "key"], "Invalid key");
-		if (
-			w.key === null &&
-			w.field !== "assignee" &&
-			w.field !== "label" &&
-			w.field !== "cycle" &&
-			w.field !== "milestone"
-		)
-			throw new Invalid(
-				["within", "key"],
-				"Only assignee, label, cycle and milestone groups can be empty",
-			);
-		within = { field: w.field as string, key: w.key as string | null };
+		const list = Array.isArray(body.within);
+		const raw = (list ? body.within : [body.within]) as unknown[];
+		if (list && (raw.length < 1 || raw.length > 2))
+			throw new Invalid(["within"], "Invalid input");
+		within = raw.map((level, i) => {
+			const at = list ? ["within", i] : ["within"];
+			const w = (level ?? {}) as Record<string, unknown>;
+			if (!isQueryGroupField(w.field))
+				throw new Invalid([...at, "field"], "Invalid option");
+			if (w.key !== null && (typeof w.key !== "string" || w.key === ""))
+				throw new Invalid([...at, "key"], "Invalid key");
+			if (w.key === null && !NULLABLE_GROUPS.includes(w.field))
+				throw new Invalid(
+					[...at, "key"],
+					"Only assignee, label, epic, cycle and milestone groups can be empty",
+				);
+			return { field: w.field, key: w.key as string | null };
+		});
 	}
 	const limit = body.limit === undefined ? 50 : body.limit;
 	if (
@@ -180,19 +194,23 @@ function parseSearch(body: Record<string, unknown>) {
 
 function parseCounts(body: Record<string, unknown>) {
 	const common = parseCommon(body);
-	if (
-		!(GROUP_FIELDS as readonly unknown[]).includes(body.groupBy) ||
-		body.groupBy === "none"
-	)
-		throw new Invalid(
-			["groupBy"],
-			`Invalid option: expected one of ${GROUP_FIELDS.filter(
-				(g) => g !== "none",
-			)
-				.map((g) => `"${g}"`)
-				.join("|")}`,
-		);
-	return { ...common, groupBy: body.groupBy as string };
+	const expected = `Invalid option: expected one of ${[
+		...GROUP_FIELDS.filter((g) => g !== "none"),
+		"owner",
+	]
+		.map((g) => `"${g}"`)
+		.join("|")}`;
+	if (!isQueryGroupField(body.groupBy))
+		throw new Invalid(["groupBy"], expected);
+	if (body.thenBy !== undefined && !isQueryGroupField(body.thenBy))
+		throw new Invalid(["thenBy"], expected);
+	if (body.thenBy !== undefined && body.thenBy === body.groupBy)
+		throw new Invalid(["thenBy"], "thenBy must differ from groupBy");
+	return {
+		...common,
+		groupBy: body.groupBy,
+		thenBy: body.thenBy as string | undefined,
+	};
 }
 
 const PRIORITY_INDEX = new Map(PRIORITIES.map((p, i) => [p as string, i]));
@@ -244,14 +262,16 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		workspaceId: string,
 		use: {
 			filter: { conditions: { field: string }[] };
-			within?: { field: string } | undefined;
+			within?: { field: string }[] | undefined;
 			groupBy?: string;
+			thenBy?: string | undefined;
 		},
 	) =>
 		h.roleIn(workspaceId) === "guest" &&
 		(use.filter.conditions.some((c) => c.field === "milestone") ||
-			use.within?.field === "milestone" ||
-			use.groupBy === "milestone")
+			use.within?.some((w) => w.field === "milestone") ||
+			use.groupBy === "milestone" ||
+			use.thenBy === "milestone")
 			? err(422, "validation", "Ese campo no está disponible", {
 					field: "milestone",
 				})
@@ -389,8 +409,20 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		return plain(task.title).includes(plain(q));
 	};
 
+	/** The server's lane keys: a person's lane (primary, else first assigned) and the epic shown. */
+	const ownerOf = (task: TaskSummaryDTO) =>
+		task.primaryAssigneeId ?? task.assigneeIds[0] ?? null;
+	const epicOf = (task: TaskSummaryDTO) => {
+		const shown = served(db, task);
+		return shown.epicId ?? shown.parentEpicId;
+	};
+
 	const matchesWithin = (task: TaskSummaryDTO, w: Within) => {
 		switch (w.field) {
+			case "owner":
+				return ownerOf(task) === w.key;
+			case "epic":
+				return epicOf(task) === w.key;
 			case "assignee":
 				return w.key === null
 					? task.assigneeIds.length === 0
@@ -427,13 +459,13 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		projects: { id: string; key: string }[],
 		filter: Filter,
 		today: string,
-		within?: Within,
+		within: Within[] = [],
 	) =>
 		inScope(projects).filter(
 			(task) =>
 				filter.conditions.every((c) => matchesCondition(task, c, today)) &&
 				(filter.q === undefined || matchesText(task, filter.q, projects)) &&
-				(within === undefined || matchesWithin(task, within)),
+				within.every((level) => matchesWithin(task, level)),
 		);
 
 	const sortValue = (
@@ -506,6 +538,12 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			switch (field) {
 				case "status":
 					add(task.statusId);
+					break;
+				case "owner":
+					add(ownerOf(task));
+					break;
+				case "epic":
+					add(epicOf(task));
 					break;
 				case "statusCategory":
 					add(categoryOf(task) ?? null);
@@ -584,6 +622,27 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 							? -1
 							: 1,
 		);
+	};
+
+	/** The server's `sortSub`: columns by position, categories in flow order, the rest as counted. */
+	const sortSub = (
+		groups: { key: string | null; count: number }[],
+		field: string,
+	) => {
+		if (field === "status") {
+			const at = (key: string | null) =>
+				db.statuses.find((s) => s.id === key)?.position ?? "";
+			return [...groups].sort((a, b) =>
+				at(a.key) < at(b.key) ? -1 : at(a.key) > at(b.key) ? 1 : 0,
+			);
+		}
+		if (field === "statusCategory")
+			return [...groups].sort(
+				(a, b) =>
+					STATUS_CATEGORIES.indexOf(a.key as never) -
+					STATUS_CATEGORIES.indexOf(b.key as never),
+			);
+		return groups;
 	};
 
 	const readBody = async (request: Request) => {
@@ -683,10 +742,27 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				if (bad) return bad;
 				if (db.latency > 0) await delay(db.latency);
 				const tasks = matching(scope.projects, input.filter, input.today);
+				const groups = countsByGroup(tasks, input.groupBy, input.projectId);
+				const { thenBy } = input;
 				return HttpResponse.json({
 					total: tasks.length,
 					scopeTotal: inScope(scope.projects).length,
-					groups: countsByGroup(tasks, input.groupBy, input.projectId),
+					// With `thenBy`, each group's tasks split again (only the pairs that have tasks).
+					groups: thenBy
+						? groups.map((g) => ({
+								...g,
+								sub: sortSub(
+									countsByGroup(
+										tasks.filter((task) =>
+											matchesWithin(task, { field: input.groupBy, key: g.key }),
+										),
+										thenBy,
+										undefined,
+									).filter((s) => s.count > 0),
+									thenBy,
+								),
+							}))
+						: groups,
 				});
 			},
 		),

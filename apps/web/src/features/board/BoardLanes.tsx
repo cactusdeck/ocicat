@@ -1,0 +1,478 @@
+import type {
+	StatusDTO,
+	TaskCountsDTO,
+	TaskSummaryDTO,
+	ViewConfig,
+} from "@cactusdeck/pulso-shared";
+import {
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { useTaskSearch } from "../../api/search";
+import { useT } from "../../i18n";
+import { Avatar, Button, colorVars, Dialog } from "../../ui";
+import { ChevronDownIcon } from "../../ui/icons";
+import { type TargetDialog, useTargetDialog } from "../common/useTargetDialog";
+import type { TaskLookups } from "../tasks/TaskRow";
+import { TypeIcon } from "../tasks/TypeIcon";
+import type { Scope } from "../views/TaskScope";
+import styles from "./Board.module.css";
+import { CardList, LOOK_AHEAD } from "./BoardColumn";
+import { BoardDnd, type DndLanes, useColumnDnd } from "./BoardDnd";
+import {
+	type Lane,
+	type LaneField,
+	laneKeyOf,
+	laneName,
+	layoutLanes,
+} from "./lanes";
+import { moveControl } from "./MoveMenu";
+import type { BoardMover } from "./moveCache";
+
+/** The first lanes ask for their cards at once; the others when they come near the screen. */
+const EAGER_LANES = 3;
+
+/** A lane's key as a React key: null (the lane without a value) cannot be mistaken for an id. */
+const idOf = (key: string | null) => JSON.stringify(key);
+
+type ElementRef = RefObject<HTMLElement | null>;
+
+/** True once `ref` has come within `LOOK_AHEAD` of the box that scrolls (or at once when `eager`). */
+function useNear(ref: ElementRef, root: ElementRef, eager: boolean) {
+	const [near, setNear] = useState(eager);
+	useEffect(() => {
+		const node = ref.current;
+		if (near || !node) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) setNear(true);
+			},
+			{ root: root.current, rootMargin: LOOK_AHEAD },
+		);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [near, ref, root]);
+	return near;
+}
+
+interface BoardView {
+	scope: Scope;
+	config: Pick<ViewConfig, "filter" | "sort">;
+	field: LaneField;
+	lookups: TaskLookups;
+	mover: BoardMover;
+	/** Which columns are open (a canceled one starts folded), and how to change that. */
+	openColumns: ReadonlySet<string>;
+	setColumnOpen(statusId: string, open: boolean): void;
+	laneDialog: TargetDialog<TaskSummaryDTO>;
+	root: RefObject<HTMLElement | null>;
+}
+
+/** One column of one lane: the lane's tasks of that status, 50 at a time. */
+function LaneCell({
+	view,
+	lane,
+	status,
+	near,
+	droppable,
+}: {
+	view: BoardView;
+	lane: Lane;
+	status: StatusDTO;
+	near: boolean;
+	droppable: boolean;
+}) {
+	const t = useT();
+	const { scope, config, field, lookups, mover, laneDialog } = view;
+	const open = view.openColumns.has(status.id);
+	const count = lane.perStatus.get(status.id) ?? 0;
+	const pages = useTaskSearch(
+		scope,
+		config,
+		[
+			{ field, key: lane.key },
+			{ field: "status", key: status.id },
+		],
+		{ enabled: open && near && count > 0 },
+	);
+	const tasks = pages.data?.pages.flatMap((page) => page.items) ?? [];
+	const { setColumnOpen } = view;
+	// Stable, so holding a card over a folded cell keeps its timer to open the column.
+	const setOpen = useCallback(
+		(next: boolean) => setColumnOpen(status.id, next),
+		[setColumnOpen, status.id],
+	);
+	const dnd = useColumnDnd({
+		status,
+		laneKey: lane.key,
+		tasks,
+		open,
+		setOpen,
+		droppable,
+	});
+	const label = t("board.lanes.cell", { status: status.name, lane: lane.name });
+	return (
+		// biome-ignore lint/a11y/useSemanticElements: a cell of cards, not a form; a fieldset would bring its own box
+		<div
+			ref={dnd.ref}
+			{...dnd.props}
+			role="group"
+			aria-label={label}
+			data-cell=""
+			className={styles.cell}
+			style={colorVars(status.color)}
+			data-folded={!open || undefined}
+		>
+			{open ? (
+				<CardList
+					pages={pages}
+					tasks={tasks}
+					count={count}
+					statusId={status.id}
+					laneKey={lane.key}
+					group={label}
+					lookups={lookups}
+					moveOf={(task) =>
+						moveControl(
+							mover,
+							scope.statuses,
+							config.sort,
+							task,
+							laneDialog.openFor(task),
+						)
+					}
+					root={view.root}
+					emptyText={false}
+				/>
+			) : null}
+		</div>
+	);
+}
+
+/** A lane: its heading (a button that folds it) and, open, a cell per column. */
+function LaneRow({
+	view,
+	lane,
+	eager,
+	droppable = true,
+	level = 3,
+}: {
+	view: BoardView;
+	lane: Lane;
+	eager: boolean;
+	/** False in "Otros": nothing may be dropped there. */
+	droppable?: boolean;
+	level?: 3 | 4;
+}) {
+	const id = useId();
+	const ref = useRef<HTMLElement>(null);
+	const near = useNear(ref, view.root, eager);
+	const [open, setOpen] = useState(true);
+	const Heading = level === 3 ? "h3" : "h4";
+	const mark =
+		lane.key === null ? null : view.field === "owner" ? (
+			<Avatar
+				name={lane.name}
+				src={lane.person?.avatarUrl ?? null}
+				agent={lane.person?.kind === "agent"}
+				color={lane.person?.avatarColor}
+				size="sm"
+				decorative
+			/>
+		) : (
+			<TypeIcon type="epic" size={14} />
+		);
+	return (
+		<section
+			ref={ref}
+			id={`lane-${id}`}
+			data-lane=""
+			className={styles.lane}
+			aria-labelledby={`${id}-head`}
+		>
+			<Heading id={`${id}-head`} className={styles.laneHead}>
+				<button
+					type="button"
+					className={styles.laneToggle}
+					aria-expanded={open}
+					aria-controls={`${id}-body`}
+					onClick={() => setOpen((v) => !v)}
+				>
+					<ChevronDownIcon size={14} />
+					{mark}
+					<span className={styles.laneName}>{lane.name}</span>{" "}
+					<span className={styles.count}>{lane.count}</span>
+				</button>
+			</Heading>
+			{open ? (
+				<div id={`${id}-body`} className={styles.laneCells}>
+					{view.scope.statuses.map((status) => (
+						<LaneCell
+							key={status.id}
+							view={view}
+							lane={lane}
+							status={status}
+							near={near}
+							droppable={droppable}
+						/>
+					))}
+				</div>
+			) : null}
+		</section>
+	);
+}
+
+/** The lanes past the first 50, together and folded: their cards can leave, none can come in. */
+function OthersLane({
+	view,
+	lanes,
+}: {
+	view: BoardView;
+	lanes: readonly Lane[];
+}) {
+	const t = useT();
+	const id = useId();
+	const [open, setOpen] = useState(false);
+	const count = lanes.reduce((sum, lane) => sum + lane.count, 0);
+	return (
+		<section
+			id={`lane-${id}`}
+			data-lane=""
+			className={styles.lane}
+			aria-labelledby={`${id}-head`}
+		>
+			<h3 id={`${id}-head`} className={styles.laneHead}>
+				<button
+					type="button"
+					className={styles.laneToggle}
+					aria-expanded={open}
+					aria-controls={`${id}-body`}
+					onClick={() => setOpen((v) => !v)}
+				>
+					<ChevronDownIcon size={14} />
+					<span className={styles.laneName}>{t("board.lanes.others")}</span>{" "}
+					<span className={styles.count}>{count}</span>
+				</button>
+			</h3>
+			{open ? (
+				<div id={`${id}-body`}>
+					<p className={styles.othersNote}>{t("board.lanes.othersNote")}</p>
+					{lanes.map((lane) => (
+						<LaneRow
+							key={idOf(lane.key)}
+							view={view}
+							lane={lane}
+							eager={false}
+							droppable={false}
+							level={4}
+						/>
+					))}
+				</div>
+			) : null}
+		</section>
+	);
+}
+
+/** "Mover a carril…": the other lanes on screen, one button each; choosing one changes only the lane. */
+function LaneDialog({
+	dialog,
+	lanes,
+	field,
+	mover,
+}: {
+	dialog: TargetDialog<TaskSummaryDTO>;
+	lanes: readonly Lane[];
+	field: LaneField;
+	mover: BoardMover;
+}) {
+	const t = useT();
+	const task = dialog.item;
+	const current = task ? laneKeyOf(task, field) : undefined;
+	const choices = lanes.filter((lane) => lane.key !== current);
+	return (
+		<Dialog
+			{...dialog.dialogProps}
+			title={task ? t("board.lanes.dialogTitle", { ref: task.ref }) : ""}
+		>
+			{choices.length === 0 ? (
+				<p>{t("board.lanes.dialogEmpty")}</p>
+			) : (
+				<ul className={styles.laneChoices}>
+					{choices.map((lane) => (
+						<li key={idOf(lane.key)}>
+							<Button
+								variant="ghost"
+								className={styles.laneChoice}
+								onClick={() => {
+									dialog.close();
+									if (task)
+										mover.move(task, task.statusId, null, {
+											lane: lane.key,
+											keepPlace: true,
+										});
+								}}
+							>
+								{lane.name}
+							</Button>
+						</li>
+					))}
+				</ul>
+			)}
+		</Dialog>
+	);
+}
+
+/**
+ * The board split into swimlanes (by person or by epic): the columns' headings on top, then a lane
+ * per person or epic with a cell per column. Lanes come from the two-level counts, so a lane with
+ * nothing that matches is never drawn; each can be folded. Past 50 lanes the rest go into "Otros".
+ * A card moves between cells by dragging (mouse, finger, keyboard: ↑/↓ also cross lanes) or with
+ * its "Mover" menu ("Mover a carril…").
+ */
+export function BoardLanes({
+	scope,
+	config,
+	field,
+	laneCounts,
+	columnHead,
+	lookups,
+	mover,
+	boardRef,
+}: {
+	scope: Scope;
+	config: Pick<ViewConfig, "filter" | "sort">;
+	field: LaneField;
+	/** The counts per lane, each split per status. */
+	laneCounts: TaskCountsDTO;
+	/** The heading of a column: its name, count and WIP. */
+	columnHead(status: StatusDTO): ReactNode;
+	lookups: TaskLookups;
+	mover: BoardMover;
+	boardRef: RefObject<HTMLElement | null>;
+}) {
+	const t = useT();
+	const names = useMemo(
+		() => ({ people: scope.people, epics: scope.epics ?? [] }),
+		[scope.people, scope.epics],
+	);
+	const layout = useMemo(
+		() => layoutLanes(field, laneCounts, names, t),
+		[field, laneCounts, names, t],
+	);
+	const [openColumns, setOpenColumns] = useState<ReadonlySet<string>>(
+		() =>
+			new Set(
+				scope.statuses
+					.filter((s) => s.category !== "canceled")
+					.map((s) => s.id),
+			),
+	);
+	const setColumnOpen = useCallback(
+		(statusId: string, open: boolean) =>
+			setOpenColumns((current) => {
+				if (current.has(statusId) === open) return current;
+				const next = new Set(current);
+				if (open) next.add(statusId);
+				else next.delete(statusId);
+				return next;
+			}),
+		[],
+	);
+	const laneDialog = useTargetDialog<TaskSummaryDTO>();
+	const dndLanes = useMemo<DndLanes>(
+		() => ({ label: (key) => laneName(field, key, names, t) }),
+		[field, names, t],
+	);
+	const view: BoardView = {
+		scope,
+		config,
+		field,
+		lookups,
+		mover,
+		openColumns,
+		setColumnOpen,
+		laneDialog,
+		root: boardRef,
+	};
+	const targets = [...layout.shown, ...(layout.empty ? [layout.empty] : [])];
+	return (
+		<>
+			<BoardDnd
+				mover={mover}
+				statuses={scope.statuses}
+				sort={config.sort}
+				lookups={lookups}
+				lanes={dndLanes}
+			>
+				<section
+					ref={boardRef}
+					className={styles.lanes}
+					aria-label={t("board.label")}
+					data-lanes=""
+				>
+					<div className={styles.lanesHead}>
+						{scope.statuses.map((status) => {
+							const foldable = status.category === "canceled";
+							const open = openColumns.has(status.id);
+							return (
+								<div
+									key={status.id}
+									className={styles.headCell}
+									style={colorVars(status.color)}
+									data-folded={!open || undefined}
+								>
+									<h2 className={styles.columnHead}>
+										{foldable ? (
+											<button
+												type="button"
+												className={styles.columnToggle}
+												aria-expanded={open}
+												onClick={() => setColumnOpen(status.id, !open)}
+											>
+												{columnHead(status)}
+											</button>
+										) : (
+											<span className={styles.columnToggle}>
+												{columnHead(status)}
+											</span>
+										)}
+									</h2>
+								</div>
+							);
+						})}
+					</div>
+					{layout.shown.map((lane, i) => (
+						<LaneRow
+							key={idOf(lane.key)}
+							view={view}
+							lane={lane}
+							eager={i < EAGER_LANES}
+						/>
+					))}
+					{layout.others.length > 0 ? (
+						<OthersLane view={view} lanes={layout.others} />
+					) : null}
+					{layout.empty ? (
+						<LaneRow
+							view={view}
+							lane={layout.empty}
+							eager={layout.shown.length < EAGER_LANES}
+						/>
+					) : null}
+				</section>
+			</BoardDnd>
+			<LaneDialog
+				dialog={laneDialog}
+				lanes={targets}
+				field={field}
+				mover={mover}
+			/>
+		</>
+	);
+}

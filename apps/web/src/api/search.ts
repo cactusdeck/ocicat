@@ -22,11 +22,17 @@ export const SEARCH_PAGE_SIZE = 50;
 /** Today as a `YYYY-MM-DD` calendar day on the clock of the person (the server never guesses it). */
 export const todayLocal = (): string => todayISO();
 
+/** A field a count or a search can split by: a list's group, or `owner` (a person's swimlane). */
+export type QueryGroupField = Exclude<GroupField, "none"> | "owner";
+
 /** "Only this group" of a grouped view; a null key is the group without a value. */
 export type Within = {
-	field: Exclude<GroupField, "none">;
+	field: QueryGroupField;
 	key: string | null;
 };
+
+/** One group, or a cell of a board with lanes: the lane, then the column. */
+export type WithinPath = Within | readonly [Within, Within];
 
 type KeyScope = Pick<Scope, "workspace" | "project">;
 
@@ -42,7 +48,7 @@ export const searchKeys = {
 	list: (
 		scope: KeyScope,
 		config: Pick<ViewConfig, "filter" | "sort">,
-		within?: Within,
+		within?: WithinPath,
 	) =>
 		[
 			...searchKeys.scope(scope),
@@ -50,15 +56,27 @@ export const searchKeys = {
 			{
 				filter: config.filter,
 				sort: config.sort,
+				// The whole path: a cell of a lane is not the column of the board without lanes.
 				within: within ?? null,
 				today: todayLocal(),
 			},
 		] as const,
-	counts: (scope: KeyScope, filter: TaskFilter, groupBy: Within["field"]) =>
+	/** With `thenBy`, every group is split again (a lane's tasks per column). */
+	counts: (
+		scope: KeyScope,
+		filter: TaskFilter,
+		groupBy: QueryGroupField,
+		thenBy?: QueryGroupField,
+	) =>
 		[
 			...searchKeys.scope(scope),
 			"counts",
-			{ filter, groupBy, today: todayLocal() },
+			{
+				filter,
+				groupBy,
+				...(thenBy ? { thenBy } : {}),
+				today: todayLocal(),
+			},
 		] as const,
 };
 
@@ -70,15 +88,19 @@ export const searchKeys = {
 function sameCountsShape(
 	key: readonly unknown[],
 	scope: KeyScope,
-	groupBy: Within["field"],
+	groupBy: QueryGroupField,
+	thenBy: QueryGroupField | undefined,
 ) {
 	const mine = searchKeys.counts(scope, { conditions: [] }, groupBy);
 	const last = mine.length - 1;
-	const options = key[last] as { groupBy?: unknown } | undefined;
+	const options = key[last] as
+		| { groupBy?: unknown; thenBy?: unknown }
+		| undefined;
 	return (
 		key.length === mine.length &&
 		mine.slice(0, last).every((part, i) => part === key[i]) &&
-		options?.groupBy === groupBy
+		options?.groupBy === groupBy &&
+		options?.thenBy === thenBy
 	);
 }
 
@@ -117,7 +139,7 @@ const wsPath = (scope: KeyScope) =>
 export function useTaskSearch(
 	scope: KeyScope,
 	config: Pick<ViewConfig, "filter" | "sort">,
-	within?: Within,
+	within?: WithinPath,
 	opts: { enabled?: boolean } = {},
 ) {
 	return useInfiniteQuery({
@@ -146,19 +168,24 @@ export function useTaskSearch(
 	});
 }
 
-/** How many tasks match the filter in each group (`status` of a project lists every status, zeros included). */
+/**
+ * How many tasks match the filter in each group (`status` of a project lists every status, zeros
+ * included). With `thenBy` each group carries `sub`, its tasks split by that second field.
+ */
 export function useTaskCounts(
 	scope: KeyScope,
 	filter: TaskFilter,
-	groupBy: Within["field"],
-	opts: { enabled?: boolean } = {},
+	groupBy: QueryGroupField,
+	opts: { enabled?: boolean; thenBy?: QueryGroupField } = {},
 ) {
+	const { thenBy } = opts;
 	return useQuery<TaskCountsDTO>({
-		queryKey: searchKeys.counts(scope, filter, groupBy),
+		queryKey: searchKeys.counts(scope, filter, groupBy, thenBy),
 		// The numbers stay on screen until the new ones arrive: no blank between two filters. Only
 		// within the same scope and grouping: the old groups are not the new ones.
 		placeholderData: (previous, previousQuery) =>
-			previousQuery && sameCountsShape(previousQuery.queryKey, scope, groupBy)
+			previousQuery &&
+			sameCountsShape(previousQuery.queryKey, scope, groupBy, thenBy)
 				? previous
 				: undefined,
 		enabled: opts.enabled !== false,
@@ -168,6 +195,7 @@ export function useTaskCounts(
 				filter,
 				today: todayLocal(),
 				groupBy,
+				...(thenBy ? { thenBy } : {}),
 			};
 			return checked(
 				await api<TaskCountsDTO>(

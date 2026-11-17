@@ -368,6 +368,24 @@ export function useMoveTask() {
 }
 
 /**
+ * Changes a task shown only as a card or a row (no detail on screen), as the board's lanes do: the
+ * caller draws the change itself and refreshes the lists; copies of the task's detail go stale.
+ */
+export function usePatchTask() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async ({ id, ...patch }: { id: string } & UpdateTaskInput) =>
+			checked(
+				await api<TaskDetailDTO>("PATCH", `/tasks/${id}`, patch),
+				(s) => s.TaskDetailDTO,
+			),
+		onSuccess: () => {
+			void invalidateTaskDetails(qc);
+		},
+	});
+}
+
+/**
  * References of tasks this person deleted (or is deleting): a screen that still names one asks the
  * server, gets a 404 and must not say "not found" about something it just removed. Outside React
  * on purpose: the screen that asks may not be the one that deleted.

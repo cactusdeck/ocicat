@@ -4,6 +4,8 @@ import {
 	GROUP_FIELDS,
 	type GroupField,
 	isCustomFieldFilter,
+	LANE_FIELDS,
+	type Lanes,
 	type Layout,
 	PRIORITIES,
 	SORT_FIELDS,
@@ -19,10 +21,10 @@ import { ShellContext } from "../shell/ShellContext";
 /**
  * The state of a task view lives in the address:
  *   f=assignee:me,u2;priority!:low;due:overdue   (conditions; `!` before `:` is "is not")
- *   q=text · sort=dueDate.desc · group=assignee
+ *   q=text · sort=dueDate.desc · group=assignee · lanes=assignee (boards only)
  * The layout is part of the route, not of the query, and `view` / `peek` belong to other code.
  */
-const OWNED = ["f", "q", "sort", "group"] as const;
+const OWNED = ["f", "q", "sort", "group", "lanes"] as const;
 
 /** Mirrors `MAX_FILTER_VALUES`, `MAX_FILTER_CONDITIONS` and the `q` limit of the shared schema. */
 export const MAX_FILTER_VALUES = 50;
@@ -126,11 +128,20 @@ export function parseView(
 		q === null ? defaults.filter.q : q.slice(0, MAX_Q).trim() || undefined;
 	const groupBy: GroupField =
 		GROUP_FIELDS.find((g) => g === group) ?? defaults.groupBy;
+	// Only a board has lanes; "none" is left out, as in a view saved before lanes existed.
+	const lanesParam = params.get("lanes");
+	const lanes: Lanes | undefined =
+		defaults.layout !== "board"
+			? undefined
+			: lanesParam === "none"
+				? undefined
+				: (LANE_FIELDS.find((l) => l === lanesParam) ?? defaults.lanes);
 	return {
 		layout: defaults.layout,
 		filter: { conditions, ...(text ? { q: text } : {}) },
 		sort: (sort === null ? null : parseSort(sort)) ?? defaults.sort,
 		groupBy,
+		...(lanes && lanes !== "none" ? { lanes } : {}),
 	};
 }
 
@@ -158,6 +169,8 @@ export function writeView(
 		out.set("sort", `${config.sort.field}.${config.sort.dir}`);
 	}
 	if (config.groupBy !== defaults.groupBy) out.set("group", config.groupBy);
+	if ((config.lanes ?? "none") !== (defaults.lanes ?? "none"))
+		out.set("lanes", config.lanes ?? "none");
 	return out;
 }
 
@@ -187,6 +200,8 @@ export interface ViewState {
 	setFilter(filter: TaskFilter | ((current: TaskFilter) => TaskFilter)): void;
 	setSort(sort: TaskSort): void;
 	setGroupBy(groupBy: GroupField): void;
+	/** The swimlanes of a board ("none" takes them away). */
+	setLanes(lanes: Lanes): void;
 	/** Moves to the route of another layout (see `layoutPath`); without it there is nowhere to go. */
 	setLayout(layout: Layout): void;
 	/** Takes every condition and the text off (the sort and the grouping stay). */
@@ -269,6 +284,13 @@ export function useViewState(
 		(groupBy: GroupField) => update((current) => ({ ...current, groupBy })),
 		[update],
 	);
+	const setLanes = useCallback(
+		(lanes: Lanes) =>
+			update(({ lanes: _old, ...current }) =>
+				lanes === "none" ? current : { ...current, lanes },
+			),
+		[update],
+	);
 	const setLayout = useCallback(
 		(layout: Layout) => {
 			if (!layoutPath) return;
@@ -326,6 +348,7 @@ export function useViewState(
 		setFilter,
 		setSort,
 		setGroupBy,
+		setLanes,
 		setLayout,
 		clear,
 		isDefault,

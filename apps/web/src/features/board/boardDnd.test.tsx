@@ -15,11 +15,13 @@ import {
 	makeUser,
 } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { boardCollisions } from "./BoardDnd";
 import {
 	boardKeyboardCoordinates,
 	boardSlots,
 	type KeyboardColumn,
 	nextSlot,
+	type Slot,
 } from "./boardKeyboard";
 import { stubLayout } from "./dndLayout";
 import {
@@ -228,6 +230,169 @@ describe("the keyboard's places", () => {
 		);
 		// Column b is empty: its place is x = 300 + 100, y = 60; the corner is half a card up and left.
 		expect(result).toEqual({ x: 300, y: 60 - 45 });
+	});
+});
+
+describe("lanes: cells of lane × column", () => {
+	const cells: DropColumn[] = [
+		{ statusId: "a", laneKey: "u1", taskIds: ["t1"] },
+		{ statusId: "b", laneKey: "u1", taskIds: [] },
+		{ statusId: "a", laneKey: null, taskIds: ["t2", "t3"] },
+		{ statusId: "b", laneKey: null, taskIds: [] },
+	];
+
+	it("a drop names the lane as well as the status", () => {
+		expect(dropTarget(cells, "t3", "top")).toEqual({
+			toStatusId: "a",
+			toLaneKey: null,
+			afterTaskId: "t2",
+		});
+		expect(dropTarget(cells, columnDropId("b", "u1"), "top")).toEqual({
+			toStatusId: "b",
+			toLaneKey: "u1",
+			afterTaskId: null,
+		});
+		// The same status in another lane is another cell.
+		expect(columnDropId("b", "u1")).not.toBe(columnDropId("b", null));
+		expect(columnDropId("b", null)).not.toBe(columnDropId("b"));
+		expect(dropTarget(cells, columnDropId("b", "nobody"), "top")).toBeNull();
+	});
+
+	it("the same status in another lane is not the same place", () => {
+		expect(
+			isSamePlace(cells, "t1", {
+				toStatusId: "a",
+				toLaneKey: "u1",
+				afterTaskId: null,
+			}),
+		).toBe(true);
+		expect(
+			isSamePlace(cells, "t1", {
+				toStatusId: "a",
+				toLaneKey: null,
+				afterTaskId: null,
+			}),
+		).toBe(false);
+	});
+
+	const box = (left: number, top: number, height = 90) => ({
+		left,
+		top,
+		width: 200,
+		height,
+	});
+	// Two lanes: Ana's from y = 0 to 400, nobody's from y = 500 to 900; columns a and b.
+	const grid: KeyboardColumn[] = [
+		{
+			statusId: "a",
+			laneKey: "u1",
+			box: box(0, 0, 400),
+			cards: [
+				{ id: "t1", box: box(0, 40) },
+				{ id: "t2", box: box(0, 140) },
+			],
+		},
+		{ statusId: "b", laneKey: "u1", box: box(300, 0, 400), cards: [] },
+		{
+			statusId: "a",
+			laneKey: null,
+			box: box(0, 500, 400),
+			cards: [{ id: "t3", box: box(0, 540) }],
+		},
+		{
+			statusId: "b",
+			laneKey: null,
+			box: box(300, 500, 400),
+			cards: [{ id: "t4", box: box(300, 540) }],
+		},
+	];
+	const at = (slot: { x: number; y: number } | null | undefined) => ({
+		x: slot?.x ?? -1,
+		y: slot?.y ?? -1,
+	});
+	const name = (slot: Slot | null) =>
+		slot
+			? `${String(slot.toLaneKey)}/${slot.toStatusId}:${slot.afterTaskId ?? "top"}`
+			: null;
+
+	it("↓ past the last place of a cell goes to the same column of the lane below, ↑ comes back", () => {
+		const slots = boardSlots(grid, "t2");
+		const own = slots[0]?.[1];
+		const down = nextSlot(slots, at(own), "ArrowDown");
+		expect(name(down)).toBe("null/a:top");
+		const further = nextSlot(slots, at(down), "ArrowDown");
+		expect(name(further)).toBe("null/a:t3");
+		expect(nextSlot(slots, at(further), "ArrowDown")).toBeNull();
+		expect(name(nextSlot(slots, at(down), "ArrowUp"))).toBe("u1/a:t1");
+	});
+
+	it("← and → stay in the lane", () => {
+		const slots = boardSlots(grid, "t3");
+		const own = slots[2]?.[0];
+		const right = nextSlot(slots, at(own), "ArrowRight");
+		expect(name(right)).toBe("null/b:top");
+		expect(nextSlot(slots, at(right), "ArrowRight")).toBeNull();
+		const up = nextSlot(slots, at(right), "ArrowUp");
+		expect(name(up)).toBe("u1/b:top");
+		expect(name(nextSlot(slots, at(up), "ArrowLeft"))).toBe("u1/a:top");
+	});
+
+	it("the collision picks the cell under the point: lane by height, column by width", () => {
+		const rect = (left: number, top: number, height: number) => ({
+			left,
+			top,
+			width: 288,
+			height,
+			right: left + 288,
+			bottom: top + height,
+		});
+		const container = (id: string, data: object) =>
+			({ id, data: { current: data } }) as never;
+		const containers = [
+			container(columnDropId("a", "u1"), {
+				type: "column",
+				statusId: "a",
+				laneKey: "u1",
+			}),
+			container(columnDropId("b", "u1"), {
+				type: "column",
+				statusId: "b",
+				laneKey: "u1",
+			}),
+			container(columnDropId("a", null), {
+				type: "column",
+				statusId: "a",
+				laneKey: null,
+			}),
+			container(columnDropId("b", null), {
+				type: "column",
+				statusId: "b",
+				laneKey: null,
+			}),
+			container("t1", { type: "card", statusId: "a", laneKey: "u1" }),
+			container("t3", { type: "card", statusId: "a", laneKey: null }),
+		];
+		const rects = new Map<string, ReturnType<typeof rect>>([
+			[columnDropId("a", "u1"), rect(0, 0, 400)],
+			[columnDropId("b", "u1"), rect(300, 0, 400)],
+			[columnDropId("a", null), rect(0, 500, 400)],
+			[columnDropId("b", null), rect(300, 500, 400)],
+			["t1", rect(8, 40, 92)],
+			["t3", rect(8, 540, 92)],
+		]);
+		const hit = (x: number, y: number) =>
+			boardCollisions({
+				droppableContainers: containers,
+				droppableRects: rects,
+				pointerCoordinates: { x, y },
+				collisionRect: null,
+			} as never)[0]?.id;
+		expect(hit(100, 60)).toBe("t1");
+		expect(hit(100, 600)).toBe("t3");
+		expect(hit(400, 600)).toBe(columnDropId("b", null));
+		expect(hit(400, 100)).toBe(columnDropId("b", "u1"));
+		// Below the last lane by more than the leeway: nowhere.
+		expect(hit(100, 1000)).toBeUndefined();
 	});
 });
 
