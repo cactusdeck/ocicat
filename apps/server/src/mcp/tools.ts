@@ -89,7 +89,9 @@ import {
 	type ReleaseIssueInput,
 	type RestoreIssueInput,
 	type SearchIssuesInput,
+	type SearchIssuesSort,
 	STATUS_CATEGORIES,
+	type TaskSort,
 	type TaskSummaryDTO,
 	type UndoInput,
 	type UpdateIssueInput,
@@ -319,6 +321,15 @@ async function fieldConditions(
 	return conditions;
 }
 
+/** What each `search_issues` sort means for `searchTasks`. */
+const ISSUE_SORTS: Record<SearchIssuesSort, TaskSort> = {
+	rank: { field: "rank", dir: "asc" },
+	updated: { field: "updatedAt", dir: "desc" },
+	due: { field: "dueDate", dir: "asc" },
+	priority: { field: "priority", dir: "asc" },
+	created: { field: "createdAt", dir: "desc" },
+};
+
 async function searchIssues(input: SearchIssuesInput, c: Call) {
 	const conditions: FilterCondition[] = [];
 	const refs: HumanRefs = {};
@@ -385,7 +396,7 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 			conditions,
 			...(input.query ? { q: input.query } : {}),
 		},
-		sort: { field: "updatedAt", dir: "desc" },
+		sort: ISSUE_SORTS[input.sort ?? "updated"],
 		today: today(c),
 		...(input.dueBefore ? { dueBefore: input.dueBefore } : {}),
 		...(input.cursor ? { cursor: input.cursor } : {}),
@@ -859,6 +870,8 @@ async function getContextTool(input: GetContextInput, c: Call) {
 					category: s.category,
 				})),
 				labels: out.labels.map((l) => l.name),
+				// Off: people do not plan with cycles here (the web hides them and its backlog ignores them).
+				cyclesEnabled: out.cyclesEnabled,
 				...(fields.length > 0 ? { fields: fields.map(fieldLine) } : {}),
 				...(templates.length > 0 ? { templates } : {}),
 				...(out.cycles
@@ -1526,7 +1539,7 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	get_context: {
 		description:
-			'Statuses, labels, custom fields, templates and the project\'s agent instructions, e.g. {"project":"PUL"}; without project, an overview of your workspace and your session id.',
+			'Statuses, labels, custom fields, templates, cycles (cyclesEnabled says if the project uses them) and the project\'s agent instructions, e.g. {"project":"PUL"}; without project, an overview of your workspace and your session id.',
 		write: false,
 		run: getContextTool,
 	},

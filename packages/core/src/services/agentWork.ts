@@ -322,6 +322,8 @@ export interface AgentContext {
 	instructions: string;
 	statuses: StatusDTO[];
 	labels: LabelDTO[];
+	/** Whether the project plans with cycles (off, cycles made through the API still exist). */
+	cyclesEnabled: boolean;
 	/** Only when the caller gives `today`: the cycle running today (with progress) and the next one. */
 	cycles?: { current?: CycleDetailDTO; next?: CycleDTO };
 }
@@ -358,6 +360,7 @@ export async function getContext(
 		instructions: project.agentInstructions,
 		statuses: list,
 		labels,
+		cyclesEnabled: project.cyclesEnabled,
 	};
 	if (opts.today !== undefined) {
 		const open = await listCycles(ctx, actor, project.id, {

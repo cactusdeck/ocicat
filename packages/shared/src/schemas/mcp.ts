@@ -144,6 +144,16 @@ const Limit = z
 	.default(20)
 	.describe(`How many items to return, 1 to ${MCP_LIST_MAX} (default 20).`);
 
+/** How `search_issues` can order its results; `updated` when none is given. */
+export const SEARCH_ISSUES_SORTS = [
+	"rank",
+	"updated",
+	"due",
+	"priority",
+	"created",
+] as const;
+export type SearchIssuesSort = (typeof SEARCH_ISSUES_SORTS)[number];
+
 export const SearchIssuesInput = z.strictObject({
 	query: z
 		.string()
@@ -186,6 +196,12 @@ export const SearchIssuesInput = z.strictObject({
 	dueBefore: Day.optional().describe(
 		'Only tasks due on or before this day, for example "2026-03-31".',
 	),
+	sort: z
+		.enum(SEARCH_ISSUES_SORTS)
+		.optional()
+		.describe(
+			'Order of the results: "updated" (most recent first, the default), "rank" (the order the team keeps by hand, as in the backlog; use it with project), "due" (earliest first, none last), "priority" (urgent first) or "created" (newest first).',
+		),
 	limit: Limit,
 	cursor: Cursor,
 	detail: Detail,

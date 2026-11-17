@@ -81,6 +81,22 @@ describe("the Ciclo field of a task", () => {
 		expect(screen.queryByRole("combobox", { name: "Ciclo" })).toBeNull();
 	});
 
+	it("stays on a task that is in a cycle while the project has cycles off, so it can be taken out", async () => {
+		const { user, db } = await renderApp("/w/acme/t/PUL-1", {
+			db: cycleDb({ cycleSettings: {} }),
+		});
+		const field = await screen.findByRole("combobox", { name: "Ciclo" });
+		await waitFor(() => expect(field).toHaveTextContent("Ciclo 2"));
+		await user.click(field);
+		await user.click(await screen.findByRole("option", { name: "Sin ciclo" }));
+		await waitFor(() =>
+			expect(calls(db, "PATCH", "/tasks/t1").map((c) => c.body)).toEqual([
+				{ cycleId: null },
+			]),
+		);
+		expect(db.tasks.find((t) => t.id === "t1")?.cycleId).toBeNull();
+	});
+
 	it("is read-only for a guest", async () => {
 		await renderApp("/w/acme/t/PUL-1", { db: { ...asGuest, ...cycleDb() } });
 		expect(

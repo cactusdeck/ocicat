@@ -180,6 +180,8 @@ describe("prompts", () => {
 		])
 			expect(plan).toContain(name);
 		expect(plan).toContain('cycle "backlog"');
+		// The candidates come in the backlog's own order, the one the team keeps by hand.
+		expect(plan).toContain('sort "rank"');
 		expect(plan).toContain('cycle "next"');
 	});
 });

@@ -23,7 +23,7 @@ import { cycleLabel } from "../cycles/cycleModel";
 import { useShell } from "../shell/ShellContext";
 import type { Scope } from "../views/TaskScope";
 import { flat, withOrder, withoutTask } from "./backlogCache";
-import { BACKLOG_CONFIG, placeBetween, reordered } from "./backlogModel";
+import { backlogConfig, placeBetween, reordered } from "./backlogModel";
 
 type Pages = InfiniteData<SearchTasksDTO, string | null>;
 type Focus = "card" | "trigger" | "none";
@@ -98,7 +98,7 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 			inFlight.current.add(task.id);
 			setPendingIds(new Set(inFlight.current));
 			const release = holdProject(project.id);
-			const key: QueryKey = searchKeys.list(scope, BACKLOG_CONFIG);
+			const key: QueryKey = searchKeys.list(scope, backlogConfig(project));
 			let before: Pages | undefined;
 			try {
 				// A refetch under way would bring back the old picture over this one.
@@ -127,7 +127,7 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 		(taskId, to, focus) => {
 			if (!canMove) return;
 			const list = flat(
-				qc.getQueryData<Pages>(searchKeys.list(scope, BACKLOG_CONFIG)),
+				qc.getQueryData<Pages>(searchKeys.list(scope, backlogConfig(project))),
 			);
 			const task = list.find((x) => x.id === taskId);
 			const next = reordered(list, taskId, to);
@@ -150,7 +150,7 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 				{ kind: focus, leaves: false },
 			);
 		},
-		[canMove, qc, scope, run, move, t, toast],
+		[canMove, qc, scope, project, run, move, t, toast],
 	);
 
 	const toCycle = useCallback<BacklogActions["toCycle"]>(

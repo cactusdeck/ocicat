@@ -242,7 +242,8 @@ export function TaskProperties({
 					/>
 				</Field>
 			</Property>
-			{project?.cyclesEnabled ? (
+			{/* With cycles off a task left in a cycle still shows it, so it can be taken out. */}
+			{project && (project.cyclesEnabled || task.cycleId !== null) ? (
 				<div className={styles.property}>
 					<CycleField
 						project={project}

@@ -6,24 +6,37 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import { arrayMove } from "@dnd-kit/sortable";
 
+type BacklogConfig = Pick<ViewConfig, "filter" | "sort">;
+
+const OPEN = {
+	field: "statusCategory",
+	op: "is",
+	values: ["unstarted", "started"],
+} as const satisfies ViewConfig["filter"]["conditions"][number];
+
 /**
  * The backlog is the project's open tasks (`unstarted`, `started`) with no cycle or in one that has
  * ended or closed (`cycle is backlog`, the server works it out from the day we send), in the
  * project's own order. Nothing else about the list is chosen by the person.
  */
-export const BACKLOG_CONFIG: Pick<ViewConfig, "filter" | "sort"> = {
+export const BACKLOG_CONFIG: BacklogConfig = {
 	filter: {
-		conditions: [
-			{
-				field: "statusCategory",
-				op: "is",
-				values: ["unstarted", "started"],
-			},
-			{ field: "cycle", op: "is", values: ["backlog"] },
-		],
+		conditions: [OPEN, { field: "cycle", op: "is", values: ["backlog"] }],
 	},
 	sort: { field: "rank", dir: "asc" },
 };
+
+/** With cycles off the backlog ignores cycles: every open task, also one left in a cycle. */
+export const BACKLOG_CONFIG_NO_CYCLES: BacklogConfig = {
+	filter: { conditions: [OPEN] },
+	sort: { field: "rank", dir: "asc" },
+};
+
+/** The backlog's list for a project (one stable object each, so the cache key stays the same). */
+export const backlogConfig = (
+	project: { cyclesEnabled: boolean } | undefined,
+): BacklogConfig =>
+	project?.cyclesEnabled === false ? BACKLOG_CONFIG_NO_CYCLES : BACKLOG_CONFIG;
 
 /** The cycles a task can be sent to from here: the active one first, then the next ones by start date. */
 export const destinations = (cycles: readonly CycleDTO[]): CycleDTO[] =>

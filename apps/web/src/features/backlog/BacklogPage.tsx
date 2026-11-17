@@ -17,7 +17,7 @@ import styles from "./Backlog.module.css";
 import { BacklogDnd } from "./BacklogDnd";
 import { BacklogRow } from "./BacklogRow";
 import { flat } from "./backlogCache";
-import { BACKLOG_CONFIG, destinations } from "./backlogModel";
+import { backlogConfig, destinations } from "./backlogModel";
 import { CyclesPanel } from "./CyclesPanel";
 import { useBacklogActions } from "./useBacklogActions";
 import { useKeepRowFocus } from "./useKeepRowFocus";
@@ -39,7 +39,7 @@ function Backlog({
 	const t = useT();
 	const { isGuest } = useShell();
 	const { scope } = useProjectScope(workspace, project);
-	const pages = useTaskSearch(scope, BACKLOG_CONFIG);
+	const pages = useTaskSearch(scope, backlogConfig(project));
 	const tasks = useMemo(() => flat(pages.data), [pages.data]);
 	const total = pages.data?.pages[0]?.total ?? 0;
 	const actions = useBacklogActions(scope);

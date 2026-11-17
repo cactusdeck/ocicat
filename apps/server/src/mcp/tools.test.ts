@@ -14,8 +14,10 @@ import {
 	listNotifications,
 	listStatuses,
 	listTasks,
+	moveTask,
 	setAgentInstructions,
 	updateProfile,
+	updateProject,
 	updateWorkspace,
 } from "@cactusdeck/pulso-core";
 import { describe, expect, it } from "vitest";
@@ -309,6 +311,45 @@ describe("search_issues and my_queue", () => {
 		expect(await refs({ labels: ["ui"] })).toEqual(["OPN-2"]);
 		expect(await refs({ priority: "urgent" })).toEqual(["OPN-1"]);
 		expect(await refs({ dueBefore: "2026-03-01" })).toEqual(["OPN-1"]);
+	});
+
+	it("sorts by rank, updated, due, priority or created; updated by default", async () => {
+		const { c, r } = await seed();
+		// OPN-2 goes to the top of the project's order (the backlog order the team keeps).
+		const second = await call(c, "get_issue", {
+			issue: "OPN-2",
+			detail: "full",
+		});
+		await moveTask(r.t.ctx, r.admin, second.data.id as string, {
+			keepStatus: true,
+			atStart: true,
+		});
+		r.t.ctx.advance(1);
+		await call(c, "update_issue", { issue: "OPN-1", title: "Login roto ya" });
+		const sorted = async (sort?: string) =>
+			items(
+				(
+					await call(c, "search_issues", {
+						project: "OPN",
+						...(sort ? { sort } : {}),
+					})
+				).data,
+			).map((t) => t.ref);
+		expect(await sorted("rank")).toEqual(["OPN-2", "OPN-1", "OPN-3"]);
+		// Urgent first; the earliest due first and tasks without a due date last.
+		expect(await sorted("priority")).toEqual(["OPN-1", "OPN-3", "OPN-2"]);
+		expect(await sorted("due")).toEqual(["OPN-1", "OPN-2", "OPN-3"]);
+		// The most recent first.
+		expect((await sorted("updated"))[0]).toBe("OPN-1");
+		expect(await sorted()).toEqual(await sorted("updated"));
+		r.t.ctx.advance(1);
+		await call(c, "create_issue", {
+			issues: [{ project: "OPN", title: "La más nueva" }],
+		});
+		expect((await sorted("created"))[0]).toBe("OPN-4");
+		const bad = await call(c, "search_issues", { sort: "points" });
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("rank");
 	});
 
 	it("a status name needs its project; the error says so", async () => {
@@ -1979,10 +2020,21 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 			current: { number: 1, end: "2026-01-14", percent: 0 },
 			next: { number: 2, start: "2026-01-15" },
 		});
+		// Cycles were made by the agent while they are off in the project: it is told so.
+		expect(project.data.cyclesEnabled).toBe(false);
 		const ws = await call(c, "get_context");
 		expect(ws.data.milestones).toEqual([
 			{ name: "Lanzamiento", target: "2026-03-30", percent: 0 },
 		]);
+	});
+
+	it("get_context says whether cycles are on in the project", async () => {
+		const { r, c } = await boot();
+		const off = await call(c, "get_context", { project: "OPN" });
+		expect(off.data.cyclesEnabled).toBe(false);
+		await updateProject(r.t.ctx, r.admin, r.open.id, { cyclesEnabled: true });
+		const on = await call(c, "get_context", { project: "OPN" });
+		expect(on.data.cyclesEnabled).toBe(true);
 	});
 
 	it("a guest's token gets not_found for milestones and sees none in any output", async () => {

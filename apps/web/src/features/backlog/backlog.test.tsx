@@ -119,6 +119,46 @@ describe("the list", () => {
 		).toHaveTextContent("4");
 	});
 
+	it("with the cycles off holds every open task, also those left in a cycle, in the project's order", async () => {
+		const { db } = await renderApp(URL, {
+			db: seed({
+				cycleSettings: { p1: { cyclesEnabled: false, cycleWeeks: 2 } },
+			}),
+		});
+		await screen.findByText("Libre uno");
+		// Cycles made while they were on (or through the API) hide nothing.
+		await waitFor(() =>
+			expect(titles()).toEqual([
+				"Libre uno",
+				"Libre dos",
+				"En marcha libre",
+				"Del ciclo viejo",
+				"En el ciclo activo",
+				"Otra del ciclo activo",
+				"En el próximo",
+			]),
+		);
+		const bodies = searches(db).map((c) => c.body as Record<string, unknown>);
+		expect(bodies.some((b) => JSON.stringify(b.filter).includes("cycle"))).toBe(
+			false,
+		);
+		const backlog = bodies.find((b) =>
+			JSON.stringify(b.filter).includes("statusCategory"),
+		);
+		expect(backlog?.filter).toEqual({
+			conditions: [
+				{
+					field: "statusCategory",
+					op: "is",
+					values: ["unstarted", "started"],
+				},
+			],
+		});
+		expect(
+			await screen.findByRole("heading", { name: /Backlog/ }),
+		).toHaveTextContent("7");
+	});
+
 	it("asks for 50 at a time and shows the rest on request", async () => {
 		const many = Array.from({ length: 120 }, (_, i) =>
 			makeTask({ number: i + 1, title: `Pendiente ${i + 1}` }),

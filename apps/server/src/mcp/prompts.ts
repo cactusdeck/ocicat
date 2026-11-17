@@ -57,9 +57,9 @@ export function registerPrompts(server: McpServer): void {
 			user(
 				[
 					`Plan the next cycle of project ${project}.`,
-					"1. Call get_context for the project to see the current and next cycle and the agent instructions.",
+					"1. Call get_context for the project to see the current and next cycle and the agent instructions. If cyclesEnabled is false, tell me cycles are off in this project and ask before planning one.",
 					'2. Call get_cycle with cycle "next" to see what it already holds (create_cycle if there is none).',
-					'3. Call search_issues with cycle "backlog" for the candidates, e.g. priority "urgent" first, then "high".',
+					'3. Call search_issues with project, cycle "backlog" and sort "rank" for the candidates in the backlog\'s own order (the team keeps the most important on top).',
 					"4. Propose a short list (ref, title, priority, estimate, reason) that fits the cycle and wait for my confirmation.",
 					'5. After I confirm, apply it with bulk_update changes {"cycle":"next"} and report what moved.',
 				].join("\n"),
