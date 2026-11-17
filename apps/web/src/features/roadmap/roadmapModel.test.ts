@@ -1,5 +1,12 @@
+import { addDays } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
-import { hasBar, placeDay, placeSpan, windowOf } from "./roadmapModel";
+import {
+	columnGrid,
+	hasBar,
+	placeDay,
+	placeSpan,
+	windowOf,
+} from "./roadmapModel";
 
 const TODAY = "2026-06-15";
 
@@ -101,5 +108,45 @@ describe("hasBar", () => {
 		expect(hasBar({ startDate: "2026-02-01", dueDate: "2026-01-01" })).toBe(
 			false,
 		);
+	});
+});
+
+describe("columnGrid: columns as wide as their days, so the bars line up with them", () => {
+	it("gives each month its own number of days", () => {
+		const w = windowOf("month", "2026-02-10", 0);
+		// January 2026 to December 2026.
+		expect(w.columns.map((c) => c.days)).toEqual([
+			31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+		]);
+		expect(columnGrid(w).tracks).toBe(
+			[31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+				.map((d) => `minmax(0, ${d}fr)`)
+				.join(" "),
+		);
+		const q = windowOf("quarter", "2026-06-15", 0);
+		// Q1 2026 holds 90 days, Q2 91, Q3 and Q4 92.
+		expect(q.columns.slice(0, 4).map((c) => c.days)).toEqual([90, 91, 92, 92]);
+	});
+
+	it("starts each column where placeDay puts its first day, and a month-long span fills its column exactly", () => {
+		for (const w of [
+			windowOf("month", "2026-02-10", 0),
+			windowOf("quarter", "2026-06-15", 0),
+		]) {
+			const { lines } = columnGrid(w);
+			let sum = 0;
+			w.columns.forEach((c, i) => {
+				expect(lines[i]).toBeCloseTo(placeDay(w, c.start).left, 10);
+				const span = placeSpan(w, c.start, addDays(c.end, -1));
+				expect(span.left).toBeCloseTo(lines[i] ?? -1, 10);
+				expect(span.left + span.width).toBeCloseTo(lines[i + 1] ?? 100, 10);
+				sum += span.width;
+			});
+			expect(sum).toBeCloseTo(100, 10);
+		}
+		// Not equal widths: March starts later than 2/12 of the year (Feb is short).
+		const { lines } = columnGrid(windowOf("month", "2026-02-10", 0));
+		expect(lines[2]).toBeCloseTo((100 * 59) / 365, 10);
+		expect(lines[2]).not.toBeCloseTo((100 * 2) / 12, 2);
 	});
 });

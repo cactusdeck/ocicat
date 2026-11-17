@@ -20,6 +20,8 @@ export interface RoadmapColumn {
 	month: number;
 	/** 1-4 for the quarter zoom. */
 	quarter: number;
+	/** How many days it holds (28 to 31 for a month, 90 to 92 for a quarter): its share of the width. */
+	days: number;
 }
 
 export interface RoadmapWindow {
@@ -63,13 +65,15 @@ export function windowOf(
 		(_, i) => {
 			const index = first + i * shape.monthsPer;
 			const start = firstOfMonth(index);
+			const end = firstOfMonth(index + shape.monthsPer);
 			const [year = 0, month = 1] = start.split("-").map(Number);
 			return {
 				start,
-				end: firstOfMonth(index + shape.monthsPer),
+				end,
 				year,
 				month,
 				quarter: Math.floor((month - 1) / 3) + 1,
+				days: daysBetween(start, end),
 			};
 		},
 	);
@@ -132,6 +136,22 @@ export function placeDay(
 	if (at < 0) return { left: 0, edge: "before" };
 	if (at >= win.days) return { left: 100, edge: "after" };
 	return { left: (100 * at) / win.days, edge: null };
+}
+
+/**
+ * The columns drawn with the same day arithmetic as `placeSpan` and `placeDay`, so a bar that covers a
+ * month fills exactly that month's column: `tracks` is a `grid-template-columns` value (each column as
+ * many `fr` as it has days, never widened by its label) and `lines` is where each column starts, in
+ * percent of the window.
+ */
+export function columnGrid(win: RoadmapWindow): {
+	tracks: string;
+	lines: number[];
+} {
+	return {
+		tracks: win.columns.map((c) => `minmax(0, ${c.days}fr)`).join(" "),
+		lines: win.columns.map((c) => placeDay(win, c.start).left),
+	};
 }
 
 /** An epic is drawn as a bar only with both dates, the start not after the end. */

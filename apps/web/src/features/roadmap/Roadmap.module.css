@@ -65,7 +65,8 @@
 }
 .scale {
 	display: grid;
-	grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+	/* Each column as wide as its days (--tracks), like the bars: a month's bar fills its column. */
+	grid-template-columns: var(--tracks);
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -82,12 +83,8 @@
 	position: relative;
 	min-height: 2.25rem;
 	align-self: stretch;
-	background-image: linear-gradient(
-		to right,
-		var(--border) 1px,
-		transparent 1px
-	);
-	background-size: calc(100% / var(--cols)) 100%;
+	/* A line at the start of each column, at the same places as the header (--lines). */
+	background-image: var(--lines);
 }
 .canvas[data-today="in"] .lane::before {
 	position: absolute;

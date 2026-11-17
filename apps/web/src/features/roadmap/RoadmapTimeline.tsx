@@ -8,6 +8,7 @@ import { ProjectBadge } from "../projects/ProjectBadge";
 import { peekClick, usePeekOpener } from "../tasks/PeekProvider";
 import styles from "./Roadmap.module.css";
 import {
+	columnGrid,
 	hasBar,
 	longDay,
 	monthLabel,
@@ -37,6 +38,15 @@ export interface TimelineProps {
 	slug: string;
 }
 
+/** A 1px line at each column start (percent of the lane), as one background: the lanes' month lines. */
+function lineBackground(lines: readonly number[]): string {
+	const stops = lines.map((at, i) => {
+		const next = lines[i + 1] ?? 100;
+		return `var(--border) ${at}% calc(${at}% + 1px), transparent calc(${at}% + 1px) ${next}%`;
+	});
+	return `linear-gradient(to right, ${stops.join(", ")})`;
+}
+
 /** The track (row) each dated milestone takes so that nearby diamonds do not cover each other. */
 function tracks(placed: { left: number }[]): number[] {
 	const lastOnTrack: number[] = [];
@@ -63,6 +73,11 @@ export function RoadmapTimeline({
 	const t = useT();
 	const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
 	const now = placeDay(win, today);
+	const columns = columnGrid(win);
+	const grid = {
+		tracks: columns.tracks,
+		background: lineBackground(columns.lines),
+	};
 	const dated = data.milestones.filter(
 		(m): m is MilestoneDTO & { targetDate: string } => m.targetDate !== null,
 	);
@@ -86,6 +101,8 @@ export function RoadmapTimeline({
 				style={
 					{
 						"--cols": win.columns.length,
+						"--tracks": grid.tracks,
+						"--lines": grid.background,
 						"--today": `${now.left}%`,
 					} as React.CSSProperties
 				}

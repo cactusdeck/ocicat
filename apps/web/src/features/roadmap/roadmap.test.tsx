@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeMember, makeUser } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { placeDay, windowOf } from "./roadmapModel";
 import { asGuest, manyProjectsDb, roadmapDb } from "./roadmapTestKit";
 
 vi.mock("../../api/today", () => ({ todayISO: () => "2026-06-15" }));
@@ -57,6 +58,20 @@ describe("the Roadmap page", () => {
 		expect(items()[0]).toHaveTextContent(/feb.*2026/i);
 		await user.click(screen.getByRole("button", { name: "Hoy" }));
 		expect(items()[0]).toHaveTextContent(/may.*2026/i);
+	});
+
+	it("sizes each month column by its days and draws the month lines where the bars count them", async () => {
+		await renderApp(ROUTE, { db: roadmapDb() });
+		const scale = await screen.findByRole("list", { name: "Meses" });
+		const canvas = scale.closest("[data-zoom]") as HTMLElement;
+		const win = windowOf("month", "2026-06-15", 0);
+		expect(canvas.style.getPropertyValue("--tracks")).toBe(
+			win.columns.map((c) => `minmax(0, ${c.days}fr)`).join(" "),
+		);
+		// Every month line sits at the start of its month, as placeDay counts it.
+		const lines = canvas.style.getPropertyValue("--lines");
+		for (const c of win.columns.slice(1))
+			expect(lines).toContain(`${placeDay(win, c.start).left}%`);
 	});
 
 	it("switches to quarters: eight columns, the zoom button pressed, the choice remembered", async () => {
