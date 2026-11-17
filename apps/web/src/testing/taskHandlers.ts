@@ -52,30 +52,42 @@ const cleanName = (raw: string) =>
 		.slice(0, 255) || "archivo";
 
 /**
- * The answer to a write that may have changed a task's status: the task, with the server's
- * `wip_exceeded` warning when it entered a column that now holds more live tasks than its limit.
+ * The server's `wipWarnings`: one `wip_exceeded` warning when the live tasks of the status now
+ * outnumber its limit (a status without a limit never warns).
  */
+export function wipWarningsOf(db: FakeDb, statusId: string) {
+	const status = db.statuses.find((x) => x.id === statusId);
+	if (!status || status.wipLimit === null) return [];
+	const count = db.tasks.filter((x) => x.statusId === status.id).length;
+	return count > status.wipLimit
+		? [
+				{
+					code: "wip_exceeded" as const,
+					statusId: status.id,
+					count,
+					limit: status.wipLimit,
+				},
+			]
+		: [];
+}
+
+/** `answer` with `warnings` only when the task entered a column past its limit (it changed status). */
+export function withWipWarnings<T extends { statusId: string }>(
+	db: FakeDb,
+	answer: T,
+	fromStatusId: string | null,
+) {
+	const warnings =
+		answer.statusId === fromStatusId ? [] : wipWarningsOf(db, answer.statusId);
+	return warnings.length > 0 ? { ...answer, warnings } : answer;
+}
+
 function answerWithWarnings(
 	db: FakeDb,
 	task: TaskSummaryDTO,
 	fromStatusId: string,
 ) {
-	const status = db.statuses.find((x) => x.id === task.statusId);
-	if (!status || task.statusId === fromStatusId || status.wipLimit === null)
-		return HttpResponse.json(task);
-	const count = db.tasks.filter((x) => x.statusId === status.id).length;
-	if (count <= status.wipLimit) return HttpResponse.json(task);
-	return HttpResponse.json({
-		...task,
-		warnings: [
-			{
-				code: "wip_exceeded",
-				statusId: status.id,
-				count,
-				limit: status.wipLimit,
-			},
-		],
-	});
+	return HttpResponse.json(withWipWarnings(db, task, fromStatusId));
 }
 
 const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
@@ -455,10 +467,13 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				writeFieldValues(db, task.id, planned.values);
 			}
 			next.updatedAt = Date.now();
+			const fromStatusId = task.statusId;
 			Object.assign(task, next);
 			if (typeof b.description === "string")
 				db.descriptions[task.id] = b.description;
-			return HttpResponse.json(detailOf(task));
+			return HttpResponse.json(
+				withWipWarnings(db, detailOf(task), fromStatusId),
+			);
 		}),
 
 		http.post(`${BASE}/tasks/:id/move`, async ({ request, params }) => {

@@ -96,7 +96,10 @@ function Board({
 		);
 	} else {
 		const byStatus = new Map(counts.data.groups.map((g) => [g.key, g.count]));
-		const totalOf = new Map(totals.data?.groups.map((g) => [g.key, g.count]));
+		// Null while the unfiltered counts are not there (loading or failed): the badge waits for them.
+		const totalOf = totals.data
+			? new Map(totals.data.groups.map((g) => [g.key, g.count]))
+			: null;
 		body = (
 			<BoardDnd
 				mover={mover}
@@ -116,7 +119,7 @@ function Board({
 							config={config}
 							status={status}
 							count={byStatus.get(status.id) ?? 0}
-							total={totalOf.get(status.id) ?? 0}
+							total={totalOf ? (totalOf.get(status.id) ?? 0) : null}
 							filtered={filtered}
 							lookups={lookups}
 							mover={mover}

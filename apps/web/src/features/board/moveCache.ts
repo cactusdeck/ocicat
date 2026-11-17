@@ -20,6 +20,7 @@ import { useT } from "../../i18n";
 import { holdProject } from "../../realtime/invalidate";
 import { useToast } from "../../ui";
 import { announce } from "../common/announce";
+import { useWipToast } from "../common/useWipToast";
 import { useShell } from "../shell/ShellContext";
 import type { Scope } from "../views/TaskScope";
 
@@ -406,6 +407,7 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 	const qc = useQueryClient();
 	const t = useT();
 	const toast = useToast();
+	const warn = useWipToast();
 	const { isGuest } = useShell();
 	const mutation = useMoveTask();
 	const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
@@ -479,17 +481,7 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 						...place,
 					});
 					// A move into a full column is allowed; the server says so and the person is told.
-					for (const warning of answer?.warnings ?? [])
-						toast.show({
-							title: t("board.wipExceeded", {
-								status:
-									scope.statuses.find((s) => s.id === warning.statusId)?.name ??
-									to.name,
-								count: warning.count,
-								limit: warning.limit,
-							}),
-							tone: "info",
-						});
+					warn(answer?.warnings);
 					if (snapshot.hidden)
 						toast.show({
 							title: t("board.movedHidden", { ref: task.ref, status: to.name }),
@@ -513,7 +505,19 @@ export function useBoardMove(scope: Scope, config: Config): BoardMover {
 				}
 			})();
 		},
-		[canMove, filter, sort, scope, project, qc, t, toast, mutation, follow],
+		[
+			canMove,
+			filter,
+			sort,
+			scope,
+			project,
+			qc,
+			t,
+			toast,
+			warn,
+			mutation,
+			follow,
+		],
 	);
 	const projectId = project?.id;
 	const hold = useCallback(

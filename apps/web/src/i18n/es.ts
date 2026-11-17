@@ -449,6 +449,7 @@ const es = {
 	"board.moveFailed": "No se pudo mover {ref}; la devolvimos a su sitio",
 	"board.movedHidden": "{ref} se movió a {status}, que este filtro oculta",
 	"board.wipExceeded": "«{status}» pasó su límite: {count} / {limit}",
+	"board.wip.column": "esta columna",
 	"board.wip.over": "Límite superado",
 	"board.wip.label": "{count} de {limit} tareas",
 	"board.wip.labelOver": "{count} de {limit} tareas: límite superado",

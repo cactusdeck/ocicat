@@ -1,5 +1,6 @@
 import type { LiveEvent, StatusDTO } from "@cactusdeck/pulso-shared";
 import { act, screen, waitFor, within } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { activateLocale } from "../../i18n";
 import {
@@ -10,7 +11,7 @@ import {
 } from "../../testing/fixtures";
 import type { FakeRealtime } from "../../testing/realtimeHandlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
-import { installRealtime } from "../../testing/server";
+import { installRealtime, server } from "../../testing/server";
 
 const ana = makeUser();
 const beto = makeUser({
@@ -173,5 +174,55 @@ describe("moving into a full column", () => {
 			await screen.findByText("“En curso” is over its limit: 3 / 2"),
 		).toBeInTheDocument();
 		await activateLocale("es");
+	});
+});
+
+describe("the unfiltered counts that feed the badge", () => {
+	const unfiltered = (body: {
+		filter?: { q?: string; conditions?: unknown[] };
+	}) => !body.filter?.q && (body.filter?.conditions ?? []).length === 0;
+
+	it("shows only the plain count, never a false 0 / limit, while they load", async () => {
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		// Installed after the fake API, so it answers first; the counts are asked a moment later.
+		const shown = renderApp("/w/acme/p/PUL/board?q=Gamma", { db: seed(2, 1) });
+		await shown;
+		server.use(
+			http.post("/api/v1/workspaces/:ws/tasks/counts", async ({ request }) => {
+				const body = await request.clone().json();
+				if (!unfiltered(body as never)) return undefined;
+				await gate;
+				return undefined;
+			}),
+		);
+		const doing = await head("En curso");
+		expect(doing).toHaveTextContent(/^En curso\s*1$/);
+		expect(within(doing).queryByText(/\//)).toBeNull();
+		release();
+		expect(await screen.findByText("3 / 2")).toBeInTheDocument();
+	});
+
+	it("falls back to the plain count, with no badge, when they cannot be read", async () => {
+		// Installed after the fake API, so it answers first; the counts are asked a moment later.
+		const shown = renderApp("/w/acme/p/PUL/board?q=Gamma", { db: seed(2, 1) });
+		await shown;
+		server.use(
+			http.post("/api/v1/workspaces/:ws/tasks/counts", async ({ request }) => {
+				const body = await request.clone().json();
+				if (!unfiltered(body as never)) return undefined;
+				return HttpResponse.json(
+					{ error: { code: "internal", message: "boom" } },
+					{ status: 500 },
+				);
+			}),
+		);
+		const doing = await head("En curso");
+		await wait(300);
+		expect(doing).toHaveTextContent(/^En curso\s*1$/);
+		expect(screen.queryByText(/\d+ \/ \d+/)).toBeNull();
+		expect(screen.queryByText("Límite superado")).toBeNull();
 	});
 });

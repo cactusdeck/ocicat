@@ -78,6 +78,7 @@ import {
 	liveEpicOf,
 	served,
 	taskHandlers,
+	withWipWarnings,
 } from "./taskHandlers";
 import { type FakeTemplate, templateHandlers } from "./templateHandlers";
 import { themeHandlers } from "./themeHandlers";
@@ -1572,7 +1573,9 @@ export function handlersFor(db: FakeDb) {
 				attachments: [],
 				fields: valuesOfTask(db, task.id),
 			};
-			return HttpResponse.json(detail, { status: 201 });
+			return HttpResponse.json(withWipWarnings(db, detail, null), {
+				status: 201,
+			});
 		}),
 
 		http.get(`${BASE}/workspaces/:ws/invitations`, ({ params }) => {

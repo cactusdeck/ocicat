@@ -11,7 +11,9 @@ const screen: {
 	heightOf: ((index: number) => number) | null;
 	/** A row lifted by a drag sits this far from its place. */
 	liftedBy: number;
-} = { listTop: 0, stride: 40, heightOf: null, liftedBy: 0 };
+	/** Rows from here to the lifted one are shifted by this much (dnd-kit's sortable strategy). */
+	shiftedBy: number;
+} = { listTop: 0, stride: 40, heightOf: null, liftedBy: 0, shiftedBy: 0 };
 
 const topOf = (index: number) => {
 	const { heightOf } = screen;
@@ -25,11 +27,17 @@ function stubLayout() {
 	vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
 		function (this: Element) {
 			const index = Number((this as HTMLElement).dataset.index ?? -1);
+			const shifted =
+				index >= 7 && index < 12 && !(this as HTMLElement).dataset.dragging
+					? screen.shiftedBy
+					: 0;
 			const lifted = (this as HTMLElement).dataset.dragging
 				? screen.liftedBy
 				: 0;
 			const top =
-				this.tagName === "UL" ? screen.listTop : topOf(index) + lifted;
+				this.tagName === "UL"
+					? screen.listTop
+					: topOf(index) + lifted + shifted;
 			return {
 				top,
 				bottom: top + 40,
@@ -93,6 +101,7 @@ afterEach(() => {
 	screen.stride = 40;
 	screen.heightOf = null;
 	screen.liftedBy = 0;
+	screen.shiftedBy = 0;
 });
 
 describe("useRowWindow", () => {
@@ -197,5 +206,19 @@ describe("useRowWindow", () => {
 		await scrollTo(-500 * 40);
 		expect(last.before).toBe(last.start * 40);
 		expect(last.end).toBeLessThan(1000);
+	});
+
+	it("keeps the window during a drag that shifts the rows between its origin and its target", async () => {
+		stubLayout();
+		let last = { start: -1, end: -1, before: -1, after: -1 };
+		const { rerender } = render(
+			<List count={1000} keep={null} seen={(w) => (last = w)} />,
+		);
+		// A row is lifted: dnd-kit moves rows 7..11 by one row height, so one gap becomes twice the stride.
+		screen.shiftedBy = 40;
+		rerender(<List count={1000} keep={3} seen={(w) => (last = w)} />);
+		await scrollTo(0);
+		expect(last.end).toBeLessThan(1000);
+		expect(last.after).toBe((1000 - last.end) * 40);
 	});
 });

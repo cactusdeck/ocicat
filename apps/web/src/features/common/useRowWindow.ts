@@ -40,20 +40,16 @@ export function useRowWindow(
 	// Measures how far apart the drawn rows sit, with every row drawn too, so the first range is right.
 	// Rows of different heights (a row that wraps on a narrow screen) cannot be windowed: the room
 	// of the rows not drawn would be a guess and the list would jump, so then every row is drawn.
-	// A row being dragged is skipped: its transform moves it from its place.
+	// Nothing is measured while a row is being dragged: its transform, and those of the rows
+	// between its origin and its target, move rows from their places; the last verdict stands.
 	useLayoutEffect(() => {
 		const rows = list.current?.children;
-		if (!rows) return;
+		if (!rows || keep !== null) return;
 		let min = Number.POSITIVE_INFINITY;
 		let max = 0;
 		let previous: number | undefined;
 		for (let i = 1; i < rows.length; i++) {
-			const row = rows[i] as HTMLElement;
-			if (row.dataset.dragging !== undefined) {
-				previous = undefined;
-				continue;
-			}
-			const top = row.getBoundingClientRect().top;
+			const top = (rows[i] as HTMLElement).getBoundingClientRect().top;
 			if (previous !== undefined) {
 				const gap = top - previous;
 				if (gap > 0) {

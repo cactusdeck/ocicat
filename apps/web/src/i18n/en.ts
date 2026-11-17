@@ -445,6 +445,7 @@ const en: Record<keyof typeof es, string> = {
 	"board.moveFailed": "Could not move {ref}; we put it back where it was",
 	"board.movedHidden": "{ref} was moved to {status}, which this filter hides",
 	"board.wipExceeded": "“{status}” is over its limit: {count} / {limit}",
+	"board.wip.column": "this column",
 	"board.wip.over": "Over the limit",
 	"board.wip.label": "{count} of {limit} tasks",
 	"board.wip.labelOver": "{count} of {limit} tasks: over the limit",

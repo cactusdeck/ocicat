@@ -15,6 +15,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { useWipToast } from "../features/common/useWipToast";
 import { ApiError, api, upload } from "./client";
 import { checked, get } from "./queries";
 import { invalidateTaskSearch } from "./search";
@@ -43,6 +44,7 @@ export type CreateTaskBody = Pick<CreateTaskInput, "projectId" | "title"> &
 
 export function useCreateTask() {
 	const qc = useQueryClient();
+	const warn = useWipToast();
 	return useMutation({
 		mutationFn: async (input: CreateTaskBody) =>
 			checked(
@@ -50,6 +52,7 @@ export function useCreateTask() {
 				(s) => s.TaskDetailDTO,
 			),
 		onSuccess: (task) => {
+			warn(task.warnings);
 			// A new sub-task changes its parent's progress.
 			if (task.parentId) {
 				void qc.invalidateQueries({ predicate: isCopyOf(task.parentId) });
@@ -238,6 +241,7 @@ function applyPatch(task: TaskDetailDTO, patch: TaskPatch): TaskDetailDTO {
  */
 export function useUpdateTask(task: TaskDetailDTO) {
 	const qc = useQueryClient();
+	const warn = useWipToast();
 	const key = ["task-update", task.id] as const;
 	return useMutation({
 		mutationKey: key,
@@ -284,6 +288,7 @@ export function useUpdateTask(task: TaskDetailDTO) {
 				return reverted as unknown as TaskDetailDTO;
 			});
 		},
+		onSuccess: (answer) => warn(answer.warnings),
 		onSettled: (_data, _error, patch, context) => {
 			// With other edits of this task still on their way, their answers will refresh it.
 			if (qc.isMutating({ mutationKey: key }) <= 1) {

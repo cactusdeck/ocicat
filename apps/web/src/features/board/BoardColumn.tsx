@@ -68,8 +68,8 @@ export function BoardColumn({
 	config: Pick<ViewConfig, "filter" | "sort">;
 	status: StatusDTO;
 	count: number;
-	/** Every live task of the column, with no filter: what the WIP limit counts. */
-	total: number;
+	/** Every live task of the column, with no filter: what the WIP limit counts. Null until known. */
+	total: number | null;
 	filtered: boolean;
 	lookups: TaskLookups;
 	mover: BoardMover;
@@ -113,10 +113,10 @@ export function BoardColumn({
 			{foldable ? <ChevronDownIcon size={14} /> : null}
 			<span className={styles.dot} aria-hidden="true" />
 			<span className={styles.columnName}>{status.name}</span>{" "}
-			{status.wipLimit !== null && !filtered ? null : (
+			{status.wipLimit !== null && total !== null && !filtered ? null : (
 				<span className={styles.count}>{count}</span>
 			)}
-			{status.wipLimit !== null ? (
+			{status.wipLimit !== null && total !== null ? (
 				<WipBadge total={total} limit={status.wipLimit} />
 			) : null}
 		</>
