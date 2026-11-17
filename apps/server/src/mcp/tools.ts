@@ -768,13 +768,14 @@ async function linkIssues(input: LinkIssuesInput, c: Call) {
 			const path = e instanceof PulsoError ? e.details?.path : undefined;
 			if (!(e instanceof PulsoError) || !Array.isArray(path)) throw e;
 			// A blocking cycle: say which links form it and how to break it.
-			const chain = path.join(" → ");
+			const chain = (hidden: string) =>
+				path.map((n) => (n === null ? hidden : String(n))).join(" → ");
 			throw new PulsoError(
 				"conflict",
 				pick(
 					c.locale,
-					`Eso crearía un ciclo de bloqueos: ${chain}. Quita antes uno de esos vínculos con link_issues y remove: true, o bloquea en el otro sentido`,
-					`That would create a blocking cycle: ${chain}. First remove one of those links with link_issues and remove: true, or block in the other direction`,
+					`Eso crearía un ciclo de bloqueos: ${chain("(tareas ocultas)")}. Quita uno de los bloqueos que sí ves (link_issues con remove: true), bloquea en el otro sentido o pide a alguien con acceso que revise los demás`,
+					`That would create a blocking cycle: ${chain("(hidden tasks)")}. Remove one of the blocks you can see (link_issues with remove: true), block in the other direction, or ask someone with access to review the rest`,
 				),
 				{ ...e.details, field: "target" },
 			);

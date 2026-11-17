@@ -50,7 +50,7 @@ const PATH_LIMIT = 10;
 /**
  * Rejects `task blocks other` when `other` already reaches `task` through
  * "blocks" (A→B→C plus C→A). The path is named with refs, but only of tasks
- * the actor can read: any other is "otra tarea que no puedes ver".
+ * the actor can read: any other is a `null` entry (consecutive ones collapse).
  */
 async function assertNoBlockCycle(
 	ctx: Ctx,
@@ -70,19 +70,28 @@ async function assertNoBlockCycle(
 	const chain = [taskId, ...found.path];
 	const { visible } = await toTaskRefs(ctx, actor, tx, chain);
 	const refs = new Map(visible.map((r) => [r.id, r.ref]));
-	const names = chain.map((id) => refs.get(id) ?? HIDDEN);
+	// Each run of unreadable tasks is one `null`: never how many, nor where.
+	const names: (string | null)[] = [];
+	for (const id of chain) {
+		const ref = refs.get(id) ?? null;
+		if (ref === null && names[names.length - 1] === null) continue;
+		names.push(ref);
+	}
 	const shown =
 		names.length > PATH_LIMIT
-			? [...names.slice(0, PATH_LIMIT - 2), "…", names[names.length - 1]]
+			? [
+					...names.slice(0, PATH_LIMIT - 2),
+					"…",
+					names[names.length - 1] ?? null,
+				]
 			: names;
+	const text = shown.map((n) => n ?? "(tareas ocultas)").join(" → ");
 	throw new PulsoError(
 		"conflict",
-		`Eso crearía un ciclo de bloqueos: ${shown.join(" → ")}. Quita antes uno de esos bloqueos o cambia su sentido`,
+		`Eso crearía un ciclo de bloqueos: ${text}. Quita uno de los bloqueos que sí ves o pide a alguien con acceso que revise los demás`,
 		{ field: "taskId", path: shown },
 	);
 }
-
-const HIDDEN = "otra tarea que no puedes ver";
 
 /** Creates `task <type> other`; `other` is an id or `KEY-N` of the same workspace. */
 export async function addRelation(

@@ -23,8 +23,8 @@ export type BlockPath =
 	| { kind: "too_large" };
 
 /**
- * Breadth-first search for a chain `from blocks … blocks to`. Deleted tasks
- * keep their edges (restoring one must not create a cycle). Stops, without an
+ * Breadth-first search for a chain `from blocks … blocks to`. Only live
+ * tasks count: an edge into a trashed task is ignored. Stops, without an
  * answer, after reading `MAX_CYCLE_EDGES` edges.
  */
 export async function findBlockPath(
@@ -44,9 +44,11 @@ export async function findBlockPath(
 					to: taskRelations.toTaskId,
 				})
 				.from(taskRelations)
+				.innerJoin(tasks, eq(tasks.id, taskRelations.toTaskId))
 				.where(
 					and(
 						eq(taskRelations.type, "blocks"),
+						isNull(tasks.deletedAt),
 						inArray(taskRelations.fromTaskId, frontier.slice(i, i + CHUNK)),
 					),
 				);

@@ -551,7 +551,7 @@ describe("update_issue, bulk_update, comments and links", () => {
 	});
 
 	it("a blocks link that closes a cycle tells the agent the path and what to do", async () => {
-		const { c } = await boot();
+		const { r, c } = await boot();
 		await call(c, "create_issue", {
 			issues: [
 				{ project: "OPN", title: "A" },
@@ -572,6 +572,17 @@ describe("update_issue, bulk_update, comments and links", () => {
 		expect(res.isError).toBe(true);
 		expect(res.text).toContain("OPN-3 → OPN-1 → OPN-2 → OPN-3");
 		expect(res.text).toMatch(/remove/i);
+		expect(res.text).not.toContain("null");
+		await updateProfile(r.t.ctx, r.admin, { locale: "en" });
+		const en = await call(c, "link_issues", {
+			issue: "OPN-3",
+			target: "OPN-1",
+			type: "blocks",
+		});
+		expect(en.isError).toBe(true);
+		expect(en.text).toContain("OPN-3 → OPN-1 → OPN-2 → OPN-3");
+		expect(en.text).toContain("blocking cycle");
+		expect(en.text).not.toContain("tareas");
 	});
 
 	it("removing a link that does not exist is an error, not silence", async () => {

@@ -119,8 +119,64 @@ describe("addRelation: transitive cycles", () => {
 		const text = JSON.stringify({ m: e?.message, d: e?.details });
 		expect(text).not.toContain("SEC-1");
 		expect(text).not.toContain("secreto");
+		expect(e?.details?.path).toEqual(["PUL-2", "PUL-1", null, "PUL-2"]);
 		expect(text).toContain("PUL-2");
 		expect(text).toContain("PUL-1");
+	});
+
+	it("collapses consecutive hidden tasks into one null entry", async () => {
+		const s = await setup();
+		const secret = await seedProject(s.ctx, {
+			workspaceId: s.ws.id,
+			key: "SEC",
+			visibility: "restricted",
+		});
+		const st = expectDefined(secret.statuses[0]).id;
+		const h1 = await seedTask(s.ctx, {
+			projectId: secret.project.id,
+			statusId: st,
+		});
+		const h2 = await seedTask(s.ctx, {
+			projectId: secret.project.id,
+			statusId: st,
+		});
+		const [a, b] = [await s.mk(), await s.mk()];
+		await edge(s.ctx, a.id, h1.id);
+		await edge(s.ctx, h1.id, h2.id);
+		await edge(s.ctx, h2.id, b.id);
+		const e = await rejection(
+			addRelation(s.ctx, as(s.bob.id), b.id, { type: "blocks", taskId: a.id }),
+		);
+		expect(e?.details?.path).toEqual(["PUL-2", "PUL-1", null, "PUL-2"]);
+		expect(e?.message).not.toContain("null");
+	});
+
+	it("ignores edges through deleted tasks, and names a live readable one", async () => {
+		const { ctx, ana, mk } = await setup();
+		const [a, b, c] = [await mk(), await mk(), await mk()];
+		await edge(ctx, a.id, b.id);
+		await edge(ctx, b.id, c.id);
+		await ctx.db
+			.update(tasks)
+			.set({ deletedAt: ctx.now() })
+			.where(eq(tasks.id, b.id));
+		const ok = await addRelation(ctx, as(ana.id), c.id, {
+			type: "blocks",
+			taskId: a.id,
+		});
+		expect(ok.type).toBe("blocks");
+		await ctx.db
+			.update(tasks)
+			.set({ deletedAt: null })
+			.where(eq(tasks.id, b.id));
+		const d = await mk();
+		const e = await rejection(
+			addRelation(ctx, as(ana.id), d.id, { type: "blocks", taskId: a.id }).then(
+				() =>
+					addRelation(ctx, as(ana.id), c.id, { type: "blocks", taskId: d.id }),
+			),
+		);
+		expect(e?.details?.path).toContain("PUL-2");
 	});
 
 	it("accepts a 5,000-edge chain without a cycle in reasonable time", async () => {
