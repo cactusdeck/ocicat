@@ -83,5 +83,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0020_subscriptions",
 		"sql": "CREATE TABLE `subscriptions` (\n\t`user_id` text NOT NULL,\n\t`target_type` text NOT NULL,\n\t`target_id` text NOT NULL,\n\t`state` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tPRIMARY KEY(`user_id`, `target_type`, `target_id`),\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `subscriptions_target_type_target_id_idx` ON `subscriptions` (`target_type`,`target_id`);"
+	},
+	{
+		"tag": "0021_notify_prefs",
+		"sql": "CREATE TABLE `unsubscribe_tokens` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`what` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`used_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `unsubscribe_tokens_token_hash_unique` ON `unsubscribe_tokens` (`token_hash`);--> statement-breakpoint\nALTER TABLE `users` ADD `notify_prefs` text;--> statement-breakpoint\nALTER TABLE `users` ADD `digest_enabled` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `users` ADD `digest_hour` integer DEFAULT 8 NOT NULL;"
 	}
 ];

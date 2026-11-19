@@ -40,6 +40,7 @@ import { taskRoutes } from "./routes/tasks";
 import { teamRoutes } from "./routes/teams";
 import { templateRoutes } from "./routes/templates";
 import { tokenRoutes } from "./routes/tokens";
+import { unsubscribeRoutes } from "./routes/unsubscribe";
 import { viewRoutes } from "./routes/views";
 import { workspaceRoutes } from "./routes/workspaces";
 import { securityHeaders, staticCompression } from "./securityHeaders";
@@ -111,6 +112,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", instanceRoutes(routeDeps));
 	app.route("/api/v1", authRoutes(routeDeps));
 	app.route("/api/v1", emailVerificationRoutes(routeDeps));
+	app.route("/api/v1", unsubscribeRoutes(routeDeps));
 	app.route("/api/v1", oauthRoutes(routeDeps));
 	app.route("/api/v1", workspaceRoutes(routeDeps));
 	app.route("/api/v1", memberRoutes(routeDeps));

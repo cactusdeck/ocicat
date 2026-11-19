@@ -13,7 +13,7 @@ import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
 import { startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
-import { startMailJobs } from "./mailJobs";
+import { renderOutbox, startMailJobs } from "./mailJobs";
 import { createMcp } from "./mcp/server";
 import { attachRealtime } from "./realtime/socket";
 import { createWebhookRunner, guardSecretKey, selfGuard } from "./webhooks";
@@ -99,10 +99,9 @@ async function main(): Promise<void> {
 	// Cycle hand-over: a pass 30 s after start, then every 15 minutes.
 	const cycleJobs = startCycleJobs({ ctx, timeZone: config.timeZone });
 	mcp.start();
-	// Outgoing mail: a pass every 30 s over what core queued. Notices and
-	// digests get their renderers with their own tasks; until then a queued row
-	// has nothing to say and is skipped (nothing queues one yet).
-	const mailJobs = startMailJobs({ ctx, render: async () => null });
+	// Outgoing mail: a pass every 30 s over what core queued (notices today;
+	// nothing queues a digest yet).
+	const mailJobs = startMailJobs({ ctx, render: renderOutbox(ctx) });
 	// Wake-up webhooks for agents: a pass every 15 s over what core queued.
 	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
 	webhooks.start();

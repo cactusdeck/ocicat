@@ -20,7 +20,7 @@
 		"e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
 		"check:bundle": "node scripts/check-bundle.mjs",
 		"check:rss": "node scripts/check-rss.mjs",
-		"check:perf:core": "PULSO_PERF=1 pnpm --filter @cactusdeck/pulso-core exec vitest run src/services/cycleRollover.perf.test.ts",
+		"check:perf:core": "PULSO_PERF=1 pnpm --filter @cactusdeck/pulso-core exec vitest run src/services/cycleRollover.perf.test.ts src/services/noticeMail.perf.test.ts --silent=false",
 		"check:perf": "pnpm build && playwright test -c e2e/playwright.perf.config.ts",
 		"check:docker": "node scripts/check-docker.mjs",
 		"pulso": "node apps/server/dist/cli.js"

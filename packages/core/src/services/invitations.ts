@@ -26,7 +26,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken, can } from "../policy";
 import { createSession } from "./auth";
-import { mailReady, sendMailWithin } from "./mail";
+import { mailLocale, mailReady, sendMailWithin } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import {
 	parseTeamIds,
@@ -34,6 +34,7 @@ import {
 	toUserDTO,
 	toWorkspaceDTO,
 } from "./mappers";
+import { NEW_USER_NOTIFY_PREFS } from "./notifyPrefs";
 import { announceMember, announceTeamProjects } from "./realtime";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
@@ -261,7 +262,7 @@ export async function createInvitation(
 	let emailed = false;
 	const mailer = (await mailReady(ctx)) ? ctx.mailer : null;
 	if (mailer && row.email) {
-		const locale: Locale = inviter.locale === "en" ? "en" : "es";
+		const locale = mailLocale(inviter.locale);
 		const { subject, body } = invitationMessage(
 			locale,
 			inviter.name,
@@ -505,6 +506,7 @@ export async function createUserFromInvitation(
 		// The token was mailed to this email, or the provider vouched for it.
 		emailVerifiedAt:
 			provesEmail(inv) || profile.emailVerified === true ? ctx.now() : null,
+		...NEW_USER_NOTIFY_PREFS,
 	};
 	await tx.insert(users).values(user);
 	await addMemberFromInvitation(ctx, tx, inv, user.id);

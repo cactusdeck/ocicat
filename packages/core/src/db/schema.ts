@@ -35,6 +35,17 @@ export const users = sqliteTable("users", {
 	emailVerifiedAt: integer("email_verified_at"),
 	/** A `ColorName` for an agent's avatar; NULL = derive one from the id. */
 	avatarColor: text("avatar_color"),
+	/**
+	 * JSON `{ email: { <kind>: boolean } }`: which notices are also mailed.
+	 * NULL, or a kind missing, means its default (`DEFAULT_NOTIFY_PREFS`).
+	 */
+	notifyPrefs: text("notify_prefs"),
+	/** The daily digest, in columns so the digest job can filter on them. */
+	digestEnabled: integer("digest_enabled", { mode: "boolean" })
+		.notNull()
+		.default(false),
+	/** 0–23, in the installation's time zone. */
+	digestHour: integer("digest_hour").notNull().default(8),
 });
 
 export const oauthAccounts = sqliteTable(
@@ -94,6 +105,23 @@ export const emailVerifications = sqliteTable("email_verifications", {
 		.references(() => users.id, { onDelete: "cascade" }),
 	email: text("email").notNull(),
 	tokenHash: text("token_hash").notNull().unique(),
+	createdAt: integer("created_at").notNull(),
+	expiresAt: integer("expires_at").notNull(),
+	usedAt: integer("used_at"),
+});
+
+/**
+ * "Dejar de recibir estos correos" links, one per mail sent: single use, 60
+ * days, only the token's hash kept. `what` is the JSON list of the notice
+ * kinds that mail carried, or `"digest"`.
+ */
+export const unsubscribeTokens = sqliteTable("unsubscribe_tokens", {
+	id: text("id").primaryKey(),
+	userId: text("user_id")
+		.notNull()
+		.references(() => users.id, { onDelete: "cascade" }),
+	tokenHash: text("token_hash").notNull().unique(),
+	what: text("what").notNull(),
 	createdAt: integer("created_at").notNull(),
 	expiresAt: integer("expires_at").notNull(),
 	usedAt: integer("used_at"),

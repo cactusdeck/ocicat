@@ -12,7 +12,7 @@ import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { assertCan, can } from "../policy";
 import { revokeUserSessions } from "./auth";
-import { mailReady } from "./mail";
+import { mailLocale, mailReady } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
@@ -115,7 +115,7 @@ export async function requestPasswordReset(
 	void (async () => {
 		// Emailed to the account's own address: using it proves the address.
 		const url = await issueReset(ctx, async () => id, true);
-		const lang: Locale = locale === "en" ? "en" : "es";
+		const lang = mailLocale(locale);
 		const { subject, body } = resetMessage(lang, name, url);
 		const { text, html } = renderMail(await loadMailBrand(ctx), lang, body);
 		await ctx.mailer?.send({ to, subject, text, html });

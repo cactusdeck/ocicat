@@ -83,6 +83,20 @@ export async function enqueueNotice(
 	notificationId: string,
 ): Promise<void> {
 	if (!(await mailReady(ctx))) return;
+	await queueNotice(ctx, tx, userId, notificationId);
+}
+
+/**
+ * `enqueueNotice` for a caller that already asked `mailReady(ctx)` once for
+ * several notices (`createNotifications`), so the settings are not read again
+ * for each one.
+ */
+export async function queueNotice(
+	ctx: Ctx,
+	tx: Tx,
+	userId: string,
+	notificationId: string,
+): Promise<void> {
 	const [open] = await tx
 		.select({ id: mailOutbox.id, refs: mailOutbox.refs })
 		.from(mailOutbox)

@@ -4,6 +4,7 @@ import {
 	mailReady,
 	markResult,
 	type OutboxRow,
+	renderNotice,
 	scrubMailError,
 	takeDue,
 } from "@cactusdeck/pulso-core";
@@ -46,6 +47,16 @@ export type MailJobs = {
 	/** Cancels the timer and waits for the batch in progress. */
 	stop(): Promise<void>;
 };
+
+/**
+ * What each kind of row says: notices are written by core's `renderNotice`.
+ * The digest has no writer yet, so a digest row is skipped.
+ */
+export function renderOutbox(
+	ctx: Ctx,
+): (row: OutboxRow) => Promise<MailMessage | null> {
+	return async (row) => (row.kind === "notice" ? renderNotice(ctx, row) : null);
+}
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

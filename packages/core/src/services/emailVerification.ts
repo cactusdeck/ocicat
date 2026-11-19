@@ -8,7 +8,7 @@ import type { Actor, Ctx } from "../ctx";
 import { emailVerifications, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import { assertNoToken } from "../policy";
-import { mailReady, sendMailWithin } from "./mail";
+import { mailLocale, mailReady, sendMailWithin } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import { announce, workspaceIdsOfUser } from "./realtime";
 import { requireUser } from "./users";
@@ -109,7 +109,7 @@ export async function requestEmailVerification(
 	});
 	if (!person) return { sent: false };
 
-	const lang: Locale = person.locale === "en" ? "en" : "es";
+	const lang = mailLocale(person.locale);
 	const url = `${ctx.publicUrl}/verify-email/${token}`;
 	const { subject, body } = verificationMessage(lang, person.name, url);
 	try {

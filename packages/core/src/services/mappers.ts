@@ -25,6 +25,7 @@ import type {
 	workspaces,
 } from "../db/schema";
 import { cycleState, parseCycleSummary } from "./cycleRules";
+import { notifyPrefsOf } from "./notifyPrefs";
 
 export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 	return {
@@ -43,7 +44,11 @@ export function toUserDTO(row: typeof users.$inferSelect): UserDTO {
 }
 
 export function toMeUserDTO(row: typeof users.$inferSelect): MeUserDTO {
-	return { ...toUserDTO(row), hasPassword: row.passwordHash !== null };
+	return {
+		...toUserDTO(row),
+		hasPassword: row.passwordHash !== null,
+		notifyPrefs: notifyPrefsOf(row),
+	};
 }
 
 export function toWorkspaceDTO(

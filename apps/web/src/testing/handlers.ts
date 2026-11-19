@@ -11,6 +11,8 @@ import type {
 	MeDTO,
 	MemberDTO,
 	MeUserDTO,
+	NotifyPrefs,
+	NotifyPrefsPatch,
 	PersonDTO,
 	ProjectAccessDTO,
 	ProjectBackgroundDTO,
@@ -30,6 +32,7 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import {
 	COLOR_NAMES,
+	DEFAULT_NOTIFY_PREFS,
 	generateKeyBetween,
 	suggestProjectKey,
 	TASK_TYPES,
@@ -111,6 +114,8 @@ export interface FakeDb {
 	mcp: { url: string; requiresHttps: boolean };
 	/** Password per user id. */
 	passwords: Record<string, string>;
+	/** Notification preferences per user id; absent = the defaults (as the server reads a NULL column). */
+	notifyPrefs: Record<string, NotifyPrefs>;
 	users: UserDTO[];
 	/** Signed-in user id, or null. */
 	session: string | null;
@@ -223,6 +228,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		brandAssets: {},
 		mcp: { url: `${window.location.origin}/mcp`, requiresHttps: false },
 		passwords: { u1: "correct-horse-1", u2: "correct-horse-2" },
+		notifyPrefs: {},
 		users: [ana, beto],
 		session: "u1",
 		workspaces: [ws],
@@ -329,6 +335,7 @@ export function handlersFor(db: FakeDb) {
 	const meUser = (user: UserDTO): MeUserDTO => ({
 		...user,
 		hasPassword: db.passwords[user.id] !== undefined,
+		notifyPrefs: db.notifyPrefs[user.id] ?? DEFAULT_NOTIFY_PREFS,
 	});
 	const unauth = () => err(401, "unauthenticated", "Necesitas iniciar sesión");
 	const ws = (ref: string | readonly string[] | undefined) =>
@@ -559,11 +566,22 @@ export function handlersFor(db: FakeDb) {
 			return dto ? HttpResponse.json(dto) : unauth();
 		}),
 		http.patch(`${BASE}/auth/me`, async ({ request }) => {
-			const b = (await rec("PATCH", request)) as Partial<UserDTO>;
+			const { notifyPrefs: prefs, ...b } = (await rec(
+				"PATCH",
+				request,
+			)) as Partial<UserDTO> & { notifyPrefs?: NotifyPrefsPatch };
 			const user = me();
 			if (!user) return unauth();
 			const bad = failure("PATCH", "/auth/me");
 			if (bad) return bad;
+			// Like the server: the change is laid over what is saved.
+			if (prefs) {
+				const saved = db.notifyPrefs[user.id] ?? DEFAULT_NOTIFY_PREFS;
+				db.notifyPrefs[user.id] = {
+					email: { ...saved.email, ...prefs.email },
+					digest: { ...saved.digest, ...prefs.digest },
+				};
+			}
 			const next = { ...user, ...b };
 			db.users = db.users.map((u) => (u.id === user.id ? next : u));
 			for (const list of Object.values(db.members)) {

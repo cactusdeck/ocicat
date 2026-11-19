@@ -2,7 +2,8 @@ import { z } from "zod";
 import { MeUserDTO } from "./user";
 import { WorkspaceDTO } from "./workspace";
 
-export const AdminUserDTO = MeUserDTO.extend({
+/** A person as the instance admin sees them: never their notification preferences. */
+export const AdminUserDTO = MeUserDTO.omit({ notifyPrefs: true }).extend({
 	createdAt: z.number(),
 	lastSeenAt: z.number().nullable(),
 	workspaceCount: z.number(),

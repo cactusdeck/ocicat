@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NOTIFICATION_KINDS } from "../realtimeLimits";
 import {
 	Density,
 	Email,
@@ -10,7 +11,7 @@ import {
 	ThemePref,
 	WorkspaceName,
 } from "./common";
-import { MeUserDTO } from "./user";
+import { MeUserDTO, NotifyPrefsPatch } from "./user";
 import { WorkspaceDTO } from "./workspace";
 
 export const SetupInput = z.object({
@@ -37,6 +38,7 @@ export const UpdateProfileInput = z.object({
 	locale: Locale.optional(),
 	theme: ThemePref.optional(),
 	density: Density.optional(),
+	notifyPrefs: NotifyPrefsPatch.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof UpdateProfileInput>;
 
@@ -64,6 +66,18 @@ export type EmailVerificationRequestDTO = z.infer<
 /** The token of a `/verify-email/:token` link. */
 export const VerifyEmailInput = z.object({ token: z.string().min(1).max(512) });
 export type VerifyEmailInput = z.infer<typeof VerifyEmailInput>;
+
+/** The token of an unsubscribe link (`/unsubscribe/:token`). */
+export const UnsubscribeToken = z.string().min(1).max(512);
+
+/**
+ * What an unsubscribe link turned off: the kinds of notice the mail carried,
+ * or the daily digest.
+ */
+export const UnsubscribeResultDTO = z.object({
+	what: z.union([z.array(z.enum(NOTIFICATION_KINDS)), z.literal("digest")]),
+});
+export type UnsubscribeResultDTO = z.infer<typeof UnsubscribeResultDTO>;
 
 export const MeDTO = z.object({
 	user: MeUserDTO,

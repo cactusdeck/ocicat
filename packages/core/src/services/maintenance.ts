@@ -12,6 +12,7 @@ import {
 	sessions,
 	subscriptions,
 	tasks,
+	unsubscribeTokens,
 	workspaces,
 } from "../db/schema";
 import { runTx } from "../db/tx";
@@ -220,14 +221,15 @@ export async function purgeUnusedBrandAssets(ctx: Ctx): Promise<number> {
 
 /**
  * Removes sessions, password-reset links and invitations whose expiry has
- * passed, and email-verification links that expired or were used. Accepted
- * invitations stay: they are the record of who joined how.
+ * passed, and email-verification and unsubscribe links that expired or were
+ * used. Accepted invitations stay: they are the record of who joined how.
  */
 export async function purgeExpired(ctx: Ctx): Promise<{
 	sessions: number;
 	passwordResets: number;
 	invitations: number;
 	emailVerifications: number;
+	unsubscribeTokens: number;
 }> {
 	const now = ctx.now();
 	return runTx(ctx, async (tx) => {
@@ -254,11 +256,21 @@ export async function purgeExpired(ctx: Ctx): Promise<{
 				),
 			)
 			.returning({ id: emailVerifications.id });
+		const u = await tx
+			.delete(unsubscribeTokens)
+			.where(
+				or(
+					lt(unsubscribeTokens.expiresAt, now),
+					isNotNull(unsubscribeTokens.usedAt),
+				),
+			)
+			.returning({ id: unsubscribeTokens.id });
 		return {
 			sessions: s.length,
 			passwordResets: p.length,
 			invitations: i.length,
 			emailVerifications: v.length,
+			unsubscribeTokens: u.length,
 		};
 	});
 }

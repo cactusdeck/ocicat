@@ -15,7 +15,7 @@ import { instanceSettings, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
-import { mailReady, scrubMailError } from "./mail";
+import { mailLocale, mailReady, scrubMailError } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import { parseInput } from "./validate";
 
@@ -234,7 +234,7 @@ export async function sendTestMail(
 					.where(eq(users.id, actor.userId))
 					.limit(1)
 			: [];
-	const locale: Locale = me?.locale === "en" ? "en" : "es";
+	const locale = mailLocale(me?.locale);
 	const words = TEST_WORDS[locale];
 	if (!(await mailReady(ctx)) || !ctx.mailer)
 		return { ok: false, error: words.noMail };

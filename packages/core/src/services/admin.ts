@@ -29,7 +29,9 @@ function toAdminUserDTO(
 	row: typeof users.$inferSelect,
 	extra: { lastSeenAt: number | null; workspaceCount: number },
 ): AdminUserDTO {
-	return { ...toMeUserDTO(row), createdAt: row.createdAt, ...extra };
+	// The person's own notification preferences are not the admin's business.
+	const { notifyPrefs: _, ...user } = toMeUserDTO(row);
+	return { ...user, createdAt: row.createdAt, ...extra };
 }
 
 /** People and agents of the whole installation, by name. Instance admins only. */

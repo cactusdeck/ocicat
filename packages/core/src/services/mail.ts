@@ -1,3 +1,4 @@
+import type { Locale } from "@cactusdeck/pulso-shared";
 import type { Ctx, Mailer, MailMessage } from "../ctx";
 
 // Core ships without DOM/Node typings; timers exist in every runtime we target.
@@ -13,6 +14,10 @@ export const escapeHtml = (s: string): string =>
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;");
+
+/** The language a mail is written in: a person's `users.locale` (Spanish unless it says English). */
+export const mailLocale = (locale: string | null | undefined): Locale =>
+	locale === "en" ? "en" : "es";
 
 /**
  * The one test of "this installation sends mail": a mailer with a

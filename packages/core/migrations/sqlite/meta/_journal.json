@@ -148,6 +148,13 @@
       "when": 1795095434899,
       "tag": "0020_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795097245075,
+      "tag": "0021_notify_prefs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,13 @@
 import {
+	type Actor,
 	type Ctx,
+	createProject,
+	createTask,
 	enqueueNotice,
 	type MailMessage,
 	mailOutbox,
+	markNotifications,
+	NOTICE_DELAY_MS,
 	type OutboxRow,
 	runTx,
 	users,
@@ -10,7 +15,13 @@ import {
 import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAIL_CONCURRENCY, MAIL_EVERY_MS, startMailJobs } from "./mailJobs";
+import {
+	MAIL_CONCURRENCY,
+	MAIL_EVERY_MS,
+	renderOutbox,
+	startMailJobs,
+} from "./mailJobs";
+import { makeTestApp, SETUP_BODY } from "./testing/client";
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -296,5 +307,76 @@ describe("startMailJobs", () => {
 			.from(mailOutbox)
 			.where(eq(mailOutbox.status, "sent"));
 		expect(rows).toHaveLength(2);
+	});
+});
+
+describe("renderOutbox (what main.ts sends with)", () => {
+	const web = (userId: string): Actor => ({ kind: "user", userId, via: "web" });
+
+	/** Ana assigns Bob (verified by his emailed invitation) a task. */
+	async function assigned() {
+		const t = await makeTestApp();
+		const setup = await t.client().post<{
+			user: { id: string };
+			workspace: { id: string };
+		}>("/setup", SETUP_BODY);
+		const ana = setup.body.user.id;
+		const bob = await t.addMember({
+			workspace: setup.body.workspace.id,
+			inviterId: ana,
+			email: "bob@example.com",
+			name: "Bob",
+		});
+		const project = await createProject(
+			t.ctx,
+			web(ana),
+			setup.body.workspace.id,
+			{ name: "Web", key: "WEB" },
+		);
+		t.ctx.sent.length = 0;
+		await createTask(t.ctx, web(ana), {
+			projectId: project.id,
+			title: "Arreglar el login",
+			assigneeIds: [bob.user.id],
+		});
+		return { t, ana, bob, ws: setup.body.workspace.id };
+	}
+
+	it("a queued notice goes out with its unsubscribe headers and is marked sent", async () => {
+		const { t } = await assigned();
+		t.ctx.advance(NOTICE_DELAY_MS);
+		const jobs = startMailJobs({
+			ctx: t.ctx,
+			render: renderOutbox(t.ctx),
+			...quiet(),
+		});
+		await jobs.runNow();
+		await jobs.stop();
+		expect(t.ctx.sent).toHaveLength(1);
+		const mail = t.ctx.sent[0];
+		expect(mail?.to).toBe("bob@example.com");
+		expect(mail?.subject).toContain("WEB-1");
+		expect(mail?.headers?.["List-Unsubscribe"]).toMatch(
+			/^<https?:\/\/[^>]+\/api\/v1\/unsubscribe\/[\w-]+>$/,
+		);
+		expect(mail?.headers?.["List-Unsubscribe-Post"]).toBe(
+			"List-Unsubscribe=One-Click",
+		);
+		expect(await statusOf(t.ctx)).toEqual(["sent"]);
+	});
+
+	it("a notice read before the wait ends: nothing sent, the row is skipped", async () => {
+		const { t, bob, ws } = await assigned();
+		await markNotifications(t.ctx, web(bob.user.id), ws, { all: true });
+		t.ctx.advance(NOTICE_DELAY_MS);
+		const jobs = startMailJobs({
+			ctx: t.ctx,
+			render: renderOutbox(t.ctx),
+			...quiet(),
+		});
+		await jobs.runNow();
+		await jobs.stop();
+		expect(t.ctx.sent).toHaveLength(0);
+		expect(await statusOf(t.ctx)).toEqual(["skipped"]);
 	});
 });

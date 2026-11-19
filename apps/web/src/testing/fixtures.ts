@@ -18,6 +18,7 @@ import type {
 } from "@cactusdeck/pulso-shared";
 import {
 	DEFAULT_ACCENT,
+	DEFAULT_NOTIFY_PREFS,
 	DEFAULT_PRIORITY_APPEARANCE,
 	resolveTheme,
 } from "@cactusdeck/pulso-shared";
@@ -43,7 +44,12 @@ export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
 }
 
 export function makeMeUser(over: Partial<MeUserDTO> = {}): MeUserDTO {
-	return { ...makeUser(over), hasPassword: true, ...over };
+	return {
+		...makeUser(over),
+		hasPassword: true,
+		notifyPrefs: DEFAULT_NOTIFY_PREFS,
+		...over,
+	};
 }
 
 export function makeWorkspace(over: Partial<WorkspaceDTO> = {}): WorkspaceDTO {

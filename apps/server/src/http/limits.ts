@@ -28,6 +28,11 @@ export type Limits = {
 	verifyRequest: RateLimiter;
 	/** Verification links followed, per IP: 10 every 15 minutes. */
 	verifyConfirm: RateLimiter;
+	/**
+	 * Unsubscribe links followed, per IP: 60 every 15 minutes. Generous: a mail
+	 * provider posts the one-click unsubscribes of many people from one address.
+	 */
+	unsubscribe: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -43,6 +48,7 @@ export function createLimits(now?: () => number): Limits {
 		oauth: make(30),
 		mailTest: make(5),
 		verifyConfirm: make(10),
+		unsubscribe: make(60),
 		verifyRequest: createRateLimiter({
 			limit: 5,
 			windowMs: 60 * 60 * 1000,

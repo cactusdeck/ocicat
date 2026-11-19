@@ -5,6 +5,7 @@ import {
 	CreateInvitationInput,
 	CreateTeamInput,
 	CreateWorkspaceInput,
+	DEFAULT_NOTIFY_PREFS,
 	InstanceDTO,
 	LabelRemovedEventData,
 	LoginInput,
@@ -172,6 +173,7 @@ describe("DTO schemas", () => {
 			disabled: false,
 			emailVerified: true,
 			hasPassword: true,
+			notifyPrefs: DEFAULT_NOTIFY_PREFS,
 		};
 		const me = MeDTO.parse({
 			user,

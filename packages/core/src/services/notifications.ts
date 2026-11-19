@@ -40,7 +40,10 @@ import {
 } from "../policy";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { newOrderedId } from "./events";
+import { mailReady } from "./mail";
+import { queueNotice } from "./mailOutbox";
 import { toProjectBriefDTO } from "./mappers";
+import { wantsMail } from "./notifyPrefs";
 import {
 	type ProjectRow,
 	projectResource,
@@ -120,7 +123,8 @@ export interface NewNotice {
  * one per person (first wins); an `assigned` notice is skipped when the same
  * author assigned the same person on this task in the last 10 minutes and it
  * is still unread. Each person gets a targeted `notification` live event with
- * their new unread count (computed after the insert, same transaction).
+ * their new unread count (computed after the insert, same transaction), and
+ * the notice is queued for mail when the person wants that kind by mail.
  */
 export async function createNotifications(
 	ctx: Ctx,
@@ -188,19 +192,19 @@ export async function createNotifications(
 		fresh = allowed.filter((n) => n.kind !== "assigned" || !dup.has(n.userId));
 	}
 	if (fresh.length === 0) return;
-	await tx.insert(notifications).values(
-		fresh.map((n) => ({
-			id: newOrderedId(ctx),
-			userId: n.userId,
-			workspaceId: project.workspaceId,
-			taskId: task.id,
-			commentId: n.commentId ?? null,
-			actorId: authorId,
-			kind: n.kind,
-			createdAt: now,
-			readAt: null,
-		})),
-	);
+	const rows = fresh.map((n) => ({
+		id: newOrderedId(ctx),
+		userId: n.userId,
+		workspaceId: project.workspaceId,
+		taskId: task.id,
+		commentId: n.commentId ?? null,
+		actorId: authorId,
+		kind: n.kind,
+		createdAt: now,
+		readAt: null,
+	}));
+	await tx.insert(notifications).values(rows);
+	await queueNoticeMail(ctx, tx, rows);
 	const unread = await unreadForMany(
 		ctx,
 		tx,
@@ -217,6 +221,47 @@ export async function createNotifications(
 			},
 			n.userId,
 		);
+}
+
+/**
+ * Queues the mail of the notices just created, for each person who has mail
+ * on for that kind and a verified address. Only references are queued; the
+ * mail is written (and re-checked) when it is sent. Nothing without mail.
+ */
+async function queueNoticeMail(
+	ctx: Ctx,
+	tx: Tx,
+	rows: { id: string; userId: string; kind: NotificationKind }[],
+): Promise<void> {
+	if (!(await mailReady(ctx))) return;
+	const people = await tx
+		.select({
+			id: users.id,
+			kind: users.kind,
+			email: users.email,
+			emailVerifiedAt: users.emailVerifiedAt,
+			disabledAt: users.disabledAt,
+			notifyPrefs: users.notifyPrefs,
+		})
+		.from(users)
+		.where(
+			inArray(
+				users.id,
+				rows.map((r) => r.userId),
+			),
+		);
+	const byId = new Map(people.map((p) => [p.id, p]));
+	for (const row of rows) {
+		const p = byId.get(row.userId);
+		if (
+			p?.kind === "person" &&
+			p.email !== null &&
+			p.emailVerifiedAt !== null &&
+			p.disabledAt === null &&
+			wantsMail(p, row.kind)
+		)
+			await queueNotice(ctx, tx, row.userId, row.id);
+	}
 }
 
 /**

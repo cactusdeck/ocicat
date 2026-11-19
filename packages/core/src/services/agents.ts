@@ -25,6 +25,7 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, can } from "../policy";
+import { NEW_USER_NOTIFY_PREFS } from "./notifyPrefs";
 import {
 	announce,
 	announceAccessOf,
@@ -232,6 +233,7 @@ export async function createAgent(
 			disabledAt: null,
 			emailVerifiedAt: null,
 			avatarColor: data.avatarColor ?? null,
+			...NEW_USER_NOTIFY_PREFS,
 		};
 		await tx.insert(users).values(row);
 		await tx.insert(memberships).values({

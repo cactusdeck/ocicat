@@ -13,6 +13,7 @@ import type { DbOrTx } from "../db/types";
 import { assertNoToken } from "../policy";
 import { revokeUserSessions } from "./auth";
 import { toMeUserDTO } from "./mappers";
+import { mergeNotifyPrefs } from "./notifyPrefs";
 import { announce, groupEvent, workspaceIdsOfUser } from "./realtime";
 import { parseInput } from "./validate";
 
@@ -32,16 +33,26 @@ export async function updateProfile(
 	input: UpdateProfileInput,
 ): Promise<MeUserDTO> {
 	assertNoToken(actor);
-	const patch = parseInput(UpdateProfileInput, input);
+	const { notifyPrefs, ...patch } = parseInput(UpdateProfileInput, input);
 	const current = await requireUser(ctx.db, actor);
 	const changes = Object.fromEntries(
 		Object.entries(patch).filter(([, v]) => v !== undefined),
 	);
-	if (Object.keys(changes).length === 0) return toMeUserDTO(current);
+	const prefsChange =
+		notifyPrefs !== undefined &&
+		(notifyPrefs.email !== undefined || notifyPrefs.digest !== undefined);
+	if (Object.keys(changes).length === 0 && !prefsChange)
+		return toMeUserDTO(current);
 	const [updated] = await runTx(ctx, async (tx) => {
+		// Preferences are laid over what is saved NOW: a change made meanwhile
+		// (another tab, an unsubscribe link) is kept.
+		const prefs =
+			prefsChange && notifyPrefs
+				? mergeNotifyPrefs(await requireUser(tx, actor), notifyPrefs)
+				: {};
 		const rows = await tx
 			.update(users)
-			.set(changes)
+			.set({ ...changes, ...prefs })
 			.where(eq(users.id, current.id))
 			.returning();
 		// Name and avatar show in people lists, avatars and the inbox.

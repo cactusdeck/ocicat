@@ -14,6 +14,7 @@ import { runTx } from "../db/tx";
 import { createSession } from "./auth";
 import { mailReady } from "./mail";
 import { toUserDTO, toWorkspaceDTO } from "./mappers";
+import { NEW_USER_NOTIFY_PREFS } from "./notifyPrefs";
 import { parseInput } from "./validate";
 
 const DEFAULT_NAME = "Pulso";
@@ -86,6 +87,7 @@ export async function setup(
 				disabledAt: null,
 				emailVerifiedAt: now,
 				avatarColor: null,
+				...NEW_USER_NOTIFY_PREFS,
 			};
 			await tx.insert(users).values(userRow);
 
