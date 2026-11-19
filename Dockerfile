@@ -24,9 +24,13 @@ RUN pnpm -r build && find apps/server/dist -name '*.map' -delete
 # Only node_modules is taken from here: dist/ is git-ignored and a deploy may leave it out.
 # Then what the bundle never loads goes: core and shared are inlined in dist/,
 # type packages are for the editor, and the image is glibc (Debian), not musl.
+# PGlite (core's test database, 26 MB) rides in through drizzle-orm's optional peer: it goes
+# with every link to it, and the build fails if it is still there.
 RUN pnpm --filter @cactusdeck/pulso-server deploy --prod --legacy /out \
 	&& cd /out/node_modules \
-	&& rm -rf @cactusdeck .pnpm/@cactusdeck+* .pnpm/@types+* .pnpm/@libsql+linux-*-musl@*
+	&& rm -rf @cactusdeck .pnpm/@cactusdeck+* .pnpm/@types+* .pnpm/@libsql+linux-*-musl@* \
+	&& find . \( -name '@electric-sql' -o -name '@electric-sql+*' \) -prune -exec rm -rf {} + \
+	&& if ls -d .pnpm/@electric-sql+pglite@* 2>/dev/null; then echo 'PGlite is left in the image' >&2; exit 1; fi
 
 # ---- runtime
 FROM ${NODE_IMAGE}

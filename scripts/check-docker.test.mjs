@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	backupDirOf,
+	DEV_ONLY_PACKAGES,
 	imageBytes,
 	isCheckName,
 	parseMemUsage,
@@ -123,4 +124,26 @@ test("the shipped Caddyfile never compresses /mcp, /api or /oauth (the server re
 	for (const p of ["/mcp*", "/api/*", "/oauth/*"])
 		assert.ok(paths.includes(p), `@compress does not exclude ${p}`);
 	assert.match(caddy, /^\s*encode\s+@compress\b/m);
+});
+
+test("the image build drops the development packages that ride in through optional peers, and fails if one stays", () => {
+	// drizzle-orm's optional peer pulls core's PGlite into the server's production graph.
+	assert.ok(DEV_ONLY_PACKAGES.includes("@electric-sql/pglite"));
+	const dockerfile = readFileSync(
+		fileURLToPath(new URL("../Dockerfile", import.meta.url)),
+		"utf8",
+	);
+	const deploy =
+		/^RUN pnpm --filter @cactusdeck\/pulso-server deploy[\s\S]*?[^\\]\n/m.exec(
+			dockerfile,
+		)?.[0];
+	assert.ok(deploy, "no `pnpm … deploy` step in the Dockerfile");
+	for (const name of DEV_ONLY_PACKAGES) {
+		const [scope] = name.split("/");
+		assert.ok(deploy.includes(`-name '${scope}'`), `${name} is not removed`);
+		assert.ok(
+			deploy.includes(`.pnpm/${name.replace("/", "+")}@*`),
+			`the build does not fail when ${name} is left`,
+		);
+	}
 });

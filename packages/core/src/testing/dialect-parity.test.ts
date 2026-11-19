@@ -190,39 +190,197 @@ describe("SQLite and PostgreSQL give the same answers", () => {
 	});
 });
 
-const SERVICES = join(fileURLToPath(import.meta.url), "../../services");
+const CORE = join(fileURLToPath(import.meta.url), "../..");
 
-function* serviceFiles(dir: string): Generator<string> {
+/** Where SQLite's own API may appear: the schema, its types and the dialect seam. */
+const SQLITE_HOMES = ["db/schema.ts", "db/types.ts", "db/dialect.ts"];
+/** The only modules allowed to run raw SQL. */
+const RAW_SQL_HOMES = ["db/dialect.ts", "db/migrate.ts"];
+
+/** Every module of core that can query: all but tests and the test helpers. */
+function* coreModules(dir: string): Generator<string> {
 	for (const entry of readdirSync(dir, { withFileTypes: true })) {
 		const path = join(dir, entry.name);
-		if (entry.isDirectory()) yield* serviceFiles(path);
-		else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts"))
+		if (entry.isDirectory()) {
+			if (entry.name !== "testing" && entry.name !== "node_modules")
+				yield* coreModules(path);
+		} else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts"))
 			yield path;
 	}
 }
 
-/** A statement that runs a query on a database or transaction handle. */
-const QUERY =
-	/\b(?:db|tx)\s*\.\s*(?:select|selectDistinct|insert|update|delete|with)\b/;
+/** Keywords after which a `/` starts a regular expression, not a division. */
+const BEFORE_REGEX =
+	/(?:^|[^\w$])(?:return|typeof|case|in|of|void|throw|await|yield|else|do)$/;
+
+/**
+ * The code alone: comments go, string and regex literals become empty, and a
+ * template keeps only its interpolations, each as `(…)`. What is left has
+ * balanced brackets and every call chain, whatever its length or line breaks.
+ */
+function codeOf(source: string): string {
+	let out = "";
+	let i = 0;
+	let braces = 0;
+	// Brace depth at each open `${`: its `}` goes back into the template.
+	const interpolations: number[] = [];
+	const template = () => {
+		for (;;) {
+			const c = source[i];
+			if (c === undefined) return;
+			if (c === "\\") i += 2;
+			else if (c === "`") {
+				i += 1;
+				out += "`";
+				return;
+			} else if (c === "$" && source[i + 1] === "{") {
+				i += 2;
+				interpolations.push(braces);
+				out += "(";
+				return;
+			} else i += 1;
+		}
+	};
+	while (i < source.length) {
+		const c = source[i] ?? "";
+		const next = source[i + 1];
+		if (c === "/" && next === "/") {
+			while (i < source.length && source[i] !== "\n") i += 1;
+		} else if (c === "/" && next === "*") {
+			const close = source.indexOf("*/", i + 2);
+			i = close < 0 ? source.length : close + 2;
+			out += " ";
+		} else if (c === '"' || c === "'") {
+			for (i += 1; i < source.length && source[i] !== c; i += 1)
+				if (source[i] === "\\") i += 1;
+			i += 1;
+			out += '""';
+		} else if (c === "`") {
+			i += 1;
+			out += "`";
+			template();
+		} else if (
+			c === "}" &&
+			interpolations.length > 0 &&
+			interpolations.at(-1) === braces
+		) {
+			interpolations.pop();
+			i += 1;
+			out += ")";
+			template();
+		} else if (
+			c === "/" &&
+			(/[(,=:[!&|?{};+\-*%<>~^]$|^$/.test(out.trimEnd()) ||
+				BEFORE_REGEX.test(out.trimEnd()))
+		) {
+			let inClass = false;
+			for (i += 1; i < source.length; i += 1) {
+				const r = source[i];
+				if (r === "\\") i += 1;
+				else if (r === "[") inClass = true;
+				else if (r === "]") inClass = false;
+				else if (r === "/" && !inClass) break;
+			}
+			i += 1;
+			while (/[a-z]/.test(source[i] ?? "")) i += 1;
+			out += "/r/";
+		} else {
+			if (c === "{") braces += 1;
+			if (c === "}") braces -= 1;
+			out += c;
+			i += 1;
+		}
+	}
+	return out;
+}
+
+const PAIRS: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+
+/** The index just past the bracket that closes the one at `open`, or -1. */
+function closing(code: string, open: number): number {
+	const stack: string[] = [];
+	for (let i = open; i < code.length; i += 1) {
+		const c = code[i] ?? "";
+		const close = PAIRS[c];
+		if (close) stack.push(close);
+		else if (c === ")" || c === "]" || c === "}") {
+			if (stack.pop() !== c) return -1;
+			if (stack.length === 0) return i + 1;
+		}
+	}
+	return -1;
+}
+
+/** Whether every bracket of `code` is closed by its own kind, in order. */
+function balanced(code: string): boolean {
+	const stack: string[] = [];
+	for (const c of code) {
+		const close = PAIRS[c];
+		if (close) stack.push(close);
+		else if ((c === ")" || c === "]" || c === "}") && stack.pop() !== c)
+			return false;
+	}
+	return stack.length === 0;
+}
+
+type Link = { name: string; args: string | null };
+
+/**
+ * The calls chained after a builder call (`.update(t)` → `.set(v)` → `.where(w)`
+ * → …), on any handle and across lines. Arguments are skipped whole, so a
+ * subquery inside `.where(…)` is its own chain, not part of this one.
+ */
+function chainAfter(code: string, at: number): Link[] {
+	const links: Link[] = [];
+	let i = at;
+	for (;;) {
+		const m = /^\s*!?\s*\??\.\s*([\w$]+)\s*/.exec(code.slice(i));
+		if (!m) return links;
+		const name = m[1] ?? "";
+		i += m[0].length;
+		if (code[i] !== "(") {
+			links.push({ name, args: null });
+			continue;
+		}
+		const end = closing(code, i);
+		if (end < 0) return links;
+		links.push({ name, args: code.slice(i + 1, end - 1).trim() });
+		i = end;
+	}
+}
+
+const BUILDER = /\.\s*(select|selectDistinct|insert|update|delete)\s*\(/g;
 
 /** What the SQLite type `Db` allows but PostgreSQL does not have. */
-function sqliteOnly(source: string): string[] {
+function sqliteOnly(
+	source: string,
+	{ sqliteHome = false, rawSqlHome = false } = {},
+): string[] {
 	const found: string[] = [];
-	if (/from\s+["']drizzle-orm\/sqlite-core["']/.test(source))
+	if (!sqliteHome && /from\s+["']drizzle-orm\/sqlite-core["']/.test(source))
 		found.push('import from "drizzle-orm/sqlite-core" (use db/dialect)');
-	if (/\b(?:db|tx)\.(?:run|all|get|values)\(/.test(source))
-		found.push("db.run/all/get/values (raw SQL goes in db/dialect.ts)");
-	for (const statement of source.split(";")) {
-		// From where the query starts: `for (const x of map.values()) await tx.update(…)` is fine.
-		const start = statement.search(QUERY);
-		if (start < 0) continue;
-		const query = statement.slice(start);
-		const run = query.match(/\.(?:get|all|run|values)\(\s*\)/);
-		if (run) found.push(`${run[0]} on a query`);
-		const limited = query.match(
-			/\.(?:update|delete)\([^)]*\)[\s\S]{0,200}?\.(?:limit|orderBy)\(/,
-		);
-		if (limited) found.push("update/delete with limit or orderBy");
+	const code = codeOf(source);
+	if (
+		!rawSqlHome &&
+		/\.\s*(?:run|all|get|values|execute)\s*\(\s*sql\b/.test(code)
+	)
+		found.push("raw SQL (it goes in db/dialect.ts)");
+	for (const m of code.matchAll(BUILDER)) {
+		const head = m[1] ?? "";
+		const open = (m.index ?? 0) + m[0].length - 1;
+		const end = closing(code, open);
+		if (end < 0) continue;
+		for (const link of chainAfter(code, end)) {
+			if (["get", "all", "run"].includes(link.name) && link.args !== null)
+				found.push(`.${link.name}() on a query`);
+			if (link.name === "values" && link.args === "")
+				found.push(".values() on a query");
+			if (
+				(head === "update" || head === "delete") &&
+				(link.name === "limit" || link.name === "orderBy")
+			)
+				found.push(`${head}() with .${link.name}()`);
+		}
 	}
 	return found;
 }
@@ -250,11 +408,70 @@ describe("services use only what both dialects have", () => {
 		).toEqual([]);
 	});
 
-	it("no service uses them", () => {
-		const hits = [...serviceFiles(SERVICES)].flatMap((file) =>
-			sqliteOnly(readFileSync(file, "utf8")).map(
-				(what) => `${relative(SERVICES, file)}: ${what}`,
+	it("flags them on any handle and in a statement of any length", () => {
+		// A savepoint (`tx.transaction(async (sp) => …)`) is a handle too.
+		expect(
+			sqliteOnly("const row = await sp.select().from(t).where(w).get();"),
+		).toHaveLength(1);
+		expect(sqliteOnly("await sp.update(t).set(v).limit(1);")).toHaveLength(1);
+		expect(
+			sqliteOnly("await (tx ?? ctx.db).delete(t).where(w).orderBy(t.id);"),
+		).toHaveLength(1);
+		const longSet = `{ ${"someColumnName: someValue, ".repeat(20)} }`;
+		expect(
+			sqliteOnly(`await tx.update(t).set(${longSet}).where(w).limit(1);`),
+		).toHaveLength(1);
+		expect(
+			sqliteOnly(
+				`const x = await db.select({ a: t.a }).from(t).where(and(${"eq(t.a, 1), ".repeat(30)})).get();`,
 			),
+		).toHaveLength(1);
+		// Inside an interpolation, after a regular expression with a parenthesis, across lines.
+		expect(
+			sqliteOnly(
+				"const re = /\\(/; const q = sql`x $" + "{sp.select().from(t).all()}`;",
+			),
+		).toHaveLength(1);
+		expect(
+			sqliteOnly(
+				"await sp\n\t.update(t)\n\t.set(v)\n\t.where(w)\n\t.limit(1);",
+			),
+		).toHaveLength(1);
+		expect(sqliteOnly("await sp.run(sql`delete from t`);")).toHaveLength(1);
+	});
+
+	it("does not flag what is not a query", () => {
+		// A subquery may be ordered and limited inside an update.
+		expect(
+			sqliteOnly(
+				"await tx.update(t).set(v).where(inArray(t.id, tx.select({ id: t.id }).from(t).orderBy(t.id).limit(5)));",
+			),
+		).toEqual([]);
+		expect(sqliteOnly("const d = hash.update(x).digest();")).toEqual([]);
+		expect(sqliteOnly("seen.delete(k); const v = seen.get(k);")).toEqual([]);
+		expect(sqliteOnly("// await tx.select().from(t).get();")).toEqual([]);
+		expect(sqliteOnly("const s = 'tx.update(t).limit(1)';")).toEqual([]);
+		expect(
+			sqliteOnly("await tx.insert(t).values(rows).onConflictDoNothing();"),
+		).toEqual([]);
+	});
+
+	it("no module of core uses them", () => {
+		const modules = [...coreModules(CORE)].map((file) => ({
+			name: relative(CORE, file).split("\\").join("/"),
+			source: readFileSync(file, "utf8"),
+		}));
+		expect(modules.map((m) => m.name)).toContain("policy.ts");
+		expect(modules.map((m) => m.name)).toContain("services/undo.ts");
+		// The scanner reads the real code right: every module's brackets pair up.
+		expect(
+			modules.filter((m) => !balanced(codeOf(m.source))).map((m) => m.name),
+		).toEqual([]);
+		const hits = modules.flatMap((m) =>
+			sqliteOnly(m.source, {
+				sqliteHome: SQLITE_HOMES.includes(m.name),
+				rawSqlHome: RAW_SQL_HOMES.includes(m.name),
+			}).map((what) => `${m.name}: ${what}`),
 		);
 		expect(hits).toEqual([]);
 	});

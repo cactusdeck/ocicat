@@ -18,6 +18,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const IMAGE = "pulso:check";
 export const IMAGE_LIMIT_BYTES = 350 * 1000 * 1000;
+/**
+ * Development packages that reach the server's production graph through an optional peer
+ * (drizzle-orm resolves core's PGlite): the Dockerfile removes them and the image must not
+ * have them.
+ */
+export const DEV_ONLY_PACKAGES = ["@electric-sql/pglite"];
 export const RSS_LIMIT_BYTES = 300 * 1024 * 1024;
 export const HEALTHY_WITHIN_MS = 30_000;
 export const STOP_WITHIN_MS = 10_000;
@@ -298,6 +304,27 @@ function stepImage() {
 		check(
 			bytes <= IMAGE_LIMIT_BYTES,
 			`The image is ${mb(bytes)}, over ${mb(IMAGE_LIMIT_BYTES)}.`,
+		);
+		const names = DEV_ONLY_PACKAGES.flatMap((name) => [
+			"-name",
+			name.split("/")[0],
+			"-o",
+			"-name",
+			`${name.replace("/", "+")}@*`,
+			"-o",
+		]).slice(0, -1);
+		const left = docker([
+			"run",
+			"--rm",
+			"--entrypoint",
+			"find",
+			IMAGE,
+			"/app/node_modules",
+			...names,
+		]).out.trim();
+		check(left === "", `Development packages left in the image:\n${left}`);
+		say(
+			`(1) no development package in the image (${DEV_ONLY_PACKAGES.join(", ")})`,
 		);
 		return bytes;
 	});
