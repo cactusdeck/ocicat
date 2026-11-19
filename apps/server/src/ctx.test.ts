@@ -56,6 +56,16 @@ describe("buildCtx mail", () => {
 		}
 	});
 
+	it("carries PULSO_MAIL_DELAY_MS (mailDelayMs) to core as ctx.mailDelayMs", async () => {
+		const config = testConfig({ mailDelayMs: 1500 });
+		const { db, close } = await openDatabase(config);
+		try {
+			expect(buildCtx(config, db).mailDelayMs).toBe(1500);
+		} finally {
+			await close();
+		}
+	});
+
 	it("with PULSO_SMTP_URL: ready, and mailEnv describes it without the password", async () => {
 		const config = testConfig({
 			smtp: {

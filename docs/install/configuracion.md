@@ -114,3 +114,12 @@ Pónla en la zona de tu equipo: con `UTC`, un ciclo que termina el viernes se tr
 ### `PULSO_MIN_FREE_MB`
 
 Espacio libre, en megabytes, que debe quedar en el volumen tras cada subida de un archivo al disco. Por defecto `512`. Si queda menos, Pulso rechaza la subida con un aviso en vez de llenar el disco. `0` quita el mínimo. Bájala solo en volúmenes pequeños. No se aplica con S3.
+
+## Solo para pruebas
+
+Estas dos variables existen para las pruebas automáticas de Pulso (las e2e del correo), que no pueden esperar minutos. **No las pongas en una instalación de verdad**: sin ellas, Pulso usa los valores pensados para el uso real. Si una no es un número entero válido, Pulso no arranca y lo dice en una línea.
+
+| Variable              | Qué hace                                                                                                                                          |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PULSO_MAIL_DELAY_MS` | Cuánto espera un aviso en la bandeja de salida para salir agrupado con otros, en milisegundos. Por defecto `120000` (2 minutos). `0` o más.       |
+| `PULSO_MAIL_EVERY_MS` | Cada cuánto revisa Pulso el correo pendiente y los resúmenes diarios que tocan, en milisegundos. Por defecto `30000` (30 segundos). `1000` o más. |

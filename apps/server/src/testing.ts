@@ -40,6 +40,8 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 		inDocker: false,
 		timeZone: "UTC",
 		minFreeBytes: 512 * 1024 * 1024,
+		mailDelayMs: 120_000,
+		mailEveryMs: 30_000,
 		...overrides,
 	};
 }

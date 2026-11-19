@@ -105,6 +105,7 @@ async function main(): Promise<void> {
 		ctx,
 		render: renderOutbox(ctx),
 		timeZone: config.timeZone,
+		everyMs: config.mailEveryMs,
 	});
 	// Wake-up webhooks for agents: a pass every 15 s over what core queued.
 	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });

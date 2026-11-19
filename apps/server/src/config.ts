@@ -50,6 +50,10 @@ export type Config = {
 	timeZone: string;
 	/** Free space an upload to disk must leave on the volume (`PULSO_MIN_FREE_MB`, default 512). */
 	minFreeBytes: number;
+	/** For tests only: how long a notice waits to be grouped (`PULSO_MAIL_DELAY_MS`, default 2 min). */
+	mailDelayMs: number;
+	/** For tests only: how often the mail job and the digest sweep run (`PULSO_MAIL_EVERY_MS`, default 30 s). */
+	mailEveryMs: number;
 };
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -148,6 +152,29 @@ function parseMinFreeBytes(raw: string | undefined): number {
 			`PULSO_MIN_FREE_MB debe ser un número entero de megabytes (recibido «${value}»). Ejemplo: PULSO_MIN_FREE_MB=${DEFAULT_MIN_FREE_MB}`,
 		);
 	return Number(value) * 1024 * 1024;
+}
+
+/** Defaults of the two test-only mail variables: core's `NOTICE_DELAY_MS` and `MAIL_EVERY_MS` (mailJobs.ts). */
+const DEFAULT_MAIL_DELAY_MS = 120_000;
+const DEFAULT_MAIL_EVERY_MS = 30_000;
+
+/**
+ * A whole number of milliseconds of at least `min` from a test-only variable
+ * (`PULSO_MAIL_DELAY_MS`, `PULSO_MAIL_EVERY_MS`); `fallback` when unset.
+ */
+function parseMillis(
+	name: string,
+	raw: string | undefined,
+	fallback: number,
+	min: number,
+): number {
+	const value = raw?.trim();
+	if (!value) return fallback;
+	if (!/^\d+$/.test(value) || Number(value) < min)
+		throw new ConfigError(
+			`${name} debe ser un número entero de milisegundos, ${min} o más (recibido «${value}»); es solo para pruebas. Ejemplo: ${name}=${fallback}`,
+		);
+	return Number(value);
 }
 
 const S3_REQUIRED = [
@@ -306,6 +333,18 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		inDocker: env.PULSO_IN_DOCKER?.trim() === "1",
 		timeZone: parseTimeZone(env.PULSO_TIMEZONE),
 		minFreeBytes: parseMinFreeBytes(env.PULSO_MIN_FREE_MB),
+		mailDelayMs: parseMillis(
+			"PULSO_MAIL_DELAY_MS",
+			env.PULSO_MAIL_DELAY_MS,
+			DEFAULT_MAIL_DELAY_MS,
+			0,
+		),
+		mailEveryMs: parseMillis(
+			"PULSO_MAIL_EVERY_MS",
+			env.PULSO_MAIL_EVERY_MS,
+			DEFAULT_MAIL_EVERY_MS,
+			1000,
+		),
 	};
 }
 

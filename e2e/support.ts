@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { createServer as createHttpServer } from "node:http";
-import { createServer } from "node:net";
+import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -529,6 +529,205 @@ export async function startReceiver(): Promise<Receiver> {
 		close: () =>
 			new Promise<void>((resolve) => {
 				server.closeAllConnections();
+				server.close(() => resolve());
+			}),
+	};
+}
+
+// ---- A local SMTP receiver ------------------------------------------------------------------
+// Mail never leaves the machine: the mail spec points Pulso at this loopback server, which
+// speaks just enough SMTP (EHLO/HELO, MAIL, RCPT, DATA, RSET, NOOP, QUIT; no TLS, no AUTH) and
+// keeps every message in memory, decoded. Nothing here prints a message: links carry tokens.
+
+export interface ReceivedMail {
+	/** Envelope recipients (RCPT TO), lowercased. */
+	to: string[];
+	/** Headers, names lowercased, folded lines joined and encoded words decoded. */
+	headers: Record<string, string>;
+	subject: string;
+	/** The text/plain part, decoded; empty when there is none. */
+	text: string;
+	/** The text/html part, decoded; empty when there is none. */
+	html: string;
+}
+
+export interface SmtpReceiver {
+	port: number;
+	/** Every message received so far, in order. */
+	messages: ReceivedMail[];
+	/** Resolves with the first message that satisfies `match`, or rejects after `timeoutMs`. */
+	next(
+		match: (mail: ReceivedMail) => boolean,
+		timeoutMs?: number,
+	): Promise<ReceivedMail>;
+	close(): Promise<void>;
+}
+
+/** Bytes kept as a latin1 string, read as UTF-8. */
+const utf8 = (latin1: string) => Buffer.from(latin1, "latin1").toString("utf8");
+
+function decodeQuotedPrintable(latin1: string): string {
+	return utf8(
+		latin1
+			.replace(/=\r?\n/g, "")
+			.replace(/=([0-9A-Fa-f]{2})/g, (_, hex: string) =>
+				String.fromCharCode(Number.parseInt(hex, 16)),
+			),
+	);
+}
+
+/** RFC 2047 encoded words (`=?UTF-8?Q?…?=`, `=?UTF-8?B?…?=`) in a header value. */
+function decodeWords(value: string): string {
+	return value
+		.replace(/(\?=)\s+(=\?)/g, "$1$2")
+		.replace(
+			/=\?[^?]+\?([QqBb])\?([^?]*)\?=/g,
+			(_, encoding: string, data: string) =>
+				encoding.toUpperCase() === "B"
+					? Buffer.from(data, "base64").toString("utf8")
+					: decodeQuotedPrintable(data.replace(/_/g, " ")),
+		);
+}
+
+function parseHeaders(block: string): Record<string, string> {
+	const headers: Record<string, string> = {};
+	for (const line of block.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/)) {
+		const colon = line.indexOf(":");
+		if (colon <= 0) continue;
+		const name = line.slice(0, colon).trim().toLowerCase();
+		headers[name] = decodeWords(utf8(line.slice(colon + 1).trim()));
+	}
+	return headers;
+}
+
+/** Splits a MIME entity into its text and HTML parts (multipart bodies recursively). */
+function readEntity(
+	raw: string,
+	into: { text: string; html: string },
+): Record<string, string> {
+	const split = raw.search(/\r?\n\r?\n/);
+	const head = split < 0 ? raw : raw.slice(0, split);
+	const body = split < 0 ? "" : raw.slice(split).replace(/^\r?\n\r?\n/, "");
+	const headers = parseHeaders(head);
+	const type = headers["content-type"] ?? "text/plain";
+	const boundary = /boundary="?([^";]+)"?/i.exec(type)?.[1];
+	if (/^multipart\//i.test(type) && boundary) {
+		const parts = body.split(`--${boundary}`).slice(1);
+		for (const part of parts) {
+			if (part.startsWith("--")) break;
+			readEntity(part.replace(/^\r?\n/, ""), into);
+		}
+		return headers;
+	}
+	const encoding = (headers["content-transfer-encoding"] ?? "").toLowerCase();
+	const decoded =
+		encoding === "quoted-printable"
+			? decodeQuotedPrintable(body)
+			: encoding === "base64"
+				? Buffer.from(body.replace(/\s+/g, ""), "base64").toString("utf8")
+				: utf8(body);
+	if (/^text\/html/i.test(type)) into.html ||= decoded;
+	else if (/^text\/plain/i.test(type)) into.text ||= decoded;
+	return headers;
+}
+
+/** A loopback SMTP server on a free port that accepts every message and keeps it. */
+export async function startSmtpReceiver(): Promise<SmtpReceiver> {
+	const messages: ReceivedMail[] = [];
+	const waiting = new Set<() => void>();
+	const sockets = new Set<Socket>();
+	const server = createServer((socket) => {
+		sockets.add(socket);
+		socket.on("close", () => sockets.delete(socket));
+		socket.on("error", () => socket.destroy());
+		socket.setEncoding("latin1");
+		let buffer = "";
+		let inData = false;
+		let to: string[] = [];
+		const reply = (line: string) => socket.write(`${line}\r\n`);
+		reply("220 pulso-e2e ESMTP");
+		socket.on("data", (chunk: string) => {
+			buffer += chunk;
+			for (;;) {
+				if (inData) {
+					const end = buffer.startsWith(".\r\n")
+						? 0
+						: buffer.indexOf("\r\n.\r\n");
+					if (end < 0) return;
+					const data = end === 0 ? "" : buffer.slice(0, end);
+					buffer = buffer.slice(end === 0 ? 3 : end + 5);
+					inData = false;
+					// Dot-stuffing: a line that starts with "." was sent as "..".
+					const raw = data.replace(/^\.\./gm, ".");
+					const parts = { text: "", html: "" };
+					const headers = readEntity(raw, parts);
+					messages.push({
+						to,
+						headers,
+						subject: headers.subject ?? "",
+						...parts,
+					});
+					to = [];
+					reply("250 OK: queued");
+					for (const wake of [...waiting]) wake();
+					continue;
+				}
+				const eol = buffer.indexOf("\r\n");
+				if (eol < 0) return;
+				const line = buffer.slice(0, eol);
+				buffer = buffer.slice(eol + 2);
+				const verb = line.slice(0, 4).toUpperCase();
+				if (verb === "EHLO") reply("250-pulso-e2e\r\n250 8BITMIME");
+				else if (verb === "HELO") reply("250 pulso-e2e");
+				else if (verb === "MAIL") {
+					to = [];
+					reply("250 OK");
+				} else if (verb === "RCPT") {
+					const address = /<([^>]*)>/.exec(line)?.[1] ?? "";
+					to.push(utf8(address).toLowerCase());
+					reply("250 OK");
+				} else if (verb === "DATA") {
+					inData = true;
+					reply("354 End data with <CR><LF>.<CR><LF>");
+				} else if (verb === "RSET") {
+					to = [];
+					reply("250 OK");
+				} else if (verb === "NOOP") reply("250 OK");
+				else if (verb === "QUIT") {
+					reply("221 Bye");
+					socket.end();
+					return;
+				} else reply("502 Command not implemented");
+			}
+		});
+	});
+	await new Promise<void>((resolve) =>
+		server.listen(0, "127.0.0.1", () => resolve()),
+	);
+	const { port } = server.address() as { port: number };
+	return {
+		port,
+		messages,
+		next(match, timeoutMs = 60_000) {
+			return new Promise((resolve, reject) => {
+				const check = () => {
+					const found = messages.find(match);
+					if (!found) return false;
+					waiting.delete(check);
+					clearTimeout(timer);
+					resolve(found);
+					return true;
+				};
+				const timer = setTimeout(() => {
+					waiting.delete(check);
+					reject(new Error("no matching mail reached the SMTP receiver"));
+				}, timeoutMs);
+				if (!check()) waiting.add(check);
+			});
+		},
+		close: () =>
+			new Promise<void>((resolve) => {
+				for (const socket of sockets) socket.destroy();
 				server.close(() => resolve());
 			}),
 	};

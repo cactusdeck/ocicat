@@ -199,6 +199,44 @@ describe("loadConfig", () => {
 		}
 	});
 
+	it("PULSO_MAIL_DELAY_MS and PULSO_MAIL_EVERY_MS (test-only) default to 2 min and 30 s", () => {
+		expect(loadConfig(base).mailDelayMs).toBe(120_000);
+		expect(loadConfig(base).mailEveryMs).toBe(30_000);
+		const short = loadConfig({
+			...base,
+			PULSO_MAIL_DELAY_MS: " 0 ",
+			PULSO_MAIL_EVERY_MS: "1000",
+		});
+		expect(short.mailDelayMs).toBe(0);
+		expect(short.mailEveryMs).toBe(1000);
+		expect(
+			loadConfig({ ...base, PULSO_MAIL_DELAY_MS: "", PULSO_MAIL_EVERY_MS: "" }),
+		).toMatchObject({ mailDelayMs: 120_000, mailEveryMs: 30_000 });
+	});
+
+	it("rejects a PULSO_MAIL_DELAY_MS or PULSO_MAIL_EVERY_MS that is not a whole number of milliseconds", () => {
+		const cases: [string, string][] = [
+			["PULSO_MAIL_DELAY_MS", "-1"],
+			["PULSO_MAIL_DELAY_MS", "1.5"],
+			["PULSO_MAIL_DELAY_MS", "dos"],
+			["PULSO_MAIL_EVERY_MS", "0"],
+			["PULSO_MAIL_EVERY_MS", "999"],
+			["PULSO_MAIL_EVERY_MS", "1e4"],
+		];
+		for (const [name, bad] of cases) {
+			let message = "";
+			try {
+				loadConfig({ ...base, [name]: bad });
+			} catch (e) {
+				if (e instanceof ConfigError) message = e.message;
+			}
+			expect(message, `${name}=${bad}`).toMatch(
+				new RegExp(`^${name} .*${name}=\\d+`),
+			);
+			expect(message).not.toContain("\n");
+		}
+	});
+
 	it("rejects any other PULSO_TRUST_PROXY value with one line saying what is valid", () => {
 		for (const bad of ["true", "yes", "2"])
 			expect(() => loadConfig({ ...base, PULSO_TRUST_PROXY: bad })).toThrow(

@@ -54,6 +54,7 @@ export function buildCtx(config: Config, db: Db): Ctx {
 		// Set below: the mailer reads the saved settings through this ctx's db and secrets.
 		mailer: null,
 		mailEnv: config.smtp ? mailEnvOf(config.smtp) : null,
+		mailDelayMs: config.mailDelayMs,
 		files: config.s3
 			? createS3FileStore(config.s3, { tempDir: uploadTempDir(config) })
 			: createDiskFileStore(join(config.dataDir, "files"), {
