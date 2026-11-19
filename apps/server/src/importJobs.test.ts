@@ -9,8 +9,8 @@ import {
 	tasks,
 	uploadImport,
 } from "@cactusdeck/pulso-core";
-import type { TestCtx } from "@cactusdeck/pulso-core/testing";
-import { eq, sql } from "drizzle-orm";
+import { forceReadOnly, type TestCtx } from "@cactusdeck/pulso-core/testing";
+import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createImportJobs,
@@ -258,7 +258,7 @@ describe("import runner", () => {
 			},
 		});
 		const job = await uploaded(b, 3);
-		await b.ctx.db.run(sql`PRAGMA query_only = 1`);
+		await forceReadOnly(b.ctx, true);
 		try {
 			// The failure cannot be written: the pass ends instead of parsing again at once.
 			expect(await runner.step()).toBe(false);
@@ -272,7 +272,7 @@ describe("import runner", () => {
 			expect(reads).toBe(2);
 			expect(error).toHaveBeenCalledTimes(2);
 		} finally {
-			await b.ctx.db.run(sql`PRAGMA query_only = 0`);
+			await forceReadOnly(b.ctx, false);
 		}
 		// The database writes again: the failure is written down at the next try.
 		b.ctx.advance(IMPORT_FAIL_RETRY_MS);

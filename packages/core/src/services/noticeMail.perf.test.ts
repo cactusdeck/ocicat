@@ -28,7 +28,7 @@ const BUDGET_MS = STRICT_PERF ? 5000 : 20000;
 /** A mailer whose `ready()` reads `instance_settings` like the server's. */
 const savedSettingsMailer = (ctx: Pick<Ctx, "db">): Mailer => ({
 	send: async () => {},
-	ready: async () => (await storedSmtpSettings(ctx.db)) !== null,
+	ready: async (db = ctx.db) => (await storedSmtpSettings(db)) !== null,
 });
 
 async function run(withMail: boolean): Promise<{ ms: number; rows: number }> {

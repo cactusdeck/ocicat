@@ -7,20 +7,27 @@ import {
 	type LiveEventItem,
 	tooLarge,
 } from "@cactusdeck/pulso-shared";
+import type { PGlite } from "@electric-sql/pglite";
 import { createClient } from "@libsql/client";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
-import { onTestFinished } from "vitest";
+import { afterAll, beforeAll, onTestFinished } from "vitest";
 import type { Ctx, FileStore, Mailer, Secrets } from "../ctx";
-import { asDb } from "../db/dialect";
+import { asDb, type Dialect, dialectOf, execRaw } from "../db/dialect";
 import { migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
+import { guardPglite } from "./pglite";
 
 export type TestCtx = Ctx & {
 	/** Moves the controllable clock forward. */
 	advance(ms: number): void;
-	/** Closes the database and removes its temp directory (also runs automatically under Vitest). */
+	/**
+	 * Closes the database and removes its temp directory (also runs
+	 * automatically under Vitest). A pooled PGlite is emptied when the test
+	 * finishes instead.
+	 */
 	close(): void;
 	/** Every message passed to the default test mailer. */
 	sent: Parameters<Mailer["send"]>[0][];
@@ -80,46 +87,170 @@ export async function openTestDb(): Promise<Db & { close(): void }> {
 }
 
 /**
- * A fresh in-memory PostgreSQL (PGlite), migrated with `MIGRATIONS.postgres`
- * (or left empty with `{ migrate: false }`). Hand it to the services with
- * `createTestCtx({ db: asDb(pg), dialect: "postgres" })`. `close()` stops it;
- * under Vitest it also runs when the current test finishes.
+ * The database `createTestCtx` opens when the test does not choose one:
+ * PostgreSQL (PGlite) with `PULSO_TEST_DB=pglite`, SQLite (libSQL) otherwise.
  */
-export async function openPgliteTestDb(
-	options: { migrate?: boolean } = {},
-): Promise<PgliteDatabase & { close(): Promise<void> }> {
-	// Loaded on demand: only PostgreSQL tests pay for the WASM build.
-	const [{ PGlite }, { drizzle: drizzlePg }] = await Promise.all([
+export function testDialect(): Dialect {
+	return process.env.PULSO_TEST_DB === "pglite" ? "postgres" : "sqlite";
+}
+
+type PgliteModules = [
+	typeof import("@electric-sql/pglite"),
+	typeof import("drizzle-orm/pglite"),
+];
+let pgliteModules: Promise<PgliteModules> | null = null;
+
+// Loaded on demand: only PostgreSQL tests pay for the WASM build.
+function loadPglite(): Promise<PgliteModules> {
+	pgliteModules ??= Promise.all([
 		import("@electric-sql/pglite"),
 		import("drizzle-orm/pglite"),
 	]);
-	const client = new PGlite();
+	return pgliteModules;
+}
+
+type OpenPglite = PgliteDatabase<typeof schema> & {
+	$client: PGlite;
+	close(): Promise<void>;
+};
+
+/** A guarded PGlite (see `guardPglite`), empty or loaded from a data dir. */
+async function startPglite(loadDataDir?: Blob | File): Promise<OpenPglite> {
+	const [{ PGlite }, { drizzle: drizzlePg }] = await loadPglite();
+	const raw = new PGlite(loadDataDir ? { loadDataDir } : {});
 	let closed: Promise<void> | null = null;
 	const close = () => {
-		closed ??= client.close();
+		closed ??= raw.close();
 		return closed;
 	};
+	// The relational API (`db.query.x.findMany`) over the tables the services use.
+	return Object.assign(drizzlePg({ client: guardPglite(raw), schema }), {
+		close,
+	});
+}
+
+/**
+ * A fresh in-memory PostgreSQL (PGlite), migrated with `MIGRATIONS.postgres`
+ * (or left empty with `{ migrate: false }`). Hand it to the services with
+ * `createTestCtx({ db: asDb(pg) })`. `close()` stops it; under Vitest it also
+ * runs when the current test finishes.
+ */
+export async function openPgliteTestDb(
+	options: { migrate?: boolean } = {},
+): Promise<OpenPglite> {
+	const db = await startPglite();
 	try {
-		onTestFinished(close);
+		onTestFinished(() => db.close());
 	} catch {
 		// Not inside a Vitest test: the caller must call close().
 	}
-	const db = Object.assign(drizzlePg(client), { close });
 	if (options.migrate !== false) await migrate(asDb(db));
 	return db;
 }
 
+// PostgreSQL mode of createTestCtx. Starting a PGlite takes most of a second
+// and ~300 MB, so each test file (one Vitest module graph) keeps its own:
+// the k-th createTestCtx of a test gets instance k, and when the test
+// finishes every instance it used is emptied with TRUNCATE. Instance 0 is
+// migrated; the others start from a copy of a freshly migrated data dir.
+type PooledPglite = { db: OpenPglite; tables: string[] };
+const pool: Promise<PooledPglite>[] = [];
+let migratedDataDir: Promise<Blob | File> | null = null;
+let claimed = 0;
+
+async function pooled(db: OpenPglite): Promise<PooledPglite> {
+	const rows = await db.execute<{ tablename: string }>(
+		sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '__pulso_migrations' ORDER BY tablename`,
+	);
+	return { db, tables: rows.rows.map((r) => `"${r.tablename}"`) };
+}
+
+function pooledPglite(index: number): Promise<PooledPglite> {
+	const existing = pool[index];
+	if (existing) return existing;
+	const opening = (async () => {
+		if (index === 0) {
+			const db = await startPglite();
+			await migrate(asDb(db));
+			return pooled(db);
+		}
+		migratedDataDir ??= (async () => {
+			const db = await startPglite();
+			await migrate(asDb(db));
+			const dump = await db.$client.dumpDataDir("none");
+			await db.close();
+			return dump;
+		})();
+		return pooled(await startPglite(await migratedDataDir));
+	})();
+	pool[index] = opening;
+	return opening;
+}
+
+/** Empties the instances the finished test used, ready for the next one. */
+async function resetClaimed(): Promise<void> {
+	const used = pool.slice(0, claimed);
+	claimed = 0;
+	for (const opening of used) {
+		const { db, tables } = await opening;
+		// Apart: settings a test changed (forceReadOnly) would bind the TRUNCATE.
+		await db.$client.exec("RESET ALL");
+		await db.$client.exec(
+			`TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`,
+		);
+	}
+}
+
+try {
+	// Under PULSO_TEST_DB=pglite the first instance starts before the tests,
+	// outside their timeouts.
+	if (testDialect() === "postgres")
+		beforeAll(async () => {
+			await pooledPglite(0);
+		}, 120_000);
+	afterAll(async () => {
+		const open = pool.splice(0);
+		for (const opening of open) await (await opening).db.close();
+	});
+} catch {
+	// Imported outside a Vitest file: nothing pooled to close.
+}
+
+/** The next pooled PGlite for the running test, or a fresh one outside a test. */
+async function claimPglite(): Promise<{ db: Db; close: () => void }> {
+	if (claimed === 0) {
+		try {
+			onTestFinished(resetClaimed);
+		} catch {
+			// Not inside a Vitest test: a fresh database the caller closes.
+			const db = await startPglite();
+			await migrate(asDb(db));
+			return { db: asDb(db), close: () => void db.close() };
+		}
+	}
+	const { db } = await pooledPglite(claimed++);
+	// Emptied when the test finishes, not on close().
+	return { db: asDb(db), close: () => {} };
+}
+
 /**
- * A fresh, migrated file-backed libSQL database plus fast deterministic
- * collaborators. Pass `overrides` to replace any field (e.g. `{ mailer: null }`).
- * With `overrides.db` no database is opened: the caller owns (and closes) it.
+ * A fresh, migrated database plus fast deterministic collaborators: libSQL in
+ * a temp file, or PostgreSQL (PGlite in memory) with `dialect: "postgres"`
+ * (the default under `PULSO_TEST_DB=pglite`, see `testDialect`). Pass
+ * `overrides` to replace any field (e.g. `{ mailer: null }`). With
+ * `overrides.db` no database is opened: the caller owns (and closes) it, and
+ * the dialect is the handle's.
  */
 export async function createTestCtx(
 	overrides: Partial<Ctx> = {},
 ): Promise<TestCtx> {
 	let db: Db;
 	let close = () => {};
+	const dialect =
+		overrides.dialect ??
+		(overrides.db ? dialectOf(overrides.db) : testDialect());
 	if (overrides.db) db = overrides.db;
+	else if (dialect === "postgres") ({ db, close } = await claimPglite());
 	else {
 		const own = await openTestDb();
 		await migrate(own);
@@ -232,7 +363,7 @@ export async function createTestCtx(
 
 	return {
 		db,
-		dialect: "sqlite",
+		dialect,
 		now: () => clock,
 		advance: (ms) => {
 			clock += ms;
@@ -277,4 +408,17 @@ export async function createTestCtx(
 		close,
 		...overrides,
 	};
+}
+
+/**
+ * Makes every later write through `ctx.db` fail (or allows them again), to
+ * test what a service does when the database refuses to write.
+ */
+export async function forceReadOnly(ctx: Ctx, on: boolean): Promise<void> {
+	await execRaw(
+		ctx.db,
+		dialectOf(ctx.db) === "sqlite"
+			? sql.raw(`PRAGMA query_only = ${on ? 1 : 0}`)
+			: sql.raw(`SET default_transaction_read_only = ${on ? "on" : "off"}`),
+	);
 }

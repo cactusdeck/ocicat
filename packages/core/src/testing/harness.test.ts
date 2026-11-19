@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { createTestCtx, TEST_EPOCH } from "./harness";
+import type { Ctx } from "../ctx";
+import { asDb, dialectOf } from "../db/dialect";
+import { instanceSettings, users } from "../db/schema";
+import { runTx } from "../db/tx";
+import {
+	createTestCtx,
+	forceReadOnly,
+	openPgliteTestDb,
+	TEST_EPOCH,
+	testDialect,
+} from "./harness";
+import { countQueries } from "./queryCount";
 
 describe("createTestCtx", () => {
 	it("has a controllable clock", async () => {
@@ -12,11 +23,9 @@ describe("createTestCtx", () => {
 	it("gives each call its own database", async () => {
 		const a = await createTestCtx();
 		const b = await createTestCtx();
-		await a.db.run(
-			(await import("drizzle-orm"))
-				.sql`INSERT INTO instance_settings (key, value) VALUES ('name', 'A')`,
-		);
+		await a.db.insert(instanceSettings).values({ key: "name", value: "A" });
 		expect(await b.db.query.instanceSettings.findMany()).toEqual([]);
+		expect(await a.db.query.instanceSettings.findMany()).toHaveLength(1);
 	});
 
 	it("produces ids, url-safe tokens and hex hashes", async () => {
@@ -52,4 +61,109 @@ describe("createTestCtx", () => {
 		expect(await ctx.mailer?.ready()).toBe(true);
 		expect((await createTestCtx({ mailer: null })).mailer).toBeNull();
 	});
+});
+
+// Starting a PGlite takes seconds on a loaded machine.
+describe("createTestCtx on either database", { timeout: 30_000 }, () => {
+	it("opens the dialect asked for, PULSO_TEST_DB's by default, or the given handle's", async () => {
+		const sqlite = await createTestCtx({ dialect: "sqlite" });
+		const postgres = await createTestCtx({ dialect: "postgres" });
+		expect([sqlite.dialect, dialectOf(sqlite.db)]).toEqual([
+			"sqlite",
+			"sqlite",
+		]);
+		expect([postgres.dialect, dialectOf(postgres.db)]).toEqual([
+			"postgres",
+			"postgres",
+		]);
+		expect((await createTestCtx()).dialect).toBe(testDialect());
+		const own = await openPgliteTestDb();
+		expect((await createTestCtx({ db: asDb(own) })).dialect).toBe("postgres");
+	});
+
+	it("gives each PostgreSQL call of a test its own migrated database", async () => {
+		const a = await createTestCtx({ dialect: "postgres" });
+		const b = await createTestCtx({ dialect: "postgres" });
+		const c = await createTestCtx({ dialect: "postgres" });
+		await a.db.insert(instanceSettings).values({ key: "name", value: "A" });
+		await c.db.insert(instanceSettings).values({ key: "name", value: "C" });
+		expect(await a.db.select().from(instanceSettings)).toHaveLength(1);
+		expect(await b.db.select().from(instanceSettings)).toEqual([]);
+		expect(await c.db.select().from(instanceSettings)).toEqual([
+			{ key: "name", value: "C" },
+		]);
+	});
+
+	// These two run in order: the second sees what the first left behind.
+	it("a PostgreSQL database written in one test…", async () => {
+		const a = await createTestCtx({ dialect: "postgres" });
+		const b = await createTestCtx({ dialect: "postgres" });
+		for (const ctx of [a, b])
+			await ctx.db.insert(instanceSettings).values({ key: "k", value: "v" });
+		await forceReadOnly(a, true);
+	});
+
+	it("…is empty and writable again in the next one", async () => {
+		const a = await createTestCtx({ dialect: "postgres" });
+		const b = await createTestCtx({ dialect: "postgres" });
+		for (const ctx of [a, b]) {
+			expect(await ctx.db.select().from(instanceSettings)).toEqual([]);
+			await ctx.db.insert(instanceSettings).values({ key: "k", value: "v" });
+		}
+	});
+
+	it("fails at once on a read through ctx.db inside runTx on PostgreSQL; outside, a read waits", async () => {
+		const ctx = await createTestCtx({ dialect: "postgres" });
+		const err = await runTx(ctx, async () => ctx.db.select().from(users)).then(
+			() => null,
+			(e: Error) => e,
+		);
+		expect(String(err?.cause)).toMatch(/pasa tx/);
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		const open = runTx(ctx, async (tx) => {
+			await tx.insert(instanceSettings).values({ key: "k", value: "v" });
+			await gate;
+		});
+		const read = ctx.db.select().from(instanceSettings);
+		release();
+		await open;
+		expect(await read).toHaveLength(1);
+	});
+
+	it.each(["sqlite", "postgres"] as const)(
+		"counts statements, with and without transactions (%s)",
+		async (dialect) => {
+			const ctx = await createTestCtx({ dialect });
+			const write = (c: Ctx) =>
+				runTx(c, async (tx) => {
+					await tx.insert(instanceSettings).values({ key: "a", value: "1" });
+					await tx.insert(instanceSettings).values({ key: "b", value: "2" });
+				});
+			expect(
+				(await countQueries(ctx, (c) => c.db.select().from(users))).queries,
+			).toBe(1);
+			expect((await countQueries(ctx, write)).queries).toBe(0);
+			await ctx.db.delete(instanceSettings);
+			expect(
+				(await countQueries(ctx, write, { transactions: true })).queries,
+			).toBe(2);
+		},
+	);
+
+	it.each(["sqlite", "postgres"] as const)(
+		"forceReadOnly refuses writes and then allows them again (%s)",
+		async (dialect) => {
+			const ctx = await createTestCtx({ dialect });
+			await forceReadOnly(ctx, true);
+			await expect(
+				ctx.db.insert(instanceSettings).values({ key: "k", value: "v" }),
+			).rejects.toThrow();
+			await forceReadOnly(ctx, false);
+			await ctx.db.insert(instanceSettings).values({ key: "k", value: "v" });
+			expect(await ctx.db.select().from(instanceSettings)).toHaveLength(1);
+		},
+	);
 });

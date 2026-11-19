@@ -237,9 +237,9 @@ export function createMailer(opts: {
 				throw new Error(withoutSecrets(messageOf(e), secrets));
 			}
 		},
-		async ready() {
+		async ready(db = opts.db) {
 			if (opts.env) return true;
-			return (await storedSmtpSettings(opts.db)) !== null;
+			return (await storedSmtpSettings(db)) !== null;
 		},
 	};
 }

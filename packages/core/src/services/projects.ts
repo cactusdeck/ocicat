@@ -559,12 +559,17 @@ export async function updateProject(
 			if (owner && owner.projectId !== project.id)
 				throw keyConflict(data.key, await takenKeys(tx, project.workspaceId));
 			if (!owner) {
+				// In a savepoint: after a failed statement PostgreSQL refuses the
+				// rest of the transaction, and takenKeys still has to read.
+				const key = data.key;
 				try {
-					await tx.insert(projectKeys).values({
-						workspaceId: project.workspaceId,
-						key: data.key,
-						projectId: project.id,
-						createdAt: ctx.now(),
+					await tx.transaction(async (sp) => {
+						await sp.insert(projectKeys).values({
+							workspaceId: project.workspaceId,
+							key,
+							projectId: project.id,
+							createdAt: ctx.now(),
+						});
 					});
 				} catch (e) {
 					if (isUniqueViolation(e))

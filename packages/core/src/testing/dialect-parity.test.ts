@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx } from "../ctx";
-import { aliasOf, asDb, dialectOf } from "../db/dialect";
+import { aliasOf, dialectOf } from "../db/dialect";
 import { users } from "../db/schema";
 import { runTx } from "../db/tx";
 import { listActivity } from "../services/activity";
@@ -18,7 +18,7 @@ import { getTask } from "../services/taskReads";
 import { searchTasks } from "../services/taskSearch";
 import { createTask, updateTask } from "../services/tasks";
 import { seedMembership, seedSetup, seedUser } from "./fixtures";
-import { createTestCtx, openPgliteTestDb } from "./harness";
+import { createTestCtx } from "./harness";
 import { as } from "./taskFixtures";
 
 /** Ids in creation order, the same in both databases. */
@@ -32,9 +32,11 @@ function sequentialIds(): () => string {
 
 /** The same collaborators over SQLite (libSQL) and PostgreSQL (PGlite). */
 async function bothDialects() {
-	const sqlite = await createTestCtx({ newId: sequentialIds() });
+	const sqlite = await createTestCtx({
+		dialect: "sqlite",
+		newId: sequentialIds(),
+	});
 	const postgres = await createTestCtx({
-		db: asDb(await openPgliteTestDb()),
 		dialect: "postgres",
 		newId: sequentialIds(),
 	});
@@ -124,7 +126,10 @@ function types(value: unknown): unknown {
 	return typeof value;
 }
 
-describe("SQLite and PostgreSQL give the same answers", () => {
+// Starting a PGlite takes seconds on a loaded machine.
+describe("SQLite and PostgreSQL give the same answers", {
+	timeout: 30_000,
+}, () => {
 	it("tells the two dialects apart, inside a transaction too", async () => {
 		const { sqlite, postgres } = await bothDialects();
 		expect(dialectOf(sqlite.db)).toBe("sqlite");

@@ -14,7 +14,7 @@ import {
 	seedUser,
 	seedWorkspace,
 } from "../testing/fixtures";
-import { createTestCtx, openTestDb } from "../testing/harness";
+import { createTestCtx, openTestDb, testDialect } from "../testing/harness";
 import { replayTables } from "../testing/replay";
 import { isUniqueViolation } from "./errors";
 import { migrate } from "./migrate";
@@ -42,44 +42,55 @@ const rejection = async (p: PromiseLike<unknown>) =>
 
 const TAG = "tokens_agents";
 
-describe("the tokens and agents migration", () => {
-	it("keeps the data of a plan-04 database (later migrations apply after it)", async () => {
-		const index = migrations.findIndex((m) => m.tag.endsWith(`_${TAG}`));
-		expect(index).toBeGreaterThan(0);
-		const db = await openTestDb();
-		await migrate(db, { migrations: migrations.slice(0, index) });
-		const src = await createTestCtx();
-		const ws = await seedWorkspace(src);
-		const user = await seedUser(src);
-		const { project, statuses: sts } = await seedProject(src, {
-			workspaceId: ws.id,
+// The SQLite migration history (replayTables reads SQLite catalogs); the
+// PostgreSQL history starts at its one base migration (migrate.test.ts).
+describe.skipIf(testDialect() === "postgres")(
+	"the tokens and agents migration",
+	() => {
+		it("keeps the data of a plan-04 database (later migrations apply after it)", async () => {
+			const index = migrations.findIndex((m) => m.tag.endsWith(`_${TAG}`));
+			expect(index).toBeGreaterThan(0);
+			const db = await openTestDb();
+			await migrate(db, { migrations: migrations.slice(0, index) });
+			const src = await createTestCtx();
+			const ws = await seedWorkspace(src);
+			const user = await seedUser(src);
+			const { project, statuses: sts } = await seedProject(src, {
+				workspaceId: ws.id,
+			});
+			const task = await seedTask(src, {
+				projectId: project.id,
+				statusId: expectDefined(sts[0]).id,
+			});
+			await replayTables(src.db, db, [
+				"users",
+				"workspaces",
+				"projects",
+				"project_keys",
+				"statuses",
+				"tasks",
+			]);
+			const { applied } = await migrate(db);
+			expect(applied).toHaveLength(migrations.length - index);
+			expect(applied[0]).toMatch(new RegExp(`_${TAG}$`));
+			expect(await db.select().from(tasks)).toEqual([
+				{
+					...task,
+					type: "task",
+					epicId: null,
+					cycleId: null,
+					milestoneId: null,
+				}, // columns added by 0010_task_types, 0013_cycles and 0014_milestones
+			]);
+			const [p] = await db.select().from(projects);
+			expect(p?.agentInstructions).toBe("");
+			const [w] = await db.select().from(workspaces);
+			expect(w?.mcpAllowDelete).toBe(false);
+			const [u] = await db.select().from(users).where(eq(users.id, user.id));
+			expect(u?.avatarColor).toBeNull();
 		});
-		const task = await seedTask(src, {
-			projectId: project.id,
-			statusId: expectDefined(sts[0]).id,
-		});
-		await replayTables(src.db, db, [
-			"users",
-			"workspaces",
-			"projects",
-			"project_keys",
-			"statuses",
-			"tasks",
-		]);
-		const { applied } = await migrate(db);
-		expect(applied).toHaveLength(migrations.length - index);
-		expect(applied[0]).toMatch(new RegExp(`_${TAG}$`));
-		expect(await db.select().from(tasks)).toEqual([
-			{ ...task, type: "task", epicId: null, cycleId: null, milestoneId: null }, // columns added by 0010_task_types, 0013_cycles and 0014_milestones
-		]);
-		const [p] = await db.select().from(projects);
-		expect(p?.agentInstructions).toBe("");
-		const [w] = await db.select().from(workspaces);
-		expect(w?.mcpAllowDelete).toBe(false);
-		const [u] = await db.select().from(users).where(eq(users.id, user.id));
-		expect(u?.avatarColor).toBeNull();
-	});
-});
+	},
+);
 
 describe("api_tokens", () => {
 	it("rejects a repeated prefix", async () => {

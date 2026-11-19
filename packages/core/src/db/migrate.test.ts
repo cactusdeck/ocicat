@@ -6,7 +6,7 @@ import {
 	openPgliteTestDb,
 	openTestDb,
 } from "../testing/harness";
-import { asDb } from "./dialect";
+import { asDb, execRaw } from "./dialect";
 import {
 	knownMigrationTags,
 	MIGRATIONS,
@@ -52,7 +52,8 @@ describe("migrate", () => {
 
 	it("rejects a database that has a migration this code does not know", async () => {
 		const ctx = await createTestCtx();
-		await ctx.db.run(
+		await execRaw(
+			ctx.db,
 			sql`INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', 1)`,
 		);
 		const err = await migrate(ctx.db).catch((e: unknown) => e);

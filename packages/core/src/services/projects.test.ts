@@ -20,6 +20,7 @@ import {
 	seedWorkspace,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
+import { withInsertSpy } from "../testing/insertSpy";
 import {
 	createProject,
 	getProject,
@@ -233,6 +234,35 @@ describe("resolveProject / updateProject", () => {
 		expect(await keysAgree(b.id)).toEqual([b.key]);
 		expect((await getProject(ctx, as(ana.id), ws, b.id)).name).toBe("Beta");
 	});
+
+	it.each(["sqlite", "postgres"] as const)(
+		"a key taken between the check and the insert is a conflict, not a raw error (%s)",
+		async (dialect) => {
+			const ctx = await createTestCtx({ dialect });
+			const { user: ana, workspace } = await seedSetup(ctx);
+			const a = await createProject(ctx, as(ana.id), workspace.id, {
+				name: "Alfa",
+			});
+			const b = await createProject(ctx, as(ana.id), workspace.id, {
+				name: "Beta",
+			});
+			// Another writer took the key after the check: the insert collides.
+			const racing = withInsertSpy(ctx, (table, row) => {
+				if (table === projectKeys)
+					(row as unknown as { key: string }).key = a.key;
+			});
+			await expect(
+				updateProject(racing, as(ana.id), b.id, { key: "NUEVO", name: "Otro" }),
+			).rejects.toMatchObject({
+				code: "conflict",
+				details: { field: "key", suggestion: expect.any(String) },
+			});
+			expect((await getProject(ctx, as(ana.id), workspace.id, b.id)).name).toBe(
+				"Beta",
+			);
+		},
+		30_000, // starting a PGlite takes seconds on a loaded machine
+	);
 
 	it("updates the other fields and rejects unknown refs", async () => {
 		const { ctx, ana, ws, code } = await setupWs();

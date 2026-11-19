@@ -1,8 +1,11 @@
 // libSQL reports a constraint failure as a LibsqlError with
 // code "SQLITE_CONSTRAINT" and the extended SQLite code in `rawCode`;
-// Drizzle wraps it in a DrizzleQueryError and keeps it in `cause`.
+// PostgreSQL (postgres-js, PGlite) as an error whose `code` is the SQLSTATE,
+// "23505" for a unique or primary-key violation. Drizzle wraps either in a
+// DrizzleQueryError and keeps it in `cause`.
 const SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
 const SQLITE_CONSTRAINT_UNIQUE = 2067;
+const PG_UNIQUE_VIOLATION = "23505";
 const MAX_DEPTH = 5;
 
 /**
@@ -14,6 +17,7 @@ export function isUniqueViolation(err: unknown): boolean {
 	for (let depth = 0; depth < MAX_DEPTH; depth++) {
 		if (typeof current !== "object" || current === null) return false;
 		const e = current as { code?: unknown; rawCode?: unknown; cause?: unknown };
+		if (e.code === PG_UNIQUE_VIOLATION) return true;
 		if (
 			typeof e.code === "string" &&
 			e.code.startsWith("SQLITE_CONSTRAINT") &&

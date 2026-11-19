@@ -14,7 +14,7 @@ import {
 	seedTask,
 	seedUser,
 } from "../testing/fixtures";
-import { countQueries } from "../testing/queryCount";
+import { countQueries, txStatements } from "../testing/queryCount";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import {
 	listNotifications,
@@ -23,38 +23,6 @@ import {
 	unreadCount,
 } from "./notifications";
 import { readableProjectIds } from "./projects";
-
-type TxClient = {
-	transaction: (...a: unknown[]) => Promise<{
-		execute: (...a: unknown[]) => Promise<unknown>;
-	}>;
-};
-
-/** SQL text of every statement run inside transactions while `run` works. */
-async function txStatements(
-	ctx: Parameters<typeof countQueries>[0],
-	run: () => Promise<unknown>,
-): Promise<string[]> {
-	const client = (ctx.db as unknown as { $client: TxClient }).$client;
-	const original = client.transaction;
-	const seen: string[] = [];
-	client.transaction = async (...args) => {
-		const t = await original.apply(client, args);
-		const exec = t.execute;
-		t.execute = (...a: unknown[]) => {
-			const q = a[0];
-			seen.push(typeof q === "string" ? q : String((q as { sql: string }).sql));
-			return exec.apply(t, a);
-		};
-		return t;
-	};
-	try {
-		await run();
-	} finally {
-		client.transaction = original;
-	}
-	return seen;
-}
 
 const oid = (n: number) => `${String(n).padStart(10, "0")}-x`;
 

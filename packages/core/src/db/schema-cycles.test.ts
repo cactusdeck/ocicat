@@ -5,7 +5,7 @@ import {
 	seedTask,
 	seedWorkspace,
 } from "../testing/fixtures";
-import { createTestCtx, openTestDb } from "../testing/harness";
+import { createTestCtx, openTestDb, testDialect } from "../testing/harness";
 import { replayTables } from "../testing/replay";
 import { migrate } from "./migrate";
 import { migrations } from "./migrations.generated";
@@ -13,7 +13,9 @@ import { cycles, projects, tasks } from "./schema";
 
 const TAG = "cycles";
 
-describe("the cycles migration", () => {
+// The SQLite migration history (replayTables reads SQLite catalogs); the
+// PostgreSQL history starts at its one base migration (migrate.test.ts).
+describe.skipIf(testDialect() === "postgres")("the cycles migration", () => {
 	it("leaves cycles off and tasks without a cycle in an older database", async () => {
 		const index = migrations.findIndex((m) => m.tag.endsWith(`_${TAG}`));
 		expect(index).toBeGreaterThan(0);

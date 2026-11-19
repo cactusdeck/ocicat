@@ -233,7 +233,7 @@ async function queueNoticeMail(
 	tx: Tx,
 	rows: { id: string; userId: string; kind: NotificationKind }[],
 ): Promise<void> {
-	if (!(await mailReady(ctx))) return;
+	if (!(await mailReady(ctx, tx))) return;
 	const people = await tx
 		.select({
 			id: users.id,

@@ -1,6 +1,6 @@
 import type { LiveEventItem, SmtpSecurity } from "@cactusdeck/pulso-shared";
 import type { Dialect } from "./db/dialect";
-import type { Db } from "./db/types";
+import type { Db, DbOrTx } from "./db/types";
 
 export type Action =
 	| "instance.manage"
@@ -87,9 +87,10 @@ export interface Mailer {
 	send(msg: MailMessage): Promise<void>;
 	/**
 	 * Whether a configuration is in force right now. Looks at the configuration
-	 * only (no network), so it may run inside a transaction. Ask `mailReady(ctx)`.
+	 * only (no network), so it may run inside a transaction: then it reads
+	 * through that transaction's `db`. Ask `mailReady(ctx, db?)`.
 	 */
-	ready(): Promise<boolean>;
+	ready(db?: DbOrTx): Promise<boolean>;
 }
 
 /**

@@ -82,7 +82,7 @@ export async function enqueueNotice(
 	userId: string,
 	notificationId: string,
 ): Promise<void> {
-	if (!(await mailReady(ctx))) return;
+	if (!(await mailReady(ctx, tx))) return;
 	await queueNotice(ctx, tx, userId, notificationId);
 }
 
@@ -139,7 +139,7 @@ export async function enqueueDigest(
 	userId: string,
 	day: string,
 ): Promise<void> {
-	if (!(await mailReady(ctx))) return;
+	if (!(await mailReady(ctx, tx))) return;
 	const refs = JSON.stringify(day);
 	const [already] = await tx
 		.select({ id: mailOutbox.id })

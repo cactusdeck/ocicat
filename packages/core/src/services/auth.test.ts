@@ -10,7 +10,7 @@ import {
 	seedWorkspace,
 	waitForMail,
 } from "../testing/fixtures";
-import { createTestCtx, type TestCtx } from "../testing/harness";
+import { createTestCtx, type TestCtx, testDialect } from "../testing/harness";
 import {
 	getMe,
 	login,
@@ -272,20 +272,25 @@ describe("write queue with a file-backed database", () => {
 	};
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-	it("resolveSession (plain read) works while a transaction is open", async () => {
-		const ctx = await createTestCtx();
-		const { sessionToken, user } = await seedSetup(ctx);
-		const { gate, release } = hold();
-		const open = runTx(ctx, async (tx) => {
-			await tx.insert(instanceSettings).values({ key: "k", value: "v" });
-			await gate;
-		});
-		await sleep(10);
-		const r = await resolveSession(ctx, sessionToken);
-		expect(r?.user.id).toBe(user.id);
-		release();
-		await open;
-	});
+	// PGlite has a single session: there a plain read waits for the open
+	// transaction (a real PostgreSQL would answer it, like SQLite's WAL).
+	it.skipIf(testDialect() === "postgres")(
+		"resolveSession (plain read) works while a transaction is open",
+		async () => {
+			const ctx = await createTestCtx();
+			const { sessionToken, user } = await seedSetup(ctx);
+			const { gate, release } = hold();
+			const open = runTx(ctx, async (tx) => {
+				await tx.insert(instanceSettings).values({ key: "k", value: "v" });
+				await gate;
+			});
+			await sleep(10);
+			const r = await resolveSession(ctx, sessionToken);
+			expect(r?.user.id).toBe(user.id);
+			release();
+			await open;
+		},
+	);
 
 	it("login waits for an open transaction and then completes", async () => {
 		const ctx = await createTestCtx();

@@ -11,7 +11,7 @@ import {
 	seedUser,
 	seedWorkspace,
 } from "../testing/fixtures";
-import { createTestCtx, openTestDb } from "../testing/harness";
+import { createTestCtx, openTestDb, testDialect } from "../testing/harness";
 import { replayTables } from "../testing/replay";
 import { isUniqueViolation } from "./errors";
 import { migrate } from "./migrate";
@@ -42,88 +42,99 @@ const rejection = async (p: PromiseLike<unknown>) =>
 		(e: unknown) => e,
 	);
 
-describe("migrations 0002, 0003 and 0004", () => {
-	it("applies every tag on an empty database", async () => {
-		const db = await openTestDb();
-		const { applied } = await migrate(db);
-		expect(applied).toHaveLength(migrations.length);
-		expect(applied[2]).toBe("0002_projects_tasks");
-		expect(applied[3]).toBe("0003_views");
-		expect(applied[4]).toBe("0004_notifications");
-	});
+// The SQLite migration history (replayTables reads SQLite catalogs); the
+// PostgreSQL history starts at its one base migration (migrate.test.ts).
+describe.skipIf(testDialect() === "postgres")(
+	"migrations 0002, 0003 and 0004",
+	() => {
+		it("applies every tag on an empty database", async () => {
+			const db = await openTestDb();
+			const { applied } = await migrate(db);
+			expect(applied).toHaveLength(migrations.length);
+			expect(applied[2]).toBe("0002_projects_tasks");
+			expect(applied[3]).toBe("0003_views");
+			expect(applied[4]).toBe("0004_notifications");
+		});
 
-	it("keeps the data of a plan-03 database when 0004 is applied", async () => {
-		const db = await openTestDb();
-		const upToPlan03 = migrations.slice(0, 4);
-		expect(upToPlan03[3]?.tag).toBe("0003_views");
-		await migrate(db, { migrations: upToPlan03 });
-		// the fixtures write every current column: seed a current database, replay into the old one
-		const src = await createTestCtx();
-		const ws = await seedWorkspace(src);
-		const user = await seedUser(src);
-		const { project, statuses: sts } = await seedProject(src, {
-			workspaceId: ws.id,
+		it("keeps the data of a plan-03 database when 0004 is applied", async () => {
+			const db = await openTestDb();
+			const upToPlan03 = migrations.slice(0, 4);
+			expect(upToPlan03[3]?.tag).toBe("0003_views");
+			await migrate(db, { migrations: upToPlan03 });
+			// the fixtures write every current column: seed a current database, replay into the old one
+			const src = await createTestCtx();
+			const ws = await seedWorkspace(src);
+			const user = await seedUser(src);
+			const { project, statuses: sts } = await seedProject(src, {
+				workspaceId: ws.id,
+			});
+			const task = await seedTask(src, {
+				projectId: project.id,
+				statusId: expectDefined(sts[0]).id,
+			});
+			const view = await makeView(src, {
+				workspaceId: ws.id,
+				projectId: project.id,
+				ownerId: user.id,
+			});
+			await replayTables(src.db, db, [
+				"users",
+				"workspaces",
+				"projects",
+				"project_keys",
+				"statuses",
+				"tasks",
+				"views",
+			]);
+			const { applied } = await migrate(db);
+			expect(applied.slice(0, 1)).toEqual(["0004_notifications"]);
+			expect(await db.select().from(tasks)).toEqual([
+				{
+					...task,
+					type: "task",
+					epicId: null,
+					cycleId: null,
+					milestoneId: null,
+				}, // columns added by 0010_task_types, 0013_cycles and 0014_milestones
+			]);
+			expect(await db.select().from(views)).toEqual([view]);
+			const note = await makeNotification(
+				{ db },
+				{ userId: user.id, workspaceId: ws.id, taskId: task.id },
+			);
+			expect(await db.select().from(notifications)).toEqual([note]);
 		});
-		const task = await seedTask(src, {
-			projectId: project.id,
-			statusId: expectDefined(sts[0]).id,
-		});
-		const view = await makeView(src, {
-			workspaceId: ws.id,
-			projectId: project.id,
-			ownerId: user.id,
-		});
-		await replayTables(src.db, db, [
-			"users",
-			"workspaces",
-			"projects",
-			"project_keys",
-			"statuses",
-			"tasks",
-			"views",
-		]);
-		const { applied } = await migrate(db);
-		expect(applied.slice(0, 1)).toEqual(["0004_notifications"]);
-		expect(await db.select().from(tasks)).toEqual([
-			{ ...task, type: "task", epicId: null, cycleId: null, milestoneId: null }, // columns added by 0010_task_types, 0013_cycles and 0014_milestones
-		]);
-		expect(await db.select().from(views)).toEqual([view]);
-		const note = await makeNotification(
-			{ db },
-			{ userId: user.id, workspaceId: ws.id, taskId: task.id },
-		);
-		expect(await db.select().from(notifications)).toEqual([note]);
-	});
 
-	it("keeps the data of a plan-02 database when 0003 is applied", async () => {
-		const db = await openTestDb();
-		const upToPlan02 = migrations.slice(0, 3);
-		expect(upToPlan02[2]?.tag).toBe("0002_projects_tasks");
-		await migrate(db, { migrations: upToPlan02 });
-		const src = await createTestCtx();
-		const ws = await seedWorkspace(src);
-		const user = await seedUser(src);
-		const { project } = await seedProject(src, { workspaceId: ws.id });
-		await replayTables(src.db, db, [
-			"users",
-			"workspaces",
-			"projects",
-			"project_keys",
-			"statuses",
-		]);
-		const { applied } = await migrate(db);
-		expect(applied.slice(0, 2)).toEqual(["0003_views", "0004_notifications"]);
-		expect(await db.select().from(projects)).toEqual([
-			{ ...project, cyclesEnabled: false, cycleWeeks: 2, background: null }, // columns added by 0013_cycles and 0016_board_backgrounds
-		]);
-		expect(await db.select().from(users)).toHaveLength(1);
-		const view = await makeView(
-			{ db },
-			{ workspaceId: ws.id, projectId: project.id, ownerId: user.id },
-		);
-		expect(await db.select().from(views)).toEqual([view]);
-	});
-});
+		it("keeps the data of a plan-02 database when 0003 is applied", async () => {
+			const db = await openTestDb();
+			const upToPlan02 = migrations.slice(0, 3);
+			expect(upToPlan02[2]?.tag).toBe("0002_projects_tasks");
+			await migrate(db, { migrations: upToPlan02 });
+			const src = await createTestCtx();
+			const ws = await seedWorkspace(src);
+			const user = await seedUser(src);
+			const { project } = await seedProject(src, { workspaceId: ws.id });
+			await replayTables(src.db, db, [
+				"users",
+				"workspaces",
+				"projects",
+				"project_keys",
+				"statuses",
+			]);
+			const { applied } = await migrate(db);
+			expect(applied.slice(0, 2)).toEqual(["0003_views", "0004_notifications"]);
+			expect(await db.select().from(projects)).toEqual([
+				{ ...project, cyclesEnabled: false, cycleWeeks: 2, background: null }, // columns added by 0013_cycles and 0016_board_backgrounds
+			]);
+			expect(await db.select().from(users)).toHaveLength(1);
+			const view = await makeView(
+				{ db },
+				{ workspaceId: ws.id, projectId: project.id, ownerId: user.id },
+			);
+			expect(await db.select().from(views)).toEqual([view]);
+		});
+	},
+);
 
 describe("views table", () => {
 	it("deletes a project's views with the project and keeps the workspace's", async () => {

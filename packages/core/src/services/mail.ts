@@ -1,5 +1,6 @@
 import type { Locale } from "@cactusdeck/pulso-shared";
 import type { Ctx, Mailer, MailMessage } from "../ctx";
+import type { DbOrTx } from "../db/types";
 
 // Core ships without DOM/Node typings; timers exist in every runtime we target.
 declare function setTimeout(fn: () => void, ms: number): unknown;
@@ -21,10 +22,15 @@ export const mailLocale = (locale: string | null | undefined): Locale =>
 
 /**
  * The one test of "this installation sends mail": a mailer with a
- * configuration in force. No network, so it may run inside a transaction.
+ * configuration in force. No network, so it may run inside a transaction:
+ * then pass its `tx` as `db`, so the read goes through the transaction and
+ * not through another connection (PGlite, with one, would wait forever).
  */
-export async function mailReady(ctx: Pick<Ctx, "mailer">): Promise<boolean> {
-	return ctx.mailer ? await ctx.mailer.ready() : false;
+export async function mailReady(
+	ctx: Pick<Ctx, "mailer">,
+	db?: DbOrTx,
+): Promise<boolean> {
+	return ctx.mailer ? await ctx.mailer.ready(db) : false;
 }
 
 /**
