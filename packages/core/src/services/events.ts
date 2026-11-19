@@ -2,6 +2,7 @@ import type {
 	ActorVia,
 	LabelRemovedEventData,
 	StatusEventData,
+	StatusEventSource,
 	TaskEventDTO,
 	TaskEventKind,
 } from "@cactusdeck/pulso-shared";
@@ -23,6 +24,7 @@ export function statusEvent(
 	from: { id: string; name: string },
 	to: { id: string; name: string },
 	fromCompletedAt?: number | null,
+	source?: StatusEventSource,
 ): EventInput {
 	const data: StatusEventData = {
 		from: from.id,
@@ -30,6 +32,7 @@ export function statusEvent(
 		fromName: from.name,
 		toName: to.name,
 		...(fromCompletedAt !== undefined ? { fromCompletedAt } : {}),
+		...(source ? { source } : {}),
 	};
 	return { kind: "status", data };
 }
@@ -59,7 +62,7 @@ export function eventOrigin(actor: Actor): {
 		return {
 			tokenId: null,
 			tokenName: null,
-			clientName: null,
+			clientName: actor.clientName ?? null,
 			agentSessionId: null,
 		};
 	return {

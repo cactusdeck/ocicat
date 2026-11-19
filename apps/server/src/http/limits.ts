@@ -38,6 +38,12 @@ export type Limits = {
 	 * provider posts the one-click unsubscribes of many people from one address.
 	 */
 	unsubscribe: RateLimiter;
+	/**
+	 * GitHub event posts refused (404, 413) per IP: 60 a minute. Only refusals
+	 * count: GitHub posts from shared addresses, and a signed delivery is never
+	 * limited.
+	 */
+	githubHook: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -75,6 +81,11 @@ export function createLimits(now?: () => number): Limits {
 			...(now ? { now } : {}),
 		}),
 		badBearer: createRateLimiter({
+			limit: 60,
+			windowMs: 60 * 1000,
+			...(now ? { now } : {}),
+		}),
+		githubHook: createRateLimiter({
 			limit: 60,
 			windowMs: 60 * 1000,
 			...(now ? { now } : {}),

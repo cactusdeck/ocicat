@@ -1092,3 +1092,83 @@ export const mailOutbox = sqliteTable(
 		index("mail_outbox_user_id_status_idx").on(t.userId, t.status),
 	],
 );
+
+/**
+ * A repository connected to a workspace (Integraciones → GitHub). `secret_enc`
+ * is the webhook secret, encrypted with the installation key; GitHub signs
+ * each event with it.
+ */
+export const integrations = sqliteTable(
+	"integrations",
+	{
+		id: text("id").primaryKey(),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		kind: text("kind", { enum: ["github"] }).notNull(),
+		label: text("label").notNull(),
+		secretEnc: text("secret_enc").notNull(),
+		moveOnOpen: integer("move_on_open", { mode: "boolean" })
+			.notNull()
+			.default(true),
+		moveOnMerge: integer("move_on_merge", { mode: "boolean" })
+			.notNull()
+			.default(true),
+		/** When a signed event last arrived. */
+		lastEventAt: integer("last_event_at"),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [index("integrations_workspace_id_idx").on(t.workspaceId)],
+);
+
+/**
+ * Delivery ids (`X-GitHub-Delivery`) already handled, kept seven days so a
+ * redelivery has no second effect.
+ */
+export const integrationDeliveries = sqliteTable(
+	"integration_deliveries",
+	{
+		integrationId: text("integration_id")
+			.notNull()
+			.references(() => integrations.id, cascade),
+		deliveryId: text("delivery_id").notNull(),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.integrationId, t.deliveryId] }),
+		index("integration_deliveries_created_at_idx").on(t.createdAt),
+	],
+);
+
+/**
+ * Pull requests and commits linked to a task. `external_id` is
+ * `pr:<owner/repo>#<n>` or `commit:<sha40>`: one row per task and thing
+ * linked. A link stays when the reference is later removed from the text.
+ */
+export const taskLinks = sqliteTable(
+	"task_links",
+	{
+		id: text("id").primaryKey(),
+		taskId: text("task_id")
+			.notNull()
+			.references(() => tasks.id, cascade),
+		provider: text("provider", { enum: ["github"] }).notNull(),
+		kind: text("kind", { enum: ["pr", "commit"] }).notNull(),
+		externalId: text("external_id").notNull(),
+		repo: text("repo").notNull(),
+		number: integer("number"),
+		/** The full sha of a commit. */
+		sha: text("sha"),
+		title: text("title").notNull(),
+		state: text("state", { enum: ["open", "merged", "closed"] }).notNull(),
+		author: text("author"),
+		url: text("url").notNull(),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [
+		unique("task_links_task_id_external_id_unique").on(t.taskId, t.externalId),
+		index("task_links_external_id_idx").on(t.externalId),
+	],
+);

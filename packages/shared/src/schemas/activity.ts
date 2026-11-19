@@ -34,6 +34,10 @@ export const TASK_EVENT_KINDS = [
 	"comment_added",
 	/** `{ commentId, undoOf }`: written when an undo deletes a comment. */
 	"comment_removed",
+	/** `LinkAddedEventData`: GitHub linked a pull request or commit. Not undoable. */
+	"link_added",
+	/** `LinkStateEventData`: a linked pull request or commit changed state. Not undoable. */
+	"link_state",
 ] as const;
 export const TaskEventKind = z.enum(TASK_EVENT_KINDS);
 export type TaskEventKind = z.infer<typeof TaskEventKind>;
@@ -74,6 +78,15 @@ export const UNDO_SESSION_MAX = 500;
 export const ActorVia = z.enum(["web", "api", "mcp", "system"]);
 export type ActorVia = z.infer<typeof ActorVia>;
 
+/** What made a status change happen outside Pulso: GitHub's pull request. */
+export const StatusEventSource = z.object({
+	provider: z.literal("github"),
+	kind: z.literal("pr"),
+	repo: z.string(),
+	number: z.number(),
+});
+export type StatusEventSource = z.infer<typeof StatusEventSource>;
+
 /**
  * `status` data is `{ from, to, fromName, toName }`: the names are copied when
  * the event is written, so history keeps reading after a status is renamed or
@@ -86,8 +99,38 @@ export const StatusEventData = z.object({
 	toName: z.string(),
 	/** `completedAt` of the task before the change: undoing restores it. Absent in older events. */
 	fromCompletedAt: z.number().nullable().optional(),
+	/** Set when GitHub moved the task ("… por la PR #12"). */
+	source: StatusEventSource.optional(),
 });
 export type StatusEventData = z.infer<typeof StatusEventData>;
+
+/** Why GitHub linked but did not move: the project has no status of the category to move to. */
+export const LinkMoveSkipped = z.enum(["no_status"]);
+export type LinkMoveSkipped = z.infer<typeof LinkMoveSkipped>;
+
+const LinkState = z.enum(["open", "merged", "closed"]);
+
+/** `link_added` data: what was linked, copied so the line reads after the link changes. */
+export const LinkAddedEventData = z.object({
+	linkId: z.string(),
+	kind: z.enum(["pr", "commit"]),
+	repo: z.string(),
+	number: z.number().nullable(),
+	sha: z.string().nullable(),
+	title: z.string(),
+	state: LinkState,
+	moveSkipped: LinkMoveSkipped.optional(),
+});
+export type LinkAddedEventData = z.infer<typeof LinkAddedEventData>;
+
+/** `link_state` data: a linked pull request or commit went from one state to another. */
+export const LinkStateEventData = z.object({
+	linkId: z.string(),
+	from: LinkState,
+	to: LinkState,
+	moveSkipped: LinkMoveSkipped.optional(),
+});
+export type LinkStateEventData = z.infer<typeof LinkStateEventData>;
 
 /** `label_removed` data is `{ labelId, name }` so history reads well after the label is deleted. */
 export const LabelRemovedEventData = z.object({

@@ -2,6 +2,7 @@ import {
 	addRelation,
 	createComment,
 	createCustomField,
+	createGithubIntegration,
 	createLabel,
 	createProject,
 	createTask,
@@ -9,6 +10,7 @@ import {
 	createTemplate,
 	deleteLabel,
 	deleteTask,
+	handleGithubEvent,
 	listActivity,
 	listLabels,
 	listNotifications,
@@ -251,6 +253,45 @@ describe("create_issue and get_issue", () => {
 		expect(comments[9]?.body).toBe("c12");
 		expect(comments[0]?.author).toBe("Ana");
 		expect(typeof full.data.id).toBe("string");
+	});
+
+	it("shows the pull requests and commits linked from GitHub", async () => {
+		const { c, r } = await boot();
+		await call(c, "create_issue", { issues: [{ project: "OPN", title: "T" }] });
+		const plain = await call(c, "get_issue", { issue: "OPN-1" });
+		expect(plain.data.links).toBeUndefined();
+		const { integration } = await createGithubIntegration(
+			r.t.ctx,
+			r.admin,
+			r.ws.id,
+			{ label: "acme/web" },
+		);
+		await handleGithubEvent(r.t.ctx, integration.id, "pull_request", "d1", {
+			action: "opened",
+			pull_request: {
+				number: 12,
+				title: "OPN-1 login",
+				body: null,
+				html_url: "https://github.com/acme/web/pull/12",
+				state: "open",
+				draft: false,
+				merged: false,
+				user: { login: "octo" },
+				head: { ref: "main" },
+			},
+			repository: { full_name: "acme/web" },
+		});
+		const res = await call(c, "get_issue", { issue: "OPN-1" });
+		expect(res.data.links).toEqual([
+			{
+				kind: "pr",
+				ref: "acme/web#12",
+				title: "OPN-1 login",
+				state: "open",
+				author: "octo",
+				url: "https://github.com/acme/web/pull/12",
+			},
+		]);
 	});
 
 	it("an unknown task reference is an error that names the field", async () => {

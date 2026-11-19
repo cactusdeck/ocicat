@@ -854,6 +854,8 @@ const en: Record<keyof typeof es, string> = {
 	"activity.attachmentRemoved": "{actor} removed the attachment {name}",
 	"activity.deletedTask": "{actor} deleted the task",
 	"activity.restored": "{actor} restored the task",
+	"activity.linkAdded": "{actor} linked {link}",
+	"activity.linkState": "{actor}: {link} changed state",
 	"activity.comment.label": "Comment",
 	"activity.comment.submit": "Comment",
 	"activity.comment.hint":

@@ -5,6 +5,7 @@ import { TaskClaimDTO } from "./agent";
 import { AttachmentDTO } from "./attachment";
 import { trimmed } from "./common";
 import { FieldValue, FieldValuesInput } from "./customField";
+import { TaskLinkDTO } from "./integration";
 import { ProjectBriefDTO } from "./project";
 import { StatusCategory, TaskWarning } from "./status";
 
@@ -300,6 +301,8 @@ export const TaskDetailDTO = TaskSummaryDTO.extend({
 	fields: z.record(z.string(), FieldValue),
 	/** Whether the viewer follows the task: by hand, or as creator or assignee unless they muted it. */
 	following: z.boolean(),
+	/** Pull requests and commits linked from GitHub, oldest first. */
+	links: z.array(TaskLinkDTO),
 });
 export type TaskDetailDTO = z.infer<typeof TaskDetailDTO>;
 

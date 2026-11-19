@@ -169,6 +169,13 @@
       "when": 1795103856448,
       "tag": "0023_workspace_webhooks",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795108143489,
+      "tag": "0024_github_links",
+      "breakpoints": true
     }
   ]
 }

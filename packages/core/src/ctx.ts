@@ -56,7 +56,11 @@ export type Actor =
 			/** Groups what one agent session did (MCP), for the history and undo. */
 			agentSessionId?: string;
 	  }
-	| { kind: "system" };
+	/**
+	 * Pulso itself. `clientName` names an outside source acting through it
+	 * ("GitHub", an import); the history shows it instead of "Pulso".
+	 */
+	| { kind: "system"; clientName?: string };
 
 /** Authorization middleware: call `next()` to defer to the following policy. */
 export type Policy = (

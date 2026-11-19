@@ -996,7 +996,7 @@ async function undoGroup(
 	const allowed = await authorize(ctx, actor, tx, row, project);
 	if (!allowed.ok) return alone(allowed);
 	if (
-		row.tokenId === null ||
+		!undoableOrigin(row) ||
 		row.undoneBy !== null ||
 		isUndoEvent(row) ||
 		!(UNDOABLE_KINDS as readonly string[]).includes(row.kind)
@@ -1040,6 +1040,19 @@ async function undoGroup(
 		await announceTaskIds(tx, ctx, actor, [d.task.parentId], "updated");
 	}
 	return { members, outcome: ok };
+}
+
+/**
+ * Changes undo can reverse: those made with a token (an agent's), and
+ * GitHub's moves (the system actor named "GitHub"), which only a workspace
+ * admin with a browser session may undo (`authorize`). Other web changes are
+ * not undoable: the web is not an agent surface.
+ */
+function undoableOrigin(row: EventRow): boolean {
+	return (
+		row.tokenId !== null ||
+		(row.via === "system" && row.clientName === "GitHub")
+	);
 }
 
 async function announceTouched(

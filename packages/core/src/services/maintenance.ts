@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { GITHUB_DELIVERY_TTL_MS, PulsoError } from "@cactusdeck/pulso-shared";
 import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import {
@@ -7,6 +7,7 @@ import {
 	brandAssets,
 	emailVerifications,
 	instanceSettings,
+	integrationDeliveries,
 	invitations,
 	passwordResets,
 	sessions,
@@ -221,8 +222,9 @@ export async function purgeUnusedBrandAssets(ctx: Ctx): Promise<number> {
 
 /**
  * Removes sessions, password-reset links and invitations whose expiry has
- * passed, and email-verification and unsubscribe links that expired or were
- * used. Accepted invitations stay: they are the record of who joined how.
+ * passed, email-verification and unsubscribe links that expired or were
+ * used, and GitHub delivery ids older than seven days. Accepted invitations
+ * stay: they are the record of who joined how.
  */
 export async function purgeExpired(ctx: Ctx): Promise<{
 	sessions: number;
@@ -230,6 +232,7 @@ export async function purgeExpired(ctx: Ctx): Promise<{
 	invitations: number;
 	emailVerifications: number;
 	unsubscribeTokens: number;
+	githubDeliveries: number;
 }> {
 	const now = ctx.now();
 	return runTx(ctx, async (tx) => {
@@ -265,12 +268,17 @@ export async function purgeExpired(ctx: Ctx): Promise<{
 				),
 			)
 			.returning({ id: unsubscribeTokens.id });
+		const g = await tx
+			.delete(integrationDeliveries)
+			.where(lt(integrationDeliveries.createdAt, now - GITHUB_DELIVERY_TTL_MS))
+			.returning({ id: integrationDeliveries.deliveryId });
 		return {
 			sessions: s.length,
 			passwordResets: p.length,
 			invitations: i.length,
 			emailVerifications: v.length,
 			unsubscribeTokens: u.length,
+			githubDeliveries: g.length,
 		};
 	});
 }

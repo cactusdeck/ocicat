@@ -381,6 +381,7 @@ describe("purgeExpired", () => {
 			invitations: 1,
 			emailVerifications: 0,
 			unsubscribeTokens: 0,
+			githubDeliveries: 0,
 		});
 		// (setup also left Ana's own live session.)
 		expect(

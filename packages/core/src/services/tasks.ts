@@ -12,6 +12,7 @@ import {
 	normalizeSearch,
 	PulsoError,
 	type StatusCategory,
+	type StatusEventSource,
 	type TaskDetailDTO,
 	type TaskSummaryDTO,
 	type TaskType,
@@ -92,7 +93,7 @@ import { emitWebhookEvents } from "./webhookEvents";
 import { wipWarnings, withWarnings } from "./wip";
 import { resolveWorkspace } from "./workspaces";
 
-type StatusRow = typeof statuses.$inferSelect;
+export type StatusRow = typeof statuses.$inferSelect;
 
 async function projectStatuses(
 	db: DbOrTx,
@@ -1367,50 +1368,92 @@ export async function moveTask(
 						place.afterTaskId ?? null,
 						task.id,
 					);
-		const statusChanged = target.id !== task.statusId;
-		const now = ctx.now();
-		const changes: Partial<typeof tasks.$inferInsert> = { rank };
-		if (statusChanged) {
-			changes.statusId = target.id;
-			changes.completedAt = completedAtFor(
-				target.category as StatusCategory,
-				task.completedAt,
-				now,
-			);
-			changes.updatedAt = now;
-		}
-		try {
-			await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
-		} catch (e) {
-			if (isUniqueViolation(e))
-				throw new PulsoError(
-					"conflict",
-					"Prueba de nuevo: otra persona movió tareas a la vez",
-				);
-			throw e;
-		}
-		if (statusChanged)
-			await recordEvents(ctx, tx, actor, task.id, [
-				statusEvent(
-					{
-						id: task.statusId,
-						name: list.find((s) => s.id === task.statusId)?.name ?? "",
-					},
-					target,
-					task.completedAt,
-				),
-			]);
-		if (statusChanged)
-			await notifyStatusChange(ctx, tx, actor, task, project, target.category);
-		if (statusChanged)
-			await releaseClaimsIfClosing(tx, [task.id], target.category);
-		announce(tx, taskEvent("moved", task, project, actor, ctx));
-		const moved = await summary({ ...task, ...changes } as TaskRow);
-		return withWarnings(
-			moved,
-			statusChanged ? await wipWarnings(tx, project.id, [target.id]) : [],
+		const { row, warnings } = await changeStatusInTx(
+			ctx,
+			actor,
+			tx,
+			task,
+			project,
+			target,
+			{
+				rank,
+				fromName: list.find((s) => s.id === task.statusId)?.name ?? "",
+			},
 		);
+		return withWarnings(await summary(row), warnings);
 	});
+}
+
+/**
+ * Puts a task the caller loaded for writing (inside `tx`) in `target`, and at
+ * `opts.rank` when given (its place otherwise). A change of status writes its
+ * history (with `opts.source` when an outside source made it), tells the
+ * followers, releases an agent's claim on a closing task and answers the WIP
+ * warnings of the target column; the move is announced live either way.
+ * Shared by `moveTask` and GitHub's moves (`githubEvents.ts`).
+ */
+export async function changeStatusInTx(
+	ctx: Ctx,
+	actor: Actor,
+	tx: Tx,
+	task: TaskRow,
+	project: ProjectRow,
+	target: StatusRow,
+	opts: { rank?: string; fromName?: string; source?: StatusEventSource } = {},
+): Promise<{ row: TaskRow; warnings: TaskWarning[] }> {
+	const statusChanged = target.id !== task.statusId;
+	const now = ctx.now();
+	const changes: Partial<typeof tasks.$inferInsert> = {
+		rank: opts.rank ?? task.rank,
+	};
+	if (statusChanged) {
+		changes.statusId = target.id;
+		changes.completedAt = completedAtFor(
+			target.category as StatusCategory,
+			task.completedAt,
+			now,
+		);
+		changes.updatedAt = now;
+	}
+	try {
+		await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
+	} catch (e) {
+		if (isUniqueViolation(e))
+			throw new PulsoError(
+				"conflict",
+				"Prueba de nuevo: otra persona movió tareas a la vez",
+			);
+		throw e;
+	}
+	if (statusChanged) {
+		const fromName =
+			opts.fromName ??
+			(
+				await tx
+					.select({ name: statuses.name })
+					.from(statuses)
+					.where(eq(statuses.id, task.statusId))
+					.limit(1)
+			)[0]?.name ??
+			"";
+		await recordEvents(ctx, tx, actor, task.id, [
+			statusEvent(
+				{ id: task.statusId, name: fromName },
+				target,
+				task.completedAt,
+				opts.source,
+			),
+		]);
+		await notifyStatusChange(ctx, tx, actor, task, project, target.category);
+		await releaseClaimsIfClosing(tx, [task.id], target.category);
+	}
+	announce(tx, taskEvent("moved", task, project, actor, ctx));
+	return {
+		row: { ...task, ...changes } as TaskRow,
+		warnings: statusChanged
+			? await wipWarnings(tx, project.id, [target.id])
+			: [],
+	};
 }
 
 /** Soft-deletes a task the caller already loaded and checked inside `tx`. */

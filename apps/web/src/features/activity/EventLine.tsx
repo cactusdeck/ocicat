@@ -159,6 +159,14 @@ export function EventLine({
 		const key = str(id);
 		return (key && lookups.labels.get(key)?.name) || gone;
 	};
+	// "acme/web#12" for a pull request, "acme/web@abc1234" for a commit; older `link_state` lines name nothing.
+	const linkName = (d: Record<string, unknown>) => {
+		const repo = str(d.repo);
+		if (!repo) return "";
+		if (typeof d.number === "number") return `${repo}#${d.number}`;
+		const sha = str(d.sha);
+		return sha ? `${repo}@${sha.slice(0, 7)}` : repo;
+	};
 	const estimate = (value: unknown) =>
 		typeof value === "number" ? String(value) : t("activity.noEstimate");
 
@@ -333,6 +341,13 @@ export function EventLine({
 		case "comment_added":
 		case "comment_removed":
 			line = [];
+			break;
+		// GitHub's links: the full lines (and the "Desarrollo" section) come with the GitHub page.
+		case "link_added":
+			line = sentence("activity.linkAdded", { link: linkName(data) });
+			break;
+		case "link_state":
+			line = sentence("activity.linkState", { link: linkName(data) });
 			break;
 	}
 	const token =

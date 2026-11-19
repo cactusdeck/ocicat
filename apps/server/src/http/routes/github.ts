@@ -1,0 +1,181 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import {
+	createGithubIntegration,
+	deleteGithubIntegration,
+	githubSecretFor,
+	handleGithubEvent,
+	listGithubIntegrations,
+	rotateGithubSecret,
+	updateGithubIntegration,
+} from "@cactusdeck/pulso-core";
+import {
+	type CreateGithubIntegrationInput,
+	GITHUB_EVENT_MAX_BYTES,
+	PulsoError,
+	type UpdateGithubIntegrationInput,
+} from "@cactusdeck/pulso-shared";
+import { type Context, Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import type { RouteDeps } from "../app";
+import { readBytes, readJson } from "../body";
+import { clientIp } from "../clientIp";
+import { errorBody } from "../errors";
+import { type AppEnv, requireActor } from "../session";
+
+/** A body must arrive in this time; GitHub sends it at once. */
+const BODY_DEADLINE_MS = 10_000;
+const SIGNATURE = /^sha256=([0-9a-f]{64})$/;
+const DELIVERY_ID_MAX = 200;
+
+/** Whether `header` is GitHub's `X-Hub-Signature-256` of `body` with `secret`, compared in constant time. */
+function signedBy(
+	secret: string,
+	body: Uint8Array,
+	header: string | undefined,
+): boolean {
+	const m = SIGNATURE.exec(header ?? "");
+	if (!m?.[1]) return false;
+	const expected = createHmac("sha256", secret).update(body).digest();
+	const given = Buffer.from(m[1], "hex");
+	return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/**
+ * GitHub (Integraciones → GitHub). The events address is public: no session,
+ * no Origin; GitHub's signature with the integration's secret is the only
+ * proof, checked over the raw bytes before the body is read as JSON. A bad
+ * signature and an unknown integration get the very same 404. Only
+ * rejections (404, 413) count toward the per-IP limit: a signed delivery is
+ * never limited. Managing integrations is for an admin of the workspace with
+ * a browser session (tokens are outside the bearer allow-list, and core
+ * refuses them too).
+ */
+export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
+	const routes = new Hono<AppEnv>();
+
+	const rejected = (c: Context<AppEnv>) => {
+		limits.githubHook.hit(clientIp(c, config.trustProxy));
+	};
+	const notFound = (c: Context<AppEnv>) => {
+		rejected(c);
+		return c.json(
+			errorBody("not_found", "No encontramos esa integración"),
+			404,
+		);
+	};
+
+	routes.post("/integrations/github/:id/events", async (c) => {
+		let bytes: Uint8Array;
+		try {
+			bytes = await readBytes(c, GITHUB_EVENT_MAX_BYTES, BODY_DEADLINE_MS);
+		} catch (e) {
+			if (e instanceof HTTPException && e.status === 413) rejected(c);
+			throw e;
+		}
+		const id = c.req.param("id");
+		const found = await githubSecretFor(ctx, id);
+		if (!found) return notFound(c);
+		let secret: string;
+		try {
+			secret = await ctx.secrets.decrypt(found.secretEnc);
+		} catch {
+			ctx.log.warn(
+				`[pulso] la integración de GitHub ${id} tiene un secreto que esta instalación no puede leer: hay que rotarlo`,
+			);
+			return notFound(c);
+		}
+		if (!signedBy(secret, bytes, c.req.header("x-hub-signature-256")))
+			return notFound(c);
+
+		let payload: unknown;
+		try {
+			payload = JSON.parse(new TextDecoder().decode(bytes));
+		} catch {
+			return c.json(
+				errorBody(
+					"validation",
+					"El cuerpo no es JSON: en GitHub elige el tipo de contenido application/json",
+				),
+				400,
+			);
+		}
+		const event = c.req.header("x-github-event");
+		if (event !== "pull_request" && event !== "push" && event !== "ping")
+			return c.body(null, 204);
+		const delivery = c.req.header("x-github-delivery") ?? "";
+		if (
+			event !== "ping" &&
+			(delivery === "" || delivery.length > DELIVERY_ID_MAX)
+		)
+			return c.json(
+				errorBody("validation", "Falta la cabecera X-GitHub-Delivery", {
+					field: "x-github-delivery",
+				}),
+				400,
+			);
+		let result: { linked: number; moved: number };
+		try {
+			result = await handleGithubEvent(ctx, id, event, delivery, payload);
+		} catch (e) {
+			// Disconnected while the event was arriving: the same answer as an unknown id.
+			if (e instanceof PulsoError && e.code === "not_found") return notFound(c);
+			throw e;
+		}
+		if (event === "ping") return c.body(null, 204);
+		return c.json(result);
+	});
+
+	routes.get("/workspaces/:ws/integrations/github", async (c) =>
+		c.json(
+			await listGithubIntegrations(
+				ctx,
+				requireActor(c.var.actor),
+				c.req.param("ws"),
+			),
+		),
+	);
+
+	routes.post("/workspaces/:ws/integrations/github", async (c) => {
+		const actor = requireActor(c.var.actor);
+		const made = await createGithubIntegration(
+			ctx,
+			actor,
+			c.req.param("ws"),
+			await readJson<CreateGithubIntegrationInput>(c),
+		);
+		return c.json(made, 201);
+	});
+
+	routes.patch("/integrations/:id", async (c) => {
+		const actor = requireActor(c.var.actor);
+		return c.json(
+			await updateGithubIntegration(
+				ctx,
+				actor,
+				c.req.param("id"),
+				await readJson<UpdateGithubIntegrationInput>(c),
+			),
+		);
+	});
+
+	routes.delete("/integrations/:id", async (c) => {
+		await deleteGithubIntegration(
+			ctx,
+			requireActor(c.var.actor),
+			c.req.param("id"),
+		);
+		return c.body(null, 204);
+	});
+
+	routes.post("/integrations/:id/rotate-secret", async (c) =>
+		c.json(
+			await rotateGithubSecret(
+				ctx,
+				requireActor(c.var.actor),
+				c.req.param("id"),
+			),
+		),
+	);
+
+	return routes;
+}

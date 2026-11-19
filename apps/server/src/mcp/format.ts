@@ -6,6 +6,7 @@ import {
 	type NotificationDTO,
 	PulsoError,
 	type TaskDetailDTO,
+	type TaskLinkDTO,
 	type TaskSummaryDTO,
 	type TaskWarning,
 	truncateByCodePoints,
@@ -331,6 +332,20 @@ export function namedFields(
 
 /** Attachments listed by `get_issue`; the rest are counted, to keep the answer small. */
 const ATTACHMENTS_SHOWN = 20;
+/** Links (pull requests, commits) listed by `get_issue`; the rest are counted. */
+const LINKS_SHOWN = 20;
+
+/** A linked pull request (`owner/repo#12`) or commit (`owner/repo@abc1234`). */
+function linkLine(l: TaskLinkDTO): Record<string, unknown> {
+	return {
+		kind: l.kind,
+		ref: l.kind === "pr" ? `${l.repo}#${l.number}` : `${l.repo}@${l.sha}`,
+		title: l.title,
+		state: l.state,
+		...(l.author ? { author: l.author } : {}),
+		url: l.url,
+	};
+}
 
 /** A task as `get_issue` shows it (description clipped unless `full`). */
 export function compactDetail(
@@ -368,6 +383,11 @@ export function compactDetail(
 		}));
 		const more = t.attachments.length - ATTACHMENTS_SHOWN;
 		if (more > 0) out.moreAttachments = more;
+	}
+	if (t.links.length > 0) {
+		out.links = t.links.slice(0, LINKS_SHOWN).map(linkLine);
+		const more = t.links.length - LINKS_SHOWN;
+		if (more > 0) out.moreLinks = more;
 	}
 	return out;
 }

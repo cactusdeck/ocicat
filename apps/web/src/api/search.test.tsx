@@ -88,6 +88,7 @@ const detailOf = (task: TaskSummaryDTO): TaskDetailDTO => ({
 	attachments: [],
 	fields: {},
 	following: false,
+	links: [],
 });
 
 describe("searchKeys", () => {

@@ -858,6 +858,8 @@ const es = {
 	"activity.attachmentRemoved": "{actor} quitó el adjunto {name}",
 	"activity.deletedTask": "{actor} eliminó la tarea",
 	"activity.restored": "{actor} restauró la tarea",
+	"activity.linkAdded": "{actor} enlazó {link}",
+	"activity.linkState": "{actor}: {link} cambió de estado",
 	"activity.comment.label": "Comentario",
 	"activity.comment.submit": "Comentar",
 	"activity.comment.hint":

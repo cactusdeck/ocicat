@@ -229,6 +229,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			attachments: db.attachments.filter((a) => a.taskId === task.id),
 			fields: valuesOfTask(db, task.id),
 			following: followsTask(db, task, createdBy),
+			links: [],
 		};
 	};
 

@@ -1796,6 +1796,7 @@ export function handlersFor(db: FakeDb) {
 				attachments: [],
 				fields: valuesOfTask(db, task.id),
 				following: followsTask(db, task, db.session),
+				links: [],
 			};
 			return HttpResponse.json(withWipWarnings(db, detail, null), {
 				status: 201,

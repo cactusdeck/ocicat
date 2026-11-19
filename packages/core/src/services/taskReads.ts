@@ -50,6 +50,7 @@ import { readFieldValues } from "./fieldValues";
 import { toAttachmentDTO, toProjectBriefDTO } from "./mappers";
 import { canSeeMilestones } from "./milestoneAccess";
 import { loadProjectFor, type ProjectRow, projectResource } from "./projects";
+import { loadTaskLinks } from "./taskLinks";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
@@ -472,6 +473,7 @@ export async function toTaskDetail(
 		attachments: await loadTaskAttachments(db, task.id),
 		fields: await readFieldValues(db, task.id),
 		following: await followsTask(db, actor, task, summary.assigneeIds),
+		links: await loadTaskLinks(db, task.id),
 	};
 }
 
