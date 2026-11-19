@@ -420,7 +420,8 @@ async function run() {
 		`Slow downloads of the workspace: JSON ${(json.result.bytes / 1e6).toFixed(1)} MB, peak ${mb(json.peakKb)}; CSV ${(csv.result.bytes / 1e6).toFixed(1)} MB, peak ${mb(csv.peakKb)} (before ${mb(beforeExportKb)})`,
 	);
 
-	// Three exports of the imported 10,000 tasks at once, each read slowly.
+	// Three exports of the imported 10,000 tasks at once, each read slowly: two by the admin
+	// and one by a member (a person may hold only EXPORTS_PER_PERSON downloads at once).
 	const big = doc.projects.find((p) => p.key === "BIG");
 	if (!big) throw new Error("The JSON export has no BIG project.");
 	const beforeAtOnceKb = await settle();
@@ -429,10 +430,10 @@ async function run() {
 	);
 	const atOnce = await peakDuring(() =>
 		Promise.all(
-			formats.map((format) =>
+			formats.map((format, i) =>
 				slowRead(
 					`${origin}/api/v1/projects/${big.id}/export.${format}`,
-					cookie,
+					i < 2 ? cookie : cookies[0],
 					{ pauseMs: EXPORT_PAUSE_MS },
 				),
 			),
