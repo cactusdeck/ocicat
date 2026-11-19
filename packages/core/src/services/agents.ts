@@ -54,7 +54,7 @@ export function agentColor(id: string, stored: string | null): ColorName {
 }
 
 /** `whsec_` + letters and digits: shown once, then only readable through `ctx.secrets`. */
-function newWebhookSecret(ctx: Ctx): string {
+export function newWebhookSecret(ctx: Ctx): string {
 	let out = "";
 	while (out.length < WEBHOOK_SECRET_LENGTH)
 		out += stripToTokenAlphabet(ctx.randomToken());
@@ -434,7 +434,11 @@ export async function revokeAgentToken(
 export type WebhookAddressCheck = (
 	url: string,
 	allowPrivate: boolean,
-	who: { agentId: string; detailed: boolean },
+	who: {
+		/** Whose webhook, for the server log only ("agente <id>", "espacio <id>"). */
+		subject: string;
+		detailed: boolean;
+	},
 ) => Promise<void>;
 
 type WebhookRow = typeof agentWebhooks.$inferSelect;
@@ -510,7 +514,7 @@ export async function setAgentWebhook(
 		// Name resolution is slow I/O: done here, never inside the transaction.
 		if (checkAddress)
 			await checkAddress(data.url, markAfter(before, data), {
-				agentId: target.id,
+				subject: `agente ${target.id}`,
 				detailed: await can(
 					ctx,
 					actor,

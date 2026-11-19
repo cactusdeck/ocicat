@@ -162,6 +162,13 @@
       "when": 1795098206992,
       "tag": "0022_daily_digest",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1795103856448,
+      "tag": "0023_workspace_webhooks",
+      "breakpoints": true
     }
   ]
 }

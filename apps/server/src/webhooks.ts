@@ -5,28 +5,36 @@ import https from "node:https";
 import { networkInterfaces } from "node:os";
 import {
 	type AddressClass,
+	buildWebhookBody,
 	type Ctx,
 	classifyAddress,
 	type DeliveryResult,
 	type DueDelivery,
+	type DueEventDelivery,
 	listDueDeliveries,
+	listDueEventDeliveries,
+	loadPendingEventDelivery,
 	parseAddress,
 	pauseAllWebhooks,
 	pauseWebhook,
+	pauseWorkspaceWebhook,
 	recordDeliveryResult,
+	recordEventDeliveryResult,
 	type WebhookAddressCheck,
+	webhookDeliveryById,
 } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { PulsoError, type WebhookDeliveryDTO } from "@cactusdeck/pulso-shared";
 import type { Config } from "./config";
 
 /**
- * Wake-up webhooks, the sending side. Core queues a row when an agent with a
- * webhook is assigned (`webhook_deliveries`); this loop posts it, signed, and
- * records what came back (core decides retries and the pause). Delivery is at
- * least once: a crash between the POST and the record sends it again with the
- * same `Pulso-Delivery` id, so the receiver can drop duplicates.
+ * Webhooks, the sending side. Core queues two kinds of rows: agent wake-ups
+ * (`webhook_deliveries`, body stored, references only) and workspace webhook
+ * events (`webhook_event_deliveries`, body built at send time by
+ * `buildWebhookBody` with the creator's permissions). This loop posts both,
+ * signed, and records what came back (core decides retries and the pause).
+ * Delivery is at least once: a crash between the POST and the record sends it
+ * again with the same `Pulso-Delivery` id, so the receiver can drop duplicates.
  *
- * The body is stored by core and carries references only, never content.
  * Nothing here logs a URL, a secret or a signature.
  */
 
@@ -376,6 +384,12 @@ export interface WebhookRunnerOptions {
 export interface WebhookRunner {
 	/** Sends what is due now (one pass; a pass already running makes this a no-op). Resolves with how many were attempted. */
 	tick(): Promise<number>;
+	/**
+	 * Sends one pending workspace delivery now, once, paused webhook or not
+	 * ("Probar", "Reenviar"), and resolves with its history row. A failure is
+	 * final (no retry). `not_found` when the row is gone or already finished.
+	 */
+	deliverNow(deliveryId: string): Promise<WebhookDeliveryDTO>;
 	/** Starts the timer: a pass every 15 s, never overlapping. */
 	start(): void;
 	/** Stops the timer and waits for a pass in progress. */
@@ -406,31 +420,13 @@ export function createWebhookRunner(
 				);
 			return;
 		}
-		const now = ctx.now();
-		let status: number | null = null;
-		try {
-			// One deadline for the whole attempt: resolving the name and the POST.
-			const started = Date.now();
-			const target = await checkTarget(d.url, {
-				allowPrivate: d.allowPrivate,
-				isSelf: options.isSelf,
-				timeoutMs,
-				...(options.lookup ? { lookup: options.lookup } : {}),
-			});
-			const res = await send(target, {
-				headers: {
-					"content-type": "application/json",
-					"user-agent": "Pulso-Webhook",
-					"pulso-delivery": d.id,
-					"pulso-signature": signBody(secret, Math.floor(now / 1000), d.body),
-				},
-				body: d.body,
-				timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
-			});
-			status = res.status;
-		} catch {
-			status = null;
-		}
+		const { status } = await postSigned(
+			d.url,
+			d.allowPrivate,
+			{ "pulso-delivery": d.id },
+			secret,
+			d.body,
+		);
 		const result: DeliveryResult =
 			status !== null && status >= 200 && status < 300
 				? { ok: true, status }
@@ -442,16 +438,126 @@ export function createWebhookRunner(
 			);
 	}
 
+	/** Posts one signed body to a checked address; `null` status when nothing answered. */
+	async function postSigned(
+		url: string,
+		allowPrivate: boolean,
+		headers: Record<string, string>,
+		secret: string,
+		body: string,
+	): Promise<{ status: number | null; durationMs: number }> {
+		const started = Date.now();
+		let status: number | null = null;
+		try {
+			// One deadline for the whole attempt: resolving the name and the POST.
+			const target = await checkTarget(url, {
+				allowPrivate,
+				isSelf: options.isSelf,
+				timeoutMs,
+				...(options.lookup ? { lookup: options.lookup } : {}),
+			});
+			const res = await send(target, {
+				headers: {
+					"content-type": "application/json",
+					"user-agent": "Pulso-Webhook",
+					...headers,
+					"pulso-signature": signBody(
+						secret,
+						Math.floor(ctx.now() / 1000),
+						body,
+					),
+				},
+				body,
+				timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
+			});
+			status = res.status;
+		} catch {
+			status = null;
+		}
+		return { status, durationMs: Date.now() - started };
+	}
+
+	/** One workspace delivery: body built now (or skipped), signed, posted, recorded. */
+	async function deliverEvent(d: DueEventDelivery, final: boolean) {
+		const row = d.delivery;
+		let secret: string;
+		try {
+			secret = await ctx.secrets.decrypt(d.secretEnc);
+		} catch {
+			if (await pauseWorkspaceWebhook(ctx, row.webhookId, "secret"))
+				log(
+					`Webhook ${row.webhookId} del espacio ${row.workspaceId} pausado: el secreto no se puede leer con la clave de esta instalación; rota el secreto`,
+				);
+			if (final)
+				await recordEventDeliveryResult(
+					ctx,
+					row.id,
+					ctx.now(),
+					{ ok: false, status: null },
+					{ durationMs: null, final },
+				);
+			return;
+		}
+		const body = await buildWebhookBody(ctx, row);
+		if (body === null) {
+			await recordEventDeliveryResult(
+				ctx,
+				row.id,
+				ctx.now(),
+				{ skipped: true },
+				{ durationMs: null },
+			);
+			return;
+		}
+		const sent = await postSigned(
+			d.url,
+			d.allowPrivate,
+			{ "pulso-delivery": row.id, "pulso-event": row.event },
+			secret,
+			JSON.stringify(body),
+		);
+		const result: DeliveryResult =
+			sent.status !== null && sent.status >= 200 && sent.status < 300
+				? { ok: true, status: sent.status }
+				: { ok: false, status: sent.status };
+		const outcome = await recordEventDeliveryResult(
+			ctx,
+			row.id,
+			ctx.now(),
+			result,
+			{ durationMs: sent.durationMs, final },
+		);
+		if (outcome?.paused)
+			log(
+				`Webhook ${row.webhookId} del espacio ${row.workspaceId} pausado: 10 fallos seguidos; revisa la dirección y reanúdalo`,
+			);
+	}
+
 	async function pass(): Promise<number> {
 		const due = await listDueDeliveries(ctx, ctx.now());
-		await Promise.all(
-			due.map((d) =>
+		const events = await listDueEventDeliveries(ctx, ctx.now());
+		await Promise.all([
+			...due.map((d) =>
 				deliver(d).catch(() => {
 					log("Fallo inesperado al entregar un webhook");
 				}),
 			),
-		);
-		return due.length;
+			...events.map((d) =>
+				deliverEvent(d, false).catch(() => {
+					log("Fallo inesperado al entregar un webhook");
+				}),
+			),
+		]);
+		return due.length + events.length;
+	}
+
+	async function deliverNow(deliveryId: string): Promise<WebhookDeliveryDTO> {
+		const d = await loadPendingEventDelivery(ctx, deliveryId);
+		if (!d) throw new PulsoError("not_found", "No encontramos esa entrega");
+		await deliverEvent(d, true);
+		const dto = await webhookDeliveryById(ctx, deliveryId);
+		if (!dto) throw new PulsoError("not_found", "No encontramos esa entrega");
+		return dto;
 	}
 
 	function tick(): Promise<number> {
@@ -470,6 +576,7 @@ export function createWebhookRunner(
 
 	return {
 		tick,
+		deliverNow,
 		start() {
 			if (timer || stopped) return;
 			timer = setInterval(() => {
@@ -531,7 +638,7 @@ export function webhookAddressCheck(opts: {
 			if (!(e instanceof TargetRefused)) throw e;
 			if (e.internal && !who.detailed) {
 				log(
-					`Dirección de webhook rechazada al guardar (agente ${who.agentId}, quien guarda no administra la instalación): ${e.reason}, ${e.message}`,
+					`Dirección de webhook rechazada al guardar (${who.subject}, quien guarda no administra la instalación): ${e.reason}, ${e.message}`,
 				);
 				throw new PulsoError("validation", "No se puede usar esa dirección", {
 					field: "url",

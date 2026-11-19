@@ -80,7 +80,10 @@ async function main(): Promise<void> {
 	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
 	const mcp = createMcp({ ctx, timeZone: config.timeZone });
 	const limits = createLimits();
-	const app = createApp({ ctx, config, setupToken, mcp, limits });
+	// Webhooks (agents' wake-ups and workspace events): created before the app,
+	// whose "Probar" and "Reenviar" send through it; its loop starts below.
+	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
+	const app = createApp({ ctx, config, setupToken, mcp, limits, webhooks });
 
 	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 		console.log(
@@ -107,8 +110,7 @@ async function main(): Promise<void> {
 		timeZone: config.timeZone,
 		everyMs: config.mailEveryMs,
 	});
-	// Wake-up webhooks for agents: a pass every 15 s over what core queued.
-	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
+	// Webhooks: a pass every 15 s over what core queued.
 	webhooks.start();
 
 	server.on("error", (err: unknown) => {

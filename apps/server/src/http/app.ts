@@ -4,7 +4,13 @@ import { Hono } from "hono";
 import type { Config } from "../config";
 import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
-import type { Lookup } from "../webhooks";
+import {
+	createWebhookRunner,
+	type Lookup,
+	selfGuard,
+	type WebhookPost,
+	type WebhookRunner,
+} from "../webhooks";
 import { bearerGuard } from "./bearer";
 import { brandRoutes } from "./brand";
 import { errorBody, handleError, notFound } from "./errors";
@@ -42,6 +48,7 @@ import { templateRoutes } from "./routes/templates";
 import { tokenRoutes } from "./routes/tokens";
 import { unsubscribeRoutes } from "./routes/unsubscribe";
 import { viewRoutes } from "./routes/views";
+import { webhookRoutes } from "./routes/webhooks";
 import { workspaceRoutes } from "./routes/workspaces";
 import { securityHeaders, staticCompression } from "./securityHeaders";
 import { type AppEnv, sessionMiddleware } from "./session";
@@ -65,6 +72,13 @@ export type AppDeps = {
 	mcp?: Mcp;
 	/** Name resolution for webhook addresses checked at save time (tests inject one; the system resolver otherwise). */
 	webhookLookup?: Lookup;
+	/**
+	 * The webhook sender, for "Probar" and "Reenviar" (`deliverNow`); `main.ts`
+	 * passes the one whose loop it starts. Built without a timer when omitted.
+	 */
+	webhooks?: WebhookRunner;
+	/** Replaces the real POST of the runner built here (tests). */
+	webhookPost?: WebhookPost;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */
@@ -74,6 +88,7 @@ export type RouteDeps = AppDeps & {
 	setupGate: SetupGate;
 	mcp: Mcp;
 	uploads: UploadGate;
+	webhooks: WebhookRunner;
 };
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
@@ -86,6 +101,17 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		mcp:
 			deps.mcp ?? createMcp({ ctx: deps.ctx, timeZone: deps.config.timeZone }),
 		uploads: createUploadGate(),
+		webhooks:
+			deps.webhooks ??
+			createWebhookRunner({
+				ctx: deps.ctx,
+				isSelf: selfGuard(
+					deps.config,
+					deps.webhookLookup ? { lookup: deps.webhookLookup } : {},
+				),
+				...(deps.webhookLookup ? { lookup: deps.webhookLookup } : {}),
+				...(deps.webhookPost ? { post: deps.webhookPost } : {}),
+			}),
 	};
 
 	app.use("*", securityHeaders(deps.config));
@@ -137,6 +163,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", subscriptionRoutes(routeDeps));
 	app.route("/api/v1", tokenRoutes(routeDeps));
 	app.route("/api/v1", agentRoutes(routeDeps));
+	app.route("/api/v1", webhookRoutes(routeDeps));
 	app.route("/api/v1", mcpConnectionRoutes(routeDeps));
 	app.route("/api/v1", appearanceRoutes(routeDeps));
 	app.route("/api/v1", mailRoutes(routeDeps));

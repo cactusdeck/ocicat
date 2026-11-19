@@ -10,6 +10,7 @@ import type { AppEnv } from "../http/session";
 import { createMcp, type Mcp } from "../mcp/server";
 import type { Providers } from "../oauth/providers";
 import { testConfig } from "../testing";
+import type { WebhookPost } from "../webhooks";
 
 export type ApiResponse<T = unknown> = {
 	status: number;
@@ -178,10 +179,20 @@ export const SETUP_BODY = {
 export const testLookup = async (host: string): Promise<string[]> =>
 	host.endsWith(".internal") ? ["10.0.0.7"] : ["93.184.216.34"];
 
+/** Tests never reach the network through the app's webhook runner unless they pass their own POST. */
+const offline: WebhookPost = async () => {
+	throw new Error("sin red en las pruebas");
+};
+
 /** A full app on a fresh test database, with a controllable rate-limit clock. */
 export async function makeTestApp(
 	configOverrides: Partial<Config> = {},
-	appOverrides: { providers?: Providers; setupToken?: string | null } = {},
+	appOverrides: {
+		providers?: Providers;
+		setupToken?: string | null;
+		/** The webhook runner's POST; by default nothing leaves the test (every post fails). */
+		webhookPost?: WebhookPost;
+	} = {},
 ): Promise<TestApp> {
 	const config = testConfig(configOverrides);
 	// Like buildCtx: PULSO_SMTP_URL shows on the admin screen as the environment's.
@@ -197,6 +208,7 @@ export async function makeTestApp(
 		limits,
 		mcp,
 		webhookLookup: testLookup,
+		webhookPost: offline,
 		...appOverrides,
 	});
 	const client = (options?: ClientOptions) =>

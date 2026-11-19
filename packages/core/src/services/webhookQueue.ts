@@ -1,6 +1,8 @@
+import { WEBHOOK_HISTORY } from "@cactusdeck/pulso-shared";
 import {
 	and,
 	asc,
+	desc,
 	eq,
 	inArray,
 	isNull,
@@ -18,6 +20,8 @@ import {
 	tasks,
 	users,
 	webhookDeliveries,
+	webhookEventDeliveries,
+	webhooks,
 } from "../db/schema";
 import { runTx } from "../db/tx";
 
@@ -235,7 +239,7 @@ export async function pauseWebhook(
 	});
 }
 
-/** Pauses every webhook that is still running; returns how many. */
+/** Pauses every webhook (agents' and workspaces') that is still running; returns how many. */
 export async function pauseAllWebhooks(
 	ctx: Ctx,
 	reason: WebhookPauseReason,
@@ -245,17 +249,22 @@ export async function pauseAllWebhooks(
 			.select({ id: agentWebhooks.userId })
 			.from(agentWebhooks)
 			.where(isNull(agentWebhooks.pausedReason));
-		if (running.length === 0) return 0;
-		await tx
-			.update(agentWebhooks)
+		if (running.length > 0)
+			await tx
+				.update(agentWebhooks)
+				.set({ pausedReason: reason })
+				.where(
+					inArray(
+						agentWebhooks.userId,
+						running.map((r) => r.id),
+					),
+				);
+		const hooks = await tx
+			.update(webhooks)
 			.set({ pausedReason: reason })
-			.where(
-				inArray(
-					agentWebhooks.userId,
-					running.map((r) => r.id),
-				),
-			);
-		return running.length;
+			.where(isNull(webhooks.pausedReason))
+			.returning({ id: webhooks.id });
+		return running.length + hooks.length;
 	});
 }
 
@@ -283,5 +292,240 @@ export async function purgeDeliveries(
 			),
 		);
 		return old.length;
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Workspace webhooks (`webhooks` + `webhook_event_deliveries`). Same retries,
+// pause after 10 failures and 24 h rule as the agents' queue above; the body
+// is not stored but built at send time (`buildWebhookBody`).
+
+type EventDeliveryRow = typeof webhookEventDeliveries.$inferSelect;
+
+export interface DueEventDelivery {
+	delivery: EventDeliveryRow;
+	url: string;
+	allowPrivate: boolean;
+	secretEnc: string;
+}
+
+export type EventDeliveryResult = DeliveryResult | { skipped: true };
+
+export interface EventDeliveryOutcome {
+	state: "done" | "pending" | "failed" | "skipped";
+	nextAt: number | null;
+	/** This result paused the webhook. */
+	paused: boolean;
+}
+
+const dueColumns = {
+	delivery: webhookEventDeliveries,
+	url: webhooks.url,
+	allowPrivate: webhooks.allowPrivate,
+	secretEnc: webhooks.secretEnc,
+};
+
+/**
+ * Pending workspace deliveries that are due, oldest first, of webhooks that
+ * send (on and not paused). A row still pending a day after it was due waited
+ * behind a pause: it is failed here, never sent.
+ */
+export async function listDueEventDeliveries(
+	ctx: Ctx,
+	now: number,
+	limit: number = WEBHOOK_BATCH,
+): Promise<DueEventDelivery[]> {
+	await runTx(ctx, async (tx) => {
+		await tx
+			.update(webhookEventDeliveries)
+			.set({ state: "failed" })
+			.where(
+				and(
+					eq(webhookEventDeliveries.state, "pending"),
+					lt(webhookEventDeliveries.nextAt, now - WEBHOOK_PENDING_MAX_AGE_MS),
+				),
+			);
+	});
+	return ctx.db
+		.select(dueColumns)
+		.from(webhookEventDeliveries)
+		.innerJoin(webhooks, eq(webhooks.id, webhookEventDeliveries.webhookId))
+		.where(
+			and(
+				eq(webhookEventDeliveries.state, "pending"),
+				lte(webhookEventDeliveries.nextAt, now),
+				eq(webhooks.active, true),
+				isNull(webhooks.pausedReason),
+			),
+		)
+		.orderBy(asc(webhookEventDeliveries.nextAt), asc(webhookEventDeliveries.id))
+		.limit(limit);
+}
+
+/** One pending delivery with its webhook's address, paused or not ("Probar", "Reenviar"); `null` when gone or finished. */
+export async function loadPendingEventDelivery(
+	ctx: Ctx,
+	deliveryId: string,
+): Promise<DueEventDelivery | null> {
+	const [row] = await ctx.db
+		.select(dueColumns)
+		.from(webhookEventDeliveries)
+		.innerJoin(webhooks, eq(webhooks.id, webhookEventDeliveries.webhookId))
+		.where(
+			and(
+				eq(webhookEventDeliveries.id, deliveryId),
+				eq(webhookEventDeliveries.state, "pending"),
+			),
+		)
+		.limit(1);
+	return row ?? null;
+}
+
+/**
+ * Applies one attempt's result to a workspace delivery and its webhook's
+ * counters. `skipped` (the body could not be built for the webhook's creator)
+ * is final and does not count against the webhook. `final`: no retry (a
+ * manual "Probar" or "Reenviar"). `null` when the row is gone or finished.
+ */
+export async function recordEventDeliveryResult(
+	ctx: Ctx,
+	deliveryId: string,
+	now: number,
+	result: EventDeliveryResult,
+	opts: { durationMs: number | null; final?: boolean },
+): Promise<EventDeliveryOutcome | null> {
+	return runTx(ctx, async (tx) => {
+		const [row] = await tx
+			.select()
+			.from(webhookEventDeliveries)
+			.where(eq(webhookEventDeliveries.id, deliveryId))
+			.limit(1);
+		if (row?.state !== "pending") return null;
+		if ("skipped" in result) {
+			await tx
+				.update(webhookEventDeliveries)
+				.set({ state: "skipped", lastAt: now })
+				.where(eq(webhookEventDeliveries.id, row.id));
+			return { state: "skipped", nextAt: null, paused: false };
+		}
+		const attempt = row.attempt + 1;
+		const [hook] = await tx
+			.select()
+			.from(webhooks)
+			.where(eq(webhooks.id, row.webhookId))
+			.limit(1);
+		const done = {
+			attempt,
+			status: result.status,
+			durationMs: opts.durationMs,
+			lastAt: now,
+		};
+		if (result.ok) {
+			await tx
+				.update(webhookEventDeliveries)
+				.set({ ...done, state: "done" })
+				.where(eq(webhookEventDeliveries.id, row.id));
+			if (hook)
+				await tx
+					.update(webhooks)
+					.set({ failures: 0, lastStatus: result.status, lastAt: now })
+					.where(eq(webhooks.id, hook.id));
+			return { state: "done", nextAt: null, paused: false };
+		}
+		const delay = opts.final ? undefined : WEBHOOK_RETRY_DELAYS_MS[attempt - 1];
+		const state = delay === undefined ? "failed" : "pending";
+		const nextAt = delay === undefined ? null : now + delay;
+		await tx
+			.update(webhookEventDeliveries)
+			.set(nextAt === null ? { ...done, state } : { ...done, state, nextAt })
+			.where(eq(webhookEventDeliveries.id, row.id));
+		let paused = false;
+		if (hook) {
+			const failures = hook.failures + 1;
+			paused = failures >= WEBHOOK_PAUSE_AFTER && hook.pausedReason === null;
+			await tx
+				.update(webhooks)
+				.set({
+					failures,
+					lastStatus: result.status ?? 0,
+					lastAt: now,
+					...(paused ? { pausedReason: "failures" as const } : {}),
+				})
+				.where(eq(webhooks.id, hook.id));
+		}
+		return { state, nextAt, paused };
+	});
+}
+
+/** Stops one workspace webhook; an earlier reason is kept. `true` only when this call paused it. */
+export async function pauseWorkspaceWebhook(
+	ctx: Ctx,
+	webhookId: string,
+	reason: WebhookPauseReason,
+): Promise<boolean> {
+	return runTx(ctx, async (tx) => {
+		const changed = await tx
+			.update(webhooks)
+			.set({ pausedReason: reason })
+			.where(and(eq(webhooks.id, webhookId), isNull(webhooks.pausedReason)))
+			.returning({ id: webhooks.id });
+		return changed.length > 0;
+	});
+}
+
+const PURGE_CHUNK = 500;
+
+/**
+ * Drops finished workspace deliveries whose last attempt (or creation) is
+ * older than `ageMs`, and beyond the newest `WEBHOOK_HISTORY` finished ones of
+ * each webhook. Pending rows are never dropped here.
+ */
+export async function purgeEventDeliveries(
+	ctx: Ctx,
+	now: number,
+	ageMs: number,
+): Promise<number> {
+	return runTx(ctx, async (tx) => {
+		const cutoff = now - ageMs;
+		const finished = ne(webhookEventDeliveries.state, "pending");
+		const old = await tx
+			.select({ id: webhookEventDeliveries.id })
+			.from(webhookEventDeliveries)
+			.where(
+				and(
+					finished,
+					or(
+						lte(webhookEventDeliveries.lastAt, cutoff),
+						and(
+							isNull(webhookEventDeliveries.lastAt),
+							lte(webhookEventDeliveries.createdAt, cutoff),
+						),
+					),
+				),
+			);
+		const gone = new Set(old.map((r) => r.id));
+		const hooks = await tx
+			.selectDistinct({ id: webhookEventDeliveries.webhookId })
+			.from(webhookEventDeliveries)
+			.where(finished);
+		for (const hook of hooks) {
+			const rows = await tx
+				.select({ id: webhookEventDeliveries.id })
+				.from(webhookEventDeliveries)
+				.where(and(eq(webhookEventDeliveries.webhookId, hook.id), finished))
+				.orderBy(
+					desc(webhookEventDeliveries.createdAt),
+					desc(webhookEventDeliveries.id),
+				);
+			for (const r of rows.slice(WEBHOOK_HISTORY)) gone.add(r.id);
+		}
+		const ids = [...gone];
+		for (let i = 0; i < ids.length; i += PURGE_CHUNK)
+			await tx
+				.delete(webhookEventDeliveries)
+				.where(
+					inArray(webhookEventDeliveries.id, ids.slice(i, i + PURGE_CHUNK)),
+				);
+		return ids.length;
 	});
 }

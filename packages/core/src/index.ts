@@ -71,5 +71,7 @@ export * from "./services/unsubscribe";
 export * from "./services/users";
 export * from "./services/views";
 export * from "./services/wakeups";
+export * from "./services/webhookEvents";
 export * from "./services/webhookQueue";
+export * from "./services/webhooks";
 export * from "./services/workspaces";

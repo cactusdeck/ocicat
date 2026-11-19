@@ -8,6 +8,8 @@ import type {
 import type { Actor, Ctx } from "../ctx";
 import { taskEvents } from "../db/schema";
 import type { Tx } from "../db/types";
+import { newOrderedId } from "./orderedId";
+import { queueTaskWebhooks } from "./webhookEvents";
 
 export type EventInput = {
 	kind: TaskEventKind;
@@ -70,30 +72,30 @@ export function eventOrigin(actor: Actor): {
 
 const CHUNK = 500;
 
-// Ids that sort in write order: rows written in the same millisecond (one
-// service call often writes several) must still list in a stable order. The
-// counter only grows within the process; a restart always lands in a later
-// millisecond, and `createdAt` is compared before the id.
-let sequence = 0;
+export { newOrderedId };
 
-/** A fresh id that sorts after every id this process made before it. */
-export function newOrderedId(ctx: Ctx): string {
-	sequence += 1;
-	return `${sequence.toString(36).padStart(10, "0")}-${ctx.newId()}`;
+export interface RecordOptions {
+	/** `false`: these changes reach no workspace webhook (an import). */
+	webhooks?: false;
+	/** When the events happened, if not now (an import keeps the original dates). */
+	at?: number;
 }
 
 /**
  * Appends history rows for many tasks at once, inside the transaction that
  * changed them. Rows go in multi-row inserts of at most 500, so a bulk change
- * never costs one statement per task nor an unbounded one.
+ * never costs one statement per task nor an unbounded one. The same events
+ * queue the workspace webhooks they concern (`queueTaskWebhooks`), in the same
+ * transaction, unless `opts.webhooks` is `false`.
  */
 export async function recordTaskEvents(
 	ctx: Ctx,
 	tx: Tx,
 	actor: Actor,
 	entries: { taskId: string; events: EventInput[] }[],
+	opts: RecordOptions = {},
 ): Promise<void> {
-	const now = ctx.now();
+	const now = opts.at ?? ctx.now();
 	const actorId = actor.kind === "user" ? actor.userId : null;
 	const via = actorVia(actor);
 	const origin = eventOrigin(actor);
@@ -111,6 +113,7 @@ export async function recordTaskEvents(
 	);
 	for (let i = 0; i < rows.length; i += CHUNK)
 		await tx.insert(taskEvents).values(rows.slice(i, i + CHUNK));
+	if (opts.webhooks !== false) await queueTaskWebhooks(ctx, tx, actor, entries);
 }
 
 /** Appends history rows for one task; see `recordTaskEvents` for many. */

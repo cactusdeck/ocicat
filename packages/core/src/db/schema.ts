@@ -979,6 +979,84 @@ export const webhookDeliveries = sqliteTable(
 );
 
 /**
+ * Workspace webhooks (Integraciones → Webhooks). `events` is a JSON list of
+ * `WebhookEvent`, `project_ids` a JSON list of project ids or null (every
+ * project). `secret_enc` is encrypted with the installation key. Each body is
+ * built at send time with the permissions of `created_by`.
+ */
+export const webhooks = sqliteTable(
+	"webhooks",
+	{
+		id: text("id").primaryKey(),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		url: text("url").notNull(),
+		events: text("events").notNull(),
+		projectIds: text("project_ids"),
+		/** Off when an admin paused it. */
+		active: integer("active", { mode: "boolean" }).notNull().default(true),
+		allowPrivate: integer("allow_private", { mode: "boolean" })
+			.notNull()
+			.default(false),
+		secretEnc: text("secret_enc").notNull(),
+		failures: integer("failures").notNull().default(0),
+		/** Why Pulso stopped it: 10 failures in a row, or a secret the installation key cannot read. */
+		pausedReason: text("paused_reason", { enum: ["failures", "secret"] }),
+		lastStatus: integer("last_status"),
+		lastAt: integer("last_at"),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [index("webhooks_workspace_id_idx").on(t.workspaceId)],
+);
+
+/**
+ * Persistent queue and history of workspace webhook posts. References only:
+ * the body is built when it is sent. `event_id` is the body's `id`, the same
+ * for a redelivery; `task_id` has no foreign key (the body checks at send
+ * time). `changes` is the JSON list of `task.updated` fields.
+ */
+export const webhookEventDeliveries = sqliteTable(
+	"webhook_event_deliveries",
+	{
+		id: text("id").primaryKey(),
+		webhookId: text("webhook_id")
+			.notNull()
+			.references(() => webhooks.id, cascade),
+		eventId: text("event_id").notNull(),
+		event: text("event").notNull(),
+		workspaceId: text("workspace_id").notNull(),
+		projectId: text("project_id"),
+		taskId: text("task_id"),
+		commentId: text("comment_id"),
+		actorId: text("actor_id"),
+		changes: text("changes"),
+		/** When the event happened. */
+		at: integer("at").notNull(),
+		/** Attempts made. */
+		attempt: integer("attempt").notNull().default(0),
+		nextAt: integer("next_at").notNull(),
+		state: text("state", { enum: ["pending", "done", "failed", "skipped"] })
+			.notNull()
+			.default("pending"),
+		/** HTTP status of the last attempt; null when nothing answered. */
+		status: integer("status"),
+		durationMs: integer("duration_ms"),
+		createdAt: integer("created_at").notNull(),
+		/** When the last attempt ended. */
+		lastAt: integer("last_at"),
+	},
+	(t) => [
+		index("webhook_event_deliveries_state_next_at_idx").on(t.state, t.nextAt),
+		index("webhook_event_deliveries_webhook_id_created_at_idx").on(
+			t.webhookId,
+			t.createdAt,
+		),
+	],
+);
+
+/**
  * Mail waiting to go out (`mailOutbox.ts` decides what is due; the server's
  * mail job renders and sends). One row per mail, not per notice: notices of
  * one person that arrive while a row is pending join it. References only:

@@ -88,6 +88,7 @@ import {
 import { templateSubtaskTitles } from "./templates";
 import { parseInput } from "./validate";
 import { queueAgentWakeups } from "./wakeups";
+import { emitWebhookEvents } from "./webhookEvents";
 import { wipWarnings, withWarnings } from "./wip";
 import { resolveWorkspace } from "./workspaces";
 
@@ -533,6 +534,11 @@ interface AppliedUpdate {
 	changed: boolean;
 	/** Parent tasks whose sub-task counts moved. */
 	parentIds: (string | null)[];
+	/**
+	 * The description changed but its history line was merged into the
+	 * previous one (no event to record): the caller still tells the webhooks.
+	 */
+	descriptionMerged?: boolean;
 }
 
 /**
@@ -559,6 +565,7 @@ async function applyUpdate(
 	const changes: Partial<typeof tasks.$inferInsert> = {};
 	const events: EventInput[] = [];
 	let descriptionEdit: { from: string; to: string } | null = null;
+	let descriptionMerged = false;
 	let enteredCategory: string | null = null;
 
 	if (data.title !== undefined && data.title !== task.title) {
@@ -878,6 +885,7 @@ async function applyUpdate(
 			now,
 		);
 		if (e) events.push(e);
+		else descriptionMerged = true;
 	}
 	return {
 		task,
@@ -887,7 +895,33 @@ async function applyUpdate(
 		changed: true,
 		parentIds:
 			changes.parentId !== undefined ? [task.parentId, changes.parentId] : [],
+		descriptionMerged,
 	};
+}
+
+/** Webhooks for description edits whose history line was merged (they wrote no event). */
+async function emitMergedDescriptions(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	applied: AppliedUpdate[],
+): Promise<void> {
+	for (const a of applied)
+		if (a.descriptionMerged)
+			await emitWebhookEvents(
+				ctx,
+				tx,
+				a.project.workspaceId,
+				[
+					{
+						event: "task.updated",
+						projectId: a.project.id,
+						taskId: a.task.id,
+						changes: ["description"],
+					},
+				],
+				actor,
+			);
 }
 
 export async function updateTask(
@@ -903,6 +937,7 @@ export async function updateTask(
 			return toTaskDetail(ctx, actor, tx, done.task, done.project);
 		if (done.events.length > 0)
 			await recordEvents(ctx, tx, actor, done.task.id, done.events);
+		await emitMergedDescriptions(ctx, tx, actor, [done]);
 		announce(tx, taskEvent("updated", done.task, done.project, actor, ctx));
 		if (done.parentIds.length > 0)
 			await announceTaskIds(tx, ctx, actor, done.parentIds, "updated");
@@ -972,6 +1007,7 @@ export async function updateTasks(
 				.filter((a) => a.events.length > 0)
 				.map((a) => ({ taskId: a.task.id, events: a.events })),
 		);
+		await emitMergedDescriptions(ctx, tx, actor, changed);
 		if (changed.length <= BULK_TASK_EVENT_LIMIT) {
 			for (const a of changed)
 				announce(tx, taskEvent("updated", a.task, a.project, actor, ctx));

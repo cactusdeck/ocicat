@@ -6,8 +6,11 @@ import { makeTestApp, SETUP_BODY } from "./client";
  * A booted app for the work routes: Ana (admin), Bea (member), Gus (guest),
  * an open project `OPN` and a restricted project `SEC` that only Ana can see.
  */
-export async function bootWork(config: Partial<Config> = {}) {
-	const t = await makeTestApp(config);
+export async function bootWork(
+	config: Partial<Config> = {},
+	app: Parameters<typeof makeTestApp>[1] = {},
+) {
+	const t = await makeTestApp(config, app);
 	const ana = t.client();
 	const setup = await ana.post<{
 		user: { id: string };
