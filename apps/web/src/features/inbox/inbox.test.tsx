@@ -217,12 +217,22 @@ describe("the page", () => {
 		expect(screen.queryByText("cerró")).toBeNull();
 	});
 
-	it("says 'creó' for a task created in a project the person follows", async () => {
+	it("says 'creó' for a task created in a project the person follows, with the way to it", async () => {
 		const db = seed();
 		db.notices.push(notice(5, { kind: "created", taskId: "t2" }));
 		await renderApp("/w/acme/inbox", { db });
 		await screen.findByRole("list", { name: "Avisos" });
-		expect(await screen.findByText("creó")).toBeInTheDocument();
+		const row = (await screen.findByText("creó")).closest("li") as HTMLElement;
+		expect(row).toHaveTextContent("Beto Ruiz creó");
+		expect(within(row).getByRole("link", { name: "Segunda" })).toHaveAttribute(
+			"href",
+			"/w/acme/t/PUL-2",
+		);
+		expect(
+			within(row).getByRole("button", {
+				name: "Marcar como leído: Beto Ruiz creó PUL-2",
+			}),
+		).toBeInTheDocument();
 	});
 
 	it("says 'Alguien' when the author is gone and 'Una tarea que ya no puedes ver' without a link when the task is", async () => {

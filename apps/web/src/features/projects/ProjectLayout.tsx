@@ -1,3 +1,4 @@
+import { useId } from "react";
 import {
 	Navigate,
 	NavLink,
@@ -18,6 +19,7 @@ import { useFocusHeadingOnArrival } from "../common/useFocusHeadingOnArrival";
 import { PresenceAvatars } from "../presence/PresenceAvatars";
 import NotFound from "../shell/NotFound";
 import { useShell } from "../shell/ShellContext";
+import { FollowButton, FollowHint } from "../tasks/FollowButton";
 import styles from "./ProjectLayout.module.css";
 import projectStyles from "./Projects.module.css";
 
@@ -39,6 +41,7 @@ export default function ProjectLayout() {
 	const location = useLocation();
 	const query = useProject(workspace?.id, key);
 	const project = query.data;
+	const followHintId = useId();
 	useDocumentTitle(project?.name, workspace?.name);
 	useAnnounceHere(project ? [{ projectId: project.id }] : []);
 	if (!workspace) return null;
@@ -102,7 +105,23 @@ export default function ProjectLayout() {
 						projectId={project.id}
 					/>
 				</div>
+				{/* Following is reading: guests and archived projects too. */}
+				<FollowButton
+					target={{
+						type: "project",
+						id: project.id,
+						workspaceId: workspace.id,
+					}}
+					following={project.following}
+					describedBy={followHintId}
+				/>
 			</div>
+			<FollowHint
+				id={followHintId}
+				type="project"
+				following={project.following}
+				className={styles.followHint}
+			/>
 			<nav aria-label={t("project.tabs.label")} className={styles.tabs}>
 				<NavLink
 					to={{ pathname: `${base}/board`, search }}

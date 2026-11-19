@@ -1,6 +1,6 @@
 import type { TaskClaimDTO, TaskDetailDTO } from "@cactusdeck/pulso-shared";
 import * as RadixDialog from "@radix-ui/react-dialog";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useLabels } from "../../api/labels";
 import { useProject, useProjectPeople } from "../../api/projects";
@@ -27,6 +27,7 @@ import { AttachmentsSection } from "./AttachmentsSection";
 import { DescriptionEditor } from "./DescriptionEditor";
 import { useDraftGuard } from "./DraftChanged";
 import { forgetDrafts } from "./drafts";
+import { FollowButton, FollowHint } from "./FollowButton";
 import { MarkdownView } from "./MarkdownView";
 import { RelationsSection } from "./RelationsSection";
 import { SaveAsTemplateDialog } from "./SaveAsTemplateDialog";
@@ -122,6 +123,7 @@ export function TaskDetail({
 		[taskId],
 	);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
+	const followHintId = useId();
 
 	const people = peopleQuery.data;
 	const peopleById = useMemo(
@@ -285,6 +287,23 @@ export function TaskDetail({
 		</aside>
 	);
 
+	// Following is reading: a guest or an archived project can follow too.
+	const follow = (
+		<div className={styles.follow}>
+			<FollowButton
+				target={{ type: "task", id: task.id }}
+				following={task.following}
+				describedBy={followHintId}
+			/>
+			<FollowHint
+				id={followHintId}
+				type="task"
+				following={task.following}
+				className={styles.followHint}
+			/>
+		</div>
+	);
+
 	return (
 		<div className={peek ? styles.peek : styles.page}>
 			<div className={styles.top}>
@@ -364,6 +383,7 @@ export function TaskDetail({
 				<div className={styles.stack}>
 					{description}
 					{properties}
+					{follow}
 					{rest}
 				</div>
 			) : (
@@ -372,7 +392,10 @@ export function TaskDetail({
 						{description}
 						{rest}
 					</div>
-					{properties}
+					<div className={styles.sideColumn}>
+						{properties}
+						{follow}
+					</div>
 				</div>
 			)}
 			<SaveAsTemplateDialog task={task} {...templateDialog.dialogProps} />

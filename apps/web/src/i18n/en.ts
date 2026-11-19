@@ -1792,6 +1792,22 @@ const en: Record<keyof typeof es, string> = {
 		"This installation has no email set up: notices only reach your inbox. Let whoever runs it know if you want them by email.",
 	"notify.unverified":
 		"Verify your email (above, in Your profile) to get notices by email.",
+	"follow.follow": "Follow",
+	"follow.unfollow": "Unfollow",
+	"follow.task.follow": "Follow this task",
+	"follow.task.unfollow": "Unfollow this task",
+	"follow.task.on":
+		"You follow this task: we let you know when someone comments and when it is done or canceled.",
+	"follow.task.off":
+		"If you follow it, we let you know when someone comments and when it is done or canceled.",
+	"follow.project.follow": "Follow this project",
+	"follow.project.unfollow": "Unfollow this project",
+	"follow.project.on":
+		"You follow this project: we let you know about its new tasks and the ones done or canceled.",
+	"follow.project.off":
+		"If you follow it, we let you know about its new tasks and the ones done or canceled.",
+	"follow.always": "Being assigned or mentioned always notifies you.",
+	"follow.preferences": "Choose my notifications",
 	"auth.verifyEmail.checking": "Verifying your email…",
 	"auth.verifyEmail.doneTitle": "Email verified",
 	"auth.verifyEmail.done": "Done: you can now get notices by email.",

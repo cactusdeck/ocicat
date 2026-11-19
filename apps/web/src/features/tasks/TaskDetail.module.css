@@ -116,6 +116,33 @@
 	border-radius: var(--radius-3);
 	background: var(--surface);
 }
+/* The right column of the page: the properties, then following. */
+.sideColumn {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+}
+/* "Seguir" and the line on what it brings. */
+.follow {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+}
+/* Lined up with the properties above it. */
+.page .follow {
+	padding: 0 var(--space-4);
+}
+.followHint {
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	line-height: 1.5;
+}
+.followHint a {
+	color: var(--accent);
+}
 .section {
 	min-width: 0;
 }

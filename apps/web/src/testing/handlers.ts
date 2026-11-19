@@ -83,6 +83,13 @@ import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
 import { roadmapHandlers } from "./roadmapHandlers";
 import { searchHandlers } from "./searchHandlers";
 import {
+	autoFollow,
+	type FakeSubscription,
+	followsProject,
+	followsTask,
+	subscriptionHandlers,
+} from "./subscriptionHandlers";
+import {
 	epicProblem,
 	type FakeRelation,
 	liveEpicOf,
@@ -171,6 +178,8 @@ export interface FakeDb {
 	views: FakeView[];
 	/** Inbox notices of every person, as stored (the routes show the signed-in person's own). */
 	notices: FakeNotice[];
+	/** Who follows (or muted) which task or project, as the server's `subscriptions` table. */
+	subscriptions: FakeSubscription[];
 	attachments: AttachmentDTO[];
 	/** Personal tokens of every person, as stored (the routes show the signed-in person's own). */
 	tokens: FakeToken[];
@@ -293,6 +302,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		relations: [],
 		views: [],
 		notices: [],
+		subscriptions: [],
 		attachments: [],
 		tokens: [],
 		mcpSessions: [],
@@ -432,7 +442,7 @@ export function handlersFor(db: FakeDb) {
 		agentInstructions: db.agentInstructions[project.id] ?? "",
 		...cycleSettingsOf(db, project.id),
 		background: db.backgrounds[project.id] ?? null,
-		following: false,
+		following: followsProject(db, project.id),
 	});
 
 	/** Every key of the workspace the server would refuse: current ones and retired aliases. */
@@ -495,6 +505,7 @@ export function handlersFor(db: FakeDb) {
 		...viewHandlers(db, taskHelpers),
 		...activityHandlers(db, { ...taskHelpers, canReadAs }),
 		...notificationHandlers(db, { ...taskHelpers, canReadAs }),
+		...subscriptionHandlers(db, taskHelpers),
 		...tokenHandlers(db, taskHelpers),
 		...agentHandlers(db, taskHelpers),
 		...undoHandlers(db, taskHelpers),
@@ -1668,13 +1679,17 @@ export function handlersFor(db: FakeDb) {
 				completedAt: null,
 			};
 			db.tasks.push(task);
+			// The server's `autoFollow`: the author and the assignees follow it.
+			autoFollow(db, [db.session, ...task.assigneeIds], task.id);
 			writeFieldValues(db, task.id, planned.values);
 			// `templateId` only adds the template's sub-tasks (the other values travel explicitly).
 			for (const [i, subtitle] of (template?.body.subtasks ?? []).entries()) {
 				const subNumber = number + 1 + i;
+				const subId = id("t");
+				autoFollow(db, [db.session], subId);
 				db.tasks.push({
 					...task,
-					id: id("t"),
+					id: subId,
 					ref: `${project.key}-${subNumber}`,
 					number: subNumber,
 					title: subtitle,
@@ -1755,8 +1770,7 @@ export function handlersFor(db: FakeDb) {
 				hiddenRelationCount: 0,
 				attachments: [],
 				fields: valuesOfTask(db, task.id),
-				// The author follows what they create.
-				following: true,
+				following: followsTask(db, task, db.session),
 			};
 			return HttpResponse.json(withWipWarnings(db, detail, null), {
 				status: 201,

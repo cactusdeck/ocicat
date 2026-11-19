@@ -20,6 +20,7 @@ import {
 } from "./fieldHandlers";
 import type { FakeDb } from "./handlers";
 import { milestoneProblem } from "./milestoneHandlers";
+import { autoFollow, followsTask } from "./subscriptionHandlers";
 
 const BASE = "/api/v1";
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
@@ -179,6 +180,8 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		return project !== undefined && h.canRead(project);
 	};
 	const detailOf = (task: TaskSummaryDTO): TaskDetailDTO => {
+		// The fake keeps no author per task: the first person made them all.
+		const createdBy = db.users[0]?.id ?? null;
 		const project = projectOf(task) as ProjectDTO;
 		const parent = db.tasks.find((x) => x.id === task.parentId);
 		const subs = db.tasks.filter((x) => x.parentId === task.id);
@@ -215,7 +218,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				done: subs.filter((x) => x.completedAt !== null).length,
 			},
 			description: db.descriptions[task.id] ?? "",
-			createdBy: db.users[0]?.id ?? null,
+			createdBy,
 			project: brief(project),
 			parent: parent && visible(parent) ? refOf(parent) : null,
 			epic: epic && visible(epic) ? refOf(epic) : null,
@@ -225,7 +228,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			hiddenRelationCount: hidden,
 			attachments: db.attachments.filter((a) => a.taskId === task.id),
 			fields: valuesOfTask(db, task.id),
-			following: false,
+			following: followsTask(db, task, createdBy),
 		};
 	};
 
@@ -565,6 +568,8 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			next.updatedAt = Date.now();
 			const fromStatusId = task.statusId;
 			Object.assign(task, next);
+			// The server's `autoFollow`: who is newly assigned follows the task.
+			autoFollow(db, added, task.id);
 			if (typeof b.description === "string")
 				db.descriptions[task.id] = b.description;
 			return HttpResponse.json(

@@ -13,6 +13,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
 import type { FakeDb } from "./handlers";
+import { autoFollow } from "./subscriptionHandlers";
 import type { TaskHandlerHelpers } from "./taskHandlers";
 
 const BASE = "/api/v1";
@@ -205,6 +206,8 @@ export function activityHandlers(db: FakeDb, h: ActivityHandlerHelpers) {
 				reactions: [],
 			};
 			db.comments.push(comment);
+			// The server's `autoFollow`: the author and who they mention follow the task.
+			autoFollow(db, [comment.authorId, ...comment.mentionIds], found.task.id);
 			return HttpResponse.json(comment, { status: 201 });
 		}),
 
@@ -230,12 +233,19 @@ export function activityHandlers(db: FakeDb, h: ActivityHandlerHelpers) {
 			const bad = h.failure("PATCH", `/comments/${found.comment.id}`);
 			if (bad) return bad;
 			if (db.latency > 0) await delay(db.latency);
+			const mentionIds = extractMentionIds(parsed.body);
+			// Who is newly mentioned follows the task.
+			autoFollow(
+				db,
+				mentionIds.filter((x) => !found.comment.mentionIds.includes(x)),
+				found.comment.taskId,
+			);
 			return HttpResponse.json(
 				setComment({
 					...found.comment,
 					body: parsed.body,
 					editedAt: Date.now(),
-					mentionIds: extractMentionIds(parsed.body),
+					mentionIds,
 				}),
 			);
 		}),

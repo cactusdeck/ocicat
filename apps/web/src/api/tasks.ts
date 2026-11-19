@@ -102,7 +102,7 @@ export async function fetchTaskByRef(ws: string, ref: string) {
 }
 
 /** Every cached copy of one task, whichever key it was read under. */
-const isCopyOf =
+export const isCopyOf =
 	(id: string) =>
 	(q: { queryKey: readonly unknown[]; state: { data: unknown } }) => {
 		const k = q.queryKey;
