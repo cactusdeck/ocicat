@@ -340,6 +340,10 @@ describe("GitHub pull requests", () => {
 		const [state] = await w.events(t.id, "link_state");
 		expect(JSON.parse(state?.data ?? "{}")).toEqual({
 			linkId: link?.id,
+			kind: "pr",
+			repo: "acme/web",
+			number: 12,
+			sha: null,
 			from: "open",
 			to: "merged",
 		});
@@ -461,7 +465,7 @@ describe("GitHub pull requests", () => {
 		expect(await w.ctx.db.select().from(integrationDeliveries)).toHaveLength(1);
 	});
 
-	it("an edit that drops the reference keeps the link, and the merge still reaches it", async () => {
+	it("an edit that drops the reference keeps the link, but only the tasks the pull request still names move", async () => {
 		const w = await world();
 		const t = await w.task();
 		await w.send("pull_request", pr());
@@ -472,17 +476,22 @@ describe("GitHub pull requests", () => {
 			),
 		).toEqual({ linked: 0, moved: 0 });
 		expect(await w.links(t.id)).toHaveLength(1);
-		await w.send(
-			"pull_request",
-			pr({
-				title: "Otra cosa",
-				action: "closed",
-				state: "closed",
-				merged: true,
-			}),
-		);
+		const u = await w.task("Nombrada");
+		expect(
+			await w.send(
+				"pull_request",
+				pr({
+					title: "PUL-2 otra cosa",
+					action: "closed",
+					state: "closed",
+					merged: true,
+				}),
+			),
+		).toEqual({ linked: 1, moved: 1 });
 		expect((await w.links(t.id))[0]?.state).toBe("merged");
-		expect(await w.statusOf(t.id)).toBe("Hecho");
+		expect(await w.statusOf(t.id)).toBe("En curso");
+		expect(await w.events(t.id, "status")).toHaveLength(1);
+		expect(await w.statusOf(u.id)).toBe("Hecho");
 	});
 
 	it("references to another workspace, an archived project or a missing task are ignored; older keys count", async () => {
@@ -519,6 +528,40 @@ describe("GitHub pull requests", () => {
 			await w.send("pull_request", pr({ number: 5, title: "OLD-1 viejo" })),
 		).toEqual({ linked: 1, moved: 1 });
 		expect(await w.links(t.id)).toHaveLength(1);
+	});
+
+	it("a new link or a link that changes state is a task.updated naming links", async () => {
+		const w = await world();
+		await updateGithubIntegration(w.ctx, w.admin, w.id, {
+			moveOnOpen: false,
+			moveOnMerge: false,
+		});
+		await createWebhook(w.ctx, w.admin, w.ws.id, {
+			url: "https://hooks.example.com/pulso",
+			events: ["task.updated", "task.status_changed"],
+		});
+		const t = await w.task();
+		const rows = () =>
+			w.ctx.db
+				.select()
+				.from(webhookEventDeliveries)
+				.where(eq(webhookEventDeliveries.taskId, t.id))
+				.orderBy(
+					asc(webhookEventDeliveries.createdAt),
+					asc(webhookEventDeliveries.id),
+				);
+		await w.send("pull_request", pr());
+		await w.send("pull_request", pr({ action: "edited" }));
+		await w.send(
+			"pull_request",
+			pr({ action: "closed", state: "closed", merged: true }),
+		);
+		expect(
+			(await rows()).map((r) => [r.event, JSON.parse(r.changes ?? "null")]),
+		).toEqual([
+			["task.updated", ["links"]],
+			["task.updated", ["links"]],
+		]);
 	});
 
 	it("the move goes out to the workspace webhooks like any status change", async () => {
@@ -603,6 +646,20 @@ describe("GitHub pushes and pings", () => {
 		});
 		const detail = await getTaskById(w.ctx, w.admin, t.id);
 		expect(detail.links[0]?.sha).toBe(sha(1).slice(0, 7));
+	});
+
+	it("a commit on the default branch stays merged when main is merged into a branch", async () => {
+		const w = await world();
+		const t = await w.task();
+		const commits = [{ id: sha(3), message: "PUL-1 en main" }];
+		await w.send("push", push(commits));
+		expect((await w.links(t.id))[0]?.state).toBe("merged");
+		expect(await w.send("push", push(commits, "feat/x"))).toEqual({
+			linked: 0,
+			moved: 0,
+		});
+		expect((await w.links(t.id))[0]?.state).toBe("merged");
+		expect(await w.events(t.id, "link_state")).toHaveLength(0);
 	});
 
 	it("a ping only marks the integration as heard from", async () => {

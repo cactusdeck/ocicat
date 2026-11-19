@@ -369,22 +369,28 @@ async function liveKeys(
 	return new Map(rows.map((r) => [r.key.toUpperCase(), r.projectId]));
 }
 
+/** The tasks one item reaches: all of them, and which ones its current text names. */
+interface Reach {
+	tasks: TaskRow[];
+	named: Set<string>;
+}
+
 /**
- * The tasks each item reaches: the ones its text names (at most
+ * The tasks each item reaches: the ones its text names now (at most
  * `GITHUB_REFS_MAX` distinct references in the whole event, live tasks of
  * live projects of this workspace) and the ones already linked to it — a
- * link stays when the reference is edited out.
+ * link stays when the reference is edited out, but only `named` tasks move.
  */
 async function targetsOf(
 	tx: Tx,
 	workspaceId: string,
 	items: Linkable[],
-): Promise<Map<Linkable, TaskRow[]>> {
+): Promise<Map<Linkable, Reach>> {
 	const keys = await liveKeys(tx, workspaceId);
 	const keySet = new Set(keys.keys());
 	const liveProjects = new Set(keys.values());
 	const byRef = new Map<string, TaskRow | null>();
-	const out = new Map<Linkable, TaskRow[]>();
+	const out = new Map<Linkable, Reach>();
 	const linked = await alreadyLinked(
 		tx,
 		workspaceId,
@@ -409,9 +415,10 @@ async function targetsOf(
 				if (task) found.set(task.id, task);
 			}
 		}
+		const named = new Set(found.keys());
 		for (const task of linked.get(item.externalId) ?? [])
 			found.set(task.id, task);
-		out.set(item, [...found.values()]);
+		out.set(item, { tasks: [...found.values()], named });
 	}
 	return out;
 }
@@ -444,6 +451,15 @@ async function alreadyLinked(
 		}
 	}
 	return out;
+}
+
+/**
+ * A link's state after this event. A commit that reached the default branch
+ * stays `merged`: merging main into a branch pushes the same commits again,
+ * to a branch that is not the default one.
+ */
+function stateAfter(item: Linkable, before: TaskLinkState): TaskLinkState {
+	return item.kind === "commit" && before === "merged" ? "merged" : item.state;
 }
 
 /** The first status (by position) of `category` in the project, if any. */
@@ -560,9 +576,9 @@ export async function handleGithubEvent(
 			StatusRow | "stay" | LinkMoveSkipped
 		>();
 		if (move !== null)
-			for (const list of reached.values())
+			for (const { tasks: list, named } of reached.values())
 				for (const task of list)
-					if (!destinations.has(task.id))
+					if (named.has(task.id) && !destinations.has(task.id))
 						destinations.set(task.id, await destinationOf(tx, task, move));
 		const skipped = (taskId: string) =>
 			destinations.get(taskId) === "no_status"
@@ -572,7 +588,7 @@ export async function handleGithubEvent(
 		let linked = 0;
 		const history: { taskId: string; events: EventInput[] }[] = [];
 		const touched = new Map<string, TaskRow>();
-		for (const [item, list] of reached) {
+		for (const [item, { tasks: list }] of reached) {
 			if (list.length === 0) continue;
 			const existing = await tx
 				.select()
@@ -627,9 +643,10 @@ export async function handleGithubEvent(
 					linked += 1;
 					continue;
 				}
+				const state = stateAfter(item, before.state);
 				const changed =
 					before.title !== item.title ||
-					before.state !== item.state ||
+					before.state !== state ||
 					before.author !== item.author ||
 					before.url !== item.url;
 				if (!changed) continue;
@@ -637,17 +654,21 @@ export async function handleGithubEvent(
 					.update(taskLinks)
 					.set({
 						title: item.title,
-						state: item.state,
+						state,
 						author: item.author,
 						url: item.url,
 						updatedAt: now,
 					})
 					.where(eq(taskLinks.id, before.id));
-				if (before.state !== item.state) {
+				if (before.state !== state) {
 					const data: LinkStateEventData = {
 						linkId: before.id,
+						kind: item.kind,
+						repo: item.repo,
+						number: item.number,
+						sha: item.sha,
 						from: before.state,
-						to: item.state,
+						to: state,
 						...skipped(task.id),
 					};
 					history.push({

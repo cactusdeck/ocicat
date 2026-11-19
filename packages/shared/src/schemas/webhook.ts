@@ -29,7 +29,8 @@ export const WEBHOOK_PROJECTS_MAX = 200;
 
 /**
  * The names `task.updated` lists in `changes`: a history kind as is, or the
- * group it belongs to (assignees, labels, relations, attachments, fields).
+ * group it belongs to (assignees, labels, relations, attachments, fields,
+ * links).
  */
 export const WEBHOOK_CHANGES = [
 	"title",
@@ -49,6 +50,8 @@ export const WEBHOOK_CHANGES = [
 	"relations",
 	"attachments",
 	"fields",
+	/** A pull request or commit linked from GitHub, or one that changed state. */
+	"links",
 ] as const;
 export type WebhookChange = (typeof WEBHOOK_CHANGES)[number];
 

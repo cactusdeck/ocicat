@@ -123,9 +123,17 @@ export const LinkAddedEventData = z.object({
 });
 export type LinkAddedEventData = z.infer<typeof LinkAddedEventData>;
 
-/** `link_state` data: a linked pull request or commit went from one state to another. */
+/**
+ * `link_state` data: a linked pull request or commit went from one state to
+ * another; what it is is copied so the line names it. Older lines (before
+ * `repo` was kept) have only `linkId`, `from` and `to`.
+ */
 export const LinkStateEventData = z.object({
 	linkId: z.string(),
+	kind: z.enum(["pr", "commit"]).optional(),
+	repo: z.string().optional(),
+	number: z.number().nullable().optional(),
+	sha: z.string().nullable().optional(),
 	from: LinkState,
 	to: LinkState,
 	moveSkipped: LinkMoveSkipped.optional(),

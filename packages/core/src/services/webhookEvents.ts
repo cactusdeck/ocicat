@@ -55,6 +55,8 @@ const CHANGE_OF: Partial<Record<TaskEventKind, WebhookChange>> = {
 	relation_removed: "relations",
 	attachment_added: "attachments",
 	attachment_removed: "attachments",
+	link_added: "links",
+	link_state: "links",
 };
 
 type TaskEmit = Omit<WebhookEmit, "projectId" | "taskId">;
