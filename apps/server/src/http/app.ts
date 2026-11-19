@@ -88,6 +88,8 @@ export type AppDeps = {
 	 * the one it starts. Built without a timer when omitted (kicks do nothing).
 	 */
 	imports?: ImportJobs;
+	/** How long a download may stay open (`EXPORT_MAX_MS`; tests shorten it). */
+	exportMaxMs?: number;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */

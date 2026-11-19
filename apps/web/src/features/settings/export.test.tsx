@@ -25,6 +25,11 @@ describe("Integraciones → Exportar", () => {
 		expect(csv).toHaveAttribute("download");
 		expect(json).toHaveAccessibleDescription(/formato pulso-export/);
 		expect(csv).toHaveAccessibleDescription(/Una fila por tarea/);
+		// The server's limits, said where the downloads start.
+		for (const link of [json, csv])
+			expect(link).toHaveAccessibleDescription(
+				/hasta 2 descargas a la vez.*más de 10 minutos se corta/,
+			);
 		expect(
 			screen.getByText(/usa «Exportar» en la cabecera del proyecto/),
 		).toBeInTheDocument();
@@ -80,6 +85,7 @@ describe("Exportar in the project's header", () => {
 		expect(items[0]).toHaveAttribute("href", "/api/v1/projects/p1/export.json");
 		expect(items[1]).toHaveAttribute("href", "/api/v1/projects/p1/export.csv");
 		for (const item of items) expect(item).toHaveAttribute("download");
+		expect(menu.getByText("Hasta 2 descargas a la vez")).toBeInTheDocument();
 	});
 
 	it("is there for a guest who reads the project, and for an archived one", async () => {

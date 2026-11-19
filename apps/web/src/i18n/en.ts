@@ -1624,6 +1624,9 @@ const en: Record<keyof typeof es, string> = {
 		"Attached files are not inside: the JSON lists them with their name, size and download link.",
 	"export.project":
 		"For a single project, use «Export» in the project's header.",
+	"export.limit":
+		"You can have up to 2 downloads at once; for a third, wait until one finishes. A download open for more than 10 minutes is cut off and left incomplete: ask for it again.",
+	"export.limit.short": "Up to 2 downloads at once",
 	"project.export": "Export",
 	"consent.title": "{client} wants to connect to {instance}",
 	"consent.page": "Authorize access",

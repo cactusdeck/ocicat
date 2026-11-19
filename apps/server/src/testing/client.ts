@@ -195,6 +195,8 @@ export async function makeTestApp(
 		setupToken?: string | null;
 		/** The webhook runner's POST; by default nothing leaves the test (every post fails). */
 		webhookPost?: WebhookPost;
+		/** How long a download may stay open (shortened by tests). */
+		exportMaxMs?: number;
 	} = {},
 ): Promise<TestApp> {
 	const config = testConfig(configOverrides);

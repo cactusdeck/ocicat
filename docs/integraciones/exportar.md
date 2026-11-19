@@ -12,6 +12,8 @@ Descarga tus datos para guardarlos o llevarlos a otra herramienta. Hay dos forma
 
 Exportar necesita el navegador: un token de acceso no puede (un asistente no baja el espacio entero). Solo salen los datos que **tú** puedes ver: los proyectos privados a los que no tienes acceso no aparecen.
 
+Cada persona puede tener **hasta 2 descargas a la vez**; una tercera se rechaza (código 429) hasta que termine alguna. Una descarga abierta más de **10 minutos** se corta y el archivo queda incompleto, y también se corta si pierdes el acceso mientras baja: vuelve a pedirla.
+
 Esto no es una copia de seguridad de la instalación (para eso está `pulso backup`, que guarda la base de datos, los archivos y la clave de secretos). Es una exportación de los datos de trabajo.
 
 ## JSON (`pulso-export`, versión 1)

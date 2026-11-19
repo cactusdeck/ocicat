@@ -256,4 +256,86 @@ describe("export routes", () => {
 			server.close();
 		}
 	}, 60_000);
+
+	/** Opens a download with `who`'s cookies and reads its first chunk; the reader stays open. */
+	async function start(
+		w: Work,
+		who: { cookies: Map<string, string> },
+		path: string,
+	) {
+		const res = await w.t.app.request(`/api/v1${path}`, {
+			headers: {
+				cookie: [...who.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+			},
+		});
+		const reader = res.status === 200 ? res.body?.getReader() : undefined;
+		if (reader) await reader.read();
+		return { res, reader };
+	}
+
+	it("a person has at most 2 downloads at once: the third is 429 with Retry-After and a clear message", async () => {
+		const w = await bootWork();
+		await seedOpenTasks(w, 3 * EXPORT_PAGE);
+		const one = await start(w, w.ana, `/workspaces/${w.ws.id}/export.json`);
+		const two = await start(w, w.ana, `/projects/${w.open.id}/export.csv`);
+		expect([one.res.status, two.res.status]).toEqual([200, 200]);
+		const three = await start(w, w.ana, `/projects/${w.open.id}/export.json`);
+		expect(three.res.status).toBe(429);
+		expect(Number(three.res.headers.get("retry-after"))).toBeGreaterThan(0);
+		const body = (await three.res.json()) as ErrorBody;
+		expect(body.error.code).toBe("rate_limited");
+		expect(body.error.message).toMatch(/2 descargas/);
+		// Someone else is not held back by Ana's downloads.
+		const bea = await start(
+			w,
+			w.bea.client,
+			`/projects/${w.open.id}/export.csv`,
+		);
+		expect(bea.res.status).toBe(200);
+		await bea.reader?.cancel();
+		// Ending one (read to the end, or given up) frees its place.
+		await one.reader?.cancel();
+		const again = await start(w, w.ana, `/projects/${w.open.id}/export.csv`);
+		expect(again.res.status).toBe(200);
+		for (;;) if ((await again.reader?.read())?.done !== false) break;
+		const more = await start(w, w.ana, `/projects/${w.open.id}/export.csv`);
+		expect(more.res.status).toBe(200);
+		await more.reader?.cancel();
+		await two.reader?.cancel();
+		// A refused download (404) does not keep a place either.
+		for (let i = 0; i < 3; i++)
+			expect(
+				(await start(w, w.bea.client, `/projects/${w.secret.id}/export.csv`))
+					.res.status,
+			).toBe(404);
+		const after = await start(
+			w,
+			w.bea.client,
+			`/projects/${w.open.id}/export.csv`,
+		);
+		expect(after.res.status).toBe(200);
+		await after.reader?.cancel();
+	});
+
+	it("a download open past the time limit is cut: incomplete, logged, and its place freed", async () => {
+		const w = await bootWork({}, { exportMaxMs: 150 });
+		await seedOpenTasks(w, 4 * EXPORT_PAGE);
+		const one = await start(w, w.ana, `/projects/${w.open.id}/export.csv`);
+		const two = await start(w, w.ana, `/projects/${w.open.id}/export.json`);
+		await sleep(400);
+		await expect(
+			(async () => {
+				for (;;) if ((await one.reader?.read())?.done !== false) return;
+			})(),
+		).rejects.toThrow();
+		await expect(
+			(async () => {
+				for (;;) if ((await two.reader?.read())?.done !== false) return;
+			})(),
+		).rejects.toThrow();
+		expect(w.t.ctx.warnings.join("\n")).toMatch(/tiempo máximo/);
+		const next = await start(w, w.ana, `/projects/${w.open.id}/export.csv`);
+		expect(next.res.status).toBe(200);
+		await next.reader?.cancel();
+	});
 });

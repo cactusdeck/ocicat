@@ -26,6 +26,9 @@ export function ProjectExportMenu({ projectId }: { projectId: string }) {
 					href: projectExportUrl(projectId, "csv"),
 					download: true,
 				},
+				// The server refuses a third download at once; a link cannot say so.
+				{ separator: true },
+				{ heading: t("export.limit.short") },
 			]}
 		/>
 	);

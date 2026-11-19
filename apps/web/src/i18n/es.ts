@@ -1632,6 +1632,9 @@ const es = {
 		"Los archivos adjuntos no van dentro: el JSON los lista con su nombre, su tamaño y su enlace de descarga.",
 	"export.project":
 		"Para un solo proyecto, usa «Exportar» en la cabecera del proyecto.",
+	"export.limit":
+		"Puedes tener hasta 2 descargas a la vez; si pides una tercera, espera a que termine alguna. Una descarga abierta más de 10 minutos se corta y queda incompleta: vuelve a pedirla.",
+	"export.limit.short": "Hasta 2 descargas a la vez",
 	"project.export": "Exportar",
 	"consent.title": "{client} quiere conectarse a {instance}",
 	"consent.page": "Autorizar acceso",
