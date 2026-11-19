@@ -155,6 +155,13 @@
       "when": 1795097245075,
       "tag": "0021_notify_prefs",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1795098206992,
+      "tag": "0022_daily_digest",
+      "breakpoints": true
     }
   ]
 }

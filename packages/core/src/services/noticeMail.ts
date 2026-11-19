@@ -16,9 +16,14 @@ import {
 import { type AccessMemo, can, createAccessMemo } from "../policy";
 import { mailLocale } from "./mail";
 import type { OutboxRow } from "./mailOutbox";
-import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
+import {
+	loadMailBrand,
+	type MailBlock,
+	type MailListItem,
+	renderMail,
+} from "./mailTemplates";
 import { wantsMail } from "./notifyPrefs";
-import { projectResource } from "./projects";
+import { type ProjectRow, projectResource } from "./projects";
 import { taskRef } from "./realtime";
 import { issueUnsubscribe } from "./unsubscribe";
 
@@ -89,7 +94,8 @@ const asUser = (userId: string): Actor => ({
 	via: "web",
 });
 
-type Notice = {
+/** One notice as a mail lists it (also in the daily digest). */
+export type NoticeLine = {
 	id: string;
 	kind: NotificationKind;
 	ref: string;
@@ -100,19 +106,56 @@ type Notice = {
 	category: string | null;
 };
 
-function verbOf(n: Notice): Verb {
+function verbOf(n: NoticeLine): Verb {
 	if (n.kind !== "status") return n.kind;
 	return n.category === "done" || n.category === "canceled"
 		? `status.${n.category}`
 		: "status";
 }
 
-/** The person's live notices among `ids`, newest first, that they may still read. */
-async function liveNotices(
+/**
+ * Whether the person may read a project now (`project.read`), with one access
+ * memo per workspace and one answer per project for all the calls of one mail.
+ */
+export function projectReader(
+	ctx: Ctx,
+	userId: string,
+): (project: ProjectRow) => Promise<boolean> {
+	const reader = asUser(userId);
+	const memos = new Map<string, AccessMemo>();
+	const readable = new Map<string, boolean>();
+	return async (project) => {
+		let ok = readable.get(project.id);
+		if (ok === undefined) {
+			let memo = memos.get(project.workspaceId);
+			if (!memo) {
+				memo = createAccessMemo(ctx, reader, project.workspaceId);
+				memos.set(project.workspaceId, memo);
+			}
+			ok = await can(
+				ctx,
+				reader,
+				"project.read",
+				projectResource(project),
+				ctx.db,
+				memo,
+			);
+			readable.set(project.id, ok);
+		}
+		return ok;
+	};
+}
+
+/**
+ * The person's live notices among `ids`, newest first, that they may still
+ * read; with `activeProjectsOnly`, none of an archived project (the digest).
+ */
+export async function liveNotices(
 	ctx: Ctx,
 	userId: string,
 	ids: string[],
-): Promise<Notice[]> {
+	opts: { activeProjectsOnly?: boolean } = {},
+): Promise<NoticeLine[]> {
 	const found = [];
 	for (let i = 0; i < ids.length; i += CHUNK) {
 		const rows = await ctx.db
@@ -140,6 +183,7 @@ async function liveNotices(
 					isNull(notifications.readAt),
 					inArray(notifications.kind, KNOWN_KINDS),
 					isNull(tasks.deletedAt),
+					opts.activeProjectsOnly ? isNull(projects.archivedAt) : undefined,
 				),
 			)
 			.orderBy(desc(notifications.id));
@@ -147,29 +191,10 @@ async function liveNotices(
 	}
 	found.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 
-	const reader = asUser(userId);
-	const memos = new Map<string, AccessMemo>();
-	const readable = new Map<string, boolean>();
-	const out: Notice[] = [];
+	const canRead = projectReader(ctx, userId);
+	const out: NoticeLine[] = [];
 	for (const r of found) {
-		let ok = readable.get(r.project.id);
-		if (ok === undefined) {
-			let memo = memos.get(r.project.workspaceId);
-			if (!memo) {
-				memo = createAccessMemo(ctx, reader, r.project.workspaceId);
-				memos.set(r.project.workspaceId, memo);
-			}
-			ok = await can(
-				ctx,
-				reader,
-				"project.read",
-				projectResource(r.project),
-				ctx.db,
-				memo,
-			);
-			readable.set(r.project.id, ok);
-		}
-		if (!ok) continue;
+		if (!(await canRead(r.project))) continue;
 		const ref = taskRef(r, r.project);
 		const base = `${ctx.publicUrl}/w/${encodeURIComponent(r.slug)}`;
 		out.push({
@@ -185,6 +210,16 @@ async function liveNotices(
 		});
 	}
 	return out;
+}
+
+/** A notice as a list item: the task (linked) and who did what. */
+export function noticeItem(n: NoticeLine, locale: Locale): MailListItem {
+	const words = WORDS[locale];
+	return {
+		text: `${n.ref} · ${n.title}`,
+		url: n.url,
+		meta: `${n.actor ?? words.someone} ${words.verb[verbOf(n)]}`,
+	};
 }
 
 /**
@@ -228,11 +263,7 @@ export async function renderNotice(
 		{ kind: "heading", text: words.heading },
 		{
 			kind: "list",
-			items: listed.map((n) => ({
-				text: `${n.ref} · ${n.title}`,
-				url: n.url,
-				meta: `${n.actor ?? words.someone} ${words.verb[verbOf(n)]}`,
-			})),
+			items: listed.map((n) => noticeItem(n, locale)),
 		},
 		...(rest > 0
 			? [{ kind: "paragraph" as const, text: words.more(rest) }]

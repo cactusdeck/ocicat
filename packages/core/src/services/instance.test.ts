@@ -28,6 +28,7 @@ describe("getInstance", () => {
 			auth: { password: true, google: true, github: false },
 			mail: false,
 			setupTokenRequired: false,
+			timeZone: "UTC",
 		});
 	});
 });

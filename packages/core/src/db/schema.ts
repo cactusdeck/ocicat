@@ -17,36 +17,53 @@ export const instanceSettings = sqliteTable("instance_settings", {
 	value: text("value").notNull(),
 });
 
-export const users = sqliteTable("users", {
-	id: text("id").primaryKey(),
-	kind: text("kind", { enum: ["person", "agent"] }).notNull(),
-	email: text("email").unique(),
-	name: text("name").notNull(),
-	passwordHash: text("password_hash"),
-	avatarUrl: text("avatar_url"),
-	locale: text("locale").notNull(),
-	theme: text("theme").notNull(),
-	/** `comfortable` or `compact`: how tight lists and cards are drawn. */
-	density: text("density").notNull().default("comfortable"),
-	isInstanceAdmin: integer("is_instance_admin", { mode: "boolean" }).notNull(),
-	createdAt: integer("created_at").notNull(),
-	disabledAt: integer("disabled_at"),
-	/** When this email was proven to belong to the person; NULL = never proven. */
-	emailVerifiedAt: integer("email_verified_at"),
-	/** A `ColorName` for an agent's avatar; NULL = derive one from the id. */
-	avatarColor: text("avatar_color"),
-	/**
-	 * JSON `{ email: { <kind>: boolean } }`: which notices are also mailed.
-	 * NULL, or a kind missing, means its default (`DEFAULT_NOTIFY_PREFS`).
-	 */
-	notifyPrefs: text("notify_prefs"),
-	/** The daily digest, in columns so the digest job can filter on them. */
-	digestEnabled: integer("digest_enabled", { mode: "boolean" })
-		.notNull()
-		.default(false),
-	/** 0–23, in the installation's time zone. */
-	digestHour: integer("digest_hour").notNull().default(8),
-});
+export const users = sqliteTable(
+	"users",
+	{
+		id: text("id").primaryKey(),
+		kind: text("kind", { enum: ["person", "agent"] }).notNull(),
+		email: text("email").unique(),
+		name: text("name").notNull(),
+		passwordHash: text("password_hash"),
+		avatarUrl: text("avatar_url"),
+		locale: text("locale").notNull(),
+		theme: text("theme").notNull(),
+		/** `comfortable` or `compact`: how tight lists and cards are drawn. */
+		density: text("density").notNull().default("comfortable"),
+		isInstanceAdmin: integer("is_instance_admin", {
+			mode: "boolean",
+		}).notNull(),
+		createdAt: integer("created_at").notNull(),
+		disabledAt: integer("disabled_at"),
+		/** When this email was proven to belong to the person; NULL = never proven. */
+		emailVerifiedAt: integer("email_verified_at"),
+		/** A `ColorName` for an agent's avatar; NULL = derive one from the id. */
+		avatarColor: text("avatar_color"),
+		/**
+		 * JSON `{ email: { <kind>: boolean } }`: which notices are also mailed.
+		 * NULL, or a kind missing, means its default (`DEFAULT_NOTIFY_PREFS`).
+		 */
+		notifyPrefs: text("notify_prefs"),
+		/** The daily digest, in columns so the digest job can filter on them. */
+		digestEnabled: integer("digest_enabled", { mode: "boolean" })
+			.notNull()
+			.default(false),
+		/** 0–23, in the installation's time zone. */
+		digestHour: integer("digest_hour").notNull().default(8),
+		/**
+		 * The last day (`YYYY-MM-DD`, installation's zone) the digest was processed
+		 * for this person, queued or found empty: one per person and day.
+		 */
+		digestLastSentOn: text("digest_last_sent_on"),
+	},
+	(t) => [
+		// The digest sweep of every mail pass: who has it on, by hour.
+		index("users_digest_enabled_digest_hour_idx").on(
+			t.digestEnabled,
+			t.digestHour,
+		),
+	],
+);
 
 export const oauthAccounts = sqliteTable(
 	"oauth_accounts",

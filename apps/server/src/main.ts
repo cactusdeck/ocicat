@@ -99,9 +99,13 @@ async function main(): Promise<void> {
 	// Cycle hand-over: a pass 30 s after start, then every 15 minutes.
 	const cycleJobs = startCycleJobs({ ctx, timeZone: config.timeZone });
 	mcp.start();
-	// Outgoing mail: a pass every 30 s over what core queued (notices today;
-	// nothing queues a digest yet).
-	const mailJobs = startMailJobs({ ctx, render: renderOutbox(ctx) });
+	// Outgoing mail: a pass every 30 s queues the daily digests due in
+	// PULSO_TIMEZONE and sends what core queued (notices and digests).
+	const mailJobs = startMailJobs({
+		ctx,
+		render: renderOutbox(ctx),
+		timeZone: config.timeZone,
+	});
 	// Wake-up webhooks for agents: a pass every 15 s over what core queued.
 	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
 	webhooks.start();

@@ -105,7 +105,7 @@ Con `1` y Pulso expuesto sin proxy, cualquiera puede inventarse su dirección y 
 
 ### `PULSO_TIMEZONE`
 
-La zona horaria con la que Pulso decide qué día es "hoy" para los **ciclos**: un ciclo se cierra y sus tareas sin terminar pasan al siguiente cuando el día de su último día ya terminó en esa zona. Es un nombre de zona IANA, como `America/Guayaquil`, `America/Mexico_City` o `Europe/Madrid`. Por defecto `UTC`.
+La zona horaria con la que Pulso decide qué día es "hoy" para los **ciclos** y a qué hora sale el **resumen diario** por correo: un ciclo se cierra y sus tareas sin terminar pasan al siguiente cuando el día de su último día ya terminó en esa zona, y el resumen de cada persona sale a la hora que eligió, contada en esa zona. Es un nombre de zona IANA, como `America/Guayaquil`, `America/Mexico_City` o `Europe/Madrid`. Por defecto `UTC`.
 
 Pónla en la zona de tu equipo: con `UTC`, un ciclo que termina el viernes se traspasaría el viernes por la tarde en América. Si el nombre no existe, Pulso no arranca y lo dice en una línea. Cambiarla no reescribe nada: la próxima revisión (cada 15 minutos) usa el día de la zona nueva.
 

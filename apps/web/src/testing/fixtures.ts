@@ -99,6 +99,7 @@ export function makeInstance(over: Partial<InstanceDTO> = {}): InstanceDTO {
 		auth: { password: true, google: false, github: false },
 		mail: false,
 		setupTokenRequired: false,
+		timeZone: "UTC",
 		...over,
 	};
 }

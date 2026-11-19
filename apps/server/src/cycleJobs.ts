@@ -1,4 +1,4 @@
-import { type Ctx, rollOverCycles } from "@cactusdeck/pulso-core";
+import { type Ctx, rollOverCycles, zonedClock } from "@cactusdeck/pulso-core";
 
 const MINUTE = 60_000;
 
@@ -8,18 +8,11 @@ export const CYCLE_RUN_EVERY_MS = 15 * MINUTE;
 
 /**
  * The calendar day (`YYYY-MM-DD`) in an IANA zone at the instant `now` (ms):
- * what "today" means for cycles, which end at the end of the day where the team is.
+ * what "today" means for cycles, which end at the end of the day where the
+ * team is. The same day the daily digest uses (core's `zonedClock`).
  */
 export function todayIn(timeZone: string, now: number): string {
-	const parts = new Intl.DateTimeFormat("en-CA", {
-		timeZone,
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-	}).formatToParts(now);
-	const part = (type: string) =>
-		parts.find((p) => p.type === type)?.value ?? "";
-	return `${part("year")}-${part("month")}-${part("day")}`;
+	return zonedClock(timeZone, now).day;
 }
 
 export type CycleJobsOptions = {

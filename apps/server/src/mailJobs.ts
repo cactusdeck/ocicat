@@ -4,6 +4,8 @@ import {
 	mailReady,
 	markResult,
 	type OutboxRow,
+	queueDigests,
+	renderDigest,
 	renderNotice,
 	scrubMailError,
 	takeDue,
@@ -34,6 +36,11 @@ export type MailJobsOptions = {
 	ctx: Ctx;
 	/** The message for a claimed row, or `null` when nothing is left to say (the row is skipped). */
 	render: (row: OutboxRow) => Promise<MailMessage | null>;
+	/**
+	 * `PULSO_TIMEZONE`: each pass first queues the daily digests due in this
+	 * zone (core's `queueDigests`, one indexed query). Without it, no digests.
+	 */
+	timeZone?: string;
 	everyMs?: number;
 	/** Where a pass that broke says so; a failed send is recorded on its row instead. */
 	error?: (line: string) => void;
@@ -48,14 +55,12 @@ export type MailJobs = {
 	stop(): Promise<void>;
 };
 
-/**
- * What each kind of row says: notices are written by core's `renderNotice`.
- * The digest has no writer yet, so a digest row is skipped.
- */
+/** What each kind of row says: core's `renderNotice` and `renderDigest`. */
 export function renderOutbox(
 	ctx: Ctx,
 ): (row: OutboxRow) => Promise<MailMessage | null> {
-	return async (row) => (row.kind === "notice" ? renderNotice(ctx, row) : null);
+	return async (row) =>
+		row.kind === "notice" ? renderNotice(ctx, row) : renderDigest(ctx, row);
 }
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -69,10 +74,11 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Mail on a timer: a pass every 30 seconds (and on `kick()`) claims up to 20
- * due rows and sends them, at most `MAIL_CONCURRENCY` at a time. Passes never overlap, the timer never
- * keeps the process alive, and a failure is recorded on its row (retried by
- * core), never thrown.
+ * Mail on a timer: a pass every 30 seconds (and on `kick()`) queues the daily
+ * digests that are due (with `timeZone`), then claims up to 20 due rows and
+ * sends them, at most `MAIL_CONCURRENCY` at a time. Passes never overlap, the
+ * timer never keeps the process alive, and a failure is recorded on its row
+ * (retried by core), never thrown.
  */
 export function startMailJobs(opts: MailJobsOptions): MailJobs {
 	const { ctx, render } = opts;
@@ -101,6 +107,13 @@ export function startMailJobs(opts: MailJobsOptions): MailJobs {
 	}
 
 	async function pass(): Promise<void> {
+		// The digests due now are queued due now, so this same pass sends them.
+		if (opts.timeZone !== undefined)
+			await queueDigests(ctx, ctx.now(), opts.timeZone).catch((e: unknown) =>
+				error(
+					`Correo: no se pudo preparar el resumen diario: ${scrubMailError(messageOf(e))}`,
+				),
+			);
 		try {
 			const due = await takeDue(ctx);
 			// MAIL_CONCURRENCY workers take the claimed rows one after another.

@@ -10,6 +10,7 @@ import {
 	NOTICE_DELAY_MS,
 	type OutboxRow,
 	runTx,
+	updateProfile,
 	users,
 } from "@cactusdeck/pulso-core";
 import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
@@ -378,5 +379,61 @@ describe("renderOutbox (what main.ts sends with)", () => {
 		await jobs.stop();
 		expect(t.ctx.sent).toHaveLength(0);
 		expect(await statusOf(t.ctx)).toEqual(["skipped"]);
+	});
+
+	it("with the installation's zone, a pass queues the day's digest and sends it, once", async () => {
+		const { t, bob } = await assigned();
+		// The clock starts at midnight UTC: a digest at hour 0 is due now; the
+		// notice (unread, so the digest has something to say) waits 2 minutes.
+		await updateProfile(t.ctx, web(bob.user.id), {
+			notifyPrefs: { digest: { enabled: true, hour: 0 } },
+		});
+		const jobs = startMailJobs({
+			ctx: t.ctx,
+			render: renderOutbox(t.ctx),
+			timeZone: "UTC",
+			...quiet(),
+		});
+		await jobs.runNow();
+		expect(t.ctx.sent).toHaveLength(1);
+		const mail = t.ctx.sent[0];
+		expect(mail?.to).toBe("bob@example.com");
+		expect(mail?.subject).toMatch(/· 2026-01-01$/);
+		expect(mail?.text).toContain("WEB-1");
+		expect(mail?.headers?.["List-Unsubscribe"]).toMatch(
+			/^<https?:\/\/[^>]+\/api\/v1\/unsubscribe\/[\w-]+>$/,
+		);
+		const rows = await t.ctx.db.select().from(mailOutbox);
+		expect(rows.map((r) => [r.kind, r.status]).sort()).toEqual([
+			["digest", "sent"],
+			["notice", "pending"],
+		]);
+
+		t.ctx.advance(60 * 60_000);
+		await jobs.runNow();
+		await jobs.stop();
+		// The notice went out; no second digest the same day.
+		expect(t.ctx.sent.map((m) => m.subject)).toHaveLength(2);
+		expect(
+			(await t.ctx.db.select().from(mailOutbox)).filter(
+				(r) => r.kind === "digest",
+			),
+		).toHaveLength(1);
+	});
+
+	it("without a time zone the pass sweeps no digest", async () => {
+		const { t, bob } = await assigned();
+		await updateProfile(t.ctx, web(bob.user.id), {
+			notifyPrefs: { digest: { enabled: true, hour: 0 } },
+		});
+		const jobs = startMailJobs({
+			ctx: t.ctx,
+			render: renderOutbox(t.ctx),
+			...quiet(),
+		});
+		await jobs.runNow();
+		await jobs.stop();
+		expect(t.ctx.sent).toHaveLength(0);
+		expect(await statusOf(t.ctx)).toEqual(["pending"]);
 	});
 });

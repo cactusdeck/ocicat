@@ -158,6 +158,7 @@ describe("DTO schemas", () => {
 				auth: { password: true, google: false, github: false },
 				mail: false,
 				setupTokenRequired: false,
+				timeZone: "America/Lima",
 			}).apiVersion,
 		).toBe(1);
 		const user = {

@@ -13,5 +13,7 @@ export const InstanceDTO = z.object({
 	mail: z.boolean(),
 	/** Setup needs the link printed in the server console; never the token itself. */
 	setupTokenRequired: z.boolean(),
+	/** `PULSO_TIMEZONE`: the zone of "today" for cycles and of the daily digest's hour. */
+	timeZone: z.string(),
 });
 export type InstanceDTO = z.infer<typeof InstanceDTO>;

@@ -26,6 +26,14 @@ async function setupDone(t: TestApp, client: TestClient = t.client()) {
 	return client;
 }
 
+describe("GET /instance", () => {
+	it("says the installation's time zone (PULSO_TIMEZONE)", async () => {
+		const t = await makeTestApp({ timeZone: "America/Lima" });
+		const res = await t.client().get<{ timeZone: string }>("/instance");
+		expect(res.body.timeZone).toBe("America/Lima");
+	});
+});
+
 describe("POST /setup with a setup token", () => {
 	const TOKEN = "tok-3f9a1c7e5b2d4a60";
 	const publicUrl = "https://tablero.example.com";

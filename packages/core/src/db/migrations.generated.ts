@@ -87,5 +87,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0021_notify_prefs",
 		"sql": "CREATE TABLE `unsubscribe_tokens` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`what` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`used_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `unsubscribe_tokens_token_hash_unique` ON `unsubscribe_tokens` (`token_hash`);--> statement-breakpoint\nALTER TABLE `users` ADD `notify_prefs` text;--> statement-breakpoint\nALTER TABLE `users` ADD `digest_enabled` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `users` ADD `digest_hour` integer DEFAULT 8 NOT NULL;"
+	},
+	{
+		"tag": "0022_daily_digest",
+		"sql": "ALTER TABLE `users` ADD `digest_last_sent_on` text;--> statement-breakpoint\nCREATE INDEX `users_digest_enabled_digest_hour_idx` ON `users` (`digest_enabled`,`digest_hour`);"
 	}
 ];

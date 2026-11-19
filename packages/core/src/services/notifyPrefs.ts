@@ -21,11 +21,16 @@ type PrefsColumns = Pick<
 
 type EmailPrefs = NotifyPrefs["email"];
 
-/** The preference columns of a new account: the defaults (as the database fills them). */
-export const NEW_USER_NOTIFY_PREFS: PrefsColumns = {
+/**
+ * The preference columns of a new account: the defaults (as the database
+ * fills them), and no digest processed yet.
+ */
+export const NEW_USER_NOTIFY_PREFS: PrefsColumns &
+	Pick<typeof users.$inferSelect, "digestLastSentOn"> = {
 	notifyPrefs: null,
 	digestEnabled: DEFAULT_NOTIFY_PREFS.digest.enabled,
 	digestHour: DEFAULT_NOTIFY_PREFS.digest.hour,
+	digestLastSentOn: null,
 };
 
 /** The saved mail choices, each kind completed with its default (NULL, garbage or a kind added later). */
