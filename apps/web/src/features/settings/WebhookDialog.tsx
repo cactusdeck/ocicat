@@ -158,8 +158,14 @@ export function WebhookDialog({
 		try {
 			if (hook) {
 				await update.mutateAsync({ id: hook.id, ...input });
+				update.reset();
 				onSaved();
-			} else onCreated(await create.mutateAsync(input));
+			} else {
+				const made = await create.mutateAsync(input);
+				// The answer holds the secret: the page keeps it on screen; the mutation forgets it now.
+				create.reset();
+				onCreated(made);
+			}
 			onOpenChange(false);
 		} catch (e) {
 			const refusal = refused(e);

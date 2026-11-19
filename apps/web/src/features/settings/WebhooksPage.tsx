@@ -105,6 +105,8 @@ export default function WebhooksPage() {
 				id: hook.id,
 				rotateSecret: true,
 			});
+			// The answer holds the new secret: shown below, forgotten by the mutation now.
+			update.reset();
 			if (result.secret)
 				setFresh({ webhookId: hook.id, url: hook.url, secret: result.secret });
 			setRotated(true);

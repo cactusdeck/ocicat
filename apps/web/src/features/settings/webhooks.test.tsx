@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeMember, makeUser } from "../../testing/fixtures";
 import type { FakeDb } from "../../testing/handlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
@@ -371,6 +372,87 @@ describe("testing and the history", () => {
 		await waitFor(() =>
 			expect(within(list).getAllByRole("listitem")).toHaveLength(3),
 		);
+	});
+});
+
+describe("the secret never stays in a cache", () => {
+	/** Every QueryClient the app mounts during the test. */
+	let clients: QueryClient[] = [];
+	afterEach(() => {
+		vi.restoreAllMocks();
+		clients = [];
+	});
+	function watchClients() {
+		const mount = QueryClient.prototype.mount;
+		vi.spyOn(QueryClient.prototype, "mount").mockImplementation(function (
+			this: QueryClient,
+		) {
+			clients.push(this);
+			return mount.call(this);
+		});
+	}
+	/** Everything the query and mutation caches hold (data, variables, errors), as text (never printed: assertions compare a boolean). */
+	const cached = () =>
+		JSON.stringify(
+			clients.flatMap((c) => [
+				...c
+					.getQueryCache()
+					.getAll()
+					.map((q) => q.state),
+				...c
+					.getMutationCache()
+					.getAll()
+					.map((m) => m.state),
+			]),
+		);
+	/** The secret on screen, read from the block that shows it. */
+	const shownSecret = async () => {
+		const fresh = await screen.findByRole("status", {
+			name: "Secreto del webhook",
+		});
+		const secret = within(fresh).getByText(/^whsec_/).textContent ?? "";
+		expect(secret).toMatch(/^whsec_/);
+		return { fresh, secret };
+	};
+
+	it("after creating: shown only on the page, gone from every cache", async () => {
+		watchClients();
+		const { user } = await open();
+		await user.click(
+			await screen.findByRole("button", { name: "Añadir webhook" }),
+		);
+		const d = within(await screen.findByRole("dialog"));
+		await user.type(d.getByRole("textbox", { name: /Dirección/ }), HOOK);
+		await user.click(d.getByRole("checkbox", { name: "Tarea creada" }));
+		await user.click(d.getByRole("button", { name: "Crear webhook" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		const { fresh, secret } = await shownSecret();
+		expect(clients.length).toBeGreaterThan(0);
+		await waitFor(() => expect(cached().includes(secret)).toBe(false));
+		await user.click(
+			within(fresh).getByRole("button", { name: "Ya lo copié" }),
+		);
+		expect(screen.queryByText(secret)).toBeNull();
+		expect(cached().includes(secret)).toBe(false);
+	});
+
+	it("after rotating: shown only on the page, gone from every cache", async () => {
+		watchClients();
+		const { user } = await open({ webhooks: [makeFakeWebhook()] });
+		await pick(user, HOOK, "Rotar secreto");
+		const dialog = await screen.findByRole("dialog", {
+			name: "¿Rotar el secreto?",
+		});
+		await user.click(
+			within(dialog).getByRole("button", { name: "Rotar secreto" }),
+		);
+		const { fresh, secret } = await shownSecret();
+		await waitFor(() => expect(cached().includes(secret)).toBe(false));
+		await user.click(
+			within(fresh).getByRole("button", { name: "Ya lo copié" }),
+		);
+		expect(screen.queryByText(secret)).toBeNull();
+		expect(cached().includes(secret)).toBe(false);
 	});
 });
 
