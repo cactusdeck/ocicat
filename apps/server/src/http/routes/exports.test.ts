@@ -1,11 +1,63 @@
-import { schema } from "@cactusdeck/pulso-core";
-import { CSV_COLUMNS, PulsoExport } from "@cactusdeck/pulso-shared";
+import { once } from "node:events";
+import { type ClientRequest, type IncomingMessage, request } from "node:http";
+import type { AddressInfo } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import { EXPORT_PAGE, schema } from "@cactusdeck/pulso-core";
+import {
+	CSV_COLUMNS,
+	normalizeSearch,
+	PulsoExport,
+} from "@cactusdeck/pulso-shared";
+import { serve } from "@hono/node-server";
 import { describe, expect, it } from "vitest";
 import { todayIn } from "../../cycleJobs";
 import { bearer, mintToken } from "../../testing/bearer";
 import { bootWork } from "../../testing/work";
 
 type ErrorBody = { error: { code: string; message: string } };
+type Work = Awaited<ReturnType<typeof bootWork>>;
+
+/** `count` tasks in the open project, written straight to the database (fast). */
+async function seedOpenTasks(w: Work, count: number) {
+	const statusId = w.open.statuses[0]?.id ?? "";
+	const rows = Array.from({ length: count }, (_, i) => {
+		const title = `Tarea ${i + 1} para exportar`;
+		return {
+			id: `big-${i + 1}`,
+			projectId: w.open.id,
+			number: i + 1,
+			title,
+			searchText: normalizeSearch(title),
+			description: `Descripción ${i + 1}. `.repeat(8),
+			statusId,
+			priority: "medium" as const,
+			rank: `a${String(i + 1).padStart(6, "0")}`,
+			createdBy: w.admin.userId,
+			createdAt: 1_000 + i,
+			updatedAt: 2_000 + i,
+		};
+	});
+	for (let i = 0; i < rows.length; i += 400)
+		await w.t.ctx.db.insert(schema.tasks).values(rows.slice(i, i + 400));
+}
+
+/** Counts every statement sent to the database from now on; `stop()` restores the client. */
+function statementCounter(w: Work) {
+	type Client = { execute(...a: unknown[]): Promise<unknown> };
+	const client = (w.t.ctx.db as unknown as { $client: Client }).$client;
+	const execute = client.execute;
+	const counter = {
+		count: 0,
+		stop() {
+			client.execute = execute;
+		},
+	};
+	client.execute = (...args) => {
+		counter.count++;
+		return execute.apply(client, args);
+	};
+	return counter;
+}
 
 describe("export routes", () => {
 	it("an admin downloads the workspace as JSON and CSV: attachment, dated name, no-store", async () => {
@@ -130,6 +182,69 @@ describe("export routes", () => {
 		for (const path of all) {
 			const res = await c.get(path, bearer(tok.token));
 			expect({ path, status: res.status }).toEqual({ path, status: 403 });
+		}
+	});
+
+	it("a download cut midway stops the reading of pages (over a real socket)", async () => {
+		const w = await bootWork();
+		// 40 pages make some 16 MB: well past what the socket buffers of the
+		// loopback hold (about 5 MB on macOS), so a reader that stops holds the server back.
+		const PAGES = 40;
+		await seedOpenTasks(w, PAGES * EXPORT_PAGE);
+		const server = serve({
+			fetch: w.t.app.fetch,
+			port: 0,
+			hostname: "127.0.0.1",
+		});
+		await once(server, "listening");
+		const { port } = server.address() as AddressInfo;
+		const cookie = [...w.ana.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+		const open = () =>
+			new Promise<{ req: ClientRequest; res: IncomingMessage }>(
+				(resolve, reject) => {
+					const req = request(
+						{
+							host: "127.0.0.1",
+							port,
+							path: `/api/v1/workspaces/${w.ws.id}/export.json`,
+							headers: { cookie },
+						},
+						(res) => resolve({ req, res }),
+					);
+					req.on("error", reject);
+					req.end();
+				},
+			);
+		/** Waits until no statement has run for `quietMs`: the server is waiting for the reader. */
+		const stillAfter = async (counter: { count: number }, quietMs = 400) => {
+			for (let last = -1; counter.count !== last; await sleep(quietMs))
+				last = counter.count;
+			return counter.count;
+		};
+		try {
+			const whole = statementCounter(w);
+			const all = await open();
+			let size = 0;
+			for await (const chunk of all.res) size += (chunk as Buffer).byteLength;
+			whole.stop();
+			// Every page is read for the whole file.
+			expect(size).toBeGreaterThan(PAGES * 300_000);
+			expect(whole.count).toBeGreaterThan(PAGES * 2);
+
+			const cut = statementCounter(w);
+			const { req, res } = await open();
+			// A reader that takes the first bytes and then stops reading: the server holds back.
+			await new Promise((resolve) => res.once("data", resolve));
+			res.pause();
+			const held = await stillAfter(cut);
+			expect(held).toBeLessThan(whole.count / 2);
+			// Then it goes away: not one more page is read.
+			req.destroy();
+			await sleep(1000);
+			cut.stop();
+			expect(cut.count).toBe(held);
+		} finally {
+			server.close();
 		}
 	});
 });

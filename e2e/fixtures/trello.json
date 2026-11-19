@@ -1,0 +1,213 @@
+{
+	"id": "65952594a1b2c3d4e5f60001",
+	"name": "Lanzamiento app",
+	"desc": "Tablero del lanzamiento",
+	"closed": false,
+	"url": "https://trello.com/b/QwEr1234/lanzamiento-app",
+	"shortLink": "QwEr1234",
+	"labels": [
+		{ "id": "65952594a1b2c3d4e5f60101", "name": "Diseño", "color": "purple" },
+		{ "id": "65952594a1b2c3d4e5f60102", "name": "", "color": "red" }
+	],
+	"lists": [
+		{
+			"id": "65952594a1b2c3d4e5f60201",
+			"name": "Por hacer",
+			"closed": false,
+			"pos": 16384
+		},
+		{
+			"id": "65952594a1b2c3d4e5f60202",
+			"name": "Haciendo",
+			"closed": false,
+			"pos": 32768
+		},
+		{
+			"id": "65952594a1b2c3d4e5f60203",
+			"name": "Hecho",
+			"closed": false,
+			"pos": 49152
+		},
+		{
+			"id": "65952594a1b2c3d4e5f60204",
+			"name": "Ideas viejas",
+			"closed": true,
+			"pos": 8192
+		}
+	],
+	"members": [
+		{
+			"id": "5a1b2c3d4e5f600000000001",
+			"fullName": "Ada Admin",
+			"username": "adaadmin"
+		},
+		{
+			"id": "5a1b2c3d4e5f600000000002",
+			"fullName": "Bruno Díaz",
+			"username": "brunodiaz"
+		}
+	],
+	"cards": [
+		{
+			"id": "659e78b0a1b2c3d4e5f60301",
+			"idShort": 1,
+			"shortUrl": "https://trello.com/c/AbCd0001",
+			"name": "Diseñar pantalla de inicio",
+			"desc": "Usar la paleta nueva.",
+			"closed": false,
+			"idList": "65952594a1b2c3d4e5f60201",
+			"idMembers": ["5a1b2c3d4e5f600000000001"],
+			"idLabels": ["65952594a1b2c3d4e5f60101"],
+			"labels": [
+				{
+					"id": "65952594a1b2c3d4e5f60101",
+					"name": "Diseño",
+					"color": "purple"
+				}
+			],
+			"idChecklists": ["65a0f888a1b2c3d4e5f60401"],
+			"due": "2024-02-15T15:00:00.000Z",
+			"dueComplete": false,
+			"dateLastActivity": "2024-01-17T12:00:00.000Z",
+			"attachments": [
+				{
+					"id": "65a0f888a1b2c3d4e5f60501",
+					"name": "boceto.png",
+					"url": "https://trello.example.com/1/cards/659e78b0a1b2c3d4e5f60301/attachments/boceto.png",
+					"isUpload": true
+				}
+			]
+		},
+		{
+			"id": "65a0f888a1b2c3d4e5f60302",
+			"idShort": 2,
+			"shortUrl": "https://trello.com/c/AbCd0002",
+			"name": "Configurar notificaciones",
+			"desc": "",
+			"closed": false,
+			"idList": "65952594a1b2c3d4e5f60202",
+			"idMembers": ["5a1b2c3d4e5f600000000002"],
+			"idLabels": ["65952594a1b2c3d4e5f60102"],
+			"labels": [
+				{ "id": "65952594a1b2c3d4e5f60102", "name": "", "color": "red" }
+			],
+			"idChecklists": [],
+			"due": null,
+			"dueComplete": false,
+			"dateLastActivity": "2024-01-18T12:00:00.000Z",
+			"attachments": []
+		},
+		{
+			"id": "65a53a60a1b2c3d4e5f60303",
+			"idShort": 3,
+			"shortUrl": "https://trello.com/c/AbCd0003",
+			"name": "Publicar en la tienda",
+			"desc": "",
+			"closed": false,
+			"idList": "65952594a1b2c3d4e5f60203",
+			"idMembers": [],
+			"idLabels": [],
+			"labels": [],
+			"idChecklists": [],
+			"due": null,
+			"dueComplete": false,
+			"dateLastActivity": "2024-01-30T12:00:00.000Z",
+			"attachments": []
+		},
+		{
+			"id": "65ab99a0a1b2c3d4e5f60304",
+			"idShort": 4,
+			"shortUrl": "https://trello.com/c/AbCd0004",
+			"name": "Tarjeta archivada",
+			"desc": "",
+			"closed": true,
+			"idList": "65952594a1b2c3d4e5f60201",
+			"idMembers": [],
+			"idLabels": [],
+			"labels": [],
+			"idChecklists": [],
+			"due": null,
+			"dueComplete": false,
+			"dateLastActivity": "2024-01-21T12:00:00.000Z",
+			"attachments": []
+		},
+		{
+			"id": "65952594a1b2c3d4e5f60305",
+			"idShort": 5,
+			"shortUrl": "https://trello.com/c/AbCd0005",
+			"name": "Idea vieja",
+			"desc": "",
+			"closed": false,
+			"idList": "65952594a1b2c3d4e5f60204",
+			"idMembers": [],
+			"idLabels": [],
+			"labels": [],
+			"idChecklists": [],
+			"due": null,
+			"dueComplete": false,
+			"dateLastActivity": "2024-01-04T12:00:00.000Z",
+			"attachments": []
+		}
+	],
+	"checklists": [
+		{
+			"id": "65a0f888a1b2c3d4e5f60401",
+			"name": "Pantallas",
+			"idCard": "659e78b0a1b2c3d4e5f60301",
+			"pos": 16384,
+			"checkItems": [
+				{
+					"id": "65a0f888a1b2c3d4e5f60411",
+					"name": "Perfil",
+					"state": "incomplete",
+					"pos": 32768
+				},
+				{
+					"id": "65a0f888a1b2c3d4e5f60412",
+					"name": "Inicio",
+					"state": "complete",
+					"pos": 16384
+				}
+			]
+		}
+	],
+	"actions": [
+		{
+			"id": "65bb5d90a1b2c3d4e5f60603",
+			"type": "updateCard",
+			"date": "2024-02-01T09:00:00.000Z",
+			"idMemberCreator": "5a1b2c3d4e5f600000000001",
+			"data": { "card": { "id": "65a53a60a1b2c3d4e5f60303" } }
+		},
+		{
+			"id": "65a75000a1b2c3d4e5f60602",
+			"type": "commentCard",
+			"date": "2024-01-17T10:00:00.000Z",
+			"idMemberCreator": "5a1b2c3d4e5f600000000009",
+			"data": {
+				"text": "Ojo con el modo oscuro.",
+				"card": { "id": "659e78b0a1b2c3d4e5f60301" }
+			},
+			"memberCreator": {
+				"id": "5a1b2c3d4e5f600000000009",
+				"fullName": "Diego Soto",
+				"username": "diegosoto"
+			}
+		},
+		{
+			"id": "65a64000a1b2c3d4e5f60601",
+			"type": "commentCard",
+			"date": "2024-01-16T09:30:00.000Z",
+			"idMemberCreator": "5a1b2c3d4e5f600000000001",
+			"data": {
+				"text": "Primer boceto subido.",
+				"card": { "id": "659e78b0a1b2c3d4e5f60301" }
+			},
+			"memberCreator": {
+				"id": "5a1b2c3d4e5f600000000001",
+				"fullName": "Ada Admin",
+				"username": "adaadmin"
+			}
+		}
+	]
+}

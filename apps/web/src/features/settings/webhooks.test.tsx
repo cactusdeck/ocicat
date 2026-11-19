@@ -634,6 +634,21 @@ describe("keyboard, accessibility and language", () => {
 		expect(add).toHaveFocus();
 	});
 
+	it("a code block takes the keyboard focus: on a phone it scrolls sideways in its own box", async () => {
+		const { user } = await open({ webhooks: [makeFakeWebhook()] });
+		const heading = await screen.findByRole("heading", {
+			name: "Cómo verificar la firma",
+		});
+		const code = heading.closest("section")?.querySelector("pre");
+		expect(code).toHaveTextContent(/createHmac/);
+		expect(code).toHaveAttribute("tabindex", "0");
+		// It sits in the tab order right before its copy button.
+		const copy = screen.getByRole("button", { name: "Copiar ejemplo" });
+		code?.focus();
+		await user.tab();
+		expect(copy).toHaveFocus();
+	});
+
 	it("has no accessibility violations, in light and in dark", async () => {
 		const { user } = await open({
 			webhooks: [

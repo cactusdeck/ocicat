@@ -1,7 +1,10 @@
 // Fails when the server uses more than 300 MB of resident memory with 200 realtime sockets
 // open (20 people x 10 connections, the per-person limit), 20 MCP sessions after a few requests, and
 // 40 slow simultaneous downloads of a 25 MB attachment while 4 uploads of 25 MB stream in at the
-// same time (peak resident memory while they run).
+// same time (peak resident memory while they run). With all of that still open, it then imports a
+// Jira CSV of 10,000 tasks and 30,000 comments (uploaded and imported through the API, peak while
+// it runs), downloads the workspace as JSON and as CSV with a slow reader, and finally three
+// exports of the 10,000 tasks at once, all with slow readers (peak of each phase).
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -9,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { importThroughApi, jiraCsv, slowRead } from "./rss-import.mjs";
 import { closeSessions, openSessions } from "./rss-mcp.mjs";
 import { closeAll, countOpen, openWatchers } from "./rss-sockets.mjs";
 
@@ -28,6 +32,12 @@ const UPLOADS = 4;
 // Content-Length: the server has to take them as they come.
 const UPLOAD_CHUNK_BYTES = 64 * 1024;
 const WRITER_PAUSE_MS = 8;
+// The import: one Jira project of 10,000 tasks with three comments each.
+const IMPORT_TASKS = 10_000;
+const COMMENTS_PER_TASK = 3;
+// The exports read slower than the attachments: a pause after every chunk of the socket.
+const EXPORT_PAUSE_MS = 10;
+const EXPORTS_AT_ONCE = 3;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function freePort() {
@@ -317,7 +327,116 @@ async function run() {
 	console.log(
 		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(idleKb)}; after the upload and a forced GC: ${mb(afterUploadKb)}; peak during ${DOWNLOADS} simultaneous downloads of a ${(ATTACHMENT_BYTES / 1e6).toFixed(0)} MB attachment and ${UPLOADS} streamed uploads of the same size: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
 	);
-	if (rssKb > LIMIT_KB) {
+
+	// The peak resident memory while `work` runs, sampled every 100 ms.
+	async function peakDuring(work) {
+		let peak = rssKbOf(child.pid);
+		let running = true;
+		const sampler = (async () => {
+			while (running) {
+				peak = Math.max(peak, rssKbOf(child.pid));
+				await sleep(100);
+			}
+		})();
+		let result;
+		try {
+			result = await work();
+		} finally {
+			running = false;
+			await sampler;
+		}
+		return { peakKb: Math.max(peak, rssKbOf(child.pid)), result };
+	}
+
+	// 10,000 tasks and 30,000 comments from a Jira CSV, uploaded and imported as the page does.
+	const file = jiraCsv({
+		tasks: IMPORT_TASKS,
+		commentsPerTask: COMMENTS_PER_TASK,
+		key: "BIG",
+		name: "Importación grande",
+	});
+	const fileBytes = Buffer.byteLength(file);
+	const beforeImportKb = await settle(child.pid);
+	const imported = await peakDuring(() =>
+		importThroughApi({
+			origin,
+			cookie,
+			workspaceId: workspace.id,
+			source: "jira",
+			fileName: "jira-10000.csv",
+			body: file,
+		}),
+	);
+	const result = imported.result.result;
+	if (
+		result.created !== IMPORT_TASKS ||
+		result.comments !== IMPORT_TASKS * COMMENTS_PER_TASK
+	)
+		throw new Error(
+			`The import wrote ${result.created} tasks and ${result.comments} comments.`,
+		);
+	console.log(
+		`Import of a Jira CSV of ${(fileBytes / 1e6).toFixed(1)} MB (${IMPORT_TASKS} tasks, ${IMPORT_TASKS * COMMENTS_PER_TASK} comments): before ${mb(beforeImportKb)}, peak while it ran ${mb(imported.peakKb)}`,
+	);
+
+	// The workspace as JSON and as CSV, read slowly; the JSON holds every task and comment.
+	const exportUrl = (format) =>
+		`${origin}/api/v1/workspaces/${workspace.id}/export.${format}`;
+	const beforeExportKb = await settle(child.pid);
+	const json = await peakDuring(() =>
+		slowRead(exportUrl("json"), cookie, {
+			pauseMs: EXPORT_PAUSE_MS,
+			keep: true,
+		}),
+	);
+	const doc = JSON.parse(json.result.text);
+	const bigTasks = doc.tasks.filter((t) => t.ref.startsWith("BIG-"));
+	const bigComments = bigTasks.reduce((n, t) => n + t.comments.length, 0);
+	if (
+		bigTasks.length !== IMPORT_TASKS ||
+		bigComments !== IMPORT_TASKS * COMMENTS_PER_TASK
+	)
+		throw new Error(
+			`The JSON export holds ${bigTasks.length} imported tasks and ${bigComments} comments.`,
+		);
+	const csv = await peakDuring(() =>
+		slowRead(exportUrl("csv"), cookie, { pauseMs: EXPORT_PAUSE_MS }),
+	);
+	console.log(
+		`Slow downloads of the workspace: JSON ${(json.result.bytes / 1e6).toFixed(1)} MB, peak ${mb(json.peakKb)}; CSV ${(csv.result.bytes / 1e6).toFixed(1)} MB, peak ${mb(csv.peakKb)} (before ${mb(beforeExportKb)})`,
+	);
+
+	// Three exports of the imported 10,000 tasks at once, each read slowly.
+	const big = doc.projects.find((p) => p.key === "BIG");
+	if (!big) throw new Error("The JSON export has no BIG project.");
+	const beforeAtOnceKb = await settle(child.pid);
+	const formats = Array.from({ length: EXPORTS_AT_ONCE }, (_, i) =>
+		i % 2 ? "csv" : "json",
+	);
+	const atOnce = await peakDuring(() =>
+		Promise.all(
+			formats.map((format) =>
+				slowRead(
+					`${origin}/api/v1/projects/${big.id}/export.${format}`,
+					cookie,
+					{ pauseMs: EXPORT_PAUSE_MS },
+				),
+			),
+		),
+	);
+	console.log(
+		`${EXPORTS_AT_ONCE} simultaneous slow exports of the ${IMPORT_TASKS}-task project (${formats.join(", ")}; ${atOnce.result.map((r) => `${(r.bytes / 1e6).toFixed(1)} MB`).join(", ")}): before ${mb(beforeAtOnceKb)}, peak ${mb(atOnce.peakKb)}`,
+	);
+
+	const worstKb = Math.max(
+		rssKb,
+		imported.peakKb,
+		json.peakKb,
+		csv.peakKb,
+		atOnce.peakKb,
+	);
+	console.log(`Highest peak: ${mb(worstKb)} (limit ${mb(LIMIT_KB)})`);
+	if (worstKb > LIMIT_KB) {
 		console.error("The server is over the memory budget.");
 		process.exitCode = 1;
 	}

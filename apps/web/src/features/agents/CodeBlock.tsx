@@ -35,7 +35,9 @@ export function CodeBlock({
 	}
 	return (
 		<div className={styles.code}>
-			<pre className={styles.pre}>
+			{/* On a phone a long line scrolls sideways inside the box: the keyboard must reach it. */}
+			{/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling box must be focusable for keyboard users */}
+			<pre className={styles.pre} tabIndex={0}>
 				<code>{text}</code>
 			</pre>
 			<Button ref={button} size="sm" variant="secondary" onClick={copy}>

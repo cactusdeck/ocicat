@@ -110,8 +110,13 @@ export async function drag(page: Page, source: Locator, target: Locator) {
 	await page.mouse.up();
 }
 
-export async function expectNoSeriousViolations(page: Page) {
-	const { violations } = await new AxeBuilder({ page }).analyze();
+/** Fails on any serious or critical axe violation of the page, or only of `include` (a selector). */
+export async function expectNoSeriousViolations(page: Page, include?: string) {
+	const builder = new AxeBuilder({ page });
+	const { violations } = await (include
+		? builder.include(include)
+		: builder
+	).analyze();
 	const serious = violations.filter(
 		(v) => v.impact === "serious" || v.impact === "critical",
 	);
