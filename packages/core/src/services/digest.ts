@@ -25,7 +25,7 @@ import {
 	workspaces,
 } from "../db/schema";
 import { runTx } from "../db/tx";
-import { mailLocale, mailReady } from "./mail";
+import { mailLocale, mailReady, scrubMailError } from "./mail";
 import { enqueueDigest, type OutboxRow } from "./mailOutbox";
 import {
 	loadMailBrand,
@@ -151,7 +151,9 @@ export async function dueDigests(
  * The digest sweep of a mail pass: for each person due, marks the day and,
  * when the digest has something to say, queues it (both in one transaction,
  * so a second sweep the same day finds nothing). Returns how many were
- * queued. Without mail configured nothing is queued nor marked.
+ * queued. Without mail configured nothing is queued nor marked. A person
+ * whose digest fails is skipped (a warning with their id, once a day) and the
+ * sweep goes on with the next.
  */
 export async function queueDigests(
 	ctx: Ctx,
@@ -162,26 +164,58 @@ export async function queueDigests(
 	const { day } = zonedClock(timeZone, now);
 	let queued = 0;
 	for (const userId of await dueDigests(ctx, now, timeZone)) {
-		const content = await buildDigest(ctx, userId, day);
-		const queuedNow = await runTx(ctx, async (tx) => {
-			const [claimed] = await tx
-				.update(users)
-				.set({ digestLastSentOn: day })
-				.where(
-					and(
-						eq(users.id, userId),
-						eq(users.digestEnabled, true),
-						notDoneOn(day),
-					),
-				)
-				.returning({ id: users.id });
-			if (!claimed || content === null) return false;
-			await enqueueDigest(ctx, tx, userId, day);
-			return true;
-		});
-		if (queuedNow) queued++;
+		try {
+			if (await queueDigest(ctx, userId, day)) queued++;
+		} catch (e) {
+			// One person's failure must not hold back the people after them. Not
+			// marked: tried again on the next pass, but said once a day.
+			if (firstFailureToday(ctx, userId, day))
+				ctx.log.warn(
+					`Correo: no se pudo preparar el resumen diario de ${userId}: ${scrubMailError(e instanceof Error ? e.message : String(e))}`,
+				);
+		}
 	}
 	return queued;
+}
+
+/** Marks the day for one person and queues their digest if it says something. */
+async function queueDigest(
+	ctx: Ctx,
+	userId: string,
+	day: string,
+): Promise<boolean> {
+	const content = await buildDigest(ctx, userId, day);
+	return runTx(ctx, async (tx) => {
+		const [claimed] = await tx
+			.update(users)
+			.set({ digestLastSentOn: day })
+			.where(
+				and(
+					eq(users.id, userId),
+					eq(users.digestEnabled, true),
+					notDoneOn(day),
+				),
+			)
+			.returning({ id: users.id });
+		if (!claimed || content === null) return false;
+		await enqueueDigest(ctx, tx, userId, day);
+		return true;
+	});
+}
+
+/** The people whose digest failed on a day, per installation (in memory). */
+const failedToday = new WeakMap<Ctx, { day: string; ids: Set<string> }>();
+
+/** True the first time `userId`'s digest fails on `day`. */
+function firstFailureToday(ctx: Ctx, userId: string, day: string): boolean {
+	let seen = failedToday.get(ctx);
+	if (!seen || seen.day !== day) {
+		seen = { day, ids: new Set() };
+		failedToday.set(ctx, seen);
+	}
+	if (seen.ids.has(userId)) return false;
+	seen.ids.add(userId);
+	return true;
 }
 
 /** My open tasks (assigned to me) due on or before `day`, that I may read. */

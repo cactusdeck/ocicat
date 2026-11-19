@@ -274,6 +274,52 @@ describe("queueDigests (the sweep of each mail pass)", () => {
 		expect(await lastSentOn(s)).toBeNull();
 	});
 
+	it("one person failing does not stop the others; one warning per person and day", async () => {
+		const s = await setup();
+		const cleo = await seedUser(s.ctx, { name: "Cleo" });
+		await seedMembership(s.ctx, { workspaceId: s.ws.id, userId: cleo.id });
+		for (const id of [s.ana.id, cleo.id]) {
+			await s.ctx.db
+				.update(users)
+				.set({ emailVerifiedAt: 1 })
+				.where(eq(users.id, id));
+			await updateProfile(s.ctx, as(id), {
+				notifyPrefs: { digest: { enabled: true } },
+			});
+		}
+		// The sweep goes in id order: the one in the middle fails.
+		const [first, failing, last] = [s.ana.id, s.bob.id, cleo.id].sort();
+		if (!first || !failing || !last) throw new Error("three people");
+		for (const id of [first, failing, last])
+			await s.mine({ dueDate: "2026-01-01" }, id);
+		// Reading a project for that person throws (a broken permission rule).
+		s.ctx.policies.push(async (q, next) => {
+			if (q.actor.kind === "user" && q.actor.userId === failing)
+				throw new Error("broken rule");
+			return next();
+		});
+		const before = s.ctx.warnings.length;
+
+		at(s.ctx, "2026-01-01T08:00:00Z");
+		expect(await queueDigests(s.ctx, s.ctx.now(), "UTC")).toBe(2);
+		expect((await outbox(s)).map((r) => r.userId).sort()).toEqual(
+			[first, last].sort(),
+		);
+		expect(await lastSentOn(s, failing)).toBeNull();
+		// Tried again on every pass, but said once that day.
+		s.ctx.advance(30_000);
+		expect(await queueDigests(s.ctx, s.ctx.now(), "UTC")).toBe(0);
+		const warned = s.ctx.warnings.slice(before);
+		expect(warned).toHaveLength(1);
+		expect(warned[0]).toContain(failing);
+		expect(warned[0]).toContain("broken rule");
+		expect(warned[0]).not.toContain("@");
+		// A new day: said again.
+		at(s.ctx, "2026-01-02T08:00:00Z");
+		await queueDigests(s.ctx, s.ctx.now(), "UTC");
+		expect(s.ctx.warnings.slice(before)).toHaveLength(2);
+	});
+
 	it("'due today' and 'overdue' follow the installation's day", async () => {
 		// 02:00 UTC on Jan 2 is still Jan 1 (21:00) in Lima.
 		for (const [zone, day, list] of [
