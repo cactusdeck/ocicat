@@ -1,8 +1,18 @@
 import { PulsoError } from "@cactusdeck/pulso-shared";
-import { eq, sql } from "drizzle-orm";
+import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createTestCtx, openTestDb } from "../testing/harness";
-import { knownMigrationTags, migrate, pendingMigrations } from "./migrate";
+import {
+	createTestCtx,
+	openPgliteTestDb,
+	openTestDb,
+} from "../testing/harness";
+import { asDb } from "./dialect";
+import {
+	knownMigrationTags,
+	MIGRATIONS,
+	migrate,
+	pendingMigrations,
+} from "./migrate";
 import { migrations } from "./migrations.generated";
 import { memberships, teams, users, workspaces } from "./schema";
 
@@ -66,6 +76,76 @@ describe("migrate with an injected list", () => {
 		expect(await pendingMigrations(db, list)).toEqual([]);
 		// the embedded tags are unknown to this list
 		await expect(pendingMigrations(db)).rejects.toBeInstanceOf(PulsoError);
+	});
+});
+
+describe("migrate on PostgreSQL", () => {
+	/** An empty PGlite: `pg` to look inside, `db` for the code under test. */
+	const emptyPg = async () => {
+		const pg = await openPgliteTestDb({ migrate: false });
+		const rows = async <T>(query: SQL) => (await pg.execute(query)).rows as T[];
+		return { db: asDb(pg), rows };
+	};
+	type Pg = Awaited<ReturnType<typeof emptyPg>>;
+	const tagsIn = async ({ rows }: Pg) =>
+		(
+			await rows<{ tag: string }>(
+				sql`SELECT tag FROM __pulso_migrations ORDER BY tag`,
+			)
+		).map((r) => r.tag);
+
+	it("applies the PostgreSQL list (the same tags) to an empty database, then nothing", async () => {
+		const pg = await emptyPg();
+		const tags = MIGRATIONS.postgres.map((m) => m.tag);
+		expect(tags).toEqual(knownMigrationTags());
+		expect(await pendingMigrations(pg.db)).toEqual(tags);
+		expect(await migrate(pg.db)).toEqual({ applied: tags });
+		expect(await migrate(pg.db)).toEqual({ applied: [] });
+		expect(await pendingMigrations(pg.db)).toEqual([]);
+		expect(await tagsIn(pg)).toEqual(tags);
+		// The schema is really there: a table of the latest migration.
+		expect(await pg.rows(sql`SELECT id FROM import_jobs`)).toEqual([]);
+	});
+
+	it("keeps applied_at as a bigint (Date.now() overflows a PostgreSQL integer)", async () => {
+		const pg = await emptyPg();
+		await migrate(pg.db, { migrations: [{ tag: "0000_a", sql: "" }] });
+		expect(
+			await pg.rows(
+				sql`SELECT data_type FROM information_schema.columns WHERE table_name = '__pulso_migrations' AND column_name = 'applied_at'`,
+			),
+		).toEqual([{ data_type: "bigint" }]);
+	});
+
+	it("rejects a database that has a migration this code does not know", async () => {
+		const pg = await emptyPg();
+		await migrate(pg.db);
+		await pg.rows(
+			sql`INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', ${Date.now()})`,
+		);
+		const err = await migrate(pg.db).catch((e: unknown) => e);
+		expect(err).toBeInstanceOf(PulsoError);
+		expect((err as PulsoError).code).toBe("conflict");
+		expect((err as PulsoError).details).toEqual({ unknown: ["9999_future"] });
+	});
+
+	it("leaves no table and no tag behind when a migration fails half way", async () => {
+		const pg = await emptyPg();
+		const list = [
+			{ tag: "0000_a", sql: "CREATE TABLE a (id text)" },
+			{
+				tag: "0001_b",
+				sql: "CREATE TABLE b (id text);\n--> statement-breakpoint\nCREATE TABLE b (id text);",
+			},
+		];
+		await expect(migrate(pg.db, { migrations: list })).rejects.toThrow();
+		expect(await tagsIn(pg)).toEqual(["0000_a"]);
+		expect(
+			await pg.rows(
+				sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('a', 'b')`,
+			),
+		).toEqual([{ table_name: "a" }]);
+		expect(await pendingMigrations(pg.db, list)).toEqual(["0001_b"]);
 	});
 });
 

@@ -7,7 +7,12 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"includes": ["**", "!**/migrations.generated.ts", "!**/migrations/sqlite"]
+		"includes": [
+			"**",
+			"!**/migrations.generated.ts",
+			"!**/migrations/sqlite",
+			"!**/migrations/postgres"
+		]
 	},
 	"formatter": {
 		"enabled": true,

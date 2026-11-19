@@ -1,4 +1,4 @@
-import { getTableName, is } from "drizzle-orm";
+import { getTableName, is, type SQL } from "drizzle-orm";
 import { PgDatabase, PgTable, alias as pgAlias } from "drizzle-orm/pg-core";
 import {
 	type BuildAliasTable,
@@ -20,6 +20,25 @@ export { pgSchema };
 /** Which database a handle (or one of its transactions) talks to. */
 export function dialectOf(db: DbOrTx): Dialect {
 	return is(db, PgDatabase) ? "postgres" : "sqlite";
+}
+
+/** The PostgreSQL side of a handle `dialectOf` named "postgres". */
+type PgHandle = { execute(query: SQL): Promise<unknown> };
+
+/** Runs a statement that returns nothing (DDL, control-table writes). */
+export async function execRaw(db: DbOrTx, query: SQL): Promise<void> {
+	if (dialectOf(db) === "sqlite") await db.run(query);
+	else await (db as unknown as PgHandle).execute(query);
+}
+
+/** Runs a query and returns its rows as plain objects. */
+export async function rowsRaw<T>(db: DbOrTx, query: SQL): Promise<T[]> {
+	if (dialectOf(db) === "sqlite") return db.all<T>(query);
+	const result = await (db as unknown as PgHandle).execute(query);
+	// postgres-js hands back the rows themselves; PGlite, `{ rows }`.
+	return (
+		Array.isArray(result) ? result : (result as { rows: T[] }).rows
+	) as T[];
 }
 
 /**

@@ -12,7 +12,7 @@ import { drizzle } from "drizzle-orm/libsql";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
 import { onTestFinished } from "vitest";
 import type { Ctx, FileStore, Mailer, Secrets } from "../ctx";
-import { pgSchema } from "../db/dialect";
+import { asDb } from "../db/dialect";
 import { migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
@@ -80,26 +80,20 @@ export async function openTestDb(): Promise<Db & { close(): void }> {
 }
 
 /**
- * A fresh in-memory PostgreSQL (PGlite) with every table of `schema.pg.ts`,
- * created straight from the mirror (no migrations). Hand it to the services
- * with `createTestCtx({ db: asDb(pg), dialect: "postgres" })`. `close()`
- * stops it; under Vitest it also runs when the current test finishes.
+ * A fresh in-memory PostgreSQL (PGlite), migrated with `MIGRATIONS.postgres`
+ * (or left empty with `{ migrate: false }`). Hand it to the services with
+ * `createTestCtx({ db: asDb(pg), dialect: "postgres" })`. `close()` stops it;
+ * under Vitest it also runs when the current test finishes.
  */
-export async function openPgliteTestDb(): Promise<
-	PgliteDatabase & { close(): Promise<void> }
-> {
+export async function openPgliteTestDb(
+	options: { migrate?: boolean } = {},
+): Promise<PgliteDatabase & { close(): Promise<void> }> {
 	// Loaded on demand: only PostgreSQL tests pay for the WASM build.
-	const [{ PGlite }, { drizzle: drizzlePg }, kit] = await Promise.all([
+	const [{ PGlite }, { drizzle: drizzlePg }] = await Promise.all([
 		import("@electric-sql/pglite"),
 		import("drizzle-orm/pglite"),
-		import("drizzle-kit/api"),
 	]);
 	const client = new PGlite();
-	const statements = await kit.generateMigration(
-		await kit.generateDrizzleJson({}),
-		await kit.generateDrizzleJson(pgSchema),
-	);
-	for (const statement of statements) await client.exec(statement);
 	let closed: Promise<void> | null = null;
 	const close = () => {
 		closed ??= client.close();
@@ -110,7 +104,9 @@ export async function openPgliteTestDb(): Promise<
 	} catch {
 		// Not inside a Vitest test: the caller must call close().
 	}
-	return Object.assign(drizzlePg(client), { close });
+	const db = Object.assign(drizzlePg(client), { close });
+	if (options.migrate !== false) await migrate(asDb(db));
+	return db;
 }
 
 /**

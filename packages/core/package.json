@@ -9,7 +9,9 @@
 		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
 		"test": "vitest run",
 		"build": "tsc -p tsconfig.json",
-		"db:generate": "drizzle-kit generate && node scripts/embed-migrations.mjs"
+		"db:generate": "node scripts/generate-migrations.mjs",
+		"db:generate:sqlite": "drizzle-kit generate",
+		"db:generate:pg": "drizzle-kit generate --config drizzle.pg.config.ts"
 	},
 	"devDependencies": {
 		"@electric-sql/pglite": "^0.5.17",
