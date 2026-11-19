@@ -48,13 +48,15 @@ async function fire(rt: FakeRealtime, event: LiveEvent) {
 afterEach(() => document.getElementById("pulso-live")?.remove());
 
 describe("following a task", () => {
-	it("its creator follows it: 'Dejar de seguir esta tarea', pressed, with what it brings", async () => {
+	it("its creator follows it: 'Seguir esta tarea' (the name never changes), pressed, with what it brings", async () => {
 		await open();
 		await heading();
 		const button = await screen.findByRole("button", {
-			name: "Dejar de seguir esta tarea",
+			name: "Seguir esta tarea",
 		});
 		expect(button).toHaveAttribute("aria-pressed", "true");
+		// The visible text is part of the name (WCAG 2.5.3); the state rides in aria-pressed.
+		expect(button).toHaveTextContent(/^Seguir$/);
 		expect(button).toHaveAccessibleDescription(
 			/Sigues esta tarea: te avisamos cuando alguien comenta y cuando se termina o se cancela\. Si te asignan o te mencionan, te avisamos siempre\./,
 		);
@@ -64,11 +66,24 @@ describe("following a task", () => {
 		await expectNoA11yViolations();
 	});
 
+	it("in English: 'Follow this task', visible 'Follow', pressed while following", async () => {
+		await renderApp("/w/acme/t/PUL-1", {
+			db: { tasks: tasks(), users: [{ ...ana, locale: "en" }, beto] },
+			locale: "en",
+		});
+		const button = await screen.findByRole("button", {
+			name: "Follow this task",
+		});
+		expect(button).toHaveTextContent(/^Follow$/);
+		expect(button).toHaveAttribute("aria-pressed", "true");
+		expect(button).toHaveAccessibleDescription(/^You follow this task:/);
+	});
+
 	it("unfollows at once (muted on the server) and follows again", async () => {
 		const { db, user } = await open({ latency: 150 });
 		await heading();
 		await user.click(
-			await screen.findByRole("button", { name: "Dejar de seguir esta tarea" }),
+			await screen.findByRole("button", { name: "Seguir esta tarea" }),
 		);
 		// The screen does not wait for the answer.
 		const follow = screen.getByRole("button", { name: "Seguir esta tarea" });
@@ -84,7 +99,7 @@ describe("following a task", () => {
 		expect(calls(db, "/tasks/t1/subscription")).toEqual(["DELETE"]);
 		await user.click(follow);
 		expect(
-			screen.getByRole("button", { name: "Dejar de seguir esta tarea" }),
+			screen.getByRole("button", { name: "Seguir esta tarea" }),
 		).toHaveAttribute("aria-pressed", "true");
 		await waitFor(() => expect(db.subscriptions[0]?.state).toBe("following"));
 		expect(calls(db, "/tasks/t1/subscription")).toEqual(["DELETE", "PUT"]);
@@ -133,7 +148,7 @@ describe("following a task", () => {
 			]),
 		);
 		const unfollow = screen.getByRole("button", {
-			name: "Dejar de seguir esta tarea",
+			name: "Seguir esta tarea",
 		});
 		expect(unfollow).toHaveFocus();
 		await user.keyboard(" ");
@@ -192,7 +207,7 @@ describe("following a task", () => {
 		);
 		expect(
 			within(dialog).getByRole("button", {
-				name: "Dejar de seguir esta tarea",
+				name: "Seguir esta tarea",
 			}),
 		).toHaveAttribute("aria-pressed", "true");
 		await waitFor(() =>
@@ -208,7 +223,9 @@ describe("following a task", () => {
 		const rt = installRealtime();
 		const { db } = await open(asBeto);
 		await heading();
-		await screen.findByRole("button", { name: "Seguir esta tarea" });
+		expect(
+			await screen.findByRole("button", { name: "Seguir esta tarea" }),
+		).toHaveAttribute("aria-pressed", "false");
 		db.subscriptions.push({
 			userId: "u2",
 			targetType: "task",
@@ -222,9 +239,8 @@ describe("following a task", () => {
 			taskId: "t1",
 			at: Date.now(),
 		});
-		expect(
-			await screen.findByRole("button", { name: "Dejar de seguir esta tarea" }),
-		).toHaveAttribute("aria-pressed", "true");
+		const button = screen.getByRole("button", { name: "Seguir esta tarea" });
+		await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
 	});
 });
 
@@ -244,7 +260,7 @@ describe("following a project", () => {
 		);
 		await user.click(follow);
 		const unfollow = screen.getByRole("button", {
-			name: "Dejar de seguir este proyecto",
+			name: "Seguir este proyecto",
 		});
 		expect(unfollow).toHaveAttribute("aria-pressed", "true");
 		expect(unfollow).toHaveAccessibleDescription(/^Sigues este proyecto:/);
@@ -315,7 +331,9 @@ describe("following a project", () => {
 	it("a change made in another tab arrives live", async () => {
 		const rt = installRealtime();
 		const { db } = await project();
-		await screen.findByRole("button", { name: "Seguir este proyecto" });
+		expect(
+			await screen.findByRole("button", { name: "Seguir este proyecto" }),
+		).toHaveAttribute("aria-pressed", "false");
 		db.subscriptions.push({
 			userId: "u1",
 			targetType: "project",
@@ -329,10 +347,7 @@ describe("following a project", () => {
 			taskId: null,
 			at: Date.now(),
 		});
-		expect(
-			await screen.findByRole("button", {
-				name: "Dejar de seguir este proyecto",
-			}),
-		).toHaveAttribute("aria-pressed", "true");
+		const button = screen.getByRole("button", { name: "Seguir este proyecto" });
+		await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
 	});
 });

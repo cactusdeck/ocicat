@@ -1793,15 +1793,12 @@ const en: Record<keyof typeof es, string> = {
 	"notify.unverified":
 		"Verify your email (above, in Your profile) to get notices by email.",
 	"follow.follow": "Follow",
-	"follow.unfollow": "Unfollow",
 	"follow.task.follow": "Follow this task",
-	"follow.task.unfollow": "Unfollow this task",
 	"follow.task.on":
 		"You follow this task: we let you know when someone comments and when it is done or canceled.",
 	"follow.task.off":
 		"If you follow it, we let you know when someone comments and when it is done or canceled.",
 	"follow.project.follow": "Follow this project",
-	"follow.project.unfollow": "Unfollow this project",
 	"follow.project.on":
 		"You follow this project: we let you know about its new tasks and the ones done or canceled.",
 	"follow.project.off":

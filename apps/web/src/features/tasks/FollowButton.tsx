@@ -5,10 +5,11 @@ import { Button, useToast } from "../../ui";
 import { NOTIFICATION_SETTINGS } from "../settings/notificationsAnchor";
 
 /**
- * "Seguir" / "Dejar de seguir" a task or a project: a toggle (`aria-pressed`) named for what a
- * press does ("Seguir esta tarea" / "Dejar de seguir esta tarea"), described by its
- * `FollowHint`. It changes at once and goes back, saying why, when the server refuses. Guests
- * and archived projects follow too: following is reading.
+ * "Seguir" a task or a project: a toggle whose name never changes ("Seguir esta tarea", the
+ * visible "Seguir" inside it, WCAG 2.5.3) and whose state is `aria-pressed`, described by its
+ * `FollowHint` (which says "Sigues esta tarea: …" while pressed). It changes at once and goes
+ * back, saying why, when the server refuses. Guests and archived projects follow too: following
+ * is reading.
  */
 export function FollowButton({
 	target,
@@ -39,13 +40,11 @@ export function FollowButton({
 		<Button
 			size="sm"
 			aria-pressed={following}
-			aria-label={t(
-				`follow.${target.type}.${following ? "unfollow" : "follow"}`,
-			)}
+			aria-label={t(`follow.${target.type}.follow`)}
 			aria-describedby={describedBy}
 			onClick={() => void toggle()}
 		>
-			{t(following ? "follow.unfollow" : "follow.follow")}
+			{t("follow.follow")}
 		</Button>
 	);
 }

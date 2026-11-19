@@ -1803,15 +1803,12 @@ const es = {
 	"notify.unverified":
 		"Verifica tu correo (arriba, en Tu perfil) para recibir avisos por correo.",
 	"follow.follow": "Seguir",
-	"follow.unfollow": "Dejar de seguir",
 	"follow.task.follow": "Seguir esta tarea",
-	"follow.task.unfollow": "Dejar de seguir esta tarea",
 	"follow.task.on":
 		"Sigues esta tarea: te avisamos cuando alguien comenta y cuando se termina o se cancela.",
 	"follow.task.off":
 		"Si la sigues, te avisamos cuando alguien comenta y cuando se termina o se cancela.",
 	"follow.project.follow": "Seguir este proyecto",
-	"follow.project.unfollow": "Dejar de seguir este proyecto",
 	"follow.project.on":
 		"Sigues este proyecto: te avisamos de sus tareas nuevas y de las que se terminan o se cancelan.",
 	"follow.project.off":
