@@ -23,6 +23,9 @@
 	user-select: none;
 	outline: none;
 }
+a.item {
+	text-decoration: none;
+}
 .item[data-highlighted] {
 	background: var(--surface-2);
 }

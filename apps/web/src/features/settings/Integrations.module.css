@@ -278,3 +278,194 @@
 	accent-color: var(--accent);
 	cursor: inherit;
 }
+/* ---- Importar y Exportar ---- */
+.importSection {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
+}
+.stepTitle {
+	margin: 0;
+	font-size: var(--text-md);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.stepTitle:focus {
+	outline: none;
+}
+.sources {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.source {
+	display: flex;
+	flex: 1 1 180px;
+	align-items: flex-start;
+	gap: var(--space-2);
+	min-width: 0;
+	padding: var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+	font-size: var(--text-sm);
+	cursor: pointer;
+}
+.source:has(input:checked) {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+.source input {
+	flex: none;
+	margin: 3px 0 0;
+	accent-color: var(--accent);
+}
+.file {
+	max-width: 100%;
+	font-size: var(--text-sm);
+	color: var(--text);
+}
+.progress {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+.progressBar {
+	width: 100%;
+	height: 8px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--surface-2);
+}
+.progressFill {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--accent);
+	transition: width var(--duration) ease;
+}
+.progressText {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+}
+.waiting {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-2);
+}
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.groupTitle {
+	margin: 0;
+	padding: 0;
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+.warnings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-3);
+	border-radius: var(--radius-2);
+	background: var(--surface-2);
+	font-size: var(--text-sm);
+}
+.warnings ul,
+.skipped {
+	margin: 0;
+	padding-left: var(--space-5);
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
+}
+.links {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-sm);
+}
+.links a {
+	color: var(--accent);
+	overflow-wrap: anywhere;
+}
+.failure {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border: 1px solid var(--danger);
+	border-radius: var(--radius-3);
+	background: var(--danger-soft);
+}
+.failureText {
+	margin: 0;
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
+}
+.reviewRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--space-2) var(--space-3);
+	min-width: 0;
+	padding: var(--space-2) var(--space-3);
+}
+.list > .reviewRow + .reviewRow {
+	border-top: 1px solid var(--border);
+}
+.reviewName {
+	flex: 2 1 200px;
+	min-width: 0;
+}
+.reviewKey {
+	display: flex;
+	flex: 1 1 140px;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-1);
+	min-width: 0;
+}
+.reviewLabel {
+	flex: 1 1 160px;
+	min-width: 0;
+	align-self: center;
+	font-size: var(--text-sm);
+	overflow-wrap: anywhere;
+}
+.reviewPicker {
+	flex: 0 1 220px;
+	min-width: 0;
+}
+.hint {
+	flex: 1 1 100%;
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.historyRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-3);
+	padding: var(--space-2) var(--space-3);
+	font-size: var(--text-sm);
+}
+.historyRow + .historyRow {
+	border-top: 1px solid var(--border);
+}
+.historyName {
+	flex: 1 1 160px;
+	min-width: 0;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}

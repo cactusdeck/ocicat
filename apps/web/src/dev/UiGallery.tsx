@@ -9,6 +9,7 @@ import {
 	Avatar,
 	BrandMark,
 	Button,
+	ButtonLink,
 	ColorPicker,
 	Dialog,
 	Field,
@@ -113,6 +114,12 @@ export default function UiGallery() {
 						</Button>
 					</div>
 				))}
+				<div className={styles.row}>
+					<ButtonLink href="#gallery-link">link</ButtonLink>
+					<ButtonLink href="#gallery-link" variant="primary" size="sm">
+						link sm
+					</ButtonLink>
+				</div>
 			</Section>
 
 			<Section title="Input and Field">
@@ -195,6 +202,11 @@ export default function UiGallery() {
 								id: "duplicate",
 								label: "Duplicate",
 								onSelect: () => toast.show({ title: "Duplicate" }),
+							},
+							{
+								id: "download",
+								label: "Download (a link)",
+								href: "#gallery-download",
 							},
 							{
 								id: "archived",

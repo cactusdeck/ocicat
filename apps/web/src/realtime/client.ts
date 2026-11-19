@@ -22,6 +22,7 @@ const EVENT_TYPES = new Set([
 	"subscription",
 	"mcp",
 	"theme",
+	"import",
 	"presence",
 ]);
 const BYE_REASONS = new Set<ByeReason>([
@@ -73,6 +74,8 @@ export function parseMessage(raw: unknown): ServerMessage | null {
 					e.version >= 0
 					? (m as unknown as ServerMessage)
 					: null;
+			if (e.type === "import")
+				return str(e.importId) ? (m as unknown as ServerMessage) : null;
 			if (e.type === "notification")
 				return typeof e.unread === "number"
 					? (m as unknown as ServerMessage)

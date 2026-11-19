@@ -18,6 +18,12 @@ export default function IntegrationsLayout() {
 				<NavLink to={`${base}/github`} className={styles.subtab}>
 					{t("integrations.github")}
 				</NavLink>
+				<NavLink to={`${base}/import`} className={styles.subtab}>
+					{t("integrations.import")}
+				</NavLink>
+				<NavLink to={`${base}/export`} className={styles.subtab}>
+					{t("integrations.export")}
+				</NavLink>
 			</nav>
 			<Outlet />
 		</div>

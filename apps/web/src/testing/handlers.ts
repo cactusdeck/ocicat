@@ -73,6 +73,7 @@ import {
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
+import { type FakeImportJob, importHandlers } from "./importHandlers";
 import {
 	type FakeGithubIntegration,
 	type FakeTaskLink,
@@ -210,6 +211,8 @@ export interface FakeDb {
 	githubIntegrations: FakeGithubIntegration[];
 	/** Pull requests and commits GitHub linked to tasks, as stored. */
 	taskLinks: FakeTaskLink[];
+	/** Imports (Integraciones → Importar) of every workspace, as stored. */
+	imports: FakeImportJob[];
 	/** Board backgrounds of the projects that have one, by project id (as clients read them). */
 	backgrounds: Record<string, ProjectBackgroundDTO>;
 	/** Pending OAuth authorizations by sealed request id. */
@@ -334,6 +337,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		webhookAnswer: { status: 204, durationMs: 87 },
 		githubIntegrations: [],
 		taskLinks: [],
+		imports: [],
 		backgrounds: {},
 		consents: {},
 		consentDecisions: [],
@@ -580,6 +584,16 @@ export function handlersFor(db: FakeDb) {
 			ws,
 		}),
 		...integrationHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			forbidden,
+			roleIn,
+			ws,
+		}),
+		...importHandlers(db, {
 			err,
 			rec,
 			failure,

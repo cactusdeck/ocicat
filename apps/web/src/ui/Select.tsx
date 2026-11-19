@@ -23,6 +23,8 @@ export interface SelectProps {
 	invalid?: boolean;
 	id?: string;
 	"aria-label"?: string;
+	/** More help for the control, besides its Field's hint and error. */
+	"aria-describedby"?: string;
 }
 
 export function Select({
@@ -34,9 +36,12 @@ export function Select({
 	invalid,
 	id,
 	"aria-label": ariaLabel,
+	"aria-describedby": ariaDescribedBy,
 }: SelectProps) {
 	const t = useT();
 	const field = useFieldControl();
+	const describedBy =
+		[field.describedBy, ariaDescribedBy].filter(Boolean).join(" ") || undefined;
 	return (
 		<RadixSelect.Root
 			value={value}
@@ -48,7 +53,7 @@ export function Select({
 				id={id ?? field.id}
 				className={styles.trigger}
 				aria-label={ariaLabel}
-				aria-describedby={field.describedBy}
+				aria-describedby={describedBy}
 				aria-keyshortcuts={field.keyShortcuts}
 				aria-invalid={invalid || field.invalid || undefined}
 			>

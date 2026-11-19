@@ -1,6 +1,11 @@
 export { Avatar, type AvatarProps } from "./Avatar";
 export { BrandMark } from "./BrandMark";
-export { Button, type ButtonProps } from "./Button";
+export {
+	Button,
+	ButtonLink,
+	type ButtonLinkProps,
+	type ButtonProps,
+} from "./Button";
 export { ColorPicker, type ColorPickerProps } from "./ColorPicker";
 export { colorVars } from "./colors";
 export { Dialog, type DialogProps } from "./Dialog";

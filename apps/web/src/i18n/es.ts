@@ -1510,6 +1510,129 @@ const es = {
 	"github.form.labelHint": "Un nombre para reconocerlo, por ejemplo acme/web.",
 	"github.form.labelPlaceholder": "propietario/repositorio",
 	"github.form.submit": "Conectar",
+	"integrations.import": "Importar",
+	"integrations.export": "Exportar",
+	"import.title": "Importar",
+	"import.description":
+		"Trae tus proyectos de Jira, Linear o Trello. Cada proyecto del archivo se convierte en un proyecto nuevo de Pulso; lo que ya tienes no cambia.",
+	"import.loadError": "No se pudieron cargar las importaciones.",
+	"import.source": "¿De dónde viene?",
+	"import.source.jira.help": "CSV «Exportar Excel CSV (todos los campos)»",
+	"import.source.linear.help": "CSV de exportación del espacio",
+	"import.source.trello.help": "JSON de un tablero",
+	"import.source.required": "Elige de dónde viene el archivo.",
+	"import.steps": "Cómo sacar el archivo de {source}",
+	"import.steps.jira.1":
+		"Pon tu perfil de Jira en inglés: Pulso lee la exportación de Jira con las columnas en inglés.",
+	"import.steps.jira.2":
+		"En Jira, abre Filtros → Ver todas las incidencias y elige el proyecto (o déjalos todos).",
+	"import.steps.jira.3":
+		"Pulsa Exportar → «Exportar Excel CSV (todos los campos)» y guarda el archivo.",
+	"import.steps.linear.1":
+		"En Linear, abre los ajustes del espacio → Import / Export.",
+	"import.steps.linear.2":
+		"Pulsa «Export CSV». Linear te envía el archivo por correo cuando está listo.",
+	"import.steps.trello.1":
+		"En Trello, abre el tablero y su menú (…) → Imprimir, exportar y compartir → Exportar como JSON.",
+	"import.steps.trello.2":
+		"Guarda como archivo .json la página que se abre. Un tablero por archivo.",
+	"import.file": "Archivo",
+	"import.file.hint": "Un archivo .{ext} de hasta 25 MB.",
+	"import.file.required": "Elige el archivo.",
+	"import.file.wrongType":
+		"{source} exporta un archivo .{ext}: elige ese archivo.",
+	"import.file.tooBig":
+		"El archivo pesa más de 25 MB, el máximo que Pulso importa.",
+	"import.file.empty": "El archivo está vacío.",
+	"import.upload": "Subir y revisar",
+	"import.uploading": "Subiendo {name}",
+	"import.percent": "{percent} %",
+	"import.reading.title": "Leyendo {name}…",
+	"import.reading.help":
+		"Pulso está leyendo el archivo para proponerte cómo importarlo. Con archivos grandes puede tardar un poco.",
+	"import.discard": "Descartar",
+	"import.discard.title": "¿Descartar este archivo?",
+	"import.discard.help":
+		"Aún no se ha importado nada. Podrás subir otro archivo.",
+	"import.discard.back": "Volver",
+	"import.discarded": "Archivo descartado",
+	"import.review.title": "Revisar la importación",
+	"import.review.summary": "{file} · {source} · {tasks} tareas",
+	"import.review.warnings": "Avisos",
+	"import.review.projects": "Proyectos",
+	"import.review.projects.help":
+		"Cada uno será un proyecto nuevo. Elige su nombre y su clave, el prefijo de sus tareas.",
+	"import.review.include": "Importar {name}",
+	"import.review.tasks": "{count} tareas",
+	"import.review.tasks.one": "1 tarea",
+	"import.review.nameOf": "Nombre de {name}",
+	"import.review.keyOf": "Clave de {name}",
+	"import.review.key.repeated":
+		"Otro proyecto de esta importación ya usa esa clave.",
+	"import.review.key.taken": "Esa clave ya está en uso en este espacio.",
+	"import.review.none": "Elige al menos un proyecto.",
+	"import.review.statuses": "Estados",
+	"import.review.statuses.help":
+		"Cada estado del archivo pasa a una categoría de Pulso. Una categoría que falte se completa con el estado de Pulso.",
+	"import.review.statusesOf": "Estados de {name}",
+	"import.review.archived":
+		"Las tarjetas archivadas de Trello van a «Archivadas», como canceladas. Si prefieres otra categoría, cámbiala aquí.",
+	"import.review.people": "Personas",
+	"import.review.people.help":
+		"Elige quién recibe las tareas de cada persona del archivo. Con «Sin asignar», la tarea queda sin persona y su descripción dice a quién estaba asignada.",
+	"import.review.memberFor": "Miembro para {name}",
+	"import.review.unassigned": "Sin asignar",
+	"import.review.noPeople": "El archivo no nombra a nadie.",
+	"import.start": "Importar",
+	"import.started": "Importación en marcha",
+	"import.running.title": "Importando {name}",
+	"import.running.queued": "En cola: empezará en unos segundos.",
+	"import.running.help":
+		"Puedes salir de esta página: la importación sigue y aquí verás cómo va.",
+	"import.progress": "Progreso de la importación",
+	"import.progress.text": "{done} de {total} tareas",
+	"import.cancel": "Cancelar importación",
+	"import.cancel.title": "¿Cancelar la importación?",
+	"import.cancel.help":
+		"Lo ya importado se queda: si no lo quieres, archiva esos proyectos después.",
+	"import.cancel.back": "Seguir importando",
+	"import.cancelled": "Importación cancelada",
+	"import.cancelled.projects": "Proyectos que se llegaron a crear",
+	"import.cancelled.nothing": "No se llegó a crear nada.",
+	"import.done.title": "Importación terminada",
+	"import.done.summary":
+		"Se importaron {tasks} tareas y {comments} comentarios.",
+	"import.done.projects": "Proyectos creados",
+	"import.projectLink": "{name} ({key})",
+	"import.skipped": "Omitidas ({count})",
+	"import.skipped.item": "{ref}: {reason}",
+	"import.failed.title": "No se pudo importar {name}",
+	"import.retry": "Probar con otro archivo",
+	"import.again": "Importar otro archivo",
+	"import.history": "Importaciones anteriores",
+	"import.history.open": "Ver {name}",
+	"import.history.view": "Ver",
+	"import.state.uploaded": "Leyendo",
+	"import.state.ready": "Por revisar",
+	"import.state.queued": "En cola",
+	"import.state.running": "Importando",
+	"import.state.done": "Terminada",
+	"import.state.failed": "Falló",
+	"import.state.cancelled": "Cancelada",
+	"export.title": "Exportar",
+	"export.description":
+		"Descarga el espacio entero para guardarlo o llevarlo a otra herramienta.",
+	"export.json": "Descargar JSON",
+	"export.json.help":
+		"Todo en el formato pulso-export (versión 1): miembros con su correo, equipos, proyectos (también los archivados), estados, etiquetas, campos, plantillas, ciclos, hitos y tareas con sus comentarios.",
+	"export.csv": "Descargar CSV",
+	"export.csv.help":
+		"Una fila por tarea, con la columna del proyecto. Se abre en una hoja de cálculo.",
+	"export.attachments":
+		"Los archivos adjuntos no van dentro: el JSON los lista con su nombre, su tamaño y su enlace de descarga.",
+	"export.project":
+		"Para un solo proyecto, usa «Exportar» en la cabecera del proyecto.",
+	"project.export": "Exportar",
 	"consent.title": "{client} quiere conectarse a {instance}",
 	"consent.page": "Autorizar acceso",
 	"consent.returnTo":

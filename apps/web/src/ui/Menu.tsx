@@ -19,6 +19,18 @@ export type MenuItem =
 	| { separator: true }
 	| { heading: string; separator?: false; shortcut?: string }
 	| {
+			/** A link (a download, another page): choosing it follows `href` like any link. */
+			separator?: false;
+			heading?: undefined;
+			id: string;
+			label: string;
+			href: string;
+			/** Download the address instead of opening it (`true` keeps the server's file name). */
+			download?: true | string;
+			icon?: ReactNode;
+			shortcut?: undefined;
+	  }
+	| {
 			separator?: false;
 			heading?: undefined;
 			id: string;
@@ -92,6 +104,27 @@ export function Menu({
 								{item.shortcut ? <Hint keys={item.shortcut} /> : null}
 							</>
 						);
+						if ("href" in item) {
+							return (
+								<DropdownMenu.Item
+									key={item.id}
+									asChild
+									className={styles.item}
+									data-tone="default"
+								>
+									<a
+										href={item.href}
+										{...(item.download === undefined
+											? {}
+											: {
+													download: item.download === true ? "" : item.download,
+												})}
+									>
+										{content}
+									</a>
+								</DropdownMenu.Item>
+							);
+						}
 						if (item.checked !== undefined) {
 							return (
 								<DropdownMenu.CheckboxItem

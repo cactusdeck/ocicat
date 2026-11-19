@@ -211,6 +211,12 @@ describe("messages", () => {
 			{ kind: "event", event: { type: "theme", version: 4, at } },
 			{
 				kind: "event",
+				event: { type: "import", workspaceId: "w", importId: "i", at },
+			},
+			{ kind: "event", event: { type: "import", workspaceId: "w", at } },
+			{ kind: "event", event: { type: "import", importId: "i", at } },
+			{
+				kind: "event",
 				event: {
 					type: "presence",
 					scope: { projectId: "p" },

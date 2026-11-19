@@ -20,6 +20,7 @@ import { PresenceAvatars } from "../presence/PresenceAvatars";
 import NotFound from "../shell/NotFound";
 import { useShell } from "../shell/ShellContext";
 import { FollowButton, FollowHint } from "../tasks/FollowButton";
+import { ProjectExportMenu } from "./ProjectExportMenu";
 import styles from "./ProjectLayout.module.css";
 import projectStyles from "./Projects.module.css";
 
@@ -115,6 +116,8 @@ export default function ProjectLayout() {
 					following={project.following}
 					describedBy={followHintId}
 				/>
+				{/* Exporting is reading too: anyone who sees the project. */}
+				<ProjectExportMenu projectId={project.id} />
 			</div>
 			<FollowHint
 				id={followHintId}

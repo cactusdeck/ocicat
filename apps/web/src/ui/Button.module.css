@@ -19,6 +19,9 @@
 		color var(--duration) ease,
 		box-shadow var(--duration) ease;
 }
+a.button {
+	text-decoration: none;
+}
 .button[data-size="sm"] {
 	height: var(--control-h-sm);
 	padding: 0 var(--space-2);

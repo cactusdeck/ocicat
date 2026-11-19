@@ -145,6 +145,53 @@ export function upload<T>(path: string, file: Blob, name: string): Promise<T> {
 	});
 }
 
+/**
+ * {@link upload} that reports how much of the file has left (0–1), for a progress bar: `fetch`
+ * cannot say it, so this one goes through `XMLHttpRequest`. Same answers and errors as {@link api}.
+ */
+export function uploadWithProgress<T>(
+	path: string,
+	file: Blob,
+	name: string,
+	onProgress: (sent: number) => void,
+): Promise<T> {
+	const url = `${API_BASE}${path}${path.includes("?") ? "&" : "?"}name=${encodeURIComponent(name)}`;
+	return new Promise<T>((resolve, reject) => {
+		const xhr = new XMLHttpRequest();
+		// Same origin: the session cookie goes as with `fetch`'s "same-origin".
+		xhr.open("POST", url);
+		xhr.setRequestHeader("accept", "application/json");
+		xhr.setRequestHeader(
+			"content-type",
+			file.type || "application/octet-stream",
+		);
+		xhr.upload.addEventListener("progress", (e) => {
+			if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total);
+		});
+		xhr.addEventListener("error", () =>
+			reject(new ApiError("network", t("errors.network"), 0)),
+		);
+		xhr.addEventListener("load", () => {
+			// The answer is read the way `send` reads a fetch response.
+			const res = new Response(xhr.status === 204 ? null : xhr.responseText, {
+				status: xhr.status,
+			});
+			if (!res.ok) {
+				void readError(res).then(reject);
+				return;
+			}
+			onProgress(1);
+			if (xhr.status === 204) return resolve(undefined as T);
+			try {
+				resolve(JSON.parse(xhr.responseText) as T);
+			} catch {
+				reject(new ApiError("unknown", t("errors.generic"), xhr.status));
+			}
+		});
+		xhr.send(file);
+	});
+}
+
 /** An aborted request is not a failure: rethrow it untouched so TanStack Query can cancel cleanly. */
 function rethrowIfAborted(e: unknown): void {
 	if (e instanceof DOMException && e.name === "AbortError") throw e;

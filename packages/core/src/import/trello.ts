@@ -1,4 +1,7 @@
-import type { StatusCategory } from "@cactusdeck/pulso-shared";
+import {
+	type StatusCategory,
+	TRELLO_ARCHIVED_STATUS,
+} from "@cactusdeck/pulso-shared";
 import {
 	assignProjectKeys,
 	categoryFromName,
@@ -15,8 +18,6 @@ import {
 	withAttachments,
 } from "./model";
 
-/** The status that takes archived cards and the cards of archived lists. */
-export const TRELLO_ARCHIVED_STATUS = "trello:archived";
 /** Trello's board export holds at most this many actions (the newest). */
 const TRELLO_ACTIONS_CAP = 1000;
 

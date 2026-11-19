@@ -30,6 +30,12 @@ export const JIRA_ENGLISH_COLUMNS = {
 	en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export «Excel CSV (all fields)» again.",
 } as const;
 
+/**
+ * The status a Trello import proposes for archived cards and the cards of
+ * archived lists ("Archivadas", suggested as canceled); the review says so.
+ */
+export const TRELLO_ARCHIVED_STATUS = "trello:archived";
+
 /** Largest export file accepted. */
 export const IMPORT_MAX_BYTES = 25 * 1024 * 1024;
 /** Most tasks one export may hold. */

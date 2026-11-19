@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { Button } from "./Button";
+import { Button, ButtonLink } from "./Button";
 
 describe("Button", () => {
 	it("renders a real button of type=button by default", () => {
@@ -9,6 +9,19 @@ describe("Button", () => {
 		const b = screen.getByRole("button", { name: "Save" });
 		expect(b.tagName).toBe("BUTTON");
 		expect(b).toHaveAttribute("type", "button");
+	});
+
+	it("ButtonLink is a link that looks like a button", () => {
+		render(
+			<ButtonLink href="/files/a.csv" download variant="primary">
+				Download
+			</ButtonLink>,
+		);
+		const a = screen.getByRole("link", { name: "Download" });
+		expect(a).toHaveAttribute("href", "/files/a.csv");
+		expect(a).toHaveAttribute("download", "");
+		expect(a).toHaveAttribute("data-variant", "primary");
+		expect(a).toHaveAttribute("data-size", "md");
 	});
 
 	it("allows type=submit", () => {
