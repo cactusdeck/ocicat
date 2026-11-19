@@ -225,7 +225,13 @@ function Step({
 				/>
 			);
 		case "failed":
-			return <ImportFailed job={job} onAgain={onStartOver} />;
+			return (
+				<ImportFailed
+					job={job}
+					workspaceSlug={workspaceSlug}
+					onAgain={onStartOver}
+				/>
+			);
 		case "cancelled":
 			return (
 				<ImportCancelled

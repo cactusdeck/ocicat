@@ -1607,6 +1607,8 @@ const es = {
 	"import.skipped": "Omitidas ({count})",
 	"import.skipped.item": "{ref}: {reason}",
 	"import.failed.title": "No se pudo importar {name}",
+	"import.failed.projects":
+		"Siguen en el espacio con lo que se llegó a importar; puedes archivarlos desde los ajustes de cada proyecto. Volver a intentarlo crea proyectos nuevos.",
 	"import.retry": "Probar con otro archivo",
 	"import.again": "Importar otro archivo",
 	"import.history": "Importaciones anteriores",

@@ -188,17 +188,23 @@ export function ImportDone({
 	);
 }
 
-/** The reader (or the writer) gave up: its reason in plain words, and another try. */
+/**
+ * The reader (or the writer) gave up: its reason in plain words, the projects it had already
+ * created (they stay; another try makes new ones), and another try.
+ */
 export function ImportFailed({
 	job,
+	workspaceSlug,
 	onAgain,
 }: {
 	job: ImportJobDTO;
+	workspaceSlug: string;
 	onAgain(): void;
 }) {
 	const t = useT();
 	const { locale } = useLocale();
 	const id = useId();
+	const projects = job.result?.projects ?? [];
 	return (
 		<section className={styles.importSection} aria-labelledby={id}>
 			<div role="alert" className={styles.failure}>
@@ -216,6 +222,16 @@ export function ImportFailed({
 					</p>
 				) : null}
 			</div>
+			{projects.length > 0 ? (
+				<>
+					<ProjectLinks
+						title={t("import.cancelled.projects")}
+						projects={projects}
+						workspaceSlug={workspaceSlug}
+					/>
+					<p className={styles.note}>{t("import.failed.projects")}</p>
+				</>
+			) : null}
 			<div className={styles.actions}>
 				<Button onClick={onAgain}>{t("import.retry")}</Button>
 			</div>

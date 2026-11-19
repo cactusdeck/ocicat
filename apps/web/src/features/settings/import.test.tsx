@@ -638,6 +638,42 @@ describe("importing and the summary", () => {
 		expect(calls(db, "POST", "/imports/imp1/cancel")).toHaveLength(1);
 	});
 
+	it("a failure midway links the projects already created, so trying again does not duplicate them unseen", async () => {
+		const rt = installRealtime();
+		const { db } = await open({ imports: [running()] });
+		await screen.findByRole("progressbar");
+		await advance(rt, db, "imp1", {
+			state: "failed",
+			error: "La importación se detuvo por un error inesperado",
+			finishedAt: 5,
+			result: {
+				projects: [{ id: "p9", key: "WEB", name: "Web" }],
+				created: 200,
+				comments: 0,
+				skipped: [],
+			},
+		});
+		const failed = within(
+			await screen.findByRole("region", {
+				name: "No se pudo importar jira.csv",
+			}),
+		);
+		const list = failed.getByRole("list", {
+			name: "Proyectos que se llegaron a crear",
+		});
+		expect(
+			within(list).getByRole("link", { name: "Web (WEB)" }),
+		).toHaveAttribute("href", "/w/acme/p/WEB");
+		expect(
+			failed.getByText(
+				/Siguen en el espacio.*archivarlos.*crea proyectos nuevos/,
+			),
+		).toBeInTheDocument();
+		expect(
+			failed.getByRole("button", { name: "Probar con otro archivo" }),
+		).toBeInTheDocument();
+	});
+
 	it("ends with what was created, a link to each project, and what was skipped", async () => {
 		const rt = installRealtime();
 		const { user, db } = await open({ imports: [running()] });

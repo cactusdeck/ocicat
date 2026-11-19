@@ -1599,6 +1599,8 @@ const en: Record<keyof typeof es, string> = {
 	"import.skipped": "Skipped ({count})",
 	"import.skipped.item": "{ref}: {reason}",
 	"import.failed.title": "{name} could not be imported",
+	"import.failed.projects":
+		"They stay in the workspace with what was imported; you can archive them from each project's settings. Trying again creates new projects.",
 	"import.retry": "Try another file",
 	"import.again": "Import another file",
 	"import.history": "Earlier imports",
