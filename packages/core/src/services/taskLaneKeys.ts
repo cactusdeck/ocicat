@@ -10,7 +10,7 @@ import {
 	type SQL,
 	sql,
 } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { aliasOf } from "../db/dialect";
 import { statuses, taskAssignees, tasks } from "../db/schema";
 import type { DbOrTx } from "../db/types";
 
@@ -23,7 +23,7 @@ import type { DbOrTx } from "../db/types";
  * task, unlike the list's "assignee" group.
  */
 export function ownerKey(db: DbOrTx): SQL<string | null> {
-	const a = alias(taskAssignees, "owner_assignment");
+	const a = aliasOf(db, taskAssignees, "owner_assignment");
 	const first = db
 		.select({ userId: a.userId })
 		.from(a)
@@ -35,7 +35,7 @@ export function ownerKey(db: DbOrTx): SQL<string | null> {
 
 /** A live epic with this id (the epic itself is not in the trash). */
 const liveEpic = (db: DbOrTx, id: AnyColumn) => {
-	const e = alias(tasks, "live_epic");
+	const e = aliasOf(db, tasks, "live_epic");
 	return exists(
 		db
 			.select({ one: sql`1` })
@@ -49,7 +49,7 @@ const liveEpic = (db: DbOrTx, id: AnyColumn) => {
  * live epic of its live parent (never for an epic). Null = no epic.
  */
 export function epicKey(db: DbOrTx): SQL<string | null> {
-	const p = alias(tasks, "epic_parent");
+	const p = aliasOf(db, tasks, "epic_parent");
 	const parentEpic = db
 		.select({ epicId: p.epicId })
 		.from(p)

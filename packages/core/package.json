@@ -12,9 +12,10 @@
 		"db:generate": "drizzle-kit generate && node scripts/embed-migrations.mjs"
 	},
 	"devDependencies": {
+		"@electric-sql/pglite": "^0.5.17",
 		"@libsql/client": "^0.18.0",
-		"drizzle-kit": "^0.31.11",
-		"@types/node": "^26.6.6"
+		"@types/node": "^26.6.6",
+		"drizzle-kit": "^0.31.11"
 	},
 	"dependencies": {
 		"@cactusdeck/pulso-shared": "workspace:*",

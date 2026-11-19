@@ -5,8 +5,8 @@ import {
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
 import type { Actor, Ctx } from "../ctx";
+import { aliasOf } from "../db/dialect";
 import { taskRelations, tasks } from "../db/schema";
 import type { DbOrTx } from "../db/types";
 import { loadProjectFor } from "./projects";
@@ -90,7 +90,7 @@ export async function listDependencies(
 	// Two lookups, each by an index: the project's tasks, then their relations from one end
 	// (`from`, then `to`), then the task at the other end. A relation inside the project comes
 	// back from both, once kept; all of them in the order of their ids.
-	const other = alias(tasks, "other_task");
+	const other = aliasOf(ctx.db, tasks, "other_task");
 	const fromHere = await ctx.db
 		.select({
 			id: taskRelations.id,

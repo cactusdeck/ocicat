@@ -9,8 +9,10 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
+import type { PgliteDatabase } from "drizzle-orm/pglite";
 import { onTestFinished } from "vitest";
 import type { Ctx, FileStore, Mailer, Secrets } from "../ctx";
+import { pgSchema } from "../db/dialect";
 import { migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
@@ -78,15 +80,56 @@ export async function openTestDb(): Promise<Db & { close(): void }> {
 }
 
 /**
+ * A fresh in-memory PostgreSQL (PGlite) with every table of `schema.pg.ts`,
+ * created straight from the mirror (no migrations). Hand it to the services
+ * with `createTestCtx({ db: asDb(pg), dialect: "postgres" })`. `close()`
+ * stops it; under Vitest it also runs when the current test finishes.
+ */
+export async function openPgliteTestDb(): Promise<
+	PgliteDatabase & { close(): Promise<void> }
+> {
+	// Loaded on demand: only PostgreSQL tests pay for the WASM build.
+	const [{ PGlite }, { drizzle: drizzlePg }, kit] = await Promise.all([
+		import("@electric-sql/pglite"),
+		import("drizzle-orm/pglite"),
+		import("drizzle-kit/api"),
+	]);
+	const client = new PGlite();
+	const statements = await kit.generateMigration(
+		await kit.generateDrizzleJson({}),
+		await kit.generateDrizzleJson(pgSchema),
+	);
+	for (const statement of statements) await client.exec(statement);
+	let closed: Promise<void> | null = null;
+	const close = () => {
+		closed ??= client.close();
+		return closed;
+	};
+	try {
+		onTestFinished(close);
+	} catch {
+		// Not inside a Vitest test: the caller must call close().
+	}
+	return Object.assign(drizzlePg(client), { close });
+}
+
+/**
  * A fresh, migrated file-backed libSQL database plus fast deterministic
  * collaborators. Pass `overrides` to replace any field (e.g. `{ mailer: null }`).
+ * With `overrides.db` no database is opened: the caller owns (and closes) it.
  */
 export async function createTestCtx(
 	overrides: Partial<Ctx> = {},
 ): Promise<TestCtx> {
-	const db = await openTestDb();
-	await migrate(db);
-	const close = () => db.close();
+	let db: Db;
+	let close = () => {};
+	if (overrides.db) db = overrides.db;
+	else {
+		const own = await openTestDb();
+		await migrate(own);
+		db = own;
+		close = () => own.close();
+	}
 
 	let clock = TEST_EPOCH;
 	const sent: TestCtx["sent"] = [];
@@ -193,6 +236,7 @@ export async function createTestCtx(
 
 	return {
 		db,
+		dialect: "sqlite",
 		now: () => clock,
 		advance: (ms) => {
 			clock += ms;

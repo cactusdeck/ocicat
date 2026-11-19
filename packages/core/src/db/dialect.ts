@@ -1,0 +1,56 @@
+import { getTableName, is } from "drizzle-orm";
+import { PgDatabase, PgTable, alias as pgAlias } from "drizzle-orm/pg-core";
+import {
+	type BuildAliasTable,
+	type SQLiteTable,
+	alias as sqliteAlias,
+} from "drizzle-orm/sqlite-core";
+import * as pgSchema from "./schema.pg";
+import type { Db, DbOrTx } from "./types";
+
+// The one place that knows there are two databases. Services build their SQL
+// with the tables of schema.ts on both; what differs goes through here. No
+// driver is imported: the PostgreSQL client is built by the server (and by the
+// test harness) and handed over with `asDb`.
+
+export type Dialect = "sqlite" | "postgres";
+
+export { pgSchema };
+
+/** Which database a handle (or one of its transactions) talks to. */
+export function dialectOf(db: DbOrTx): Dialect {
+	return is(db, PgDatabase) ? "postgres" : "sqlite";
+}
+
+/**
+ * Hands a drizzle PostgreSQL database to the services with the type they use.
+ * A plain cast, never a wrapper: `runTx` queues writers by the identity of
+ * `ctx.db`.
+ */
+export function asDb(pgDb: unknown): Db {
+	return pgDb as Db;
+}
+
+const pgTables = new Map<string, PgTable>(
+	Object.values(pgSchema as Record<string, unknown>)
+		.filter((t): t is PgTable => is(t, PgTable))
+		.map((t) => [getTableName(t), t]),
+);
+
+/**
+ * `alias(table, name)` for the database `db` talks to. PostgreSQL only renders
+ * a join on an alias of one of its own tables (`"tasks" "other_task"`), so
+ * there the alias is taken from the mirror table of the same name; its columns
+ * have the same names, so the query reads the same.
+ */
+export function aliasOf<T extends SQLiteTable, A extends string>(
+	db: DbOrTx,
+	table: T,
+	name: A,
+): BuildAliasTable<T, A> {
+	if (dialectOf(db) === "sqlite") return sqliteAlias(table, name);
+	const tableName: string = getTableName(table);
+	const mirror = pgTables.get(tableName);
+	if (!mirror) throw new Error(`schema.pg.ts has no table ${tableName}`);
+	return pgAlias(mirror, name) as unknown as BuildAliasTable<T, A>;
+}

@@ -1,4 +1,5 @@
 import type { LiveEventItem, SmtpSecurity } from "@cactusdeck/pulso-shared";
+import type { Dialect } from "./db/dialect";
 import type { Db } from "./db/types";
 
 export type Action =
@@ -178,6 +179,8 @@ export interface Secrets {
 /** Everything a service needs from its environment; core never reaches for globals. */
 export interface Ctx {
 	db: Db;
+	/** Which database `db` is: services stay the same, what differs goes through `db/dialect.ts`. */
+	dialect: Dialect;
 	/** Current time in milliseconds since epoch. */
 	now(): number;
 	newId(): string;

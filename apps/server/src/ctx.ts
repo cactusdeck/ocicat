@@ -46,6 +46,7 @@ export async function prepareStorage(
 export function buildCtx(config: Config, db: Db): Ctx {
 	const ctx: Ctx = {
 		db,
+		dialect: "sqlite",
 		now: Date.now,
 		newId,
 		randomToken,
