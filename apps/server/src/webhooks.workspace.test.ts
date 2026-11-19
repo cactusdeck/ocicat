@@ -207,6 +207,120 @@ describe("workspace webhooks: sending", () => {
 	});
 });
 
+describe("workspace webhooks: draining a backlog", () => {
+	/** One receiver for several webhooks (`/a`, `/b`, …), answering after `delayMs`, counting open requests. */
+	async function receiver(delayMs: number) {
+		const order: string[] = [];
+		const open = { now: 0, max: 0, byPath: new Map<string, number>() };
+		const maxByPath = new Map<string, number>();
+		const server = createServer((req, res) => {
+			const path = req.url ?? "";
+			open.now++;
+			open.max = Math.max(open.max, open.now);
+			const mine = (open.byPath.get(path) ?? 0) + 1;
+			open.byPath.set(path, mine);
+			maxByPath.set(path, Math.max(maxByPath.get(path) ?? 0, mine));
+			req.resume();
+			req.on("end", () => {
+				order.push(path);
+				setTimeout(() => {
+					open.now--;
+					open.byPath.set(path, (open.byPath.get(path) ?? 1) - 1);
+					res.writeHead(204);
+					res.end();
+				}, delayMs);
+			});
+		});
+		servers.push(server);
+		await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+		const port = (server.address() as AddressInfo).port;
+		return { order, open, maxByPath, base: `http://127.0.0.1:${port}` };
+	}
+
+	/** `counts[i]` due pings for webhook `/<letter i>`, the first webhook's rows the oldest. */
+	async function backlog(base: string, counts: number[]) {
+		const w = await bootWork();
+		const ctx = w.t.ctx;
+		const actor: Actor = {
+			kind: "user",
+			userId: w.admin.userId,
+			via: "web",
+			sessionId: "sess",
+		};
+		let at = ctx.now() - 60_000;
+		for (const [i, n] of counts.entries()) {
+			const path = `/${String.fromCharCode(97 + i)}`;
+			const made = await createWebhook(ctx, actor, w.ws.id, {
+				url: `${base}${path}`,
+				events: ["task.created"],
+				allowPrivate: true,
+			});
+			const rows = Array.from({ length: n }, () => {
+				at++;
+				return {
+					id: ctx.newId(),
+					webhookId: made.webhook.id,
+					eventId: ctx.newId(),
+					event: "ping",
+					workspaceId: w.ws.id,
+					at,
+					nextAt: at,
+					createdAt: at,
+				};
+			});
+			for (let k = 0; k < rows.length; k += 200)
+				await ctx.db
+					.insert(webhookEventDeliveries)
+					.values(rows.slice(k, k + 200));
+		}
+		return { ctx };
+	}
+
+	it("1,000 due deliveries across 5 webhooks go out in a few passes, interleaved, with bounded connections", async () => {
+		const target = await receiver(5);
+		const { ctx } = await backlog(target.base, [600, 100, 100, 100, 100]);
+		const runner = createWebhookRunner({ ctx, isSelf: () => false });
+		let passes = 0;
+		let sent = 0;
+		while (sent < 1000 && passes < 10) {
+			passes++;
+			sent += await runner.tick();
+		}
+		expect(sent).toBe(1000);
+		expect(passes).toBeLessThanOrEqual(3);
+		const rows = await ctx.db.select().from(webhookEventDeliveries);
+		expect(rows.every((r) => r.state === "done")).toBe(true);
+		expect(target.order).toHaveLength(1000);
+		// Round-robin: the busy webhook (oldest rows) does not make the others wait.
+		const first = target.order.slice(0, 100);
+		for (const p of ["/a", "/b", "/c", "/d", "/e"])
+			expect(first.filter((x) => x === p).length).toBeGreaterThanOrEqual(10);
+		for (const p of ["/b", "/c", "/d", "/e"])
+			expect(target.order.lastIndexOf(p)).toBeLessThan(600);
+		// Bounded concurrency: a few connections at once, never hundreds.
+		expect(target.open.max).toBeLessThanOrEqual(8);
+		for (const n of target.maxByPath.values()) expect(n).toBeLessThanOrEqual(2);
+	}, 60_000);
+
+	it("a pass stops starting new posts once its time budget is spent", async () => {
+		const target = await receiver(40);
+		const { ctx } = await backlog(target.base, [400]);
+		const runner = createWebhookRunner({
+			ctx,
+			isSelf: () => false,
+			passBudgetMs: 300,
+		});
+		const started = Date.now();
+		const sent = await runner.tick();
+		const took = Date.now() - started;
+		expect(sent).toBeGreaterThan(0);
+		expect(sent).toBeLessThan(400);
+		expect(took).toBeLessThan(300 + 1_000);
+		const rows = await ctx.db.select().from(webhookEventDeliveries);
+		expect(rows.filter((r) => r.state === "pending")).toHaveLength(400 - sent);
+	}, 30_000);
+});
+
 describe("deliverNow (Probar, Reenviar)", () => {
 	it("sends a ping at once, even to a paused webhook, and answers with the result", async () => {
 		const target = await listen(() => 202);

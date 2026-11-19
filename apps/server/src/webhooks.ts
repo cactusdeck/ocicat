@@ -12,7 +12,8 @@ import {
 	type DueDelivery,
 	type DueEventDelivery,
 	listDueDeliveries,
-	listDueEventDeliveries,
+	listDueEventDeliveriesOf,
+	listDueEventWebhooks,
 	loadPendingEventDelivery,
 	parseAddress,
 	pauseAllWebhooks,
@@ -20,6 +21,7 @@ import {
 	pauseWorkspaceWebhook,
 	recordDeliveryResult,
 	recordEventDeliveryResult,
+	WEBHOOK_BATCH,
 	type WebhookAddressCheck,
 	webhookDeliveryById,
 } from "@cactusdeck/pulso-core";
@@ -41,6 +43,38 @@ import type { Config } from "./config";
 /** The loop looks for due deliveries this often (retries are due times in the table, not timers). */
 export const DELIVERY_EVERY_MS = 15_000;
 export const POST_TIMEOUT_MS = 5_000;
+/**
+ * A pass keeps sending workspace deliveries while any is due, but starts no
+ * new post after this long (a post already started ends within its timeout).
+ */
+export const PASS_BUDGET_MS = 10_000;
+/** Workspace posts in flight at once, for the whole installation. */
+export const EVENT_SENDS = 8;
+/** Workspace posts in flight at once to one webhook. */
+export const PER_WEBHOOK_SENDS = 2;
+
+/**
+ * `n` slots handed out in the order they were asked for: a lane that gives
+ * one back and asks again waits behind the others (round-robin).
+ */
+function turns(n: number) {
+	let free = n;
+	const waiting: (() => void)[] = [];
+	return {
+		take(): Promise<void> {
+			if (free > 0) {
+				free--;
+				return Promise.resolve();
+			}
+			return new Promise((resolve) => waiting.push(resolve));
+		},
+		give(): void {
+			const next = waiting.shift();
+			if (next) next();
+			else free++;
+		},
+	};
+}
 
 /**
  * Why an address was refused, in a short code the web translates. `refused`
@@ -377,12 +411,18 @@ export interface WebhookRunnerOptions {
 	lookup?: Lookup;
 	timeoutMs?: number;
 	everyMs?: number;
+	/** Longest a pass keeps starting workspace posts (defaults to `PASS_BUDGET_MS`). */
+	passBudgetMs?: number;
 	/** One line of operational news (never a URL or a secret); defaults to `ctx.log.warn`. */
 	log?: (line: string) => void;
 }
 
 export interface WebhookRunner {
-	/** Sends what is due now (one pass; a pass already running makes this a no-op). Resolves with how many were attempted. */
+	/**
+	 * Sends what is due now (one pass; a pass already running makes this a
+	 * no-op): one batch of agent wake-ups, and workspace deliveries until none
+	 * is due or the pass's budget is spent. Resolves with how many were attempted.
+	 */
 	tick(): Promise<number>;
 	/**
 	 * Sends one pending workspace delivery now, once, paused webhook or not
@@ -402,6 +442,7 @@ export function createWebhookRunner(
 	const { ctx } = options;
 	const send = options.post ?? makePost(options.ca);
 	const timeoutMs = options.timeoutMs ?? POST_TIMEOUT_MS;
+	const passBudgetMs = options.passBudgetMs ?? PASS_BUDGET_MS;
 	const log = options.log ?? ((line: string) => ctx.log.warn(line));
 	let running: Promise<number> | null = null;
 	let timer: ReturnType<typeof setInterval> | null = null;
@@ -477,8 +518,14 @@ export function createWebhookRunner(
 		return { status, durationMs: Date.now() - started };
 	}
 
-	/** One workspace delivery: body built now (or skipped), signed, posted, recorded. */
-	async function deliverEvent(d: DueEventDelivery, final: boolean) {
+	/**
+	 * One workspace delivery: body built now (or skipped), signed, posted,
+	 * recorded. `false` when its webhook is paused now (nothing more to send to it).
+	 */
+	async function deliverEvent(
+		d: DueEventDelivery,
+		final: boolean,
+	): Promise<boolean> {
 		const row = d.delivery;
 		let secret: string;
 		try {
@@ -496,7 +543,7 @@ export function createWebhookRunner(
 					{ ok: false, status: null },
 					{ durationMs: null, final },
 				);
-			return;
+			return false;
 		}
 		const body = await buildWebhookBody(ctx, row);
 		if (body === null) {
@@ -507,7 +554,7 @@ export function createWebhookRunner(
 				{ skipped: true },
 				{ durationMs: null },
 			);
-			return;
+			return true;
 		}
 		const sent = await postSigned(
 			d.url,
@@ -531,24 +578,100 @@ export function createWebhookRunner(
 			log(
 				`Webhook ${row.webhookId} del espacio ${row.workspaceId} pausado: 10 fallos seguidos; revisa la dirección y reanúdalo`,
 			);
+		return !outcome?.paused;
+	}
+
+	/**
+	 * Workspace deliveries, drained until none is due or the pass's time budget
+	 * is spent: one lane per webhook (at most `PER_WEBHOOK_SENDS` posts in
+	 * flight each) sharing `EVENT_SENDS` slots handed out in turn, so a webhook
+	 * with thousands waiting (or a slow receiver) cannot hold back the others.
+	 */
+	async function drainEvents(): Promise<number> {
+		const deadline = Date.now() + passBudgetMs;
+		const open = () => !stopped && Date.now() < deadline;
+		const slots = turns(EVENT_SENDS);
+		const seen = new Set<string>();
+		let attempted = 0;
+		let complained = false;
+		/** One line per pass: a database that refuses would otherwise log every row. */
+		const complain = () => {
+			if (!complained) log("Fallo inesperado al entregar un webhook");
+			complained = true;
+		};
+
+		async function lane(webhookId: string): Promise<void> {
+			const queue: DueEventDelivery[] = [];
+			let refill: Promise<void> | null = null;
+			let done = false;
+			async function next(): Promise<DueEventDelivery | null> {
+				while (!done && open()) {
+					const d = queue.shift();
+					if (d) return d;
+					refill ??= listDueEventDeliveriesOf(
+						ctx,
+						webhookId,
+						ctx.now(),
+						WEBHOOK_BATCH + PER_WEBHOOK_SENDS,
+					)
+						.then((rows) => {
+							// Rows in flight are still pending: never take one twice.
+							const fresh = rows.filter((r) => !seen.has(r.delivery.id));
+							for (const r of fresh) seen.add(r.delivery.id);
+							if (fresh.length === 0) done = true;
+							queue.push(...fresh);
+						})
+						.catch(() => {
+							done = true;
+							complain();
+						})
+						.finally(() => {
+							refill = null;
+						});
+					await refill;
+				}
+				return null;
+			}
+			async function sender(): Promise<void> {
+				for (;;) {
+					const d = await next();
+					if (!d) return;
+					await slots.take();
+					try {
+						if (!open() || done) return;
+						attempted++;
+						if (!(await deliverEvent(d, false))) done = true;
+					} catch {
+						done = true;
+						complain();
+					} finally {
+						slots.give();
+					}
+				}
+			}
+			await Promise.all(
+				Array.from({ length: PER_WEBHOOK_SENDS }, () => sender()),
+			);
+		}
+
+		const hooks = await listDueEventWebhooks(ctx, ctx.now());
+		await Promise.all(hooks.map((id) => lane(id)));
+		return attempted;
 	}
 
 	async function pass(): Promise<number> {
 		const due = await listDueDeliveries(ctx, ctx.now());
-		const events = await listDueEventDeliveries(ctx, ctx.now());
-		await Promise.all([
-			...due.map((d) =>
-				deliver(d).catch(() => {
-					log("Fallo inesperado al entregar un webhook");
-				}),
+		const [, events] = await Promise.all([
+			Promise.all(
+				due.map((d) =>
+					deliver(d).catch(() => {
+						log("Fallo inesperado al entregar un webhook");
+					}),
+				),
 			),
-			...events.map((d) =>
-				deliverEvent(d, false).catch(() => {
-					log("Fallo inesperado al entregar un webhook");
-				}),
-			),
+			drainEvents(),
 		]);
-		return due.length + events.length;
+		return due.length + events;
 	}
 
 	async function deliverNow(deliveryId: string): Promise<WebhookDeliveryDTO> {

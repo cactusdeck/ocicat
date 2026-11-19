@@ -8,6 +8,7 @@ import {
 	isNull,
 	lt,
 	lte,
+	min,
 	ne,
 	notInArray,
 	or,
@@ -335,6 +336,27 @@ export async function listDueEventDeliveries(
 	now: number,
 	limit: number = WEBHOOK_BATCH,
 ): Promise<DueEventDelivery[]> {
+	await failStaleEventDeliveries(ctx, now);
+	return ctx.db
+		.select(dueColumns)
+		.from(webhookEventDeliveries)
+		.innerJoin(webhooks, eq(webhooks.id, webhookEventDeliveries.webhookId))
+		.where(dueEvent(now))
+		.orderBy(asc(webhookEventDeliveries.nextAt), asc(webhookEventDeliveries.id))
+		.limit(limit);
+}
+
+/** Pending, due, and of a webhook that sends (on and not paused). */
+function dueEvent(now: number) {
+	return and(
+		eq(webhookEventDeliveries.state, "pending"),
+		lte(webhookEventDeliveries.nextAt, now),
+		eq(webhooks.active, true),
+		isNull(webhooks.pausedReason),
+	);
+}
+
+async function failStaleEventDeliveries(ctx: Ctx, now: number) {
 	await runTx(ctx, async (tx) => {
 		await tx
 			.update(webhookEventDeliveries)
@@ -346,18 +368,41 @@ export async function listDueEventDeliveries(
 				),
 			);
 	});
+}
+
+/**
+ * The webhooks (on and not paused) that have due deliveries, the one waiting
+ * longest first: the sending loop drains them side by side, one lane each.
+ * Gives up rows stale for a day first, like `listDueEventDeliveries`.
+ */
+export async function listDueEventWebhooks(
+	ctx: Ctx,
+	now: number,
+): Promise<string[]> {
+	await failStaleEventDeliveries(ctx, now);
+	const oldest = min(webhookEventDeliveries.nextAt);
+	const rows = await ctx.db
+		.select({ id: webhookEventDeliveries.webhookId, oldest })
+		.from(webhookEventDeliveries)
+		.innerJoin(webhooks, eq(webhooks.id, webhookEventDeliveries.webhookId))
+		.where(dueEvent(now))
+		.groupBy(webhookEventDeliveries.webhookId)
+		.orderBy(asc(oldest), asc(webhookEventDeliveries.webhookId));
+	return rows.map((r) => r.id);
+}
+
+/** Due deliveries of one webhook that sends, oldest first (a read: nothing is given up here). */
+export async function listDueEventDeliveriesOf(
+	ctx: Ctx,
+	webhookId: string,
+	now: number,
+	limit: number = WEBHOOK_BATCH,
+): Promise<DueEventDelivery[]> {
 	return ctx.db
 		.select(dueColumns)
 		.from(webhookEventDeliveries)
 		.innerJoin(webhooks, eq(webhooks.id, webhookEventDeliveries.webhookId))
-		.where(
-			and(
-				eq(webhookEventDeliveries.state, "pending"),
-				lte(webhookEventDeliveries.nextAt, now),
-				eq(webhooks.active, true),
-				isNull(webhooks.pausedReason),
-			),
-		)
+		.where(and(eq(webhookEventDeliveries.webhookId, webhookId), dueEvent(now)))
 		.orderBy(asc(webhookEventDeliveries.nextAt), asc(webhookEventDeliveries.id))
 		.limit(limit);
 }

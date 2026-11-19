@@ -8,6 +8,8 @@ import { setupTasks } from "../testing/taskFixtures";
 import { createTask } from "./tasks";
 import {
 	listDueEventDeliveries,
+	listDueEventDeliveriesOf,
+	listDueEventWebhooks,
 	pauseAllWebhooks,
 	purgeEventDeliveries,
 	recordEventDeliveryResult,
@@ -68,6 +70,63 @@ describe("the workspace webhook queue", () => {
 		await w.ctx.db.update(webhooks).set({ pausedReason: null });
 		expect(await listDueEventDeliveries(w.ctx, w.ctx.now())).toHaveLength(0);
 		expect((await w.rows())[0]?.state).toBe("failed");
+	});
+
+	it("lists the webhooks with due rows (longest waiting first) and each one's due rows", async () => {
+		const w = await world();
+		const second = await createWebhook(w.ctx, w.admin, w.ws.id, {
+			url: "https://hooks.example.com/otro",
+			events: ["task.created"],
+		});
+		const paused = await createWebhook(w.ctx, w.admin, w.ws.id, {
+			url: "https://hooks.example.com/pausado",
+			events: ["task.created"],
+		});
+		await w.ctx.db
+			.update(webhooks)
+			.set({ pausedReason: "failures" })
+			.where(eq(webhooks.id, paused.webhook.id));
+		await w.task("A");
+		w.ctx.advance(1);
+		await w.task("B");
+		// The first webhook's row of A is done: the second now waits longest.
+		const [firstA] = await listDueEventDeliveriesOf(
+			w.ctx,
+			w.made.webhook.id,
+			w.ctx.now(),
+		);
+		await recordEventDeliveryResult(
+			w.ctx,
+			expectDefined(firstA).delivery.id,
+			w.ctx.now(),
+			{ ok: true, status: 204 },
+			{ durationMs: 1 },
+		);
+		expect(await listDueEventWebhooks(w.ctx, w.ctx.now())).toEqual([
+			second.webhook.id,
+			w.made.webhook.id,
+		]);
+		const ofSecond = await listDueEventDeliveriesOf(
+			w.ctx,
+			second.webhook.id,
+			w.ctx.now(),
+		);
+		expect(ofSecond).toHaveLength(2);
+		expect(
+			ofSecond.every((d) => d.delivery.webhookId === second.webhook.id),
+		).toBe(true);
+		expect(ofSecond[0]?.delivery.at).toBeLessThan(
+			ofSecond[1]?.delivery.at ?? 0,
+		);
+		expect(
+			await listDueEventDeliveriesOf(w.ctx, paused.webhook.id, w.ctx.now()),
+		).toHaveLength(0);
+		// A row stale for a day is given up when the webhooks are listed.
+		w.ctx.advance(WEBHOOK_PENDING_MAX_AGE_MS + 1);
+		expect(await listDueEventWebhooks(w.ctx, w.ctx.now())).toEqual([]);
+		expect((await w.rows()).filter((r) => r.state === "pending")).toHaveLength(
+			0,
+		);
 	});
 
 	it("records success with status and duration and clears the failures", async () => {
