@@ -7,7 +7,15 @@ import {
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { attachments, projectMembers, taskLinks, users } from "../db/schema";
+import {
+	attachments,
+	memberships,
+	projectMembers,
+	projects,
+	taskLinks,
+	tasks,
+	users,
+} from "../db/schema";
 import { parseCsv } from "../import/csv";
 import {
 	expectDefined,
@@ -23,6 +31,8 @@ import { createComment } from "./comments";
 import { createCustomField } from "./customFields";
 import { createCycle } from "./cycles";
 import {
+	EXPORT_PAGE,
+	EXPORT_RECHECK_PAGES,
 	exportProjectJson,
 	exportTasksCsv,
 	exportWorkspaceJson,
@@ -536,4 +546,84 @@ describe("exportTasksCsv", () => {
 				(await rejection(collect(exportTasksCsv(w.ctx, w.token, scope))))?.code,
 			).toBe("forbidden");
 	});
+});
+
+describe("an export that outlives the person's access", () => {
+	/** `count` more live tasks in WEB, written straight to the database (fast). */
+	async function seedWebTasks(
+		w: Awaited<ReturnType<typeof world>>,
+		count: number,
+	) {
+		const statusId = w.web.statuses[0]?.id ?? "";
+		const values = Array.from({ length: count }, (_, i) => ({
+			id: `bulk-${i}`,
+			projectId: w.web.id,
+			number: 1_000 + i,
+			title: `Masiva ${i}`,
+			searchText: `masiva ${i}`,
+			statusId,
+			priority: "none" as const,
+			rank: `b${String(i).padStart(6, "0")}`,
+			createdAt: TEST_EPOCH,
+			updatedAt: TEST_EPOCH,
+		}));
+		for (let i = 0; i < values.length; i += 400)
+			await w.ctx.db.insert(tasks).values(values.slice(i, i + 400));
+	}
+
+	/** Reads `chunks` to the end, counting them; the error that stopped it, if any. */
+	async function drain(chunks: AsyncGenerator<string>) {
+		let count = 0;
+		let text = "";
+		try {
+			for await (const c of chunks) {
+				count++;
+				text += c;
+			}
+			return { count, text, error: undefined };
+		} catch (e) {
+			return { count, text, error: e as { code?: string } };
+		}
+	}
+
+	it(`checks access again every ${EXPORT_RECHECK_PAGES} pages and stops when it is gone`, async () => {
+		const w = await world();
+		await seedWebTasks(w, EXPORT_RECHECK_PAGES * EXPORT_PAGE);
+		const csv = exportTasksCsv(w.ctx, w.bob, { projectId: w.web.id });
+		const json = exportProjectJson(w.ctx, w.bob, w.web.id);
+		// Both have answered (access checked) before Bob loses the project.
+		const header = await csv.next();
+		const head = await json.next();
+		expect(header.done).toBe(false);
+		expect(head.done).toBe(false);
+		await w.ctx.db
+			.update(projects)
+			.set({ visibility: "restricted" })
+			.where(eq(projects.id, w.web.id));
+		const cut = await drain(csv);
+		expect(cut.error?.code).toBe("not_found");
+		// One chunk per page: the first EXPORT_RECHECK_PAGES pages went out, no more.
+		expect(cut.count).toBe(EXPORT_RECHECK_PAGES);
+		const cutJson = await drain(json);
+		expect(cutJson.error?.code).toBe("not_found");
+		expect(cutJson.text).not.toContain('"people"');
+	}, 60_000);
+
+	it("a workspace export stops when its admin is no longer one", async () => {
+		const w = await world();
+		await seedWebTasks(w, EXPORT_RECHECK_PAGES * EXPORT_PAGE);
+		// Bob, not Ana: Ana runs the installation, which manages every workspace.
+		const role = (r: string) =>
+			w.ctx.db
+				.update(memberships)
+				.set({ role: r })
+				.where(eq(memberships.userId, w.bobId));
+		await role("admin");
+		const csv = exportTasksCsv(w.ctx, w.bob, { workspaceId: w.ws.id });
+		expect((await csv.next()).done).toBe(false);
+		await role("member");
+		const cut = await drain(csv);
+		expect(cut.error?.code).toBe("forbidden");
+		expect(cut.count).toBe(EXPORT_RECHECK_PAGES);
+	}, 60_000);
 });

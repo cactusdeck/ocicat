@@ -62,6 +62,13 @@ import { resolveWorkspace } from "./workspaces";
 export const EXPORT_PAGE = 500;
 
 /**
+ * A download can stay open for minutes: every this many pages the export
+ * checks again that the person still has the access it started with, and
+ * stops (the download is left incomplete) when it is gone.
+ */
+export const EXPORT_RECHECK_PAGES = 20;
+
+/**
  * The JSON of a page leaves in pieces of about this many characters: a string
  * of 128 KB or more is a "large object" for V8, freed only by a full
  * collection, so whole pages read by a slow download would pile up in memory.
@@ -86,6 +93,10 @@ interface Reader {
 	readable: Set<string>;
 	/** Key of every project of the workspace, for references. */
 	keys: Map<string, string>;
+	/** Pages of tasks read so far, across projects. */
+	pages: number;
+	/** Throws when the person lost the access the export needs for `project`. */
+	recheck(project: ProjectRow): Promise<void>;
 }
 
 /** Appends to the list under `key`, creating it on first use. */
@@ -130,6 +141,14 @@ async function workspaceReader(
 		showMilestones: await canSeeMilestones(ctx, actor, ws.id),
 		readable,
 		keys: new Map(all.map((p) => [p.id, p.key])),
+		pages: 0,
+		async recheck(project) {
+			await assertCan(ctx, actor, "workspace.manage", {
+				type: "workspace",
+				workspaceId: ws.id,
+			});
+			await loadProjectFor(ctx, actor, project.id, "project.read");
+		},
 	};
 }
 
@@ -159,6 +178,10 @@ async function projectReader(
 		showMilestones: await canSeeMilestones(ctx, actor, ws.id),
 		readable: new Set(await readableProjectIds(ctx, actor, ws.id)),
 		keys: new Map(all.map((p) => [p.id, p.key])),
+		pages: 0,
+		async recheck(p) {
+			await loadProjectFor(ctx, actor, p.id, "project.read");
+		},
 	};
 }
 
@@ -169,10 +192,15 @@ const readerFor = (ctx: Ctx, actor: Actor, scope: ExportScope) =>
 
 // --- pages of tasks ------------------------------------------------------------
 
-/** Live tasks of one project by number, a page at a time. */
+/**
+ * Live tasks of one project by number, a page at a time; access is checked
+ * again before every `EXPORT_RECHECK_PAGES`th page of the export.
+ */
 async function* taskPages(r: Reader, project: ProjectRow) {
 	let after = 0;
 	for (;;) {
+		if (r.pages > 0 && r.pages % EXPORT_RECHECK_PAGES === 0)
+			await r.recheck(project);
 		const rows = await r.ctx.db
 			.select()
 			.from(tasks)
@@ -186,6 +214,7 @@ async function* taskPages(r: Reader, project: ProjectRow) {
 			.orderBy(asc(tasks.number))
 			.limit(EXPORT_PAGE);
 		if (rows.length === 0) return;
+		r.pages++;
 		yield rows;
 		const last = rows.at(-1);
 		if (rows.length < EXPORT_PAGE || !last) return;
