@@ -108,9 +108,106 @@ export function jiraCsv({
 }
 
 /**
+ * A Trello board export (JSON) with `cards` cards, filled up to about `bytes` (never over) by
+ * the cards' descriptions: five lists (one closed), members, labels, a checklist every tenth
+ * card and, as Trello's export holds at most 1,000 actions, 1,000 comments on the newest cards.
+ */
+export function trelloJson({ cards, bytes, name = "Tablero grande" }) {
+	const hex = (n, width = 24) => n.toString(16).padStart(width, "0");
+	// An ObjectId: its first 8 hex digits are the creation time in seconds.
+	const objectId = (seconds, n) => `${hex(seconds, 8)}${hex(n, 16)}`;
+	const start = Date.UTC(2024, 0, 1) / 1000;
+	const lists = ["Por hacer", "Haciendo", "Revisión", "Hecho", "Viejas"].map(
+		(listName, i) => ({
+			id: objectId(start, 0x100 + i),
+			name: listName,
+			closed: i === 4,
+			pos: (i + 1) * 16384,
+		}),
+	);
+	const members = PEOPLE.map((p, i) => ({
+		id: objectId(start, 0x200 + i),
+		fullName: p.name,
+		username: `persona${i + 1}`,
+	}));
+	const labels = ["Diseño", "Backend", "Urgente"].map((labelName, i) => ({
+		id: objectId(start, 0x300 + i),
+		name: labelName,
+		color: ["purple", "blue", "red"][i],
+	}));
+	const board = {
+		id: objectId(start, 1),
+		name,
+		desc: "Tablero de prueba",
+		closed: false,
+		labels,
+		lists,
+		members,
+		cards: [],
+		checklists: [],
+		actions: [],
+	};
+	for (let n = 1; n <= cards; n++) {
+		const id = objectId(start + n * 60, 0x10000 + n);
+		const label = labels[n % labels.length];
+		board.cards.push({
+			id,
+			idShort: n,
+			shortUrl: `https://trello.com/c/${hex(n, 8)}`,
+			name: `Tarjeta ${n}: preparar la versión`,
+			desc: "",
+			closed: n % 50 === 0,
+			idList: lists[n % lists.length].id,
+			idMembers: [members[n % members.length].id],
+			idLabels: [label.id],
+			labels: [label],
+			due: n % 7 ? null : new Date((start + n * 3600) * 1000).toISOString(),
+			dateLastActivity: new Date((start + n * 120) * 1000).toISOString(),
+		});
+		if (n % 10 === 0)
+			board.checklists.push({
+				id: objectId(start + n * 60, 0x400000 + n),
+				idCard: id,
+				name: "Pasos",
+				pos: 1,
+				checkItems: ["Revisar", "Probar", "Publicar"].map((item, i) => ({
+					id: objectId(start + n * 60, 0x800000 + n * 4 + i),
+					name: item,
+					state: i === 0 ? "complete" : "incomplete",
+					pos: i + 1,
+				})),
+			});
+	}
+	const commented = board.cards.slice(-1000);
+	commented.forEach((card, i) => {
+		const by = members[i % members.length];
+		board.actions.push({
+			id: objectId(start + cards * 60 + i, 0xc00000 + i),
+			type: "commentCard",
+			date: new Date((start + cards * 60 + i * 60) * 1000).toISOString(),
+			idMemberCreator: by.id,
+			memberCreator: { id: by.id, fullName: by.fullName },
+			data: {
+				card: { id: card.id },
+				text: `Comentario ${i + 1}, con "comillas".`,
+			},
+		});
+	});
+	// What is left of `bytes` goes to the descriptions, a share each (ASCII: one byte a character).
+	const bare = Buffer.byteLength(JSON.stringify(board));
+	const share = Math.max(0, Math.floor((bytes - bare) / cards));
+	const filler = "Texto de la tarjeta, con detalles del trabajo. ";
+	const desc = filler
+		.repeat(Math.ceil(share / filler.length) + 1)
+		.slice(0, share);
+	for (const card of board.cards) card.desc = desc;
+	return JSON.stringify(board);
+}
+
+/**
  * Imports `body` into the workspace through the API as an admin with a browser session does:
  * upload, wait for the review, start it with the projects, statuses and people as proposed,
- * and wait until it is done. `onPoll` runs on every poll (the RSS sampler). Returns the job.
+ * and wait until it is done. Returns the job.
  */
 export async function importThroughApi({
 	origin,

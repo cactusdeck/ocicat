@@ -12,7 +12,7 @@ import {
 import type { TestCtx } from "@cactusdeck/pulso-core/testing";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { createImportJobs } from "./importJobs";
+import { createImportJobs, IMPORT_REVIEW_KEEP_MS } from "./importJobs";
 import { makeTestApp, SETUP_BODY } from "./testing/client";
 
 function jira(n: number): string {
@@ -146,14 +146,14 @@ describe("import runner", () => {
 		});
 		const a = await uploaded(b, 450);
 		await runner.step();
-		// Waiting in review: nothing kept.
-		expect(runner.held()).toBeNull();
+		// Waiting in review: the copy read for the review is kept for the start.
+		expect(runner.held()).toBe(a.id);
 		await startAsProposed(b, a.id);
 		await runner.step();
 		expect(runner.held()).toBe(a.id);
 		// An upload in another workspace while A runs: A's copy goes before B is read.
 		const other = await createWorkspace(b.ctx, b.admin, { name: "Otro" });
-		await uploadImport(
+		const otherJob = await uploadImport(
 			b.ctx,
 			b.admin,
 			other.id,
@@ -161,14 +161,66 @@ describe("import runner", () => {
 			stream(jira(3)),
 		);
 		await runner.step();
-		expect(runner.held()).toBeNull();
-		// A goes on from its file, read again.
+		// Only B's copy, for its review.
+		expect(runner.held()).toBe(otherJob.id);
+		// A goes on from its file, read again (B's copy goes first).
 		await runner.runNow();
 		expect((await getImport(b.ctx, b.admin, a.id)).state).toBe("done");
 		expect(await count(b.ctx)).toBe(450);
 		// Every parse started with nothing else in memory; idle, it holds nothing.
 		expect(heldAtParse.length).toBeGreaterThanOrEqual(3);
 		expect(heldAtParse.every((h) => h === null)).toBe(true);
+		expect(await runner.step()).toBe(false);
+		expect(runner.held()).toBeNull();
+	});
+
+	it("parses a file once: the copy read for the review is the one the import writes", async () => {
+		const b = await boot();
+		const parsed = { read: 0, load: 0 };
+		const runner = createImportJobs({
+			ctx: b.ctx,
+			files: {
+				read: (ctx, id) => {
+					parsed.read++;
+					return readImportFile(ctx, id);
+				},
+				load: (ctx, id) => {
+					parsed.load++;
+					return loadImportBundle(ctx, id);
+				},
+			},
+		});
+		const job = await uploaded(b, 450);
+		await runner.step();
+		// The admin reviews for a while: idle passes keep the copy.
+		b.ctx.advance(IMPORT_REVIEW_KEEP_MS - 1000);
+		expect(await runner.step()).toBe(false);
+		expect(runner.held()).toBe(job.id);
+		await startAsProposed(b, job.id);
+		await runner.runNow();
+		expect((await getImport(b.ctx, b.admin, job.id)).state).toBe("done");
+		expect(await count(b.ctx)).toBe(450);
+		expect(parsed).toEqual({ read: 1, load: 0 });
+		expect(runner.held()).toBeNull();
+	});
+
+	it("a review left too long or discarded leaves memory; its start reads the file again", async () => {
+		const b = await boot();
+		const runner = createImportJobs({ ctx: b.ctx });
+		const late = await uploaded(b, 3);
+		await runner.step();
+		expect(runner.held()).toBe(late.id);
+		b.ctx.advance(IMPORT_REVIEW_KEEP_MS + 1);
+		expect(await runner.step()).toBe(false);
+		expect(runner.held()).toBeNull();
+		await startAsProposed(b, late.id);
+		await runner.runNow();
+		expect((await getImport(b.ctx, b.admin, late.id)).state).toBe("done");
+
+		const dropped = await uploaded(b, 3);
+		await runner.step();
+		expect(runner.held()).toBe(dropped.id);
+		await cancelImport(b.ctx, b.admin, dropped.id);
 		expect(await runner.step()).toBe(false);
 		expect(runner.held()).toBeNull();
 	});

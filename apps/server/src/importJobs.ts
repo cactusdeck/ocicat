@@ -2,6 +2,7 @@ import {
 	type Ctx,
 	failImport,
 	type ImportBundle,
+	isImportReady,
 	loadImportBundle,
 	nextImportWork,
 	readImportFile,
@@ -15,12 +16,21 @@ import { PulsoError } from "@cactusdeck/pulso-shared";
  * preview, or `failed`) or writes the next piece of a started import (one
  * transaction of at most 200 tasks). Between steps it gives the event loop
  * back, so requests are served while an import runs. At most ONE parsed file
- * is in memory, for the whole process: the bundle of the import being
- * written, dropped when it ends, fails or is cancelled, when another file has
- * to be parsed, and whenever the runner is idle; it is read again from the
+ * is in memory, for the whole process: the bundle read for a review (kept
+ * for `IMPORT_REVIEW_KEEP_MS` while it waits, so the start does not parse the
+ * file again) or of the import being written. It is dropped when the import
+ * ends, fails or is cancelled, when another file has to be parsed, and when
+ * the runner is idle with no review waiting for it; it is read again from the
  * stored file when needed (also after a restart, resuming where the last
  * piece left it).
  */
+
+/**
+ * How long the file read for a review stays in memory waiting for the admin
+ * to start it (so the start does not parse it again); a review left longer,
+ * discarded or replaced reads the file again when it starts.
+ */
+export const IMPORT_REVIEW_KEEP_MS = 10 * 60_000;
 
 /** Looks for work this often (uploads and starts also kick it). */
 export const IMPORT_EVERY_MS = 5_000;
@@ -65,7 +75,12 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		read: readImportFile,
 		load: loadImportBundle,
 	};
-	let cached: { id: string; bundle: ImportBundle } | null = null;
+	/** `until`: a review's copy, kept until then; `null` while the import is written. */
+	let cached: {
+		id: string;
+		bundle: ImportBundle;
+		until: number | null;
+	} | null = null;
 	let running: Promise<void> | null = null;
 	let again = false;
 	let started = false;
@@ -86,9 +101,13 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 
 	async function step(): Promise<boolean> {
 		const work = await nextImportWork(ctx);
-		// Idle (or only reviews waiting): nothing stays in memory.
+		// Idle: only a review's copy stays, while it waits and for a while.
 		if (!work) {
-			cached = null;
+			const keep =
+				cached?.until != null &&
+				ctx.now() < cached.until &&
+				(await isImportReady(ctx, cached.id));
+			if (!keep) cached = null;
 			return false;
 		}
 		// At most one parsed file at a time: whatever is held goes before
@@ -96,8 +115,14 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		if (cached?.id !== work.id) cached = null;
 		if (work.kind === "read") {
 			try {
-				// Not kept: a review can wait for hours, and starting it reads the file again.
-				await files.read(ctx, work.id);
+				// Kept for the start, which then does not parse the file a second time.
+				const bundle = await files.read(ctx, work.id);
+				if (bundle)
+					cached = {
+						id: work.id,
+						bundle,
+						until: ctx.now() + IMPORT_REVIEW_KEEP_MS,
+					};
 			} catch (e) {
 				await fail(work.id, e);
 			}
@@ -106,7 +131,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		let bundle: ImportBundle;
 		try {
 			bundle = cached?.bundle ?? (await files.load(ctx, work.id));
-			cached = { id: work.id, bundle };
+			cached = { id: work.id, bundle, until: null };
 		} catch (e) {
 			await fail(work.id, e);
 			return true;

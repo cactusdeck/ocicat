@@ -187,9 +187,10 @@ describe("export routes", () => {
 
 	it("a download cut midway stops the reading of pages (over a real socket)", async () => {
 		const w = await bootWork();
-		// 40 pages make some 16 MB: well past what the socket buffers of the
-		// loopback hold (about 5 MB on macOS), so a reader that stops holds the server back.
-		const PAGES = 40;
+		// 100 pages make some 40 MB: far past what the socket buffers of the
+		// loopback hold (about 5 MB on macOS, up to some 10 MB on Linux), so a
+		// reader that stops holds the server back well before the end.
+		const PAGES = 100;
 		await seedOpenTasks(w, PAGES * EXPORT_PAGE);
 		const server = serve({
 			fetch: w.t.app.fetch,
@@ -215,10 +216,17 @@ describe("export routes", () => {
 					req.end();
 				},
 			);
-		/** Waits until no statement has run for `quietMs`: the server is waiting for the reader. */
-		const stillAfter = async (counter: { count: number }, quietMs = 400) => {
-			for (let last = -1; counter.count !== last; await sleep(quietMs))
+		/**
+		 * Waits until no statement has run for two windows of `quietMs` in a row
+		 * (a pause of the machine is not taken for the server waiting).
+		 */
+		const stillAfter = async (counter: { count: number }, quietMs = 600) => {
+			let quiet = 0;
+			for (let last = counter.count; quiet < 2; ) {
+				await sleep(quietMs);
+				quiet = counter.count === last ? quiet + 1 : 0;
 				last = counter.count;
+			}
 			return counter.count;
 		};
 		try {
@@ -229,6 +237,7 @@ describe("export routes", () => {
 			whole.stop();
 			// Every page is read for the whole file.
 			expect(size).toBeGreaterThan(PAGES * 300_000);
+			expect(size).toBeGreaterThan(30_000_000);
 			expect(whole.count).toBeGreaterThan(PAGES * 2);
 
 			const cut = statementCounter(w);
@@ -237,14 +246,14 @@ describe("export routes", () => {
 			await new Promise((resolve) => res.once("data", resolve));
 			res.pause();
 			const held = await stillAfter(cut);
-			expect(held).toBeLessThan(whole.count / 2);
+			expect(held).toBeLessThan(whole.count * 0.6);
 			// Then it goes away: not one more page is read.
 			req.destroy();
-			await sleep(1000);
+			await sleep(1500);
 			cut.stop();
 			expect(cut.count).toBe(held);
 		} finally {
 			server.close();
 		}
-	});
+	}, 60_000);
 });

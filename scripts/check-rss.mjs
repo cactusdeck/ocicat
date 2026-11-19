@@ -2,9 +2,11 @@
 // open (20 people x 10 connections, the per-person limit), 20 MCP sessions after a few requests, and
 // 40 slow simultaneous downloads of a 25 MB attachment while 4 uploads of 25 MB stream in at the
 // same time (peak resident memory while they run). With all of that still open, it then imports a
-// Jira CSV of 10,000 tasks and 30,000 comments (uploaded and imported through the API, peak while
-// it runs), downloads the workspace as JSON and as CSV with a slow reader, and finally three
-// exports of the 10,000 tasks at once, all with slow readers (peak of each phase).
+// Jira CSV of 10,000 tasks and 30,000 comments and then a Trello board export of almost 25 MB
+// (uploaded and imported through the API, peak while each runs), downloads the workspace as JSON
+// and as CSV with a slow reader, and finally three exports of the 10,000 Jira tasks at once, all
+// with slow readers (peak of each phase). One process, no restarts: what a phase leaves behind
+// counts in the next.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
@@ -12,7 +14,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { importThroughApi, jiraCsv, slowRead } from "./rss-import.mjs";
+import {
+	importThroughApi,
+	jiraCsv,
+	slowRead,
+	trelloJson,
+} from "./rss-import.mjs";
 import { closeSessions, openSessions } from "./rss-mcp.mjs";
 import { closeAll, countOpen, openWatchers } from "./rss-sockets.mjs";
 
@@ -35,6 +42,10 @@ const WRITER_PAUSE_MS = 8;
 // The import: one Jira project of 10,000 tasks with three comments each.
 const IMPORT_TASKS = 10_000;
 const COMMENTS_PER_TASK = 3;
+// A Trello board export just under the 25 MB upload limit (IMPORT_MAX_BYTES), read whole by
+// JSON.parse: 10,000 cards with long descriptions, checklists and 1,000 comments.
+const TRELLO_CARDS = 10_000;
+const TRELLO_BYTES = 25 * 1024 * 1024 - 64 * 1024;
 // The exports read slower than the attachments: a pause after every chunk of the socket.
 const EXPORT_PAUSE_MS = 10;
 const EXPORTS_AT_ONCE = 3;
@@ -379,6 +390,28 @@ async function run() {
 		`Import of a Jira CSV of ${(fileBytes / 1e6).toFixed(1)} MB (${IMPORT_TASKS} tasks, ${IMPORT_TASKS * COMMENTS_PER_TASK} comments): before ${mb(beforeImportKb)}, peak while it ran ${mb(imported.peakKb)}`,
 	);
 
+	// A Trello board of almost 25 MB, imported the same way.
+	const board = trelloJson({ cards: TRELLO_CARDS, bytes: TRELLO_BYTES });
+	const boardBytes = Buffer.byteLength(board);
+	const beforeTrelloKb = await settle(child.pid);
+	const trello = await peakDuring(() =>
+		importThroughApi({
+			origin,
+			cookie,
+			workspaceId: workspace.id,
+			source: "trello",
+			fileName: "trello-25mb.json",
+			body: board,
+		}),
+	);
+	if (trello.result.result.created !== TRELLO_CARDS)
+		throw new Error(
+			`The Trello import wrote ${trello.result.result.created} tasks.`,
+		);
+	console.log(
+		`Import of a Trello board of ${(boardBytes / 1e6).toFixed(1)} MB (${TRELLO_CARDS} cards): before ${mb(beforeTrelloKb)}, peak while it ran ${mb(trello.peakKb)}`,
+	);
+
 	// The workspace as JSON and as CSV, read slowly; the JSON holds every task and comment.
 	const exportUrl = (format) =>
 		`${origin}/api/v1/workspaces/${workspace.id}/export.${format}`;
@@ -431,6 +464,7 @@ async function run() {
 	const worstKb = Math.max(
 		rssKb,
 		imported.peakKb,
+		trello.peakKb,
 		json.peakKb,
 		csv.peakKb,
 		atOnce.peakKb,

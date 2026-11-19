@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { importThroughApi, jiraCsv, slowRead } from "./rss-import.mjs";
+import {
+	importThroughApi,
+	jiraCsv,
+	slowRead,
+	trelloJson,
+} from "./rss-import.mjs";
 
 /** RFC 4180 rows (quoted cells with commas, quotes and line breaks). */
 function parseCsv(text) {
@@ -70,6 +75,29 @@ test("jiraCsv writes noon and midnight on Jira's 12-hour clock", () => {
 	assert.equal(row[header.indexOf("Created")], "01/Jan/24 12:00 PM");
 	const comments = header.flatMap((h, i) => (h === "Comment" ? [row[i]] : []));
 	assert.match(comments[11], /^02\/Jan\/24 12:00 AM;/);
+});
+
+test("trelloJson fills a board export up to the size asked, with lists, checklists and comments", () => {
+	const bytes = 3_000_000;
+	const text = trelloJson({ cards: 2000, bytes });
+	const size = Buffer.byteLength(text);
+	assert.ok(size <= bytes, `${size} > ${bytes}`);
+	assert.ok(size > bytes * 0.97, `${size} is far below ${bytes}`);
+	const board = JSON.parse(text);
+	assert.equal(board.cards.length, 2000);
+	assert.equal(new Set(board.cards.map((c) => c.id)).size, 2000);
+	for (const card of board.cards) {
+		assert.match(card.id, /^[0-9a-f]{24}$/);
+		assert.ok(board.lists.some((l) => l.id === card.idList));
+	}
+	// Trello's export holds at most 1,000 actions: comments on the newest cards.
+	const comments = board.actions.filter((a) => a.type === "commentCard");
+	assert.equal(comments.length, 1000);
+	assert.ok(
+		comments.every((a) => board.cards.some((c) => c.id === a.data.card.id)),
+	);
+	assert.ok(board.checklists.length > 0);
+	assert.ok(board.checklists.every((c) => c.checkItems.length > 0));
 });
 
 /** A fake of the import routes: upload → read → ready → start → running → done. */
