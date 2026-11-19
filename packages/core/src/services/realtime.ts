@@ -108,6 +108,19 @@ export function groupEvent(
 	};
 }
 
+/** The progress or state of an import changed; sent only to whoever started it. */
+export function importEvent(
+	job: { id: string; workspaceId: string },
+	ctx: Pick<Ctx, "now">,
+): LiveEvent {
+	return {
+		type: "import",
+		workspaceId: job.workspaceId,
+		importId: job.id,
+		at: ctx.now(),
+	};
+}
+
 /**
  * Above this many touched tasks an operation announces only its project-level
  * (or workspace-level) event, never one `task` event per task.

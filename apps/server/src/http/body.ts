@@ -150,13 +150,17 @@ export function requestBody(
 }
 
 /**
- * Reads a JSON request body, enforcing the size limit while streaming.
+ * Reads a JSON request body, enforcing the size limit (100 KB unless a route
+ * needs more) while streaming.
  * An empty body is `{}` so the service's own validation names what is missing.
  * `T` only labels what the receiving service expects: the body is NOT
  * validated here, every core service parses its own input.
  */
-export async function readJson<T = unknown>(c: Context): Promise<T> {
-	const bytes = await readBytes(c, BODY_LIMIT_BYTES);
+export async function readJson<T = unknown>(
+	c: Context,
+	maxBytes = BODY_LIMIT_BYTES,
+): Promise<T> {
+	const bytes = await readBytes(c, maxBytes);
 	const text = new TextDecoder().decode(bytes);
 	if (text.trim() === "") return {} as T;
 	try {

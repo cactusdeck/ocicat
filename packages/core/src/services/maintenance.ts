@@ -6,6 +6,7 @@ import {
 	boardBackgrounds,
 	brandAssets,
 	emailVerifications,
+	importJobs,
 	instanceSettings,
 	integrationDeliveries,
 	invitations,
@@ -120,8 +121,8 @@ export async function purgeDeletedTasks(
 }
 
 /**
- * Removes stored files that no attachment row points to and that were written
- * more than 24 h ago (an upload in flight is younger). Only keys shaped like an
+ * Removes stored files that no attachment, logo, board background or import
+ * points to and that were written more than 24 h ago (an upload in flight is younger). Only keys shaped like an
  * attachment key are considered. Returns how many were removed.
  */
 export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
@@ -152,6 +153,12 @@ export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 			.from(boardBackgrounds)
 			.where(inArray(boardBackgrounds.storageKey, keys)))
 			used.add(r.key);
+		// And the exports waiting to be imported (an import drops its own file when it ends).
+		for (const r of await ctx.db
+			.select({ key: importJobs.storageKey })
+			.from(importJobs)
+			.where(inArray(importJobs.storageKey, keys)))
+			if (r.key) used.add(r.key);
 		gone += await deleteFiles(
 			ctx,
 			keys.filter((k) => !used.has(k)),

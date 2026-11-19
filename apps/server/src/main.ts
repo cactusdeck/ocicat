@@ -11,6 +11,7 @@ import { BootError, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
+import { createImportJobs } from "./importJobs";
 import { startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
 import { renderOutbox, startMailJobs } from "./mailJobs";
@@ -83,7 +84,17 @@ async function main(): Promise<void> {
 	// Webhooks (agents' wake-ups and workspace events): created before the app,
 	// whose "Probar" and "Reenviar" send through it; its loop starts below.
 	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
-	const app = createApp({ ctx, config, setupToken, mcp, limits, webhooks });
+	// Imports: one runner for the installation, kicked by uploads and starts.
+	const imports = createImportJobs({ ctx });
+	const app = createApp({
+		ctx,
+		config,
+		setupToken,
+		mcp,
+		limits,
+		webhooks,
+		imports,
+	});
 
 	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 		console.log(
@@ -112,6 +123,8 @@ async function main(): Promise<void> {
 	});
 	// Webhooks: a pass every 15 s over what core queued.
 	webhooks.start();
+	// Imports: a pass now (one cut by a restart resumes), then every 5 s and on each kick.
+	imports.start();
 
 	server.on("error", (err: unknown) => {
 		const message = listenErrorMessage(err, config.port);
@@ -131,12 +144,17 @@ async function main(): Promise<void> {
 		stopping = true;
 		console.log(`${signal} recibido, cerrando…`);
 		setTimeout(() => process.exit(1), 10_000).unref();
-		// Order matters: the background jobs (mail included) and the webhook loop
-		// stop first (a sweep, send or delivery in progress finishes), then the live sockets get `bye shutdown` and close, then the
+		// Order matters: the background jobs (mail and imports included) and the
+		// webhook loop stop first (a sweep, send, piece or delivery in progress finishes), then the live sockets get `bye shutdown` and close, then the
 		// MCP sessions (their open streams would hold server.close() just like
 		// the sockets), then the server, then the database. Upgraded sockets are
 		// not idle keep-alives: server.close() would wait for them forever.
-		Promise.all([jobs.stop(), cycleJobs.stop(), mailJobs.stop()])
+		Promise.all([
+			jobs.stop(),
+			cycleJobs.stop(),
+			mailJobs.stop(),
+			imports.stop(),
+		])
 			.finally(() => webhooks.stop())
 			.finally(() => realtime.stop())
 			.finally(() => mcp.stop())

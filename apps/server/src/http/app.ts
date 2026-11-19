@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import type { Ctx } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
+import { createImportJobs, type ImportJobs } from "../importJobs";
 import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
 import {
@@ -28,6 +29,7 @@ import { customFieldRoutes } from "./routes/customFields";
 import { cycleRoutes } from "./routes/cycles";
 import { emailVerificationRoutes } from "./routes/emailVerification";
 import { githubRoutes } from "./routes/github";
+import { importRoutes } from "./routes/imports";
 import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
 import { labelRoutes } from "./routes/labels";
@@ -80,6 +82,11 @@ export type AppDeps = {
 	webhooks?: WebhookRunner;
 	/** Replaces the real POST of the runner built here (tests). */
 	webhookPost?: WebhookPost;
+	/**
+	 * The import runner, kicked after an upload or a start; `main.ts` passes
+	 * the one it starts. Built without a timer when omitted (kicks do nothing).
+	 */
+	imports?: ImportJobs;
 };
 
 /** What route modules receive: the app deps plus the shared rate limiters. */
@@ -90,6 +97,7 @@ export type RouteDeps = AppDeps & {
 	mcp: Mcp;
 	uploads: UploadGate;
 	webhooks: WebhookRunner;
+	imports: ImportJobs;
 };
 
 export function createApp(deps: AppDeps): Hono<AppEnv> {
@@ -113,6 +121,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 				...(deps.webhookLookup ? { lookup: deps.webhookLookup } : {}),
 				...(deps.webhookPost ? { post: deps.webhookPost } : {}),
 			}),
+		imports: deps.imports ?? createImportJobs({ ctx: deps.ctx }),
 	};
 
 	app.use("*", securityHeaders(deps.config));
@@ -166,6 +175,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", agentRoutes(routeDeps));
 	app.route("/api/v1", webhookRoutes(routeDeps));
 	app.route("/api/v1", githubRoutes(routeDeps));
+	app.route("/api/v1", importRoutes(routeDeps));
 	app.route("/api/v1", mcpConnectionRoutes(routeDeps));
 	app.route("/api/v1", appearanceRoutes(routeDeps));
 	app.route("/api/v1", mailRoutes(routeDeps));

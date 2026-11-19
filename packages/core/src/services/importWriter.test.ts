@@ -1,0 +1,612 @@
+import type { ImportJobDTO, StartImportInput } from "@cactusdeck/pulso-shared";
+import { asc, eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import {
+	comments,
+	importItems,
+	labels,
+	mailOutbox,
+	notifications,
+	projects,
+	subscriptions,
+	taskAssignees,
+	taskEvents,
+	taskLabels,
+	tasks,
+	webhookDeliveries,
+	webhookEventDeliveries,
+} from "../db/schema";
+import {
+	expectDefined,
+	makeAgentWebhook,
+	seedLabel,
+	seedMembership,
+	seedSetup,
+	seedUser,
+} from "../testing/fixtures";
+import { createTestCtx, type TestCtx } from "../testing/harness";
+import { byteStream, importFixture, jiraCsv } from "../testing/importFixtures";
+import { as } from "../testing/taskFixtures";
+import {
+	getImport,
+	loadImportBundle,
+	readImportFile,
+	startImport,
+	uploadImport,
+} from "./imports";
+import { runImportChunk } from "./importWriter";
+import { createWebhook } from "./webhooks";
+
+const at = (iso: string) => Date.parse(iso);
+
+async function setup() {
+	const ctx = await createTestCtx();
+	const { user, workspace } = await seedSetup(ctx);
+	const admin = as(user.id);
+	const bruno = await seedUser(ctx, { name: "Bruno Díaz" });
+	await seedMembership(ctx, { workspaceId: workspace.id, userId: bruno.id });
+	return { ctx, admin, adminId: user.id, ws: workspace, bruno };
+}
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+/** Uploads, reads and starts an import of `text` as proposed (with `edit` applied). */
+async function started(
+	s: Setup,
+	text: string,
+	edit: (input: StartImportInput) => StartImportInput = (i) => i,
+	source: "jira" | "linear" | "trello" = "jira",
+): Promise<ImportJobDTO> {
+	const job = await uploadImport(
+		s.ctx,
+		s.admin,
+		s.ws.id,
+		{ source, fileName: "f" },
+		byteStream(text),
+	);
+	await readImportFile(s.ctx, job.id);
+	const preview = expectDefined(
+		(await getImport(s.ctx, s.admin, job.id)).preview,
+	);
+	return startImport(
+		s.ctx,
+		s.admin,
+		job.id,
+		edit({
+			projects: preview.projects.map(({ externalId, key, name }) => ({
+				externalId,
+				key,
+				name,
+			})),
+			statuses: preview.statuses.map(
+				({ projectExternalId, externalId, category }) => ({
+					projectExternalId,
+					externalId,
+					category,
+				}),
+			),
+			people: preview.people.map(({ externalId, memberId }) => ({
+				externalId,
+				memberId,
+			})),
+		}),
+	);
+}
+
+/** Runs the pieces with one bundle; returns how many pieces it took. */
+async function runAll(ctx: TestCtx, id: string, max = 1000) {
+	const bundle = await loadImportBundle(ctx, id);
+	for (let n = 1; n <= max; n++)
+		if ((await runImportChunk(ctx, id, bundle)) === "done") return n;
+	return max;
+}
+
+async function taskByNumber(ctx: TestCtx, key: string, number: number) {
+	const rows = await ctx.db
+		.select({ task: tasks })
+		.from(tasks)
+		.innerJoin(projects, eq(projects.id, tasks.projectId))
+		.where(eq(projects.key, key));
+	return expectDefined(
+		rows.find((r) => r.task.number === number)?.task,
+		`${key}-${number}`,
+	);
+}
+
+describe("writing an import", () => {
+	it("keeps numbers by creation date, dates, type, priority, status, labels, people, parent, epic and comments", async () => {
+		const s = await setup();
+		// "BUG" exists already: the import reuses it instead of making "bug".
+		const bug = await seedLabel(s.ctx, { workspaceId: s.ws.id, name: "BUG" });
+		const job = await started(s, importFixture("jira.csv"));
+		await runAll(s.ctx, job.id);
+
+		const epic = await taskByNumber(s.ctx, "ABC", 1);
+		expect(epic).toMatchObject({ title: "Checkout rediseñado", type: "epic" });
+		const story = await taskByNumber(s.ctx, "ABC", 2);
+		expect(story).toMatchObject({
+			title: "Pago con tarjeta",
+			type: "story",
+			priority: "medium",
+			estimate: 5,
+			epicId: epic.id,
+			parentId: null,
+			createdBy: null,
+			createdAt: at("2024-01-05T10:00:00.000Z"),
+			completedAt: at("2024-01-20T16:45:00.000Z"),
+			updatedAt: at("2024-01-20T16:45:00.000Z"),
+			description:
+				"Aceptar Visa y Mastercard.\n\n---\n\nImportado de Jira: ABC-2",
+		});
+		// The sub-task comes before its parent in the file and still finds it.
+		const sub = await taskByNumber(s.ctx, "ABC", 3);
+		expect(sub).toMatchObject({
+			title: "Validar CVV",
+			priority: "high",
+			parentId: story.id,
+			completedAt: null,
+		});
+		// Ana Pérez is not mapped: the description says who had it.
+		expect(sub.description).toBe(
+			"Asignada originalmente a Ana Pérez\n\nImportado de Jira: ABC-3",
+		);
+		const wontDo = await taskByNumber(s.ctx, "ABC", 4);
+		expect(wontDo).toMatchObject({
+			type: "bug",
+			priority: "urgent",
+			completedAt: at("2024-01-25T09:00:00.000Z"),
+		});
+		expect((await taskByNumber(s.ctx, "ABC", 5)).dueDate).toBe("2024-03-15");
+		expect((await taskByNumber(s.ctx, "OPS", 1)).title).toBe(
+			"Renovar certificados",
+		);
+
+		// Bruno is mapped: he has the story.
+		expect(
+			await s.ctx.db
+				.select({ userId: taskAssignees.userId })
+				.from(taskAssignees)
+				.where(eq(taskAssignees.taskId, story.id)),
+		).toEqual([{ userId: s.bruno.id }]);
+		expect(
+			await s.ctx.db
+				.select()
+				.from(taskAssignees)
+				.where(eq(taskAssignees.taskId, sub.id)),
+		).toEqual([]);
+
+		const labelNames = async (taskId: string) =>
+			(
+				await s.ctx.db
+					.select({ name: labels.name })
+					.from(taskLabels)
+					.innerJoin(labels, eq(labels.id, taskLabels.labelId))
+					.where(eq(taskLabels.taskId, taskId))
+			)
+				.map((l) => l.name)
+				.sort();
+		expect(await labelNames(story.id)).toEqual(["frontend", "pagos"]);
+		expect(await labelNames(wontDo.id)).toEqual([bug.name]);
+		expect(
+			(await s.ctx.db.select().from(labels)).map((l) => l.name).sort(),
+		).toEqual(["BUG", "frontend", "pagos"]);
+
+		// Comments in order, with their dates; an author not mapped writes through Pulso.
+		const said = await s.ctx.db
+			.select()
+			.from(comments)
+			.where(eq(comments.taskId, story.id))
+			.orderBy(asc(comments.createdAt), asc(comments.id));
+		expect(said.map((c) => [c.authorId, c.createdAt, c.body])).toEqual([
+			[s.bruno.id, at("2024-02-01T10:30:00.000Z"), "texto con ; dentro"],
+			[
+				null,
+				at("2024-02-02T09:05:00.000Z"),
+				"**557058:cccc-3333** escribió:\n\nPrimera línea\nsegunda línea",
+			],
+		]);
+
+		// One `created` per task, by "Jira", at the original date; nothing else.
+		const history = await s.ctx.db
+			.select()
+			.from(taskEvents)
+			.where(eq(taskEvents.taskId, story.id));
+		expect(
+			history.map((e) => [e.kind, e.via, e.actorId, e.clientName, e.createdAt]),
+		).toEqual([
+			["created", "system", null, "Jira", at("2024-01-05T10:00:00.000Z")],
+		]);
+		expect(await s.ctx.db.select().from(taskEvents)).toHaveLength(6);
+
+		const done = await getImport(s.ctx, s.admin, job.id);
+		expect(done).toMatchObject({
+			state: "done",
+			total: 6,
+			done: 6,
+			error: null,
+			finishedAt: s.ctx.now(),
+		});
+		expect(done.result).toMatchObject({ created: 6, comments: 3, skipped: [] });
+		// The next number follows the imported ones.
+		const [abc] = await s.ctx.db
+			.select()
+			.from(projects)
+			.where(eq(projects.key, "ABC"));
+		expect(abc?.nextNumber).toBe(6);
+	});
+
+	it("sends no notice, mail, webhook or agent wake-up, and nobody starts following", async () => {
+		const s = await setup();
+		await createWebhook(s.ctx, s.admin, s.ws.id, {
+			url: "https://hooks.example.com/x",
+			events: [
+				"task.created",
+				"task.updated",
+				"task.status_changed",
+				"comment.created",
+			],
+		});
+		// Bruno is an agent with a webhook: being assigned would wake him.
+		await makeAgentWebhook(s.ctx, { userId: s.bruno.id });
+		const job = await started(s, importFixture("jira.csv"));
+		s.ctx.published.length = 0;
+		await runAll(s.ctx, job.id);
+		expect(await s.ctx.db.select().from(notifications)).toEqual([]);
+		expect(await s.ctx.db.select().from(mailOutbox)).toEqual([]);
+		expect(await s.ctx.db.select().from(webhookEventDeliveries)).toEqual([]);
+		expect(await s.ctx.db.select().from(webhookDeliveries)).toEqual([]);
+		expect(await s.ctx.db.select().from(subscriptions)).toEqual([]);
+		expect(s.ctx.sent).toEqual([]);
+		// No event per task: one per project and piece, and the import's own to the admin.
+		expect(
+			s.ctx.published.filter(
+				(p) => p.event.type === "task" || p.event.type === "comments",
+			),
+		).toEqual([]);
+		const projectIds = (
+			await s.ctx.db.select({ id: projects.id }).from(projects)
+		)
+			.map((p) => p.id)
+			.sort();
+		expect(
+			s.ctx.published
+				.filter((p) => p.event.type === "project")
+				.map((p) =>
+					p.event.type === "project" ? [p.event.op, p.event.projectId] : [],
+				)
+				.sort(),
+		).toEqual(projectIds.map((id) => ["updated", id]).sort());
+		const own = s.ctx.published.filter((p) => p.event.type === "import");
+		expect(own.length).toBeGreaterThan(0);
+		for (const item of own) {
+			expect(item.to).toBe(s.adminId);
+			expect(item.event).toEqual({
+				type: "import",
+				workspaceId: s.ws.id,
+				importId: job.id,
+				at: s.ctx.now(),
+			});
+		}
+	});
+
+	it("writes at most 200 tasks and 1,000 comments per piece, one live event per project and piece", async () => {
+		const s = await setup();
+		const job = await started(
+			s,
+			jiraCsv({ tasks: 450, comments: 3, projects: 2 }),
+		);
+		const bundle = await loadImportBundle(s.ctx, job.id);
+		const sizes: [number, number][] = [];
+		let tasksBefore = 0;
+		let commentsBefore = 0;
+		for (;;) {
+			s.ctx.published.length = 0;
+			const r = await runImportChunk(s.ctx, job.id, bundle);
+			const t = (await s.ctx.db.select({ id: tasks.id }).from(tasks)).length;
+			const c = (await s.ctx.db.select({ id: comments.id }).from(comments))
+				.length;
+			sizes.push([t - tasksBefore, c - commentsBefore]);
+			tasksBefore = t;
+			commentsBefore = c;
+			const touched = s.ctx.published.filter((p) => p.event.type === "project");
+			expect(touched.length).toBeLessThanOrEqual(2);
+			if (r === "done") break;
+		}
+		for (const [t, c] of sizes) {
+			expect(t).toBeLessThanOrEqual(200);
+			expect(c).toBeLessThanOrEqual(1000);
+		}
+		expect(tasksBefore).toBe(450);
+		expect(commentsBefore).toBe(1350);
+		// 3 comments per task: 200 tasks and their 600 comments make the first piece.
+		expect(sizes[0]).toEqual([200, 600]);
+		const done = await getImport(s.ctx, s.admin, job.id);
+		expect(done.done).toBe(450);
+		const numbers = (
+			await s.ctx.db
+				.select({ projectId: tasks.projectId, number: tasks.number })
+				.from(tasks)
+		).map((t) => `${t.projectId}:${t.number}`);
+		expect(new Set(numbers).size).toBe(450);
+	});
+
+	it("splits the comments of one task over pieces, in order", async () => {
+		const s = await setup();
+		const job = await started(s, jiraCsv({ tasks: 1, comments: 1200 }));
+		expect(await runAll(s.ctx, job.id)).toBe(2);
+		const said = await s.ctx.db
+			.select()
+			.from(comments)
+			.orderBy(asc(comments.createdAt), asc(comments.id));
+		expect(said).toHaveLength(1200);
+		// Ana Pérez is no member here: her comments say who wrote them.
+		expect(said.map((c) => c.body)).toEqual(
+			Array.from(
+				{ length: 1200 },
+				(_, k) =>
+					`**Ana Pérez** escribió:\n\nComentario ${k + 1} de la tarea 1`,
+			),
+		);
+		expect((await getImport(s.ctx, s.admin, job.id)).result?.comments).toBe(
+			1200,
+		);
+	});
+
+	it("resumes after a restart without writing anything twice", async () => {
+		const s = await setup();
+		const job = await started(s, jiraCsv({ tasks: 450, comments: 2 }));
+		const before = await loadImportBundle(s.ctx, job.id);
+		expect(await runImportChunk(s.ctx, job.id, before)).toBe("more");
+		expect(await runImportChunk(s.ctx, job.id, before)).toBe("more");
+		// The process dies: the bundle in memory is lost and the file is read again.
+		await runAll(s.ctx, job.id);
+		expect(await s.ctx.db.select({ id: tasks.id }).from(tasks)).toHaveLength(
+			450,
+		);
+		expect(
+			await s.ctx.db.select({ id: comments.id }).from(comments),
+		).toHaveLength(900);
+		expect(
+			await s.ctx.db
+				.select()
+				.from(importItems)
+				.where(eq(importItems.importId, job.id)),
+		).toHaveLength(450);
+		const numbers = (
+			await s.ctx.db.select({ number: tasks.number }).from(tasks)
+		)
+			.map((t) => t.number)
+			.sort((a, b) => a - b);
+		expect(numbers).toEqual(Array.from({ length: 450 }, (_, i) => i + 1));
+		expect((await getImport(s.ctx, s.admin, job.id)).state).toBe("done");
+		// A piece run again after the end does nothing.
+		expect(await runImportChunk(s.ctx, job.id, before)).toBe("done");
+		expect(await s.ctx.db.select({ id: tasks.id }).from(tasks)).toHaveLength(
+			450,
+		);
+	});
+
+	it("adjusts what the domain refuses and says so in the review", async () => {
+		const s = await setup();
+		const longTitle = "T".repeat(250);
+		const manyLabels = Array.from({ length: 25 }, (_, i) => `l${i}`);
+		const header = [
+			"Summary",
+			"Issue key",
+			"Issue id",
+			"Issue Type",
+			"Status",
+			"Project key",
+			"Custom field (Story Points)",
+			"Description",
+			"Parent id",
+			"Comment",
+			...manyLabels.map(() => "Labels"),
+		];
+		const row = (cells: string[]) =>
+			cells.map((c) => `"${c.replaceAll('"', '""')}"`).join(",");
+		const blank = manyLabels.map(() => "");
+		const csv = [
+			header.join(","),
+			row([
+				longTitle,
+				"XX-1",
+				"1",
+				"Task",
+				"To Do",
+				"XX",
+				"2.5",
+				"D".repeat(60_000),
+				"",
+				`01/Feb/24 10:30 AM;acc;${"C".repeat(12_000)}`,
+				...manyLabels.map((l, i) => (i === 0 ? "L".repeat(50) : l)),
+			]),
+			row([
+				" ",
+				"XX-2",
+				"2",
+				"Epic",
+				"To Do",
+				"XX",
+				"150",
+				"Hola <@abc> y <@def>",
+				"",
+				"",
+				...blank,
+			]),
+			row([
+				"Hija del otro proyecto",
+				"XX-3",
+				"3",
+				"Task",
+				"To Do",
+				"XX",
+				"",
+				"",
+				"5",
+				"",
+				...blank,
+			]),
+			row([
+				"Épica de épica",
+				"XX-4",
+				"4",
+				"Epic",
+				"To Do",
+				"XX",
+				"",
+				"",
+				"2",
+				"",
+				...blank,
+			]),
+			row([
+				"Fuera",
+				"YY-1",
+				"5",
+				"Task",
+				"To Do",
+				"YY",
+				"",
+				"",
+				"",
+				"",
+				...blank,
+			]),
+			row([
+				"Ciclo A",
+				"XX-5",
+				"6",
+				"Task",
+				"To Do",
+				"XX",
+				"",
+				"",
+				"7",
+				"",
+				...blank,
+			]),
+			row([
+				"Ciclo B",
+				"XX-6",
+				"7",
+				"Task",
+				"To Do",
+				"XX",
+				"",
+				"",
+				"6",
+				"",
+				...blank,
+			]),
+		].join("\n");
+		const job = await uploadImport(
+			s.ctx,
+			s.admin,
+			s.ws.id,
+			{ source: "jira", fileName: "f" },
+			byteStream(csv),
+		);
+		await readImportFile(s.ctx, job.id);
+		const preview = expectDefined(
+			(await getImport(s.ctx, s.admin, job.id)).preview,
+		);
+		expect(preview.warnings).toEqual(
+			expect.arrayContaining([
+				"1 título pasa de 200 caracteres y se recorta.",
+				"1 tarea no tiene título: se importa como «(sin título)».",
+				"1 descripción no cabe en 50.000 caracteres y se recorta.",
+				"1 tarea tiene más de 20 etiquetas: se importan las 20 primeras.",
+				"1 etiqueta pasa de 40 caracteres y se recorta.",
+				"1 estimación no es un número entero y se redondea.",
+				"1 estimación está fuera de 0–100 y se deja vacía.",
+				"1 comentario pasa de 10.000 caracteres y se recorta.",
+			]),
+		);
+		await startImport(s.ctx, s.admin, job.id, {
+			projects: preview.projects.map(({ externalId, key, name }) => ({
+				externalId,
+				key,
+				name,
+			})),
+			statuses: [],
+			people: [],
+		});
+		await runAll(s.ctx, job.id);
+		const first = await taskByNumber(s.ctx, "XX", 1);
+		expect(first.title).toBe(`${"T".repeat(199)}…`);
+		expect(first.title).toHaveLength(200);
+		expect(first.estimate).toBe(3);
+		expect(first.description.length).toBeLessThanOrEqual(50_000);
+		expect(
+			first.description.endsWith("…\n\n---\n\nImportado de Jira: XX-1"),
+		).toBe(true);
+		const firstLabels = await s.ctx.db
+			.select({ name: labels.name })
+			.from(taskLabels)
+			.innerJoin(labels, eq(labels.id, taskLabels.labelId))
+			.where(eq(taskLabels.taskId, first.id));
+		expect(firstLabels).toHaveLength(20);
+		expect(firstLabels.map((l) => l.name)).toContain(`${"L".repeat(39)}…`);
+		const [long] = await s.ctx.db
+			.select()
+			.from(comments)
+			.where(eq(comments.taskId, first.id));
+		expect(long?.body.length).toBeLessThanOrEqual(10_000);
+		const second = await taskByNumber(s.ctx, "XX", 2);
+		expect(second).toMatchObject({ title: "(sin título)", estimate: null });
+		// A mention that is not one of ours never becomes one.
+		expect(second.description).toContain("Hola <\\@abc> y <\\@def>");
+
+		const result = expectDefined(
+			(await getImport(s.ctx, s.admin, job.id)).result,
+		);
+		expect(result.skipped).toEqual(
+			expect.arrayContaining([
+				{
+					ref: "XX-3",
+					reason:
+						"Su padre está en otro proyecto (YY-1); se importó sin padre.",
+				},
+				{
+					ref: "XX-4",
+					reason: "Una épica no puede tener épica (XX-2); se importó sin ella.",
+				},
+				{
+					ref: "XX-6",
+					reason: "Su padre (XX-5) cerraría un ciclo; se importó sin padre.",
+				},
+			]),
+		);
+		expect(result.skipped).toHaveLength(3);
+		expect((await taskByNumber(s.ctx, "XX", 5)).parentId).toBe(
+			(await taskByNumber(s.ctx, "XX", 6)).id,
+		);
+		expect((await taskByNumber(s.ctx, "XX", 6)).parentId).toBeNull();
+		expect((await taskByNumber(s.ctx, "XX", 3)).parentId).toBeNull();
+		expect((await taskByNumber(s.ctx, "XX", 4)).epicId).toBeNull();
+	});
+
+	it("an import from Trello and from Linear lands too", async () => {
+		const s = await setup();
+		const trello = await started(
+			s,
+			importFixture("trello.json"),
+			(i) => i,
+			"trello",
+		);
+		await runAll(s.ctx, trello.id);
+		expect((await getImport(s.ctx, s.admin, trello.id)).state).toBe("done");
+		const linear = await started(
+			s,
+			importFixture("linear.csv"),
+			(i) => i,
+			"linear",
+		);
+		await runAll(s.ctx, linear.id);
+		const done = await getImport(s.ctx, s.admin, linear.id);
+		expect(done).toMatchObject({ state: "done", total: 6, done: 6 });
+		const sub = await taskByNumber(s.ctx, "ENG", 4);
+		expect(sub.description).toContain("Importado de Linear: ENG-4");
+	});
+});

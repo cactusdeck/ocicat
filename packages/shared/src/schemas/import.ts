@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ProjectKey, ProjectName } from "./project";
+import { StatusCategory } from "./status";
 
 /**
  * Integrations → Import: a workspace admin uploads an export from another
@@ -22,3 +24,129 @@ export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
 export const IMPORT_MAX_BYTES = 25 * 1024 * 1024;
 /** Most tasks one export may hold. */
 export const IMPORT_MAX_TASKS = 20_000;
+/** How long an upload may take to arrive. */
+export const IMPORT_READ_DEADLINE_MS = 120_000;
+/** Most tasks (and comments) one transaction of an import writes. */
+export const IMPORT_CHUNK_TASKS = 200;
+export const IMPORT_CHUNK_COMMENTS = 1000;
+/** An import that was uploaded or reviewed but never started is dropped after a day. */
+export const IMPORT_ABANDONED_MS = 24 * 60 * 60 * 1000;
+/** How many imports of a workspace the list shows (newest first). */
+export const IMPORT_LIST_MAX = 20;
+/** How many skipped items a summary keeps. */
+export const IMPORT_SKIPPED_MAX = 200;
+
+/**
+ * `uploaded` → (read by the server) `ready` or `failed` → (the admin starts it)
+ * `queued` → `running` → `done` or `failed`; `cancelled` at any point before
+ * the end. Only `queued` and `running` count as active: one per workspace.
+ */
+export const IMPORT_STATES = [
+	"uploaded",
+	"ready",
+	"queued",
+	"running",
+	"done",
+	"failed",
+	"cancelled",
+] as const;
+export const ImportState = z.enum(IMPORT_STATES);
+export type ImportState = z.infer<typeof ImportState>;
+
+/** What the review step shows: the server's proposal, which the admin edits. */
+export const ImportPreview = z.object({
+	projects: z.array(
+		z.object({
+			externalId: z.string(),
+			name: z.string(),
+			/** Free in the workspace when the preview was made. */
+			key: z.string(),
+			taskCount: z.number(),
+		}),
+	),
+	statuses: z.array(
+		z.object({
+			projectExternalId: z.string(),
+			externalId: z.string(),
+			name: z.string(),
+			category: StatusCategory,
+		}),
+	),
+	/** `memberId`: the member proposed (same email, else the only one with that name), or `null` = "Sin asignar". */
+	people: z.array(
+		z.object({
+			externalId: z.string(),
+			name: z.string(),
+			email: z.string().nullable(),
+			memberId: z.string().nullable(),
+		}),
+	),
+	/** In Spanish, like every server message. */
+	warnings: z.array(z.string()),
+});
+export type ImportPreview = z.infer<typeof ImportPreview>;
+
+export const ImportResult = z.object({
+	projects: z.array(
+		z.object({ id: z.string(), key: z.string(), name: z.string() }),
+	),
+	/** Tasks written so far. */
+	created: z.number(),
+	comments: z.number(),
+	/** What was left out, and why (at most `IMPORT_SKIPPED_MAX`). */
+	skipped: z.array(
+		z.object({ ref: z.string().nullable(), reason: z.string() }),
+	),
+});
+export type ImportResult = z.infer<typeof ImportResult>;
+
+export const ImportJobDTO = z.object({
+	id: z.string(),
+	source: ImportSource,
+	state: ImportState,
+	fileName: z.string(),
+	/** Tasks to write (known once the file is read) and written so far. */
+	total: z.number(),
+	done: z.number(),
+	preview: ImportPreview.nullable(),
+	/** Set once the import starts, and updated after each piece. */
+	result: ImportResult.nullable(),
+	error: z.string().nullable(),
+	createdBy: z.string().nullable(),
+	createdAt: z.number(),
+	finishedAt: z.number().nullable(),
+});
+export type ImportJobDTO = z.infer<typeof ImportJobDTO>;
+
+const ExternalId = z.string().min(1).max(500);
+
+/**
+ * The reviewed choices. Only the projects listed are imported, each as a new
+ * project with that key and name; a status left out keeps the proposed
+ * category, a person left out stays unassigned.
+ */
+export const StartImportInput = z.object({
+	projects: z
+		.array(
+			z.object({ externalId: ExternalId, key: ProjectKey, name: ProjectName }),
+		)
+		.min(1)
+		.max(200),
+	statuses: z
+		.array(
+			z.object({
+				projectExternalId: ExternalId,
+				externalId: ExternalId,
+				category: StatusCategory,
+			}),
+		)
+		.max(10_000)
+		.default([]),
+	people: z
+		.array(
+			z.object({ externalId: ExternalId, memberId: z.string().nullable() }),
+		)
+		.max(10_000)
+		.default([]),
+});
+export type StartImportInput = z.infer<typeof StartImportInput>;

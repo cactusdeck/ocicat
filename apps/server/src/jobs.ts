@@ -1,5 +1,6 @@
 import {
 	type Ctx,
+	purgeAbandonedImports,
 	purgeDeletedTasks,
 	purgeDeliveries,
 	purgeEventDeliveries,
@@ -37,6 +38,11 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 				const r = await purgeDeletedTasks(ctx, DELETED_TASK_AGE_MS);
 				return `${r.tasks} tareas borradas (${r.files} archivos)`;
 			},
+		},
+		{
+			name: "importaciones sin empezar",
+			run: async () =>
+				`${await purgeAbandonedImports(ctx)} importaciones sin empezar`,
 		},
 		{
 			name: "archivos huérfanos",

@@ -8,6 +8,7 @@ import { agentKeys } from "../api/agents";
 import { fieldKeys } from "../api/customFields";
 import { cycleKeys } from "../api/cycles";
 import { dependencyKeys, staleAllDependencies } from "../api/dependencies";
+import { importKeys } from "../api/imports";
 import { labelKeys } from "../api/labels";
 import { milestoneKeys } from "../api/milestones";
 import { projectKeys } from "../api/projects";
@@ -71,6 +72,7 @@ export const inboxKeys = {
  * | mcp                           | the person's recent MCP sessions ("Probar conexión")                    |
  * | theme                         | `pulso.json`, `instance`, the workspace's theme; the `/theme.css` link  |
  * |                               | moves to `?v=<version>` so the stylesheet is fetched again              |
+ * | import                        | the workspace's imports and that import (its state and progress)        |
  * | presence                      | nothing (listeners of `useRealtimeEvents` handle it)                    |
  */
 export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
@@ -223,6 +225,11 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(queryKeys.instance);
 			stale(queryKeys.workspaceTheme(event.workspaceId));
 			return;
+		case "import":
+			// Only the admin who started it hears of it: its state or its progress changed.
+			stale(importKeys.list(event.workspaceId));
+			stale(importKeys.detail(event.importId));
+			return;
 		case "presence":
 			return;
 	}
@@ -260,6 +267,8 @@ export function eventKey(event: LiveEvent): string | null {
 			return "mcp";
 		case "theme":
 			return `theme:${event.workspaceId}`;
+		case "import":
+			return `import:${event.importId}`;
 		case "presence":
 			return null;
 	}

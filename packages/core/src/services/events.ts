@@ -84,6 +84,13 @@ export interface RecordOptions {
 	at?: number;
 }
 
+/** One task's events; `at` (an import's original date) wins over `opts.at` for them. */
+export type TaskEventsEntry = {
+	taskId: string;
+	events: EventInput[];
+	at?: number;
+};
+
 /**
  * Appends history rows for many tasks at once, inside the transaction that
  * changed them. Rows go in multi-row inserts of at most 500, so a bulk change
@@ -95,7 +102,7 @@ export async function recordTaskEvents(
 	ctx: Ctx,
 	tx: Tx,
 	actor: Actor,
-	entries: { taskId: string; events: EventInput[] }[],
+	entries: TaskEventsEntry[],
 	opts: RecordOptions = {},
 ): Promise<void> {
 	const now = opts.at ?? ctx.now();
@@ -111,7 +118,7 @@ export async function recordTaskEvents(
 			...origin,
 			kind: e.kind,
 			data: JSON.stringify(e.data),
-			createdAt: now,
+			createdAt: entry.at ?? now,
 		})),
 	);
 	for (let i = 0; i < rows.length; i += CHUNK)

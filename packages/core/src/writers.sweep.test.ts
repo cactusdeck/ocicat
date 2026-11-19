@@ -9,6 +9,7 @@ import {
 	seedTeam,
 	seedUser,
 } from "./testing/fixtures";
+import { byteStream } from "./testing/importFixtures";
 import { rejection, setupTasks } from "./testing/taskFixtures";
 
 /**
@@ -136,6 +137,14 @@ async function world() {
 	const github = await core.createGithubIntegration(ctx, admin, ws.id, {
 		label: "acme/web",
 	});
+	const upload = await core.uploadImport(
+		ctx,
+		admin,
+		ws.id,
+		{ source: "jira", fileName: "x.csv" },
+		byteStream("Summary,Issue key,Status\nUna,IMP-1,To Do\n"),
+	);
+	await core.readImportFile(ctx, upload.id);
 	const token = (scope: "read" | "write"): Actor => ({
 		kind: "user",
 		userId: ana.id,
@@ -171,6 +180,7 @@ async function world() {
 		webhook: webhook.webhook,
 		delivery,
 		github: github.integration,
+		upload,
 		token,
 	};
 }
@@ -664,6 +674,25 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		(w, a) => core.rotateGithubSecret(w.ctx, a, w.github.id),
 		false,
 	],
+	uploadImport: [
+		(w, a) =>
+			core.uploadImport(
+				w.ctx,
+				a,
+				w.ws.id,
+				{ source: "jira", fileName: "y.csv" },
+				byteStream("Summary,Issue key,Status\nDos,IMP-2,To Do\n"),
+			),
+		false,
+	],
+	startImport: [
+		(w, a) =>
+			core.startImport(w.ctx, a, w.upload.id, {
+				projects: [{ externalId: "IMP", key: "IMP", name: "Importado" }],
+			}),
+		false,
+	],
+	cancelImport: [(w, a) => core.cancelImport(w.ctx, a, w.upload.id), false],
 };
 
 /**
@@ -672,14 +701,14 @@ const WRITERS: Record<string, [Call, boolean]> = {
  * Anything not named here or in WRITERS fails the completeness test.
  */
 const NOT_WRITERS = new Set(
-	"removeFile toBackgroundDTO toProjectDetail OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent cycleNotFound cycleProgress cycleState getCycle listCycles loadCycleFor progressOf progressOfCycle progressOfMilestones progressOfEpics listRoadmap findBlockPath milestoneNotFound canSeeMilestones assertMilestoneAccess loadMilestoneFor listMilestones getMilestone toCycleDTO applyFieldValues can classifyAddress commentsEvent findDeletedTask communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive isLiveEpic knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds projectFollowerIds autoFollow taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser planFieldValues unassignable templateSubtaskTitles templateDefaults workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession escapeHtml mailReady scrubMailError renderMail loadMailBrand enqueueNotice enqueueDigest storedSmtpSettings sendMailWithin mailLocale queueNotice notifyPrefsOf wantsMail mergeNotifyPrefs zonedClock liveNotices noticeItem projectReader newWebhookSecret webhookEventsOf emitWebhookEvents queueTaskWebhooks toWebhookDeliveryDTO changeStatusInTx toTaskLinkDTO loadTaskLinks".split(
+	"removeFile toBackgroundDTO toProjectDetail OAuthError actorIdOf actorVia agentColor allWorkspaceIds announce announceAccessOf announceFewTasks announceMember announceTaskIds announceTeamProjects assertAssignable assertCan assertCanAttach assertLabelsInWorkspace assertNoToken assertTokenMayWrite assertValidEpic assertValidParent cycleNotFound cycleProgress cycleState getCycle listCycles loadCycleFor progressOf progressOfCycle progressOfMilestones progressOfEpics listRoadmap findBlockPath milestoneNotFound canSeeMilestones assertMilestoneAccess loadMilestoneFor listMilestones getMilestone toCycleDTO applyFieldValues can classifyAddress commentsEvent findDeletedTask communityPolicy completedAtFor createAccessMemo createAudience createPresence eventOrigin groupEvent isLive isLiveEpic knownMigrationTags labelRemovedEvent loadFieldDTOs loadFieldFor loadLiveInvitation loadProjectFor loadStatusDTOs loadTaskAttachments loadTaskFor loadTokenById loadTokenByPrefix maskEmail material newOrderedId parseAddress parseTeamIds priorityIndex projectEvent projectNotFound projectResource queueLiveEvent rankAfter rankAtEnd readableProjectIds readableProjects readFieldValues recordEvents recordTaskEvents releaseClaims releaseClaimsIfClosing resolveProject resolveRefs resolveTask resolveTaskAnyRef resolveWorkspace runTx softDeleteLoaded statusEvent taskEvent taskFollowerIds projectFollowerIds autoFollow taskNotFound taskRef toAttachmentDTO toCommentDTOs toInvitationDTO toLabelDTO toMeUserDTO toMemberDTO toProjectBriefDTO toProjectDTO toTaskDetail toTaskEventDTO toTaskRefs toTaskSummaries toTeamDTO toTokenDTO toUserDTO toWorkspaceDTO tokenStillValid valueOfRow workspaceIdsOfUser planFieldValues unassignable templateSubtaskTitles templateDefaults workspaceNotFound writeFieldValue activeClaims withClaims migrate pendingMigrations requireUser requireSession escapeHtml mailReady scrubMailError renderMail loadMailBrand enqueueNotice enqueueDigest storedSmtpSettings sendMailWithin mailLocale queueNotice notifyPrefsOf wantsMail mergeNotifyPrefs zonedClock liveNotices noticeItem projectReader newWebhookSecret webhookEventsOf emitWebhookEvents queueTaskWebhooks toWebhookDeliveryDTO changeStatusInTx toTaskLinkDTO loadTaskLinks toImportJobDTO assertCanImport importEvent".split(
 		" ",
 	),
 );
 
 /** Reads, public lookups, and writers with no actor or called only by the server or a job. */
 const OTHER = new Set(
-	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBoardBackground getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDependencies listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyCreated notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions rollOverCycles searchTasks sessionValid setup touchToken unreadCount takeDue markResult purgeOutbox getSmtpSettings confirmEmailVerification renderNotice issueUnsubscribe confirmUnsubscribe dueDigests buildDigest queueDigests renderDigest listWebhooks listWebhookDeliveries webhookDeliveryById buildWebhookBody listDueEventDeliveries loadPendingEventDelivery recordEventDeliveryResult pauseWorkspaceWebhook purgeEventDeliveries listGithubIntegrations githubSecretFor handleGithubEvent".split(
+	"addMemberFromInvitation authenticateToken checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBoardBackground getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDependencies listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyAssigned notifyCreated notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession revokeOAuthToken revokeUserSessions rollOverCycles searchTasks sessionValid setup touchToken unreadCount takeDue markResult purgeOutbox getSmtpSettings confirmEmailVerification renderNotice issueUnsubscribe confirmUnsubscribe dueDigests buildDigest queueDigests renderDigest listWebhooks listWebhookDeliveries webhookDeliveryById buildWebhookBody listDueEventDeliveries loadPendingEventDelivery recordEventDeliveryResult pauseWorkspaceWebhook purgeEventDeliveries listGithubIntegrations githubSecretFor handleGithubEvent getImport listImports readImportFile loadImportBundle failImport nextImportWork runImportChunk purgeAbandonedImports".split(
 		" ",
 	),
 );

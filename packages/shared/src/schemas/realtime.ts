@@ -105,6 +105,14 @@ export const LiveEvent = z.discriminatedUnion("type", [
 		version: z.number().int().nonnegative(),
 		at: At,
 	}),
+	// Delivered only to the admin who started the import: its state or progress changed. Ask
+	// for GET /imports/:id again.
+	z.object({
+		type: z.literal("import"),
+		workspaceId: Id,
+		importId: Id,
+		at: At,
+	}),
 	z.object({
 		type: z.literal("presence"),
 		scope: PresenceScope,

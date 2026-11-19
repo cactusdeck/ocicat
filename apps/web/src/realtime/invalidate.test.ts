@@ -64,6 +64,9 @@ const KEYS: Record<string, readonly unknown[]> = {
 	instance: ["instance"],
 	pulsoJson: ["pulso-json"],
 	themeWs: ["workspaces", WS, "theme"],
+	importList: ["workspaces", WS, "imports"],
+	importI1: ["imports", "i1"],
+	importI2: ["imports", "i2"],
 };
 
 function stale(event: LiveEvent): string[] {
@@ -315,6 +318,11 @@ describe("invalidateFor: what each event marks stale", () => {
 			stale({ type: "theme", workspaceId: WS, version: 2, at: 1 }),
 		).toEqual(["instance", "pulsoJson", "themeWs"]);
 	});
+	it("import: the workspace's imports and that import, nothing else", () => {
+		expect(
+			stale({ type: "import", workspaceId: WS, importId: "i1", at: 1 }),
+		).toEqual(["importI1", "importList"]);
+	});
 	it("presence: nothing (the screens that show it listen)", () => {
 		expect(
 			stale({
@@ -378,6 +386,25 @@ describe("batching by key", () => {
 			true,
 		);
 		expect(qc.getQueryState(other)?.isInvalidated).toBe(true);
+	});
+
+	it("progress of one import is one refresh per import", () => {
+		const { spy, batcher } = run();
+		const progress = (importId: string): LiveEvent => ({
+			type: "import",
+			workspaceId: WS,
+			importId,
+			at: 1,
+		});
+		batcher.push(progress("i1"));
+		vi.advanceTimersByTime(150);
+		const one = spy.mock.calls.length;
+		expect(one).toBeGreaterThan(0);
+		batcher.push(progress("i1"));
+		batcher.push(progress("i1"));
+		batcher.push(progress("i2"));
+		vi.advanceTimersByTime(150);
+		expect(spy.mock.calls.length).toBe(one * 3);
 	});
 
 	it("presence is not refreshed and cancel drops what waits", () => {

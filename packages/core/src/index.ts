@@ -39,6 +39,8 @@ export * from "./services/emailVerification";
 export * from "./services/events";
 export * from "./services/fieldValues";
 export * from "./services/githubEvents";
+export * from "./services/imports";
+export { runImportChunk } from "./services/importWriter";
 export * from "./services/instance";
 export * from "./services/invitations";
 export * from "./services/labels";

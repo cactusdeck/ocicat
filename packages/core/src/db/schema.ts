@@ -1172,3 +1172,73 @@ export const taskLinks = sqliteTable(
 		index("task_links_external_id_idx").on(t.externalId),
 	],
 );
+
+/**
+ * An import from another tool (Integraciones → Importar). The uploaded file
+ * lives in the file store under `storage_key` until the import ends; the
+ * server's import runner reads it (`ready` with `preview`, or `failed`) and,
+ * once started, writes it piece by piece. `cursor` is how many pieces are
+ * written, moved in the same transaction as each piece, so a restart resumes
+ * where it stopped. `mapping` holds the admin's choices; `result` the summary.
+ */
+export const importJobs = sqliteTable(
+	"import_jobs",
+	{
+		id: text("id").primaryKey(),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspaces.id, cascade),
+		source: text("source", { enum: ["jira", "linear", "trello"] }).notNull(),
+		state: text("state", {
+			enum: [
+				"uploaded",
+				"ready",
+				"queued",
+				"running",
+				"done",
+				"failed",
+				"cancelled",
+			],
+		}).notNull(),
+		fileName: text("file_name").notNull(),
+		/** `null` once the file is gone (the import ended or was dropped). */
+		storageKey: text("storage_key"),
+		total: integer("total").notNull().default(0),
+		done: integer("done").notNull().default(0),
+		cursor: integer("cursor").notNull().default(0),
+		/** JSON `ImportPreview`. */
+		preview: text("preview"),
+		/** JSON: the admin's choices with the ids of what the start created. */
+		mapping: text("mapping"),
+		/** JSON `ImportResult`. */
+		result: text("result"),
+		error: text("error"),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+		finishedAt: integer("finished_at"),
+	},
+	(t) => [
+		index("import_jobs_workspace_id_created_at_idx").on(
+			t.workspaceId,
+			t.createdAt,
+		),
+		index("import_jobs_state_idx").on(t.state),
+	],
+);
+
+/**
+ * What an import already wrote, by the source's id (`task:<ext>`,
+ * `comments:<ext>:<n>`, `project:<ext>`, `status:<project>:<ext>`): the map
+ * from the source's ids to Pulso's, and the guard that nothing is written twice.
+ */
+export const importItems = sqliteTable(
+	"import_items",
+	{
+		importId: text("import_id")
+			.notNull()
+			.references(() => importJobs.id, cascade),
+		key: text("key").notNull(),
+		internalId: text("internal_id").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.importId, t.key] })],
+);
