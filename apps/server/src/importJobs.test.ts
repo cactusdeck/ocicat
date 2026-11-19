@@ -10,9 +10,13 @@ import {
 	uploadImport,
 } from "@cactusdeck/pulso-core";
 import type { TestCtx } from "@cactusdeck/pulso-core/testing";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { createImportJobs, IMPORT_REVIEW_KEEP_MS } from "./importJobs";
+import {
+	createImportJobs,
+	IMPORT_FAIL_RETRY_MS,
+	IMPORT_REVIEW_KEEP_MS,
+} from "./importJobs";
 import { makeTestApp, SETUP_BODY } from "./testing/client";
 
 function jira(n: number): string {
@@ -236,6 +240,46 @@ describe("import runner", () => {
 		await cancelImport(b.ctx, b.admin, job.id);
 		await runner.runNow();
 		expect(runner.held()).toBeNull();
+	});
+
+	it("a failure the database refuses to write down ends the pass, backs off and is said once", async () => {
+		const b = await boot();
+		const error = vi.fn();
+		let reads = 0;
+		const runner = createImportJobs({
+			ctx: b.ctx,
+			error,
+			files: {
+				read: async () => {
+					reads++;
+					throw new Error("archivo roto");
+				},
+				load: loadImportBundle,
+			},
+		});
+		const job = await uploaded(b, 3);
+		await b.ctx.db.run(sql`PRAGMA query_only = 1`);
+		try {
+			// The failure cannot be written: the pass ends instead of parsing again at once.
+			expect(await runner.step()).toBe(false);
+			expect(reads).toBe(1);
+			expect(await runner.runNow()).toBe(true);
+			expect(reads).toBe(1);
+			expect(error).toHaveBeenCalledTimes(2);
+			// After the wait it tries again, without saying it all again.
+			b.ctx.advance(IMPORT_FAIL_RETRY_MS);
+			await runner.runNow();
+			expect(reads).toBe(2);
+			expect(error).toHaveBeenCalledTimes(2);
+		} finally {
+			await b.ctx.db.run(sql`PRAGMA query_only = 0`);
+		}
+		// The database writes again: the failure is written down at the next try.
+		b.ctx.advance(IMPORT_FAIL_RETRY_MS);
+		await runner.runNow();
+		expect(reads).toBe(3);
+		expect((await getImport(b.ctx, b.admin, job.id)).state).toBe("failed");
+		expect(await runner.step()).toBe(false);
 	});
 
 	it("stop() lets the piece in progress finish and starts no other; kick() before start() does nothing", async () => {

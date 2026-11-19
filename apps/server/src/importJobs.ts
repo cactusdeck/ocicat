@@ -35,6 +35,13 @@ export const IMPORT_REVIEW_KEEP_MS = 10 * 60_000;
 /** Looks for work this often (uploads and starts also kick it). */
 export const IMPORT_EVERY_MS = 5_000;
 
+/**
+ * How long the runner waits after it could not write down an import's
+ * failure (the database refuses writes, the disk is full) before it tries that
+ * work again: trying at once would parse the file again and again.
+ */
+export const IMPORT_FAIL_RETRY_MS = 60_000;
+
 const UNEXPECTED = "La importación se detuvo por un error inesperado";
 
 export type ImportJobsOptions = {
@@ -50,7 +57,11 @@ export type ImportJobsOptions = {
 };
 
 export type ImportJobs = {
-	/** Does one step; `true` when there was something to do. */
+	/**
+	 * Does one step; `true` when there was something to do. `false` also after
+	 * a failure that could not be written down: the pass ends and the work
+	 * waits `IMPORT_FAIL_RETRY_MS`.
+	 */
 	step(): Promise<boolean>;
 	/** The import whose parsed file is in memory, if any (at most one). */
 	held(): string | null;
@@ -86,20 +97,43 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 	let started = false;
 	let stopped = false;
 	let timer: ReturnType<typeof setInterval> | null = null;
+	/** The import whose failure could not be written down, and when to try again. */
+	let stuck: { id: string; until: number } | null = null;
 
-	async function fail(id: string, e: unknown): Promise<void> {
+	/**
+	 * Writes the import down as failed; `false` when that write failed too.
+	 * Then nothing runs until `IMPORT_FAIL_RETRY_MS` has passed, and a retry
+	 * that fails the same way says nothing new (`quiet`).
+	 */
+	async function fail(
+		id: string,
+		e: unknown,
+		quiet: boolean,
+	): Promise<boolean> {
 		cached = null;
-		if (!(e instanceof PulsoError)) error(`Importación ${id}: ${messageOf(e)}`);
-		await failImport(
-			ctx,
-			id,
-			e instanceof PulsoError ? e.message : UNEXPECTED,
-		).catch((err: unknown) =>
-			error(`Importación ${id}: no se pudo anotar el fallo: ${messageOf(err)}`),
-		);
+		if (!(e instanceof PulsoError) && !quiet)
+			error(`Importación ${id}: ${messageOf(e)}`);
+		try {
+			await failImport(
+				ctx,
+				id,
+				e instanceof PulsoError ? e.message : UNEXPECTED,
+			);
+			return true;
+		} catch (err) {
+			if (!quiet)
+				error(
+					`Importación ${id}: no se pudo anotar el fallo (se reintenta cada minuto, sin repetir este aviso): ${messageOf(err)}`,
+				);
+			stuck = { id, until: ctx.now() + IMPORT_FAIL_RETRY_MS };
+			return false;
+		}
 	}
 
 	async function step(): Promise<boolean> {
+		if (stuck && ctx.now() < stuck.until) return false;
+		const quietFor = stuck?.id ?? null;
+		stuck = null;
 		const work = await nextImportWork(ctx);
 		// Idle: only a review's copy stays, while it waits and for a while.
 		if (!work) {
@@ -110,6 +144,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 			if (!keep) cached = null;
 			return false;
 		}
+		const quiet = quietFor === work.id;
 		// At most one parsed file at a time: whatever is held goes before
 		// another file is parsed (the import it belongs to reads it again).
 		if (cached?.id !== work.id) cached = null;
@@ -124,7 +159,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 						until: ctx.now() + IMPORT_REVIEW_KEEP_MS,
 					};
 			} catch (e) {
-				await fail(work.id, e);
+				return fail(work.id, e, quiet);
 			}
 			return true;
 		}
@@ -133,14 +168,13 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 			bundle = cached?.bundle ?? (await files.load(ctx, work.id));
 			cached = { id: work.id, bundle, until: null };
 		} catch (e) {
-			await fail(work.id, e);
-			return true;
+			return fail(work.id, e, quiet);
 		}
 		try {
 			if ((await runImportChunk(ctx, work.id, bundle)) === "done")
 				cached = null;
 		} catch (e) {
-			await fail(work.id, e);
+			return fail(work.id, e, quiet);
 		}
 		return true;
 	}
