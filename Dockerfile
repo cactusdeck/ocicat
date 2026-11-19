@@ -49,11 +49,16 @@ COPY --from=build /src/apps/web/dist ./web
 # `pulso backup` / `pulso restore` (dist/cli.js has a shebang and the executable bit).
 RUN ln -s /app/dist/cli.js /usr/local/bin/pulso
 # In the environment (not only in CMD): `docker compose exec|run pulso pulso …` needs them too.
+# glibc's allocator: two arenas instead of eight per core, and blocks of 64 KB or more (file
+# chunks, exports, uploads) mapped on their own so they return to the system once freed. Without
+# them the server keeps 80–100 MB more resident (`pnpm check:rss --docker`).
 ENV NODE_ENV=production \
 	PULSO_DATA_DIR=/data \
 	PULSO_WEB_DIR=/app/web \
 	PORT=3000 \
-	PULSO_IN_DOCKER=1
+	PULSO_IN_DOCKER=1 \
+	MALLOC_ARENA_MAX=2 \
+	MALLOC_MMAP_THRESHOLD_=65536
 USER pulso
 # One volume for everything: restore swaps files/ inside it by renaming.
 VOLUME /data

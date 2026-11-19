@@ -24,6 +24,8 @@ const PAGES = TASKS / EXPORT_PAGE;
 // a quiet machine (`pnpm check:perf:core`); a regression ceiling otherwise.
 const FIRST_CHUNK_MS = STRICT_PERF ? 1000 : 5000;
 const QUERIES_PER_PAGE_MAX = 20;
+/** V8 puts a string of 128 KB or more (one-byte characters) in its large-object space. */
+const LARGE_OBJECT_CHARS = 128 * 1024;
 
 const chunks = <T>(items: T[], size: number): T[][] => {
 	const out: T[][] = [];
@@ -124,7 +126,7 @@ async function pull(
 }
 
 const report = (name: string, run: Run) => {
-	const pages = run.queries.slice(1, -1);
+	const pages = run.queries.slice(1, -1).filter((n) => n > 0);
 	const largest = Math.max(...run.chunks.map((c) => c.length));
 	console.log(
 		`${name}: first chunk ${run.firstMs.toFixed(1)} ms, ${run.chunks.length} chunks, queries per page ${Math.min(...pages)}–${Math.max(...pages)}, largest chunk ${(largest / 1024).toFixed(0)} KB`,
@@ -132,22 +134,24 @@ const report = (name: string, run: Run) => {
 };
 
 describe("export budget (10,000 tasks)", () => {
-	it("JSON streams a chunk per page of 500, the first before any task is read, with a constant number of queries", async () => {
+	it("JSON reads a page of 500 at a time in small pieces, the first before any task is read, with a constant number of queries", async () => {
 		const { ctx, actor, project } = await bigProject();
 		const run = await pull(ctx, () =>
 			exportProjectJson(ctx, actor, project.id),
 		);
 		report("project JSON", run);
-		// The head (no task yet), one chunk per page, the tail.
+		// The head (no task yet), then the tasks in pieces, then the tail.
 		expect(run.first.endsWith('"tasks":[')).toBe(true);
-		expect(run.chunks).toHaveLength(1 + PAGES + 1);
-		const pages = run.chunks.slice(1, -1);
-		expect(
-			pages.every((c) => (c.match(/"ref":/g) ?? []).length === EXPORT_PAGE),
-		).toBe(true);
+		// No piece is a "large object" for the JS engine (≥ 128 KB), which only a full
+		// collection frees: a slow download would pile up its pages until then.
+		expect(Math.max(...run.chunks.map((c) => c.length))).toBeLessThan(
+			LARGE_OBJECT_CHARS,
+		);
 		expect(run.firstMs).toBeLessThanOrEqual(FIRST_CHUNK_MS);
-		// The same work per page costs the same queries: nothing grows with the export.
-		const perPage = run.queries.slice(1, -1);
+		// Each page is read once (the pieces after its first cost no query), and the same
+		// work per page costs the same queries: nothing grows with the export.
+		const perPage = run.queries.slice(1, -1).filter((n) => n > 0);
+		expect(perPage).toHaveLength(PAGES);
 		expect(Math.max(...perPage)).toBeLessThanOrEqual(QUERIES_PER_PAGE_MAX);
 		expect(new Set(perPage).size).toBe(1);
 		const doc = PulsoExport.parse(JSON.parse(run.chunks.join("")));
@@ -159,9 +163,13 @@ describe("export budget (10,000 tasks)", () => {
 		const { ctx, actor, ws } = await bigProject();
 		const run = await pull(ctx, () => exportWorkspaceJson(ctx, actor, ws.id));
 		report("workspace JSON", run);
-		expect(run.chunks).toHaveLength(1 + PAGES + 1);
+		expect(Math.max(...run.chunks.map((c) => c.length))).toBeLessThan(
+			LARGE_OBJECT_CHARS,
+		);
 		expect(run.firstMs).toBeLessThanOrEqual(FIRST_CHUNK_MS);
-		expect(new Set(run.queries.slice(1, -1)).size).toBe(1);
+		const perPage = run.queries.slice(1, -1).filter((n) => n > 0);
+		expect(perPage).toHaveLength(PAGES);
+		expect(new Set(perPage).size).toBe(1);
 	}, 180_000);
 
 	it("CSV streams the header first, then 500 rows per chunk, with a constant number of queries", async () => {

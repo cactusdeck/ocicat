@@ -2,6 +2,7 @@ import {
 	type StatusCategory,
 	TRELLO_ARCHIVED_STATUS,
 } from "@cactusdeck/pulso-shared";
+import { readJsonObject } from "./jsonStream";
 import {
 	assignProjectKeys,
 	categoryFromName,
@@ -27,20 +28,39 @@ const TRELLO_ACTIONS_CAP = 1000;
  * a closed list goes to an "Archivadas" status suggested as canceled.
  * Checklists are appended to the description; `commentCard` actions become
  * comments. Members carry no email. Fields of an unexpected type are ignored.
+ *
+ * The file is read as a stream (`readJsonObject`): neither its whole text nor
+ * its whole tree is held, only the fields kept below of each card, list,
+ * member, checklist and comment.
  */
-export async function readTrello(json: string): Promise<ImportBundle> {
-	let board: unknown;
+export async function readTrello(
+	json: string | AsyncIterable<string>,
+): Promise<ImportBundle> {
+	const kept: Record<(typeof KEPT_ARRAYS)[number], Record<string, unknown>[]> =
+		{ cards: [], lists: [], members: [], checklists: [], actions: [] };
+	let actionCount = 0;
+	let read: Awaited<ReturnType<typeof readJsonObject>>;
 	try {
-		board = JSON.parse(json);
-	} catch {
-		throw notFromSource("trello");
+		read = await readJsonObject(
+			typeof json === "string" ? once(json) : json,
+			(key, item) => {
+				if (key === "actions") actionCount++;
+				const keep = KEEP[key as keyof typeof KEEP];
+				if (!keep || !isRecord(item)) return;
+				const slim = keep(item);
+				if (slim) kept[key as keyof typeof kept].push(slim);
+			},
+		);
+	} catch (e) {
+		if (e instanceof SyntaxError) throw notFromSource("trello");
+		throw e;
 	}
-	if (
-		!isRecord(board) ||
-		!Array.isArray(board.cards) ||
-		!Array.isArray(board.lists)
-	)
+	if (!read.arrays.has("cards") || !read.arrays.has("lists"))
 		throw notFromSource("trello");
+	const board: Record<string, unknown> & typeof kept = {
+		...read.values,
+		...kept,
+	};
 
 	const warnings = new ImportWarnings();
 	const dates = new DateReader(warnings);
@@ -82,8 +102,8 @@ export async function readTrello(json: string): Promise<ImportBundle> {
 		checklists.set(card, list);
 	}
 
-	const actions = Array.isArray(board.actions) ? board.actions : [];
-	if (actions.length >= TRELLO_ACTIONS_CAP)
+	const actions = board.actions;
+	if (actionCount >= TRELLO_ACTIONS_CAP)
 		warnings.add("comments_may_be_missing");
 	const comments = new Map<string, ImportComment[]>();
 	for (const a of records(actions)) {
@@ -189,6 +209,74 @@ export async function readTrello(json: string): Promise<ImportBundle> {
 		warnings: warnings.list(),
 	};
 }
+
+async function* once(text: string): AsyncIterable<string> {
+	yield text;
+}
+
+/** Only these fields of an object are kept (the others can be large: badges, prefs, plugin data). */
+const pick = (item: Record<string, unknown>, keys: readonly string[]) => {
+	const out: Record<string, unknown> = {};
+	for (const k of keys) if (k in item) out[k] = item[k];
+	return out;
+};
+
+const KEPT_ARRAYS = [
+	"cards",
+	"lists",
+	"members",
+	"checklists",
+	"actions",
+] as const;
+
+/** What is kept of each item of the board's arrays; `null` drops it. */
+const KEEP: Record<
+	(typeof KEPT_ARRAYS)[number],
+	(item: Record<string, unknown>) => Record<string, unknown> | null
+> = {
+	cards: (c) => {
+		const card = pick(c, [
+			"id",
+			"idList",
+			"closed",
+			"idMembers",
+			"dateLastActivity",
+			"shortUrl",
+			"url",
+			"name",
+			"desc",
+			"due",
+		]);
+		card.labels = records(c.labels).map((l) => pick(l, ["name", "color"]));
+		card.attachments = records(c.attachments).map((a) =>
+			pick(a, ["name", "url"]),
+		);
+		return card;
+	},
+	lists: (l) => pick(l, ["id", "name", "closed", "pos"]),
+	members: (m) => pick(m, ["id", "fullName", "username"]),
+	checklists: (c) => {
+		const list = pick(c, ["idCard", "name", "pos"]);
+		list.checkItems = records(c.checkItems).map((i) =>
+			pick(i, ["name", "state", "pos"]),
+		);
+		return list;
+	},
+	actions: (a) => {
+		if (a.type !== "commentCard" || !isRecord(a.data)) return null;
+		const creator = isRecord(a.memberCreator) ? a.memberCreator : {};
+		return {
+			type: a.type,
+			date: a.date,
+			idMemberCreator: a.idMemberCreator,
+			memberCreator: pick(creator, ["fullName", "username"]),
+			data: {
+				card: isRecord(a.data.card) ? pick(a.data.card, ["id"]) : undefined,
+				text: a.data.text,
+			},
+		};
+	},
+};
 
 function isRecord(v: unknown): v is Record<string, unknown> {
 	return typeof v === "object" && v !== null && !Array.isArray(v);

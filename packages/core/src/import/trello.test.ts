@@ -18,6 +18,16 @@ const card = (tasks: ImportTask[], id: string) => {
 };
 
 describe("readTrello", () => {
+	it("reads the export as a stream: in small pieces it gives the same bundle as whole", async () => {
+		const text = importFixture("trello.json");
+		async function* pieces(size: number) {
+			for (let i = 0; i < text.length; i += size) yield text.slice(i, i + size);
+		}
+		const whole = await readTrello(text);
+		for (const size of [1, 7, 64, 1000])
+			expect(await readTrello(pieces(size))).toEqual(whole);
+	});
+
 	it("makes one project from the board, with its open lists as statuses in order", async () => {
 		const bundle = await readTrello(importFixture("trello.json"));
 		expect(bundle.source).toBe("trello");

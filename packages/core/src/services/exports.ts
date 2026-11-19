@@ -61,6 +61,13 @@ import { resolveWorkspace } from "./workspaces";
  */
 export const EXPORT_PAGE = 500;
 
+/**
+ * The JSON of a page leaves in pieces of about this many characters: a string
+ * of 128 KB or more is a "large object" for V8, freed only by a full
+ * collection, so whole pages read by a slow download would pile up in memory.
+ */
+const JSON_PIECE_CHARS = 32 * 1024;
+
 export type ExportScope = { workspaceId: string } | { projectId: string };
 
 type WorkspaceRow = typeof workspaces.$inferSelect;
@@ -571,9 +578,20 @@ async function* jsonDocument(r: Reader): AsyncGenerator<string> {
 	for (const project of r.projects)
 		for await (const rows of taskPages(r, project)) {
 			const items = await jsonPage(r, project, rows, people);
-			if (items.length === 0) continue;
-			yield `${first ? "\n" : ",\n"}${items.map((t) => JSON.stringify(t)).join(",\n")}`;
-			first = false;
+			// A page goes out in pieces of about JSON_PIECE_CHARS (the same text as one).
+			let piece: string[] = [];
+			let size = 0;
+			for (let i = 0; i < items.length; i++) {
+				const text = JSON.stringify(items[i]);
+				piece.push(text);
+				size += text.length;
+				if (size >= JSON_PIECE_CHARS || i === items.length - 1) {
+					yield `${first ? "\n" : ",\n"}${piece.join(",\n")}`;
+					first = false;
+					piece = [];
+					size = 0;
+				}
+			}
 		}
 	yield `\n],"people":${JSON.stringify(await peopleOf(r, people))}}\n`;
 }

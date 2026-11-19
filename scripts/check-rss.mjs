@@ -7,10 +7,12 @@
 // and as CSV with a slow reader, and finally three exports of the 10,000 Jira tasks at once, all
 // with slow readers (peak of each phase). One process, no restarts: what a phase leaves behind
 // counts in the next.
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+//
+// `pnpm check:rss` measures a local process: on Linux (CI) it is the budget; on macOS its figure
+// is informative and does not fail (macOS keeps freed memory resident that Linux gives back).
+// `pnpm check:rss --docker[=<image>]` measures the server in the project's Linux image
+// (default `pulso:check`, built with `docker build -t pulso:check .`) and fails over the limit.
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -21,6 +23,12 @@ import {
 	trelloJson,
 } from "./rss-import.mjs";
 import { closeSessions, openSessions } from "./rss-mcp.mjs";
+import {
+	budgetVerdict,
+	dockerServer,
+	localServer,
+	rssTarget,
+} from "./rss-server.mjs";
 import { closeAll, countOpen, openWatchers } from "./rss-sockets.mjs";
 
 const LIMIT_KB = 300 * 1024;
@@ -62,30 +70,19 @@ function freePort() {
 	});
 }
 
-const dataDir = mkdtempSync(join(tmpdir(), "pulso-rss-"));
-let child;
-let exited = false;
+const target = rssTarget(process.argv.slice(2));
+let server;
 let sockets = [];
 let mcpClients = [];
 
-const rssKbOf = (pid) => {
-	const ps = spawnSync("ps", ["-o", "rss=", "-p", String(pid)], {
-		encoding: "utf8",
-	});
-	const kb = Number.parseInt(ps.stdout.trim(), 10);
-	if (!Number.isFinite(kb))
-		throw new Error("Could not read the process memory.");
-	return kb;
-};
-
 // Forces a collection and waits until the resident size stops moving (two
 // samples within 5 MB), for at most ~10 s.
-async function settle(pid) {
-	let last = rssKbOf(pid);
+async function settle() {
+	let last = await server.rssKb();
 	for (let i = 0; i < 20; i++) {
-		process.kill(pid, "SIGUSR2");
+		await server.gc();
 		await sleep(500);
-		const now = rssKbOf(pid);
+		const now = await server.rssKb();
 		if (Math.abs(now - last) <= 5 * 1024) return now;
 		last = now;
 	}
@@ -132,32 +129,16 @@ async function slowUpload(url, cookie, origin, totalBytes) {
 
 async function run() {
 	const port = await freePort();
-	const origin = `http://localhost:${port}`;
-	child = spawn(
-		process.execPath,
-		[
-			"--expose-gc",
-			"--require",
-			join(root, "scripts/rss-gc.cjs"),
-			join(root, "apps/server/dist/main.js"),
-		],
-		{
-			stdio: ["ignore", "ignore", "inherit"],
-			env: {
-				...process.env,
-				PORT: String(port),
-				PULSO_PUBLIC_URL: origin,
-				PULSO_DATA_DIR: dataDir,
-				PULSO_WEB_DIR: join(root, "apps/web/dist"),
-			},
-		},
-	);
-	child.on("exit", () => {
-		exited = true;
-	});
+	server =
+		target.kind === "docker"
+			? dockerServer({ root, port, image: target.image })
+			: localServer({ root, port });
+	const origin = server.origin;
+	console.log(`Measuring ${server.label}.`);
+	await server.start();
 
 	let ready = false;
-	for (let i = 0; i < 100 && !exited; i++) {
+	for (let i = 0; i < 150 && !server.exited(); i++) {
 		try {
 			if ((await fetch(`${origin}/api/v1/health`)).ok) {
 				ready = true;
@@ -167,7 +148,7 @@ async function run() {
 		await sleep(200);
 	}
 	if (!ready)
-		throw new Error("The server did not answer /api/v1/health in 20 s.");
+		throw new Error("The server did not answer /api/v1/health in 30 s.");
 
 	const setup = await fetch(`${origin}/api/v1/setup`, {
 		method: "POST",
@@ -278,7 +259,7 @@ async function run() {
 	if (open !== expected)
 		throw new Error(`${open} of ${expected} sockets are still open.`);
 
-	const idleKb = rssKbOf(child.pid);
+	const idleKb = await server.rssKb();
 	const mb = (kb) => `${(kb / 1024).toFixed(1)} MB`;
 
 	// One 25 MB attachment, uploaded once through the API, then read 40 times at once.
@@ -310,12 +291,12 @@ async function run() {
 	if (uploaded.status !== 201)
 		throw new Error(`The upload failed with status ${uploaded.status}.`);
 	const url = `${origin}${(await uploaded.json()).url}`;
-	const afterUploadKb = await settle(child.pid);
+	const afterUploadKb = await settle();
 	let peakKb = afterUploadKb;
 	let downloading = true;
 	const sampler = (async () => {
 		while (downloading) {
-			peakKb = Math.max(peakKb, rssKbOf(child.pid));
+			peakKb = Math.max(peakKb, await server.rssKb());
 			await sleep(100);
 		}
 	})();
@@ -333,7 +314,7 @@ async function run() {
 		downloading = false;
 		await sampler;
 	}
-	const rssKb = Math.max(peakKb, rssKbOf(child.pid));
+	const rssKb = Math.max(peakKb, await server.rssKb());
 
 	console.log(
 		`Resident memory with ${open} open sockets and ${mcpClients.length} MCP sessions: ${mb(idleKb)}; after the upload and a forced GC: ${mb(afterUploadKb)}; peak during ${DOWNLOADS} simultaneous downloads of a ${(ATTACHMENT_BYTES / 1e6).toFixed(0)} MB attachment and ${UPLOADS} streamed uploads of the same size: ${mb(rssKb)} (limit ${mb(LIMIT_KB)})`,
@@ -341,11 +322,11 @@ async function run() {
 
 	// The peak resident memory while `work` runs, sampled every 100 ms.
 	async function peakDuring(work) {
-		let peak = rssKbOf(child.pid);
+		let peak = await server.rssKb();
 		let running = true;
 		const sampler = (async () => {
 			while (running) {
-				peak = Math.max(peak, rssKbOf(child.pid));
+				peak = Math.max(peak, await server.rssKb());
 				await sleep(100);
 			}
 		})();
@@ -356,7 +337,7 @@ async function run() {
 			running = false;
 			await sampler;
 		}
-		return { peakKb: Math.max(peak, rssKbOf(child.pid)), result };
+		return { peakKb: Math.max(peak, await server.rssKb()), result };
 	}
 
 	// 10,000 tasks and 30,000 comments from a Jira CSV, uploaded and imported as the page does.
@@ -367,7 +348,7 @@ async function run() {
 		name: "Importación grande",
 	});
 	const fileBytes = Buffer.byteLength(file);
-	const beforeImportKb = await settle(child.pid);
+	const beforeImportKb = await settle();
 	const imported = await peakDuring(() =>
 		importThroughApi({
 			origin,
@@ -393,7 +374,7 @@ async function run() {
 	// A Trello board of almost 25 MB, imported the same way.
 	const board = trelloJson({ cards: TRELLO_CARDS, bytes: TRELLO_BYTES });
 	const boardBytes = Buffer.byteLength(board);
-	const beforeTrelloKb = await settle(child.pid);
+	const beforeTrelloKb = await settle();
 	const trello = await peakDuring(() =>
 		importThroughApi({
 			origin,
@@ -415,7 +396,7 @@ async function run() {
 	// The workspace as JSON and as CSV, read slowly; the JSON holds every task and comment.
 	const exportUrl = (format) =>
 		`${origin}/api/v1/workspaces/${workspace.id}/export.${format}`;
-	const beforeExportKb = await settle(child.pid);
+	const beforeExportKb = await settle();
 	const json = await peakDuring(() =>
 		slowRead(exportUrl("json"), cookie, {
 			pauseMs: EXPORT_PAUSE_MS,
@@ -442,7 +423,7 @@ async function run() {
 	// Three exports of the imported 10,000 tasks at once, each read slowly.
 	const big = doc.projects.find((p) => p.key === "BIG");
 	if (!big) throw new Error("The JSON export has no BIG project.");
-	const beforeAtOnceKb = await settle(child.pid);
+	const beforeAtOnceKb = await settle();
 	const formats = Array.from({ length: EXPORTS_AT_ONCE }, (_, i) =>
 		i % 2 ? "csv" : "json",
 	);
@@ -469,8 +450,17 @@ async function run() {
 		csv.peakKb,
 		atOnce.peakKb,
 	);
-	console.log(`Highest peak: ${mb(worstKb)} (limit ${mb(LIMIT_KB)})`);
-	if (worstKb > LIMIT_KB) {
+	console.log(
+		`Highest peak: ${mb(worstKb)} (limit ${mb(LIMIT_KB)}), ${server.label}`,
+	);
+	const verdict = budgetVerdict({
+		peakKb: worstKb,
+		limitKb: LIMIT_KB,
+		platform: process.platform,
+		kind: target.kind,
+	});
+	if (verdict.note) console.log(verdict.note);
+	if (verdict.fails) {
 		console.error("The server is over the memory budget.");
 		process.exitCode = 1;
 	}
@@ -484,6 +474,5 @@ try {
 } finally {
 	closeAll(sockets);
 	await closeSessions(mcpClients);
-	if (child && !exited) child.kill("SIGKILL");
-	rmSync(dataDir, { recursive: true, force: true });
+	await server?.stop();
 }

@@ -287,31 +287,6 @@ async function* fileText(body: ByteStream): AsyncIterable<string> {
 	}
 }
 
-/**
- * The whole file as one string, for a reader that needs it whole (Trello's
- * JSON). The bytes go straight into one buffer of the file's size and are
- * decoded once, so the JS heap holds the text a single time: not its pieces
- * and then their join.
- */
-async function wholeText(body: ByteStream, size: number): Promise<string> {
-	const reader = body.getReader();
-	const bytes = new Uint8Array(size);
-	let at = 0;
-	try {
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			if (!value) continue;
-			if (at + value.byteLength > size) throw fileMissing();
-			bytes.set(value, at);
-			at += value.byteLength;
-		}
-	} finally {
-		await reader.cancel().catch(() => {});
-	}
-	return new TextDecoder().decode(bytes.subarray(0, at));
-}
-
 async function readBundle(ctx: Ctx, job: JobRow): Promise<ImportBundle> {
 	const file = job.storageKey ? await ctx.files.stream(job.storageKey) : null;
 	if (!file) throw fileMissing();
@@ -321,7 +296,7 @@ async function readBundle(ctx: Ctx, job: JobRow): Promise<ImportBundle> {
 		case "linear":
 			return readLinear(fileText(file.body));
 		case "trello":
-			return readTrello(await wholeText(file.body, file.size));
+			return readTrello(fileText(file.body));
 	}
 }
 
