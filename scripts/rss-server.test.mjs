@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
 	budgetVerdict,
 	MALLOC_ENV,
+	removeContainerArgs,
 	rssTarget,
 	vmRssKb,
 } from "./rss-server.mjs";
@@ -81,4 +82,13 @@ test("the local server runs with the image's allocator settings (the Dockerfile 
 	]);
 	for (const [name, value] of Object.entries(MALLOC_ENV))
 		assert.match(dockerfile, new RegExp(`\\b${name}=${value}\\b`), name);
+});
+
+test("the container is removed with its anonymous /data volume", () => {
+	assert.deepEqual(removeContainerArgs("pulso-rss-1-4000"), [
+		"rm",
+		"-f",
+		"-v",
+		"pulso-rss-1-4000",
+	]);
 });

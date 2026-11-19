@@ -36,6 +36,9 @@ export function rssTarget(argv) {
 	return target;
 }
 
+/** How a measured container goes: forced, and with its anonymous volume (`-v`). */
+export const removeContainerArgs = (name) => ["rm", "-f", "-v", name];
+
 /** `VmRSS` of a `/proc/<pid>/status` text, in kB. */
 export function vmRssKb(status) {
 	const m = /^VmRSS:\s+(\d+)\s+kB/m.exec(status);
@@ -132,8 +135,9 @@ export function localServer({ root, port }) {
 
 /**
  * The server in a container of `image` (Linux), published on 127.0.0.1:`port`, with the same
- * collection hook mounted read-only. Its data lives in the container's anonymous volume, removed
- * with it (`--rm`).
+ * collection hook mounted read-only. Its data lives in the container's anonymous /data volume:
+ * `stop()` removes the container together with that volume (`docker rm -f -v`; a forced removal
+ * without `-v` leaves the volume behind even with `--rm`).
  */
 export function dockerServer({ root, port, image }) {
 	const origin = `http://localhost:${port}`;
@@ -183,7 +187,8 @@ export function dockerServer({ root, port, image }) {
 			await asyncRun("docker", ["kill", "-s", "USR2", name]);
 		},
 		async stop() {
-			if (started) spawnSync("docker", ["rm", "-f", name], { stdio: "ignore" });
+			// Also after a start that failed half-way: removing a missing container is harmless.
+			spawnSync("docker", removeContainerArgs(name), { stdio: "ignore" });
 		},
 	};
 }

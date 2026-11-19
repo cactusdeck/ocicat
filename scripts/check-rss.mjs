@@ -466,6 +466,14 @@ async function run() {
 	}
 }
 
+// Ctrl-C or a stop from outside: the server (and its container and volume) goes too.
+for (const signal of ["SIGINT", "SIGTERM"])
+	process.once(signal, async () => {
+		closeAll(sockets);
+		await server?.stop();
+		process.exit(130);
+	});
+
 try {
 	await run();
 } catch (error) {
