@@ -759,6 +759,18 @@ const en: Record<keyof typeof es, string> = {
 	"task.picker.none": "No task matches",
 	"task.picker.notFound": "We could not find task {ref}",
 	"task.picker.results": "Results",
+	"task.dev": "Development",
+	"task.dev.list": "Linked pull requests and commits",
+	"task.dev.pr.open": "Open",
+	"task.dev.pr.merged": "Merged",
+	"task.dev.pr.closed": "Closed",
+	"task.dev.commit.open": "On a branch",
+	"task.dev.commit.merged": "On the default branch",
+	"task.dev.commit.closed": "Discarded",
+	"task.dev.prName": "{repo}#{number}",
+	"task.dev.commitName": "{repo}@{sha}",
+	"task.dev.by": "by {author}",
+	"task.dev.newTab": "(GitHub, opens in a new tab)",
 	"task.attachments": "Attachments",
 	"task.attachments.upload": "Upload file",
 	"task.attachments.empty": "No attachments",
@@ -854,8 +866,20 @@ const en: Record<keyof typeof es, string> = {
 	"activity.attachmentRemoved": "{actor} removed the attachment {name}",
 	"activity.deletedTask": "{actor} deleted the task",
 	"activity.restored": "{actor} restored the task",
-	"activity.linkAdded": "{actor} linked {link}",
-	"activity.linkState": "{actor}: {link} changed state",
+	"activity.statusByPr":
+		"{actor} moved the task to {to} because of PR #{number}",
+	"activity.linkAdded.pr": "{actor} linked PR {link}: {title}",
+	"activity.linkAdded.commit": "{actor} linked commit {link}: {title}",
+	"activity.linkState.pr":
+		"{actor} changed the state of PR {link} to “{state}”",
+	"activity.linkState.commit":
+		"{actor} changed the state of commit {link} to “{state}”",
+	"activity.linkState.repo":
+		"{actor} changed the state of a link in {repo} to “{state}”",
+	"activity.linkState.unknown":
+		"{actor} changed the state of a link to “{state}”",
+	"activity.linkMoveSkipped":
+		"did not move the task: the project has no “{category}” status",
 	"activity.comment.label": "Comment",
 	"activity.comment.submit": "Comment",
 	"activity.comment.hint":
@@ -1419,6 +1443,68 @@ const en: Record<keyof typeof es, string> = {
 	"webhooks.verify.headers":
 		"pulso-event names the event and pulso-delivery identifies the delivery (it changes on redelivery; the body's id field does not, so use it to avoid handling the same thing twice).",
 	"webhooks.verify.copy": "Copy example",
+	"integrations.github": "GitHub",
+	"github.title": "GitHub",
+	"github.description":
+		"Connect a repository: pull requests and commits that name a task (PUL-12 in the title, branch or message, say) are linked in its page and, if you want, move it.",
+	"github.connect": "Connect a repository",
+	"github.limit":
+		"A workspace can connect at most {max} repositories. Disconnect one to connect another.",
+	"github.loadError": "The connected repositories could not be loaded.",
+	"github.empty.title": "No repositories connected yet",
+	"github.empty.description":
+		"Connect one to see its pull requests and commits in the tasks they name.",
+	"github.list": "Connected repositories",
+	"github.actionsOf": "More actions for {label}",
+	"github.eventsUrl": "Events address",
+	"github.copyUrl": "Copy address",
+	"github.copySecret": "Copy secret",
+	"github.lastEvent.none": "No event from GitHub has arrived yet.",
+	"github.lastEvent.at": "Last event received: {date}.",
+	"github.moveOnOpen": "Move when the PR opens",
+	"github.moveOnOpen.help":
+		"An opened pull request (not a draft) moves its tasks to the project's first “started” status if they had not started.",
+	"github.moveOnMerge": "Move when merged",
+	"github.moveOnMerge.help":
+		"A merged pull request moves its tasks to the project's first “done” status unless they were done or canceled.",
+	"github.saved": "Change saved",
+	"github.connected": "Repository connected",
+	"github.rotate": "Rotate secret",
+	"github.rotated": "Secret rotated",
+	"github.rotateTitle": "Rotate the secret?",
+	"github.rotateHelp":
+		"The current secret stops working at once: GitHub cannot deliver until you paste the new one in the repository's webhook.",
+	"github.disconnect": "Disconnect",
+	"github.disconnected": "Repository disconnected",
+	"github.disconnectTitle": "Disconnect the repository?",
+	"github.disconnectHelp":
+		"Pulso stops receiving the events of {label}. The links tasks already have stay. Delete the webhook in GitHub too.",
+	"github.fresh.title": "What to paste to connect {label}",
+	"github.fresh.rotatedTitle": "New secret for {label}",
+	"github.fresh.help": "Copy them now: the secret will not be shown again.",
+	"github.fresh.dismiss": "I copied it",
+	"github.steps": "Steps in GitHub",
+	"github.step.open":
+		"In GitHub, open the repository and go to Settings → Webhooks → Add webhook.",
+	"github.step.url": "In “Payload URL” paste the events address:",
+	"github.step.json": "In “Content type” choose application/json.",
+	"github.step.secret": "In “Secret” paste the secret:",
+	"github.step.events":
+		"In “Which events would you like to trigger this webhook?” choose “Let me select individual events” and tick Pull requests and Pushes.",
+	"github.step.save":
+		"Save with “Add webhook”. GitHub sends a test: the time of the last event received shows up here.",
+	"github.step.edit":
+		"In GitHub, open the repository, go to Settings → Webhooks and edit Pulso's webhook.",
+	"github.step.newSecret": "In “Secret” paste the new secret:",
+	"github.step.update":
+		"Save with “Update webhook”. Until then GitHub cannot deliver.",
+	"github.form.title": "Connect a repository",
+	"github.form.description":
+		"You will see the events address and the secret only once, with the steps to paste them in GitHub.",
+	"github.form.label": "Repository",
+	"github.form.labelHint": "A name to recognise it by, acme/web for example.",
+	"github.form.labelPlaceholder": "owner/repository",
+	"github.form.submit": "Connect",
 	"consent.title": "{client} wants to connect to {instance}",
 	"consent.page": "Authorize access",
 	"consent.returnTo":

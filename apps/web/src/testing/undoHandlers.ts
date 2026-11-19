@@ -33,6 +33,14 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 	const madeByToken = (e: TaskEventDTO) =>
 		(e.via === "mcp" || e.via === "api") && !isUndoOf(e);
 
+	/**
+	 * `undoableOrigin` in core: a change made with a token, or a move GitHub made (the
+	 * system actor named "GitHub"); never the undo of another one.
+	 */
+	const undoableOrigin = (e: TaskEventDTO) =>
+		madeByToken(e) ||
+		(e.via === "system" && e.clientName === "GitHub" && !isUndoOf(e));
+
 	/** What undoing one event answers (and does, when it can). */
 	const attempt = (
 		event: TaskEventDTO,
@@ -44,7 +52,7 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			(wsId !== undefined && h.roleIn(wsId) === "admin");
 		if (!allowed) return { ok: false, reason: "forbidden" };
 		if (
-			!madeByToken(event) ||
+			!undoableOrigin(event) ||
 			event.undoneAt != null ||
 			!(UNDOABLE_EVENT_KINDS as readonly string[]).includes(event.kind)
 		)

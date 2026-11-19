@@ -764,6 +764,18 @@ const es = {
 	"task.picker.none": "Ninguna tarea coincide",
 	"task.picker.notFound": "No encontramos la tarea {ref}",
 	"task.picker.results": "Resultados",
+	"task.dev": "Desarrollo",
+	"task.dev.list": "PR y commits enlazados",
+	"task.dev.pr.open": "Abierta",
+	"task.dev.pr.merged": "Fusionada",
+	"task.dev.pr.closed": "Cerrada",
+	"task.dev.commit.open": "En una rama",
+	"task.dev.commit.merged": "En la rama principal",
+	"task.dev.commit.closed": "Descartado",
+	"task.dev.prName": "{repo}#{number}",
+	"task.dev.commitName": "{repo}@{sha}",
+	"task.dev.by": "por {author}",
+	"task.dev.newTab": "(GitHub, se abre en una pestaña nueva)",
 	"task.attachments": "Adjuntos",
 	"task.attachments.upload": "Subir archivo",
 	"task.attachments.empty": "Sin adjuntos",
@@ -858,8 +870,19 @@ const es = {
 	"activity.attachmentRemoved": "{actor} quitó el adjunto {name}",
 	"activity.deletedTask": "{actor} eliminó la tarea",
 	"activity.restored": "{actor} restauró la tarea",
-	"activity.linkAdded": "{actor} enlazó {link}",
-	"activity.linkState": "{actor}: {link} cambió de estado",
+	"activity.statusByPr": "{actor} movió la tarea a {to} por la PR #{number}",
+	"activity.linkAdded.pr": "{actor} enlazó la PR {link}: {title}",
+	"activity.linkAdded.commit": "{actor} enlazó el commit {link}: {title}",
+	"activity.linkState.pr":
+		"{actor} cambió el estado de la PR {link} a «{state}»",
+	"activity.linkState.commit":
+		"{actor} cambió el estado del commit {link} a «{state}»",
+	"activity.linkState.repo":
+		"{actor} cambió el estado de un enlace de {repo} a «{state}»",
+	"activity.linkState.unknown":
+		"{actor} cambió el estado de un enlace a «{state}»",
+	"activity.linkMoveSkipped":
+		"no movió la tarea: el proyecto no tiene ningún estado «{category}»",
 	"activity.comment.label": "Comentario",
 	"activity.comment.submit": "Comentar",
 	"activity.comment.hint":
@@ -1425,6 +1448,68 @@ const es = {
 	"webhooks.verify.headers":
 		"pulso-event dice el evento y pulso-delivery identifica la entrega (cambia al reenviar; el campo id del cuerpo no, así que sirve para no procesar dos veces lo mismo).",
 	"webhooks.verify.copy": "Copiar ejemplo",
+	"integrations.github": "GitHub",
+	"github.title": "GitHub",
+	"github.description":
+		"Conecta un repositorio: las PR y los commits que nombran una tarea (por ejemplo PUL-12 en el título, la rama o el mensaje) se enlazan en su ficha y, si quieres, la mueven.",
+	"github.connect": "Conectar un repositorio",
+	"github.limit":
+		"Un espacio puede conectar como máximo {max} repositorios. Desconecta uno para conectar otro.",
+	"github.loadError": "No se pudieron cargar los repositorios conectados.",
+	"github.empty.title": "Aún no hay repositorios conectados",
+	"github.empty.description":
+		"Conecta uno para ver sus PR y commits en las tareas que nombran.",
+	"github.list": "Repositorios conectados",
+	"github.actionsOf": "Más acciones de {label}",
+	"github.eventsUrl": "Dirección de eventos",
+	"github.copyUrl": "Copiar dirección",
+	"github.copySecret": "Copiar secreto",
+	"github.lastEvent.none": "Aún no llegó ningún evento de GitHub.",
+	"github.lastEvent.at": "Último evento recibido: {date}.",
+	"github.moveOnOpen": "Mover al abrir la PR",
+	"github.moveOnOpen.help":
+		"Una PR abierta (no borrador) pasa sus tareas al primer estado «en curso» del proyecto si aún no habían empezado.",
+	"github.moveOnMerge": "Mover al fusionar",
+	"github.moveOnMerge.help":
+		"Una PR fusionada pasa sus tareas al primer estado «hecho» del proyecto si no estaban hechas ni canceladas.",
+	"github.saved": "Cambio guardado",
+	"github.connected": "Repositorio conectado",
+	"github.rotate": "Rotar secreto",
+	"github.rotated": "Secreto rotado",
+	"github.rotateTitle": "¿Rotar el secreto?",
+	"github.rotateHelp":
+		"El secreto actual deja de valer al momento: GitHub no podrá entregar hasta que pegues el nuevo en el webhook del repositorio.",
+	"github.disconnect": "Desconectar",
+	"github.disconnected": "Repositorio desconectado",
+	"github.disconnectTitle": "¿Desconectar el repositorio?",
+	"github.disconnectHelp":
+		"Pulso dejará de recibir los eventos de {label}. Los enlaces que ya tienen las tareas se quedan. Borra también el webhook en GitHub.",
+	"github.fresh.title": "Datos para conectar {label}",
+	"github.fresh.rotatedTitle": "Secreto nuevo de {label}",
+	"github.fresh.help": "Cópialos ahora: el secreto no se volverá a mostrar.",
+	"github.fresh.dismiss": "Ya lo copié",
+	"github.steps": "Pasos en GitHub",
+	"github.step.open":
+		"En GitHub, abre el repositorio y ve a Settings → Webhooks → Add webhook.",
+	"github.step.url": "En «Payload URL» pega la dirección de eventos:",
+	"github.step.json": "En «Content type» elige application/json.",
+	"github.step.secret": "En «Secret» pega el secreto:",
+	"github.step.events":
+		"En «Which events would you like to trigger this webhook?» elige «Let me select individual events» y marca Pull requests y Pushes.",
+	"github.step.save":
+		"Guarda con «Add webhook». GitHub manda una prueba: aquí verás la hora del último evento recibido.",
+	"github.step.edit":
+		"En GitHub, abre el repositorio, ve a Settings → Webhooks y edita el webhook de Pulso.",
+	"github.step.newSecret": "En «Secret» pega el secreto nuevo:",
+	"github.step.update":
+		"Guarda con «Update webhook». Hasta entonces GitHub no puede entregar.",
+	"github.form.title": "Conectar un repositorio",
+	"github.form.description":
+		"Verás la dirección de eventos y el secreto una sola vez, con los pasos para pegarlos en GitHub.",
+	"github.form.label": "Repositorio",
+	"github.form.labelHint": "Un nombre para reconocerlo, por ejemplo acme/web.",
+	"github.form.labelPlaceholder": "propietario/repositorio",
+	"github.form.submit": "Conectar",
 	"consent.title": "{client} quiere conectarse a {instance}",
 	"consent.page": "Autorizar acceso",
 	"consent.returnTo":

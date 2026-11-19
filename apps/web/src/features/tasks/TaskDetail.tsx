@@ -25,6 +25,7 @@ import { ProjectBadge } from "../projects/ProjectBadge";
 import { useShell } from "../shell/ShellContext";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { DescriptionEditor } from "./DescriptionEditor";
+import { DevelopmentSection } from "./DevelopmentSection";
 import { useDraftGuard } from "./DraftChanged";
 import { forgetDrafts } from "./drafts";
 import { FollowButton, FollowHint } from "./FollowButton";
@@ -261,6 +262,7 @@ export function TaskDetail({
 				slug={slug}
 				readOnly={readOnly}
 			/>
+			<DevelopmentSection task={task} />
 			<AttachmentsSection task={task} people={peopleById} readOnly={readOnly} />
 			<ActivitySection
 				task={task}

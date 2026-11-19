@@ -6,6 +6,7 @@ import type {
 	StatusDTO,
 	TaskDetailDTO,
 	TaskEventDTO,
+	TaskLinkDTO,
 } from "@cactusdeck/pulso-shared";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
@@ -14,6 +15,7 @@ import { ApiError } from "../../api/client";
 import { get } from "../../api/queries";
 import { taskKeys } from "../../api/tasks";
 import { type Locale, type MessageKey, useT } from "../../i18n";
+import { LINK_STATE_KEYS, linkName } from "../tasks/DevelopmentSection";
 import { formatCalendarDate } from "../tasks/taskDates";
 import styles from "./Activity.module.css";
 import { formatAbsolute, formatRelative } from "./time";
@@ -31,6 +33,8 @@ export interface EventLookups {
 	cycles?: ReadonlyMap<string, Pick<CycleDTO, "name" | "number">>;
 	/** The milestones of the workspace by id (closed ones too); empty for a guest, who never sees the lines. */
 	milestones?: ReadonlyMap<string, Pick<MilestoneDTO, "name">>;
+	/** The task's links by id: they name the pull request or commit of a `link_state` line. */
+	links?: ReadonlyMap<string, TaskLinkDTO>;
 }
 
 const str = (value: unknown): string | null =>
@@ -122,9 +126,12 @@ export function EventLine({
 		const day = str(value);
 		return day ? formatCalendarDate(day, locale) : t("activity.noDate");
 	};
+	// Pulso itself, or the outside source acting through it ("GitHub", an import).
 	const person0 =
 		event.actorId === null
-			? t("activity.system")
+			? event.via === "system" && event.clientName
+				? event.clientName
+				: t("activity.system")
 			: (lookups.people.get(event.actorId)?.name ?? gone);
 	// A change made through MCP says so next to the name: "Ana vía MCP (Claude Code)", then the token.
 	const actor =
@@ -159,13 +166,34 @@ export function EventLine({
 		const key = str(id);
 		return (key && lookups.labels.get(key)?.name) || gone;
 	};
-	// "acme/web#12" for a pull request, "acme/web@abc1234" for a commit; older `link_state` lines name nothing.
-	const linkName = (d: Record<string, unknown>) => {
-		const repo = str(d.repo);
-		if (!repo) return "";
-		if (typeof d.number === "number") return `${repo}#${d.number}`;
-		const sha = str(d.sha);
-		return sha ? `${repo}@${sha.slice(0, 7)}` : repo;
+	/**
+	 * What a link line can name: the task's own link (by `linkId`), else what the event kept.
+	 * Older `link_state` lines keep no repository; then the line says "a link".
+	 */
+	const linkOf = (d: Record<string, unknown>) => {
+		const known = lookups.links?.get(str(d.linkId) ?? "");
+		const repo = known?.repo ?? str(d.repo);
+		const number =
+			known?.number ?? (typeof d.number === "number" ? d.number : null);
+		const sha = known?.sha ?? str(d.sha);
+		const kind: TaskLinkDTO["kind"] | null =
+			known?.kind ??
+			(d.kind === "pr" || d.kind === "commit"
+				? d.kind
+				: number !== null
+					? "pr"
+					: sha
+						? "commit"
+						: null);
+		const name =
+			repo && (number !== null || sha)
+				? linkName(t, { repo, number, sha })
+				: null;
+		return { kind, repo, name };
+	};
+	const linkState = (kind: TaskLinkDTO["kind"] | null, state: unknown) => {
+		const s = state === "merged" || state === "closed" ? state : "open";
+		return t(LINK_STATE_KEYS[kind ?? "pr"][s]);
 	};
 	const estimate = (value: unknown) =>
 		typeof value === "number" ? String(value) : t("activity.noEstimate");
@@ -186,12 +214,21 @@ export function EventLine({
 		case "description":
 			line = sentence("activity.description");
 			break;
-		case "status":
-			line = sentence("activity.status", {
-				from: status(data.from, data.fromName),
-				to: status(data.to, data.toName),
-			});
+		case "status": {
+			const source = data.source as { number?: unknown } | undefined;
+			// GitHub's move names the pull request: "GitHub movió la tarea a En curso por la PR #12".
+			line =
+				typeof source?.number === "number"
+					? sentence("activity.statusByPr", {
+							to: status(data.to, data.toName),
+							number: source.number,
+						})
+					: sentence("activity.status", {
+							from: status(data.from, data.fromName),
+							to: status(data.to, data.toName),
+						});
 			break;
+		}
 		case "priority":
 			line = sentence("activity.priority", {
 				from: t(`priority.${str(data.from) ?? "none"}` as MessageKey),
@@ -342,14 +379,45 @@ export function EventLine({
 		case "comment_removed":
 			line = [];
 			break;
-		// GitHub's links: the full lines (and the "Desarrollo" section) come with the GitHub page.
-		case "link_added":
-			line = sentence("activity.linkAdded", { link: linkName(data) });
+		case "link_added": {
+			const link = linkOf(data);
+			line = sentence(
+				link.kind === "commit"
+					? "activity.linkAdded.commit"
+					: "activity.linkAdded.pr",
+				{ link: link.name ?? link.repo ?? "", title: str(data.title) ?? "" },
+			);
 			break;
-		case "link_state":
-			line = sentence("activity.linkState", { link: linkName(data) });
+		}
+		case "link_state": {
+			const link = linkOf(data);
+			const state = linkState(link.kind, data.to);
+			line =
+				link.name !== null
+					? sentence(
+							link.kind === "commit"
+								? "activity.linkState.commit"
+								: "activity.linkState.pr",
+							{ link: link.name, state },
+						)
+					: link.repo
+						? sentence("activity.linkState.repo", { repo: link.repo, state })
+						: sentence("activity.linkState.unknown", { state });
 			break;
+		}
 	}
+	// GitHub linked but had nowhere to move the task: the project has no status of that category.
+	const skipped =
+		(event.kind === "link_added" || event.kind === "link_state") &&
+		data.moveSkipped === "no_status"
+			? ` · ${t("activity.linkMoveSkipped", {
+					category: t(
+						(event.kind === "link_added" ? data.state : data.to) === "merged"
+							? "statuses.category.done"
+							: "statuses.category.started",
+					),
+				})}`
+			: null;
 	const token =
 		event.via === "mcp" && event.tokenName
 			? ` ${t("activity.tokenName", { token: event.tokenName })}`
@@ -359,6 +427,7 @@ export function EventLine({
 			<span className={styles.eventDot} aria-hidden="true" />
 			<span className={styles.eventLine}>
 				{line}
+				{skipped}
 				{token}
 			</span>
 			<UndoButton event={event} workspaceId={workspaceId} canUndo={canUndo} />

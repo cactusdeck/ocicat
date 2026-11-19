@@ -241,3 +241,40 @@
 	clip-path: inset(50%);
 	white-space: nowrap;
 }
+/* ---- GitHub ---- */
+.steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+	margin: 0;
+	padding-left: var(--space-5);
+	font-size: var(--text-sm);
+}
+.steps li {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.steps li > p {
+	margin: 0 0 var(--space-1);
+}
+.switches {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.switchRow {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	font-size: var(--text-sm);
+	cursor: pointer;
+}
+.switch {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 2px 0 0;
+	accent-color: var(--accent);
+	cursor: inherit;
+}

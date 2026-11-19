@@ -15,6 +15,9 @@ export default function IntegrationsLayout() {
 				<NavLink to={`${base}/webhooks`} className={styles.subtab}>
 					{t("integrations.webhooks")}
 				</NavLink>
+				<NavLink to={`${base}/github`} className={styles.subtab}>
+					{t("integrations.github")}
+				</NavLink>
 			</nav>
 			<Outlet />
 		</div>

@@ -8,16 +8,21 @@ import { type MessageKey, useT } from "../../i18n";
 import { Button } from "../../ui";
 import styles from "./Activity.module.css";
 
-/** Can an undo ever apply to this line? Only changes an agent made, of a kind the server can reverse. */
+/**
+ * Can an undo ever apply to this line? Changes an agent made, and moves GitHub made (the
+ * system actor named "GitHub", which only a workspace admin may undo), of a kind the server
+ * can reverse.
+ */
 export const isUndoable = (event: TaskEventDTO): boolean =>
-	event.via === "mcp" &&
+	(event.via === "mcp" ||
+		(event.via === "system" && event.clientName === "GitHub")) &&
 	!("undoOf" in event.data) &&
 	(UNDOABLE_EVENT_KINDS as readonly string[]).includes(event.kind);
 
 type Outcome = "done" | UndoReason | "error";
 
 /**
- * "Deshacer" at the end of a history line made through MCP, and what came of it: "Deshecho", or why
+ * "Deshacer" at the end of a history line made through MCP (or a move GitHub made), and what came of it: "Deshecho", or why
  * not ("alguien la cambió después"). The result sits in a status region, so it is announced without
  * moving the focus; when the line leaves the screen the focus stays where it was.
  */

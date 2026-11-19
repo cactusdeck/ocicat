@@ -19,6 +19,7 @@ import {
 	writeFieldValues,
 } from "./fieldHandlers";
 import type { FakeDb } from "./handlers";
+import { linksOfTask } from "./integrationHandlers";
 import { milestoneProblem } from "./milestoneHandlers";
 import { autoFollow, followsTask } from "./subscriptionHandlers";
 
@@ -229,7 +230,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			attachments: db.attachments.filter((a) => a.taskId === task.id),
 			fields: valuesOfTask(db, task.id),
 			following: followsTask(db, task, createdBy),
-			links: [],
+			links: linksOfTask(db, task.id),
 		};
 	};
 

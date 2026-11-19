@@ -130,8 +130,9 @@ export function ActivitySection({
 			people: peopleById,
 			statuses: new Map((project?.statuses ?? []).map((s) => [s.id, s])),
 			labels: new Map(labels.map((l) => [l.id, l])),
+			links: new Map(task.links.map((l) => [l.id, l])),
 		}),
-		[slug, peopleById, project, labels, fields, cycles, milestones],
+		[slug, peopleById, project, labels, fields, cycles, milestones, task.links],
 	);
 
 	// ---- older items: keep what is on screen where it is ----

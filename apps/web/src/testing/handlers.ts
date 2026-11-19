@@ -73,6 +73,11 @@ import {
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
+import {
+	type FakeGithubIntegration,
+	type FakeTaskLink,
+	integrationHandlers,
+} from "./integrationHandlers";
 import { type FakeMail, mailHandlers, makeFakeMail } from "./mailHandlers";
 import {
 	type FakeMilestone,
@@ -201,6 +206,10 @@ export interface FakeDb {
 	webhookDeliveries: FakeWebhookDelivery[];
 	/** What the receiver answers "Probar" and "Reenviar". */
 	webhookAnswer: FakeWebhookAnswer;
+	/** GitHub integrations (Integraciones → GitHub) of every workspace, as stored. */
+	githubIntegrations: FakeGithubIntegration[];
+	/** Pull requests and commits GitHub linked to tasks, as stored. */
+	taskLinks: FakeTaskLink[];
 	/** Board backgrounds of the projects that have one, by project id (as clients read them). */
 	backgrounds: Record<string, ProjectBackgroundDTO>;
 	/** Pending OAuth authorizations by sealed request id. */
@@ -323,6 +332,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		webhooks: [],
 		webhookDeliveries: [],
 		webhookAnswer: { status: 204, durationMs: 87 },
+		githubIntegrations: [],
+		taskLinks: [],
 		backgrounds: {},
 		consents: {},
 		consentDecisions: [],
@@ -559,6 +570,16 @@ export function handlersFor(db: FakeDb) {
 		}),
 		...mailHandlers(db, { err, rec, failure, me, unauth, forbidden }),
 		...webhookHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			forbidden,
+			roleIn,
+			ws,
+		}),
+		...integrationHandlers(db, {
 			err,
 			rec,
 			failure,
