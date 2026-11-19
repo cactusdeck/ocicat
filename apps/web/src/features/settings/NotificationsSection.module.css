@@ -1,0 +1,53 @@
+/* The mailed links land here (`#notifications`): clear of the shell's top bar. */
+.section {
+	scroll-margin-top: 64px;
+}
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.legend {
+	margin-bottom: var(--space-3);
+	padding: 0;
+	font-size: var(--text-sm);
+	font-weight: 500;
+}
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	cursor: pointer;
+}
+.row[data-disabled] {
+	cursor: default;
+}
+.switch {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 2px 0 0;
+	accent-color: var(--accent);
+	cursor: inherit;
+}
+.text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.name {
+	font-size: var(--text-base);
+}
+.row[data-disabled] .text {
+	color: var(--text-2);
+}
+.help {
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	line-height: 1.4;
+}

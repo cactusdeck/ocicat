@@ -224,7 +224,6 @@ const es = {
 		"Se verá como {path}. Cambiarla rompe los enlaces anteriores.",
 	"profile.title": "Tu perfil",
 	"profile.description": "Cómo te ve el resto del equipo.",
-	"profile.unverified": "Correo sin verificar",
 	"profile.preferences": "Preferencias",
 	"profile.preferencesDescription":
 		"Se aplican al momento y te acompañan en cualquier dispositivo.",
@@ -1768,6 +1767,61 @@ const es = {
 	"timeline.picking":
 		"Elige con las flechas el día en que empieza {ref} y pulsa Intro; Escape cancela.",
 	"timeline.pickCanceled": "{ref} sigue sin fechas",
+	"profile.verified": "Verificado",
+	"profile.verify.text":
+		"Tu correo no está verificado. Verifícalo para recibir avisos y el resumen por correo.",
+	"profile.verify.send": "Enviar enlace de verificación",
+	"profile.verify.noMail":
+		"No se puede enviar: esta instalación no tiene el correo configurado. Avisa a quien la administra.",
+	"profile.verify.sent": "Te enviamos un enlace a {email}. Vence en 24 horas.",
+	"profile.verify.already": "Tu correo ya está verificado.",
+	"profile.verify.failed":
+		"No pudimos enviar el correo. Inténtalo más tarde o avisa a quien administra la instalación.",
+	"profile.verify.rateLimited":
+		"Pediste demasiados enlaces seguidos. Vuelve a probar en {minutes} min.",
+	"notify.title": "Avisos",
+	"notify.description":
+		"Tu bandeja de Pulso recibe siempre todos los avisos. Aquí eliges cuáles te llegan también por correo.",
+	"notify.email": "Por correo",
+	"notify.kind.mention": "Menciones",
+	"notify.kind.mention.help": "Alguien te menciona en un comentario.",
+	"notify.kind.assigned": "Asignaciones",
+	"notify.kind.assigned.help": "Alguien te asigna una tarea.",
+	"notify.kind.comment": "Comentarios",
+	"notify.kind.comment.help": "Alguien comenta en una tarea que sigues.",
+	"notify.kind.status": "Tareas cerradas",
+	"notify.kind.status.help": "Una tarea que sigues se termina o se cancela.",
+	"notify.kind.created": "Tareas nuevas",
+	"notify.kind.created.help": "Se crea una tarea en un proyecto que sigues.",
+	"notify.digest": "Resumen diario",
+	"notify.digest.help":
+		"Un correo al día con tus avisos sin leer, lo que vence hoy y lo vencido. Si no hay nada, no se envía.",
+	"notify.digest.hour": "Hora del resumen",
+	"notify.digest.zone": "En la zona horaria de la instalación: {zone}.",
+	"notify.noMail":
+		"Esta instalación no tiene el correo configurado: los avisos solo llegan a tu bandeja. Avisa a quien la administra si quieres recibirlos por correo.",
+	"notify.unverified":
+		"Verifica tu correo (arriba, en Tu perfil) para recibir avisos por correo.",
+	"auth.verifyEmail.checking": "Verificando tu correo…",
+	"auth.verifyEmail.doneTitle": "Correo verificado",
+	"auth.verifyEmail.done": "Listo: ya puedes recibir avisos por correo.",
+	"auth.verifyEmail.errorTitle": "No pudimos verificar tu correo",
+	"auth.verifyEmail.expiredTitle": "Este enlace ya no sirve",
+	"auth.verifyEmail.expired":
+		"El enlace no es válido o venció. Pide otro desde tu perfil.",
+	"auth.verifyEmail.toProfile": "Ir a mi perfil",
+	"auth.emailLinks.toNotifications": "Elegir mis avisos",
+	"auth.unsubscribe.title": "Dejar de recibir estos correos",
+	"auth.unsubscribe.subtitle":
+		"Confirma y dejarás de recibir los correos de este tipo. Tu bandeja de Pulso seguirá recibiendo todos los avisos.",
+	"auth.unsubscribe.submit": "Dejar de recibirlos",
+	"auth.unsubscribe.doneTitle": "Listo",
+	"auth.unsubscribe.doneKinds": "Ya no te enviaremos correos de:",
+	"auth.unsubscribe.doneDigest": "Ya no te enviaremos el resumen diario.",
+	"auth.unsubscribe.doneNone": "Este enlace no tenía nada más que apagar.",
+	"auth.unsubscribe.expiredTitle": "Este enlace ya no sirve",
+	"auth.unsubscribe.expired":
+		"El enlace no es válido o ya se usó. Puedes elegir qué correos recibes en tus avisos.",
 } as const;
 
 export type MessageKey = keyof typeof es;

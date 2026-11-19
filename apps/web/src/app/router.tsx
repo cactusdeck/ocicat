@@ -22,6 +22,8 @@ const ResetConfirmPage = lazy(
 const AcceptInvitePage = lazy(
 	() => import("../features/auth/AcceptInvitePage"),
 );
+const VerifyEmailPage = lazy(() => import("../features/auth/VerifyEmailPage"));
+const UnsubscribePage = lazy(() => import("../features/auth/UnsubscribePage"));
 const RootRedirect = lazy(() => import("../features/shell/RootRedirect"));
 const ProjectsPage = lazy(() => import("../features/projects/ProjectsPage"));
 const ProjectLayout = lazy(() => import("../features/projects/ProjectLayout"));
@@ -126,6 +128,8 @@ const UiGallery = import.meta.env.DEV
 /**
  * Route map
  *   /setup /login /reset /reset/:token /invite/:token   public (everything first needs setupDone)
+ *   /verify-email/:token                                public: opening it confirms the email
+ *   /unsubscribe/:token                                 public: a button turns off what that mail was about
  *   /                                                   session → last or first workspace
  *   /w/:ws                                              session → projects page (the workspace home)
  *   /w/:ws/inbox                                        session → the notices of the person (mentions, assignments, comments), unread first
@@ -162,6 +166,8 @@ export function AppRoutes() {
 					<Route path="/reset" element={<ResetRequestPage />} />
 					<Route path="/reset/:token" element={<ResetConfirmPage />} />
 					<Route path="/invite/:token" element={<AcceptInvitePage />} />
+					<Route path="/verify-email/:token" element={<VerifyEmailPage />} />
+					<Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
 					<Route element={<RequireSession />}>
 						<Route path="/oauth/consent" element={<ConsentPage />} />
 						<Route element={<Shell />}>

@@ -1,25 +1,45 @@
 import {
 	ChangePasswordInput,
+	type InstanceDTO,
+	type MeDTO,
 	UpdateProfileInput,
 } from "@cactusdeck/pulso-shared";
-import { type FormEvent, useState } from "react";
-import { useChangePassword, useUpdateProfile } from "../../api/queries";
+import { useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useEffect, useId, useState } from "react";
+import { useLocation } from "react-router";
+import { useRequestEmailVerification } from "../../api/auth";
+import { ApiError } from "../../api/client";
+import {
+	queryKeys,
+	useChangePassword,
+	useInstance,
+	useUpdateProfile,
+} from "../../api/queries";
 import { type Density, useDensity } from "../../app/density";
 import { useTheme } from "../../app/theme";
 import { type Locale, useLocale, useT } from "../../i18n";
 import { Button, Field, Input, Select, useToast } from "../../ui";
 import { FormError } from "../common/FormError";
+import { Notice } from "../common/Notice";
 import { SectionHeader } from "../common/SectionHeader";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useFormErrors } from "../common/useFormErrors";
-import { validate } from "../common/validation";
+import { describeError, validate } from "../common/validation";
 import { useShell } from "../shell/ShellContext";
+import { NotificationsSection } from "./NotificationsSection";
+import { NOTIFICATIONS_SECTION_ID } from "./notificationsAnchor";
 import styles from "./Settings.module.css";
 
 export default function ProfilePage() {
 	const t = useT();
 	const { workspace } = useShell();
 	useDocumentTitle(t("settings.nav.profile"), workspace?.name);
+	const { hash } = useLocation();
+	useEffect(() => {
+		// The mailed links lead to `#notifications`: land on that section.
+		if (hash === `#${NOTIFICATIONS_SECTION_ID}`)
+			document.getElementById(NOTIFICATIONS_SECTION_ID)?.scrollIntoView?.();
+	}, [hash]);
 	return (
 		<>
 			<div className={styles.section}>
@@ -28,6 +48,7 @@ export default function ProfilePage() {
 			<div className={styles.section}>
 				<PreferencesSection />
 			</div>
+			<NotificationsSection />
 			<div className={styles.section}>
 				<PasswordSection />
 			</div>
@@ -87,10 +108,13 @@ function NameSection() {
 					<div className={styles.readonlyValue}>
 						<span>{t("auth.login.email")}</span>
 						<span>{me.user.email}</span>
-						{me.user.emailVerified ? null : (
-							<small>{t("profile.unverified")}</small>
-						)}
+						{me.user.emailVerified ? (
+							<small>{t("profile.verified")}</small>
+						) : null}
 					</div>
+				) : null}
+				{me.user.email && !me.user.emailVerified ? (
+					<VerifyEmail email={me.user.email} />
 				) : null}
 				<div className={styles.formActions}>
 					<Button
@@ -104,6 +128,79 @@ function NameSection() {
 				</div>
 			</form>
 		</>
+	);
+}
+
+/**
+ * "Tu correo no está verificado" with the button that mails the link. `sent: false` has three
+ * causes, told apart by reading the account and the installation again: verified meanwhile (said,
+ * and this goes away), no mail any more (the button turns off and says why), or the mail failed.
+ */
+function VerifyEmail({ email }: { email: string }) {
+	const t = useT();
+	const qc = useQueryClient();
+	const toast = useToast();
+	const instance = useInstance();
+	const request = useRequestEmailVerification();
+	const noMailId = useId();
+	const [sent, setSent] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const noMail = !instance.data?.mail;
+
+	async function send() {
+		if (request.isPending) return;
+		setSent(false);
+		setError(null);
+		try {
+			if ((await request.mutateAsync()).sent) return setSent(true);
+			await Promise.all([
+				qc.refetchQueries({ queryKey: queryKeys.me }),
+				qc.refetchQueries({ queryKey: queryKeys.instance }),
+			]);
+			if (qc.getQueryData<MeDTO>(queryKeys.me)?.user.emailVerified)
+				toast.show({ title: t("profile.verify.already"), tone: "success" });
+			else if (qc.getQueryData<InstanceDTO>(queryKeys.instance)?.mail)
+				setError(t("profile.verify.failed"));
+		} catch (failure) {
+			const wait =
+				failure instanceof ApiError &&
+				failure.code === "rate_limited" &&
+				failure.details?.retryAfterSeconds;
+			setError(
+				typeof wait === "number"
+					? t("profile.verify.rateLimited", { minutes: Math.ceil(wait / 60) })
+					: (describeError(failure).form ?? t("errors.generic")),
+			);
+		}
+	}
+
+	return (
+		<div className={styles.stack}>
+			<Notice>{t("profile.verify.text")}</Notice>
+			<div>
+				<Button
+					loading={request.isPending}
+					disabled={noMail}
+					aria-describedby={noMail ? noMailId : undefined}
+					onClick={() => void send()}
+				>
+					{t("profile.verify.send")}
+				</Button>
+			</div>
+			{noMail ? (
+				<p id={noMailId} className={styles.fieldNote}>
+					{t("profile.verify.noMail")}
+				</p>
+			) : null}
+			<div role="status">
+				{sent ? (
+					<p className={styles.fieldNote}>
+						{t("profile.verify.sent", { email })}
+					</p>
+				) : null}
+			</div>
+			<FormError message={error} />
+		</div>
 	);
 }
 

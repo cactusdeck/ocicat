@@ -221,7 +221,6 @@ const en: Record<keyof typeof es, string> = {
 		"It will look like {path}. Changing it breaks old links.",
 	"profile.title": "Your profile",
 	"profile.description": "How the rest of the team sees you.",
-	"profile.unverified": "Email not verified",
 	"profile.preferences": "Preferences",
 	"profile.preferencesDescription":
 		"They apply right away and follow you on any device.",
@@ -1758,6 +1757,61 @@ const en: Record<keyof typeof es, string> = {
 	"timeline.picking":
 		"Choose with the arrows the day {ref} starts and press Enter; Escape cancels.",
 	"timeline.pickCanceled": "{ref} still has no dates",
+	"profile.verified": "Verified",
+	"profile.verify.text":
+		"Your email isn't verified. Verify it to get notices and the digest by email.",
+	"profile.verify.send": "Send verification link",
+	"profile.verify.noMail":
+		"It can't be sent: this installation has no email set up. Let whoever runs it know.",
+	"profile.verify.sent": "We sent a link to {email}. It expires in 24 hours.",
+	"profile.verify.already": "Your email is already verified.",
+	"profile.verify.failed":
+		"We couldn't send the email. Try again later or let whoever runs the installation know.",
+	"profile.verify.rateLimited":
+		"You asked for too many links in a row. Try again in {minutes} min.",
+	"notify.title": "Notifications",
+	"notify.description":
+		"Your Pulso inbox always gets every notice. Here you choose which ones also reach you by email.",
+	"notify.email": "By email",
+	"notify.kind.mention": "Mentions",
+	"notify.kind.mention.help": "Someone mentions you in a comment.",
+	"notify.kind.assigned": "Assignments",
+	"notify.kind.assigned.help": "Someone assigns you a task.",
+	"notify.kind.comment": "Comments",
+	"notify.kind.comment.help": "Someone comments on a task you follow.",
+	"notify.kind.status": "Closed tasks",
+	"notify.kind.status.help": "A task you follow is done or canceled.",
+	"notify.kind.created": "New tasks",
+	"notify.kind.created.help": "A task is created in a project you follow.",
+	"notify.digest": "Daily digest",
+	"notify.digest.help":
+		"One email a day with your unread notices, what is due today and what is overdue. If there is nothing, it isn't sent.",
+	"notify.digest.hour": "Digest time",
+	"notify.digest.zone": "In the installation's time zone: {zone}.",
+	"notify.noMail":
+		"This installation has no email set up: notices only reach your inbox. Let whoever runs it know if you want them by email.",
+	"notify.unverified":
+		"Verify your email (above, in Your profile) to get notices by email.",
+	"auth.verifyEmail.checking": "Verifying your email…",
+	"auth.verifyEmail.doneTitle": "Email verified",
+	"auth.verifyEmail.done": "Done: you can now get notices by email.",
+	"auth.verifyEmail.errorTitle": "We couldn't verify your email",
+	"auth.verifyEmail.expiredTitle": "This link no longer works",
+	"auth.verifyEmail.expired":
+		"The link isn't valid or has expired. Ask for another one from your profile.",
+	"auth.verifyEmail.toProfile": "Go to my profile",
+	"auth.emailLinks.toNotifications": "Choose my notifications",
+	"auth.unsubscribe.title": "Stop receiving these emails",
+	"auth.unsubscribe.subtitle":
+		"Confirm and you'll stop getting emails of this kind. Your Pulso inbox will keep getting every notice.",
+	"auth.unsubscribe.submit": "Stop receiving them",
+	"auth.unsubscribe.doneTitle": "Done",
+	"auth.unsubscribe.doneKinds": "We won't email you about:",
+	"auth.unsubscribe.doneDigest": "We won't send you the daily digest anymore.",
+	"auth.unsubscribe.doneNone": "This link had nothing left to turn off.",
+	"auth.unsubscribe.expiredTitle": "This link no longer works",
+	"auth.unsubscribe.expired":
+		"The link isn't valid or was already used. You can choose which emails you get in your notifications.",
 };
 
 export default en;

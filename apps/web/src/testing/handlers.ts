@@ -26,6 +26,7 @@ import type {
 	TaskType,
 	TeamDTO,
 	ThemeDTO,
+	UnsubscribeResultDTO,
 	UserDTO,
 	WorkspaceAppearance,
 	WorkspaceDTO,
@@ -36,6 +37,7 @@ import {
 	generateKeyBetween,
 	suggestProjectKey,
 	TASK_TYPES,
+	UpdateProfileInput,
 	WIP_LIMIT_MAX,
 } from "@cactusdeck/pulso-shared";
 import { delay, HttpResponse, http } from "msw";
@@ -117,6 +119,19 @@ export interface FakeDb {
 	passwords: Record<string, string>;
 	/** Notification preferences per user id; absent = the defaults (as the server reads a NULL column). */
 	notifyPrefs: Record<string, NotifyPrefs>;
+	/** Unused verification links (`/verify-email/:token`): token → user id. */
+	verifyTokens: Record<string, string>;
+	/** Verification links mailed so far; the next one is `verify-<n+1>`. */
+	verifyLinks: number;
+	/** Verification links asked for in the current hour, per user id (the 6th is 429). */
+	verifyHits: Record<string, number>;
+	/** The verification mail fails to go out (the server answers `sent: false`). */
+	verifyMailFails: boolean;
+	/** Unused unsubscribe links (`/unsubscribe/:token`): token → whose and what they turn off. */
+	unsubscribeTokens: Record<
+		string,
+		{ userId: string; what: UnsubscribeResultDTO["what"] }
+	>;
 	users: UserDTO[];
 	/** Signed-in user id, or null. */
 	session: string | null;
@@ -232,6 +247,11 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		mcp: { url: `${window.location.origin}/mcp`, requiresHttps: false },
 		passwords: { u1: "correct-horse-1", u2: "correct-horse-2" },
 		notifyPrefs: {},
+		verifyTokens: {},
+		verifyLinks: 0,
+		verifyHits: {},
+		verifyMailFails: false,
+		unsubscribeTokens: {},
 		users: [ana, beto],
 		session: "u1",
 		workspaces: [ws],
@@ -314,6 +334,12 @@ const err = (
 	);
 
 const NO_CONTENT = () => new HttpResponse(null, { status: 204 });
+
+/** The server's `limits.verifyRequest`: 5 verification links an hour per person. */
+const VERIFY_REQUESTS_PER_HOUR = 5;
+/** A verification or unsubscribe link that is used, expired or invented: one answer that reveals nothing. */
+const invalidLink = () =>
+	err(410, "expired", "El enlace no es válido o venció");
 
 export function handlersFor(db: FakeDb) {
 	const rec = async (method: string, request: Request) => {
@@ -574,14 +600,37 @@ export function handlersFor(db: FakeDb) {
 			return dto ? HttpResponse.json(dto) : unauth();
 		}),
 		http.patch(`${BASE}/auth/me`, async ({ request }) => {
-			const { notifyPrefs: prefs, ...b } = (await rec(
-				"PATCH",
-				request,
-			)) as Partial<UserDTO> & { notifyPrefs?: NotifyPrefsPatch };
+			const body = await rec("PATCH", request);
 			const user = me();
 			if (!user) return unauth();
 			const bad = failure("PATCH", "/auth/me");
 			if (bad) return bad;
+			// Like core's `parseInput`: the first issue names the field (and the valid values, if a closed list).
+			const parsed = UpdateProfileInput.safeParse(body);
+			if (!parsed.success) {
+				const issues = parsed.error.issues.map((i) => ({
+					field: i.path.map(String).join("."),
+					path: i.path.map(String),
+					message: i.message,
+				}));
+				const first = parsed.error.issues[0];
+				const field = issues[0]?.field ?? "";
+				const valid =
+					first && "values" in first ? (first.values as unknown[]) : undefined;
+				return err(
+					422,
+					"validation",
+					`Valor no válido${field ? ` en «${field}»` : ""}: ${first?.message ?? ""}`.trim(),
+					{ field, issues, ...(valid ? { valid: [...valid] } : {}) },
+				);
+			}
+			const {
+				notifyPrefs: prefs,
+				...b
+			}: { notifyPrefs?: NotifyPrefsPatch } & Partial<UserDTO> =
+				Object.fromEntries(
+					Object.entries(parsed.data).filter(([, v]) => v !== undefined),
+				);
 			// Like the server: the change is laid over what is saved.
 			if (prefs) {
 				const saved = db.notifyPrefs[user.id] ?? DEFAULT_NOTIFY_PREFS;
@@ -622,6 +671,70 @@ export function handlersFor(db: FakeDb) {
 			if (b.token === "dead")
 				return err(410, "expired", "Este enlace ya no sirve");
 			return NO_CONTENT();
+		}),
+
+		// Copied from `routes/emailVerification.ts` + core's `emailVerification.ts`.
+		http.post(`${BASE}/auth/me/verify-email`, async ({ request }) => {
+			const user = me();
+			if (!user) return unauth();
+			const hits = db.verifyHits[user.id] ?? 0;
+			if (hits >= VERIFY_REQUESTS_PER_HOUR)
+				return err(
+					429,
+					"rate_limited",
+					"Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+					{ retryAfterSeconds: 3600 },
+				);
+			db.verifyHits[user.id] = hits + 1;
+			await rec("POST", request);
+			const bad = failure("POST", "/auth/me/verify-email");
+			if (bad) return bad;
+			if (user.kind !== "person" || !user.email || user.emailVerified)
+				return HttpResponse.json({ sent: false });
+			if (!db.instance.mail) return HttpResponse.json({ sent: false });
+			// Asking again replaces the earlier link.
+			for (const [token, owner] of Object.entries(db.verifyTokens))
+				if (owner === user.id) delete db.verifyTokens[token];
+			db.verifyTokens[`verify-${++db.verifyLinks}`] = user.id;
+			return HttpResponse.json({ sent: !db.verifyMailFails });
+		}),
+		http.post(`${BASE}/auth/verify-email`, async ({ request }) => {
+			const b = await rec("POST", request);
+			const bad = failure("POST", "/auth/verify-email");
+			if (bad) return bad;
+			const token = typeof b?.token === "string" ? b.token : "";
+			const owner = db.verifyTokens[token];
+			const user = db.users.find((u) => u.id === owner);
+			if (!user || user.disabled) return invalidLink();
+			for (const [t, o] of Object.entries(db.verifyTokens))
+				if (o === user.id) delete db.verifyTokens[t];
+			db.users = db.users.map((u) =>
+				u.id === user.id ? { ...u, emailVerified: true } : u,
+			);
+			return HttpResponse.json({ ok: true });
+		}),
+		// Copied from `routes/unsubscribe.ts` + core's `unsubscribe.ts`: no session, no Origin check.
+		http.post(`${BASE}/unsubscribe/:token`, async ({ request, params }) => {
+			await rec("POST", request);
+			const token = String(params.token);
+			const bad = failure("POST", `/unsubscribe/${token}`);
+			if (bad) return bad;
+			const link = db.unsubscribeTokens[token];
+			const user = link && db.users.find((u) => u.id === link.userId);
+			if (!link || !user || user.disabled) return invalidLink();
+			delete db.unsubscribeTokens[token];
+			const saved = db.notifyPrefs[user.id] ?? DEFAULT_NOTIFY_PREFS;
+			db.notifyPrefs[user.id] =
+				link.what === "digest"
+					? { ...saved, digest: { ...saved.digest, enabled: false } }
+					: {
+							...saved,
+							email: {
+								...saved.email,
+								...Object.fromEntries(link.what.map((k) => [k, false])),
+							},
+						};
+			return HttpResponse.json({ what: link.what });
 		}),
 
 		http.get(`${BASE}/workspaces/:ws`, ({ params }) => {
