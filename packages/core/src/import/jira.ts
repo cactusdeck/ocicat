@@ -8,6 +8,7 @@ import {
 	type ImportComment,
 	type ImportTask,
 	ImportWarnings,
+	jiraColumnsNotEnglish,
 	keyPrefix,
 	mostHinted,
 	normalizeKey,
@@ -50,7 +51,7 @@ export async function readJira(
 	for await (const row of parseCsv(text)) {
 		if (!header) {
 			header = new CsvHeader(row);
-			if (!isJiraHeader(header)) throw notFromSource("jira");
+			if (!isJiraHeader(header)) throw notJira(row, header);
 			continue;
 		}
 		const h = header;
@@ -175,6 +176,19 @@ const PARENT_COLUMNS = [
 	"Custom field (Epic Link)",
 	"Custom field (Parent Link)",
 ];
+
+/**
+ * Why a first row is not Jira's: a CSV with several columns that are not
+ * another source's gets the advice to export again with English columns (Jira
+ * translates them to the profile language); anything else is not Jira at all.
+ */
+function notJira(row: readonly string[], h: CsvHeader) {
+	const first = row[0]?.trim() ?? "";
+	const json = first.startsWith("{") || first.startsWith("[");
+	const linear = h.has("ID") && h.has("Title") && h.has("Status");
+	if (row.length < 2 || json || linear) return notFromSource("jira");
+	return jiraColumnsNotEnglish();
+}
 
 function isJiraHeader(h: CsvHeader): boolean {
 	return (

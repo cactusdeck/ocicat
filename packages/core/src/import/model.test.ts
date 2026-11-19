@@ -56,6 +56,16 @@ describe("parseInstant", () => {
 		expect(parseInstant("15/ago/24")).toBe("2024-08-15T00:00:00.000Z");
 	});
 
+	it("reads Jira's day/month/year on a 24-hour clock, with or without seconds", () => {
+		expect(parseInstant("15/Jan/24 14:00")).toBe("2024-01-15T14:00:00.000Z");
+		expect(parseInstant("15/Jan/24 9:15")).toBe("2024-01-15T09:15:00.000Z");
+		expect(parseInstant("01/Feb/24 09:05:30")).toBe("2024-02-01T09:05:30.000Z");
+		expect(parseInstant("01/Feb/24 0:00")).toBe("2024-02-01T00:00:00.000Z");
+		expect(parseDay("15/Jan/24 14:00")).toBe("2024-01-15");
+		expect(parseInstant("15/Jan/24 24:00")).toBeNull();
+		expect(parseInstant("15/Jan/24 13:00 PM")).toBeNull();
+	});
+
 	it("reads ISO 8601 with or without zone, applying the offset", () => {
 		expect(parseInstant("2024-02-01T10:30:45.123Z")).toBe(
 			"2024-02-01T10:30:45.123Z",

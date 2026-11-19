@@ -1,4 +1,4 @@
-import { ImportJobDTO } from "@cactusdeck/pulso-shared";
+import { ImportJobDTO, JIRA_ENGLISH_COLUMNS } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import type { TestClient } from "../../testing/client";
@@ -155,6 +155,21 @@ describe("import routes", () => {
 		expect(read.body).toMatchObject({
 			state: "failed",
 			error: "Este archivo no parece una exportación de Jira",
+		});
+	});
+
+	it("a Jira CSV with translated columns fails with the advice to export in English", async () => {
+		const w = await bootWork();
+		const up = await upload(
+			w.ana,
+			w.ws.id,
+			"Resumen,Clave de incidencia,ID de la incidencia,Estado\nUno,ABC-1,1,Listo\n",
+		);
+		await w.t.imports.runNow();
+		const read = await w.ana.get<ImportJobDTO>(`/imports/${up.body.id}`);
+		expect(read.body).toMatchObject({
+			state: "failed",
+			error: JIRA_ENGLISH_COLUMNS.es,
 		});
 	});
 

@@ -1,4 +1,8 @@
-import { ImportJobDTO, type ImportSource } from "@cactusdeck/pulso-shared";
+import {
+	ImportJobDTO,
+	type ImportSource,
+	JIRA_ENGLISH_COLUMNS,
+} from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -221,6 +225,22 @@ describe("uploading and reading an import", () => {
 		expect(await fileCount(ctx)).toBe(0);
 		// A failed import is not active: another one may follow.
 		await upload(ctx, admin, ws.id, "trello", importFixture("trello.json"));
+	});
+
+	it("a Jira CSV with translated columns fails with the advice to export in English, word for word", async () => {
+		const { ctx, admin, ws } = await setup();
+		const job = await upload(
+			ctx,
+			admin,
+			ws.id,
+			"jira",
+			"Resumen,Clave de incidencia,ID de la incidencia,Estado\nUno,ABC-1,1,Listo\n",
+		);
+		expect(await readImportFile(ctx, job.id)).toBeNull();
+		const failed = await getImport(ctx, admin, job.id);
+		expect(failed.state).toBe("failed");
+		expect(failed.error).toBe(JIRA_ENGLISH_COLUMNS.es);
+		expect(await ctx.db.select().from(projects)).toHaveLength(0);
 	});
 
 	it("a new upload cancels an upload or a review of the same workspace that was never started", async () => {

@@ -20,6 +20,16 @@ export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
 	trello: "Trello",
 };
 
+/**
+ * Jira translates the export's column names to the exporting person's profile
+ * language and Pulso reads the English ones: what a CSV that is not
+ * recognised as Jira's says (the server sends `es`; `en` is for the web).
+ */
+export const JIRA_ENGLISH_COLUMNS = {
+	es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
+	en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export «Excel CSV (all fields)» again.",
+} as const;
+
 /** Largest export file accepted. */
 export const IMPORT_MAX_BYTES = 25 * 1024 * 1024;
 /** Most tasks one export may hold. */

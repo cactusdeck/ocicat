@@ -2,6 +2,7 @@ import {
 	IMPORT_MAX_TASKS,
 	IMPORT_SOURCE_NAMES,
 	type ImportSource,
+	JIRA_ENGLISH_COLUMNS,
 	normalizeEmail,
 	normalizeSearch,
 	type Priority,
@@ -144,6 +145,10 @@ export const notFromSource = (source: ImportSource) =>
 		`Este archivo no parece una exportación de ${IMPORT_SOURCE_NAMES[source]}`,
 		{ field: "file" },
 	);
+
+/** A CSV that is not Jira's English "all fields" export (likely translated columns). */
+export const jiraColumnsNotEnglish = () =>
+	new PulsoError("validation", JIRA_ENGLISH_COLUMNS.es, { field: "file" });
 
 export const noTasks = () =>
 	new PulsoError("validation", "El archivo no tiene tareas que importar", {
@@ -508,9 +513,9 @@ type DateParts = {
 	offset: number;
 };
 
-/** Jira: `01/Feb/24 10:30 AM`, `01/Feb/2024`, months in English or Spanish. */
+/** Jira: `01/Feb/24 10:30 AM`, `15/Jan/24 14:00`, `01/Feb/2024`, months in English or Spanish. */
 const JIRA_DATE =
-	/^(\d{1,2})\/([a-z]{3,4})\.?\/(\d{2}|\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap])\.?\s?m\.?)?$/i;
+	/^(\d{1,2})\/([a-z]{3,4})\.?\/(\d{2}|\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([ap])\.?\s?m\.?)?)?$/i;
 /** ISO 8601: `2024-02-01`, `2024-02-01 10:30`, `2024-02-01T10:30:45.123Z`, `…+02:00`. */
 const ISO_DATE =
 	/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/i;

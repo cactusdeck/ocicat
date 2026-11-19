@@ -1,3 +1,4 @@
+import { JIRA_ENGLISH_COLUMNS } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { chunked, importFixture } from "../testing/importFixtures";
 import { rejection } from "../testing/taskFixtures";
@@ -194,6 +195,7 @@ describe("readJira", () => {
 		for (const other of [
 			importFixture("linear.csv"),
 			importFixture("trello.json"),
+			JSON.stringify(JSON.parse(importFixture("trello.json"))),
 			"",
 			"just some text\n",
 		]) {
@@ -201,6 +203,22 @@ describe("readJira", () => {
 			expect(e?.code).toBe("validation");
 			expect(e?.message).toBe("Este archivo no parece una exportación de Jira");
 		}
+	});
+
+	it("says how to export in English when a CSV's columns are not Jira's English ones", async () => {
+		const spanish =
+			"Resumen,Clave de incidencia,ID de la incidencia,Tipo de Incidencia,Estado\n" +
+			"Pago con tarjeta,ABC-2,10002,Historia,Listo\n";
+		for (const text of [spanish, "Nombre;Fecha;Nota\nUno;hoy;x\n"]) {
+			const e = await rejection(read(text));
+			expect(e?.code).toBe("validation");
+			expect(e?.message).toBe(JIRA_ENGLISH_COLUMNS.es);
+			expect(e?.details).toEqual({ field: "file" });
+		}
+		expect(JIRA_ENGLISH_COLUMNS).toEqual({
+			es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
+			en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export «Excel CSV (all fields)» again.",
+		});
 	});
 
 	it("rejects a Jira header with no issues under it", async () => {
