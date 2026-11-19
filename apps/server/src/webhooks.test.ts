@@ -468,6 +468,10 @@ describe("guardSecretKey", () => {
 		expect(await w.row()).toMatchObject({ pausedReason: "secret" });
 		expect(lines.join("\n")).toMatch(/secret\.key/);
 		expect(lines.join("\n")).toMatch(/rota/i);
+		// GitHub integrations are not paused (nothing is sent to them) but cannot verify either.
+		expect(lines.join("\n")).toMatch(
+			/integraciones de GitHub.*rotes su secreto/,
+		);
 	});
 
 	it("a new installation (no webhooks yet) says nothing", async () => {

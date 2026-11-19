@@ -732,7 +732,7 @@ export async function guardSecretKey(
 	const paused = await pauseAllWebhooks(ctx, "secret");
 	if (paused > 0)
 		log(
-			`Se creó una clave nueva (secret.key) pero hay ${paused} webhook(s) cifrados con otra: quedan pausados; rota el secreto de cada uno. Copia siempre secret.key junto con la base de datos.`,
+			`Se creó una clave nueva (secret.key) pero hay ${paused} webhook(s) cifrados con otra: quedan pausados; rota el secreto de cada uno. Las integraciones de GitHub responden 404 hasta que rotes su secreto y lo pegues en GitHub. Copia siempre secret.key junto con la base de datos.`,
 		);
 	return paused;
 }

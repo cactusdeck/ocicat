@@ -21,7 +21,7 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 ### Qué incluye
 
 - La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes y la apariencia.
-- La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos.
+- La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos. Las **integraciones de GitHub** tampoco funcionan: responden `404` a cada aviso de GitHub hasta que uses **Rotar secreto** en cada una (Integraciones → GitHub) y pegues el secreto nuevo en el webhook del repositorio.
 - Los **archivos** (`files/`): los adjuntos y los logos, si se guardan en el disco.
 - Un `manifest.json` que dice qué lleva la copia, para comprobarla al restaurar.
 

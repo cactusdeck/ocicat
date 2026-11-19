@@ -115,6 +115,17 @@ Pónla en la zona de tu equipo: con `UTC`, un ciclo que termina el viernes se tr
 
 Espacio libre, en megabytes, que debe quedar en el volumen tras cada subida de un archivo al disco. Por defecto `512`. Si queda menos, Pulso rechaza la subida con un aviso en vez de llenar el disco. `0` quita el mínimo. Bájala solo en volúmenes pequeños. No se aplica con S3.
 
+## Memoria
+
+### `MALLOC_ARENA_MAX` y `MALLOC_MMAP_THRESHOLD_`
+
+La imagen ya las trae puestas: `MALLOC_ARENA_MAX=2` y `MALLOC_MMAP_THRESHOLD_=65536`. No son de Pulso sino del gestor de memoria de Linux (glibc), por eso no empiezan por `PULSO_`. El guion bajo final de `MALLOC_MMAP_THRESHOLD_` forma parte del nombre.
+
+- `MALLOC_ARENA_MAX=2`: dos zonas de memoria («arenas») para todo el proceso, en vez de hasta ocho por núcleo.
+- `MALLOC_MMAP_THRESHOLD_=65536`: los bloques de 64 KB o más (trozos de archivos, exportaciones, subidas) se piden aparte y vuelven al sistema en cuanto se liberan.
+
+Con ellas, Pulso se queda por debajo de 300 MB de memoria también durante una importación o una exportación grande; sin ellas ocupa unos 80–100 MB más. Cambiarlas o quitarlas no pone en riesgo ningún dato: solo cambia cuánta memoria retiene el proceso. Si ejecutas Pulso **sin esta imagen** (otra imagen basada en Debian o Ubuntu, o Node directamente en Linux), ponlas tú en el entorno para lograr lo mismo; en una imagen con otra biblioteca de C (Alpine) no tienen efecto.
+
 ## Solo para pruebas
 
 Estas dos variables existen para las pruebas automáticas de Pulso (las e2e del correo), que no pueden esperar minutos. **No las pongas en una instalación de verdad**: sin ellas, Pulso usa los valores pensados para el uso real. Si una no es un número entero válido, Pulso no arranca y lo dice en una línea.
