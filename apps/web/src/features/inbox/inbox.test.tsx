@@ -217,6 +217,14 @@ describe("the page", () => {
 		expect(screen.queryByText("cerró")).toBeNull();
 	});
 
+	it("says 'creó' for a task created in a project the person follows", async () => {
+		const db = seed();
+		db.notices.push(notice(5, { kind: "created", taskId: "t2" }));
+		await renderApp("/w/acme/inbox", { db });
+		await screen.findByRole("list", { name: "Avisos" });
+		expect(await screen.findByText("creó")).toBeInTheDocument();
+	});
+
 	it("says 'Alguien' when the author is gone and 'Una tarea que ya no puedes ver' without a link when the task is", async () => {
 		const db = seed();
 		db.notices.push(notice(5, { actorId: null, taskId: "t2" }));

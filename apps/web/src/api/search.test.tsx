@@ -52,6 +52,7 @@ const project: ProjectDetailDTO = {
 	cyclesEnabled: false,
 	cycleWeeks: 2,
 	background: null,
+	following: false,
 };
 const projectScope: Scope = {
 	workspace,
@@ -86,6 +87,7 @@ const detailOf = (task: TaskSummaryDTO): TaskDetailDTO => ({
 	hiddenRelationCount: 0,
 	attachments: [],
 	fields: {},
+	following: false,
 });
 
 describe("searchKeys", () => {

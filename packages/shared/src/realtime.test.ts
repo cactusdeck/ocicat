@@ -42,6 +42,7 @@ describe("limits", () => {
 			"assigned",
 			"comment",
 			"status",
+			"created",
 		]);
 		for (const value of Object.values(limits).filter(
 			(v) => !Array.isArray(v),
@@ -162,6 +163,20 @@ describe("LiveEvent", () => {
 			{ type: "notification", workspaceId: "w", unread: 3 },
 			{ type: "mcp", workspaceId: "w", at: 5 },
 			{ type: "me", workspaceId: "w", at: 5 },
+			{
+				type: "subscription",
+				workspaceId: "w",
+				projectId: "p",
+				taskId: "t",
+				at: 5,
+			},
+			{
+				type: "subscription",
+				workspaceId: "w",
+				projectId: "p",
+				taskId: null,
+				at: 5,
+			},
 			{ type: "theme", workspaceId: "w", version: 4, at: 5 },
 			{
 				type: "presence",

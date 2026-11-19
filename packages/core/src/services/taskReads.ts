@@ -35,6 +35,7 @@ import {
 	projectKeys,
 	projects,
 	statuses,
+	subscriptions,
 	taskAssignees,
 	taskEvents,
 	taskLabels,
@@ -470,7 +471,34 @@ export async function toTaskDetail(
 		hiddenRelationCount,
 		attachments: await loadTaskAttachments(db, task.id),
 		fields: await readFieldValues(db, task.id),
+		following: await followsTask(db, actor, task, summary.assigneeIds),
 	};
+}
+
+/**
+ * Whether the viewer follows a task: their row says so (`following` or
+ * `muted`); without a row, being its creator or an assignee is following.
+ */
+async function followsTask(
+	db: DbOrTx,
+	actor: Actor,
+	task: Pick<TaskRow, "id" | "createdBy">,
+	assigneeIds: string[],
+): Promise<boolean> {
+	if (actor.kind !== "user") return false;
+	const [row] = await db
+		.select({ state: subscriptions.state })
+		.from(subscriptions)
+		.where(
+			and(
+				eq(subscriptions.userId, actor.userId),
+				eq(subscriptions.targetType, "task"),
+				eq(subscriptions.targetId, task.id),
+			),
+		)
+		.limit(1);
+	if (row) return row.state === "following";
+	return task.createdBy === actor.userId || assigneeIds.includes(actor.userId);
 }
 
 export async function getTask(

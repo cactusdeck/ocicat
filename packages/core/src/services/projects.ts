@@ -26,6 +26,7 @@ import {
 	projects,
 	projectTeams,
 	statuses,
+	subscriptions,
 	tasks,
 	teamMembers,
 	teams,
@@ -268,10 +269,11 @@ export async function loadStatusDTOs(
 	}));
 }
 
-/** The detail of a project as `getProject` shows it (the caller already checked access). */
+/** The detail of a project as `getProject` shows it to `viewer` (the caller already checked access). */
 export async function toProjectDetail(
 	db: DbOrTx,
 	project: ProjectRow,
+	viewer: Actor,
 ): Promise<ProjectDetailDTO> {
 	return {
 		...toProjectDTO(project),
@@ -280,7 +282,29 @@ export async function toProjectDetail(
 		cyclesEnabled: project.cyclesEnabled,
 		cycleWeeks: project.cycleWeeks,
 		background: toBackgroundDTO(project.id, project.background),
+		following: await followsProject(db, viewer, project.id),
 	};
+}
+
+/** Whether the viewer follows a project: only a row says so. */
+async function followsProject(
+	db: DbOrTx,
+	viewer: Actor,
+	projectId: string,
+): Promise<boolean> {
+	if (viewer.kind !== "user") return false;
+	const [row] = await db
+		.select({ state: subscriptions.state })
+		.from(subscriptions)
+		.where(
+			and(
+				eq(subscriptions.userId, viewer.userId),
+				eq(subscriptions.targetType, "project"),
+				eq(subscriptions.targetId, projectId),
+			),
+		)
+		.limit(1);
+	return row?.state === "following";
 }
 
 export async function createProject(
@@ -385,6 +409,8 @@ export async function createProject(
 			cyclesEnabled: row.cyclesEnabled,
 			cycleWeeks: row.cycleWeeks,
 			background: null,
+			// Nobody follows a project that did not exist a moment ago.
+			following: false,
 		};
 	});
 }
@@ -479,7 +505,7 @@ export async function getProject(
 	});
 	const project = await resolveProject(ctx.db, ws.id, ref);
 	await assertCan(ctx, actor, "project.read", projectResource(project));
-	return toProjectDetail(ctx.db, project);
+	return toProjectDetail(ctx.db, project, actor);
 }
 
 export async function updateProject(

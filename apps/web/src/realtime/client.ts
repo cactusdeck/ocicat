@@ -19,6 +19,7 @@ const EVENT_TYPES = new Set([
 	"milestones",
 	"notification",
 	"me",
+	"subscription",
 	"mcp",
 	"theme",
 	"presence",
@@ -77,7 +78,10 @@ export function parseMessage(raw: unknown): ServerMessage | null {
 					? (m as unknown as ServerMessage)
 					: null;
 			if (
-				(e.type === "task" || e.type === "comments" || e.type === "project") &&
+				(e.type === "task" ||
+					e.type === "comments" ||
+					e.type === "project" ||
+					e.type === "subscription") &&
 				!str(e.projectId)
 			)
 				return null;

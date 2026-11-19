@@ -225,6 +225,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			hiddenRelationCount: hidden,
 			attachments: db.attachments.filter((a) => a.taskId === task.id),
 			fields: valuesOfTask(db, task.id),
+			following: false,
 		};
 	};
 

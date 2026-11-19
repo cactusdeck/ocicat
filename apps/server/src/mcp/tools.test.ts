@@ -18,6 +18,7 @@ import {
 	moveTask,
 	schema,
 	setAgentInstructions,
+	setSubscription,
 	updateProfile,
 	updateProject,
 	updateStatus,
@@ -1590,6 +1591,32 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		const all = await call(b.c, "list_inbox", { unread_only: false });
 		expect(items(all.data).length).toBe(20);
 		expect(items(all.data)[0]).toMatchObject({ read: true });
+	});
+
+	it("list_inbox shows a `created` notice of a followed project with its task", async () => {
+		const b = await made();
+		await setSubscription(
+			b.r.t.ctx,
+			b.r.admin,
+			{ type: "project", id: b.r.open.id },
+			true,
+		);
+		const t = await createTask(b.r.t.ctx, beaActor(b), {
+			projectId: b.r.open.id,
+			title: "Nueva de Bea",
+		});
+		const res = await call(b.c, "list_inbox", {});
+		expect(res.isError, res.text).toBe(false);
+		expect(items(res.data)).toEqual([
+			{
+				id: expect.any(String),
+				kind: "created",
+				task: t.ref,
+				title: "Nueva de Bea",
+				by: "bea",
+				at: expect.any(String),
+			},
+		]);
 	});
 
 	it("mark_read marks given ids or all, needs exactly one, and ignores ids that are not yours", async () => {

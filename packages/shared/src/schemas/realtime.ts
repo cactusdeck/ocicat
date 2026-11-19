@@ -89,6 +89,15 @@ export const LiveEvent = z.discriminatedUnion("type", [
 		workspaceId: Id,
 		at: At,
 	}),
+	// Delivered only to that person: they followed or unfollowed a task (`taskId`) or a project
+	// (`taskId: null`) in another tab. Ask for that detail again.
+	z.object({
+		type: z.literal("subscription"),
+		workspaceId: Id,
+		projectId: Id,
+		taskId: Id.nullable(),
+		at: At,
+	}),
 	// The appearance of the installation or a workspace changed: fetch /theme again.
 	z.object({
 		type: z.literal("theme"),

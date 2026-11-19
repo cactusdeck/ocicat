@@ -456,6 +456,7 @@ export function createAudience(
 				case "task":
 				case "comments":
 				case "project":
+				case "subscription":
 					return entry.readable.has(event.projectId);
 				case "views":
 				case "labels":

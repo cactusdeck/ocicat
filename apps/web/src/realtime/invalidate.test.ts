@@ -282,6 +282,31 @@ describe("invalidateFor: what each event marks stale", () => {
 	it("me: the person's own account (a verified email, in every tab)", () => {
 		expect(stale({ type: "me", ...base })).toEqual(["me"]);
 	});
+	it("subscription of a task: that task's detail (by id; by reference below)", () => {
+		expect(
+			stale({ type: "subscription", projectId: "p1", taskId: "t1", ...base }),
+		).toEqual(["activityT1", "detailT1"]);
+	});
+	it("subscription of a task: its copy read by reference, not other tasks", () => {
+		const qc = new QueryClient();
+		const byRef = ["workspaces", WS, "tasks", "PUL-1"];
+		const other = ["workspaces", WS, "tasks", "PUL-9"];
+		qc.setQueryData(byRef, { id: "t1" });
+		qc.setQueryData(other, { id: "t9" });
+		invalidateFor(qc, {
+			type: "subscription",
+			projectId: "p1",
+			taskId: "t1",
+			...base,
+		});
+		expect(qc.getQueryState(byRef)?.isInvalidated).toBe(true);
+		expect(qc.getQueryState(other)?.isInvalidated).toBe(false);
+	});
+	it("subscription of a project: the project details", () => {
+		expect(
+			stale({ type: "subscription", projectId: "p1", taskId: null, ...base }),
+		).toEqual(["projectDetail"]);
+	});
 	it('mcp: the recent MCP sessions ("Probar conexión")', () => {
 		expect(stale({ type: "mcp", ...base })).toEqual(["mcpConnections"]);
 	});

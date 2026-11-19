@@ -212,6 +212,35 @@ describe("Audience.canReceive: role x event matrix", () => {
 			await aud.canReceive(w.people.memberNone.id, mk.project(w.ws.id, old.id)),
 		).toBe(true);
 	});
+
+	it("a `subscription` event goes only to who can read its project", async () => {
+		const w = await audienceWorld();
+		const aud = createAudience(w.ctx);
+		const ev = (projectId: string, taskId: string | null): LiveEvent => ({
+			type: "subscription",
+			workspaceId: w.ws.id,
+			projectId,
+			taskId,
+			at: 1,
+		});
+		for (const taskId of ["t", null]) {
+			expect(
+				await aud.canReceive(
+					w.people.memberDirect.id,
+					ev(w.restricted.id, taskId),
+				),
+			).toBe(true);
+			expect(
+				await aud.canReceive(
+					w.people.memberNone.id,
+					ev(w.restricted.id, taskId),
+				),
+			).toBe(false);
+			expect(
+				await aud.canReceive(w.people.memberNone.id, ev(w.open.id, taskId)),
+			).toBe(true);
+		}
+	});
 });
 
 describe("Audience cache: forget, invalidation by event, TTL", () => {

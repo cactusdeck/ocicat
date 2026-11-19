@@ -187,6 +187,20 @@ describe("messages", () => {
 			{ kind: "event", event: { type: "me", at } },
 			{
 				kind: "event",
+				event: {
+					type: "subscription",
+					workspaceId: "w",
+					projectId: "p",
+					taskId: null,
+					at,
+				},
+			},
+			{
+				kind: "event",
+				event: { type: "subscription", workspaceId: "w", taskId: "t", at },
+			},
+			{
+				kind: "event",
 				event: { type: "theme", workspaceId: "w", version: 4, at },
 			},
 			{ kind: "event", event: { type: "theme", workspaceId: "w", at } },

@@ -10,6 +10,7 @@ import {
 	invitations,
 	passwordResets,
 	sessions,
+	subscriptions,
 	tasks,
 	workspaces,
 } from "../db/schema";
@@ -51,7 +52,8 @@ async function deleteFiles(ctx: Ctx, keys: string[]): Promise<number> {
 /**
  * Removes for good the tasks soft-deleted more than `olderThanMs` ago (age, not
  * a cutoff), with everything that hangs from them (attachment rows, comments,
- * relations, notices cascade; sub-tasks are detached). The files go AFTER the
+ * relations, notices cascade; sub-tasks are detached; their subscriptions are
+ * removed here). The files go AFTER the
  * transaction that removed their rows; one that fails to delete is logged and
  * left for `purgeOrphanFiles`. A task restored before its batch is deleted is
  * never purged: the age is checked again in the same statement that deletes it.
@@ -93,6 +95,16 @@ export async function purgeDeletedTasks(
 				)
 				.returning({ id: tasks.id });
 			const gone = new Set(removed.map((t) => t.id));
+			// No foreign key on target_id either: who followed or muted them goes too.
+			if (gone.size > 0)
+				await tx
+					.delete(subscriptions)
+					.where(
+						and(
+							eq(subscriptions.targetType, "task"),
+							inArray(subscriptions.targetId, [...gone]),
+						),
+					);
 			return {
 				ids: [...gone],
 				keys: rows.filter((r) => gone.has(r.taskId)).map((r) => r.key),

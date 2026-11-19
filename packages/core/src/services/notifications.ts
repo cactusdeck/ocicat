@@ -24,6 +24,7 @@ import {
 	notifications,
 	projects,
 	statuses,
+	subscriptions,
 	taskAssignees,
 	tasks,
 	users,
@@ -274,18 +275,92 @@ async function unreadForMany(
 	return out;
 }
 
-/** Who follows a task: its assignees and its creator. */
-export async function taskFollowerIds(
+/** The rows of a task in `subscriptions`: who follows it by hand (or automatically) and who muted it. */
+async function taskSubscriptions(
+	tx: Tx,
+	taskId: string,
+): Promise<Map<string, "following" | "muted">> {
+	const rows = await tx
+		.select({ userId: subscriptions.userId, state: subscriptions.state })
+		.from(subscriptions)
+		.where(
+			and(
+				eq(subscriptions.targetType, "task"),
+				eq(subscriptions.targetId, taskId),
+			),
+		);
+	return new Map(rows.map((r) => [r.userId, r.state]));
+}
+
+/** Followers of a task given its `subscriptions` rows: assignees + creator + following − muted. */
+async function followersOf(
 	tx: Tx,
 	task: Pick<TaskRow, "id" | "createdBy">,
-): Promise<string[]> {
+	subs: Map<string, "following" | "muted">,
+): Promise<Set<string>> {
 	const rows = await tx
 		.select({ userId: taskAssignees.userId })
 		.from(taskAssignees)
 		.where(eq(taskAssignees.taskId, task.id));
 	const ids = new Set(rows.map((r) => r.userId));
 	if (task.createdBy) ids.add(task.createdBy);
-	return [...ids];
+	for (const [userId, state] of subs)
+		if (state === "following") ids.add(userId);
+		else ids.delete(userId);
+	return ids;
+}
+
+/**
+ * Who follows a task (`comment` and `status`): its assignees, its creator and
+ * who follows it, minus who muted it.
+ */
+export async function taskFollowerIds(
+	tx: Tx,
+	task: Pick<TaskRow, "id" | "createdBy">,
+): Promise<string[]> {
+	return [
+		...(await followersOf(tx, task, await taskSubscriptions(tx, task.id))),
+	];
+}
+
+/** Who follows a project (`created` and `status` of all its tasks). */
+export async function projectFollowerIds(
+	tx: Tx,
+	projectId: string,
+): Promise<string[]> {
+	const rows = await tx
+		.select({ userId: subscriptions.userId })
+		.from(subscriptions)
+		.where(
+			and(
+				eq(subscriptions.targetType, "project"),
+				eq(subscriptions.targetId, projectId),
+				eq(subscriptions.state, "following"),
+			),
+		);
+	return rows.map((r) => r.userId);
+}
+
+/**
+ * The notices of a new task, in one call so a person gets one of them:
+ * `assigned` for its assignees, then `created` for the followers of its
+ * project.
+ */
+export async function notifyCreated(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	task: Pick<TaskRow, "id">,
+	project: ProjectRow,
+	assigneeIds: string[],
+): Promise<void> {
+	await createNotifications(ctx, tx, actor, task, project, [
+		...assigneeIds.map((userId) => ({ userId, kind: "assigned" as const })),
+		...(await projectFollowerIds(tx, project.id)).map((userId) => ({
+			userId,
+			kind: "created" as const,
+		})),
+	]);
 }
 
 /** `assigned` for the people just added to a task. */
@@ -309,7 +384,8 @@ export async function notifyAssigned(
 
 /**
  * `status` for the followers of a task that just entered a `done` or
- * `canceled` category (call after the change is written). `except` are people
+ * `canceled` category (call after the change is written), and for the
+ * followers of its project who did not mute the task. `except` are people
  * already told something else by the same change.
  */
 export async function notifyStatusChange(
@@ -322,10 +398,12 @@ export async function notifyStatusChange(
 	except: string[] = [],
 ): Promise<void> {
 	if (category !== "done" && category !== "canceled") return;
+	const subs = await taskSubscriptions(tx, task.id);
+	const ids = await followersOf(tx, task, subs);
+	for (const userId of await projectFollowerIds(tx, project.id))
+		if (subs.get(userId) !== "muted") ids.add(userId);
 	const skip = new Set(except);
-	const followers = (await taskFollowerIds(tx, task)).filter(
-		(id) => !skip.has(id),
-	);
+	const followers = [...ids].filter((id) => !skip.has(id));
 	await createNotifications(
 		ctx,
 		tx,

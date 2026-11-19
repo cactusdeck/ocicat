@@ -79,5 +79,9 @@ export const migrations: { tag: string; sql: string }[] = [
 	{
 		"tag": "0019_email_verifications",
 		"sql": "CREATE TABLE `email_verifications` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`email` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`used_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `email_verifications_token_hash_unique` ON `email_verifications` (`token_hash`);--> statement-breakpoint\nALTER TABLE `invitations` ADD `emailed_at` integer;"
+	},
+	{
+		"tag": "0020_subscriptions",
+		"sql": "CREATE TABLE `subscriptions` (\n\t`user_id` text NOT NULL,\n\t`target_type` text NOT NULL,\n\t`target_id` text NOT NULL,\n\t`state` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tPRIMARY KEY(`user_id`, `target_type`, `target_id`),\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `subscriptions_target_type_target_id_idx` ON `subscriptions` (`target_type`,`target_id`);"
 	}
 ];

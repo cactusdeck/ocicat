@@ -752,6 +752,33 @@ export const notifications = sqliteTable(
 );
 
 /**
+ * Who follows (or muted) a task, and who follows a project. One row per person
+ * and target. No foreign key on `target_id` (it points to a task or a project):
+ * purging a task removes its rows in the same transaction; a task in the trash
+ * keeps them, so restoring it brings the following back. A project row is only
+ * ever `following` (unfollowing removes it).
+ */
+export const subscriptions = sqliteTable(
+	"subscriptions",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => users.id, cascade),
+		targetType: text("target_type", { enum: ["task", "project"] }).notNull(),
+		targetId: text("target_id").notNull(),
+		state: text("state", { enum: ["following", "muted"] }).notNull(),
+		createdAt: integer("created_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.targetType, t.targetId] }),
+		index("subscriptions_target_type_target_id_idx").on(
+			t.targetType,
+			t.targetId,
+		),
+	],
+);
+
+/**
  * Personal and OAuth tokens. Only `hash` (sha256 of the whole token) and the
  * visible `prefix` are stored. An OAuth authorization is ONE row for its whole
  * refresh family: `hash` and `expires_at` change on each refresh.

@@ -93,7 +93,7 @@ export async function setBoardBackgroundImage(
 				.set({ background })
 				.where(eq(projects.id, projectId));
 			announce(tx, projectEvent("updated", project, actor, ctx));
-			return toProjectDetail(tx, { ...project, background });
+			return toProjectDetail(tx, { ...project, background }, actor);
 		});
 		if (replaced !== null) await removeFile(ctx, replaced);
 		return detail;
@@ -131,7 +131,7 @@ export async function clearBoardBackground(
 				.where(eq(projects.id, projectId));
 			announce(tx, projectEvent("updated", project, actor, ctx));
 		}
-		return toProjectDetail(tx, { ...project, background: null });
+		return toProjectDetail(tx, { ...project, background: null }, actor);
 	});
 	if (removed !== null) await removeFile(ctx, removed);
 	return detail;

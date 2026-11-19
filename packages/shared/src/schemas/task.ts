@@ -298,6 +298,8 @@ export const TaskDetailDTO = TaskSummaryDTO.extend({
 	attachments: z.array(AttachmentDTO),
 	/** Custom field values, only those with a value. */
 	fields: z.record(z.string(), FieldValue),
+	/** Whether the viewer follows the task: by hand, or as creator or assignee unless they muted it. */
+	following: z.boolean(),
 });
 export type TaskDetailDTO = z.infer<typeof TaskDetailDTO>;
 

@@ -372,7 +372,11 @@ export function compactDetail(
 	return out;
 }
 
-/** A notice as the inbox lists it: what happened, on which task, who did it and when. */
+/**
+ * A notice as the inbox lists it: what happened (`kind`: mention, assigned,
+ * comment, status or created), on which task, who did it and when. `kind`
+ * says it all; there is no text per kind.
+ */
 export function compactNotice(n: NotificationDTO): Record<string, unknown> {
 	const out: Record<string, unknown> = { id: n.id, kind: n.kind };
 	if (n.task) {

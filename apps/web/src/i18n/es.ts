@@ -421,6 +421,7 @@ const es = {
 	"inbox.verb.mention": "te mencionó en",
 	"inbox.verb.assigned": "te asignó",
 	"inbox.verb.comment": "comentó en",
+	"inbox.verb.created": "creó",
 	"inbox.verb.status.done": "cerró",
 	"inbox.verb.status.canceled": "canceló",
 	"inbox.verb.status.changed": "cambió el estado de",

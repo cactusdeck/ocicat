@@ -417,6 +417,7 @@ const en: Record<keyof typeof es, string> = {
 	"inbox.verb.mention": "mentioned you in",
 	"inbox.verb.assigned": "assigned you",
 	"inbox.verb.comment": "commented on",
+	"inbox.verb.created": "created",
 	"inbox.verb.status.done": "closed",
 	"inbox.verb.status.canceled": "canceled",
 	"inbox.verb.status.changed": "changed the status of",

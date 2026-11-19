@@ -32,6 +32,7 @@ export * from "./schemas/pulsoJson";
 export * from "./schemas/realtime";
 export * from "./schemas/roadmap";
 export * from "./schemas/status";
+export * from "./schemas/subscription";
 export * from "./schemas/task";
 export * from "./schemas/team";
 export * from "./schemas/template";

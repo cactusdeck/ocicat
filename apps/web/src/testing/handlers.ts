@@ -395,6 +395,7 @@ export function handlersFor(db: FakeDb) {
 		agentInstructions: db.agentInstructions[project.id] ?? "",
 		...cycleSettingsOf(db, project.id),
 		background: db.backgrounds[project.id] ?? null,
+		following: false,
 	});
 
 	/** Every key of the workspace the server would refuse: current ones and retired aliases. */
@@ -855,6 +856,7 @@ export function handlersFor(db: FakeDb) {
 						...project,
 						statuses: statusesOf(project.id),
 						...cycleSettingsOf(db, project.id),
+						following: false,
 					},
 					{ status: 201 },
 				);
@@ -1614,6 +1616,8 @@ export function handlersFor(db: FakeDb) {
 				hiddenRelationCount: 0,
 				attachments: [],
 				fields: valuesOfTask(db, task.id),
+				// The author follows what they create.
+				following: true,
 			};
 			return HttpResponse.json(withWipWarnings(db, detail, null), {
 				status: 201,

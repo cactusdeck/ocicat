@@ -21,4 +21,6 @@ export const NOTIFICATION_KINDS = [
 	"assigned",
 	"comment",
 	"status",
+	/** A task created in a project the person follows. */
+	"created",
 ] as const;

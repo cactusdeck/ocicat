@@ -21,6 +21,7 @@ import { newOrderedId, recordEvents } from "./events";
 import { notifyComment } from "./notifications";
 import { type ProjectRow, projectResource } from "./projects";
 import { announce, commentsEvent } from "./realtime";
+import { autoFollow } from "./subscriptions";
 import { loadTaskFor } from "./taskReads";
 import { parseInput } from "./validate";
 
@@ -190,6 +191,7 @@ export async function createComment(
 			mentionIds,
 			true,
 		);
+		await autoFollow(ctx, tx, [row.authorId, ...mentionIds], task.id);
 		announce(tx, commentsEvent(task, project, actor, ctx));
 		const [dto] = await toCommentDTOs(tx, [row]);
 		if (!dto) throw commentNotFound();
@@ -266,6 +268,7 @@ export async function updateComment(
 			.set({ body: data.body, editedAt })
 			.where(eq(comments.id, comment.id));
 		await writeMentions(tx, comment.id, mentionIds, stored);
+		const added = mentionIds.filter((id) => !stored.has(id));
 		await notifyComment(
 			ctx,
 			tx,
@@ -273,9 +276,10 @@ export async function updateComment(
 			task,
 			project,
 			comment.id,
-			mentionIds.filter((id) => !stored.has(id)),
+			added,
 			false,
 		);
+		await autoFollow(ctx, tx, added, task.id);
 		announce(tx, commentsEvent(task, project, actor, ctx));
 		const [dto] = await toCommentDTOs(tx, [
 			{ ...comment, body: data.body, editedAt },

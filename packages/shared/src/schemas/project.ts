@@ -135,6 +135,8 @@ export const ProjectDetailDTO = ProjectDTO.extend({
 	/** Default length of a new cycle, 1 to 8 weeks. */
 	cycleWeeks: z.number().int(),
 	background: ProjectBackgroundDTO.nullable(),
+	/** Whether the viewer follows the project (new tasks and closed ones). */
+	following: z.boolean(),
 });
 export type ProjectDetailDTO = z.infer<typeof ProjectDetailDTO>;
 

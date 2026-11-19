@@ -61,7 +61,11 @@ import {
 import { applyFieldValues } from "./fieldValues";
 import { canSeeMilestones } from "./milestoneAccess";
 import { assertValidMilestone } from "./milestoneRules";
-import { notifyAssigned, notifyStatusChange } from "./notifications";
+import {
+	notifyAssigned,
+	notifyCreated,
+	notifyStatusChange,
+} from "./notifications";
 import { loadProjectFor, type ProjectRow } from "./projects";
 import {
 	announce,
@@ -71,6 +75,7 @@ import {
 	taskEvent,
 } from "./realtime";
 import { completedAtFor } from "./statuses";
+import { autoFollow } from "./subscriptions";
 import { rankAfter, rankAtEnd } from "./taskRank";
 import {
 	loadTaskFor,
@@ -224,7 +229,8 @@ async function insertTask(
 		{ kind: "created", data: {} },
 		...fieldEvents,
 	]);
-	await notifyAssigned(ctx, tx, actor, row, project, assigneeIds);
+	await autoFollow(ctx, tx, [row.createdBy, ...assigneeIds], row.id);
+	await notifyCreated(ctx, tx, actor, row, project, assigneeIds);
 	await queueAgentWakeups(ctx, tx, actor, row, project, assigneeIds);
 	announce(tx, taskEvent("created", row, project, actor, ctx));
 	await announceTaskIds(tx, ctx, actor, [row.parentId], "updated");
@@ -834,6 +840,7 @@ async function applyUpdate(
 				createdAt: now,
 			})),
 		);
+	await autoFollow(ctx, tx, addedUsers, task.id);
 	await notifyAssigned(ctx, tx, actor, task, project, addedUsers);
 	await queueAgentWakeups(ctx, tx, actor, task, project, addedUsers);
 	if (enteredCategory !== null)

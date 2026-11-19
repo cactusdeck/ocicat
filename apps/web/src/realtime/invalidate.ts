@@ -66,6 +66,8 @@ export const inboxKeys = {
  * | members                       | members, teams, invitations, `me`, people of every project, projects,   |
  * |                               | the inbox and its number, every project's dependencies                  |
  * | notification                  | the inbox lists of the workspace (the number rides in the event)        |
+ * | me                            | `me` (the person's own account)                                         |
+ * | subscription                  | that task's detail (by id and by reference), or the project details     |
  * | mcp                           | the person's recent MCP sessions ("Probar conexión")                    |
  * | theme                         | `pulso.json`, `instance`, the workspace's theme; the `/theme.css` link  |
  * |                               | moves to `?v=<version>` so the stylesheet is fetched again              |
@@ -191,6 +193,24 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			// The person's own account changed elsewhere (their email was verified).
 			stale(queryKeys.me);
 			return;
+		case "subscription": {
+			// The person followed or unfollowed in another tab: "Siguiendo" of that task or project.
+			const { taskId } = event;
+			if (taskId === null) {
+				stale([...projectKeys.all(event.workspaceId), "detail"]);
+				return;
+			}
+			stale(taskKeys.detail(taskId));
+			void qc.invalidateQueries({
+				predicate: (q) =>
+					q.queryKey[0] === "workspaces" &&
+					q.queryKey[1] === event.workspaceId &&
+					q.queryKey[2] === "tasks" &&
+					q.queryKey.length === 4 &&
+					(q.state.data as { id?: unknown } | undefined)?.id === taskId,
+			});
+			return;
+		}
 		case "mcp":
 			// "Probar conexión": the person's recent MCP sessions changed.
 			stale(tokenKeys.connections(event.workspaceId));
@@ -234,6 +254,8 @@ export function eventKey(event: LiveEvent): string | null {
 			return "notification";
 		case "me":
 			return "me";
+		case "subscription":
+			return `subscription:${event.projectId}:${event.taskId ?? ""}`;
 		case "mcp":
 			return "mcp";
 		case "theme":

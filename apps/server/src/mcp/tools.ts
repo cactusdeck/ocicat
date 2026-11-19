@@ -1661,7 +1661,7 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	list_inbox: {
 		description:
-			'Your notices (assignments, comments, status changes), newest first, e.g. {} for the unread ones or {"unread_only":false} for all. Each has an id for mark_read; use cursor for more.',
+			'Your notices (assignments, mentions, comments, status changes, tasks created in projects you follow), newest first, e.g. {} for the unread ones or {"unread_only":false} for all. Each has an id for mark_read; use cursor for more.',
 		write: false,
 		run: listInbox,
 	},

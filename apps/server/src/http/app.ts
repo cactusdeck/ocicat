@@ -35,6 +35,7 @@ import { projectRoutes } from "./routes/projects";
 import { roadmapRoutes } from "./routes/roadmap";
 import { searchRoutes } from "./routes/search";
 import { statusRoutes } from "./routes/statuses";
+import { subscriptionRoutes } from "./routes/subscriptions";
 import { taskRoutes } from "./routes/tasks";
 import { teamRoutes } from "./routes/teams";
 import { templateRoutes } from "./routes/templates";
@@ -131,6 +132,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", searchRoutes(routeDeps));
 	app.route("/api/v1", viewRoutes(routeDeps));
 	app.route("/api/v1", notificationRoutes(routeDeps));
+	app.route("/api/v1", subscriptionRoutes(routeDeps));
 	app.route("/api/v1", tokenRoutes(routeDeps));
 	app.route("/api/v1", agentRoutes(routeDeps));
 	app.route("/api/v1", mcpConnectionRoutes(routeDeps));
