@@ -8,7 +8,7 @@ Esta guía cubre cómo crearlos, qué reciben tus servidores y cómo comprobar q
 
 Solo lo hace un administrador del espacio, desde el navegador (Ajustes → Integraciones → Webhooks → **Añadir webhook**). Un token de acceso no puede: los tokens no administran.
 
-1. **Dirección (URL).** Tiene que empezar por `https://`. Para pruebas en tu red puedes usar `http://` o una dirección privada, pero solo si un administrador de la instalación marca el webhook como **Red local**. Pulso nunca llama a direcciones de la red interna ni a sí mismo si el webhook no está marcado así.
+1. **Dirección (URL).** Tiene que empezar por `https://`. Para pruebas en tu red puedes usar `http://` o una dirección privada, pero solo si un administrador de la instalación marca el webhook como **Red local**. La marca solo abre las redes privadas: Pulso nunca llama a sí mismo ni a direcciones bloqueadas (como las de metadatos de la nube), esté o no marcado el webhook.
 2. **Eventos.** Marca los que quieras recibir (más abajo).
 3. **Proyectos.** Todos (también los que crees más adelante) o solo algunos.
 4. Pulsa **Crear webhook**. Verás el **secreto** (`whsec_…`) **una sola vez**: cópialo ahora. Con él compruebas la firma. Si lo pierdes, usa **Rotar secreto**: el anterior deja de valer al momento y también las entregas pendientes se firman con el nuevo.
@@ -135,7 +135,7 @@ export function receiver(secret, onEvent) {
 
 ### Python
 
-Este ejemplo usa solo la biblioteca estándar. Con Flask, Django o FastAPI, pásale los bytes crudos del cuerpo (`request.get_data()`, `request.body`, `await request.body()`).
+Este ejemplo usa solo la biblioteca estándar. Necesita Python 3.10 o más reciente. Con Flask, Django o FastAPI, pásale los bytes crudos del cuerpo (`request.get_data()`, `request.body`, `await request.body()`).
 
 ```python
 import hashlib
@@ -160,14 +160,14 @@ def verify_pulso_signature(secret: str, header: str, raw_body: bytes, now: float
 ## Entrega, reintentos y pausa
 
 - Pulso envía en pasadas de unos 15 segundos. Responde con cualquier código `2xx` en menos de **5 segundos**: eso es una entrega correcta. Procesa el aviso después, no antes de contestar.
-- Si falla (otro código, sin respuesta o fuera de tiempo), Pulso lo reintenta hasta **5 intentos** en total, esperando 1 minuto, 5 minutos, 30 minutos y 2 horas entre ellos. Después la entrega queda como **Fallida**.
-- Tras **10 fallos seguidos** (entre entregas distintas) Pulso **pausa** el webhook y deja de enviar. Verás «En pausa por fallos»: arregla tu receptor y pulsa **Reanudar**. Las entregas que esperan más de 24 horas en la pausa se descartan (quedan como Fallidas), para que no te lleguen de golpe avisos viejos; las más recientes salen al reanudar.
+- Si falla (otro código, sin respuesta o fuera de tiempo), Pulso lo reintenta hasta **5 intentos** en total, esperando 1 minuto, 5 minutos, 30 minutos y 2 horas entre ellos. Cada intento fallido, también un reintento, cuenta para la pausa de más abajo. Después la entrega queda como **Fallida**.
+- Tras **10 intentos fallidos seguidos** Pulso **pausa** el webhook y deja de enviar. Verás «En pausa por fallos»: arregla tu receptor y pulsa **Reanudar**. Las entregas que esperan más de 24 horas en la pausa se descartan (quedan como Fallidas), para que no te lleguen de golpe avisos viejos; las más recientes salen al reanudar.
 - Si la instalación cambia de clave de secretos y el secreto ya no se puede leer, el webhook se pausa con «En pausa: rota el secreto». Rota el secreto y copia el nuevo en tu receptor.
 - Un administrador también puede **Pausar** y **Reanudar** a mano.
 
 El historial de cada webhook (**Historial**) muestra las **50** entregas más recientes con su estado (Pendiente, Entregada, Fallida u Omitida), el código de respuesta y la duración. Pulso no guarda el cuerpo enviado ni la respuesta, y borra las entregas terminadas pasados 7 días.
 
-**Probar** manda un `ping` al momento y te dice qué respondió tu servidor, incluso con el webhook en pausa. Un `ping` no se reintenta y no cuenta como fallo. **Reenviar** vuelve a mandar una entrega del historial con el mismo `id` de suceso.
+**Probar** manda un `ping` al momento y te dice qué respondió tu servidor, incluso con el webhook en pausa. Probar y Reenviar no se reintentan, pero un intento fallido suma al contador de fallos como cualquier otro (y puede pausar el webhook); uno correcto lo pone a cero. **Reenviar** vuelve a mandar una entrega del historial con el mismo `id` de suceso.
 
 No dependas del orden de llegada: dos avisos seguidos pueden llegar al revés tras un reintento. Usa `at` para ordenarlos.
 

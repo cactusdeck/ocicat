@@ -23,8 +23,13 @@ El archivo se llama `pulso-<espacio o clave>-<AAAA-MM-DD>.json` y trae un solo d
 	"format": "pulso-export",
 	"version": 1,
 	"scope": "workspace",
-	"generatedAt": "2026-11-19T12:00:00.000Z",
-	"workspace": { "id": "…", "slug": "acme", "name": "Acme", "createdAt": "…" },
+	"generatedAt": 1790000000000,
+	"workspace": {
+		"id": "…",
+		"slug": "acme",
+		"name": "Acme",
+		"createdAt": 1700000000000
+	},
 	"members": [],
 	"teams": [],
 	"labels": [],
@@ -45,7 +50,7 @@ El archivo se llama `pulso-<espacio o clave>-<AAAA-MM-DD>.json` y trae un solo d
 - `people`: las personas que el documento nombra por su id, con nombre y tipo, nunca con correo.
 - Sin secretos, sin contraseñas ni claves de ningún tipo.
 
-Todas las referencias entre piezas son por `id` estable, así que puedes volver a unirlas en otra herramienta. Las fechas con hora van en ISO 8601 (UTC); las fechas de calendario, como `AAAA-MM-DD`.
+Todas las referencias entre piezas son por `id` estable, así que puedes volver a unirlas en otra herramienta. En el JSON, las fechas con hora son números: milisegundos desde 1970 (UTC); el CSV las escribe en ISO 8601. Las fechas de calendario, como `AAAA-MM-DD`.
 
 ## CSV
 
@@ -79,7 +84,7 @@ El CSV trae una fila por tarea, con estas columnas, en este orden. Los nombres s
 - Sigue el formato RFC 4180 (comillas dobles, comas, saltos de línea dentro de una celda), con cada fila terminada en CRLF y una marca BOM al principio para que Excel lea bien los acentos.
 - Asignadas y etiquetas son nombres separados por coma. Épica y padre son referencias (`PUL-3`).
 - Los invitados no tienen la columna de hitos.
-- **Protección contra fórmulas.** Una celda que empieza por `=`, `+`, `-`, `@` o un tabulador se escribe con una comilla simple delante (`'=1+1`), para que una hoja de cálculo no la ejecute como fórmula. Si procesas el CSV con un programa, quita esa comilla inicial.
+- **Protección contra fórmulas.** Una celda que empieza por `=`, `+`, `-`, `@` un tabulador o un retorno de carro se escribe con una comilla simple delante (`'=1+1`), para que una hoja de cálculo no la ejecute como fórmula. Si procesas el CSV con un programa, quita esa comilla inicial.
 
 ## Si algo no sale
 

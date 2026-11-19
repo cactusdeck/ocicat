@@ -46,7 +46,7 @@ Cada pull request o commit enlazado aparece en la ficha de la tarea con su títu
 
 Un commit se considera **fusionado** cuando llega a la rama por defecto del repositorio. Si luego fusionas esa rama en otra, el commit no vuelve a «abierto».
 
-Si GitHub reenvía un aviso (lo hace si tardas en responder), Pulso lo reconoce por su identificador (`X-GitHub-Delivery`) y no lo aplica dos veces durante 7 días.
+Si reenvías una entrega desde GitHub (Settings → Webhooks → Recent Deliveries → Redeliver), Pulso lo reconoce por su identificador (`X-GitHub-Delivery`) y no lo aplica dos veces durante 7 días.
 
 ## Mover las tareas
 
@@ -63,7 +63,7 @@ Detalles que conviene saber:
 - Si el proyecto no tiene ningún estado de la categoría a la que habría que mover, la tarea no se mueve y el enlace lo anota.
 - Los commits enlazan pero **no mueven** tareas, ni siquiera al llegar a la rama por defecto.
 - El cambio queda en el historial como hecho por **GitHub**, con el detalle de la pull request, y avisa a quien sigue la tarea y a los webhooks del espacio. Un cambio de estado hecho por la integración llega como `task.status_changed` y un enlace nuevo o que cambia de estado llega como `task.updated` con `links` en `changes` (mira [Webhooks](webhooks.md)).
-- **Deshacer.** Los movimientos de GitHub los puede deshacer un administrador del espacio, desde el historial de la tarea, igual que los de un agente. Otros cambios hechos desde la web no se deshacen.
+- **Deshacer.** Los movimientos de GitHub los puede deshacer un administrador del espacio, en el bloque **Actividad** de la tarea, con el botón **Deshacer** de esa línea, igual que los de un agente. Otros cambios hechos desde la web no se deshacen.
 
 ## Seguridad
 

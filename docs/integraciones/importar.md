@@ -16,8 +16,8 @@ Lo que ya tienes en Pulso **no cambia**: cada proyecto del archivo se convierte 
 ### Jira (CSV)
 
 1. Pon tu perfil de Jira en **inglés**: Pulso lee la exportación de Jira con las columnas en inglés (`Summary`, `Issue key`, `Status`…). En otro idioma las columnas se llaman distinto y Pulso no reconocerá el archivo.
-2. En Jira, abre **Filtros → Ver todas las incidencias** y elige el proyecto (o déjalos todos).
-3. Pulsa **Exportar → Exportar Excel CSV (todos los campos)** y guarda el archivo `.csv`.
+2. En Jira, abre **Filters → View all issues** y elige el proyecto (o déjalos todos).
+3. Pulsa **Export → Export Excel CSV (all fields)** y guarda el archivo `.csv`.
 
 Hace falta que el archivo traiga al menos las columnas `Summary` y `Status`, y `Issue key` o `Issue id`.
 
@@ -87,7 +87,8 @@ Los textos se ajustan a los límites de Pulso: los títulos se cortan a 200 cara
 
 ## Problemas frecuentes
 
-- **«Este archivo no parece una exportación de Jira».** Elegiste otro origen que el del archivo, o el CSV de Jira está en otro idioma. Cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar.
+- **«No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés…».** El CSV de Jira está en otro idioma. Cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar.
+- **«Este archivo no parece una exportación de Jira».** Elegiste otro origen que el del archivo (por ejemplo un CSV de Linear como si fuera de Jira).
 - **«El archivo tiene N tareas; el máximo es 20.000».** Exporta por proyecto o por filtro.
 - **«Esa clave ya está en uso en este espacio».** Elige otra clave para ese proyecto en la revisión.
 - **La importación se quedó «En cola».** Empieza en unos segundos. Si no se mueve y reiniciaste el servidor, Pulso la retoma al arrancar.

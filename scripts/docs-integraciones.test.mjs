@@ -87,12 +87,15 @@ test("the webhooks guide names every event, change and header the server sends, 
 		);
 	for (const header of ["pulso-signature", "pulso-event", "pulso-delivery"])
 		assert.ok(text.includes(`\`${header}\``), header);
-	assert.ok(
-		text.includes(`**${constOf(src, "WEBHOOKS_PER_WORKSPACE")}** webhooks`),
+	const plain = text.replaceAll("**", "");
+	assert.match(
+		plain,
+		new RegExp(`${constOf(src, "WEBHOOKS_PER_WORKSPACE")} webhooks`),
 		"the per-workspace limit",
 	);
-	assert.ok(
-		text.includes(`**${constOf(src, "WEBHOOK_HISTORY")}** entregas`),
+	assert.match(
+		plain,
+		new RegExp(`${constOf(src, "WEBHOOK_HISTORY")} entregas`),
 		"the history size",
 	);
 	const queue = read("packages/core/src/services/webhookQueue.ts");
@@ -102,21 +105,34 @@ test("the webhooks guide names every event, change and header the server sends, 
 	);
 	assert.match(queue, /WEBHOOK_PAUSE_AFTER = 10;/);
 	assert.ok(text.includes("1 minuto, 5 minutos, 30 minutos y 2 horas"));
-	assert.ok(text.includes("**10 fallos seguidos**"));
+	// Every failed attempt counts (retries too), a "Probar" or "Reenviar" included: the guide
+	// must say attempts, and must not claim a ping is free.
+	assert.match(plain, /10 intentos fallidos/);
+	assert.doesNotMatch(plain, /no cuenta como fallo/);
+	assert.match(queue, /const failures = hook\.failures \+ 1;/);
 	assert.match(read("apps/server/src/webhooks.ts"), /POST_TIMEOUT_MS = 5_000/);
-	assert.ok(text.includes("**5 segundos**"));
+	assert.match(plain, /5 segundos/);
 });
 
 test("the GitHub guide gives the real address shape and limits", () => {
 	const text = guide("github");
 	const src = "packages/shared/src/schemas/integration.ts";
 	assert.equal(constOf(src, "GITHUB_EVENT_MAX_BYTES"), 1024 * 1024);
-	assert.ok(text.includes("**1 MB**"));
-	assert.ok(text.includes(`**${constOf(src, "GITHUB_REFS_MAX")}** tareas`));
-	assert.ok(
-		text.includes(
-			`**${constOf(src, "GITHUB_INTEGRATIONS_PER_WORKSPACE")}** repositorios`,
+	const plain = text.replaceAll("**", "");
+	assert.match(plain, /1 MB/);
+	assert.match(plain, new RegExp(`${constOf(src, "GITHUB_REFS_MAX")} tareas`));
+	assert.match(
+		plain,
+		new RegExp(
+			`${constOf(src, "GITHUB_INTEGRATIONS_PER_WORKSPACE")} repositorios`,
 		),
+	);
+	// GitHub never redelivers on its own; the undo lives in the task's "Actividad".
+	assert.doesNotMatch(plain, /si tardas en responder/);
+	assert.match(plain, /Actividad/);
+	assert.match(
+		read("apps/web/src/i18n/es.ts"),
+		/"activity\.title": "Actividad"/,
 	);
 	assert.ok(text.includes("/api/v1/integrations/github/<id>/events"));
 	assert.ok(text.includes("X-Hub-Signature-256"));
@@ -131,8 +147,13 @@ test("the import guide gives the real limits", () => {
 	const src = "packages/shared/src/schemas/import.ts";
 	assert.equal(constOf(src, "IMPORT_MAX_BYTES"), 25 * 1024 * 1024);
 	assert.equal(constOf(src, "IMPORT_MAX_TASKS"), 20000);
-	assert.ok(text.includes("**25 MB**"));
-	assert.ok(text.includes("**20.000 tareas**"));
+	const plain = text.replaceAll("**", "");
+	assert.match(plain, /25 MB/);
+	assert.match(plain, /20\.000 tareas/);
+	// The error a Jira file in another language gets is quoted as the code says it.
+	const m = /JIRA_ENGLISH_COLUMNS = \{\s*es: "([^"]+)"/.exec(read(src));
+	assert.ok(m, "JIRA_ENGLISH_COLUMNS not found");
+	assert.ok(plain.includes(m[1].split(".")[0]), "the Jira column error");
 });
 
 test("the export guide lists the CSV columns in the code, in both languages and in order", () => {
@@ -149,6 +170,27 @@ test("the export guide lists the CSV columns in the code, in both languages and 
 	);
 	assert.match(text, /"format": "pulso-export"/);
 	assert.match(text, /"version": 1/);
+	// JSON instants are numbers (ms), the way the schema types them; ISO is for the CSV only.
+	const [json] = blocks(text, "json");
+	const doc = JSON.parse(json);
+	assert.equal(typeof doc.generatedAt, "number");
+	assert.equal(typeof doc.workspace.createdAt, "number");
+	assert.match(read(src), /generatedAt: z\.number\(\)/);
+	assert.doesNotMatch(text, /fechas con hora van en ISO/);
+	// Every character the CSV protects against formulas is named in the guide.
+	const start = /FORMULA_START = \/\^\[([^\]]+)\]\//.exec(read(src));
+	assert.ok(start, "FORMULA_START not found");
+	const names = {
+		"=": "`=`",
+		"+": "`+`",
+		"-": "`-`",
+		"@": "`@`",
+		"\\t": "tabulador",
+		"\\r": "retorno de carro",
+	};
+	const chars = start[1].replace("\\-", "-").match(/\\[tr]|./g);
+	for (const c of chars)
+		assert.ok(text.includes(names[c]), `the guide omits ${c}`);
 });
 
 const nodeExample = () => {
