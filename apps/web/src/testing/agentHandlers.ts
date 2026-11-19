@@ -22,7 +22,7 @@ const DAY_MS = 86_400_000;
  * Like `webhookAddressCheck`, someone who does not run the installation gets
  * one generic reason instead of `private` or `blocked`.
  */
-function refusal(
+export function refusal(
 	url: string,
 	allowPrivate: boolean,
 	detailed: boolean,

@@ -87,6 +87,10 @@ const TeamsPage = lazy(() => import("../features/settings/TeamsPage"));
 const InvitationsPage = lazy(
 	() => import("../features/settings/InvitationsPage"),
 );
+const IntegrationsLayout = lazy(
+	() => import("../features/settings/IntegrationsLayout"),
+);
+const WebhooksPage = lazy(() => import("../features/settings/WebhooksPage"));
 const AgentMembersPage = lazy(
 	() => import("../features/agents/AgentMembersPage"),
 );
@@ -151,6 +155,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
  *   /w/:ws/settings/agent-members                       session + workspace admin
+ *   /w/:ws/settings/integrations[/webhooks]             session + workspace admin: the workspace's webhooks (the index goes to webhooks)
  *   /oauth/consent                                      session (no shell): the OAuth consent step
  *   /settings/profile                                   session
  *   /admin/{people,workspaces,appearance,mail}          session + installation admin (anyone else: not found)
@@ -291,6 +296,17 @@ export function AppRoutes() {
 										</AdminOnly>
 									}
 								/>
+								<Route
+									path="/w/:ws/settings/integrations"
+									element={
+										<AdminOnly>
+											<IntegrationsLayout />
+										</AdminOnly>
+									}
+								>
+									<Route index element={<Navigate to="webhooks" replace />} />
+									<Route path="webhooks" element={<WebhooksPage />} />
+								</Route>
 								<Route
 									path="/w/:ws/settings/appearance"
 									element={

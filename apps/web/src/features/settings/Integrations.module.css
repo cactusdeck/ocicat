@@ -1,0 +1,243 @@
+.subnav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	margin-bottom: var(--space-5);
+}
+.subtab {
+	padding: var(--space-1) var(--space-3);
+	border-radius: var(--radius-2);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+	font-weight: 500;
+	text-decoration: none;
+}
+.subtab:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+.subtab[aria-current="page"] {
+	background: var(--accent-soft);
+	color: var(--text);
+}
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	max-width: 760px;
+}
+.note {
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.fresh {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border: 1px solid var(--accent);
+	border-radius: var(--radius-3);
+	background: var(--accent-soft);
+}
+.fresh p {
+	margin: 0;
+	font-size: var(--text-sm);
+}
+.freshTitle {
+	font-weight: 600;
+}
+.list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	list-style: none;
+}
+.item {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+	padding: var(--space-3);
+}
+.item + .item {
+	border-top: 1px solid var(--border);
+}
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.url {
+	flex: 1 1 200px;
+	min-width: 0;
+	margin: 0;
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+.badge {
+	flex: none;
+	padding: 1px var(--space-2);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	font-weight: 500;
+}
+.badge[data-tone="ok"] {
+	background: var(--accent-soft);
+	color: var(--text);
+}
+.badge[data-tone="danger"] {
+	background: var(--danger-soft);
+	color: var(--text);
+}
+.meta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.meta span {
+	overflow-wrap: anywhere;
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+.result {
+	margin: 0;
+	font-size: var(--text-sm);
+}
+.result[role="alert"] {
+	color: var(--danger);
+}
+.history {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border-radius: var(--radius-2);
+	background: var(--surface-2);
+}
+.historyTitle {
+	margin: 0;
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+.deliveries {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.delivery {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-3);
+	padding: var(--space-2) 0;
+	font-size: var(--text-sm);
+}
+.delivery + .delivery {
+	border-top: 1px solid var(--border);
+}
+.deliveryEvent {
+	font-weight: 500;
+}
+.deliveryMeta {
+	flex: 1 1 160px;
+	min-width: 0;
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.legend {
+	padding: 0;
+	margin-bottom: var(--space-1);
+	font-size: var(--text-sm);
+	font-weight: 500;
+}
+.choice {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+	font-size: var(--text-sm);
+}
+.choice input {
+	flex: none;
+	margin: 3px 0 0;
+	accent-color: var(--accent);
+}
+.choiceText {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.choiceText small {
+	color: var(--text-2);
+	font-size: var(--text-xs);
+}
+.checks {
+	min-width: 0;
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	max-height: 200px;
+	overflow-y: auto;
+	padding: var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+}
+.error {
+	margin: 0;
+	color: var(--danger);
+	font-size: var(--text-xs);
+}
+.verify {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.verify p {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-2);
+}
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

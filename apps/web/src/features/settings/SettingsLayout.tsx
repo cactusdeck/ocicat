@@ -32,6 +32,9 @@ export default function SettingsLayout() {
 		...(base && isAdmin
 			? [{ to: `${base}/invitations`, label: t("settings.nav.invitations") }]
 			: []),
+		...(base && isAdmin
+			? [{ to: `${base}/integrations`, label: t("settings.nav.integrations") }]
+			: []),
 		{ to: "/settings/profile", label: t("settings.nav.profile") },
 	];
 	return (

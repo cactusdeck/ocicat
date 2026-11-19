@@ -106,6 +106,12 @@ import {
 } from "./tokenHandlers";
 import { undoHandlers } from "./undoHandlers";
 import { type FakeView, viewHandlers } from "./viewHandlers";
+import {
+	type FakeWebhook,
+	type FakeWebhookAnswer,
+	type FakeWebhookDelivery,
+	webhookHandlers,
+} from "./webhookHandlers";
 
 const BASE = "/api/v1";
 
@@ -189,6 +195,12 @@ export interface FakeDb {
 	agents: FakeAgent[];
 	/** Project instructions for agents, by project id. */
 	agentInstructions: Record<string, string>;
+	/** Workspace webhooks (Integraciones → Webhooks) of every workspace, as stored. */
+	webhooks: FakeWebhook[];
+	/** Every webhook's delivery history, as stored. */
+	webhookDeliveries: FakeWebhookDelivery[];
+	/** What the receiver answers "Probar" and "Reenviar". */
+	webhookAnswer: FakeWebhookAnswer;
 	/** Board backgrounds of the projects that have one, by project id (as clients read them). */
 	backgrounds: Record<string, ProjectBackgroundDTO>;
 	/** Pending OAuth authorizations by sealed request id. */
@@ -308,6 +320,9 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		mcpSessions: [],
 		agents: [],
 		agentInstructions: {},
+		webhooks: [],
+		webhookDeliveries: [],
+		webhookAnswer: { status: 204, durationMs: 87 },
 		backgrounds: {},
 		consents: {},
 		consentDecisions: [],
@@ -543,6 +558,16 @@ export function handlersFor(db: FakeDb) {
 			ws,
 		}),
 		...mailHandlers(db, { err, rec, failure, me, unauth, forbidden }),
+		...webhookHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			forbidden,
+			roleIn,
+			ws,
+		}),
 		http.get(`${BASE}/instance`, () => {
 			db.reads.push("/instance");
 			return HttpResponse.json(db.instance);
