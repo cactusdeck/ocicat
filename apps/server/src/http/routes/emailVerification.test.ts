@@ -102,20 +102,36 @@ describe("POST /auth/me/verify-email", () => {
 		).toBe(200);
 	});
 
-	it("5 an hour per address: a second person from the same address is the 6th", async () => {
+	it("20 an hour per address: four people behind one address use 5 each, the 21st is 429", async () => {
 		const { t, ana, anaId, ws } = await boot();
-		const bea = await t.addMember({
-			workspace: ws.id,
-			inviterId: anaId,
-			email: "bea@example.com",
-		});
-		await unverify(t, bea.user.id);
-		for (let i = 0; i < 3; i++)
+		const others = [];
+		for (const name of ["bea", "carl", "dora", "eva"]) {
+			const m = await t.addMember({
+				workspace: ws.id,
+				inviterId: anaId,
+				email: `${name}@example.com`,
+			});
+			await unverify(t, m.user.id);
+			others.push(m.client);
+		}
+		const [bea, carl, dora, eva] = others;
+		if (!bea || !carl || !dora || !eva) throw new Error("four people");
+		for (let i = 0; i < 5; i++)
 			expect((await ana.post("/auth/me/verify-email")).status).toBe(200);
-		for (let i = 0; i < 2; i++)
-			expect((await bea.client.post("/auth/me/verify-email")).status).toBe(200);
-		const sixth = await bea.client.post<ErrorBody>("/auth/me/verify-email");
-		expect(sixth.status).toBe(429);
+		// Ana's own limit: her refused tries do not use up the address.
+		expect((await ana.post("/auth/me/verify-email")).status).toBe(429);
+		expect((await ana.post("/auth/me/verify-email")).status).toBe(429);
+		for (const person of [bea, carl, dora])
+			for (let i = 0; i < 5; i++)
+				expect((await person.post("/auth/me/verify-email")).status).toBe(200);
+		const res = await eva.post<ErrorBody>("/auth/me/verify-email");
+		expect(res.status).toBe(429);
+		expect(res.body.error.code).toBe("rate_limited");
+		// From another address Eva still gets hers.
+		const cookie = eva.cookies.get("pulso_session") ?? "";
+		const elsewhere = t.client({ ip: "198.51.100.7" });
+		elsewhere.cookies.set("pulso_session", cookie);
+		expect((await elsewhere.post("/auth/me/verify-email")).status).toBe(200);
 	});
 });
 

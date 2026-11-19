@@ -24,8 +24,9 @@ export function emailVerificationRoutes({
 
 	routes.post("/auth/me/verify-email", async (c) => {
 		const actor = requireActor(c.var.actor);
-		limits.verifyRequest.hit(ip(c));
+		// The person first: their refused tries do not use up the address.
 		if (actor.kind === "user") limits.verifyRequest.hit(`user:${actor.userId}`);
+		limits.verifyRequestIp.hit(ip(c));
 		return c.json(await requestEmailVerification(ctx, actor));
 	});
 
