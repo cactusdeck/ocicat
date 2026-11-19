@@ -18,6 +18,7 @@ export * from "./schemas/common";
 export * from "./schemas/customField";
 export * from "./schemas/cycle";
 export * from "./schemas/filter";
+export * from "./schemas/import";
 export * from "./schemas/instance";
 export * from "./schemas/integration";
 export * from "./schemas/invitation";

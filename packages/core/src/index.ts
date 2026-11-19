@@ -4,6 +4,16 @@ export * from "./db/schema";
 export * as schema from "./db/schema";
 export * from "./db/tx";
 export * from "./db/types";
+export type {
+	ImportBundle,
+	ImportComment,
+	ImportPerson,
+	ImportProject,
+	ImportStatus,
+	ImportTask,
+	ImportWarning,
+	ImportWarningCode,
+} from "./import/model";
 export * from "./netaddr";
 export * from "./policy";
 export * from "./services/activity";
