@@ -28,6 +28,7 @@ import { commentRoutes } from "./routes/comments";
 import { customFieldRoutes } from "./routes/customFields";
 import { cycleRoutes } from "./routes/cycles";
 import { emailVerificationRoutes } from "./routes/emailVerification";
+import { exportRoutes } from "./routes/exports";
 import { githubRoutes } from "./routes/github";
 import { importRoutes } from "./routes/imports";
 import { instanceRoutes } from "./routes/instance";
@@ -176,6 +177,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", webhookRoutes(routeDeps));
 	app.route("/api/v1", githubRoutes(routeDeps));
 	app.route("/api/v1", importRoutes(routeDeps));
+	app.route("/api/v1", exportRoutes(routeDeps));
 	app.route("/api/v1", mcpConnectionRoutes(routeDeps));
 	app.route("/api/v1", appearanceRoutes(routeDeps));
 	app.route("/api/v1", mailRoutes(routeDeps));

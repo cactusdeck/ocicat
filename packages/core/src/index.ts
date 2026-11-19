@@ -37,6 +37,7 @@ export * from "./services/dependencies";
 export * from "./services/digest";
 export * from "./services/emailVerification";
 export * from "./services/events";
+export * from "./services/exports";
 export * from "./services/fieldValues";
 export * from "./services/githubEvents";
 export * from "./services/imports";
