@@ -1,6 +1,6 @@
 import { issueUnsubscribe } from "@cactusdeck/pulso-core";
 import { DEFAULT_NOTIFY_PREFS, type MeDTO } from "@cactusdeck/pulso-shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
 import { makeTestApp, SETUP_BODY } from "../../testing/client";
 
@@ -54,6 +54,30 @@ describe("POST /unsubscribe/:token (one click)", () => {
 			const res = await anon.post<ErrorBody>(`/unsubscribe/${tok}`);
 			expect(res.status).toBe(410);
 			expect(res.body.error.message).toBe(GENERIC);
+		}
+	});
+
+	it("a 500 on the way is logged without the token", async () => {
+		const { t, anaId } = await boot();
+		const token = await issueUnsubscribe(t.ctx, anaId, ["assigned"]);
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const hash = vi
+			.spyOn(t.ctx, "sha256")
+			.mockRejectedValue(new Error("disk I/O error"));
+		try {
+			const res = await t
+				.client({ origin: null })
+				.post(`/unsubscribe/${token}`);
+			expect(res.status).toBe(500);
+			expect(log).toHaveBeenCalledTimes(1);
+			// Booleans: a failing assertion must not print the token either.
+			const line = log.mock.calls.flat().map(String).join(" ");
+			expect(line.includes(token)).toBe(false);
+			expect(line.includes("POST /api/v1/unsubscribe/[token]:")).toBe(true);
+			expect(line.includes("disk I/O error")).toBe(true);
+		} finally {
+			hash.mockRestore();
+			log.mockRestore();
 		}
 	});
 

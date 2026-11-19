@@ -77,6 +77,19 @@ function httpExceptionResponse(err: HTTPException, c: Context): Response {
 	);
 }
 
+/**
+ * The segment after these carries a one-time token: the API routes
+ * (`/invitations/by-token/:token`, `/unsubscribe/:token`) and the web pages
+ * the mails link to (`/invite`, `/reset`, `/verify-email`, `/unsubscribe`).
+ */
+const TOKEN_SEGMENT =
+	/\/(by-token|invite|reset|verify-email|unsubscribe)\/[^/]+/g;
+
+/** `path` fit for a log line: a one-time token is never written. */
+function redactPath(path: string): string {
+	return path.replace(TOKEN_SEGMENT, "/$1/[token]");
+}
+
 /** `app.onError` handler: PulsoError and ZodError are expected, anything else is a 500. */
 export function handleError(err: unknown, c: Context): Response {
 	if (err instanceof PulsoError) {
@@ -99,7 +112,7 @@ export function handleError(err: unknown, c: Context): Response {
 		);
 	}
 	console.error(
-		`[pulso] unhandled error on ${c.req.method} ${c.req.path}: ${err instanceof Error ? err.message : String(err)}`,
+		`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${err instanceof Error ? err.message : String(err)}`,
 		err instanceof Error ? err.stack : "",
 	);
 	return c.json(

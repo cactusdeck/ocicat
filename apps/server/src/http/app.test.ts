@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { login, setup } from "@cactusdeck/pulso-core";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { PulsoError, SetupInput } from "@cactusdeck/pulso-shared";
+import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildCtx } from "../ctx";
@@ -10,6 +11,7 @@ import { openDatabase } from "../db";
 import { tempDir, testConfig } from "../testing";
 import { createApp } from "./app";
 import { readJson } from "./body";
+import { handleError } from "./errors";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -105,6 +107,57 @@ describe("createApp", () => {
 		expect(String(log.mock.calls[0]?.join(" "))).toContain(
 			"secret database path",
 		);
+	});
+});
+
+describe("unknown errors on a path with a one-time token", () => {
+	/** An app whose every route fails, answered by the real error handler. */
+	function crashing() {
+		const app = new Hono();
+		app.onError(handleError);
+		app.all("*", () => {
+			throw new Error("boom");
+		});
+		return app;
+	}
+
+	it("log the path with the token replaced", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const app = crashing();
+		const token = "tok3n-0f-a-s1ngle-use_xxxxxxxxxxxxxxxxxxxx";
+		// The API routes that carry a token, and the web pages they link to.
+		const paths = [
+			`/api/v1/invitations/by-token/${token}`,
+			`/api/v1/invitations/by-token/${token}/accept`,
+			`/api/v1/unsubscribe/${token}`,
+			`/invite/${token}`,
+			`/reset/${token}`,
+			`/verify-email/${token}`,
+			`/unsubscribe/${token}`,
+		];
+		for (const path of paths)
+			expect((await app.request(path, { method: "POST" })).status).toBe(500);
+		const lines = log.mock.calls.map((call) => call.map(String).join(" "));
+		expect(lines).toHaveLength(paths.length);
+		for (const [i, line] of lines.entries()) {
+			expect(line).not.toContain(token);
+			expect(line).toContain(`POST ${paths[i]?.replace(token, "[token]")}`);
+		}
+	});
+
+	it("keep ids and every other path as they are", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		const app = crashing();
+		const paths = [
+			"/api/v1/invitations/inv_123",
+			"/api/v1/auth/verify-email",
+			"/api/v1/auth/me/verify-email",
+			"/api/v1/auth/password-reset/confirm",
+		];
+		for (const path of paths) await app.request(path, { method: "POST" });
+		const lines = log.mock.calls.map((call) => call.map(String).join(" "));
+		for (const [i, path] of paths.entries())
+			expect(lines[i]).toContain(`POST ${path}:`);
 	});
 });
 
