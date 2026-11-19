@@ -966,6 +966,54 @@ const es = {
 	"admin.workspaces.slug": "Dirección",
 	"admin.workspaces.slugHint":
 		"Opcional. Si la dejas vacía se crea a partir del nombre.",
+	"admin.mail.title": "Correo",
+	"admin.mail.description":
+		"El servidor SMTP con el que Pulso envía invitaciones, avisos y enlaces para cambiar la contraseña.",
+	"admin.mail.loadError": "No se pudo cargar la configuración del correo",
+	"admin.mail.form": "Servidor de correo",
+	"admin.mail.none":
+		"Este Pulso todavía no envía correos. Configura un servidor para enviar invitaciones, avisos y enlaces para cambiar la contraseña.",
+	"admin.mail.env.title": "Configurado por el entorno",
+	"admin.mail.env.help":
+		"Lo fija PULSO_SMTP_URL en el entorno del servidor, que manda sobre esta pantalla. Para cambiarlo, edita esa variable y reinicia Pulso.",
+	"admin.mail.notSet": "Sin definir",
+	"admin.mail.host": "Servidor",
+	"admin.mail.hostHint": "Por ejemplo, smtp.tuempresa.com",
+	"admin.mail.hostInvalid":
+		"Escribe solo el nombre del servidor, sin «smtp://» ni el puerto",
+	"admin.mail.port": "Puerto",
+	"admin.mail.portInvalid": "Escribe un número entre 1 y 65535",
+	"admin.mail.security": "Seguridad",
+	"admin.mail.security.tls": "TLS (normalmente el puerto 465)",
+	"admin.mail.security.starttls": "STARTTLS (normalmente el puerto 587)",
+	"admin.mail.security.none": "Ninguna (sin cifrar)",
+	"admin.mail.username": "Usuario",
+	"admin.mail.usernameHint":
+		"Opcional. Déjalo vacío si el servidor no pide iniciar sesión.",
+	"admin.mail.password": "Contraseña",
+	"admin.mail.passwordHint": "Opcional. Nunca se vuelve a mostrar.",
+	"admin.mail.passwordKeep":
+		"Hay una contraseña guardada. Déjalo vacío para conservarla.",
+	"admin.mail.passwordRemoved": "La contraseña guardada se quitará al guardar.",
+	"admin.mail.removePassword": "Quitar contraseña",
+	"admin.mail.fromAddress": "Dirección del remitente",
+	"admin.mail.fromName": "Nombre del remitente",
+	"admin.mail.fromNameHint": "Opcional. Por ejemplo, el nombre de tu equipo.",
+	"admin.mail.sender": "Remitente",
+	"admin.mail.test": "Enviar correo de prueba",
+	"admin.mail.testHelp":
+		"Llega a tu propia dirección, con la configuración vigente (los cambios sin guardar no cuentan).",
+	"admin.mail.testSent":
+		"Enviamos un correo de prueba a {email}. Revisa tu bandeja de entrada.",
+	"admin.mail.testFailed": "No se pudo enviar el correo de prueba: {error}",
+	"admin.mail.clear": "Quitar configuración",
+	"admin.mail.clearHelp":
+		"Pulso dejará de enviar correos hasta que vuelvas a configurarlo.",
+	"admin.mail.clearTitle": "¿Quitar la configuración del correo?",
+	"admin.mail.clearDescription":
+		"Pulso dejará de enviar correos: las invitaciones se compartirán por enlace y no saldrán avisos ni enlaces para cambiar la contraseña.",
+	"admin.mail.cleared": "Se quitó la configuración del correo",
+	"invitations.configureMail": "Configurar el correo",
 	"shortcut.palette": "Abrir la paleta de comandos",
 	"shortcut.help": "Atajos de teclado",
 	"shortcut.newTask": "Nueva tarea",

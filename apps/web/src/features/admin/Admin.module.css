@@ -42,3 +42,66 @@
 		max-width: none;
 	}
 }
+/* Administración → Correo */
+.mail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	max-width: 480px;
+}
+.mailForm:focus {
+	outline: none;
+}
+.envCard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-4);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-3);
+	background: var(--surface);
+}
+.envTitle {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: 600;
+}
+.envHelp {
+	margin: 0;
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}
+.facts {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--space-2) var(--space-4);
+	margin: 0;
+	font-size: var(--text-sm);
+}
+.facts dt {
+	color: var(--text-2);
+}
+.facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.testOk {
+	margin: 0;
+	font-size: var(--text-sm);
+}
+.dangerZone {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+	padding-top: var(--space-4);
+	border-top: 1px solid var(--border);
+}
+@media (max-width: 639px) {
+	.mail {
+		max-width: none;
+	}
+}
+.fact {
+	display: contents;
+}

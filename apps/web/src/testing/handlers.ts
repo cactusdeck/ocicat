@@ -71,6 +71,7 @@ import {
 	makeUser,
 	makeWorkspace,
 } from "./fixtures";
+import { type FakeMail, mailHandlers, makeFakeMail } from "./mailHandlers";
 import {
 	type FakeMilestone,
 	milestoneHandlers,
@@ -202,6 +203,8 @@ export interface FakeDb {
 	searchLatency?: number;
 	/** Whether new invitations are emailed. */
 	emailed: boolean;
+	/** Administración → Correo: the environment's and the saved SMTP settings (keep `instance.mail` in step). */
+	mail: FakeMail;
 	/** The token POST /setup needs when `instance.setupTokenRequired` is on. */
 	setupToken: string;
 	/** Overrides: error answered for `METHOD /path` (path relative to /api/v1). */
@@ -292,6 +295,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		latency: 0,
 		nextId: 100,
 		emailed: false,
+		mail: makeFakeMail(),
 		setupToken: "setup-secret",
 		failures: {},
 		...over,
@@ -501,7 +505,11 @@ export function handlersFor(db: FakeDb) {
 			id,
 			ws,
 		}),
-		http.get(`${BASE}/instance`, () => HttpResponse.json(db.instance)),
+		...mailHandlers(db, { err, rec, failure, me, unauth, forbidden }),
+		http.get(`${BASE}/instance`, () => {
+			db.reads.push("/instance");
+			return HttpResponse.json(db.instance);
+		}),
 
 		http.post(`${BASE}/setup`, async ({ request }) => {
 			const b = (await rec("POST", request)) as Record<string, string>;

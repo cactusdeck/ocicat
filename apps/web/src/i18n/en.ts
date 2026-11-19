@@ -962,6 +962,53 @@ const en: Record<keyof typeof es, string> = {
 	"admin.workspaces.slug": "Address",
 	"admin.workspaces.slugHint":
 		"Optional. If you leave it empty it is made from the name.",
+	"admin.mail.title": "Email",
+	"admin.mail.description":
+		"The SMTP server Pulso uses to send invitations, notices and password reset links.",
+	"admin.mail.loadError": "Could not load the email settings",
+	"admin.mail.form": "Mail server",
+	"admin.mail.none":
+		"This Pulso does not send email yet. Set up a server to send invitations, notices and password reset links.",
+	"admin.mail.env.title": "Set by the environment",
+	"admin.mail.env.help":
+		"PULSO_SMTP_URL in the server's environment sets it and wins over this screen. To change it, edit that variable and restart Pulso.",
+	"admin.mail.notSet": "Not set",
+	"admin.mail.host": "Server",
+	"admin.mail.hostHint": "For example, smtp.yourcompany.com",
+	"admin.mail.hostInvalid":
+		"Write only the server name, without “smtp://” or the port",
+	"admin.mail.port": "Port",
+	"admin.mail.portInvalid": "Write a number between 1 and 65535",
+	"admin.mail.security": "Security",
+	"admin.mail.security.tls": "TLS (usually port 465)",
+	"admin.mail.security.starttls": "STARTTLS (usually port 587)",
+	"admin.mail.security.none": "None (unencrypted)",
+	"admin.mail.username": "Username",
+	"admin.mail.usernameHint":
+		"Optional. Leave it empty if the server does not ask to sign in.",
+	"admin.mail.password": "Password",
+	"admin.mail.passwordHint": "Optional. It is never shown again.",
+	"admin.mail.passwordKeep":
+		"A password is saved. Leave this empty to keep it.",
+	"admin.mail.passwordRemoved": "The saved password is removed when you save.",
+	"admin.mail.removePassword": "Remove password",
+	"admin.mail.fromAddress": "Sender address",
+	"admin.mail.fromName": "Sender name",
+	"admin.mail.fromNameHint": "Optional. For example, your team's name.",
+	"admin.mail.sender": "Sender",
+	"admin.mail.test": "Send test email",
+	"admin.mail.testHelp":
+		"It goes to your own address, with the settings in force (unsaved changes do not count).",
+	"admin.mail.testSent": "We sent a test email to {email}. Check your inbox.",
+	"admin.mail.testFailed": "The test email could not be sent: {error}",
+	"admin.mail.clear": "Remove settings",
+	"admin.mail.clearHelp":
+		"Pulso stops sending email until you set it up again.",
+	"admin.mail.clearTitle": "Remove the email settings?",
+	"admin.mail.clearDescription":
+		"Pulso will stop sending email: invitations will be shared by link, and no notices or password reset links will go out.",
+	"admin.mail.cleared": "The email settings were removed",
+	"invitations.configureMail": "Set up email",
 	"shortcut.palette": "Open the command palette",
 	"shortcut.help": "Keyboard shortcuts",
 	"shortcut.newTask": "New task",

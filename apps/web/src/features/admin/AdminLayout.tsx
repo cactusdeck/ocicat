@@ -9,6 +9,7 @@ export default function AdminLayout() {
 		{ to: "/admin/people", label: t("admin.people.title") },
 		{ to: "/admin/workspaces", label: t("admin.workspaces.title") },
 		{ to: "/admin/appearance", label: t("appearance.title") },
+		{ to: "/admin/mail", label: t("admin.mail.title") },
 	];
 	return (
 		<div className={styles.page}>

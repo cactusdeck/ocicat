@@ -117,6 +117,7 @@ const WorkspaceAppearancePage = lazy(
 const AdminLayout = lazy(() => import("../features/admin/AdminLayout"));
 const PeoplePage = lazy(() => import("../features/admin/PeoplePage"));
 const WorkspacesPage = lazy(() => import("../features/admin/WorkspacesPage"));
+const MailPage = lazy(() => import("../features/admin/MailPage"));
 // Dev-only: the condition is a build-time constant, so the gallery never reaches production.
 const UiGallery = import.meta.env.DEV
 	? lazy(() => import("../dev/UiGallery"))
@@ -148,7 +149,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/settings/agent-members                       session + workspace admin
  *   /oauth/consent                                      session (no shell): the OAuth consent step
  *   /settings/profile                                   session
- *   /admin/{people,workspaces,appearance}               session + installation admin (anyone else: not found)
+ *   /admin/{people,workspaces,appearance,mail}          session + installation admin (anyone else: not found)
  */
 export function AppRoutes() {
 	return (
@@ -314,6 +315,7 @@ export function AppRoutes() {
 								<Route path="people" element={<PeoplePage />} />
 								<Route path="workspaces" element={<WorkspacesPage />} />
 								<Route path="appearance" element={<AppearancePage />} />
+								<Route path="mail" element={<MailPage />} />
 								<Route path="*" element={<NotFound />} />
 							</Route>
 							<Route path="*" element={<NotFound />} />

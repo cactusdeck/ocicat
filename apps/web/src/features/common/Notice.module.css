@@ -13,3 +13,7 @@
 	margin-top: 1px;
 	color: var(--accent);
 }
+.notice a {
+	color: var(--accent);
+	font-weight: 500;
+}

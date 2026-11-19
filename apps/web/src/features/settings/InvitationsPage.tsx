@@ -1,6 +1,7 @@
 import type { InvitationDTO, Role } from "@cactusdeck/pulso-shared";
 import { CreateInvitationInput } from "@cactusdeck/pulso-shared";
 import { type FormEvent, useEffect, useState } from "react";
+import { Link } from "react-router";
 import {
 	useCreateInvitation,
 	useInvitations,
@@ -251,6 +252,7 @@ function InviteDialog({
 	ws: string;
 }) {
 	const t = useT();
+	const { me } = useShell();
 	const teams = useTeams(ws);
 	const create = useCreateInvitation(ws);
 	const form = useFormErrors(["email", "role"]);
@@ -355,7 +357,16 @@ function InviteDialog({
 					</p>
 					<CopyLink url={result.url} label={t("invitations.linkLabel")} />
 					{sentTo && !result.emailed ? (
-						<Notice>{t("invitations.noMail")}</Notice>
+						<Notice>
+							{t("invitations.noMail")}
+							{/* Only an installation admin can set the mail up. */}
+							{me.user.isInstanceAdmin ? (
+								<>
+									{" "}
+									<Link to="/admin/mail">{t("invitations.configureMail")}</Link>
+								</>
+							) : null}
+						</Notice>
 					) : null}
 					{sentTo && result.emailed ? (
 						<Notice>{t("invitations.mailed", { email: sentTo })}</Notice>
