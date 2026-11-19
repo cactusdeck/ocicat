@@ -3,6 +3,7 @@
 //  - this file as a command: it plays the scenarios against REAL models and writes a report.
 //    It needs a key (ANTHROPIC_API_KEY or PULSO_EVAL_API_KEY) and does nothing without one.
 //    It never runs in CI. See mcp-evals/README.md.
+import { createHmac } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -98,17 +99,76 @@ export const tagOf = (scenario, run = "") =>
 	`[${scenario.id}${run ? `-${run}` : ""}] `;
 
 /**
- * Runs the scenario's `setup` calls (with a port that is NOT the agent's session, so an undo
- * of the agent's session never touches the setup). Titles get the scenario tag. Returns the
+ * What a `github_pr` setup step sends: a signed `pull_request` event, as GitHub would, to the
+ * events address of a GitHub integration of the instance (`hook = { url, secret }`). The pull
+ * request's title names the tasks (`refs`), so Pulso links it to them.
+ */
+export async function sendGithubPr(hook, pr, delivery) {
+	const repo = pr.repo ?? "acme/web";
+	const refs = (pr.refs ?? []).join(" ");
+	const body = JSON.stringify({
+		action: pr.action ?? "opened",
+		pull_request: {
+			number: pr.number,
+			title: `${refs} ${pr.title}`.trim(),
+			body: null,
+			html_url: `https://github.com/${repo}/pull/${pr.number}`,
+			state: "open",
+			draft: false,
+			merged: false,
+			user: { login: "octo" },
+			head: { ref: "feature" },
+		},
+		repository: { full_name: repo, default_branch: "main" },
+	});
+	const signature = `sha256=${createHmac("sha256", hook.secret).update(body).digest("hex")}`;
+	const res = await fetch(hook.url, {
+		method: "POST",
+		headers: {
+			"content-type": "application/json",
+			"x-github-event": "pull_request",
+			"x-github-delivery": delivery,
+			"x-hub-signature-256": signature,
+		},
+		body,
+	});
+	if (res.status !== 200)
+		throw new Error(`GitHub event answered ${res.status}`);
+	const result = await res.json();
+	if (!(result.linked > 0))
+		throw new Error("the pull request did not link to any task");
+}
+
+/** Whether a scenario needs a GitHub integration (it has a `github_pr` setup step). */
+export const needsGithub = (scenario) =>
+	scenario.setup.some((step) => step.github_pr);
+
+/**
+ * Runs the scenario's `setup` steps: MCP calls (with a port that is NOT the agent's session, so
+ * an undo of the agent's session never touches the setup) and `github_pr` steps (a signed pull
+ * request event sent to `githubHook = { url, secret }`). Titles get the scenario tag. Returns the
  * `vars` that map aliases to references (and `tag` to the scenario tag).
  */
 export async function seedScenario(
 	setupPort,
 	scenario,
-	{ tag = true, run = "" } = {},
+	{ tag = true, run = "", githubHook = null } = {},
 ) {
 	const vars = { tag: tagOf(scenario, run) };
 	for (const step of scenario.setup) {
+		if (step.github_pr) {
+			if (!githubHook)
+				throw new Error(
+					`${scenario.id} setup needs a GitHub integration (githubHook)`,
+				);
+			const pr = fill(step.github_pr, vars);
+			await sendGithubPr(
+				githubHook,
+				pr,
+				`eval-${scenario.id}-${run || "run"}-${pr.number}`,
+			);
+			continue;
+		}
 		const args = structuredClone(step.args);
 		if (tag && Array.isArray(args.issues))
 			for (const issue of args.issues)
@@ -213,6 +273,11 @@ function diffTask(ref, data, want) {
 					bad.push(
 						`${ref}: no relation "${needle}" (has ${JSON.stringify(lines)})`,
 					);
+		} else if (key === "links") {
+			const refs = (data.links ?? []).map((l) => l.ref);
+			for (const needle of val)
+				if (!refs.includes(needle))
+					bad.push(`${ref}: no link "${needle}" (has ${JSON.stringify(refs)})`);
 		} else if (val === null) {
 			if (data[key] !== undefined)
 				bad.push(
@@ -364,9 +429,10 @@ export async function runModelScenario({
 	project,
 	onSeeded,
 	run = "",
+	githubHook = null,
 	budget = { used: 0, max: Number.POSITIVE_INFINITY },
 }) {
-	const vars = await seedScenario(setupPort, scenario, { run });
+	const vars = await seedScenario(setupPort, scenario, { run, githubHook });
 	onSeeded?.(vars);
 	const before = await listRefs(port, project);
 	const tools = await port.tools();
@@ -536,6 +602,7 @@ export async function runAll({
 	connect,
 	project,
 	run = Date.now().toString(36).slice(-5),
+	githubHook = null,
 	maxTokens = DEFAULT_MAX_TOKENS,
 	io = { log() {} },
 	secrets = [],
@@ -563,6 +630,7 @@ export async function runAll({
 					scenario,
 					project,
 					run: `${run}-${index}`,
+					githubHook,
 					budget,
 				});
 				io.log(`${name} ${r.id} ${r.ok ? "ok" : "FAIL"} (${r.calls} calls)`);
@@ -623,7 +691,20 @@ export async function main(
 		.split(",")
 		.map((m) => m.trim());
 	const file = loadScenarios();
-	const scenarios = file.scenarios.filter((s) => !only || only.includes(s.id));
+	const githubHook =
+		env.PULSO_EVAL_GITHUB_URL && env.PULSO_EVAL_GITHUB_SECRET
+			? { url: env.PULSO_EVAL_GITHUB_URL, secret: env.PULSO_EVAL_GITHUB_SECRET }
+			: null;
+	const scenarios = file.scenarios.filter((s) => {
+		if (only && !only.includes(s.id)) return false;
+		if (needsGithub(s) && !githubHook) {
+			io.log(
+				`Skipped ${s.id}: it needs PULSO_EVAL_GITHUB_URL and PULSO_EVAL_GITHUB_SECRET (a GitHub integration of the throwaway Pulso).`,
+			);
+			return false;
+		}
+		return true;
+	});
 
 	const sdk = createRequire(join(root, "apps/server/package.json"));
 	const { Client } = sdk("@modelcontextprotocol/sdk/client/index.js");
@@ -656,9 +737,10 @@ export async function main(
 		scenarios,
 		connect,
 		project: file.requires.project,
+		githubHook,
 		maxTokens,
 		io,
-		secrets: [apiKey, token],
+		secrets: [apiKey, token, env.PULSO_EVAL_GITHUB_SECRET],
 	});
 
 	const dir = deps.reportDir ?? join(here, "reports");

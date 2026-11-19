@@ -1,6 +1,6 @@
 # MCP evaluations
 
-Thirty-four scenarios of the kind an agent gets ("move what is blocked to urgent and tell its owner",
+Thirty-five scenarios of the kind an agent gets ("move what is blocked to urgent and tell its owner",
 "take the next task of my queue and leave it in review with a comment", "create three tasks to
 prepare the demo"), in `scenarios.json`. Each one has a prompt, the state it starts from
 (`setup`, MCP calls), a fixed script (`steps`) and the state it must end in (`expect`).
@@ -34,10 +34,16 @@ and change tasks. Prepare it once:
 Scenario s23 creates the label `ux-review`: a second run on the same instance needs it deleted first.
 Scenarios s30 to s34 plan cycles and milestones: s30 and s33 create a cycle that starts today, s31 a named cycle in 2099,
 s32 the milestone `Lanzamiento` and s34 the milestone `Beta s34`; a second run needs those cycles and milestones deleted from the web first.
+Scenario s35 reads a task with a pull request linked from GitHub. Its setup has a `github_pr` step (no MCP tool
+creates links): the harness sends a signed `pull_request` event, as GitHub would, to the events address of a GitHub
+integration of the throwaway Pulso. Connect one in Settings, Integrations, GitHub (any name), and give the address and
+the secret to the command with `PULSO_EVAL_GITHUB_URL` and `PULSO_EVAL_GITHUB_SECRET`; without them s35 is skipped and
+the command says so. The scripted test creates that integration itself. Opening the pull request moves the task if the
+integration moves tasks on open (the default); the scenario only checks the link.
 Scenarios s28 and s29 attach small text files (`import.log`, `notas.txt`) to their own tasks, and s26 leaves the
 inbox empty, so a second run needs a new unread notice.
 
-The scripted test (`scenarios.test.ts`) asserts that the file has exactly 34 scenarios with unique ids, that
+The scripted test (`scenarios.test.ts`) asserts that the file has exactly 35 scenarios with unique ids, that
 together they use every MCP tool except the conditional `delete_issue`, and, for each one, that the script
 reaches the expected state. Adding a tool or a scenario means updating that count. `expect` can check a task
 (`status`, `labels`, `comments`, `attachments`, `fields`, ...), the tasks created (`created`), the answer
@@ -57,6 +63,8 @@ node mcp-evals/run.mjs
 | `ANTHROPIC_API_KEY` or `PULSO_EVAL_API_KEY` | The model key. Missing: the run is skipped (exit 0).                                |
 | `PULSO_EVAL_URL`                            | Origin of the throwaway Pulso (the harness adds `/mcp`).                            |
 | `PULSO_EVAL_TOKEN`                          | A `write` token of that instance.                                                   |
+| `PULSO_EVAL_GITHUB_URL`                     | Events address of a GitHub integration of that instance (s35 only).                 |
+| `PULSO_EVAL_GITHUB_SECRET`                  | Its secret (s35 only; blanked out of every log and report).                         |
 | `PULSO_EVAL_MODELS`                         | Comma-separated model ids; default `claude-sonnet-5-5`.                             |
 | `PULSO_EVAL_API_URL`                        | Optional base URL of an Anthropic-compatible API.                                   |
 | `PULSO_EVAL_MAX_TOKENS`                     | Ceiling of input + output tokens for the whole run (all models). Default 3,000,000. |

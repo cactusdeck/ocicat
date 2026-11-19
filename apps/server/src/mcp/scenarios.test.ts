@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	createCustomField,
+	createGithubIntegration,
 	createLabel,
 	createTask,
 	createTemplate,
@@ -80,24 +81,37 @@ async function boot() {
 				assigneeIds: [r.admin.userId],
 			},
 		);
+	// A GitHub integration of this server: the setup of s35 posts a signed pull request to it.
+	const github = await createGithubIntegration(r.t.ctx, r.admin, r.ws.id, {
+		label: "acme/web",
+	});
+	const githubHook = {
+		url: `${r.url}/api/v1/integrations/github/${github.integration.id}/events`,
+		secret: github.secret,
+	};
 	const tok = await mintToken(r.ana, r.ws.id);
 	const setup = portFromClient(await r.connect(tok.token, { name: "Setup" }));
 	const agent = portFromClient(
 		await r.connect(tok.token, { name: "Claude Desktop" }),
 	);
-	return { r, setup, agent };
+	return { r, setup, agent, githubHook };
 }
 
 describe("the scenario file", () => {
-	it("has 34 scenarios with unique ids and well-formed steps", () => {
-		expect(file.scenarios).toHaveLength(34);
-		expect(new Set(file.scenarios.map((s) => s.id)).size).toBe(34);
+	it("has 35 scenarios with unique ids and well-formed steps", () => {
+		expect(file.scenarios).toHaveLength(35);
+		expect(new Set(file.scenarios.map((s) => s.id)).size).toBe(35);
 		const tools = new Set<string>([...Object.keys(MCP_TOOL_INPUTS)]);
 		for (const s of file.scenarios) {
 			expect(s.prompt.length, s.id).toBeGreaterThan(20);
 			expect(s.steps.length, s.id).toBeGreaterThan(0);
-			for (const step of [...s.setup, ...s.steps])
+			for (const step of [...s.setup, ...s.steps]) {
+				if ("github_pr" in step) {
+					expect(step.github_pr.refs.length, s.id).toBeGreaterThan(0);
+					continue;
+				}
 				expect(tools.has(step.tool), `${s.id} ${step.tool}`).toBe(true);
+			}
 			expect(Object.keys(s.expect).length, s.id).toBeGreaterThan(0);
 		}
 	});
@@ -122,8 +136,8 @@ describe("the scenario file", () => {
 describe("scripted scenarios (no model)", () => {
 	for (const scenario of file.scenarios) {
 		it(`${scenario.id}: ${scenario.title}`, async () => {
-			const { setup, agent } = await boot();
-			const vars = await seedScenario(setup, scenario);
+			const { setup, agent, githubHook } = await boot();
+			const vars = await seedScenario(setup, scenario, { githubHook });
 			const before = await listRefs(agent, file.requires.project);
 			const outcomes = await runScript(agent, scenario, vars);
 			expect(outcomes.flatMap((o) => o.problems)).toEqual([]);
@@ -523,6 +537,58 @@ describe("secrets never reach the log or the reports", () => {
 			expect(everything).not.toContain(key);
 			expect(everything).not.toContain(tok.token);
 			expect(everything).not.toMatch(/sk-ant-|pulso_pat_/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the GitHub setup of s35", () => {
+	const scenario = file.scenarios.find((s) => s.id === "s35") as Scenario;
+
+	it("links the pull request to the task the agent then reads, with the title and state", async () => {
+		const { setup, agent, githubHook } = await boot();
+		const vars = await seedScenario(setup, scenario, { githubHook });
+		const res = await agent.call("get_issue", { issue: vars.a as string });
+		expect(res.data.links).toEqual([
+			expect.objectContaining({
+				kind: "pr",
+				ref: "acme/web#87",
+				state: "open",
+				author: "octo",
+			}),
+		]);
+	});
+
+	it("refuses to seed without an integration, and the command skips the scenario and says why", async () => {
+		const { setup } = await boot();
+		await expect(seedScenario(setup, scenario)).rejects.toThrow(
+			/needs a GitHub integration/,
+		);
+		const dir = mkdtempSync(join(tmpdir(), "pulso-evals-"));
+		const lines: string[] = [];
+		const io = {
+			log: (m: string) => lines.push(m),
+			error: (m: string) => lines.push(m),
+		};
+		const fetchFn = (async () => {
+			throw new Error("no model call expected");
+		}) as unknown as typeof fetch;
+		try {
+			const code = await main(
+				{
+					ANTHROPIC_API_KEY: "sk-ant-fakekey-1234567890",
+					PULSO_EVAL_URL: "http://127.0.0.1:9",
+					PULSO_EVAL_TOKEN: "pulso_pat_fake1234_xyz",
+					PULSO_EVAL_MODELS: "m",
+				},
+				["--only", "s35"],
+				io,
+				{ fetchFn, reportDir: dir },
+			);
+			expect(code).toBe(0);
+			expect(lines.join("\n")).toContain("Skipped s35");
+			expect(lines.join("\n")).toContain("PULSO_EVAL_GITHUB_URL");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

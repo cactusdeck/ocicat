@@ -1,0 +1,88 @@
+# Exportar
+
+Descarga tus datos para guardarlos o llevarlos a otra herramienta. Hay dos formatos y dos alcances:
+
+|          | Espacio entero                            | Un proyecto                     |
+| -------- | ----------------------------------------- | ------------------------------- |
+| **JSON** | todo lo del espacio                       | un proyecto y sus tareas        |
+| **CSV**  | una fila por tarea de todos los proyectos | una fila por tarea del proyecto |
+
+- **Espacio entero:** Ajustes → Integraciones → **Exportar**. Solo para administradores del espacio.
+- **Un proyecto:** botón **Exportar** en la cabecera del proyecto. Para cualquier persona que pueda ver el proyecto.
+
+Exportar necesita el navegador: un token de acceso no puede (un asistente no baja el espacio entero). Solo salen los datos que **tú** puedes ver: los proyectos privados a los que no tienes acceso no aparecen.
+
+Esto no es una copia de seguridad de la instalación (para eso está `pulso backup`, que guarda la base de datos, los archivos y la clave de secretos). Es una exportación de los datos de trabajo.
+
+## JSON (`pulso-export`, versión 1)
+
+El archivo se llama `pulso-<espacio o clave>-<AAAA-MM-DD>.json` y trae un solo documento:
+
+```json
+{
+	"format": "pulso-export",
+	"version": 1,
+	"scope": "workspace",
+	"generatedAt": "2026-11-19T12:00:00.000Z",
+	"workspace": { "id": "…", "slug": "acme", "name": "Acme", "createdAt": "…" },
+	"members": [],
+	"teams": [],
+	"labels": [],
+	"milestones": [],
+	"projects": [],
+	"tasks": [],
+	"people": []
+}
+```
+
+- `format` y `version` identifican el formato. Si el esquema cambia de forma incompatible, `version` sube; compruébala antes de leer el resto.
+- `scope` es `workspace` o `project`.
+- **Miembros y equipos** (`members`, `teams`) solo salen en la exportación del espacio, y los miembros llevan su correo. La exportación de un proyecto no lleva correos.
+- **Proyectos:** también los **archivados** (con `archivedAt`), cada uno con sus estados, campos personalizados con sus opciones, plantillas, ciclos y la configuración de ciclos. Las tareas **borradas** (en la papelera) no salen.
+- **Tareas:** su referencia (`PUL-12`), su dirección, todos sus campos (título, descripción, estado, prioridad, fechas, estimación, tipo, padre, épica, ciclo…), sus asignadas, etiquetas, valores de campos personalizados, relaciones, **enlaces de GitHub** (`links`), **comentarios** y **adjuntos**.
+- **Adjuntos:** solo sus datos (nombre, tamaño, tipo) y una dirección de descarga. Los archivos no van dentro: la dirección funciona con tu sesión de Pulso.
+- **Hitos:** salen en la exportación del espacio y, en la de un proyecto, solo los que usan sus tareas. Un **invitado** no los ve: no hay clave `milestones` ni `milestoneId`.
+- `people`: las personas que el documento nombra por su id, con nombre y tipo, nunca con correo.
+- Sin secretos, sin contraseñas ni claves de ningún tipo.
+
+Todas las referencias entre piezas son por `id` estable, así que puedes volver a unirlas en otra herramienta. Las fechas con hora van en ISO 8601 (UTC); las fechas de calendario, como `AAAA-MM-DD`.
+
+## CSV
+
+El CSV trae una fila por tarea, con estas columnas, en este orden. Los nombres salen en el idioma de tu perfil (español o inglés):
+
+| Español     | Inglés     |
+| ----------- | ---------- |
+| Proyecto    | Project    |
+| Ref         | Ref        |
+| Título      | Title      |
+| Tipo        | Type       |
+| Estado      | Status     |
+| Categoría   | Category   |
+| Prioridad   | Priority   |
+| Asignadas   | Assignees  |
+| Responsable | Owner      |
+| Etiquetas   | Labels     |
+| Épica       | Epic       |
+| Padre       | Parent     |
+| Ciclo       | Cycle      |
+| Hito        | Milestone  |
+| Inicio      | Start      |
+| Fin         | Due        |
+| Estimación  | Estimate   |
+| Creada      | Created    |
+| Actualizada | Updated    |
+| Completada  | Completed  |
+| Creada por  | Created by |
+| URL         | URL        |
+
+- Sigue el formato RFC 4180 (comillas dobles, comas, saltos de línea dentro de una celda), con cada fila terminada en CRLF y una marca BOM al principio para que Excel lea bien los acentos.
+- Asignadas y etiquetas son nombres separados por coma. Épica y padre son referencias (`PUL-3`).
+- Los invitados no tienen la columna de hitos.
+- **Protección contra fórmulas.** Una celda que empieza por `=`, `+`, `-`, `@` o un tabulador se escribe con una comilla simple delante (`'=1+1`), para que una hoja de cálculo no la ejecute como fórmula. Si procesas el CSV con un programa, quita esa comilla inicial.
+
+## Si algo no sale
+
+- **Falta un proyecto.** Probablemente es privado y no tienes acceso. Pídele a un administrador del espacio que lo exporte.
+- **No me deja exportar el espacio.** Hace falta ser administrador del espacio y entrar desde el navegador, no con un token.
+- **Quiero importarlo en otro Pulso.** La importación de Pulso todavía no lee este formato; el JSON sirve para guardar tus datos y para procesarlos con tus propios programas.

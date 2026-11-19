@@ -1243,6 +1243,44 @@
 				}
 			],
 			"expect": { "tasks": { "a": { "milestone": "Beta s34" } } }
+		},
+		{
+			"id": "s35",
+			"title": "Read a task that has a pull request linked from GitHub",
+			"prompt": "La tarea \"Login con Google\" de OPN debería tener una pull request en GitHub. Dime el número de la PR y en qué estado está.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [{ "project": "OPN", "title": "Login con Google" }]
+					},
+					"as": ["a"]
+				},
+				{
+					"github_pr": {
+						"number": 87,
+						"title": "Añade el login con Google",
+						"refs": ["{a}"],
+						"action": "opened"
+					}
+				}
+			],
+			"steps": [
+				{
+					"tool": "search_issues",
+					"args": { "project": "OPN", "query": "Login con Google" },
+					"expectText": ["{a}"]
+				},
+				{
+					"tool": "get_issue",
+					"args": { "issue": "{a}" },
+					"expectText": ["acme/web#87", "open"]
+				}
+			],
+			"expect": {
+				"tasks": { "a": { "links": ["acme/web#87"] } },
+				"answer": [["87"], ["open", "abierta"]]
+			}
 		}
 	]
 }

@@ -87,6 +87,16 @@ describe("tools/list", () => {
 		);
 	});
 
+	it("offers nothing to administer webhooks, GitHub, imports or exports: tokens do not administer", async () => {
+		const { c } = await boot();
+		const { tools } = await c.listTools();
+		const names = tools.map((t) => t.name);
+		expect(
+			names.filter((n) => /webhook|github|integration|import|export/i.test(n)),
+		).toEqual([]);
+		expect(names).toHaveLength(READ_TOOLS.length + WRITE_TOOLS.length);
+	});
+
 	it("describes each tool briefly, in English, with an example reference and a strict object schema", async () => {
 		const { c } = await boot();
 		const { tools } = await c.listTools();

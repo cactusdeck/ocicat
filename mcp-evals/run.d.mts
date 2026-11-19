@@ -18,11 +18,25 @@ export interface Step {
 	save?: Record<string, string>;
 	as?: string[];
 }
+/** A setup step that sends a signed GitHub `pull_request` event naming the tasks in `refs`. */
+export interface GithubPrStep {
+	github_pr: {
+		number: number;
+		title: string;
+		refs: string[];
+		action?: string;
+		repo?: string;
+	};
+}
+export interface GithubHook {
+	url: string;
+	secret: string;
+}
 export interface Scenario {
 	id: string;
 	title: string;
 	prompt: string;
-	setup: Step[];
+	setup: (Step | GithubPrStep)[];
 	steps: Step[];
 	expect: {
 		answer?: string[][];
@@ -90,8 +104,14 @@ export function tagOf(scenario: Scenario, run?: string): string;
 export function seedScenario(
 	setupPort: Port,
 	scenario: Scenario,
-	opts?: { tag?: boolean; run?: string },
+	opts?: { tag?: boolean; run?: string; githubHook?: GithubHook | null },
 ): Promise<Record<string, string>>;
+export function needsGithub(scenario: Scenario): boolean;
+export function sendGithubPr(
+	hook: GithubHook,
+	pr: GithubPrStep["github_pr"],
+	delivery: string,
+): Promise<void>;
 export function listRefs(port: Port, project: string): Promise<Set<string>>;
 export function runStep(
 	port: Port,
@@ -128,6 +148,7 @@ export function runModelScenario(opts: {
 	project: string;
 	onSeeded?: (vars: Record<string, string>) => void;
 	run?: string;
+	githubHook?: GithubHook | null;
 	budget?: { used: number; max: number };
 }): Promise<ScenarioResult>;
 export interface Run {
@@ -144,6 +165,7 @@ export function runAll(opts: {
 	) => Promise<{ port: Port; close: () => Promise<unknown> }>;
 	project: string;
 	run?: string;
+	githubHook?: GithubHook | null;
 	maxTokens?: number;
 	io?: { log(m: string): void };
 	secrets?: (string | undefined)[];
