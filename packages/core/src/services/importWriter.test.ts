@@ -1,5 +1,5 @@
 import type { ImportJobDTO, StartImportInput } from "@cactusdeck/pulso-shared";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, isNotNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
 	comments,
@@ -585,6 +585,91 @@ describe("writing an import", () => {
 		expect((await taskByNumber(s.ctx, "XX", 6)).parentId).toBeNull();
 		expect((await taskByNumber(s.ctx, "XX", 3)).parentId).toBeNull();
 		expect((await taskByNumber(s.ctx, "XX", 4)).epicId).toBeNull();
+	});
+
+	it("a parent or an epic created after its child, in a later piece, is linked in the final pieces", async () => {
+		const s = await setup();
+		// 500 tasks, a minute apart: pieces of 1–200, 201–400, 401–500. The first
+		// 220 point to the last two (500 a task, 499 an epic): two link pieces.
+		const job = await started(
+			s,
+			jiraCsv({
+				tasks: 500,
+				type: (i) => (i === 499 ? "Epic" : "Task"),
+				parent: (i) => (i > 220 ? null : i % 2 ? 500 : 499),
+			}),
+		);
+		expect(await runAll(s.ctx, job.id)).toBe(5);
+		const epic = await taskByNumber(s.ctx, "GEN", 499);
+		const parent = await taskByNumber(s.ctx, "GEN", 500);
+		const early = await s.ctx.db
+			.select({
+				number: tasks.number,
+				parentId: tasks.parentId,
+				epicId: tasks.epicId,
+			})
+			.from(tasks)
+			.where(eq(tasks.projectId, parent.projectId));
+		for (const t of early) {
+			const expected =
+				t.number > 220
+					? { parentId: null, epicId: null }
+					: t.number % 2
+						? { parentId: parent.id, epicId: null }
+						: { parentId: null, epicId: epic.id };
+			expect({ n: t.number, parentId: t.parentId, epicId: t.epicId }).toEqual({
+				n: t.number,
+				...expected,
+			});
+		}
+		expect((await getImport(s.ctx, s.admin, job.id)).result?.skipped).toEqual(
+			[],
+		);
+	});
+
+	it("a restart in the middle of the link pieces links everything once", async () => {
+		const s = await setup();
+		const job = await started(
+			s,
+			jiraCsv({
+				tasks: 500,
+				type: (i) => (i === 499 ? "Epic" : "Task"),
+				parent: (i) => (i > 220 ? null : i % 2 ? 500 : 499),
+			}),
+		);
+		const before = await loadImportBundle(s.ctx, job.id);
+		// The three task pieces and the first link piece, then the process dies.
+		for (let n = 0; n < 4; n++)
+			expect(await runImportChunk(s.ctx, job.id, before)).toBe("more");
+		const half = await s.ctx.db
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(isNotNull(tasks.parentId));
+		const halfEpics = await s.ctx.db
+			.select({ id: tasks.id })
+			.from(tasks)
+			.where(isNotNull(tasks.epicId));
+		expect(half.length + halfEpics.length).toBe(200);
+		// A new process reads the file again and finishes with the last link piece.
+		expect(await runAll(s.ctx, job.id)).toBe(1);
+		const parent = await taskByNumber(s.ctx, "GEN", 500);
+		const epic = await taskByNumber(s.ctx, "GEN", 499);
+		expect(
+			await s.ctx.db
+				.select({ id: tasks.id })
+				.from(tasks)
+				.where(eq(tasks.parentId, parent.id)),
+		).toHaveLength(110);
+		expect(
+			await s.ctx.db
+				.select({ id: tasks.id })
+				.from(tasks)
+				.where(eq(tasks.epicId, epic.id)),
+		).toHaveLength(110);
+		expect(await s.ctx.db.select({ id: tasks.id }).from(tasks)).toHaveLength(
+			500,
+		);
+		expect((await getImport(s.ctx, s.admin, job.id)).state).toBe("done");
 	});
 
 	it("an import from Trello and from Linear lands too", async () => {

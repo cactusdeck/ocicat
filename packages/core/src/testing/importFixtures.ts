@@ -44,11 +44,15 @@ const csvCell = (s: string) =>
  * A Jira "all fields" CSV with `tasks` issues in one project `GEN` (or
  * `projects` of them, `GEN`, `GEN2`…), each with `comments` comments by
  * account `acc-1` (Ana Pérez), created a minute apart in file order.
+ * `parent(i)` names the issue number of issue `i`'s parent (a `Parent id`
+ * column), `type(i)` its type ("Task" by default).
  */
 export function jiraCsv(opts: {
 	tasks: number;
 	comments?: number;
 	projects?: number;
+	parent?: (i: number) => number | null;
+	type?: (i: number) => string;
 }): string {
 	const comments = opts.comments ?? 0;
 	const projects = opts.projects ?? 1;
@@ -66,6 +70,7 @@ export function jiraCsv(opts: {
 		"Created",
 		"Labels",
 		"Description",
+		...(opts.parent ? ["Parent id"] : []),
 		...Array.from({ length: comments }, () => "Comment"),
 	];
 	const lines = [header.join(",")];
@@ -97,7 +102,7 @@ export function jiraCsv(opts: {
 				`Tarea ${i}`,
 				`${key}-${i}`,
 				String(100000 + i),
-				"Task",
+				opts.type?.(i) ?? "Task",
 				i % 3 === 0 ? "Done" : "To Do",
 				key,
 				`Generado ${p}`,
@@ -107,6 +112,9 @@ export function jiraCsv(opts: {
 				stamp(i),
 				`etiqueta${i % 5}`,
 				`Descripción de la tarea ${i}, con "comillas".`,
+				...(opts.parent
+					? [((n) => (n === null ? "" : String(100000 + n)))(opts.parent(i))]
+					: []),
 				...Array.from(
 					{ length: comments },
 					(_, k) =>

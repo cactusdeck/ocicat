@@ -14,9 +14,12 @@ import { PulsoError } from "@cactusdeck/pulso-shared";
  * time. A step either reads an uploaded export (it becomes `ready` with its
  * preview, or `failed`) or writes the next piece of a started import (one
  * transaction of at most 200 tasks). Between steps it gives the event loop
- * back, so requests are served while an import runs. The bundle of the
- * import in progress is kept in memory; after a restart it is read again
- * from the file and the import resumes where its last piece left it.
+ * back, so requests are served while an import runs. At most ONE parsed file
+ * is in memory, for the whole process: the bundle of the import being
+ * written, dropped when it ends, fails or is cancelled, when another file has
+ * to be parsed, and whenever the runner is idle; it is read again from the
+ * stored file when needed (also after a restart, resuming where the last
+ * piece left it).
  */
 
 /** Looks for work this often (uploads and starts also kick it). */
@@ -29,11 +32,18 @@ export type ImportJobsOptions = {
 	everyMs?: number;
 	/** Where an unexpected failure is reported (the import itself fails with a plain message). */
 	error?: (line: string) => void;
+	/** How a file is parsed (tests watch it); core's readers by default. */
+	files?: {
+		read: typeof readImportFile;
+		load: typeof loadImportBundle;
+	};
 };
 
 export type ImportJobs = {
 	/** Does one step; `true` when there was something to do. */
 	step(): Promise<boolean>;
+	/** The import whose parsed file is in memory, if any (at most one). */
+	held(): string | null;
 	/** Steps until nothing is left, unless a pass is running or the runner stopped; `true` when it ran. */
 	runNow(): Promise<boolean>;
 	/** Asks for a pass soon (after an upload or a start). Does nothing before `start()`. */
@@ -51,6 +61,10 @@ const nextTick = () => new Promise<void>((resolve) => setImmediate(resolve));
 export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 	const { ctx } = opts;
 	const error = opts.error ?? ((line) => console.error(line));
+	const files = opts.files ?? {
+		read: readImportFile,
+		load: loadImportBundle,
+	};
 	let cached: { id: string; bundle: ImportBundle } | null = null;
 	let running: Promise<void> | null = null;
 	let again = false;
@@ -72,12 +86,18 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 
 	async function step(): Promise<boolean> {
 		const work = await nextImportWork(ctx);
-		if (!work) return false;
+		// Idle (or only reviews waiting): nothing stays in memory.
+		if (!work) {
+			cached = null;
+			return false;
+		}
+		// At most one parsed file at a time: whatever is held goes before
+		// another file is parsed (the import it belongs to reads it again).
+		if (cached?.id !== work.id) cached = null;
 		if (work.kind === "read") {
 			try {
-				const bundle = await readImportFile(ctx, work.id);
-				// Kept: the admin usually starts what was just read.
-				cached = bundle ? { id: work.id, bundle } : null;
+				// Not kept: a review can wait for hours, and starting it reads the file again.
+				await files.read(ctx, work.id);
 			} catch (e) {
 				await fail(work.id, e);
 			}
@@ -85,10 +105,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		}
 		let bundle: ImportBundle;
 		try {
-			bundle =
-				cached?.id === work.id
-					? cached.bundle
-					: await loadImportBundle(ctx, work.id);
+			bundle = cached?.bundle ?? (await files.load(ctx, work.id));
 			cached = { id: work.id, bundle };
 		} catch (e) {
 			await fail(work.id, e);
@@ -127,6 +144,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 
 	return {
 		step,
+		held: () => cached?.id ?? null,
 		runNow,
 		kick() {
 			if (!started || stopped) return;

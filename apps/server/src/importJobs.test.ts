@@ -1,6 +1,10 @@
 import {
+	cancelImport,
+	createWorkspace,
 	getImport,
 	importJobs,
+	loadImportBundle,
+	readImportFile,
 	startImport,
 	tasks,
 	uploadImport,
@@ -121,6 +125,65 @@ describe("import runner", () => {
 		expect(await runner.step()).toBe(false);
 		// A message Pulso wrote itself is not an unexpected failure.
 		expect(error).not.toHaveBeenCalled();
+	});
+
+	it("holds at most one file in memory: never while reading another, never while idle", async () => {
+		const b = await boot();
+		// What the runner holds each time it starts parsing a file.
+		const heldAtParse: (string | null)[] = [];
+		const runner = createImportJobs({
+			ctx: b.ctx,
+			files: {
+				read: (ctx, id) => {
+					heldAtParse.push(runner.held());
+					return readImportFile(ctx, id);
+				},
+				load: (ctx, id) => {
+					heldAtParse.push(runner.held());
+					return loadImportBundle(ctx, id);
+				},
+			},
+		});
+		const a = await uploaded(b, 450);
+		await runner.step();
+		// Waiting in review: nothing kept.
+		expect(runner.held()).toBeNull();
+		await startAsProposed(b, a.id);
+		await runner.step();
+		expect(runner.held()).toBe(a.id);
+		// An upload in another workspace while A runs: A's copy goes before B is read.
+		const other = await createWorkspace(b.ctx, b.admin, { name: "Otro" });
+		await uploadImport(
+			b.ctx,
+			b.admin,
+			other.id,
+			{ source: "jira", fileName: "y.csv" },
+			stream(jira(3)),
+		);
+		await runner.step();
+		expect(runner.held()).toBeNull();
+		// A goes on from its file, read again.
+		await runner.runNow();
+		expect((await getImport(b.ctx, b.admin, a.id)).state).toBe("done");
+		expect(await count(b.ctx)).toBe(450);
+		// Every parse started with nothing else in memory; idle, it holds nothing.
+		expect(heldAtParse.length).toBeGreaterThanOrEqual(3);
+		expect(heldAtParse.every((h) => h === null)).toBe(true);
+		expect(await runner.step()).toBe(false);
+		expect(runner.held()).toBeNull();
+	});
+
+	it("a cancelled import's file is dropped from memory at its next step", async () => {
+		const b = await boot();
+		const runner = createImportJobs({ ctx: b.ctx });
+		const job = await uploaded(b, 450);
+		await runner.step();
+		await startAsProposed(b, job.id);
+		await runner.step();
+		expect(runner.held()).toBe(job.id);
+		await cancelImport(b.ctx, b.admin, job.id);
+		await runner.runNow();
+		expect(runner.held()).toBeNull();
 	});
 
 	it("stop() lets the piece in progress finish and starts no other; kick() before start() does nothing", async () => {
