@@ -441,11 +441,12 @@ describe("buildDigest", () => {
 		expect(ana.cyclesEnding.map((c) => c.projectKey)).toEqual(["SEC"]);
 	});
 
-	it("a cycle ending today appears for who follows the project or has tasks in it", async () => {
+	it("a cycle ending today appears for who follows the project or has an open task in it", async () => {
 		const s = await setup();
 		const carl = await seedUser(s.ctx, { name: "Carl", emailVerifiedAt: 1 });
 		const dora = await seedUser(s.ctx, { name: "Dora", emailVerifiedAt: 1 });
-		for (const u of [carl, dora])
+		const emma = await seedUser(s.ctx, { name: "Emma", emailVerifiedAt: 1 });
+		for (const u of [carl, dora, emma])
 			await seedMembership(s.ctx, { workspaceId: s.ws.id, userId: u.id });
 		const ending = await seedCycle(s.ctx, {
 			projectId: s.project.id,
@@ -458,17 +459,18 @@ describe("buildDigest", () => {
 			startDate: "2026-01-11",
 			endDate: "2026-01-20",
 		});
-		const { project: other } = await seedProject(s.ctx, {
-			workspaceId: s.ws.id,
-			key: "OTR",
-		});
+		const { project: other, statuses: otherStatuses } = await seedProject(
+			s.ctx,
+			{ workspaceId: s.ws.id, key: "OTR" },
+		);
 		await seedCycle(s.ctx, {
 			projectId: other.id,
 			startDate: "2026-01-01",
 			endDate: DAY1,
 			closedAt: 1,
 		});
-		// Bob follows PUL; Carl has a task in the cycle; Dora a task outside it.
+		// Bob follows PUL; Carl has an open task in the cycle; Dora an open task
+		// of PUL outside any cycle; Emma has an open task only in OTR.
 		await s.ctx.db.insert(subscriptions).values([
 			{
 				userId: s.bob.id,
@@ -487,6 +489,10 @@ describe("buildDigest", () => {
 		]);
 		await s.mine({ cycleId: ending.id }, carl.id);
 		await s.mine({}, dora.id);
+		await s.mine(
+			{ projectId: other.id, statusId: expectDefined(otherStatuses[0]).id },
+			emma.id,
+		);
 
 		const bob = expectDefined(await buildDigest(s.ctx, s.bob.id, DAY1));
 		expect(bob.cyclesEnding).toEqual([
@@ -499,10 +505,41 @@ describe("buildDigest", () => {
 				url: `https://pulso.test/w/${s.ws.slug}/p/PUL/cycles/${ending.number}`,
 			},
 		]);
+		for (const who of [carl, dora])
+			expect(
+				refsOf(await buildDigest(s.ctx, who.id, DAY1)).cyclesEnding,
+			).toEqual([`PUL/${ending.number}`]);
+		expect(await buildDigest(s.ctx, emma.id, DAY1)).toBeNull();
+	});
+
+	it("a task done or canceled does not bring the cycle, following the project does", async () => {
+		const s = await setup();
+		const ending = await seedCycle(s.ctx, {
+			projectId: s.project.id,
+			startDate: "2026-01-01",
+			endDate: DAY1,
+		});
+		const people = [];
+		for (const name of ["Hecho", "Cancelado"]) {
+			const u = await seedUser(s.ctx, { name, emailVerifiedAt: 1 });
+			await seedMembership(s.ctx, { workspaceId: s.ws.id, userId: u.id });
+			// Their only task of PUL, in the very cycle that ends today.
+			await s.mine({ cycleId: ending.id, statusId: s.status(name).id }, u.id);
+			expect(await buildDigest(s.ctx, u.id, DAY1)).toBeNull();
+			people.push(u);
+		}
+		const [follower] = people;
+		await s.ctx.db.insert(subscriptions).values({
+			userId: expectDefined(follower).id,
+			targetType: "project",
+			targetId: s.project.id,
+			state: "following",
+			createdAt: 1,
+		});
 		expect(
-			refsOf(await buildDigest(s.ctx, carl.id, DAY1)).cyclesEnding,
+			refsOf(await buildDigest(s.ctx, expectDefined(follower).id, DAY1))
+				.cyclesEnding,
 		).toEqual([`PUL/${ending.number}`]);
-		expect(await buildDigest(s.ctx, dora.id, DAY1)).toBeNull();
 	});
 
 	it("lists at most 20 of each", async () => {

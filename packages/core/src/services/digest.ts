@@ -47,7 +47,7 @@ import { issueUnsubscribe } from "./unsubscribe";
  * installation's time zone (`PULSO_TIMEZONE`), a mail with their unread
  * notices of the last 24 hours, their open tasks due today and overdue, and
  * the active cycles that end today in projects they follow or where they have
- * tasks in that cycle. Only to verified addresses; never of an archived
+ * an open task. Only to verified addresses; never of an archived
  * project or one the person cannot read. An empty digest is not sent.
  *
  * The mail pass sweeps (`queueDigests`) with one indexed query; the day is
@@ -230,7 +230,7 @@ async function myDueTasks(
 	return out;
 }
 
-/** Active cycles ending on `day` in projects I follow, or with a task of mine in them. */
+/** Active cycles ending on `day` in projects I follow or where I have an open task. */
 async function cyclesEndingOn(
 	ctx: Ctx,
 	userId: string,
@@ -247,15 +247,17 @@ async function cyclesEndingOn(
 				eq(subscriptions.state, "following"),
 			),
 		);
-	const withMyTasks = ctx.db
-		.select({ id: tasks.cycleId })
+	// In any cycle or none: an open task of mine makes the project mine.
+	const withMyOpenTasks = ctx.db
+		.select({ id: tasks.projectId })
 		.from(taskAssignees)
 		.innerJoin(tasks, eq(tasks.id, taskAssignees.taskId))
+		.innerJoin(statuses, eq(statuses.id, tasks.statusId))
 		.where(
 			and(
 				eq(taskAssignees.userId, userId),
 				isNull(tasks.deletedAt),
-				isNotNull(tasks.cycleId),
+				inArray(statuses.category, OPEN_CATEGORIES),
 			),
 		);
 	const rows = await ctx.db
@@ -271,7 +273,7 @@ async function cyclesEndingOn(
 				isNull(projects.archivedAt),
 				or(
 					inArray(cycles.projectId, followed),
-					inArray(cycles.id, withMyTasks),
+					inArray(cycles.projectId, withMyOpenTasks),
 				),
 			),
 		)
