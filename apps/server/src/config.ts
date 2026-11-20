@@ -63,6 +63,11 @@ export type Config = {
 	mailDelayMs: number;
 	/** For tests only: how often the mail job and the digest sweep run (`PULSO_MAIL_EVERY_MS`, default 30 s). */
 	mailEveryMs: number;
+	/**
+	 * `PULSO_ADOPT_DATABASE=1`: the data directory passes to the database this
+	 * boot opens, even if it was another one's (see `databaseMark.ts`).
+	 */
+	adoptDatabase: boolean;
 };
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -386,6 +391,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		trustProxy: parseTrustProxy(env.PULSO_TRUST_PROXY),
 		s3: parseS3Config(env),
 		inDocker: env.PULSO_IN_DOCKER?.trim() === "1",
+		adoptDatabase: env.PULSO_ADOPT_DATABASE?.trim() === "1",
 		timeZone: parseTimeZone(env.PULSO_TIMEZONE),
 		minFreeBytes: parseMinFreeBytes(env.PULSO_MIN_FREE_MB),
 		mailDelayMs: parseMillis(

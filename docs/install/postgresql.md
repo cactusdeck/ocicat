@@ -4,6 +4,8 @@ Por defecto Pulso guarda los datos en un archivo SQLite dentro de `/data` y no h
 
 Una instalación con PostgreSQL **empieza vacía**: Pulso no pasa los datos de una instalación SQLite a PostgreSQL. Si ya usas Pulso con SQLite, sigue con él; pasar de uno a otro todavía no se puede hacer desde Pulso.
 
+**PostgreSQL usa una carpeta de datos (un volumen `/data`) nueva.** No reutilices la de una instalación SQLite, ni al revés: los adjuntos, logos y fondos de `/data` son de **una** base, y con otra la limpieza los borraría por huérfanos. Pulso lo impide: se niega a arrancar (ver [La carpeta de datos es de una sola base](#la-carpeta-de-datos-es-de-una-sola-base)).
+
 Hay dos maneras de montarlo:
 
 - **[Con el compose de Pulso](#con-el-compose-de-pulso)**: Pulso, PostgreSQL 16 y Caddy en la misma máquina, con `deploy/docker-compose.postgres.yml`. Lo más sencillo.
@@ -13,7 +15,7 @@ Hay dos maneras de montarlo:
 
 `deploy/docker-compose.postgres.yml` es el mismo `docker-compose.yml` de la [instalación con Caddy](README.md) con un servicio más, `db` (la imagen oficial `postgres:16`, con su propio volumen y una comprobación de salud). Pulso no arranca hasta que PostgreSQL responde. Ninguno de los dos publica puertos: solo Caddy llega a Pulso, y solo Pulso llega a PostgreSQL.
 
-1. En la carpeta `deploy/`, crea el `.env` como en la instalación normal (`cp .env.example .env` y pon tu dominio en `PULSO_DOMAIN`).
+1. En una carpeta `deploy/` **nueva** (no la de una instalación SQLite que ya tengas: el volumen `/data` se llamaría igual y sería el mismo), crea el `.env` como en la instalación normal (`cp .env.example .env` y pon tu dominio en `PULSO_DOMAIN`).
 2. Añade al `.env` estas dos líneas:
 
    ```sh
@@ -72,7 +74,7 @@ PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso
 
 Es `postgres://usuario:clave@servidor:puerto/base` (también vale `postgresql://`). Si la clave tiene caracteres especiales, escríbelos codificados: `@` es `%40`, `/` es `%2F`, `:` es `%3A` y `#` es `%23`. Pulso **nunca** escribe la dirección ni la clave en sus mensajes: cuando algo falla dice solo `servidor:puerto/base`.
 
-Sin `PULSO_DATABASE_URL` (o vacía), Pulso usa SQLite. Si había un `pulso.db` en `/data`, Pulso avisa de que lo ignora.
+Sin `PULSO_DATABASE_URL` (o vacía), Pulso usa SQLite. Si quitas la variable en una instalación con PostgreSQL, Pulso no arranca con un SQLite nuevo sobre su carpeta de datos: ver [La carpeta de datos es de una sola base](#la-carpeta-de-datos-es-de-una-sola-base).
 
 ### Cifrar la conexión (TLS)
 
@@ -96,6 +98,26 @@ PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso?
 ```
 
 Algunos proveedores (Neon, por ejemplo) añaden `channel_binding=require` a la dirección que te dan. El cliente de PostgreSQL de Pulso no hace _channel binding_: Pulso quita ese parámetro, deja un aviso en el registro y se conecta con la clave (SCRAM-SHA-256) y el cifrado que pida `sslmode`. Otros parámetros que solo entienden las herramientas de PostgreSQL (`gssencmode`, por ejemplo) hacen que PostgreSQL rechace la conexión; el mensaje nombra el parámetro para que lo quites de la dirección.
+
+## La carpeta de datos es de una sola base
+
+La carpeta de datos (`/data`) guarda los archivos de **una** base: los adjuntos, logos y fondos están en `files/` (o en tu bucket S3) y sus filas en la base. Abierta con otra base (SQLite después de PostgreSQL, otra base PostgreSQL, una base nueva y vacía), ninguna fila apuntaría a esos archivos y la limpieza automática los borraría por huérfanos al minuto de arrancar.
+
+Por eso Pulso apunta en `/data/database.json` de qué base es la carpeta: el tipo (`sqlite` o `postgres`) y un identificador al azar de la instalación, que la base guarda también. **Nunca** la dirección ni la contraseña. Pulso lo escribe solo en el primer arranque (también en una instalación SQLite que actualiza a esta versión, sin decir nada) y, en cada arranque, **se niega a arrancar** si no coincide:
+
+- La carpeta es de una instalación con SQLite y ahora `PULSO_DATABASE_URL` apunta a PostgreSQL (por ejemplo, porque activaste `COMPOSE_FILE=docker-compose.postgres.yml` en el `.env` de una instalación SQLite), o al revés: una instalación con PostgreSQL que perdió `PULSO_DATABASE_URL`. Pulso no se conecta ni crea un `pulso.db` nuevo.
+- La base es otra: su identificador no es el de la carpeta.
+- La base es nueva o está vacía y la carpeta tiene archivos.
+
+El mensaje explica qué pasó. Qué hacer:
+
+- **Si te equivocaste**, vuelve a poner la base de antes (o quita `PULSO_DATABASE_URL`) y arranca.
+- **Si quieres una instalación nueva**, usa otra carpeta de datos (otro volumen; con el compose de Pulso, otra carpeta `deploy/` u otro `COMPOSE_PROJECT_NAME`).
+- **Si de verdad quieres que esta carpeta pase a la base nueva**, sabiendo que los archivos de la otra instalación se borrarán, arranca **una vez** con `PULSO_ADOPT_DATABASE=1` y quítala después. Pulso reescribe `database.json` para la base que abre y lo dice en el registro.
+
+Además, mientras la base no tenga a nadie (antes de la configuración inicial), la limpieza no borra ningún archivo y lo dice una vez en el registro.
+
+`pulso restore` (con SQLite) aparta `database.json` junto con lo demás: al arrancar, Pulso lo vuelve a escribir para la base restaurada. Con PostgreSQL, un volcado restaurado con `pg_restore` lleva el identificador de la instalación, así que la carpeta sigue coincidiendo.
 
 ## Conexiones: `PULSO_DATABASE_POOL`
 

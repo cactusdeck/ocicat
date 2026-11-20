@@ -1,5 +1,12 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import postgres from "postgres";
@@ -48,7 +55,10 @@ type Run = {
 	exit: Promise<number | null>;
 };
 
-async function start(databaseUrl: string): Promise<Run & { port: number }> {
+async function start(
+	databaseUrl: string,
+	dataDir = tempDir(),
+): Promise<Run & { port: number }> {
 	const port = await freePort();
 	const child = spawn("node", [outfile], {
 		cwd: scratch,
@@ -56,7 +66,7 @@ async function start(databaseUrl: string): Promise<Run & { port: number }> {
 			PATH: process.env.PATH,
 			PULSO_PUBLIC_URL: `http://localhost:${port}`,
 			PORT: String(port),
-			PULSO_DATA_DIR: tempDir(),
+			PULSO_DATA_DIR: dataDir,
 			PULSO_DATABASE_URL: databaseUrl,
 		},
 		stdio: ["ignore", "pipe", "pipe"],
@@ -81,6 +91,60 @@ async function listening(run: Run): Promise<void> {
 		await new Promise((r) => setTimeout(r, 50));
 	}
 }
+
+/** A stored file written two days ago: what the orphan sweep would delete. */
+function oldFile(dataDir: string): string {
+	const dir = join(dataDir, "files", "ab");
+	mkdirSync(dir, { recursive: true });
+	const file = join(dir, "ab000000-0000-4000-8000-000000000001");
+	writeFileSync(file, "adjunto");
+	const then = (Date.now() - 2 * 24 * 3600_000) / 1000;
+	utimesSync(file, then, then);
+	return file;
+}
+
+describe("switching databases over the same data directory", () => {
+	it("SQLite, then PostgreSQL: the second boot exits 1 before connecting and the files stay", async () => {
+		const dataDir = tempDir();
+		const sqlite = await start("", dataDir);
+		await listening(sqlite);
+		sqlite.child.kill("SIGTERM");
+		expect(await sqlite.exit).toBe(0);
+		// The first boot marked the directory, without a word about it.
+		expect(existsSync(join(dataDir, "database.json"))).toBe(true);
+		expect(sqlite.output()).not.toMatch(/database\.json|PULSO_ADOPT_DATABASE/);
+		const file = oldFile(dataDir);
+
+		const port = await freePort();
+		const pg = await start(
+			`postgres://pulso:${PASSWORD}@127.0.0.1:${port}/pulso`,
+			dataDir,
+		);
+		expect(await pg.exit).toBe(1);
+		const out = pg.output();
+		expect(out).toContain("PULSO_ADOPT_DATABASE=1");
+		expect(out).toContain("SQLite");
+		expect(out).not.toContain(PASSWORD);
+		expect(out).not.toContain("intentos");
+		expect(existsSync(file)).toBe(true);
+	}, 30_000);
+
+	it("PostgreSQL, then SQLite: the boot exits 1 without creating pulso.db and the files stay", async () => {
+		const dataDir = tempDir();
+		mkdirSync(dataDir, { recursive: true });
+		writeFileSync(
+			join(dataDir, "database.json"),
+			JSON.stringify({ dialect: "postgres", installationId: "x" }),
+		);
+		const file = oldFile(dataDir);
+		const run = await start("", dataDir);
+		expect(await run.exit).toBe(1);
+		expect(run.output()).toContain("PULSO_DATABASE_URL");
+		expect(run.output()).toContain("PULSO_ADOPT_DATABASE=1");
+		expect(existsSync(join(dataDir, "pulso.db"))).toBe(false);
+		expect(existsSync(file)).toBe(true);
+	});
+});
 
 describe("booting with PULSO_DATABASE_URL", () => {
 	it("exits 1 with one line, without the password, on a URL that is not PostgreSQL", async () => {

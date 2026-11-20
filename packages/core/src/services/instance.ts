@@ -8,6 +8,7 @@ import {
 	type UserDTO,
 	type WorkspaceDTO,
 } from "@cactusdeck/pulso-shared";
+import { eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { instanceSettings, memberships, users, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
@@ -41,6 +42,41 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 		setupTokenRequired: false,
 		timeZone: "UTC",
 	};
+}
+
+const INSTALLATION_ID = "installation_id";
+
+/**
+ * The random id of the installation this database belongs to, or `null` in a
+ * database that has none yet. The server mirrors it in the data directory to
+ * notice a data directory opened with another database.
+ */
+export async function installationId(
+	ctx: Pick<Ctx, "db">,
+): Promise<string | null> {
+	const [row] = await ctx.db
+		.select({ value: instanceSettings.value })
+		.from(instanceSettings)
+		.where(eq(instanceSettings.key, INSTALLATION_ID));
+	return row?.value ?? null;
+}
+
+/** Stores `id` as the installation id unless the database has one; returns the one it has. */
+export async function claimInstallationId(
+	ctx: Ctx,
+	id: string,
+): Promise<string> {
+	return runTx(ctx, async (tx) => {
+		await tx
+			.insert(instanceSettings)
+			.values({ key: INSTALLATION_ID, value: id })
+			.onConflictDoNothing();
+		const [row] = await tx
+			.select({ value: instanceSettings.value })
+			.from(instanceSettings)
+			.where(eq(instanceSettings.key, INSTALLATION_ID));
+		return row?.value ?? id;
+	});
 }
 
 const alreadySetUp = () =>

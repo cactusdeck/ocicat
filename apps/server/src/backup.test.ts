@@ -520,6 +520,19 @@ describe("restoreBackup", () => {
 		await reopened.close();
 	});
 
+	it("sets the data directory's mark aside with the rest: the next boot writes it for the restored database", async () => {
+		const { config, backup } = await changedAfterBackup();
+		writeFileSync(
+			live(config, "database.json"),
+			JSON.stringify({ dialect: "sqlite", installationId: "de-antes" }),
+		);
+		const result = await restoreBackup(config, backup.dir, { now: T0 + MIN });
+		expect(existsSync(live(config, "database.json"))).toBe(false);
+		expect(
+			readdirSync(result.previous as string).includes("database.json"),
+		).toBe(true);
+	});
+
 	it("restores into an empty data directory (a new machine)", async () => {
 		const { backup } = await changedAfterBackup();
 		const target = sqliteAt();

@@ -237,10 +237,15 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		expect(log[0]).toContain("14 a 17");
 	});
 
-	it("says it ignores a pulso.db left in the data directory", async () => {
+	it("says it ignores a pulso.db left in the data directory of a PostgreSQL installation", async () => {
 		const config = pgConfig();
 		mkdirSync(config.dataDir, { recursive: true });
 		writeFileSync(join(config.dataDir, "pulso.db"), "");
+		// The directory says it belongs to PostgreSQL (without the mark: see databaseMark.test.ts).
+		writeFileSync(
+			join(config.dataDir, "database.json"),
+			JSON.stringify({ dialect: "postgres", installationId: "x" }),
+		);
 		const fake = fakePostgres({ poolError: new Error("stop here") });
 		const log: string[] = [];
 		await failure(

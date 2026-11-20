@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { instanceSettings, memberships, users, workspaces } from "../db/schema";
 import { seedSetup } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
-import { getInstance, setup } from "./instance";
+import {
+	claimInstallationId,
+	getInstance,
+	installationId,
+	setup,
+} from "./instance";
 
 const input = {
 	instanceName: "Acme",
@@ -137,5 +142,16 @@ describe("setup", () => {
 		const ctx = await createTestCtx();
 		const r = await seedSetup(ctx);
 		expect(r.user.email).toBe("ana@equipo.com");
+	});
+});
+
+describe("installation id", () => {
+	it("a new database has none; the first claim stays, a second one changes nothing", async () => {
+		const ctx = await createTestCtx();
+		expect(await installationId(ctx)).toBeNull();
+		const first = crypto.randomUUID();
+		expect(await claimInstallationId(ctx, first)).toBe(first);
+		expect(await claimInstallationId(ctx, crypto.randomUUID())).toBe(first);
+		expect(await installationId(ctx)).toBe(first);
 	});
 });

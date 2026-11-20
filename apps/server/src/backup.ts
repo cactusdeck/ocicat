@@ -19,6 +19,7 @@ import { knownMigrationTags } from "@cactusdeck/pulso-core";
 import { createClient } from "@libsql/client";
 import type { CliConfig, DatabaseConfig } from "./config";
 import { readVersion } from "./ctx";
+import { DATABASE_MARK } from "./databaseMark";
 import {
 	BUSY_TIMEOUT_MS,
 	interruptedRestore,
@@ -74,7 +75,11 @@ const DB = "pulso.db";
 const KEY = "secret.key";
 const FILES = "files";
 const MANIFEST = "manifest.json";
-/** Everything a restore replaces. `backups/` and the heartbeat are never touched. */
+/**
+ * Everything a restore replaces. `backups/` and the heartbeat are never
+ * touched. The data directory's mark goes aside too: the next boot writes it
+ * again for the restored database.
+ */
 const LIVE_ITEMS = [
 	DB,
 	`${DB}-wal`,
@@ -82,6 +87,7 @@ const LIVE_ITEMS = [
 	`${DB}-journal`,
 	KEY,
 	FILES,
+	DATABASE_MARK,
 ] as const;
 /** What a files-only restore replaces: the database stays as it is. */
 const FILES_ONLY_ITEMS = [KEY, FILES] as const;

@@ -7,7 +7,8 @@ import { startHeartbeat } from "./backup";
 import { ConfigError, loadConfig } from "./config";
 import { buildCtx, prepareStorage, secretKeyPath, uploadTempDir } from "./ctx";
 import { startCycleJobs } from "./cycleJobs";
-import { BootError, EXIT_LOCK_TAKEN, openDatabase } from "./db";
+import { settleDatabaseMark } from "./databaseMark";
+import { BootError, databaseWhere, EXIT_LOCK_TAKEN, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
@@ -79,6 +80,16 @@ async function main(): Promise<void> {
 	}
 	const keyExisted = existsSync(secretKeyPath(config));
 	const ctx = buildCtx(config, database);
+	// The data directory's files belong to one database: with another one, the
+	// orphan sweep would delete them all. Refuse before any job starts.
+	const refusal = await settleDatabaseMark(ctx, config, {
+		where: databaseWhere(config.database),
+		log: (line) => console.warn(`[pulso] ${line}`),
+	});
+	if (refusal !== null) {
+		await database.close().catch(() => {});
+		fail(refusal);
+	}
 	// A key created now cannot read secrets stored with an older one: say so and pause them.
 	await guardSecretKey(ctx, keyExisted, (line) =>
 		console.warn(`[pulso] ${line}`),

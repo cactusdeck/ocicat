@@ -13,7 +13,9 @@ import {
 	makeNotification,
 	seedInvitation,
 	seedTask,
+	seedUser,
 } from "../testing/fixtures";
+import { createTestCtx } from "../testing/harness";
 import { as, setupTasks } from "../testing/taskFixtures";
 import {
 	addBrandAsset,
@@ -21,6 +23,7 @@ import {
 	updateWorkspaceAppearance,
 } from "./appearance";
 import {
+	hasStoredFiles,
 	purgeDeletedTasks,
 	purgeExpired,
 	purgeOrphanFiles,
@@ -228,6 +231,40 @@ describe("purgeOrphanFiles", () => {
 		expect(await purgeOrphanFiles(ctx)).toBe(1);
 		expect(await s.ctx.files.get(b)).toBeNull();
 		expect(s.ctx.warnings.join("\n")).toContain(a);
+	});
+
+	it("refuses, warning once, while the database is empty and the store has files (another installation's)", async () => {
+		// A data directory reused with a new, empty database: nothing in it
+		// points to the files, and that does not make them orphans.
+		const ctx = await createTestCtx();
+		const old = crypto.randomUUID();
+		await ctx.files.put(old, new Uint8Array([9]));
+		ctx.advance(3 * DAY);
+		expect(await purgeOrphanFiles(ctx)).toBe(0);
+		expect(await purgeOrphanFiles(ctx)).toBe(0);
+		expect(await ctx.files.get(old)).not.toBeNull();
+		const said = ctx.warnings.filter((w) => w.includes("huérfanos"));
+		expect(said).toHaveLength(1);
+		expect(said[0]).toMatch(/vacía/);
+		// Once someone uses the installation, the sweep runs as always.
+		await seedUser(ctx);
+		expect(await purgeOrphanFiles(ctx)).toBe(1);
+		expect(await ctx.files.get(old)).toBeNull();
+	});
+
+	it("an empty database with an empty store says nothing", async () => {
+		const ctx = await createTestCtx();
+		expect(await purgeOrphanFiles(ctx)).toBe(0);
+		expect(ctx.warnings).toEqual([]);
+	});
+});
+
+describe("hasStoredFiles", () => {
+	it("is true as soon as the store has one file of the attachment shape, of any age", async () => {
+		const ctx = await createTestCtx();
+		expect(await hasStoredFiles(ctx)).toBe(false);
+		await ctx.files.put(crypto.randomUUID(), new Uint8Array([1]));
+		expect(await hasStoredFiles(ctx)).toBe(true);
 	});
 });
 

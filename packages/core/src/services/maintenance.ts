@@ -15,6 +15,7 @@ import {
 	subscriptions,
 	tasks,
 	unsubscribeTokens,
+	users,
 	workspaces,
 } from "../db/schema";
 import { runTx } from "../db/tx";
@@ -120,13 +121,36 @@ export async function purgeDeletedTasks(
 	return total;
 }
 
+/** True when the store holds at least one file of the attachment shape, of any age. */
+export async function hasStoredFiles(
+	ctx: Pick<Ctx, "files">,
+): Promise<boolean> {
+	for await (const file of ctx.files.list(""))
+		if (ATTACHMENT_KEY.test(file.key)) return true;
+	return false;
+}
+
+/** Nobody in the database yet: a new installation, or a new and empty database. */
+async function databaseIsEmpty(ctx: Ctx): Promise<boolean> {
+	const [row] = await ctx.db.select({ id: users.id }).from(users).limit(1);
+	return row === undefined;
+}
+
+/** Databases whose refusal to sweep was already logged (once per process). */
+const refusedSweep = new WeakSet<object>();
+
 /**
  * Removes stored files that no attachment, logo, board background or import
  * points to and that were written more than 24 h ago (an upload in flight is younger). Only keys shaped like an
  * attachment key are considered. Returns how many were removed.
+ *
+ * While the database is empty (nobody in it) it removes nothing and says so
+ * once: files with an empty database are another installation's (a data
+ * directory reused with a new database), not orphans.
  */
 export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 	const cutoff = ctx.now() - ORPHAN_MIN_AGE_MS;
+	let empty: boolean | undefined;
 	let gone = 0;
 	let batch: string[] = [];
 	const sweep = async () => {
@@ -166,6 +190,16 @@ export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 	};
 	for await (const file of ctx.files.list("")) {
 		if (!ATTACHMENT_KEY.test(file.key) || file.modifiedAt >= cutoff) continue;
+		empty ??= await databaseIsEmpty(ctx);
+		if (empty) {
+			if (!refusedSweep.has(ctx.db)) {
+				refusedSweep.add(ctx.db);
+				ctx.log.warn(
+					"[pulso] no se borran archivos huérfanos: la base de datos está vacía y hay archivos guardados, que serían de otra instalación. Revisa que Pulso use la base de datos de esta carpeta de datos.",
+				);
+			}
+			return 0;
+		}
 		batch.push(file.key);
 		if (batch.length >= BATCH) await sweep();
 	}

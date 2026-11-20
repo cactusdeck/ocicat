@@ -90,6 +90,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 		minFreeBytes: 512 * 1024 * 1024,
 		mailDelayMs: 120_000,
 		mailEveryMs: 30_000,
+		adoptDatabase: false,
 		...overrides,
 	};
 }

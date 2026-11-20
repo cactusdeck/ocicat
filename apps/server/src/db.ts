@@ -25,6 +25,7 @@ import { drizzle } from "drizzle-orm/libsql";
 import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { Config, DatabaseConfig } from "./config";
+import { markRefusalBeforeOpening } from "./databaseMark";
 import {
 	type LockHold,
 	type LockWatch,
@@ -206,6 +207,12 @@ export async function openDatabase(
 	options: OpenOptions = {},
 ): Promise<OpenedDatabase> {
 	prepareDataDir(config);
+	// A data directory that belongs to another database: refuse before touching either.
+	const refusal = markRefusalBeforeOpening(
+		config,
+		databaseWhere(config.database),
+	);
+	if (refusal !== null) throw new BootError(refusal);
 	if (config.database.dialect === "postgres")
 		return openPostgres(config, config.database, options);
 	const { db, close } = await openSqlite(config, config.database.path, options);
@@ -352,6 +359,13 @@ function pgTarget(url: string): {
 		);
 	}
 	return { url: parsed.toString(), tls: { ssl: { ca } }, notes };
+}
+
+/** The database for messages: the SQLite file, or PostgreSQL's `host:port/database` (never the URL). */
+export function databaseWhere(database: DatabaseConfig): string {
+	return database.dialect === "postgres"
+		? pgWhere(database.url)
+		: database.path;
 }
 
 /** `host:port/database` of a URL `loadConfig` accepted: what messages show instead of it. */
