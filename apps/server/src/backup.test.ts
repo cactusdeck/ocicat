@@ -957,6 +957,31 @@ describe("files-only backups (--files-only)", () => {
 		expect(existsSync(live(config, RESTORE_MARKER))).toBe(false);
 	});
 
+	it("restore of a copy made without secret.key keeps the live key (the database stays encrypted with it)", async () => {
+		const config = pgInstallation();
+		rmSync(secretKeyPath(config));
+		const backup = await createBackup(config, { now: T0, filesOnly: true });
+		expect(backup.secretKey).toBe(false);
+		writeFileSync(secretKeyPath(config), "clave-viva", { mode: 0o600 });
+		writeFileSync(
+			live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
+			"cambiado",
+		);
+		const result = await restoreBackup(config, backup.dir, {
+			now: T0 + MIN,
+			filesOnly: true,
+		});
+		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("clave-viva");
+		expect(
+			readFileSync(
+				live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
+				"utf8",
+			),
+		).toBe("uno");
+		expect(readdirSync(result.previous as string)).toEqual(["files"]);
+		expect(result.warnings.join(" ")).toContain("secret.key");
+	});
+
 	it("restore refuses while the server's heartbeat is fresh", async () => {
 		const config = pgInstallation();
 		const backup = await createBackup(config, { now: T0, filesOnly: true });

@@ -705,8 +705,19 @@ export async function restoreBackup(
 		};
 		writeFileSync(marker, `${JSON.stringify(state, null, 2)}\n`);
 	};
+	// A files-only copy without secret.key leaves the live key alone: the
+	// database (not restored) is still encrypted with it.
+	const replaced: readonly string[] = !filesOnly
+		? LIVE_ITEMS
+		: manifest.secretKey
+			? FILES_ONLY_ITEMS
+			: FILES_ONLY_ITEMS.filter((item) => item !== KEY);
+	if (filesOnly && !manifest.secretKey)
+		warnings.push(
+			"la copia no lleva secret.key: se conserva la clave actual, con la que está cifrada la base de datos",
+		);
 	try {
-		for (const item of filesOnly ? FILES_ONLY_ITEMS : LIVE_ITEMS)
+		for (const item of replaced)
 			if (await exists(join(dataDir, item))) present.push(item);
 		const staged = await readdir(staging);
 		mark();
