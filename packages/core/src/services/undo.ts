@@ -65,7 +65,12 @@ import {
 } from "./realtime";
 import { UNDO_MARK, undoableSessionEvents } from "./sessionUndoScope";
 import { completedAtFor } from "./statuses";
-import { loadTaskFor, type TaskRow } from "./taskReads";
+import {
+	createTaskAccess,
+	loadTaskFor,
+	type TaskAccess,
+	type TaskRow,
+} from "./taskReads";
 import {
 	assertValidEpic,
 	assertValidParent,
@@ -788,7 +793,9 @@ async function authorize(
 	tx: Tx,
 	row: EventRow,
 	project: ProjectOf,
+	access: TaskAccess,
 ): Promise<Outcome> {
+	const memo = access.memos(project.workspaceId);
 	if (actor.kind !== "user") return no("forbidden");
 	if (actor.token) {
 		// A change made on the web (no token) is not undoable: say that, once the token may write.
@@ -802,10 +809,20 @@ async function authorize(
 			"workspace.manage",
 			{ type: "workspace", workspaceId: project.workspaceId },
 			tx,
+			memo,
 		))
 	)
 		return no("forbidden");
-	if (!(await can(ctx, actor, "project.write", projectResource(project), tx)))
+	if (
+		!(await can(
+			ctx,
+			actor,
+			"project.write",
+			projectResource(project),
+			tx,
+			memo,
+		))
+	)
 		return no("forbidden");
 	if (actor.token && row.tokenId === null) return no("not_undoable");
 	return ok;
@@ -917,6 +934,7 @@ async function undoMember(
 	member: EventRow,
 	applied: Applied,
 	groupIds: ReadonlySet<string>,
+	access: TaskAccess,
 ): Promise<Outcome> {
 	const { task, project } = await loadTaskFor(
 		ctx,
@@ -924,7 +942,7 @@ async function undoMember(
 		member.taskId,
 		"project.read",
 		sp,
-		{ includeDeleted: true },
+		{ includeDeleted: true, access },
 	);
 	if (task.deletedAt !== null) return no("changed_since");
 	// `created` and `comment_added` have their own rules for what came after.
@@ -969,6 +987,7 @@ async function undoMember(
  * each other (primary assignee and who is assigned, start and due dates) come
  * back consistently. Members that depend on a later one are retried once the
  * rest is done. Throws `not_found` for a task the actor cannot read.
+ * `access` is what this undo call already checked (an undo changes no access).
  */
 async function undoGroup(
 	ctx: Ctx,
@@ -976,6 +995,7 @@ async function undoGroup(
 	tx: Tx,
 	fresh: EventRow,
 	touched: Set<string>,
+	access: TaskAccess,
 ): Promise<{ members: EventRow[]; outcome: Outcome }> {
 	// Read again inside the transaction: it may have been undone a moment ago.
 	const [row] = await tx
@@ -990,10 +1010,10 @@ async function undoGroup(
 		row.taskId,
 		"project.read",
 		tx,
-		{ includeDeleted: true },
+		{ includeDeleted: true, access },
 	);
 	const alone = (outcome: Outcome) => ({ members: [row], outcome });
-	const allowed = await authorize(ctx, actor, tx, row, project);
+	const allowed = await authorize(ctx, actor, tx, row, project, access);
 	if (!allowed.ok) return alone(allowed);
 	if (
 		!undoableOrigin(row) ||
@@ -1018,7 +1038,15 @@ async function undoGroup(
 			while (remaining.length > 0) {
 				const next: EventRow[] = [];
 				for (const m of remaining) {
-					const out = await undoMember(ctx, actor, sp, m, applied, groupIds);
+					const out = await undoMember(
+						ctx,
+						actor,
+						sp,
+						m,
+						applied,
+						groupIds,
+						access,
+					);
 					if (!out.ok) {
 						next.push(m);
 						last = out;
@@ -1103,7 +1131,14 @@ export async function undoEvent(
 			.limit(1);
 		if (!row) throw eventNotFound();
 		const touched = new Set<string>();
-		const { outcome } = await undoGroup(ctx, actor, tx, row, touched);
+		const { outcome } = await undoGroup(
+			ctx,
+			actor,
+			tx,
+			row,
+			touched,
+			createTaskAccess(ctx, actor, tx),
+		);
 		if (!outcome.ok) return { undone: false, reason: outcome.reason };
 		await announceTouched(ctx, actor, tx, touched);
 		return { undone: true };
@@ -1189,6 +1224,7 @@ export async function undoSession(
 			);
 		const touched = new Set<string>();
 		const handled = new Set<string>();
+		const access = createTaskAccess(ctx, actor, tx);
 		const skipped: { eventId: string; reason: UndoReason }[] = [];
 		let undone = 0;
 		for (const { event: e } of rows) {
@@ -1196,7 +1232,7 @@ export async function undoSession(
 			handled.add(e.id);
 			let result: { members: EventRow[]; outcome: Outcome };
 			try {
-				result = await undoGroup(ctx, actor, tx, e, touched);
+				result = await undoGroup(ctx, actor, tx, e, touched, access);
 			} catch (err) {
 				// A task the actor cannot see: nothing is done and nothing is said about it.
 				if (err instanceof PulsoError && err.code === "not_found") continue;
