@@ -10,7 +10,8 @@
 		"build": "tsc -p tsconfig.json && node scripts/build.mjs",
 		"start": "node dist/main.js",
 		"typecheck": "tsc -p tsconfig.json",
-		"test": "vitest run"
+		"test": "vitest run",
+		"test:pg": "PULSO_TEST_DB=pglite vitest run"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",
@@ -29,6 +30,7 @@
 		"drizzle-orm": "^0.45.4",
 		"hono": "^4.13.18",
 		"nodemailer": "^10.5.0",
+		"postgres": "4.1.1",
 		"ws": "8.23.0"
 	}
 }

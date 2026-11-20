@@ -1,0 +1,418 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { resolveSession, runTx, schema, setup } from "@cactusdeck/pulso-core";
+import { PulsoError } from "@cactusdeck/pulso-shared";
+import postgres from "postgres";
+import { describe, expect, it } from "vitest";
+import { buildCtx } from "./ctx";
+import { BootError, openDatabase, type PgConnect } from "./db";
+import { PG_TEST_URL, tempPgDatabase, testConfig } from "./testing";
+import { SETUP_BODY } from "./testing/client";
+
+const PASSWORD = "s3cr3t-Cl4ve";
+const URL_ = `postgres://pulso:${PASSWORD}@db.internal:6543/tablero`;
+
+/** A Config on PostgreSQL at `url` (the fake one unless given). */
+function pgConfig(url = URL_, pool = 10) {
+	return testConfig({ database: { dialect: "postgres", url, pool } });
+}
+
+type Script = {
+	/** What each lock-connection attempt fails with, in order; then it connects. */
+	connectErrors?: unknown[];
+	locked?: boolean;
+	version?: string;
+	/** The first statement on the pool fails with this. */
+	poolError?: Error;
+};
+
+/**
+ * A stand-in for postgres-js: the lock client (`max: 1`) answers the lock and
+ * the version; the pool fails its first statement (the fake goes no further).
+ */
+function fakePostgres(script: Script) {
+	const errors = [...(script.connectErrors ?? [])];
+	const made: {
+		url: string;
+		options: Record<string, unknown>;
+		statements: string[];
+		ended: number;
+	}[] = [];
+	const connect = ((url: string, options: Record<string, unknown>) => {
+		const client = { url, options, statements: [] as string[], ended: 0 };
+		made.push(client);
+		const isLock = options.max === 1;
+		const failure = isLock ? errors.shift() : undefined;
+		return {
+			options: { parsers: {}, serializers: {} },
+			unsafe: async (text: string) => {
+				client.statements.push(text);
+				if (failure !== undefined) throw failure;
+				if (!isLock) throw script.poolError ?? new Error("no pool in the fake");
+				if (/pg_try_advisory_lock/i.test(text))
+					return [{ locked: script.locked ?? true }];
+				if (/server_version_num/i.test(text))
+					return [{ server_version_num: script.version ?? "160004" }];
+				throw new Error(`unexpected: ${text}`);
+			},
+			end: async () => {
+				client.ended++;
+			},
+		};
+	}) as unknown as PgConnect;
+	const sleeps: number[] = [];
+	const sleep = async (ms: number) => {
+		sleeps.push(ms);
+	};
+	return { connect, made, sleeps, sleep };
+}
+
+const refused = () =>
+	Object.assign(new Error(""), { code: "ECONNREFUSED" }) as Error;
+
+async function failure(promise: Promise<unknown>): Promise<Error> {
+	const err = await promise.then(
+		() => new Error("it opened"),
+		(e: unknown) => e as Error,
+	);
+	expect(err).toBeInstanceOf(BootError);
+	expect(err.message).not.toContain(PASSWORD);
+	expect(err.message).not.toContain(URL_);
+	expect(err.message).not.toContain("\n");
+	return err;
+}
+
+describe("openDatabase on PostgreSQL (fake client)", () => {
+	it("takes the advisory lock on its own long-lived connection, then checks the version, then opens the pool", async () => {
+		const fake = fakePostgres({ poolError: new Error("stop here") });
+		const log: string[] = [];
+		await failure(
+			openDatabase(pgConfig(URL_, 7), {
+				connect: fake.connect,
+				sleep: fake.sleep,
+				log: (l) => log.push(l),
+			}),
+		);
+		const [lock, pool] = fake.made;
+		expect(fake.made).toHaveLength(2);
+		expect(lock?.url).toBe(URL_);
+		expect(lock?.options).toMatchObject({
+			max: 1,
+			max_lifetime: null,
+			idle_timeout: null,
+			connect_timeout: 3,
+		});
+		expect(lock?.statements[0]).toMatch(/pg_try_advisory_lock\(\d+\)/);
+		expect(lock?.statements[1]).toMatch(/server_version_num/i);
+		expect(pool?.options).toMatchObject({ max: 7 });
+		expect(pool?.options.max_lifetime).toBeUndefined();
+		// bigint (int8, oid 20) arrives as a number, never as a string
+		const types = pool?.options.types as {
+			bigint: { from: number[]; parse(v: string): unknown };
+		};
+		expect(types.bigint.from).toEqual([20]);
+		expect(types.bigint.parse("1767225600000")).toBe(1767225600000);
+		// the NOTICE of CREATE TABLE IF NOT EXISTS stays out of the log
+		expect(typeof pool?.options.onnotice).toBe("function");
+		expect(typeof lock?.options.onnotice).toBe("function");
+		// a failure closes both, the pool first
+		expect(pool?.ended).toBe(1);
+		expect(lock?.ended).toBe(1);
+		expect(log).toEqual([]);
+	});
+
+	it("retries a server that does not answer: 3 attempts within 10 s, then a clear error", async () => {
+		const fake = fakePostgres({
+			connectErrors: [
+				refused(),
+				Object.assign(new Error("write CONNECT_TIMEOUT db.internal:6543"), {
+					code: "CONNECT_TIMEOUT",
+				}),
+				refused(),
+			],
+		});
+		const err = await failure(
+			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
+		);
+		expect(fake.made).toHaveLength(3);
+		for (const c of fake.made) expect(c.ended).toBe(1);
+		const timeouts = fake.made.map((c) => Number(c.options.connect_timeout));
+		const worst =
+			timeouts.reduce((a, b) => a + b * 1000, 0) +
+			fake.sleeps.reduce((a, b) => a + b, 0);
+		expect(worst).toBeLessThanOrEqual(10_000);
+		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("ECONNREFUSED");
+		expect(err.message).toContain("PULSO_DATABASE_URL");
+	});
+
+	it("connects on the second attempt when the server comes up", async () => {
+		const fake = fakePostgres({
+			connectErrors: [refused()],
+			poolError: new Error("stop here"),
+		});
+		await failure(
+			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
+		);
+		// attempt 1 failed, attempt 2 took the lock, then the pool
+		expect(fake.made.map((c) => c.options.max)).toEqual([1, 1, 10]);
+		expect(fake.sleeps).toHaveLength(1);
+	});
+
+	it("does not retry what PostgreSQL itself refused (bad password, unknown database)", async () => {
+		const fake = fakePostgres({
+			connectErrors: [
+				new postgres.PostgresError({
+					code: "28P01",
+					message: `password authentication failed for user "pulso"`,
+				} as never),
+			],
+		});
+		const err = await failure(
+			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
+		);
+		expect(fake.made).toHaveLength(1);
+		expect(fake.sleeps).toEqual([]);
+		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(err.message).toContain("password authentication failed");
+		expect(err.message).toContain("28P01");
+		expect(err.message).toContain("PULSO_DATABASE_URL");
+	});
+
+	it("refuses to start while another Pulso holds the lock", async () => {
+		const fake = fakePostgres({ locked: false });
+		const err = await failure(
+			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
+		);
+		expect(err.message).toContain("Otro Pulso");
+		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(fake.made).toHaveLength(1);
+		expect(fake.made[0]?.ended).toBe(1);
+	});
+
+	it("refuses PostgreSQL older than 14", async () => {
+		const fake = fakePostgres({ version: "130011" });
+		const err = await failure(
+			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
+		);
+		expect(err.message).toContain("PostgreSQL 13.11");
+		expect(err.message).toContain("14");
+		expect(fake.made).toHaveLength(1);
+		expect(fake.made[0]?.ended).toBe(1);
+	});
+
+	it("only warns on a version newer than 17", async () => {
+		const fake = fakePostgres({
+			version: "180007",
+			poolError: new Error("stop here"),
+		});
+		const log: string[] = [];
+		await failure(
+			openDatabase(pgConfig(), {
+				connect: fake.connect,
+				sleep: fake.sleep,
+				log: (l) => log.push(l),
+			}),
+		);
+		expect(fake.made).toHaveLength(2);
+		expect(log).toHaveLength(1);
+		expect(log[0]).toContain("PostgreSQL 18.7");
+		expect(log[0]).toContain("14 a 17");
+	});
+
+	it("says it ignores a pulso.db left in the data directory", async () => {
+		const config = pgConfig();
+		mkdirSync(config.dataDir, { recursive: true });
+		writeFileSync(join(config.dataDir, "pulso.db"), "");
+		const fake = fakePostgres({ poolError: new Error("stop here") });
+		const log: string[] = [];
+		await failure(
+			openDatabase(config, {
+				connect: fake.connect,
+				sleep: fake.sleep,
+				log: (l) => log.push(l),
+			}),
+		);
+		expect(log).toHaveLength(1);
+		expect(log[0]).toContain("pulso.db");
+		expect(log[0]).toContain("se ignora");
+	});
+
+	it("never repeats the password, even when an error carries it", async () => {
+		const fake = fakePostgres({
+			poolError: new Error(
+				`could not connect to ${URL_} (password ${PASSWORD}, ${encodeURIComponent(PASSWORD)})`,
+			),
+		});
+		const err = await failure(
+			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
+		);
+		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(err.message).not.toContain(encodeURIComponent(PASSWORD));
+	});
+
+	it("still refuses a data directory a restore left half-way (secret.key and files/ live there)", async () => {
+		const config = pgConfig();
+		mkdirSync(config.dataDir, { recursive: true });
+		writeFileSync(join(config.dataDir, ".restore-in-progress"), "{}");
+		const fake = fakePostgres({});
+		const err = await failure(
+			openDatabase(config, { connect: fake.connect, sleep: fake.sleep }),
+		);
+		expect(err.message).toContain("restauración");
+		expect(fake.made).toHaveLength(0);
+	});
+});
+
+describe("openDatabase on PostgreSQL (real client, no server)", () => {
+	it("gives up on a closed port after 3 attempts within 10 s", async () => {
+		// A port that was free a moment ago: nothing listens there.
+		const probe = createServer();
+		await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+		const { port } = probe.address() as { port: number };
+		await new Promise((r) => probe.close(r));
+		const url = `postgres://pulso:${PASSWORD}@127.0.0.1:${port}/pulso`;
+		const started = Date.now();
+		const err = await failure(openDatabase(pgConfig(url)));
+		expect(Date.now() - started).toBeLessThan(10_000);
+		expect(err.message).toContain(`127.0.0.1:${port}/pulso`);
+		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("ECONNREFUSED");
+	});
+});
+
+describe.skipIf(!PG_TEST_URL)(
+	"openDatabase on a real PostgreSQL (needs PULSO_TEST_PG_URL)",
+	() => {
+		it("migrates, reads instants as numbers and booleans as booleans", async () => {
+			const config = pgConfig(await tempPgDatabase());
+			const opened = await openDatabase(config);
+			try {
+				expect(opened.dialect).toBe("postgres");
+				const ctx = buildCtx(config, opened);
+				expect(ctx.dialect).toBe("postgres");
+				await setup(ctx, SETUP_BODY);
+				const [user] = await ctx.db.select().from(schema.users);
+				expect(typeof user?.createdAt).toBe("number");
+				expect(user?.isInstanceAdmin).toBe(true);
+			} finally {
+				await opened.close();
+			}
+			// Nothing pending the second time.
+			const again = await openDatabase(config, {
+				beforeMigrating: () => {
+					throw new Error("nothing should be pending");
+				},
+			});
+			await again.close();
+		});
+
+		// core's auth.test.ts skips this on PGlite (one session): here it runs on a real server.
+		it("resolveSession (plain read) works while a transaction is open", async () => {
+			const config = pgConfig(await tempPgDatabase());
+			const opened = await openDatabase(config);
+			try {
+				const ctx = buildCtx(config, opened);
+				const { sessionToken, user } = await setup(ctx, SETUP_BODY);
+				let release: () => void = () => {};
+				const gate = new Promise<void>((r) => {
+					release = r;
+				});
+				const open = runTx(ctx, async (tx) => {
+					await tx
+						.insert(schema.instanceSettings)
+						.values({ key: "k", value: "v" });
+					await gate;
+				});
+				await new Promise((r) => setTimeout(r, 10));
+				const seen = await resolveSession(ctx, sessionToken);
+				expect(seen?.user.id).toBe(user.id);
+				release();
+				await open;
+			} finally {
+				await opened.close();
+			}
+		});
+
+		it("refuses a second Pulso on the same database until the first one closes", async () => {
+			const url = await tempPgDatabase();
+			const first = await openDatabase(pgConfig(url));
+			try {
+				const err = await failure(openDatabase(pgConfig(url)));
+				expect(err.message).toContain("Otro Pulso");
+			} finally {
+				await first.close();
+			}
+			const second = await openDatabase(pgConfig(url));
+			await second.close();
+		});
+
+		it("close() ends the pool and the lock connection", async () => {
+			const url = await tempPgDatabase();
+			const name = new URL(url).pathname.slice(1);
+			const opened = await openDatabase(pgConfig(url));
+			const admin = postgres(PG_TEST_URL as string, {
+				max: 1,
+				onnotice: () => {},
+			});
+			try {
+				const count = async () =>
+					Number(
+						(
+							await admin`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = ${name}`
+						)[0]?.n,
+					);
+				expect(await count()).toBeGreaterThanOrEqual(2);
+				await opened.close();
+				await expect(opened.db.select().from(schema.users)).rejects.toThrow();
+				expect(await count()).toBe(0);
+			} finally {
+				await admin.end();
+			}
+		});
+
+		it("refuses a wrong password at once, without repeating it", async () => {
+			const url = new URL(await tempPgDatabase());
+			url.password = PASSWORD;
+			const started = Date.now();
+			const err = await failure(openDatabase(pgConfig(url.toString())));
+			expect(Date.now() - started).toBeLessThan(3000);
+			expect(err.message).toContain("28P01");
+		});
+
+		it("skips the pre-migration copy with a line in the log", async () => {
+			const url = await tempPgDatabase();
+			const a = { tag: "0000_a", sql: "CREATE TABLE a (id text)" };
+			const b = { tag: "0001_b", sql: "CREATE TABLE b (id text)" };
+			const log: string[] = [];
+			const open = async (migrations: { tag: string; sql: string }[]) =>
+				(
+					await openDatabase(pgConfig(url), {
+						migrations,
+						log: (l) => log.push(l),
+					})
+				).close();
+			await open([a]);
+			expect(log).toEqual([]);
+			await open([a, b]);
+			expect(log).toHaveLength(1);
+			expect(log[0]).toContain("pg_dump");
+		});
+
+		it("rejects a database from a newer version", async () => {
+			const url = await tempPgDatabase();
+			const a = { tag: "0000_a", sql: "CREATE TABLE a (id text)" };
+			const b = { tag: "0001_b", sql: "CREATE TABLE b (id text)" };
+			await (await openDatabase(pgConfig(url), { migrations: [a, b] })).close();
+			const err = await openDatabase(pgConfig(url), { migrations: [a] }).catch(
+				(e: unknown) => e,
+			);
+			expect(err).toBeInstanceOf(PulsoError);
+			expect((err as PulsoError).message).toContain("más nueva");
+			// the failed boot let go of the lock
+			await (await openDatabase(pgConfig(url), { migrations: [a, b] })).close();
+		});
+	},
+);

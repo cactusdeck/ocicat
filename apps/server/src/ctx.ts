@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Ctx, Db } from "@cactusdeck/pulso-core";
+import type { Ctx, Db, Dialect } from "@cactusdeck/pulso-core";
 import { newId, randomToken, sha256Hex } from "./adapters/crypto";
 import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
@@ -40,13 +40,17 @@ export async function prepareStorage(
 }
 
 /**
- * The one base `Ctx` of the process. Build it once per database: core's write
- * queue is keyed on the identity of `ctx.db`, so never clone or rebuild it.
+ * The one base `Ctx` of the process, over what `openDatabase` opened. Build it
+ * once per database: core's write queue is keyed on the identity of `ctx.db`,
+ * so never clone or rebuild it.
  */
-export function buildCtx(config: Config, db: Db): Ctx {
+export function buildCtx(
+	config: Config,
+	{ db, dialect }: { db: Db; dialect: Dialect },
+): Ctx {
 	const ctx: Ctx = {
 		db,
-		dialect: "sqlite",
+		dialect,
 		now: Date.now,
 		newId,
 		randomToken,

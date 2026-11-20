@@ -23,6 +23,24 @@ Con `docker-compose.yml` no tienes que tocar estas; se explican para que sepas q
 | `PULSO_WEB_DIR`    | Carpeta de la interfaz web. La imagen la fija en `/app/web`. No la cambies.                                                                                                                                                                                                                                                                                             |
 | `PULSO_IN_DOCKER`  | La pone la imagen; **no la cambies**. Hace que los mensajes de error den pistas de Docker.                                                                                                                                                                                                                                                                              |
 
+## Base de datos
+
+Por defecto Pulso guarda los datos en un archivo SQLite, `/data/pulso.db`, y no hace falta configurar nada. Si prefieres un servidor **PostgreSQL** (14 a 17), define `PULSO_DATABASE_URL`. Una instalación nueva empieza vacía: Pulso no pasa los datos de SQLite a PostgreSQL (si había un `pulso.db` en `/data`, avisa de que lo ignora).
+
+| Variable              | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PULSO_DATABASE_URL`  | La base PostgreSQL, como dirección: `postgres://usuario:clave@servidor:5432/pulso` (también vale `postgresql://`). Para cifrar la conexión añade `?sslmode=require`, o `?sslmode=verify-full` para comprobar además el certificado. Si la clave tiene caracteres especiales (`@`, `/`, `:`, `#`), escríbelos codificados (por ejemplo `@` es `%40`). Vacía o sin definir: SQLite. Otro esquema → Pulso no arranca. |
+| `PULSO_DATABASE_POOL` | Cuántas conexiones abre Pulso a PostgreSQL a la vez. Por defecto `10`; entre `2` y `50`. Pulso usa una más, aparte, para el bloqueo que se explica abajo.                                                                                                                                                                                                                                                          |
+
+Al arrancar, Pulso:
+
+- **Prueba la conexión hasta 3 veces en unos 10 segundos.** Si el servidor no responde, o rechaza el usuario o la contraseña (eso no se reintenta), Pulso no arranca y dice en una línea a qué servidor (`servidor:puerto/base`) y por qué. **Nunca muestra la dirección completa ni la contraseña.**
+- **Toma un bloqueo para ser el único Pulso de esa base.** Pulso funciona como un solo proceso: un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar («Otro Pulso ya usa esta base de datos») hasta que el primero se detenga. Por eso la conexión tiene que ser directa a PostgreSQL (o a un PgBouncer en modo «session», no «transaction»).
+- **Comprueba la versión:** con PostgreSQL 13 o anterior no arranca; con una más nueva que 17 arranca y deja un aviso en el registro.
+- **Actualiza la base** si la versión de Pulso es nueva. Con PostgreSQL **no hace la copia previa** que hace con SQLite (lo dice en el registro): haz tus copias con `pg_dump` o con las del proveedor.
+
+`GET /api/v1/health` responde `{"ok":true,"database":"postgres"}` (o `"sqlite"`): dice qué base usa, pero no dónde está.
+
 ## Correo
 
 Sirve para las invitaciones, para recuperar la contraseña y para los avisos por correo. Sin correo, Pulso funciona, pero esas cosas no. Hay dos maneras de configurarlo; usa **una**.

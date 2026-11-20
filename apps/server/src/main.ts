@@ -71,7 +71,7 @@ async function main(): Promise<void> {
 		);
 	}
 	const keyExisted = existsSync(secretKeyPath(config));
-	const ctx = buildCtx(config, database.db);
+	const ctx = buildCtx(config, database);
 	// A key created now cannot read secrets stored with an older one: say so and pause them.
 	await guardSecretKey(ctx, keyExisted, (line) =>
 		console.warn(`[pulso] ${line}`),

@@ -172,7 +172,7 @@ describe("concurrency on a real file database over HTTP", () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
-			const ctx = buildCtx(config, db);
+			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			const app = createApp({ ctx, config });
 			const admin = createClient(app, config.publicUrl);
 			const setup = await admin.post<{ workspace: { slug: string } }>(

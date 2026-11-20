@@ -15,10 +15,13 @@ import type { PgliteDatabase } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
 import type { Ctx, FileStore, Mailer, Secrets } from "../ctx";
 import { asDb, type Dialect, dialectOf, execRaw } from "../db/dialect";
-import { migrate } from "../db/migrate";
+import { MIGRATIONS, migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
 import { guardPglite } from "./pglite";
+
+// For counters outside core (the server's tests): the statements a pooled PGlite runs.
+export { pgliteProbe } from "./pglite";
 
 export type TestCtx = Ctx & {
 	/** Moves the controllable clock forward. */
@@ -194,9 +197,15 @@ async function resetClaimed(): Promise<void> {
 	for (const opening of used) {
 		const { db, tables } = await opening;
 		// Apart: settings a test changed (forceReadOnly) would bind the TRUNCATE.
-		await db.$client.exec("RESET ALL");
+		// DISCARD ALL also drops advisory locks, temp tables and prepared statements.
+		await db.$client.exec("DISCARD ALL");
 		await db.$client.exec(
 			`TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`,
+		);
+		// A tag a test added (a "newer" database) would fail the next migrate.
+		await db.$client.query(
+			"DELETE FROM __pulso_migrations WHERE tag <> ALL($1::text[])",
+			[MIGRATIONS.postgres.map((m) => m.tag)],
 		);
 	}
 }

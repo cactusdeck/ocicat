@@ -27,7 +27,7 @@ describe("buildCtx secrets", () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
-			const ctx = buildCtx(config, db);
+			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			const path = join(config.dataDir, "secret.key");
 			expect(existsSync(path)).toBe(true);
 			expect(statSync(path).mode & 0o777).toBe(0o600);
@@ -35,7 +35,9 @@ describe("buildCtx secrets", () => {
 			expect(blob).not.toContain("whsec_1");
 			expect(await ctx.secrets.decrypt(blob)).toBe("whsec_1");
 			// A second build in the same data dir reads the same key.
-			expect(await buildCtx(config, db).secrets.decrypt(blob)).toBe("whsec_1");
+			expect(
+				await buildCtx(config, { db, dialect: "sqlite" }).secrets.decrypt(blob),
+			).toBe("whsec_1");
 		} finally {
 			await close();
 		}
@@ -47,7 +49,7 @@ describe("buildCtx mail", () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
-			const ctx = buildCtx(config, db);
+			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			expect(ctx.mailer).not.toBeNull();
 			expect(await ctx.mailer?.ready()).toBe(false);
 			expect(ctx.mailEnv).toBeNull();
@@ -60,7 +62,9 @@ describe("buildCtx mail", () => {
 		const config = testConfig({ mailDelayMs: 1500 });
 		const { db, close } = await openDatabase(config);
 		try {
-			expect(buildCtx(config, db).mailDelayMs).toBe(1500);
+			expect(buildCtx(config, { db, dialect: "sqlite" }).mailDelayMs).toBe(
+				1500,
+			);
 		} finally {
 			await close();
 		}
@@ -75,7 +79,7 @@ describe("buildCtx mail", () => {
 		});
 		const { db, close } = await openDatabase(config);
 		try {
-			const ctx = buildCtx(config, db);
+			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			expect(await ctx.mailer?.ready()).toBe(true);
 			expect(ctx.mailEnv).toMatchObject({
 				host: "mail.x.com",
@@ -93,7 +97,7 @@ describe("buildCtx mail", () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
-			const ctx = buildCtx(config, db);
+			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			const { user } = await setup(ctx, {
 				instanceName: "Acme",
 				workspaceName: "Equipo",
@@ -146,14 +150,14 @@ describe("buildCtx files", () => {
 		const config = testConfig({ minFreeBytes: Number.MAX_SAFE_INTEGER });
 		const { db, close } = await openDatabase(config);
 		try {
-			const err = await buildCtx(config, db)
+			const err = await buildCtx(config, { db, dialect: "sqlite" })
 				.files.put(randomUUID(), new Uint8Array([1]))
 				.catch((e: unknown) => e);
 			expect((err as { code?: string }).code).toBe("storage_full");
 			const roomy = testConfig({ minFreeBytes: 0 });
 			const other = await openDatabase(roomy);
 			try {
-				await buildCtx(roomy, other.db).files.put(
+				await buildCtx(roomy, other).files.put(
 					randomUUID(),
 					new Uint8Array([1]),
 				);
@@ -186,12 +190,15 @@ describe("buildCtx files", () => {
 		const { db, close } = await openDatabase(config);
 		try {
 			const key = randomUUID();
-			await buildCtx(config, db).files.put(key, new Uint8Array([1]));
+			await buildCtx(config, { db, dialect: "sqlite" }).files.put(
+				key,
+				new Uint8Array([1]),
+			);
 			expect(fake.objects.has(`pulso/${key}`)).toBe(true);
 			expect(existsSync(join(config.dataDir, "files"))).toBe(false);
 			// A streamed upload passes through <dataDir>/tmp and leaves nothing there.
 			const streamed = randomUUID();
-			await buildCtx(config, db).files.putStream(
+			await buildCtx(config, { db, dialect: "sqlite" }).files.putStream(
 				streamed,
 				testBody([new Uint8Array([1, 2]), new Uint8Array([3])]).stream,
 				{ maxBytes: 10, deadlineMs: 10_000 },

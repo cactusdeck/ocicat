@@ -389,3 +389,77 @@ describe("PULSO_TIMEZONE", () => {
 		expect(message).not.toContain("\n");
 	});
 });
+
+describe("database (PULSO_DATABASE_URL, PULSO_DATABASE_POOL)", () => {
+	const thrown = (env: NodeJS.ProcessEnv): ConfigError => {
+		try {
+			loadConfig({ ...base, ...env });
+		} catch (e) {
+			return e as ConfigError;
+		}
+		throw new Error("loadConfig did not throw");
+	};
+
+	it("is SQLite in <PULSO_DATA_DIR>/pulso.db without a URL (or with an empty one)", () => {
+		for (const env of [
+			{},
+			{ PULSO_DATABASE_URL: "" },
+			{ PULSO_DATABASE_URL: "  " },
+		])
+			expect(
+				loadConfig({ ...base, PULSO_DATA_DIR: "/srv/pulso", ...env }).database,
+			).toEqual({ dialect: "sqlite", path: "/srv/pulso/pulso.db" });
+	});
+
+	it("is PostgreSQL with postgres:// or postgresql://, pool 10 by default", () => {
+		for (const url of [
+			"postgres://pulso:s3cr3t@db.internal:5432/pulso",
+			"postgresql://pulso:s3cr3t@db.internal/pulso?sslmode=require",
+		])
+			expect(loadConfig({ ...base, PULSO_DATABASE_URL: url }).database).toEqual(
+				{ dialect: "postgres", url, pool: 10 },
+			);
+	});
+
+	it("reads PULSO_DATABASE_POOL between 2 and 50", () => {
+		const url = "postgres://pulso@db/pulso";
+		for (const pool of ["2", "25", "50"])
+			expect(
+				loadConfig({
+					...base,
+					PULSO_DATABASE_URL: url,
+					PULSO_DATABASE_POOL: pool,
+				}).database,
+			).toEqual({ dialect: "postgres", url, pool: Number(pool) });
+		for (const pool of ["1", "51", "0", "abc", "10.5", "-3"]) {
+			const err = thrown({
+				PULSO_DATABASE_URL: url,
+				PULSO_DATABASE_POOL: pool,
+			});
+			expect(err).toBeInstanceOf(ConfigError);
+			expect(err.message).toContain("PULSO_DATABASE_POOL");
+			expect(err.message).toContain("PULSO_DATABASE_POOL=10");
+			expect(err.message).not.toContain("\n");
+		}
+	});
+
+	it("refuses another scheme or a malformed URL in one line, without repeating it (nor its password)", () => {
+		for (const url of [
+			"mysql://pulso:s3cr3t@db/pulso",
+			"sqlite:///data/pulso.db",
+			"file:/data/pulso.db",
+			"db.internal:5432/pulso?password=s3cr3t",
+			"postgres://pulso:s3cr3t@/pulso",
+			"postgres://pulso:s3cr3t@[db/pulso",
+			"postgres:pulso:s3cr3t@db/pulso",
+		]) {
+			const err = thrown({ PULSO_DATABASE_URL: url });
+			expect(err, url).toBeInstanceOf(ConfigError);
+			expect(err.message).toContain("PULSO_DATABASE_URL");
+			expect(err.message).toContain("postgres://");
+			expect(err.message).not.toContain("s3cr3t");
+			expect(err.message).not.toContain(url);
+			expect(err.message).not.toContain("\n");
+		}
+	});
+});

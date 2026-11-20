@@ -22,11 +22,15 @@ async function makeApp(overrides = {}) {
 }
 
 describe("createApp", () => {
-	it("answers /api/v1/health", async () => {
-		const { app } = await makeApp();
-		const res = await app.request("/api/v1/health");
-		expect(res.status).toBe(200);
-		expect(await res.json()).toEqual({ ok: true });
+	it("answers /api/v1/health with the kind of database and nothing more about it", async () => {
+		for (const dialect of ["sqlite", "postgres"] as const) {
+			const ctx = await createTestCtx({ dialect });
+			const app = createApp({ ctx, config: testConfig() });
+			const res = await app.request("/api/v1/health");
+			expect(res.status).toBe(200);
+			// No host, version or database name.
+			expect(await res.json()).toEqual({ ok: true, database: dialect });
+		}
 	});
 
 	it("answers /api/v1/instance before setup", async () => {
@@ -306,7 +310,7 @@ describe("concurrency on a real file database", () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
-			const ctx = buildCtx(config, db);
+			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			const app = createApp({ ctx, config });
 			const input = SetupInput.parse({
 				instanceName: "Prueba",

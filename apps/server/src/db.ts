@@ -9,7 +9,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import {
+	asDb,
 	type Db,
+	type Dialect,
+	MIGRATIONS,
 	type Migration,
 	migrate,
 	pendingMigrations,
@@ -18,7 +21,9 @@ import {
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { type Client, createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
-import type { Config } from "./config";
+import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import type { Config, DatabaseConfig } from "./config";
 
 export const BUSY_TIMEOUT_MS = 5000;
 const KEEP_BACKUPS = 5;
@@ -147,21 +152,50 @@ export function interruptedRestore(dataDir: string): string | null {
 	return `Una restauración se interrumpió a mitad (${marker}) y ${dataDir} puede tener mezclados datos viejos y restaurados.${where} Para seguir, deja en ${dataDir} pulso.db, secret.key y files/ de UNA sola de las dos carpetas (sin pulso.db-wal ni pulso.db-shm de la otra), borra ${marker} y vuelve a arrancar Pulso. No borres nada más hasta comprobarlo.`;
 }
 
+/** The database of the process: exactly one per run (see `buildCtx`). */
+export type OpenedDatabase = {
+	db: Db;
+	dialect: Dialect;
+	/** Closes every connection (with PostgreSQL, the pool and then the lock). */
+	close(): Promise<void>;
+};
+
+export type OpenOptions = {
+	/** Replaces the embedded migrations (tests). */
+	migrations?: Migration[];
+	/** Runs when there is something to migrate, before migrating (and before the SQLite copy). */
+	beforeMigrating?: () => void;
+	/** Where boot warnings go; `[pulso] …` on stderr by default. */
+	log?: (line: string) => void;
+	/** Builds the PostgreSQL clients (tests pass a fake); postgres-js by default. */
+	connect?: PgConnect;
+	/** Waits between connection attempts (tests). */
+	sleep?: (ms: number) => Promise<void>;
+};
+
+const warn = (line: string) => console.warn(`[pulso] ${line}`);
+
 /**
- * Opens (creating if needed) `<dataDir>/pulso.db` and migrates it. If the file
- * already existed and migrations are pending, it is copied to
- * `<dataDir>/backups/` first. Throws if the database is from a newer version.
+ * Opens the database `config.database` names and migrates it: SQLite in
+ * `<dataDir>/pulso.db` (created if needed) or PostgreSQL (`PULSO_DATABASE_URL`,
+ * see `openPostgres`). Throws if the database is from a newer version.
  *
- * Exactly one `Db` per file: the core write queue is keyed on its identity.
- * `options.migrations` replaces the embedded list (tests);
- * `options.beforeMigrating` runs when there is something to migrate, before
- * the pre-migration copy (the heartbeat says so). Refuses a data directory a
- * restore left half-way.
+ * Exactly one `Db` per database: the core write queue is keyed on its
+ * identity. Both refuse a data directory a restore left half-way (with
+ * PostgreSQL it still holds `secret.key` and `files/`).
  */
 export async function openDatabase(
 	config: Config,
-	options: { migrations?: Migration[]; beforeMigrating?: () => void } = {},
-): Promise<{ db: Db; close(): Promise<void> }> {
+	options: OpenOptions = {},
+): Promise<OpenedDatabase> {
+	prepareDataDir(config);
+	if (config.database.dialect === "postgres")
+		return openPostgres(config, config.database, options);
+	const { db, close } = await openSqlite(config, config.database.path, options);
+	return { db, dialect: "sqlite", close };
+}
+
+function prepareDataDir(config: Config): void {
 	try {
 		mkdirSync(config.dataDir, { recursive: true });
 		// An existing folder owned by someone else passes mkdir: try a real write.
@@ -178,7 +212,18 @@ export async function openDatabase(
 	}
 	const interrupted = interruptedRestore(config.dataDir);
 	if (interrupted !== null) throw new BootError(interrupted);
-	const file = join(config.dataDir, "pulso.db");
+}
+
+/**
+ * Opens (creating if needed) the SQLite file and migrates it. If the file
+ * already existed and migrations are pending, it is copied to
+ * `<dataDir>/backups/` first.
+ */
+async function openSqlite(
+	config: Config,
+	file: string,
+	options: OpenOptions,
+): Promise<{ db: Db; close(): Promise<void> }> {
 	const existed = existsSync(file);
 
 	// `timeout` is the busy timeout the client applies to every connection it
@@ -218,5 +263,198 @@ export async function openDatabase(
 		throw new BootError(
 			`No se puede abrir la base de datos (${file}): ${oneLine(err)}`,
 		);
+	}
+}
+
+// ── PostgreSQL ──────────────────────────────────────────────────────────────
+
+/** How the PostgreSQL clients are built: postgres-js, or a fake in tests. */
+export type PgConnect = (
+	url: string,
+	options: postgres.Options<Record<string, postgres.PostgresType>>,
+) => postgres.Sql;
+
+/** Fixed key of the "one Pulso per database" session lock: "Pulso" in ASCII. */
+export const PG_LOCK_KEY = 345567425391;
+/** Connection attempts at boot; each waits up to `PG_CONNECT_TIMEOUT_S`. */
+const PG_ATTEMPTS = 3;
+const PG_CONNECT_TIMEOUT_S = 3;
+/** Pauses between attempts: 3 × 3 s + 0.75 s stays under 10 s. */
+const PG_RETRY_WAITS_MS = [250, 500];
+const PG_MIN_VERSION = 140000;
+const PG_MAX_TESTED_MAJOR = 17;
+/** SQLSTATEs worth another attempt: the server is starting, or full. */
+const PG_TRANSIENT = new Set(["57P03", "53300"]);
+
+const silent = () => {};
+
+/** `host:port/database` of a URL `loadConfig` accepted: what messages show instead of it. */
+function pgWhere(url: string): string {
+	const u = new URL(url);
+	const name =
+		decodeURIComponent(u.pathname.slice(1)) || decodeURIComponent(u.username);
+	return `${u.hostname}:${u.port || "5432"}/${name}`;
+}
+
+/** One line of `err` without the URL or its password (raw or decoded). */
+function pgReason(err: unknown, url: string): string {
+	const e = err as { message?: unknown; code?: unknown };
+	let text =
+		(typeof e?.message === "string" && e.message.trim()) ||
+		(typeof e?.code === "string" && e.code) ||
+		String(err);
+	if (err instanceof postgres.PostgresError && !text.includes(err.code))
+		text = `${text} (${err.code})`;
+	let raw = "";
+	try {
+		raw = new URL(url).password;
+	} catch {
+		// loadConfig already checked it
+	}
+	const secrets = [url, raw, safeDecode(raw)].filter((x) => x.length > 0);
+	for (const secret of secrets) text = text.replaceAll(secret, "***");
+	return oneLine(text);
+}
+
+const safeDecode = (s: string): string => {
+	try {
+		return decodeURIComponent(s);
+	} catch {
+		return s;
+	}
+};
+
+/** A network failure or a server not ready yet; not what PostgreSQL refused. */
+const transient = (err: unknown): boolean =>
+	!(err instanceof postgres.PostgresError) || PG_TRANSIENT.has(err.code);
+
+const formatVersion = (num: number): string =>
+	`${Math.floor(num / 10000)}.${num % 10000}`;
+
+/**
+ * PostgreSQL in this order: a dedicated connection (never recycled) takes the
+ * session advisory lock, so a second Pulso on the same database refuses to
+ * start; the server version is checked (14 or newer; newer than 17 only
+ * warns); then the pool (`PULSO_DATABASE_POOL` connections, int8 parsed as a
+ * number, NOTICEs silent) migrates. The automatic pre-migration copy does not
+ * exist here: the log says to use `pg_dump` or the provider's backups.
+ * Messages name `host:port/database`, never the URL or its password.
+ */
+async function openPostgres(
+	config: Config,
+	database: Extract<DatabaseConfig, { dialect: "postgres" }>,
+	options: OpenOptions,
+): Promise<OpenedDatabase> {
+	const { url } = database;
+	const connect: PgConnect = options.connect ?? postgres;
+	const sleep =
+		options.sleep ??
+		((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+	const log = options.log ?? warn;
+	const where = pgWhere(url);
+
+	const lock = await lockDatabase(url, where, connect, sleep);
+	let pool: postgres.Sql | undefined;
+	try {
+		const [row] = await lock.unsafe("SHOW server_version_num");
+		const version = Number(
+			(row as { server_version_num?: unknown }).server_version_num,
+		);
+		if (version < PG_MIN_VERSION)
+			throw new BootError(
+				`PostgreSQL ${formatVersion(version)} en ${where} es demasiado antiguo: Pulso necesita PostgreSQL 14 o más nuevo.`,
+			);
+		if (Math.floor(version / 10000) > PG_MAX_TESTED_MAJOR)
+			log(
+				`Aviso: PostgreSQL ${formatVersion(version)} es más nuevo que las versiones con las que se prueba Pulso (14 a 17).`,
+			);
+		if (existsSync(join(config.dataDir, "pulso.db")))
+			log(
+				`Aviso: se ignora la base SQLite ${join(config.dataDir, "pulso.db")}: los datos están en PostgreSQL (${where}).`,
+			);
+
+		pool = connect(url, {
+			max: database.pool,
+			onnotice: silent,
+			// Instants are int8 (bigint): numbers, as with SQLite, not strings.
+			types: {
+				bigint: { to: 20, from: [20], parse: Number, serialize: String },
+			},
+		});
+		const db = asDb(drizzlePg(pool, { schema }));
+		const list = options.migrations ?? MIGRATIONS.postgres;
+		const pending = await pendingMigrations(db, list);
+		if (pending.length > 0) {
+			options.beforeMigrating?.();
+			if (pending.length < list.length)
+				log(
+					`Se actualiza la base de datos (${where}) sin copia previa: con PostgreSQL, Pulso no copia la base. Haz tus copias con pg_dump o con las del proveedor.`,
+				);
+		}
+		await migrate(db, { migrations: list });
+		const opened = pool;
+		return {
+			db,
+			dialect: "postgres",
+			close: async () => {
+				await opened.end();
+				await lock.end();
+			},
+		};
+	} catch (err) {
+		await pool?.end({ timeout: 0 }).catch(() => {});
+		await lock.end({ timeout: 0 }).catch(() => {});
+		if (err instanceof PulsoError || err instanceof BootError) throw err;
+		throw new BootError(
+			`No se puede abrir la base de datos PostgreSQL (${where}): ${pgReason(err, url)}`,
+		);
+	}
+}
+
+/**
+ * Connects the lock client (up to 3 attempts within 10 s) and takes the
+ * advisory lock on it. Its connection is never recycled: postgres-js would
+ * drop a session lock silently with the connection.
+ */
+async function lockDatabase(
+	url: string,
+	where: string,
+	connect: PgConnect,
+	sleep: (ms: number) => Promise<void>,
+): Promise<postgres.Sql> {
+	for (let attempt = 1; ; attempt++) {
+		const client = connect(url, {
+			max: 1,
+			max_lifetime: null,
+			idle_timeout: null,
+			connect_timeout: PG_CONNECT_TIMEOUT_S,
+			onnotice: silent,
+		});
+		let locked: unknown;
+		try {
+			const [row] = await client.unsafe(
+				`SELECT pg_try_advisory_lock(${PG_LOCK_KEY}) AS locked`,
+			);
+			locked = (row as { locked?: unknown }).locked;
+		} catch (err) {
+			await client.end({ timeout: 0 }).catch(() => {});
+			if (!transient(err))
+				throw new BootError(
+					`PostgreSQL rechazó la conexión a ${where}: ${pgReason(err, url)}. Revisa el usuario, la contraseña y el nombre de la base en PULSO_DATABASE_URL.`,
+				);
+			if (attempt >= PG_ATTEMPTS)
+				throw new BootError(
+					`No se puede conectar a PostgreSQL en ${where} (${PG_ATTEMPTS} intentos): ${pgReason(err, url)}. Comprueba PULSO_DATABASE_URL y que la base esté en marcha y acepte conexiones desde aquí.`,
+				);
+			await sleep(PG_RETRY_WAITS_MS[attempt - 1] ?? 0);
+			continue;
+		}
+		if (locked !== true) {
+			await client.end({ timeout: 0 }).catch(() => {});
+			throw new BootError(
+				`Otro Pulso ya usa esta base de datos (${where}). Pulso funciona como un solo proceso por base: detén el otro antes de arrancar este.`,
+			);
+		}
+		return client;
 	}
 }

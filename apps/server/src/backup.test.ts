@@ -500,10 +500,9 @@ describe("restoreBackup", () => {
 			readdirSync(config.dataDir).filter((n) => n.startsWith(".restore")),
 		).toEqual([]);
 		// The restored database opens and migrates nothing.
-		const reopened = await openDatabase({
-			...testConfig(),
-			dataDir: config.dataDir,
-		});
+		const reopened = await openDatabase(
+			testConfig({ dataDir: config.dataDir }),
+		);
 		await reopened.close();
 	});
 
@@ -695,10 +694,9 @@ describe("restoreBackup", () => {
 			}),
 		).rejects.toThrow(/No borres nada/);
 		expect(existsSync(marker)).toBe(true);
-		const boot = await openDatabase({
-			...testConfig(),
-			dataDir: config.dataDir,
-		}).catch((e: unknown) => e);
+		const boot = await openDatabase(
+			testConfig({ dataDir: config.dataDir }),
+		).catch((e: unknown) => e);
 		expect(boot).toBeInstanceOf(BootError);
 		const message = (boot as Error).message;
 		expect(message).toMatch(/restauración se interrumpió/);
@@ -781,11 +779,11 @@ describe("restoreBackup", () => {
 		expect(existsSync(secretKeyPath(config))).toBe(false);
 
 		// What main.ts does on the next start.
-		const full = { ...testConfig(), dataDir: config.dataDir };
+		const full = testConfig({ dataDir: config.dataDir });
 		const { db, close } = await openDatabase(full);
 		try {
 			const keyExisted = existsSync(secretKeyPath(full));
-			const ctx = buildCtx(full, db);
+			const ctx = buildCtx(full, { db, dialect: "sqlite" });
 			const lines: string[] = [];
 			expect(await guardSecretKey(ctx, keyExisted, (l) => lines.push(l))).toBe(
 				1,

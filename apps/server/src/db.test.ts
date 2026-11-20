@@ -125,7 +125,7 @@ describe("openDatabase", () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
-			const ctx = buildCtx(config, db);
+			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			const seen = await runTx(ctx, async (tx) => ({
 				fk: await tx.all<{ foreign_keys: number }>(sql`PRAGMA foreign_keys`),
 				bt: await tx.all<{ timeout: number }>(sql`PRAGMA busy_timeout`),

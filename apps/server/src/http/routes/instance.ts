@@ -4,7 +4,8 @@ import type { RouteDeps } from "../app";
 
 export function instanceRoutes({ ctx, config, setupGate }: RouteDeps): Hono {
 	const routes = new Hono();
-	routes.get("/health", (c) => c.json({ ok: true }));
+	// Which database, never where it is (host, version or name).
+	routes.get("/health", (c) => c.json({ ok: true, database: ctx.dialect }));
 	routes.get("/instance", async (c) => {
 		const instance = await getInstance(ctx);
 		return c.json({

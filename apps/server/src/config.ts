@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { TrustProxy } from "./http/clientIp";
 
 export class ConfigError extends Error {
@@ -25,12 +25,21 @@ export type S3Config = {
 	pathStyle: boolean;
 };
 
+/**
+ * Where the data lives: the SQLite file (default) or a PostgreSQL server
+ * (`PULSO_DATABASE_URL`). The URL carries the password: never log or echo it.
+ */
+export type DatabaseConfig =
+	| { dialect: "sqlite"; path: string }
+	| { dialect: "postgres"; url: string; pool: number };
+
 export type Config = {
 	/** Public origin without trailing slash, e.g. `https://tablero.miempresa.com`. */
 	publicUrl: string;
 	port: number;
-	/** Absolute directory holding `pulso.db` and `backups/`. */
+	/** Absolute directory holding `pulso.db` (with SQLite), `secret.key`, `files/` and `backups/`. */
 	dataDir: string;
+	database: DatabaseConfig;
 	smtp: SmtpConfig | null;
 	google: OAuthConfig | null;
 	github: OAuthConfig | null;
@@ -283,6 +292,50 @@ function parseTimeZone(raw: string | undefined): string {
 	return value;
 }
 
+const DATABASE_EXAMPLE =
+	"PULSO_DATABASE_URL=postgres://pulso:clave@db.miempresa.com:5432/pulso";
+const DEFAULT_POOL = 10;
+
+/**
+ * `PULSO_DATABASE_URL` (unset or empty: SQLite in `<dataDir>/pulso.db`) and
+ * `PULSO_DATABASE_POOL` (2–50, default 10). A bad URL is never repeated: it
+ * carries the password.
+ */
+function parseDatabase(
+	env: NodeJS.ProcessEnv,
+	dataDir: string,
+): DatabaseConfig {
+	const pool = parsePool(env.PULSO_DATABASE_POOL);
+	const url = env.PULSO_DATABASE_URL?.trim();
+	if (!url) return { dialect: "sqlite", path: join(dataDir, "pulso.db") };
+	if (!/^postgres(ql)?:\/\//i.test(url))
+		throw new ConfigError(
+			`PULSO_DATABASE_URL tiene que empezar por postgres:// o postgresql:// (para SQLite, no la definas). Ejemplo: ${DATABASE_EXAMPLE}`,
+		);
+	let hostname = "";
+	try {
+		hostname = new URL(url).hostname;
+	} catch {
+		// reported below, like a URL without a server
+	}
+	if (hostname === "")
+		throw new ConfigError(
+			`PULSO_DATABASE_URL no es una dirección válida: tiene que llevar el servidor (si la clave tiene @, /, : o #, escríbelos codificados, como %40). Ejemplo: ${DATABASE_EXAMPLE}`,
+		);
+	return { dialect: "postgres", url, pool };
+}
+
+function parsePool(raw: string | undefined): number {
+	const value = raw?.trim();
+	if (!value) return DEFAULT_POOL;
+	const pool = Number(value);
+	if (!/^\d+$/.test(value) || pool < 2 || pool > 50)
+		throw new ConfigError(
+			`PULSO_DATABASE_POOL debe ser un número entero entre 2 y 50 (recibido «${value}»). Ejemplo: PULSO_DATABASE_POOL=${DEFAULT_POOL}`,
+		);
+	return pool;
+}
+
 /** `smtp://` or `smtps://` with a host (credentials and port optional). */
 function isSmtpUrl(value: string): boolean {
 	try {
@@ -320,10 +373,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	}
 
 	const webDir = env.PULSO_WEB_DIR?.trim();
+	const dataDir = parseDataDir(env);
 	return {
 		publicUrl,
 		port,
-		dataDir: parseDataDir(env),
+		dataDir,
+		database: parseDatabase(env, dataDir),
 		smtp,
 		google: parseOAuth(env, "GOOGLE"),
 		github: parseOAuth(env, "GITHUB"),

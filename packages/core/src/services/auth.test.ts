@@ -273,7 +273,8 @@ describe("write queue with a file-backed database", () => {
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 	// PGlite has a single session: there a plain read waits for the open
-	// transaction (a real PostgreSQL would answer it, like SQLite's WAL).
+	// transaction. On a real PostgreSQL the same case runs in the server's
+	// db.postgres.test.ts (with PULSO_TEST_PG_URL).
 	it.skipIf(testDialect() === "postgres")(
 		"resolveSession (plain read) works while a transaction is open",
 		async () => {

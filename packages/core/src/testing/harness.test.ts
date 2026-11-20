@@ -1,6 +1,8 @@
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx } from "../ctx";
-import { asDb, dialectOf } from "../db/dialect";
+import { asDb, dialectOf, execRaw, rowsRaw } from "../db/dialect";
+import { pendingMigrations } from "../db/migrate";
 import { instanceSettings, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import {
@@ -109,6 +111,40 @@ describe("createTestCtx on either database", { timeout: 30_000 }, () => {
 		for (const ctx of [a, b]) {
 			expect(await ctx.db.select().from(instanceSettings)).toEqual([]);
 			await ctx.db.insert(instanceSettings).values({ key: "k", value: "v" });
+		}
+	});
+
+	// These two run in order too: session state and unknown migration tags.
+	it("a PostgreSQL session left with a lock, a temp table, a prepared statement and a future migration…", async () => {
+		for (const ctx of [
+			await createTestCtx({ dialect: "postgres" }),
+			await createTestCtx({ dialect: "postgres" }),
+		]) {
+			await execRaw(
+				ctx.db,
+				sql`INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', 1)`,
+			);
+			await execRaw(ctx.db, sql`SELECT pg_advisory_lock(42)`);
+			await execRaw(ctx.db, sql`CREATE TEMP TABLE leftover (id text)`);
+			await execRaw(ctx.db, sql`PREPARE leftover_q AS SELECT 1`);
+		}
+	});
+
+	it("…starts the next test clean", async () => {
+		for (const ctx of [
+			await createTestCtx({ dialect: "postgres" }),
+			await createTestCtx({ dialect: "postgres" }),
+		]) {
+			expect(await pendingMigrations(ctx.db)).toEqual([]);
+			const [state] = await rowsRaw<{
+				locks: number;
+				temp: string | null;
+				prepared: number;
+			}>(
+				ctx.db,
+				sql`SELECT (SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory') AS locks, to_regclass('pg_temp.leftover')::text AS temp, (SELECT count(*)::int FROM pg_prepared_statements) AS prepared`,
+			);
+			expect(state).toEqual({ locks: 0, temp: null, prepared: 0 });
 		}
 	});
 
