@@ -95,6 +95,8 @@ docker compose cp ./ca.pem pulso:/data/ca.pem
 PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso?sslmode=verify-full&sslrootcert=/data/ca.pem
 ```
 
+Algunos proveedores (Neon, por ejemplo) añaden `channel_binding=require` a la dirección que te dan. El cliente de PostgreSQL de Pulso no hace _channel binding_: Pulso quita ese parámetro, deja un aviso en el registro y se conecta con la clave (SCRAM-SHA-256) y el cifrado que pida `sslmode`. Otros parámetros que solo entienden las herramientas de PostgreSQL (`gssencmode`, por ejemplo) hacen que PostgreSQL rechace la conexión; el mensaje nombra el parámetro para que lo quites de la dirección.
+
 ## Conexiones: `PULSO_DATABASE_POOL`
 
 Pulso abre **10 conexiones** a la vez como máximo, y una más aparte para el bloqueo de abajo. Con `PULSO_DATABASE_POOL` lo cambias, entre `2` y `50`. Súbelo solo si tienes muchas personas usando Pulso a la vez y PostgreSQL admite esas conexiones (mira `max_connections` en tu plan); bájalo si tu proveedor te da pocas.

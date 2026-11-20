@@ -303,6 +303,60 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		}
 	});
 
+	it("drops channel_binding (Neon's default URL) with a warning: postgres-js would send it to PostgreSQL as a setting", async () => {
+		const fake = fakePostgres({ poolError: new Error("stop here") });
+		const log: string[] = [];
+		await failure(
+			openDatabase(
+				pgConfig(`${URL_}?sslmode=require&channel_binding=require`),
+				{ connect: fake.connect, sleep: fake.sleep, log: (l) => log.push(l) },
+			),
+		);
+		expect(fake.made).toHaveLength(2);
+		for (const client of fake.made) {
+			expect(client.url).not.toContain("channel_binding");
+			expect(client.url).toContain("sslmode=require");
+		}
+		expect(log).toHaveLength(1);
+		expect(log[0]).toContain("channel_binding");
+		expect(log[0]).not.toContain(PASSWORD);
+	});
+
+	it("drops channel_binding=disable without a word", async () => {
+		const fake = fakePostgres({ poolError: new Error("stop here") });
+		const log: string[] = [];
+		await failure(
+			openDatabase(pgConfig(`${URL_}?channel_binding=disable`), {
+				connect: fake.connect,
+				sleep: fake.sleep,
+				log: (l) => log.push(l),
+			}),
+		);
+		for (const client of fake.made)
+			expect(client.url).not.toContain("channel_binding");
+		expect(log).toEqual([]);
+	});
+
+	it("names the URL parameter PostgreSQL does not know, instead of blaming the password", async () => {
+		const fake = fakePostgres({
+			connectErrors: [
+				new postgres.PostgresError({
+					code: "42704",
+					message: `unrecognized configuration parameter "gssencmode"`,
+				} as never),
+			],
+		});
+		const err = await failure(
+			openDatabase(pgConfig(`${URL_}?gssencmode=disable`), {
+				connect: fake.connect,
+				sleep: fake.sleep,
+			}),
+		);
+		expect(err.message).toContain("gssencmode");
+		expect(err.message).toContain("PULSO_DATABASE_URL");
+		expect(err.message).not.toMatch(/contraseña/);
+	});
+
 	it("refuses to start when the sslrootcert file cannot be read", async () => {
 		const fake = fakePostgres({});
 		const err = await failure(

@@ -293,18 +293,41 @@ type PgOptions = postgres.Options<Record<string, postgres.PostgresType>>;
 type PgOpen = (options: PgOptions) => postgres.Sql;
 
 /**
- * What postgres-js gets from `PULSO_DATABASE_URL`. It would send
- * `sslrootcert` to PostgreSQL as a setting (and fail), so Pulso reads it:
- * `system` is full verification with the system's authorities; a file path
- * is a CA to verify the server against (certificate and host name).
+ * What postgres-js gets from `PULSO_DATABASE_URL`. It sends every parameter
+ * it does not know to PostgreSQL as a setting (FATAL 42704), so Pulso takes
+ * these two out:
+ * - `sslrootcert`: `system` is full verification with the system's
+ *   authorities; a file path is a CA to verify the server against
+ *   (certificate and host name).
+ * - `channel_binding` (in Neon's URLs): postgres-js 3.4.9 speaks
+ *   SCRAM-SHA-256 without channel binding, so it is dropped; anything but
+ *   `disable` gets a warning in `notes`.
  */
-function pgTarget(url: string): { url: string; tls: Pick<PgOptions, "ssl"> } {
+function pgTarget(url: string): {
+	url: string;
+	tls: Pick<PgOptions, "ssl">;
+	notes: string[];
+} {
 	const parsed = new URL(url);
+	const notes: string[] = [];
+	const binding = parsed.searchParams.get("channel_binding");
+	if (binding !== null) {
+		parsed.searchParams.delete("channel_binding");
+		if (binding !== "disable")
+			notes.push(
+				`Aviso: se quita channel_binding=${binding} de PULSO_DATABASE_URL: el cliente de PostgreSQL de Pulso no hace channel binding (SCRAM-SHA-256-PLUS). Se conecta con SCRAM-SHA-256 y el TLS que pida sslmode.`,
+			);
+	}
 	const root = parsed.searchParams.get("sslrootcert");
-	if (root === null) return { url, tls: {} };
+	if (root === null)
+		return {
+			url: binding === null ? url : parsed.toString(),
+			tls: {},
+			notes,
+		};
 	parsed.searchParams.delete("sslrootcert");
 	if (root === "system")
-		return { url: parsed.toString(), tls: { ssl: "verify-full" } };
+		return { url: parsed.toString(), tls: { ssl: "verify-full" }, notes };
 	let ca: string;
 	try {
 		ca = readFileSync(root, "utf8");
@@ -314,7 +337,7 @@ function pgTarget(url: string): { url: string; tls: Pick<PgOptions, "ssl"> } {
 			`No se puede leer el certificado que nombra sslrootcert en PULSO_DATABASE_URL (${root}): ${typeof code === "string" ? code : oneLine(err)}.`,
 		);
 	}
-	return { url: parsed.toString(), tls: { ssl: { ca } } };
+	return { url: parsed.toString(), tls: { ssl: { ca } }, notes };
 }
 
 /** `host:port/database` of a URL `loadConfig` accepted: what messages show instead of it. */
@@ -353,6 +376,16 @@ const safeDecode = (s: string): string => {
 	}
 };
 
+/**
+ * The setting PostgreSQL did not recognize (42704 at connection time): a URL
+ * parameter postgres-js passed on as a setting; `null` for any other error.
+ */
+function unknownSetting(err: unknown): string | null {
+	if (!(err instanceof postgres.PostgresError) || err.code !== "42704")
+		return null;
+	return /parameter "([^"]+)"/.exec(err.message)?.[1] ?? null;
+}
+
 /** A network failure or a server not ready yet; not what PostgreSQL refused. */
 const transient = (err: unknown): boolean =>
 	!(err instanceof postgres.PostgresError) || PG_TRANSIENT.has(err.code);
@@ -383,6 +416,7 @@ async function openPostgres(
 	const log = options.log ?? warn;
 	const where = pgWhere(url);
 	const target = pgTarget(url);
+	for (const note of target.notes) log(note);
 	const open: PgOpen = (more) =>
 		connect(target.url, { ...target.tls, ...more });
 
@@ -476,10 +510,16 @@ async function lockDatabase(
 		} catch (err) {
 			// Not awaited: a client stuck connecting must not hold the boot.
 			client.end({ timeout: 0 }).catch(() => {});
-			if (!transient(err))
+			if (!transient(err)) {
+				const setting = unknownSetting(err);
 				throw new BootError(
-					`PostgreSQL rechazó la conexión a ${where}: ${pgReason(err, url)}. Revisa el usuario, la contraseña y el nombre de la base en PULSO_DATABASE_URL.`,
+					`PostgreSQL rechazó la conexión a ${where}: ${pgReason(err, url)}. ${
+						setting !== null
+							? `PULSO_DATABASE_URL lleva el parámetro «${setting}», que PostgreSQL no reconoce: quítalo de la URL.`
+							: "Revisa el usuario, la contraseña y el nombre de la base en PULSO_DATABASE_URL."
+					}`,
 				);
+			}
 			const wait = PG_RETRY_WAITS_MS[attempt - 1] ?? 0;
 			// Another attempt needs at least a second of the budget after its wait.
 			const left = PG_CONNECT_BUDGET_MS - (Date.now() - started) - wait;
