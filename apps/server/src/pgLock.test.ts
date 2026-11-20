@@ -97,6 +97,32 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 		await watch.stop();
 	});
 
+	it("a connection that closes while a check is answering is taken again at once, not 30 s later", async () => {
+		let answer: (rows: unknown[]) => void = () => {};
+		const client = {
+			unsafe: () =>
+				new Promise((r) => {
+					answer = r;
+				}),
+			end: async () => {},
+		} as unknown as postgres.Sql;
+		const relock = vi.fn(async () => hold(200).hold);
+		const watch = watchLock({
+			hold: { client, pid: 100 },
+			relock,
+			log: () => {},
+			onTaken: vi.fn(),
+			where: "db:5432/pulso",
+		});
+		await vi.advanceTimersByTimeAsync(PG_LOCK_CHECK_MS);
+		// The check is out; the connection closes; then the (stale) answer arrives.
+		watch.closed(client);
+		answer([{ pid: 100 }]);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(relock).toHaveBeenCalledTimes(1);
+		await watch.stop();
+	});
+
 	it("a check that fails or never answers counts as a lost connection", async () => {
 		const first = hold(100, () => refused());
 		const relock = vi.fn(async () => hold(200).hold);

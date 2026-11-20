@@ -182,8 +182,10 @@ export function watchLock(opts: {
 
 	const pass = async () => {
 		if (!lost) {
-			if (await stillHeld()) return schedule(PG_LOCK_CHECK_MS);
+			const held = await stillHeld();
 			if (stopped) return;
+			// `closed()` may have come while the check was out: it counts.
+			if (held && !lost) return schedule(PG_LOCK_CHECK_MS);
 			markLost();
 		}
 		let next: LockHold | null;
