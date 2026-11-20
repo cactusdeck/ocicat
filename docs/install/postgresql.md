@@ -103,7 +103,7 @@ Pulso abre **10 conexiones** a la vez como máximo, y una más aparte para el bl
 
 ## Un solo Pulso por base
 
-Pulso funciona como **un solo proceso**. Al arrancar toma un bloqueo en la base y lo mantiene mientras corre. Un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar con el mensaje:
+Pulso funciona como **un solo proceso**. Al arrancar toma un bloqueo en la base, en una conexión aparte. Un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar con el mensaje:
 
 > Otro Pulso ya usa esta base de datos (servidor:puerto/base)…
 
@@ -112,6 +112,12 @@ Esto evita que dos servidores escriban a la vez y estropeen los datos. Por eso:
 - No escales Pulso a varias réplicas en tu plataforma: déjalo en **una**.
 - Al actualizar, la plataforma tiene que **parar el viejo antes de arrancar el nuevo**: mientras el viejo siga en marcha, el nuevo no arranca.
 - La conexión tiene que ser directa a PostgreSQL, o a un PgBouncer en modo **«session»**. En modo «transaction» el bloqueo no funciona.
+
+El bloqueo dura lo que dura esa conexión. Si se corta (PostgreSQL se reinicia, el proveedor hace mantenimiento, se cae la red), Pulso lo nota al momento o, como mucho, en 30 segundos (lo comprueba cada 30 s) y lo vuelve a pedir en una conexión nueva:
+
+- Si lo consigue, sigue funcionando y lo dice en el registro («Pulso recuperó el bloqueo…»).
+- Si PostgreSQL no responde, lo dice en el registro y lo vuelve a intentar tras 1, 2, 4… segundos, hasta cada 30 s, mientras haga falta.
+- Si mientras tanto **otro Pulso** tomó el bloqueo, este se detiene de forma ordenada con el **código de salida 3** («Otro Pulso tomó el bloqueo…»), para que nunca escriban dos a la vez. Si tu plataforma lo vuelve a arrancar, ese arranque se negará mientras el otro siga en marcha: busca y para el proceso que sobra.
 
 Al arrancar, Pulso prueba la conexión hasta 3 veces en unos 10 segundos y comprueba la versión: con PostgreSQL 13 o anterior no arranca; con una más nueva que 17 arranca y deja un aviso en el registro. Lo demás está en [Configuración](configuracion.md#base-de-datos).
 

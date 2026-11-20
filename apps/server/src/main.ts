@@ -7,7 +7,7 @@ import { startHeartbeat } from "./backup";
 import { ConfigError, loadConfig } from "./config";
 import { buildCtx, prepareStorage, secretKeyPath, uploadTempDir } from "./ctx";
 import { startCycleJobs } from "./cycleJobs";
-import { BootError, openDatabase } from "./db";
+import { BootError, EXIT_LOCK_TAKEN, openDatabase } from "./db";
 import { createApp } from "./http/app";
 import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
@@ -49,10 +49,17 @@ async function main(): Promise<void> {
 	// leaves it to go stale in 30 s (6 h if it died migrating).
 	const heartbeat = startHeartbeat(config.dataDir);
 	process.on("exit", () => heartbeat.stop());
+	// PostgreSQL: another Pulso took the lock while its connection was cut.
+	// Until the server runs there is nothing to wind down; then, a clean stop.
+	let lockTaken = (message: string): void => {
+		console.error(`[pulso] ${message}`);
+		process.exit(EXIT_LOCK_TAKEN);
+	};
 	// The database driver is synchronous: no beat while migrating, so the
 	// heartbeat says "migrating" (restore then waits up to 6 h, not 30 s).
 	const database = await openDatabase(config, {
 		beforeMigrating: () => heartbeat.setMigrating(true),
+		onLockTaken: (message) => lockTaken(message),
 	}).catch((err: unknown) => {
 		if (err instanceof PulsoError || err instanceof BootError)
 			return fail(err.message);
@@ -139,11 +146,12 @@ async function main(): Promise<void> {
 	});
 
 	let stopping = false;
-	const shutdown = (signal: string) => {
+	/** Stops in order and exits with `code` (1 if it takes more than 10 s and `code` is 0). */
+	const shutdown = (why: string, code = 0) => {
 		if (stopping) return;
 		stopping = true;
-		console.log(`${signal} recibido, cerrando…`);
-		setTimeout(() => process.exit(1), 10_000).unref();
+		console.log(`${why}, cerrando…`);
+		setTimeout(() => process.exit(code || 1), 10_000).unref();
 		// Order matters: the background jobs (mail and imports included) and the
 		// webhook loop stop first (a sweep, send, piece or delivery in progress finishes), then the live sockets get `bye shutdown` and close, then the
 		// MCP sessions (their open streams would hold server.close() just like
@@ -163,7 +171,7 @@ async function main(): Promise<void> {
 				server.close(() => {
 					database
 						.close()
-						.then(() => process.exit(0))
+						.then(() => process.exit(code))
 						.catch((err: unknown) => {
 							console.error(err);
 							process.exit(1);
@@ -173,8 +181,12 @@ async function main(): Promise<void> {
 				if ("closeIdleConnections" in server) server.closeIdleConnections();
 			});
 	};
-	process.on("SIGTERM", () => shutdown("SIGTERM"));
-	process.on("SIGINT", () => shutdown("SIGINT"));
+	process.on("SIGTERM", () => shutdown("SIGTERM recibido"));
+	process.on("SIGINT", () => shutdown("SIGINT recibido"));
+	lockTaken = (message) => {
+		console.error(`[pulso] ${message}`);
+		shutdown("Otro Pulso tiene el bloqueo de la base", EXIT_LOCK_TAKEN);
+	};
 }
 
 main().catch((err: unknown) => {

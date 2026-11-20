@@ -4,6 +4,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { PG_LOCK_KEY } from "./pgLock";
 import { PG_TEST_URL, tempDir, tempPgDatabase } from "./testing";
 
 // The built server, started as a process: what a person sees when the
@@ -137,6 +138,34 @@ describe.skipIf(!PG_TEST_URL)(
 					await admin`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = ${name}`;
 				expect(row?.n).toBe(0);
 			} finally {
+				await admin.end();
+			}
+		}, 60_000);
+
+		it("stops with exit code 3 when another process takes its lock while the lock connection is cut", async () => {
+			const url = await tempPgDatabase();
+			const name = new URL(url).pathname.slice(1);
+			const run = await start(url);
+			await listening(run);
+			const other = postgres(url, { max: 1, onnotice: () => {} });
+			const admin = postgres(PG_TEST_URL as string, {
+				max: 1,
+				onnotice: () => {},
+			});
+			try {
+				const [holder] = await admin`
+					SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+					WHERE l.locktype = 'advisory' AND l.granted AND a.datname = ${name}`;
+				// Waits inside PostgreSQL: it gets the lock the moment the session ends.
+				const taking = other.unsafe(`SELECT pg_advisory_lock(${PG_LOCK_KEY})`);
+				await new Promise((r) => setTimeout(r, 100));
+				await admin`SELECT pg_terminate_backend(${holder?.pid as number})`;
+				await taking;
+				expect(await run.exit).toBe(3);
+				expect(run.output()).toContain("Otro Pulso tomó el bloqueo");
+				expect(run.output()).not.toContain(url);
+			} finally {
+				await other.end();
 				await admin.end();
 			}
 		}, 60_000);

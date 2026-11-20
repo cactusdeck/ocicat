@@ -25,6 +25,17 @@ import { drizzle } from "drizzle-orm/libsql";
 import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { Config, DatabaseConfig } from "./config";
+import {
+	type LockHold,
+	type LockWatch,
+	lockClientOptions,
+	PG_LOCK_SQL,
+	takeLockAgain,
+	watchLock,
+	withDeadline,
+} from "./pgLock";
+
+export { EXIT_LOCK_TAKEN, PG_LOCK_KEY } from "./pgLock";
 
 export const BUSY_TIMEOUT_MS = 5000;
 const KEEP_BACKUPS = 5;
@@ -172,6 +183,11 @@ export type OpenOptions = {
 	connect?: PgConnect;
 	/** Waits between connection attempts (tests). */
 	sleep?: (ms: number) => Promise<void>;
+	/**
+	 * PostgreSQL: another process took the lock while its connection was cut
+	 * (see `watchLock`); the server stops. Only logged by default.
+	 */
+	onLockTaken?: (message: string) => void;
 };
 
 const warn = (line: string) => console.warn(`[pulso] ${line}`);
@@ -272,8 +288,6 @@ async function openSqlite(
 /** How the PostgreSQL clients are built: postgres-js, or a fake in tests. */
 export type PgConnect = (url: string, options: PgOptions) => postgres.Sql;
 
-/** Fixed key of the "one Pulso per database" session lock: "Pulso" in ASCII. */
-export const PG_LOCK_KEY = 345567425391;
 /** Connection attempts at boot; each one ends after `PG_CONNECT_TIMEOUT_S` at most. */
 const PG_ATTEMPTS = 3;
 const PG_CONNECT_TIMEOUT_S = 3;
@@ -420,10 +434,12 @@ async function openPostgres(
 	const open: PgOpen = (more) =>
 		connect(target.url, { ...target.tls, ...more });
 
-	const lock = await lockDatabase(url, where, open, sleep);
+	let watch: LockWatch | undefined;
+	const lockClosed = (client: postgres.Sql) => watch?.closed(client);
+	const lock = await lockDatabase(url, where, open, sleep, lockClosed);
 	let pool: postgres.Sql | undefined;
 	try {
-		const [row] = await lock.unsafe("SHOW server_version_num");
+		const [row] = await lock.client.unsafe("SHOW server_version_num");
 		const version = Number(
 			(row as { server_version_num?: unknown }).server_version_num,
 		);
@@ -458,17 +474,27 @@ async function openPostgres(
 		}
 		await migrate(db, { migrations: list });
 		const opened = pool;
+		const watching = watchLock({
+			hold: lock,
+			relock: (previousPid) => takeLockAgain(open, previousPid, lockClosed),
+			log,
+			onTaken: options.onLockTaken ?? log,
+			where,
+			reason: (err) => pgReason(err, url),
+		});
+		watch = watching;
 		return {
 			db,
 			dialect: "postgres",
 			close: async () => {
+				const current = await watching.stop();
 				await opened.end();
-				await lock.end();
+				await current.client.end();
 			},
 		};
 	} catch (err) {
 		await pool?.end({ timeout: 0 }).catch(() => {});
-		await lock.end({ timeout: 0 }).catch(() => {});
+		await lock.client.end({ timeout: 0 }).catch(() => {});
 		if (err instanceof PulsoError || err instanceof BootError) throw err;
 		throw new BootError(
 			`No se puede abrir la base de datos PostgreSQL (${where}): ${pgReason(err, url)}`,
@@ -482,31 +508,35 @@ async function openPostgres(
  * query on its own (a server that closes the connection, or answers 53300),
  * so every attempt also has a hard deadline of its own. The connection is
  * never recycled: postgres-js would drop a session lock silently with it.
+ * `onclose` hears when the connection of a client closes (`watchLock`).
  */
 async function lockDatabase(
 	url: string,
 	where: string,
 	open: PgOpen,
 	sleep: (ms: number) => Promise<void>,
-): Promise<postgres.Sql> {
+	onclose: (client: postgres.Sql) => void,
+): Promise<LockHold> {
 	const started = Date.now();
 	for (let attempt = 1; ; attempt++) {
-		const client = open({
-			max: 1,
-			max_lifetime: null,
-			// 0 = never closed for being idle (the lock lives on this connection).
-			idle_timeout: 0,
+		let made: postgres.Sql | undefined;
+		made = open({
+			...lockClientOptions(() => {
+				if (made) onclose(made);
+			}),
 			connect_timeout: PG_CONNECT_TIMEOUT_S,
-			onnotice: silent,
 		});
+		const client = made;
 		const budget = PG_CONNECT_BUDGET_MS - (Date.now() - started);
 		let locked: unknown;
+		let pid: unknown;
 		try {
 			const [row] = await withDeadline(
-				client.unsafe(`SELECT pg_try_advisory_lock(${PG_LOCK_KEY}) AS locked`),
+				client.unsafe(PG_LOCK_SQL),
 				Math.min(PG_CONNECT_TIMEOUT_S * 1000, budget),
 			);
 			locked = (row as { locked?: unknown }).locked;
+			pid = (row as { pid?: unknown }).pid;
 		} catch (err) {
 			// Not awaited: a client stuck connecting must not hold the boot.
 			client.end({ timeout: 0 }).catch(() => {});
@@ -536,26 +566,6 @@ async function lockDatabase(
 				`Otro Pulso ya usa esta base de datos (${where}). Pulso funciona como un solo proceso por base: detén el otro antes de arrancar este.`,
 			);
 		}
-		return client;
+		return { client, pid };
 	}
-}
-
-/** `promise`, or a network-like failure ("sin respuesta en N s") after `ms`. */
-function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
-	// The losing side may still reject later: never unhandled.
-	promise.catch(() => {});
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const deadline = new Promise<never>((_, reject) => {
-		timer = setTimeout(
-			() =>
-				reject(
-					Object.assign(
-						new Error(`sin respuesta en ${Math.round(ms / 100) / 10} s`),
-						{ code: "ATTEMPT_TIMEOUT" },
-					),
-				),
-			Math.max(0, ms),
-		);
-	});
-	return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
