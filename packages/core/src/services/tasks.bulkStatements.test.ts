@@ -2,14 +2,15 @@ import {
 	generateNKeysBetween,
 	normalizeSearch,
 } from "@cactusdeck/pulso-shared";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx, Mailer } from "../ctx";
-import { tasks, users } from "../db/schema";
+import { mailOutbox, notifications, tasks, users } from "../db/schema";
 import { expectDefined, seedMembership, seedUser } from "../testing/fixtures";
 import { txStatements } from "../testing/queryCount";
 import { as, setupTasks } from "../testing/taskFixtures";
 import { storedSmtpSettings, updateSmtpSettings } from "./mailSettings";
+import { unreadCount } from "./notifications";
 import { setSubscription } from "./subscriptions";
 import { updateTasks } from "./tasks";
 import { updateProfile } from "./users";
@@ -29,7 +30,7 @@ const savedSettingsMailer = (ctx: Pick<Ctx, "db">): Mailer => ({
  * Bob (a member, not an admin) assigns Cat and closes `n` tasks created by
  * Ana. Cat follows the project and wants mail for both kinds; mail is on.
  */
-async function bulkStatements(n: number): Promise<string[]> {
+async function bulkWorld(n: number) {
 	const s = await setupTasks();
 	s.ctx.mailer = savedSettingsMailer(s.ctx);
 	await updateSmtpSettings(s.ctx, as(s.ana.id), {
@@ -73,12 +74,17 @@ async function bulkStatements(n: number): Promise<string[]> {
 		})),
 	);
 	const ids = Array.from({ length: n }, (_, i) => `bulk-${i}`);
-	return txStatements(s.ctx, () =>
+	const run = () =>
 		updateTasks(s.ctx, as(s.bob.id), ids, {
 			addAssigneeIds: [cat.id],
 			statusId: s.status("Hecho").id,
-		}),
-	);
+		});
+	return { ...s, cat, ids, run };
+}
+
+async function bulkStatements(n: number): Promise<string[]> {
+	const w = await bulkWorld(n);
+	return txStatements(w.ctx, w.run);
 }
 
 const matching = (sqls: string[], re: RegExp) =>
@@ -87,6 +93,10 @@ const matching = (sqls: string[], re: RegExp) =>
 /** Reads that only check who may do what: the actor's, and whether a person may be assigned or told. */
 const ACCESS =
 	/"is_instance_admin"|from "memberships"|from "projects"|from "project_members"|from "project_teams"/;
+/** The notice pipeline: notices and their dedup, the mail queue and settings, the people's preferences, followers. */
+const NOTICES =
+	/"notifications"|"mail_outbox"|"instance_settings"|"notify_prefs"|from "subscriptions"/;
+const ASSIGNEES = /from "task_assignees"/;
 /** The full row of one task, by id. */
 const TASK_ROW = /from "tasks" where "tasks"\."id" = /;
 
@@ -96,5 +106,49 @@ describe("updateTasks: statements that do not grow with the tasks", () => {
 		const twenty = await bulkStatements(20);
 		expect(matching(twenty, ACCESS)).toBe(matching(ten, ACCESS));
 		expect(matching(twenty, TASK_ROW) - matching(ten, TASK_ROW)).toBe(10);
+	});
+
+	it("tells everyone in one pass after the tasks are changed", async () => {
+		const ten = await bulkStatements(10);
+		const twenty = await bulkStatements(20);
+		expect(matching(twenty, NOTICES)).toBe(matching(ten, NOTICES));
+		// Each task reads its own assignees once; the followers of all of them come in one read.
+		expect(matching(twenty, ASSIGNEES) - matching(ten, ASSIGNEES)).toBe(10);
+	});
+});
+
+describe("updateTasks: the notices of a bulk change", () => {
+	it("one live count per person (the final one), and every notice joins one mail per person, in order", async () => {
+		const w = await bulkWorld(3);
+		w.ctx.published.length = 0;
+		await w.run();
+		const sent = w.ctx.published.filter((i) => i.event.type === "notification");
+		// Cat is assigned the three tasks; Ana created them and is told they closed.
+		expect(sent.map((i) => i.to).sort()).toEqual([w.ana.id, w.cat.id].sort());
+		for (const i of sent)
+			expect(i.event).toMatchObject({
+				unread: await unreadCount(w.ctx, as(i.to ?? ""), w.ws.id),
+			});
+		expect(sent.map((i) => (i.event as { unread: number }).unread)).toEqual([
+			3, 3,
+		]);
+		const notices = await w.ctx.db
+			.select()
+			.from(notifications)
+			.orderBy(asc(notifications.id));
+		expect(notices.map((n) => [n.taskId, n.userId, n.kind])).toEqual(
+			w.ids.flatMap((id) => [
+				[id, w.cat.id, "assigned"],
+				[id, w.ana.id, "status"],
+			]),
+		);
+		const mail = await w.ctx.db.select().from(mailOutbox);
+		expect(mail).toHaveLength(2);
+		for (const userId of [w.cat.id, w.ana.id]) {
+			const row = mail.find((m) => m.userId === userId);
+			expect(JSON.parse(row?.refs ?? "[]")).toEqual(
+				notices.filter((n) => n.userId === userId).map((n) => n.id),
+			);
+		}
 	});
 });

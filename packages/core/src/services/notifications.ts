@@ -9,6 +9,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import {
 	and,
+	asc,
 	count,
 	desc,
 	eq,
@@ -41,7 +42,7 @@ import {
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { newOrderedId } from "./events";
 import { mailReady } from "./mail";
-import { queueNotice } from "./mailOutbox";
+import { queueNotices } from "./mailOutbox";
 import { toProjectBriefDTO } from "./mappers";
 import { wantsMail } from "./notifyPrefs";
 import {
@@ -142,93 +143,160 @@ export async function createNotifications(
 	notices: NewNotice[],
 	recipients: RecipientMemos = new Map(),
 ): Promise<void> {
+	await createTaskNotices(
+		ctx,
+		tx,
+		actor,
+		[{ task, project, notices }],
+		recipients,
+	);
+}
+
+/** The notices one task of a change causes. */
+export interface TaskNotices {
+	task: Pick<TaskRow, "id">;
+	project: ProjectRow;
+	notices: NewNotice[];
+}
+
+/** Ids of a list in pieces small enough for one `inArray`. */
+const pieces = <T>(items: T[], size = 500): T[][] => {
+	const out: T[][] = [];
+	for (let i = 0; i < items.length; i += size)
+		out.push(items.slice(i, i + size));
+	return out;
+};
+
+/**
+ * `createNotifications` for the tasks of one change (a bulk update) in one
+ * pass, with the same rules per task: one read of the recent `assigned`
+ * notices, one insert, one mail queueing, one unread count and one live event
+ * per person (with their final count), whatever the number of tasks.
+ */
+async function createTaskNotices(
+	ctx: Ctx,
+	tx: Tx,
+	actor: Actor,
+	items: TaskNotices[],
+	recipients: RecipientMemos,
+): Promise<void> {
 	const authorId = actorIdOf(actor);
-	for (const n of notices) parseInput(NotificationKind, n.kind);
-	const seen = new Set<string>();
-	const candidates: NewNotice[] = [];
-	for (const n of notices) {
-		if (n.userId === authorId || seen.has(n.userId)) continue;
-		seen.add(n.userId);
-		candidates.push(n);
-	}
-	const allowed: NewNotice[] = [];
-	const memos = new Map<string, AccessMemo>();
-	for (const n of candidates) {
-		const key = `${project.workspaceId}:${n.userId}`;
-		let memo = recipients.get(key);
-		if (!memo) {
-			memo = createAccessMemo(ctx, asUser(n.userId), project.workspaceId, tx);
-			recipients.set(key, memo);
-		}
-		if (
-			await can(
+	for (const item of items)
+		for (const n of item.notices) parseInput(NotificationKind, n.kind);
+	// Who may read which project, as found during this pass.
+	const readable = new Map<string, boolean>();
+	const mayRead = async (
+		workspaceId: string,
+		projectId: string,
+		userId: string,
+	): Promise<boolean> => {
+		const key = `${projectId}:${userId}`;
+		let ok = readable.get(key);
+		if (ok === undefined) {
+			const memoKey = `${workspaceId}:${userId}`;
+			let memo = recipients.get(memoKey);
+			if (!memo) {
+				memo = createAccessMemo(ctx, asUser(userId), workspaceId, tx);
+				recipients.set(memoKey, memo);
+			}
+			ok = await can(
 				ctx,
-				asUser(n.userId),
+				asUser(userId),
 				"project.read",
-				projectResource(project),
+				{ type: "project", workspaceId, projectId },
 				tx,
 				memo,
-			)
-		) {
-			allowed.push(n);
-			memos.set(n.userId, memo);
+			);
+			readable.set(key, ok);
+		}
+		return ok;
+	};
+	const allowed: { item: TaskNotices; notice: NewNotice }[] = [];
+	for (const item of items) {
+		const seen = new Set<string>();
+		for (const n of item.notices) {
+			if (n.userId === authorId || seen.has(n.userId)) continue;
+			seen.add(n.userId);
+			if (await mayRead(item.project.workspaceId, item.project.id, n.userId))
+				allowed.push({ item, notice: n });
 		}
 	}
 	const now = ctx.now();
-	let fresh = allowed;
-	const assigned = allowed.filter((n) => n.kind === "assigned");
+	const assigned = allowed.filter((a) => a.notice.kind === "assigned");
+	// `taskId:userId` of the `assigned` notices this one would repeat.
+	const dup = new Set<string>();
 	if (assigned.length > 0) {
-		const recent = await tx
-			.select({ userId: notifications.userId })
-			.from(notifications)
-			.where(
-				and(
-					eq(notifications.taskId, task.id),
-					eq(notifications.kind, "assigned"),
-					authorId === null
-						? isNull(notifications.actorId)
-						: eq(notifications.actorId, authorId),
-					isNull(notifications.readAt),
-					gt(notifications.createdAt, now - ASSIGNED_DEDUP_WINDOW_MS),
-					inArray(
-						notifications.userId,
-						assigned.map((n) => n.userId),
+		const userIds = [...new Set(assigned.map((a) => a.notice.userId))];
+		const taskIds = [...new Set(assigned.map((a) => a.item.task.id))];
+		for (const some of pieces(taskIds)) {
+			const recent = await tx
+				.select({ taskId: notifications.taskId, userId: notifications.userId })
+				.from(notifications)
+				.where(
+					and(
+						inArray(notifications.taskId, some),
+						eq(notifications.kind, "assigned"),
+						authorId === null
+							? isNull(notifications.actorId)
+							: eq(notifications.actorId, authorId),
+						isNull(notifications.readAt),
+						gt(notifications.createdAt, now - ASSIGNED_DEDUP_WINDOW_MS),
+						inArray(notifications.userId, userIds),
 					),
-				),
-			);
-		const dup = new Set(recent.map((r) => r.userId));
-		fresh = allowed.filter((n) => n.kind !== "assigned" || !dup.has(n.userId));
+				);
+			for (const r of recent) dup.add(`${r.taskId}:${r.userId}`);
+		}
 	}
-	if (fresh.length === 0) return;
-	const rows = fresh.map((n) => ({
-		id: newOrderedId(ctx),
-		userId: n.userId,
-		workspaceId: project.workspaceId,
-		taskId: task.id,
-		commentId: n.commentId ?? null,
-		actorId: authorId,
-		kind: n.kind,
-		createdAt: now,
-		readAt: null,
-	}));
-	await tx.insert(notifications).values(rows);
+	const rows: (typeof notifications.$inferInsert & {
+		id: string;
+		userId: string;
+		workspaceId: string;
+		kind: NotificationKind;
+	})[] = [];
+	for (const { item, notice: n } of allowed) {
+		if (n.kind === "assigned") {
+			const key = `${item.task.id}:${n.userId}`;
+			if (dup.has(key)) continue;
+			// The same task twice in one pass: its second `assigned` repeats the first.
+			dup.add(key);
+		}
+		rows.push({
+			id: newOrderedId(ctx),
+			userId: n.userId,
+			workspaceId: item.project.workspaceId,
+			taskId: item.task.id,
+			commentId: n.commentId ?? null,
+			actorId: authorId,
+			kind: n.kind,
+			createdAt: now,
+			readAt: null,
+		});
+	}
+	if (rows.length === 0) return;
+	for (const some of pieces(rows)) await tx.insert(notifications).values(some);
 	await queueNoticeMail(ctx, tx, rows);
-	const unread = await unreadForMany(
-		ctx,
-		tx,
-		project,
-		fresh.map((n) => ({ userId: n.userId, memo: memos.get(n.userId) })),
-	);
-	for (const n of fresh)
-		announce(
-			tx,
-			{
-				type: "notification",
-				workspaceId: project.workspaceId,
-				unread: unread.get(n.userId) ?? 0,
-			},
-			n.userId,
+	// One count and one live event per person and workspace, after every insert.
+	const told = new Map<string, Set<string>>();
+	for (const r of rows) {
+		const people = told.get(r.workspaceId) ?? new Set<string>();
+		people.add(r.userId);
+		told.set(r.workspaceId, people);
+	}
+	for (const [workspaceId, people] of told) {
+		const unread = await unreadForMany(tx, workspaceId, [...people], (p, u) =>
+			mayRead(workspaceId, p, u),
 		);
+		for (const userId of people)
+			announce(
+				tx,
+				{
+					type: "notification",
+					workspaceId,
+					unread: unread.get(userId) ?? 0,
+				},
+				userId,
+			);
+	}
 }
 
 /**
@@ -242,23 +310,23 @@ async function queueNoticeMail(
 	rows: { id: string; userId: string; kind: NotificationKind }[],
 ): Promise<void> {
 	if (!(await mailReady(ctx, tx))) return;
-	const people = await tx
-		.select({
-			id: users.id,
-			kind: users.kind,
-			email: users.email,
-			emailVerifiedAt: users.emailVerifiedAt,
-			disabledAt: users.disabledAt,
-			notifyPrefs: users.notifyPrefs,
-		})
-		.from(users)
-		.where(
-			inArray(
-				users.id,
-				rows.map((r) => r.userId),
-			),
+	const people = [];
+	for (const some of pieces([...new Set(rows.map((r) => r.userId))]))
+		people.push(
+			...(await tx
+				.select({
+					id: users.id,
+					kind: users.kind,
+					email: users.email,
+					emailVerifiedAt: users.emailVerifiedAt,
+					disabledAt: users.disabledAt,
+					notifyPrefs: users.notifyPrefs,
+				})
+				.from(users)
+				.where(inArray(users.id, some))),
 		);
 	const byId = new Map(people.map((p) => [p.id, p]));
+	const mail = new Map<string, string[]>();
 	for (const row of rows) {
 		const p = byId.get(row.userId);
 		if (
@@ -268,99 +336,112 @@ async function queueNoticeMail(
 			p.disabledAt === null &&
 			wantsMail(p, row.kind)
 		)
-			await queueNotice(ctx, tx, row.userId, row.id);
+			mail.set(row.userId, [...(mail.get(row.userId) ?? []), row.id]);
 	}
+	await queueNotices(ctx, tx, mail);
 }
 
 /**
- * Unread counts for several people in ONE grouped query, with the same rule as
- * `unreadCount` (live tasks of projects the person can read, archived
- * included). Projects other than `project` (already checked by the caller) are
- * checked per person with their memo, and only when they hold unread notices.
+ * Unread counts for several people of one workspace in ONE grouped query
+ * (per 500 people), with the same rule as `unreadCount` (live tasks of
+ * projects the person can read, archived included). `mayRead` answers for
+ * each project that holds unread notices of a person.
  */
 async function unreadForMany(
-	ctx: Ctx,
 	tx: Tx,
-	project: ProjectRow,
-	people: { userId: string; memo?: AccessMemo }[],
+	workspaceId: string,
+	userIds: string[],
+	mayRead: (projectId: string, userId: string) => Promise<boolean>,
 ): Promise<Map<string, number>> {
 	const out = new Map<string, number>();
-	if (people.length === 0) return out;
-	const rows = await tx
-		.select({
-			userId: notifications.userId,
-			projectId: tasks.projectId,
-			n: count(),
-		})
-		.from(notifications)
-		.innerJoin(tasks, eq(tasks.id, notifications.taskId))
-		.where(
-			and(
-				inArray(
-					notifications.userId,
-					people.map((p) => p.userId),
+	for (const some of pieces(userIds)) {
+		const rows = await tx
+			.select({
+				userId: notifications.userId,
+				projectId: tasks.projectId,
+				n: count(),
+			})
+			.from(notifications)
+			.innerJoin(tasks, eq(tasks.id, notifications.taskId))
+			.where(
+				and(
+					inArray(notifications.userId, some),
+					eq(notifications.workspaceId, workspaceId),
+					isNull(notifications.readAt),
+					inArray(notifications.kind, KNOWN_KINDS),
+					isNull(tasks.deletedAt),
 				),
-				eq(notifications.workspaceId, project.workspaceId),
-				isNull(notifications.readAt),
-				inArray(notifications.kind, KNOWN_KINDS),
-				isNull(tasks.deletedAt),
-			),
-		)
-		.groupBy(notifications.userId, tasks.projectId);
-	const memoOf = new Map(people.map((p) => [p.userId, p.memo]));
-	for (const r of rows) {
-		let ok = r.projectId === project.id;
-		if (!ok)
-			ok = await can(
-				ctx,
-				asUser(r.userId),
-				"project.read",
-				{
-					type: "project",
-					workspaceId: project.workspaceId,
-					projectId: r.projectId,
-				},
-				tx,
-				memoOf.get(r.userId),
-			);
-		if (ok) out.set(r.userId, (out.get(r.userId) ?? 0) + Number(r.n));
+			)
+			.groupBy(notifications.userId, tasks.projectId);
+		for (const r of rows)
+			if (await mayRead(r.projectId, r.userId))
+				out.set(r.userId, (out.get(r.userId) ?? 0) + Number(r.n));
 	}
 	return out;
 }
 
-/** The rows of a task in `subscriptions`: who follows it by hand (or automatically) and who muted it. */
+/**
+ * The `subscriptions` rows of tasks, by task: who follows each by hand (or
+ * automatically) and who muted it. One read per 500 tasks.
+ */
 async function taskSubscriptions(
 	tx: Tx,
-	taskId: string,
-): Promise<Map<string, "following" | "muted">> {
-	const rows = await tx
-		.select({ userId: subscriptions.userId, state: subscriptions.state })
-		.from(subscriptions)
-		.where(
-			and(
-				eq(subscriptions.targetType, "task"),
-				eq(subscriptions.targetId, taskId),
-			),
-		);
-	return new Map(rows.map((r) => [r.userId, r.state]));
+	taskIds: string[],
+): Promise<Map<string, Map<string, "following" | "muted">>> {
+	const out = new Map<string, Map<string, "following" | "muted">>();
+	for (const some of pieces([...new Set(taskIds)])) {
+		const rows = await tx
+			.select({
+				taskId: subscriptions.targetId,
+				userId: subscriptions.userId,
+				state: subscriptions.state,
+			})
+			.from(subscriptions)
+			.where(
+				and(
+					eq(subscriptions.targetType, "task"),
+					inArray(subscriptions.targetId, some),
+				),
+			)
+			.orderBy(asc(subscriptions.targetId), asc(subscriptions.userId));
+		for (const r of rows) {
+			const subs = out.get(r.taskId) ?? new Map();
+			subs.set(r.userId, r.state);
+			out.set(r.taskId, subs);
+		}
+	}
+	return out;
 }
 
-/** Followers of a task given its `subscriptions` rows: assignees + creator + following − muted. */
+/**
+ * Followers of tasks, by task: assignees + creator + following − muted, with
+ * the `subscriptions` rows of each (`taskSubscriptions`). One read of the
+ * assignees per 500 tasks.
+ */
 async function followersOf(
 	tx: Tx,
-	task: Pick<TaskRow, "id" | "createdBy">,
-	subs: Map<string, "following" | "muted">,
-): Promise<Set<string>> {
-	const rows = await tx
-		.select({ userId: taskAssignees.userId })
-		.from(taskAssignees)
-		.where(eq(taskAssignees.taskId, task.id));
-	const ids = new Set(rows.map((r) => r.userId));
-	if (task.createdBy) ids.add(task.createdBy);
-	for (const [userId, state] of subs)
-		if (state === "following") ids.add(userId);
-		else ids.delete(userId);
-	return ids;
+	tasksOf: Pick<TaskRow, "id" | "createdBy">[],
+	subsOf: Map<string, Map<string, "following" | "muted">>,
+): Promise<Map<string, Set<string>>> {
+	const out = new Map<string, Set<string>>();
+	for (const t of tasksOf) out.set(t.id, new Set());
+	for (const some of pieces([...out.keys()])) {
+		const rows = await tx
+			.select({ taskId: taskAssignees.taskId, userId: taskAssignees.userId })
+			.from(taskAssignees)
+			.where(inArray(taskAssignees.taskId, some))
+			.orderBy(asc(taskAssignees.taskId), asc(taskAssignees.userId));
+		for (const r of rows) out.get(r.taskId)?.add(r.userId);
+	}
+	for (const t of tasksOf) {
+		const ids = out.get(t.id) ?? new Set<string>();
+		if (t.createdBy) ids.add(t.createdBy);
+		for (const [userId, state] of subsOf.get(t.id) ?? [])
+			if (state === "following") ids.add(userId);
+			else ids.delete(userId);
+		out.set(t.id, ids);
+	}
+	return out;
 }
 
 /**
@@ -371,9 +452,12 @@ export async function taskFollowerIds(
 	tx: Tx,
 	task: Pick<TaskRow, "id" | "createdBy">,
 ): Promise<string[]> {
-	return [
-		...(await followersOf(tx, task, await taskSubscriptions(tx, task.id))),
-	];
+	const followers = await followersOf(
+		tx,
+		[task],
+		await taskSubscriptions(tx, [task.id]),
+	);
+	return [...(followers.get(task.id) ?? [])];
 }
 
 /** Who follows a project (`created` and `status` of all its tasks). */
@@ -416,32 +500,75 @@ export async function notifyCreated(
 	]);
 }
 
-/** `assigned` for the people just added to a task. */
-export async function notifyAssigned(
+/** What one task of an update tells (see `notifyTaskUpdates`). */
+export interface TaskUpdateNotices {
+	/** The task after the change. */
+	task: Pick<TaskRow, "id" | "createdBy">;
+	project: ProjectRow;
+	/** People just assigned. */
+	added: string[];
+	/** The category the task entered, if its status changed. */
+	category: string | null;
+}
+
+/**
+ * The notices of the tasks of one update (call after the changes are
+ * written), in one pass: per task, `assigned` for the people just added and,
+ * when it entered a `done` or `canceled` category, `status` for its followers
+ * and for the followers of its project who did not mute it (the people just
+ * assigned are told that instead). Followers of all the tasks are read at once.
+ */
+export async function notifyTaskUpdates(
 	ctx: Ctx,
 	tx: Tx,
 	actor: Actor,
-	task: Pick<TaskRow, "id">,
-	project: ProjectRow,
-	addedUserIds: string[],
-	recipients?: RecipientMemos,
+	updates: TaskUpdateNotices[],
+	recipients: RecipientMemos = new Map(),
 ): Promise<void> {
-	await createNotifications(
-		ctx,
-		tx,
-		actor,
-		task,
-		project,
-		addedUserIds.map((userId) => ({ userId, kind: "assigned" as const })),
-		recipients,
+	const closed = updates.filter(
+		(u) => u.category === "done" || u.category === "canceled",
 	);
+	const subsOf = await taskSubscriptions(
+		tx,
+		closed.map((u) => u.task.id),
+	);
+	const followers = await followersOf(
+		tx,
+		closed.map((u) => u.task),
+		subsOf,
+	);
+	const projectFollowers = new Map<string, string[]>();
+	for (const u of closed)
+		if (!projectFollowers.has(u.project.id))
+			projectFollowers.set(
+				u.project.id,
+				await projectFollowerIds(tx, u.project.id),
+			);
+	const items: TaskNotices[] = [];
+	for (const u of updates) {
+		const notices: NewNotice[] = u.added.map((userId) => ({
+			userId,
+			kind: "assigned" as const,
+		}));
+		if (u.category === "done" || u.category === "canceled") {
+			const subs = subsOf.get(u.task.id);
+			const ids = followers.get(u.task.id) ?? new Set<string>();
+			for (const userId of projectFollowers.get(u.project.id) ?? [])
+				if (subs?.get(userId) !== "muted") ids.add(userId);
+			const skip = new Set(u.added);
+			for (const userId of ids)
+				if (!skip.has(userId)) notices.push({ userId, kind: "status" });
+		}
+		if (notices.length > 0)
+			items.push({ task: u.task, project: u.project, notices });
+	}
+	await createTaskNotices(ctx, tx, actor, items, recipients);
 }
 
 /**
  * `status` for the followers of a task that just entered a `done` or
  * `canceled` category (call after the change is written), and for the
- * followers of its project who did not mute the task. `except` are people
- * already told something else by the same change.
+ * followers of its project who did not mute the task.
  */
 export async function notifyStatusChange(
 	ctx: Ctx,
@@ -450,25 +577,10 @@ export async function notifyStatusChange(
 	task: Pick<TaskRow, "id" | "createdBy">,
 	project: ProjectRow,
 	category: string,
-	except: string[] = [],
-	recipients?: RecipientMemos,
 ): Promise<void> {
-	if (category !== "done" && category !== "canceled") return;
-	const subs = await taskSubscriptions(tx, task.id);
-	const ids = await followersOf(tx, task, subs);
-	for (const userId of await projectFollowerIds(tx, project.id))
-		if (subs.get(userId) !== "muted") ids.add(userId);
-	const skip = new Set(except);
-	const followers = [...ids].filter((id) => !skip.has(id));
-	await createNotifications(
-		ctx,
-		tx,
-		actor,
-		task,
-		project,
-		followers.map((userId) => ({ userId, kind: "status" as const })),
-		recipients,
-	);
+	await notifyTaskUpdates(ctx, tx, actor, [
+		{ task, project, added: [], category },
+	]);
 }
 
 /**

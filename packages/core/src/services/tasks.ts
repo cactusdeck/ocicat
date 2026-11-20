@@ -67,10 +67,11 @@ import { applyFieldValues } from "./fieldValues";
 import { canSeeMilestones } from "./milestoneAccess";
 import { assertValidMilestone } from "./milestoneRules";
 import {
-	notifyAssigned,
 	notifyCreated,
 	notifyStatusChange,
+	notifyTaskUpdates,
 	type RecipientMemos,
+	type TaskUpdateNotices,
 } from "./notifications";
 import { loadProjectFor, type ProjectRow } from "./projects";
 import {
@@ -542,6 +543,8 @@ interface AppliedUpdate {
 	changed: boolean;
 	/** Parent tasks whose sub-task counts moved. */
 	parentIds: (string | null)[];
+	/** Who to tell: the caller tells everyone of the call at once (`notifyTaskUpdates`). */
+	notices: TaskUpdateNotices;
 	/**
 	 * The description changed but its history line was merged into the
 	 * previous one (no event to record): the caller still tells the webhooks.
@@ -859,6 +862,7 @@ async function applyUpdate(
 			events,
 			changed: false,
 			parentIds: [],
+			notices: { task, project, added: [], category: null },
 		};
 
 	const updated = { ...task, ...changes, updatedAt: now } as TaskRow;
@@ -884,27 +888,7 @@ async function applyUpdate(
 			})),
 		);
 	await autoFollow(ctx, tx, addedUsers, task.id);
-	await notifyAssigned(
-		ctx,
-		tx,
-		actor,
-		task,
-		project,
-		addedUsers,
-		scope.recipients,
-	);
 	await queueAgentWakeups(ctx, tx, actor, task, project, addedUsers);
-	if (enteredCategory !== null)
-		await notifyStatusChange(
-			ctx,
-			tx,
-			actor,
-			updated,
-			project,
-			enteredCategory,
-			addedUsers,
-			scope.recipients,
-		);
 	if (enteredCategory !== null)
 		await releaseClaimsIfClosing(tx, [task.id], enteredCategory);
 	if (removedLabels.length > 0)
@@ -941,6 +925,12 @@ async function applyUpdate(
 		parentIds:
 			changes.parentId !== undefined ? [task.parentId, changes.parentId] : [],
 		descriptionMerged,
+		notices: {
+			task: updated,
+			project,
+			added: addedUsers,
+			category: enteredCategory,
+		},
 	};
 }
 
@@ -977,14 +967,9 @@ export async function updateTask(
 ): Promise<TaskDetailDTO> {
 	const data = parseInput(UpdateTaskInputSchema, input);
 	return runTx(ctx, async (tx) => {
-		const done = await applyUpdate(
-			ctx,
-			actor,
-			tx,
-			taskId,
-			data,
-			updateScope(ctx, actor, tx),
-		);
+		const scope = updateScope(ctx, actor, tx);
+		const done = await applyUpdate(ctx, actor, tx, taskId, data, scope);
+		await notifyTaskUpdates(ctx, tx, actor, [done.notices], scope.recipients);
 		if (!done.changed)
 			return toTaskDetail(ctx, actor, tx, done.task, done.project);
 		if (done.events.length > 0)
@@ -1052,6 +1037,13 @@ export async function updateTasks(
 				throw withDetail(e, { task: ref });
 			}
 		}
+		await notifyTaskUpdates(
+			ctx,
+			tx,
+			actor,
+			applied.map((a) => a.notices),
+			scope.recipients,
+		);
 		const changed = applied.filter((a) => a.changed);
 		await recordTaskEvents(
 			ctx,

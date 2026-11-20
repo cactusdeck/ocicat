@@ -88,8 +88,7 @@ export async function enqueueNotice(
 
 /**
  * `enqueueNotice` for a caller that already asked `mailReady(ctx)` once for
- * several notices (`createNotifications`), so the settings are not read again
- * for each one.
+ * several notices, so the settings are not read again for each one.
  */
 export async function queueNotice(
 	ctx: Ctx,
@@ -97,36 +96,68 @@ export async function queueNotice(
 	userId: string,
 	notificationId: string,
 ): Promise<void> {
-	const [open] = await tx
-		.select({ id: mailOutbox.id, refs: mailOutbox.refs })
-		.from(mailOutbox)
-		.where(
-			and(
-				eq(mailOutbox.userId, userId),
-				eq(mailOutbox.kind, "notice"),
-				eq(mailOutbox.status, "pending"),
-			),
-		)
-		.orderBy(asc(mailOutbox.sendAfter))
-		.limit(1);
-	if (open) {
-		const ids = noticeIds(open.refs);
-		if (ids.includes(notificationId)) return;
-		await tx
-			.update(mailOutbox)
-			.set({ refs: JSON.stringify([...ids, notificationId]) })
-			.where(eq(mailOutbox.id, open.id));
-		return;
+	await queueNotices(ctx, tx, new Map([[userId, [notificationId]]]));
+}
+
+/**
+ * `queueNotice` for many notices of many people (`createNotifications`), in
+ * order: one read of their pending notice mail, then one write per person
+ * (its pending row grows, or a new one starts; new rows in one insert).
+ */
+export async function queueNotices(
+	ctx: Ctx,
+	tx: Tx,
+	byUser: Map<string, string[]>,
+): Promise<void> {
+	if (byUser.size === 0) return;
+	const userIds = [...byUser.keys()];
+	const open = new Map<string, { id: string; refs: string }>();
+	for (let i = 0; i < userIds.length; i += 500) {
+		const rows = await tx
+			.select({
+				id: mailOutbox.id,
+				userId: mailOutbox.userId,
+				refs: mailOutbox.refs,
+			})
+			.from(mailOutbox)
+			.where(
+				and(
+					inArray(mailOutbox.userId, userIds.slice(i, i + 500)),
+					eq(mailOutbox.kind, "notice"),
+					eq(mailOutbox.status, "pending"),
+				),
+			)
+			.orderBy(asc(mailOutbox.sendAfter), asc(mailOutbox.id));
+		// The one due first is the one a notice joins.
+		for (const r of rows) if (!open.has(r.userId)) open.set(r.userId, r);
 	}
 	const now = ctx.now();
-	await tx.insert(mailOutbox).values({
-		id: ctx.newId(),
-		userId,
-		kind: "notice",
-		refs: JSON.stringify([notificationId]),
-		sendAfter: now + (ctx.mailDelayMs ?? NOTICE_DELAY_MS),
-		createdAt: now,
-	});
+	const fresh: (typeof mailOutbox.$inferInsert)[] = [];
+	for (const [userId, notificationIds] of byUser) {
+		const row = open.get(userId);
+		if (!row) {
+			fresh.push({
+				id: ctx.newId(),
+				userId,
+				kind: "notice",
+				refs: JSON.stringify([...new Set(notificationIds)]),
+				sendAfter: now + (ctx.mailDelayMs ?? NOTICE_DELAY_MS),
+				createdAt: now,
+			});
+			continue;
+		}
+		const ids = noticeIds(row.refs);
+		const added = notificationIds.filter(
+			(id, i, all) => !ids.includes(id) && all.indexOf(id) === i,
+		);
+		if (added.length === 0) continue;
+		await tx
+			.update(mailOutbox)
+			.set({ refs: JSON.stringify([...ids, ...added]) })
+			.where(eq(mailOutbox.id, row.id));
+	}
+	for (let i = 0; i < fresh.length; i += 500)
+		await tx.insert(mailOutbox).values(fresh.slice(i, i + 500));
 }
 
 /**
