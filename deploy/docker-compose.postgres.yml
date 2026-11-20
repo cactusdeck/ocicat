@@ -1,0 +1,72 @@
+# Pulso con PostgreSQL 16 y Caddy delante (https con certificados automáticos).
+# Es docker-compose.yml con un servicio más, «db», y la base en PostgreSQL.
+#   cp .env.example .env   # PULSO_DOMAIN, POSTGRES_PASSWORD (solo letras y números)
+#                          # y COMPOSE_FILE=docker-compose.postgres.yml
+#   docker compose up -d
+# Ni Pulso ni PostgreSQL publican puertos: solo Caddy llega a Pulso, y solo
+# Pulso llega a PostgreSQL, por la red del compose.
+# Guía: docs/install/postgresql.md
+# Copias (la base con pg_dump, el resto con pulso backup --files-only):
+#   docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-<fecha>.dump
+#   docker compose exec pulso pulso backup --files-only
+
+services:
+  pulso:
+    image: ${PULSO_IMAGE:-ghcr.io/cactusdeck/pulso:latest}
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      PULSO_PUBLIC_URL: https://${PULSO_DOMAIN:?Define PULSO_DOMAIN en .env}
+      PULSO_TRUST_PROXY: "1"
+      # Armada con las POSTGRES_* de .env: la contraseña va dentro de la URL,
+      # por eso solo letras y números (openssl rand -hex 24).
+      PULSO_DATABASE_URL: postgres://${POSTGRES_USER:-pulso}:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (solo letras y números)}@db:5432/${POSTGRES_DB:-pulso}
+    volumes:
+      # /data sigue haciendo falta: secret.key, files/ y las copias --files-only.
+      - pulso-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pulso}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (solo letras y números)}
+      POSTGRES_DB: ${POSTGRES_DB:-pulso}
+    volumes:
+      - pulso-pg:/var/lib/postgresql/data
+    healthcheck:
+      # $$: lo expande el contenedor, con sus propias POSTGRES_*.
+      test:
+        ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PULSO_DOMAIN: ${PULSO_DOMAIN:?Define PULSO_DOMAIN en .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      pulso:
+        condition: service_healthy
+
+volumes:
+  pulso-data:
+  pulso-pg:
+  caddy-data:
+  caddy-config:

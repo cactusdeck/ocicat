@@ -403,8 +403,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	};
 }
 
-/** What the `pulso` command line needs: where the data is and whether files are in S3. */
-export type CliConfig = Pick<Config, "dataDir" | "s3">;
+/**
+ * What the `pulso` command line needs: where the data is, which database holds
+ * the rest (SQLite in the data directory or PostgreSQL) and whether files are in S3.
+ */
+export type CliConfig = Pick<Config, "dataDir" | "s3" | "database">;
 
 /** `PULSO_DATA_DIR` as an absolute path (default `./data`). */
 export function parseDataDir(env: NodeJS.ProcessEnv): string {
@@ -412,9 +415,16 @@ export function parseDataDir(env: NodeJS.ProcessEnv): string {
 }
 
 /**
- * The CLI's configuration: only `PULSO_DATA_DIR` and `PULSO_S3_*`, so it runs
- * without `PULSO_PUBLIC_URL` or anything else the server needs.
+ * The CLI's configuration: only `PULSO_DATA_DIR`, `PULSO_DATABASE_URL`,
+ * `PULSO_DATABASE_POOL` and `PULSO_S3_*`, so it runs without
+ * `PULSO_PUBLIC_URL` or anything else the server needs. It never connects
+ * to the database.
  */
 export function loadCliConfig(env: NodeJS.ProcessEnv): CliConfig {
-	return { dataDir: parseDataDir(env), s3: parseS3Config(env) };
+	const dataDir = parseDataDir(env);
+	return {
+		dataDir,
+		s3: parseS3Config(env),
+		database: parseDatabase(env, dataDir),
+	};
 }

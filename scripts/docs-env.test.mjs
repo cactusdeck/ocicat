@@ -106,6 +106,33 @@ test("the guides exist and the five of the brief are all there", () => {
 		"copias-y-actualizaciones.md",
 		"configuracion.md",
 		"problemas.md",
+		"postgresql.md",
 	])
 		assert.ok(guides.includes(f), `falta docs/install/${f}`);
+});
+
+test("postgresql.md covers creating the database, the URL, TLS, the pool, backups and one process per database", () => {
+	const doc = read("docs/install/postgresql.md");
+	for (const [what, pattern] of [
+		["creating the database", /CREATE DATABASE/],
+		["a role that owns the database (PG 15+)", /OWNER/],
+		["the public schema", /`public`/],
+		["the URL", /PULSO_DATABASE_URL=postgres:\/\//],
+		["TLS", /sslmode=verify-full/],
+		["the pool", /PULSO_DATABASE_POOL/],
+		["pg_dump", /pg_dump -Fc/],
+		["pg_restore", /pg_restore/],
+		["files-only backups", /pulso backup --files-only/],
+		["files-only restore", /pulso restore --files-only/],
+		["the compose file", /docker-compose\.postgres\.yml/],
+		["one process per database", /Otro Pulso ya usa esta base de datos/],
+		["no pre-migration copy", /copia previa/],
+	])
+		assert.match(doc, pattern, `postgresql.md does not explain ${what}`);
+	for (const guide of ["configuracion.md", "copias-y-actualizaciones.md"])
+		assert.match(
+			read(`docs/install/${guide}`),
+			/\(postgresql\.md(#[^)]*)?\)/,
+			`${guide} does not link to postgresql.md`,
+		);
 });

@@ -30,7 +30,7 @@ describe("createBackup and a parallel run", () => {
 	it("a half-made backup that another run removes during the sweep is skipped, not an error", async () => {
 		const full = testConfig();
 		await (await openDatabase(full)).close();
-		const config = { dataDir: full.dataDir, s3: null };
+		const config = { dataDir: full.dataDir, s3: null, database: full.database };
 		const T0 = Date.UTC(2026, 10, 15, 10, 0, 0);
 		const old = new Date(T0 - 25 * 3600_000);
 		const gone = join(full.dataDir, "backups", "20250101-000000.partial");

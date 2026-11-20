@@ -183,6 +183,199 @@ describe("pulso CLI", () => {
 	});
 });
 
+const PG_PASSWORD = "s3cr3t-Cl4ve";
+const PG_URL = `postgres://pulso:${PG_PASSWORD}@db.internal:6543/tablero?sslmode=require`;
+
+/** A data directory of a PostgreSQL installation: secret.key and files/, no pulso.db. */
+function pgDataDir(): string {
+	const dir = tempDir();
+	writeFileSync(join(dir, "secret.key"), "clave-original", { mode: 0o600 });
+	mkdirSync(join(dir, "files", "ab"), { recursive: true });
+	writeFileSync(
+		join(dir, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
+		"uno",
+	);
+	return dir;
+}
+
+const clean = (text: string) => {
+	expect(text).not.toContain(PG_PASSWORD);
+	expect(text).not.toContain(PG_URL);
+};
+
+describe("pulso CLI with PostgreSQL", () => {
+	it("backup without --files-only exits 2, suggests pg_dump without the password and creates nothing", async () => {
+		const dir = pgDataDir();
+		const r = await run(["backup"], {
+			PULSO_DATA_DIR: dir,
+			PULSO_DATABASE_URL: PG_URL,
+		});
+		expect(r.code).toBe(2);
+		clean(r.out + r.err);
+		expect(r.err).toContain("pg_dump -Fc -h db.internal -p 6543 -U pulso");
+		expect(r.err).toContain("tablero");
+		expect(r.err).toMatch(/proveedor/);
+		expect(r.err).toContain("pulso backup --files-only");
+		expect(existsSync(join(dir, "backups"))).toBe(false);
+	});
+
+	it("restore without --files-only exits 2, suggests pg_restore without the password and touches nothing", async () => {
+		const dir = pgDataDir();
+		const r = await run(["restore", join(dir, "backups", "20261115-100000")], {
+			PULSO_DATA_DIR: dir,
+			PULSO_DATABASE_URL: PG_URL,
+		});
+		expect(r.code).toBe(2);
+		clean(r.out + r.err);
+		expect(r.err).toContain("pg_restore");
+		expect(r.err).toContain("-h db.internal -p 6543 -U pulso");
+		expect(r.err).toContain("pulso restore --files-only");
+		expect(readdirSync(dir).sort()).toEqual(["files", "secret.key"]);
+	});
+
+	it("the default port and a user-only URL give the shortest command", async () => {
+		const r = await run(["backup"], {
+			PULSO_DATA_DIR: pgDataDir(),
+			PULSO_DATABASE_URL: "postgres://pulso:x@db/pulso",
+		});
+		expect(r.code).toBe(2);
+		expect(r.err).toContain("pg_dump -Fc -h db -U pulso");
+		expect(r.err).not.toContain("-p 5432");
+		// "db" is the PostgreSQL service of deploy/docker-compose.postgres.yml.
+		expect(r.err).toContain(
+			"docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-20261115-100000.dump",
+		);
+	});
+
+	it("backup --files-only copies secret.key and files/ with a manifest, and no database", async () => {
+		const dir = pgDataDir();
+		const env = { PULSO_DATA_DIR: dir, PULSO_DATABASE_URL: PG_URL };
+		const r = await run(["backup", "--files-only"], env);
+		expect(r.err).toBe("");
+		expect(r.code).toBe(0);
+		clean(r.out);
+		const copy = join(dir, "backups", "20261115-100000");
+		expect(r.out).toContain(copy);
+		expect(r.out).toMatch(/secret\.key/);
+		expect(r.out).toMatch(/1 archivo \(adjuntos y logos\)/);
+		expect(r.out).toMatch(/NO incluye la base de datos/);
+		expect(r.out).toContain("pg_dump");
+		expect(readdirSync(copy).sort()).toEqual([
+			"files",
+			"manifest.json",
+			"secret.key",
+		]);
+		const manifest = JSON.parse(
+			readFileSync(join(copy, "manifest.json"), "utf8"),
+		);
+		expect(manifest).toEqual({
+			version: expect.any(String),
+			schema: null,
+			createdAt: new Date(T0).toISOString(),
+			s3: false,
+			secretKey: true,
+			attachments: { count: 1, bytes: 3 },
+			filesOnly: true,
+			database: "postgres",
+		});
+	});
+
+	it("restore --files-only brings secret.key and files/ back and keeps what was there aside", async () => {
+		const dir = pgDataDir();
+		const env = { PULSO_DATA_DIR: dir, PULSO_DATABASE_URL: PG_URL };
+		expect((await run(["backup", "--files-only"], env)).code).toBe(0);
+		const file = join(
+			dir,
+			"files",
+			"ab",
+			"ab000000-0000-4000-8000-000000000001",
+		);
+		writeFileSync(file, "cambiado");
+		writeFileSync(join(dir, "secret.key"), "otra-clave");
+		const back = await run(
+			["restore", "--files-only", join(dir, "backups", "20261115-100000")],
+			env,
+			T0 + 60_000,
+		);
+		expect(back.err).toBe("");
+		expect(back.code).toBe(0);
+		clean(back.out);
+		expect(back.out).toMatch(/before-restore-20261115-100100/);
+		expect(back.out).toMatch(/base de datos/);
+		expect(readFileSync(file, "utf8")).toBe("uno");
+		expect(readFileSync(join(dir, "secret.key"), "utf8")).toBe(
+			"clave-original",
+		);
+		const aside = join(dir, "before-restore-20261115-100100");
+		expect(readdirSync(aside).sort()).toEqual(["files", "secret.key"]);
+		expect(readFileSync(join(aside, "secret.key"), "utf8")).toBe("otra-clave");
+	});
+
+	it("a bad PULSO_DATABASE_URL is a one-line error that never repeats it", async () => {
+		const url = `mysql://pulso:${PG_PASSWORD}@db/pulso`;
+		const r = await run(["backup", "--files-only"], {
+			PULSO_DATA_DIR: pgDataDir(),
+			PULSO_DATABASE_URL: url,
+		});
+		expect(r.code).toBe(1);
+		expect(r.err).toMatch(/^PULSO_DATABASE_URL/);
+		expect(r.err.split("\n")).toHaveLength(1);
+		expect(r.err).not.toContain(PG_PASSWORD);
+	});
+});
+
+describe("pulso CLI --files-only", () => {
+	it("help explains --files-only", async () => {
+		const r = await run(["help"], {});
+		expect(r.out).toMatch(/pulso backup --files-only/);
+		expect(r.out).toMatch(/pulso restore --files-only <carpeta>/);
+		expect(r.out).toMatch(/PULSO_DATABASE_URL/);
+	});
+
+	it("works with SQLite too: the copy has no pulso.db and says so", async () => {
+		const dir = await dataDir();
+		const r = await run(["backup", "--files-only"], { PULSO_DATA_DIR: dir });
+		expect(r.err).toBe("");
+		expect(r.code).toBe(0);
+		expect(r.out).toMatch(/NO incluye la base de datos/);
+		const copy = join(dir, "backups", "20261115-100000");
+		expect(readdirSync(copy)).not.toContain("pulso.db");
+		expect(
+			JSON.parse(readFileSync(join(copy, "manifest.json"), "utf8")),
+		).toMatchObject({ filesOnly: true, database: "sqlite", schema: null });
+	});
+
+	it("a files-only copy is not restored as a full one, nor a full one as files-only", async () => {
+		const dir = await dataDir();
+		const env = { PULSO_DATA_DIR: dir };
+		await run(["backup", "--files-only"], env);
+		await run(["backup"], env, T0 + 60_000);
+		const filesOnly = join(dir, "backups", "20261115-100000");
+		const full = join(dir, "backups", "20261115-100100");
+		const a = await run(["restore", filesOnly], env, T0 + 120_000);
+		expect(a.code).toBe(1);
+		expect(a.err).toMatch(/pulso restore --files-only/);
+		const b = await run(["restore", "--files-only", full], env, T0 + 120_000);
+		expect(b.code).toBe(1);
+		expect(b.err).toMatch(/completa/);
+		expect(readdirSync(dir).filter((n) => n.startsWith("before-"))).toEqual([]);
+	});
+
+	it("wrong arguments are usage errors (exit 2)", async () => {
+		const dir = await dataDir();
+		for (const argv of [
+			["backup", "--otra"],
+			["backup", "--files-only", "extra"],
+			["restore", "--files-only"],
+			["restore", "--files-only", "a", "b"],
+			["restore", "--otra", "a"],
+		]) {
+			const r = await run(argv, { PULSO_DATA_DIR: dir });
+			expect(r.code, argv.join(" ")).toBe(2);
+		}
+	});
+});
+
 it("the built dist/cli.js starts with a shebang and answers --help", () => {
 	scratch = mkdtempSync(join(root, ".tmp-cli-"));
 	const outfile = join(scratch, "dist", "main.js");

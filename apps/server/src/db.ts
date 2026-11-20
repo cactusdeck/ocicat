@@ -337,7 +337,8 @@ const formatVersion = (num: number): string =>
  * start; the server version is checked (14 or newer; newer than 17 only
  * warns); then the pool (`PULSO_DATABASE_POOL` connections, int8 parsed as a
  * number, NOTICEs silent) migrates. The automatic pre-migration copy does not
- * exist here: the log says to use `pg_dump` or the provider's backups.
+ * exist here: the log says to use `pg_dump` or the provider's backups (and
+ * `pulso backup --files-only` for `secret.key` and the files).
  * Messages name `host:port/database`, never the URL or its password.
  */
 async function openPostgres(
@@ -388,7 +389,7 @@ async function openPostgres(
 			options.beforeMigrating?.();
 			if (pending.length < list.length)
 				log(
-					`Se actualiza la base de datos (${where}) sin copia previa: con PostgreSQL, Pulso no copia la base. Haz tus copias con pg_dump o con las del proveedor.`,
+					`Se actualiza la base de datos (${where}) sin copia previa: con PostgreSQL, Pulso no copia la base. Haz tus copias con pg_dump o con las del proveedor (secret.key y los archivos, con pulso backup --files-only).`,
 				);
 		}
 		await migrate(db, { migrations: list });

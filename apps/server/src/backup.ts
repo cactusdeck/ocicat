@@ -17,7 +17,7 @@ import {
 import { join, resolve } from "node:path";
 import { knownMigrationTags } from "@cactusdeck/pulso-core";
 import { createClient } from "@libsql/client";
-import type { CliConfig } from "./config";
+import type { CliConfig, DatabaseConfig } from "./config";
 import { readVersion } from "./ctx";
 import {
 	BUSY_TIMEOUT_MS,
@@ -35,6 +35,11 @@ import {
  * `pulso.db` (a `VACUUM INTO` snapshot, safe while the server writes),
  * `secret.key`, `files/` (disk storage only) and `manifest.json`. It is built
  * under a `.partial` name and renamed only once complete and checked.
+ *
+ * A files-only backup (`--files-only`, the only kind with PostgreSQL, whose
+ * database is copied with `pg_dump` or the provider's tools) is the same
+ * folder without `pulso.db`; its manifest says `filesOnly: true`, the dialect
+ * and `schema: null`. Its restore only replaces `secret.key` and `files/`.
  *
  * A restore never leaves a half-restored data directory: the copy is staged
  * beside the live data and checked first; then the live items are moved
@@ -54,7 +59,10 @@ export const HEARTBEAT_FRESH_MS = 30_000;
 export const HEARTBEAT_MIGRATING_MS = 6 * 3600_000;
 /** Half-made backups and restores older than this are left by killed runs. */
 const STALE_AFTER_MS = 24 * 3600_000;
-/** Full backups kept; the pre-migration files `db.ts` writes keep their own limit. */
+/**
+ * Full backups kept, and as many files-only ones (counted apart); the
+ * pre-migration files `db.ts` writes keep their own limit.
+ */
 export const KEEP_FULL_BACKUPS = 7;
 /** Free space a backup or restore must leave on the volume, for SQLite. */
 const FREE_MARGIN_BYTES = 512 * 1024 * 1024;
@@ -75,6 +83,8 @@ const LIVE_ITEMS = [
 	KEY,
 	FILES,
 ] as const;
+/** What a files-only restore replaces: the database stays as it is. */
+const FILES_ONLY_ITEMS = [KEY, FILES] as const;
 
 /** A one-line, user-facing failure of a backup or restore. */
 export class BackupError extends Error {
@@ -87,8 +97,8 @@ export class BackupError extends Error {
 export type BackupManifest = {
 	/** Pulso version that made the copy. */
 	version: string;
-	/** Last migration tag applied in the copied database. */
-	schema: string;
+	/** Last migration tag applied in the copied database; `null` in a files-only copy. */
+	schema: string | null;
 	/** ISO instant. */
 	createdAt: string;
 	/** Files were in S3, so `files/` is not in the copy. */
@@ -100,6 +110,10 @@ export type BackupManifest = {
 	 * are in the bucket, not in the copy). Absent in copies made before it existed.
 	 */
 	attachments?: { count: number; bytes: number } | null;
+	/** Only `secret.key` and `files/` (`--files-only`); absent in full copies. */
+	filesOnly?: boolean;
+	/** The database of the installation; only in files-only copies. */
+	database?: DatabaseConfig["dialect"];
 };
 
 export type BackupResult = {
@@ -117,6 +131,8 @@ type FreeBytes = (dir: string) => Promise<number>;
 
 export type BackupOptions = {
 	now?: number;
+	/** Only `secret.key` and `files/`, without the database (`--files-only`). */
+	filesOnly?: boolean;
 	/** Free bytes on the volume holding `dir` (tests). */
 	freeBytes?: FreeBytes;
 };
@@ -262,23 +278,41 @@ async function copyFiles(from: string, to: string): Promise<void> {
 	});
 }
 
+/** True when the backup in `dir` says it is files-only; anything unreadable counts as full. */
+async function isFilesOnly(dir: string): Promise<boolean> {
+	try {
+		return (
+			JSON.parse(await readFile(join(dir, MANIFEST), "utf8"))?.filesOnly ===
+			true
+		);
+	} catch {
+		return false;
+	}
+}
+
 /**
- * Keeps `KEEP_FULL_BACKUPS` full backups and never deletes `made`, the one
- * just created, even when folders with later stamps exist (a clock that was
- * once ahead, a copy brought in by hand). Says so when that happens.
+ * Keeps `KEEP_FULL_BACKUPS` backups of the kind just made (full and
+ * files-only are counted apart, so a run of files-only copies never deletes
+ * the full ones) and never deletes `made`, the one just created, even when
+ * folders with later stamps exist (a clock that was once ahead, a copy
+ * brought in by hand). Says so when that happens.
  */
-async function pruneFullBackups(
+async function pruneBackups(
 	backups: string,
 	made: string,
+	filesOnly: boolean,
 	warnings: string[],
 ): Promise<void> {
-	const others = (await readdir(backups, { withFileTypes: true }))
-		.filter(
-			(e) =>
-				e.isDirectory() && FULL_BACKUP_NAME.test(e.name) && e.name !== made,
+	const others: string[] = [];
+	for (const e of await readdir(backups, { withFileTypes: true }))
+		if (
+			e.isDirectory() &&
+			FULL_BACKUP_NAME.test(e.name) &&
+			e.name !== made &&
+			(await isFilesOnly(join(backups, e.name))) === filesOnly
 		)
-		.map((e) => e.name)
-		.sort();
+			others.push(e.name);
+	others.sort();
 	const later = others.filter((n) => n > made);
 	if (later.length > 0)
 		warnings.push(
@@ -357,17 +391,28 @@ function assertNotMidRestore(dataDir: string): void {
 }
 
 /**
- * Makes a full backup in `<dataDir>/backups/<stamp>/` and keeps the 7 newest.
- * Safe while the server runs. With S3 the attachments are not copied: the
- * bucket must be backed up with the provider's tools.
+ * Makes a backup in `<dataDir>/backups/<stamp>/` and keeps the 7 newest of
+ * its kind. Safe while the server runs. With S3 the attachments are not
+ * copied: the bucket must be backed up with the provider's tools. With
+ * `filesOnly` the database is left out (the only kind with PostgreSQL).
  */
 export async function createBackup(
 	config: CliConfig,
 	opts: BackupOptions = {},
 ): Promise<BackupResult> {
 	const now = opts.now ?? Date.now();
+	const filesOnly = opts.filesOnly === true;
 	const live = join(config.dataDir, DB);
-	if (!(await exists(live)))
+	if (!filesOnly && config.database.dialect === "postgres")
+		throw new BackupError(
+			"Con PostgreSQL, pulso backup no copia la base de datos: cópiala con pg_dump o con las copias de tu proveedor, y usa pulso backup --files-only para secret.key y los archivos.",
+		);
+	if (filesOnly) {
+		if (!(await exists(config.dataDir)))
+			throw new BackupError(
+				`No existe la carpeta de datos ${config.dataDir}; revisa PULSO_DATA_DIR.`,
+			);
+	} else if (!(await exists(live)))
 		throw new BackupError(
 			`No hay base de datos en ${live}; revisa PULSO_DATA_DIR.`,
 		);
@@ -380,16 +425,22 @@ export async function createBackup(
 	await mkdir(backups, { recursive: true });
 	await removeStale(config.dataDir, now, warnings);
 
-	// A backup must never be what fills the disk under SQLite.
+	// A backup must never be what fills the disk.
 	const need =
-		(await treeSize(live)).bytes +
-		(await treeSize(`${live}-wal`)).bytes +
+		(filesOnly
+			? 0
+			: (await treeSize(live)).bytes + (await treeSize(`${live}-wal`)).bytes) +
 		(s3 ? 0 : (await treeSize(join(config.dataDir, FILES))).bytes) +
 		FREE_MARGIN_BYTES;
 	const free = await readFree(opts.freeBytes ?? volumeFree, backups, warnings);
+	const parts = [
+		...(filesOnly ? [] : ["base de datos"]),
+		...(s3 ? [] : ["archivos"]),
+		"512 MB de margen",
+	].join(" + ");
 	if (free !== null && free < need)
 		throw new BackupError(
-			`No hay espacio para la copia: hacen falta ${megabytes(need)} (base de datos${s3 ? "" : " + archivos"} + 512 MB de margen) y quedan ${megabytes(free)} libres en ${backups}.`,
+			`No hay espacio para la copia: hacen falta ${megabytes(need)} (${parts}) y quedan ${megabytes(free)} libres en ${backups}.`,
 		);
 
 	const name = stamp(new Date(now));
@@ -399,18 +450,22 @@ export async function createBackup(
 	await mkdir(partial, { mode: 0o700 });
 	let result: BackupResult;
 	try {
-		const copy = join(partial, DB);
-		const client = createClient({
-			url: `file:${live}`,
-			timeout: BUSY_TIMEOUT_MS,
-		});
-		try {
-			await vacuumInto(client, copy);
-		} finally {
-			client.close();
+		let schema: string | null = null;
+		if (!filesOnly) {
+			const copy = join(partial, DB);
+			const client = createClient({
+				url: `file:${live}`,
+				timeout: BUSY_TIMEOUT_MS,
+			});
+			try {
+				await vacuumInto(client, copy);
+			} finally {
+				client.close();
+			}
+			await chmod(copy, 0o600);
+			const tags = await inspectCopy(copy);
+			schema = tags[tags.length - 1] as string;
 		}
-		await chmod(copy, 0o600);
-		const tags = await inspectCopy(copy);
 		const secretKey = await copyKey(
 			join(config.dataDir, KEY),
 			join(partial, KEY),
@@ -425,11 +480,14 @@ export async function createBackup(
 		const files = attachments?.count ?? 0;
 		const manifest: BackupManifest = {
 			version: readVersion(),
-			schema: tags[tags.length - 1] as string,
+			schema,
 			createdAt: new Date(now).toISOString(),
 			s3,
 			secretKey,
 			attachments,
+			...(filesOnly
+				? { filesOnly: true, database: config.database.dialect }
+				: {}),
 		};
 		await writeFile(
 			join(partial, MANIFEST),
@@ -455,7 +513,7 @@ export async function createBackup(
 		);
 	}
 	try {
-		await pruneFullBackups(backups, name, warnings);
+		await pruneBackups(backups, name, filesOnly, warnings);
 	} catch (err) {
 		warnings.push(`no se pudieron borrar las copias antiguas: ${oneLine(err)}`);
 	}
@@ -483,7 +541,16 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 	}
 	if (
 		typeof m?.version !== "string" ||
-		typeof m.schema !== "string" ||
+		!(
+			typeof m.schema === "string" ||
+			(m.schema === null && m.filesOnly === true)
+		) ||
+		!(m.filesOnly === undefined || typeof m.filesOnly === "boolean") ||
+		!(
+			m.database === undefined ||
+			m.database === "sqlite" ||
+			m.database === "postgres"
+		) ||
 		typeof m.createdAt !== "string" ||
 		typeof m.s3 !== "boolean" ||
 		typeof m.secretKey !== "boolean" ||
@@ -526,7 +593,9 @@ async function assertStopped(dataDir: string, now: number): Promise<void> {
  * Restores the backup in `dir` into `config.dataDir`. Refuses while the
  * server's heartbeat is fresh, a copy from a newer Pulso, and a damaged
  * copy, all before touching anything. What was there is moved to
- * `<dataDir>/before-restore-<stamp>/`; `backups/` is left alone.
+ * `<dataDir>/before-restore-<stamp>/`; `backups/` is left alone. With
+ * `filesOnly` it takes only files-only copies and replaces only `secret.key`
+ * and `files/`; without it, it refuses them.
  */
 export async function restoreBackup(
 	config: CliConfig,
@@ -535,14 +604,24 @@ export async function restoreBackup(
 ): Promise<RestoreResult> {
 	const now = opts.now ?? Date.now();
 	const move = opts.rename ?? rename;
+	const filesOnly = opts.filesOnly === true;
 	const source = resolve(dir);
 	const dataDir = config.dataDir;
 	const manifest = await readManifest(source);
+	if (filesOnly && manifest.filesOnly !== true)
+		throw new BackupError(
+			`${source} es una copia completa (lleva la base de datos), no de solo archivos: --files-only solo restaura copias hechas con pulso backup --files-only. Los datos actuales no se tocaron.`,
+		);
+	if (!filesOnly && manifest.filesOnly === true)
+		throw new BackupError(
+			`${source} es una copia de solo archivos (secret.key y files/, sin base de datos): restáurala con pulso restore --files-only ${source}. Los datos actuales no se tocaron.`,
+		);
 	const known = knownMigrationTags();
-	if (!known.includes(manifest.schema)) throw newerVersion(manifest.schema);
+	if (manifest.schema !== null && !known.includes(manifest.schema))
+		throw newerVersion(manifest.schema);
 	assertNotMidRestore(dataDir);
 	await assertStopped(dataDir, now);
-	if (!(await exists(join(source, DB))))
+	if (!filesOnly && !(await exists(join(source, DB))))
 		throw new BackupError(`${source} no es una copia de Pulso: falta ${DB}.`);
 	if (manifest.secretKey && !(await exists(join(source, KEY))))
 		throw new BackupError(
@@ -575,13 +654,15 @@ export async function restoreBackup(
 	await rm(staging, { recursive: true, force: true });
 	await mkdir(staging, { mode: 0o700 });
 	try {
-		await copyFile(join(source, DB), join(staging, DB));
-		await chmod(join(staging, DB), 0o600);
-		const unknown = (await inspectCopy(join(staging, DB))).filter(
-			(tag) => !known.includes(tag),
-		);
-		if (unknown.length > 0)
-			throw newerVersion(unknown[unknown.length - 1] as string);
+		if (!filesOnly) {
+			await copyFile(join(source, DB), join(staging, DB));
+			await chmod(join(staging, DB), 0o600);
+			const unknown = (await inspectCopy(join(staging, DB))).filter(
+				(tag) => !known.includes(tag),
+			);
+			if (unknown.length > 0)
+				throw newerVersion(unknown[unknown.length - 1] as string);
+		}
 		await copyKey(join(source, KEY), join(staging, KEY));
 		if (await exists(join(source, FILES)))
 			await copyFiles(join(source, FILES), join(staging, FILES));
@@ -625,7 +706,7 @@ export async function restoreBackup(
 		writeFileSync(marker, `${JSON.stringify(state, null, 2)}\n`);
 	};
 	try {
-		for (const item of LIVE_ITEMS)
+		for (const item of filesOnly ? FILES_ONLY_ITEMS : LIVE_ITEMS)
 			if (await exists(join(dataDir, item))) present.push(item);
 		const staged = await readdir(staging);
 		mark();

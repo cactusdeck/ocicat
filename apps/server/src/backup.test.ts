@@ -46,7 +46,12 @@ afterEach(() => {
 /** A data directory with a migrated database, a key, two attachments and a note row. */
 async function installation(overrides: Partial<CliConfig> = {}) {
 	const full = testConfig();
-	const config: CliConfig = { dataDir: full.dataDir, s3: null, ...overrides };
+	const config: CliConfig = {
+		dataDir: full.dataDir,
+		s3: null,
+		database: full.database,
+		...overrides,
+	};
 	await (await openDatabase(full)).close();
 	await sqlRun(
 		config,
@@ -112,6 +117,15 @@ async function note(file: string): Promise<unknown> {
 }
 
 const live = (config: CliConfig, ...p: string[]) => join(config.dataDir, ...p);
+
+/** The CLI's view of a fresh SQLite data directory (nothing created yet). */
+function sqliteAt(dataDir = testConfig().dataDir): CliConfig {
+	return {
+		dataDir,
+		s3: null,
+		database: { dialect: "sqlite", path: join(dataDir, "pulso.db") },
+	};
+}
 
 describe("createBackup", () => {
 	it("copies the database, secret.key (600) and files/ with their modes, and writes the manifest", async () => {
@@ -345,7 +359,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 	});
 
 	it("refuses when there is no database, without creating anything", async () => {
-		const config: CliConfig = { dataDir: testConfig().dataDir, s3: null };
+		const config = sqliteAt();
 		await expect(createBackup(config, { now: T0 })).rejects.toThrow(
 			/No hay base de datos/,
 		);
@@ -361,7 +375,7 @@ describe("restoreBackup", () => {
 		// The live data is a separate directory this process never opens: a
 		// libsql connection lingers after close() and may checkpoint, remove or
 		// remap the -wal/-shm whenever it is collected.
-		const config: CliConfig = { dataDir: testConfig().dataDir, s3: null };
+		const config = sqliteAt();
 		mkdirSync(live(config, "backups"), { recursive: true });
 		writeFileSync(
 			live(config, "backups", "pulso-20250101-000000-pre-x.db"),
@@ -508,7 +522,7 @@ describe("restoreBackup", () => {
 
 	it("restores into an empty data directory (a new machine)", async () => {
 		const { backup } = await changedAfterBackup();
-		const target: CliConfig = { dataDir: testConfig().dataDir, s3: null };
+		const target = sqliteAt();
 		const { previous } = await restoreBackup(target, backup.dir, { now: T0 });
 		expect(previous).toBeNull();
 		expect(await note(live(target, "pulso.db"))).toBe("antes");
@@ -795,6 +809,208 @@ describe("restoreBackup", () => {
 		} finally {
 			await close();
 		}
+	});
+});
+
+const PG_DATABASE = {
+	dialect: "postgres",
+	url: "postgres://pulso:s3cr3t@db.internal:5432/pulso",
+	pool: 10,
+} as const;
+
+/** A PostgreSQL installation's data directory: secret.key and two attachments. */
+function pgInstallation(overrides: Partial<CliConfig> = {}): CliConfig {
+	const config: CliConfig = {
+		...sqliteAt(),
+		database: PG_DATABASE,
+		...overrides,
+	};
+	mkdirSync(live(config, "files", "ab"), { recursive: true });
+	writeFileSync(secretKeyPath(config), "clave-original", { mode: 0o600 });
+	writeFileSync(
+		live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
+		"uno",
+	);
+	writeFileSync(
+		live(config, "files", "ab", "ab000000-0000-4000-8000-000000000002"),
+		"dos",
+	);
+	return config;
+}
+
+const S3 = {
+	endpoint: "https://s3.example.com",
+	bucket: "pulso-archivos",
+	region: "auto",
+	accessKeyId: "AKIA",
+	secretAccessKey: "secreto",
+	prefix: "pulso/",
+	pathStyle: true,
+};
+
+describe("files-only backups (--files-only)", () => {
+	it("copy secret.key and files/ with an E1 manifest that says filesOnly, the dialect and no schema", async () => {
+		const config = pgInstallation();
+		const result = await createBackup(config, { now: T0, filesOnly: true });
+		expect(result.dir).toBe(live(config, "backups", "20261115-100000"));
+		expect(result.files).toBe(2);
+		expect(result.secretKey).toBe(true);
+		expect(readdirSync(result.dir).sort()).toEqual([
+			"files",
+			"manifest.json",
+			"secret.key",
+		]);
+		expect(statSync(join(result.dir, "secret.key")).mode & 0o777).toBe(0o600);
+		expect(
+			JSON.parse(readFileSync(join(result.dir, "manifest.json"), "utf8")),
+		).toEqual({
+			version: expect.any(String),
+			schema: null,
+			createdAt: new Date(T0).toISOString(),
+			s3: false,
+			secretKey: true,
+			attachments: { count: 2, bytes: 6 },
+			filesOnly: true,
+			database: "postgres",
+		});
+	});
+
+	it("with S3 hold only secret.key and the manifest", async () => {
+		const config = pgInstallation({ s3: S3 });
+		const result = await createBackup(config, { now: T0, filesOnly: true });
+		expect(readdirSync(result.dir).sort()).toEqual([
+			"manifest.json",
+			"secret.key",
+		]);
+		const manifest = JSON.parse(
+			readFileSync(join(result.dir, "manifest.json"), "utf8"),
+		);
+		expect(manifest).toMatchObject({ s3: true, attachments: null });
+	});
+
+	it("a full backup on PostgreSQL is refused: the database is copied with pg_dump", async () => {
+		const config = pgInstallation();
+		await expect(createBackup(config, { now: T0 })).rejects.toThrow(/pg_dump/);
+		expect(existsSync(live(config, "backups"))).toBe(false);
+	});
+
+	it("refuse a data directory that does not exist, without creating it", async () => {
+		const config: CliConfig = { ...sqliteAt(), database: PG_DATABASE };
+		await expect(
+			createBackup(config, { now: T0, filesOnly: true }),
+		).rejects.toThrow(/PULSO_DATA_DIR/);
+		expect(existsSync(config.dataDir)).toBe(false);
+	});
+
+	it("are kept apart from full ones: 7 of each, so files-only copies never push out a full one", async () => {
+		const config = await installation();
+		const backups = live(config, "backups");
+		const full: string[] = [];
+		const files: string[] = [];
+		for (let i = 0; i < 8; i++)
+			full.push((await createBackup(config, { now: T0 + i * MIN })).dir);
+		for (let i = 8; i < 16; i++)
+			files.push(
+				(await createBackup(config, { now: T0 + i * MIN, filesOnly: true }))
+					.dir,
+			);
+		const left = readdirSync(backups).sort();
+		expect(left).toEqual(
+			[...full.slice(1), ...files.slice(1)]
+				.map((d) => d.slice(backups.length + 1))
+				.sort(),
+		);
+	});
+
+	it("restore puts back secret.key and files/ only, and leaves the database alone", async () => {
+		const config = await installation();
+		const backup = await createBackup(config, { now: T0, filesOnly: true });
+		await sqlRun(
+			config,
+			"UPDATE instance_settings SET value = 'después' WHERE key = 'note'",
+		);
+		writeFileSync(secretKeyPath(config), "clave-nueva");
+		writeFileSync(
+			live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
+			"cambiado",
+		);
+		const result = await restoreBackup(config, backup.dir, {
+			now: T0 + MIN,
+			filesOnly: true,
+		});
+		expect(result.manifest.filesOnly).toBe(true);
+		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("clave-original");
+		expect(
+			readFileSync(
+				live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
+				"utf8",
+			),
+		).toBe("uno");
+		expect(await note(live(config, "pulso.db"))).toBe("después");
+		expect(result.previous).toBe(
+			live(config, "before-restore-20261115-100100"),
+		);
+		expect(readdirSync(result.previous as string).sort()).toEqual([
+			"files",
+			"secret.key",
+		]);
+		expect(existsSync(live(config, RESTORE_MARKER))).toBe(false);
+	});
+
+	it("restore refuses while the server's heartbeat is fresh", async () => {
+		const config = pgInstallation();
+		const backup = await createBackup(config, { now: T0, filesOnly: true });
+		writeFileSync(live(config, HEARTBEAT_FILE), "");
+		await expect(
+			restoreBackup(config, backup.dir, { now: Date.now(), filesOnly: true }),
+		).rejects.toThrow("Detén Pulso antes de restaurar");
+	});
+
+	it("restore refuses a copy that lost an attachment or secret.key, and touches nothing", async () => {
+		const config = pgInstallation();
+		const backup = await createBackup(config, { now: T0, filesOnly: true });
+		rmSync(
+			join(backup.dir, "files", "ab", "ab000000-0000-4000-8000-000000000002"),
+		);
+		await expect(
+			restoreBackup(config, backup.dir, { now: T0 + MIN, filesOnly: true }),
+		).rejects.toThrow(/incompleta/);
+		const other = await createBackup(config, {
+			now: T0 + MIN,
+			filesOnly: true,
+		});
+		rmSync(join(other.dir, "secret.key"));
+		await expect(
+			restoreBackup(config, other.dir, { now: T0 + 2 * MIN, filesOnly: true }),
+		).rejects.toThrow(/secret\.key/);
+		expect(readdirSync(config.dataDir).sort()).toEqual([
+			"backups",
+			"files",
+			"secret.key",
+		]);
+	});
+
+	it("a full restore refuses a files-only copy, and a files-only restore a full copy", async () => {
+		const config = await installation();
+		const filesOnly = await createBackup(config, { now: T0, filesOnly: true });
+		const full = await createBackup(config, { now: T0 + MIN });
+		await expect(
+			restoreBackup(config, filesOnly.dir, { now: T0 + 2 * MIN }),
+		).rejects.toThrow(/--files-only/);
+		await expect(
+			restoreBackup(config, full.dir, { now: T0 + 2 * MIN, filesOnly: true }),
+		).rejects.toThrow(/completa/);
+	});
+
+	it("a manifest without a schema that does not say filesOnly is damaged", async () => {
+		const config = await installation();
+		const backup = await createBackup(config, { now: T0 });
+		const file = join(backup.dir, "manifest.json");
+		const manifest = JSON.parse(readFileSync(file, "utf8"));
+		writeFileSync(file, JSON.stringify({ ...manifest, schema: null }));
+		await expect(
+			restoreBackup(config, backup.dir, { now: T0 + MIN }),
+		).rejects.toThrow(/dañado/);
 	});
 });
 

@@ -25,7 +25,7 @@ Con `docker-compose.yml` no tienes que tocar estas; se explican para que sepas q
 
 ## Base de datos
 
-Por defecto Pulso guarda los datos en un archivo SQLite, `/data/pulso.db`, y no hace falta configurar nada. Si prefieres un servidor **PostgreSQL** (14 a 17), define `PULSO_DATABASE_URL`. Una instalación nueva empieza vacía: Pulso no pasa los datos de SQLite a PostgreSQL (si había un `pulso.db` en `/data`, avisa de que lo ignora).
+Por defecto Pulso guarda los datos en un archivo SQLite, `/data/pulso.db`, y no hace falta configurar nada. Si prefieres un servidor **PostgreSQL** (14 a 17), define `PULSO_DATABASE_URL`. Una instalación nueva empieza vacía: Pulso no pasa los datos de SQLite a PostgreSQL (si había un `pulso.db` en `/data`, avisa de que lo ignora). Cómo crear la base, el compose con PostgreSQL incluido y las copias de seguridad están en la guía [PostgreSQL](postgresql.md).
 
 | Variable              | Qué hace                                                                                                                                                                                                                                                                                                                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -37,7 +37,7 @@ Al arrancar, Pulso:
 - **Prueba la conexión hasta 3 veces en unos 10 segundos.** Si el servidor no responde, o rechaza el usuario o la contraseña (eso no se reintenta), Pulso no arranca y dice en una línea a qué servidor (`servidor:puerto/base`) y por qué. **Nunca muestra la dirección completa ni la contraseña.**
 - **Toma un bloqueo para ser el único Pulso de esa base.** Pulso funciona como un solo proceso: un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar («Otro Pulso ya usa esta base de datos») hasta que el primero se detenga. Por eso la conexión tiene que ser directa a PostgreSQL (o a un PgBouncer en modo «session», no «transaction»).
 - **Comprueba la versión:** con PostgreSQL 13 o anterior no arranca; con una más nueva que 17 arranca y deja un aviso en el registro.
-- **Actualiza la base** si la versión de Pulso es nueva. Con PostgreSQL **no hace la copia previa** que hace con SQLite (lo dice en el registro): haz tus copias con `pg_dump` o con las del proveedor.
+- **Actualiza la base** si la versión de Pulso es nueva. Con PostgreSQL **no hace la copia previa** que hace con SQLite (lo dice en el registro): haz tus copias con `pg_dump` o con las del proveedor, y `pulso backup --files-only` para `secret.key` y los archivos ([PostgreSQL](postgresql.md#copias-de-seguridad)).
 
 `GET /api/v1/health` responde `{"ok":true,"database":"postgres"}` (o `"sqlite"`): dice qué base usa, pero no dónde está.
 

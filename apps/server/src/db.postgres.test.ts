@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { resolveSession, runTx, schema, setup } from "@cactusdeck/pulso-core";
@@ -382,14 +382,15 @@ describe.skipIf(!PG_TEST_URL)(
 			expect(err.message).toContain("28P01");
 		});
 
-		it("skips the pre-migration copy with a line in the log", async () => {
+		it("skips the pre-migration copy with a line in the log, and writes nothing to backups/", async () => {
 			const url = await tempPgDatabase();
+			const config = pgConfig(url);
 			const a = { tag: "0000_a", sql: "CREATE TABLE a (id text)" };
 			const b = { tag: "0001_b", sql: "CREATE TABLE b (id text)" };
 			const log: string[] = [];
 			const open = async (migrations: { tag: string; sql: string }[]) =>
 				(
-					await openDatabase(pgConfig(url), {
+					await openDatabase(config, {
 						migrations,
 						log: (l) => log.push(l),
 					})
@@ -398,7 +399,11 @@ describe.skipIf(!PG_TEST_URL)(
 			expect(log).toEqual([]);
 			await open([a, b]);
 			expect(log).toHaveLength(1);
+			expect(log[0]).toContain("sin copia previa");
 			expect(log[0]).toContain("pg_dump");
+			expect(log[0]).toContain("pulso backup --files-only");
+			expect(log[0]).not.toContain(new URL(url).password);
+			expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
 		});
 
 		it("rejects a database from a newer version", async () => {

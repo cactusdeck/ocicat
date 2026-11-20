@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, loadConfig, parseS3Config } from "./config";
+import {
+	ConfigError,
+	loadCliConfig,
+	loadConfig,
+	parseS3Config,
+} from "./config";
 
 const base = { PULSO_PUBLIC_URL: "https://tablero.miempresa.com" };
 
@@ -461,5 +466,33 @@ describe("database (PULSO_DATABASE_URL, PULSO_DATABASE_POOL)", () => {
 			expect(err.message).not.toContain(url);
 			expect(err.message).not.toContain("\n");
 		}
+	});
+});
+
+describe("loadCliConfig (the pulso command)", () => {
+	it("knows the database: SQLite by default, PostgreSQL with PULSO_DATABASE_URL, without PULSO_PUBLIC_URL", () => {
+		expect(loadCliConfig({ PULSO_DATA_DIR: "/srv/pulso" })).toEqual({
+			dataDir: "/srv/pulso",
+			s3: null,
+			database: { dialect: "sqlite", path: "/srv/pulso/pulso.db" },
+		});
+		const url = "postgres://pulso:s3cr3t@db.internal:5432/pulso";
+		expect(
+			loadCliConfig({ PULSO_DATA_DIR: "/srv/pulso", PULSO_DATABASE_URL: url })
+				.database,
+		).toEqual({ dialect: "postgres", url, pool: 10 });
+	});
+
+	it("refuses a bad PULSO_DATABASE_URL in one line, without repeating it", () => {
+		const url = "mysql://pulso:s3cr3t@db/pulso";
+		let err: unknown;
+		try {
+			loadCliConfig({ PULSO_DATABASE_URL: url });
+		} catch (e) {
+			err = e;
+		}
+		expect(err).toBeInstanceOf(ConfigError);
+		expect((err as Error).message).toContain("PULSO_DATABASE_URL");
+		expect((err as Error).message).not.toContain("s3cr3t");
 	});
 });

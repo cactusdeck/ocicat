@@ -2,6 +2,8 @@
 
 Todo lo que Pulso guarda vive en **un solo volumen**, montado en `/data`. Las copias se hacen con la orden `pulso backup`, que viene dentro de la imagen. Los comandos de esta guía se ejecutan en la carpeta `deploy/` (donde está tu `docker-compose.yml`).
 
+> **¿Usas PostgreSQL?** Esta guía es para la base SQLite (la de por defecto). Con PostgreSQL, `pulso backup` no copia la base: se copia con `pg_dump` o con las copias de tu proveedor, y `secret.key` y los archivos con `pulso backup --files-only`. Los pasos están en [PostgreSQL → Copias de seguridad](postgresql.md#copias-de-seguridad).
+
 ## Hacer una copia
 
 Con Pulso en marcha:
@@ -32,6 +34,10 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 - Tu archivo `.env`: guárdalo tú en un sitio seguro, lleva claves.
 
 Pulso guarda las **7 copias completas más recientes**; las más antiguas se borran solas. Aparte, antes de cada migración al actualizar, guarda una copia de la base (ver más abajo), con un tope propio de 5.
+
+### Solo los archivos: `--files-only`
+
+`pulso backup --files-only` hace la misma copia **sin la base de datos**: solo `secret.key`, `files/` y `manifest.json` (que dice que es de solo archivos). Es la copia que hace Pulso cuando la base es PostgreSQL. Las copias `--files-only` se cuentan aparte: Pulso guarda las 7 más recientes de cada tipo, así que nunca desplazan a las completas. Se restauran con `pulso restore --files-only <carpeta>`, que solo reemplaza `secret.key` y `files/` y no toca la base.
 
 ## Copia diaria automática
 
@@ -110,6 +116,7 @@ Los mensajes de la orden dicen qué falta. Los más habituales:
 - **«Detén Pulso antes de restaurar»**: haz el paso 1.
 - **«La copia está incompleta»**: a la carpeta le falta `secret.key` o algún archivo que su `manifest.json` dice que lleva. Vuelve a copiarla **entera** y, si la subiste con `docker compose cp`, repite el `chown` de arriba (los archivos quedan a nombre de root). **Tus datos actuales no se tocaron.**
 - **«Pulso está migrando la base de datos…»**: espera a que termine, o mira el paso 1 si el servidor murió migrando.
+- **«… es una copia de solo archivos»** o **«… es una copia completa»**: la carpeta es del otro tipo. Una copia hecha con `--files-only` se restaura con `pulso restore --files-only <carpeta>`; una completa, sin la opción.
 
 ## Restauración interrumpida: el archivo `.restore-in-progress`
 
@@ -150,6 +157,6 @@ Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/be
 
 3. Mira que arrancó: `docker compose logs pulso`.
 
-Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** en `/data/backups/` (un archivo `pulso-<fecha>-pre-<migración>.db`, donde `<migración>` es el nombre de la primera migración pendiente; se conservan las 5 últimas) y luego migra. Esa copia es solo de la base, no de los adjuntos ni de los logos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
+Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** (solo con SQLite: con PostgreSQL no hay copia previa, ver [PostgreSQL](postgresql.md#actualizar)) en `/data/backups/` (un archivo `pulso-<fecha>-pre-<migración>.db`, donde `<migración>` es el nombre de la primera migración pendiente; se conservan las 5 últimas) y luego migra. Esa copia es solo de la base, no de los adjuntos ni de los logos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
 
 Para fijar una versión concreta en lugar de `latest`, pon `PULSO_IMAGE=ghcr.io/cactusdeck/pulso:<versión>` en `.env`.
