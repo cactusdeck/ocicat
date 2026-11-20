@@ -239,6 +239,26 @@ export function createAccessMemo(
 	};
 }
 
+/** One memo per workspace for one actor on one db: for a call that may touch several workspaces. */
+export type AccessMemos = (workspaceId: string) => AccessMemo;
+
+/** `createAccessMemo`, made on first use for each workspace and kept for the life of the call. */
+export function accessMemos(
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx = ctx.db,
+): AccessMemos {
+	const byWorkspace = new Map<string, AccessMemo>();
+	return (workspaceId) => {
+		let memo = byWorkspace.get(workspaceId);
+		if (!memo) {
+			memo = createAccessMemo(ctx, actor, workspaceId, db);
+			byWorkspace.set(workspaceId, memo);
+		}
+		return memo;
+	};
+}
+
 /** The memo only counts for the same actor, transaction/db and workspace it was made for. */
 const usableMemo = (
 	memo: AccessMemo | undefined,

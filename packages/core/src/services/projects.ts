@@ -34,7 +34,13 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { assertCan, can, createAccessMemo, projectNotFound } from "../policy";
+import {
+	type AccessMemos,
+	assertCan,
+	can,
+	createAccessMemo,
+	projectNotFound,
+} from "../policy";
 import { toBackgroundDTO, toProjectDTO } from "./mappers";
 import { announce, groupEvent, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
@@ -92,7 +98,11 @@ export async function loadProjectFor(
 	projectId: string,
 	action: Action,
 	db: DbOrTx = ctx.db,
-	opts: { allowArchived?: boolean } = {},
+	opts: {
+		allowArchived?: boolean;
+		/** The actor's access facts for the call (same actor and `db`): saves the permission reads. */
+		memos?: AccessMemos;
+	} = {},
 ): Promise<ProjectRow> {
 	const [project] = await db
 		.select()
@@ -100,7 +110,14 @@ export async function loadProjectFor(
 		.where(eq(projects.id, projectId))
 		.limit(1);
 	if (!project) throw projectNotFound();
-	await assertCan(ctx, actor, action, projectResource(project), db);
+	await assertCan(
+		ctx,
+		actor,
+		action,
+		projectResource(project),
+		db,
+		opts.memos?.(project.workspaceId),
+	);
 	if (
 		project.archivedAt !== null &&
 		action !== "project.read" &&

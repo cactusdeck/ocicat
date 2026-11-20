@@ -47,7 +47,11 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan } from "../policy";
-import { assertAssignable, assertLabelsInWorkspace } from "./assignable";
+import {
+	type AssignableMemo,
+	assertAssignable,
+	assertLabelsInWorkspace,
+} from "./assignable";
 import { releaseClaims, releaseClaimsIfClosing, withClaims } from "./claims";
 import { assertValidCycle } from "./cycleRules";
 import {
@@ -66,6 +70,7 @@ import {
 	notifyAssigned,
 	notifyCreated,
 	notifyStatusChange,
+	type RecipientMemos,
 } from "./notifications";
 import { loadProjectFor, type ProjectRow } from "./projects";
 import {
@@ -79,9 +84,11 @@ import { completedAtFor } from "./statuses";
 import { autoFollow } from "./subscriptions";
 import { rankAfter, rankAtEnd } from "./taskRank";
 import {
+	createTaskAccess,
 	loadTaskFor,
 	resolveTask,
 	resolveTaskAnyRef,
+	type TaskAccess,
 	type TaskRow,
 	toTaskDetail,
 	toTaskSummaries,
@@ -543,9 +550,28 @@ interface AppliedUpdate {
 }
 
 /**
+ * What one update call (one task or a bulk of them: one actor, one
+ * transaction) reads once and reuses for every task: what the actor may do,
+ * who may be assigned, and the access of the people it tells. An update never
+ * changes anyone's access, so none of it goes stale during the call.
+ */
+interface UpdateScope {
+	access: TaskAccess;
+	assignable: AssignableMemo;
+	recipients: RecipientMemos;
+}
+
+const updateScope = (ctx: Ctx, actor: Actor, tx: Tx): UpdateScope => ({
+	access: createTaskAccess(ctx, actor, tx),
+	assignable: new Map(),
+	recipients: new Map(),
+});
+
+/**
  * Applies `data` to one task inside `tx`: row, assignees, labels, notices,
  * wake-ups and claim release. History and live events are left to the caller
- * so a bulk change can write them in one batch.
+ * so a bulk change can write them in one batch. `row` is the task as the
+ * caller just read it in `tx`.
  */
 async function applyUpdate(
 	ctx: Ctx,
@@ -553,7 +579,8 @@ async function applyUpdate(
 	tx: Tx,
 	taskId: string,
 	data: UpdateTaskInput,
-	assigneeField?: string,
+	scope: UpdateScope,
+	opts: { assigneeField?: string; row?: TaskRow } = {},
 ): Promise<AppliedUpdate> {
 	const { task, project } = await loadTaskFor(
 		ctx,
@@ -561,6 +588,7 @@ async function applyUpdate(
 		taskId,
 		"project.write",
 		tx,
+		{ row: opts.row, access: scope.access },
 	);
 	const now = ctx.now();
 	const changes: Partial<typeof tasks.$inferInsert> = {};
@@ -743,7 +771,14 @@ async function applyUpdate(
 			`Una tarea admite como máximo ${MAX_ASSIGNEES} asignados`,
 			{ field: "assigneeIds", limit: MAX_ASSIGNEES },
 		);
-	await assertAssignable(ctx, tx, project, addedUsers, assigneeField);
+	await assertAssignable(
+		ctx,
+		tx,
+		project,
+		addedUsers,
+		opts.assigneeField,
+		scope.assignable,
+	);
 	for (const userId of addedUsers)
 		events.push({ kind: "assignee_added", data: { userId } });
 	for (const userId of removedUsers)
@@ -849,7 +884,15 @@ async function applyUpdate(
 			})),
 		);
 	await autoFollow(ctx, tx, addedUsers, task.id);
-	await notifyAssigned(ctx, tx, actor, task, project, addedUsers);
+	await notifyAssigned(
+		ctx,
+		tx,
+		actor,
+		task,
+		project,
+		addedUsers,
+		scope.recipients,
+	);
 	await queueAgentWakeups(ctx, tx, actor, task, project, addedUsers);
 	if (enteredCategory !== null)
 		await notifyStatusChange(
@@ -860,6 +903,7 @@ async function applyUpdate(
 			project,
 			enteredCategory,
 			addedUsers,
+			scope.recipients,
 		);
 	if (enteredCategory !== null)
 		await releaseClaimsIfClosing(tx, [task.id], enteredCategory);
@@ -933,7 +977,14 @@ export async function updateTask(
 ): Promise<TaskDetailDTO> {
 	const data = parseInput(UpdateTaskInputSchema, input);
 	return runTx(ctx, async (tx) => {
-		const done = await applyUpdate(ctx, actor, tx, taskId, data);
+		const done = await applyUpdate(
+			ctx,
+			actor,
+			tx,
+			taskId,
+			data,
+			updateScope(ctx, actor, tx),
+		);
 		if (!done.changed)
 			return toTaskDetail(ctx, actor, tx, done.task, done.project);
 		if (done.events.length > 0)
@@ -978,6 +1029,7 @@ export async function updateTasks(
 	return runTx(ctx, async (tx) => {
 		const seen = new Set<string>();
 		const applied: AppliedUpdate[] = [];
+		const scope = updateScope(ctx, actor, tx);
 		for (const ref of refs) {
 			try {
 				const row = await resolveTaskAnyRef(tx, actor, ref, opts.workspace);
@@ -992,7 +1044,8 @@ export async function updateTasks(
 						opts.fieldsByProject?.[row.projectId]
 							? { ...data, fields: opts.fieldsByProject[row.projectId] }
 							: data,
-						opts.fields?.assignees,
+						scope,
+						{ assigneeField: opts.fields?.assignees, row },
 					),
 				);
 			} catch (e) {

@@ -111,6 +111,13 @@ async function unreadOf(
 	return countUnreadIn(db, userId, workspaceId, ids);
 }
 
+/**
+ * The access facts of the people one call tells something
+ * (`workspaceId:userId` → memo), shared by all its notices. Only for a call
+ * that changes no access; never kept past it.
+ */
+export type RecipientMemos = Map<string, AccessMemo>;
+
 export interface NewNotice {
 	userId: string;
 	kind: NotificationKind;
@@ -133,6 +140,7 @@ export async function createNotifications(
 	task: Pick<TaskRow, "id">,
 	project: ProjectRow,
 	notices: NewNotice[],
+	recipients: RecipientMemos = new Map(),
 ): Promise<void> {
 	const authorId = actorIdOf(actor);
 	for (const n of notices) parseInput(NotificationKind, n.kind);
@@ -146,12 +154,12 @@ export async function createNotifications(
 	const allowed: NewNotice[] = [];
 	const memos = new Map<string, AccessMemo>();
 	for (const n of candidates) {
-		const memo = createAccessMemo(
-			ctx,
-			asUser(n.userId),
-			project.workspaceId,
-			tx,
-		);
+		const key = `${project.workspaceId}:${n.userId}`;
+		let memo = recipients.get(key);
+		if (!memo) {
+			memo = createAccessMemo(ctx, asUser(n.userId), project.workspaceId, tx);
+			recipients.set(key, memo);
+		}
 		if (
 			await can(
 				ctx,
@@ -416,6 +424,7 @@ export async function notifyAssigned(
 	task: Pick<TaskRow, "id">,
 	project: ProjectRow,
 	addedUserIds: string[],
+	recipients?: RecipientMemos,
 ): Promise<void> {
 	await createNotifications(
 		ctx,
@@ -424,6 +433,7 @@ export async function notifyAssigned(
 		task,
 		project,
 		addedUserIds.map((userId) => ({ userId, kind: "assigned" as const })),
+		recipients,
 	);
 }
 
@@ -441,6 +451,7 @@ export async function notifyStatusChange(
 	project: ProjectRow,
 	category: string,
 	except: string[] = [],
+	recipients?: RecipientMemos,
 ): Promise<void> {
 	if (category !== "done" && category !== "canceled") return;
 	const subs = await taskSubscriptions(tx, task.id);
@@ -456,6 +467,7 @@ export async function notifyStatusChange(
 		task,
 		project,
 		followers.map((userId) => ({ userId, kind: "status" as const })),
+		recipients,
 	);
 }
 

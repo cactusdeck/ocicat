@@ -43,7 +43,7 @@ import {
 	tasks,
 } from "../db/schema";
 import type { DbOrTx } from "../db/types";
-import { assertCan, can } from "../policy";
+import { type AccessMemos, accessMemos, assertCan, can } from "../policy";
 import { activeClaims, withClaims } from "./claims";
 import { fromBase64Url, toBase64Url } from "./cursor";
 import { readFieldValues } from "./fieldValues";
@@ -129,8 +129,31 @@ export async function resolveTaskAnyRef(
 }
 
 /**
+ * What one call that loads many tasks for the same actor (a bulk change, an
+ * undo of a session) learns once: the actor's access facts per workspace and
+ * each project already allowed for an action. Same actor and `db` only, for
+ * the life of that one call: it never sees a change of access made meanwhile,
+ * so only calls that change no access may use it.
+ */
+export interface TaskAccess {
+	readonly memos: AccessMemos;
+	/** `action:projectId` → the project row, already checked. */
+	readonly allowed: Map<string, ProjectRow>;
+}
+
+export function createTaskAccess(
+	ctx: Ctx,
+	actor: Actor,
+	db: DbOrTx,
+): TaskAccess {
+	return { memos: accessMemos(ctx, actor, db), allowed: new Map() };
+}
+
+/**
  * Loads a task and checks `action` on its project. Missing, deleted (unless
- * `includeDeleted`) and invisible tasks are the same `not_found`.
+ * `includeDeleted`) and invisible tasks are the same `not_found`. `row` is the
+ * task as the caller just read it in `db` (not read again); `access` reuses
+ * what this call already checked.
  */
 export async function loadTaskFor(
 	ctx: Ctx,
@@ -138,20 +161,25 @@ export async function loadTaskFor(
 	taskId: string,
 	action: Action,
 	db: DbOrTx,
-	opts: { includeDeleted?: boolean } = {},
+	opts: { includeDeleted?: boolean; row?: TaskRow; access?: TaskAccess } = {},
 ): Promise<{ task: TaskRow; project: ProjectRow }> {
-	const [task] = await db
-		.select()
-		.from(tasks)
-		.where(eq(tasks.id, taskId))
-		.limit(1);
+	let task = opts.row?.id === taskId ? opts.row : undefined;
+	if (!task)
+		[task] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
 	if (!task) throw taskNotFound();
-	let project: ProjectRow;
-	try {
-		project = await loadProjectFor(ctx, actor, task.projectId, action, db);
-	} catch (e) {
-		if (e instanceof PulsoError && e.code === "not_found") throw taskNotFound();
-		throw e;
+	const key = `${action}:${task.projectId}`;
+	let project = opts.access?.allowed.get(key);
+	if (!project) {
+		try {
+			project = await loadProjectFor(ctx, actor, task.projectId, action, db, {
+				memos: opts.access?.memos,
+			});
+		} catch (e) {
+			if (e instanceof PulsoError && e.code === "not_found")
+				throw taskNotFound();
+			throw e;
+		}
+		opts.access?.allowed.set(key, project);
 	}
 	if (task.deletedAt !== null && !opts.includeDeleted) throw taskNotFound();
 	return { task, project };

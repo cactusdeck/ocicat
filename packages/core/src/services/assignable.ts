@@ -10,22 +10,34 @@ import { maskEmail, REF_VALID_MAX, type RefOption } from "./refOptions";
 // Who may receive a task and which labels it may carry. Tasks, field values,
 // templates and undo all check these, so they live apart from all of them.
 
+/**
+ * Who may receive tasks of which project, as one call has found it
+ * (`userId:projectId` → may). Only for a call that changes no access.
+ */
+export type AssignableMemo = Map<string, boolean>;
+
 /** Ids among `userIds` who may NOT be assigned: whoever cannot write in the project. */
 export async function unassignable(
 	ctx: Ctx,
 	db: DbOrTx,
 	project: ProjectRow,
 	userIds: string[],
+	known?: AssignableMemo,
 ): Promise<string[]> {
 	const bad: string[] = [];
 	for (const userId of userIds) {
-		const ok = await can(
-			ctx,
-			{ kind: "user", userId, via: "web" },
-			"project.write",
-			projectResource(project),
-			db,
-		);
+		const key = `${userId}:${project.id}`;
+		let ok = known?.get(key);
+		if (ok === undefined) {
+			ok = await can(
+				ctx,
+				{ kind: "user", userId, via: "web" },
+				"project.write",
+				projectResource(project),
+				db,
+			);
+			known?.set(key, ok);
+		}
 		if (!ok) bad.push(userId);
 	}
 	return bad;
@@ -77,8 +89,9 @@ export async function assertAssignable(
 	project: ProjectRow,
 	userIds: string[],
 	field = "assigneeIds",
+	known?: AssignableMemo,
 ) {
-	const invalid = await unassignable(ctx, db, project, userIds);
+	const invalid = await unassignable(ctx, db, project, userIds, known);
 	if (invalid.length > 0)
 		throw new PulsoError(
 			"validation",
