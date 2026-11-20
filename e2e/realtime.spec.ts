@@ -14,6 +14,7 @@ import {
 	MEMBER,
 	openApi,
 	openSession,
+	ownDatabaseUrl,
 	ownServer,
 	PASSWORD,
 	type SeededProject,
@@ -354,7 +355,11 @@ test("e. when the server restarts the notice appears and goes by itself, and a l
 	let adaApi: Api | undefined;
 	let beto: Awaited<ReturnType<typeof openSession>> | undefined;
 	try {
-		server = ownServer(await freePort(), dataDir);
+		server = ownServer(
+			await freePort(),
+			dataDir,
+			ownDatabaseUrl(testInfo.project.metadata),
+		);
 		await server.start();
 		adaApi = await openApi(playwright, server.origin);
 		const workspace = await signInAsAdmin(adaApi, locale);

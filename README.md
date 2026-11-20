@@ -18,11 +18,22 @@ pnpm dev        # API server and web dev server together
 pnpm test       # unit and integration tests
 pnpm start      # build everything and serve the web app from the server (needs PULSO_PUBLIC_URL)
 pnpm exec playwright install chromium   # once, for the end-to-end tests
-pnpm e2e        # build, then run the end-to-end tests
+pnpm e2e        # build, then run the end-to-end tests (SQLite chains and the light-es-pg chain on PostgreSQL)
 pnpm check:bundle && pnpm check:rss     # size (250 KB gzip) and memory (300 MB) budgets
 pnpm check:rss --docker   # the memory budget in the Linux image (docker build -t pulso:check . first); on macOS plain check:rss only informs
 pnpm check:perf    # a thousand tasks: board < 1 s, a move < 100 ms (needs the build; runs apart from e2e)
 pnpm check:docker  # builds the image as pulso:check and checks it, alone and behind Caddy (needs Docker)
+```
+
+PostgreSQL in the tests. The checks that need a real one use `PULSO_TEST_PG_URL` (a superuser URL of a PostgreSQL for tests) or, without it, start a throwaway `postgres:16` in Docker and remove it at the end:
+
+```sh
+pnpm --filter @cactusdeck/pulso-core test:pg        # core's tests on PostgreSQL in PGlite (no server; same for the server package)
+pnpm --filter @cactusdeck/pulso-core test:postgres  # through postgres-js against PULSO_TEST_PG_URL (CI's postgres job)
+PULSO_E2E_DB=sqlite pnpm e2e        # sqlite | postgres | all (unset: all when Docker or PULSO_TEST_PG_URL is there)
+PULSO_PERF_DB=postgres pnpm check:perf
+pnpm check:rss --postgres           # also --docker --postgres: the image and a postgres:16 on a Docker network
+pnpm check:docker --postgres        # also deploy/docker-compose.postgres.yml
 ```
 
 ## Configuration notes

@@ -50,6 +50,23 @@ export function asDb(pgDb: unknown): Db {
 	return pgDb as Db;
 }
 
+/**
+ * The `types` option of a postgres-js client the services can use (the
+ * server's pool and the test harness): int8 instants come back as numbers, as
+ * with SQLite, not strings; booleans are written the way the services write
+ * them (1/0, drizzle's integer boolean), which postgres-js alone would store
+ * as false. Plain data: no driver is imported here.
+ */
+export const PG_CLIENT_TYPES = {
+	bigint: { to: 20, from: [20], parse: Number, serialize: String },
+	bool: {
+		to: 16,
+		from: [16],
+		parse: (x: string) => x === "t",
+		serialize: (x: unknown) => (x === true || x === 1 ? "t" : "f"),
+	},
+};
+
 const pgTables = new Map<string, PgTable>(
 	Object.values(pgSchema as Record<string, unknown>)
 		.filter((t): t is PgTable => is(t, PgTable))

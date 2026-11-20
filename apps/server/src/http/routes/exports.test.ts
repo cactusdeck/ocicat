@@ -3,7 +3,7 @@ import { type ClientRequest, type IncomingMessage, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { EXPORT_PAGE, schema } from "@cactusdeck/pulso-core";
-import { pgliteProbe } from "@cactusdeck/pulso-core/testing";
+import { statementProbe } from "@cactusdeck/pulso-core/testing";
 import {
 	CSV_COLUMNS,
 	normalizeSearch,
@@ -46,7 +46,7 @@ async function seedOpenTasks(w: Work, count: number) {
 function statementCounter(w: Work) {
 	type Client = { execute(...a: unknown[]): Promise<unknown> };
 	const client = (w.t.ctx.db as unknown as { $client: Client }).$client;
-	const probe = pgliteProbe(client);
+	const probe = statementProbe(client);
 	if (probe) {
 		const counter = {
 			count: 0,

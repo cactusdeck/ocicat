@@ -11,7 +11,8 @@
 		"start": "node dist/main.js",
 		"typecheck": "tsc -p tsconfig.json",
 		"test": "vitest run",
-		"test:pg": "PULSO_TEST_DB=pglite vitest run"
+		"test:pg": "PULSO_TEST_DB=pglite vitest run",
+		"test:postgres": "PULSO_TEST_DB=postgres vitest run"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.6",

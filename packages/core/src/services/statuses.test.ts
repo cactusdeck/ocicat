@@ -598,10 +598,21 @@ describe("guards on existing statuses", () => {
 				replacementStatusId: byName("En curso").id,
 			}),
 		];
-		for (const c of calls(guest.id))
-			expect((await rejection(c))?.code).toBe("forbidden");
-		for (const c of calls(outsider.id))
-			expect((await rejection(c))?.code).toBe("not_found");
+		// The calls start at once: each one's rejection is caught as it starts.
+		const codes = async (who: string) =>
+			(await Promise.all(calls(who).map((c) => rejection(c)))).map(
+				(e) => e?.code,
+			);
+		expect(await codes(guest.id)).toEqual([
+			"forbidden",
+			"forbidden",
+			"forbidden",
+		]);
+		expect(await codes(outsider.id)).toEqual([
+			"not_found",
+			"not_found",
+			"not_found",
+		]);
 	});
 });
 

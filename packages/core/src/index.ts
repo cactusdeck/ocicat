@@ -1,5 +1,10 @@
 export * from "./ctx";
-export { asDb, type Dialect, dialectOf } from "./db/dialect";
+export {
+	asDb,
+	type Dialect,
+	dialectOf,
+	PG_CLIENT_TYPES,
+} from "./db/dialect";
 export * from "./db/migrate";
 export * from "./db/schema";
 export * as schema from "./db/schema";

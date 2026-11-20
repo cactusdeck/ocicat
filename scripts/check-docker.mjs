@@ -1,14 +1,24 @@
-// `pnpm check:docker [--all-platforms]`: builds the image as `pulso:check` and checks it the way
+// `pnpm check:docker [--postgres] [--all-platforms]`: builds the image as `pulso:check` and checks it the way
 // people will run it. (1) size; (2) one container with a temporary volume: healthy in time, CSP,
 // pulso.json, MCP asks for a token, setup and a task through the API, a restart keeps it, `pulso
 // backup` and a restore with the container stopped, uid 10001, memory, a clean and quick stop, and a
 // half-done restore that stops the start loudly; (3) a data folder owned by root;
 // (4) deploy/docker-compose.yml behind Caddy (https, HSTS, wss, MCP and its event stream, webhooks
 // to the compose network and to itself, backup and restore with compose); (S3) Pulso against a
-// local MinIO; (5) with --all-platforms, an amd64 build without loading it. Everything it starts is removed.
+// local MinIO; (5) with --all-platforms, an amd64 build without loading it; (6) with --postgres,
+// deploy/docker-compose.postgres.yml (Pulso on PostgreSQL 16: health, data through a restart,
+// `pulso backup` pointing at pg_dump, `--files-only`, and pg_dump in the db container).
+// Everything it starts is removed.
 // Ports 80/443 are never bound here (18080/18443). The image tag `pulso:check` stays.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -652,13 +662,20 @@ async function stepS3() {
 	say("(S3) upload and download through MinIO: OK");
 }
 
-function composeArgs(envFile) {
+/** `docker compose` of the check: the SQLite compose, or with "postgres" the PostgreSQL one. */
+export function composeArgs(envFile, database = "sqlite") {
+	const postgres = database === "postgres";
 	return [
 		"compose",
 		"-p",
-		PREFIX,
+		postgres ? `${PREFIX}-pg` : PREFIX,
 		"-f",
-		join(root, "deploy/docker-compose.yml"),
+		join(
+			root,
+			postgres
+				? "deploy/docker-compose.postgres.yml"
+				: "deploy/docker-compose.yml",
+		),
 		"-f",
 		join(root, "deploy/test/docker-compose.check.yml"),
 		"--env-file",
@@ -710,6 +727,112 @@ async function stepCompose(tmp) {
 	const id = compose(["ps", "-q", "pulso"]).out.trim();
 	await healthy(id, "(4) pulso after the compose restore");
 	say(`(4) docker compose run --rm --no-deps pulso pulso restore ${dir}: OK`);
+}
+
+/** Node inside the pulso service: `script` (ESM, from stdin) talks to http://127.0.0.1:3000. */
+const IN_PULSO_API = `const origin = "https://${DOMAIN}";
+const base = "http://127.0.0.1:3000/api/v1";
+async function call(method, path, body, cookie, expect = 200) {
+	const res = await fetch(base + path, { method, headers: { origin, ...(body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
+	const text = await res.text();
+	if (res.status !== expect) throw new Error(method + " " + path + ": " + res.status + " " + text.slice(0, 300));
+	return { res, body: text ? JSON.parse(text) : null };
+}
+const cookieOf = (res) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+`;
+
+async function stepComposePostgres(tmp) {
+	const envFile = join(tmp, "check-pg.env");
+	// Random, only in this file (600) and in the containers: never on a command line or printed.
+	writeFileSync(
+		envFile,
+		`PULSO_DOMAIN=${DOMAIN}\nACME_EMAIL=\nPULSO_IMAGE=${IMAGE}\nPOSTGRES_PASSWORD=${randomBytes(18).toString("hex")}\n`,
+		{ mode: 0o600 },
+	);
+	const env = { PULSO_CHECK_ENV_FILE: envFile };
+	const compose = (args, opts = {}) =>
+		docker([...composeArgs(envFile, "postgres"), ...args], { env, ...opts });
+	// Caddy stays down: (4) already checked it, and 18080/18443 are its.
+	compose(["up", "-d", "--wait", "--wait-timeout", "120", "db", "pulso"]);
+	const inPulso = (script) =>
+		compose(["exec", "-T", "pulso", "node", "--input-type=module", "-"], {
+			input: IN_PULSO_API + script,
+		}).out.trim();
+
+	const health = inPulso(
+		`console.log(JSON.stringify((await call("GET", "/health")).body));`,
+	);
+	check(
+		health === JSON.stringify({ ok: true, database: "postgres" }),
+		`(6) /api/v1/health on PostgreSQL said ${health}.`,
+	);
+	const ref = inPulso(`
+const setup = await call("POST", "/setup", { instanceName: "Docker check", workspaceName: "Docker", name: "Check", email: "check@example.com", password: ${JSON.stringify(PASSWORD)} }, undefined, 201);
+const cookie = cookieOf(setup.res);
+const ws = (await call("GET", "/workspaces", undefined, cookie)).body[0];
+const project = (await call("POST", "/workspaces/" + ws.id + "/projects", { name: "Docker", key: "DOC" }, cookie, 201)).body;
+const task = (await call("POST", "/tasks", { projectId: project.id, title: "En PostgreSQL" }, cookie, 201)).body;
+console.log(ws.slug + "/" + task.ref);`);
+	check(/^[\w-]+\/DOC-1$/.test(ref), `(6) setup and a task said ${ref}.`);
+	say(
+		"(6) compose with PostgreSQL: healthy, /health says postgres, setup and a task: OK",
+	);
+
+	compose(["restart", "pulso"]);
+	await healthy(
+		compose(["ps", "-q", "pulso"]).out.trim(),
+		"(6) pulso after a restart",
+	);
+	const [slug, taskRef] = ref.split("/");
+	const title = inPulso(`
+const login = await call("POST", "/auth/login", { email: "check@example.com", password: ${JSON.stringify(PASSWORD)} });
+console.log((await call("GET", "/workspaces/${slug}/tasks/${taskRef}", undefined, cookieOf(login.res))).body.title);`);
+	check(
+		title === "En PostgreSQL",
+		`(6) after a restart the task is «${title}».`,
+	);
+	say("(6) restart keeps the data in PostgreSQL: OK");
+
+	const plain = compose(["exec", "-T", "pulso", "pulso", "backup"], {
+		allowFail: true,
+	});
+	const said = plain.out + plain.err;
+	check(
+		plain.code === 2 && /pg_dump/.test(said),
+		`(6) pulso backup on PostgreSQL: exit ${plain.code}, «${said.trim().slice(0, 300)}».`,
+	);
+	check(
+		!said.includes(
+			readFileSync(envFile, "utf8").match(/POSTGRES_PASSWORD=(\w+)/)?.[1] ??
+				"\0",
+		),
+		"(6) pulso backup printed the database password.",
+	);
+	const filesOnly = compose([
+		"exec",
+		"-T",
+		"pulso",
+		"pulso",
+		"backup",
+		"--files-only",
+	]).out;
+	check(
+		/Copia de solo archivos creada en \S+ \(/.test(filesOnly),
+		`(6) pulso backup --files-only said: ${filesOnly.trim()}`,
+	);
+	const dump = compose([
+		"exec",
+		"-T",
+		"db",
+		"sh",
+		"-c",
+		'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB" | head -c 5',
+	]).out;
+	check(dump === "PGDMP", `(6) pg_dump in the db container wrote «${dump}».`);
+	say(
+		"(6) pulso backup → pg_dump, --files-only and pg_dump in the db container: OK",
+	);
+	compose(["down", "-v", "--remove-orphans"]);
 }
 
 function probeInChild(ca) {
@@ -957,11 +1080,17 @@ let tmp;
 /** Removes everything the check made. Synchronous, so a signal handler can run it too. */
 function cleanUp() {
 	if (tmp) {
-		const envFile = join(tmp, "check.env");
-		docker([...composeArgs(envFile), "down", "-v", "--remove-orphans"], {
-			allowFail: true,
-			env: { PULSO_CHECK_ENV_FILE: envFile },
-		});
+		for (const [file, database] of [
+			["check.env", "sqlite"],
+			["check-pg.env", "postgres"],
+		]) {
+			const envFile = join(tmp, file);
+			if (!existsSync(envFile)) continue;
+			docker(
+				[...composeArgs(envFile, database), "down", "-v", "--remove-orphans"],
+				{ allowFail: true, env: { PULSO_CHECK_ENV_FILE: envFile } },
+			);
+		}
 	}
 	const ours = (args) =>
 		docker(args, { allowFail: true })
@@ -982,6 +1111,7 @@ function cleanUp() {
 
 async function main() {
 	const allPlatforms = process.argv.includes("--all-platforms");
+	const postgres = process.argv.includes("--postgres");
 	// Ctrl-C or a CI cancel: leave nothing behind either.
 	for (const [signal, code] of [
 		["SIGINT", 130],
@@ -1000,6 +1130,7 @@ async function main() {
 		tmp = mkdtempSync(join(tmpdir(), "pulso-check-docker-"));
 		await stepCompose(tmp);
 		await stepS3();
+		if (postgres) await stepComposePostgres(tmp);
 		if (allPlatforms) await stepAmd64();
 		say("all good");
 	} catch (error) {

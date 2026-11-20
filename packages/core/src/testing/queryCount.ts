@@ -1,5 +1,5 @@
 import type { Ctx } from "../ctx";
-import { pgliteProbe } from "./pglite";
+import { statementProbe } from "./probe";
 
 type Counted = {
 	execute: (...args: unknown[]) => Promise<unknown>;
@@ -10,7 +10,7 @@ type Counted = {
 /**
  * Runs `run` and counts the statements sent to the database meanwhile (test
  * helper: it wraps the libSQL client of `ctx.db`, or watches the probe of the
- * harness's PGlite, and restores it afterwards, so do not run two counts at
+ * harness's PostgreSQL client, and restores it afterwards, so do not run two counts at
  * once on one ctx). With `transactions`, the statements of the transactions
  * opened meanwhile count too.
  */
@@ -20,7 +20,7 @@ export async function countQueries<T>(
 	opts: { transactions?: boolean } = {},
 ): Promise<{ result: T; queries: number }> {
 	const client = (ctx.db as unknown as { $client: Counted }).$client;
-	const probe = pgliteProbe(client);
+	const probe = statementProbe(client);
 	if (probe) {
 		let queries = 0;
 		probe.onStatement = (inTx) => {
@@ -83,7 +83,7 @@ export async function txStatements(
 ): Promise<string[]> {
 	const seen: string[] = [];
 	const client = (ctx.db as unknown as { $client: TxClient }).$client;
-	const probe = pgliteProbe(client);
+	const probe = statementProbe(client);
 	if (probe) {
 		probe.onStatement = (inTx, text) => {
 			if (inTx) seen.push(text);

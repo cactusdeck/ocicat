@@ -130,10 +130,16 @@ describe("webhook management", () => {
 			pingWebhook(w.ctx, a, id),
 			listWebhookDeliveries(w.ctx, a, id),
 		];
-		for (const p of calls(session(w.bob.id)))
-			expect((await rejection(p))?.code).toBe("forbidden");
-		for (const p of calls(session(outsider.id)))
-			expect((await rejection(p))?.code).toBe("not_found");
+		// The six calls start at once: each one's rejection is caught as it starts
+		// (awaited one by one, a later one could reject before anyone listened).
+		const codes = async (a: Actor) =>
+			(await Promise.all(calls(a).map((p) => rejection(p)))).map(
+				(e) => e?.code,
+			);
+		expect(await codes(session(w.bob.id))).toEqual(Array(6).fill("forbidden"));
+		expect(await codes(session(outsider.id))).toEqual(
+			Array(6).fill("not_found"),
+		);
 		// A webhook that does not exist answers like one of another workspace.
 		const ghost = await rejection(
 			updateWebhook(w.ctx, session(outsider.id), "no-existe", {
@@ -161,8 +167,7 @@ describe("webhook management", () => {
 				clientName: null,
 			},
 		};
-		for (const p of calls(withToken))
-			expect((await rejection(p))?.code).toBe("forbidden");
+		expect(await codes(withToken)).toEqual(Array(6).fill("forbidden"));
 	});
 
 	it(`allows ${WEBHOOKS_PER_WORKSPACE} webhooks per workspace; the next one is a validation error`, async () => {

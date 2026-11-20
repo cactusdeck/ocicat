@@ -9,6 +9,7 @@
 		"typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
 		"test": "vitest run",
 		"test:pg": "PULSO_TEST_DB=pglite vitest run",
+		"test:postgres": "PULSO_TEST_DB=postgres vitest run",
 		"build": "tsc -p tsconfig.json",
 		"db:generate": "node scripts/generate-migrations.mjs",
 		"db:generate:sqlite": "drizzle-kit generate",

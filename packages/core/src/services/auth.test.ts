@@ -10,7 +10,7 @@ import {
 	seedWorkspace,
 	waitForMail,
 } from "../testing/fixtures";
-import { createTestCtx, type TestCtx, testDialect } from "../testing/harness";
+import { createTestCtx, type TestCtx, testEngine } from "../testing/harness";
 import {
 	getMe,
 	login,
@@ -273,9 +273,8 @@ describe("write queue with a file-backed database", () => {
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 	// PGlite has a single session: there a plain read waits for the open
-	// transaction. On a real PostgreSQL the same case runs in the server's
-	// db.postgres.test.ts (with PULSO_TEST_PG_URL).
-	it.skipIf(testDialect() === "postgres")(
+	// transaction. A real PostgreSQL (PULSO_TEST_DB=postgres) answers it.
+	it.skipIf(testEngine() === "pglite")(
 		"resolveSession (plain read) works while a transaction is open",
 		async () => {
 			const ctx = await createTestCtx();

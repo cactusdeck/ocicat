@@ -15,6 +15,7 @@ import {
 	MIGRATIONS,
 	type Migration,
 	migrate,
+	PG_CLIENT_TYPES,
 	pendingMigrations,
 	schema,
 } from "@cactusdeck/pulso-core";
@@ -408,18 +409,8 @@ async function openPostgres(
 		pool = open({
 			max: database.pool,
 			onnotice: silent,
-			types: {
-				// Instants are int8 (bigint): numbers, as with SQLite, not strings.
-				bigint: { to: 20, from: [20], parse: Number, serialize: String },
-				// The services write booleans as SQLite does (1/0, drizzle's
-				// integer boolean); postgres-js alone would store 1 as false.
-				bool: {
-					to: 16,
-					from: [16],
-					parse: (x: string) => x === "t",
-					serialize: (x: unknown) => (x === true || x === 1 ? "t" : "f"),
-				},
-			},
+			// int8 instants as numbers; booleans written as the services write them.
+			types: PG_CLIENT_TYPES,
 		});
 		const db = asDb(drizzlePg(pool, { schema }));
 		const list = options.migrations ?? MIGRATIONS.postgres;

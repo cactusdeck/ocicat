@@ -29,7 +29,10 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm e2e
+      - name: End-to-end on SQLite (PostgreSQL runs in the postgres job)
+        env:
+          PULSO_E2E_DB: sqlite
+        run: pnpm e2e
       - name: Budget of a project with a thousand tasks
         run: pnpm check:perf
       - name: Budget of the cycle roll-over (200 ms per project)
@@ -52,5 +55,62 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Image, compose with Caddy and MinIO
-        run: pnpm check:docker
+      - name: Image, compose with Caddy and MinIO, compose with PostgreSQL
+        run: pnpm check:docker --postgres
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # A throwaway service of this job, reachable only from it.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The one PostgreSQL of the job: tests, e2e and budgets make their own databases on it.
+      PULSO_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Every core and server test on PostgreSQL, twice: in PGlite, and through postgres-js
+      # (the server's client) against the service. Half the cores: one PGlite per test file
+      # and worker took ~5.8 GB with the default workers.
+      - run: pnpm --filter @cactusdeck/pulso-core test:pg --maxWorkers=50%
+      - run: pnpm --filter @cactusdeck/pulso-server test:pg --maxWorkers=50%
+      - run: pnpm --filter @cactusdeck/pulso-core test:postgres --maxWorkers=50%
+      - run: pnpm --filter @cactusdeck/pulso-server test:postgres --maxWorkers=50%
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: End-to-end, the light-es-pg chain
+        env:
+          PULSO_E2E_DB: postgres
+        run: pnpm e2e
+      - name: Budget of a project with a thousand tasks, on PostgreSQL
+        env:
+          PULSO_PERF_DB: postgres
+        run: pnpm check:perf
+      - name: Memory budget with the PostgreSQL pool open
+        run: pnpm check:rss --postgres
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-postgres
+          path: playwright-report
+          retention-days: 7

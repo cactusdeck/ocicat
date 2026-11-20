@@ -34,94 +34,92 @@ function projectUse(
 	};
 }
 
-// One isolated server (own port and data dir) per theme/language, so they can run in parallel.
-// Each server serves nine Playwright projects, one after the other (`dependencies`): the
+// Which databases the servers run on: PULSO_E2E_DB=sqlite|postgres|all (`pnpm e2e` sets it,
+// see e2e/run.mjs; run directly, PostgreSQL only when PULSO_TEST_PG_URL is set).
+const databases =
+	process.env.PULSO_E2E_DB ??
+	(process.env.PULSO_TEST_PG_URL ? "all" : "sqlite");
+const onSqlite = databases !== "postgres";
+const onPostgres = databases !== "sqlite";
+
+type Metadata = {
+	locale: (typeof locales)[number];
+	theme: (typeof themes)[number];
+	/** PostgreSQL servers: the empty database a spec's own server uses (`ownServer`). */
+	ownDatabase?: string;
+};
+
+type Server = {
+	port: number;
+	postgres: boolean;
+	env: Record<string, string>;
+	projects: {
+		name: string;
+		testMatch: string;
+		dependencies?: string[];
+		use: ReturnType<typeof projectUse>;
+		metadata: Metadata;
+	}[];
+};
+
+// Each chain server serves nine Playwright projects, one after the other (`dependencies`): the
 // account journey (it creates the instance), the views spec, the live-updates spec, the
 // agents-over-MCP spec, the appearance spec, the extended-tasks spec, the planning spec, the
 // board-flow spec and the integrations spec.
-const servers = matrix.map(({ locale, theme }, index) => {
-	const port = BASE_PORT + index;
-	const name = `${theme}-${locale}`;
-	const use = projectUse(port, locale, theme);
-	const metadata = { locale, theme };
-	return {
-		port,
-		env: {},
-		projects: [
-			{ name, testMatch: "accounts.spec.ts", use, metadata },
-			{
-				name: `${name}-views`,
-				testMatch: "views.spec.ts",
-				dependencies: [name],
-				use,
-				metadata,
-			},
-			{
-				name: `${name}-realtime`,
-				testMatch: "realtime.spec.ts",
-				dependencies: [`${name}-views`],
-				use,
-				metadata,
-			},
-			{
-				name: `${name}-mcp`,
-				testMatch: "mcp.spec.ts",
-				dependencies: [`${name}-realtime`],
-				use,
-				metadata,
-			},
-			{
-				name: `${name}-appearance`,
-				testMatch: "appearance.spec.ts",
-				dependencies: [`${name}-mcp`],
-				use,
-				metadata,
-			},
-			{
-				name: `${name}-extended`,
-				testMatch: "tasks-extended.spec.ts",
-				dependencies: [`${name}-appearance`],
-				use,
-				metadata,
-			},
-			{
-				name: `${name}-planning`,
-				testMatch: "planning.spec.ts",
-				dependencies: [`${name}-extended`],
-				use,
-				metadata,
-			},
-			{
-				name: `${name}-board`,
-				testMatch: "board-flow.spec.ts",
-				dependencies: [`${name}-planning`],
-				use,
-				metadata,
-			},
-			{
-				name: `${name}-integrations`,
-				testMatch: "integrations.spec.ts",
-				dependencies: [`${name}-board`],
-				use,
-				metadata,
-			},
-		],
-	};
-});
+const CHAIN = [
+	["", "accounts.spec.ts"],
+	["-views", "views.spec.ts"],
+	["-realtime", "realtime.spec.ts"],
+	["-mcp", "mcp.spec.ts"],
+	["-appearance", "appearance.spec.ts"],
+	["-extended", "tasks-extended.spec.ts"],
+	["-planning", "planning.spec.ts"],
+	["-board", "board-flow.spec.ts"],
+	["-integrations", "integrations.spec.ts"],
+] as const;
 
-// Mail has servers of its own, so the instance-wide SMTP settings it saves touch no other spec:
-// one in light Spanish and one in dark English. They start without PULSO_SMTP_URL (the admin
-// sets mail up on the screen, pointing at the spec's local receiver) and with short mail times
-// (test-only variables): a notice waits 4 s to be grouped and the mail job runs every second.
-const mailServers = (
-	[
-		{ locale: "es", theme: "light" },
-		{ locale: "en", theme: "dark" },
-	] as const
-).map(({ locale, theme }, index) => {
-	const port = BASE_PORT + matrix.length + index;
+/** The database a spec's own server uses on a PostgreSQL server of `port` (see serve.mjs). */
+const ownDatabase = (port: number) => `pulso_e2e_${port}_own`;
+
+function chainServer(
+	port: number,
+	name: string,
+	locale: Metadata["locale"],
+	theme: Metadata["theme"],
+	postgres: boolean,
+): Server {
+	const use = projectUse(port, locale, theme);
+	const metadata: Metadata = postgres
+		? { locale, theme, ownDatabase: ownDatabase(port) }
+		: { locale, theme };
 	return {
 		port,
+		postgres,
+		env: {},
+		projects: CHAIN.map(([suffix, testMatch], i) => ({
+			name: `${name}${suffix}`,
+			testMatch,
+			...(i > 0 ? { dependencies: [`${name}${CHAIN[i - 1]?.[0]}`] } : {}),
+			use,
+			metadata,
+		})),
+	};
+}
+
+// Mail has servers of its own, so the instance-wide SMTP settings it saves touch no other spec.
+// They start without PULSO_SMTP_URL (the admin sets mail up on the screen, pointing at the
+// spec's local receiver) and with short mail times (test-only variables): a notice waits 4 s
+// to be grouped and the mail job runs every second.
+function mailServer(
+	port: number,
+	name: string,
+	locale: Metadata["locale"],
+	theme: Metadata["theme"],
+	postgres: boolean,
+): Server {
+	return {
+		port,
+		postgres,
 		env: {
 			// Empty even if the shell has one: the screen must be the one that sets mail up.
 			PULSO_SMTP_URL: "",
@@ -130,16 +128,49 @@ const mailServers = (
 		},
 		projects: [
 			{
-				name: `mail-${theme}-${locale}`,
+				name,
 				testMatch: "mail.spec.ts",
 				use: projectUse(port, locale, theme),
 				metadata: { locale, theme },
 			},
 		],
 	};
-});
+}
 
-const allServers = [...servers, ...mailServers];
+// SQLite: one isolated server (own port and data dir) per theme/language, so they run in
+// parallel, and mail in light Spanish and in dark English.
+const sqliteServers: Server[] = [
+	...matrix.map(({ locale, theme }, index) =>
+		chainServer(BASE_PORT + index, `${theme}-${locale}`, locale, theme, false),
+	),
+	...(
+		[
+			{ locale: "es", theme: "light" },
+			{ locale: "en", theme: "dark" },
+		] as const
+	).map(({ locale, theme }, index) =>
+		mailServer(
+			BASE_PORT + matrix.length + index,
+			`mail-${theme}-${locale}`,
+			locale,
+			theme,
+			false,
+		),
+	),
+];
+
+// PostgreSQL: the same specs (no copies) once more, in light Spanish, each server on a
+// database of its own on the run's PostgreSQL.
+const PG_PORT = BASE_PORT + sqliteServers.length;
+const postgresServers: Server[] = [
+	chainServer(PG_PORT, "light-es-pg", "es", "light", true),
+	mailServer(PG_PORT + 1, "mail-light-es-pg", "es", "light", true),
+];
+
+const allServers = [
+	...(onSqlite ? sqliteServers : []),
+	...(onPostgres ? postgresServers : []),
+];
 
 // `perf.spec.ts` is not in any of these: it has its own config (`pnpm check:perf`).
 export default defineConfig({
@@ -161,11 +192,13 @@ export default defineConfig({
 	},
 	projects: allServers.flatMap((s) => s.projects),
 	webServer: allServers.map((s) => ({
-		command: `node e2e/serve.mjs ${s.port}`,
+		command: `node e2e/serve.mjs ${s.port}${s.postgres ? " --postgres" : ""}`,
 		cwd: "..",
 		env: s.env,
 		url: `http://localhost:${s.port}/api/v1/health`,
 		reuseExistingServer: false,
 		timeout: 60_000,
+		// A signal serve.mjs can answer: it removes its data dir and drops its databases.
+		gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
 	})),
 });

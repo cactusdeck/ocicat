@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
 	budgetVerdict,
+	dockerRunArgs,
 	MALLOC_ENV,
 	removeContainerArgs,
 	rssTarget,
@@ -10,17 +11,70 @@ import {
 } from "./rss-server.mjs";
 
 test("rssTarget: the local process by default, the project's image with --docker", () => {
-	assert.deepEqual(rssTarget([]), { kind: "local" });
+	assert.deepEqual(rssTarget([]), { kind: "local", postgres: false });
 	assert.deepEqual(rssTarget(["--docker"]), {
 		kind: "docker",
 		image: "pulso:check",
+		postgres: false,
 	});
 	assert.deepEqual(rssTarget(["--docker=pulso:dev"]), {
 		kind: "docker",
 		image: "pulso:dev",
+		postgres: false,
 	});
 	assert.throws(() => rssTarget(["--docker="]), /image/);
 	assert.throws(() => rssTarget(["--fast"]), /--fast/);
+});
+
+test("rssTarget: --postgres measures the server on PostgreSQL, locally or in the image", () => {
+	assert.deepEqual(rssTarget(["--postgres"]), {
+		kind: "local",
+		postgres: true,
+	});
+	assert.deepEqual(rssTarget(["--docker", "--postgres"]), {
+		kind: "docker",
+		image: "pulso:check",
+		postgres: true,
+	});
+	assert.deepEqual(rssTarget(["--postgres", "--docker=pulso:dev"]), {
+		kind: "docker",
+		image: "pulso:dev",
+		postgres: true,
+	});
+	assert.throws(() => rssTarget(["--postgres=x"]), /--postgres/);
+});
+
+test("dockerRunArgs: on PostgreSQL it joins the network and takes the URL from the environment", () => {
+	const sqlite = dockerRunArgs({
+		name: "pulso-rss-1",
+		port: 4000,
+		image: "pulso:check",
+		root: "/repo",
+	});
+	assert.ok(!sqlite.includes("--network"));
+	assert.ok(!sqlite.some((a) => a.startsWith("PULSO_DATABASE_URL")));
+	const pg = dockerRunArgs({
+		name: "pulso-rss-1",
+		port: 4000,
+		image: "pulso:check",
+		root: "/repo",
+		network: "pulso-rss-net",
+	});
+	assert.deepEqual(
+		pg.slice(pg.indexOf("--network"), pg.indexOf("--network") + 2),
+		["--network", "pulso-rss-net"],
+	);
+	// The URL (and its password) never goes on the command line.
+	assert.ok(pg.includes("PULSO_DATABASE_URL"));
+	assert.ok(!pg.some((a) => a.startsWith("PULSO_DATABASE_URL=")));
+	assert.ok(pg.includes("127.0.0.1:4000:3000"));
+	assert.deepEqual(pg.slice(-5), [
+		"node",
+		"--expose-gc",
+		"--require",
+		"/check/rss-gc.cjs",
+		"dist/main.js",
+	]);
 });
 
 test("vmRssKb reads VmRSS from /proc/<pid>/status", () => {

@@ -198,12 +198,15 @@ describe("GitHub integrations: management", () => {
 			rotateGithubSecret(w.ctx, who, w.id),
 			deleteGithubIntegration(w.ctx, who, w.id),
 		];
-		for (const p of calls(bob))
-			expect((await rejection(p))?.code).toBe("forbidden");
-		for (const p of calls(outsider))
-			expect((await rejection(p))?.code).toBe("not_found");
-		for (const p of calls(token))
-			expect((await rejection(p))?.code).toBe("forbidden");
+		// The calls start at once: each one's rejection is caught as it starts
+		// (awaited one by one, a later one could reject before anyone listened).
+		const codes = async (who: Actor) =>
+			(await Promise.all(calls(who).map((p) => rejection(p)))).map(
+				(e) => e?.code,
+			);
+		for (const code of await codes(bob)) expect(code).toBe("forbidden");
+		for (const code of await codes(outsider)) expect(code).toBe("not_found");
+		for (const code of await codes(token)) expect(code).toBe("forbidden");
 	});
 
 	it("a label is required; an unknown integration is not found to the hook", async () => {

@@ -3,7 +3,10 @@ import { defineConfig } from "@playwright/test";
 // `pnpm check:perf`: the budget of a project with a thousand tasks, against the built server.
 // Its own config (one server, one browser: Chromium, light, Spanish) because `perf.spec.ts`
 // seeds a thousand tasks and its numbers need a quiet machine, so it is not part of `pnpm e2e`.
+// PULSO_PERF_DB=postgres measures the same budgets with the server on PostgreSQL (e2e/run.mjs
+// provides one; see e2e/serve.mjs).
 const PORT = 4320;
+const onPostgres = process.env.PULSO_PERF_DB === "postgres";
 const origin = `http://localhost:${PORT}`;
 
 export default defineConfig({
@@ -26,7 +29,7 @@ export default defineConfig({
 	},
 	projects: [
 		{
-			name: "perf",
+			name: onPostgres ? "perf-pg" : "perf",
 			use: {
 				baseURL: origin,
 				locale: "es-ES",
@@ -48,10 +51,12 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: `node e2e/serve.mjs ${PORT}`,
+		command: `node e2e/serve.mjs ${PORT}${onPostgres ? " --postgres" : ""}`,
 		cwd: "..",
 		url: `${origin}/api/v1/health`,
 		reuseExistingServer: false,
 		timeout: 60_000,
+		// A signal serve.mjs can answer: it removes its data dir and drops its databases.
+		gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
 	},
 });

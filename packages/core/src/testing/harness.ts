@@ -12,16 +12,27 @@ import { createClient } from "@libsql/client";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/libsql";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
+import type { drizzle as drizzlePostgresJs } from "drizzle-orm/postgres-js";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
 import type { Ctx, FileStore, Mailer, Secrets } from "../ctx";
-import { asDb, type Dialect, dialectOf, execRaw } from "../db/dialect";
+import {
+	asDb,
+	type Dialect,
+	dialectOf,
+	execRaw,
+	PG_CLIENT_TYPES,
+	rowsRaw,
+} from "../db/dialect";
 import { MIGRATIONS, migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
+import { testEngine } from "./engine";
 import { guardPglite } from "./pglite";
+import { watchPostgresJs } from "./postgresJs";
 
-// For counters outside core (the server's tests): the statements a pooled PGlite runs.
-export { pgliteProbe } from "./pglite";
+// For counters outside core (the server's tests): the statements a pooled
+// PostgreSQL client (PGlite or postgres-js) runs.
+export { statementProbe } from "./probe";
 
 export type TestCtx = Ctx & {
 	/** Moves the controllable clock forward. */
@@ -89,13 +100,18 @@ export async function openTestDb(): Promise<Db & { close(): void }> {
 	return Object.assign(db, { close });
 }
 
-/**
- * The database `createTestCtx` opens when the test does not choose one:
- * PostgreSQL (PGlite) with `PULSO_TEST_DB=pglite`, SQLite (libSQL) otherwise.
- */
+export { testEngine } from "./engine";
+
+/** The dialect of `testEngine()`: what `createTestCtx()` opens by default. */
 export function testDialect(): Dialect {
-	return process.env.PULSO_TEST_DB === "pglite" ? "postgres" : "sqlite";
+	return testEngine() === "sqlite" ? "sqlite" : "postgres";
 }
+
+/**
+ * What a test that asks for PostgreSQL gets: the real server under
+ * `PULSO_TEST_DB=postgres`, PGlite otherwise.
+ */
+const pgOnServer = (): boolean => testEngine() === "postgres";
 
 type PgliteModules = [
 	typeof import("@electric-sql/pglite"),
@@ -151,41 +167,194 @@ export async function openPgliteTestDb(
 	return db;
 }
 
-// PostgreSQL mode of createTestCtx. Starting a PGlite takes most of a second
-// and ~300 MB, so each test file (one Vitest module graph) keeps its own:
-// the k-th createTestCtx of a test gets instance k, and when the test
-// finishes every instance it used is emptied with TRUNCATE. Instance 0 is
-// migrated; the others start from a copy of a freshly migrated data dir.
-type PooledPglite = { db: OpenPglite; tables: string[] };
-const pool: Promise<PooledPglite>[] = [];
+// PostgreSQL mode of createTestCtx. Opening a database is slow (a PGlite takes
+// most of a second and ~300 MB; on a real server it is a CREATE DATABASE and
+// every migration), so each test file (one Vitest module graph) keeps its own:
+// the k-th createTestCtx of a test gets instance k, and when the test finishes
+// every instance it used is emptied for the next one.
+type PooledPg = {
+	db: Db;
+	/** Clean sessions, no rows, and only the migrations Pulso knows. */
+	reset(): Promise<void>;
+	/** Refuses writes on every session of it (or allows them again). */
+	readOnly(on: boolean): Promise<void>;
+	close(): Promise<void>;
+};
+const pool: Promise<PooledPg>[] = [];
+/** The pooled instance behind a `ctx.db`, for forceReadOnly. */
+const pooledByDb = new WeakMap<object, PooledPg>();
 let migratedDataDir: Promise<Blob | File> | null = null;
 let claimed = 0;
 
-async function pooled(db: OpenPglite): Promise<PooledPglite> {
-	const rows = await db.execute<{ tablename: string }>(
-		sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '__pulso_migrations' ORDER BY tablename`,
-	);
-	return { db, tables: rows.rows.map((r) => `"${r.tablename}"`) };
-}
+const tablesOf = async (db: Db): Promise<string[]> =>
+	(
+		await rowsRaw<{ tablename: string }>(
+			db,
+			sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '__pulso_migrations' ORDER BY tablename`,
+		)
+	).map((r) => `"${r.tablename}"`);
 
-function pooledPglite(index: number): Promise<PooledPglite> {
-	const existing = pool[index];
-	if (existing) return existing;
-	const opening = (async () => {
-		if (index === 0) {
-			const db = await startPglite();
-			await migrate(asDb(db));
-			return pooled(db);
-		}
+const truncate = (tables: string[]) =>
+	`TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`;
+// A tag a test added (a "newer" database) would fail the next migrate.
+const FORGET_UNKNOWN_TAGS =
+	"DELETE FROM __pulso_migrations WHERE tag <> ALL($1::text[])";
+const knownTags = () => MIGRATIONS.postgres.map((m) => m.tag);
+
+/** A migrated PGlite: from scratch, or from a copy of a freshly migrated one. */
+async function pooledPglite(fromCopy: boolean): Promise<PooledPg> {
+	let pg: OpenPglite;
+	if (!fromCopy) {
+		pg = await startPglite();
+		await migrate(asDb(pg));
+	} else {
 		migratedDataDir ??= (async () => {
-			const db = await startPglite();
-			await migrate(asDb(db));
-			const dump = await db.$client.dumpDataDir("none");
-			await db.close();
+			const fresh = await startPglite();
+			await migrate(asDb(fresh));
+			const dump = await fresh.$client.dumpDataDir("none");
+			await fresh.close();
 			return dump;
 		})();
-		return pooled(await startPglite(await migratedDataDir));
-	})();
+		pg = await startPglite(await migratedDataDir);
+	}
+	const db = asDb(pg);
+	const tables = await tablesOf(db);
+	return {
+		db,
+		reset: async () => {
+			// Apart: settings a test changed (forceReadOnly) would bind the TRUNCATE.
+			// DISCARD ALL also drops advisory locks, temp tables and prepared statements.
+			await pg.$client.exec("DISCARD ALL");
+			await pg.$client.exec(truncate(tables));
+			await pg.$client.query(FORGET_UNKNOWN_TAGS, [knownTags()]);
+		},
+		readOnly: async (on) => {
+			await pg.$client.exec(
+				`SET default_transaction_read_only = ${on ? "on" : "off"}`,
+			);
+		},
+		close: () => pg.close(),
+	};
+}
+
+/** Connections of a test database on a real server: a few, like a small pool. */
+const PG_TEST_POOL = 4;
+
+/** The superuser URL of the server `PULSO_TEST_DB=postgres` uses. */
+function testServerUrl(): string {
+	const url = process.env.PULSO_TEST_PG_URL?.trim();
+	if (!url)
+		throw new Error(
+			"PULSO_TEST_DB=postgres needs PULSO_TEST_PG_URL: the URL of a superuser of a PostgreSQL for tests.",
+		);
+	return url;
+}
+
+function urlOf(serverUrl: string, database: string): string {
+	const url = new URL(serverUrl);
+	url.pathname = `/${database}`;
+	return url.toString();
+}
+
+/**
+ * A new database on the server of `PULSO_TEST_PG_URL`, migrated, behind a
+ * postgres-js pool built like the server's (`PG_CLIENT_TYPES`, NOTICEs
+ * silent) and watched for countQueries. Closing it drops the database.
+ */
+async function pooledOnServer(): Promise<PooledPg> {
+	const serverUrl = testServerUrl();
+	const { drizzle: drizzleJs } = await import("drizzle-orm/postgres-js");
+	const client = (url: string, max: number) =>
+		drizzleJs({
+			connection: { url, max, onnotice: () => {}, types: PG_CLIENT_TYPES },
+		}).$client;
+	const onAdmin = async (statement: string) => {
+		const admin = client(serverUrl, 1);
+		try {
+			await admin.unsafe(statement);
+		} finally {
+			await admin.end();
+		}
+	};
+	const name = `pulso_t_${process.pid}_${crypto.randomUUID().slice(0, 8)}`;
+	await onAdmin(`CREATE DATABASE "${name}"`);
+	const raw = client(urlOf(serverUrl, name), PG_TEST_POOL);
+	const db = asDb(drizzleJs({ client: watchPostgresJs(raw), schema }));
+	const close = async () => {
+		await raw.end({ timeout: 5 });
+		await onAdmin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+	};
+	try {
+		await migrate(db);
+	} catch (err) {
+		await close();
+		throw err;
+	}
+	const tables = await tablesOf(db);
+	// A pool has several sessions: a statement reaches all of them by taking
+	// every connection at once (a test that left one busy makes this wait).
+	const everySession = async (
+		work: (session: ReservedSession) => Promise<unknown>,
+	) => {
+		const sessions = await Promise.all(
+			Array.from({ length: PG_TEST_POOL }, () => raw.reserve()),
+		);
+		try {
+			for (const session of sessions) await work(session);
+		} finally {
+			for (const session of sessions) session.release();
+		}
+	};
+	return {
+		db,
+		reset: async () => {
+			await everySession(cleanSession);
+			await raw.unsafe(truncate(tables));
+			await raw.unsafe(FORGET_UNKNOWN_TAGS, [knownTags()]);
+		},
+		readOnly: (on) =>
+			everySession((session) =>
+				session.unsafe(
+					`SET default_transaction_read_only = ${on ? "on" : "off"}`,
+				),
+			),
+		close,
+	};
+}
+
+/** One connection of a postgres-js pool, taken with `reserve()`. */
+type ReservedSession = Awaited<
+	ReturnType<ReturnType<typeof drizzlePostgresJs>["$client"]["reserve"]>
+>;
+
+/**
+ * DISCARD ALL without DEALLOCATE ALL: postgres-js keeps its own statements
+ * (BEGIN, COMMIT…) prepared per connection, and inside a transaction a missing
+ * one aborts it, so its COMMIT silently rolls back. Only the statements a
+ * test prepared with SQL go.
+ */
+async function cleanSession(session: ReservedSession): Promise<void> {
+	await session.unsafe(
+		"CLOSE ALL; RESET ALL; UNLISTEN *; SELECT pg_advisory_unlock_all(); DISCARD PLANS; DISCARD TEMP; DISCARD SEQUENCES",
+	);
+	const prepared = await session.unsafe<{ name: string }[]>(
+		"SELECT name FROM pg_prepared_statements WHERE from_sql",
+	);
+	for (const { name } of prepared)
+		await session.unsafe(`DEALLOCATE "${name.replaceAll('"', '""')}"`);
+}
+
+/** A new, migrated PostgreSQL of the engine the run uses. */
+const openPooled = (fromCopy: boolean): Promise<PooledPg> =>
+	pgOnServer() ? pooledOnServer() : pooledPglite(fromCopy);
+
+function pooledPg(index: number): Promise<PooledPg> {
+	const existing = pool[index];
+	if (existing) return existing;
+	const opening = openPooled(index > 0).then((pooled) => {
+		pooledByDb.set(pooled.db, pooled);
+		return pooled;
+	});
 	pool[index] = opening;
 	return opening;
 }
@@ -194,58 +363,46 @@ function pooledPglite(index: number): Promise<PooledPglite> {
 async function resetClaimed(): Promise<void> {
 	const used = pool.slice(0, claimed);
 	claimed = 0;
-	for (const opening of used) {
-		const { db, tables } = await opening;
-		// Apart: settings a test changed (forceReadOnly) would bind the TRUNCATE.
-		// DISCARD ALL also drops advisory locks, temp tables and prepared statements.
-		await db.$client.exec("DISCARD ALL");
-		await db.$client.exec(
-			`TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`,
-		);
-		// A tag a test added (a "newer" database) would fail the next migrate.
-		await db.$client.query(
-			"DELETE FROM __pulso_migrations WHERE tag <> ALL($1::text[])",
-			[MIGRATIONS.postgres.map((m) => m.tag)],
-		);
-	}
+	for (const opening of used) await (await opening).reset();
 }
 
 try {
-	// Under PULSO_TEST_DB=pglite the first instance starts before the tests,
-	// outside their timeouts.
+	// Under PULSO_TEST_DB=pglite or postgres the first instance opens before
+	// the tests, outside their timeouts.
 	if (testDialect() === "postgres")
 		beforeAll(async () => {
-			await pooledPglite(0);
+			await pooledPg(0);
 		}, 120_000);
 	afterAll(async () => {
 		const open = pool.splice(0);
-		for (const opening of open) await (await opening).db.close();
+		for (const opening of open) await (await opening).close();
 	});
 } catch {
 	// Imported outside a Vitest file: nothing pooled to close.
 }
 
-/** The next pooled PGlite for the running test, or a fresh one outside a test. */
-async function claimPglite(): Promise<{ db: Db; close: () => void }> {
+/** The next pooled PostgreSQL for the running test, or a fresh one outside a test. */
+async function claimPg(): Promise<{ db: Db; close: () => void }> {
 	if (claimed === 0) {
 		try {
 			onTestFinished(resetClaimed);
 		} catch {
 			// Not inside a Vitest test: a fresh database the caller closes.
-			const db = await startPglite();
-			await migrate(asDb(db));
-			return { db: asDb(db), close: () => void db.close() };
+			const own = await openPooled(false);
+			pooledByDb.set(own.db, own);
+			return { db: own.db, close: () => void own.close() };
 		}
 	}
-	const { db } = await pooledPglite(claimed++);
+	const { db } = await pooledPg(claimed++);
 	// Emptied when the test finishes, not on close().
-	return { db: asDb(db), close: () => {} };
+	return { db, close: () => {} };
 }
 
 /**
  * A fresh, migrated database plus fast deterministic collaborators: libSQL in
- * a temp file, or PostgreSQL (PGlite in memory) with `dialect: "postgres"`
- * (the default under `PULSO_TEST_DB=pglite`, see `testDialect`). Pass
+ * a temp file, or PostgreSQL with `dialect: "postgres"` (PGlite in memory, or
+ * the server of `PULSO_TEST_PG_URL` under `PULSO_TEST_DB=postgres`; the
+ * default dialect is `testDialect()`'s). Pass
  * `overrides` to replace any field (e.g. `{ mailer: null }`). With
  * `overrides.db` no database is opened: the caller owns (and closes) it, and
  * the dialect is the handle's.
@@ -259,7 +416,7 @@ export async function createTestCtx(
 		overrides.dialect ??
 		(overrides.db ? dialectOf(overrides.db) : testDialect());
 	if (overrides.db) db = overrides.db;
-	else if (dialect === "postgres") ({ db, close } = await claimPglite());
+	else if (dialect === "postgres") ({ db, close } = await claimPg());
 	else {
 		const own = await openTestDb();
 		await migrate(own);
@@ -424,6 +581,9 @@ export async function createTestCtx(
  * test what a service does when the database refuses to write.
  */
 export async function forceReadOnly(ctx: Ctx, on: boolean): Promise<void> {
+	// A pooled PostgreSQL knows its sessions (a real server's pool has several).
+	const pooled = pooledByDb.get(ctx.db);
+	if (pooled) return pooled.readOnly(on);
 	await execRaw(
 		ctx.db,
 		dialectOf(ctx.db) === "sqlite"

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	backupDirOf,
+	composeArgs,
 	DEV_ONLY_PACKAGES,
 	imageBytes,
 	isCheckName,
@@ -146,4 +147,19 @@ test("the image build drops the development packages that ride in through option
 			`the build does not fail when ${name} is left`,
 		);
 	}
+});
+
+test("--postgres brings up docker-compose.postgres.yml as a check project of its own", () => {
+	const args = composeArgs("/tmp/x/check.env", "postgres");
+	assert.deepEqual(args.slice(0, 3), ["compose", "-p", "pulso-check-pg"]);
+	assert.equal(isCheckName("pulso-check-pg_pulso-pg"), true);
+	const files = args.filter((_, i) => args[i - 1] === "-f");
+	assert.equal(files.length, 2);
+	assert.match(files[0], /deploy\/docker-compose\.postgres\.yml$/);
+	assert.match(files[1], /deploy\/test\/docker-compose\.check\.yml$/);
+	assert.deepEqual(args.slice(-2), ["--env-file", "/tmp/x/check.env"]);
+	// The SQLite compose is unchanged.
+	const sqlite = composeArgs("/tmp/x/check.env");
+	assert.deepEqual(sqlite.slice(0, 3), ["compose", "-p", "pulso-check"]);
+	assert.match(sqlite[4], /deploy\/docker-compose\.yml$/);
 });

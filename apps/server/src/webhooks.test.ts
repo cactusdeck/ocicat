@@ -437,7 +437,9 @@ describe("the timer", () => {
 			await vi.advanceTimersByTimeAsync(DELIVERY_EVERY_MS - 1);
 			expect(post).toHaveBeenCalledTimes(0);
 			await vi.advanceTimersByTimeAsync(1);
-			expect(post).toHaveBeenCalledTimes(1);
+			// The tick reads the database first: on a real PostgreSQL that is I/O
+			// the fake clock does not wait for.
+			await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
 			// A slow delivery in flight: the next tick finds it running and skips.
 			await w.assign("dos");
 			await vi.advanceTimersByTimeAsync(DELIVERY_EVERY_MS * 2);

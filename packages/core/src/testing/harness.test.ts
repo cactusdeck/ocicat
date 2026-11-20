@@ -11,6 +11,7 @@ import {
 	openPgliteTestDb,
 	TEST_EPOCH,
 	testDialect,
+	testEngine,
 } from "./harness";
 import { countQueries } from "./queryCount";
 
@@ -64,6 +65,58 @@ describe("createTestCtx", () => {
 		expect((await createTestCtx({ mailer: null })).mailer).toBeNull();
 	});
 });
+
+// CI's postgres job: every suite through postgres-js against the server of PULSO_TEST_PG_URL.
+describe.skipIf(process.env.PULSO_TEST_DB !== "postgres")(
+	"createTestCtx under PULSO_TEST_DB=postgres",
+	{ timeout: 30_000 },
+	() => {
+		it("opens a database of PULSO_TEST_PG_URL's server through postgres-js, read and written like the server's pool", async () => {
+			const ctx = await createTestCtx();
+			expect(ctx.dialect).toBe("postgres");
+			const client = (ctx.db as unknown as { $client: { reserve?: unknown } })
+				.$client;
+			// A postgres-js pool (PGlite has no reserve()).
+			expect(typeof client.reserve).toBe("function");
+			const [where] = await rowsRaw<{ db: string }>(
+				ctx.db,
+				sql`SELECT current_database() AS db`,
+			);
+			expect(where?.db).toMatch(/^pulso_t_/);
+			await ctx.db.insert(users).values({
+				id: "u1",
+				kind: "person",
+				name: "Ada",
+				locale: "es",
+				theme: "system",
+				isInstanceAdmin: true,
+				createdAt: 1_767_225_600_123,
+			});
+			const [ada] = await ctx.db.select().from(users);
+			expect(ada?.isInstanceAdmin).toBe(true);
+			expect(ada?.createdAt).toBe(1_767_225_600_123);
+		});
+
+		it("a read through ctx.db while a transaction is open answers with what was committed", async () => {
+			const ctx = await createTestCtx();
+			let release: () => void = () => {};
+			const gate = new Promise<void>((r) => {
+				release = r;
+			});
+			let inside = -1;
+			const open = runTx(ctx, async (tx) => {
+				await tx.insert(instanceSettings).values({ key: "k", value: "v" });
+				inside = (await ctx.db.select().from(instanceSettings)).length;
+				await gate;
+			});
+			await new Promise((r) => setTimeout(r, 50));
+			release();
+			await open;
+			expect(inside).toBe(0);
+			expect(await ctx.db.select().from(instanceSettings)).toHaveLength(1);
+		});
+	},
+);
 
 // Starting a PGlite takes seconds on a loaded machine.
 describe("createTestCtx on either database", { timeout: 30_000 }, () => {
@@ -142,32 +195,38 @@ describe("createTestCtx on either database", { timeout: 30_000 }, () => {
 				prepared: number;
 			}>(
 				ctx.db,
-				sql`SELECT (SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory') AS locks, to_regclass('pg_temp.leftover')::text AS temp, (SELECT count(*)::int FROM pg_prepared_statements) AS prepared`,
+				sql`SELECT (SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory') AS locks, to_regclass('pg_temp.leftover')::text AS temp, (SELECT count(*)::int FROM pg_prepared_statements WHERE from_sql) AS prepared`,
 			);
 			expect(state).toEqual({ locks: 0, temp: null, prepared: 0 });
 		}
 	});
 
-	it("fails at once on a read through ctx.db inside runTx on PostgreSQL; outside, a read waits", async () => {
-		const ctx = await createTestCtx({ dialect: "postgres" });
-		const err = await runTx(ctx, async () => ctx.db.select().from(users)).then(
-			() => null,
-			(e: Error) => e,
-		);
-		expect(String(err?.cause)).toMatch(/pasa tx/);
-		let release: () => void = () => {};
-		const gate = new Promise<void>((r) => {
-			release = r;
-		});
-		const open = runTx(ctx, async (tx) => {
-			await tx.insert(instanceSettings).values({ key: "k", value: "v" });
-			await gate;
-		});
-		const read = ctx.db.select().from(instanceSettings);
-		release();
-		await open;
-		expect(await read).toHaveLength(1);
-	});
+	// PGlite's guard; a real server answers that read (see the PULSO_TEST_DB=postgres block).
+	it.skipIf(testEngine() === "postgres")(
+		"fails at once on a read through ctx.db inside runTx on PGlite; outside, a read waits",
+		async () => {
+			const ctx = await createTestCtx({ dialect: "postgres" });
+			const err = await runTx(ctx, async () =>
+				ctx.db.select().from(users),
+			).then(
+				() => null,
+				(e: Error) => e,
+			);
+			expect(String(err?.cause)).toMatch(/pasa tx/);
+			let release: () => void = () => {};
+			const gate = new Promise<void>((r) => {
+				release = r;
+			});
+			const open = runTx(ctx, async (tx) => {
+				await tx.insert(instanceSettings).values({ key: "k", value: "v" });
+				await gate;
+			});
+			const read = ctx.db.select().from(instanceSettings);
+			release();
+			await open;
+			expect(await read).toHaveLength(1);
+		},
+	);
 
 	it.each(["sqlite", "postgres"] as const)(
 		"counts statements, with and without transactions (%s)",

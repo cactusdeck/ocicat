@@ -12,6 +12,11 @@
 // is informative and does not fail (macOS keeps freed memory resident that Linux gives back).
 // `pnpm check:rss --docker[=<image>]` measures the server in the project's Linux image
 // (default `pulso:check`, built with `docker build -t pulso:check .`) and fails over the limit.
+// `--postgres` (with either) runs the server on PostgreSQL, with its pool open the whole time:
+// locally on a database of PULSO_TEST_PG_URL (or of a throwaway postgres:16 in Docker), and with
+// --docker on a postgres:16 next to the image on a Docker network of their own. Containers,
+// their volumes and the network are removed at the end.
+import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -30,6 +35,12 @@ import {
 	rssTarget,
 } from "./rss-server.mjs";
 import { closeAll, countOpen, openWatchers } from "./rss-sockets.mjs";
+import {
+	createDatabase,
+	dropDatabase,
+	postgresSource,
+	startPostgres,
+} from "./test-postgres.mjs";
 
 const LIMIT_KB = 300 * 1024;
 const PEOPLE = 20;
@@ -72,6 +83,8 @@ function freePort() {
 
 const target = rssTarget(process.argv.slice(2));
 let server;
+/** The PostgreSQL of a --postgres run: `{ url, network?, stop() }`. */
+let database;
 let sockets = [];
 let mcpClients = [];
 
@@ -127,12 +140,66 @@ async function slowUpload(url, cookie, origin, totalBytes) {
 		throw new Error(`A streamed upload stored ${size} of ${totalBytes} bytes.`);
 }
 
+/** A fresh PostgreSQL database for the measured server, local or on a Docker network. */
+async function openDatabase() {
+	if (target.kind === "docker") {
+		const network = `pulso-rss-net-${process.pid}`;
+		const created = spawnSync("docker", ["network", "create", network], {
+			stdio: "ignore",
+		});
+		if (created.status !== 0)
+			throw new Error(`Could not create the Docker network ${network}.`);
+		const removeNetwork = () =>
+			spawnSync("docker", ["network", "rm", network], { stdio: "ignore" });
+		try {
+			const pg = await startPostgres({ label: "rss", network });
+			return {
+				url: pg.url,
+				network,
+				stop: async () => {
+					pg.stop();
+					removeNetwork();
+				},
+			};
+		} catch (error) {
+			removeNetwork();
+			throw error;
+		}
+	}
+	const source = await postgresSource({ label: "rss" });
+	if (!source)
+		throw new Error(
+			"--postgres needs PostgreSQL: set PULSO_TEST_PG_URL to a superuser URL, or start Docker.",
+		);
+	const name = `pulso_rss_${process.pid}`;
+	try {
+		const url = await createDatabase(source.url, name);
+		return {
+			url,
+			stop: async () => {
+				await dropDatabase(source.url, name).catch(() => {});
+				source.stop();
+			},
+		};
+	} catch (error) {
+		source.stop();
+		throw error;
+	}
+}
+
 async function run() {
 	const port = await freePort();
+	if (target.postgres) database = await openDatabase();
 	server =
 		target.kind === "docker"
-			? dockerServer({ root, port, image: target.image })
-			: localServer({ root, port });
+			? dockerServer({
+					root,
+					port,
+					image: target.image,
+					network: database?.network,
+					databaseUrl: database?.url,
+				})
+			: localServer({ root, port, databaseUrl: database?.url ?? "" });
 	const origin = server.origin;
 	console.log(`Measuring ${server.label}.`);
 	await server.start();
@@ -472,6 +539,7 @@ for (const signal of ["SIGINT", "SIGTERM"])
 	process.once(signal, async () => {
 		closeAll(sockets);
 		await server?.stop();
+		await database?.stop();
 		process.exit(130);
 	});
 
@@ -484,4 +552,5 @@ try {
 	closeAll(sockets);
 	await closeSessions(mcpClients);
 	await server?.stop();
+	await database?.stop();
 }

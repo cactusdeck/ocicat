@@ -386,8 +386,30 @@ export interface OwnServer {
 	stop(): Promise<void>;
 }
 
-/** A Pulso on its own port that keeps `dataDir` between `stop()` and `start()`. */
-export function ownServer(port: number, dataDir: string): OwnServer {
+/**
+ * The database of a spec's own server for the running project: SQLite (`""`), or on a
+ * PostgreSQL chain the empty database its webServer made (metadata `ownDatabase`) on the run's
+ * PostgreSQL (PULSO_TEST_PG_URL, which `pnpm e2e` provides).
+ */
+export function ownDatabaseUrl(metadata: unknown): string {
+	const name = (metadata as { ownDatabase?: string }).ownDatabase;
+	if (!name) return "";
+	const server = process.env.PULSO_TEST_PG_URL;
+	if (!server) throw new Error("A PostgreSQL project needs PULSO_TEST_PG_URL.");
+	const url = new URL(server);
+	url.pathname = `/${name}`;
+	return url.toString();
+}
+
+/**
+ * A Pulso on its own port that keeps `dataDir` (and its database: SQLite in it, or the
+ * PostgreSQL of `databaseUrl`) between `stop()` and `start()`.
+ */
+export function ownServer(
+	port: number,
+	dataDir: string,
+	databaseUrl = "",
+): OwnServer {
 	const origin = `http://localhost:${port}`;
 	let child: ChildProcess | undefined;
 	return {
@@ -403,6 +425,8 @@ export function ownServer(port: number, dataDir: string): OwnServer {
 						PORT: String(port),
 						PULSO_PUBLIC_URL: origin,
 						PULSO_DATA_DIR: dataDir,
+						// Explicit: a PULSO_DATABASE_URL of the shell must not leak in.
+						PULSO_DATABASE_URL: databaseUrl,
 						PULSO_WEB_DIR: join(repoRoot, "apps/web/dist"),
 					},
 				},

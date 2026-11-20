@@ -2,6 +2,7 @@ import { generateNKeysBetween } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { taskRelations, tasks } from "../db/schema";
+import { testEngine } from "../testing/engine";
 import {
 	expectDefined,
 	seedMembership,
@@ -216,7 +217,10 @@ describe("addRelation: transitive cycles", () => {
 			taskId: start.id,
 		});
 		const ms = performance.now() - t0;
-		expect(ms).toBeLessThan(5000);
+		// A chain is one query per hop: 5,000 of them. In process (SQLite, PGlite)
+		// that is well under 5 s; on a real PostgreSQL each one is a round trip
+		// over TCP, so the bound there is 15 s (a loaded machine took 6–7 s).
+		expect(ms).toBeLessThan(testEngine() === "postgres" ? 15_000 : 5000);
 		// Closing the loop from the far end is found, too.
 		const e = await rejection(
 			addRelation(ctx, as(ana.id), expectDefined(ids[5000]), {

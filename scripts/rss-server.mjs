@@ -4,7 +4,9 @@
 // that Linux gives back. `--docker[=<image>]` runs the server in the project's Linux image
 // instead (default `pulso:check`; build it first with `docker build -t pulso:check .`), reads
 // the resident size of its process from /proc/1/status and removes the container at the end.
-// Nothing is pushed or published.
+// Nothing is pushed or published. `--postgres` runs that server on PostgreSQL (see check-rss.mjs:
+// a database on PULSO_TEST_PG_URL or a throwaway postgres:16 locally; with --docker, a
+// postgres:16 next to the image on a Docker network of its own).
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,18 +24,26 @@ export const MALLOC_ENV = {
 	MALLOC_MMAP_THRESHOLD_: "65536",
 };
 
-/** What to measure, from the command line: `[]` → local, `--docker[=<image>]` → the image. */
+/**
+ * What to measure, from the command line: `[]` → local, `--docker[=<image>]` → the image, and
+ * `--postgres` with either → that server on PostgreSQL instead of SQLite.
+ */
 export function rssTarget(argv) {
-	let target = { kind: "local" };
+	let where = { kind: "local" };
+	let postgres = false;
 	for (const arg of argv) {
-		if (arg === "--docker") target = { kind: "docker", image: DEFAULT_IMAGE };
+		if (arg === "--docker") where = { kind: "docker", image: DEFAULT_IMAGE };
 		else if (arg.startsWith("--docker=")) {
 			const image = arg.slice("--docker=".length);
 			if (!image) throw new Error("--docker= needs an image name.");
-			target = { kind: "docker", image };
-		} else throw new Error(`Unknown option ${arg} (only --docker[=<image>]).`);
+			where = { kind: "docker", image };
+		} else if (arg === "--postgres") postgres = true;
+		else
+			throw new Error(
+				`Unknown option ${arg} (only --docker[=<image>] and --postgres).`,
+			);
 	}
-	return target;
+	return { ...where, postgres };
 }
 
 /** How a measured container goes: forced, and with its anonymous volume (`-v`). */
@@ -60,9 +70,12 @@ export function budgetVerdict({ peakKb, limitKb, platform, kind }) {
 	return { fails: true, note: null };
 }
 
-const asyncRun = (command, args) =>
+const asyncRun = (command, args, env = {}) =>
 	new Promise((resolve, reject) => {
-		const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(command, args, {
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, ...env },
+		});
 		let out = "";
 		let err = "";
 		child.stdout.on("data", (d) => {
@@ -79,15 +92,18 @@ const asyncRun = (command, args) =>
 		);
 	});
 
-/** The server as a local process, with a forced collection on SIGUSR2 (scripts/rss-gc.cjs). */
-export function localServer({ root, port }) {
+/**
+ * The server as a local process, with a forced collection on SIGUSR2 (scripts/rss-gc.cjs), on
+ * SQLite or on the PostgreSQL database of `databaseUrl`.
+ */
+export function localServer({ root, port, databaseUrl = "" }) {
 	const origin = `http://localhost:${port}`;
 	const dataDir = mkdtempSync(join(tmpdir(), "pulso-rss-"));
 	let child;
 	let exited = false;
 	return {
 		origin,
-		label: `local process (${process.platform})`,
+		label: `local process (${process.platform}${databaseUrl ? ", PostgreSQL" : ""})`,
 		async start() {
 			child = spawn(
 				process.execPath,
@@ -105,6 +121,8 @@ export function localServer({ root, port }) {
 						PORT: String(port),
 						PULSO_PUBLIC_URL: origin,
 						PULSO_DATA_DIR: dataDir,
+						// Explicit: a PULSO_DATABASE_URL of the shell must not leak in.
+						PULSO_DATABASE_URL: databaseUrl,
 						PULSO_WEB_DIR: join(root, "apps/web/dist"),
 					},
 				},
@@ -134,38 +152,51 @@ export function localServer({ root, port }) {
 }
 
 /**
+ * `docker run` of the measured container. On PostgreSQL it joins `network` and gets
+ * PULSO_DATABASE_URL from the docker command's environment, never on the command line.
+ */
+export function dockerRunArgs({ name, port, image, root, network }) {
+	return [
+		"run",
+		"-d",
+		"--rm",
+		"--name",
+		name,
+		"-p",
+		`127.0.0.1:${port}:3000`,
+		"-e",
+		`PULSO_PUBLIC_URL=http://localhost:${port}`,
+		...(network ? ["--network", network, "-e", "PULSO_DATABASE_URL"] : []),
+		"-v",
+		`${join(root, "scripts/rss-gc.cjs")}:/check/rss-gc.cjs:ro`,
+		image,
+		"node",
+		"--expose-gc",
+		"--require",
+		"/check/rss-gc.cjs",
+		"dist/main.js",
+	];
+}
+
+/**
  * The server in a container of `image` (Linux), published on 127.0.0.1:`port`, with the same
  * collection hook mounted read-only. Its data lives in the container's anonymous /data volume:
  * `stop()` removes the container together with that volume (`docker rm -f -v`; a forced removal
  * without `-v` leaves the volume behind even with `--rm`).
  */
-export function dockerServer({ root, port, image }) {
+export function dockerServer({ root, port, image, network, databaseUrl }) {
 	const origin = `http://localhost:${port}`;
 	const name = `pulso-rss-${process.pid}-${port}`;
 	let started = false;
 	return {
 		origin,
-		label: `${image} (Linux container)`,
+		label: `${image} (Linux container${network ? ", PostgreSQL" : ""})`,
 		async start() {
-			await asyncRun("docker", [
-				"run",
-				"-d",
-				"--rm",
-				"--name",
-				name,
-				"-p",
-				`127.0.0.1:${port}:3000`,
-				"-e",
-				`PULSO_PUBLIC_URL=${origin}`,
-				"-v",
-				`${join(root, "scripts/rss-gc.cjs")}:/check/rss-gc.cjs:ro`,
-				image,
-				"node",
-				"--expose-gc",
-				"--require",
-				"/check/rss-gc.cjs",
-				"dist/main.js",
-			]);
+			await asyncRun(
+				"docker",
+				dockerRunArgs({ name, port, image, root, network }),
+				network ? { PULSO_DATABASE_URL: databaseUrl } : {},
+			);
 			started = true;
 		},
 		exited() {

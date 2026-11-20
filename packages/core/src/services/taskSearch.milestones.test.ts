@@ -140,8 +140,9 @@ describe("filter by milestone", () => {
 				w.base({ within: { field: "milestone", key: null } }) as never,
 			),
 		];
-		for (const a of attempts)
-			expect((await rejection(a))?.code).toBe("validation");
+		// They started at once: each one's rejection is caught right away.
+		for (const e of await Promise.all(attempts.map((a) => rejection(a))))
+			expect(e?.code).toBe("validation");
 		const page = await searchTasks(w.ctx, guest, w.base() as never);
 		expect(page.items.map((i) => i.milestoneId)).toEqual([
 			null,
