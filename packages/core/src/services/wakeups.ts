@@ -10,7 +10,9 @@ import type { TaskRow } from "./taskReads";
  * enabled, in the transaction that assigned them (so a rollback leaves no row
  * and a restart loses nothing). The body carries references only, never
  * content; the delivery loop (webhooks) sends it, signs it and retries it.
- * An agent that assigned itself is not woken: it already knows.
+ * An agent that assigned itself is not woken: it already knows. `known`
+ * (user id → wakeable agent) keeps the answers for the rest of one call that
+ * changes no agent.
  */
 export async function queueAgentWakeups(
 	ctx: Ctx,
@@ -19,22 +21,29 @@ export async function queueAgentWakeups(
 	task: Pick<TaskRow, "id" | "number">,
 	project: Pick<ProjectRow, "id" | "workspaceId" | "key">,
 	userIds: string[],
+	known: Map<string, boolean> = new Map(),
 ): Promise<void> {
 	const wanted = userIds.filter(
 		(id) => !(actor.kind === "user" && actor.userId === id),
 	);
 	if (wanted.length === 0) return;
-	const agents = await tx
-		.select({ id: users.id })
-		.from(users)
-		.innerJoin(agentWebhooks, eq(agentWebhooks.userId, users.id))
-		.where(
-			and(
-				inArray(users.id, wanted),
-				eq(users.kind, "agent"),
-				isNull(users.disabledAt),
-			),
-		);
+	const unknown = wanted.filter((id) => !known.has(id));
+	if (unknown.length > 0) {
+		const found = await tx
+			.select({ id: users.id })
+			.from(users)
+			.innerJoin(agentWebhooks, eq(agentWebhooks.userId, users.id))
+			.where(
+				and(
+					inArray(users.id, unknown),
+					eq(users.kind, "agent"),
+					isNull(users.disabledAt),
+				),
+			);
+		const agentIds = new Set(found.map((u) => u.id));
+		for (const id of unknown) known.set(id, agentIds.has(id));
+	}
+	const agents = wanted.filter((id) => known.get(id)).map((id) => ({ id }));
 	const now = ctx.now();
 	const rows = agents.map((u) => ({
 		id: ctx.newId(),

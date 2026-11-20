@@ -562,12 +562,18 @@ interface UpdateScope {
 	access: TaskAccess;
 	assignable: AssignableMemo;
 	recipients: RecipientMemos;
+	/** Statuses by project (an update changes none). */
+	statuses: Map<string, StatusRow[]>;
+	/** Assignees who are agents to wake (`queueAgentWakeups`), by user id. */
+	agents: Map<string, boolean>;
 }
 
 const updateScope = (ctx: Ctx, actor: Actor, tx: Tx): UpdateScope => ({
 	access: createTaskAccess(ctx, actor, tx),
 	assignable: new Map(),
 	recipients: new Map(),
+	statuses: new Map(),
+	agents: new Map(),
 });
 
 /**
@@ -613,7 +619,11 @@ async function applyUpdate(
 		descriptionEdit = { from: task.description, to: data.description };
 	}
 	if (data.statusId !== undefined && data.statusId !== task.statusId) {
-		const list = await projectStatuses(tx, project.id);
+		let list = scope.statuses.get(project.id);
+		if (!list) {
+			list = await projectStatuses(tx, project.id);
+			scope.statuses.set(project.id, list);
+		}
 		const next = list.find((s) => s.id === data.statusId);
 		if (!next) throw invalidStatus(list);
 		changes.statusId = next.id;
@@ -888,7 +898,15 @@ async function applyUpdate(
 			})),
 		);
 	await autoFollow(ctx, tx, addedUsers, task.id);
-	await queueAgentWakeups(ctx, tx, actor, task, project, addedUsers);
+	await queueAgentWakeups(
+		ctx,
+		tx,
+		actor,
+		task,
+		project,
+		addedUsers,
+		scope.agents,
+	);
 	if (enteredCategory !== null)
 		await releaseClaimsIfClosing(tx, [task.id], enteredCategory);
 	if (removedLabels.length > 0)

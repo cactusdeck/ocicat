@@ -115,6 +115,20 @@ describe("updateTasks: statements that do not grow with the tasks", () => {
 		// Each task reads its own assignees once; the followers of all of them come in one read.
 		expect(matching(twenty, ASSIGNEES) - matching(ten, ASSIGNEES)).toBe(10);
 	});
+
+	it("reads each project's statuses and who of the assignees is an agent once", async () => {
+		const ten = await bulkStatements(10);
+		const twenty = await bulkStatements(20);
+		expect(matching(twenty, /from "statuses"/)).toBe(
+			matching(ten, /from "statuses"/),
+		);
+		expect(matching(twenty, /"agent_webhooks"/)).toBe(
+			matching(ten, /"agent_webhooks"/),
+		);
+		// What is left per task: its row, assignees and labels, the update, the new
+		// assignee, the follow and the released claims.
+		expect((twenty.length - ten.length) / 10).toBeLessThanOrEqual(7);
+	});
 });
 
 describe("updateTasks: the notices of a bulk change", () => {
