@@ -72,6 +72,16 @@ test("the postgres job runs both suites twice, the e2e chain, check:perf and che
 	);
 });
 
+// A bulk_update holds the single writer queue for its whole transaction, and on a real
+// PostgreSQL each statement is a round trip: R1 (noticeMail.perf) runs there with its strict
+// ceiling, not only on SQLite/PGlite (where `test:postgres` gives it the lax one).
+test("the postgres job runs the bulk_update budget (R1) strictly against the service", () => {
+	assert.match(
+		postgresJob,
+		/PULSO_PERF: "1"\s*\n\s+PULSO_TEST_DB: postgres\s*\n\s+run: pnpm --filter @cactusdeck\/pulso-core exec vitest run src\/services\/noticeMail\.perf\.test\.ts/,
+	);
+});
+
 test("the ci job's e2e stays on SQLite (PostgreSQL is the postgres job's)", () => {
 	assert.match(ciJob, /PULSO_E2E_DB: sqlite\s*\n\s+run: pnpm e2e/);
 });
