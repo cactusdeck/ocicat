@@ -2,7 +2,6 @@ import { generateNKeysBetween } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { taskRelations, tasks } from "../db/schema";
-import { testEngine } from "../testing/engine";
 import {
 	expectDefined,
 	seedMembership,
@@ -10,6 +9,7 @@ import {
 	seedTask,
 	seedUser,
 } from "../testing/fixtures";
+import { txStatements } from "../testing/queryCount";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { listDependencies, MAX_CYCLE_EDGES } from "./dependencies";
 import { addRelation } from "./relations";
@@ -180,6 +180,77 @@ describe("addRelation: transitive cycles", () => {
 		expect(e?.details?.path).toContain("PUL-2");
 	});
 
+	it("walks a long chain in a fixed number of statements, not one per hop", async () => {
+		const chainStatements = async (hops: number) => {
+			const { ctx, ana, mk } = await setup();
+			const chain = [await mk()];
+			for (let i = 0; i < hops; i++) {
+				const next = await mk();
+				await edge(ctx, expectDefined(chain[chain.length - 1]).id, next.id);
+				chain.push(next);
+			}
+			const extra = await mk();
+			const sqls = await txStatements(ctx, () =>
+				addRelation(ctx, as(ana.id), extra.id, {
+					type: "blocks",
+					taskId: expectDefined(chain[0]).id,
+				}),
+			);
+			// Closing the loop is still found, with the whole path.
+			const e = await rejection(
+				addRelation(ctx, as(ana.id), expectDefined(chain[hops]).id, {
+					type: "blocks",
+					taskId: extra.id,
+				}),
+			);
+			expect(e?.code).toBe("conflict");
+			return sqls.length;
+		};
+		expect(await chainStatements(200)).toBe(await chainStatements(20));
+	});
+
+	it("ends on blocking edges that already form a loop (made outside these rules)", async () => {
+		const { ctx, ana, mk } = await setup();
+		const [a, b, c] = [await mk(), await mk(), await mk()];
+		await edge(ctx, a.id, b.id);
+		await edge(ctx, b.id, a.id);
+		const ok = await addRelation(ctx, as(ana.id), c.id, {
+			type: "blocks",
+			taskId: a.id,
+		});
+		expect(ok.type).toBe("blocks");
+		const e = await rejection(
+			addRelation(ctx, as(ana.id), b.id, { type: "blocks", taskId: c.id }),
+		);
+		expect(e?.details?.path).toEqual(["PUL-2", "PUL-3", "PUL-1", "PUL-2"]);
+	});
+
+	it("names the shortest path when there are several", async () => {
+		const { ctx, ana, mk } = await setup();
+		const [a, b, c, d, e] = [
+			await mk(),
+			await mk(),
+			await mk(),
+			await mk(),
+			await mk(),
+		];
+		// a → b → c → d → e, and a shortcut a → d.
+		await edge(ctx, a.id, b.id);
+		await edge(ctx, b.id, c.id);
+		await edge(ctx, c.id, d.id);
+		await edge(ctx, d.id, e.id);
+		await edge(ctx, a.id, d.id);
+		const refused = await rejection(
+			addRelation(ctx, as(ana.id), e.id, { type: "blocks", taskId: a.id }),
+		);
+		expect(refused?.details?.path).toEqual([
+			"PUL-5",
+			"PUL-1",
+			"PUL-4",
+			"PUL-5",
+		]);
+	});
+
 	it("accepts a 5,000-edge chain without a cycle in reasonable time", async () => {
 		const { ctx, ana, mk, statusId, project } = await setup();
 		const start = await mk();
@@ -217,10 +288,9 @@ describe("addRelation: transitive cycles", () => {
 			taskId: start.id,
 		});
 		const ms = performance.now() - t0;
-		// A chain is one query per hop: 5,000 of them. In process (SQLite, PGlite)
-		// that is well under 5 s; on a real PostgreSQL each one is a round trip
-		// over TCP, so the bound there is 15 s (a loaded machine took 6–7 s).
-		expect(ms).toBeLessThan(testEngine() === "postgres" ? 15_000 : 5000);
+		// The whole chain is one recursive query (it used to be one per hop: 6–7 s
+		// on a real PostgreSQL), so the same bound holds on every engine.
+		expect(ms).toBeLessThan(5000);
 		// Closing the loop from the far end is found, too.
 		const e = await rejection(
 			addRelation(ctx, as(ana.id), expectDefined(ids[5000]), {

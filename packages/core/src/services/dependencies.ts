@@ -6,15 +6,13 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { aliasOf } from "../db/dialect";
+import { aliasOf, blockEdgesFrom } from "../db/dialect";
 import { taskRelations, tasks } from "../db/schema";
 import type { DbOrTx } from "../db/types";
 import { loadProjectFor } from "./projects";
 
 /** The transitive cycle search never reads more edges than this. */
 export const MAX_CYCLE_EDGES = 5000;
-
-const CHUNK = 500;
 
 /** The ids of the tasks on a path from `from` to `to` through "blocks" edges, or why there is none. */
 export type BlockPath =
@@ -24,54 +22,32 @@ export type BlockPath =
 
 /**
  * Breadth-first search for a chain `from blocks … blocks to`. Only live
- * tasks count: an edge into a trashed task is ignored. Stops, without an
- * answer, after reading `MAX_CYCLE_EDGES` edges.
+ * tasks count: an edge into a trashed task is ignored. Reads at most
+ * `MAX_CYCLE_EDGES` edges (one query, `blockEdgesFrom`): a target past them,
+ * or more edges than that without it, is `too_large`, never a guess.
  */
 export async function findBlockPath(
 	db: DbOrTx,
 	from: string,
 	to: string,
 ): Promise<BlockPath> {
+	const edges = await blockEdgesFrom(db, from, MAX_CYCLE_EDGES + 1);
 	const parent = new Map<string, string | null>([[from, null]]);
-	let frontier = [from];
-	let read = 0;
-	while (frontier.length > 0) {
-		const next: string[] = [];
-		for (let i = 0; i < frontier.length; i += CHUNK) {
-			const edges = await db
-				.select({
-					from: taskRelations.fromTaskId,
-					to: taskRelations.toTaskId,
-				})
-				.from(taskRelations)
-				.innerJoin(tasks, eq(tasks.id, taskRelations.toTaskId))
-				.where(
-					and(
-						eq(taskRelations.type, "blocks"),
-						isNull(tasks.deletedAt),
-						inArray(taskRelations.fromTaskId, frontier.slice(i, i + CHUNK)),
-					),
-				);
-			read += edges.length;
-			if (read > MAX_CYCLE_EDGES) return { kind: "too_large" };
-			for (const e of edges) {
-				if (parent.has(e.to)) continue;
-				parent.set(e.to, e.from);
-				if (e.to === to) {
-					const path = [to];
-					for (
-						let at = parent.get(to);
-						at !== null && at !== undefined;
-						at = parent.get(at)
-					)
-						path.unshift(at);
-					return { kind: "found", path };
-				}
-				next.push(e.to);
-			}
+	for (const e of edges.slice(0, MAX_CYCLE_EDGES)) {
+		if (parent.has(e.to)) continue;
+		parent.set(e.to, e.from);
+		if (e.to === to) {
+			const path = [to];
+			for (
+				let at = parent.get(to);
+				at !== null && at !== undefined;
+				at = parent.get(at)
+			)
+				path.unshift(at);
+			return { kind: "found", path };
 		}
-		frontier = next;
 	}
+	if (edges.length > MAX_CYCLE_EDGES) return { kind: "too_large" };
 	return { kind: "none" };
 }
 

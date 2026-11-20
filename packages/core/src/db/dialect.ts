@@ -1,4 +1,4 @@
-import { getTableName, is, type SQL } from "drizzle-orm";
+import { getTableName, is, type SQL, sql } from "drizzle-orm";
 import { PgDatabase, PgTable, alias as pgAlias } from "drizzle-orm/pg-core";
 import {
 	type BuildAliasTable,
@@ -39,6 +39,36 @@ export async function rowsRaw<T>(db: DbOrTx, query: SQL): Promise<T[]> {
 	return (
 		Array.isArray(result) ? result : (result as { rows: T[] }).rows
 	) as T[];
+}
+
+/**
+ * The "blocks" edges reachable from task `from` through live tasks (an edge
+ * into a trashed task is left out, and not followed), each once, in
+ * breadth-first order, at most `limit`. One recursive query, the same text on
+ * both databases: walking a long chain level by level would be one round trip
+ * per hop inside the writer's transaction. Both stop the walk once the outer
+ * query has its `limit` rows; `UNION` keeps it finite on a loop.
+ */
+export async function blockEdgesFrom(
+	db: DbOrTx,
+	from: string,
+	limit: number,
+): Promise<{ from: string; to: string }[]> {
+	return rowsRaw<{ from: string; to: string }>(
+		db,
+		sql`WITH RECURSIVE reach(from_id, to_id) AS (
+			SELECT r.from_task_id, r.to_task_id
+			FROM task_relations r JOIN tasks t ON t.id = r.to_task_id
+			WHERE r.from_task_id = ${from} AND r.type = ${"blocks"} AND t.deleted_at IS NULL
+			UNION
+			SELECT r.from_task_id, r.to_task_id
+			FROM reach
+			JOIN task_relations r ON r.from_task_id = reach.to_id
+			JOIN tasks t ON t.id = r.to_task_id
+			WHERE r.type = ${"blocks"} AND t.deleted_at IS NULL
+		)
+		SELECT from_id AS "from", to_id AS "to" FROM reach LIMIT ${limit}`,
+	);
 }
 
 /**
