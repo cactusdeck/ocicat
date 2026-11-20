@@ -19,7 +19,8 @@
 		"@electric-sql/pglite": "^0.5.17",
 		"@libsql/client": "^0.18.0",
 		"@types/node": "^26.6.6",
-		"drizzle-kit": "^0.31.11"
+		"drizzle-kit": "^0.31.11",
+		"postgres": "3.4.9"
 	},
 	"dependencies": {
 		"@cactusdeck/pulso-shared": "workspace:*",

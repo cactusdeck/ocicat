@@ -87,3 +87,25 @@ test("e2eDatabases: all when PostgreSQL can be had, SQLite with a note when not"
 		/sqlite\|postgres\|all/,
 	);
 });
+
+test("core declares the postgres-js the server pins, so test:postgres tests that version", async () => {
+	const { readFileSync } = await import("node:fs");
+	const { createRequire } = await import("node:module");
+	const root = new URL("..", import.meta.url);
+	const pkg = (dir) =>
+		JSON.parse(readFileSync(new URL(`${dir}/package.json`, root), "utf8"));
+	const pinned = pkg("apps/server").dependencies.postgres;
+	assert.match(pinned, /^\d+\.\d+\.\d+$/);
+	assert.equal(pkg("packages/core").devDependencies?.postgres, pinned);
+	// What core itself resolves (and drizzle-orm/postgres-js with it).
+	const fromCore = createRequire(new URL("packages/core/package.json", root));
+	const viaDrizzle = createRequire(fromCore.resolve("drizzle-orm/postgres-js"));
+	for (const resolved of [
+		fromCore.resolve("postgres"),
+		viaDrizzle.resolve("postgres"),
+	])
+		assert.match(
+			resolved,
+			new RegExp(`/postgres@${pinned.replaceAll(".", "\\.")}/`),
+		);
+});
