@@ -52,7 +52,7 @@ importers:
         version: 1.0.20
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.5.17)(@libsql/client@0.18.0)(postgres@4.1.1)
+        version: 0.45.4(@electric-sql/pglite@0.5.17)(@libsql/client@0.18.0)(postgres@3.4.9)
       hono:
         specifier: ^4.13.18
         version: 4.13.18
@@ -60,8 +60,8 @@ importers:
         specifier: ^10.5.0
         version: 10.5.0
       postgres:
-        specifier: 4.1.1
-        version: 4.1.1
+        specifier: 3.4.9
+        version: 3.4.9
       ws:
         specifier: 8.23.0
         version: 8.23.0
@@ -180,7 +180,7 @@ importers:
         version: link:../shared
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.5.17)(@libsql/client@0.18.0)(postgres@4.1.1)
+        version: 0.45.4(@electric-sql/pglite@0.5.17)(@libsql/client@0.18.0)(postgres@3.4.9)
     devDependencies:
       '@electric-sql/pglite':
         specifier: ^0.5.17
@@ -2395,9 +2395,9 @@ packages:
     resolution: {integrity: sha512-LJlKCCAUFKOuZxipUdYw1NzIITEsPcgyOG9LkvRJvuKj/bRzbuRY0ARXvL0pWGpsZvn8jku+LMep2eU0seHp8g==}
     engines: {node: ^10 || ^12 || >=14}
 
-  postgres@4.1.1:
-    resolution: {integrity: sha512-1kJDojqNZC+iTHHXh6eif0J98LUtyLAePe/qkW1GK35eh2JixlsAiIKq3FGI+xqI+SUGTNodzf7TScVeIIyUug==}
-    engines: {node: '>=18'}
+  postgres@3.4.9:
+    resolution: {integrity: sha512-GD3qdB0x1z9xgFI6cdRD6xu2Sp2WCOEoe3mtnyB5Ee0XrrL5Pe+e4CCnJrRMnL1zYtRDZmQQVbvOttLnKDLnaw==}
+    engines: {node: '>=12'}
 
   pretty-format@27.5.1:
     resolution: {integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==}
@@ -4086,11 +4086,11 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.4(@electric-sql/pglite@0.5.17)(@libsql/client@0.18.0)(postgres@4.1.1):
+  drizzle-orm@0.45.4(@electric-sql/pglite@0.5.17)(@libsql/client@0.18.0)(postgres@3.4.9):
     optionalDependencies:
       '@electric-sql/pglite': 0.5.17
       '@libsql/client': 0.18.0
-      postgres: 4.1.1
+      postgres: 3.4.9
 
   dunder-proto@1.0.1:
     dependencies:
@@ -4586,7 +4586,7 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
-  postgres@4.1.1: {}
+  postgres@3.4.9: {}
 
   pretty-format@27.5.1:
     dependencies:

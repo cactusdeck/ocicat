@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { resolveSession, runTx, schema, setup } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import postgres from "postgres";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { buildCtx } from "./ctx";
 import { BootError, openDatabase, type PgConnect } from "./db";
 import { PG_TEST_URL, tempPgDatabase, testConfig } from "./testing";
@@ -100,7 +100,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		expect(lock?.options).toMatchObject({
 			max: 1,
 			max_lifetime: null,
-			idle_timeout: null,
+			idle_timeout: 0,
 			connect_timeout: 3,
 		});
 		expect(lock?.statements[0]).toMatch(/pg_try_advisory_lock\(\d+\)/);
@@ -110,9 +110,24 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		// bigint (int8, oid 20) arrives as a number, never as a string
 		const types = pool?.options.types as {
 			bigint: { from: number[]; parse(v: string): unknown };
+			bool: {
+				from: number[];
+				serialize(v: unknown): string;
+				parse(v: string): unknown;
+			};
 		};
 		expect(types.bigint.from).toEqual([20]);
 		expect(types.bigint.parse("1767225600000")).toBe(1767225600000);
+		// The services write booleans as SQLite does (1/0): 1 must be stored as true.
+		const bool = types.bool;
+		expect(bool.from).toEqual([16]);
+		expect([1, true, 0, false].map((v) => bool.serialize(v))).toEqual([
+			"t",
+			"t",
+			"f",
+			"f",
+		]);
+		expect([bool.parse("t"), bool.parse("f")]).toEqual([true, false]);
 		// the NOTICE of CREATE TABLE IF NOT EXISTS stays out of the log
 		expect(typeof pool?.options.onnotice).toBe("function");
 		expect(typeof lock?.options.onnotice).toBe("function");
@@ -253,6 +268,54 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		expect(err.message).not.toContain(encodeURIComponent(PASSWORD));
 	});
 
+	it("reads the CA file sslrootcert names and hands it to TLS, never to PostgreSQL", async () => {
+		const config = pgConfig();
+		mkdirSync(config.dataDir, { recursive: true });
+		const ca = join(config.dataDir, "ca.pem");
+		writeFileSync(ca, "-----BEGIN CERTIFICATE-----\nfake\n");
+		const url = `${URL_}?sslmode=verify-full&sslrootcert=${encodeURIComponent(ca)}`;
+		const fake = fakePostgres({ poolError: new Error("stop here") });
+		await failure(
+			openDatabase(pgConfig(url), { connect: fake.connect, sleep: fake.sleep }),
+		);
+		expect(fake.made).toHaveLength(2);
+		for (const client of fake.made) {
+			// postgres-js would send an unknown parameter as a server setting (FATAL).
+			expect(client.url).not.toContain("sslrootcert");
+			expect(client.url).toContain("sslmode=verify-full");
+			expect(client.options.ssl).toEqual({
+				ca: "-----BEGIN CERTIFICATE-----\nfake\n",
+			});
+		}
+	});
+
+	it("takes sslrootcert=system as full verification with the system's authorities", async () => {
+		const fake = fakePostgres({ poolError: new Error("stop here") });
+		await failure(
+			openDatabase(pgConfig(`${URL_}?sslrootcert=system`), {
+				connect: fake.connect,
+				sleep: fake.sleep,
+			}),
+		);
+		for (const client of fake.made) {
+			expect(client.url).not.toContain("sslrootcert");
+			expect(client.options.ssl).toBe("verify-full");
+		}
+	});
+
+	it("refuses to start when the sslrootcert file cannot be read", async () => {
+		const fake = fakePostgres({});
+		const err = await failure(
+			openDatabase(pgConfig(`${URL_}?sslrootcert=/no/such/ca.pem`), {
+				connect: fake.connect,
+				sleep: fake.sleep,
+			}),
+		);
+		expect(err.message).toContain("/no/such/ca.pem");
+		expect(err.message).toContain("sslrootcert");
+		expect(fake.made).toHaveLength(0);
+	});
+
 	it("still refuses a data directory a restore left half-way (secret.key and files/ live there)", async () => {
 		const config = pgConfig();
 		mkdirSync(config.dataDir, { recursive: true });
@@ -266,21 +329,95 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 	});
 });
 
+/**
+ * A TCP server on 127.0.0.1 that answers every connection with `onSocket`
+ * (no PostgreSQL behind it); closed after the test.
+ */
+async function tcpServer(onSocket: (socket: Socket) => void) {
+	const sockets = new Set<Socket>();
+	const server = createServer((socket) => {
+		sockets.add(socket);
+		socket.on("close", () => sockets.delete(socket));
+		socket.on("error", () => {});
+		onSocket(socket);
+	});
+	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+	const { port } = server.address() as { port: number };
+	onTestFinished(async () => {
+		for (const socket of sockets) socket.destroy();
+		await new Promise((r) => server.close(r));
+	});
+	return port;
+}
+
+/** A PostgreSQL ErrorResponse ('E'): FATAL with `code` and `message`. */
+function errorResponse(code: string, message: string): Buffer {
+	const fields = Buffer.concat([
+		Buffer.from(`SFATAL\0VFATAL\0C${code}\0M${message}\0`),
+		Buffer.from([0]),
+	]);
+	const head = Buffer.alloc(5);
+	head.write("E", 0);
+	head.writeInt32BE(fields.length + 4, 1);
+	return Buffer.concat([head, fields]);
+}
+
+/** Boots against `port`; the error, and how long the boot took. */
+async function bootAgainst(port: number) {
+	const url = `postgres://pulso:${PASSWORD}@127.0.0.1:${port}/pulso`;
+	const started = Date.now();
+	const err = await failure(openDatabase(pgConfig(url)));
+	return { err, ms: Date.now() - started };
+}
+
 describe("openDatabase on PostgreSQL (real client, no server)", () => {
+	// "3 attempts within 10 s" holds whatever the server does; a little slack
+	// for a loaded machine, nowhere near the ~27 s of an unbounded client.
+	const BOUND_MS = 10_500;
+
 	it("gives up on a closed port after 3 attempts within 10 s", async () => {
 		// A port that was free a moment ago: nothing listens there.
 		const probe = createServer();
 		await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
 		const { port } = probe.address() as { port: number };
 		await new Promise((r) => probe.close(r));
-		const url = `postgres://pulso:${PASSWORD}@127.0.0.1:${port}/pulso`;
-		const started = Date.now();
-		const err = await failure(openDatabase(pgConfig(url)));
-		expect(Date.now() - started).toBeLessThan(10_000);
+		const { err, ms } = await bootAgainst(port);
+		expect(ms).toBeLessThan(BOUND_MS);
 		expect(err.message).toContain(`127.0.0.1:${port}/pulso`);
 		expect(err.message).toContain("3 intentos");
 		expect(err.message).toContain("ECONNREFUSED");
 	});
+
+	it("gives up on a server that accepts and closes every connection within 10 s", async () => {
+		let connections = 0;
+		const port = await tcpServer((socket) => {
+			connections++;
+			socket.end();
+		});
+		const { err, ms } = await bootAgainst(port);
+		expect(ms).toBeLessThan(BOUND_MS);
+		expect(err.message).toContain("3 intentos");
+		expect(connections).toBeGreaterThanOrEqual(3);
+	}, 20_000);
+
+	it("gives up on a server that is full (53300) within 10 s", async () => {
+		const port = await tcpServer((socket) => {
+			socket.once("data", () =>
+				socket.end(errorResponse("53300", "sorry, too many clients already")),
+			);
+		});
+		const { err, ms } = await bootAgainst(port);
+		expect(ms).toBeLessThan(BOUND_MS);
+		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("too many clients");
+	}, 20_000);
+
+	it("gives up on a server that never answers within 10 s", async () => {
+		const port = await tcpServer(() => {});
+		const { err, ms } = await bootAgainst(port);
+		expect(ms).toBeLessThan(BOUND_MS);
+		expect(err.message).toContain("3 intentos");
+	}, 20_000);
 });
 
 describe.skipIf(!PG_TEST_URL)(

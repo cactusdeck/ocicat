@@ -269,24 +269,52 @@ async function openSqlite(
 // ── PostgreSQL ──────────────────────────────────────────────────────────────
 
 /** How the PostgreSQL clients are built: postgres-js, or a fake in tests. */
-export type PgConnect = (
-	url: string,
-	options: postgres.Options<Record<string, postgres.PostgresType>>,
-) => postgres.Sql;
+export type PgConnect = (url: string, options: PgOptions) => postgres.Sql;
 
 /** Fixed key of the "one Pulso per database" session lock: "Pulso" in ASCII. */
 export const PG_LOCK_KEY = 345567425391;
-/** Connection attempts at boot; each waits up to `PG_CONNECT_TIMEOUT_S`. */
+/** Connection attempts at boot; each one ends after `PG_CONNECT_TIMEOUT_S` at most. */
 const PG_ATTEMPTS = 3;
 const PG_CONNECT_TIMEOUT_S = 3;
 /** Pauses between attempts: 3 × 3 s + 0.75 s stays under 10 s. */
 const PG_RETRY_WAITS_MS = [250, 500];
+/** Hard limit for all the attempts together, waits included. */
+const PG_CONNECT_BUDGET_MS = 9_800;
 const PG_MIN_VERSION = 140000;
 const PG_MAX_TESTED_MAJOR = 17;
 /** SQLSTATEs worth another attempt: the server is starting, or full. */
 const PG_TRANSIENT = new Set(["57P03", "53300"]);
 
 const silent = () => {};
+
+type PgOptions = postgres.Options<Record<string, postgres.PostgresType>>;
+/** Builds a client for the configured server with these options (TLS already set). */
+type PgOpen = (options: PgOptions) => postgres.Sql;
+
+/**
+ * What postgres-js gets from `PULSO_DATABASE_URL`. It would send
+ * `sslrootcert` to PostgreSQL as a setting (and fail), so Pulso reads it:
+ * `system` is full verification with the system's authorities; a file path
+ * is a CA to verify the server against (certificate and host name).
+ */
+function pgTarget(url: string): { url: string; tls: Pick<PgOptions, "ssl"> } {
+	const parsed = new URL(url);
+	const root = parsed.searchParams.get("sslrootcert");
+	if (root === null) return { url, tls: {} };
+	parsed.searchParams.delete("sslrootcert");
+	if (root === "system")
+		return { url: parsed.toString(), tls: { ssl: "verify-full" } };
+	let ca: string;
+	try {
+		ca = readFileSync(root, "utf8");
+	} catch (err) {
+		const code = (err as { code?: unknown }).code;
+		throw new BootError(
+			`No se puede leer el certificado que nombra sslrootcert en PULSO_DATABASE_URL (${root}): ${typeof code === "string" ? code : oneLine(err)}.`,
+		);
+	}
+	return { url: parsed.toString(), tls: { ssl: { ca } } };
+}
 
 /** `host:port/database` of a URL `loadConfig` accepted: what messages show instead of it. */
 function pgWhere(url: string): string {
@@ -353,8 +381,11 @@ async function openPostgres(
 		((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 	const log = options.log ?? warn;
 	const where = pgWhere(url);
+	const target = pgTarget(url);
+	const open: PgOpen = (more) =>
+		connect(target.url, { ...target.tls, ...more });
 
-	const lock = await lockDatabase(url, where, connect, sleep);
+	const lock = await lockDatabase(url, where, open, sleep);
 	let pool: postgres.Sql | undefined;
 	try {
 		const [row] = await lock.unsafe("SHOW server_version_num");
@@ -374,12 +405,20 @@ async function openPostgres(
 				`Aviso: se ignora la base SQLite ${join(config.dataDir, "pulso.db")}: los datos están en PostgreSQL (${where}).`,
 			);
 
-		pool = connect(url, {
+		pool = open({
 			max: database.pool,
 			onnotice: silent,
-			// Instants are int8 (bigint): numbers, as with SQLite, not strings.
 			types: {
+				// Instants are int8 (bigint): numbers, as with SQLite, not strings.
 				bigint: { to: 20, from: [20], parse: Number, serialize: String },
+				// The services write booleans as SQLite does (1/0, drizzle's
+				// integer boolean); postgres-js alone would store 1 as false.
+				bool: {
+					to: 16,
+					from: [16],
+					parse: (x: string) => x === "t",
+					serialize: (x: unknown) => (x === true || x === 1 ? "t" : "f"),
+				},
 			},
 		});
 		const db = asDb(drizzlePg(pool, { schema }));
@@ -413,41 +452,51 @@ async function openPostgres(
 }
 
 /**
- * Connects the lock client (up to 3 attempts within 10 s) and takes the
- * advisory lock on it. Its connection is never recycled: postgres-js would
- * drop a session lock silently with the connection.
+ * Connects the lock client and takes the advisory lock on it: up to 3
+ * attempts, all within `PG_CONNECT_BUDGET_MS`. postgres-js retries inside a
+ * query on its own (a server that closes the connection, or answers 53300),
+ * so every attempt also has a hard deadline of its own. The connection is
+ * never recycled: postgres-js would drop a session lock silently with it.
  */
 async function lockDatabase(
 	url: string,
 	where: string,
-	connect: PgConnect,
+	open: PgOpen,
 	sleep: (ms: number) => Promise<void>,
 ): Promise<postgres.Sql> {
+	const started = Date.now();
 	for (let attempt = 1; ; attempt++) {
-		const client = connect(url, {
+		const client = open({
 			max: 1,
 			max_lifetime: null,
-			idle_timeout: null,
+			// 0 = never closed for being idle (the lock lives on this connection).
+			idle_timeout: 0,
 			connect_timeout: PG_CONNECT_TIMEOUT_S,
 			onnotice: silent,
 		});
+		const budget = PG_CONNECT_BUDGET_MS - (Date.now() - started);
 		let locked: unknown;
 		try {
-			const [row] = await client.unsafe(
-				`SELECT pg_try_advisory_lock(${PG_LOCK_KEY}) AS locked`,
+			const [row] = await withDeadline(
+				client.unsafe(`SELECT pg_try_advisory_lock(${PG_LOCK_KEY}) AS locked`),
+				Math.min(PG_CONNECT_TIMEOUT_S * 1000, budget),
 			);
 			locked = (row as { locked?: unknown }).locked;
 		} catch (err) {
-			await client.end({ timeout: 0 }).catch(() => {});
+			// Not awaited: a client stuck connecting must not hold the boot.
+			client.end({ timeout: 0 }).catch(() => {});
 			if (!transient(err))
 				throw new BootError(
 					`PostgreSQL rechazó la conexión a ${where}: ${pgReason(err, url)}. Revisa el usuario, la contraseña y el nombre de la base en PULSO_DATABASE_URL.`,
 				);
-			if (attempt >= PG_ATTEMPTS)
+			const wait = PG_RETRY_WAITS_MS[attempt - 1] ?? 0;
+			// Another attempt needs at least a second of the budget after its wait.
+			const left = PG_CONNECT_BUDGET_MS - (Date.now() - started) - wait;
+			if (attempt >= PG_ATTEMPTS || left < 1000)
 				throw new BootError(
-					`No se puede conectar a PostgreSQL en ${where} (${PG_ATTEMPTS} intentos): ${pgReason(err, url)}. Comprueba PULSO_DATABASE_URL y que la base esté en marcha y acepte conexiones desde aquí.`,
+					`No se puede conectar a PostgreSQL en ${where} (${attempt} intentos): ${pgReason(err, url)}. Comprueba PULSO_DATABASE_URL y que la base esté en marcha y acepte conexiones desde aquí.`,
 				);
-			await sleep(PG_RETRY_WAITS_MS[attempt - 1] ?? 0);
+			await sleep(wait);
 			continue;
 		}
 		if (locked !== true) {
@@ -458,4 +507,24 @@ async function lockDatabase(
 		}
 		return client;
 	}
+}
+
+/** `promise`, or a network-like failure ("sin respuesta en N s") after `ms`. */
+function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
+	// The losing side may still reject later: never unhandled.
+	promise.catch(() => {});
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const deadline = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() =>
+				reject(
+					Object.assign(
+						new Error(`sin respuesta en ${Math.round(ms / 100) / 10} s`),
+						{ code: "ATTEMPT_TIMEOUT" },
+					),
+				),
+			Math.max(0, ms),
+		);
+	});
+	return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }

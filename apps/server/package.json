@@ -30,7 +30,7 @@
 		"drizzle-orm": "^0.45.4",
 		"hono": "^4.13.18",
 		"nodemailer": "^10.5.0",
-		"postgres": "4.1.1",
+		"postgres": "3.4.9",
 		"ws": "8.23.0"
 	}
 }
