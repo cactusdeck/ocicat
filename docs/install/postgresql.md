@@ -125,24 +125,24 @@ Con PostgreSQL la copia tiene **dos partes**, y necesitas las dos:
 Con el compose de Pulso, desde la carpeta `deploy/` y con Pulso en marcha:
 
 ```sh
-docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-$(date +%Y%m%d-%H%M%S).dump
+(umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-$(date +%Y%m%d-%H%M%S).dump)
 docker compose exec pulso pulso backup --files-only
 ```
 
-La primera orden deja la base en un archivo `pulso-<fecha>.dump` en la carpeta en la que estás (si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, cámbialos también aquí). La segunda crea `/data/backups/<sello>/` con `secret.key`, `files/` y un `manifest.json`, igual que una copia normal pero sin la base. Pulso guarda las 7 copias `--files-only` más recientes.
+La primera orden deja la base en un archivo `pulso-<fecha>.dump` en la carpeta en la que estás (si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, cámbialos también aquí). El `umask 077` hace que solo tu usuario pueda leerlo (permisos 0600, como las copias de `pulso backup`): lleva las contraseñas (cifradas con hash) y los secretos cifrados. La segunda crea `/data/backups/<sello>/` con `secret.key`, `files/` y un `manifest.json`, igual que una copia normal pero sin la base. Pulso guarda las 7 copias `--files-only` más recientes.
 
 Con un PostgreSQL externo, ejecuta `pg_dump` desde una máquina que llegue al servidor (la versión de `pg_dump` tiene que ser igual o más nueva que la del servidor):
 
 ```sh
-pg_dump -Fc -h db.miempresa.com -U pulso -f pulso-20261116-060236.dump pulso
+(umask 077; pg_dump -Fc -h db.miempresa.com -U pulso -f pulso-20261116-060236.dump pulso)
 ```
 
-`pg_dump` te pide la clave; para un `cron`, guárdala en `~/.pgpass` en vez de escribirla en la orden. Si usas `sslmode`, ponlo delante: `PGSSLMODE=verify-full pg_dump …`. Si tu proveedor hace copias automáticas (con vuelta a un momento dado), puedes usarlas en lugar de `pg_dump`; la parte de `--files-only` sigue haciendo falta.
+`pg_dump` te pide la clave; para un `cron`, guárdala en `~/.pgpass` en vez de escribirla en la orden. Si usas `sslmode`, ponlo delante: `(umask 077; PGSSLMODE=verify-full pg_dump …)`. Si tu proveedor hace copias automáticas (con vuelta a un momento dado), puedes usarlas en lugar de `pg_dump`; la parte de `--files-only` sigue haciendo falta.
 
 Una copia diaria a las 3:00 con `cron` (cambia la ruta por la tuya):
 
 ```
-0 3 * * * cd /ruta/a/pulso/deploy && docker compose exec -T db pg_dump -Fc -U pulso pulso > "$HOME/pulso-$(date +\%Y\%m\%d).dump" && docker compose exec -T pulso pulso backup --files-only >> "$HOME/pulso-backup.log" 2>&1
+0 3 * * * cd /ruta/a/pulso/deploy && (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > "$HOME/pulso-$(date +\%Y\%m\%d).dump") && docker compose exec -T pulso pulso backup --files-only >> "$HOME/pulso-backup.log" 2>&1
 ```
 
 Como con SQLite, **saca las copias del servidor** con regularidad y guárdalas donde solo tú tengas acceso: llevan `secret.key` y la base con las contraseñas (cifradas con hash) de todas las personas. Cómo sacar la carpeta de `/data/backups` está en [Copias de seguridad](copias-y-actualizaciones.md#sacar-la-copia-del-servidor).

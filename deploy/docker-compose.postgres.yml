@@ -7,7 +7,7 @@
 # Pulso llega a PostgreSQL, por la red del compose.
 # Guía: docs/install/postgresql.md
 # Copias (la base con pg_dump, el resto con pulso backup --files-only):
-#   docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-<fecha>.dump
+#   (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-<fecha>.dump)
 #   docker compose exec pulso pulso backup --files-only
 
 services:

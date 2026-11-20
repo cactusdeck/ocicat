@@ -213,6 +213,8 @@ describe("pulso CLI with PostgreSQL", () => {
 		expect(r.code).toBe(2);
 		clean(r.out + r.err);
 		expect(r.err).toContain("pg_dump -Fc -h db.internal -p 6543 -U pulso");
+		// The dump holds password hashes and encrypted secrets: 0600, like pulso backup.
+		expect(r.err).toMatch(/\(umask 077; (PGSSLMODE=\S+ )?pg_dump -Fc [^\n]*\)/);
 		expect(r.err).toContain("tablero");
 		expect(r.err).toMatch(/proveedor/);
 		expect(r.err).toContain("pulso backup --files-only");
@@ -243,7 +245,7 @@ describe("pulso CLI with PostgreSQL", () => {
 		expect(r.err).not.toContain("-p 5432");
 		// "db" is the PostgreSQL service of deploy/docker-compose.postgres.yml.
 		expect(r.err).toContain(
-			"docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-20261115-100000.dump",
+			"(umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-20261115-100000.dump)",
 		);
 	});
 
@@ -259,7 +261,7 @@ describe("pulso CLI with PostgreSQL", () => {
 		expect(r.out).toMatch(/secret\.key/);
 		expect(r.out).toMatch(/1 archivo \(adjuntos y logos\)/);
 		expect(r.out).toMatch(/NO incluye la base de datos/);
-		expect(r.out).toContain("pg_dump");
+		expect(r.out).toMatch(/\(umask 077; (PGSSLMODE=\S+ )?pg_dump -Fc /);
 		expect(readdirSync(copy).sort()).toEqual([
 			"files",
 			"manifest.json",

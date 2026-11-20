@@ -99,6 +99,25 @@ test("configuracion.md explains mail from the admin screen and that the environm
 	);
 });
 
+test("every pg_dump in the guides and deploy/ writes its dump with umask 077 (0600, like pulso backup)", () => {
+	const files = [
+		...guides.map((g) => `docs/install/${g}`),
+		...deployFiles.map((f) => `deploy/${f}`),
+	];
+	for (const [guide, text] of texts(files)) {
+		for (const line of text.split("\n")) {
+			// Command lines only (in code blocks, comments or a cron entry), not prose.
+			if (!/^[#\s]*(\(|\d|\*|docker|pg_dump|PGSSLMODE)/.test(line)) continue;
+			if (!/pg_dump -Fc/.test(line)) continue;
+			assert.match(
+				line,
+				/umask 077/,
+				`${guide}: pg_dump without umask 077: ${line.trim()}`,
+			);
+		}
+	}
+});
+
 test("the guides exist and the five of the brief are all there", () => {
 	for (const f of [
 		"README.md",

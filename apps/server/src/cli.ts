@@ -114,10 +114,14 @@ const IN_COMPOSE =
 
 const PG_GUIDE = "Guía: docs/install/postgresql.md (Copias de seguridad).";
 
-/** `pg_dump` with this installation's connection, writing `pulso-<stamp>.dump`. */
+/**
+ * `pg_dump` with this installation's connection, writing `pulso-<stamp>.dump`
+ * readable only by its owner (umask 077), like the copies of `pulso backup`:
+ * it holds password hashes and encrypted secrets.
+ */
 function pgDumpCommand(database: PgDatabase, now: number): string {
 	const t = pgTarget(database);
-	return `${t.sslmode}pg_dump -Fc ${t.options} -f pulso-${stamp(new Date(now))}.dump${t.name ? ` ${t.name}` : ""}`;
+	return `(umask 077; ${t.sslmode}pg_dump -Fc ${t.options} -f pulso-${stamp(new Date(now))}.dump${t.name ? ` ${t.name}` : ""})`;
 }
 
 /** Why `pulso backup` does not copy a PostgreSQL database, and what does. */
@@ -130,7 +134,7 @@ function pgBackupAdvice(database: PgDatabase, now: number): string[] {
 		...(t.inCompose
 			? [
 					IN_COMPOSE,
-					`  docker compose exec -T db pg_dump -Fc ${t.user}${t.name} > pulso-${stamp(new Date(now))}.dump`,
+					`  (umask 077; docker compose exec -T db pg_dump -Fc ${t.user}${t.name} > pulso-${stamp(new Date(now))}.dump)`,
 				]
 			: []),
 		"secret.key y los archivos (adjuntos y logos) se copian aparte, con Pulso en marcha: pulso backup --files-only",
