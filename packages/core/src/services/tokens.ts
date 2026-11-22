@@ -1,6 +1,8 @@
 import {
+	AGENT_SESSION_VALUE,
 	type CreatedTokenDTO,
 	CreateTokenInput,
+	cleanClientName,
 	formatToken,
 	MAX_TOKENS_PER_USER,
 	PulsoError,
@@ -387,17 +389,16 @@ export async function authenticateToken(
 	return { actor: actorOf(record, origin), workspaceId: token.workspaceId };
 }
 
-/** A client's own name, as the history keeps it. */
-const CLIENT_NAME_MAX = 60;
-
 /**
  * An actor that once arrived with a token, as the database has it now: for
  * work done long after the request (a call held for approval). `null` unless
  * that token still opens the door (not revoked, not expired, person enabled
  * and still in the workspace) and is what `given` claims: same person,
- * workspace, scope and project list, and an agent session of that token.
+ * workspace, scope and project list, and an agent session of that token, in
+ * the shape REST and MCP give one.
  * What comes back is built from the row, never copied from `given`, except
- * the session and the name a client reported for itself. It reads only.
+ * the session and the name a client reported for itself, cleaned like a
+ * direct call's. It reads only.
  */
 export async function currentTokenActor(
 	ctx: Ctx,
@@ -417,15 +418,19 @@ export async function currentTokenActor(
 			JSON.stringify(token.projectIds)
 	)
 		return null;
-	if (
-		agentSessionId !== undefined &&
-		(typeof agentSessionId !== "string" ||
-			!agentSessionId.startsWith(`${row.prefix}.`))
-	)
-		return null;
+	if (agentSessionId !== undefined) {
+		if (typeof agentSessionId !== "string") return null;
+		// This input comes back from a store: it is written on every event.
+		const own = `${row.prefix}.`;
+		if (
+			!agentSessionId.startsWith(own) ||
+			!AGENT_SESSION_VALUE.test(agentSessionId.slice(own.length))
+		)
+			return null;
+	}
 	const reported =
 		typeof token.clientName === "string"
-			? Array.from(token.clientName).slice(0, CLIENT_NAME_MAX).join("")
+			? cleanClientName(token.clientName)
 			: null;
 	return actorOf(
 		{ ...record, clientName: record.clientName ?? reported },

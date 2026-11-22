@@ -23,6 +23,7 @@ import { Hono } from "hono";
 import type { Config } from "../config";
 import { sanitizeNext } from "../http/routes/oauth";
 import { setSessionCookie } from "../http/session";
+import { IN_FLIGHT_WAIT_MS } from "../intake";
 import type { JobStep } from "../jobs";
 import { failure } from "../mcp/format";
 import { runHeldTool } from "../mcp/tools";
@@ -72,18 +73,13 @@ export type ExtensionCall = {
 	running<T>(work: () => T): T;
 	/**
 	 * Runs `cut` if the 5 s bound passes with the call still in (at once if it
-	 * has passed): what would outlive `dispose` ends there.
+	 * has passed, also for a call that enters later): what would outlive
+	 * `dispose`, or hold a shutdown, ends there.
 	 */
 	onAbandon(cut: () => void): void;
 	/** Says the call is over; calling it again does nothing. */
 	leave(): void;
 };
-
-/**
- * How long a deactivation waits for what is in flight (calls and maintenance
- * steps, both at once) before disposing anyway.
- */
-const IN_FLIGHT_WAIT_MS = 5_000;
 
 /** The one place an extension plugs into (and out of) a running Pulso. */
 export interface ExtensionHost {
@@ -101,6 +97,14 @@ export interface ExtensionHost {
 	 * any of those: it would wait for itself).
 	 */
 	deactivate(): Promise<void>;
+	/**
+	 * Shutdown's first step, synchronous: the 5 s of what is in flight start
+	 * now, with the extension still plugged in, so that policy and hook decide
+	 * to the end. At the bound calls are abandoned and steps given up on as in
+	 * a deactivation. The `deactivate` that follows waits only for what is left
+	 * of them, and lets calls still in end before it unplugs.
+	 */
+	drain(): void;
 	/** `active` exactly while `active()` is not null. */
 	status(): ExtensionStatus;
 	/** The extension plugged in right now: from its swap in to its swap out. */
@@ -363,6 +367,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	let current: Plugged | null = null;
 	let state: ExtensionStatus = { state: "none" };
 	const watchers = new Set<() => void>();
+	/** A shutdown's drain: when its 5 s end, and the timer that ends them. */
+	let draining: { until: number; timer: NodeJS.Timeout } | null = null;
+	const waitLeft = () =>
+		draining ? Math.max(0, draining.until - Date.now()) : IN_FLIGHT_WAIT_MS;
 
 	// One activation or deactivation at a time, in call order.
 	let queue: Promise<unknown> = Promise.resolve();
@@ -648,19 +656,32 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		state = { state: "active", id: p.ext.id, version: p.ext.version };
 		notify();
 	};
+	const abandonCalls = (p: Plugged) => {
+		if (p.calls > 0)
+			log.warn(
+				`[ext:${p.ext.id}] las llamadas en curso (${p.calls}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
+			);
+		p.abandoned = true;
+		for (const cut of [...p.cuts]) cut();
+	};
+	const giveUpSteps = (p: Plugged) => {
+		const left = [...p.inFlight];
+		if (left.length === 0) return;
+		const names = left.map((step) => `«${step.name}»`).join(", ");
+		log.warn(
+			`[ext:${p.ext.id}] los pasos de mantenimiento en curso (${names}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
+		);
+		for (const step of left) step.giveUp();
+	};
 	/** Resolves once every call that entered `p` left, or 5 s later with a warning. */
 	const callsDone = (p: Plugged): Promise<void> => {
 		if (p.calls === 0) return Promise.resolve();
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
 				p.lastLeft = null;
-				log.warn(
-					`[ext:${p.ext.id}] las llamadas en curso (${p.calls}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
-				);
-				p.abandoned = true;
-				for (const cut of [...p.cuts]) cut();
+				abandonCalls(p);
 				resolve();
-			}, IN_FLIGHT_WAIT_MS);
+			}, waitLeft());
 			p.lastLeft = () => {
 				clearTimeout(timer);
 				resolve();
@@ -673,14 +694,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		const steps = [...p.inFlight];
 		return new Promise((resolve) => {
 			const timer = setTimeout(() => {
-				const left = [...p.inFlight];
-				const names = left.map((step) => `«${step.name}»`).join(", ");
-				log.warn(
-					`[ext:${p.ext.id}] los pasos de mantenimiento en curso (${names}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
-				);
-				for (const step of left) step.giveUp();
+				giveUpSteps(p);
 				resolve();
-			}, IN_FLIGHT_WAIT_MS);
+			}, waitLeft());
 			void Promise.all(steps.map((step) => step.work)).then(() => {
 				clearTimeout(timer);
 				resolve();
@@ -766,6 +782,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (!p) return;
 		const { id } = p.ext;
 		await quietly(id, "stop", p.parts.stop?.bind(p.parts));
+		// A shutdown: what still runs inside the module (`mcp.run` from a loop)
+		// ends with its policy before that is taken away.
+		if (draining) await callsDone(p);
 		await swapOut(p, { state: "none" });
 		await quietly(id, "dispose", p.parts.dispose?.bind(p.parts));
 		log.info(`[ext:${id}] desactivada`);
@@ -848,7 +867,21 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 
 	return {
 		activate: (ext) => serial(() => activateNow(ext)),
-		deactivate: () => serial(deactivateNow),
+		deactivate: () =>
+			serial(async () => {
+				await deactivateNow();
+				clearTimeout(draining?.timer);
+				draining = null;
+			}),
+		drain() {
+			if (draining) return;
+			const timer = setTimeout(() => {
+				if (!current) return;
+				abandonCalls(current);
+				giveUpSteps(current);
+			}, IN_FLIGHT_WAIT_MS);
+			draining = { until: Date.now() + IN_FLIGHT_WAIT_MS, timer };
+		},
 		status: () => state,
 		active: () => (current ? { ext: current.ext, parts: current.parts } : null),
 		enter,

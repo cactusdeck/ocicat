@@ -24,6 +24,16 @@ export const deleteNotAllowed = (locale: McpLocale) =>
 		),
 	);
 
+export const unknownTool = (locale: McpLocale) =>
+	new PulsoError(
+		"not_found",
+		pick(
+			locale,
+			"Esa herramienta no existe o ya no está disponible",
+			"That tool does not exist or is no longer available",
+		),
+	);
+
 /** Arguments that fail a tool's schema: the first issue and its field. */
 export function invalidArguments(
 	issues: readonly { message: string; path: readonly PropertyKey[] }[],

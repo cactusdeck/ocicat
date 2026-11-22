@@ -133,6 +133,7 @@ describe("an abandoned call", { timeout: 30_000 }, () => {
 		const started = Date.now();
 		const done = shutdownInOrder({
 			ctx: r.t.ctx,
+			intake: r.t.intake,
 			extensions: r.t.extensions,
 			stopWork: () => r.t.mcp.stop(),
 			closeServer: () =>

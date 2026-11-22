@@ -8,6 +8,20 @@ export function normalizeSearch(s: string): string {
 		.trim();
 }
 
+const CLIENT_NAME_MAX = 60;
+
+/** A name a client reports about itself, as the history keeps it: printable, short, never empty. */
+export function cleanClientName(raw: string | undefined): string | null {
+	if (!raw) return null;
+	const clean = Array.from(raw)
+		.filter((ch) => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127)
+		.join("")
+		.trim();
+	return clean === ""
+		? null
+		: Array.from(clean).slice(0, CLIENT_NAME_MAX).join("");
+}
+
 /** Cuts by code points, so an emoji or other surrogate pair is never split. */
 export function truncateByCodePoints(
 	s: string,

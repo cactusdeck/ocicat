@@ -13,6 +13,7 @@ import type { Config } from "../config";
 import { bearerOf } from "../http/bearer";
 import type { Limits } from "../http/limits";
 import { SESSION_COOKIE } from "../http/session";
+import type { Intake } from "../intake";
 import { linkFor } from "./connection";
 import { createHub, type Hub, type HubOptions, type Identity } from "./hub";
 
@@ -124,6 +125,8 @@ export function attachRealtime(args: {
 	limits: Pick<Limits, "token">;
 	hub?: HubOptions;
 	authenticate?: Authenticate;
+	/** Shutdown's switch: once it refuses, no upgrade is taken. */
+	intake?: Intake;
 }): Realtime {
 	const { server, ctx, config } = args;
 	const hub = createHub(ctx, args.hub);
@@ -138,6 +141,7 @@ export function attachRealtime(args: {
 	});
 	let stopping = false;
 	let stopped: Promise<void> | null = null;
+	const refusing = () => stopping || args.intake?.refusing() === true;
 
 	const onUpgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
 		// An aborted handshake must not crash the process.
@@ -145,7 +149,7 @@ export function attachRealtime(args: {
 		const path = (req.url ?? "").split("?")[0];
 		if (path !== REALTIME_PATH) return refuse(socket, 404, "Not Found");
 		if (req.method !== "GET") return refuse(socket, 405, "Method Not Allowed");
-		if (stopping) return refuse(socket, 503, "Service Unavailable");
+		if (refusing()) return refuse(socket, 503, "Service Unavailable");
 		if (
 			req.rawHeaders.filter(
 				(h, i) => i % 2 === 0 && h.toLowerCase() === "authorization",
@@ -161,7 +165,7 @@ export function attachRealtime(args: {
 		authenticate(req)
 			.then((identity) => {
 				if (!identity) return refuse(socket, 401, "Unauthorized");
-				if (stopping) return refuse(socket, 503, "Service Unavailable");
+				if (refusing()) return refuse(socket, 503, "Service Unavailable");
 				if (socket.destroyed) return;
 				wss.handleUpgrade(req, socket, head, (ws) => {
 					// Past the upgrade the socket speaks WebSocket: a failure here ends it, never an HTTP error.

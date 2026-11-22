@@ -53,6 +53,12 @@ export function parseToken(
 }
 
 /** Keeps only `[A-Za-z0-9]`: turns base64url randomness into token material. */
+/**
+ * What follows `<token prefix>.` in an agent session: what REST takes in
+ * `Pulso-Session`, and what MCP makes (`mcp-<16 characters>`) fits it.
+ */
+export const AGENT_SESSION_VALUE = /^[A-Za-z0-9_.-]{1,40}$/;
+
 export function stripToTokenAlphabet(s: string): string {
 	return s.replace(/[^A-Za-z0-9]/g, "");
 }

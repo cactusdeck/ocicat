@@ -716,6 +716,7 @@ describe("streams still open at the 5 s bound", { timeout: 30_000 }, () => {
 		servers.splice(servers.indexOf(server), 1);
 		const done = shutdownInOrder({
 			ctx: w.t.ctx,
+			intake: w.t.intake,
 			extensions: w.t.extensions,
 			stopWork: async () => {},
 			closeServer: () =>

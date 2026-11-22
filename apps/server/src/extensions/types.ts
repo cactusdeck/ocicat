@@ -127,7 +127,9 @@ export interface ExtensionTool {
  * Runs before every tool call that would run, Community's and the extension's
  * (after the call limit). `input` passed the tool's schema and is what
  * `host.mcp.run` takes back; `call` is a copy. Throwing, answering anything
- * else or still running 5 s into a deactivation stops the call with an error.
+ * else or still running 5 s into a deactivation or a shutdown stops the call
+ * with an error. If it waits, the token is looked at again before the tool
+ * runs: revoked or expired meanwhile, nothing runs.
  */
 export type BeforeTool = (q: {
 	name: string;
@@ -187,7 +189,9 @@ export interface ExtensionParts {
 	maintenance?: JobStep[];
 	/**
 	 * The extension's own loops: started once plugged in (it is already active
-	 * for requests and watchers), stopped before unplugging.
+	 * for requests and watchers), stopped before unplugging. In a shutdown that
+	 * is last: Pulso has taken nothing new for a while and nothing is in
+	 * flight, so `stop` must not wait for a request to arrive.
 	 */
 	start?(): Promise<void>;
 	stop?(): Promise<void>;
@@ -198,7 +202,7 @@ export interface ExtensionParts {
 	 * on. A body over 10 MB is cut (413). What they throw gets Pulso's error
 	 * body (unless the app has its own `onError`), a body that fails is cut
 	 * without its message, and an unknown path is Pulso's 404. A response still
-	 * streaming 5 s into a deactivation is cancelled (stop feeding it there),
+	 * streaming 5 s into a deactivation or a shutdown is cancelled (stop feeding it there),
 	 * and a request not answered by then gets a 503.
 	 */
 	routes?: ExtRoutes;

@@ -10,6 +10,7 @@ import { createApp } from "../http/app";
 import { createLimits, type Limits } from "../http/limits";
 import type { AppEnv } from "../http/session";
 import { createImportJobs, type ImportJobs } from "../importJobs";
+import { createIntake, type Intake } from "../intake";
 import { createMcp, type Mcp } from "../mcp/server";
 import type { Providers } from "../oauth/providers";
 import { testConfig } from "../testing";
@@ -154,6 +155,8 @@ export type TestApp = {
 	limits: Limits;
 	/** The import runner (not started: tests call `runNow()` or `step()`). */
 	imports: ImportJobs;
+	/** Shutdown's switch, shared by the app and its MCP. */
+	intake: Intake;
 	/** The extension host, to activate and deactivate while the app runs. */
 	extensions: ExtensionHost;
 	client(options?: ClientOptions): TestClient;
@@ -224,10 +227,12 @@ export async function makeTestApp(
 			error: (m) => ctx.log.warn(m),
 		},
 	});
-	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions });
+	const intake = createIntake();
+	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions, intake });
 	const app = createApp({
 		ctx,
 		config,
+		intake,
 		extensions,
 		limits,
 		mcp,
@@ -254,6 +259,7 @@ export async function makeTestApp(
 		limits,
 		imports,
 		extensions,
+		intake,
 		client,
 		async addMember({ workspace, inviterId, email, name, role, ip }) {
 			const inviter = { kind: "user", userId: inviterId, via: "web" } as const;

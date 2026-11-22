@@ -1,6 +1,6 @@
 import type { ExtensionCall } from "./host";
 
-/** The host gave up on a call (5 s into a deactivation) before its module answered. */
+/** The host gave up on a call (5 s into a deactivation or a shutdown) before its module answered. */
 export class Abandoned extends Error {}
 
 /** Whether `thrown`, which may be the module's, is `Abandoned`. Never throws. */

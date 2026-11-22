@@ -7,7 +7,7 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -146,6 +146,59 @@ describe("switching databases over the same data directory", () => {
 	});
 });
 
+/**
+ * A health check whose headers end only on `finish()`: a connection that is
+ * not idle, so it is still there while the server shuts down.
+ */
+async function healthInFlight(port: number) {
+	const socket = connect(port, "127.0.0.1");
+	await new Promise((r) => socket.once("connect", r));
+	let text = "";
+	socket.on("data", (c: Buffer) => {
+		text += c.toString();
+	});
+	socket.on("error", () => {});
+	const closed = new Promise((r) => socket.once("close", r));
+	socket.write("GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\n");
+	await new Promise((r) => setTimeout(r, 100));
+	return {
+		async finish(): Promise<string> {
+			socket.write("\r\n");
+			await Promise.race([closed, new Promise((r) => setTimeout(r, 2_000))]);
+			socket.destroy();
+			return text;
+		},
+	};
+}
+
+async function closing(run: Run): Promise<void> {
+	const deadline = Date.now() + 20_000;
+	while (!run.output().includes("cerrando")) {
+		if (Date.now() > deadline || run.child.exitCode !== null)
+			throw new Error(`did not begin to close: ${run.output()}`);
+		await new Promise((r) => setTimeout(r, 20));
+	}
+}
+
+describe("a server that is closing says so", () => {
+	it.each(["SIGTERM", "SIGINT"] as const)(
+		"%s: the next request is 503, the health check too, and it exits 0",
+		async (signal) => {
+			const run = await start("");
+			await listening(run);
+			const health = await healthInFlight(run.port);
+			run.child.kill(signal);
+			await closing(run);
+			const answer = await health.finish();
+			expect(answer).toContain("HTTP/1.1 503");
+			expect(answer).toContain('"unavailable"');
+			expect(answer).not.toContain('"ok"');
+			expect(await run.exit).toBe(0);
+		},
+		30_000,
+	);
+});
+
 describe("booting with PULSO_DATABASE_URL", () => {
 	it("exits 1 with one line, without the password, on a URL that is not PostgreSQL", async () => {
 		const run = await start(`mysql://pulso:${PASSWORD}@db/pulso`);
@@ -224,6 +277,7 @@ describe.skipIf(!PG_TEST_URL)(
 				await other`SELECT 1`;
 				const taking = other.unsafe(`SELECT pg_advisory_lock(${PG_LOCK_KEY})`);
 				await new Promise((r) => setTimeout(r, 100));
+				const health = await healthInFlight(run.port);
 				// No new connection meanwhile, so Pulso cannot win the race to the lock
 				// (its attempts fail and it retries, as when PostgreSQL does not answer).
 				await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS false`);
@@ -233,6 +287,10 @@ describe.skipIf(!PG_TEST_URL)(
 				} finally {
 					await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
 				}
+				await closing(run);
+				const answer = await health.finish();
+				expect(answer).toContain("HTTP/1.1 503");
+				expect(answer).not.toContain('"ok"');
 				expect(await run.exit).toBe(3);
 				expect(run.output()).toContain("Otro Pulso tomó el bloqueo");
 				expect(run.output()).not.toContain(url);

@@ -14,6 +14,7 @@ import { createApp } from "./http/app";
 import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
 import { createImportJobs } from "./importJobs";
+import { createIntake } from "./intake";
 import { maintenanceSteps, startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
 import { renderOutbox, startMailJobs } from "./mailJobs";
@@ -114,7 +115,9 @@ async function main(): Promise<void> {
 	// A fresh public instance can be claimed by whoever reaches /setup first:
 	// the person with console access gets a link that carries the secret.
 	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
-	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions });
+	// Shutdown's switch, shared by everything that takes work.
+	const intake = createIntake();
+	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions, intake });
 	const limits = createLimits();
 	// Webhooks (agents' wake-ups and workspace events): created before the app,
 	// whose "Probar" and "Reenviar" send through it; its loop starts below.
@@ -124,6 +127,7 @@ async function main(): Promise<void> {
 	const app = createApp({
 		ctx,
 		config,
+		intake,
 		extensions,
 		setupToken,
 		mcp,
@@ -143,7 +147,7 @@ async function main(): Promise<void> {
 	});
 
 	// The live hub becomes `ctx.bus`; the upgrade is answered before Hono.
-	const realtime = attachRealtime({ server, ctx, config, limits });
+	const realtime = attachRealtime({ server, ctx, config, limits, intake });
 	// Housekeeping: first sweep after a minute, then every 6 hours, with the
 	// active extension's steps after Pulso's.
 	const ownSteps = maintenanceSteps(ctx);
@@ -186,16 +190,19 @@ async function main(): Promise<void> {
 		stopping = true;
 		console.log(`${why}, cerrando…`);
 		setTimeout(() => process.exit(code || 1), 10_000).unref();
-		// Order matters (see shutdownInOrder): the extension is unplugged first;
-		// then the background jobs (mail and imports included) and the webhook
-		// loop stop (a sweep, send, piece or delivery in progress finishes), then
-		// the live sockets get `bye shutdown` and close, then the MCP sessions
-		// (their open streams would hold server.close() just like the sockets),
-		// then the server; the after-commit work still queued finishes, and the
-		// database closes last. Upgraded sockets are not idle keep-alives:
-		// server.close() would wait for them forever.
+		// Order matters (see shutdownInOrder): first, at once, nothing new is
+		// taken (503, the health check too, and upgrades refused); then the
+		// background jobs (mail and imports included) and the webhook loop stop
+		// (a sweep, send, piece or delivery in progress finishes), then the live
+		// sockets get `bye shutdown` and close, then the MCP sessions (their open
+		// streams would hold server.close() just like the sockets); once nothing
+		// is in flight the server closes, the extension is unplugged, the
+		// after-commit work still queued finishes, and the database closes last.
+		// Upgraded sockets are not idle keep-alives: server.close() would wait for
+		// them forever.
 		shutdownInOrder({
 			ctx,
+			intake,
 			extensions,
 			stopWork: () =>
 				Promise.all([

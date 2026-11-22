@@ -717,6 +717,49 @@ describe("currentTokenActor", () => {
 			expect(await currentTokenActor(w.ctx, given as Actor)).toBeNull();
 	});
 
+	it("takes the agent session of a direct call, or of REST, and nothing else", async () => {
+		const w = await held();
+		const { prefix } = w.made;
+		const as = (agentSessionId: unknown) =>
+			currentTokenActor(w.ctx, { ...w.actor, agentSessionId } as Actor);
+		for (const ok of [
+			`${prefix}.mcp-AAAAAAAAAAAAAAAA`,
+			`${prefix}.ci_run.7-b`,
+			`${prefix}.${"a".repeat(40)}`,
+		])
+			expect(await as(ok)).toMatchObject({ agentSessionId: ok });
+		for (const bad of [
+			"",
+			prefix,
+			`${prefix}.`,
+			`${prefix}.${"a".repeat(41)}`,
+			`${prefix}.${"a".repeat(100_000)}`,
+			`${prefix}.mcp-abc\n`,
+			`${prefix}.con espacio`,
+			`${prefix}.año`,
+			`${prefix}x.mcp-abc`,
+		])
+			expect(await as(bad)).toBeNull();
+	});
+
+	it.each([
+		["evil\nname\u0007", "evilname"],
+		["  Agente  ", "Agente"],
+		["\u0000\u007f ", null],
+		["", null],
+		["🙂".repeat(80), "🙂".repeat(60)],
+		[7, null],
+	])(
+		"cleans the client's own name like a direct call: %j",
+		async (sent, kept) => {
+			const w = await held();
+			const given = structuredClone(w.actor);
+			Object.assign(given.token ?? {}, { clientName: sent });
+			const now = await currentTokenActor(w.ctx, given);
+			expect(now?.kind === "user" ? now.token?.clientName : "nadie").toBe(kept);
+		},
+	);
+
 	it("a limited token stays as limited", async () => {
 		const w = await setup();
 		const made = await w.make({ projectIds: [w.pul.id] });

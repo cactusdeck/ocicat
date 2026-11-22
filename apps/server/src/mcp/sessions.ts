@@ -1,6 +1,7 @@
 import { type Ctx, tokenStillValid } from "@cactusdeck/pulso-core";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import type { Latch } from "./settle";
 
 /** Idle for this long and a session is closed. */
 export const SESSION_IDLE_MS = 30 * 60_000;
@@ -23,6 +24,8 @@ export interface McpSession {
 	setDeleteAllowed(allowed: boolean): void;
 	/** Follows the active extension's tools. */
 	syncExtensionTools(): void;
+	/** Released as the session closes: whoever waits for an answer gets one. */
+	closed: Latch;
 	lastSeen: number;
 }
 
@@ -52,6 +55,8 @@ export function createSessions(
 		const s = live.get(id);
 		if (!s) return;
 		live.delete(id);
+		// First: the SDK never answers what is still waiting on a closed session.
+		s.closed.release();
 		// Closing the server closes its transport and ends any open stream.
 		await s.server.close().catch(() => {});
 	}

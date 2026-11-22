@@ -1,0 +1,45 @@
+import type { ServerResponse } from "node:http";
+import type { MiddlewareHandler } from "hono";
+import type { Intake } from "../intake";
+import { errorBody } from "./errors";
+
+/**
+ * What a request gets once Pulso takes none: never healthy, never cached, and
+ * its connection closes so that it does not hold `server.close()`.
+ */
+export const closingResponse = (): Response =>
+	Response.json(errorBody("unavailable", "Pulso se está cerrando"), {
+		status: 503,
+		headers: { "cache-control": "no-store", connection: "close" },
+	});
+
+/** Resolves once `outgoing` has gone out whole, or its connection is gone. */
+function sent(outgoing: ServerResponse): Promise<void> {
+	const { socket } = outgoing.req;
+	if (outgoing.closed || socket.destroyed) return Promise.resolve();
+	// A pipelined answer waits for the socket, and then has no `close` of its own.
+	const queued = outgoing.socket === null;
+	return new Promise((resolve) => {
+		const over = () => {
+			outgoing.off("close", over);
+			if (queued) socket.off("close", over);
+			resolve();
+		};
+		outgoing.on("close", over);
+		if (queued) socket.on("close", over);
+	});
+}
+
+/**
+ * The one gate in front of every route and file. What got in is counted until
+ * its handler ends and, behind a server, until its answer has gone out whole:
+ * `server.close()` destroys a connection whose answer ended but is not sent.
+ */
+export function takeWork(intake: Intake): MiddlewareHandler {
+	return async (c, next) => {
+		if (intake.refusing()) return closingResponse();
+		const { outgoing } = (c.env ?? {}) as { outgoing?: ServerResponse };
+		if (outgoing) void intake.during(() => sent(outgoing));
+		await intake.during(next);
+	};
+}

@@ -1,4 +1,5 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { tokenStillValid } from "@cactusdeck/pulso-core";
+import { PulsoError, unauthenticated } from "@cactusdeck/pulso-shared";
 import type {
 	McpServer,
 	RegisteredTool,
@@ -9,7 +10,7 @@ import type { ModuleTool } from "../extensions/tools";
 import { moduleError } from "../http/moduleTraffic";
 import { thrownMessage } from "../thrown";
 import { pick, type ToolReply } from "./format";
-import { invalidArguments, readOnlyToken } from "./refusals";
+import { invalidArguments, readOnlyToken, unknownTool } from "./refusals";
 import type { Call } from "./tools";
 
 // The boundary between Pulso's MCP and a module: what it is handed is a copy,
@@ -52,6 +53,21 @@ async function guarded<T>(
 			),
 		);
 	}
+}
+
+/**
+ * A module was awaited since the token was checked: it must still work (not
+ * revoked, not expired) right before anything runs.
+ */
+export async function assertTokenWorks(call: Call): Promise<void> {
+	const { ctx, actor } = call;
+	const token = actor.kind === "user" ? actor.token : undefined;
+	if (
+		actor.kind !== "user" ||
+		!token ||
+		!(await tokenStillValid(ctx, token.id, actor.userId))
+	)
+		throw unauthenticated();
 }
 
 /** `call` as a module gets it: who calls is its own copy. */
@@ -105,7 +121,7 @@ export async function heldBack(
 /**
  * Runs the tool `name` of the activation behind `ext`: its schema, then (with
  * `hook`) `beforeTool`, which gets the arguments as they came so that
- * `host.mcp.run` takes them back, then the tool.
+ * `host.mcp.run` takes them back, then the token again, then the tool.
  */
 export async function runModuleTool(
 	ext: ExtensionCall | null,
@@ -114,15 +130,7 @@ export async function runModuleTool(
 ): Promise<ToolReply> {
 	const { name, input, call } = q;
 	const tool = ext?.tools.get(name);
-	if (!ext || !tool)
-		throw new PulsoError(
-			"not_found",
-			pick(
-				call.locale,
-				"Esa herramienta no existe o ya no está disponible",
-				"That tool does not exist or is no longer available",
-			),
-		);
+	if (!ext || !tool) throw unknownTool(call.locale);
 	const token = call.actor.kind === "user" ? call.actor.token : undefined;
 	// Again here: the tool may come from another activation than the list.
 	if (tool.write && token?.scope !== "write") throw readOnlyToken(call.locale);
@@ -142,6 +150,7 @@ export async function runModuleTool(
 		const held = await heldBack(ext, { name, input, write: tool.write, call });
 		if (held) return held;
 	}
+	await assertTokenWorks(call);
 	return guarded(ext, call, what, async () =>
 		replyOf(await tool.run(checked.data, forModule(call))),
 	);

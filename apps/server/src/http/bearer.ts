@@ -1,5 +1,6 @@
 import { authenticateToken } from "@cactusdeck/pulso-core";
 import {
+	AGENT_SESSION_VALUE,
 	PulsoError,
 	parseToken,
 	unauthenticated,
@@ -14,7 +15,6 @@ import { type AppEnv, SESSION_COOKIE } from "./session";
 const API_PREFIX = "/api/v1";
 /** `Pulso-Session`: the caller's name for one run; kept short and plain so it is safe in the history. */
 const SESSION_HEADER = "pulso-session";
-const SESSION_VALUE = /^[A-Za-z0-9_.-]{1,40}$/;
 
 const BEARER = /^Bearer[ \t]+(\S+)[ \t]*$/i;
 
@@ -158,7 +158,7 @@ export function bearerGuard(): MiddlewareHandler<AppEnv> {
 function agentSessionOf(c: Context, raw: string): string | undefined {
 	const value = c.req.header(SESSION_HEADER);
 	if (value === undefined) return undefined;
-	if (!SESSION_VALUE.test(value))
+	if (!AGENT_SESSION_VALUE.test(value))
 		throw new PulsoError(
 			"validation",
 			"Pulso-Session debe tener 1 a 40 letras, números, punto, guion o guion bajo",

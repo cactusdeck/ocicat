@@ -2,11 +2,12 @@ import { createTask, queueAfterCommit, runTx } from "@cactusdeck/pulso-core";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { describe, expect, it } from "vitest";
 import { sampleExtension } from "./extensions/testing/sampleExtension";
+import { createIntake } from "./intake";
 import { shutdownInOrder } from "./shutdown";
 import { bootWork } from "./testing/work";
 
 describe("shutdownInOrder", () => {
-	it("deactivates the extension, stops the work and the server, waits for after-commit work, then closes the database", async () => {
+	it("takes nothing new at once, stops the work, waits for what is in flight, stops the server, then deactivates, waits for after-commit work and closes the database", async () => {
 		const ctx = await createTestCtx();
 		const order: string[] = [];
 		// A transaction committed just before the signal left slow after-commit work behind.
@@ -16,17 +17,30 @@ describe("shutdownInOrder", () => {
 				order.push("after-commit");
 			});
 		});
-		await shutdownInOrder({
+		const done = shutdownInOrder({
 			ctx,
-			extensions: { deactivate: async () => void order.push("deactivate") },
+			intake: {
+				refuseNew: () => void order.push("refuse"),
+				idle: async () => void order.push("idle"),
+			},
+			extensions: {
+				drain: () => void order.push("drain"),
+				deactivate: async () => void order.push("deactivate"),
+			},
 			stopWork: async () => void order.push("work"),
 			closeServer: async () => void order.push("server"),
 			closeDatabase: async () => void order.push("database"),
 		});
+		// Before anything is awaited.
+		expect(order.slice(0, 2)).toEqual(["refuse", "drain"]);
+		await done;
 		expect(order).toEqual([
-			"deactivate",
+			"refuse",
+			"drain",
 			"work",
+			"idle",
 			"server",
+			"deactivate",
 			"after-commit",
 			"database",
 		]);
@@ -37,7 +51,9 @@ describe("shutdownInOrder", () => {
 		const order: string[] = [];
 		await shutdownInOrder({
 			ctx,
+			intake: createIntake(),
 			extensions: {
+				drain: () => {},
 				deactivate: async () => {
 					await runTx(ctx, async (tx) => {
 						queueAfterCommit(tx, async () => {
@@ -61,7 +77,9 @@ describe("shutdownInOrder", () => {
 		const errors: string[] = [];
 		await shutdownInOrder({
 			ctx,
+			intake: createIntake(),
 			extensions: {
+				drain: () => {},
 				deactivate: async () => {
 					throw new Error("módulo roto");
 				},
@@ -73,7 +91,7 @@ describe("shutdownInOrder", () => {
 			closeDatabase: async () => void order.push("database"),
 			error: (e) => errors.push(e instanceof Error ? e.message : String(e)),
 		});
-		expect(errors).toEqual(["módulo roto", "trabajo roto"]);
+		expect(errors).toEqual(["trabajo roto", "módulo roto"]);
 		expect(order).toEqual(["server", "database"]);
 	});
 
@@ -96,6 +114,7 @@ describe("shutdownInOrder", () => {
 		await createTask(w.t.ctx, w.admin, { projectId: w.open.id, title: "X" });
 		await shutdownInOrder({
 			ctx: w.t.ctx,
+			intake: w.t.intake,
 			extensions: w.t.extensions,
 			stopWork: async () => {},
 			closeServer: async () => {},

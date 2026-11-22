@@ -448,6 +448,27 @@ describe("host.mcp.run: the arguments and the tool", {
 		},
 	);
 
+	it.each([
+		["a list of the name", ["delete_issue"]],
+		["an object that reads as the name", { toString: () => "delete_issue" }],
+		["a number", 7],
+		["null", null],
+		["nothing", undefined],
+	])("a name that is no text (%s) is not found", async (_what, name) => {
+		const w = await world();
+		await w.task();
+		await updateWorkspace(w.t.ctx, w.admin, w.ws.id, { mcpAllowDelete: true });
+		const { held } = await w.hold(w.ana, "delete_issue", { issue: "OPN-1" });
+		await updateWorkspace(w.t.ctx, w.admin, w.ws.id, { mcpAllowDelete: false });
+		const before = await w.state();
+		const reply = await w
+			.host()
+			.mcp.run(name as unknown as string, held.input, held.actor);
+		expect(reply.isError).toBe(true);
+		expect(textOf(reply)).toContain("No encontrado");
+		expect(await w.state()).toEqual(before);
+	});
+
 	it("nothing runs from setup, nor once the extension was deactivated or replaced", async () => {
 		const w = await world();
 		await w.task();

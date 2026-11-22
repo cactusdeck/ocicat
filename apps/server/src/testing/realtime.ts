@@ -209,6 +209,7 @@ export async function bootRealtime(
 		ctx: w.t.ctx,
 		config: w.t.config,
 		limits: w.t.limits,
+		intake: w.t.intake,
 		...options,
 		hub: { schedule: () => () => {}, ...options.hub },
 	});

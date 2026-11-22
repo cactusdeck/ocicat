@@ -106,6 +106,7 @@ import type {
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { todayIn } from "../cycleJobs";
 import type { ExtensionCall } from "../extensions/host";
+import type { Intake } from "../intake";
 import type { RateLimiter } from "../rateLimit";
 import {
 	clip,
@@ -127,6 +128,7 @@ import {
 	warningsField,
 } from "./format";
 import {
+	assertTokenWorks,
 	heldBack,
 	ModuleFailed,
 	runModuleTool,
@@ -134,7 +136,13 @@ import {
 	type ToolHost,
 } from "./moduleTools";
 import { loadNames } from "./names";
-import { deleteNotAllowed, invalidArguments, readOnlyToken } from "./refusals";
+import {
+	deleteNotAllowed,
+	invalidArguments,
+	readOnlyToken,
+	unknownTool,
+} from "./refusals";
+import { CANCELLED } from "./settle";
 
 /** What a tool call knows: the services' context, who is calling and in which language to answer. */
 export interface Call {
@@ -1753,6 +1761,8 @@ export interface ToolHandles {
 
 interface Extra {
 	authInfo?: { extra?: Record<string, unknown> };
+	/** Aborted once the request is cancelled or its session closed. */
+	signal?: AbortSignal;
 }
 
 const localeOf = async (ctx: Ctx, actor: Actor): Promise<McpLocale> =>
@@ -1800,6 +1810,8 @@ export async function runHeldTool(
 		locale = await localeOf(ctx, actor);
 		const { scope, workspaceId: ws } = actor.token;
 		const call: Call = { ctx, actor, ws, locale, timeZone: env.timeZone };
+		// It comes back from the module's store: `["delete_issue"]` reads as a key too.
+		if (typeof name !== "string") throw unknownTool(locale);
 		if (!Object.hasOwn(SPECS, name))
 			return await runModuleTool(ext, { name, input, call }, { hook: false });
 		const own = name as McpToolName;
@@ -1834,6 +1846,8 @@ export function registerTools(
 		onCall?: (tool: string) => void;
 		/** Where the extension's tools and its `beforeTool` come from. */
 		extensions?: ToolHost | undefined;
+		/** Counts each call until it ends: it can outlive its answer. */
+		intake: Intake;
 	},
 	scope: "read" | "write",
 ): ToolHandles {
@@ -1843,26 +1857,35 @@ export function registerTools(
 	 */
 	const handler =
 		(name: string, run: (input: unknown, call: Call) => Promise<ToolReply>) =>
-		async (input: unknown, extra: Extra) => {
-			const actor = extra.authInfo?.extra?.actor as Actor | undefined;
-			if (actor?.kind !== "user" || !actor.token)
-				return failure(errorText(unauthenticated(), "es"));
-			let locale: McpLocale = "es";
-			try {
-				locale = await localeOf(env.ctx, actor);
-				env.limiter.hit(env.sessionKey);
-				env.onCall?.(name);
-				return await run(input, {
-					ctx: env.ctx,
-					actor,
-					ws: actor.token.workspaceId,
-					locale,
-					timeZone: env.timeZone,
-				});
-			} catch (err) {
-				return failed(env.ctx, name, err, locale);
-			}
-		};
+		(input: unknown, extra: Extra) =>
+			env.intake.during(() => handled(name, run, input, extra));
+	async function handled(
+		name: string,
+		run: (input: unknown, call: Call) => Promise<ToolReply>,
+		input: unknown,
+		extra: Extra,
+	): Promise<ToolReply> {
+		const actor = extra.authInfo?.extra?.actor as Actor | undefined;
+		if (actor?.kind !== "user" || !actor.token)
+			return failure(errorText(unauthenticated(), "es"));
+		let locale: McpLocale = "es";
+		try {
+			locale = await localeOf(env.ctx, actor);
+			// Not wanted any more: never start it (the extension may be gone by now).
+			if (extra.signal?.aborted) return failure(CANCELLED);
+			env.limiter.hit(env.sessionKey);
+			env.onCall?.(name);
+			return await run(input, {
+				ctx: env.ctx,
+				actor,
+				ws: actor.token.workspaceId,
+				locale,
+				timeZone: env.timeZone,
+			});
+		} catch (err) {
+			return failed(env.ctx, name, err, locale);
+		}
+	}
 	const handles: Partial<Record<McpToolName, RegisteredTool>> = {};
 	for (const name of Object.keys(SPECS) as McpToolName[]) {
 		const spec = SPECS[name] as Spec<McpToolName>;
@@ -1885,6 +1908,8 @@ export function registerTools(
 						const q = { name, input, write: spec.write, call };
 						const held = await heldBack(ext, q);
 						if (held) return held;
+						// Only a hook is waited for here: without one, nothing to look at again.
+						if (ext.beforeTool) await assertTokenWorks(call);
 					} finally {
 						ext.leave();
 					}

@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { Config } from "../config";
 import type { ExtensionHost } from "../extensions/host";
 import { createImportJobs, type ImportJobs } from "../importJobs";
+import { createIntake, type Intake } from "../intake";
 import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
 import {
@@ -15,6 +16,7 @@ import {
 } from "../webhooks";
 import { bearerGuard } from "./bearer";
 import { brandRoutes } from "./brand";
+import { takeWork } from "./closing";
 import { containThrown, errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { mcpRoutes } from "./mcpRoute";
@@ -67,6 +69,8 @@ import { wellKnownRoutes } from "./wellKnown";
 export type AppDeps = {
 	ctx: Ctx;
 	config: Config;
+	/** Shutdown's switch: once it refuses, every new request is 503. */
+	intake?: Intake;
 	/** The extension host; without one there is never an extension. */
 	extensions?: ExtensionHost;
 	/** Clock for the rate limiters (tests inject one). */
@@ -141,6 +145,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		if (!c.res.headers.has("Cache-Control"))
 			c.header("Cache-Control", "no-store");
 	});
+	// In front of everything that does any work: static files and the health check too.
+	app.use("*", takeWork(deps.intake ?? createIntake()));
 	// Inside the headers above, outside everything that can run a module's code.
 	app.use("*", containThrown);
 	// An extension's `publicPosts` are posted to from other sites: the one

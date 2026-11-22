@@ -989,6 +989,7 @@ describe("ExtensionHost: a maintenance step that never ends", {
 		await within(
 			shutdownInOrder({
 				ctx: w.ctx,
+				intake: w.t.intake,
 				extensions: w.host,
 				stopWork: () => jobs.stop(),
 				closeServer: async () => {},
