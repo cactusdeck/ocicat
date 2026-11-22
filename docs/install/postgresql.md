@@ -105,15 +105,15 @@ La carpeta de datos (`/data`) guarda los archivos de **una** base: los adjuntos,
 
 Por eso Pulso apunta en `/data/database.json` de qué base es la carpeta: el tipo (`sqlite` o `postgres`) y un identificador al azar de la instalación, que la base guarda también. **Nunca** la dirección ni la contraseña. Pulso lo escribe solo en el primer arranque (también en una instalación SQLite que actualiza a esta versión, sin decir nada) y, en cada arranque, **se niega a arrancar** si no coincide:
 
-- La carpeta es de una instalación con SQLite y ahora `PULSO_DATABASE_URL` apunta a PostgreSQL (por ejemplo, porque activaste `COMPOSE_FILE=docker-compose.postgres.yml` en el `.env` de una instalación SQLite), o al revés: una instalación con PostgreSQL que perdió `PULSO_DATABASE_URL`. Pulso no se conecta ni crea un `pulso.db` nuevo.
+- La carpeta es de una instalación con SQLite y ahora `PULSO_DATABASE_URL` apunta a PostgreSQL (por ejemplo, porque activaste `COMPOSE_FILE=docker-compose.postgres.yml` en el `.env` de una instalación SQLite), o al revés: una instalación con PostgreSQL que perdió `PULSO_DATABASE_URL`. Con `database.json`, Pulso ni se conecta ni crea un `pulso.db` nuevo. Si la carpeta es de una instalación SQLite de antes de esta versión (con `pulso.db` y sin `database.json`), Pulso abre PostgreSQL para leer su identificador y se niega igual, sin borrar nada.
 - La base es otra: su identificador no es el de la carpeta.
-- La base es nueva o está vacía y la carpeta tiene archivos.
+- La base es nueva o está vacía (nadie la ha configurado) y ya hay archivos guardados. También sin `database.json`: una instalación nueva, con un volumen nuevo, que usa **el mismo bucket S3 y el mismo prefijo** (`PULSO_S3_PREFIX`) que otra, o una carpeta en la que se restauraron los archivos con `pulso restore --files-only` **antes** que la base. Con S3, cada instalación necesita su bucket o su prefijo; con PostgreSQL, restaura primero la base con `pg_restore`.
 
 El mensaje explica qué pasó. Qué hacer:
 
 - **Si te equivocaste**, vuelve a poner la base de antes (o quita `PULSO_DATABASE_URL`) y arranca.
 - **Si quieres una instalación nueva**, usa otra carpeta de datos (otro volumen; con el compose de Pulso, otra carpeta `deploy/` u otro `COMPOSE_PROJECT_NAME`).
-- **Si de verdad quieres que esta carpeta pase a la base nueva**, sabiendo que los archivos de la otra instalación se borrarán, arranca **una vez** con `PULSO_ADOPT_DATABASE=1` y quítala después. Pulso reescribe `database.json` para la base que abre y lo dice en el registro.
+- **Si de verdad quieres que esta carpeta pase a la base nueva**, sabiendo que los archivos de la otra instalación se borrarán, arranca **una vez** con `PULSO_ADOPT_DATABASE=<identificador>`, con el identificador que da el mensaje (el de `database.json`, o el de la base que se abre si la carpeta no tiene uno legible). Cualquier otro valor (`1`, por ejemplo) no adopta nada: Pulso se niega y vuelve a dar el identificador correcto. Al adoptar, Pulso reescribe `database.json` para la base que abre y lo dice en el registro; desde ese momento el identificador ya no es el de la carpeta y la variable no hace nada (Pulso te recuerda que la quites). Si la dejas puesta, nunca vuelve a adoptar otra base.
 
 Además, mientras la base no tenga a nadie (antes de la configuración inicial), la limpieza no borra ningún archivo y lo dice una vez en el registro.
 

@@ -178,14 +178,14 @@ describe("loadConfig", () => {
 		expect(loadConfig({ ...base, PULSO_IN_DOCKER: "0" }).inDocker).toBe(false);
 	});
 
-	it("PULSO_ADOPT_DATABASE hands the data directory to the database only with 1", () => {
-		expect(loadConfig(base).adoptDatabase).toBe(false);
+	it("PULSO_ADOPT_DATABASE is the installation id to adopt, as written (unset or empty: none)", () => {
+		expect(loadConfig(base).adoptDatabase).toBeNull();
 		expect(
-			loadConfig({ ...base, PULSO_ADOPT_DATABASE: "1" }).adoptDatabase,
-		).toBe(true);
+			loadConfig({ ...base, PULSO_ADOPT_DATABASE: "  " }).adoptDatabase,
+		).toBeNull();
 		expect(
-			loadConfig({ ...base, PULSO_ADOPT_DATABASE: "true" }).adoptDatabase,
-		).toBe(false);
+			loadConfig({ ...base, PULSO_ADOPT_DATABASE: " 0b5e-id " }).adoptDatabase,
+		).toBe("0b5e-id");
 	});
 
 	it("PULSO_MIN_FREE_MB sets the free-space floor for uploads (512 MB by default)", () => {

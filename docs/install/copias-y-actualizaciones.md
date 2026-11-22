@@ -148,7 +148,7 @@ Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/be
 
 ## La carpeta de datos es de una sola base
 
-`/data/database.json` dice de qué base son los archivos de `/data` (el tipo y un identificador de la instalación; nunca la dirección ni una contraseña). Pulso lo escribe solo y, si al arrancar la base no coincide (cambiaste entre SQLite y PostgreSQL sobre el mismo volumen, o pusiste otra base), **no arranca**: la limpieza automática borraría como huérfanos todos los adjuntos, logos y fondos. `pulso restore` lo aparta con lo demás y Pulso lo vuelve a escribir para la base restaurada. Si de verdad quieres que la carpeta pase a otra base, arranca una vez con `PULSO_ADOPT_DATABASE=1` y quítala después. Los detalles están en [PostgreSQL → La carpeta de datos es de una sola base](postgresql.md#la-carpeta-de-datos-es-de-una-sola-base).
+`/data/database.json` dice de qué base son los archivos de `/data` (el tipo y un identificador de la instalación; nunca la dirección ni una contraseña). Pulso lo escribe solo y, si al arrancar la base no coincide (cambiaste entre SQLite y PostgreSQL sobre el mismo volumen, o pusiste otra base), **no arranca**: la limpieza automática borraría como huérfanos todos los adjuntos, logos y fondos. `pulso restore` lo aparta con lo demás y Pulso lo vuelve a escribir para la base restaurada. Si de verdad quieres que la carpeta pase a otra base, arranca una vez con `PULSO_ADOPT_DATABASE=<identificador>`, con el identificador que da el mensaje; después la variable ya no hace nada y puedes quitarla. Los detalles están en [PostgreSQL → La carpeta de datos es de una sola base](postgresql.md#la-carpeta-de-datos-es-de-una-sola-base).
 
 ## Actualizar
 

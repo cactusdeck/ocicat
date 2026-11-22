@@ -61,6 +61,12 @@ export async function installationId(
 	return row?.value ?? null;
 }
 
+/** Whether anybody is in the database: false in a new database (before the initial setup). */
+export async function hasPeople(ctx: Pick<Ctx, "db">): Promise<boolean> {
+	const [row] = await ctx.db.select({ id: users.id }).from(users).limit(1);
+	return row !== undefined;
+}
+
 /** Stores `id` as the installation id unless the database has one; returns the one it has. */
 export async function claimInstallationId(
 	ctx: Ctx,

@@ -7,6 +7,7 @@ import { createTestCtx } from "../testing/harness";
 import {
 	claimInstallationId,
 	getInstance,
+	hasPeople,
 	installationId,
 	setup,
 } from "./instance";
@@ -153,5 +154,20 @@ describe("installation id", () => {
 		expect(await claimInstallationId(ctx, first)).toBe(first);
 		expect(await claimInstallationId(ctx, crypto.randomUUID())).toBe(first);
 		expect(await installationId(ctx)).toBe(first);
+	});
+});
+
+describe("hasPeople", () => {
+	it("is false in a new database and true once someone is in it", async () => {
+		const ctx = await createTestCtx();
+		expect(await hasPeople(ctx)).toBe(false);
+		await setup(ctx, {
+			instanceName: "Pulso",
+			name: "Ana",
+			email: "ana@example.com",
+			password: "una-clave-larga-123",
+			workspaceName: "Equipo",
+		});
+		expect(await hasPeople(ctx)).toBe(true);
 	});
 });

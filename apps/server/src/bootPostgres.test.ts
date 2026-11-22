@@ -122,7 +122,7 @@ describe("switching databases over the same data directory", () => {
 		);
 		expect(await pg.exit).toBe(1);
 		const out = pg.output();
-		expect(out).toContain("PULSO_ADOPT_DATABASE=1");
+		expect(out).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f-]{36}/);
 		expect(out).toContain("SQLite");
 		expect(out).not.toContain(PASSWORD);
 		expect(out).not.toContain("intentos");
@@ -140,7 +140,7 @@ describe("switching databases over the same data directory", () => {
 		const run = await start("", dataDir);
 		expect(await run.exit).toBe(1);
 		expect(run.output()).toContain("PULSO_DATABASE_URL");
-		expect(run.output()).toContain("PULSO_ADOPT_DATABASE=1");
+		expect(run.output()).toContain("PULSO_ADOPT_DATABASE=x");
 		expect(existsSync(join(dataDir, "pulso.db"))).toBe(false);
 		expect(existsSync(file)).toBe(true);
 	});
@@ -221,10 +221,15 @@ describe.skipIf(!PG_TEST_URL)(
 					SELECT l.pid FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
 					WHERE l.locktype = 'advisory' AND l.granted AND a.datname = ${name}`;
 				// Waits inside PostgreSQL: it gets the lock the moment the session ends.
+				await other`SELECT 1`;
 				const taking = other.unsafe(`SELECT pg_advisory_lock(${PG_LOCK_KEY})`);
 				await new Promise((r) => setTimeout(r, 100));
+				// No new connection meanwhile, so Pulso cannot win the race to the lock
+				// (its attempts fail and it retries, as when PostgreSQL does not answer).
+				await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS false`);
 				await admin`SELECT pg_terminate_backend(${holder?.pid as number})`;
 				await taking;
+				await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
 				expect(await run.exit).toBe(3);
 				expect(run.output()).toContain("Otro Pulso tomó el bloqueo");
 				expect(run.output()).not.toContain(url);
