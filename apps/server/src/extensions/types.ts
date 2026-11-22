@@ -149,7 +149,8 @@ export interface ExtensionParts {
 	tokenActions?: { read?: readonly string[]; write?: readonly string[] };
 	/**
 	 * Housekeeping steps, run with Pulso's; a failure is logged, never fatal.
-	 * None starts once unplugged; `dispose` waits for one in flight.
+	 * None starts once unplugged; `dispose` waits 5 s at most for one in
+	 * flight, then runs anyway.
 	 */
 	maintenance?: JobStep[];
 	/**

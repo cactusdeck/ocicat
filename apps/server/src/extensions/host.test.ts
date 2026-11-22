@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
 import { startJobs } from "../jobs";
+import { shutdownInOrder } from "../shutdown";
 import { makeTestApp } from "../testing/client";
 import { bootWork } from "../testing/work";
 import { createExtensionHost, type ExtensionHost } from "./host";
@@ -907,6 +908,97 @@ describe("ExtensionHost: maintenance and deactivation", {
 			}),
 		);
 		expect(order).toEqual(["step", "dispose"]);
+	});
+});
+
+describe("ExtensionHost: a maintenance step that never ends", {
+	timeout: 30_000,
+}, () => {
+	/** An active extension whose step was entered and never resolves. */
+	async function hung() {
+		const w = await world();
+		const entered = deferred();
+		const ext = tableless({
+			parts: {
+				maintenance: [
+					{
+						name: "colgada",
+						run: () => {
+							entered.resolve();
+							return new Promise<never>(() => {});
+						},
+					},
+				],
+			},
+		});
+		expect((await w.host.activate(ext)).state).toBe("active");
+		return { ...w, ext, entered: entered.promise };
+	}
+	/** `work`, or a failure once it is clear that it hangs. */
+	const within = <T>(work: Promise<T>, ms = 9_000) =>
+		Promise.race([
+			work,
+			new Promise<never>((_resolve, reject) => {
+				setTimeout(
+					() => reject(new Error(`still waiting after ${ms} ms`)),
+					ms,
+				).unref();
+			}),
+		]);
+
+	it("holds deactivation for 5 s at most, with a warning, and then disposes", async () => {
+		const w = await hung();
+		const step = w.host.maintenanceSteps()[0]?.run();
+		await w.entered;
+		const started = Date.now();
+		await within(w.host.deactivate());
+		const took = Date.now() - started;
+		expect(took).toBeGreaterThanOrEqual(4_900);
+		expect(took).toBeLessThan(9_000);
+		expect(w.ext.probe.calls).toContain("sample:dispose");
+		expect(w.lines.join("\n")).toMatch(
+			/warn \[ext:sample\].*«colgada».*no terminaron en 5 s/,
+		);
+		expect(await within(Promise.resolve(step), 1_000)).toContain(
+			"sin terminar",
+		);
+		// The queue of activations is free again.
+		expect((await within(w.host.activate(tableless()))).state).toBe("active");
+	});
+
+	it("with a call that never leaves too, it is still 5 s in all", async () => {
+		const w = await hung();
+		void w.host.maintenanceSteps()[0]?.run();
+		await w.entered;
+		expect(w.host.enter()).not.toBeNull();
+		const started = Date.now();
+		await within(w.host.deactivate());
+		expect(Date.now() - started).toBeLessThan(8_000);
+	});
+
+	it("does not keep shutdown from stopping the sweep and closing the database", async () => {
+		const w = await hung();
+		const jobs = startJobs({
+			ctx: w.ctx,
+			steps: () => w.host.maintenanceSteps(),
+			log: () => {},
+		});
+		const sweep = jobs.runNow();
+		await w.entered;
+		let closed = false;
+		await within(
+			shutdownInOrder({
+				ctx: w.ctx,
+				extensions: w.host,
+				stopWork: () => jobs.stop(),
+				closeServer: async () => {},
+				closeDatabase: async () => {
+					closed = true;
+				},
+			}),
+		);
+		expect(closed).toBe(true);
+		await sweep;
 	});
 });
 

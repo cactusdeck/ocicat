@@ -131,10 +131,11 @@ async function dependentsOf(tx: Db, table: string): Promise<string[]> {
  * there is something to apply (the server's copy of the SQLite file). Safe to
  * call repeatedly.
  *
- * A drizzle-kit rebuild on SQLite counts on `PRAGMA foreign_keys=OFF`, which
- * does nothing inside a transaction: when dropping the old table would delete
- * or empty another table's rows through a foreign key, that migration fails
- * (`validation`) and is rolled back.
+ * On SQLite foreign keys cannot be off inside a transaction
+ * (`PRAGMA foreign_keys=OFF` does nothing there): when a migration replaces
+ * a table, with that PRAGMA or written by hand, and dropping the old one
+ * would delete or empty another table's rows through a foreign key, that
+ * migration fails (`validation`) and is rolled back.
  */
 export async function migrateExtension(
 	ctx: Ctx,
@@ -148,6 +149,12 @@ export async function migrateExtension(
 	const dialect = dialectOf(ctx.db);
 	const checked = new Map<string, ExtensionMigration>();
 	for (const { tag, sql: text } of list) {
+		if (checked.has(tag))
+			throw new PulsoError(
+				"validation",
+				`El módulo ${extId} trae la migración ${tag} repetida: cada una lleva su propio nombre.`,
+				{ tag },
+			);
 		try {
 			checked.set(
 				tag,
@@ -192,13 +199,13 @@ export async function migrateExtension(
 			const ready = checked.get(migration.tag);
 			if (!ready) throw new Error(`unchecked migration ${migration.tag}`);
 			for (const statement of ready.statements) {
-				if (ready.rebuilds)
+				if (dialect === "sqlite" && ready.replaces)
 					for (const table of statement.drops) {
 						const hit = await dependentsOf(tx, table);
 						if (hit.length > 0)
 							throw new PulsoError(
 								"validation",
-								`La migración ${migration.tag} del módulo ${extId} reconstruye ${table} y borraría o vaciaría filas de ${hit.join(", ")}: dentro de la transacción PRAGMA foreign_keys=OFF no tiene efecto. Reescríbela para conservar esas filas.`,
+								`La migración ${migration.tag} del módulo ${extId} reemplaza tablas y, al borrar ${table}, borraría o vaciaría filas de ${hit.join(", ")}: dentro de la transacción las claves foráneas no se pueden apagar (PRAGMA foreign_keys=OFF no tiene efecto). Reescríbela para conservar esas filas.`,
 								{ tag: migration.tag, tables: hit },
 							);
 					}

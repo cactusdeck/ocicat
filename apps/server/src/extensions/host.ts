@@ -41,8 +41,11 @@ export type ExtensionCall = {
 	leave(): void;
 };
 
-/** How long a deactivation waits for the calls in flight before disposing anyway. */
-const CALLS_WAIT_MS = 5_000;
+/**
+ * How long a deactivation waits for what is in flight (calls and maintenance
+ * steps, both at once) before disposing anyway.
+ */
+const IN_FLIGHT_WAIT_MS = 5_000;
 
 /** The one place an extension plugs into (and out of) a running Pulso. */
 export interface ExtensionHost {
@@ -53,10 +56,11 @@ export interface ExtensionHost {
 	activate(ext: Extension): Promise<ExtensionStatus>;
 	/**
 	 * Unplugs the active extension, if any; its tables and data stay. Before
-	 * `dispose` it waits for the calls in flight (5 s at most), for the
-	 * module's maintenance step in flight and for the after-commit work already
-	 * queued (so never await it, or `activate`, from any of those: it would
-	 * wait for itself).
+	 * `dispose` it waits for the calls and the module's maintenance step in
+	 * flight (5 s at most for both, then a step still running is given up on:
+	 * its sweep goes on) and for the after-commit work already queued (so
+	 * never await it, or `activate`, from any of those: it would wait for
+	 * itself).
 	 */
 	deactivate(): Promise<void>;
 	/** `active` exactly while `active()` is not null. */
@@ -110,6 +114,14 @@ export type ExtensionHostDeps = {
 	log?: HostLog;
 };
 
+/** A maintenance step while it runs. */
+type RunningStep = {
+	name: string;
+	work: Promise<string>;
+	/** Answers its sweep without it. */
+	giveUp(): void;
+};
+
 /** What an activation plugged in, to take exactly that out again. */
 type Plugged = {
 	ext: Extension;
@@ -117,7 +129,7 @@ type Plugged = {
 	/** In the seams: set and cleared with them. */
 	live: boolean;
 	/** The maintenance steps running right now. */
-	inFlight: Set<Promise<string>>;
+	inFlight: Set<RunningStep>;
 	/** The calls that entered and have not left. */
 	calls: number;
 	/** Called when the last of them leaves. */
@@ -434,11 +446,20 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 							return `error: ${messageOf(e)}`;
 						}
 					})();
-					plan.inFlight.add(work);
+					let giveUp = () => {};
+					// A step that never ends must not hold its sweep, which shutdown awaits.
+					const givenUp = new Promise<string>((resolve) => {
+						giveUp = () =>
+							resolve(
+								`${tag} ${step.name}: sin terminar (el módulo se desactivó)`,
+							);
+					});
+					const running = { name: step.name, work, giveUp };
+					plan.inFlight.add(running);
 					try {
-						return await work;
+						return await Promise.race([work, givenUp]);
 					} finally {
-						plan.inFlight.delete(work);
+						plan.inFlight.delete(running);
 					}
 				},
 			})),
@@ -491,14 +512,34 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			const timer = setTimeout(() => {
 				p.lastLeft = null;
 				log.warn(
-					`[ext:${p.ext.id}] las llamadas en curso (${p.calls}) no terminaron en ${CALLS_WAIT_MS / 1000} s; se sigue con la desactivación`,
+					`[ext:${p.ext.id}] las llamadas en curso (${p.calls}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
 				);
 				resolve();
-			}, CALLS_WAIT_MS);
+			}, IN_FLIGHT_WAIT_MS);
 			p.lastLeft = () => {
 				clearTimeout(timer);
 				resolve();
 			};
+		});
+	};
+	/** Resolves once the steps in flight of `p` ended, or 5 s later with a warning, giving up on them. */
+	const stepsDone = (p: Plugged): Promise<void> => {
+		if (p.inFlight.size === 0) return Promise.resolve();
+		const steps = [...p.inFlight];
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => {
+				const left = [...p.inFlight];
+				const names = left.map((step) => `«${step.name}»`).join(", ");
+				log.warn(
+					`[ext:${p.ext.id}] los pasos de mantenimiento en curso (${names}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
+				);
+				for (const step of left) step.giveUp();
+				resolve();
+			}, IN_FLIGHT_WAIT_MS);
+			void Promise.all(steps.map((step) => step.work)).then(() => {
+				clearTimeout(timer);
+				resolve();
+			});
 		});
 	};
 	const enter = (): ExtensionCall | null => {
@@ -536,8 +577,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		}
 		// Before `dispose` takes away what they use: the calls and the steps in
 		// flight first (they may commit), then what committed for its listeners.
-		await callsDone(p);
-		await Promise.all(p.inFlight);
+		// At once, so that 5 s is all a deactivation gives them: shutdown has 10.
+		await Promise.all([callsDone(p), stepsDone(p)]);
 		await afterCommitIdle(ctx);
 	};
 

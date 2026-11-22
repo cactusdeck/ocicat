@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { drizzleKitMigrations } from "../testing/drizzleKitFixtures";
 import { createTestCtx, type TestCtx } from "../testing/harness";
 import { type Dialect, execRaw, rowsRaw } from "./dialect";
-import { migrateExtension } from "./migrate";
+import { migrateExtension, pendingMigrations } from "./migrate";
 import { runTx } from "./tx";
 
 // What an extension's migration may say (`db/extensionSql.ts`): one statement
@@ -183,7 +183,7 @@ describe.each(["sqlite", "postgres"] as const)(
 				"CREATE TABLE ext_demo_a (id text) /* never closed",
 				"INSERT INTO ext_demo_first (id) VALUES ('never closed)",
 				"CREATE TABLE ext_demo_a (id text)\u0000; DROP TABLE users",
-				"CREATE TABLE ext_demo_a (id text,﻿parent text)",
+				"CREATE TABLE ext_demo_a (id text,\uFEFFparent text)",
 			])("refuses %j", async (statement) => {
 				await refused(dialect, statement);
 			});
@@ -373,5 +373,215 @@ describe("drizzle-kit's migrations of an extension", {
 	it("PostgreSQL refuses SQLite's rebuild lines", async () => {
 		await refused("postgres", "PRAGMA foreign_keys=OFF");
 		await refused("postgres", "CREATE TABLE __new_ext_demo_a (id text)");
+	});
+});
+
+// The re-review of round 1 (task 2), with its own statements.
+describe("what the re-review got through", { timeout: 30_000 }, () => {
+	/** A parent table that is not the extension's, with one row. */
+	async function withVictim(dialect: Dialect) {
+		const ctx = await createTestCtx({ dialect });
+		await runTx(ctx, async (tx) => {
+			await execRaw(tx, sql`CREATE TABLE victim (id text PRIMARY KEY)`);
+			await execRaw(tx, sql`INSERT INTO victim (id) VALUES ('v')`);
+		});
+		const before = await tables(ctx);
+		return {
+			ctx,
+			/** Refused as `validation`, with nothing created and the row in place. */
+			async refuses(statement: string) {
+				const err = await migrateExtension(ctx, "demo", [
+					FIRST,
+					{ tag: "0001_bad", sql: statement },
+				]).then(
+					() => null,
+					(e: unknown) => e,
+				);
+				expect(err).toBeInstanceOf(PulsoError);
+				expect((err as PulsoError).code).toBe("validation");
+				expect(await tables(ctx)).toEqual(before);
+				expect(await rowsRaw(ctx.db, sql`SELECT id FROM victim`)).toEqual([
+					{ id: "v" },
+				]);
+				return (err as PulsoError).message;
+			},
+		};
+	}
+
+	it("SQLite: `#a(…)` is a variable that hid a second statement", async () => {
+		const w = await withVictim("sqlite");
+		expect(
+			await w.refuses(
+				"INSERT INTO ext_demo_first (id) VALUES (#a(')); CREATE TABLE ext_demo_two (id text); --')",
+			),
+		).toMatch(/parámetro/);
+	});
+
+	it.each([
+		"CREATE TABLE ext_demo_a (id) AS WITH d AS (DELETE FROM victim RETURNING id) SELECT id FROM d",
+		"CREATE TABLE ext_demo_a (id) AS WITH d AS (UPDATE victim SET id = 'w' RETURNING id) SELECT id FROM d",
+		"CREATE TABLE ext_demo_a (id) AS WITH d AS (DELETE FROM __pulso_migrations RETURNING tag) SELECT tag FROM d",
+		"CREATE TABLE ext_demo_a (id) AS SELECT id FROM victim",
+	])(
+		"PostgreSQL: no CREATE TABLE … AS behind a column list: %s",
+		async (statement) => {
+			const w = await withVictim("postgres");
+			expect(await w.refuses(statement)).toMatch(/CREATE TABLE/);
+			expect(await pendingMigrations(w.ctx.db)).toEqual([]);
+		},
+	);
+
+	it("SQLite refuses AS behind a column list as well", async () => {
+		const w = await withVictim("sqlite");
+		await w.refuses("CREATE TABLE ext_demo_a (id) AS SELECT id FROM victim");
+	});
+
+	it.each([
+		'ALTER TABLE ext_demo_first ADD CONSTRAINT U&"victim2" UNIQUE (body)',
+		'CREATE TABLE ext_demo_a (id text, CONSTRAINT U&"victim2" PRIMARY KEY (id))',
+	])('PostgreSQL: no U&"…" names: %s', async (statement) => {
+		const w = await withVictim("postgres");
+		expect(await w.refuses(statement)).toContain('U&"');
+	});
+
+	// PostgreSQL 14 reads `0xa$$` as 0 and the alias `xa$$`; 16, as a number and a quote.
+	it("PostgreSQL: a quote glued to a number does not hide a second statement", async () => {
+		const w = await withVictim("postgres");
+		await w.refuses(
+			"INSERT INTO ext_demo_first (id) SELECT 0xa$$; DELETE FROM victim; --$$",
+		);
+	});
+
+	describe.each(["sqlite", "postgres"] as const)("on %s", (dialect) => {
+		it.each([
+			"CREATE TABLE ext_demo_a (u text DEFAULT 0x1REFERENCES victim(id) ON DELETE CASCADE)",
+			"CREATE TABLE ext_demo_a (u text DEFAULT 1e1REFERENCES victim(id))",
+		])("a keyword glued to a number is seen: %s", async (statement) => {
+			const w = await withVictim(dialect);
+			const message = await w.refuses(statement);
+			expect(message).toContain("REFERENCES");
+			expect(message).toContain("victim");
+		});
+
+		it("hex, decimal and exponent numbers still apply", async () => {
+			await applied(
+				dialect,
+				"INSERT INTO ext_demo_first (id, body) SELECT 'a', 'x' WHERE 1.5e1 > .5 AND 2e+1 > 1.",
+			);
+		});
+
+		it("refuses a repeated tag before applying anything", async () => {
+			const ctx = await createTestCtx({ dialect });
+			const before = await tables(ctx);
+			let copied = false;
+			const err = await migrateExtension(
+				ctx,
+				"demo",
+				[
+					{ tag: "0", sql: "CREATE TABLE ext_demo_one (id text)" },
+					{ tag: "0", sql: "CREATE TABLE ext_demo_two (id text)" },
+				],
+				{
+					beforeApplying: async () => {
+						copied = true;
+					},
+				},
+			).then(
+				() => null,
+				(e: unknown) => e,
+			);
+			expect(err).toBeInstanceOf(PulsoError);
+			expect((err as PulsoError).code).toBe("validation");
+			expect((err as PulsoError).message).toContain("repetid");
+			expect(await tables(ctx)).toEqual(before);
+			expect(copied).toBe(false);
+		});
+	});
+
+	describe("a replaced parent of a cascade, without the PRAGMA", () => {
+		const schema = {
+			tag: "0000_schema",
+			sql: "CREATE TABLE ext_demo_other (id text)\n--> statement-breakpoint\nCREATE TABLE ext_demo_parent (id text PRIMARY KEY)\n--> statement-breakpoint\nCREATE TABLE ext_demo_child (id text, parent_id text REFERENCES ext_demo_parent(id) ON DELETE CASCADE)",
+		};
+		const migration = (...statements: string[]) => ({
+			tag: "0001_replace",
+			sql: statements.join("\n--> statement-breakpoint\n"),
+		});
+
+		it.each([
+			[
+				"create __new_, copy, drop, rename",
+				[
+					"CREATE TABLE __new_ext_demo_parent (id text PRIMARY KEY, body text)",
+					"INSERT INTO __new_ext_demo_parent (id) SELECT id FROM ext_demo_parent",
+					"DROP TABLE ext_demo_parent",
+					"ALTER TABLE __new_ext_demo_parent RENAME TO ext_demo_parent",
+				],
+			],
+			[
+				"rename away, create, copy, drop",
+				[
+					"ALTER TABLE ext_demo_parent RENAME TO ext_demo_parent_old",
+					"CREATE TABLE ext_demo_parent (id text PRIMARY KEY, body text)",
+					"INSERT INTO ext_demo_parent (id) SELECT id FROM ext_demo_parent_old",
+					"DROP TABLE ext_demo_parent_old",
+				],
+			],
+			[
+				"copy to a table that was there, drop",
+				[
+					"INSERT INTO ext_demo_other (id) SELECT id FROM ext_demo_parent",
+					"DROP TABLE ext_demo_parent",
+				],
+			],
+			[
+				"copy to a new table, drop",
+				[
+					"CREATE TABLE ext_demo_parent2 (id text PRIMARY KEY)",
+					"INSERT INTO ext_demo_parent2 (id) SELECT id FROM ext_demo_parent",
+					"DROP TABLE ext_demo_parent",
+				],
+			],
+		])("SQLite, %s: fails and rolls back", async (_shape, statements) => {
+			const ctx = await createTestCtx({ dialect: "sqlite" });
+			await migrateExtension(ctx, "demo", [schema]);
+			await runTx(ctx, async (tx) => {
+				await execRaw(tx, sql`INSERT INTO ext_demo_parent (id) VALUES ('p')`);
+				await execRaw(
+					tx,
+					sql`INSERT INTO ext_demo_child (id, parent_id) VALUES ('c', 'p')`,
+				);
+			});
+			const before = await tables(ctx);
+			const err = await migrateExtension(ctx, "demo", [
+				schema,
+				migration(...statements),
+			]).then(
+				() => null,
+				(e: unknown) => e,
+			);
+			expect(err).toBeInstanceOf(PulsoError);
+			expect((err as PulsoError).message).toContain("ext_demo_child");
+			expect((err as PulsoError).message).toMatch(/borraría/);
+			expect(await tables(ctx)).toEqual(before);
+			expect(
+				await rowsRaw(ctx.db, sql`SELECT id, parent_id FROM ext_demo_child`),
+			).toEqual([{ id: "c", parent_id: "p" }]);
+			expect(await pendingMigrations(ctx.db)).toEqual([]);
+			// Not recorded: the same migration is still to do.
+			expect(
+				await rowsRaw(ctx.db, sql`SELECT tag FROM __pulso_ext_migrations`),
+			).toEqual([{ tag: "0000_schema" }]);
+		});
+
+		it.each(["sqlite", "postgres"] as const)(
+			"%s: replacing a table nothing points at still applies",
+			async (dialect) => {
+				await applied(
+					dialect,
+					"CREATE TABLE ext_demo_next (id text)\n--> statement-breakpoint\nDROP TABLE ext_demo_first\n--> statement-breakpoint\nALTER TABLE ext_demo_next RENAME TO ext_demo_first",
+				);
+			},
+		);
 	});
 });

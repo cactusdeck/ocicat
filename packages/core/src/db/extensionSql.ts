@@ -38,8 +38,12 @@ export type ExtensionStatement = {
 /** An extension's migration, checked: what to run, in order. */
 export type ExtensionMigration = {
 	statements: ExtensionStatement[];
-	/** It carries a drizzle-kit rebuild's `PRAGMA foreign_keys=OFF` (never run). */
-	rebuilds: boolean;
+	/**
+	 * It may replace a table: it names one (CREATE TABLE, RENAME TO), copies
+	 * rows or carries a rebuild's `PRAGMA foreign_keys=OFF` (never run). What
+	 * it drops is then looked at for cascades (see `migrateExtension`).
+	 */
+	replaces: boolean;
 };
 
 /** Why a migration is refused, worded for people. */
@@ -56,13 +60,15 @@ const fold = (text: string) =>
 // Only what both databases take for a space: any other character above ASCII
 // is part of a name.
 const SPACE = /[ \t\n\r\f\v]+/y;
-const WORD = /[A-Za-z_\u0080-￿][\w$\u0080-￿]*/y;
-const DIGITS = /[0-9]+/y;
-const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-￿][\w\u0080-￿]*)?\$/y;
+const WORD = /[A-Za-z_\u0080-\uffff][\w$\u0080-\uffff]*/y;
+// Hex and exponent included, so that the keyword after one is a word.
+const NUMBER =
+	/0[xX][0-9A-Fa-f]+|(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/y;
+const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/y;
 
 function tokensOf(sql: string, dialect: Dialect): Token[] {
 	// SQLite stops reading at a NUL and takes a BOM for a space.
-	if (sql.includes("\u0000") || sql.includes("﻿"))
+	if (sql.includes("\u0000") || sql.includes("\uFEFF"))
 		refuse("lleva un carácter NUL o BOM");
 	const pg = dialect === "postgres";
 	const out: Token[] = [];
@@ -136,16 +142,21 @@ function tokensOf(sql: string, dialect: Dialect): Token[] {
 				// Its backslash escapes would need a second reading of every literal.
 				if (pg && fold(word) === "e" && sql.charAt(i) === "'")
 					refuse("usa un literal E'…'; escríbelo como '…' o $$…$$");
+				// Its escapes would need decoding to know whose the name is.
+				if (pg && fold(word) === "u" && sql.startsWith('&"', i))
+					refuse('usa un nombre U&"…"; escríbelo como "…"');
 				out.push({ kind: "word", text: fold(word) });
 				continue;
 			}
 			// A number ends where a name starts: `1REFERENCES` is two tokens.
-			const digits = matchAt(DIGITS);
-			const text = digits ?? char;
-			// SQLite reads `$a(…)` as one variable, quotes and all.
-			if (!pg && "$@:?".includes(text))
-				refuse("usa un parámetro ($, @, : o ?), que una migración no tiene");
+			const text = matchAt(NUMBER) ?? char;
+			// SQLite reads `$a(…)` and `#a(…)` as one variable, quotes and all.
+			if (!pg && "$@:?#".includes(text))
+				refuse("usa un parámetro ($, @, :, ? o #), que una migración no tiene");
 			i += text.length;
+			// PostgreSQL 14 has no hex: there `0xa$$` is 0 and the name `xa$$`.
+			if (pg && /^0x/i.test(text) && sql.charAt(i) === "$")
+				refuse("pega un $ a un número hexadecimal; sepáralos con un espacio");
 			out.push({ kind: "other", text });
 		}
 	}
@@ -242,8 +253,11 @@ function checkStatement(
 			refuse("solo admite CREATE TABLE con su lista de columnas");
 		checkDefinition();
 		let depth = 0;
-		for (let i = at; pg && i < t.length; i++) {
-			if (depth === 0 && isWord(i, "inherits"))
+		for (let i = at; i < t.length; i++) {
+			// PostgreSQL takes `(columns) AS <query>`, whose WITH may write.
+			if (depth === 0 && isWord(i, "as"))
+				refuse("no admite CREATE TABLE … AS: solo la lista de columnas");
+			if (pg && depth === 0 && isWord(i, "inherits"))
 				refuse("no admite INHERITS: la tabla dependería de otra");
 			depth = depthAfter(depth, i);
 		}
@@ -320,6 +334,16 @@ function checkStatement(
 	return notAllowed();
 }
 
+/** Whether a checked statement names a table or copies rows into one. */
+function namesOrCopies(t: readonly Token[]): boolean {
+	const words = t.map((token) => (token.kind === "word" ? token.text : ""));
+	const [head, second] = words;
+	if (head === "create") return second === "table";
+	if (head === "alter")
+		return words.some((word, i) => word === "rename" && words[i + 1] === "to");
+	return (head === "insert" || head === "replace") && words.includes("from");
+}
+
 /**
  * Checks an extension's migration, already cut at its breakpoints (`chunks`),
  * and returns what to run. Throws `RefusedSql` with the reason, before
@@ -334,7 +358,7 @@ export function readExtensionMigration(
 	prefix: string,
 ): ExtensionMigration {
 	const statements: ExtensionStatement[] = [];
-	let rebuilds = false;
+	let replaces = false;
 	for (const sql of chunks) {
 		const all = tokensOf(sql, dialect);
 		const isEnd = (token: Token) =>
@@ -357,8 +381,11 @@ export function readExtensionMigration(
 		// the semicolons of its body.
 		const drops = pragmaLine ? [] : checkStatement(first, dialect, prefix);
 		if (end !== -1 && !all.slice(end).every(isEnd)) several();
-		if (pragmaLine) rebuilds ||= pragma.endsWith("off");
-		else statements.push({ sql, drops });
+		if (pragmaLine) replaces ||= pragma.endsWith("off");
+		else {
+			replaces ||= namesOrCopies(first);
+			statements.push({ sql, drops });
+		}
 	}
-	return { statements, rebuilds };
+	return { statements, replaces };
 }
