@@ -17,6 +17,7 @@ import {
 	migrate,
 	PG_CLIENT_TYPES,
 	pendingMigrations,
+	preparingShort,
 	schema,
 } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
@@ -476,7 +477,9 @@ async function openPostgres(
 			// int8 instants as numbers; booleans written as the services write them.
 			types: PG_CLIENT_TYPES,
 		});
-		const db = asDb(drizzlePg(pool, { schema }));
+		// Short statements with parameters are prepared per connection: one round
+		// trip instead of two for each repeated one (preparingShort).
+		const db = asDb(drizzlePg(preparingShort(pool), { schema }));
 		const list = options.migrations ?? MIGRATIONS.postgres;
 		const pending = await pendingMigrations(db, list);
 		if (pending.length > 0) {

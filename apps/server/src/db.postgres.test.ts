@@ -3,6 +3,7 @@ import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { resolveSession, runTx, schema, setup } from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
+import { eq, inArray, type SQL, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { buildCtx } from "./ctx";
@@ -527,6 +528,42 @@ describe.skipIf(!PG_TEST_URL)(
 				expect(seen?.user.id).toBe(user.id);
 				release();
 				await open;
+			} finally {
+				await opened.close();
+			}
+		});
+
+		it("prepares short statements with parameters on its connections, not long ones", async () => {
+			const config = pgConfig(await tempPgDatabase());
+			const opened = await openDatabase(config);
+			try {
+				const ctx = buildCtx(config, opened);
+				const { user } = await setup(ctx, SETUP_BODY);
+				const ids = Array.from({ length: 60 }, (_, i) => `x${i}`);
+				const prepared = await runTx(ctx, async (tx) => {
+					// A transaction keeps to one connection, where they are prepared.
+					for (let i = 0; i < 2; i++) {
+						await tx
+							.select({ name: schema.users.name })
+							.from(schema.users)
+							.where(eq(schema.users.id, user.id));
+						await tx
+							.select({ id: schema.users.id })
+							.from(schema.users)
+							.where(inArray(schema.users.id, ids));
+					}
+					const pg = tx as unknown as { execute(q: SQL): Promise<unknown> };
+					const rows = (await pg.execute(
+						sql`SELECT statement FROM pg_prepared_statements WHERE NOT from_sql`,
+					)) as { statement: string }[];
+					return rows.map((r) => r.statement);
+				});
+				expect(
+					prepared.some((q) =>
+						q.startsWith('select "name" from "users" where "users"."id" = $1'),
+					),
+				).toBe(true);
+				expect(prepared.filter((q) => q.includes("$60"))).toHaveLength(0);
 			} finally {
 				await opened.close();
 			}

@@ -133,7 +133,7 @@ Esto evita que dos servidores escriban a la vez y estropeen los datos. Por eso:
 
 - No escales Pulso a varias réplicas en tu plataforma: déjalo en **una**.
 - Al actualizar, la plataforma tiene que **parar el viejo antes de arrancar el nuevo**: mientras el viejo siga en marcha, el nuevo no arranca.
-- La conexión tiene que ser directa a PostgreSQL, o a un PgBouncer en modo **«session»**. En modo «transaction» el bloqueo no funciona.
+- La conexión tiene que ser directa a PostgreSQL, o a un PgBouncer en modo **«session»**. En modo «transaction» el bloqueo no funciona, y tampoco las sentencias preparadas con las que Pulso ahorra una ida y vuelta en cada consulta corta.
 
 El bloqueo dura lo que dura esa conexión. Si se corta (PostgreSQL se reinicia, el proveedor hace mantenimiento, se cae la red), Pulso lo nota al momento o, como mucho, en 30 segundos (lo comprueba cada 30 s) y lo vuelve a pedir en una conexión nueva:
 

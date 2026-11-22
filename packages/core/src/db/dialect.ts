@@ -97,6 +97,59 @@ export const PG_CLIENT_TYPES = {
 	},
 };
 
+/**
+ * Which statements `preparingShort` keeps prepared: at most this many
+ * parameters and this much SQL. Long `inArray` lists and multi-row inserts
+ * vary in shape with every call and would only fill each connection's cache.
+ */
+export const PG_PREPARE_MAX = { params: 50, sqlLength: 4096 };
+
+type Callback = (sql: object) => unknown;
+
+/**
+ * A postgres-js client (the server's pool, the test harness's) whose short
+ * statements with parameters are prepared once per connection. drizzle sends
+ * every statement unnamed, and postgres-js then needs two round trips for one
+ * with parameters (Parse+Describe, wait for the types, then Bind+Execute),
+ * re-planned each time; prepared, a repeated statement is one round trip. A
+ * statement without parameters already goes in one, so it is left alone, as
+ * is everything else the client does. Needs a session (not a transaction-mode
+ * pooler): prepared statements live on the connection. Plain JS: no driver.
+ */
+export function preparingShort<T extends object>(client: T): T {
+	return new Proxy(client, {
+		get(target, prop) {
+			const value = Reflect.get(target, prop, target);
+			if (typeof value !== "function") return value;
+			const fn = value as (...args: unknown[]) => unknown;
+			if (prop === "unsafe")
+				return (query: string, params?: unknown[], options?: object) =>
+					fn.call(
+						target,
+						query,
+						params,
+						params &&
+							params.length > 0 &&
+							params.length <= PG_PREPARE_MAX.params &&
+							query.length <= PG_PREPARE_MAX.sqlLength
+							? { ...options, prepare: true }
+							: options,
+					);
+			if (prop === "begin" || prop === "savepoint")
+				return (...args: unknown[]) => {
+					// begin(options?, callback) and savepoint(name?, callback).
+					const at = args.findIndex((a) => typeof a === "function");
+					if (at >= 0) {
+						const callback = args[at] as Callback;
+						args[at] = (sql: object) => callback(preparingShort(sql));
+					}
+					return fn.apply(target, args);
+				};
+			return fn.bind(target);
+		},
+	});
+}
+
 const pgTables = new Map<string, PgTable>(
 	Object.values(pgSchema as Record<string, unknown>)
 		.filter((t): t is PgTable => is(t, PgTable))

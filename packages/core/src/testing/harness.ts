@@ -21,6 +21,7 @@ import {
 	dialectOf,
 	execRaw,
 	PG_CLIENT_TYPES,
+	preparingShort,
 	rowsRaw,
 } from "../db/dialect";
 import { MIGRATIONS, migrate } from "../db/migrate";
@@ -259,7 +260,8 @@ function urlOf(serverUrl: string, database: string): string {
 /**
  * A new database on the server of `PULSO_TEST_PG_URL`, migrated, behind a
  * postgres-js pool built like the server's (`PG_CLIENT_TYPES`, NOTICEs
- * silent) and watched for countQueries. Closing it drops the database.
+ * silent, short statements prepared) and watched for countQueries. Closing
+ * it drops the database.
  */
 async function pooledOnServer(): Promise<PooledPg> {
 	const serverUrl = testServerUrl();
@@ -279,7 +281,9 @@ async function pooledOnServer(): Promise<PooledPg> {
 	const name = `pulso_t_${process.pid}_${crypto.randomUUID().slice(0, 8)}`;
 	await onAdmin(`CREATE DATABASE "${name}"`);
 	const raw = client(urlOf(serverUrl, name), PG_TEST_POOL);
-	const db = asDb(drizzleJs({ client: watchPostgresJs(raw), schema }));
+	const db = asDb(
+		drizzleJs({ client: watchPostgresJs(preparingShort(raw)), schema }),
+	);
 	const close = async () => {
 		await raw.end({ timeout: 5 });
 		await onAdmin(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);

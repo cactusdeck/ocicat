@@ -4,6 +4,7 @@ export {
 	type Dialect,
 	dialectOf,
 	PG_CLIENT_TYPES,
+	preparingShort,
 } from "./db/dialect";
 export * from "./db/migrate";
 export * from "./db/schema";
