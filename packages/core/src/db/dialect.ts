@@ -99,10 +99,25 @@ export const PG_CLIENT_TYPES = {
 
 /**
  * Which statements `preparingShort` keeps prepared: at most this many
- * parameters and this much SQL. Long `inArray` lists and multi-row inserts
- * vary in shape with every call and would only fill each connection's cache.
+ * parameters and this much SQL.
  */
 export const PG_PREPARE_MAX = { params: 50, sqlLength: 4096 };
+
+/**
+ * A list of values whose length is the caller's: `in ($1, …)` / `not in (…)`
+ * (drizzle's `inArray`) and the rows of a multi-row insert, `($1, $2), ($3, …`.
+ * Every length is another text, so preparing them would leave a statement per
+ * length and call site on each connection; without them, the prepared set is
+ * bounded by the call sites.
+ */
+const VALUE_LIST = /\bin \(\$\d|\), \(\$\d/i;
+
+const preparable = (query: string, params: unknown[] | undefined) =>
+	params !== undefined &&
+	params.length > 0 &&
+	params.length <= PG_PREPARE_MAX.params &&
+	query.length <= PG_PREPARE_MAX.sqlLength &&
+	!VALUE_LIST.test(query);
 
 type Callback = (sql: object) => unknown;
 
@@ -113,8 +128,10 @@ type Callback = (sql: object) => unknown;
  * with parameters (Parse+Describe, wait for the types, then Bind+Execute),
  * re-planned each time; prepared, a repeated statement is one round trip. A
  * statement without parameters already goes in one, so it is left alone, as
- * is everything else the client does. Needs a session (not a transaction-mode
- * pooler): prepared statements live on the connection. Plain JS: no driver.
+ * is everything else the client does. Lists of values are never prepared
+ * (VALUE_LIST). Needs a session (not a transaction-mode pooler): prepared
+ * statements live on the connection; `?prepare=false` in the URL turns them
+ * off in postgres-js itself. Plain JS: no driver.
  */
 export function preparingShort<T extends object>(client: T): T {
 	return new Proxy(client, {
@@ -128,12 +145,7 @@ export function preparingShort<T extends object>(client: T): T {
 						target,
 						query,
 						params,
-						params &&
-							params.length > 0 &&
-							params.length <= PG_PREPARE_MAX.params &&
-							query.length <= PG_PREPARE_MAX.sqlLength
-							? { ...options, prepare: true }
-							: options,
+						preparable(query, params) ? { ...options, prepare: true } : options,
 					);
 			if (prop === "begin" || prop === "savepoint")
 				return (...args: unknown[]) => {

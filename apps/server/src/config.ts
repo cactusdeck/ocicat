@@ -355,6 +355,17 @@ function isSmtpUrl(value: string): boolean {
 	}
 }
 
+/**
+ * The image caps V8's old space with `NODE_OPTIONS=--max-old-space-size=512`;
+ * a `NODE_OPTIONS` of one's own replaces it. One line for the log when that
+ * left the cap out (never changes the value), `null` otherwise.
+ */
+export function heapCapWarning(env: NodeJS.ProcessEnv): string | null {
+	const options = env.NODE_OPTIONS?.trim();
+	if (!options || /--max[-_]old[-_]space[-_]size\b/.test(options)) return null;
+	return "Aviso: NODE_OPTIONS no lleva --max-old-space-size, así que no rige el tope de memoria de JavaScript de la imagen (512 MB) y Pulso puede ocupar bastante más memoria; añade --max-old-space-size=512 a tu NODE_OPTIONS (docs/install/configuracion.md, sección NODE_OPTIONS).";
+}
+
 /** Reads and validates the environment; throws a one-line `ConfigError`. */
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
 	const publicUrl = parsePublicUrl(env.PULSO_PUBLIC_URL);

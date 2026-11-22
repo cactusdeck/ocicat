@@ -4,7 +4,7 @@ import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
 import { checkS3Storage, createS3FileStore } from "./adapters/s3Files";
 import { startHeartbeat } from "./backup";
-import { ConfigError, loadConfig } from "./config";
+import { ConfigError, heapCapWarning, loadConfig } from "./config";
 import { buildCtx, prepareStorage, secretKeyPath, uploadTempDir } from "./ctx";
 import { startCycleJobs } from "./cycleJobs";
 import { settleDatabaseMark } from "./databaseMark";
@@ -34,6 +34,8 @@ async function main(): Promise<void> {
 			throw err;
 		}
 	})();
+	const heapNote = heapCapWarning(process.env);
+	if (heapNote) console.warn(`[pulso] ${heapNote}`);
 
 	// Cheap and without side effects: check the bucket before touching the database.
 	if (config.s3) {

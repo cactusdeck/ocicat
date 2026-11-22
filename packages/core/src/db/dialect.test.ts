@@ -37,7 +37,7 @@ describe("preparingShort", () => {
 		await pool.unsafe("select 1", [], { prepare: false });
 		const many = Array.from({ length: PG_PREPARE_MAX.params + 1 }, (_, i) => i);
 		await pool.unsafe(
-			`select 1 where 1 in (${many.map((i) => `$${i + 1}`).join(", ")})`,
+			`select greatest(${many.map((i) => `$${i + 1}`).join(", ")})`,
 			many,
 			{ prepare: false },
 		);
@@ -54,6 +54,43 @@ describe("preparingShort", () => {
 		]);
 		// Everything else goes through untouched.
 		expect(pool.options).toBe(client.options);
+	});
+
+	it("never prepares a list of values: its text changes with its length", async () => {
+		const { client, calls } = fakeClient();
+		const pool = preparingShort(client);
+		const list = (n: number) =>
+			Array.from({ length: n }, (_, i) => `$${i + 1}`).join(", ");
+		for (const n of [1, 2, 3]) {
+			const ids = Array.from({ length: n }, (_, i) => `t${i}`);
+			await pool.unsafe(
+				`select "id" from "tasks" where "tasks"."id" in (${list(n)})`,
+				ids,
+			);
+			await pool.unsafe(
+				`delete from "tasks" where "tasks"."id" not in (${list(n)})`,
+				ids,
+			);
+		}
+		// The rows of a multi-row insert, a tuple each.
+		await pool.unsafe(
+			'insert into "labels" ("id", "name") values ($1, $2), ($3, $4)',
+			["a", "A", "b", "B"],
+		);
+		// One row, or a statement by id, keeps one text per call site.
+		await pool.unsafe('insert into "labels" ("id", "name") values ($1, $2)', [
+			"a",
+			"A",
+		]);
+		await pool.unsafe('update "tasks" set "title" = $1 where "id" = $2', [
+			"T",
+			"t1",
+		]);
+		expect(calls.map((c) => c.options)).toEqual([
+			...Array.from({ length: 7 }, () => undefined),
+			{ prepare: true },
+			{ prepare: true },
+		]);
 	});
 
 	it("also inside transactions and savepoints", async () => {

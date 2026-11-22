@@ -138,10 +138,12 @@ test("the local server runs with the image's memory settings (the Dockerfile set
 	// V8's old space is capped, so its heap grows by ~1.4x the live data
 	// between full collections instead of up to 4x on a host with lots of memory.
 	assert.equal(MEMORY_ENV.NODE_OPTIONS, "--max-old-space-size=512");
+	const literal = (s) => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
 	for (const [name, value] of Object.entries(MEMORY_ENV))
-		assert.ok(
-			dockerfile.includes(`${name}=${value}`),
-			`${name}=${value} in the Dockerfile`,
+		assert.match(
+			dockerfile,
+			new RegExp(`^\\s*${literal(name)}=${literal(value)}(?:\\s*\\\\)?$`, "m"),
+			name,
 		);
 });
 

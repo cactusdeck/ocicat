@@ -133,7 +133,15 @@ Esto evita que dos servidores escriban a la vez y estropeen los datos. Por eso:
 
 - No escales Pulso a varias réplicas en tu plataforma: déjalo en **una**.
 - Al actualizar, la plataforma tiene que **parar el viejo antes de arrancar el nuevo**: mientras el viejo siga en marcha, el nuevo no arranca.
-- La conexión tiene que ser directa a PostgreSQL, o a un PgBouncer en modo **«session»**. En modo «transaction» el bloqueo no funciona, y tampoco las sentencias preparadas con las que Pulso ahorra una ida y vuelta en cada consulta corta.
+- La conexión tiene que ser directa a PostgreSQL, o a un PgBouncer en modo **«session»**. En modo «transaction» el bloqueo no funciona.
+
+Pulso prepara las consultas cortas en cada conexión (sentencias preparadas): así cada una cuesta una ida y vuelta en vez de dos. Si entre Pulso y PostgreSQL hay algo que no las admite (PgBouncer en modo «transaction» y otros parecidos), añade `prepare=false` a la dirección y Pulso no preparará ninguna:
+
+```
+PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso?prepare=false
+```
+
+Si la dirección ya lleva otros parámetros, únelos con `&` (`?sslmode=verify-full&prepare=false`).
 
 El bloqueo dura lo que dura esa conexión. Si se corta (PostgreSQL se reinicia, el proveedor hace mantenimiento, se cae la red), Pulso lo nota al momento o, como mucho, en 30 segundos (lo comprueba cada 30 s) y lo vuelve a pedir en una conexión nueva:
 

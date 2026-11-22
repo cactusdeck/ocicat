@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	ConfigError,
+	heapCapWarning,
 	loadCliConfig,
 	loadConfig,
 	parseS3Config,
@@ -504,5 +505,26 @@ describe("loadCliConfig (the pulso command)", () => {
 		expect(err).toBeInstanceOf(ConfigError);
 		expect((err as Error).message).toContain("PULSO_DATABASE_URL");
 		expect((err as Error).message).not.toContain("s3cr3t");
+	});
+});
+
+describe("NODE_OPTIONS without the heap cap", () => {
+	it("warns once, pointing to the guide, when NODE_OPTIONS has no --max-old-space-size", () => {
+		const line = heapCapWarning({ NODE_OPTIONS: "--enable-source-maps" });
+		expect(line).toContain("NODE_OPTIONS");
+		expect(line).toContain("--max-old-space-size=512");
+		expect(line).toContain("docs/install/configuracion.md");
+		expect(line).not.toContain("\n");
+	});
+
+	it("says nothing without NODE_OPTIONS or when it caps the heap (either spelling)", () => {
+		for (const env of [
+			{},
+			{ NODE_OPTIONS: "" },
+			{ NODE_OPTIONS: "--max-old-space-size=512" },
+			{ NODE_OPTIONS: "--enable-source-maps --max-old-space-size=768" },
+			{ NODE_OPTIONS: "--max_old_space_size=512" },
+		])
+			expect(heapCapWarning(env)).toBeNull();
 	});
 });

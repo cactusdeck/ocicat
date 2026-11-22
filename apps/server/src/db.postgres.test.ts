@@ -569,6 +569,60 @@ describe.skipIf(!PG_TEST_URL)(
 			}
 		});
 
+		/** The SQL of the statements prepared on the connection of `tx`. */
+		const preparedOn = async (tx: unknown) =>
+			(
+				(await (tx as { execute(q: SQL): Promise<unknown> }).execute(
+					sql`SELECT statement FROM pg_prepared_statements WHERE NOT from_sql`,
+				)) as { statement: string }[]
+			).map((r) => r.statement);
+
+		it("an IN list of 1 to 50 values on one connection never grows its prepared statements", async () => {
+			const config = pgConfig(await tempPgDatabase());
+			const opened = await openDatabase(config);
+			try {
+				const ctx = buildCtx(config, opened);
+				await setup(ctx, SETUP_BODY);
+				const counts = await runTx(ctx, async (tx) => {
+					const seen: number[] = [];
+					for (let n = 1; n <= 50; n++) {
+						const ids = Array.from({ length: n }, (_, i) => `x${i}`);
+						await tx
+							.select({ id: schema.users.id })
+							.from(schema.users)
+							.where(inArray(schema.users.id, ids));
+						seen.push((await preparedOn(tx)).length);
+					}
+					return seen;
+				});
+				expect(new Set(counts).size).toBe(1);
+			} finally {
+				await opened.close();
+			}
+		});
+
+		it("?prepare=false in the URL prepares nothing (for poolers in transaction mode)", async () => {
+			const url = new URL(await tempPgDatabase());
+			url.searchParams.set("prepare", "false");
+			const config = pgConfig(url.toString());
+			const opened = await openDatabase(config);
+			try {
+				const ctx = buildCtx(config, opened);
+				const { user } = await setup(ctx, SETUP_BODY);
+				const prepared = await runTx(ctx, async (tx) => {
+					for (let i = 0; i < 2; i++)
+						await tx
+							.select({ name: schema.users.name })
+							.from(schema.users)
+							.where(eq(schema.users.id, user.id));
+					return preparedOn(tx);
+				});
+				expect(prepared).toEqual([]);
+			} finally {
+				await opened.close();
+			}
+		});
+
 		it("refuses a second Pulso on the same database until the first one closes", async () => {
 			const url = await tempPgDatabase();
 			const first = await openDatabase(pgConfig(url));
