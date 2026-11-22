@@ -351,7 +351,12 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		p.live = false;
 	};
 	const swapIn = async (p: Plugged) => {
-		await runTx(ctx, async () => plug(p));
+		// A commit that fails takes it out again at once: this runs before the
+		// next transaction in the queue starts, like the swap itself.
+		await runTx(ctx, async () => plug(p)).catch((e: unknown) => {
+			unplug(p);
+			throw e;
+		});
 		current = p;
 		state = { state: "active", id: p.ext.id, version: p.ext.version };
 		notify();

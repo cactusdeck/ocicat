@@ -591,7 +591,13 @@ describe("ExtensionHost: swaps wait for the write queue (C24)", {
 		expect(seams(w.ctx)).toEqual(EMPTY);
 		expect(w.host.active()).toBeNull();
 		expect(w.host.status().state).toBe("none");
+		// Whoever writes right after the swap sees all of it, active() included.
+		const next = runTx(w.ctx, async () => ({
+			seams: seams(w.ctx),
+			active: w.host.active() !== null,
+		}));
 		await second.release();
+		expect(await next).toEqual({ seams: PLUGGED, active: true });
 		expect((await activating).state).toBe("active");
 		expect(seams(w.ctx)).toEqual(PLUGGED);
 	});
@@ -736,6 +742,29 @@ describe("ExtensionHost: a transaction of the swap that fails", {
 			expect(await w.notes()).toBe(0);
 		},
 	);
+
+	it("a writer already queued behind a swap that failed never sees it", async () => {
+		const w = await world();
+		const db = w.ctx.db;
+		const original = db.transaction;
+		let next: Promise<ReturnType<typeof seams>> | undefined;
+		db.transaction = (async (...args: Parameters<typeof original>) => {
+			const policies = w.ctx.policies;
+			const result = await original.apply(db, args);
+			if (!next && w.ctx.policies !== policies) {
+				// Queued behind the swap, before its commit fails.
+				next = runTx(w.ctx, async () => seams(w.ctx));
+				throw new Error("COMMIT falló");
+			}
+			return result;
+		}) as typeof original;
+		try {
+			await w.host.activate(sampleExtension());
+		} finally {
+			db.transaction = original;
+		}
+		expect(await next).toEqual(EMPTY);
+	});
 
 	it("unplugging: deactivation still takes everything out", async () => {
 		const w = await world();
