@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { dialectOf } from "../db/dialect";
 import { comments, importJobs, tasks } from "../db/schema";
 import { expectDefined, seedSetup } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
@@ -14,7 +15,7 @@ import {
 	startImport,
 	uploadImport,
 } from "./imports";
-import { runImportChunk } from "./importWriter";
+import { importChunkSizes, runImportChunk } from "./importWriter";
 
 const TASKS = 10_000;
 const COMMENTS = 3;
@@ -83,9 +84,11 @@ describe("import writer budget", () => {
 			Math.floor(times.length / 2)
 		];
 		console.log(
-			`import writer: ${times.length} pieces, slowest ${slowest.toFixed(1)} ms, median ${median?.toFixed(1)} ms, queries per piece ${Math.min(...queries)}–${Math.max(...queries)}`,
+			`import writer: ${times.length} pieces, ${(times.reduce((a, b) => a + b, 0) / 1000).toFixed(1)} s in all, slowest ${slowest.toFixed(1)} ms, median ${median?.toFixed(1)} ms, queries per piece ${Math.min(...queries)}–${Math.max(...queries)}`,
 		);
-		expect(times).toHaveLength(TASKS / 200);
+		expect(times).toHaveLength(
+			TASKS / importChunkSizes(dialectOf(ctx.db)).tasks,
+		);
 		expect(slowest).toBeLessThanOrEqual(BUDGET_MS);
 		// The same work per piece costs the same queries: nothing grows with the import.
 		expect(Math.max(...queries)).toBeLessThanOrEqual(QUERIES_MAX);

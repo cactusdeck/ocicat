@@ -45,6 +45,14 @@ export const IMPORT_READ_DEADLINE_MS = 120_000;
 /** Most tasks (and comments) one transaction of an import writes. */
 export const IMPORT_CHUNK_TASKS = 200;
 export const IMPORT_CHUNK_COMMENTS = 1000;
+/**
+ * The same on PostgreSQL, where a piece costs a dozen statements over the
+ * network: in a Linux container the slowest piece of 200 took 135–212 ms, of
+ * 100 up to 110 ms, of 50 at most 86 ms. Pieces of 50 keep each transaction
+ * (and whoever waits behind it) under ~100 ms; the import takes ~15% longer.
+ */
+export const IMPORT_CHUNK_TASKS_PG = 50;
+export const IMPORT_CHUNK_COMMENTS_PG = 250;
 /** An import that was uploaded or reviewed but never started is dropped after a day. */
 export const IMPORT_ABANDONED_MS = 24 * 60 * 60 * 1000;
 /** How many imports of a workspace the list shows (newest first). */

@@ -2,7 +2,9 @@ import {
 	COLOR_NAMES,
 	generateNKeysBetween,
 	IMPORT_CHUNK_COMMENTS,
+	IMPORT_CHUNK_COMMENTS_PG,
 	IMPORT_CHUNK_TASKS,
+	IMPORT_CHUNK_TASKS_PG,
 	IMPORT_SKIPPED_MAX,
 	IMPORT_SOURCE_NAMES,
 	type ImportResult,
@@ -12,6 +14,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
+import { type Dialect, dialectOf } from "../db/dialect";
 import {
 	comments,
 	importItems,
@@ -36,11 +39,33 @@ import { announce, importEvent, projectEvent } from "./realtime";
  * It does not go through `createTask` or `createComment`: an import keeps the
  * source's numbers order, dates and authors, and sends no notice, mail,
  * webhook or wake-up. Each piece is one transaction of at most
- * `IMPORT_CHUNK_TASKS` tasks and `IMPORT_CHUNK_COMMENTS` comments; the job's
- * `cursor` moves in that same transaction, so a restart resumes exactly where
- * the last committed piece left off, and `import_items` maps the source's ids
- * to the new ones.
+ * `IMPORT_CHUNK_TASKS` tasks and `IMPORT_CHUNK_COMMENTS` comments (fewer on
+ * PostgreSQL: `importChunkSizes`); the job's `cursor` moves in that same
+ * transaction, so a restart resumes exactly where the last committed piece
+ * left off, and `import_items` maps the source's ids to the new ones.
  */
+
+export type ImportChunkSizes = { tasks: number; comments: number };
+
+/**
+ * How much one piece writes on each database. A database never changes
+ * dialect, so a restarted import finds the same plan.
+ */
+export function importChunkSizes(dialect: Dialect): ImportChunkSizes {
+	return CHUNK_SIZES[dialect];
+}
+
+/** One object per dialect: the plan cache compares them by identity. */
+const CHUNK_SIZES: Record<Dialect, ImportChunkSizes> = {
+	sqlite: Object.freeze({
+		tasks: IMPORT_CHUNK_TASKS,
+		comments: IMPORT_CHUNK_COMMENTS,
+	}),
+	postgres: Object.freeze({
+		tasks: IMPORT_CHUNK_TASKS_PG,
+		comments: IMPORT_CHUNK_COMMENTS_PG,
+	}),
+};
 
 /** What `startImport` stores: the admin's choices with the ids it created. */
 export type ImportMapping = {
@@ -139,7 +164,11 @@ const writable = (task: ImportTask) =>
  * their numbers. A parent written before its child, or in the same piece, is
  * set with the child; one written later waits for the final pieces.
  */
-export function buildPlan(bundle: ImportBundle, mapping: ImportMapping): Plan {
+export function buildPlan(
+	bundle: ImportBundle,
+	mapping: ImportMapping,
+	size: ImportChunkSizes,
+): Plan {
 	const byProject = new Map(bundle.projects.map((p) => [p.externalId, p]));
 	const planned: PlannedTask[] = [];
 	for (const target of mapping.projects) {
@@ -171,15 +200,15 @@ export function buildPlan(bundle: ImportBundle, mapping: ImportMapping): Plan {
 		commentCount = 0;
 	};
 	for (const p of planned) {
-		if (taskCount >= IMPORT_CHUNK_TASKS) flush();
+		if (taskCount >= size.tasks) flush();
 		p.chunk = chunks.length;
 		chunk.push({ kind: "task", p });
 		taskCount++;
 		for (let from = 0; from < p.comments.length; ) {
-			if (commentCount >= IMPORT_CHUNK_COMMENTS) flush();
+			if (commentCount >= size.comments) flush();
 			const to = Math.min(
 				p.comments.length,
-				from + IMPORT_CHUNK_COMMENTS - commentCount,
+				from + size.comments - commentCount,
 			);
 			chunk.push({
 				kind: "comments",
@@ -247,8 +276,8 @@ export function buildPlan(bundle: ImportBundle, mapping: ImportMapping): Plan {
 		if (parent.chunk <= p.chunk) p.link = link;
 		else later.push({ kind: "link", p, link });
 	}
-	for (let i = 0; i < later.length; i += IMPORT_CHUNK_TASKS)
-		chunks.push(later.slice(i, i + IMPORT_CHUNK_TASKS));
+	for (let i = 0; i < later.length; i += size.tasks)
+		chunks.push(later.slice(i, i + size.tasks));
 
 	return {
 		chunks,
@@ -259,13 +288,20 @@ export function buildPlan(bundle: ImportBundle, mapping: ImportMapping): Plan {
 }
 
 /** One plan per bundle in memory and choices, so each piece does not sort 20,000 tasks again. */
-const plans = new WeakMap<ImportBundle, { mapping: string; plan: Plan }>();
+const plans = new WeakMap<
+	ImportBundle,
+	{ mapping: string; size: ImportChunkSizes; plan: Plan }
+>();
 
-function planFor(bundle: ImportBundle, raw: string): Plan {
+function planFor(
+	bundle: ImportBundle,
+	raw: string,
+	size: ImportChunkSizes,
+): Plan {
 	const hit = plans.get(bundle);
-	if (hit?.mapping === raw) return hit.plan;
-	const plan = buildPlan(bundle, JSON.parse(raw) as ImportMapping);
-	plans.set(bundle, { mapping: raw, plan });
+	if (hit?.mapping === raw && hit.size === size) return hit.plan;
+	const plan = buildPlan(bundle, JSON.parse(raw) as ImportMapping, size);
+	plans.set(bundle, { mapping: raw, size, plan });
 	return plan;
 }
 
@@ -319,7 +355,11 @@ export async function runImportChunk(
 		)
 			return { outcome: "done" as const, finishedFile: null };
 		const mapping = JSON.parse(job.mapping) as ImportMapping;
-		const plan = planFor(bundle, job.mapping);
+		const plan = planFor(
+			bundle,
+			job.mapping,
+			importChunkSizes(dialectOf(ctx.db)),
+		);
 		const result = parseResult(job.result);
 		const touched = new Set<string>();
 		const units = plan.chunks[job.cursor];

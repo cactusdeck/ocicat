@@ -6,6 +6,7 @@ import {
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
+import { dialectOf } from "../db/dialect";
 import { importJobs, projects, statuses, tasks } from "../db/schema";
 import {
 	expectDefined,
@@ -29,7 +30,7 @@ import {
 	startImport,
 	uploadImport,
 } from "./imports";
-import { runImportChunk } from "./importWriter";
+import { importChunkSizes, runImportChunk } from "./importWriter";
 import { purgeOrphanFiles } from "./maintenance";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -516,16 +517,18 @@ describe("cancelling and housekeeping", () => {
 		const job = await ready(ctx, admin, ws.id, "jira", jiraCsv({ tasks: 450 }));
 		await startImport(ctx, admin, job.id, asProposed(job));
 		const bundle = await loadImportBundle(ctx, job.id);
+		// One piece: 200 tasks (50 on PostgreSQL).
+		const piece = importChunkSizes(dialectOf(ctx.db)).tasks;
 		expect(await runImportChunk(ctx, job.id, bundle)).toBe("more");
 		const cancelled = await cancelImport(ctx, admin, job.id);
 		expect(cancelled.state).toBe("cancelled");
-		expect(cancelled.done).toBe(200);
+		expect(cancelled.done).toBe(piece);
 		expect(cancelled.finishedAt).toBe(ctx.now());
-		expect(await ctx.db.select().from(tasks)).toHaveLength(200);
+		expect(await ctx.db.select().from(tasks)).toHaveLength(piece);
 		expect(await fileCount(ctx)).toBe(0);
 		// The next piece finds it cancelled and writes nothing.
 		expect(await runImportChunk(ctx, job.id, bundle)).toBe("done");
-		expect(await ctx.db.select().from(tasks)).toHaveLength(200);
+		expect(await ctx.db.select().from(tasks)).toHaveLength(piece);
 		expect(await nextImportWork(ctx)).toBeNull();
 		expect((await rejection(cancelImport(ctx, admin, job.id)))?.code).toBe(
 			"conflict",

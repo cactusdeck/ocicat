@@ -1,6 +1,12 @@
-import type { ImportJobDTO, StartImportInput } from "@cactusdeck/pulso-shared";
+import {
+	IMPORT_CHUNK_COMMENTS,
+	IMPORT_CHUNK_TASKS,
+	type ImportJobDTO,
+	type StartImportInput,
+} from "@cactusdeck/pulso-shared";
 import { asc, eq, isNotNull } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { dialectOf } from "../db/dialect";
 import {
 	comments,
 	importItems,
@@ -34,7 +40,7 @@ import {
 	startImport,
 	uploadImport,
 } from "./imports";
-import { runImportChunk } from "./importWriter";
+import { importChunkSizes, runImportChunk } from "./importWriter";
 import { createWebhook } from "./webhooks";
 
 const at = (iso: string) => Date.parse(iso);
@@ -99,6 +105,30 @@ async function runAll(ctx: TestCtx, id: string, max = 1000) {
 	for (let n = 1; n <= max; n++)
 		if ((await runImportChunk(ctx, id, bundle)) === "done") return n;
 	return max;
+}
+
+/**
+ * Children before their parents, by the piece size `n` (pieces of 200: 500
+ * tasks a minute apart in pieces of 1–200, 201–400, 401–500; the first 220
+ * point to the last two, 500 a task and 499 an epic: two link pieces).
+ */
+function linkFixture(n: number) {
+	const total = (n * 5) / 2;
+	// Just over a piece, and even: half point to the task, half to the epic.
+	const early = n + 2 * Math.ceil(n / 20);
+	const epic = total - 1;
+	const parent = total;
+	return {
+		total,
+		early,
+		epic,
+		parent,
+		csv: jiraCsv({
+			tasks: total,
+			type: (i) => (i === epic ? "Epic" : "Task"),
+			parent: (i) => (i > early ? null : i % 2 ? parent : epic),
+		}),
+	};
 }
 
 async function taskByNumber(ctx: TestCtx, key: string, number: number) {
@@ -289,8 +319,23 @@ describe("writing an import", () => {
 		}
 	});
 
-	it("writes at most 200 tasks and 1,000 comments per piece, one live event per project and piece", async () => {
+	it("pieces of 200 tasks and 1,000 comments on SQLite, smaller on PostgreSQL (each statement is a round trip there)", () => {
+		expect(importChunkSizes("sqlite")).toEqual({
+			tasks: IMPORT_CHUNK_TASKS,
+			comments: IMPORT_CHUNK_COMMENTS,
+		});
+		const pg = importChunkSizes("postgres");
+		expect(pg.tasks).toBeLessThan(IMPORT_CHUNK_TASKS);
+		expect(pg.comments).toBeLessThan(IMPORT_CHUNK_COMMENTS);
+		// Same mix as SQLite: a task's three comments always fit with it.
+		expect(pg.comments / pg.tasks).toBe(
+			IMPORT_CHUNK_COMMENTS / IMPORT_CHUNK_TASKS,
+		);
+	});
+
+	it("writes at most a piece's tasks and comments per piece, one live event per project and piece", async () => {
 		const s = await setup();
+		const size = importChunkSizes(dialectOf(s.ctx.db));
 		const job = await started(
 			s,
 			jiraCsv({ tasks: 450, comments: 3, projects: 2 }),
@@ -313,13 +358,13 @@ describe("writing an import", () => {
 			if (r === "done") break;
 		}
 		for (const [t, c] of sizes) {
-			expect(t).toBeLessThanOrEqual(200);
-			expect(c).toBeLessThanOrEqual(1000);
+			expect(t).toBeLessThanOrEqual(size.tasks);
+			expect(c).toBeLessThanOrEqual(size.comments);
 		}
 		expect(tasksBefore).toBe(450);
 		expect(commentsBefore).toBe(1350);
-		// 3 comments per task: 200 tasks and their 600 comments make the first piece.
-		expect(sizes[0]).toEqual([200, 600]);
+		// 3 comments per task: a piece's tasks and their comments make the first piece.
+		expect(sizes[0]).toEqual([size.tasks, 3 * size.tasks]);
 		const done = await getImport(s.ctx, s.admin, job.id);
 		expect(done.done).toBe(450);
 		const numbers = (
@@ -332,23 +377,25 @@ describe("writing an import", () => {
 
 	it("splits the comments of one task over pieces, in order", async () => {
 		const s = await setup();
-		const job = await started(s, jiraCsv({ tasks: 1, comments: 1200 }));
+		// A fifth more comments than one piece holds: two pieces.
+		const count = (importChunkSizes(dialectOf(s.ctx.db)).comments * 6) / 5;
+		const job = await started(s, jiraCsv({ tasks: 1, comments: count }));
 		expect(await runAll(s.ctx, job.id)).toBe(2);
 		const said = await s.ctx.db
 			.select()
 			.from(comments)
 			.orderBy(asc(comments.createdAt), asc(comments.id));
-		expect(said).toHaveLength(1200);
+		expect(said).toHaveLength(count);
 		// Ana Pérez is no member here: her comments say who wrote them.
 		expect(said.map((c) => c.body)).toEqual(
 			Array.from(
-				{ length: 1200 },
+				{ length: count },
 				(_, k) =>
 					`**Ana Pérez** escribió:\n\nComentario ${k + 1} de la tarea 1`,
 			),
 		);
 		expect((await getImport(s.ctx, s.admin, job.id)).result?.comments).toBe(
-			1200,
+			count,
 		);
 	});
 
@@ -589,19 +636,11 @@ describe("writing an import", () => {
 
 	it("a parent or an epic created after its child, in a later piece, is linked in the final pieces", async () => {
 		const s = await setup();
-		// 500 tasks, a minute apart: pieces of 1–200, 201–400, 401–500. The first
-		// 220 point to the last two (500 a task, 499 an epic): two link pieces.
-		const job = await started(
-			s,
-			jiraCsv({
-				tasks: 500,
-				type: (i) => (i === 499 ? "Epic" : "Task"),
-				parent: (i) => (i > 220 ? null : i % 2 ? 500 : 499),
-			}),
-		);
+		const f = linkFixture(importChunkSizes(dialectOf(s.ctx.db)).tasks);
+		const job = await started(s, f.csv);
 		expect(await runAll(s.ctx, job.id)).toBe(5);
-		const epic = await taskByNumber(s.ctx, "GEN", 499);
-		const parent = await taskByNumber(s.ctx, "GEN", 500);
+		const epic = await taskByNumber(s.ctx, "GEN", f.epic);
+		const parent = await taskByNumber(s.ctx, "GEN", f.parent);
 		const early = await s.ctx.db
 			.select({
 				number: tasks.number,
@@ -612,7 +651,7 @@ describe("writing an import", () => {
 			.where(eq(tasks.projectId, parent.projectId));
 		for (const t of early) {
 			const expected =
-				t.number > 220
+				t.number > f.early
 					? { parentId: null, epicId: null }
 					: t.number % 2
 						? { parentId: parent.id, epicId: null }
@@ -629,14 +668,9 @@ describe("writing an import", () => {
 
 	it("a restart in the middle of the link pieces links everything once", async () => {
 		const s = await setup();
-		const job = await started(
-			s,
-			jiraCsv({
-				tasks: 500,
-				type: (i) => (i === 499 ? "Epic" : "Task"),
-				parent: (i) => (i > 220 ? null : i % 2 ? 500 : 499),
-			}),
-		);
+		const size = importChunkSizes(dialectOf(s.ctx.db)).tasks;
+		const f = linkFixture(size);
+		const job = await started(s, f.csv);
 		const before = await loadImportBundle(s.ctx, job.id);
 		// The three task pieces and the first link piece, then the process dies.
 		for (let n = 0; n < 4; n++)
@@ -649,25 +683,25 @@ describe("writing an import", () => {
 			.select({ id: tasks.id })
 			.from(tasks)
 			.where(isNotNull(tasks.epicId));
-		expect(half.length + halfEpics.length).toBe(200);
+		expect(half.length + halfEpics.length).toBe(size);
 		// A new process reads the file again and finishes with the last link piece.
 		expect(await runAll(s.ctx, job.id)).toBe(1);
-		const parent = await taskByNumber(s.ctx, "GEN", 500);
-		const epic = await taskByNumber(s.ctx, "GEN", 499);
+		const parent = await taskByNumber(s.ctx, "GEN", f.parent);
+		const epic = await taskByNumber(s.ctx, "GEN", f.epic);
 		expect(
 			await s.ctx.db
 				.select({ id: tasks.id })
 				.from(tasks)
 				.where(eq(tasks.parentId, parent.id)),
-		).toHaveLength(110);
+		).toHaveLength(f.early / 2);
 		expect(
 			await s.ctx.db
 				.select({ id: tasks.id })
 				.from(tasks)
 				.where(eq(tasks.epicId, epic.id)),
-		).toHaveLength(110);
+		).toHaveLength(f.early / 2);
 		expect(await s.ctx.db.select({ id: tasks.id }).from(tasks)).toHaveLength(
-			500,
+			f.total,
 		);
 		expect((await getImport(s.ctx, s.admin, job.id)).state).toBe("done");
 	});

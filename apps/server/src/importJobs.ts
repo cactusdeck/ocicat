@@ -14,8 +14,8 @@ import { PulsoError } from "@cactusdeck/pulso-shared";
  * The import runner (C11): ONE for the whole installation, one step at a
  * time. A step either reads an uploaded export (it becomes `ready` with its
  * preview, or `failed`) or writes the next piece of a started import (one
- * transaction of at most 200 tasks). Between steps it gives the event loop
- * back, so requests are served while an import runs. At most ONE parsed file
+ * transaction of at most 200 tasks, 50 on PostgreSQL). Between steps it gives
+ * the event loop back, so requests are served while an import runs. At most ONE parsed file
  * is in memory, for the whole process: the bundle read for a review (kept
  * for `IMPORT_REVIEW_KEEP_MS` while it waits, so the start does not parse the
  * file again) or of the import being written. It is dropped when the import

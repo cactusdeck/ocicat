@@ -48,7 +48,7 @@ export * from "./services/exports";
 export * from "./services/fieldValues";
 export * from "./services/githubEvents";
 export * from "./services/imports";
-export { runImportChunk } from "./services/importWriter";
+export { importChunkSizes, runImportChunk } from "./services/importWriter";
 export * from "./services/instance";
 export * from "./services/invitations";
 export * from "./services/labels";

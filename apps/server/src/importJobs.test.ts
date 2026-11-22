@@ -1,7 +1,9 @@
 import {
 	cancelImport,
 	createWorkspace,
+	dialectOf,
 	getImport,
+	importChunkSizes,
 	importJobs,
 	loadImportBundle,
 	readImportFile,
@@ -96,7 +98,10 @@ describe("import runner", () => {
 		await startAsProposed(b, job.id);
 		await first.step();
 		await first.step();
-		expect(await count(b.ctx)).toBe(400);
+		// Two pieces: 400 tasks (100 on PostgreSQL).
+		expect(await count(b.ctx)).toBe(
+			2 * importChunkSizes(dialectOf(b.ctx.db)).tasks,
+		);
 		// The process restarts: a new runner, nothing in memory.
 		const second = createImportJobs({ ctx: b.ctx });
 		await second.runNow();
