@@ -11,7 +11,14 @@ export * from "./db/schema";
 export * as schema from "./db/schema";
 export * from "./db/tx";
 export * from "./db/types";
-export * from "./extensions";
+// By name: the helpers that call the hooks are core's own.
+export {
+	type AdminEventHookArgs,
+	type AfterCommitEvent,
+	type ExtensionHooks,
+	emptyHooks,
+	type TaskEventsHookArgs,
+} from "./extensions";
 export type {
 	ImportBundle,
 	ImportComment,

@@ -9,7 +9,7 @@ import {
 } from "./db/schema";
 import { afterCommitIdle, runTx } from "./db/tx";
 import type { AfterCommitEvent, TaskEventsHookArgs } from "./extensions";
-import { can } from "./policy";
+import { assertCan, can } from "./policy";
 import {
 	getImport,
 	loadImportBundle,
@@ -32,6 +32,7 @@ const tokenActor = (
 	userId: string,
 	workspaceId: string,
 	scope: "read" | "write",
+	projectIds: string[] | null = null,
 ): Extract<Actor, { kind: "user" }> => ({
 	kind: "user",
 	userId,
@@ -40,7 +41,7 @@ const tokenActor = (
 		id: "tok",
 		workspaceId,
 		scope,
-		projectIds: null,
+		projectIds,
 		clientName: null,
 	},
 });
@@ -150,6 +151,133 @@ describe("ext.* actions and the order of the checks", () => {
 				workspaceId: "other",
 			}),
 		).toBe(false);
+	});
+
+	it("on the instance a policy decides the extension's own actions", async () => {
+		const s = await setupTasks();
+		const instance = { type: "instance" } as const;
+		const admin = as(s.ana.id);
+		const member = as(s.bob.id);
+		const system: Actor = { kind: "system" };
+		// Without a policy, and when the policy passes, Community says no to all.
+		for (const policies of [[], [(async (_q, next) => next()) as Policy]]) {
+			s.ctx.policies = policies;
+			for (const actor of [admin, member, system])
+				expect(await can(s.ctx, actor, "ext.demo.manage", instance)).toBe(
+					false,
+				);
+		}
+		s.ctx.policies = [
+			async ({ actor, action }, next) =>
+				action === "ext.demo.manage"
+					? actor.kind === "system" || actor.userId === s.bob.id
+					: next(),
+		];
+		expect(await can(s.ctx, member, "ext.demo.manage", instance)).toBe(true);
+		expect(await can(s.ctx, system, "ext.demo.manage", instance)).toBe(true);
+		// The policy's no stands, also for an installation admin.
+		expect(await can(s.ctx, admin, "ext.demo.manage", instance)).toBe(false);
+		await assertCan(s.ctx, member, "ext.demo.manage", instance);
+		await runTx(s.ctx, async (tx) => {
+			expect(await can(s.ctx, member, "ext.demo.manage", instance, tx)).toBe(
+				true,
+			);
+		});
+	});
+
+	it("a yes to everything never grants a Community instance action, nor anything to a disabled person", async () => {
+		const s = await setupTasks();
+		s.ctx.policies = [allowAll];
+		const instance = { type: "instance" } as const;
+		const ws = { type: "workspace", workspaceId: s.ws.id } as const;
+		const project = {
+			type: "project",
+			workspaceId: s.ws.id,
+			projectId: s.project.id,
+		} as const;
+		const stranger = await seedUser(s.ctx, { name: "Sin rol" });
+		for (const who of [as(s.bob.id), as(stranger.id)]) {
+			for (const action of ["instance.manage", "workspace.create"] as const)
+				for (const resource of [instance, ws, project])
+					expect(await can(s.ctx, who, action, resource)).toBe(false);
+			// Any Community action aimed at the installation is one, too.
+			for (const action of ["workspace.manage", "project.write"] as const)
+				expect(await can(s.ctx, who, action, instance)).toBe(false);
+		}
+		const off = await seedUser(s.ctx, {
+			name: "Apagada",
+			isInstanceAdmin: true,
+			disabledAt: 1,
+		});
+		for (const resource of [instance, ws, project])
+			expect(await can(s.ctx, as(off.id), "ext.demo.manage", resource)).toBe(
+				false,
+			);
+	});
+
+	it("a project-limited token writes ext.* only on its projects, like project.write", async () => {
+		const s = await setupTasks();
+		s.ctx.policies = [allowAll];
+		s.ctx.hooks.tokenActions = {
+			read: new Set(["ext.demo.read", "ext.demo.both"]),
+			write: new Set(["ext.demo.write", "ext.demo.both"]),
+		};
+		const ws = { type: "workspace", workspaceId: s.ws.id } as const;
+		const on = (projectId: string) =>
+			({ type: "project", workspaceId: s.ws.id, projectId }) as const;
+		const listed = on(s.project.id);
+		const unlisted = on("not-listed");
+		const limited = (scope: "read" | "write", ids = [s.project.id]) =>
+			tokenActor(s.ana.id, s.ws.id, scope, ids);
+
+		const write = limited("write");
+		expect(await can(s.ctx, write, "ext.demo.write", ws)).toBe(false);
+		expect(await can(s.ctx, write, "ext.demo.write", listed)).toBe(true);
+		expect(await can(s.ctx, write, "ext.demo.write", unlisted)).toBe(false);
+		// The same answers as project.write on every project.
+		for (const actor of [write, limited("write", []), limited("read")])
+			for (const resource of [listed, unlisted])
+				expect(await can(s.ctx, actor, "ext.demo.write", resource)).toBe(
+					await can(s.ctx, actor, "project.write", resource),
+				);
+		expect(await can(s.ctx, limited("write", []), "ext.demo.write", ws)).toBe(
+			false,
+		);
+		// Declared as a read too, it is still a write for the project list.
+		for (const actor of [write, limited("read")])
+			expect(await can(s.ctx, actor, "ext.demo.both", ws)).toBe(false);
+		// A read is like workspace.read, and without a list nothing changes.
+		expect(await can(s.ctx, write, "ext.demo.read", ws)).toBe(true);
+		const open = tokenActor(s.ana.id, s.ws.id, "write");
+		expect(await can(s.ctx, open, "ext.demo.write", ws)).toBe(true);
+	});
+
+	it("no token gets an undeclared ext.* action, nor any ext.* action on the instance", async () => {
+		const s = await setupTasks();
+		s.ctx.policies = [allowAll];
+		s.ctx.hooks.tokenActions = {
+			read: new Set(["ext.demo.read"]),
+			write: new Set(["ext.demo.write"]),
+		};
+		const ws = { type: "workspace", workspaceId: s.ws.id } as const;
+		const project = {
+			type: "project",
+			workspaceId: s.ws.id,
+			projectId: s.project.id,
+		} as const;
+		// Ana administers the installation; her tokens never do.
+		for (const scope of ["read", "write"] as const)
+			for (const ids of [null, [s.project.id]]) {
+				const token = tokenActor(s.ana.id, s.ws.id, scope, ids);
+				for (const resource of [{ type: "instance" } as const, ws, project])
+					expect(await can(s.ctx, token, "ext.demo.other", resource)).toBe(
+						false,
+					);
+				for (const action of ["ext.demo.read", "ext.demo.write"] as const)
+					expect(await can(s.ctx, token, action, { type: "instance" })).toBe(
+						false,
+					);
+			}
 	});
 });
 

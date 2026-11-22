@@ -55,7 +55,8 @@ export interface ExtensionHooks {
 	afterCommit: Array<(e: AfterCommitEvent) => Promise<void>>;
 	/**
 	 * `ext.*` actions a token may perform: `read` with any scope, `write` with
-	 * scope `write`, always within the token's workspace and project list.
+	 * scope `write`, always within the token's workspace and project list (with
+	 * a list, a `write` needs a project resource on it). Never on the instance.
 	 * Anything that does not start with `ext.` is ignored.
 	 */
 	tokenActions: { read: ReadonlySet<string>; write: ReadonlySet<string> };

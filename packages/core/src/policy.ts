@@ -58,6 +58,9 @@ const TOKEN_WRITE_ACTIONS: readonly Action[] = [
 	"milestone.manage",
 ];
 
+/** An extension's own action (`ext.<id>.<name>`), never one of Community's. */
+const isExtAction = (action: Action): boolean => action.startsWith("ext.");
+
 const tokenOf = (actor: Actor): ActorToken | undefined =>
 	actor.kind === "user" ? actor.token : undefined;
 
@@ -67,7 +70,8 @@ const tokenOf = (actor: Actor): ActorToken | undefined =>
  * could not. Tokens do not administer (project, workspace, members, teams) and
  * never touch the instance. An `ext.*` action is open to a token only when the
  * extension lists it in `ctx.hooks.tokenActions` (`read`: any scope, `write`:
- * scope `write`), with the same workspace and project limits.
+ * scope `write`), with the same workspace and project limits: one listed as
+ * `write` reaches, for a token with a project list, only those projects.
  */
 function tokenAllows(
 	ctx: Ctx,
@@ -78,7 +82,7 @@ function tokenAllows(
 	if (resource.type === "instance") return false;
 	if (resource.workspaceId !== token.workspaceId) return false;
 	// An extension may open its own actions to tokens, never Community's.
-	const ext = action.startsWith("ext.") ? ctx.hooks.tokenActions : null;
+	const ext = isExtAction(action) ? ctx.hooks.tokenActions : null;
 	const read = ext ? ext.read.has(action) : TOKEN_READ_ACTIONS.includes(action);
 	const write = ext
 		? ext.write.has(action)
@@ -89,9 +93,10 @@ function tokenAllows(
 			token.projectIds === null || token.projectIds.includes(resource.projectId)
 		);
 	// A token tied to some projects could not see a project it creates, and
-	// labels and milestones belong to the whole workspace (one removed or
-	// renamed there changes tasks of projects outside the list).
+	// labels, milestones and an extension's writes on the workspace belong to
+	// all of it (they may change tasks of projects outside the list).
 	if (
+		ext?.write.has(action) ||
 		action === "project.create" ||
 		action === "label.manage" ||
 		action === "milestone.manage"
@@ -326,7 +331,7 @@ const communityWith =
 	(memo?: AccessMemo): Policy =>
 	async ({ ctx, actor, action, resource }) => {
 		// Community grants no extension action to anyone: only a policy can.
-		if (action.startsWith("ext.")) return false;
+		if (isExtAction(action)) return false;
 		if (actor.kind === "system") return true;
 
 		const user = memo
@@ -361,8 +366,9 @@ export const communityPolicy: Policy = communityWith();
  * order (each may answer or call `next()`), ending in `communityPolicy`.
  * Unknown or disabled users are denied before any extension policy runs, and a
  * token's own limits (scope, project list, workspace) come right after that.
- * A policy's "yes" on the instance or an instance action (`instance.manage`,
- * `workspace.create`) still needs Community's.
+ * A policy's "yes" to a Community action on the instance, or to an instance
+ * action (`instance.manage`, `workspace.create`) on any resource, still needs
+ * Community's. An extension's own `ext.*` actions are the policy's to decide.
  * `memo` (one service call, same `db`) only saves queries: it changes no answer,
  * and extension policies are still called for every resource.
  */
@@ -395,11 +401,13 @@ export async function can(
 			: community(q, async () => false);
 	};
 	const allowed = await run(0);
-	// No policy makes anyone an installation admin or a workspace creator:
-	// for the instance and its actions, Community's "no" wins.
+	// No policy makes anyone an installation admin or a workspace creator: for
+	// Community's actions on the instance and its instance actions, Community's
+	// "no" wins. It has no say on ext.* (it would deny every one).
 	if (
 		allowed &&
 		policies.length > 0 &&
+		!isExtAction(action) &&
 		(resource.type === "instance" || INSTANCE_ACTIONS.includes(action))
 	)
 		return community(q, async () => false);
