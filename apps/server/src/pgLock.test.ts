@@ -324,10 +324,15 @@ describe.skipIf(!PG_TEST_URL)(
 			try {
 				const [before] = await holderOf(sql, name);
 				// Waits inside PostgreSQL: it gets the lock the moment the session ends.
+				await other`SELECT 1`;
 				const taking = other.unsafe(`SELECT pg_advisory_lock(${PG_LOCK_KEY})`);
 				await new Promise((r) => setTimeout(r, 100));
+				// No new connection meanwhile, so Pulso cannot win the race to the lock
+				// (its attempts fail and it retries, as when PostgreSQL does not answer).
+				await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS false`);
 				await sql`SELECT pg_terminate_backend(${before as number})`;
 				await taking;
+				await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
 				await until(() => onLockTaken.mock.calls.length > 0);
 				expect(onLockTaken.mock.calls[0]?.[0]).toMatch(/Otro Pulso/);
 			} finally {
