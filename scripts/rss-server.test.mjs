@@ -4,7 +4,7 @@ import { test } from "node:test";
 import {
 	budgetVerdict,
 	dockerRunArgs,
-	MALLOC_ENV,
+	MEMORY_ENV,
 	removeContainerArgs,
 	rssTarget,
 	vmRssKb,
@@ -125,17 +125,24 @@ test("budgetVerdict: over the limit fails on Linux and in the image, informs on 
 	assert.match(mac.note, /pnpm check:rss --docker/);
 });
 
-test("the local server runs with the image's allocator settings (the Dockerfile sets the same)", () => {
+test("the local server runs with the image's memory settings (the Dockerfile sets the same)", () => {
 	const dockerfile = readFileSync(
 		new URL("../Dockerfile", import.meta.url),
 		"utf8",
 	);
-	assert.deepEqual(Object.keys(MALLOC_ENV).sort(), [
+	assert.deepEqual(Object.keys(MEMORY_ENV).sort(), [
 		"MALLOC_ARENA_MAX",
 		"MALLOC_MMAP_THRESHOLD_",
+		"NODE_OPTIONS",
 	]);
-	for (const [name, value] of Object.entries(MALLOC_ENV))
-		assert.match(dockerfile, new RegExp(`\\b${name}=${value}\\b`), name);
+	// V8's old space is capped, so its heap grows by ~1.4x the live data
+	// between full collections instead of up to 4x on a host with lots of memory.
+	assert.equal(MEMORY_ENV.NODE_OPTIONS, "--max-old-space-size=512");
+	for (const [name, value] of Object.entries(MEMORY_ENV))
+		assert.ok(
+			dockerfile.includes(`${name}=${value}`),
+			`${name}=${value} in the Dockerfile`,
+		);
 });
 
 test("the container is removed with its anonymous /data volume", () => {

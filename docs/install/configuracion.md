@@ -145,6 +145,12 @@ La imagen ya las trae puestas: `MALLOC_ARENA_MAX=2` y `MALLOC_MMAP_THRESHOLD_=65
 
 Con ellas, Pulso se queda por debajo de 300 MB de memoria también durante una importación o una exportación grande; sin ellas ocupa unos 80–100 MB más. Cambiarlas o quitarlas no pone en riesgo ningún dato: solo cambia cuánta memoria retiene el proceso. Si ejecutas Pulso **sin esta imagen** (otra imagen basada en Debian o Ubuntu, o Node directamente en Linux), ponlas tú en el entorno para lograr lo mismo; en una imagen con otra biblioteca de C (Alpine) no tienen efecto.
 
+### `NODE_OPTIONS`
+
+La imagen trae `NODE_OPTIONS=--max-old-space-size=512`: la memoria de los objetos de JavaScript de Pulso tiene un tope de 512 MB. Con ese tope, Node recoge la basura más a menudo y la memoria crece como mucho una vez y media lo que de verdad usa. Sin él, en una máquina con mucha memoria, Node deja crecer la basura hasta cuatro veces antes de recogerla. Con PostgreSQL, una importación grande llegaba así a unos 300 MB; con el tope se queda por debajo de 250 MB.
+
+Pulso usa muy por debajo de ese tope: en la prueba de memoria, con una importación de 10.000 tareas en marcha, sus datos vivos no pasan de unos 70 MB. No hace falta subirlo. Si pones tu propia `NODE_OPTIONS`, reemplaza la de la imagen: añade `--max-old-space-size=512` a la tuya. Si ejecutas Pulso sin esta imagen, ponla tú en el entorno.
+
 ## Solo para pruebas
 
 Estas dos variables existen para las pruebas automáticas de Pulso (las e2e del correo), que no pueden esperar minutos. **No las pongas en una instalación de verdad**: sin ellas, Pulso usa los valores pensados para el uso real. Si una no es un número entero válido, Pulso no arranca y lo dice en una línea.

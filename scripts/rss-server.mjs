@@ -15,13 +15,16 @@ import { join } from "node:path";
 export const DEFAULT_IMAGE = "pulso:check";
 
 /**
- * glibc's allocator settings of the image (Dockerfile `ENV`): two arenas instead of eight per
- * core, and blocks of 64 KB or more mapped on their own, so they go back to the system once
- * freed. A local run passes them too, so CI on Linux measures what ships (macOS ignores them).
+ * The image's memory settings (Dockerfile `ENV`). glibc's allocator: two arenas instead of eight
+ * per core, and blocks of 64 KB or more mapped on their own, so they go back to the system once
+ * freed. V8: an old space of at most 512 MB, so the heap grows by ~1.4x its live data between
+ * full collections instead of up to 4x on a host with lots of memory. A local run passes them
+ * too, so CI on Linux measures what ships (macOS ignores the allocator's).
  */
-export const MALLOC_ENV = {
+export const MEMORY_ENV = {
 	MALLOC_ARENA_MAX: "2",
 	MALLOC_MMAP_THRESHOLD_: "65536",
+	NODE_OPTIONS: "--max-old-space-size=512",
 };
 
 /**
@@ -117,7 +120,7 @@ export function localServer({ root, port, databaseUrl = "" }) {
 					stdio: ["ignore", "ignore", "inherit"],
 					env: {
 						...process.env,
-						...MALLOC_ENV,
+						...MEMORY_ENV,
 						PORT: String(port),
 						PULSO_PUBLIC_URL: origin,
 						PULSO_DATA_DIR: dataDir,
