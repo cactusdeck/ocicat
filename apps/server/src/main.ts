@@ -114,7 +114,7 @@ async function main(): Promise<void> {
 	// A fresh public instance can be claimed by whoever reaches /setup first:
 	// the person with console access gets a link that carries the secret.
 	const setupToken = setupTokenFor(config, (await getInstance(ctx)).setupDone);
-	const mcp = createMcp({ ctx, timeZone: config.timeZone });
+	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions });
 	const limits = createLimits();
 	// Webhooks (agents' wake-ups and workspace events): created before the app,
 	// whose "Probar" and "Reenviar" send through it; its loop starts below.

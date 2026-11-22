@@ -175,9 +175,34 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 						description: "Devuelve el texto que recibe.",
 						input: z.object({ text: z.string().max(200) }),
 						write: false,
-						async run(input) {
+						async run(input, call) {
+							await host.core.assertCan(
+								call.ctx,
+								call.actor,
+								`ext.${id}.read`,
+								{ type: "workspace", workspaceId: call.ws },
+							);
 							const { text } = input as { text: string };
 							return { content: [{ type: "text", text }] };
+						},
+					},
+					{
+						name: "note",
+						description: "Deja una nota como comentario de la tarea.",
+						input: z.object({ taskId: z.string(), text: z.string().max(200) }),
+						write: true,
+						async run(input, call) {
+							const { taskId, text } = input as {
+								taskId: string;
+								text: string;
+							};
+							const { id: note } = await host.core.createComment(
+								call.ctx,
+								call.actor,
+								taskId,
+								{ body: text },
+							);
+							return { content: [{ type: "text", text: note }] };
 						},
 					},
 				],

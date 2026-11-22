@@ -82,7 +82,18 @@ export interface HostApi {
 			options?: { next?: string | null },
 		): Promise<Response>;
 	};
-	// Task 4 adds `mcp.run`.
+	mcp: {
+		/**
+		 * Runs a tool now as whoever asked for it: what `beforeTool` held, with
+		 * the `name`, `input` and `call.actor` it was given (they survive JSON).
+		 * No `beforeTool` and no call limit. The rest is a direct call's, decided
+		 * when it runs: the token must still work and be what `actor` says, and
+		 * scope, workspace setting, permissions and arguments are checked again.
+		 * It answers like the direct call, a refusal as `isError` (also while
+		 * this activation is not plugged in). Never call it inside `runTx`.
+		 */
+		run(name: string, input: unknown, actor: Actor): Promise<ToolReply>;
+	};
 }
 
 /** A sign-in button of the extension (served by its routes). */
@@ -93,17 +104,29 @@ export type LoginMethod = {
 	path: string;
 };
 
-/** An MCP tool of the extension; its final name is `<id with _>_<name>`. */
+/**
+ * An MCP tool of the extension; its final name is `<id with _>_<name>`. Checked
+ * and copied when the extension is activated. What `run` throws, a
+ * `PulsoError` included, reaches the client as a generic error: answer an
+ * expected refusal with `isError`. `call.actor` always carries a token: its
+ * `can(ext.*)` needs `tokenActions`.
+ */
 export interface ExtensionTool {
 	name: string;
 	description: string;
+	/** A `z.object` of `host.lib.z` that JSON Schema can say. */
 	input: z.ZodObject;
 	write: boolean;
 	destructive?: boolean;
 	run(input: unknown, call: Call): Promise<ToolReply>;
 }
 
-/** Runs before every tool call, Community's and the extension's. */
+/**
+ * Runs before every tool call that would run, Community's and the extension's
+ * (after the call limit). `input` passed the tool's schema and is what
+ * `host.mcp.run` takes back; `call` is a copy. Throwing, answering anything
+ * else or still running 5 s into a deactivation stops the call with an error.
+ */
 export type BeforeTool = (q: {
 	name: string;
 	input: unknown;
@@ -173,7 +196,8 @@ export interface ExtensionParts {
 	 * on. A body over 10 MB is cut (413). What they throw gets Pulso's error
 	 * body (unless the app has its own `onError`), a body that fails is cut
 	 * without its message, and an unknown path is Pulso's 404. A response still
-	 * streaming 5 s into a deactivation is cancelled: stop feeding it there.
+	 * streaming 5 s into a deactivation is cancelled (stop feeding it there),
+	 * and a request not answered by then gets a 503.
 	 */
 	routes?: ExtRoutes;
 	/**
@@ -201,7 +225,7 @@ export interface ExtensionParts {
 		entry: string;
 		asset(path: string): Promise<{ body: Uint8Array; type: string } | null>;
 	};
-	/** MCP tools and the pre-call hook (task 4). */
+	/** MCP tools, listed live in every session, and the pre-call hook. */
 	tools?: ExtensionTool[];
 	beforeTool?: BeforeTool;
 	/** Brand (task 5). */

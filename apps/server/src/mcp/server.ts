@@ -8,7 +8,6 @@ import {
 	requireUser,
 } from "@cactusdeck/pulso-core";
 import {
-	PulsoError,
 	parseToken,
 	stripToTokenAlphabet,
 	TOOL_CALLS_PER_MIN,
@@ -25,15 +24,17 @@ import { errorBody } from "../http/errors";
 import { SESSION_COOKIE } from "../http/session";
 import { baseUrl } from "../http/wellKnown";
 import { createRateLimiter, type RateLimiter } from "../rateLimit";
-import { errorText, failure, type McpLocale, pick } from "./format";
+import { errorText, failure, type McpLocale } from "./format";
+import type { ToolHost } from "./moduleTools";
 import { registerPrompts } from "./prompts";
 import {
 	createRecentSessions,
 	type RecentSession,
 	type RecentSessions,
 } from "./recent";
+import { deleteNotAllowed, readOnlyToken } from "./refusals";
 import { createSessions, type McpSession } from "./sessions";
-import { registerTools, WRITE_TOOLS } from "./tools";
+import { isWriteTool, registerTools } from "./tools";
 
 /** The largest `/mcp` request body: 100 tasks of 10,000 characters still fit, and so does a 1 MiB `attach_file` in base64 (1.4 MB). */
 const BODY_MAX_BYTES = 1.5 * 1024 * 1024;
@@ -68,6 +69,8 @@ export type McpOptions = {
 	ctx: Ctx;
 	/** `PULSO_TIMEZONE`: the zone whose calendar day is "today" for tools (default `UTC`). */
 	timeZone?: string;
+	/** The extension host: its tools, followed live, and its `beforeTool`. */
+	extensions?: ToolHost;
 	idleMs?: number;
 	maxPerToken?: number;
 };
@@ -99,7 +102,7 @@ function callsTool(body: unknown, name: string): boolean {
 }
 
 export function createMcp(options: McpOptions): Mcp {
-	const { ctx } = options;
+	const { ctx, extensions } = options;
 	const sessions = createSessions(ctx, {
 		...(options.idleMs ? { idleMs: options.idleMs } : {}),
 		...(options.maxPerToken ? { maxPerToken: options.maxPerToken } : {}),
@@ -119,6 +122,8 @@ export function createMcp(options: McpOptions): Mcp {
 	});
 	let timer: ReturnType<typeof setInterval> | null = null;
 	let stopping = false;
+	// Every live session follows the extension, with `tools/list_changed`.
+	const unwatch = extensions?.onChange(() => sessions.syncExtensionTools());
 
 	const unauthorized = (publicUrl: string, invalid: boolean): Response =>
 		Response.json(
@@ -159,6 +164,7 @@ export function createMcp(options: McpOptions): Mcp {
 				limiter,
 				sessionKey: id,
 				timeZone: options.timeZone ?? "UTC",
+				extensions,
 				onCall: (tool) =>
 					recent.called(actor.userId, token.workspaceId, agentSessionId, tool),
 			},
@@ -185,6 +191,7 @@ export function createMcp(options: McpOptions): Mcp {
 				if (wanted) handles.delete.enable();
 				else handles.delete.disable();
 			},
+			syncExtensionTools: handles.syncExtensionTools,
 			lastSeen: ctx.now(),
 		};
 	}
@@ -277,6 +284,8 @@ export function createMcp(options: McpOptions): Mcp {
 		} else if (method === "POST" && isInitializeRequest(body)) {
 			session = await create(base, prefix);
 			await sessions.add(session);
+			// The extension may have changed since `create` read its tools.
+			session.syncExtensionTools();
 			fresh = true;
 		} else {
 			return rpcError(
@@ -294,8 +303,9 @@ export function createMcp(options: McpOptions): Mcp {
 			body !== null &&
 			!Array.isArray(body) &&
 			(body as { method?: unknown }).method === "tools/call" &&
-			WRITE_TOOLS.has(
+			isWriteTool(
 				String((body as { params?: { name?: unknown } }).params?.name),
+				extensions,
 			)
 		) {
 			let locale: McpLocale = "es";
@@ -308,19 +318,7 @@ export function createMcp(options: McpOptions): Mcp {
 			return Response.json({
 				jsonrpc: "2.0",
 				id: (body as { id?: unknown }).id ?? null,
-				result: failure(
-					errorText(
-						new PulsoError(
-							"forbidden",
-							pick(
-								locale,
-								"Tu token es de solo lectura y esta herramienta modifica datos.",
-								"Your token is read-only and this tool changes data.",
-							),
-						),
-						locale,
-					),
-				),
+				result: failure(errorText(readOnlyToken(locale), locale)),
 			});
 		}
 
@@ -366,19 +364,7 @@ export function createMcp(options: McpOptions): Mcp {
 			return Response.json({
 				jsonrpc: "2.0",
 				id: (body as { id?: unknown }).id ?? null,
-				result: failure(
-					errorText(
-						new PulsoError(
-							"forbidden",
-							pick(
-								locale,
-								"Tu espacio de trabajo no permite borrar tareas desde el MCP. Un administrador puede activarlo en los ajustes.",
-								"Your workspace does not allow deleting tasks from the MCP. An admin can turn it on in the settings.",
-							),
-						),
-						locale,
-					),
-				),
+				result: failure(errorText(deleteNotAllowed(locale), locale)),
 			});
 		}
 		const res = await session.transport.handleRequest(c.req.raw, {
@@ -408,8 +394,13 @@ export function createMcp(options: McpOptions): Mcp {
 		},
 		async stop() {
 			stopping = true;
+			unwatch?.();
 			if (timer) clearInterval(timer);
 			timer = null;
+			// One turn first: an answer already decided (a call abandoned by the
+			// deactivation before this) leaves before its stream is closed, or
+			// `server.close()` would wait on that request forever.
+			await new Promise((resolve) => setImmediate(resolve));
 			await sessions.closeAll();
 		},
 	};

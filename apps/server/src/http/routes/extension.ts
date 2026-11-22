@@ -2,6 +2,7 @@ import { assertCan, resolveSession } from "@cactusdeck/pulso-core";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { getPath } from "hono/utils/url";
+import { Abandoned, untilAbandoned } from "../../extensions/abandon";
 import { isPlainPath, webBase } from "../../extensions/published";
 import type {
 	ExtEnv,
@@ -11,7 +12,7 @@ import type {
 import type { RouteDeps } from "../app";
 import { capBody, tooLarge } from "../body";
 import { clientIp } from "../clientIp";
-import { handleError, notFound } from "../errors";
+import { errorBody, handleError, notFound } from "../errors";
 import {
 	carriesBearer,
 	forwardedHeaders,
@@ -36,6 +37,15 @@ const METHODS = new Set([
 ]);
 /** The browser keeps it for good; a shared cache never does. */
 const CHUNK_CACHE = "private, max-age=31536000, immutable";
+
+/** The module had not answered when the host gave up on it. */
+function unanswered(c: Context): Response {
+	c.header("Cache-Control", "no-store");
+	return c.json(
+		errorBody("unavailable", "La extensión se desactivó antes de responder"),
+		503,
+	);
+}
 
 /**
  * The module's app inside one of Pulso's, so that what it throws and what it
@@ -124,11 +134,18 @@ export function extensionRoutes({
 				app = mount(own);
 				mounted.set(own, app);
 			}
-			const res = await app.fetch(request, {
+			const env = {
 				// A copy: what the module does to it changes nobody's identity.
 				actor: structuredClone(actor),
 				clientIp: clientIp(c, config.trustProxy),
-			});
+			};
+			const handler = app;
+			const res = await untilAbandoned(
+				call,
+				() => handler.fetch(request, env),
+				// Nobody waits for it any more: its body ends there.
+				(late) => late.body?.cancel(),
+			);
 			if (exceeded()) {
 				res.body?.cancel().catch(() => {});
 				throw tooLarge();
@@ -137,6 +154,7 @@ export function extensionRoutes({
 		} catch (thrown) {
 			const id = call.ext.id;
 			call.leave();
+			if (thrown instanceof Abandoned) return unanswered(c);
 			// Whatever the module made of a body that was cut.
 			throw exceeded() ? tooLarge() : moduleError(id, thrown);
 		}
@@ -174,7 +192,7 @@ export function extensionAssetRoutes({
 			if (!web || !c.req.path.startsWith(base)) return missing(c);
 			const path = c.req.path.slice(base.length);
 			if (!isPlainPath(path)) return missing(c);
-			const file = await web.asset(path);
+			const file = await untilAbandoned(call, () => web.asset(path));
 			if (!file) return missing(c);
 			return c.body(new Uint8Array(file.body), 200, {
 				"Content-Type": file.type,
@@ -183,6 +201,7 @@ export function extensionAssetRoutes({
 				"Cross-Origin-Resource-Policy": "same-origin",
 			});
 		} catch (thrown) {
+			if (thrown instanceof Abandoned) return unanswered(c);
 			throw moduleError(call.ext.id, thrown);
 		} finally {
 			call.leave();

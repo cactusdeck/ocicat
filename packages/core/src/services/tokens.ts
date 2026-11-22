@@ -24,6 +24,7 @@ import { readableProjectIds } from "./projects";
 import { announceAccessOf } from "./realtime";
 import {
 	isLive,
+	loadTokenById,
 	loadTokenByPrefix,
 	type TokenRecord,
 	tokenStillValid,
@@ -384,4 +385,50 @@ export async function authenticateToken(
 		}
 	}
 	return { actor: actorOf(record, origin), workspaceId: token.workspaceId };
+}
+
+/** A client's own name, as the history keeps it. */
+const CLIENT_NAME_MAX = 60;
+
+/**
+ * An actor that once arrived with a token, as the database has it now: for
+ * work done long after the request (a call held for approval). `null` unless
+ * that token still opens the door (not revoked, not expired, person enabled
+ * and still in the workspace) and is what `given` claims: same person,
+ * workspace, scope and project list, and an agent session of that token.
+ * What comes back is built from the row, never copied from `given`, except
+ * the session and the name a client reported for itself. It reads only.
+ */
+export async function currentTokenActor(
+	ctx: Ctx,
+	given: Actor,
+): Promise<Actor | null> {
+	if (given?.kind !== "user") return null;
+	const { userId, token, agentSessionId } = given;
+	if (typeof token?.id !== "string") return null;
+	const record = await loadTokenById(ctx.db, token.id);
+	if (!record || !isLive(record, ctx.now())) return null;
+	const row = record.token;
+	if (
+		row.userId !== userId ||
+		row.workspaceId !== token.workspaceId ||
+		row.scope !== token.scope ||
+		JSON.stringify(parseProjectIds(row.projectIds)) !==
+			JSON.stringify(token.projectIds)
+	)
+		return null;
+	if (
+		agentSessionId !== undefined &&
+		(typeof agentSessionId !== "string" ||
+			!agentSessionId.startsWith(`${row.prefix}.`))
+	)
+		return null;
+	const reported =
+		typeof token.clientName === "string"
+			? Array.from(token.clientName).slice(0, CLIENT_NAME_MAX).join("")
+			: null;
+	return actorOf(
+		{ ...record, clientName: record.clientName ?? reported },
+		{ via: "mcp", ...(agentSessionId ? { agentSessionId } : {}) },
+	);
 }

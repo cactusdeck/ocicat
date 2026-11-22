@@ -732,7 +732,7 @@ describe("streams still open at the 5 s bound", { timeout: 30_000 }, () => {
 		expect(order).toEqual(["cancel", "dispose", "database"]);
 	});
 
-	it("a stream returned after the bound is cut at once", async () => {
+	it("a stream returned after the bound is cut at once, its caller already answered 503", async () => {
 		capturedErrors();
 		const entered = deferred();
 		const gate = deferred();
@@ -757,9 +757,10 @@ describe("streams still open at the 5 s bound", { timeout: 30_000 }, () => {
 		const late = send(port, `${EXT}/late`);
 		await entered.promise;
 		await w.t.extensions.deactivate();
+		const answer = await within(late.done, 2_000);
 		gate.resolve();
-		expect(await within(late.done, 2_000)).not.toBe("late");
-		expect(cancelled).toBe(true);
+		expect(answer).toMatchObject({ status: 503 });
+		await vi.waitFor(() => expect(cancelled).toBe(true));
 	});
 });
 

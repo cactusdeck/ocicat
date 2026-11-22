@@ -23,13 +23,17 @@ import type { Config } from "../config";
 import { sanitizeNext } from "../http/routes/oauth";
 import { setSessionCookie } from "../http/session";
 import type { JobStep } from "../jobs";
+import { failure } from "../mcp/format";
+import { runHeldTool } from "../mcp/tools";
 import {
 	isPlainPath,
 	methodPath,
 	type PublishedExtension,
 	publishedExtension,
 } from "./published";
+import { type ModuleTool, plannedTools } from "./tools";
 import {
+	type BeforeTool,
 	type Extension,
 	type ExtensionParts,
 	type ExtensionStatus,
@@ -48,6 +52,10 @@ export type Caller = {
 export type ExtensionCall = {
 	ext: Extension;
 	parts: ExtensionParts;
+	/** This activation's tools by final name, as checked when it was activated. */
+	tools: ReadonlyMap<string, ModuleTool>;
+	/** This activation's `beforeTool`. */
+	beforeTool: BeforeTool | null;
 	/** The paths after `/api/v1` another site may post to, of this activation. */
 	publicPosts: readonly string[];
 	/**
@@ -107,6 +115,11 @@ export interface ExtensionHost {
 	 * under `/ext/<id>/`.
 	 */
 	publicPosts(): readonly string[];
+	/**
+	 * The active extension's MCP tools as checked and copied when it was
+	 * activated: the same list for as long as it is plugged in.
+	 */
+	tools(): readonly ModuleTool[];
 	/**
 	 * What `/instance` and `pulso.json` say of the active extension, copied
 	 * from what was validated when it was activated.
@@ -169,6 +182,9 @@ type Plugged = {
 	lastLeft: (() => void) | null;
 	bearerRules: Array<[method: string, path: string]>;
 	publicPosts: string[];
+	tools: readonly ModuleTool[];
+	toolsByName: ReadonlyMap<string, ModuleTool>;
+	beforeTool: BeforeTool | null;
 	published: PublishedExtension;
 	/** What to cut at the 5 s bound. */
 	cuts: Set<() => void>;
@@ -180,6 +196,8 @@ type Plugged = {
 	tokenActions: { read: string[]; write: string[] };
 	steps: JobStep[];
 };
+
+const NO_TOOLS: readonly ModuleTool[] = [];
 
 const LISTENERS = ["taskEvents", "adminEvents", "afterCommit"] as const;
 
@@ -249,7 +267,7 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 		if (p[key] !== undefined && typeof p[key] !== "function")
 			bad(`${key} no es una función`);
 	};
-	for (const key of ["policy", "start", "stop", "dispose"])
+	for (const key of ["policy", "beforeTool", "start", "stop", "dispose"])
 		optionalFunction(key);
 	if (p.hooks !== undefined) {
 		if (typeof p.hooks !== "object" || p.hooks === null) bad("hooks");
@@ -416,7 +434,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		return c.redirect(location, 302);
 	};
 
-	const hostApi = (id: string): HostApi => ({
+	/** `own` gives the activation this copy of the API was handed to, once it has one. */
+	const hostApi = (id: string, own: () => Plugged | null): HostApi => ({
 		apiVersion: HOST_API_VERSION,
 		pulsoVersion: ctx.version,
 		dialect: ctx.dialect,
@@ -430,6 +449,28 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		},
 		files: filesOf(id),
 		auth: { signIn },
+		mcp: {
+			async run(name, input, actor) {
+				const plan = own();
+				// Not from `setup`, nor once this activation is out: its data may already be gone.
+				const call = plan?.live && plan === current ? enter() : null;
+				if (!call)
+					return failure(
+						"La extensión no está activa: la herramienta no se ejecutó.",
+					);
+				try {
+					const { timeZone } = deps.config;
+					return await runHeldTool(
+						{ ctx, timeZone, ext: call },
+						name,
+						input,
+						actor,
+					);
+				} finally {
+					call.leave();
+				}
+			},
+		},
 		log: {
 			info: (m) => log.info(`[ext:${id}] ${m}`),
 			warn: (m) => log.warn(`[ext:${id}] ${m}`),
@@ -492,6 +533,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			);
 			return [];
 		});
+		const tools = plannedTools(ext.id, parts.tools);
 		const { policy } = parts;
 		const plan: Plugged = {
 			ext,
@@ -502,6 +544,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			lastLeft: null,
 			bearerRules,
 			publicPosts,
+			tools: tools.length > 0 ? tools : NO_TOOLS,
+			toolsByName: new Map(tools.map((tool) => [tool.name, tool])),
+			beforeTool: parts.beforeTool?.bind(parts) ?? null,
 			published: publishedExtension({ ext, parts }),
 			cuts: new Set(),
 			abandoned: false,
@@ -640,6 +685,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		return {
 			ext: p.ext,
 			parts: p.parts,
+			tools: p.toolsByName,
+			beforeTool: p.beforeTool,
 			publicPosts: p.publicPosts,
 			forwarded(request, caller) {
 				if (left) return;
@@ -738,14 +785,16 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			);
 
 		let parts: ExtensionParts;
+		let own: Plugged | null = null;
 		try {
-			parts = await ext.setup(hostApi(id));
+			parts = await ext.setup(hostApi(id, () => own));
 		} catch (e) {
 			return fail(messageOf(e));
 		}
 		try {
 			checkParts(parts, ctx);
 			const plan = planOf(ext, parts);
+			own = plan;
 			const before = deps.beforeMigrating;
 			// Also without migrations: data of a newer version refuses this one.
 			await migrateExtension(
@@ -789,6 +838,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		enter,
 		bearerRules: () => (current?.live ? current.bearerRules : []),
 		publicPosts: () => (current?.live ? current.publicPosts : []),
+		tools: () => (current?.live ? current.tools : NO_TOOLS),
 		published: () => current?.published ?? publishedExtension(null),
 		maintenanceSteps: () => current?.steps ?? [],
 		onChange(fn) {

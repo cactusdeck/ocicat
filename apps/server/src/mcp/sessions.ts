@@ -21,6 +21,8 @@ export interface McpSession {
 	transport: WebStandardStreamableHTTPServerTransport;
 	/** Turns `delete_issue` on or off with the workspace setting. */
 	setDeleteAllowed(allowed: boolean): void;
+	/** Follows the active extension's tools. */
+	syncExtensionTools(): void;
 	lastSeen: number;
 }
 
@@ -33,6 +35,8 @@ export interface Sessions {
 	/** Closes idle sessions and those whose token or person stopped being valid. */
 	sweep(): Promise<void>;
 	closeAll(): Promise<void>;
+	/** Every live session follows the active extension's tools. */
+	syncExtensionTools(): void;
 	size(): number;
 }
 
@@ -87,6 +91,14 @@ export function createSessions(
 		},
 		async closeAll() {
 			await Promise.all([...live.keys()].map((id) => close(id)));
+		},
+		syncExtensionTools() {
+			for (const s of live.values())
+				try {
+					s.syncExtensionTools();
+				} catch {
+					ctx.log.warn("could not update an MCP session's extension tools");
+				}
 		},
 		size: () => live.size,
 	};

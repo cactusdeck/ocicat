@@ -19,6 +19,7 @@ import { createTask } from "./tasks";
 import {
 	authenticateToken,
 	createToken,
+	currentTokenActor,
 	listTokens,
 	revokeToken,
 	tokenStillValid,
@@ -628,5 +629,104 @@ describe("a write token of someone demoted to guest (final wave M12)", () => {
 			createTask(ctx, actor, { projectId: pul.id, title: "No" }),
 		);
 		expect(e?.code).toBe("forbidden");
+	});
+});
+
+describe("currentTokenActor", () => {
+	async function held(over: Record<string, unknown> = {}) {
+		const w = await setup();
+		const made = await w.make(over);
+		const found = await authenticateToken(w.ctx, made.token, w.ctx.now(), {
+			via: "mcp",
+			agentSessionId: `${made.prefix}.mcp-abc`,
+		});
+		const actor = JSON.parse(JSON.stringify(found?.actor)) as Extract<
+			Actor,
+			{ kind: "user" }
+		>;
+		return { ...w, made, actor };
+	}
+
+	it("is the same actor while the token opens the door", async () => {
+		for (const scope of ["read", "write"]) {
+			const w = await held({ scope });
+			expect(await currentTokenActor(w.ctx, w.actor)).toEqual(w.actor);
+		}
+	});
+
+	it("takes the token's name from the database and keeps the name a client reported", async () => {
+		const w = await held();
+		const given = structuredClone(w.actor);
+		Object.assign(given.token ?? {}, { name: "Otro", clientName: "Agente" });
+		const now = await currentTokenActor(w.ctx, given);
+		expect(now).toMatchObject({
+			via: "mcp",
+			token: { name: "Laptop", clientName: "Agente" },
+		});
+	});
+
+	it("is nobody once revoked, expired, disabled or out of the workspace", async () => {
+		const changes: Array<(w: Awaited<ReturnType<typeof held>>) => unknown> = [
+			(w) =>
+				w.ctx.db
+					.update(apiTokens)
+					.set({ revokedAt: w.ctx.now() })
+					.where(eq(apiTokens.id, w.made.id)),
+			(w) =>
+				w.ctx.db
+					.update(apiTokens)
+					.set({ expiresAt: w.ctx.now() })
+					.where(eq(apiTokens.id, w.made.id)),
+			(w) =>
+				w.ctx.db
+					.update(users)
+					.set({ disabledAt: w.ctx.now() })
+					.where(eq(users.id, w.ana.id)),
+			(w) =>
+				w.ctx.db.delete(memberships).where(eq(memberships.userId, w.ana.id)),
+		];
+		for (const change of changes) {
+			const w = await held();
+			await change(w);
+			expect(await currentTokenActor(w.ctx, w.actor)).toBeNull();
+		}
+	});
+
+	it("is nobody when what it claims is not the token's", async () => {
+		const w = await held({ scope: "read" });
+		const token = w.actor.token;
+		if (!token) throw new Error("no token");
+		const forged: unknown[] = [
+			null,
+			undefined,
+			"ana",
+			{ kind: "system" },
+			{ ...w.actor, token: undefined },
+			{ ...w.actor, token: null },
+			{ ...w.actor, userId: w.bob.id },
+			{ ...w.actor, agentSessionId: "AAAAAAAA.mcp-abc" },
+			{ ...w.actor, agentSessionId: 7 },
+			{ ...w.actor, token: { ...token, id: "x" } },
+			{ ...w.actor, token: { ...token, id: 7 } },
+			{ ...w.actor, token: { ...token, scope: "write" } },
+			{ ...w.actor, token: { ...token, workspaceId: w.other.id } },
+			{ ...w.actor, token: { ...token, projectIds: [w.pul.id] } },
+			{ ...w.actor, token: { ...token, projectIds: undefined } },
+		];
+		for (const given of forged)
+			expect(await currentTokenActor(w.ctx, given as Actor)).toBeNull();
+	});
+
+	it("a limited token stays as limited", async () => {
+		const w = await setup();
+		const made = await w.make({ projectIds: [w.pul.id] });
+		const found = await authenticateToken(w.ctx, made.token, w.ctx.now());
+		const given = found?.actor as Extract<Actor, { kind: "user" }>;
+		expect(await currentTokenActor(w.ctx, given)).toMatchObject({
+			token: { projectIds: [w.pul.id] },
+		});
+		const wide = structuredClone(given);
+		Object.assign(wide.token ?? {}, { projectIds: null });
+		expect(await currentTokenActor(w.ctx, wide)).toBeNull();
 	});
 });

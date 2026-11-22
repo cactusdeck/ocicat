@@ -213,7 +213,6 @@ export async function makeTestApp(
 	);
 	const clock = { now: 1_000_000 };
 	const limits = createLimits(() => clock.now);
-	const mcp = createMcp({ ctx, timeZone: config.timeZone });
 	const imports = createImportJobs({ ctx });
 	// Quiet: the host's lines land in `ctx.warnings` (errors too), not on the console.
 	const extensions = createExtensionHost({
@@ -225,6 +224,7 @@ export async function makeTestApp(
 			error: (m) => ctx.log.warn(m),
 		},
 	});
+	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions });
 	const app = createApp({
 		ctx,
 		config,

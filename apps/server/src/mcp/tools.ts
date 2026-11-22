@@ -10,6 +10,7 @@ import {
 	createLabel,
 	createMilestone,
 	createTasks,
+	currentTokenActor,
 	deleteComment,
 	deleteTask,
 	findDeletedTask,
@@ -97,12 +98,14 @@ import {
 	type UndoInput,
 	type UpdateIssueInput,
 	type UpdateTaskInput,
+	unauthenticated,
 } from "@cactusdeck/pulso-shared";
 import type {
 	McpServer,
 	RegisteredTool,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { todayIn } from "../cycleJobs";
+import type { ExtensionCall } from "../extensions/host";
 import type { RateLimiter } from "../rateLimit";
 import {
 	clip,
@@ -123,7 +126,15 @@ import {
 	warningLines,
 	warningsField,
 } from "./format";
+import {
+	heldBack,
+	ModuleFailed,
+	runModuleTool,
+	sessionModuleTools,
+	type ToolHost,
+} from "./moduleTools";
 import { loadNames } from "./names";
+import { deleteNotAllowed, invalidArguments, readOnlyToken } from "./refusals";
 
 /** What a tool call knows: the services' context, who is calling and in which language to answer. */
 export interface Call {
@@ -1721,20 +1732,89 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 };
 
-/** Tools that change things: hidden from a read token, which gets a permission error if it calls one. */
-export const WRITE_TOOLS: ReadonlySet<string> = new Set(
+/** Community's tools that change things. */
+const WRITE_TOOLS: ReadonlySet<string> = new Set(
 	(Object.keys(SPECS) as McpToolName[]).filter((n) => SPECS[n].write),
 );
 
+/**
+ * Whether `name` changes things, Community's or the active extension's: hidden
+ * from a read token, which gets a permission error if it calls one.
+ */
+export const isWriteTool = (name: string, extensions?: ToolHost): boolean =>
+	WRITE_TOOLS.has(name) ||
+	(extensions?.tools().some((t) => t.name === name && t.write) ?? false);
+
 export interface ToolHandles {
 	delete: RegisteredTool;
+	/** Puts the active extension's tools in place of the last ones. */
+	syncExtensionTools(): void;
 }
 
 interface Extra {
 	authInfo?: { extra?: Record<string, unknown> };
 }
 
-/** Registers every tool on a session's server. Write tools stay hidden for a read token. */
+const localeOf = async (ctx: Ctx, actor: Actor): Promise<McpLocale> =>
+	(await requireUser(ctx.db, actor)).locale === "en" ? "en" : "es";
+
+/** What a tool that failed answers: never a message that was not meant for the client. */
+function failed(
+	ctx: Ctx,
+	name: string,
+	err: unknown,
+	locale: McpLocale,
+): ToolReply {
+	// A module's failure is already in the log, under its own id.
+	if (!(err instanceof PulsoError || err instanceof ModuleFailed))
+		ctx.log.warn(`MCP tool ${name} failed unexpectedly`);
+	return failure(errorText(err, locale));
+}
+
+/**
+ * `host.mcp.run`: runs a tool later, as whoever asked for it (what `beforeTool`
+ * held), inside the module's call `ext`. There is no `beforeTool` and no call
+ * limit; the rest is a direct call's, decided now: the actor is rebuilt from
+ * its token as the database has it, the arguments are validated again, and
+ * scope, workspace setting and permissions are checked again. It never
+ * rejects: a refusal is an error reply, worded like the direct one.
+ */
+export async function runHeldTool(
+	env: { ctx: Ctx; timeZone: string; ext: ExtensionCall },
+	name: string,
+	input: unknown,
+	asker: Actor,
+): Promise<ToolReply> {
+	const { ctx, ext } = env;
+	let locale: McpLocale = "es";
+	try {
+		const actor = await currentTokenActor(ctx, asker);
+		if (actor?.kind !== "user" || !actor.token) throw unauthenticated();
+		locale = await localeOf(ctx, actor);
+		const { scope, workspaceId: ws } = actor.token;
+		const call: Call = { ctx, actor, ws, locale, timeZone: env.timeZone };
+		if (!Object.hasOwn(SPECS, name))
+			return await runModuleTool(ext, { name, input, call }, { hook: false });
+		const own = name as McpToolName;
+		const spec = SPECS[own] as Spec<McpToolName>;
+		if (spec.write && scope !== "write") throw readOnlyToken(locale);
+		if (
+			own === "delete_issue" &&
+			(await getWorkspace(ctx, actor, ws)).mcpAllowDelete !== true
+		)
+			throw deleteNotAllowed(locale);
+		const checked = MCP_TOOL_INPUTS[own].safeParse(input);
+		if (!checked.success) throw invalidArguments(checked.error.issues, locale);
+		return await spec.run(checked.data as Inputs[McpToolName], call);
+	} catch (err) {
+		return failed(ctx, name, err, locale);
+	}
+}
+
+/**
+ * Registers every tool on a session's server, the active extension's included.
+ * Write tools stay hidden for a read token.
+ */
 export function registerTools(
 	server: McpServer,
 	env: {
@@ -1745,9 +1825,37 @@ export function registerTools(
 		timeZone: string;
 		/** Told the name of every tool a client calls (for "Probar conexión"). */
 		onCall?: (tool: string) => void;
+		/** Where the extension's tools and its `beforeTool` come from. */
+		extensions?: ToolHost | undefined;
 	},
 	scope: "read" | "write",
 ): ToolHandles {
+	/**
+	 * The callback of the tool `name`: who calls, the call limit and "Probar
+	 * conexión", then `run`, with whatever it throws worded for the client.
+	 */
+	const handler =
+		(name: string, run: (input: unknown, call: Call) => Promise<ToolReply>) =>
+		async (input: unknown, extra: Extra) => {
+			const actor = extra.authInfo?.extra?.actor as Actor | undefined;
+			if (actor?.kind !== "user" || !actor.token)
+				return failure(errorText(unauthenticated(), "es"));
+			let locale: McpLocale = "es";
+			try {
+				locale = await localeOf(env.ctx, actor);
+				env.limiter.hit(env.sessionKey);
+				env.onCall?.(name);
+				return await run(input, {
+					ctx: env.ctx,
+					actor,
+					ws: actor.token.workspaceId,
+					locale,
+					timeZone: env.timeZone,
+				});
+			} catch (err) {
+				return failed(env.ctx, name, err, locale);
+			}
+		};
 	const handles: Partial<Record<McpToolName, RegisteredTool>> = {};
 	for (const name of Object.keys(SPECS) as McpToolName[]) {
 		const spec = SPECS[name] as Spec<McpToolName>;
@@ -1762,36 +1870,19 @@ export function registerTools(
 					openWorldHint: false,
 				},
 			},
-			(async (input: Inputs[McpToolName], extra: Extra) => {
-				const actor = extra.authInfo?.extra?.actor as Actor | undefined;
-				if (actor?.kind !== "user" || !actor.token)
-					return failure(
-						errorText(
-							new PulsoError("unauthenticated", "Inicia sesión para continuar"),
-							"es",
-						),
-					);
-				let locale: McpLocale = "es";
-				try {
-					locale =
-						(await requireUser(env.ctx.db, actor)).locale === "en"
-							? "en"
-							: "es";
-					env.limiter.hit(env.sessionKey);
-					env.onCall?.(name);
-					const call: Call = {
-						ctx: env.ctx,
-						actor,
-						ws: actor.token.workspaceId,
-						locale,
-						timeZone: env.timeZone,
-					};
-					return await (spec.run as Handler<McpToolName>)(input, call);
-				} catch (err) {
-					if (!(err instanceof PulsoError))
-						env.ctx.log.warn(`MCP tool ${name} failed unexpectedly`);
-					return failure(errorText(err, locale));
+			handler(name, async (input, call) => {
+				const ext = env.extensions?.enter();
+				if (ext) {
+					// Only the hook is the module's: the tool itself holds no deactivation.
+					try {
+						const q = { name, input, write: spec.write, call };
+						const held = await heldBack(ext, q);
+						if (held) return held;
+					} finally {
+						ext.leave();
+					}
 				}
+				return spec.run(input as Inputs[McpToolName], call);
 			}) as never,
 		);
 		if (spec.write && scope === "read") tool.disable();
@@ -1800,5 +1891,24 @@ export function registerTools(
 	const del = handles.delete_issue;
 	if (!del) throw new Error("delete_issue is not registered");
 	del.disable();
-	return { delete: del };
+	const moduleTools = sessionModuleTools({
+		server,
+		extensions: env.extensions,
+		scope,
+		handler: (name) =>
+			handler(name, async (input, call) => {
+				const ext = env.extensions?.enter() ?? null;
+				try {
+					return await runModuleTool(
+						ext,
+						{ name, input, call },
+						{ hook: true },
+					);
+				} finally {
+					ext?.leave();
+				}
+			}),
+	});
+	moduleTools.sync();
+	return { delete: del, syncExtensionTools: moduleTools.sync };
 }

@@ -43,8 +43,11 @@ export async function call(
 }
 
 /** `bootWork()` plus a real HTTP server, so the SDK's own client talks to `/mcp`. */
-export async function bootMcp(config: Partial<Config> = {}) {
-	const w = await bootWork(config);
+export async function bootMcp(
+	config: Partial<Config> = {},
+	app: Parameters<typeof bootWork>[1] = {},
+) {
+	const w = await bootWork(config, app);
 	const server = serve({
 		fetch: w.t.app.fetch,
 		port: 0,
@@ -64,6 +67,7 @@ export async function bootMcp(config: Partial<Config> = {}) {
 	});
 	return {
 		...w,
+		server,
 		url,
 		mcpUrl: `${url}/mcp`,
 		/** A connected SDK client (initialize done) that sends `token` as Bearer. */
@@ -107,6 +111,25 @@ export async function bootMcp(config: Partial<Config> = {}) {
 			});
 		},
 	};
+}
+
+/** What a tool answered, as text: an extension's reply need not be JSON. */
+export async function ask(
+	client: Client,
+	name: string,
+	args: Record<string, unknown> = {},
+): Promise<{ isError: boolean; text: string }> {
+	try {
+		const res = await client.callTool({ name, arguments: args });
+		const parts = res.content as { type: string; text?: string }[];
+		return {
+			isError: res.isError === true,
+			text: parts.map((p) => p.text ?? "").join(""),
+		};
+	} catch (err) {
+		if (err instanceof McpError) return { isError: true, text: err.message };
+		throw err;
+	}
 }
 
 export const INITIALIZE = {
