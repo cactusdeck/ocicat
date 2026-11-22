@@ -12,6 +12,7 @@ import { labels, taskLabels } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { labelRemovedEvent, recordTaskEvents } from "./events";
 import { announce, announceFewTasks, groupEvent } from "./realtime";
 import { parseInput } from "./validate";
@@ -128,6 +129,13 @@ export async function createLabel(
 		} satisfies typeof labels.$inferInsert;
 		await tx.insert(labels).values(row);
 		announce(tx, groupEvent("labels", ws.id, null, actor, ctx));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "label.changed",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: row.id,
+			data: { change: "created", name: row.name },
+		});
 		return toLabelDTO(row);
 	});
 }
@@ -148,6 +156,13 @@ export async function updateLabel(
 		if (data.color !== undefined) changes.color = data.color;
 		await tx.update(labels).set(changes).where(eq(labels.id, label.id));
 		announce(tx, groupEvent("labels", label.workspaceId, null, actor, ctx));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "label.changed",
+			workspaceId: label.workspaceId,
+			projectId: null,
+			targetId: label.id,
+			data: { change: "updated", name: changes.name ?? label.name },
+		});
 		return toLabelDTO({ ...label, ...changes });
 	});
 }
@@ -176,6 +191,13 @@ export async function deleteLabel(
 		);
 		await tx.delete(labels).where(eq(labels.id, label.id));
 		announce(tx, groupEvent("labels", label.workspaceId, null, actor, ctx));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "label.changed",
+			workspaceId: label.workspaceId,
+			projectId: null,
+			targetId: label.id,
+			data: { change: "deleted", name: label.name },
+		});
 		await announceFewTasks(
 			tx,
 			ctx,

@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import type { Actor, ByteStream, Ctx } from "../ctx";
 import { boardBackgrounds, projects } from "../db/schema";
 import { runTx } from "../db/tx";
+import { recordAdminEvent } from "./adminEvents";
 import { loadProjectFor, removeFile, toProjectDetail } from "./projects";
 import { announce, projectEvent } from "./realtime";
 
@@ -93,6 +94,14 @@ export async function setBoardBackgroundImage(
 				.set({ background })
 				.where(eq(projects.id, projectId));
 			announce(tx, projectEvent("updated", project, actor, ctx));
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "project.updated",
+				workspaceId: project.workspaceId,
+				projectId: project.id,
+				targetId: project.id,
+				data: { fields: "background" },
+			});
+
 			return toProjectDetail(tx, { ...project, background }, actor);
 		});
 		if (replaced !== null) await removeFile(ctx, replaced);
@@ -130,6 +139,13 @@ export async function clearBoardBackground(
 				.set({ background: null })
 				.where(eq(projects.id, projectId));
 			announce(tx, projectEvent("updated", project, actor, ctx));
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "project.updated",
+				workspaceId: project.workspaceId,
+				projectId: project.id,
+				targetId: project.id,
+				data: { fields: "background" },
+			});
 		}
 		return toProjectDetail(tx, { ...project, background: null }, actor);
 	});

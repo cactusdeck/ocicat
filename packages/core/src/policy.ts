@@ -65,21 +65,25 @@ const tokenOf = (actor: Actor): ActorToken | undefined =>
  * What the token itself allows, before any rule about the person. A token can
  * only take rights away: it never makes `can` answer yes where the person
  * could not. Tokens do not administer (project, workspace, members, teams) and
- * never touch the instance.
+ * never touch the instance. An `ext.*` action is open to a token only when the
+ * extension lists it in `ctx.hooks.tokenActions` (`read`: any scope, `write`:
+ * scope `write`), with the same workspace and project limits.
  */
 function tokenAllows(
+	ctx: Ctx,
 	token: ActorToken,
 	action: Action,
 	resource: Resource,
 ): boolean {
 	if (resource.type === "instance") return false;
 	if (resource.workspaceId !== token.workspaceId) return false;
-	const read = TOKEN_READ_ACTIONS.includes(action);
-	if (
-		!read &&
-		!(token.scope === "write" && TOKEN_WRITE_ACTIONS.includes(action))
-	)
-		return false;
+	// An extension may open its own actions to tokens, never Community's.
+	const ext = action.startsWith("ext.") ? ctx.hooks.tokenActions : null;
+	const read = ext ? ext.read.has(action) : TOKEN_READ_ACTIONS.includes(action);
+	const write = ext
+		? ext.write.has(action)
+		: TOKEN_WRITE_ACTIONS.includes(action);
+	if (!read && !(token.scope === "write" && write)) return false;
 	if (resource.type === "project")
 		return (
 			token.projectIds === null || token.projectIds.includes(resource.projectId)
@@ -321,6 +325,8 @@ async function canOnProject(
 const communityWith =
 	(memo?: AccessMemo): Policy =>
 	async ({ ctx, actor, action, resource }) => {
+		// Community grants no extension action to anyone: only a policy can.
+		if (action.startsWith("ext.")) return false;
 		if (actor.kind === "system") return true;
 
 		const user = memo
@@ -355,6 +361,8 @@ export const communityPolicy: Policy = communityWith();
  * order (each may answer or call `next()`), ending in `communityPolicy`.
  * Unknown or disabled users are denied before any extension policy runs, and a
  * token's own limits (scope, project list, workspace) come right after that.
+ * A policy's "yes" on the instance or an instance action (`instance.manage`,
+ * `workspace.create`) still needs Community's.
  * `memo` (one service call, same `db`) only saves queries: it changes no answer,
  * and extension policies are still called for every resource.
  */
@@ -371,20 +379,31 @@ export async function can(
 		const user = m ? await m.user() : await loadUser(db, actor.userId);
 		if (!user || user.disabledAt !== null) return false;
 		// The token's own limits come before every rule, extension ones included.
-		if (actor.token && !tokenAllows(actor.token, action, resource))
+		if (actor.token && !tokenAllows(ctx, actor.token, action, resource))
 			return false;
 	}
 
 	// Policies read through `ctx.db`; point it at `db` so a transaction is honoured.
 	const scoped = db === ctx.db ? ctx : ({ ...ctx, db } as Ctx);
 	const q = { ctx: scoped, actor, action, resource };
+	const community = communityWith(m);
+	const policies = scoped.policies;
 	const run = (i: number): Promise<boolean> => {
-		const policy = scoped.policies[i];
+		const policy = policies[i];
 		return policy
 			? policy(q, () => run(i + 1))
-			: communityWith(m)(q, async () => false);
+			: community(q, async () => false);
 	};
-	return run(0);
+	const allowed = await run(0);
+	// No policy makes anyone an installation admin or a workspace creator:
+	// for the instance and its actions, Community's "no" wins.
+	if (
+		allowed &&
+		policies.length > 0 &&
+		(resource.type === "instance" || INSTANCE_ACTIONS.includes(action))
+	)
+		return community(q, async () => false);
+	return allowed;
 }
 
 /** Throws `PulsoError` unless `actor` may perform `action` on `resource`. */

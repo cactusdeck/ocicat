@@ -11,6 +11,7 @@ import { memberships, passwordResets, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { assertCan, can } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { revokeUserSessions } from "./auth";
 import { mailLocale, mailReady } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
@@ -209,7 +210,11 @@ export async function createPasswordResetLink(
 	ctx: Ctx,
 	actor: Actor,
 	userId: string,
-	opts: { instanceAdminOnly?: boolean } = {},
+	opts: {
+		instanceAdminOnly?: boolean;
+		/** The workspace the admin went through, for the admin event. */
+		workspaceId?: string;
+	} = {},
 ): Promise<{ url: string }> {
 	// Handed over by an admin, not mailed: proves nothing about the address.
 	// The rules run inside the transaction that writes the link.
@@ -225,7 +230,16 @@ export async function createPasswordResetLink(
 						{ type: "instance" },
 						tx,
 					);
-				return authorizeResetLink(ctx, actor, userId, tx);
+				const target = await authorizeResetLink(ctx, actor, userId, tx);
+				// Never the link: it carries the token.
+				await recordAdminEvent(ctx, tx, actor, {
+					kind: "user.reset_link_created",
+					workspaceId: opts.workspaceId ?? null,
+					projectId: null,
+					targetId: target,
+					data: {},
+				});
+				return target;
 			},
 			false,
 		),
@@ -317,5 +331,5 @@ export async function createMemberPasswordResetLink(
 			"not_found",
 			"Esa persona no pertenece a este espacio",
 		);
-	return createPasswordResetLink(ctx, actor, userId);
+	return createPasswordResetLink(ctx, actor, userId, { workspaceId: ws.id });
 }

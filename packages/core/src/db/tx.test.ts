@@ -2,7 +2,13 @@ import { PulsoError } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { createTestCtx } from "../testing/harness";
 import { instanceSettings } from "./schema";
-import { runTx } from "./tx";
+import {
+	afterCommitIdle,
+	queueAfterCommit,
+	queueLiveEvent,
+	runTx,
+	savepoint,
+} from "./tx";
 
 const keys = async (ctx: Awaited<ReturnType<typeof createTestCtx>>) =>
 	(await ctx.db.select().from(instanceSettings)).map((r) => r.key);
@@ -50,5 +56,57 @@ describe("runTx", () => {
 		await expect(
 			runTx(ctx, async (tx) => runTx({ ...ctx, db: tx }, async () => 1)),
 		).rejects.toThrow(/cannot be nested/);
+	});
+});
+
+describe("savepoint", () => {
+	const live = (workspaceId: string) => ({
+		event: { type: "theme" as const, workspaceId, version: 1, at: 1 },
+	});
+
+	it("keeps what a savepoint announced and queued only when it succeeds", async () => {
+		const ctx = await createTestCtx();
+		const ran: string[] = [];
+		await runTx(ctx, async (tx) => {
+			await savepoint(tx, async (sp) => {
+				await sp.insert(instanceSettings).values({ key: "kept", value: "1" });
+				queueLiveEvent(sp, live("kept"));
+				queueAfterCommit(sp, async () => void ran.push("kept"));
+			});
+			await savepoint(tx, async (sp) => {
+				await sp.insert(instanceSettings).values({ key: "gone", value: "1" });
+				queueLiveEvent(sp, live("gone"));
+				queueAfterCommit(sp, async () => void ran.push("gone"));
+				throw new Error("undo this part");
+			}).catch(() => undefined);
+		});
+		await afterCommitIdle(ctx);
+		expect(await keys(ctx)).toEqual(["kept"]);
+		expect(
+			ctx.published.map((e) =>
+				e.event.type === "theme" ? e.event.workspaceId : null,
+			),
+		).toEqual(["kept"]);
+		expect(ran).toEqual(["kept"]);
+	});
+
+	it("refuses a runTx on a ctx whose db is the savepoint", async () => {
+		const ctx = await createTestCtx();
+		await expect(
+			runTx(ctx, (tx) =>
+				savepoint(tx, async (sp) => runTx({ ...ctx, db: sp }, async () => 1)),
+			),
+		).rejects.toThrow(/cannot be nested/);
+	});
+
+	it("drops after-commit work when the whole transaction fails", async () => {
+		const ctx = await createTestCtx();
+		const ran: string[] = [];
+		await runTx(ctx, async (tx) => {
+			queueAfterCommit(tx, async () => void ran.push("x"));
+			throw new Error("rolled back");
+		}).catch(() => undefined);
+		await afterCommitIdle(ctx);
+		expect(ran).toEqual([]);
 	});
 });

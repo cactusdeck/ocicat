@@ -9,6 +9,7 @@ export * from "./rank";
 export * from "./realtimeLimits";
 export * from "./schemas/activity";
 export * from "./schemas/admin";
+export * from "./schemas/adminEvents";
 export * from "./schemas/agent";
 export * from "./schemas/appearance";
 export * from "./schemas/attachment";

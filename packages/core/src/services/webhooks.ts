@@ -25,6 +25,7 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, assertNoToken, can } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { newWebhookSecret, type WebhookAddressCheck } from "./agents";
 import { newOrderedId } from "./orderedId";
 import { loadTaskFor } from "./taskReads";
@@ -265,6 +266,14 @@ export async function createWebhook(
 			createdAt: ctx.now(),
 		};
 		await tx.insert(webhooks).values(row);
+		// Never the address: it may carry a key of the receiver's.
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "integration.changed",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: row.id,
+			data: { integration: "webhook", change: "created" },
+		});
 		return { webhook: toWebhookDTO(row), secret };
 	});
 }
@@ -358,6 +367,19 @@ export async function updateWebhook(
 				pausedReason: next.pausedReason,
 			})
 			.where(eq(webhooks.id, current.id));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "integration.changed",
+			workspaceId: current.workspaceId,
+			projectId: null,
+			targetId: current.id,
+			data: {
+				integration: "webhook",
+				change: "updated",
+				moved,
+				rotated: freshEnc !== null,
+				active: next.active,
+			},
+		});
 		return {
 			webhook: toWebhookDTO(next),
 			...(fresh !== null ? { secret: fresh } : {}),
@@ -375,6 +397,13 @@ export async function deleteWebhook(
 	await runTx(ctx, async (tx) => {
 		const row = await loadManaged(ctx, actor, id, tx);
 		await tx.delete(webhooks).where(eq(webhooks.id, row.id));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "integration.changed",
+			workspaceId: row.workspaceId,
+			projectId: null,
+			targetId: row.id,
+			data: { integration: "webhook", change: "deleted" },
+		});
 	});
 }
 

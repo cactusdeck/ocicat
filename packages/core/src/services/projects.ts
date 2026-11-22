@@ -32,7 +32,7 @@ import {
 	teams,
 	users,
 } from "../db/schema";
-import { runTx } from "../db/tx";
+import { runTx, savepoint } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import {
 	type AccessMemos,
@@ -41,6 +41,7 @@ import {
 	createAccessMemo,
 	projectNotFound,
 } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { toBackgroundDTO, toProjectDTO } from "./mappers";
 import { announce, groupEvent, projectEvent } from "./realtime";
 import { parseInput } from "./validate";
@@ -420,6 +421,13 @@ export async function createProject(
 			})),
 		);
 		announce(tx, projectEvent("created", row, actor, ctx));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "project.created",
+			workspaceId: ws.id,
+			projectId: row.id,
+			targetId: row.id,
+			data: { name: row.name, key, visibility: row.visibility },
+		});
 		return {
 			...toProjectDTO(row),
 			statuses: await loadStatusDTOs(tx, row.id),
@@ -580,7 +588,7 @@ export async function updateProject(
 				// rest of the transaction, and takenKeys still has to read.
 				const key = data.key;
 				try {
-					await tx.transaction(async (sp) => {
+					await savepoint(tx, async (sp) => {
 						await sp.insert(projectKeys).values({
 							workspaceId: project.workspaceId,
 							key,
@@ -602,6 +610,18 @@ export async function updateProject(
 		if (Object.keys(changes).length > 0) {
 			await tx.update(projects).set(changes).where(eq(projects.id, project.id));
 			announce(tx, projectEvent("updated", project, actor, ctx));
+			// Names of the fields only: descriptions and instructions are content.
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "project.updated",
+				workspaceId: project.workspaceId,
+				projectId: project.id,
+				targetId: project.id,
+				data: {
+					fields: Object.keys(changes).sort().join(","),
+					...(changes.name !== undefined ? { name: changes.name } : {}),
+					...(changes.key !== undefined ? { key: changes.key } : {}),
+				},
+			});
 		}
 		return toProjectDTO({ ...project, ...changes });
 	});
@@ -646,6 +666,14 @@ export async function setProjectArchived(
 			tx,
 			projectEvent(archived ? "archived" : "unarchived", project, actor, ctx),
 		);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "project.archived",
+			workspaceId: project.workspaceId,
+			projectId: project.id,
+			targetId: project.id,
+			data: { archived },
+		});
+
 		return toProjectDTO({ ...project, archivedAt });
 	});
 }
@@ -768,6 +796,18 @@ export async function setProjectAccess(
 			.where(eq(projects.id, project.id));
 		await replaceAccess(tx, project.id, access, ctx.now());
 		announce(tx, projectEvent("access", project, actor, ctx));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "project.access_changed",
+			workspaceId: project.workspaceId,
+			projectId: project.id,
+			targetId: project.id,
+			data: {
+				visibility: data.visibility,
+				teams: access.teamIds.length,
+				members: access.memberIds.length,
+			},
+		});
+
 		// Whoever stops reading the project never gets the event above: tell them
 		// (a targeted `members` one) so their screen drops it.
 		const after = new Set(await readersOf(ctx, tx, project));

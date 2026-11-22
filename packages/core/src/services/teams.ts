@@ -12,6 +12,7 @@ import { memberships, teamMembers, teams, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { toTeamDTO } from "./mappers";
 import { announceMember, announceTeamProjects } from "./realtime";
 import { parseInput } from "./validate";
@@ -108,6 +109,13 @@ export async function createTeam(
 		};
 		await tx.insert(teams).values(row);
 		announceMember(tx, ctx, actor, ws.id, null);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "team.changed",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: row.id,
+			data: { change: "created", name: row.name },
+		});
 		return toTeamDTO(row, []);
 	});
 }
@@ -156,6 +164,13 @@ export async function updateTeam(
 			.set({ name: data.name })
 			.where(eq(teams.id, team.id));
 		announceMember(tx, ctx, actor, team.workspaceId, null);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "team.changed",
+			workspaceId: team.workspaceId,
+			projectId: null,
+			targetId: team.id,
+			data: { change: "renamed", name: data.name },
+		});
 		return toTeamDTO(
 			{ ...team, name: data.name },
 			await memberIdsOf(tx, team.id),
@@ -175,6 +190,13 @@ export async function deleteTeam(
 		await announceTeamProjects(tx, ctx, actor, [team.id]);
 		await tx.delete(teamMembers).where(eq(teamMembers.teamId, team.id));
 		await tx.delete(teams).where(eq(teams.id, team.id));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "team.changed",
+			workspaceId: team.workspaceId,
+			projectId: null,
+			targetId: team.id,
+			data: { change: "deleted", name: team.name },
+		});
 	});
 }
 
@@ -219,6 +241,13 @@ export async function addTeamMember(
 			.onConflictDoNothing();
 		announceMember(tx, ctx, actor, team.workspaceId, userId);
 		await announceTeamProjects(tx, ctx, actor, [team.id]);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "team.changed",
+			workspaceId: team.workspaceId,
+			projectId: null,
+			targetId: team.id,
+			data: { change: "member_added", userId },
+		});
 		return toTeamDTO(team, await memberIdsOf(tx, team.id));
 	});
 }
@@ -238,6 +267,13 @@ export async function removeTeamMember(
 			);
 		announceMember(tx, ctx, actor, team.workspaceId, userId);
 		await announceTeamProjects(tx, ctx, actor, [team.id]);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "team.changed",
+			workspaceId: team.workspaceId,
+			projectId: null,
+			targetId: team.id,
+			data: { change: "member_removed", userId },
+		});
 		return toTeamDTO(team, await memberIdsOf(tx, team.id));
 	});
 }

@@ -15,6 +15,7 @@ import { instanceSettings, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { mailLocale, mailReady, scrubMailError } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
 import { parseInput } from "./validate";
@@ -161,6 +162,13 @@ export async function updateSmtpSettings(
 			await tx
 				.delete(instanceSettings)
 				.where(eq(instanceSettings.key, SETTING_KEY));
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "mail.changed",
+				workspaceId: null,
+				projectId: null,
+				targetId: null,
+				data: { configured: false },
+			});
 			return null;
 		}
 		const previous = await storedSmtpSettings(tx);
@@ -181,6 +189,20 @@ export async function updateSmtpSettings(
 			.insert(instanceSettings)
 			.values({ key: SETTING_KEY, value })
 			.onConflictDoUpdate({ target: instanceSettings.key, set: { value } });
+		// Never the password nor the user name it goes with.
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "mail.changed",
+			workspaceId: null,
+			projectId: null,
+			targetId: null,
+			data: {
+				configured: true,
+				host: next.host,
+				port: next.port,
+				security: next.security,
+				fromAddress: next.fromAddress,
+			},
+		});
 		return next;
 	});
 	return toDTO(ctx, stored);

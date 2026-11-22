@@ -39,7 +39,7 @@ import {
 	tasks,
 	webhookDeliveries,
 } from "../db/schema";
-import { runTx } from "../db/tx";
+import { runTx, savepoint } from "../db/tx";
 import type { Tx } from "../db/types";
 import { can } from "../policy";
 import { assertAssignable } from "./assignable";
@@ -1032,7 +1032,7 @@ async function undoGroup(
 		deleted: [],
 	};
 	try {
-		await tx.transaction(async (sp) => {
+		await savepoint(tx, async (sp) => {
 			let remaining = members;
 			let last: Outcome = no("changed_since");
 			while (remaining.length > 0) {

@@ -9,6 +9,7 @@ import type {
 import type { Actor, Ctx } from "../ctx";
 import { taskEvents } from "../db/schema";
 import type { Tx } from "../db/types";
+import { queueAfterCommitListeners, txCtx } from "../extensions";
 import { newOrderedId } from "./orderedId";
 import { queueTaskWebhooks } from "./webhookEvents";
 
@@ -82,6 +83,8 @@ export interface RecordOptions {
 	webhooks?: false;
 	/** When the events happened, if not now (an import keeps the original dates). */
 	at?: number;
+	/** The tasks come from an import: extension listeners are told so. */
+	imported?: true;
 }
 
 /** One task's events; `at` (an import's original date) wins over `opts.at` for them. */
@@ -94,9 +97,11 @@ export type TaskEventsEntry = {
 /**
  * Appends history rows for many tasks at once, inside the transaction that
  * changed them. Rows go in multi-row inserts of at most 500, so a bulk change
- * never costs one statement per task nor an unbounded one. The same events
- * queue the workspace webhooks they concern (`queueTaskWebhooks`), in the same
- * transaction, unless `opts.webhooks` is `false`.
+ * never costs one statement per task nor an unbounded one. Then the
+ * extension listeners (`ctx.hooks.taskEvents`) run in the same transaction,
+ * and the same events queue the workspace webhooks they concern
+ * (`queueTaskWebhooks`) unless `opts.webhooks` is `false`. The `afterCommit`
+ * listeners get the entries once the transaction commits.
  */
 export async function recordTaskEvents(
 	ctx: Ctx,
@@ -105,6 +110,8 @@ export async function recordTaskEvents(
 	entries: TaskEventsEntry[],
 	opts: RecordOptions = {},
 ): Promise<void> {
+	// Read once: an extension swaps these lists, never edits them in place.
+	const { taskEvents: listeners, afterCommit } = ctx.hooks;
 	const now = opts.at ?? ctx.now();
 	const actorId = actor.kind === "user" ? actor.userId : null;
 	const via = actorVia(actor);
@@ -123,6 +130,17 @@ export async function recordTaskEvents(
 	);
 	for (let i = 0; i < rows.length; i += CHUNK)
 		await tx.insert(taskEvents).values(rows.slice(i, i + CHUNK));
+	if (rows.length > 0 && (listeners.length > 0 || afterCommit.length > 0)) {
+		const imported = opts.imported ? ({ imported: true } as const) : {};
+		const args = { ctx: txCtx(ctx, tx), tx, actor, entries, ...imported };
+		for (const listener of listeners) await listener(args);
+		queueAfterCommitListeners(ctx, tx, afterCommit, {
+			kind: "task",
+			entries,
+			actor,
+			...imported,
+		});
+	}
 	if (opts.webhooks !== false) await queueTaskWebhooks(ctx, tx, actor, entries);
 }
 

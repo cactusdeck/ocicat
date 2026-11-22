@@ -1,4 +1,5 @@
 import {
+	type AdminEventData,
 	type AgentDTO,
 	type AgentWebhookDTO,
 	COLOR_NAMES,
@@ -25,6 +26,7 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, can } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { NEW_USER_NOTIFY_PREFS } from "./notifyPrefs";
 import {
 	announce,
@@ -253,6 +255,13 @@ export async function createAgent(
 		announceMember(tx, ctx, actor, ws.id, row.id);
 		for (const p of granted)
 			announce(tx, projectEvent("access", p, actor, ctx));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "agent.created",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: row.id,
+			data: { name: row.name, projects: granted.length },
+		});
 		return toAgentDTO(row, undefined, 0);
 	});
 }
@@ -298,6 +307,13 @@ export async function updateAgent(
 		};
 		await tx.update(users).set(patch).where(eq(users.id, user.id));
 		announceMember(tx, ctx, actor, workspaceId, null);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "agent.updated",
+			workspaceId,
+			projectId: null,
+			targetId: user.id,
+			data: { change: "profile", name: patch.name ?? user.name },
+		});
 		return describeOne(tx, ctx, { ...user, ...patch });
 	});
 }
@@ -323,6 +339,13 @@ export async function disableAgent(
 			.where(and(eq(apiTokens.userId, user.id), isNull(apiTokens.revokedAt)));
 		announceMember(tx, ctx, actor, workspaceId, null);
 		announceAccessOf(tx, ctx, actor, [workspaceId], user.id);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "agent.disabled",
+			workspaceId,
+			projectId: null,
+			targetId: user.id,
+			data: { name: user.name },
+		});
 		return describeOne(tx, ctx, { ...user, disabledAt: now });
 	});
 }
@@ -344,6 +367,13 @@ export async function enableAgent(
 			.where(eq(users.id, user.id));
 		announceMember(tx, ctx, session, workspaceId, null);
 		announceAccessOf(tx, ctx, session, [workspaceId], user.id);
+		await recordAdminEvent(ctx, tx, session, {
+			kind: "agent.enabled",
+			workspaceId,
+			projectId: null,
+			targetId: user.id,
+			data: { name: user.name },
+		});
 		return describeOne(tx, ctx, { ...user, disabledAt: null });
 	});
 }
@@ -375,6 +405,7 @@ export async function createAgentToken(
 			const { user: now } = await loadAgent(tx, agentId);
 			if (now.disabledAt !== null) throw disabled();
 		},
+		session,
 	);
 }
 
@@ -420,6 +451,13 @@ export async function revokeAgentToken(
 			.set({ revokedAt: ctx.now() })
 			.where(eq(apiTokens.id, row.id));
 		announceAccessOf(tx, ctx, session, [workspaceId], user.id);
+		await recordAdminEvent(ctx, tx, session, {
+			kind: "token.revoked",
+			workspaceId,
+			projectId: null,
+			targetId: row.id,
+			data: { name: row.name, kind: row.kind, ownerId: user.id },
+		});
 	});
 }
 
@@ -528,12 +566,23 @@ export async function setAgentWebhook(
 	const fresh = data.url === null ? null : newWebhookSecret(ctx);
 	const freshEnc = fresh === null ? null : await ctx.secrets.encrypt(fresh);
 	return runTx(ctx, async (tx) => {
-		const { user } = await manageAgent(ctx, actor, agentId, tx);
+		const { user, workspaceId } = await manageAgent(ctx, actor, agentId, tx);
 		const current = await webhookOf(tx, user.id);
 		await assertMayMark(ctx, actor, current, data, tx);
+		// Never the address: it may carry a key of the receiver's.
+		const changed = (facts: AdminEventData) =>
+			recordAdminEvent(ctx, tx, actor, {
+				kind: "agent.updated",
+				workspaceId,
+				projectId: null,
+				targetId: user.id,
+				data: facts,
+			});
 		if (data.url === null) {
-			if (current)
+			if (current) {
 				await tx.delete(agentWebhooks).where(eq(agentWebhooks.userId, user.id));
+				await changed({ change: "webhook_removed" });
+			}
 			return { webhook: null, secret: null };
 		}
 		if (fresh === null || freshEnc === null) throw agentNotFound();
@@ -549,6 +598,7 @@ export async function setAgentWebhook(
 				pausedReason: null,
 			};
 			await tx.insert(agentWebhooks).values(row);
+			await changed({ change: "webhook_set", allowPrivate: row.allowPrivate });
 			return { webhook: toWebhookDTO(row), secret: fresh };
 		}
 		const moved = current.url !== data.url;
@@ -581,6 +631,12 @@ export async function setAgentWebhook(
 				pausedReason: next.pausedReason,
 			})
 			.where(eq(agentWebhooks.userId, user.id));
+		await changed({
+			change: "webhook_updated",
+			moved,
+			rotated: rotate,
+			allowPrivate,
+		});
 		return { webhook: toWebhookDTO(next), secret: rotate ? fresh : null };
 	});
 }

@@ -1,0 +1,101 @@
+import type { AdminEvent } from "@cactusdeck/pulso-shared";
+import type { Actor, Ctx } from "./ctx";
+import { queueAfterCommit } from "./db/tx";
+import type { Tx } from "./db/types";
+import type { TaskEventsEntry } from "./services/events";
+
+/**
+ * What a task-history listener receives, inside the transaction that wrote
+ * the history, after the rows are in and before the webhooks are queued.
+ * `ctx.db` is `tx`: a listener writes with it and must never call `runTx`
+ * (refused at once). Throwing rolls the whole change back.
+ */
+export interface TaskEventsHookArgs {
+	ctx: Ctx;
+	tx: Tx;
+	actor: Actor;
+	entries: readonly TaskEventsEntry[];
+	/** Set when the tasks come from an import (no webhooks, no notices). */
+	imported?: true;
+}
+
+/** Like `TaskEventsHookArgs`, for an administration event (`recordAdminEvent`). */
+export interface AdminEventHookArgs {
+	ctx: Ctx;
+	tx: Tx;
+	actor: Actor;
+	event: AdminEvent;
+}
+
+/** What `afterCommit` listeners receive once the transaction has committed. */
+export type AfterCommitEvent =
+	| {
+			kind: "task";
+			entries: readonly TaskEventsEntry[];
+			actor: Actor;
+			imported?: true;
+	  }
+	| { kind: "admin"; event: AdminEvent; actor: Actor };
+
+/**
+ * Where an extension plugs into core. Empty without one, and then costs
+ * nothing. The arrays are copy-on-write: whoever changes them replaces the
+ * array (inside `runTx`, so no transaction is in flight) and never mutates it,
+ * and a writer reads each list once when it starts.
+ */
+export interface ExtensionHooks {
+	/** Inside the transaction; see `TaskEventsHookArgs`. */
+	taskEvents: Array<(a: TaskEventsHookArgs) => Promise<void>>;
+	/** Inside the transaction; see `AdminEventHookArgs`. */
+	adminEvents: Array<(a: AdminEventHookArgs) => Promise<void>>;
+	/**
+	 * After the commit, in order, outside the write queue (a listener may call
+	 * `runTx`). A failure is only logged; it never undoes the change.
+	 */
+	afterCommit: Array<(e: AfterCommitEvent) => Promise<void>>;
+	/**
+	 * `ext.*` actions a token may perform: `read` with any scope, `write` with
+	 * scope `write`, always within the token's workspace and project list.
+	 * Anything that does not start with `ext.` is ignored.
+	 */
+	tokenActions: { read: ReadonlySet<string>; write: ReadonlySet<string> };
+}
+
+/** Hooks with nothing plugged in. */
+export function emptyHooks(): ExtensionHooks {
+	return {
+		taskEvents: [],
+		adminEvents: [],
+		afterCommit: [],
+		tokenActions: { read: new Set(), write: new Set() },
+	};
+}
+
+/** `ctx` reading and writing through `tx`: what listeners receive. */
+export function txCtx(ctx: Ctx, tx: Tx): Ctx {
+	return ctx.db === tx ? ctx : ({ ...ctx, db: tx } as Ctx);
+}
+
+/**
+ * Queues `listeners` (a list read when the writer started) for after the
+ * commit of `tx`, in order; one that fails is logged and the next still runs.
+ */
+export function queueAfterCommitListeners(
+	ctx: Ctx,
+	tx: Tx,
+	listeners: ExtensionHooks["afterCommit"],
+	event: AfterCommitEvent,
+): void {
+	if (listeners.length === 0) return;
+	queueAfterCommit(tx, async () => {
+		for (const listener of listeners) {
+			try {
+				await listener(event);
+			} catch (e) {
+				ctx.log.warn(
+					`an afterCommit listener failed: ${e instanceof Error ? e.message : String(e)}`,
+				);
+			}
+		}
+	});
+}

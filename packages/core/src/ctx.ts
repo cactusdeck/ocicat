@@ -1,6 +1,7 @@
 import type { LiveEventItem, SmtpSecurity } from "@cactusdeck/pulso-shared";
 import type { Dialect } from "./db/dialect";
 import type { Db, DbOrTx } from "./db/types";
+import type { ExtensionHooks } from "./extensions";
 
 export type Action =
 	| "instance.manage"
@@ -20,7 +21,13 @@ export type Action =
 	| "label.manage"
 	/** Milestones are for members and admins; guests do not see them. */
 	| "milestone.read"
-	| "milestone.manage";
+	| "milestone.manage"
+	/**
+	 * An extension's own actions (`ext.<id>.<name>`). Community never grants
+	 * one: only a policy in `ctx.policies` can, and a token only when the
+	 * extension declares it in `ctx.hooks.tokenActions`.
+	 */
+	| `ext.${string}`;
 
 export type Resource =
 	| { type: "instance" }
@@ -184,6 +191,17 @@ export interface Secrets {
 	decrypt(blob: string): Promise<string>;
 }
 
+/**
+ * Which transaction the running code is inside, across `await`s (the server
+ * and the test harness back it with Node's `AsyncLocalStorage`; core cannot).
+ * Lets `runTx` refuse at once a nested call made through a ctx captured
+ * before the transaction, which would otherwise wait on itself forever.
+ */
+export interface TxScope {
+	run<T>(tx: object, fn: () => T): T;
+	current(): object | undefined;
+}
+
 /** Everything a service needs from its environment; core never reaches for globals. */
 export interface Ctx {
 	db: Db;
@@ -213,6 +231,10 @@ export interface Ctx {
 	/** One-line operational warnings (never user-facing). */
 	log: { warn(message: string): void };
 	policies: Policy[];
+	/** Where an extension plugs in; `emptyHooks()` without one. */
+	hooks: ExtensionHooks;
+	/** Absent: a nested `runTx` through a captured ctx is not detected (and hangs). */
+	txScope?: TxScope;
 	publicUrl: string;
 	version: string;
 	providers: { google: boolean; github: boolean };

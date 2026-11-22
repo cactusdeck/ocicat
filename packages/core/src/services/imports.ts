@@ -33,6 +33,7 @@ import { readLinear } from "../import/linear";
 import type { ImportBundle } from "../import/model";
 import { readTrello } from "../import/trello";
 import { assertCan, assertNoToken } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import {
 	adjustmentWarnings,
 	assignableMembers,
@@ -718,6 +719,17 @@ export async function startImport(
 			announce(tx, projectEvent("created", p, actor, ctx));
 		if (actor.kind === "user")
 			announce(tx, importEvent(job, ctx), actor.userId);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "import.started",
+			workspaceId: job.workspaceId,
+			projectId: null,
+			targetId: job.id,
+			data: {
+				source: job.source,
+				projects: announced.length,
+				tasks: total,
+			},
+		});
 		const [row] = await tx
 			.select()
 			.from(importJobs)

@@ -848,7 +848,7 @@ async function writeTasks(ctx: Ctx, tx: Tx, w: TaskWrite): Promise<void> {
 		tx,
 		{ kind: "system", clientName: w.sourceName },
 		events,
-		{ webhooks: false },
+		{ webhooks: false, imported: true },
 	);
 	await insertInBatches(items, 500, (batch) =>
 		tx.insert(importItems).values(batch),

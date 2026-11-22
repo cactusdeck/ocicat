@@ -13,6 +13,7 @@ import { memberships, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { toWorkspaceDTO } from "./mappers";
 import { announce, groupEvent } from "./realtime";
 import { requireUser } from "./users";
@@ -93,6 +94,13 @@ export async function createWorkspace(
 			userId: creator.id,
 			role: "admin",
 			createdAt: now,
+		});
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "workspace.created",
+			workspaceId: row.id,
+			projectId: null,
+			targetId: row.id,
+			data: { name: row.name, slug: row.slug },
 		});
 		return toWorkspaceDTO(row);
 	});
@@ -180,6 +188,28 @@ export async function updateWorkspace(
 		if (Object.keys(changes).length === 0) return toWorkspaceDTO(ws);
 		await tx.update(workspaces).set(changes).where(eq(workspaces.id, ws.id));
 		announce(tx, groupEvent("members", ws.id, null, actor, ctx));
+		const renamed = {
+			...(changes.name !== undefined && changes.name !== ws.name
+				? { name: changes.name }
+				: {}),
+			...(changes.slug !== undefined ? { slug: changes.slug } : {}),
+		};
+		if (Object.keys(renamed).length > 0)
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "workspace.updated",
+				workspaceId: ws.id,
+				projectId: null,
+				targetId: ws.id,
+				data: renamed,
+			});
+		if (changes.mcpAllowDelete !== undefined)
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "settings.changed",
+				workspaceId: ws.id,
+				projectId: null,
+				targetId: ws.id,
+				data: { mcpAllowDelete: changes.mcpAllowDelete },
+			});
 		return toWorkspaceDTO({ ...ws, ...changes });
 	});
 }

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ import {
 import { MIGRATIONS, migrate } from "../db/migrate";
 import * as schema from "../db/schema";
 import type { Db } from "../db/types";
+import { emptyHooks } from "../extensions";
 import { testEngine } from "./engine";
 import { guardPglite } from "./pglite";
 import { watchPostgresJs } from "./postgresJs";
@@ -55,6 +57,9 @@ export type TestCtx = Ctx & {
 	/** Every warning passed to the default test logger. */
 	warnings: string[];
 };
+
+/** The transaction the running test code is inside (`Ctx.txScope`). */
+const txStore = new AsyncLocalStorage<object>();
 
 /** Fixed instant the test clock starts at: 2026-01-01T00:00:00Z. */
 export const TEST_EPOCH = Date.UTC(2026, 0, 1);
@@ -567,6 +572,12 @@ export async function createTestCtx(
 		},
 		log: { warn: (message) => warnings.push(message) },
 		policies: [],
+		hooks: emptyHooks(),
+		// Like the server's: a nested runTx through a captured ctx is refused.
+		txScope: {
+			run: (tx, fn) => txStore.run(tx, fn),
+			current: () => txStore.getStore(),
+		},
 		publicUrl: "https://pulso.test",
 		version: "0.0.0-test",
 		providers: { google: false, github: false },

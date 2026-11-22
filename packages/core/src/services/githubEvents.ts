@@ -28,6 +28,7 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { newWebhookSecret } from "./agents";
 import { type EventInput, recordTaskEvents } from "./events";
 import { newOrderedId } from "./orderedId";
@@ -179,6 +180,13 @@ export async function createGithubIntegration(
 			createdAt: ctx.now(),
 		};
 		await tx.insert(integrations).values(row);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "integration.changed",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: row.id,
+			data: { integration: "github", change: "created", label: row.label },
+		});
 		return { integration: toGithubIntegrationDTO(ctx, row), secret };
 	});
 }
@@ -208,6 +216,19 @@ export async function updateGithubIntegration(
 				moveOnMerge: next.moveOnMerge,
 			})
 			.where(eq(integrations.id, current.id));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "integration.changed",
+			workspaceId: current.workspaceId,
+			projectId: null,
+			targetId: current.id,
+			data: {
+				integration: "github",
+				change: "updated",
+				label: next.label,
+				moveOnOpen: next.moveOnOpen,
+				moveOnMerge: next.moveOnMerge,
+			},
+		});
 		return toGithubIntegrationDTO(ctx, next);
 	});
 }
@@ -222,6 +243,13 @@ export async function deleteGithubIntegration(
 	await runTx(ctx, async (tx) => {
 		const row = await loadManaged(ctx, actor, id, tx);
 		await tx.delete(integrations).where(eq(integrations.id, row.id));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "integration.changed",
+			workspaceId: row.workspaceId,
+			projectId: null,
+			targetId: row.id,
+			data: { integration: "github", change: "deleted", label: row.label },
+		});
 	});
 }
 
@@ -240,6 +268,19 @@ export async function rotateGithubSecret(
 			.update(integrations)
 			.set({ secretEnc })
 			.where(eq(integrations.id, row.id));
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "integration.changed",
+			workspaceId: row.workspaceId,
+			projectId: null,
+			targetId: row.id,
+			data: {
+				integration: "github",
+				change: "updated",
+				label: row.label,
+				rotated: true,
+			},
+		});
+
 		return {
 			integration: toGithubIntegrationDTO(ctx, { ...row, secretEnc }),
 			secret,

@@ -20,6 +20,7 @@ import { brandAssets, instanceSettings, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { allWorkspaceIds, announce } from "./realtime";
 import { parseInput } from "./validate";
 
@@ -295,6 +296,14 @@ export async function updateInstanceAppearance(
 		const at = ctx.now();
 		for (const workspaceId of await allWorkspaceIds(tx))
 			announce(tx, { type: "theme", workspaceId, version, at });
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "appearance.changed",
+			workspaceId: null,
+			projectId: null,
+			targetId: null,
+			data: { fields: Object.keys(patch).sort().join(",") },
+		});
+
 		return buildTheme(version, null, merged, null);
 	});
 }
@@ -336,6 +345,14 @@ export async function updateWorkspaceAppearance(
 			version,
 			at: ctx.now(),
 		});
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "appearance.changed",
+			workspaceId,
+			projectId: null,
+			targetId: workspaceId,
+			data: { fields: Object.keys(patch).sort().join(",") },
+		});
+
 		return buildTheme(
 			version,
 			workspaceId,

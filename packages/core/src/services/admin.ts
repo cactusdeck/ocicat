@@ -16,6 +16,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import { assertCan } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { toMeUserDTO, toWorkspaceDTO } from "./mappers";
 import { createPasswordResetLink } from "./passwordReset";
 import { allWorkspaceIds, announceAccessOf, announceMember } from "./realtime";
@@ -117,6 +118,13 @@ export async function setInstanceAdmin(
 			current = { ...target, isInstanceAdmin };
 			// An instance admin reads every workspace: tell them in each one.
 			announceAccessOf(tx, ctx, actor, await allWorkspaceIds(tx), userId);
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "instance_admin.changed",
+				workspaceId: null,
+				projectId: null,
+				targetId: userId,
+				data: { isInstanceAdmin },
+			});
 		}
 		const [seen] = await tx
 			.select({ at: max(sessions.lastSeenAt) })
@@ -220,6 +228,13 @@ export async function claimWorkspaceAdmin(
 				);
 		}
 		announceMember(tx, ctx, actor, ws.id, me.id);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "workspace.claimed",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: me.id,
+			data: { from: existing?.role ?? null },
+		});
 	});
 }
 

@@ -19,6 +19,7 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { revokeUserSessions } from "./auth";
 import { toMemberDTO } from "./mappers";
 import {
@@ -261,6 +262,13 @@ export async function updateMember(
 			// Guests cannot be in teams.
 			if (role === "guest") await dropTeamRows(tx, ws.id, userId);
 			announceMember(tx, ctx, actor, ws.id, userId);
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "member.role_changed",
+				workspaceId: ws.id,
+				projectId: null,
+				targetId: userId,
+				data: { role, from: target.membership.role },
+			});
 		}
 		return toMemberDTO(
 			target.user,
@@ -290,6 +298,13 @@ export async function removeMember(
 		if (await isLastAdmin(tx, ws.id, target)) throw lastAdmin();
 		await dropMember(tx, ctx.now(), ws.id, userId);
 		announceMember(tx, ctx, actor, ws.id, userId);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "member.removed",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: userId,
+			data: { role: target.membership.role },
+		});
 	});
 }
 
@@ -312,6 +327,13 @@ export async function leaveWorkspace(
 		if (await isLastAdmin(tx, ws.id, mine)) throw lastAdmin();
 		await dropMember(tx, ctx.now(), ws.id, user.id);
 		announceMember(tx, ctx, actor, ws.id, user.id);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "member.left",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: user.id,
+			data: { role: mine.membership.role },
+		});
 	});
 }
 
@@ -347,7 +369,7 @@ export async function setUserDisabled(
 				.update(users)
 				.set({ disabledAt: null })
 				.where(eq(users.id, userId));
-			if (target.disabledAt !== null)
+			if (target.disabledAt !== null) {
 				announceAccessOf(
 					tx,
 					ctx,
@@ -355,6 +377,14 @@ export async function setUserDisabled(
 					await watchedWorkspacesOf(tx, target),
 					userId,
 				);
+				await recordAdminEvent(ctx, tx, actor, {
+					kind: "user.enabled",
+					workspaceId: null,
+					projectId: null,
+					targetId: userId,
+					data: {},
+				});
+			}
 			return;
 		}
 		if (target.isInstanceAdmin && target.disabledAt === null) {
@@ -374,7 +404,7 @@ export async function setUserDisabled(
 				.set({ disabledAt: ctx.now() })
 				.where(eq(users.id, userId));
 		await revokeUserSessions(ctx, userId, undefined, tx);
-		if (target.disabledAt === null)
+		if (target.disabledAt === null) {
 			announceAccessOf(
 				tx,
 				ctx,
@@ -382,5 +412,13 @@ export async function setUserDisabled(
 				await watchedWorkspacesOf(tx, target),
 				userId,
 			);
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "user.disabled",
+				workspaceId: null,
+				projectId: null,
+				targetId: userId,
+				data: {},
+			});
+		}
 	});
 }

@@ -11,6 +11,7 @@ export * from "./db/schema";
 export * as schema from "./db/schema";
 export * from "./db/tx";
 export * from "./db/types";
+export * from "./extensions";
 export type {
 	ImportBundle,
 	ImportComment,
@@ -25,6 +26,7 @@ export * from "./netaddr";
 export * from "./policy";
 export * from "./services/activity";
 export * from "./services/admin";
+export * from "./services/adminEvents";
 export * from "./services/agentSessions";
 export * from "./services/agents";
 export * from "./services/agentWork";

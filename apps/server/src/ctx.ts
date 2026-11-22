@@ -1,6 +1,12 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Ctx, Db, Dialect } from "@cactusdeck/pulso-core";
+import {
+	type Ctx,
+	type Db,
+	type Dialect,
+	emptyHooks,
+} from "@cactusdeck/pulso-core";
 import { newId, randomToken, sha256Hex } from "./adapters/crypto";
 import { createDiskFileStore } from "./adapters/files";
 import { scryptHasher } from "./adapters/hasher";
@@ -39,6 +45,16 @@ export async function prepareStorage(
 	if (config.s3) await prepareTempDir(uploadTempDir(config));
 }
 
+/** Which transaction the running code is inside, across `await`s (see `Ctx.txScope`). */
+function txScopeOf(
+	store: AsyncLocalStorage<object>,
+): NonNullable<Ctx["txScope"]> {
+	return {
+		run: (tx, fn) => store.run(tx, fn),
+		current: () => store.getStore(),
+	};
+}
+
 /**
  * The one base `Ctx` of the process, over what `openDatabase` opened. Build it
  * once per database: core's write queue is keyed on the identity of `ctx.db`,
@@ -71,6 +87,8 @@ export function buildCtx(
 		bus: { publish() {} },
 		log: { warn: (message) => console.warn(`[pulso] ${message}`) },
 		policies: [],
+		hooks: emptyHooks(),
+		txScope: txScopeOf(new AsyncLocalStorage<object>()),
 		publicUrl: config.publicUrl,
 		version: readVersion(),
 		providers: {

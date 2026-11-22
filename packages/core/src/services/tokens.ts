@@ -19,6 +19,7 @@ import { apiTokens, memberships, oauthClients } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
 import { assertCan } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { readableProjectIds } from "./projects";
 import { announceAccessOf } from "./realtime";
 import {
@@ -111,7 +112,7 @@ export async function createToken(
 		type: "workspace",
 		workspaceId: ws.id,
 	});
-	return issueToken(ctx, session, ws, data);
+	return issueToken(ctx, session, ws, data, undefined, session);
 }
 
 /**
@@ -127,6 +128,8 @@ export async function issueToken(
 	data: CreateTokenInput,
 	/** Extra precondition checked inside the writing transaction. */
 	recheck?: (tx: Tx) => Promise<void>,
+	/** Who asked for it (an admin, for an agent's token); the owner by default. */
+	by: Actor = owner,
 ): Promise<CreatedTokenDTO> {
 	if (data.workspaceId !== ws.id)
 		throw new PulsoError(
@@ -227,6 +230,18 @@ export async function issueToken(
 					revokedAt: null,
 				};
 				await tx.insert(apiTokens).values(values);
+				await recordAdminEvent(ctx, tx, by, {
+					kind: "token.created",
+					workspaceId: ws.id,
+					projectId: null,
+					targetId: values.id,
+					data: {
+						name: values.name,
+						scope: values.scope,
+						ownerId: owner.userId,
+						projects: projectIds === null ? null : projectIds.length,
+					},
+				});
 				return values;
 			});
 			return { ...toTokenDTO(row, null), token: raw };
@@ -285,6 +300,13 @@ export async function revokeToken(
 			.where(eq(apiTokens.id, row.id));
 		// Tells the owner's open connections to look again; the hub closes the ones using this token.
 		announceAccessOf(tx, ctx, session, [row.workspaceId], row.userId);
+		await recordAdminEvent(ctx, tx, session, {
+			kind: "token.revoked",
+			workspaceId: row.workspaceId,
+			projectId: null,
+			targetId: row.id,
+			data: { name: row.name, kind: row.kind, ownerId: row.userId },
+		});
 	});
 }
 

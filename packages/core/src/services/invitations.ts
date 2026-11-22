@@ -25,6 +25,7 @@ import {
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
 import { assertCan, assertNoToken, can } from "../policy";
+import { recordAdminEvent } from "./adminEvents";
 import { createSession } from "./auth";
 import { mailLocale, mailReady, sendMailWithin } from "./mail";
 import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
@@ -255,6 +256,13 @@ export async function createInvitation(
 			emailedAt: null,
 		};
 		await tx.insert(invitations).values(row);
+		await recordAdminEvent(ctx, tx, actor, {
+			kind: "member.invited",
+			workspaceId: ws.id,
+			projectId: null,
+			targetId: row.id,
+			data: { role: row.role, email: row.email, teams: teamIds.length },
+		});
 		return { row, inviter, workspaceName: ws.name };
 	});
 
@@ -353,11 +361,19 @@ export async function revokeInvitation(
 				throw invitationNotFound();
 			throw e;
 		}
-		if (inv.revokedAt === null)
+		if (inv.revokedAt === null) {
 			await tx
 				.update(invitations)
 				.set({ revokedAt: ctx.now() })
 				.where(eq(invitations.id, inv.id));
+			await recordAdminEvent(ctx, tx, actor, {
+				kind: "invitation.revoked",
+				workspaceId: inv.workspaceId,
+				projectId: null,
+				targetId: inv.id,
+				data: { email: inv.email },
+			});
+		}
 	});
 }
 
@@ -453,6 +469,13 @@ export async function addMemberFromInvitation(
 		const joined: Actor = { kind: "user", userId, via: "web" };
 		announceMember(tx, ctx, joined, fresh.workspaceId, userId);
 		await announceTeamProjects(tx, ctx, joined, joinedTeams);
+		await recordAdminEvent(ctx, tx, joined, {
+			kind: "member.joined",
+			workspaceId: fresh.workspaceId,
+			projectId: null,
+			targetId: userId,
+			data: { role: fresh.role, invitationId: fresh.id },
+		});
 	}
 	if (fresh.email !== null)
 		await tx
