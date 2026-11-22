@@ -1,7 +1,7 @@
 import * as core from "@cactusdeck/pulso-core";
 import {
+	type Actor,
 	afterCommitIdle,
-	assertNoToken,
 	type Ctx,
 	type ExtensionHooks,
 	FILE_KEY,
@@ -14,7 +14,7 @@ import {
 	signInPerson,
 } from "@cactusdeck/pulso-core";
 import * as shared from "@cactusdeck/pulso-shared";
-import { EXTENSION_ID } from "@cactusdeck/pulso-shared";
+import { EXTENSION_ID, PulsoError } from "@cactusdeck/pulso-shared";
 import * as orm from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
@@ -23,9 +23,13 @@ import type { Config } from "../config";
 import { sanitizeNext } from "../http/routes/oauth";
 import { setSessionCookie } from "../http/session";
 import type { JobStep } from "../jobs";
-import { isPlainPath, methodPath } from "./published";
 import {
-	type ExtEnv,
+	isPlainPath,
+	methodPath,
+	type PublishedExtension,
+	publishedExtension,
+} from "./published";
+import {
 	type Extension,
 	type ExtensionParts,
 	type ExtensionStatus,
@@ -33,10 +37,29 @@ import {
 	type HostApi,
 } from "./types";
 
+/** Who really made a request, out of the module's reach. */
+export type Caller = {
+	actor: Actor | null;
+	/** It arrived with a token, accepted or not. */
+	withToken: boolean;
+};
+
 /** One call into the active extension, from entering to leaving. */
 export type ExtensionCall = {
 	ext: Extension;
 	parts: ExtensionParts;
+	/** The paths after `/api/v1` another site may post to, of this activation. */
+	publicPosts: readonly string[];
+	/**
+	 * Records who is behind `request`, the very object handed to the module,
+	 * until the call leaves: all `host.auth.signIn` goes by.
+	 */
+	forwarded(request: Request, caller: Caller): void;
+	/**
+	 * Runs `cut` if the 5 s bound passes with the call still in (at once if it
+	 * has passed): what would outlive `dispose` ends there.
+	 */
+	onAbandon(cut: () => void): void;
 	/** Says the call is over; calling it again does nothing. */
 	leave(): void;
 };
@@ -57,10 +80,10 @@ export interface ExtensionHost {
 	/**
 	 * Unplugs the active extension, if any; its tables and data stay. Before
 	 * `dispose` it waits for the calls and the module's maintenance step in
-	 * flight (5 s at most for both, then a step still running is given up on:
-	 * its sweep goes on) and for the after-commit work already queued (so
-	 * never await it, or `activate`, from any of those: it would wait for
-	 * itself).
+	 * flight (5 s at most for both, then responses still streaming are cut and
+	 * a step still running is given up on: its sweep goes on) and for the
+	 * after-commit work already queued (so never await it, or `activate`, from
+	 * any of those: it would wait for itself).
 	 */
 	deactivate(): Promise<void>;
 	/** `active` exactly while `active()` is not null. */
@@ -79,6 +102,16 @@ export interface ExtensionHost {
 	 * after `/api/v1`, all under `/ext/<id>/`.
 	 */
 	bearerRules(): ReadonlyArray<readonly [method: string, path: string]>;
+	/**
+	 * The active extension's valid `publicPosts`, as paths after `/api/v1`, all
+	 * under `/ext/<id>/`.
+	 */
+	publicPosts(): readonly string[];
+	/**
+	 * What `/instance` and `pulso.json` say of the active extension, copied
+	 * from what was validated when it was activated.
+	 */
+	published(): PublishedExtension;
 	/**
 	 * The active extension's housekeeping steps, wrapped: they never throw, and
 	 * one called after its extension left does nothing.
@@ -135,6 +168,12 @@ type Plugged = {
 	/** Called when the last of them leaves. */
 	lastLeft: (() => void) | null;
 	bearerRules: Array<[method: string, path: string]>;
+	publicPosts: string[];
+	published: PublishedExtension;
+	/** What to cut at the 5 s bound. */
+	cuts: Set<() => void>;
+	/** The bound passed. */
+	abandoned: boolean;
 	/** Delegates to the module's policy while `live`. */
 	policy: Policy | null;
 	listeners: Pick<ExtensionHooks, "taskEvents" | "adminEvents" | "afterCommit">;
@@ -157,6 +196,20 @@ const TOKEN_METHODS = new Set([
 ]);
 /** Plain segments, or `:` alone for any one: nothing a regular expression reads otherwise, dots aside. */
 const RULE_PATH = /^\/$|^(?:\/(?::|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))+$/;
+
+const forbidden = (message: string) => new PulsoError("forbidden", message);
+
+/** Where a sign-in goes: `next` as a header carries it, or `/` when none can. */
+function locationOf(publicUrl: string, next: string): string {
+	const url = `${publicUrl}${next}`;
+	if (!/[\u0100-\uffff]/.test(url)) return url;
+	try {
+		return encodeURI(url);
+	} catch {
+		// A lone surrogate: no path at all.
+		return `${publicUrl}/`;
+	}
+}
 
 /** `list` without the very functions in `taken` (by identity). */
 const without = <T>(list: readonly T[], taken: readonly T[]): T[] =>
@@ -240,6 +293,8 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 	}
 	if (p.bearerRules !== undefined && !Array.isArray(p.bearerRules))
 		bad("bearerRules no es una lista");
+	if (p.publicPosts !== undefined && !Array.isArray(p.publicPosts))
+		bad("publicPosts no es una lista");
 	if (p.loginMethods !== undefined) checkLoginMethods(p.loginMethods, bad);
 	if (p.web !== undefined) {
 		const web = p.web as { entry?: unknown; asset?: unknown } | null;
@@ -335,18 +390,30 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		};
 	};
 
+	// Who is behind each Request handed to a module, for as long as its call lasts.
+	const callers = new WeakMap<Request, Caller>();
+
 	const signIn: HostApi["auth"]["signIn"] = async (c, userId, options) => {
-		const actor = (c.env as ExtEnv["Bindings"] | undefined)?.actor ?? null;
-		const next = sanitizeNext(options?.next ?? undefined);
+		// Never `c.env`: the module may rewrite it, and nesting an app loses it.
+		const caller = callers.get(c.req.raw);
+		if (!caller)
+			throw forbidden(
+				"Pulso no reconoce esta petición: el inicio de sesión necesita la que recibió el módulo",
+			);
 		// A token must not turn into a session, whoever it belongs to.
-		assertNoToken(actor);
+		if (caller.withToken)
+			throw forbidden("Un token no puede iniciar una sesión");
+		const location = locationOf(
+			deps.config.publicUrl,
+			sanitizeNext(options?.next ?? undefined),
+		);
 		const token = await signInPerson(ctx, userId, {
 			userAgent: c.req.header("user-agent") ?? "",
 		});
 		// The cookie is about to be replaced: the session it pointed at must not outlive it.
-		if (actor) await logout(ctx, actor);
+		if (caller.actor) await logout(ctx, caller.actor);
 		setSessionCookie(c, deps.config, token);
-		return c.redirect(`${deps.config.publicUrl}${next}`, 302);
+		return c.redirect(location, 302);
 	};
 
 	const hostApi = (id: string): HostApi => ({
@@ -411,6 +478,20 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				return [];
 			},
 		);
+		const publicPosts = (parts.publicPosts ?? []).flatMap((path): string[] => {
+			if (
+				typeof path === "string" &&
+				path.startsWith("/") &&
+				// No trailing slash, wildcard or escape: one spelling, matched to the byte.
+				isPlainPath(path.slice(1)) &&
+				!path.startsWith("/api/")
+			)
+				return [`/ext/${ext.id}${path}`];
+			log.warn(
+				`${tag} se ignora la ruta pública «${String(path)}»: solo vale una ruta literal dentro de /api/v1/ext/${ext.id}/`,
+			);
+			return [];
+		});
 		const { policy } = parts;
 		const plan: Plugged = {
 			ext,
@@ -420,6 +501,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			calls: 0,
 			lastLeft: null,
 			bearerRules,
+			publicPosts,
+			published: publishedExtension({ ext, parts }),
+			cuts: new Set(),
+			abandoned: false,
 			// Whoever read the list while it was plugged in may still call it.
 			policy: policy
 				? (q, next) => (plan.live ? policy(q, next) : next())
@@ -514,6 +599,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				log.warn(
 					`[ext:${p.ext.id}] las llamadas en curso (${p.calls}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
 				);
+				p.abandoned = true;
+				for (const cut of [...p.cuts]) cut();
 				resolve();
 			}, IN_FLIGHT_WAIT_MS);
 			p.lastLeft = () => {
@@ -548,12 +635,28 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (!p?.live) return null;
 		p.calls++;
 		let left = false;
+		const requests: Request[] = [];
+		const cuts: Array<() => void> = [];
 		return {
 			ext: p.ext,
 			parts: p.parts,
+			publicPosts: p.publicPosts,
+			forwarded(request, caller) {
+				if (left) return;
+				requests.push(request);
+				callers.set(request, caller);
+			},
+			onAbandon(cut) {
+				if (left) return;
+				if (p.abandoned) return cut();
+				cuts.push(cut);
+				p.cuts.add(cut);
+			},
 			leave() {
 				if (left) return;
 				left = true;
+				for (const request of requests) callers.delete(request);
+				for (const cut of cuts) p.cuts.delete(cut);
 				p.calls--;
 				if (p.calls === 0) p.lastLeft?.();
 			},
@@ -685,6 +788,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		active: () => (current ? { ext: current.ext, parts: current.parts } : null),
 		enter,
 		bearerRules: () => (current?.live ? current.bearerRules : []),
+		publicPosts: () => (current?.live ? current.publicPosts : []),
+		published: () => current?.published ?? publishedExtension(null),
 		maintenanceSteps: () => current?.steps ?? [],
 		onChange(fn) {
 			watchers.add(fn);

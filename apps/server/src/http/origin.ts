@@ -17,6 +17,7 @@ const ONE_CLICK_UNSUBSCRIBE = /^\/api\/v1\/unsubscribe\/[^/]+$/;
  * (curl, scripts); a browser always sends `Origin` on unsafe methods. A request
  * with a Bearer token skips it: it carries no cookie, so there is nothing to forge.
  * So does the one-click unsubscribe, whose effect does not depend on a session.
+ * An extension's `publicPosts` never get here (`publicPosts.ts`).
  */
 export function originCheck(config: Config): MiddlewareHandler<AppEnv> {
 	return async (c, next) => {

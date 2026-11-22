@@ -20,10 +20,13 @@ import type { Call } from "../mcp/tools";
 export const HOST_API_VERSION = 1;
 
 /**
- * The environment of an extension's routes: who is calling is `c.env.actor`.
- * `null` is nobody; what they may do is the module's to decide.
+ * The environment of an extension's routes. `actor` is who is calling, the
+ * module's own copy (`null` is nobody; what they may do is the module's to
+ * decide): changing it changes nothing in Pulso. `clientIp` is the caller's
+ * address as Pulso trusts it (`PULSO_TRUST_PROXY`; IPv6 by /64), for the
+ * module's own limits: `X-Forwarded-For` is whatever the caller wrote.
  */
-export type ExtEnv = { Bindings: { actor: Actor | null } };
+export type ExtEnv = { Bindings: { actor: Actor | null; clientIp: string } };
 
 /** An extension's app: typed with `ExtEnv`, or a plain one that never reads the actor. */
 export type ExtRoutes = Hono<ExtEnv> | Hono;
@@ -67,7 +70,11 @@ export interface HostApi {
 		 * Signs `userId` in on the response of `c`, a context of the extension's
 		 * routes: a new session and its cookie, the caller's own session closed,
 		 * and a redirect to `next` (an in-app path, else `/`). Return what it
-		 * returns. Not a person, disabled or called with a token: `forbidden`.
+		 * returns. Who is calling is what Pulso recorded for `c.req.raw`, not
+		 * `c.env`: a nested app must get that same `Request`, and answer before
+		 * the route does. `forbidden`: not a person, disabled, a request that
+		 * arrived with a token, or one Pulso did not hand to the extension (a
+		 * rebuilt or cloned one included).
 		 */
 		signIn(
 			c: Context,
@@ -161,10 +168,12 @@ export interface ExtensionParts {
 	stop?(): Promise<void>;
 	/**
 	 * Served under `/api/v1/ext/<id>/`, with paths relative to it, after Pulso's
-	 * Origin check and session (or token): a write from another origin never
-	 * gets here. No size limit is put on the body. What they throw gets Pulso's
-	 * error body (unless the app has its own `onError`); an unknown path is
-	 * Pulso's 404.
+	 * Origin check and session (or token): a write from another origin only
+	 * gets to `publicPosts`. The session cookie and a Bearer are never handed
+	 * on. A body over 10 MB is cut (413). What they throw gets Pulso's error
+	 * body (unless the app has its own `onError`), a body that fails is cut
+	 * without its message, and an unknown path is Pulso's 404. A response still
+	 * streaming 5 s into a deactivation is cancelled: stop feeding it there.
 	 */
 	routes?: ExtRoutes;
 	/**
@@ -173,6 +182,14 @@ export interface ExtensionParts {
 	 * anything else is ignored, with a warning. Without one, no token gets in.
 	 */
 	bearerRules?: Array<[method: string, path: string]>;
+	/**
+	 * POST paths of `routes` another site may post to (a SAML ACS, a
+	 * `form_post`), as `/saml/acs`: plain segments, matched to the byte, no
+	 * `:`. They skip the Origin check and always reach the module as nobody:
+	 * `actor` is null and no cookie or `Authorization` is handed on, whatever
+	 * was sent. Anything else in the list is ignored, with a warning.
+	 */
+	publicPosts?: string[];
 	/** Sign-in buttons, public: their route signs in with `host.auth.signIn`. */
 	loginMethods?: LoginMethod[];
 	/**

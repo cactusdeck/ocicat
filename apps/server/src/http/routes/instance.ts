@@ -14,7 +14,8 @@ export function instanceRoutes({
 	routes.get("/health", (c) => c.json({ ok: true, database: ctx.dialect }));
 	routes.get("/instance", async (c) => {
 		const instance = await getInstance(ctx);
-		const { extension, methods } = publishedExtension(extensions?.active());
+		const { extension, methods } =
+			extensions?.published() ?? publishedExtension(null);
 		return c.json({
 			...instance,
 			auth: { ...instance.auth, methods },

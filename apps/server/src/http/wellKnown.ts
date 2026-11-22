@@ -87,7 +87,8 @@ export function wellKnownRoutes({
 			getInstance(ctx),
 			getInstanceTheme(ctx),
 		]);
-		const { extension, methods } = publishedExtension(extensions?.active());
+		const { extension, methods } =
+			extensions?.published() ?? publishedExtension(null);
 		const doc: PulsoJson = {
 			format: PULSO_JSON_FORMAT,
 			name: instance.name,

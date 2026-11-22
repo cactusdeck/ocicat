@@ -4,7 +4,8 @@ import { HTTPException } from "hono/http-exception";
 
 export const BODY_LIMIT_BYTES = 100 * 1024;
 
-const tooLarge = () => new HTTPException(413, { message: "Payload too large" });
+export const tooLarge = () =>
+	new HTTPException(413, { message: "Payload too large" });
 const tooSlow = () => new HTTPException(408, { message: "Request timeout" });
 
 /**
@@ -171,4 +172,46 @@ export async function readJson<T = unknown>(
 			"El cuerpo de la petición no es JSON válido",
 		);
 	}
+}
+
+/**
+ * A body handed on without being read here: 413 at once when it declares more
+ * than `maxBytes`, and cut as soon as more arrives. `exceeded()` says it was
+ * cut, whatever its reader made of that.
+ */
+export function capBody(
+	request: Request,
+	maxBytes: number,
+): { body: ReadableStream<Uint8Array> | null; exceeded(): boolean } {
+	if (Number(request.headers.get("content-length")) > maxBytes)
+		throw tooLarge();
+	const source = request.body;
+	if (!source) return { body: null, exceeded: () => false };
+	let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+	let total = 0;
+	let exceeded = false;
+	const body = new ReadableStream<Uint8Array>(
+		{
+			async pull(controller) {
+				reader ??= source.getReader();
+				const { done, value } = await reader.read();
+				if (done) return controller.close();
+				total += value.byteLength;
+				if (total > maxBytes) {
+					exceeded = true;
+					controller.error(tooLarge());
+					// Stop pulling from the client; do not wait for it to answer.
+					reader.cancel().catch(() => {});
+					return;
+				}
+				controller.enqueue(value);
+			},
+			cancel(reason) {
+				reader?.cancel(reason).catch(() => {});
+			},
+		},
+		// Nothing is read before the reader asks.
+		{ highWaterMark: 0 },
+	);
+	return { body, exceeded: () => exceeded };
 }

@@ -540,9 +540,24 @@ describe("extension routes while it is being deactivated", {
 			throw "texto";
 		});
 		const w = await world({ parts: { routes } });
-		await expect(
-			Promise.resolve().then(() => w.t.app.request(`${EXT}/no`)),
-		).rejects.toBe("texto");
+		const logged: string[] = [];
+		const error = console.error;
+		console.error = (line: string) => void logged.push(line);
+		try {
+			const res = await Promise.resolve()
+				.then(() => w.ana.get(`${EXT}/no`))
+				.catch(() => null);
+			expect(res?.status).toBe(500);
+			expect(res?.body).toEqual({
+				error: {
+					code: "internal",
+					message: "Algo salió mal. Inténtalo de nuevo.",
+				},
+			});
+			expect(logged.join("\n")).toContain("texto");
+		} finally {
+			console.error = error;
+		}
 		const started = Date.now();
 		await w.t.extensions.deactivate();
 		expect(Date.now() - started).toBeLessThan(2_000);
@@ -713,7 +728,7 @@ describe("GET /ext/:id/:hash/*", { timeout: 30_000 }, () => {
 		expect(h.get("content-security-policy")).toBe(
 			contentSecurityPolicy(w.t.config.publicUrl),
 		);
-		expect(h.getSetCookie()).toEqual([]);
+		expect(h.getSetCookie().length).toBe(0);
 	});
 
 	it("compressed, it is still private to that browser", async () => {
@@ -1056,7 +1071,7 @@ describe("host.auth.signIn", { timeout: 30_000 }, () => {
 			);
 			expect(res.status, userId).toBe(403);
 			expect(res.body.error.code, userId).toBe("forbidden");
-			expect(res.res.headers.getSetCookie(), userId).toEqual([]);
+			expect(res.res.headers.getSetCookie().length, userId).toBe(0);
 			expect(await w.sessions(userId), userId).toBe(before);
 		}
 		expect((await w.bea.client.get("/auth/me")).status).toBe(200);
@@ -1071,7 +1086,7 @@ describe("host.auth.signIn", { timeout: 30_000 }, () => {
 		const before = await w.sessions(w.admin.userId);
 		const res = await w.script().get(`${EXT}/login/start`, bearer(token.token));
 		expect(res.status).toBe(403);
-		expect(res.res.headers.getSetCookie()).toEqual([]);
+		expect(res.res.headers.getSetCookie().length).toBe(0);
 		expect(await w.sessions(w.admin.userId)).toBe(before);
 	});
 

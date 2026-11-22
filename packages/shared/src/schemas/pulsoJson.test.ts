@@ -53,6 +53,10 @@ describe("PulsoJson", () => {
 		).toEqual(extension);
 		expect(PulsoJson.parse(doc).extension).toBeUndefined();
 	});
+	it("reads an older installation's document, without methods", () => {
+		const { methods: _, ...auth } = doc.auth;
+		expect(PulsoJson.parse({ ...doc, auth }).auth.methods).toEqual([]);
+	});
 	it("rejects another format or a workspace theme", () => {
 		expect(PulsoJson.safeParse({ ...doc, format: 2 }).success).toBe(false);
 		expect(

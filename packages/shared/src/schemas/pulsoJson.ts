@@ -19,7 +19,8 @@ export const PulsoJson = z.object({
 		password: z.literal(true),
 		google: z.boolean(),
 		github: z.boolean(),
-		methods: z.array(AuthMethodDTO),
+		/** Absent in an older installation's document, of this same format: none. */
+		methods: z.array(AuthMethodDTO).default([]),
 	}),
 	/** The active extension, if any. */
 	extension: z.object({ id: z.string(), version: z.string() }).optional(),

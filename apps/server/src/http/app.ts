@@ -19,6 +19,7 @@ import { errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { mcpRoutes } from "./mcpRoute";
 import { originCheck } from "./origin";
+import { markPublicPost, unlessPublicPost } from "./publicPosts";
 import { adminRoutes } from "./routes/admin";
 import { agentRoutes } from "./routes/agents";
 import { appearanceRoutes } from "./routes/appearance";
@@ -140,9 +141,12 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		if (!c.res.headers.has("Cache-Control"))
 			c.header("Cache-Control", "no-store");
 	});
-	app.use("/api/*", bearerGuard());
-	app.use("/api/*", originCheck(deps.config));
-	app.use("/api/*", sessionMiddleware(routeDeps));
+	// An extension's `publicPosts` are posted to from other sites: the one
+	// exception to the three gates below, and nobody's.
+	app.use("/api/*", markPublicPost(deps.extensions));
+	app.use("/api/*", unlessPublicPost(bearerGuard()));
+	app.use("/api/*", unlessPublicPost(originCheck(deps.config)));
+	app.use("/api/*", unlessPublicPost(sessionMiddleware(routeDeps)));
 
 	// The live endpoint is a WebSocket upgrade served by realtime/socket.ts before
 	// Hono sees the request; a plain GET lands here.

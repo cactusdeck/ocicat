@@ -9,10 +9,21 @@ import type {
 	ExtRoutes,
 } from "../../extensions/types";
 import type { RouteDeps } from "../app";
+import { capBody, tooLarge } from "../body";
+import { clientIp } from "../clientIp";
 import { handleError, notFound } from "../errors";
+import {
+	carriesBearer,
+	forwardedHeaders,
+	moduleError,
+	untilSent,
+} from "../moduleTraffic";
 import { type AppEnv, requireActor, SESSION_COOKIE } from "../session";
 
-const API_EXT = "/api/v1/ext";
+const API = "/api/v1";
+const API_EXT = `${API}/ext`;
+/** The most a request hands to a module. */
+const EXT_BODY_LIMIT_BYTES = 10 * 1024 * 1024;
 /** What a `Request` can carry to the module (no TRACE or CONNECT). */
 const METHODS = new Set([
 	"GET",
@@ -38,40 +49,32 @@ function mount(routes: ExtRoutes): Hono<ExtEnv> {
 }
 
 /**
- * The request as the module sees it, its path cut after `/api/v1/ext/<id>`;
+ * The URL as the module sees it, its path cut after `/api/v1/ext/<id>`;
  * `null` when it is not this extension's, or when the cut path would read
  * differently from the one the token rules were checked on.
  */
-function moduleRequest(c: Context<AppEnv>, id: string): Request | null {
+function moduleUrl(c: Context<AppEnv>, id: string): string | null {
 	const prefix = `${API_EXT}/${id}`;
 	if (!METHODS.has(c.req.method) || !c.req.path.startsWith(`${prefix}/`))
 		return null;
 	const url = new URL(c.req.url);
 	// The comparison below refuses what this cut gets wrong (an encoded prefix, dot segments).
 	url.pathname = url.pathname.slice(prefix.length);
-	const request = new Request(url.href, c.req.raw);
-	return getPath(request) === c.req.path.slice(prefix.length) ? request : null;
-}
-
-/** `res`, calling `leave` when its body has been sent, has failed or was abandoned. */
-function untilSent(res: Response, leave: () => void): Response {
-	if (!res.body) {
-		leave();
-		return res;
-	}
-	const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-	// A failure reaches the reader through `readable`.
-	res.body.pipeTo(writable).then(leave, leave);
-	return new Response(readable, res);
+	const read = getPath(new Request(url.href));
+	return read === c.req.path.slice(prefix.length) ? url.href : null;
 }
 
 /**
  * The active extension's state, for the installation's administrators, and
  * the fixed dispatcher to its routes. Mounted after Pulso's own `/api/v1`
  * routes: a request here already passed the Bearer rules, the Origin check
- * and the session.
+ * and the session, or is one of the extension's `publicPosts` and nobody's.
  */
-export function extensionRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
+export function extensionRoutes({
+	ctx,
+	config,
+	extensions,
+}: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
 	const mounted = new WeakMap<ExtRoutes, Hono<ExtEnv>>();
 
@@ -87,23 +90,55 @@ export function extensionRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 	routes.all("/ext/:id/*", async (c) => {
 		const call = extensions?.enter();
 		if (!call) return notFound(c);
+		let exceeded = () => false;
 		try {
 			const own = call.parts.routes;
-			const request = own ? moduleRequest(c, call.ext.id) : null;
-			if (!own || !request) {
+			const url = own ? moduleUrl(c, call.ext.id) : null;
+			const publicPost = c.get("publicPost") === true;
+			// A public path reaches the module as nobody or not at all: not by
+			// another spelling, nor declared by another activation.
+			const declared =
+				c.req.method === "POST" &&
+				call.publicPosts.includes(c.req.path.slice(API.length));
+			if (!own || !url || declared !== publicPost) {
 				call.leave();
 				return notFound(c);
 			}
+			const sent = c.req.raw;
+			const capped = capBody(sent, EXT_BODY_LIMIT_BYTES);
+			exceeded = capped.exceeded;
+			const request = new Request(url, {
+				method: c.req.method,
+				headers: forwardedHeaders(sent.headers, publicPost),
+				body: capped.body,
+				signal: sent.signal,
+				duplex: "half",
+			} as RequestInit);
+			const actor = publicPost ? null : c.var.actor;
+			call.forwarded(request, {
+				actor,
+				withToken: c.var.bearer !== null || carriesBearer(sent.headers),
+			});
 			let app = mounted.get(own);
 			if (!app) {
 				app = mount(own);
 				mounted.set(own, app);
 			}
-			const res = await app.fetch(request, { actor: c.var.actor });
-			return untilSent(res, call.leave);
-		} catch (err) {
+			const res = await app.fetch(request, {
+				// A copy: what the module does to it changes nobody's identity.
+				actor: structuredClone(actor),
+				clientIp: clientIp(c, config.trustProxy),
+			});
+			if (exceeded()) {
+				res.body?.cancel().catch(() => {});
+				throw tooLarge();
+			}
+			return untilSent(res, call);
+		} catch (thrown) {
+			const id = call.ext.id;
 			call.leave();
-			throw err;
+			// Whatever the module made of a body that was cut.
+			throw exceeded() ? tooLarge() : moduleError(id, thrown);
 		}
 	});
 
@@ -147,6 +182,8 @@ export function extensionAssetRoutes({
 				// A sibling subdomain sends the cookie: it still may not embed the chunk.
 				"Cross-Origin-Resource-Policy": "same-origin",
 			});
+		} catch (thrown) {
+			throw moduleError(call.ext.id, thrown);
 		} finally {
 			call.leave();
 		}

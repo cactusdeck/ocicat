@@ -17,6 +17,8 @@ export type AppEnv = {
 		sessionToken: string | null;
 		/** The raw `Authorization: Bearer` token, when the request carries one. */
 		bearer: string | null;
+		/** Set by `markPublicPost`: a declared `publicPosts` path, so nobody is calling. */
+		publicPost?: boolean;
 	};
 };
 

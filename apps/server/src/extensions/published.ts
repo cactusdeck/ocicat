@@ -24,13 +24,18 @@ export function webBase(ext: Pick<Extension, "id" | "version">): string {
 	return `/ext/${ext.id}/${hash}`;
 }
 
-/** What `/instance` and `pulso.json` say of the active extension, public: no status, no pieces. */
-export function publishedExtension(
-	active: { ext: Extension; parts: ExtensionParts } | null | undefined,
-): {
+export type PublishedExtension = {
 	extension: InstanceDTO["extension"];
 	methods: InstanceDTO["auth"]["methods"];
-} {
+};
+
+/**
+ * What `/instance` and `pulso.json` say of an extension, public: no status,
+ * no pieces. A copy: the host makes it when it validates them.
+ */
+export function publishedExtension(
+	active: { ext: Extension; parts: ExtensionParts } | null,
+): PublishedExtension {
 	if (!active) return { extension: null, methods: [] };
 	const { ext, parts } = active;
 	return {

@@ -1208,8 +1208,9 @@ describe("ExtensionHost.enter (calls in flight)", { timeout: 30_000 }, () => {
 
 	it("lets nobody in once the unplugging ran, before its commit", async () => {
 		const w = await world();
-		await w.host.activate(tableless());
+		await w.host.activate(tableless({ parts: { publicPosts: ["/acs"] } }));
 		expect(w.host.bearerRules()).toEqual([["GET", "/ext/sample/hello"]]);
+		expect(w.host.publicPosts()).toEqual(["/ext/sample/acs"]);
 		const { db } = w.ctx;
 		const transaction = db.transaction.bind(db);
 		const unplugged = deferred();
@@ -1227,6 +1228,7 @@ describe("ExtensionHost.enter (calls in flight)", { timeout: 30_000 }, () => {
 		expect(w.host.active()).not.toBeNull();
 		expect(w.host.enter()).toBeNull();
 		expect(w.host.bearerRules()).toEqual([]);
+		expect(w.host.publicPosts()).toEqual([]);
 		gate.resolve();
 		await off;
 		db.transaction = transaction as typeof db.transaction;
