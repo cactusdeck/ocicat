@@ -28,19 +28,34 @@ import {
 
 /** The one place an extension plugs into (and out of) a running Pulso. */
 export interface ExtensionHost {
-	/** Sets `ext` up and plugs it in; the active one, if any, is deactivated first. */
+	/**
+	 * Sets `ext` up and plugs it in; the active one, if any, is deactivated
+	 * first. It is active from the swap on, so already while its `start` runs.
+	 */
 	activate(ext: Extension): Promise<ExtensionStatus>;
 	/**
-	 * Unplugs the active extension, if any; its tables and data stay. Waits for
+	 * Unplugs the active extension, if any; its tables and data stay. Before
+	 * `dispose` it waits for the module's maintenance step in flight and for
 	 * the after-commit work already queued (so never await it, or `activate`,
-	 * from an afterCommit listener: it would wait for itself).
+	 * from either of those: it would wait for itself).
 	 */
 	deactivate(): Promise<void>;
+	/** `active` exactly while `active()` is not null. */
 	status(): ExtensionStatus;
+	/** The extension plugged in right now: from its swap in to its swap out. */
 	active(): { ext: Extension; parts: ExtensionParts } | null;
-	/** The active extension's housekeeping steps, wrapped so that they never throw. */
+	/**
+	 * The active extension's housekeeping steps, wrapped: they never throw, and
+	 * one called after its extension left does nothing.
+	 */
 	maintenanceSteps(): JobStep[];
-	/** Called whenever the active extension changes (MCP, the `/instance` cache…); returns the unsubscribe. */
+	/**
+	 * Called right after each swap, outside its transaction, with `active()`
+	 * and `status()` already changed: plugged in (before `start`), unplugged
+	 * (before `dispose`: let go of its pieces here). A cache keyed on it is
+	 * never stale. An activation that never got plugged in calls nothing.
+	 * Returns the unsubscribe.
+	 */
 	onChange(fn: () => void): () => void;
 }
 
@@ -68,6 +83,11 @@ export type ExtensionHostDeps = {
 type Plugged = {
 	ext: Extension;
 	parts: ExtensionParts;
+	/** In the seams: set and cleared with them. */
+	live: boolean;
+	/** The maintenance steps running right now. */
+	inFlight: Set<Promise<string>>;
+	/** Delegates to the module's policy while `live`. */
 	policy: Policy | null;
 	listeners: Pick<ExtensionHooks, "taskEvents" | "adminEvents" | "afterCommit">;
 	tokenActions: { read: string[]; write: string[] };
@@ -152,9 +172,10 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
  * The extension host: at most one extension at a time, activated and
  * deactivated while Pulso runs. Activating sets the extension up with a
  * `HostApi`, applies its migrations, plugs its pieces into the seams (inside
- * `runTx`, so no transaction is in flight, and copy-on-write) and starts it;
- * any failure on the way takes out what was plugged in, disposes of it and
- * leaves the status `failed` with the message. Calls are serialized.
+ * `runTx`, so no transaction is in flight, and copy-on-write), tells who
+ * watches and starts it; any failure on the way, the swap's own commit
+ * included, takes out what was plugged in, disposes of it and leaves the
+ * status `failed` with the message. Calls are serialized.
  */
 export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	const { ctx } = deps;
@@ -235,48 +256,76 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		},
 	});
 
-	/** What `parts` brings to the seams, with token actions outside `ext.<id>.*` dropped. */
+	/**
+	 * What `parts` brings to the seams: token actions outside `ext.<id>.*`
+	 * dropped, and one listed as both `read` and `write` kept as `write` only.
+	 */
 	const planOf = (ext: Extension, parts: ExtensionParts): Plugged => {
+		const tag = `[ext:${ext.id}]`;
 		const own = `ext.${ext.id}.`;
 		const actions = (list: readonly string[] | undefined) =>
 			(list ?? []).filter((a) => {
 				if (a.startsWith(own)) return true;
 				log.warn(
-					`[ext:${ext.id}] se ignora la acción de token «${a}»: no empieza por ${own}`,
+					`${tag} se ignora la acción de token «${a}»: no empieza por ${own}`,
 				);
 				return false;
 			});
-		return {
+		const write = actions(parts.tokenActions?.write);
+		const read = actions(parts.tokenActions?.read).filter((a) => {
+			if (!write.includes(a)) return true;
+			log.warn(
+				`${tag} la acción de token «${a}» está en read y en write: cuenta solo como escritura`,
+			);
+			return false;
+		});
+		const { policy } = parts;
+		const plan: Plugged = {
 			ext,
 			parts,
-			policy: parts.policy ?? null,
+			live: false,
+			inFlight: new Set(),
+			// Whoever read the list while it was plugged in may still call it.
+			policy: policy
+				? (q, next) => (plan.live ? policy(q, next) : next())
+				: null,
 			listeners: {
 				taskEvents: [...(parts.hooks?.taskEvents ?? [])],
 				adminEvents: [...(parts.hooks?.adminEvents ?? [])],
 				afterCommit: [...(parts.hooks?.afterCommit ?? [])],
 			},
-			tokenActions: {
-				read: actions(parts.tokenActions?.read),
-				write: actions(parts.tokenActions?.write),
-			},
+			tokenActions: { read, write },
 			steps: (parts.maintenance ?? []).map((step) => ({
-				name: `[ext:${ext.id}] ${step.name}`,
+				name: `${tag} ${step.name}`,
 				run: async () => {
+					// A sweep takes its steps once, at its start.
+					if (!plan.live)
+						return `${tag} ${step.name}: omitido (el módulo ya no está activo)`;
+					const work = (async () => {
+						try {
+							return await step.run();
+						} catch (e) {
+							log.error(
+								`${tag} falló el paso de mantenimiento «${step.name}»: ${messageOf(e)}`,
+							);
+							return `error: ${messageOf(e)}`;
+						}
+					})();
+					plan.inFlight.add(work);
 					try {
-						return await step.run();
-					} catch (e) {
-						log.error(
-							`[ext:${ext.id}] falló el paso de mantenimiento «${step.name}»: ${messageOf(e)}`,
-						);
-						return `error: ${messageOf(e)}`;
+						return await work;
+					} finally {
+						plan.inFlight.delete(work);
 					}
 				},
 			})),
 		};
+		return plan;
 	};
 
 	// Both run inside `runTx`: with the write queue held, no transaction sees
-	// half a change. Arrays are replaced, never mutated.
+	// half a change. Arrays are replaced, never mutated. `active()` and the
+	// status follow once that transaction is over, in one go with `notify`.
 	const plug = (p: Plugged) => {
 		if (p.policy) ctx.policies = [...ctx.policies, p.policy];
 		const { hooks } = ctx;
@@ -284,12 +333,13 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		hooks.taskEvents = [...hooks.taskEvents, ...taskEvents];
 		hooks.adminEvents = [...hooks.adminEvents, ...adminEvents];
 		hooks.afterCommit = [...hooks.afterCommit, ...afterCommit];
-		ctx.hooks.tokenActions = {
+		hooks.tokenActions = {
 			read: new Set(p.tokenActions.read),
 			write: new Set(p.tokenActions.write),
 		};
-		current = p;
+		p.live = true;
 	};
+	// Harmless on what was never plugged in, and when repeated.
 	const unplug = (p: Plugged) => {
 		if (p.policy) ctx.policies = ctx.policies.filter((x) => x !== p.policy);
 		const { hooks } = ctx;
@@ -297,18 +347,34 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		hooks.taskEvents = without(hooks.taskEvents, taskEvents);
 		hooks.adminEvents = without(hooks.adminEvents, adminEvents);
 		hooks.afterCommit = without(hooks.afterCommit, afterCommit);
-		ctx.hooks.tokenActions = { read: new Set(), write: new Set() };
-		if (current === p) current = null;
+		hooks.tokenActions = { read: new Set(), write: new Set() };
+		p.live = false;
 	};
-	const unplugNow = async (p: Plugged) => {
+	const swapIn = async (p: Plugged) => {
+		await runTx(ctx, async () => plug(p));
+		current = p;
+		state = { state: "active", id: p.ext.id, version: p.ext.version };
+		notify();
+	};
+	/**
+	 * Takes `p` out, whatever became of its swap in, says so when it was
+	 * active (`after` is then the status) and waits until nothing of it runs.
+	 */
+	const swapOut = async (p: Plugged, after: ExtensionStatus) => {
 		await runTx(ctx, async () => unplug(p)).catch((e: unknown) => {
 			log.error(
 				`[ext:${p.ext.id}] se desenchufa sin la cola de escritura: ${messageOf(e)}`,
 			);
 			unplug(p);
 		});
-		// What committed while it was plugged in still reaches its listeners,
-		// before `dispose` takes away what they use.
+		if (current === p) {
+			current = null;
+			state = after;
+			notify();
+		}
+		// Before `dispose` takes away what they use: the steps in flight first
+		// (they may commit), then what committed for its listeners.
+		await Promise.all(p.inFlight);
 		await afterCommitIdle(ctx);
 	};
 
@@ -330,11 +396,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (!p) return;
 		const { id } = p.ext;
 		await quietly(id, "stop", p.parts.stop?.bind(p.parts));
-		await unplugNow(p);
+		await swapOut(p, { state: "none" });
 		await quietly(id, "dispose", p.parts.dispose?.bind(p.parts));
-		state = { state: "none" };
 		log.info(`[ext:${id}] desactivada`);
-		notify();
 	}
 
 	async function activateNow(ext: Extension): Promise<ExtensionStatus> {
@@ -375,21 +439,25 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		try {
 			checkParts(parts, ctx);
 			const plan = planOf(ext, parts);
-			const migrations = parts.migrations?.[ctx.dialect];
-			if (migrations) {
-				const before = deps.beforeMigrating;
-				await migrateExtension(
-					ctx,
-					id,
-					migrations,
-					before ? { beforeApplying: () => before({ id, version }) } : {},
-				);
-			}
-			await runTx(ctx, async () => plug(plan));
+			const before = deps.beforeMigrating;
+			// Also without migrations: data of a newer version refuses this one.
+			await migrateExtension(
+				ctx,
+				id,
+				parts.migrations?.[ctx.dialect] ?? [],
+				before ? { beforeApplying: () => before({ id, version }) } : {},
+			);
 			try {
+				await swapIn(plan);
 				await parts.start?.();
 			} catch (e) {
-				await unplugNow(plan);
+				// Also when the swap's commit failed: its callback had plugged it in.
+				await swapOut(plan, {
+					state: "failed",
+					id,
+					version,
+					message: messageOf(e),
+				});
 				throw e;
 			}
 		} catch (e) {
@@ -402,9 +470,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			);
 			return fail(message);
 		}
-		state = { state: "active", id, version };
 		log.info(`[ext:${id}] activa (${version})`);
-		notify();
 		return state;
 	}
 

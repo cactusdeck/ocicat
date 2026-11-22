@@ -2,6 +2,11 @@ import { EXTENSION_ID, PulsoError } from "@cactusdeck/pulso-shared";
 import { type SQL, sql } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { type Dialect, dialectOf, execRaw, rowsRaw } from "./dialect";
+import {
+	type ExtensionMigration,
+	RefusedSql,
+	readExtensionMigration,
+} from "./extensionSql";
 import { MIGRATIONS as GENERATED } from "./migrations.generated";
 import { runTx } from "./tx";
 import type { Db } from "./types";
@@ -100,44 +105,36 @@ const EXT_CONTROL_TABLE: Record<Dialect, SQL> = {
 	postgres: sql`CREATE TABLE IF NOT EXISTS __pulso_ext_migrations (ext text NOT NULL, tag text NOT NULL, applied_at bigint NOT NULL, PRIMARY KEY (ext, tag))`,
 };
 
-// The tables (and indexes) a statement creates, alters, renames, drops or
-// inserts into: a plain reading of the SQL, not a parser and not a sandbox
-// (the module is signed and trusted). What it references is not looked at.
-const NAMED_TABLES = [
-	/\bcreate\s+(?:temp(?:orary)?\s+)?table\s+(?:if\s+not\s+exists\s+)?([^\s(]+)/gi,
-	/\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([^\s(]+)/gi,
-	/\brename\s+to\s+([^\s(;]+)/gi,
-	/\bdrop\s+(?:table|index)\s+(?:if\s+exists\s+)?([^\s(,;]+)/gi,
-	/\bcreate\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?([^\s(]+)\s+on\s+(?:only\s+)?([^\s(]+)/gi,
-	/\binsert\s+into\s+([^\s(]+)/gi,
-];
-
-const unquote = (name: string) => name.replace(/^[`"[]|[`"\]]$/g, "");
-
-/** Names in `statement` that are not the extension's own (`prefix…`, unqualified). */
-function foreignNames(statement: string, prefix: string): string[] {
-	const out: string[] = [];
-	for (const pattern of NAMED_TABLES)
-		for (const match of statement.matchAll(pattern))
-			for (const raw of match.slice(1)) {
-				if (raw === undefined) continue;
-				const name = unquote(raw).toLowerCase();
-				if (!name.startsWith(prefix) || /[."`]/.test(name)) out.push(raw);
-			}
-	return out;
+/**
+ * The tables that point at `table` with a foreign key that acts when their
+ * parent's rows go (SQLite).
+ */
+async function dependentsOf(tx: Db, table: string): Promise<string[]> {
+	const rows = await rowsRaw<{ name: string }>(
+		tx,
+		sql`SELECT DISTINCT m.name AS name FROM sqlite_master AS m JOIN pragma_foreign_key_list(m.name) AS f WHERE m.type = 'table' AND lower(f."table") = ${table} AND lower(m.name) <> ${table} AND f.on_delete IN ('CASCADE', 'SET NULL', 'SET DEFAULT') ORDER BY name`,
+	);
+	return rows.map((r) => r.name);
 }
 
 /**
  * Applies an extension's pending migrations, oldest first, each one in its
  * own `runTx` (atomic, DDL included), and records them in
- * `__pulso_ext_migrations` under `extId`. The tables and indexes they create,
- * alter, rename, drop or insert into must be the extension's own,
- * `ext_<id with _>_*`, so a future table of Community never collides
- * (`validation` otherwise, before anything runs; see `NAMED_TABLES`). A
- * tag of the extension that `list` does not know means data of a newer
- * version of it: `conflict`, nothing applied. `beforeApplying` runs once,
- * before the first migration, only when there is something to apply (the
- * server's copy of the SQLite file). Safe to call repeatedly.
+ * `__pulso_ext_migrations` under `extId`. The whole list is checked before
+ * anything runs (`extensionSql.ts`, `validation` otherwise): one statement
+ * per chunk, of a head on the allow-list, only on the extension's tables
+ * `ext_<id with _>_*` (and, on SQLite, drizzle-kit's `__new_ext_<id>_*`), so
+ * a future table of Community never collides, and no foreign key to another
+ * table. A tag of the extension that `list` does not know means data of a
+ * newer version of it: `conflict`, nothing applied; an empty list is checked
+ * too. `beforeApplying` runs once, before the first migration, only when
+ * there is something to apply (the server's copy of the SQLite file). Safe to
+ * call repeatedly.
+ *
+ * A drizzle-kit rebuild on SQLite counts on `PRAGMA foreign_keys=OFF`, which
+ * does nothing inside a transaction: when dropping the old table would delete
+ * or empty another table's rows through a foreign key, that migration fails
+ * (`validation`) and is rolled back.
  */
 export async function migrateExtension(
 	ctx: Ctx,
@@ -148,14 +145,22 @@ export async function migrateExtension(
 	if (!EXTENSION_ID.test(extId))
 		throw new PulsoError("validation", `Id de extensión no válido: ${extId}.`);
 	const prefix = `ext_${extId.replaceAll("-", "_")}_`;
-	for (const migration of list) {
-		const names = foreignNames(migration.sql, prefix);
-		if (names.length > 0)
+	const dialect = dialectOf(ctx.db);
+	const checked = new Map<string, ExtensionMigration>();
+	for (const { tag, sql: text } of list) {
+		try {
+			checked.set(
+				tag,
+				readExtensionMigration(text.split(BREAKPOINT), dialect, prefix),
+			);
+		} catch (e) {
+			if (!(e instanceof RefusedSql)) throw e;
 			throw new PulsoError(
 				"validation",
-				`La migración ${migration.tag} del módulo ${extId} nombra tablas que no son suyas (${names.join(", ")}); solo puede usar ${prefix}*.`,
-				{ tag: migration.tag, tables: names },
+				`La migración ${tag} del módulo ${extId} no se puede aplicar: ${e.message}.`,
+				{ tag },
 			);
+		}
 	}
 	const appliedOf = async (tx: Db) =>
 		(
@@ -184,9 +189,20 @@ export async function migrateExtension(
 	for (const migration of pending) {
 		const ran = await runTx(ctx, async (tx) => {
 			if ((await appliedOf(tx)).includes(migration.tag)) return false;
-			for (const statement of migration.sql.split(BREAKPOINT)) {
-				if (statement.trim() === "") continue;
-				await execRaw(tx, sql.raw(statement));
+			const ready = checked.get(migration.tag);
+			if (!ready) throw new Error(`unchecked migration ${migration.tag}`);
+			for (const statement of ready.statements) {
+				if (ready.rebuilds)
+					for (const table of statement.drops) {
+						const hit = await dependentsOf(tx, table);
+						if (hit.length > 0)
+							throw new PulsoError(
+								"validation",
+								`La migración ${migration.tag} del módulo ${extId} reconstruye ${table} y borraría o vaciaría filas de ${hit.join(", ")}: dentro de la transacción PRAGMA foreign_keys=OFF no tiene efecto. Reescríbela para conservar esas filas.`,
+								{ tag: migration.tag, tables: hit },
+							);
+					}
+				await execRaw(tx, sql.raw(statement.sql));
 			}
 			await execRaw(
 				tx,

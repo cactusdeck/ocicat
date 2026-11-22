@@ -103,19 +103,36 @@ export interface BrandParts {
  * its seam and takes it out again on deactivation, leaving the data.
  */
 export interface ExtensionParts {
-	/** Per dialect, oldest first; tables named `ext_<id with _>_*` only. */
+	/**
+	 * Per dialect, oldest first: one statement per breakpoint, of the kinds
+	 * `core/db/extensionSql.ts` lists, on tables `ext_<id with _>_*` only and
+	 * with no foreign key to any other. Absent counts as empty: a database
+	 * this module migrated then refuses it, as data of a newer version.
+	 */
 	migrations?: Record<Dialect, readonly Migration[]>;
-	/** Decides `ext.*` actions (Community denies them all); `next()` for the rest. */
+	/**
+	 * Decides `ext.*` actions (Community denies them all); `next()` for the
+	 * rest. Not asked any more once the extension is unplugged.
+	 */
 	policy?: Policy;
 	/** Listeners: copied into `ctx.hooks` and removed by identity. */
 	hooks?: Partial<
 		Pick<ExtensionHooks, "taskEvents" | "adminEvents" | "afterCommit">
 	>;
-	/** `ext.<id>.*` actions a token may perform (anything else is dropped). */
+	/**
+	 * `ext.<id>.*` actions a token may perform (anything else is dropped). One
+	 * in both lists counts as `write` only.
+	 */
 	tokenActions?: { read?: readonly string[]; write?: readonly string[] };
-	/** Housekeeping steps, run with Pulso's; a failure is logged, never fatal. */
+	/**
+	 * Housekeeping steps, run with Pulso's; a failure is logged, never fatal.
+	 * None starts once unplugged; `dispose` waits for one in flight.
+	 */
 	maintenance?: JobStep[];
-	/** The extension's own loops: started once plugged in, stopped before unplugging. */
+	/**
+	 * The extension's own loops: started once plugged in (it is already active
+	 * for requests and watchers), stopped before unplugging.
+	 */
 	start?(): Promise<void>;
 	stop?(): Promise<void>;
 	/** Served under `/api/v1/ext/<id>/` (task 3). */

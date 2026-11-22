@@ -3,15 +3,18 @@ import {
 	type Ctx,
 	can,
 	createTask,
+	type Policy,
 	purgeOrphanFiles,
+	queueAfterCommit,
 	runTx,
 } from "@cactusdeck/pulso-core";
 import { eq } from "drizzle-orm";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
+import { startJobs } from "../jobs";
 import { makeTestApp } from "../testing/client";
 import { bootWork } from "../testing/work";
-import { createExtensionHost } from "./host";
+import { createExtensionHost, type ExtensionHost } from "./host";
 import { notesTable, sampleExtension } from "./testing/sampleExtension";
 import type { Extension, ExtensionParts } from "./types";
 
@@ -62,6 +65,59 @@ const EMPTY = {
 	adminEvents: 0,
 	afterCommit: 0,
 	read: [],
+	write: [],
+};
+
+/** Long enough for anything that does not wait to have happened. */
+const settle = () => new Promise<void>((r) => setTimeout(r, 50));
+
+function deferred() {
+	let resolve: () => void = () => {};
+	const promise = new Promise<void>((r) => {
+		resolve = r;
+	});
+	return { promise, resolve };
+}
+
+/** Takes the write queue and keeps it until `release()`. */
+function hold(ctx: Ctx) {
+	const entered = deferred();
+	const gate = deferred();
+	const done = runTx(ctx, async () => {
+		entered.resolve();
+		await gate.promise;
+	});
+	return {
+		entered: entered.promise,
+		release: async () => {
+			gate.resolve();
+			await done;
+		},
+	};
+}
+
+/** The sample with nothing to migrate and a listener of every kind. */
+const tableless = (options: Parameters<typeof sampleExtension>[0] = {}) =>
+	sampleExtension({
+		...options,
+		parts: {
+			migrations: undefined,
+			hooks: {
+				taskEvents: [async () => {}],
+				adminEvents: [async () => {}],
+				afterCommit: [async () => {}],
+			},
+			tokenActions: { read: ["ext.sample.read"] },
+			maintenance: [],
+			...options.parts,
+		},
+	});
+const PLUGGED = {
+	policies: 1,
+	taskEvents: 1,
+	adminEvents: 1,
+	afterCommit: 1,
+	read: ["ext.sample.read"],
 	write: [],
 };
 
@@ -326,30 +382,6 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(seams(w.ctx).policies).toBe(1);
 	});
 
-	it("waits for the transaction in flight: it never sees half the listeners", async () => {
-		const w = await world();
-		// The module's tables exist already: only the swap is left.
-		await w.host.activate(sampleExtension());
-		await w.host.deactivate();
-		let release: () => void = () => {};
-		const gate = new Promise<void>((r) => {
-			release = r;
-		});
-		const seen: number[] = [];
-		const open = runTx(w.ctx, async () => {
-			seen.push(w.ctx.hooks.taskEvents.length);
-			await gate;
-			seen.push(w.ctx.hooks.taskEvents.length);
-		});
-		const activating = w.host.activate(sampleExtension());
-		await new Promise((r) => setTimeout(r, 50));
-		expect(w.host.status().state).toBe("none");
-		release();
-		await open;
-		expect((await activating).state).toBe("active");
-		expect(seen).toEqual([0, 0]);
-	});
-
 	it("tells its onChange listeners when the active extension changes, until they unsubscribe", async () => {
 		const w = await world();
 		const seen: string[] = [];
@@ -393,7 +425,10 @@ describe("ExtensionHost: the module's migrations", { timeout: 30_000 }, () => {
 		const w = await world();
 		await w.host.activate(
 			sampleExtension({
-				extraMigration: { tag: "0001_more", sql: "SELECT 1" },
+				extraMigration: {
+					tag: "0001_more",
+					sql: "ALTER TABLE ext_sample_notes ADD COLUMN extra text",
+				},
 			}),
 		);
 		await w.host.deactivate();
@@ -533,5 +568,487 @@ describe("makeTestApp({ extension })", { timeout: 30_000 }, () => {
 	it("without one, the host is there and idle", async () => {
 		const t = await makeTestApp();
 		expect(t.extensions.status()).toEqual({ state: "none" });
+	});
+});
+
+describe("ExtensionHost: swaps wait for the write queue (C24)", {
+	timeout: 30_000,
+}, () => {
+	it("plugging waits for the transaction in flight", async () => {
+		const w = await world();
+		// The first holds the check of the migrations; the second is queued after
+		// that check and before the swap, so only the swap waits behind it.
+		const first = hold(w.ctx);
+		await first.entered;
+		const ext = tableless();
+		const activating = w.host.activate(ext);
+		await settle();
+		expect(ext.probe.calls).toEqual(["sample:setup"]);
+		const second = hold(w.ctx);
+		await first.release();
+		await second.entered;
+		await settle();
+		expect(seams(w.ctx)).toEqual(EMPTY);
+		expect(w.host.active()).toBeNull();
+		expect(w.host.status().state).toBe("none");
+		await second.release();
+		expect((await activating).state).toBe("active");
+		expect(seams(w.ctx)).toEqual(PLUGGED);
+	});
+
+	it("unplugging waits for the transaction in flight", async () => {
+		const w = await world();
+		await w.host.activate(tableless());
+		const held = hold(w.ctx);
+		await held.entered;
+		const deactivating = w.host.deactivate();
+		await settle();
+		expect(seams(w.ctx)).toEqual(PLUGGED);
+		expect(w.host.active()).not.toBeNull();
+		expect(w.host.status().state).toBe("active");
+		await held.release();
+		await deactivating;
+		expect(seams(w.ctx)).toEqual(EMPTY);
+	});
+
+	it("so does unplugging after a start that throws", async () => {
+		const w = await world();
+		let held: ReturnType<typeof hold> | undefined;
+		const activating = w.host.activate(
+			tableless({
+				parts: {
+					start: async () => {
+						held = hold(w.ctx);
+						await held.entered;
+						throw new Error("start falló");
+					},
+				},
+			}),
+		);
+		await expect.poll(() => held !== undefined).toBe(true);
+		await held?.entered;
+		await settle();
+		expect(seams(w.ctx)).toEqual(PLUGGED);
+		await held?.release();
+		expect((await activating).state).toBe("failed");
+		expect(seams(w.ctx)).toEqual(EMPTY);
+	});
+
+	it("replaces the lists: one read before a swap never changes", async () => {
+		const w = await world();
+		const other: Policy = (_q, next) => next();
+		const listener = async () => {};
+		w.ctx.policies = [other];
+		w.ctx.hooks.taskEvents = [listener];
+		w.ctx.hooks.adminEvents = [listener];
+		w.ctx.hooks.afterCommit = [listener];
+		const lists = () => ({
+			policies: w.ctx.policies,
+			taskEvents: w.ctx.hooks.taskEvents,
+			adminEvents: w.ctx.hooks.adminEvents,
+			afterCommit: w.ctx.hooks.afterCommit,
+			read: w.ctx.hooks.tokenActions.read,
+		});
+		const sizes = (l: ReturnType<typeof lists>) => ({
+			policies: l.policies.length,
+			taskEvents: l.taskEvents.length,
+			adminEvents: l.adminEvents.length,
+			afterCommit: l.afterCommit.length,
+			read: l.read.size,
+		});
+		const readBefore = lists();
+		const before = sizes(readBefore);
+		await w.host.activate(tableless());
+		expect(sizes(readBefore)).toEqual(before);
+		const readWhile = lists();
+		const during = sizes(readWhile);
+		await w.host.deactivate();
+		expect(sizes(readWhile)).toEqual(during);
+		expect(sizes(readBefore)).toEqual(before);
+	});
+});
+
+describe("ExtensionHost: a transaction of the swap that fails", {
+	timeout: 30_000,
+}, () => {
+	/**
+	 * Makes transactions fail after their callback has swapped the policies, as
+	 * a COMMIT that fails does. With `thenDown`, every later one fails before
+	 * its callback too (the connection is gone).
+	 */
+	function failSwaps(ctx: Ctx, thenDown = false) {
+		const db = ctx.db;
+		const original = db.transaction;
+		let failed = false;
+		db.transaction = (async (...args: Parameters<typeof original>) => {
+			if (failed && thenDown) throw new Error("sin conexión");
+			const policies = ctx.policies;
+			const result = await original.apply(db, args);
+			if (!failed && ctx.policies !== policies) {
+				failed = true;
+				throw new Error("COMMIT falló");
+			}
+			return result;
+		}) as typeof original;
+		return () => {
+			db.transaction = original;
+		};
+	}
+
+	it.each([
+		["only that commit", false],
+		["and every transaction after it", true],
+	])(
+		"plugging (%s): unplugged before dispose, failed",
+		async (_why, thenDown) => {
+			const w = await world();
+			const atDispose: unknown[] = [];
+			const changes: string[] = [];
+			w.host.onChange(() => changes.push(w.host.status().state));
+			const restore = failSwaps(w.ctx, thenDown);
+			try {
+				const status = await w.host.activate(
+					sampleExtension({
+						parts: {
+							dispose: async () => {
+								atDispose.push(seams(w.ctx));
+							},
+						},
+					}),
+				);
+				expect(status).toMatchObject({
+					state: "failed",
+					message: "COMMIT falló",
+				});
+			} finally {
+				restore();
+			}
+			expect(atDispose).toEqual([EMPTY]);
+			expect(seams(w.ctx)).toEqual(EMPTY);
+			expect(w.host.active()).toBeNull();
+			expect(w.host.maintenanceSteps()).toEqual([]);
+			// It was never active for whoever caches it.
+			expect(changes).toEqual([]);
+			await createTask(w.ctx, w.admin, {
+				projectId: w.open.id,
+				title: "Sigue",
+			});
+			expect(await w.notes()).toBe(0);
+		},
+	);
+
+	it("unplugging: deactivation still takes everything out", async () => {
+		const w = await world();
+		await w.host.activate(sampleExtension());
+		const restore = failSwaps(w.ctx);
+		try {
+			await w.host.deactivate();
+		} finally {
+			restore();
+		}
+		expect(seams(w.ctx)).toEqual(EMPTY);
+		expect(w.host.status()).toEqual({ state: "none" });
+		expect(w.host.active()).toBeNull();
+	});
+});
+
+describe("ExtensionHost: maintenance and deactivation", {
+	timeout: 30_000,
+}, () => {
+	it("a sweep that took the steps skips them once the extension is gone", async () => {
+		const w = await world();
+		let ran = 0;
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					maintenance: [{ name: "barrer", run: async () => `${++ran}` }],
+				},
+			}),
+		);
+		const gate = deferred();
+		const reached = deferred();
+		const log: string[] = [];
+		const jobs = startJobs({
+			ctx: w.ctx,
+			steps: () => [
+				{
+					name: "propio",
+					run: async () => {
+						reached.resolve();
+						await gate.promise;
+						return "propio";
+					},
+				},
+				...w.host.maintenanceSteps(),
+			],
+			log: (line) => log.push(line),
+		});
+		const sweep = jobs.runNow();
+		await reached.promise;
+		await w.host.deactivate();
+		gate.resolve();
+		await sweep;
+		await jobs.stop();
+		expect(ran).toBe(0);
+		expect(log.join()).toContain("[ext:sample] barrer: omitido");
+	});
+
+	it("an old version's step does not run over the new one", async () => {
+		const w = await world();
+		let ran = 0;
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					maintenance: [{ name: "vieja", run: async () => `${++ran}` }],
+				},
+			}),
+		);
+		const [old] = w.host.maintenanceSteps();
+		await w.host.activate(sampleExtension({ version: "2.0.0" }));
+		expect(await old?.run()).toContain("omitido");
+		expect(ran).toBe(0);
+	});
+
+	it("deactivation waits for a step in flight, and its after-commit work, before dispose", async () => {
+		const w = await world();
+		const order: string[] = [];
+		const entered = deferred();
+		const gate = deferred();
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					maintenance: [
+						{
+							name: "lenta",
+							run: async () => {
+								entered.resolve();
+								await gate.promise;
+								await runTx(w.ctx, async (tx) => {
+									queueAfterCommit(tx, async () => {
+										await settle();
+										order.push("after-commit");
+									});
+								});
+								order.push("step");
+								return "hecho";
+							},
+						},
+					],
+					dispose: async () => {
+						order.push("dispose");
+					},
+				},
+			}),
+		);
+		const running = w.host.maintenanceSteps()[0]?.run();
+		await entered.promise;
+		const deactivating = w.host.deactivate();
+		await settle();
+		expect(order).toEqual([]);
+		gate.resolve();
+		expect(await running).toBe("hecho");
+		await deactivating;
+		expect(order).toEqual(["step", "after-commit", "dispose"]);
+	});
+
+	it("a failed start also waits for a step in flight before dispose", async () => {
+		const w = await world();
+		const order: string[] = [];
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					maintenance: [
+						{
+							name: "lenta",
+							run: async () => {
+								await settle();
+								order.push("step");
+								return "hecho";
+							},
+						},
+					],
+					start: async () => {
+						void w.host.maintenanceSteps()[0]?.run();
+						throw new Error("start falló");
+					},
+					dispose: async () => {
+						order.push("dispose");
+					},
+				},
+			}),
+		);
+		expect(order).toEqual(["step", "dispose"]);
+	});
+});
+
+describe("ExtensionHost: data of a newer version, without migrations", {
+	timeout: 30_000,
+}, () => {
+	it("a version that brings none cannot take the place of one that migrated", async () => {
+		const w = await world();
+		await w.host.activate(sampleExtension({ version: "2.0.0" }));
+		await w.host.deactivate();
+		const older = sampleExtension({
+			version: "1.0.0",
+			parts: { migrations: undefined },
+		});
+		const status = await w.host.activate(older);
+		expect(status.state).toBe("failed");
+		expect(status.state === "failed" && status.message).toContain(
+			"datos de una versión más nueva del módulo",
+		);
+		expect(older.probe.calls).toEqual(["sample:setup", "sample:dispose"]);
+		expect(seams(w.ctx)).toEqual(EMPTY);
+	});
+
+	it("one that never had any activates, without a copy", async () => {
+		let copies = 0;
+		const w = await world(async () => {
+			copies++;
+		});
+		expect((await w.host.activate(tableless())).state).toBe("active");
+		expect(copies).toBe(0);
+	});
+});
+
+describe("ExtensionHost: the delegated policy", { timeout: 30_000 }, () => {
+	it("a list read while it was active answers next() once it is not", async () => {
+		const w = await world();
+		let asked = 0;
+		const raw: Policy = async () => {
+			asked++;
+			return true;
+		};
+		await w.host.activate(sampleExtension({ parts: { policy: raw } }));
+		const [plugged] = w.ctx.policies;
+		const q = {
+			ctx: w.ctx,
+			actor: w.admin,
+			action: "ext.sample.read" as const,
+			resource: w.ws,
+		};
+		expect(await plugged?.(q, async () => false)).toBe(true);
+		await w.host.deactivate();
+		expect(await plugged?.(q, async () => false)).toBe(false);
+		expect(await plugged?.(q, async () => true)).toBe(true);
+		expect(asked).toBe(1);
+	});
+
+	it("a can() in flight no longer asks a module that was deactivated", async () => {
+		const w = await world();
+		const reached = deferred();
+		const gate = deferred();
+		w.ctx.policies = [
+			async (_q, next) => {
+				reached.resolve();
+				await gate.promise;
+				return next();
+			},
+		];
+		await w.host.activate(
+			sampleExtension({ parts: { policy: async () => true } }),
+		);
+		const answer = can(w.ctx, w.admin, "ext.sample.read", w.ws);
+		await reached.promise;
+		await w.host.deactivate();
+		gate.resolve();
+		expect(await answer).toBe(false);
+	});
+});
+
+describe("ExtensionHost.onChange follows each swap", {
+	timeout: 30_000,
+}, () => {
+	/** What a cache sees, when told, among the module's own calls. */
+	function watch(host: ExtensionHost, calls: string[]) {
+		host.onChange(() => {
+			const status = host.status();
+			const id = "id" in status ? status.version : "-";
+			calls.push(
+				`change:${status.state}:${id}:${host.active()?.ext.version ?? "-"}`,
+			);
+		});
+	}
+
+	it("after plugging, before start; after unplugging, before dispose", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		watch(w.host, calls);
+		await w.host.activate(sampleExtension({ calls }));
+		await w.host.deactivate();
+		expect(calls).toEqual([
+			"sample:setup",
+			"change:active:1.0.0:1.0.0",
+			"sample:start",
+			"sample:stop",
+			"change:none:-:-",
+			"sample:dispose",
+		]);
+	});
+
+	it("a replacement tells both swaps", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		await w.host.activate(sampleExtension({ calls }));
+		calls.length = 0;
+		watch(w.host, calls);
+		await w.host.activate(sampleExtension({ calls, version: "2.0.0" }));
+		expect(calls).toEqual([
+			"sample:stop",
+			"change:none:-:-",
+			"sample:dispose",
+			"sample:setup",
+			"change:active:2.0.0:2.0.0",
+			"sample:start",
+		]);
+	});
+
+	it("a start that throws tells that it is out again, failed", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		watch(w.host, calls);
+		await w.host.activate(sampleExtension({ calls, throwIn: "start" }));
+		expect(calls).toEqual([
+			"sample:setup",
+			"change:active:1.0.0:1.0.0",
+			"sample:start",
+			"change:failed:1.0.0:-",
+			"sample:dispose",
+		]);
+	});
+
+	it("runs outside the swap's transaction: a listener may write", async () => {
+		const w = await world();
+		const writes: Promise<string>[] = [];
+		w.host.onChange(() => {
+			writes.push(runTx(w.ctx, async () => w.host.status().state));
+		});
+		await w.host.activate(sampleExtension());
+		expect(await Promise.all(writes)).toEqual(["active"]);
+	});
+});
+
+describe("ExtensionHost: tokenActions in both lists", {
+	timeout: 30_000,
+}, () => {
+	it("count only as write, with a warning", async () => {
+		const w = await world();
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					tokenActions: {
+						read: ["ext.sample.read", "ext.sample.notes"],
+						write: ["ext.sample.notes"],
+					},
+				},
+			}),
+		);
+		expect(seams(w.ctx).read).toEqual(["ext.sample.read"]);
+		expect(seams(w.ctx).write).toEqual(["ext.sample.notes"]);
+		expect(
+			w.lines.filter(
+				(line) => line.startsWith("warn") && line.includes("ext.sample.notes"),
+			),
+		).toHaveLength(1);
 	});
 });
