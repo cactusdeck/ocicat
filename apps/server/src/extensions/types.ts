@@ -72,9 +72,11 @@ export interface HostApi {
 		 * and a redirect to `next` (an in-app path, else `/`). Return what it
 		 * returns. Who is calling is what Pulso recorded for `c.req.raw`, not
 		 * `c.env`: a nested app must get that same `Request`, and answer before
-		 * the route does. `forbidden`: not a person, disabled, a request that
-		 * arrived with a token, or one Pulso did not hand to the extension (a
-		 * rebuilt or cloned one included).
+		 * the route does. Call it from that request's own handler, `await`s
+		 * included: another request's context, or work taken out of the handler's
+		 * async context, is refused. `forbidden` also: not a person, disabled, a
+		 * request that arrived with a token, or one Pulso did not hand to the
+		 * extension (a rebuilt or cloned one included).
 		 */
 		signIn(
 			c: Context,

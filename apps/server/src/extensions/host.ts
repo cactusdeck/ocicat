@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import * as core from "@cactusdeck/pulso-core";
 import {
 	type Actor,
@@ -25,6 +26,7 @@ import { setSessionCookie } from "../http/session";
 import type { JobStep } from "../jobs";
 import { failure } from "../mcp/format";
 import { runHeldTool } from "../mcp/tools";
+import { thrownMessage } from "../thrown";
 import {
 	isPlainPath,
 	methodPath,
@@ -63,6 +65,11 @@ export type ExtensionCall = {
 	 * until the call leaves: all `host.auth.signIn` goes by.
 	 */
 	forwarded(request: Request, caller: Caller): void;
+	/**
+	 * Runs the module's `work` as this call, across its `await`s:
+	 * `host.auth.signIn` takes a forwarded `Request` from nowhere else.
+	 */
+	running<T>(work: () => T): T;
 	/**
 	 * Runs `cut` if the 5 s bound passes with the call still in (at once if it
 	 * has passed): what would outlive `dispose` ends there.
@@ -200,9 +207,6 @@ type Plugged = {
 const NO_TOOLS: readonly ModuleTool[] = [];
 
 const LISTENERS = ["taskEvents", "adminEvents", "afterCommit"] as const;
-
-const messageOf = (e: unknown): string =>
-	e instanceof Error ? e.message : String(e);
 
 const TOKEN_METHODS = new Set([
 	"GET",
@@ -373,7 +377,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			try {
 				fn();
 			} catch (e) {
-				log.error(`un oyente del cambio de extensión falló: ${messageOf(e)}`);
+				log.error(
+					`un oyente del cambio de extensión falló: ${thrownMessage(e)}`,
+				);
 			}
 		}
 	};
@@ -408,8 +414,11 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		};
 	};
 
-	// Who is behind each Request handed to a module, for as long as its call lasts.
-	const callers = new WeakMap<Request, Caller>();
+	// Who is behind each Request handed to a module and in which call, for as
+	// long as that lasts; and the call the running code is in, across `await`s.
+	// Together: no call can lend another its Request (a token's, an anonymous one's).
+	const callers = new WeakMap<Request, Caller & { callId: object }>();
+	const runningCall = new AsyncLocalStorage<object>();
 
 	const signIn: HostApi["auth"]["signIn"] = async (c, userId, options) => {
 		// Never `c.env`: the module may rewrite it, and nesting an app loses it.
@@ -417,6 +426,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (!caller)
 			throw forbidden(
 				"Pulso no reconoce esta petición: el inicio de sesión necesita la que recibió el módulo",
+			);
+		if (runningCall.getStore() !== caller.callId)
+			throw forbidden(
+				"Esta petición es de otra llamada: el inicio de sesión se hace desde la suya",
 			);
 		// A token must not turn into a session, whoever it belongs to.
 		if (caller.withToken)
@@ -571,9 +584,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 							return await step.run();
 						} catch (e) {
 							log.error(
-								`${tag} falló el paso de mantenimiento «${step.name}»: ${messageOf(e)}`,
+								`${tag} falló el paso de mantenimiento «${step.name}»: ${thrownMessage(e)}`,
 							);
-							return `error: ${messageOf(e)}`;
+							return `error: ${thrownMessage(e)}`;
 						}
 					})();
 					let giveUp = () => {};
@@ -680,6 +693,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (!p?.live) return null;
 		p.calls++;
 		let left = false;
+		// Its identity alone: what stays in an async context must not retain the call.
+		const callId = {};
 		const requests: Request[] = [];
 		const cuts: Array<() => void> = [];
 		return {
@@ -691,8 +706,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			forwarded(request, caller) {
 				if (left) return;
 				requests.push(request);
-				callers.set(request, caller);
+				callers.set(request, { ...caller, callId });
 			},
+			running: (work) => runningCall.run(callId, work),
 			onAbandon(cut) {
 				if (left) return;
 				if (p.abandoned) return cut();
@@ -716,7 +732,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	const swapOut = async (p: Plugged, after: ExtensionStatus) => {
 		await runTx(ctx, async () => unplug(p)).catch((e: unknown) => {
 			log.error(
-				`[ext:${p.ext.id}] se desenchufa sin la cola de escritura: ${messageOf(e)}`,
+				`[ext:${p.ext.id}] se desenchufa sin la cola de escritura: ${thrownMessage(e)}`,
 			);
 			unplug(p);
 		});
@@ -741,7 +757,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		try {
 			await fn();
 		} catch (e) {
-			log.error(`[ext:${id}] falló ${what}: ${messageOf(e)}`);
+			log.error(`[ext:${id}] falló ${what}: ${thrownMessage(e)}`);
 		}
 	};
 
@@ -789,7 +805,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		try {
 			parts = await ext.setup(hostApi(id, () => own));
 		} catch (e) {
-			return fail(messageOf(e));
+			return fail(thrownMessage(e));
 		}
 		try {
 			checkParts(parts, ctx);
@@ -812,12 +828,12 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 					state: "failed",
 					id,
 					version,
-					message: messageOf(e),
+					message: thrownMessage(e),
 				});
 				throw e;
 			}
 		} catch (e) {
-			const message = messageOf(e);
+			const message = thrownMessage(e);
 			const p = parts as Partial<ExtensionParts> | null;
 			await quietly(
 				id,

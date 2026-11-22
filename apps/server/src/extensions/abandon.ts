@@ -3,6 +3,16 @@ import type { ExtensionCall } from "./host";
 /** The host gave up on a call (5 s into a deactivation) before its module answered. */
 export class Abandoned extends Error {}
 
+/** Whether `thrown`, which may be the module's, is `Abandoned`. Never throws. */
+export function wasAbandoned(thrown: unknown): boolean {
+	try {
+		return thrown instanceof Abandoned;
+	} catch {
+		// A proxy that cannot be asked is the module's, never this.
+		return false;
+	}
+}
+
 /**
  * What `work`, the module's, answers, or `Abandoned` as soon as the host gives
  * up on `call`: whoever waits is let go then, though the module's work may go

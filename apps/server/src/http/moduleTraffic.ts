@@ -1,4 +1,5 @@
 import type { ExtensionCall } from "../extensions/host";
+import { thrownMessage, thrownStack, UNREADABLE } from "../thrown";
 import { SESSION_COOKIE } from "./session";
 
 // What crosses the boundary between Pulso and a module's routes.
@@ -32,10 +33,15 @@ export function forwardedHeaders(sent: Headers, publicPost: boolean): Headers {
 /**
  * What a module threw, as an `Error`: Hono's `onError` only takes those.
  * Anything else is told by its text if it is one, else only by its type (an
- * object may carry secrets).
+ * object may carry secrets). Never throws; reading what it returns may, so
+ * that goes through `thrown.ts` too.
  */
 export function moduleError(id: string, thrown: unknown): Error {
-	if (thrown instanceof Error) return thrown;
+	try {
+		if (thrown instanceof Error) return thrown;
+	} catch {
+		return new Error(`[ext:${id}] lanzó ${UNREADABLE}`);
+	}
 	const what =
 		typeof thrown === "string"
 			? thrown
@@ -56,8 +62,10 @@ const CUT = "La respuesta se cortó";
  */
 export function untilSent(res: Response, call: ExtensionCall): Response {
 	if (!res.body) {
+		// A copy: its status and headers are read here, not by what sends them.
+		const sent = new Response(null, res);
 		call.leave();
-		return res;
+		return sent;
 	}
 	const reader = res.body.getReader();
 	const encoder = new TextEncoder();
@@ -70,8 +78,8 @@ export function untilSent(res: Response, call: ExtensionCall): Response {
 	const cut = () => {
 		if (over) return;
 		out?.error(new Error(CUT));
-		reader.cancel().catch(() => {});
 		finish();
+		reader.cancel().catch(() => {});
 	};
 	const body = new ReadableStream<Uint8Array>(
 		{
@@ -90,16 +98,21 @@ export function untilSent(res: Response, call: ExtensionCall): Response {
 					const chunk: unknown = value;
 					if (typeof chunk === "string")
 						controller.enqueue(encoder.encode(chunk));
-					else if (chunk instanceof Uint8Array) controller.enqueue(chunk);
+					else if (chunk instanceof Uint8Array)
+						// A copy, read here: the Node listener would send what reading it throws.
+						controller.enqueue(new Uint8Array(chunk));
 					else throw new Error("un trozo que no es bytes ni texto");
 				} catch (thrown) {
 					if (over) return;
-					const err = moduleError(call.ext.id, thrown);
-					console.error(
-						`[pulso] [ext:${call.ext.id}] falló el cuerpo de una respuesta: ${err.message}`,
-						err.stack ?? "",
-					);
+					// First the constant and the call let go: what was thrown is only
+					// read after, and only through what cannot throw.
 					cut();
+					const { id } = call.ext;
+					const err = moduleError(id, thrown);
+					console.error(
+						`[pulso] [ext:${id}] falló el cuerpo de una respuesta: ${thrownMessage(err)}`,
+						thrownStack(err),
+					);
 				}
 			},
 			cancel(reason) {

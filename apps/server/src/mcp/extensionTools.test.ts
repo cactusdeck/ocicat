@@ -844,3 +844,119 @@ describe("what a module's tool throws never reaches the client", {
 		expect(await w.wire()).not.toContain(SECRET);
 	});
 });
+
+describe("what a module throws, when reading it throws", {
+	timeout: 30_000,
+}, () => {
+	const unreadable: Record<string, () => unknown> = {
+		"a message getter": () =>
+			Object.defineProperty(new Error("visible"), "message", {
+				get() {
+					throw new PulsoError("conflict", SECRET);
+				},
+			}),
+		"a message's toString": () =>
+			Object.assign(new Error(), {
+				message: {
+					toString() {
+						throw new Error(SECRET);
+					},
+				},
+			}),
+		instanceof: () =>
+			new Proxy(
+				{},
+				{
+					getPrototypeOf() {
+						throw new Error(SECRET);
+					},
+				},
+			),
+		"instanceof, for good": () => {
+			const self: object = new Proxy(
+				{},
+				{
+					getPrototypeOf() {
+						throw new PulsoError("conflict", SECRET);
+					},
+				},
+			);
+			return self;
+		},
+	};
+	const from: Record<string, (make: () => unknown) => SampleOptions["parts"]> =
+		{
+			"its tool": (make) => ({
+				tools: [
+					tool({
+						run: async () => {
+							throw make();
+						},
+					}),
+				],
+			}),
+			"its beforeTool": (make) => ({
+				tools: [tool()],
+				beforeTool: (async () => {
+					throw make();
+				}) as BeforeTool,
+			}),
+			"its schema": (make) => ({
+				tools: [
+					tool({
+						input: z.object({}).refine(() => {
+							throw make();
+						}) as unknown as ExtensionTool["input"],
+					}),
+				],
+			}),
+		};
+	describe.each(Object.entries(unreadable))("%s", (_name, make) => {
+		it.each(Object.entries(from))(
+			"from %s: the generic failure on the wire, and the call leaves",
+			async (_from, parts) => {
+				const w = await world({ parts: parts(make) });
+				const text = await w.wire();
+				expect(text.includes(SECRET)).toBe(false);
+				expect(text).toContain(UNEXPECTED);
+				const started = Date.now();
+				await w.t.extensions.deactivate();
+				expect(Date.now() - started).toBeLessThan(2_000);
+			},
+		);
+
+		it("from its policy, under a tool of Pulso's: no text of the module's", async () => {
+			let armed = false;
+			const policy: Policy = async (_q, next) => {
+				if (armed) throw make();
+				return next();
+			};
+			const w = await world({ parts: { policy } });
+			const { client } = await w.agent();
+			armed = true;
+			const reply = await ask(client, "list_projects", {});
+			expect(reply.isError).toBe(true);
+			expect(reply.text.includes(SECRET)).toBe(false);
+		});
+	});
+
+	it("an issue whose message cannot be read is the generic failure", async () => {
+		const input = z.object({}).superRefine((_value, ctx) => {
+			ctx.addIssue({
+				code: "custom",
+				message: {
+					toString() {
+						throw new PulsoError("conflict", SECRET);
+					},
+				} as unknown as string,
+			});
+		});
+		const w = await world({
+			parts: {
+				tools: [tool({ input: input as unknown as ExtensionTool["input"] })],
+			},
+		});
+		const text = await w.wire();
+		expect(text.includes(SECRET)).toBe(false);
+	});
+});

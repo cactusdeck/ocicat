@@ -2,7 +2,7 @@ import { assertCan, resolveSession } from "@cactusdeck/pulso-core";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { getPath } from "hono/utils/url";
-import { Abandoned, untilAbandoned } from "../../extensions/abandon";
+import { untilAbandoned, wasAbandoned } from "../../extensions/abandon";
 import { isPlainPath, webBase } from "../../extensions/published";
 import type {
 	ExtEnv,
@@ -142,7 +142,8 @@ export function extensionRoutes({
 			const handler = app;
 			const res = await untilAbandoned(
 				call,
-				() => handler.fetch(request, env),
+				// `host.auth.signIn` only takes a Request from inside its own call.
+				() => call.running(() => handler.fetch(request, env)),
 				// Nobody waits for it any more: its body ends there.
 				(late) => late.body?.cancel(),
 			);
@@ -152,11 +153,10 @@ export function extensionRoutes({
 			}
 			return untilSent(res, call);
 		} catch (thrown) {
-			const id = call.ext.id;
 			call.leave();
-			if (thrown instanceof Abandoned) return unanswered(c);
+			if (wasAbandoned(thrown)) return unanswered(c);
 			// Whatever the module made of a body that was cut.
-			throw exceeded() ? tooLarge() : moduleError(id, thrown);
+			throw exceeded() ? tooLarge() : moduleError(call.ext.id, thrown);
 		}
 	});
 
@@ -201,7 +201,7 @@ export function extensionAssetRoutes({
 				"Cross-Origin-Resource-Policy": "same-origin",
 			});
 		} catch (thrown) {
-			if (thrown instanceof Abandoned) return unanswered(c);
+			if (wasAbandoned(thrown)) return unanswered(c);
 			throw moduleError(call.ext.id, thrown);
 		} finally {
 			call.leave();

@@ -9,6 +9,7 @@ import {
 import { exportFileName, PulsoError } from "@cactusdeck/pulso-shared";
 import { type Context, Hono } from "hono";
 import { todayIn } from "../../cycleJobs";
+import { thrownMessage } from "../../thrown";
 import type { RouteDeps } from "../app";
 import { type AppEnv, requireActor } from "../session";
 
@@ -131,10 +132,10 @@ export function exportRoutes({
 					} else controller.enqueue(encoder.encode(next.value));
 				} catch (e) {
 					if (ended) return;
-					ctx.log.warn(
-						`La exportación se cortó: ${e instanceof Error ? e.message : String(e)}`,
-					);
-					controller.error(e);
+					// A constant: the Node listener sends the message of what errors a
+					// body, and `e` may be a module's (its policy runs at each recheck).
+					controller.error(new Error("La exportación se cortó"));
+					ctx.log.warn(`La exportación se cortó: ${thrownMessage(e)}`);
 					await end();
 				}
 			},

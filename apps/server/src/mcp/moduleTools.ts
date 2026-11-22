@@ -7,6 +7,7 @@ import { Abandoned, untilAbandoned } from "../extensions/abandon";
 import type { ExtensionCall, ExtensionHost } from "../extensions/host";
 import type { ModuleTool } from "../extensions/tools";
 import { moduleError } from "../http/moduleTraffic";
+import { thrownMessage } from "../thrown";
 import { pick, type ToolReply } from "./format";
 import { invalidArguments, readOnlyToken } from "./refusals";
 import type { Call } from "./tools";
@@ -35,7 +36,7 @@ async function guarded<T>(
 			try {
 				return await work();
 			} catch (thrown) {
-				const { message } = moduleError(ext.ext.id, thrown);
+				const message = thrownMessage(moduleError(ext.ext.id, thrown));
 				call.ctx.log.warn(`[ext:${ext.ext.id}] falló ${what}: ${message}`);
 				throw new ModuleFailed();
 			}
@@ -126,11 +127,17 @@ export async function runModuleTool(
 	// Again here: the tool may come from another activation than the list.
 	if (tool.write && token?.scope !== "write") throw readOnlyToken(call.locale);
 	const what = `la herramienta «${name}»`;
-	const checked = await guarded(ext, call, what, () =>
-		tool.input.safeParseAsync(input),
-	);
-	if (!checked.success)
-		throw invalidArguments(checked.error.issues, call.locale);
+	const checked = await guarded(ext, call, what, async () => {
+		const parsed = await tool.input.safeParseAsync(input);
+		if (parsed.success) return { ok: true as const, data: parsed.data };
+		// Read here: the module's schema made these, and reading them may throw.
+		const issues = parsed.error.issues.map(({ message, path }) => ({
+			message: String(message),
+			path: path.map(String),
+		}));
+		return { ok: false as const, issues };
+	});
+	if (!checked.ok) throw invalidArguments(checked.issues, call.locale);
 	if (hook) {
 		const held = await heldBack(ext, { name, input, write: tool.write, call });
 		if (held) return held;

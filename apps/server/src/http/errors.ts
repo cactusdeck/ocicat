@@ -1,7 +1,8 @@
 import { HTTP_STATUS, PulsoError } from "@cactusdeck/pulso-shared";
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { thrownMessage, thrownStack, UNREADABLE } from "../thrown";
 import { BadRequestBody } from "./body";
 
 type ErrorBody = {
@@ -90,8 +91,43 @@ function redactPath(path: string): string {
 	return path.replace(TOKEN_SEGMENT, "/$1/[token]");
 }
 
-/** `app.onError` handler: PulsoError and ZodError are expected, anything else is a 500. */
+function internalError(c: Context): Response {
+	return c.json(
+		errorBody("internal", "Algo salió mal. Inténtalo de nuevo."),
+		500,
+	);
+}
+
+/**
+ * `app.onError` handler: PulsoError and ZodError are expected, anything else
+ * is a 500. Never throws: what a module threw may fail whoever reads it, and
+ * the Node listener sends the text of an error that escapes.
+ */
 export function handleError(err: unknown, c: Context): Response {
+	try {
+		return answerError(err, c);
+	} catch {
+		console.error(
+			`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${UNREADABLE}`,
+		);
+		return internalError(c);
+	}
+}
+
+/**
+ * What Hono's `onError` never gets: a thrown value that is no `Error`, or
+ * whose `instanceof` throws (a module's policy or route). It is answered here
+ * instead of reaching the Node listener, which would send or choke on it.
+ */
+export const containThrown: MiddlewareHandler = async (c, next) => {
+	try {
+		await next();
+	} catch (thrown) {
+		c.res = handleError(thrown, c);
+	}
+};
+
+function answerError(err: unknown, c: Context): Response {
 	if (err instanceof PulsoError) {
 		const wait = err.details?.retryAfterSeconds;
 		if (err.code === "rate_limited" && typeof wait === "number")
@@ -112,11 +148,8 @@ export function handleError(err: unknown, c: Context): Response {
 		);
 	}
 	console.error(
-		`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${err instanceof Error ? err.message : String(err)}`,
-		err instanceof Error ? err.stack : "",
+		`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)}`,
+		thrownStack(err),
 	);
-	return c.json(
-		errorBody("internal", "Algo salió mal. Inténtalo de nuevo."),
-		500,
-	);
+	return internalError(c);
 }

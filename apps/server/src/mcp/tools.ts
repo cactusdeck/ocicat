@@ -1765,10 +1765,17 @@ function failed(
 	err: unknown,
 	locale: McpLocale,
 ): ToolReply {
-	// A module's failure is already in the log, under its own id.
-	if (!(err instanceof PulsoError || err instanceof ModuleFailed))
-		ctx.log.warn(`MCP tool ${name} failed unexpectedly`);
-	return failure(errorText(err, locale));
+	try {
+		// A module's failure is already in the log, under its own id.
+		if (!(err instanceof PulsoError || err instanceof ModuleFailed))
+			ctx.log.warn(`MCP tool ${name} failed unexpectedly`);
+		return failure(errorText(err, locale));
+	} catch {
+		// A module's policy threw what cannot be read, and the SDK sends a client
+		// the message of whatever escapes a tool.
+		ctx.log.warn(`MCP tool ${name} failed with an error that cannot be read`);
+		return failure(errorText(null, locale));
+	}
 }
 
 /**

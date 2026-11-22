@@ -1,9 +1,11 @@
 import { Agent, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
-import { schema } from "@cactusdeck/pulso-core";
+import { createTask, type Policy, runTx, schema } from "@cactusdeck/pulso-core";
+import { PulsoError } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
 import { eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../../config";
 import { sampleExtension } from "../../extensions/testing/sampleExtension";
@@ -1205,5 +1207,657 @@ describe("the 10 MB cap on a body", { timeout: 30_000 }, () => {
 			10_000,
 		);
 		expect(res === "late" ? 0 : res.status).toBe(413);
+	});
+});
+
+describe("signIn is of the call that is running", { timeout: 30_000 }, () => {
+	type Use = (
+		c: Context<ExtEnv>,
+		kept: Context,
+		signIn: (c: Context) => Promise<Response>,
+	) => Response | Promise<Response>;
+	const uses: Record<string, Use> = {
+		"its context": (_c, kept, signIn) => signIn(kept),
+		"its Request": (_c, kept, signIn) =>
+			new Hono()
+				.all("*", (c) => signIn(c))
+				.onError((err) => {
+					throw err;
+				})
+				.fetch(kept.req.raw),
+		"its Request put in this context": (c, kept, signIn) => {
+			c.req.raw = kept.req.raw;
+			return signIn(c as unknown as Context);
+		},
+		"its context, after awaits": async (_c, kept, signIn) => {
+			await settle();
+			return signIn(kept);
+		},
+	};
+	/** A call that stays open, on `/wait` or as a public post, and one that uses it. */
+	async function twoCalls(use: Use) {
+		const entered = deferred();
+		const gate = deferred();
+		let kept: Context | null = null;
+		const keep = async (c: Context<ExtEnv>) => {
+			kept = c as unknown as Context;
+			entered.resolve();
+			await gate.promise;
+			return c.body(null, 204);
+		};
+		const w = await world(
+			(routes, host, probe) => {
+				routes.get("/wait", keep);
+				routes.post("/acs", keep);
+				routes.get("/use", (c) =>
+					use(c, kept as unknown as Context, (inner) =>
+						host.auth.signIn(inner, probe.signInAs ?? ""),
+					),
+				);
+			},
+			{ bearerRules: [["GET", "/use"]], publicPosts: ["/acs"] },
+		);
+		w.ext.probe.signInAs = w.admin.userId;
+		return { ...w, entered: entered.promise, release: gate.resolve };
+	}
+
+	describe.each(Object.entries(uses))(
+		"another open call's, by %s",
+		(_name, use) => {
+			it.each(["anonymous", "public post"] as const)(
+				"a token cannot borrow an %s one",
+				async (open) => {
+					const w = await twoCalls(use);
+					const waiting =
+						open === "anonymous"
+							? w.script().get(`${EXT}/wait`)
+							: w.script().post(`${EXT}/acs`, "x", { origin: FOREIGN });
+					await w.entered;
+					const { token } = await mintToken(w.ana, w.ws.id);
+					const before = await w.sessions(w.admin.userId);
+					const res = await w.script().get(`${EXT}/use`, bearer(token));
+					w.release();
+					await waiting;
+					expect(res.status).toBe(403);
+					expect(res.res.headers.getSetCookie().length).toBe(0);
+					expect(await w.sessions(w.admin.userId)).toBe(before);
+				},
+			);
+
+			it("nor can anyone borrow a signed-in one, whose session stays", async () => {
+				const w = await twoCalls(use);
+				const theirs = w.cookieOf(w.bea.client);
+				const waiting = w.bea.client.get(`${EXT}/wait`);
+				await w.entered;
+				const before = await w.sessions(w.admin.userId);
+				const res = await w.script().get(`${EXT}/use`);
+				w.release();
+				await waiting;
+				expect(res.status).toBe(403);
+				expect(res.res.headers.getSetCookie().length).toBe(0);
+				expect(await w.sessions(w.admin.userId)).toBe(before);
+				expect((await w.script().get("/auth/me", theirs)).status).toBe(200);
+			});
+		},
+	);
+
+	it("a callback another call left, run by a token's, is refused", async () => {
+		const entered = deferred();
+		const gate = deferred();
+		let approve: (() => Promise<Response>) | null = null;
+		const w = await world(
+			(routes, host, probe) => {
+				routes.get("/wait", async (c) => {
+					approve = () => host.auth.signIn(c, probe.signInAs ?? "");
+					entered.resolve();
+					await gate.promise;
+					return c.body(null, 204);
+				});
+				routes.get("/approve", () =>
+					(approve as unknown as () => Promise<Response>)(),
+				);
+			},
+			{ bearerRules: [["GET", "/approve"]] },
+		);
+		w.ext.probe.signInAs = w.admin.userId;
+		const waiting = w.script().get(`${EXT}/wait`);
+		await entered.promise;
+		const { token } = await mintToken(w.ana, w.ws.id);
+		const before = await w.sessions(w.admin.userId);
+		const res = await w.script().get(`${EXT}/approve`, bearer(token));
+		gate.resolve();
+		await waiting;
+		expect(res.status).toBe(403);
+		expect(await w.sessions(w.admin.userId)).toBe(before);
+	});
+
+	it("outside any call, an open one's context is refused", async () => {
+		const entered = deferred();
+		const gate = deferred();
+		let kept: Context | null = null;
+		let host: HostApi | null = null;
+		const w = await world((routes, h) => {
+			host = h;
+			routes.get("/wait", async (c) => {
+				kept = c as unknown as Context;
+				entered.resolve();
+				await gate.promise;
+				return c.body(null, 204);
+			});
+		});
+		const waiting = w.script().get(`${EXT}/wait`);
+		await entered.promise;
+		const refused = await (host as unknown as HostApi).auth
+			.signIn(kept as unknown as Context, w.gus.user.id)
+			.then(
+				() => false,
+				(err: { code?: string }) => err.code === "forbidden",
+			);
+		gate.resolve();
+		await waiting;
+		expect(refused).toBe(true);
+	});
+
+	it("the handler's own work, after its call left, is refused", async () => {
+		const done = deferred();
+		let refused = false;
+		const w = await world((routes, host, probe) => {
+			routes.get("/later", (c) => {
+				void settle()
+					.then(() => host.auth.signIn(c, probe.signInAs ?? ""))
+					.then(
+						() => {},
+						() => {
+							refused = true;
+						},
+					)
+					.then(done.resolve);
+				return c.body(null, 204);
+			});
+		});
+		w.ext.probe.signInAs = w.gus.user.id;
+		expect((await w.script().get(`${EXT}/later`)).status).toBe(204);
+		await done.promise;
+		expect(refused).toBe(true);
+	});
+
+	const waits: Record<
+		string,
+		(c: Context<ExtEnv>, h: HostApi) => Promise<unknown>
+	> = {
+		"a timer": () => settle(),
+		"a transaction": (_c, host) => runTx(host.ctx, async () => {}),
+		"a query": (_c, host) => host.core.getInstance(host.ctx),
+		"several at once": (_c, host) =>
+			Promise.all([settle(), host.core.getInstance(host.ctx)]),
+		"its body": (c) => c.req.text(),
+	};
+	it.each(Object.entries(waits))(
+		"its own handler signs in after %s, also nested and as a public post",
+		async (_name, wait) => {
+			const w = await world(
+				(routes, host, probe) => {
+					const signIn = async (c: Context<ExtEnv>) => {
+						await wait(c, host);
+						return host.auth.signIn(c, probe.signInAs ?? "");
+					};
+					routes.use("/wrapped", async (_c, next) => {
+						await settle();
+						await next();
+					});
+					routes.post("/plain", signIn);
+					routes.post("/wrapped", signIn);
+					routes.post("/acs", signIn);
+					routes.post("/nested", async (c) => {
+						await settle();
+						return new Hono<ExtEnv>().all("*", signIn).fetch(c.req.raw);
+					});
+				},
+				{ publicPosts: ["/acs"] },
+			);
+			w.ext.probe.signInAs = w.gus.user.id;
+			const { port } = await listen(w.t.app);
+			for (const path of ["/plain", "/wrapped", "/nested", "/acs"]) {
+				const res = await send(port, `${EXT}${path}`, {
+					method: "POST",
+					headers: {
+						origin: path === "/acs" ? FOREIGN : w.t.config.publicUrl,
+					},
+					body: "x",
+				}).done;
+				expect(res.status, path).toBe(302);
+				expect("set-cookie" in res.headers, path).toBe(true);
+			}
+		},
+	);
+
+	it("a handler another request woke still signs in as itself", async () => {
+		const entered = deferred();
+		const woken = deferred();
+		const w = await world((routes, host, probe) => {
+			routes.get("/wait", async (c) => {
+				entered.resolve();
+				await woken.promise;
+				return host.auth.signIn(c, probe.signInAs ?? "");
+			});
+			routes.get("/wake", (c) => {
+				woken.resolve();
+				return c.body(null, 204);
+			});
+		});
+		w.ext.probe.signInAs = w.gus.user.id;
+		const waiting = w.script().get(`${EXT}/wait`);
+		await entered.promise;
+		await w.script().get(`${EXT}/wake`);
+		expect((await waiting).status).toBe(302);
+	});
+});
+
+describe("reading what a module threw", { timeout: 30_000 }, () => {
+	const boom = () => new Error(SECRET);
+	const withGetter = (key: "message" | "stack", thrown: () => unknown) =>
+		Object.defineProperty(new Error("visible"), key, {
+			get() {
+				throw thrown();
+			},
+		});
+	const withMessage = (message: unknown) =>
+		Object.assign(new Error(), { message });
+	/** What a module can throw that fails whoever reads it. */
+	const unreadable: Record<string, () => unknown> = {
+		"a message getter that throws": () => withGetter("message", boom),
+		"a message getter that throws an API error": () =>
+			withGetter("message", () => new PulsoError("conflict", SECRET)),
+		"a stack getter that throws": () => withGetter("stack", boom),
+		"a message whose toString throws": () =>
+			withMessage({
+				toString() {
+					throw boom();
+				},
+			}),
+		"a Symbol as message": () => withMessage(Symbol("module-symbol")),
+		"a message without a prototype": () => withMessage(Object.create(null)),
+		"a revoked proxy": () => {
+			const { proxy, revoke } = Proxy.revocable({}, {});
+			revoke();
+			return proxy;
+		},
+		"a proxy that fails instanceof": () =>
+			new Proxy(
+				{},
+				{
+					getPrototypeOf() {
+						throw boom();
+					},
+				},
+			),
+		"a proxy that throws itself": () => {
+			const self: object = new Proxy(
+				{},
+				{
+					getPrototypeOf() {
+						throw self;
+					},
+				},
+			);
+			return self;
+		},
+	};
+	/** Module text or Node's about a module's value. */
+	const tells = (wire: string) =>
+		/s3cr3t|module-symbol|proxy|revoked|primitive|convert|Cannot /i.test(wire);
+	const INTERNAL = {
+		error: {
+			code: "internal",
+			message: "Algo salió mal. Inténtalo de nuevo.",
+		},
+	};
+	/** Like `capturedErrors`, reading nothing that is not text. */
+	function logging() {
+		const lines: string[] = [];
+		vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			lines.push(
+				args.map((a) => (typeof a === "string" ? a : "<value>")).join(" "),
+			);
+		});
+		return lines;
+	}
+	async function releasedAtOnce(w: Awaited<ReturnType<typeof world>>) {
+		const started = Date.now();
+		await w.t.extensions.deactivate();
+		expect(Date.now() - started).toBeLessThan(2_000);
+	}
+
+	describe.each(Object.entries(unreadable))("%s", (_name, make) => {
+		it.each(["first", "later"] as const)(
+			"failing a body on a %s read: only the constant, and the call leaves",
+			async (when) => {
+				const logged = logging();
+				const w = await world((routes) => {
+					routes.get("/body", () => {
+						let sent = when === "first";
+						return new Response(
+							new ReadableStream({
+								async pull(controller) {
+									if (!sent) {
+										sent = true;
+										controller.enqueue(bytes("first"));
+										return;
+									}
+									if (when === "later") await settle();
+									throw make();
+								},
+							}),
+						);
+					});
+				});
+				const { port } = await listen(w.t.app);
+				const res = await within(send(port, `${EXT}/body`).done, 5_000);
+				if (res === "late") throw new Error("the socket did not close");
+				expect(tells(`${JSON.stringify(res.headers)}${res.text}`)).toBe(false);
+				if (when === "first")
+					expect(res.text).toContain("La respuesta se cortó");
+				expect(logged.some((l) => l.includes("[ext:sample]"))).toBe(true);
+				await releasedAtOnce(w);
+			},
+		);
+
+		it.each(["route", "rethrown", "asset"] as const)(
+			"thrown by a %s is Pulso's 500, and the call leaves",
+			async (from) => {
+				const logged = logging();
+				const w = await world(
+					(routes) => {
+						routes.get("/no", () => {
+							throw make();
+						});
+						if (from === "rethrown")
+							routes.onError((err) => {
+								throw err;
+							});
+					},
+					{
+						web: {
+							entry: "main.js",
+							asset: async () => {
+								throw make();
+							},
+						},
+					},
+				);
+				const instance = await w.ana.get<{ extension: { web: string } }>(
+					"/instance",
+				);
+				const path =
+					from === "asset" ? instance.body.extension.web : `${EXT}/no`;
+				const { port } = await listen(w.t.app);
+				const res = await within(
+					send(port, path, { headers: w.cookieOf(w.ana) }).done,
+					5_000,
+				);
+				if (res === "late") throw new Error("no answer");
+				expect(tells(res.text)).toBe(false);
+				expect(res.status).toBe(500);
+				expect(res.text).toBe(JSON.stringify(INTERNAL));
+				expect(res.headers["x-content-type-options"]).toBe("nosniff");
+				expect(logged.length).toBeGreaterThan(0);
+				await releasedAtOnce(w);
+			},
+		);
+
+		it("thrown by its policy on a route of Pulso's is Pulso's 500", async () => {
+			logging();
+			let armed = false;
+			const policy: Policy = async (_q, next) => {
+				if (armed) throw make();
+				return next();
+			};
+			const w = await world(() => {}, { policy });
+			const { port } = await listen(w.t.app);
+			armed = true;
+			const res = await within(
+				send(port, `/api/v1/workspaces/${w.ws.id}/members`, {
+					headers: w.cookieOf(w.ana),
+				}).done,
+				5_000,
+			);
+			if (res === "late") throw new Error("no answer");
+			expect(tells(res.text)).toBe(false);
+			expect(res.status).toBe(500);
+			expect(res.text).toBe(JSON.stringify(INTERNAL));
+			expect(res.headers["cache-control"]).toBe("no-store");
+		});
+
+		it("thrown by its listener inside a write of Pulso's is Pulso's 500, undone", async () => {
+			logging();
+			let armed = false;
+			const taskEvents = async () => {
+				if (armed) throw make();
+			};
+			const w = await world(() => {}, { hooks: { taskEvents: [taskEvents] } });
+			const { port } = await listen(w.t.app);
+			armed = true;
+			const res = await within(
+				send(port, "/api/v1/tasks", {
+					method: "POST",
+					headers: {
+						...w.cookieOf(w.ana),
+						origin: w.t.config.publicUrl,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({ projectId: w.open.id, title: "Uno" }),
+				}).done,
+				5_000,
+			);
+			if (res === "late") throw new Error("no answer");
+			expect(tells(res.text)).toBe(false);
+			expect(res.status).toBe(500);
+			expect(res.text).toBe(JSON.stringify(INTERNAL));
+			armed = false;
+			// The write queue goes on.
+			const again = await w.ana.post("/tasks", {
+				projectId: w.open.id,
+				title: "Dos",
+			});
+			expect(again.status).toBe(201);
+		});
+
+		it("failing an export midway never reaches the wire", async () => {
+			const warnings = logging();
+			const w = await world(() => {});
+			for (const title of ["Uno", "Dos"])
+				await createTask(w.t.ctx, w.admin, { projectId: w.open.id, title });
+			const { db } = w.t.ctx;
+			const select = db.select.bind(db);
+			const { port } = await listen({
+				fetch: (async (...args: Parameters<Hono["fetch"]>) => {
+					const res = await w.t.app.fetch(...args);
+					// The answer has started: from here on reading fails.
+					db.select = (() => {
+						throw make();
+					}) as typeof db.select;
+					return res;
+				}) as Hono["fetch"],
+			});
+			const res = await within(
+				send(port, `/api/v1/projects/${w.open.id}/export.json`, {
+					headers: w.cookieOf(w.ana),
+				}).done,
+				5_000,
+			);
+			db.select = select;
+			if (res === "late") throw new Error("the socket did not close");
+			expect(res.status === 200 || res.status === 500).toBe(true);
+			expect(tells(res.text)).toBe(false);
+			expect(w.t.ctx.warnings.join("\n")).toContain("La exportación se cortó");
+			expect(warnings.every((line) => !tells(line))).toBe(true);
+		});
+
+		it.each(["setup", "start"] as const)(
+			"thrown by %s leaves it failed, with a status that can be read",
+			async (from) => {
+				logging();
+				const w = await bootWork();
+				let disposed = false;
+				const ext = sampleExtension({
+					parts: {
+						start: async () => {
+							throw make();
+						},
+						dispose: async () => {
+							disposed = true;
+						},
+					},
+				});
+				if (from === "setup")
+					ext.setup = async () => {
+						throw make();
+					};
+				const status = await w.t.extensions.activate(ext).catch(() => null);
+				expect(status?.state).toBe("failed");
+				const res = await w.ana.get<{ message: unknown }>("/admin/extension");
+				expect(res.status).toBe(200);
+				expect(typeof res.body.message).toBe("string");
+				expect(disposed).toBe(from === "start");
+			},
+		);
+	});
+
+	it("an export failing with an ordinary error does not send its message", async () => {
+		logging();
+		const w = await world(() => {});
+		await createTask(w.t.ctx, w.admin, { projectId: w.open.id, title: "Uno" });
+		const { db } = w.t.ctx;
+		const select = db.select.bind(db);
+		const { port } = await listen({
+			fetch: (async (...args: Parameters<Hono["fetch"]>) => {
+				const res = await w.t.app.fetch(...args);
+				db.select = (() => {
+					throw boom();
+				}) as typeof db.select;
+				return res;
+			}) as Hono["fetch"],
+		});
+		const res = await within(
+			send(port, `/api/v1/projects/${w.open.id}/export.json`, {
+				headers: w.cookieOf(w.ana),
+			}).done,
+			5_000,
+		);
+		db.select = select;
+		if (res === "late") throw new Error("the socket did not close");
+		expect(tells(res.text)).toBe(false);
+		// For who runs Pulso it is still in the log.
+		expect(w.t.ctx.warnings.join("\n")).toContain("s3cr3t");
+	});
+
+	const apiErrors: Record<string, () => unknown> = {
+		"details that cannot be read": () =>
+			Object.defineProperty(new PulsoError("conflict", "x"), "details", {
+				get() {
+					throw boom();
+				},
+			}),
+		"details that cannot be written": () =>
+			new PulsoError("conflict", "x", {
+				toJSON() {
+					throw boom();
+				},
+			}),
+		"an HTTPException that cannot be read": () =>
+			Object.defineProperty(new HTTPException(418), "status", {
+				get() {
+					throw boom();
+				},
+			}),
+	};
+	it.each(Object.entries(apiErrors))(
+		"an API error with %s is Pulso's 500",
+		async (_name, make) => {
+			logging();
+			const w = await world((routes) => {
+				routes.get("/no", () => {
+					throw make();
+				});
+			});
+			const res = await w.ana.get(`${EXT}/no`);
+			expect(res.status).toBe(500);
+			expect(res.body).toEqual(INTERNAL);
+			await releasedAtOnce(w);
+		},
+	);
+
+	it("a file's failure that cannot be asked what it is never answers as its own", async () => {
+		logging();
+		const asset = async () => {
+			throw new Proxy(
+				{},
+				{
+					getPrototypeOf() {
+						throw new PulsoError("conflict", SECRET);
+					},
+				},
+			);
+		};
+		const w = await world(() => {}, { web: { entry: "main.js", asset } });
+		const instance = await w.ana.get<{ extension: { web: string } }>(
+			"/instance",
+		);
+		const res = await w.ana.get(instance.body.extension.web);
+		expect(res.status).toBe(500);
+		expect(tells(res.text)).toBe(false);
+		await releasedAtOnce(w);
+	});
+
+	it("a chunk that cannot be read is cut with the constant", async () => {
+		logging();
+		const w = await world((routes) => {
+			routes.get(
+				"/body",
+				() =>
+					new Response(
+						new ReadableStream({
+							start(controller) {
+								controller.enqueue(
+									new Proxy(bytes("abc"), {
+										get() {
+											throw boom();
+										},
+									}),
+								);
+								controller.close();
+							},
+						}),
+					),
+			);
+		});
+		const { port } = await listen(w.t.app);
+		const res = await within(send(port, `${EXT}/body`).done, 5_000);
+		if (res === "late") throw new Error("the socket did not close");
+		expect(tells(res.text)).toBe(false);
+		await releasedAtOnce(w);
+	});
+
+	it("a bodiless response that cannot be read is Pulso's 500", async () => {
+		const logged = logging();
+		const w = await world((routes) => {
+			// Not a `Response` of the process's own: that one copies its inner state.
+			routes.get("/empty", () => {
+				const res = {
+					body: null,
+					status: 204,
+					statusText: "",
+					get headers(): Headers {
+						throw "cabeceras rotas";
+					},
+				};
+				return res as unknown as Response;
+			});
+		});
+		const res = await w.ana.get(`${EXT}/empty`).catch(() => null);
+		expect(res?.status).toBe(500);
+		expect(res?.body).toEqual(INTERNAL);
+		expect(logged.join("")).toContain("[ext:sample]");
+		await releasedAtOnce(w);
 	});
 });

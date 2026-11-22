@@ -15,7 +15,7 @@ import {
 } from "../webhooks";
 import { bearerGuard } from "./bearer";
 import { brandRoutes } from "./brand";
-import { errorBody, handleError, notFound } from "./errors";
+import { containThrown, errorBody, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { mcpRoutes } from "./mcpRoute";
 import { originCheck } from "./origin";
@@ -141,6 +141,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 		if (!c.res.headers.has("Cache-Control"))
 			c.header("Cache-Control", "no-store");
 	});
+	// Inside the headers above, outside everything that can run a module's code.
+	app.use("*", containThrown);
 	// An extension's `publicPosts` are posted to from other sites: the one
 	// exception to the three gates below, and nobody's.
 	app.use("/api/*", markPublicPost(deps.extensions));
