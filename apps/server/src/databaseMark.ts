@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -19,9 +19,10 @@ import type { Config } from "./config";
 // says whose it is: `database.json` = the dialect and the installation id the
 // database itself keeps (`instance_settings`), never where the database is
 // nor its password. A boot that does not match refuses to start, unless
-// `PULSO_ADOPT_DATABASE=<id>` names the installation id the refusal gave: then
-// the directory passes to the database it opens. The id changes with that,
-// so a value left in the environment never adopts anything again.
+// `PULSO_ADOPT_DATABASE=<code>` carries the one-shot code the refusal gave:
+// then the directory passes to the database it opens. The code is a hash of
+// the database being opened and of the mark as it is now; adopting rewrites
+// the mark, so a code left in the environment never matches a later refusal.
 
 /** The mark's file, in the data directory. `pulso restore` sets it aside with the rest. */
 export const DATABASE_MARK = "database.json";
@@ -76,16 +77,54 @@ const shown = (value: string) =>
 	value.length > 80 ? `${value.slice(0, 80)}…` : value;
 
 /**
- * The deliberate way out: the id to put in PULSO_ADOPT_DATABASE, and why a
+ * The state of the mark the adoption code depends on: its installation id,
+ * `none`, or the bytes of an unreadable one (a different damage, a different code).
+ */
+function markState(
+	config: Pick<Config, "dataDir">,
+	mark: Mark | null | "damaged",
+): string {
+	if (mark === null) return "none";
+	if (mark !== "damaged") return `id:${mark.installationId}`;
+	let raw = "";
+	try {
+		raw = readFileSync(markFile(config), "utf8");
+	} catch {
+		// unreadable as a file too: the same code for every such boot
+	}
+	return `damaged:${createHash("sha256").update(raw).digest("hex")}`;
+}
+
+/**
+ * The one-shot code that adopts the directory for this refusal: the first 12
+ * hex characters of sha256(target ":" mark state). `target` is the id of the
+ * database being opened, or `dialect:<sqlite|postgres>` when the mark is of
+ * the other dialect (refused before opening, when that id is not known yet).
+ * Adopting writes the database's id into the mark, which changes the mark
+ * state: no later refusal can ask for the same code.
+ */
+export function adoptionCode(target: string, state: string): string {
+	return createHash("sha256")
+		.update(`${target}:${state}`)
+		.digest("hex")
+		.slice(0, 12);
+}
+
+/**
+ * The deliberate way out: the code to put in PULSO_ADOPT_DATABASE, and why a
  * value already there did not count.
  */
-function adoptHint(token: string, given: string | null): string {
+function adoptHint(code: string, given: string | null): string {
 	const wrong =
 		given === null
 			? ""
-			: `PULSO_ADOPT_DATABASE=${shown(given)} no es el identificador de este caso, así que Pulso no adopta nada. `;
-	return `${wrong}Si de verdad quieres que esta carpeta pase a la base que se abre ahora (los archivos de la otra instalación se borrarán), arranca una vez con PULSO_ADOPT_DATABASE=${token}. Después de ese arranque la variable ya no hace nada: quítala.`;
+			: `PULSO_ADOPT_DATABASE=${shown(given)} no es el código de este caso, así que Pulso no adopta nada. `;
+	return `${wrong}Si de verdad quieres que esta carpeta pase a la base que se abre ahora (los archivos de la otra instalación se borrarán), arranca una vez con PULSO_ADOPT_DATABASE=${code}. Ese código solo vale para este caso: después de ese arranque la variable ya no hace nada, quítala.`;
 }
+
+/** Pulso already migrated the database it refused: how to restore a dump into it. */
+const RESTORE_HINT =
+	"Si lo que falta es restaurar la base de PostgreSQL: Pulso ya creó sus tablas en ella, así que vacíala (dropdb y createdb) y restaura el volcado con pg_restore antes de volver a arrancar, como explica docs/install/postgresql.md (Copias de seguridad → Restaurar).";
 
 /** How to go back to the database the directory belongs to. */
 const goBack = (to: Dialect) =>
@@ -105,7 +144,7 @@ const otherDialect = (config: MarkConfig, mark: Mark, where: string) => {
  * Before opening the database: why this boot must not touch it, or `null`.
  * A data directory marked for the other dialect refuses without connecting
  * (no pulso.db is created, no database is migrated), unless
- * PULSO_ADOPT_DATABASE names the mark's installation id. Everything else is
+ * PULSO_ADOPT_DATABASE carries its adoption code. Everything else is
  * decided after opening, where the database's own id is known.
  * `where` names the database without its password.
  */
@@ -116,8 +155,12 @@ export function markRefusalBeforeOpening(
 	const mark = readMark(config);
 	if (mark === null || mark === "damaged") return null;
 	if (mark.dialect === config.database.dialect) return null;
-	if (config.adoptDatabase === mark.installationId) return null;
-	return `${otherDialect(config, mark, where)} ${adoptHint(mark.installationId, config.adoptDatabase)}`;
+	const code = adoptionCode(
+		`dialect:${config.database.dialect}`,
+		markState(config, mark),
+	);
+	if (config.adoptDatabase === code) return null;
+	return `${otherDialect(config, mark, where)} ${adoptHint(code, config.adoptDatabase)}`;
 }
 
 /** Where the stored files are, for messages: `files/` or the bucket and prefix (never the keys). */
@@ -136,10 +179,9 @@ const storeOf = (config: MarkConfig) =>
  * - the database is another one (another id);
  * - the database is new or empty (nobody in it) while files are stored;
  * - no mark, PostgreSQL, and a SQLite installation in the directory.
- * Each refusal names the id PULSO_ADOPT_DATABASE must carry to adopt: the
- * mark's, or the database's when there is no usable mark. With that value the
- * directory passes to the database (said in the log); a value that matches no
- * refusal does nothing.
+ * Each refusal gives the one-shot code PULSO_ADOPT_DATABASE must carry to
+ * adopt (`adoptionCode`). With that value the directory passes to the
+ * database (said in the log); a value that matches no refusal does nothing.
  */
 export async function settleDatabaseMark(
 	ctx: Ctx,
@@ -164,15 +206,15 @@ export async function settleDatabaseMark(
 		if (dialect === "postgres" && existsSync(join(config.dataDir, "pulso.db")))
 			problem = `En la carpeta de datos ${config.dataDir} hay una instalación de Pulso con SQLite (${join(config.dataDir, "pulso.db")}), y ahora Pulso arranca con PostgreSQL (${opts.where}). Pulso no pasa los datos de SQLite a PostgreSQL. ${WHY} ${goBack("sqlite")} Una instalación nueva con PostgreSQL necesita otra carpeta de datos (otro volumen).`;
 		else if (!(await hasPeople(ctx)) && (await hasStoredFiles(ctx)))
-			problem = `La base de datos ${opts.where} es nueva o está vacía, pero ${storeOf(config)} ya tiene archivos guardados de otra instalación (y ${config.dataDir} no tiene ${DATABASE_MARK}: la carpeta de datos es nueva). ${WHY} Pasa cuando una instalación nueva usa el mismo bucket S3 y el mismo prefijo que otra (usa otro bucket o cambia PULSO_S3_PREFIX), o cuando se restauran los archivos con pulso restore --files-only antes que la base (con PostgreSQL, restaura antes la base con pg_restore y luego arranca Pulso).`;
+			problem = `La base de datos ${opts.where} es nueva o está vacía, pero ${storeOf(config)} ya tiene archivos guardados de otra instalación (y ${config.dataDir} no tiene ${DATABASE_MARK}: la carpeta de datos es nueva). ${WHY} Pasa cuando una instalación nueva usa el mismo bucket S3 y el mismo prefijo que otra (usa otro bucket o cambia PULSO_S3_PREFIX), o cuando se restauran los archivos con pulso restore --files-only antes que la base. ${RESTORE_HINT}`;
 	} else if (mark.dialect !== dialect)
-		// Only reachable when the mark's id was given: markRefusalBeforeOpening refused otherwise.
+		// Only reachable with its code: markRefusalBeforeOpening refused otherwise.
 		problem = otherDialect(config, mark, opts.where);
 	else if (own !== mark.installationId) {
 		if (own !== null)
 			problem = `La carpeta de datos ${config.dataDir} es de otra base de datos: ${opts.where} no es la base con la que se usó (lo dice ${markFile(config)}). ${WHY} Vuelve a poner la base de antes, o usa otra carpeta de datos (otro volumen) para esta.`;
 		else if (await hasStoredFiles(ctx))
-			problem = `La base de datos ${opts.where} es nueva o está vacía, pero ${storeOf(config)} tiene archivos de una instalación anterior (lo dice ${markFile(config)}). ${WHY} Si te equivocaste de base, vuelve a poner la de antes (con PostgreSQL, si restauras un volcado, hazlo con pg_restore antes de arrancar Pulso). Una instalación nueva necesita otra carpeta de datos (otro volumen).`;
+			problem = `La base de datos ${opts.where} es nueva o está vacía, pero ${storeOf(config)} tiene archivos de una instalación anterior (lo dice ${markFile(config)}). ${WHY} Si te equivocaste de base, vuelve a poner la de antes. ${RESTORE_HINT} Una instalación nueva necesita otra carpeta de datos (otro volumen).`;
 	}
 
 	if (problem === null) {
@@ -184,9 +226,12 @@ export async function settleDatabaseMark(
 			);
 		return null;
 	}
-	const token =
-		mark !== null && mark !== "damaged" ? mark.installationId : await ownId();
-	if (adopt !== token) return `${problem} ${adoptHint(token, adopt)}`;
+	const target =
+		mark !== null && mark !== "damaged" && mark.dialect !== dialect
+			? `dialect:${dialect}`
+			: await ownId();
+	const code = adoptionCode(target, markState(config, mark));
+	if (adopt !== code) return `${problem} ${adoptHint(code, adopt)}`;
 	await take();
 	opts.log(
 		`PULSO_ADOPT_DATABASE: la carpeta de datos ${config.dataDir} pasa a ser de ${opts.where}. Los archivos de otra instalación que queden en ella se borrarán como huérfanos cuando esta base tenga datos. La variable ya no hace nada: quítala.`,

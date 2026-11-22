@@ -122,7 +122,7 @@ describe("switching databases over the same data directory", () => {
 		);
 		expect(await pg.exit).toBe(1);
 		const out = pg.output();
-		expect(out).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f-]{36}/);
+		expect(out).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f]{12}\b/);
 		expect(out).toContain("SQLite");
 		expect(out).not.toContain(PASSWORD);
 		expect(out).not.toContain("intentos");
@@ -140,7 +140,7 @@ describe("switching databases over the same data directory", () => {
 		const run = await start("", dataDir);
 		expect(await run.exit).toBe(1);
 		expect(run.output()).toContain("PULSO_DATABASE_URL");
-		expect(run.output()).toContain("PULSO_ADOPT_DATABASE=x");
+		expect(run.output()).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f]{12}\b/);
 		expect(existsSync(join(dataDir, "pulso.db"))).toBe(false);
 		expect(existsSync(file)).toBe(true);
 	});

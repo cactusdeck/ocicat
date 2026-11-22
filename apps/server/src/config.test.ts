@@ -178,7 +178,7 @@ describe("loadConfig", () => {
 		expect(loadConfig({ ...base, PULSO_IN_DOCKER: "0" }).inDocker).toBe(false);
 	});
 
-	it("PULSO_ADOPT_DATABASE is the installation id to adopt, as written (unset or empty: none)", () => {
+	it("PULSO_ADOPT_DATABASE is the adoption code, as written (unset or empty: none)", () => {
 		expect(loadConfig(base).adoptDatabase).toBeNull();
 		expect(
 			loadConfig({ ...base, PULSO_ADOPT_DATABASE: "  " }).adoptDatabase,

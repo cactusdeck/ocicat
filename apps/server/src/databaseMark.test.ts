@@ -56,6 +56,16 @@ function dropDatabase(config: Config): void {
 		rmSync(join(config.dataDir, `pulso.db${suffix}`), { force: true });
 }
 
+/** Runs the initial setup on the database of `config` (somebody is in it). */
+async function setupIn(config: Config): Promise<void> {
+	const opened = await openDatabase({ ...config, adoptDatabase: null });
+	try {
+		await setup(buildCtx(config, opened), SETUP_BODY);
+	} finally {
+		await opened.close();
+	}
+}
+
 const markOf = (config: Config) =>
 	JSON.parse(readFileSync(join(config.dataDir, DATABASE_MARK), "utf8"));
 
@@ -67,6 +77,46 @@ async function sqliteInstallation(config = testConfig()) {
 	await opened.close();
 	const file = oldFile(config);
 	return { config, file };
+}
+
+/** The one-shot code a refusal asks PULSO_ADOPT_DATABASE to carry. */
+function codeIn(message: string | null): string {
+	const code = /PULSO_ADOPT_DATABASE=([0-9a-f]{12})\b/.exec(message ?? "")?.[1];
+	if (!code) throw new Error(`no adoption code in: ${message}`);
+	return code;
+}
+
+/** PostgreSQL that is never reached (port 9): only the refusal before opening can answer. */
+const unreachablePg = (dataDir: string, adoptDatabase: string | null) =>
+	testConfig({
+		dataDir,
+		adoptDatabase,
+		database: {
+			dialect: "postgres",
+			url: "postgres://pulso:clave@127.0.0.1:9/tablero",
+			pool: 2,
+		},
+	});
+
+/**
+ * After an adoption with `code`, the same value left in the environment must
+ * not let any later refusal through: an empty database over the files, or the
+ * other dialect.
+ */
+async function leftoverAdoptsNothing(config: Config, code: string) {
+	oldFile(config, "ab000000-0000-4000-8000-0000000000ff");
+	const switched = await refusalOf(
+		openDatabase(unreachablePg(config.dataDir, code)),
+	);
+	expect(switched).toMatch(/es de una instalación de Pulso con SQLite/);
+	expect(switched).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+	const before = markOf(config);
+	dropDatabase(config);
+	const empty = await boot({ ...config, adoptDatabase: code });
+	await empty.opened.close();
+	expect(empty.refusal).toMatch(/vacía/);
+	expect(empty.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+	expect(markOf(config)).toEqual(before);
 }
 
 async function refusalOf(promise: Promise<unknown>): Promise<string> {
@@ -125,8 +175,8 @@ describe("the data directory mark (database.json)", () => {
 		expect(message).toContain(config.dataDir);
 		expect(message).toContain("PostgreSQL");
 		expect(message).toContain("PULSO_DATABASE_URL");
-		// The way out names the id of the installation the directory belongs to.
-		expect(message).toContain("PULSO_ADOPT_DATABASE=x");
+		// The way out is a one-shot code, not an id that ends up in the mark.
+		expect(codeIn(message)).not.toBe("x");
 		expect(message).toMatch(/otra carpeta de datos/);
 		expect(existsSync(join(config.dataDir, "pulso.db"))).toBe(false);
 		expect(existsSync(file)).toBe(true);
@@ -147,9 +197,8 @@ describe("the data directory mark (database.json)", () => {
 		await opened.close();
 		expect(refusal).toContain(config.dataDir);
 		expect(refusal).toMatch(/otra base de datos/);
-		expect(refusal).toContain(
-			`PULSO_ADOPT_DATABASE=${markOf(config).installationId}`,
-		);
+		expect(refusal).not.toContain(markOf(config).installationId);
+		codeIn(refusal);
 		expect(existsSync(file)).toBe(true);
 	});
 
@@ -183,13 +232,18 @@ describe("the data directory mark (database.json)", () => {
 		}
 	});
 
-	it("PULSO_ADOPT_DATABASE with the id the refusal names hands the directory to the database it opens, saying so", async () => {
+	it("PULSO_ADOPT_DATABASE with the code the refusal gives hands the directory to the database it opens, saying so", async () => {
 		const { config } = await sqliteInstallation();
 		const old = markOf(config).installationId;
 		dropDatabase(config);
-		const adopting = { ...config, adoptDatabase: old };
+		const refused = await boot(config);
+		await refused.opened.close();
+		const code = codeIn(refused.refusal);
 		const log: string[] = [];
-		const { opened, ctx, refusal } = await boot(adopting, log);
+		const { opened, ctx, refusal } = await boot(
+			{ ...config, adoptDatabase: code },
+			log,
+		);
 		try {
 			expect(refusal).toBeNull();
 			expect(log).toHaveLength(1);
@@ -200,69 +254,82 @@ describe("the data directory mark (database.json)", () => {
 				installationId: now,
 			});
 			expect(now).not.toBe(old);
+			// The code is not an id: it never ends up in the mark.
+			expect(now).not.toBe(code);
 		} finally {
 			await opened.close();
 		}
+		await leftoverAdoptsNothing(config, code);
 	});
 
-	it("PULSO_ADOPT_DATABASE with any other value (1 included) refuses and names the right id", async () => {
+	it("PULSO_ADOPT_DATABASE with any other value (1 and the ids included) refuses and gives the code", async () => {
 		const { config, file } = await sqliteInstallation();
 		const old = markOf(config).installationId;
 		dropDatabase(config);
-		for (const value of ["1", "true", crypto.randomUUID()]) {
+		const refused = await boot(config);
+		await refused.opened.close();
+		const code = codeIn(refused.refusal);
+		const own = await (async () => {
+			const o = await openDatabase(config);
+			try {
+				return (await installationId(buildCtx(config, o))) as string;
+			} finally {
+				await o.close();
+			}
+		})();
+		for (const value of ["1", "true", old, own, crypto.randomUUID()]) {
 			const { opened, refusal } = await boot({
 				...config,
 				adoptDatabase: value,
 			});
 			await opened.close();
-			expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${value}`);
-			expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${old}`);
+			expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${value} no es`);
+			expect(codeIn((refusal ?? "").replace(`=${value} no es`, ""))).toBe(code);
 			expect(markOf(config).installationId).toBe(old);
 			expect(existsSync(file)).toBe(true);
 		}
 	});
 
-	it("a PULSO_ADOPT_DATABASE left set does nothing once the mark matches: it never adopts again", async () => {
-		const { config, file } = await sqliteInstallation();
-		const old = markOf(config).installationId;
+	it("a PULSO_ADOPT_DATABASE left set does nothing once the mark matches, and says so", async () => {
+		const { config } = await sqliteInstallation();
 		dropDatabase(config);
-		const first = await boot({ ...config, adoptDatabase: old });
+		const refused = await boot(config);
+		await refused.opened.close();
+		const code = codeIn(refused.refusal);
+		const first = await boot({ ...config, adoptDatabase: code });
 		expect(first.refusal).toBeNull();
 		const adopted = markOf(config).installationId;
 		await first.opened.close();
-		// The same value stays in the environment. Boot as usual: nothing happens.
 		const log: string[] = [];
-		const again = await boot({ ...config, adoptDatabase: old }, log);
+		const again = await boot({ ...config, adoptDatabase: code }, log);
 		expect(again.refusal).toBeNull();
 		await again.opened.close();
 		expect(markOf(config).installationId).toBe(adopted);
 		expect(log.join(" ")).toMatch(/ya no hace nada/);
-		// And later, an empty database over these files is refused again despite it.
-		oldFile(config, "ab000000-0000-4000-8000-000000000002");
-		dropDatabase(config);
-		const later = await boot({ ...config, adoptDatabase: old });
-		await later.opened.close();
-		expect(later.refusal).toMatch(/vacía/);
-		expect(existsSync(file)).toBe(true);
 	});
 
-	it("PULSO_ADOPT_DATABASE with the id of a PostgreSQL mark lets SQLite take the directory", async () => {
+	it("adopting a directory marked PostgreSQL: the code from the refusal before opening; left set, it adopts nothing more", async () => {
 		const config = testConfig();
 		mkdirSync(config.dataDir, { recursive: true });
 		writeFileSync(
 			join(config.dataDir, DATABASE_MARK),
 			JSON.stringify({ dialect: "postgres", installationId: "x" }),
 		);
-		expect(
-			await refusalOf(openDatabase({ ...config, adoptDatabase: "y" })),
-		).toContain("PULSO_ADOPT_DATABASE=x");
-		const { opened, refusal } = await boot({ ...config, adoptDatabase: "x" });
+		const first = await refusalOf(openDatabase(config));
+		const code = codeIn(first);
+		const wrong = await refusalOf(
+			openDatabase({ ...config, adoptDatabase: "x" }),
+		);
+		expect(codeIn(wrong.replace("=x no es", ""))).toBe(code);
+		const { opened, refusal } = await boot({ ...config, adoptDatabase: code });
 		await opened.close();
 		expect(refusal).toBeNull();
 		expect(markOf(config).dialect).toBe("sqlite");
+		await setupIn(config);
+		await leftoverAdoptsNothing(config, code);
 	});
 
-	it("an unreadable mark refuses, naming the file and the id that adopts the directory", async () => {
+	it("an unreadable mark refuses, naming the file and a code; adopted, the code left set adopts nothing more", async () => {
 		const config = testConfig();
 		mkdirSync(config.dataDir, { recursive: true });
 		writeFileSync(join(config.dataDir, DATABASE_MARK), "{roto");
@@ -270,11 +337,33 @@ describe("the data directory mark (database.json)", () => {
 		const id = await installationId(ctx);
 		await opened.close();
 		expect(refusal).toContain(join(config.dataDir, DATABASE_MARK));
-		expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${id}`);
-		const again = await boot({ ...config, adoptDatabase: id as string });
+		const code = codeIn(refusal);
+		expect(code).not.toBe(id);
+		const again = await boot({ ...config, adoptDatabase: code });
 		await again.opened.close();
 		expect(again.refusal).toBeNull();
 		expect(markOf(config).installationId).toBe(id);
+		await setupIn(config);
+		await leftoverAdoptsNothing(config, code);
+	});
+
+	it("another database put in place: adopted with its code, the code left set adopts nothing more", async () => {
+		const { config } = await sqliteInstallation();
+		const other = testConfig();
+		await sqliteInstallation(other);
+		for (const suffix of ["", "-wal", "-shm"]) {
+			const from = join(other.dataDir, `pulso.db${suffix}`);
+			const to = join(config.dataDir, `pulso.db${suffix}`);
+			rmSync(to, { force: true });
+			if (existsSync(from)) writeFileSync(to, readFileSync(from));
+		}
+		const refused = await boot(config);
+		await refused.opened.close();
+		const code = codeIn(refused.refusal);
+		const adopted = await boot({ ...config, adoptDatabase: code });
+		await adopted.opened.close();
+		expect(adopted.refusal).toBeNull();
+		await leftoverAdoptsNothing(config, code);
 	});
 
 	it("without a mark, an empty database over stored files refuses (a new install on the same files)", async () => {
@@ -289,15 +378,22 @@ describe("the data directory mark (database.json)", () => {
 		expect(refusal).toMatch(/vacía/);
 		expect(refusal).toContain(join(config.dataDir, "files"));
 		expect(refusal).toContain("PULSO_S3_PREFIX");
-		expect(refusal).toContain("pg_restore");
-		expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${id}`);
+		// Pulso already created its tables there: the way back is to empty it first.
+		expect(refusal).toMatch(/dropdb/);
+		expect(refusal).not.toMatch(/restaura antes la base/);
 		expect(existsSync(join(config.dataDir, DATABASE_MARK))).toBe(false);
 		expect(existsSync(file)).toBe(true);
 		// The explicit way forward.
-		const adopting = await boot({ ...config, adoptDatabase: id as string });
+		const code = codeIn(refusal);
+		expect(code).not.toBe(id);
+		const adopting = await boot({ ...config, adoptDatabase: code });
 		await adopting.opened.close();
 		expect(adopting.refusal).toBeNull();
 		expect(markOf(config).installationId).toBe(id);
+		// Someone sets it up; the variable stays in the environment. Later, a
+		// switch of dialect or an empty database is refused all the same.
+		await setupIn(config);
+		await leftoverAdoptsNothing(config, code);
 	});
 
 	it("without a mark, an empty database and no stored files starts as always, silently", async () => {
@@ -427,9 +523,33 @@ describe.skipIf(!PG_TEST_URL)(
 			const id = await installationId(ctx);
 			await opened.close();
 			expect(refusal).toContain("pulso.db");
-			expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${id}`);
 			expect(refusal).not.toContain(new URL(url).password);
 			expect(existsSync(join(config.dataDir, DATABASE_MARK))).toBe(false);
+			expect(existsSync(file)).toBe(true);
+			const code = codeIn(refusal);
+			expect(code).not.toBe(id);
+			// Adopted on purpose, then the value stays in the environment.
+			const adopted = await boot({ ...pg, adoptDatabase: code });
+			await adopted.opened.close();
+			expect(adopted.refusal).toBeNull();
+			expect(markOf(config)).toEqual({
+				dialect: "postgres",
+				installationId: id,
+			});
+			// The .env loses PULSO_DATABASE_URL: SQLite is refused before opening.
+			const back = await refusalOf(
+				openDatabase({ ...config, adoptDatabase: code }),
+			);
+			expect(back).toMatch(/es de una instalación de Pulso con PostgreSQL/);
+			expect(back).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+			// Another, empty PostgreSQL database over the same files: refused too.
+			const other = await boot({
+				...pgAt(config.dataDir, await tempPgDatabase()),
+				adoptDatabase: code,
+			});
+			await other.opened.close();
+			expect(other.refusal).toMatch(/vacía/);
+			expect(markOf(config).installationId).toBe(id);
 			expect(existsSync(file)).toBe(true);
 		});
 	},
