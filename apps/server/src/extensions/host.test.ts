@@ -59,6 +59,7 @@ const seams = (ctx: Ctx) => ({
 	afterCommit: ctx.hooks.afterCommit.length,
 	read: [...ctx.hooks.tokenActions.read],
 	write: [...ctx.hooks.tokenActions.write],
+	brand: ctx.hooks.brand !== null,
 });
 const EMPTY = {
 	policies: 0,
@@ -67,6 +68,7 @@ const EMPTY = {
 	afterCommit: 0,
 	read: [],
 	write: [],
+	brand: false,
 };
 
 /** Long enough for anything that does not wait to have happened. */
@@ -120,6 +122,7 @@ const PLUGGED = {
 	afterCommit: 1,
 	read: ["ext.sample.read"],
 	write: [],
+	brand: true,
 };
 
 describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
@@ -146,6 +149,7 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 			policies: 1,
 			taskEvents: 1,
 			read: ["ext.sample.read"],
+			brand: true,
 		});
 		expect(ext.probe.calls).toEqual(["sample:setup", "sample:start"]);
 		expect(ext.probe.started).toBe(true);

@@ -1,8 +1,9 @@
-import type { AdminEvent } from "@cactusdeck/pulso-shared";
+import type { AdminEvent, Locale } from "@cactusdeck/pulso-shared";
 import type { Actor, Ctx } from "./ctx";
 import { queueAfterCommit } from "./db/tx";
 import type { Tx } from "./db/types";
 import type { TaskEventsEntry } from "./services/events";
+import type { MailTemplateName } from "./services/mailTemplates";
 
 /**
  * What a task-history listener receives, inside the transaction that wrote
@@ -38,6 +39,25 @@ export type AfterCommitEvent =
 	| { kind: "admin"; event: AdminEvent; actor: Actor };
 
 /**
+ * What core sees of an extension's brand: its mails. Both are called outside
+ * every transaction (`services/mailTemplates.ts`), and what they throw or
+ * answer wrongly leaves Community's mail.
+ */
+export interface MailBrandHooks {
+	/** In place of "Sent with Pulso", as text; `null` = no footer. */
+	mailFooter?: (locale: Locale) => string | null;
+	/**
+	 * A whole mail in place of Community's; `null` = Community's. `vars`
+	 * (`MailTemplateVars`) are plain text, not HTML, and carry one-time links.
+	 */
+	mail?: (q: {
+		template: MailTemplateName;
+		locale: Locale;
+		vars: Record<string, string>;
+	}) => Promise<{ subject: string; html: string; text: string } | null>;
+}
+
+/**
  * Where an extension plugs into core. Empty without one, and then costs
  * nothing. The arrays are copy-on-write: whoever changes them replaces the
  * array (inside `runTx`, so no transaction is in flight) and never mutates it,
@@ -60,6 +80,8 @@ export interface ExtensionHooks {
 	 * Anything that does not start with `ext.` is ignored.
 	 */
 	tokenActions: { read: ReadonlySet<string>; write: ReadonlySet<string> };
+	/** The mail side of the extension's brand; `null` without one. */
+	brand: MailBrandHooks | null;
 }
 
 /** Hooks with nothing plugged in. */
@@ -69,6 +91,7 @@ export function emptyHooks(): ExtensionHooks {
 		adminEvents: [],
 		afterCommit: [],
 		tokenActions: { read: new Set(), write: new Set() },
+		brand: null,
 	};
 }
 

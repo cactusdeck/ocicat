@@ -98,6 +98,7 @@ export function makeInstance(over: Partial<InstanceDTO> = {}): InstanceDTO {
 		apiVersion: 1,
 		auth: { password: true, google: false, github: false, methods: [] },
 		extension: null,
+		branding: { showPoweredBy: true, appName: "Pulso" },
 		mail: false,
 		setupTokenRequired: false,
 		timeZone: "UTC",

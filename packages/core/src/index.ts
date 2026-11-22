@@ -17,6 +17,7 @@ export {
 	type AfterCommitEvent,
 	type ExtensionHooks,
 	emptyHooks,
+	type MailBrandHooks,
 	type TaskEventsHookArgs,
 } from "./extensions";
 export type {

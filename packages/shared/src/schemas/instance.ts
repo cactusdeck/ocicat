@@ -23,6 +23,8 @@ export const InstanceDTO = z.object({
 	extension: z
 		.object({ id: z.string(), version: z.string(), web: z.string().nullable() })
 		.nullable(),
+	/** Pulso's own unless the active extension's brand changes it (white label). */
+	branding: z.object({ showPoweredBy: z.boolean(), appName: z.string() }),
 	mail: z.boolean(),
 	/** Setup needs the link printed in the server console; never the token itself. */
 	setupTokenRequired: z.boolean(),

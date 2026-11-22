@@ -1,4 +1,4 @@
-import type { Locale } from "@cactusdeck/pulso-shared";
+import { DEFAULT_APP_NAME, type Locale } from "@cactusdeck/pulso-shared";
 import { useSyncExternalStore } from "react";
 import type { MessageKey } from "./es";
 
@@ -18,7 +18,25 @@ const loaders: Record<
 
 let locale: Locale = FALLBACK;
 let dictionary: Record<MessageKey, string> | null = null;
+let appName = DEFAULT_APP_NAME;
+/** Moves with whatever `t` reads: the dictionary and the app's name. */
+let revision = 0;
 const listeners = new Set<() => void>();
+
+function textsChanged() {
+	revision++;
+	for (const l of listeners) l();
+}
+
+/**
+ * What `{app}` says in every text: `/instance`'s `branding.appName`, set as it
+ * is read. The installation's own name never gets here by itself.
+ */
+export function setAppName(next: string): void {
+	if (next === appName) return;
+	appName = next;
+	textsChanged();
+}
 
 function isLocale(value: unknown): value is Locale {
 	return value === "es" || value === "en";
@@ -60,6 +78,8 @@ export async function activateLocale(
 	const request = ++latestRequest;
 	const loaded = (await loaders[next]()).default;
 	if (request !== latestRequest) return;
+	// The profile activates its locale on arrival, mostly the one already shown.
+	const changed = dictionary !== loaded || locale !== next;
 	dictionary = loaded;
 	locale = next;
 	document.documentElement.lang = next;
@@ -70,7 +90,7 @@ export async function activateLocale(
 			// storage can be unavailable; the choice just will not persist
 		}
 	}
-	for (const l of listeners) l();
+	if (changed) textsChanged();
 }
 
 /**
@@ -96,10 +116,10 @@ export function t(
 	vars?: Record<string, string | number>,
 ): string {
 	const template = dictionary?.[key] ?? key;
-	if (!vars) return template;
-	return template.replace(/\{(\w+)\}/g, (whole, name: string) =>
-		name in vars ? String(vars[name]) : whole,
-	);
+	return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
+		if (vars && name in vars) return String(vars[name]);
+		return name === "app" ? appName : whole;
+	});
 }
 
 function subscribe(listener: () => void) {
@@ -109,6 +129,7 @@ function subscribe(listener: () => void) {
 	};
 }
 const getLocale = () => locale;
+const getRevision = () => revision;
 
 /** `setLocale` is an explicit choice (persisted). It rejects if the dictionary cannot load. */
 export function useLocale(): {
@@ -119,8 +140,8 @@ export function useLocale(): {
 	return { locale: current, setLocale: (l) => activateLocale(l) };
 }
 
-/** Returns `t` and re-renders the component whenever the locale changes. */
+/** Returns `t` and re-renders the component whenever the locale or the app's name changes. */
 export function useT(): typeof t {
-	useSyncExternalStore(subscribe, getLocale);
+	useSyncExternalStore(subscribe, getRevision);
 	return t;
 }

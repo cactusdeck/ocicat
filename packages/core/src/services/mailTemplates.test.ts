@@ -14,6 +14,7 @@ const brand: MailBrand = {
 	accent: "#1a7f55",
 	accentText: "#ffffff",
 	publicUrl: "https://pulso.test",
+	footer: undefined,
 };
 
 const HOSTILE = `<script>alert("x")</script> & 'co'`;
@@ -135,7 +136,7 @@ describe("renderMail", () => {
 describe("loadMailBrand", () => {
 	it("defaults: the name Pulso, the default accent, no logo", async () => {
 		const ctx = await createTestCtx();
-		const b = await loadMailBrand(ctx);
+		const b = await loadMailBrand(ctx, "es");
 		const light = resolveTheme(DEFAULT_ACCENT).colors.light;
 		expect(b).toEqual({
 			instanceName: "Pulso",
@@ -143,6 +144,7 @@ describe("loadMailBrand", () => {
 			accent: light.accent,
 			accentText: light.accentContrast,
 			publicUrl: "https://pulso.test",
+			footer: undefined,
 		});
 	});
 
@@ -163,7 +165,7 @@ describe("loadMailBrand", () => {
 				}),
 			},
 		]);
-		const b = await loadMailBrand(ctx);
+		const b = await loadMailBrand(ctx, "es");
 		const light = resolveTheme("#ffeb3b").colors.light;
 		expect(b.instanceName).toBe("Acme");
 		expect(b.logoUrl).toBe(`https://pulso.test/brand/${logo}`);

@@ -33,6 +33,7 @@ describe("getInstance", () => {
 			apiVersion: 1,
 			auth: { password: true, google: true, github: false, methods: [] },
 			extension: null,
+			branding: { showPoweredBy: true, appName: "Pulso" },
 			mail: false,
 			setupTokenRequired: false,
 			timeZone: "UTC",

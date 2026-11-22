@@ -17,7 +17,11 @@ import type { DbOrTx } from "../db/types";
 import { assertCan } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { mailLocale, mailReady, scrubMailError } from "./mail";
-import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
+import {
+	loadMailBrand,
+	type MailBlock,
+	renderBrandedMail,
+} from "./mailTemplates";
 import { parseInput } from "./validate";
 
 /**
@@ -262,19 +266,27 @@ export async function sendTestMail(
 		return { ok: false, error: words.noMail };
 	if (!me?.email) return { ok: false, error: words.noAddress };
 
-	const brand = await loadMailBrand(ctx);
+	const brand = await loadMailBrand(ctx, locale);
 	const body: MailBlock[] = [
 		{ kind: "heading", text: words.heading },
 		{ kind: "paragraph", text: words.body(brand.instanceName) },
 	];
-	const { text, html } = renderMail(brand, locale, body);
+	const mail = await renderBrandedMail(
+		ctx,
+		"test",
+		brand,
+		locale,
+		body,
+		{},
+		{},
+	);
 	let timer: unknown;
 	const late = new Promise<never>((_, reject) => {
 		timer = setTimeout(() => reject(new Error(words.timeout)), TEST_TIMEOUT_MS);
 	});
 	try {
 		await Promise.race([
-			ctx.mailer.send({ to: me.email, subject: words.subject, text, html }),
+			ctx.mailer.send({ to: me.email, subject: words.subject, ...mail }),
 			late,
 		]);
 		return { ok: true };

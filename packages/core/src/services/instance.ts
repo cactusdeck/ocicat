@@ -1,5 +1,6 @@
 import {
 	API_VERSION,
+	DEFAULT_APP_NAME,
 	type InstanceDTO,
 	PulsoError,
 	type SetupInput,
@@ -40,6 +41,8 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 		},
 		// The HTTP layer knows the extension, the setup token and the time zone; core never does.
 		extension: null,
+		// Never the installation's name: renaming the app is the extension's to do.
+		branding: { showPoweredBy: true, appName: DEFAULT_APP_NAME },
 		mail: await mailReady(ctx),
 		setupTokenRequired: false,
 		timeZone: "UTC",

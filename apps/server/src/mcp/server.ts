@@ -19,6 +19,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
+import { MCP_NAME } from "../extensions/brand";
 import { bearerOf } from "../http/bearer";
 import { readBytes } from "../http/body";
 import { closingResponse } from "../http/closing";
@@ -78,7 +79,7 @@ export type McpOptions = {
 	ctx: Ctx;
 	/** `PULSO_TIMEZONE`: the zone whose calendar day is "today" for tools (default `UTC`). */
 	timeZone?: string;
-	/** The extension host: its tools, followed live, and its `beforeTool`. */
+	/** The extension host: its tools, followed live, its `beforeTool` and the server's name. */
 	extensions?: ToolHost;
 	/** Shutdown's switch and the count of work in flight, the app's. */
 	intake?: Intake;
@@ -148,7 +149,7 @@ export function createMcp(options: McpOptions): Mcp {
 		if (!token) throw new Error("an MCP session needs a token");
 		const id = stripToTokenAlphabet(ctx.randomToken()).slice(0, 32);
 		const server = new McpServer(
-			{ name: "pulso", version: ctx.version },
+			{ name: extensions?.mcpName() ?? MCP_NAME, version: ctx.version },
 			{ instructions: INSTRUCTIONS },
 		);
 		const transport = new WebStandardStreamableHTTPServerTransport({

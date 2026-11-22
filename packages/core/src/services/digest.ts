@@ -31,7 +31,7 @@ import {
 	loadMailBrand,
 	type MailBlock,
 	type MailListItem,
-	renderMail,
+	renderBrandedMail,
 } from "./mailTemplates";
 import {
 	liveNotices,
@@ -442,7 +442,7 @@ export async function renderDigest(
 
 	const locale = mailLocale(person.locale);
 	const words = WORDS[locale];
-	const brand = await loadMailBrand(ctx);
+	const brand = await loadMailBrand(ctx, locale);
 	const section = (title: string, items: MailListItem[]): MailBlock[] =>
 		items.length === 0
 			? []
@@ -450,27 +450,22 @@ export async function renderDigest(
 					{ kind: "paragraph", text: title },
 					{ kind: "list", items },
 				];
+	const unread = content.unread.map((n) => noticeItem(n, locale));
+	const dueToday = content.dueToday.map(taskItem);
+	const overdue = content.overdue.map((t) => ({
+		...taskItem(t),
+		meta: words.wasDue(t.dueDate),
+	}));
+	const cyclesEnding = content.cyclesEnding.map((c) => ({
+		text: `${c.projectName} · ${c.name ?? words.cycle(c.number)}`,
+		url: c.url,
+	}));
 	const body: MailBlock[] = [
 		{ kind: "heading", text: words.heading },
-		...section(
-			words.unread,
-			content.unread.map((n) => noticeItem(n, locale)),
-		),
-		...section(words.dueToday, content.dueToday.map(taskItem)),
-		...section(
-			words.overdue,
-			content.overdue.map((t) => ({
-				...taskItem(t),
-				meta: words.wasDue(t.dueDate),
-			})),
-		),
-		...section(
-			words.cyclesEnding,
-			content.cyclesEnding.map((c) => ({
-				text: `${c.projectName} · ${c.name ?? words.cycle(c.number)}`,
-				url: c.url,
-			})),
-		),
+		...section(words.unread, unread),
+		...section(words.dueToday, dueToday),
+		...section(words.overdue, overdue),
+		...section(words.cyclesEnding, cyclesEnding),
 		{
 			kind: "button",
 			text: words.open(brand.instanceName),
@@ -479,14 +474,27 @@ export async function renderDigest(
 	];
 
 	const token = await issueUnsubscribe(ctx, person.id, "digest");
-	const { text, html } = renderMail(brand, locale, body, {
-		unsubscribeUrl: `${ctx.publicUrl}/unsubscribe/${token}`,
-	});
+	const unsubscribeUrl = `${ctx.publicUrl}/unsubscribe/${token}`;
+	const mail = await renderBrandedMail(
+		ctx,
+		"digest",
+		brand,
+		locale,
+		body,
+		{ unsubscribeUrl },
+		{
+			day: row.day,
+			unread: JSON.stringify(unread),
+			dueToday: JSON.stringify(dueToday),
+			overdue: JSON.stringify(overdue),
+			cyclesEnding: JSON.stringify(cyclesEnding),
+			unsubscribeUrl,
+		},
+	);
 	return {
 		to: person.email,
 		subject: words.subject(row.day),
-		text,
-		html,
+		...mail,
 		headers: {
 			"List-Unsubscribe": `<${ctx.publicUrl}/api/v1/unsubscribe/${token}>`,
 			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

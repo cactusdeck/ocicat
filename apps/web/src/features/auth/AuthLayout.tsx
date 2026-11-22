@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useInstance } from "../../api/queries";
 import { useLocale, useT } from "../../i18n";
 import { BrandMark } from "../../ui";
 import { useDocumentTitle } from "../common/useDocumentTitle";
@@ -19,6 +20,8 @@ export function AuthLayout({
 }) {
 	const t = useT();
 	const { locale, setLocale } = useLocale();
+	// The line stays unless the installation's brand, an extension's, hides it.
+	const showPoweredBy = useInstance().data?.branding.showPoweredBy ?? true;
 	const other = locale === "es" ? "en" : "es";
 	useDocumentTitle(pageTitle ?? title);
 	return (
@@ -36,7 +39,9 @@ export function AuthLayout({
 				</div>
 			</main>
 			<footer className={styles.footer}>
-				<p className={styles.poweredBy}>{t("auth.poweredBy")}</p>
+				{showPoweredBy ? (
+					<p className={styles.poweredBy}>{t("auth.poweredBy")}</p>
+				) : null}
 				<button
 					type="button"
 					className={styles.locale}

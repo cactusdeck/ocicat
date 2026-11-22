@@ -18,12 +18,15 @@ const NO_CACHE = "no-cache";
  * here too (the mobile app and email need them without a cookie). Files are
  * images by their bytes and are sandboxed, so nothing in them can run.
  */
-export function brandRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
+export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
 
 	routes.get("/theme.css", async (c) => {
 		const theme = await getInstanceTheme(ctx);
-		const css = themeToCss(theme.colors);
+		const own = themeToCss(theme.colors);
+		// After Pulso's, so that it wins; as a stylesheet, whatever it holds is only CSS.
+		const added = (await extensions?.brandCss()) ?? "";
+		const css = added === "" ? own : `${own}\n${added}`;
 		const etag = `"t${theme.version}-${digest(css)}"`;
 		if (matches(c, etag)) return notModified(c, etag, NO_CACHE);
 		return c.body(css, 200, {

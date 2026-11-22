@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { InstanceDTO } from "@cactusdeck/pulso-shared";
+import { DEFAULT_APP_NAME, type InstanceDTO } from "@cactusdeck/pulso-shared";
 import type { Extension, ExtensionParts } from "./types";
 
 const SEGMENT = /^[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*$/;
@@ -27,6 +27,8 @@ export function webBase(ext: Pick<Extension, "id" | "version">): string {
 export type PublishedExtension = {
 	extension: InstanceDTO["extension"];
 	methods: InstanceDTO["auth"]["methods"];
+	/** For `/instance` alone. An `appName` of "instance" is the installation's name of the moment. */
+	branding: InstanceDTO["branding"];
 };
 
 /**
@@ -34,11 +36,21 @@ export type PublishedExtension = {
  * no pieces. A copy: the host makes it when it validates them.
  */
 export function publishedExtension(
-	active: { ext: Extension; parts: ExtensionParts } | null,
+	active: {
+		ext: Extension;
+		parts: ExtensionParts;
+		branding: InstanceDTO["branding"];
+	} | null,
 ): PublishedExtension {
-	if (!active) return { extension: null, methods: [] };
-	const { ext, parts } = active;
+	if (!active)
+		return {
+			extension: null,
+			methods: [],
+			branding: { showPoweredBy: true, appName: DEFAULT_APP_NAME },
+		};
+	const { ext, parts, branding } = active;
 	return {
+		branding,
 		extension: {
 			id: ext.id,
 			version: ext.version,

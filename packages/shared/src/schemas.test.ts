@@ -171,6 +171,7 @@ describe("DTO schemas", () => {
 				version: "1.0.0",
 				web: "/ext/sample/0123456789ab/main.js",
 			},
+			branding: { showPoweredBy: false, appName: "Acme" },
 			mail: false,
 			setupTokenRequired: false,
 			timeZone: "UTC",
@@ -178,6 +179,8 @@ describe("DTO schemas", () => {
 		expect(InstanceDTO.parse(doc)).toEqual(doc);
 		const { extension: _, ...without } = doc;
 		expect(InstanceDTO.safeParse(without).success).toBe(false);
+		const { branding: __, ...unbranded } = doc;
+		expect(InstanceDTO.safeParse(unbranded).success).toBe(false);
 		expect(
 			InstanceDTO.safeParse({
 				...doc,
@@ -195,6 +198,7 @@ describe("DTO schemas", () => {
 				apiVersion: 1,
 				auth: { password: true, google: false, github: false, methods: [] },
 				extension: null,
+				branding: { showPoweredBy: true, appName: "Pulso" },
 				mail: false,
 				setupTokenRequired: false,
 				timeZone: "America/Lima",

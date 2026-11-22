@@ -27,6 +27,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { setAppName } from "../i18n";
 import {
 	readLastWorkspace,
 	writeLastWorkspace,
@@ -89,11 +90,15 @@ export const get = <T>(path: string, signal: AbortSignal) =>
 export function useInstance() {
 	return useQuery({
 		queryKey: queryKeys.instance,
-		queryFn: async ({ signal }) =>
-			checked(
+		queryFn: async ({ signal }) => {
+			const instance = await checked(
 				await get<InstanceDTO>("/instance", signal),
 				(s) => s.InstanceDTO,
-			),
+			);
+			// Before the data arrives, so that the first screen already has the name.
+			setAppName(instance.branding.appName);
+			return instance;
+		},
 	});
 }
 

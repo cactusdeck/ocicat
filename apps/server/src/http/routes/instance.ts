@@ -14,12 +14,18 @@ export function instanceRoutes({
 	routes.get("/health", (c) => c.json({ ok: true, database: ctx.dialect }));
 	routes.get("/instance", async (c) => {
 		const instance = await getInstance(ctx);
-		const { extension, methods } =
+		const { extension, methods, branding } =
 			extensions?.published() ?? publishedExtension(null);
 		return c.json({
 			...instance,
 			auth: { ...instance.auth, methods },
 			extension,
+			branding: {
+				...branding,
+				// Only an extension can ask for it: a name alone never renames the app.
+				appName:
+					branding.appName === "instance" ? instance.name : branding.appName,
+			},
 			setupTokenRequired: !instance.setupDone && setupGate.required(),
 			timeZone: config.timeZone,
 		});

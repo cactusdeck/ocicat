@@ -45,7 +45,7 @@ const en: Record<keyof typeof es, string> = {
 	"auth.login.forgot": "Forgot your password?",
 	"auth.login.error.credentials": "Wrong email or password",
 	"auth.login.error.forbidden":
-		"This account cannot sign in. Talk to whoever administers your Pulso.",
+		"This account cannot sign in. Talk to whoever administers your {app}.",
 	"auth.login.error.expired": "The sign-in attempt expired. Please try again.",
 	"auth.login.error.conflict":
 		"That email already has an account with another sign-in method. Use your password.",
@@ -55,9 +55,9 @@ const en: Record<keyof typeof es, string> = {
 	"auth.oauth.github": "Continue with GitHub",
 	"auth.or": "or with your email",
 	"auth.password.hint": "At least 10 characters",
-	"auth.setup.title": "Welcome to Pulso",
+	"auth.setup.title": "Welcome to {app}",
 	"auth.setup.subtitle": "Two minutes and your team can get started.",
-	"auth.setup.instance": "Your Pulso",
+	"auth.setup.instance": "Your {app}",
 	"auth.setup.instanceName": "Installation name",
 	"auth.setup.workspaceName": "First workspace name",
 	"auth.setup.workspaceHint": "A workspace groups a team and its work.",
@@ -66,13 +66,13 @@ const en: Record<keyof typeof es, string> = {
 	"auth.setup.submit": "Create and sign in",
 	"auth.setup.token.title": "The setup link is missing",
 	"auth.setup.token.body":
-		"Setup needs the link the server prints when it starts, so nobody else can configure this Pulso before you. Look for it in the console or logs of the server: it starts with “Para configurar Pulso abre:”. Open that link.",
+		"Setup needs the link the server prints when it starts, so nobody else can configure this {app} before you. Look for it in the console or logs of the server: it starts with “Para configurar Pulso abre:”. Open that link.",
 	"auth.reset.title": "Change password",
 	"auth.reset.subtitle": "We will email you a link to choose a new one.",
 	"auth.reset.submit": "Send link",
 	"auth.reset.back": "Back to sign in",
 	"auth.reset.noMail":
-		"This Pulso cannot send email. Ask whoever administers your Pulso for a new link.",
+		"This {app} cannot send email. Ask whoever administers your {app} for a new link.",
 	"auth.reset.sentTitle": "Check your email",
 	"auth.reset.sent":
 		"If an account exists for that email, a link to change the password is on its way.",
@@ -117,7 +117,7 @@ const en: Record<keyof typeof es, string> = {
 	"shell.user.logout": "Sign out",
 	"shell.noWorkspace.title": "You are not in any workspace yet",
 	"shell.noWorkspace.description":
-		"Ask whoever administers your Pulso to invite you to one.",
+		"Ask whoever administers your {app} to invite you to one.",
 	"shell.notFound.title": "We could not find that page",
 	"shell.notFound.description":
 		"The link may be mistyped, or you may no longer have access.",
@@ -209,7 +209,7 @@ const en: Record<keyof typeof es, string> = {
 		"Link created. Share it with whoever you want to invite.",
 	"invitations.linkLabel": "Invitation link",
 	"invitations.noMail":
-		"This Pulso has no email set up: share the link yourself.",
+		"This {app} has no email set up: share the link yourself.",
 	"invitations.mailed":
 		"We emailed the link to {email}. You can also share it yourself.",
 	"invitations.another": "Invite someone else",
@@ -989,14 +989,14 @@ const en: Record<keyof typeof es, string> = {
 		"Optional. If you leave it empty it is made from the name.",
 	"admin.mail.title": "Email",
 	"admin.mail.description":
-		"The SMTP server Pulso uses to send invitations, notices and password reset links.",
+		"The SMTP server {app} uses to send invitations, notices and password reset links.",
 	"admin.mail.loadError": "Could not load the email settings",
 	"admin.mail.form": "Mail server",
 	"admin.mail.none":
-		"This Pulso does not send email yet. Set up a server to send invitations, notices and password reset links.",
+		"This {app} does not send email yet. Set up a server to send invitations, notices and password reset links.",
 	"admin.mail.env.title": "Set by the environment",
 	"admin.mail.env.help":
-		"PULSO_SMTP_URL in the server's environment sets it and wins over this screen. To change it, edit that variable and restart Pulso.",
+		"PULSO_SMTP_URL in the server's environment sets it and wins over this screen. To change it, edit that variable and restart {app}.",
 	"admin.mail.notSet": "Not set",
 	"admin.mail.host": "Server",
 	"admin.mail.hostHint": "For example, smtp.yourcompany.com",
@@ -1028,10 +1028,10 @@ const en: Record<keyof typeof es, string> = {
 	"admin.mail.testFailed": "The test email could not be sent: {error}",
 	"admin.mail.clear": "Remove settings",
 	"admin.mail.clearHelp":
-		"Pulso stops sending email until you set it up again.",
+		"{app} stops sending email until you set it up again.",
 	"admin.mail.clearTitle": "Remove the email settings?",
 	"admin.mail.clearDescription":
-		"Pulso will stop sending email: invitations will be shared by link, and no notices or password reset links will go out.",
+		"{app} will stop sending email: invitations will be shared by link, and no notices or password reset links will go out.",
 	"admin.mail.cleared": "The email settings were removed",
 	"invitations.configureMail": "Set up email",
 	"shortcut.palette": "Open the command palette",
@@ -1136,7 +1136,7 @@ const en: Record<keyof typeof es, string> = {
 	"settings.nav.agents": "Agents & MCP",
 	"agents.connect.title": "Connect an agent",
 	"agents.connect.description":
-		"Pulso speaks MCP: an AI agent can read and create tasks with your own permissions.",
+		"{app} speaks MCP: an AI agent can read and create tasks with your own permissions.",
 	"agents.url.label": "MCP address",
 	"agents.url.local":
 		"localhost does not work with claude.ai: that service reaches your installation from the internet. It works for Claude Code, Cursor and other clients on this same machine.",
@@ -1152,7 +1152,7 @@ const en: Record<keyof typeof es, string> = {
 	"agents.claude.steps":
 		"In Settings → Connectors → Add custom connector, paste the address above.",
 	"agents.claude.oauth":
-		"It will ask you to sign in to Pulso and pick what access to give. You do not need a token.",
+		"It will ask you to sign in to {app} and pick what access to give. You do not need a token.",
 	"agents.code.help":
 		"Run this command in your terminal. Without a token, Claude Code opens the browser so you can sign in.",
 	"agents.cursor.install": "Install in Cursor",
@@ -1277,7 +1277,7 @@ const en: Record<keyof typeof es, string> = {
 	"agentDialog.submitEdit": "Save",
 	"webhook.title": "Webhook notice",
 	"webhook.description":
-		"When a task is assigned to it, Pulso sends a signed POST to this address.",
+		"When a task is assigned to it, {app} sends a signed POST to this address.",
 	"webhook.url": "Webhook address",
 	"webhook.urlPlaceholder": "https://agent.example.com/pulso",
 	"webhook.local": "Local network",
@@ -1311,7 +1311,7 @@ const en: Record<keyof typeof es, string> = {
 		"That address is never allowed (link-local, metadata, documentation or reserved).",
 	"webhook.refused.private":
 		"That is a private-network address: tick “Local network” to use it.",
-	"webhook.refused.self": "That address is Pulso itself.",
+	"webhook.refused.self": "That address is {app} itself.",
 	"webhook.refused.refused": "That address cannot be used.",
 	"webhook.refused.mark":
 		"Only an installation admin can mark an address as local network.",
@@ -1323,7 +1323,7 @@ const en: Record<keyof typeof es, string> = {
 	"integrations.webhooks": "Webhooks",
 	"webhooks.title": "Webhooks",
 	"webhooks.description":
-		"Pulso sends a signed POST to each address when something happens to the workspace's tasks. It carries references (task, status, who), never descriptions or comment text.",
+		"{app} sends a signed POST to each address when something happens to the workspace's tasks. It carries references (task, status, who), never descriptions or comment text.",
 	"webhooks.add": "Add webhook",
 	"webhooks.limit":
 		"A workspace can have at most {max} webhooks. Delete one to add another.",
@@ -1339,9 +1339,9 @@ const en: Record<keyof typeof es, string> = {
 	"webhooks.pausedByAdmin":
 		"Paused by an admin: nothing is sent until it is resumed.",
 	"webhooks.pausedFailures":
-		"Pulso paused it after 10 failures in a row. Check the address and resume it.",
+		"{app} paused it after 10 failures in a row. Check the address and resume it.",
 	"webhooks.pausedSecret":
-		"Pulso paused it: the secret can no longer be read with this installation's key. Rotate the secret to resume it.",
+		"{app} paused it: the secret can no longer be read with this installation's key. Rotate the secret to resume it.",
 	"webhooks.local": "Local network",
 	"webhooks.last.none": "No deliveries yet.",
 	"webhooks.last.ok": "Last delivery: response {status}, {date}.",
@@ -1384,7 +1384,7 @@ const en: Record<keyof typeof es, string> = {
 		"Failed: no answer (could not connect, or no reply within 5 seconds).",
 	"webhooks.result.skipped":
 		"Not sent: whoever created the webhook can no longer see that task, or it is gone.",
-	"webhooks.result.pending": "Still pending: Pulso will try again.",
+	"webhooks.result.pending": "Still pending: {app} will try again.",
 	"webhook.event.task.created": "Task created",
 	"webhook.event.task.created.help":
 		"Someone creates a task, also through the API or an agent.",
@@ -1403,7 +1403,7 @@ const en: Record<keyof typeof es, string> = {
 	"webhook.event.ping": "Test",
 	"webhooks.deliveries.title": "Latest deliveries",
 	"webhooks.deliveries.help":
-		"The 50 most recent. Pulso keeps neither the body sent nor the response.",
+		"The 50 most recent. {app} keeps neither the body sent nor the response.",
 	"webhooks.deliveries.empty": "No deliveries yet.",
 	"webhooks.deliveries.loadError": "Could not load the history.",
 	"webhooks.delivery.pending": "Pending",
@@ -1478,7 +1478,7 @@ const en: Record<keyof typeof es, string> = {
 	"github.disconnected": "Repository disconnected",
 	"github.disconnectTitle": "Disconnect the repository?",
 	"github.disconnectHelp":
-		"Pulso stops receiving the events of {label}. The links tasks already have stay. Delete the webhook in GitHub too.",
+		"{app} stops receiving the events of {label}. The links tasks already have stay. Delete the webhook in GitHub too.",
 	"github.fresh.title": "What to paste to connect {label}",
 	"github.fresh.rotatedTitle": "New secret for {label}",
 	"github.fresh.help": "Copy them now: the secret will not be shown again.",
@@ -1494,7 +1494,7 @@ const en: Record<keyof typeof es, string> = {
 	"github.step.save":
 		"Save with “Add webhook”. GitHub sends a test: the time of the last event received shows up here.",
 	"github.step.edit":
-		"In GitHub, open the repository, go to Settings → Webhooks and edit Pulso's webhook.",
+		"In GitHub, open the repository, go to Settings → Webhooks and edit {app}'s webhook.",
 	"github.step.newSecret": "In “Secret” paste the new secret:",
 	"github.step.update":
 		"Save with “Update webhook”. Until then GitHub cannot deliver.",
@@ -1509,7 +1509,7 @@ const en: Record<keyof typeof es, string> = {
 	"integrations.export": "Export",
 	"import.title": "Import",
 	"import.description":
-		"Bring your projects from Jira, Linear or Trello. Each project in the file becomes a new Pulso project; what you already have stays as it is.",
+		"Bring your projects from Jira, Linear or Trello. Each project in the file becomes a new {app} project; what you already have stays as it is.",
 	"import.loadError": "The imports could not be loaded.",
 	"import.source": "Where does it come from?",
 	"import.source.jira.help": "CSV «Export Excel CSV (all fields)»",
@@ -1518,7 +1518,7 @@ const en: Record<keyof typeof es, string> = {
 	"import.source.required": "Choose where the file comes from.",
 	"import.steps": "How to get the file out of {source}",
 	"import.steps.jira.1":
-		"Switch your Jira profile to English: Pulso reads the Jira export with English column names.",
+		"Switch your Jira profile to English: {app} reads the Jira export with English column names.",
 	"import.steps.jira.2":
 		"In Jira, open Filters → View all issues and choose the project (or leave them all).",
 	"import.steps.jira.3":
@@ -1535,14 +1535,14 @@ const en: Record<keyof typeof es, string> = {
 	"import.file.hint": "A .{ext} file of up to 25 MB.",
 	"import.file.required": "Choose the file.",
 	"import.file.wrongType": "{source} exports a .{ext} file: choose that file.",
-	"import.file.tooBig": "The file is over 25 MB, the most Pulso imports.",
+	"import.file.tooBig": "The file is over 25 MB, the most {app} imports.",
 	"import.file.empty": "The file is empty.",
 	"import.upload": "Upload and review",
 	"import.uploading": "Uploading {name}",
 	"import.percent": "{percent}%",
 	"import.reading.title": "Reading {name}…",
 	"import.reading.help":
-		"Pulso is reading the file to suggest how to import it. Large files can take a moment.",
+		"{app} is reading the file to suggest how to import it. Large files can take a moment.",
 	"import.discard": "Discard",
 	"import.discard.title": "Discard this file?",
 	"import.discard.help":
@@ -1566,7 +1566,7 @@ const en: Record<keyof typeof es, string> = {
 	"import.review.none": "Choose at least one project.",
 	"import.review.statuses": "Statuses",
 	"import.review.statuses.help":
-		"Each status in the file goes to a Pulso category. A missing category is filled with Pulso's own status.",
+		"Each status in the file goes to a {app} category. A missing category is filled with {app}'s own status.",
 	"import.review.statusesOf": "Statuses of {name}",
 	"import.review.archived":
 		"Archived Trello cards go to «Archivadas», as canceled. If you prefer another category, change it here.",
@@ -2109,7 +2109,7 @@ const en: Record<keyof typeof es, string> = {
 		"You asked for too many links in a row. Try again in {minutes} min.",
 	"notify.title": "Notifications",
 	"notify.description":
-		"Your Pulso inbox always gets every notice. Here you choose which ones also reach you by email.",
+		"Your {app} inbox always gets every notice. Here you choose which ones also reach you by email.",
 	"notify.email": "By email",
 	"notify.kind.mention": "Mentions",
 	"notify.kind.mention.help": "Someone mentions you in a comment.",
@@ -2154,7 +2154,7 @@ const en: Record<keyof typeof es, string> = {
 	"auth.emailLinks.toNotifications": "Choose my notifications",
 	"auth.unsubscribe.title": "Stop receiving these emails",
 	"auth.unsubscribe.subtitle":
-		"Confirm and you'll stop getting emails of this kind. Your Pulso inbox will keep getting every notice.",
+		"Confirm and you'll stop getting emails of this kind. Your {app} inbox will keep getting every notice.",
 	"auth.unsubscribe.submit": "Stop receiving them",
 	"auth.unsubscribe.doneTitle": "Done",
 	"auth.unsubscribe.doneKinds": "We won't email you about:",

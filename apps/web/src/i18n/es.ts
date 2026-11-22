@@ -1,4 +1,8 @@
-/** Source dictionary. `MessageKey` is derived from it; `en.ts` must have the same keys. */
+/**
+ * Source dictionary. `MessageKey` is derived from it; `en.ts` must have the same keys.
+ * Say `{app}` for the app's name (an extension may rename it): "Pulso" is spelled only where the
+ * product is meant (`app.name`, `auth.poweredBy`, `activity.system`, the server's console line).
+ */
 const es = {
 	"app.name": "Pulso",
 	"common.loading": "Cargando",
@@ -45,7 +49,7 @@ const es = {
 	"auth.login.forgot": "¿Olvidaste tu contraseña?",
 	"auth.login.error.credentials": "Correo o contraseña incorrectos",
 	"auth.login.error.forbidden":
-		"Esta cuenta no puede entrar. Habla con quien administra tu Pulso.",
+		"Esta cuenta no puede entrar. Habla con quien administra tu {app}.",
 	"auth.login.error.expired":
 		"El intento de inicio de sesión caducó. Vuelve a probar.",
 	"auth.login.error.conflict":
@@ -56,9 +60,9 @@ const es = {
 	"auth.oauth.github": "Continuar con GitHub",
 	"auth.or": "o con tu correo",
 	"auth.password.hint": "Mínimo 10 caracteres",
-	"auth.setup.title": "Te damos la bienvenida a Pulso",
+	"auth.setup.title": "Te damos la bienvenida a {app}",
 	"auth.setup.subtitle": "Dos minutos y tu equipo puede empezar.",
-	"auth.setup.instance": "Tu Pulso",
+	"auth.setup.instance": "Tu {app}",
 	"auth.setup.instanceName": "Nombre de la instalación",
 	"auth.setup.workspaceName": "Nombre del primer espacio",
 	"auth.setup.workspaceHint": "Un espacio agrupa a un equipo y su trabajo.",
@@ -67,13 +71,13 @@ const es = {
 	"auth.setup.submit": "Crear y entrar",
 	"auth.setup.token.title": "Falta el enlace de configuración",
 	"auth.setup.token.body":
-		"Para que nadie más configure este Pulso antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «Para configurar Pulso abre:». Ábrelo desde ahí.",
+		"Para que nadie más configure este {app} antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «Para configurar Pulso abre:». Ábrelo desde ahí.",
 	"auth.reset.title": "Cambiar contraseña",
 	"auth.reset.subtitle": "Te enviaremos un enlace para elegir una nueva.",
 	"auth.reset.submit": "Enviar enlace",
 	"auth.reset.back": "Volver a iniciar sesión",
 	"auth.reset.noMail":
-		"Este Pulso no puede enviar correos. Pide un enlace nuevo a quien administra tu Pulso.",
+		"Este {app} no puede enviar correos. Pide un enlace nuevo a quien administra tu {app}.",
 	"auth.reset.sentTitle": "Revisa tu correo",
 	"auth.reset.sent":
 		"Si hay una cuenta con ese correo, te llegará un enlace para cambiar la contraseña.",
@@ -118,7 +122,7 @@ const es = {
 	"shell.user.logout": "Cerrar sesión",
 	"shell.noWorkspace.title": "Aún no estás en ningún espacio",
 	"shell.noWorkspace.description":
-		"Pide a quien administra tu Pulso que te invite a uno.",
+		"Pide a quien administra tu {app} que te invite a uno.",
 	"shell.notFound.title": "No encontramos esa página",
 	"shell.notFound.description":
 		"Puede que el enlace esté mal escrito o que ya no tengas acceso.",
@@ -212,7 +216,7 @@ const es = {
 		"Enlace creado. Compártelo con quien quieras invitar.",
 	"invitations.linkLabel": "Enlace de invitación",
 	"invitations.noMail":
-		"Este Pulso no tiene correo configurado: comparte tú el enlace.",
+		"Este {app} no tiene correo configurado: comparte tú el enlace.",
 	"invitations.mailed":
 		"Le enviamos el enlace a {email}. También puedes compartirlo tú.",
 	"invitations.another": "Invitar a otra persona",
@@ -992,14 +996,14 @@ const es = {
 		"Opcional. Si la dejas vacía se crea a partir del nombre.",
 	"admin.mail.title": "Correo",
 	"admin.mail.description":
-		"El servidor SMTP con el que Pulso envía invitaciones, avisos y enlaces para cambiar la contraseña.",
+		"El servidor SMTP con el que {app} envía invitaciones, avisos y enlaces para cambiar la contraseña.",
 	"admin.mail.loadError": "No se pudo cargar la configuración del correo",
 	"admin.mail.form": "Servidor de correo",
 	"admin.mail.none":
-		"Este Pulso todavía no envía correos. Configura un servidor para enviar invitaciones, avisos y enlaces para cambiar la contraseña.",
+		"Este {app} todavía no envía correos. Configura un servidor para enviar invitaciones, avisos y enlaces para cambiar la contraseña.",
 	"admin.mail.env.title": "Configurado por el entorno",
 	"admin.mail.env.help":
-		"Lo fija PULSO_SMTP_URL en el entorno del servidor, que manda sobre esta pantalla. Para cambiarlo, edita esa variable y reinicia Pulso.",
+		"Lo fija PULSO_SMTP_URL en el entorno del servidor, que manda sobre esta pantalla. Para cambiarlo, edita esa variable y reinicia {app}.",
 	"admin.mail.notSet": "Sin definir",
 	"admin.mail.host": "Servidor",
 	"admin.mail.hostHint": "Por ejemplo, smtp.tuempresa.com",
@@ -1032,10 +1036,10 @@ const es = {
 	"admin.mail.testFailed": "No se pudo enviar el correo de prueba: {error}",
 	"admin.mail.clear": "Quitar configuración",
 	"admin.mail.clearHelp":
-		"Pulso dejará de enviar correos hasta que vuelvas a configurarlo.",
+		"{app} dejará de enviar correos hasta que vuelvas a configurarlo.",
 	"admin.mail.clearTitle": "¿Quitar la configuración del correo?",
 	"admin.mail.clearDescription":
-		"Pulso dejará de enviar correos: las invitaciones se compartirán por enlace y no saldrán avisos ni enlaces para cambiar la contraseña.",
+		"{app} dejará de enviar correos: las invitaciones se compartirán por enlace y no saldrán avisos ni enlaces para cambiar la contraseña.",
 	"admin.mail.cleared": "Se quitó la configuración del correo",
 	"invitations.configureMail": "Configurar el correo",
 	"shortcut.palette": "Abrir la paleta de comandos",
@@ -1139,7 +1143,7 @@ const es = {
 	"settings.nav.agents": "Agentes y MCP",
 	"agents.connect.title": "Conectar un agente",
 	"agents.connect.description":
-		"Pulso habla MCP: un agente de IA puede leer y crear tareas con tus mismos permisos.",
+		"{app} habla MCP: un agente de IA puede leer y crear tareas con tus mismos permisos.",
 	"agents.url.label": "Dirección del MCP",
 	"agents.url.local":
 		"localhost no funciona con claude.ai: ese servicio llega a tu instalación desde internet. Sirve para Claude Code, Cursor y otros clientes en esta misma máquina.",
@@ -1155,7 +1159,7 @@ const es = {
 	"agents.claude.steps":
 		"En Ajustes → Conectores → Añadir conector personalizado, pega la dirección de arriba.",
 	"agents.claude.oauth":
-		"Te pedirá iniciar sesión en Pulso y elegir qué permiso das. No necesitas un token.",
+		"Te pedirá iniciar sesión en {app} y elegir qué permiso das. No necesitas un token.",
 	"agents.code.help":
 		"Ejecuta este comando en tu terminal. Sin token, Claude Code abre el navegador para que inicies sesión.",
 	"agents.cursor.install": "Instalar en Cursor",
@@ -1282,7 +1286,7 @@ const es = {
 	"agentDialog.submitEdit": "Guardar",
 	"webhook.title": "Aviso por webhook",
 	"webhook.description":
-		"Cuando se le asigna una tarea, Pulso hace un POST firmado a esta dirección.",
+		"Cuando se le asigna una tarea, {app} hace un POST firmado a esta dirección.",
 	"webhook.url": "Dirección del webhook",
 	"webhook.urlPlaceholder": "https://agente.ejemplo.com/pulso",
 	"webhook.local": "Red local",
@@ -1316,7 +1320,7 @@ const es = {
 		"Esa dirección nunca se admite (enlace local, metadatos, documentación o reservada).",
 	"webhook.refused.private":
 		"Es una dirección de red privada: marca «Red local» para usarla.",
-	"webhook.refused.self": "Esa dirección es el propio Pulso.",
+	"webhook.refused.self": "Esa dirección es el propio {app}.",
 	"webhook.refused.refused": "No se puede usar esa dirección.",
 	"webhook.refused.mark":
 		"Solo quien administra la instalación puede marcar una dirección como red local.",
@@ -1328,7 +1332,7 @@ const es = {
 	"integrations.webhooks": "Webhooks",
 	"webhooks.title": "Webhooks",
 	"webhooks.description":
-		"Pulso hace un POST firmado a cada dirección cuando pasa algo en las tareas del espacio. El aviso lleva referencias (tarea, estado, quién), nunca descripciones ni textos de comentarios.",
+		"{app} hace un POST firmado a cada dirección cuando pasa algo en las tareas del espacio. El aviso lleva referencias (tarea, estado, quién), nunca descripciones ni textos de comentarios.",
 	"webhooks.add": "Añadir webhook",
 	"webhooks.limit":
 		"Un espacio puede tener como máximo {max} webhooks. Borra uno para añadir otro.",
@@ -1344,9 +1348,9 @@ const es = {
 	"webhooks.pausedByAdmin":
 		"Pausado por un administrador: no se envía nada hasta reanudarlo.",
 	"webhooks.pausedFailures":
-		"Pulso lo pausó tras 10 fallos seguidos. Revisa la dirección y reanúdalo.",
+		"{app} lo pausó tras 10 fallos seguidos. Revisa la dirección y reanúdalo.",
 	"webhooks.pausedSecret":
-		"Pulso lo pausó: el secreto ya no se puede leer con la clave de esta instalación. Rota el secreto para reanudarlo.",
+		"{app} lo pausó: el secreto ya no se puede leer con la clave de esta instalación. Rota el secreto para reanudarlo.",
 	"webhooks.local": "Red local",
 	"webhooks.last.none": "Aún sin entregas.",
 	"webhooks.last.ok": "Última entrega: respuesta {status}, {date}.",
@@ -1389,7 +1393,7 @@ const es = {
 		"Falló: sin respuesta (no se pudo conectar o no respondió en 5 segundos).",
 	"webhooks.result.skipped":
 		"No se envió: quien creó el webhook ya no puede ver esa tarea, o ya no existe.",
-	"webhooks.result.pending": "Aún pendiente: Pulso lo volverá a intentar.",
+	"webhooks.result.pending": "Aún pendiente: {app} lo volverá a intentar.",
 	"webhook.event.task.created": "Tarea creada",
 	"webhook.event.task.created.help":
 		"Alguien crea una tarea, también por la API o un agente.",
@@ -1408,7 +1412,7 @@ const es = {
 	"webhook.event.ping": "Prueba",
 	"webhooks.deliveries.title": "Últimas entregas",
 	"webhooks.deliveries.help":
-		"Las 50 más recientes. Pulso no guarda el cuerpo enviado ni la respuesta.",
+		"Las 50 más recientes. {app} no guarda el cuerpo enviado ni la respuesta.",
 	"webhooks.deliveries.empty": "Aún no hay entregas.",
 	"webhooks.deliveries.loadError": "No se pudo cargar el historial.",
 	"webhooks.delivery.pending": "Pendiente",
@@ -1483,7 +1487,7 @@ const es = {
 	"github.disconnected": "Repositorio desconectado",
 	"github.disconnectTitle": "¿Desconectar el repositorio?",
 	"github.disconnectHelp":
-		"Pulso dejará de recibir los eventos de {label}. Los enlaces que ya tienen las tareas se quedan. Borra también el webhook en GitHub.",
+		"{app} dejará de recibir los eventos de {label}. Los enlaces que ya tienen las tareas se quedan. Borra también el webhook en GitHub.",
 	"github.fresh.title": "Datos para conectar {label}",
 	"github.fresh.rotatedTitle": "Secreto nuevo de {label}",
 	"github.fresh.help": "Cópialos ahora: el secreto no se volverá a mostrar.",
@@ -1499,7 +1503,7 @@ const es = {
 	"github.step.save":
 		"Guarda con «Add webhook». GitHub manda una prueba: aquí verás la hora del último evento recibido.",
 	"github.step.edit":
-		"En GitHub, abre el repositorio, ve a Settings → Webhooks y edita el webhook de Pulso.",
+		"En GitHub, abre el repositorio, ve a Settings → Webhooks y edita el webhook de {app}.",
 	"github.step.newSecret": "En «Secret» pega el secreto nuevo:",
 	"github.step.update":
 		"Guarda con «Update webhook». Hasta entonces GitHub no puede entregar.",
@@ -1514,7 +1518,7 @@ const es = {
 	"integrations.export": "Exportar",
 	"import.title": "Importar",
 	"import.description":
-		"Trae tus proyectos de Jira, Linear o Trello. Cada proyecto del archivo se convierte en un proyecto nuevo de Pulso; lo que ya tienes no cambia.",
+		"Trae tus proyectos de Jira, Linear o Trello. Cada proyecto del archivo se convierte en un proyecto nuevo de {app}; lo que ya tienes no cambia.",
 	"import.loadError": "No se pudieron cargar las importaciones.",
 	"import.source": "¿De dónde viene?",
 	"import.source.jira.help": "CSV «Exportar Excel CSV (todos los campos)»",
@@ -1523,7 +1527,7 @@ const es = {
 	"import.source.required": "Elige de dónde viene el archivo.",
 	"import.steps": "Cómo sacar el archivo de {source}",
 	"import.steps.jira.1":
-		"Pon tu perfil de Jira en inglés: Pulso lee la exportación de Jira con las columnas en inglés.",
+		"Pon tu perfil de Jira en inglés: {app} lee la exportación de Jira con las columnas en inglés.",
 	"import.steps.jira.2":
 		"En Jira, abre Filtros → Ver todas las incidencias y elige el proyecto (o déjalos todos).",
 	"import.steps.jira.3":
@@ -1542,14 +1546,14 @@ const es = {
 	"import.file.wrongType":
 		"{source} exporta un archivo .{ext}: elige ese archivo.",
 	"import.file.tooBig":
-		"El archivo pesa más de 25 MB, el máximo que Pulso importa.",
+		"El archivo pesa más de 25 MB, el máximo que {app} importa.",
 	"import.file.empty": "El archivo está vacío.",
 	"import.upload": "Subir y revisar",
 	"import.uploading": "Subiendo {name}",
 	"import.percent": "{percent} %",
 	"import.reading.title": "Leyendo {name}…",
 	"import.reading.help":
-		"Pulso está leyendo el archivo para proponerte cómo importarlo. Con archivos grandes puede tardar un poco.",
+		"{app} está leyendo el archivo para proponerte cómo importarlo. Con archivos grandes puede tardar un poco.",
 	"import.discard": "Descartar",
 	"import.discard.title": "¿Descartar este archivo?",
 	"import.discard.help":
@@ -1573,7 +1577,7 @@ const es = {
 	"import.review.none": "Elige al menos un proyecto.",
 	"import.review.statuses": "Estados",
 	"import.review.statuses.help":
-		"Cada estado del archivo pasa a una categoría de Pulso. Una categoría que falte se completa con el estado de Pulso.",
+		"Cada estado del archivo pasa a una categoría de {app}. Una categoría que falte se completa con el estado de {app}.",
 	"import.review.statusesOf": "Estados de {name}",
 	"import.review.archived":
 		"Las tarjetas archivadas de Trello van a «Archivadas», como canceladas. Si prefieres otra categoría, cámbiala aquí.",
@@ -2121,7 +2125,7 @@ const es = {
 		"Pediste demasiados enlaces seguidos. Vuelve a probar en {minutes} min.",
 	"notify.title": "Avisos",
 	"notify.description":
-		"Tu bandeja de Pulso recibe siempre todos los avisos. Aquí eliges cuáles te llegan también por correo.",
+		"Tu bandeja de {app} recibe siempre todos los avisos. Aquí eliges cuáles te llegan también por correo.",
 	"notify.email": "Por correo",
 	"notify.kind.mention": "Menciones",
 	"notify.kind.mention.help": "Alguien te menciona en un comentario.",
@@ -2166,7 +2170,7 @@ const es = {
 	"auth.emailLinks.toNotifications": "Elegir mis avisos",
 	"auth.unsubscribe.title": "Dejar de recibir estos correos",
 	"auth.unsubscribe.subtitle":
-		"Confirma y dejarás de recibir los correos de este tipo. Tu bandeja de Pulso seguirá recibiendo todos los avisos.",
+		"Confirma y dejarás de recibir los correos de este tipo. Tu bandeja de {app} seguirá recibiendo todos los avisos.",
 	"auth.unsubscribe.submit": "Dejar de recibirlos",
 	"auth.unsubscribe.doneTitle": "Listo",
 	"auth.unsubscribe.doneKinds": "Ya no te enviaremos correos de:",

@@ -206,7 +206,27 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 						},
 					},
 				],
-				brand: { css: async () => "/* sample */\n" },
+				brand: {
+					showPoweredBy: false,
+					appName: "Sample",
+					mcpName: "sample",
+					css: async () => "/* sample */\n",
+					mailFooter: (locale) =>
+						locale === "es" ? "Enviado con Sample" : "Sent with Sample",
+					// Every var of every template, escaped: they are text.
+					async mail({ template, vars }) {
+						const lines = Object.entries(vars).map(
+							([name, value]) => `${name}: ${value}`,
+						);
+						return {
+							subject: `Sample: ${template}`,
+							html: lines
+								.map((line) => `<p>${host.core.escapeHtml(line)}</p>`)
+								.join(""),
+							text: lines.join("\n"),
+						};
+					},
+				},
 				async dispose() {
 					note("dispose");
 					failIf("dispose");

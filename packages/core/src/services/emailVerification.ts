@@ -9,7 +9,11 @@ import { emailVerifications, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import { assertNoToken } from "../policy";
 import { mailLocale, mailReady, sendMailWithin } from "./mail";
-import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
+import {
+	loadMailBrand,
+	type MailBlock,
+	renderBrandedMail,
+} from "./mailTemplates";
 import { announce, workspaceIdsOfUser } from "./realtime";
 import { requireUser } from "./users";
 
@@ -113,14 +117,17 @@ export async function requestEmailVerification(
 	const url = `${ctx.publicUrl}/verify-email/${token}`;
 	const { subject, body } = verificationMessage(lang, person.name, url);
 	try {
-		const { text, html } = renderMail(await loadMailBrand(ctx), lang, body);
+		const mail = await renderBrandedMail(
+			ctx,
+			"verify_email",
+			await loadMailBrand(ctx, lang),
+			lang,
+			body,
+			{},
+			{ verifyUrl: url, personName: person.name },
+		);
 		// After the transaction; awaited only to answer `sent` truthfully.
-		await sendMailWithin(mailer, {
-			to: person.email,
-			subject,
-			text,
-			html,
-		});
+		await sendMailWithin(mailer, { to: person.email, subject, ...mail });
 	} catch {
 		// The error may name the SMTP server; it is not repeated to the person.
 		return { sent: false };

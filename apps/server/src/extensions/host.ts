@@ -28,6 +28,7 @@ import type { JobStep } from "../jobs";
 import { failure } from "../mcp/format";
 import { runHeldTool } from "../mcp/tools";
 import { thrownMessage } from "../thrown";
+import { MCP_NAME, type PlannedBrand, plannedBrand } from "./brand";
 import {
 	isPlainPath,
 	methodPath,
@@ -136,6 +137,10 @@ export interface ExtensionHost {
 	 * from what was validated when it was activated.
 	 */
 	published(): PublishedExtension;
+	/** The MCP server's name: the active extension's valid `brand.mcpName`, else "pulso". */
+	mcpName(): string;
+	/** What the active extension appends to `/theme.css`: "" without any, or when it fails. Never rejects. */
+	brandCss(): Promise<string>;
 	/**
 	 * The active extension's housekeeping steps, wrapped: they never throw, and
 	 * one called after its extension left does nothing.
@@ -196,6 +201,7 @@ type Plugged = {
 	tools: readonly ModuleTool[];
 	toolsByName: ReadonlyMap<string, ModuleTool>;
 	beforeTool: BeforeTool | null;
+	brand: PlannedBrand;
 	published: PublishedExtension;
 	/** What to cut at the 5 s bound. */
 	cuts: Set<() => void>;
@@ -322,6 +328,14 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 	if (p.publicPosts !== undefined && !Array.isArray(p.publicPosts))
 		bad("publicPosts no es una lista");
 	if (p.loginMethods !== undefined) checkLoginMethods(p.loginMethods, bad);
+	if (p.brand !== undefined) {
+		if (typeof p.brand !== "object" || p.brand === null)
+			bad("brand no es un objeto");
+		const brand = p.brand as Record<string, unknown>;
+		for (const key of ["css", "mail", "mailFooter"])
+			if (brand[key] !== undefined && typeof brand[key] !== "function")
+				bad(`brand.${key} no es una función`);
+	}
 	if (p.web !== undefined) {
 		const web = p.web as { entry?: unknown; asset?: unknown } | null;
 		if (
@@ -555,6 +569,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			return [];
 		});
 		const tools = plannedTools(ext.id, parts.tools);
+		const brand = plannedBrand(parts.brand, {
+			enter: () => enterPlan(plan),
+			warn: (m) => log.warn(`${tag} ${m}`),
+		});
 		const { policy } = parts;
 		const plan: Plugged = {
 			ext,
@@ -568,7 +586,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			tools: tools.length > 0 ? tools : NO_TOOLS,
 			toolsByName: new Map(tools.map((tool) => [tool.name, tool])),
 			beforeTool: parts.beforeTool?.bind(parts) ?? null,
-			published: publishedExtension({ ext, parts }),
+			brand,
+			published: publishedExtension({ ext, parts, branding: brand.branding }),
 			cuts: new Set(),
 			abandoned: false,
 			// Whoever read the list while it was plugged in may still call it.
@@ -632,6 +651,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			read: new Set(p.tokenActions.read),
 			write: new Set(p.tokenActions.write),
 		};
+		hooks.brand = p.brand.hooks;
 		p.live = true;
 	};
 	// Harmless on what was never plugged in, and when repeated.
@@ -643,6 +663,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		hooks.adminEvents = without(hooks.adminEvents, adminEvents);
 		hooks.afterCommit = without(hooks.afterCommit, afterCommit);
 		hooks.tokenActions = { read: new Set(), write: new Set() };
+		if (hooks.brand === p.brand.hooks) hooks.brand = null;
 		p.live = false;
 	};
 	const swapIn = async (p: Plugged) => {
@@ -703,8 +724,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			});
 		});
 	};
-	const enter = (): ExtensionCall | null => {
-		const p = current;
+	const enter = (): ExtensionCall | null => enterPlan(current);
+	// A named activation, for the seams that core calls: plugged in, they are
+	// reached from the commit on, a moment before `current` says so.
+	const enterPlan = (p: Plugged | null): ExtensionCall | null => {
 		// `live` goes first: a call that arrives while the unplugging commits stays out.
 		if (!p?.live) return null;
 		p.calls++;
@@ -889,6 +912,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		publicPosts: () => (current?.live ? current.publicPosts : []),
 		tools: () => (current?.live ? current.tools : NO_TOOLS),
 		published: () => current?.published ?? publishedExtension(null),
+		mcpName: () => (current?.live ? current.brand.mcpName : MCP_NAME),
+		brandCss: async () => (current?.live ? current.brand.css() : ""),
 		maintenanceSteps: () => current?.steps ?? [],
 		onChange(fn) {
 			watchers.add(fn);

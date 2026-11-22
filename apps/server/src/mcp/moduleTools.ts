@@ -17,7 +17,10 @@ import type { Call } from "./tools";
 // what it throws stays in the log, and none of it outlasts its deactivation.
 
 /** What MCP needs of the extension host. */
-export type ToolHost = Pick<ExtensionHost, "enter" | "tools" | "onChange">;
+export type ToolHost = Pick<
+	ExtensionHost,
+	"enter" | "tools" | "onChange" | "mcpName"
+>;
 
 /** A module failed. The details are in the log: `errorText` words it as any unexpected error. */
 export class ModuleFailed extends Error {}

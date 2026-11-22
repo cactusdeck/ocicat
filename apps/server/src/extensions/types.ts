@@ -4,6 +4,7 @@ import type {
 	Dialect,
 	ExtensionHooks,
 	FileStore,
+	MailBrandHooks,
 	Migration,
 	Policy,
 } from "@cactusdeck/pulso-core";
@@ -138,20 +139,48 @@ export type BeforeTool = (q: {
 	call: Call;
 }) => Promise<{ proceed: true } | { proceed: false; reply: ToolReply }>;
 
-/** How the extension changes the installation's brand. */
+/**
+ * How the extension changes the installation's brand, read once when it is
+ * activated (the callbacks are called each time). A value that is not valid
+ * is ignored with a warning; a callback that is not a function fails the
+ * activation. All of it stays in force while a shutdown drains; past the
+ * drain's 5 s `css` and `mail` are not asked any more, like the routes.
+ */
 export interface BrandParts {
-	/** `true` by default. */
+	/** `false` hides "Powered by Pulso" on the sign-in screens; `true` by default. */
 	showPoweredBy?: boolean;
-	/** `null` = no footer. */
-	mailFooter?: (locale: "es" | "en") => string | null;
-	mail?: (q: {
-		template: string;
-		locale: "es" | "en";
-		vars: Record<string, string>;
-	}) => Promise<{ subject: string; html: string; text: string } | null>;
-	/** Appended to `/theme.css`. */
+	/**
+	 * What the interface calls the app (`{app}` in its texts; "Pulso" by
+	 * default): a name of one line, 60 characters at most, or "instance" for
+	 * the installation's name. Texts that name the product keep "Pulso":
+	 * `app.name`, `activity.system`, "Powered by" and the console's own line.
+	 */
+	appName?: "instance" | (string & {});
+	/**
+	 * The line under every mail in place of "Sent with Pulso", as text; `null`
+	 * = none. Synchronous and quick: nothing can cut it short. Throwing, or
+	 * answering anything else, leaves Pulso's line.
+	 */
+	mailFooter?: MailBrandHooks["mailFooter"];
+	/**
+	 * A whole mail instead of Pulso's (`core.MAIL_TEMPLATES`, with the `vars`
+	 * of `core.MailTemplateVars`); `null` = Pulso's. `vars` are plain text:
+	 * `core.escapeHtml` them into HTML, and never log them, for they carry
+	 * one-time links. Throwing, an answer that is not a mail or taking over
+	 * 2 s (`core.BRAND_WAIT_MS`) leaves Pulso's mail, with a warning that says
+	 * nothing of what was thrown. The subject is kept to one line. Never
+	 * called inside a transaction.
+	 */
+	mail?: MailBrandHooks["mail"];
+	/**
+	 * Appended to the public `/theme.css` and asked on each request of it, so
+	 * keep it quick: a failure, or over 2 s, serves the theme alone.
+	 */
 	css?: () => Promise<string>;
-	/** The MCP server's name; "pulso" by default. */
+	/**
+	 * The MCP server's name in new sessions, as `^[a-z0-9-]{1,32}$`; "pulso"
+	 * by default.
+	 */
 	mcpName?: string;
 }
 
@@ -234,7 +263,7 @@ export interface ExtensionParts {
 	/** MCP tools, listed live in every session, and the pre-call hook. */
 	tools?: ExtensionTool[];
 	beforeTool?: BeforeTool;
-	/** Brand (task 5). */
+	/** The installation's brand: white label. */
 	brand?: BrandParts;
 	/** Last call: release whatever `setup` took. */
 	dispose?(): Promise<void>;

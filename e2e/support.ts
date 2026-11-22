@@ -77,10 +77,13 @@ export const GUEST = { name: "Gus Guest", email: "gus@example.com" };
 
 /** Text the page shows for `key`, in the language this project runs in. */
 export function dictionary(locale: "es" | "en") {
-	return (key: Key, vars: Record<string, string | number> = {}) =>
-		dictionaries[locale][key].replace(/\{(\w+)\}/g, (_, name) =>
-			String(vars[name] ?? ""),
+	return (key: Key, vars: Record<string, string | number> = {}) => {
+		// No extension here, so the app is Pulso.
+		const given: Record<string, string | number> = { app: "Pulso", ...vars };
+		return dictionaries[locale][key].replace(/\{(\w+)\}/g, (_, name) =>
+			String(given[name] ?? ""),
 		);
+	};
 }
 
 /** A calendar day `offset` days from today, in this machine's time zone (the browser's too). */

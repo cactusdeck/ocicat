@@ -6,11 +6,17 @@ import { escapeHtml } from "./mail";
 /**
  * Every mail Pulso sends, in one layout: the installation's logo (or name) on
  * top, the body, and a footer with the unsubscribe link when there is one and
- * the fixed "Sent with Pulso" line (removing it is not part of Community).
+ * the "Sent with Pulso" line, which only an extension's brand changes
+ * (removing it is not part of Community); that brand may also replace a whole
+ * mail (`renderBrandedMail`).
  * Plain HTML with inline styles (mail clients drop stylesheets) next to a
  * plain-text version that says the same. Everything given is text: it is
  * escaped in the HTML and kept as is in the text version.
  */
+
+// Core ships without DOM/Node typings; timers exist in every runtime we target.
+declare function setTimeout(fn: () => void, ms: number): unknown;
+declare function clearTimeout(handle: unknown): void;
 
 /** What the installation looks like in a mail: always its light colors. */
 export type MailBrand = {
@@ -21,6 +27,8 @@ export type MailBrand = {
 	accent: string;
 	accentText: string;
 	publicUrl: string;
+	/** In place of "Sent with Pulso"; `null` = none, `undefined` = that line. */
+	footer: string | null | undefined;
 };
 
 export type MailListItem = { text: string; url?: string; meta?: string };
@@ -29,6 +37,53 @@ export type MailBlock =
 	| { kind: "heading" | "paragraph"; text: string }
 	| { kind: "button"; text: string; url: string }
 	| { kind: "list"; items: MailListItem[] };
+
+/** The mails Pulso writes, by the name an extension's `brand.mail` gets. */
+export const MAIL_TEMPLATES = [
+	"invitation",
+	"notice",
+	"digest",
+	"verify_email",
+	"password_reset",
+	"test",
+] as const;
+export type MailTemplateName = (typeof MAIL_TEMPLATES)[number];
+
+/**
+ * What a template gets, besides `instanceName` and `instanceUrl`, which every
+ * one does. All of it is plain text: escape it before it goes into HTML. A
+ * list is the JSON of a `MailListItem[]`. No password and no token but the
+ * mail's own link, which is a secret: never log it.
+ */
+export type MailTemplateVars = {
+	invitation: { inviteUrl: string; workspaceName: string; inviterName: string };
+	notice: {
+		/** The notices listed (`NOTICE_MAIL_MAX_ITEMS` at most). */
+		items: string;
+		/** How many more there are, "0" for none. */
+		more: string;
+		inboxUrl: string;
+		unsubscribeUrl: string;
+	};
+	digest: {
+		/** `YYYY-MM-DD`. */
+		day: string;
+		unread: string;
+		dueToday: string;
+		overdue: string;
+		cyclesEnding: string;
+		unsubscribeUrl: string;
+	};
+	verify_email: { verifyUrl: string; personName: string };
+	password_reset: { resetUrl: string; personName: string };
+	test: Record<string, never>;
+};
+
+/**
+ * How long Pulso waits for what an extension's brand answers (a mail, CSS)
+ * before it goes on with Community's.
+ */
+export const BRAND_WAIT_MS = 2_000;
 
 const WORDS = {
 	es: {
@@ -117,11 +172,12 @@ export function renderMail(
 	const header = home
 		? `<a href="${esc(home)}" style="color:${C.text};text-decoration:none;">${mark}</a>`
 		: mark;
+	const signature = brand.footer === undefined ? words.sentWith : brand.footer;
 	const footerHtml = [
 		unsubscribe
 			? `<a href="${esc(unsubscribe)}" style="color:${C.text2};text-decoration:underline;">${esc(words.unsubscribe)}</a>`
 			: null,
-		esc(words.sentWith),
+		signature === null ? null : lines(signature),
 	]
 		.filter((part) => part !== null)
 		.join("<br>");
@@ -145,7 +201,7 @@ export function renderMail(
 			"—",
 			home ? `${brand.instanceName}: ${home}` : brand.instanceName,
 			unsubscribe ? `${words.unsubscribe}: ${unsubscribe}` : null,
-			words.sentWith,
+			signature,
 		]
 			.filter((line) => line !== null)
 			.join("\n"),
@@ -154,9 +210,34 @@ export function renderMail(
 	return { text, html };
 }
 
-/** The installation's name, light logo and light accent, for `renderMail`. */
+/** The footer of the extension's brand; Community's (`undefined`) for anything but text or `null`. */
+function brandFooter(
+	ctx: Pick<Ctx, "hooks" | "log">,
+	locale: Locale,
+): string | null | undefined {
+	const hooks = ctx.hooks.brand;
+	if (!hooks?.mailFooter) return undefined;
+	try {
+		const footer: unknown = hooks.mailFooter(locale);
+		if (footer === null) return null;
+		if (typeof footer === "string") return footer.trim() === "" ? null : footer;
+		// A promise, say: one that fails must not go unhandled.
+		void Promise.resolve(footer).catch(() => {});
+	} catch {
+		// Never read: whatever a module throws, the mail goes out.
+	}
+	ctx.log.warn("the extension's mail footer failed: Community's is used");
+	return undefined;
+}
+
+/**
+ * The installation's name, light logo and light accent, and the footer of the
+ * extension's brand in `locale`, for `renderMail`. Never inside a transaction:
+ * that footer is the module's code.
+ */
 export async function loadMailBrand(
-	ctx: Pick<Ctx, "db" | "log" | "publicUrl">,
+	ctx: Pick<Ctx, "db" | "log" | "publicUrl" | "hooks">,
+	locale: Locale,
 ): Promise<MailBrand> {
 	const theme = await getInstanceTheme(ctx);
 	const light = theme.colors.light;
@@ -167,5 +248,95 @@ export async function loadMailBrand(
 		accent: light.accent,
 		accentText: light.accentContrast,
 		publicUrl: ctx.publicUrl,
+		footer: brandFooter(ctx, locale),
 	};
+}
+
+/** A subject fit for a header: one line, well-formed, trimmed. */
+const headerLine = (text: string): string =>
+	text
+		.replace(/\p{Cs}/gu, "\ufffd")
+		.replace(/[\p{Cc}\u2028\u2029]+/gu, " ")
+		.trim();
+
+/** A module's answer as a mail, or `null` when it is not one (reading it may throw). */
+function asMail(
+	answer: unknown,
+): { subject: string; html: string; text: string } | null {
+	if (typeof answer !== "object" || answer === null) return null;
+	const { subject, html, text } = answer as Record<string, unknown>;
+	if (
+		typeof subject !== "string" ||
+		typeof html !== "string" ||
+		typeof text !== "string"
+	)
+		return null;
+	const line = headerLine(subject);
+	if (line === "" || html.trim() === "" || text.trim() === "") return null;
+	return { subject: line, html, text };
+}
+
+const LATE = Symbol("late");
+
+/** The mail the module writes, or `null`, with a warning that never says what it threw. */
+async function moduleMail(
+	ctx: Pick<Ctx, "hooks" | "log">,
+	q: {
+		template: MailTemplateName;
+		locale: Locale;
+		vars: Record<string, string>;
+	},
+): Promise<{ subject: string; html: string; text: string } | null> {
+	const hooks = ctx.hooks.brand;
+	if (!hooks?.mail) return null;
+	let timer: unknown;
+	const late = new Promise<typeof LATE>((resolve) => {
+		timer = setTimeout(() => resolve(LATE), BRAND_WAIT_MS);
+	});
+	let why = "failed";
+	try {
+		const answer: unknown = await Promise.race([hooks.mail(q), late]);
+		if (answer === LATE) why = `did not answer in ${BRAND_WAIT_MS / 1000} s`;
+		else if (answer === null) why = "answered null";
+		else {
+			const mail = asMail(answer);
+			if (mail) return mail;
+			why = "answered no mail";
+		}
+	} catch {
+		// Never read nor logged: it may carry the vars, and their one-time links.
+	} finally {
+		clearTimeout(timer);
+	}
+	ctx.log.warn(
+		`the extension's "${q.template}" mail ${why}: Community's is used`,
+	);
+	return null;
+}
+
+/**
+ * The mail `name` with the installation's brand: the extension's template if
+ * it answers one in time, else `renderMail`'s, which has no subject of its
+ * own (the caller's stays). Never inside a transaction: it runs the module's
+ * code and waits up to `BRAND_WAIT_MS` for it.
+ */
+export async function renderBrandedMail<N extends MailTemplateName>(
+	ctx: Pick<Ctx, "hooks" | "log">,
+	name: N,
+	brand: MailBrand,
+	locale: Locale,
+	body: MailBlock[],
+	footer: { unsubscribeUrl?: string },
+	vars: MailTemplateVars[N],
+): Promise<{ subject?: string; text: string; html: string }> {
+	const custom = await moduleMail(ctx, {
+		template: name,
+		locale,
+		vars: {
+			...vars,
+			instanceName: brand.instanceName,
+			instanceUrl: brand.publicUrl,
+		},
+	});
+	return custom ?? renderMail(brand, locale, body, footer);
 }

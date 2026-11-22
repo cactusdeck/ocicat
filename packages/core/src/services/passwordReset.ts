@@ -14,7 +14,11 @@ import { assertCan, can } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { revokeUserSessions } from "./auth";
 import { mailLocale, mailReady } from "./mail";
-import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
+import {
+	loadMailBrand,
+	type MailBlock,
+	renderBrandedMail,
+} from "./mailTemplates";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
@@ -118,8 +122,16 @@ export async function requestPasswordReset(
 		const url = await issueReset(ctx, async () => id, true);
 		const lang = mailLocale(locale);
 		const { subject, body } = resetMessage(lang, name, url);
-		const { text, html } = renderMail(await loadMailBrand(ctx), lang, body);
-		await ctx.mailer?.send({ to, subject, text, html });
+		const mail = await renderBrandedMail(
+			ctx,
+			"password_reset",
+			await loadMailBrand(ctx, lang),
+			lang,
+			body,
+			{},
+			{ resetUrl: url, personName: name },
+		);
+		await ctx.mailer?.send({ to, subject, ...mail });
 	})().catch(() => {});
 }
 

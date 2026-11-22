@@ -28,7 +28,11 @@ import { assertCan, assertNoToken, can } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { createSession } from "./auth";
 import { mailLocale, mailReady, sendMailWithin } from "./mail";
-import { loadMailBrand, type MailBlock, renderMail } from "./mailTemplates";
+import {
+	loadMailBrand,
+	type MailBlock,
+	renderBrandedMail,
+} from "./mailTemplates";
 import {
 	parseTeamIds,
 	toInvitationDTO,
@@ -278,9 +282,17 @@ export async function createInvitation(
 			url,
 		);
 		try {
-			const { text, html } = renderMail(await loadMailBrand(ctx), locale, body);
+			const mail = await renderBrandedMail(
+				ctx,
+				"invitation",
+				await loadMailBrand(ctx, locale),
+				locale,
+				body,
+				{},
+				{ inviteUrl: url, workspaceName, inviterName: inviter.name },
+			);
 			// After the transaction; awaited only to report `emailed` truthfully.
-			await sendMailWithin(mailer, { to: row.email, subject, text, html });
+			await sendMailWithin(mailer, { to: row.email, subject, ...mail });
 			emailed = true;
 		} catch {
 			// Failed or slow: the invitation exists; the interface shows the link to copy.

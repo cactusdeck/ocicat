@@ -20,7 +20,7 @@ import {
 	loadMailBrand,
 	type MailBlock,
 	type MailListItem,
-	renderMail,
+	renderBrandedMail,
 } from "./mailTemplates";
 import { wantsMail } from "./notifyPrefs";
 import { type ProjectRow, projectResource } from "./projects";
@@ -256,15 +256,13 @@ export async function renderNotice(
 
 	const locale = mailLocale(person.locale);
 	const words = WORDS[locale];
-	const brand = await loadMailBrand(ctx);
+	const brand = await loadMailBrand(ctx, locale);
 	const listed = notices.slice(0, NOTICE_MAIL_MAX_ITEMS);
 	const rest = notices.length - listed.length;
+	const items = listed.map((n) => noticeItem(n, locale));
 	const body: MailBlock[] = [
 		{ kind: "heading", text: words.heading },
-		{
-			kind: "list",
-			items: listed.map((n) => noticeItem(n, locale)),
-		},
+		{ kind: "list", items },
 		...(rest > 0
 			? [{ kind: "paragraph" as const, text: words.more(rest) }]
 			: []),
@@ -275,17 +273,28 @@ export async function renderNotice(
 		notices.some((n) => n.kind === k),
 	);
 	const token = await issueUnsubscribe(ctx, person.id, kinds);
-	const { text, html } = renderMail(brand, locale, body, {
-		unsubscribeUrl: `${ctx.publicUrl}/unsubscribe/${token}`,
-	});
+	const unsubscribeUrl = `${ctx.publicUrl}/unsubscribe/${token}`;
+	const mail = await renderBrandedMail(
+		ctx,
+		"notice",
+		brand,
+		locale,
+		body,
+		{ unsubscribeUrl },
+		{
+			items: JSON.stringify(items),
+			more: String(rest),
+			inboxUrl: first.inboxUrl,
+			unsubscribeUrl,
+		},
+	);
 	return {
 		to: person.email,
 		subject:
 			notices.length === 1
 				? `${first.ref}: ${first.title}`
 				: words.subjectMany(notices.length, brand.instanceName),
-		text,
-		html,
+		...mail,
 		headers: {
 			"List-Unsubscribe": `<${ctx.publicUrl}/api/v1/unsubscribe/${token}>`,
 			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
