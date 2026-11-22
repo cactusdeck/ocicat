@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { connect } from "node:net";
+import { describe, expect, it, vi } from "vitest";
 import { bootRealtime, TestSocket } from "../testing/realtime";
 
 async function refused(
@@ -76,6 +77,37 @@ describe("GET /api/v1/realtime: handshake, auth and origin", () => {
 		expect(status).toBe(404);
 		expect(r.rt.hub.size()).toBe(0);
 	});
+
+	it.each([
+		["another path", "/nowhere"],
+		["the endpoint without a session", "/api/v1/realtime"],
+	])(
+		"a refused upgrade (%s) lets go of the connection, even when the peer keeps its side open",
+		async (_what, path) => {
+			const r = await bootRealtime();
+			const socket = connect({
+				port: r.port,
+				host: "127.0.0.1",
+				allowHalfOpen: true,
+			});
+			socket.on("error", () => {});
+			let text = "";
+			socket.on("data", (c: Buffer) => {
+				text += c.toString();
+			});
+			await new Promise((resolve) => socket.once("connect", resolve));
+			socket.write(
+				`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
+			);
+			// The peer never closes its side: the server must not keep the connection.
+			await vi.waitFor(() => expect(text).toContain("HTTP/1.1"));
+			await vi.waitFor(async () => expect(await r.connections()).toBe(0), {
+				timeout: 1_000,
+			});
+			socket.destroy();
+			expect(text).toMatch(/^HTTP\/1\.1 40[14] /);
+		},
+	);
 
 	it("answers a plain GET to the endpoint with 426 Upgrade Required", async () => {
 		const r = await bootRealtime();

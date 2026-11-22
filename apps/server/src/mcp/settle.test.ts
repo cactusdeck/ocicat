@@ -172,6 +172,42 @@ describe("an MCP answer always settles", { timeout: 25_000 }, () => {
 		);
 	});
 
+	it("cancelling a call that already answered, while its batch waits, keeps its answer", async () => {
+		const w = await world();
+		const answer = w.post([
+			rpc(
+				"tools/call",
+				{ name: "add_comment", arguments: { issue: "OPN-1", body: "sí" } },
+				"done",
+			),
+			rpc("tools/call", HUNG_CALL.tool, "slow"),
+		]);
+		await w.untilEntered();
+		await vi.waitFor(async () =>
+			expect(await w.t.ctx.db.select().from(schema.comments)).toHaveLength(1),
+		);
+		await sleep(100);
+		await w.post(cancel("done"));
+		await w.post(cancel("slow"));
+		const settled = await within(answer, 1_500);
+		expect(settled).not.toBe("late");
+		const all = JSON.parse((settled as Awaited<typeof answer>).text) as {
+			id: string;
+			result?: { isError?: boolean };
+			error?: unknown;
+		}[];
+		const done = all.find((m) => m.id === "done");
+		expect(done?.error).toBeUndefined();
+		expect(done?.result?.isError).not.toBe(true);
+		expect(all.find((m) => m.id === "slow")?.error).toBeDefined();
+	});
+
+	it("a cancellation before its request, in one batch, still answers", async () => {
+		const w = await world();
+		const answer = w.post([cancel(7), rpc("tools/call", HUNG_CALL.tool, 7)]);
+		expect(await within(answer, 1_500)).not.toBe("late");
+	});
+
 	it("a cancellation in the same batch as its request", async () => {
 		const w = await world();
 		const answer = w.post([rpc("tools/call", HUNG_CALL.tool, 7), cancel(7)]);

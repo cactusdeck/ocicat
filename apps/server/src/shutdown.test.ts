@@ -1,10 +1,65 @@
+import { EventEmitter } from "node:events";
 import { createTask, queueAfterCommit, runTx } from "@cactusdeck/pulso-core";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
 import { describe, expect, it } from "vitest";
 import { sampleExtension } from "./extensions/testing/sampleExtension";
 import { createIntake } from "./intake";
-import { shutdownInOrder } from "./shutdown";
+import { shutdownInOrder, stopBackground, trackConnections } from "./shutdown";
+import { deferred } from "./testing/shutdown";
 import { bootWork } from "./testing/work";
+
+describe("stopBackground", () => {
+	it("stops starting webhook passes in the first tick, and the rest in order", async () => {
+		const order: string[] = [];
+		const gate = deferred();
+		const stopping = stopBackground({
+			jobs: [
+				{
+					stop: async () => {
+						order.push("jobs");
+						await gate.promise;
+					},
+				},
+			],
+			webhooks: { stop: async () => void order.push("webhooks") },
+			realtime: { stop: async () => void order.push("realtime") },
+			mcp: { stop: async () => void order.push("mcp") },
+		});
+		// Before anything is awaited: the jobs still run, and no webhook pass starts.
+		expect(order).toEqual(["jobs", "webhooks"]);
+		gate.resolve();
+		await stopping;
+		expect(order).toEqual(["jobs", "webhooks", "realtime", "mcp"]);
+	});
+});
+
+describe("trackConnections", () => {
+	it("cuts what is open, and from then on each new connection at once", () => {
+		const server = new EventEmitter();
+		const connections = trackConnections(
+			server as unknown as Parameters<typeof trackConnections>[0],
+		);
+		const socket = () => {
+			const s = Object.assign(new EventEmitter(), { destroyed: false });
+			return Object.assign(s, {
+				destroy: () => {
+					s.destroyed = true;
+					s.emit("close");
+				},
+			});
+		};
+		const before = socket();
+		const gone = socket();
+		server.emit("connection", before);
+		server.emit("connection", gone);
+		gone.destroy();
+		connections.cut();
+		expect(before.destroyed).toBe(true);
+		const after = socket();
+		server.emit("connection", after);
+		expect(after.destroyed).toBe(true);
+	});
+});
 
 describe("shutdownInOrder", () => {
 	it("takes nothing new at once, stops the work, waits for what is in flight, stops the server, then deactivates, waits for after-commit work and closes the database", async () => {

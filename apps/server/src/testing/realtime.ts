@@ -168,6 +168,8 @@ afterEach(async () => {
 
 export type RealtimeBoot = Work & {
 	rt: Realtime;
+	/** How many connections the server holds right now. */
+	connections(): Promise<number>;
 	url: string;
 	port: number;
 	/** `ws://` URL of the endpoint. */
@@ -227,6 +229,10 @@ export async function bootRealtime(
 	return {
 		...w,
 		rt,
+		connections: () =>
+			new Promise((resolve) =>
+				server.getConnections((_err, count) => resolve(count)),
+			),
 		url: `http://127.0.0.1:${port}`,
 		port,
 		wsUrl,

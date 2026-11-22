@@ -20,7 +20,7 @@ import { listenErrorMessage } from "./listenError";
 import { renderOutbox, startMailJobs } from "./mailJobs";
 import { createMcp } from "./mcp/server";
 import { attachRealtime } from "./realtime/socket";
-import { shutdownInOrder } from "./shutdown";
+import { shutdownInOrder, stopBackground, trackConnections } from "./shutdown";
 import { createWebhookRunner, guardSecretKey, selfGuard } from "./webhooks";
 
 function fail(message: string): never {
@@ -146,6 +146,8 @@ async function main(): Promise<void> {
 			);
 	});
 
+	// Before any connection: a shutdown cuts what remains past its bound.
+	const connections = trackConnections(server);
 	// The live hub becomes `ctx.bus`; the upgrade is answered before Hono.
 	const realtime = attachRealtime({ server, ctx, config, limits, intake });
 	// Housekeeping: first sweep after a minute, then every 6 hours, with the
@@ -189,12 +191,15 @@ async function main(): Promise<void> {
 		if (stopping) return;
 		stopping = true;
 		console.log(`${why}, cerrando…`);
-		setTimeout(() => process.exit(code || 1), 10_000).unref();
-		// Order matters (see shutdownInOrder): first, at once, nothing new is
-		// taken (503, the health check too, and upgrades refused); then the
-		// background jobs (mail and imports included) and the webhook loop stop
-		// (a sweep, send, piece or delivery in progress finishes), then the live
-		// sockets get `bye shutdown` and close, then the MCP sessions (their open
+		// Not unref'd: what a module awaits at the end (a timer of its own) may
+		// keep nothing else alive, and then the process would leave as if done.
+		setTimeout(() => process.exit(code || 1), 10_000);
+		// Order matters (see shutdownInOrder and stopBackground): first, at once,
+		// nothing new is taken (503, the health check too, and upgrades refused)
+		// and the webhook loop starts no pass; the background jobs (mail and
+		// imports included) and the webhook loop stop (a sweep, send, piece or
+		// delivery in progress finishes), then the live sockets get `bye
+		// shutdown` and close, then the MCP sessions (their open
 		// streams would hold server.close() just like the sockets); once nothing
 		// is in flight the server closes, the extension is unplugged, the
 		// after-commit work still queued finishes, and the database closes last.
@@ -204,17 +209,14 @@ async function main(): Promise<void> {
 			ctx,
 			intake,
 			extensions,
+			connections,
 			stopWork: () =>
-				Promise.all([
-					jobs.stop(),
-					cycleJobs.stop(),
-					mailJobs.stop(),
-					imports.stop(),
-				])
-					.finally(() => webhooks.stop())
-					.finally(() => realtime.stop())
-					.finally(() => mcp.stop())
-					.then(() => {}),
+				stopBackground({
+					jobs: [jobs, cycleJobs, mailJobs, imports],
+					webhooks,
+					realtime,
+					mcp,
+				}),
 			closeServer: () =>
 				new Promise<void>((resolve) => {
 					server.close(() => resolve());

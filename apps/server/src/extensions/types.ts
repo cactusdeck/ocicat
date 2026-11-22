@@ -93,7 +93,9 @@ export interface HostApi {
 		 * when it runs: the token must still work and be what `actor` says, and
 		 * scope, workspace setting, permissions and arguments are checked again.
 		 * It answers like the direct call, a refusal as `isError` (also while
-		 * this activation is not plugged in). Never call it inside `runTx`.
+		 * this activation is not plugged in, or once a shutdown is 5 s in). A
+		 * shutdown waits for it before unplugging the extension. Never call it
+		 * inside `runTx`.
 		 */
 		run(name: string, input: unknown, actor: Actor): Promise<ToolReply>;
 	};

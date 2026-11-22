@@ -2,8 +2,10 @@ import { get } from "node:http";
 import { connect } from "node:net";
 import {
 	type Actor,
+	createComment,
 	createTask,
 	type Policy,
+	runTx,
 	schema,
 } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
@@ -110,6 +112,24 @@ function slowBody(value: unknown) {
 	});
 	return { body, finish: () => gate.resolve() };
 }
+
+/** Ana's token, as a held call keeps it. */
+const asker = (w: {
+	admin: { userId: string };
+	token: { id: string };
+	ws: { id: string };
+}): Actor => ({
+	kind: "user",
+	userId: w.admin.userId,
+	via: "mcp",
+	token: {
+		id: w.token.id,
+		workspaceId: w.ws.id,
+		scope: "write",
+		projectIds: null,
+		clientName: null,
+	},
+});
 
 // `Secreta` is the one `bootWork` brings.
 const UNTOUCHED = { tasks: ["Secreta", "T"], comments: 0 };
@@ -555,7 +575,16 @@ describe("what was in flight keeps the policy and the hook", {
 		expect(await w.state()).toEqual(UNTOUCHED);
 	});
 
-	it("a loop's call that never ends gets the 5 s once, not twice", async () => {
+	it("a call of the module that never leaves gets the 5 s once, not twice", async () => {
+		const w = await world();
+		// Entered by the module's own work and never left: not a request, nor `mcp.run`.
+		expect(w.t.extensions.enter()).not.toBeNull();
+		const shutdown = startShutdown(w.t);
+		expect(await shutdown.finished(7_500)).toBe(true);
+		expect(w.ext.probe.calls).toContain("sample:dispose");
+	});
+
+	it("a host.mcp.run that never ends keeps the policy: shutdown never unplugs under it", async () => {
 		const entered = deferred();
 		let armed = false;
 		const policy: Policy = ({ action }, next) => {
@@ -566,27 +595,132 @@ describe("what was in flight keeps the policy and the hook", {
 		const w = await world({ policy });
 		armed = true;
 		// A read: hung outside any transaction, so only the host waits for it.
-		void (w.ext.probe.host as HostApi).mcp.run(
-			"list_projects",
-			{},
-			{
-				kind: "user",
-				userId: w.admin.userId,
-				via: "mcp",
-				token: {
-					id: w.token.id,
-					workspaceId: w.ws.id,
-					scope: "write",
-					projectIds: null,
-					clientName: null,
-				},
-			},
-		);
+		void (w.ext.probe.host as HostApi).mcp.run("list_projects", {}, asker(w));
 		await entered.promise;
 		const shutdown = startShutdown(w.t);
-		expect(await shutdown.finished(7_500)).toBe(true);
-		expect(w.ext.probe.calls).toContain("sample:dispose");
+		expect(await shutdown.finished(7_500)).toBe(false);
+		expect(w.t.extensions.status().state).toBe("active");
+		expect(w.ext.probe.calls).not.toContain("sample:dispose");
 	});
+
+	it.each([
+		["325 ms, started 4.8 s in", 4_800, 325],
+		["a slow one, started 3 s in", 3_000, 3_000],
+	])(
+		"a host.mcp.run of %s still meets the policy",
+		async (_what, startAt, takes) => {
+			let slow = false;
+			const policy: Policy = async ({ action }, next) => {
+				if (action === "project.comment") return false;
+				if (slow && action === "project.read") {
+					slow = false;
+					await sleep(takes);
+				}
+				return next();
+			};
+			const w = await world({ policy });
+			const hung = w.busy();
+			await sleep(150);
+			const shutdown = startShutdown(w.t, w.server);
+			await sleep(startAt);
+			slow = true;
+			const reply = await (w.ext.probe.host as HostApi).mcp.run(
+				"add_comment",
+				{ issue: "OPN-1", body: "no" },
+				asker(w),
+			);
+			expect(reply.isError).toBe(true);
+			expect(await shutdown.finished()).toBe(true);
+			expect(await w.state()).toEqual(UNTOUCHED);
+			await hung;
+		},
+	);
+
+	it("a host.mcp.run that enters past the bound is refused", async () => {
+		let armed = false;
+		const w = await world({
+			hooks: {
+				afterCommit: [
+					async () => {
+						if (!armed) return;
+						armed = false;
+						// Holds the unplugging past the bound.
+						await sleep(6_000);
+					},
+				],
+			},
+		});
+		armed = true;
+		await createTask(w.t.ctx, asker(w), { projectId: w.open.id, title: "U" });
+		const hung = w.busy();
+		await sleep(150);
+		const shutdown = startShutdown(w.t, w.server);
+		await sleep(5_200);
+		expect(w.t.extensions.status().state).toBe("active");
+		const reply = await (w.ext.probe.host as HostApi).mcp.run(
+			"list_projects",
+			{},
+			asker(w),
+		);
+		expect(reply.isError).toBe(true);
+		expect(reply.content[0]?.text).toContain("cerrando");
+		expect(await shutdown.finished()).toBe(true);
+		await hung;
+	});
+
+	it.each(["write", "run"] as const)(
+		"an afterCommit listener in flight (%s) keeps the policy and mcp.run",
+		async (what) => {
+			let armed = false;
+			const seen: string[] = [];
+			let host: HostApi | null = null;
+			const policy: Policy = ({ action }, next) =>
+				action === "project.comment" ? Promise.resolve(false) : next();
+			const w = await world({
+				policy,
+				hooks: {
+					afterCommit: [
+						async (e: {
+							kind: string;
+							actor: Actor;
+							entries?: { taskId: string }[];
+						}) => {
+							if (!armed || e.kind !== "task") return;
+							armed = false;
+							seen.push("in");
+							await sleep(700);
+							if (what === "write") {
+								const taskId = e.entries?.[0]?.taskId ?? "";
+								const outcome = await createComment(w.t.ctx, e.actor, taskId, {
+									body: "desde el oyente",
+								}).then(
+									() => "wrote",
+									() => "refused",
+								);
+								seen.push(outcome);
+								return;
+							}
+							await runTx(w.t.ctx, async () => {});
+							const reply = await (host as unknown as HostApi).mcp.run(
+								"list_projects",
+								{},
+								asker(w),
+							);
+							seen.push(reply.isError ? "run refused" : "run done");
+						},
+					],
+				},
+			});
+			host = w.ext.probe.host as HostApi;
+			armed = true;
+			await createTask(w.t.ctx, asker(w), { projectId: w.open.id, title: "U" });
+			await vi.waitFor(() => expect(seen).toEqual(["in"]));
+			const shutdown = startShutdown(w.t, w.server);
+			expect(await shutdown.finished()).toBe(true);
+			expect(seen).toEqual(["in", what === "write" ? "refused" : "run done"]);
+			expect((await w.state()).comments).toBe(0);
+		},
+	);
 
 	it("the extension is unplugged last, and disposed before the database closes", async () => {
 		const seen: string[] = [];

@@ -5,6 +5,13 @@
  */
 export const IN_FLIGHT_WAIT_MS = 5_000;
 
+/**
+ * Past the drain's bound, the margin for the answers decided at it (an
+ * abandoned call's error, MCP's 503) to go out: then every connection that
+ * remains is cut.
+ */
+export const ANSWERS_MARGIN_MS = 1_000;
+
 /** The one switch of "Pulso takes no new work", and the count of what it took. */
 export interface Intake {
 	/**

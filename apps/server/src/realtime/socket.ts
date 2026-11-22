@@ -99,9 +99,11 @@ export interface Realtime {
 
 type Listening = HttpServer | Http2Server | Http2SecureServer;
 
+/** Answers and closes: a peer that keeps its side open does not keep the connection. */
 function refuse(socket: Duplex, status: number, text: string): void {
 	socket.end(
 		`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
+		() => socket.destroy(),
 	);
 }
 

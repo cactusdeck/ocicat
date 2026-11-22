@@ -103,7 +103,9 @@ export interface ExtensionHost {
 	 * now, with the extension still plugged in, so that policy and hook decide
 	 * to the end. At the bound calls are abandoned and steps given up on as in
 	 * a deactivation. The `deactivate` that follows waits only for what is left
-	 * of them, and lets calls still in end before it unplugs.
+	 * of them, then, before it unplugs, for every `host.mcp.run` in flight and
+	 * the after-commit work (with no bound: the 10 s exit is the last way out).
+	 * Past the bound no `host.mcp.run` starts.
 	 */
 	drain(): void;
 	/** `active` exactly while `active()` is not null. */
@@ -194,6 +196,10 @@ type Plugged = {
 	inFlight: Set<RunningStep>;
 	/** The calls that entered and have not left. */
 	calls: number;
+	/** Its `host.mcp.run` calls in flight: a shutdown unplugs only after them. */
+	runs: Set<Promise<unknown>>;
+	/** Shutdown sealed it: no `host.mcp.run` starts any more. */
+	sealed: boolean;
 	/** Called when the last of them leaves. */
 	lastLeft: (() => void) | null;
 	bearerRules: Array<[method: string, path: string]>;
@@ -487,21 +493,29 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		mcp: {
 			async run(name, input, actor) {
 				const plan = own();
+				// A shutdown past its bound: it would end after the policy is gone.
+				if (plan && draining && (plan.sealed || waitLeft() === 0))
+					return failure(
+						"Pulso se está cerrando: la herramienta no se ejecutó.",
+					);
 				// Not from `setup`, nor once this activation is out: its data may already be gone.
 				const call = plan?.live && plan === current ? enter() : null;
-				if (!call)
+				if (!plan || !call)
 					return failure(
 						"La extensión no está activa: la herramienta no se ejecutó.",
 					);
+				const { timeZone } = deps.config;
+				const run = runHeldTool(
+					{ ctx, timeZone, ext: call },
+					name,
+					input,
+					actor,
+				);
+				plan.runs.add(run);
 				try {
-					const { timeZone } = deps.config;
-					return await runHeldTool(
-						{ ctx, timeZone, ext: call },
-						name,
-						input,
-						actor,
-					);
+					return await run;
 				} finally {
+					plan.runs.delete(run);
 					call.leave();
 				}
 			},
@@ -580,6 +594,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			live: false,
 			inFlight: new Set(),
 			calls: 0,
+			runs: new Set(),
+			sealed: false,
 			lastLeft: null,
 			bearerRules,
 			publicPosts,
@@ -787,6 +803,25 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		await afterCommitIdle(ctx);
 	};
 
+	/**
+	 * A shutdown, before unplugging: nothing is left that the policy or the
+	 * hook would decide. The calls get what is left of the drain; `mcp.run`
+	 * calls (which no bound can cut short) and the after-commit work in flight,
+	 * which may start more of either, get whatever they need: the 10 s exit is
+	 * the last way out. Then no `mcp.run` starts any more.
+	 */
+	const settle = async (p: Plugged) => {
+		await callsDone(p);
+		for (;;) {
+			await Promise.allSettled([...p.runs]);
+			// What the write queue holds commits first, and queues its listeners.
+			await runTx(ctx, async () => {}).catch(() => {});
+			await afterCommitIdle(ctx);
+			if (p.runs.size === 0) break;
+		}
+		p.sealed = true;
+	};
+
 	const quietly = async (
 		id: string,
 		what: string,
@@ -805,9 +840,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (!p) return;
 		const { id } = p.ext;
 		await quietly(id, "stop", p.parts.stop?.bind(p.parts));
-		// A shutdown: what still runs inside the module (`mcp.run` from a loop)
-		// ends with its policy before that is taken away.
-		if (draining) await callsDone(p);
+		if (draining) await settle(p);
 		await swapOut(p, { state: "none" });
 		await quietly(id, "dispose", p.parts.dispose?.bind(p.parts));
 		log.info(`[ext:${id}] desactivada`);
