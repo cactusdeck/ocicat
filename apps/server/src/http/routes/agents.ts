@@ -1,4 +1,5 @@
 import {
+	appNameOf,
 	createAgent,
 	createAgentToken,
 	disableAgent,
@@ -43,6 +44,7 @@ export function agentRoutes({
 	const checkAddress = webhookAddressCheck({
 		isSelf: selfGuard(config, lookup),
 		...lookup,
+		appName: () => appNameOf(ctx),
 	});
 
 	routes.get("/workspaces/:ws/agents", async (c) =>

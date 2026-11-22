@@ -1,6 +1,7 @@
 import {
 	API_VERSION,
 	DEFAULT_APP_NAME,
+	DEFAULT_MCP_NAME,
 	type InstanceDTO,
 	PulsoError,
 	type SetupInput,
@@ -13,13 +14,12 @@ import { eq } from "drizzle-orm";
 import type { Ctx } from "../ctx";
 import { instanceSettings, memberships, users, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
+import { defaultInstallationName, installationNamed } from "../extensions";
 import { createSession } from "./auth";
 import { mailReady } from "./mail";
 import { toUserDTO, toWorkspaceDTO } from "./mappers";
 import { NEW_USER_NOTIFY_PREFS } from "./notifyPrefs";
 import { parseInput } from "./validate";
-
-const DEFAULT_NAME = "Pulso";
 
 async function readSettings(ctx: Ctx) {
 	const rows = await ctx.db.select().from(instanceSettings);
@@ -29,7 +29,7 @@ async function readSettings(ctx: Ctx) {
 export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 	const settings = await readSettings(ctx);
 	return {
-		name: settings.get("instance_name") ?? DEFAULT_NAME,
+		name: settings.get("instance_name") ?? defaultInstallationName(ctx),
 		setupDone: settings.get("setup_done") === "true",
 		version: ctx.version,
 		apiVersion: API_VERSION,
@@ -42,7 +42,11 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 		// The HTTP layer knows the extension, the setup token and the time zone; core never does.
 		extension: null,
 		// Never the installation's name: renaming the app is the extension's to do.
-		branding: { showPoweredBy: true, appName: DEFAULT_APP_NAME },
+		branding: {
+			showPoweredBy: true,
+			appName: DEFAULT_APP_NAME,
+			mcpName: DEFAULT_MCP_NAME,
+		},
 		mail: await mailReady(ctx),
 		setupTokenRequired: false,
 		timeZone: "UTC",
@@ -119,6 +123,7 @@ export async function setup(
 					target: instanceSettings.key,
 					set: { value: data.instanceName },
 				});
+			installationNamed(ctx, tx, data.instanceName);
 
 			const userRow = {
 				id: ctx.newId(),

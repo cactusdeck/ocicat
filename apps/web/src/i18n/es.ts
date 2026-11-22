@@ -1,10 +1,10 @@
 /**
  * Source dictionary. `MessageKey` is derived from it; `en.ts` must have the same keys.
- * Say `{app}` for the app's name (an extension may rename it): "Pulso" is spelled only where the
- * product is meant (`app.name`, `auth.poweredBy`, `activity.system`, the server's console line).
+ * Say `{app}` for the app's name (an extension may rename it): "Pulso" is spelled only in
+ * `auth.poweredBy` (hidden by the brand instead) and in the server's console line, quoted.
  */
 const es = {
-	"app.name": "Pulso",
+	"app.name": "{app}",
 	"common.loading": "Cargando",
 	"common.cancel": "Cancelar",
 	"common.close": "Cerrar",
@@ -795,7 +795,7 @@ const es = {
 	"activity.loadError": "No se pudo cargar la actividad.",
 	"activity.older": "Ver anteriores",
 	"activity.olderError": "No se pudieron cargar los anteriores.",
-	"activity.system": "Pulso",
+	"activity.system": "{app}",
 	"activity.deleted": "(eliminado)",
 	"activity.hiddenTask": "tarea no visible",
 	"activity.unavailableTask": "no se pudo cargar",

@@ -1,4 +1,5 @@
 import {
+	appNameOf,
 	changePassword,
 	confirmPasswordReset,
 	getMe,
@@ -62,7 +63,7 @@ export function authRoutes({
 		if (setupGate.required() && !setupGate.verify(fields?.setupToken))
 			throw new PulsoError(
 				"setup_token_required",
-				"Para configurar Pulso usa el enlace que aparece en la consola del servidor",
+				`Para configurar ${appNameOf(ctx)} usa el enlace que aparece en la consola del servidor`,
 			);
 		if (fields) delete fields.setupToken;
 		const { sessionToken, ...result } = await setup(ctx, body as SetupInput);

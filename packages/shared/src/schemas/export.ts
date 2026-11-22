@@ -260,15 +260,22 @@ export function csvCell(value: string): string {
 export const csvRow = (cells: readonly string[]): string =>
 	`${cells.map(csvCell).join(",")}\r\n`;
 
+/** `text` with anything but letters, digits, `-` and `_` as `-`, none at the ends. */
+const fileSafe = (text: string): string =>
+	text.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+
 /**
- * `pulso-<workspace slug or project key>-<YYYY-MM-DD>.<ext>`; anything but
- * letters, digits, `-` and `_` in the name becomes `-`.
+ * `<app>-<workspace slug or project key>-<YYYY-MM-DD>.<ext>`, where `<app>` is
+ * `pulso`, or the app's name in lowercase when an extension renames it (left
+ * out when none of it is safe in a file name).
  */
 export function exportFileName(
 	name: string,
 	day: string,
 	ext: "json" | "csv",
+	app = "Pulso",
 ): string {
-	const safe = name.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
-	return `pulso-${safe || "export"}-${day}.${ext}`;
+	const prefix = fileSafe(app).toLowerCase();
+	const base = `${fileSafe(name) || "export"}-${day}.${ext}`;
+	return prefix === "" ? base : `${prefix}-${base}`;
 }

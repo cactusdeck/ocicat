@@ -61,4 +61,16 @@ describe("exportFileName", () => {
 			"pulso-a-b-c-d-2026-11-19.csv",
 		);
 	});
+
+	it("starts with the app's name when an extension renames it", () => {
+		expect(exportFileName("acme", "2026-11-19", "json", "Pulso")).toBe(
+			"pulso-acme-2026-11-19.json",
+		);
+		expect(exportFileName("PUL", "2026-11-19", "csv", "Tablero Ñ")).toBe(
+			"tablero-PUL-2026-11-19.csv",
+		);
+		expect(exportFileName("PUL", "2026-11-19", "csv", "Пульс")).toBe(
+			"PUL-2026-11-19.csv",
+		);
+	});
 });

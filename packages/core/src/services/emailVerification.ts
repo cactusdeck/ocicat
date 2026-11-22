@@ -7,6 +7,7 @@ import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { emailVerifications, users } from "../db/schema";
 import { runTx } from "../db/tx";
+import { appNameOf } from "../extensions";
 import { assertNoToken } from "../policy";
 import { mailLocale, mailReady, sendMailWithin } from "./mail";
 import {
@@ -28,10 +29,11 @@ function verificationMessage(
 	locale: Locale,
 	name: string,
 	url: string,
+	app: string,
 ): { subject: string; body: MailBlock[] } {
 	if (locale === "en")
 		return {
-			subject: "Confirm your email on Pulso",
+			subject: `Confirm your email on ${app}`,
 			body: [
 				{ kind: "paragraph", text: `Hi ${name},` },
 				{
@@ -46,7 +48,7 @@ function verificationMessage(
 			],
 		};
 	return {
-		subject: "Confirma tu correo en Pulso",
+		subject: `Confirma tu correo en ${app}`,
 		body: [
 			{ kind: "paragraph", text: `Hola ${name},` },
 			{
@@ -115,7 +117,12 @@ export async function requestEmailVerification(
 
 	const lang = mailLocale(person.locale);
 	const url = `${ctx.publicUrl}/verify-email/${token}`;
-	const { subject, body } = verificationMessage(lang, person.name, url);
+	const { subject, body } = verificationMessage(
+		lang,
+		person.name,
+		url,
+		appNameOf(ctx),
+	);
 	try {
 		const mail = await renderBrandedMail(
 			ctx,

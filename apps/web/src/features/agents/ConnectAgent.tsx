@@ -1,5 +1,6 @@
+import { DEFAULT_MCP_NAME } from "@cactusdeck/pulso-shared";
 import { type ReactNode, useState } from "react";
-import { usePulsoJson } from "../../api/queries";
+import { useInstance, usePulsoJson } from "../../api/queries";
 import { useT } from "../../i18n";
 import { Spinner, Tabs } from "../../ui";
 import { CopyLink } from "../common/CopyLink";
@@ -42,6 +43,8 @@ export function ConnectAgent({ token }: { token: string | null }) {
 	const [client, setClient] = useState<Client>("claude");
 	const published = usePulsoJson();
 	const url = published.data?.mcp.url;
+	// The name the server gives itself, which an extension may change.
+	const server = useInstance().data?.branding.mcpName ?? DEFAULT_MCP_NAME;
 	if (!url) {
 		return (
 			<div className={styles.connect}>
@@ -84,31 +87,31 @@ export function ConnectAgent({ token }: { token: string | null }) {
 					<div className={styles.panelBody}>
 						<p>{t("agents.code.help")}</p>
 						<CodeBlock
-							text={claudeCodeCommand(url, token)}
+							text={claudeCodeCommand(url, token, server)}
 							copyLabel={t("agents.copyCommand")}
 						/>
 					</div>
 				) : null}
 				{client === "cursor" ? (
 					<div className={styles.panelBody}>
-						<InstallLink href={cursorLink(url, token)}>
+						<InstallLink href={cursorLink(url, token, server)}>
 							{t("agents.cursor.install")}
 						</InstallLink>
 						<p>{t("agents.cursor.json")}</p>
 						<CodeBlock
-							text={cursorJson(url, token)}
+							text={cursorJson(url, token, server)}
 							copyLabel={t("agents.copyConfig")}
 						/>
 					</div>
 				) : null}
 				{client === "vscode" ? (
 					<div className={styles.panelBody}>
-						<InstallLink href={vscodeLink(url, token)}>
+						<InstallLink href={vscodeLink(url, token, server)}>
 							{t("agents.vscode.install")}
 						</InstallLink>
 						<p>{t("agents.vscode.json")}</p>
 						<CodeBlock
-							text={vscodeJson(url, token)}
+							text={vscodeJson(url, token, server)}
 							copyLabel={t("agents.copyConfig")}
 						/>
 					</div>
@@ -117,7 +120,7 @@ export function ConnectAgent({ token }: { token: string | null }) {
 					<div className={styles.panelBody}>
 						<p>{t("agents.windsurf.json")}</p>
 						<CodeBlock
-							text={windsurfJson(url, token)}
+							text={windsurfJson(url, token, server)}
 							copyLabel={t("agents.copyConfig")}
 						/>
 					</div>

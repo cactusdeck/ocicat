@@ -10,6 +10,8 @@ export const APP_NAME_TEXTS: Record<
 	Partial<Record<MessageKey, string>>
 > = {
 	es: {
+		"app.name": "Pulso",
+		"activity.system": "Pulso",
 		"auth.login.error.forbidden":
 			"Esta cuenta no puede entrar. Habla con quien administra tu Pulso.",
 		"auth.setup.title": "Te damos la bienvenida a Pulso",
@@ -68,6 +70,8 @@ export const APP_NAME_TEXTS: Record<
 			"Confirma y dejarás de recibir los correos de este tipo. Tu bandeja de Pulso seguirá recibiendo todos los avisos.",
 	},
 	en: {
+		"app.name": "Pulso",
+		"activity.system": "Pulso",
 		"auth.login.error.forbidden":
 			"This account cannot sign in. Talk to whoever administers your Pulso.",
 		"auth.setup.title": "Welcome to Pulso",

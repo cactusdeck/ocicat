@@ -2,6 +2,7 @@ import {
 	type Actor,
 	addAttachment,
 	addRelation,
+	appNameOf,
 	type Ctx,
 	claimTask,
 	closeCycle,
@@ -463,7 +464,11 @@ async function getIssue(input: GetIssueInput, c: Call) {
 			at: iso(m.createdAt),
 			body: clip(m.body, c.locale, {
 				full: false,
-				ask: pick(c.locale, "la web de Pulso", "the Pulso web app"),
+				ask: pick(
+					c.locale,
+					`la web de ${appNameOf(c.ctx)}`,
+					`the ${appNameOf(c.ctx)} web app`,
+				),
 			}),
 		}));
 		out.recentChanges = events.slice(0, 5).map((e) => ({
@@ -1208,7 +1213,9 @@ async function getActivity(input: GetActivityInput, c: Call) {
 	return respond(
 		{
 			issue: task.ref,
-			items: page.items.map((i) => compactActivity(i, names, c.locale)),
+			items: page.items.map((i) =>
+				compactActivity(i, names, c.locale, appNameOf(c.ctx)),
+			),
 			...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
 		},
 		c.locale,
@@ -1779,12 +1786,12 @@ function failed(
 		// A module's failure is already in the log, under its own id.
 		if (!(err instanceof PulsoError || err instanceof ModuleFailed))
 			ctx.log.warn(`MCP tool ${name} failed unexpectedly`);
-		return failure(errorText(err, locale));
+		return failure(errorText(err, locale, appNameOf(ctx)));
 	} catch {
 		// A module's policy threw what cannot be read, and the SDK sends a client
 		// the message of whatever escapes a tool.
 		ctx.log.warn(`MCP tool ${name} failed with an error that cannot be read`);
-		return failure(errorText(null, locale));
+		return failure(errorText(null, locale, appNameOf(ctx)));
 	}
 }
 
@@ -1867,7 +1874,7 @@ export function registerTools(
 	): Promise<ToolReply> {
 		const actor = extra.authInfo?.extra?.actor as Actor | undefined;
 		if (actor?.kind !== "user" || !actor.token)
-			return failure(errorText(unauthenticated(), "es"));
+			return failure(errorText(unauthenticated(), "es", appNameOf(env.ctx)));
 		let locale: McpLocale = "es";
 		try {
 			locale = await localeOf(env.ctx, actor);

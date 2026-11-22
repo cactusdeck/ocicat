@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { DEFAULT_APP_NAME, type InstanceDTO } from "@cactusdeck/pulso-shared";
+import {
+	DEFAULT_APP_NAME,
+	DEFAULT_MCP_NAME,
+	type InstanceDTO,
+} from "@cactusdeck/pulso-shared";
 import type { Extension, ExtensionParts } from "./types";
 
 const SEGMENT = /^[A-Za-z0-9_~@+-][A-Za-z0-9._~@+-]*$/;
@@ -46,7 +50,11 @@ export function publishedExtension(
 		return {
 			extension: null,
 			methods: [],
-			branding: { showPoweredBy: true, appName: DEFAULT_APP_NAME },
+			branding: {
+				showPoweredBy: true,
+				appName: DEFAULT_APP_NAME,
+				mcpName: DEFAULT_MCP_NAME,
+			},
 		};
 	const { ext, parts, branding } = active;
 	return {

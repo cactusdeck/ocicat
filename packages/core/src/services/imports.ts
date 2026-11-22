@@ -1,4 +1,5 @@
 import {
+	DEFAULT_APP_NAME,
 	DEFAULT_STATUSES,
 	generateNKeysBetween,
 	IMPORT_ABANDONED_MS,
@@ -10,6 +11,7 @@ import {
 	type ImportPreview,
 	type ImportResult,
 	ImportSource,
+	JIRA_ENGLISH_COLUMNS,
 	MAX_STATUSES_PER_PROJECT,
 	normalizeEmail,
 	PulsoError,
@@ -28,6 +30,7 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
+import { appNameOf } from "../extensions";
 import { readJira } from "../import/jira";
 import { readLinear } from "../import/linear";
 import type { ImportBundle } from "../import/model";
@@ -288,12 +291,30 @@ async function* fileText(body: ByteStream): AsyncIterable<string> {
 	}
 }
 
+/** Jira's advice names the app: the brand's, when an extension renames it. */
+function renamedApp(ctx: Pick<Ctx, "hooks">, e: unknown): unknown {
+	const app = appNameOf(ctx);
+	if (
+		app === DEFAULT_APP_NAME ||
+		!(e instanceof PulsoError) ||
+		e.message !== JIRA_ENGLISH_COLUMNS.es
+	)
+		return e;
+	return new PulsoError(
+		e.code,
+		e.message.replace(DEFAULT_APP_NAME, app),
+		e.details,
+	);
+}
+
 async function readBundle(ctx: Ctx, job: JobRow): Promise<ImportBundle> {
 	const file = job.storageKey ? await ctx.files.stream(job.storageKey) : null;
 	if (!file) throw fileMissing();
 	switch (job.source) {
 		case "jira":
-			return readJira(fileText(file.body));
+			return readJira(fileText(file.body)).catch((e: unknown) => {
+				throw renamedApp(ctx, e);
+			});
 		case "linear":
 			return readLinear(fileText(file.body));
 		case "trello":

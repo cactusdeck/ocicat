@@ -25,7 +25,11 @@ import {
 	type WebhookAddressCheck,
 	webhookDeliveryById,
 } from "@cactusdeck/pulso-core";
-import { PulsoError, type WebhookDeliveryDTO } from "@cactusdeck/pulso-shared";
+import {
+	DEFAULT_APP_NAME,
+	PulsoError,
+	type WebhookDeliveryDTO,
+} from "@cactusdeck/pulso-shared";
 import type { Config } from "./config";
 
 /**
@@ -192,6 +196,8 @@ export async function checkTarget(
 		isSelf: IsSelf;
 		/** Longest wait for the name to resolve (defaults to `POST_TIMEOUT_MS`). */
 		timeoutMs?: number;
+		/** What the app is called, for the refusal that names it ("Pulso" by default). */
+		appName?: () => string;
 	},
 ): Promise<WebhookTarget> {
 	let url: URL;
@@ -254,7 +260,7 @@ export async function checkTarget(
 		if (await opts.isSelf(address, port, host))
 			throw new TargetRefused(
 				"self",
-				"Esa dirección es el propio servidor de Pulso",
+				`Esa dirección es el propio servidor de ${opts.appName?.() ?? DEFAULT_APP_NAME}`,
 				classifyAddress(address) !== "public",
 			);
 		if (why === "private")
@@ -751,6 +757,7 @@ export function webhookAddressCheck(opts: {
 	isSelf: IsSelf;
 	lookup?: Lookup;
 	timeoutMs?: number;
+	appName?: () => string;
 	log?: (line: string) => void;
 }): WebhookAddressCheck {
 	const { log = (line) => console.warn(`[pulso] ${line}`), ...rules } = opts;

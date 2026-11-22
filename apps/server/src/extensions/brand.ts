@@ -1,5 +1,9 @@
-import { BRAND_WAIT_MS, type MailBrandHooks } from "@cactusdeck/pulso-core";
-import { DEFAULT_APP_NAME, InstanceName } from "@cactusdeck/pulso-shared";
+import { BRAND_WAIT_MS, type BrandHooks } from "@cactusdeck/pulso-core";
+import {
+	DEFAULT_APP_NAME,
+	DEFAULT_MCP_NAME,
+	InstanceName,
+} from "@cactusdeck/pulso-shared";
 import { thrownMessage } from "../thrown";
 import { Abandoned, untilAbandoned, wasAbandoned } from "./abandon";
 import type { ExtensionCall } from "./host";
@@ -11,18 +15,23 @@ import type { BrandParts } from "./types";
 // cannot stretch.
 
 /** The MCP server's name without an extension's. */
-export const MCP_NAME = "pulso";
+export const MCP_NAME = DEFAULT_MCP_NAME;
 const MCP_NAME_SHAPE = /^[a-z0-9-]{1,32}$/;
-/** What has no place in a name shown on one line. */
-const NOT_IN_A_NAME = /[\p{Cc}\p{Cs}\u2028\u2029]/u;
+/** What has no place in a name shown on one line: controls, invisible and bidi formatting, separators. */
+const NOT_IN_A_NAME = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
+/** The most CSS a module may append to `/theme.css`, in UTF-8 bytes. */
+export const BRAND_CSS_MAX_BYTES = 256 * 1024;
 
 export type PlannedBrand = {
 	branding: PublishedExtension["branding"];
 	mcpName: string;
 	/** What goes after the theme in `/theme.css`: "" when there is nothing. Never rejects. */
 	css(): Promise<string>;
-	/** What core gets (`ctx.hooks.brand`). */
-	hooks: MailBrandHooks | null;
+	/**
+	 * What core gets (`ctx.hooks.brand`). Named after the installation, its
+	 * `appName` is filled in when it is plugged in, and core keeps it current.
+	 */
+	hooks: BrandHooks | null;
 };
 
 /**
@@ -68,10 +77,18 @@ export function plannedBrand(
 		ignored("showPoweredBy", "solo vale true o false");
 
 	let name = DEFAULT_APP_NAME;
+	let renamed = false;
 	if (appName !== undefined) {
 		const parsed = InstanceName.safeParse(appName);
-		if (parsed.success && !NOT_IN_A_NAME.test(parsed.data)) name = parsed.data;
-		else
+		// The raw value: a BOM or a mark at an end is not trimmed into a clean name.
+		if (
+			parsed.success &&
+			typeof appName === "string" &&
+			!NOT_IN_A_NAME.test(appName)
+		) {
+			name = parsed.data;
+			renamed = true;
+		} else
 			ignored(
 				"appName",
 				'solo vale "instance" o un nombre de una línea, de 1 a 60 caracteres',
@@ -90,9 +107,16 @@ export function plannedBrand(
 	const css = given?.css?.bind(given);
 	const mail = given?.mail?.bind(given);
 	const mailFooter = given?.mailFooter?.bind(given);
+	// Said once per activation: `/theme.css` is public, and asked on every page.
+	let tooBig = false;
+	const named: BrandHooks | null = !renamed
+		? null
+		: name === "instance"
+			? { appName: DEFAULT_APP_NAME, appNameIsInstallation: true }
+			: { appName: name };
 
 	return {
-		branding: { showPoweredBy: shown, appName: name },
+		branding: { showPoweredBy: shown, appName: name, mcpName: server },
 		mcpName: server,
 		async css() {
 			if (!css) return "";
@@ -100,8 +124,15 @@ export function plannedBrand(
 			if (!call) return "";
 			try {
 				const text: unknown = await answerOf(call, css);
-				if (typeof text === "string") return text;
-				deps.warn("brand.css no devolvió texto: se sirve solo el tema");
+				if (typeof text !== "string")
+					deps.warn("brand.css no devolvió texto: se sirve solo el tema");
+				else if (Buffer.byteLength(text) <= BRAND_CSS_MAX_BYTES) return text;
+				else if (!tooBig) {
+					tooBig = true;
+					deps.warn(
+						`brand.css pasa de ${BRAND_CSS_MAX_BYTES / 1024} KB: se sirve solo el tema (no se vuelve a avisar hasta otra activación)`,
+					);
+				}
 			} catch (e) {
 				const why = wasAbandoned(e)
 					? "no respondió a tiempo"
@@ -111,8 +142,9 @@ export function plannedBrand(
 			return "";
 		},
 		hooks:
-			mail || mailFooter
+			named || mail || mailFooter
 				? {
+						...named,
 						// Synchronous: core calls it at once, so there is nothing to wait for.
 						...(mailFooter ? { mailFooter } : {}),
 						// What it throws is core's to contain, and is never read: it may carry the links.

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+	appNameOf,
 	type Ctx,
 	type Db,
 	type Dialect,
@@ -77,9 +78,13 @@ export function buildCtx(
 		mailEnv: config.smtp ? mailEnvOf(config.smtp) : null,
 		mailDelayMs: config.mailDelayMs,
 		files: config.s3
-			? createS3FileStore(config.s3, { tempDir: uploadTempDir(config) })
+			? createS3FileStore(config.s3, {
+					tempDir: uploadTempDir(config),
+					appName: () => appNameOf(ctx),
+				})
 			: createDiskFileStore(join(config.dataDir, "files"), {
 					minFreeBytes: config.minFreeBytes,
+					appName: () => appNameOf(ctx),
 				}),
 		// Creates `<dataDir>/secret.key` (mode 600) on first use.
 		secrets: createSecrets(secretKeyPath(config)),

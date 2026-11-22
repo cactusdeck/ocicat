@@ -21,6 +21,7 @@ import {
 } from "@cactusdeck/pulso-core";
 import {
 	bodyTimeout,
+	DEFAULT_APP_NAME,
 	EXTENSION_ID,
 	emptyBody,
 	PulsoError,
@@ -48,10 +49,11 @@ const FREE_SPACE_CHECK_BYTES = 8 * 1024 * 1024;
 /** How many first bytes a streamed write reports (enough to tell an image type). */
 const HEAD_BYTES = 16;
 
-const diskFull = () =>
+/** `app` is what the app is called: "Pulso" unless an extension renames it. */
+const diskFull = (app: () => string = () => DEFAULT_APP_NAME) =>
 	new PulsoError(
 		"storage_full",
-		"El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra Pulso.",
+		`El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra ${app()}.`,
 	);
 
 /**
@@ -69,6 +71,8 @@ export async function writeBodyToFile(
 		maxBytes: number;
 		deadlineMs: number;
 		checkSpace?: () => Promise<void>;
+		/** What the app is called, for the full-disk error. */
+		appName?: () => string;
 	},
 ): Promise<{ size: number; head: Uint8Array }> {
 	const reader = body.getReader();
@@ -127,7 +131,9 @@ export async function writeBodyToFile(
 		reader.cancel().catch(() => {});
 		await handle?.close().catch(() => {});
 		await rm(path, { force: true }).catch(() => {});
-		throw (e as { code?: unknown })?.code === "ENOSPC" ? diskFull() : e;
+		throw (e as { code?: unknown })?.code === "ENOSPC"
+			? diskFull(opts.appName)
+			: e;
 	} finally {
 		clearTimeout(timer);
 	}
@@ -201,6 +207,8 @@ export type DiskFileStoreOptions = {
 	freeBytes?: () => Promise<number>;
 	/** Where the one-time "cannot read free space" warning goes (default `console.warn`). */
 	warn?: (message: string) => void;
+	/** What the app is called, for the full-disk error ("Pulso" by default). */
+	appName?: () => string;
 };
 
 /**
@@ -215,6 +223,7 @@ export function createDiskFileStore(
 ): FileStore {
 	const root = resolve(dir);
 	const minFree = opts.minFreeBytes ?? DEFAULT_MIN_FREE_BYTES;
+	const { appName } = opts;
 	const warn = opts.warn ?? ((m: string) => console.warn(m));
 	const readFree =
 		opts.freeBytes ??
@@ -301,7 +310,7 @@ export function createDiskFileStore(
 
 	/** `storage_full` unless `need` bytes still leave `minFree` on the volume. */
 	async function assertRoom(need: number): Promise<void> {
-		if ((await freeBytes()) - need < minFree) throw diskFull();
+		if ((await freeBytes()) - need < minFree) throw diskFull(appName);
 	}
 
 	return {
@@ -337,6 +346,7 @@ export function createDiskFileStore(
 			const got = await writeBodyToFile(temp, body, {
 				...opts,
 				checkSpace: () => assertRoom(0),
+				...(appName ? { appName } : {}),
 			});
 			try {
 				await rename(temp, file);

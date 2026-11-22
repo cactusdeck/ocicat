@@ -30,6 +30,7 @@ const BRAND: MailBrand = {
 const CREDIT = { es: "Enviado con Pulso", en: "Sent with Pulso" };
 const CUSTOM = { subject: "Asunto", html: "<p>Propio</p>", text: "Propio" };
 const SECRET = "https://pulso.test/invite/el-token-secreto";
+const MARKER = "the template failed on purpose";
 
 /** What a module could throw that cannot be read. */
 function unreadable(): unknown {
@@ -180,15 +181,45 @@ describe("renderBrandedMail", () => {
 		expect(ctx.warnings).toEqual([]);
 	});
 
-	it("null is Community's mail, with the brand's footer, and a warning", async () => {
+	it("null is Community's mail, with the brand's footer, and no warning", async () => {
 		const ctx = await createTestCtx();
 		plug(ctx, { mail: async () => null });
 		const brand = { ...BRAND, footer: "Pie de Acme" };
 		expect(await invitationOf(ctx, brand)).toEqual(
 			renderMail(brand, "es", BODY),
 		);
-		expect(ctx.warnings).toHaveLength(1);
-		expect(ctx.warnings[0]).toContain("invitation");
+		expect(ctx.warnings).toEqual([]);
+	});
+
+	it.each([
+		["a subject over 200 characters", { subject: "a".repeat(201) }],
+		[
+			"a subject that is over 200 once on one line",
+			{ subject: `${"a ".repeat(100)}\r\nb` },
+		],
+		["HTML over 1,000,000 characters", { html: "a".repeat(1_000_001) }],
+		["text over 1,000,000 characters", { text: "a".repeat(1_000_001) }],
+	])("%s is Community's mail, with one warning", async (_n, over) => {
+		const ctx = await createTestCtx();
+		plug(ctx, { mail: async () => ({ ...CUSTOM, ...over }) });
+		expect(await invitationOf(ctx)).toEqual(renderMail(BRAND, "es", BODY));
+		expect(ctx.warnings.length).toBe(1);
+	});
+
+	it("takes up to the caps", async () => {
+		const ctx = await createTestCtx();
+		const at = {
+			subject: "a".repeat(200),
+			html: "h".repeat(1_000_000),
+			text: "t".repeat(1_000_000),
+		};
+		plug(ctx, { mail: async () => at });
+		const mail = await invitationOf(ctx);
+		expect([
+			mail.subject,
+			mail.html === at.html,
+			mail.text === at.text,
+		]).toEqual([at.subject, true, true]);
 	});
 
 	it.each([
@@ -440,14 +471,22 @@ describe("the six mails Pulso writes", () => {
 		"%s: a template that throws still sends Community's",
 		async (name) => {
 			const w = await mailWorld();
+			let gotVars = false;
 			plug(w.ctx, {
 				mail: async (q: { vars: Record<string, string> }) => {
-					throw new Error(JSON.stringify(q.vars));
+					gotVars = Object.keys(q.vars).length > 0;
+					// A fixed text: should containment fail, nothing of the mail is printed.
+					throw new Error(MARKER);
 				},
 			});
-			expect(holds(await w.send[name](), CREDIT.es)).toEqual([true, true]);
+			const sent = await w.send[name]().then(
+				(m) => holds(m, CREDIT.es),
+				() => "rejected",
+			);
+			expect(sent).toEqual([true, true]);
+			expect(gotVars).toBe(true);
 			expect(w.ctx.warnings.length).toBe(1);
-			expect(w.ctx.warnings.join().includes("https://")).toBe(false);
+			expect(w.ctx.warnings.join().includes(MARKER)).toBe(false);
 		},
 	);
 });

@@ -66,6 +66,8 @@ export type S3FileStoreOptions = {
 	 * (`<PULSO_DATA_DIR>/tmp`); created when missing.
 	 */
 	tempDir: string;
+	/** What the app is called, for the full-disk error ("Pulso" by default). */
+	appName?: () => string;
 	/** Injectable for tests. */
 	fetch?: typeof fetch;
 };
@@ -228,7 +230,10 @@ export function createS3FileStore(
 				throw e;
 			}
 			const temp = join(opts.tempDir, `${randomUUID()}.tmp`);
-			const got = await writeBodyToFile(temp, body, limits);
+			const got = await writeBodyToFile(temp, body, {
+				...limits,
+				...(opts.appName ? { appName: opts.appName } : {}),
+			});
 			try {
 				await putFile(key, temp, got.size);
 			} finally {

@@ -1,4 +1,8 @@
-import type { AdminEvent, Locale } from "@cactusdeck/pulso-shared";
+import {
+	type AdminEvent,
+	DEFAULT_APP_NAME,
+	type Locale,
+} from "@cactusdeck/pulso-shared";
 import type { Actor, Ctx } from "./ctx";
 import { queueAfterCommit } from "./db/tx";
 import type { Tx } from "./db/types";
@@ -39,11 +43,22 @@ export type AfterCommitEvent =
 	| { kind: "admin"; event: AdminEvent; actor: Actor };
 
 /**
- * What core sees of an extension's brand: its mails. Both are called outside
- * every transaction (`services/mailTemplates.ts`), and what they throw or
- * answer wrongly leaves Community's mail.
+ * What core sees of an extension's brand: the app's name and the mails. The
+ * mail callbacks are called outside every transaction
+ * (`services/mailTemplates.ts`), and what they throw or answer wrongly leaves
+ * Community's mail.
  */
-export interface MailBrandHooks {
+export interface BrandHooks {
+	/**
+	 * What the app is called in what Pulso writes: mails, errors a person
+	 * reads, the installation's default name. Absent = "Pulso".
+	 */
+	appName?: string;
+	/**
+	 * `appName` is the installation's name, kept current here after each commit
+	 * that renames it (`installationNamed`).
+	 */
+	appNameIsInstallation?: boolean;
 	/** In place of "Sent with Pulso", as text; `null` = no footer. */
 	mailFooter?: (locale: Locale) => string | null;
 	/**
@@ -80,8 +95,8 @@ export interface ExtensionHooks {
 	 * Anything that does not start with `ext.` is ignored.
 	 */
 	tokenActions: { read: ReadonlySet<string>; write: ReadonlySet<string> };
-	/** The mail side of the extension's brand; `null` without one. */
-	brand: MailBrandHooks | null;
+	/** The extension's brand, as far as core goes; `null` without one. */
+	brand: BrandHooks | null;
 }
 
 /** Hooks with nothing plugged in. */
@@ -121,5 +136,36 @@ export function queueAfterCommitListeners(
 				);
 			}
 		}
+	});
+}
+
+/** What the app is called: the extension's brand, else "Pulso". */
+export function appNameOf(ctx: { hooks?: ExtensionHooks }): string {
+	return ctx.hooks?.brand?.appName ?? DEFAULT_APP_NAME;
+}
+
+/**
+ * What an installation is called until it is named: the app's name when the
+ * extension gives one of its own, else "Pulso" (also when the app is named
+ * after the installation, which has no name yet).
+ */
+export function defaultInstallationName(ctx: {
+	hooks?: ExtensionHooks;
+}): string {
+	const brand = ctx.hooks?.brand;
+	return brand?.appName !== undefined && !brand.appNameIsInstallation
+		? brand.appName
+		: DEFAULT_APP_NAME;
+}
+
+/**
+ * Once `tx` commits with the installation named `name`, an app named after
+ * the installation is called that. Read when that work runs, so an extension
+ * swapped meanwhile is never touched.
+ */
+export function installationNamed(ctx: Ctx, tx: Tx, name: string): void {
+	queueAfterCommit(tx, async () => {
+		const brand = ctx.hooks.brand;
+		if (brand?.appNameIsInstallation) brand.appName = name;
 	});
 }

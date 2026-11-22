@@ -1,5 +1,7 @@
 /** What the app calls itself unless an extension's brand renames it: never the installation's name. */
 export const DEFAULT_APP_NAME = "Pulso";
+/** What the MCP server calls itself unless an extension's brand renames it. */
+export const DEFAULT_MCP_NAME = "pulso";
 
 /** Lowercase, no diacritics, single spaces: the form used to compare search text. */
 export function normalizeSearch(s: string): string {

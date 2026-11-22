@@ -19,13 +19,11 @@ import type { Actor, Ctx } from "../ctx";
 import { brandAssets, instanceSettings, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
+import { defaultInstallationName, installationNamed } from "../extensions";
 import { assertCan } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { allWorkspaceIds, announce } from "./realtime";
 import { parseInput } from "./validate";
-
-/** What an installation looks like before anyone customizes it. */
-export const DEFAULT_INSTANCE_NAME = "Pulso";
 
 /** Everything but the name, which lives in its own `instance_name` setting. */
 const StoredInstanceAppearance = InstanceAppearance.omit({ name: true });
@@ -81,7 +79,7 @@ function parseStored<T>(
 }
 
 function instanceFrom(
-	ctx: Pick<Ctx, "log">,
+	ctx: Pick<Ctx, "log"> & Partial<Pick<Ctx, "hooks">>,
 	settings: Map<string, string>,
 ): InstanceAppearance {
 	const rest = parseStored(
@@ -95,7 +93,7 @@ function instanceFrom(
 		DEFAULTS,
 	);
 	return {
-		name: settings.get("instance_name") ?? DEFAULT_INSTANCE_NAME,
+		name: settings.get("instance_name") ?? defaultInstallationName(ctx),
 		...rest,
 	};
 }
@@ -292,6 +290,7 @@ export async function updateInstanceAppearance(
 				.insert(instanceSettings)
 				.values({ key, value })
 				.onConflictDoUpdate({ target: instanceSettings.key, set: { value } });
+		installationNamed(ctx, tx, name);
 		const version = await bumpVersion(tx, settings);
 		const at = ctx.now();
 		for (const workspaceId of await allWorkspaceIds(tx))

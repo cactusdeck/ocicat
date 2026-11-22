@@ -85,6 +85,11 @@ export type MailTemplateVars = {
  */
 export const BRAND_WAIT_MS = 2_000;
 
+/** The longest subject a module's mail may have, once on one line (RFC 5322 lines stop at 998). */
+export const MAIL_SUBJECT_MAX = 200;
+/** The longest HTML, and the longest text, a module's mail may have. */
+export const MAIL_BODY_MAX = 1_000_000;
+
 const WORDS = {
 	es: {
 		unsubscribe: "Dejar de recibir estos correos",
@@ -272,7 +277,15 @@ function asMail(
 	)
 		return null;
 	const line = headerLine(subject);
-	if (line === "" || html.trim() === "" || text.trim() === "") return null;
+	if (
+		line === "" ||
+		line.length > MAIL_SUBJECT_MAX ||
+		html.trim() === "" ||
+		text.trim() === "" ||
+		html.length > MAIL_BODY_MAX ||
+		text.length > MAIL_BODY_MAX
+	)
+		return null;
 	return { subject: line, html, text };
 }
 
@@ -297,11 +310,12 @@ async function moduleMail(
 	try {
 		const answer: unknown = await Promise.race([hooks.mail(q), late]);
 		if (answer === LATE) why = `did not answer in ${BRAND_WAIT_MS / 1000} s`;
-		else if (answer === null) why = "answered null";
+		// The module's own way of saying "Pulso's": nothing to warn about.
+		else if (answer === null) return null;
 		else {
 			const mail = asMail(answer);
 			if (mail) return mail;
-			why = "answered no mail";
+			why = `answered no mail (or one over ${MAIL_SUBJECT_MAX} characters of subject or ${MAIL_BODY_MAX} of body)`;
 		}
 	} catch {
 		// Never read nor logged: it may carry the vars, and their one-time links.

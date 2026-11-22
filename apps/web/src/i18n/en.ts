@@ -1,7 +1,7 @@
 import type es from "./es";
 
 const en: Record<keyof typeof es, string> = {
-	"app.name": "Pulso",
+	"app.name": "{app}",
 	"common.loading": "Loading",
 	"common.cancel": "Cancel",
 	"common.close": "Close",
@@ -786,7 +786,7 @@ const en: Record<keyof typeof es, string> = {
 	"activity.loadError": "Could not load the activity.",
 	"activity.older": "Show earlier",
 	"activity.olderError": "Could not load earlier items.",
-	"activity.system": "Pulso",
+	"activity.system": "{app}",
 	"activity.deleted": "(deleted)",
 	"activity.hiddenTask": "task not visible",
 	"activity.unavailableTask": "could not be loaded",

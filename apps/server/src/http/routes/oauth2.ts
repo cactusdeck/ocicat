@@ -1,7 +1,9 @@
 import {
+	appNameOf,
 	checkClientRedirect,
 	createAuthorizeRequest,
 	decideAuthorization,
+	escapeHtml,
 	exchangeAuthorizationCode,
 	OAuthError,
 	readAuthorizeRequest,
@@ -24,14 +26,14 @@ const PKCE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const STATE_MAX = 2000;
 
 /** Server-rendered, nothing reflected: shown when we cannot trust the redirect_uri. */
-function errorPage(c: Context, message: string): Response {
+function errorPage(c: Context, message: string, app: string): Response {
 	c.header("Cache-Control", "no-store");
 	c.header(
 		"Content-Security-Policy",
 		"default-src 'none'; style-src 'unsafe-inline'",
 	);
 	return c.html(
-		`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pulso</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1c1b19}h1{font-size:1.25rem}</style></head><body><h1>No se pudo conectar</h1><p>${message}</p></body></html>`,
+		`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(app)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1c1b19}h1{font-size:1.25rem}</style></head><body><h1>No se pudo conectar</h1><p>${message}</p></body></html>`,
 		400,
 	);
 }
@@ -205,6 +207,7 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 			return errorPage(
 				c,
 				"La aplicación que te trajo aquí no está registrada o su dirección de regreso no es válida. Vuelve a ella e inténtalo de nuevo.",
+				appNameOf(ctx),
 			);
 		const state = q.state;
 		const fail = (error: string, description: string) =>

@@ -15,9 +15,11 @@ export * from "./db/types";
 export {
 	type AdminEventHookArgs,
 	type AfterCommitEvent,
+	appNameOf,
+	type BrandHooks,
+	defaultInstallationName,
 	type ExtensionHooks,
 	emptyHooks,
-	type MailBrandHooks,
 	type TaskEventsHookArgs,
 } from "./extensions";
 export type {

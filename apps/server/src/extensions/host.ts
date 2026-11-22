@@ -7,6 +7,7 @@ import {
 	type ExtensionHooks,
 	FILE_KEY,
 	type FileStore,
+	getInstanceAppearance,
 	logout,
 	type Migration,
 	migrateExtension,
@@ -685,7 +686,15 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	const swapIn = async (p: Plugged) => {
 		// A commit that fails takes it out again at once: this runs before the
 		// next transaction in the queue starts, like the swap itself.
-		await runTx(ctx, async () => plug(p)).catch((e: unknown) => {
+		await runTx(ctx, async (tx) => {
+			// Read in the swap, so no rename can slip between this and the plug.
+			const brand = p.brand.hooks;
+			if (brand?.appNameIsInstallation)
+				brand.appName = (
+					await getInstanceAppearance({ db: tx, log: ctx.log })
+				).name;
+			plug(p);
+		}).catch((e: unknown) => {
 			unplug(p);
 			throw e;
 		});

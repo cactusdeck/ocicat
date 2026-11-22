@@ -63,7 +63,7 @@ describe("errorText", () => {
 	});
 
 	it("names the field and lists the valid values in Spanish", () => {
-		const t = errorText(err, "es");
+		const t = errorText(err, "es", "Pulso");
 		expect(t).toContain("No encontramos el estado «Foo»");
 		expect(t).toContain("Campo: status");
 		expect(t).toContain("Valores válidos");
@@ -72,7 +72,7 @@ describe("errorText", () => {
 	});
 
 	it("uses English labels for an English owner", () => {
-		const t = errorText(err, "en");
+		const t = errorText(err, "en", "Pulso");
 		expect(t).toContain("Field: status");
 		expect(t).toContain("Valid values");
 		expect(t).not.toContain("Valores");
@@ -82,13 +82,13 @@ describe("errorText", () => {
 		const slow = new PulsoError("rate_limited", "Demasiadas llamadas", {
 			retryAfterSeconds: 42,
 		});
-		expect(errorText(slow, "es")).toContain("42");
-		expect(errorText(slow, "en")).toContain("42");
+		expect(errorText(slow, "es", "Pulso")).toContain("42");
+		expect(errorText(slow, "en", "Pulso")).toContain("42");
 		const item = new PulsoError("validation", "mal", {
 			index: 2,
 			task: "OPN-4",
 		});
-		expect(errorText(item, "en")).toContain("OPN-4");
+		expect(errorText(item, "en", "Pulso")).toContain("OPN-4");
 	});
 
 	it.each([
@@ -96,12 +96,16 @@ describe("errorText", () => {
 		["timeout", "Tiempo agotado", "Timed out"],
 	] as const)("has a headline for %s in both languages", (code, es, en) => {
 		const e = new PulsoError(code, "El archivo supera el máximo de 25 MB");
-		expect(errorText(e, "es")).toMatch(new RegExp(`^${es}: `));
-		expect(errorText(e, "en")).toMatch(new RegExp(`^${en}: `));
+		expect(errorText(e, "es", "Pulso")).toMatch(new RegExp(`^${es}: `));
+		expect(errorText(e, "en", "Pulso")).toMatch(new RegExp(`^${en}: `));
 	});
 
 	it("never leaks the message of an unexpected error", () => {
-		const t = errorText(new Error("SQLITE_BUSY: secret path /data/x"), "en");
+		const t = errorText(
+			new Error("SQLITE_BUSY: secret path /data/x"),
+			"en",
+			"Pulso",
+		);
 		expect(t).not.toContain("SQLITE");
 		expect(t.toLowerCase()).toContain("unexpected");
 	});

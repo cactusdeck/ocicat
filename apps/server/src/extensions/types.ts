@@ -1,10 +1,10 @@
 import type {
 	Actor,
+	BrandHooks,
 	Ctx,
 	Dialect,
 	ExtensionHooks,
 	FileStore,
-	MailBrandHooks,
 	Migration,
 	Policy,
 } from "@cactusdeck/pulso-core";
@@ -152,10 +152,15 @@ export interface BrandParts {
 	/** `false` hides "Powered by Pulso" on the sign-in screens; `true` by default. */
 	showPoweredBy?: boolean;
 	/**
-	 * What the interface calls the app (`{app}` in its texts; "Pulso" by
-	 * default): a name of one line, 60 characters at most, or "instance" for
-	 * the installation's name. Texts that name the product keep "Pulso":
-	 * `app.name`, `activity.system`, "Powered by" and the console's own line.
+	 * What the app is called ("Pulso" by default): a name of one line, 60
+	 * characters at most, with no invisible or bidi characters, or "instance"
+	 * for the installation's name (kept current as it is renamed). It reaches
+	 * the interface (`{app}`, tab titles, history), the texts of Pulso's own
+	 * mails, the errors a person reads, the OAuth error page, the MCP's
+	 * instructions and texts, export file names and, until the installation is
+	 * named, its default name. "Powered by Pulso" (`showPoweredBy`), "Sent with
+	 * Pulso" (`mailFooter`), the CLI, logs, `PULSO_*` variables, headers, token
+	 * prefixes and the package names keep "Pulso".
 	 */
 	appName?: "instance" | (string & {});
 	/**
@@ -163,7 +168,7 @@ export interface BrandParts {
 	 * = none. Synchronous and quick: nothing can cut it short. Throwing, or
 	 * answering anything else, leaves Pulso's line.
 	 */
-	mailFooter?: MailBrandHooks["mailFooter"];
+	mailFooter?: BrandHooks["mailFooter"];
 	/**
 	 * A whole mail instead of Pulso's (`core.MAIL_TEMPLATES`, with the `vars`
 	 * of `core.MailTemplateVars`); `null` = Pulso's. `vars` are plain text:
@@ -173,7 +178,7 @@ export interface BrandParts {
 	 * nothing of what was thrown. The subject is kept to one line. Never
 	 * called inside a transaction.
 	 */
-	mail?: MailBrandHooks["mail"];
+	mail?: BrandHooks["mail"];
 	/**
 	 * Appended to the public `/theme.css` and asked on each request of it, so
 	 * keep it quick: a failure, or over 2 s, serves the theme alone.

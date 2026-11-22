@@ -1,4 +1,5 @@
 import {
+	appNameOf,
 	createWebhook,
 	deleteWebhook,
 	listWebhookDeliveries,
@@ -35,6 +36,7 @@ export function webhookRoutes({
 	const checkAddress = webhookAddressCheck({
 		isSelf: selfGuard(config, lookup),
 		...lookup,
+		appName: () => appNameOf(ctx),
 	});
 
 	routes.get("/workspaces/:ws/webhooks", async (c) =>

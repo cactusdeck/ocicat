@@ -29,8 +29,9 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const COMMUNITY = { showPoweredBy: true, appName: "Pulso" };
+const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" };
 const SECRET = "https://pulso.test/invite/el-token-secreto";
+const MARKER = "the template failed on purpose";
 const CUSTOM = { subject: "Asunto", html: "<p>Propio</p>", text: "Propio" };
 
 /** The sample with exactly this brand (anything, garbage included). */
@@ -112,6 +113,7 @@ describe("/instance says the brand", () => {
 		expect((await w.instance()).branding).toEqual({
 			showPoweredBy: false,
 			appName: "Tablero",
+			mcpName: "pulso",
 		});
 	});
 
@@ -129,6 +131,11 @@ describe("/instance says the brand", () => {
 		["too long", "x".repeat(61)],
 		["with a line break", "Acme\nCorp"],
 		["with a separator", "Acme\u2028Corp"],
+		["invisible", "\u200b"],
+		["with an invisible character", "Ac\u200bme"],
+		["with a right-to-left override", "Acme\u202eCorp"],
+		["with a bidi isolate", "\u2066Acme\u2069"],
+		["with a byte order mark", "\ufeffAcme"],
 		["not text", 7],
 		["unreadable", { toString: () => "Acme" }],
 	])(
@@ -161,6 +168,7 @@ describe("/instance says the brand", () => {
 		expect((await w.instance()).branding).toEqual({
 			showPoweredBy: false,
 			appName: "Uno",
+			mcpName: "pulso",
 		});
 		expect((await loadMailBrand(w.t.ctx, "es")).footer).toBeUndefined();
 	});
@@ -266,6 +274,31 @@ describe("/theme.css with the module's CSS", () => {
 			"/.well-known/pulso.json",
 		);
 		expect((await w.css()).text).toBe(`${themeToCss(body.theme.colors)}\nx{}`);
+	});
+
+	it("takes 256 KB of CSS; over it, serves the theme alone and warns once", async () => {
+		const w = await world();
+		const base = await w.css();
+		const cap = 256 * 1024;
+		// Bytes, not characters: "é" is two.
+		let css = `/*${"é".repeat((cap - 4) / 2)}*/`;
+		await w.activate({ css: async () => css });
+		expect((await w.css()).text.endsWith(css)).toBe(true);
+		css += "x";
+		for (let i = 0; i < 3; i++) {
+			const res = await w.css();
+			expect([res.status, res.text === base.text]).toEqual([200, true]);
+			expect(res.res.headers.get("etag")).toBe(base.res.headers.get("etag"));
+		}
+		const said = w.t.ctx.warnings.filter((m) => m.includes("brand.css"));
+		expect(said.length).toBe(1);
+		expect(said[0]).toContain("256 KB");
+		// A new activation may warn again.
+		await w.activate({ css: async () => css });
+		await w.css();
+		expect(w.t.ctx.warnings.filter((m) => m.includes("brand.css")).length).toBe(
+			2,
+		);
 	});
 
 	it("empty CSS changes nothing", async () => {
@@ -413,7 +446,7 @@ describe("the mail seams through the host", () => {
 
 	it.each([
 		["an error with the link", () => new Error(SECRET)],
-		["the vars", (vars: object) => vars],
+		["a fixed text after reading the vars", () => new Error(MARKER)],
 		["what cannot be read", () => unreadable()],
 	])(
 		"a template that throws %s: Community's mail, and the link is nowhere in the log",
@@ -425,8 +458,8 @@ describe("the mail seams through the host", () => {
 				vi.spyOn(console, "log").mockImplementation(() => {}),
 			];
 			await w.activate({
-				mail: async ({ vars }: { vars: object }) => {
-					throw thrown(vars);
+				mail: async () => {
+					throw thrown();
 				},
 			});
 			const mail = await w.invite();
@@ -627,6 +660,15 @@ describe("the MCP server's name", () => {
 		expect(await name()).toBe("pulso");
 	});
 
+	it("/instance says it, for the web's connection snippets", async () => {
+		const w = await world();
+		expect((await w.instance()).branding.mcpName).toBe("pulso");
+		await w.activate({ mcpName: "acme" });
+		expect((await w.instance()).branding.mcpName).toBe("acme");
+		await w.activate({ mcpName: "Not Valid" });
+		expect((await w.instance()).branding.mcpName).toBe("pulso");
+	});
+
 	it("is the module's for new sessions, and only while it is active", async () => {
 		const { r, name } = await agent();
 		await r.t.extensions.activate(branded({ mcpName: "acme" }));
@@ -673,6 +715,7 @@ describe("the neutral sample's brand", () => {
 		expect(instance.branding).toEqual({
 			showPoweredBy: false,
 			appName: "Sample",
+			mcpName: "sample",
 		});
 		expect(w.t.extensions.mcpName()).toBe("sample");
 		expect((await w.t.client().get("/theme.css")).text).toContain(

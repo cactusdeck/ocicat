@@ -20,8 +20,8 @@ const keysOf = (locale: Locale) =>
 	Object.keys(APP_NAME_TEXTS[locale]) as MessageKey[];
 /** What stays by name: the line of the server's console, quoted as it prints it. */
 const CONSOLE_LINE = "Para configurar Pulso abre:";
-/** Left out of the list on purpose (see `BrandParts`). */
-const PRODUCT = ["app.name", "auth.poweredBy", "activity.system"];
+/** Left out of the list on purpose: it goes by `showPoweredBy` (see `BrandParts`). */
+const PRODUCT = ["auth.poweredBy"];
 
 function Title() {
 	return <h1>{useT()("auth.setup.title")}</h1>;

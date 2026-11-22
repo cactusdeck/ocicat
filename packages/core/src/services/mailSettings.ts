@@ -14,6 +14,7 @@ import type { Actor, Ctx } from "../ctx";
 import { instanceSettings, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
+import { appNameOf } from "../extensions";
 import { assertCan } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { mailLocale, mailReady, scrubMailError } from "./mail";
@@ -221,7 +222,7 @@ declare function clearTimeout(handle: unknown): void;
 
 const TEST_WORDS = {
 	es: {
-		subject: "Correo de prueba de Pulso",
+		subject: (app: string) => `Correo de prueba de ${app}`,
 		heading: "El correo funciona",
 		body: (name: string) =>
 			`Si lees esto, ${name} puede enviar correos: invitaciones, avisos y enlaces para cambiar la contraseña.`,
@@ -231,7 +232,7 @@ const TEST_WORDS = {
 		failed: "No se pudo enviar el correo de prueba.",
 	},
 	en: {
-		subject: "Pulso test email",
+		subject: (app: string) => `${app} test email`,
 		heading: "Email works",
 		body: (name: string) =>
 			`If you are reading this, ${name} can send email: invitations, notices and password reset links.`,
@@ -286,7 +287,11 @@ export async function sendTestMail(
 	});
 	try {
 		await Promise.race([
-			ctx.mailer.send({ to: me.email, subject: words.subject, ...mail }),
+			ctx.mailer.send({
+				to: me.email,
+				subject: words.subject(appNameOf(ctx)),
+				...mail,
+			}),
 			late,
 		]);
 		return { ok: true };

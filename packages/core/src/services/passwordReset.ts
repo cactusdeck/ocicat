@@ -10,6 +10,7 @@ import type { Actor, Ctx } from "../ctx";
 import { memberships, passwordResets, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
+import { appNameOf } from "../extensions";
 import { assertCan, can } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { revokeUserSessions } from "./auth";
@@ -65,10 +66,11 @@ function resetMessage(
 	locale: Locale,
 	name: string,
 	url: string,
+	app: string,
 ): { subject: string; body: MailBlock[] } {
 	if (locale === "en")
 		return {
-			subject: "Reset your Pulso password",
+			subject: `Reset your ${app} password`,
 			body: [
 				{ kind: "paragraph", text: `Hi ${name},` },
 				{
@@ -83,7 +85,7 @@ function resetMessage(
 			],
 		};
 	return {
-		subject: "Cambia tu contraseña de Pulso",
+		subject: `Cambia tu contraseña de ${app}`,
 		body: [
 			{ kind: "paragraph", text: `Hola ${name},` },
 			{
@@ -121,7 +123,7 @@ export async function requestPasswordReset(
 		// Emailed to the account's own address: using it proves the address.
 		const url = await issueReset(ctx, async () => id, true);
 		const lang = mailLocale(locale);
-		const { subject, body } = resetMessage(lang, name, url);
+		const { subject, body } = resetMessage(lang, name, url, appNameOf(ctx));
 		const mail = await renderBrandedMail(
 			ctx,
 			"password_reset",

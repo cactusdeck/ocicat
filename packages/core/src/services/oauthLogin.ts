@@ -9,6 +9,7 @@ import { isUniqueViolation } from "../db/errors";
 import { oauthAccounts, passwordResets, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { Tx } from "../db/types";
+import { appNameOf } from "../extensions";
 import { createSession, revokeUserSessions } from "./auth";
 import { createUserFromInvitation, loadLiveInvitation } from "./invitations";
 import { toUserDTO } from "./mappers";
@@ -25,10 +26,10 @@ const PROVIDER_LABEL: Record<OAuthProvider, string> = {
 const NAME_MAX = 80;
 const AVATAR_MAX = 2048;
 
-const noInvitation = () =>
+const noInvitation = (ctx: Pick<Ctx, "hooks">) =>
 	new PulsoError(
 		"forbidden",
-		"Pide una invitación a quien administra tu Pulso",
+		`Pide una invitación a quien administra tu ${appNameOf(ctx)}`,
 	);
 
 function cleanName(raw: string, email: string): string {
@@ -161,7 +162,7 @@ function attempt(
 			return finish(ctx, tx, user, meta, applyInvitation(tokenHash));
 		}
 
-		if (tokenHash === null) throw noInvitation();
+		if (tokenHash === null) throw noInvitation(ctx);
 		const inv = await loadLiveInvitation(ctx, tx, tokenHash);
 		if (inv.email !== null && inv.email !== email)
 			throw new PulsoError("forbidden", "Esta invitación es para otro correo");

@@ -89,12 +89,17 @@ function validList(valid: unknown): string | null {
 }
 
 /** An actionable error: what failed, which field, what values are valid, when to retry. */
-export function errorText(err: unknown, locale: McpLocale): string {
+export function errorText(
+	err: unknown,
+	locale: McpLocale,
+	/** What the app is called (`appNameOf`). */
+	app: string,
+): string {
 	if (!(err instanceof PulsoError))
 		return pick(
 			locale,
-			"Error inesperado. Inténtalo de nuevo; si sigue fallando, avisa a la persona que administra Pulso.",
-			"Unexpected error. Try again; if it keeps failing, tell whoever runs Pulso.",
+			`Error inesperado. Inténtalo de nuevo; si sigue fallando, avisa a la persona que administra ${app}.`,
+			`Unexpected error. Try again; if it keeps failing, tell whoever runs ${app}.`,
 		);
 	const [es, en] = HEADLINE[err.code] ?? ["Error", "Error"];
 	const lines = [`${pick(locale, es, en)}: ${err.message}`];
@@ -432,6 +437,8 @@ export function compactActivity(
 	item: ActivityItemDTO,
 	names: Names,
 	locale: McpLocale,
+	/** What the app is called (`appNameOf`). */
+	app: string,
 ): Record<string, unknown> {
 	const who = (id: string | null) =>
 		id === null ? null : (names.person.get(id) ?? names.unknown);
@@ -444,7 +451,7 @@ export function compactActivity(
 			at: iso(m.createdAt),
 			body: clip(m.body, locale, {
 				full: false,
-				ask: pick(locale, "la web de Pulso", "the Pulso web app"),
+				ask: pick(locale, `la web de ${app}`, `the ${app} web app`),
 			}),
 		};
 		if (m.editedAt !== null) out.edited = true;

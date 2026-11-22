@@ -24,7 +24,12 @@ export const InstanceDTO = z.object({
 		.object({ id: z.string(), version: z.string(), web: z.string().nullable() })
 		.nullable(),
 	/** Pulso's own unless the active extension's brand changes it (white label). */
-	branding: z.object({ showPoweredBy: z.boolean(), appName: z.string() }),
+	branding: z.object({
+		showPoweredBy: z.boolean(),
+		appName: z.string(),
+		/** The MCP server's name, for the snippets that connect an agent. */
+		mcpName: z.string(),
+	}),
 	mail: z.boolean(),
 	/** Setup needs the link printed in the server console; never the token itself. */
 	setupTokenRequired: z.boolean(),

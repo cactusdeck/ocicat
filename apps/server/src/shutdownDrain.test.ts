@@ -31,8 +31,9 @@ const COMMENT = {
 	method: "tools/call",
 	params: { name: "add_comment", arguments: { issue: "OPN-1", body: "no" } },
 };
+// The sample renames the app, and its brand holds while Pulso closes.
 const CLOSING = {
-	error: { code: "unavailable", message: "Pulso se está cerrando" },
+	error: { code: "unavailable", message: "Sample se está cerrando" },
 };
 
 async function world(

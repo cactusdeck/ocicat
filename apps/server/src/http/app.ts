@@ -146,7 +146,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 			c.header("Cache-Control", "no-store");
 	});
 	// In front of everything that does any work: static files and the health check too.
-	app.use("*", takeWork(deps.intake ?? createIntake()));
+	app.use("*", takeWork(deps.intake ?? createIntake(), deps.ctx));
 	// Inside the headers above, outside everything that can run a module's code.
 	app.use("*", containThrown);
 	// An extension's `publicPosts` are posted to from other sites: the one

@@ -1,5 +1,6 @@
 import {
 	type Actor,
+	appNameOf,
 	authenticateToken,
 	type Ctx,
 	getWorkspace,
@@ -47,8 +48,9 @@ const SWEEP_EVERY_MS = 30_000;
 /** After the drain's bound: the answers of what was abandoned at it still leave. */
 const STOP_MARGIN_MS = 500;
 
-const INSTRUCTIONS =
-	'Pulso is a project board. Refer to things the way people do: tasks as "PUL-12", projects by key or name, people by name, e-mail or "me", statuses and labels by name. Responses are compact; pass detail "full" for more. An error says which field failed and lists the valid values. Call get_context first to learn a project\'s statuses, labels, custom fields, templates and instructions. Set type, epic and fields by name.';
+/** What every session is told, with the app's name (`appNameOf`). */
+const instructions = (app: string) =>
+	`${app} is a project board. Refer to things the way people do: tasks as "PUL-12", projects by key or name, people by name, e-mail or "me", statuses and labels by name. Responses are compact; pass detail "full" for more. An error says which field failed and lists the valid values. Call get_context first to learn a project's statuses, labels, custom fields, templates and instructions. Set type, epic and fields by name.`;
 
 export type Mcp = {
 	/** Serves `POST`, `GET` and `DELETE` on `/mcp`. */
@@ -150,7 +152,7 @@ export function createMcp(options: McpOptions): Mcp {
 		const id = stripToTokenAlphabet(ctx.randomToken()).slice(0, 32);
 		const server = new McpServer(
 			{ name: extensions?.mcpName() ?? MCP_NAME, version: ctx.version },
-			{ instructions: INSTRUCTIONS },
+			{ instructions: instructions(appNameOf(ctx)) },
 		);
 		const transport = new WebStandardStreamableHTTPServerTransport({
 			sessionIdGenerator: () => id,
@@ -216,8 +218,9 @@ export function createMcp(options: McpOptions): Mcp {
 
 	/** `answer`, settled whatever happens: 503 once `stop()` lets go. */
 	async function handle(...args: Parameters<typeof answer>): Promise<Response> {
-		if (stopping) return closingResponse();
-		const settled = stopped.race(() => answer(...args), closingResponse);
+		const closing = () => closingResponse(appNameOf(ctx));
+		if (stopping) return closing();
+		const settled = stopped.race(() => answer(...args), closing);
 		waiting.add(settled);
 		try {
 			return await settled;
@@ -333,7 +336,9 @@ export function createMcp(options: McpOptions): Mcp {
 			return Response.json({
 				jsonrpc: "2.0",
 				id: (body as { id?: unknown }).id ?? null,
-				result: failure(errorText(readOnlyToken(locale), locale)),
+				result: failure(
+					errorText(readOnlyToken(locale), locale, appNameOf(ctx)),
+				),
 			});
 		}
 
@@ -379,7 +384,9 @@ export function createMcp(options: McpOptions): Mcp {
 			return Response.json({
 				jsonrpc: "2.0",
 				id: (body as { id?: unknown }).id ?? null,
-				result: failure(errorText(deleteNotAllowed(locale), locale)),
+				result: failure(
+					errorText(deleteNotAllowed(locale), locale, appNameOf(ctx)),
+				),
 			});
 		}
 		const { transport, closed } = session;

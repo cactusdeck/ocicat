@@ -2,45 +2,69 @@
  * What each client needs to reach this installation's MCP endpoint. Pure text builders: the
  * address is the one the installation publishes in `pulso.json` (built from `PULSO_PUBLIC_URL`, not
  * from where the page was opened), the token is optional: without one, clients that speak OAuth
- * ask the person to sign in.
+ * ask the person to sign in. `server` is the name the MCP server gives itself (`/instance`'s
+ * `branding.mcpName`).
  */
 
-const SERVER = "pulso";
 const authHeader = (token: string) => `Bearer ${token}`;
 const headers = (token: string | null) =>
 	token ? { headers: { Authorization: authHeader(token) } } : {};
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 
-export function claudeCodeCommand(url: string, token: string | null): string {
-	const base = `claude mcp add --transport http ${SERVER} ${url}`;
+export function claudeCodeCommand(
+	url: string,
+	token: string | null,
+	server = "pulso",
+): string {
+	const base = `claude mcp add --transport http ${server} ${url}`;
 	return token
 		? `${base} --header "Authorization: ${authHeader(token)}"`
 		: base;
 }
 
-export function cursorLink(url: string, token: string | null): string {
+export function cursorLink(
+	url: string,
+	token: string | null,
+	server = "pulso",
+): string {
 	const config = btoa(JSON.stringify({ url, ...headers(token) }));
-	return `cursor://anysphere.cursor-deeplink/mcp/install?name=${SERVER}&config=${encodeURIComponent(config)}`;
+	return `cursor://anysphere.cursor-deeplink/mcp/install?name=${server}&config=${encodeURIComponent(config)}`;
 }
 
-export function cursorJson(url: string, token: string | null): string {
-	return pretty({ mcpServers: { [SERVER]: { url, ...headers(token) } } });
+export function cursorJson(
+	url: string,
+	token: string | null,
+	server = "pulso",
+): string {
+	return pretty({ mcpServers: { [server]: { url, ...headers(token) } } });
 }
 
-export function vscodeLink(url: string, token: string | null): string {
-	const config = { name: SERVER, type: "http", url, ...headers(token) };
+export function vscodeLink(
+	url: string,
+	token: string | null,
+	server = "pulso",
+): string {
+	const config = { name: server, type: "http", url, ...headers(token) };
 	return `vscode:mcp/install?${encodeURIComponent(JSON.stringify(config))}`;
 }
 
-export function vscodeJson(url: string, token: string | null): string {
+export function vscodeJson(
+	url: string,
+	token: string | null,
+	server = "pulso",
+): string {
 	return pretty({
-		servers: { [SERVER]: { type: "http", url, ...headers(token) } },
+		servers: { [server]: { type: "http", url, ...headers(token) } },
 	});
 }
 
-export function windsurfJson(url: string, token: string | null): string {
+export function windsurfJson(
+	url: string,
+	token: string | null,
+	server = "pulso",
+): string {
 	return pretty({
-		mcpServers: { [SERVER]: { serverUrl: url, ...headers(token) } },
+		mcpServers: { [server]: { serverUrl: url, ...headers(token) } },
 	});
 }
 
