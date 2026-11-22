@@ -330,9 +330,12 @@ describe.skipIf(!PG_TEST_URL)(
 				// No new connection meanwhile, so Pulso cannot win the race to the lock
 				// (its attempts fail and it retries, as when PostgreSQL does not answer).
 				await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS false`);
-				await sql`SELECT pg_terminate_backend(${before as number})`;
-				await taking;
-				await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
+				try {
+					await sql`SELECT pg_terminate_backend(${before as number})`;
+					await taking;
+				} finally {
+					await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
+				}
 				await until(() => onLockTaken.mock.calls.length > 0);
 				expect(onLockTaken.mock.calls[0]?.[0]).toMatch(/Otro Pulso/);
 			} finally {

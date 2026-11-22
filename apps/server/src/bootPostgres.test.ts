@@ -227,9 +227,12 @@ describe.skipIf(!PG_TEST_URL)(
 				// No new connection meanwhile, so Pulso cannot win the race to the lock
 				// (its attempts fail and it retries, as when PostgreSQL does not answer).
 				await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS false`);
-				await admin`SELECT pg_terminate_backend(${holder?.pid as number})`;
-				await taking;
-				await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
+				try {
+					await admin`SELECT pg_terminate_backend(${holder?.pid as number})`;
+					await taking;
+				} finally {
+					await admin.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
+				}
 				expect(await run.exit).toBe(3);
 				expect(run.output()).toContain("Otro Pulso tomó el bloqueo");
 				expect(run.output()).not.toContain(url);
