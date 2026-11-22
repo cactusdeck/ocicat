@@ -121,11 +121,15 @@ export async function purgeDeletedTasks(
 	return total;
 }
 
-/** True when the store holds at least one file of the attachment shape, of any age. */
+/**
+ * True when the store holds at least one file of the attachment shape, of any
+ * age, in the first page of its listing: S3 answers with one request, never
+ * walking the bucket (a first page of 1,000 foreign keys reads as no files).
+ */
 export async function hasStoredFiles(
 	ctx: Pick<Ctx, "files">,
 ): Promise<boolean> {
-	for await (const file of ctx.files.list(""))
+	for await (const file of ctx.files.list("", { onePage: true }))
 		if (ATTACHMENT_KEY.test(file.key)) return true;
 	return false;
 }

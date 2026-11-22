@@ -260,6 +260,20 @@ describe("purgeOrphanFiles", () => {
 });
 
 describe("hasStoredFiles", () => {
+	it("asks the store for one page only (an S3 bucket is never walked)", async () => {
+		const ctx = await createTestCtx();
+		const asked: unknown[] = [];
+		const store = {
+			...ctx.files,
+			list: (prefix: string, opts?: { onePage?: boolean }) => {
+				asked.push(opts);
+				return ctx.files.list(prefix);
+			},
+		};
+		expect(await hasStoredFiles({ files: store })).toBe(false);
+		expect(asked).toEqual([{ onePage: true }]);
+	});
+
 	it("is true as soon as the store has one file of the attachment shape, of any age", async () => {
 		const ctx = await createTestCtx();
 		expect(await hasStoredFiles(ctx)).toBe(false);

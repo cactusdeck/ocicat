@@ -255,7 +255,7 @@ export function createS3FileStore(
 		async delete(key) {
 			await deleteRaw(checked(key));
 		},
-		async *list(prefix) {
+		async *list(prefix, opts) {
 			let token: string | null = null;
 			do {
 				const xml = await listPage(prefix, token);
@@ -269,7 +269,7 @@ export function createS3FileStore(
 					yield { key, modifiedAt: Number.isNaN(at) ? Date.now() : at };
 				}
 				token =
-					tag(xml, "IsTruncated") === "true"
+					tag(xml, "IsTruncated") === "true" && !opts?.onePage
 						? tag(xml, "NextContinuationToken")
 						: null;
 			} while (token);

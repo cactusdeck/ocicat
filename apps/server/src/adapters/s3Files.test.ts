@@ -179,6 +179,18 @@ describe("createS3FileStore", () => {
 		expect(pages[1]?.url).toContain("continuation-token=");
 	});
 
+	it("with onePage, lists only the first page: one request, never the whole bucket", async () => {
+		const { s3, cfg } = await fake(2);
+		const files = s3Store(cfg);
+		for (let i = 0; i < 5; i++)
+			await files.put(randomUUID(), new Uint8Array([1]));
+		s3.requests.length = 0;
+		const listed = await collect(files.list("", { onePage: true }));
+		expect(listed).toHaveLength(2);
+		const pages = s3.requests.filter((r) => r.url.includes("list-type=2"));
+		expect(pages).toHaveLength(1);
+	});
+
 	it("returns null for 404 and fails on any other status with a one-line error that holds no secret", async () => {
 		const { s3, cfg } = await fake();
 		const files = s3Store(cfg);

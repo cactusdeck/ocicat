@@ -156,7 +156,14 @@ export interface FileStore {
 	 * last written (ms since epoch). Order is not defined. Temporary or foreign
 	 * entries the adapter keeps next to the files are not listed.
 	 */
-	list(prefix: string): AsyncIterable<{ key: string; modifiedAt: number }>;
+	list(
+		prefix: string,
+		/**
+		 * `onePage`: a bounded look, one listing request at most where the store
+		 * lists in pages (S3); a store without pages may still list it all.
+		 */
+		opts?: { onePage?: boolean },
+	): AsyncIterable<{ key: string; modifiedAt: number }>;
 }
 
 /**
