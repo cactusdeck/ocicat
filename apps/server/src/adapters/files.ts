@@ -14,9 +14,14 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import type { ByteStream, FileStore } from "@cactusdeck/pulso-core";
+import {
+	type ByteStream,
+	FILE_KEY,
+	type FileStore,
+} from "@cactusdeck/pulso-core";
 import {
 	bodyTimeout,
+	EXTENSION_ID,
 	emptyBody,
 	PulsoError,
 	tooLarge,
@@ -25,6 +30,9 @@ import {
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const SHARD = /^[0-9a-f]{2}$/;
+
+/** Where an extension's files live: `<dir>/ext/<id>/<UUID>`. */
+const EXT_DIR = "ext";
 
 const isMissing = (e: unknown) =>
 	typeof e === "object" &&
@@ -196,8 +204,9 @@ export type DiskFileStoreOptions = {
 };
 
 /**
- * Stores files as `<dir>/<first two chars of the key>/<key>`. Keys must be
- * lowercase UUIDs, and the resolved path (symlinks included) must stay inside
+ * Stores files as `<dir>/<first two chars of the key>/<key>`, and an
+ * extension's `ext/<id>/<UUID>` as `<dir>/ext/<id>/<UUID>`. Keys must match
+ * `FILE_KEY`, and the resolved path (symlinks included) must stay inside
  * `dir`, so no key can name anything else on the disk.
  */
 export function createDiskFileStore(
@@ -241,24 +250,53 @@ export function createDiskFileStore(
 		}
 	}
 
-	/** Checked path of a key; creates the shard directory when `create`. */
+	/** The directory (relative to `dir`) and file name a valid key goes to. */
+	function placeOf(key: string): { parts: string[]; name: string } {
+		if (!FILE_KEY.test(key)) throw new Error("Invalid file key");
+		const segments = key.split("/");
+		const name = segments.pop() ?? "";
+		return { parts: segments.length > 0 ? segments : [name.slice(0, 2)], name };
+	}
+
+	/** Checked path of a key; creates its directory when `create`. */
 	async function locate(key: string, create: boolean): Promise<string | null> {
-		if (!KEY.test(key)) throw new Error("Invalid file key");
-		const shard = join(root, key.slice(0, 2));
-		const file = join(shard, key);
+		const { parts, name } = placeOf(key);
+		const folder = join(root, ...parts);
+		const file = join(folder, name);
 		if (!file.startsWith(root + sep)) throw new Error("Invalid file key");
-		if (create) await mkdir(shard, { recursive: true });
+		if (create) await mkdir(folder, { recursive: true });
 		let real: string;
 		try {
-			real = await realpath(shard);
+			real = await realpath(folder);
 		} catch (e) {
 			if (isMissing(e)) return null;
 			throw e;
 		}
 		const realRoot = await realpath(root);
-		if (real !== join(realRoot, key.slice(0, 2)))
+		if (real !== join(realRoot, ...parts))
 			throw new Error("File key escapes the files directory");
 		return file;
+	}
+
+	/** Real files named like a UUID in `folder` (no symlinks, no `*.tmp`), with their age. */
+	async function* filesIn(
+		folder: string,
+	): AsyncGenerator<{ name: string; modifiedAt: number }> {
+		const entries = await readdir(folder, { withFileTypes: true }).catch(
+			(e: unknown) => {
+				if (isMissing(e)) return [];
+				throw e;
+			},
+		);
+		for (const entry of entries) {
+			if (!entry.isFile() || !KEY.test(entry.name)) continue;
+			const info = await stat(join(folder, entry.name)).catch((e: unknown) => {
+				if (isMissing(e)) return null;
+				throw e;
+			});
+			if (info)
+				yield { name: entry.name, modifiedAt: Math.floor(info.mtimeMs) };
+		}
 	}
 
 	/** `storage_full` unless `need` bytes still leave `minFree` on the volume. */
@@ -268,7 +306,7 @@ export function createDiskFileStore(
 
 	return {
 		async put(key, data) {
-			if (!KEY.test(key)) throw new Error("Invalid file key");
+			placeOf(key);
 			await assertRoom(data.byteLength);
 			const file = await locate(key, true);
 			if (file === null) throw new Error("Could not create the file directory");
@@ -285,7 +323,7 @@ export function createDiskFileStore(
 		async putStream(key, body, opts) {
 			let file: string | null;
 			try {
-				if (!KEY.test(key)) throw new Error("Invalid file key");
+				placeOf(key);
 				await assertRoom(0);
 				file = await locate(key, true);
 				if (file === null)
@@ -336,18 +374,19 @@ export function createDiskFileStore(
 			if (file !== null) await rm(file, { force: true });
 		},
 		/**
-		 * Walks `<dir>/<shard>/<key>`: only real files named like a key, inside real
-		 * shard directories (symlinks and `*.tmp` leftovers are not listed).
+		 * Walks `<dir>/<shard>/<key>` and `<dir>/ext/<id>/<UUID>`: only real
+		 * files named like a key, inside real directories (symlinks and `*.tmp`
+		 * leftovers are not listed).
 		 */
 		async *list(prefix) {
-			let shards: Dirent[];
+			let top: Dirent[];
 			try {
-				shards = await readdir(root, { withFileTypes: true });
+				top = await readdir(root, { withFileTypes: true });
 			} catch (e) {
 				if (isMissing(e)) return;
 				throw e;
 			}
-			for (const shard of shards) {
+			for (const shard of top) {
 				if (!shard.isDirectory() || !SHARD.test(shard.name)) continue;
 				// A shard that cannot hold keys with this prefix is not opened.
 				if (
@@ -356,28 +395,28 @@ export function createDiskFileStore(
 						: !shard.name.startsWith(prefix)
 				)
 					continue;
-				const base = join(root, shard.name);
-				const entries = await readdir(base, { withFileTypes: true }).catch(
-					(e: unknown) => {
-						if (isMissing(e)) return [];
-						throw e;
-					},
-				);
-				for (const entry of entries) {
-					if (!entry.isFile() || !KEY.test(entry.name)) continue;
-					if (
-						!entry.name.startsWith(prefix) ||
-						!entry.name.startsWith(shard.name)
-					)
-						continue;
-					const info = await stat(join(base, entry.name)).catch(
-						(e: unknown) => {
-							if (isMissing(e)) return null;
-							throw e;
-						},
-					);
-					if (info)
-						yield { key: entry.name, modifiedAt: Math.floor(info.mtimeMs) };
+				for await (const f of filesIn(join(root, shard.name)))
+					if (f.name.startsWith(prefix) && f.name.startsWith(shard.name))
+						yield { key: f.name, modifiedAt: f.modifiedAt };
+			}
+			// An extension's files, when the prefix can name them.
+			const extRoot = `${EXT_DIR}/`;
+			if (!extRoot.startsWith(prefix) && !prefix.startsWith(extRoot)) return;
+			const extDir = top.find((d) => d.name === EXT_DIR && d.isDirectory());
+			if (!extDir) return;
+			const ids = await readdir(join(root, EXT_DIR), {
+				withFileTypes: true,
+			}).catch((e: unknown) => {
+				if (isMissing(e)) return [];
+				throw e;
+			});
+			for (const id of ids) {
+				if (!id.isDirectory() || !EXTENSION_ID.test(id.name)) continue;
+				const base = `${extRoot}${id.name}/`;
+				if (!base.startsWith(prefix) && !prefix.startsWith(base)) continue;
+				for await (const f of filesIn(join(root, EXT_DIR, id.name))) {
+					const key = `${base}${f.name}`;
+					if (key.startsWith(prefix)) yield { key, modifiedAt: f.modifiedAt };
 				}
 			}
 		},

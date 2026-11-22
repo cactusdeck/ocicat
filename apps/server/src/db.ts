@@ -91,13 +91,11 @@ export async function vacuumInto(
 async function backupDatabase(
 	client: Client,
 	dataDir: string,
-	firstPendingTag: string,
+	/** What comes next: the first pending migration's tag, or `ext-<id>`. */
+	label: string,
 ): Promise<void> {
 	const backups = join(dataDir, "backups");
-	const final = join(
-		backups,
-		`pulso-${stamp(new Date())}-pre-${firstPendingTag}.db`,
-	);
+	const final = join(backups, `pulso-${stamp(new Date())}-pre-${label}.db`);
 	const partial = `${final}.tmp`;
 	try {
 		mkdirSync(backups, { recursive: true });
@@ -172,6 +170,13 @@ export type OpenedDatabase = {
 	dialect: Dialect;
 	/** Closes every connection (with PostgreSQL, the pool and then the lock). */
 	close(): Promise<void>;
+	/**
+	 * SQLite only: a consistent copy of the open database in
+	 * `<dataDir>/backups/pulso-<stamp>-pre-<label>.db` (the 5 newest kept), as
+	 * before Pulso's own migrations. PostgreSQL has none: its copies are
+	 * `pg_dump` or the provider's.
+	 */
+	backup?(label: string): Promise<void>;
 };
 
 export type OpenOptions = {
@@ -216,8 +221,12 @@ export async function openDatabase(
 	if (refusal !== null) throw new BootError(refusal);
 	if (config.database.dialect === "postgres")
 		return openPostgres(config, config.database, options);
-	const { db, close } = await openSqlite(config, config.database.path, options);
-	return { db, dialect: "sqlite", close };
+	const { db, close, backup } = await openSqlite(
+		config,
+		config.database.path,
+		options,
+	);
+	return { db, dialect: "sqlite", close, backup };
 }
 
 function prepareDataDir(config: Config): void {
@@ -248,7 +257,11 @@ async function openSqlite(
 	config: Config,
 	file: string,
 	options: OpenOptions,
-): Promise<{ db: Db; close(): Promise<void> }> {
+): Promise<{
+	db: Db;
+	close(): Promise<void>;
+	backup(label: string): Promise<void>;
+}> {
 	const existed = existsSync(file);
 
 	// `timeout` is the busy timeout the client applies to every connection it
@@ -280,7 +293,9 @@ async function openSqlite(
 			db,
 			options.migrations ? { migrations: options.migrations } : {},
 		);
-		return { db, close };
+		const backup = (label: string) =>
+			backupDatabase(opened, config.dataDir, label);
+		return { db, close, backup };
 	} catch (err) {
 		opened.close();
 		// Already worded for people (newer database, failed backup): pass through.

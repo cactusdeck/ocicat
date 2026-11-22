@@ -62,6 +62,25 @@ describe("startJobs", () => {
 		await jobs.stop();
 	});
 
+	it("asks a steps function again on every sweep (an extension's steps come and go)", async () => {
+		const ctx = await createTestCtx();
+		let extra: JobStep[] = [];
+		const steps = () => [{ name: "a", run: async () => "a" }, ...extra];
+		const out = quiet();
+		const jobs = startJobs({ ctx, steps, ...out });
+		expect(await jobs.runNow()).toBe(true);
+		extra = [{ name: "b", run: async () => "b" }];
+		expect(await jobs.runNow()).toBe(true);
+		extra = [];
+		expect(await jobs.runNow()).toBe(true);
+		expect(out.log.mock.calls.map((c) => c[0])).toEqual([
+			"Mantenimiento: a",
+			"Mantenimiento: a; b",
+			"Mantenimiento: a",
+		]);
+		await jobs.stop();
+	});
+
 	it("never runs two sweeps at once: a tick that finds one running is skipped", async () => {
 		const ctx = await createTestCtx();
 		const gate = deferred();

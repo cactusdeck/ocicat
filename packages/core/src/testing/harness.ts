@@ -15,7 +15,13 @@ import { drizzle } from "drizzle-orm/libsql";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
 import type { drizzle as drizzlePostgresJs } from "drizzle-orm/postgres-js";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
-import type { Ctx, FileStore, Mailer, Secrets } from "../ctx";
+import {
+	type Ctx,
+	FILE_KEY,
+	type FileStore,
+	type Mailer,
+	type Secrets,
+} from "../ctx";
 import {
 	asDb,
 	type Dialect,
@@ -64,11 +70,9 @@ const txStore = new AsyncLocalStorage<object>();
 /** Fixed instant the test clock starts at: 2026-01-01T00:00:00Z. */
 export const TEST_EPOCH = Date.UTC(2026, 0, 1);
 
-const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** Like the disk adapter: only UUID keys are storable. */
+/** Like the disk adapter: only `FILE_KEY` keys are storable. */
 function checkKey(key: string): void {
-	if (!KEY.test(key)) throw new Error("Invalid file key");
+	if (!FILE_KEY.test(key)) throw new Error("Invalid file key");
 }
 
 const toHex = (bytes: Uint8Array): string =>
@@ -180,7 +184,7 @@ export async function openPgliteTestDb(
 // every instance it used is emptied for the next one.
 type PooledPg = {
 	db: Db;
-	/** Clean sessions, no rows, and only the migrations Pulso knows. */
+	/** Clean sessions, no rows, no tables a test added, and only the migrations Pulso knows. */
 	reset(): Promise<void>;
 	/** Refuses writes on every session of it (or allows them again). */
 	readOnly(on: boolean): Promise<void>;
@@ -202,6 +206,18 @@ const tablesOf = async (db: Db): Promise<string[]> =>
 
 const truncate = (tables: string[]) =>
 	`TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`;
+/**
+ * Drops the tables a test created (an extension's `ext_*` and its control
+ * table `__pulso_ext_migrations`): `tables` are the ones the database had.
+ */
+const dropNewTables = async (
+	db: Db,
+	tables: string[],
+	run: (statement: string) => Promise<unknown>,
+) => {
+	const extra = (await tablesOf(db)).filter((t) => !tables.includes(t));
+	if (extra.length > 0) await run(`DROP TABLE ${extra.join(", ")} CASCADE`);
+};
 // A tag a test added (a "newer" database) would fail the next migrate.
 const FORGET_UNKNOWN_TAGS =
 	"DELETE FROM __pulso_migrations WHERE tag <> ALL($1::text[])";
@@ -231,6 +247,7 @@ async function pooledPglite(fromCopy: boolean): Promise<PooledPg> {
 			// Apart: settings a test changed (forceReadOnly) would bind the TRUNCATE.
 			// DISCARD ALL also drops advisory locks, temp tables and prepared statements.
 			await pg.$client.exec("DISCARD ALL");
+			await dropNewTables(db, tables, (q) => pg.$client.exec(q));
 			await pg.$client.exec(truncate(tables));
 			await pg.$client.query(FORGET_UNKNOWN_TAGS, [knownTags()]);
 		},
@@ -318,6 +335,7 @@ async function pooledOnServer(): Promise<PooledPg> {
 		db,
 		reset: async () => {
 			await everySession(cleanSession);
+			await dropNewTables(db, tables, (q) => raw.unsafe(q));
 			await raw.unsafe(truncate(tables));
 			await raw.unsafe(FORGET_UNKNOWN_TAGS, [knownTags()]);
 		},

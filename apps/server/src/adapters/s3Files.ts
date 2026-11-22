@@ -3,13 +3,11 @@ import { createReadStream } from "node:fs";
 import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import type { FileStore } from "@cactusdeck/pulso-core";
+import { FILE_KEY, type FileStore } from "@cactusdeck/pulso-core";
 import { AwsClient } from "aws4fetch";
 import type { S3Config } from "../config";
 import { BootError } from "../db";
 import { writeBodyToFile } from "./files";
-
-const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A failed S3 call: one line, with a status or network code and never a secret. */
 class S3Error extends Error {
@@ -74,7 +72,7 @@ export type S3FileStoreOptions = {
 
 /**
  * Files in an S3-compatible bucket (AWS, MinIO, R2, B2, Spaces, Wasabi), signed
- * with SigV4. Objects live at `<prefix><uuid>`. Downloads are streamed; the
+ * with SigV4. Objects live at `<prefix><key>` (a key is a `FILE_KEY`). Downloads are streamed; the
  * response body is never buffered by this adapter. A streamed upload is first
  * written to a temporary file (S3 needs the length before the bytes), then
  * sent from that file.
@@ -213,7 +211,7 @@ export function createS3FileStore(
 		return res.text();
 	};
 	const checked = (key: string) => {
-		if (!KEY.test(key)) throw new Error("Invalid file key");
+		if (!FILE_KEY.test(key)) throw new Error("Invalid file key");
 		return key;
 	};
 
@@ -263,7 +261,7 @@ export function createS3FileStore(
 					const full = tag(m[1] ?? "", "Key");
 					if (full === null || !full.startsWith(cfg.prefix)) continue;
 					const key = full.slice(cfg.prefix.length);
-					if (!KEY.test(key) || !key.startsWith(prefix)) continue;
+					if (!FILE_KEY.test(key) || !key.startsWith(prefix)) continue;
 					const at = Date.parse(tag(m[1] ?? "", "LastModified") ?? "");
 					// An unreadable date counts as "just written": never old enough to purge.
 					yield { key, modifiedAt: Number.isNaN(at) ? Date.now() : at };

@@ -1,4 +1,5 @@
 import {
+	ExtLiveEvent,
 	type LiveEvent,
 	type PresenceScope,
 	REVALIDATE_MS,
@@ -30,6 +31,27 @@ export const actorIdOf = (actor: Actor): string | null =>
  */
 export function announce(tx: Tx, event: LiveEvent, to?: string): void {
 	queueLiveEvent(tx, to === undefined ? { event } : { event, to });
+}
+
+/**
+ * Notes an extension's live event (`type: "ext"`) for after the commit of
+ * `tx`, like `announce`. Ids only: anything else in `ev` is dropped. Throws
+ * (and so rolls the change back) on an event clients would not accept: a bad
+ * extension id, no workspace, more than 200 ids.
+ */
+export function announceExt(
+	tx: Tx,
+	ev: {
+		ext: string;
+		name: string;
+		workspaceId: string;
+		projectId?: string;
+		ids: string[];
+		at: number;
+	},
+	to?: string,
+): void {
+	announce(tx, ExtLiveEvent.parse({ ...ev, type: "ext" }), to);
 }
 
 export const taskRef = (
@@ -479,6 +501,10 @@ export function createAudience(
 						: entry.workspaceRead;
 				case "milestones":
 					return entry.milestoneRead;
+				case "ext":
+					return event.projectId
+						? entry.readable.has(event.projectId)
+						: entry.workspaceRead;
 				default:
 					return entry.workspaceRead;
 			}

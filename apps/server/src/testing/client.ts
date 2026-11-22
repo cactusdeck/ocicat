@@ -4,6 +4,8 @@ import type { Role, UserDTO } from "@cactusdeck/pulso-shared";
 import type { Hono } from "hono";
 import { mailEnvOf } from "../adapters/mailer";
 import type { Config } from "../config";
+import { createExtensionHost, type ExtensionHost } from "../extensions/host";
+import type { Extension } from "../extensions/types";
 import { createApp } from "../http/app";
 import { createLimits, type Limits } from "../http/limits";
 import type { AppEnv } from "../http/session";
@@ -152,6 +154,8 @@ export type TestApp = {
 	limits: Limits;
 	/** The import runner (not started: tests call `runNow()` or `step()`). */
 	imports: ImportJobs;
+	/** The extension host, to activate and deactivate while the app runs. */
+	extensions: ExtensionHost;
 	client(options?: ClientOptions): TestClient;
 	/**
 	 * Adds a person to a workspace through the core services (not HTTP) and
@@ -197,8 +201,11 @@ export async function makeTestApp(
 		webhookPost?: WebhookPost;
 		/** How long a download may stay open (shortened by tests). */
 		exportMaxMs?: number;
+		/** Activated before the app is returned (it must activate). */
+		extension?: Extension;
 	} = {},
 ): Promise<TestApp> {
+	const { extension, ...overrides } = appOverrides;
 	const config = testConfig(configOverrides);
 	// Like buildCtx: PULSO_SMTP_URL shows on the admin screen as the environment's.
 	const ctx = await createTestCtx(
@@ -208,6 +215,16 @@ export async function makeTestApp(
 	const limits = createLimits(() => clock.now);
 	const mcp = createMcp({ ctx, timeZone: config.timeZone });
 	const imports = createImportJobs({ ctx });
+	// Quiet: the host's lines land in `ctx.warnings` (errors too), not on the console.
+	const extensions = createExtensionHost({
+		ctx,
+		config,
+		log: {
+			info: () => {},
+			warn: (m) => ctx.log.warn(m),
+			error: (m) => ctx.log.warn(m),
+		},
+	});
 	const app = createApp({
 		ctx,
 		config,
@@ -216,8 +233,15 @@ export async function makeTestApp(
 		imports,
 		webhookLookup: testLookup,
 		webhookPost: offline,
-		...appOverrides,
+		...overrides,
 	});
+	if (extension) {
+		const status = await extensions.activate(extension);
+		if (status.state !== "active")
+			throw new Error(
+				`makeTestApp: the extension did not activate: ${JSON.stringify(status)}`,
+			);
+	}
 	const client = (options?: ClientOptions) =>
 		createClient(app, config.publicUrl, options);
 	return {
@@ -228,6 +252,7 @@ export async function makeTestApp(
 		mcp,
 		limits,
 		imports,
+		extensions,
 		client,
 		async addMember({ workspace, inviterId, email, name, role, ip }) {
 			const inviter = { kind: "user", userId: inviterId, via: "web" } as const;

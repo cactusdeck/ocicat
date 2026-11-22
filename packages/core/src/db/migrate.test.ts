@@ -6,15 +6,17 @@ import {
 	openPgliteTestDb,
 	openTestDb,
 } from "../testing/harness";
-import { asDb, execRaw } from "./dialect";
+import { asDb, execRaw, rowsRaw } from "./dialect";
 import {
 	knownMigrationTags,
 	MIGRATIONS,
 	migrate,
+	migrateExtension,
 	pendingMigrations,
 } from "./migrate";
 import { migrations } from "./migrations.generated";
 import { memberships, teams, users, workspaces } from "./schema";
+import { runTx } from "./tx";
 
 const user = (id: string, email: string | null) => ({
 	id,
@@ -227,3 +229,179 @@ describe("database behaviour", () => {
 		expect(await db.select().from(users)).toHaveLength(1);
 	});
 });
+
+describe.each(["sqlite", "postgres"] as const)(
+	"migrateExtension on %s",
+	{ timeout: 30_000 },
+	(dialect) => {
+		const notes = {
+			tag: "0000_notes",
+			sql: "CREATE TABLE ext_demo_notes (id text PRIMARY KEY NOT NULL, body text NOT NULL);\n--> statement-breakpoint\nCREATE INDEX ext_demo_notes_body ON ext_demo_notes (body);",
+		};
+		const extra = {
+			tag: "0001_extra",
+			sql: "ALTER TABLE ext_demo_notes ADD COLUMN extra text;",
+		};
+		const ctxOf = () => createTestCtx({ dialect });
+		type C = Awaited<ReturnType<typeof ctxOf>>;
+		const tagsOf = async (ctx: C, ext = "demo") =>
+			(
+				await rowsRaw<{ tag: string }>(
+					ctx.db,
+					sql`SELECT tag FROM __pulso_ext_migrations WHERE ext = ${ext} ORDER BY tag`,
+				)
+			).map((r) => r.tag);
+		const tableExists = async (ctx: C, name: string) =>
+			(
+				await rowsRaw<{ n: string }>(
+					ctx.db,
+					dialect === "sqlite"
+						? sql`SELECT name AS n FROM sqlite_master WHERE type = 'table' AND name = ${name}`
+						: sql`SELECT tablename AS n FROM pg_tables WHERE schemaname = 'public' AND tablename = ${name}`,
+				)
+			).length === 1;
+
+		it("creates its own control table, applies the list in order, then nothing", async () => {
+			const ctx = await ctxOf();
+			expect(await migrateExtension(ctx, "demo", [notes, extra])).toEqual({
+				applied: ["0000_notes", "0001_extra"],
+			});
+			expect(await tagsOf(ctx)).toEqual(["0000_notes", "0001_extra"]);
+			// Both migrations really ran: the column of the second one is there.
+			await execRaw(
+				ctx.db,
+				sql`INSERT INTO ext_demo_notes (id, body, extra) VALUES ('n1', 'b', 'x')`,
+			);
+			expect(await migrateExtension(ctx, "demo", [notes, extra])).toEqual({
+				applied: [],
+			});
+			// Community still boots: its own control table never sees these tags.
+			expect(await pendingMigrations(ctx.db)).toEqual([]);
+			expect(await migrate(ctx.db)).toEqual({ applied: [] });
+		});
+
+		it("keeps applied_at as the clock's instant (a bigint on PostgreSQL)", async () => {
+			const ctx = await ctxOf();
+			await migrateExtension(ctx, "demo", [notes]);
+			expect(
+				await rowsRaw<{ at: number }>(
+					ctx.db,
+					sql`SELECT applied_at AS at FROM __pulso_ext_migrations`,
+				),
+			).toEqual([{ at: ctx.now() }]);
+		});
+
+		it("applies a migration atomically: one that fails half way leaves nothing of it", async () => {
+			const ctx = await ctxOf();
+			const broken = {
+				tag: "0001_broken",
+				sql: "CREATE TABLE ext_demo_half (id text);\n--> statement-breakpoint\nCREATE TABLE ext_demo_half (id text);",
+			};
+			await expect(
+				migrateExtension(ctx, "demo", [notes, broken]),
+			).rejects.toThrow();
+			expect(await tagsOf(ctx)).toEqual(["0000_notes"]);
+			expect(await tableExists(ctx, "ext_demo_half")).toBe(false);
+			// The write queue is free again.
+			await runTx(ctx, async (tx) => {
+				await execRaw(
+					tx,
+					sql`INSERT INTO ext_demo_notes (id, body) VALUES ('n1', 'b')`,
+				);
+			});
+		});
+
+		it("refuses data of a newer version of the extension (a tag the list does not know)", async () => {
+			const ctx = await ctxOf();
+			await migrateExtension(ctx, "demo", [notes, extra]);
+			const before: string[] = [];
+			const err = await migrateExtension(ctx, "demo", [notes], {
+				beforeApplying: async () => void before.push("x"),
+			}).catch((e: unknown) => e);
+			expect(err).toBeInstanceOf(PulsoError);
+			expect((err as PulsoError).code).toBe("conflict");
+			expect((err as PulsoError).message).toContain(
+				"datos de una versión más nueva del módulo",
+			);
+			expect((err as PulsoError).details).toEqual({ unknown: ["0001_extra"] });
+			expect(before).toEqual([]);
+		});
+
+		it("keeps each extension's tags apart", async () => {
+			const ctx = await ctxOf();
+			await migrateExtension(ctx, "demo", [notes]);
+			const other = {
+				tag: "0000_notes",
+				sql: "CREATE TABLE ext_other_x_notes (id text);",
+			};
+			expect(await migrateExtension(ctx, "other-x", [other])).toEqual({
+				applied: ["0000_notes"],
+			});
+			expect(await tagsOf(ctx, "other-x")).toEqual(["0000_notes"]);
+			expect(await migrateExtension(ctx, "demo", [notes, extra])).toEqual({
+				applied: ["0001_extra"],
+			});
+		});
+
+		it("calls beforeApplying once, before the first migration, only when something is pending", async () => {
+			const ctx = await ctxOf();
+			const calls: boolean[] = [];
+			const beforeApplying = async () => {
+				calls.push(await tableExists(ctx, "ext_demo_notes"));
+			};
+			await migrateExtension(ctx, "demo", [notes, extra], { beforeApplying });
+			expect(calls).toEqual([false]);
+			await migrateExtension(ctx, "demo", [notes, extra], { beforeApplying });
+			expect(calls).toEqual([false]);
+		});
+
+		it("a beforeApplying that fails applies nothing", async () => {
+			const ctx = await ctxOf();
+			await expect(
+				migrateExtension(ctx, "demo", [notes], {
+					beforeApplying: async () => {
+						throw new Error("sin copia");
+					},
+				}),
+			).rejects.toThrow("sin copia");
+			expect(await tableExists(ctx, "ext_demo_notes")).toBe(false);
+		});
+
+		it.each([
+			"CREATE TABLE tasks_extra (id text)",
+			'CREATE TABLE IF NOT EXISTS "users2" (id text)',
+			"ALTER TABLE tasks ADD COLUMN x text",
+			"ALTER TABLE ext_demo_notes RENAME TO notes",
+			"DROP TABLE users",
+			"CREATE INDEX ext_demo_i ON tasks (id)",
+			"CREATE UNIQUE INDEX tasks_x ON ext_demo_notes (id)",
+			"INSERT INTO users (id) VALUES ('x')",
+			'CREATE TABLE "public"."ext_demo_y" (id text)',
+			"CREATE TABLE ext_demox (id text)",
+		])(
+			"refuses a statement on a table that is not ext_<id>_*: %s",
+			async (statement) => {
+				const ctx = await ctxOf();
+				const err = await migrateExtension(ctx, "demo", [
+					notes,
+					{ tag: "0001_bad", sql: statement },
+				]).catch((e: unknown) => e);
+				expect(err).toBeInstanceOf(PulsoError);
+				expect((err as PulsoError).code).toBe("validation");
+				// Checked before anything runs.
+				expect(await tableExists(ctx, "ext_demo_notes")).toBe(false);
+			},
+		);
+
+		it("names a hyphenated id's tables with underscores and refuses an invalid id", async () => {
+			const ctx = await ctxOf();
+			await expect(
+				migrateExtension(ctx, "Demo!", [notes]),
+			).rejects.toBeInstanceOf(PulsoError);
+			const own = { tag: "0000_a", sql: "CREATE TABLE ext_my_ext_a (id text)" };
+			expect(await migrateExtension(ctx, "my-ext", [own])).toEqual({
+				applied: ["0000_a"],
+			});
+		});
+	},
+);

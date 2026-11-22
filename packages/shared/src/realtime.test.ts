@@ -428,3 +428,39 @@ describe("theme event", () => {
 		).toBeNull();
 	});
 });
+
+describe("the ext live event", () => {
+	const ext = {
+		type: "ext",
+		ext: "sample",
+		name: "notes",
+		workspaceId: "w1",
+		projectId: "p1",
+		ids: ["n1", "n2"],
+		at: 1,
+	};
+
+	it("is read by parseServerMessage, with or without a project", () => {
+		expect(parseServerMessage({ kind: "event", event: ext })).toEqual({
+			kind: "event",
+			event: ext,
+		});
+		const { projectId: _, ...wide } = ext;
+		expect(parseServerMessage({ kind: "event", event: wide })).toEqual({
+			kind: "event",
+			event: wide,
+		});
+	});
+
+	it.each([
+		["without a workspace", { workspaceId: undefined }],
+		["with 201 ids", { ids: Array.from({ length: 201 }, (_, i) => `n${i}`) }],
+		["with a bad extension id", { ext: "Sample!" }],
+		["with an empty name", { name: "" }],
+		["without ids", { ids: undefined }],
+	])("is ignored %s", (_why, change) => {
+		expect(
+			parseServerMessage({ kind: "event", event: { ...ext, ...change } }),
+		).toBeNull();
+	});
+});

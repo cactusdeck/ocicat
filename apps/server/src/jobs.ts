@@ -103,8 +103,11 @@ export async function runMaintenance(ctx: Ctx): Promise<string> {
 
 export type JobsOptions = {
 	ctx: Ctx;
-	/** Replaces the real sweeps (tests). */
-	steps?: JobStep[];
+	/**
+	 * The steps of each sweep: a list, or a function asked again before every
+	 * sweep (the active extension's steps come and go); the real sweeps by default.
+	 */
+	steps?: JobStep[] | (() => JobStep[]);
 	firstDelayMs?: number;
 	everyMs?: number;
 	log?: (line: string) => void;
@@ -128,7 +131,8 @@ export type Jobs = {
  * the process alive, and `stop()` is for the shutdown to call first.
  */
 export function startJobs(opts: JobsOptions): Jobs {
-	const steps = opts.steps ?? maintenanceSteps(opts.ctx);
+	const given = opts.steps ?? maintenanceSteps(opts.ctx);
+	const stepsNow = typeof given === "function" ? given : () => given;
 	const log = opts.log ?? ((line) => console.log(line));
 	const error = opts.error ?? ((line) => console.error(line));
 	let running: Promise<void> | null = null;
@@ -136,7 +140,7 @@ export function startJobs(opts: JobsOptions): Jobs {
 
 	async function sweep(): Promise<void> {
 		const parts: string[] = [];
-		for (const step of steps) {
+		for (const step of stepsNow()) {
 			if (stopped) break;
 			try {
 				parts.push(await step.run());

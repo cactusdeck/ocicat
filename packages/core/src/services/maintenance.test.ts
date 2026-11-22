@@ -211,6 +211,18 @@ describe("purgeOrphanFiles", () => {
 		expect(deleted).toEqual([]);
 	});
 
+	it("never touches an extension's files (ext/<id>/…), however old", async () => {
+		const s = await setup();
+		const own = `ext/sample/${crypto.randomUUID()}`;
+		const orphan = crypto.randomUUID();
+		await s.ctx.files.put(own, new Uint8Array([1]));
+		await s.ctx.files.put(orphan, new Uint8Array([1]));
+		s.ctx.advance(30 * DAY);
+		expect(await purgeOrphanFiles(s.ctx)).toBe(1);
+		expect(await s.ctx.files.get(own)).not.toBeNull();
+		expect(await s.ctx.files.get(orphan)).toBeNull();
+	});
+
 	it("keeps going when one delete fails", async () => {
 		const s = await setup();
 		const a = crypto.randomUUID();

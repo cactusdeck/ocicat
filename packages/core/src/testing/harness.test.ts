@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Ctx } from "../ctx";
 import { asDb, dialectOf, execRaw, rowsRaw } from "../db/dialect";
-import { pendingMigrations } from "../db/migrate";
+import { migrateExtension, pendingMigrations } from "../db/migrate";
 import { instanceSettings, users } from "../db/schema";
 import { runTx } from "../db/tx";
 import {
@@ -198,6 +198,38 @@ describe("createTestCtx on either database", { timeout: 30_000 }, () => {
 				sql`SELECT (SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory') AS locks, to_regclass('pg_temp.leftover')::text AS temp, (SELECT count(*)::int FROM pg_prepared_statements WHERE from_sql) AS prepared`,
 			);
 			expect(state).toEqual({ locks: 0, temp: null, prepared: 0 });
+		}
+	});
+
+	// In order as well: what an extension's migrations create.
+	it("a PostgreSQL database where an extension created its tables and control rows…", async () => {
+		for (const ctx of [
+			await createTestCtx({ dialect: "postgres" }),
+			await createTestCtx({ dialect: "postgres" }),
+		]) {
+			await migrateExtension(ctx, "demo", [
+				{ tag: "0000_a", sql: "CREATE TABLE ext_demo_a (id text)" },
+			]);
+			await execRaw(ctx.db, sql`INSERT INTO ext_demo_a (id) VALUES ('x')`);
+		}
+	});
+
+	it("…has neither in the next test", async () => {
+		for (const ctx of [
+			await createTestCtx({ dialect: "postgres" }),
+			await createTestCtx({ dialect: "postgres" }),
+		]) {
+			expect(
+				await rowsRaw(
+					ctx.db,
+					sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('ext_demo_a', '__pulso_ext_migrations')`,
+				),
+			).toEqual([]);
+			expect(
+				await migrateExtension(ctx, "demo", [
+					{ tag: "0000_a", sql: "CREATE TABLE ext_demo_a (id text)" },
+				]),
+			).toEqual({ applied: ["0000_a"] });
 		}
 	});
 

@@ -1,9 +1,9 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import { type LiveEvent, parseServerMessage } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import { createTestCtx } from "../testing/harness";
-import { announce } from "./realtime";
+import { announce, announceExt } from "./realtime";
 
 const event = (n: number): LiveEvent => ({
 	type: "project",
@@ -116,5 +116,60 @@ describe("announce / runTx", () => {
 		expect(ctx.warnings[0]).toContain("hub down");
 		// The queue keeps working afterwards.
 		await expect(runTx(ctx, async () => 1)).resolves.toBe(1);
+	});
+});
+
+describe("announceExt", () => {
+	const ev = {
+		ext: "sample",
+		name: "notes",
+		workspaceId: "w",
+		projectId: "p",
+		ids: ["n1", "n2"],
+		at: 7,
+	};
+
+	it("publishes an ext event after the commit, ids only, that clients can parse", async () => {
+		const ctx = await createTestCtx();
+		await runTx(ctx, async (tx) => {
+			announceExt(tx, { ...ev, body: "secreto" } as typeof ev);
+			expect(ctx.published).toEqual([]);
+		});
+		const event = { type: "ext", ...ev };
+		expect(ctx.published).toEqual([{ event }]);
+		expect(
+			parseServerMessage(JSON.stringify({ kind: "event", event })),
+		).toEqual({ kind: "event", event });
+	});
+
+	it("can target one person", async () => {
+		const ctx = await createTestCtx();
+		await runTx(ctx, async (tx) => announceExt(tx, ev, "u1"));
+		expect(ctx.published).toEqual([
+			{ event: { type: "ext", ...ev }, to: "u1" },
+		]);
+	});
+
+	it("publishes nothing when the transaction fails", async () => {
+		const ctx = await createTestCtx();
+		await expect(
+			runTx(ctx, async (tx) => {
+				announceExt(tx, ev);
+				throw new Error("x");
+			}),
+		).rejects.toThrow("x");
+		expect(ctx.published).toEqual([]);
+	});
+
+	it.each([
+		["201 ids", { ids: Array.from({ length: 201 }, (_, i) => `n${i}`) }],
+		["no workspace", { workspaceId: "" }],
+		["a bad extension id", { ext: "No Vale" }],
+	])("refuses an event with %s", async (_why, change) => {
+		const ctx = await createTestCtx();
+		await expect(
+			runTx(ctx, async (tx) => announceExt(tx, { ...ev, ...change })),
+		).rejects.toThrow();
+		expect(ctx.published).toEqual([]);
 	});
 });

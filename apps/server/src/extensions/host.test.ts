@@ -1,0 +1,537 @@
+import {
+	type Actor,
+	type Ctx,
+	can,
+	createTask,
+	purgeOrphanFiles,
+	runTx,
+} from "@cactusdeck/pulso-core";
+import { eq } from "drizzle-orm";
+import * as sqliteCore from "drizzle-orm/sqlite-core";
+import { describe, expect, it } from "vitest";
+import { makeTestApp } from "../testing/client";
+import { bootWork } from "../testing/work";
+import { createExtensionHost } from "./host";
+import { notesTable, sampleExtension } from "./testing/sampleExtension";
+import type { Extension, ExtensionParts } from "./types";
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOTES = notesTable(sqliteCore);
+const EXT_MIGRATIONS = sqliteCore.sqliteTable("__pulso_ext_migrations", {
+	ext: sqliteCore.text("ext").notNull(),
+	tag: sqliteCore.text("tag").notNull(),
+});
+
+/** A booted app with people and projects, and a host whose lines are kept. */
+async function world(beforeMigrating?: (ext: { id: string }) => Promise<void>) {
+	const w = await bootWork();
+	const lines: string[] = [];
+	const host = createExtensionHost({
+		ctx: w.t.ctx,
+		config: w.t.config,
+		...(beforeMigrating ? { beforeMigrating } : {}),
+		log: {
+			info: (m) => lines.push(`info ${m}`),
+			warn: (m) => lines.push(`warn ${m}`),
+			error: (m) => lines.push(`error ${m}`),
+		},
+	});
+	const user = (userId: string): Actor => ({
+		kind: "user",
+		userId,
+		via: "web",
+	});
+	const ws = { type: "workspace", workspaceId: w.ws.id } as const;
+	const notes = async () =>
+		(await w.t.ctx.db.select({ id: NOTES.id }).from(NOTES)).length;
+	return { ...w, host, lines, user, ws, notes, ctx: w.t.ctx };
+}
+
+/** What an extension may change in ctx, to compare before and after. */
+const seams = (ctx: Ctx) => ({
+	policies: ctx.policies.length,
+	taskEvents: ctx.hooks.taskEvents.length,
+	adminEvents: ctx.hooks.adminEvents.length,
+	afterCommit: ctx.hooks.afterCommit.length,
+	read: [...ctx.hooks.tokenActions.read],
+	write: [...ctx.hooks.tokenActions.write],
+});
+const EMPTY = {
+	policies: 0,
+	taskEvents: 0,
+	adminEvents: 0,
+	afterCommit: 0,
+	read: [],
+	write: [],
+};
+
+describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
+	it("plugs in the policy, the listeners, the token actions and the maintenance steps", async () => {
+		const w = await world();
+		const bea = w.user(w.bea.user.id);
+		expect(seams(w.ctx)).toEqual(EMPTY);
+		expect(await can(w.ctx, bea, "ext.sample.read", w.ws)).toBe(false);
+
+		const ext = sampleExtension();
+		expect(await w.host.activate(ext)).toEqual({
+			state: "active",
+			id: "sample",
+			version: "1.0.0",
+		});
+		expect(w.host.status()).toEqual({
+			state: "active",
+			id: "sample",
+			version: "1.0.0",
+		});
+		expect(w.host.active()?.ext).toBe(ext);
+		expect(seams(w.ctx)).toEqual({
+			...EMPTY,
+			policies: 1,
+			taskEvents: 1,
+			read: ["ext.sample.read"],
+		});
+		expect(ext.probe.calls).toEqual(["sample:setup", "sample:start"]);
+		expect(ext.probe.started).toBe(true);
+
+		// The policy: who reads the workspace reads the notes; nobody else, and nothing else.
+		expect(await can(w.ctx, bea, "ext.sample.read", w.ws)).toBe(true);
+		expect(
+			await can(w.ctx, w.user(w.gus.user.id), "ext.sample.read", w.ws),
+		).toBe(true);
+		expect(await can(w.ctx, w.admin, "ext.other.read", w.ws)).toBe(false);
+		expect(
+			await can(w.ctx, w.admin, "ext.sample.read", { type: "instance" }),
+		).toBe(false);
+
+		// The listener counts task events in the module's own table.
+		expect(await w.notes()).toBe(0);
+		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Nueva" });
+		expect(await w.notes()).toBeGreaterThan(0);
+
+		// One maintenance step, named after the module.
+		const steps = w.host.maintenanceSteps();
+		expect(steps.map((s) => s.name)).toEqual(["[ext:sample] notas"]);
+		expect(await steps[0]?.run()).toMatch(/^\d+ notas$/);
+	});
+
+	it("hands over the very same ctx (the same write queue) and the host's own libraries", async () => {
+		const w = await world();
+		const ext = sampleExtension();
+		await w.host.activate(ext);
+		const host = ext.probe.host;
+		expect(host?.ctx).toBe(w.ctx);
+		expect(host?.ctx.db).toBe(w.ctx.db);
+		expect(host?.apiVersion).toBe(1);
+		expect(host?.pulsoVersion).toBe(w.ctx.version);
+		expect(host?.dialect).toBe(w.ctx.dialect);
+		expect(host?.core.runTx).toBe(runTx);
+		expect(host?.shared.z).toBe(host?.lib.z);
+		expect(typeof host?.lib.Hono).toBe("function");
+		expect(typeof host?.lib.drizzle.orm.eq).toBe("function");
+		expect(typeof host?.lib.drizzle.sqlite.sqliteTable).toBe("function");
+		expect(typeof host?.lib.drizzle.pg.pgTable).toBe("function");
+		host?.log.info("hola");
+		host?.log.warn("cuidado");
+		host?.log.error("mal");
+		expect(w.lines.slice(-3)).toEqual([
+			"info [ext:sample] hola",
+			"warn [ext:sample] cuidado",
+			"error [ext:sample] mal",
+		]);
+	});
+
+	it("gives the module its own files under ext/<id>/, which the orphan sweep never takes", async () => {
+		const w = await world();
+		const ext = sampleExtension();
+		await w.host.activate(ext);
+		const files = ext.probe.host?.files;
+		const key = crypto.randomUUID();
+		await files?.put(key, new Uint8Array([1, 2]));
+		expect(
+			Array.from((await w.ctx.files.get(`ext/sample/${key}`)) ?? []),
+		).toEqual([1, 2]);
+		expect(Array.from((await files?.get(key)) ?? [])).toEqual([1, 2]);
+		const listed: string[] = [];
+		if (files) for await (const f of files.list("")) listed.push(f.key);
+		expect(listed).toEqual([key]);
+		await expect(files?.put("../x", new Uint8Array([1]))).rejects.toThrow();
+		await expect(
+			files?.put(`ext/other/${key}`, new Uint8Array([1])),
+		).rejects.toThrow();
+		w.t.ctx.advance(10 * DAY);
+		await purgeOrphanFiles(w.ctx);
+		expect(await files?.get(key)).not.toBeNull();
+		await files?.delete(key);
+		expect(await files?.get(key)).toBeNull();
+	});
+
+	it("drops token actions outside ext.<id>.*", async () => {
+		const w = await world();
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					tokenActions: {
+						read: ["ext.sample.read", "ext.other.read", "workspace.manage"],
+						write: ["ext.sample.write", "project.manage", "ext.samplex.write"],
+					},
+				},
+			}),
+		);
+		expect(seams(w.ctx).read).toEqual(["ext.sample.read"]);
+		expect(seams(w.ctx).write).toEqual(["ext.sample.write"]);
+		expect(w.lines.join("\n")).toContain("workspace.manage");
+	});
+
+	it("an apiVersion other than the host's: incompatible, and setup is never called", async () => {
+		const w = await world();
+		const ext = sampleExtension({ apiVersion: 2 });
+		const status = await w.host.activate(ext);
+		expect(status).toMatchObject({
+			state: "incompatible",
+			id: "sample",
+			version: "1.0.0",
+		});
+		expect(
+			status.state !== "none" && "message" in status && status.message,
+		).toMatch(/2/);
+		expect(ext.probe.calls).toEqual([]);
+		expect(seams(w.ctx)).toEqual(EMPTY);
+		expect(w.host.active()).toBeNull();
+	});
+
+	it.each(["Sample", "s", "1abc", "sample_x", "a".repeat(32), ""])(
+		"an invalid id (%j) fails without calling setup",
+		async (id) => {
+			const w = await world();
+			const ext = sampleExtension({ id });
+			expect(await w.host.activate(ext)).toMatchObject({
+				state: "failed",
+				id,
+			});
+			expect(ext.probe.calls).toEqual([]);
+			expect(seams(w.ctx)).toEqual(EMPTY);
+		},
+	);
+
+	it("garbage instead of an extension fails cleanly", async () => {
+		const w = await world();
+		for (const junk of [
+			null,
+			{},
+			{ id: "sample", version: "1", apiVersion: 1 },
+			{ id: "sample", version: 3, apiVersion: 1, setup: async () => ({}) },
+		])
+			expect((await w.host.activate(junk as unknown as Extension)).state).toBe(
+				"failed",
+			);
+		expect(seams(w.ctx)).toEqual(EMPTY);
+	});
+
+	it("a setup that throws: failed with its message, nothing left in policies or hooks", async () => {
+		const w = await world();
+		const ext = sampleExtension({ throwIn: "setup" });
+		expect(await w.host.activate(ext)).toEqual({
+			state: "failed",
+			id: "sample",
+			version: "1.0.0",
+			message: "setup falló a propósito",
+		});
+		expect(seams(w.ctx)).toEqual(EMPTY);
+		expect(w.host.maintenanceSteps()).toEqual([]);
+		expect(w.lines.join("\n")).toContain("setup falló a propósito");
+	});
+
+	it.each<[string, Partial<Record<keyof ExtensionParts, unknown>>]>([
+		["listeners that are not a list", { hooks: { taskEvents: "x" } }],
+		["a listener that is not a function", { hooks: { afterCommit: [1] } }],
+		["a policy that is not a function", { policy: {} }],
+		["a step without run", { maintenance: [{ name: "x" }] }],
+		["migrations without this dialect", { migrations: {} }],
+		["a start that is not a function", { start: 3 }],
+	])(
+		"parts with %s: failed, disposed, nothing plugged in",
+		async (_why, parts) => {
+			const w = await world();
+			const ext = sampleExtension({ parts });
+			expect((await w.host.activate(ext)).state).toBe("failed");
+			expect(ext.probe.calls).toEqual(["sample:setup", "sample:dispose"]);
+			expect(seams(w.ctx)).toEqual(EMPTY);
+		},
+	);
+
+	it("a start that throws: what was plugged in comes out again and dispose is called", async () => {
+		const w = await world();
+		const ext = sampleExtension({ throwIn: "start" });
+		expect(await w.host.activate(ext)).toMatchObject({
+			state: "failed",
+			message: "start falló a propósito",
+		});
+		expect(ext.probe.calls).toEqual([
+			"sample:setup",
+			"sample:start",
+			"sample:dispose",
+		]);
+		expect(seams(w.ctx)).toEqual(EMPTY);
+		expect(w.host.maintenanceSteps()).toEqual([]);
+		expect(w.host.active()).toBeNull();
+		// Nothing of it runs any more.
+		const before = await w.notes();
+		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Otra" });
+		expect(await w.notes()).toBe(before);
+	});
+
+	it("activating another one first deactivates the active one", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		const first = sampleExtension({ calls });
+		const second = sampleExtension({ calls, version: "1.1.0" });
+		await w.host.activate(first);
+		expect(await w.host.activate(second)).toEqual({
+			state: "active",
+			id: "sample",
+			version: "1.1.0",
+		});
+		expect(calls).toEqual([
+			"sample:setup",
+			"sample:start",
+			"sample:stop",
+			"sample:dispose",
+			"sample:setup",
+			"sample:start",
+		]);
+		expect(seams(w.ctx)).toMatchObject({ policies: 1, taskEvents: 1 });
+		expect(w.host.active()?.ext).toBe(second);
+	});
+
+	it("two activations at once end with the second one active, the first one cleaned up", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		const a = sampleExtension({ calls, id: "uno" });
+		const b = sampleExtension({ calls, id: "dos" });
+		const [sa, sb] = await Promise.all([
+			w.host.activate(a),
+			w.host.activate(b),
+		]);
+		expect(sa.state).toBe("active");
+		expect(sb).toMatchObject({ state: "active", id: "dos" });
+		expect(w.host.status()).toMatchObject({ state: "active", id: "dos" });
+		expect(calls).toEqual([
+			"uno:setup",
+			"uno:start",
+			"uno:stop",
+			"uno:dispose",
+			"dos:setup",
+			"dos:start",
+		]);
+		expect(seams(w.ctx).policies).toBe(1);
+	});
+
+	it("waits for the transaction in flight: it never sees half the listeners", async () => {
+		const w = await world();
+		// The module's tables exist already: only the swap is left.
+		await w.host.activate(sampleExtension());
+		await w.host.deactivate();
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		const seen: number[] = [];
+		const open = runTx(w.ctx, async () => {
+			seen.push(w.ctx.hooks.taskEvents.length);
+			await gate;
+			seen.push(w.ctx.hooks.taskEvents.length);
+		});
+		const activating = w.host.activate(sampleExtension());
+		await new Promise((r) => setTimeout(r, 50));
+		expect(w.host.status().state).toBe("none");
+		release();
+		await open;
+		expect((await activating).state).toBe("active");
+		expect(seen).toEqual([0, 0]);
+	});
+
+	it("tells its onChange listeners when the active extension changes, until they unsubscribe", async () => {
+		const w = await world();
+		const seen: string[] = [];
+		const off = w.host.onChange(() => seen.push(w.host.status().state));
+		await w.host.activate(sampleExtension());
+		await w.host.deactivate();
+		await w.host.activate(sampleExtension({ apiVersion: 2 }));
+		off();
+		await w.host.activate(sampleExtension());
+		expect(seen).toEqual(["active", "none"]);
+	});
+});
+
+describe("ExtensionHost: the module's migrations", { timeout: 30_000 }, () => {
+	it("are applied once, in their own control table, and calls beforeMigrating only when something is pending", async () => {
+		const ids: string[] = [];
+		const w = await world(async (ext) => void ids.push(ext.id));
+		await w.host.activate(sampleExtension());
+		expect(ids).toEqual(["sample"]);
+		await w.host.deactivate();
+		await w.host.activate(sampleExtension());
+		expect(ids).toEqual(["sample"]);
+		await w.host.activate(
+			sampleExtension({
+				extraMigration: {
+					tag: "0001_more",
+					sql: "ALTER TABLE ext_sample_notes ADD COLUMN extra text",
+				},
+			}),
+		);
+		expect(ids).toEqual(["sample", "sample"]);
+		const tags = await w.ctx.db
+			.select({ tag: EXT_MIGRATIONS.tag })
+			.from(EXT_MIGRATIONS)
+			.where(eq(EXT_MIGRATIONS.ext, "sample"))
+			.orderBy(EXT_MIGRATIONS.tag);
+		expect(tags.map((r) => r.tag)).toEqual(["0000_notes", "0001_more"]);
+	});
+
+	it("data of a newer version of the module: failed with that message, and disposed", async () => {
+		const w = await world();
+		await w.host.activate(
+			sampleExtension({
+				extraMigration: { tag: "0001_more", sql: "SELECT 1" },
+			}),
+		);
+		await w.host.deactivate();
+		const older = sampleExtension({ version: "0.9.0" });
+		const status = await w.host.activate(older);
+		expect(status).toMatchObject({ state: "failed", version: "0.9.0" });
+		expect(status.state === "failed" && status.message).toContain(
+			"datos de una versión más nueva del módulo",
+		);
+		expect(older.probe.calls).toEqual(["sample:setup", "sample:dispose"]);
+		expect(seams(w.ctx)).toEqual(EMPTY);
+	});
+
+	it("a migration that names a table of Community: failed, nothing applied", async () => {
+		const w = await world();
+		const ext = sampleExtension({
+			extraMigration: {
+				tag: "0001_bad",
+				sql: "ALTER TABLE tasks ADD COLUMN x text",
+			},
+		});
+		expect((await w.host.activate(ext)).state).toBe("failed");
+		expect(ext.probe.calls).toEqual(["sample:setup", "sample:dispose"]);
+		await expect(w.notes()).rejects.toThrow();
+	});
+
+	it("a beforeMigrating that fails (no copy): failed, nothing applied", async () => {
+		const w = await world(async () => {
+			throw new Error("No se pudo crear la copia de seguridad");
+		});
+		const status = await w.host.activate(sampleExtension());
+		expect(status).toMatchObject({
+			state: "failed",
+			message: "No se pudo crear la copia de seguridad",
+		});
+		await expect(w.notes()).rejects.toThrow();
+	});
+});
+
+describe("ExtensionHost.deactivate", { timeout: 30_000 }, () => {
+	it("takes everything out and leaves the module's tables and rows", async () => {
+		const w = await world();
+		const ext = sampleExtension();
+		await w.host.activate(ext);
+		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Nueva" });
+		const kept = await w.notes();
+		expect(kept).toBeGreaterThan(0);
+
+		await w.host.deactivate();
+		expect(w.host.status()).toEqual({ state: "none" });
+		expect(w.host.active()).toBeNull();
+		expect(seams(w.ctx)).toEqual(EMPTY);
+		expect(w.host.maintenanceSteps()).toEqual([]);
+		expect(ext.probe.calls.slice(-2)).toEqual([
+			"sample:stop",
+			"sample:dispose",
+		]);
+		expect(ext.probe.started).toBe(false);
+		expect(
+			await can(w.ctx, w.user(w.bea.user.id), "ext.sample.read", w.ws),
+		).toBe(false);
+
+		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Otra" });
+		expect(await w.notes()).toBe(kept);
+		// Again: nothing to migrate, the rows are still there.
+		await w.host.activate(sampleExtension());
+		expect(await w.notes()).toBe(kept);
+	});
+
+	it("keeps going when stop or dispose throw, and says so", async () => {
+		const w = await world();
+		for (const where of ["stop", "dispose"] as const) {
+			await w.host.activate(sampleExtension({ throwIn: where }));
+			await w.host.deactivate();
+			expect(w.host.status()).toEqual({ state: "none" });
+			expect(seams(w.ctx)).toEqual(EMPTY);
+			expect(w.lines.join("\n")).toContain(`${where} falló a propósito`);
+		}
+	});
+
+	it("with nothing active does nothing", async () => {
+		const w = await world();
+		await w.host.deactivate();
+		expect(w.host.status()).toEqual({ state: "none" });
+	});
+
+	it("leaves the policies and listeners others put there", async () => {
+		const w = await world();
+		const policy = async (_q: unknown, next: () => Promise<boolean>) => next();
+		const listener = async () => {};
+		w.ctx.policies = [policy];
+		w.ctx.hooks.taskEvents = [listener];
+		await w.host.activate(sampleExtension());
+		expect(w.ctx.policies).toHaveLength(2);
+		await w.host.deactivate();
+		expect(w.ctx.policies).toEqual([policy]);
+		expect(w.ctx.hooks.taskEvents).toEqual([listener]);
+	});
+});
+
+describe("ExtensionHost.maintenanceSteps", { timeout: 30_000 }, () => {
+	it("wraps each step: an error is logged and answered as error: <message>", async () => {
+		const w = await world();
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					maintenance: [
+						{
+							name: "rota",
+							run: async () => {
+								throw new Error("sin tabla");
+							},
+						},
+					],
+				},
+			}),
+		);
+		const [step] = w.host.maintenanceSteps();
+		expect(step?.name).toBe("[ext:sample] rota");
+		expect(await step?.run()).toBe("error: sin tabla");
+		expect(w.lines.join("\n")).toContain("sin tabla");
+	});
+});
+
+describe("makeTestApp({ extension })", { timeout: 30_000 }, () => {
+	it("activates the extension before returning and exposes the host", async () => {
+		const t = await makeTestApp({}, { extension: sampleExtension() });
+		expect(t.extensions.status()).toMatchObject({
+			state: "active",
+			id: "sample",
+		});
+		expect(t.ctx.policies).toHaveLength(1);
+		await t.extensions.deactivate();
+		expect(t.ctx.policies).toHaveLength(0);
+	});
+
+	it("without one, the host is there and idle", async () => {
+		const t = await makeTestApp();
+		expect(t.extensions.status()).toEqual({ state: "none" });
+	});
+});

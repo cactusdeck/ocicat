@@ -257,15 +257,54 @@ export function fileStoreContract(
 			expect(none).toEqual([]);
 		});
 
-		it.each(["../x", "a/b", "", "x", `${randomUUID()}/..`])(
-			"refuses the key %j",
-			async (key) => {
-				const files = await make();
-				await expect(files.put(key, new Uint8Array([1]))).rejects.toThrow();
-				await expect(files.get(key)).rejects.toThrow();
-				await expect(files.stream(key)).rejects.toThrow();
-				await expect(files.delete(key)).rejects.toThrow();
-			},
-		);
+		it("keeps an extension's files under ext/<id>/<UUID>, listed by that prefix", async () => {
+			const files = await make();
+			const plain = randomUUID();
+			const mine = `ext/sample/${randomUUID()}`;
+			const theirs = `ext/other-x/${randomUUID()}`;
+			for (const key of [plain, mine, theirs])
+				await files.put(key, new Uint8Array([7]));
+			expect(Array.from((await files.get(mine)) ?? [])).toEqual([7]);
+			expect((await files.stream(mine))?.size).toBe(1);
+			const got = await files.putStream(
+				mine,
+				testBody([new Uint8Array([1, 2])]).stream,
+				LONG,
+			);
+			expect(got.size).toBe(2);
+			const listed = async (prefix: string) => {
+				const out: string[] = [];
+				for await (const f of files.list(prefix)) out.push(f.key);
+				return out.sort();
+			};
+			expect(await listed("")).toEqual([plain, mine, theirs].sort());
+			expect(await listed("ext/sample/")).toEqual([mine]);
+			expect(await listed("ext/")).toEqual([mine, theirs].sort());
+			expect(await listed(plain.slice(0, 4))).toEqual([plain]);
+			await files.delete(mine);
+			expect(await files.get(mine)).toBeNull();
+			expect(await listed("ext/sample/")).toEqual([]);
+		});
+
+		it.each([
+			"../x",
+			"a/b",
+			"",
+			"x",
+			`${randomUUID()}/..`,
+			`ext/${randomUUID()}`,
+			`ext/Sample/${randomUUID()}`,
+			`ext/sample/x`,
+			`ext/../${randomUUID()}`,
+			`ext/sample/../${randomUUID()}`,
+			`ext/sample/${randomUUID()}/x`,
+			`other/sample/${randomUUID()}`,
+		])("refuses the key %j", async (key) => {
+			const files = await make();
+			await expect(files.put(key, new Uint8Array([1]))).rejects.toThrow();
+			await expect(files.get(key)).rejects.toThrow();
+			await expect(files.stream(key)).rejects.toThrow();
+			await expect(files.delete(key)).rejects.toThrow();
+		});
 	});
 }

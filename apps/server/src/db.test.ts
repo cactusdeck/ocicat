@@ -89,6 +89,27 @@ describe("openDatabase", () => {
 		}
 	});
 
+	it("backup(label) copies the open SQLite database into backups/ (an extension's pre-migration copy)", async () => {
+		const config = testConfig();
+		const opened = await openDatabase(config, { migrations: [a] });
+		try {
+			await opened.db.run(sql`INSERT INTO a (id) VALUES ('x')`);
+			expect(opened.backup).toBeTypeOf("function");
+			await opened.backup?.("ext-sample");
+			const files = readdirSync(join(config.dataDir, "backups"));
+			expect(files).toHaveLength(1);
+			expect(files[0]).toMatch(/^pulso-\d{8}-\d{6}-pre-ext-sample\.db$/);
+			const copy = createClient({
+				url: `file:${join(config.dataDir, "backups", files[0] ?? "")}`,
+			});
+			const rows = (await copy.execute("SELECT id FROM a")).rows;
+			copy.close();
+			expect(rows.map((r) => r.id)).toEqual(["x"]);
+		} finally {
+			await opened.close();
+		}
+	});
+
 	it("keeps only the 5 newest backups", async () => {
 		const config = testConfig();
 		await (await openDatabase(config, { migrations: [a] })).close();

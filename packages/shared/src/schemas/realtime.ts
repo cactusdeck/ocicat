@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EXTENSION_ID } from "../extensionId";
 import { MAX_PRESENCE_SCOPES } from "../realtimeLimits";
 
 // Events never carry content: ids, reference, type, author and instant only.
@@ -33,6 +34,22 @@ export const ProjectLiveOp = z.enum([
 	"cycles",
 	"created",
 ]);
+
+/**
+ * An extension's own live event: `name` says what changed, `ids` which ones (at
+ * most 200). With `projectId`, only who reads that project receives it;
+ * without, who reads the workspace. Ask the extension's API again.
+ */
+export const ExtLiveEvent = z.object({
+	type: z.literal("ext"),
+	ext: z.string().regex(EXTENSION_ID),
+	name: z.string().min(1).max(64),
+	workspaceId: Id,
+	projectId: Id.optional(),
+	ids: z.array(Id).max(200),
+	at: At,
+});
+export type ExtLiveEvent = z.infer<typeof ExtLiveEvent>;
 
 export const LiveEvent = z.discriminatedUnion("type", [
 	z.object({
@@ -113,6 +130,7 @@ export const LiveEvent = z.discriminatedUnion("type", [
 		importId: Id,
 		at: At,
 	}),
+	ExtLiveEvent,
 	z.object({
 		type: z.literal("presence"),
 		scope: PresenceScope,

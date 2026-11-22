@@ -710,3 +710,30 @@ describe("Audience.resolveScope / canSee (presence scopes)", () => {
 		]);
 	});
 });
+
+describe("Audience.canReceive: the ext event", () => {
+	const ext = (ws: string, projectId?: string): LiveEvent => ({
+		type: "ext",
+		ext: "sample",
+		name: "notes",
+		workspaceId: ws,
+		...(projectId ? { projectId } : {}),
+		ids: ["n1"],
+		at: 1,
+	});
+
+	it("of a project goes only to who reads that project; without one, to who reads the workspace", async () => {
+		const w = await audienceWorld();
+		const aud = createAudience(w.ctx);
+		const got = (who: keyof typeof w.people, ev: LiveEvent) =>
+			aud.canReceive(w.people[who].id, ev);
+		expect(await got("guestNone", ext(w.ws.id, w.restricted.id))).toBe(false);
+		expect(await got("memberNone", ext(w.ws.id, w.restricted.id))).toBe(false);
+		expect(await got("guestDirect", ext(w.ws.id, w.restricted.id))).toBe(true);
+		expect(await got("admin", ext(w.ws.id, w.restricted.id))).toBe(true);
+		expect(await got("guestNone", ext(w.ws.id, w.open.id))).toBe(false);
+		expect(await got("memberNone", ext(w.ws.id, w.open.id))).toBe(true);
+		expect(await got("guestNone", ext(w.ws.id))).toBe(true);
+		expect(await got("exMember", ext(w.ws.id))).toBe(false);
+	});
+});

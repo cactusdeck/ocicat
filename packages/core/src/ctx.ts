@@ -129,8 +129,16 @@ export interface ByteStream {
 }
 
 /**
- * Where uploaded bytes live. Keys are opaque ids made by core; an adapter must
- * refuse any key it cannot store safely (the disk adapter accepts only UUIDs).
+ * The keys every `FileStore` accepts, and nothing else: a lowercase UUID, or
+ * `ext/<extension id>/<UUID>` for an extension's own files (which the orphan
+ * sweep, looking for bare UUIDs only, never touches).
+ */
+export const FILE_KEY =
+	/^(?:ext\/[a-z][a-z0-9-]{1,30}\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Where uploaded bytes live. Keys are opaque ids made by core (`FILE_KEY`); an
+ * adapter must refuse any other key.
  */
 export interface FileStore {
 	put(key: string, data: Uint8Array): Promise<void>;

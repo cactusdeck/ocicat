@@ -269,6 +269,8 @@ export function eventKey(event: LiveEvent): string | null {
 			return `theme:${event.workspaceId}`;
 		case "import":
 			return `import:${event.importId}`;
+		// An extension's events go to the extension, which the web does not load yet.
+		case "ext":
 		case "presence":
 			return null;
 	}

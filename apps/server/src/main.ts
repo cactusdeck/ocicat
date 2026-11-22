@@ -9,15 +9,17 @@ import { buildCtx, prepareStorage, secretKeyPath, uploadTempDir } from "./ctx";
 import { startCycleJobs } from "./cycleJobs";
 import { settleDatabaseMark } from "./databaseMark";
 import { BootError, databaseWhere, EXIT_LOCK_TAKEN, openDatabase } from "./db";
+import { createExtensionHost } from "./extensions/host";
 import { createApp } from "./http/app";
 import { createLimits } from "./http/limits";
 import { setupTokenFor } from "./http/setupToken";
 import { createImportJobs } from "./importJobs";
-import { startJobs } from "./jobs";
+import { maintenanceSteps, startJobs } from "./jobs";
 import { listenErrorMessage } from "./listenError";
 import { renderOutbox, startMailJobs } from "./mailJobs";
 import { createMcp } from "./mcp/server";
 import { attachRealtime } from "./realtime/socket";
+import { shutdownInOrder } from "./shutdown";
 import { createWebhookRunner, guardSecretKey, selfGuard } from "./webhooks";
 
 function fail(message: string): never {
@@ -82,6 +84,19 @@ async function main(): Promise<void> {
 	}
 	const keyExisted = existsSync(secretKeyPath(config));
 	const ctx = buildCtx(config, database);
+	// The extension host: nothing is active until one is activated (plan 03
+	// loads a signed module). Before an extension's migrations, SQLite is
+	// copied like before Pulso's own; PostgreSQL's copies are pg_dump's.
+	const extensions = createExtensionHost({
+		ctx,
+		config,
+		beforeMigrating: async ({ id }) => {
+			if (database.backup) return database.backup(`ext-${id}`);
+			console.warn(
+				`[pulso] Se aplican las migraciones de la extensión ${id} sin copia previa: con PostgreSQL, Pulso no copia la base. Haz tus copias con pg_dump o con las del proveedor.`,
+			);
+		},
+	});
 	// The data directory's files belong to one database: with another one, the
 	// orphan sweep would delete them all. Refuse before any job starts.
 	const refusal = await settleDatabaseMark(ctx, config, {
@@ -128,8 +143,13 @@ async function main(): Promise<void> {
 
 	// The live hub becomes `ctx.bus`; the upgrade is answered before Hono.
 	const realtime = attachRealtime({ server, ctx, config, limits });
-	// Housekeeping: first sweep after a minute, then every 6 hours.
-	const jobs = startJobs({ ctx });
+	// Housekeeping: first sweep after a minute, then every 6 hours, with the
+	// active extension's steps after Pulso's.
+	const ownSteps = maintenanceSteps(ctx);
+	const jobs = startJobs({
+		ctx,
+		steps: () => [...ownSteps, ...extensions.maintenanceSteps()],
+	});
 	// Cycle hand-over: a pass 30 s after start, then every 15 minutes.
 	const cycleJobs = startCycleJobs({ ctx, timeZone: config.timeZone });
 	mcp.start();
@@ -165,33 +185,40 @@ async function main(): Promise<void> {
 		stopping = true;
 		console.log(`${why}, cerrando…`);
 		setTimeout(() => process.exit(code || 1), 10_000).unref();
-		// Order matters: the background jobs (mail and imports included) and the
-		// webhook loop stop first (a sweep, send, piece or delivery in progress finishes), then the live sockets get `bye shutdown` and close, then the
-		// MCP sessions (their open streams would hold server.close() just like
-		// the sockets), then the server, then the database. Upgraded sockets are
-		// not idle keep-alives: server.close() would wait for them forever.
-		Promise.all([
-			jobs.stop(),
-			cycleJobs.stop(),
-			mailJobs.stop(),
-			imports.stop(),
-		])
-			.finally(() => webhooks.stop())
-			.finally(() => realtime.stop())
-			.finally(() => mcp.stop())
-			.catch((err: unknown) => console.error(err))
-			.finally(() => {
-				server.close(() => {
-					database
-						.close()
-						.then(() => process.exit(code))
-						.catch((err: unknown) => {
-							console.error(err);
-							process.exit(1);
-						});
-				});
-				// Idle keep-alive connections would hold close() open.
-				if ("closeIdleConnections" in server) server.closeIdleConnections();
+		// Order matters (see shutdownInOrder): the extension is unplugged first;
+		// then the background jobs (mail and imports included) and the webhook
+		// loop stop (a sweep, send, piece or delivery in progress finishes), then
+		// the live sockets get `bye shutdown` and close, then the MCP sessions
+		// (their open streams would hold server.close() just like the sockets),
+		// then the server; the after-commit work still queued finishes, and the
+		// database closes last. Upgraded sockets are not idle keep-alives:
+		// server.close() would wait for them forever.
+		shutdownInOrder({
+			ctx,
+			extensions,
+			stopWork: () =>
+				Promise.all([
+					jobs.stop(),
+					cycleJobs.stop(),
+					mailJobs.stop(),
+					imports.stop(),
+				])
+					.finally(() => webhooks.stop())
+					.finally(() => realtime.stop())
+					.finally(() => mcp.stop())
+					.then(() => {}),
+			closeServer: () =>
+				new Promise<void>((resolve) => {
+					server.close(() => resolve());
+					// Idle keep-alive connections would hold close() open.
+					if ("closeIdleConnections" in server) server.closeIdleConnections();
+				}),
+			closeDatabase: () => database.close(),
+		})
+			.then(() => process.exit(code))
+			.catch((err: unknown) => {
+				console.error(err);
+				process.exit(1);
 			});
 	};
 	process.on("SIGTERM", () => shutdown("SIGTERM recibido"));

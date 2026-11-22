@@ -1,6 +1,9 @@
+// The zod the schemas are built with: an extension gets this one, never its own.
+export { z } from "zod";
 export * from "./dates";
 export * from "./email";
 export * from "./errors";
+export * from "./extensionId";
 export * from "./filterFields";
 export * from "./mentions";
 export * from "./palette";
