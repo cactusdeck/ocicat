@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import type { Ctx } from "@cactusdeck/pulso-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
+import type { ExtensionHost } from "../extensions/host";
 import { createImportJobs, type ImportJobs } from "../importJobs";
 import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
@@ -29,6 +30,7 @@ import { customFieldRoutes } from "./routes/customFields";
 import { cycleRoutes } from "./routes/cycles";
 import { emailVerificationRoutes } from "./routes/emailVerification";
 import { exportRoutes } from "./routes/exports";
+import { extensionAssetRoutes, extensionRoutes } from "./routes/extension";
 import { githubRoutes } from "./routes/github";
 import { importRoutes } from "./routes/imports";
 import { instanceRoutes } from "./routes/instance";
@@ -64,6 +66,8 @@ import { wellKnownRoutes } from "./wellKnown";
 export type AppDeps = {
 	ctx: Ctx;
 	config: Config;
+	/** The extension host; without one there is never an extension. */
+	extensions?: ExtensionHost;
 	/** Clock for the rate limiters (tests inject one). */
 	now?: () => number;
 	/** Rate limiters; built from `now` when omitted (tests inject their own). */
@@ -184,12 +188,15 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", appearanceRoutes(routeDeps));
 	app.route("/api/v1", mailRoutes(routeDeps));
 	app.route("/api/v1", consentRoutes(routeDeps));
+	// Last of `/api/v1`: the extension's routes shadow none of Pulso's.
+	app.route("/api/v1", extensionRoutes(routeDeps));
 
 	// Outside /api: no session middleware and no Origin check (see each module).
 	app.route("/", wellKnownRoutes(routeDeps));
 	app.route("/", brandRoutes(routeDeps));
 	app.route("/", oauth2Routes(routeDeps));
 	app.route("/", mcpRoutes(routeDeps));
+	app.route("/", extensionAssetRoutes(routeDeps));
 
 	if (deps.config.webDir && existsSync(deps.config.webDir)) {
 		app.get("*", staticFiles(deps.config.webDir, deps.ctx));

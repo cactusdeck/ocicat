@@ -28,7 +28,7 @@ type Rule = [method: string, path: RegExp];
 const seg = "[^/]+";
 const rule = (method: string, path: string): Rule => [
 	method,
-	new RegExp(`^${path.replaceAll(":", seg)}$`),
+	new RegExp(`^${path.replaceAll(".", "\\.").replaceAll(":", seg)}$`),
 ];
 
 /**
@@ -108,10 +108,19 @@ const ALLOWED: Rule[] = [
 	rule("DELETE", "/milestones/:"),
 ];
 
-/** Whether a request made with a token may use this route. `path` is relative to `/api/v1`. */
-export function bearerAllowed(method: string, path: string): boolean {
+/**
+ * Whether a request made with a token may use this route. `path` is relative
+ * to `/api/v1`. `extra` are the active extension's rules, which the host
+ * already confined to `/ext/<id>/`.
+ */
+export function bearerAllowed(
+	method: string,
+	path: string,
+	extra: ReadonlyArray<readonly [method: string, path: string]> = [],
+): boolean {
 	const m = method.toUpperCase();
-	return ALLOWED.some(([rm, re]) => rm === m && re.test(path));
+	const matches = ([rm, re]: Rule) => rm === m && re.test(path);
+	return ALLOWED.some(matches) || extra.some((r) => matches(rule(...r)));
 }
 
 /**
@@ -162,11 +171,17 @@ function agentSessionOf(c: Context, raw: string): string | undefined {
 
 /**
  * Turns the Bearer token into `c.var.actor`: invalid or revoked is 401; routes
- * outside the allow-list are 403; 600 requests per minute per token (429).
+ * outside the allow-list (Pulso's and the active extension's) are 403; 600
+ * requests per minute per token (429).
  * Never logs or echoes the token.
  */
 export async function authenticateBearer(
-	{ ctx, limits, config }: Pick<RouteDeps, "ctx" | "limits" | "config">,
+	{
+		ctx,
+		limits,
+		config,
+		extensions,
+	}: Pick<RouteDeps, "ctx" | "limits" | "config" | "extensions">,
 	c: Context<AppEnv>,
 	raw: string,
 ): Promise<void> {
@@ -180,7 +195,7 @@ export async function authenticateBearer(
 	const path = c.req.path.startsWith(API_PREFIX)
 		? c.req.path.slice(API_PREFIX.length)
 		: c.req.path;
-	if (!bearerAllowed(c.req.method, path))
+	if (!bearerAllowed(c.req.method, path, extensions?.bearerRules()))
 		throw new PulsoError(
 			"forbidden",
 			"Esta acción solo se hace desde el navegador, con tu sesión",

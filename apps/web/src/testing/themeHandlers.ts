@@ -25,7 +25,16 @@ export const publishedInstance = (db: FakeDb): PulsoJson => ({
 		password: true,
 		google: db.instance.auth.google,
 		github: db.instance.auth.github,
+		methods: db.instance.auth.methods,
 	},
+	...(db.instance.extension
+		? {
+				extension: {
+					id: db.instance.extension.id,
+					version: db.instance.extension.version,
+				},
+			}
+		: {}),
 	mcp: { url: db.mcp.url, requiresHttps: db.mcp.requiresHttps, oauth: true },
 	theme: { ...db.theme, name: db.instance.name, workspaceId: null },
 });

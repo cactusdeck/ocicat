@@ -1,4 +1,5 @@
 import type {
+	Actor,
 	Ctx,
 	Dialect,
 	ExtensionHooks,
@@ -7,7 +8,7 @@ import type {
 	Policy,
 } from "@cactusdeck/pulso-core";
 import type { z } from "@cactusdeck/pulso-shared";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import type { JobStep } from "../jobs";
 import type { ToolReply } from "../mcp/format";
 import type { Call } from "../mcp/tools";
@@ -17,6 +18,15 @@ import type { Call } from "../mcp/tools";
  * left `incompatible` and never set up.
  */
 export const HOST_API_VERSION = 1;
+
+/**
+ * The environment of an extension's routes: who is calling is `c.env.actor`.
+ * `null` is nobody; what they may do is the module's to decide.
+ */
+export type ExtEnv = { Bindings: { actor: Actor | null } };
+
+/** An extension's app: typed with `ExtEnv`, or a plain one that never reads the actor. */
+export type ExtRoutes = Hono<ExtEnv> | Hono;
 
 /**
  * What an extension receives in `setup`: this process's one `ctx` (the same
@@ -52,14 +62,27 @@ export interface HostApi {
 		warn(message: string): void;
 		error(message: string): void;
 	};
-	// Task 3 adds `auth.signIn`, task 4 `mcp.run`.
+	auth: {
+		/**
+		 * Signs `userId` in on the response of `c`, a context of the extension's
+		 * routes: a new session and its cookie, the caller's own session closed,
+		 * and a redirect to `next` (an in-app path, else `/`). Return what it
+		 * returns. Not a person, disabled or called with a token: `forbidden`.
+		 */
+		signIn(
+			c: Context,
+			userId: string,
+			options?: { next?: string | null },
+		): Promise<Response>;
+	};
+	// Task 4 adds `mcp.run`.
 }
 
 /** A sign-in button of the extension (served by its routes). */
 export type LoginMethod = {
 	id: string;
 	label: { es: string; en: string };
-	/** Relative to `/api/v1/ext/<id>/`. */
+	/** Relative to `/api/v1/ext/<id>/`, with or without a first slash: plain segments, no query. */
 	path: string;
 };
 
@@ -135,13 +158,27 @@ export interface ExtensionParts {
 	 */
 	start?(): Promise<void>;
 	stop?(): Promise<void>;
-	/** Served under `/api/v1/ext/<id>/` (task 3). */
-	routes?: Hono;
-	/** Of `routes`, the ones a token may call, relative to `/api/v1/ext/<id>/` (task 3). */
+	/**
+	 * Served under `/api/v1/ext/<id>/`, with paths relative to it, after Pulso's
+	 * Origin check and session (or token): a write from another origin never
+	 * gets here. No size limit is put on the body. What they throw gets Pulso's
+	 * error body (unless the app has its own `onError`); an unknown path is
+	 * Pulso's 404.
+	 */
+	routes?: ExtRoutes;
+	/**
+	 * Of `routes`, the ones a token may call, as `["GET", "/items/:"]`: paths
+	 * of plain segments, where `:` alone is any one segment. A rule that is
+	 * anything else is ignored, with a warning. Without one, no token gets in.
+	 */
 	bearerRules?: Array<[method: string, path: string]>;
-	/** Sign-in buttons (task 3). */
+	/** Sign-in buttons, public: their route signs in with `host.auth.signIn`. */
 	loginMethods?: LoginMethod[];
-	/** The web chunk, served to signed-in sessions only (task 3). */
+	/**
+	 * The web chunk, served to signed-in sessions only at
+	 * `/ext/<id>/<hash>/<path>` and cached for good: the hash follows the id
+	 * and the version, so other files need another version.
+	 */
 	web?: {
 		entry: string;
 		asset(path: string): Promise<{ body: Uint8Array; type: string } | null>;

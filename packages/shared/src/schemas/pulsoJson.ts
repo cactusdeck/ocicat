@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ThemeDTO } from "./appearance";
+import { AuthMethodDTO } from "./instance";
 
 export const API_VERSION = 1;
 export const PULSO_JSON_FORMAT = 1;
@@ -18,7 +19,10 @@ export const PulsoJson = z.object({
 		password: z.literal(true),
 		google: z.boolean(),
 		github: z.boolean(),
+		methods: z.array(AuthMethodDTO),
 	}),
+	/** The active extension, if any. */
+	extension: z.object({ id: z.string(), version: z.string() }).optional(),
 	mcp: z.object({
 		url: z.string(),
 		requiresHttps: z.boolean(),

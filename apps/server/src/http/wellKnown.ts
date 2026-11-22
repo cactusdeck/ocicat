@@ -8,6 +8,7 @@ import {
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { isLocalOrigin } from "../config";
+import { publishedExtension } from "../extensions/published";
 import type { RouteDeps } from "./app";
 import { digest, matches, notModified } from "./conditional";
 import type { AppEnv } from "./session";
@@ -27,7 +28,11 @@ export function resourceUrl(publicUrl: string): string {
  * any origin: web MCP clients fetch them from the browser. Outside `/api/*`, so
  * no session, no Origin check.
  */
-export function wellKnownRoutes({ ctx, config }: RouteDeps): Hono<AppEnv> {
+export function wellKnownRoutes({
+	ctx,
+	config,
+	extensions,
+}: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
 	const base = baseUrl(config.publicUrl);
 
@@ -82,13 +87,17 @@ export function wellKnownRoutes({ ctx, config }: RouteDeps): Hono<AppEnv> {
 			getInstance(ctx),
 			getInstanceTheme(ctx),
 		]);
+		const { extension, methods } = publishedExtension(extensions?.active());
 		const doc: PulsoJson = {
 			format: PULSO_JSON_FORMAT,
 			name: instance.name,
 			url: base,
 			version: instance.version,
 			api: { version: instance.apiVersion, base: "/api/v1" },
-			auth: instance.auth,
+			auth: { ...instance.auth, methods },
+			...(extension
+				? { extension: { id: extension.id, version: extension.version } }
+				: {}),
 			mcp: {
 				url: resourceUrl(config.publicUrl),
 				requiresHttps: !isLocalOrigin(config.publicUrl),

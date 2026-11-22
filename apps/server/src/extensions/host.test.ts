@@ -1081,3 +1081,144 @@ describe("ExtensionHost: tokenActions in both lists", {
 		).toHaveLength(1);
 	});
 });
+
+describe("ExtensionHost.enter (calls in flight)", { timeout: 30_000 }, () => {
+	it("lets nobody in without an extension", async () => {
+		const w = await world();
+		expect(w.host.enter()).toBeNull();
+		await w.host.activate(tableless());
+		await w.host.deactivate();
+		expect(w.host.enter()).toBeNull();
+	});
+
+	it("hands out what is plugged in, and deactivation waits for every call to leave", async () => {
+		const w = await world();
+		const ext = tableless();
+		await w.host.activate(ext);
+		const first = w.host.enter();
+		const second = w.host.enter();
+		expect(first?.ext).toBe(ext);
+		expect(first?.parts).toBe(w.host.active()?.parts);
+		const off = w.host.deactivate();
+		await settle();
+		expect(w.host.active()).toBeNull();
+		expect(ext.probe.calls).not.toContain("sample:dispose");
+		expect(w.host.enter()).toBeNull();
+		first?.leave();
+		// Leaving twice is leaving once.
+		first?.leave();
+		await settle();
+		expect(ext.probe.calls).not.toContain("sample:dispose");
+		second?.leave();
+		await off;
+		expect(ext.probe.calls).toContain("sample:dispose");
+	});
+
+	it("lets nobody in once the unplugging ran, before its commit", async () => {
+		const w = await world();
+		await w.host.activate(tableless());
+		expect(w.host.bearerRules()).toEqual([["GET", "/ext/sample/hello"]]);
+		const { db } = w.ctx;
+		const transaction = db.transaction.bind(db);
+		const unplugged = deferred();
+		const gate = deferred();
+		const spy = ((run: (tx: unknown) => Promise<unknown>) =>
+			transaction(async (tx) => {
+				const result = await run(tx);
+				unplugged.resolve();
+				await gate.promise;
+				return result;
+			})) as unknown as typeof db.transaction;
+		db.transaction = spy;
+		const off = w.host.deactivate();
+		await unplugged.promise;
+		expect(w.host.active()).not.toBeNull();
+		expect(w.host.enter()).toBeNull();
+		expect(w.host.bearerRules()).toEqual([]);
+		gate.resolve();
+		await off;
+		db.transaction = transaction as typeof db.transaction;
+	});
+
+	it("is open during start, and a failed start waits for who entered", async () => {
+		const w = await world();
+		let call: ReturnType<ExtensionHost["enter"]> = null;
+		let disposed = false;
+		const ext = tableless({
+			parts: {
+				start: async () => {
+					call = w.host.enter();
+					throw new Error("start roto");
+				},
+				dispose: async () => {
+					disposed = true;
+				},
+			},
+		});
+		const done = w.host.activate(ext);
+		await settle();
+		expect(call).not.toBeNull();
+		expect(disposed).toBe(false);
+		(call as unknown as { leave(): void }).leave();
+		expect((await done).state).toBe("failed");
+		expect(disposed).toBe(true);
+	});
+
+	it("a call's after-commit work runs before dispose", async () => {
+		const w = await world();
+		const order: string[] = [];
+		await w.host.activate(
+			tableless({ parts: { dispose: async () => void order.push("dispose") } }),
+		);
+		const call = w.host.enter();
+		const off = w.host.deactivate();
+		await settle();
+		await runTx(w.ctx, async (tx) => {
+			queueAfterCommit(tx, async () => {
+				await settle();
+				order.push("after");
+			});
+		});
+		call?.leave();
+		await off;
+		expect(order).toEqual(["after", "dispose"]);
+	});
+});
+
+describe("the HTTP pieces an extension brings", { timeout: 30_000 }, () => {
+	const asset = async () => null;
+	const label = { es: "Entrar", en: "Sign in" };
+	const method = (path: unknown) => [{ id: "sso", label, path }];
+	const cases: [string, Partial<Record<keyof ExtensionParts, unknown>>][] = [
+		["routes that are no app", { routes: {} }],
+		["bearerRules that are no list", { bearerRules: "GET /hello" }],
+		["web without asset", { web: { entry: "main.js" } }],
+		["web null", { web: null }],
+		["an entry that climbs", { web: { entry: "../main.js", asset } }],
+		["an absolute entry", { web: { entry: "/main.js", asset } }],
+		[
+			"an entry elsewhere",
+			{ web: { entry: "https://evil.example/x.js", asset } },
+		],
+		["methods that are no list", { loginMethods: {} }],
+		["a method without id", { loginMethods: [{ label, path: "/x" }] }],
+		["a method without a label", { loginMethods: [{ id: "a", path: "/x" }] }],
+		[
+			"two methods with one id",
+			{ loginMethods: [...method("/a"), ...method("/b")] },
+		],
+		["a script as path", { loginMethods: method("javascript:alert(1)") }],
+		["a path elsewhere", { loginMethods: method("https://evil.example/x") }],
+		["a path with a host", { loginMethods: method("//evil.example/x") }],
+		["a path that climbs", { loginMethods: method("/../../me") }],
+		["a path with a query", { loginMethods: method("/start?next=/x") }],
+		["an empty path", { loginMethods: method("/") }],
+	];
+	it.each(cases)("%s: failed, nothing plugged in", async (_name, parts) => {
+		const w = await world();
+		const status = await w.host.activate(tableless({ parts }));
+		expect(status.state).toBe("failed");
+		expect(w.host.enter()).toBeNull();
+		expect(seams(w.ctx)).toEqual(EMPTY);
+	});
+});

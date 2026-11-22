@@ -1,5 +1,5 @@
 import type { Dialect, Migration } from "@cactusdeck/pulso-core";
-import type { Extension, ExtensionParts, HostApi } from "../types";
+import type { ExtEnv, Extension, ExtensionParts, HostApi } from "../types";
 
 // A neutral extension that brings one piece of every kind, for the host's
 // tests (and later the HTTP, MCP, brand and web ones). It knows nothing of
@@ -22,6 +22,8 @@ export type SampleProbe = {
 	calls: string[];
 	host: HostApi | null;
 	started: boolean;
+	/** Whom the sample's sign-in lets in (nobody until a test says so). */
+	signInAs: string | null;
 };
 
 export type SampleOptions = {
@@ -60,6 +62,7 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 		calls: options.calls ?? [],
 		host: null,
 		started: false,
+		signInAs: null,
 	};
 	const note = (what: string) => probe.calls.push(`${id}:${what}`);
 	const failIf = (where: SampleOptions["throwIn"]) => {
@@ -82,9 +85,19 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 			failIf("setup");
 			const { z } = host.lib;
 			const notes = notesTable(host.lib.drizzle.sqlite, id);
-			const routes = new host.lib.Hono().get("/hello", (c) =>
-				c.json({ hello: id }),
-			);
+			const routes = new host.lib.Hono<ExtEnv>()
+				.get("/hello", (c) => {
+					const { actor } = c.env;
+					return c.json({
+						hello: id,
+						userId: actor?.kind === "user" ? actor.userId : null,
+					});
+				})
+				.get("/login/start", (c) =>
+					host.auth.signIn(c, probe.signInAs ?? "", {
+						next: c.req.query("next"),
+					}),
+				);
 			const parts: ExtensionParts = {
 				migrations: {
 					sqlite: migrations("sqlite"),
@@ -136,7 +149,7 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 					failIf("stop");
 				},
 				routes,
-				bearerRules: [],
+				bearerRules: [["GET", "/hello"]],
 				loginMethods: [
 					{
 						id: "sample",

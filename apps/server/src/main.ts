@@ -124,6 +124,7 @@ async function main(): Promise<void> {
 	const app = createApp({
 		ctx,
 		config,
+		extensions,
 		setupToken,
 		mcp,
 		limits,

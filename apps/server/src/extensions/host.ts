@@ -1,14 +1,17 @@
 import * as core from "@cactusdeck/pulso-core";
 import {
 	afterCommitIdle,
+	assertNoToken,
 	type Ctx,
 	type ExtensionHooks,
 	FILE_KEY,
 	type FileStore,
+	logout,
 	type Migration,
 	migrateExtension,
 	type Policy,
 	runTx,
+	signInPerson,
 } from "@cactusdeck/pulso-core";
 import * as shared from "@cactusdeck/pulso-shared";
 import { EXTENSION_ID } from "@cactusdeck/pulso-shared";
@@ -17,14 +20,29 @@ import * as pgCore from "drizzle-orm/pg-core";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
+import { sanitizeNext } from "../http/routes/oauth";
+import { setSessionCookie } from "../http/session";
 import type { JobStep } from "../jobs";
+import { isPlainPath, methodPath } from "./published";
 import {
+	type ExtEnv,
 	type Extension,
 	type ExtensionParts,
 	type ExtensionStatus,
 	HOST_API_VERSION,
 	type HostApi,
 } from "./types";
+
+/** One call into the active extension, from entering to leaving. */
+export type ExtensionCall = {
+	ext: Extension;
+	parts: ExtensionParts;
+	/** Says the call is over; calling it again does nothing. */
+	leave(): void;
+};
+
+/** How long a deactivation waits for the calls in flight before disposing anyway. */
+const CALLS_WAIT_MS = 5_000;
 
 /** The one place an extension plugs into (and out of) a running Pulso. */
 export interface ExtensionHost {
@@ -35,15 +53,28 @@ export interface ExtensionHost {
 	activate(ext: Extension): Promise<ExtensionStatus>;
 	/**
 	 * Unplugs the active extension, if any; its tables and data stay. Before
-	 * `dispose` it waits for the module's maintenance step in flight and for
-	 * the after-commit work already queued (so never await it, or `activate`,
-	 * from either of those: it would wait for itself).
+	 * `dispose` it waits for the calls in flight (5 s at most), for the
+	 * module's maintenance step in flight and for the after-commit work already
+	 * queued (so never await it, or `activate`, from any of those: it would
+	 * wait for itself).
 	 */
 	deactivate(): Promise<void>;
 	/** `active` exactly while `active()` is not null. */
 	status(): ExtensionStatus;
 	/** The extension plugged in right now: from its swap in to its swap out. */
 	active(): { ext: Extension; parts: ExtensionParts } | null;
+	/**
+	 * Enters the active extension for one call (a request, a file, a tool
+	 * run): `null` once it is unplugged, else what is plugged in, which stays
+	 * undisposed until `leave()` (5 s at most after it is unplugged). Always
+	 * leave, in a `finally`.
+	 */
+	enter(): ExtensionCall | null;
+	/**
+	 * What a token may call of the active extension: its valid rules, as paths
+	 * after `/api/v1`, all under `/ext/<id>/`.
+	 */
+	bearerRules(): ReadonlyArray<readonly [method: string, path: string]>;
 	/**
 	 * The active extension's housekeeping steps, wrapped: they never throw, and
 	 * one called after its extension left does nothing.
@@ -87,6 +118,11 @@ type Plugged = {
 	live: boolean;
 	/** The maintenance steps running right now. */
 	inFlight: Set<Promise<string>>;
+	/** The calls that entered and have not left. */
+	calls: number;
+	/** Called when the last of them leaves. */
+	lastLeft: (() => void) | null;
+	bearerRules: Array<[method: string, path: string]>;
 	/** Delegates to the module's policy while `live`. */
 	policy: Policy | null;
 	listeners: Pick<ExtensionHooks, "taskEvents" | "adminEvents" | "afterCommit">;
@@ -99,9 +135,43 @@ const LISTENERS = ["taskEvents", "adminEvents", "afterCommit"] as const;
 const messageOf = (e: unknown): string =>
 	e instanceof Error ? e.message : String(e);
 
+const TOKEN_METHODS = new Set([
+	"GET",
+	"HEAD",
+	"POST",
+	"PUT",
+	"PATCH",
+	"DELETE",
+]);
+/** Plain segments, or `:` alone for any one: nothing a regular expression reads otherwise, dots aside. */
+const RULE_PATH = /^\/$|^(?:\/(?::|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))+$/;
+
 /** `list` without the very functions in `taken` (by identity). */
 const without = <T>(list: readonly T[], taken: readonly T[]): T[] =>
 	list.filter((item) => !taken.includes(item));
+
+/** Their paths become links of the sign-in screen: only paths of the extension's routes. */
+function checkLoginMethods(value: unknown, bad: (what: string) => never) {
+	if (!Array.isArray(value)) return bad("loginMethods no es una lista");
+	const ids = new Set<string>();
+	for (const item of value) {
+		const m = item as Record<string, unknown> | null;
+		const label = m?.label as Record<string, unknown> | null | undefined;
+		if (
+			typeof m?.id !== "string" ||
+			m.id === "" ||
+			ids.has(m.id) ||
+			typeof label?.es !== "string" ||
+			typeof label.en !== "string" ||
+			typeof m.path !== "string" ||
+			!isPlainPath(methodPath(m.path))
+		)
+			return bad(
+				"cada método de loginMethods lleva un id sin repetir, label { es, en } y una ruta del módulo",
+			);
+		ids.add(m.id);
+	}
+}
 
 /** Throws when `parts` is not what `setup` must return (only the pieces the host plugs in here). */
 function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
@@ -150,6 +220,23 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 			)
 		)
 			bad("maintenance no es una lista de pasos { name, run }");
+	}
+	if (p.routes !== undefined) {
+		const app = p.routes as { fetch?: unknown; routes?: unknown } | null;
+		if (typeof app?.fetch !== "function" || !Array.isArray(app.routes))
+			bad("routes no es una aplicación de Hono");
+	}
+	if (p.bearerRules !== undefined && !Array.isArray(p.bearerRules))
+		bad("bearerRules no es una lista");
+	if (p.loginMethods !== undefined) checkLoginMethods(p.loginMethods, bad);
+	if (p.web !== undefined) {
+		const web = p.web as { entry?: unknown; asset?: unknown } | null;
+		if (
+			typeof web?.entry !== "string" ||
+			!isPlainPath(web.entry) ||
+			typeof web.asset !== "function"
+		)
+			bad("web no trae una entrada relativa y una función asset");
 	}
 	if (p.migrations !== undefined) {
 		const all = p.migrations as Record<string, unknown> | null;
@@ -236,6 +323,20 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		};
 	};
 
+	const signIn: HostApi["auth"]["signIn"] = async (c, userId, options) => {
+		const actor = (c.env as ExtEnv["Bindings"] | undefined)?.actor ?? null;
+		const next = sanitizeNext(options?.next ?? undefined);
+		// A token must not turn into a session, whoever it belongs to.
+		assertNoToken(actor);
+		const token = await signInPerson(ctx, userId, {
+			userAgent: c.req.header("user-agent") ?? "",
+		});
+		// The cookie is about to be replaced: the session it pointed at must not outlive it.
+		if (actor) await logout(ctx, actor);
+		setSessionCookie(c, deps.config, token);
+		return c.redirect(`${deps.config.publicUrl}${next}`, 302);
+	};
+
 	const hostApi = (id: string): HostApi => ({
 		apiVersion: HOST_API_VERSION,
 		pulsoVersion: ctx.version,
@@ -249,6 +350,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			drizzle: { orm, sqlite: sqliteCore, pg: pgCore },
 		},
 		files: filesOf(id),
+		auth: { signIn },
 		log: {
 			info: (m) => log.info(`[ext:${id}] ${m}`),
 			warn: (m) => log.warn(`[ext:${id}] ${m}`),
@@ -279,12 +381,33 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			);
 			return false;
 		});
+		const bearerRules = (parts.bearerRules ?? []).flatMap(
+			(rule): Plugged["bearerRules"] => {
+				const [method, path] = Array.isArray(rule) ? rule : [];
+				if (
+					typeof method === "string" &&
+					typeof path === "string" &&
+					TOKEN_METHODS.has(method.toUpperCase()) &&
+					RULE_PATH.test(path) &&
+					// An absolute path of the API is meant for a route that is not the module's.
+					!path.startsWith("/api/")
+				)
+					return [[method.toUpperCase(), `/ext/${ext.id}${path}`]];
+				log.warn(
+					`${tag} se ignora la regla de token «${String(method)} ${String(path)}»: solo valen un método y una ruta simple dentro de /api/v1/ext/${ext.id}/`,
+				);
+				return [];
+			},
+		);
 		const { policy } = parts;
 		const plan: Plugged = {
 			ext,
 			parts,
 			live: false,
 			inFlight: new Set(),
+			calls: 0,
+			lastLeft: null,
+			bearerRules,
 			// Whoever read the list while it was plugged in may still call it.
 			policy: policy
 				? (q, next) => (plan.live ? policy(q, next) : next())
@@ -361,6 +484,40 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		state = { state: "active", id: p.ext.id, version: p.ext.version };
 		notify();
 	};
+	/** Resolves once every call that entered `p` left, or 5 s later with a warning. */
+	const callsDone = (p: Plugged): Promise<void> => {
+		if (p.calls === 0) return Promise.resolve();
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => {
+				p.lastLeft = null;
+				log.warn(
+					`[ext:${p.ext.id}] las llamadas en curso (${p.calls}) no terminaron en ${CALLS_WAIT_MS / 1000} s; se sigue con la desactivación`,
+				);
+				resolve();
+			}, CALLS_WAIT_MS);
+			p.lastLeft = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+		});
+	};
+	const enter = (): ExtensionCall | null => {
+		const p = current;
+		// `live` goes first: a call that arrives while the unplugging commits stays out.
+		if (!p?.live) return null;
+		p.calls++;
+		let left = false;
+		return {
+			ext: p.ext,
+			parts: p.parts,
+			leave() {
+				if (left) return;
+				left = true;
+				p.calls--;
+				if (p.calls === 0) p.lastLeft?.();
+			},
+		};
+	};
 	/**
 	 * Takes `p` out, whatever became of its swap in, says so when it was
 	 * active (`after` is then the status) and waits until nothing of it runs.
@@ -377,8 +534,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			state = after;
 			notify();
 		}
-		// Before `dispose` takes away what they use: the steps in flight first
-		// (they may commit), then what committed for its listeners.
+		// Before `dispose` takes away what they use: the calls and the steps in
+		// flight first (they may commit), then what committed for its listeners.
+		await callsDone(p);
 		await Promise.all(p.inFlight);
 		await afterCommitIdle(ctx);
 	};
@@ -484,6 +642,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		deactivate: () => serial(deactivateNow),
 		status: () => state,
 		active: () => (current ? { ext: current.ext, parts: current.parts } : null),
+		enter,
+		bearerRules: () => (current?.live ? current.bearerRules : []),
 		maintenanceSteps: () => current?.steps ?? [],
 		onChange(fn) {
 			watchers.add(fn);

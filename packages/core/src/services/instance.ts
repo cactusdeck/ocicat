@@ -36,9 +36,11 @@ export async function getInstance(ctx: Ctx): Promise<InstanceDTO> {
 			password: true,
 			google: ctx.providers.google,
 			github: ctx.providers.github,
+			methods: [],
 		},
+		// The HTTP layer knows the extension, the setup token and the time zone; core never does.
+		extension: null,
 		mail: await mailReady(ctx),
-		// The HTTP layer knows about the setup token and the time zone; core never does.
 		setupTokenRequired: false,
 		timeZone: "UTC",
 	};

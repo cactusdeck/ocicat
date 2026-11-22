@@ -53,6 +53,27 @@ export async function createSession(
 	return token;
 }
 
+/**
+ * A sign-in decided outside core (an extension's method): a session for that
+ * person. Anyone else (disabled, an agent, nobody) is `forbidden`.
+ */
+export async function signInPerson(
+	ctx: Ctx,
+	userId: string,
+	meta: { userAgent?: string } = {},
+): Promise<string> {
+	return runTx(ctx, async (tx) => {
+		const [who] = await tx
+			.select({ kind: users.kind, disabledAt: users.disabledAt })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1);
+		if (who?.kind !== "person" || who.disabledAt !== null)
+			throw new PulsoError("forbidden", "Esa cuenta no puede iniciar sesión");
+		return createSession(ctx, tx, userId, meta.userAgent);
+	});
+}
+
 // A real hash from the configured hasher, so verification costs the same
 // whether or not the account exists. Computed once per hasher, so per-request
 // copies of the ctx share it.

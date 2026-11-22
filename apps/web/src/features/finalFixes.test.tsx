@@ -315,7 +315,7 @@ describe("the screen's language travels with the new account", () => {
 				session: null,
 				previews: { tok: preview },
 				instance: makeInstance({
-					auth: { password: true, google: true, github: false },
+					auth: { password: true, google: true, github: false, methods: [] },
 				}),
 			},
 		});

@@ -148,6 +148,44 @@ describe("workspace, team and invitation schemas", () => {
 });
 
 describe("DTO schemas", () => {
+	it("an instance names its extension and its sign-in methods", () => {
+		const doc = {
+			name: "Acme",
+			setupDone: true,
+			version: "0.1.0",
+			apiVersion: 1,
+			auth: {
+				password: true,
+				google: false,
+				github: false,
+				methods: [
+					{
+						id: "sso",
+						label: { es: "Entrar", en: "Sign in" },
+						href: "/api/v1/ext/sample/start",
+					},
+				],
+			},
+			extension: {
+				id: "sample",
+				version: "1.0.0",
+				web: "/ext/sample/0123456789ab/main.js",
+			},
+			mail: false,
+			setupTokenRequired: false,
+			timeZone: "UTC",
+		};
+		expect(InstanceDTO.parse(doc)).toEqual(doc);
+		const { extension: _, ...without } = doc;
+		expect(InstanceDTO.safeParse(without).success).toBe(false);
+		expect(
+			InstanceDTO.safeParse({
+				...doc,
+				auth: { password: true, google: false, github: false },
+			}).success,
+		).toBe(false);
+	});
+
 	it("parse an instance and a me payload", () => {
 		expect(
 			InstanceDTO.parse({
@@ -155,7 +193,8 @@ describe("DTO schemas", () => {
 				setupDone: true,
 				version: "0.1.0",
 				apiVersion: 1,
-				auth: { password: true, google: false, github: false },
+				auth: { password: true, google: false, github: false, methods: [] },
+				extension: null,
 				mail: false,
 				setupTokenRequired: false,
 				timeZone: "America/Lima",

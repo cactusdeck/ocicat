@@ -17,6 +17,7 @@ import {
 	logout,
 	resolveSession,
 	revokeUserSessions,
+	signInPerson,
 } from "./auth";
 import { confirmPasswordReset, requestPasswordReset } from "./passwordReset";
 import { changePassword, updateProfile } from "./users";
@@ -437,5 +438,30 @@ describe("login races", () => {
 		expect(
 			await ctx.db.select().from(sessions).where(eq(sessions.userId, user.id)),
 		).toHaveLength(1);
+	});
+});
+
+describe("signInPerson", () => {
+	it("gives an enabled person a session that resolves", async () => {
+		const ctx = await createTestCtx();
+		const { user } = await seedSetup(ctx);
+		const token = await signInPerson(ctx, user.id, { userAgent: "UA" });
+		expect((await resolveSession(ctx, token))?.user.id).toBe(user.id);
+	});
+
+	it("refuses a disabled person, an agent and nobody with forbidden, writing nothing", async () => {
+		const ctx = await createTestCtx();
+		const { user } = await seedSetup(ctx);
+		const agent = await seedUser(ctx, { kind: "agent" });
+		await ctx.db
+			.update(users)
+			.set({ disabledAt: ctx.now() })
+			.where(eq(users.id, user.id));
+		const before = (await ctx.db.select().from(sessions)).length;
+		for (const id of [user.id, agent.id, "no-such-user"])
+			await expect(signInPerson(ctx, id)).rejects.toMatchObject({
+				code: "forbidden",
+			});
+		expect(await ctx.db.select().from(sessions)).toHaveLength(before);
 	});
 });

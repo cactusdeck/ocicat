@@ -247,7 +247,7 @@ describe("sign in", () => {
 			db: {
 				...out,
 				instance: makeInstance({
-					auth: { password: true, google: true, github: false },
+					auth: { password: true, google: true, github: false, methods: [] },
 				}),
 			},
 		});
@@ -269,6 +269,48 @@ describe("sign in", () => {
 		).not.toBeInTheDocument();
 	});
 
+	const sso = {
+		id: "sso",
+		label: { es: "Entrar con la empresa", en: "Sign in with the company" },
+		href: "/api/v1/ext/sample/login/start",
+	};
+	const withMethod = (google = false) => ({
+		...out,
+		instance: makeInstance({
+			auth: { password: true, google, github: false, methods: [sso] },
+		}),
+	});
+
+	it("paints the extension's method in Spanish, with the providers' query", async () => {
+		await renderApp("/login?next=%2Fw%2Facme", {
+			locale: "es",
+			db: withMethod(),
+		});
+		const link = await screen.findByRole("link", {
+			name: "Entrar con la empresa",
+		});
+		expect(link).toHaveAttribute(
+			"href",
+			"/api/v1/ext/sample/login/start?next=%2Fw%2Facme&locale=es",
+		);
+		expect(screen.getByText("o con tu correo")).toBeInTheDocument();
+		await expectNoA11yViolations();
+	});
+
+	it("paints it in English", async () => {
+		await renderApp("/login", { locale: "en", db: withMethod(true) });
+		expect(
+			await screen.findByRole("link", { name: "Sign in with the company" }),
+		).toHaveAttribute("href", "/api/v1/ext/sample/login/start?locale=en");
+		expect(screen.getByRole("link", { name: /Google/ })).toBeInTheDocument();
+	});
+
+	it("paints nothing with no method, Google or GitHub", async () => {
+		await renderApp("/login", { db: out });
+		await screen.findByRole("heading", { name: "Inicia sesión" });
+		expect(screen.queryByText("o con tu correo")).not.toBeInTheDocument();
+	});
+
 	it("explains a failed provider sign-in", async () => {
 		await renderApp("/login?error=conflict", { db: out });
 		expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -281,7 +323,7 @@ describe("sign in", () => {
 			db: {
 				...out,
 				instance: makeInstance({
-					auth: { password: true, google: true, github: true },
+					auth: { password: true, google: true, github: true, methods: [] },
 				}),
 			},
 		});
@@ -475,7 +517,7 @@ describe("invitation page", () => {
 			db: {
 				...out,
 				instance: makeInstance({
-					auth: { password: true, google: true, github: false },
+					auth: { password: true, google: true, github: false, methods: [] },
 				}),
 				previews: { tok: { ...base, email: null, accountExists: false } },
 			},
@@ -483,6 +525,35 @@ describe("invitation page", () => {
 		expect(await screen.findByRole("link", { name: /Google/ })).toHaveAttribute(
 			"href",
 			"/api/v1/auth/oauth/google/start?invite=tok&locale=es",
+		);
+	});
+
+	it("offers the extension's method with the invitation attached", async () => {
+		await renderApp("/invite/tok", {
+			db: {
+				...out,
+				instance: makeInstance({
+					auth: {
+						password: true,
+						google: false,
+						github: false,
+						methods: [
+							{
+								id: "sso",
+								label: { es: "Empresa", en: "Company" },
+								href: "/api/v1/ext/sample/login/start",
+							},
+						],
+					},
+				}),
+				previews: { tok: { ...base, email: null, accountExists: false } },
+			},
+		});
+		expect(
+			await screen.findByRole("link", { name: "Empresa" }),
+		).toHaveAttribute(
+			"href",
+			"/api/v1/ext/sample/login/start?invite=tok&locale=es",
 		);
 	});
 

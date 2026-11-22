@@ -10,7 +10,7 @@ const doc = {
 	url: "https://pulso.example.com",
 	version: "1.0.0",
 	api: { version: 1, base: "/api/v1" },
-	auth: { password: true, google: false, github: true },
+	auth: { password: true, google: false, github: true, methods: [] },
 	mcp: {
 		url: "https://pulso.example.com/mcp",
 		requiresHttps: true,
@@ -44,6 +44,14 @@ describe("PulsoJson", () => {
 				api: { ...doc.api, x: 1 },
 			}).success,
 		).toBe(true);
+	});
+	it("may name the extension, by id and version only", () => {
+		const extension = { id: "sample", version: "1.0.0" };
+		expect(
+			PulsoJson.parse({ ...doc, extension: { ...extension, web: "/x" } })
+				.extension,
+		).toEqual(extension);
+		expect(PulsoJson.parse(doc).extension).toBeUndefined();
 	});
 	it("rejects another format or a workspace theme", () => {
 		expect(PulsoJson.safeParse({ ...doc, format: 2 }).success).toBe(false);

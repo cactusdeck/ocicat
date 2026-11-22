@@ -9,6 +9,7 @@ export default defineConfig({
 			"/.well-known": "http://localhost:3000",
 			"/theme.css": "http://localhost:3000",
 			"/brand": "http://localhost:3000",
+			"/ext/": "http://localhost:3000",
 			"/mcp": "http://localhost:3000",
 		},
 	},

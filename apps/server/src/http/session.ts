@@ -26,7 +26,7 @@ export type AppEnv = {
  * `pulso_session` cookie.
  */
 export function sessionMiddleware(
-	deps: Pick<RouteDeps, "ctx" | "limits" | "config">,
+	deps: Pick<RouteDeps, "ctx" | "limits" | "config" | "extensions">,
 ): MiddlewareHandler<AppEnv> {
 	const { ctx } = deps;
 	return async (c, next) => {
