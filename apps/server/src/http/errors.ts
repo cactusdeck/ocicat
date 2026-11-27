@@ -83,12 +83,14 @@ function httpExceptionResponse(err: HTTPException, c: Context): Response {
 }
 
 /**
- * The segment after these carries a one-time token: the API routes
- * (`/invitations/by-token/:token`, `/unsubscribe/:token`) and the web pages
- * the mails link to (`/invite`, `/reset`, `/verify-email`, `/unsubscribe`).
+ * The segment after these carries a token: the API routes
+ * (`/invitations/by-token/:token`, `/unsubscribe/:token`,
+ * `/public/boards/:token`) and the web pages that hold one (`/invite`,
+ * `/reset`, `/verify-email`, `/unsubscribe`, `/public`). `/public/boards/…`
+ * is the API's: its token is the segment after `boards`.
  */
 const TOKEN_SEGMENT =
-	/\/(by-token|invite|reset|verify-email|unsubscribe)\/[^/]+/g;
+	/\/(by-token|invite|reset|verify-email|unsubscribe|boards|public)\/(?!boards\/)[^/]+/g;
 
 /** `path` fit for a log line: a one-time token is never written. */
 function redactPath(path: string): string {

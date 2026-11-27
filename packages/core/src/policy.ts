@@ -293,7 +293,10 @@ async function canOnProject(
 	resource: { workspaceId: string; projectId: string },
 	memo?: AccessMemo,
 ): Promise<boolean> {
-	if (!PROJECT_ACTIONS.includes(action) || role === null) return false;
+	// Sharing has its own rule: a workspace admin's, never a member's.
+	const share = action === "project.share";
+	if ((!share && !PROJECT_ACTIONS.includes(action)) || role === null)
+		return false;
 	let visibility: string | undefined;
 	if (memo) visibility = (await memo.visibility()).get(resource.projectId);
 	else {
@@ -319,6 +322,7 @@ async function canOnProject(
 			? (await memo.teamGrants()).has(resource.projectId)
 			: hasTeamGrant(db, resource.projectId, userId);
 	if (role === "admin") return true;
+	if (share) return false;
 	if (role === "guest")
 		return GUEST_PROJECT_ACTIONS.includes(action) && (await direct());
 	if (role !== "member") return false;

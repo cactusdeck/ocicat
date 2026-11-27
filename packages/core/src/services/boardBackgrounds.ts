@@ -102,7 +102,7 @@ export async function setBoardBackgroundImage(
 				data: { fields: "background" },
 			});
 
-			return toProjectDetail(tx, { ...project, background }, actor);
+			return toProjectDetail(ctx, tx, { ...project, background }, actor);
 		});
 		if (replaced !== null) await removeFile(ctx, replaced);
 		return detail;
@@ -147,7 +147,7 @@ export async function clearBoardBackground(
 				data: { fields: "background" },
 			});
 		}
-		return toProjectDetail(tx, { ...project, background: null }, actor);
+		return toProjectDetail(ctx, tx, { ...project, background: null }, actor);
 	});
 	if (removed !== null) await removeFile(ctx, removed);
 	return detail;

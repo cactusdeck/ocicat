@@ -45,6 +45,11 @@ export const ADMIN_EVENT_KINDS = [
 	"project.archived",
 	/** `setProjectAccess`. */
 	"project.access_changed",
+	/**
+	 * `createPublicLink`, `revokePublicLink`: `data.change` is `created` or
+	 * `revoked`. Never the link, nor its token or any part of it.
+	 */
+	"project.shared",
 	/** Any team created, renamed, deleted, or a member added or removed (`data.change`). */
 	"team.changed",
 	/** Any label created, renamed or recoloured, or deleted (`data.change`). */

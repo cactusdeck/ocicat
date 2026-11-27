@@ -275,6 +275,28 @@ export const boardBackgrounds = sqliteTable("board_backgrounds", {
 	createdAt: integer("created_at").notNull(),
 });
 
+/**
+ * A project's read-only public link ("Compartir"): one live row per project
+ * (`revoked_at` null). The token is never stored: `token_hash` (sha256) finds
+ * the link and `token_enc` (`ctx.secrets`) shows it again to whoever manages
+ * it. The link belongs to the project, not to its creator.
+ */
+export const publicLinks = sqliteTable(
+	"public_links",
+	{
+		id: text("id").primaryKey(),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => projects.id, cascade),
+		tokenHash: text("token_hash").notNull().unique(),
+		tokenEnc: text("token_enc").notNull(),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+		revokedAt: integer("revoked_at"),
+	},
+	(t) => [index("public_links_project_id_idx").on(t.projectId)],
+);
+
 /** The current and every previous key of each project: old references keep resolving and nobody else can reuse the prefix. */
 export const projectKeys = sqliteTable(
 	"project_keys",

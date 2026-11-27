@@ -86,6 +86,7 @@ export * from "./services/people";
 export * from "./services/presence";
 export * from "./services/progress";
 export * from "./services/projects";
+export * from "./services/publicLinks";
 export * from "./services/realtime";
 export * from "./services/refs";
 export * from "./services/relations";

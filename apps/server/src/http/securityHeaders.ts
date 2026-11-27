@@ -40,7 +40,9 @@ export function securityHeaders(config: Config): MiddlewareHandler {
 	return async (c, next) => {
 		await next();
 		c.header("X-Content-Type-Options", "nosniff");
-		c.header("Referrer-Policy", "same-origin");
+		// The public board's page and API say `no-referrer` themselves (their address is a credential).
+		if (!c.res.headers.has("Referrer-Policy"))
+			c.header("Referrer-Policy", "same-origin");
 		c.header("X-Frame-Options", "DENY");
 		if (!startsWithAny(c.req.path, OWN_POLICY))
 			c.header("Content-Security-Policy", policy);

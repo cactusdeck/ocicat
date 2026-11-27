@@ -44,6 +44,13 @@ export type Limits = {
 	 * limited.
 	 */
 	githubHook: RateLimiter;
+	/**
+	 * Public board reads through a live link, per IP: 600 every 15 minutes
+	 * (a page polls once a minute; an office behind one address holds many).
+	 */
+	publicLink: RateLimiter;
+	/** Public board links that open nothing (unknown, malformed, revoked), per IP: 30 every 15 minutes. */
+	publicLinkMiss: RateLimiter;
 };
 
 export function createLimits(now?: () => number): Limits {
@@ -60,6 +67,8 @@ export function createLimits(now?: () => number): Limits {
 		mailTest: make(5),
 		verifyConfirm: make(10),
 		unsubscribe: make(60),
+		publicLink: make(600),
+		publicLinkMiss: make(30),
 		verifyRequest: createRateLimiter({
 			limit: 5,
 			windowMs: 60 * 60 * 1000,

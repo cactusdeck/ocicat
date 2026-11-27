@@ -169,6 +169,9 @@ describe("unknown errors on a path with a one-time token", () => {
 			`/reset/${token}`,
 			`/verify-email/${token}`,
 			`/unsubscribe/${token}`,
+			// The public board: its API and its page.
+			`/api/v1/public/boards/${token}`,
+			`/public/${token}`,
 		];
 		for (const path of paths)
 			expect((await app.request(path, { method: "POST" })).status).toBe(500);
@@ -290,6 +293,24 @@ describe("static files", () => {
 			expect(res.headers.get("cache-control")).toBe("no-cache");
 			expect(res.headers.get("content-type")).toContain("text/html");
 			expect(res.headers.get("x-frame-options")).toBe("DENY");
+		}
+	});
+
+	it("the public board's page is not indexed, cached or referred, and nothing else changes", async () => {
+		const { app } = await makeApp({ webDir: webDir() });
+		const token = "a".repeat(43);
+		const page = await app.request(`/public/${token}`);
+		expect(page.status).toBe(200);
+		expect(await page.text()).toBe("<html>spa</html>");
+		expect(page.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+		expect(page.headers.get("referrer-policy")).toBe("no-referrer");
+		expect(page.headers.get("cache-control")).toBe("no-store");
+		expect(page.headers.get("x-frame-options")).toBe("DENY");
+		for (const path of ["/", "/w/equipo/board/7", "/publico", "/public"]) {
+			const res = await app.request(path);
+			expect(res.headers.get("x-robots-tag"), path).toBeNull();
+			expect(res.headers.get("referrer-policy"), path).toBe("same-origin");
+			expect(res.headers.get("cache-control"), path).toBe("no-cache");
 		}
 	});
 

@@ -51,6 +51,7 @@ Todas las piezas son opcionales.
 - **Los oyentes abortan.** Una política o un oyente de la transacción que lanza hace fallar esa petición entera, también en PostgreSQL: la auditoría y las reglas quedan iguales que el dato. Mientras el módulo falle, esa escritura no se puede hacer.
 - **Los datos quedan.** Desactivar no borra las tablas del módulo ni su tabla de control. Pulso arranca y migra igual con ellas o sin ellas.
 - **Los tokens nunca administran.** La política del módulo no puede dar `instance.manage` a quien no lo tiene, ni nada a un token fuera de sus límites o a un usuario deshabilitado. Pulso lo comprueba **después** de la política.
+- **`project.share` es de Community.** Publicar el enlace público de solo lectura de un proyecto lo hacen los admins del espacio y los de la instalación, nunca un miembro por serlo ni un token. Una política puede ampliarlo; a un token, nunca.
 - **Tokens limitados a proyectos.** Las lecturas `ext.*` de un espacio pasan. Lo que el módulo devuelve a esos tokens lo filtra él mismo con `project.read`.
 - **Una acción en `read` y en `write`** de `tokenActions` cuenta solo como escritura.
 - **`tokenActions` sin administración.** No pongas ahí las acciones con las que el módulo se administra a sí mismo (roles, licencia, auditoría, ajustes): un token las haría a través del módulo, y los tokens no administran. Esas acciones son solo para la sesión de una persona.

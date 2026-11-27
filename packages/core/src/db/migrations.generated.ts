@@ -107,6 +107,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0025_imports",
 		"sql": "CREATE TABLE `import_items` (\n\t`import_id` text NOT NULL,\n\t`key` text NOT NULL,\n\t`internal_id` text NOT NULL,\n\tPRIMARY KEY(`import_id`, `key`),\n\tFOREIGN KEY (`import_id`) REFERENCES `import_jobs`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE TABLE `import_jobs` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`workspace_id` text NOT NULL,\n\t`source` text NOT NULL,\n\t`state` text NOT NULL,\n\t`file_name` text NOT NULL,\n\t`storage_key` text,\n\t`total` integer DEFAULT 0 NOT NULL,\n\t`done` integer DEFAULT 0 NOT NULL,\n\t`cursor` integer DEFAULT 0 NOT NULL,\n\t`preview` text,\n\t`mapping` text,\n\t`result` text,\n\t`error` text,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\t`finished_at` integer,\n\tFOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE INDEX `import_jobs_workspace_id_created_at_idx` ON `import_jobs` (`workspace_id`,`created_at`);--> statement-breakpoint\nCREATE INDEX `import_jobs_state_idx` ON `import_jobs` (`state`);"
+	},
+	{
+		"tag": "0026_public_links",
+		"sql": "CREATE TABLE `public_links` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`project_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`token_enc` text NOT NULL,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\t`revoked_at` integer,\n\tFOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `public_links_token_hash_unique` ON `public_links` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `public_links_project_id_idx` ON `public_links` (`project_id`);"
 	}
 ],
 	postgres: [
@@ -213,6 +217,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0025_imports",
 		"sql": ""
+	},
+	{
+		"tag": "0026_public_links",
+		"sql": "CREATE TABLE \"public_links\" (\n\t\"id\" text COLLATE \"C\" PRIMARY KEY NOT NULL,\n\t\"project_id\" text COLLATE \"C\" NOT NULL,\n\t\"token_hash\" text COLLATE \"C\" NOT NULL,\n\t\"token_enc\" text COLLATE \"C\" NOT NULL,\n\t\"created_by\" text COLLATE \"C\",\n\t\"created_at\" bigint NOT NULL,\n\t\"revoked_at\" bigint,\n\tCONSTRAINT \"public_links_token_hash_unique\" UNIQUE(\"token_hash\")\n);\n--> statement-breakpoint\nALTER TABLE \"public_links\" ADD CONSTRAINT \"public_links_project_id_projects_id_fk\" FOREIGN KEY (\"project_id\") REFERENCES \"public\".\"projects\"(\"id\") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint\nALTER TABLE \"public_links\" ADD CONSTRAINT \"public_links_created_by_users_id_fk\" FOREIGN KEY (\"created_by\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE set null ON UPDATE no action;--> statement-breakpoint\nCREATE INDEX \"public_links_project_id_idx\" ON \"public_links\" USING btree (\"project_id\");"
 	}
 ],
 };

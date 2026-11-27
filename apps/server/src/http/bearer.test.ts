@@ -315,6 +315,12 @@ describe("Bearer authentication of the REST API", () => {
 			["POST", "/projects/p/unarchive"],
 			["GET", "/projects/p/access"],
 			["PUT", "/projects/p/access"],
+			// Sharing is administering (project.share): never a token's.
+			["GET", "/projects/p/public-link"],
+			["POST", "/projects/p/public-link"],
+			["DELETE", "/projects/p/public-link"],
+			// The public board needs no token at all.
+			["GET", "/public/boards/x"],
 			// Status management needs project.manage, which no token holds (final wave M4).
 			["POST", "/projects/p/statuses"],
 			["PATCH", "/statuses/s"],

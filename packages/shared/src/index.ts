@@ -37,6 +37,7 @@ export * from "./schemas/notification";
 export * from "./schemas/oauth";
 export * from "./schemas/person";
 export * from "./schemas/project";
+export * from "./schemas/publicLink";
 export * from "./schemas/pulsoJson";
 export * from "./schemas/realtime";
 export * from "./schemas/roadmap";

@@ -55,6 +55,7 @@ const project: ProjectDetailDTO = {
 	cycleWeeks: 2,
 	background: null,
 	following: false,
+	canShare: false,
 };
 const projectScope: Scope = {
 	workspace,

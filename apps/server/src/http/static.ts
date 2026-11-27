@@ -38,6 +38,21 @@ const RESERVED = [
 const isReserved = (path: string): boolean =>
 	RESERVED.some((p) => path === p.replace(/\/$/, "") || path.startsWith(p));
 
+/**
+ * What every response about a public board carries, its page here and its
+ * API: its address holds the link's token, so it is not indexed, not kept by
+ * any cache and never sent on as a referrer.
+ */
+export const PUBLIC_BOARD_HEADERS = {
+	"X-Robots-Tag": "noindex, nofollow",
+	"Cache-Control": "no-store",
+	"Referrer-Policy": "no-referrer",
+} as const;
+
+/** The public board's page: `/public/<token>`. */
+const isPublicBoardPage = (path: string): boolean =>
+	path.startsWith("/public/");
+
 /** A file's bytes and what identifies this version of them (modification time and size). */
 type FileRead = { body: Buffer; stamp: string };
 
@@ -157,6 +172,11 @@ export function staticFiles(
 		// A missing hashed asset is an error, not a page.
 		if (path.startsWith("/assets/")) return next();
 
-		return (await sendIndex(c, join(root, "index.html"))) ?? next();
+		const page = await sendIndex(c, join(root, "index.html"));
+		if (!page) return next();
+		if (isPublicBoardPage(path))
+			for (const [name, value] of Object.entries(PUBLIC_BOARD_HEADERS))
+				page.headers.set(name, value);
+		return page;
 	};
 }

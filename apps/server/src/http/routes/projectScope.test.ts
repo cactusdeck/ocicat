@@ -116,6 +116,9 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			["POST", `/projects/${secret.id}/archive`],
 			["POST", `/projects/${secret.id}/unarchive`],
 			["GET", `/projects/${secret.id}/access`],
+			["GET", `/projects/${secret.id}/public-link`],
+			["POST", `/projects/${secret.id}/public-link`],
+			["DELETE", `/projects/${secret.id}/public-link`],
 			["GET", `/projects/${secret.id}/background`],
 			["POST", `/projects/${secret.id}/background`],
 			["DELETE", `/projects/${secret.id}/background`],
@@ -202,6 +205,8 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			// Written by hand, not derived from the allow-list: a route put there by mistake fails here.
 			const cookieOnly =
 				path.endsWith("/access") ||
+				// Sharing needs project.share, which no token holds.
+				path.endsWith("/public-link") ||
 				path.endsWith("/agent-instructions") ||
 				(method === "PATCH" && path === `/projects/${secret.id}`) ||
 				path.endsWith("/archive") ||

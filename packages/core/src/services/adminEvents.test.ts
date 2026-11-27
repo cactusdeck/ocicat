@@ -75,6 +75,7 @@ import {
 	setProjectArchived,
 	updateProject,
 } from "./projects";
+import { createPublicLink, revokePublicLink } from "./publicLinks";
 import {
 	addTeamMember,
 	createTeam,
@@ -477,6 +478,24 @@ const CASES: Case[] = [
 			...project(w),
 			data: { visibility: "restricted", teams: 1, members: 0 },
 		}),
+	},
+	{
+		kind: "project.shared",
+		service: "createPublicLink",
+		// The result carries the link (`url`): the event must not.
+		run: (w: World) => createPublicLink(w.ctx, w.admin, w.project.id),
+		expected: (w: World) => ({ ...project(w), data: { change: "created" } }),
+	},
+	{
+		kind: "project.shared",
+		service: "revokePublicLink",
+		run: async (w: World) => {
+			unplug(w);
+			await createPublicLink(w.ctx, w.admin, w.project.id);
+			plug(w);
+			return revokePublicLink(w.ctx, w.admin, w.project.id);
+		},
+		expected: (w: World) => ({ ...project(w), data: { change: "revoked" } }),
 	},
 	...(
 		[

@@ -289,6 +289,7 @@ export async function loadStatusDTOs(
 
 /** The detail of a project as `getProject` shows it to `viewer` (the caller already checked access). */
 export async function toProjectDetail(
+	ctx: Ctx,
 	db: DbOrTx,
 	project: ProjectRow,
 	viewer: Actor,
@@ -301,6 +302,13 @@ export async function toProjectDetail(
 		cycleWeeks: project.cycleWeeks,
 		background: toBackgroundDTO(project.id, project.background),
 		following: await followsProject(db, viewer, project.id),
+		canShare: await can(
+			ctx,
+			viewer,
+			"project.share",
+			projectResource(project),
+			db,
+		),
 	};
 }
 
@@ -436,6 +444,13 @@ export async function createProject(
 			background: null,
 			// Nobody follows a project that did not exist a moment ago.
 			following: false,
+			canShare: await can(
+				ctx,
+				actor,
+				"project.share",
+				projectResource(row),
+				tx,
+			),
 		};
 	});
 }
@@ -530,7 +545,7 @@ export async function getProject(
 	});
 	const project = await resolveProject(ctx.db, ws.id, ref);
 	await assertCan(ctx, actor, "project.read", projectResource(project));
-	return toProjectDetail(ctx.db, project, actor);
+	return toProjectDetail(ctx, ctx.db, project, actor);
 }
 
 export async function updateProject(

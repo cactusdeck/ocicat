@@ -137,6 +137,8 @@ export const ProjectDetailDTO = ProjectDTO.extend({
 	background: ProjectBackgroundDTO.nullable(),
 	/** Whether the viewer follows the project (new tasks and closed ones). */
 	following: z.boolean(),
+	/** Whether the viewer may manage the project's public link (`project.share`). */
+	canShare: z.boolean().default(false),
 });
 export type ProjectDetailDTO = z.infer<typeof ProjectDetailDTO>;
 

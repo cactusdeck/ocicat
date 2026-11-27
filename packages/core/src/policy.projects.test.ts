@@ -230,3 +230,96 @@ describe("project permissions in communityPolicy", () => {
 		await assertCan(withPolicy, as(g.id), "project.write", res(open));
 	});
 });
+
+describe("project.share: its own rule, not one of the project actions", () => {
+	it("workspace admins and installation admins share; members, guests and outsiders do not", async () => {
+		const { ctx, user, open, closed, res, code } = await setup();
+		const admin = await user("admin");
+		const ia = await user(null, { isInstanceAdmin: true });
+		const m = await user("member");
+		const g = await user("guest");
+		const out = await user(null);
+		await ctx.db
+			.insert(projectMembers)
+			.values({ projectId: open.id, userId: g.id, createdAt: 0 });
+		for (const p of [open, closed]) {
+			expect(await can(ctx, as(admin.id), "project.share", res(p))).toBe(true);
+			await assertCan(ctx, as(admin.id), "project.share", res(p));
+			expect(await can(ctx, as(ia.id), "project.share", res(p))).toBe(true);
+			await assertCan(ctx, as(ia.id), "project.share", res(p));
+			expect(await can(ctx, as(m.id), "project.share", res(p))).toBe(false);
+			expect(await can(ctx, as(g.id), "project.share", res(p))).toBe(false);
+			expect(await can(ctx, as(out.id), "project.share", res(p))).toBe(false);
+		}
+		// Whoever reads the project learns it exists but may not share it: 403.
+		expect(
+			await code(assertCan(ctx, as(m.id), "project.share", res(open))),
+		).toBe("forbidden");
+		expect(
+			await code(assertCan(ctx, as(g.id), "project.share", res(open))),
+		).toBe("forbidden");
+		// Whoever does not read it learns nothing: 404.
+		expect(
+			await code(assertCan(ctx, as(m.id), "project.share", res(closed))),
+		).toBe("not_found");
+		expect(
+			await code(assertCan(ctx, as(out.id), "project.share", res(open))),
+		).toBe("not_found");
+	});
+
+	it("a member with every project action still cannot share", async () => {
+		const { ctx, user, open, res } = await setup();
+		const m = await user("member");
+		for (const a of PROJECT_ACTIONS)
+			expect(await can(ctx, as(m.id), a, res(open))).toBe(true);
+		expect(await can(ctx, as(m.id), "project.share", res(open))).toBe(false);
+	});
+
+	it("a project of another workspace is not shared by an admin of this one", async () => {
+		const { ctx, other, open } = await setup();
+		const m = await seedUser(ctx);
+		await seedMembership(ctx, {
+			workspaceId: other,
+			userId: m.id,
+			role: "admin",
+		});
+		expect(
+			await can(ctx, as(m.id), "project.share", {
+				type: "project",
+				workspaceId: other,
+				projectId: open.id,
+			}),
+		).toBe(false);
+	});
+
+	it("a token never shares, not even one of a workspace admin with scope write", async () => {
+		const { ctx, ws, user, open, res } = await setup();
+		const admin = await user("admin");
+		const token: Actor = {
+			kind: "user",
+			userId: admin.id,
+			via: "api",
+			token: {
+				id: "tok-1",
+				workspaceId: ws,
+				scope: "write",
+				projectIds: null,
+				clientName: null,
+			},
+		};
+		expect(await can(ctx, token, "project.share", res(open))).toBe(false);
+	});
+
+	it("a policy in ctx.policies may grant it to a member", async () => {
+		const { ctx, user, open, res } = await setup();
+		const m = await user("member");
+		const allow: Policy = async ({ action }, next) =>
+			action === "project.share" ? true : next();
+		const withPolicy = { ...ctx, policies: [allow] };
+		expect(await can(ctx, as(m.id), "project.share", res(open))).toBe(false);
+		expect(await can(withPolicy, as(m.id), "project.share", res(open))).toBe(
+			true,
+		);
+		await assertCan(withPolicy, as(m.id), "project.share", res(open));
+	});
+});

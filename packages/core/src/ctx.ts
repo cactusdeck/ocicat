@@ -18,6 +18,13 @@ export type Action =
 	| "project.comment"
 	| "project.write"
 	| "project.manage"
+	/**
+	 * Publishing a read-only public link to the project's board. Not one of
+	 * the project actions a member holds: Community gives it to the
+	 * workspace's admins (and the installation's), never to a token; a policy
+	 * may widen it.
+	 */
+	| "project.share"
 	| "label.manage"
 	/** Milestones are for members and admins; guests do not see them. */
 	| "milestone.read"

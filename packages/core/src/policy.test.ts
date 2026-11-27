@@ -26,12 +26,27 @@ const ACTIONS: Action[] = [
 	"team.manage",
 	"milestone.read",
 	"milestone.manage",
+	// Aimed at a project in practice (policy.projects.test.ts); on the workspace, its admins.
+	"project.share",
 ];
 
 // Explicit expectations, one row per role, listed in ACTIONS order.
 const EXPECTED: Record<Who, boolean[]> = {
-	//                  inst.m ws.cr  ws.rd  ws.mg  mem.rd mem.in mem.mg team.rd team.mg ms.rd  ms.mg
-	system: [true, true, true, true, true, true, true, true, true, true, true],
+	//                  inst.m ws.cr  ws.rd  ws.mg  mem.rd mem.in mem.mg team.rd team.mg ms.rd  ms.mg  share
+	system: [
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+	],
 	instanceAdmin: [
 		true,
 		true,
@@ -44,8 +59,22 @@ const EXPECTED: Record<Who, boolean[]> = {
 		true,
 		true,
 		true,
+		true,
 	],
-	admin: [false, false, true, true, true, true, true, true, true, true, true],
+	admin: [
+		false,
+		false,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+		true,
+	],
 	member: [
 		false,
 		false,
@@ -58,11 +87,13 @@ const EXPECTED: Record<Who, boolean[]> = {
 		false,
 		true,
 		true,
+		false,
 	],
 	guest: [
 		false,
 		false,
 		true,
+		false,
 		false,
 		false,
 		false,
@@ -84,8 +115,10 @@ const EXPECTED: Record<Who, boolean[]> = {
 		false,
 		false,
 		false,
+		false,
 	],
 	disabled: [
+		false,
 		false,
 		false,
 		false,

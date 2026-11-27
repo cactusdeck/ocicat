@@ -250,6 +250,22 @@ export const boardBackgrounds = pgTable("board_backgrounds", {
 	createdAt: integer("created_at").notNull(),
 });
 
+export const publicLinks = pgTable(
+	"public_links",
+	{
+		id: text("id").primaryKey(),
+		projectId: text("project_id")
+			.notNull()
+			.references(() => projects.id, cascade),
+		tokenHash: text("token_hash").notNull().unique(),
+		tokenEnc: text("token_enc").notNull(),
+		createdBy: text("created_by").references(() => users.id, setNull),
+		createdAt: integer("created_at").notNull(),
+		revokedAt: integer("revoked_at"),
+	},
+	(t) => [index("public_links_project_id_idx").on(t.projectId)],
+);
+
 export const projectKeys = pgTable(
 	"project_keys",
 	{

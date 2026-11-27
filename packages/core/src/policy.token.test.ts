@@ -28,6 +28,7 @@ const ALL_ACTIONS: Action[] = [
 	"project.comment",
 	"project.write",
 	"project.manage",
+	"project.share",
 	"label.manage",
 	"milestone.read",
 	"milestone.manage",
@@ -175,13 +176,19 @@ describe("token scope matrix (person is a workspace admin; the token narrows)", 
 		// Administration is closed to tokens even though the person may do it.
 		for (const act of [
 			"project.manage",
+			"project.share",
 			"workspace.manage",
 			"member.invite",
 			"member.manage",
 			"team.manage",
 		] as const)
 			expect(
-				await can(ctx, a, act, act === "project.manage" ? proj(inside) : wsRes),
+				await can(
+					ctx,
+					a,
+					act,
+					act.startsWith("project.") ? proj(inside) : wsRes,
+				),
 			).toBe(false);
 	});
 
