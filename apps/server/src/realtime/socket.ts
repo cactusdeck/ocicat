@@ -6,7 +6,11 @@ import {
 	type Ctx,
 	resolveSession,
 } from "@cactusdeck/pulso-core";
-import { MAX_FRAME_BYTES, PulsoError } from "@cactusdeck/pulso-shared";
+import {
+	MAX_FRAME_BYTES,
+	PulsoError,
+	thrownMessage,
+} from "@cactusdeck/pulso-shared";
 import { parse as parseCookie } from "hono/utils/cookie";
 import { type RawData, WebSocketServer } from "ws";
 import type { Config } from "../config";
@@ -100,6 +104,15 @@ export interface Realtime {
 type Listening = HttpServer | Http2Server | Http2SecureServer;
 
 /** Answers and closes: a peer that keeps its side open does not keep the connection. */
+/** A refusal for going over the rate limit; `false` for anything that cannot be read. */
+function isRateLimited(err: unknown): boolean {
+	try {
+		return err instanceof PulsoError && err.code === "rate_limited";
+	} catch {
+		return false;
+	}
+}
+
 function refuse(socket: Duplex, status: number, text: string): void {
 	socket.end(
 		`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`,
@@ -179,19 +192,14 @@ export function attachRealtime(args: {
 						);
 						ws.on("close", () => handle.closed());
 					} catch (err) {
-						ctx.log.warn(
-							`live open failed: ${err instanceof Error ? err.message : String(err)}`,
-						);
+						ctx.log.warn(`live open failed: ${thrownMessage(err)}`);
 						ws.terminate();
 					}
 				});
 			})
 			.catch((err: unknown) => {
-				if (err instanceof PulsoError && err.code === "rate_limited")
-					return refuse(socket, 429, "Too Many Requests");
-				ctx.log.warn(
-					`live upgrade failed: ${err instanceof Error ? err.message : String(err)}`,
-				);
+				if (isRateLimited(err)) return refuse(socket, 429, "Too Many Requests");
+				ctx.log.warn(`live upgrade failed: ${thrownMessage(err)}`);
 				refuse(socket, 500, "Internal Server Error");
 			});
 	};

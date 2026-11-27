@@ -1,4 +1,4 @@
-import type { Locale } from "@cactusdeck/pulso-shared";
+import { type Locale, thrownMessage } from "@cactusdeck/pulso-shared";
 import {
 	and,
 	asc,
@@ -171,7 +171,7 @@ export async function queueDigests(
 			// marked: tried again on the next pass, but said once a day.
 			if (firstFailureToday(ctx, userId, day))
 				ctx.log.warn(
-					`Correo: no se pudo preparar el resumen diario de ${userId}: ${scrubMailError(e instanceof Error ? e.message : String(e))}`,
+					`Correo: no se pudo preparar el resumen diario de ${userId}: ${scrubMailError(thrownMessage(e))}`,
 				);
 		}
 	}

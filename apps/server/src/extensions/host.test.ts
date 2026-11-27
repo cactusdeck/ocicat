@@ -1,5 +1,6 @@
 import {
 	type Actor,
+	afterCommitIdle,
 	type Ctx,
 	can,
 	createTask,
@@ -7,7 +8,9 @@ import {
 	purgeOrphanFiles,
 	queueAfterCommit,
 	runTx,
+	updateTask,
 } from "@cactusdeck/pulso-core";
+import { PulsoError, UNREADABLE } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
@@ -1079,6 +1082,200 @@ describe("ExtensionHost: the delegated policy", { timeout: 30_000 }, () => {
 		await w.host.deactivate();
 		gate.resolve();
 		expect(await answer).toBe(false);
+	});
+});
+
+describe("ExtensionHost: what the module throws reads safely", {
+	timeout: 30_000,
+}, () => {
+	const revoked = () => {
+		const p = Proxy.revocable({}, {});
+		p.revoke();
+		return p.proxy;
+	};
+	const poisoned = () => {
+		const e = new Error("x");
+		Object.defineProperty(e, "message", {
+			get() {
+				throw Object.create(null);
+			},
+		});
+		return e;
+	};
+
+	it.each([
+		["a null-prototype object", () => Object.create(null)],
+		["a revoked proxy", revoked],
+		["an Error whose message throws", poisoned],
+	])(
+		"a policy that throws %s fails can() with a plain Error",
+		async (_, value) => {
+			const w = await world();
+			await w.host.activate(
+				sampleExtension({
+					parts: {
+						policy: async () => {
+							throw value();
+						},
+					},
+				}),
+			);
+			const out = await can(w.ctx, w.admin, "ext.sample.read", w.ws).then(
+				() => null,
+				(e: unknown) => e,
+			);
+			expect(out).toBeInstanceOf(Error);
+			expect((out as Error).message).toBe(UNREADABLE);
+		},
+	);
+
+	it("a policy's PulsoError keeps its code, message and details", async () => {
+		const w = await world();
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					policy: async () => {
+						throw new PulsoError("validation", "Licencia vencida", {
+							field: "license",
+						});
+					},
+				},
+			}),
+		);
+		const out = await can(w.ctx, w.admin, "ext.sample.read", w.ws).then(
+			() => null,
+			(e: unknown) => e,
+		);
+		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).toMatchObject({
+			code: "validation",
+			message: "Licencia vencida",
+			details: { field: "license" },
+		});
+	});
+
+	it("what the rest of the chain throws through next() comes out untouched", async () => {
+		const w = await world();
+		await w.host.activate(
+			sampleExtension({
+				parts: { policy: (async (_q, next) => next()) satisfies Policy },
+			}),
+		);
+		const boom = new Error("db down");
+		w.ctx.policies = [
+			...w.ctx.policies,
+			async () => {
+				throw boom;
+			},
+		];
+		await expect(can(w.ctx, w.admin, "ext.sample.read", w.ws)).rejects.toBe(
+			boom,
+		);
+	});
+
+	it("a listener in the transaction that refuses with validation answers 422 with its message", async () => {
+		const w = await world();
+		const made = await createTask(w.ctx, w.admin, {
+			projectId: w.open.id,
+			title: "Uno",
+		});
+		await w.t.extensions.activate(
+			sampleExtension({
+				parts: {
+					hooks: {
+						taskEvents: [
+							async () => {
+								throw new PulsoError("validation", "El módulo no lo permite", {
+									field: "title",
+								});
+							},
+						],
+					},
+				},
+			}),
+		);
+		const res = await w.ana.patch<{
+			error: { code: string; message: string; details?: unknown };
+		}>(`/tasks/${made.id}`, { title: "Dos" });
+		expect(res.status).toBe(422);
+		expect(res.body.error).toEqual({
+			code: "validation",
+			message: "El módulo no lo permite",
+			details: { field: "title" },
+		});
+		await w.t.extensions.deactivate();
+	});
+
+	it.each([
+		["a null-prototype object", () => Object.create(null)],
+		["an Error whose message throws", poisoned],
+	])(
+		"an in-transaction listener that throws %s fails the write with a plain Error",
+		async (_, value) => {
+			const w = await world();
+			const made = await createTask(w.ctx, w.admin, {
+				projectId: w.open.id,
+				title: "Uno",
+			});
+			await w.host.activate(
+				sampleExtension({
+					parts: {
+						hooks: {
+							taskEvents: [
+								async () => {
+									throw value();
+								},
+							],
+						},
+					},
+				}),
+			);
+			const out = await updateTask(w.ctx, w.admin, made.id, {
+				title: "Dos",
+			}).then(
+				() => null,
+				(e: unknown) => e,
+			);
+			expect(out).toBeInstanceOf(Error);
+			expect((out as Error).message).toBe(UNREADABLE);
+		},
+	);
+
+	it("an afterCommit listener whose error throws when read: logged, the next work runs and idle resolves", async () => {
+		const w = await world();
+		const made = await createTask(w.ctx, w.admin, {
+			projectId: w.open.id,
+			title: "Uno",
+		});
+		let after = 0;
+		await w.host.activate(
+			sampleExtension({
+				parts: {
+					hooks: {
+						afterCommit: [
+							async () => {
+								after++;
+								throw poisoned();
+							},
+						],
+					},
+				},
+			}),
+		);
+		await updateTask(w.ctx, w.admin, made.id, { title: "Dos" });
+		await afterCommitIdle(w.ctx);
+		await updateTask(w.ctx, w.admin, made.id, { title: "Tres" });
+		await afterCommitIdle(w.ctx);
+		expect(after).toBe(2);
+		expect(w.ctx.warnings.some((l) => l.includes(UNREADABLE))).toBe(true);
+	});
+
+	it("unplugging takes out the very listeners it plugged in", async () => {
+		const w = await world();
+		await w.host.activate(sampleExtension());
+		expect(seams(w.ctx)).not.toEqual(EMPTY);
+		await w.host.deactivate();
+		expect(seams(w.ctx)).toEqual(EMPTY);
 	});
 });
 

@@ -2,6 +2,7 @@ import {
 	type AdminEvent,
 	DEFAULT_APP_NAME,
 	type Locale,
+	thrownMessage,
 } from "@cactusdeck/pulso-shared";
 import type { Actor, Ctx } from "./ctx";
 import { queueAfterCommit } from "./db/tx";
@@ -136,9 +137,7 @@ export function queueAfterCommitListeners(
 			try {
 				await listener(event);
 			} catch (e) {
-				ctx.log.warn(
-					`an afterCommit listener failed: ${e instanceof Error ? e.message : String(e)}`,
-				);
+				ctx.log.warn(`an afterCommit listener failed: ${thrownMessage(e)}`);
 			}
 		}
 	});

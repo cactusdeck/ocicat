@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { PulsoError, UNREADABLE } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { createTestCtx } from "../testing/harness";
 import { instanceSettings } from "./schema";
@@ -108,5 +108,49 @@ describe("savepoint", () => {
 		}).catch(() => undefined);
 		await afterCommitIdle(ctx);
 		expect(ran).toEqual([]);
+	});
+});
+
+describe("after-commit work that throws what cannot be read", () => {
+	const poisoned = () => {
+		const e = new Error("x");
+		Object.defineProperty(e, "message", {
+			get() {
+				throw Object.create(null);
+			},
+		});
+		return e;
+	};
+
+	it("is logged as unreadable; later work still runs and afterCommitIdle resolves", async () => {
+		const ctx = await createTestCtx();
+		const ran: string[] = [];
+		await runTx(ctx, async (tx) => {
+			queueAfterCommit(tx, async () => {
+				throw poisoned();
+			});
+			queueAfterCommit(tx, async () => void ran.push("same"));
+		});
+		await runTx(ctx, async (tx) => {
+			queueAfterCommit(tx, async () => void ran.push("next"));
+		});
+		await afterCommitIdle(ctx);
+		expect(ran).toEqual(["same", "next"]);
+		expect(ctx.warnings.some((w) => w.includes(UNREADABLE))).toBe(true);
+	});
+
+	it("a bus that throws what cannot be read is logged, and the commit stands", async () => {
+		const ctx = await createTestCtx();
+		ctx.bus.publish = () => {
+			throw Object.create(null);
+		};
+		await runTx(ctx, async (tx) => {
+			await tx.insert(instanceSettings).values({ key: "kept", value: "1" });
+			queueLiveEvent(tx, {
+				event: { type: "theme", workspaceId: "w", version: 1, at: 1 },
+			});
+		});
+		expect(await keys(ctx)).toEqual(["kept"]);
+		expect(ctx.warnings.some((w) => w.includes(UNREADABLE))).toBe(true);
 	});
 });

@@ -1,5 +1,9 @@
+import {
+	thrownMessage,
+	thrownStack,
+	UNREADABLE,
+} from "@cactusdeck/pulso-shared";
 import type { ExtensionCall } from "../extensions/host";
-import { thrownMessage, thrownStack, UNREADABLE } from "../thrown";
 import { SESSION_COOKIE } from "./session";
 
 // What crosses the boundary between Pulso and a module's routes.

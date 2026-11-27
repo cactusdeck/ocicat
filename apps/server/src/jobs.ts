@@ -11,6 +11,7 @@ import {
 	purgeOutbox,
 	purgeUnusedBrandAssets,
 } from "@cactusdeck/pulso-core";
+import { thrownMessage } from "@cactusdeck/pulso-shared";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -145,9 +146,7 @@ export function startJobs(opts: JobsOptions): Jobs {
 			try {
 				parts.push(await step.run());
 			} catch (e) {
-				error(
-					`Mantenimiento: falló «${step.name}»: ${e instanceof Error ? e.message : String(e)}`,
-				);
+				error(`Mantenimiento: falló «${step.name}»: ${thrownMessage(e)}`);
 			}
 		}
 		if (parts.length > 0) log(`Mantenimiento: ${parts.join("; ")}`);

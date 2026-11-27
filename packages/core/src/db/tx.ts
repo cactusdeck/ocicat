@@ -1,4 +1,4 @@
-import type { LiveEventItem } from "@cactusdeck/pulso-shared";
+import { type LiveEventItem, thrownMessage } from "@cactusdeck/pulso-shared";
 import type { Ctx } from "../ctx";
 import type { Tx } from "./types";
 
@@ -96,9 +96,7 @@ export function runTx<T>(ctx: Ctx, fn: (tx: Tx) => Promise<T>): Promise<T> {
 			try {
 				ctx.bus.publish(state.events);
 			} catch (e) {
-				ctx.log.warn(
-					`live events were not delivered: ${e instanceof Error ? e.message : String(e)}`,
-				);
+				ctx.log.warn(`live events were not delivered: ${thrownMessage(e)}`);
 			}
 		}
 		if (state.after.length > 0) chainAfterCommit(ctx, state.after);
@@ -115,17 +113,18 @@ function chainAfterCommit(ctx: Ctx, tasks: AfterCommitTask[]): void {
 	const previous = afterChains.get(ctx.db) ?? Promise.resolve();
 	afterChains.set(
 		ctx.db,
-		previous.then(async () => {
-			for (const task of tasks) {
-				try {
-					await task();
-				} catch (e) {
-					ctx.log.warn(
-						`after-commit work failed: ${e instanceof Error ? e.message : String(e)}`,
-					);
+		previous
+			.then(async () => {
+				for (const task of tasks) {
+					try {
+						await task();
+					} catch (e) {
+						ctx.log.warn(`after-commit work failed: ${thrownMessage(e)}`);
+					}
 				}
-			}
-		}),
+			})
+			// Never a rejected link: every later chain hangs from this one.
+			.catch(() => {}),
 	);
 }
 

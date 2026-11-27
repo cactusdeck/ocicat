@@ -8,7 +8,7 @@ import {
 	readImportFile,
 	runImportChunk,
 } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { PulsoError, thrownMessage } from "@cactusdeck/pulso-shared";
 
 /**
  * The import runner (C11): ONE for the whole installation, one step at a
@@ -75,8 +75,6 @@ export type ImportJobs = {
 	stop(): Promise<void>;
 };
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 const nextTick = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
@@ -112,7 +110,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 	): Promise<boolean> {
 		cached = null;
 		if (!(e instanceof PulsoError) && !quiet)
-			error(`Importación ${id}: ${messageOf(e)}`);
+			error(`Importación ${id}: ${thrownMessage(e)}`);
 		try {
 			await failImport(
 				ctx,
@@ -123,7 +121,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		} catch (err) {
 			if (!quiet)
 				error(
-					`Importación ${id}: no se pudo anotar el fallo (se reintenta cada minuto, sin repetir este aviso): ${messageOf(err)}`,
+					`Importación ${id}: no se pudo anotar el fallo (se reintenta cada minuto, sin repetir este aviso): ${thrownMessage(err)}`,
 				);
 			stuck = { id, until: ctx.now() + IMPORT_FAIL_RETRY_MS };
 			return false;
@@ -183,7 +181,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		try {
 			while (!stopped && (await step())) await nextTick();
 		} catch (e) {
-			error(`Importaciones: falló una pasada: ${messageOf(e)}`);
+			error(`Importaciones: falló una pasada: ${thrownMessage(e)}`);
 		}
 	}
 

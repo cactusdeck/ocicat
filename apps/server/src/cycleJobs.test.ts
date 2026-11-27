@@ -1,4 +1,5 @@
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
+import { UNREADABLE } from "@cactusdeck/pulso-shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const roll = vi.hoisted(() => vi.fn());
@@ -117,6 +118,26 @@ describe("startCycleJobs", () => {
 			"Ciclos: falló el traspaso: disco lleno",
 		);
 		expect(await jobs.runNow()).toBe(true);
+		await jobs.stop();
+	});
+
+	it("survives a pass that throws what cannot be read, and says so", async () => {
+		const ctx = await createTestCtx();
+		const out = quiet();
+		const revoked = Proxy.revocable({}, {});
+		revoked.revoke();
+		roll
+			.mockRejectedValueOnce(Object.create(null))
+			.mockRejectedValueOnce(revoked.proxy);
+		const jobs = startCycleJobs({ ctx, timeZone: "UTC", ...out });
+		await expect(jobs.runNow()).resolves.toBe(true);
+		await expect(jobs.runNow()).resolves.toBe(true);
+		expect(out.error).toHaveBeenCalledTimes(2);
+		expect(out.error).toHaveBeenCalledWith(
+			`Ciclos: falló el traspaso: ${UNREADABLE}`,
+		);
+		expect(await jobs.runNow()).toBe(true);
+		expect(roll).toHaveBeenCalledTimes(3);
 		await jobs.stop();
 	});
 

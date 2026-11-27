@@ -1,5 +1,9 @@
 import { tokenStillValid } from "@cactusdeck/pulso-core";
-import { PulsoError, unauthenticated } from "@cactusdeck/pulso-shared";
+import {
+	PulsoError,
+	thrownMessage,
+	unauthenticated,
+} from "@cactusdeck/pulso-shared";
 import type {
 	McpServer,
 	RegisteredTool,
@@ -8,7 +12,6 @@ import { Abandoned, untilAbandoned } from "../extensions/abandon";
 import type { ExtensionCall, ExtensionHost } from "../extensions/host";
 import type { ModuleTool } from "../extensions/tools";
 import { moduleError } from "../http/moduleTraffic";
-import { thrownMessage } from "../thrown";
 import { pick, type ToolReply } from "./format";
 import { invalidArguments, readOnlyToken, unknownTool } from "./refusals";
 import type { Call } from "./tools";

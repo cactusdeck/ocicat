@@ -3,8 +3,8 @@ import {
 	DEFAULT_APP_NAME,
 	DEFAULT_MCP_NAME,
 	InstanceName,
+	thrownMessage,
 } from "@cactusdeck/pulso-shared";
-import { thrownMessage } from "../thrown";
 import { Abandoned, untilAbandoned, wasAbandoned } from "./abandon";
 import type { ExtensionCall } from "./host";
 import type { PublishedExtension } from "./published";

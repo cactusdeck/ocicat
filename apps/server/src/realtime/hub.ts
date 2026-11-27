@@ -25,6 +25,7 @@ import {
 	type PresenceScope,
 	REVALIDATE_MS,
 	type ServerMessage,
+	thrownMessage,
 } from "@cactusdeck/pulso-shared";
 import type { Link } from "./connection";
 import {
@@ -179,9 +180,7 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 	const scopeInfo = new Map<string, ResolvedScope>();
 
 	const warn = (what: string, err: unknown) =>
-		ctx.log.warn(
-			`live ${what}: ${err instanceof Error ? err.message : String(err)}`,
-		);
+		ctx.log.warn(`live ${what}: ${thrownMessage(err)}`);
 
 	// ---- sending and closing -------------------------------------------------
 
@@ -264,6 +263,8 @@ export function createHub(ctx: Ctx, options: HubOptions = {}): Hub {
 					warn("delivery failed", err);
 				}
 			})
+			// Whatever got past that catch must not stop the queue, nor `pending` from going down.
+			.catch(() => {})
 			.then(() => {
 				conn.pending--;
 			});

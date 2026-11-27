@@ -1,5 +1,7 @@
-import type { LiveEvent } from "@cactusdeck/pulso-shared";
+import type { Policy } from "@cactusdeck/pulso-core";
+import { type LiveEvent, UNREADABLE } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
+import { sampleExtension } from "../extensions/testing/sampleExtension";
 import {
 	bootRealtime,
 	flipTask,
@@ -164,6 +166,66 @@ describe("event delivery and filtering", () => {
 		expect(bea.closeInfo).toBeNull();
 		expect(r.t.ctx.warnings.join("\n")).toContain("db down");
 	});
+
+	it("an audience lookup that throws what cannot be read loses that event, never the connection or the queue", async () => {
+		let calls = 0;
+		const r = await bootRealtime({
+			hub: {
+				wrapAudience: (real) => ({
+					...real,
+					canReceive: async (userId, event) => {
+						if (++calls === 1) throw Object.create(null);
+						return real.canReceive(userId, event);
+					},
+				}),
+			},
+		});
+		const task = await openTask(r);
+		const bea = await r.connect(r.bea.client);
+		await flipTask(r, r.open.id, task.id);
+		await flipTask(r, r.open.id, task.id);
+		await bea.next((m) => m.kind === "event");
+		expect(bea.eventsOf("task")).toHaveLength(1);
+		expect(bea.closeInfo).toBeNull();
+		expect(r.t.ctx.warnings.join("\n")).toContain(UNREADABLE);
+	});
+
+	const revoked = () => {
+		const p = Proxy.revocable({}, {});
+		p.revoke();
+		return p.proxy;
+	};
+	it.each([
+		["a null-prototype object", () => Object.create(null)],
+		["a revoked proxy", revoked],
+	])(
+		"a module policy that throws %s loses that event; the next one arrives",
+		async (_, value) => {
+			const r = await bootRealtime();
+			const task = await openTask(r);
+			const bea = await r.connect(r.bea.client);
+			let thrown = 0;
+			// Only while asked about Bea receiving: the move itself is the admin's.
+			const policy: Policy = async (q, next) => {
+				if (
+					q.actor.kind === "user" &&
+					q.actor.userId === r.bea.user.id &&
+					thrown++ === 0
+				)
+					throw value();
+				return next();
+			};
+			await r.t.extensions.activate(sampleExtension({ parts: { policy } }));
+			await flipTask(r, r.open.id, task.id);
+			await flipTask(r, r.open.id, task.id);
+			await bea.next((m) => m.kind === "event" && m.event.type === "task");
+			expect(thrown).toBeGreaterThan(1);
+			expect(bea.eventsOf("task")).toHaveLength(1);
+			expect(bea.closeInfo).toBeNull();
+			expect(r.t.ctx.warnings.join("\n")).toContain(UNREADABLE);
+			await r.t.extensions.deactivate();
+		},
+	);
 
 	it("after the socket closes nothing is queued for it", async () => {
 		const r = await bootRealtime();

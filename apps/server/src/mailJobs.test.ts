@@ -14,6 +14,7 @@ import {
 	users,
 } from "@cactusdeck/pulso-core";
 import { createTestCtx, type TestCtx } from "@cactusdeck/pulso-core/testing";
+import { UNREADABLE } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -191,6 +192,22 @@ describe("startMailJobs", () => {
 		await jobs.runNow();
 		const [row] = await ctx.db.select().from(mailOutbox);
 		expect(row).toMatchObject({ status: "pending", lastError: "boom" });
+		await jobs.stop();
+	});
+
+	it("a render that throws what cannot be read counts as a failed attempt too", async () => {
+		const ctx = await createTestCtx({ mailDelayMs: 0 });
+		await queue(ctx, await person(ctx, "a@x.co"), "n1");
+		const jobs = startMailJobs({
+			ctx,
+			render: async () => {
+				throw Object.create(null);
+			},
+			...quiet(),
+		});
+		await jobs.runNow();
+		const [row] = await ctx.db.select().from(mailOutbox);
+		expect(row).toMatchObject({ status: "pending", lastError: UNREADABLE });
 		await jobs.stop();
 	});
 

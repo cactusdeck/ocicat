@@ -10,6 +10,7 @@ import {
 	scrubMailError,
 	takeDue,
 } from "@cactusdeck/pulso-core";
+import { thrownMessage } from "@cactusdeck/pulso-shared";
 
 /**
  * The sending side of the mail outbox: core queues and decides (`mailOutbox.ts`),
@@ -63,8 +64,6 @@ export function renderOutbox(
 		row.kind === "notice" ? renderNotice(ctx, row) : renderDigest(ctx, row);
 }
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<never>((_, reject) => {
@@ -101,7 +100,7 @@ export function startMailJobs(opts: MailJobsOptions): MailJobs {
 		try {
 			result = await attempt(row);
 		} catch (e) {
-			result = { error: messageOf(e) };
+			result = { error: thrownMessage(e) };
 		}
 		await markResult(ctx, row.id, result);
 	}
@@ -111,7 +110,7 @@ export function startMailJobs(opts: MailJobsOptions): MailJobs {
 		if (opts.timeZone !== undefined)
 			await queueDigests(ctx, ctx.now(), opts.timeZone).catch((e: unknown) =>
 				error(
-					`Correo: no se pudo preparar el resumen diario: ${scrubMailError(messageOf(e))}`,
+					`Correo: no se pudo preparar el resumen diario: ${scrubMailError(thrownMessage(e))}`,
 				),
 			);
 		try {
@@ -122,14 +121,14 @@ export function startMailJobs(opts: MailJobsOptions): MailJobs {
 				for (let row = due[next++]; row; row = due[next++])
 					await deliver(row).catch((e: unknown) =>
 						error(
-							`Correo: no se pudo anotar un envío: ${scrubMailError(messageOf(e))}`,
+							`Correo: no se pudo anotar un envío: ${scrubMailError(thrownMessage(e))}`,
 						),
 					);
 			};
 			await Promise.all(Array.from({ length: MAIL_CONCURRENCY }, worker));
 		} catch (e) {
 			error(
-				`Correo: no se pudo leer la bandeja de salida: ${scrubMailError(messageOf(e))}`,
+				`Correo: no se pudo leer la bandeja de salida: ${scrubMailError(thrownMessage(e))}`,
 			);
 		}
 	}

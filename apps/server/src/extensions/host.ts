@@ -16,7 +16,12 @@ import {
 	signInPerson,
 } from "@cactusdeck/pulso-core";
 import * as shared from "@cactusdeck/pulso-shared";
-import { EXTENSION_ID, PulsoError } from "@cactusdeck/pulso-shared";
+import {
+	EXTENSION_ID,
+	PulsoError,
+	readableError,
+	thrownMessage,
+} from "@cactusdeck/pulso-shared";
 import * as orm from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
@@ -28,7 +33,6 @@ import { IN_FLIGHT_WAIT_MS } from "../intake";
 import type { JobStep } from "../jobs";
 import { failure } from "../mcp/format";
 import { runHeldTool } from "../mcp/tools";
-import { thrownMessage } from "../thrown";
 import { MCP_NAME, type PlannedBrand, plannedBrand } from "./brand";
 import {
 	isPlainPath,
@@ -237,6 +241,46 @@ const TOKEN_METHODS = new Set([
 const RULE_PATH = /^\/$|^(?:\/(?::|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))+$/;
 
 const forbidden = (message: string) => new PulsoError("forbidden", message);
+
+// What the module throws reaches Community's own catches, in requests and in
+// background work alike (live delivery, cycles, imports, mail): there it
+// leaves only as a `readableError`, which reads safely all the way down.
+
+/** `listener`, throwing only what reads safely. */
+const readableListener =
+	<A>(listener: (a: A) => Promise<void>) =>
+	async (a: A): Promise<void> => {
+		try {
+			await listener(a);
+		} catch (e) {
+			throw readableError(e);
+		}
+	};
+
+/**
+ * `policy` while `live()`, else straight to `next()`; what it throws reads
+ * safely, and what the rest of the chain throws through `next()` comes out
+ * untouched.
+ */
+function readablePolicy(policy: Policy, live: () => boolean): Policy {
+	return async (q, next) => {
+		if (!live()) return next();
+		const fromNext = new Set<unknown>();
+		try {
+			return await policy(q, async () => {
+				try {
+					return await next();
+				} catch (e) {
+					fromNext.add(e);
+					throw e;
+				}
+			});
+		} catch (e) {
+			if (fromNext.has(e)) throw e;
+			throw readableError(e);
+		}
+	};
+}
 
 /** Where a sign-in goes: `next` as a header carries it, or `/` when none can. */
 function locationOf(publicUrl: string, next: string): string {
@@ -608,13 +652,12 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			cuts: new Set(),
 			abandoned: false,
 			// Whoever read the list while it was plugged in may still call it.
-			policy: policy
-				? (q, next) => (plan.live ? policy(q, next) : next())
-				: null,
+			policy: policy ? readablePolicy(policy, () => plan.live) : null,
+			// Wrapped once: `unplug` takes these very functions out again.
 			listeners: {
-				taskEvents: [...(parts.hooks?.taskEvents ?? [])],
-				adminEvents: [...(parts.hooks?.adminEvents ?? [])],
-				afterCommit: [...(parts.hooks?.afterCommit ?? [])],
+				taskEvents: (parts.hooks?.taskEvents ?? []).map(readableListener),
+				adminEvents: (parts.hooks?.adminEvents ?? []).map(readableListener),
+				afterCommit: (parts.hooks?.afterCommit ?? []).map(readableListener),
 			},
 			tokenActions: { read, write },
 			steps: (parts.maintenance ?? []).map((step) => ({

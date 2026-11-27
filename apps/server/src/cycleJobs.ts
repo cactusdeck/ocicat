@@ -1,4 +1,5 @@
 import { type Ctx, rollOverCycles, zonedClock } from "@cactusdeck/pulso-core";
+import { thrownMessage } from "@cactusdeck/pulso-shared";
 
 const MINUTE = 60_000;
 
@@ -53,9 +54,7 @@ export function startCycleJobs(opts: CycleJobsOptions): CycleJobs {
 					`Ciclos: ${r.closed} cerrados, ${r.carried} tareas traspasadas, ${r.created} creados`,
 				);
 		} catch (e) {
-			error(
-				`Ciclos: falló el traspaso: ${e instanceof Error ? e.message : String(e)}`,
-			);
+			error(`Ciclos: falló el traspaso: ${thrownMessage(e)}`);
 		}
 	}
 

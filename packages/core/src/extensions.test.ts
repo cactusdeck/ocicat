@@ -1,3 +1,4 @@
+import { UNREADABLE } from "@cactusdeck/pulso-shared";
 import { eq, like } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor, Ctx, Policy } from "./ctx";
@@ -399,6 +400,38 @@ describe("task event listeners", () => {
 		await afterCommitIdle(s.ctx);
 		expect(second).toBe(1);
 		expect(s.ctx.warnings.some((w) => w.includes("mailbox down"))).toBe(true);
+	});
+
+	it("an afterCommit whose error throws when read is logged as unreadable, and the next work still runs", async () => {
+		const s = await setupTasks();
+		const task = await createTask(s.ctx, as(s.ana.id), {
+			projectId: s.project.id,
+			title: "Uno",
+		});
+		// Its message throws, and what that throws throws again when read.
+		const poisoned = new Error("x");
+		Object.defineProperty(poisoned, "message", {
+			get() {
+				throw Object.create(null);
+			},
+		});
+		let second = 0;
+		s.ctx.hooks.afterCommit = [
+			async () => {
+				throw poisoned;
+			},
+			async () => {
+				second++;
+			},
+		];
+		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" });
+		await within(afterCommitIdle(s.ctx), 1000);
+		expect(second).toBe(1);
+		expect(s.ctx.warnings.some((w) => w.includes(UNREADABLE))).toBe(true);
+		// The chain is not poisoned: the next commit's work runs too.
+		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Tres" });
+		await within(afterCommitIdle(s.ctx), 1000);
+		expect(second).toBe(2);
 	});
 
 	it("an afterCommit may write again: it runs outside the write queue", async () => {

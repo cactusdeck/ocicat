@@ -1,0 +1,86 @@
+// A module may throw anything, and reading what it threw can throw again: a
+// `message` or `stack` getter, a `toString`, a proxy's `instanceof`, a revoked
+// proxy. A catch that may hold such a value reads it only through here.
+import { type ErrorCode, HTTP_STATUS, PulsoError } from "./errors";
+
+// A global of every runtime Pulso runs in (Node, browsers), outside lib ES2023.
+declare function structuredClone<T>(value: T): T;
+
+/** What stands for a value that cannot be read. */
+export const UNREADABLE = "un error que no se puede leer";
+
+/** The message of what was thrown, as plain text. Never throws. */
+export function thrownMessage(thrown: unknown): string {
+	try {
+		return String(thrown instanceof Error ? thrown.message : thrown);
+	} catch {
+		return UNREADABLE;
+	}
+}
+
+/** The stack of what was thrown, or nothing. Never throws. */
+export function thrownStack(thrown: unknown): string {
+	try {
+		return thrown instanceof Error ? String(thrown.stack ?? "") : "";
+	} catch {
+		return "";
+	}
+}
+
+/** A copy that holds no getter, proxy or function of the original, or nothing. */
+function copied<T>(value: T): T | undefined {
+	try {
+		return structuredClone(value);
+	} catch {
+		return undefined;
+	}
+}
+
+/** A known `PulsoError` rebuilt from plain reads, or `null`. */
+function rebuiltPulso(thrown: unknown): PulsoError | null {
+	try {
+		if (!(thrown instanceof PulsoError)) return null;
+		const { code, message } = thrown;
+		if (typeof code !== "string" || !Object.hasOwn(HTTP_STATUS, code))
+			return null;
+		if (typeof message !== "string") return null;
+		const raw = thrown.details;
+		const details =
+			raw !== null && typeof raw === "object" ? copied(raw) : undefined;
+		return new PulsoError(code as ErrorCode, message, details);
+	} catch {
+		return null;
+	}
+}
+
+/** A ZodError (duck-typed, as the server reads it) with its issues copied, or `null`. */
+function rebuiltZod(thrown: unknown): Error | null {
+	try {
+		if (!(thrown instanceof Error) || thrown.name !== "ZodError") return null;
+		const issues = (thrown as { issues?: unknown }).issues;
+		if (!Array.isArray(issues)) return null;
+		const copy = copied(issues);
+		if (!copy) return null;
+		const out = new Error(thrownMessage(thrown));
+		out.name = "ZodError";
+		return Object.assign(out, { issues: copy });
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * What was thrown, as a fresh error that reads safely all the way down: a
+ * `PulsoError` keeps its code, message and (copyable) details, so a module may
+ * still refuse a write with `validation`; a ZodError keeps its issues;
+ * anything else becomes an `Error` with the message and stack it had, or
+ * `UNREADABLE`. Never throws.
+ */
+export function readableError(thrown: unknown): Error {
+	const known = rebuiltPulso(thrown) ?? rebuiltZod(thrown);
+	if (known) return known;
+	const out = new Error(thrownMessage(thrown));
+	const stack = thrownStack(thrown);
+	if (stack) out.stack = stack;
+	return out;
+}
