@@ -40,7 +40,7 @@ export function plannedTools(id: string, tools: unknown): ModuleTool[] {
 		const { name: short, description, write, destructive, input, run } = given;
 		if (typeof short !== "string" || short === "")
 			return bad("una herramienta no tiene nombre");
-		const name = `${id.replaceAll("-", "_")}_${short}`;
+		const name = `${id}_${short}`;
 		const wrong = (what: string) => bad(`la herramienta «${name}» ${what}`);
 		if (!TOOL_NAME.test(name))
 			return wrong(

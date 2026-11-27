@@ -262,7 +262,8 @@ describe("views", () => {
 	});
 
 	it("a view may use an extension's layout, `ext:<id>.<name>`; the built-in Layout stays the two", () => {
-		for (const layout of ["ext:sample.table", "ext:my-ext.cards-2"])
+		// The id as any extension's (no hyphen, C10); the name may have one.
+		for (const layout of ["ext:sample.table", "ext:myext.cards-2"])
 			expect(ViewConfig.parse({ ...config, layout }).layout).toBe(layout);
 		for (const layout of [
 			"ext:",
@@ -276,6 +277,7 @@ describe("views", () => {
 			"ext:sample.table.x",
 			"ext:sample table",
 			"ext:9sample.table",
+			"ext:my-ext.cards",
 			`ext:${"a".repeat(32)}.table`,
 			"EXT:sample.table",
 			" ext:sample.table",

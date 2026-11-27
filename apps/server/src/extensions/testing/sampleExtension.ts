@@ -5,7 +5,7 @@ import type { ExtEnv, Extension, ExtensionParts, HostApi } from "../types";
 // tests (and later the HTTP, MCP, brand and web ones). It knows nothing of
 // any real module.
 
-const tableOf = (id: string) => `ext_${id.replaceAll("-", "_")}_notes`;
+const tableOf = (id: string) => `ext_${id}_notes`;
 
 /** The first migration of the sample with id `id`. */
 function notesMigration(id: string, dialect: Dialect): Migration {

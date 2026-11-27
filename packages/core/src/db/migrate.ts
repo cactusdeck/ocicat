@@ -171,7 +171,7 @@ export async function migrateExtension(
 ): Promise<{ applied: string[] }> {
 	if (!EXTENSION_ID.test(extId))
 		throw new PulsoError("validation", `Id de extensión no válido: ${extId}.`);
-	const prefix = `ext_${extId.replaceAll("-", "_")}_`;
+	const prefix = `ext_${extId}_`;
 	const dialect = dialectOf(ctx.db);
 	const checked = new Map<string, ExtensionMigration>();
 	for (const { tag, sql: text } of list) {
