@@ -34,7 +34,7 @@ import { addRelation, removeRelation } from "./relations";
 import { createTaskAccess } from "./taskReads";
 import { createTask, updateTasks } from "./tasks";
 import { undoSession } from "./undo";
-import { loadUndoSnapshot } from "./undoPlan";
+import { loadUndoSnapshot } from "./undoSnapshot";
 
 // Undoing an agent's session runs in the writer's transaction: on a real
 // PostgreSQL each statement is a round trip while everyone else waits.

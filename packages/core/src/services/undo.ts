@@ -20,12 +20,8 @@ import {
 import { UNDO_MARK, undoableSessionEvents } from "./sessionUndoScope";
 import { createTaskAccess, taskNotFound } from "./taskReads";
 import { applyUndo } from "./undoApply";
-import {
-	decideUndo,
-	type EventRow,
-	loadUndoSnapshot,
-	type UndoReason,
-} from "./undoPlan";
+import { decideUndo, type UndoReason } from "./undoPlan";
+import { type EventRow, loadUndoSnapshot } from "./undoSnapshot";
 import { parseInput } from "./validate";
 
 export type { UndoReason };
