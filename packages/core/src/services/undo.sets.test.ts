@@ -675,4 +675,32 @@ describe("undoSession by sets: crafted history, against the frozen 807e7ab copy"
 			);
 		},
 	);
+	it.each(ENGINES)(
+		"%s: a text field cut in the middle of an emoji (a lone surrogate) is changed_since, and the rest is undone",
+		async (_name, undo) => {
+			const w = await world();
+			const t = await w.mk("t");
+			const field = await createCustomField(w.ctx, as(w.ana.id), w.project.id, {
+				name: "Nota",
+				kind: "text",
+			});
+			w.ctx.advance(10);
+			// A client that cut a string in half: the value column keeps U+FFFD,
+			// the history keeps the escape \ud83e (valid JSON for JS, not for
+			// PostgreSQL's json).
+			await updateTask(w.ctx, w.agent, t.id, {
+				fields: { [field.id]: "corte \ud83e" },
+			});
+			w.ctx.advance(10);
+			await updateTask(w.ctx, w.agent, t.id, { title: "nuevo" });
+			const [cut] = await w.events(t.id, "field");
+			expect(await undo.session(w.ctx, w.agent, "S1")).toEqual({
+				undone: 1,
+				skipped: [
+					{ eventId: expectDefined(cut, "field").id, reason: "changed_since" },
+				],
+			});
+			expect((await w.row(t.id)).title).toBe("t");
+		},
+	);
 });

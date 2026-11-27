@@ -338,7 +338,6 @@ class Pass {
 	private changedLater(row: EventRow, groupIds: ReadonlySet<string>): boolean {
 		const same = SAME_THING[row.kind] ?? { kinds: [row.kind], keys: [] };
 		const mine = parseData(row.data);
-		const key = (v: unknown) => (v === undefined ? null : v);
 		return (this.snap.later.get(row.taskId) ?? []).some(
 			(e) =>
 				same.kinds.includes(e.kind) &&
@@ -347,7 +346,7 @@ class Pass {
 				!this.undone.has(e.id) &&
 				!groupIds.has(e.id) &&
 				!e.undo &&
-				same.keys.every((k) => key(e.keys[k]) === key(mine[k])),
+				same.keys.every((k) => e.keys[k] === mine[k]),
 		);
 	}
 

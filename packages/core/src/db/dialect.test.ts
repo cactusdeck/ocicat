@@ -230,6 +230,39 @@ describe.each(ENGINES)("JSON sets on %s", (dialect) => {
 		);
 	});
 
+	it("inJsonList and jsonRows take a lone surrogate as U+FFFD, as a text parameter does", async () => {
+		const ctx = await createTestCtx({ dialect });
+		// A client that cut a string in half: valid for JS and JSON.stringify,
+		// refused by PostgreSQL's json.
+		const cut = "corte \ud83e";
+		const whole = "corte \ufffd";
+		await ctx.db.insert(instanceSettings).values({ key: cut, value: "x" });
+		const [stored] = await ctx.db.select().from(instanceSettings);
+		expect(stored?.key).toBe(whole);
+		await runTx(ctx, (tx) =>
+			tx
+				.update(instanceSettings)
+				.set({ value: sql`j.value` })
+				.from(
+					jsonRows(
+						tx,
+						"j",
+						[
+							{ name: "key", type: "text" },
+							{ name: "value", type: "text" },
+						],
+						[{ key: cut, value: `${cut} \udc00 fin` }],
+					),
+				)
+				.where(sql`${instanceSettings.key} = j.key`),
+		);
+		const found = await ctx.db
+			.select()
+			.from(instanceSettings)
+			.where(inJsonList(ctx.db, instanceSettings.key, [cut]));
+		expect(found).toEqual([{ key: whole, value: `${whole} \ufffd fin` }]);
+	});
+
 	it("jsonRows: an UPDATE … FROM of 300 rows sets each row its own value", async () => {
 		const ctx = await createTestCtx({ dialect });
 		await putSettings(ctx, 320);

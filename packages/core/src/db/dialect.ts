@@ -98,9 +98,24 @@ export function inJsonList(
 	return sql`${column} IN ${jsonList(db, values)}`;
 }
 
+/** A half of a UTF-16 pair without its other half (a string cut in two). */
+const LONE_SURROGATE =
+	/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * The one JSON parameter of a set, with every lone surrogate as U+FFFD: what
+ * the drivers already store for a text parameter, and what PostgreSQL's json
+ * requires (it refuses the escape `\ud83e` alone).
+ */
+function jsonParam(value: unknown): string {
+	return JSON.stringify(value, (_key, v: unknown) =>
+		typeof v === "string" ? v.replace(LONE_SURROGATE, "\uFFFD") : v,
+	);
+}
+
 /** `(SELECT <each string of values>)`, one JSON parameter. */
 function jsonList(db: DbOrTx, values: readonly string[]): SQL {
-	const json = JSON.stringify(values);
+	const json = jsonParam(values);
 	return dialectOf(db) === "sqlite"
 		? sql`(SELECT value FROM json_each(${json}))`
 		: sql`(SELECT jsonb_array_elements_text(${json}::jsonb))`;
@@ -130,7 +145,7 @@ export function jsonRows(
 	const name = sqlName(alias, "table alias");
 	if (cols.length === 0) throw new Error("jsonRows needs a column");
 	const names = cols.map((c) => sqlName(c.name, "column name"));
-	const json = JSON.stringify(rows);
+	const json = jsonParam(rows);
 	if (dialectOf(db) === "sqlite") {
 		const select = names
 			.map((c) => `json_extract(value, '$.${c}') AS "${c}"`)
@@ -148,7 +163,10 @@ export function jsonRows(
  * '$.key')`, PostgreSQL `(col::jsonb ->> 'key')`. Only for keys that hold
  * strings (ids): PostgreSQL gives every value as text, while SQLite gives a
  * JSON number as a number (the type says string). NULL when the key is
- * missing; a row whose text is not JSON makes the query fail.
+ * missing; a row whose text is not JSON makes the query fail, and so does,
+ * on PostgreSQL, one with a lone surrogate (`\ud83e`), which `JSON.stringify`
+ * writes and its json refuses: not for history `data` (the undo reads that
+ * in JS).
  */
 export function jsonText(
 	db: DbOrTx,

@@ -7,6 +7,7 @@ import {
 import { and, desc, eq, like } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
+import { PG_PREPARE_MAX } from "../db/dialect";
 import {
 	projects,
 	taskAssignees,
@@ -495,15 +496,21 @@ describe("undoSession: size limits", () => {
 		expect(out).toEqual({ undone: 1, skipped: [] });
 		const reads = sqls.filter((q) => /p\.task_id, p\.kind/.test(q));
 		expect(reads).toHaveLength(1);
-		// Its columns: ids, kinds, instants, and keys pulled out of `data` in
-		// SQL (and whether it is an undo, by the key `undoOf`); never `data`.
-		const columns = expectDefined(reads[0])
+		// Its columns: ids, kinds, instants, whether it is an undo (by the key
+		// `undoOf`), and `data` only for the kinds whose keys say which thing
+		// (read in JS, as 807e7ab did): never a title's or a description's,
+		// never cast to JSON in SQL, and a short statement.
+		const read = expectDefined(reads[0]);
+		expect(read.length).toBeLessThanOrEqual(PG_PREPARE_MAX.sqlLength);
+		expect(read).not.toMatch(
+			/"data"::json|json_extract\((?:"task_events"\.)?"data"/i,
+		);
+		const columns = read
 			.split(/ from "task_events"/i)[0]
 			?.replace(
-				/json_extract\((?:"task_events"\.)?"data", '\$\.[A-Za-z]+'\)/g,
+				/CASE WHEN \((?:"task_events"\."kind" = (?:\$\d+|\?)(?: or )?)+\) THEN (?:"task_events"\.)?"data" END/g,
 				"",
 			)
-			.replace(/\((?:"task_events"\.)?"data"::jsonb ->> '[A-Za-z]+'\)/g, "")
 			.replace(/(?:"task_events"\.)?"data" like/gi, "");
 		expect(columns).toMatch(/"id", "task_id", "kind", "created_at"/);
 		expect(columns).not.toMatch(/"data"/);

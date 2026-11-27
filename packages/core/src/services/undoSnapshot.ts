@@ -3,9 +3,9 @@ import {
 	PulsoError,
 	UNDOABLE_EVENT_KINDS,
 } from "@cactusdeck/pulso-shared";
-import { and, count, eq, isNull, not, or, type SQL, sql } from "drizzle-orm";
+import { and, count, eq, isNull, not, or, sql } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
-import { ancestorsOf, inJsonList, jsonRows, jsonText } from "../db/dialect";
+import { ancestorsOf, inJsonList, jsonRows } from "../db/dialect";
 import {
 	commentReactions,
 	comments,
@@ -96,6 +96,13 @@ export const SAME_THING: Record<string, { kinds: string[]; keys: LaterKey[] }> =
 	};
 
 export type LaterKey = "fieldId" | "userId" | "labelId" | "type" | "taskId";
+const LATER_KEYS: readonly LaterKey[] = [
+	"fieldId",
+	"userId",
+	"labelId",
+	"type",
+	"taskId",
+];
 
 /** A task outside the session: what the checks read of it. */
 export type OtherTask = Pick<
@@ -114,8 +121,10 @@ export interface LaterEvent {
 	id: string;
 	kind: string;
 	createdAt: number;
+	/** Whether it is an undo's own event: by its key `undoOf` when its data is read, by `UNDO_KEY` otherwise. */
 	undo: boolean;
-	keys: Partial<Record<LaterKey, string | null>>;
+	/** The keys its data has (as `parseData` reads them), for kinds that have any. */
+	keys: Partial<Record<LaterKey, unknown>>;
 }
 
 export type Relation = typeof taskRelations.$inferSelect;
@@ -218,7 +227,8 @@ const OTHER_COLUMNS = {
  * `project.read`, `project.write` and `workspace.manage` through `access`),
  * statuses, fields, values, options, assignees, labels, relations, cycles,
  * milestones, parents and their ancestors, epics, sub-tasks of created tasks,
- * comments, and the later history of the same kinds (keys only, never `data`).
+ * comments, and the later history of the same kinds (`data` only for kinds
+ * whose keys say which thing, read in JS like 807e7ab: never a title's).
  * An undo changes no access, so each check is made once: per project (its
  * `project.read` and `project.write`, and `project.read` of the projects on
  * the other side of a relation) and per person who may come back as an
@@ -684,7 +694,8 @@ export async function loadUndoSnapshot(
 	}
 
 	// The later history of the same things: (task, kind) pairs only, so a
-	// task's thousands of events of other kinds are never read; keys, not data.
+	// task's thousands of events of other kinds are never read, and `data` only
+	// for the kinds whose keys say which thing (never a title or a description).
 	const laterPairs = new Map<string, { task_id: string; kind: string }>();
 	let since = Number.POSITIVE_INFINITY;
 	for (const e of planned) {
@@ -708,14 +719,13 @@ export async function loadUndoSnapshot(
 			],
 			[...laterPairs.values()],
 		);
-		const keyOf = (key: LaterKey): SQL<string | null> => {
-			const kinds = Object.entries(SAME_THING)
-				.filter(([, s]) => s.keys.includes(key))
-				.map(([kind]) => kind);
-			return sql<
-				string | null
-			>`CASE WHEN ${or(...kinds.map((k) => eq(taskEvents.kind, k)))} THEN ${jsonText(tx, taskEvents.data, key)} END`;
-		};
+		// Kinds whose later events say which thing in their `data`: only those
+		// bring it, and it is read in JS (`parseData`), exactly as 807e7ab
+		// did. No JSON cast in SQL: a text PostgreSQL's json refuses (a lone
+		// surrogate, say) must not fail the undo.
+		const keyed = Object.entries(SAME_THING)
+			.filter(([, s]) => s.keys.length > 0)
+			.map(([kind]) => kind);
 		const rowsLater = await tx
 			.select({
 				id: taskEvents.id,
@@ -723,11 +733,9 @@ export async function loadUndoSnapshot(
 				kind: taskEvents.kind,
 				createdAt: taskEvents.createdAt,
 				undo: sql<number>`CASE WHEN ${taskEvents.data} LIKE ${UNDO_KEY} THEN 1 ELSE 0 END`,
-				fieldId: keyOf("fieldId"),
-				userId: keyOf("userId"),
-				labelId: keyOf("labelId"),
-				type: keyOf("type"),
-				taskIdKey: keyOf("taskId"),
+				data: sql<
+					string | null
+				>`CASE WHEN ${or(...keyed.map((k) => eq(taskEvents.kind, k)))} THEN ${taskEvents.data} END`,
 			})
 			.from(taskEvents)
 			.where(
@@ -739,21 +747,14 @@ export async function loadUndoSnapshot(
 			);
 		for (const r of rowsLater) {
 			const list = snap.later.get(r.taskId) ?? [];
-			const text = (v: unknown) =>
-				v === null || v === undefined ? null : String(v);
-			list.push({
-				id: r.id,
-				kind: r.kind,
-				createdAt: r.createdAt,
-				undo: Number(r.undo) === 1,
-				keys: {
-					fieldId: text(r.fieldId),
-					userId: text(r.userId),
-					labelId: text(r.labelId),
-					type: text(r.type),
-					taskId: text(r.taskIdKey),
-				},
-			});
+			const keys: Partial<Record<LaterKey, unknown>> = {};
+			let undo = Number(r.undo) === 1;
+			if (r.data !== null) {
+				const data = parseData(r.data);
+				undo = "undoOf" in data;
+				for (const k of LATER_KEYS) if (k in data) keys[k] = data[k];
+			}
+			list.push({ id: r.id, kind: r.kind, createdAt: r.createdAt, undo, keys });
 			snap.later.set(r.taskId, list);
 		}
 	}
