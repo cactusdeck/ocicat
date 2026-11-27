@@ -92,3 +92,46 @@ export const ModuleManifest = z
 		path: ["web"],
 	});
 export type ModuleManifest = z.infer<typeof ModuleManifest>;
+
+/** How long a stored license key may be (the same bound as verifying it). */
+export const LICENSE_KEY_MAX = 4096;
+
+/** What the server saves once it verified a key: the key itself never comes back. */
+export const SaveLicenseKeyInput = z.strictObject({
+	key: z.string().min(1).max(LICENSE_KEY_MAX),
+	edition: z.enum(LICENSE_EDITIONS),
+});
+export type SaveLicenseKeyInput = z.infer<typeof SaveLicenseKeyInput>;
+
+export const MODULE_STATES = ["active", "inactive", "disabled"] as const;
+
+/**
+ * The license page's whole state, for installation admins only: never the
+ * key (its last 6 characters at most). `module` is the file on disk; its
+ * `id`, `version`, `pulso` and `publishedAt` are `null` only when that file
+ * cannot be verified (cut short, another build's keys). `detail` is the
+ * host's message when loading or activating failed (300 characters at most).
+ */
+export const LicenseStatus = z.strictObject({
+	license: z
+		.strictObject({
+			buyer: z.string(),
+			edition: z.enum(LICENSE_EDITIONS),
+			updatesUntil: CalendarDate,
+			last6: z.string().max(6),
+			expired: z.boolean(),
+		})
+		.nullable(),
+	module: z
+		.strictObject({
+			id: z.string().nullable(),
+			version: z.string().nullable(),
+			pulso: z.string().nullable(),
+			publishedAt: CalendarDate.nullable(),
+			state: z.enum(MODULE_STATES),
+			problem: LicenseProblem.nullable(),
+			detail: z.string().max(300).nullable(),
+		})
+		.nullable(),
+});
+export type LicenseStatus = z.infer<typeof LicenseStatus>;

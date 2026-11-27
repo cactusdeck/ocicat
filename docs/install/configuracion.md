@@ -128,6 +128,12 @@ La zona horaria con la que Pulso decide qué día es "hoy" para los **ciclos** y
 
 Pónla en la zona de tu equipo: con `UTC`, un ciclo que termina el viernes se traspasaría el viernes por la tarde en América. Si el nombre no existe, Pulso no arranca y lo dice en una línea. Cambiarla no reescribe nada: la próxima revisión (cada 15 minutos) usa el día de la zona nueva.
 
+## Módulo y licencia
+
+### `PULSO_EXTENSION_DISABLED`
+
+Con `1`, Pulso arranca sin cargar el módulo que tenga guardado en la carpeta de datos (ni activa uno que se suba mientras tanto): sirve para arrancar si un módulo impide que Pulso funcione bien. El módulo y sus datos se quedan donde están, y la pantalla de la licencia dice que está desactivado. Sin definir, vacía o `0`, Pulso lo carga como siempre. Otro valor y Pulso no arranca y lo dice en una línea.
+
 ## Disco
 
 ### `PULSO_MIN_FREE_MB`

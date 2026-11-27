@@ -75,6 +75,27 @@ describe("verifyModule", () => {
 			SERVER,
 		);
 		expect(result.files.get("web/index.js")).toBeInstanceOf(Uint8Array);
+		// Each file its own bytes, not a view on a shared pool (C8: the build).
+		for (const bytes of result.files.values())
+			expect(
+				bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.length,
+			).toBe(true);
+		expect(result.build).toMatch(/^[0-9a-f]{64}$/);
+	});
+
+	it("the build is the manifest's sha256: same bytes, same build; another file, another build", () => {
+		const one = packTestModule(keys.module, {
+			files: { "server.mjs": SERVER },
+		});
+		const other = packTestModule(keys.module, {
+			files: { "server.mjs": `${SERVER}\n` },
+		});
+		const a = verifyModule(one, keys.trusted);
+		const b = verifyModule(one, keys.trusted);
+		const c = verifyModule(other, keys.trusted);
+		if (!a.ok || !b.ok || !c.ok) throw new Error("not verified");
+		expect(a.build).toBe(b.build);
+		expect(c.build).not.toBe(a.build);
 	});
 
 	it("accepts an empty file and binary files", () => {

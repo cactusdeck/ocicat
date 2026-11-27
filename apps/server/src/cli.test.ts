@@ -277,6 +277,7 @@ describe("pulso CLI with PostgreSQL", () => {
 			s3: false,
 			secretKey: true,
 			attachments: { count: 1, bytes: 3 },
+			module: false,
 			filesOnly: true,
 			database: "postgres",
 		});

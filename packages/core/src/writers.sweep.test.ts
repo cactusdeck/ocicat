@@ -539,6 +539,21 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		(w, a) => core.updateInstanceAppearance(w.ctx, a, { accent: "#112233" }),
 		false,
 	],
+	saveLicenseKey: [
+		(w, a) =>
+			core.saveLicenseKey(w.ctx, a, { key: "PULSO1.x.y", edition: "pro" }),
+		false,
+	],
+	clearLicenseKey: [(w, a) => core.clearLicenseKey(w.ctx, a), false],
+	recordModuleChange: [
+		(w, a) =>
+			core.recordModuleChange(w.ctx, a, {
+				change: "module_removed",
+				moduleId: "sample",
+				moduleVersion: "1.0.0",
+			}),
+		false,
+	],
 	updateSmtpSettings: [
 		(w, a) =>
 			core.updateSmtpSettings(w.ctx, a, {
@@ -708,7 +723,7 @@ const NOT_WRITERS = new Set(
 
 /** Reads, public lookups, and writers with no actor or called only by the server or a job. */
 const OTHER = new Set(
-	"addMemberFromInvitation authenticateToken currentTokenActor checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBoardBackground getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDependencies listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyTaskUpdates notifyCreated notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession signInPerson revokeOAuthToken revokeUserSessions rollOverCycles searchTasks sessionValid setup touchToken unreadCount takeDue markResult purgeOutbox getSmtpSettings confirmEmailVerification renderNotice issueUnsubscribe confirmUnsubscribe dueDigests buildDigest queueDigests renderDigest listWebhooks listWebhookDeliveries webhookDeliveryById buildWebhookBody listDueEventDeliveries listDueEventWebhooks listDueEventDeliveriesOf loadPendingEventDelivery recordEventDeliveryResult pauseWorkspaceWebhook purgeEventDeliveries listGithubIntegrations githubSecretFor handleGithubEvent getImport listImports readImportFile loadImportBundle failImport nextImportWork isImportReady runImportChunk purgeAbandonedImports exportWorkspaceJson exportProjectJson exportTasksCsv installationId claimInstallationId hasStoredFiles hasPeople migrateExtension".split(
+	"addMemberFromInvitation authenticateToken currentTokenActor checkClientRedirect confirmPasswordReset countFieldUsage countTasks createAuthorizeRequest createNotifications createPasswordResetLink createSession createUserFromInvitation decideAuthorization exchangeAuthorizationCode getAttachmentContent getBoardBackground getBrandAsset getContext getInstance getInstanceAppearance getInstanceTheme getManagedAgent getMe getProject getProjectAccess getTask getTaskById getWeekStartsOn getWorkspace getWorkspaceAppearance getWorkspaceTheme issueToken listActivity listAgentSessions listAgentTokens listAgents listCustomFields listDependencies listDueDeliveries listInstanceUsers listInstanceWorkspaces listInvitations listLabels listMembers listNotifications listProjectPeople listProjects listRecentComments listStatuses listTasks listTemplates getTemplate listTeams listTokens listViews listWorkspaces login loginWithProvider myQueue notifyTaskUpdates notifyCreated notifyComment notifyStatusChange pauseAllWebhooks pauseWebhook previewInvitation purgeDeletedTasks purgeDeliveries purgeExpired purgeNotifications purgeOAuth purgeOrphanFiles purgeUnusedBrandAssets queueAgentWakeups readAuthorizeRequest recordDeliveryResult refreshAccessToken registerClient requestPasswordReset resolveSession signInPerson revokeOAuthToken revokeUserSessions rollOverCycles searchTasks sessionValid setup touchToken unreadCount takeDue markResult purgeOutbox getSmtpSettings confirmEmailVerification renderNotice issueUnsubscribe confirmUnsubscribe dueDigests buildDigest queueDigests renderDigest listWebhooks listWebhookDeliveries webhookDeliveryById buildWebhookBody listDueEventDeliveries listDueEventWebhooks listDueEventDeliveriesOf loadPendingEventDelivery recordEventDeliveryResult pauseWorkspaceWebhook purgeEventDeliveries listGithubIntegrations githubSecretFor handleGithubEvent getImport listImports readImportFile loadImportBundle failImport nextImportWork isImportReady runImportChunk purgeAbandonedImports exportWorkspaceJson exportProjectJson exportTasksCsv installationId claimInstallationId hasStoredFiles hasPeople migrateExtension readLicenseKey".split(
 		" ",
 	),
 );

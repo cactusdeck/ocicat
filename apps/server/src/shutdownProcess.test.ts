@@ -32,7 +32,7 @@ beforeAll(async () => {
 		dependencies: Record<string, string>;
 	};
 	const probe = join(root, "src", "testing", "probeProcess.ts");
-	// The options of `scripts/build.mjs`, with the probe in place of two modules of `main.ts`.
+	// The options of `scripts/build.mjs`, with the probe in place of two modules of `boot.ts`.
 	await build({
 		entryPoints: [join(root, "src", "main.ts")],
 		outfile,
@@ -50,7 +50,7 @@ beforeAll(async () => {
 				name: "probe",
 				setup(b) {
 					b.onResolve({ filter: /^\.\/(db|extensions\/host)$/ }, (args) =>
-						args.importer.endsWith(join("src", "main.ts"))
+						args.importer.endsWith(join("src", "boot.ts"))
 							? { path: probe }
 							: undefined,
 					);

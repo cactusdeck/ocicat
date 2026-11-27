@@ -69,6 +69,11 @@ export type Config = {
 	 * `databaseMark.ts`); `null` when unset or empty.
 	 */
 	adoptDatabase: string | null;
+	/**
+	 * `PULSO_EXTENSION_DISABLED=1`: Pulso starts without loading the module it
+	 * has on disk (nor activates one uploaded meanwhile); the license page says so.
+	 */
+	extensionDisabled: boolean;
 };
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -145,6 +150,15 @@ function parseOAuth(
 	const clientSecret = env[`PULSO_${prefix}_CLIENT_SECRET`]?.trim();
 	if (!clientId || !clientSecret) return null;
 	return { clientId, clientSecret };
+}
+
+function parseExtensionDisabled(raw: string | undefined): boolean {
+	const value = raw?.trim();
+	if (!value || value === "0") return false;
+	if (value === "1") return true;
+	throw new ConfigError(
+		`PULSO_EXTENSION_DISABLED debe ser 1 (arrancar sin cargar el módulo) o 0, o no definirla; recibido «${value}». Ejemplo: PULSO_EXTENSION_DISABLED=1`,
+	);
 }
 
 function parseTrustProxy(raw: string | undefined): TrustProxy {
@@ -404,6 +418,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		s3: parseS3Config(env),
 		inDocker: env.PULSO_IN_DOCKER?.trim() === "1",
 		adoptDatabase: env.PULSO_ADOPT_DATABASE?.trim() || null,
+		extensionDisabled: parseExtensionDisabled(env.PULSO_EXTENSION_DISABLED),
 		timeZone: parseTimeZone(env.PULSO_TIMEZONE),
 		minFreeBytes: parseMinFreeBytes(env.PULSO_MIN_FREE_MB),
 		mailDelayMs: parseMillis(

@@ -170,6 +170,7 @@ describe("createBackup", () => {
 			s3: false,
 			secretKey: true,
 			attachments: { count: 2, bytes: 6 },
+			module: false,
 		});
 		// The copy is a plain database: no WAL beside it, nothing left half-made.
 		expect(existsSync(join(result.dir, "pulso.db-wal"))).toBe(false);
@@ -883,6 +884,7 @@ describe("files-only backups (--files-only)", () => {
 			s3: false,
 			secretKey: true,
 			attachments: { count: 2, bytes: 6 },
+			module: false,
 			filesOnly: true,
 			database: "postgres",
 		});

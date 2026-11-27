@@ -67,6 +67,12 @@ export const ADMIN_EVENT_KINDS = [
 	"appearance.changed",
 	/** `updateSmtpSettings`. Never the password. */
 	"mail.changed",
+	/**
+	 * `saveLicenseKey`, `clearLicenseKey`, `recordModuleChange`: `data.change`
+	 * is `key_set`, `key_removed`, `module_installed` or `module_removed`, with
+	 * `edition` or `moduleId` and `moduleVersion`. Never the key, nor any part of it.
+	 */
+	"license.changed",
 ] as const;
 export const AdminEventKind = z.enum(ADMIN_EVENT_KINDS);
 export type AdminEventKind = z.infer<typeof AdminEventKind>;

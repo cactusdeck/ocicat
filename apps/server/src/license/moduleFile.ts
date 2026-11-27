@@ -43,6 +43,8 @@ export function verifyModule(
 			ok: true;
 			manifest: ModuleManifest;
 			files: ReadonlyMap<string, Uint8Array>;
+			/** The sha256 (hex) of the signed manifest's bytes: they cover every file. */
+			build: string;
 	  }
 	| { ok: false; problem: Problem } {
 	if (keys.module.length === 0) return refused("no_trusted_keys");
@@ -71,9 +73,11 @@ export function verifyModule(
 		if (!content) return refused("malformed");
 		if (createHash("sha256").update(content).digest("hex") !== sha256)
 			return refused("bad_files");
-		files.set(path, content);
+		// Its own copy: a short decode may be a view on Node's shared pool.
+		files.set(path, new Uint8Array(content));
 	}
-	return { ok: true, manifest: manifest.data, files };
+	const build = createHash("sha256").update(signed).digest("hex");
+	return { ok: true, manifest: manifest.data, files, build };
 }
 
 /**

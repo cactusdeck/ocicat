@@ -60,6 +60,7 @@ import {
 	revokeInvitation,
 } from "./invitations";
 import { createLabel, deleteLabel, updateLabel } from "./labels";
+import { clearLicenseKey, recordModuleChange, saveLicenseKey } from "./license";
 import { updateSmtpSettings } from "./mailSettings";
 import {
 	leaveWorkspace,
@@ -87,6 +88,8 @@ import { createWorkspace, updateWorkspace } from "./workspaces";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
 const SECRET_KEY = /token|secret|password|hash/i;
+/** Not a real key: only its text must never reach an event. */
+const LICENSE_KEY = "PULSO1.bGljZW5jaWEtZGUtcHJ1ZWJh.ZmlybWEtZGUtcHJ1ZWJh";
 
 /** Everything the admin services need, made before the spy is plugged in. */
 async function world() {
@@ -732,6 +735,57 @@ const CASES: Case[] = [
 			data: { configured: true, host: "smtp.x.com", port: 587 },
 		}),
 	},
+	{
+		kind: "license.changed",
+		service: "saveLicenseKey",
+		run: (w: World) =>
+			saveLicenseKey(w.ctx, w.admin, { key: LICENSE_KEY, edition: "agency" }),
+		expected: () => ({
+			workspaceId: null,
+			projectId: null,
+			targetId: null,
+			data: { change: "key_set", edition: "agency" },
+		}),
+	},
+	{
+		kind: "license.changed",
+		service: "clearLicenseKey",
+		run: async (w: World) => {
+			unplug(w);
+			await saveLicenseKey(w.ctx, w.admin, {
+				key: LICENSE_KEY,
+				edition: "pro",
+			});
+			plug(w);
+			return clearLicenseKey(w.ctx, w.admin);
+		},
+		expected: () => ({
+			workspaceId: null,
+			projectId: null,
+			targetId: null,
+			data: { change: "key_removed" },
+		}),
+	},
+	{
+		kind: "license.changed",
+		service: "recordModuleChange",
+		run: (w: World) =>
+			recordModuleChange(w.ctx, w.admin, {
+				change: "module_installed",
+				moduleId: "sample",
+				moduleVersion: "1.2.0",
+			}),
+		expected: () => ({
+			workspaceId: null,
+			projectId: null,
+			targetId: null,
+			data: {
+				change: "module_installed",
+				moduleId: "sample",
+				moduleVersion: "1.2.0",
+			},
+		}),
+	},
 ];
 
 /** Every event the spy saw, by the world it was plugged into. */
@@ -805,6 +859,8 @@ describe("admin events: one per kind, from the real service", () => {
 					expect(text).not.toContain(secret);
 				expect(text).not.toContain("s3cr3t-smtp-pw");
 				expect(text).not.toContain("key=abc");
+				expect(text).not.toContain("bGljZW5jaWEtZGUtcHJ1ZWJh");
+				expect(text).not.toContain(LICENSE_KEY.slice(-6));
 				const committed = (afterSeen.get(w) ?? []).filter(
 					(e) => e.kind === "admin" && e.event.kind === c.kind,
 				);

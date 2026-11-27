@@ -11,6 +11,8 @@ import { createLimits, type Limits } from "../http/limits";
 import type { AppEnv } from "../http/session";
 import { createImportJobs, type ImportJobs } from "../importJobs";
 import { createIntake, type Intake } from "../intake";
+import { TRUSTED_KEYS, type TrustedKeys } from "../license/keys";
+import { createLicenseManager, type LicenseManager } from "../license/manager";
 import { createMcp, type Mcp } from "../mcp/server";
 import type { Providers } from "../oauth/providers";
 import { testConfig } from "../testing";
@@ -159,6 +161,8 @@ export type TestApp = {
 	intake: Intake;
 	/** The extension host, to activate and deactivate while the app runs. */
 	extensions: ExtensionHost;
+	/** The license manager over that host (not booted: tests call `boot()`). */
+	license: LicenseManager;
 	client(options?: ClientOptions): TestClient;
 	/**
 	 * Adds a person to a workspace through the core services (not HTTP) and
@@ -206,9 +210,11 @@ export async function makeTestApp(
 		exportMaxMs?: number;
 		/** Activated before the app is returned (it must activate). */
 		extension?: Extension;
+		/** The keys the license manager trusts; `TRUSTED_KEYS` (none) by default. */
+		trustedKeys?: TrustedKeys;
 	} = {},
 ): Promise<TestApp> {
-	const { extension, ...overrides } = appOverrides;
+	const { extension, trustedKeys, ...overrides } = appOverrides;
 	const config = testConfig(configOverrides);
 	// Like buildCtx: PULSO_SMTP_URL shows on the admin screen as the environment's.
 	const ctx = await createTestCtx(
@@ -228,12 +234,20 @@ export async function makeTestApp(
 		},
 	});
 	const intake = createIntake();
+	const license = createLicenseManager({
+		ctx,
+		config,
+		host: extensions,
+		keys: trustedKeys ?? TRUSTED_KEYS,
+		warn: (m) => ctx.log.warn(m),
+	});
 	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions, intake });
 	const app = createApp({
 		ctx,
 		config,
 		intake,
 		extensions,
+		license,
 		limits,
 		mcp,
 		imports,
@@ -259,6 +273,7 @@ export async function makeTestApp(
 		limits,
 		imports,
 		extensions,
+		license,
 		intake,
 		client,
 		async addMember({ workspace, inviterId, email, name, role, ip }) {

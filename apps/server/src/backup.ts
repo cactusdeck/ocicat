@@ -34,13 +34,16 @@ import {
  *
  * A backup is a directory `<dataDir>/backups/<YYYYMMDD-HHMMSS>/` holding
  * `pulso.db` (a `VACUUM INTO` snapshot, safe while the server writes),
- * `secret.key`, `files/` (disk storage only) and `manifest.json`. It is built
+ * `secret.key`, `files/` (disk storage only), `extensions/` (the signed
+ * module, if any; also with S3) and `manifest.json`. It is built
  * under a `.partial` name and renamed only once complete and checked.
  *
  * A files-only backup (`--files-only`, the only kind with PostgreSQL, whose
  * database is copied with `pg_dump` or the provider's tools) is the same
  * folder without `pulso.db`; its manifest says `filesOnly: true`, the dialect
- * and `schema: null`. Its restore only replaces `secret.key` and `files/`.
+ * and `schema: null`. Its restore only replaces `secret.key`, `files/` and
+ * `extensions/`. A restore leaves `extensions/` as the copy had it: a copy
+ * without a module removes the one installed.
  *
  * A restore never leaves a half-restored data directory: the copy is staged
  * beside the live data and checked first; then the live items are moved
@@ -74,6 +77,9 @@ const STAGED_RESTORE_NAME = /^\.restore-\d{8}-\d{6}$/;
 const DB = "pulso.db";
 const KEY = "secret.key";
 const FILES = "files";
+/** The signed module's folder: only `module.pulsomod` is copied (never a temporary file). */
+const EXTENSIONS = "extensions";
+const MODULE_FILE = "module.pulsomod";
 const MANIFEST = "manifest.json";
 /**
  * Everything a restore replaces. `backups/` and the heartbeat are never
@@ -87,10 +93,11 @@ const LIVE_ITEMS = [
 	`${DB}-journal`,
 	KEY,
 	FILES,
+	EXTENSIONS,
 	DATABASE_MARK,
 ] as const;
 /** What a files-only restore replaces: the database stays as it is. */
-const FILES_ONLY_ITEMS = [KEY, FILES] as const;
+const FILES_ONLY_ITEMS = [KEY, FILES, EXTENSIONS] as const;
 
 /** A one-line, user-facing failure of a backup or restore. */
 export class BackupError extends Error {
@@ -120,6 +127,8 @@ export type BackupManifest = {
 	filesOnly?: boolean;
 	/** The database of the installation; only in files-only copies. */
 	database?: DatabaseConfig["dialect"];
+	/** `extensions/module.pulsomod` is in the copy; absent in copies made before it existed (none). */
+	module?: boolean;
 };
 
 export type BackupResult = {
@@ -282,6 +291,16 @@ async function copyFiles(from: string, to: string): Promise<void> {
 		// Half-written uploads (`<key>.<uuid>.tmp`) are not files yet.
 		filter: (src) => !src.endsWith(".tmp"),
 	});
+}
+
+/** Copies the signed module, if there is one, mode 600 in a 700 folder. */
+async function copyModule(dataDir: string, to: string): Promise<boolean> {
+	const from = join(dataDir, EXTENSIONS, MODULE_FILE);
+	if (!(await exists(from))) return false;
+	await mkdir(join(to, EXTENSIONS), { mode: 0o700 });
+	await copyFile(from, join(to, EXTENSIONS, MODULE_FILE));
+	await chmod(join(to, EXTENSIONS, MODULE_FILE), 0o600);
+	return true;
 }
 
 /** True when the backup in `dir` says it is files-only; anything unreadable counts as full. */
@@ -484,6 +503,7 @@ export async function createBackup(
 			attachments = { count: copied.files, bytes: copied.bytes };
 		}
 		const files = attachments?.count ?? 0;
+		const module = await copyModule(config.dataDir, partial);
 		const manifest: BackupManifest = {
 			version: readVersion(),
 			schema,
@@ -491,6 +511,7 @@ export async function createBackup(
 			s3,
 			secretKey,
 			attachments,
+			module,
 			...(filesOnly
 				? { filesOnly: true, database: config.database.dialect }
 				: {}),
@@ -560,6 +581,7 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 		typeof m.createdAt !== "string" ||
 		typeof m.s3 !== "boolean" ||
 		typeof m.secretKey !== "boolean" ||
+		!(m.module === undefined || typeof m.module === "boolean") ||
 		!(
 			m.attachments === undefined ||
 			m.attachments === null ||
@@ -634,6 +656,14 @@ export async function restoreBackup(
 			`La copia está incompleta: falta secret.key en ${source} (su ${MANIFEST} dice que la lleva). Sin ella, los secretos guardados no se pueden leer. Los datos actuales no se tocaron.`,
 		);
 
+	if (
+		manifest.module === true &&
+		!(await exists(join(source, EXTENSIONS, MODULE_FILE)))
+	)
+		throw new BackupError(
+			`La copia está incompleta: falta ${EXTENSIONS}/${MODULE_FILE} en ${source} (su ${MANIFEST} dice que lleva el módulo). Los datos actuales no se tocaron.`,
+		);
+
 	await mkdir(dataDir, { recursive: true });
 	const warnings: string[] = [];
 	await removeStale(dataDir, now, warnings);
@@ -670,6 +700,7 @@ export async function restoreBackup(
 				throw newerVersion(unknown[unknown.length - 1] as string);
 		}
 		await copyKey(join(source, KEY), join(staging, KEY));
+		if (manifest.module === true) await copyModule(source, staging);
 		if (await exists(join(source, FILES)))
 			await copyFiles(join(source, FILES), join(staging, FILES));
 		const expected = manifest.s3 ? null : manifest.attachments;

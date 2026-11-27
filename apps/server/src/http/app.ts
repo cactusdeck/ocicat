@@ -5,6 +5,7 @@ import type { Config } from "../config";
 import type { ExtensionHost } from "../extensions/host";
 import { createImportJobs, type ImportJobs } from "../importJobs";
 import { createIntake, type Intake } from "../intake";
+import type { LicenseManager } from "../license/manager";
 import { createMcp, type Mcp } from "../mcp/server";
 import { createProviders, type Providers } from "../oauth/providers";
 import {
@@ -73,6 +74,8 @@ export type AppDeps = {
 	intake?: Intake;
 	/** The extension host; without one there is never an extension. */
 	extensions?: ExtensionHost;
+	/** The license key and the signed module (the license routes use it). */
+	license?: LicenseManager;
 	/** Clock for the rate limiters (tests inject one). */
 	now?: () => number;
 	/** Rate limiters; built from `now` when omitted (tests inject their own). */

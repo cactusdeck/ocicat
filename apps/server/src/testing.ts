@@ -91,6 +91,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 		mailDelayMs: 120_000,
 		mailEveryMs: 30_000,
 		adoptDatabase: null,
+		extensionDisabled: false,
 		...overrides,
 	};
 }

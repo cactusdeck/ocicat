@@ -3,7 +3,7 @@ import * as realDb from "../db";
 import * as realHost from "../extensions/host";
 import type { ExtEnv, Extension, HostApi } from "../extensions/types";
 
-// Swapped in for `./db` and `./extensions/host` when a test builds `main.ts`
+// Swapped in for `./db` and `./extensions/host` when a test builds `main.ts` (they are `boot.ts`'s imports)
 // into a process of its own (see `shutdownProcess.test.ts`): the same server,
 // with one probe extension activated and a line on stdout for each thing the
 // test waits for. Never part of the real bundle.

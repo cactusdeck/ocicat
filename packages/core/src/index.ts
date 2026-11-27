@@ -64,6 +64,7 @@ export { importChunkSizes, runImportChunk } from "./services/importWriter";
 export * from "./services/instance";
 export * from "./services/invitations";
 export * from "./services/labels";
+export * from "./services/license";
 export * from "./services/mail";
 export * from "./services/mailOutbox";
 export * from "./services/mailSettings";

@@ -173,6 +173,22 @@ describe("loadConfig", () => {
 		);
 	});
 
+	it("PULSO_EXTENSION_DISABLED: 1 starts without the module; unset, empty or 0 loads it; anything else refuses to start (C20)", () => {
+		expect(loadConfig(base).extensionDisabled).toBe(false);
+		for (const off of ["", "0", " 0 "])
+			expect(
+				loadConfig({ ...base, PULSO_EXTENSION_DISABLED: off })
+					.extensionDisabled,
+			).toBe(false);
+		expect(
+			loadConfig({ ...base, PULSO_EXTENSION_DISABLED: "1" }).extensionDisabled,
+		).toBe(true);
+		for (const bad of ["true", "yes", "2"])
+			expect(() =>
+				loadConfig({ ...base, PULSO_EXTENSION_DISABLED: bad }),
+			).toThrow(/PULSO_EXTENSION_DISABLED.*1.*0/);
+	});
+
 	it("PULSO_IN_DOCKER (set by the image) is on only with 1", () => {
 		expect(loadConfig(base).inDocker).toBe(false);
 		expect(loadConfig({ ...base, PULSO_IN_DOCKER: "1" }).inDocker).toBe(true);
