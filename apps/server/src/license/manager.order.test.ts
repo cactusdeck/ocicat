@@ -76,4 +76,43 @@ describe("LicenseManager: calls take their turn when they are made", {
 		release();
 		await install;
 	});
+
+	it("after a refusal in the queue, a later admin call still takes its turn, once the work in progress ends", async () => {
+		const w = await bootWork({}, { trustedKeys: keys.trusted });
+		const license = w.t.license;
+		await license.setKey(w.admin, KEY);
+		const host = w.t.extensions;
+		const activate = host.activate.bind(host);
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => {
+			release = r;
+		});
+		host.activate = async (ext) => {
+			await held;
+			return activate(ext);
+		};
+		const install = license.installModule(
+			w.admin,
+			testModuleFile(keys.module, { version: "1.0.0" }),
+		);
+		const member = { kind: "user", userId: w.bea.user.id, via: "web" } as const;
+		const refused = license.removeKey(member);
+		const later = license.removeModule(w.admin);
+		let settled = false;
+		later.then(
+			() => {
+				settled = true;
+			},
+			() => {
+				settled = true;
+			},
+		);
+		await expect(refused).rejects.toMatchObject({ code: "forbidden" });
+		await new Promise((r) => setTimeout(r, 50));
+		expect(settled, "it waits for the install").toBe(false);
+		release();
+		expect((await install).module?.version).toBe("1.0.0");
+		expect((await later).module).toBeNull();
+		expect((await license.status()).module).toBeNull();
+	});
 });

@@ -287,10 +287,11 @@ describe("public links: create, get, revoke", () => {
 			expect(
 				(await rejection(run(w.ctx, as(w.bob.id), "no-such-project")))?.code,
 			).toBe("not_found");
+			// A token, even an admin's that reads the project: refused, never not found.
 			for (const scope of ["read", "write"] as const)
-				expect(["forbidden", "not_found"]).toContain(
+				expect(
 					(await rejection(run(w.ctx, w.token(scope), w.project.id)))?.code,
-				);
+				).toBe("forbidden");
 		}
 		// Nothing changed: the admin's link is still the only one, still live.
 		const rows = await w.ctx.db.select().from(publicLinks);
@@ -308,6 +309,29 @@ describe("public links: create, get, revoke", () => {
 		};
 		const link = await createPublicLink(ctx, as(w.bob.id), w.project.id);
 		expect(link.createdBy).toEqual({ name: "Bob" });
+	});
+
+	it("a policy that grants project.share to everyone still gives it to no token", async () => {
+		const w = await world();
+		const asked: string[] = [];
+		const ctx: Ctx = {
+			...w.ctx,
+			policies: [
+				async ({ action }, next) => {
+					asked.push(action);
+					return action === "project.share" ? true : next();
+				},
+			],
+		};
+		const link = await createPublicLink(ctx, w.admin, w.project.id);
+		for (const run of [getPublicLink, createPublicLink, revokePublicLink])
+			for (const scope of ["read", "write"] as const)
+				expect(
+					(await rejection(run(ctx, w.token(scope), w.project.id)))?.code,
+				).toBe("forbidden");
+		// The token's limits come before any policy: none was asked about a token.
+		expect(asked.filter((a) => a === "project.share")).toHaveLength(1);
+		expect(await getPublicLink(ctx, w.admin, w.project.id)).toEqual(link);
 	});
 
 	it("the link outlives its creator's role and account; createdBy is then null", async () => {

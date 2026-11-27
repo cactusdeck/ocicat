@@ -23,7 +23,7 @@ import {
 //     dependencies between them: visible with its arrows in under 1 s (median of 5), only the rows
 //     near the view are in the page, no long task over 200 ms and nothing jumps while scrolling,
 //     and a day moved with the keyboard shows in under 100 ms
-//   - the calendar (plan 04 of E3, task 3) of another thousand tasks, all due in this month: visible
+//   - the calendar (plan 04 of E3, task 3) of another thousand tasks, all due in one month: visible
 //     in under 1 s (median of 5), a card dragged to another day drawn there in under 100 ms, no long
 //     task over 200 ms (the last test of this file)
 const BOARD_VISIBLE_MS = 1000;
@@ -761,21 +761,22 @@ test("a thousand dated tasks and 500 dependencies on the timeline: visible in un
 	}
 });
 
-// The calendar (plan 04 of E3, task 3) of a project of its own with a thousand tasks due in this
-// month: days 1 to 23 hold 43 or 44 each (three cards and "+N más" per day), days 24 to 28 are
+// The calendar (plan 04 of E3, task 3) of a project of its own with a thousand tasks due in a fixed
+// month (CALENDAR_MONTH, carried by the tabs from the list's address, so the run never depends on
+// today's date or on the length of the current month): days 1 to 23 hold 43 or 44 each (three cards and "+N más" per day), days 24 to 28 are
 // empty, so a card dragged there is the one drawn. The month is on screen in under 1 s (median
 // of 5), with no long task over 200 ms; a card dragged to another day is drawn there in under
 // 100 ms (median of 5), also without long tasks.
 const CALENDAR_TASKS = 1000;
 const CALENDAR_FULL_DAYS = 23;
+const CALENDAR_MONTH = "2031-05";
 
 test("a thousand tasks due in the month on the calendar: visible in under a second, a day moved with the mouse under 100 ms, no long tasks", async ({
 	browser,
 	playwright,
 }, testInfo) => {
 	test.setTimeout(300_000);
-	const now = new Date();
-	const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+	const month = CALENDAR_MONTH;
 	const date = (d: number) => `${month}-${String(d).padStart(2, "0")}`;
 	const key = `CAL${RUN}`;
 	const api = await openApi(playwright, String(testInfo.project.use.baseURL));
@@ -817,7 +818,8 @@ test("a thousand tasks due in the month on the calendar: visible in under a seco
 		const times: number[] = [];
 		const loadLong: number[] = [];
 		for (let run = 0; run < RUNS; run++) {
-			await page.goto(`/w/${slug}/p/${key}/list`);
+			// The tabs carry the address's query over: the tab opens CALENDAR_MONTH.
+			await page.goto(`/w/${slug}/p/${key}/list?month=${month}`);
 			await expect(cards(page).first()).toBeVisible();
 			const tab = page.getByRole("link", { name: "Calendario", exact: true });
 			await page.evaluate(

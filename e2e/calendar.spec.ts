@@ -20,6 +20,10 @@ import {
 // Its own project (key CAL) in a fixed month far from today (March 2031), so the dates never
 // depend on the day the run happens; the appearance it changes is put back.
 test.describe.configure({ mode: "serial" });
+// No trace: a failed run would keep the agent's token (its Authorization header and the answer
+// that created it) in test-results/, like the license key in license.spec.ts. Playwright takes
+// the option per file only, so the whole file goes without.
+test.use({ trace: "off" });
 
 const MONTH = "2031-03";
 // March 2031 starts on a Saturday: the six weeks shown depend on the week's first day.
@@ -351,16 +355,16 @@ test("an agent moves a task's dates; Undo in its history brings start and due ba
 		const before = await dueOf(admin, ids.b);
 		const workspaceId = (await admin.get<{ id: string }[]>("/workspaces"))[0]
 			?.id;
-		const { token } = await admin.post<{ token: string }>(
-			`/workspaces/${slug}/tokens`,
-			{
-				workspaceId,
-				name: "Agente del calendario",
-				scope: "write",
-				projectIds: null,
-				expiresInDays: 7,
-			},
-		);
+		const { id: tokenId, token } = await admin.post<{
+			id: string;
+			token: string;
+		}>(`/workspaces/${slug}/tokens`, {
+			workspaceId,
+			name: "Agente del calendario",
+			scope: "write",
+			projectIds: null,
+			expiresInDays: 7,
+		});
 		const agent = await connectMcp(origin, token);
 		try {
 			const changed = await callTool(agent, "update_issue", {
@@ -371,6 +375,9 @@ test("an agent moves a task's dates; Undo in its history brings start and due ba
 			expect(changed.ok, "update_issue").toBe(true);
 		} finally {
 			await agent.close();
+			// The write token dies with the test: no live credential outlives the run.
+			const revoked = await admin.request.delete(`/api/v1/tokens/${tokenId}`);
+			expect(revoked.status(), "the token is revoked").toBe(204);
 		}
 		await page.goto(`/w/${slug}/p/CAL/calendar?month=${MONTH}`);
 		await expect(card(page, `${MONTH}-25`, ids.b)).toBeVisible();
