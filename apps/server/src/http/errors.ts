@@ -3,7 +3,6 @@ import {
 	PulsoError,
 	thrownMessage,
 	thrownStack,
-	UNREADABLE,
 } from "@cactusdeck/pulso-shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -111,9 +110,11 @@ function internalError(c: Context): Response {
 export function handleError(err: unknown, c: Context): Response {
 	try {
 		return answerError(err, c);
-	} catch {
+	} catch (failed) {
+		// Both, read only through what cannot throw: the error, and why answering it failed.
 		console.error(
-			`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${UNREADABLE}`,
+			`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)} (no se pudo responder: ${thrownMessage(failed)})`,
+			thrownStack(err),
 		);
 		return internalError(c);
 	}

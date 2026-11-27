@@ -489,7 +489,11 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 
 	// Who is behind each Request handed to a module and in which call, for as
 	// long as that lasts; and the call the running code is in, across `await`s.
-	// Together: no call can lend another its Request (a token's, an anonymous one's).
+	// Together they refuse a Request Pulso did not hand over, one that came with
+	// a token, and one used from another call's async context. They cannot stop
+	// the module itself from carrying work across calls: a callback queued by
+	// one call and run inside another's context, or the Response of a signIn
+	// handed to another call, still signs in (docs/extensiones.md says not to).
 	const callers = new WeakMap<Request, Caller & { callId: object }>();
 	const runningCall = new AsyncLocalStorage<object>();
 

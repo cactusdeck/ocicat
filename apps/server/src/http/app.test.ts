@@ -114,6 +114,37 @@ describe("createApp", () => {
 	});
 });
 
+describe("an error that fails while it is answered", () => {
+	it.each([
+		[
+			"circular details",
+			() => {
+				const details: Record<string, unknown> = {};
+				details.self = details;
+				return details;
+			},
+		],
+		["a BigInt in its details", () => ({ n: 10n })],
+	])(
+		"is a 500 that logs its own message and why answering it failed (%s)",
+		async (_, details) => {
+			const log = vi.spyOn(console, "error").mockImplementation(() => {});
+			const app = new Hono();
+			app.onError(handleError);
+			app.get("/odd", () => {
+				throw new PulsoError("conflict", "Ya existe otro igual", details());
+			});
+			const res = await app.request("/odd");
+			expect(res.status).toBe(500);
+			expect(log).toHaveBeenCalledTimes(1);
+			const line = String(log.mock.calls[0]?.join(" "));
+			expect(line).toContain("GET /odd");
+			expect(line).toContain("Ya existe otro igual");
+			expect(line).toMatch(/circular|BigInt/i);
+		},
+	);
+});
+
 describe("unknown errors on a path with a one-time token", () => {
 	/** An app whose every route fails, answered by the real error handler. */
 	function crashing() {
