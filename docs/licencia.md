@@ -6,8 +6,9 @@ Esta guía es para quien administra la instalación y para quien escribe el mód
 
 ## La clave
 
-- Se pega entera, tal como llegó. Pulso comprueba su firma y muestra el comprador, la edición, hasta cuándo tiene actualizaciones y los **últimos 6 caracteres**. La clave entera no vuelve a mostrarse: no sale en la pantalla, en las respuestas de la API, en el registro, en los eventos de administración ni en las exportaciones.
-- Se guarda en los ajustes de la instalación, dentro de la base de datos: va con la base en las copias (`pulso backup` en SQLite; `pg_dump` en PostgreSQL).
+- Se pega entera, tal como llegó. Pulso comprueba su firma y muestra el comprador, la edición, hasta cuándo tiene actualizaciones y los **últimos 6 caracteres**. La clave entera no vuelve a mostrarse: no sale en la pantalla, en las respuestas de la API, en el registro (tampoco cuando falla al guardarse: el error dice solo que no se pudo), en los eventos de administración ni en las exportaciones.
+- Se guarda **cifrada** con la clave de la instalación (`secret.key`, como la contraseña del correo) en los ajustes de la instalación, dentro de la base de datos: va con la base en las copias (`pulso backup` en SQLite; `pg_dump` en PostgreSQL), y ni la base ni su copia la llevan en claro. Una clave guardada en claro por una versión anterior se cifra sola al arrancar.
+- Para leerla hace falta **el mismo `secret.key`**: guárdalo con las copias (`pulso backup` y `pulso backup --files-only` lo llevan). Si restauras la base sin el suyo, Pulso arranca sin clave (lo dice en el registro y el módulo queda inactivo): vuelve a pegarla en Administración → Licencia.
 - Cuando terminan las actualizaciones, **lo instalado sigue funcionando**. Lo que cambia es qué módulos se aceptan: uno publicado después de esa fecha no se activa.
 - Quitar la clave desactiva el módulo y conserva su archivo y sus datos: vuelve a activarse al poner otra vez una clave válida.
 

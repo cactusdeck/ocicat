@@ -156,7 +156,7 @@ Al arrancar, Pulso prueba la conexión hasta 3 veces en unos 10 segundos y compr
 Con PostgreSQL la copia tiene **dos partes**, y necesitas las dos:
 
 1. **La base de datos**, con `pg_dump` o con las copias automáticas de tu proveedor. `pulso backup` **no** la copia: si lo ejecutas sin más, te explica cómo hacerlo y termina con el código 2.
-2. **`secret.key` y los archivos** (adjuntos y logos), con `pulso backup --files-only`. Sin `secret.key`, los secretos guardados (webhooks, integraciones de GitHub, la contraseña del correo) no se pueden leer.
+2. **`secret.key` y los archivos** (adjuntos y logos), con `pulso backup --files-only`. Sin `secret.key`, los secretos guardados (webhooks, integraciones de GitHub, la contraseña del correo, la clave de licencia) no se pueden leer.
 
 ### Hacer la copia
 
@@ -167,7 +167,7 @@ Con el compose de Pulso, desde la carpeta `deploy/` y con Pulso en marcha:
 docker compose exec pulso pulso backup --files-only
 ```
 
-La primera orden deja la base en un archivo `pulso-<fecha>.dump` en la carpeta en la que estás (si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, cámbialos también aquí). El `umask 077` hace que solo tu usuario pueda leerlo (permisos 0600, como las copias de `pulso backup`): lleva las contraseñas (cifradas con hash) y los secretos cifrados. La segunda crea `/data/backups/<sello>/` con `secret.key`, `files/`, el módulo de Administración → Licencia (si hay uno) y un `manifest.json`, igual que una copia normal pero sin la base. Pulso guarda las 7 copias `--files-only` más recientes.
+La primera orden deja la base en un archivo `pulso-<fecha>.dump` en la carpeta en la que estás (si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, cámbialos también aquí). El `umask 077` hace que solo tu usuario pueda leerlo (permisos 0600, como las copias de `pulso backup`): lleva las contraseñas (cifradas con hash) y los secretos cifrados, entre ellos la clave de licencia: para leerlos hace falta el `secret.key` de la instalación, que va en la copia `--files-only`. La segunda crea `/data/backups/<sello>/` con `secret.key`, `files/`, el módulo de Administración → Licencia (si hay uno) y un `manifest.json`, igual que una copia normal pero sin la base. Pulso guarda las 7 copias `--files-only` más recientes.
 
 Con un PostgreSQL externo, ejecuta `pg_dump` desde una máquina que llegue al servidor (la versión de `pg_dump` tiene que ser igual o más nueva que la del servidor):
 
