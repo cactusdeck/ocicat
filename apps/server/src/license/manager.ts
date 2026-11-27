@@ -19,7 +19,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import type { Config } from "../config";
 import { todayIn } from "../cycleJobs";
-import type { ExtensionHost } from "../extensions/host";
+import { type ExtensionHost, HostClosingError } from "../extensions/host";
 import type { Extension } from "../extensions/types";
 import type { Problem, TrustedKeys } from "./keys";
 import { verifyLicense } from "./licenseKey";
@@ -232,6 +232,25 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		await activate(mod, bytes);
 	};
 
+	/**
+	 * `reconsider` once the key changed: the change stands whatever happens to
+	 * the module (a shutdown under way refuses to activate it), and the
+	 * answer is the status, which says so.
+	 */
+	const reconsiderSaved = async () => {
+		try {
+			await reconsider();
+		} catch (e) {
+			warn(
+				`el módulo no se pudo reconsiderar tras el cambio de clave: ${thrownMessage(e)}`,
+			);
+			if (installed?.verified) {
+				installed.problem = "load_failed";
+				installed.detail = detailOf(thrownMessage(e));
+			}
+		}
+	};
+
 	const readModuleFile = async () => {
 		let bytes: Uint8Array;
 		try {
@@ -266,11 +285,39 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		await handle.sync().catch(() => {});
 		await handle.close().catch(() => {});
 	};
-	const cannotSave = () =>
+	/** The volume refused the module's file; `lost`: the module that ran before could not come back. */
+	const cannotSave = (lost = false) =>
 		new PulsoError(
 			"conflict",
-			"No se puede guardar el módulo en el volumen de datos: revisa que PULSO_DATA_DIR se pueda escribir. No se cambió nada.",
+			lost
+				? "No se puede guardar el módulo en el volumen de datos (revisa que PULSO_DATA_DIR se pueda escribir) y el anterior no pudo volver a activarse: ningún módulo está activo. Su archivo se conserva; la página de la licencia dice por qué."
+				: "No se puede guardar el módulo en el volumen de datos: revisa que PULSO_DATA_DIR se pueda escribir. No se cambió nada.",
 		);
+
+	/**
+	 * After a new module was activated but its file could not be saved: the
+	 * one active before comes back, or none runs. A new version that migrated
+	 * keeps the old one out (its data is newer): then nothing is active and
+	 * the saved module says why.
+	 */
+	const undo = async (before: Extension | null, previous: Installed | null) => {
+		if (!before) {
+			await host.deactivate();
+			return;
+		}
+		const attempt = await host.activate(before);
+		if (attempt.state === "active" && host.active()?.ext === before) return;
+		const why =
+			"message" in attempt
+				? attempt.message
+				: "el módulo anterior no volvió a activarse";
+		warn(`el módulo anterior no volvió a activarse: ${why}`);
+		await host.deactivate();
+		if (previous?.verified) {
+			previous.problem = "load_failed";
+			previous.detail = detailOf(why);
+		}
+	};
 
 	const tellModule = async (
 		actor: Actor,
@@ -417,11 +464,26 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			return locked(async () => {
 				const checked = checkLicense(text);
 				if (!checked.ok) throw refusal(checked.problem);
+				// A key that would activate the saved module, while Pulso closes:
+				// refused before anything is saved, so the 503 tells the truth.
+				const mod = installed;
+				if (
+					host.isClosing() &&
+					mod?.verified &&
+					!config.extensionDisabled &&
+					!isActive(mod.manifest) &&
+					eligibility({
+						manifest: mod.manifest,
+						license: checked.license,
+						pulsoVersion: ctx.version,
+					}) === null
+				)
+					throw new HostClosingError();
 				await saveLicenseKey(ctx, actor, {
 					key: text.trim(),
 					edition: checked.license.edition,
 				});
-				await reconsider();
+				await reconsiderSaved();
 				return status();
 			});
 		},
@@ -430,7 +492,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			await admin(actor);
 			return locked(async () => {
 				await clearLicenseKey(ctx, actor);
-				await reconsider();
+				await reconsiderSaved();
 				return status();
 			});
 		},
@@ -438,6 +500,8 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		async installModule(actor, bytes) {
 			await admin(actor);
 			return locked(async () => {
+				// During a shutdown no module is installed, not even inactive (503 upstream).
+				if (host.isClosing()) throw new HostClosingError();
 				const checked = checkModule(bytes);
 				if (!checked.ok) throw refusal(checked.problem);
 				const { manifest, build, files } = checked;
@@ -504,12 +568,9 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				} catch (e) {
 					warn(`no se pudo guardar el módulo en ${file}: ${thrownMessage(e)}`);
 					await rm(temp, { force: true }).catch(() => {});
-					// Back to what was there, as a failed replacement.
-					if (mod.ext && isActive(manifest)) {
-						if (before) await host.activate(before);
-						else await host.deactivate();
-					}
-					throw cannotSave();
+					// The new one never runs without its file: back to what ran before.
+					if (mod.ext && isActive(manifest)) await undo(before, previous);
+					throw cannotSave(before !== null && host.active()?.ext !== before);
 				}
 				installed = mod;
 				await tellModule(actor, "module_installed", manifest);
@@ -522,7 +583,8 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			return locked(async () => {
 				const mod = installed;
 				if (!mod) return status();
-				if (mod.verified && isActive(mod.manifest)) await host.deactivate();
+				// Also when it is not active: a failure it left is cleared (C7).
+				await host.deactivate();
 				try {
 					await rm(file, { force: true });
 				} catch (e) {

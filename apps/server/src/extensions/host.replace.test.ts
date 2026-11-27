@@ -292,6 +292,48 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 	});
 });
 
+describe("a swap whose transaction fails before its callback (ronda 1)", {
+	timeout: 30_000,
+}, () => {
+	it("the old one stays whole, its token actions included", async () => {
+		const w = await world();
+		let failNext = false;
+		await w.host.activate(
+			sampleExtension({
+				id: "uno",
+				parts: {
+					// The old one's stop runs right before the swap: the next transaction is it.
+					stop: async () => {
+						failNext = true;
+					},
+				},
+			}),
+		);
+		const db = w.ctx.db;
+		const original = db.transaction;
+		db.transaction = (async (...args: Parameters<typeof original>) => {
+			if (failNext) {
+				failNext = false;
+				throw new Error("sin conexión");
+			}
+			return original.apply(db, args);
+		}) as typeof original;
+		try {
+			const attempt = await w.host.activate(sampleExtension({ id: "dos" }));
+			expect(attempt).toMatchObject({
+				state: "failed",
+				message: "sin conexión",
+			});
+		} finally {
+			db.transaction = original;
+		}
+		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect([...w.ctx.hooks.tokenActions.read]).toEqual(["ext.uno.read"]);
+		expect(w.ctx.hooks.brand).not.toBeNull();
+		expect(policies(w.ctx)).toBe(1);
+	});
+});
+
 describe("no window without the module's policy while replacing (C2)", {
 	timeout: 30_000,
 }, () => {

@@ -12,10 +12,14 @@ export type TestModuleOptions = {
 	denyWriteFor?: string;
 	/** `setup` waits this long first (ms); `"hang"` never ends. */
 	setupDelay?: number | "hang";
+	/** Its `setup` throws. */
+	setupThrows?: boolean;
 	/** Its `start` throws. */
 	startThrows?: boolean;
 	/** Its table, created by its one migration (both dialects). */
 	table?: boolean;
+	/** With `table`, a second migration (`ext_<id>_more`): what an older version does not know. */
+	more?: boolean;
 	/** Extra files and the manifest's web entry. */
 	files?: Record<string, string>;
 	web?: string;
@@ -36,6 +40,9 @@ export function testModuleSource(o: TestModuleOptions = {}): string {
 				tag: "0000_kept",
 				sql: `CREATE TABLE ${table} (id text PRIMARY KEY NOT NULL, at ${instant} NOT NULL)`,
 			},
+			...(o.more
+				? [{ tag: "0001_more", sql: `CREATE TABLE ext_${id}_more (id text)` }]
+				: []),
 		]);
 	const delay =
 		o.setupDelay === "hang"
@@ -51,6 +58,7 @@ export default {
 	async setup(host) {
 		const mark = (what) => host.log.info("mark " + what);
 		mark("setup");
+		${o.setupThrows ? 'throw new Error("setup falló a propósito");' : ""}
 		${delay}
 		const deny = ${JSON.stringify(o.denyWriteFor ?? null)};
 		return {

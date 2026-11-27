@@ -150,6 +150,37 @@ describe("loadModule", { timeout: 30_000 }, () => {
 		expect((await w.t.client().get(entry)).status).toBe(404);
 	});
 
+	it("pieces that are a class instance keep their prototype and private state (ronda 1)", async () => {
+		const source = `
+class Parts {
+	#marks = [];
+	async start() { this.#marks.push("start"); globalThis.__pulsoClassMarks = this.#marks; }
+	async stop() { this.#marks.push("stop"); }
+}
+export default {
+	id: "sample",
+	version: "1.0.0",
+	apiVersion: 1,
+	async setup() { return new Parts(); },
+};
+`;
+		for (const manifest of [{}, { web: "web/main.js" }]) {
+			const loaded = await loadModule(
+				verified(
+					{ "server.mjs": source, "web/main.js": "export default 1;" },
+					manifest,
+				),
+			);
+			if (!loaded.ok) throw new Error(loaded.detail);
+			const t = await makeTestApp({}, { extension: loaded.ext });
+			await t.extensions.deactivate();
+			const marks = (globalThis as { __pulsoClassMarks?: string[] })
+				.__pulsoClassMarks;
+			expect(marks).toEqual(["start", "stop"]);
+			delete (globalThis as { __pulsoClassMarks?: unknown }).__pulsoClassMarks;
+		}
+	});
+
 	it("a chunk at the root never serves the server file", async () => {
 		const loaded = await loadModule(
 			verified(

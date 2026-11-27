@@ -122,6 +122,8 @@ export interface ExtensionHost {
 	 * still works.
 	 */
 	close(): void;
+	/** `close()` ran: no activation will be taken any more. */
+	isClosing(): boolean;
 	/**
 	 * Shutdown's first step, synchronous: the 5 s of what is in flight start
 	 * now, with the extension still plugged in, so that policy and hook decide
@@ -759,8 +761,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		hooks.brand = p.brand.hooks;
 		p.live = true;
 	};
-	// Harmless on what was never plugged in, and when repeated.
+	// Harmless on what was never plugged in, and when repeated: what is not
+	// plugged in touches nothing (the token actions and brand are another's).
 	const unplug = (p: Plugged) => {
+		if (!p.live) return;
 		if (p.policy) ctx.policies = ctx.policies.filter((x) => x !== p.policy);
 		const { hooks } = ctx;
 		const { taskEvents, adminEvents, afterCommit } = p.listeners;
@@ -1196,6 +1200,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		close() {
 			closed = true;
 		},
+		isClosing: () => closed,
 		drain() {
 			if (draining) return;
 			const timer = setTimeout(() => {

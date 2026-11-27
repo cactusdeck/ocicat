@@ -65,6 +65,29 @@ function webOf(
 }
 
 /**
+ * `parts` with `web` in place of its own (none: `undefined`), as they are
+ * when nothing changes. Otherwise a view over the very object: its methods,
+ * of its prototype too, are called on it (a class's private state works),
+ * and only `web` reads differently.
+ */
+function withWeb(
+	parts: ExtensionParts,
+	web: ExtensionParts["web"] | null,
+): ExtensionParts {
+	if (parts.web === undefined && !web) return parts;
+	const served = web ?? undefined;
+	return new Proxy(parts, {
+		get(target, key) {
+			if (key === "web") return served;
+			const value: unknown = Reflect.get(target, key, target);
+			return typeof value === "function" ? value.bind(target) : value;
+		},
+		has: (target, key) =>
+			key === "web" ? served !== undefined : Reflect.has(target, key),
+	});
+}
+
+/**
  * Imports a verified module from its bytes in memory (a `data:` URL: the
  * file on disk is never read again) and checks that its default export is
  * the `Extension` the manifest names: same id, version and contract.
@@ -129,8 +152,7 @@ export async function loadModule(
 						? "se ignora web de setup: el trozo se sirve desde los archivos firmados del módulo"
 						: "se ignora web de setup: el manifiesto del módulo no tiene trozo web",
 				);
-			const { web: _ignored, ...rest } = parts;
-			return web ? { ...rest, web } : rest;
+			return withWeb(parts, web);
 		},
 	};
 	return { ok: true, ext };

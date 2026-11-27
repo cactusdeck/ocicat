@@ -11,7 +11,7 @@ import { type Actor, readLicenseKey, runTx } from "@cactusdeck/pulso-core";
 import { LicenseStatus, PulsoError } from "@cactusdeck/pulso-shared";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
-import { createExtensionHost } from "../extensions/host";
+import { createExtensionHost, HostClosingError } from "../extensions/host";
 import { HOST_API_VERSION } from "../extensions/types";
 import { bootWork } from "../testing/work";
 import {
@@ -432,6 +432,53 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 		]);
 	});
 
+	it("a rename that fails after a new version migrated: the old one cannot come back, so none runs, and the status and the answer say so (ronda 1)", async () => {
+		const w = await world();
+		await w.license.setKey(w.admin, KEY);
+		await w.license.installModule(
+			w.admin,
+			w.mod({ version: "1.0.0", table: true }),
+		);
+		const before = readFileSync(w.file);
+		const lines: string[] = [];
+		const license = createLicenseManager({
+			ctx: w.t.ctx,
+			config: w.t.config,
+			host: w.t.extensions,
+			keys: keys.trusted,
+			warn: (m) => lines.push(m),
+			rename: async () => {
+				throw Object.assign(new Error("EROFS"), { code: "EROFS" });
+			},
+		});
+		await license.boot();
+		const err = await license
+			.installModule(
+				w.admin,
+				w.mod({ version: "2.0.0", table: true, more: true }),
+			)
+			.catch((e) => e);
+		expect(err).toMatchObject({ code: "conflict" });
+		const message = String(err.message);
+		expect(message).toContain("volumen de datos");
+		expect(message).not.toContain("No se cambió nada");
+		expect(message).toContain("ningún módulo está activo");
+		// The new one never runs without its file; the old file is kept.
+		expect(w.t.extensions.status()).toEqual({ state: "none" });
+		expect(readFileSync(w.file)).toEqual(before);
+		expect(readdirSync(join(w.t.config.dataDir, MODULE_DIR))).toEqual([
+			MODULE_FILE,
+		]);
+		const module = (await license.status()).module;
+		expect(module).toMatchObject({
+			version: "1.0.0",
+			state: "inactive",
+			problem: "load_failed",
+		});
+		expect(module?.detail).toContain("versión más nueva");
+		expect(lines.join("\n")).toContain("no volvió");
+	});
+
 	it("a data volume that cannot be written: nothing activated, nothing changed", async () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
@@ -537,21 +584,65 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		});
 	});
 
-	it("a module whose setup throws at boot: Pulso starts, the module inactive with the reason", async () => {
+	it.each([
+		["setup", { setupThrows: true }],
+		["start", { startThrows: true }],
+	] as const)(
+		"a module whose %s throws at boot: Pulso starts, the module inactive with the reason",
+		async (what, options) => {
+			const w = await world();
+			await w.license.setKey(w.admin, KEY);
+			// A file whose activation fails cannot be saved through the API: write
+			// it as a restore would.
+			const bad = w.mod(options);
+			const { mkdirSync } = await import("node:fs");
+			mkdirSync(join(w.t.config.dataDir, MODULE_DIR), { recursive: true });
+			writeFileSync(w.file, bad);
+			const again = await w.restart();
+			expect(again.host.status().state).toBe("failed");
+			expect((await again.license.status()).module).toMatchObject({
+				state: "inactive",
+				problem: "load_failed",
+				detail: `${what} falló a propósito`,
+			});
+			// Removing it clears the host's failure too (C7).
+			await again.license.removeModule(w.admin);
+			expect(again.host.status()).toEqual({ state: "none" });
+			expect((await again.license.status()).module).toBeNull();
+		},
+	);
+
+	it("a key that would activate the module while Pulso is closing: refused before saving (503 upstream) (ronda 1)", async () => {
 		const w = await world();
-		await w.license.setKey(w.admin, KEY);
-		// Saved inactive (no key), then a key whose activation fails is not possible
-		// through the API: write the file as a restore would.
-		const bad = w.mod({ startThrows: true });
-		const { mkdirSync } = await import("node:fs");
-		mkdirSync(join(w.t.config.dataDir, MODULE_DIR), { recursive: true });
-		writeFileSync(w.file, bad);
-		const again = await w.restart();
-		expect(again.host.status().state).toBe("failed");
-		expect((await again.license.status()).module).toMatchObject({
+		await w.license.installModule(w.admin, w.mod());
+		w.t.extensions.close();
+		await expect(w.license.setKey(w.admin, KEY)).rejects.toBeInstanceOf(
+			HostClosingError,
+		);
+		expect(await readLicenseKey(w.t.ctx.db)).toBeNull();
+		// Removing a key still works while closing.
+		expect((await w.license.removeKey(w.admin)).license).toBeNull();
+		// No upload is taken either, not even one kept inactive; nothing written.
+		const before = readFileSync(w.file);
+		await expect(
+			w.license.installModule(w.admin, w.mod({ version: "1.0.1" })),
+		).rejects.toBeInstanceOf(HostClosingError);
+		expect(readFileSync(w.file)).toEqual(before);
+	});
+
+	it("a failure after the key was saved does not hide it: the answer is the status, which says why (ronda 1)", async () => {
+		const w = await world();
+		await w.license.installModule(w.admin, w.mod());
+		w.t.extensions.activate = async () => {
+			throw new Error("fallo inesperado al activar");
+		};
+		const status = await w.license.setKey(w.admin, KEY);
+		expect(await readLicenseKey(w.t.ctx.db)).toBe(KEY);
+		expect(status.license?.last6).toBe(KEY.slice(-6));
+		expect(status.module).toMatchObject({
 			state: "inactive",
 			problem: "load_failed",
-			detail: "start falló a propósito",
+			detail: "fallo inesperado al activar",
 		});
 	});
 
