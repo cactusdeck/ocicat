@@ -12,10 +12,15 @@ export { isPlainPath } from "@cactusdeck/pulso-shared";
 /** A sign-in method's path without the slash it may start with. */
 export const methodPath = (path: string): string => path.replace(/^\//, "");
 
-/** Where the chunk of this id and version lives: `/ext/<id>/<hash>`. */
-export function webBase(ext: Pick<Extension, "id" | "version">): string {
+/**
+ * Where the chunk of this id, version and build lives: `/ext/<id>/<hash>`.
+ * Cached for good, so the hash covers the bytes when the build is known.
+ */
+export function webBase(
+	ext: Pick<Extension, "id" | "version"> & { build?: string | undefined },
+): string {
 	const hash = createHash("sha256")
-		.update(ext.id + ext.version)
+		.update(ext.id + ext.version + (ext.build ?? ""))
 		.digest("hex")
 		.slice(0, 12);
 	return `/ext/${ext.id}/${hash}`;

@@ -344,7 +344,7 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(await w.notes()).toBe(before);
 	});
 
-	it("activating another one first deactivates the active one", async () => {
+	it("activating another one prepares it first, then stops the active one (C1)", async () => {
 		const w = await world();
 		const calls: string[] = [];
 		const first = sampleExtension({ calls });
@@ -358,10 +358,10 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(calls).toEqual([
 			"sample:setup",
 			"sample:start",
-			"sample:stop",
-			"sample:dispose",
 			"sample:setup",
+			"sample:stop",
 			"sample:start",
+			"sample:dispose",
 		]);
 		expect(seams(w.ctx)).toMatchObject({ policies: 1, taskEvents: 1 });
 		expect(w.host.active()?.ext).toBe(second);
@@ -382,10 +382,10 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(calls).toEqual([
 			"uno:setup",
 			"uno:start",
-			"uno:stop",
-			"uno:dispose",
 			"dos:setup",
+			"uno:stop",
 			"dos:start",
+			"uno:dispose",
 		]);
 		expect(seams(w.ctx).policies).toBe(1);
 	});
@@ -1334,7 +1334,7 @@ describe("ExtensionHost.onChange follows each swap", {
 		]);
 	});
 
-	it("a replacement tells both swaps", async () => {
+	it("a replacement is one swap: from the old one straight to the new one (C2)", async () => {
 		const w = await world();
 		const calls: string[] = [];
 		await w.host.activate(sampleExtension({ calls }));
@@ -1342,12 +1342,11 @@ describe("ExtensionHost.onChange follows each swap", {
 		watch(w.host, calls);
 		await w.host.activate(sampleExtension({ calls, version: "2.0.0" }));
 		expect(calls).toEqual([
-			"sample:stop",
-			"change:none:-:-",
-			"sample:dispose",
 			"sample:setup",
+			"sample:stop",
 			"change:active:2.0.0:2.0.0",
 			"sample:start",
+			"sample:dispose",
 		]);
 	});
 

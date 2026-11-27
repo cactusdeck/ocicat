@@ -427,7 +427,7 @@ describe("extension routes while it is being deactivated", {
 		expect(order).toEqual(["route", "dispose"]);
 	});
 
-	it("a replacement waits for the old version's request too", async () => {
+	it("a replacement serves the new version at once, and disposes of the old one only once its request ended (C1)", async () => {
 		const entered = deferred();
 		const gate = deferred();
 		const routes = new Hono<ExtEnv>().get("/hello", async (c) => {
@@ -440,14 +440,19 @@ describe("extension routes while it is being deactivated", {
 		await entered.promise;
 		const next = sampleExtension({ version: "2.0.0" });
 		const swap = w.t.extensions.activate(next);
-		await settle();
-		expect(next.probe.calls).toEqual([]);
-		gate.resolve();
-		expect((await old).body).toEqual({ version: "old" });
-		expect((await swap).state).toBe("active");
+		await expect
+			.poll(() => next.probe.calls)
+			.toEqual(["sample:setup", "sample:start"]);
+		// Already the new one for whoever comes now; the old one still answers its own.
 		expect((await w.ana.get(`${EXT}/hello`)).body).toMatchObject({
 			hello: "sample",
 		});
+		await settle();
+		expect(w.ext.probe.calls).not.toContain("sample:dispose");
+		gate.resolve();
+		expect((await old).body).toEqual({ version: "old" });
+		expect((await swap).state).toBe("active");
+		expect(w.ext.probe.calls).toContain("sample:dispose");
 	});
 
 	it("a response still streaming counts until it ends", async () => {

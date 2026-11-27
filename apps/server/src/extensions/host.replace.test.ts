@@ -1,0 +1,520 @@
+import {
+	type Actor,
+	type Ctx,
+	can,
+	type Policy,
+	runTx,
+} from "@cactusdeck/pulso-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bootWork } from "../testing/work";
+import {
+	ACTIVATION_WAIT_MS,
+	createExtensionHost,
+	type ExtensionHostDeps,
+	HostClosingError,
+} from "./host";
+import { publishedExtension, webBase } from "./published";
+import { sampleExtension } from "./testing/sampleExtension";
+import type { ExtensionParts } from "./types";
+
+// C1, C2, C6, C7, C8 and C9 of E3 plan 03: a replacement prepares the new
+// module with the old one still plugged in and swaps in one transaction; a
+// failure on the way leaves (or brings back) the old one; `setup` and `start`
+// have 15 s; the host closes; the chunk's address follows the bytes.
+
+async function world(
+	deps: Partial<
+		Pick<ExtensionHostDeps, "beforeMigrating" | "afterMigrating">
+	> = {},
+) {
+	const w = await bootWork();
+	const lines: string[] = [];
+	const host = createExtensionHost({
+		ctx: w.t.ctx,
+		config: w.t.config,
+		...deps,
+		log: {
+			info: (m) => lines.push(`info ${m}`),
+			warn: (m) => lines.push(`warn ${m}`),
+			error: (m) => lines.push(`error ${m}`),
+		},
+	});
+	const user = (userId: string): Actor => ({
+		kind: "user",
+		userId,
+		via: "web",
+	});
+	return { ...w, host, lines, user, ctx: w.t.ctx };
+}
+
+const policies = (ctx: Ctx) => ctx.policies.length;
+
+/** A sample whose policy says no to `project.write` for `userId`. */
+const denying = (
+	userId: string,
+	options: Parameters<typeof sampleExtension>[0] = {},
+) => {
+	const policy: Policy = async (q, next) =>
+		q.action === "project.write" &&
+		q.actor?.kind === "user" &&
+		q.actor.userId === userId
+			? false
+			: next();
+	return sampleExtension({
+		...options,
+		parts: { migrations: undefined, ...options.parts, policy },
+	});
+};
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+describe("a replacement prepares the new one before unplugging the old one (C1)", {
+	timeout: 30_000,
+}, () => {
+	it("in order: new setup, old stop, one swap, new start, old dispose", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		await w.host.activate(sampleExtension({ calls, id: "uno" }));
+		const changes: string[] = [];
+		w.host.onChange(() => {
+			const s = w.host.status();
+			changes.push(`${s.state}:${"id" in s ? s.id : "-"}`);
+			calls.push("change");
+		});
+		const second = sampleExtension({ calls, id: "dos" });
+		expect(await w.host.activate(second)).toEqual({
+			state: "active",
+			id: "dos",
+			version: "1.0.0",
+		});
+		expect(calls).toEqual([
+			"uno:setup",
+			"uno:start",
+			"dos:setup",
+			"uno:stop",
+			"change",
+			"dos:start",
+			"uno:dispose",
+		]);
+		// One swap: never "none" in between.
+		expect(changes).toEqual(["active:dos"]);
+		expect(policies(w.ctx)).toBe(1);
+		expect(w.host.active()?.ext).toBe(second);
+	});
+
+	it("a setup of the new one that throws: the old one stays, never stopped nor disposed", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		const old = sampleExtension({ calls });
+		await w.host.activate(old);
+		calls.length = 0;
+		const attempt = await w.host.activate(
+			sampleExtension({ calls, version: "2.0.0", throwIn: "setup" }),
+		);
+		expect(attempt).toEqual({
+			state: "failed",
+			id: "sample",
+			version: "2.0.0",
+			message: "setup falló a propósito",
+		});
+		expect(calls).toEqual(["sample:setup"]);
+		expect(w.host.status()).toEqual({
+			state: "active",
+			id: "sample",
+			version: "1.0.0",
+		});
+		expect(w.host.active()?.ext).toBe(old);
+		expect(old.probe.started).toBe(true);
+		expect(policies(w.ctx)).toBe(1);
+	});
+
+	it.each<[string, Partial<Record<keyof ExtensionParts, unknown>>]>([
+		["parts that are not valid", { policy: {} }],
+		[
+			"a migration Community refuses",
+			{
+				migrations: {
+					sqlite: [
+						{ tag: "0000_bad", sql: "ALTER TABLE tasks ADD COLUMN x text" },
+					],
+					postgres: [
+						{ tag: "0000_bad", sql: "ALTER TABLE tasks ADD COLUMN x text" },
+					],
+				},
+			},
+		],
+	])(
+		"%s: the new one is disposed, the old one never stopped",
+		async (_why, parts) => {
+			const w = await world();
+			const calls: string[] = [];
+			const old = sampleExtension({ calls, id: "uno" });
+			await w.host.activate(old);
+			calls.length = 0;
+			const attempt = await w.host.activate(
+				sampleExtension({ calls, id: "dos", parts }),
+			);
+			expect(attempt.state).toBe("failed");
+			expect(calls).toEqual(["dos:setup", "dos:dispose"]);
+			expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+			expect(policies(w.ctx)).toBe(1);
+		},
+	);
+
+	it("an apiVersion other than the host's: incompatible attempt, the old one stays", async () => {
+		const w = await world();
+		await w.host.activate(sampleExtension());
+		const attempt = await w.host.activate(sampleExtension({ apiVersion: 2 }));
+		expect(attempt.state).toBe("incompatible");
+		expect(w.host.status().state).toBe("active");
+	});
+
+	it("a start of the new one that throws: the old one comes back (start twice, no dispose), the new one disposed", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		const old = sampleExtension({ calls, id: "uno" });
+		await w.host.activate(old);
+		const changes: string[] = [];
+		w.host.onChange(() => {
+			const s = w.host.status();
+			changes.push(`${s.state}:${"id" in s ? s.id : "-"}`);
+		});
+		const attempt = await w.host.activate(
+			sampleExtension({ calls, id: "dos", throwIn: "start" }),
+		);
+		expect(attempt).toMatchObject({
+			state: "failed",
+			id: "dos",
+			message: "start falló a propósito",
+		});
+		expect(calls).toEqual([
+			"uno:setup",
+			"uno:start",
+			"dos:setup",
+			"uno:stop",
+			"dos:start",
+			"uno:start",
+			"dos:dispose",
+		]);
+		expect(changes).toEqual(["active:dos", "active:uno"]);
+		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(w.host.active()?.ext).toBe(old);
+		expect(policies(w.ctx)).toBe(1);
+		expect(w.ctx.hooks.tokenActions.read.has("ext.uno.read")).toBe(true);
+	});
+
+	it("when the old one's start fails on its way back: none is active, failed", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		let starts = 0;
+		await w.host.activate(
+			sampleExtension({
+				calls,
+				id: "uno",
+				parts: {
+					start: async () => {
+						starts++;
+						if (starts > 1) throw new Error("ya no arranca");
+					},
+				},
+			}),
+		);
+		const attempt = await w.host.activate(
+			sampleExtension({ calls, id: "dos", throwIn: "start" }),
+		);
+		expect(attempt).toMatchObject({ state: "failed", id: "dos" });
+		expect(w.host.status()).toMatchObject({
+			state: "failed",
+			id: "uno",
+			message: "ya no arranca",
+		});
+		expect(w.host.active()).toBeNull();
+		expect(policies(w.ctx)).toBe(0);
+		expect(calls).toContain("uno:dispose");
+		expect(calls).toContain("dos:dispose");
+	});
+
+	it("a migration of the new one that fails half-way: the old one stays; after a restart it is refused (conflict)", async () => {
+		const w = await world();
+		const old = sampleExtension({ version: "1.0.0" });
+		await w.host.activate(old);
+		const broken = sampleExtension({
+			version: "2.0.0",
+			parts: {
+				migrations: {
+					sqlite: [
+						{
+							tag: "0000_notes",
+							sql: "CREATE TABLE ext_sample_notes (id text PRIMARY KEY NOT NULL, task_id text, kind text NOT NULL, created_at integer NOT NULL)",
+						},
+						{ tag: "0001_more", sql: "CREATE TABLE ext_sample_more (id text)" },
+						{
+							tag: "0002_again",
+							sql: "CREATE TABLE ext_sample_more (id text)",
+						},
+					],
+					postgres: [
+						{
+							tag: "0000_notes",
+							sql: "CREATE TABLE ext_sample_notes (id text PRIMARY KEY NOT NULL, task_id text, kind text NOT NULL, created_at bigint NOT NULL)",
+						},
+						{ tag: "0001_more", sql: "CREATE TABLE ext_sample_more (id text)" },
+						{
+							tag: "0002_again",
+							sql: "CREATE TABLE ext_sample_more (id text)",
+						},
+					],
+				},
+			},
+		});
+		const attempt = await w.host.activate(broken);
+		expect(attempt).toMatchObject({ state: "failed", version: "2.0.0" });
+		expect(broken.probe.calls).toEqual(["sample:setup", "sample:dispose"]);
+		expect(w.host.status()).toMatchObject({
+			state: "active",
+			version: "1.0.0",
+		});
+		expect(old.probe.calls).toEqual(["sample:setup", "sample:start"]);
+		// A restart: a new host over the same database, the old file again.
+		await w.host.deactivate();
+		const again = createExtensionHost({
+			ctx: w.ctx,
+			config: w.t.config,
+			log: { info: () => {}, warn: () => {}, error: () => {} },
+		});
+		const status = await again.activate(sampleExtension({ version: "1.0.0" }));
+		expect(status).toMatchObject({ state: "failed", version: "1.0.0" });
+		expect(status.state === "failed" && status.message).toContain(
+			"datos de una versión más nueva del módulo",
+		);
+	});
+});
+
+describe("no window without the module's policy while replacing (C2)", {
+	timeout: 30_000,
+}, () => {
+	it("a loop asking project.write never gets a yes while one denying module replaces another", async () => {
+		const w = await world();
+		const beaId = w.bea.user.id;
+		const bea = w.user(beaId);
+		const project = {
+			type: "project",
+			workspaceId: w.ws.id,
+			projectId: w.open.id,
+		} as const;
+		// Community lets Bea write in the open project.
+		expect(await can(w.ctx, bea, "project.write", project)).toBe(true);
+		await w.host.activate(denying(beaId, { id: "uno" }));
+		expect(await can(w.ctx, bea, "project.write", project)).toBe(false);
+		let stop = false;
+		const answers: boolean[] = [];
+		const loop = (async () => {
+			while (!stop) {
+				answers.push(await can(w.ctx, bea, "project.write", project));
+				// Each answer also through the write queue: it sees each swap whole.
+				answers.push(
+					await runTx(w.ctx, (tx) =>
+						can(w.ctx, bea, "project.write", project, tx),
+					),
+				);
+				// Lets the activation's own I/O and timers run in between.
+				await new Promise((r) => setImmediate(r));
+			}
+		})();
+		const states: string[] = [];
+		try {
+			for (const id of ["dos", "uno", "dos"])
+				states.push(
+					(
+						await w.host.activate(
+							denying(beaId, {
+								id,
+								parts: {
+									start: async () => {
+										await new Promise((r) => setTimeout(r, 20));
+									},
+								},
+							}),
+						)
+					).state,
+				);
+		} finally {
+			stop = true;
+		}
+		expect(states).toEqual(["active", "active", "active"]);
+		await loop;
+		expect(answers.length).toBeGreaterThan(0);
+		expect(answers.filter(Boolean)).toEqual([]);
+	});
+});
+
+describe("setup and start have 15 s (C6)", { timeout: 30_000 }, () => {
+	it("a setup that never ends: failed at 15 s, and the queue serves the next call", async () => {
+		const w = await world();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const hung = sampleExtension({
+			parts: {},
+		});
+		hung.setup = () => new Promise(() => {});
+		const attempt = w.host.activate(hung);
+		await vi.advanceTimersByTimeAsync(ACTIVATION_WAIT_MS - 1);
+		expect(w.host.status().state).toBe("none");
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await attempt).toMatchObject({
+			state: "failed",
+			message: "La extensión no terminó setup en 15 s.",
+		});
+		vi.useRealTimers();
+		expect((await w.host.activate(sampleExtension())).state).toBe("active");
+	});
+
+	it("a setup that ends late: its pieces are disposed and never plugged in", async () => {
+		const w = await world();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const late = sampleExtension();
+		const realSetup = late.setup.bind(late);
+		let release = () => {};
+		late.setup = async (host) => {
+			await new Promise<void>((r) => {
+				release = r;
+			});
+			return realSetup(host);
+		};
+		const attempt = w.host.activate(late);
+		await vi.advanceTimersByTimeAsync(ACTIVATION_WAIT_MS);
+		expect((await attempt).state).toBe("failed");
+		vi.useRealTimers();
+		release();
+		await expect
+			.poll(() => late.probe.calls)
+			.toEqual(["sample:setup", "sample:dispose"]);
+		expect(w.host.active()).toBeNull();
+		expect(policies(w.ctx)).toBe(0);
+	});
+
+	it("a start that never ends is a start that failed: the old one comes back", async () => {
+		const w = await world();
+		const calls: string[] = [];
+		await w.host.activate(sampleExtension({ calls, id: "uno" }));
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const attempt = w.host.activate(
+			sampleExtension({
+				calls,
+				id: "dos",
+				parts: { start: () => new Promise(() => {}) },
+			}),
+		);
+		await vi.advanceTimersByTimeAsync(ACTIVATION_WAIT_MS);
+		// The new one's calls, then its dispose (5 s at most each).
+		await vi.advanceTimersByTimeAsync(10_000);
+		vi.useRealTimers();
+		expect(await attempt).toMatchObject({
+			state: "failed",
+			id: "dos",
+			message: "La extensión no terminó start en 15 s.",
+		});
+		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(calls.filter((c) => c === "uno:start")).toHaveLength(2);
+	});
+});
+
+describe("closing, transactions and clearing a failure (C7)", {
+	timeout: 30_000,
+}, () => {
+	it("after close(), activate refuses with HostClosingError and leaves things as they are; deactivate still works", async () => {
+		const w = await world();
+		await w.host.activate(sampleExtension({ id: "uno" }));
+		w.host.close();
+		const other = sampleExtension({ id: "dos" });
+		await expect(w.host.activate(other)).rejects.toBeInstanceOf(
+			HostClosingError,
+		);
+		expect(other.probe.calls).toEqual([]);
+		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		await w.host.deactivate();
+		expect(w.host.status()).toEqual({ state: "none" });
+	});
+
+	it("activate and deactivate inside a transaction throw at once", async () => {
+		const w = await world();
+		const ext = sampleExtension();
+		await expect(
+			runTx(w.ctx, async () => w.host.activate(ext)),
+		).rejects.toThrow(/transacción/);
+		await expect(runTx(w.ctx, async () => w.host.deactivate())).rejects.toThrow(
+			/transacción/,
+		);
+		expect(ext.probe.calls).toEqual([]);
+		// The queue is not stuck behind them.
+		expect((await w.host.activate(ext)).state).toBe("active");
+	});
+
+	it("deactivate clears a failed or incompatible status", async () => {
+		const w = await world();
+		await w.host.activate(sampleExtension({ throwIn: "setup" }));
+		expect(w.host.status().state).toBe("failed");
+		await w.host.deactivate();
+		expect(w.host.status()).toEqual({ state: "none" });
+		await w.host.activate(sampleExtension({ apiVersion: 9 }));
+		expect(w.host.status().state).toBe("incompatible");
+		await w.host.deactivate();
+		expect(w.host.status()).toEqual({ state: "none" });
+	});
+});
+
+describe("the module's migrations, hot (C9)", { timeout: 30_000 }, () => {
+	it("afterMigrating follows beforeMigrating, also when a migration fails; not without one pending", async () => {
+		const order: string[] = [];
+		const w = await world({
+			beforeMigrating: async ({ id }) => void order.push(`before:${id}`),
+			afterMigrating: () => void order.push("after"),
+		});
+		await w.host.activate(sampleExtension());
+		expect(order).toEqual(["before:sample", "after"]);
+		await w.host.deactivate();
+		await w.host.activate(sampleExtension());
+		expect(order).toEqual(["before:sample", "after"]);
+		const failing = await w.host.activate(
+			sampleExtension({
+				extraMigration: {
+					tag: "0001_bad",
+					sql: "CREATE TABLE ext_sample_notes (id text)",
+				},
+			}),
+		);
+		expect(failing.state).toBe("failed");
+		expect(order).toEqual(["before:sample", "after", "before:sample", "after"]);
+	});
+});
+
+describe("the chunk's address follows the module's bytes (C8)", () => {
+	const ext = { id: "sample", version: "1.0.0" };
+	it("without build, as before; with build, another build is another address", () => {
+		expect(webBase(ext)).toBe(webBase({ ...ext }));
+		expect(webBase({ ...ext, build: "a".repeat(64) })).not.toBe(webBase(ext));
+		expect(webBase({ ...ext, build: "a".repeat(64) })).toBe(
+			webBase({ ...ext, build: "a".repeat(64) }),
+		);
+		expect(webBase({ ...ext, build: "a".repeat(64) })).not.toBe(
+			webBase({ ...ext, build: "b".repeat(64) }),
+		);
+	});
+
+	it("publishedExtension uses it", () => {
+		const sample = sampleExtension();
+		const a = publishedExtension({
+			ext: { ...sample, build: "1".repeat(64) },
+			parts: { web: { entry: "main.js", asset: async () => null } },
+			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" },
+		});
+		const b = publishedExtension({
+			ext: { ...sample, build: "2".repeat(64) },
+			parts: { web: { entry: "main.js", asset: async () => null } },
+			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" },
+		});
+		expect(a.extension?.web).not.toBe(b.extension?.web);
+		expect(a.extension?.web).toMatch(/^\/ext\/sample\/[0-9a-f]{12}\/main\.js$/);
+	});
+});

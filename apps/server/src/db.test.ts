@@ -126,6 +126,33 @@ describe("openDatabase", () => {
 		expect(files.some((f) => f.endsWith("-pre-0001_b.db"))).toBe(true);
 	});
 
+	it("keeps 5 per kind: six copies before a module's migrations never delete Community's (C9)", async () => {
+		const config = testConfig();
+		const opened = await openDatabase(config, { migrations: [a] });
+		const backups = join(config.dataDir, "backups");
+		const { mkdirSync, writeFileSync } = await import("node:fs");
+		mkdirSync(backups, { recursive: true });
+		writeFileSync(join(backups, "pulso-20200101-000000-pre-0001_b.db"), "");
+		writeFileSync(join(backups, "pulso-20200101-000001-pre-ext-other.db"), "");
+		for (let day = 2; day <= 7; day++)
+			writeFileSync(
+				join(backups, `pulso-2020010${day}-000000-pre-ext-sample.db`),
+				"",
+			);
+		try {
+			await opened.backup?.("ext-sample");
+		} finally {
+			await opened.close();
+		}
+		const files = readdirSync(backups).sort();
+		expect(files).toContain("pulso-20200101-000000-pre-0001_b.db");
+		expect(files).toContain("pulso-20200101-000001-pre-ext-other.db");
+		const own = files.filter((f) => f.endsWith("-pre-ext-sample.db"));
+		expect(own).toHaveLength(5);
+		expect(own).not.toContain("pulso-20200102-000000-pre-ext-sample.db");
+		expect(own).not.toContain("pulso-20200103-000000-pre-ext-sample.db");
+	});
+
 	it("rejects a database from a newer version with a clear message", async () => {
 		const config = testConfig();
 		await (await openDatabase(config)).close();

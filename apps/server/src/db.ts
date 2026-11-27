@@ -61,13 +61,26 @@ export const stamp = (d: Date): string =>
 		.replace(/[-:]/g, "")
 		.replace("T", "-");
 
+/**
+ * Which copies count together: Pulso's own (`pre-<tag>`) apart from each
+ * module's (`pre-ext-<id>`), so that a module's updates never delete the copy
+ * from before Pulso's last one.
+ */
+const backupKind = (file: string): string =>
+	/^pulso-\d{8}-\d{6}-pre-(ext-[a-z0-9]+)\.db$/.exec(file)?.[1] ?? "pulso";
+
 function pruneBackups(dir: string): void {
-	// Names start with a fixed-width UTC stamp, so name order is age order.
-	const files = readdirSync(dir)
-		.filter((f) => /^pulso-.*\.db$/.test(f))
-		.sort();
-	for (const file of files.slice(0, Math.max(0, files.length - KEEP_BACKUPS))) {
-		rmSync(join(dir, file), { force: true });
+	const byKind = new Map<string, string[]>();
+	for (const file of readdirSync(dir)) {
+		if (!/^pulso-.*\.db$/.test(file)) continue;
+		const kind = backupKind(file);
+		byKind.set(kind, [...(byKind.get(kind) ?? []), file]);
+	}
+	for (const files of byKind.values()) {
+		// Names start with a fixed-width UTC stamp, so name order is age order.
+		files.sort();
+		for (const file of files.slice(0, Math.max(0, files.length - KEEP_BACKUPS)))
+			rmSync(join(dir, file), { force: true });
 	}
 }
 

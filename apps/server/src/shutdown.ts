@@ -6,7 +6,7 @@ import { ANSWERS_MARGIN_MS, IN_FLIGHT_WAIT_MS, type Intake } from "./intake";
 export type ShutdownSteps = {
 	ctx: Pick<Ctx, "db">;
 	intake: Pick<Intake, "refuseNew" | "idle">;
-	extensions: Pick<ExtensionHost, "drain" | "deactivate">;
+	extensions: Pick<ExtensionHost, "close" | "drain" | "deactivate">;
 	/** The server's connections, cut once the drain and its margin are over. */
 	connections?: Pick<Connections, "cut">;
 	/**
@@ -23,8 +23,8 @@ export type ShutdownSteps = {
 
 /**
  * The server's way out, in order:
- * 1. at once, before any await, nothing new is taken and the 5 s of what is
- *    in flight in the module start;
+ * 1. at once, before any await, nothing new is taken, no module is activated
+ *    any more and the 5 s of what is in flight in the module start;
  * 2. Pulso's own work stops, whatever was in flight ends (the server still
  *    answers 503 to whoever comes) and the server stops, all with the
  *    extension still plugged in: its policy and its hook decide until there is
@@ -40,6 +40,8 @@ export type ShutdownSteps = {
 export async function shutdownInOrder(steps: ShutdownSteps): Promise<void> {
 	const error = steps.error ?? ((err: unknown) => console.error(err));
 	steps.intake.refuseNew();
+	// No module is activated from here on (an upload in flight is refused).
+	steps.extensions.close();
 	steps.extensions.drain();
 	const { connections } = steps;
 	const cutting = connections

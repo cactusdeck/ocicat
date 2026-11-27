@@ -90,19 +90,38 @@ export type ExtensionCall = {
 /** The one place an extension plugs into (and out of) a running Pulso. */
 export interface ExtensionHost {
 	/**
-	 * Sets `ext` up and plugs it in; the active one, if any, is deactivated
-	 * first. It is active from the swap on, so already while its `start` runs.
+	 * Sets `ext` up and plugs it in. With one already active, `ext` is set up
+	 * and migrated while that one still runs; only then is the active one
+	 * stopped and, in one transaction, swapped for `ext` (no request sees
+	 * neither), `ext` started, and the old one disposed once its calls left.
+	 * It is active from the swap on, so already while its `start` runs.
+	 * `setup` and `start` get `ACTIVATION_WAIT_MS` each.
+	 *
+	 * Answers how the attempt ended. A failure before the swap leaves the
+	 * active one as it was, never stopped; a `start` that fails after it
+	 * brings the old one back (started again, never disposed), or leaves none
+	 * if that start fails too. `status()` always says what is plugged in.
+	 * Rejects with `HostClosingError` once `close()` ran, and at once when
+	 * called inside a transaction.
 	 */
 	activate(ext: Extension): Promise<ExtensionStatus>;
 	/**
-	 * Unplugs the active extension, if any; its tables and data stay. Before
+	 * Unplugs the active extension, if any (a failed or incompatible status
+	 * is cleared too, to `none`); its tables and data stay. Before
 	 * `dispose` it waits for the calls and the module's maintenance step in
 	 * flight (5 s at most for both, then responses still streaming are cut and
 	 * a step still running is given up on: its sweep goes on) and for the
 	 * after-commit work already queued (so never await it, or `activate`, from
-	 * any of those: it would wait for itself).
+	 * any of those: it would wait for itself). Rejects at once inside a
+	 * transaction.
 	 */
 	deactivate(): Promise<void>;
+	/**
+	 * Shutdown's first step: from now on `activate` does nothing and rejects
+	 * with `HostClosingError` (an activation already queued too); `deactivate`
+	 * still works.
+	 */
+	close(): void;
 	/**
 	 * Shutdown's first step, synchronous: the 5 s of what is in flight start
 	 * now, with the extension still plugged in, so that policy and hook decide
@@ -179,6 +198,11 @@ export type ExtensionHostDeps = {
 	 * activation with nothing applied.
 	 */
 	beforeMigrating?: (ext: { id: string; version: string }) => Promise<void>;
+	/**
+	 * Called once the migrations `beforeMigrating` announced are over, applied
+	 * or failed (the server's heartbeat stops saying "migrating").
+	 */
+	afterMigrating?: () => void;
 	/** Where the host and the extension's `host.log` write; the console by default. */
 	log?: HostLog;
 };
@@ -224,6 +248,20 @@ type Plugged = {
 	tokenActions: { read: string[]; write: string[] };
 	steps: JobStep[];
 };
+
+/**
+ * What `setup` and `start` get, each: a module that needs longer does it in
+ * the background. Migrations do not count (they cannot be cut half-way).
+ */
+export const ACTIVATION_WAIT_MS = 15_000;
+
+/** `activate` once the host is closed (a shutdown is under way): the server answers 503. */
+export class HostClosingError extends Error {
+	constructor() {
+		super("Pulso se está cerrando: no se activa ningún módulo.");
+		this.name = "HostClosingError";
+	}
+}
 
 const NO_TOOLS: readonly ModuleTool[] = [];
 
@@ -705,7 +743,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	// Both run inside `runTx`: with the write queue held, no transaction sees
 	// half a change. Arrays are replaced, never mutated. `active()` and the
 	// status follow once that transaction is over, in one go with `notify`.
+	// Harmless when repeated (a swap redone outside the queue).
 	const plug = (p: Plugged) => {
+		if (p.live) return;
 		if (p.policy) ctx.policies = [...ctx.policies, p.policy];
 		const { hooks } = ctx;
 		const { taskEvents, adminEvents, afterCommit } = p.listeners;
@@ -731,24 +771,63 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (hooks.brand === p.brand.hooks) hooks.brand = null;
 		p.live = false;
 	};
-	const swapIn = async (p: Plugged) => {
-		// A commit that fails takes it out again at once: this runs before the
-		// next transaction in the queue starts, like the swap itself.
-		await runTx(ctx, async (tx) => {
-			// Read in the swap, so no rename can slip between this and the plug.
-			const brand = p.brand.hooks;
-			if (brand?.appNameIsInstallation)
-				brand.appName = (
-					await getInstanceAppearance({ db: tx, log: ctx.log })
-				).name;
-			plug(p);
-		}).catch((e: unknown) => {
-			unplug(p);
-			throw e;
-		});
-		current = p;
-		state = { state: "active", id: p.ext.id, version: p.ext.version };
+	const activeOf = (p: Plugged): ExtensionStatus => ({
+		state: "active",
+		id: p.ext.id,
+		version: p.ext.version,
+	});
+	/**
+	 * Takes `from` out and puts `to` in, in one transaction (either may be
+	 * null): no request or transaction sees a state in between. Then
+	 * `active()` and the status (`after`) follow, and the watchers are told.
+	 * A commit that fails undoes it at once (this runs before the next
+	 * transaction in the queue starts, like the swap itself) and throws; with
+	 * `mustHappen` (taking a module out) it is done anyway, outside the queue,
+	 * and logged.
+	 */
+	const swap = async (
+		from: Plugged | null,
+		to: Plugged | null,
+		after: ExtensionStatus,
+		mustHappen = false,
+	) => {
+		try {
+			await runTx(ctx, async (tx) => {
+				// Read in the swap, so no rename can slip between this and the plug.
+				const brand = to?.brand.hooks;
+				if (brand?.appNameIsInstallation)
+					brand.appName = (
+						await getInstanceAppearance({ db: tx, log: ctx.log })
+					).name;
+				if (from) unplug(from);
+				if (to) plug(to);
+			});
+		} catch (e) {
+			if (!mustHappen) {
+				if (to) unplug(to);
+				if (from) plug(from);
+				throw e;
+			}
+			const who = (to ?? from)?.ext.id ?? "";
+			log.error(
+				`[ext:${who}] se cambia sin la cola de escritura: ${thrownMessage(e)}`,
+			);
+			if (from) unplug(from);
+			if (to) plug(to);
+		}
+		current = to;
+		state = after;
 		notify();
+	};
+	/**
+	 * After `p` was swapped out: waits until nothing of it runs. The calls and
+	 * the steps in flight first (they may commit), then what committed for its
+	 * listeners. At once, so that 5 s is all a deactivation gives them:
+	 * shutdown has 10.
+	 */
+	const retire = async (p: Plugged) => {
+		await Promise.all([callsDone(p), stepsDone(p)]);
+		await afterCommitIdle(ctx);
 	};
 	const abandonCalls = (p: Plugged) => {
 		if (p.calls > 0)
@@ -838,29 +917,6 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		};
 	};
 	/**
-	 * Takes `p` out, whatever became of its swap in, says so when it was
-	 * active (`after` is then the status) and waits until nothing of it runs.
-	 */
-	const swapOut = async (p: Plugged, after: ExtensionStatus) => {
-		await runTx(ctx, async () => unplug(p)).catch((e: unknown) => {
-			log.error(
-				`[ext:${p.ext.id}] se desenchufa sin la cola de escritura: ${thrownMessage(e)}`,
-			);
-			unplug(p);
-		});
-		if (current === p) {
-			current = null;
-			state = after;
-			notify();
-		}
-		// Before `dispose` takes away what they use: the calls and the steps in
-		// flight first (they may commit), then what committed for its listeners.
-		// At once, so that 5 s is all a deactivation gives them: shutdown has 10.
-		await Promise.all([callsDone(p), stepsDone(p)]);
-		await afterCommitIdle(ctx);
-	};
-
-	/**
 	 * A shutdown, before unplugging: nothing is left that the policy or the
 	 * hook would decide. The calls get what is left of the drain; `mcp.run`
 	 * calls (which no bound can cut short) and the after-commit work in flight,
@@ -911,29 +967,130 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		}
 	};
 
+	/** Releases what `setup` took, if it returned anything that can. */
+	const disposeOf = (id: string, parts: unknown) => {
+		const p = parts as Partial<ExtensionParts> | null | undefined;
+		return quietly(
+			id,
+			"dispose",
+			typeof p?.dispose === "function" ? p.dispose.bind(p) : undefined,
+		);
+	};
+
+	/**
+	 * `run` (the module's `setup` or `start`), or a rejection once
+	 * `ACTIVATION_WAIT_MS` pass; `late` then gets `run`, which may still end.
+	 */
+	const within = async <T>(
+		what: "setup" | "start",
+		run: Promise<T>,
+		late?: (run: Promise<T>) => void,
+	): Promise<T> => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const expired = new Promise<"expired">((resolve) => {
+			timer = setTimeout(() => resolve("expired"), ACTIVATION_WAIT_MS);
+		});
+		const settled = run.then((value) => ({ value }));
+		// A failure after the bound is nobody's: never an unhandled rejection.
+		settled.catch(() => {});
+		try {
+			const first = await Promise.race([settled, expired]);
+			if (first !== "expired") return first.value;
+		} finally {
+			clearTimeout(timer);
+		}
+		late?.(run);
+		throw new Error(
+			`La extensión no terminó ${what} en ${ACTIVATION_WAIT_MS / 1000} s.`,
+		);
+	};
+
+	/** The module's `start`, bounded; nothing to start is done at once. */
+	const startOf = (p: Plugged) =>
+		within(
+			"start",
+			(async () => {
+				await p.parts.start?.();
+			})(),
+		);
+
 	async function deactivateNow(): Promise<void> {
 		const p = current;
-		if (!p) return;
+		// Nothing plugged in: a failure it reported is cleared.
+		if (!p) {
+			state = { state: "none" };
+			return;
+		}
 		const { id } = p.ext;
 		await quietly(id, "stop", p.parts.stop?.bind(p.parts));
 		if (draining) await settle(p);
-		await swapOut(p, { state: "none" });
+		await swap(p, null, { state: "none" }, true);
+		await retire(p);
 		await quietly(id, "dispose", p.parts.dispose?.bind(p.parts));
 		log.info(`[ext:${id}] desactivada`);
 	}
 
+	/**
+	 * After the swap to `next` (or its commit failing, `swapped` false): `next`
+	 * did not take. The one it replaced comes back (one swap, its `start`
+	 * again) and `next` is disposed once its calls left; without one, or when
+	 * its `start` fails too, nothing is active and the status is `failed`.
+	 * Answers the attempt.
+	 */
+	async function fallBack(
+		prev: Plugged | null,
+		next: Plugged,
+		error: unknown,
+		swapped: boolean,
+	): Promise<ExtensionStatus> {
+		const { id, version } = next.ext;
+		const attempt: ExtensionStatus = {
+			state: "failed",
+			id,
+			version,
+			message: thrownMessage(error),
+		};
+		log.error(`[ext:${id}] no se activó: ${attempt.message}`);
+		if (swapped) await swap(next, prev, prev ? activeOf(prev) : attempt, true);
+		else if (!prev) state = attempt;
+		if (prev) {
+			try {
+				await startOf(prev);
+				log.info(`[ext:${prev.ext.id}] sigue activa (${prev.ext.version})`);
+			} catch (e) {
+				const message = thrownMessage(e);
+				log.error(`[ext:${prev.ext.id}] no volvió a arrancar: ${message}`);
+				const { id: oldId, version: oldVersion } = prev.ext;
+				await swap(
+					prev,
+					null,
+					{ state: "failed", id: oldId, version: oldVersion, message },
+					true,
+				);
+				await retire(prev);
+				await disposeOf(oldId, prev.parts);
+			}
+		}
+		await retire(next);
+		await disposeOf(id, next.parts);
+		return attempt;
+	}
+
 	async function activateNow(ext: Extension): Promise<ExtensionStatus> {
-		await deactivateNow();
+		if (closed) throw new HostClosingError();
+		const prev = current;
 		const shape = (ext ?? {}) as Partial<Record<keyof Extension, unknown>>;
 		const id = typeof shape.id === "string" ? shape.id : "";
 		const version = typeof shape.version === "string" ? shape.version : "";
+		// With one active, it stays: the attempt only answers how it went.
 		const fail = (
 			message: string,
 			kind: "failed" | "incompatible" = "failed",
 		): ExtensionStatus => {
-			state = { state: kind, id, version, message };
+			const attempt: ExtensionStatus = { state: kind, id, version, message };
+			if (!prev) state = attempt;
 			log.error(`[ext:${id}] no se activó: ${message}`);
-			return state;
+			return attempt;
 		};
 		if (
 			typeof shape.id !== "string" ||
@@ -951,60 +1108,94 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				"incompatible",
 			);
 
+		// 1. Prepared with the active one (if any) still plugged in and running.
 		let parts: ExtensionParts;
 		let own: Plugged | null = null;
 		try {
-			parts = await ext.setup(hostApi(id, () => own));
+			parts = await within(
+				"setup",
+				(async () => ext.setup(hostApi(id, () => own)))(),
+				// Too late: its pieces are released and never plugged in.
+				(late) =>
+					void late.then(
+						(p) => disposeOf(id, p),
+						() => {},
+					),
+			);
 		} catch (e) {
 			return fail(thrownMessage(e));
 		}
+		let plan: Plugged;
 		try {
 			checkParts(parts, ctx);
-			const plan = planOf(ext, parts);
+			plan = planOf(ext, parts);
 			own = plan;
 			const before = deps.beforeMigrating;
-			// Also without migrations: data of a newer version refuses this one.
-			await migrateExtension(
-				ctx,
-				id,
-				parts.migrations?.[ctx.dialect] ?? [],
-				before ? { beforeApplying: () => before({ id, version }) } : {},
-			);
+			let migrating = false;
 			try {
-				await swapIn(plan);
-				await parts.start?.();
-			} catch (e) {
-				// Also when the swap's commit failed: its callback had plugged it in.
-				await swapOut(plan, {
-					state: "failed",
-					id,
-					version,
-					message: thrownMessage(e),
+				// Also without migrations: data of a newer version refuses this one.
+				await migrateExtension(ctx, id, parts.migrations?.[ctx.dialect] ?? [], {
+					beforeApplying: async () => {
+						migrating = true;
+						await before?.({ id, version });
+					},
 				});
-				throw e;
+			} finally {
+				if (migrating) deps.afterMigrating?.();
 			}
 		} catch (e) {
-			const message = thrownMessage(e);
-			const p = parts as Partial<ExtensionParts> | null;
-			await quietly(
-				id,
-				"dispose",
-				typeof p?.dispose === "function" ? p.dispose.bind(p) : undefined,
-			);
-			return fail(message);
+			await disposeOf(id, parts);
+			return fail(thrownMessage(e));
+		}
+
+		// 2. The switch: the old one stops, one swap, the new one starts.
+		if (prev)
+			await quietly(prev.ext.id, "stop", prev.parts.stop?.bind(prev.parts));
+		try {
+			await swap(prev, plan, activeOf(plan));
+		} catch (e) {
+			return fallBack(prev, plan, e, false);
+		}
+		try {
+			await startOf(plan);
+		} catch (e) {
+			return fallBack(prev, plan, e, true);
+		}
+		if (prev) {
+			await retire(prev);
+			await disposeOf(prev.ext.id, prev.parts);
+			log.info(`[ext:${prev.ext.id}] reemplazada`);
 		}
 		log.info(`[ext:${id}] activa (${version})`);
-		return state;
+		return activeOf(plan);
 	}
 
+	/** Throws when called with a transaction open in this async context. */
+	const outsideTx = () => {
+		if (ctx.txScope?.current() !== undefined)
+			throw new Error(
+				"No se puede activar ni desactivar una extensión dentro de una transacción.",
+			);
+	};
+	let closed = false;
+
 	return {
-		activate: (ext) => serial(() => activateNow(ext)),
-		deactivate: () =>
-			serial(async () => {
+		activate: async (ext) => {
+			outsideTx();
+			if (closed) throw new HostClosingError();
+			return serial(() => activateNow(ext));
+		},
+		deactivate: async () => {
+			outsideTx();
+			return serial(async () => {
 				await deactivateNow();
 				clearTimeout(draining?.timer);
 				draining = null;
-			}),
+			});
+		},
+		close() {
+			closed = true;
+		},
 		drain() {
 			if (draining) return;
 			const timer = setTimeout(() => {

@@ -291,6 +291,13 @@ export interface Extension {
 	id: string;
 	version: string;
 	apiVersion: number;
+	/**
+	 * What exactly was loaded, when the host knows it: the loader of a signed
+	 * module sets the sha256 (hex) of its manifest, which covers every file.
+	 * The chunk's address follows it, so other bytes are another address even
+	 * with the same version.
+	 */
+	build?: string;
 	setup(host: HostApi): Promise<ExtensionParts>;
 }
 

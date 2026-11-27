@@ -77,7 +77,11 @@ describe("stopBackground reports what fails", () => {
 		await shutdownInOrder({
 			ctx: { db: {} as never },
 			intake: { refuseNew: () => {}, idle: async () => {} },
-			extensions: { drain: () => {}, deactivate: async () => {} },
+			extensions: {
+				close: () => {},
+				drain: () => {},
+				deactivate: async () => {},
+			},
 			stopWork: (error) =>
 				stopBackground(
 					{
@@ -148,6 +152,7 @@ describe("shutdownInOrder", () => {
 				idle: async () => void order.push("idle"),
 			},
 			extensions: {
+				close: () => void order.push("close"),
 				drain: () => void order.push("drain"),
 				deactivate: async () => void order.push("deactivate"),
 			},
@@ -156,10 +161,11 @@ describe("shutdownInOrder", () => {
 			closeDatabase: async () => void order.push("database"),
 		});
 		// Before anything is awaited.
-		expect(order.slice(0, 2)).toEqual(["refuse", "drain"]);
+		expect(order.slice(0, 3)).toEqual(["refuse", "close", "drain"]);
 		await done;
 		expect(order).toEqual([
 			"refuse",
+			"close",
 			"drain",
 			"work",
 			"idle",
@@ -177,6 +183,7 @@ describe("shutdownInOrder", () => {
 			ctx,
 			intake: createIntake(),
 			extensions: {
+				close: () => {},
 				drain: () => {},
 				deactivate: async () => {
 					await runTx(ctx, async (tx) => {
@@ -203,6 +210,7 @@ describe("shutdownInOrder", () => {
 			ctx,
 			intake: createIntake(),
 			extensions: {
+				close: () => {},
 				drain: () => {},
 				deactivate: async () => {
 					throw new Error("módulo roto");
