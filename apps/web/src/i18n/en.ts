@@ -2208,6 +2208,7 @@ const en: Record<keyof typeof es, string> = {
 	"calendar.dnd.pickedUp": "You picked up {ref}.",
 	"calendar.dnd.over": "{ref} over {day}.",
 	"calendar.dnd.cancelled": "{ref} stays on its day.",
+	"calendar.skip": "Skip the calendar",
 	"profile.verified": "Verified",
 	"profile.verify.text":
 		"Your email isn't verified. Verify it to get notices and the digest by email.",

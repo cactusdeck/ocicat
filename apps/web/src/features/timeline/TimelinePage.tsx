@@ -26,6 +26,7 @@ import { ButtonGroup } from "../roadmap/ScrollBox";
 import { useShell } from "../shell/ShellContext";
 import { PeekProvider, usePeekOpener } from "../tasks/PeekProvider";
 import taskStyles from "../tasks/Tasks.module.css";
+import { usePendingTaskEdits } from "../tasks/usePendingTaskEdits";
 import { PROJECT_DEFAULTS } from "../views/defaults";
 import { FilterBar } from "../views/FilterBar";
 import { useProjectScope } from "../views/TaskScope";
@@ -45,12 +46,17 @@ import {
 	type TimelineZoom,
 	timelineRows,
 } from "./timelineModel";
-import { useDateEdits } from "./useDateEdits";
 
 /** The most tasks the timeline draws at once; past it the person is told to filter. */
 const MAX_TASKS = 2000;
 /** The address and filters are the list's; the timeline always shows the project's order. */
 const DEFAULTS = PROJECT_DEFAULTS.list;
+
+/** A bar's dates: both are always sent, as the person sees them (the last to write wins). */
+const spanPatch = (span: Span) => ({
+	startDate: span.start,
+	dueDate: span.end,
+});
 
 const ZOOM_LABEL = {
 	week: "timeline.zoom.week",
@@ -92,7 +98,7 @@ function Timeline({
 	const all = useAllTasks(scope, filter, MAX_TASKS);
 	const deps = useDependencies(project.id);
 	const addDependency = useAddDependency(project.id);
-	const edits = useDateEdits(project.id);
+	const edits = usePendingTaskEdits(project.id, spanPatch);
 	const dialog = useTargetDialog<TaskSummaryDTO>();
 	const [zoom, setZoom] = useState<TimelineZoom>("week");
 	const [offset, setOffset] = useState(0);

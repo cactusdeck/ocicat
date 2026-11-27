@@ -19,9 +19,12 @@ export const DAY_CARDS = 3;
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
-/** `YYYY-MM` when `text` is a real month, null otherwise (an address can say anything). */
+/**
+ * `YYYY-MM` when `text` is a real month from the year 1000 on, null otherwise (an address can say
+ * anything; no date formatter names the years 0-999 right).
+ */
 export function parseMonth(text: string | null): string | null {
-	return text !== null && MONTH.test(text) && text >= "0001" ? text : null;
+	return text !== null && MONTH.test(text) && text >= "1000" ? text : null;
 }
 
 /** The month a day is in. */

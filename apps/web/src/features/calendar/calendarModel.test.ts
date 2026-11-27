@@ -62,6 +62,10 @@ describe("months in the address", () => {
 		expect(parseMonth("2026-3")).toBeNull();
 		expect(parseMonth("marzo")).toBeNull();
 		expect(parseMonth(null)).toBeNull();
+		// Years 0-999 are left out: no date formatter names them right (Date.UTC makes 0050 into 1950).
+		expect(parseMonth("0050-03")).toBeNull();
+		expect(parseMonth("0999-12")).toBeNull();
+		expect(parseMonth("1000-01")).toBe("1000-01");
 	});
 
 	it("steps across years and knows the month of a day", () => {

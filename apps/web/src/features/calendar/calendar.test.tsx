@@ -249,6 +249,63 @@ describe("a full day", () => {
 	});
 });
 
+describe("the chosen day and the month", () => {
+	it("a month reached by the address (Back, Forward, a link) closes the list of a day of another month", async () => {
+		const { user, go } = await renderApp(MARCH, {
+			db: {
+				tasks: [1, 2, 3, 4, 5].map((n) =>
+					due(n, "2026-03-12", { rank: `r${n}` }),
+				),
+			},
+		});
+		await waitFor(() =>
+			expect(cardsIn("2026-03-12")).toEqual(["t1", "t2", "t3"]),
+		);
+		await user.click(screen.getByRole("button", { name: /\+2 más/ }));
+		expect(
+			await screen.findByRole("region", { name: /12 de marzo/ }),
+		).toBeInTheDocument();
+		go(`${BASE}?month=2026-04`);
+		expect(
+			await screen.findByRole("heading", { name: /abril de 2026/i }),
+		).toBeInTheDocument();
+		expect(screen.queryByRole("region", { name: /marzo/ })).toBeNull();
+	});
+
+	it("on a narrow screen, going back to a month chooses its own day again", async () => {
+		narrowScreen();
+		const { user, go } = await renderApp(MARCH, { db: seed() });
+		await user.click(
+			await screen.findByRole("button", { name: "10 de marzo: 2 tareas" }),
+		);
+		go(`${BASE}?month=2026-04`);
+		// April: today is not in it, so its first day is the chosen one.
+		expect(
+			await screen.findByRole("region", { name: /1 de abril/ }),
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: /^1 de abril:/ }),
+		).toHaveAttribute("aria-pressed", "true");
+	});
+});
+
+describe("skipping the grid", () => {
+	it("a link before the grid takes the focus past it, to the list of the day and the tasks without a due date", async () => {
+		const { user } = await renderApp(MARCH, { db: seed() });
+		const noDue = await screen.findByRole("link", {
+			name: "2 sin fecha límite",
+		});
+		await user.click(
+			screen.getByRole("link", { name: "Saltar el calendario" }),
+		);
+		const after = document.activeElement as HTMLElement;
+		expect(after.closest("table")).toBeNull();
+		expect(after).toContainElement(noDue);
+		await user.tab();
+		expect(noDue).toHaveFocus();
+	});
+});
+
 describe("on a narrow screen", () => {
 	it("each day says how many tasks it has, and the chosen day's list shows below", async () => {
 		narrowScreen();
@@ -368,6 +425,20 @@ describe("moving a due date", () => {
 			"2026-03-10",
 		);
 		expect(patches(db, "t1")).toHaveLength(0);
+	});
+
+	it("on a narrow screen the focus follows the card to its new day's button", async () => {
+		narrowScreen();
+		const { db, user } = await renderApp(MARCH, { db: seed() });
+		await user.click(
+			await screen.findByRole("button", { name: "10 de marzo: 2 tareas" }),
+		);
+		await changeDue(user, "PUL-2", "2026-03-05");
+		const day = await screen.findByRole("button", {
+			name: "5 de marzo: 1 tarea",
+		});
+		await waitFor(() => expect(day).toHaveFocus());
+		await waitFor(() => expect(patches(db, "t2")).toHaveLength(1));
 	});
 
 	it("a later due date does not touch the start", async () => {

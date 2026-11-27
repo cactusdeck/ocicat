@@ -2225,6 +2225,7 @@ const es = {
 	"calendar.dnd.pickedUp": "Levantaste {ref}.",
 	"calendar.dnd.over": "{ref} sobre el {day}.",
 	"calendar.dnd.cancelled": "{ref} sigue en su día.",
+	"calendar.skip": "Saltar el calendario",
 	"profile.verified": "Verificado",
 	"profile.verify.text":
 		"Tu correo no está verificado. Verifícalo para recibir avisos y el resumen por correo.",
