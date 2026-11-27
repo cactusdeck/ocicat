@@ -189,6 +189,47 @@ describe.each(ENGINES)("JSON sets on %s", (dialect) => {
 		expect(none).toEqual([]);
 	});
 
+	it("inJsonList and jsonRows carry quotes, backslashes, newlines and Unicode as they are", async () => {
+		const ctx = await createTestCtx({ dialect });
+		const odd = [
+			"a'b",
+			'c"d',
+			"e\\f",
+			"ñandú",
+			"🦊x",
+			"x)--",
+			"$1",
+			"?",
+			"[1]",
+			"tab\there",
+			"line\nbreak",
+			"x".repeat(20_000),
+		];
+		await runTx(ctx, (tx) =>
+			execRaw(
+				tx,
+				sql`INSERT INTO instance_settings (key, value) SELECT j.key, j.value FROM ${jsonRows(
+					tx,
+					"j",
+					[
+						{ name: "key", type: "text" },
+						{ name: "value", type: "text" },
+					],
+					odd.map((key, i) => ({ key, value: `v${i}` })),
+				)}`,
+			),
+		);
+		const found = await ctx.db
+			.select()
+			.from(instanceSettings)
+			.where(
+				inJsonList(ctx.db, instanceSettings.key, [...odd, "A'B", "nandu"]),
+			);
+		expect(new Map(found.map((r) => [r.key, r.value]))).toEqual(
+			new Map(odd.map((key, i) => [key, `v${i}`])),
+		);
+	});
+
 	it("jsonRows: an UPDATE … FROM of 300 rows sets each row its own value", async () => {
 		const ctx = await createTestCtx({ dialect });
 		await putSettings(ctx, 320);

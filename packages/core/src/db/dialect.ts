@@ -87,7 +87,8 @@ function sqlName(name: string, what: string): string {
  * `column IN (the strings of values)`, with `values` as one JSON parameter:
  * SQLite `IN (SELECT value FROM json_each(?))`, PostgreSQL
  * `IN (SELECT jsonb_array_elements_text($1::jsonb))`. An empty list matches
- * nothing. For text columns (ids).
+ * nothing. Text columns only (ids): PostgreSQL compares the elements as
+ * text, so an integer column fails there (`integer = text`).
  */
 export function inJsonList(
 	db: DbOrTx,
@@ -144,9 +145,10 @@ export function jsonRows(
 
 /**
  * The value of `key` in a JSON text column, as SQL: SQLite `json_extract(col,
- * '$.key')`, PostgreSQL `(col::jsonb ->> 'key')`. For keys that hold strings
- * (ids): PostgreSQL gives every value as text. NULL when the key is missing;
- * a row whose text is not JSON makes the query fail.
+ * '$.key')`, PostgreSQL `(col::jsonb ->> 'key')`. Only for keys that hold
+ * strings (ids): PostgreSQL gives every value as text, while SQLite gives a
+ * JSON number as a number (the type says string). NULL when the key is
+ * missing; a row whose text is not JSON makes the query fail.
  */
 export function jsonText(
 	db: DbOrTx,

@@ -13,9 +13,18 @@ import {
 } from "../db/schema";
 import { afterCommitIdle } from "../db/tx";
 import type { AfterCommitEvent, TaskEventsHookArgs } from "../extensions";
-import { expectDefined, seedLabel, seedTask } from "../testing/fixtures";
+import {
+	expectDefined,
+	seedLabel,
+	seedProject,
+	seedTask,
+	seedWorkspace,
+} from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
+import { legacyUndoEvent, legacyUndoSession } from "../testing/undoLegacy";
 import { createComment } from "./comments";
+import { createCustomField } from "./customFields";
+import { newOrderedId } from "./orderedId";
 import { addRelation, removeRelation } from "./relations";
 import { createTask, updateTask } from "./tasks";
 import { undoEvent, undoSession } from "./undo";
@@ -463,4 +472,207 @@ describe("undoSession by sets: the accepted differences", () => {
 			1,
 		);
 	});
+});
+
+// History the services never write (a task cannot change project or
+// workspace, a token belongs to one person, a comment has one creation
+// event), crafted row by row. Each world is built twice: the frozen 807e7ab
+// copy decides on one, the engine on the other, and both must give the answer
+// the test states.
+describe("undoSession by sets: crafted history, against the frozen 807e7ab copy", () => {
+	type Undo = {
+		session: typeof undoSession;
+		event: typeof undoEvent;
+	};
+	const ENGINES: [string, Undo][] = [
+		["807e7ab", { session: legacyUndoSession, event: legacyUndoEvent }],
+		["sets", { session: undoSession, event: undoEvent }],
+	];
+
+	/** Writes one history row as `actor` would have, now. */
+	async function crafted(
+		w: Awaited<ReturnType<typeof world>>,
+		actor: Actor,
+		taskId: string,
+		kind: string,
+		data: Record<string, unknown>,
+	): Promise<string> {
+		const id = newOrderedId(w.ctx);
+		const token = actor.kind === "user" ? actor.token : undefined;
+		await w.ctx.db.insert(taskEvents).values({
+			id,
+			taskId,
+			actorId: actor.kind === "user" ? actor.userId : null,
+			via: actor.kind === "user" ? actor.via : "system",
+			tokenId: token?.id ?? null,
+			tokenName: token?.name ?? null,
+			clientName: token?.clientName ?? null,
+			agentSessionId:
+				actor.kind === "user" ? (actor.agentSessionId ?? null) : null,
+			kind,
+			data: JSON.stringify(data),
+			createdAt: w.ctx.now(),
+		});
+		return id;
+	}
+
+	it.each(ENGINES)(
+		"%s: a status, field or parent of another project and a label of another workspace are not gone back to",
+		async (_name, undo) => {
+			const w = await world();
+			const t = await w.mk("t", { startDate: null });
+			const { project: p2, statuses: s2 } = await seedProject(w.ctx, {
+				workspaceId: w.ws.id,
+				key: "OTR",
+			});
+			const elsewhere = await seedTask(w.ctx, {
+				projectId: p2.id,
+				statusId: expectDefined(s2[0], "status").id,
+				title: "allí",
+			});
+			const field = await createCustomField(w.ctx, as(w.ana.id), p2.id, {
+				name: "Ajeno",
+				kind: "text",
+			});
+			const ws2 = await seedWorkspace(w.ctx);
+			const foreign = await seedLabel(w.ctx, { workspaceId: ws2.id });
+			w.ctx.advance(10);
+			const status = await crafted(w, w.agent, t.id, "status", {
+				from: expectDefined(s2[0], "status").id,
+				to: t.statusId,
+			});
+			const fieldEv = await crafted(w, w.agent, t.id, "field", {
+				fieldId: field.id,
+				name: "Ajeno",
+				kind: "text",
+				from: "antes",
+				to: null,
+			});
+			const parent = await crafted(w, w.agent, t.id, "parent", {
+				from: elsewhere.id,
+				to: null,
+			});
+			const label = await crafted(w, w.agent, t.id, "label_removed", {
+				labelId: foreign.id,
+				name: "x",
+			});
+			const before = await w.tables();
+			const out = await undo.session(w.ctx, w.agent, "S1");
+			const name = new Map([
+				[status, "status"],
+				[fieldEv, "field"],
+				[parent, "parent"],
+				[label, "label"],
+			]);
+			expect({
+				undone: out.undone,
+				skipped: out.skipped.map((s) => [name.get(s.eventId), s.reason]),
+			}).toEqual({
+				undone: 0,
+				skipped: [
+					["label", "changed_since"],
+					["parent", "changed_since"],
+					["field", "not_undoable"],
+					["status", "not_undoable"],
+				],
+			});
+			expect(await w.tables()).toEqual(before);
+		},
+	);
+
+	it.each(ENGINES)(
+		"%s: a family groups only the events of the same person and token",
+		async (_name, undo) => {
+			const w = await world();
+			const t = await w.mk("t", {
+				startDate: "2026-02-01",
+				dueDate: "2026-02-10",
+			});
+			w.ctx.advance(10);
+			// Same instant, session and client: another person (crafted, a token
+			// is one person's) and another token of the same person.
+			const start = await crafted(w, w.agent, t.id, "start_date", {
+				from: null,
+				to: "2026-02-01",
+			});
+			await crafted(w, tokenActor(w.bob.id, w.ws.id), t.id, "due_date", {
+				from: null,
+				to: "2026-02-10",
+			});
+			const out = await undo.event(w.ctx, w.agent, start);
+			expect(out).toEqual({ undone: true });
+			const after = await w.row(t.id);
+			expect([after.startDate, after.dueDate]).toEqual([null, "2026-02-10"]);
+
+			const u = await w.mk("u", {
+				startDate: "2026-03-01",
+				dueDate: "2026-03-10",
+			});
+			w.ctx.advance(10);
+			const start2 = await crafted(w, w.agent, u.id, "start_date", {
+				from: null,
+				to: "2026-03-01",
+			});
+			await crafted(
+				w,
+				tokenActor(w.ana.id, w.ws.id, "tok-2"),
+				u.id,
+				"due_date",
+				{ from: null, to: "2026-03-10" },
+			);
+			expect(await undo.event(w.ctx, w.agent, start2)).toEqual({
+				undone: true,
+			});
+			const u2 = await w.row(u.id);
+			expect([u2.startDate, u2.dueDate]).toEqual([null, "2026-03-10"]);
+		},
+	);
+
+	it.each(ENGINES)(
+		"%s: a comment deleted earlier in the pass is changed_since; one by someone else is forbidden to a member",
+		async (_name, undo) => {
+			const w = await world();
+			const t = await w.mk("t");
+			const comment = await createComment(w.ctx, w.agent, t.id, {
+				body: "hola",
+			});
+			const [first] = await w.events(t.id, "comment_added");
+			w.ctx.advance(10);
+			// A second creation event of the same comment, newer.
+			await crafted(w, w.agent, t.id, "comment_added", {
+				commentId: comment.id,
+			});
+			const out = await undo.session(w.ctx, w.agent, "S1");
+			expect(out).toEqual({
+				undone: 1,
+				skipped: [
+					{
+						eventId: expectDefined(first, "first").id,
+						reason: "changed_since",
+					},
+				],
+			});
+			expect(
+				(await w.undoRows()).filter((e) => e.kind === "comment_removed"),
+			).toHaveLength(1);
+			expect(await w.ctx.db.select().from(comments)).toEqual([]);
+
+			// Bob (a member) undoes with his token a creation of Ana's comment.
+			const bobToken = tokenActor(w.bob.id, w.ws.id, "tok-b", "S2");
+			const hers = await createComment(w.ctx, as(w.ana.id), t.id, {
+				body: "de Ana",
+			});
+			w.ctx.advance(10);
+			const ev = await crafted(w, bobToken, t.id, "comment_added", {
+				commentId: hers.id,
+			});
+			expect(await undo.session(w.ctx, bobToken, "S2")).toEqual({
+				undone: 0,
+				skipped: [{ eventId: ev, reason: "forbidden" }],
+			});
+			expect((await w.ctx.db.select().from(comments)).map((c) => c.id)).toEqual(
+				[hers.id],
+			);
+		},
+	);
 });

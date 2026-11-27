@@ -1,4 +1,6 @@
 import {
+	MAX_ASSIGNEES,
+	MAX_LABELS,
 	Priority,
 	PulsoError,
 	RELATION_TYPES,
@@ -7,21 +9,17 @@ import {
 	WEBHOOK_EVENTS,
 } from "@cactusdeck/pulso-shared";
 import { and, asc, desc, eq, isNotNull, isNull, notLike } from "drizzle-orm";
-import type { Actor, Ctx } from "../ctx";
+import type { Actor } from "../ctx";
 import {
-	commentReactions,
-	comments,
 	customFieldOptions,
+	customFields,
 	statuses,
 	taskAssignees,
-	taskClaims,
 	taskEvents,
 	taskFieldValues,
 	taskLabels,
 	taskRelations,
 	tasks,
-	webhookDeliveries,
-	webhookEventDeliveries,
 } from "../db/schema";
 import { afterCommitIdle } from "../db/tx";
 import type { AfterCommitEvent } from "../extensions";
@@ -38,7 +36,6 @@ import {
 	updateCustomField,
 } from "../services/customFields";
 import { closeCycle, createCycle } from "../services/cycles";
-import type { TaskEventsEntry } from "../services/events";
 import { createLabel, deleteLabel } from "../services/labels";
 import { updateMember } from "../services/members";
 import { createMilestone, updateMilestone } from "../services/milestones";
@@ -48,7 +45,7 @@ import {
 	setProjectArchived,
 } from "../services/projects";
 import { addRelation, removeRelation } from "../services/relations";
-import { deleteStatus } from "../services/statuses";
+import { createStatus, deleteStatus } from "../services/statuses";
 import {
 	createTask,
 	deleteTask,
@@ -64,7 +61,14 @@ import {
 	seedUser,
 } from "./fixtures";
 import { createTestCtx, type TestCtx } from "./harness";
+import { BATTERY_SESSION, registerBatteryWorld } from "./undoDump";
 import { legacyUndoEvent } from "./undoLegacy";
+
+export {
+	dumpUndoState,
+	sessionEventsOf,
+	type UndoDump,
+} from "./undoDump";
 
 // The equivalence battery of the session undo (E3-04b): a seeded world where an
 // agent (two tokens, one session) changes every undoable kind and Ana, on the
@@ -81,7 +85,9 @@ export type SessionUndoer = "token" | "owner" | "admin";
 export interface BatteryWorld {
 	ctx: TestCtx;
 	seed: number;
-	size: number;
+	/** The session events asked for, and how many the world has (a step may overshoot by a few). */
+	target: number;
+	events: number;
 	workspaceId: string;
 	sessionId: string;
 	/** The actor `undoSession` runs as in this world, and who that is. */
@@ -93,26 +99,59 @@ export interface BatteryWorld {
 	newestEventId: string | null;
 	/** Whether the owner was left with read access only (C11). */
 	ownerReadOnly: boolean;
+	/** Whether the owner lost the second project (a member who still writes the first). */
+	ownerLostP2: boolean;
+	/**
+	 * The targeted endings (see `TAIL`): the session event each one made, and
+	 * the reason the undo must give it when it reaches it (`undone` for one
+	 * that must go through).
+	 */
+	tail: { scenario: TailScenario; eventId: string; expect: string }[];
 	/** What each step did: the positive control omits one that worked. */
 	log: { step: number; who: string; op: string; ok: boolean }[];
 }
 
-/** Everything an undo may change, normalized (see `dumpUndoState`). */
-export interface UndoDump {
-	tables: Record<string, unknown[]>;
-	batches: unknown[];
-	listener: unknown[];
-}
+/**
+ * The checks an undo makes against what other people did after the agent,
+ * each reached on purpose at the end of a world (class 2 of the review focus):
+ * the cycle, milestone, epic, option or status the event came from was closed
+ * or deleted; a status undo back to a closing status releases the task's
+ * claim; someone changed the same field in the same millisecond, after the
+ * agent (ties of `created_at` go by id); the other task of a removed relation
+ * is now out of sight; the person a field pointed to can no longer be
+ * assigned; the task already has as many assignees or labels as it may; the
+ * old parent now descends from the task; the old start falls after the new
+ * due date; the epic got a linked task back earlier in the same pass; the
+ * parent of a created task was deleted.
+ */
+export const TAIL = [
+	"cycle",
+	"milestone",
+	"epic",
+	"option",
+	"status",
+	"claim",
+	"tie",
+	"hidden",
+	"person",
+	"assignees",
+	"labels",
+	"loop",
+	"dates",
+	"epiclink",
+	"deadparent",
+] as const;
 
-const SESSION = "S1";
+/** Session events each ending writes. */
+const TAIL_COST: Partial<Record<(typeof TAIL)[number], number>> = {
+	hidden: 2,
+	epiclink: 2,
+};
+export type TailScenario = (typeof TAIL)[number];
+
+const SESSION = BATTERY_SESSION;
 const TODAY = "2026-01-01";
 const ID_DIGITS = 8;
-
-/** Per world: the first `b-<n>` the undo may make, what the listener heard, the live batches. */
-const worlds = new WeakMap<
-	object,
-	{ firstNew: number; heard: AfterCommitEvent[]; batches: unknown[][] }
->();
 
 /** A small seeded PRNG (mulberry32): the same seed, the same world. */
 function prng(seed: number): () => number {
@@ -153,12 +192,15 @@ const tokenOf = (
 type TaskPick = { id: string; projectId: string; type: string };
 
 /**
- * Builds the world of `seed` with `size` generator steps. `omit` skips one
- * step (the clock still moves), for the positive control.
+ * Builds the world of `seed` with `target` events in its agent session
+ * (random steps, then the targeted endings of `TAIL`; the last random step may
+ * overshoot by a few). A target of 0 leaves the session empty: only Ana works.
+ * `omit` skips one random step (the clock still moves), for the positive
+ * control.
  */
 export async function buildBatteryWorld(
 	seed: number,
-	size: number,
+	target: number,
 	opts: { omit?: number } = {},
 ): Promise<BatteryWorld> {
 	let next = 0;
@@ -191,6 +233,11 @@ export async function buildBatteryWorld(
 	const ana = anaUser.id;
 	const olga = await person("Olga");
 	const carol = await person("Carol");
+	// Dora is only a person a field points to (the "person" ending); the crowd
+	// fills a task up to MAX_ASSIGNEES (the "assignees" ending).
+	const dora = await person("Dora");
+	const crowd: string[] = [];
+	for (let i = 0; i < MAX_ASSIGNEES; i++) crowd.push(await person(`Gente${i}`));
 	const admin = web(ana);
 	const bot = (
 		await createAgent(
@@ -252,6 +299,31 @@ export async function buildBatteryWorld(
 	const milestoneIds = [
 		(await createMilestone(ctx, admin, ws, { name: "M1" })).id,
 		(await createMilestone(ctx, admin, ws, { name: "M2" })).id,
+	];
+	// Only the endings use these: nothing random closes them first.
+	const tailCycles = [
+		(
+			await createCycle(
+				ctx,
+				admin,
+				p1.id,
+				{ name: "C3", startDate: "2026-03-01", endDate: "2026-03-14" },
+				{ today: TODAY },
+			)
+		).id,
+		(
+			await createCycle(
+				ctx,
+				admin,
+				p1.id,
+				{ name: "C4", startDate: "2026-03-15", endDate: "2026-03-28" },
+				{ today: TODAY },
+			)
+		).id,
+	];
+	const tailMilestones = [
+		(await createMilestone(ctx, admin, ws, { name: "M3" })).id,
+		(await createMilestone(ctx, admin, ws, { name: "M4" })).id,
 	];
 	// Ana's tasks, two epics among them.
 	for (const [i, project] of [p1, p1, p1, p1, p1, p2, p2, p2].entries())
@@ -318,6 +390,7 @@ export async function buildBatteryWorld(
 				)
 				.orderBy(asc(taskEvents.createdAt), asc(taskEvents.id))
 		).filter((e) => tokenId === undefined || e.tokenId === tokenId);
+	const sessionCount = async () => (await sessionEvents()).length;
 	const assigneesOf = async (taskId: string) =>
 		(
 			await ctx.db
@@ -338,6 +411,13 @@ export async function buildBatteryWorld(
 		(
 			await ctx.db.select().from(taskRelations).orderBy(asc(taskRelations.id))
 		).filter((r) => r.fromTaskId === taskId || r.toTaskId === taskId);
+	const fieldAlive = async (fieldId: string) =>
+		(
+			await ctx.db
+				.select({ id: customFields.id })
+				.from(customFields)
+				.where(eq(customFields.id, fieldId))
+		).length > 0;
 	const optionsOf = async (fieldId: string) =>
 		(
 			await ctx.db
@@ -669,39 +749,77 @@ export async function buildBatteryWorld(
 	] as const;
 	const kinds = [...UNDOABLE_EVENT_KINDS];
 
-	for (let step = 0; step < size; step++) {
-		tick();
+	// C11: some owners keep reading the first project only (a guest with a
+	// direct grant): their own undo of what they did there is `forbidden`, and
+	// what they did in the other is out of their sight. Others (M2) keep
+	// writing the first project and lose the second. Neither in the long
+	// worlds: those must undo plenty.
+	const ownerReadOnly = seed % 4 === 2 && target <= 60;
+	const ownerLostP2 = seed % 4 === 3 && target <= 60 && !archives;
+	const undoer: SessionUndoer =
+		seed % 3 === 0 ? "token" : seed % 3 === 1 ? "owner" : "admin";
+	const sessionUndoer =
+		undoer === "token" ? token1 : undoer === "owner" ? ownerWeb : admin;
+
+	// Random steps until the session is close to its target; the endings
+	// (planned first, so that they fit) make the rest.
+	const plan: TailScenario[] = [];
+	if (target > 0) {
+		let room = target - 1;
+		for (const scenario of TAIL) {
+			const cost = TAIL_COST[scenario] ?? 1;
+			if (scenario === "hidden" && !ownerLostP2) continue;
+			const always = target >= 100 || scenario === "hidden";
+			if (cost <= room && (always || chance(0.55))) {
+				plan.push(scenario);
+				room -= cost;
+			}
+		}
+	}
+	const randomGoal = target - plan.reduce((n, x) => n + (TAIL_COST[x] ?? 1), 0);
+	const maxSteps = target === 0 ? 6 : 60 + target * 8;
+	for (let step = 0; step < maxSteps; step++) {
+		if (target > 0 && (await sessionCount()) >= randomGoal) break;
+		// Now and then two calls land in the same millisecond: ties of
+		// `created_at` are broken by id.
+		if (!(step > 0 && chance(0.08))) tick();
 		if (step === opts.omit) {
 			log.push({ step, who: "omitted", op: "omitted", ok: false });
 			continue;
 		}
-		const r = rand();
+		// A world with an empty session: only Ana works in it.
+		const r = target === 0 ? 0.6 + rand() * 0.32 : rand();
 		const kind = expectDefined(pick(kinds), "kind");
 		const r2 = rand();
-		const target = await targetFor(kind);
+		const target_ = await targetFor(kind);
 		let who: string;
+		let what: string;
 		let op: () => Promise<unknown>;
 		if (r < 0.6) {
 			const agent = r < 0.5 ? token1 : token2;
 			who = r < 0.5 ? "token1" : "token2";
-			if (r2 < 0.04 && target) op = () => claimTask(ctx, agent, target.id);
-			else if (kind === "created" || target)
-				op = () =>
-					change(
-						agent,
-						kind,
-						target ?? { id: "", projectId: p1.id, type: "task" },
-						step,
-					);
-			else op = async () => {};
-			if (r2 < 0.04) who += ":claim";
-			else who += `:${kind}`;
+			if (r2 < 0.06 && target_) {
+				what = "claim";
+				op = () => claimTask(ctx, agent, target_.id);
+			} else {
+				what = kind;
+				op = async () => {
+					if (kind === "created" || target_)
+						await change(
+							agent,
+							kind,
+							target_ ?? { id: "", projectId: p1.id, type: "task" },
+							step,
+						);
+				};
+			}
 		} else if (r < 0.92) {
 			who = "ana";
-			op = await anaStep(step, r2);
+			({ what, op } = await anaStep(step, r2));
 		} else {
 			// One event of the first token, undone one by one before the session.
 			who = "undo-one";
+			what = "legacyUndoEvent";
 			op = async () => {
 				const event = pick(
 					(await sessionEvents("tok-1")).filter((e) => e.undoneBy === null),
@@ -716,42 +834,69 @@ export async function buildBatteryWorld(
 			if (!(e instanceof PulsoError)) throw e;
 			ok = false;
 		}
-		log.push({ step, who, op: who, ok });
+		log.push({ step, who, op: what, ok });
+	}
+
+	const tail: BatteryWorld["tail"] = [];
+	for (const scenario of plan) {
+		tick();
+		const made = await ending(scenario);
+		if (made) tail.push({ scenario, ...made });
+		log.push({
+			step: log.length,
+			who: "tail",
+			op: scenario,
+			ok: made !== null,
+		});
 	}
 
 	/** One step of Ana's on the web; picked with `r` in [0, 1). */
 	async function anaStep(
 		step: number,
 		r: number,
-	): Promise<() => Promise<unknown>> {
-		if (r < 0.3) return () => interfere(step, false);
-		if (r < 0.58) return () => interfere(step, true);
+	): Promise<{ what: string; op: () => Promise<unknown> }> {
+		if (r < 0.3) return { what: "interfere", op: () => interfere(step, false) };
+		if (r < 0.58)
+			return { what: "round-trip", op: () => interfere(step, true) };
 		if (r < 0.64) {
 			const t = await task();
-			return async () => {
-				if (t) await deleteTask(ctx, admin, t.id);
+			return {
+				what: "deleteTask",
+				op: async () => {
+					if (t) await deleteTask(ctx, admin, t.id);
+				},
 			};
 		}
 		if (r < 0.7)
-			return async () => {
-				const [gone] = await ctx.db
-					.select({ id: tasks.id })
-					.from(tasks)
-					.where(isNotNull(tasks.deletedAt))
-					.orderBy(desc(tasks.deletedAt), asc(tasks.id))
-					.limit(1);
-				if (gone) await restoreTask(ctx, admin, gone.id);
+			return {
+				what: "restoreTask",
+				op: async () => {
+					const [gone] = await ctx.db
+						.select({ id: tasks.id })
+						.from(tasks)
+						.where(isNotNull(tasks.deletedAt))
+						.orderBy(desc(tasks.deletedAt), asc(tasks.id))
+						.limit(1);
+					if (gone) await restoreTask(ctx, admin, gone.id);
+				},
 			};
-		if (archives && step >= size * 0.6 && once("archive"))
-			return () => setProjectArchived(ctx, admin, p2.id, true);
+		if (
+			archives &&
+			(await sessionCount()) >= randomGoal * 0.6 &&
+			once("archive")
+		)
+			return {
+				what: "archive P2",
+				op: () => setProjectArchived(ctx, admin, p2.id, true),
+			};
 		if (r < 0.97) {
 			const what = pick(DESTROY.filter((d) => !done.has(d)));
 			if (what) {
 				done.add(what);
-				return () => destroy(what);
+				return { what: `destroy ${what}`, op: () => destroy(what) };
 			}
 		}
-		return () => interfere(step, false);
+		return { what: "interfere", op: () => interfere(step, false) };
 	}
 
 	/** The `from` of the session's events of `kind` that name something (a status, a cycle…). */
@@ -847,12 +992,309 @@ export async function buildBatteryWorld(
 		}
 	}
 
-	// C11: some owners keep reading the first project only (a guest with a
-	// direct grant): their own undo of what they did there is `forbidden`, and
-	// what they did in the other is out of their sight. Never in the 300-step
-	// worlds: those must undo plenty.
-	const ownerReadOnly = seed % 4 === 2 && size <= 60;
+	/**
+	 * One targeted ending: Ana prepares a fresh task, the first token changes
+	 * it (the session event), Ana then closes or deletes what the event came
+	 * from. Returns that event and what an undo must answer for it, or null
+	 * when the world has nothing to build it from.
+	 */
+	async function ending(
+		scenario: TailScenario,
+	): Promise<{ eventId: string; expect: string } | null> {
+		const fresh = async (projectId: string, title: string) =>
+			(await createTask(ctx, admin, { projectId, title })).id;
+		const as =
+			(actor: Actor, id: string) => (input: Parameters<typeof updateTask>[3]) =>
+				updateTask(ctx, actor, id, input);
+		const lastEvent = async (taskId: string, kind: string) => {
+			const [e] = await ctx.db
+				.select({ id: taskEvents.id })
+				.from(taskEvents)
+				.where(
+					and(
+						eq(taskEvents.taskId, taskId),
+						eq(taskEvents.kind, kind),
+						eq(taskEvents.agentSessionId, SESSION),
+					),
+				)
+				.orderBy(desc(taskEvents.createdAt), desc(taskEvents.id))
+				.limit(1);
+			return expectDefined(e, `${scenario}: the agent's ${kind} event`).id;
+		};
+		// What the undo must say when it gets that far (C11 stops it before).
+		const blocked = ownerReadOnly && undoer !== "admin";
+		const want = (reason: string) => (blocked ? "forbidden" : reason);
+		const t = await fresh(p1.id, `Cola ${scenario}`);
+		const ana_ = as(admin, t);
+		const agent = as(token1, t);
+		tick();
+		switch (scenario) {
+			case "cycle": {
+				const [from, to] = tailCycles;
+				if (!from || !to) return null;
+				await ana_({ cycleId: from });
+				tick();
+				await agent({ cycleId: to });
+				tick();
+				await closeCycle(ctx, admin, from, { today: "2026-03-05" });
+				return {
+					eventId: await lastEvent(t, "cycle"),
+					expect: want("not_undoable"),
+				};
+			}
+			case "milestone": {
+				const [from, to] = tailMilestones;
+				if (!from || !to) return null;
+				await ana_({ milestoneId: from });
+				tick();
+				await agent({ milestoneId: to });
+				tick();
+				await updateMilestone(ctx, admin, from, { closed: true });
+				return {
+					eventId: await lastEvent(t, "milestone"),
+					expect: want("not_undoable"),
+				};
+			}
+			case "epic": {
+				const make = async (title: string) =>
+					(
+						await createTask(ctx, admin, {
+							projectId: p1.id,
+							title,
+							type: "epic",
+						})
+					).id;
+				const from = await make("Épica cola 1");
+				const to = await make("Épica cola 2");
+				tick();
+				await ana_({ epicId: from });
+				tick();
+				await agent({ epicId: to });
+				tick();
+				await deleteTask(ctx, admin, from);
+				return {
+					eventId: await lastEvent(t, "epic"),
+					expect: want("not_undoable"),
+				};
+			}
+			case "option": {
+				const select = expectDefined(fields[3], "select field");
+				await updateCustomField(ctx, admin, select.id, {
+					addOptions: [{ name: "Cola de" }, { name: "Cola a" }],
+				});
+				const named = async (name: string) =>
+					(
+						await ctx.db
+							.select({ id: customFieldOptions.id })
+							.from(customFieldOptions)
+							.where(
+								and(
+									eq(customFieldOptions.fieldId, select.id),
+									eq(customFieldOptions.name, name),
+								),
+							)
+					)[0]?.id;
+				const from = await named("Cola de");
+				const to = await named("Cola a");
+				if (!from || !to) return null;
+				tick();
+				await ana_({ fields: { [select.id]: from } });
+				tick();
+				await agent({ fields: { [select.id]: to } });
+				tick();
+				await updateCustomField(ctx, admin, select.id, {
+					removeOptionIds: [from],
+				});
+				return {
+					eventId: await lastEvent(t, "field"),
+					expect: want("not_undoable"),
+				};
+			}
+			case "status": {
+				const from = (
+					await createStatus(ctx, admin, p1.id, {
+						name: "Cola",
+						category: "started",
+						color: "blue",
+					})
+				).id;
+				const to = (await statusesOf(p1.id)).find((x) => x.id !== from)?.id;
+				if (!to) return null;
+				tick();
+				await ana_({ statusId: from });
+				tick();
+				await agent({ statusId: to });
+				tick();
+				await deleteStatus(ctx, admin, from, { replacementStatusId: to });
+				return {
+					eventId: await lastEvent(t, "status"),
+					expect: want("not_undoable"),
+				};
+			}
+			case "claim": {
+				// Back to a closing status: the agent's claim on the task goes.
+				const all = await ctx.db
+					.select({ id: statuses.id, category: statuses.category })
+					.from(statuses)
+					.where(eq(statuses.projectId, p1.id))
+					.orderBy(asc(statuses.position), asc(statuses.id));
+				const closing = all.find(
+					(x) => x.category === "done" || x.category === "canceled",
+				)?.id;
+				const open = all.find(
+					(x) => x.category === "unstarted" || x.category === "started",
+				)?.id;
+				if (!closing || !open) return null;
+				await ana_({ statusId: closing });
+				tick();
+				await agent({ statusId: open });
+				tick();
+				await claimTask(ctx, token1, t);
+				return {
+					eventId: await lastEvent(t, "status"),
+					expect: want("undone"),
+				};
+			}
+			case "tie": {
+				// A→B by the agent, then B→A and A→B by Ana, all in one millisecond.
+				await agent({ title: "Cola B" });
+				await ana_({ title: `Cola ${scenario}` });
+				await ana_({ title: "Cola B" });
+				return {
+					eventId: await lastEvent(t, "title"),
+					expect: want("changed_since"),
+				};
+			}
+			case "person": {
+				const field = fields.find((f) => f.kind === "person");
+				if (!field || !(await fieldAlive(field.id))) return null;
+				await ana_({ fields: { [field.id]: dora } });
+				tick();
+				await agent({ fields: { [field.id]: carol } });
+				tick();
+				// A guest with no grant: Dora can no longer be assigned here.
+				await updateMember(ctx, admin, ws, dora, { role: "guest" });
+				return {
+					eventId: await lastEvent(t, "field"),
+					expect: want("changed_since"),
+				};
+			}
+			case "assignees": {
+				const [first, ...rest] = crowd;
+				if (!first) return null;
+				await ana_({ addAssigneeIds: [first] });
+				tick();
+				await agent({ removeAssigneeIds: [first] });
+				tick();
+				await ana_({
+					addAssigneeIds: rest.concat(olga).slice(0, MAX_ASSIGNEES),
+				});
+				return {
+					eventId: await lastEvent(t, "assignee_removed"),
+					expect: want("changed_since"),
+				};
+			}
+			case "labels": {
+				const many: string[] = [];
+				for (let i = 0; i <= MAX_LABELS; i++)
+					many.push(
+						(
+							await createLabel(ctx, admin, ws, {
+								name: `cola-${i}`,
+								color: "green",
+							})
+						).id,
+					);
+				const [first, ...rest] = many;
+				if (!first) return null;
+				tick();
+				await ana_({ addLabelIds: [first] });
+				tick();
+				await agent({ removeLabelIds: [first] });
+				tick();
+				await ana_({ addLabelIds: rest.slice(0, MAX_LABELS) });
+				return {
+					eventId: await lastEvent(t, "label_removed"),
+					expect: want("changed_since"),
+				};
+			}
+			case "loop": {
+				// Back under its old parent, which now hangs from the task.
+				const oldParent = await fresh(p1.id, "Cola padre viejo");
+				const newParent = await fresh(p1.id, "Cola padre nuevo");
+				tick();
+				await ana_({ parentId: oldParent });
+				tick();
+				await agent({ parentId: newParent });
+				tick();
+				await as(admin, oldParent)({ parentId: t });
+				return {
+					eventId: await lastEvent(t, "parent"),
+					expect: want("changed_since"),
+				};
+			}
+			case "dates": {
+				await ana_({ startDate: "2026-02-20", dueDate: "2026-02-25" });
+				tick();
+				await agent({ startDate: "2026-02-05" });
+				tick();
+				await ana_({ dueDate: "2026-02-10" });
+				return {
+					eventId: await lastEvent(t, "start_date"),
+					expect: want("changed_since"),
+				};
+			}
+			case "epiclink": {
+				// The agent makes t an epic, then unlinks a task Ana linked to it:
+				// undoing the unlink first gives t a linked task again.
+				const linked = await fresh(p1.id, "Cola enlazada");
+				tick();
+				await agent({ type: "epic" });
+				tick();
+				await as(admin, linked)({ epicId: t });
+				tick();
+				await as(token1, linked)({ epicId: null });
+				return {
+					eventId: await lastEvent(t, "type"),
+					expect: want("not_undoable"),
+				};
+			}
+			case "deadparent": {
+				// A task the agent made under one of Ana's, which she then deleted.
+				const made = await createTask(ctx, token1, {
+					projectId: p1.id,
+					title: "Cola hija",
+					parentId: t,
+				});
+				tick();
+				await deleteTask(ctx, admin, t);
+				return {
+					eventId: await lastEvent(made.id, "created"),
+					expect: want("undone"),
+				};
+			}
+			case "hidden": {
+				// The other task of a removed relation goes out of the owner's sight.
+				const other = await fresh(p2.id, "Cola oculta");
+				tick();
+				const rel = await addRelation(ctx, admin, t, {
+					type: "relates",
+					taskId: other,
+				});
+				tick();
+				await removeRelation(ctx, token1, rel.id);
+				// Out of sight for the owner; an admin sees it, but by then the
+				// other side's undo (newer, same call) has put the relation back.
+				return {
+					eventId: await lastEvent(t, "relation_removed"),
+					expect: "changed_since",
+				};
+			}
+		}
+	}
+
 	if (ownerReadOnly) {
+		// C11: a guest with a direct grant on the first project.
 		tick();
 		await updateMember(ctx, admin, ws, olga, { role: "guest" });
 		await setProjectAccess(ctx, admin, p1.id, {
@@ -861,10 +1303,15 @@ export async function buildBatteryWorld(
 			memberIds: [olga, carol],
 		});
 	}
-	const undoer: SessionUndoer =
-		seed % 3 === 0 ? "token" : seed % 3 === 1 ? "owner" : "admin";
-	const sessionUndoer =
-		undoer === "token" ? token1 : undoer === "owner" ? ownerWeb : admin;
+	if (ownerLostP2) {
+		// M2: the owner still writes the first project but no longer sees the second.
+		tick();
+		await setProjectAccess(ctx, admin, p2.id, {
+			visibility: "restricted",
+			teamIds: [],
+			memberIds: [carol],
+		});
+	}
 	const [newest] = await ctx.db
 		.select({ id: taskEvents.id })
 		.from(taskEvents)
@@ -888,11 +1335,16 @@ export async function buildBatteryWorld(
 			heard.push(JSON.parse(JSON.stringify(e)) as AfterCommitEvent);
 		},
 	];
-	worlds.set(ctx, { firstNew: next + 1, heard, batches: ctx.batches });
+	registerBatteryWorld(ctx, {
+		firstNew: next + 1,
+		heard,
+		batches: ctx.batches,
+	});
 	return {
 		ctx,
 		seed,
-		size,
+		target,
+		events: await sessionCount(),
 		workspaceId: ws,
 		sessionId: SESSION,
 		sessionUndoer,
@@ -900,223 +1352,14 @@ export async function buildBatteryWorld(
 		token1,
 		newestEventId: newest?.id ?? null,
 		ownerReadOnly,
+		ownerLostP2,
+		tail,
 		log,
 	};
 }
 
-/** `newOrderedId`'s process-wide prefix: two worlds of one process differ in it. */
-const ORDERED_PREFIX = /^[0-9a-z]{10}-(?=b-\d{8}$)/;
-const MADE_ID = /^b-(\d{8})$/;
-
-/**
- * What an undo may change in `ctx`'s world (built by `buildBatteryWorld`):
- * the tables of the contract, the live batches and what the `afterCommit`
- * listener heard (all of it, concatenated: C3), normalized —
- * - `newOrderedId`'s prefix is dropped (`^[0-9a-z]{10}-`);
- * - ids the undo made become `new#k`, numbered by `(createdAt, id)` across
- *   the history and the agents' deliveries (C10), and so does `undone_by`;
- * - relations are named by `(from, to, type)`, never by id;
- * - the workspace webhooks' deliveries the undo queued are one per (webhook,
- *   task, event) with the union of their `changes` (C2), without ids;
- * - a run of per-project live events compares as a set (`projectRunsAsSets`);
- * - the listener's events keep their `id` only where an `undone_by` points
- *   (one call for the whole undo: `withLinkedIdsOnly`).
- */
-export async function dumpUndoState(ctx: Ctx): Promise<UndoDump> {
-	const world = expectDefined(worlds.get(ctx), "a battery world");
-	await afterCommitIdle(ctx);
-	const made = (id: string) => {
-		const m = MADE_ID.exec(id.replace(ORDERED_PREFIX, ""));
-		return m !== null && Number(m[1]) >= world.firstNew;
-	};
-	const byOrder = <T extends { id: string }>(rows: T[], at: (r: T) => number) =>
-		[...rows].sort((a, b) =>
-			at(a) !== at(b) ? at(a) - at(b) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-		);
-
-	const [
-		taskRows,
-		assignees,
-		labels,
-		relations,
-		values,
-		commentRows,
-		reactions,
-		claims,
-		deliveries,
-		events,
-		hookDeliveries,
-	] = await Promise.all([
-		ctx.db.select().from(tasks),
-		ctx.db.select().from(taskAssignees),
-		ctx.db.select().from(taskLabels),
-		ctx.db.select().from(taskRelations),
-		ctx.db.select().from(taskFieldValues),
-		ctx.db.select().from(comments),
-		ctx.db.select().from(commentReactions),
-		ctx.db.select().from(taskClaims),
-		ctx.db.select().from(webhookDeliveries),
-		ctx.db.select().from(taskEvents),
-		ctx.db.select().from(webhookEventDeliveries),
-	]);
-
-	const linked = new Set(
-		events.flatMap((e) => (e.undoneBy === null ? [] : [e.undoneBy])),
-	);
-	const names = new Map<string, string>();
-	for (const e of byOrder(
-		events.filter((e) => made(e.id)),
-		(e) => e.createdAt,
-	))
-		names.set(e.id, `new#${names.size + 1}`);
-	for (const d of byOrder(
-		deliveries.filter((d) => made(d.id)),
-		(d) => d.nextAt,
-	))
-		names.set(d.id, `new#${names.size + 1}`);
-
-	const id = (value: string): string =>
-		names.get(value) ??
-		(made(value) ? "new#?" : value.replace(ORDERED_PREFIX, ""));
-	/** Every string in `value` (JSON text included) with its ids normalized. */
-	const norm = (value: unknown): unknown => {
-		if (typeof value === "string") {
-			if (value.startsWith("{") || value.startsWith("[")) {
-				try {
-					return { json: norm(JSON.parse(value)) };
-				} catch {
-					return id(value);
-				}
-			}
-			return id(value);
-		}
-		if (Array.isArray(value)) return value.map(norm);
-		if (value !== null && typeof value === "object")
-			return Object.fromEntries(
-				Object.entries(value).map(([k, v]) => [k, norm(v)]),
-			);
-		return value;
-	};
-	const sorted = (rows: unknown[]) =>
-		rows
-			.map(norm)
-			.map((r) => JSON.stringify(r))
-			.sort()
-			.map((r) => JSON.parse(r) as unknown);
-
-	// Deliveries to the workspace webhooks: the ones from before the undo as
-	// they are; the undo's, merged per (webhook, task, event) (C2).
-	const merged = new Map<string, Record<string, unknown>>();
-	for (const d of hookDeliveries.filter((d) => made(d.id))) {
-		const key = `${d.webhookId}|${d.taskId}|${d.event}`;
-		const changes =
-			d.changes === null ? null : (JSON.parse(d.changes) as string[]);
-		const before = merged.get(key);
-		const union =
-			before?.changes || changes
-				? [
-						...new Set([
-							...((before?.changes as string[] | null) ?? []),
-							...(changes ?? []),
-						]),
-					].sort()
-				: null;
-		const { id: _id, eventId: _eventId, changes: _changes, ...rest } = d;
-		merged.set(key, { ...rest, changes: union });
-	}
-
-	return {
-		tables: {
-			tasks: sorted(taskRows),
-			task_assignees: sorted(assignees),
-			task_labels: sorted(labels),
-			task_relations: sorted(relations.map(({ id: _id, ...r }) => r)),
-			task_field_values: sorted(values),
-			comments: sorted(commentRows),
-			comment_reactions: sorted(reactions),
-			task_claims: sorted(claims),
-			webhook_deliveries: sorted(deliveries),
-			task_events: byOrder(events, (e) => e.createdAt).map(norm),
-			webhook_event_deliveries: [
-				// Without ids: `queueTaskWebhooks` hands them out in the order of a
-				// query without ORDER BY.
-				...sorted(
-					hookDeliveries
-						.filter((d) => !made(d.id))
-						.map(({ id: _id, eventId: _eventId, ...d }) => d),
-				),
-				...sorted([...merged.values()]),
-			],
-		},
-		batches: world.batches.map((b) => projectRunsAsSets(b.map(norm))),
-		listener: world.heard.flatMap((e) =>
-			e.kind === "task"
-				? e.entries.map((entry) => norm(withLinkedIdsOnly(entry, linked)))
-				: [norm(e)],
-		),
-	};
-}
-
-/**
- * An entry as the listener heard it, keeping an event's `id` only when some
- * event's `undone_by` points to it. 807e7ab wrote one call per event and set
- * `id` only on the first event of each undo; one call for the whole undo (the
- * owner's decision) fixes every id beforehand, so the history keeps its order.
- * On 807e7ab's entries this changes nothing.
- */
-function withLinkedIdsOnly(
-	entry: TaskEventsEntry,
-	linked: ReadonlySet<string>,
-): TaskEventsEntry {
-	return {
-		...entry,
-		events: entry.events.map(({ id, ...event }) =>
-			id !== undefined && linked.has(id) ? { ...event, id } : event,
-		),
-	};
-}
-
-/**
- * A run of `project` events in a live batch, sorted: a large undo announces
- * one per project in the order a query without ORDER BY gives (807e7ab's
- * `announceTouched`), which a real PostgreSQL does not keep from one world to
- * the next. Everything else keeps its order.
- */
-function projectRunsAsSets(items: unknown[]): unknown[] {
-	const out: unknown[] = [];
-	let run: string[] = [];
-	const flush = () => {
-		out.push(...run.sort().map((r) => JSON.parse(r) as unknown));
-		run = [];
-	};
-	for (const item of items) {
-		const type = (item as { event?: { type?: string } }).event?.type;
-		if (type === "project") run.push(JSON.stringify(item));
-		else {
-			flush();
-			out.push(item);
-		}
-	}
-	flush();
-	return out;
-}
-
-/** Only the events of the session `buildBatteryWorld` made (for coverage counts). */
-export async function sessionEventsOf(
-	ctx: Ctx,
-): Promise<{ id: string; kind: string; undoneBy: string | null }[]> {
-	return ctx.db
-		.select({
-			id: taskEvents.id,
-			kind: taskEvents.kind,
-			undoneBy: taskEvents.undoneBy,
-		})
-		.from(taskEvents)
-		.where(
-			and(
-				eq(taskEvents.agentSessionId, SESSION),
-				notLike(taskEvents.data, '%"undoOf"%'),
-			),
-		)
-		.orderBy(asc(taskEvents.createdAt), asc(taskEvents.id));
+/** With `PULSO_BATTERY_REPORT=1`, prints the battery's counts (for the reports). */
+export function batteryReport(counts: Record<string, unknown>): void {
+	if (process.env.PULSO_BATTERY_REPORT === "1")
+		process.stdout.write(`${JSON.stringify(counts)}\n`);
 }
