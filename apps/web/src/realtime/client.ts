@@ -1,8 +1,9 @@
-import type {
-	ByeReason,
-	LiveEvent,
-	PresenceScope,
-	ServerMessage,
+import {
+	type ByeReason,
+	EXTENSION_ID,
+	type LiveEvent,
+	type PresenceScope,
+	type ServerMessage,
 } from "@cactusdeck/pulso-shared";
 
 export type RealtimeStatus = "live" | "connecting" | "offline";
@@ -23,6 +24,7 @@ const EVENT_TYPES = new Set([
 	"mcp",
 	"theme",
 	"import",
+	"ext",
 	"presence",
 ]);
 const BYE_REASONS = new Set<ByeReason>([
@@ -76,6 +78,17 @@ export function parseMessage(raw: unknown): ServerMessage | null {
 					: null;
 			if (e.type === "import")
 				return str(e.importId) ? (m as unknown as ServerMessage) : null;
+			if (e.type === "ext")
+				return str(e.ext) &&
+					EXTENSION_ID.test(e.ext) &&
+					str(e.name) &&
+					e.name.length <= 64 &&
+					Array.isArray(e.ids) &&
+					e.ids.length <= 200 &&
+					e.ids.every(str) &&
+					(e.projectId === undefined || str(e.projectId))
+					? (m as unknown as ServerMessage)
+					: null;
 			if (e.type === "notification")
 				return typeof e.unread === "number"
 					? (m as unknown as ServerMessage)

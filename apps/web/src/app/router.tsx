@@ -127,6 +127,15 @@ const AdminLayout = lazy(() => import("../features/admin/AdminLayout"));
 const PeoplePage = lazy(() => import("../features/admin/PeoplePage"));
 const WorkspacesPage = lazy(() => import("../features/admin/WorkspacesPage"));
 const MailPage = lazy(() => import("../features/admin/MailPage"));
+// An extension's pages; the slot and its chunk load only when a module is there.
+const ExtensionPage = lazy(() =>
+	import("../extensions/Slot").then((m) => ({ default: m.ExtensionPage })),
+);
+const ExtensionLayoutPage = lazy(() =>
+	import("../extensions/Slot").then((m) => ({
+		default: m.ExtensionLayoutPage,
+	})),
+);
 // Dev-only: the condition is a build-time constant, so the gallery never reaches production.
 const UiGallery = import.meta.env.DEV
 	? lazy(() => import("../dev/UiGallery"))
@@ -162,6 +171,9 @@ const UiGallery = import.meta.env.DEV
  *   /oauth/consent                                      session (no shell): the OAuth consent step
  *   /settings/profile                                   session
  *   /admin/{people,workspaces,appearance,mail}          session + installation admin (anyone else: not found)
+ *   /w/:ws/ext/:id/*, /admin/ext/:id/*,                  the active extension's pages and tabs (its routes decide what
+ *   /w/:ws/settings/ext/:id/*, /w/:ws/p/:key/ext/:id/*   is there; another id or no extension: not found)
+ *   /w/:ws/p/:key/view/ext:<id>.<name>                   session → the extension's layout of the project (without it: the list)
  */
 export function AppRoutes() {
 	return (
@@ -194,6 +206,10 @@ export function AppRoutes() {
 							/>
 							<Route path="/w/:ws/milestones" element={<MilestonesPage />} />
 							<Route path="/w/:ws/roadmap" element={<RoadmapPage />} />
+							<Route
+								path="/w/:ws/ext/:extId/*"
+								element={<ExtensionPage slot="routes" />}
+							/>
 							<Route path="/w/:ws/p/:key" element={<ProjectLayout />}>
 								<Route index element={<ProjectIndexRedirect />} />
 								<Route path="board" element={<BoardPage />} />
@@ -202,6 +218,11 @@ export function AppRoutes() {
 								<Route path="timeline" element={<TimelinePage />} />
 								<Route path="cycles" element={<CyclesPage />} />
 								<Route path="cycles/:number" element={<CycleDetailPage />} />
+								<Route path="view/:layout" element={<ExtensionLayoutPage />} />
+								<Route
+									path="ext/:extId/*"
+									element={<ExtensionPage slot="projectTabs" />}
+								/>
 								<Route
 									path="settings"
 									element={
@@ -329,6 +350,10 @@ export function AppRoutes() {
 										</AdminOnly>
 									}
 								/>
+								<Route
+									path="/w/:ws/settings/ext/:extId/*"
+									element={<ExtensionPage slot="settingsTabs" />}
+								/>
 								<Route path="/settings/profile" element={<ProfilePage />} />
 							</Route>
 							<Route
@@ -344,6 +369,10 @@ export function AppRoutes() {
 								<Route path="workspaces" element={<WorkspacesPage />} />
 								<Route path="appearance" element={<AppearancePage />} />
 								<Route path="mail" element={<MailPage />} />
+								<Route
+									path="ext/:extId/*"
+									element={<ExtensionPage slot="adminTabs" />}
+								/>
 								<Route path="*" element={<NotFound />} />
 							</Route>
 							<Route path="*" element={<NotFound />} />

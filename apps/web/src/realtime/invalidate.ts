@@ -21,6 +21,7 @@ import { tokenKeys } from "../api/tokens";
 import { agentSessionKeys } from "../api/undo";
 import { viewKeys } from "../api/views";
 import { setThemeLinkVersion } from "../app/workspaceTheme";
+import { activeExtension } from "../extensions/registry";
 
 /**
  * What the inbox caches: the lists live under `all`; the unread number is outside it on purpose (the
@@ -73,6 +74,7 @@ export const inboxKeys = {
  * | theme                         | `pulso.json`, `instance`, the workspace's theme; the `/theme.css` link  |
  * |                               | moves to `?v=<version>` so the stylesheet is fetched again              |
  * | import                        | the workspace's imports and that import (its state and progress)        |
+ * | ext                           | what the loaded extension's `invalidate` says (another id: nothing)     |
  * | presence                      | nothing (listeners of `useRealtimeEvents` handle it)                    |
  */
 export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
@@ -230,8 +232,24 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 			stale(importKeys.list(event.workspaceId));
 			stale(importKeys.detail(event.importId));
 			return;
+		case "ext": {
+			const ext = activeExtension();
+			if (ext?.id !== event.ext || !ext.parts.invalidate) return;
+			try {
+				ext.parts.invalidate(qc, { name: event.name, ids: [...event.ids] });
+			} catch {
+				// The module's own refresh failed: Pulso's screens are not its to break.
+				console.warn("[extension] invalidate failed for a live event");
+			}
+			return;
+		}
 		case "presence":
 			return;
+		default: {
+			// A new kind of event must say here what it refreshes: this stops compiling until it does.
+			const unhandled: never = event;
+			void unhandled;
+		}
 	}
 }
 
@@ -269,8 +287,9 @@ export function eventKey(event: LiveEvent): string | null {
 			return `theme:${event.workspaceId}`;
 		case "import":
 			return `import:${event.importId}`;
-		// An extension's events go to the extension, which the web does not load yet.
+		// The same ids of the same thing are one call; other ids are their own.
 		case "ext":
+			return `ext:${event.ext}:${event.name}:${event.projectId ?? ""}:${event.ids.join(",")}`;
 		case "presence":
 			return null;
 	}

@@ -1,6 +1,7 @@
 import type { ViewConfig, ViewDTO } from "@cactusdeck/pulso-shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDeleteView, useUpdateView, useViews } from "../../api/views";
+import { useExtensionLayouts } from "../../extensions/Slot";
 import { useT } from "../../i18n";
 import { Button, Menu, type MenuItem, useMenuDialog, useToast } from "../../ui";
 import { ChevronDownIcon } from "../../ui/icons";
@@ -14,7 +15,7 @@ import { SaveViewDialog } from "./SaveViewDialog";
 import { type Scope, scopeLookups } from "./TaskScope";
 import styles from "./ViewPicker.module.css";
 import { sameConfig } from "./viewConfig";
-import type { ViewState } from "./viewState";
+import { openableLayout, type ViewState } from "./viewState";
 
 /**
  * The saved views of a scope, next to the filter bar: a menu with the person's own and the shared
@@ -52,16 +53,24 @@ export function ViewPicker({
 	const archived = project?.archivedAt != null;
 	const list = views.data;
 	const current = viewId ? list?.find((v) => v.id === viewId) : undefined;
+	const layouts = useExtensionLayouts();
 	/**
 	 * A view keeps the layout it was saved with where the page has a route for each layout (a
-	 * project's pages, the workspace's list and board); elsewhere it opens as a list.
+	 * project's pages, the workspace's list and board); elsewhere it opens as a list. An extension's
+	 * layout is a project's, and only while the extension brings it: otherwise, the list too.
 	 */
 	const routed = project !== undefined || view.routesLayouts;
-	const target = (v: ViewDTO): ViewConfig =>
-		routed ? v.config : { ...v.config, layout: "list" };
+	const target = (v: ViewDTO): ViewConfig => {
+		const brought = (layout: string) =>
+			project !== undefined && layouts.some((l) => l.layout === layout);
+		return routed &&
+			openableLayout(v.config.layout, brought) === v.config.layout
+			? v.config
+			: { ...v.config, layout: "list" };
+	};
 	const dirty =
 		current !== undefined &&
-		!sameConfig(config, current.config, { ignoreLayout: !routed });
+		!sameConfig(config, target(current), { ignoreLayout: !routed });
 
 	// A `?view=` that names nothing the person can see: say so once and go back to the default view.
 	const mountedAt = useRef(Date.now());

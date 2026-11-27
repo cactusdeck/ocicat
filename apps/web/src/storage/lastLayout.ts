@@ -1,4 +1,4 @@
-import type { Layout } from "@cactusdeck/pulso-shared";
+import type { Layout, ViewLayout } from "@cactusdeck/pulso-shared";
 
 const key = (projectId: string) => `pulso.layout.${projectId}`;
 
@@ -22,7 +22,21 @@ export function readLastLayout(projectId: string): Layout | null {
 	}
 }
 
-export function writeLastLayout(projectId: string, layout: Layout): void {
+/**
+ * A project's last layout, an extension's (`ext:…`) included: whether one is there, and is that,
+ * is for the caller to decide (it compares with what the extension brings).
+ */
+export function readLastProjectLayout(projectId: string): ViewLayout | null {
+	try {
+		const value = localStorage.getItem(key(projectId));
+		if (value === "list" || value === "board") return value;
+		return value?.startsWith("ext:") ? (value as `ext:${string}`) : null;
+	} catch {
+		return null;
+	}
+}
+
+export function writeLastLayout(projectId: string, layout: ViewLayout): void {
 	try {
 		localStorage.setItem(key(projectId), layout);
 	} catch {

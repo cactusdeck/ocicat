@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router";
+import { useExtensionTabs } from "../../extensions/Slot";
 import { useT } from "../../i18n";
 import styles from "../settings/Settings.module.css";
 
@@ -10,6 +11,7 @@ export default function AdminLayout() {
 		{ to: "/admin/workspaces", label: t("admin.workspaces.title") },
 		{ to: "/admin/appearance", label: t("appearance.title") },
 		{ to: "/admin/mail", label: t("admin.mail.title") },
+		...useExtensionTabs("adminTabs", "/admin"),
 	];
 	return (
 		<div className={styles.page}>

@@ -319,6 +319,61 @@ describe("un-sharing", () => {
 	});
 });
 
+describe("an extension's layout", () => {
+	it("createView, updateView and listViews keep `ext:<id>.<name>` as it is; the other views do not change", async () => {
+		const e = await setup();
+		const actor = as(e.owner.id);
+		const board = await createView(
+			e.ctx,
+			actor,
+			e.input({ name: "Board", config: { ...CONFIG, layout: "board" } }),
+		);
+		const ext = await createView(
+			e.ctx,
+			actor,
+			e.input({
+				name: "Table",
+				config: { ...CONFIG, layout: "ext:sample.table" },
+			}),
+		);
+		expect(ext.config.layout).toBe("ext:sample.table");
+		expect(ext.broken).toBe(false);
+		const moved = await updateView(e.ctx, actor, board.id, {
+			config: { ...CONFIG, layout: "ext:sample.cards" },
+		});
+		expect(moved.config.layout).toBe("ext:sample.cards");
+		const back = await updateView(e.ctx, actor, moved.id, {
+			config: { ...CONFIG, layout: "board" },
+		});
+		expect(back.config.layout).toBe("board");
+		const list = await listViews(e.ctx, actor, {
+			workspaceId: e.ws,
+			projectId: e.project.id,
+		});
+		expect(list.map((v) => [v.name, v.config.layout, v.broken]).sort()).toEqual(
+			[
+				["Board", "board", false],
+				["Table", "ext:sample.table", false],
+			],
+		);
+		expect(
+			await code(
+				createView(
+					e.ctx,
+					actor,
+					e.input({
+						name: "Bad",
+						config: {
+							...CONFIG,
+							layout: "ext:Sample" as ViewConfig["layout"],
+						},
+					}),
+				),
+			),
+		).toBe("validation");
+	});
+});
+
 describe("listViews", () => {
 	it("returns mine plus the shared ones of that scope, shared first, then by name", async () => {
 		const e = await setup();

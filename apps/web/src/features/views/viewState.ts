@@ -3,16 +3,17 @@ import {
 	FILTER_FIELDS,
 	GROUP_FIELDS,
 	type GroupField,
+	isBuiltInLayout,
 	isCustomFieldFilter,
 	LANE_FIELDS,
 	type Lanes,
-	type Layout,
 	PRIORITIES,
 	SORT_FIELDS,
 	STATUS_CATEGORIES,
 	type TaskFilter,
 	type TaskSort,
 	type ViewConfig,
+	type ViewLayout,
 } from "@cactusdeck/pulso-shared";
 import { useCallback, useContext, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
@@ -105,6 +106,22 @@ function parseSort(text: string): TaskSort | null {
 	if (dot < 1 || !field || (dir !== "asc" && dir !== "desc")) return null;
 	return { field, dir };
 }
+
+/**
+ * Where a layout lives below a project: `board`, `list`, or an extension's page,
+ * `view/ext:<id>.<name>`.
+ */
+export const layoutSegment = (layout: ViewLayout): string =>
+	isBuiltInLayout(layout) ? layout : `view/${layout}`;
+
+/**
+ * The layout a saved view opens with on a project: its own, unless it is an extension's that
+ * `brought` does not have here (no extension, or one without it); then the list.
+ */
+export const openableLayout = (
+	layout: ViewLayout,
+	brought: (layout: string) => boolean,
+): ViewLayout => (isBuiltInLayout(layout) || brought(layout) ? layout : "list");
 
 const sameConditions = (a: readonly Condition[], b: readonly Condition[]) =>
 	writeConditions(a) === writeConditions(b);
@@ -203,7 +220,7 @@ export interface ViewState {
 	/** The swimlanes of a board ("none" takes them away). */
 	setLanes(lanes: Lanes): void;
 	/** Moves to the route of another layout (see `layoutPath`); without it there is nowhere to go. */
-	setLayout(layout: Layout): void;
+	setLayout(layout: ViewLayout): void;
 	/** True when each layout has a route here (`layoutPath` was given). */
 	routesLayouts: boolean;
 	/** Takes every condition and the text off (the sort and the grouping stay). */
@@ -234,12 +251,12 @@ export interface ViewState {
 export function useViewState(
 	defaults: ViewConfig,
 	options: {
-		layoutPath?: (layout: Layout) => string;
+		layoutPath?: (layout: ViewLayout) => string;
 		/**
 		 * The defaults of another layout's page, when they differ from these (the workspace's list
 		 * and board): a view opened there is written against them.
 		 */
-		defaultsOf?: (layout: Layout) => ViewConfig;
+		defaultsOf?: (layout: ViewLayout) => ViewConfig;
 	} = {},
 ): ViewState {
 	const [params, setParams] = useSearchParams();
@@ -301,7 +318,7 @@ export function useViewState(
 		[update],
 	);
 	const setLayout = useCallback(
-		(layout: Layout) => {
+		(layout: ViewLayout) => {
 			if (!layoutPath) return;
 			navigate({ pathname: layoutPath(layout), search: params.toString() });
 		},

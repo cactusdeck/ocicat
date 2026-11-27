@@ -34,6 +34,9 @@ afterEach(async () => {
 	// Imported late on purpose: a test file that mocks the provider must be the first to load it.
 	const { resetPresenceForTests } = await import("../realtime/usePresence");
 	resetPresenceForTests();
+	// The extension a page loaded is module state too: each test is a new page.
+	const { resetExtensionsForTests } = await import("../extensions/registry");
+	resetExtensionsForTests();
 	server.resetHandlers();
 	defaultRealtime.mute(false);
 	try {

@@ -8,6 +8,7 @@ import {
 } from "react-router";
 import { ApiError } from "../../api/client";
 import { useProject } from "../../api/projects";
+import { useExtensionLayouts, useExtensionTabs } from "../../extensions/Slot";
 import { useT } from "../../i18n";
 import { useAnnounceHere } from "../../realtime/usePresence";
 import { colorVars } from "../../ui";
@@ -43,6 +44,12 @@ export default function ProjectLayout() {
 	const query = useProject(workspace?.id, key);
 	const project = query.data;
 	const followHintId = useId();
+	const extensionLayouts = useExtensionLayouts();
+	// The tabs show once the key is the project's (see below).
+	const extensionTabs = useExtensionTabs(
+		"projectTabs",
+		workspace && key ? `/w/${workspace.slug}/p/${key}` : null,
+	);
 	useDocumentTitle(project?.name, workspace?.name);
 	useAnnounceHere(project ? [{ projectId: project.id }] : []);
 	if (!workspace) return null;
@@ -138,6 +145,16 @@ export default function ProjectLayout() {
 				>
 					{t("project.tabs.tasks")}
 				</NavLink>
+				{/* An extension's layouts: views of the tasks, so the view and the filters travel too. */}
+				{extensionLayouts.map(({ layout, label }) => (
+					<NavLink
+						key={layout}
+						to={{ pathname: `${base}/view/${layout}`, search }}
+						className={styles.tab}
+					>
+						{label}
+					</NavLink>
+				))}
 				<NavLink to={`${base}/backlog`} className={styles.tab}>
 					{t("project.tabs.backlog")}
 				</NavLink>
@@ -153,6 +170,11 @@ export default function ProjectLayout() {
 						{t("project.tabs.cycles")}
 					</NavLink>
 				) : null}
+				{extensionTabs.map((tab) => (
+					<NavLink key={tab.to} to={tab.to} className={styles.tab}>
+						{tab.label}
+					</NavLink>
+				))}
 				{isGuest || project.archivedAt !== null ? null : (
 					<NavLink to={`${base}/settings`} className={styles.tab}>
 						{t("project.tabs.settings")}

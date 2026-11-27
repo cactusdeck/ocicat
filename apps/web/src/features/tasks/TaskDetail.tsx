@@ -11,6 +11,7 @@ import {
 	useUpdateTask,
 	useUploadAttachment,
 } from "../../api/tasks";
+import { ExtensionTaskSections } from "../../extensions/Slot";
 import { useLocale, useT } from "../../i18n";
 import { lastTaskChange } from "../../realtime/lastChange";
 import { useAnnounceHere } from "../../realtime/usePresence";
@@ -263,6 +264,7 @@ export function TaskDetail({
 				readOnly={readOnly}
 			/>
 			<DevelopmentSection task={task} />
+			<ExtensionTaskSections taskId={task.id} projectId={task.projectId} />
 			<AttachmentsSection task={task} people={peopleById} readOnly={readOnly} />
 			<ActivitySection
 				task={task}

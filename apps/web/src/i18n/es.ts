@@ -2179,6 +2179,10 @@ const es = {
 	"auth.unsubscribe.expiredTitle": "Este enlace ya no sirve",
 	"auth.unsubscribe.expired":
 		"El enlace no es válido o ya se usó. Puedes elegir qué correos recibes en tus avisos.",
+	"ext.reloadNotice.title": "La aplicación cambió en el servidor",
+	"ext.reloadNotice.description":
+		"Recarga la página para usar la versión actual.",
+	"ext.reloadNotice.reload": "Recargar",
 } as const;
 
 export type MessageKey = keyof typeof es;

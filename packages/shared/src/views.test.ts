@@ -3,6 +3,7 @@ import {
 	DUE_BUCKETS,
 	FILTER_FIELDS,
 	GROUP_FIELDS,
+	isBuiltInLayout,
 	LANE_FIELDS,
 	LAYOUTS,
 	MAX_LANES,
@@ -23,6 +24,7 @@ import {
 } from "./schemas/filter";
 import {
 	CreateViewInput,
+	Layout,
 	UpdateViewInput,
 	ViewConfig,
 	ViewDTO,
@@ -257,6 +259,35 @@ describe("views", () => {
 		expect(ViewConfig.safeParse({ ...config, groupBy: "color" }).success).toBe(
 			false,
 		);
+	});
+
+	it("a view may use an extension's layout, `ext:<id>.<name>`; the built-in Layout stays the two", () => {
+		for (const layout of ["ext:sample.table", "ext:my-ext.cards-2"])
+			expect(ViewConfig.parse({ ...config, layout }).layout).toBe(layout);
+		for (const layout of [
+			"ext:",
+			"ext:sample",
+			"ext:sample.",
+			"ext:.table",
+			"ext:Sample.table",
+			"ext:sample.Table",
+			"ext:s.table",
+			"ext:sample.t",
+			"ext:sample.table.x",
+			"ext:sample table",
+			"ext:9sample.table",
+			`ext:${"a".repeat(32)}.table`,
+			"EXT:sample.table",
+			" ext:sample.table",
+		])
+			expect(ViewConfig.safeParse({ ...config, layout }).success, layout).toBe(
+				false,
+			);
+		expect(Layout.safeParse("ext:sample.table").success).toBe(false);
+		expect(LAYOUTS).toEqual(["board", "list"]);
+		expect(isBuiltInLayout("board")).toBe(true);
+		expect(isBuiltInLayout("list")).toBe(true);
+		expect(isBuiltInLayout("ext:sample.table")).toBe(false);
 	});
 
 	it("CreateViewInput trims the name (1..60) and allows a workspace-wide view", () => {

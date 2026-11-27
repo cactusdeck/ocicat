@@ -23,7 +23,7 @@ import { FilterBar } from "../views/FilterBar";
 import { rowLookups, useProjectScope } from "../views/TaskScope";
 import { ViewOptions } from "../views/ViewOptions";
 import { ViewPicker } from "../views/ViewPicker";
-import { useViewState } from "../views/viewState";
+import { layoutSegment, useViewState } from "../views/viewState";
 import styles from "./Board.module.css";
 import { BoardColumn, ColumnTitle } from "./BoardColumn";
 import { BoardDnd } from "./BoardDnd";
@@ -57,7 +57,8 @@ function Board({
 	const boardRef = useRef<HTMLElement>(null);
 	useListShortcuts(boardRef);
 	const view = useViewState(BOARD_DEFAULTS, {
-		layoutPath: (layout) => `/w/${workspace.slug}/p/${project.key}/${layout}`,
+		layoutPath: (layout) =>
+			`/w/${workspace.slug}/p/${project.key}/${layoutSegment(layout)}`,
 	});
 	const { config } = view;
 	const { scope, ready } = useProjectScope(workspace, project);

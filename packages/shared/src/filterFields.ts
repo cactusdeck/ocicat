@@ -50,6 +50,19 @@ export const MAX_LANES = 50;
 
 export const LAYOUTS = ["board", "list"] as const;
 
+/**
+ * What follows `ext:` in a view's layout that an extension brings:
+ * `<extension id>.<layout name>`, both lowercase (`ext:sample.table`).
+ */
+export const EXT_LAYOUT = /^[a-z][a-z0-9-]{1,30}\.[a-z][a-z0-9-]{1,30}$/;
+
+/** True for a layout of Pulso's own (`board`, `list`); false for an extension's `ext:…`. */
+export function isBuiltInLayout(
+	layout: string,
+): layout is (typeof LAYOUTS)[number] {
+	return (LAYOUTS as readonly string[]).includes(layout);
+}
+
 export const DUE_BUCKETS = [
 	"overdue",
 	"today",

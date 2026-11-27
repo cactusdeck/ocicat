@@ -223,6 +223,81 @@ describe("messages", () => {
 					people: [{ userId: "u", since: 1 }],
 				},
 			},
+			{
+				kind: "event",
+				event: {
+					type: "ext",
+					ext: "sample",
+					name: "notes",
+					workspaceId: "w",
+					projectId: "p",
+					ids: ["n1", "n2"],
+					at,
+				},
+			},
+			{
+				kind: "event",
+				event: {
+					type: "ext",
+					ext: "sample",
+					name: "notes",
+					workspaceId: "w",
+					ids: [],
+					at,
+				},
+			},
+			{
+				kind: "event",
+				event: {
+					type: "ext",
+					ext: "Sample",
+					name: "n",
+					workspaceId: "w",
+					ids: [],
+					at,
+				},
+			},
+			{
+				kind: "event",
+				event: {
+					type: "ext",
+					ext: "sample",
+					name: "",
+					workspaceId: "w",
+					ids: [],
+					at,
+				},
+			},
+			{
+				kind: "event",
+				event: {
+					type: "ext",
+					ext: "sample",
+					name: "x".repeat(65),
+					workspaceId: "w",
+					ids: [],
+					at,
+				},
+			},
+			{
+				kind: "event",
+				event: { type: "ext", ext: "sample", name: "n", workspaceId: "w", at },
+			},
+			{
+				kind: "event",
+				event: {
+					type: "ext",
+					ext: "sample",
+					name: "n",
+					workspaceId: "w",
+					ids: Array.from({ length: 201 }, (_, i) => `i${i}`),
+					at,
+				},
+			},
+			{
+				kind: "event",
+				event: { type: "ext", ext: "sample", name: "n", ids: [], at },
+			},
 			{ kind: "event", event: { type: "future" } },
 			{ kind: "nope" },
 		];

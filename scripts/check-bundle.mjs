@@ -45,6 +45,11 @@ const LAZY_ONLY = [
 		name: "the inbox page (/inbox belongs to its own chunk)",
 		markers: ["pulso-inbox-page"],
 	},
+	{
+		// Fetched only when /instance names an extension's chunk: without one, nothing of it loads.
+		name: "the extensions loader (loaded only when an extension brings a web chunk)",
+		markers: ["pulso-extensions-loader"],
+	},
 ];
 
 let html;

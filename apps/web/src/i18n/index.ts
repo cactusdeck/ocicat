@@ -111,15 +111,48 @@ export async function activateInitialLocale(): Promise<boolean> {
 	return false;
 }
 
-export function t(
-	key: MessageKey,
-	vars?: Record<string, string | number>,
-): string {
-	const template = dictionary?.[key] ?? key;
+/** `{name}` filled from `vars`; `{app}` is the app's name unless `vars` says otherwise. */
+function fill(template: string, vars?: Record<string, string | number>) {
 	return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
 		if (vars && name in vars) return String(vars[name]);
 		return name === "app" ? appName : whole;
 	});
+}
+
+export function t(
+	key: MessageKey,
+	vars?: Record<string, string | number>,
+): string {
+	return fill(dictionary?.[key] ?? key, vars);
+}
+
+/** The active extension's words, by language: only its `ext.<id>.` keys (its loader checks). */
+export type ExtensionMessages = Record<Locale, Record<string, string>>;
+let extensionMessages: ExtensionMessages | null = null;
+
+/** Sets (or, with null, forgets) the extension's words; screens that use `useT` paint again. */
+export function setExtensionMessages(next: ExtensionMessages | null): void {
+	extensionMessages = next;
+	textsChanged();
+}
+
+/**
+ * `t` for the extension's own keys: its word in the active language, else in
+ * the other one, else the key itself. Pulso's keys are not reachable from here.
+ */
+export function extensionT(
+	key: string,
+	vars?: Record<string, string | number>,
+): string {
+	const own = extensionMessages?.[locale];
+	const other = extensionMessages?.[locale === "es" ? "en" : "es"];
+	const template =
+		own && Object.hasOwn(own, key)
+			? own[key]
+			: other && Object.hasOwn(other, key)
+				? other[key]
+				: undefined;
+	return fill(template ?? key, vars);
 }
 
 function subscribe(listener: () => void) {

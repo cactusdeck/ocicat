@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router";
+import { useExtensionTabs } from "../../extensions/Slot";
 import { useT } from "../../i18n";
 import { useShell } from "../shell/ShellContext";
 import styles from "./Settings.module.css";
@@ -8,6 +9,7 @@ export default function SettingsLayout() {
 	const t = useT();
 	const { workspace, isAdmin, isGuest, asInstanceAdmin } = useShell();
 	const base = workspace ? `/w/${workspace.slug}/settings` : null;
+	const extensionTabs = useExtensionTabs("settingsTabs", base);
 	const tabs = [
 		...(base && isAdmin
 			? [{ to: `${base}/workspace`, label: t("settings.nav.workspace") }]
@@ -35,6 +37,8 @@ export default function SettingsLayout() {
 		...(base && isAdmin
 			? [{ to: `${base}/integrations`, label: t("settings.nav.integrations") }]
 			: []),
+		// The extension's own: its pages decide who may do what.
+		...extensionTabs,
 		{ to: "/settings/profile", label: t("settings.nav.profile") },
 	];
 	return (

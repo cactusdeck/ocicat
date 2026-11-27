@@ -15,7 +15,7 @@ import { FilterBar } from "../views/FilterBar";
 import { useProjectScope } from "../views/TaskScope";
 import { ViewOptions } from "../views/ViewOptions";
 import { ViewPicker } from "../views/ViewPicker";
-import { useViewState } from "../views/viewState";
+import { layoutSegment, useViewState } from "../views/viewState";
 import { CreateTaskDialog } from "./CreateTaskDialog";
 import { PeekProvider } from "./PeekProvider";
 import { TaskList } from "./TaskList";
@@ -43,7 +43,8 @@ function ProjectTasks({
 	const { isGuest } = useShell();
 	const [creating, setCreating] = useState(false);
 	const view = useViewState(LIST_DEFAULTS, {
-		layoutPath: (layout) => `/w/${workspace.slug}/p/${project.key}/${layout}`,
+		layoutPath: (layout) =>
+			`/w/${workspace.slug}/p/${project.key}/${layoutSegment(layout)}`,
 	});
 	const { config } = view;
 	const { scope, ready } = useProjectScope(workspace, project);

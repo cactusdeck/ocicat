@@ -1,4 +1,9 @@
-import type { Layout, ViewConfig } from "@cactusdeck/pulso-shared";
+import {
+	isBuiltInLayout,
+	type Layout,
+	type ViewConfig,
+	type ViewLayout,
+} from "@cactusdeck/pulso-shared";
 
 /** What a project's list and board show when the address says nothing: every task, in the project's own order. */
 export const PROJECT_DEFAULTS: Record<Layout, ViewConfig> = {
@@ -15,6 +20,10 @@ export const PROJECT_DEFAULTS: Record<Layout, ViewConfig> = {
 		groupBy: "status",
 	},
 };
+
+/** A project layout's defaults; an extension's layout is written against the list's. */
+export const projectDefaultsOf = (layout: ViewLayout): ViewConfig =>
+	PROJECT_DEFAULTS[isBuiltInLayout(layout) ? layout : "list"];
 
 /**
  * What the two pages across projects show when the address says nothing. Both are lists grouped by
@@ -64,10 +73,10 @@ export const WORKSPACE_BOARD_DEFAULTS: Record<"mine" | "all", ViewConfig> = {
 	},
 };
 
-/** The defaults of each layout of a page across projects. */
+/** The defaults of each layout of a page across projects (any other layout is the list's). */
 export const workspaceDefaultsOf =
 	(kind: "mine" | "all") =>
-	(layout: "list" | "board"): ViewConfig =>
+	(layout: ViewLayout): ViewConfig =>
 		layout === "board"
 			? WORKSPACE_BOARD_DEFAULTS[kind]
 			: WORKSPACE_DEFAULTS[kind];

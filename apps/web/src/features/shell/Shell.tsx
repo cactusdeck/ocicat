@@ -17,6 +17,7 @@ import {
 import { useWorkspace } from "../../api/admin";
 import { useMe } from "../../api/queries";
 import { usePaintWorkspaceTheme } from "../../app/workspaceTheme";
+import { useExtensionStarter } from "../../extensions/registry";
 import { useT } from "../../i18n";
 import { ConnectionNotice } from "../../realtime/ConnectionNotice";
 import { RealtimeProvider } from "../../realtime/RealtimeProvider";
@@ -57,6 +58,7 @@ export default function Shell() {
 	const [open, setOpen] = useState(false);
 	const user = me.data?.user;
 	usePreferencesFromProfile(user);
+	useExtensionStarter();
 
 	const requested = match?.params.ws;
 	const workspaces = me.data?.workspaces ?? [];

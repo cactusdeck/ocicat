@@ -1,12 +1,13 @@
 import type { ProjectDTO, ThemePref, ViewDTO } from "@cactusdeck/pulso-shared";
+import { extensionHasLayout } from "../../extensions/registry";
 import type { Locale, MessageKey } from "../../i18n";
 import { formatKeys } from "../../ui/shortcutKeys";
 import {
-	PROJECT_DEFAULTS,
+	projectDefaultsOf,
 	WORKSPACE_BOARD_DEFAULTS,
 	WORKSPACE_DEFAULTS,
 } from "../views/defaults";
-import { writeView } from "../views/viewState";
+import { layoutSegment, openableLayout, writeView } from "../views/viewState";
 import { keysOf, type ShortcutId } from "./shortcuts";
 
 /** Command groups, in the order the palette lists them. */
@@ -76,13 +77,13 @@ export function viewHref(
 	project: ProjectDTO | undefined,
 ): string {
 	if (project) {
-		const { layout } = view.config;
+		const layout = openableLayout(view.config.layout, extensionHasLayout);
 		const query = writeView(
 			view.config,
-			PROJECT_DEFAULTS[layout],
+			projectDefaultsOf(layout),
 			new URLSearchParams({ view: view.id }),
 		);
-		return `/w/${slug}/p/${project.key}/${layout}?${query.toString()}`;
+		return `/w/${slug}/p/${project.key}/${layoutSegment(layout)}?${query.toString()}`;
 	}
 	const board = view.config.layout === "board";
 	const query = writeView(

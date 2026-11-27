@@ -2163,6 +2163,9 @@ const en: Record<keyof typeof es, string> = {
 	"auth.unsubscribe.expiredTitle": "This link no longer works",
 	"auth.unsubscribe.expired":
 		"The link isn't valid or was already used. You can choose which emails you get in your notifications.",
+	"ext.reloadNotice.title": "The app changed on the server",
+	"ext.reloadNotice.description": "Reload the page to use the current version.",
+	"ext.reloadNotice.reload": "Reload",
 };
 
 export default en;

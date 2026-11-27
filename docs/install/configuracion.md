@@ -40,7 +40,7 @@ Al arrancar, Pulso:
 - **Comprueba la versión:** con PostgreSQL 13 o anterior no arranca; con una más nueva que 17 arranca y deja un aviso en el registro.
 - **Actualiza la base** si la versión de Pulso es nueva. Con PostgreSQL **no hace la copia previa** que hace con SQLite (lo dice en el registro): haz tus copias con `pg_dump` o con las del proveedor, y `pulso backup --files-only` para `secret.key` y los archivos ([PostgreSQL](postgresql.md#copias-de-seguridad)).
 
-`GET /api/v1/health` responde `{"ok":true,"database":"postgres"}` (o `"sqlite"`): dice qué base usa, pero no dónde está.
+`GET /api/v1/health` responde `{"ok":true,"database":"postgres"}` (o `"sqlite"`): dice qué base usa, pero no dónde está. Mientras Pulso se cierra responde **503**, como el resto de peticiones nuevas.
 
 ## Correo
 
