@@ -517,6 +517,31 @@ describe("ExtensionHost.deactivate", { timeout: 30_000 }, () => {
 		}
 	});
 
+	it.each(["stop", "dispose"] as const)(
+		"a %s that never ends holds deactivation 5 s at most, with a warning",
+		{
+			timeout: 20_000,
+		},
+		async (where) => {
+			const w = await world();
+			await w.host.activate(
+				sampleExtension({ parts: { [where]: () => new Promise(() => {}) } }),
+			);
+			const started = Date.now();
+			await w.host.deactivate();
+			const took = Date.now() - started;
+			expect(took).toBeGreaterThanOrEqual(4_900);
+			expect(took).toBeLessThan(8_000);
+			expect(w.host.status()).toEqual({ state: "none" });
+			expect(seams(w.ctx)).toEqual(EMPTY);
+			expect(w.lines.join("\n")).toMatch(
+				new RegExp(`warn \\[ext:sample\\] ${where} no terminó en 5 s`),
+			);
+			// The queue of activations is free again.
+			expect((await w.host.activate(sampleExtension())).state).toBe("active");
+		},
+	);
+
 	it("with nothing active does nothing", async () => {
 		const w = await world();
 		await w.host.deactivate();

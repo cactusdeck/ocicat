@@ -234,7 +234,8 @@ export interface ExtensionParts {
 	 * The extension's own loops: started once plugged in (it is already active
 	 * for requests and watchers), stopped before unplugging. In a shutdown that
 	 * is last: Pulso has taken nothing new for a while and nothing is in
-	 * flight, so `stop` must not wait for a request to arrive.
+	 * flight, so `stop` must not wait for a request to arrive. `stop` (like
+	 * `dispose`) is let go after 5 s, with a warning.
 	 */
 	start?(): Promise<void>;
 	stop?(): Promise<void>;
@@ -281,7 +282,7 @@ export interface ExtensionParts {
 	beforeTool?: BeforeTool;
 	/** The installation's brand: white label. */
 	brand?: BrandParts;
-	/** Last call: release whatever `setup` took. */
+	/** Last call: release whatever `setup` took. Let go after 5 s, with a warning. */
 	dispose?(): Promise<void>;
 }
 

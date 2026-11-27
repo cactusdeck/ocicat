@@ -879,16 +879,35 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		p.sealed = true;
 	};
 
+	/**
+	 * `fn`, the module's `stop` or `dispose`: what it throws is logged, and one
+	 * that has not ended in 5 s is let go with a warning. The activations wait
+	 * in one queue, and a shutdown waits for it.
+	 */
 	const quietly = async (
 		id: string,
 		what: string,
 		fn: (() => Promise<void>) | undefined,
 	) => {
 		if (!fn) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const late = new Promise<"late">((resolve) => {
+			timer = setTimeout(() => resolve("late"), IN_FLIGHT_WAIT_MS);
+		});
+		const work = (async () => fn())().then(
+			() => "done" as const,
+			(e: unknown) => {
+				log.error(`[ext:${id}] falló ${what}: ${thrownMessage(e)}`);
+				return "done" as const;
+			},
+		);
 		try {
-			await fn();
-		} catch (e) {
-			log.error(`[ext:${id}] falló ${what}: ${thrownMessage(e)}`);
+			if ((await Promise.race([work, late])) === "late")
+				log.warn(
+					`[ext:${id}] ${what} no terminó en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue sin esperarlo`,
+				);
+		} finally {
+			clearTimeout(timer);
 		}
 	};
 

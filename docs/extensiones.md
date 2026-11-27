@@ -117,7 +117,7 @@ Durante todo el apagado la extensión sigue **activa**: su política, sus oyente
 6. Se espera a los `host.mcp.run` en curso y al trabajo de `afterCommit`. Un oyente `afterCommit` nunca debe llamar a `deactivate`.
 7. Se desenchufa el módulo, se llama a `dispose` y se cierra la base.
 
-A los **10 s** el proceso sale con código 1 aunque `stop` o `dispose` no hayan terminado. Si terminan antes, sale con 0.
+`stop` y `dispose` tienen **5 s** cada uno, también al desactivar fuera de un apagado: pasado ese tiempo Pulso sigue sin esperarlos, con un aviso en el registro (lo que hagan después corre sin la base asegurada). A los **10 s** el proceso sale con código 1 si algo más sigue colgado (un oyente `afterCommit`, un `mcp.run`); si todo termina antes, sale con 0.
 
 ## La interfaz web
 

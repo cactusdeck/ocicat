@@ -202,14 +202,19 @@ const cleanly = (end: { code: number | null; output: string }) => {
 describe.concurrent("a slow extension at shutdown, SQLite", {
 	timeout: 60_000,
 }, () => {
-	it.each(["stop-hangs", "dispose-hangs"])(
-		"%s: exit 1 at the 10 s deadline, not a silent exit 0",
-		async (what) => {
+	it.each([
+		["stop-hangs", "stop"],
+		["dispose-hangs", "dispose"],
+	])(
+		"%s: let go at 5 s with a warning, the database closes, exit 0",
+		async (what, step) => {
 			const w = await boot([what]);
 			const end = await w.stop();
-			expect(end.code).toBe(1);
-			expect(end.seconds).toBeGreaterThanOrEqual(9.5);
-			expect(end.output).not.toContain("probe database:closed");
+			expect(end.code).toBe(0);
+			expect(end.output).toContain(`${step} no terminó en 5 s`);
+			expect(end.output).toContain("probe database:closed");
+			expect(end.seconds).toBeGreaterThanOrEqual(4.9);
+			expect(end.seconds).toBeLessThan(9.5);
 		},
 	);
 
@@ -222,12 +227,13 @@ describe.concurrent("a slow extension at shutdown, SQLite", {
 		expect(end.seconds).toBeGreaterThanOrEqual(9.5);
 	});
 
-	it("a stop that sleeps 7 s: everything is done, then exit 0", async () => {
+	it("a stop that sleeps 7 s is let go at 5 s: the rest is done, then exit 0", async () => {
 		const w = await boot(["stop-7s"]);
 		const end = await w.stop();
 		cleanly(end);
-		expect(end.output).toContain("probe stop:out");
-		expect(end.seconds).toBeGreaterThanOrEqual(6.9);
+		expect(end.output).toContain("stop no terminó en 5 s");
+		expect(end.seconds).toBeGreaterThanOrEqual(4.9);
+		expect(end.seconds).toBeLessThan(6.9);
 	});
 
 	it("a hung call, then a stop that sleeps 1.5 s: everything is done, then exit 0", async () => {
