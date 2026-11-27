@@ -52,6 +52,7 @@ Todas las piezas son opcionales.
 - **Los tokens nunca administran.** La política del módulo no puede dar `instance.manage` a quien no lo tiene, ni nada a un token fuera de sus límites o a un usuario deshabilitado. Pulso lo comprueba **después** de la política.
 - **Tokens limitados a proyectos.** Las lecturas `ext.*` de un espacio pasan. Lo que el módulo devuelve a esos tokens lo filtra él mismo con `project.read`.
 - **Una acción en `read` y en `write`** de `tokenActions` cuenta solo como escritura.
+- **`tokenActions` sin administración.** No pongas ahí las acciones con las que el módulo se administra a sí mismo (roles, licencia, auditoría, ajustes): un token las haría a través del módulo, y los tokens no administran. Esas acciones son solo para la sesión de una persona.
 - **Lo síncrono no se puede cortar.** Un callback síncrono que no termina (un `mailFooter`, por ejemplo) bloquea el proceso entero.
 - **Una llamada colgada dentro de `runTx`** retiene la cola y retrasa la desactivación.
 
@@ -85,6 +86,7 @@ Todas las piezas son opcionales.
 - Solo funciona **dentro del contexto asíncrono del manejador que recibió la petición**, con sus `await`. Otro contexto, trabajo sacado de él, una petición reconstruida o clonada, o una que llegó con token: `forbidden`.
 - `createSession` y `signInPerson` de core no pasan por estas guardas: el inicio de sesión va siempre por `host.auth.signIn`.
 - Sus rechazos traen texto de Pulso, para el módulo: no se los reenvíes tal cual a una persona.
+- **No lleves trabajo de una llamada a otra.** Ni `c`, ni un callback que llame a `signIn`, ni la respuesta de `signIn` deben pasar de una petición a otra (una cola, un emisor, una caché). Pulso no lo puede impedir: si lo hace el módulo, la respuesta a una llamada con token, o a otra persona, puede acabar abriendo una sesión.
 
 ## MCP
 
@@ -131,7 +133,7 @@ Los tipos están en `apps/web/src/extensions/registry.ts`.
 
 ### `WebHost`
 
-- `lib.React`, `lib.jsxRuntime`, `lib.router` y `lib.query`. El trozo se compila con `react`, `react/jsx-runtime`, `react-router` y `@tanstack/react-query` como **externos**, y los toma de aquí. Un import desnudo no funciona en un archivo cargado por URL.
+- `lib.React`, `lib.jsxRuntime`, `lib.router` y `lib.query`. El trozo se compila con `react`, `react/jsx-runtime`, `react-router` y `@tanstack/react-query` como **externos**, y los toma de aquí. Un import desnudo no funciona en un archivo cargado por URL (ver "Los externos").
 - De React Router y TanStack Query solo llegan las partes que Pulso ya usa (`HostRouter` y `HostQuery`): la librería entera agrandaría el JavaScript inicial de todos. La lista completa:
   - `lib.router`: `createSearchParams`, `generatePath`, `Link`, `matchPath`, `Navigate`, `NavLink`, `Outlet`, `Route`, `Routes`, `useLocation`, `useMatch`, `useNavigate`, `useOutletContext`, `useParams` y `useSearchParams`.
   - `lib.query`: `keepPreviousData`, `skipToken`, `useInfiniteQuery`, `useIsFetching`, `useMutation`, `useQueries`, `useQuery` y `useQueryClient`.
@@ -140,6 +142,45 @@ Los tipos están en `apps/web/src/extensions/registry.ts`.
 - `api.get(path)` y `api.send(method, path, body)`: el cliente de Pulso, relativo a `/api/v1` (las rutas del módulo son `/ext/<id>/…`).
 - `t(key, vars)`: las palabras del módulo, en el idioma activo; si falta, en el otro; si no, la clave. `{app}` es el nombre de la aplicación. Los `element` son nodos fijos y no se vuelven a pintar solos al cambiar de idioma: dentro de un componente usa `useT()`, que devuelve el mismo `t` y lo vuelve a pintar.
 - `useInstance`.
+
+### Los externos
+
+El navegador importa el trozo por su URL antes de llamar a `register`, así que `import { useState } from "react"` no puede llegar a la copia de Pulso por sí solo. En la compilación del trozo (un alias de esbuild o de Vite), cada externo apunta a un archivo propio del módulo cuyas exportaciones se llenan en `register`. Un esbozo:
+
+```ts
+// web/host-react.ts: el destino del alias "react"
+// WebHost: los tipos de apps/web/src/extensions/registry.ts
+import type { WebHost } from "./pulso-types";
+export let useState: WebHost["lib"]["React"]["useState"];
+export let useEffect: WebHost["lib"]["React"]["useEffect"];
+// …una por cada pieza que use el módulo
+export function bindReact(lib: WebHost["lib"]) {
+	({ useState, useEffect } = lib.React);
+}
+
+// web/host-jsx.ts: el destino del alias "react/jsx-runtime"
+type Runtime = WebHost["lib"]["jsxRuntime"];
+export let jsx: Runtime["jsx"];
+export let jsxs: Runtime["jsxs"];
+export let Fragment: Runtime["Fragment"];
+export function bindJsx(lib: WebHost["lib"]) {
+	({ jsx, jsxs, Fragment } = lib.jsxRuntime);
+}
+
+// web/main.tsx
+export default async function register(host: WebHost) {
+	bindReact(host.lib);
+	bindJsx(host.lib);
+	// lo mismo con lib.router y lib.query
+	return { routes: [] };
+}
+```
+
+Las exportaciones `let` son enlaces vivos: quien las importó ve el valor que puso `register`. Por eso nada del trozo puede usarlas **al cargarse** (un `createContext()` en la raíz del archivo, por ejemplo): eso va dentro de `register` o de un componente.
+
+### El trozo no es un sandbox
+
+El trozo corre en **el mismo origen** que Pulso y con **la sesión de la persona**: puede llamar a toda la API como ella, leer la página y guardar en su navegador. Igual que en el servidor, nada está oculto. Solo se sirve a sesiones abiertas, pero lo que el módulo pinte con datos ajenos (HTML de un tercero, por ejemplo) lo tiene que limpiar él.
 
 ### `WebParts`
 
