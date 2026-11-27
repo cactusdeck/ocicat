@@ -220,8 +220,9 @@ export async function undoSession(
 		const skipped: { eventId: string; reason: UndoReason }[] = [];
 		let undone = 0;
 		// A task the actor cannot see: nothing is done and nothing is said about it.
-		for (const { members, outcome, hidden } of decision.results) {
-			if (hidden) continue;
+		for (const result of decision.results) {
+			if (result.hidden) continue;
+			const { members, outcome } = result;
 			if (outcome.ok) undone += members.length;
 			else
 				for (const m of members)

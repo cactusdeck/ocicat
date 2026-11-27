@@ -120,6 +120,7 @@ async function writeAssignees(
 				created_at: r.createdAt,
 			})),
 		);
+		// Columns in the table's order (drizzle names them all).
 		await tx
 			.insert(taskAssignees)
 			.select(sql`SELECT p.task_id, p.user_id, p.created_at FROM ${p}`);
@@ -143,6 +144,7 @@ async function writeLabels(
 			.where(
 				sql`(${taskLabels.taskId}, ${taskLabels.labelId}) IN (SELECT p.task_id, p.label_id FROM ${rows(w.remove)})`,
 			);
+	// Columns in the table's order (drizzle names them all).
 	if (w.add.length > 0)
 		await tx
 			.insert(taskLabels)
@@ -179,6 +181,7 @@ async function writeRelations(
 				created_at: r.createdAt,
 			})),
 		);
+		// Columns in the table's order (drizzle names them all).
 		await tx
 			.insert(taskRelations)
 			.select(

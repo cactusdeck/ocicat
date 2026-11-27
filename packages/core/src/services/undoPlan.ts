@@ -134,9 +134,17 @@ export type LiveNote = {
 	project: ProjectRow;
 };
 
+/**
+ * What became of one group: its members and outcome, or `hidden` (a task the
+ * actor cannot see: nothing is done and nothing is said about it).
+ */
+export type UndoResult =
+	| { hidden: false; members: EventRow[]; outcome: Outcome }
+	| { hidden: true; eventId: string };
+
 export interface UndoDecision {
-	/** One per group, in the order of `rows`; `hidden` ones are on tasks the actor cannot see. */
-	results: { members: EventRow[]; outcome: Outcome; hidden?: true }[];
+	/** One per group, in the order of `rows`. */
+	results: UndoResult[];
 	writes: UndoWrites;
 	/** The history the undo writes, in the order it decided it, one entry per event. */
 	entries: TaskEventsEntry[];
@@ -837,7 +845,7 @@ class Pass {
 	 */
 	group(
 		fresh: EventRow,
-	): { members: EventRow[]; outcome: Outcome } | typeof HIDDEN {
+	): { hidden: false; members: EventRow[]; outcome: Outcome } | typeof HIDDEN {
 		const row = this.event(fresh.id);
 		const task = this.tasks.get(row.taskId);
 		const access = task && this.snap.access.get(task.projectId);
@@ -852,7 +860,11 @@ class Pass {
 			throw access.error;
 		}
 		const { project } = access;
-		const alone = (outcome: Outcome) => ({ members: [row], outcome });
+		const alone = (outcome: Outcome) => ({
+			hidden: false as const,
+			members: [row],
+			outcome,
+		});
 		const allowed = this.authorize(row, project);
 		if (!allowed.ok) return alone(allowed);
 		if (
@@ -881,7 +893,7 @@ class Pass {
 			}
 			if (next.length === remaining.length) {
 				this.j.rollback(mark);
-				return { members, outcome: last };
+				return { hidden: false, members, outcome: last };
 			}
 			remaining = next;
 		}
@@ -900,7 +912,7 @@ class Pass {
 					project: parentProject,
 				});
 		}
-		return { members, outcome: ok };
+		return { hidden: false, members, outcome: ok };
 	}
 
 	/** The final state against the snapshot: what to write. */
@@ -1014,7 +1026,7 @@ export function decideUndo(
 		handled.add(e.id);
 		const result = pass.group(e);
 		if (result === HIDDEN) {
-			results.push({ members: [e], outcome: no("not_undoable"), hidden: true });
+			results.push({ hidden: true, eventId: e.id });
 			continue;
 		}
 		for (const m of result.members) handled.add(m.id);
