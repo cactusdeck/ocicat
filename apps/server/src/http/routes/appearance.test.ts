@@ -168,6 +168,24 @@ describe("the sign-in image (?purpose=login)", () => {
 		expect(accent.body.appearance.loginImageId).toBe(asset.id);
 	});
 
+	it("a logo whose size its header does not say, or over 8000 × 8000 pixels, is 422", async () => {
+		const { t, ana } = await boot();
+		const unreadable = new Uint8Array(64);
+		unreadable.set(PNG.slice(0, 8));
+		const huge = PNG.slice();
+		new DataView(huge.buffer).setUint32(16, 8001);
+		for (const [bytes, message] of [
+			[unreadable, "No pudimos leer el tamaño de la imagen"],
+			[huge, "La imagen supera el máximo de 8000 × 8000 píxeles"],
+		] as const) {
+			const res = await putBytes(t, ana, "/admin/appearance/assets", bytes);
+			expect(res.status).toBe(422);
+			expect(res.body).toMatchObject({
+				error: { code: "validation", message, details: { field: "file" } },
+			});
+		}
+	});
+
 	it("an unknown purpose, or login on a workspace, is 422 before the body is read", async () => {
 		const { t, ana, ws, wsAdmin, bea } = await boot();
 		// Bigger than any cap: a 413 (the size check, from Content-Length) would mean the purpose

@@ -100,10 +100,11 @@ export const BRAND_ASSET_MAX_BYTES = 512 * 1024;
 /** The sign-in image (`purpose: "login"`), installation only; same types as a logo. */
 export const LOGIN_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 /**
- * The widest and tallest sign-in image, read from its header: a small file may declare a picture
- * that would cost every visitor's browser hundreds of megabytes to decode.
+ * The widest and tallest brand image (logo, favicon or sign-in image), read from its header: they
+ * are shown without a session, and a small file may declare a picture that would cost every
+ * visitor's browser hundreds of megabytes to decode.
  */
-export const LOGIN_IMAGE_MAX_SIDE = 8000;
+export const BRAND_IMAGE_MAX_SIDE = 8000;
 /** What an uploaded brand image is for: a logo or favicon (512 KB) or the sign-in image (2 MB). */
 export const BRAND_ASSET_PURPOSES = ["logo", "login"] as const;
 export type BrandAssetPurpose = (typeof BRAND_ASSET_PURPOSES)[number];

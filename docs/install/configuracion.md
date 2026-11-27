@@ -206,7 +206,7 @@ La dirección es la que ve Pulso según [`PULSO_TRUST_PROXY`](#pulso_trust_proxy
 
 En **Administración → Apariencia**, el administrador de la instalación puede poner una imagen propia junto a la tarjeta de inicio de sesión. Junto al logo y al color de acento que ya hay, es lo que hace que las pantallas de entrada sean de tu marca (no hay un color de fondo aparte: el color es el acento).
 
-- **Formato**: PNG, JPEG o WebP, de **hasta 2 MB** (los logos siguen siendo de hasta 512 KB) y de **hasta 8000 × 8000 píxeles**. Se reconoce por su contenido, no por el nombre del archivo; SVG y GIF no se aceptan.
+- **Formato**: PNG, JPEG o WebP, de **hasta 2 MB** (los logos siguen siendo de hasta 512 KB) y de **hasta 8000 × 8000 píxeles** (también los logos y el favicon: todos se ven sin sesión). El tamaño se lee de la cabecera del archivo; si no se puede leer, la imagen no se acepta. Se reconoce por su contenido, no por el nombre del archivo; SVG y GIF no se aceptan.
 - **Dónde se ve**: en todas las pantallas sin sesión (entrar, crear la instalación, recuperar la contraseña, aceptar una invitación, verificar el correo, darse de baja de los avisos) y en la de autorizar una conexión de un agente. Es la misma para todos los espacios.
 - **Solo en pantallas anchas**: desde 900 px de ancho, la imagen ocupa la izquierda y la tarjeta la derecha. En un móvil o una ventana estrecha no se muestra **ni se descarga**. Es decorativa: no lleva texto encima, así que no cambia el contraste de la tarjeta.
 - **Es pública**, como los logos: se sirve en `/brand/<id>` sin sesión, para que la vea quien todavía no entró. No subas nada que no deba verse fuera. Una foto JPEG puede llevar datos ocultos (EXIF), como el lugar donde se hizo: quítalos antes de subirla.

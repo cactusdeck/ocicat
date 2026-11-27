@@ -9,6 +9,7 @@ import {
 	seedTeam,
 	seedUser,
 } from "./testing/fixtures";
+import { pngImage } from "./testing/images";
 import { byteStream } from "./testing/importFixtures";
 import { rejection, setupTasks } from "./testing/taskFixtures";
 
@@ -187,7 +188,7 @@ async function world() {
 type World = Awaited<ReturnType<typeof world>>;
 type Call = (w: World, a: Actor) => Promise<unknown>;
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const PNG = pngImage();
 
 /** name -> [call, whether a write token may do it]. */
 const WRITERS: Record<string, [Call, boolean]> = {

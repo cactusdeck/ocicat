@@ -1,8 +1,12 @@
 import type { TestApp, TestClient } from "./client";
 
-/** The smallest bytes the logo sniffer takes for a PNG. */
+/**
+ * The smallest PNG a brand upload takes: its signature and an IHDR that says 64 × 64 (the size is
+ * read from the header and capped; nothing decodes the pixels).
+ */
 export const PNG = new Uint8Array([
-	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3,
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44,
+	0x52, 0, 0, 0, 64, 0, 0, 0, 64, 8, 6, 0, 0, 0, 0, 0, 0, 0,
 ]);
 
 /** A logo upload: the body is the raw bytes, sent with the client's cookies and Origin. */

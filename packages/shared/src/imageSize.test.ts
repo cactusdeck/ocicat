@@ -145,6 +145,33 @@ describe("imageSize: width and height from the header, without decoding", () => 
 		expect(imageSize(data)).toBeNull();
 	});
 
+	it("skips stray bytes between JPEG segments, as decoders do", () => {
+		const clean = jpegHeader(30_000, 30_000);
+		// A 00 right after APP0 (4 + 16 bytes): libjpeg warns and goes on to the next marker.
+		const data = new Uint8Array([
+			...clean.slice(0, 20),
+			0x00,
+			0x13,
+			...clean.slice(20),
+		]);
+		expect(imageSize(data)).toEqual({ width: 30_000, height: 30_000 });
+	});
+
+	it("reads a WebP whose bitstream comes without its chunk header", () => {
+		const lossy = webpLossy(12_000, 300);
+		const rawLossy = new Uint8Array([
+			...lossy.slice(0, 12),
+			...lossy.slice(20),
+		]);
+		expect(imageSize(rawLossy)).toEqual({ width: 12_000, height: 300 });
+		const lossless = webpLossless(9000, 9000);
+		const rawLossless = new Uint8Array([
+			...lossless.slice(0, 12),
+			...lossless.slice(20),
+		]);
+		expect(imageSize(rawLossless)).toEqual({ width: 9000, height: 9000 });
+	});
+
 	it("does not loop on a JPEG segment whose length is zero", () => {
 		const data = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 0, 0xff, 0xc0]);
 		expect(imageSize(data)).toBeNull();

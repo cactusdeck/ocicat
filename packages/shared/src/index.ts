@@ -5,6 +5,7 @@ export * from "./email";
 export * from "./errors";
 export * from "./extensionId";
 export * from "./filterFields";
+export * from "./imageSize";
 export * from "./mentions";
 export * from "./palette";
 export * from "./plainPath";

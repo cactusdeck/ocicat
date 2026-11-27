@@ -16,6 +16,7 @@ import {
 	seedUser,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
+import { pngImage } from "../testing/images";
 import { as, setupTasks } from "../testing/taskFixtures";
 import {
 	addBrandAsset,
@@ -295,7 +296,7 @@ describe("hasStoredFiles", () => {
 	});
 });
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+const PNG = pngImage();
 
 describe("brand assets and the sweeps", () => {
 	it("purgeOrphanFiles keeps the file of a logo in use and of one not yet saved, removes a stray one", async () => {

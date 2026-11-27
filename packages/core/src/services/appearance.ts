@@ -2,13 +2,14 @@ import {
 	BRAND_ASSET_MAX_BYTES,
 	BRAND_ASSET_PURPOSES,
 	BRAND_ASSET_TYPES,
+	BRAND_IMAGE_MAX_SIDE,
 	type BrandAssetDTO,
 	type BrandAssetPurpose,
 	DEFAULT_ACCENT,
 	DEFAULT_PRIORITY_APPEARANCE,
 	InstanceAppearance,
+	imageSize,
 	LOGIN_IMAGE_MAX_BYTES,
-	LOGIN_IMAGE_MAX_SIDE,
 	PulsoError,
 	resolveTheme,
 	sniffImageType,
@@ -26,7 +27,6 @@ import type { DbOrTx, Tx } from "../db/types";
 import { defaultInstallationName, installationNamed } from "../extensions";
 import { assertCan } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
-import { imageSize } from "./imageSize";
 import { allWorkspaceIds, announce } from "./realtime";
 import { parseInput } from "./validate";
 
@@ -406,8 +406,8 @@ const unsupported = () =>
 
 /**
  * Stores a logo or favicon (`purpose` "logo", up to 512 KB) or the sign-in
- * image (`purpose` "login": the installation's only, up to 2 MB and, by its
- * header, 8000 × 8000 pixels). The type
+ * image (`purpose` "login": the installation's only, up to 2 MB); any of them
+ * at most 8000 × 8000 pixels by its header, which must be readable. The type
  * comes from the bytes; the file goes to the store before the transaction and
  * is removed again if the transaction fails. The purpose is not stored: saving
  * the appearance checks each field against the size of the image it points to.
@@ -459,23 +459,26 @@ export async function addBrandAsset(
 	const type = sniffImageType(data);
 	if (type === null || !(BRAND_ASSET_TYPES as readonly string[]).includes(type))
 		throw unsupported();
-	if (login) {
-		// Every visitor's browser decodes it: the header's size is capped, nothing is decoded here.
-		const size = imageSize(data);
-		if (
-			size &&
-			(size.width > LOGIN_IMAGE_MAX_SIDE || size.height > LOGIN_IMAGE_MAX_SIDE)
-		)
-			throw new PulsoError(
-				"validation",
-				`La imagen supera el máximo de ${LOGIN_IMAGE_MAX_SIDE} × ${LOGIN_IMAGE_MAX_SIDE} píxeles`,
-				{
-					field: "file",
-					maxWidth: LOGIN_IMAGE_MAX_SIDE,
-					maxHeight: LOGIN_IMAGE_MAX_SIDE,
-				},
-			);
-	}
+	// Every visitor's browser decodes it, also without a session (logos, favicon, sign-in image):
+	// the header's size is capped, nothing is decoded here. A header this reader cannot read is
+	// refused, since a decoder may be more lenient and draw it anyway.
+	const size = imageSize(data);
+	if (size === null)
+		throw new PulsoError(
+			"validation",
+			"No pudimos leer el tamaño de la imagen",
+			{ field: "file" },
+		);
+	if (size.width > BRAND_IMAGE_MAX_SIDE || size.height > BRAND_IMAGE_MAX_SIDE)
+		throw new PulsoError(
+			"validation",
+			`La imagen supera el máximo de ${BRAND_IMAGE_MAX_SIDE} × ${BRAND_IMAGE_MAX_SIDE} píxeles`,
+			{
+				field: "file",
+				maxWidth: BRAND_IMAGE_MAX_SIDE,
+				maxHeight: BRAND_IMAGE_MAX_SIDE,
+			},
+		);
 
 	const row = {
 		id: ctx.newId(),

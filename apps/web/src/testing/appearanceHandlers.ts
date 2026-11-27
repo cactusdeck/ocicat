@@ -2,8 +2,10 @@ import {
 	BRAND_ASSET_MAX_BYTES,
 	BRAND_ASSET_PURPOSES,
 	BRAND_ASSET_TYPES,
+	BRAND_IMAGE_MAX_SIDE,
 	type BrandAssetDTO,
 	type InstanceAppearance,
+	imageSize,
 	LOGIN_IMAGE_MAX_BYTES,
 	sniffImageType,
 	type UpdateInstanceAppearanceInput,
@@ -180,6 +182,31 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				field: "file",
 				valid: [...BRAND_ASSET_TYPES],
 			});
+		// As the server: the size from the header, readable and at most 8000 × 8000.
+		const pixels = imageSize(data);
+		if (pixels === null)
+			return h.err(
+				422,
+				"validation",
+				"No pudimos leer el tamaño de la imagen",
+				{
+					field: "file",
+				},
+			);
+		if (
+			pixels.width > BRAND_IMAGE_MAX_SIDE ||
+			pixels.height > BRAND_IMAGE_MAX_SIDE
+		)
+			return h.err(
+				422,
+				"validation",
+				`La imagen supera el máximo de ${BRAND_IMAGE_MAX_SIDE} × ${BRAND_IMAGE_MAX_SIDE} píxeles`,
+				{
+					field: "file",
+					maxWidth: BRAND_IMAGE_MAX_SIDE,
+					maxHeight: BRAND_IMAGE_MAX_SIDE,
+				},
+			);
 		const id = h.id("brand");
 		db.brandAssets[id] = { workspaceId: owner, size: data.byteLength };
 		const asset: BrandAssetDTO = {

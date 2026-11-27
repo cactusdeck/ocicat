@@ -1,8 +1,9 @@
 /**
- * The width and height an image's header declares (PNG IHDR, JPEG SOFn, WebP VP8/VP8L/VP8X),
- * read without decoding anything, or `null` when the header does not say (a browser could not
- * draw such a file either). A 2 MB file may declare a picture of billions of pixels that a
- * visitor's browser would try to decode: the caller caps what it accepts by these numbers.
+ * The width and height an image's header declares (PNG IHDR, JPEG SOFn, WebP VP8/VP8L/VP8X, also
+ * a bare VP8/VP8L bitstream), read without decoding anything, or `null` when it cannot be read:
+ * the caller then refuses the file, since a decoder may be more lenient than this reader. A 2 MB
+ * file may declare a picture of billions of pixels that a visitor's browser would try to decode:
+ * the caller caps what it accepts by these numbers.
  */
 export function imageSize(
 	data: Uint8Array,
@@ -40,7 +41,11 @@ function jpeg(data: Uint8Array) {
 	const v = view(data);
 	let at = 2;
 	while (at + 4 <= data.length) {
-		if (data[at] !== 0xff) return null;
+		// A stray byte between segments: decoders warn and look for the next marker, so do we.
+		if (data[at] !== 0xff) {
+			at += 1;
+			continue;
+		}
 		const marker = data[at + 1] ?? 0;
 		// Fill bytes before a marker.
 		if (marker === 0xff) {
@@ -67,7 +72,7 @@ function jpeg(data: Uint8Array) {
 
 /** The first chunk after "RIFF....WEBP" says which bitstream it is and where its size lies. */
 function webp(data: Uint8Array) {
-	if (data.length < 20 || tag(data, 0) !== "RIFF" || tag(data, 8) !== "WEBP")
+	if (data.length < 17 || tag(data, 0) !== "RIFF" || tag(data, 8) !== "WEBP")
 		return null;
 	const v = view(data);
 	const le24 = (at: number) =>
@@ -98,6 +103,29 @@ function webp(data: Uint8Array) {
 			if (data.length < 30) return null;
 			return { width: le24(24) + 1, height: le24(27) + 1 };
 		default:
-			return null;
+			return rawBitstream(data, 12);
 	}
+}
+
+/**
+ * A bitstream right after "WEBP", without its chunk header: libwebp still decodes it, so its
+ * size counts too (VP8: frame tag, start code 9d 01 2a, 14-bit sizes; VP8L: 0x2f, then the sizes).
+ */
+function rawBitstream(data: Uint8Array, at: number) {
+	const v = view(data);
+	if (
+		data.length >= at + 10 &&
+		data[at + 3] === 0x9d &&
+		data[at + 4] === 0x01 &&
+		data[at + 5] === 0x2a
+	)
+		return {
+			width: v.getUint16(at + 6, true) & 0x3fff,
+			height: v.getUint16(at + 8, true) & 0x3fff,
+		};
+	if (data.length >= at + 5 && data[at] === 0x2f) {
+		const bits = v.getUint32(at + 1, true);
+		return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+	}
+	return null;
 }

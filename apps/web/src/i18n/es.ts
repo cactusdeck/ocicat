@@ -1788,7 +1788,8 @@ const es = {
 	"appearance.loginImage.hint":
 		"PNG, JPEG o WebP, de hasta 2 MB y 8000 × 8000 píxeles. Se ve junto a la tarjeta en pantallas de 900 px o más. Es pública: una foto puede llevar dentro el lugar donde se hizo (EXIF); quítalo antes de subirla.",
 	"appearance.loginImage.tooBig": "El archivo pesa demasiado (máximo 2 MB)",
-	"appearance.logo.hint": "PNG, JPEG o WebP, de hasta 512 KB.",
+	"appearance.logo.hint":
+		"PNG, JPEG o WebP, de hasta 512 KB y 8000 × 8000 píxeles.",
 	"appearance.logo.choose": "Elegir archivo",
 	"appearance.logo.replace": "Cambiar",
 	"appearance.logo.remove": "Quitar",

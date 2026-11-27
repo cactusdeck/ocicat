@@ -73,7 +73,12 @@ const EXPORTS_AT_ONCE = 3;
 // The sign-in image: its largest size (LOGIN_IMAGE_MAX_BYTES), read by this many visitors at once.
 const LOGIN_IMAGE_BYTES = 2 * 1024 * 1024;
 const LOGIN_IMAGE_READS = 40;
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+// A PNG's signature and IHDR (2000 × 2000): a brand image's size is read from its header and
+// capped, and one whose header says nothing is refused. Zeros after it make up the 2 MB.
+const PNG_HEAD = [
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44,
+	0x52, 0, 0, 0x07, 0xd0, 0, 0, 0x07, 0xd0, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+];
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function freePort() {
@@ -147,12 +152,12 @@ async function slowUpload(url, cookie, origin, totalBytes) {
 }
 
 /**
- * Uploads a 2 MB PNG (by its bytes: the signature, then zeros) as the installation's sign-in image
+ * Uploads a 2 MB PNG (by its bytes: the signature and IHDR, then zeros) as the installation's sign-in image
  * and saves it in the appearance. Returns its public address.
  */
 async function setLoginImage(origin, cookie) {
 	const bytes = new Uint8Array(LOGIN_IMAGE_BYTES);
-	bytes.set(PNG_SIGNATURE);
+	bytes.set(PNG_HEAD);
 	const uploaded = await fetch(
 		`${origin}/api/v1/admin/appearance/assets?purpose=login`,
 		{

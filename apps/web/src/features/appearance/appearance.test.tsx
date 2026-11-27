@@ -28,7 +28,12 @@ const adminDb = () => ({
 	},
 });
 
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** A PNG's signature and IHDR (64 × 64): the server reads the size from it and caps it. */
+const PNG = [
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44,
+	0x52, 0, 0, 0, 64, 0, 0, 0, 64, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+];
+const PNG_SIGNATURE = PNG.slice(0, 8);
 const file = (name: string, type: string, bytes: number[], size = 64) => {
 	const data = new Uint8Array(size);
 	data.set(bytes);
@@ -323,6 +328,17 @@ describe("logos", () => {
 			await screen.findByText("Usa una imagen PNG, JPEG o WebP"),
 		).toBeInTheDocument();
 		expect(writes(db)).toEqual([]);
+	});
+
+	it("a PNG whose header does not say its size gets the server's message", async () => {
+		const { db } = await open();
+		fireEvent.change(screen.getByLabelText(/Logo para el modo claro/), {
+			target: { files: [file("logo.png", "image/png", PNG_SIGNATURE)] },
+		});
+		expect(
+			await screen.findByText("No pudimos leer el tamaño de la imagen"),
+		).toBeInTheDocument();
+		expect(writes(db).map((c) => c.path)).toEqual(["/admin/appearance/assets"]);
 	});
 
 	it("goes by the bytes, not by the name: a .png that is HTML is refused", async () => {

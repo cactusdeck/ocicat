@@ -16,6 +16,7 @@ import {
 	seedWorkspace,
 } from "../testing/fixtures";
 import { createTestCtx } from "../testing/harness";
+import { jpegImage, pngImage, webpImage } from "../testing/images";
 import { as, rejection } from "../testing/taskFixtures";
 import {
 	addBrandAsset,
@@ -29,19 +30,11 @@ import {
 	updateWorkspaceAppearance,
 } from "./appearance";
 
-const PNG = new Uint8Array([
-	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3,
-]);
-const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
-const WEBP = new Uint8Array([
-	...Array.from("RIFF", (c) => c.charCodeAt(0)),
-	0,
-	0,
-	0,
-	0,
-	...Array.from("WEBP", (c) => c.charCodeAt(0)),
-]);
+const PNG = pngImage();
+const JPEG = jpegImage();
+const WEBP = webpImage();
 const bytes = (s: string) => new TextEncoder().encode(s);
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const GIF = bytes("GIF89a\u0001\u0000");
 const SVG = bytes('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
 const HTML = bytes("<html><script>alert(1)</script></html>");
@@ -603,24 +596,11 @@ describe("workspace appearance", () => {
 	});
 });
 
-/** `size` bytes that sniff as a PNG. */
-const pngOf = (size: number) => {
-	const data = new Uint8Array(size);
-	data.set(PNG);
-	return data;
-};
+/** `size` bytes of a PNG whose header says 64 × 64. */
+const pngOf = (size: number) => pngImage(64, 64, size);
 const MB = 1024 * 1024;
 /** A PNG whose header (IHDR) says `width` × `height`: nothing decodes it. */
-const pngSized = (width: number, height: number) => {
-	const data = new Uint8Array(64);
-	data.set(PNG.slice(0, 8));
-	const view = new DataView(data.buffer);
-	view.setUint32(8, 13);
-	data.set([0x49, 0x48, 0x44, 0x52], 12);
-	view.setUint32(16, width);
-	view.setUint32(20, height);
-	return data;
-};
+const pngSized = (width: number, height: number) => pngImage(width, height);
 
 describe("the sign-in image", () => {
 	it("an appearance saved before it existed reads whole, with loginImage null and no warning", async () => {
@@ -742,6 +722,67 @@ describe("the sign-in image", () => {
 		}
 		expect(w.ctx.storedFiles.size).toBe(1);
 	});
+
+	it("caps a logo or favicon the same way: they are shown without a session too", async () => {
+		const w = await world();
+		for (const owner of [null, w.wsA.id]) {
+			const err = await rejection(
+				addBrandAsset(
+					w.ctx,
+					w.admin,
+					{ workspaceId: owner },
+					pngSized(8001, 10),
+				),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				message: "La imagen supera el máximo de 8000 × 8000 píxeles",
+				details: { field: "file", maxWidth: 8000, maxHeight: 8000 },
+			});
+		}
+		expect(w.ctx.storedFiles.size).toBe(0);
+	});
+
+	it.each([
+		["a PNG without its IHDR", "png"],
+		["a JPEG without a frame header", "jpeg"],
+		["a WebP without a bitstream it can read", "webp"],
+	] as const)(
+		"refuses %s, whatever its purpose: its size cannot be checked",
+		async (_name, kind) => {
+			const w = await world();
+			const unreadable = {
+				png: new Uint8Array([...PNG_SIGNATURE, ...new Uint8Array(40)]),
+				jpeg: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xda]),
+				webp: new Uint8Array([
+					...bytes("RIFF"),
+					0,
+					0,
+					0,
+					0,
+					...bytes("WEBPABCD"),
+					...new Uint8Array(20),
+				]),
+			}[kind];
+			for (const purpose of ["login", "logo"] as const) {
+				const err = await rejection(
+					addBrandAsset(
+						w.ctx,
+						w.admin,
+						{ workspaceId: null },
+						unreadable,
+						purpose,
+					),
+				);
+				expect(err).toMatchObject({
+					code: "validation",
+					message: "No pudimos leer el tamaño de la imagen",
+					details: { field: "file" },
+				});
+			}
+			expect(w.ctx.storedFiles.size).toBe(0);
+		},
+	);
 
 	it.each([
 		["an SVG", SVG],

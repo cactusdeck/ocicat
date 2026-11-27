@@ -1774,7 +1774,8 @@ const en: Record<keyof typeof es, string> = {
 	"appearance.loginImage.hint":
 		"PNG, JPEG or WebP, up to 2 MB and 8000 × 8000 pixels. Shown beside the card on screens 900 px or wider. It is public: a photo may carry where it was taken (EXIF); remove it before uploading.",
 	"appearance.loginImage.tooBig": "The file is too large (2 MB maximum)",
-	"appearance.logo.hint": "PNG, JPEG or WebP, up to 512 KB.",
+	"appearance.logo.hint":
+		"PNG, JPEG or WebP, up to 512 KB and 8000 × 8000 pixels.",
 	"appearance.logo.choose": "Choose a file",
 	"appearance.logo.replace": "Change",
 	"appearance.logo.remove": "Remove",
