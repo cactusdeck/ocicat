@@ -15,6 +15,34 @@ export const closingResponse = (app: string): Response =>
 		headers: { "cache-control": "no-store", connection: "close" },
 	});
 
+type Socket = ServerResponse["req"]["socket"];
+
+/**
+ * Who waits for each socket's `close`: one listener per socket, however many
+ * pipelined answers wait on it (anyone may pipeline 16 requests without an account).
+ */
+const socketWaiters = new WeakMap<Socket, Set<() => void>>();
+
+/** Calls `over` once `socket` closes; the returned function stops waiting. */
+function onSocketClose(socket: Socket, over: () => void): () => void {
+	let waiters = socketWaiters.get(socket);
+	if (!waiters) {
+		const all = new Set<() => void>();
+		waiters = all;
+		socketWaiters.set(socket, all);
+		const closed = () => {
+			socketWaiters.delete(socket);
+			for (const waiter of all) waiter();
+		};
+		socket.once("close", closed);
+	}
+	waiters.add(over);
+	const mine = waiters;
+	return () => {
+		mine.delete(over);
+	};
+}
+
 /** Resolves once `outgoing` has gone out whole, or its connection is gone. */
 function sent(outgoing: ServerResponse): Promise<void> {
 	const { socket } = outgoing.req;
@@ -22,13 +50,14 @@ function sent(outgoing: ServerResponse): Promise<void> {
 	// A pipelined answer waits for the socket, and then has no `close` of its own.
 	const queued = outgoing.socket === null;
 	return new Promise((resolve) => {
+		let stopWaiting = () => {};
 		const over = () => {
 			outgoing.off("close", over);
-			if (queued) socket.off("close", over);
+			stopWaiting();
 			resolve();
 		};
 		outgoing.on("close", over);
-		if (queued) socket.on("close", over);
+		if (queued) stopWaiting = onSocketClose(socket, over);
 	});
 }
 

@@ -508,6 +508,34 @@ describe("what was in flight keeps the policy and the hook", {
 		expect(await shutdown.finished()).toBe(true);
 	});
 
+	it("16 pipelined requests on one connection add no listener past the limit", async () => {
+		const w = await world({}, { extension: false });
+		const warnings: string[] = [];
+		const onWarning = (warning: Error) => warnings.push(warning.name);
+		process.on("warning", onWarning);
+		try {
+			const socket = connect(Number(new URL(w.url).port), "127.0.0.1");
+			await new Promise((r) => socket.once("connect", r));
+			socket.on("error", () => {});
+			let got = "";
+			socket.setEncoding("utf8");
+			socket.on("data", (chunk: string) => {
+				got += chunk;
+			});
+			socket.write("GET /api/v1/health HTTP/1.1\r\nHost: x\r\n\r\n".repeat(16));
+			const deadline = Date.now() + 5_000;
+			while ((got.match(/HTTP\/1\.1 200/g) ?? []).length < 16) {
+				if (Date.now() > deadline) throw new Error("not all 16 answered");
+				await sleep(20);
+			}
+			socket.destroy();
+			await sleep(50);
+			expect(warnings).not.toContain("MaxListenersExceededWarning");
+		} finally {
+			process.off("warning", onWarning);
+		}
+	});
+
 	it("a client that went away while its answer went out holds nothing", async () => {
 		const w = await world();
 		const cut = new AbortController();
