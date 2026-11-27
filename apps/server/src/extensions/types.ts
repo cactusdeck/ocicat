@@ -149,7 +149,11 @@ export type BeforeTool = (q: {
  * drain's 5 s `css` and `mail` are not asked any more, like the routes.
  */
 export interface BrandParts {
-	/** `false` hides "Powered by Pulso" on the sign-in screens; `true` by default. */
+	/**
+	 * `false` hides "Powered by Pulso" on the sign-in screens and "Sent with
+	 * Pulso" under Pulso's mails (unless `mailFooter` gives its own line);
+	 * `true` by default. `appName` alone hides neither.
+	 */
 	showPoweredBy?: boolean;
 	/**
 	 * What the app is called ("Pulso" by default): a name of one line, 60
@@ -164,16 +168,18 @@ export interface BrandParts {
 	 */
 	appName?: "instance" | (string & {});
 	/**
-	 * The line under every mail in place of "Sent with Pulso", as text; `null`
-	 * = none. Synchronous and quick: nothing can cut it short. Throwing, or
-	 * answering anything else, leaves Pulso's line.
+	 * The line under every mail in place of "Sent with Pulso", as text of
+	 * 4,000 characters at most (`core.MAIL_FOOTER_MAX`); `null` = none.
+	 * Synchronous and quick: nothing can cut it short. Throwing, or answering
+	 * anything else, leaves Pulso's line (none with `showPoweredBy: false`).
 	 */
 	mailFooter?: BrandHooks["mailFooter"];
 	/**
 	 * A whole mail instead of Pulso's (`core.MAIL_TEMPLATES`, with the `vars`
 	 * of `core.MailTemplateVars`); `null` = Pulso's. `vars` are plain text:
-	 * `core.escapeHtml` them into HTML, and never log them, for they carry
-	 * one-time links. Throwing, an answer that is not a mail or taking over
+	 * `core.escapeHtml` them into HTML, which escapes `& < > "` but not `'`,
+	 * so put them in text or in double-quoted attributes only. Never log them:
+	 * they carry one-time links. Throwing, an answer that is not a mail or taking over
 	 * 2 s (`core.BRAND_WAIT_MS`) leaves Pulso's mail, with a warning that says
 	 * nothing of what was thrown. The subject is kept to one line. Never
 	 * called inside a transaction.

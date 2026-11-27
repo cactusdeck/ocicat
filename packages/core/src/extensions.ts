@@ -59,6 +59,11 @@ export interface BrandHooks {
 	 * that renames it (`installationNamed`).
 	 */
 	appNameIsInstallation?: boolean;
+	/**
+	 * The brand hides "Powered by Pulso": Pulso's mails go without "Sent with
+	 * Pulso" too, unless `mailFooter` gives a line of its own.
+	 */
+	hidePoweredBy?: boolean;
 	/** In place of "Sent with Pulso", as text; `null` = no footer. */
 	mailFooter?: (locale: Locale) => string | null;
 	/**

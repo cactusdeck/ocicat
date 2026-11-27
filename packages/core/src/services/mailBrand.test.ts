@@ -7,6 +7,7 @@ import { MAIL_DAY, mailWorld } from "../testing/mailFixtures";
 import {
 	BRAND_WAIT_MS,
 	loadMailBrand,
+	MAIL_FOOTER_MAX,
 	MAIL_TEMPLATES,
 	type MailBlock,
 	type MailBrand,
@@ -162,6 +163,91 @@ describe("loadMailBrand", () => {
 		expect(ctx.warnings.join().includes(SECRET)).toBe(false);
 		// A promise that failed must not go unhandled.
 		await new Promise((resolve) => setTimeout(resolve, 0));
+	});
+});
+
+describe("the credit, when the brand hides powered by", () => {
+	it("no footer at all without one of the module's", async () => {
+		const ctx = await createTestCtx();
+		plug(ctx, { hidePoweredBy: true });
+		expect((await loadMailBrand(ctx, "es")).footer).toBeNull();
+		expect(ctx.warnings).toEqual([]);
+	});
+
+	it("the module's footer still wins", async () => {
+		const ctx = await createTestCtx();
+		plug(ctx, { hidePoweredBy: true, mailFooter: () => "Pie de Acme" });
+		expect((await loadMailBrand(ctx, "es")).footer).toBe("Pie de Acme");
+	});
+
+	it("a footer that fails falls back to no credit, with a warning", async () => {
+		const ctx = await createTestCtx();
+		plug(ctx, {
+			hidePoweredBy: true,
+			mailFooter: () => {
+				throw new Error(MARKER);
+			},
+		});
+		expect((await loadMailBrand(ctx, "es")).footer).toBeNull();
+		expect(ctx.warnings.length).toBe(1);
+	});
+
+	it.each(MAIL_TEMPLATES)("%s: goes out without it", async (name) => {
+		const w = await mailWorld("en");
+		plug(w.ctx, { hidePoweredBy: true });
+		expect(holds(await w.send[name](), CREDIT.en)).toEqual([false, false]);
+	});
+});
+
+describe("the footer's size", () => {
+	it("takes up to MAIL_FOOTER_MAX characters", async () => {
+		const ctx = await createTestCtx();
+		const footer = "p".repeat(MAIL_FOOTER_MAX);
+		plug(ctx, { mailFooter: () => footer });
+		expect((await loadMailBrand(ctx, "es")).footer === footer).toBe(true);
+		expect(ctx.warnings).toEqual([]);
+	});
+
+	it.each([
+		[undefined, "Community's credit"],
+		[true, "no credit"],
+	] as const)(
+		"over it (hidden %s): %s, with one warning",
+		async (hide, _what) => {
+			const ctx = await createTestCtx();
+			plug(ctx, {
+				...(hide ? { hidePoweredBy: true } : {}),
+				mailFooter: () => "p".repeat(MAIL_FOOTER_MAX + 1),
+			});
+			expect((await loadMailBrand(ctx, "es")).footer).toBe(
+				hide ? null : undefined,
+			);
+			expect(ctx.warnings.length).toBe(1);
+		},
+	);
+});
+
+describe("the vars of a template", () => {
+	it("are built only when the module has a template", async () => {
+		const ctx = await createTestCtx();
+		let built = 0;
+		const vars = () => {
+			built++;
+			return { inviteUrl: SECRET, workspaceName: "E", inviterName: "Ana" };
+		};
+		await renderBrandedMail(ctx, "invitation", BRAND, "es", BODY, {}, vars);
+		plug(ctx, { mailFooter: () => null });
+		await renderBrandedMail(ctx, "invitation", BRAND, "es", BODY, {}, vars);
+		expect(built).toBe(0);
+		let seen = false;
+		plug(ctx, {
+			mail: async (q: { vars: Record<string, string> }) => {
+				seen = q.vars.workspaceName === "E";
+				return null;
+			},
+		});
+		await renderBrandedMail(ctx, "invitation", BRAND, "es", BODY, {}, vars);
+		expect([built, seen]).toEqual([1, true]);
 	});
 });
 

@@ -482,14 +482,15 @@ export async function renderDigest(
 		locale,
 		body,
 		{ unsubscribeUrl },
-		{
+		// Built only for a module's template.
+		() => ({
 			day: row.day,
 			unread: JSON.stringify(unread),
 			dueToday: JSON.stringify(dueToday),
 			overdue: JSON.stringify(overdue),
 			cyclesEnding: JSON.stringify(cyclesEnding),
 			unsubscribeUrl,
-		},
+		}),
 	);
 	return {
 		to: person.email,

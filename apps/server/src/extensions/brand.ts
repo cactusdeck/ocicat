@@ -142,9 +142,11 @@ export function plannedBrand(
 			return "";
 		},
 		hooks:
-			named || mail || mailFooter
+			named || mail || mailFooter || !shown
 				? {
 						...named,
+						// No "Sent with Pulso" either, unless the module's own footer.
+						...(shown ? {} : { hidePoweredBy: true }),
 						// Synchronous: core calls it at once, so there is nothing to wait for.
 						...(mailFooter ? { mailFooter } : {}),
 						// What it throws is core's to contain, and is never read: it may carry the links.

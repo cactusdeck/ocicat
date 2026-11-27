@@ -89,6 +89,8 @@ export const BRAND_WAIT_MS = 2_000;
 export const MAIL_SUBJECT_MAX = 200;
 /** The longest HTML, and the longest text, a module's mail may have. */
 export const MAIL_BODY_MAX = 1_000_000;
+/** The longest footer a module may give, in characters. */
+export const MAIL_FOOTER_MAX = 4_000;
 
 const WORDS = {
 	es: {
@@ -215,24 +217,34 @@ export function renderMail(
 	return { text, html };
 }
 
-/** The footer of the extension's brand; Community's (`undefined`) for anything but text or `null`. */
+/**
+ * The footer of the extension's brand. Without one of the module's, or when
+ * it fails (anything but text up to `MAIL_FOOTER_MAX` or `null`), it is
+ * Community's: "Sent with Pulso" (`undefined`), or none when the brand hides
+ * powered by.
+ */
 function brandFooter(
 	ctx: Pick<Ctx, "hooks" | "log">,
 	locale: Locale,
 ): string | null | undefined {
 	const hooks = ctx.hooks.brand;
-	if (!hooks?.mailFooter) return undefined;
+	const community = hooks?.hidePoweredBy ? null : undefined;
+	if (!hooks?.mailFooter) return community;
 	try {
 		const footer: unknown = hooks.mailFooter(locale);
 		if (footer === null) return null;
-		if (typeof footer === "string") return footer.trim() === "" ? null : footer;
+		if (typeof footer === "string" && footer.length <= MAIL_FOOTER_MAX)
+			return footer.trim() === "" ? null : footer;
 		// A promise, say: one that fails must not go unhandled.
-		void Promise.resolve(footer).catch(() => {});
+		if (typeof footer !== "string")
+			void Promise.resolve(footer).catch(() => {});
 	} catch {
 		// Never read: whatever a module throws, the mail goes out.
 	}
-	ctx.log.warn("the extension's mail footer failed: Community's is used");
-	return undefined;
+	ctx.log.warn(
+		`the extension's mail footer failed (or is over ${MAIL_FOOTER_MAX} characters): Community's is used`,
+	);
+	return community;
 }
 
 /**
@@ -294,14 +306,13 @@ const LATE = Symbol("late");
 /** The mail the module writes, or `null`, with a warning that never says what it threw. */
 async function moduleMail(
 	ctx: Pick<Ctx, "hooks" | "log">,
-	q: {
-		template: MailTemplateName;
-		locale: Locale;
-		vars: Record<string, string>;
-	},
+	template: MailTemplateName,
+	locale: Locale,
+	vars: () => Record<string, string>,
 ): Promise<{ subject: string; html: string; text: string } | null> {
 	const hooks = ctx.hooks.brand;
 	if (!hooks?.mail) return null;
+	const q = { template, locale, vars: vars() };
 	let timer: unknown;
 	const late = new Promise<typeof LATE>((resolve) => {
 		timer = setTimeout(() => resolve(LATE), BRAND_WAIT_MS);
@@ -341,16 +352,13 @@ export async function renderBrandedMail<N extends MailTemplateName>(
 	locale: Locale,
 	body: MailBlock[],
 	footer: { unsubscribeUrl?: string },
-	vars: MailTemplateVars[N],
+	/** Or a function that builds them, called only when the module has a template. */
+	vars: MailTemplateVars[N] | (() => MailTemplateVars[N]),
 ): Promise<{ subject?: string; text: string; html: string }> {
-	const custom = await moduleMail(ctx, {
-		template: name,
-		locale,
-		vars: {
-			...vars,
-			instanceName: brand.instanceName,
-			instanceUrl: brand.publicUrl,
-		},
-	});
+	const custom = await moduleMail(ctx, name, locale, () => ({
+		...((typeof vars === "function" ? vars() : vars) as Record<string, string>),
+		instanceName: brand.instanceName,
+		instanceUrl: brand.publicUrl,
+	}));
 	return custom ?? renderMail(brand, locale, body, footer);
 }

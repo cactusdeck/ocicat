@@ -281,12 +281,13 @@ export async function renderNotice(
 		locale,
 		body,
 		{ unsubscribeUrl },
-		{
+		// Built only for a module's template.
+		() => ({
 			items: JSON.stringify(items),
 			more: String(rest),
 			inboxUrl: first.inboxUrl,
 			unsubscribeUrl,
-		},
+		}),
 	);
 	return {
 		to: person.email,

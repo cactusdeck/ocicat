@@ -170,7 +170,8 @@ describe("/instance says the brand", () => {
 			appName: "Uno",
 			mcpName: "pulso",
 		});
-		expect((await loadMailBrand(w.t.ctx, "es")).footer).toBeUndefined();
+		// Its showPoweredBy: false, read then, and not the footer added since.
+		expect((await loadMailBrand(w.t.ctx, "es")).footer).toBeNull();
 	});
 
 	it("goes with the extension, and pulso.json never carries it", async () => {
@@ -417,6 +418,24 @@ describe("the mail seams through the host", () => {
 		const plain = await w.invite("otro@example.com");
 		expect(plain.subject).not.toBe(CUSTOM.subject);
 		expect(plain.text.includes("Enviado con Pulso")).toBe(true);
+	});
+
+	it("showPoweredBy false takes the credit off Pulso's mails too", async () => {
+		const w = await world();
+		await w.activate({ showPoweredBy: false });
+		const mail = await w.invite();
+		expect(mail.text.includes("Enviado con Pulso")).toBe(false);
+		expect(mail.html.includes("Enviado con Pulso")).toBe(false);
+		expect(mail.text.includes("/invite/")).toBe(true);
+		await w.activate({ showPoweredBy: false, mailFooter: () => "Pie" });
+		const own = await w.invite("otro@example.com");
+		expect([
+			own.text.includes("Pie"),
+			own.text.includes("Enviado con"),
+		]).toEqual([true, false]);
+		await w.activate({ appName: "Tablero" });
+		const named = await w.invite("tercero@example.com");
+		expect(named.text.includes("Enviado con Pulso")).toBe(true);
 	});
 
 	it("only the footer: Community's mail with it", async () => {
