@@ -635,6 +635,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		const brand = plannedBrand(parts.brand, {
 			enter: () => enterPlan(plan),
 			warn: (m) => log.warn(`${tag} ${m}`),
+			now: () => ctx.now(),
 		});
 		const { policy } = parts;
 		const plan: Plugged = {

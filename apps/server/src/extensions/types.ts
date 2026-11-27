@@ -186,8 +186,9 @@ export interface BrandParts {
 	 */
 	mail?: BrandHooks["mail"];
 	/**
-	 * Appended to the public `/theme.css` and asked on each request of it, so
-	 * keep it quick: a failure, or over 2 s, serves the theme alone.
+	 * Appended to the public `/theme.css`. Asked at most once a minute per
+	 * activation (`BRAND_CSS_TTL_MS`), and its answer, a failure included,
+	 * served meanwhile: a failure, or over 2 s, serves the theme alone.
 	 */
 	css?: () => Promise<string>;
 	/**

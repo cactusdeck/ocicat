@@ -21,6 +21,12 @@ const MCP_NAME_SHAPE = /^[a-z0-9-]{1,32}$/;
 const NOT_IN_A_NAME = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 /** The most CSS a module may append to `/theme.css`, in UTF-8 bytes. */
 export const BRAND_CSS_MAX_BYTES = 256 * 1024;
+/**
+ * How long an activation's answer to `css` is served before asking again:
+ * `/theme.css` is public and asked on every page, so neither a slow module nor
+ * one that fails holds or logs every load.
+ */
+export const BRAND_CSS_TTL_MS = 60_000;
 
 export type PlannedBrand = {
 	branding: PublishedExtension["branding"];
@@ -65,6 +71,8 @@ export function plannedBrand(
 		/** Enters this very activation; `null` once it is out. */
 		enter(): ExtensionCall | null;
 		warn(message: string): void;
+		/** The clock `BRAND_CSS_TTL_MS` is measured on. */
+		now(): number;
 	},
 ): PlannedBrand {
 	const { showPoweredBy, appName, mcpName } = given ?? {};
@@ -109,6 +117,31 @@ export function plannedBrand(
 	const mailFooter = given?.mailFooter?.bind(given);
 	// Said once per activation: `/theme.css` is public, and asked on every page.
 	let tooBig = false;
+	/** The last answer to `css`, asked at `at` (in flight while it is pending). */
+	let lastCss: { at: number; text: Promise<string> } | null = null;
+
+	/** What `css` answers now, through `call`: "" (and a warning) unless fit to serve. */
+	async function askCss(
+		call: ExtensionCall,
+		css: () => Promise<string>,
+	): Promise<string> {
+		try {
+			const text: unknown = await answerOf(call, css);
+			if (typeof text !== "string")
+				deps.warn("brand.css no devolvió texto: se sirve solo el tema");
+			else if (Buffer.byteLength(text) <= BRAND_CSS_MAX_BYTES) return text;
+			else if (!tooBig) {
+				tooBig = true;
+				deps.warn(
+					`brand.css pasa de ${BRAND_CSS_MAX_BYTES / 1024} KB: se sirve solo el tema (no se vuelve a avisar hasta otra activación)`,
+				);
+			}
+		} catch (e) {
+			const why = wasAbandoned(e) ? "no respondió a tiempo" : thrownMessage(e);
+			deps.warn(`falló brand.css: ${why}`);
+		}
+		return "";
+	}
 	const named: BrandHooks | null = !renamed
 		? null
 		: name === "instance"
@@ -120,26 +153,14 @@ export function plannedBrand(
 		mcpName: server,
 		async css() {
 			if (!css) return "";
+			const now = deps.now();
+			// Shared while in flight, and kept a minute, failures included.
+			if (lastCss && now - lastCss.at < BRAND_CSS_TTL_MS) return lastCss.text;
 			const call = deps.enter();
 			if (!call) return "";
-			try {
-				const text: unknown = await answerOf(call, css);
-				if (typeof text !== "string")
-					deps.warn("brand.css no devolvió texto: se sirve solo el tema");
-				else if (Buffer.byteLength(text) <= BRAND_CSS_MAX_BYTES) return text;
-				else if (!tooBig) {
-					tooBig = true;
-					deps.warn(
-						`brand.css pasa de ${BRAND_CSS_MAX_BYTES / 1024} KB: se sirve solo el tema (no se vuelve a avisar hasta otra activación)`,
-					);
-				}
-			} catch (e) {
-				const why = wasAbandoned(e)
-					? "no respondió a tiempo"
-					: thrownMessage(e);
-				deps.warn(`falló brand.css: ${why}`);
-			}
-			return "";
+			const text = askCss(call, css);
+			lastCss = { at: now, text };
+			return text;
 		},
 		hooks:
 			named || mail || mailFooter || !shown

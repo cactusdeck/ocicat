@@ -19,6 +19,7 @@ import { makeTestApp, SETUP_BODY } from "../testing/client";
 import { bootMcp } from "../testing/mcp";
 import { deferred, sleep, within } from "../testing/shutdown";
 import { bootWork } from "../testing/work";
+import { BRAND_CSS_TTL_MS } from "./brand";
 import { sampleExtension } from "./testing/sampleExtension";
 import type { BrandParts } from "./types";
 
@@ -256,6 +257,9 @@ describe("/theme.css with the module's CSS", () => {
 		expect((await w.css({ "if-none-match": etag })).status).toBe(304);
 
 		css = ".b{}";
+		// Asked again once what it answered is a minute old.
+		expect((await w.css({ "if-none-match": etag })).status).toBe(304);
+		w.t.ctx.advance(BRAND_CSS_TTL_MS);
 		const changed = await w.css({ "if-none-match": etag });
 		expect(changed.status).toBe(200);
 		expect(changed.text.endsWith(".b{}")).toBe(true);
@@ -265,6 +269,50 @@ describe("/theme.css with the module's CSS", () => {
 		const after = await w.css();
 		expect(after.text).toBe(base.text);
 		expect(after.res.headers.get("etag")).toBe(before);
+	});
+
+	it("asks the module once a minute at most, concurrent requests included", async () => {
+		const w = await world();
+		let asked = 0;
+		await w.activate({
+			css: async () => {
+				asked++;
+				await sleep(50);
+				return `.n${asked}{}`;
+			},
+		});
+		const [a, b] = await Promise.all([w.css(), w.css()]);
+		expect(a.text.endsWith(".n1{}")).toBe(true);
+		expect(b.text).toBe(a.text);
+		expect((await w.css()).text).toBe(a.text);
+		expect(asked).toBe(1);
+		w.t.ctx.advance(BRAND_CSS_TTL_MS - 1);
+		await w.css();
+		expect(asked).toBe(1);
+		w.t.ctx.advance(1);
+		expect((await w.css()).text.endsWith(".n2{}")).toBe(true);
+		expect(asked).toBe(2);
+		// A new activation asks at once.
+		await w.activate({ css: async () => ".fresh{}" });
+		expect((await w.css()).text.endsWith(".fresh{}")).toBe(true);
+	});
+
+	it("a failing CSS is asked, and said, once a minute at most", async () => {
+		const w = await world();
+		let asked = 0;
+		await w.activate({
+			css: async () => {
+				asked++;
+				throw new Error("sin CSS");
+			},
+		});
+		for (let i = 0; i < 5; i++) await w.css();
+		const said = () =>
+			w.t.ctx.warnings.filter((m) => m.includes("falló brand.css")).length;
+		expect([asked, said()]).toEqual([1, 1]);
+		w.t.ctx.advance(BRAND_CSS_TTL_MS);
+		await w.css();
+		expect([asked, said()]).toEqual([2, 2]);
 	});
 
 	it("keeps the installation's colors in front", async () => {
@@ -286,6 +334,7 @@ describe("/theme.css with the module's CSS", () => {
 		await w.activate({ css: async () => css });
 		expect((await w.css()).text.endsWith(css)).toBe(true);
 		css += "x";
+		w.t.ctx.advance(BRAND_CSS_TTL_MS);
 		for (let i = 0; i < 3; i++) {
 			const res = await w.css();
 			expect([res.status, res.text === base.text]).toEqual([200, true]);
