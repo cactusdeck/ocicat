@@ -1,4 +1,4 @@
-import { getTableName, is, type SQL, sql } from "drizzle-orm";
+import { type Column, getTableName, is, type SQL, sql } from "drizzle-orm";
 import { PgDatabase, PgTable, alias as pgAlias } from "drizzle-orm/pg-core";
 import {
 	type BuildAliasTable,
@@ -71,6 +71,134 @@ export async function blockEdgesFrom(
 	);
 }
 
+// Sets of values travel as ONE JSON parameter: the SQL text is the same for
+// any length, so a statement is prepared once per call site (`preparingShort`)
+// instead of once per length, and no list ever hits a parameter limit.
+
+/** A name `jsonRows` and `jsonText` write into the SQL text: plain lower-case. */
+const SQL_NAME = /^[a-z][a-z0-9_]*$/;
+
+function sqlName(name: string, what: string): string {
+	if (!SQL_NAME.test(name)) throw new Error(`not a ${what}: ${name}`);
+	return name;
+}
+
+/**
+ * `column IN (the strings of values)`, with `values` as one JSON parameter:
+ * SQLite `IN (SELECT value FROM json_each(?))`, PostgreSQL
+ * `IN (SELECT jsonb_array_elements_text($1::jsonb))`. An empty list matches
+ * nothing. For text columns (ids).
+ */
+export function inJsonList(
+	db: DbOrTx,
+	column: Column,
+	values: readonly string[],
+): SQL {
+	return sql`${column} IN ${jsonList(db, values)}`;
+}
+
+/** `(SELECT <each string of values>)`, one JSON parameter. */
+function jsonList(db: DbOrTx, values: readonly string[]): SQL {
+	const json = JSON.stringify(values);
+	return dialectOf(db) === "sqlite"
+		? sql`(SELECT value FROM json_each(${json}))`
+		: sql`(SELECT jsonb_array_elements_text(${json}::jsonb))`;
+}
+
+/** A column of `jsonRows`: `int` holds instants too (bigint in PostgreSQL). */
+export type JsonRowsColumn = { name: string; type: "text" | "int" | "real" };
+
+const PG_TYPE = { text: "text", int: "bigint", real: "double precision" };
+
+/**
+ * `rows` as a table to select, join or `UPDATE … FROM`, named `alias`, with
+ * one JSON parameter: SQLite `(SELECT json_extract(value, '$.c') AS "c", …
+ * FROM json_each(?)) AS "alias"`, PostgreSQL `jsonb_to_recordset($1::jsonb)
+ * AS "alias"("c" text, …)`. A key a row lacks reads as NULL. Names (alias and
+ * columns) are plain lower-case identifiers, written as they are: refer to
+ * them as `alias.c`. `int` is a PostgreSQL bigint (an instant in ms does not
+ * fit in an int4) and `real` a double precision; SQLite keeps the JSON
+ * number.
+ */
+export function jsonRows(
+	db: DbOrTx,
+	alias: string,
+	cols: readonly JsonRowsColumn[],
+	rows: readonly Record<string, string | number | null>[],
+): SQL {
+	const name = sqlName(alias, "table alias");
+	if (cols.length === 0) throw new Error("jsonRows needs a column");
+	const names = cols.map((c) => sqlName(c.name, "column name"));
+	const json = JSON.stringify(rows);
+	if (dialectOf(db) === "sqlite") {
+		const select = names
+			.map((c) => `json_extract(value, '$.${c}') AS "${c}"`)
+			.join(", ");
+		return sql`(SELECT ${sql.raw(select)} FROM json_each(${json})) AS ${sql.raw(`"${name}"`)}`;
+	}
+	const defs = cols
+		.map((c, i) => `"${names[i]}" ${PG_TYPE[c.type]}`)
+		.join(", ");
+	return sql`jsonb_to_recordset(${json}::jsonb) AS ${sql.raw(`"${name}"(${defs})`)}`;
+}
+
+/**
+ * The value of `key` in a JSON text column, as SQL: SQLite `json_extract(col,
+ * '$.key')`, PostgreSQL `(col::jsonb ->> 'key')`. For keys that hold strings
+ * (ids): PostgreSQL gives every value as text. NULL when the key is missing;
+ * a row whose text is not JSON makes the query fail.
+ */
+export function jsonText(
+	db: DbOrTx,
+	column: Column,
+	key: string,
+): SQL<string | null> {
+	if (!/^[A-Za-z]+$/.test(key)) throw new Error(`not a JSON key: ${key}`);
+	return dialectOf(db) === "sqlite"
+		? sql<string | null>`json_extract(${column}, ${sql.raw(`'$.${key}'`)})`
+		: sql<string | null>`(${column}::jsonb ->> ${sql.raw(`'${key}'`)})`;
+}
+
+/**
+ * The tasks `ids` and every ancestor of theirs (following `parent_id`), each
+ * once, trashed ones included: what checking a new parent needs, in one
+ * recursive query with the same text for any number of ids. `UNION` keeps a
+ * loop finite. Unknown ids are left out.
+ */
+export async function ancestorsOf(
+	db: DbOrTx,
+	ids: readonly string[],
+): Promise<
+	{
+		id: string;
+		parentId: string | null;
+		projectId: string;
+		deletedAt: number | null;
+	}[]
+> {
+	const rows = await rowsRaw<{
+		id: string;
+		parentId: string | null;
+		projectId: string;
+		deletedAt: number | string | null;
+	}>(
+		db,
+		sql`WITH RECURSIVE up(id, parent_id, project_id, deleted_at) AS (
+			SELECT t.id, t.parent_id, t.project_id, t.deleted_at FROM tasks t WHERE t.id IN ${jsonList(db, ids)}
+			UNION
+			SELECT t.id, t.parent_id, t.project_id, t.deleted_at
+			FROM up JOIN tasks t ON t.id = up.parent_id
+		)
+		SELECT id, parent_id AS "parentId", project_id AS "projectId", deleted_at AS "deletedAt" FROM up`,
+	);
+	return rows.map((r) => ({
+		id: r.id,
+		parentId: r.parentId,
+		projectId: r.projectId,
+		deletedAt: r.deletedAt === null ? null : Number(r.deletedAt),
+	}));
+}
+
 /**
  * Hands a drizzle PostgreSQL database to the services with the type they use.
  * A plain cast, never a wrapper: `runTx` queues writers by the identity of
@@ -112,7 +240,12 @@ export const PG_PREPARE_MAX = { params: 50, sqlLength: 4096 };
  */
 const VALUE_LIST = /\bin \(\$\d|\), \(\$\d/i;
 
-const preparable = (query: string, params: unknown[] | undefined) =>
+/**
+ * Whether `preparingShort` prepares a statement: it has parameters, at most
+ * `PG_PREPARE_MAX` of them and of SQL, and no list of values whose length is
+ * the caller's (`VALUE_LIST`).
+ */
+export const isPreparable = (query: string, params?: unknown[]): boolean =>
 	params !== undefined &&
 	params.length > 0 &&
 	params.length <= PG_PREPARE_MAX.params &&
@@ -145,7 +278,9 @@ export function preparingShort<T extends object>(client: T): T {
 						target,
 						query,
 						params,
-						preparable(query, params) ? { ...options, prepare: true } : options,
+						isPreparable(query, params)
+							? { ...options, prepare: true }
+							: options,
 					);
 			if (prop === "begin" || prop === "savepoint")
 				return (...args: unknown[]) => {
