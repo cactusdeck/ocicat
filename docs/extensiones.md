@@ -11,6 +11,7 @@ El servidor recibe un objeto `Extension` ya importado: `{ id, version, apiVersio
 - `id` cumple `^[a-z][a-z0-9]{1,30}$` (sin guiones: así `ext_<id>_` nunca es el prefijo de las tablas de otro id) y es el **prefijo de todo**: rutas `/api/v1/ext/<id>/…`, herramientas MCP `<id>_<nombre>`, acciones `ext.<id>.…`, tablas `ext_<id>_*`, archivos `ext/<id>/…`, claves de texto `ext.<id>.…` y eventos en vivo.
 - Otro `apiVersion` deja la extensión `incompatible`, sin llamar a `setup`.
 - Si `setup` lanza, un nombre choca o una pieza no tiene la forma pedida, se deshace lo registrado y el estado queda `failed` con el mensaje (sin pila).
+- `setup` y `start` tienen **15 s** cada uno. Un `setup` que no termina a tiempo deja la activación `failed`; si termina después, sus piezas reciben `dispose` y nunca se enchufan. Un `start` que no termina a tiempo cuenta como uno que lanza. Lo lento (una carga inicial, una conexión que tarda) va en segundo plano.
 
 ### `HostApi`, lo que recibe `setup`
 
@@ -41,7 +42,7 @@ Todas las piezas son opcionales.
 | `brand`                                | Marca blanca (ver "Marca").                                                        |
 | `dispose`                              | Lo último: libera lo que tomó `setup`.                                             |
 
-`host.onChange` avisa justo después de cada cambio de la extensión activa: tras enchufarla (antes de `start`) y tras quitarla (antes de `dispose`).
+`host.onChange` avisa justo después de cada cambio de la extensión activa: tras enchufarla (antes de `start`) y tras quitarla (antes de `dispose`). Un reemplazo es **un solo** cambio, del anterior al nuevo.
 
 ## Reglas
 
@@ -56,6 +57,37 @@ Todas las piezas son opcionales.
 - **Lo síncrono no se puede cortar.** Un callback síncrono que no termina (un `mailFooter`, por ejemplo) bloquea el proceso entero.
 - **Una llamada colgada dentro de `runTx`** retiene la cola y retrasa la desactivación.
 
+## Reemplazar un módulo
+
+Activar otra versión con un módulo activo no deja ningún hueco:
+
+1. El nuevo se prepara con el anterior **todavía activo**: su `setup`, la forma de sus piezas y sus migraciones.
+2. Si algo de eso falla, el nuevo recibe `dispose` y el anterior sigue como estaba, sin `stop` ni `dispose`.
+3. Si no, `stop` del anterior y, en **una sola transacción**, se desenchufa el anterior y se enchufa el nuevo: ninguna petición ni transacción ve un momento sin la política ni los oyentes de uno de los dos. Sus rutas, herramientas y trozo web pasan al nuevo en cuanto termina esa transacción.
+4. `start` del nuevo. Si lanza o no termina en 15 s, se vuelve al anterior (con otro `start`) y el nuevo recibe `dispose`. Si el anterior tampoco arranca, no queda ninguno activo.
+5. Cuando terminan las llamadas del anterior, su `dispose`.
+
+Lo que eso pide al módulo:
+
+- **Migraciones aditivas.** Las del nuevo se aplican mientras el anterior sigue atendiendo: durante unos segundos, el código viejo trabaja sobre el esquema nuevo. Añade tablas, columnas que admitan nulos o tengan valor por defecto e índices; borra o renombra en una versión **posterior** a la que dejó de usarlos.
+- Si el nuevo aplicó migraciones y luego falló, el anterior sigue activo hasta que Pulso se reinicie. Entonces la base tiene migraciones que el anterior no conoce ("datos de una versión más nueva") y queda inactivo hasta que se active una versión que funcione. Las migraciones no se deshacen.
+- Mientras se prepara el nuevo conviven dos `setup` del mismo `id`: nada de lo que haga `setup` puede contar con ser el único.
+
+## Arranque
+
+Pulso activa el módulo guardado **antes** de escuchar: la primera petición ya ve su política. Si su activación falla (también por los 15 s de `setup` o de `start`), Pulso arranca sin él y Administración → Licencia dice por qué. Lo que el módulo publique en vivo durante ese primer `start` se pierde: todavía no hay nadie conectado.
+
+## El módulo firmado
+
+En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el administrador sube en Administración → Licencia ([licencia.md](licencia.md)). Pulso lo verifica entero en memoria y lo importa desde esos bytes (una URL `data:`), nunca releyéndolo del disco:
+
+- El archivo del servidor es **un solo ESM** cuya exportación por defecto es el `Extension`. **Sin imports desnudos**: un `import "hono"` no carga (no hay de dónde resolverlo). Lo compartido llega por `host` (`host.lib`, `host.core`, `host.shared`); `node:*` sí se puede importar. Compílalo con todo dentro, como el trozo web.
+- `id`, `version` y `apiVersion` del `Extension` deben ser los del manifiesto: si no, no se activa (`load_failed`).
+- El trozo web lo sirve Pulso desde los archivos firmados que están bajo la carpeta de `manifest.web` (la entrada es esa ruta, relativa a su carpeta), con el tipo según la extensión del archivo: `.js` y `.mjs`, `.css`, `.json`, `.svg`, `.png` y `.woff2`. Otra extensión no se sirve, el archivo del servidor tampoco, y un `web` que devuelva `setup` se ignora con un aviso.
+- La dirección del trozo sigue a los bytes del manifiesto: otro archivo firmado con la misma versión tiene otra dirección, y ninguna caché sirve el viejo.
+- Cada archivo se importa **una vez** por proceso. Si el mismo módulo se activa otra vez sin reiniciar (al volver a poner la clave, o al volver atrás tras un reemplazo fallido), `setup` se llama de nuevo sobre el mismo objeto: lo que el módulo guarde fuera de `setup` (variables de nivel de archivo) sigue ahí. Guarda el estado dentro de `setup`.
+- Cada versión distinta que se carga se queda en la memoria del proceso hasta reiniciar Pulso: Node no descarga un módulo importado.
+
 ## Tablas propias
 
 - Una sentencia por `--> statement-breakpoint`, como las genera drizzle-kit.
@@ -67,6 +99,7 @@ Todas las piezas son opcionales.
 - Solo sobre nombres `ext_<id>_*`. En PostgreSQL, también los nombres de restricciones `UNIQUE` o de clave primaria y las secuencias llevan el prefijo.
 - **Sin** vistas, disparadores, funciones, tipos, esquemas, `TEMP`/`UNLOGGED`, `CREATE TABLE AS`, `SELECT` suelto, literales `E'…'`/`U&"…"` ni parámetros.
 - **Sin `REFERENCES` a tablas de Pulso.** Las claves foráneas solo entre tablas del módulo.
+- El validador mira la forma de cada sentencia; no es un sandbox. En PostgreSQL, por ejemplo, una columna puede tener como tipo la fila de una tabla de Pulso (`CREATE TABLE ext_<id>_a (t tasks)`), y eso ata la tabla del módulo a la de Pulso. No lo hagas: usa los tipos de siempre.
 - En SQLite, una migración no puede crear una tabla y además borrar un padre que tenga hijos en cascada: dentro de la transacción `PRAGMA foreign_keys=OFF` no hace nada, y se perderían filas. Esa migración se rechaza entera. **Borrar ese padre en una migración posterior sí borra las filas hijas.**
 - `migrations` ausente es una lista vacía. Si la base ya tiene migraciones de ese módulo, se toma como datos de una versión más nueva y la activación queda `failed`.
 - Antes de migrar, en SQLite, Pulso hace una copia de la base. En PostgreSQL no hay copia: avisa en el registro.
@@ -105,13 +138,13 @@ Todas las piezas son opcionales.
 - `/theme.css` es **público**: tiene que ser rápido y sin secretos. Pulso pide `css()` como mucho una vez por minuto en cada activación y sirve esa respuesta mientras tanto (también un fallo). Pasados 2 s, o si falla, se sirve solo el tema; un cambio tarda hasta un minuto en verse.
 - `mail` tiene 2 s. Si lanza, tarda o no devuelve un correo, sale el correo de Pulso. Sus `vars` llevan enlaces de un solo uso: no las registres.
 - Una pestaña abierta ve el nombre nuevo al volver a pedir `/instance`, y el CSS al recargar. Una sesión MCP abierta conserva su nombre: el nuevo vale para las sesiones nuevas.
-- Al reemplazar un módulo hay un instante con la marca de Pulso. Un correo de ese instante, o uno que sale pasado el drenaje del apagado, lleva la plantilla de Pulso.
+- Al reemplazar un módulo, los correos pasan de la marca del anterior a la del nuevo sin hueco; `/theme.css` y el nombre del MCP siguen al módulo activo y, mientras termina el cambio, pueden dar un instante los de Pulso. Un correo que sale pasado el drenaje del apagado lleva la plantilla de Pulso.
 
 ## Apagado
 
 Durante todo el apagado la extensión sigue **activa**: su política, sus oyentes, su marca y `mcp.run` valen hasta el final. El orden es:
 
-1. Desde el primer paso, todo lo nuevo recibe **503** (REST, MCP y tiempo real, también `/api/v1/health`), y los webhooks no empiezan pasadas nuevas.
+1. Desde el primer paso, todo lo nuevo recibe **503** (REST, MCP y tiempo real, también `/api/v1/health`), los webhooks no empiezan pasadas nuevas y no se activa ningún módulo (una clave que lo activaría o una subida también reciben 503).
 2. Se paran los trabajos, el tiempo real y el MCP.
 3. Termina lo que estaba en curso. A los **5 s** se abandonan las llamadas del módulo que sigan: una respuesta en streaming se corta, y `host.mcp.run` responde "Pulso se está cerrando" (con `isError`).
 4. A los **6 s** se cortan las conexiones que queden: un cliente lento puede perder la respuesta.
@@ -119,7 +152,14 @@ Durante todo el apagado la extensión sigue **activa**: su política, sus oyente
 6. Se espera a los `host.mcp.run` en curso y al trabajo de `afterCommit`. Un oyente `afterCommit` nunca debe llamar a `deactivate`.
 7. Se desenchufa el módulo, se llama a `dispose` y se cierra la base.
 
-`stop` y `dispose` tienen **5 s** cada uno, también al desactivar fuera de un apagado: pasado ese tiempo Pulso sigue sin esperarlos, con un aviso en el registro (lo que hagan después corre sin la base asegurada). A los **10 s** el proceso sale con código 1 si algo más sigue colgado (un oyente `afterCommit`, un `mcp.run`); si todo termina antes, sale con 0.
+`stop` y `dispose` tienen **5 s** cada uno, también al desactivar fuera de un apagado: pasado ese tiempo Pulso sigue sin esperarlos, con un aviso en el registro (lo que hagan después corre sin la base asegurada). El apagado entero tiene **10 s**: si termina antes, el proceso sale con 0; si no, sale con código **1** sin cerrar la base en orden. Llegan a los 10 s, por ejemplo:
+
+- `stop` y `dispose` colgados los dos (5 + 5 s);
+- el drenaje que agota sus 5 s (una petición o un `host.mcp.run` del módulo que no termina) y además un `stop` colgado;
+- un oyente `afterCommit` o un `host.mcp.run` que no terminan;
+- una instalación del módulo en curso durante el apagado: la subida es una petición en curso y su activación (hasta 15 s de `setup` y `start`, más las migraciones) puede no caber.
+
+Un `stop` o un `dispose` colgado solo, con lo demás a tiempo, termina antes y sale con 0.
 
 ## La interfaz web
 
@@ -214,3 +254,7 @@ Desde el servidor, `announceExt` publica `{ type: "ext", ext, name, workspaceId,
 - **Pruebas de core:** un oyente en `ctx.hooks` y `afterCommitIdle(ctx)` para esperar lo que corre tras el commit.
 - **Web:** `setChunkImporterForTests` (en `apps/web/src/extensions/loader.ts`) inyecta un trozo falso. `apps/web/src/extensions/extensions.test.tsx` tiene ejemplos de cada ranura.
 - Corre también `pnpm --filter @cactusdeck/pulso-core test:pg` si el módulo tiene datos: las migraciones y los oyentes deben funcionar en los dos dialectos.
+
+## Un módulo firmado de punta a punta
+
+`e2e/fixtures/sample-module/` es un módulo completo, pequeño: un servidor (`server.ts`) con una migración por dialecto y el núcleo de drizzle de `host.dialect`, una ruta, una herramienta MCP y una pestaña de Administración (`web/main.tsx`, con los externos por alias como en "Los externos"). `e2e/license.mjs` lo compila en dos ESM sin imports desnudos y lo firma, con claves que crea en memoria para cada ejecución de `pnpm e2e`; `e2e/license.spec.ts` lo sube en un navegador real, con la CSP de Pulso, lo usa, lo reemplaza, lo quita y lo encuentra activo tras reiniciar, en SQLite y en PostgreSQL.

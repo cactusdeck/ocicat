@@ -8,6 +8,7 @@ Pulso es un tablero de tareas que instalas en tu propio servidor. Estas guías t
 - [Configuración](configuracion.md): correo, entrar con Google o GitHub, almacenamiento S3 y el resto de ajustes.
 - [PostgreSQL](postgresql.md): usar un servidor PostgreSQL en lugar del archivo SQLite, y cómo copiarlo.
 - [Problemas frecuentes](problemas.md): qué mirar cuando algo no funciona.
+- [Licencia y módulo](../licencia.md): la clave de licencia y el módulo firmado que se suben en Administración.
 - Cuando Pulso ya funciona, las guías de integraciones: [Webhooks](../integraciones/webhooks.md), [GitHub](../integraciones/github.md), [Importar desde Jira, Linear y Trello](../integraciones/importar.md) y [Exportar](../integraciones/exportar.md).
 
 ## Qué necesitas
