@@ -488,10 +488,23 @@ export async function addBrandAsset(
 	}
 }
 
-/** Public: the bytes of a logo, or null when it (or its file) is gone. */
+/**
+ * How the bytes of a stored file are read: straight from the store, or through a cache the
+ * caller keeps (a file never changes under its storage key).
+ */
+export type LoadStoredBytes = (
+	storageKey: string,
+	read: () => Promise<Uint8Array | null>,
+) => Promise<Uint8Array | null>;
+
+/**
+ * Public: the bytes of a logo, or null when it (or its file) is gone. The row is read on every
+ * call, so an image removed (or purged) stops being served at once, whatever `load` keeps.
+ */
 export async function getBrandAsset(
 	ctx: Pick<Ctx, "db" | "files">,
 	id: string,
+	load: LoadStoredBytes = (_key, read) => read(),
 ): Promise<{ contentType: string; data: Uint8Array } | null> {
 	const [row] = await ctx.db
 		.select()
@@ -499,6 +512,6 @@ export async function getBrandAsset(
 		.where(eq(brandAssets.id, id))
 		.limit(1);
 	if (!row) return null;
-	const data = await ctx.files.get(row.storageKey);
+	const data = await load(row.storageKey, () => ctx.files.get(row.storageKey));
 	return data ? { contentType: row.contentType, data } : null;
 }

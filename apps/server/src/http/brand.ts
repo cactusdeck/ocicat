@@ -6,11 +6,17 @@ import {
 import { PulsoError, themeToCss } from "@cactusdeck/pulso-shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "./app";
+import { createBytesCache } from "./brandCache";
 import { digest, matches, notModified } from "./conditional";
 import type { AppEnv } from "./session";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_CACHE = "no-cache";
+/**
+ * The brand images kept in memory (logos up to 512 KB, the sign-in image up to 2 MB): anyone may
+ * ask for them without a session, so many readers at once share one copy instead of one each.
+ */
+export const BRAND_BYTES_CACHE = 8 * 1024 * 1024;
 
 /**
  * Public, outside `/api`: the installation's theme as CSS and the logos.
@@ -20,6 +26,7 @@ const NO_CACHE = "no-cache";
  */
 export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
+	const bytes = createBytesCache(BRAND_BYTES_CACHE);
 
 	routes.get("/theme.css", async (c) => {
 		const theme = await getInstanceTheme(ctx);
@@ -47,7 +54,9 @@ export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 
 	routes.get("/brand/:id", async (c) => {
 		const id = c.req.param("id");
-		const asset = UUID.test(id) ? await getBrandAsset(ctx, id) : null;
+		const asset = UUID.test(id)
+			? await getBrandAsset(ctx, id, bytes.load)
+			: null;
 		if (!asset) throw new PulsoError("not_found", "No encontramos esa imagen");
 		return c.body(asset.data as Uint8Array<ArrayBuffer>, 200, {
 			"Content-Type": asset.contentType,

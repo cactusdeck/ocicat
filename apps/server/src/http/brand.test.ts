@@ -1,12 +1,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { brandAssets } from "@cactusdeck/pulso-core";
 import {
 	type BrandAssetDTO,
 	PulsoJson,
 	type ThemeDTO,
 } from "@cactusdeck/pulso-shared";
-import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
 import { tempDir } from "../testing";
 import { PNG, putBytes } from "../testing/brand";
 import { makeTestApp, SETUP_BODY } from "../testing/client";
@@ -208,6 +210,28 @@ describe("GET /brand/:id", () => {
 			);
 			expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
 		}
+	});
+
+	it("many readers at once share one read of the file; the row is still asked every time, so a removed image is a 404 at once", async () => {
+		const { t, ana } = await boot();
+		const asset = (await putBytes(t, ana, "/admin/appearance/assets", PNG))
+			.body as BrandAssetDTO;
+		const get = vi.spyOn(t.ctx.files, "get");
+		const answers = await Promise.all(
+			Array.from({ length: 12 }, () => t.app.request(asset.url)),
+		);
+		for (const res of answers) {
+			expect(res.status).toBe(200);
+			expect(res.headers.get("content-length")).toBe(String(PNG.byteLength));
+			expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+		}
+		expect((await t.app.request(asset.url)).status).toBe(200);
+		expect(get).toHaveBeenCalledTimes(1);
+
+		await t.ctx.db.delete(brandAssets).where(eq(brandAssets.id, asset.id));
+		const gone = await t.app.request(asset.url);
+		expect(gone.status).toBe(404);
+		expect(gone.headers.get("cache-control") ?? "").not.toContain("immutable");
 	});
 
 	it("an unknown id or one that is not a UUID is 404", async () => {
