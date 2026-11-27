@@ -6,8 +6,9 @@ import {
 	type FieldValuesInput,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
+import { jsonRows } from "../db/dialect";
 import {
 	customFieldOptions,
 	customFields,
@@ -109,6 +110,73 @@ export async function writeFieldValue(
 			target: [taskFieldValues.taskId, taskFieldValues.fieldId],
 			set: { ...cols, updatedAt },
 		});
+}
+
+/**
+ * `writeFieldValue` for many values at once, inside the caller's transaction:
+ * each (task, field) of `rows` is cleared and, unless its value is null,
+ * written again with `updatedAt` now. Two statements for any number of rows
+ * (the sets travel as one JSON parameter). No validation, no history.
+ */
+export async function writeFieldValuesSet(
+	ctx: Pick<Ctx, "now">,
+	tx: Tx,
+	rows: { taskId: string; fieldId: string; kind: string; value: FieldValue }[],
+): Promise<void> {
+	if (rows.length === 0) return;
+	const pairs = jsonRows(
+		tx,
+		"p",
+		[
+			{ name: "task_id", type: "text" },
+			{ name: "field_id", type: "text" },
+		],
+		rows.map((r) => ({ task_id: r.taskId, field_id: r.fieldId })),
+	);
+	await tx
+		.delete(taskFieldValues)
+		.where(
+			sql`(${taskFieldValues.taskId}, ${taskFieldValues.fieldId}) IN (SELECT p.task_id, p.field_id FROM ${pairs})`,
+		);
+	const updatedAt = ctx.now();
+	const values = rows.flatMap((r) => {
+		if (r.value === null) return [];
+		const c = columnsOf(r.kind, r.value);
+		return [
+			{
+				task_id: r.taskId,
+				field_id: r.fieldId,
+				text_value: c.textValue ?? null,
+				number_value: c.numberValue ?? null,
+				date_value: c.dateValue ?? null,
+				option_id: c.optionId ?? null,
+				user_id: c.userId ?? null,
+				updated_at: updatedAt,
+			},
+		];
+	});
+	if (values.length === 0) return;
+	const v = jsonRows(
+		tx,
+		"v",
+		[
+			{ name: "task_id", type: "text" },
+			{ name: "field_id", type: "text" },
+			{ name: "text_value", type: "text" },
+			{ name: "number_value", type: "real" },
+			{ name: "date_value", type: "text" },
+			{ name: "option_id", type: "text" },
+			{ name: "user_id", type: "text" },
+			{ name: "updated_at", type: "int" },
+		],
+		values,
+	);
+	// Columns in the table's order (drizzle names them all).
+	await tx
+		.insert(taskFieldValues)
+		.select(
+			sql`SELECT v.task_id, v.field_id, v.text_value, v.number_value, v.date_value, v.option_id, v.user_id, v.updated_at FROM ${v}`,
+		);
 }
 
 const invalid = (

@@ -485,7 +485,7 @@ describe("task event listeners", () => {
 			expect(next.title).toBe("Tres");
 		});
 
-	it("a group undo that fails in its savepoint fires neither listeners' rows nor afterCommit", async () => {
+	it("a group undo that cannot finish reaches no listener: no taskEvents call, no rows, no afterCommit", async () => {
 		const s = await setupTasks();
 		const agent: Actor = {
 			...tokenActor(s.ana.id, s.ws.id, "write"),
@@ -530,8 +530,8 @@ describe("task event listeners", () => {
 		);
 		await afterCommitIdle(s.ctx);
 		expect(result).toEqual({ undone: false, reason: "changed_since" });
-		// The listener ran for the start date inside the savepoint, and its row went with it.
-		expect(listened).toContain("start_date");
+		// The group is decided before anything is written: no listener hears it.
+		expect(listened).toEqual([]);
 		expect(await auditRows(s.ctx)).toEqual([]);
 		expect(after).toEqual([]);
 		const [row] = await s.ctx.db

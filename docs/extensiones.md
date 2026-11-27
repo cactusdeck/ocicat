@@ -42,6 +42,8 @@ Todas las piezas son opcionales.
 | `brand`                                | Marca blanca (ver "Marca").                                                        |
 | `dispose`                              | Lo último: libera lo que tomó `setup`.                                             |
 
+Un deshacer (de un evento o de una sesión) llega a `taskEvents` y a `afterCommit` en **una sola** llamada con todas sus entradas, como cualquier cambio en lote: una tarea puede salir en varias entradas, y un cambio que no se puede deshacer no llega a ningún oyente.
+
 `host.onChange` avisa justo después de cada cambio de la extensión activa: tras enchufarla (antes de `start`) y tras quitarla (antes de `dispose`). Un reemplazo es **un solo** cambio, del anterior al nuevo.
 
 ## Reglas

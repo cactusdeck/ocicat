@@ -38,6 +38,7 @@ import {
 	updateCustomField,
 } from "../services/customFields";
 import { closeCycle, createCycle } from "../services/cycles";
+import type { TaskEventsEntry } from "../services/events";
 import { createLabel, deleteLabel } from "../services/labels";
 import { updateMember } from "../services/members";
 import { createMilestone, updateMilestone } from "../services/milestones";
@@ -917,7 +918,9 @@ const MADE_ID = /^b-(\d{8})$/;
  * - relations are named by `(from, to, type)`, never by id;
  * - the workspace webhooks' deliveries the undo queued are one per (webhook,
  *   task, event) with the union of their `changes` (C2), without ids;
- * - a run of per-project live events compares as a set (`projectRunsAsSets`).
+ * - a run of per-project live events compares as a set (`projectRunsAsSets`);
+ * - the listener's events keep their `id` only where an `undone_by` points
+ *   (one call for the whole undo: `withLinkedIdsOnly`).
  */
 export async function dumpUndoState(ctx: Ctx): Promise<UndoDump> {
 	const world = expectDefined(worlds.get(ctx), "a battery world");
@@ -957,6 +960,9 @@ export async function dumpUndoState(ctx: Ctx): Promise<UndoDump> {
 		ctx.db.select().from(webhookEventDeliveries),
 	]);
 
+	const linked = new Set(
+		events.flatMap((e) => (e.undoneBy === null ? [] : [e.undoneBy])),
+	);
 	const names = new Map<string, string>();
 	for (const e of byOrder(
 		events.filter((e) => made(e.id)),
@@ -1044,7 +1050,28 @@ export async function dumpUndoState(ctx: Ctx): Promise<UndoDump> {
 		},
 		batches: world.batches.map((b) => projectRunsAsSets(b.map(norm))),
 		listener: world.heard.flatMap((e) =>
-			e.kind === "task" ? e.entries.map(norm) : [norm(e)],
+			e.kind === "task"
+				? e.entries.map((entry) => norm(withLinkedIdsOnly(entry, linked)))
+				: [norm(e)],
+		),
+	};
+}
+
+/**
+ * An entry as the listener heard it, keeping an event's `id` only when some
+ * event's `undone_by` points to it. 807e7ab wrote one call per event and set
+ * `id` only on the first event of each undo; one call for the whole undo (the
+ * owner's decision) fixes every id beforehand, so the history keeps its order.
+ * On 807e7ab's entries this changes nothing.
+ */
+function withLinkedIdsOnly(
+	entry: TaskEventsEntry,
+	linked: ReadonlySet<string>,
+): TaskEventsEntry {
+	return {
+		...entry,
+		events: entry.events.map(({ id, ...event }) =>
+			id !== undefined && linked.has(id) ? { ...event, id } : event,
 		),
 	};
 }
