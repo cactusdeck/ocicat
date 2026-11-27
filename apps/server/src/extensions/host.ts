@@ -470,6 +470,13 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		error: (m) => console.error(`[pulso] ${m}`),
 	};
 	let current: Plugged | null = null;
+	/**
+	 * What is plugged in now, changed by `plug`/`unplug` inside the swap's
+	 * transaction (`current` follows once it is over): the routes, tools,
+	 * bearer rules, public posts, chunk, MCP name and CSS read it, so while a swap
+	 * commits they are the old module's or the new one's, never none.
+	 */
+	let plugged: Plugged | null = null;
 	let state: ExtensionStatus = { state: "none" };
 	const watchers = new Set<() => void>();
 	/** A shutdown's drain: when its 5 s end, and the timer that ends them. */
@@ -588,7 +595,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 						"Pulso se está cerrando: la herramienta no se ejecutó.",
 					);
 				// Not from `setup`, nor once this activation is out: its data may already be gone.
-				const call = plan?.live && plan === current ? enter() : null;
+				const call = plan?.live && plan === plugged ? enter() : null;
 				if (!plan || !call)
 					return failure(
 						"La extensión no está activa: la herramienta no se ejecutó.",
@@ -760,6 +767,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		};
 		hooks.brand = p.brand.hooks;
 		p.live = true;
+		plugged = p;
 	};
 	// Harmless on what was never plugged in, and when repeated: what is not
 	// plugged in touches nothing (the token actions and brand are another's).
@@ -774,6 +782,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		hooks.tokenActions = { read: new Set(), write: new Set() };
 		if (hooks.brand === p.brand.hooks) hooks.brand = null;
 		p.live = false;
+		if (plugged === p) plugged = null;
 	};
 	const activeOf = (p: Plugged): ExtensionStatus => ({
 		state: "active",
@@ -880,9 +889,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			});
 		});
 	};
-	const enter = (): ExtensionCall | null => enterPlan(current);
+	const enter = (): ExtensionCall | null => enterPlan(plugged);
 	// A named activation, for the seams that core calls: plugged in, they are
-	// reached from the commit on, a moment before `current` says so.
+	// reached from the commit on, like everything that reads `plugged`.
 	const enterPlan = (p: Plugged | null): ExtensionCall | null => {
 		// `live` goes first: a call that arrives while the unplugging commits stays out.
 		if (!p?.live) return null;
@@ -1213,12 +1222,12 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		status: () => state,
 		active: () => (current ? { ext: current.ext, parts: current.parts } : null),
 		enter,
-		bearerRules: () => (current?.live ? current.bearerRules : []),
-		publicPosts: () => (current?.live ? current.publicPosts : []),
-		tools: () => (current?.live ? current.tools : NO_TOOLS),
-		published: () => current?.published ?? publishedExtension(null),
-		mcpName: () => (current?.live ? current.brand.mcpName : MCP_NAME),
-		brandCss: async () => (current?.live ? current.brand.css() : ""),
+		bearerRules: () => plugged?.bearerRules ?? [],
+		publicPosts: () => plugged?.publicPosts ?? [],
+		tools: () => plugged?.tools ?? NO_TOOLS,
+		published: () => plugged?.published ?? publishedExtension(null),
+		mcpName: () => plugged?.brand.mcpName ?? MCP_NAME,
+		brandCss: async () => (plugged ? plugged.brand.css() : ""),
 		maintenanceSteps: () => current?.steps ?? [],
 		onChange(fn) {
 			watchers.add(fn);

@@ -589,6 +589,51 @@ describe("extension routes while it is being deactivated", {
 	});
 });
 
+describe("while a replacement commits (ronda 1 de T4, I1)", {
+	timeout: 30_000,
+}, () => {
+	it("its routes, tools, MCP name and /theme.css are the old module's or the new one's, never none", async () => {
+		const w = await world();
+		const host = w.t.extensions;
+		// The swap's transaction is held right after its callback, before
+		// `runTx` resolves: a slow COMMIT (a round trip on PostgreSQL).
+		const db = w.t.ctx.db as unknown as {
+			transaction: (...args: unknown[]) => Promise<unknown>;
+		};
+		const commit = db.transaction.bind(db);
+		const inGap = deferred();
+		const release = deferred();
+		const brandBefore = w.t.ctx.hooks.brand;
+		db.transaction = async (...args: unknown[]) => {
+			const result = await commit(...args);
+			// Only the swap puts another module's brand in.
+			if (w.t.ctx.hooks.brand !== brandBefore) {
+				inGap.resolve();
+				await release.promise;
+			}
+			return result;
+		};
+		const next = sampleExtension({ version: "2.0.0" });
+		const swap = host.activate(next);
+		await inGap.promise;
+		try {
+			const route = await w.anon().get(`${EXT}/hello`);
+			expect.soft(route.status).toBe(200);
+			expect.soft(route.body).toMatchObject({ hello: "sample" });
+			expect.soft(host.tools().length).toBeGreaterThan(0);
+			expect.soft(host.bearerRules().length).toBeGreaterThan(0);
+			expect.soft(host.mcpName()).toBe("sample");
+			expect.soft(await host.brandCss()).toContain("/* sample */");
+			const theme = await w.anon().get("/theme.css");
+			expect.soft(theme.text).toContain("/* sample */");
+		} finally {
+			release.resolve();
+		}
+		expect(await swap).toMatchObject({ state: "active", version: "2.0.0" });
+		db.transaction = commit;
+	});
+});
+
 describe("a token on the extension's routes", { timeout: 30_000 }, () => {
 	it("is 403 without a declared rule", async () => {
 		const w = await world({ parts: { bearerRules: undefined } });
