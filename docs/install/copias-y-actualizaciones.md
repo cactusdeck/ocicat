@@ -25,6 +25,7 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 - La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes y la apariencia.
 - La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos. Las **integraciones de GitHub** tampoco funcionan: responden `404` a cada aviso de GitHub hasta que uses **Rotar secreto** en cada una (Integraciones → GitHub) y pegues el secreto nuevo en el webhook del repositorio.
 - Los **archivos** (`files/`): los adjuntos y los logos, si se guardan en el disco.
+- El **módulo** instalado en Administración → Licencia (`extensions/module.pulsomod`), si hay uno (también con S3: vive en el disco de datos). Al restaurar, el módulo queda como en la copia: si la copia no tenía, el actual se aparta. La clave de licencia va en la base. Ver [Licencia y módulo](../licencia.md).
 - Un `manifest.json` que dice qué lleva la copia, para comprobarla al restaurar.
 
 ### Qué no incluye
@@ -37,7 +38,7 @@ Pulso guarda las **7 copias completas más recientes**; las más antiguas se bor
 
 ### Solo los archivos: `--files-only`
 
-`pulso backup --files-only` hace la misma copia **sin la base de datos**: solo `secret.key`, `files/` y `manifest.json` (que dice que es de solo archivos). Es la copia que hace Pulso cuando la base es PostgreSQL. Las copias `--files-only` se cuentan aparte: Pulso guarda las 7 más recientes de cada tipo, así que nunca desplazan a las completas. Se restauran con `pulso restore --files-only <carpeta>`, que solo reemplaza `secret.key` y `files/` y no toca la base.
+`pulso backup --files-only` hace la misma copia **sin la base de datos**: solo `secret.key`, `files/`, el módulo (`extensions/module.pulsomod`, si hay uno) y `manifest.json` (que dice que es de solo archivos). Es la copia que hace Pulso cuando la base es PostgreSQL. Las copias `--files-only` se cuentan aparte: Pulso guarda las 7 más recientes de cada tipo, así que nunca desplazan a las completas. Se restauran con `pulso restore --files-only <carpeta>`, que solo reemplaza `secret.key`, `files/` y el módulo, y no toca la base.
 
 ## Copia diaria automática
 

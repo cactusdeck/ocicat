@@ -167,7 +167,7 @@ Con el compose de Pulso, desde la carpeta `deploy/` y con Pulso en marcha:
 docker compose exec pulso pulso backup --files-only
 ```
 
-La primera orden deja la base en un archivo `pulso-<fecha>.dump` en la carpeta en la que estás (si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, cámbialos también aquí). El `umask 077` hace que solo tu usuario pueda leerlo (permisos 0600, como las copias de `pulso backup`): lleva las contraseñas (cifradas con hash) y los secretos cifrados. La segunda crea `/data/backups/<sello>/` con `secret.key`, `files/` y un `manifest.json`, igual que una copia normal pero sin la base. Pulso guarda las 7 copias `--files-only` más recientes.
+La primera orden deja la base en un archivo `pulso-<fecha>.dump` en la carpeta en la que estás (si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, cámbialos también aquí). El `umask 077` hace que solo tu usuario pueda leerlo (permisos 0600, como las copias de `pulso backup`): lleva las contraseñas (cifradas con hash) y los secretos cifrados. La segunda crea `/data/backups/<sello>/` con `secret.key`, `files/`, el módulo de Administración → Licencia (si hay uno) y un `manifest.json`, igual que una copia normal pero sin la base. Pulso guarda las 7 copias `--files-only` más recientes.
 
 Con un PostgreSQL externo, ejecuta `pg_dump` desde una máquina que llegue al servidor (la versión de `pg_dump` tiene que ser igual o más nueva que la del servidor):
 
@@ -202,7 +202,7 @@ docker compose start pulso
 
 - `dropdb` borra la base actual. Si prefieres guardarla, haz antes un `pg_dump` de lo que hay.
 - `pg_restore` con `--no-owner` deja todo a nombre del usuario de Pulso, y con `--exit-on-error` se detiene en el primer error en vez de dejar una base a medias sin avisar.
-- `pulso restore --files-only` solo pone `secret.key` y `files/` de la copia; lo que había queda en `/data/before-restore-<sello>/`. Se niega con Pulso en marcha, y también si la carpeta no es una copia `--files-only` (una copia completa de SQLite se restaura con `pulso restore`, sin la opción).
+- `pulso restore --files-only` solo pone `secret.key`, `files/` y el módulo de la copia; lo que había queda en `/data/before-restore-<sello>/`. Se niega con Pulso en marcha, y también si la carpeta no es una copia `--files-only` (una copia completa de SQLite se restaura con `pulso restore`, sin la opción).
 
 Con un PostgreSQL externo es lo mismo: para Pulso, vacía la base (bórrala y créala con el mismo dueño, o crea otra y cambia `PULSO_DATABASE_URL`), restaura con `pg_restore --no-owner --exit-on-error -h <servidor> -U <usuario> -d <base> <archivo>.dump`, restaura los archivos con `pulso restore --files-only <carpeta>` y arranca Pulso.
 

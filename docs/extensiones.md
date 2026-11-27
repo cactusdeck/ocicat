@@ -63,7 +63,7 @@ Activar otra versión con un módulo activo no deja ningún hueco:
 
 1. El nuevo se prepara con el anterior **todavía activo**: su `setup`, la forma de sus piezas y sus migraciones.
 2. Si algo de eso falla, el nuevo recibe `dispose` y el anterior sigue como estaba, sin `stop` ni `dispose`.
-3. Si no, `stop` del anterior y, en **una sola transacción**, se desenchufa el anterior y se enchufa el nuevo: ninguna petición ni transacción ve un momento sin la política ni los oyentes de uno de los dos. Sus rutas, herramientas y trozo web pasan al nuevo en cuanto termina esa transacción.
+3. Si no, `stop` del anterior y, en **una sola transacción**, se desenchufa el anterior y se enchufa el nuevo: ninguna petición ni transacción ve un momento sin uno de los dos: la política, los oyentes, las rutas, las herramientas MCP, el trozo web y la marca cambian en ese mismo paso. `status()` y `onChange` lo dicen en cuanto termina la transacción.
 4. `start` del nuevo. Si lanza o no termina en 15 s, se vuelve al anterior (con otro `start`) y el nuevo recibe `dispose`. Si el anterior tampoco arranca, no queda ninguno activo.
 5. Cuando terminan las llamadas del anterior, su `dispose`.
 
@@ -138,7 +138,7 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 - `/theme.css` es **público**: tiene que ser rápido y sin secretos. Pulso pide `css()` como mucho una vez por minuto en cada activación y sirve esa respuesta mientras tanto (también un fallo). Pasados 2 s, o si falla, se sirve solo el tema; un cambio tarda hasta un minuto en verse.
 - `mail` tiene 2 s. Si lanza, tarda o no devuelve un correo, sale el correo de Pulso. Sus `vars` llevan enlaces de un solo uso: no las registres.
 - Una pestaña abierta ve el nombre nuevo al volver a pedir `/instance`, y el CSS al recargar. Una sesión MCP abierta conserva su nombre: el nuevo vale para las sesiones nuevas.
-- Al reemplazar un módulo, los correos pasan de la marca del anterior a la del nuevo sin hueco; `/theme.css` y el nombre del MCP siguen al módulo activo y, mientras termina el cambio, pueden dar un instante los de Pulso. Un correo que sale pasado el drenaje del apagado lleva la plantilla de Pulso.
+- Al reemplazar un módulo, los correos, `/theme.css` y el nombre del MCP pasan de la marca del anterior a la del nuevo sin un instante con la de Pulso. Un correo que sale pasado el drenaje del apagado lleva la plantilla de Pulso.
 
 ## Apagado
 
@@ -185,10 +185,10 @@ Los tipos están en `apps/web/src/extensions/registry.ts`.
 
 ### Los externos
 
-El navegador importa el trozo por su URL antes de llamar a `register`, así que `import { useState } from "react"` no puede llegar a la copia de Pulso por sí solo. En la compilación del trozo (un alias de esbuild o de Vite), cada externo apunta a un archivo propio del módulo cuyas exportaciones se llenan en `register`. Un esbozo:
+El navegador importa el trozo por su URL antes de llamar a `register`, así que `import { useState } from "react"` no puede llegar a la copia de Pulso por sí solo. En la compilación del trozo (un alias de esbuild o de Vite con una entrada por externo, `react` y `react/jsx-runtime` por separado, o un plugin de esbuild con `onResolve`), cada externo apunta a un archivo propio del módulo cuyas exportaciones se llenan en `register`. Un esbozo:
 
 ```ts
-// web/host-react.ts: el destino del alias "react"
+// web/host-react.ts: adonde lleva "react"
 // WebHost: los tipos de apps/web/src/extensions/registry.ts
 import type { WebHost } from "./pulso-types";
 export let useState: WebHost["lib"]["React"]["useState"];
@@ -198,7 +198,7 @@ export function bindReact(lib: WebHost["lib"]) {
 	({ useState, useEffect } = lib.React);
 }
 
-// web/host-jsx.ts: el destino del alias "react/jsx-runtime"
+// web/host-jsx.ts: adonde lleva "react/jsx-runtime"
 type Runtime = WebHost["lib"]["jsxRuntime"];
 export let jsx: Runtime["jsx"];
 export let jsxs: Runtime["jsxs"];
@@ -257,4 +257,4 @@ Desde el servidor, `announceExt` publica `{ type: "ext", ext, name, workspaceId,
 
 ## Un módulo firmado de punta a punta
 
-`e2e/fixtures/sample-module/` es un módulo completo, pequeño: un servidor (`server.ts`) con una migración por dialecto y el núcleo de drizzle de `host.dialect`, una ruta, una herramienta MCP y una pestaña de Administración (`web/main.tsx`, con los externos por alias como en "Los externos"). `e2e/license.mjs` lo compila en dos ESM sin imports desnudos y lo firma, con claves que crea en memoria para cada ejecución de `pnpm e2e`; `e2e/license.spec.ts` lo sube en un navegador real, con la CSP de Pulso, lo usa, lo reemplaza, lo quita y lo encuentra activo tras reiniciar, en SQLite y en PostgreSQL.
+`e2e/fixtures/sample-module/` es un módulo completo, pequeño: un servidor (`server.ts`) con una migración por dialecto y el núcleo de drizzle de `host.dialect`, una ruta, una herramienta MCP y una pestaña de Administración (`web/main.tsx`, con los externos resueltos por un plugin de esbuild, como en "Los externos"). `e2e/license.mjs` lo compila en dos ESM sin imports desnudos y lo firma, con claves que crea en memoria para cada ejecución de `pnpm e2e`; `e2e/license.spec.ts` lo sube en un navegador real, con la CSP de Pulso, lo usa, lo reemplaza, lo quita y lo encuentra activo tras reiniciar, en SQLite y en PostgreSQL.
