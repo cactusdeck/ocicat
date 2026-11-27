@@ -34,6 +34,14 @@ export const APP_NAME_TEXTS: Record<
 			"Pulso dejará de enviar correos hasta que vuelvas a configurarlo.",
 		"admin.mail.clearDescription":
 			"Pulso dejará de enviar correos: las invitaciones se compartirán por enlace y no saldrán avisos ni enlaces para cambiar la contraseña.",
+		"admin.license.description":
+			"La clave de licencia y el módulo instalados en este Pulso.",
+		"admin.license.module.disabledHelp":
+			"PULSO_EXTENSION_DISABLED=1 en el entorno del servidor: Pulso arranca sin cargar el módulo. Quita esa variable y reinicia Pulso para activarlo.",
+		"admin.license.problem.unknown_key":
+			"Está firmado con una clave que esta versión de Pulso no conoce.",
+		"admin.license.problem.other_api":
+			"Este módulo usa otra versión del contrato de módulos de Pulso.",
 		"agents.connect.description":
 			"Pulso habla MCP: un agente de IA puede leer y crear tareas con tus mismos permisos.",
 		"agents.claude.oauth":
@@ -94,6 +102,14 @@ export const APP_NAME_TEXTS: Record<
 			"Pulso stops sending email until you set it up again.",
 		"admin.mail.clearDescription":
 			"Pulso will stop sending email: invitations will be shared by link, and no notices or password reset links will go out.",
+		"admin.license.description":
+			"The license key and the module installed in this Pulso.",
+		"admin.license.module.disabledHelp":
+			"PULSO_EXTENSION_DISABLED=1 is set in the server's environment: Pulso starts without loading the module. Remove that variable and restart Pulso to turn it on.",
+		"admin.license.problem.unknown_key":
+			"It is signed with a key this version of Pulso does not know.",
+		"admin.license.problem.other_api":
+			"This module uses another version of Pulso's module contract.",
 		"agents.connect.description":
 			"Pulso speaks MCP: an AI agent can read and create tasks with your own permissions.",
 		"agents.claude.oauth":

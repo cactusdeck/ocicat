@@ -116,7 +116,7 @@ describe("without an extension", () => {
 		const nav = await screen.findByRole("navigation", {
 			name: "Secciones de administración",
 		});
-		expect(within(nav).getAllByRole("link")).toHaveLength(4);
+		expect(within(nav).getAllByRole("link")).toHaveLength(5);
 		expect(importer).not.toHaveBeenCalled();
 		expect(db.reads.some((r) => r.startsWith("/ext/"))).toBe(false);
 		expect(activeExtension()).toBeNull();
@@ -144,9 +144,15 @@ describe("with an extension's chunk", () => {
 		const nav = await screen.findByRole("navigation", {
 			name: "Secciones de administración",
 		});
-		await user.click(
-			await within(nav).findByRole("link", { name: "Registro" }),
-		);
+		await within(nav).findByRole("link", { name: "Registro" });
+		// The license's own tab comes before the module's.
+		expect(
+			within(nav)
+				.getAllByRole("link")
+				.map((l) => l.textContent)
+				.slice(-2),
+		).toEqual(["Licencia", "Registro"]);
+		await user.click(within(nav).getByRole("link", { name: "Registro" }));
 		expect(await screen.findByText("Registro del módulo")).toBeInTheDocument();
 		expect(path()).toBe("/admin/ext/sample/audit");
 		go("/w/acme/ext/sample/hello");

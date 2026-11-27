@@ -13,7 +13,7 @@ const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 function makeDist(
 	chunks,
 	{
-		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader";',
+		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page";',
 	} = {},
 ) {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
@@ -101,7 +101,7 @@ test("fails and names the palette when its chunk leaked into the entry chunk", (
 test("fails when the palette marker went stale in every chunk", () => {
 	const dir = makeDist(
 		{ "index.js": "console.log(1)" },
-		{ board: 'const x = "DndLiveRegion";' },
+		{ board: 'const x = "DndLiveRegion"; const p = "pulso-license-page";' },
 	);
 	try {
 		const r = run(dir);
@@ -128,7 +128,10 @@ test("fails and names the inbox when its page leaked into the entry chunk", () =
 test("fails when the inbox marker went stale in every chunk", () => {
 	const dir = makeDist(
 		{ "index.js": "console.log(1)" },
-		{ board: 'const x = "DndLiveRegion"; const y = "pulso-command-palette";' },
+		{
+			board:
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const p = "pulso-license-page";',
+		},
 	);
 	try {
 		const r = run(dir);
@@ -159,7 +162,7 @@ test("fails when the theme engine marker went stale in every chunk", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const p = "pulso-license-page";',
 		},
 	);
 	try {
@@ -177,7 +180,7 @@ test("accepts a lazy chunk that carries the theme engine", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page";',
 		},
 	);
 	try {
@@ -207,7 +210,7 @@ test("fails when the extensions loader marker went stale in every chunk", () => 
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const p = "pulso-license-page";',
 		},
 	);
 	try {
@@ -215,6 +218,36 @@ test("fails when the extensions loader marker went stale in every chunk", () => 
 		assert.equal(r.status, 1);
 		assert.match(r.stderr, /stale/);
 		assert.match(r.stderr, /extensions loader/i);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails and names the license page when it leaked into the entry chunk", () => {
+	const dir = makeDist({ "index.js": 'const a = "pulso-license-page";' });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /license page/i);
+		assert.match(r.stderr, /\/assets\/index\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when the license page marker went stale in every chunk", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{
+			board:
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader";',
+		},
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /license page/i);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

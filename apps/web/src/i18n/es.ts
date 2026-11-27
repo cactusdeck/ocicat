@@ -1041,6 +1041,80 @@ const es = {
 	"admin.mail.clearDescription":
 		"{app} dejará de enviar correos: las invitaciones se compartirán por enlace y no saldrán avisos ni enlaces para cambiar la contraseña.",
 	"admin.mail.cleared": "Se quitó la configuración del correo",
+	"admin.license.title": "Licencia",
+	"admin.license.description":
+		"La clave de licencia y el módulo instalados en este {app}.",
+	"admin.license.loadError": "No se pudo cargar la licencia",
+	"admin.license.key.title": "Clave de licencia",
+	"admin.license.key.none": "Esta instalación no tiene una clave de licencia.",
+	"admin.license.key.label": "Clave de licencia",
+	"admin.license.key.newLabel": "Nueva clave de licencia",
+	"admin.license.key.hint": "Pégala completa, tal como la recibiste.",
+	"admin.license.key.newHint":
+		"Reemplaza la actual. Pégala completa, tal como la recibiste.",
+	"admin.license.key.save": "Guardar clave",
+	"admin.license.key.saved": "Se guardó la clave de licencia",
+	"admin.license.key.buyer": "Comprador",
+	"admin.license.key.edition": "Edición",
+	"admin.license.key.updatesUntil": "Actualizaciones hasta",
+	"admin.license.key.endsWith": "Clave",
+	"admin.license.key.expired":
+		"Tu periodo de actualizaciones terminó. Lo que está instalado sigue funcionando.",
+	"admin.license.key.remove": "Quitar clave",
+	"admin.license.key.removeTitle": "¿Quitar la clave de licencia?",
+	"admin.license.key.removeDescription":
+		"El módulo instalado se desactiva. Sus datos y su archivo se conservan: vuelve a activarse al pegar la clave otra vez.",
+	"admin.license.key.removed": "Se quitó la clave de licencia",
+	"admin.license.edition.pro": "Profesional",
+	"admin.license.edition.agency": "Agencia",
+	"admin.license.module.title": "Módulo",
+	"admin.license.module.none": "No hay ningún módulo instalado.",
+	"admin.license.module.id": "Módulo",
+	"admin.license.module.version": "Versión",
+	"admin.license.module.pulso": "Para la versión",
+	"admin.license.module.publishedAt": "Publicado",
+	"admin.license.module.state": "Estado",
+	"admin.license.module.unknown": "Sin identificar",
+	"admin.license.module.detail": "Detalle: {detail}",
+	"admin.license.module.disabledHelp":
+		"PULSO_EXTENSION_DISABLED=1 en el entorno del servidor: {app} arranca sin cargar el módulo. Quita esa variable y reinicia {app} para activarlo.",
+	"admin.license.module.upload": "Subir módulo",
+	"admin.license.module.replace": "Subir otra versión",
+	"admin.license.module.uploading": "Subiendo…",
+	"admin.license.module.uploadHelp":
+		"Un archivo .pulsomod de hasta 10 MB. Se comprueba su firma antes de activarlo.",
+	"admin.license.module.installed": "Se activó el módulo",
+	"admin.license.module.keptInactive":
+		"Se guardó el módulo, pero no está activo",
+	"admin.license.module.remove": "Quitar módulo",
+	"admin.license.module.removeTitle": "¿Quitar el módulo?",
+	"admin.license.module.removeDescription":
+		"Se desactiva al momento y se borra su archivo. Sus datos se conservan: si vuelves a subirlo, sigue donde estaba.",
+	"admin.license.module.removed": "Se quitó el módulo",
+	"admin.license.state.active": "Activo",
+	"admin.license.state.inactive": "Inactivo",
+	"admin.license.state.disabled": "Desactivado por el entorno",
+	"admin.license.problem.no_trusted_keys":
+		"Esta compilación todavía no acepta licencias.",
+	"admin.license.problem.malformed":
+		"El archivo o la clave no tiene el formato esperado.",
+	"admin.license.problem.too_large": "El archivo supera el máximo de 10 MB.",
+	"admin.license.problem.unknown_key":
+		"Está firmado con una clave que esta versión de {app} no conoce.",
+	"admin.license.problem.bad_signature":
+		"La firma no es válida: el archivo o la clave fue modificado.",
+	"admin.license.problem.bad_files":
+		"Los archivos del módulo no coinciden con su manifiesto.",
+	"admin.license.problem.other_version":
+		"Descarga el módulo Pro para la versión {version} desde tu cuenta de Polar y súbelo aquí",
+	"admin.license.problem.other_api":
+		"Este módulo usa otra versión del contrato de módulos de {app}.",
+	"admin.license.problem.no_license":
+		"Falta una clave de licencia válida para activar el módulo.",
+	"admin.license.problem.after_updates":
+		"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+	"admin.license.problem.load_failed":
+		"El módulo no se pudo cargar ni activar.",
 	"invitations.configureMail": "Configurar el correo",
 	"shortcut.palette": "Abrir la paleta de comandos",
 	"shortcut.help": "Atajos de teclado",

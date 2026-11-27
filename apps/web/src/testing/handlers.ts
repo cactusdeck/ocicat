@@ -79,6 +79,11 @@ import {
 	type FakeTaskLink,
 	integrationHandlers,
 } from "./integrationHandlers";
+import {
+	type FakeLicense,
+	licenseHandlers,
+	makeFakeLicense,
+} from "./licenseHandlers";
 import { type FakeMail, mailHandlers, makeFakeMail } from "./mailHandlers";
 import {
 	type FakeMilestone,
@@ -253,6 +258,8 @@ export interface FakeDb {
 	emailed: boolean;
 	/** Administración → Correo: the environment's and the saved SMTP settings (keep `instance.mail` in step). */
 	mail: FakeMail;
+	/** Administración → Licencia: the status, and the keys and module files the fake accepts. */
+	license: FakeLicense;
 	/** The token POST /setup needs when `instance.setupTokenRequired` is on. */
 	setupToken: string;
 	/** Overrides: error answered for `METHOD /path` (path relative to /api/v1). */
@@ -356,6 +363,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		nextId: 100,
 		emailed: false,
 		mail: makeFakeMail(),
+		license: makeFakeLicense(),
 		setupToken: "setup-secret",
 		failures: {},
 		...over,
@@ -573,6 +581,7 @@ export function handlersFor(db: FakeDb) {
 			ws,
 		}),
 		...mailHandlers(db, { err, rec, failure, me, unauth, forbidden }),
+		...licenseHandlers(db, { err, failure, me, unauth, forbidden }),
 		...webhookHandlers(db, {
 			err,
 			rec,

@@ -127,6 +127,7 @@ const AdminLayout = lazy(() => import("../features/admin/AdminLayout"));
 const PeoplePage = lazy(() => import("../features/admin/PeoplePage"));
 const WorkspacesPage = lazy(() => import("../features/admin/WorkspacesPage"));
 const MailPage = lazy(() => import("../features/admin/MailPage"));
+const LicensePage = lazy(() => import("../features/admin/LicensePage"));
 // An extension's pages; the slot and its chunk load only when a module is there.
 const ExtensionPage = lazy(() =>
 	import("../extensions/Slot").then((m) => ({ default: m.ExtensionPage })),
@@ -170,7 +171,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/settings/integrations[/webhooks|/github|/import|/export]  session + workspace admin: the workspace's webhooks, GitHub repositories, imports from Jira/Linear/Trello and its export (the index goes to webhooks)
  *   /oauth/consent                                      session (no shell): the OAuth consent step
  *   /settings/profile                                   session
- *   /admin/{people,workspaces,appearance,mail}          session + installation admin (anyone else: not found)
+ *   /admin/{people,workspaces,appearance,mail,license}  session + installation admin (anyone else: not found)
  *   /w/:ws/ext/:id/*, /admin/ext/:id/*,                  the active extension's pages and tabs (its routes decide what
  *   /w/:ws/settings/ext/:id/*, /w/:ws/p/:key/ext/:id/*   is there; another id or no extension: not found)
  *   /w/:ws/p/:key/view/ext:<id>.<name>                   session → the extension's layout of the project (without it: the list)
@@ -369,6 +370,7 @@ export function AppRoutes() {
 								<Route path="workspaces" element={<WorkspacesPage />} />
 								<Route path="appearance" element={<AppearancePage />} />
 								<Route path="mail" element={<MailPage />} />
+								<Route path="license" element={<LicensePage />} />
 								<Route
 									path="ext/:extId/*"
 									element={<ExtensionPage slot="adminTabs" />}

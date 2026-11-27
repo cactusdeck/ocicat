@@ -1033,6 +1033,79 @@ const en: Record<keyof typeof es, string> = {
 	"admin.mail.clearDescription":
 		"{app} will stop sending email: invitations will be shared by link, and no notices or password reset links will go out.",
 	"admin.mail.cleared": "The email settings were removed",
+	"admin.license.title": "License",
+	"admin.license.description":
+		"The license key and the module installed in this {app}.",
+	"admin.license.loadError": "The license could not be loaded",
+	"admin.license.key.title": "License key",
+	"admin.license.key.none": "This installation has no license key.",
+	"admin.license.key.label": "License key",
+	"admin.license.key.newLabel": "New license key",
+	"admin.license.key.hint": "Paste it whole, as you received it.",
+	"admin.license.key.newHint":
+		"It replaces the current one. Paste it whole, as you received it.",
+	"admin.license.key.save": "Save key",
+	"admin.license.key.saved": "The license key was saved",
+	"admin.license.key.buyer": "Buyer",
+	"admin.license.key.edition": "Edition",
+	"admin.license.key.updatesUntil": "Updates until",
+	"admin.license.key.endsWith": "Key",
+	"admin.license.key.expired":
+		"Your updates period ended. What is installed keeps working.",
+	"admin.license.key.remove": "Remove key",
+	"admin.license.key.removeTitle": "Remove the license key?",
+	"admin.license.key.removeDescription":
+		"The installed module is turned off. Its data and its file are kept: it turns on again when you paste the key back.",
+	"admin.license.key.removed": "The license key was removed",
+	"admin.license.edition.pro": "Professional",
+	"admin.license.edition.agency": "Agency",
+	"admin.license.module.title": "Module",
+	"admin.license.module.none": "No module is installed.",
+	"admin.license.module.id": "Module",
+	"admin.license.module.version": "Version",
+	"admin.license.module.pulso": "For version",
+	"admin.license.module.publishedAt": "Published",
+	"admin.license.module.state": "Status",
+	"admin.license.module.unknown": "Unidentified",
+	"admin.license.module.detail": "Detail: {detail}",
+	"admin.license.module.disabledHelp":
+		"PULSO_EXTENSION_DISABLED=1 is set in the server's environment: {app} starts without loading the module. Remove that variable and restart {app} to turn it on.",
+	"admin.license.module.upload": "Upload module",
+	"admin.license.module.replace": "Upload another version",
+	"admin.license.module.uploading": "Uploading…",
+	"admin.license.module.uploadHelp":
+		"A .pulsomod file of up to 10 MB. Its signature is checked before it is turned on.",
+	"admin.license.module.installed": "The module was turned on",
+	"admin.license.module.keptInactive": "The module was saved, but it is not on",
+	"admin.license.module.remove": "Remove module",
+	"admin.license.module.removeTitle": "Remove the module?",
+	"admin.license.module.removeDescription":
+		"It is turned off at once and its file is deleted. Its data are kept: if you upload it again, it picks up where it was.",
+	"admin.license.module.removed": "The module was removed",
+	"admin.license.state.active": "On",
+	"admin.license.state.inactive": "Off",
+	"admin.license.state.disabled": "Turned off by the environment",
+	"admin.license.problem.no_trusted_keys":
+		"This build does not accept licenses yet.",
+	"admin.license.problem.malformed":
+		"The file or the key is not in the expected format.",
+	"admin.license.problem.too_large": "The file is over the 10 MB limit.",
+	"admin.license.problem.unknown_key":
+		"It is signed with a key this version of {app} does not know.",
+	"admin.license.problem.bad_signature":
+		"The signature is not valid: the file or the key was changed.",
+	"admin.license.problem.bad_files":
+		"The module's files do not match its manifest.",
+	"admin.license.problem.other_version":
+		"Download the Pro module for version {version} from your Polar account and upload it here",
+	"admin.license.problem.other_api":
+		"This module uses another version of {app}'s module contract.",
+	"admin.license.problem.no_license":
+		"A valid license key is needed to turn the module on.",
+	"admin.license.problem.after_updates":
+		"This module came out after your updates period. Use the previous module or renew.",
+	"admin.license.problem.load_failed":
+		"The module could not be loaded or turned on.",
 	"invitations.configureMail": "Set up email",
 	"shortcut.palette": "Open the command palette",
 	"shortcut.help": "Keyboard shortcuts",

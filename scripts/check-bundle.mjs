@@ -46,6 +46,11 @@ const LAZY_ONLY = [
 		markers: ["pulso-inbox-page"],
 	},
 	{
+		// Administración → Licencia loads by route; its tab in the admin frame must not drag it in.
+		name: "the license page (/admin/license belongs to its own chunk)",
+		markers: ["pulso-license-page"],
+	},
+	{
 		// Fetched only when /instance names an extension's chunk: without one, nothing of it loads.
 		name: "the extensions loader (loaded only when an extension brings a web chunk)",
 		markers: ["pulso-extensions-loader"],

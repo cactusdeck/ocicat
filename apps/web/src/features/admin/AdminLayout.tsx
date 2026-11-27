@@ -11,6 +11,7 @@ export default function AdminLayout() {
 		{ to: "/admin/workspaces", label: t("admin.workspaces.title") },
 		{ to: "/admin/appearance", label: t("appearance.title") },
 		{ to: "/admin/mail", label: t("admin.mail.title") },
+		{ to: "/admin/license", label: t("admin.license.title") },
 		...useExtensionTabs("adminTabs", "/admin"),
 	];
 	return (

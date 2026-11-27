@@ -40,6 +40,7 @@ import { importRoutes } from "./routes/imports";
 import { instanceRoutes } from "./routes/instance";
 import { invitationRoutes } from "./routes/invitations";
 import { labelRoutes } from "./routes/labels";
+import { licenseRoutes } from "./routes/license";
 import { mailRoutes } from "./routes/mail";
 import { mcpConnectionRoutes } from "./routes/mcpConnections";
 import { memberRoutes } from "./routes/members";
@@ -202,6 +203,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	app.route("/api/v1", mcpConnectionRoutes(routeDeps));
 	app.route("/api/v1", appearanceRoutes(routeDeps));
 	app.route("/api/v1", mailRoutes(routeDeps));
+	app.route("/api/v1", licenseRoutes(routeDeps));
 	app.route("/api/v1", consentRoutes(routeDeps));
 	// Last of `/api/v1`: the extension's routes shadow none of Pulso's.
 	app.route("/api/v1", extensionRoutes(routeDeps));

@@ -96,6 +96,12 @@ export type ModuleManifest = z.infer<typeof ModuleManifest>;
 /** How long a stored license key may be (the same bound as verifying it). */
 export const LICENSE_KEY_MAX = 4096;
 
+/** `PUT /admin/license/key`: the key as pasted (the server trims and verifies it). */
+export const LicenseKeyInput = z.strictObject({
+	key: z.string().min(1).max(LICENSE_KEY_MAX),
+});
+export type LicenseKeyInput = z.infer<typeof LicenseKeyInput>;
+
 /** What the server saves once it verified a key: the key itself never comes back. */
 export const SaveLicenseKeyInput = z.strictObject({
 	key: z.string().min(1).max(LICENSE_KEY_MAX),
