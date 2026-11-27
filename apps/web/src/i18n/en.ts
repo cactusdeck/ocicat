@@ -1059,7 +1059,7 @@ const en: Record<keyof typeof es, string> = {
 	"admin.license.key.removeDescriptionNoModule":
 		"The installation is left without a license key. You can paste it back at any time.",
 	"admin.license.key.removed": "The license key was removed",
-	"admin.license.edition.pro": "Professional",
+	"admin.license.edition.pro": "Pro",
 	"admin.license.edition.agency": "Agency",
 	"admin.license.module.title": "Module",
 	"admin.license.module.none": "No module is installed.",

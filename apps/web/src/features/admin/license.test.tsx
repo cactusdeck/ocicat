@@ -118,7 +118,7 @@ describe("the license key", () => {
 		).toBeInTheDocument();
 		const facts = screen.getByRole("group", { name: "Clave de licencia" });
 		expect(within(facts).getByText("Acme Studio")).toBeInTheDocument();
-		expect(within(facts).getByText("Profesional")).toBeInTheDocument();
+		expect(within(facts).getByText("Pro")).toBeInTheDocument();
 		expect(
 			within(facts).getByText(fullDate("es", 2027, 0, 1)),
 		).toBeInTheDocument();
@@ -524,5 +524,41 @@ describe("accessibility", () => {
 		});
 		await screen.findByText("Detalle: x");
 		await expectNoA11yViolations();
+	});
+});
+
+describe("the pro edition is named Pro", () => {
+	it("reads exactly Pro in Spanish and in English", () => {
+		expect(es["admin.license.edition.pro"]).toBe("Pro");
+		expect(en["admin.license.edition.pro"]).toBe("Pro");
+	});
+
+	it("shows Pro on the page in English, never the old long names", async () => {
+		await open(
+			{ status: { license: { ...LICENSE, last6: "a1b2c3" }, module: ACTIVE } },
+			{ locale: "en" },
+		);
+		await screen.findByRole("heading", { name: "License", level: 2 });
+		await screen.findByRole("heading", { name: "License key", level: 3 });
+		const facts = screen.getByRole("group", { name: "License key" });
+		expect(within(facts).getByText("Pro")).toBeInTheDocument();
+		expect(document.body.textContent).not.toMatch(/Prof(esion|ession)al/);
+	});
+
+	it("is the only text besides the two spec texts that says Pro (closed list)", () => {
+		const allowed = new Set([
+			"admin.license.edition.pro",
+			"admin.license.problem.other_version",
+		]);
+		for (const [name, dict] of [
+			["es", es],
+			["en", en],
+		] as const) {
+			const hits = Object.entries(dict)
+				.filter(([, v]) => /\bPro\b/.test(String(v)))
+				.map(([k]) => k)
+				.filter((k) => !allowed.has(k));
+			expect(hits, name).toEqual([]);
+		}
 	});
 });

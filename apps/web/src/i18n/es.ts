@@ -1067,7 +1067,7 @@ const es = {
 	"admin.license.key.removeDescriptionNoModule":
 		"La instalación se queda sin clave de licencia. Puedes volver a pegarla cuando quieras.",
 	"admin.license.key.removed": "Se quitó la clave de licencia",
-	"admin.license.edition.pro": "Profesional",
+	"admin.license.edition.pro": "Pro",
 	"admin.license.edition.agency": "Agencia",
 	"admin.license.module.title": "Módulo",
 	"admin.license.module.none": "No hay ningún módulo instalado.",
