@@ -4,7 +4,7 @@ import {
 	type ProjectDependenciesDTO,
 	PulsoError,
 } from "@cactusdeck/pulso-shared";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { aliasOf, blockEdgesFrom } from "../db/dialect";
 import { taskRelations, tasks } from "../db/schema";

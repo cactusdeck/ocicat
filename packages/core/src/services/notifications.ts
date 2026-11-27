@@ -45,11 +45,7 @@ import { mailReady } from "./mail";
 import { queueNotices } from "./mailOutbox";
 import { toProjectBriefDTO } from "./mappers";
 import { wantsMail } from "./notifyPrefs";
-import {
-	type ProjectRow,
-	projectResource,
-	readableProjectIds,
-} from "./projects";
+import { type ProjectRow, readableProjectIds } from "./projects";
 import { actorIdOf, announce, taskRef } from "./realtime";
 import type { TaskRow } from "./taskReads";
 import { requireUser } from "./users";
