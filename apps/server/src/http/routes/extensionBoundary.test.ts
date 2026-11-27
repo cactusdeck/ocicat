@@ -598,6 +598,58 @@ describe("a module's failure", { timeout: 30_000 }, () => {
 		expect((await send(port, `${EXT}/body`).done).text).toBe("uno,dos");
 	});
 
+	// A response whose own fields throw when read: Pulso reads them while the
+	// call is still its own, never later in the Node listener.
+	const malformed: Record<string, () => Response> = {
+		"a statusText that throws, no body": () =>
+			poisoned(null, "statusText", () => new Error(SECRET)),
+		"a statusText that throws, with a body": () =>
+			poisoned("cuerpo", "statusText", () => new Error(SECRET)),
+		"headers that throw what cannot be read, no body": () =>
+			poisoned(null, "headers", () => Object.create(null)),
+		"headers that throw what cannot be read, with a body": () =>
+			poisoned("cuerpo", "headers", () => Object.create(null)),
+	};
+	function poisoned(
+		body: string | null,
+		field: "statusText" | "headers",
+		error: () => unknown,
+	): Response {
+		const res = new Response(body, { status: 200 });
+		Object.defineProperty(res, field, {
+			get() {
+				throw error();
+			},
+		});
+		return res;
+	}
+	it.each(Object.entries(malformed))(
+		"a response with %s is Pulso's 500 on the wire, logged, and lets go at once",
+		async (_name, make) => {
+			const logged = capturedErrors();
+			const w = await world((routes) => {
+				routes.get("/odd", () => make());
+			});
+			const { port } = await listen(w.t.app);
+			const res = await within(send(port, `${EXT}/odd`).done, 5_000);
+			if (res === "late") throw new Error("the socket did not close");
+			expect(res.status).toBe(500);
+			expect(JSON.parse(res.text)).toEqual({
+				error: {
+					code: "internal",
+					message: "Algo salió mal. Inténtalo de nuevo.",
+				},
+			});
+			expect(
+				`${JSON.stringify(res.headers)}${res.text}`.includes("s3cr3t"),
+			).toBe(false);
+			expect(logged).toHaveLength(1);
+			const started = Date.now();
+			await w.t.extensions.deactivate();
+			expect(Date.now() - started).toBeLessThan(2_000);
+		},
+	);
+
 	const notErrors: [string, () => never | Promise<never>][] = [
 		[
 			"a string",

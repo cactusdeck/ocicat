@@ -62,16 +62,24 @@ const CUT = "La respuesta se cortó";
  * `res`, leaving `call` when its body has been sent, has failed or was
  * abandoned. A body that fails is logged here and cut with a constant: the
  * Node listener writes the error's message to the socket. One still open at
- * the 5 s bound is cancelled and cut.
+ * the 5 s bound is cancelled and cut. Throws what reading `res` throws, while
+ * the caller can still answer it (the call is then the caller's to leave).
  */
 export function untilSent(res: Response, call: ExtensionCall): Response {
-	if (!res.body) {
-		// A copy: its status and headers are read here, not by what sends them.
-		const sent = new Response(null, res);
+	// Read here, all of it: a Response keeps its init and the Node listener
+	// would read status, statusText and headers later, past every catch.
+	const init: ResponseInit = {
+		status: res.status,
+		statusText: res.statusText,
+		headers: new Headers(res.headers),
+	};
+	const source = res.body;
+	if (!source) {
+		const sent = new Response(null, init);
 		call.leave();
 		return sent;
 	}
-	const reader = res.body.getReader();
+	const reader = source.getReader();
 	const encoder = new TextEncoder();
 	let over = false;
 	let out: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -127,7 +135,7 @@ export function untilSent(res: Response, call: ExtensionCall): Response {
 		},
 		{ highWaterMark: 0 },
 	);
-	const sent = new Response(body, res);
+	const sent = new Response(body, init);
 	call.onAbandon(cut);
 	return sent;
 }
