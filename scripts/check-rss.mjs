@@ -5,8 +5,10 @@
 // Jira CSV of 10,000 tasks and 30,000 comments and then a Trello board export of almost 25 MB
 // (uploaded and imported through the API, peak while each runs), downloads the workspace as JSON
 // and as CSV with a slow reader, and finally three exports of the 10,000 Jira tasks at once, all
-// with slow readers (peak of each phase). One process, no restarts: what a phase leaves behind
-// counts in the next.
+// with slow readers (peak of each phase). The installation's sign-in image is set at its 2 MB
+// maximum from the start, and after the downloads it is read 40 times at once with no session, as
+// the sign-in screens of 40 visitors would (`/brand/<id>` holds the whole file for each request).
+// One process, no restarts: what a phase leaves behind counts in the next.
 //
 // `pnpm check:rss` measures a local process: on Linux (CI) it is the budget; on macOS its figure
 // is informative and does not fail (macOS keeps freed memory resident that Linux gives back).
@@ -68,6 +70,10 @@ const TRELLO_BYTES = 25 * 1024 * 1024 - 64 * 1024;
 // The exports read slower than the attachments: a pause after every chunk of the socket.
 const EXPORT_PAUSE_MS = 10;
 const EXPORTS_AT_ONCE = 3;
+// The sign-in image: its largest size (LOGIN_IMAGE_MAX_BYTES), read by this many visitors at once.
+const LOGIN_IMAGE_BYTES = 2 * 1024 * 1024;
+const LOGIN_IMAGE_READS = 40;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function freePort() {
@@ -138,6 +144,37 @@ async function slowUpload(url, cookie, origin, totalBytes) {
 	const { size } = JSON.parse(text);
 	if (size !== totalBytes)
 		throw new Error(`A streamed upload stored ${size} of ${totalBytes} bytes.`);
+}
+
+/**
+ * Uploads a 2 MB PNG (by its bytes: the signature, then zeros) as the installation's sign-in image
+ * and saves it in the appearance. Returns its public address.
+ */
+async function setLoginImage(origin, cookie) {
+	const bytes = new Uint8Array(LOGIN_IMAGE_BYTES);
+	bytes.set(PNG_SIGNATURE);
+	const uploaded = await fetch(
+		`${origin}/api/v1/admin/appearance/assets?purpose=login`,
+		{
+			method: "POST",
+			headers: { "content-type": "image/png", origin, cookie },
+			body: bytes,
+		},
+	);
+	if (uploaded.status !== 201)
+		throw new Error(
+			`The sign-in image upload failed with status ${uploaded.status}.`,
+		);
+	const { id } = await uploaded.json();
+	const saved = await fetch(`${origin}/api/v1/admin/appearance`, {
+		method: "PATCH",
+		headers: { "content-type": "application/json", origin, cookie },
+		body: JSON.stringify({ loginImageId: id }),
+	});
+	await saved.arrayBuffer();
+	if (!saved.ok)
+		throw new Error(`Saving the sign-in image failed with ${saved.status}.`);
+	return `${origin}/brand/${id}`;
 }
 
 /** A fresh PostgreSQL database for the measured server, local or on a Docker network. */
@@ -257,6 +294,7 @@ async function run() {
 		return res;
 	};
 	const workspace = (await (await api("/workspaces", {}, cookie)).json())[0];
+	const loginImageUrl = await setLoginImage(origin, cookie);
 
 	// Twenty people, each through an invitation, because one person may hold ten sockets.
 	const cookies = [];
@@ -407,6 +445,19 @@ async function run() {
 		return { peakKb: Math.max(peak, await server.rssKb()), result };
 	}
 
+	// The 2 MB sign-in image, read slowly by 40 visitors at once (no session).
+	const beforeBrandKb = await settle();
+	const brand = await peakDuring(() =>
+		Promise.all(
+			Array.from({ length: LOGIN_IMAGE_READS }, () =>
+				slowDownload(loginImageUrl, "", LOGIN_IMAGE_BYTES),
+			),
+		),
+	);
+	console.log(
+		`${LOGIN_IMAGE_READS} simultaneous slow reads of the ${(LOGIN_IMAGE_BYTES / 1024 / 1024).toFixed(0)} MB sign-in image: before ${mb(beforeBrandKb)}, peak ${mb(brand.peakKb)}`,
+	);
+
 	// 10,000 tasks and 30,000 comments from a Jira CSV, uploaded and imported as the page does.
 	const file = jiraCsv({
 		tasks: IMPORT_TASKS,
@@ -512,6 +563,7 @@ async function run() {
 
 	const worstKb = Math.max(
 		rssKb,
+		brand.peakKb,
 		imported.peakKb,
 		trello.peakKb,
 		json.peakKb,
