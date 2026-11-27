@@ -210,13 +210,16 @@ async function main(): Promise<void> {
 			intake,
 			extensions,
 			connections,
-			stopWork: () =>
-				stopBackground({
-					jobs: [jobs, cycleJobs, mailJobs, imports],
-					webhooks,
-					realtime,
-					mcp,
-				}),
+			stopWork: (error) =>
+				stopBackground(
+					{
+						jobs: [jobs, cycleJobs, mailJobs, imports],
+						webhooks,
+						realtime,
+						mcp,
+					},
+					error,
+				),
 			closeServer: () =>
 				new Promise<void>((resolve) => {
 					server.close(() => resolve());

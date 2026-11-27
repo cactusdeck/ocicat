@@ -9,8 +9,11 @@ export type ShutdownSteps = {
 	extensions: Pick<ExtensionHost, "drain" | "deactivate">;
 	/** The server's connections, cut once the drain and its margin are over. */
 	connections?: Pick<Connections, "cut">;
-	/** The background jobs, the webhook loop, the live sockets and the MCP sessions, in that order. */
-	stopWork(): Promise<void>;
+	/**
+	 * The background jobs, the webhook loop, the live sockets and the MCP
+	 * sessions, in that order; what fails on the way goes to `error`.
+	 */
+	stopWork(error: (err: unknown) => void): Promise<void>;
 	/** Stops accepting requests and resolves once the server is closed. */
 	closeServer(): Promise<void>;
 	closeDatabase(): Promise<void>;
@@ -43,7 +46,7 @@ export async function shutdownInOrder(steps: ShutdownSteps): Promise<void> {
 		? setTimeout(() => connections.cut(), IN_FLIGHT_WAIT_MS + ANSWERS_MARGIN_MS)
 		: undefined;
 	try {
-		await steps.stopWork().catch(error);
+		await steps.stopWork(error).catch(error);
 		// Still listening meanwhile: whoever comes is told 503, not left to guess.
 		await steps.intake.idle();
 		await steps.closeServer();
@@ -62,15 +65,18 @@ type Stoppable = { stop(): Promise<void> };
  * The background work, stopped for a shutdown: the jobs at once, and in the
  * same tick the webhook loop, which then starts no pass (a delivery in flight
  * ends); once both are over, the live sockets say goodbye, then the MCP
- * sessions close.
+ * sessions close. A stop that fails goes to `error` and the rest still stop.
  */
-export function stopBackground(work: {
-	jobs: Stoppable[];
-	webhooks: Stoppable;
-	realtime: Stoppable;
-	mcp: Stoppable;
-}): Promise<void> {
-	const settled = (p: Promise<unknown>) => p.catch(() => {});
+export function stopBackground(
+	work: {
+		jobs: Stoppable[];
+		webhooks: Stoppable;
+		realtime: Stoppable;
+		mcp: Stoppable;
+	},
+	error: (err: unknown) => void,
+): Promise<void> {
+	const settled = (p: Promise<unknown>) => p.catch(error);
 	return Promise.all([
 		...work.jobs.map((job) => settled(job.stop())),
 		settled(work.webhooks.stop()),

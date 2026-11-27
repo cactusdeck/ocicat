@@ -12,24 +12,93 @@ describe("stopBackground", () => {
 	it("stops starting webhook passes in the first tick, and the rest in order", async () => {
 		const order: string[] = [];
 		const gate = deferred();
-		const stopping = stopBackground({
-			jobs: [
-				{
-					stop: async () => {
-						order.push("jobs");
-						await gate.promise;
+		const stopping = stopBackground(
+			{
+				jobs: [
+					{
+						stop: async () => {
+							order.push("jobs");
+							await gate.promise;
+						},
 					},
-				},
-			],
-			webhooks: { stop: async () => void order.push("webhooks") },
-			realtime: { stop: async () => void order.push("realtime") },
-			mcp: { stop: async () => void order.push("mcp") },
-		});
+				],
+				webhooks: { stop: async () => void order.push("webhooks") },
+				realtime: { stop: async () => void order.push("realtime") },
+				mcp: { stop: async () => void order.push("mcp") },
+			},
+			() => {},
+		);
 		// Before anything is awaited: the jobs still run, and no webhook pass starts.
 		expect(order).toEqual(["jobs", "webhooks"]);
 		gate.resolve();
 		await stopping;
 		expect(order).toEqual(["jobs", "webhooks", "realtime", "mcp"]);
+	});
+});
+
+describe("stopBackground reports what fails", () => {
+	it("hands each failure to error, and still stops the rest in order", async () => {
+		const order: string[] = [];
+		const seen: unknown[] = [];
+		const jobFailed = new Error("job failed");
+		const webhooksFailed = new Error("webhooks failed");
+		const realtimeFailed = new Error("realtime failed");
+		await stopBackground(
+			{
+				jobs: [
+					{
+						stop: async () => {
+							throw jobFailed;
+						},
+					},
+				],
+				webhooks: {
+					stop: async () => {
+						throw webhooksFailed;
+					},
+				},
+				realtime: {
+					stop: async () => {
+						order.push("realtime");
+						throw realtimeFailed;
+					},
+				},
+				mcp: { stop: async () => void order.push("mcp") },
+			},
+			(err) => seen.push(err),
+		);
+		expect(order).toEqual(["realtime", "mcp"]);
+		expect(seen).toEqual([jobFailed, webhooksFailed, realtimeFailed]);
+	});
+
+	it("shutdownInOrder gives stopWork its own error", async () => {
+		const seen: unknown[] = [];
+		const failed = new Error("job failed");
+		await shutdownInOrder({
+			ctx: { db: {} as never },
+			intake: { refuseNew: () => {}, idle: async () => {} },
+			extensions: { drain: () => {}, deactivate: async () => {} },
+			stopWork: (error) =>
+				stopBackground(
+					{
+						jobs: [
+							{
+								stop: async () => {
+									throw failed;
+								},
+							},
+						],
+						webhooks: { stop: async () => {} },
+						realtime: { stop: async () => {} },
+						mcp: { stop: async () => {} },
+					},
+					error,
+				),
+			closeServer: async () => {},
+			closeDatabase: async () => {},
+			error: (err) => seen.push(err),
+		});
+		expect(seen).toEqual([failed]);
 	});
 });
 
