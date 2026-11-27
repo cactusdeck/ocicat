@@ -624,3 +624,49 @@ export async function forceReadOnly(ctx: Ctx, on: boolean): Promise<void> {
 			: sql.raw(`SET default_transaction_read_only = ${on ? "on" : "off"}`),
 	);
 }
+
+/**
+ * Makes the database refuse, at the statement itself, every insert or update
+ * of `table` (a trigger), so the driver's error names the statement and its
+ * values. Returns the undo: call it in a `finally` (a pooled PostgreSQL keeps
+ * triggers across tests).
+ */
+export async function refuseWritesTo(
+	ctx: Ctx,
+	table: string,
+): Promise<() => Promise<void>> {
+	if (!/^[a-z_]+$/.test(table)) throw new Error(`not a table name: ${table}`);
+	const name = `pulso_test_refuse_${table}`;
+	if (dialectOf(ctx.db) === "sqlite") {
+		for (const op of ["insert", "update"])
+			await execRaw(
+				ctx.db,
+				sql.raw(
+					`CREATE TRIGGER ${name}_${op} BEFORE ${op.toUpperCase()} ON ${table} BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`,
+				),
+			);
+		return async () => {
+			for (const op of ["insert", "update"])
+				await execRaw(ctx.db, sql.raw(`DROP TRIGGER IF EXISTS ${name}_${op}`));
+		};
+	}
+	await execRaw(
+		ctx.db,
+		sql.raw(
+			`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'could not extend file: No space left on device'; END $$`,
+		),
+	);
+	await execRaw(
+		ctx.db,
+		sql.raw(
+			`CREATE TRIGGER ${name} BEFORE INSERT OR UPDATE ON ${table} FOR EACH ROW EXECUTE FUNCTION ${name}()`,
+		),
+	);
+	return async () => {
+		await execRaw(
+			ctx.db,
+			sql.raw(`DROP TRIGGER IF EXISTS ${name} ON ${table}`),
+		);
+		await execRaw(ctx.db, sql.raw(`DROP FUNCTION IF EXISTS ${name}()`));
+	};
+}

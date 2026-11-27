@@ -7,8 +7,15 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { type Actor, readLicenseKey, runTx } from "@cactusdeck/pulso-core";
+import {
+	type Actor,
+	instanceSettings,
+	readLicenseKey,
+	runTx,
+} from "@cactusdeck/pulso-core";
+import { refuseWritesTo } from "@cactusdeck/pulso-core/testing";
 import { LicenseStatus, PulsoError } from "@cactusdeck/pulso-shared";
+import { eq } from "drizzle-orm";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
 import { createExtensionHost, HostClosingError } from "../extensions/host";
@@ -137,7 +144,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 		expect(() => LicenseStatus.parse({ ...status, key: KEY })).toThrow();
 		const old = signTestLicense(keys.license, { updatesUntil: "2001-01-01" });
 		expect((await w.license.setKey(w.admin, old)).license?.expired).toBe(true);
-		expect(await readLicenseKey(w.t.ctx.db)).toBe(old);
+		expect(await readLicenseKey(w.t.ctx)).toBe(old);
 	});
 
 	it("a key that does not verify changes nothing: 422 with its problem", async () => {
@@ -151,7 +158,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 			(await refused(w.license.setKey(w.admin, signTestLicense(other.license))))
 				.problem,
 		).toBe("unknown_key");
-		expect(await readLicenseKey(w.t.ctx.db)).toBe(KEY);
+		expect(await readLicenseKey(w.t.ctx)).toBe(KEY);
 	});
 
 	it.each<
@@ -331,7 +338,7 @@ describe("LicenseManager: without a key, and keys that change (C13, C24)", {
 		])
 			await expect(call).rejects.toMatchObject({ code: "forbidden" });
 		expect(existsSync(w.file)).toBe(false);
-		expect(await readLicenseKey(w.t.ctx.db)).toBeNull();
+		expect(await readLicenseKey(w.t.ctx)).toBeNull();
 	});
 });
 
@@ -479,6 +486,41 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 		expect(lines.join("\n")).toContain("no volvió");
 	});
 
+	it("a rename that fails while Pulso starts closing: the new one is unplugged all the same, and the answer says none runs", async () => {
+		const w = await world();
+		await w.license.setKey(w.admin, KEY);
+		await w.license.installModule(w.admin, w.mod({ version: "1.0.0" }));
+		const before = readFileSync(w.file);
+		const lines: string[] = [];
+		const license = createLicenseManager({
+			ctx: w.t.ctx,
+			config: w.t.config,
+			host: w.t.extensions,
+			keys: keys.trusted,
+			warn: (m) => lines.push(m),
+			// The shutdown begins after the new one is active, then the volume fails.
+			rename: async () => {
+				w.t.extensions.close();
+				throw Object.assign(new Error("EROFS"), { code: "EROFS" });
+			},
+		});
+		await license.boot();
+		const err = await license
+			.installModule(w.admin, w.mod({ version: "1.1.0" }))
+			.catch((e) => e);
+		expect(err).toMatchObject({ code: "conflict" });
+		expect(String(err.message)).toContain("ningún módulo está activo");
+		// The new one never runs without its file, closing or not.
+		expect(w.t.extensions.status()).toEqual({ state: "none" });
+		expect(readFileSync(w.file)).toEqual(before);
+		expect((await license.status()).module).toMatchObject({
+			version: "1.0.0",
+			state: "inactive",
+			problem: "load_failed",
+		});
+		expect(lines.join("\n")).toContain("no volvió");
+	});
+
 	it("a data volume that cannot be written: nothing activated, nothing changed", async () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
@@ -534,6 +576,64 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 			state: "active",
 		});
 		expect(existsSync(orphan)).toBe(false);
+	});
+
+	it("a key saved in plain before is encrypted at boot, and still turns the module on", async () => {
+		const w = await world();
+		await w.license.installModule(w.admin, w.mod());
+		await w.t.ctx.db
+			.insert(instanceSettings)
+			.values({ key: "license_key", value: KEY });
+		const again = await w.restart();
+		const [row] = await w.t.ctx.db
+			.select({ value: instanceSettings.value })
+			.from(instanceSettings)
+			.where(eq(instanceSettings.key, "license_key"));
+		expect(row?.value?.includes(KEY)).toBe(false);
+		expect(await readLicenseKey(w.t.ctx)).toBe(KEY);
+		expect(again.host.status()).toMatchObject({ state: "active" });
+		expect((await again.license.status()).license?.last6).toBe(KEY.slice(-6));
+		expect(again.lines.join("\n").includes(KEY.slice(-7))).toBe(false);
+	});
+
+	it("a plain key the database cannot rewrite at boot: said without it, and Pulso starts with it", async () => {
+		const w = await world();
+		await w.license.installModule(w.admin, w.mod());
+		await w.t.ctx.db
+			.insert(instanceSettings)
+			.values({ key: "license_key", value: KEY });
+		const sealed = await w.t.ctx.secrets.encrypt(KEY);
+		const undo = await refuseWritesTo(w.t.ctx, "instance_settings");
+		let again: Awaited<ReturnType<typeof w.restart>>;
+		try {
+			again = await w.restart();
+		} finally {
+			await undo();
+		}
+		const said = again.lines.join("\n");
+		expect(said).toContain("No se pudo cifrar la clave de licencia");
+		for (const secret of [KEY, KEY.slice(-7), sealed, sealed.slice(-12)])
+			expect(said.includes(secret), "it names the key").toBe(false);
+		expect(again.host.status()).toMatchObject({ state: "active" });
+	});
+
+	it("a key this secret.key cannot read is no key: the module stays inactive (no_license)", async () => {
+		const w = await world();
+		await w.license.setKey(w.admin, KEY);
+		await w.license.installModule(w.admin, w.mod());
+		await w.t.ctx.db
+			.update(instanceSettings)
+			.set({ value: "v1:b3Ryby1zZWNyZXQ:bm8tc2UtbGVl" })
+			.where(eq(instanceSettings.key, "license_key"));
+		const again = await w.restart();
+		expect(again.host.status().state).toBe("none");
+		const status = await again.license.status();
+		expect(status.license).toBeNull();
+		expect(status.module).toMatchObject({
+			state: "inactive",
+			problem: "no_license",
+		});
+		expect(w.t.ctx.warnings.join("\n")).toContain("secret.key");
 	});
 
 	it("after an update to another minor: inactive (other_version), its data kept, Pulso starts", async () => {
@@ -619,7 +719,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		await expect(w.license.setKey(w.admin, KEY)).rejects.toBeInstanceOf(
 			HostClosingError,
 		);
-		expect(await readLicenseKey(w.t.ctx.db)).toBeNull();
+		expect(await readLicenseKey(w.t.ctx)).toBeNull();
 		// Removing a key still works while closing.
 		expect((await w.license.removeKey(w.admin)).license).toBeNull();
 		// No upload is taken either, not even one kept inactive; nothing written.
@@ -637,7 +737,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 			throw new Error("fallo inesperado al activar");
 		};
 		const status = await w.license.setKey(w.admin, KEY);
-		expect(await readLicenseKey(w.t.ctx.db)).toBe(KEY);
+		expect(await readLicenseKey(w.t.ctx)).toBe(KEY);
 		expect(status.license?.last6).toBe(KEY.slice(-6));
 		expect(status.module).toMatchObject({
 			state: "inactive",

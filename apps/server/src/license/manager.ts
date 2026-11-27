@@ -6,6 +6,7 @@ import {
 	assertCan,
 	type Ctx,
 	clearLicenseKey,
+	encryptLegacyLicenseKey,
 	readLicenseKey,
 	recordModuleChange,
 	saveLicenseKey,
@@ -157,7 +158,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 
 	/** The stored key, if it still verifies with this build's keys. */
 	const currentLicense = async (): Promise<License | null> => {
-		const text = await readLicenseKey(ctx.db);
+		const text = await readLicenseKey(ctx);
 		if (text === null) return null;
 		const checked = checkLicense(text);
 		return checked.ok ? checked.license : null;
@@ -305,12 +306,15 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			await host.deactivate();
 			return;
 		}
-		const attempt = await host.activate(before);
-		if (attempt.state === "active" && host.active()?.ext === before) return;
-		const why =
-			"message" in attempt
-				? attempt.message
-				: "el módulo anterior no volvió a activarse";
+		let why = "el módulo anterior no volvió a activarse";
+		try {
+			const attempt = await host.activate(before);
+			if (attempt.state === "active" && host.active()?.ext === before) return;
+			if ("message" in attempt) why = attempt.message;
+		} catch (e) {
+			// A shutdown that began meanwhile refuses it: the new one still goes.
+			why = thrownMessage(e);
+		}
 		warn(`el módulo anterior no volvió a activarse: ${why}`);
 		await host.deactivate();
 		if (previous?.verified) {
@@ -335,7 +339,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 	};
 
 	const status = async (): Promise<LicenseStatus> => {
-		const stored = await readLicenseKey(ctx.db);
+		const stored = await readLicenseKey(ctx);
 		const checked = stored === null ? null : checkLicense(stored);
 		const license = checked?.ok ? checked.license : null;
 		const mod = installed;
@@ -401,6 +405,11 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 	return {
 		boot: () =>
 			locked(async () => {
+				// A key saved in plain (before keys were encrypted) is encrypted
+				// once; if the database refuses, it is still read as it is.
+				await encryptLegacyLicenseKey(ctx).catch((e: unknown) =>
+					warn(thrownMessage(e)),
+				);
 				// A temporary file left by a power cut is never the module.
 				const names = await readdir(dir).catch(() => [] as string[]);
 				for (const name of names)

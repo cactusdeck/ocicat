@@ -1,3 +1,4 @@
+import { refuseWritesTo } from "@cactusdeck/pulso-core/testing";
 import { LicenseStatus } from "@cactusdeck/pulso-shared";
 import { describe, expect, it, vi } from "vitest";
 import { MODULE_MAX_BYTES } from "../../license/moduleFile";
@@ -197,6 +198,55 @@ describe("PUT and DELETE /admin/license/key", { timeout: 30_000 }, () => {
 		expect(
 			(await w.ana.get<LicenseStatus>("/admin/license")).body.license?.last6,
 		).toBe(LAST6);
+	});
+
+	it("a body that is not JSON is refused like any malformed key: 422 with its problem", async () => {
+		const w = await world();
+		const res = await w.ana.put<ErrorBody>(
+			"/admin/license/key",
+			`{"key": "${KEY}`,
+		);
+		expect(res.status).toBe(422);
+		expect(res.body.error.code).toBe("validation");
+		expect(res.body.error.details).toEqual({
+			field: "key",
+			problem: "malformed",
+		});
+		expect(res.text).not.toContain(KEY);
+	});
+
+	it("a key the database cannot save: a 500 that carries neither the key nor its encryption, in the answer or the log", async () => {
+		const w = await world();
+		const sealed = await w.t.ctx.secrets.encrypt(KEY);
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const undo = await refuseWritesTo(w.t.ctx, "instance_settings");
+		try {
+			const res = await w.ana.put<ErrorBody>("/admin/license/key", {
+				key: KEY,
+			});
+			expect(res.status).toBe(500);
+			const logged = [
+				...error.mock.calls.flat(),
+				...warn.mock.calls.flat(),
+				...w.t.ctx.warnings,
+			]
+				.map(String)
+				.join("\n");
+			for (const secret of [KEY, KEY.slice(-7), sealed, sealed.slice(-12)]) {
+				expect(logged.includes(secret), "the log names it").toBe(false);
+				expect(res.text.includes(secret), "the answer names it").toBe(false);
+			}
+			// The failure was logged, generically.
+			expect(logged).toContain("No se pudo guardar la clave de licencia");
+		} finally {
+			await undo();
+			error.mockRestore();
+			warn.mockRestore();
+		}
+		expect(
+			(await w.ana.get<LicenseStatus>("/admin/license")).body.license,
+		).toBeNull();
 	});
 
 	it("a build that trusts no key says so", async () => {

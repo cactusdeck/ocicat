@@ -58,7 +58,12 @@ export function licenseRoutes({
 
 	routes.put("/admin/license/key", async (c) => {
 		const actor = await admin(c);
-		const input = LicenseKeyInput.safeParse(await readJson(c));
+		// A body that is not JSON is one more malformed key (C24).
+		const body = await readJson(c).catch((e: unknown) => {
+			if (e instanceof PulsoError && e.code === "validation") return undefined;
+			throw e;
+		});
+		const input = LicenseKeyInput.safeParse(body);
 		if (!input.success)
 			throw new PulsoError(
 				"validation",
