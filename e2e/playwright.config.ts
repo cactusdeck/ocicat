@@ -52,6 +52,8 @@ type Metadata = {
 type Server = {
 	port: number;
 	postgres: boolean;
+	/** Another server entry than the production one (see `licenseServer`). */
+	entry?: string;
 	env: Record<string, string>;
 	projects: {
 		name: string;
@@ -137,6 +139,43 @@ function mailServer(
 	};
 }
 
+// The license spec has servers of its own, started from the e2e entry, which trusts the run's
+// ephemeral keys: e2e/run.mjs compiles it, signs the sample module and a license key, and says
+// where they are (PULSO_E2E_LICENSE_DIR). The spec also starts one more server of the same entry
+// (`ownServer`, on `ownDatabase` with PostgreSQL), to restart it. Every other server runs the
+// production `dist/main.js`, which never sees the keys.
+const E2E_ENTRY = "e2e/.build/mainE2e.js";
+const licenseRun = Boolean(process.env.PULSO_E2E_LICENSE_DIR);
+if (!licenseRun && process.env.TEST_WORKER_INDEX === undefined)
+	console.log(
+		"license.spec.ts is skipped: its keys and signed module are made by e2e/run.mjs (pnpm e2e).",
+	);
+
+function licenseServer(
+	port: number,
+	name: string,
+	locale: Metadata["locale"],
+	theme: Metadata["theme"],
+	postgres: boolean,
+): Server {
+	return {
+		port,
+		postgres,
+		entry: E2E_ENTRY,
+		env: {},
+		projects: [
+			{
+				name,
+				testMatch: "license.spec.ts",
+				use: projectUse(port, locale, theme),
+				metadata: postgres
+					? { locale, theme, ownDatabase: ownDatabase(port) }
+					: { locale, theme },
+			},
+		],
+	};
+}
+
 // SQLite: one isolated server (own port and data dir) per theme/language, so they run in
 // parallel, and mail in light Spanish and in dark English.
 const sqliteServers: Server[] = [
@@ -167,9 +206,23 @@ const postgresServers: Server[] = [
 	mailServer(PG_PORT + 1, "mail-light-es-pg", "es", "light", true),
 ];
 
+// The license spec once per database: SQLite in light Spanish, PostgreSQL in dark English.
+const LICENSE_PORT = PG_PORT + postgresServers.length;
+const licenseServers: Server[] = licenseRun
+	? [
+			...(onSqlite
+				? [licenseServer(LICENSE_PORT, "license", "es", "light", false)]
+				: []),
+			...(onPostgres
+				? [licenseServer(LICENSE_PORT + 1, "license-pg", "en", "dark", true)]
+				: []),
+		]
+	: [];
+
 const allServers = [
 	...(onSqlite ? sqliteServers : []),
 	...(onPostgres ? postgresServers : []),
+	...licenseServers,
 ];
 
 // `perf.spec.ts` is not in any of these: it has its own config (`pnpm check:perf`).
@@ -192,7 +245,7 @@ export default defineConfig({
 	},
 	projects: allServers.flatMap((s) => s.projects),
 	webServer: allServers.map((s) => ({
-		command: `node e2e/serve.mjs ${s.port}${s.postgres ? " --postgres" : ""}`,
+		command: `node e2e/serve.mjs ${s.port}${s.postgres ? " --postgres" : ""}${s.entry ? ` --entry ${s.entry}` : ""}`,
 		cwd: "..",
 		env: s.env,
 		url: `http://localhost:${s.port}/api/v1/health`,

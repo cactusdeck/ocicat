@@ -6,6 +6,9 @@
 // Without PULSO_TEST_PG_URL a throwaway postgres:16 is started in Docker for the run and
 // removed at the end, also on Ctrl-C. Each Pulso server makes its own database on it
 // (e2e/serve.mjs).
+// For the e2e (not the budgets) it also compiles the e2e server entry and signs the sample
+// module and a license key with pairs made in memory for this run (e2e/license.mjs); the signed
+// files live in a temporary folder removed at the end, also on Ctrl-C.
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
@@ -16,6 +19,7 @@ import {
 	postgresSource,
 	urlFromEnv,
 } from "../scripts/test-postgres.mjs";
+import { prepareLicenseRun } from "./license.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [config, ...rest] = process.argv.slice(2);
@@ -25,8 +29,36 @@ if (!config) {
 }
 
 const env = { ...process.env };
+let source = null;
+let license = null;
+let child = null;
+const stop = () => {
+	source?.stop();
+	source = null;
+	license?.cleanup();
+	license = null;
+};
+// A crash or an early exit leaves no signed file behind either.
+process.once("exit", stop);
+for (const [signal, code] of [
+	["SIGINT", 130],
+	["SIGTERM", 143],
+])
+	process.once(signal, () => {
+		if (!child) {
+			stop();
+			process.exit(code);
+		}
+		child.kill(signal);
+		child.once("exit", () => {
+			stop();
+			process.exit(code);
+		});
+	});
+
 let needsPostgres;
-if (basename(config).includes(".perf.")) {
+const perf = basename(config).includes(".perf.");
+if (perf) {
 	const asked = env.PULSO_PERF_DB?.trim() || "sqlite";
 	if (asked !== "sqlite" && asked !== "postgres") {
 		console.error(`PULSO_PERF_DB=${asked}: use sqlite or postgres.`);
@@ -51,11 +83,6 @@ if (basename(config).includes(".perf.")) {
 	needsPostgres = picked.db !== "sqlite";
 }
 
-let source = null;
-const stop = () => {
-	source?.stop();
-	source = null;
-};
 if (needsPostgres) {
 	try {
 		source = await postgresSource({ label: "e2e" });
@@ -73,25 +100,24 @@ if (needsPostgres) {
 	console.log(`PostgreSQL for this run: ${source.from}.`);
 }
 
+if (!perf) {
+	try {
+		license = await prepareLicenseRun();
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : error);
+		process.exit(1);
+	}
+	Object.assign(env, license.env);
+}
+
 const cli = createRequire(join(root, "package.json")).resolve(
 	"@playwright/test/cli",
 );
-const child = spawn(process.execPath, [cli, "test", "-c", config, ...rest], {
+child = spawn(process.execPath, [cli, "test", "-c", config, ...rest], {
 	stdio: "inherit",
 	env,
 	cwd: root,
 });
-for (const [signal, code] of [
-	["SIGINT", 130],
-	["SIGTERM", 143],
-])
-	process.once(signal, () => {
-		child.kill(signal);
-		child.once("exit", () => {
-			stop();
-			process.exit(code);
-		});
-	});
 child.on("exit", (code, signal) => {
 	stop();
 	process.exit(code ?? (signal ? 1 : 0));

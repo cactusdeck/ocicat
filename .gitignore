@@ -10,3 +10,4 @@ test-results
 !**/.env.example
 .DS_Store
 mcp-evals/reports/
+e2e/.build/

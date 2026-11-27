@@ -1,11 +1,14 @@
 // Starts one isolated Pulso for an e2e project: fresh temp data dir, removed on exit.
-//   node e2e/serve.mjs <port> [--postgres]
+//   node e2e/serve.mjs <port> [--postgres] [--entry <file>]
+// The production server (`dist/main.js` through scripts/start.mjs) by default; `--entry` runs
+// another built entry instead (the license spec's e2e/.build/mainE2e.js, which e2e/run.mjs
+// compiles), and only that one gets the run's test keys (PULSO_E2E_TRUSTED_KEYS).
 // SQLite by default. With --postgres its data lives in a new database `pulso_e2e_<port>` on the
 // server of PULSO_TEST_PG_URL (e2e/run.mjs provides it), plus an empty `pulso_e2e_<port>_own`
 // for a spec that starts a server of its own (`ownServer`); both are dropped on exit. The
 // database is always explicit: a PULSO_DATABASE_URL of the shell never reaches these servers.
 import { spawn } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +20,19 @@ import {
 
 const port = process.argv[2];
 const onPostgres = process.argv.includes("--postgres");
+const entryAt = process.argv.indexOf("--entry");
+const entry = entryAt < 0 ? null : process.argv[entryAt + 1];
+if (entryAt >= 0 && !entry) {
+	console.error("serve.mjs --entry needs a file.");
+	process.exit(2);
+}
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+if (entry && !existsSync(join(root, entry))) {
+	console.error(
+		`serve.mjs: ${entry} does not exist (e2e/run.mjs compiles it: run pnpm e2e).`,
+	);
+	process.exit(2);
+}
 const dataDir = join(tmpdir(), `pulso-e2e-${port}`);
 rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true });
@@ -36,16 +52,23 @@ if (onPostgres) {
 	await createDatabase(serverUrl, databases[1]);
 }
 
+// The run's test keys reach the e2e entry only, never the production one.
+const { PULSO_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
 const child = spawn(
 	process.execPath,
-	[
-		join(dirname(fileURLToPath(import.meta.url)), "../scripts/start.mjs"),
-		"--no-build",
-	],
+	entry ? [join(root, entry)] : [join(root, "scripts/start.mjs"), "--no-build"],
 	{
 		stdio: "inherit",
 		env: {
-			...process.env,
+			...inherited,
+			...(entry
+				? {
+						...(keys ? { PULSO_E2E_TRUSTED_KEYS: keys } : {}),
+						// What scripts/start.mjs gives the production server.
+						PULSO_WEB_DIR:
+							process.env.PULSO_WEB_DIR ?? join(root, "apps/web/dist"),
+					}
+				: {}),
 			PORT: port,
 			PULSO_PUBLIC_URL: `http://localhost:${port}`,
 			PULSO_DATA_DIR: dataDir,

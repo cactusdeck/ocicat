@@ -371,6 +371,12 @@ export async function seedMany(
 
 const repoRoot = join(__dirname, "..");
 
+/**
+ * The server entry that trusts the run's ephemeral keys (apps/server/src/testing/mainE2e.ts),
+ * compiled here by e2e/run.mjs (e2e/license.mjs).
+ */
+export const E2E_ENTRY = join(repoRoot, "e2e/.build/mainE2e.js");
+
 export function freePort(): Promise<number> {
 	return new Promise((resolve, reject) => {
 		const server = createServer();
@@ -412,19 +418,24 @@ export function ownServer(
 	port: number,
 	dataDir: string,
 	databaseUrl = "",
+	/** Another server entry than the production one (the license spec's `E2E_ENTRY`). */
+	entry?: string,
 ): OwnServer {
 	const origin = `http://localhost:${port}`;
 	let child: ChildProcess | undefined;
+	// The run's test keys reach the e2e entry only, never the production one.
+	const { PULSO_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
 	return {
 		origin,
 		async start() {
 			const started = spawn(
 				process.execPath,
-				[join(repoRoot, "apps/server/dist/main.js")],
+				[entry ?? join(repoRoot, "apps/server/dist/main.js")],
 				{
 					stdio: ["ignore", "ignore", "inherit"],
 					env: {
-						...process.env,
+						...inherited,
+						...(entry && keys ? { PULSO_E2E_TRUSTED_KEYS: keys } : {}),
 						PORT: String(port),
 						PULSO_PUBLIC_URL: origin,
 						PULSO_DATA_DIR: dataDir,
