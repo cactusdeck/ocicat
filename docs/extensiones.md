@@ -97,7 +97,9 @@ Todas las piezas son opcionales.
 ## Marca
 
 - `brand` se lee una vez al activar. Un valor no válido se ignora con un aviso.
-- `appName` (o `"instance"`, el nombre de la instalación) llega a los textos de la interfaz, a los correos, a los errores que lee una persona y al MCP. Con `"instance"`, un cambio de nombre hecho por otra vía (restaurar una copia, SQL a mano) se ve en la próxima activación. Un `appName` con un salto de línea, o con caracteres invisibles, se rechaza. Si el nombre no tiene letras latinas, las exportaciones salen sin prefijo.
+- `appName` (o `"instance"`, el nombre de la instalación) llega a los textos de la interfaz, a los correos, a los errores que lee una persona y al MCP. Con `"instance"`, un cambio de nombre hecho por otra vía (restaurar una copia, SQL a mano) se ve en la próxima activación. Un `appName` con un salto de línea o con caracteres de control, de formato o bidireccionales se rechaza entero. Los de formato (`\p{Cf}`) incluyen ZWNJ (U+200C) y ZWJ (U+200D): un nombre en persa o en una escritura índica que los necesite no se acepta. Si el nombre no tiene letras latinas, las exportaciones salen sin prefijo.
+- `showPoweredBy: false` quita "Funciona con Pulso" de las pantallas de entrada y "Enviado con Pulso" del pie de los correos, salvo que `mailFooter` dé su propia línea. `appName` solo no quita ninguno de los dos.
+- `mailFooter(locale)` es texto de 4.000 caracteres como mucho (`core.MAIL_FOOTER_MAX`); `null` es sin pie. Si lanza, se pasa del tope o no devuelve texto, queda la línea de Pulso (ninguna con `showPoweredBy: false`).
 - `/theme.css` es **público** y pide `css()` en cada petición: tiene que ser rápido y sin secretos. Pasados 2 s, o si falla, se sirve solo el tema.
 - `mail` tiene 2 s. Si lanza, tarda o no devuelve un correo, sale el correo de Pulso. Sus `vars` llevan enlaces de un solo uso: no las registres.
 - Una pestaña abierta ve el nombre nuevo al volver a pedir `/instance`, y el CSS al recargar. Una sesión MCP abierta conserva su nombre: el nuevo vale para las sesiones nuevas.
@@ -130,24 +132,27 @@ Los tipos están en `apps/web/src/extensions/registry.ts`.
 ### `WebHost`
 
 - `lib.React`, `lib.jsxRuntime`, `lib.router` y `lib.query`. El trozo se compila con `react`, `react/jsx-runtime`, `react-router` y `@tanstack/react-query` como **externos**, y los toma de aquí. Un import desnudo no funciona en un archivo cargado por URL.
-- De React Router y TanStack Query solo llegan las partes que Pulso ya usa (`HostRouter` y `HostQuery`): la librería entera agrandaría el JavaScript inicial de todos. Por ejemplo: `Link`, `NavLink`, `Routes`, `Route`, `useParams`, `useNavigate`, `useSearchParams`, `useQuery`, `useMutation`, `useQueryClient`.
+- De React Router y TanStack Query solo llegan las partes que Pulso ya usa (`HostRouter` y `HostQuery`): la librería entera agrandaría el JavaScript inicial de todos. La lista completa:
+  - `lib.router`: `createSearchParams`, `generatePath`, `Link`, `matchPath`, `Navigate`, `NavLink`, `Outlet`, `Route`, `Routes`, `useLocation`, `useMatch`, `useNavigate`, `useOutletContext`, `useParams` y `useSearchParams`.
+  - `lib.query`: `keepPreviousData`, `skipToken`, `useInfiniteQuery`, `useIsFetching`, `useMutation`, `useQueries`, `useQuery` y `useQueryClient`.
+  - **Lo demás llega `undefined`** (por ejemplo `useSuspenseQuery` o `useFetcher`), y falla al usarlo. Si un módulo necesita otra pieza, se pedirá en una versión nueva de `apiVersion`.
 - `ui`: los componentes de Pulso.
 - `api.get(path)` y `api.send(method, path, body)`: el cliente de Pulso, relativo a `/api/v1` (las rutas del módulo son `/ext/<id>/…`).
-- `t(key, vars)`: las palabras del módulo, en el idioma activo; si falta, en el otro; si no, la clave. `{app}` es el nombre de la aplicación. `useT()` devuelve el mismo `t` desde un componente y lo vuelve a pintar al cambiar de idioma.
+- `t(key, vars)`: las palabras del módulo, en el idioma activo; si falta, en el otro; si no, la clave. `{app}` es el nombre de la aplicación. Los `element` son nodos fijos y no se vuelven a pintar solos al cambiar de idioma: dentro de un componente usa `useT()`, que devuelve el mismo `t` y lo vuelve a pintar.
 - `useInstance`.
 
 ### `WebParts`
 
-| Pieza                           | Dónde aparece                                                                                                                                        |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `routes`                        | Páginas en `/w/:ws/ext/<id>/<path>`, dentro del marco.                                                                                               |
-| `adminTabs`                     | Pestañas de Administración, en `/admin/ext/<id>/<path>` (solo administradores de la instalación).                                                    |
-| `settingsTabs`                  | Pestañas de los ajustes del espacio, en `/w/:ws/settings/ext/<id>/<path>`. Las ve quien abra los ajustes: la página decide qué puede hacer cada uno. |
-| `projectTabs`                   | Pestañas del proyecto, en `/w/:ws/p/:key/ext/<id>/<path>`.                                                                                           |
-| `layouts`                       | Vistas del proyecto `ext:<id>.<name>`, en `/w/:ws/p/:key/view/ext:<id>.<name>`. Su componente recibe `projectKey`.                                   |
-| `taskSections`                  | Secciones de la tarea, justo después de "Desarrollo". Reciben `taskId` y `projectId`.                                                                |
-| `messages`                      | `{ es, en }`, solo con claves `ext.<id>.…`.                                                                                                          |
-| `invalidate(qc, { name, ids })` | Se llama con cada evento en vivo `ext` del módulo.                                                                                                   |
+| Pieza                           | Dónde aparece                                                                                                                                                                                                      |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `routes`                        | Páginas en `/w/:ws/ext/<id>/<path>`, dentro del marco.                                                                                                                                                             |
+| `adminTabs`                     | Pestañas de Administración, en `/admin/ext/<id>/<path>` (solo administradores de la instalación).                                                                                                                  |
+| `settingsTabs`                  | Pestañas de los ajustes del espacio, en `/w/:ws/settings/ext/<id>/<path>`. Las ve cualquiera que pueda abrir los ajustes, invitados incluidos: la página del módulo decide qué enseña y qué deja hacer a cada uno. |
+| `projectTabs`                   | Pestañas del proyecto, en `/w/:ws/p/:key/ext/<id>/<path>`.                                                                                                                                                         |
+| `layouts`                       | Vistas del proyecto `ext:<id>.<name>`, en `/w/:ws/p/:key/view/ext:<id>.<name>`. Su componente recibe `projectKey`.                                                                                                 |
+| `taskSections`                  | Secciones de la tarea, justo después de "Desarrollo". Reciben `taskId` y `projectId`.                                                                                                                              |
+| `messages`                      | `{ es, en }`, solo con claves `ext.<id>.…`.                                                                                                                                                                        |
+| `invalidate(qc, { name, ids })` | Se llama con cada evento en vivo `ext` del módulo.                                                                                                                                                                 |
 
 - Los `path` son segmentos simples (`audit`, `rules/new`). En `routes` también valen `:param` y un `*` al final. Los `name` de las vistas cumplen `^[a-z][a-z0-9-]{1,30}$`.
 - Las etiquetas son funciones (`label: () => string`), para que sigan el idioma.

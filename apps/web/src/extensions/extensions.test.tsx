@@ -1,4 +1,8 @@
-import type { InstanceDTO, ViewConfig } from "@cactusdeck/pulso-shared";
+import type {
+	InstanceDTO,
+	LiveEvent,
+	ViewConfig,
+} from "@cactusdeck/pulso-shared";
 import { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,8 +14,14 @@ import { makeFakeTaskLink } from "../testing/integrationHandlers";
 import { renderApp } from "../testing/render";
 import { installRealtime } from "../testing/server";
 import type { FakeView } from "../testing/viewHandlers";
-import { setChunkImporterForTests } from "./loader";
-import { activeExtension, type WebHost, type WebParts } from "./registry";
+import { loadExtension, setChunkImporterForTests } from "./loader";
+import {
+	activeExtension,
+	extensionState,
+	settleExtension,
+	type WebHost,
+	type WebParts,
+} from "./registry";
 
 const CHUNK = "/ext/sample/0123456789ab/main.js";
 const withExtension = (web: string | null = CHUNK): InstanceDTO =>
@@ -430,6 +440,98 @@ describe("a module that fails", () => {
 		).toBeInTheDocument();
 		await waitFor(() => expect(warn).toHaveBeenCalled());
 		expect(screen.queryByText(/sección rota/)).toBeNull();
+	});
+});
+
+describe("a module that fails (round 1)", () => {
+	it("a chunk that never answers, or a `register` that never does, gives up at 10 s: no slots", async () => {
+		vi.useFakeTimers();
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		try {
+			for (const importer of [
+				() => new Promise<unknown>(() => {}),
+				async () => ({ default: () => new Promise(() => {}) }),
+			]) {
+				const { resetExtensionsForTests } = await import("./registry");
+				resetExtensionsForTests();
+				setChunkImporterForTests(importer);
+				const done = loadExtension({ id: "sample", web: CHUNK });
+				await vi.advanceTimersByTimeAsync(9_999);
+				expect(extensionState().settled).toBe(false);
+				await vi.advanceTimersByTimeAsync(1);
+				await done;
+				expect(extensionState()).toEqual({ settled: true, active: null });
+			}
+			expect(warn).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("a piece that failed tries again on another project", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		sampleModule({
+			layouts: [
+				{
+					name: "table",
+					label: () => "Tabla",
+					element: ({ projectKey }) => {
+						if (projectKey === "PUL") throw new Error("vista rota");
+						return <p>Tabla de {projectKey}</p>;
+					},
+				},
+			],
+		});
+		// Both projects already loaded: going back to one keeps the page mounted.
+		const { go } = await renderApp("/w/acme/p/OPS/view/ext:sample.table", {
+			db: { instance: withExtension() },
+		});
+		expect(await screen.findByText("Tabla de OPS")).toBeInTheDocument();
+		go("/w/acme/p/PUL/view/ext:sample.table");
+		await waitFor(() => expect(warn).toHaveBeenCalled());
+		await waitFor(() => expect(screen.queryByText("Tabla de OPS")).toBeNull());
+		go("/w/acme/p/OPS/view/ext:sample.table");
+		expect(await screen.findByText("Tabla de OPS")).toBeInTheDocument();
+	});
+
+	it("an `invalidate` that throws or rejects is a warning, never an unhandled rejection", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const unhandled = vi.fn();
+		process.on("unhandledRejection", unhandled);
+		try {
+			const event: LiveEvent = {
+				type: "ext",
+				ext: "sample",
+				name: "notes",
+				workspaceId: "w1",
+				ids: ["n1"],
+				at: 1,
+			};
+			settleExtension({
+				id: "sample",
+				parts: {
+					invalidate: () => {
+						throw new Error("roto");
+					},
+				},
+			});
+			expect(() => invalidateFor(new QueryClient(), event)).not.toThrow();
+			settleExtension({
+				id: "sample",
+				parts: {
+					invalidate: (async () => {
+						throw new Error("roto");
+					}) as unknown as WebParts["invalidate"],
+				},
+			});
+			invalidateFor(new QueryClient(), event);
+			await new Promise((r) => setTimeout(r, 20));
+			expect(unhandled).not.toHaveBeenCalled();
+			expect(warn).toHaveBeenCalledTimes(2);
+		} finally {
+			process.off("unhandledRejection", unhandled);
+		}
 	});
 });
 

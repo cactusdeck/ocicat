@@ -51,8 +51,8 @@ import {
  */
 export const CHUNK_MARKER = "pulso-extensions-loader";
 
-/** `register` that has not answered by then counts as failed: the module's pages stop waiting. */
-const REGISTER_MS = 10_000;
+/** A chunk and its `register` not done by then count as failed: the module's pages stop waiting. */
+const LOAD_MS = 10_000;
 
 const defaultImporter = (url: string): Promise<unknown> =>
 	import(/* @vite-ignore */ url);
@@ -119,13 +119,18 @@ export async function loadExtension(ext: {
 }): Promise<void> {
 	let checked: { parts: WebParts; messages: ExtensionMessages | null };
 	try {
-		const chunk = (await importChunk(ext.web)) as { default?: unknown } | null;
-		const register = chunk?.default;
-		if (typeof register !== "function")
-			throw new Error("the chunk exports no default function");
+		// The chunk's download and `register` share the wait: neither can hold the module's pages.
 		const answer = await within(
-			REGISTER_MS,
-			Promise.resolve(register(host) as unknown),
+			LOAD_MS,
+			(async () => {
+				const chunk = (await importChunk(ext.web)) as {
+					default?: unknown;
+				} | null;
+				const register = chunk?.default;
+				if (typeof register !== "function")
+					throw new Error("the chunk exports no default function");
+				return (await register(host)) as unknown;
+			})(),
 		);
 		checked = checkParts(ext.id, answer);
 	} catch (e) {
@@ -142,7 +147,7 @@ function within<T>(ms: number, work: Promise<T>): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<never>((_, reject) => {
 		timer = setTimeout(
-			() => reject(new Error(`register took over ${ms} ms`)),
+			() => reject(new Error(`loading took over ${ms} ms`)),
 			ms,
 		);
 	});

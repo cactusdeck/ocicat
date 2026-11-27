@@ -235,11 +235,17 @@ export function invalidateFor(qc: QueryClient, event: LiveEvent): void {
 		case "ext": {
 			const ext = activeExtension();
 			if (ext?.id !== event.ext || !ext.parts.invalidate) return;
-			try {
-				ext.parts.invalidate(qc, { name: event.name, ids: [...event.ids] });
-			} catch {
-				// The module's own refresh failed: Pulso's screens are not its to break.
+			// The module's own refresh failing, now or later, is not Pulso's screens' to break.
+			const failed = () =>
 				console.warn("[extension] invalidate failed for a live event");
+			try {
+				const answer: unknown = ext.parts.invalidate(qc, {
+					name: event.name,
+					ids: [...event.ids],
+				});
+				if (answer instanceof Promise) answer.catch(failed);
+			} catch {
+				failed();
 			}
 			return;
 		}

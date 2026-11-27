@@ -103,6 +103,7 @@ class SlotBoundary extends Component<
  */
 export function ExtensionPage({ slot }: { slot: "routes" | TabSlot }) {
 	const { extId } = useParams();
+	const { pathname } = useLocation();
 	const { pending, active } = useExtension();
 	if (!active || active.id !== extId)
 		return pending ? <ScreenLoading /> : <NotFound />;
@@ -113,7 +114,10 @@ export function ExtensionPage({ slot }: { slot: "routes" | TabSlot }) {
 				<Route
 					key={page.path}
 					path={page.path}
-					element={<SlotBoundary>{page.element}</SlotBoundary>}
+					element={
+						// Another address (another workspace or project) is a new try.
+						<SlotBoundary key={pathname}>{page.element}</SlotBoundary>
+					}
 				/>
 			))}
 			<Route path="*" element={<NotFound />} />
@@ -154,7 +158,7 @@ export function ExtensionLayoutPage() {
 	}
 	const Layout = found.element;
 	return (
-		<SlotBoundary>
+		<SlotBoundary key={project.key}>
 			<Layout projectKey={project.key} />
 		</SlotBoundary>
 	);
@@ -171,7 +175,7 @@ export function ExtensionTaskSections({
 	const { active } = useExtension();
 	const sections = active?.parts.taskSections ?? [];
 	return sections.map(({ id, element: Section }) => (
-		<SlotBoundary key={id}>
+		<SlotBoundary key={`${taskId}:${id}`}>
 			<Section taskId={taskId} projectId={projectId} />
 		</SlotBoundary>
 	));
