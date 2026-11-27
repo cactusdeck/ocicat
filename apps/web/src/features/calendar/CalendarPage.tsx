@@ -211,6 +211,14 @@ function Calendar({
 
 	/** Set by "+N más": the list, drawn below the grid, takes the focus on its heading. */
 	const [focusList, setFocusList] = useState(false);
+	// Another month, however it came (the buttons, Back, a link): no day's list stays open, and
+	// none takes the focus when its month comes back.
+	const [listMonth, setListMonth] = useState(month);
+	if (listMonth !== month) {
+		setListMonth(month);
+		setChosen(null);
+		setFocusList(false);
+	}
 	const openList = useCallback(
 		(day: string, from: HTMLElement) => {
 			listOpener.current = from;

@@ -272,6 +272,37 @@ describe("the chosen day and the month", () => {
 		expect(screen.queryByRole("region", { name: /marzo/ })).toBeNull();
 	});
 
+	it("leaving a month and coming back neither reopens its day's list nor moves the focus", async () => {
+		const { user, go } = await renderApp(MARCH, {
+			db: {
+				tasks: [1, 2, 3, 4, 5].map((n) =>
+					due(n, "2026-03-12", { rank: `r${n}` }),
+				),
+			},
+		});
+		await waitFor(() =>
+			expect(cardsIn("2026-03-12")).toEqual(["t1", "t2", "t3"]),
+		);
+		await user.click(screen.getByRole("button", { name: /\+2 más/ }));
+		await screen.findByRole("region", { name: /12 de marzo/ });
+		await user.click(screen.getByRole("button", { name: "Mes siguiente" }));
+		await screen.findByRole("heading", { name: /abril de 2026/i });
+		const previous = screen.getByRole("button", { name: "Mes anterior" });
+		await user.click(previous);
+		await screen.findByRole("heading", { name: /marzo de 2026/i });
+		await waitFor(() =>
+			expect(cardsIn("2026-03-12")).toEqual(["t1", "t2", "t3"]),
+		);
+		expect(screen.queryByRole("region", { name: /12 de marzo/ })).toBeNull();
+		expect(previous).toHaveFocus();
+		// The browser's Back and Forward too.
+		go(`${BASE}?month=2026-04`);
+		await screen.findByRole("heading", { name: /abril de 2026/i });
+		go(MARCH);
+		await screen.findByRole("heading", { name: /marzo de 2026/i });
+		expect(screen.queryByRole("region", { name: /12 de marzo/ })).toBeNull();
+	});
+
 	it("on a narrow screen, going back to a month chooses its own day again", async () => {
 		narrowScreen();
 		const { user, go } = await renderApp(MARCH, { db: seed() });
