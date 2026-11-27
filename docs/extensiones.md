@@ -8,7 +8,7 @@ Esta guía es para quien escribe un módulo. Desactivar quita todo lo que el mó
 
 El servidor recibe un objeto `Extension` ya importado: `{ id, version, apiVersion: 1, setup(host) }`. Los tipos están en `apps/server/src/extensions/types.ts`.
 
-- `id` cumple `^[a-z][a-z0-9-]{1,30}$` y es el **prefijo de todo**: rutas `/api/v1/ext/<id>/…`, herramientas MCP `<id con _>_<nombre>`, acciones `ext.<id>.…`, tablas `ext_<id con _>_*`, archivos `ext/<id>/…`, claves de texto `ext.<id>.…` y eventos en vivo.
+- `id` cumple `^[a-z][a-z0-9]{1,30}$` (sin guiones: así `ext_<id>_` nunca es el prefijo de las tablas de otro id) y es el **prefijo de todo**: rutas `/api/v1/ext/<id>/…`, herramientas MCP `<id>_<nombre>`, acciones `ext.<id>.…`, tablas `ext_<id>_*`, archivos `ext/<id>/…`, claves de texto `ext.<id>.…` y eventos en vivo.
 - Otro `apiVersion` deja la extensión `incompatible`, sin llamar a `setup`.
 - Si `setup` lanza, un nombre choca o una pieza no tiene la forma pedida, se deshace lo registrado y el estado queda `failed` con el mensaje (sin pila).
 
@@ -90,7 +90,7 @@ Todas las piezas son opcionales.
 
 ## MCP
 
-- Cada herramienta se llama `<id con _>_<nombre>` y aparece y desaparece en vivo en todas las sesiones (`tools/list_changed`).
+- Cada herramienta se llama `<id>_<nombre>` y aparece y desaparece en vivo en todas las sesiones (`tools/list_changed`).
 - Un rechazo esperado se **devuelve** con `isError`. Lo que se lanza, un `PulsoError` incluido, llega como un error genérico.
 - `beforeTool` corre antes de cada llamada **por MCP** (de Pulso y del módulo), después del límite de llamadas. Por la API REST no corre. Sin módulo activo no existe.
 - Si `beforeTool` espera, el token se mira otra vez antes de ejecutar: revocado o caducado entretanto, no se ejecuta nada.

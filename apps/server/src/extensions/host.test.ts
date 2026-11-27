@@ -263,7 +263,7 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(w.host.active()).toBeNull();
 	});
 
-	it.each(["Sample", "s", "1abc", "sample_x", "a".repeat(32), ""])(
+	it.each(["Sample", "s", "1abc", "sample_x", "demo-x", "a".repeat(32), ""])(
 		"an invalid id (%j) fails without calling setup",
 		async (id) => {
 			const w = await world();

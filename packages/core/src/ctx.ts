@@ -134,7 +134,7 @@ export interface ByteStream {
  * sweep, looking for bare UUIDs only, never touches).
  */
 export const FILE_KEY =
-	/^(?:ext\/[a-z][a-z0-9-]{1,30}\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+	/^(?:ext\/[a-z][a-z0-9]{1,30}\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Where uploaded bytes live. Keys are opaque ids made by core (`FILE_KEY`); an

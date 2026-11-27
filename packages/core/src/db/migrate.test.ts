@@ -405,12 +405,12 @@ describe.each(["sqlite", "postgres"] as const)(
 			await migrateExtension(ctx, "demo", [notes]);
 			const other = {
 				tag: "0000_notes",
-				sql: "CREATE TABLE ext_other_x_notes (id text);",
+				sql: "CREATE TABLE ext_demox_notes (id text);",
 			};
-			expect(await migrateExtension(ctx, "other-x", [other])).toEqual({
+			expect(await migrateExtension(ctx, "demox", [other])).toEqual({
 				applied: ["0000_notes"],
 			});
-			expect(await tagsOf(ctx, "other-x")).toEqual(["0000_notes"]);
+			expect(await tagsOf(ctx, "demox")).toEqual(["0000_notes"]);
 			expect(await migrateExtension(ctx, "demo", [notes, extra])).toEqual({
 				applied: ["0001_extra"],
 			});
@@ -466,13 +466,21 @@ describe.each(["sqlite", "postgres"] as const)(
 			},
 		);
 
-		it("names a hyphenated id's tables with underscores and refuses an invalid id", async () => {
+		it("refuses an invalid id, a hyphenated one too", async () => {
 			const ctx = await ctxOf();
 			await expect(
 				migrateExtension(ctx, "Demo!", [notes]),
 			).rejects.toBeInstanceOf(PulsoError);
 			const own = { tag: "0000_a", sql: "CREATE TABLE ext_my_ext_a (id text)" };
-			expect(await migrateExtension(ctx, "my-ext", [own])).toEqual({
+			await expect(
+				migrateExtension(ctx, "my-ext", [own]),
+			).rejects.toBeInstanceOf(PulsoError);
+			expect(await tableExists(ctx, "ext_my_ext_a")).toBe(false);
+			const plain = {
+				tag: "0000_a",
+				sql: "CREATE TABLE ext_myext_a (id text)",
+			};
+			expect(await migrateExtension(ctx, "myext", [plain])).toEqual({
 				applied: ["0000_a"],
 			});
 		});

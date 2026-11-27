@@ -261,7 +261,7 @@ export function fileStoreContract(
 			const files = await make();
 			const plain = randomUUID();
 			const mine = `ext/sample/${randomUUID()}`;
-			const theirs = `ext/other-x/${randomUUID()}`;
+			const theirs = `ext/otherx/${randomUUID()}`;
 			for (const key of [plain, mine, theirs])
 				await files.put(key, new Uint8Array([7]));
 			expect(Array.from((await files.get(mine)) ?? [])).toEqual([7]);
@@ -294,6 +294,7 @@ export function fileStoreContract(
 			`${randomUUID()}/..`,
 			`ext/${randomUUID()}`,
 			`ext/Sample/${randomUUID()}`,
+			`ext/other-x/${randomUUID()}`,
 			`ext/sample/x`,
 			`ext/../${randomUUID()}`,
 			`ext/sample/../${randomUUID()}`,

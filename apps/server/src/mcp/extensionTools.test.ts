@@ -123,20 +123,20 @@ describe("an extension's tools in tools/list and tools/call", {
 		expect((await client.listTools()).tools).toEqual(listed);
 	});
 
-	it("a hyphen in the id is an underscore in the name; destructive is announced", async () => {
+	it("a tool is named <id>_<name>; destructive is announced", async () => {
 		const w = await world({
-			id: "my-sample",
+			id: "mysample",
 			parts: { tools: [tool({ write: true, destructive: true })] },
 		});
 		const { client } = await w.agent();
 		const found = (await client.listTools()).tools.find(
-			(t) => t.name === "my_sample_probe",
+			(t) => t.name === "mysample_probe",
 		);
 		expect(found?.annotations).toMatchObject({
 			readOnlyHint: false,
 			destructiveHint: true,
 		});
-		expect((await ask(client, "my_sample_probe")).text).toBe("ran");
+		expect((await ask(client, "mysample_probe")).text).toBe("ran");
 	});
 
 	it("keep the rest of a schema: nested, strict, recursive and defaults", async () => {

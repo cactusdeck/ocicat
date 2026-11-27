@@ -943,7 +943,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			return fail("No es una extensión: le falta id, version o setup.");
 		if (!EXTENSION_ID.test(id))
 			return fail(
-				`Id de extensión no válido: «${id}» (minúsculas, cifras y guiones; de 2 a 31 caracteres, empezando por una letra).`,
+				`Id de extensión no válido: «${id}» (minúsculas y cifras, sin guiones; de 2 a 31 caracteres, empezando por una letra).`,
 			);
 		if (shape.apiVersion !== HOST_API_VERSION)
 			return fail(
