@@ -366,6 +366,26 @@ describe("search_issues and my_queue", () => {
 		expect(await refs({ labels: ["ui"] })).toEqual(["OPN-2"]);
 		expect(await refs({ priority: "urgent" })).toEqual(["OPN-1"]);
 		expect(await refs({ dueBefore: "2026-03-01" })).toEqual(["OPN-1"]);
+		expect(await refs({ dueAfter: "2026-03-01" })).not.toContain("OPN-1");
+		expect(
+			await refs({ dueAfter: "2026-01-10", dueBefore: "2026-01-10" }),
+		).toEqual(["OPN-1"]);
+		expect(
+			await refs({ dueAfter: "2026-01-11", dueBefore: "2026-06-01" }),
+		).toEqual(["OPN-2"]);
+	});
+
+	it("a due-date window the wrong way round names the failing value", async () => {
+		const { c } = await seed();
+		const bad = await call(c, "search_issues", {
+			dueAfter: "2026-04-01",
+			dueBefore: "2026-03-01",
+		});
+		expect(bad.isError).toBe(true);
+		expect(bad.text).toContain("dueAfter");
+		expect(bad.text).toContain("must not be later than dueBefore");
+		const fake = await call(c, "search_issues", { dueAfter: "2026-02-30" });
+		expect(fake.isError).toBe(true);
 	});
 
 	it("sorts by rank, updated, due, priority or created; updated by default", async () => {

@@ -422,6 +422,7 @@ async function searchIssues(input: SearchIssuesInput, c: Call) {
 		sort: ISSUE_SORTS[input.sort ?? "updated"],
 		today: today(c),
 		...(input.dueBefore ? { dueBefore: input.dueBefore } : {}),
+		...(input.dueAfter ? { dueAfter: input.dueAfter } : {}),
 		...(input.cursor ? { cursor: input.cursor } : {}),
 		limit: input.limit ?? 20,
 	});

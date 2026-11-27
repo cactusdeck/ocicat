@@ -138,10 +138,18 @@ export const SearchTasksInput = z
 		today: CalendarDate,
 		/** Only tasks with a due date on or before this day (MCP `search_issues`). */
 		dueBefore: CalendarDate.optional(),
+		/** Only tasks due on or after this day; with `dueBefore`, a closed window. */
+		dueAfter: CalendarDate.optional(),
 		cursor: z.string().optional(),
 		limit: z.number().int().min(1).max(200).default(50),
 	})
 	.superRefine((v, ctx) => {
+		if (v.dueAfter && v.dueBefore && v.dueAfter > v.dueBefore)
+			ctx.addIssue({
+				code: "custom",
+				path: ["dueAfter"],
+				message: "dueAfter must not be later than dueBefore",
+			});
 		withinLevels(v.within).forEach((level, i) => {
 			if (level.key === null && !NULLABLE_GROUPS.includes(level.field))
 				ctx.addIssue({

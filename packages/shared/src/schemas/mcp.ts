@@ -196,6 +196,9 @@ export const SearchIssuesInput = z.strictObject({
 	dueBefore: Day.optional().describe(
 		'Only tasks due on or before this day, for example "2026-03-31".',
 	),
+	dueAfter: Day.optional().describe(
+		'Only tasks due on or after this day, for example "2026-03-01".',
+	),
 	sort: z
 		.enum(SEARCH_ISSUES_SORTS)
 		.optional()

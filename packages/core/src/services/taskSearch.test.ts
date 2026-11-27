@@ -588,6 +588,51 @@ describe("searchTasks: dueBefore", () => {
 		);
 		expect(bad?.code).toBe("validation");
 	});
+
+	it("dueAfter and dueBefore make a closed window that respects total and the cursor", async () => {
+		const w = await world();
+		await w.mk("feb28", { dueDate: "2026-02-28" });
+		await w.mk("mar1", { dueDate: "2026-03-01" });
+		await w.mk("mar15", { dueDate: "2026-03-15" });
+		await w.mk("mar31", { dueDate: "2026-03-31" });
+		await w.mk("apr1", { dueDate: "2026-04-01" });
+		await w.mk("none");
+		const ana = as(w.ana.id);
+		const window = { dueAfter: "2026-03-01", dueBefore: "2026-03-31" };
+		const all = await w.search(ana, window);
+		expect(titles(all).sort()).toEqual(["mar1", "mar15", "mar31"]);
+		expect(all.total).toBe(3);
+		const first = await w.search(ana, { ...window, limit: 2 });
+		expect(first.total).toBe(3);
+		expect(first.nextCursor).not.toBeNull();
+		const second = await w.search(ana, {
+			...window,
+			limit: 2,
+			cursor: first.nextCursor ?? "",
+		});
+		expect(second.nextCursor).toBeNull();
+		expect(titles(first).length + titles(second).length).toBe(3);
+		expect(
+			titles(await w.search(ana, { dueAfter: "2026-03-31" })).sort(),
+		).toEqual(["apr1", "mar31"]);
+	});
+
+	it("dueAfter after dueBefore is a validation error on dueAfter", async () => {
+		const w = await world();
+		const bad = await rejection(
+			w.search(as(w.ana.id), {
+				dueAfter: "2026-04-01",
+				dueBefore: "2026-03-01",
+			}),
+		);
+		expect(bad?.code).toBe("validation");
+		expect(bad?.details?.field).toBe("dueAfter");
+		const same = await w.search(as(w.ana.id), {
+			dueAfter: "2026-03-01",
+			dueBefore: "2026-03-01",
+		});
+		expect(same.total).toBe(0);
+	});
 });
 
 describe("searchTasks: within", () => {

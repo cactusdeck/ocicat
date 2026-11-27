@@ -781,6 +781,14 @@ export async function searchTasks(
 					) as SQL,
 				]
 			: []),
+		...(data.dueAfter
+			? [
+					and(
+						isNotNull(tasks.dueDate),
+						gte(tasks.dueDate, data.dueAfter),
+					) as SQL,
+				]
+			: []),
 	];
 	const where = and(...matching);
 	const [{ n: total } = { n: 0 }] = await ctx.db
