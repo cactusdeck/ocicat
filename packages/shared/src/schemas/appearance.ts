@@ -62,6 +62,12 @@ export const InstanceAppearance = z.object({
 	logoLightId: AssetId,
 	logoDarkId: AssetId,
 	faviconId: AssetId,
+	/**
+	 * The image beside the card of the sign-in screens. Required here, so that a
+	 * partial update without it never fills it in; an appearance stored before it
+	 * existed reads it as null on the server.
+	 */
+	loginImageId: AssetId,
 	priorities: PrioritiesAppearance,
 	weekStartsOn: WeekStartSchema,
 });
@@ -91,6 +97,11 @@ export type UpdateWorkspaceAppearanceInput = z.infer<
 >;
 
 export const BRAND_ASSET_MAX_BYTES = 512 * 1024;
+/** The sign-in image (`purpose: "login"`), installation only; same types as a logo. */
+export const LOGIN_IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+/** What an uploaded brand image is for: a logo or favicon (512 KB) or the sign-in image (2 MB). */
+export const BRAND_ASSET_PURPOSES = ["logo", "login"] as const;
+export type BrandAssetPurpose = (typeof BRAND_ASSET_PURPOSES)[number];
 export const BRAND_ASSET_TYPES = [
 	"image/png",
 	"image/jpeg",
@@ -164,6 +175,11 @@ export const ThemeDTO = z.object({
 	/** Paths `/brand/<id>` or null, never absolute URLs. */
 	logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }),
 	favicon: z.string().nullable(),
+	/**
+	 * The installation's sign-in image (`/brand/<id>`), also in a space's theme.
+	 * Absent from an older installation's document: none.
+	 */
+	loginImage: z.string().nullable().default(null),
 	priorities: PrioritiesAppearance,
 	weekStartsOn: WeekStartSchema,
 });

@@ -136,8 +136,8 @@ export interface FakeDb {
 	workspaceThemes: Record<string, ThemeDTO>;
 	/** What each space chose for itself (null = inherits), by workspace id; `workspaceThemes` is built from it. */
 	workspaceAppearance: Record<string, WorkspaceAppearance>;
-	/** Logos and favicons uploaded so far, by id, with their owner (null = the installation). */
-	brandAssets: Record<string, { workspaceId: string | null }>;
+	/** Logos, favicons and sign-in images uploaded so far, by id, with their owner (null = the installation) and size. */
+	brandAssets: Record<string, { workspaceId: string | null; size?: number }>;
 	/** What `pulso.json` says about the MCP endpoint. */
 	mcp: { url: string; requiresHttps: boolean };
 	/** Password per user id. */

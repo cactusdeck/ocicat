@@ -1,10 +1,13 @@
 import {
 	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_PURPOSES,
 	BRAND_ASSET_TYPES,
 	type BrandAssetDTO,
+	type BrandAssetPurpose,
 	DEFAULT_ACCENT,
 	DEFAULT_PRIORITY_APPEARANCE,
 	InstanceAppearance,
+	LOGIN_IMAGE_MAX_BYTES,
 	PulsoError,
 	resolveTheme,
 	sniffImageType,
@@ -25,8 +28,15 @@ import { recordAdminEvent } from "./adminEvents";
 import { allWorkspaceIds, announce } from "./realtime";
 import { parseInput } from "./validate";
 
-/** Everything but the name, which lives in its own `instance_name` setting. */
-const StoredInstanceAppearance = InstanceAppearance.omit({ name: true });
+/**
+ * Everything but the name, which lives in its own `instance_name` setting. The
+ * sign-in image came later: a value stored before it reads as none. The default
+ * lives only on this reading side; the update input has none, or a partial
+ * save would fill it in and remove the image.
+ */
+const StoredInstanceAppearance = InstanceAppearance.omit({ name: true }).extend(
+	{ loginImageId: InstanceAppearance.shape.loginImageId.default(null) },
+);
 type StoredInstanceAppearance = ReturnType<
 	typeof StoredInstanceAppearance.parse
 >;
@@ -36,6 +46,7 @@ const DEFAULTS: StoredInstanceAppearance = {
 	logoLightId: null,
 	logoDarkId: null,
 	faviconId: null,
+	loginImageId: null,
 	priorities: DEFAULT_PRIORITY_APPEARANCE,
 	weekStartsOn: 1,
 };
@@ -159,6 +170,8 @@ function buildTheme(
 			dark: brandPath(logos.logoDarkId),
 		},
 		favicon: brandPath(base.faviconId),
+		// Always the installation's: a space has no sign-in screen of its own.
+		loginImage: brandPath(base.loginImageId),
 		priorities: base.priorities,
 		weekStartsOn: base.weekStartsOn,
 	};
@@ -225,7 +238,23 @@ const badAsset = (field: string) =>
 		field,
 	});
 
-/** Every id must be a brand asset of `ownerId` (null = the installation). */
+/** The largest image each appearance field takes: a sign-in image may not end up as a logo. */
+const maxBytesOf = (field: string) =>
+	field === "loginImageId" ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
+
+const tooBigFor = (field: string) =>
+	new PulsoError(
+		"validation",
+		field === "loginImageId"
+			? "La imagen supera el máximo de 2 MB"
+			: "Esa imagen supera el máximo de 512 KB de un logo",
+		{ field, max: maxBytesOf(field) },
+	);
+
+/**
+ * Every id must be a brand asset of `ownerId` (null = the installation) no
+ * larger than its field takes.
+ */
 async function assertAssetsOwnedBy(
 	db: DbOrTx,
 	ownerId: string | null,
@@ -234,7 +263,7 @@ async function assertAssetsOwnedBy(
 	for (const [field, id] of Object.entries(ids)) {
 		if (id === null || id === undefined) continue;
 		const [row] = await db
-			.select({ id: brandAssets.id })
+			.select({ size: brandAssets.size })
 			.from(brandAssets)
 			.where(
 				and(
@@ -246,6 +275,7 @@ async function assertAssetsOwnedBy(
 			)
 			.limit(1);
 		if (!row) throw badAsset(field);
+		if (row.size > maxBytesOf(field)) throw tooBigFor(field);
 	}
 }
 
@@ -279,6 +309,7 @@ export async function updateInstanceAppearance(
 			logoLightId: patch.logoLightId,
 			logoDarkId: patch.logoDarkId,
 			faviconId: patch.faviconId,
+			loginImageId: patch.loginImageId,
 		});
 		const { name, ...rest } = merged;
 		const stored = StoredInstanceAppearance.parse(rest);
@@ -368,14 +399,18 @@ const unsupported = () =>
 	});
 
 /**
- * Stores a logo or favicon. The type comes from the bytes; the file goes to the
- * store before the transaction and is removed again if the transaction fails.
+ * Stores a logo or favicon (`purpose` "logo", up to 512 KB) or the sign-in
+ * image (`purpose` "login": the installation's only, up to 2 MB). The type
+ * comes from the bytes; the file goes to the store before the transaction and
+ * is removed again if the transaction fails. The purpose is not stored: saving
+ * the appearance checks each field against the size of the image it points to.
  */
 export async function addBrandAsset(
 	ctx: Ctx,
 	actor: Actor,
 	owner: { workspaceId: string | null },
 	data: Uint8Array,
+	purpose: BrandAssetPurpose = "logo",
 ): Promise<BrandAssetDTO> {
 	// Permission first: nothing is stored for someone who may not manage this.
 	const assertOwner = (db: DbOrTx) =>
@@ -389,15 +424,31 @@ export async function addBrandAsset(
 					db,
 				);
 	await assertOwner(ctx.db);
+	if (!(BRAND_ASSET_PURPOSES as readonly string[]).includes(purpose))
+		throw new PulsoError("validation", "Ese uso de la imagen no existe", {
+			field: "purpose",
+			valid: [...BRAND_ASSET_PURPOSES],
+		});
+	const login = purpose === "login";
+	if (login && owner.workspaceId !== null)
+		throw new PulsoError(
+			"validation",
+			"La imagen de inicio de sesión es solo de la instalación",
+			{ field: "purpose" },
+		);
 	if (data.byteLength === 0)
 		throw new PulsoError("validation", "El archivo está vacío", {
 			field: "file",
 		});
-	if (data.byteLength > BRAND_ASSET_MAX_BYTES)
-		throw new PulsoError("validation", "El logo supera el máximo de 512 KB", {
-			field: "file",
-			max: BRAND_ASSET_MAX_BYTES,
-		});
+	const max = login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
+	if (data.byteLength > max)
+		throw new PulsoError(
+			"validation",
+			login
+				? "La imagen supera el máximo de 2 MB"
+				: "El logo supera el máximo de 512 KB",
+			{ field: "file", max },
+		);
 	const type = sniffImageType(data);
 	if (type === null || !(BRAND_ASSET_TYPES as readonly string[]).includes(type))
 		throw unsupported();

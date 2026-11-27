@@ -1,11 +1,28 @@
-import type { ReactNode } from "react";
-import { useInstance } from "../../api/queries";
+import type { CSSProperties, ReactNode } from "react";
+import { useInstance, usePulsoJson } from "../../api/queries";
 import { useLocale, useT } from "../../i18n";
 import { BrandMark } from "../../ui";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import styles from "./AuthLayout.module.css";
 
-/** The page every signed-out screen shares: calm background, installation brand, one centered card. */
+/** What the installation publishes is a `/brand/<id>` path; anything else never reaches the style. */
+const BRAND_PATH = /^\/brand\/[A-Za-z0-9-]{1,100}$/;
+
+/**
+ * The installation's sign-in image as a CSS variable, or null. Only the style sheet's 900 px
+ * media query reads it, so a narrow screen never downloads it.
+ */
+function useLoginImageStyle(): CSSProperties | null {
+	const path = usePulsoJson().data?.theme.loginImage;
+	if (!path || !BRAND_PATH.test(path)) return null;
+	return { "--login-image": `url("${path}")` } as CSSProperties;
+}
+
+/**
+ * The page every signed-out screen shares: calm background, installation brand, one centered card.
+ * With the installation's own image, wide screens show it on the left (decorative) and the card on
+ * the right; without one the page is the same as ever.
+ */
 export function AuthLayout({
 	title,
 	subtitle,
@@ -24,8 +41,17 @@ export function AuthLayout({
 	const showPoweredBy = useInstance().data?.branding.showPoweredBy ?? true;
 	const other = locale === "es" ? "en" : "es";
 	useDocumentTitle(pageTitle ?? title);
+	const image = useLoginImageStyle();
 	return (
-		<div className={styles.page}>
+		<div className={image ? `${styles.page} ${styles.withImage}` : styles.page}>
+			{image ? (
+				<div
+					className={styles.image}
+					style={image}
+					aria-hidden="true"
+					data-login-image=""
+				/>
+			) : null}
 			<main className={styles.main}>
 				<div className={styles.brand}>
 					<BrandMark size={24} />

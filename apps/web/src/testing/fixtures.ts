@@ -119,6 +119,7 @@ export function makeTheme(over: Partial<ThemeDTO> = {}): ThemeDTO {
 		adjusted,
 		logo: { light: null, dark: null },
 		favicon: null,
+		loginImage: null,
 		priorities: DEFAULT_PRIORITY_APPEARANCE,
 		weekStartsOn: 1,
 		...over,

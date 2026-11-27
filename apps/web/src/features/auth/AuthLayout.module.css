@@ -81,3 +81,30 @@
 		box-shadow: var(--shadow-sm);
 	}
 }
+/* The installation's image: off unless the screen is wide. The variable it reads is set inline
+   and only this media query uses it, so a narrow screen never downloads the image. */
+.image {
+	display: none;
+}
+@media (min-width: 900px) {
+	.withImage {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(440px, 1fr);
+		grid-template-rows: 1fr auto;
+	}
+	.withImage .image {
+		display: block;
+		grid-row: 1 / span 2;
+		grid-column: 1;
+		/* Shown while the image loads, or if its file is gone. */
+		background-color: var(--surface-2);
+		background-image: var(--login-image);
+		background-position: center;
+		background-size: cover;
+		background-repeat: no-repeat;
+	}
+	.withImage .main,
+	.withImage .footer {
+		grid-column: 2;
+	}
+}

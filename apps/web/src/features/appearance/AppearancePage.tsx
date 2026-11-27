@@ -6,7 +6,7 @@ import { useDocumentTitle } from "../common/useDocumentTitle";
 import styles from "./Appearance.module.css";
 import { AppearanceForm } from "./AppearanceForm";
 
-/** Settings of the installation: name, logos, accent, priorities and the first day of the week. */
+/** Settings of the installation: name, logos, accent, the sign-in image, priorities and the first day of the week. */
 export default function AppearancePage() {
 	const t = useT();
 	const appearance = useInstanceAppearance();

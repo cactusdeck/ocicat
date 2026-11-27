@@ -1767,6 +1767,10 @@ const en: Record<keyof typeof es, string> = {
 	"appearance.logoLight": "Logo for light mode",
 	"appearance.logoDark": "Logo for dark mode",
 	"appearance.favicon": "Tab icon (favicon)",
+	"appearance.loginImage": "Sign-in screen image",
+	"appearance.loginImage.hint":
+		"PNG, JPEG or WebP, up to 2 MB. Shown beside the card on screens 900 px or wider.",
+	"appearance.loginImage.tooBig": "The file is too large (2 MB maximum)",
 	"appearance.logo.hint": "PNG, JPEG or WebP, up to 512 KB.",
 	"appearance.logo.choose": "Choose a file",
 	"appearance.logo.replace": "Change",

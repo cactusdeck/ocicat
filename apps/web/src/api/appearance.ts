@@ -1,5 +1,6 @@
 import type {
 	BrandAssetDTO,
+	BrandAssetPurpose,
 	InstanceAppearance,
 	ThemeDTO,
 	UpdateInstanceAppearanceInput,
@@ -105,13 +106,22 @@ export function useUpdateWorkspaceAppearance(ws: string) {
 	});
 }
 
-/** Uploads an image for a logo or the favicon (`ws` = a workspace's, none = the installation's). */
-export function useUploadBrandAsset(ws?: string) {
+/**
+ * Uploads an image for a logo or the favicon (`ws` = a workspace's, none = the installation's), or
+ * with `purpose` "login" the installation's sign-in image (a bigger cap).
+ */
+export function useUploadBrandAsset(
+	ws?: string,
+	purpose: BrandAssetPurpose = "logo",
+) {
+	const path = ws
+		? `${wsPath(ws)}/appearance/assets`
+		: "/admin/appearance/assets";
 	return useMutation({
 		mutationFn: async (file: File) =>
 			checked(
 				await upload<BrandAssetDTO>(
-					ws ? `${wsPath(ws)}/appearance/assets` : "/admin/appearance/assets",
+					purpose === "login" ? `${path}?purpose=login` : path,
 					file,
 					file.name,
 				),

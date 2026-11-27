@@ -12,13 +12,35 @@ import {
 import {
 	ATTACHMENT_READ_DEADLINE_MS,
 	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_PURPOSES,
+	type BrandAssetPurpose,
+	LOGIN_IMAGE_MAX_BYTES,
+	PulsoError,
 	type UpdateInstanceAppearanceInput,
 	type UpdateWorkspaceAppearanceInput,
 } from "@cactusdeck/pulso-shared";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
 import { type AppEnv, requireActor } from "../session";
+
+/**
+ * What an upload is for, from `?purpose=` (none = a logo), read before the body
+ * so the right cap applies. A workspace has no sign-in image.
+ */
+function purposeOf(c: Context, workspace: boolean): BrandAssetPurpose {
+	const asked = c.req.query("purpose") ?? "logo";
+	const valid: readonly string[] = workspace ? ["logo"] : BRAND_ASSET_PURPOSES;
+	if (!valid.includes(asked))
+		throw new PulsoError(
+			"validation",
+			workspace && asked === "login"
+				? "La imagen de inicio de sesión es solo de la instalación"
+				: "Ese uso de la imagen no existe",
+			{ field: "purpose", valid: [...valid] },
+		);
+	return asked as BrandAssetPurpose;
+}
 
 /** How the installation and each workspace look; writing it is administering, so never with a token. */
 export function appearanceRoutes({
@@ -62,9 +84,10 @@ export function appearanceRoutes({
 		const actor = requireActor(c.var.actor);
 		// Permission first: the body of someone who may not upload is never read.
 		await assertCan(ctx, actor, "instance.manage", instance);
+		const purpose = purposeOf(c, false);
 		const data = await uploads.read(
 			c,
-			BRAND_ASSET_MAX_BYTES,
+			purpose === "login" ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES,
 			ATTACHMENT_READ_DEADLINE_MS,
 			() => {
 				if (actor.kind === "user") limits.upload.hit(actor.userId);
@@ -72,7 +95,7 @@ export function appearanceRoutes({
 		);
 		if (data instanceof Response) return data;
 		return c.json(
-			await addBrandAsset(ctx, actor, { workspaceId: null }, data),
+			await addBrandAsset(ctx, actor, { workspaceId: null }, data, purpose),
 			201,
 		);
 	});
@@ -119,6 +142,7 @@ export function appearanceRoutes({
 			type: "workspace",
 			workspaceId,
 		});
+		purposeOf(c, true);
 		const data = await uploads.read(
 			c,
 			BRAND_ASSET_MAX_BYTES,

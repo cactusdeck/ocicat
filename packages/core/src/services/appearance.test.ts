@@ -82,6 +82,7 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 			logoLightId: null,
 			logoDarkId: null,
 			faviconId: null,
+			loginImageId: null,
 			priorities: DEFAULT_PRIORITY_APPEARANCE,
 			weekStartsOn: 1,
 		});
@@ -94,6 +95,7 @@ describe("getInstanceAppearance and getInstanceTheme", () => {
 			accent: DEFAULT_ACCENT,
 			logo: { light: null, dark: null },
 			favicon: null,
+			loginImage: null,
 			weekStartsOn: 1,
 		});
 		expect(theme.colors).toEqual(resolveTheme(DEFAULT_ACCENT).colors);
@@ -598,5 +600,286 @@ describe("workspace appearance", () => {
 			DEFAULT_ACCENT,
 		);
 		expect(w.ctx.warnings).toHaveLength(1);
+	});
+});
+
+/** `size` bytes that sniff as a PNG. */
+const pngOf = (size: number) => {
+	const data = new Uint8Array(size);
+	data.set(PNG);
+	return data;
+};
+const MB = 1024 * 1024;
+
+describe("the sign-in image", () => {
+	it("an appearance saved before it existed reads whole, with loginImage null and no warning", async () => {
+		const ctx = await createTestCtx();
+		const priorities = {
+			...DEFAULT_PRIORITY_APPEARANCE,
+			urgent: { color: "red", icon: "flame" },
+		};
+		await ctx.db.insert(instanceSettings).values({
+			key: "appearance",
+			value: JSON.stringify({
+				accent: "#2f6bd8",
+				logoLightId: "light-1",
+				logoDarkId: null,
+				faviconId: "fav-1",
+				priorities,
+				weekStartsOn: 6,
+			}),
+		});
+		expect(await getInstanceAppearance(ctx)).toEqual({
+			name: "Pulso",
+			accent: "#2f6bd8",
+			logoLightId: "light-1",
+			logoDarkId: null,
+			faviconId: "fav-1",
+			loginImageId: null,
+			priorities,
+			weekStartsOn: 6,
+		});
+		const theme = await getInstanceTheme(ctx);
+		expect(theme).toMatchObject({
+			accent: "#2f6bd8",
+			logo: { light: "/brand/light-1", dark: null },
+			favicon: "/brand/fav-1",
+			loginImage: null,
+			weekStartsOn: 6,
+		});
+		expect(ctx.warnings).toEqual([]);
+	});
+
+	it("takes up to 2 MB with purpose login; a logo stays at 512 KB", async () => {
+		const w = await world();
+		const image = pngOf(1.5 * MB);
+		const dto = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			image,
+			"login",
+		);
+		expect(dto).toMatchObject({ contentType: "image/png", size: 1.5 * MB });
+		for (const purpose of ["logo", undefined] as const) {
+			const err = await rejection(
+				addBrandAsset(w.ctx, w.admin, { workspaceId: null }, image, purpose),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				message: "El logo supera el máximo de 512 KB",
+				details: { field: "file" },
+			});
+		}
+		expect(
+			(
+				await addBrandAsset(
+					w.ctx,
+					w.admin,
+					{ workspaceId: null },
+					pngOf(2 * MB),
+					"login",
+				)
+			).size,
+		).toBe(2 * MB);
+		const over = await rejection(
+			addBrandAsset(
+				w.ctx,
+				w.admin,
+				{ workspaceId: null },
+				pngOf(2 * MB + 1),
+				"login",
+			),
+		);
+		expect(over).toMatchObject({
+			code: "validation",
+			message: "La imagen supera el máximo de 2 MB",
+			details: { field: "file", max: 2 * MB },
+		});
+		expect(w.ctx.storedFiles.size).toBe(2);
+	});
+
+	it.each([
+		["an SVG", SVG],
+		["HTML named .png", HTML],
+		["a GIF", GIF],
+	])("refuses %s as the sign-in image too", async (_name, data) => {
+		const w = await world();
+		const err = await rejection(
+			addBrandAsset(w.ctx, w.admin, { workspaceId: null }, data, "login"),
+		);
+		expect(err).toMatchObject({
+			code: "validation",
+			details: { valid: ["image/png", "image/jpeg", "image/webp"] },
+		});
+		expect(w.ctx.storedFiles.size).toBe(0);
+	});
+
+	it("is for the installation only: purpose login on a workspace is a validation error", async () => {
+		const w = await world();
+		const err = await rejection(
+			addBrandAsset(w.ctx, w.admin, { workspaceId: w.wsA.id }, PNG, "login"),
+		);
+		expect(err).toMatchObject({
+			code: "validation",
+			details: { field: "purpose" },
+		});
+		expect(w.ctx.storedFiles.size).toBe(0);
+		// Permission still comes first.
+		expect(
+			(
+				await rejection(
+					addBrandAsset(
+						w.ctx,
+						as(w.dani.id),
+						{ workspaceId: null },
+						PNG,
+						"login",
+					),
+				)
+			)?.code,
+		).toBe("forbidden");
+	});
+
+	it("saving it raises the theme version and every theme shows the installation's image", async () => {
+		const w = await world();
+		const image = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			pngOf(MB),
+			"login",
+		);
+		const theme = await updateInstanceAppearance(w.ctx, w.admin, {
+			loginImageId: image.id,
+		});
+		expect(theme.version).toBe(1);
+		expect(theme.loginImage).toBe(`/brand/${image.id}`);
+		expect((await getInstanceTheme(w.ctx)).loginImage).toBe(
+			`/brand/${image.id}`,
+		);
+		// A space with its own accent and logos still shows the installation's image.
+		const own = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: w.wsA.id },
+			PNG,
+		);
+		const wsTheme = await updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+			accent: "#aa3355",
+			logoLightId: own.id,
+		});
+		expect(wsTheme.loginImage).toBe(`/brand/${image.id}`);
+		expect(
+			(await getWorkspaceTheme(w.ctx, as(w.dani.id), w.wsA.id)).loginImage,
+		).toBe(`/brand/${image.id}`);
+		// Removing it is null again.
+		const removed = await updateInstanceAppearance(w.ctx, w.admin, {
+			loginImageId: null,
+		});
+		expect(removed.loginImage).toBeNull();
+		expect(removed.version).toBe(3);
+	});
+
+	it("saving only the accent keeps the image, and the event names only the accent", async () => {
+		const w = await world();
+		const image = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			PNG,
+			"login",
+		);
+		const fields: string[] = [];
+		w.ctx.hooks.adminEvents = [
+			async ({ event }) => {
+				if (event.kind === "appearance.changed")
+					fields.push(String(event.data.fields));
+			},
+		];
+		await updateInstanceAppearance(w.ctx, w.admin, { loginImageId: image.id });
+		const [before] = await w.ctx.db
+			.select()
+			.from(instanceSettings)
+			.where(eq(instanceSettings.key, "appearance"));
+		expect(JSON.parse(expectDefined(before?.value)).loginImageId).toBe(
+			image.id,
+		);
+		for (const patch of [
+			{ accent: "#aa3355" },
+			{ name: "Taller" },
+			{ logoLightId: null },
+		])
+			await updateInstanceAppearance(w.ctx, w.admin, patch);
+		expect((await getInstanceAppearance(w.ctx)).loginImageId).toBe(image.id);
+		expect((await getInstanceTheme(w.ctx)).loginImage).toBe(
+			`/brand/${image.id}`,
+		);
+		expect(fields).toEqual(["loginImageId", "accent", "name", "logoLightId"]);
+	});
+
+	it("a 2 MB sign-in image cannot become a logo or the favicon, nor a space's image the sign-in one", async () => {
+		const w = await world();
+		const big = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			pngOf(1.5 * MB),
+			"login",
+		);
+		for (const field of ["logoLightId", "logoDarkId", "faviconId"] as const) {
+			const err = await rejection(
+				updateInstanceAppearance(w.ctx, w.admin, { [field]: big.id }),
+			);
+			expect(err).toMatchObject({ code: "validation", details: { field } });
+		}
+		const ofSpace = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: w.wsA.id },
+			PNG,
+		);
+		for (const id of [ofSpace.id, "missing"]) {
+			const err = await rejection(
+				updateInstanceAppearance(w.ctx, w.admin, { loginImageId: id }),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				details: { field: "loginImageId" },
+			});
+		}
+		// A small installation image may be either.
+		const small = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			PNG,
+		);
+		const theme = await updateInstanceAppearance(w.ctx, w.admin, {
+			logoLightId: small.id,
+			loginImageId: small.id,
+		});
+		expect(theme).toMatchObject({
+			logo: { light: `/brand/${small.id}` },
+			loginImage: `/brand/${small.id}`,
+		});
+		expect((await getInstanceTheme(w.ctx)).version).toBe(1);
+	});
+
+	it("a space's appearance has no sign-in image", async () => {
+		const w = await world();
+		const image = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			PNG,
+			"login",
+		);
+		const err = await rejection(
+			updateWorkspaceAppearance(w.ctx, w.admin, w.wsA.id, {
+				loginImageId: image.id,
+			} as never),
+		);
+		expect(err?.code).toBe("validation");
 	});
 });

@@ -19,6 +19,7 @@ import { createTestCtx } from "../testing/harness";
 import { as, setupTasks } from "../testing/taskFixtures";
 import {
 	addBrandAsset,
+	getBrandAsset,
 	updateInstanceAppearance,
 	updateWorkspaceAppearance,
 } from "./appearance";
@@ -373,6 +374,37 @@ describe("brand assets and the sweeps", () => {
 		expect(
 			(await s.ctx.db.select().from(brandAssets)).map((r) => r.id),
 		).toEqual([second.id]);
+	});
+
+	it("the sign-in image in use stays; the one it replaced goes after 24 h", async () => {
+		const s = await setup();
+		const admin = as(s.ana.id);
+		const first = await addBrandAsset(
+			s.ctx,
+			admin,
+			{ workspaceId: null },
+			PNG,
+			"login",
+		);
+		await updateInstanceAppearance(s.ctx, admin, { loginImageId: first.id });
+		const second = await addBrandAsset(
+			s.ctx,
+			admin,
+			{ workspaceId: null },
+			PNG,
+			"login",
+		);
+		await updateInstanceAppearance(s.ctx, admin, { loginImageId: second.id });
+		s.ctx.advance(23 * HOUR);
+		expect(await purgeUnusedBrandAssets(s.ctx)).toBe(0);
+		s.ctx.advance(2 * HOUR);
+		const files = s.ctx.storedFiles.size;
+		expect(await purgeUnusedBrandAssets(s.ctx)).toBe(1);
+		expect(
+			(await s.ctx.db.select().from(brandAssets)).map((r) => r.id),
+		).toEqual([second.id]);
+		expect(s.ctx.storedFiles.size).toBe(files - 1);
+		expect(await getBrandAsset(s.ctx, second.id)).not.toBeNull();
 	});
 
 	it("keeps going when a file cannot be deleted", async () => {

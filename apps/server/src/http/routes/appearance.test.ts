@@ -111,6 +111,103 @@ describe("instance appearance (/admin/appearance)", () => {
 	});
 });
 
+describe("the sign-in image (?purpose=login)", () => {
+	const MB = 1024 * 1024;
+	const pngOf = (size: number) => {
+		const data = new Uint8Array(size);
+		data.set(PNG);
+		return data;
+	};
+
+	it("takes up to 2 MB with purpose login; the logo upload stays at 512 KB", async () => {
+		const { t, ana } = await boot();
+		const image = pngOf(1.5 * MB);
+		const up = await putBytes(
+			t,
+			ana,
+			"/admin/appearance/assets?purpose=login",
+			image,
+		);
+		expect(up.status).toBe(201);
+		const asset = up.body as BrandAssetDTO;
+		expect(asset.size).toBe(1.5 * MB);
+		for (const path of [
+			"/admin/appearance/assets",
+			"/admin/appearance/assets?purpose=logo",
+		])
+			expect((await putBytes(t, ana, path, image)).status, path).toBe(413);
+		expect(
+			(
+				await putBytes(
+					t,
+					ana,
+					"/admin/appearance/assets?purpose=login",
+					pngOf(2 * MB + 1),
+				)
+			).status,
+		).toBe(413);
+
+		const patch = await ana.patch<Pair<InstanceAppearance>>(
+			"/admin/appearance",
+			{ loginImageId: asset.id },
+		);
+		expect(patch.status).toBe(200);
+		expect(patch.body.appearance.loginImageId).toBe(asset.id);
+		expect(patch.body.theme.loginImage).toBe(asset.url);
+		// The big image is no logo.
+		const asLogo = await ana.patch<{
+			error: { code: string; details: { field: string } };
+		}>("/admin/appearance", { logoLightId: asset.id });
+		expect(asLogo.status).toBe(422);
+		expect(asLogo.body.error.details.field).toBe("logoLightId");
+		// Saving the accent keeps the image.
+		const accent = await ana.patch<Pair<InstanceAppearance>>(
+			"/admin/appearance",
+			{ accent: "#0a7a3c" },
+		);
+		expect(accent.body.appearance.loginImageId).toBe(asset.id);
+	});
+
+	it("an unknown purpose, or login on a workspace, is 422 before the body is read", async () => {
+		const { t, ana, ws, wsAdmin, bea } = await boot();
+		// Bigger than any cap: a 413 would mean the body was read first.
+		const huge = pngOf(3 * MB);
+		const bad = await putBytes(
+			t,
+			ana,
+			"/admin/appearance/assets?purpose=banner",
+			huge,
+		);
+		expect(bad.status).toBe(422);
+		expect(bad.body).toMatchObject({
+			error: { code: "validation", details: { field: "purpose" } },
+		});
+		for (const client of [ana, wsAdmin.client]) {
+			const res = await putBytes(
+				t,
+				client,
+				`/workspaces/${ws.id}/appearance/assets?purpose=login`,
+				huge,
+			);
+			expect(res.status).toBe(422);
+			expect(res.body).toMatchObject({
+				error: { code: "validation", details: { field: "purpose" } },
+			});
+		}
+		// Permission still comes first: a member gets 403, not 422.
+		expect(
+			(
+				await putBytes(
+					t,
+					bea.client,
+					`/workspaces/${ws.id}/appearance/assets?purpose=login`,
+					huge,
+				)
+			).status,
+		).toBe(403);
+	});
+});
+
 describe("workspace appearance (/workspaces/:ws/appearance)", () => {
 	it("a workspace admin reads, edits and uploads for their own workspace", async () => {
 		const { t, ws, wsAdmin } = await boot();

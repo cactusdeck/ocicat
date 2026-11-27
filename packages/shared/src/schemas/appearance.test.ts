@@ -6,6 +6,7 @@ import {
 	DEFAULT_PRIORITY_APPEARANCE,
 	HexColor,
 	InstanceAppearance,
+	LOGIN_IMAGE_MAX_BYTES,
 	PRIORITY_ICON_NAMES,
 	PriorityAppearance,
 	ThemeColorsSchema,
@@ -59,6 +60,7 @@ describe("instance appearance", () => {
 		logoLightId: null,
 		logoDarkId: "b1",
 		faviconId: null,
+		loginImageId: null,
 		priorities: DEFAULT_PRIORITY_APPEARANCE,
 		weekStartsOn: 1,
 	};
@@ -85,6 +87,18 @@ describe("instance appearance", () => {
 			UpdateInstanceAppearanceInput.safeParse({ accent: "#ABCDEF" }).success,
 		).toBe(true);
 	});
+	it("a partial update never fills in the sign-in image it does not name", () => {
+		// Saving only the accent must not send (and so remove) the image.
+		expect(UpdateInstanceAppearanceInput.parse({ accent: "#ABCDEF" })).toEqual({
+			accent: "#abcdef",
+		});
+		expect(UpdateInstanceAppearanceInput.parse({ loginImageId: null })).toEqual(
+			{ loginImageId: null },
+		);
+		// The full value names it: null when there is none.
+		const { loginImageId: _, ...withoutImage } = full;
+		expect(InstanceAppearance.safeParse(withoutImage).success).toBe(false);
+	});
 	it("workspace appearance inherits with null; update needs a field", () => {
 		expect(
 			WorkspaceAppearance.parse({
@@ -103,6 +117,7 @@ describe("instance appearance", () => {
 describe("brand assets", () => {
 	it("limits", () => {
 		expect(BRAND_ASSET_MAX_BYTES).toBe(524288);
+		expect(LOGIN_IMAGE_MAX_BYTES).toBe(2 * 1024 * 1024);
 		expect(BRAND_ASSET_TYPES).toEqual([
 			"image/png",
 			"image/jpeg",
@@ -135,5 +150,11 @@ describe("ThemeDTO", () => {
 	});
 	it("tolerates unknown keys", () => {
 		expect(ThemeDTO.safeParse({ ...theme, extra: 1 }).success).toBe(true);
+	});
+	it("reads an older installation's theme, without loginImage, as having none", () => {
+		expect(ThemeDTO.parse(theme).loginImage).toBeNull();
+		expect(
+			ThemeDTO.parse({ ...theme, loginImage: "/brand/b2" }).loginImage,
+		).toBe("/brand/b2");
 	});
 });

@@ -1,8 +1,10 @@
 import {
 	BRAND_ASSET_MAX_BYTES,
+	BRAND_ASSET_PURPOSES,
 	BRAND_ASSET_TYPES,
 	type BrandAssetDTO,
 	type InstanceAppearance,
+	LOGIN_IMAGE_MAX_BYTES,
 	sniffImageType,
 	type UpdateInstanceAppearanceInput,
 	type UpdateWorkspaceAppearanceInput,
@@ -53,6 +55,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 		logoLightId: idOf(db.theme.logo.light),
 		logoDarkId: idOf(db.theme.logo.dark),
 		faviconId: idOf(db.theme.favicon),
+		loginImageId: idOf(db.theme.loginImage),
 		priorities: db.theme.priorities,
 		weekStartsOn: db.theme.weekStartsOn,
 	});
@@ -100,21 +103,68 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				id !== undefined &&
 				db.brandAssets[id]?.workspaceId !== owner,
 		)?.[0];
+	/**
+	 * The installation's fields, as `assertAssetsOwnedBy` checks them one by one: the owner, then
+	 * the size its field takes (a sign-in image is no logo).
+	 */
+	const badInstanceAsset = (ids: Record<string, string | null | undefined>) => {
+		for (const [field, id] of Object.entries(ids)) {
+			if (id === null || id === undefined) continue;
+			const asset = db.brandAssets[id];
+			if (asset?.workspaceId !== null) return badAsset(field);
+			const login = field === "loginImageId";
+			const max = login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
+			if ((asset.size ?? 0) > max)
+				return h.err(
+					422,
+					"validation",
+					login
+						? "La imagen supera el máximo de 2 MB"
+						: "Esa imagen supera el máximo de 512 KB de un logo",
+					{ field, max },
+				);
+		}
+		return null;
+	};
+
+	/** `?purpose=` before the body, as the server: it picks the cap; a space has no sign-in image. */
+	const purposeOf = (request: Request, owner: string | null) => {
+		const asked = new URL(request.url).searchParams.get("purpose") ?? "logo";
+		const valid: readonly string[] = owner ? ["logo"] : BRAND_ASSET_PURPOSES;
+		return valid.includes(asked)
+			? { purpose: asked }
+			: {
+					reply: h.err(
+						422,
+						"validation",
+						owner && asked === "login"
+							? "La imagen de inicio de sesión es solo de la instalación"
+							: "Ese uso de la imagen no existe",
+						{ field: "purpose", valid: [...valid] },
+					),
+				};
+	};
 
 	const upload = async (request: Request, owner: string | null) => {
+		const asked = purposeOf(request, owner);
+		if ("reply" in asked) return asked.reply;
+		const login = asked.purpose === "login";
 		const data = new Uint8Array(await request.arrayBuffer());
+		const path = owner
+			? `/workspaces/${owner}/appearance/assets`
+			: "/admin/appearance/assets";
 		db.calls.push({
 			method: "POST",
-			path: owner
-				? `/workspaces/${owner}/appearance/assets`
-				: "/admin/appearance/assets",
+			path: login ? `${path}?purpose=login` : path,
 			body: { size: data.byteLength },
 		});
 		if (data.byteLength === 0)
 			return h.err(422, "validation", "El archivo está vacío", {
 				field: "file",
 			});
-		if (data.byteLength > BRAND_ASSET_MAX_BYTES)
+		if (
+			data.byteLength > (login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES)
+		)
 			return h.err(413, "too_large", "La petición es demasiado grande");
 		const type = sniffImageType(data);
 		if (
@@ -126,7 +176,7 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				valid: [...BRAND_ASSET_TYPES],
 			});
 		const id = h.id("brand");
-		db.brandAssets[id] = { workspaceId: owner };
+		db.brandAssets[id] = { workspaceId: owner, size: data.byteLength };
 		const asset: BrandAssetDTO = {
 			id,
 			url: `/brand/${id}`,
@@ -172,12 +222,13 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 				"PATCH",
 				request,
 			)) as UpdateInstanceAppearanceInput;
-			const field = ownsAssets(null, {
+			const refused = badInstanceAsset({
 				logoLightId: patch.logoLightId,
 				logoDarkId: patch.logoDarkId,
 				faviconId: patch.faviconId,
+				loginImageId: patch.loginImageId,
 			});
-			if (field) return badAsset(field);
+			if (refused) return refused;
 			if (patch.name !== undefined)
 				db.instance = { ...db.instance, name: patch.name };
 			db.theme = makeTheme({
@@ -197,6 +248,10 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 					patch.faviconId === undefined
 						? db.theme.favicon
 						: pathOf(patch.faviconId),
+				loginImage:
+					patch.loginImageId === undefined
+						? db.theme.loginImage
+						: pathOf(patch.loginImageId),
 				priorities: patch.priorities ?? db.theme.priorities,
 				weekStartsOn: patch.weekStartsOn ?? db.theme.weekStartsOn,
 			});

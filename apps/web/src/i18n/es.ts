@@ -1781,6 +1781,10 @@ const es = {
 	"appearance.logoLight": "Logo para el modo claro",
 	"appearance.logoDark": "Logo para el modo oscuro",
 	"appearance.favicon": "Icono de la pestaña (favicon)",
+	"appearance.loginImage": "Imagen de la pantalla de inicio de sesión",
+	"appearance.loginImage.hint":
+		"PNG, JPEG o WebP, de hasta 2 MB. Se ve junto a la tarjeta en pantallas de 900 px o más.",
+	"appearance.loginImage.tooBig": "El archivo pesa demasiado (máximo 2 MB)",
 	"appearance.logo.hint": "PNG, JPEG o WebP, de hasta 512 KB.",
 	"appearance.logo.choose": "Elegir archivo",
 	"appearance.logo.replace": "Cambiar",

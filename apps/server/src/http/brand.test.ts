@@ -119,6 +119,44 @@ describe("GET /.well-known/pulso.json", () => {
 	});
 });
 
+describe("the sign-in image in pulso.json", () => {
+	it("carries theme.loginImage, changes the ETag, and /brand/<id> serves it without a session", async () => {
+		const { t, ana, anon } = await boot();
+		const first = await anon.get("/.well-known/pulso.json");
+		expect(PulsoJson.parse(first.body).theme.loginImage).toBeNull();
+		const etag = first.res.headers.get("etag") as string;
+
+		const image = new Uint8Array(1024 * 1024);
+		image.set(PNG);
+		const asset = (
+			await putBytes(t, ana, "/admin/appearance/assets?purpose=login", image)
+		).body as BrandAssetDTO;
+		await ana.patch("/admin/appearance", { loginImageId: asset.id });
+
+		const after = await anon.get("/.well-known/pulso.json", {
+			"if-none-match": etag,
+		});
+		expect(after.status).toBe(200);
+		expect(after.res.headers.get("etag")).not.toBe(etag);
+		expect(PulsoJson.parse(after.body).theme.loginImage).toBe(
+			`/brand/${asset.id}`,
+		);
+
+		const res = await t.app.request(`/brand/${asset.id}`);
+		expect(res.status).toBe(200);
+		expect(res.headers.get("content-type")).toBe("image/png");
+		expect(res.headers.get("content-length")).toBe(String(image.byteLength));
+		expect(res.headers.get("cache-control")).toBe(
+			"public, max-age=31536000, immutable",
+		);
+		expect(res.headers.get("content-security-policy")).toBe(
+			"sandbox; default-src 'none'",
+		);
+		expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+		expect(new Uint8Array(await res.arrayBuffer())).toEqual(image);
+	});
+});
+
 describe("GET /theme.css", () => {
 	it("serves the installation's theme as CSS, revalidated with an ETag", async () => {
 		const { anon, ana } = await boot();

@@ -22,6 +22,7 @@ import { useFormErrors } from "../common/useFormErrors";
 import { validate } from "../common/validation";
 import { AccentField } from "./AccentField";
 import styles from "./Appearance.module.css";
+import { LoginImageField } from "./LoginImageField";
 import { LogoField } from "./LogoField";
 import { PrioritiesField } from "./PrioritiesField";
 import { ThemePreview } from "./ThemePreview";
@@ -34,6 +35,7 @@ interface Draft {
 	logoLightId: string | null;
 	logoDarkId: string | null;
 	faviconId: string | null;
+	loginImageId: string | null;
 	priorities: PrioritiesAppearance;
 	weekStartsOn: WeekStart;
 }
@@ -59,6 +61,7 @@ const FIELDS = [
 	"logoLightId",
 	"logoDarkId",
 	"faviconId",
+	"loginImageId",
 	"priorities",
 	"weekStartsOn",
 	"file",
@@ -75,6 +78,7 @@ function draftOf(scope: AppearanceScope): Draft {
 		logoLightId: scope.saved.logoLightId,
 		logoDarkId: scope.saved.logoDarkId,
 		faviconId: null,
+		loginImageId: null,
 		priorities: scope.inherited.priorities,
 		weekStartsOn: 1,
 	};
@@ -102,6 +106,8 @@ function changes(
 		const s = saved as InstanceAppearance;
 		if (draft.name !== s.name) patch.name = draft.name;
 		if (draft.faviconId !== s.faviconId) patch.faviconId = draft.faviconId;
+		if (draft.loginImageId !== s.loginImageId)
+			patch.loginImageId = draft.loginImageId;
 		if (!samePriority(draft.priorities, s.priorities))
 			patch.priorities = draft.priorities;
 		if (draft.weekStartsOn !== s.weekStartsOn)
@@ -295,6 +301,12 @@ export function AppearanceForm({ scope }: { scope: AppearanceScope }) {
 							onChange={(id) => set({ faviconId: id })}
 							emptyText={t("appearance.logo.none")}
 							error={form.fieldErrors.faviconId}
+						/>
+						<LoginImageField
+							key={`login-${epoch}`}
+							value={draft.loginImageId}
+							onChange={(id) => set({ loginImageId: id })}
+							error={form.fieldErrors.loginImageId}
 						/>
 						<PrioritiesField
 							value={draft.priorities}
