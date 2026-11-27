@@ -13,7 +13,7 @@ const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 function makeDist(
 	chunks,
 	{
-		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page"; const c = "pulso-calendar-page";',
+		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
 	} = {},
 ) {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
@@ -180,7 +180,7 @@ test("accepts a lazy chunk that carries the theme engine", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page"; const c = "pulso-calendar-page";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
 		},
 	);
 	try {
@@ -278,6 +278,36 @@ test("fails when the calendar page marker went stale in every chunk", () => {
 		assert.equal(r.status, 1);
 		assert.match(r.stderr, /stale/);
 		assert.match(r.stderr, /calendar page/i);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails and names the public board page when it leaked into the entry chunk", () => {
+	const dir = makeDist({ "index.js": 'const a = "pulso-public-board";' });
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /public board/i);
+		assert.match(r.stderr, /\/assets\/index\.js/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when the public board page marker went stale in every chunk", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{
+			board:
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page"; const c = "pulso-calendar-page";',
+		},
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /public board/i);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

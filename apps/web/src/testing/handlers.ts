@@ -91,6 +91,7 @@ import {
 	milestoneProblem,
 } from "./milestoneHandlers";
 import { type FakeNotice, notificationHandlers } from "./notificationHandlers";
+import { type FakePublicLink, publicHandlers } from "./publicHandlers";
 import { roadmapHandlers } from "./roadmapHandlers";
 import { searchHandlers } from "./searchHandlers";
 import {
@@ -220,6 +221,12 @@ export interface FakeDb {
 	imports: FakeImportJob[];
 	/** Board backgrounds of the projects that have one, by project id (as clients read them). */
 	backgrounds: Record<string, ProjectBackgroundDTO>;
+	/** Public read-only links of every project, revoked ones included (Ajustes → Compartir). */
+	publicLinks: FakePublicLink[];
+	/** User ids a module's policy lets share every project they can read (`project.share`). */
+	shareGrants: string[];
+	/** Board requests counted against the per-IP limits this window: misses (30) and reads (600). */
+	publicHits: { miss: number; read: number };
 	/** Pending OAuth authorizations by sealed request id. */
 	consents: Record<string, FakeConsent>;
 	/** What the signed-in person allowed in the consent screen, in order. */
@@ -346,6 +353,9 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		taskLinks: [],
 		imports: [],
 		backgrounds: {},
+		publicLinks: [],
+		shareGrants: [],
+		publicHits: { miss: 0, read: 0 },
 		consents: {},
 		consentDecisions: [],
 		comments: [],
@@ -473,6 +483,15 @@ export function handlersFor(db: FakeDb) {
 		return { project };
 	};
 
+	/**
+	 * The server's `project.share`: the space's admins (installation admins pass as admins), never a
+	 * member or a guest for being one; a module's policy may widen it (`shareGrants`).
+	 */
+	const canShare = (project: ProjectDTO) =>
+		canRead(project) &&
+		(roleIn(project.workspaceId) === "admin" ||
+			(db.session !== null && db.shareGrants.includes(db.session)));
+
 	/** A project's details as `GET /workspaces/:ws/projects/:ref` answers them. */
 	const projectDetail = (project: ProjectDTO) => ({
 		...project,
@@ -481,6 +500,7 @@ export function handlersFor(db: FakeDb) {
 		...cycleSettingsOf(db, project.id),
 		background: db.backgrounds[project.id] ?? null,
 		following: followsProject(db, project.id),
+		canShare: canShare(project),
 	});
 
 	/** Every key of the workspace the server would refuse: current ones and retired aliases. */
@@ -548,6 +568,17 @@ export function handlersFor(db: FakeDb) {
 		...agentHandlers(db, taskHelpers),
 		...undoHandlers(db, taskHelpers),
 		...themeHandlers(db, { err, me, unauth, roleIn, ws }),
+		...publicHandlers(db, {
+			err,
+			rec,
+			failure,
+			me,
+			unauth,
+			forbidden,
+			canRead,
+			canShare,
+			id,
+		}),
 		...backgroundHandlers(db, {
 			err,
 			rec,
@@ -1076,6 +1107,7 @@ export function handlersFor(db: FakeDb) {
 						statuses: statusesOf(project.id),
 						...cycleSettingsOf(db, project.id),
 						following: false,
+						canShare: canShare(project),
 					},
 					{ status: 201 },
 				);

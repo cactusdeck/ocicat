@@ -2298,6 +2298,48 @@ const es = {
 	"ext.reloadNotice.description":
 		"Recarga la página para usar la versión actual.",
 	"ext.reloadNotice.reload": "Recargar",
+	"projectSettings.share": "Compartir",
+	"share.help":
+		"Publica el tablero de este proyecto en solo lectura. Quien tenga el enlace verá las columnas y las tarjetas, sin personas, descripciones ni comentarios.",
+	"share.create": "Crear enlace",
+	"share.field": "Enlace público",
+	"share.rotate": "Cambiar enlace",
+	"share.revoke": "Desactivar",
+	"share.createdBy": "Creado el {date} por {name}",
+	"share.createdAt": "Creado el {date}",
+	"share.unreadable":
+		"Este enlace está activo pero no se puede mostrar; cámbialo o desactívalo.",
+	"share.fresh.title": "Enlace listo",
+	"share.fresh.help":
+		"Cualquiera que tenga este enlace verá el tablero sin iniciar sesión. Compártelo solo con quien deba verlo.",
+	"share.fresh.rotated": "El anterior ya no funciona.",
+	"share.rotateTitle": "¿Cambiar el enlace?",
+	"share.rotateHelp":
+		"El enlace actual dejará de funcionar y se creará otro. Quien tenga el anterior ya no verá el tablero.",
+	"share.revokeTitle": "¿Desactivar el enlace?",
+	"share.revokeHelp":
+		"El tablero dejará de verse con este enlace. Puedes crear otro cuando quieras.",
+	"share.created": "Enlace creado",
+	"share.rotated": "Enlace cambiado",
+	"share.revoked": "Enlace desactivado",
+	"share.loadError": "No pudimos cargar el enlace público.",
+	"public.pageTitle": "Tablero público",
+	"public.readOnly": "Solo lectura · se actualiza cada minuto",
+	"public.updatedAt": "Actualizado a las {time}",
+	"public.board": "Columnas del tablero",
+	"public.cards": "Tarjetas de {name}",
+	"public.more": "y {count} más",
+	"public.empty": "Sin tareas",
+	"public.notFound": "Este enlace no existe o ya no está activo",
+	"public.limited.title": "Demasiadas visitas desde tu conexión",
+	"public.limited.help": "Espera un momento y vuelve a intentarlo.",
+	"public.limited.notice":
+		"No pudimos actualizar el tablero: hubo demasiadas visitas desde tu conexión. Lo intentaremos de nuevo en un minuto.",
+	"public.error.title": "No pudimos cargar el tablero",
+	"public.error.help":
+		"Puede que el servidor no esté disponible. Vuelve a intentarlo en unos minutos.",
+	"public.error.notice":
+		"No pudimos actualizar el tablero. Mostramos lo último que cargamos y lo intentaremos de nuevo en un minuto.",
 } as const;
 
 export type MessageKey = keyof typeof es;

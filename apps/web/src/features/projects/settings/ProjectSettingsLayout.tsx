@@ -4,7 +4,10 @@ import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
 import styles from "./ProjectSettings.module.css";
 
-/** The sections of a project's settings (General, Estados, Campos, Plantillas, Ciclos, Acceso) and the page below them. */
+/**
+ * The sections of a project's settings (General, Estados, Campos, Plantillas, Ciclos, Acceso,
+ * Agentes, Compartir) and the page below them. Compartir is there only for who may share it.
+ */
 export default function ProjectSettingsLayout() {
 	const t = useT();
 	const { workspace, isGuest } = useShell();
@@ -43,6 +46,12 @@ export default function ProjectSettingsLayout() {
 						</NavLink>
 					</>
 				)}
+				{/* The server's word (`project.share`), so a module's policy that widens it shows it too. */}
+				{project.canShare ? (
+					<NavLink to={`${base}/share`} className={styles.subtab}>
+						{t("projectSettings.share")}
+					</NavLink>
+				) : null}
 			</nav>
 			<Outlet context={project} />
 		</div>

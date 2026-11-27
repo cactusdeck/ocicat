@@ -73,6 +73,11 @@ const AgentInstructions = lazy(
 const AccessPage = lazy(
 	() => import("../features/projects/settings/AccessPage"),
 );
+const SharePage = lazy(() => import("../features/projects/settings/SharePage"));
+// The read-only board behind a public link: no session, no shell, its own chunk.
+const PublicBoardPage = lazy(
+	() => import("../features/public/PublicBoardPage"),
+);
 const LabelsPage = lazy(() => import("../features/settings/LabelsPage"));
 const ProjectEditorOnly = lazy(() =>
 	import("../features/projects/ProjectEditorOnly").then((m) => ({
@@ -148,6 +153,7 @@ const UiGallery = import.meta.env.DEV
  *   /setup /login /reset /reset/:token /invite/:token   public (everything first needs setupDone)
  *   /verify-email/:token                                public: opening it confirms the email
  *   /unsubscribe/:token                                 public: a button turns off what that mail was about
+ *   /public/:token                                      public, no session and no shell: a project's board, read-only (Ajustes → Compartir)
  *   /                                                   session → last or first workspace
  *   /w/:ws                                              session → projects page (the workspace home)
  *   /w/:ws/inbox                                        session → the notices of the person (mentions, assignments, comments), unread first
@@ -166,6 +172,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,appearance,invitations}  session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
+ *   /w/:ws/p/:key/settings/share                        session, project not archived, `project.share` (anyone else: not found)
  *   /w/:ws/p/:key/settings/{fields,templates,cycles}    session, project not archived (a guest sees it read-only)
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
@@ -191,6 +198,7 @@ export function AppRoutes() {
 					<Route path="/invite/:token" element={<AcceptInvitePage />} />
 					<Route path="/verify-email/:token" element={<VerifyEmailPage />} />
 					<Route path="/unsubscribe/:token" element={<UnsubscribePage />} />
+					<Route path="/public/:token" element={<PublicBoardPage />} />
 					<Route element={<RequireSession />}>
 						<Route path="/oauth/consent" element={<ConsentPage />} />
 						<Route element={<Shell />}>
@@ -262,6 +270,7 @@ export function AppRoutes() {
 											</ProjectEditorOnly>
 										}
 									/>
+									<Route path="share" element={<SharePage />} />
 									<Route
 										path="agents"
 										element={

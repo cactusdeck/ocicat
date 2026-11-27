@@ -213,3 +213,24 @@
 	color: var(--text-2);
 	font-size: var(--text-sm);
 }
+/* A public link just made: on the accent's tint until the page is left, so it is not missed. */
+.fresh {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-3);
+	border: 1px solid var(--accent);
+	border-radius: var(--radius-3);
+	background: var(--accent-soft);
+	font-size: var(--text-sm);
+}
+.fresh:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+.fresh p {
+	margin: 0;
+}
+.freshTitle {
+	font-weight: 600;
+}

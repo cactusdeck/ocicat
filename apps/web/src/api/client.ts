@@ -130,6 +130,19 @@ export function publicGet<T>(path: string, signal: AbortSignal): Promise<T> {
 	);
 }
 
+/**
+ * GET under `/api/v1` as nobody: no cookie goes, signed in or not (the public board). Same answers
+ * and errors as {@link api}.
+ */
+export function anonymousGet<T>(path: string, signal: AbortSignal): Promise<T> {
+	return send<T>(path, {
+		method: "GET",
+		credentials: "omit",
+		headers: { accept: "application/json" },
+		signal,
+	});
+}
+
 /** POST a file as the request body, its name in `?name=`. Same answers and errors as {@link api}. */
 export function upload<T>(path: string, file: Blob, name: string): Promise<T> {
 	const headers = new Headers({

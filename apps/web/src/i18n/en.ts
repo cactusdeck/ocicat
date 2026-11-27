@@ -2280,6 +2280,48 @@ const en: Record<keyof typeof es, string> = {
 	"ext.reloadNotice.title": "The app changed on the server",
 	"ext.reloadNotice.description": "Reload the page to use the current version.",
 	"ext.reloadNotice.reload": "Reload",
+	"projectSettings.share": "Share",
+	"share.help":
+		"Publish this project's board read-only. Whoever has the link sees its columns and cards, without people, descriptions or comments.",
+	"share.create": "Create link",
+	"share.field": "Public link",
+	"share.rotate": "Change link",
+	"share.revoke": "Turn off",
+	"share.createdBy": "Created on {date} by {name}",
+	"share.createdAt": "Created on {date}",
+	"share.unreadable":
+		"This link is live but can't be shown; change it or turn it off.",
+	"share.fresh.title": "Link ready",
+	"share.fresh.help":
+		"Anyone with this link sees the board without signing in. Share it only with whoever should see it.",
+	"share.fresh.rotated": "The previous one no longer works.",
+	"share.rotateTitle": "Change the link?",
+	"share.rotateHelp":
+		"The current link will stop working and a new one will be made. Whoever has the old one won't see the board anymore.",
+	"share.revokeTitle": "Turn off the link?",
+	"share.revokeHelp":
+		"The board will no longer be visible through this link. You can make another whenever you want.",
+	"share.created": "Link created",
+	"share.rotated": "Link changed",
+	"share.revoked": "Link turned off",
+	"share.loadError": "We couldn't load the public link.",
+	"public.pageTitle": "Public board",
+	"public.readOnly": "Read-only · refreshes every minute",
+	"public.updatedAt": "Updated at {time}",
+	"public.board": "Board columns",
+	"public.cards": "Cards in {name}",
+	"public.more": "and {count} more",
+	"public.empty": "No tasks",
+	"public.notFound": "This link doesn't exist or is no longer active",
+	"public.limited.title": "Too many visits from your connection",
+	"public.limited.help": "Wait a moment and try again.",
+	"public.limited.notice":
+		"We couldn't refresh the board: there were too many visits from your connection. We'll try again in a minute.",
+	"public.error.title": "We couldn't load the board",
+	"public.error.help":
+		"The server may be unavailable. Try again in a few minutes.",
+	"public.error.notice":
+		"We couldn't refresh the board. This is the last version we loaded; we'll try again in a minute.",
 };
 
 export default en;

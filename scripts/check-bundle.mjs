@@ -56,6 +56,11 @@ const LAZY_ONLY = [
 		markers: ["pulso-calendar-page"],
 	},
 	{
+		// The read-only board behind a public link loads by route (no session, no shell).
+		name: "the public board page (/public/:token belongs to its own chunk)",
+		markers: ["pulso-public-board"],
+	},
+	{
 		// Fetched only when /instance names an extension's chunk: without one, nothing of it loads.
 		name: "the extensions loader (loaded only when an extension brings a web chunk)",
 		markers: ["pulso-extensions-loader"],
