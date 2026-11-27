@@ -138,10 +138,15 @@ export async function undoEvent(
  * longer run is undone event by event.
  *
  * It reads table by table, decides in memory and writes by sets (undoPlan.ts,
- * undoApply.ts): the statements do not grow with the events, except one
- * insert per task whose agent gets woken again and one history insert per
- * 500 rows. Every instant it writes is one (`ctx.now()` read once), and
- * extension listeners hear the whole undo in one call.
+ * undoApply.ts): the statements do not grow with the events (48 for 150 or
+ * for 300 events of every kind on two projects, `undo.statements.test.ts`).
+ * They grow only with what the events name: the access checks of each
+ * project (`project.read`, `project.write`, and those of the other side of a
+ * relation), the check of each person who may come back as an assignee, in
+ * each project (`unassignable`), one insert per task whose agent gets woken
+ * again, and one history insert per 500 rows. Every instant it writes is one
+ * (`ctx.now()` read once), and extension listeners hear the whole undo in one
+ * call.
  */
 export async function undoSession(
 	ctx: Ctx,

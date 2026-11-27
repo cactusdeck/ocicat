@@ -76,17 +76,23 @@ type TxClient = {
 	}>;
 };
 
-/** SQL text of every statement run inside transactions while `run` works. */
+/**
+ * SQL text of every statement run inside transactions while `run` works;
+ * `each` (if given) is called with each one just before it is sent.
+ */
 export async function txStatements(
 	ctx: Ctx,
 	run: () => Promise<unknown>,
+	each?: (text: string) => void,
 ): Promise<string[]> {
 	const seen: string[] = [];
 	const client = (ctx.db as unknown as { $client: TxClient }).$client;
 	const probe = statementProbe(client);
 	if (probe) {
 		probe.onStatement = (inTx, text) => {
-			if (inTx) seen.push(text);
+			if (!inTx) return;
+			seen.push(text);
+			each?.(text);
 		};
 		try {
 			await run();
@@ -101,7 +107,10 @@ export async function txStatements(
 		const exec = t.execute;
 		t.execute = (...a: unknown[]) => {
 			const q = a[0];
-			seen.push(typeof q === "string" ? q : String((q as { sql: string }).sql));
+			const text =
+				typeof q === "string" ? q : String((q as { sql: string }).sql);
+			seen.push(text);
+			each?.(text);
 			return exec.apply(t, a);
 		};
 		return t;

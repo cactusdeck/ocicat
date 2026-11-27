@@ -82,6 +82,23 @@ test("the postgres job runs the bulk_update budget (R1) strictly against the ser
 	);
 });
 
+// E3-04b: undoing an agent's session of 300 events holds the same queue: its budget runs with
+// `pnpm check:perf:core` (SQLite) and in that same strict step against the service.
+test("the session undo budget runs in check:perf:core and strictly against the service", () => {
+	const perfCore = JSON.parse(
+		readFileSync(new URL("package.json", root), "utf8"),
+	).scripts["check:perf:core"];
+	assert.match(perfCore, /^PULSO_PERF=1 /);
+	assert.ok(
+		perfCore.includes("src/services/undoSession.perf.test.ts"),
+		"check:perf:core",
+	);
+	assert.match(
+		postgresJob,
+		/PULSO_PERF: "1"\s*\n\s+PULSO_TEST_DB: postgres\s*\n\s+run: pnpm --filter @cactusdeck\/pulso-core exec vitest run [^\n]*src\/services\/undoSession\.perf\.test\.ts/,
+	);
+});
+
 test("the ci job's e2e stays on SQLite (PostgreSQL is the postgres job's)", () => {
 	assert.match(ciJob, /PULSO_E2E_DB: sqlite\s*\n\s+run: pnpm e2e/);
 });

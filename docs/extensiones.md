@@ -42,7 +42,14 @@ Todas las piezas son opcionales.
 | `brand`                                | Marca blanca (ver "Marca").                                                        |
 | `dispose`                              | Lo último: libera lo que tomó `setup`.                                             |
 
-Un deshacer (de un evento o de una sesión) llega a `taskEvents` y a `afterCommit` en **una sola** llamada con todas sus entradas, como cualquier cambio en lote: una tarea puede salir en varias entradas, y un cambio que no se puede deshacer no llega a ningún oyente.
+Un deshacer (de un evento o de una sesión) se comporta como cualquier cambio en lote:
+
+- Llega a `taskEvents` y a `afterCommit` en **una sola** llamada con todas sus entradas. Una tarea puede salir en varias entradas, y un cambio que no se puede deshacer no llega a ningún oyente.
+- **Todos** los eventos de esas entradas traen su `id`, no solo el primero de cada cambio deshecho.
+- Todo lo que escribe lleva **el mismo** instante: `ctx.now()` se lee una vez.
+- Los webhooks del espacio reciben **una** entrega `task.updated` por tarea, con la unión de los campos cambiados, y **un** `task.status_changed` por tarea.
+
+Todo lo demás queda igual que antes: el resultado, el historial, las tablas, los avisos a los agentes, los eventos en vivo y los errores. En las pruebas se queda una copia congelada del deshacer anterior (`packages/core/src/testing/undoLegacy.ts`) como guarda de equivalencia hasta la próxima versión mayor. Un cambio deliberado de comportamiento se hace en los dos lados.
 
 `host.onChange` avisa justo después de cada cambio de la extensión activa: tras enchufarla (antes de `start`) y tras quitarla (antes de `dispose`). Un reemplazo es **un solo** cambio, del anterior al nuevo.
 

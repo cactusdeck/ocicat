@@ -91,13 +91,14 @@ jobs:
       - run: pnpm --filter @cactusdeck/pulso-server test:pg --maxWorkers=50%
       - run: pnpm --filter @cactusdeck/pulso-core test:postgres --maxWorkers=50%
       - run: pnpm --filter @cactusdeck/pulso-server test:postgres --maxWorkers=50%
-      # A bulk_update holds the single writer queue for its whole transaction: R1 with its
-      # strict ceiling on the real service (test:postgres above only gives it the lax one).
-      - name: Budget of a bulk_update of 200 tasks with mail (R1), on PostgreSQL
+      # A bulk_update and a session undo hold the single writer queue for their whole
+      # transaction: R1 and the undo of 300 events with their strict ceilings on the real
+      # service (test:postgres above only gives them the lax ones).
+      - name: Budget of a bulk_update of 200 tasks with mail (R1) and a session undo of 300 events, on PostgreSQL
         env:
           PULSO_PERF: "1"
           PULSO_TEST_DB: postgres
-        run: pnpm --filter @cactusdeck/pulso-core exec vitest run src/services/noticeMail.perf.test.ts --silent=false
+        run: pnpm --filter @cactusdeck/pulso-core exec vitest run src/services/noticeMail.perf.test.ts src/services/undoSession.perf.test.ts --silent=false
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:

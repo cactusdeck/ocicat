@@ -280,7 +280,11 @@ const OTHER_COLUMNS = {
  * statuses, fields, values, options, assignees, labels, relations, cycles,
  * milestones, parents and their ancestors, epics, sub-tasks of created tasks,
  * comments, and the later history of the same kinds (keys only, never `data`).
- * An undo changes no access, so each check is made once.
+ * An undo changes no access, so each check is made once: per project (its
+ * `project.read` and `project.write`, and `project.read` of the projects on
+ * the other side of a relation) and per person who may come back as an
+ * assignee in each project (`unassignable`); those statements grow with the
+ * projects and the people the events name, never with the events.
  */
 export async function loadUndoSnapshot(
 	ctx: Ctx,
