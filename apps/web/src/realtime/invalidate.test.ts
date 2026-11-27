@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createBatcher,
+	eventKey,
 	holdProject,
 	invalidateAll,
 	invalidateFor,
@@ -368,6 +369,19 @@ describe("batching by key", () => {
 		batcher.push(task("updated", "t2"));
 		vi.advanceTimersByTime(150);
 		expect(spy.mock.calls.length).toBe(one * 3);
+	});
+
+	it("a module's events with other ids are other keys, also when an id holds a comma", () => {
+		const ext = (ids: string[]): LiveEvent => ({
+			type: "ext",
+			ext: "sample",
+			name: "notes",
+			workspaceId: WS,
+			ids,
+			at: 1,
+		});
+		expect(eventKey(ext(["a,b"]))).not.toBe(eventKey(ext(["a", "b"])));
+		expect(eventKey(ext(["a", "b"]))).toBe(eventKey(ext(["a", "b"])));
 	});
 
 	it("two events of one task for different projects (it moved) refresh both projects", () => {

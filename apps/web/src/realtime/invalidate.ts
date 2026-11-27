@@ -295,7 +295,8 @@ export function eventKey(event: LiveEvent): string | null {
 			return `import:${event.importId}`;
 		// The same ids of the same thing are one call; other ids are their own.
 		case "ext":
-			return `ext:${event.ext}:${event.name}:${event.projectId ?? ""}:${event.ids.join(",")}`;
+			// JSON: an id may hold a comma.
+			return `ext:${event.ext}:${event.name}:${event.projectId ?? ""}:${JSON.stringify(event.ids)}`;
 		case "presence":
 			return null;
 	}
