@@ -157,6 +157,64 @@ La imagen trae `NODE_OPTIONS=--max-old-space-size=512`: la memoria de los objeto
 
 Pulso usa muy por debajo de ese tope: en la prueba de memoria, con una importación de 10.000 tareas en marcha, sus datos vivos no pasan de unos 70 MB. No hace falta subirlo. Si pones tu propia `NODE_OPTIONS`, reemplaza la de la imagen: añade `--max-old-space-size=512` a la tuya. Si no lo lleva, Pulso arranca igual y deja un aviso en el registro, sin cambiar tu valor. Si ejecutas Pulso sin esta imagen, ponla tú en el entorno.
 
+## Enlace público
+
+Un tablero se puede publicar **en solo lectura** con un enlace: quien lo tenga lo ve sin cuenta y sin iniciar sesión. No hay nada que configurar en el servidor; esta sección explica quién puede hacerlo, qué se ve y cómo cortarlo.
+
+### Quién puede crearlo
+
+Los **administradores del espacio** (y los de la instalación), en **Ajustes del proyecto → Compartir**. Los miembros y los invitados no ven esa pestaña, y los tokens de los agentes (MCP y API) no pueden crear, ver ni desactivar un enlace. Hay **un enlace activo por proyecto**, con la forma `<PULSO_PUBLIC_URL>/public/<código>`.
+
+El enlace es del proyecto, no de quien lo creó: sigue funcionando aunque esa persona deje el espacio o deje de ser administradora. Cualquier administrador del espacio lo ve en Compartir y puede cambiarlo o desactivarlo.
+
+### Qué se ve
+
+- Del proyecto: el nombre, el prefijo, el color y el icono.
+- Las columnas: los estados del proyecto, en su orden y con su color.
+- Las tarjetas: la referencia (`WEB-12`), el título, el tipo, la prioridad, las etiquetas, la fecha límite y el progreso de las sub-tareas. Hasta **200 por columna**, en el orden del tablero, con el total de la columna («y 37 más»).
+
+**No se ve nada más**: ni las personas (asignadas, autoras o quien la creó), ni descripciones, comentarios, adjuntos, campos personalizados, ciclos, hitos o el fondo del tablero. Las tarjetas no se abren. La página no recibe cambios en vivo: vuelve a pedir el tablero **cada minuto** mientras está a la vista (con la pestaña oculta no pide nada).
+
+### Cómo cortarlo
+
+- **«Cambiar enlace»**: el actual deja de funcionar en ese momento y se crea otro. Úsalo si el enlace llegó a quien no debía o si sospechas que se copió.
+- **«Desactivar»**: el tablero deja de verse. Puedes crear otro cuando quieras (será otra dirección).
+- **Archivar el proyecto** apaga el enlace mientras esté archivado; al restaurarlo vuelve a funcionar el mismo.
+
+Una página ya abierta lo nota en su siguiente actualización (como mucho un minuto). Un enlace desactivado, cambiado, de un proyecto archivado o borrado, o que nunca existió, responde **exactamente lo mismo** («Este enlace no existe o ya no está activo», un 404 igual al de cualquier dirección inexistente): nadie puede saber si un enlace existió.
+
+### Privacidad
+
+- **La dirección es la llave.** Quien la tenga ve el tablero: compártela como compartirías una contraseña. El código son 32 bytes al azar (256 bits): no se puede adivinar.
+- **Pulso no la escribe en ningún sitio.** Guarda solo una huella del código (para reconocerlo) y una copia cifrada con `/data/secret.key` (para volver a mostrártela en Compartir). Si un error obliga a anotar la ruta en el registro, sale como `/public/[token]`, y los eventos de administración dicen que se creó o se desactivó un enlace, sin la dirección.
+- **Sin `secret.key`** (por ejemplo, tras restaurar una copia sin ella), el enlace sigue funcionando pero Compartir ya no puede mostrarlo: dice que está activo y no se puede mostrar. Cámbialo o desactívalo.
+- **Los buscadores no lo indexan**: la página y la API responden con `X-Robots-Tag: noindex, nofollow` y `Cache-Control: no-store`, y la página lleva también su `<meta name="robots">`. Tampoco pasa la dirección a otras webs: `Referrer-Policy: no-referrer`.
+- **La sesión no viaja**: aunque quien lo abra tenga sesión en Pulso, la página pide el tablero sin su cookie.
+- **El registro de accesos de tu proxy sí la guarda.** Caddy, el proxy de tu plataforma o un servicio delante (como Cloudflare) anotan cada dirección pedida, código incluido. Si esos registros los lee más gente, se envían a otro servicio o se guardan mucho tiempo, tenlo en cuenta: «Cambiar enlace» deja inservibles las direcciones que hayan quedado anotadas.
+- **No se puede incrustar** en otra página (en un `iframe`, por ejemplo en Notion): Pulso lo impide en todas sus páginas. Para una pantalla de oficina, abre el enlace directamente en el navegador.
+
+### Límites por dirección
+
+Cada dirección IP tiene dos límites, que se cuentan por separado:
+
+- **600 lecturas cada 15 minutos** de enlaces que funcionan. Con la actualización de cada minuto, da para unas 40 pestañas abiertas desde la misma dirección. Si se pasa, la página sigue mostrando lo último que cargó, con un aviso discreto, y lo vuelve a intentar al minuto siguiente.
+- **30 códigos que no existen cada 15 minutos.** A partir del 31, esa dirección recibe «Demasiadas visitas» (429) hasta que pasen los 15 minutos. Esto frena el ruido de quien prueba direcciones al azar, pero **no es lo que protege el enlace** (lo protege el código, imposible de adivinar). Pulso busca el código **antes** de contar el fallo: desde una dirección ya bloqueada, un enlace bueno se sigue abriendo, y cada intento le sigue costando a la base una consulta (rápida, por índice).
+
+La dirección es la que ve Pulso según [`PULSO_TRUST_PROXY`](#pulso_trust_proxy). Si Pulso no confía en tu proxy, todos los visitantes llegan con la dirección del proxy y **comparten** los dos límites: las 600 lecturas dan entonces para unas 40 pantallas abiertas en total, y quien pruebe 30 códigos falsos bloquea a todos los que abran un enlace equivocado. Comprueba que el proxy está bien configurado si vas a dejar el tablero abierto en muchas pantallas.
+
+## Imagen de la pantalla de inicio de sesión
+
+En **Administración → Apariencia**, el administrador de la instalación puede poner una imagen propia junto a la tarjeta de inicio de sesión. Junto al logo y al color de acento que ya hay, es lo que hace que las pantallas de entrada sean de tu marca (no hay un color de fondo aparte: el color es el acento).
+
+- **Formato**: PNG, JPEG o WebP, de **hasta 2 MB** (los logos siguen siendo de hasta 512 KB). Se reconoce por su contenido, no por el nombre del archivo; SVG y GIF no se aceptan.
+- **Dónde se ve**: en todas las pantallas sin sesión (entrar, crear la instalación, recuperar la contraseña, aceptar una invitación, verificar el correo, darse de baja de los avisos) y en la de autorizar una conexión de un agente. Es la misma para todos los espacios.
+- **Solo en pantallas anchas**: desde 900 px de ancho, la imagen ocupa la izquierda y la tarjeta la derecha. En un móvil o una ventana estrecha no se muestra **ni se descarga**. Es decorativa: no lleva texto encima, así que no cambia el contraste de la tarjeta.
+- **Es pública**, como los logos: se sirve en `/brand/<id>` sin sesión, para que la vea quien todavía no entró. No subas nada que no deba verse fuera. Una foto JPEG puede llevar datos ocultos (EXIF), como el lugar donde se hizo: quítalos antes de subirla.
+- **Copias**: viaja con los logos, en `files/` o en tu bucket S3 ([Copias](copias-y-actualizaciones.md)).
+- **Si su archivo desaparece** (por ejemplo, tras restaurar la base sin `files/`), la pantalla muestra en su lugar un color liso y sigue funcionando. Vuelve a subirla o quítala en Apariencia.
+
+Sin imagen, las pantallas de entrada quedan como siempre: la tarjeta centrada.
+
 ## Solo para pruebas
 
 Estas dos variables existen para las pruebas automáticas de Pulso (las e2e del correo), que no pueden esperar minutos. **No las pongas en una instalación de verdad**: sin ellas, Pulso usa los valores pensados para el uso real. Si una no es un número entero válido, Pulso no arranca y lo dice en una línea.
