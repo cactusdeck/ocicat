@@ -163,6 +163,23 @@ export function extensionRoutes({
 	return routes;
 }
 
+/** A media type a header can carry: printable ASCII on one line. */
+const MEDIA_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,199}$/;
+
+/**
+ * What `web.asset` answered, copied and fit to serve: bytes and a media type.
+ * `null` for anything else. Reading it may throw (the caller's catch).
+ */
+function servedAsset(
+	file: unknown,
+): { body: Uint8Array<ArrayBuffer>; type: string } | null {
+	if (typeof file !== "object" || file === null) return null;
+	const { body, type } = file as { body?: unknown; type?: unknown };
+	if (!(body instanceof Uint8Array)) return null;
+	if (typeof type !== "string" || !MEDIA_TYPE.test(type)) return null;
+	return { body: new Uint8Array(body), type };
+}
+
 /**
  * The extension's web chunk, `/ext/<id>/<hash>/<path>`. Outside `/api`, so it
  * reads the cookie itself: without a live session (or with any
@@ -192,10 +209,18 @@ export function extensionAssetRoutes({
 			if (!web || !c.req.path.startsWith(base)) return missing(c);
 			const path = c.req.path.slice(base.length);
 			if (!isPlainPath(path)) return missing(c);
-			const file = await untilAbandoned(call, () => web.asset(path));
+			const file: unknown = await untilAbandoned(call, () => web.asset(path));
 			if (!file) return missing(c);
-			return c.body(new Uint8Array(file.body), 200, {
-				"Content-Type": file.type,
+			const served = servedAsset(file);
+			if (!served) {
+				// A year of `immutable` must never keep what is not a file.
+				ctx.log.warn(
+					`[ext:${call.ext.id}] web.asset("${path}") no devolvió { body: Uint8Array, type: texto }: se responde 404`,
+				);
+				return missing(c);
+			}
+			return c.body(served.body, 200, {
+				"Content-Type": served.type,
 				"Cache-Control": CHUNK_CACHE,
 				// A sibling subdomain sends the cookie: it still may not embed the chunk.
 				"Cross-Origin-Resource-Policy": "same-origin",

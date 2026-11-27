@@ -268,7 +268,9 @@ export interface ExtensionParts {
 	/**
 	 * The web chunk, served to signed-in sessions only at
 	 * `/ext/<id>/<hash>/<path>` and cached for good: the hash follows the id
-	 * and the version, so other files need another version.
+	 * and the version, so other files need another version. `asset` answers
+	 * bytes and a media type of one line, or `null`: anything else is a 404
+	 * that no cache keeps, with a warning.
 	 */
 	web?: {
 		entry: string;

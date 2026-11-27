@@ -748,6 +748,36 @@ describe("GET /ext/:id/:hash/*", { timeout: 30_000 }, () => {
 		);
 	});
 
+	it.each([
+		["a string body", { body: "export default 1", type: "text/javascript" }],
+		[
+			"an ArrayBuffer body",
+			{ body: new ArrayBuffer(4), type: "text/javascript" },
+		],
+		["no type", { body: new Uint8Array([1]) }],
+		["an empty type", { body: new Uint8Array([1]), type: "" }],
+		[
+			"a type on two lines",
+			{ body: new Uint8Array([1]), type: "text/javascript\r\nX-Y: z" },
+		],
+		["no object", "export default 1"],
+	])(
+		"an answer with %s is an uncacheable 404, with a warning",
+		async (_, answer) => {
+			const w = await world({
+				parts: { web: { entry: "main.js", asset: async () => answer } },
+			});
+			const res = await w.ana.get(CHUNK);
+			expect(res.status).toBe(404);
+			expect(res.res.headers.get("cache-control")).toBe("no-store");
+			expect(
+				w.t.ctx.warnings.some(
+					(m) => m.includes("[ext:sample]") && m.includes("web.asset"),
+				),
+			).toBe(true);
+		},
+	);
+
 	it("serves a nested file", async () => {
 		const asked: string[] = [];
 		const w = await world({
