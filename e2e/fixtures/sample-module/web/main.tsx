@@ -1,6 +1,6 @@
 // The web chunk of the license e2e's sample module: an Administration tab
 // that lists the notes of the module's route and adds one. Compiled by
-// e2e/license.mjs with `react` and `react/jsx-runtime` as aliases of the two
+// e2e/license.mjs with `react` and `react/jsx-runtime` resolved to the two
 // host files (docs/extensiones.md, "Los externos"): one ESM, no bare imports.
 import { useEffect, useState } from "react";
 import type {

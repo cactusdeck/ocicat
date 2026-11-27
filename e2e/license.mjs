@@ -128,22 +128,28 @@ export async function prepareLicenseRun({ versions = SAMPLE_VERSIONS } = {}) {
 		jsx: "automatic",
 		plugins: [hostLibraries],
 	});
+	const servers = [];
+	for (const version of versions)
+		servers.push(
+			await compiled(build, {
+				entryPoints: [join(fixture, "server.ts")],
+				platform: "node",
+				define: { __SAMPLE_VERSION__: JSON.stringify(version) },
+			}),
+		);
+	// From here to the return nothing waits: a signal is handled before the folder exists or
+	// once the caller holds `cleanup()`, never in between (see e2e/run.mjs).
 	const keys = makeTestKeys();
 	const dir = mkdtempSync(join(tmpdir(), "pulso-e2e-license-"));
 	chmodSync(dir, 0o700);
 	const write = (name, bytes) =>
 		writeFileSync(join(dir, name), bytes, { mode: 0o600 });
 	try {
-		for (const version of versions) {
-			const serverFile = await compiled(build, {
-				entryPoints: [join(fixture, "server.ts")],
-				platform: "node",
-				define: { __SAMPLE_VERSION__: JSON.stringify(version) },
-			});
+		for (const [i, version] of versions.entries())
 			write(
 				moduleFileName(version),
 				packTestModule(keys.module, {
-					files: { "server.mjs": serverFile, "web/main.js": web },
+					files: { "server.mjs": servers[i], "web/main.js": web },
 					manifest: {
 						id: "sample",
 						version,
@@ -153,7 +159,6 @@ export async function prepareLicenseRun({ versions = SAMPLE_VERSIONS } = {}) {
 					},
 				}),
 			);
-		}
 		write(
 			LICENSE_FILE,
 			signTestLicense(keys.license, {

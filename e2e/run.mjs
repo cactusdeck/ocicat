@@ -40,15 +40,21 @@ const stop = () => {
 };
 // A crash or an early exit leaves no signed file behind either.
 process.once("exit", stop);
+// The first Ctrl-C (or SIGTERM) removes the signed files at once and lets Playwright wind its
+// servers down; another one while it does removes the rest and leaves at once.
+let signalled = false;
 for (const [signal, code] of [
 	["SIGINT", 130],
 	["SIGTERM", 143],
 ])
-	process.once(signal, () => {
-		if (!child) {
+	process.on(signal, () => {
+		license?.cleanup();
+		license = null;
+		if (signalled || !child) {
 			stop();
 			process.exit(code);
 		}
+		signalled = true;
 		child.kill(signal);
 		child.once("exit", () => {
 			stop();

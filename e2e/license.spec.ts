@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Locator, Page, Response, TestInfo } from "@playwright/test";
 import { messages } from "./fixtures/sample-module/web/messages";
 import {
 	ADMIN,
@@ -30,7 +30,8 @@ import {
 // find it active again after a restart. The servers run the e2e entry, which trusts this run's
 // ephemeral keys; e2e/run.mjs signed the module (e2e/fixtures/sample-module) and the key.
 //
-// No trace: it would keep the pasted license key. Nothing here prints the key.
+// No trace, and no `fill` with the key (see `paste`): either would keep the pasted license key
+// in what a failed or a CI run leaves behind. Nothing here prints the key.
 test.use({ trace: "off" });
 
 const SAMPLE_CHUNK = /^\/ext\/sample\/[0-9a-f]+\/main\.js$/;
@@ -65,20 +66,46 @@ function watchConsole(page: Page): string[] {
 const part = (page: Page, title: string) =>
 	page.getByRole("region", { name: title });
 
+/**
+ * Puts `text` in an input as a paste would, without `fill`: a `fill` step is titled with its
+ * value (`Fill "<text>"`), and the HTML report keeps every step title, the license key included.
+ */
+async function paste(input: Locator, text: string) {
+	await input.evaluate((element, value) => {
+		const field = element as HTMLInputElement;
+		// React tracks the value through the native setter and hears the `input` event.
+		Object.getOwnPropertyDescriptor(
+			HTMLInputElement.prototype,
+			"value",
+		)?.set?.call(field, value);
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+	}, text);
+}
+
 /** A notice (toast) of the page, by its title. */
 const toast = (page: Page, title: string) =>
 	page.getByText(title, { exact: true });
 
-/** Reloads through the notice the app shows once `/instance` names another module. */
-async function reloadFromNotice(page: Page, t: ReturnType<typeof dictionary>) {
-	const chunk = page
-		.waitForResponse((r) => SAMPLE_CHUNK.test(new URL(r.url()).pathname))
-		.catch(() => null);
-	await page
-		.getByRole("button", { name: t("ext.reloadNotice.reload") })
-		.click();
+/**
+ * Reloads through the notice the app shows once `/instance` names another module, and waits
+ * for the new document. With `chunk`, also for the module's chunk the new page imports.
+ */
+async function reloadFromNotice(
+	page: Page,
+	t: ReturnType<typeof dictionary>,
+	{ chunk }: { chunk: boolean },
+): Promise<Response | null> {
+	const loaded = chunk
+		? page.waitForResponse((r) => SAMPLE_CHUNK.test(new URL(r.url()).pathname))
+		: null;
+	await Promise.all([
+		page.waitForEvent("framenavigated", {
+			predicate: (frame) => frame === page.mainFrame(),
+		}),
+		page.getByRole("button", { name: t("ext.reloadNotice.reload") }).click(),
+	]);
 	await page.waitForLoadState("load");
-	return chunk;
+	return loaded ? await loaded : null;
 }
 
 test("an admin pastes the key, uploads the module, uses its tab, route and tool, replaces it, removes it and gets its data back", async ({
@@ -110,9 +137,10 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 				}),
 			).toBeVisible();
 			await expect(page.getByText(t("admin.license.key.none"))).toBeVisible();
-			await page
-				.getByRole("textbox", { name: t("admin.license.key.label") })
-				.fill(key);
+			await paste(
+				page.getByRole("textbox", { name: t("admin.license.key.label") }),
+				key,
+			);
 			await page
 				.getByRole("button", { name: t("admin.license.key.save") })
 				.click();
@@ -137,7 +165,7 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 			await expect(modulePart).toContainText(t("admin.license.state.active"));
 			await expect(modulePart).toContainText("1.0.0");
 			// This page started without a module: it offers to reload, and then loads its chunk.
-			const chunk = await reloadFromNotice(page, t);
+			const chunk = await reloadFromNotice(page, t, { chunk: true });
 			expect(chunk?.status()).toBe(200);
 			expect(chunk?.headers()["content-type"]).toMatch(/^text\/javascript/);
 			await moduleTab.click();
@@ -196,7 +224,7 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 				toast(page, t("admin.license.module.installed")),
 			).toBeVisible();
 			await expect(modulePart).toContainText("1.1.0");
-			await reloadFromNotice(page, t);
+			await reloadFromNotice(page, t, { chunk: true });
 			await moduleTab.click();
 			await expect(
 				page.getByText(m("ext.sample.version", { version: "1.1.0" })),
@@ -228,7 +256,7 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 					(await agent.listTools()).tools.map((tool) => tool.name),
 				)
 				.not.toContain("sample_notes");
-			await reloadFromNotice(page, t);
+			await reloadFromNotice(page, t, { chunk: false });
 			await expect(
 				page.getByRole("heading", {
 					name: t("admin.license.title"),
@@ -246,7 +274,7 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 			await expect(
 				toast(page, t("admin.license.module.installed")),
 			).toBeVisible();
-			await reloadFromNotice(page, t);
+			await reloadFromNotice(page, t, { chunk: true });
 			await moduleTab.click();
 			await expect(
 				page.getByRole("list", { name: m("ext.sample.list") }),
@@ -294,9 +322,28 @@ test("after a restart the module is active again from the first request, with it
 		await api.post("/ext/sample/notes", { body: "Antes del reinicio" });
 
 		await server.stop();
-		await server.start();
+		// The module is activated before Pulso listens: from the moment the port takes
+		// connections (asked every 20 ms while it starts), every answer of its route is a 200.
+		let started = false;
+		const starting = server.start().finally(() => {
+			started = true;
+		});
+		const answers: number[] = [];
+		const deadline = Date.now() + 40_000;
+		while ((!started || answers.length === 0) && Date.now() < deadline) {
+			try {
+				const res = await api.request.get("/api/v1/ext/sample/notes", {
+					timeout: 5_000,
+				});
+				answers.push(res.status());
+			} catch {
+				// Not listening yet.
+			}
+			await new Promise((r) => setTimeout(r, 20));
+		}
+		await starting;
+		expect(new Set(answers)).toEqual(new Set([200]));
 
-		// The module is activated before Pulso listens: the first answers already have it.
 		const notes = await api.get<{ version: string; notes: { body: string }[] }>(
 			"/ext/sample/notes",
 		);
