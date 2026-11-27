@@ -58,17 +58,33 @@ export async function pendingMigrations(
 	return list.map((m) => m.tag).filter((tag) => !applied.includes(tag));
 }
 
+/** The table a `DROP TABLE` statement drops, lowercased; `null` for any other statement. */
+function droppedTable(statement: string): string | null {
+	const bare = statement.replace(/^\s*(?:--[^\n]*\n\s*)*/, "");
+	const m =
+		/^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?[`"[]?([A-Za-z0-9_]+)[`"\]]?\s*;?\s*$/i.exec(
+			bare,
+		);
+	return m?.[1] ? m[1].toLowerCase() : null;
+}
+
 /**
  * Applies pending migrations, each one atomically (DDL included: both SQLite
  * and PostgreSQL run it inside the transaction). Safe to call repeatedly. The
  * list is the one of the database's dialect; `options.migrations` replaces it
  * (tests, tooling).
+ *
+ * On SQLite foreign keys cannot be off inside a transaction (the
+ * `PRAGMA foreign_keys=OFF` of a drizzle-kit rebuild does nothing there): a
+ * migration that drops a table whose rows another table's foreign key would
+ * delete or change fails (`conflict`) and is rolled back, before any row goes.
  */
 export async function migrate(
 	db: Db,
 	options: { migrations?: readonly Migration[] } = {},
 ): Promise<{ applied: string[] }> {
-	const list = options.migrations ?? MIGRATIONS[dialectOf(db)];
+	const dialect = dialectOf(db);
+	const list = options.migrations ?? MIGRATIONS[dialect];
 	const pending = new Set(await pendingMigrations(db, list));
 	const applied: string[] = [];
 	for (const migration of list) {
@@ -76,6 +92,16 @@ export async function migrate(
 		await db.transaction(async (tx) => {
 			for (const statement of migration.sql.split(BREAKPOINT)) {
 				if (statement.trim() === "") continue;
+				const dropped = dialect === "sqlite" ? droppedTable(statement) : null;
+				if (dropped) {
+					const hit = await dependentsOf(tx, dropped);
+					if (hit.length > 0)
+						throw new PulsoError(
+							"conflict",
+							`La migración ${migration.tag} de Pulso no se aplicó: al borrar la tabla ${dropped} borraría o cambiaría filas de ${hit.join(", ")} (dentro de la transacción las claves foráneas no se pueden apagar). No se tocó ningún dato; esta versión de Pulso trae una migración defectuosa.`,
+							{ tag: migration.tag, tables: hit },
+						);
+				}
 				await execRaw(tx, sql.raw(statement));
 			}
 			await execRaw(

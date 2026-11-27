@@ -10,6 +10,7 @@ import { asDb, execRaw, rowsRaw } from "./dialect";
 import {
 	knownMigrationTags,
 	MIGRATIONS,
+	type Migration,
 	migrate,
 	migrateExtension,
 	pendingMigrations,
@@ -79,6 +80,78 @@ describe("migrate with an injected list", () => {
 		expect(await pendingMigrations(db, list)).toEqual([]);
 		// the embedded tags are unknown to this list
 		await expect(pendingMigrations(db)).rejects.toBeInstanceOf(PulsoError);
+	});
+});
+
+describe("migrate on SQLite never cascades through a replaced table", () => {
+	// Inside the migration's transaction `PRAGMA foreign_keys=OFF` does nothing:
+	// dropping a parent table there deletes or empties its children's rows.
+	const PARENT_AND_CHILD: Migration = {
+		tag: "0000_parent_child",
+		sql: [
+			"CREATE TABLE `parents` (`id` text PRIMARY KEY NOT NULL, `name` text NOT NULL);",
+			"CREATE TABLE `children` (`id` text PRIMARY KEY NOT NULL, `parent_id` text NOT NULL REFERENCES `parents`(`id`) ON DELETE cascade);",
+		].join("\n--> statement-breakpoint\n"),
+	};
+	// What drizzle-kit writes to change a column of `parents`.
+	const REBUILD: Migration = {
+		tag: "0001_rebuild_parents",
+		sql: [
+			"PRAGMA foreign_keys=OFF;",
+			"CREATE TABLE `__new_parents` (`id` text PRIMARY KEY NOT NULL, `name` text NOT NULL, `note` text);",
+			"INSERT INTO `__new_parents`(`id`, `name`) SELECT `id`, `name` FROM `parents`;",
+			"DROP TABLE `parents`;",
+			"ALTER TABLE `__new_parents` RENAME TO `parents`;",
+			"PRAGMA foreign_keys=ON;",
+		].join("\n--> statement-breakpoint\n"),
+	};
+
+	it("refuses a migration whose DROP TABLE would cascade, and applies nothing of it", async () => {
+		const db = await openTestDb();
+		await migrate(db, { migrations: [PARENT_AND_CHILD] });
+		await execRaw(db, sql`INSERT INTO parents (id, name) VALUES ('p', 'P')`);
+		await execRaw(
+			db,
+			sql`INSERT INTO children (id, parent_id) VALUES ('c', 'p')`,
+		);
+		const out = await migrate(db, {
+			migrations: [PARENT_AND_CHILD, REBUILD],
+		}).then(
+			() => null,
+			(e: unknown) => e,
+		);
+		expect(out).toBeInstanceOf(PulsoError);
+		expect((out as PulsoError).message).toMatch(/0001_rebuild_parents/);
+		expect((out as PulsoError).message).toMatch(/children/);
+		expect(await rowsRaw(db, sql`SELECT id FROM children`)).toEqual([
+			{ id: "c" },
+		]);
+		expect(
+			await rowsRaw(db, sql`SELECT tag FROM __pulso_migrations ORDER BY tag`),
+		).toEqual([{ tag: "0000_parent_child" }]);
+	});
+
+	it("lets a table without such children be replaced", async () => {
+		const db = await openTestDb();
+		const lonely: Migration = {
+			tag: "0000_lonely",
+			sql: "CREATE TABLE `parents` (`id` text PRIMARY KEY NOT NULL, `name` text NOT NULL);",
+		};
+		await migrate(db, { migrations: [lonely] });
+		await execRaw(db, sql`INSERT INTO parents (id, name) VALUES ('p', 'P')`);
+		expect(await migrate(db, { migrations: [lonely, REBUILD] })).toEqual({
+			applied: ["0001_rebuild_parents"],
+		});
+		expect(await rowsRaw(db, sql`SELECT id, note FROM parents`)).toEqual([
+			{ id: "p", note: null },
+		]);
+	});
+
+	it("no migration Pulso ships turns foreign keys off (it would not work there)", () => {
+		const offenders = MIGRATIONS.sqlite
+			.filter((m) => /PRAGMA\s+foreign_keys/i.test(m.sql))
+			.map((m) => m.tag);
+		expect(offenders).toEqual([]);
 	});
 });
 
