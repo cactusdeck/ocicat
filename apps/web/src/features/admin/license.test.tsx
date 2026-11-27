@@ -204,6 +204,19 @@ describe("the license key", () => {
 			),
 		).toBeInTheDocument();
 	});
+
+	it("removing it with no module installed speaks of the key alone", async () => {
+		const { user } = await open({
+			status: { license: { ...LICENSE, last6: "a1b2c3" }, module: null },
+		});
+		await loaded();
+		await user.click(screen.getByRole("button", { name: "Quitar clave" }));
+		const dialog = await screen.findByRole("dialog", {
+			name: "¿Quitar la clave de licencia?",
+		});
+		expect(dialog).toHaveTextContent(/clave/);
+		expect(dialog).not.toHaveTextContent(/módulo/i);
+	});
 });
 
 describe("the module", () => {
@@ -327,6 +340,67 @@ describe("the module", () => {
 			await screen.findByText("El archivo supera el máximo de 10 MB."),
 		).toBeInTheDocument();
 		expect(calls(db)).toEqual([]);
+	});
+
+	it("kept inactive is refused while another one is active (C13): the active one stays", async () => {
+		const { user } = await open({
+			status: { license: { ...LICENSE, last6: "a1b2c3" }, module: ACTIVE },
+			modules: {
+				tarde: {
+					...ACTIVE,
+					version: "1.3.0",
+					state: "inactive",
+					problem: "after_updates",
+				},
+			},
+		});
+		await loaded();
+		await user.upload(moduleInput(), fileOf("tarde"));
+		expect(
+			await screen.findByText(
+				"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+			),
+		).toBeInTheDocument();
+		const facts = screen.getByRole("group", { name: "Módulo" });
+		expect(within(facts).getByText("1.2.0")).toBeInTheDocument();
+		expect(within(facts).getByText("Activo")).toBeInTheDocument();
+	});
+
+	it.each([
+		["the module is removed", "Quitar módulo"],
+		["the key is removed", "Quitar clave"],
+		["another key is saved", null],
+	])("a refused upload's error goes once %s", async (_, removal) => {
+		const { user } = await open({
+			status: { license: { ...LICENSE, last6: "a1b2c3" }, module: ACTIVE },
+			keys: { [KEY]: LICENSE },
+			modules: {
+				roto: { problem: "load_failed", detail: "setup lanzó: sin base" },
+			},
+		});
+		await loaded();
+		await user.upload(moduleInput(), fileOf("roto"));
+		expect(
+			await screen.findByText("Detalle: setup lanzó: sin base"),
+		).toBeInTheDocument();
+		if (removal) {
+			await user.click(screen.getByRole("button", { name: removal }));
+			await user.click(
+				within(await screen.findByRole("dialog")).getByRole("button", {
+					name: removal,
+				}),
+			);
+		} else {
+			await user.type(keyBox(), KEY);
+			await user.click(screen.getByRole("button", { name: "Guardar clave" }));
+			await screen.findByText("Se guardó la clave de licencia");
+		}
+		await waitFor(() =>
+			expect(screen.queryByText("Detalle: setup lanzó: sin base")).toBeNull(),
+		);
+		expect(
+			screen.queryByText("El módulo no se pudo cargar ni activar."),
+		).toBeNull();
 	});
 
 	it("removing it asks first and says the data stay", async () => {

@@ -1064,6 +1064,8 @@ const es = {
 	"admin.license.key.removeTitle": "¿Quitar la clave de licencia?",
 	"admin.license.key.removeDescription":
 		"El módulo instalado se desactiva. Sus datos y su archivo se conservan: vuelve a activarse al pegar la clave otra vez.",
+	"admin.license.key.removeDescriptionNoModule":
+		"La instalación se queda sin clave de licencia. Puedes volver a pegarla cuando quieras.",
 	"admin.license.key.removed": "Se quitó la clave de licencia",
 	"admin.license.edition.pro": "Profesional",
 	"admin.license.edition.agency": "Agencia",

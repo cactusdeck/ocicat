@@ -73,6 +73,9 @@ const STATE_KEY: Record<
 
 type Refusal = { problem: LicenseProblem; detail: string | null };
 
+/** Why the last upload was refused, as the page says it. */
+type UploadFailure = { message: string; detail: string | null };
+
 const isProblem = (value: unknown): value is LicenseProblem =>
 	LICENSE_PROBLEMS.some((p) => p === value);
 
@@ -112,13 +115,20 @@ function useProblemWords(): (problem: LicenseProblem) => string {
 export default function LicensePage() {
 	const t = useT();
 	const license = useLicense();
+	// The last upload's refusal: it no longer applies once the key or the module changes.
+	const [uploadFailure, setUploadFailure] = useState<UploadFailure | null>(
+		null,
+	);
+	const forgetUpload = () => setUploadFailure(null);
 	const removeKey = useRemovalDialog(
 		useRemoveLicenseKey(),
 		"admin.license.key.removed",
+		forgetUpload,
 	);
 	const removeModule = useRemovalDialog(
 		useRemoveModule(),
 		"admin.license.module.removed",
+		forgetUpload,
 	);
 	useDocumentTitle(t("admin.license.title"), t("admin.title"));
 
@@ -143,10 +153,13 @@ export default function LicensePage() {
 				<KeySection
 					license={license.data.license}
 					onRemove={removeKey.openFrom}
+					onSaved={forgetUpload}
 				/>
 				<ModuleSection
 					module={license.data.module}
 					onRemove={removeModule.openFrom}
+					failure={uploadFailure}
+					onFailure={setUploadFailure}
 				/>
 			</div>
 		);
@@ -161,7 +174,11 @@ export default function LicensePage() {
 			<ConfirmDialog
 				{...removeKey.dialogProps}
 				title={t("admin.license.key.removeTitle")}
-				description={t("admin.license.key.removeDescription")}
+				description={t(
+					license.data?.module
+						? "admin.license.key.removeDescription"
+						: "admin.license.key.removeDescriptionNoModule",
+				)}
 				confirmLabel={t("admin.license.key.remove")}
 			/>
 			<ConfirmDialog
@@ -211,9 +228,11 @@ function Part({
 function KeySection({
 	license,
 	onRemove,
+	onSaved,
 }: {
 	license: LicenseStatus["license"];
 	onRemove(trigger: HTMLElement): void;
+	onSaved(): void;
 }) {
 	const t = useT();
 	const { locale } = useLocale();
@@ -235,7 +254,7 @@ function KeySection({
 			) : license.expired ? (
 				<p className={styles.envHelp}>{t("admin.license.key.expired")}</p>
 			) : null}
-			<KeyForm replacing={license !== null} />
+			<KeyForm replacing={license !== null} onSaved={onSaved} />
 			{license ? (
 				<div>
 					<Button variant="ghost" onClick={(e) => onRemove(e.currentTarget)}>
@@ -248,7 +267,13 @@ function KeySection({
 }
 
 /** Pastes a key; the box is emptied once it is saved, so the key is never left on the page. */
-function KeyForm({ replacing }: { replacing: boolean }) {
+function KeyForm({
+	replacing,
+	onSaved,
+}: {
+	replacing: boolean;
+	onSaved(): void;
+}) {
 	const t = useT();
 	const toast = useToast();
 	const words = useProblemWords();
@@ -265,6 +290,7 @@ function KeyForm({ replacing }: { replacing: boolean }) {
 		try {
 			await save.mutateAsync({ key: text });
 			setKey("");
+			onSaved();
 			toast.show({ title: t("admin.license.key.saved"), tone: "success" });
 		} catch (error) {
 			const refusal = refusalOf(error);
@@ -313,9 +339,13 @@ function KeyForm({ replacing }: { replacing: boolean }) {
 function ModuleSection({
 	module,
 	onRemove,
+	failure,
+	onFailure,
 }: {
 	module: LicenseStatus["module"];
 	onRemove(trigger: HTMLElement): void;
+	failure: UploadFailure | null;
+	onFailure(failure: UploadFailure | null): void;
 }) {
 	const t = useT();
 	const { locale } = useLocale();
@@ -357,7 +387,11 @@ function ModuleSection({
 					) : null}
 				</div>
 			) : null}
-			<ModuleUpload replacing={module !== null} />
+			<ModuleUpload
+				replacing={module !== null}
+				failure={failure}
+				onFailure={onFailure}
+			/>
 			{module ? (
 				<div>
 					<Button variant="ghost" onClick={(e) => onRemove(e.currentTarget)}>
@@ -370,16 +404,20 @@ function ModuleSection({
 }
 
 /** Chooses a module file and sends it at once; a refusal says why (and the server's detail). */
-function ModuleUpload({ replacing }: { replacing: boolean }) {
+function ModuleUpload({
+	replacing,
+	failure,
+	onFailure: setFailure,
+}: {
+	replacing: boolean;
+	failure: UploadFailure | null;
+	onFailure(failure: UploadFailure | null): void;
+}) {
 	const t = useT();
 	const toast = useToast();
 	const words = useProblemWords();
 	const send = useUploadModule();
 	const helpId = useId();
-	const [failure, setFailure] = useState<{
-		message: string;
-		detail: string | null;
-	} | null>(null);
 
 	async function onChange(event: ChangeEvent<HTMLInputElement>) {
 		const input = event.target;
@@ -456,6 +494,7 @@ function ModuleUpload({ replacing }: { replacing: boolean }) {
 function useRemovalDialog(
 	removal: { isPending: boolean; mutateAsync(): Promise<unknown> },
 	done: MessageKey,
+	onDone: () => void,
 ) {
 	const t = useT();
 	const toast = useToast();
@@ -467,6 +506,7 @@ function useRemovalDialog(
 		if (removal.isPending) return;
 		try {
 			await removal.mutateAsync();
+			onDone();
 			returnFocusTo.current = document.querySelector<HTMLElement>("main h1");
 			setOpen(false);
 			toast.show({ title: t(done), tone: "success" });

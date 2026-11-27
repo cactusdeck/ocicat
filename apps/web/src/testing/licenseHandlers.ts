@@ -154,6 +154,14 @@ export function licenseHandlers(db: FakeDb, h: LicenseHandlerHelpers) {
 			const found = db.license.modules[new TextDecoder().decode(bytes)];
 			if (!found) return refuse("malformed");
 			if ("state" in found) {
+				// Kept inactive only with none active (C13): else refused, the active one stays.
+				if (
+					found.state === "inactive" &&
+					(found.problem === "no_license" ||
+						found.problem === "after_updates") &&
+					db.license.status.module?.state === "active"
+				)
+					return refuse(found.problem);
 				db.license.status = { ...db.license.status, module: found };
 				return answer();
 			}
