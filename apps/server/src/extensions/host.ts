@@ -890,8 +890,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		});
 	};
 	const enter = (): ExtensionCall | null => enterPlan(plugged);
-	// A named activation, for the seams that core calls: plugged in, they are
-	// reached from the commit on, like everything that reads `plugged`.
+	// A named activation, for the seams that core calls: they are reached from
+	// the plug on, inside the swap's transaction, like everything that reads
+	// `plugged`.
 	const enterPlan = (p: Plugged | null): ExtensionCall | null => {
 		// `live` goes first: a call that arrives while the unplugging commits stays out.
 		if (!p?.live) return null;

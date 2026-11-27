@@ -49,6 +49,26 @@ async function world(
 
 const policies = (ctx: Ctx) => ctx.policies.length;
 
+/**
+ * What reads the plugged-in pointer (routes and chunk through `enter`, MCP
+ * tools, the MCP name): which extension it reaches, by tool names.
+ */
+function reached(host: ReturnType<typeof createExtensionHost>) {
+	const call = host.enter();
+	try {
+		return {
+			ext: call?.ext ?? null,
+			tools: host.tools().map((t) => t.name),
+			mcpName: host.mcpName(),
+		};
+	} finally {
+		call?.leave();
+	}
+}
+
+/** A new version whose MCP name tells it apart from the old one's ("sample"). */
+const otherName = { brand: { mcpName: "nuevo" } };
+
 /** A sample whose policy says no to `project.write` for `userId`. */
 const denying = (
 	userId: string,
@@ -182,12 +202,23 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 			changes.push(`${s.state}:${"id" in s ? s.id : "-"}`);
 		});
 		const attempt = await w.host.activate(
-			sampleExtension({ calls, id: "dos", throwIn: "start" }),
+			sampleExtension({
+				calls,
+				id: "dos",
+				throwIn: "start",
+				parts: otherName,
+			}),
 		);
 		expect(attempt).toMatchObject({
 			state: "failed",
 			id: "dos",
 			message: "start falló a propósito",
+		});
+		// Plugged back: routes, tools and the MCP name reach the old one.
+		expect(reached(w.host)).toEqual({
+			ext: old,
+			tools: ["uno_echo", "uno_note"],
+			mcpName: "sample",
 		});
 		expect(calls).toEqual([
 			"uno:setup",
@@ -231,6 +262,12 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 			message: "ya no arranca",
 		});
 		expect(w.host.active()).toBeNull();
+		// Nothing plugged in: no route, no tool, Pulso's own MCP name.
+		expect(reached(w.host)).toEqual({
+			ext: null,
+			tools: [],
+			mcpName: "pulso",
+		});
 		expect(policies(w.ctx)).toBe(0);
 		expect(calls).toContain("uno:dispose");
 		expect(calls).toContain("dos:dispose");
@@ -298,17 +335,16 @@ describe("a swap whose transaction fails before its callback (ronda 1)", {
 	it("the old one stays whole, its token actions included", async () => {
 		const w = await world();
 		let failNext = false;
-		await w.host.activate(
-			sampleExtension({
-				id: "uno",
-				parts: {
-					// The old one's stop runs right before the swap: the next transaction is it.
-					stop: async () => {
-						failNext = true;
-					},
+		const old = sampleExtension({
+			id: "uno",
+			parts: {
+				// The old one's stop runs right before the swap: the next transaction is it.
+				stop: async () => {
+					failNext = true;
 				},
-			}),
-		);
+			},
+		});
+		await w.host.activate(old);
 		const db = w.ctx.db;
 		const original = db.transaction;
 		db.transaction = (async (...args: Parameters<typeof original>) => {
@@ -319,7 +355,9 @@ describe("a swap whose transaction fails before its callback (ronda 1)", {
 			return original.apply(db, args);
 		}) as typeof original;
 		try {
-			const attempt = await w.host.activate(sampleExtension({ id: "dos" }));
+			const attempt = await w.host.activate(
+				sampleExtension({ id: "dos", parts: otherName }),
+			);
 			expect(attempt).toMatchObject({
 				state: "failed",
 				message: "sin conexión",
@@ -328,8 +366,65 @@ describe("a swap whose transaction fails before its callback (ronda 1)", {
 			db.transaction = original;
 		}
 		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(reached(w.host)).toEqual({
+			ext: old,
+			tools: ["uno_echo", "uno_note"],
+			mcpName: "sample",
+		});
 		expect([...w.ctx.hooks.tokenActions.read]).toEqual(["ext.uno.read"]);
 		expect(w.ctx.hooks.brand).not.toBeNull();
+		expect(policies(w.ctx)).toBe(1);
+	});
+
+	it("a swap whose transaction fails after its callback (the COMMIT): the old one is plugged back", async () => {
+		const w = await world();
+		let failNext = false;
+		const old = sampleExtension({
+			id: "uno",
+			parts: {
+				stop: async () => {
+					failNext = true;
+				},
+			},
+		});
+		await w.host.activate(old);
+		const db = w.ctx.db;
+		const original = db.transaction;
+		// The callback runs whole (unplug the old one, plug the new one), then the transaction fails.
+		db.transaction = (async (
+			fn: Parameters<typeof original>[0],
+			...rest: unknown[]
+		) => {
+			if (!failNext)
+				return (original as (...a: unknown[]) => unknown).call(db, fn, ...rest);
+			failNext = false;
+			return (original as (...a: unknown[]) => Promise<unknown>).call(
+				db,
+				async (tx: Parameters<typeof fn>[0]) => {
+					await fn(tx);
+					throw new Error("el COMMIT falló");
+				},
+				...rest,
+			);
+		}) as typeof original;
+		try {
+			const attempt = await w.host.activate(
+				sampleExtension({ id: "dos", parts: otherName }),
+			);
+			expect(attempt).toMatchObject({
+				state: "failed",
+				message: "el COMMIT falló",
+			});
+		} finally {
+			db.transaction = original;
+		}
+		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(reached(w.host)).toEqual({
+			ext: old,
+			tools: ["uno_echo", "uno_note"],
+			mcpName: "sample",
+		});
+		expect([...w.ctx.hooks.tokenActions.read]).toEqual(["ext.uno.read"]);
 		expect(policies(w.ctx)).toBe(1);
 	});
 });
