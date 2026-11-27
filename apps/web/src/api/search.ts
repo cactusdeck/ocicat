@@ -210,20 +210,32 @@ export function useTaskCounts(
 	});
 }
 
-/** Tasks per request of the timeline: the most the server gives at once. */
+/** Tasks per request of the timeline and the calendar: the most the server gives at once. */
 const ALL_PAGE_SIZE = 200;
+
+/** Only the tasks due between these two days, both included (`YYYY-MM-DD`). */
+export interface DueWindow {
+	dueAfter: string;
+	dueBefore: string;
+}
 
 /**
  * Every task of a project that matches `filter`, in the project's order, up to `max` (the timeline
- * draws them all at once). Under the scope's search key, so every task event of the project
- * refreshes it; `truncated` says there were more.
+ * and the calendar draw them all at once); with `window`, only those due in it. Under the scope's
+ * search key, so every task event of the project refreshes it; each window is its own query.
+ * `truncated` says there were more.
  */
-export function useAllTasks(scope: KeyScope, filter: TaskFilter, max: number) {
+export function useAllTasks(
+	scope: KeyScope,
+	filter: TaskFilter,
+	max: number,
+	window?: DueWindow,
+) {
 	return useQuery({
 		queryKey: [
 			...searchKeys.scope(scope),
 			"all",
-			{ filter, max, today: todayLocal() },
+			{ filter, max, window: window ?? null, today: todayLocal() },
 		] as const,
 		queryFn: async ({ signal }) => {
 			const items: SearchTasksDTO["items"] = [];
@@ -239,6 +251,9 @@ export function useAllTasks(scope: KeyScope, filter: TaskFilter, max: number) {
 							filter,
 							sort: { field: "rank", dir: "asc" },
 							today: todayLocal(),
+							...(window
+								? { dueAfter: window.dueAfter, dueBefore: window.dueBefore }
+								: {}),
 							limit: ALL_PAGE_SIZE,
 							...(cursor !== undefined ? { cursor } : {}),
 						},
@@ -255,6 +270,43 @@ export function useAllTasks(scope: KeyScope, filter: TaskFilter, max: number) {
 			} while (cursor !== undefined);
 			return { items: items.slice(0, max), truncated };
 		},
+	});
+}
+
+/**
+ * How many tasks of the scope match `filter`: the `total` of a search of one task (the calendar's
+ * "N sin fecha límite"). Under the scope's search key, so every task event refreshes it.
+ */
+export function useSearchTotal(
+	scope: KeyScope,
+	filter: TaskFilter,
+	opts: { enabled?: boolean } = {},
+) {
+	return useQuery({
+		queryKey: [
+			...searchKeys.scope(scope),
+			"total",
+			{ filter, today: todayLocal() },
+		] as const,
+		enabled: opts.enabled !== false,
+		queryFn: async ({ signal }) =>
+			(
+				await checked(
+					await api<SearchTasksDTO>(
+						"POST",
+						`${wsPath(scope)}/tasks/search`,
+						{
+							...(scope.project ? { projectId: scope.project.id } : {}),
+							filter,
+							sort: { field: "rank", dir: "asc" },
+							today: todayLocal(),
+							limit: 1,
+						},
+						{ signal },
+					),
+					(s) => s.SearchTasksDTO,
+				)
+			).total,
 	});
 }
 

@@ -390,7 +390,8 @@ describe("a module that fails", () => {
 		});
 		await waitFor(() => expect(warn).toHaveBeenCalled());
 		expect(within(project).queryByRole("link", { name: "Tabla" })).toBeNull();
-		expect(within(project).getAllByRole("link")).toHaveLength(5);
+		// Community's own: Tablero, Lista, Backlog, Cronograma, Calendario and Ajustes.
+		expect(within(project).getAllByRole("link")).toHaveLength(6);
 		go("/w/acme/ext/sample/hello");
 		expect(
 			await screen.findByRole("heading", { name: "No encontramos esa página" }),
@@ -415,7 +416,8 @@ describe("a module that fails", () => {
 				name: "Secciones del proyecto",
 			});
 			await waitFor(() => expect(warn).toHaveBeenCalled());
-			expect(within(project).getAllByRole("link")).toHaveLength(5);
+			// Community's own: Tablero, Lista, Backlog, Cronograma, Calendario and Ajustes.
+			expect(within(project).getAllByRole("link")).toHaveLength(6);
 			expect(screen.queryByText(/módulo roto|basura/)).toBeNull();
 			expect(activeExtension()).toBeNull();
 			view.unmount();

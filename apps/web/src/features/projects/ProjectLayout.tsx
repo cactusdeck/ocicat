@@ -165,6 +165,13 @@ export default function ProjectLayout() {
 				>
 					{t("project.tabs.timeline")}
 				</NavLink>
+				{/* The calendar filters through the address too: it keeps the filters. */}
+				<NavLink
+					to={{ pathname: `${base}/calendar`, search }}
+					className={styles.tab}
+				>
+					{t("project.tabs.calendar")}
+				</NavLink>
 				{project.cyclesEnabled ? (
 					<NavLink to={`${base}/cycles`} className={styles.tab}>
 						{t("project.tabs.cycles")}

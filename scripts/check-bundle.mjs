@@ -51,6 +51,11 @@ const LAZY_ONLY = [
 		markers: ["pulso-license-page"],
 	},
 	{
+		// The project's calendar loads by route; its tab in the project frame must not drag it in.
+		name: "the calendar page (/p/:key/calendar belongs to its own chunk)",
+		markers: ["pulso-calendar-page"],
+	},
+	{
 		// Fetched only when /instance names an extension's chunk: without one, nothing of it loads.
 		name: "the extensions loader (loaded only when an extension brings a web chunk)",
 		markers: ["pulso-extensions-loader"],

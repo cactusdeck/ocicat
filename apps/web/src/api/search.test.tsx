@@ -30,6 +30,8 @@ import {
 	invalidateTaskSearch,
 	searchKeys,
 	todayLocal,
+	useAllTasks,
+	useSearchTotal,
 	useTaskCounts,
 	useTaskSearch,
 } from "./search";
@@ -211,6 +213,121 @@ describe("useTaskSearch and useTaskCounts", () => {
 			wrapper,
 		});
 		await waitFor(() => expect(result.current.isError).toBe(true));
+	});
+});
+
+describe("useAllTasks with a due-date window", () => {
+	const dated = () => [
+		makeTask({ number: 1, dueDate: "2026-02-28" }),
+		makeTask({ number: 2, dueDate: "2026-03-01" }),
+		makeTask({ number: 3, dueDate: "2026-03-15" }),
+		makeTask({ number: 4, dueDate: "2026-03-31" }),
+		makeTask({ number: 5, dueDate: "2026-04-01" }),
+		makeTask({ number: 6, dueDate: null }),
+	];
+	const march = { dueAfter: "2026-03-01", dueBefore: "2026-03-31" };
+
+	it("asks only for the tasks due in the window, both ends included", async () => {
+		const db = installFakeApi({ tasks: dated() });
+		const { result } = renderHook(
+			() => useAllTasks(projectScope, config.filter, 2000, march),
+			{ wrapper },
+		);
+		await waitFor(() => expect(result.current.data).toBeDefined());
+		expect(result.current.data?.items.map((t) => t.id)).toEqual([
+			"t2",
+			"t3",
+			"t4",
+		]);
+		expect(db.calls[0]?.body).toMatchObject({ ...march, limit: 200 });
+	});
+
+	it("each window is a query of its own, under the scope's key", async () => {
+		installFakeApi({ tasks: dated() });
+		const { result, rerender } = renderHook(
+			({ window }) => ({
+				all: useAllTasks(projectScope, config.filter, 2000, window),
+				qc: useQueryClient(),
+			}),
+			{ wrapper, initialProps: { window: march } },
+		);
+		await waitFor(() => expect(result.current.all.data).toBeDefined());
+		rerender({ window: { dueAfter: "2026-04-01", dueBefore: "2026-04-30" } });
+		await waitFor(() =>
+			expect(result.current.all.data?.items.map((t) => t.id)).toEqual(["t5"]),
+		);
+		const keys = result.current.qc
+			.getQueryCache()
+			.findAll({ queryKey: searchKeys.scope(projectScope) })
+			.map((q) => q.queryKey);
+		expect(keys).toHaveLength(2);
+	});
+
+	it("without a window asks for every task, as the timeline does", async () => {
+		const db = installFakeApi({ tasks: dated() });
+		const { result } = renderHook(
+			() => useAllTasks(projectScope, config.filter, 2000),
+			{ wrapper },
+		);
+		await waitFor(() => expect(result.current.data).toBeDefined());
+		expect(result.current.data?.items).toHaveLength(6);
+		expect(db.calls[0]?.body).not.toHaveProperty("dueAfter");
+		expect(db.calls[0]?.body).not.toHaveProperty("dueBefore");
+	});
+
+	it("the fake refuses a window that ends before it starts, naming dueAfter, as the server does", async () => {
+		installFakeApi({ tasks: dated() });
+		const { result } = renderHook(
+			() =>
+				useAllTasks(projectScope, config.filter, 2000, {
+					dueAfter: "2026-03-02",
+					dueBefore: "2026-03-01",
+				}),
+			{ wrapper },
+		);
+		await waitFor(() => expect(result.current.isError).toBe(true));
+		expect(result.current.error).toMatchObject({
+			status: 422,
+			code: "validation",
+			details: { field: "dueAfter" },
+		});
+	});
+
+	it("the fake refuses a day that does not exist, naming the field", async () => {
+		installFakeApi({ tasks: dated() });
+		const { result } = renderHook(
+			() =>
+				useAllTasks(projectScope, config.filter, 2000, {
+					dueAfter: "2026-02-30",
+					dueBefore: "2026-03-31",
+				}),
+			{ wrapper },
+		);
+		await waitFor(() => expect(result.current.isError).toBe(true));
+		expect(result.current.error).toMatchObject({
+			status: 422,
+			details: { field: "dueAfter" },
+		});
+	});
+});
+
+describe("useSearchTotal", () => {
+	it("reads how many tasks match from a search of one", async () => {
+		const db = installFakeApi({
+			tasks: [
+				makeTask({ number: 1, dueDate: null }),
+				makeTask({ number: 2, dueDate: null }),
+				makeTask({ number: 3, dueDate: "2026-03-01" }),
+			],
+		});
+		const noDue: TaskFilter = {
+			conditions: [{ field: "due", op: "is", values: ["none"] }],
+		};
+		const { result } = renderHook(() => useSearchTotal(projectScope, noDue), {
+			wrapper,
+		});
+		await waitFor(() => expect(result.current.data).toBe(2));
+		expect(db.calls[0]?.body).toMatchObject({ filter: noDue, limit: 1 });
 	});
 });
 

@@ -168,6 +168,10 @@ function parseSearch(body: Record<string, unknown>) {
 			return { field: w.field, key: w.key as string | null };
 		});
 	}
+	// The due-date window (`CalendarDate.optional()` each): a day that does not exist is refused.
+	for (const field of ["dueBefore", "dueAfter"] as const)
+		if (body[field] !== undefined && !isRealDate(body[field]))
+			throw new Invalid([field], "Not a real date");
 	const limit = body.limit === undefined ? 50 : body.limit;
 	if (
 		typeof limit !== "number" ||
@@ -183,10 +187,20 @@ function parseSearch(body: Record<string, unknown>) {
 		);
 	if (body.cursor !== undefined && typeof body.cursor !== "string")
 		throw new Invalid(["cursor"], "Invalid input: expected string");
+	const dueBefore = body.dueBefore as string | undefined;
+	const dueAfter = body.dueAfter as string | undefined;
+	// The schema's refinement, once every field is valid: a window that ends before it starts.
+	if (dueAfter !== undefined && dueBefore !== undefined && dueAfter > dueBefore)
+		throw new Invalid(
+			["dueAfter"],
+			"dueAfter must not be later than dueBefore",
+		);
 	return {
 		...common,
 		sort: { field: sort.field as string, dir: sort.dir } as Sort,
 		within,
+		dueBefore,
+		dueAfter,
 		limit,
 		cursor: body.cursor as string | undefined,
 	};
@@ -686,7 +700,16 @@ export function searchHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					input.filter,
 					input.today,
 					input.within,
-				).sort((a, b) => compare(a, b, input.sort));
+				)
+					// Core's `dueBefore`/`dueAfter`: only tasks with a due date inside the window.
+					.filter(
+						(x) =>
+							(input.dueBefore === undefined ||
+								(x.dueDate !== null && x.dueDate <= input.dueBefore)) &&
+							(input.dueAfter === undefined ||
+								(x.dueDate !== null && x.dueDate >= input.dueAfter)),
+					)
+					.sort((a, b) => compare(a, b, input.sort));
 				let start = 0;
 				if (cursor) {
 					start = all.findIndex((x) => {
