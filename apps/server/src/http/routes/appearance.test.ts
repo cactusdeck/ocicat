@@ -170,7 +170,8 @@ describe("the sign-in image (?purpose=login)", () => {
 
 	it("an unknown purpose, or login on a workspace, is 422 before the body is read", async () => {
 		const { t, ana, ws, wsAdmin, bea } = await boot();
-		// Bigger than any cap: a 413 would mean the body was read first.
+		// Bigger than any cap: a 413 (the size check, from Content-Length) would mean the purpose
+		// was checked after the size.
 		const huge = pngOf(3 * MB);
 		const bad = await putBytes(
 			t,

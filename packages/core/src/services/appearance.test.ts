@@ -610,6 +610,17 @@ const pngOf = (size: number) => {
 	return data;
 };
 const MB = 1024 * 1024;
+/** A PNG whose header (IHDR) says `width` × `height`: nothing decodes it. */
+const pngSized = (width: number, height: number) => {
+	const data = new Uint8Array(64);
+	data.set(PNG.slice(0, 8));
+	const view = new DataView(data.buffer);
+	view.setUint32(8, 13);
+	data.set([0x49, 0x48, 0x44, 0x52], 12);
+	view.setUint32(16, width);
+	view.setUint32(20, height);
+	return data;
+};
 
 describe("the sign-in image", () => {
 	it("an appearance saved before it existed reads whole, with loginImage null and no warning", async () => {
@@ -697,6 +708,39 @@ describe("the sign-in image", () => {
 			details: { field: "file", max: 2 * MB },
 		});
 		expect(w.ctx.storedFiles.size).toBe(2);
+	});
+
+	it("refuses a sign-in image over 8000 × 8000 pixels by its header, before storing it", async () => {
+		const w = await world();
+		const exact = await addBrandAsset(
+			w.ctx,
+			w.admin,
+			{ workspaceId: null },
+			pngSized(8000, 8000),
+			"login",
+		);
+		expect(exact.contentType).toBe("image/png");
+		for (const [width, height] of [
+			[8001, 10],
+			[10, 8001],
+			[30_000, 30_000],
+		] as const) {
+			const err = await rejection(
+				addBrandAsset(
+					w.ctx,
+					w.admin,
+					{ workspaceId: null },
+					pngSized(width, height),
+					"login",
+				),
+			);
+			expect(err).toMatchObject({
+				code: "validation",
+				message: "La imagen supera el máximo de 8000 × 8000 píxeles",
+				details: { field: "file", maxWidth: 8000, maxHeight: 8000 },
+			});
+		}
+		expect(w.ctx.storedFiles.size).toBe(1);
 	});
 
 	it.each([
@@ -843,11 +887,21 @@ describe("the sign-in image", () => {
 			const err = await rejection(
 				updateInstanceAppearance(w.ctx, w.admin, { loginImageId: id }),
 			);
+			// Its own words: it is no logo.
 			expect(err).toMatchObject({
 				code: "validation",
+				message: "Esa imagen no existe o no es de la instalación",
 				details: { field: "loginImageId" },
 			});
 		}
+		expect(
+			await rejection(
+				updateInstanceAppearance(w.ctx, w.admin, { logoLightId: "missing" }),
+			),
+		).toMatchObject({
+			message: "Ese logo no existe o no es de este dueño",
+			details: { field: "logoLightId" },
+		});
 		// A small installation image may be either.
 		const small = await addBrandAsset(
 			w.ctx,

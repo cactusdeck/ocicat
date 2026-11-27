@@ -8,6 +8,7 @@ import {
 	DEFAULT_PRIORITY_APPEARANCE,
 	InstanceAppearance,
 	LOGIN_IMAGE_MAX_BYTES,
+	LOGIN_IMAGE_MAX_SIDE,
 	PulsoError,
 	resolveTheme,
 	sniffImageType,
@@ -25,6 +26,7 @@ import type { DbOrTx, Tx } from "../db/types";
 import { defaultInstallationName, installationNamed } from "../extensions";
 import { assertCan } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
+import { imageSize } from "./imageSize";
 import { allWorkspaceIds, announce } from "./realtime";
 import { parseInput } from "./validate";
 
@@ -234,9 +236,13 @@ export async function getWorkspaceAppearance(
 }
 
 const badAsset = (field: string) =>
-	new PulsoError("validation", "Ese logo no existe o no es de este dueño", {
-		field,
-	});
+	new PulsoError(
+		"validation",
+		field === "loginImageId"
+			? "Esa imagen no existe o no es de la instalación"
+			: "Ese logo no existe o no es de este dueño",
+		{ field },
+	);
 
 /** The largest image each appearance field takes: a sign-in image may not end up as a logo. */
 const maxBytesOf = (field: string) =>
@@ -400,7 +406,8 @@ const unsupported = () =>
 
 /**
  * Stores a logo or favicon (`purpose` "logo", up to 512 KB) or the sign-in
- * image (`purpose` "login": the installation's only, up to 2 MB). The type
+ * image (`purpose` "login": the installation's only, up to 2 MB and, by its
+ * header, 8000 × 8000 pixels). The type
  * comes from the bytes; the file goes to the store before the transaction and
  * is removed again if the transaction fails. The purpose is not stored: saving
  * the appearance checks each field against the size of the image it points to.
@@ -452,6 +459,23 @@ export async function addBrandAsset(
 	const type = sniffImageType(data);
 	if (type === null || !(BRAND_ASSET_TYPES as readonly string[]).includes(type))
 		throw unsupported();
+	if (login) {
+		// Every visitor's browser decodes it: the header's size is capped, nothing is decoded here.
+		const size = imageSize(data);
+		if (
+			size &&
+			(size.width > LOGIN_IMAGE_MAX_SIDE || size.height > LOGIN_IMAGE_MAX_SIDE)
+		)
+			throw new PulsoError(
+				"validation",
+				`La imagen supera el máximo de ${LOGIN_IMAGE_MAX_SIDE} × ${LOGIN_IMAGE_MAX_SIDE} píxeles`,
+				{
+					field: "file",
+					maxWidth: LOGIN_IMAGE_MAX_SIDE,
+					maxHeight: LOGIN_IMAGE_MAX_SIDE,
+				},
+			);
+	}
 
 	const row = {
 		id: ctx.newId(),
