@@ -568,14 +568,16 @@ describe("guards on existing statuses", () => {
 			.set({ archivedAt: 1 })
 			.where(eq(projects.id, project.id));
 		const s = byName("En revisión");
+		// One at a time: no refusal is left without a handler while an earlier one is awaited.
 		for (const call of [
-			updateStatus(ctx, as(ana.id), s.id, { name: "X" }),
-			moveStatus(ctx, as(ana.id), s.id, { afterStatusId: null }),
-			deleteStatus(ctx, as(ana.id), s.id, {
-				replacementStatusId: byName("En curso").id,
-			}),
+			() => updateStatus(ctx, as(ana.id), s.id, { name: "X" }),
+			() => moveStatus(ctx, as(ana.id), s.id, { afterStatusId: null }),
+			() =>
+				deleteStatus(ctx, as(ana.id), s.id, {
+					replacementStatusId: byName("En curso").id,
+				}),
 		])
-			expect((await rejection(call))?.code).toBe("conflict");
+			expect((await rejection(call()))?.code).toBe("conflict");
 	});
 
 	it("guest with a grant is forbidden; outsider gets not_found with a real id", async () => {

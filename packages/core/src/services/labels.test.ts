@@ -84,19 +84,20 @@ describe("labels", () => {
 			color: "red",
 		});
 		expect(await listLabels(ctx, as(guest.id), ws)).toHaveLength(1);
+		// One at a time: no refusal is left without a handler while an earlier one is awaited.
 		for (const call of [
-			createLabel(ctx, as(guest.id), ws, { name: "x", color: "red" }),
-			updateLabel(ctx, as(guest.id), label.id, { name: "y" }),
-			deleteLabel(ctx, as(guest.id), label.id),
+			() => createLabel(ctx, as(guest.id), ws, { name: "x", color: "red" }),
+			() => updateLabel(ctx, as(guest.id), label.id, { name: "y" }),
+			() => deleteLabel(ctx, as(guest.id), label.id),
 		])
-			expect((await rejection(call))?.code).toBe("forbidden");
+			expect((await rejection(call()))?.code).toBe("forbidden");
 		const outsider = await seedUser(ctx);
 		for (const call of [
-			listLabels(ctx, as(outsider.id), ws),
-			updateLabel(ctx, as(outsider.id), label.id, { name: "y" }),
-			deleteLabel(ctx, as(outsider.id), label.id),
+			() => listLabels(ctx, as(outsider.id), ws),
+			() => updateLabel(ctx, as(outsider.id), label.id, { name: "y" }),
+			() => deleteLabel(ctx, as(outsider.id), label.id),
 		])
-			expect((await rejection(call))?.code).toBe("not_found");
+			expect((await rejection(call()))?.code).toBe("not_found");
 		expect(await ctx.db.select().from(labels)).toHaveLength(1);
 	});
 

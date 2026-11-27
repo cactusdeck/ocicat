@@ -182,16 +182,20 @@ describe("the license key in the installation's settings", () => {
 		const { ctx } = await boot();
 		const bea = await seedUser(ctx, { email: "bea@x.com" });
 		for (const actor of [as(bea.id)]) {
+			// One at a time: each call starts when the one before has failed, so no refusal is
+			// left without a handler while an earlier one is awaited (a real PostgreSQL answers
+			// in any order).
 			for (const call of [
-				saveLicenseKey(ctx, actor, { key: KEY, edition: "pro" }),
-				clearLicenseKey(ctx, actor),
-				recordModuleChange(ctx, actor, {
-					change: "module_removed",
-					moduleId: "sample",
-					moduleVersion: "1.0.0",
-				}),
+				() => saveLicenseKey(ctx, actor, { key: KEY, edition: "pro" }),
+				() => clearLicenseKey(ctx, actor),
+				() =>
+					recordModuleChange(ctx, actor, {
+						change: "module_removed",
+						moduleId: "sample",
+						moduleVersion: "1.0.0",
+					}),
 			])
-				expect((await rejection(call))?.code).toBe("forbidden");
+				expect((await rejection(call()))?.code).toBe("forbidden");
 		}
 		expect(await readLicenseKey(ctx)).toBeNull();
 	});

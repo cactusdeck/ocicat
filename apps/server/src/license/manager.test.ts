@@ -330,13 +330,14 @@ describe("LicenseManager: without a key, and keys that change (C13, C24)", {
 	it("only an installation admin: a member is refused before anything happens", async () => {
 		const w = await world();
 		const bea: Actor = { kind: "user", userId: w.bea.user.id, via: "web" };
+		// One at a time: no refusal is left without a handler while an earlier one is awaited.
 		for (const call of [
-			w.license.setKey(bea, KEY),
-			w.license.removeKey(bea),
-			w.license.installModule(bea, w.mod()),
-			w.license.removeModule(bea),
+			() => w.license.setKey(bea, KEY),
+			() => w.license.removeKey(bea),
+			() => w.license.installModule(bea, w.mod()),
+			() => w.license.removeModule(bea),
 		])
-			await expect(call).rejects.toMatchObject({ code: "forbidden" });
+			await expect(call()).rejects.toMatchObject({ code: "forbidden" });
 		expect(existsSync(w.file)).toBe(false);
 		expect(await readLicenseKey(w.t.ctx)).toBeNull();
 	});

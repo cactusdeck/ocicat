@@ -401,6 +401,20 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 
 	const admin = (actor: Actor) =>
 		assertCan(ctx, actor, "instance.manage", instance);
+	/**
+	 * `work` as an installation admin, in its turn. The turn is taken when the call is made, not
+	 * when the permission check answers: two checks are reads that a pool (PostgreSQL) may answer
+	 * in any order, and the upload made last must be the one that ends active. A refusal does not
+	 * wait for the work in progress; its turn then passes without doing anything.
+	 */
+	const asAdmin = <T>(actor: Actor, work: () => Promise<T>): Promise<T> => {
+		const allowed = admin(actor);
+		const run = locked(async () => {
+			await allowed;
+			return work();
+		});
+		return allowed.then(() => run);
+	};
 
 	return {
 		boot: () =>
@@ -468,9 +482,8 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 
 		status,
 
-		async setKey(actor, text) {
-			await admin(actor);
-			return locked(async () => {
+		setKey(actor, text) {
+			return asAdmin(actor, async () => {
 				const checked = checkLicense(text);
 				if (!checked.ok) throw refusal(checked.problem);
 				// A key that would activate the saved module, while Pulso closes:
@@ -497,18 +510,16 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			});
 		},
 
-		async removeKey(actor) {
-			await admin(actor);
-			return locked(async () => {
+		removeKey(actor) {
+			return asAdmin(actor, async () => {
 				await clearLicenseKey(ctx, actor);
 				await reconsiderSaved();
 				return status();
 			});
 		},
 
-		async installModule(actor, bytes) {
-			await admin(actor);
-			return locked(async () => {
+		installModule(actor, bytes) {
+			return asAdmin(actor, async () => {
 				// During a shutdown no module is installed, not even inactive (503 upstream).
 				if (host.isClosing()) throw new HostClosingError();
 				const checked = checkModule(bytes);
@@ -587,9 +598,8 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			});
 		},
 
-		async removeModule(actor) {
-			await admin(actor);
-			return locked(async () => {
+		removeModule(actor) {
+			return asAdmin(actor, async () => {
 				const mod = installed;
 				if (!mod) return status();
 				// Also when it is not active: a failure it left is cleared (C7).
