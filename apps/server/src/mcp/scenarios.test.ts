@@ -98,9 +98,9 @@ async function boot() {
 }
 
 describe("the scenario file", () => {
-	it("has 35 scenarios with unique ids and well-formed steps", () => {
-		expect(file.scenarios).toHaveLength(35);
-		expect(new Set(file.scenarios.map((s) => s.id)).size).toBe(35);
+	it("has 36 scenarios with unique ids and well-formed steps", () => {
+		expect(file.scenarios).toHaveLength(36);
+		expect(new Set(file.scenarios.map((s) => s.id)).size).toBe(36);
 		const tools = new Set<string>([...Object.keys(MCP_TOOL_INPUTS)]);
 		for (const s of file.scenarios) {
 			expect(s.prompt.length, s.id).toBeGreaterThan(20);

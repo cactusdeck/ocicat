@@ -43,7 +43,7 @@ integration moves tasks on open (the default); the scenario only checks the link
 Scenarios s28 and s29 attach small text files (`import.log`, `notas.txt`) to their own tasks, and s26 leaves the
 inbox empty, so a second run needs a new unread notice.
 
-The scripted test (`scenarios.test.ts`) asserts that the file has exactly 35 scenarios with unique ids, that
+The scripted test (`scenarios.test.ts`) asserts that the file has exactly 36 scenarios with unique ids, that
 together they use every MCP tool except the conditional `delete_issue`, and, for each one, that the script
 reaches the expected state. Adding a tool or a scenario means updating that count. `expect` can check a task
 (`status`, `labels`, `comments`, `attachments`, `fields`, ...), the tasks created (`created`), the answer

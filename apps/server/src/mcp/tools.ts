@@ -1561,7 +1561,7 @@ interface Spec<N extends McpToolName> {
 const SPECS: { [N in McpToolName]: Spec<N> } = {
 	search_issues: {
 		description:
-			'Find tasks by text, status, assignee, labels, priority, type, epic, select/person fields or due date, e.g. {"query":"login","assignee":"me","type":"bug"}. Compact items; use cursor for more.',
+			'Find tasks by text, status, assignee, labels, priority, type, epic, select/person fields or due date (dueAfter/dueBefore, both days included: a range such as a month), e.g. {"query":"login","assignee":"me","type":"bug"}. Compact items; use cursor for more.',
 		write: false,
 		run: searchIssues,
 	},

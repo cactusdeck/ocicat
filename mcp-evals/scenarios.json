@@ -1281,6 +1281,61 @@
 				"tasks": { "a": { "links": ["acme/web#87"] } },
 				"answer": [["87"], ["open", "abierta"]]
 			}
+		},
+		{
+			"id": "s36",
+			"title": "Raise what is due in the first week of March",
+			"prompt": "En OPN, sube a prioridad alta todo lo que vence entre el 1 y el 7 de marzo de 2031, los dos días incluidos.",
+			"setup": [
+				{
+					"tool": "create_issue",
+					"args": {
+						"issues": [
+							{
+								"project": "OPN",
+								"title": "Cerrar el contrato",
+								"dueDate": "2031-03-01"
+							},
+							{
+								"project": "OPN",
+								"title": "Enviar la factura",
+								"dueDate": "2031-03-07"
+							},
+							{
+								"project": "OPN",
+								"title": "Revisar el presupuesto",
+								"dueDate": "2031-03-08"
+							}
+						]
+					},
+					"as": ["a", "b", "c"]
+				}
+			],
+			"steps": [
+				{
+					"tool": "search_issues",
+					"args": {
+						"project": "OPN",
+						"dueAfter": "2031-03-01",
+						"dueBefore": "2031-03-07"
+					},
+					"expectText": ["{a}", "{b}"]
+				},
+				{
+					"tool": "bulk_update",
+					"args": {
+						"issues": ["{a}", "{b}"],
+						"changes": { "priority": "high" }
+					}
+				}
+			],
+			"expect": {
+				"tasks": {
+					"a": { "priority": "high" },
+					"b": { "priority": "high" },
+					"c": { "priority": null }
+				}
+			}
 		}
 	]
 }

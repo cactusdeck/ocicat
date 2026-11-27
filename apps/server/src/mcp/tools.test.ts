@@ -97,6 +97,14 @@ describe("tools/list", () => {
 		expect(names).toHaveLength(READ_TOOLS.length + WRITE_TOOLS.length);
 	});
 
+	it("search_issues names its due date range, as the calendar asks for a month", async () => {
+		const { c } = await boot();
+		const { tools } = await c.listTools();
+		const search = tools.find((t) => t.name === "search_issues");
+		expect(search?.description).toMatch(/dueAfter/);
+		expect(search?.description).toMatch(/dueBefore/);
+	});
+
 	it("describes each tool briefly, in English, with an example reference and a strict object schema", async () => {
 		const { c } = await boot();
 		const { tools } = await c.listTools();
