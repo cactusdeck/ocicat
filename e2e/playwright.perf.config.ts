@@ -1,5 +1,11 @@
 import { defineConfig } from "@playwright/test";
 
+// No page snapshot in error-context.md: on a failure Playwright writes the page's ARIA tree
+// there, and a page with a public link or a token in a field (Compartir, Agentes) would leave
+// that credential in test-results/ and in the report CI uploads. The error and the code excerpt
+// stay. Workers inherit the variable and load this file too.
+process.env.PLAYWRIGHT_NO_COPY_PROMPT ??= "1";
+
 // `pnpm check:perf`: the budget of a project with a thousand tasks, against the built server.
 // Its own config (one server, one browser: Chromium, light, Spanish) because `perf.spec.ts`
 // seeds a thousand tasks and its numbers need a quiet machine, so it is not part of `pnpm e2e`.

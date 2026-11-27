@@ -1,5 +1,11 @@
 import { defineConfig } from "@playwright/test";
 
+// No page snapshot in error-context.md: on a failure Playwright writes the page's ARIA tree
+// there, and a page with a public link or a token in a field (Compartir, Agentes) would leave
+// that credential in test-results/ and in the report CI uploads. The error and the code excerpt
+// stay. Workers inherit the variable and load this file too.
+process.env.PLAYWRIGHT_NO_COPY_PROMPT ??= "1";
+
 const BASE_PORT = 4310;
 const themes = ["light", "dark"] as const;
 const locales = ["es", "en"] as const;

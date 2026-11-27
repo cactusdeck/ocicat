@@ -48,7 +48,23 @@ function watchContext(context: BrowserContext, violations: string[]) {
 	});
 }
 
-export const test = base.extend<{ cspWatcher: undefined }>({
+export const test = base.extend<{
+	cspWatcher: undefined;
+	noPageInErrors: undefined;
+}>({
+	// A failed locator assertion carries the page's ARIA tree, which Playwright writes into
+	// error-context.md and the report: a field with a public link or a token would leave that
+	// credential in test-results/ (the configs turn off the other page snapshot with
+	// PLAYWRIGHT_NO_COPY_PROMPT). The error and the code excerpt stay.
+	noPageInErrors: [
+		// biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's needs from this pattern; it needs none.
+		async ({}, use, testInfo) => {
+			await use(undefined);
+			for (const error of testInfo.errors)
+				delete (error as { errorContext?: string }).errorContext;
+		},
+		{ auto: true },
+	],
 	cspWatcher: [
 		async ({ browser, context }, use) => {
 			const violations: string[] = [];
