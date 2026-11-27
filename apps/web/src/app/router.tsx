@@ -172,7 +172,7 @@ const UiGallery = import.meta.env.DEV
  *   /w/:ws/t/:ref                                       session → one task (a previous reference is replaced)
  *   /w/:ws/settings/{workspace,appearance,invitations}  session + workspace admin
  *   /w/:ws/p/:key/settings[/statuses|/access]          session, not a guest, project not archived
- *   /w/:ws/p/:key/settings/share                        session, project not archived, `project.share` (anyone else: not found)
+ *   /w/:ws/p/:key/settings/share                        session, `project.share` (anyone else: not found); archived too, to see or turn off its link
  *   /w/:ws/p/:key/settings/{fields,templates,cycles}    session, project not archived (a guest sees it read-only)
  *   /w/:ws/settings/{members,teams,labels}              session, not a guest
  *   /w/:ws/settings/agents                              session, not a guest
@@ -235,10 +235,11 @@ export function AppRoutes() {
 									path="ext/:extId/*"
 									element={<ExtensionPage slot="projectTabs" />}
 								/>
+								{/* Archived projects get only Compartir (to turn a link off): every other section bounces itself. */}
 								<Route
 									path="settings"
 									element={
-										<ProjectEditorOnly allowGuests>
+										<ProjectEditorOnly allowGuests allowArchived>
 											<ProjectSettingsLayout />
 										</ProjectEditorOnly>
 									}
@@ -259,9 +260,30 @@ export function AppRoutes() {
 											</ProjectEditorOnly>
 										}
 									/>
-									<Route path="fields" element={<FieldsPage />} />
-									<Route path="templates" element={<TemplatesPage />} />
-									<Route path="cycles" element={<CycleSettingsPage />} />
+									<Route
+										path="fields"
+										element={
+											<ProjectEditorOnly allowGuests>
+												<FieldsPage />
+											</ProjectEditorOnly>
+										}
+									/>
+									<Route
+										path="templates"
+										element={
+											<ProjectEditorOnly allowGuests>
+												<TemplatesPage />
+											</ProjectEditorOnly>
+										}
+									/>
+									<Route
+										path="cycles"
+										element={
+											<ProjectEditorOnly allowGuests>
+												<CycleSettingsPage />
+											</ProjectEditorOnly>
+										}
+									/>
 									<Route
 										path="access"
 										element={

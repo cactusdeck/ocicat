@@ -275,6 +275,9 @@ const es = {
 	"projects.restore": "Restaurar",
 	"projects.restoreOf": "Restaurar {name}",
 	"projects.restored": "Se restauró {name}",
+	"projects.restoredShared": "El enlace público de {name} vuelve a funcionar",
+	"projects.restoredShared.help":
+		"Quien tenga el enlace vuelve a ver el tablero. Puedes desactivarlo en Compartir.",
 	"projects.dialog.newTitle": "Nuevo proyecto",
 	"projects.dialog.editTitle": "Editar proyecto",
 	"projects.dialog.name": "Nombre",
@@ -590,7 +593,7 @@ const es = {
 	"projectSettings.archive.button": "Archivar proyecto",
 	"projectSettings.archive.confirmTitle": "¿Archivar {name}?",
 	"projectSettings.archive.confirmHelp":
-		"Dejará de aparecer entre los proyectos activos. Nada se borra.",
+		"Dejará de aparecer entre los proyectos activos. Nada se borra. Si tiene un enlace público, deja de funcionar mientras esté archivado y vuelve a funcionar al restaurarlo.",
 	"boardBackground.title": "Fondo del tablero",
 	"boardBackground.help":
 		"Un color de la paleta o una imagen detrás de las columnas. Una capa encima mantiene los textos legibles. Lo ve todo el equipo, también los invitados.",
@@ -1783,7 +1786,7 @@ const es = {
 	"appearance.favicon": "Icono de la pestaña (favicon)",
 	"appearance.loginImage": "Imagen de la pantalla de inicio de sesión",
 	"appearance.loginImage.hint":
-		"PNG, JPEG o WebP, de hasta 2 MB. Se ve junto a la tarjeta en pantallas de 900 px o más.",
+		"PNG, JPEG o WebP, de hasta 2 MB y 8000 × 8000 píxeles. Se ve junto a la tarjeta en pantallas de 900 px o más. Es pública: una foto puede llevar dentro el lugar donde se hizo (EXIF); quítalo antes de subirla.",
 	"appearance.loginImage.tooBig": "El archivo pesa demasiado (máximo 2 MB)",
 	"appearance.logo.hint": "PNG, JPEG o WebP, de hasta 512 KB.",
 	"appearance.logo.choose": "Elegir archivo",
@@ -2323,10 +2326,12 @@ const es = {
 	"share.revokeTitle": "¿Desactivar el enlace?",
 	"share.revokeHelp":
 		"El tablero dejará de verse con este enlace. Puedes crear otro cuando quieras.",
-	"share.created": "Enlace creado",
-	"share.rotated": "Enlace cambiado",
 	"share.revoked": "Enlace desactivado",
 	"share.loadError": "No pudimos cargar el enlace público.",
+	"share.archived.live":
+		"Este proyecto está archivado: el enlace no funciona mientras tanto y vuelve a funcionar al restaurarlo. Desactívalo si no quieres que vuelva.",
+	"share.archived.none":
+		"Este proyecto está archivado: restáuralo para crear un enlace.",
 	"public.pageTitle": "Tablero público",
 	"public.readOnly": "Solo lectura · se actualiza cada minuto",
 	"public.updatedAt": "Actualizado a las {time}",

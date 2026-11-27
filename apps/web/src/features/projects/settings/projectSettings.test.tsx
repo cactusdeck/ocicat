@@ -62,15 +62,24 @@ describe("project settings: routes", () => {
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL"));
 	});
 
-	it("shows no Ajustes tab on an archived project and sends the URL to the tasks", async () => {
+	it("on an archived project sends the URL to the tasks; Ajustes is left only to who may share, and opens Compartir", async () => {
 		const { path } = await renderApp("/w/acme/p/OLD/settings", {
-			db: {},
+			db: { session: "u2" },
 		});
 		await screen.findByRole("heading", { level: 1, name: "Archivo viejo" });
 		await waitFor(() => expect(path()).toBe("/w/acme/p/OLD"));
 		expect(
 			within(await projectTabs()).queryByRole("link", { name: "Ajustes" }),
 		).not.toBeInTheDocument();
+	});
+
+	it("on an archived project an admin's Ajustes tab opens Compartir, and the other sections still bounce", async () => {
+		const { path } = await renderApp("/w/acme/p/OLD/settings");
+		await screen.findByRole("heading", { level: 1, name: "Archivo viejo" });
+		await waitFor(() => expect(path()).toBe("/w/acme/p/OLD"));
+		expect(
+			within(await projectTabs()).getByRole("link", { name: "Ajustes" }),
+		).toHaveAttribute("href", "/w/acme/p/OLD/settings/share");
 	});
 });
 
@@ -105,6 +114,10 @@ describe("general page", () => {
 			await screen.findByRole("button", { name: "Archivar proyecto" }),
 		);
 		const dialog = await screen.findByRole("dialog");
+		// What archiving does to the public link, said before it happens.
+		expect(dialog).toHaveTextContent(
+			"Si tiene un enlace público, deja de funcionar mientras esté archivado y vuelve a funcionar al restaurarlo.",
+		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Archivar proyecto" }),
 		);

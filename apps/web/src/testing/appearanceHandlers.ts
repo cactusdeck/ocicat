@@ -90,9 +90,14 @@ export function appearanceHandlers(db: FakeDb, h: AppearanceHandlerHelpers) {
 	};
 	const instanceTheme = () => ({ ...db.theme, workspaceId: null });
 	const badAsset = (field: string) =>
-		h.err(422, "validation", "Ese logo no existe o no es de este dueño", {
-			field,
-		});
+		h.err(
+			422,
+			"validation",
+			field === "loginImageId"
+				? "Esa imagen no existe o no es de la instalación"
+				: "Ese logo no existe o no es de este dueño",
+			{ field },
+		);
 	const ownsAssets = (
 		owner: string | null,
 		ids: Record<string, string | null | undefined>,

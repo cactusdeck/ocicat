@@ -21,12 +21,11 @@ export const publicLinkKeys = {
 	board: (token: string) => ["public-board", token] as const,
 };
 
-/** The project's live link, or `null`. Only asked for by who may share (`canShare`). */
-export function usePublicLink(projectId: string, enabled: boolean) {
-	return useQuery({
+/** How the project's live link is asked for (also once after restoring a project). */
+export function publicLinkQuery(projectId: string) {
+	return {
 		queryKey: publicLinkKeys.link(projectId),
-		enabled,
-		queryFn: async ({ signal }) =>
+		queryFn: async ({ signal }: { signal: AbortSignal }) =>
 			checked(
 				await get<PublicLinkResponse>(
 					`/projects/${encodeURIComponent(projectId)}/public-link`,
@@ -34,7 +33,12 @@ export function usePublicLink(projectId: string, enabled: boolean) {
 				),
 				(s) => s.PublicLinkResponse,
 			),
-	});
+	};
+}
+
+/** The project's live link, or `null`. Only asked for by who may share (`canShare`). */
+export function usePublicLink(projectId: string, enabled: boolean) {
+	return useQuery({ ...publicLinkQuery(projectId), enabled });
 }
 
 /** Makes the link, or "Cambiar enlace": the live one stops working and another takes its place. */
@@ -79,7 +83,7 @@ export const isGoneLink = (error: unknown) =>
 /**
  * The board behind `token`, asked for as nobody (no cookie), again every minute while the page is
  * visible. A refused or failed refresh keeps the last board (the page says so); a link that opened
- * nothing stops asking.
+ * nothing stops asking (not even when the window gets the focus or the connection back).
  */
 export function usePublicBoard(token: string) {
 	return useQuery({
@@ -96,6 +100,7 @@ export function usePublicBoard(token: string) {
 			isGoneLink(query.state.error) ? false : PUBLIC_BOARD_REFRESH_MS,
 		refetchIntervalInBackground: false,
 		refetchOnWindowFocus: (query) => !isGoneLink(query.state.error),
+		refetchOnReconnect: (query) => !isGoneLink(query.state.error),
 		meta: { public: true },
 	});
 }

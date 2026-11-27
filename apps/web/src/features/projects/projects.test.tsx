@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeMember, makeTeam, makeUser } from "../../testing/fixtures";
+import { makePublicToken } from "../../testing/publicHandlers";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 
 const ana = makeUser();
@@ -152,6 +153,64 @@ describe("projects page", () => {
 		).not.toBeInTheDocument();
 		expect(await screen.findByText("Se restauró Archivo viejo")).toBeVisible();
 		expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+	});
+
+	it("restoring a project whose public link is still live says so, with the way to turn it off", async () => {
+		const { user, db, path } = await renderApp("/w/acme", {
+			db: {
+				publicLinks: [
+					{
+						id: "pl3",
+						projectId: "p3",
+						token: makePublicToken(),
+						createdAt: 1_700_000_000_000,
+						createdBy: "u1",
+						revokedAt: null,
+					},
+				],
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Archivados (1)" }),
+		);
+		await user.click(
+			screen.getByRole("button", { name: "Restaurar Archivo viejo" }),
+		);
+		expect(
+			await screen.findByText(
+				"El enlace público de Archivo viejo vuelve a funcionar",
+			),
+		).toBeVisible();
+		expect(db.reads).toContain("/projects/p3/public-link");
+		await user.click(screen.getByRole("button", { name: "Compartir" }));
+		await waitFor(() => expect(path()).toBe("/w/acme/p/OLD/settings/share"));
+	});
+
+	it("restoring without a live link, or as who cannot share, says nothing more", async () => {
+		const first = await renderApp("/w/acme");
+		await first.user.click(
+			await screen.findByRole("button", { name: "Archivados (1)" }),
+		);
+		await first.user.click(
+			screen.getByRole("button", { name: "Restaurar Archivo viejo" }),
+		);
+		expect(await screen.findByText("Se restauró Archivo viejo")).toBeVisible();
+		await waitFor(() =>
+			expect(first.db.reads).toContain("/projects/p3/public-link"),
+		);
+		expect(screen.queryByText(/vuelve a funcionar/)).not.toBeInTheDocument();
+		first.view.unmount();
+
+		// A member restores it: nobody asks for a link they could not manage.
+		const second = await renderApp("/w/acme", { db: asMember });
+		await second.user.click(
+			await screen.findByRole("button", { name: "Archivados (1)" }),
+		);
+		await second.user.click(
+			screen.getByRole("button", { name: "Restaurar Archivo viejo" }),
+		);
+		expect(await screen.findByText("Se restauró Archivo viejo")).toBeVisible();
+		expect(second.db.reads.some((r) => r.endsWith("/public-link"))).toBe(false);
 	});
 
 	it("archives from the row menu and hands focus to the heading", async () => {

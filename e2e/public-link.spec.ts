@@ -28,6 +28,9 @@ import {
 // it (they compare booleans), and it must not reach the console, another origin or a Referer.
 // Its own project (key PUB); the tests run in order on the link the previous one left.
 test.describe.configure({ mode: "serial" });
+// No trace: a failed run would keep the public address (token included) and the answers that
+// carry it in test-results/, like the license key in license.spec.ts.
+test.use({ trace: "off" });
 
 const PROJECT = { name: "Tablero público", key: "PUB" };
 const TITLES = {
@@ -463,6 +466,85 @@ test("archiving the project turns the link off and restoring it turns it back on
 		await admin.post(`/projects/${projectId}/unarchive`);
 		expect((await read(anon, path)).status).toBe(200);
 	} finally {
+		await anon.dispose();
+		await admin.dispose();
+	}
+});
+
+test("restoring says when the link works again; an archived project's link is still seen and turned off in Compartir", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	const origin = String(testInfo.project.use.baseURL);
+	const admin = await openApi(playwright, origin);
+	const anon = await playwright.request.newContext({ baseURL: origin });
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const watched = watch(ada.page);
+	const page = ada.page;
+	try {
+		await admin.post("/auth/login", { email: ADMIN.email, password: PASSWORD });
+		const path = `/api/v1/public/boards/${tokenOf(liveUrl)}`;
+		const shownIsLive = async () =>
+			(await page
+				.getByLabel(t("share.field"), { exact: true })
+				.inputValue()) === liveUrl;
+
+		// Restored from the projects page: the admin hears the link works again, and goes to it.
+		await admin.post(`/projects/${projectId}/archive`);
+		await page.goto(`/w/${slug}`);
+		await page.locator('button[aria-controls="archived-projects"]').click();
+		await page
+			.getByRole("button", {
+				name: t("projects.restoreOf", { name: PROJECT.name }),
+			})
+			.click();
+		await expect(
+			page.getByText(t("projects.restoredShared", { name: PROJECT.name }), {
+				exact: true,
+			}),
+		).toBeVisible();
+		await page
+			.getByRole("button", { name: t("projectSettings.share"), exact: true })
+			.click();
+		await expect(page).toHaveURL(/\/settings\/share$/);
+		expect(await shownIsLive(), "Compartir shows the live link").toBe(true);
+
+		// Archived again: Ajustes leads to Compartir only, where the link is seen and turned off.
+		await admin.post(`/projects/${projectId}/archive`);
+		await page.goto(`/w/${slug}/p/${PROJECT.key}/list`);
+		await page
+			.getByRole("navigation", { name: t("project.tabs.label") })
+			.getByRole("link", { name: t("project.tabs.settings"), exact: true })
+			.click();
+		await expect(page).toHaveURL(/\/settings\/share$/);
+		await expect(page.getByText(t("share.archived.live"))).toBeVisible();
+		expect(await shownIsLive(), "the archived project's link is shown").toBe(
+			true,
+		);
+		await expect(
+			page.getByRole("button", { name: t("share.rotate") }),
+		).toBeDisabled();
+		await expectNoSeriousViolations(page);
+		await page.getByRole("button", { name: t("share.revoke") }).click();
+		await page
+			.getByRole("dialog")
+			.getByRole("button", { name: t("share.revoke") })
+			.click();
+		await expect(
+			page.getByRole("button", { name: t("share.create") }),
+		).toBeDisabled();
+		await expect(page.getByText(t("share.archived.none"))).toBeVisible();
+
+		// Restored, it stays off; a new link is left live for the next test.
+		await admin.post(`/projects/${projectId}/unarchive`);
+		expect((await read(anon, path)).status).toBe(404);
+		liveUrl = (
+			await admin.post<{ url: string }>(`/projects/${projectId}/public-link`)
+		).url;
+		expect(consoleErrors(watched)).toEqual([]);
+	} finally {
+		await ada.context.close();
 		await anon.dispose();
 		await admin.dispose();
 	}

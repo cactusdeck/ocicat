@@ -268,6 +268,9 @@ const en: Record<keyof typeof es, string> = {
 	"projects.restore": "Restore",
 	"projects.restoreOf": "Restore {name}",
 	"projects.restored": "{name} was restored",
+	"projects.restoredShared": "The public link of {name} works again",
+	"projects.restoredShared.help":
+		"Anyone with the link sees the board again. You can turn it off in Share.",
 	"projects.dialog.newTitle": "New project",
 	"projects.dialog.editTitle": "Edit project",
 	"projects.dialog.name": "Name",
@@ -579,7 +582,7 @@ const en: Record<keyof typeof es, string> = {
 	"projectSettings.archive.button": "Archive project",
 	"projectSettings.archive.confirmTitle": "Archive {name}?",
 	"projectSettings.archive.confirmHelp":
-		"It will stop appearing among active projects. Nothing is deleted.",
+		"It will stop appearing among active projects. Nothing is deleted. If it has a public link, the link stops working while the project is archived and works again when it is restored.",
 	"boardBackground.title": "Board background",
 	"boardBackground.help":
 		"A palette colour or an image behind the columns. A layer on top keeps the text readable. The whole team sees it, guests too.",
@@ -1769,7 +1772,7 @@ const en: Record<keyof typeof es, string> = {
 	"appearance.favicon": "Tab icon (favicon)",
 	"appearance.loginImage": "Sign-in screen image",
 	"appearance.loginImage.hint":
-		"PNG, JPEG or WebP, up to 2 MB. Shown beside the card on screens 900 px or wider.",
+		"PNG, JPEG or WebP, up to 2 MB and 8000 × 8000 pixels. Shown beside the card on screens 900 px or wider. It is public: a photo may carry where it was taken (EXIF); remove it before uploading.",
 	"appearance.loginImage.tooBig": "The file is too large (2 MB maximum)",
 	"appearance.logo.hint": "PNG, JPEG or WebP, up to 512 KB.",
 	"appearance.logo.choose": "Choose a file",
@@ -2305,10 +2308,12 @@ const en: Record<keyof typeof es, string> = {
 	"share.revokeTitle": "Turn off the link?",
 	"share.revokeHelp":
 		"The board will no longer be visible through this link. You can make another whenever you want.",
-	"share.created": "Link created",
-	"share.rotated": "Link changed",
 	"share.revoked": "Link turned off",
 	"share.loadError": "We couldn't load the public link.",
+	"share.archived.live":
+		"This project is archived: the link does not work meanwhile and works again when the project is restored. Turn it off if you don't want it back.",
+	"share.archived.none":
+		"This project is archived: restore it to create a link.",
 	"public.pageTitle": "Public board",
 	"public.readOnly": "Read-only · refreshes every minute",
 	"public.updatedAt": "Updated at {time}",

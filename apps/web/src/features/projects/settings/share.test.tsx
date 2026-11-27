@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { focusManager } from "@tanstack/react-query";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeMember, makeUser } from "../../../testing/fixtures";
 import type { FakeDb } from "../../../testing/handlers";
 import {
@@ -45,6 +46,11 @@ const link = (over: Partial<FakePublicLink> = {}): FakePublicLink => ({
 	revokedAt: null,
 	...over,
 });
+afterEach(() => {
+	vi.restoreAllMocks();
+	focusManager.setFocused(undefined);
+});
+
 /** The page's address for a token, as the field shows it (only compared, never printed). */
 const urlOf = (token: string) => `${window.location.origin}/public/${token}`;
 
@@ -149,6 +155,8 @@ describe("Ajustes → Compartir: the link", () => {
 			"Cualquiera que tenga este enlace verá el tablero sin iniciar sesión",
 		);
 		expect(fresh).toHaveFocus();
+		// Said once: the focused notice, no toast repeating it.
+		expect(screen.queryByText("Enlace creado")).not.toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: "Crear enlace" }),
 		).not.toBeInTheDocument();
@@ -200,6 +208,7 @@ describe("Ajustes → Compartir: the link", () => {
 		expect(
 			screen.getByRole("status", { name: "Enlace listo" }),
 		).toHaveTextContent("El anterior ya no funciona");
+		expect(screen.queryByText("Enlace cambiado")).not.toBeInTheDocument();
 	});
 
 	it("«Desactivar» asks first and then leaves only «Crear enlace»", async () => {
@@ -245,6 +254,34 @@ describe("Ajustes → Compartir: the link", () => {
 		expect(screen.getByRole("button", { name: "Desactivar" })).toBeEnabled();
 	});
 
+	it("a refresh that fails keeps the link on screen", async () => {
+		const saved = link();
+		const { db } = await renderApp(PAGE, { db: { publicLinks: [saved] } });
+		expect(await field()).toHaveValue(urlOf(saved.token));
+		const reads = () =>
+			db.reads.filter((r) => r === "/projects/p1/public-link").length;
+		expect(reads()).toBe(1);
+		db.failures["GET /projects/p1/public-link"] = {
+			status: 500,
+			code: "internal",
+			message: "x",
+		};
+		// A minute later the window gets the focus back: the link is asked for again, and fails.
+		const now = Date.now();
+		vi.spyOn(Date, "now").mockImplementation(() => now + 60_000);
+		act(() => {
+			focusManager.setFocused(false);
+			focusManager.setFocused(true);
+		});
+		// The first attempt and its two retries.
+		await waitFor(() => expect(reads()).toBe(4), { timeout: 8000 });
+		await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+		expect(
+			screen.queryByText("No pudimos cargar el enlace público."),
+		).not.toBeInTheDocument();
+		expect(await field()).toHaveValue(urlOf(saved.token));
+	}, 15_000);
+
 	it("a failed load says so with a retry", async () => {
 		await renderApp(PAGE, {
 			db: {
@@ -289,5 +326,102 @@ describe("Ajustes → Compartir: the link", () => {
 				screen.getByRole("navigation", { name: "Project settings" }),
 			).getByRole("link", { name: "Share" }),
 		).toBeInTheDocument();
+	});
+});
+
+describe("Ajustes → Compartir: an archived project", () => {
+	const ARCHIVED = "/w/acme/p/OLD/settings/share";
+	const oldLink = () => link({ id: "pl3", projectId: "p3" });
+	const ARCHIVED_LIVE =
+		"Este proyecto está archivado: el enlace no funciona mientras tanto y vuelve a funcionar al restaurarlo. Desactívalo si no quieres que vuelva.";
+	const ARCHIVED_NONE =
+		"Este proyecto está archivado: restáuralo para crear un enlace.";
+
+	it("an admin reaches it from the project's tabs, and it is the only section left", async () => {
+		const { user, path } = await renderApp("/w/acme/p/OLD/list");
+		const tabs = await screen.findByRole("navigation", {
+			name: "Secciones del proyecto",
+		});
+		await user.click(within(tabs).getByRole("link", { name: "Ajustes" }));
+		expect(path()).toBe(ARCHIVED);
+		const nav = await settingsNav();
+		expect(
+			within(nav)
+				.getAllByRole("link")
+				.map((l) => l.textContent),
+		).toEqual(["Compartir"]);
+	});
+
+	it("with a live link: its address and «Desactivar»; «Cambiar enlace» is off, and the page says why", async () => {
+		const saved = oldLink();
+		const { user, db } = await renderApp(ARCHIVED, {
+			db: { publicLinks: [saved] },
+		});
+		expect(await field()).toHaveValue(urlOf(saved.token));
+		expect(screen.getByText(ARCHIVED_LIVE)).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Cambiar enlace" }),
+		).toBeDisabled();
+		await expectNoA11yViolations();
+
+		await user.click(screen.getByRole("button", { name: "Desactivar" }));
+		await user.click(
+			within(
+				await screen.findByRole("dialog", { name: "¿Desactivar el enlace?" }),
+			).getByRole("button", { name: "Desactivar" }),
+		);
+		await waitFor(() => expect(saved.revokedAt).not.toBeNull());
+		expect(
+			db.calls.filter(
+				(c) => c.method === "DELETE" && c.path === "/projects/p3/public-link",
+			),
+		).toHaveLength(1);
+		expect(
+			await screen.findByRole("button", { name: "Crear enlace" }),
+		).toBeDisabled();
+		expect(screen.getByText(ARCHIVED_NONE)).toBeInTheDocument();
+		// The disabled button cannot hold the focus: the notice that says why takes it.
+		await waitFor(() =>
+			expect(
+				screen.getByText(ARCHIVED_NONE).closest("[tabindex]"),
+			).toHaveFocus(),
+		);
+		expect(db.calls.filter((c) => c.method === "POST")).toHaveLength(0);
+	});
+
+	it("without a link: «Crear enlace» is off, and the page says why", async () => {
+		await renderApp(ARCHIVED);
+		expect(
+			await screen.findByRole("button", { name: "Crear enlace" }),
+		).toBeDisabled();
+		expect(screen.getByText(ARCHIVED_NONE)).toBeInTheDocument();
+		await expectNoA11yViolations();
+	});
+
+	it("the other sections still send an archived project back to the project", async () => {
+		const { path } = await renderApp("/w/acme/p/OLD/settings/fields");
+		await waitFor(() => expect(path()).not.toContain("/settings"));
+		expect(path()).toMatch(/^\/w\/acme\/p\/OLD/);
+	});
+
+	it("a member without the permission has no tab, and the address says not found", async () => {
+		const { db, go } = await renderApp("/w/acme/p/OLD/list", {
+			db: asMember,
+		});
+		const tabs = await screen.findByRole("navigation", {
+			name: "Secciones del proyecto",
+		});
+		await within(tabs).findByRole("link", { name: "Lista" });
+		expect(
+			within(tabs).queryByRole("link", { name: "Ajustes" }),
+		).not.toBeInTheDocument();
+		await go(ARCHIVED);
+		expect(
+			await screen.findByRole("heading", {
+				level: 1,
+				name: "No encontramos esa página",
+			}),
+		).toBeInTheDocument();
+		expect(db.reads.some((r) => r.endsWith("/public-link"))).toBe(false);
 	});
 });

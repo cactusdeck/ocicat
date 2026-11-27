@@ -29,7 +29,9 @@ const refused = (error: unknown) =>
 /**
  * Ajustes → Compartir (`project.share`: the space's admins, or whoever a module's policy lets):
  * the project's read-only public link, to make, copy, change or turn off. Anyone else, whatever
- * the address says, finds nothing here.
+ * the address says, finds nothing here. On an archived project the link does not open (it comes
+ * back on restoring), so the page only shows it and turns it off: making or changing one would
+ * be refused (409).
  */
 export default function SharePage() {
 	const project = useCurrentProject();
@@ -38,7 +40,8 @@ export default function SharePage() {
 	return (
 		<ShareSettings
 			link={link.data?.link}
-			failed={link.isError}
+			// A refresh that fails keeps what was already shown.
+			failed={link.isError && link.data === undefined}
 			onRetry={() => void link.refetch()}
 		/>
 	);
@@ -70,6 +73,11 @@ function ShareSettings({
 	const freshTitle = useId();
 	const freshRef = useRef<HTMLDivElement>(null);
 	const createRef = useRef<HTMLButtonElement>(null);
+	const archived = project.archivedAt !== null;
+	const archivedId = useId();
+	const whyOff = archived ? archivedId : undefined;
+	// Turned off on an archived project, «Crear enlace» cannot take the focus back: the notice does.
+	const archivedRef = useRef<HTMLDivElement>(null);
 	// After a change the notice takes focus; a cancelled one goes back to its button.
 	const rotated = useRef(false);
 	const afterRotate = {
@@ -92,9 +100,9 @@ function ShareSettings({
 	async function make() {
 		try {
 			await create.mutateAsync();
+			// The focused notice says it (no toast on top: it would be announced twice).
 			focusFresh.current = true;
 			setFresh("created");
-			toast.show({ title: t("share.created"), tone: "success" });
 		} catch (e) {
 			toast.show({
 				title: describeError(e).form ?? t("errors.generic"),
@@ -109,7 +117,6 @@ function ShareSettings({
 			await create.mutateAsync();
 			rotated.current = true;
 			setFresh("rotated");
-			toast.show({ title: t("share.rotated"), tone: "success" });
 			setConfirming(null);
 		} catch (e) {
 			setDialogError(describeError(e).form ?? t("errors.generic"));
@@ -148,6 +155,8 @@ function ShareSettings({
 							ref={createRef}
 							variant="primary"
 							loading={create.isPending}
+							disabled={archived}
+							aria-describedby={whyOff}
 							onClick={() => void make()}
 						>
 							{t("share.create")}
@@ -155,6 +164,13 @@ function ShareSettings({
 					) : undefined
 				}
 			/>
+			{archived && link !== undefined && !failed ? (
+				<div id={archivedId} ref={archivedRef} tabIndex={-1}>
+					<Notice>
+						{t(link ? "share.archived.live" : "share.archived.none")}
+					</Notice>
+				</div>
+			) : null}
 			{failed ? (
 				<ErrorState message={t("share.loadError")} onRetry={onRetry} />
 			) : link === undefined ? (
@@ -196,7 +212,13 @@ function ShareSettings({
 								})}
 					</p>
 					<div className={styles.actions}>
-						<Button onClick={() => ask("rotate")}>{t("share.rotate")}</Button>
+						<Button
+							disabled={archived}
+							aria-describedby={whyOff}
+							onClick={() => ask("rotate")}
+						>
+							{t("share.rotate")}
+						</Button>
 						<Button variant="danger" onClick={() => ask("revoke")}>
 							{t("share.revoke")}
 						</Button>
@@ -217,7 +239,7 @@ function ShareSettings({
 			<ConfirmDialog
 				open={confirming === "revoke"}
 				onOpenChange={onOpenChange}
-				returnFocusTo={createRef}
+				returnFocusTo={archived ? archivedRef : createRef}
 				title={t("share.revokeTitle")}
 				description={t("share.revokeHelp")}
 				confirmLabel={t("share.revoke")}

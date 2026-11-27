@@ -1,7 +1,9 @@
 import type { ProjectDTO } from "@cactusdeck/pulso-shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useProjects, useSetProjectArchived } from "../../api/projects";
+import { publicLinkQuery } from "../../api/publicLinks";
 import { useT } from "../../i18n";
 import { Button, colorVars, Menu, useToast } from "../../ui";
 import {
@@ -31,6 +33,8 @@ export default function ProjectsPage() {
 	const active = useProjects(ws);
 	const archived = useProjects(ws, { archived: true });
 	const setArchived = useSetProjectArchived(ws ?? "");
+	const qc = useQueryClient();
+	const navigate = useNavigate();
 	const [creating, setCreating] = useState(false);
 	const [showArchived, setShowArchived] = useState(false);
 	const edit = useTargetDialog<ProjectDTO>();
@@ -54,7 +58,39 @@ export default function ProjectsPage() {
 				title: describeError(error).form || t("errors.generic"),
 				tone: "error",
 			});
+			return;
 		}
+		if (!archive && isAdmin) await warnIfShared(project);
+	}
+
+	/**
+	 * Archiving turns a public link off and restoring brings it back: after a restore, an admin
+	 * (who may manage the link) hears that it works again, with the way to Compartir.
+	 */
+	async function warnIfShared(project: ProjectDTO) {
+		if (!workspace) return;
+		let live: boolean;
+		try {
+			const { link } = await qc.fetchQuery({
+				...publicLinkQuery(project.id),
+				staleTime: 0,
+			});
+			live = link !== null;
+		} catch {
+			// The project is restored all the same; only this reminder is lost.
+			return;
+		}
+		if (!live) return;
+		const share = `/w/${workspace.slug}/p/${project.key}/settings/share`;
+		toast.show({
+			title: t("projects.restoredShared", { name: project.name }),
+			description: t("projects.restoredShared.help"),
+			tone: "info",
+			action: {
+				label: t("projectSettings.share"),
+				onSelect: () => navigate(share),
+			},
+		});
 	}
 
 	const createButton = (

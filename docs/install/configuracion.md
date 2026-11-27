@@ -179,14 +179,14 @@ El enlace es del proyecto, no de quien lo creó: sigue funcionando aunque esa pe
 
 - **«Cambiar enlace»**: el actual deja de funcionar en ese momento y se crea otro. Úsalo si el enlace llegó a quien no debía o si sospechas que se copió.
 - **«Desactivar»**: el tablero deja de verse. Puedes crear otro cuando quieras (será otra dirección).
-- **Archivar el proyecto** apaga el enlace mientras esté archivado; al restaurarlo vuelve a funcionar el mismo.
+- **Archivar el proyecto** apaga el enlace mientras esté archivado; al restaurarlo vuelve a funcionar el mismo. Si no quieres que vuelva, desactívalo: con el proyecto archivado, la pestaña **Ajustes** lleva solo a **Compartir**, donde se ve el enlace y se puede desactivar (crear o cambiar uno espera a que lo restaures). Al restaurarlo, Pulso avisa a quien lo administra si el enlace vuelve a funcionar.
 
 Una página ya abierta lo nota en su siguiente actualización (como mucho un minuto). Un enlace desactivado, cambiado, de un proyecto archivado o borrado, o que nunca existió, responde **exactamente lo mismo** («Este enlace no existe o ya no está activo», un 404 igual al de cualquier dirección inexistente): nadie puede saber si un enlace existió.
 
 ### Privacidad
 
 - **La dirección es la llave.** Quien la tenga ve el tablero: compártela como compartirías una contraseña. El código son 32 bytes al azar (256 bits): no se puede adivinar.
-- **Pulso no la escribe en ningún sitio.** Guarda solo una huella del código (para reconocerlo) y una copia cifrada con `/data/secret.key` (para volver a mostrártela en Compartir). Si un error obliga a anotar la ruta en el registro, sale como `/public/[token]`, y los eventos de administración dicen que se creó o se desactivó un enlace, sin la dirección.
+- **Pulso no la escribe en ningún sitio.** Guarda solo una huella del código (para reconocerlo) y una copia cifrada con `/data/secret.key` (para volver a mostrártela en Compartir). Si un error obliga a anotar la ruta en el registro, sale como `/public/[token]` (la página) o `/api/v1/public/boards/[token]` (la API), y los eventos de administración dicen que se creó o se desactivó un enlace, sin la dirección.
 - **Sin `secret.key`** (por ejemplo, tras restaurar una copia sin ella), el enlace sigue funcionando pero Compartir ya no puede mostrarlo: dice que está activo y no se puede mostrar. Cámbialo o desactívalo.
 - **Los buscadores no lo indexan**: la página y la API responden con `X-Robots-Tag: noindex, nofollow` y `Cache-Control: no-store`, y la página lleva también su `<meta name="robots">`. Tampoco pasa la dirección a otras webs: `Referrer-Policy: no-referrer`.
 - **La sesión no viaja**: aunque quien lo abra tenga sesión en Pulso, la página pide el tablero sin su cookie.
@@ -206,7 +206,7 @@ La dirección es la que ve Pulso según [`PULSO_TRUST_PROXY`](#pulso_trust_proxy
 
 En **Administración → Apariencia**, el administrador de la instalación puede poner una imagen propia junto a la tarjeta de inicio de sesión. Junto al logo y al color de acento que ya hay, es lo que hace que las pantallas de entrada sean de tu marca (no hay un color de fondo aparte: el color es el acento).
 
-- **Formato**: PNG, JPEG o WebP, de **hasta 2 MB** (los logos siguen siendo de hasta 512 KB). Se reconoce por su contenido, no por el nombre del archivo; SVG y GIF no se aceptan.
+- **Formato**: PNG, JPEG o WebP, de **hasta 2 MB** (los logos siguen siendo de hasta 512 KB) y de **hasta 8000 × 8000 píxeles**. Se reconoce por su contenido, no por el nombre del archivo; SVG y GIF no se aceptan.
 - **Dónde se ve**: en todas las pantallas sin sesión (entrar, crear la instalación, recuperar la contraseña, aceptar una invitación, verificar el correo, darse de baja de los avisos) y en la de autorizar una conexión de un agente. Es la misma para todos los espacios.
 - **Solo en pantallas anchas**: desde 900 px de ancho, la imagen ocupa la izquierda y la tarjeta la derecha. En un móvil o una ventana estrecha no se muestra **ni se descarga**. Es decorativa: no lleva texto encima, así que no cambia el contraste de la tarjeta.
 - **Es pública**, como los logos: se sirve en `/brand/<id>` sin sesión, para que la vea quien todavía no entró. No subas nada que no deba verse fuera. Una foto JPEG puede llevar datos ocultos (EXIF), como el lugar donde se hizo: quítalos antes de subirla.

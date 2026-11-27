@@ -182,11 +182,16 @@ export default function ProjectLayout() {
 						{tab.label}
 					</NavLink>
 				))}
-				{isGuest || project.archivedAt !== null ? null : (
+				{isGuest ? null : project.archivedAt === null ? (
 					<NavLink to={`${base}/settings`} className={styles.tab}>
 						{t("project.tabs.settings")}
 					</NavLink>
-				)}
+				) : project.canShare ? (
+					// Archived: only Compartir is left, so its public link can still be turned off.
+					<NavLink to={`${base}/settings/share`} className={styles.tab}>
+						{t("project.tabs.settings")}
+					</NavLink>
+				) : null}
 			</nav>
 			<Outlet context={project} />
 		</div>

@@ -119,6 +119,16 @@ describe("the sign-in image in Administration → Appearance", () => {
 		expect(screen.queryByLabelText(FIELD)).toBeNull();
 	});
 
+	it("warns that the image is public and that a photo may carry where it was taken", async () => {
+		await open();
+		expect(
+			screen.getByText(
+				/Es pública: una foto puede llevar dentro el lugar donde se hizo \(EXIF\); quítalo antes de subirla\./,
+			),
+		).toBeInTheDocument();
+		expect(screen.getByText(/8000 × 8000 píxeles/)).toBeInTheDocument();
+	});
+
 	it("has no accessibility violations, and says it in English too", async () => {
 		await open(adminDb({ theme: makeTheme({ loginImage: "/brand/old" }) }));
 		await expectNoA11yViolations();

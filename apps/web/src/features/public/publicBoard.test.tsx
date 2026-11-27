@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUBLIC_BOARD_REFRESH_MS } from "../../api/publicLinks";
@@ -259,6 +260,23 @@ describe("a link that opens nothing", () => {
 		expect(screen.queryByText("Archivo viejo")).not.toBeInTheDocument();
 		expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
 		await expectNoA11yViolations();
+	});
+
+	it("is not asked for again when the connection comes back", async () => {
+		const link = linkOf();
+		const { db } = await renderApp(`/public/${link.token}`, {
+			db: { ...anonymous, publicLinks: [], tasks },
+		});
+		expect(
+			await screen.findByRole("heading", { level: 1, name: NOT_FOUND }),
+		).toBeInTheDocument();
+		const before = boardReads(db);
+		act(() => {
+			onlineManager.setOnline(false);
+			onlineManager.setOnline(true);
+		});
+		await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+		expect(boardReads(db)).toBe(before);
 	});
 
 	it("a link turned off while the page is open stops showing the board at the next refresh", async () => {
