@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { resolveAccent } from "../packages/shared/src/theme";
 import { DEFAULT_PRIORITY_APPEARANCE } from "../packages/shared/src/theme/priorities";
@@ -11,6 +12,7 @@ import {
 	expect,
 	expectNoSeriousViolations,
 	MEMBER,
+	newContext,
 	openApi,
 	openSession,
 	PASSWORD,
@@ -49,6 +51,7 @@ const accentOf = (page: Page) =>
 interface PublicTheme {
 	version: number;
 	logo: { light: string | null; dark: string | null };
+	loginImage: string | null;
 }
 
 async function publicJson(api: Api) {
@@ -75,6 +78,7 @@ async function restoreDefaults(
 			accent: DEFAULT_ACCENT,
 			logoLightId: null,
 			logoDarkId: null,
+			loginImageId: null,
 			priorities: DEFAULT_PRIORITY_APPEARANCE,
 		});
 		await admin.patch(`/workspaces/${slug}/appearance`, {
@@ -474,6 +478,217 @@ test("urgent in red with the flame icon shows on the board card", async ({
 		try {
 			await restoreDefaults(playwright, String(testInfo.project.use.baseURL));
 		} finally {
+			await ada.context.close();
+		}
+	}
+});
+
+/** A real PNG of `width` × `height` random pixels, stored without compression (so it weighs what it says). */
+function noisePng(width: number, height: number): Buffer {
+	const chunk = (type: string, data: Buffer) => {
+		const head = Buffer.alloc(4);
+		head.writeUInt32BE(data.length);
+		const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+		const crc = Buffer.alloc(4);
+		crc.writeUInt32BE(crc32(body));
+		return Buffer.concat([head, body, crc]);
+	};
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 2, 0, 0, 0], 8); // 8 bits, RGB, deflate, no filter set, no interlace
+	// Each row: its filter byte (0, none) and its pixels.
+	const rows = randomBytes((width * 3 + 1) * height);
+	for (let y = 0; y < height; y++) rows[y * (width * 3 + 1)] = 0;
+	return Buffer.concat([
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+		chunk("IHDR", header),
+		chunk("IDAT", deflateSync(rows, { level: 0 })),
+		chunk("IEND", Buffer.alloc(0)),
+	]);
+}
+
+/**
+ * Errors the page writes to its console, and what it throws. The browser's own line for the
+ * 401 of `/api/v1/auth/me` is left out: a signed-out visitor's screen asks who is there on purpose.
+ */
+function watchConsole(page: Page): string[] {
+	const errors: string[] = [];
+	page.on("console", (message) => {
+		if (message.type() !== "error") return;
+		const from = new URL(message.location().url || "about:blank", "http://x");
+		if (
+			message.text().startsWith("Failed to load resource") &&
+			message.text().includes("401") &&
+			from.pathname === "/api/v1/auth/me"
+		)
+			return;
+		errors.push(message.text());
+	});
+	page.on("pageerror", (error) => errors.push(error.message));
+	return errors;
+}
+
+/** The paths of `/brand/…` every request of the page asks for, from now on. */
+function brandRequests(page: Page): string[] {
+	const paths: string[] = [];
+	page.on("request", (request) => {
+		const path = new URL(request.url()).pathname;
+		if (path.startsWith("/brand/")) paths.push(path);
+	});
+	return paths;
+}
+
+test("the sign-in image: uploaded here, beside the card at 1,280 px after signing out, never asked for at 390 px", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	test.setTimeout(120_000);
+	const { t } = setup(testInfo);
+	const origin = String(testInfo.project.use.baseURL);
+	// 1.5 MB: over a logo's 512 KB, under the image's 2 MB.
+	const image = noisePng(700, 700);
+	expect(image.length).toBeGreaterThan(1_400_000);
+	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
+	const page = ada.page;
+	const errors = watchConsole(page);
+	const opened: { close(): Promise<void> }[] = [];
+	try {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto("/admin/appearance");
+		await page
+			.getByLabel(t("appearance.loginImage"), { exact: true })
+			.setInputFiles({
+				name: "portada.png",
+				mimeType: "image/png",
+				buffer: image,
+			});
+		await expect(
+			page.getByRole("button", {
+				name: `${t("appearance.logo.remove")}: ${t("appearance.loginImage")}`,
+			}),
+		).toBeVisible();
+		await page.getByRole("button", { name: t("common.save") }).click();
+		await expect(
+			page.getByText(t("common.saved"), { exact: true }).last(),
+		).toBeVisible();
+
+		const reader = await openApi(playwright, origin);
+		let imagePath = "";
+		try {
+			imagePath = (await publicJson(reader)).theme.loginImage ?? "";
+		} finally {
+			await reader.dispose();
+		}
+		expect(imagePath).toMatch(/^\/brand\/[\w-]+$/);
+
+		await test.step("signed out at 1,280 px: the image on the left, the card on the right", async () => {
+			await page.goto(`/w/${slug}/inbox`);
+			await page
+				.getByRole("button", {
+					name: t("shell.user.menu", { name: ADMIN.name }),
+				})
+				.click();
+			await page
+				.getByRole("menuitem", { name: t("shell.user.logout") })
+				.click();
+			await expect(page).toHaveURL(/\/login/);
+			const panel = page.locator("[data-login-image]");
+			await expect(panel).toBeVisible();
+			await expect(panel).toHaveAttribute("aria-hidden", "true");
+			await expect
+				.poll(() =>
+					panel.evaluate((el) => getComputedStyle(el).backgroundImage),
+				)
+				.toContain(imagePath);
+			const panelBox = await panel.boundingBox();
+			const cardBox = await page.getByRole("main").boundingBox();
+			expect(panelBox && cardBox && panelBox.x < cardBox.x).toBe(true);
+			expect(panelBox?.width ?? 0).toBeGreaterThan(300);
+			await expectNoSeriousViolations(page);
+		});
+
+		await test.step("a new visitor at 1,280 px downloads it whole", async () => {
+			const wide = await newContext(browser, testInfo, {
+				viewport: { width: 1280, height: 800 },
+			});
+			opened.push(wide);
+			const visitor = await wide.newPage();
+			const visitorErrors = watchConsole(visitor);
+			const asked = visitor.waitForResponse(
+				(r) => new URL(r.url()).pathname === imagePath,
+			);
+			await visitor.goto("/login");
+			const answer = await asked;
+			expect(answer.status()).toBe(200);
+			expect(answer.headers()["content-type"]).toBe("image/png");
+			expect((await answer.body()).length).toBe(image.length);
+			await expect(visitor.locator("[data-login-image]")).toBeVisible();
+			expect(visitorErrors).toEqual([]);
+
+			// A file that is gone (404): the panel keeps its plain color and the screen works.
+			const gone = await wide.newPage();
+			const goneErrors: string[] = [];
+			gone.on("console", (message) => {
+				if (message.type() !== "error") return;
+				const from = new URL(
+					message.location().url || "about:blank",
+					"http://x",
+				);
+				const expected =
+					message.text().startsWith("Failed to load resource") &&
+					(from.pathname === imagePath || from.pathname === "/api/v1/auth/me");
+				if (!expected) goneErrors.push(message.text());
+			});
+			gone.on("pageerror", (error) => goneErrors.push(error.message));
+			await gone.route(`**${imagePath}`, (route) =>
+				route.fulfill({ status: 404, body: "" }),
+			);
+			await gone.goto("/login");
+			const panel = gone.locator("[data-login-image]");
+			await expect(panel).toBeVisible();
+			expect(
+				await panel.evaluate((el) => getComputedStyle(el).backgroundColor),
+			).not.toBe("rgba(0, 0, 0, 0)");
+			await expect(
+				gone.getByRole("button", { name: t("auth.login.submit") }),
+			).toBeEnabled();
+			expect(goneErrors).toEqual([]);
+		});
+
+		await test.step("at 390 px nothing asks for it; widening the window does", async () => {
+			const narrow = await newContext(browser, testInfo, {
+				viewport: { width: 390, height: 844 },
+			});
+			opened.push(narrow);
+			const visitor = await narrow.newPage();
+			const visitorErrors = watchConsole(visitor);
+			const asked = brandRequests(visitor);
+			await visitor.goto("/login");
+			await expect(
+				visitor.getByRole("heading", { level: 1 }).first(),
+			).toBeVisible();
+			await expect(visitor.locator("[data-login-image]")).toBeHidden();
+			await visitor.waitForLoadState("networkidle");
+			expect(
+				asked.includes(imagePath),
+				"the image was asked for at 390 px",
+			).toBe(false);
+			// The same page, wider: now the media query reads the image, and the browser asks for it.
+			const widened = visitor.waitForRequest(
+				(r) => new URL(r.url()).pathname === imagePath,
+			);
+			await visitor.setViewportSize({ width: 1280, height: 800 });
+			await widened;
+			await expect(visitor.locator("[data-login-image]")).toBeVisible();
+			expect(visitorErrors).toEqual([]);
+		});
+		expect(errors).toEqual([]);
+	} finally {
+		try {
+			await restoreDefaults(playwright, origin);
+		} finally {
+			for (const context of opened) await context.close();
 			await ada.context.close();
 		}
 	}

@@ -23,6 +23,9 @@ import {
 //     dependencies between them: visible with its arrows in under 1 s (median of 5), only the rows
 //     near the view are in the page, no long task over 200 ms and nothing jumps while scrolling,
 //     and a day moved with the keyboard shows in under 100 ms
+//   - the calendar (plan 04 of E3, task 3) of another thousand tasks, all due in this month: visible
+//     in under 1 s (median of 5), a card dragged to another day drawn there in under 100 ms, no long
+//     task over 200 ms (the last test of this file)
 const BOARD_VISIBLE_MS = 1000;
 const MOVE_VISIBLE_MS = 100;
 const MAX_PAGE = 50;
@@ -753,6 +756,247 @@ test("a thousand dated tasks and 500 dependencies on the timeline: visible in un
 		expect(keyMs, "day moved with the keyboard (median)").toBeLessThan(
 			MOVE_VISIBLE_MS,
 		);
+	} finally {
+		await context.close();
+	}
+});
+
+// The calendar (plan 04 of E3, task 3) of a project of its own with a thousand tasks due in this
+// month: days 1 to 23 hold 43 or 44 each (three cards and "+N más" per day), days 24 to 28 are
+// empty, so a card dragged there is the one drawn. The month is on screen in under 1 s (median
+// of 5), with no long task over 200 ms; a card dragged to another day is drawn there in under
+// 100 ms (median of 5), also without long tasks.
+const CALENDAR_TASKS = 1000;
+const CALENDAR_FULL_DAYS = 23;
+
+test("a thousand tasks due in the month on the calendar: visible in under a second, a day moved with the mouse under 100 ms, no long tasks", async ({
+	browser,
+	playwright,
+}, testInfo) => {
+	test.setTimeout(300_000);
+	const now = new Date();
+	const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+	const date = (d: number) => `${month}-${String(d).padStart(2, "0")}`;
+	const key = `CAL${RUN}`;
+	const api = await openApi(playwright, String(testInfo.project.use.baseURL));
+	try {
+		await signInAsAdmin(api, "es");
+		const project = await api.post<{ id: string; statuses: { id: string }[] }>(
+			`/workspaces/${slug}/projects`,
+			{ name: `Calendario ${RUN}`, key },
+		);
+		const seeded = Date.now();
+		await seedMany(
+			api,
+			project.id,
+			project.statuses[0]?.id ?? "",
+			CALENDAR_TASKS,
+			"Entrega",
+			20,
+			(n) => ({ dueDate: date((n % CALENDAR_FULL_DAYS) + 1) }),
+		);
+		console.log(
+			`seeded ${CALENDAR_TASKS} tasks due in ${month} in ${Date.now() - seeded} ms`,
+		);
+	} finally {
+		await api.dispose();
+	}
+
+	const { context, page } = await openSession(
+		browser,
+		testInfo,
+		playwright,
+		ADMIN.email,
+	);
+	const results: Record<string, number | string> = {};
+	try {
+		// The whole month on screen: a drag near the window's edge would scroll the page instead.
+		await page.setViewportSize({ width: 1280, height: 1400 });
+		// 1. From the click on the "Calendario" tab to three cards in each of the 23 full days. Each
+		//    run starts from a fresh page (the list): nothing of the calendar is cached.
+		const times: number[] = [];
+		const loadLong: number[] = [];
+		for (let run = 0; run < RUNS; run++) {
+			await page.goto(`/w/${slug}/p/${key}/list`);
+			await expect(cards(page).first()).toBeVisible();
+			const tab = page.getByRole("link", { name: "Calendario", exact: true });
+			await page.evaluate(
+				({ expected }) => {
+					const w = window as unknown as {
+						__calendar?: number;
+						__long: number[];
+					};
+					w.__calendar = undefined;
+					w.__long = [];
+					new PerformanceObserver((list) => {
+						for (const entry of list.getEntries())
+							w.__long.push(entry.duration);
+					}).observe({ type: "longtask" });
+					let start = 0;
+					document.addEventListener(
+						"click",
+						() => (start = performance.now()),
+						{
+							capture: true,
+							once: true,
+						},
+					);
+					const ready = () => {
+						const shown = [
+							...document.querySelectorAll<HTMLElement>(
+								"td[data-day] li[data-card]",
+							),
+						].filter((card) => {
+							const box = card.getBoundingClientRect();
+							return box.width > 0 && box.height > 0;
+						});
+						return shown.length >= expected;
+					};
+					new MutationObserver((_, observer) => {
+						if (start > 0 && ready()) {
+							w.__calendar = performance.now() - start;
+							observer.disconnect();
+						}
+					}).observe(document.body, { childList: true, subtree: true });
+				},
+				{ expected: CALENDAR_FULL_DAYS * 3 },
+			);
+			await tab.click();
+			await page.waitForFunction(
+				() =>
+					(window as unknown as { __calendar?: number }).__calendar !==
+					undefined,
+			);
+			times.push(
+				await page.evaluate(
+					() => (window as unknown as { __calendar: number }).__calendar,
+				),
+			);
+			// Let the observer report what the load left (two frames, the network quiet).
+			await page.waitForLoadState("networkidle");
+			loadLong.push(
+				...(await page.evaluate(
+					() => (window as unknown as { __long: number[] }).__long,
+				)),
+			);
+		}
+		const calendarMs = median(times);
+		results["calendar visible, median of 5 (ms)"] = Math.round(calendarMs);
+		results["calendar visible, all runs (ms)"] = times
+			.map((t) => Math.round(t))
+			.join(", ");
+		results["longest long task while loading (ms)"] = Math.round(
+			Math.max(0, ...loadLong),
+		);
+		results["long tasks while loading"] = loadLong.length;
+		results["cards in the page"] = await page
+			.locator("td[data-day] li[data-card]")
+			.count();
+		await expect(page.locator("td[data-day]")).toHaveCount(42);
+		await expect(
+			page.locator(`td[data-day="${date(1)}"] [data-more]`),
+		).toBeVisible();
+
+		// 2. A card of day d dragged to the empty day 23 + d, five times: drawn there in under 100 ms
+		//    (median), measured from the mouse's release; saved on the server before the next one.
+		const moves: number[] = [];
+		await page.evaluate(() => {
+			const w = window as unknown as { __moveLong: number[] };
+			w.__moveLong = [];
+			new PerformanceObserver((list) => {
+				for (const entry of list.getEntries())
+					w.__moveLong.push(entry.duration);
+			}).observe({ type: "longtask" });
+		});
+		for (let run = 0; run < RUNS; run++) {
+			const from = date(run + 1);
+			const to = date(CALENDAR_FULL_DAYS + 1 + run);
+			const source = page
+				.locator(`td[data-day="${from}"] li[data-card]`)
+				.first();
+			const id = (await source.getAttribute("data-card")) ?? "";
+			await page.evaluate(
+				({ id, to }) => {
+					const w = window as unknown as { __move?: number };
+					w.__move = undefined;
+					let start = 0;
+					document.addEventListener(
+						"mouseup",
+						() => (start = performance.now()),
+						{
+							capture: true,
+							once: true,
+						},
+					);
+					const seen = () =>
+						document.querySelector(
+							`td[data-day="${to}"] li[data-card="${id}"]`,
+						) != null;
+					new MutationObserver((_, observer) => {
+						if (start > 0 && seen()) {
+							w.__move = performance.now() - start;
+							observer.disconnect();
+						}
+					}).observe(document.body, { childList: true, subtree: true });
+				},
+				{ id, to },
+			);
+			const saved = page.waitForResponse(
+				(r) =>
+					r.request().method() === "PATCH" && r.url().endsWith(`/tasks/${id}`),
+			);
+			const box = await source.boundingBox();
+			const target = await page.locator(`td[data-day="${to}"]`).boundingBox();
+			if (!box || !target)
+				throw new Error("the card or the day is not on screen");
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+			await page.mouse.down();
+			await page.mouse.move(
+				target.x + target.width / 2,
+				target.y + target.height / 2,
+				{ steps: 15 },
+			);
+			await page.mouse.up();
+			await page.waitForFunction(
+				() => (window as unknown as { __move?: number }).__move !== undefined,
+			);
+			moves.push(
+				await page.evaluate(
+					() => (window as unknown as { __move: number }).__move,
+				),
+			);
+			expect((await saved).status()).toBe(200);
+			// The refresh after the answer settles before the next card is taken.
+			await page.waitForLoadState("networkidle");
+		}
+		const moveLong = await page.evaluate(
+			() => (window as unknown as { __moveLong: number[] }).__moveLong,
+		);
+		const moveMs = median(moves);
+		results["day moved with the mouse visible, median of 5 (ms)"] =
+			Math.round(moveMs);
+		results["day moved with the mouse visible, all runs (ms)"] = moves
+			.map((t) => Math.round(t))
+			.join(", ");
+		results["longest long task while moving (ms)"] = Math.round(
+			Math.max(0, ...moveLong),
+		);
+		results["long tasks while moving"] = moveLong.length;
+
+		console.log(`perf results (calendar)\n${JSON.stringify(results, null, 2)}`);
+		for (const [name, value] of Object.entries(results))
+			testInfo.annotations.push({ type: name, description: String(value) });
+
+		expect(calendarMs, "calendar visible (median)").toBeLessThan(
+			BOARD_VISIBLE_MS,
+		);
+		expect(moveMs, "day moved with the mouse (median)").toBeLessThan(
+			MOVE_VISIBLE_MS,
+		);
+		expect(
+			Math.max(0, ...loadLong, ...moveLong),
+			"longest long task",
+		).toBeLessThanOrEqual(MAX_LONG_TASK_MS);
 	} finally {
 		await context.close();
 	}
