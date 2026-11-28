@@ -127,6 +127,14 @@ export const ProjectDTO = ProjectBriefDTO.extend({
 });
 export type ProjectDTO = z.infer<typeof ProjectDTO>;
 
+/** What one person may do in one project, beyond reading it. */
+export const ProjectRights = z.object({
+	comment: z.boolean(),
+	write: z.boolean(),
+	manage: z.boolean(),
+});
+export type ProjectRights = z.infer<typeof ProjectRights>;
+
 export const ProjectDetailDTO = ProjectDTO.extend({
 	/** In position order. */
 	statuses: z.array(StatusDTO),
@@ -139,6 +147,12 @@ export const ProjectDetailDTO = ProjectDTO.extend({
 	following: z.boolean(),
 	/** Whether the viewer may manage the project's public link (`project.share`). */
 	canShare: z.boolean().default(false),
+	/**
+	 * What the viewer may do in the project (`project.comment`, `project.write`, `project.manage`),
+	 * by the server's rules and any extension policy; an archived project still needs its archive
+	 * applied on top. The server always sends it; optional so an older answer still parses.
+	 */
+	rights: ProjectRights.optional(),
 });
 export type ProjectDetailDTO = z.infer<typeof ProjectDetailDTO>;
 

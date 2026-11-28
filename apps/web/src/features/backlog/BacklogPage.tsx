@@ -22,6 +22,7 @@ import { EmptyState, ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useRowWindow } from "../common/useRowWindow";
 import { useCurrentProject } from "../projects/ProjectContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { PeekProvider } from "../tasks/PeekProvider";
 import type { TaskLookups } from "../tasks/TaskRow";
@@ -58,7 +59,7 @@ function Backlog({
 	project: ProjectDetailDTO;
 }) {
 	const t = useT();
-	const { isGuest } = useShell();
+	const rights = useProjectRights(project);
 	const { scope } = useProjectScope(workspace, project);
 	const pages = useTaskSearch(scope, backlogConfig(project));
 	const tasks = useMemo(() => flat(pages.data), [pages.data]);
@@ -179,7 +180,7 @@ function Backlog({
 							cycles={targets}
 							canMove={actions.canMove}
 							cyclesLink={
-								isGuest || archived
+								!rights.write || archived
 									? null
 									: `/w/${workspace.slug}/p/${project.key}/cycles`
 							}

@@ -21,6 +21,7 @@ import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useTargetDialog } from "../common/useTargetDialog";
 import { useCurrentProject } from "../projects/ProjectContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import { rangeText, windowOf, yearOf } from "../roadmap/roadmapModel";
 import { ButtonGroup } from "../roadmap/ScrollBox";
 import { useShell } from "../shell/ShellContext";
@@ -90,7 +91,7 @@ function Timeline({
 	const { locale } = useLocale();
 	const toast = useToast();
 	const peek = usePeekOpener();
-	const { isGuest } = useShell();
+	const rights = useProjectRights(project);
 	const view = useViewState(DEFAULTS);
 	const { filter } = view.config;
 	const { scope, ready } = useProjectScope(workspace, project);
@@ -112,7 +113,7 @@ function Timeline({
 		[zoom, today, offset],
 	);
 	const dayPx = DAY_PX[zoom];
-	const canEdit = !isGuest && project.archivedAt === null;
+	const canEdit = rights.write && project.archivedAt === null;
 
 	// The dates being saved win over whatever a refresh brought in meanwhile.
 	const { pending } = edits;

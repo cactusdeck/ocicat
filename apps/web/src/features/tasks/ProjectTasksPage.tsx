@@ -9,6 +9,7 @@ import { Notice } from "../common/Notice";
 import { Skeleton } from "../common/Skeleton";
 import { EmptyState } from "../common/states";
 import { useCurrentProject } from "../projects/ProjectContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { PROJECT_DEFAULTS } from "../views/defaults";
 import { FilterBar } from "../views/FilterBar";
@@ -40,7 +41,7 @@ function ProjectTasks({
 	project: ProjectDetailDTO;
 }) {
 	const t = useT();
-	const { isGuest } = useShell();
+	const rights = useProjectRights(project);
 	const [creating, setCreating] = useState(false);
 	const view = useViewState(LIST_DEFAULTS, {
 		layoutPath: (layout) =>
@@ -55,7 +56,7 @@ function ProjectTasks({
 		config.groupBy === "none" ? "status" : config.groupBy,
 	);
 	const archived = project.archivedAt !== null;
-	const canCreate = !isGuest && !archived;
+	const canCreate = rights.write && !archived;
 	const empty = scope.statuses.every((status) => status.taskCount === 0);
 	useEffect(() => writeLastLayout(project.id, "list"), [project.id]);
 	const createButton = (

@@ -27,6 +27,7 @@ import { holdProject } from "../../realtime/invalidate";
 import { useToast } from "../../ui";
 import { announce } from "../common/announce";
 import { useWipToast } from "../common/useWipToast";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import type { Scope } from "../views/TaskScope";
 import {
@@ -830,6 +831,7 @@ export function useBoardMove(
 	const t = useT();
 	const toast = useToast();
 	const warn = useWipToast();
+	// The workspace role, for a workspace's board only; a project's asks its `rights`.
 	const { isGuest, me } = useShell();
 	const mutation = useMoveTask();
 	const patchTask = usePatchTask();
@@ -842,9 +844,11 @@ export function useBoardMove(
 	const watchers = useRef(new Set<() => void>());
 	const { filter, sort } = config;
 	const project = scope.project;
+	const rights = useProjectRights(project);
 	const canMove = categories
-		? !isGuest
-		: !!project && !isGuest && project.archivedAt === null;
+		? // A workspace's board: its role says who may move at all; `categories.open`, which cards.
+			!isGuest
+		: !!project && rights.write && project.archivedAt === null;
 	const columns = categories ? categories.columns : scope.statuses;
 	const columnOf = useCallback(
 		(task: TaskSummaryDTO) =>

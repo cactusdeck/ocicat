@@ -36,18 +36,22 @@ import { type WorkspacePageKind, workspacePagePath } from "./workspacePaths";
 
 type DetailResult = { data: ProjectDetailDTO | undefined; isPending: boolean };
 
-/** What the board needs of each project's details: its statuses, and whether it is archived. */
+/**
+ * What the board needs of each project's details: its statuses, and whether its cards stay put
+ * (archived, or the person may not write there: `rights.write`).
+ */
 function mergeDetails(results: DetailResult[]) {
 	const statuses = new Map<string, StatusDTO>();
-	const archived = new Set<string>();
+	const closed = new Set<string>();
 	for (const { data } of results) {
 		if (!data) continue;
-		if (data.archivedAt !== null) archived.add(data.id);
+		if (data.archivedAt !== null || data.rights?.write === false)
+			closed.add(data.id);
 		for (const status of data.statuses) statuses.set(status.id, status);
 	}
 	return {
 		statuses,
-		archived,
+		closed,
 		// A failed project only loses its statuses (its cards cannot move): the board does not wait.
 		pending: results.some((r) => r.isPending),
 	};
@@ -121,14 +125,15 @@ export default function WorkspaceBoard({
 		() => ({
 			columns,
 			statuses: details.statuses,
-			// The list of projects holds only the open ones; a detail can say it was archived since.
+			// The list of projects holds only the open ones; a detail can say it was archived since,
+			// or that the person may not write there.
 			open: new Set(
 				scope.projects
-					.filter((p) => p.archivedAt === null && !details.archived.has(p.id))
+					.filter((p) => p.archivedAt === null && !details.closed.has(p.id))
 					.map((p) => p.id),
 			),
 		}),
-		[columns, details.statuses, details.archived, scope.projects],
+		[columns, details.statuses, details.closed, scope.projects],
 	);
 	const mover = useBoardMove(scope, config, categories);
 	const lookups = useMemo(

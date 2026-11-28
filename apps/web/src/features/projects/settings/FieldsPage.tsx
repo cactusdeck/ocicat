@@ -29,6 +29,7 @@ import { useTargetDialog } from "../../common/useTargetDialog";
 import { describeError, validate } from "../../common/validation";
 import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
+import { useProjectRights } from "../useProjectRights";
 import styles from "./ProjectSettings.module.css";
 
 const kindKey = (kind: CustomFieldKind): MessageKey =>
@@ -44,14 +45,16 @@ interface OptionTarget {
 export default function FieldsPage() {
 	const t = useT();
 	const project = useCurrentProject();
-	const { workspace, isGuest } = useShell();
+	const { workspace } = useShell();
+	const rights = useProjectRights(project);
 	const fields = useCustomFields(project.id);
 	const update = useUpdateField(project.id);
 	const move = useMoveField(project.id);
 	const removeField = useTargetDialog<CustomFieldDTO>();
 	const removeOption = useTargetDialog<OptionTarget>();
 	const toast = useToast();
-	const readOnly = isGuest;
+	// Changing the fields is `project.manage`, as on the server.
+	const readOnly = !rights.manage;
 	const [error, setError] = useState<string | null>(null);
 	/** The row and button that just moved a field: focus must not stay on a button that became disabled. */
 	const [moved, setMoved] = useState<{ id: string; dir: "up" | "down" } | null>(

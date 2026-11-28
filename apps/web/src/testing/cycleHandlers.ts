@@ -150,7 +150,7 @@ export function cycleHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		const found = db.projects.find((p) => p.id === projectId);
 		if (!found || !h.canRead(found)) return { reply: projectNotFound() };
 		if (write) {
-			if (!h.canManage(found)) return { reply: h.forbidden() };
+			if (!h.canWrite(found)) return { reply: h.forbidden() };
 			if (found.archivedAt !== null)
 				return { reply: err(409, "conflict", "El proyecto está archivado") };
 		}

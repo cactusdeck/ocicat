@@ -117,6 +117,7 @@ function CreateTaskForm({
 	const t = useT();
 	const toast = useToast();
 	const navigate = useNavigate();
+	// The workspace role, for the workspace's milestones only.
 	const { workspace, isGuest } = useShell();
 	const create = useCreateTask();
 	const people = useProjectPeople(project.id);
@@ -398,6 +399,7 @@ function CreateTaskForm({
 					onChange={setCycleId}
 				/>
 			) : null}
+			{/* Milestones are the workspace's: a guest does not see them. */}
 			{isGuest || !workspace ? null : (
 				<MilestoneField
 					workspaceId={workspace.id}

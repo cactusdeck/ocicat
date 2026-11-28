@@ -11,6 +11,7 @@ import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useCurrentProject } from "../projects/ProjectContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { CycleDialogs, triggerOf, useCycleDialogs } from "./CycleDialogs";
 import { CycleProgress } from "./CycleProgress";
@@ -21,13 +22,14 @@ import { cycleDates, cycleLabel, timing } from "./cycleModel";
 export default function CyclesPage() {
 	const t = useT();
 	const project = useCurrentProject();
-	const { workspace, isGuest } = useShell();
+	const { workspace } = useShell();
+	const rights = useProjectRights(project);
 	const cycles = useCycles(project.id);
 	const controls = useCycleDialogs();
 	useDocumentTitle(`${t("cycles.title")} · ${project.name}`, workspace?.name);
 	if (!workspace) return null;
 	const list = cycles.data ?? [];
-	const canWrite = !isGuest && project.archivedAt === null;
+	const canWrite = rights.write && project.archivedAt === null;
 	const by = (...states: CycleDTO["state"][]) =>
 		list.filter((c) => states.includes(c.state));
 	const sections: { id: string; title: string; cycles: CycleDTO[] }[] = [
@@ -99,14 +101,15 @@ export default function CyclesPage() {
 			{project.cyclesEnabled ? null : (
 				<div className={styles.off}>
 					<Notice>{t("cycles.off")}</Notice>
-					{isGuest ? null : (
+					{/* Turning cycles on changes the project: `project.manage`. */}
+					{rights.manage ? (
 						<Link
 							to={`/w/${workspace.slug}/p/${project.key}/settings/cycles`}
 							className={styles.back}
 						>
 							{t("cycles.off.enable")}
 						</Link>
-					)}
+					) : null}
 				</div>
 			)}
 			{body}

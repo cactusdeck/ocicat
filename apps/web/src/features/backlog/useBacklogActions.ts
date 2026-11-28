@@ -20,7 +20,7 @@ import { useToast } from "../../ui";
 import { followFocus } from "../board/moveCache";
 import { announce } from "../common/announce";
 import { cycleLabel } from "../cycles/cycleModel";
-import { useShell } from "../shell/ShellContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import type { Scope } from "../views/TaskScope";
 import { flat, withOrder, withoutTask, withTaskAfter } from "./backlogCache";
 import { backlogConfig, placeBetween, reordered } from "./backlogModel";
@@ -49,7 +49,6 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 	const qc = useQueryClient();
 	const t = useT();
 	const toast = useToast();
-	const { isGuest } = useShell();
 	const move = useMoveTask();
 	const assign = useMutation({
 		mutationFn: ({ id, cycleId }: { id: string; cycleId: string }) =>
@@ -59,7 +58,8 @@ export function useBacklogActions(scope: Scope): BacklogActions {
 	const inFlight = useRef(new Set<string>());
 	const watchers = useRef(new Set<() => void>());
 	const project = scope.project;
-	const canMove = !!project && !isGuest && project.archivedAt === null;
+	const rights = useProjectRights(project);
+	const canMove = !!project && rights.write && project.archivedAt === null;
 
 	useEffect(() => {
 		const all = watchers.current;

@@ -44,7 +44,12 @@ export interface TaskHandlerHelpers {
 	forbidden(): Response;
 	roleIn(wsId: string): string | undefined;
 	canRead(project: ProjectDTO): boolean;
+	/** `project.manage` (fields, statuses, the project itself). */
 	canManage(project: ProjectDTO): boolean;
+	/** `project.write` (tasks, cycles, templates, views shared in it). */
+	canWrite(project: ProjectDTO): boolean;
+	/** `project.comment`. */
+	canComment(project: ProjectDTO): boolean;
 	id(prefix: string): string;
 	ws(ref: string | readonly string[] | undefined): { id: string } | undefined;
 }
@@ -297,7 +302,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		if (!task || !project || !h.canRead(project))
 			return { reply: err(404, "not_found", "No encontramos esa tarea") };
 		if (opts.write) {
-			if (!h.canManage(project)) return { reply: h.forbidden() };
+			if (!h.canWrite(project)) return { reply: h.forbidden() };
 			if (project.archivedAt !== null)
 				return { reply: err(409, "conflict", "El proyecto está archivado") };
 		}
@@ -974,7 +979,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				: [];
 			const allowed = ends.some((t) => {
 				const p = t && projectOf(t);
-				return Boolean(p && h.canManage(p) && p.archivedAt === null);
+				return Boolean(p && h.canWrite(p) && p.archivedAt === null);
 			});
 			if (!rel || (!allowed && !ends.some((t) => t && visible(t))))
 				return err(404, "not_found", "No encontramos esa relación");

@@ -24,6 +24,7 @@ import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { useCurrentProject } from "../projects/ProjectContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import { ButtonGroup } from "../roadmap/ScrollBox";
 import { useShell } from "../shell/ShellContext";
 import { PeekProvider, usePeekOpener } from "../tasks/PeekProvider";
@@ -113,7 +114,7 @@ function Calendar({
 	const { locale } = useLocale();
 	const names = useDayNames(locale);
 	const peek = usePeekOpener();
-	const { isGuest } = useShell();
+	const rights = useProjectRights(project);
 	const view = useViewState(DEFAULTS);
 	const { filter } = view.config;
 	const { scope, ready } = useProjectScope(workspace, project);
@@ -148,7 +149,7 @@ function Calendar({
 	const monthName = names.month(`${month}-01`);
 	useDocumentTitle(`${t("calendar.title")} · ${project.name}`, workspace.name);
 
-	const canEdit = !isGuest && project.archivedAt === null;
+	const canEdit = rights.write && project.archivedAt === null;
 	const thisMonth = monthOf(today);
 
 	// The day being saved wins over whatever a refresh brought in meanwhile.

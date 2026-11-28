@@ -24,6 +24,7 @@ import { FollowButton, FollowHint } from "../tasks/FollowButton";
 import { ProjectExportMenu } from "./ProjectExportMenu";
 import styles from "./ProjectLayout.module.css";
 import projectStyles from "./Projects.module.css";
+import { useProjectRights } from "./useProjectRights";
 
 /** Mounted with the heading, so a page that asked for its heading (after a delete) finds it. */
 function FocusHeadingOnArrival() {
@@ -38,11 +39,12 @@ function FocusHeadingOnArrival() {
  */
 export default function ProjectLayout() {
 	const t = useT();
-	const { workspace, isGuest } = useShell();
+	const { workspace } = useShell();
 	const { key } = useParams();
 	const location = useLocation();
 	const query = useProject(workspace?.id, key);
 	const project = query.data;
+	const rights = useProjectRights(project);
 	const followHintId = useId();
 	const extensionLayouts = useExtensionLayouts();
 	// The tabs show once the key is the project's (see below).
@@ -182,12 +184,12 @@ export default function ProjectLayout() {
 						{tab.label}
 					</NavLink>
 				))}
-				{isGuest ? null : project.archivedAt === null ? (
+				{project.archivedAt === null && rights.manage ? (
 					<NavLink to={`${base}/settings`} className={styles.tab}>
 						{t("project.tabs.settings")}
 					</NavLink>
 				) : project.canShare ? (
-					// Archived: only Compartir is left, so its public link can still be turned off.
+					// Archived, or nothing else to manage: Compartir is left, so the public link can still be seen and turned off.
 					<NavLink to={`${base}/settings/share`} className={styles.tab}>
 						{t("project.tabs.settings")}
 					</NavLink>

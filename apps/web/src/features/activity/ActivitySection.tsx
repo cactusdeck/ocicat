@@ -31,6 +31,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Skeleton } from "../common/Skeleton";
 import { ErrorState } from "../common/states";
 import { useTargetDialog } from "../common/useTargetDialog";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { reportDraft } from "../tasks/drafts";
 import styles from "./Activity.module.css";
@@ -81,6 +82,7 @@ export function ActivitySection({
 	const t = useT();
 	const { locale } = useLocale();
 	const toast = useToast();
+	// `isGuest` for the workspace's milestones only; what may change here is `rights`.
 	const { me, isAdmin, isGuest, workspace } = useShell();
 	const meId = me.user.id;
 	const now = useNow();
@@ -94,6 +96,7 @@ export function ActivitySection({
 	const section = useRef<HTMLElement>(null);
 	const heading = useRef<HTMLHeadingElement>(null);
 	const archived = project?.archivedAt != null;
+	const rights = useProjectRights(project);
 
 	// The pages arrive newest first; the timeline reads oldest first.
 	const items = useMemo(() => {
@@ -285,7 +288,7 @@ export function ActivitySection({
 										locale={locale}
 										workspaceId={workspace?.id}
 										canUndo={
-											!isGuest &&
+											rights.write &&
 											!archived &&
 											(isAdmin || item.event.actorId === meId)
 										}
@@ -297,9 +300,15 @@ export function ActivitySection({
 										people={people}
 										peopleById={peopleById}
 										meId={meId}
-										canEdit={!archived && item.comment.authorId === meId}
+										canEdit={
+											!archived &&
+											rights.comment &&
+											item.comment.authorId === meId
+										}
 										canDelete={
-											!archived && (item.comment.authorId === meId || isAdmin)
+											!archived &&
+											rights.comment &&
+											(item.comment.authorId === meId || isAdmin)
 										}
 										locked={!canComment}
 										reactionBusy={

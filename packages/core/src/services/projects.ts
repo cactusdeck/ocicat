@@ -302,13 +302,30 @@ export async function toProjectDetail(
 		cycleWeeks: project.cycleWeeks,
 		background: toBackgroundDTO(project.id, project.background),
 		following: await followsProject(db, viewer, project.id),
-		canShare: await can(
-			ctx,
-			viewer,
-			"project.share",
-			projectResource(project),
-			db,
-		),
+		...(await viewerRights(ctx, db, project, viewer)),
+	};
+}
+
+/**
+ * What `viewer` may do in the project besides reading it, by `can` (extension policies
+ * included), with one access memo for the four checks. It does not look at the archive.
+ */
+async function viewerRights(
+	ctx: Ctx,
+	db: DbOrTx,
+	project: ProjectRow,
+	viewer: Actor,
+): Promise<Pick<ProjectDetailDTO, "canShare" | "rights">> {
+	const memo = createAccessMemo(ctx, viewer, project.workspaceId, db);
+	const resource = projectResource(project);
+	const may = (action: Action) => can(ctx, viewer, action, resource, db, memo);
+	return {
+		canShare: await may("project.share"),
+		rights: {
+			comment: await may("project.comment"),
+			write: await may("project.write"),
+			manage: await may("project.manage"),
+		},
 	};
 }
 
@@ -444,13 +461,7 @@ export async function createProject(
 			background: null,
 			// Nobody follows a project that did not exist a moment ago.
 			following: false,
-			canShare: await can(
-				ctx,
-				actor,
-				"project.share",
-				projectResource(row),
-				tx,
-			),
+			...(await viewerRights(ctx, tx, row, actor)),
 		};
 	});
 }

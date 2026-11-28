@@ -703,6 +703,8 @@ const es = {
 	"task.readonly.guest":
 		"Solo lectura: como invitado puedes ver y comentar, no cambiar la tarea.",
 	"task.readonly.archived": "Solo lectura: el proyecto está archivado.",
+	"task.readonly.rights":
+		"Solo lectura: no tienes permiso para cambiar las tareas de este proyecto.",
 	"task.readonly.reason.guest": "Solo lectura para invitados",
 	"task.readonly.reason.archived": "Solo lectura: proyecto archivado",
 	"task.title.edit": "Editar título",
@@ -1905,6 +1907,8 @@ const es = {
 	"templates.help":
 		"Tareas con valores ya puestos (tipo, prioridad, etiquetas, sub-tareas…) para no empezar de cero. Al crear una tarea eliges una y puedes cambiar lo que quieras.",
 	"templates.readOnly": "Como invitado solo puedes ver las plantillas.",
+	"templates.readOnly.rights":
+		"Solo puedes ver las plantillas: cambiarlas requiere permiso para editar el proyecto.",
 	"templates.empty": "Este proyecto aún no tiene plantillas.",
 	"templates.loadError": "No pudimos cargar las plantillas",
 	"templates.new": "Nueva plantilla",
@@ -1959,6 +1963,8 @@ const es = {
 	"cycles.settings.weeksOne": "1 semana",
 	"cycles.settings.weeksMany": "{count} semanas",
 	"cycles.settings.readOnly": "Como invitado solo puedes ver estos ajustes.",
+	"cycles.settings.readOnly.rights":
+		"Solo puedes ver estos ajustes: cambiarlos requiere permiso de gestión del proyecto.",
 	"cycles.title": "Ciclos",
 	"cycles.new": "Nuevo ciclo",
 	"cycles.off": "Los ciclos están apagados en este proyecto.",

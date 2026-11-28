@@ -31,7 +31,13 @@ export default function NewTaskFlow({
 	const projects = useProjects(workspace?.id);
 	const open = useProject(workspace?.id, picked ?? projectKey);
 	const key = picked ?? projectKey;
-	const usable = open.data && open.data.archivedAt === null ? open.data : null;
+	// Where the person may not write (archived, or `rights.write` says no), ask for another project.
+	const usable =
+		open.data &&
+		open.data.archivedAt === null &&
+		open.data.rights?.write !== false
+			? open.data
+			: null;
 
 	if (key && usable) {
 		return (
@@ -45,7 +51,7 @@ export default function NewTaskFlow({
 			/>
 		);
 	}
-	// A project that is open but archived, or none: ask. While the open project loads, wait.
+	// A project that is open but archived or closed to the person, or none: ask. While it loads, wait.
 	if (key && open.isPending) return null;
 	const choices = (projects.data ?? []).filter((p) => p.archivedAt === null);
 	return (

@@ -63,6 +63,7 @@ export function TaskProperties({
 }) {
 	const t = useT();
 	const { locale } = useLocale();
+	// The workspace role, for the workspace's milestones only.
 	const { isGuest } = useShell();
 	const nameOf = (id: string) =>
 		people.find((p) => p.id === id)?.name ?? t("task.unknownPerson");

@@ -13,6 +13,7 @@ import { describeError } from "../../common/validation";
 import { useShell } from "../../shell/ShellContext";
 import { DroppedNotice } from "../../tasks/DroppedNotice";
 import { useCurrentProject } from "../ProjectContext";
+import { useProjectRights } from "../useProjectRights";
 import styles from "./ProjectSettings.module.css";
 import { TemplateForm } from "./TemplateForm";
 
@@ -20,11 +21,14 @@ import { TemplateForm } from "./TemplateForm";
 export default function TemplatesPage() {
 	const t = useT();
 	const project = useCurrentProject();
+	// `isGuest` only picks the words of the notice; what may change is `rights`.
 	const { workspace, isGuest } = useShell();
+	const rights = useProjectRights(project);
 	const templates = useTemplates(project.id);
 	const edit = useTargetDialog<TemplateDTO | null>();
 	const remove = useTargetDialog<TemplateDTO>();
-	const readOnly = isGuest;
+	// Changing the templates is `project.write`, as on the server.
+	const readOnly = !rights.write;
 	useDocumentTitle(
 		`${t("projectSettings.templates")} · ${project.name}`,
 		workspace?.name,
@@ -124,7 +128,12 @@ export default function TemplatesPage() {
 					)
 				}
 			/>
-			{readOnly ? <Notice>{t("templates.readOnly")}</Notice> : null}
+			{readOnly ? (
+				// The words for a guest name who they are in the workspace; anyone else gets the neutral ones.
+				<Notice>
+					{t(isGuest ? "templates.readOnly" : "templates.readOnly.rights")}
+				</Notice>
+			) : null}
 			{body}
 			<Dialog
 				{...edit.dialogProps}

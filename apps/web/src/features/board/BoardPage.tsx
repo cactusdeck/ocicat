@@ -13,6 +13,7 @@ import { Notice } from "../common/Notice";
 import { Skeleton } from "../common/Skeleton";
 import { EmptyState, ErrorState } from "../common/states";
 import { useCurrentProject } from "../projects/ProjectContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
 import { PeekProvider } from "../tasks/PeekProvider";
@@ -52,7 +53,7 @@ function Board({
 	project: ProjectDetailDTO;
 }) {
 	const t = useT();
-	const { isGuest } = useShell();
+	const rights = useProjectRights(project);
 	const [creating, setCreating] = useState(false);
 	const boardRef = useRef<HTMLElement>(null);
 	useListShortcuts(boardRef);
@@ -85,7 +86,7 @@ function Board({
 	const lookups = useMemo(() => rowLookups(scope), [scope]);
 	const archived = project.archivedAt !== null;
 	const background = project.background;
-	const canCreate = !isGuest && !archived;
+	const canCreate = rights.write && !archived;
 	const empty = scope.statuses.every((status) => status.taskCount === 0);
 	const filtered =
 		config.filter.conditions.length > 0 || config.filter.q !== undefined;

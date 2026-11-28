@@ -118,8 +118,7 @@ export function templateHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		const project = db.projects.find((p) => p.id === projectId);
 		if (!project || !h.canRead(project)) return { reply: projectNotFound() };
 		if (write) {
-			if (h.roleIn(project.workspaceId) === "guest")
-				return { reply: h.forbidden() };
+			if (!h.canWrite(project)) return { reply: h.forbidden() };
 			if (project.archivedAt !== null)
 				return { reply: err(409, "conflict", "El proyecto está archivado") };
 		}

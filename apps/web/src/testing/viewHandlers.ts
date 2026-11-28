@@ -110,7 +110,7 @@ export function viewHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		project ? h.canManage(project) : h.roleIn(wsId) === "admin";
 	/** Sharing: project.write on a project, project.create on the workspace (never a guest). */
 	const canShare = (wsId: string, project: ProjectDTO | null) =>
-		project ? h.canManage(project) : h.roleIn(wsId) !== "guest";
+		project ? h.canWrite(project) : h.roleIn(wsId) !== "guest";
 
 	const inScope = (wsId: string, projectId: string | null) =>
 		db.views.filter((v) => v.workspaceId === wsId && v.projectId === projectId);

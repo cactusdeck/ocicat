@@ -2,24 +2,27 @@ import { NavLink, Outlet } from "react-router";
 import { useT } from "../../../i18n";
 import { useShell } from "../../shell/ShellContext";
 import { useCurrentProject } from "../ProjectContext";
+import { useProjectRights } from "../useProjectRights";
 import styles from "./ProjectSettings.module.css";
 
 /**
  * The sections of a project's settings (General, Estados, Campos, Plantillas, Ciclos, Acceso,
- * Agentes, Compartir) and the page below them. Compartir is there only for who may share it; an
- * archived project keeps only Compartir, so its public link can still be seen and turned off.
+ * Agentes, Compartir) and the page below them. General, Estados, Acceso and Agentes are there only
+ * for who may manage the project, Compartir only for who may share it; an archived project keeps
+ * only Compartir, so its public link can still be seen and turned off.
  */
 export default function ProjectSettingsLayout() {
 	const t = useT();
-	const { workspace, isGuest } = useShell();
+	const { workspace } = useShell();
 	const project = useCurrentProject();
+	const rights = useProjectRights(project);
 	if (!workspace) return null;
 	const base = `/w/${workspace.slug}/p/${project.key}/settings`;
 	return (
 		<div>
 			<nav aria-label={t("projectSettings.nav")} className={styles.subnav}>
 				{project.archivedAt === null ? (
-					<EditableSections base={base} isGuest={isGuest} />
+					<EditableSections base={base} manage={rights.manage} />
 				) : null}
 				{/* The server's word (`project.share`), so a module's policy that widens it shows it too. */}
 				{project.canShare ? (
@@ -36,15 +39,16 @@ export default function ProjectSettingsLayout() {
 /** The sections that change the project: none of them for an archived one. */
 function EditableSections({
 	base,
-	isGuest,
+	manage,
 }: {
 	base: string;
-	isGuest: boolean;
+	/** `project.manage`: the sections only a manager may open. */
+	manage: boolean;
 }) {
 	const t = useT();
 	return (
 		<>
-			{isGuest ? null : (
+			{manage ? (
 				<>
 					<NavLink end to={base} className={styles.subtab}>
 						{t("projectSettings.general")}
@@ -53,7 +57,7 @@ function EditableSections({
 						{t("projectSettings.statuses")}
 					</NavLink>
 				</>
-			)}
+			) : null}
 			<NavLink to={`${base}/fields`} className={styles.subtab}>
 				{t("projectSettings.fields")}
 			</NavLink>
@@ -63,7 +67,7 @@ function EditableSections({
 			<NavLink to={`${base}/cycles`} className={styles.subtab}>
 				{t("projectSettings.cycles")}
 			</NavLink>
-			{isGuest ? null : (
+			{manage ? (
 				<>
 					<NavLink to={`${base}/access`} className={styles.subtab}>
 						{t("projectSettings.access")}
@@ -72,7 +76,7 @@ function EditableSections({
 						{t("projectSettings.agents")}
 					</NavLink>
 				</>
-			)}
+			) : null}
 		</>
 	);
 }

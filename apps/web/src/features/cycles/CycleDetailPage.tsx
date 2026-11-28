@@ -17,6 +17,7 @@ import { EmptyState, ErrorState } from "../common/states";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
 import { useCurrentProject } from "../projects/ProjectContext";
+import { useProjectRights } from "../projects/useProjectRights";
 import NotFound from "../shell/NotFound";
 import { useShell } from "../shell/ShellContext";
 import { PeekProvider } from "../tasks/PeekProvider";
@@ -93,14 +94,14 @@ function CycleView({
 	const t = useT();
 	const { locale } = useLocale();
 	const navigate = useNavigate();
-	const { isGuest } = useShell();
+	const rights = useProjectRights(project);
 	const name = cycleLabel(cycle, t);
 	const base = `/w/${workspace.slug}/p/${project.key}`;
 	const controls = useCycleDialogs();
 	const detail = useCycle(project.id, cycle.id);
 	useDocumentTitle(`${name} · ${project.name}`, workspace.name);
 	const canWrite =
-		!isGuest && project.archivedAt === null && cycle.state !== "closed";
+		rights.write && project.archivedAt === null && cycle.state !== "closed";
 
 	const view = useViewState(CYCLE_DEFAULTS);
 	const { scope, ready } = useProjectScope(workspace, project);

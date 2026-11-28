@@ -67,6 +67,7 @@ export function activityHandlers(db: FakeDb, h: ActivityHandlerHelpers) {
 		const project = task && projectOf(task);
 		if (!task || !project || !h.canRead(project))
 			return { reply: notFoundTask() };
+		if (opts.comment && !h.canComment(project)) return { reply: h.forbidden() };
 		if (opts.comment && project.archivedAt !== null)
 			return { reply: err(409, "conflict", "El proyecto está archivado") };
 		return { task, project };

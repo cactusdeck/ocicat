@@ -239,7 +239,7 @@ export function AppRoutes() {
 								<Route
 									path="settings"
 									element={
-										<ProjectEditorOnly allowGuests allowArchived>
+										<ProjectEditorOnly allowReaders allowArchived>
 											<ProjectSettingsLayout />
 										</ProjectEditorOnly>
 									}
@@ -263,7 +263,7 @@ export function AppRoutes() {
 									<Route
 										path="fields"
 										element={
-											<ProjectEditorOnly allowGuests>
+											<ProjectEditorOnly allowReaders>
 												<FieldsPage />
 											</ProjectEditorOnly>
 										}
@@ -271,7 +271,7 @@ export function AppRoutes() {
 									<Route
 										path="templates"
 										element={
-											<ProjectEditorOnly allowGuests>
+											<ProjectEditorOnly allowReaders>
 												<TemplatesPage />
 											</ProjectEditorOnly>
 										}
@@ -279,7 +279,7 @@ export function AppRoutes() {
 									<Route
 										path="cycles"
 										element={
-											<ProjectEditorOnly allowGuests>
+											<ProjectEditorOnly allowReaders>
 												<CycleSettingsPage />
 											</ProjectEditorOnly>
 										}

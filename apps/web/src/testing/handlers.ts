@@ -127,6 +127,12 @@ import {
 
 const BASE = "/api/v1";
 
+/** The project actions a detail's `rights` speak of. */
+export type ProjectRightAction =
+	| "project.comment"
+	| "project.write"
+	| "project.manage";
+
 /** In-memory stand-in for the server. Typed from the shared DTOs, so it cannot drift from them. */
 export interface FakeDb {
 	instance: InstanceDTO;
@@ -225,6 +231,13 @@ export interface FakeDb {
 	publicLinks: FakePublicLink[];
 	/** User ids a module's policy lets share every project they can read (`project.share`). */
 	shareGrants: string[];
+	/**
+	 * Project actions a module's policy refuses to the signed-in person, by project id: their
+	 * details say so (`rights`) and the requests that need them get 403, as from the server.
+	 */
+	policyDenies: Record<string, ProjectRightAction[]>;
+	/** Answer project details as a server from before `rights` did: without them. */
+	detailsWithoutRights: boolean;
 	/** Board requests counted against the per-IP limits this window: misses (30) and reads (600). */
 	publicHits: { miss: number; read: number };
 	/** Pending OAuth authorizations by sealed request id. */
@@ -355,6 +368,8 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		backgrounds: {},
 		publicLinks: [],
 		shareGrants: [],
+		policyDenies: {},
+		detailsWithoutRights: false,
 		publicHits: { miss: 0, read: 0 },
 		consents: {},
 		consentDecisions: [],
@@ -458,9 +473,22 @@ export function handlersFor(db: FakeDb) {
 	};
 	const canRead = (project: ProjectDTO) =>
 		db.session !== null && canReadAs(project, db.session);
+	/** Whether a module's policy (`policyDenies`) refuses the signed-in person this action here. */
+	const denied = (project: ProjectDTO, action: ProjectRightAction) =>
+		(db.policyDenies[project.id] ?? []).includes(action);
 	/** Guests read and comment only; everyone else who can read a project manages it. */
 	const canManage = (project: ProjectDTO) =>
-		canRead(project) && roleIn(project.workspaceId) !== "guest";
+		canRead(project) &&
+		roleIn(project.workspaceId) !== "guest" &&
+		!denied(project, "project.manage");
+	/** `project.write`: the same people as `canManage` in Community; a policy may tell them apart. */
+	const canWrite = (project: ProjectDTO) =>
+		canRead(project) &&
+		roleIn(project.workspaceId) !== "guest" &&
+		!denied(project, "project.write");
+	/** `project.comment`: whoever reads, unless a policy says no. */
+	const canComment = (project: ProjectDTO) =>
+		canRead(project) && !denied(project, "project.comment");
 	/** What the signed-in person may read. */
 	const visibleProjects = (wsId: string) =>
 		db.projects
@@ -500,7 +528,21 @@ export function handlersFor(db: FakeDb) {
 		...cycleSettingsOf(db, project.id),
 		background: db.backgrounds[project.id] ?? null,
 		following: followsProject(db, project.id),
+		...viewerRights(project),
+	});
+
+	/** What the server adds for the viewer: `canShare` and (unless an older server is played) `rights`. */
+	const viewerRights = (project: ProjectDTO) => ({
 		canShare: canShare(project),
+		...(db.detailsWithoutRights
+			? {}
+			: {
+					rights: {
+						comment: canComment(project),
+						write: canWrite(project),
+						manage: canManage(project),
+					},
+				}),
 	});
 
 	/** Every key of the workspace the server would refuse: current ones and retired aliases. */
@@ -549,6 +591,8 @@ export function handlersFor(db: FakeDb) {
 		roleIn,
 		canRead,
 		canManage,
+		canWrite,
+		canComment,
 		id,
 		ws,
 	};
@@ -1107,7 +1151,7 @@ export function handlersFor(db: FakeDb) {
 						statuses: statusesOf(project.id),
 						...cycleSettingsOf(db, project.id),
 						following: false,
-						canShare: canShare(project),
+						...viewerRights(project),
 					},
 					{ status: 201 },
 				);

@@ -374,7 +374,9 @@ export const communityPolicy: Policy = communityWith();
  * action (`instance.manage`, `workspace.create`) on any resource, still needs
  * Community's. An extension's own `ext.*` actions are the policy's to decide.
  * `memo` (one service call, same `db`) only saves queries: it changes no answer,
- * and extension policies are still called for every resource.
+ * and extension policies are still called for every resource. When it is usable,
+ * policies receive it as `q.call`, an identity they may remember things by for
+ * that call only (see `Policy`).
  */
 export async function can(
 	ctx: Ctx,
@@ -395,7 +397,10 @@ export async function can(
 
 	// Policies read through `ctx.db`; point it at `db` so a transaction is honoured.
 	const scoped = db === ctx.db ? ctx : ({ ...ctx, db } as Ctx);
-	const q = { ctx: scoped, actor, action, resource };
+	// The memo is made for one call and one db: it doubles as that call's identity (`q.call`).
+	const q = m
+		? { ctx: scoped, actor, action, resource, call: m as object }
+		: { ctx: scoped, actor, action, resource };
 	const community = communityWith(m);
 	const policies = scoped.policies;
 	const run = (i: number): Promise<boolean> => {

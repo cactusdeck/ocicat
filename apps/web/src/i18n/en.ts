@@ -693,6 +693,8 @@ const en: Record<keyof typeof es, string> = {
 	"task.readonly.guest":
 		"Read only: as a guest you can view and comment, not change the task.",
 	"task.readonly.archived": "Read only: the project is archived.",
+	"task.readonly.rights":
+		"Read only: you don't have permission to change this project's tasks.",
 	"task.readonly.reason.guest": "Read only for guests",
 	"task.readonly.reason.archived": "Read only: archived project",
 	"task.title.edit": "Edit title",
@@ -1891,6 +1893,8 @@ const en: Record<keyof typeof es, string> = {
 	"templates.help":
 		"Tasks with values already filled in (type, priority, labels, sub-tasks…) so nobody starts from scratch. When you create a task you pick one and can change anything.",
 	"templates.readOnly": "As a guest you can only view the templates.",
+	"templates.readOnly.rights":
+		"You can only view the templates: changing them takes permission to edit the project.",
 	"templates.empty": "This project has no templates yet.",
 	"templates.loadError": "We could not load the templates",
 	"templates.new": "New template",
@@ -1943,6 +1947,8 @@ const en: Record<keyof typeof es, string> = {
 	"cycles.settings.weeksOne": "1 week",
 	"cycles.settings.weeksMany": "{count} weeks",
 	"cycles.settings.readOnly": "As a guest you can only see these settings.",
+	"cycles.settings.readOnly.rights":
+		"You can only see these settings: changing them takes permission to manage the project.",
 	"cycles.title": "Cycles",
 	"cycles.new": "New cycle",
 	"cycles.off": "Cycles are off in this project.",

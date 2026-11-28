@@ -23,6 +23,7 @@ import { Notice } from "../common/Notice";
 import { FOCUS_HEADING_STATE } from "../common/useFocusHeadingOnArrival";
 import { PresenceAvatars } from "../presence/PresenceAvatars";
 import { ProjectBadge } from "../projects/ProjectBadge";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { DescriptionEditor } from "./DescriptionEditor";
@@ -101,10 +102,13 @@ export function TaskDetail({
 	const t = useT();
 	const toast = useToast();
 	const navigate = useNavigate();
+	// `isGuest` only picks the words of the read-only notice; what may change is `rights`.
 	const { workspace, isGuest } = useShell();
 	const slug = workspace?.slug ?? "";
 	const workspaceId = workspace?.id ?? "";
+	// From a workspace view too: the project's details (in cache) say what the person may do in it.
 	const project = useProject(workspaceId, task.project.key).data;
+	const rights = useProjectRights(project);
 	const peopleQuery = useProjectPeople(task.projectId);
 	const labelsQuery = useLabels(workspaceId);
 	const update = useUpdateTask(task);
@@ -133,7 +137,15 @@ export function TaskDetail({
 		[people],
 	);
 	const archived = project?.archivedAt != null;
-	const reason = isGuest ? "guest" : archived ? "archived" : null;
+	// The words for a guest name who they are in the workspace; anyone else is told why in general.
+	const reason =
+		!rights.write && isGuest
+			? "guest"
+			: archived
+				? "archived"
+				: !rights.write
+					? "rights"
+					: null;
 	// Until the project is known nothing can be edited: statuses and access come from it.
 	const readOnly = reason !== null || project === undefined;
 	const link = `${window.location.origin}/w/${slug}/t/${task.ref}`;
@@ -273,7 +285,7 @@ export function TaskDetail({
 				peopleById={peopleById}
 				labels={labelsQuery.data ?? []}
 				slug={slug}
-				canComment={project !== undefined && !archived}
+				canComment={project !== undefined && !archived && rights.comment}
 			/>
 		</>
 	);
