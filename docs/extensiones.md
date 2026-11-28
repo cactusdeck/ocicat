@@ -21,6 +21,7 @@ El servidor recibe un objeto `Extension` ya importado: `{ id, version, apiVersio
 - `log`: líneas con el prefijo `[ext:<id>]`.
 - `auth.signIn(c, userId, { next })`: abre sesión y redirige (ver "Inicio de sesión").
 - `mcp.run(name, input, actor)`: ejecuta una herramienta tal como la pidieron (ver "MCP").
+- `brand.set(parts)`: cambia la marca con el módulo activo, sin volver a activarlo (ver "Marca").
 - `pulsoVersion` y `dialect` (`sqlite` o `postgres`).
 
 ### `ExtensionParts`, lo que devuelve `setup`
@@ -142,7 +143,12 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 ## Marca
 
 - `brand` se lee una vez al activar. Un valor no válido se ignora con un aviso.
-- `appName` (o `"instance"`, el nombre de la instalación) llega a los textos de la interfaz, a los correos, a los errores que lee una persona y al MCP. Con `"instance"`, un cambio de nombre hecho por otra vía (restaurar una copia, SQL a mano) se ve en la próxima activación. Un `appName` con un salto de línea o con caracteres de control, de formato o bidireccionales se rechaza entero. Los de formato (`\p{Cf}`) incluyen ZWNJ (U+200C) y ZWJ (U+200D): un nombre en persa o en una escritura índica que los necesite no se acepta. Si el nombre no tiene letras latinas, las exportaciones salen sin prefijo.
+- La marca puede cambiar en caliente: `host.brand.set(parts)` reemplaza la marca de esta activación por `parts` y responde `{ applied, ignored }`.
+  - Lo que falta en `parts` vuelve a ser lo de Pulso. Un valor no válido (también un `css`, `mail` o `mailFooter` que no es una función) se ignora con un aviso, sale en `ignored` y esa parte se queda como estaba.
+  - Todo cambia en **una** transacción: lo que ven los correos, lo que dice `/instance`, el nombre del MCP para las sesiones nuevas y el CSS, que se vuelve a pedir en el momento (sin esperar el minuto). Tras el commit, cada espacio recibe un evento `theme` con la versión del tema de siempre (no la sube): las pestañas abiertas vuelven a pedir `/instance`.
+  - Desde `setup` no cambia nada (`applied: false`): la marca de `setup` es la que devuelve. Desde `start` ya vale. Una vez desenchufada esta activación (desactivada o reemplazada), tampoco cambia nada: nunca pisa la marca del módulo que la reemplazó.
+  - Dentro de una transacción se rechaza al momento; con algo que no es un objeto, también.
+- `appName` (o `"instance"`, el nombre de la instalación) llega a los textos de la interfaz, a los correos, a los errores que lee una persona y al MCP. Con `"instance"`, un cambio de nombre hecho por otra vía (restaurar una copia, SQL a mano) se ve en la próxima activación o en el próximo `host.brand.set`. Un `appName` con un salto de línea o con caracteres de control, de formato o bidireccionales se rechaza entero. Los de formato (`\p{Cf}`) incluyen ZWNJ (U+200C) y ZWJ (U+200D): un nombre en persa o en una escritura índica que los necesite no se acepta. Si el nombre no tiene letras latinas, las exportaciones salen sin prefijo.
 - `showPoweredBy: false` quita "Funciona con Pulso" de las pantallas de entrada y "Enviado con Pulso" del pie de los correos, salvo que `mailFooter` dé su propia línea. `appName` solo no quita ninguno de los dos.
 - `mailFooter(locale)` es texto de 4.000 caracteres como mucho (`core.MAIL_FOOTER_MAX`); `null` es sin pie. Si lanza, se pasa del tope o no devuelve texto, queda la línea de Pulso (ninguna con `showPoweredBy: false`).
 - `/theme.css` es **público**: tiene que ser rápido y sin secretos. Pulso pide `css()` como mucho una vez por minuto en cada activación y sirve esa respuesta mientras tanto (también un fallo). Pasados 2 s, o si falla, se sirve solo el tema; un cambio tarda hasta un minuto en verse.

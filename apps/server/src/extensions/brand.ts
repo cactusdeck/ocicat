@@ -28,6 +28,30 @@ export const BRAND_CSS_MAX_BYTES = 256 * 1024;
  */
 export const BRAND_CSS_TTL_MS = 60_000;
 
+/**
+ * A brand's values as checked, the callbacks bound to the object that brought
+ * them: what the next `host.brand.set` keeps of a part it has to ignore.
+ */
+export type CheckedBrand = {
+	showPoweredBy: boolean;
+	/** `null` keeps "Pulso"; "instance" is the installation's name. */
+	appName: string | null;
+	mcpName: string;
+	css: (() => Promise<string>) | null;
+	mail: BrandHooks["mail"] | null;
+	mailFooter: BrandHooks["mailFooter"] | null;
+};
+
+/** Without an extension's brand. */
+const COMMUNITY_BRAND: CheckedBrand = {
+	showPoweredBy: true,
+	appName: null,
+	mcpName: MCP_NAME,
+	css: null,
+	mail: null,
+	mailFooter: null,
+};
+
 export type PlannedBrand = {
 	branding: PublishedExtension["branding"];
 	mcpName: string;
@@ -38,6 +62,8 @@ export type PlannedBrand = {
 	 * `appName` is filled in when it is plugged in, and core keeps it current.
 	 */
 	hooks: BrandHooks | null;
+	/** What was taken, for a later change to keep what it cannot take. */
+	checked: CheckedBrand;
 };
 
 /**
@@ -62,8 +88,9 @@ async function answerOf<T>(
 }
 
 /**
- * Reads `given` once. A value that is not valid is ignored with a warning,
- * which leaves Community's: white label never comes out of a mistake.
+ * Reads `given` once. A value that is not valid is ignored with a warning and
+ * listed: that part stays what `kept` says (Community's when activating),
+ * so white label never comes out of a mistake.
  */
 export function plannedBrand(
 	given: BrandParts | undefined,
@@ -73,19 +100,28 @@ export function plannedBrand(
 		warn(message: string): void;
 		/** The clock `BRAND_CSS_TTL_MS` is measured on. */
 		now(): number;
+		/** What an ignored part keeps: the brand in force when it changes. */
+		kept?: CheckedBrand;
 	},
-): PlannedBrand {
-	const { showPoweredBy, appName, mcpName } = given ?? {};
-	const ignored = (key: keyof BrandParts, rule: string) =>
+): PlannedBrand & { ignored: Array<keyof BrandParts> } {
+	const kept = deps.kept ?? COMMUNITY_BRAND;
+	const { showPoweredBy, appName, mcpName, css, mail, mailFooter } =
+		given ?? {};
+	const checked: CheckedBrand = { ...COMMUNITY_BRAND };
+	const ignored: Array<keyof BrandParts> = [];
+	const ignore = <K extends keyof BrandParts & keyof CheckedBrand>(
+		key: K,
+		rule: string,
+	) => {
+		ignored.push(key);
+		(checked as Record<K, unknown>)[key] = kept[key];
 		deps.warn(`se ignora brand.${key}: ${rule}`);
+	};
 
-	let shown = true;
-	if (typeof showPoweredBy === "boolean") shown = showPoweredBy;
+	if (typeof showPoweredBy === "boolean") checked.showPoweredBy = showPoweredBy;
 	else if (showPoweredBy !== undefined)
-		ignored("showPoweredBy", "solo vale true o false");
+		ignore("showPoweredBy", "solo vale true o false");
 
-	let name = DEFAULT_APP_NAME;
-	let renamed = false;
 	if (appName !== undefined) {
 		const parsed = InstanceName.safeParse(appName);
 		// The raw value: a BOM or a mark at an end is not trimmed into a clean name.
@@ -93,29 +129,44 @@ export function plannedBrand(
 			parsed.success &&
 			typeof appName === "string" &&
 			!NOT_IN_A_NAME.test(appName)
-		) {
-			name = parsed.data;
-			renamed = true;
-		} else
-			ignored(
+		)
+			checked.appName = parsed.data;
+		else
+			ignore(
 				"appName",
 				'solo vale "instance" o un nombre de una línea, de 1 a 60 caracteres',
 			);
 	}
 
-	let server = MCP_NAME;
 	if (typeof mcpName === "string" && MCP_NAME_SHAPE.test(mcpName))
-		server = mcpName;
+		checked.mcpName = mcpName;
 	else if (mcpName !== undefined)
-		ignored(
+		ignore(
 			"mcpName",
 			"solo valen minúsculas, cifras y guiones, de 1 a 32 caracteres",
 		);
 
-	const css = given?.css?.bind(given);
-	const mail = given?.mail?.bind(given);
-	const mailFooter = given?.mailFooter?.bind(given);
-	// Said once per activation: `/theme.css` is public, and asked on every page.
+	// Called on the brand they came in.
+	if (typeof css === "function") checked.css = css.bind(given);
+	else if (css !== undefined) ignore("css", "no es una función");
+	if (typeof mail === "function") checked.mail = mail.bind(given);
+	else if (mail !== undefined) ignore("mail", "no es una función");
+	if (typeof mailFooter === "function")
+		checked.mailFooter = mailFooter.bind(given);
+	else if (mailFooter !== undefined) ignore("mailFooter", "no es una función");
+
+	return { ...brandOf(checked, deps), checked, ignored };
+}
+
+/** The brand `checked` says, as the host plugs it in. */
+function brandOf(
+	checked: CheckedBrand,
+	deps: Pick<Parameters<typeof plannedBrand>[1], "enter" | "warn" | "now">,
+): Omit<PlannedBrand, "checked"> {
+	const { showPoweredBy: shown, css, mail, mailFooter } = checked;
+	const name = checked.appName ?? DEFAULT_APP_NAME;
+	const server = checked.mcpName;
+	// Said once per brand plugged in: `/theme.css` is public, and asked on every page.
 	let tooBig = false;
 	/** The last answer to `css`, asked at `at` (in flight while it is pending). */
 	let lastCss: { at: number; text: Promise<string> } | null = null;
@@ -133,7 +184,7 @@ export function plannedBrand(
 			else if (!tooBig) {
 				tooBig = true;
 				deps.warn(
-					`brand.css pasa de ${BRAND_CSS_MAX_BYTES / 1024} KB: se sirve solo el tema (no se vuelve a avisar hasta otra activación)`,
+					`brand.css pasa de ${BRAND_CSS_MAX_BYTES / 1024} KB: se sirve solo el tema (no se vuelve a avisar hasta otra activación o cambio de marca)`,
 				);
 			}
 		} catch (e) {
@@ -142,11 +193,12 @@ export function plannedBrand(
 		}
 		return "";
 	}
-	const named: BrandHooks | null = !renamed
-		? null
-		: name === "instance"
-			? { appName: DEFAULT_APP_NAME, appNameIsInstallation: true }
-			: { appName: name };
+	const named: BrandHooks | null =
+		checked.appName === null
+			? null
+			: name === "instance"
+				? { appName: DEFAULT_APP_NAME, appNameIsInstallation: true }
+				: { appName: name };
 
 	return {
 		branding: { showPoweredBy: shown, appName: name, mcpName: server },

@@ -647,6 +647,29 @@ describe("the reload notice", () => {
 	});
 });
 
+describe("a brand changed while the extension is active", () => {
+	it("a live `theme` asks for /instance again, and the sign-in screens follow it", async () => {
+		const reads = (db: FakeDb) =>
+			db.reads.filter((r) => r === "/instance").length;
+		const realtime = installRealtime();
+		const { db, go } = await renderApp("/w/acme/p/PUL/board", {});
+		await screen.findByRole("navigation", { name: "Secciones del proyecto" });
+		await waitFor(() => expect(realtime.open).toBe(1));
+		const before = reads(db);
+		db.instance = makeInstance({
+			branding: { showPoweredBy: false, appName: "Acme", mcpName: "pulso" },
+		});
+		// The theme itself did not change: the event carries the same version.
+		act(() =>
+			realtime.event({ type: "theme", workspaceId: "w1", version: 0, at: 1 }),
+		);
+		await waitFor(() => expect(reads(db)).toBeGreaterThan(before));
+		await go("/unsubscribe/un-enlace");
+		await screen.findByRole("heading", { level: 1 });
+		expect(screen.queryByText("Funciona con Pulso")).toBeNull();
+	});
+});
+
 function tableView(over: Partial<FakeView> = {}): FakeView {
 	const config: ViewConfig = {
 		layout: "ext:sample.table",

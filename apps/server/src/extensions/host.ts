@@ -3,11 +3,14 @@ import * as core from "@cactusdeck/pulso-core";
 import {
 	type Actor,
 	afterCommitIdle,
+	allWorkspaceIds,
+	announce,
 	type Ctx,
 	type ExtensionHooks,
 	FILE_KEY,
 	type FileStore,
 	getInstanceAppearance,
+	getInstanceTheme,
 	logout,
 	type Migration,
 	migrateExtension,
@@ -43,6 +46,7 @@ import {
 import { type ModuleTool, plannedTools } from "./tools";
 import {
 	type BeforeTool,
+	type BrandParts,
 	type Extension,
 	type ExtensionParts,
 	type ExtensionStatus,
@@ -162,7 +166,8 @@ export interface ExtensionHost {
 	tools(): readonly ModuleTool[];
 	/**
 	 * What `/instance` and `pulso.json` say of the active extension, copied
-	 * from what was validated when it was activated.
+	 * from what was validated when it was activated (the brand, when it last
+	 * changed: `host.brand.set`).
 	 */
 	published(): PublishedExtension;
 	/** The MCP server's name: the active extension's valid `brand.mcpName`, else "pulso". */
@@ -621,7 +626,82 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			warn: (m) => log.warn(`[ext:${id}] ${m}`),
 			error: (m) => log.error(`[ext:${id}] ${m}`),
 		},
+		brand: { set: (parts) => setBrand(id, own, parts) },
 	});
+
+	/**
+	 * `host.brand.set` of the activation `own` gives: `parts` checked against
+	 * the brand in force, then one swap in a transaction that finds it still
+	 * plugged in, and a `theme` per workspace once that commits.
+	 */
+	const setBrand = async (
+		id: string,
+		own: () => Plugged | null,
+		parts: unknown,
+	): ReturnType<HostApi["brand"]["set"]> => {
+		// Its transaction would wait for the one it is called from.
+		if (ctx.txScope?.current() !== undefined)
+			throw new Error(
+				"No se puede cambiar la marca dentro de una transacción.",
+			);
+		const plan = own();
+		const isIn = () => plan?.live === true && plan === plugged;
+		if (!plan || !isIn()) return { applied: false, ignored: [] };
+		if (typeof parts !== "object" || parts === null)
+			throw new Error("La marca no es un objeto.");
+		let next: ReturnType<typeof plannedBrand>;
+		try {
+			next = plannedBrand(parts as BrandParts, {
+				enter: () => enterPlan(plan),
+				warn: (m) => log.warn(`[ext:${id}] ${m}`),
+				now: () => ctx.now(),
+				kept: plan.brand.checked,
+			});
+		} catch (e) {
+			throw readableError(e);
+		}
+		const { ignored, ...brand } = next;
+		// What it replaced, once it did (set inside the transaction).
+		let was = null as Pick<Plugged, "brand" | "published"> | null;
+		try {
+			await runTx(ctx, async (tx) => {
+				// Swapped out while it was checked: the brand is another's now.
+				if (!isIn()) return;
+				const theme = await getInstanceTheme({ db: tx, log: ctx.log });
+				const workspaceIds = await allWorkspaceIds(tx);
+				// Read in the change, as in a swap: no rename slips in between.
+				if (brand.hooks?.appNameIsInstallation)
+					brand.hooks.appName = theme.name;
+				was = { brand: plan.brand, published: plan.published };
+				plan.brand = brand;
+				plan.published = publishedExtension({
+					ext: plan.ext,
+					parts: plan.parts,
+					branding: brand.branding,
+				});
+				ctx.hooks.brand = brand.hooks;
+				// The theme itself did not change: its version stays, and open tabs ask for /instance.
+				const at = ctx.now();
+				for (const workspaceId of workspaceIds)
+					announce(tx, {
+						type: "theme",
+						workspaceId,
+						version: theme.version,
+						at,
+					});
+			});
+		} catch (e) {
+			// Undone at once, before the next transaction in the queue starts.
+			if (was && plan.brand === brand) {
+				const { brand: before, published } = was;
+				plan.brand = before;
+				plan.published = published;
+				if (ctx.hooks.brand === brand.hooks) ctx.hooks.brand = before.hooks;
+			}
+			throw e;
+		}
+		return { applied: was !== null, ignored };
+	};
 
 	/**
 	 * What `parts` brings to the seams: token actions outside `ext.<id>.*`

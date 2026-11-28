@@ -99,6 +99,25 @@ export interface HostApi {
 		 */
 		run(name: string, input: unknown, actor: Actor): Promise<ToolReply>;
 	};
+	brand: {
+		/**
+		 * Replaces this activation's brand with `parts`, checked like
+		 * `ExtensionParts.brand`, except that a value that is not valid (a
+		 * callback that is not a function included) is ignored, warned and
+		 * listed in `ignored`, and that part stays as it was. Absent parts are
+		 * Pulso's. One swap, inside a transaction: the brand core sees, what
+		 * `/instance` says, the MCP name of new sessions (open ones keep theirs)
+		 * and the CSS, asked again at once. After the commit, a `theme` event
+		 * with the current theme version goes to every workspace, so open tabs
+		 * ask for `/instance` again (the CSS is seen on reload). From `setup`, or
+		 * once this activation is no longer plugged in, it changes nothing
+		 * (`applied: false`): from `start` on it applies. Rejects at once inside
+		 * a transaction, and when `parts` is not an object.
+		 */
+		set(
+			parts: BrandParts,
+		): Promise<{ applied: boolean; ignored: Array<keyof BrandParts> }>;
+	};
 }
 
 /** A sign-in button of the extension (served by its routes). */
@@ -143,10 +162,11 @@ export type BeforeTool = (q: {
 
 /**
  * How the extension changes the installation's brand, read once when it is
- * activated (the callbacks are called each time). A value that is not valid
- * is ignored with a warning; a callback that is not a function fails the
- * activation. All of it stays in force while a shutdown drains; past the
- * drain's 5 s `css` and `mail` are not asked any more, like the routes.
+ * activated and again on each `host.brand.set` (the callbacks are called each
+ * time). A value that is not valid is ignored with a warning; a callback that
+ * is not a function fails the activation (in `host.brand.set` it is ignored
+ * too). All of it stays in force while a shutdown drains; past the drain's
+ * 5 s `css` and `mail` are not asked any more, like the routes.
  */
 export interface BrandParts {
 	/**
@@ -187,8 +207,9 @@ export interface BrandParts {
 	mail?: BrandHooks["mail"];
 	/**
 	 * Appended to the public `/theme.css`. Asked at most once a minute per
-	 * activation (`BRAND_CSS_TTL_MS`), and its answer, a failure included,
-	 * served meanwhile: a failure, or over 2 s, serves the theme alone.
+	 * activation or `host.brand.set` (`BRAND_CSS_TTL_MS`), and its answer, a
+	 * failure included, served meanwhile: a failure, or over 2 s, serves the
+	 * theme alone.
 	 */
 	css?: () => Promise<string>;
 	/**

@@ -1,7 +1,8 @@
 // What e2e/license.spec.ts needs, made by e2e/run.mjs for each run (and by nothing that ships):
 // - e2e/.build/mainE2e.js: the server entry of apps/server/src/testing/mainE2e.ts, bundled as
 //   scripts/build.mjs bundles main.ts, beside a link to the server's node_modules (its externals
-//   resolve there). It trusts the keys of PULSO_E2E_TRUSTED_KEYS.
+//   resolve there). It trusts the keys of PULSO_E2E_TRUSTED_KEYS. `buildE2eEntry()` builds it
+//   alone, for a run that brings a module and keys of its own.
 // - The sample module of e2e/fixtures/sample-module, compiled (one ESM per side, no bare
 //   imports) and signed once per version, and a license key: in a temporary folder of this
 //   machine (0700, files 0600), removed by `cleanup()`.
@@ -111,6 +112,17 @@ async function buildEntry(build) {
 	const modules = join(BUILD_DIR, "node_modules");
 	if (!existsSync(modules))
 		symlinkSync("../../apps/server/node_modules", modules, "dir");
+}
+
+/**
+ * Builds the e2e entry alone (e2e/.build/mainE2e.js, git-ignored), for a run that brings its own
+ * module and keys: `e2e/serve.mjs --entry` takes it, and PULSO_E2E_TRUSTED_KEYS says whose
+ * signatures it accepts.
+ */
+export async function buildE2eEntry() {
+	const { build } = await esbuild();
+	await buildEntry(build);
+	return { entry: E2E_ENTRY };
 }
 
 /**
