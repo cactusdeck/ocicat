@@ -1226,6 +1226,11 @@ const es = {
 	"live.removed": "{ref} se borró ({who})",
 	"live.left": "{ref} ya no aparece aquí ({who})",
 	"settings.nav.agents": "Agentes y MCP",
+	"agents.paused.title": "Escrituras con token en pausa",
+	"agents.paused.description":
+		"Las escrituras con token están en pausa en este espacio: falta la extensión que las controla. Los tokens a los que alcanza solo leen hasta que vuelva o hasta que las reanudes.",
+	"agents.paused.resume": "Reanudar",
+	"agents.paused.resumed": "Escrituras con token reanudadas",
 	"agents.connect.title": "Conectar un agente",
 	"agents.connect.description":
 		"{app} habla MCP: un agente de IA puede leer y crear tareas con tus mismos permisos.",

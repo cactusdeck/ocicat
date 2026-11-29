@@ -102,6 +102,7 @@ export * from "./services/teams";
 export * from "./services/templates";
 export * from "./services/tokenAccess";
 export * from "./services/tokens";
+export * from "./services/tokenWriteGuard";
 export * from "./services/undo";
 export * from "./services/unsubscribe";
 export * from "./services/users";

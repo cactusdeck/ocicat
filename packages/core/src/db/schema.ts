@@ -155,6 +155,15 @@ export const workspaces = sqliteTable("workspaces", {
 		.default(false),
 	/** JSON of `WorkspaceAppearance` (accent and logos); null = inherits everything. */
 	appearance: text("appearance"),
+	/**
+	 * The extension that pauses token writes here while it is not the active
+	 * one (`services/tokenWriteGuard.ts`); null = no pause.
+	 */
+	tokenWriteGuard: text("token_write_guard"),
+	/** Whose tokens that pause reaches: `agents` (agent members) or `all`; null without one. */
+	tokenWriteGuardWho: text("token_write_guard_who", {
+		enum: ["agents", "all"],
+	}),
 });
 
 export const memberships = sqliteTable(

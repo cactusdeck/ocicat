@@ -1,3 +1,7 @@
+import {
+	TOKEN_WRITES_PAUSED,
+	TOKEN_WRITES_PAUSED_REASON,
+} from "@cactusdeck/pulso-core";
 import { PulsoError } from "@cactusdeck/pulso-shared";
 import { type McpLocale, pick } from "./format";
 
@@ -33,6 +37,37 @@ export const unknownTool = (locale: McpLocale) =>
 			"That tool does not exist or is no longer available",
 		),
 	);
+
+/**
+ * Core's refusal of a token write while the workspace's token write pause is
+ * in force (`details.reason`), said in the client's language.
+ */
+export const tokenWritesPaused = (locale: McpLocale) =>
+	new PulsoError(
+		"forbidden",
+		pick(
+			locale,
+			TOKEN_WRITES_PAUSED,
+			"Token writes are paused in this workspace: the extension that controls them is missing. An admin can resume them in Settings → Agents and MCP.",
+		),
+		{ reason: TOKEN_WRITES_PAUSED_REASON },
+	);
+
+/** Core's refusals that `inClientLanguage` words again, by `details.reason`. */
+const BY_REASON: Record<string, (locale: McpLocale) => PulsoError> = {
+	[TOKEN_WRITES_PAUSED_REASON]: tokenWritesPaused,
+};
+
+/** `err` in the client's language when core marked it with a reason this file words; else `err`. */
+export function inClientLanguage(err: unknown, locale: McpLocale): unknown {
+	if (!(err instanceof PulsoError)) return err;
+	const reason = err.details?.reason;
+	const word =
+		typeof reason === "string" && Object.hasOwn(BY_REASON, reason)
+			? BY_REASON[reason]
+			: undefined;
+	return word ? word(locale) : err;
+}
 
 /** Arguments that fail a tool's schema: the first issue and its field. */
 export function invalidArguments(

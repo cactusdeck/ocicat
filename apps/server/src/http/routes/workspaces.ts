@@ -1,6 +1,7 @@
 import {
 	createWorkspace,
 	getWorkspace,
+	liftTokenWriteGuard,
 	listWorkspaces,
 	updateWorkspace,
 } from "@cactusdeck/pulso-core";
@@ -46,6 +47,16 @@ export function workspaceRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 				await readJson<UpdateWorkspaceInput>(c),
 			),
 		);
+	});
+
+	// Settings → Agents & MCP, "Resume": a session only (not in the Bearer allow-list).
+	routes.delete("/workspaces/:ws/token-write-guard", async (c) => {
+		await liftTokenWriteGuard(
+			ctx,
+			requireActor(c.var.actor),
+			c.req.param("ws"),
+		);
+		return c.body(null, 204);
 	});
 
 	return routes;

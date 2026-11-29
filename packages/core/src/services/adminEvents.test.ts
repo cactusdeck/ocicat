@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import { teams } from "../db/schema";
-import { afterCommitIdle } from "../db/tx";
+import { afterCommitIdle, runTx } from "../db/tx";
 import type { AdminEventHookArgs, AfterCommitEvent } from "../extensions";
 import {
 	expectDefined,
@@ -84,8 +84,13 @@ import {
 	updateTeam,
 } from "./teams";
 import { createToken, revokeToken } from "./tokens";
+import { setTokenWriteGuard } from "./tokenWriteGuard";
 import { createWebhook, deleteWebhook, updateWebhook } from "./webhooks";
-import { createWorkspace, updateWorkspace } from "./workspaces";
+import {
+	createWorkspace,
+	liftTokenWriteGuard,
+	updateWorkspace,
+} from "./workspaces";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
 const SECRET_KEY = /token|secret|password|hash/i;
@@ -579,6 +584,26 @@ const CASES: Case[] = [
 			...ws(w),
 			targetId: w.ws.id,
 			data: { mcpAllowDelete: true },
+		}),
+	},
+	{
+		kind: "settings.changed",
+		service: "liftTokenWriteGuard (writePause)",
+		run: async (w: World) => {
+			unplug(w);
+			await runTx(w.ctx, (tx) =>
+				setTokenWriteGuard(w.ctx, tx, w.admin, w.ws.id, {
+					extensionId: "gone",
+					who: "agents",
+				}),
+			);
+			plug(w);
+			await liftTokenWriteGuard(w.ctx, w.admin, w.ws.id);
+		},
+		expected: (w: World) => ({
+			...ws(w),
+			targetId: w.ws.id,
+			data: { writePause: null },
 		}),
 	},
 	{

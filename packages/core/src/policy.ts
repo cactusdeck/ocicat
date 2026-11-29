@@ -12,6 +12,12 @@ import {
 	workspaces,
 } from "./db/schema";
 import type { DbOrTx } from "./db/types";
+import {
+	pauseReaches,
+	readTokenWriteGuard,
+	type TokenWriteGuard,
+	tokenWritesPausedError,
+} from "./services/tokenWriteGuard";
 
 const MEMBER_ACTIONS: readonly Action[] = [
 	"workspace.read",
@@ -60,6 +66,16 @@ const TOKEN_WRITE_ACTIONS: readonly Action[] = [
 
 /** An extension's own action (`ext.<id>.<name>`), never one of Community's. */
 const isExtAction = (action: Action): boolean => action.startsWith("ext.");
+
+/**
+ * Whether `action` is a write a token may be allowed: Community's member-level
+ * work, or an extension's action listed as `write`. What the token write pause
+ * stops.
+ */
+const isTokenWrite = (ctx: Ctx, action: Action): boolean =>
+	isExtAction(action)
+		? ctx.hooks.tokenActions.write.has(action)
+		: TOKEN_WRITE_ACTIONS.includes(action);
 
 const tokenOf = (actor: Actor): ActorToken | undefined =>
 	actor.kind === "user" ? actor.token : undefined;
@@ -113,6 +129,7 @@ async function loadUser(db: DbOrTx, userId: string) {
 		.select({
 			isInstanceAdmin: users.isInstanceAdmin,
 			disabledAt: users.disabledAt,
+			kind: users.kind,
 		})
 		.from(users)
 		.where(eq(users.id, userId))
@@ -182,8 +199,11 @@ export interface AccessMemo {
 	user(): Promise<{
 		isInstanceAdmin: boolean;
 		disabledAt: number | null;
+		kind: "person" | "agent";
 	} | null>;
 	role(): Promise<string | null>;
+	/** The workspace's token write pause; read only for a token's write actions. */
+	writePause(): Promise<TokenWriteGuard | null>;
 	visibility(): Promise<Map<string, string>>;
 	directGrants(): Promise<Set<string>>;
 	teamGrants(): Promise<Set<string>>;
@@ -212,6 +232,7 @@ export function createAccessMemo(
 		call: Object.freeze({}),
 		user: once(async () => (userId ? loadUser(db, userId) : null)),
 		role: once(async () => (userId ? loadRole(db, workspaceId, userId) : null)),
+		writePause: once(() => readTokenWriteGuard(db, workspaceId)),
 		visibility: once(async () => {
 			const rows = await db
 				.select({ id: projects.id, visibility: projects.visibility })
@@ -396,6 +417,12 @@ export async function can(
 		// The token's own limits come before every rule, extension ones included.
 		if (actor.token && !tokenAllows(ctx, actor.token, action, resource))
 			return false;
+		// Then the workspace's token write pause, for a write only.
+		if (
+			actor.token &&
+			(await writesPaused(ctx, action, resource, db, m, user.kind))
+		)
+			return false;
 	}
 
 	// Policies read through `ctx.db`; point it at `db` so a transaction is honoured.
@@ -484,8 +511,38 @@ export async function assertCan(
 			throw projectNotFound();
 	}
 	if (!(await can(ctx, actor, action, resource, db, m))) {
+		// A token write the workspace's pause stopped says so (read through the memo when there is one).
+		if (
+			actor.kind === "user" &&
+			actor.token &&
+			tokenAllows(ctx, actor.token, action, resource)
+		) {
+			const user = m ? await m.user() : await loadUser(db, actor.userId);
+			if (user && (await writesPaused(ctx, action, resource, db, m, user.kind)))
+				throw tokenWritesPausedError();
+		}
 		throw new PulsoError("forbidden", "No tienes permiso para hacer esto");
 	}
+}
+
+/**
+ * Whether the workspace's token write pause stops `action` for a token of a
+ * `userKind` user: only a token write on a workspace or project resource
+ * reads it (through `memo` when usable, else one query).
+ */
+async function writesPaused(
+	ctx: Ctx,
+	action: Action,
+	resource: Resource,
+	db: DbOrTx,
+	memo: AccessMemo | undefined,
+	userKind: "person" | "agent",
+): Promise<boolean> {
+	if (resource.type === "instance" || !isTokenWrite(ctx, action)) return false;
+	const guard = memo
+		? await memo.writePause()
+		: await readTokenWriteGuard(db, resource.workspaceId);
+	return pauseReaches(guard, ctx.hooks, userKind);
 }
 
 const notFound = () =>

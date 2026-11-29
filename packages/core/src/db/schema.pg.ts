@@ -139,6 +139,8 @@ export const workspaces = pgTable("workspaces", {
 	createdAt: integer("created_at").notNull(),
 	mcpAllowDelete: boolean("mcp_allow_delete").notNull().default(false),
 	appearance: text("appearance"),
+	tokenWriteGuard: text("token_write_guard"),
+	tokenWriteGuardWho: text("token_write_guard_who"),
 });
 
 export const memberships = pgTable(

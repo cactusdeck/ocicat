@@ -103,6 +103,14 @@ export interface ExtensionHooks {
 	tokenActions: { read: ReadonlySet<string>; write: ReadonlySet<string> };
 	/** The extension's brand, as far as core goes; `null` without one. */
 	brand: BrandHooks | null;
+	/**
+	 * The id of the extension plugged in now, or `null`. The host changes it
+	 * inside the transaction that plugs or swaps one, so replacing an extension
+	 * by one with the same id never shows `null` in between. A workspace's
+	 * token write pause holds while this is not the id that set it
+	 * (`services/tokenWriteGuard.ts`).
+	 */
+	extensionId: string | null;
 }
 
 /** Hooks with nothing plugged in. */
@@ -113,6 +121,7 @@ export function emptyHooks(): ExtensionHooks {
 		afterCommit: [],
 		tokenActions: { read: new Set(), write: new Set() },
 		brand: null,
+		extensionId: null,
 	};
 }
 

@@ -15,6 +15,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertNoToken } from "../policy";
 import { toMeUserDTO, toUserDTO, toWorkspaceDTO } from "./mappers";
+import { guardAway, guardOf } from "./tokenWriteGuard";
 import { parseInput } from "./validate";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -250,7 +251,13 @@ export async function getMe(ctx: Ctx, actor: Actor): Promise<MeDTO> {
 	return {
 		user: toMeUserDTO(user),
 		workspaces: rows.map((r) => ({
-			workspace: toWorkspaceDTO(r.workspace),
+			// Its admins, signed in, are told about a token write pause in force.
+			workspace: toWorkspaceDTO(r.workspace, {
+				writesPaused:
+					!actor.token &&
+					(r.role === "admin" || user.isInstanceAdmin) &&
+					guardAway(guardOf(r.workspace), ctx.hooks),
+			}),
 			role: r.role as Role,
 		})),
 	};

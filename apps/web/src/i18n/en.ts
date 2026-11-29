@@ -1218,6 +1218,11 @@ const en: Record<keyof typeof es, string> = {
 	"live.removed": "{ref} was deleted ({who})",
 	"live.left": "{ref} is no longer here ({who})",
 	"settings.nav.agents": "Agents & MCP",
+	"agents.paused.title": "Token writes paused",
+	"agents.paused.description":
+		"Token writes are paused in this workspace: the extension that controls them is missing. The tokens it reaches only read until it comes back or you resume them.",
+	"agents.paused.resume": "Resume",
+	"agents.paused.resumed": "Token writes resumed",
 	"agents.connect.title": "Connect an agent",
 	"agents.connect.description":
 		"{app} speaks MCP: an AI agent can read and create tasks with your own permissions.",

@@ -16,6 +16,7 @@ import {
 	migrateExtension,
 	type Policy,
 	runTx,
+	setTokenWriteGuard,
 	signInPerson,
 } from "@cactusdeck/pulso-core";
 import * as shared from "@cactusdeck/pulso-shared";
@@ -627,6 +628,34 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			error: (m) => log.error(`[ext:${id}] ${m}`),
 		},
 		brand: { set: (parts) => setBrand(id, own, parts) },
+		workspaces: {
+			async guardTokenWrites(tx, actor, workspaceId, who) {
+				// Its own transaction, the one it was handed: a write outside the queue is refused.
+				if (ctx.txScope && ctx.txScope.current() !== tx)
+					throw new Error(
+						"guardTokenWrites va dentro de runTx, con su transacción.",
+					);
+				if (who !== null && who !== "agents" && who !== "all")
+					throw new PulsoError(
+						"validation",
+						"La pausa es para «agents», «all» o null.",
+					);
+				// Read in the caller's transaction: plugging in and out wait for it.
+				const plan = own();
+				if (!plan?.live || plan !== plugged)
+					throw new PulsoError(
+						"conflict",
+						"La extensión no está activa: la pausa no se cambió.",
+					);
+				await setTokenWriteGuard(
+					ctx,
+					tx,
+					actor,
+					workspaceId,
+					who === null ? null : { extensionId: id, who },
+				);
+			},
+		},
 	});
 
 	/**
@@ -847,6 +876,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			write: new Set(p.tokenActions.write),
 		};
 		hooks.brand = p.brand.hooks;
+		hooks.extensionId = p.ext.id;
 		p.live = true;
 		plugged = p;
 	};
@@ -863,7 +893,11 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		hooks.tokenActions = { read: new Set(), write: new Set() };
 		if (hooks.brand === p.brand.hooks) hooks.brand = null;
 		p.live = false;
-		if (plugged === p) plugged = null;
+		if (plugged === p) {
+			plugged = null;
+			// A swap plugs the next one right after, in the same transaction.
+			hooks.extensionId = null;
+		}
 	};
 	const activeOf = (p: Plugged): ExtensionStatus => ({
 		state: "active",

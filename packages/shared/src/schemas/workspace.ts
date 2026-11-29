@@ -25,6 +25,11 @@ export const WorkspaceDTO = z.object({
 	name: z.string(),
 	createdAt: z.number(),
 	mcpAllowDelete: z.boolean().optional(),
+	/**
+	 * Only for its admins: token writes are paused here because the extension
+	 * that controls them is missing (Ajustes → Agentes y MCP can resume them).
+	 */
+	tokenWritesPaused: z.boolean().optional(),
 });
 export type WorkspaceDTO = z.infer<typeof WorkspaceDTO>;
 

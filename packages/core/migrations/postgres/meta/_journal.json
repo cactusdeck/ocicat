@@ -15,6 +15,13 @@
       "when": 1795790227883,
       "tag": "0001_public_links",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795971044602,
+      "tag": "0002_token_write_guard",
+      "breakpoints": true
     }
   ]
 }

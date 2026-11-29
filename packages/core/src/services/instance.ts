@@ -151,6 +151,8 @@ export async function setup(
 				createdAt: now,
 				mcpAllowDelete: false,
 				appearance: null,
+				tokenWriteGuard: null,
+				tokenWriteGuardWho: null,
 			};
 			await tx.insert(workspaces).values(workspaceRow);
 			await tx.insert(memberships).values({

@@ -22,6 +22,7 @@ El servidor recibe un objeto `Extension` ya importado: `{ id, version, apiVersio
 - `auth.signIn(c, userId, { next })`: abre sesión y redirige (ver "Inicio de sesión").
 - `mcp.run(name, input, actor)`: ejecuta una herramienta tal como la pidieron (ver "MCP").
 - `brand.set(parts)`: cambia la marca con el módulo activo, sin volver a activarlo (ver "Marca").
+- `workspaces.guardTokenWrites(tx, actor, workspaceId, who)`: deja en pausa las escrituras con token de un espacio mientras el módulo falte (ver "Pausa de escrituras con token").
 - `pulsoVersion` y `dialect` (`sqlite` o `postgres`).
 
 ### `ExtensionParts`, lo que devuelve `setup`
@@ -90,6 +91,18 @@ Lo que eso pide al módulo:
 
 Pulso activa el módulo guardado **antes** de escuchar: la primera petición ya ve su política. Si su activación falla (también por los 15 s de `setup` o de `start`), Pulso arranca sin él y Administración → Licencia dice por qué. Lo que el módulo publique en vivo durante ese primer `start` se pierde: todavía no hay nadie conectado.
 
+## Pausa de escrituras con token
+
+Un módulo que controla lo que escriben los tokens puede pedir que, mientras él falte, esos tokens solo lean.
+
+- `host.workspaces.guardTokenWrites(tx, actor, workspaceId, who)` la pone (`who`: `"agents"`, los tokens de los miembros agente; `"all"`, todos, también los personales y los de OAuth) o la quita (`null`). Va dentro de `runTx`, con su `tx`, y deja `settings.changed` con `data.writePause` (`agents`, `all` o `null`). Solo la extensión activa: desde `setup`, o una vez desenchufada, se rechaza al momento.
+- Mientras esa extensión (por su `id`) es la activa, la pausa no detiene nada. Cuando falta (desactivada, fallida, otra en su lugar), `can` niega a los tokens alcanzados sus escrituras (`project.comment`, `project.write`, `project.create`, `label.manage`, `milestone.manage` y las `write` de `tokenActions`), por la API REST y por MCP. Leer sigue igual y una sesión de la web nunca se detiene. `can` nunca lanza (el detalle de un proyecto dice `rights.write: false`); `assertCan` lo explica: `forbidden` con «Las escrituras con token están en pausa en este espacio: falta la extensión que las controla…» y `details.reason: "token_writes_paused"`. El MCP lo dice en el idioma del cliente.
+- Reemplazar el módulo por otra versión con el mismo `id` no deja ningún momento en pausa: `ctx.hooks.extensionId` cambia en la misma transacción que el reemplazo.
+- **Falla cerrado.** Al arrancar Pulso, hasta que el módulo se activa (o si su activación falla), los tokens alcanzados no escriben.
+- Para quien deja el módulo para siempre: un admin del espacio (o de la instalación), con su sesión, pulsa **Reanudar** en Ajustes → Agentes y MCP (`DELETE /api/v1/workspaces/:ws/token-write-guard`, 204). Con la extensión que la puso activa responde 409: la pausa se cambia desde los ajustes de esa extensión. Sus admins ven `tokenWritesPaused: true` en el espacio (`/auth/me`, `GET /workspaces/:ws`) solo mientras la pausa está en vigor; sin pausa, el campo no aparece.
+- Las escrituras personales sin acción de `can` (vistas propias, marcas de la bandeja) no entran: no cambian el trabajo de nadie.
+- La pausa se lee una vez por llamada, con el memo de acceso, y solo para un token que escribe.
+
 ## El módulo firmado
 
 En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el administrador sube en Administración → Licencia ([licencia.md](licencia.md)). Pulso lo verifica entero en memoria y lo importa desde esos bytes (una URL `data:`), nunca releyéndolo del disco:
@@ -138,7 +151,7 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 
 - Cada herramienta se llama `<id>_<nombre>` y aparece y desaparece en vivo en todas las sesiones (`tools/list_changed`).
 - Un rechazo esperado se **devuelve** con `isError`. Lo que se lanza, un `PulsoError` incluido, llega como un error genérico.
-- `beforeTool` corre antes de cada llamada **por MCP** (de Pulso y del módulo), después del límite de llamadas. Por la API REST no corre. Sin módulo activo no existe.
+- `beforeTool` corre antes de cada llamada **por MCP** (de Pulso y del módulo), después del límite de llamadas. Por la API REST no corre. Para cerrar ese camino, la política del módulo decide con `actor.via`. Sin módulo activo no existe.
 - Si `beforeTool` espera, el token se mira otra vez antes de ejecutar: revocado o caducado entretanto, no se ejecuta nada.
 - `host.mcp.run` ejecuta después lo que `beforeTool` detuvo, con la misma entrada y el mismo actor, y revalida token, alcance, permisos y argumentos. Nunca lo llames dentro de `runTx`.
 

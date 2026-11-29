@@ -1,10 +1,13 @@
 import type { CreatedTokenDTO } from "@cactusdeck/pulso-shared";
 import { useRef, useState } from "react";
 import { useProjects } from "../../api/projects";
+import { useResumeTokenWrites } from "../../api/tokenWritePause";
 import { useT } from "../../i18n";
-import { Button } from "../../ui";
+import { Button, useToast } from "../../ui";
+import { FormError } from "../common/FormError";
 import { SectionHeader } from "../common/SectionHeader";
 import { useDocumentTitle } from "../common/useDocumentTitle";
+import { describeError } from "../common/validation";
 import styles from "../projects/settings/ProjectSettings.module.css";
 import { useShell } from "../shell/ShellContext";
 import { AgentSessionsPanel } from "./AgentSessionsPanel";
@@ -18,7 +21,7 @@ import { TokensList } from "./TokensList";
 /** Settings → Agents & MCP: connect a client, make and revoke personal tokens, check it works. */
 export default function AgentsSettingsPage() {
 	const t = useT();
-	const { workspace } = useShell();
+	const { workspace, isAdmin } = useShell();
 	const projects = useProjects(workspace?.id);
 	const [creating, setCreating] = useState(false);
 	const copyRef = useRef<HTMLButtonElement>(null);
@@ -28,6 +31,9 @@ export default function AgentsSettingsPage() {
 	if (!workspace) return null;
 	return (
 		<div className={styles.stack}>
+			{isAdmin && workspace.tokenWritesPaused ? (
+				<WritesPaused workspaceId={workspace.id} />
+			) : null}
 			<section className={`${styles.card} ${styles.wide}`}>
 				<SectionHeader
 					title={t("agents.connect.title")}
@@ -88,5 +94,44 @@ export default function AgentsSettingsPage() {
 				returnFocusTo={copyRef}
 			/>
 		</div>
+	);
+}
+
+/**
+ * Only for the workspace's admins: token writes are paused because the
+ * extension that controls them is missing. "Resume" lifts the pause; while
+ * that extension is active the server refuses (it is the extension's to change).
+ */
+function WritesPaused({ workspaceId }: { workspaceId: string }) {
+	const t = useT();
+	const toast = useToast();
+	const resume = useResumeTokenWrites(workspaceId);
+	const [error, setError] = useState<string | null>(null);
+	async function onResume() {
+		setError(null);
+		try {
+			await resume.mutateAsync();
+			toast.show({ title: t("agents.paused.resumed"), tone: "success" });
+		} catch (e) {
+			setError(describeError(e).form ?? t("errors.generic"));
+		}
+	}
+	return (
+		<section className={`${styles.card} ${styles.wide}`} role="status">
+			<SectionHeader
+				title={t("agents.paused.title")}
+				description={t("agents.paused.description")}
+				actions={
+					<Button
+						variant="primary"
+						loading={resume.isPending}
+						onClick={() => void onResume()}
+					>
+						{t("agents.paused.resume")}
+					</Button>
+				}
+			/>
+			<FormError message={error} />
+		</section>
 	);
 }

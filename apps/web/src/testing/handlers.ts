@@ -167,6 +167,12 @@ export interface FakeDb {
 	/** Signed-in user id, or null. */
 	session: string | null;
 	workspaces: WorkspaceDTO[];
+	/**
+	 * Ids of the workspaces whose token writes are paused while the extension that
+	 * set the pause is missing: their admins are told (`tokenWritesPaused`), and
+	 * DELETE …/token-write-guard lifts it.
+	 */
+	writePauses: string[];
 	members: Record<string, MemberDTO[]>;
 	teams: Record<string, TeamDTO[]>;
 	invitations: InvitationDTO[];
@@ -315,6 +321,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 		users: [ana, beto],
 		session: "u1",
 		workspaces: [ws],
+		writePauses: [],
 		members: { w1: [makeMember(ana, "admin"), makeMember(beto, "member")] },
 		teams: { w1: [] },
 		invitations: [],
@@ -448,6 +455,11 @@ export function handlersFor(db: FakeDb) {
 		db.members[wsId]?.find((m) => m.user.id === db.session)?.role ??
 		(me()?.isInstanceAdmin ? "admin" : undefined);
 	const isAdmin = (wsId: string) => roleIn(wsId) === "admin";
+	/** A workspace as the signed-in person reads it: its admins are told about a pause in force. */
+	const asSeen = (w: WorkspaceDTO): WorkspaceDTO =>
+		db.writePauses.includes(w.id) && isAdmin(w.id)
+			? { ...w, tokenWritesPaused: true }
+			: w;
 	const forbidden = () =>
 		err(403, "forbidden", "No tienes permiso para hacer eso");
 	const id = (prefix: string) => `${prefix}${db.nextId++}`;
@@ -576,7 +588,7 @@ export function handlersFor(db: FakeDb) {
 				const role = db.members[workspace.id]?.find(
 					(m) => m.user.id === user.id,
 				)?.role;
-				return role ? [{ workspace, role }] : [];
+				return role ? [{ workspace: asSeen(workspace), role }] : [];
 			}),
 		};
 	};
@@ -896,7 +908,7 @@ export function handlersFor(db: FakeDb) {
 			if (!me()) return unauth();
 			const w = ws(params.ws);
 			return w && roleIn(w.id)
-				? HttpResponse.json(w)
+				? HttpResponse.json(asSeen(w))
 				: err(404, "not_found", "No encontrado");
 		}),
 		http.patch(`${BASE}/workspaces/:ws`, async ({ request, params }) => {
@@ -908,8 +920,23 @@ export function handlersFor(db: FakeDb) {
 			const bad = failure("PATCH", `/workspaces/${w.id}`);
 			if (bad) return bad;
 			Object.assign(w, b);
-			return HttpResponse.json(w);
+			return HttpResponse.json(asSeen(w));
 		}),
+		// Settings → Agents & MCP, "Resume" (409 while the extension is active: a `failures` entry).
+		http.delete(
+			`${BASE}/workspaces/:ws/token-write-guard`,
+			async ({ request, params }) => {
+				await rec("DELETE", request);
+				if (!me()) return unauth();
+				const w = ws(params.ws);
+				if (!w) return err(404, "not_found", "No encontrado");
+				if (!isAdmin(w.id)) return forbidden();
+				const bad = failure("DELETE", `/workspaces/${w.id}/token-write-guard`);
+				if (bad) return bad;
+				db.writePauses = db.writePauses.filter((id) => id !== w.id);
+				return NO_CONTENT();
+			},
+		),
 
 		http.get(`${BASE}/workspaces/:ws/members`, ({ params }) => {
 			db.reads.push(`/workspaces/${params.ws}/members`);

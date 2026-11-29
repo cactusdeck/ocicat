@@ -111,6 +111,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0026_public_links",
 		"sql": "CREATE TABLE `public_links` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`project_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`token_enc` text NOT NULL,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\t`revoked_at` integer,\n\tFOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `public_links_token_hash_unique` ON `public_links` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `public_links_project_id_idx` ON `public_links` (`project_id`);"
+	},
+	{
+		"tag": "0027_token_write_guard",
+		"sql": "ALTER TABLE `workspaces` ADD `token_write_guard` text;--> statement-breakpoint\nALTER TABLE `workspaces` ADD `token_write_guard_who` text;"
 	}
 ],
 	postgres: [
@@ -221,6 +225,10 @@ export const MIGRATIONS: {
 	{
 		"tag": "0026_public_links",
 		"sql": "CREATE TABLE \"public_links\" (\n\t\"id\" text COLLATE \"C\" PRIMARY KEY NOT NULL,\n\t\"project_id\" text COLLATE \"C\" NOT NULL,\n\t\"token_hash\" text COLLATE \"C\" NOT NULL,\n\t\"token_enc\" text COLLATE \"C\" NOT NULL,\n\t\"created_by\" text COLLATE \"C\",\n\t\"created_at\" bigint NOT NULL,\n\t\"revoked_at\" bigint,\n\tCONSTRAINT \"public_links_token_hash_unique\" UNIQUE(\"token_hash\")\n);\n--> statement-breakpoint\nALTER TABLE \"public_links\" ADD CONSTRAINT \"public_links_project_id_projects_id_fk\" FOREIGN KEY (\"project_id\") REFERENCES \"public\".\"projects\"(\"id\") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint\nALTER TABLE \"public_links\" ADD CONSTRAINT \"public_links_created_by_users_id_fk\" FOREIGN KEY (\"created_by\") REFERENCES \"public\".\"users\"(\"id\") ON DELETE set null ON UPDATE no action;--> statement-breakpoint\nCREATE INDEX \"public_links_project_id_idx\" ON \"public_links\" USING btree (\"project_id\");"
+	},
+	{
+		"tag": "0027_token_write_guard",
+		"sql": "ALTER TABLE \"workspaces\" ADD COLUMN \"token_write_guard\" text COLLATE \"C\";--> statement-breakpoint\nALTER TABLE \"workspaces\" ADD COLUMN \"token_write_guard_who\" text COLLATE \"C\";"
 	}
 ],
 };

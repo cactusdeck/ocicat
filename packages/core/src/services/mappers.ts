@@ -51,8 +51,14 @@ export function toMeUserDTO(row: typeof users.$inferSelect): MeUserDTO {
 	};
 }
 
+/**
+ * `writesPaused`: the viewer is one of its admins and the workspace's token
+ * write pause is in force. Only then does the DTO say `tokenWritesPaused`
+ * (otherwise it is absent, as before the pause existed).
+ */
 export function toWorkspaceDTO(
 	row: typeof workspaces.$inferSelect,
+	opts: { writesPaused?: boolean } = {},
 ): WorkspaceDTO {
 	return {
 		id: row.id,
@@ -60,6 +66,7 @@ export function toWorkspaceDTO(
 		name: row.name,
 		createdAt: row.createdAt,
 		mcpAllowDelete: row.mcpAllowDelete,
+		...(opts.writesPaused ? { tokenWritesPaused: true } : {}),
 	};
 }
 

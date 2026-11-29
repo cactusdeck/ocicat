@@ -54,7 +54,11 @@ export const ADMIN_EVENT_KINDS = [
 	"team.changed",
 	/** Any label created, renamed or recoloured, or deleted (`data.change`). */
 	"label.changed",
-	/** `updateWorkspace`, when the workspace's settings (`mcpAllowDelete`) change. */
+	/**
+	 * `updateWorkspace`, when the workspace's settings (`mcpAllowDelete`) change;
+	 * `setTokenWriteGuard`, when its token write pause is set or lifted
+	 * (`writePause`: `agents`, `all` or null).
+	 */
 	"settings.changed",
 	/** `setUserDisabled(…, true)`; `targetId` = the person. */
 	"user.disabled",

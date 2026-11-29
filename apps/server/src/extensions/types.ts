@@ -7,6 +7,7 @@ import type {
 	FileStore,
 	Migration,
 	Policy,
+	Tx,
 } from "@cactusdeck/pulso-core";
 import type { z } from "@cactusdeck/pulso-shared";
 import type { Context, Hono } from "hono";
@@ -117,6 +118,24 @@ export interface HostApi {
 		set(
 			parts: BrandParts,
 		): Promise<{ applied: boolean; ignored: Array<keyof BrandParts> }>;
+	};
+	workspaces: {
+		/**
+		 * Pauses token writes in `workspaceId` while this extension is not the
+		 * active one (`who`: tokens of agent members, or every token); `null`
+		 * lifts it. Writes with the caller's `tx` and records `settings.changed`
+		 * (`data.writePause`). Rejects once this activation is unplugged (and
+		 * from `setup`, before it is plugged in). While this extension is active
+		 * the pause stops nothing; when it is missing (deactivated, failed, not
+		 * yet activated after a start) the tokens it reaches only read, until it
+		 * comes back or an admin resumes them in Settings → Agents & MCP.
+		 */
+		guardTokenWrites(
+			tx: Tx,
+			actor: Actor,
+			workspaceId: string,
+			who: "agents" | "all" | null,
+		): Promise<void>;
 	};
 }
 

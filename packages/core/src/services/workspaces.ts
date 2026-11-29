@@ -12,10 +12,11 @@ import type { Actor, Ctx } from "../ctx";
 import { memberships, workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
-import { assertCan } from "../policy";
+import { assertCan, assertNoToken, can } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
 import { toWorkspaceDTO } from "./mappers";
 import { announce, groupEvent } from "./realtime";
+import { guardAway, guardOf, setTokenWriteGuard } from "./tokenWriteGuard";
 import { requireUser } from "./users";
 import { parseInput } from "./validate";
 
@@ -87,6 +88,8 @@ export async function createWorkspace(
 			createdAt: now,
 			mcpAllowDelete: false,
 			appearance: null,
+			tokenWriteGuard: null,
+			tokenWriteGuardWho: null,
 		};
 		await tx.insert(workspaces).values(row);
 		await tx.insert(memberships).values({
@@ -132,7 +135,7 @@ export async function listWorkspaces(
 			.select()
 			.from(workspaces)
 			.orderBy(...order);
-		return rows.map(toWorkspaceDTO);
+		return rows.map((row) => toWorkspaceDTO(row));
 	}
 	const rows = await ctx.db
 		.select({ workspace: workspaces })
@@ -143,17 +146,24 @@ export async function listWorkspaces(
 	return rows.map((r) => toWorkspaceDTO(r.workspace));
 }
 
+/** Whether the workspace's token write pause is in force now (no query). */
+const pauseInForce = (ctx: Ctx, ws: typeof workspaces.$inferSelect) =>
+	guardAway(guardOf(ws), ctx.hooks);
+
 export async function getWorkspace(
 	ctx: Ctx,
 	actor: Actor,
 	ref: string,
 ): Promise<WorkspaceDTO> {
 	const ws = await resolveWorkspace(ctx.db, ref);
-	await assertCan(ctx, actor, "workspace.read", {
-		type: "workspace",
-		workspaceId: ws.id,
-	});
-	return toWorkspaceDTO(ws);
+	const resource = { type: "workspace", workspaceId: ws.id } as const;
+	await assertCan(ctx, actor, "workspace.read", resource);
+	// Only a pause in force costs a check, and only its admins (with a session) are told.
+	const writesPaused =
+		pauseInForce(ctx, ws) &&
+		!(actor.kind === "user" && actor.token) &&
+		(await can(ctx, actor, "workspace.manage", resource));
+	return toWorkspaceDTO(ws, { writesPaused });
 }
 
 export async function updateWorkspace(
@@ -185,7 +195,11 @@ export async function updateWorkspace(
 				throw await slugConflict(tx, patch.slug);
 			changes.slug = patch.slug;
 		}
-		if (Object.keys(changes).length === 0) return toWorkspaceDTO(ws);
+		// It passed `workspace.manage`: an admin, told about a pause in force.
+		const writesPaused =
+			pauseInForce(ctx, ws) && !(actor.kind === "user" && actor.token);
+		if (Object.keys(changes).length === 0)
+			return toWorkspaceDTO(ws, { writesPaused });
 		await tx.update(workspaces).set(changes).where(eq(workspaces.id, ws.id));
 		announce(tx, groupEvent("members", ws.id, null, actor, ctx));
 		const renamed = {
@@ -210,6 +224,39 @@ export async function updateWorkspace(
 				targetId: ws.id,
 				data: { mcpAllowDelete: changes.mcpAllowDelete },
 			});
-		return toWorkspaceDTO({ ...ws, ...changes });
+		return toWorkspaceDTO({ ...ws, ...changes }, { writesPaused });
+	});
+}
+
+/**
+ * Settings → Agents & MCP, "Resume": a workspace admin (or an installation
+ * admin), signed in, lifts the token write pause left by an extension that is
+ * no longer here. While that extension is the active one, it is a conflict:
+ * the pause is its to change. Nothing to lift is not an error.
+ */
+export async function liftTokenWriteGuard(
+	ctx: Ctx,
+	actor: Actor,
+	ref: string,
+): Promise<void> {
+	assertNoToken(actor);
+	await runTx(ctx, async (tx) => {
+		const ws = await resolveWorkspace(tx, ref);
+		await assertCan(
+			ctx,
+			actor,
+			"workspace.manage",
+			{ type: "workspace", workspaceId: ws.id },
+			tx,
+		);
+		const guard = guardOf(ws);
+		if (guard === null) return;
+		if (!guardAway(guard, ctx.hooks))
+			throw new PulsoError(
+				"conflict",
+				"La extensión que puso la pausa está activa: cámbialo en sus ajustes",
+			);
+		await setTokenWriteGuard(ctx, tx, actor, ws.id, null);
+		announce(tx, groupEvent("members", ws.id, null, actor, ctx));
 	});
 }
