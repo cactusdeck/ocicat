@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useProject, useProjects } from "../../api/projects";
 import { useT } from "../../i18n";
 import { Dialog } from "../../ui";
+import { Notice } from "../common/Notice";
 import { ProjectBadge } from "../projects/ProjectBadge";
 import { useShell } from "../shell/ShellContext";
 import { CreateTaskDialog } from "../tasks/CreateTaskDialog";
@@ -31,13 +32,10 @@ export default function NewTaskFlow({
 	const projects = useProjects(workspace?.id);
 	const open = useProject(workspace?.id, picked ?? projectKey);
 	const key = picked ?? projectKey;
-	// Where the person may not write (archived, or `rights.write` says no), ask for another project.
-	const usable =
-		open.data &&
-		open.data.archivedAt === null &&
-		open.data.rights?.write !== false
-			? open.data
-			: null;
+	const target = open.data?.archivedAt === null ? open.data : undefined;
+	// Where the person may not write (`rights.write`), say so and ask for another project.
+	const closed = target?.rights?.write === false ? target : null;
+	const usable = target && !closed ? target : null;
 
 	if (key && usable) {
 		return (
@@ -64,6 +62,9 @@ export default function NewTaskFlow({
 			description={t("newTask.pick.description")}
 			returnFocusTo={origin}
 		>
+			{closed ? (
+				<Notice>{t("newTask.pick.closed", { name: closed.name })}</Notice>
+			) : null}
 			{choices.length === 0 ? (
 				<p className={styles.help}>{t("newTask.pick.none")}</p>
 			) : (

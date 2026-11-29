@@ -386,6 +386,8 @@ const es = {
 	"views.dialog.saveTitle": "Guardar vista",
 	"views.dialog.renameTitle": "Renombrar vista",
 	"views.dialog.name": "Nombre",
+	"views.dialog.rightsShare":
+		"Solo puedes guardar vistas personales: compartir aquí requiere permiso para editar el proyecto.",
 	"views.dialog.guestShare":
 		"Las personas invitadas solo pueden guardar vistas personales",
 	"views.deleteTitle": "Eliminar la vista «{name}»",
@@ -1191,6 +1193,8 @@ const es = {
 	"palette.cmd.language": "Idioma: {name}",
 	"palette.cmd.workspace": "Cambiar al espacio {name}",
 	"palette.task.in": "en {project}",
+	"newTask.pick.closed":
+		"No puedes crear tareas en {name}: no tienes permiso para cambiar sus tareas. Elige otro proyecto.",
 	"newTask.pick.title": "¿En qué proyecto?",
 	"newTask.pick.description":
 		"La tarea nueva se crea en el proyecto que elijas.",

@@ -75,6 +75,52 @@ describe("a member the project's rights let only read and comment", () => {
 		await expectNoA11yViolations();
 	});
 
+	it("cannot share a view in the project: no menu item, and the box says why without speaking of guests", async () => {
+		const { user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
+			db: {
+				...cannotWrite,
+				views: [
+					{
+						id: "v1",
+						workspaceId: "w1",
+						projectId: "p1",
+						ownerId: "u2",
+						name: "Alta prioridad",
+						shared: false,
+						config: {
+							layout: "list",
+							filter: { conditions: [] },
+							sort: { field: "rank", dir: "asc" },
+							groupBy: "status",
+						},
+						createdAt: 1_700_000_000_000,
+						updatedAt: 1_700_000_000_000,
+					},
+				],
+			},
+		});
+		await user.click(
+			await screen.findByRole("button", { name: "Alta prioridad" }),
+		);
+		const menu = await screen.findByRole("menu");
+		expect(within(menu).getByText("Renombrar…")).toBeInTheDocument();
+		expect(
+			within(menu).queryByText("Compartir con quien ve este proyecto"),
+		).toBeNull();
+		await user.click(within(menu).getByText("Guardar como nueva…"));
+		const dialog = await screen.findByRole("dialog", { name: "Guardar vista" });
+		expect(
+			within(dialog).getByRole("checkbox", {
+				name: /Compartir con quien ve este proyecto/,
+			}),
+		).toBeDisabled();
+		expect(
+			within(dialog).getByText(
+				"Solo puedes guardar vistas personales: compartir aquí requiere permiso para editar el proyecto.",
+			),
+		).toBeInTheDocument();
+	});
+
 	it("sees the templates without the ways to change them", async () => {
 		await renderApp("/w/acme/p/PUL/settings/templates", {
 			db: { ...cannotWrite, templates: [makeTemplate()] },
@@ -119,15 +165,44 @@ describe("pages of the whole workspace", () => {
 		);
 	});
 
-	it("make c in such a project ask for another one", async () => {
+	it("make c in such a project say why, and ask for another one", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: cannotWrite,
 		});
 		await screen.findByText("Preparar el lanzamiento");
 		await user.keyboard("c");
+		const dialog = await screen.findByRole("dialog", {
+			name: "¿En qué proyecto?",
+		});
+		expect(within(dialog).getByRole("note")).toHaveTextContent(
+			"No puedes crear tareas en Pulso: no tienes permiso para cambiar sus tareas. Elige otro proyecto.",
+		);
+		await expectNoA11yViolations();
+		// Picking it again says so again, rather than asking in silence.
+		await user.click(within(dialog).getByRole("button", { name: /Pulso/ }));
 		expect(
-			await screen.findByRole("dialog", { name: "¿En qué proyecto?" }),
+			within(
+				await screen.findByRole("dialog", { name: "¿En qué proyecto?" }),
+			).getByRole("note"),
+		).toHaveTextContent("No puedes crear tareas en Pulso");
+		await user.click(
+			within(
+				screen.getByRole("dialog", { name: "¿En qué proyecto?" }),
+			).getByRole("button", { name: /Operaciones/ }),
+		);
+		expect(
+			await screen.findByRole("dialog", { name: "Nueva tarea" }),
 		).toBeInTheDocument();
+	});
+
+	it("make c outside any closed project ask with no notice, as before", async () => {
+		const { user } = await renderApp("/w/acme", { db: { tasks: tasks() } });
+		await screen.findByRole("heading", { level: 1 });
+		await user.keyboard("c");
+		const dialog = await screen.findByRole("dialog", {
+			name: "¿En qué proyecto?",
+		});
+		expect(within(dialog).queryByRole("note")).toBeNull();
 	});
 });
 

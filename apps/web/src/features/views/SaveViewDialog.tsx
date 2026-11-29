@@ -36,6 +36,7 @@ export function SaveViewDialog({
 	config,
 	rename,
 	canShare,
+	notSharedBecause = "guest",
 	onSaved,
 }: {
 	open: boolean;
@@ -48,8 +49,10 @@ export function SaveViewDialog({
 	config: ViewConfig;
 	/** The view to rename; without it the dialog saves a new one. */
 	rename?: ViewDTO | undefined;
-	/** False for guests: the box is shown, disabled, with the reason. */
+	/** False for guests (or where the person may not write): the box is shown, disabled, with the reason. */
 	canShare: boolean;
+	/** Why `canShare` is false: a guest of the workspace, or the project's `rights`. */
+	notSharedBecause?: "guest" | "rights";
 	onSaved(view: ViewDTO): void;
 }) {
 	const t = useT();
@@ -137,7 +140,11 @@ export function SaveViewDialog({
 						</CheckRow>
 						{canShare ? null : (
 							<p id={reasonId} className={styles.reason}>
-								{t("views.dialog.guestShare")}
+								{t(
+									notSharedBecause === "guest"
+										? "views.dialog.guestShare"
+										: "views.dialog.rightsShare",
+								)}
 							</p>
 						)}
 					</div>

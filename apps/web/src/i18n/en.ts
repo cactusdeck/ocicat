@@ -379,6 +379,8 @@ const en: Record<keyof typeof es, string> = {
 	"views.dialog.saveTitle": "Save view",
 	"views.dialog.renameTitle": "Rename view",
 	"views.dialog.name": "Name",
+	"views.dialog.rightsShare":
+		"You can only save personal views: sharing here takes permission to edit the project.",
 	"views.dialog.guestShare": "Guests can only save personal views",
 	"views.deleteTitle": "Delete the view “{name}”",
 	"views.deleteHelpShared":
@@ -1183,6 +1185,8 @@ const en: Record<keyof typeof es, string> = {
 	"palette.cmd.language": "Language: {name}",
 	"palette.cmd.workspace": "Switch to workspace {name}",
 	"palette.task.in": "in {project}",
+	"newTask.pick.closed":
+		"You can't create tasks in {name}: you don't have permission to change its tasks. Pick another project.",
 	"newTask.pick.title": "Which project?",
 	"newTask.pick.description":
 		"The new task is created in the project you choose.",

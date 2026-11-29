@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Notice } from "../common/Notice";
 import { useTargetDialog } from "../common/useTargetDialog";
 import { describeError } from "../common/validation";
+import { useProjectRights } from "../projects/useProjectRights";
 import { useShell } from "../shell/ShellContext";
 import { filterSentence } from "./filterSentence";
 import { SaveViewDialog } from "./SaveViewDialog";
@@ -37,7 +38,9 @@ export function ViewPicker({
 }) {
 	const t = useT();
 	const toast = useToast();
+	// In a project, sharing is `project.write` (its `rights`); on a workspace page, its role decides.
 	const { isGuest } = useShell();
+	const rights = useProjectRights(scope.project);
 	const { workspace, project } = scope;
 	const views = useViews({ workspaceId: workspace.id, projectId: project?.id });
 	const update = useUpdateView(workspace.id);
@@ -51,6 +54,8 @@ export function ViewPicker({
 	const { viewId, open, setViewId, config } = view;
 
 	const archived = project?.archivedAt != null;
+	const canShare = project ? rights.write : !isGuest;
+	const notSharedBecause = isGuest ? "guest" : "rights";
 	const list = views.data;
 	const current = viewId ? list?.find((v) => v.id === viewId) : undefined;
 	const layouts = useExtensionLayouts();
@@ -207,7 +212,7 @@ export function ViewPicker({
 			label: t("views.rename"),
 			onSelect: renaming.openFrom,
 		});
-	if (current?.mine && !archived && (current.shared || !isGuest))
+	if (current?.mine && !archived && (current.shared || canShare))
 		actions.push({
 			id: "toggle-share",
 			label: current.shared
@@ -300,7 +305,8 @@ export function ViewPicker({
 				workspaceId={workspace.id}
 				projectId={project?.id ?? null}
 				config={config}
-				canShare={!isGuest}
+				canShare={canShare}
+				notSharedBecause={notSharedBecause}
 				onSaved={(saved) => {
 					setViewId(saved.id);
 					toast.show({
@@ -315,7 +321,8 @@ export function ViewPicker({
 				projectId={project?.id ?? null}
 				config={config}
 				rename={current}
-				canShare={!isGuest}
+				canShare={canShare}
+				notSharedBecause={notSharedBecause}
 				onSaved={() =>
 					toast.show({ title: t("views.toast.renamed"), tone: "success" })
 				}
