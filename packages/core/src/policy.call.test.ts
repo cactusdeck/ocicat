@@ -30,6 +30,11 @@ describe("q.call: the identity of one service call, shown to policies", () => {
 		const call = firstCalls[0];
 		expect(call).toBeDefined();
 		expect(firstCalls.every((c) => c === call)).toBe(true);
+		// Only an identity: frozen, empty, nothing of the memo behind it.
+		expect(Object.isFrozen(call)).toBe(true);
+		expect(Object.keys(call ?? { x: 1 })).toEqual([]);
+		expect(call).not.toHaveProperty("user");
+		expect(call).not.toHaveProperty("db");
 
 		r.seen.length = 0;
 		await readableProjectIds(ctx, as(w.bob.id), w.ws.id);
@@ -40,7 +45,7 @@ describe("q.call: the identity of one service call, shown to policies", () => {
 		expect(second[0]).not.toBe(call);
 	});
 
-	it("is absent from a lone check, and from checks made with a memo of another call's db", async () => {
+	it("is absent from a lone check, and from checks made with a memo made for another actor", async () => {
 		const w = await setupTasks();
 		const r = recorder();
 		const ctx: Ctx = { ...w.ctx, policies: [r.policy] };
@@ -52,7 +57,7 @@ describe("q.call: the identity of one service call, shown to policies", () => {
 		await can(ctx, as(w.bob.id), "project.read", resource);
 		expect(r.seen).toEqual([{ action: "project.read", call: undefined }]);
 
-		// A memo is only usable for the actor and the db it was made for.
+		// A memo is only usable for the actor (and db, and workspace) it was made for.
 		r.seen.length = 0;
 		const memo = createAccessMemo(ctx, as(w.ana.id), w.ws.id);
 		await can(ctx, as(w.bob.id), "project.read", resource, ctx.db, memo);

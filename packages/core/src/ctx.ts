@@ -80,10 +80,11 @@ export type Actor =
 /**
  * Authorization middleware: call `next()` to defer to the following policy.
  *
- * `call` is an opaque identity of ONE service call: the checks one call makes in one workspace
- * with one `db` share it, and no other call ever sees the same object. A policy may use it as the
- * key of a `WeakMap` to remember what it read during that call, and never beyond it (no answer
- * outlives the call that asked). It is absent from a lone check: then there is nothing to remember.
+ * `call` is an opaque, empty, frozen identity of ONE service call: the checks that call makes with
+ * its access memo share it (one memo per workspace and `db`), and no other call ever sees the same
+ * object. Checks the call makes without its memo do not get it. A policy may use it as the key of a
+ * `WeakMap` to remember what it read during that call, and never beyond it (no answer outlives the
+ * call that asked). It is absent from a lone check: then there is nothing to remember.
  */
 export type Policy = (
 	q: {

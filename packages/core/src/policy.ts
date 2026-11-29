@@ -177,6 +177,8 @@ export interface AccessMemo {
 	readonly userId: string | null;
 	/** The token the memo was made for (`null` = a cookie session or the system). */
 	readonly tokenId: string | null;
+	/** An empty frozen object, this memo's (and so this call's) identity for policies: `q.call`. */
+	readonly call: object;
 	user(): Promise<{
 		isInstanceAdmin: boolean;
 		disabledAt: number | null;
@@ -207,6 +209,7 @@ export function createAccessMemo(
 		db,
 		userId,
 		tokenId: tokenOf(actor)?.id ?? null,
+		call: Object.freeze({}),
 		user: once(async () => (userId ? loadUser(db, userId) : null)),
 		role: once(async () => (userId ? loadRole(db, workspaceId, userId) : null)),
 		visibility: once(async () => {
@@ -375,8 +378,8 @@ export const communityPolicy: Policy = communityWith();
  * Community's. An extension's own `ext.*` actions are the policy's to decide.
  * `memo` (one service call, same `db`) only saves queries: it changes no answer,
  * and extension policies are still called for every resource. When it is usable,
- * policies receive it as `q.call`, an identity they may remember things by for
- * that call only (see `Policy`).
+ * policies receive its `call` as `q.call`, an empty identity they may remember
+ * things by for that call only (see `Policy`).
  */
 export async function can(
 	ctx: Ctx,
@@ -397,9 +400,9 @@ export async function can(
 
 	// Policies read through `ctx.db`; point it at `db` so a transaction is honoured.
 	const scoped = db === ctx.db ? ctx : ({ ...ctx, db } as Ctx);
-	// The memo is made for one call and one db: it doubles as that call's identity (`q.call`).
+	// The memo is made for one call and one db: its own empty identity is that call's (`q.call`).
 	const q = m
-		? { ctx: scoped, actor, action, resource, call: m as object }
+		? { ctx: scoped, actor, action, resource, call: m.call }
 		: { ctx: scoped, actor, action, resource };
 	const community = communityWith(m);
 	const policies = scoped.policies;
