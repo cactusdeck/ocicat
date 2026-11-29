@@ -194,6 +194,49 @@ describe("host.brand.set changes the brand of the active extension", () => {
 	});
 });
 
+describe("host.brand.set with hostile parts keeps a working brand", () => {
+	it.each([
+		{
+			name: "a line break in the name",
+			parts: { appName: "Acme\nOtra" } as BrandParts,
+			ignored: ["appName"],
+		},
+		{
+			name: "CSS over 256 KB",
+			parts: {
+				css: async () => `a{}/*${"x".repeat(256 * 1024)}*/`,
+			} as BrandParts,
+			ignored: [],
+		},
+		{
+			name: "a mail template that throws",
+			parts: {
+				mail: async () => {
+					throw new Error("roto por dentro");
+				},
+			} as BrandParts,
+			ignored: [],
+		},
+	])(
+		"$name: set answers, the page and the mail still work",
+		async ({ parts, ignored }) => {
+			const w = await world();
+			const host = w.hostOf(await w.activate());
+			const base = await w.css();
+			expect(await host.brand.set(parts)).toEqual({ applied: true, ignored });
+			expect(w.t.extensions.status().state).toBe("active");
+			// The name is never broken, the CSS is the theme's or the module's (never cut), a mail goes out.
+			const { appName } = (await w.instance()).branding;
+			expect(appName).not.toContain("\n");
+			const css = await w.css();
+			expect(css.length).toBeLessThanOrEqual(base.length + 256 * 1024);
+			const mail = await w.testMail();
+			expect(mail.text).toContain("Hola");
+			expect(mail.html).toContain("Hola");
+		},
+	);
+});
+
 describe("host.brand.set and the activation it belongs to", () => {
 	it("once deactivated it changes nothing: Pulso's brand stays", async () => {
 		const w = await world();
@@ -274,6 +317,39 @@ describe("host.brand.set and the activation it belongs to", () => {
 		});
 		expect(w.t.ctx.hooks.brand?.appName).toBe("Dos");
 		expect(w.t.extensions.mcpName()).toBe("dos");
+	});
+
+	it("swapped out between its check and its transaction: applied false, and nothing listed as ignored", async () => {
+		const w = await world();
+		const stopping = deferred();
+		const letStop = deferred();
+		const old = w.hostOf(
+			await w.activate({
+				id: "uno",
+				parts: {
+					stop: async () => {
+						stopping.resolve();
+						await letStop.promise;
+					},
+				},
+			}),
+		);
+		const activating = w.t.extensions.activate(
+			sampleExtension({ id: "dos", parts: { brand: { appName: "Dos" } } }),
+		);
+		// The old one is stopping (still plugged in); hold the queue, then let the swap line up in it.
+		await stopping.promise;
+		const hold = deferred();
+		const held = runTx(w.t.ctx, () => hold.promise);
+		letStop.resolve();
+		await new Promise((r) => setTimeout(r, 0));
+		// Checked while still plugged in (its bidi name is ignored), applied after the swap: too late.
+		const answer = old.brand.set({ appName: "a\u202eb" });
+		hold.resolve();
+		await held;
+		expect(await answer).toEqual({ applied: false, ignored: [] });
+		expect((await activating).state).toBe("active");
+		expect((await w.instance()).branding.appName).toBe("Dos");
 	});
 
 	it("rejects at once inside a transaction", async () => {

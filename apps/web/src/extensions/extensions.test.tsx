@@ -652,7 +652,10 @@ describe("a brand changed while the extension is active", () => {
 		const reads = (db: FakeDb) =>
 			db.reads.filter((r) => r === "/instance").length;
 		const realtime = installRealtime();
-		const { db, go } = await renderApp("/w/acme/p/PUL/board", {});
+		// Control: with Pulso's brand the sign-in screens say it.
+		const { db, go } = await renderApp("/unsubscribe/un-enlace", {});
+		expect(await screen.findByText("Funciona con Pulso")).toBeInTheDocument();
+		await go("/w/acme/p/PUL/board");
 		await screen.findByRole("navigation", { name: "Secciones del proyecto" });
 		await waitFor(() => expect(realtime.open).toBe(1));
 		const before = reads(db);

@@ -700,7 +700,8 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			}
 			throw e;
 		}
-		return { applied: was !== null, ignored };
+		// Not applied (swapped out meanwhile): nothing of it was taken, so nothing was ignored either.
+		return was ? { applied: true, ignored } : { applied: false, ignored: [] };
 	};
 
 	/**
