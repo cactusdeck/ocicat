@@ -262,7 +262,7 @@ El trozo corre en **el mismo origen** que Pulso y con **la sesión de la persona
 
 ### Eventos en vivo
 
-Desde el servidor, `announceExt` publica `{ type: "ext", ext, name, workspaceId, projectId?, ids }`, con 200 ids como mucho y **solo ids**. Con `projectId` lo recibe quien lee ese proyecto; sin él, quien lee el espacio. La web llama a `invalidate` y el módulo vuelve a pedir su API, que comprueba los permisos.
+Desde el servidor, `announceExt` publica `{ type: "ext", ext, name, workspaceId, projectId?, ids }`, con 200 ids como mucho y **solo ids**. Con `projectId` lo recibe quien lee ese proyecto; sin él, quien lee el espacio. La web llama a `invalidate` y el módulo vuelve a pedir su API, que comprueba los permisos. Los eventos en vivo que llegan juntos (en 150 ms, o mientras el refresco anterior sigue en vuelo) se aplican en un solo refresco: lo que `invalidate` marca con `qc.invalidateQueries(filtros)` queda obsoleto en el momento y se vuelve a pedir una vez, al final, junto con lo de Pulso. Una llamada con opciones propias o con un `refetchType` distinto de las consultas activas se aplica tal cual.
 
 ## Probar con la extensión neutra
 

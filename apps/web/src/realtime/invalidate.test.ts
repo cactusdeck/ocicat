@@ -2,6 +2,10 @@ import type { LiveEvent } from "@cactusdeck/pulso-shared";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	resetExtensionsForTests,
+	settleExtension,
+} from "../extensions/registry";
+import {
 	createBatcher,
 	eventKey,
 	holdProject,
@@ -470,6 +474,124 @@ describe("batching by key", () => {
 			stop();
 		},
 	);
+
+	/** An active query of `key` whose answer takes `answerMs`; counts what it was asked. */
+	function onScreen(
+		qc: QueryClient,
+		key: readonly unknown[] | undefined,
+		answerMs: number,
+	) {
+		const seen = { asked: 0, cancelled: 0 };
+		const observer = new QueryObserver(qc, {
+			queryKey: key as unknown[],
+			queryFn: ({ signal }) => {
+				seen.asked++;
+				signal.addEventListener("abort", () => {
+					seen.cancelled++;
+				});
+				return new Promise((resolve) =>
+					setTimeout(() => resolve(seen.asked), answerMs),
+				);
+			},
+		});
+		const stop = observer.subscribe(() => {});
+		return { seen, stop };
+	}
+
+	it("what comes while a refresh is in flight is asked for once it answers, not later", async () => {
+		const qc = new QueryClient();
+		const search = onScreen(qc, KEYS.searchWs, 1000);
+		await vi.advanceTimersByTimeAsync(1000);
+		const batcher = createBatcher(qc);
+		batcher.push(task("updated", "t1"));
+		// Asked at 150 ms; it answers 1 s later.
+		await vi.advanceTimersByTimeAsync(300);
+		batcher.push(task("updated", "t2"));
+		await vi.advanceTimersByTimeAsync(990);
+		expect(search.seen.asked).toBe(2);
+		// The answer at 1150 ms, then the usual wait.
+		await vi.advanceTimersByTimeAsync(20);
+		expect(search.seen.asked).toBe(3);
+		expect(search.seen.cancelled).toBe(0);
+		search.stop();
+	});
+
+	it("an update and then a delete of the same task, both while a refresh is in flight, refresh what each one touches", async () => {
+		const qc = new QueryClient();
+		const search = onScreen(qc, KEYS.searchWs, 1000);
+		const unread = onScreen(qc, KEYS.inboxCount, 10);
+		await vi.advanceTimersByTimeAsync(1000);
+		const batcher = createBatcher(qc);
+		batcher.push(task("moved", "t9"));
+		await vi.advanceTimersByTimeAsync(200);
+		// In flight now: both wait for it.
+		batcher.push(task("updated", "t1"));
+		batcher.push(task("deleted", "t1"));
+		await vi.advanceTimersByTimeAsync(2000);
+		// Only the delete changes the unread number.
+		expect(unread.seen.asked).toBe(2);
+		search.stop();
+		unread.stop();
+	});
+
+	it("two theme changes in one wait leave the stylesheet on the newer one", async () => {
+		const link = document.createElement("link");
+		link.rel = "stylesheet";
+		link.href = "/theme.css?v=1";
+		document.head.append(link);
+		try {
+			const batcher = createBatcher(new QueryClient());
+			const theme = (version: number): LiveEvent => ({
+				type: "theme",
+				workspaceId: WS,
+				version,
+				at: 1,
+			});
+			batcher.push(theme(2));
+			batcher.push(theme(3));
+			await vi.advanceTimersByTimeAsync(150);
+			expect(link.getAttribute("href")).toBe("/theme.css?v=3");
+		} finally {
+			link.remove();
+		}
+	});
+
+	it("a module's events of one wait are one refresh of what its invalidator marks", async () => {
+		settleExtension({
+			id: "sample",
+			parts: {
+				invalidate: (client, { ids }) => {
+					void client.invalidateQueries({
+						queryKey: ["ext", "sample", ids[0]],
+					});
+					void client.invalidateQueries({
+						queryKey: ["ext", "sample", "list"],
+					});
+				},
+			},
+		});
+		try {
+			const qc = new QueryClient();
+			const list = onScreen(qc, ["ext", "sample", "list"], 50);
+			await vi.advanceTimersByTimeAsync(60);
+			const batcher = createBatcher(qc);
+			for (let i = 0; i < 10; i++)
+				batcher.push({
+					type: "ext",
+					ext: "sample",
+					name: "notes",
+					workspaceId: WS,
+					ids: [`n${i}`],
+					at: 1,
+				});
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(list.seen.asked).toBe(2);
+			expect(list.seen.cancelled).toBe(0);
+			list.stop();
+		} finally {
+			resetExtensionsForTests();
+		}
+	});
 
 	it("a refresh that never answers holds the next one back for 5 s at most", async () => {
 		const qc = new QueryClient();

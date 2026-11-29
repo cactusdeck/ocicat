@@ -17,8 +17,12 @@ import {
 // for a while (the next navigation failed with ERR_CONNECTION_RESET). Servers of its own (see
 // playwright.config.ts): the hundred projects stay out of every other spec.
 const PROJECTS = 100;
-/** Requests the page may see cancelled while the burst lasts (before the fix: hundreds). */
-const MAX_CANCELLED = 10;
+/**
+ * Requests the page may see cancelled while the burst lasts (before the fix: 900 to 1,200). A
+ * refresh still in flight after 5 s is cancelled by the next one: «Mis tareas» has some 12 lists
+ * on screen, so this allows two such refreshes on a very busy machine.
+ */
+const MAX_CANCELLED = 24;
 const MIA = { name: "Mia Burst", email: "mia.burst@example.com" };
 
 test("a burst of access changes to 100 projects is a few refreshes of «Mis tareas», and the next page loads", async ({
@@ -79,6 +83,7 @@ test("a burst of access changes to 100 projects is a few refreshes of «Mis tare
 			await expect.poll(() => seen.watching()).toBe(true);
 			await expect.poll(() => seen.inFlight()).toBe(0);
 			const cancelledBefore = seen.cancelled.length;
+			const askedBefore = seen.asked();
 
 			for (let from = 0; from < ids.length; from += 10)
 				await Promise.all(
@@ -95,6 +100,9 @@ test("a burst of access changes to 100 projects is a few refreshes of «Mis tare
 				.poll(() => seen.accessEvents(), { timeout: 30_000 })
 				.toBe(PROJECTS);
 			await expect.poll(() => seen.inFlight(), { timeout: 30_000 }).toBe(0);
+			// The page did refresh its lists, a few times...
+			expect(seen.asked() - askedBefore).toBeGreaterThan(0);
+			// ...and cancelled (almost) none of it.
 			const cancelled = seen.cancelled.slice(cancelledBefore);
 			expect(
 				cancelled.length,
@@ -117,11 +125,14 @@ test("a burst of access changes to 100 projects is a few refreshes of «Mis tare
 /** What the page asks the API for, what it cancelled, and the live frames it received. */
 function watch(page: Page) {
 	const open = new Set<unknown>();
+	let asked = 0;
 	const cancelled: string[] = [];
 	const frames: string[] = [];
 	const isApi = (url: string) => new URL(url).pathname.startsWith("/api/");
 	page.on("request", (r) => {
-		if (isApi(r.url())) open.add(r);
+		if (!isApi(r.url())) return;
+		asked++;
+		open.add(r);
 	});
 	page.on("requestfinished", (r) => {
 		open.delete(r);
@@ -137,6 +148,7 @@ function watch(page: Page) {
 	);
 	return {
 		cancelled,
+		asked: () => asked,
 		inFlight: () => open.size,
 		watching: () => frames.some((f) => f.includes('"kind":"watching"')),
 		accessEvents: () =>

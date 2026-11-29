@@ -210,7 +210,7 @@ function licenseServer(
 }
 
 // SQLite: one isolated server (own port and data dir) per theme/language, so they run in
-// parallel, mail in light Spanish and in dark English, and the burst in dark English.
+// parallel, and mail in light Spanish and in dark English.
 const sqliteServers: Server[] = [
 	...matrix.map(({ locale, theme }, index) =>
 		chainServer(BASE_PORT + index, `${theme}-${locale}`, locale, theme, false),
@@ -229,7 +229,6 @@ const sqliteServers: Server[] = [
 			false,
 		),
 	),
-	burstServer(BASE_PORT + matrix.length + 2, "burst", "en", "dark", false),
 ];
 
 // PostgreSQL: the same specs (no copies) once more, in light Spanish, each server on a
@@ -238,7 +237,6 @@ const PG_PORT = BASE_PORT + sqliteServers.length;
 const postgresServers: Server[] = [
 	chainServer(PG_PORT, "light-es-pg", "es", "light", true),
 	mailServer(PG_PORT + 1, "mail-light-es-pg", "es", "light", true),
-	burstServer(PG_PORT + 2, "burst-pg", "es", "light", true),
 ];
 
 // The license spec once per database: SQLite in light Spanish, PostgreSQL in dark English.
@@ -254,10 +252,21 @@ const licenseServers: Server[] = licenseRun
 		]
 	: [];
 
+// The burst spec once per database: SQLite in dark English, PostgreSQL in light Spanish. Ports of
+// its own, after every other server's (4310 on) and not `pnpm check:perf`'s (4320).
+const BURST_PORT = 4330;
+const burstServers: Server[] = [
+	...(onSqlite ? [burstServer(BURST_PORT, "burst", "en", "dark", false)] : []),
+	...(onPostgres
+		? [burstServer(BURST_PORT + 1, "burst-pg", "es", "light", true)]
+		: []),
+];
+
 const allServers = [
 	...(onSqlite ? sqliteServers : []),
 	...(onPostgres ? postgresServers : []),
 	...licenseServers,
+	...burstServers,
 ];
 
 // `perf.spec.ts` is not in any of these: it has its own config (`pnpm check:perf`).

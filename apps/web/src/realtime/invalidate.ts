@@ -268,13 +268,19 @@ function staleTemplates(qc: QueryClient) {
 	});
 }
 
-/** Events of the same thing in one wait are one event (see `createBatcher`). */
+/**
+ * Events of the same thing in one wait are one event (see `createBatcher`), the latest: the key holds
+ * everything `invalidateFor` reads from an event, so two events of one key refresh the same, apart
+ * from what they carry (a theme's version), where the latest is the one that counts.
+ */
 export function eventKey(event: LiveEvent): string | null {
 	switch (event.type) {
+		// The project too: a task that moved between projects must refresh both.
 		case "task":
+			// ...and what happened: a delete refreshes more than an update of the same task.
+			return `task:${event.op}:${event.taskId}:${event.projectId}`;
 		case "comments":
-			// The project too: a task that moved between projects must refresh both.
-			return `${event.type}:${event.taskId}:${event.projectId}`;
+			return `comments:${event.taskId}:${event.projectId}`;
 		case "project":
 			return `project:${event.projectId}:${event.op}`;
 		case "labels":
@@ -387,8 +393,10 @@ function held(qc: QueryClient, event: LiveEvent, key: string): boolean {
  * all of them, not once per event. Each refetch cancels the one in flight, so a burst of events
  * about many projects (an admin changing the access of 100 of them) was a request per event for
  * every list on screen: as many connections the browser opens and drops, and searches the server
- * answers for nobody, until it stops taking new connections. A module's events keep their own
- * refresh. Returns the refresh while some of it is in flight (`null` when nothing is).
+ * answers for nobody, until it stops taking new connections. A module's invalidator gets the same
+ * client. An invalidation that asks for something else (options of its own, or a `refetchType`
+ * other than the active queries) goes through as it is. Returns the refresh while some of it is in
+ * flight (`null` when nothing is).
  */
 export function invalidateMany(
 	qc: QueryClient,
@@ -398,8 +406,14 @@ export function invalidateMany(
 	const marking = new Proxy(qc, {
 		get(target, prop) {
 			if (prop === "invalidateQueries")
-				return (filters: InvalidateQueryFilters = {}) => {
-					if (filters.refetchType !== "none")
+				return (
+					filters: InvalidateQueryFilters = {},
+					options?: InvalidateOptions,
+				) => {
+					const type = filters.refetchType ?? "active";
+					if (options !== undefined || (type !== "active" && type !== "none"))
+						return target.invalidateQueries(filters, options);
+					if (type === "active")
 						for (const q of target.getQueryCache().findAll(filters))
 							touched.add(q);
 					return target.invalidateQueries({ ...filters, refetchType: "none" });
@@ -408,8 +422,7 @@ export function invalidateMany(
 			return typeof value === "function" ? value.bind(target) : value;
 		},
 	});
-	for (const event of events)
-		invalidateFor(event.type === "ext" ? qc : marking, event);
+	for (const event of events) invalidateFor(marking, event);
 	if (touched.size === 0) return null;
 	const refresh = qc.refetchQueries({
 		type: "active",
@@ -425,9 +438,11 @@ export const MAX_REFRESH_WAIT_MS = 5000;
 
 /**
  * Live events wait `ms` from the first one, and then everything that came meanwhile is one refresh
- * (`invalidateMany`); the same thing twice in a wait counts once. While that refresh is in flight
- * the next one waits for it (up to `MAX_REFRESH_WAIT_MS`) instead of cancelling it: a server slower
- * than the wait gets one request per list at a time, not a cancelled one per wait.
+ * (`invalidateMany`); the same thing twice in a wait counts once (`eventKey`). While that refresh
+ * is in flight the next one waits for it (up to `MAX_REFRESH_WAIT_MS`) instead of cancelling it: a
+ * server slower than the wait gets one request per list at a time, not a cancelled one per wait.
+ * The wait is for every event, also one that touches nothing in flight: under a slow server a
+ * change shows after that refresh plus the wait (5.15 s at most), not after 150 ms.
  */
 export function createBatcher(
 	qc: QueryClient,
@@ -474,7 +489,9 @@ export function createBatcher(
 	return {
 		push(event: LiveEvent) {
 			const key = eventKey(event);
-			if (key === null || pending.has(key)) return;
+			if (key === null) return;
+			// The latest of a key is the one that counts (a theme's version).
+			pending.delete(key);
 			pending.set(key, event);
 			start();
 		},
