@@ -1,5 +1,5 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createBatcher,
@@ -8,6 +8,7 @@ import {
 	invalidateAll,
 	invalidateFor,
 	MAX_HOLD_MS,
+	MAX_REFRESH_WAIT_MS,
 } from "./invalidate";
 
 const WS = "w1";
@@ -419,6 +420,79 @@ describe("batching by key", () => {
 		batcher.push(progress("i2"));
 		vi.advanceTimersByTime(150);
 		expect(spy.mock.calls.length).toBe(one * 3);
+	});
+
+	it.each([
+		// A request at most per 150 ms wait (and the one before them).
+		["fast", 50, 4],
+		// A server slower than the wait: the next refresh waits for the one in flight.
+		["slow", 400, 3],
+	] as const)(
+		"a burst about many projects asks a %s server for what is on screen a few times, and cancels none of it",
+		async (_, answerMs, most) => {
+			// «Mis tareas» open while an admin changes the access of 100 projects, 10 at a time: each
+			// event refreshes the same workspace searches. One request per event, each cancelling the
+			// last, is a new connection per request and a server answering searches nobody reads.
+			const qc = new QueryClient();
+			let asked = 0;
+			let cancelled = 0;
+			const observer = new QueryObserver(qc, {
+				queryKey: KEYS.searchWs as unknown[],
+				queryFn: ({ signal }) => {
+					asked++;
+					signal.addEventListener("abort", () => {
+						cancelled++;
+					});
+					return new Promise((resolve) =>
+						setTimeout(() => resolve(asked), answerMs),
+					);
+				},
+			});
+			const stop = observer.subscribe(() => {});
+			await vi.advanceTimersByTimeAsync(answerMs + 10);
+			expect(asked).toBe(1);
+			const batcher = createBatcher(qc);
+			const access = (projectId: string): LiveEvent => ({
+				type: "project",
+				op: "access",
+				projectId,
+				...base,
+			});
+			for (let from = 0; from < 100; from += 10) {
+				for (let i = 0; i < 10; i++) batcher.push(access(`p${from + i}`));
+				await vi.advanceTimersByTimeAsync(40);
+			}
+			await vi.advanceTimersByTimeAsync(3000);
+			// 400 ms of events.
+			expect(asked - 1).toBeGreaterThan(0);
+			expect(asked - 1).toBeLessThanOrEqual(most);
+			expect(cancelled).toBe(0);
+			stop();
+		},
+	);
+
+	it("a refresh that never answers holds the next one back for 5 s at most", async () => {
+		const qc = new QueryClient();
+		let asked = 0;
+		const observer = new QueryObserver(qc, {
+			queryKey: KEYS.searchWs as unknown[],
+			queryFn: () => {
+				asked++;
+				return asked === 1 ? Promise.resolve(asked) : new Promise(() => {});
+			},
+		});
+		const stop = observer.subscribe(() => {});
+		await vi.advanceTimersByTimeAsync(10);
+		const batcher = createBatcher(qc);
+		batcher.push(task("updated", "t1"));
+		await vi.advanceTimersByTimeAsync(150);
+		expect(asked).toBe(2);
+		batcher.push(task("updated", "t2"));
+		await vi.advanceTimersByTimeAsync(MAX_REFRESH_WAIT_MS - 200);
+		expect(asked).toBe(2);
+		await vi.advanceTimersByTimeAsync(400);
+		expect(asked).toBe(3);
+		stop();
 	});
 
 	it("presence is not refreshed and cancel drops what waits", () => {

@@ -1,6 +1,7 @@
 import type { LiveEvent } from "@cactusdeck/pulso-shared";
 import type {
 	InvalidateOptions,
+	InvalidateQueryFilters,
 	Query,
 	QueryClient,
 } from "@tanstack/react-query";
@@ -267,7 +268,7 @@ function staleTemplates(qc: QueryClient) {
 	});
 }
 
-/** Events of the same thing in a short time are one refresh: the first starts the wait, the rest ride on it. */
+/** Events of the same thing in one wait are one event (see `createBatcher`). */
 export function eventKey(event: LiveEvent): string | null {
 	switch (event.type) {
 		case "task":
@@ -381,6 +382,53 @@ function held(qc: QueryClient, event: LiveEvent, key: string): boolean {
 	return true;
 }
 
+/**
+ * The events of one wait as one refresh: every query they mark stale is asked for again once, after
+ * all of them, not once per event. Each refetch cancels the one in flight, so a burst of events
+ * about many projects (an admin changing the access of 100 of them) was a request per event for
+ * every list on screen: as many connections the browser opens and drops, and searches the server
+ * answers for nobody, until it stops taking new connections. A module's events keep their own
+ * refresh. Returns the refresh while some of it is in flight (`null` when nothing is).
+ */
+export function invalidateMany(
+	qc: QueryClient,
+	events: LiveEvent[],
+): Promise<void> | null {
+	const touched = new Set<Query>();
+	const marking = new Proxy(qc, {
+		get(target, prop) {
+			if (prop === "invalidateQueries")
+				return (filters: InvalidateQueryFilters = {}) => {
+					if (filters.refetchType !== "none")
+						for (const q of target.getQueryCache().findAll(filters))
+							touched.add(q);
+					return target.invalidateQueries({ ...filters, refetchType: "none" });
+				};
+			const value: unknown = Reflect.get(target, prop, target);
+			return typeof value === "function" ? value.bind(target) : value;
+		},
+	});
+	for (const event of events)
+		invalidateFor(event.type === "ext" ? qc : marking, event);
+	if (touched.size === 0) return null;
+	const refresh = qc.refetchQueries({
+		type: "active",
+		predicate: (q) => touched.has(q),
+	});
+	return [...touched].some((q) => q.state.fetchStatus === "fetching")
+		? refresh
+		: null;
+}
+
+/** The longest a refresh in flight holds the next one back, however long it takes. */
+export const MAX_REFRESH_WAIT_MS = 5000;
+
+/**
+ * Live events wait `ms` from the first one, and then everything that came meanwhile is one refresh
+ * (`invalidateMany`); the same thing twice in a wait counts once. While that refresh is in flight
+ * the next one waits for it (up to `MAX_REFRESH_WAIT_MS`) instead of cancelling it: a server slower
+ * than the wait gets one request per list at a time, not a cancelled one per wait.
+ */
 export function createBatcher(
 	qc: QueryClient,
 	opts: {
@@ -393,21 +441,48 @@ export function createBatcher(
 	const clearTimer =
 		opts.clearTimer ??
 		((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
-	const pending = new Map<string, unknown>();
+	const pending = new Map<string, LiveEvent>();
+	/** The wait running now, if any (a timer handle may be any value, even `undefined`). */
+	let wait: { handle: unknown } | null = null;
+	/** The refresh in flight, if any; `free` lets the next one go. */
+	let busy: { cap: unknown; free: () => void } | null = null;
+	const ms = opts.ms ?? BATCH_MS;
+	const start = () => {
+		if (!wait && !busy && pending.size > 0)
+			wait = { handle: setTimer(flush, ms) };
+	};
+	const flush = () => {
+		wait = null;
+		const due = [...pending].filter(([key, event]) => !held(qc, event, key));
+		pending.clear();
+		const refresh = invalidateMany(
+			qc,
+			due.map(([, event]) => event),
+		);
+		if (!refresh) return;
+		const free = () => {
+			if (busy !== current) return;
+			clearTimer(current.cap);
+			busy = null;
+			// What came meanwhile waits its turn as usual, and rides together.
+			start();
+		};
+		const current = { cap: setTimer(free, MAX_REFRESH_WAIT_MS), free };
+		busy = current;
+		void refresh.then(free);
+	};
 	return {
 		push(event: LiveEvent) {
 			const key = eventKey(event);
 			if (key === null || pending.has(key)) return;
-			pending.set(
-				key,
-				setTimer(() => {
-					pending.delete(key);
-					if (!held(qc, event, key)) invalidateFor(qc, event);
-				}, opts.ms ?? BATCH_MS),
-			);
+			pending.set(key, event);
+			start();
 		},
 		cancel() {
-			for (const h of pending.values()) clearTimer(h);
+			if (wait) clearTimer(wait.handle);
+			if (busy) clearTimer(busy.cap);
+			wait = null;
+			busy = null;
 			pending.clear();
 		},
 	};

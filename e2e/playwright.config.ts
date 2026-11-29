@@ -148,6 +148,30 @@ function mailServer(
 	};
 }
 
+// The burst spec has servers of its own too: it makes a hundred projects, which no other spec's
+// lists, searches or sidebar should carry.
+function burstServer(
+	port: number,
+	name: string,
+	locale: Metadata["locale"],
+	theme: Metadata["theme"],
+	postgres: boolean,
+): Server {
+	return {
+		port,
+		postgres,
+		env: {},
+		projects: [
+			{
+				name,
+				testMatch: "burst.spec.ts",
+				use: projectUse(port, locale, theme),
+				metadata: { locale, theme },
+			},
+		],
+	};
+}
+
 // The license spec has servers of its own, started from the e2e entry, which trusts the run's
 // ephemeral keys: e2e/run.mjs compiles it, signs the sample module and a license key, and says
 // where they are (PULSO_E2E_LICENSE_DIR). The spec also starts one more server of the same entry
@@ -186,7 +210,7 @@ function licenseServer(
 }
 
 // SQLite: one isolated server (own port and data dir) per theme/language, so they run in
-// parallel, and mail in light Spanish and in dark English.
+// parallel, mail in light Spanish and in dark English, and the burst in dark English.
 const sqliteServers: Server[] = [
 	...matrix.map(({ locale, theme }, index) =>
 		chainServer(BASE_PORT + index, `${theme}-${locale}`, locale, theme, false),
@@ -205,6 +229,7 @@ const sqliteServers: Server[] = [
 			false,
 		),
 	),
+	burstServer(BASE_PORT + matrix.length + 2, "burst", "en", "dark", false),
 ];
 
 // PostgreSQL: the same specs (no copies) once more, in light Spanish, each server on a
@@ -213,6 +238,7 @@ const PG_PORT = BASE_PORT + sqliteServers.length;
 const postgresServers: Server[] = [
 	chainServer(PG_PORT, "light-es-pg", "es", "light", true),
 	mailServer(PG_PORT + 1, "mail-light-es-pg", "es", "light", true),
+	burstServer(PG_PORT + 2, "burst-pg", "es", "light", true),
 ];
 
 // The license spec once per database: SQLite in light Spanish, PostgreSQL in dark English.
