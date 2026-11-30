@@ -89,7 +89,7 @@ export async function tokenWritesPaused(
 /**
  * Sets (or with `null` lifts) the workspace's pause inside `tx`, both columns
  * at once, and tells the listeners `settings.changed` with `data.writePause`
- * (`who`, or null). Who may do it is the caller's to check: the active
+ * (`who`, or null); with the value it already has, nothing at all. Who may do it is the caller's to check: the active
  * extension through `host.workspaces.guardTokenWrites`, or
  * `liftTokenWriteGuard`.
  */
@@ -101,12 +101,19 @@ export async function setTokenWriteGuard(
 	guard: TokenWriteGuard | null,
 ): Promise<void> {
 	const [ws] = await tx
-		.select({ id: workspaces.id })
+		.select({
+			tokenWriteGuard: workspaces.tokenWriteGuard,
+			tokenWriteGuardWho: workspaces.tokenWriteGuardWho,
+		})
 		.from(workspaces)
 		.where(eq(workspaces.id, workspaceId))
 		.limit(1);
 	if (!ws)
 		throw new PulsoError("not_found", "No encontramos ese espacio de trabajo");
+	// Already so (an extension may set it on every save of its settings): nothing to write or tell.
+	const now = guardOf(ws);
+	if (now?.extensionId === guard?.extensionId && now?.who === guard?.who)
+		return;
 	await tx
 		.update(workspaces)
 		.set({

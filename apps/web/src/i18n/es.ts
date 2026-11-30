@@ -1230,6 +1230,9 @@ const es = {
 	"agents.paused.description":
 		"Las escrituras con token están en pausa en este espacio: falta la extensión que las controla. Los tokens a los que alcanza solo leen hasta que vuelva o hasta que las reanudes.",
 	"agents.paused.resume": "Reanudar",
+	"agents.paused.confirm.title": "¿Reanudar las escrituras con token?",
+	"agents.paused.confirm.description":
+		"Los agentes de este espacio (y los demás tokens a los que alcanza la pausa) vuelven a escribir al momento, sin el control de la extensión que falta. Hazlo si esa extensión no va a volver; si vuelve, puede poner la pausa de nuevo.",
 	"agents.paused.resumed": "Escrituras con token reanudadas",
 	"agents.connect.title": "Conectar un agente",
 	"agents.connect.description":

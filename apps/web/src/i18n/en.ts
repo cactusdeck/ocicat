@@ -838,7 +838,7 @@ const en: Record<keyof typeof es, string> = {
 		"It has more than {max} changes and cannot be undone at once: undo the changes one by one from each task's history.",
 	"sessions.undone": "Undone",
 	"sessions.undo": "Undo whole session",
-	"sessions.undoOf": "Undo the whole session of {client}",
+	"sessions.undoOf": "Undo whole session of {client}",
 	"sessions.confirm.title": "Undo whole session",
 	"sessions.confirm.description":
 		"{count} changes made by {client} will be undone. Anything someone changed afterwards stays as it is, and we will tell you.",
@@ -1222,6 +1222,9 @@ const en: Record<keyof typeof es, string> = {
 	"agents.paused.description":
 		"Token writes are paused in this workspace: the extension that controls them is missing. The tokens it reaches only read until it comes back or you resume them.",
 	"agents.paused.resume": "Resume",
+	"agents.paused.confirm.title": "Resume token writes?",
+	"agents.paused.confirm.description":
+		"This workspace's agents (and any other tokens the pause reaches) write again at once, without the control of the missing extension. Do it if that extension is not coming back; if it does, it can set the pause again.",
 	"agents.paused.resumed": "Token writes resumed",
 	"agents.connect.title": "Connect an agent",
 	"agents.connect.description":

@@ -6,7 +6,7 @@ import { workspaces } from "../db/schema";
 import { runTx } from "../db/tx";
 import { can, createAccessMemo } from "../policy";
 import { seedMembership, seedProject, seedUser } from "../testing/fixtures";
-import { countQueries } from "../testing/queryCount";
+import { countQueries, txStatements } from "../testing/queryCount";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { createComment } from "./comments";
 import { getProject, listProjects } from "./projects";
@@ -224,6 +224,39 @@ describe("tokenWritesPaused", () => {
 });
 
 describe("setTokenWriteGuard", () => {
+	it("with the value it already has, writes nothing and tells nobody", async () => {
+		const { ctx, guard } = await setup();
+		const seen: AdminEvent[] = [];
+		ctx.hooks.adminEvents = [
+			async ({ event }) => {
+				seen.push(event);
+			},
+		];
+		const writes = async (run: () => Promise<unknown>) =>
+			(await txStatements(ctx, run)).filter((sql) => /^\s*update\b/i.test(sql));
+		// None to none.
+		expect(await writes(() => guard(null))).toEqual([]);
+		await guard({ extensionId: "sample", who: "agents" });
+		expect(seen.length).toBe(1);
+		// The same pause again.
+		expect(
+			await writes(() => guard({ extensionId: "sample", who: "agents" })),
+		).toEqual([]);
+		expect(seen.length).toBe(1);
+		// Another `who`, or another extension, is a change.
+		expect(
+			(await writes(() => guard({ extensionId: "sample", who: "all" }))).length,
+		).toBe(1);
+		expect(
+			(await writes(() => guard({ extensionId: "other", who: "all" }))).length,
+		).toBe(1);
+		expect(seen.map((e) => e.data)).toEqual([
+			{ writePause: "agents" },
+			{ writePause: "all" },
+			{ writePause: "all" },
+		]);
+	});
+
 	it("writes both columns and tells the listeners settings.changed with writePause", async () => {
 		const { ctx, ws, guard } = await setup();
 		const seen: AdminEvent[] = [];

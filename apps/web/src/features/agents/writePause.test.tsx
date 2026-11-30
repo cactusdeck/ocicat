@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeMember, makeUser } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
@@ -23,7 +23,33 @@ describe("token writes paused", () => {
 		});
 		expect(await screen.findByText(NOTICE)).toBeInTheDocument();
 		await expectNoA11yViolations();
-		await user.click(screen.getByRole("button", { name: "Reanudar" }));
+		// A named section; only the text is a live region, never the button.
+		const notice = screen.getByRole("region", {
+			name: "Escrituras con token en pausa",
+		});
+		const live = within(notice).getByRole("status");
+		expect(live).toHaveTextContent(NOTICE);
+		expect(within(live).queryByRole("button")).toBeNull();
+		// Resuming asks first, and says what happens.
+		await user.click(within(notice).getByRole("button", { name: "Reanudar" }));
+		const dialog = await screen.findByRole("dialog", {
+			name: "¿Reanudar las escrituras con token?",
+		});
+		expect(dialog).toHaveTextContent(
+			/vuelven a escribir al momento, sin el control de la extensión que falta/,
+		);
+		expect(db.calls.some((c) => c.method === "DELETE")).toBe(false);
+		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+		expect(db.calls.some((c) => c.method === "DELETE")).toBe(false);
+		expect(screen.getByText(NOTICE)).toBeInTheDocument();
+		await user.click(within(notice).getByRole("button", { name: "Reanudar" }));
+		await user.click(
+			within(
+				await screen.findByRole("dialog", {
+					name: "¿Reanudar las escrituras con token?",
+				}),
+			).getByRole("button", { name: "Reanudar" }),
+		);
 		await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
 		expect(db.calls.at(-1)).toMatchObject({
 			method: "DELETE",
@@ -46,8 +72,10 @@ describe("token writes paused", () => {
 				"La extensión que puso la pausa está activa: cámbialo en sus ajustes",
 		};
 		await user.click(await screen.findByRole("button", { name: "Reanudar" }));
+		const dialog = await screen.findByRole("dialog");
+		await user.click(within(dialog).getByRole("button", { name: "Reanudar" }));
 		expect(
-			await screen.findByText(
+			await within(dialog).findByText(
 				"La extensión que puso la pausa está activa: cámbialo en sus ajustes",
 			),
 		).toBeInTheDocument();
@@ -69,6 +97,30 @@ describe("token writes paused", () => {
 		await screen.findByRole("textbox", { name: "Dirección del MCP" });
 		expect(screen.queryByText(NOTICE)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Reanudar" })).toBeNull();
+	});
+
+	it("an installation admin who is a plain member of the workspace sees it too", async () => {
+		const ana = makeUser();
+		const beto = makeUser({
+			id: "u2",
+			name: "Beto",
+			email: "b@x.com",
+			isInstanceAdmin: true,
+		});
+		await renderApp(PAGE, {
+			db: {
+				session: "u2",
+				users: [ana, beto],
+				writePauses: ["w1"],
+				members: {
+					w1: [makeMember(ana, "admin"), makeMember(beto, "member")],
+				},
+			},
+		});
+		expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+		expect(
+			screen.getByRole("button", { name: "Reanudar" }),
+		).toBeInTheDocument();
 	});
 
 	it("speaks English too", async () => {

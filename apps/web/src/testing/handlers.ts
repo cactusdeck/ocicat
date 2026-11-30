@@ -455,9 +455,12 @@ export function handlersFor(db: FakeDb) {
 		db.members[wsId]?.find((m) => m.user.id === db.session)?.role ??
 		(me()?.isInstanceAdmin ? "admin" : undefined);
 	const isAdmin = (wsId: string) => roleIn(wsId) === "admin";
+	/** `workspace.manage` as the server's policy grants it: an installation admin, whatever the role. */
+	const manages = (wsId: string) =>
+		isAdmin(wsId) || me()?.isInstanceAdmin === true;
 	/** A workspace as the signed-in person reads it: its admins are told about a pause in force. */
 	const asSeen = (w: WorkspaceDTO): WorkspaceDTO =>
-		db.writePauses.includes(w.id) && isAdmin(w.id)
+		db.writePauses.includes(w.id) && manages(w.id)
 			? { ...w, tokenWritesPaused: true }
 			: w;
 	const forbidden = () =>
@@ -930,7 +933,7 @@ export function handlersFor(db: FakeDb) {
 				if (!me()) return unauth();
 				const w = ws(params.ws);
 				if (!w) return err(404, "not_found", "No encontrado");
-				if (!isAdmin(w.id)) return forbidden();
+				if (!manages(w.id)) return forbidden();
 				const bad = failure("DELETE", `/workspaces/${w.id}/token-write-guard`);
 				if (bad) return bad;
 				db.writePauses = db.writePauses.filter((id) => id !== w.id);

@@ -255,4 +255,30 @@ describe("agent sessions panel", () => {
 		const item = await (await panel()).findByRole("listitem");
 		expect(item.textContent).not.toMatch(/de\s+·/);
 	});
+
+	it.each([
+		["es", "Sesiones de agentes"],
+		["en", "Agent sessions"],
+	] as const)(
+		"the undo button's accessible name starts with its visible text (%s)",
+		async (locale, region) => {
+			await renderApp(PAGE, {
+				...world([change(1), change(2)]),
+				db: {
+					...world([change(1), change(2)]).db,
+					users: [{ ...ana, locale }, beto],
+				},
+				locale,
+			});
+			const p = within(await screen.findByRole("region", { name: region }));
+			const item = await p.findByRole("listitem");
+			const button = within(item).getByRole("button");
+			const visible = button.textContent?.trim() ?? "";
+			const name = button.getAttribute("aria-label") ?? "";
+			expect(visible.length).toBeGreaterThan(0);
+			expect(name.startsWith(visible), `"${name}" / "${visible}"`).toBe(true);
+			expect(name).toContain("Claude Code");
+			await expectNoA11yViolations();
+		},
+	);
 });

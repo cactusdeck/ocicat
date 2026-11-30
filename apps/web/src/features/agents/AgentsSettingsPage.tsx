@@ -1,10 +1,10 @@
 import type { CreatedTokenDTO } from "@cactusdeck/pulso-shared";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useProjects } from "../../api/projects";
 import { useResumeTokenWrites } from "../../api/tokenWritePause";
 import { useT } from "../../i18n";
 import { Button, useToast } from "../../ui";
-import { FormError } from "../common/FormError";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { SectionHeader } from "../common/SectionHeader";
 import { useDocumentTitle } from "../common/useDocumentTitle";
 import { describeError } from "../common/validation";
@@ -21,7 +21,7 @@ import { TokensList } from "./TokensList";
 /** Settings → Agents & MCP: connect a client, make and revoke personal tokens, check it works. */
 export default function AgentsSettingsPage() {
 	const t = useT();
-	const { workspace, isAdmin } = useShell();
+	const { workspace, isAdmin, me } = useShell();
 	const projects = useProjects(workspace?.id);
 	const [creating, setCreating] = useState(false);
 	const copyRef = useRef<HTMLButtonElement>(null);
@@ -31,7 +31,8 @@ export default function AgentsSettingsPage() {
 	if (!workspace) return null;
 	return (
 		<div className={styles.stack}>
-			{isAdmin && workspace.tokenWritesPaused ? (
+			{/* Shell's isAdmin is the role; an installation admin who is a plain member manages it too. */}
+			{(isAdmin || me.user.isInstanceAdmin) && workspace.tokenWritesPaused ? (
 				<WritesPaused workspaceId={workspace.id} />
 			) : null}
 			<section className={`${styles.card} ${styles.wide}`}>
@@ -99,39 +100,65 @@ export default function AgentsSettingsPage() {
 
 /**
  * Only for the workspace's admins: token writes are paused because the
- * extension that controls them is missing. "Resume" lifts the pause; while
- * that extension is active the server refuses (it is the extension's to change).
+ * extension that controls them is missing. "Resume" asks first (the tokens
+ * the pause reaches write again at once), then lifts the pause; while that
+ * extension is active the server refuses (it is the extension's to change).
+ * Only the text is a live region; the button stays outside it.
  */
 function WritesPaused({ workspaceId }: { workspaceId: string }) {
 	const t = useT();
 	const toast = useToast();
+	const titleId = useId();
 	const resume = useResumeTokenWrites(workspaceId);
+	const opener = useRef<HTMLButtonElement>(null);
+	const [asking, setAsking] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	function onOpenChange(open: boolean) {
+		setAsking(open);
+		if (!open) setError(null);
+	}
 	async function onResume() {
 		setError(null);
 		try {
 			await resume.mutateAsync();
+			setAsking(false);
 			toast.show({ title: t("agents.paused.resumed"), tone: "success" });
 		} catch (e) {
 			setError(describeError(e).form ?? t("errors.generic"));
 		}
 	}
 	return (
-		<section className={`${styles.card} ${styles.wide}`} role="status">
+		<section
+			className={`${styles.card} ${styles.wide}`}
+			aria-labelledby={titleId}
+		>
 			<SectionHeader
+				titleId={titleId}
 				title={t("agents.paused.title")}
-				description={t("agents.paused.description")}
 				actions={
 					<Button
+						ref={opener}
 						variant="primary"
-						loading={resume.isPending}
-						onClick={() => void onResume()}
+						onClick={() => setAsking(true)}
 					>
 						{t("agents.paused.resume")}
 					</Button>
 				}
 			/>
-			<FormError message={error} />
+			<p className={agents.note} role="status">
+				{t("agents.paused.description")}
+			</p>
+			<ConfirmDialog
+				open={asking}
+				onOpenChange={onOpenChange}
+				returnFocusTo={opener}
+				title={t("agents.paused.confirm.title")}
+				description={t("agents.paused.confirm.description")}
+				confirmLabel={t("agents.paused.resume")}
+				onConfirm={() => void onResume()}
+				pending={resume.isPending}
+				error={error}
+			/>
 		</section>
 	);
 }
