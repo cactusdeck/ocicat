@@ -7,7 +7,6 @@ import AxeBuilder from "@axe-core/playwright";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
-	type APIRequestContext,
 	type Browser,
 	type BrowserContext,
 	test as base,
@@ -19,6 +18,7 @@ import {
 } from "@playwright/test";
 import en from "../apps/web/src/i18n/en";
 import es from "../apps/web/src/i18n/es";
+import { type Api, openApi } from "./api";
 
 type Key = keyof typeof es;
 const dictionaries = { es, en };
@@ -154,51 +154,7 @@ export async function expectNoSeriousViolations(page: Page, include?: string) {
 export const MEMBER = { name: "Beto Bravo", email: "beto@example.com" };
 export const VIEWER = { name: "Gala Guest", email: "gala@example.com" };
 
-export interface Api {
-	baseURL: string;
-	request: APIRequestContext;
-	get<T>(path: string): Promise<T>;
-	post<T>(path: string, body?: unknown): Promise<T>;
-	put<T>(path: string, body: unknown): Promise<T>;
-	patch<T>(path: string, body: unknown): Promise<T>;
-	dispose(): Promise<void>;
-}
-
-/** A client for `/api/v1` with its own cookie jar; every call must succeed or it throws. */
-export async function openApi(
-	playwright: PlaywrightWorkerArgs["playwright"],
-	baseURL: string,
-): Promise<Api> {
-	const request = await playwright.request.newContext({
-		baseURL,
-		// A state-changing request must come from the public URL (CSRF check).
-		extraHTTPHeaders: { origin: baseURL },
-	});
-	async function send<T>(
-		method: "get" | "post" | "put" | "patch",
-		path: string,
-		body?: unknown,
-	): Promise<T> {
-		const response = await request[method](`/api/v1${path}`, {
-			...(body === undefined ? {} : { data: body }),
-		});
-		const text = await response.text();
-		if (!response.ok())
-			throw new Error(
-				`${method.toUpperCase()} ${path}: ${response.status()} ${text}`,
-			);
-		return (text === "" ? undefined : JSON.parse(text)) as T;
-	}
-	return {
-		baseURL,
-		request,
-		get: (path) => send("get", path),
-		post: (path, body) => send("post", path, body),
-		put: (path, body) => send("put", path, body),
-		patch: (path, body) => send("patch", path, body),
-		dispose: () => request.dispose(),
-	};
-}
+export { type Api, openApi, withoutTokens } from "./api";
 
 /** Signs in; when the instance does not exist yet (this spec ran alone) sets it up first. */
 export async function signInAsAdmin(api: Api, locale: "es" | "en") {

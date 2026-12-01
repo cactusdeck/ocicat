@@ -23,9 +23,10 @@ export const isUndoable = (event: TaskEventDTO): boolean =>
 type Outcome = "done" | UndoReason | "error";
 
 /**
- * "Deshacer" at the end of a history line made through MCP (or a move GitHub made), and what came of it: "Deshecho", or why
- * not ("alguien la cambió después"). The result sits in a status region, so it is announced without
- * moving the focus; when the line leaves the screen the focus stays where it was.
+ * "Deshacer" at the end of a history line made through MCP, by a move GitHub made or by a change of
+ * a system run, and what came of it: "Deshecho", or why not ("alguien la cambió después"). The
+ * result sits in a status region, so it is announced without moving the focus; when the line leaves
+ * the screen the focus stays where it was.
  */
 export function UndoButton({
 	event,

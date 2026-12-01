@@ -6,7 +6,7 @@ import { expectDefined, seedCycle, seedTask } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { listAgentSessions } from "./agentSessions";
 import { rollOverCycles } from "./cycleRollover";
-import { SYSTEM_RUN_ID } from "./events";
+import { BAD_RUN_ID, SYSTEM_RUN_ID } from "./events";
 import { updateTask, updateTasks } from "./tasks";
 import { undoEvent, undoSession } from "./undo";
 
@@ -111,11 +111,13 @@ describe("system runs: the run id", () => {
 	it("a run id of another shape makes the write fail, and leaves nothing", async () => {
 		const w = await world();
 		for (const bad of ["sin-dos-puntos", `ext:${"x".repeat(161)}`]) {
-			expect(
-				await rejection(
-					updateTasks(w.ctx, run(bad), w.ids, { priority: "high" }),
-				),
-			).not.toBeNull();
+			const error = await rejection(
+				updateTasks(w.ctx, run(bad), w.ids, { priority: "high" }),
+			);
+			// A stable code and reason (not a plain Error, a 500 by HTTP): the extension that
+			// rebuilds what its listener threw can tell this programming error apart.
+			expect(error?.code).toBe("validation");
+			expect(error?.details).toEqual({ field: "runId", reason: BAD_RUN_ID });
 		}
 		expect(await w.events()).toEqual([]);
 		expect(await w.priorities()).toEqual(["none", "none", "none"]);

@@ -6,6 +6,7 @@ import type {
 	TaskEventDTO,
 	TaskEventKind,
 } from "@cactusdeck/pulso-shared";
+import { PulsoError } from "@cactusdeck/pulso-shared";
 import type { Actor, Ctx } from "../ctx";
 import { taskEvents } from "../db/schema";
 import type { Tx } from "../db/types";
@@ -60,9 +61,16 @@ export function actorVia(actor: Actor): ActorVia {
 export const SYSTEM_RUN_ID = /^[a-z][a-z0-9]{1,30}:[A-Za-z0-9._:-]{1,160}$/;
 
 /**
+ * Why a write with a system run id of another shape than `SYSTEM_RUN_ID` failed: the stable
+ * `details.reason` of its `validation` error, which survives the rebuild of what an extension's
+ * listener throws (`readableError`), so the extension can tell it apart.
+ */
+export const BAD_RUN_ID = "bad_run_id";
+
+/**
  * Token, client and agent session of an actor, as the history columns store them. A system
- * actor's `runId` is stored as the session; one of another shape throws (a programming error), so
- * the write that carried it is rolled back.
+ * actor's `runId` is stored as the session; one of another shape throws a `validation` error with
+ * `details.reason` `BAD_RUN_ID` (a programming error), so the write that carried it is rolled back.
  */
 export function eventOrigin(actor: Actor): {
 	tokenId: string | null;
@@ -72,8 +80,10 @@ export function eventOrigin(actor: Actor): {
 } {
 	if (actor.kind !== "user") {
 		if (actor.runId !== undefined && !SYSTEM_RUN_ID.test(actor.runId))
-			throw new Error(
+			throw new PulsoError(
+				"validation",
 				"A system run id must look like `<extension id>:<id of the run>`",
+				{ field: "runId", reason: BAD_RUN_ID },
 			);
 		return {
 			tokenId: null,
