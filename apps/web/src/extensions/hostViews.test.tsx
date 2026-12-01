@@ -47,6 +47,16 @@ function useHost(): WebHost {
 	return hostSeen;
 }
 
+/** Painted through `host.lib.reactDom.createPortal`: it reads Pulso's frame from inside the portal. */
+function InPortal() {
+	const { project, workspace } = useHost().views.useProjectView();
+	return (
+		<p data-testid="portal">
+			Portal de {project.name} en {workspace.slug}
+		</p>
+	);
+}
+
 /** The module's project view, built only with `host.views` and `host.lib.reactDom`. */
 function Focus({ projectKey }: { projectKey: string }) {
 	const host = useHost();
@@ -77,10 +87,7 @@ function Focus({ projectKey }: { projectKey: string }) {
 				counts={{ total: 2, scopeTotal: 3 }}
 				ignoredConditions={["cf:f1"]}
 			/>
-			{host.lib.reactDom.createPortal(
-				<p data-testid="portal">Portal de {view.project.name}</p>,
-				document.body,
-			)}
+			{host.lib.reactDom.createPortal(<InPortal />, document.body)}
 		</div>
 	);
 }
@@ -277,7 +284,8 @@ describe("a module's project view", () => {
 		await renderApp(VIEW, { db: { instance: instance() } });
 		const portal = await screen.findByTestId("portal");
 		expect(portal.parentElement).toBe(document.body);
-		expect(portal).toHaveTextContent("Portal de Pulso");
+		// Read inside the portal, from Pulso's context: the portal is in Pulso's React tree.
+		expect(portal).toHaveTextContent("Portal de Pulso en acme");
 		expect(hostSeen?.lib.reactDom.createPortal).toBe(ReactDom.createPortal);
 		expect(hostSeen?.lib.reactDom.flushSync).toBe(ReactDom.flushSync);
 	});
@@ -450,6 +458,29 @@ describe("a module's view hears of task changes after Pulso's own refresh", () =
 			expect(warn).toHaveBeenCalled();
 		} finally {
 			for (const stop of stops) stop();
+		}
+	});
+
+	it("the first connection tells a view that followed after its `watch` left nothing; an older one, 'project'", () => {
+		const heard = vi.fn();
+		const stop = followProjectTasks({
+			workspaceId: "w1",
+			projectId: "p1",
+			onChange: heard,
+		});
+		try {
+			// `watching` for a `watch` sent before the view followed: what it loaded is fresh.
+			invalidateAll(new QueryClient(), undefined, undefined, Date.now() - 1000);
+			expect(heard).not.toHaveBeenCalled();
+			// ...sent after: what it loaded before may have missed a change.
+			invalidateAll(new QueryClient(), undefined, undefined, Date.now() + 1000);
+			expect(heard).toHaveBeenCalledWith("project");
+			// A reconnection says nothing of when: always.
+			heard.mockClear();
+			invalidateAll(new QueryClient());
+			expect(heard).toHaveBeenCalledWith("project");
+		} finally {
+			stop();
 		}
 	});
 });

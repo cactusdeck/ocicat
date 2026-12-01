@@ -209,7 +209,7 @@ function PreferencesSection() {
 	const toast = useToast();
 	const { pref, setPref } = useTheme();
 	const { density, setDensity } = useDensity();
-	const { locale, setLocale } = useLocale();
+	const { locale, pending, setLocale } = useLocale();
 	const update = useUpdateProfile();
 	const failed = () =>
 		toast.show({ title: t("errors.generic"), tone: "error" });
@@ -221,9 +221,13 @@ function PreferencesSection() {
 				description={t("profile.preferencesDescription")}
 			/>
 			<div className={styles.formCard}>
-				<Field label={t("profile.language")}>
+				<Field
+					label={t("profile.language")}
+					// The new language can take a moment (an extension's words): say it is on its way.
+					hint={pending ? t("profile.languageLoading") : undefined}
+				>
 					<Select
-						value={locale}
+						value={pending ?? locale}
 						onValueChange={(value) => {
 							setLocale(value as Locale)
 								.then(() => update.mutateAsync({ locale: value as Locale }))

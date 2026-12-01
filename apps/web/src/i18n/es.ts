@@ -232,6 +232,7 @@ const es = {
 	"profile.preferencesDescription":
 		"Se aplican al momento y te acompañan en cualquier dispositivo.",
 	"profile.language": "Idioma",
+	"profile.languageLoading": "Cambiando el idioma…",
 	"profile.theme": "Tema",
 	"profile.password": "Contraseña",
 	"profile.passwordDescription":

@@ -70,23 +70,40 @@ let latestRequest = 0;
  * - If the dictionary fails to load the current locale is kept and the promise rejects,
  *   so the caller decides what to show.
  * - Only an explicit choice is persisted: pass `persist: false` for a merely detected locale.
- * - An extension that brings its words one language at a time is waited for too (never failed for).
+ * - An extension that brings its words one language at a time is waited for too (never failed for),
+ *   also one whose loader arrives while this waits: Pulso and the extension end in `next` together.
+ * - Meanwhile `useLocale().pending` says which language is on its way.
  */
 export async function activateLocale(
 	next: Locale,
 	{ persist = true }: { persist?: boolean } = {},
 ): Promise<void> {
 	const request = ++latestRequest;
-	const words = extensionWordsLoader;
+	setPending(next);
+	try {
+		await switchTo(next, request, persist);
+	} finally {
+		if (request === latestRequest) setPending(null);
+	}
+}
+
+async function switchTo(next: Locale, request: number, persist: boolean) {
+	// The extension's words of `next` come with Pulso's (no paint with its keys); their failing is
+	// the extension's alone: Pulso changes language all the same.
+	const extensionWords = (load: (l: Locale) => Promise<void>) =>
+		Promise.resolve()
+			.then(() => load(next))
+			.catch(() => console.warn("[extension] its words did not load"));
+	let waited = extensionWordsLoader;
 	const [{ default: loaded }] = await Promise.all([
 		loaders[next](),
-		// The extension's words of `next` come with Pulso's (no paint with its keys); their failing is
-		// the extension's alone: Pulso changes language all the same.
-		words &&
-			Promise.resolve()
-				.then(() => words(next))
-				.catch(() => console.warn("[extension] its words did not load")),
+		waited && extensionWords(waited),
 	]);
+	// An extension that started meanwhile read the old language: it brings `next` too.
+	while (extensionWordsLoader && extensionWordsLoader !== waited) {
+		waited = extensionWordsLoader;
+		await extensionWords(waited);
+	}
 	if (request !== latestRequest) return;
 	// The profile activates its locale on arrival, mostly the one already shown.
 	const changed = dictionary !== loaded || locale !== next;
@@ -158,6 +175,14 @@ export function addExtensionWords(
 }
 
 let extensionWordsLoader: ((l: Locale) => Promise<void>) | null = null;
+/** The language an activation is bringing, until it is shown (or fails). */
+let pending: Locale | null = null;
+
+function setPending(next: Locale | null) {
+	if (pending === next) return;
+	pending = next;
+	for (const l of listeners) l();
+}
 
 /** How the extension brings its words of a language (null: it has no more to bring). */
 export function setExtensionWordsLoader(
@@ -195,15 +220,25 @@ function subscribe(listener: () => void) {
 	};
 }
 const getLocale = () => locale;
+const getPending = () => pending;
 const getRevision = () => revision;
 
-/** `setLocale` is an explicit choice (persisted). It rejects if the dictionary cannot load. */
+/**
+ * `setLocale` is an explicit choice (persisted). It rejects if the dictionary cannot load.
+ * `pending` is the language on its way (an extension's words can take a while), else null.
+ */
 export function useLocale(): {
 	locale: Locale;
+	pending: Locale | null;
 	setLocale(l: Locale): Promise<void>;
 } {
 	const current = useSyncExternalStore(subscribe, getLocale);
-	return { locale: current, setLocale: (l) => activateLocale(l) };
+	const coming = useSyncExternalStore(subscribe, getPending);
+	return {
+		locale: current,
+		pending: coming === current ? null : coming,
+		setLocale: (l) => activateLocale(l),
+	};
 }
 
 /** Returns `t` and re-renders the component whenever the locale or the app's name changes. */

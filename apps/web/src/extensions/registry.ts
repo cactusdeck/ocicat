@@ -106,8 +106,8 @@ export interface WebHost {
 		/**
 		 * Calls `onChange` after Pulso's own live refresh for tasks of the project: their ids, or
 		 * "project" when many may have changed (a change of many, of the workspace's labels,
-		 * milestones or members, the live channel (re)connecting). Never for comments or other
-		 * projects.
+		 * milestones or members, the live channel reconnecting, or its first connection when
+		 * the view was there before it). Never for comments or other projects.
 		 */
 		useTaskChanges(
 			onChange: (ids: readonly string[] | "project") => void,

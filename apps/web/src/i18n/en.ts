@@ -225,6 +225,7 @@ const en: Record<keyof typeof es, string> = {
 	"profile.preferencesDescription":
 		"They apply right away and follow you on any device.",
 	"profile.language": "Language",
+	"profile.languageLoading": "Changing the language…",
 	"profile.theme": "Theme",
 	"profile.password": "Password",
 	"profile.passwordDescription":

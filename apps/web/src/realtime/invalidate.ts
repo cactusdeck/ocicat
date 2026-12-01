@@ -336,16 +336,17 @@ interface Follower {
 	projectId: string;
 	onChange(ids: readonly string[] | "project"): void;
 }
-const followers = new Set<Follower>();
+/** Each follower and when it started following. */
+const followers = new Map<Follower, number>();
 
 /**
  * Calls `onChange` after Pulso's own refresh of the project's tasks: with the ids of its task
  * events, or "project" when many may have changed (its project event, a label, milestone or member
- * change in the workspace, the live channel (re)connecting). A held project's waits for the
- * release, as its lists do.
+ * change in the workspace, the live channel reconnecting, or its first `watching` when the follower
+ * started before that `watch` left). A held project's waits for the release, as its lists do.
  */
 export function followProjectTasks(follower: Follower): () => void {
-	followers.add(follower);
+	followers.set(follower, Date.now());
 	return () => {
 		followers.delete(follower);
 	};
@@ -354,11 +355,11 @@ export function followProjectTasks(follower: Follower): () => void {
 /** Tells the followers what `events` changed; `refreshed` says which projects had every list asked for. */
 function tellFollowers(
 	events: readonly LiveEvent[],
-	refreshed: (projectId: string) => boolean = () => false,
+	refreshed: (projectId: string, since: number) => boolean = () => false,
 ) {
-	for (const f of followers) {
+	for (const [f, since] of followers) {
 		const ids = new Set<string>();
-		let many = refreshed(f.projectId);
+		let many = refreshed(f.projectId, since);
 		for (const e of events) {
 			if (e.type === "presence" || e.workspaceId !== f.workspaceId) continue;
 			if (e.type === "task" && e.projectId === f.projectId) ids.add(e.taskId);
@@ -383,12 +384,15 @@ function tellFollowers(
 /**
  * Marks everything stale (a reconnection, the catch-up after `watching`) except the task lists of
  * the projects held right now, which would reorder under the person's hands; those are asked for
- * once when the hold ends. `only` leaves out what it says no to (`me`, `instance`).
+ * once when the hold ends. `only` leaves out what it says no to (`me`, `instance`). `loadedBy`:
+ * only what was loaded by then can be stale (the first `watching`), so a project follower that
+ * started later is not told.
  */
 export function invalidateAll(
 	qc: QueryClient,
 	only?: (query: Query) => boolean,
 	options?: InvalidateOptions,
+	loadedBy?: number,
 ): void {
 	const heldNow = new Set(holds.keys());
 	const inHeld = (q: Query) =>
@@ -400,7 +404,11 @@ export function invalidateAll(
 		options,
 	);
 	for (const id of heldNow) skipped.set(id, qc);
-	tellFollowers([], (id) => !heldNow.has(id));
+	tellFollowers(
+		[],
+		(id, since) =>
+			!heldNow.has(id) && (loadedBy === undefined || since <= loadedBy),
+	);
 }
 
 /** Holds task events of `projectId` until the returned function is called (once; more calls do nothing). */

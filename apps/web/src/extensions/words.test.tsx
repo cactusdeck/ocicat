@@ -33,11 +33,17 @@ function deferred<T>() {
  * A neutral module whose words come one language at a time (each a function), with a project tab
  * whose label records, on every paint, the page's language and the text it showed.
  */
-function lazyWordsModule(es: () => Promise<Words>, en: () => Promise<Words>) {
+function lazyWordsModule(
+	es: () => Promise<Words>,
+	en: () => Promise<Words>,
+	/** Runs inside `register`, before it answers (a language switch that starts meanwhile). */
+	onRegister?: () => void,
+) {
 	const painted: Array<[string, string]> = [];
 	let host: WebHost | null = null;
 	const register = vi.fn(async (h: WebHost): Promise<WebParts> => {
 		host = h;
+		onRegister?.();
 		return {
 			projectTabs: [
 				{
@@ -206,5 +212,72 @@ describe("an extension's words, one language at a time", () => {
 		expect(host()?.t("ext.other.x")).toBe("ext.other.x");
 		expect(host()?.t("ext.sample.number")).toBe("ext.sample.number");
 		expect(warn).toHaveBeenCalled();
+	});
+	it("a switch that starts while the module registers ends with the module in the new language too", async () => {
+		await activateLocale("es");
+		const esFn = vi.fn(async () => ES);
+		const enFn = vi.fn(async () => EN);
+		let switching: Promise<void> = Promise.resolve();
+		const { host } = lazyWordsModule(esFn, enFn, () => {
+			// The profile's language arriving while the module's chunk answers (Shell.tsx starts both).
+			switching = activateLocale("en");
+		});
+		await loadExtension({ id: "sample", web: CHUNK });
+		await switching;
+		expect(document.documentElement.lang).toBe("en");
+		expect(enFn).toHaveBeenCalledTimes(1);
+		expect(host()?.t("ext.sample.notes")).toBe("Notes");
+	});
+
+	it("a switch that starts while the active language's words load also ends in the new one", async () => {
+		await activateLocale("es");
+		const es = deferred<Words>();
+		const esFn = vi.fn(() => es.promise);
+		const enFn = vi.fn(async () => EN);
+		const { host } = lazyWordsModule(esFn, enFn);
+		const loading = loadExtension({ id: "sample", web: CHUNK });
+		await waitFor(() => expect(esFn).toHaveBeenCalledTimes(1));
+		const switching = activateLocale("en");
+		es.resolve(ES);
+		await loading;
+		await switching;
+		expect(document.documentElement.lang).toBe("en");
+		expect(enFn).toHaveBeenCalledTimes(1);
+		expect(host()?.t("ext.sample.notes")).toBe("Notes");
+	});
+
+	it("a switch that ends before the module registers: the module starts in the new language", async () => {
+		await activateLocale("en");
+		const esFn = vi.fn(async () => ES);
+		const enFn = vi.fn(async () => EN);
+		const { host } = lazyWordsModule(esFn, enFn);
+		await loadExtension({ id: "sample", web: CHUNK });
+		expect(esFn).not.toHaveBeenCalled();
+		expect(host()?.t("ext.sample.notes")).toBe("Notes");
+	});
+
+	it("the language picker shows the asked language, and says it is loading, while the module's words come", async () => {
+		const en = deferred<Words>();
+		lazyWordsModule(
+			async () => ES,
+			() => en.promise,
+		);
+		const { user } = await renderApp("/settings/profile", {
+			db: { instance: instance() },
+		});
+		await waitFor(() => expect(extensionState().settled).toBe(true));
+		const picker = await screen.findByRole("combobox", { name: /Idioma/ });
+		await user.click(picker);
+		await user.click(await screen.findByRole("option", { name: "English" }));
+		await waitFor(() => expect(picker).toHaveTextContent("English"));
+		expect(await screen.findByText("Cambiando el idioma…")).toBeInTheDocument();
+		expect(document.documentElement.lang).toBe("es");
+		en.resolve(EN);
+		await waitFor(() => expect(document.documentElement.lang).toBe("en"));
+		await waitFor(() =>
+			expect(
+				screen.queryByText(/Cambiando el idioma|Changing the language/),
+			).toBeNull(),
+		);
 	});
 });

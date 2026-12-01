@@ -135,12 +135,18 @@ function Frame({
 		}),
 		[workspace, project, filter, rights, isGuest, refreshRights, lookups],
 	);
+	// The bar reads the filter and changes it: a new value only when one of those changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `view` is a new object each render; what the bar uses of it is listed.
+	const bar = useMemo(
+		() => ({ scope, view, ready }),
+		[scope, ready, view.config, view.setFilter, view.clear],
+	);
 	const frame = useMemo<ViewFrame>(
 		() => ({ view: projectView, openTask, FilterBar: HostFilterBar }),
 		[projectView, openTask],
 	);
 	return (
-		<BarContext.Provider value={{ scope, view, ready }}>
+		<BarContext.Provider value={bar}>
 			<ViewFrameContext.Provider value={frame}>
 				<Layout projectKey={projectKey} />
 			</ViewFrameContext.Provider>

@@ -12,7 +12,7 @@ export function useAccountActions() {
 	const navigate = useNavigate();
 	const toast = useToast();
 	const { pref, setPref } = useTheme();
-	const { locale, setLocale } = useLocale();
+	const { locale, pending, setLocale } = useLocale();
 	const update = useUpdateProfile();
 	const logout = useLogout();
 	const queryClient = useQueryClient();
@@ -27,7 +27,8 @@ export function useAccountActions() {
 
 	return {
 		theme: pref,
-		locale,
+		// The language asked for shows at once, while it loads.
+		locale: pending ?? locale,
 		setTheme(value: "system" | "light" | "dark") {
 			setPref(value);
 			void save({ theme: value });

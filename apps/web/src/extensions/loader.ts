@@ -58,7 +58,11 @@ import { inViewFrame, views } from "./viewContext";
  */
 export const CHUNK_MARKER = "pulso-extensions-loader";
 
-/** A chunk and its `register` not done by then count as failed: the module's pages stop waiting. */
+/**
+ * A chunk and its `register` not done by then count as failed; so does each language of its words
+ * (the active one, then the other once). Worst case (the chunk, then both languages, each taking
+ * all of it), a module's pages show their loading screen for 3 × LOAD_MS (30 s) before they paint.
+ */
 const LOAD_MS = 10_000;
 
 const defaultImporter = (url: string): Promise<unknown> =>

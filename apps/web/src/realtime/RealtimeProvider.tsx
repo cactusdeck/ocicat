@@ -151,6 +151,7 @@ export function RealtimeProvider({
 						q.state.dataUpdatedAt > 0 &&
 						q.state.dataUpdatedAt <= sentAt,
 					{ cancelRefetch: false },
+					sentAt,
 				);
 			},
 			onLimit() {
