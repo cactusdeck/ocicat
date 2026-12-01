@@ -97,7 +97,8 @@ async function undoRows(ctx: Ctx, actor: Actor, tx: Tx, rows: EventRow[]) {
  * (`changed_since` otherwise), once per event, and writes its own history and
  * live events. Whoever cannot read the task gets `not_found`; anyone not
  * allowed to undo it, `{ undone: false, reason: "forbidden" }`. Only changes
- * made with a token can be undone.
+ * made with a token, GitHub's moves and the changes of a system run can be
+ * undone (`undoableOrigin` in undoPlan.ts).
  */
 export async function undoEvent(
 	ctx: Ctx,
@@ -127,7 +128,10 @@ export async function undoEvent(
  * transaction. Scope: the events of that session in the workspace of its
  * oldest event, by the person or agent who made it (and, for a token, only
  * those made with that same token). Allowed to that owner and to a workspace
- * admin; anyone else, or an unknown session, gets `not_found`. Events on
+ * admin; anyone else, or an unknown session, gets `not_found`. The id of a
+ * system run (`Actor.runId`) is such a session too, with no person as its
+ * owner: only a workspace admin with a browser session may undo it (a token
+ * never: its own token is not there, so it is `not_found`). Events on
  * tasks the actor cannot see are neither undone nor mentioned. With
  * `inWorkspaceId` (the workspace a route names) a session whose events are in
  * another workspace is `not_found`. At most `UNDO_SESSION_MAX` events; a

@@ -47,15 +47,18 @@ const no = (reason: UndoReason): Outcome => ({ ok: false, reason });
 const isUndoEvent = (row: EventRow) => "undoOf" in parseData(row.data);
 
 /**
- * Changes undo can reverse: those made with a token (an agent's), and
- * GitHub's moves (the system actor named "GitHub"), which only a workspace
- * admin with a browser session may undo (`authorize`). Other web changes are
- * not undoable: the web is not an agent surface.
+ * Changes undo can reverse: those made with a token (an agent's), GitHub's
+ * moves (the system actor named "GitHub") and the changes of a system run
+ * (a system actor with a `runId`, stored as `agent_session_id`); only a
+ * workspace admin with a browser session may undo the last two
+ * (`authorize`). Other web changes are not undoable: the web is not an agent
+ * surface. Nor are other system changes (the roll-over of cycles, imports).
  */
 function undoableOrigin(row: EventRow): boolean {
 	return (
 		row.tokenId !== null ||
-		(row.via === "system" && row.clientName === "GitHub")
+		(row.via === "system" &&
+			(row.clientName === "GitHub" || row.agentSessionId !== null))
 	);
 }
 

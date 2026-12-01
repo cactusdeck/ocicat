@@ -1,3 +1,4 @@
+import { createTask, updateTasks } from "@cactusdeck/pulso-core";
 import {
 	AgentDTO,
 	CreatedTokenDTO,
@@ -326,5 +327,32 @@ describe("PATCH /projects/:id/agent-instructions", () => {
 				)
 			).status,
 		).toBe(404);
+	});
+});
+
+describe("a system run in the agent session routes", () => {
+	it("is not listed, and only a workspace admin with a session undoes it (a member: 404)", async () => {
+		const { t, ana, bea, ws, admin, open } = await bootWork();
+		const ids: string[] = [];
+		for (const title of ["Uno", "Dos"])
+			ids.push(
+				(await createTask(t.ctx, admin, { projectId: open.id, title })).id,
+			);
+		await updateTasks(
+			t.ctx,
+			{ kind: "system", clientName: "⚙ R", runId: "ext:job-1" },
+			ids,
+			{ priority: "high" },
+		);
+		const listed = await ana.get<{ id: string }[]>(
+			`/workspaces/${ws.id}/agent-sessions`,
+		);
+		expect(listed.status).toBe(200);
+		expect(listed.body.map((s) => s.id)).toEqual([]);
+		const path = `/workspaces/${ws.id}/agent-sessions/${encodeURIComponent("ext:job-1")}/undo`;
+		expect((await bea.client.post(path)).status).toBe(404);
+		const undone = await ana.post<{ undone: number; skipped: unknown[] }>(path);
+		expect(undone.status).toBe(200);
+		expect(undone.body).toEqual({ undone: 2, skipped: [] });
 	});
 });

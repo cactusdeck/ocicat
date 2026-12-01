@@ -8,6 +8,7 @@ import {
 	makeUser,
 } from "../../testing/fixtures";
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import { isUndoable } from "./UndoButton";
 
 const ana = makeUser();
 const beto = makeUser({
@@ -207,5 +208,51 @@ describe("undoing a change made through MCP", () => {
 		await user.click(await screen.findByRole("button", { name: "Deshacer" }));
 		const message = await screen.findByText("Deshecho");
 		await waitFor(() => expect(document.activeElement).toBe(message));
+	});
+});
+
+describe("undoing a change of a system run", () => {
+	/** A change one run of an extension made: the system actor with a name and the run's id. */
+	const byRun = (over: Partial<TaskEventDTO> = {}) =>
+		makeEvent({
+			id: "e000030",
+			actorId: null,
+			via: "system",
+			kind: "title",
+			data: { from: "Antes", to: "Después" },
+			clientName: "⚙ R",
+			agentSessionId: "ext:job-1",
+			...over,
+		});
+
+	it("is undoable only with the run's id", () => {
+		expect(isUndoable(byRun())).toBe(true);
+		expect(isUndoable(byRun({ agentSessionId: null }))).toBe(false);
+		expect(isUndoable(byRun({ agentSessionId: undefined }))).toBe(false);
+		expect(
+			isUndoable(
+				byRun({ data: { from: "Después", to: "Antes", undoOf: "e000029" } }),
+			),
+		).toBe(false);
+	});
+
+	it("a workspace admin can undo it", async () => {
+		const { user, db } = await open([byRun()]);
+		await screen.findByText(/⚙ R/);
+		await user.click(screen.getByRole("button", { name: "Deshacer" }));
+		expect(await screen.findByText("Deshecho")).toBeInTheDocument();
+		expect(undoCalls(db)).toEqual([
+			expect.objectContaining({ method: "POST", path: "/events/e000030/undo" }),
+		]);
+	});
+
+	it("a member is not offered it, nor is a system change without a run", async () => {
+		const first = await open([byRun()], asBeto);
+		await screen.findByText(/⚙ R/);
+		expect(screen.queryByRole("button", { name: "Deshacer" })).toBeNull();
+		first.view.unmount();
+		await open([byRun({ agentSessionId: null })]);
+		await screen.findByText(/⚙ R/);
+		expect(screen.queryByRole("button", { name: "Deshacer" })).toBeNull();
 	});
 });

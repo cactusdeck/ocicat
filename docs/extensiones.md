@@ -103,6 +103,17 @@ Un módulo que controla lo que escriben los tokens puede pedir que, mientras él
 - Las escrituras personales sin acción de `can` (vistas propias, marcas de la bandeja) no entran: no cambian el trabajo de nadie.
 - La pausa se lee una vez por llamada, con el memo de acceso, y solo para un token que escribe.
 
+## Ejecuciones del sistema
+
+Un módulo que cambia tareas por su cuenta (sin una persona delante) escribe como el actor de sistema: `{ kind: "system", clientName, runId }`. El historial muestra `clientName` en lugar de «Pulso»; `runId` agrupa lo que hizo **una** ejecución.
+
+- **Forma.** `runId` cumple `SYSTEM_RUN_ID` (`^[a-z][a-z0-9]{1,30}:[A-Za-z0-9._:-]{1,160}$`, exportada por `@cactusdeck/pulso-core`) y **empieza por el id de la extensión** y `:` (por ejemplo, `<id>:job-1`); lo de después lo elige el módulo. Un `runId` con otra forma hace fallar la escritura entera: es un error de programación, no se guarda nada.
+- **Se guarda como la sesión del historial** (`task_events.agent_session_id`), sin persona (`actor_id` nulo) y sin token. Una sesión de agente nunca lleva `:`, así que las dos nunca coinciden.
+- **Quién deshace.** Solo un admin del espacio con la sesión de la web: un evento con `undoEvent`, o la ejecución entera con `undoSession(actor, runId, espacio)`, igual que con un agente (lo que alguien cambió después se salta con `changed_since`; más de 500 cambios se deshacen evento a evento). Un miembro recibe `forbidden` en un evento y `not_found` en la ejecución; un token, nunca: `not_undoable` en un evento y `not_found` en la ejecución. En la web, el botón **Deshacer** de esas líneas solo lo ve un admin del espacio, como con los movimientos de GitHub.
+- **No son sesiones de agente.** Ajustes → Agentes y MCP (`listAgentSessions`) no las lista: quien las ofrece es el módulo.
+- **Sin `runId`, nada cambia.** Los cambios del sistema sin `runId` (el traspaso de ciclos, una importación) siguen sin poder deshacerse; los movimientos de GitHub, igual que antes.
+- Lo que escribe una ejecución llega a los oyentes `taskEvents` con su `actor`, `runId` incluido: un oyente que quiera reconocer las suyas mira el prefijo, y cualquier otro `runId` lo trata como ajeno.
+
 ## El módulo firmado
 
 En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el administrador sube en Administración → Licencia ([licencia.md](licencia.md)). Pulso lo verifica entero en memoria y lo importa desde esos bytes (una URL `data:`), nunca releyéndolo del disco:

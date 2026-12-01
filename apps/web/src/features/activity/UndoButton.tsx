@@ -9,13 +9,14 @@ import { Button } from "../../ui";
 import styles from "./Activity.module.css";
 
 /**
- * Can an undo ever apply to this line? Changes an agent made, and moves GitHub made (the
- * system actor named "GitHub", which only a workspace admin may undo), of a kind the server
- * can reverse.
+ * Can an undo ever apply to this line? Changes an agent made, moves GitHub made (the system
+ * actor named "GitHub") and changes of a system run (the system actor with a run id, stored as
+ * the session), the last two only for a workspace admin, of a kind the server can reverse.
  */
 export const isUndoable = (event: TaskEventDTO): boolean =>
 	(event.via === "mcp" ||
-		(event.via === "system" && event.clientName === "GitHub")) &&
+		(event.via === "system" &&
+			(event.clientName === "GitHub" || event.agentSessionId != null))) &&
 	!("undoOf" in event.data) &&
 	(UNDOABLE_EVENT_KINDS as readonly string[]).includes(event.kind);
 

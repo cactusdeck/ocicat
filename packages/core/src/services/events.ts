@@ -52,20 +52,36 @@ export function actorVia(actor: Actor): ActorVia {
 	return actor.kind === "user" ? actor.via : "system";
 }
 
-/** Token, client and agent session of an actor, as the history columns store them. */
+/**
+ * The id of one system run (`Actor.runId`): the id of the extension (or of the part of Pulso)
+ * that runs it, `:`, and up to 160 characters of its own. An agent session never has a `:`
+ * (`<prefix>.mcp-…` or `<prefix>.<name>`), so the two never meet in `agent_session_id`.
+ */
+export const SYSTEM_RUN_ID = /^[a-z][a-z0-9]{1,30}:[A-Za-z0-9._:-]{1,160}$/;
+
+/**
+ * Token, client and agent session of an actor, as the history columns store them. A system
+ * actor's `runId` is stored as the session; one of another shape throws (a programming error), so
+ * the write that carried it is rolled back.
+ */
 export function eventOrigin(actor: Actor): {
 	tokenId: string | null;
 	tokenName: string | null;
 	clientName: string | null;
 	agentSessionId: string | null;
 } {
-	if (actor.kind !== "user")
+	if (actor.kind !== "user") {
+		if (actor.runId !== undefined && !SYSTEM_RUN_ID.test(actor.runId))
+			throw new Error(
+				"A system run id must look like `<extension id>:<id of the run>`",
+			);
 		return {
 			tokenId: null,
 			tokenName: null,
 			clientName: actor.clientName ?? null,
-			agentSessionId: null,
+			agentSessionId: actor.runId ?? null,
 		};
+	}
 	return {
 		tokenId: actor.token?.id ?? null,
 		tokenName: actor.token?.name ?? null,

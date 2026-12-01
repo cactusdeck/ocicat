@@ -46,9 +46,11 @@ export async function listAgentSessions(
 			type: "workspace",
 			workspaceId: ws.id,
 		}));
+	// A system run (no person: `actor_id` NULL) shares the column but is not an agent session.
 	const inScope = and(
 		eq(projects.workspaceId, ws.id),
 		isNotNull(taskEvents.agentSessionId),
+		isNotNull(taskEvents.actorId),
 		notLike(taskEvents.data, UNDO_MARK),
 		...(all ? [] : [eq(taskEvents.actorId, actor.userId)]),
 	);

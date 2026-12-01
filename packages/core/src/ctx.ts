@@ -75,7 +75,16 @@ export type Actor =
 	 * Pulso itself. `clientName` names an outside source acting through it
 	 * ("GitHub", an import); the history shows it instead of "Pulso".
 	 */
-	| { kind: "system"; clientName?: string };
+	| {
+			kind: "system";
+			clientName?: string;
+			/**
+			 * Groups what one run of Pulso or of an extension did (stored as the history's session):
+			 * a workspace admin with a browser session may undo one of its changes or the whole run.
+			 * Shape `SYSTEM_RUN_ID` (`<extension id>:<rest>`); another shape fails the write.
+			 */
+			runId?: string;
+	  };
 
 /**
  * Authorization middleware: call `next()` to defer to the following policy.

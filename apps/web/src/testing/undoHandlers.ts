@@ -34,12 +34,15 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		(e.via === "mcp" || e.via === "api") && !isUndoOf(e);
 
 	/**
-	 * `undoableOrigin` in core: a change made with a token, or a move GitHub made (the
-	 * system actor named "GitHub"); never the undo of another one.
+	 * `undoableOrigin` in core: a change made with a token, a move GitHub made (the system actor
+	 * named "GitHub") or a change of a system run (the system actor with a run id, stored as the
+	 * session); never the undo of another one.
 	 */
 	const undoableOrigin = (e: TaskEventDTO) =>
 		madeByToken(e) ||
-		(e.via === "system" && e.clientName === "GitHub" && !isUndoOf(e));
+		(e.via === "system" &&
+			(e.clientName === "GitHub" || e.agentSessionId != null) &&
+			!isUndoOf(e));
 
 	/** What undoing one event answers (and does, when it can). */
 	const attempt = (
@@ -92,6 +95,8 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			const inScope = db.events.filter(
 				(e) =>
 					e.agentSessionId != null &&
+					// A system run (no person) is not an agent session.
+					e.actorId != null &&
 					!isUndoOf(e) &&
 					workspaceOf(e) === ws.id &&
 					(all || e.actorId === me.id),
@@ -162,7 +167,7 @@ export function undoHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				const pending = events.filter(
 					(e) =>
 						e.undoneAt == null &&
-						madeByToken(e) &&
+						undoableOrigin(e) &&
 						(UNDOABLE_EVENT_KINDS as readonly string[]).includes(e.kind),
 				);
 				if (pending.length > UNDO_SESSION_MAX)
