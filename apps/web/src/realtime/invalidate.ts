@@ -330,6 +330,56 @@ const waiting = new Map<
 /** Held projects that were skipped by `invalidateAll`: their lists are asked for once, on release. */
 const skipped = new Map<string, QueryClient>();
 
+/** Who follows the tasks of a project (an extension's view of it), told after each refresh. */
+interface Follower {
+	workspaceId: string;
+	projectId: string;
+	onChange(ids: readonly string[] | "project"): void;
+}
+const followers = new Set<Follower>();
+
+/**
+ * Calls `onChange` after Pulso's own refresh of the project's tasks: with the ids of its task
+ * events, or "project" when many may have changed (its project event, a label, milestone or member
+ * change in the workspace, the live channel (re)connecting). A held project's waits for the
+ * release, as its lists do.
+ */
+export function followProjectTasks(follower: Follower): () => void {
+	followers.add(follower);
+	return () => {
+		followers.delete(follower);
+	};
+}
+
+/** Tells the followers what `events` changed; `refreshed` says which projects had every list asked for. */
+function tellFollowers(
+	events: readonly LiveEvent[],
+	refreshed: (projectId: string) => boolean = () => false,
+) {
+	for (const f of followers) {
+		const ids = new Set<string>();
+		let many = refreshed(f.projectId);
+		for (const e of events) {
+			if (e.type === "presence" || e.workspaceId !== f.workspaceId) continue;
+			if (e.type === "task" && e.projectId === f.projectId) ids.add(e.taskId);
+			else if (e.type === "project") many ||= e.projectId === f.projectId;
+			else if (
+				e.type === "labels" ||
+				e.type === "milestones" ||
+				e.type === "members"
+			)
+				many ||= (e.projectId ?? f.projectId) === f.projectId;
+		}
+		// A follower that throws is the extension's problem: the refresh and the others go on.
+		try {
+			if (many) f.onChange("project");
+			else if (ids.size > 0) f.onChange([...ids]);
+		} catch {
+			console.warn("[extension] a task change listener failed");
+		}
+	}
+}
+
 /**
  * Marks everything stale (a reconnection, the catch-up after `watching`) except the task lists of
  * the projects held right now, which would reorder under the person's hands; those are asked for
@@ -350,6 +400,7 @@ export function invalidateAll(
 		options,
 	);
 	for (const id of heldNow) skipped.set(id, qc);
+	tellFollowers([], (id) => !heldNow.has(id));
 }
 
 /** Holds task events of `projectId` until the returned function is called (once; more calls do nothing). */
@@ -371,10 +422,13 @@ export function holdProject(projectId: string): () => void {
 		const behind = skipped.get(projectId);
 		skipped.delete(projectId);
 		if (behind) void invalidateTaskSearch(behind, projectId);
-		const events = waiting.get(projectId);
+		const events = [...(waiting.get(projectId)?.values() ?? [])];
 		waiting.delete(projectId);
-		for (const { qc, event } of events?.values() ?? [])
-			invalidateFor(qc, event);
+		for (const { qc, event } of events) invalidateFor(qc, event);
+		tellFollowers(
+			events.map((w) => w.event),
+			(id) => behind !== undefined && id === projectId,
+		);
 	}
 	return release;
 }
@@ -470,10 +524,9 @@ export function createBatcher(
 		wait = null;
 		const due = [...pending].filter(([key, event]) => !held(qc, event, key));
 		pending.clear();
-		const refresh = invalidateMany(
-			qc,
-			due.map(([, event]) => event),
-		);
+		const events = due.map(([, event]) => event);
+		const refresh = invalidateMany(qc, events);
+		tellFollowers(events);
 		if (!refresh) return;
 		const free = () => {
 			if (busy !== current) return;

@@ -65,7 +65,27 @@ const LAZY_ONLY = [
 		name: "the extensions loader (loaded only when an extension brings a web chunk)",
 		markers: ["pulso-extensions-loader"],
 	},
+	...[
+		{
+			// The frame of an extension's layout (filter, lookups, panel): fetched when one opens.
+			name: "the frame of an extension's project views (loaded when one opens)",
+			markers: ["pulso-extension-views"],
+		},
+		{
+			// It travels with each page that shows it (list, board, cycle, an extension's layout).
+			name: "the filter bar (it belongs to the pages that show it)",
+			markers: ["pulso-filter-bar"],
+		},
+		{
+			// The side panel of a task, with the pages that open it.
+			name: "the task panel (it belongs to the pages that open it)",
+			markers: ["pulso-task-peek"],
+		},
+	].map((lib) => ({ ...lib, notFromLoader: true })),
 ];
+
+/** The marker of the loader's chunk: what it imports statically loads with every extension. */
+const LOADER_MARKER = "pulso-extensions-loader";
 
 let html;
 try {
@@ -124,6 +144,47 @@ for (const src of js) {
 		if (lib.markers.some((m) => code.includes(m)))
 			leaks.push(`${lib.name} is in ${src}`);
 }
+// The extensions loader is fetched on every page of an installation with an extension: what it
+// imports statically comes along, so the pieces of an extension's layout must be `import()`s of it.
+const assetCode = (file) => readFileSync(join(dist, "assets", file), "utf8");
+/** The chunks `file` imports statically (`import`/`export … from "./x.js"`, not `import()`), deep. */
+function staticClosure(file) {
+	const seen = new Set();
+	const visit = (name) => {
+		if (seen.has(name)) return;
+		seen.add(name);
+		let code;
+		try {
+			code = assetCode(name);
+		} catch {
+			return;
+		}
+		for (const m of code.matchAll(
+			/\b(?:import|export)\b[^;"'`()]*?["'`]\.\/([^"'`]+\.js)["'`]/g,
+		))
+			visit(m[1]);
+	};
+	visit(file);
+	return seen;
+}
+for (const file of readdirSync(join(dist, "assets"))) {
+	if (!file.endsWith(".js") || !assetCode(file).includes(LOADER_MARKER))
+		continue;
+	for (const name of staticClosure(file)) {
+		let code;
+		try {
+			code = assetCode(name);
+		} catch {
+			continue;
+		}
+		for (const lib of LAZY_ONLY)
+			if (lib.notFromLoader && lib.markers.some((m) => code.includes(m)))
+				leaks.push(
+					`${lib.name} is imported statically by the extensions loader (/assets/${file}, through /assets/${name}): load it with import()`,
+				);
+	}
+}
+
 // Positive control: the markers must exist in some chunk of the build (the lazy one), or the leak
 // check above could pass for ever after a library upgrade renames them.
 const allChunks = readdirSync(join(dist, "assets")).filter((f) =>

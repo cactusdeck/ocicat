@@ -70,13 +70,23 @@ let latestRequest = 0;
  * - If the dictionary fails to load the current locale is kept and the promise rejects,
  *   so the caller decides what to show.
  * - Only an explicit choice is persisted: pass `persist: false` for a merely detected locale.
+ * - An extension that brings its words one language at a time is waited for too (never failed for).
  */
 export async function activateLocale(
 	next: Locale,
 	{ persist = true }: { persist?: boolean } = {},
 ): Promise<void> {
 	const request = ++latestRequest;
-	const loaded = (await loaders[next]()).default;
+	const words = extensionWordsLoader;
+	const [{ default: loaded }] = await Promise.all([
+		loaders[next](),
+		// The extension's words of `next` come with Pulso's (no paint with its keys); their failing is
+		// the extension's alone: Pulso changes language all the same.
+		words &&
+			Promise.resolve()
+				.then(() => words(next))
+				.catch(() => console.warn("[extension] its words did not load")),
+	]);
 	if (request !== latestRequest) return;
 	// The profile activates its locale on arrival, mostly the one already shown.
 	const changed = dictionary !== loaded || locale !== next;
@@ -126,8 +136,11 @@ export function t(
 	return fill(dictionary?.[key] ?? key, vars);
 }
 
-/** The active extension's words, by language: only its `ext.<id>.` keys (its loader checks). */
-export type ExtensionMessages = Record<Locale, Record<string, string>>;
+/**
+ * The active extension's words, by language: only its `ext.<id>.` keys (its loader checks). A
+ * language it brings one at a time is absent until it has loaded.
+ */
+export type ExtensionMessages = Partial<Record<Locale, Record<string, string>>>;
 let extensionMessages: ExtensionMessages | null = null;
 
 /** Sets (or, with null, forgets) the extension's words; screens that use `useT` paint again. */
@@ -135,6 +148,26 @@ export function setExtensionMessages(next: ExtensionMessages | null): void {
 	extensionMessages = next;
 	textsChanged();
 }
+
+/** Adds the extension's words of one language, loaded on their own; screens paint again. */
+export function addExtensionWords(
+	lang: Locale,
+	words: Record<string, string>,
+): void {
+	setExtensionMessages({ ...extensionMessages, [lang]: words });
+}
+
+let extensionWordsLoader: ((l: Locale) => Promise<void>) | null = null;
+
+/** How the extension brings its words of a language (null: it has no more to bring). */
+export function setExtensionWordsLoader(
+	load: ((l: Locale) => Promise<void>) | null,
+): void {
+	extensionWordsLoader = load;
+}
+
+/** The language shown now. */
+export const currentLocale = (): Locale => locale;
 
 /**
  * `t` for the extension's own keys: its word in the active language, else in

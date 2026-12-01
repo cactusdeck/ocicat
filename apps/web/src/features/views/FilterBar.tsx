@@ -38,6 +38,9 @@ const WORKSPACE_FIELDS = FILTER_FIELDS.filter(
 const projectFields = (cyclesOn: boolean) =>
 	FILTER_FIELDS.filter((f) => f !== "cycle" || cyclesOn);
 
+/** Tells this code apart in the build: it loads with each page that shows the bar, never at startup. */
+const CHUNK_MARKER = "pulso-filter-bar";
+
 /** How long typing pauses before the text goes to the address and the server. */
 const SEARCH_DELAY_MS = 250;
 
@@ -164,7 +167,7 @@ export function FilterBar({
 		values.length === 0 ? null : { ...c, values };
 
 	return (
-		<fieldset className={styles.bar}>
+		<fieldset className={styles.bar} data-chunk={CHUNK_MARKER}>
 			<legend className={styles.srOnly}>{t("filter.bar")}</legend>
 			<div className={styles.sentence}>
 				{conditions.length === 0 ? (

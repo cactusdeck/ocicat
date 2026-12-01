@@ -20,6 +20,9 @@ const TaskDetail = lazy(() =>
 	import("./TaskDetail").then((m) => ({ default: m.TaskDetail })),
 );
 
+/** Tells this code apart in the build: it loads with the pages that have the panel, never at startup. */
+const CHUNK_MARKER = "pulso-task-peek";
+
 /**
  * The side sheet over a list or board: one task, edited in place. A modal dialog (focus stays
  * inside, the view behind is inert); the heading of the task is an `h2`. It only knows the
@@ -131,6 +134,7 @@ export function TaskPeek({
 					ref={content}
 					className={styles.sheet}
 					data-shortcut-scope="task"
+					data-chunk={CHUNK_MARKER}
 					aria-describedby={undefined}
 					onOpenAutoFocus={(event) => {
 						// The reader starts at the top (the title), not on a button.

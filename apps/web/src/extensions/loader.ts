@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
+import { createPortal, flushSync } from "react-dom";
 import {
 	createSearchParams,
 	generatePath,
@@ -30,9 +31,13 @@ import {
 import { api } from "../api/client";
 import { useInstance } from "../api/queries";
 import {
+	addExtensionWords,
+	currentLocale,
 	type ExtensionMessages,
 	extensionT,
+	type Locale,
 	setExtensionMessages,
+	setExtensionWordsLoader,
 	useT,
 } from "../i18n";
 import * as ui from "../ui";
@@ -42,7 +47,9 @@ import {
 	type WebHost,
 	type WebParts,
 	type WebTab,
+	type Words,
 } from "./registry";
+import { inViewFrame, views } from "./viewContext";
 
 /**
  * Loads the active extension's chunk and checks what its `register` answers.
@@ -87,6 +94,7 @@ const host: WebHost = {
 			useParams,
 			useSearchParams,
 		},
+		reactDom: { createPortal, flushSync },
 		query: {
 			keepPreviousData,
 			skipToken,
@@ -110,6 +118,7 @@ const host: WebHost = {
 		return extensionT;
 	},
 	useInstance,
+	views,
 };
 
 /** Fetches the chunk, runs its `register` and hands the checked pieces to the registry. Never throws. */
@@ -117,7 +126,7 @@ export async function loadExtension(ext: {
 	id: string;
 	web: string;
 }): Promise<void> {
-	let checked: { parts: WebParts; messages: ExtensionMessages | null };
+	let checked: { parts: WebParts; messages: WordSources | null };
 	try {
 		// The chunk's download and `register` share the wait: neither can hold the module's pages.
 		const answer = await within(
@@ -138,9 +147,55 @@ export async function loadExtension(ext: {
 		settleExtension(null);
 		return;
 	}
-	setExtensionMessages(checked.messages);
+	if (checked.messages) await loadWords(ext.id, checked.messages);
 	const active: ActiveExtension = { id: ext.id, parts: checked.parts };
 	settleExtension(active);
+}
+
+/**
+ * The extension's words before its pieces paint: a language given as an object is there at once;
+ * one given as a function is fetched when it is first shown (the active one now, another on a
+ * switch, which `activateLocale` waits for), within LOAD_MS. The active one failing tries the
+ * other once: a warning, and the module loads all the same.
+ */
+async function loadWords(id: string, sources: WordSources): Promise<void> {
+	const given: ExtensionMessages = {};
+	for (const lang of LOCALES) {
+		const source = sources[lang];
+		if (typeof source !== "function") given[lang] = source;
+	}
+	setExtensionMessages(given);
+	if (LOCALES.every((lang) => typeof sources[lang] !== "function")) return;
+	const loading = new Map<Locale, Promise<boolean>>();
+	const load = (lang: Locale): Promise<boolean> => {
+		const source = sources[lang];
+		if (typeof source !== "function") return Promise.resolve(true);
+		let work = loading.get(lang);
+		if (!work) {
+			work = within(
+				LOAD_MS,
+				(async () => {
+					const { words, dropped } = ownWords(id, await source());
+					if (!words) throw new Error("it answered no words");
+					if (dropped > 0) warnDropped(id, dropped);
+					addExtensionWords(lang, words);
+					return true;
+				})(),
+			).catch((e: unknown) => {
+				warn(`the words in "${lang}" did not load: ${readThrown(e)}`);
+				// The next time that language is shown it is asked for again.
+				loading.delete(lang);
+				return false;
+			});
+			loading.set(lang, work);
+		}
+		return work;
+	};
+	setExtensionWordsLoader(async (lang) => {
+		await load(lang);
+	});
+	const active = currentLocale();
+	if (!(await load(active))) await load(active === "es" ? "en" : "es");
 }
 
 function within<T>(ms: number, work: Promise<T>): Promise<T> {
@@ -201,7 +256,7 @@ const safeLabel =
 function checkParts(
 	id: string,
 	answer: unknown,
-): { parts: WebParts; messages: ExtensionMessages | null } {
+): { parts: WebParts; messages: WordSources | null } {
 	if (!isObject(answer)) throw new Error("register answered no object");
 	const list = (slot: string): unknown[] => {
 		const value = answer[slot];
@@ -267,9 +322,10 @@ function checkParts(
 				value: {
 					name: item.name,
 					label: safeLabel(item.label as () => unknown, item.name),
-					element: item.element as React.ComponentType<{
-						projectKey: string;
-					}>,
+					// In Pulso's frame of a project's view: `host.views` work inside it.
+					element: inViewFrame(
+						item.element as React.ComponentType<{ projectKey: string }>,
+					),
 				},
 			};
 		}),
@@ -295,26 +351,48 @@ function checkParts(
 	return { parts, messages: checkMessages(id, answer.messages) };
 }
 
-/** Only `ext.<id>.` keys with text, copied: Pulso's own words and another module's stay out. */
-function checkMessages(id: string, value: unknown): ExtensionMessages | null {
+const LOCALES: readonly Locale[] = ["es", "en"];
+
+/** Each language of the extension's words: checked already, or the function that brings it. */
+type WordSources = Record<Locale, Words | (() => unknown)>;
+
+/**
+ * Only `ext.<id>.` keys with text, copied: Pulso's own words and another module's stay out. A
+ * language given as a function is checked the same way when it arrives.
+ */
+function checkMessages(id: string, value: unknown): WordSources | null {
 	if (value === undefined) return null;
 	if (!isObject(value)) {
 		warn("messages is not an object; left out");
 		return null;
 	}
-	const prefix = `ext.${id}.`;
 	let dropped = 0;
-	const copy = (dictionary: unknown): Record<string, string> => {
-		const out: Record<string, string> = {};
-		if (!isObject(dictionary)) return out;
-		for (const [key, text] of Object.entries(dictionary)) {
-			if (key.startsWith(prefix) && typeof text === "string") out[key] = text;
-			else dropped++;
-		}
-		return out;
+	const source = (given: unknown): Words | (() => unknown) => {
+		if (typeof given === "function") return given as () => unknown;
+		const own = ownWords(id, given);
+		dropped += own.dropped;
+		return own.words ?? {};
 	};
-	const messages = { es: copy(value.es), en: copy(value.en) };
-	if (dropped > 0)
-		warn(`${dropped} words outside "${prefix}" or without text; left out`);
-	return messages;
+	const sources = { es: source(value.es), en: source(value.en) };
+	if (dropped > 0) warnDropped(id, dropped);
+	return sources;
 }
+
+/** The `ext.<id>.` words with text of `dictionary` (null when it is no object), and how many were not. */
+function ownWords(
+	id: string,
+	dictionary: unknown,
+): { words: Words | null; dropped: number } {
+	if (!isObject(dictionary)) return { words: null, dropped: 0 };
+	const prefix = `ext.${id}.`;
+	const words: Words = {};
+	let dropped = 0;
+	for (const [key, text] of Object.entries(dictionary)) {
+		if (key.startsWith(prefix) && typeof text === "string") words[key] = text;
+		else dropped++;
+	}
+	return { words, dropped };
+}
+
+const warnDropped = (id: string, dropped: number) =>
+	warn(`${dropped} words outside "ext.${id}." or without text; left out`);

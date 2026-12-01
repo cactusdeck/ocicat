@@ -1,9 +1,21 @@
-import type { InstanceDTO } from "@cactusdeck/pulso-shared";
+import type {
+	CustomFieldDTO,
+	CycleDTO,
+	InstanceDTO,
+	LabelDTO,
+	MilestoneDTO,
+	PersonDTO,
+	ProjectDetailDTO,
+	StatusDTO,
+	TaskFilter,
+	WorkspaceDTO,
+} from "@cactusdeck/pulso-shared";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useInstance } from "../api/queries";
-import { setExtensionMessages, t } from "../i18n";
+import type { ViewerRights } from "../features/projects/useProjectRights";
+import { setExtensionMessages, setExtensionWordsLoader, t } from "../i18n";
 import { useToast } from "../ui/Toast";
 
 /**
@@ -59,6 +71,8 @@ export interface WebHost {
 		jsxRuntime: typeof import("react/jsx-runtime");
 		router: HostRouter;
 		query: HostQuery;
+		/** React DOM's portals and synchronous flush, the host's own copy. */
+		reactDom: Pick<typeof import("react-dom"), "createPortal" | "flushSync">;
 	};
 	/** Pulso's component kit. */
 	ui: typeof import("../ui");
@@ -72,7 +86,74 @@ export interface WebHost {
 	/** `t`, from inside a component: it paints again when the language changes. */
 	useT(): WebHost["t"];
 	useInstance: typeof useInstance;
+	/**
+	 * Pulso's pieces of a project's page, for the module's `layouts` only: used anywhere else (a
+	 * route, a tab, a task section) they throw, and that piece is left out.
+	 */
+	views: {
+		/**
+		 * Pulso's filter bar of the project: the filter lives in the address, as on the board.
+		 * `counts` as the module got them; `ignoredConditions`, those its search left out.
+		 */
+		FilterBar: ComponentType<FilterBarProps>;
+		/** The project of the layout, its filter, what this person may do there and its lookups. */
+		useProjectView(): ProjectView;
+		/**
+		 * Opens a task in Pulso's side panel; when it closes, the focus goes back to `from` (by
+		 * default, what had the focus when it opened).
+		 */
+		useOpenTask(): (ref: string, from?: HTMLElement) => void;
+		/**
+		 * Calls `onChange` after Pulso's own live refresh for tasks of the project: their ids, or
+		 * "project" when many may have changed (a change of many, of the workspace's labels,
+		 * milestones or members, the live channel (re)connecting). Never for comments or other
+		 * projects.
+		 */
+		useTaskChanges(
+			onChange: (ids: readonly string[] | "project") => void,
+		): void;
+	};
 }
+
+export interface FilterBarProps {
+	counts?: { total: number; scopeTotal: number };
+	countsFailed?: boolean;
+	onRetryCounts?: () => void;
+	/** `cf:` conditions the module's search left out (their field is gone): the bar says so. */
+	ignoredConditions?: readonly string[];
+}
+
+/** What a module's layout sees of its project (see `WebHost.views.useProjectView`). */
+export interface ProjectView {
+	workspace: WorkspaceDTO;
+	project: ProjectDetailDTO;
+	/** The filter the address describes, read with the list's defaults (a guest's has no milestones). */
+	filter: TaskFilter;
+	/** What the server says this person may do in the project (the archive is apart). */
+	rights: ViewerRights;
+	isGuest: boolean;
+	archived: boolean;
+	/** Asks the server again what this person may do (the project's details). */
+	refreshRights(): Promise<void>;
+	/** The project's lookups once they are loaded (null before). */
+	lookups: ProjectLookups | null;
+}
+
+export interface ProjectLookups {
+	/** In the project's order. */
+	statuses: StatusDTO[];
+	people: PersonDTO[];
+	labels: LabelDTO[];
+	/** Closed ones too; none where cycles are off. */
+	cycles: readonly CycleDTO[];
+	/** Closed ones too; none for a guest. */
+	milestones: readonly MilestoneDTO[];
+	fields: readonly CustomFieldDTO[];
+	epics: readonly { id: string; ref: string; title: string }[];
+}
+
+/** An extension's words of one language: `ext.<id>.…` keys only. */
+export type Words = Record<string, string>;
 
 /** A tab of Administración, Ajustes or a project, with its page at `<path>`. */
 export interface WebTab {
@@ -103,8 +184,13 @@ export interface WebParts {
 		id: string;
 		element: ComponentType<{ taskId: string; projectId: string }>;
 	}>;
-	/** `ext.<id>.…` keys only. */
-	messages?: { es: Record<string, string>; en: Record<string, string> };
+	/**
+	 * `ext.<id>.…` keys only: both languages in the chunk, or each one a function that brings it
+	 * (its own file of the chunk), asked for only when that language is shown.
+	 */
+	messages?:
+		| { es: Words; en: Words }
+		| { es: () => Promise<Words>; en: () => Promise<Words> };
 	/** Called with each of the module's live events (`ext`), with its `name` and `ids`. */
 	invalidate?: (qc: QueryClient, ev: { name: string; ids: string[] }) => void;
 }
@@ -215,5 +301,6 @@ export function resetExtensionsForTests(): void {
 	pageExtension = undefined;
 	started = false;
 	setExtensionMessages(null);
+	setExtensionWordsLoader(null);
 	for (const l of listeners) l();
 }

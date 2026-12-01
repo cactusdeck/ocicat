@@ -224,8 +224,18 @@ Los tipos están en `apps/web/src/extensions/registry.ts`.
   - **Lo demás llega `undefined`** (por ejemplo `useSuspenseQuery` o `useFetcher`), y falla al usarlo. Si un módulo necesita otra pieza, se pedirá en una versión nueva de `apiVersion`.
 - `ui`: los componentes de Pulso.
 - `api.get(path)` y `api.send(method, path, body)`: el cliente de Pulso, relativo a `/api/v1` (las rutas del módulo son `/ext/<id>/…`).
+- `lib.reactDom`: `createPortal` y `flushSync` de la copia de React DOM de Pulso. Como los demás externos, un import de `react-dom` del trozo lleva aquí (React DOM ya está en el JavaScript inicial: no cuesta nada). Un portal pintado con él sigue en el árbol de React de Pulso: los contextos llegan a lo que pinta.
 - `t(key, vars)`: las palabras del módulo, en el idioma activo; si falta, en el otro; si no, la clave. `{app}` es el nombre de la aplicación. Los `element` son nodos fijos y no se vuelven a pintar solos al cambiar de idioma: dentro de un componente usa `useT()`, que devuelve el mismo `t` y lo vuelve a pintar.
 - `useInstance`.
+- `views`: piezas de la página de un proyecto, para las vistas del módulo (`layouts`). **Solo dentro de ellas:** en otra pieza (una ruta, una pestaña, una sección de tarea) lanzan «Solo dentro de una vista de proyecto de la extensión» y cae solo esa pieza.
+  - `FilterBar`: la barra de filtros de Pulso para el proyecto. El filtro vive en la dirección (`?f=`, `q`), como en la lista y el tablero: cambiarlo en la barra cambia la dirección y la vista lo recibe. Recibe `counts` (`{ total, scopeTotal }`, los que obtuvo el módulo), `countsFailed`, `onRetryCounts` e `ignoredConditions` (las condiciones `cf:` que la búsqueda del módulo dejó fuera porque su campo ya no existe; la barra las marca).
+  - `useProjectView()`: `{ workspace, project, filter, rights, isGuest, archived, refreshRights, lookups }`.
+    - `filter` es el que describe la dirección, leído con los valores por defecto de la lista; el de un invitado no trae condiciones de hito.
+    - `rights` es lo que dice el servidor de esa persona en el proyecto; el archivo va aparte (`archived`): se edita solo con `rights.write && !archived`. `refreshRights()` vuelve a pedir los detalles del proyecto (tras un 403, por ejemplo).
+    - `lookups` es `null` hasta que cargan, y luego `{ statuses, people, labels, cycles, milestones, fields, epics }` (`cycles` vacío si el proyecto no usa ciclos; `milestones` vacío para un invitado; `epics` con `id`, `ref` y `title`).
+  - `useOpenTask()`: `(ref, from?) => void` abre la tarea en el panel lateral de Pulso (`?peek=`). Al cerrarlo, el foco vuelve a `from` o, sin él, a lo que tenía el foco al abrir.
+  - `useTaskChanges(onChange)`: después del refresco en vivo de Pulso (tras su espera de 150 ms, y si alguien está moviendo tareas del proyecto, tras soltarlas), llama `onChange(ids)` con los ids de las tareas del proyecto que cambiaron, u `onChange("project")` cuando pueden haber cambiado muchas: un evento del proyecto (más de 20 tareas de una vez, estados, campos, ciclos, archivo…), un cambio de etiquetas, hitos o miembros del espacio, o el tiempo real que se conecta o se reconecta. Nunca por comentarios ni por tareas de otros proyectos. El aviso no trae contenido: el módulo vuelve a pedir lo suyo.
+  - Lo que sostiene estas piezas (la barra, el panel y su filtro) se descarga la primera vez que se abre una vista del módulo, no con el trozo ni con el cargador: una página sin vistas del módulo no lo paga.
 
 ### Los externos
 
@@ -276,7 +286,7 @@ El trozo corre en **el mismo origen** que Pulso y con **la sesión de la persona
 | `projectTabs`                   | Pestañas del proyecto, en `/w/:ws/p/:key/ext/<id>/<path>`.                                                                                                                                                         |
 | `layouts`                       | Vistas del proyecto `ext:<id>.<name>`, en `/w/:ws/p/:key/view/ext:<id>.<name>`. Su componente recibe `projectKey`.                                                                                                 |
 | `taskSections`                  | Secciones de la tarea, justo después de "Desarrollo". Reciben `taskId` y `projectId`.                                                                                                                              |
-| `messages`                      | `{ es, en }`, solo con claves `ext.<id>.…`.                                                                                                                                                                        |
+| `messages`                      | `{ es, en }`, solo con claves `ext.<id>.…`: dos objetos, o dos funciones que traen cada idioma (ver «Las palabras, un idioma cada vez»).                                                                           |
 | `invalidate(qc, { name, ids })` | Se llama con cada evento en vivo `ext` del módulo.                                                                                                                                                                 |
 
 - Los `path` son segmentos simples (`audit`, `rules/new`). En `routes` también valen `:param` y un `*` al final. Los `name` de las vistas cumplen `^[a-z][a-z0-9-]{1,30}$`.
@@ -285,6 +295,15 @@ El trozo corre en **el mismo origen** que Pulso y con **la sesión de la persona
 - Una vista guardada con `ext:<id>.<name>` se guarda tal cual. Si el módulo no está, o no trae esa vista, se abre como lista y la vista no aparece entre las del proyecto.
 - Si el trozo no carga, o `register` lanza, tarda más de 10 s o no devuelve un objeto, la aplicación sigue entera y sin ranuras, con un aviso en la consola. Si una pieza lanza al pintarse, solo cae esa pieza.
 - Una pestaña abierta no carga otro módulo. Si `/instance` (al reconectar el tiempo real, al volver a la ventana o tras un evento `theme`) nombra otra extensión, aparece un aviso fijo con **Recargar**.
+
+### Las palabras, un idioma cada vez
+
+Con `messages: { es: () => import("./words/es").then((m) => m.default), en: … }` cada idioma es un archivo propio del trozo y la entrada no lleva ninguno:
+
+- Pulso pide **solo el del idioma activo**, antes de pintar las piezas del módulo (sus pestañas nunca enseñan una clave), con el mismo tope de 10 s. El otro no se pide mientras nadie cambie de idioma.
+- Si falla o no contesta a tiempo, prueba una vez el otro idioma, avisa en la consola y el módulo carga igual (sus textos salen en ese idioma o como la clave).
+- Al cambiar de idioma, Pulso pide el nuevo una sola vez y lo espera junto con su propio diccionario: no hay un instante con claves ni con el idioma anterior. Si falla, Pulso cambia igual (con un aviso) y las palabras del módulo quedan en el idioma que tenía. Un idioma que falló se vuelve a pedir la próxima vez que se muestre.
+- Cada función debe devolver un objeto `{ "ext.<id>.…": "texto" }`: se filtra igual que la forma con objetos (lo de fuera de `ext.<id>.`, o sin texto, se descarta con un aviso).
 
 ### Eventos en vivo
 
@@ -296,7 +315,7 @@ Desde el servidor, `announceExt` publica `{ type: "ext", ext, name, workspaceId,
 
 - **Servidor:** `makeTestApp(…, { extension: sampleExtension() })` la activa (y lanza si no queda activa). `app.extensions` permite activarla y desactivarla en caliente.
 - **Pruebas de core:** un oyente en `ctx.hooks` y `afterCommitIdle(ctx)` para esperar lo que corre tras el commit.
-- **Web:** `setChunkImporterForTests` (en `apps/web/src/extensions/loader.ts`) inyecta un trozo falso. `apps/web/src/extensions/extensions.test.tsx` tiene ejemplos de cada ranura.
+- **Web:** `setChunkImporterForTests` (en `apps/web/src/extensions/loader.ts`) inyecta un trozo falso. `apps/web/src/extensions/extensions.test.tsx` tiene ejemplos de cada ranura; `hostViews.test.tsx`, de `views` y `lib.reactDom` en una vista del proyecto; `words.test.tsx`, de las palabras por idioma.
 - Corre también `pnpm --filter @cactusdeck/pulso-core test:pg` si el módulo tiene datos: las migraciones y los oyentes deben funcionar en los dos dialectos.
 
 ## Un módulo firmado de punta a punta

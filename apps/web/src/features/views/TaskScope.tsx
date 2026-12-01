@@ -105,12 +105,13 @@ export function rowLookups(scope: Scope): TaskLookups {
 
 /**
  * The scope of a project page. `ready` is false only while the people and the labels are loading; if
- * one fails, `unavailable` says so and its names read "…" instead of "(no disponible)".
+ * one fails, `unavailable` says so and its names read "…" instead of "(no disponible)". `settled`
+ * waits for every lookup it asks for (epics, fields, cycles and milestones too), failed or not.
  */
 export function useProjectScope(
 	workspace: WorkspaceDTO,
 	project: ProjectDetailDTO,
-): { scope: Scope; ready: boolean } {
+): { scope: Scope; ready: boolean; settled: boolean } {
 	const people = useProjectPeople(project.id);
 	const labels = useLabels(workspace.id);
 	const epics = useProjectEpics(workspace.id, project.id);
@@ -158,5 +159,12 @@ export function useProjectScope(
 		],
 	);
 	// A failed load is settled too: the bar must not hide behind it.
-	return { scope, ready: !people.isPending && !labels.isPending };
+	const ready = !people.isPending && !labels.isPending;
+	const settled =
+		ready &&
+		!epics.isPending &&
+		!fields.isPending &&
+		!(project.cyclesEnabled && cycles.isPending) &&
+		!(!isGuest && milestones.isPending);
+	return { scope, ready, settled };
 }

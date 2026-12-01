@@ -14,6 +14,7 @@ function makeDist(
 	chunks,
 	{
 		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "pulso-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
+		views = 'const v = "pulso-extension-views"; const f = "pulso-filter-bar"; const k = "pulso-task-peek";',
 	} = {},
 ) {
 	const dir = mkdtempSync(join(tmpdir(), "pulso-bundle-"));
@@ -29,6 +30,8 @@ function makeDist(
 	);
 	// A lazy chunk that index.html does not mention.
 	writeFileSync(join(dir, "assets", "BoardPage.js"), board);
+	// Another one: what an extension's project view brings (frame, filter bar, task panel).
+	writeFileSync(join(dir, "assets", "hostViews.js"), views);
 	return dir;
 }
 
@@ -352,5 +355,95 @@ test("passes just under the baseline", () => {
 		assert.equal(r.status, 0, r.stderr);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails and names the extension's view frame, the filter bar or the task panel in the initial chunks", () => {
+	for (const [marker, name] of [
+		["pulso-extension-views", /extension's project views/i],
+		["pulso-filter-bar", /filter bar/i],
+		["pulso-task-peek", /task panel/i],
+	]) {
+		const dir = makeDist({
+			"index.js": "console.log(1)",
+			"vendor.js": `const a = "${marker}";`,
+		});
+		try {
+			const r = run(dir);
+			assert.equal(r.status, 1);
+			assert.match(r.stderr, name);
+			assert.match(r.stderr, /\/assets\/vendor\.js/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+});
+
+test("fails when the view frame's marker went stale in every chunk", () => {
+	const dir = makeDist(
+		{ "index.js": "console.log(1)" },
+		{ views: 'const f = "pulso-filter-bar"; const k = "pulso-task-peek";' },
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /stale/);
+		assert.match(r.stderr, /extension's project views/i);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+/** A dist whose lazy loader chunk (`loader.js`) has `loader` as its code, next to `chunks`. */
+function distWithLoader(loader, chunks = {}) {
+	const dir = makeDist({ "index.js": "console.log(1)" });
+	writeFileSync(
+		join(dir, "assets", "loader.js"),
+		`const m = "pulso-extensions-loader";${loader}`,
+	);
+	for (const [name, code] of Object.entries(chunks))
+		writeFileSync(join(dir, "assets", name), code);
+	return dir;
+}
+
+test("passes when the extensions loader asks for the view frame only with import()", () => {
+	const dir = distWithLoader(
+		'import{a as b}from"./ui.js";const F=()=>import("./hostViews.js");',
+		{ "ui.js": "export const a = 1;" },
+	);
+	try {
+		const r = run(dir);
+		assert.equal(r.status, 0, r.stderr);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("fails when the extensions loader imports the frame, the bar or the panel statically, even through another chunk", () => {
+	for (const [loader, chunks, name] of [
+		['import{v}from"./hostViews.js";', {}, /extension's project views/i],
+		[
+			'import"./shared.js";',
+			{
+				"shared.js": 'export*from"./bar.js";',
+				"bar.js": 'const f = "pulso-filter-bar";',
+			},
+			/filter bar/i,
+		],
+		[
+			'import{p as q}from"./peek.js";',
+			{ "peek.js": 'export const p = "pulso-task-peek";' },
+			/task panel/i,
+		],
+	]) {
+		const dir = distWithLoader(loader, chunks);
+		try {
+			const r = run(dir);
+			assert.equal(r.status, 1, r.stdout);
+			assert.match(r.stderr, /extensions loader/i);
+			assert.match(r.stderr, name);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	}
 });
