@@ -11,6 +11,10 @@ import {
 } from "./support";
 
 test.describe.configure({ mode: "serial" });
+// No trace: a failed run would keep the invitation link (its one-time token) in test-results/ and
+// in the report CI uploads, from the dialog's field and the guest's navigation. For the same
+// reason no step prints the link: it is checked with booleans and opened without `goto`.
+test.use({ trace: "off" });
 
 test("account flow: setup, invite, members, sign out and in, reload", async ({
 	page,
@@ -76,7 +80,10 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 		});
 		await expect(link).toBeVisible();
 		inviteLink = await link.inputValue();
-		expect(inviteLink).toMatch(/\/invite\//);
+		expect(
+			inviteLink.includes("/invite/"),
+			"the field holds an invitation link",
+		).toBe(true);
 		await dialog.getByRole("button", { name: t("common.done") }).click();
 	});
 
@@ -84,7 +91,10 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 		const context = await newContext(browser, testInfo);
 		try {
 			const guest = await context.newPage();
-			await guest.goto(inviteLink);
+			// Not `goto(inviteLink)`: its step (and its error) would print the link. A page of the
+			// same origin first, then the link from inside it.
+			await guest.goto("/login");
+			await guest.evaluate((href) => window.location.assign(href), inviteLink);
 			await expect(
 				guest.getByRole("heading", {
 					name: t("auth.invite.title", { workspace: workspaceName }),
@@ -96,7 +106,13 @@ test("account flow: setup, invite, members, sign out and in, reload", async ({
 			await guest
 				.getByRole("button", { name: t("auth.invite.create") })
 				.click();
-			await expect(guest).toHaveURL(new RegExp(`/w/${slug}$`));
+			// A boolean: a failed `toHaveURL` would print the address, still the invitation's.
+			await expect
+				.poll(
+					() => new URL(guest.url()).pathname === `/w/${slug}`,
+					"the new member lands on the workspace",
+				)
+				.toBe(true);
 			await expect(
 				guest.getByRole("heading", { name: workspaceName }),
 			).toBeVisible();
