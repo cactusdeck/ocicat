@@ -18,7 +18,7 @@ import {
 	type SampleOptions,
 	sampleExtension,
 } from "../../extensions/testing/sampleExtension";
-import type { ExtEnv } from "../../extensions/types";
+import type { ExtEnv, HostApi } from "../../extensions/types";
 import { tempDir } from "../../testing";
 import { bearer, mintToken } from "../../testing/bearer";
 import { createClient, SETUP_BODY } from "../../testing/client";
@@ -1016,6 +1016,12 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 		label: { es: "Entrar con Sample", en: "Sign in with Sample" },
 		href: `${EXT}/login/start`,
 	};
+	/** The sample's own button, as `setup` returns it. */
+	const METHOD_PARTS = {
+		id: METHOD.id,
+		label: METHOD.label,
+		path: "/login/start",
+	};
 
 	it("/instance carries the extension and its sign-in methods", async () => {
 		const w = await world();
@@ -1095,6 +1101,30 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 
 		await w.t.extensions.deactivate();
 		expect((await anon.get(url)).res.headers.get("etag")).toBe(etag);
+	});
+
+	it("buttons changed while the extension runs: /instance at once, pulso.json with another ETag", async () => {
+		const w = await world();
+		const anon = w.anon();
+		const url = "/.well-known/pulso.json";
+		const before = await anon.get(url);
+		const etag = before.res.headers.get("etag") ?? "";
+		expect(before.res.headers.get("cache-control")).toBe("public, max-age=60");
+
+		const host = w.ext.probe.host as HostApi;
+		const other = { id: "otro", label: METHOD.label, path: "/otro" };
+		expect(await host.auth.setLoginMethods([METHOD_PARTS, other])).toEqual({
+			applied: true,
+		});
+		const published = [METHOD, { ...METHOD, id: "otro", href: `${EXT}/otro` }];
+		const res = await anon.get<InstanceDTO>("/instance");
+		expect(res.body.auth.methods).toEqual(published);
+		const on = await anon.get<Record<string, unknown>>(url, {
+			"if-none-match": etag,
+		});
+		expect(on.status).toBe(200);
+		expect(on.res.headers.get("etag") === etag).toBe(false);
+		expect(PulsoJson.parse(on.body).auth.methods).toEqual(published);
 	});
 });
 

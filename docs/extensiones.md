@@ -20,9 +20,11 @@ El servidor recibe un objeto `Extension` ya importado: `{ id, version, apiVersio
 - `files`: sus archivos, con claves UUID guardadas como `ext/<id>/<clave>`. **Nunca** uses `ctx.files` con una clave UUID: la limpieza de huérfanos la borraría.
 - `log`: líneas con el prefijo `[ext:<id>]`.
 - `auth.signIn(c, userId, { next })`: abre sesión y redirige (ver "Inicio de sesión").
+- `auth.setLoginMethods(methods)`: cambia sus botones de inicio de sesión con el módulo activo (ver "Botones de inicio de sesión").
 - `mcp.run(name, input, actor)`: ejecuta una herramienta tal como la pidieron (ver "MCP").
 - `brand.set(parts)`: cambia la marca con el módulo activo, sin volver a activarlo (ver "Marca").
 - `workspaces.guardTokenWrites(tx, actor, workspaceId, who)`: deja en pausa las escrituras con token de un espacio mientras el módulo falte (ver "Pausa de escrituras con token").
+- `publicUrl`: la dirección pública de la instalación, `PULSO_PUBLIC_URL` tal como la lee Pulso: un origen sin barra final (`https://pulso.ejemplo.com`). Es la misma que `ctx.publicUrl`.
 - `pulsoVersion` y `dialect` (`sqlite` o `postgres`).
 
 ### `ExtensionParts`, lo que devuelve `setup`
@@ -147,7 +149,7 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 - Un token solo entra en las rutas de `bearerRules`, como `["GET", "/items/:"]`.
 - `publicPosts` son rutas `POST` exactas que otro sitio puede llamar (un ACS de SAML, un `form_post`). Llegan **siempre como anónimas**: sin actor, cookie ni `Authorization`. El `state` o el `RelayState` se guardan en el servidor; para atarlos al navegador hace falta un paso `GET` antes de `signIn`.
 - Un cuerpo de más de **10 MB** se corta (413). La CSP de las respuestas del módulo y su límite por IP son cosa del módulo.
-- `c.req.url` lleva el `Host` que escribió quien llama. Las URL de vuelta se arman con `host.ctx.publicUrl`.
+- `c.req.url` lleva el `Host` que escribió quien llama. Las URL de vuelta se arman con `host.publicUrl`.
 - Una app anidada con `fetch` necesita su propio `onError`: si no, un rechazo de `signIn` sale como un 500 en texto.
 
 ### Inicio de sesión
@@ -157,6 +159,19 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 - `createSession` y `signInPerson` de core no pasan por estas guardas: el inicio de sesión va siempre por `host.auth.signIn`.
 - Sus rechazos traen texto de Pulso, para el módulo: no se los reenvíes tal cual a una persona.
 - **No lleves trabajo de una llamada a otra.** Ni `c`, ni un callback que llame a `signIn`, ni la respuesta de `signIn` deben pasar de una petición a otra (una cola, un emisor, una caché). Pulso no lo puede impedir: si lo hace el módulo, la respuesta a una llamada con token, o a otra persona, puede acabar abriendo una sesión.
+
+### Botones de inicio de sesión
+
+- Los botones salen en la pantalla de acceso de toda la instalación, y en `/instance` y `/.well-known/pulso.json`, como enlaces a `/api/v1/ext/<id>/<ruta>`. Su ruta abre sesión con `host.auth.signIn`.
+- Los de `loginMethods` y los de `host.auth.setLoginMethods` pasan la misma comprobación: **50 como mucho**; `id` de `^[a-z0-9-]{1,64}$`, sin repetir; `label.es` y `label.en` de **una línea de 1 a 60 caracteres**, sin caracteres de control, invisibles ni bidi; `path` una ruta simple de las rutas del módulo (sin `//`, `..`, `?` ni esquema). Se publican solo `id`, `label` y el enlace.
+- Unos `loginMethods` que no pasan hacen fallar la activación.
+- `host.auth.setLoginMethods(methods)` reemplaza los botones de esta activación y responde `{ applied }`:
+  - Una lista que no pasa se rechaza **entera** (la promesa rechaza) y los botones se quedan como estaban.
+  - Desde `start` ya vale (`applied: true`). Desde `setup`, o una vez desenchufada esta activación (desactivada o reemplazada), no cambia nada (`applied: false`): nunca pisa los botones del módulo que la reemplazó.
+  - Pulso guarda una copia: cambiar después la lista que se le pasó no cambia nada.
+  - Sin transacción ni evento en vivo: la app pide `/instance` al cargar, y los clientes de `pulso.json` lo ven en 60 s como mucho (`Cache-Control: max-age=60`; su `ETag` cambia).
+  - `host.brand.set` no toca los botones, ni `setLoginMethods` la marca.
+- Al activar, el módulo empieza con sus `loginMethods`; en un reemplazo, con los del nuevo; desactivado, no hay ninguno. Los botones vivos no se guardan: si el módulo los calcula de sus datos, los vuelve a poner desde `start`.
 
 ## MCP
 

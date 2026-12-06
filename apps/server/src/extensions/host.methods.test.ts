@@ -1,0 +1,377 @@
+import { runTx } from "@cactusdeck/pulso-core";
+import { InstanceDTO, PulsoJson } from "@cactusdeck/pulso-shared";
+import { describe, expect, it } from "vitest";
+import { makeTestApp } from "../testing/client";
+import { deferred } from "../testing/shutdown";
+import { type SampleOptions, sampleExtension } from "./testing/sampleExtension";
+import type { HostApi, LoginMethod } from "./types";
+
+// An extension's sign-in buttons can change while it runs
+// (`host.auth.setLoginMethods`), checked like the ones `setup` returns, and the
+// extension knows the installation's public address (`host.publicUrl`).
+
+const EXT = "/api/v1/ext/sample";
+const SAMPLE = {
+	id: "sample",
+	label: { es: "Entrar con Sample", en: "Sign in with Sample" },
+	href: `${EXT}/login/start`,
+};
+const ACME: LoginMethod = {
+	id: "acme",
+	label: { es: "Entrar con Acme", en: "Sign in with Acme" },
+	path: "/acme/start",
+};
+const ACME_PUBLISHED = {
+	id: "acme",
+	label: ACME.label,
+	href: `${EXT}/acme/start`,
+};
+
+async function world() {
+	const t = await makeTestApp();
+	const anon = t.client({ origin: null });
+	const instance = async () =>
+		InstanceDTO.parse((await anon.get("/instance")).body);
+	const pulsoJson = async () =>
+		PulsoJson.parse((await anon.get("/.well-known/pulso.json")).body);
+	/** What both public documents say of the buttons, which must agree. */
+	const buttons = async () => {
+		const [a, b] = [(await instance()).auth.methods, (await pulsoJson()).auth];
+		expect(b.methods).toEqual(a);
+		return a;
+	};
+	const activate = async (options: SampleOptions = {}) => {
+		const ext = sampleExtension(options);
+		expect((await t.extensions.activate(ext)).state).toBe("active");
+		return ext.probe.host as HostApi;
+	};
+	return { t, instance, buttons, activate };
+}
+
+/** `n` valid buttons with ids `b0`, `b1`… */
+const many = (n: number): LoginMethod[] =>
+	Array.from({ length: n }, (_, i) => ({
+		id: `b${i}`,
+		label: { es: `Botón ${i}`, en: `Button ${i}` },
+		path: `/b/${i}`,
+	}));
+
+describe("host.publicUrl", () => {
+	it("is the installation's public address: an origin, no trailing slash", async () => {
+		const w = await world();
+		const host = await w.activate();
+		expect(host.publicUrl).toBe(w.t.config.publicUrl);
+		expect(new URL(host.publicUrl).origin).toBe(host.publicUrl);
+		expect(host.publicUrl.endsWith("/")).toBe(false);
+	});
+});
+
+describe("host.auth.setLoginMethods replaces the activation's buttons", () => {
+	it("while active: /instance and pulso.json serve the new ones, under the extension's routes", async () => {
+		const w = await world();
+		const host = await w.activate();
+		expect(await w.buttons()).toEqual([SAMPLE]);
+
+		expect(await host.auth.setLoginMethods([ACME])).toEqual({ applied: true });
+		expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
+
+		// A path without its first slash, and only id, label and href published.
+		const loose = {
+			id: "otro",
+			label: { es: "Otro", en: "Other", fr: "Autre" },
+			path: "otro/start",
+			extra: "no",
+		};
+		expect(
+			await host.auth.setLoginMethods([loose as unknown as LoginMethod]),
+		).toEqual({ applied: true });
+		expect(await w.buttons()).toEqual([
+			{
+				id: "otro",
+				label: { es: "Otro", en: "Other" },
+				href: `${EXT}/otro/start`,
+			},
+		]);
+
+		expect(await host.auth.setLoginMethods([])).toEqual({ applied: true });
+		expect(await w.buttons()).toEqual([]);
+	});
+
+	it("from setup it changes nothing: the buttons are the ones setup returns", async () => {
+		const w = await world();
+		let answer: unknown = null;
+		const ext = sampleExtension();
+		const setup = ext.setup.bind(ext);
+		ext.setup = async (host) => {
+			answer = await host.auth.setLoginMethods([ACME]);
+			return setup(host);
+		};
+		expect((await w.t.extensions.activate(ext)).state).toBe("active");
+		expect(answer).toEqual({ applied: false });
+		expect(await w.buttons()).toEqual([SAMPLE]);
+	});
+
+	it("from start it applies: the extension is already active", async () => {
+		const w = await world();
+		const holder: { host: HostApi | null } = { host: null };
+		const ext = sampleExtension({
+			parts: {
+				start: async () => {
+					await holder.host?.auth.setLoginMethods([ACME]);
+				},
+			},
+		});
+		const setup = ext.setup.bind(ext);
+		ext.setup = async (host) => {
+			holder.host = host;
+			return setup(host);
+		};
+		expect((await w.t.extensions.activate(ext)).state).toBe("active");
+		expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
+	});
+
+	it("keeps a copy: changing the list it was given afterwards changes nothing", async () => {
+		const w = await world();
+		const host = await w.activate();
+		const list = [{ ...ACME, label: { ...ACME.label } }];
+		await host.auth.setLoginMethods(list);
+		const [first] = list;
+		if (first) {
+			first.path = "//evil.example";
+			first.label.es = "otro";
+		}
+		list.push({ id: "evil", label: { es: "x", en: "x" }, path: "/x" });
+		expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
+	});
+
+	it("never touches what was published of the extension itself", async () => {
+		const w = await world();
+		const web = { entry: "main.js", asset: async () => null };
+		const host = await w.activate({ parts: { web } });
+		const before = (await w.instance()).extension;
+		web.entry = "../../../evil.js";
+		await host.auth.setLoginMethods([ACME]);
+		await host.brand.set({ appName: "Acme" });
+		expect((await w.instance()).extension).toEqual(before);
+	});
+});
+
+describe("a list that fails the check is refused whole", () => {
+	const label = { es: "Entrar", en: "Sign in" };
+	const cases: [string, unknown][] = [
+		["not a list", { id: "a", label, path: "/a" }],
+		["51 buttons", many(51)],
+		[
+			"a repeated id",
+			[
+				{ id: "a", label, path: "/a" },
+				{ id: "a", label, path: "/b" },
+			],
+		],
+		["an id with capitals", [{ id: "Acme", label, path: "/a" }]],
+		["an id with a space", [{ id: "a b", label, path: "/a" }]],
+		["an id of 65 characters", [{ id: "a".repeat(65), label, path: "/a" }]],
+		["an empty id", [{ id: "", label, path: "/a" }]],
+		[
+			"a label with a bidi override",
+			[{ id: "a", label: { es: "Entrar\u202e", en: "Sign in" }, path: "/a" }],
+		],
+		[
+			"a label with a zero-width space",
+			[{ id: "a", label: { es: "Entrar", en: "Sign\u200bin" }, path: "/a" }],
+		],
+		[
+			"a label of two lines",
+			[{ id: "a", label: { es: "Entrar\ncon", en: "Sign in" }, path: "/a" }],
+		],
+		[
+			"a label of 61 characters",
+			[{ id: "a", label: { es: "Entrar", en: "x".repeat(61) }, path: "/a" }],
+		],
+		[
+			"an empty label",
+			[{ id: "a", label: { es: "", en: "Sign in" }, path: "/a" }],
+		],
+		[
+			"a blank label",
+			[{ id: "a", label: { es: "Entrar", en: "   " }, path: "/a" }],
+		],
+		[
+			"a label missing a language",
+			[{ id: "a", label: { es: "x" }, path: "/a" }],
+		],
+		["a path with a host", [{ id: "a", label, path: "//evil.example/x" }]],
+		["a path with a query", [{ id: "a", label, path: "/start?next=/x" }]],
+		["a path elsewhere", [{ id: "a", label, path: "https://evil.example/x" }]],
+		["a path that climbs", [{ id: "a", label, path: "/../../auth/logout" }]],
+		["an empty path", [{ id: "a", label, path: "/" }]],
+		["a valid button next to a bad one", [ACME, { id: "b", label, path: "?" }]],
+	];
+
+	it.each(cases)(
+		"%s: rejects, and the buttons stay as they were",
+		async (_name, list) => {
+			const w = await world();
+			const host = await w.activate();
+			await host.auth.setLoginMethods([ACME]);
+			await expect(
+				host.auth.setLoginMethods(list as LoginMethod[]),
+			).rejects.toThrow();
+			expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
+		},
+	);
+
+	it("rejects from setup too, before asking whether it is plugged in", async () => {
+		const w = await world();
+		let refused = false;
+		const ext = sampleExtension();
+		const setup = ext.setup.bind(ext);
+		ext.setup = async (host) => {
+			refused = await host.auth.setLoginMethods(many(51)).then(
+				() => false,
+				() => true,
+			);
+			return setup(host);
+		};
+		expect((await w.t.extensions.activate(ext)).state).toBe("active");
+		expect(refused).toBe(true);
+		expect(await w.buttons()).toEqual([SAMPLE]);
+	});
+
+	it("50 buttons and labels of 60 characters are fine", async () => {
+		const w = await world();
+		const host = await w.activate();
+		const fifty = many(50);
+		const longest = {
+			id: "a".repeat(64),
+			label: { es: "é".repeat(60), en: "x".repeat(60) },
+			path: "/a",
+		};
+		expect(
+			await host.auth.setLoginMethods([...fifty.slice(1), longest]),
+		).toEqual({
+			applied: true,
+		});
+		expect((await w.buttons()).length).toBe(50);
+	});
+});
+
+describe("the buttons setup returns pass the same check", () => {
+	const label = { es: "Entrar", en: "Sign in" };
+	const cases: [string, unknown][] = [
+		["51 buttons", many(51)],
+		["an id with capitals", [{ id: "Acme", label, path: "/a" }]],
+		[
+			"a label with a bidi override",
+			[{ id: "a", label: { es: "a\u202eb", en: "Sign in" }, path: "/a" }],
+		],
+		[
+			"a label of 61 characters",
+			[{ id: "a", label: { es: "x".repeat(61), en: "Sign in" }, path: "/a" }],
+		],
+		["a path with a host", [{ id: "a", label, path: "//evil.example/x" }]],
+	];
+
+	it.each(cases)(
+		"%s: the activation fails and no button is served",
+		async (_name, loginMethods) => {
+			const w = await world();
+			const status = await w.t.extensions.activate(
+				sampleExtension({ parts: { loginMethods } }),
+			);
+			expect(status.state).toBe("failed");
+			expect(await w.buttons()).toEqual([]);
+		},
+	);
+
+	it("50 of them, with labels of 60 characters, activate", async () => {
+		const w = await world();
+		const loginMethods = many(50).map((m) => ({
+			...m,
+			label: { es: "e".repeat(60), en: m.label.en },
+		}));
+		await w.activate({ parts: { loginMethods } });
+		expect((await w.buttons()).length).toBe(50);
+	});
+});
+
+describe("the buttons and the rest of the activation", () => {
+	it("host.brand.set afterwards keeps them, and they keep the brand", async () => {
+		const w = await world();
+		const host = await w.activate();
+		await host.auth.setLoginMethods([ACME]);
+		expect(await host.brand.set({ appName: "Acme" })).toEqual({
+			applied: true,
+			ignored: [],
+		});
+		expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
+		expect((await w.instance()).branding.appName).toBe("Acme");
+
+		await host.auth.setLoginMethods([]);
+		expect((await w.instance()).branding.appName).toBe("Acme");
+		expect(await w.buttons()).toEqual([]);
+	});
+
+	it("a change while host.brand.set waits for its transaction is kept by it", async () => {
+		const w = await world();
+		const host = await w.activate();
+		const hold = deferred();
+		const held = runTx(w.t.ctx, () => hold.promise);
+		const branding = host.brand.set({ appName: "Acme" });
+		await new Promise((r) => setTimeout(r, 0));
+		expect(await host.auth.setLoginMethods([ACME])).toEqual({ applied: true });
+		hold.resolve();
+		await held;
+		expect((await branding).applied).toBe(true);
+		expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
+		expect((await w.instance()).branding.appName).toBe("Acme");
+	});
+
+	it("a replacement starts with the new extension's own; the old one's call changes nothing", async () => {
+		const w = await world();
+		const old = await w.activate({ id: "uno" });
+		await old.auth.setLoginMethods([ACME]);
+		const started = deferred();
+		const release = deferred();
+		const next = sampleExtension({
+			id: "dos",
+			parts: {
+				loginMethods: [{ id: "dos", label: SAMPLE.label, path: "/dos" }],
+				start: async () => {
+					started.resolve();
+					await release.promise;
+				},
+			},
+		});
+		const activating = w.t.extensions.activate(next);
+		await started.promise;
+		const dos = { id: "dos", label: SAMPLE.label, href: "/api/v1/ext/dos/dos" };
+		// Swapped in, still starting: the old one is out.
+		expect(await w.buttons()).toEqual([dos]);
+		expect(await old.auth.setLoginMethods([ACME])).toEqual({ applied: false });
+		release.resolve();
+		expect((await activating).state).toBe("active");
+		expect(await old.auth.setLoginMethods([])).toEqual({ applied: false });
+		expect(await w.buttons()).toEqual([dos]);
+	});
+
+	it("deactivated: no buttons, and a later call changes nothing", async () => {
+		const w = await world();
+		const host = await w.activate();
+		await host.auth.setLoginMethods([ACME]);
+		await w.t.extensions.deactivate();
+		expect(await w.buttons()).toEqual([]);
+		expect(await host.auth.setLoginMethods([ACME])).toEqual({ applied: false });
+		expect(await w.buttons()).toEqual([]);
+		expect((await w.instance()).extension).toBeNull();
+	});
+
+	it("activated again, the extension starts with the buttons setup returns", async () => {
+		const w = await world();
+		const first = await w.activate();
+		await first.auth.setLoginMethods([ACME]);
+		await w.t.extensions.deactivate();
+		await w.activate();
+		expect(await w.buttons()).toEqual([SAMPLE]);
+	});
+});

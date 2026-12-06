@@ -4,7 +4,7 @@ import {
 	DEFAULT_MCP_NAME,
 	type InstanceDTO,
 } from "@cactusdeck/pulso-shared";
-import type { Extension, ExtensionParts } from "./types";
+import type { Extension, ExtensionParts, LoginMethod } from "./types";
 
 // Lives in shared: a signed module's manifest lists its files by these paths too.
 export { isPlainPath } from "@cactusdeck/pulso-shared";
@@ -33,14 +33,29 @@ export type PublishedExtension = {
 	branding: InstanceDTO["branding"];
 };
 
+/** Sign-in buttons as `/instance` and `pulso.json` serve them: links under the extension's routes. */
+export function publishedMethods(
+	id: string,
+	methods: readonly LoginMethod[],
+): PublishedExtension["methods"] {
+	return methods.map(({ id: methodId, label, path }) => ({
+		id: methodId,
+		label: { es: label.es, en: label.en },
+		href: `/api/v1/ext/${id}/${methodPath(path)}`,
+	}));
+}
+
 /**
  * What `/instance` and `pulso.json` say of an extension, public: no status,
- * no pieces. A copy: the host makes it when it validates them.
+ * no pieces. A copy: the host makes it when it validates them, with the
+ * sign-in buttons of the activation (`setup`'s, checked), and then changes
+ * only the buttons or the brand in it.
  */
 export function publishedExtension(
 	active: {
 		ext: Extension;
-		parts: ExtensionParts;
+		parts: Pick<ExtensionParts, "web">;
+		methods: readonly LoginMethod[];
 		branding: InstanceDTO["branding"];
 	} | null,
 ): PublishedExtension {
@@ -54,7 +69,7 @@ export function publishedExtension(
 				mcpName: DEFAULT_MCP_NAME,
 			},
 		};
-	const { ext, parts, branding } = active;
+	const { ext, parts, methods, branding } = active;
 	return {
 		branding,
 		extension: {
@@ -62,10 +77,6 @@ export function publishedExtension(
 			version: ext.version,
 			web: parts.web ? `${webBase(ext)}/${parts.web.entry}` : null,
 		},
-		methods: (parts.loginMethods ?? []).map(({ id, label, path }) => ({
-			id,
-			label: { es: label.es, en: label.en },
-			href: `/api/v1/ext/${ext.id}/${methodPath(path)}`,
-		})),
+		methods: publishedMethods(ext.id, methods),
 	};
 }

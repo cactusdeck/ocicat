@@ -37,12 +37,18 @@ import { IN_FLIGHT_WAIT_MS } from "../intake";
 import type { JobStep } from "../jobs";
 import { failure } from "../mcp/format";
 import { runHeldTool } from "../mcp/tools";
-import { MCP_NAME, type PlannedBrand, plannedBrand } from "./brand";
+import {
+	MCP_NAME,
+	NOT_IN_A_NAME,
+	type PlannedBrand,
+	plannedBrand,
+} from "./brand";
 import {
 	isPlainPath,
 	methodPath,
 	type PublishedExtension,
 	publishedExtension,
+	publishedMethods,
 } from "./published";
 import { type ModuleTool, plannedTools } from "./tools";
 import {
@@ -53,6 +59,7 @@ import {
 	type ExtensionStatus,
 	HOST_API_VERSION,
 	type HostApi,
+	type LoginMethod,
 } from "./types";
 
 /** Who really made a request, out of the module's reach. */
@@ -167,8 +174,9 @@ export interface ExtensionHost {
 	tools(): readonly ModuleTool[];
 	/**
 	 * What `/instance` and `pulso.json` say of the active extension, copied
-	 * from what was validated when it was activated (the brand, when it last
-	 * changed: `host.brand.set`).
+	 * from what was validated when it was activated (the brand and the
+	 * sign-in buttons, when they last changed: `host.brand.set`,
+	 * `host.auth.setLoginMethods`).
 	 */
 	published(): PublishedExtension;
 	/** The MCP server's name: the active extension's valid `brand.mcpName`, else "pulso". */
@@ -245,6 +253,9 @@ type Plugged = {
 	toolsByName: ReadonlyMap<string, ModuleTool>;
 	beforeTool: BeforeTool | null;
 	brand: PlannedBrand;
+	/** Its sign-in buttons, checked and copied: `setup`'s, then `host.auth.setLoginMethods`'s. */
+	methods: readonly LoginMethod[];
+	/** Changed in its buttons and its brand only: the extension's own part is the activation's. */
 	published: PublishedExtension;
 	/** What to cut at the 5 s bound. */
 	cuts: Set<() => void>;
@@ -344,27 +355,47 @@ function locationOf(publicUrl: string, next: string): string {
 const without = <T>(list: readonly T[], taken: readonly T[]): T[] =>
 	list.filter((item) => !taken.includes(item));
 
-/** Their paths become links of the sign-in screen: only paths of the extension's routes. */
-function checkLoginMethods(value: unknown, bad: (what: string) => never) {
-	if (!Array.isArray(value)) return bad("loginMethods no es una lista");
+/** The most sign-in buttons an extension may show. */
+const LOGIN_METHODS_MAX = 50;
+const LOGIN_METHOD_ID = /^[a-z0-9-]{1,64}$/;
+/** A button's label, in UTF-16 code units: as long as the app's name. */
+const LOGIN_LABEL_MAX = 60;
+
+const isLoginLabel = (value: unknown): value is string =>
+	typeof value === "string" &&
+	value.length <= LOGIN_LABEL_MAX &&
+	value.trim() !== "" &&
+	!NOT_IN_A_NAME.test(value);
+
+/**
+ * `value` as sign-in buttons, copied (id, both labels and path: nothing else),
+ * or what is wrong with it. They go on the public sign-in screen of the whole
+ * installation: short labels of one line, and paths that become links to the
+ * extension's own routes. Each field is read once.
+ */
+function loginMethodsOf(value: unknown): LoginMethod[] | string {
+	if (!Array.isArray(value)) return "no es una lista";
+	if (value.length > LOGIN_METHODS_MAX)
+		return `hay más de ${LOGIN_METHODS_MAX} botones`;
+	const methods: LoginMethod[] = [];
 	const ids = new Set<string>();
 	for (const item of value) {
 		const m = item as Record<string, unknown> | null;
+		const id = m?.id;
+		const path = m?.path;
 		const label = m?.label as Record<string, unknown> | null | undefined;
-		if (
-			typeof m?.id !== "string" ||
-			m.id === "" ||
-			ids.has(m.id) ||
-			typeof label?.es !== "string" ||
-			typeof label.en !== "string" ||
-			typeof m.path !== "string" ||
-			!isPlainPath(methodPath(m.path))
-		)
-			return bad(
-				"cada método de loginMethods lleva un id sin repetir, label { es, en } y una ruta del módulo",
-			);
-		ids.add(m.id);
+		const es = label?.es;
+		const en = label?.en;
+		if (typeof id !== "string" || !LOGIN_METHOD_ID.test(id) || ids.has(id))
+			return "cada botón lleva un id sin repetir de minúsculas, cifras y guiones (hasta 64)";
+		if (!isLoginLabel(es) || !isLoginLabel(en))
+			return `cada botón lleva label { es, en }, cada una de una línea de 1 a ${LOGIN_LABEL_MAX} caracteres, sin caracteres de control, invisibles ni bidi`;
+		if (typeof path !== "string" || !isPlainPath(methodPath(path)))
+			return "cada botón lleva una ruta simple de las rutas del módulo";
+		ids.add(id);
+		methods.push({ id, label: { es, en }, path });
 	}
+	return methods;
 }
 
 /** Throws when `parts` is not what `setup` must return (only the pieces the host plugs in here). */
@@ -424,7 +455,10 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 		bad("bearerRules no es una lista");
 	if (p.publicPosts !== undefined && !Array.isArray(p.publicPosts))
 		bad("publicPosts no es una lista");
-	if (p.loginMethods !== undefined) checkLoginMethods(p.loginMethods, bad);
+	if (p.loginMethods !== undefined) {
+		const methods = loginMethodsOf(p.loginMethods);
+		if (typeof methods === "string") bad(`loginMethods: ${methods}`);
+	}
 	if (p.brand !== undefined) {
 		if (typeof p.brand !== "object" || p.brand === null)
 			bad("brand no es un objeto");
@@ -582,6 +616,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		apiVersion: HOST_API_VERSION,
 		pulsoVersion: ctx.version,
 		dialect: ctx.dialect,
+		publicUrl: deps.config.publicUrl,
 		ctx,
 		core,
 		shared,
@@ -591,7 +626,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			drizzle: { orm, sqlite: sqliteCore, pg: pgCore },
 		},
 		files: filesOf(id),
-		auth: { signIn },
+		auth: {
+			signIn,
+			setLoginMethods: async (methods) => setLoginMethods(id, own, methods),
+		},
 		mcp: {
 			async run(name, input, actor) {
 				const plan = own();
@@ -691,7 +729,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		}
 		const { ignored, ...brand } = next;
 		// What it replaced, once it did (set inside the transaction).
-		let was = null as Pick<Plugged, "brand" | "published"> | null;
+		let was = null as Pick<Plugged, "brand"> | null;
 		try {
 			await runTx(ctx, async (tx) => {
 				// Swapped out while it was checked: the brand is another's now.
@@ -701,13 +739,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				// Read in the change, as in a swap: no rename slips in between.
 				if (brand.hooks?.appNameIsInstallation)
 					brand.hooks.appName = theme.name;
-				was = { brand: plan.brand, published: plan.published };
+				was = { brand: plan.brand };
 				plan.brand = brand;
-				plan.published = publishedExtension({
-					ext: plan.ext,
-					parts: plan.parts,
-					branding: brand.branding,
-				});
+				// The buttons stay: whatever `host.auth.setLoginMethods` last left.
+				plan.published = { ...plan.published, branding: brand.branding };
 				ctx.hooks.brand = brand.hooks;
 				// The theme itself did not change: its version stays, and open tabs ask for /instance.
 				const at = ctx.now();
@@ -722,15 +757,44 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		} catch (e) {
 			// Undone at once, before the next transaction in the queue starts.
 			if (was && plan.brand === brand) {
-				const { brand: before, published } = was;
+				const { brand: before } = was;
 				plan.brand = before;
-				plan.published = published;
+				// Only the brand goes back: buttons changed meanwhile stay.
+				plan.published = { ...plan.published, branding: before.branding };
 				if (ctx.hooks.brand === brand.hooks) ctx.hooks.brand = before.hooks;
 			}
 			throw e;
 		}
 		// Not applied (swapped out meanwhile): nothing of it was taken, so nothing was ignored either.
 		return was ? { applied: true, ignored } : { applied: false, ignored: [] };
+	};
+
+	/**
+	 * `host.auth.setLoginMethods` of the activation `own` gives: the list
+	 * checked first (refused whole), then swapped in one synchronous step if
+	 * that activation is still plugged in. Nothing else is stored: `/instance`
+	 * and `pulso.json` read `published()` on every request.
+	 */
+	const setLoginMethods = async (
+		id: string,
+		own: () => Plugged | null,
+		value: unknown,
+	): ReturnType<HostApi["auth"]["setLoginMethods"]> => {
+		const methods = loginMethodsOf(value);
+		if (typeof methods === "string")
+			throw new PulsoError(
+				"validation",
+				`Los botones de inicio de sesión no son válidos: ${methods}.`,
+			);
+		const plan = own();
+		// Not from `setup`, nor once this activation is out: the buttons are another's.
+		if (!plan?.live || plan !== plugged) return { applied: false };
+		plan.methods = methods;
+		plan.published = {
+			...plan.published,
+			methods: publishedMethods(id, methods),
+		};
+		return { applied: true };
 	};
 
 	/**
@@ -795,6 +859,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			now: () => ctx.now(),
 		});
 		const { policy } = parts;
+		// Checked by `checkParts` just before, in the same synchronous step.
+		const methods = loginMethodsOf(parts.loginMethods ?? []);
+		if (typeof methods === "string")
+			throw new Error(`loginMethods no válidos: ${methods}`);
 		const plan: Plugged = {
 			ext,
 			parts,
@@ -810,7 +878,13 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			toolsByName: new Map(tools.map((tool) => [tool.name, tool])),
 			beforeTool: parts.beforeTool?.bind(parts) ?? null,
 			brand,
-			published: publishedExtension({ ext, parts, branding: brand.branding }),
+			methods,
+			published: publishedExtension({
+				ext,
+				parts,
+				methods,
+				branding: brand.branding,
+			}),
 			cuts: new Set(),
 			abandoned: false,
 			// Whoever read the list while it was plugged in may still call it.

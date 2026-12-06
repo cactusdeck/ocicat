@@ -18,7 +18,7 @@ import type { BrandParts } from "./types";
 export const MCP_NAME = DEFAULT_MCP_NAME;
 const MCP_NAME_SHAPE = /^[a-z0-9-]{1,32}$/;
 /** What has no place in a name shown on one line: controls, invisible and bidi formatting, separators. */
-const NOT_IN_A_NAME = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
+export const NOT_IN_A_NAME = /[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u;
 /** The most CSS a module may append to `/theme.css`, in UTF-8 bytes. */
 export const BRAND_CSS_MAX_BYTES = 256 * 1024;
 /**

@@ -644,11 +644,13 @@ describe("the chunk's address follows the module's bytes (C8)", () => {
 		const a = publishedExtension({
 			ext: { ...sample, build: "1".repeat(64) },
 			parts: { web: { entry: "main.js", asset: async () => null } },
+			methods: [],
 			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" },
 		});
 		const b = publishedExtension({
 			ext: { ...sample, build: "2".repeat(64) },
 			parts: { web: { entry: "main.js", asset: async () => null } },
+			methods: [],
 			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" },
 		});
 		expect(a.extension?.web).not.toBe(b.extension?.web);

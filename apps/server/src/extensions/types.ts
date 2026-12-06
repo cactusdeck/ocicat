@@ -43,6 +43,13 @@ export interface HostApi {
 	apiVersion: 1;
 	pulsoVersion: string;
 	dialect: Dialect;
+	/**
+	 * The installation's public address: `PULSO_PUBLIC_URL` as Pulso reads it,
+	 * an origin with no trailing slash (`https://pulso.example.com`). The
+	 * addresses the extension gives out for its routes start here, never with
+	 * the `Host` a request carries.
+	 */
+	publicUrl: string;
 	ctx: Ctx;
 	core: typeof import("@cactusdeck/pulso-core");
 	shared: typeof import("@cactusdeck/pulso-shared");
@@ -85,6 +92,21 @@ export interface HostApi {
 			userId: string,
 			options?: { next?: string | null },
 		): Promise<Response>;
+		/**
+		 * Replaces this activation's sign-in buttons (served by `/instance` and
+		 * `pulso.json`), checked like `ExtensionParts.loginMethods`: at most 50,
+		 * unique ids of `^[a-z0-9-]{1,64}$`, labels of one line of 1 to 60
+		 * characters with no controls, invisible or bidi characters, and plain
+		 * paths of the extension's routes. A list that fails the check is
+		 * refused whole (it rejects, also from `setup`, and the buttons stay as
+		 * they were). From `start` on it applies (`applied: true`); from
+		 * `setup`, or once this activation is no longer plugged in, it changes
+		 * nothing (`applied: false`). No transaction and no event: the app asks
+		 * for `/instance` when it loads, and `pulso.json` may be cached for 60 s.
+		 */
+		setLoginMethods(
+			methods: readonly LoginMethod[],
+		): Promise<{ applied: boolean }>;
 	};
 	mcp: {
 		/**
@@ -141,7 +163,9 @@ export interface HostApi {
 
 /** A sign-in button of the extension (served by its routes). */
 export type LoginMethod = {
+	/** `^[a-z0-9-]{1,64}$`, unique in the list. */
 	id: string;
+	/** One line each, 1 to 60 characters, no controls, invisible or bidi characters. */
 	label: { es: string; en: string };
 	/** Relative to `/api/v1/ext/<id>/`, with or without a first slash: plain segments, no query. */
 	path: string;
@@ -304,7 +328,11 @@ export interface ExtensionParts {
 	 * was sent. Anything else in the list is ignored, with a warning.
 	 */
 	publicPosts?: string[];
-	/** Sign-in buttons, public: their route signs in with `host.auth.signIn`. */
+	/**
+	 * Sign-in buttons, public: their route signs in with `host.auth.signIn`.
+	 * Checked like `host.auth.setLoginMethods` (a list that fails fails the
+	 * activation), which replaces them while the extension runs.
+	 */
 	loginMethods?: LoginMethod[];
 	/**
 	 * The web chunk, served to signed-in sessions only at
