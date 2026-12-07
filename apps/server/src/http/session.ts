@@ -1,40 +1,13 @@
 import { type Actor, resolveSession } from "@cactusdeck/pulso-core";
 import { type UserDTO, unauthenticated } from "@cactusdeck/pulso-shared";
 import type { Context, MiddlewareHandler } from "hono";
-import { setCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 import type { Config } from "../config";
 import type { RouteDeps } from "./app";
 import { authenticateBearer } from "./bearer";
 
 export const SESSION_COOKIE = "pulso_session";
 const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-/** The most `pulso_session` values of one request that are looked up. */
-const SESSION_TRIES = 4;
-
-/**
- * The request's `pulso_session` values, in the order sent, without repeats,
- * read as Hono reads one (quotes taken off, `%` decoded). A browser sends
- * two when another site of the same domain (a sibling subdomain) planted
- * one: with a longer path it comes before the browser's own.
- */
-function sessionTokens(c: Context): string[] {
-	const out: string[] = [];
-	for (const pair of (c.req.header("cookie") ?? "").split(";")) {
-		const eq = pair.indexOf("=");
-		if (eq < 0 || pair.slice(0, eq).trim() !== SESSION_COOKIE) continue;
-		let value = pair.slice(eq + 1).trim();
-		if (value.length >= 2 && value.startsWith('"') && value.endsWith('"'))
-			value = value.slice(1, -1);
-		if (value.includes("%"))
-			try {
-				value = decodeURIComponent(value);
-			} catch {
-				// Kept as it came, as Hono keeps it.
-			}
-		if (value !== "" && !out.includes(value)) out.push(value);
-	}
-	return out;
-}
 
 /** Per-request data set by the session middleware. */
 export type AppEnv = {
@@ -52,8 +25,7 @@ export type AppEnv = {
 /**
  * Resolves who is calling into `c.var.actor` (or `null`): the Bearer token
  * when there is one (`bearerGuard` already refused cookie + Bearer), else the
- * first `pulso_session` cookie that is a live session (of the first
- * `SESSION_TRIES`): one planted ahead of the browser's own hides nothing.
+ * `pulso_session` cookie.
  */
 export function sessionMiddleware(
 	deps: Pick<RouteDeps, "ctx" | "limits" | "config" | "extensions">,
@@ -66,18 +38,11 @@ export function sessionMiddleware(
 			await next();
 			return;
 		}
-		let token: string | null = null;
-		let resolved: Awaited<ReturnType<typeof resolveSession>> = null;
-		for (const sent of sessionTokens(c).slice(0, SESSION_TRIES)) {
-			resolved = await resolveSession(ctx, sent);
-			if (resolved) {
-				token = sent;
-				break;
-			}
-		}
+		const token = getCookie(c, SESSION_COOKIE) ?? null;
+		const resolved = token ? await resolveSession(ctx, token) : null;
 		c.set("actor", resolved?.actor ?? null);
 		c.set("user", resolved?.user ?? null);
-		c.set("sessionToken", token);
+		c.set("sessionToken", resolved ? token : null);
 		await next();
 	};
 }

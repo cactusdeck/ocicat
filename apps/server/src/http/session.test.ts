@@ -53,31 +53,6 @@ describe("session middleware", () => {
 		expect(expired.body.actor).toBeNull();
 	});
 
-	it("with several session cookies, the first that is a live session (one planted ahead of the browser's own, from a sibling subdomain or a longer path, hides nothing)", async () => {
-		const t = await sessionApp();
-		const { sessionToken, user } = await setup(t.ctx, SETUP_BODY);
-		const probe = (cookie: string) =>
-			t
-				.client()
-				.get<{ actor: Record<string, unknown> | null }>("/probe", { cookie });
-		const behind = await probe(
-			`${SESSION_COOKIE}=nope; other=1; ${SESSION_COOKIE}="${sessionToken}"`,
-		);
-		expect(behind.body.actor).toMatchObject({ kind: "user", userId: user.id });
-		// The first live one wins, as before when it was the only one.
-		const first = await probe(
-			`${SESSION_COOKIE}=${sessionToken}; ${SESSION_COOKIE}=nope`,
-		);
-		expect(first.body.actor).toMatchObject({ userId: user.id });
-		// Only a few are tried: more than that in front of it, signed out.
-		const many = Array.from(
-			{ length: 4 },
-			(_, i) => `${SESSION_COOKIE}=nope${i}`,
-		).join("; ");
-		const buried = await probe(`${many}; ${SESSION_COOKIE}=${sessionToken}`);
-		expect(buried.body.actor).toBeNull();
-	});
-
 	it("requireActor answers 401 unauthenticated", async () => {
 		const { client } = await sessionApp();
 		const res = await client().get("/guarded");
