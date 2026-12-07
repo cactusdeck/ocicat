@@ -163,7 +163,7 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 ### Botones de inicio de sesión
 
 - Los botones salen en la pantalla de acceso de toda la instalación, y en `/instance` y `/.well-known/pulso.json`, como enlaces a `/api/v1/ext/<id>/<ruta>`. Su ruta abre sesión con `host.auth.signIn`.
-- Los de `loginMethods` y los de `host.auth.setLoginMethods` pasan la misma comprobación: **50 como mucho**; `id` de `^[a-z0-9-]{1,64}$`, sin repetir; `label.es` y `label.en` de **una línea de 1 a 60 caracteres**, sin caracteres de control, invisibles ni bidi; `path` una ruta simple de las rutas del módulo (sin `//`, `..`, `?` ni esquema). Se publican solo `id`, `label` y el enlace.
+- Los de `loginMethods` y los de `host.auth.setLoginMethods` pasan la misma comprobación: **50 como mucho**; `id` de `^[a-z0-9-]{1,64}$`, sin repetir; `label.es` y `label.en` de **una línea de 1 a 60 caracteres**, sin caracteres de control ni de formato (los de ancho cero y los bidi; otros que se ven en blanco, como un relleno o una pila de marcas combinantes, sí pasan: la etiqueta es cosa del módulo); `path` una ruta simple de las rutas del módulo (sin `//`, `..`, `?` ni esquema). Se publican solo `id`, `label` y el enlace.
 - Unos `loginMethods` que no pasan hacen fallar la activación.
 - `host.auth.setLoginMethods(methods)` reemplaza los botones de esta activación y responde `{ applied }`:
   - Una lista que no pasa se rechaza **entera** (la promesa rechaza) y los botones se quedan como estaban.

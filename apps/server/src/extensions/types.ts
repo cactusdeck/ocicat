@@ -96,8 +96,9 @@ export interface HostApi {
 		 * Replaces this activation's sign-in buttons (served by `/instance` and
 		 * `pulso.json`), checked like `ExtensionParts.loginMethods`: at most 50,
 		 * unique ids of `^[a-z0-9-]{1,64}$`, labels of one line of 1 to 60
-		 * characters with no controls, invisible or bidi characters, and plain
-		 * paths of the extension's routes. A list that fails the check is
+		 * characters with no control or format characters (zero-width and
+		 * bidi ones: `\p{Cc}`, `\p{Cf}`), and plain paths of the extension's
+		 * routes. A list that fails the check is
 		 * refused whole (it rejects, also from `setup`, and the buttons stay as
 		 * they were). From `start` on it applies (`applied: true`); from
 		 * `setup`, or once this activation is no longer plugged in, it changes
@@ -165,7 +166,11 @@ export interface HostApi {
 export type LoginMethod = {
 	/** `^[a-z0-9-]{1,64}$`, unique in the list. */
 	id: string;
-	/** One line each, 1 to 60 characters, no controls, invisible or bidi characters. */
+	/**
+	 * One line each, 1 to 60 characters, no control or format characters
+	 * (zero-width and bidi ones). Other blank-looking characters (a filler,
+	 * a blank of Braille, a pile of combining marks) are not refused.
+	 */
 	label: { es: string; en: string };
 	/** Relative to `/api/v1/ext/<id>/`, with or without a first slash: plain segments, no query. */
 	path: string;
@@ -220,8 +225,9 @@ export interface BrandParts {
 	showPoweredBy?: boolean;
 	/**
 	 * What the app is called ("Pulso" by default): a name of one line, 60
-	 * characters at most, with no invisible or bidi characters, or "instance"
-	 * for the installation's name (kept current as it is renamed). It reaches
+	 * characters at most, with no control or format characters (zero-width
+	 * and bidi ones), or "instance" for the installation's name (kept
+	 * current as it is renamed). It reaches
 	 * the interface (`{app}`, tab titles, history), the texts of Pulso's own
 	 * mails, the errors a person reads, the OAuth error page, the MCP's
 	 * instructions and texts, export file names and, until the installation is
