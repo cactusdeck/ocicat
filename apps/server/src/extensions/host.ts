@@ -375,12 +375,15 @@ const isLoginLabel = (value: unknown): value is string =>
  */
 function loginMethodsOf(value: unknown): LoginMethod[] | string {
 	if (!Array.isArray(value)) return "no es una lista";
-	if (value.length > LOGIN_METHODS_MAX)
+	// Its length read once, and walked by index up to it: neither an iterator
+	// of its own nor a length that changes makes it more than the 50.
+	const count: number = value.length;
+	if (count > LOGIN_METHODS_MAX)
 		return `hay más de ${LOGIN_METHODS_MAX} botones`;
 	const methods: LoginMethod[] = [];
 	const ids = new Set<string>();
-	for (const item of value) {
-		const m = item as Record<string, unknown> | null;
+	for (let i = 0; i < count; i++) {
+		const m = value[i] as Record<string, unknown> | null;
 		const id = m?.id;
 		const path = m?.path;
 		const label = m?.label as Record<string, unknown> | null | undefined;
@@ -389,7 +392,7 @@ function loginMethodsOf(value: unknown): LoginMethod[] | string {
 		if (typeof id !== "string" || !LOGIN_METHOD_ID.test(id) || ids.has(id))
 			return "cada botón lleva un id sin repetir de minúsculas, cifras y guiones (hasta 64)";
 		if (!isLoginLabel(es) || !isLoginLabel(en))
-			return `cada botón lleva label { es, en }, cada una de una línea de 1 a ${LOGIN_LABEL_MAX} caracteres, sin caracteres de control, invisibles ni bidi`;
+			return `cada botón lleva label { es, en }, cada una de una línea de 1 a ${LOGIN_LABEL_MAX} caracteres, sin caracteres de control ni de formato (los de ancho cero y los bidi)`;
 		if (typeof path !== "string" || !isPlainPath(methodPath(path)))
 			return "cada botón lleva una ruta simple de las rutas del módulo";
 		ids.add(id);

@@ -1,5 +1,5 @@
 import { runTx } from "@cactusdeck/pulso-core";
-import { InstanceDTO, PulsoJson } from "@cactusdeck/pulso-shared";
+import { InstanceDTO, PulsoError, PulsoJson } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { makeTestApp } from "../testing/client";
 import { deferred } from "../testing/shutdown";
@@ -214,12 +214,46 @@ describe("a list that fails the check is refused whole", () => {
 			const w = await world();
 			const host = await w.activate();
 			await host.auth.setLoginMethods([ACME]);
-			await expect(
-				host.auth.setLoginMethods(list as LoginMethod[]),
-			).rejects.toThrow();
+			const refused = await host.auth
+				.setLoginMethods(list as LoginMethod[])
+				.then(
+					() => null,
+					(e: unknown) => e,
+				);
+			expect(refused).toBeInstanceOf(PulsoError);
+			expect((refused as PulsoError).code).toBe("validation");
 			expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
 		},
 	);
+
+	it("the 50 are counted on the list's own length, read once: an iterator or a length that grows publishes no more", async () => {
+		const w = await world();
+		const host = await w.activate();
+		// A list that says it is empty but iterates 80 buttons.
+		const iterating: LoginMethod[] = [];
+		Object.defineProperty(iterating, Symbol.iterator, {
+			value: function* () {
+				yield* many(80);
+			},
+		});
+		expect(await host.auth.setLoginMethods(iterating)).toEqual({
+			applied: true,
+		});
+		expect(await w.buttons()).toEqual([]);
+		// A list whose length is 0 when checked and 80 afterwards.
+		const eighty = many(80);
+		let reads = 0;
+		const growing = new Proxy(eighty, {
+			get(target, key, receiver) {
+				if (key === "length") return reads++ === 0 ? 0 : target.length;
+				return Reflect.get(target, key, receiver);
+			},
+		});
+		expect(await host.auth.setLoginMethods(growing)).toEqual({
+			applied: true,
+		});
+		expect(await w.buttons()).toEqual([]);
+	});
 
 	it("rejects from setup too, before asking whether it is plugged in", async () => {
 		const w = await world();
@@ -279,7 +313,10 @@ describe("the buttons setup returns pass the same check", () => {
 			const status = await w.t.extensions.activate(
 				sampleExtension({ parts: { loginMethods } }),
 			);
-			expect(status.state).toBe("failed");
+			expect(status).toMatchObject({
+				state: "failed",
+				message: expect.stringContaining("loginMethods:"),
+			});
 			expect(await w.buttons()).toEqual([]);
 		},
 	);
