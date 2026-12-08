@@ -1,7 +1,7 @@
 {
 	"name": "pulso",
 	"private": true,
-	"version": "0.0.0",
+	"version": "1.0.0-rc.1",
 	"license": "AGPL-3.0-only",
 	"packageManager": "pnpm@10.33.4",
 	"engines": {
@@ -24,6 +24,8 @@
 		"check:perf:core": "PULSO_PERF=1 pnpm --filter @cactusdeck/pulso-core exec vitest run src/services/cycleRollover.perf.test.ts src/services/noticeMail.perf.test.ts src/services/importWriter.perf.test.ts src/services/exports.perf.test.ts src/services/extensionHooks.perf.test.ts src/services/undoSession.perf.test.ts --silent=false",
 		"check:perf": "pnpm build && node e2e/run.mjs e2e/playwright.perf.config.ts",
 		"check:docker": "node scripts/check-docker.mjs",
+		"release:check": "node scripts/release-check.mjs",
+		"third-party": "node scripts/third-party.mjs",
 		"pulso": "node apps/server/dist/cli.js"
 	},
 	"devDependencies": {

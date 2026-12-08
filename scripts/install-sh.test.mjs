@@ -291,6 +291,32 @@ test("a domain that does not resolve continues on 'y' and with --yes (with a war
 	}
 });
 
+// A person who reads Spanish answers the same [y/N] question.
+test("'s', 'si' and 'sí' confirm too; anything else is still no", () => {
+	for (const [answer, code] of [
+		["s", 0],
+		["S", 0],
+		["si", 0],
+		["SI", 0],
+		["sí", 0],
+		["Sí", 0],
+		["SÍ", 0],
+		["sim", 1],
+		["no", 1],
+		["", 1],
+	]) {
+		const s = setup();
+		try {
+			const r = s.run(["--domain", "board.example.com"], `${answer}\n\n`, {
+				FAKE_NO_DNS: "1",
+			});
+			assert.equal(r.code, code, `${answer}: ${r.out}`);
+		} finally {
+			s.done();
+		}
+	}
+});
+
 test("without getent, nslookup or host it warns and skips the DNS check", () => {
 	const s = setup({ getent: false });
 	try {

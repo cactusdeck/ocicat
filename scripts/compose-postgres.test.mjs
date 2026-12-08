@@ -78,7 +78,7 @@ test("the PostgreSQL compose runs Pulso against PostgreSQL 16 with a volume and 
 	assert.equal(r.status, 0, r.err);
 	const { pulso, db, caddy } = r.json.services;
 	assert.ok(caddy, "Caddy is in front, as in docker-compose.yml");
-	assert.equal(db.image, "postgres:16");
+	assert.match(db.image, /^postgres:16@sha256:[0-9a-f]{64}$/);
 	assert.equal(db.restart, "unless-stopped");
 	assert.deepEqual(
 		db.volumes.map((v) => [v.type, v.target]),
@@ -140,5 +140,5 @@ test("the compose file invents no PULSO_* name and uses the official Debian imag
 			`docker-compose.postgres.yml names ${name}`,
 		);
 	// Debian, not alpine: its collation and pg_dump are the ones the tests use.
-	assert.match(text, /image: postgres:16\s*$/m);
+	assert.match(text, /image: postgres:16@sha256:[0-9a-f]{64}\s*$/m);
 });

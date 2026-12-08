@@ -11,3 +11,5 @@ test-results
 .DS_Store
 mcp-evals/reports/
 e2e/.build/
+# Written by `pnpm third-party`.
+/THIRD-PARTY.txt

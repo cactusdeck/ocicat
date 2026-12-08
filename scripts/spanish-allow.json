@@ -13,10 +13,6 @@
 			"why": "the Spanish README"
 		},
 		{
-			"glob": ".superpowers/**",
-			"why": "working notes that are not part of the product"
-		},
-		{
 			"glob": "scripts/spanish-words.txt",
 			"why": "the word list the check detects Spanish with"
 		},
@@ -1858,6 +1854,51 @@
 			"path": "apps/web/src/features/settings/import.test.tsx",
 			"text": "Un aviso",
 			"why": "the Spanish side of a bilingual text: that the page picks it is under test"
+		},
+		{
+			"path": "scripts/release-check.mjs",
+			"text": "todavía no está publicada",
+			"why": "a phrase of the Spanish guides the release check looks for"
+		},
+		{
+			"path": "scripts/release-check.mjs",
+			"text": "no esté publicada",
+			"why": "a phrase of the Spanish guides the release check looks for"
+		},
+		{
+			"path": "scripts/release-check.mjs",
+			"text": "no hay ninguna publicada",
+			"why": "a phrase of the Spanish guides the release check looks for"
+		},
+		{
+			"path": "scripts/release-check.test.mjs",
+			"text": "Todavía no está publicada.",
+			"why": "Spanish is the input under test"
+		},
+		{
+			"path": "scripts/release-check.test.mjs",
+			"text": "mientras no esté publicada",
+			"why": "Spanish is the input under test"
+		},
+		{
+			"path": "scripts/release-check.test.mjs",
+			"text": "No hay ninguna publicada.",
+			"why": "Spanish is the input under test"
+		},
+		{
+			"path": "deploy/install.sh",
+			"text": "case \"$REPLY\" in y|Y|yes|YES|Yes|s|S|si|SI|Si|sí|Sí|SÍ) return 0 ;; *) return 1 ;; esac",
+			"why": "the Spanish answers the installer takes for yes"
+		},
+		{
+			"path": "scripts/install-sh.test.mjs",
+			"text": "sí",
+			"why": "a Spanish answer under test"
+		},
+		{
+			"path": "scripts/install-sh.test.mjs",
+			"text": "SÍ",
+			"why": "a Spanish answer under test"
 		}
 	]
 }

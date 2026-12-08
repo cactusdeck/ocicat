@@ -3,7 +3,8 @@
 # Build:  docker build -t pulso --build-arg PULSO_VERSION=<version> .
 # Run:    deploy/docker-compose.yml (with Caddy) or deploy/docker-compose.platform.yml.
 
-ARG NODE_IMAGE=node:22.22.2-bookworm-slim
+# Base images by digest (the multi-platform index): a tag can move, a digest cannot.
+ARG NODE_IMAGE=node:22.22.2-bookworm-slim@sha256:9f6d5975c7dca860947d3915877f85607946403fc55349f39b4bc3688448bb6e
 
 # ---- build: install everything, build every package, keep the server's runtime dependencies
 FROM ${NODE_IMAGE} AS build
@@ -21,6 +22,9 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm -r build && find apps/server/dist -name '*.map' -delete
+# The notices of every third-party package that ships; the build fails on a license that is
+# not on the list or a package with no license text.
+RUN node scripts/third-party.mjs --web apps/web/dist --server apps/server/node_modules
 # Only node_modules is taken from here: dist/ is git-ignored and a deploy may leave it out.
 # Then what the bundle never loads goes: core and shared are inlined in dist/,
 # type packages are for the editor, and the image is glibc (Debian), not musl.
@@ -34,7 +38,8 @@ RUN pnpm --filter @cactusdeck/pulso-server deploy --prod --legacy /out \
 
 # ---- runtime
 FROM ${NODE_IMAGE}
-ARG PULSO_VERSION=0.0.0
+# No default: an image always says which version it is (the last RUN fails without it).
+ARG PULSO_VERSION
 LABEL org.opencontainers.image.title="Pulso" \
 	org.opencontainers.image.description="Work boards with MCP, self-hosted" \
 	org.opencontainers.image.licenses="AGPL-3.0-only" \
@@ -50,8 +55,10 @@ COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /src/apps/server/package.json ./package.json
 COPY --from=build /src/apps/server/dist ./dist
 COPY --from=build /src/apps/web/dist ./web
+COPY --from=build /src/THIRD-PARTY.txt ./THIRD-PARTY.txt
 # `pulso backup` / `pulso restore` (dist/cli.js has a shebang and the executable bit).
-RUN ln -s /app/dist/cli.js /usr/local/bin/pulso
+RUN test -n "${PULSO_VERSION}" || { echo 'Build with --build-arg PULSO_VERSION=<version>' >&2; exit 1; } \
+	&& ln -s /app/dist/cli.js /usr/local/bin/pulso
 # In the environment (not only in CMD): `docker compose exec|run pulso pulso …` needs them too.
 # glibc's allocator: two arenas instead of eight per core, and blocks of 64 KB or more (file
 # chunks, exports, uploads) mapped on their own so they return to the system once freed. Without

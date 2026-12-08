@@ -2,7 +2,8 @@
 // on Linux (CI) that is the measurement of the budget. On macOS its figure is only informative:
 // the budget is for the Linux server we ship, and macOS's allocator keeps freed memory resident
 // that Linux gives back. `--docker[=<image>]` runs the server in the project's Linux image
-// instead (default `pulso:check`; build it first with `docker build -t pulso:check .`), reads
+// instead (default `pulso:check`; build it first with
+// `docker build -t pulso:check --build-arg PULSO_VERSION=local .`), reads
 // the resident size of its process from /proc/1/status and removes the container at the end.
 // Nothing is pushed or published. `--postgres` runs that server on PostgreSQL (see check-rss.mjs:
 // a database on PULSO_TEST_PG_URL or a throwaway postgres:16 locally; with --docker, a

@@ -13,7 +13,8 @@
 // `pnpm check:rss` measures a local process: on Linux (CI) it is the budget; on macOS its figure
 // is informative and does not fail (macOS keeps freed memory resident that Linux gives back).
 // `pnpm check:rss --docker[=<image>]` measures the server in the project's Linux image
-// (default `pulso:check`, built with `docker build -t pulso:check .`) and fails over the limit.
+// (default `pulso:check`, built with
+// `docker build -t pulso:check --build-arg PULSO_VERSION=local .`) and fails over the limit.
 // `--postgres` (with either) runs the server on PostgreSQL, with its pool open the whole time:
 // locally on a database of PULSO_TEST_PG_URL (or of a throwaway postgres:16 in Docker), and with
 // --docker on a postgres:16 next to the image on a Docker network of their own. Containers,

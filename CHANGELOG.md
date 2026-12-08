@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to Pulso. The format is one section per version, newest first.
+
+## 1.0.0-rc.1
+
+First release candidate of Pulso 1.0: work boards you host yourself, usable by people and by
+AI agents.
+
+### Boards
+
+- Workspaces, teams, projects, and members with roles and invitations.
+- Board and list views with drag and drop, custom statuses with column limits, priorities,
+  labels, custom fields, assignees and sub-tasks.
+- Markdown descriptions and comments, mentions, attachments and activity history.
+- Real-time updates and presence, command palette, search, saved views, "My tasks", an inbox
+  of notifications and read-only public links.
+
+### Planning
+
+- Backlog and cycles, with roll-over of unfinished work.
+- Milestones, roadmap, timeline and calendar.
+- Start and due dates, dependencies, estimates and task templates.
+
+### MCP and agents
+
+- Built-in MCP server, with a stdio bridge for clients that cannot speak HTTP.
+- Agents as members, personal access tokens with limited scopes, a log of what each agent
+  did, and undo of an agent's session.
+- Ready-made connection instructions for common MCP clients.
+
+### Integrations
+
+- Signed webhooks with retries and delivery log.
+- GitHub links, email notifications and digests, sign-in with Google or GitHub.
+- Imports from Jira (CSV), Trello and CSV; exports to JSON and CSV.
+- Attachments on disk or in S3-compatible storage.
+
+### PostgreSQL
+
+- SQLite by default; PostgreSQL 14 to 17 for new installations, with its own compose file
+  and backup instructions.
+
+### Customization
+
+- Your own name, logo, colors, board backgrounds and sign-in screen.
+- Interface in English and Spanish, light and dark themes.
+- A documented extension interface for server and web modules.
+
+### Deployment notes
+
+- One container image for amd64 and arm64, with `docker compose` files for a server with
+  Caddy (automatic https), for PostgreSQL, and for platforms that provide https themselves.
+- All data lives in one volume. `pulso backup` and `pulso restore` cover it; with PostgreSQL
+  the database is backed up with `pg_dump`.
+- Memory budget: below 300 MB of resident memory under load.
+- Building the image yourself now requires `--build-arg PULSO_VERSION=<version>`.
+- Third-party licenses are listed in `/app/THIRD-PARTY.txt` in the image and at
+  `/THIRD-PARTY.txt` of a running installation.

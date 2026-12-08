@@ -94,7 +94,7 @@ Pulso opens no port to the outside: only Caddy (which provides https) reaches it
 In the root folder of the source (the one with the `Dockerfile`):
 
 ```sh
-docker build -t pulso:local .
+docker build -t pulso:local --build-arg PULSO_VERSION=local .
 ```
 
 Then, in `deploy/.env`, add this line and start as usual:

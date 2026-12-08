@@ -26,10 +26,11 @@ const composeNames = new Set();
 for (const f of deployFiles.filter((f) => /^docker-compose.*\.yml$/.test(f)))
 	for (const n of names(read(`deploy/${f}`))) composeNames.add(n);
 
-// The only names deploy/ may add to config.ts: Caddy's site address and the image to run.
-const deployOnly = new Set(["PULSO_DOMAIN", "PULSO_IMAGE"]);
+// The only names deploy/ may add to config.ts: Caddy's site address, the image to run and the
+// build argument a local build of that image needs.
+const deployOnly = new Set(["PULSO_DOMAIN", "PULSO_IMAGE", "PULSO_VERSION"]);
 const deployKnown = new Set([...configNames, ...deployOnly]);
-const known = new Set([...configNames, ...composeNames]);
+const known = new Set([...configNames, ...composeNames, "PULSO_VERSION"]);
 /** The install guides: English, and their Spanish pairs. */
 const INSTALL = ["docs/install", "docs/es/install"];
 const guidesOf = (dir) =>
@@ -51,7 +52,11 @@ function* texts(files) {
 	}
 }
 
-test("every PULSO_* named in deploy/ exists in config.ts (or is PULSO_DOMAIN / PULSO_IMAGE)", () => {
+test("PULSO_VERSION is the Dockerfile's build argument", () => {
+	assert.match(read("Dockerfile"), /\nARG PULSO_VERSION\n/);
+});
+
+test("every PULSO_* named in deploy/ exists in config.ts (or is one of deploy's own)", () => {
 	let seen = 0;
 	for (const [file, text] of texts(deployFiles.map((f) => `deploy/${f}`)))
 		for (const name of names(text)) {

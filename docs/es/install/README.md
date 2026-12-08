@@ -94,7 +94,7 @@ El `docker-compose.yml` usa la imagen `ghcr.io/cactusdeck/pulso`. **Todavía no 
 En la carpeta raíz del código (la que tiene el `Dockerfile`):
 
 ```sh
-docker build -t pulso:local .
+docker build -t pulso:local --build-arg PULSO_VERSION=local .
 ```
 
 Después, en `deploy/.env`, añade esta línea y arranca como siempre:

@@ -58,7 +58,7 @@ confirm() {
 	need_tty
 	printf '%s [y/N] ' "$1"
 	IFS= read -r REPLY <&3 || REPLY=""
-	case "$REPLY" in y|Y|yes|YES|Yes) return 0 ;; *) return 1 ;; esac
+	case "$REPLY" in y|Y|yes|YES|Yes|s|S|si|SI|Si|sí|Sí|SÍ) return 0 ;; *) return 1 ;; esac
 }
 
 normalize_domain() {
@@ -259,7 +259,7 @@ main() {
 	# --- 7. Start -----------------------------------------------------------
 	say "Starting Pulso (the first time it downloads the images; it may take a few minutes)..."
 	if ! docker compose up -d < /dev/null; then
-		fail "Could not start. If the Pulso image cannot be downloaded (it is not published yet), build one locally from the root of the source (docker build -t pulso:local .) and set PULSO_IMAGE=pulso:local in .env; then run docker compose up -d"
+		fail "Could not start. If the Pulso image cannot be downloaded (it is not published yet), build one locally from the root of the source (docker build -t pulso:local --build-arg PULSO_VERSION=local .) and set PULSO_IMAGE=pulso:local in .env; then run docker compose up -d"
 	fi
 
 	# --- 8. Wait for health ------------------------------------------------

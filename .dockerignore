@@ -21,3 +21,4 @@ coverage
 
 # What the end-to-end run compiles for itself (e2e/run.mjs): never part of the image.
 e2e/.build
+THIRD-PARTY.txt

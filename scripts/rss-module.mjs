@@ -3,7 +3,8 @@
 // in memory until a restart). A measurement for developers, not a budget: `check:rss` measures
 // Community, without a module.
 //   node scripts/rss-module.mjs [--postgres]
-// Needs `docker build -t pulso:check .`. The image runs the e2e entry (e2e/.build/mainE2e.js,
+// Needs `docker build -t pulso:check --build-arg PULSO_VERSION=local .`.
+// The image runs the e2e entry (e2e/.build/mainE2e.js,
 // mounted read-only, never copied into an image) with the public keys of a run of
 // e2e/license.mjs, whose pairs live only in this process's memory. It sets Pulso up, pastes the
 // license key, uploads 1.0.0 and replaces it with 1.0.1–1.0.3 (each one writes a note through
