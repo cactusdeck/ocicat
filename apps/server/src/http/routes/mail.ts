@@ -11,7 +11,7 @@ import { readJson } from "../body";
 import { type AppEnv, requireActor } from "../session";
 
 /**
- * The installation's outgoing mail (Administración → Correo). Administering,
+ * The installation's outgoing mail (Administration → Email). Administering,
  * so never with a token (`bearer.ts` keeps these out of its allow-list).
  */
 export function mailRoutes({ ctx, limits }: RouteDeps): Hono<AppEnv> {

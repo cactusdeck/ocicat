@@ -42,7 +42,7 @@
 		max-width: none;
 	}
 }
-/* Administración → Correo */
+/* Administration → Email */
 .mail {
 	display: flex;
 	flex-direction: column;
@@ -105,7 +105,7 @@
 .fact {
 	display: contents;
 }
-/* Administración → Licencia */
+/* Administration → License */
 .license {
 	display: flex;
 	flex-direction: column;

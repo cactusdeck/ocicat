@@ -109,7 +109,7 @@ function useProblemWords(): (problem: LicenseProblem) => string {
 }
 
 /**
- * Administración → Licencia: the installation's license key (never shown back: its buyer,
+ * Administration → License: the installation's license key (never shown back: its buyer,
  * edition, end of updates and last 6 characters) and its signed module, with what keeps it off.
  */
 export default function LicensePage() {

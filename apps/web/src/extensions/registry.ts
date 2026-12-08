@@ -155,7 +155,7 @@ export interface ProjectLookups {
 /** An extension's words of one language: `ext.<id>.…` keys only. */
 export type Words = Record<string, string>;
 
-/** A tab of Administración, Ajustes or a project, with its page at `<path>`. */
+/** A tab of Administration, Settings or a project, with its page at `<path>`. */
 export interface WebTab {
 	/** Plain segments, such as `audit` or `rules/new`. */
 	path: string;
@@ -167,7 +167,7 @@ export interface WebTab {
 export interface WebParts {
 	/** Pages of their own: `/w/:ws/ext/<id>/<path>`, inside the shell. */
 	routes?: Array<{ path: string; element: ReactNode }>;
-	/** `/admin/ext/<id>/<path>` (installation admins only, as the rest of Administración). */
+	/** `/admin/ext/<id>/<path>` (installation admins only, as the rest of Administration). */
 	adminTabs?: WebTab[];
 	/** `/w/:ws/settings/ext/<id>/<path>`: shown to whoever opens the workspace's settings. */
 	settingsTabs?: WebTab[];

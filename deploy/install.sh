@@ -256,7 +256,7 @@ main() {
 	chmod 600 .env
 	say "Wrote .env (only its owner can read it)."
 
-	# --- 7. Start ---- --------------------------------------------------------
+	# --- 7. Start -----------------------------------------------------------
 	say "Starting Pulso (the first time it downloads the images; it may take a few minutes)..."
 	if ! docker compose up -d < /dev/null; then
 		fail "Could not start. If the Pulso image cannot be downloaded (it is not published yet), build one locally from the root of the source (docker build -t pulso:local .) and set PULSO_IMAGE=pulso:local in .env; then run docker compose up -d"

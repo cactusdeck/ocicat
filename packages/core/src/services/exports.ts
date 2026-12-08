@@ -55,7 +55,7 @@ import { listTemplates } from "./templates";
 import { resolveWorkspace } from "./workspaces";
 
 /**
- * Integraciones → Exportar. Every export streams: a first chunk once access
+ * Integrations → Export. Every export streams: a first chunk once access
  * is checked (before any task is read), then one chunk per page of
  * `EXPORT_PAGE` tasks, read with a fixed number of queries per page, so
  * memory does not grow with the workspace. Only what the person reads; no

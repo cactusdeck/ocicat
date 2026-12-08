@@ -21,7 +21,7 @@ function settle(qc: QueryClient, status: LicenseStatus) {
 	void qc.invalidateQueries({ queryKey: queryKeys.instance });
 }
 
-/** Administración → Licencia: the key (never itself: its last 6 at most) and the module. */
+/** Administration → License: the key (never itself: its last 6 at most) and the module. */
 export function useLicense() {
 	return useQuery({
 		queryKey: licenseKeys.status,

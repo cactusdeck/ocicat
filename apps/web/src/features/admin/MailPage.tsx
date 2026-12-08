@@ -33,7 +33,7 @@ const SECURITY_KEY: Record<SmtpSecurity, MessageKey> = {
 };
 
 /**
- * Administración → Correo: the SMTP server Pulso sends with. Saved from here, or set by
+ * Administration → Email: the SMTP server Pulso sends with. Saved from here, or set by
  * `PULSO_SMTP_URL` (then read only: the environment wins). The password is write-only.
  */
 export default function MailPage() {

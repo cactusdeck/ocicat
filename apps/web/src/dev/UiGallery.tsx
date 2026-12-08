@@ -128,7 +128,7 @@ export default function UiGallery() {
 						<Input placeholder="you@company.com" />
 					</Field>
 					<Field label="Name" required>
-						<Input defaultValue="Ana López" />
+						<Input defaultValue="Ana Lopez" />
 					</Field>
 					<Field label="Password" error="Use at least 10 characters.">
 						<Input type="password" defaultValue="short" />
@@ -292,8 +292,8 @@ export default function UiGallery() {
 			<Section title="Avatar">
 				<div className={styles.row}>
 					{[
-						"Ana López",
-						"Bruno Díaz",
+						"Ana Lopez",
+						"Bruno Diaz",
 						"Carla",
 						"Diego Ramos",
 						"Elena Ruiz",
@@ -301,8 +301,8 @@ export default function UiGallery() {
 					].map((n) => (
 						<Avatar key={n} name={n} />
 					))}
-					<Avatar name="Ana López" size="sm" />
-					<Avatar name="Ana López" size="lg" />
+					<Avatar name="Ana Lopez" size="sm" />
+					<Avatar name="Ana Lopez" size="lg" />
 					<Avatar name="Broken image" src="/missing.png" size="lg" />
 				</div>
 			</Section>
@@ -325,8 +325,8 @@ export default function UiGallery() {
 							items={[
 								{
 									id: "ana",
-									label: "Ana López",
-									leading: <Avatar name="Ana López" size="sm" decorative />,
+									label: "Ana Lopez",
+									leading: <Avatar name="Ana Lopez" size="sm" decorative />,
 								},
 								{
 									id: "bea",
@@ -335,9 +335,9 @@ export default function UiGallery() {
 								},
 								{
 									id: "cris",
-									label: "Cris Díaz",
+									label: "Cris Diaz",
 									hint: "cris@example.com",
-									leading: <Avatar name="Cris Díaz" size="sm" decorative />,
+									leading: <Avatar name="Cris Diaz" size="sm" decorative />,
 								},
 							]}
 							selected={people}

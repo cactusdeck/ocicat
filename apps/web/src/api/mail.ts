@@ -11,7 +11,7 @@ export const mailKeys = {
 	settings: ["admin", "mail"] as const,
 };
 
-/** Administración → Correo: the SMTP configuration in force (never its password). */
+/** Administration → Email: the SMTP configuration in force (never its password). */
 export function useMailSettings() {
 	return useQuery({
 		queryKey: mailKeys.settings,

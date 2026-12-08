@@ -46,7 +46,7 @@ const LAZY_ONLY = [
 		markers: ["pulso-inbox-page"],
 	},
 	{
-		// Administración → Licencia loads by route; its tab in the admin frame must not drag it in.
+		// Administration → License loads by route; its tab in the admin frame must not drag it in.
 		name: "the license page (/admin/license belongs to its own chunk)",
 		markers: ["pulso-license-page"],
 	},

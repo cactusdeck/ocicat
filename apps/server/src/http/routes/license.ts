@@ -17,7 +17,7 @@ import { type AppEnv, requireActor } from "../session";
 const instance = { type: "instance" } as const;
 
 /**
- * Administración → Licencia: the installation's license key and signed
+ * Administration → License: the installation's license key and signed
  * module. Installation admins only, never with a token (`bearer.ts` keeps
  * these out of its allow-list). No answer carries the key: its buyer,
  * edition, end of updates and last 6 characters at most. A refused key or

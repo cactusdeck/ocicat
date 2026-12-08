@@ -278,7 +278,7 @@
 	accent-color: var(--accent);
 	cursor: inherit;
 }
-/* ---- Importar y Exportar ---- */
+/* ---- Import and Export ---- */
 .importSection {
 	display: flex;
 	flex-direction: column;

@@ -102,7 +102,7 @@ export function buildCtx(
 		},
 	};
 	// Always a mailer: whether mail is configured is `mailReady(ctx)`, which can
-	// change while running (Administración → Correo).
+	// change while running (Administration → Email).
 	ctx.mailer = createMailer({
 		env: config.smtp,
 		db: ctx.db,

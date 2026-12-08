@@ -1,9 +1,9 @@
-// Copia congelada de undo.ts en 807e7ab. No se edita. Guarda de equivalencia
-// hasta la próxima versión mayor; un cambio de comportamiento deliberado del
-// deshacer se hace en los dos lados y se explica en el ledger.
-// (`git show 807e7ab:packages/core/src/services/undo.ts`: solo cambian las
-// rutas de los imports y los dos nombres exportados del final. No se exporta
-// desde index.ts.)
+// Frozen copy of undo.ts at 807e7ab. Not to be edited. It guards equivalence
+// until the next major version; a deliberate change of how undo behaves is made
+// on both sides and explained in the ledger.
+// (`git show 807e7ab:packages/core/src/services/undo.ts`: only the import
+// paths and the two names exported at the end differ. Not exported from
+// index.ts.)
 
 import {
 	MAX_ASSIGNEES,
