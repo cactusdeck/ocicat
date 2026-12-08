@@ -33,17 +33,36 @@ declare const self: {
 
 setWasmUrl(wasmUrl);
 
-/** The seed in the visitor's language: Spanish when the browser prefers it, English otherwise. */
+/**
+ * The seed's language: the page's (it says so before the app's first request;
+ * some browsers do not show a worker the page's languages), else the worker's
+ * own preference.
+ */
+let pageLanguage: "es" | "en" | null = null;
 const language = (): "es" | "en" =>
-	self.navigator.languages.some((l) => l.toLowerCase().startsWith("es")) &&
+	pageLanguage ??
+	(self.navigator.languages.some((l) => l.toLowerCase().startsWith("es")) &&
 	!self.navigator.languages[0]?.toLowerCase().startsWith("en")
 		? "es"
-		: "en";
+		: "en");
 
 async function fetchBytes(path: string): Promise<Uint8Array> {
 	const res = await fetch(path, { cache: "no-cache" });
 	if (!res.ok) throw new Error(`${path}: ${res.status}`);
 	return new Uint8Array(await res.arrayBuffer());
+}
+
+/**
+ * The seeds travel gzip-compressed (`*.sqlite.gz`): a host does not compress
+ * a binary file by itself. A host that does decode it on the way (and the
+ * browser with it) hands over the database already: then it is taken as is.
+ */
+async function gunzipped(bytes: Uint8Array): Promise<Uint8Array> {
+	if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes;
+	const stream = new Response(bytes as BlobPart).body?.pipeThrough(
+		new DecompressionStream("gzip"),
+	);
+	return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 const engine: Engine = createEngine({
@@ -52,7 +71,7 @@ const engine: Engine = createEngine({
 			fetchBytes("/seed/seed.json").then(
 				(b) => JSON.parse(new TextDecoder().decode(b)) as SeedMeta,
 			),
-			fetchBytes(`/seed/${language()}.sqlite`),
+			fetchBytes(`/seed/${language()}.sqlite.gz`).then(gunzipped),
 		]);
 		return { meta, bytes };
 	},
@@ -95,12 +114,29 @@ self.addEventListener("activate", (event) => {
 	event.waitUntil(self.clients.claim());
 });
 
+/**
+ * A page of the demo that follows a link to the API (a download: "Download
+ * JSON") is answered too. Any other navigation is the site's (index.html),
+ * and so is one to the API from another site or typed by hand: only a link
+ * of the demo's own pages (its referrer) reaches the app as a navigation.
+ */
+function servedNavigation(req: Request, url: URL): boolean {
+	return (
+		req.method === "GET" &&
+		url.pathname.startsWith("/api/v1/") &&
+		req.referrer.startsWith(`${self.location.origin}/`)
+	);
+}
+
 self.addEventListener("fetch", (event) => {
 	const req = event.request;
-	if (req.mode === "navigate") return;
 	const url = new URL(req.url);
 	if (url.origin !== self.location.origin || !SERVED.test(url.pathname)) return;
-	event.respondWith(answer(req));
+	if (req.mode === "navigate" && !servedNavigation(req, url)) return;
+	const answered = answer(req);
+	event.respondWith(answered);
+	// The save that follows a change must not be dropped when the worker stops.
+	event.waitUntil(answered.then(() => engine.saved()));
 });
 
 /** The live connections of the open tabs, by the id the page gave each. */
@@ -113,6 +149,7 @@ function onMessage(message: ToWorker, client: Client): Promise<unknown> {
 	};
 	switch (message.kind) {
 		case "status":
+			pageLanguage = message.language === "es" ? "es" : "en";
 			return engine
 				.persistent()
 				.catch(() => false)

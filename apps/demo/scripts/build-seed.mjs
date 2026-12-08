@@ -1,7 +1,8 @@
 // `node apps/demo/scripts/build-seed.mjs [--out <dir>]`: the demo's two seeds,
 // made by the real server (apps/server/dist/main.js, built first) and core in
 // Node against a file SQLite, through the same HTTP API the app uses. Writes
-// `<out>/seed/en.sqlite`, `<out>/seed/es.sqlite` and `<out>/seed/seed.json`
+// `<out>/seed/en.sqlite.gz`, `<out>/seed/es.sqlite.gz` (gzip: a host does not compress a binary
+// file by itself; the worker inflates it) and `<out>/seed/seed.json`
 // (when the seeds were made: the demo moves every date by the days since).
 // Default <out>: apps/demo/dist. No password is hashed in the browser: the
 // seed's people get theirs here, and the demo signs its owner in through core.
@@ -19,6 +20,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { PRODUCT } from "../../../scripts/product.mjs";
 import { TEXT as EN } from "./seed-text.en.mjs";
 import { TEXT as ES } from "./seed-text.es.mjs";
@@ -447,9 +449,12 @@ export async function buildSeeds(outDir) {
 			} finally {
 				await server.stop();
 			}
-			const target = join(seedDir, `${language}.sqlite`);
-			rmSync(target, { force: true });
-			await compactCopy(join(work, "pulso.db"), target);
+			const plain = join(work, "seed.sqlite");
+			await compactCopy(join(work, "pulso.db"), plain);
+			writeFileSync(
+				join(seedDir, `${language}.sqlite.gz`),
+				gzipSync(readFileSync(plain), { level: 9 }),
+			);
 		} finally {
 			rmSync(work, { recursive: true, force: true });
 		}
@@ -468,7 +473,7 @@ if (
 	const at = process.argv.indexOf("--out");
 	const out = at >= 0 ? resolve(process.argv[at + 1]) : join(here, "../dist");
 	const dir = await buildSeeds(out);
-	for (const file of ["en.sqlite", "es.sqlite"])
+	for (const file of ["en.sqlite.gz", "es.sqlite.gz"])
 		console.log(
 			`${join(dir, file)}: ${readFileSync(join(dir, file)).byteLength} bytes`,
 		);

@@ -37,9 +37,10 @@ export function firstVisit(dist) {
 	const counted = all
 		.filter((path) => COUNTED.has(extname(path)))
 		.map((path) => [relative(dist, path), gzipped(path)]);
+	// Already gzip-compressed: what travels is the file itself.
 	const seeds = all
-		.filter((path) => extname(path) === ".sqlite")
-		.map((path) => [relative(dist, path), gzipped(path)])
+		.filter((path) => path.endsWith(".sqlite.gz"))
+		.map((path) => [relative(dist, path), statSync(path).size])
 		.sort((a, b) => b[1] - a[1]);
 	if (seeds.length === 0)
 		throw new Error(`no seed in ${dist}: run pnpm demo:build`);

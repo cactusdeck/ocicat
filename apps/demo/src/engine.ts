@@ -1,4 +1,4 @@
-import { afterCommitIdle } from "@cactusdeck/pulso-core";
+import { afterCommitIdle, type Ctx, runTx } from "@cactusdeck/pulso-core";
 import { type CookieJar, createCookieJar } from "./cookieJar";
 import { daysBetween, openDemoDb, shiftDates } from "./db";
 import { createDemoApp, type DemoApp, type LivePeer } from "./demoApp";
@@ -16,6 +16,8 @@ export type SeedMeta = {
 };
 
 export type Seed = { bytes: Uint8Array; meta: SeedMeta };
+
+const BODYLESS = new Set(["GET", "HEAD"]);
 
 export type EngineOptions = {
 	/** The seed in the visitor's language. */
@@ -50,6 +52,21 @@ export type Engine = {
 	saved(): Promise<void>;
 };
 
+/**
+ * What `take` reads of the database to keep it (its bytes, its change count):
+ * in the write queue, so no other transaction is half done (a database held in
+ * memory shows uncommitted rows to whoever copies it), and after the work
+ * queued after the last commit.
+ */
+export async function snapshotOf<T>(ctx: Ctx, take: () => T): Promise<T> {
+	await afterCommitIdle(ctx);
+	let taken: { value: T } | null = null;
+	await runTx(ctx, async () => {
+		taken = { value: take() };
+	});
+	return (taken as { value: T } | null)?.value as T;
+}
+
 export function createEngine(options: EngineOptions): Engine {
 	const { persist, now } = options;
 	let running: Promise<Running> | null = null;
@@ -60,40 +77,65 @@ export function createEngine(options: EngineOptions): Engine {
 	const log =
 		options.log ?? ((message: string) => console.warn(`[demo] ${message}`));
 
+	/** The demo over `bytes`, its dates moved `shiftBy` days; nothing is left open when it fails. */
+	async function open(bytes: Uint8Array, shiftBy: number): Promise<Running> {
+		const db = await openDemoDb(bytes);
+		try {
+			if (shiftBy > 0) await shiftDates(db.drizzle, shiftBy);
+			const app = createDemoApp(db, now, {
+				publicUrl: options.publicUrl,
+				...(options.log ? { log: options.log } : {}),
+				...(options.schedule ? { schedule: options.schedule } : {}),
+			});
+			return {
+				app,
+				jar: createCookieJar(options.publicUrl),
+				exportBytes: () => db.exportBytes(),
+				changes: () => db.changes(),
+				savedAt: -1,
+				close: () => {
+					app.stop();
+					db.close();
+				},
+			};
+		} catch (err) {
+			db.close();
+			throw err;
+		}
+	}
+
+	/**
+	 * The browser's copy, or the seed. A copy that no longer opens (corrupt,
+	 * or a release that cannot migrate it) is dropped for the seed: the demo
+	 * must never stay broken until the visitor clears the site's data.
+	 */
 	async function start(fresh: boolean): Promise<Running> {
 		const stored = fresh ? null : await persist.load();
-		let bytes = stored;
-		let shiftBy = 0;
-		if (!bytes) {
-			const seed = await options.loadSeed();
-			bytes = seed.bytes;
-			shiftBy = daysBetween(seed.meta.builtAt, now());
+		if (stored) {
+			try {
+				return await open(stored, 0);
+			} catch (err) {
+				log(
+					`the saved demo could not be opened, it starts again: ${String(err)}`,
+				);
+				await persist.clear();
+			}
 		}
-		const db = await openDemoDb(bytes);
-		if (shiftBy > 0) await shiftDates(db.drizzle, shiftBy);
-		const app = createDemoApp(db, now, {
-			publicUrl: options.publicUrl,
-			...(options.log ? { log: options.log } : {}),
-			...(options.schedule ? { schedule: options.schedule } : {}),
-		});
-		const jar = createCookieJar(options.publicUrl);
-		const run: Running = {
-			app,
-			jar,
-			exportBytes: () => db.exportBytes(),
-			changes: () => db.changes(),
-			savedAt: -1,
-			close: () => {
-				app.stop();
-				db.close();
-			},
-		};
-		if (!stored) await save(run);
+		const seed = await options.loadSeed();
+		const run = await open(seed.bytes, daysBetween(seed.meta.builtAt, now()));
+		await save(run);
 		return run;
 	}
 
+	/** The running demo; a start that failed is tried again by the next request. */
 	const current = (): Promise<Running> => {
-		running ??= start(false);
+		if (!running) {
+			const starting = start(false);
+			running = starting;
+			starting.catch(() => {
+				if (running === starting) running = null;
+			});
+		}
 		return running;
 	};
 
@@ -129,10 +171,15 @@ export function createEngine(options: EngineOptions): Engine {
 			.then(async () => {
 				if (!dirty) return;
 				dirty = false;
-				await afterCommitIdle(run.app.ctx);
-				const changes = run.changes();
-				if (changes === run.savedAt) return;
-				await persist.save(run.exportBytes());
+				const { bytes, changes } = await snapshotOf(run.app.ctx, () => {
+					const changes = run.changes();
+					return {
+						changes,
+						bytes: changes === run.savedAt ? null : run.exportBytes(),
+					};
+				});
+				if (!bytes) return;
+				await persist.save(bytes);
 				run.savedAt = changes;
 			})
 			// Never a rejected link: every later save hangs from this one.
@@ -146,7 +193,13 @@ export function createEngine(options: EngineOptions): Engine {
 		async handle(req) {
 			const run = await current();
 			await ensureSession(run);
-			const res = run.jar.absorb(await run.app.fetch(run.jar.attach(req)));
+			// Read once here: the browser's Request may have no body stream (Firefox).
+			const body = BODYLESS.has(req.method)
+				? undefined
+				: await req.arrayBuffer();
+			const res = run.jar.absorb(
+				await run.app.fetch(run.jar.attach(req, body)),
+			);
 			void save(run);
 			return res;
 		},
@@ -162,7 +215,12 @@ export function createEngine(options: EngineOptions): Engine {
 		async reset() {
 			const previous = running;
 			running = null;
-			if (previous) (await previous).close();
+			// A start that failed has nothing to close.
+			if (previous)
+				await previous.then(
+					(run) => run.close(),
+					() => undefined,
+				);
 			await saving;
 			await persist.clear();
 			running = start(true);

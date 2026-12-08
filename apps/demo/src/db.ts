@@ -112,7 +112,13 @@ type ProxyResult = { rows: unknown[] };
 export async function openDemoDb(seed: Uint8Array): Promise<DemoDb> {
 	const sqlite3 = await loadSqlite();
 	const raw = new sqlite3.oo1.DB(":memory:", "c");
-	if (seed.byteLength > 0) deserialize(sqlite3, raw, withoutWal(seed));
+	if (seed.byteLength > 0)
+		try {
+			deserialize(sqlite3, raw, withoutWal(seed));
+		} catch (err) {
+			raw.close();
+			throw err;
+		}
 	raw.exec("PRAGMA foreign_keys = ON");
 
 	// drizzle's proxy hands every statement to one callback and maps typed
@@ -167,7 +173,13 @@ export async function openDemoDb(seed: Uint8Array): Promise<DemoDb> {
 			customResultMapper,
 		);
 
-	await migrate(db);
+	try {
+		await migrate(db);
+	} catch (err) {
+		// Bytes that are no database, or one this code cannot migrate.
+		raw.close();
+		throw err;
+	}
 
 	return {
 		drizzle: db,

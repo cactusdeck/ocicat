@@ -10,7 +10,8 @@ export type ToWorker =
 	| { kind: "live-check"; id: string }
 	/** The page is loaded but not controlled (a hard reload): take it. */
 	| { kind: "claim" }
-	| { kind: "status" };
+	/** The page's language picks the seed the first time the demo opens. */
+	| { kind: "status"; language: "es" | "en" };
 
 export type FromWorker =
 	| { kind: "live-opened"; id: string }

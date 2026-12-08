@@ -1,5 +1,6 @@
-import { mailOutbox, projects, tasks } from "@cactusdeck/pulso-core";
+import { mailOutbox, projects, runTx, tasks } from "@cactusdeck/pulso-core";
 import { TEST_EPOCH } from "@cactusdeck/pulso-core/testing";
+import { sql } from "drizzle-orm";
 import {
 	afterEach,
 	beforeAll,
@@ -12,7 +13,7 @@ import {
 import { createCookieJar } from "./cookieJar";
 import { openDemoDb } from "./db";
 import { createDemoApp, NO_UPLOADS } from "./demoApp";
-import { createEngine } from "./engine";
+import { createEngine, type Seed, snapshotOf } from "./engine";
 import { type SnapshotStore, snapshotPersist } from "./persist";
 import { makeTestSeed, type TestSeed } from "./testSeed";
 
@@ -56,12 +57,16 @@ function memoryStore(
 	};
 }
 
-function engineOn(store: SnapshotStore | null, now = () => TEST_EPOCH) {
+function engineOn(
+	store: SnapshotStore | null,
+	now = () => TEST_EPOCH,
+	loadSeed: () => Promise<Seed> = async () => ({
+		bytes: seed.bytes,
+		meta: { builtAt: seed.builtAt },
+	}),
+) {
 	return createEngine({
-		loadSeed: async () => ({
-			bytes: seed.bytes,
-			meta: { builtAt: seed.builtAt },
-		}),
+		loadSeed,
 		persist: snapshotPersist(store),
 		now,
 		publicUrl: ORIGIN,
@@ -313,4 +318,112 @@ test("the database is saved when something was written, not after every read", a
 	);
 	await engine.saved();
 	expect(store.data.get("current")).toBe(3);
+});
+
+describe("fix round 1", () => {
+	test("a request whose body is not a stream (Firefox has no Request.body) still writes", async () => {
+		const engine = engineOn(null);
+		const req = json("POST", "/tasks", {
+			projectId: seed.projectId,
+			title: "From Firefox",
+		});
+		// What Firefox's Request looks like to the server: no `body` stream.
+		Object.defineProperty(req, "body", {
+			value: undefined,
+			configurable: true,
+		});
+		const res = await engine.handle(req);
+		expect(res.status).toBe(201);
+		const listed = await engine.handle(
+			json("GET", `/projects/${seed.projectId}/tasks`),
+		);
+		expect(JSON.stringify(await listed.json())).toContain("From Firefox");
+	});
+
+	test("a snapshot taken while another transaction is open holds only committed rows", async () => {
+		// Both ways openDemoDb holds a database: a new one, and the bytes of a seed.
+		for (const bytes of [new Uint8Array(), seed.bytes]) {
+			const db = await openDemoDb(bytes);
+			const app = createDemoApp(db, () => TEST_EPOCH, {
+				publicUrl: ORIGIN,
+				schedule: noTimers,
+			});
+			let release: () => void = () => {};
+			const held = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			let written: () => void = () => {};
+			const writtenYet = new Promise<void>((resolve) => {
+				written = resolve;
+			});
+			const writing = runTx(app.ctx, async (tx) => {
+				await tx.run(
+					sql`INSERT INTO instance_settings (key, value) VALUES (${"half-done"}, ${"rolled back"})`,
+				);
+				written();
+				await held;
+				throw new Error("the write fails and rolls back");
+			}).catch((err: unknown) => {
+				written();
+				return err;
+			});
+			await writtenYet;
+			const snapshot = snapshotOf(app.ctx, () => db.exportBytes());
+			// The other transaction stays open a while after the snapshot was asked for.
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			release();
+			await writing;
+			const copy = await openDemoDb(await snapshot);
+			expect(
+				await copy.drizzle.all(
+					sql`SELECT key FROM instance_settings WHERE key = ${"half-done"}`,
+				),
+			).toEqual([]);
+			app.stop();
+			copy.close();
+			db.close();
+		}
+	});
+
+	test("a seed that fails to load once does not lock the demo up", async () => {
+		let calls = 0;
+		const engine = engineOn(
+			null,
+			() => TEST_EPOCH,
+			async () => {
+				calls++;
+				if (calls === 1) throw new Error("503 from the host");
+				return { bytes: seed.bytes, meta: { builtAt: seed.builtAt } };
+			},
+		);
+		await expect(engine.handle(json("GET", "/auth/me"))).rejects.toThrow("503");
+		expect((await engine.handle(json("GET", "/auth/me"))).status).toBe(200);
+	});
+
+	test("a stored copy that cannot be opened is dropped and the seed opened again", async () => {
+		const store = memoryStore();
+		store.data.set("current", 1);
+		store.data.set("copy:1", new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]));
+		const engine = engineOn(store);
+		expect((await engine.handle(json("GET", "/auth/me"))).status).toBe(200);
+		await engine.saved();
+		const kept = store.data.get(`copy:${store.data.get("current")}`);
+		expect((kept as Uint8Array).byteLength).toBeGreaterThan(8);
+	});
+
+	test("reset works after a start that failed", async () => {
+		let calls = 0;
+		const engine = engineOn(
+			memoryStore(),
+			() => TEST_EPOCH,
+			async () => {
+				calls++;
+				if (calls === 1) throw new Error("offline");
+				return { bytes: seed.bytes, meta: { builtAt: seed.builtAt } };
+			},
+		);
+		await expect(engine.handle(json("GET", "/auth/me"))).rejects.toThrow();
+		await engine.reset();
+		expect((await engine.handle(json("GET", "/auth/me"))).status).toBe(200);
+	});
 });

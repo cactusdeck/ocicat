@@ -24,7 +24,7 @@ const TYPES = {
 	".wasm": "application/wasm",
 	".woff2": "font/woff2",
 	".woff": "font/woff",
-	".sqlite": "application/octet-stream",
+	".gz": "application/gzip",
 	".txt": "text/plain; charset=utf-8",
 };
 

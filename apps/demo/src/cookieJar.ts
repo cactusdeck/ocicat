@@ -10,7 +10,7 @@ export type CookieJar = {
 	 * the demo's own origin in `Origin` (a browser sends `Origin` on every
 	 * state-changing request; a request inside a worker does not show it).
 	 */
-	attach(req: Request): Request;
+	attach(req: Request, body?: ArrayBuffer): Request;
 	/** Keeps the response's `Set-Cookie` and returns the response without it. */
 	absorb(res: Response): Response;
 	/** One cookie's value, or null. */
@@ -19,20 +19,55 @@ export type CookieJar = {
 	set(name: string, value: string | null): void;
 };
 
+/** What the proxy answers for a body read beforehand. */
+function bodyReaders(body: ArrayBuffer, type: string | null) {
+	const response = () =>
+		new Response(
+			body.slice(0),
+			type ? { headers: { "content-type": type } } : {},
+		);
+	let stream: ReadableStream<Uint8Array> | null = null;
+	return {
+		get body() {
+			stream ??= response().body;
+			return stream;
+		},
+		bodyUsed: false,
+		arrayBuffer: async () => body.slice(0),
+		bytes: async () => new Uint8Array(body.slice(0)),
+		text: () => response().text(),
+		json: () => response().json(),
+		blob: () => response().blob(),
+		formData: () => response().formData(),
+	};
+}
+
 /**
  * `attach` cannot build a new `Request` with a `cookie` header (a forbidden
  * header: the browser drops it). The app gets the original request behind a
  * proxy whose `headers` is a plain `Headers` copy, which has no such guard.
+ * With `body` (read beforehand), the proxy also answers every way of reading
+ * the body from it: Firefox's `Request` has no `body` stream, which is how the
+ * server reads uploads and JSON.
  */
-function withHeaders(req: Request, headers: Headers): Request {
-	return new Proxy(req, {
+function withHeaders(
+	req: Request,
+	headers: Headers,
+	body: ArrayBuffer | undefined,
+): Request {
+	const readers = body ? bodyReaders(body, headers.get("content-type")) : null;
+	const proxy: Request = new Proxy(req, {
 		get(target, prop) {
 			if (prop === "headers") return headers;
+			if (prop === "clone") return () => withHeaders(target, headers, body);
+			if (readers && prop in readers)
+				return readers[prop as keyof typeof readers];
 			const value = Reflect.get(target, prop, target);
 			// Request's methods check their receiver: call them on the real one.
 			return typeof value === "function" ? value.bind(target) : value;
 		},
 	});
+	return proxy;
 }
 
 /** `name=value` of one `Set-Cookie`, and whether it removes the cookie. */
@@ -56,7 +91,7 @@ function parseSetCookie(
 export function createCookieJar(origin: string): CookieJar {
 	const cookies = new Map<string, string>();
 	return {
-		attach(req) {
+		attach(req, body) {
 			const headers = new Headers(req.headers);
 			headers.delete("cookie");
 			if (cookies.size > 0)
@@ -65,7 +100,7 @@ export function createCookieJar(origin: string): CookieJar {
 					[...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
 				);
 			headers.set("origin", origin);
-			return withHeaders(req, headers);
+			return withHeaders(req, headers, body);
 		},
 		absorb(res) {
 			const lines = res.headers.getSetCookie();

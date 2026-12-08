@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { DEFAULT_STATUSES } from "../packages/shared/src/schemas/status";
@@ -19,6 +20,10 @@ const NOTICES = {
 	inMemory: {
 		es: "Tus cambios se perderán al cerrar",
 		en: "Your changes will be lost when you close",
+	},
+	noWorker: {
+		es: "Este navegador no permite la demo aquí",
+		en: "This browser does not allow the demo here",
 	},
 };
 /** The seed's first task of the Web project, by its ref (its title is in the seed's language). */
@@ -179,9 +184,17 @@ test("a second tab says the demo is open in another one", async ({
 });
 
 test("a browser without IndexedDB runs the demo in memory and says so", async ({
+	browserName,
 	context,
 	page,
 }, testInfo) => {
+	// The worker is made to lack IndexedDB by rewriting its script on the way, and Playwright
+	// does not route a Firefox service worker's own requests. The fallback is the engine's,
+	// the same in every browser (unit tests: "without storage everything stays in memory").
+	test.skip(
+		browserName === "firefox",
+		"Playwright cannot rewrite a Firefox service worker's script",
+	);
 	const { locale } = setup(testInfo);
 	// The worker and the page of a browser that has no IndexedDB.
 	const withoutIndexedDb = `Object.defineProperty(self, "indexedDB", { value: undefined });\n`;
@@ -211,4 +224,45 @@ test("nothing private is in the built demo", () => {
 			stdio: "pipe",
 		},
 	);
+});
+
+test("Download JSON in a project's menu downloads the project, not the page", async ({
+	page,
+}, testInfo) => {
+	const { t } = setup(testInfo);
+	await page.goto("/");
+	await openWebBoard(page);
+	await page.getByRole("button", { name: t("project.export") }).click();
+	const [download] = await Promise.all([
+		page.waitForEvent("download"),
+		page.getByRole("menuitem", { name: t("export.json") }).click(),
+	]);
+	const path = await download.path();
+	const text = readFileSync(path, "utf8");
+	expect(text.startsWith("<")).toBe(false);
+	expect(JSON.stringify(JSON.parse(text))).toContain("WEB-1");
+});
+
+test("a browser that never runs the demo's worker is told so, with a way out", async ({
+	browser,
+}, testInfo) => {
+	const { locale } = setup(testInfo);
+	const context = await browser.newContext({
+		...testInfo.project.use,
+		serviceWorkers: "block",
+	});
+	try {
+		const page = await context.newPage();
+		await page.goto("/");
+		const alert = page.getByRole("alert");
+		await expect(alert).toContainText(NOTICES.noWorker[locale], {
+			timeout: 15_000,
+		});
+		await expect(alert.getByRole("link")).toHaveAttribute(
+			"href",
+			"https://cactusdeck.com/pulso/",
+		);
+	} finally {
+		await context.close();
+	}
 });
