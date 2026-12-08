@@ -1,3 +1,4 @@
+import type { Text } from "@cactusdeck/pulso-shared";
 import type { Actor } from "../ctx";
 import {
 	expectDefined,
@@ -20,6 +21,7 @@ export const rejection = (p: Promise<unknown>) =>
 		(e: {
 			code?: string;
 			message?: string;
+			text?: Text;
 			details?: Record<string, unknown>;
 		}) => e,
 	);

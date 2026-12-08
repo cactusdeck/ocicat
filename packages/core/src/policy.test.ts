@@ -335,7 +335,10 @@ describe("permissions", () => {
 		it("uses Spanish messages", async () => {
 			await expect(
 				assertCan(ctx, null, "workspace.read", ws()),
-			).rejects.toThrow("Inicia sesión para continuar");
+			).rejects.toMatchObject({
+				code: "unauthenticated",
+				text: { es: expect.stringContaining("Inicia sesión para continuar") },
+			});
 			await expect(
 				assertCan(ctx, actors.nonMember, "workspace.read", ws()),
 			).rejects.toThrow("No encontramos ese espacio de trabajo");

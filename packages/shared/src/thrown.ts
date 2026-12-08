@@ -1,7 +1,7 @@
 // A module may throw anything, and reading what it threw can throw again: a
 // `message` or `stack` getter, a `toString`, a proxy's `instanceof`, a revoked
 // proxy. A catch that may hold such a value reads it only through here.
-import { type ErrorCode, HTTP_STATUS, PulsoError } from "./errors";
+import { type ErrorCode, HTTP_STATUS, PulsoError, type Text } from "./errors";
 
 // A global of every runtime Pulso runs in (Node, browsers), outside lib ES2023.
 declare function structuredClone<T>(value: T): T;
@@ -36,6 +36,20 @@ function copied<T>(value: T): T | undefined {
 	}
 }
 
+/** Both languages of `thrown.text`, read once, when both are strings; else `message`. */
+function textOf(thrown: PulsoError, message: string): Text | string {
+	try {
+		const text: unknown = thrown.text;
+		if (typeof text !== "object" || text === null) return message;
+		const { es, en } = text as { es?: unknown; en?: unknown };
+		return typeof es === "string" && typeof en === "string"
+			? { es, en }
+			: message;
+	} catch {
+		return message;
+	}
+}
+
 /** A known `PulsoError` rebuilt from plain reads, or `null`. */
 function rebuiltPulso(thrown: unknown): PulsoError | null {
 	try {
@@ -47,7 +61,7 @@ function rebuiltPulso(thrown: unknown): PulsoError | null {
 		const raw = thrown.details;
 		const details =
 			raw !== null && typeof raw === "object" ? copied(raw) : undefined;
-		return new PulsoError(code as ErrorCode, message, details);
+		return new PulsoError(code as ErrorCode, textOf(thrown, message), details);
 	} catch {
 		return null;
 	}
@@ -71,8 +85,9 @@ function rebuiltZod(thrown: unknown): Error | null {
 
 /**
  * What was thrown, as a fresh error that reads safely all the way down: a
- * `PulsoError` keeps its code, message and (copyable) details, so a module may
- * still refuse a write with `validation`; a ZodError keeps its issues;
+ * `PulsoError` keeps its code, both languages of its text and (copyable)
+ * details, so a module may still refuse a write with `validation`; a
+ * ZodError keeps its issues;
  * anything else becomes an `Error` with the message and stack it had, or
  * `UNREADABLE`. Never throws.
  */

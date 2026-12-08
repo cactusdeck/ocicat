@@ -65,6 +65,60 @@ describe("readableError", () => {
 		});
 	});
 
+	it("keeps both languages of a PulsoError", () => {
+		const original = new PulsoError(
+			"validation",
+			{ es: "Falta el título", en: "The title is missing" },
+			{ field: "title" },
+		);
+		const out = readableError(original) as PulsoError;
+		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).not.toBe(original);
+		expect(out.text).toEqual({
+			es: "Falta el título",
+			en: "The title is missing",
+		});
+		expect(out.message).toBe("The title is missing");
+	});
+
+	it("falls back to the message when the text is not a Text", () => {
+		for (const text of [
+			null,
+			"plain",
+			{ es: "solo" },
+			{ es: 1, en: "one" },
+			new Proxy(
+				{},
+				{
+					get() {
+						throw Object.create(null);
+					},
+				},
+			),
+		]) {
+			const odd = new PulsoError("conflict", "Already there");
+			Object.defineProperty(odd, "text", { value: text });
+			const out = readableError(odd) as PulsoError;
+			expect(out).toBeInstanceOf(PulsoError);
+			expect(out.text).toEqual({
+				es: "Already there",
+				en: "Already there",
+			});
+		}
+	});
+
+	it("never throws on a PulsoError whose text getter throws", () => {
+		const bad = new PulsoError("conflict", "Already there");
+		Object.defineProperty(bad, "text", {
+			get() {
+				throw Object.create(null);
+			},
+		});
+		const out = readableError(bad);
+		expect(out).toBeInstanceOf(PulsoError);
+		expect(out.message).toBe("Already there");
+	});
+
 	it("drops details that cannot be copied, never the code", () => {
 		const original = new PulsoError("conflict", "Ya existe", {
 			fn: () => 1,
