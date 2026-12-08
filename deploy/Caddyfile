@@ -1,21 +1,21 @@
-# Caddy delante de Pulso: https con certificados automáticos, http → https,
-# HSTS y compresión. El dominio sale de PULSO_DOMAIN (ver .env).
+# Caddy in front of Pulso: https with automatic certificates, http → https,
+# HSTS and compression. The domain comes from PULSO_DOMAIN (see .env).
 {
-	# Puede quedar vacío: la cuenta de certificados se crea sin correo.
+	# May be empty: the certificate account is then created without an email.
 	email "{$ACME_EMAIL}"
 }
 
 {$PULSO_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 
-	# Nunca en la API (/api, también el socket en vivo) ni en /oauth: llevan
-	# cookies y secretos junto a texto que elige otro (BREACH), y Pulso tampoco
-	# las comprime. Nunca en el flujo del MCP (/mcp): retendría sus eventos.
-	# Pulso ya comprime sus archivos web y pulso.json, y Caddy no toca una
-	# respuesta que ya trae Content-Encoding.
+	# Never on the API (/api, the live socket too) nor on /oauth: they carry
+	# cookies and secrets next to text someone else chooses (BREACH), and Pulso
+	# does not compress them either. Never on the MCP stream (/mcp): it would
+	# hold back its events. Pulso already compresses its web files and
+	# pulso.json, and Caddy leaves alone a response that has Content-Encoding.
 	@compress not path /mcp* /api/* /oauth/*
 	encode @compress zstd gzip
 
-	# Pulso confía en el X-Forwarded-For que pone Caddy (PULSO_TRUST_PROXY=1).
+	# Pulso trusts the X-Forwarded-For that Caddy sets (PULSO_TRUST_PROXY=1).
 	reverse_proxy pulso:3000
 }

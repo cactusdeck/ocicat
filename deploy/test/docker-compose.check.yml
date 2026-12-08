@@ -5,7 +5,7 @@
 services:
   pulso:
     env_file: !override
-      - ${PULSO_CHECK_ENV_FILE:?Lo pone scripts/check-docker.mjs}
+      - ${PULSO_CHECK_ENV_FILE:?scripts/check-docker.mjs sets it}
   caddy:
     ports: !override
       - "127.0.0.1:18080:80"

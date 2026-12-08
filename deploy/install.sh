@@ -1,63 +1,64 @@
 #!/bin/sh
-# Asistente de instalación de Pulso: comprueba Docker, pide el dominio, escribe
-# .env, arranca Pulso con Caddy y espera a que responda por https.
+# Pulso install assistant: checks Docker, asks for the domain, writes .env,
+# starts Pulso with Caddy and waits for it to answer over https.
 #
-#   sh install.sh                      pregunta lo que necesita
-#   sh install.sh --domain tablero.miempresa.com --email yo@miempresa.com --yes
+#   sh install.sh                      asks for what it needs
+#   sh install.sh --domain boards.example.com --email me@example.com --yes
 #
-# Opciones:
-#   --domain <dominio>  el dominio (con o sin https://); sin él se pregunta
-#   --email <correo>    correo para los avisos del certificado (opcional)
-#   --yes               no hace preguntas: continúa si el DNS no responde y, si
-#                       ya hay un .env, lo guarda como .env.bak-<fecha> y solo
-#                       cambia PULSO_DOMAIN y ACME_EMAIL. Nunca instala Docker.
+# Options:
+#   --domain <domain>   the domain (with or without https://); asked if missing
+#   --email <email>     email for the certificate notices (optional)
+#   --yes               asks nothing: goes on if DNS does not answer and, if
+#                       there is already a .env, saves it as .env.bak-<date> and
+#                       only changes PULSO_DOMAIN and ACME_EMAIL. Never installs
+#                       Docker.
 #
-# Las respuestas se leen del terminal (/dev/tty), así que también funciona con
-# curl ... | sh. Sin terminal y sin --yes se niega. Todo el código está dentro
-# de main, que se llama en la última línea: una descarga cortada no ejecuta nada.
-# Si PULSO_IMAGE está en el entorno, se guarda en .env (imagen construida a mano).
+# Answers are read from the terminal (/dev/tty), so it also works with
+# curl ... | sh. Without a terminal and without --yes it refuses. All the code is
+# inside main, called on the last line: a cut-off download runs nothing.
+# If PULSO_IMAGE is in the environment, it is saved to .env (an image built by hand).
 #
-# Códigos de salida: 0 todo bien, 1 no se pudo instalar o arrancar, 2 uso incorrecto.
+# Exit codes: 0 all good, 1 could not install or start, 2 wrong usage.
 
 set -eu
 
 say() { printf '%s\n' "$*"; }
 fail() { say "$*" >&2; exit 1; }
-usage_error() { say "$*" >&2; say "Uso: sh install.sh [--domain <dominio>] [--email <correo>] [--yes]" >&2; exit 2; }
+usage_error() { say "$*" >&2; say "Usage: sh install.sh [--domain <domain>] [--email <email>] [--yes]" >&2; exit 2; }
 
 TTY_PATH="${INSTALL_TTY:-/dev/tty}"
 TTY_OPEN=0
 REPLY=""
 
-# Abre el terminal (descriptor 3) la primera vez que hay que preguntar.
+# Opens the terminal (descriptor 3) the first time something has to be asked.
 need_tty() {
 	[ "$TTY_OPEN" = 1 ] && return 0
 	if ! ( exec 3< "$TTY_PATH" ) 2>/dev/null; then
-		say "No hay terminal para hacer preguntas (¿lo estás ejecutando con curl ... | sh sin terminal?)." >&2
-		say "Descarga el archivo y ejecútalo con «sh install.sh», o da --domain y --yes." >&2
+		say "There is no terminal to ask questions (are you running it with curl ... | sh without a terminal?)." >&2
+		say "Download the file and run it with \"sh install.sh\", or give --domain and --yes." >&2
 		exit 2
 	fi
 	exec 3< "$TTY_PATH"
 	TTY_OPEN=1
 }
 
-# Pregunta y deja la respuesta en $REPLY; sale con 2 si ya no hay nada que leer.
+# Asks and leaves the answer in $REPLY; exits with 2 when there is nothing left to read.
 ask() {
 	need_tty
 	printf '%s' "$1"
 	if ! IFS= read -r REPLY <&3; then
 		say ""
-		say "No hay respuesta (fin de la entrada). Vuelve a ejecutarlo o usa --domain y --yes." >&2
+		say "No answer (end of input). Run it again or use --domain and --yes." >&2
 		exit 2
 	fi
 }
 
-# Sí/no, por defecto no. Un fin de entrada cuenta como no.
+# Yes/no, no by default. End of input counts as no.
 confirm() {
 	need_tty
-	printf '%s [s/N] ' "$1"
+	printf '%s [y/N] ' "$1"
 	IFS= read -r REPLY <&3 || REPLY=""
-	case "$REPLY" in s|S|si|SI|Si|sí|Sí|SÍ|y|Y|yes|YES|Yes) return 0 ;; *) return 1 ;; esac
+	case "$REPLY" in y|Y|yes|YES|Yes) return 0 ;; *) return 1 ;; esac
 }
 
 normalize_domain() {
@@ -75,7 +76,7 @@ valid_domain() {
 		*.*) ;;
 		*) return 1 ;;
 	esac
-	# Una dirección IP no sirve: el certificado se pide para un nombre.
+	# An IP address will not do: the certificate is requested for a name.
 	case "$d" in *[!0-9.]*) return 0 ;; *) return 1 ;; esac
 }
 
@@ -87,7 +88,7 @@ valid_email() {
 	esac
 }
 
-# 0 resuelve, 1 no resuelve, 3 no hay con qué comprobarlo.
+# 0 resolves, 1 does not resolve, 3 nothing to check it with.
 resolves() {
 	if command -v getent >/dev/null 2>&1; then
 		getent hosts "$1" >/dev/null 2>&1 && return 0
@@ -104,16 +105,16 @@ resolves() {
 	return 3
 }
 
-# Pone CLAVE=valor en el archivo $1: cambia la línea si existe, si no la añade.
-# Los valores ya están validados (nada de | ni & ni \ ni saltos de línea).
+# Sets KEY=value in the file $1: changes the line if there is one, else adds it.
+# The values are already validated (no |, &, \ or line breaks).
 set_key() {
 	file="$1"; key="$2"; value="$3"
 	if grep -q "^$key=" "$file"; then
 		sed "s|^$key=.*|$key=$value|" "$file" > "$file.new"
 		mv "$file.new" "$file"
 	else
-		# Un .env editado a mano puede no acabar en salto de línea: sin él, la
-		# clave nueva se pegaría a la última.
+		# A hand-edited .env may not end with a newline: without one, the new
+		# key would be glued to the last one.
 		if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then printf '\n' >> "$file"; fi
 		printf '%s=%s\n' "$key" "$value" >> "$file"
 	fi
@@ -130,115 +131,115 @@ main() {
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--domain)
-				[ $# -ge 2 ] || usage_error "--domain necesita un valor."
+				[ $# -ge 2 ] || usage_error "--domain needs a value."
 				DOMAIN="$2"; shift 2 ;;
 			--email)
-				[ $# -ge 2 ] || usage_error "--email necesita un valor."
+				[ $# -ge 2 ] || usage_error "--email needs a value."
 				EMAIL="$2"; shift 2 ;;
 			--yes|-y) YES=1; shift ;;
-			-h|--help) say "Uso: sh install.sh [--domain <dominio>] [--email <correo>] [--yes]"; exit 0 ;;
-			*) usage_error "Opción desconocida: $1" ;;
+			-h|--help) say "Usage: sh install.sh [--domain <domain>] [--email <email>] [--yes]"; exit 0 ;;
+			*) usage_error "Unknown option: $1" ;;
 		esac
 	done
 	DOMAIN_GIVEN=0; [ -n "$DOMAIN" ] && DOMAIN_GIVEN=1
 	EMAIL_GIVEN=0; [ -n "$EMAIL" ] && EMAIL_GIVEN=1
-	if [ "$YES" = 1 ] && [ "$DOMAIN_GIVEN" = 0 ]; then usage_error "Con --yes hay que dar también --domain."; fi
-	case "$WAIT_SECONDS" in ''|*[!0-9]*) usage_error "INSTALL_WAIT_SECONDS debe ser un número de segundos (recibido «$WAIT_SECONDS»)." ;; esac
-	# Va a .env con sed: solo los caracteres de un nombre de imagen.
-	case "${PULSO_IMAGE:-}" in *[!A-Za-z0-9._/:@-]*) usage_error "PULSO_IMAGE no parece un nombre de imagen (recibido «$PULSO_IMAGE»): usa letras, números y . _ / : @ -." ;; esac
+	if [ "$YES" = 1 ] && [ "$DOMAIN_GIVEN" = 0 ]; then usage_error "With --yes you must also give --domain."; fi
+	case "$WAIT_SECONDS" in ''|*[!0-9]*) usage_error "INSTALL_WAIT_SECONDS must be a number of seconds (got \"$WAIT_SECONDS\")." ;; esac
+	# It goes into .env through sed: only the characters of an image name.
+	case "${PULSO_IMAGE:-}" in *[!A-Za-z0-9._/:@-]*) usage_error "PULSO_IMAGE does not look like an image name (got \"$PULSO_IMAGE\"). Use letters, numbers and . _ / : @ -." ;; esac
 
-	# Si $0 no es este archivo (curl ... | sh), se trabaja en la carpeta actual.
-	if [ -f "$0" ] && grep -q 'Asistente de instalación de Pulso' "$0" 2>/dev/null; then
-		cd "$(dirname "$0")" || fail "No puedo entrar en la carpeta del asistente."
+	# When $0 is not this file (curl ... | sh), it works in the current folder.
+	if [ -f "$0" ] && grep -q 'Pulso install assistant' "$0" 2>/dev/null; then
+		cd "$(dirname "$0")" || fail "Cannot enter the folder of the assistant."
 	fi
 	if [ ! -f docker-compose.yml ] || [ ! -f Caddyfile ]; then
-		fail "No encuentro docker-compose.yml y Caddyfile junto al asistente. Ejecútalo desde la carpeta deploy/ del código de Pulso (cd deploy && sh install.sh)."
+		fail "Cannot find docker-compose.yml and Caddyfile next to the assistant. Run it from the deploy/ folder of the Pulso source (cd deploy && sh install.sh)."
 	fi
 
-	# --- 1. Docker y curl ---------------------------------------------------
+	# --- 1. Docker and curl ---------------------------------------------------
 	if ! command -v docker >/dev/null 2>&1; then
-		say "Docker no está instalado."
+		say "Docker is not installed."
 		if ! command -v curl >/dev/null 2>&1; then
-			fail "Tampoco está curl, que el asistente necesita. Instala curl y Docker ($INSTALL_CMD) y vuelve a ejecutarlo."
+			fail "curl, which the assistant needs, is missing too. Install curl and Docker ($INSTALL_CMD) and run it again."
 		fi
-		if [ "$YES" = 0 ] && confirm "¿Lo instalo ahora con el instalador oficial (https://get.docker.com)? Necesita permisos de administrador."; then
-			tmp="$(mktemp)" || fail "No pude crear un archivo temporal."
+		if [ "$YES" = 0 ] && confirm "Install it now with the official installer (https://get.docker.com)? It needs administrator rights."; then
+			tmp="$(mktemp)" || fail "Could not create a temporary file."
 			if curl -fsSL https://get.docker.com -o "$tmp"; then
 				if [ "$(id -u)" = 0 ] || ! command -v sudo >/dev/null 2>&1; then sh "$tmp"; else sudo sh "$tmp"; fi
 			else
 				rm -f "$tmp"
-				fail "No pude descargar el instalador. Instala Docker a mano: $INSTALL_CMD"
+				fail "Could not download the installer. Install Docker by hand: $INSTALL_CMD"
 			fi
 			rm -f "$tmp"
 		else
-			fail "Instala Docker y vuelve a ejecutar el asistente. El instalador oficial: $INSTALL_CMD"
+			fail "Install Docker and run the assistant again. The official installer: $INSTALL_CMD"
 		fi
-		command -v docker >/dev/null 2>&1 || fail "Docker sigue sin estar disponible. Instálalo a mano ($INSTALL_CMD) y vuelve a ejecutar el asistente."
+		command -v docker >/dev/null 2>&1 || fail "Docker is still not available. Install it by hand ($INSTALL_CMD) and run the assistant again."
 	fi
-	command -v curl >/dev/null 2>&1 || fail "Falta curl, que el asistente usa para comprobar que Pulso responde. Instálalo (por ejemplo: sudo apt install curl) y vuelve a ejecutarlo."
+	command -v curl >/dev/null 2>&1 || fail "curl is missing; the assistant uses it to check that Pulso answers. Install it (for example: sudo apt install curl) and run it again."
 	if ! docker compose version >/dev/null 2>&1; then
-		fail "Falta «docker compose» (el plugin Compose v2). Con el instalador oficial viene incluido: $INSTALL_CMD"
+		fail "\"docker compose\" is missing (the Compose v2 plugin). The official installer includes it: $INSTALL_CMD"
 	fi
 	if ! docker info >/dev/null 2>&1; then
-		fail "Docker no responde. Comprueba que está en marcha (sudo systemctl start docker) y que tu usuario puede usarlo (sudo sh install.sh, o añádelo al grupo docker)."
+		fail "Docker is not answering. Check that it is running (sudo systemctl start docker) and that your user can use it (sudo sh install.sh, or add it to the docker group)."
 	fi
 
-	# --- 2. ¿Hay ya un .env? ------------------------------------------------
+	# --- 2. Is there a .env? ------------------------------------------------
 	if [ -e .env ] && [ "$YES" = 0 ]; then
-		if ! confirm "Ya existe un .env en esta carpeta. ¿Lo actualizo? (solo cambio PULSO_DOMAIN y ACME_EMAIL y guardo antes una copia como .env.bak-<fecha>)"; then
-			fail "No he tocado el .env. Si solo quieres arrancar con él: docker compose up -d"
+		if ! confirm "There is already a .env in this folder. Update it? (only PULSO_DOMAIN and ACME_EMAIL change, and a copy is saved first as .env.bak-<date>)"; then
+			fail "The .env was not touched. To just start with it: docker compose up -d"
 		fi
 	fi
 
-	# --- 3. Dominio ---------------------------------------------------------
+	# --- 3. Domain ----------------------------------------------------------
 	if [ "$DOMAIN_GIVEN" = 1 ]; then
 		DOMAIN="$(normalize_domain "$DOMAIN")"
-		valid_domain "$DOMAIN" || usage_error "«$DOMAIN» no es un nombre de dominio válido (ejemplo: tablero.miempresa.com)."
+		valid_domain "$DOMAIN" || usage_error "\"$DOMAIN\" is not a valid domain name (example: boards.example.com)."
 	else
 		while :; do
-			ask "Dominio con el que se abrirá Pulso (por ejemplo tablero.miempresa.com): "
+			ask "Domain Pulso will be opened with (for example boards.example.com): "
 			DOMAIN="$(normalize_domain "$REPLY")"
 			if valid_domain "$DOMAIN"; then break; fi
-			say "«$REPLY» no es un nombre de dominio válido. Escribe solo el nombre, sin espacios (y no una dirección IP)."
+			say "\"$REPLY\" is not a valid domain name. Type only the name, without spaces (and not an IP address)."
 		done
 	fi
 
-	# --- 4. ¿Resuelve? ------------------------------------------------------
+	# --- 4. Does it resolve? ------------------------------------------------------
 	rc=0
 	resolves "$DOMAIN" || rc=$?
 	case "$rc" in
 		0) ;;
-		3) say "Aviso: no pude comprobar el DNS (no hay getent, nslookup ni host). Sigo adelante." ;;
+		3) say "Warning: could not check DNS (there is no getent, nslookup or host). Going on." ;;
 		*)
-			say "El dominio $DOMAIN no resuelve todavía: ningún servidor DNS lo conoce, o no apunta a este servidor."
-			say "Caddy no podrá pedir el certificado hasta que el registro A del dominio apunte aquí."
+			say "The domain $DOMAIN does not resolve yet: no DNS server knows it, or it does not point at this server."
+			say "Caddy cannot request the certificate until the A record of the domain points here."
 			if [ "$YES" = 1 ]; then
-				say "Sigo adelante (--yes)."
-			elif ! confirm "¿Continúo de todos modos?"; then
-				fail "Me detengo sin cambiar nada. Cuando el dominio apunte a este servidor, vuelve a ejecutar el asistente."
+				say "Going on (--yes)."
+			elif ! confirm "Continue anyway?"; then
+				fail "Stopping without changing anything. Once the domain points at this server, run the assistant again."
 			fi ;;
 	esac
 
-	# --- 5. Correo (opcional) -----------------------------------------------
+	# --- 5. Email (optional) -----------------------------------------------
 	if [ "$EMAIL_GIVEN" = 1 ]; then
-		valid_email "$EMAIL" || usage_error "«$EMAIL» no parece un correo válido."
+		valid_email "$EMAIL" || usage_error "\"$EMAIL\" does not look like a valid email."
 	elif [ "$YES" = 0 ]; then
 		while :; do
-			ask "Correo para los avisos del certificado (opcional, Enter para dejarlo vacío): "
+			ask "Email for the certificate notices (optional, press Enter to leave it empty): "
 			EMAIL="$REPLY"
 			if [ -z "$EMAIL" ]; then break; fi
 			if valid_email "$EMAIL"; then break; fi
-			say "«$EMAIL» no parece un correo válido."
+			say "\"$EMAIL\" does not look like a valid email."
 		done
 	fi
 
 	# --- 6. .env ------------------------------------------------------------
-	# Con un .env existente se cambian solo estas claves: el resto (S3, correo,
-	# PULSO_IMAGE...) se queda como estaba.
+	# With an existing .env only these keys change: the rest (S3, mail,
+	# PULSO_IMAGE...) stays as it was.
 	if [ -e .env ]; then
 		BAK=".env.bak-$(date +%Y%m%d-%H%M%S)"
-		( umask 077; cp .env "$BAK" ) || fail "No pude guardar la copia de .env."
-		say "El .env anterior quedó en $BAK."
+		( umask 077; cp .env "$BAK" ) || fail "Could not save the copy of .env."
+		say "The previous .env is now in $BAK."
 		EXISTING=1
 	else
 		EXISTING=0
@@ -251,18 +252,18 @@ main() {
 		set_key .env PULSO_DOMAIN "$DOMAIN"
 		if [ "$EXISTING" = 0 ] || [ -n "$EMAIL" ]; then set_key .env ACME_EMAIL "$EMAIL"; fi
 		if [ -n "${PULSO_IMAGE:-}" ]; then set_key .env PULSO_IMAGE "$PULSO_IMAGE"; fi
-	) || fail "No pude escribir el .env."
+	) || fail "Could not write .env."
 	chmod 600 .env
-	say "Escrito .env (solo lo puede leer su dueño)."
+	say "Wrote .env (only its owner can read it)."
 
-	# --- 7. Arrancar --------------------------------------------------------
-	say "Arrancando Pulso (la primera vez descarga las imágenes; puede tardar unos minutos)..."
+	# --- 7. Start ---- --------------------------------------------------------
+	say "Starting Pulso (the first time it downloads the images; it may take a few minutes)..."
 	if ! docker compose up -d < /dev/null; then
-		fail "No se pudo arrancar. Si la imagen de Pulso no se puede descargar (todavía no está publicada), construye una en local desde la raíz del código (docker build -t pulso:local .) y pon PULSO_IMAGE=pulso:local en .env; luego: docker compose up -d"
+		fail "Could not start. If the Pulso image cannot be downloaded (it is not published yet), build one locally from the root of the source (docker build -t pulso:local .) and set PULSO_IMAGE=pulso:local in .env; then run docker compose up -d"
 	fi
 
-	# --- 8. Esperar la salud ------------------------------------------------
-	say "Esperando a que https://$DOMAIN responda (hasta $WAIT_SECONDS s)..."
+	# --- 8. Wait for health ------------------------------------------------
+	say "Waiting for https://$DOMAIN to answer (up to $WAIT_SECONDS s)..."
 	waited=0
 	healthy=0
 	while [ "$waited" -lt "$WAIT_SECONDS" ]; do
@@ -273,28 +274,28 @@ main() {
 
 	if [ "$healthy" = 0 ]; then
 		say "" >&2
-		say "Pulso no respondió en $WAIT_SECONDS segundos en https://$DOMAIN. Las tres causas más probables:" >&2
-		say "  1. El DNS apunta a otro sitio: el registro A de $DOMAIN debe llevar la IP de este servidor." >&2
-		say "  2. Los puertos 80 y 443 están cerrados en el cortafuegos o en el panel de tu proveedor (Caddy los necesita para pedir el certificado)." >&2
-		say "  3. El proxy de Cloudflare está activado (nube naranja): ponlo en «solo DNS» (nube gris) y déjalo así (docs/install/problemas.md explica por qué)." >&2
+		say "Pulso did not answer within $WAIT_SECONDS seconds at https://$DOMAIN. The three most likely causes:" >&2
+		say "  1. DNS points somewhere else: the A record of $DOMAIN must hold the IP of this server." >&2
+		say "  2. Ports 80 and 443 are closed in the firewall or in your provider's panel (Caddy needs them to request the certificate)." >&2
+		say "  3. The Cloudflare proxy is on (orange cloud): set it to \"DNS only\" (grey cloud) and leave it like that (docs/install/problemas.md explains why)." >&2
 		say "" >&2
-		say "Para ver qué dice Caddy:" >&2
+		say "To see what Caddy says:" >&2
 		say "  docker compose logs caddy --tail 50" >&2
 		exit 1
 	fi
 
-	# --- 9. Listo -----------------------------------------------------------
+	# --- 9. Done ------------------------------------------------------------
 	say ""
-	say "Pulso está en marcha."
-	LINK="$(docker compose logs pulso 2>/dev/null | grep 'Para configurar Pulso abre:' | tail -n 1 | sed 's/^.*\(Para configurar Pulso abre:\)/\1/')"
+	say "Pulso is running."
+	LINK="$(docker compose logs pulso 2>/dev/null | grep 'To set up Pulso, open:' | tail -n 1 | sed 's/^.*\(To set up Pulso, open:\)/\1/')"
 	if [ -n "$LINK" ]; then
 		say "$LINK"
-		say "(Ese enlace es de un solo uso y cambia si Pulso se reinicia: ábrelo ahora para crear la primera cuenta.)"
+		say "(That link works once and changes if Pulso restarts. Open it now to create the first account.)"
 	else
-		say "Esta instalación ya está configurada: entra en https://$DOMAIN"
-		say "(Si es nueva y no ves el enlace, búscalo con: docker compose logs pulso)"
+		say "This installation is already set up. Go to https://$DOMAIN"
+		say "(If it is new and you do not see the link, look for it with docker compose logs pulso)"
 	fi
-	say "Dirección del MCP para claude.ai: https://$DOMAIN/mcp"
+	say "MCP address for claude.ai: https://$DOMAIN/mcp"
 }
 
 main "$@"

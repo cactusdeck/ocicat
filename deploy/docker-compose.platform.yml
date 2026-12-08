@@ -1,7 +1,7 @@
-# Pulso solo, para plataformas que ponen su propio https delante
-# (Coolify, Easypanel, Railway): apunta el dominio de la plataforma al puerto 3000.
-# Las variables se ponen en la plataforma; PULSO_PUBLIC_URL es la dirección
-# https que abre la gente, por ejemplo https://tablero.miempresa.com.
+# Pulso alone, for platforms that put their own https in front
+# (Coolify, Easypanel, Railway): point the platform's domain at port 3000.
+# Set the variables in the platform; PULSO_PUBLIC_URL is the https address
+# people open, for example https://boards.example.com.
 
 services:
   pulso:
@@ -11,9 +11,9 @@ services:
     expose:
       - "3000"
     environment:
-      PULSO_PUBLIC_URL: ${PULSO_PUBLIC_URL:?Define PULSO_PUBLIC_URL, por ejemplo https://tablero.miempresa.com}
-      # Sin definir, Pulso confía en X-Forwarded-For solo si llega de una red
-      # privada (el proxy de la plataforma). 1 = siempre, 0 = nunca.
+      PULSO_PUBLIC_URL: ${PULSO_PUBLIC_URL:?Set PULSO_PUBLIC_URL, for example https://boards.example.com}
+      # Unset, Pulso trusts X-Forwarded-For only when it comes from a private
+      # network (the platform's proxy). 1 = always, 0 = never.
       PULSO_TRUST_PROXY: ${PULSO_TRUST_PROXY:-}
       PULSO_SMTP_URL: ${PULSO_SMTP_URL:-}
       PULSO_MAIL_FROM: ${PULSO_MAIL_FROM:-}
@@ -31,7 +31,7 @@ services:
       PULSO_MIN_FREE_MB: ${PULSO_MIN_FREE_MB:-}
       PULSO_TIMEZONE: ${PULSO_TIMEZONE:-}
     volumes:
-      # UN solo volumen para todo /data: restaurar cambia files/ dentro de él.
+      # ONE volume for all of /data: a restore swaps files/ inside it.
       - pulso-data:/data
 
 volumes:

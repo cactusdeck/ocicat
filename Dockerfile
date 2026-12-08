@@ -36,7 +36,7 @@ RUN pnpm --filter @cactusdeck/pulso-server deploy --prod --legacy /out \
 FROM ${NODE_IMAGE}
 ARG PULSO_VERSION=0.0.0
 LABEL org.opencontainers.image.title="Pulso" \
-	org.opencontainers.image.description="Tableros de trabajo con MCP, autoalojados" \
+	org.opencontainers.image.description="Work boards with MCP, self-hosted" \
 	org.opencontainers.image.licenses="AGPL-3.0-only" \
 	org.opencontainers.image.version="${PULSO_VERSION}" \
 	org.opencontainers.image.vendor="Cactus Deck"

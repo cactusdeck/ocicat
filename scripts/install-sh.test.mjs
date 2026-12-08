@@ -60,7 +60,7 @@ case "$1 $2" in
   "compose up") [ -n "$FAKE_UP_FAILS" ] && { echo "pull access denied" >&2; exit 1; }; exit 0 ;;
   "compose logs")
     case "$3" in
-      pulso) [ -n "$FAKE_SETUP_LINE" ] && echo "Pulso-1  | Para configurar Pulso abre: $FAKE_SETUP_LINE"; exit 0 ;;
+      pulso) [ -n "$FAKE_SETUP_LINE" ] && echo "Pulso-1  | To set up Pulso, open: $FAKE_SETUP_LINE"; exit 0 ;;
       caddy) echo "caddy: fake log line"; exit 0 ;;
     esac ;;
 esac
@@ -184,7 +184,7 @@ test("happy path writes .env (mode 600), starts compose and shows the setup link
 		);
 		assert.match(
 			r.out,
-			/^Para configurar Pulso abre: https:\/\/tablero\.example\.com\/setup\?token=abc123$/m,
+			/^To set up Pulso, open: https:\/\/tablero\.example\.com\/setup\?token=abc123$/m,
 		);
 		assert.match(r.out, /https:\/\/tablero\.example\.com\/mcp/);
 	} finally {
@@ -221,7 +221,7 @@ test("an invalid domain asks again; with --domain it exits 2 and writes nothing"
 	try {
 		const again = s.run([], "mi empresa\ntablero.example.com\n\n");
 		assert.equal(again.code, 0, again.out);
-		assert.match(again.out, /no es un nombre de dominio válido/i);
+		assert.match(again.out, /is not a valid domain name/i);
 		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
 	} finally {
 		s.done();
@@ -261,7 +261,7 @@ test("a domain that does not resolve asks before going on; 'no' stops without wr
 			FAKE_NO_DNS: "1",
 		});
 		assert.equal(r.code, 1, r.out);
-		assert.match(r.out, /no resuelve|no responde/i);
+		assert.match(r.out, /does not resolve|is not answering/i);
 		assert.equal(existsSync(join(s.work, ".env")), false);
 		assert.doesNotMatch(s.calls(), /compose up/);
 	} finally {
@@ -269,10 +269,10 @@ test("a domain that does not resolve asks before going on; 'no' stops without wr
 	}
 });
 
-test("a domain that does not resolve continues on 'sí' and with --yes (with a warning)", () => {
+test("a domain that does not resolve continues on 'y' and with --yes (with a warning)", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com"], "s\n\n", {
+		const r = s.run(["--domain", "tablero.example.com"], "y\n\n", {
 			FAKE_NO_DNS: "1",
 		});
 		assert.equal(r.code, 0, r.out);
@@ -285,7 +285,7 @@ test("a domain that does not resolve continues on 'sí' and with --yes (with a w
 			FAKE_NO_DNS: "1",
 		});
 		assert.equal(r.code, 0, r.out);
-		assert.match(r.out, /no resuelve|no responde/i);
+		assert.match(r.out, /does not resolve|is not answering/i);
 	} finally {
 		t.done();
 	}
@@ -296,7 +296,7 @@ test("without getent, nslookup or host it warns and skips the DNS check", () => 
 	try {
 		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
 		assert.equal(r.code, 0, r.out);
-		assert.match(r.out, /no pude comprobar el DNS/i);
+		assert.match(r.out, /could not check DNS/i);
 	} finally {
 		s.done();
 	}
@@ -310,10 +310,10 @@ test("a failing health check exits 1 with the three likely causes and the caddy 
 		});
 		assert.equal(r.code, 1, r.out);
 		assert.match(r.out, /DNS/);
-		assert.match(r.out, /80 y 443/);
+		assert.match(r.out, /80 and 443/);
 		assert.match(r.out, /Cloudflare/);
 		assert.match(r.out, /docker compose logs caddy --tail 50/);
-		assert.doesNotMatch(r.out, /Para configurar Pulso abre/);
+		assert.doesNotMatch(r.out, /To set up Pulso, open/);
 	} finally {
 		s.done();
 	}
@@ -331,7 +331,7 @@ test("an existing .env is left intact unless the person confirms; confirming kee
 		assert.equal(envOf(s), "PULSO_DOMAIN=viejo.example.com\nMIO=1\n");
 		assert.doesNotMatch(s.calls(), /compose up/);
 
-		const ok = s.run(["--domain", "tablero.example.com"], "s\n\n");
+		const ok = s.run(["--domain", "tablero.example.com"], "y\n\n");
 		assert.equal(ok.code, 0, ok.out);
 		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
 		assert.match(envOf(s), /^MIO=1$/m); // the rest of the file stays
@@ -376,7 +376,7 @@ test("without Docker, --yes alone never installs it", () => {
 test("without Docker and answering yes: downloads the official installer and runs it", () => {
 	const s = setup({ docker: false });
 	try {
-		const r = s.run(["--domain", "tablero.example.com"], "s\n");
+		const r = s.run(["--domain", "tablero.example.com"], "y\n");
 		assert.match(s.calls(), /curl .*get\.docker\.com/);
 		assert.match(s.calls(), /docker installer ran/);
 		assert.equal(r.code, 1, r.out); // the fake installer installs nothing
@@ -392,7 +392,7 @@ test("a stopped Docker daemon exits 1 with a hint", () => {
 			FAKE_DAEMON_DOWN: "1",
 		});
 		assert.equal(r.code, 1, r.out);
-		assert.match(r.out, /Docker no responde/);
+		assert.match(r.out, /Docker is not answering/);
 	} finally {
 		s.done();
 	}
@@ -595,7 +595,7 @@ test("piped with no terminal and no --yes it refuses (exit 2) and writes nothing
 			{ stdin: text },
 		);
 		assert.equal(r.code, 2, r.out);
-		assert.match(r.out, /No hay terminal/);
+		assert.match(r.out, /There is no terminal to ask questions/);
 		assert.equal(existsSync(join(s.work, ".env")), false);
 		assert.equal(s.calls().includes("compose up"), false);
 	} finally {
@@ -608,7 +608,7 @@ test("without docker-compose.yml and Caddyfile beside it, it stops before writin
 	try {
 		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
 		assert.equal(r.code, 1, r.out);
-		assert.match(r.out, /carpeta deploy/);
+		assert.match(r.out, /deploy\/ folder/);
 		assert.equal(existsSync(join(s.work, ".env")), false);
 		assert.equal(s.calls(), "");
 	} finally {
@@ -621,7 +621,7 @@ test("without curl it says so at once instead of waiting 120 s", () => {
 	try {
 		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
 		assert.equal(r.code, 1, r.out);
-		assert.match(r.out, /Falta curl/);
+		assert.match(r.out, /curl is missing/);
 		assert.equal(existsSync(join(s.work, ".env")), false);
 	} finally {
 		s.done();
@@ -645,10 +645,10 @@ const shellcheck = spawnSync("shellcheck", ["--version"], { encoding: "utf8" });
 const hasShellcheck = shellcheck.error === undefined && shellcheck.status === 0;
 if (!hasShellcheck)
 	console.log(
-		"# NOTA: shellcheck no está en el PATH; se salta la prueba de shellcheck",
+		"# NOTE: shellcheck is not on the PATH; the shellcheck test is skipped",
 	);
 test("install.sh passes shellcheck with no findings", {
-	skip: hasShellcheck ? false : "shellcheck no está instalado",
+	skip: hasShellcheck ? false : "shellcheck is not installed",
 }, () => {
 	const r = spawnSync(
 		"shellcheck",

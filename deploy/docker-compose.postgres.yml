@@ -1,13 +1,13 @@
-# Pulso con PostgreSQL 16 y Caddy delante (https con certificados automáticos).
-# Es docker-compose.yml con un servicio más, «db», y la base en PostgreSQL.
-#   cp .env.example .env   # PULSO_DOMAIN, POSTGRES_PASSWORD (solo letras y números)
-#                          # y COMPOSE_FILE=docker-compose.postgres.yml
+# Pulso with PostgreSQL 16 and Caddy in front (https with automatic certificates).
+# It is docker-compose.yml with one more service, "db", and the database in PostgreSQL.
+#   cp .env.example .env   # PULSO_DOMAIN, POSTGRES_PASSWORD (letters and numbers only)
+#                          # and COMPOSE_FILE=docker-compose.postgres.yml
 #   docker compose up -d
-# Ni Pulso ni PostgreSQL publican puertos: solo Caddy llega a Pulso, y solo
-# Pulso llega a PostgreSQL, por la red del compose.
-# Guía: docs/install/postgresql.md
-# Copias (la base con pg_dump, el resto con pulso backup --files-only):
-#   (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-<fecha>.dump)
+# Neither Pulso nor PostgreSQL publishes a port: only Caddy reaches Pulso, and
+# only Pulso reaches PostgreSQL, over the compose network.
+# Guide: docs/install/postgresql.md
+# Backups (the database with pg_dump, the rest with pulso backup --files-only):
+#   (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-<date>.dump)
 #   docker compose exec pulso pulso backup --files-only
 
 services:
@@ -17,13 +17,13 @@ services:
     init: true
     env_file: .env
     environment:
-      PULSO_PUBLIC_URL: https://${PULSO_DOMAIN:?Define PULSO_DOMAIN en .env}
+      PULSO_PUBLIC_URL: https://${PULSO_DOMAIN:?Set PULSO_DOMAIN in .env}
       PULSO_TRUST_PROXY: "1"
-      # Armada con las POSTGRES_* de .env: la contraseña va dentro de la URL,
-      # por eso solo letras y números (openssl rand -hex 24).
-      PULSO_DATABASE_URL: postgres://${POSTGRES_USER:-pulso}:${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (solo letras y números)}@db:5432/${POSTGRES_DB:-pulso}
+      # Built from the POSTGRES_* of .env: the password goes inside the URL,
+      # hence letters and numbers only (openssl rand -hex 24).
+      PULSO_DATABASE_URL: postgres://${POSTGRES_USER:-pulso}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and numbers only)}@db:5432/${POSTGRES_DB:-pulso}
     volumes:
-      # /data sigue haciendo falta: secret.key, files/ y las copias --files-only.
+      # /data is still needed: secret.key, files/ and the --files-only backups.
       - pulso-data:/data
     depends_on:
       db:
@@ -34,12 +34,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pulso}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env (solo letras y números)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and numbers only)}
       POSTGRES_DB: ${POSTGRES_DB:-pulso}
     volumes:
       - pulso-pg:/var/lib/postgresql/data
     healthcheck:
-      # $$: lo expande el contenedor, con sus propias POSTGRES_*.
+      # $$: the container expands it, with its own POSTGRES_*.
       test:
         ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
@@ -55,7 +55,7 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      PULSO_DOMAIN: ${PULSO_DOMAIN:?Define PULSO_DOMAIN en .env}
+      PULSO_DOMAIN: ${PULSO_DOMAIN:?Set PULSO_DOMAIN in .env}
       ACME_EMAIL: ${ACME_EMAIL:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
