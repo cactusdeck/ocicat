@@ -1,5 +1,6 @@
 import {
 	COLOR_NAMES,
+	DEFAULT_LOCALE,
 	generateNKeysBetween,
 	IMPORT_CHUNK_COMMENTS,
 	IMPORT_CHUNK_COMMENTS_PG,
@@ -9,8 +10,11 @@ import {
 	IMPORT_SOURCE_NAMES,
 	type ImportResult,
 	type ImportSource,
+	type Locale,
 	normalizeSearch,
 	type StatusCategory,
+	storedText,
+	type Text,
 } from "@cactusdeck/pulso-shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
@@ -29,7 +33,12 @@ import {
 } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx, Tx } from "../db/types";
-import type { ImportBundle, ImportComment, ImportTask } from "../import/model";
+import {
+	formatCount,
+	type ImportBundle,
+	type ImportComment,
+	type ImportTask,
+} from "../import/model";
 import { type EventInput, recordTaskEvents } from "./events";
 import { newOrderedId } from "./orderedId";
 import { announce, importEvent, projectEvent } from "./realtime";
@@ -71,6 +80,12 @@ const CHUNK_SIZES: Record<Dialect, ImportChunkSizes> = {
 export type ImportMapping = {
 	/** When the import started: the date of a task the source does not date. */
 	startedAt: number;
+	/**
+	 * The language of what the import writes into tasks and comments (where
+	 * they came from, a missing title, who wrote a comment). Older mappings
+	 * have none: {@link DEFAULT_LOCALE}.
+	 */
+	locale?: Locale;
 	projects: {
 		externalId: string;
 		id: string;
@@ -94,7 +109,7 @@ const DESCRIPTION_MAX = 50_000;
 const COMMENT_MAX = 10_000;
 const LABELS_MAX = 20;
 const LABEL_NAME_MAX = 40;
-const NO_TITLE = "(sin título)";
+const NO_TITLE: Text = { es: "(sin título)", en: "(untitled)" };
 const RULE = "\n\n---\n\n";
 
 type Link = { parentExt: string; field: "parentId" | "epicId" };
@@ -122,7 +137,7 @@ type Unit =
 	  }
 	/** A parent or epic written in a later piece than its child. */
 	| { kind: "link"; p: PlannedTask; link: Link }
-	| { kind: "skip"; ref: string; reason: string };
+	| { kind: "skip"; ref: string; reason: Text };
 
 type Plan = {
 	chunks: Unit[][];
@@ -246,28 +261,31 @@ export function buildPlan(
 			const t = parent?.task ?? everywhere.get(parentExt);
 			return t ? sourceRef(t) : parentExt;
 		})();
-		const skip = (reason: string) =>
+		const skip = (reason: Text) =>
 			chunks[p.chunk]?.push({ kind: "skip", ref: sourceRef(p.task), reason });
 		if (!parent || parent.projectExt !== p.projectExt) {
-			skip(
-				`Su padre está en otro proyecto (${parentRef}); se importó sin padre.`,
-			);
+			skip({
+				es: `Su padre está en otro proyecto (${parentRef}); se importó sin padre.`,
+				en: `Its parent is in another project (${parentRef}); it was imported without a parent.`,
+			});
 			continue;
 		}
 		let link: Link;
 		if (parent.task.type === "epic") {
 			if (p.task.type === "epic") {
-				skip(
-					`Una épica no puede tener épica (${parentRef}); se importó sin ella.`,
-				);
+				skip({
+					es: `Una épica no puede tener épica (${parentRef}); se importó sin ella.`,
+					en: `An epic cannot have an epic (${parentRef}); it was imported without one.`,
+				});
 				continue;
 			}
 			link = { parentExt, field: "epicId" };
 		} else {
 			if (closesCycle(p.task.externalId, parentExt)) {
-				skip(
-					`Su padre (${parentRef}) cerraría un ciclo; se importó sin padre.`,
-				);
+				skip({
+					es: `Su padre (${parentRef}) cerraría un ciclo; se importó sin padre.`,
+					en: `Its parent (${parentRef}) would make a loop; it was imported without a parent.`,
+				});
 				continue;
 			}
 			parentOf.set(p.task.externalId, parentExt);
@@ -305,6 +323,10 @@ function planFor(
 	return plan;
 }
 
+/**
+ * A stored result. A reason stored as plain text (older rows) stands for both
+ * languages.
+ */
 export function parseResult(raw: string | null): ImportResult {
 	const empty: ImportResult = {
 		projects: [],
@@ -313,11 +335,19 @@ export function parseResult(raw: string | null): ImportResult {
 		skipped: [],
 	};
 	if (raw === null) return empty;
+	let stored: ImportResult;
 	try {
-		return { ...empty, ...(JSON.parse(raw) as ImportResult) };
+		stored = { ...empty, ...(JSON.parse(raw) as ImportResult) };
 	} catch {
 		return empty;
 	}
+	return {
+		...stored,
+		skipped: stored.skipped.map((s) => ({
+			ref: s.ref,
+			reason: storedText(s.reason) ?? { es: "", en: "" },
+		})),
+	};
 }
 
 /** A removed file is logged when it fails; the orphan sweep takes it later. */
@@ -449,6 +479,7 @@ async function writeChunk(ctx: Ctx, tx: Tx, input: ChunkInput): Promise<void> {
 	const { job, mapping, plan, units, result, touched } = input;
 	const source = job.source as ImportSource;
 	const sourceName = IMPORT_SOURCE_NAMES[source];
+	const locale = mapping.locale ?? DEFAULT_LOCALE;
 	const projectIdOf = new Map(mapping.projects.map((p) => [p.externalId, p]));
 
 	const lookup = new Set<string>();
@@ -481,6 +512,7 @@ async function writeChunk(ctx: Ctx, tx: Tx, input: ChunkInput): Promise<void> {
 			plan,
 			people,
 			sourceName,
+			locale,
 			workspaceId: job.workspaceId,
 			projectIdOf,
 			result,
@@ -502,7 +534,7 @@ async function writeChunk(ctx: Ctx, tx: Tx, input: ChunkInput): Promise<void> {
 		} else if (!freshIds.has(taskId)) continue;
 		for (const c of u.p.comments.slice(u.from, u.to))
 			commentRows.push(
-				commentRow(ctx, c, taskId, u.p.createdAt, people, plan.names),
+				commentRow(ctx, c, taskId, u.p.createdAt, people, plan.names, locale),
 			);
 		const target = projectIdOf.get(u.p.projectExt);
 		if (target) touched.add(target.id);
@@ -614,6 +646,7 @@ function commentRow(
 	taskCreatedAt: number,
 	people: Map<string, string>,
 	names: Map<string, string>,
+	locale: Locale,
 ): typeof comments.$inferInsert {
 	const authorId =
 		c.authorExternalId === null ? undefined : people.get(c.authorExternalId);
@@ -623,7 +656,7 @@ function commentRow(
 			c.authorName ??
 			(c.authorExternalId === null ? null : names.get(c.authorExternalId)) ??
 			c.authorExternalId;
-		if (name) body = `**${name}** escribió:\n\n${body}`;
+		if (name) body = `${wroteLine(name)[locale]}\n\n${body}`;
 	}
 	return {
 		id: newOrderedId(ctx),
@@ -648,9 +681,15 @@ export function taskLabelNames(task: ImportTask): string[] {
 	return [...out.values()];
 }
 
-export function taskTitle(task: ImportTask): string {
+/** Who wrote a comment whose author is no member: "**Ana** wrote:". */
+const wroteLine = (name: string): Text => ({
+	es: `**${name}** escribió:`,
+	en: `**${name}** wrote:`,
+});
+
+export function taskTitle(task: ImportTask, locale: Locale): string {
 	const title = task.title.trim();
-	return title === "" ? NO_TITLE : cut(title, TITLE_MAX);
+	return title === "" ? NO_TITLE[locale] : cut(title, TITLE_MAX);
 }
 
 export function taskEstimate(task: ImportTask): number | null {
@@ -659,16 +698,29 @@ export function taskEstimate(task: ImportTask): number | null {
 	return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.abs(n) : null;
 }
 
-/** The text as it came, then a line under a rule saying where it came from. */
+/** "Imported from Jira: ABC-12". */
+const importedFrom = (sourceName: string, task: ImportTask): Text => ({
+	es: `Importado de ${sourceName}: ${sourceRef(task)}`,
+	en: `Imported from ${sourceName}: ${sourceRef(task)}`,
+});
+
+/** "Originally assigned to Ana", for a task whose person is no member. */
+const originallyAssignedTo = (name: string): Text => ({
+	es: `Asignada originalmente a ${name}`,
+	en: `Originally assigned to ${name}`,
+});
+
+/** The text as it came, then a line under a rule saying where it came from, in `locale`. */
 export function taskDescription(
 	task: ImportTask,
 	sourceName: string,
 	originallyAssigned: string | null,
+	locale: Locale,
 ): string {
 	const lines: string[] = [];
 	if (originallyAssigned)
-		lines.push(`Asignada originalmente a ${originallyAssigned}`);
-	lines.push(`Importado de ${sourceName}: ${sourceRef(task)}`);
+		lines.push(originallyAssignedTo(originallyAssigned)[locale]);
+	lines.push(importedFrom(sourceName, task)[locale]);
 	const footer = lines.join("\n\n");
 	const text = escapeMentions(task.description ?? "");
 	if (text.trim() === "") return footer;
@@ -682,6 +734,7 @@ type TaskWrite = {
 	plan: Plan;
 	people: Map<string, string>;
 	sourceName: string;
+	locale: Locale;
 	workspaceId: string;
 	projectIdOf: Map<string, ImportMapping["projects"][number]>;
 	result: ImportResult;
@@ -786,14 +839,14 @@ async function writeTasks(ctx: Ctx, tx: Tx, w: TaskWrite): Promise<void> {
 					p.task.assigneeExternalId)
 				: null;
 		const parent = p.link ? known.get(taskKey(p.link.parentExt)) : undefined;
-		const title = taskTitle(p.task);
+		const title = taskTitle(p.task, w.locale);
 		taskRows.push({
 			id,
 			projectId: target.id,
 			number,
 			title,
 			searchText: normalizeSearch(title),
-			description: taskDescription(p.task, w.sourceName, originally),
+			description: taskDescription(p.task, w.sourceName, originally, w.locale),
 			statusId: status,
 			priority: p.task.priority,
 			estimate: taskEstimate(p.task),
@@ -861,53 +914,114 @@ async function writeTasks(ctx: Ctx, tx: Tx, w: TaskWrite): Promise<void> {
 	w.result.created += taskRows.length;
 }
 
-/** 20000 → "20.000" (Spanish grouping, written out so it never depends on ICU). */
-const formatNumber = (n: number) =>
-	String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+/** `n` grouped as each language writes it, and whether it is one. */
+const counted = (n: number) => ({
+	es: formatCount(n, "es"),
+	en: formatCount(n, "en"),
+	one: n === 1,
+});
 
 const ADJUSTMENTS = {
-	longTitle: (n: number) =>
-		n === 1
-			? "1 título pasa de 200 caracteres y se recorta."
-			: `${formatNumber(n)} títulos pasan de 200 caracteres y se recortan.`,
-	noTitle: (n: number) =>
-		n === 1
-			? `1 tarea no tiene título: se importa como «${NO_TITLE}».`
-			: `${formatNumber(n)} tareas no tienen título: se importan como «${NO_TITLE}».`,
-	longDescription: (n: number) =>
-		n === 1
-			? "1 descripción no cabe en 50.000 caracteres y se recorta."
-			: `${formatNumber(n)} descripciones no caben en 50.000 caracteres y se recortan.`,
-	manyLabels: (n: number) =>
-		n === 1
-			? "1 tarea tiene más de 20 etiquetas: se importan las 20 primeras."
-			: `${formatNumber(n)} tareas tienen más de 20 etiquetas: se importan las 20 primeras.`,
-	longLabel: (n: number) =>
-		n === 1
-			? "1 etiqueta pasa de 40 caracteres y se recorta."
-			: `${formatNumber(n)} etiquetas pasan de 40 caracteres y se recortan.`,
-	roundedEstimate: (n: number) =>
-		n === 1
-			? "1 estimación no es un número entero y se redondea."
-			: `${formatNumber(n)} estimaciones no son números enteros y se redondean.`,
-	estimateOutOfRange: (n: number) =>
-		n === 1
-			? "1 estimación está fuera de 0–100 y se deja vacía."
-			: `${formatNumber(n)} estimaciones están fuera de 0–100 y se dejan vacías.`,
-	longComment: (n: number) =>
-		n === 1
-			? "1 comentario pasa de 10.000 caracteres y se recorta."
-			: `${formatNumber(n)} comentarios pasan de 10.000 caracteres y se recortan.`,
-} satisfies Record<string, (n: number) => string>;
+	longTitle: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} título pasa de 200 caracteres y se recorta.`
+				: `${c.es} títulos pasan de 200 caracteres y se recortan.`,
+			en: c.one
+				? `${c.en} title is over 200 characters and is cut.`
+				: `${c.en} titles are over 200 characters and are cut.`,
+		};
+	},
+	noTitle: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} tarea no tiene título: se importa como «${NO_TITLE.es}».`
+				: `${c.es} tareas no tienen título: se importan como «${NO_TITLE.es}».`,
+			en: c.one
+				? `${c.en} task has no title: it is imported as «${NO_TITLE.en}».`
+				: `${c.en} tasks have no title: they are imported as «${NO_TITLE.en}».`,
+		};
+	},
+	longDescription: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} descripción no cabe en 50.000 caracteres y se recorta.`
+				: `${c.es} descripciones no caben en 50.000 caracteres y se recortan.`,
+			en: c.one
+				? `${c.en} description does not fit in 50,000 characters and is cut.`
+				: `${c.en} descriptions do not fit in 50,000 characters and are cut.`,
+		};
+	},
+	manyLabels: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} tarea tiene más de 20 etiquetas: se importan las 20 primeras.`
+				: `${c.es} tareas tienen más de 20 etiquetas: se importan las 20 primeras.`,
+			en: c.one
+				? `${c.en} task has more than 20 labels: the first 20 are imported.`
+				: `${c.en} tasks have more than 20 labels: the first 20 are imported.`,
+		};
+	},
+	longLabel: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} etiqueta pasa de 40 caracteres y se recorta.`
+				: `${c.es} etiquetas pasan de 40 caracteres y se recortan.`,
+			en: c.one
+				? `${c.en} label is over 40 characters and is cut.`
+				: `${c.en} labels are over 40 characters and are cut.`,
+		};
+	},
+	roundedEstimate: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} estimación no es un número entero y se redondea.`
+				: `${c.es} estimaciones no son números enteros y se redondean.`,
+			en: c.one
+				? `${c.en} estimate is not a whole number and is rounded.`
+				: `${c.en} estimates are not whole numbers and are rounded.`,
+		};
+	},
+	estimateOutOfRange: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} estimación está fuera de 0–100 y se deja vacía.`
+				: `${c.es} estimaciones están fuera de 0–100 y se dejan vacías.`,
+			en: c.one
+				? `${c.en} estimate is outside 0–100 and is left empty.`
+				: `${c.en} estimates are outside 0–100 and are left empty.`,
+		};
+	},
+	longComment: (n: number): Text => {
+		const c = counted(n);
+		return {
+			es: c.one
+				? `${c.es} comentario pasa de 10.000 caracteres y se recorta.`
+				: `${c.es} comentarios pasan de 10.000 caracteres y se recortan.`,
+			en: c.one
+				? `${c.en} comment is over 10,000 characters and is cut.`
+				: `${c.en} comments are over 10,000 characters and are cut.`,
+		};
+	},
+} satisfies Record<string, (n: number) => Text>;
 
 /**
  * What the writer will have to adjust to fit Pulso's limits (C12 e), counted
- * over the whole file for the review step, in Spanish.
+ * over the whole file for the review step, in both languages. `locale` is the
+ * language the import writes in (the footer's length depends on it).
  */
 export function adjustmentWarnings(
 	bundle: ImportBundle,
 	sourceName: string,
-): string[] {
+	locale: Locale,
+): Text[] {
 	const counts: Record<keyof typeof ADJUSTMENTS, number> = {
 		longTitle: 0,
 		noTitle: 0,
@@ -924,7 +1038,7 @@ export function adjustmentWarnings(
 			const title = task.title.trim();
 			if (title === "") counts.noTitle++;
 			else if (title.length > TITLE_MAX) counts.longTitle++;
-			const footer = `Importado de ${sourceName}: ${sourceRef(task)}`;
+			const footer = importedFrom(sourceName, task)[locale];
 			if (
 				task.description !== null &&
 				task.description.trim() !== "" &&

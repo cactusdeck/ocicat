@@ -154,7 +154,7 @@ describe("import routes", () => {
 		const read = await w.ana.get<ImportJobDTO>(`/imports/${up.body.id}`);
 		expect(read.body).toMatchObject({
 			state: "failed",
-			error: "Este archivo no parece una exportación de Jira",
+			error: { es: "Este archivo no parece una exportación de Jira" },
 		});
 	});
 
@@ -169,7 +169,7 @@ describe("import routes", () => {
 		const read = await w.ana.get<ImportJobDTO>(`/imports/${up.body.id}`);
 		expect(read.body).toMatchObject({
 			state: "failed",
-			error: JIRA_ENGLISH_COLUMNS.es,
+			error: { es: JIRA_ENGLISH_COLUMNS.es },
 		});
 	});
 

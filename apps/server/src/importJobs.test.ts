@@ -129,7 +129,7 @@ describe("import runner", () => {
 		await runner.runNow();
 		expect(await getImport(b.ctx, b.admin, job.id)).toMatchObject({
 			state: "failed",
-			error: "No encontramos el archivo de esta importación",
+			error: { es: "No encontramos el archivo de esta importación" },
 		});
 		expect(await runner.step()).toBe(false);
 		// A message Pulso wrote itself is not an unexpected failure.
@@ -283,7 +283,14 @@ describe("import runner", () => {
 		b.ctx.advance(IMPORT_FAIL_RETRY_MS);
 		await runner.runNow();
 		expect(reads).toBe(3);
-		expect((await getImport(b.ctx, b.admin, job.id)).state).toBe("failed");
+		expect(await getImport(b.ctx, b.admin, job.id)).toMatchObject({
+			state: "failed",
+			// The cause goes to the log; the person reads why, in their language.
+			error: {
+				es: "La importación se detuvo por un error inesperado",
+				en: "The import stopped because of an unexpected error",
+			},
+		});
 		expect(await runner.step()).toBe(false);
 	});
 

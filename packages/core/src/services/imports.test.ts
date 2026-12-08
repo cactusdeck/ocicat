@@ -1,4 +1,5 @@
 import {
+	IMPORT_JIRA_ENGLISH_REASON,
 	ImportJobDTO,
 	type ImportSource,
 	JIRA_ENGLISH_COLUMNS,
@@ -7,7 +8,8 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
 import { dialectOf } from "../db/dialect";
-import { importJobs, projects, statuses, tasks } from "../db/schema";
+import { importJobs, projects, statuses, tasks, users } from "../db/schema";
+import { readJira } from "../import/jira";
 import {
 	expectDefined,
 	seedMembership,
@@ -34,6 +36,10 @@ import { importChunkSizes, runImportChunk } from "./importWriter";
 import { purgeOrphanFiles } from "./maintenance";
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** A Jira CSV exported with its columns in Spanish (the profile language of whoever exported it). */
+const JIRA_IN_SPANISH =
+	"Resumen,Clave de incidencia,ID de la incidencia,Estado\nUno,ABC-1,1,Listo\n";
 
 async function setup() {
 	const ctx = await createTestCtx();
@@ -155,7 +161,7 @@ describe("uploading and reading an import", () => {
 		expect(
 			preview.people.find((p) => p.externalId === "557058:aaaa-1111")?.memberId,
 		).toBeNull();
-		expect(preview.warnings).toContain(
+		expect(preview.warnings.map((w) => w.es)).toContain(
 			"1 tarea tiene adjuntos: quedan como enlaces en la descripción.",
 		);
 		// Nothing is written before the admin starts it.
@@ -220,7 +226,9 @@ describe("uploading and reading an import", () => {
 		expect(await readImportFile(ctx, job.id)).toBeNull();
 		const failed = await getImport(ctx, admin, job.id);
 		expect(failed.state).toBe("failed");
-		expect(failed.error).toBe("Este archivo no parece una exportación de Jira");
+		expect(failed.error?.es).toBe(
+			"Este archivo no parece una exportación de Jira",
+		);
 		expect(failed.finishedAt).toBe(ctx.now());
 		expect(await ctx.db.select().from(projects)).toHaveLength(0);
 		expect(await fileCount(ctx)).toBe(0);
@@ -230,18 +238,105 @@ describe("uploading and reading an import", () => {
 
 	it("a Jira CSV with translated columns fails with the advice to export in English, word for word", async () => {
 		const { ctx, admin, ws } = await setup();
-		const job = await upload(
+		const job = await upload(ctx, admin, ws.id, "jira", JIRA_IN_SPANISH);
+		expect(await readImportFile(ctx, job.id)).toBeNull();
+		const failed = await getImport(ctx, admin, job.id);
+		expect(failed.state).toBe("failed");
+		expect(failed.error?.es).toBe(JIRA_ENGLISH_COLUMNS.es);
+		expect(await ctx.db.select().from(projects)).toHaveLength(0);
+	});
+
+	it("a Jira CSV with Spanish columns fails in both languages, with the reason that says so", async () => {
+		const { ctx, admin, ws } = await setup();
+		const csv = JIRA_IN_SPANISH;
+		const thrown = await rejection(
+			readJira(
+				(async function* () {
+					yield csv;
+				})(),
+			),
+		);
+		expect(thrown?.details).toMatchObject({
+			reason: IMPORT_JIRA_ENGLISH_REASON,
+		});
+		const job = await upload(ctx, admin, ws.id, "jira", csv);
+		expect(await readImportFile(ctx, job.id)).toBeNull();
+		const failed = await getImport(ctx, admin, job.id);
+		expect(failed.state).toBe("failed");
+		expect(failed.error).toEqual(JIRA_ENGLISH_COLUMNS);
+	});
+
+	it("with a brand that renames the app, Jira's advice names it in both languages", async () => {
+		const { ctx, admin, ws } = await setup();
+		ctx.hooks.brand = { appName: "Acme" };
+		const job = await upload(ctx, admin, ws.id, "jira", JIRA_IN_SPANISH);
+		await readImportFile(ctx, job.id);
+		const error = expectDefined((await getImport(ctx, admin, job.id)).error);
+		expect(error).toEqual({
+			es: JIRA_ENGLISH_COLUMNS.es.replace("Pulso", "Acme"),
+			en: JIRA_ENGLISH_COLUMNS.en.replace("Pulso", "Acme"),
+		});
+		expect(`${error.es} ${error.en}`).not.toContain("Pulso");
+	});
+
+	it("an error, warnings and skipped reasons stored as plain text (an older database) read as both languages", async () => {
+		const { ctx, admin, ws } = await setup();
+		const job = await ready(ctx, admin, ws.id, "jira", jiraCsv({ tasks: 2 }));
+		const preview = expectDefined(job.preview);
+		await ctx.db
+			.update(importJobs)
+			.set({
+				state: "failed",
+				error: "broken file",
+				preview: JSON.stringify({ ...preview, warnings: ["a warning"] }),
+				result: JSON.stringify({
+					projects: [],
+					created: 0,
+					comments: 0,
+					skipped: [{ ref: "ABC-1", reason: "no parent" }],
+				}),
+			})
+			.where(eq(importJobs.id, job.id));
+		const old = await getImport(ctx, admin, job.id);
+		expect(old.error).toEqual({ es: "broken file", en: "broken file" });
+		expect(old.preview?.warnings).toEqual([
+			{ es: "a warning", en: "a warning" },
+		]);
+		expect(old.result?.skipped).toEqual([
+			{ ref: "ABC-1", reason: { es: "no parent", en: "no parent" } },
+		]);
+		expect(ImportJobDTO.safeParse(old).success).toBe(true);
+	});
+
+	it("the review warns in both languages, with numbers grouped per language", async () => {
+		const { ctx, admin, ws } = await setup();
+		const job = await ready(
 			ctx,
 			admin,
 			ws.id,
 			"jira",
-			"Resumen,Clave de incidencia,ID de la incidencia,Estado\nUno,ABC-1,1,Listo\n",
+			importFixture("jira.csv"),
 		);
-		expect(await readImportFile(ctx, job.id)).toBeNull();
-		const failed = await getImport(ctx, admin, job.id);
-		expect(failed.state).toBe("failed");
-		expect(failed.error).toBe(JIRA_ENGLISH_COLUMNS.es);
-		expect(await ctx.db.select().from(projects)).toHaveLength(0);
+		expect(expectDefined(job.preview).warnings).toContainEqual({
+			es: "1 tarea tiene adjuntos: quedan como enlaces en la descripción.",
+			en: "1 task has attachments: they stay as links in the description.",
+		});
+	});
+
+	it("what the import writes in the file is in the language of who uploaded it", async () => {
+		const { ctx, admin, adminId, ws } = await setup();
+		await ctx.db
+			.update(users)
+			.set({ locale: "en" })
+			.where(eq(users.id, adminId));
+		const csv = [
+			"Summary,Issue key,Issue id,Issue Type,Status",
+			"Uno,ABC-1,1,Task,",
+		].join("\n");
+		const job = await ready(ctx, admin, ws.id, "jira", csv);
+		expect(expectDefined(job.preview).statuses).toContainEqual(
+			expect.objectContaining({ name: "(no status)" }),
+		);
 	});
 
 	it("a new upload cancels an upload or a review of the same workspace that was never started", async () => {
@@ -605,12 +700,14 @@ describe("cancelling and housekeeping", () => {
 			.where(eq(importJobs.id, job.id));
 		await ctx.files.delete(expectDefined(row?.storageKey));
 		const lost = await rejection(loadImportBundle(ctx, job.id));
-		expect(lost?.message).toBe("No encontramos el archivo de esta importación");
-		await failImport(ctx, job.id, lost?.message ?? "");
+		expect(lost?.text?.es).toBe(
+			"No encontramos el archivo de esta importación",
+		);
+		await failImport(ctx, job.id, lost?.text ?? { es: "", en: "" });
 		const failed = await getImport(ctx, admin, job.id);
 		expect(failed).toMatchObject({
 			state: "failed",
-			error: lost?.message,
+			error: lost?.text,
 			finishedAt: ctx.now(),
 		});
 		expect(await nextImportWork(ctx)).toBeNull();

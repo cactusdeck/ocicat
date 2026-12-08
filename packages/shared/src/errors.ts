@@ -98,6 +98,16 @@ function asText(value: unknown): Text | null {
 }
 
 /**
+ * A `Text` inside stored JSON (an import's warnings, say): a `Text`, or (as
+ * older rows hold) a plain string, which then stands for both languages;
+ * anything else is `null`.
+ */
+export function storedText(value: unknown): Text | null {
+	if (typeof value === "string") return { es: value, en: value };
+	return asText(value);
+}
+
+/**
  * A text the server stored for a person to read later: a JSON `Text`, or (as
  * older rows hold) plain text, which then stands for both languages.
  */

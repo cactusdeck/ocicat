@@ -4,6 +4,7 @@ import {
 	DEFAULT_STATUSES,
 	generateNKeysBetween,
 	IMPORT_ABANDONED_MS,
+	IMPORT_JIRA_ENGLISH_REASON,
 	IMPORT_LIST_MAX,
 	IMPORT_MAX_BYTES,
 	IMPORT_READ_DEADLINE_MS,
@@ -12,13 +13,16 @@ import {
 	type ImportPreview,
 	type ImportResult,
 	ImportSource,
-	JIRA_ENGLISH_COLUMNS,
+	type Locale,
 	MAX_STATUSES_PER_PROJECT,
 	normalizeEmail,
 	PulsoError,
+	parseStoredText,
 	STATUS_CATEGORIES,
 	StartImportInput,
 	type StatusCategory,
+	storedText,
+	type Text,
 } from "@cactusdeck/pulso-shared";
 import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import type { Actor, ByteStream, Ctx } from "../ctx";
@@ -51,7 +55,7 @@ import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
 /**
- * Imports (Integraciones → Importar): an admin of the workspace, with a
+ * Imports (Integrations → Import): an admin of the workspace, with a
  * browser session, uploads an export of Jira, Linear or Trello. The server's
  * runner reads it (`readImportFile`: `ready` with a preview, or `failed`);
  * the admin reviews and starts it (`startImport` creates the projects and
@@ -71,14 +75,26 @@ const ACTIVE = ["queued", "running"] as const;
 const OPEN = ["uploaded", "ready", "queued", "running"] as const;
 
 const importNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa importación");
+	new PulsoError("not_found", {
+		es: "No encontramos esa importación",
+		en: "We could not find that import",
+	});
 const fileMissing = () =>
-	new PulsoError("not_found", "No encontramos el archivo de esta importación");
+	new PulsoError("not_found", {
+		es: "No encontramos el archivo de esta importación",
+		en: "We could not find this import's file",
+	});
 const busy = () =>
-	new PulsoError(
-		"conflict",
-		"Ya hay una importación en curso en este espacio; espera a que termine o cancélala",
-	);
+	new PulsoError("conflict", {
+		es: "Ya hay una importación en curso en este espacio; espera a que termine o cancélala",
+		en: "An import is already under way in this workspace; wait for it to finish or cancel it",
+	});
+
+/** What a failed read says when the reader gave no reason of its own. */
+const UNREADABLE_FILE: Text = {
+	es: "No se pudo leer el archivo",
+	en: "The file could not be read",
+};
 
 function parseJson<T>(raw: string | null): T | null {
 	if (raw === null) return null;
@@ -89,6 +105,20 @@ function parseJson<T>(raw: string | null): T | null {
 	}
 }
 
+/** A stored preview; a warning stored as plain text (older rows) stands for both languages. */
+function parsePreview(raw: string | null): ImportPreview | null {
+	const preview = parseJson<Omit<ImportPreview, "warnings">>(raw);
+	if (!preview) return null;
+	const warnings = (preview as { warnings?: unknown }).warnings;
+	return {
+		...preview,
+		warnings: (Array.isArray(warnings) ? warnings : []).flatMap((w) => {
+			const text = storedText(w);
+			return text ? [text] : [];
+		}),
+	};
+}
+
 export function toImportJobDTO(row: JobRow): ImportJobDTO {
 	return {
 		id: row.id,
@@ -97,9 +127,9 @@ export function toImportJobDTO(row: JobRow): ImportJobDTO {
 		fileName: row.fileName,
 		total: row.total,
 		done: row.done,
-		preview: parseJson<ImportPreview>(row.preview),
+		preview: parsePreview(row.preview),
 		result: row.result === null ? null : parseResult(row.result),
-		error: row.error,
+		error: parseStoredText(row.error),
 		createdBy: row.createdBy,
 		createdAt: row.createdAt,
 		finishedAt: row.finishedAt,
@@ -172,14 +202,32 @@ async function assertNoActive(db: DbOrTx, workspaceId: string): Promise<void> {
 	if (active) throw busy();
 }
 
-/** The name the admin's file had, only to recognize it in the list. */
-function cleanFileName(raw: string): string {
+/** The language a person chose, or {@link DEFAULT_LOCALE} for nobody (or one with none). */
+async function localeOfUser(
+	db: DbOrTx,
+	userId: string | null,
+): Promise<Locale> {
+	if (userId === null) return DEFAULT_LOCALE;
+	const [row] = await db
+		.select({ locale: users.locale })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1);
+	return row?.locale === "es" || row?.locale === "en"
+		? row.locale
+		: DEFAULT_LOCALE;
+}
+
+const NO_FILE_NAME: Text = { es: "importación", en: "import" };
+
+/** The name the admin's file had, only to recognize it in the list ("import" in `locale` when it had none). */
+function cleanFileName(raw: string, locale: Locale): string {
 	const name = raw
 		// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
 		.replace(/[/\\\u0000-\u001f\u007f-\u009f]/g, "")
 		.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
 		.trim();
-	return Array.from(name).slice(0, 200).join("") || "importación";
+	return Array.from(name).slice(0, 200).join("") || NO_FILE_NAME[locale];
 }
 
 /**
@@ -201,16 +249,24 @@ export async function uploadImport(
 		ws = await assertCanImport(ctx, actor, wsRef);
 		const parsed = ImportSource.safeParse(meta.source);
 		if (!parsed.success)
-			throw new PulsoError("validation", "Elige de dónde viene el archivo", {
-				field: "source",
-				valid: ImportSource.options,
-			});
+			throw new PulsoError(
+				"validation",
+				{
+					es: "Elige de dónde viene el archivo",
+					en: "Choose where the file comes from",
+				},
+				{ field: "source", valid: ImportSource.options },
+			);
 		source = parsed.data;
 		await assertNoActive(ctx.db, ws.id);
 	} catch (e) {
 		await body.cancel().catch(() => {});
 		throw e;
 	}
+	const locale = await localeOfUser(
+		ctx.db,
+		actor.kind === "user" ? actor.userId : null,
+	);
 	const storageKey = ctx.newId();
 	await ctx.files.putStream(storageKey, body, {
 		maxBytes: IMPORT_MAX_BYTES,
@@ -246,7 +302,7 @@ export async function uploadImport(
 				workspaceId: ws.id,
 				source,
 				state: "uploaded",
-				fileName: cleanFileName(meta.fileName),
+				fileName: cleanFileName(meta.fileName, locale),
 				storageKey,
 				total: 0,
 				done: 0,
@@ -292,13 +348,13 @@ async function* fileText(body: ByteStream): AsyncIterable<string> {
 	}
 }
 
-/** Jira's advice names the app: the brand's, when an extension renames it. */
+/** Jira's advice names the app, in both languages: the brand's, when an extension renames it. */
 function renamedApp(ctx: Pick<Ctx, "hooks">, e: unknown): unknown {
 	const app = appNameOf(ctx);
 	if (
 		app === DEFAULT_APP_NAME ||
 		!(e instanceof PulsoError) ||
-		e.message !== JIRA_ENGLISH_COLUMNS.es
+		e.details?.reason !== IMPORT_JIRA_ENGLISH_REASON
 	)
 		return e;
 	return new PulsoError(
@@ -311,18 +367,24 @@ function renamedApp(ctx: Pick<Ctx, "hooks">, e: unknown): unknown {
 	);
 }
 
+/**
+ * The job's file, read. What the import itself writes into it (a status for
+ * tasks with none, the heading of attachment links) is in the language of
+ * the person who uploaded it, every time it is read.
+ */
 async function readBundle(ctx: Ctx, job: JobRow): Promise<ImportBundle> {
 	const file = job.storageKey ? await ctx.files.stream(job.storageKey) : null;
 	if (!file) throw fileMissing();
+	const locale = await localeOfUser(ctx.db, job.createdBy);
 	switch (job.source) {
 		case "jira":
-			return readJira(fileText(file.body)).catch((e: unknown) => {
+			return readJira(fileText(file.body), locale).catch((e: unknown) => {
 				throw renamedApp(ctx, e);
 			});
 		case "linear":
-			return readLinear(fileText(file.body));
+			return readLinear(fileText(file.body), locale);
 		case "trello":
-			return readTrello(fileText(file.body));
+			return readTrello(fileText(file.body), locale);
 	}
 }
 
@@ -356,6 +418,7 @@ async function buildPreview(
 	job: JobRow,
 	bundle: ImportBundle,
 ): Promise<ImportPreview> {
+	const locale = await localeOfUser(ctx.db, job.createdBy);
 	const taken = await takenKeys(ctx.db, job.workspaceId);
 	const projectsOut = bundle.projects.map((p) => {
 		const key = freeKey(p.suggestedKey, taken);
@@ -399,8 +462,8 @@ async function buildPreview(
 		),
 		people,
 		warnings: [
-			...bundle.warnings.map((w) => w.message),
-			...adjustmentWarnings(bundle, IMPORT_SOURCE_NAMES[job.source]),
+			...bundle.warnings.map((w) => w.text),
+			...adjustmentWarnings(bundle, IMPORT_SOURCE_NAMES[job.source], locale),
 		],
 	};
 }
@@ -434,7 +497,7 @@ export async function readImportFile(
 		await failImport(
 			ctx,
 			job.id,
-			e instanceof PulsoError ? e.message : "No se pudo leer el archivo",
+			e instanceof PulsoError ? e.text : UNREADABLE_FILE,
 			["uploaded"],
 		);
 		return null;
@@ -471,13 +534,14 @@ export async function loadImportBundle(
 }
 
 /**
- * Ends an import that has not ended with `message` (in Spanish, shown to the
- * admin) and drops its file. `states` limits which states it applies to.
+ * Ends an import that has not ended with `message` (shown to the admin, in
+ * the language on screen; stored as a JSON `Text`) and drops its file.
+ * `states` limits which states it applies to.
  */
 export async function failImport(
 	ctx: Ctx,
 	jobId: string,
-	message: string,
+	message: Text,
 	states: readonly JobRow["state"][] = OPEN,
 ): Promise<void> {
 	const key = await runTx(ctx, async (tx) => {
@@ -491,7 +555,10 @@ export async function failImport(
 			.update(importJobs)
 			.set({
 				state: "failed",
-				error: message.slice(0, 500),
+				error: JSON.stringify({
+					es: message.es.slice(0, 500),
+					en: message.en.slice(0, 500),
+				} satisfies Text),
 				finishedAt: ctx.now(),
 				storageKey: null,
 			})
@@ -554,14 +621,17 @@ export async function startImport(
 	return runTx(ctx, async (tx) => {
 		const job = await loadManaged(ctx, actor, id, tx);
 		if (job.state !== "ready")
-			throw new PulsoError(
-				"conflict",
-				"Esta importación ya no se puede empezar",
-			);
+			throw new PulsoError("conflict", {
+				es: "Esta importación ya no se puede empezar",
+				en: "This import can no longer be started",
+			});
 		await assertNoActive(tx, job.workspaceId);
-		const preview = parseJson<ImportPreview>(job.preview);
+		const preview = parsePreview(job.preview);
 		if (!preview)
-			throw new PulsoError("conflict", "Esta importación no está lista");
+			throw new PulsoError("conflict", {
+				es: "Esta importación no está lista",
+				en: "This import is not ready",
+			});
 
 		const known = new Map(preview.projects.map((p) => [p.externalId, p]));
 		const seen = new Set<string>();
@@ -569,7 +639,10 @@ export async function startImport(
 			if (!known.has(p.externalId) || seen.has(p.externalId))
 				throw new PulsoError(
 					"validation",
-					"Ese proyecto no está en el archivo",
+					{
+						es: "Ese proyecto no está en el archivo",
+						en: "That project is not in the file",
+					},
 					{ field: "projects", value: p.externalId },
 				);
 			seen.add(p.externalId);
@@ -579,17 +652,24 @@ export async function startImport(
 		if (repeated !== undefined)
 			throw new PulsoError(
 				"validation",
-				`La clave ${repeated} está repetida: cada proyecto necesita la suya`,
+				{
+					es: `La clave ${repeated} está repetida: cada proyecto necesita la suya`,
+					en: `The key ${repeated} is repeated: each project needs its own`,
+				},
 				{ field: "key", value: repeated },
 			);
 		const taken = await takenKeys(tx, job.workspaceId);
 		for (const key of keys)
 			if (taken.has(key))
-				throw new PulsoError("conflict", "Esa clave ya está en uso", {
-					field: "key",
-					value: key,
-					suggestion: freeKey(key, new Set([...taken, ...keys])),
-				});
+				throw new PulsoError(
+					"conflict",
+					{ es: "Esa clave ya está en uso", en: "That key is already in use" },
+					{
+						field: "key",
+						value: key,
+						suggestion: freeKey(key, new Set([...taken, ...keys])),
+					},
+				);
 
 		const previewPeople = new Set(preview.people.map((p) => p.externalId));
 		const wanted = input.people.flatMap((p) =>
@@ -603,7 +683,10 @@ export async function startImport(
 			)
 				throw new PulsoError(
 					"validation",
-					"Esa persona no puede recibir tareas en este espacio",
+					{
+						es: "Esa persona no puede recibir tareas en este espacio",
+						en: "That person cannot be given tasks in this workspace",
+					},
 					{ field: "people", value: p.externalId },
 				);
 
@@ -622,24 +705,24 @@ export async function startImport(
 						x.externalId === s.externalId,
 				)
 			)
-				throw new PulsoError("validation", "Ese estado no está en el archivo", {
-					field: "statuses",
-					value: s.externalId,
-				});
+				throw new PulsoError(
+					"validation",
+					{
+						es: "Ese estado no está en el archivo",
+						en: "That status is not in the file",
+					},
+					{ field: "statuses", value: s.externalId },
+				);
 
-		let locale: "es" | "en" = DEFAULT_LOCALE;
-		if (actor.kind === "user") {
-			const [me] = await tx
-				.select({ locale: users.locale })
-				.from(users)
-				.where(eq(users.id, actor.userId))
-				.limit(1);
-			if (me?.locale === "es" || me?.locale === "en") locale = me.locale;
-		}
+		const locale = await localeOfUser(
+			tx,
+			actor.kind === "user" ? actor.userId : null,
+		);
 
 		const now = ctx.now();
 		const mapping: ImportMapping = {
 			startedAt: now,
+			locale,
 			projects: [],
 			statuses: [],
 			people: input.people.flatMap((p) =>
@@ -835,7 +918,10 @@ export async function cancelImport(
 	const { row, key } = await runTx(ctx, async (tx) => {
 		const job = await loadManaged(ctx, actor, id, tx);
 		if (!(OPEN as readonly string[]).includes(job.state))
-			throw new PulsoError("conflict", "Esta importación ya terminó");
+			throw new PulsoError("conflict", {
+				es: "Esta importación ya terminó",
+				en: "This import has already ended",
+			});
 		const finishedAt = ctx.now();
 		await tx
 			.update(importJobs)

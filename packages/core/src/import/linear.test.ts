@@ -4,7 +4,8 @@ import { rejection } from "../testing/taskFixtures";
 import { readLinear } from "./linear";
 import type { ImportTask } from "./model";
 
-const read = (text: string, size = 64) => readLinear(chunked(text, size));
+/** Read as for someone who speaks Spanish, like the file's data. */
+const read = (text: string, size = 64) => readLinear(chunked(text, size), "es");
 const byRef = (tasks: ImportTask[], ref: string) => {
 	const task = tasks.find((t) => t.externalRef === ref);
 	if (!task) throw new Error(`no ${ref}`);
@@ -139,7 +140,7 @@ describe("readLinear", () => {
 		]) {
 			const e = await rejection(read(other));
 			expect(e?.code).toBe("validation");
-			expect(e?.message).toBe(
+			expect(e?.text?.es).toBe(
 				"Este archivo no parece una exportación de Linear",
 			);
 		}
@@ -149,7 +150,7 @@ describe("readLinear", () => {
 		const lines = ["ID,Team,Title,Status"];
 		for (let i = 1; i <= 20_002; i++) lines.push(`OPS-${i},Ops,T,Todo`);
 		const e = await rejection(read(lines.join("\n"), 1 << 16));
-		expect(e?.message).toBe(
+		expect(e?.text?.es).toBe(
 			"El archivo tiene 20.002 tareas; el máximo es 20.000.",
 		);
 	});

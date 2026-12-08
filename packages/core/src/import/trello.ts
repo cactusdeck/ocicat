@@ -1,5 +1,8 @@
 import {
+	DEFAULT_LOCALE,
+	type Locale,
 	type StatusCategory,
+	type Text,
 	TRELLO_ARCHIVED_STATUS,
 } from "@cactusdeck/pulso-shared";
 import { readJsonObject } from "./jsonStream";
@@ -19,13 +22,17 @@ import {
 	withAttachments,
 } from "./model";
 
+/** The status of archived cards and of the cards of archived lists. */
+const ARCHIVED: Text = { es: "Archivadas", en: "Archived" };
+
 /** Trello's board export holds at most this many actions (the newest). */
 const TRELLO_ACTIONS_CAP = 1000;
 
 /**
  * A Trello board's JSON export (Menu → Print, export and share → Export as
  * JSON). Open lists become statuses in board order; a closed card or a card of
- * a closed list goes to an "Archivadas" status suggested as canceled.
+ * a closed list goes to an archived status ({@link ARCHIVED}, in `locale`, like
+ * the heading of the attachment links) suggested as canceled.
  * Checklists are appended to the description; `commentCard` actions become
  * comments. Members carry no email. Fields of an unexpected type are ignored.
  *
@@ -35,6 +42,7 @@ const TRELLO_ACTIONS_CAP = 1000;
  */
 export async function readTrello(
 	json: string | AsyncIterable<string>,
+	locale: Locale = DEFAULT_LOCALE,
 ): Promise<ImportBundle> {
 	const kept: Record<(typeof KEPT_ARRAYS)[number], Record<string, unknown>[]> =
 		{ cards: [], lists: [], members: [], checklists: [], actions: [] };
@@ -72,7 +80,7 @@ export async function readTrello(
 	for (const m of records(board.members))
 		if (str(m.id)) people.note(str(m.id), str(m.fullName) || str(m.username));
 
-	// Lists: open ones are statuses in board order; closed ones send their cards to "Archivadas".
+	// Lists: open ones are statuses in board order; closed ones send their cards to the archived status.
 	const lists = records(board.lists)
 		.filter((l) => str(l.id))
 		.map((l, i) => ({ l, i }))
@@ -164,6 +172,7 @@ export async function readTrello(
 			description: withAttachments(
 				withChecklists(str(card.desc), checklists.get(id) ?? []),
 				attachments,
+				locale,
 			),
 			type: "task",
 			priority: "none",
@@ -189,7 +198,7 @@ export async function readTrello(
 	if (archivedUsed)
 		statuses.push({
 			externalId: TRELLO_ARCHIVED_STATUS,
-			name: "Archivadas",
+			name: ARCHIVED[locale],
 			suggestedCategory: "canceled" satisfies StatusCategory,
 		});
 	const name = str(board.name) || "Trello";

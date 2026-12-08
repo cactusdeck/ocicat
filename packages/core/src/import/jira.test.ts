@@ -5,7 +5,8 @@ import { rejection } from "../testing/taskFixtures";
 import { readJira } from "./jira";
 import type { ImportTask } from "./model";
 
-const read = (text: string, size = 64) => readJira(chunked(text, size));
+/** Read as for someone who speaks Spanish, like the file's data. */
+const read = (text: string, size = 64) => readJira(chunked(text, size), "es");
 const byRef = (tasks: ImportTask[], ref: string) => {
 	const task = tasks.find((t) => t.externalRef === ref);
 	if (!task) throw new Error(`no ${ref}`);
@@ -106,6 +107,29 @@ describe("readJira", () => {
 		expect(epic.parentExternalId).toBeNull();
 	});
 
+	it("writes its own words in English by default, under one status id in every language", async () => {
+		const csv = [
+			"Summary,Issue key,Issue id,Issue Type,Status,Attachment",
+			"Uno,ABC-1,1,Task,,2024-01-01 10:00;acc;a.png;https://x.example/a.png",
+		].join("\n");
+		const en = await readJira(chunked(csv, 64));
+		const es = await read(csv);
+		expect(en.projects[0]?.statuses).toEqual([
+			{
+				externalId: "pulso:no-status",
+				name: "(no status)",
+				suggestedCategory: "unstarted",
+			},
+		]);
+		expect(es.projects[0]?.statuses[0]?.name).toBe("(sin estado)");
+		expect(es.projects[0]?.tasks[0]?.statusExternalId).toBe(
+			en.projects[0]?.tasks[0]?.statusExternalId,
+		);
+		expect(en.projects[0]?.tasks[0]?.description).toBe(
+			"Attachments:\n- [a.png](https://x.example/a.png)",
+		);
+	});
+
 	it("maps priorities, a won't-do bug with its attachment as a link, and a due date", async () => {
 		const bundle = await read(importFixture("jira.csv"));
 		const tasks = bundle.projects[0]?.tasks ?? [];
@@ -201,7 +225,9 @@ describe("readJira", () => {
 		]) {
 			const e = await rejection(read(other));
 			expect(e?.code).toBe("validation");
-			expect(e?.message).toBe("Este archivo no parece una exportación de Jira");
+			expect(e?.text?.es).toBe(
+				"Este archivo no parece una exportación de Jira",
+			);
 		}
 	});
 
@@ -212,8 +238,11 @@ describe("readJira", () => {
 		for (const text of [spanish, "Nombre;Fecha;Nota\nUno;hoy;x\n"]) {
 			const e = await rejection(read(text));
 			expect(e?.code).toBe("validation");
-			expect(e?.message).toBe(JIRA_ENGLISH_COLUMNS.es);
-			expect(e?.details).toEqual({ field: "file" });
+			expect(e?.text?.es).toBe(JIRA_ENGLISH_COLUMNS.es);
+			expect(e?.details).toEqual({
+				field: "file",
+				reason: "jira_english_columns",
+			});
 		}
 		expect(JIRA_ENGLISH_COLUMNS).toEqual({
 			es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
@@ -224,7 +253,7 @@ describe("readJira", () => {
 	it("rejects a Jira header with no issues under it", async () => {
 		const e = await rejection(read("Summary,Issue key,Issue id,Status\n"));
 		expect(e?.code).toBe("validation");
-		expect(e?.message).toBe("El archivo no tiene tareas que importar");
+		expect(e?.text?.es).toBe("El archivo no tiene tareas que importar");
 	});
 
 	it("rejects more than 20,000 issues and says how many there are", async () => {
@@ -232,7 +261,7 @@ describe("readJira", () => {
 		for (let i = 1; i <= 20_001; i++) lines.push(`T,XY-${i},${i},To Do`);
 		const e = await rejection(read(lines.join("\n"), 1 << 16));
 		expect(e?.code).toBe("validation");
-		expect(e?.message).toBe(
+		expect(e?.text?.es).toBe(
 			"El archivo tiene 20.001 tareas; el máximo es 20.000.",
 		);
 	});

@@ -19,6 +19,7 @@ import {
 	taskEvents,
 	taskLabels,
 	tasks,
+	users,
 	webhookDeliveries,
 	webhookEventDeliveries,
 } from "../db/schema";
@@ -558,7 +559,7 @@ describe("writing an import", () => {
 		const preview = expectDefined(
 			(await getImport(s.ctx, s.admin, job.id)).preview,
 		);
-		expect(preview.warnings).toEqual(
+		expect(preview.warnings.map((w) => w.es)).toEqual(
 			expect.arrayContaining([
 				"1 título pasa de 200 caracteres y se recorta.",
 				"1 tarea no tiene título: se importa como «(sin título)».",
@@ -608,7 +609,9 @@ describe("writing an import", () => {
 		const result = expectDefined(
 			(await getImport(s.ctx, s.admin, job.id)).result,
 		);
-		expect(result.skipped).toEqual(
+		expect(
+			result.skipped.map((s) => ({ ref: s.ref, reason: s.reason.es })),
+		).toEqual(
 			expect.arrayContaining([
 				{
 					ref: "XX-3",
@@ -632,6 +635,40 @@ describe("writing an import", () => {
 		expect((await taskByNumber(s.ctx, "XX", 6)).parentId).toBeNull();
 		expect((await taskByNumber(s.ctx, "XX", 3)).parentId).toBeNull();
 		expect((await taskByNumber(s.ctx, "XX", 4)).epicId).toBeNull();
+	});
+
+	it("writes where each task came from, who had it and who wrote a comment in the language of who started it", async () => {
+		const s = await setup();
+		await s.ctx.db
+			.update(users)
+			.set({ locale: "en" })
+			.where(eq(users.id, s.adminId));
+		const job = await started(s, importFixture("jira.csv"));
+		await runAll(s.ctx, job.id);
+		expect((await taskByNumber(s.ctx, "ABC", 2)).description).toBe(
+			"Aceptar Visa y Mastercard.\n\n---\n\nImported from Jira: ABC-2",
+		);
+		const ana = expectDefined(
+			job.preview?.people.find((p) => p.externalId === "557058:aaaa-1111"),
+		).name;
+		expect((await taskByNumber(s.ctx, "ABC", 3)).description).toBe(
+			`Originally assigned to ${ana}\n\nImported from Jira: ABC-3`,
+		);
+		const story = await taskByNumber(s.ctx, "ABC", 2);
+		const said = await s.ctx.db
+			.select({ body: comments.body })
+			.from(comments)
+			.where(eq(comments.taskId, story.id));
+		expect(
+			said.filter((c) => c.body.startsWith("**557058:cccc-3333** wrote:\n\n")),
+		).toHaveLength(1);
+		// The one task's title (the first cell of the second line) left blank.
+		const untitled = jiraCsv({ tasks: 1 }).replace(/\n[^,\n]*,/, "\n,");
+		const second = await started(s, untitled);
+		expect(second.preview?.warnings).toContainEqual({
+			es: "1 tarea no tiene título: se importa como «(sin título)».",
+			en: "1 task has no title: it is imported as «(untitled)».",
+		});
 	});
 
 	it("a parent or an epic created after its child, in a later piece, is linked in the final pieces", async () => {

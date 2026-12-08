@@ -29,7 +29,7 @@ describe("readTrello", () => {
 	});
 
 	it("makes one project from the board, with its open lists as statuses in order", async () => {
-		const bundle = await readTrello(importFixture("trello.json"));
+		const bundle = await readTrello(importFixture("trello.json"), "es");
 		expect(bundle.source).toBe("trello");
 		const [board] = bundle.projects;
 		expect(bundle.projects).toHaveLength(1);
@@ -60,8 +60,17 @@ describe("readTrello", () => {
 		]);
 	});
 
-	it("reads a card with members, labels, due date, checklist, attachment and comments", async () => {
+	it("names the archived status in English by default", async () => {
 		const bundle = await readTrello(importFixture("trello.json"));
+		expect(bundle.projects[0]?.statuses.at(-1)).toEqual({
+			externalId: "trello:archived",
+			name: "Archived",
+			suggestedCategory: "canceled",
+		});
+	});
+
+	it("reads a card with members, labels, due date, checklist, attachment and comments", async () => {
+		const bundle = await readTrello(importFixture("trello.json"), "es");
 		expect(card(bundle.projects[0]?.tasks ?? [], CARD.open)).toEqual({
 			externalId: CARD.open,
 			externalRef: "https://trello.com/c/AbCd0001",
@@ -216,7 +225,7 @@ describe("readTrello", () => {
 		]) {
 			const e = await rejection(readTrello(other));
 			expect(e?.code).toBe("validation");
-			expect(e?.message).toBe(
+			expect(e?.text?.es).toBe(
 				"Este archivo no parece una exportación de Trello",
 			);
 		}
@@ -238,7 +247,7 @@ describe("readTrello", () => {
 				}),
 			),
 		);
-		expect(e?.message).toBe(
+		expect(e?.text?.es).toBe(
 			"El archivo tiene 20.001 tareas; el máximo es 20.000.",
 		);
 	});

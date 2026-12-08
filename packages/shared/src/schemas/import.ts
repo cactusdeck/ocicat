@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Text } from "../errors";
 import { ProjectKey, ProjectName } from "./project";
 import { StatusCategory } from "./status";
 
@@ -13,7 +14,7 @@ export const IMPORT_SOURCES = ["jira", "linear", "trello"] as const;
 export const ImportSource = z.enum(IMPORT_SOURCES);
 export type ImportSource = z.infer<typeof ImportSource>;
 
-/** How each source is named to people ("Importado de Jira: ABC-12"). */
+/** How each source is named to people ("Imported from Jira: ABC-12"). */
 export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
 	jira: "Jira",
 	linear: "Linear",
@@ -23,16 +24,21 @@ export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
 /**
  * Jira translates the export's column names to the exporting person's profile
  * language and Pulso reads the English ones: what a CSV that is not
- * recognised as Jira's says (the server sends `es`; `en` is for the web).
+ * recognised as Jira's says. The error carries
+ * `details.reason: IMPORT_JIRA_ENGLISH_REASON`, so code never compares texts.
  */
 export const JIRA_ENGLISH_COLUMNS = {
 	es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
 	en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export «Excel CSV (all fields)» again.",
-} as const;
+} satisfies Text;
+
+/** `details.reason` of the error that says {@link JIRA_ENGLISH_COLUMNS}. */
+export const IMPORT_JIRA_ENGLISH_REASON = "jira_english_columns";
 
 /**
  * The status a Trello import proposes for archived cards and the cards of
- * archived lists ("Archivadas", suggested as canceled); the review says so.
+ * archived lists (named in the import's language, suggested as canceled); the
+ * review says so.
  */
 export const TRELLO_ARCHIVED_STATUS = "trello:archived";
 
@@ -77,6 +83,9 @@ export const IMPORT_STATES = [
 export const ImportState = z.enum(IMPORT_STATES);
 export type ImportState = z.infer<typeof ImportState>;
 
+/** A text the server wrote for a person, in both languages. */
+const TextDTO = z.object({ es: z.string(), en: z.string() });
+
 /** What the review step shows: the server's proposal, which the admin edits. */
 export const ImportPreview = z.object({
 	projects: z.array(
@@ -96,7 +105,7 @@ export const ImportPreview = z.object({
 			category: StatusCategory,
 		}),
 	),
-	/** `memberId`: the member proposed (same email, else the only one with that name), or `null` = "Sin asignar". */
+	/** `memberId`: the member proposed (same email, else the only one with that name), or `null` = unassigned. */
 	people: z.array(
 		z.object({
 			externalId: z.string(),
@@ -105,8 +114,8 @@ export const ImportPreview = z.object({
 			memberId: z.string().nullable(),
 		}),
 	),
-	/** In Spanish, like every server message. */
-	warnings: z.array(z.string()),
+	/** In both languages; the web shows the one on screen. */
+	warnings: z.array(TextDTO),
 });
 export type ImportPreview = z.infer<typeof ImportPreview>;
 
@@ -118,9 +127,7 @@ export const ImportResult = z.object({
 	created: z.number(),
 	comments: z.number(),
 	/** What was left out, and why (at most `IMPORT_SKIPPED_MAX`). */
-	skipped: z.array(
-		z.object({ ref: z.string().nullable(), reason: z.string() }),
-	),
+	skipped: z.array(z.object({ ref: z.string().nullable(), reason: TextDTO })),
 });
 export type ImportResult = z.infer<typeof ImportResult>;
 
@@ -135,7 +142,8 @@ export const ImportJobDTO = z.object({
 	preview: ImportPreview.nullable(),
 	/** Set once the import starts, and updated after each piece. */
 	result: ImportResult.nullable(),
-	error: z.string().nullable(),
+	/** Why it failed, in both languages. */
+	error: TextDTO.nullable(),
 	createdBy: z.string().nullable(),
 	createdAt: z.number(),
 	finishedAt: z.number().nullable(),

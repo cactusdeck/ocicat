@@ -1,4 +1,9 @@
-import type { StatusCategory, TaskType } from "@cactusdeck/pulso-shared";
+import {
+	DEFAULT_LOCALE,
+	type Locale,
+	type StatusCategory,
+	type TaskType,
+} from "@cactusdeck/pulso-shared";
 import { CsvHeader, parseCsv } from "./csv";
 import {
 	assignProjectKeys,
@@ -20,6 +25,7 @@ import {
 	parseEstimate,
 	parseInstant,
 	priorityFromName,
+	statusIdOf,
 	TaskLimit,
 	withAttachments,
 } from "./model";
@@ -31,9 +37,12 @@ import {
  * `date;author;text` and an attachment `date;author;name;url`. The parent is
  * the first of `Parent id`, `Parent`, `Parent key` and the old `Epic Link`,
  * as an issue id or key. People carry no email in this export.
+ * What the import itself writes (a status for tasks with none, the heading of
+ * the attachment links) is in `locale`.
  */
 export async function readJira(
 	text: AsyncIterable<string>,
+	locale: Locale = DEFAULT_LOCALE,
 ): Promise<ImportBundle> {
 	const warnings = new ImportWarnings();
 	const dates = new DateReader(warnings);
@@ -103,12 +112,18 @@ export async function readJira(
 			externalId,
 			externalRef: key || null,
 			title: h.get(row, "Summary"),
-			description: withAttachments(h.get(row, "Description"), attachments),
+			description: withAttachments(
+				h.get(row, "Description"),
+				attachments,
+				locale,
+			),
 			type: taskType(h.get(row, "Issue Type")),
 			priority: priorityFromName(h.get(row, "Priority")),
-			statusExternalId: draft.useStatus(
-				h.get(row, "Status") || "(sin estado)",
+			statusExternalId: statusIdOf(
+				draft,
+				h.get(row, "Status"),
 				jiraCategory(h.get(row, "Status Category")),
+				locale,
 			),
 			labels: h.all(row, "Labels"),
 			assigneeExternalId: assigneeId || null,

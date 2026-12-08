@@ -1,8 +1,10 @@
 import {
+	IMPORT_JIRA_ENGLISH_REASON,
 	IMPORT_MAX_TASKS,
 	IMPORT_SOURCE_NAMES,
 	type ImportSource,
 	JIRA_ENGLISH_COLUMNS,
+	type Locale,
 	normalizeEmail,
 	normalizeSearch,
 	type Priority,
@@ -10,6 +12,7 @@ import {
 	type StatusCategory,
 	suggestProjectKey,
 	type TaskType,
+	type Text,
 } from "@cactusdeck/pulso-shared";
 
 /**
@@ -82,41 +85,70 @@ export type ImportPerson = {
 };
 
 const WARNINGS = {
-	duplicate_task: (n: number) =>
-		`${count(n, "tarea aparece", "tareas aparecen")} más de una vez; se importa solo la primera.`,
-	bad_date: (n: number) =>
-		`${count(n, "fecha no se pudo", "fechas no se pudieron")} leer y se ${n === 1 ? "dejó vacía" : "dejaron vacías"}.`,
-	missing_parent: (n: number) =>
-		`${count(n, "tarea apunta", "tareas apuntan")} a un padre que no está en el archivo; se ${n === 1 ? "importa" : "importan"} sin padre.`,
-	orphan_card: (n: number) =>
-		`${count(n, "tarjeta está", "tarjetas están")} en una lista que no existe; no se ${n === 1 ? "importa" : "importan"}.`,
-	extra_assignees: (n: number) =>
-		`${count(n, "tarea tiene", "tareas tienen")} varias personas; se asigna solo la primera.`,
-	attachments_as_links: (n: number) =>
-		`${count(n, "tarea tiene", "tareas tienen")} adjuntos: quedan como enlaces en la descripción.`,
-	sprints_skipped: (n: number) =>
-		`${count(n, "tarea está", "tareas están")} en un sprint o ciclo; los sprints no se importan.`,
-	no_comments: () =>
-		"La exportación CSV de Linear no incluye comentarios; las tareas llegan sin ellos.",
-	comments_may_be_missing: () =>
-		"Trello exporta como mucho 1.000 acciones por tablero: puede que falten los comentarios más antiguos.",
-} satisfies Record<string, (n: number) => string>;
+	duplicate_task: (n: number) => ({
+		es: `${count(n, "es", "tarea aparece", "tareas aparecen")} más de una vez; se importa solo la primera.`,
+		en: `${count(n, "en", "task appears", "tasks appear")} more than once; only the first is imported.`,
+	}),
+	bad_date: (n: number) => ({
+		es: `${count(n, "es", "fecha no se pudo", "fechas no se pudieron")} leer y se ${n === 1 ? "dejó vacía" : "dejaron vacías"}.`,
+		en: `${count(n, "en", "date could not be read and was", "dates could not be read and were")} left empty.`,
+	}),
+	missing_parent: (n: number) => ({
+		es: `${count(n, "es", "tarea apunta", "tareas apuntan")} a un padre que no está en el archivo; se ${n === 1 ? "importa" : "importan"} sin padre.`,
+		en: `${count(n, "en", "task points", "tasks point")} to a parent that is not in the file; ${n === 1 ? "it is" : "they are"} imported without a parent.`,
+	}),
+	orphan_card: (n: number) => ({
+		es: `${count(n, "es", "tarjeta está", "tarjetas están")} en una lista que no existe; no se ${n === 1 ? "importa" : "importan"}.`,
+		en: `${count(n, "en", "card is", "cards are")} in a list that does not exist; ${n === 1 ? "it is" : "they are"} not imported.`,
+	}),
+	extra_assignees: (n: number) => ({
+		es: `${count(n, "es", "tarea tiene", "tareas tienen")} varias personas; se asigna solo la primera.`,
+		en: `${count(n, "en", "task has", "tasks have")} several people; only the first is assigned.`,
+	}),
+	attachments_as_links: (n: number) => ({
+		es: `${count(n, "es", "tarea tiene", "tareas tienen")} adjuntos: quedan como enlaces en la descripción.`,
+		en: `${count(n, "en", "task has", "tasks have")} attachments: they stay as links in the description.`,
+	}),
+	sprints_skipped: (n: number) => ({
+		es: `${count(n, "es", "tarea está", "tareas están")} en un sprint o ciclo; los sprints no se importan.`,
+		en: `${count(n, "en", "task is", "tasks are")} in a sprint or cycle; sprints are not imported.`,
+	}),
+	no_comments: () => ({
+		es: "La exportación CSV de Linear no incluye comentarios; las tareas llegan sin ellos.",
+		en: "Linear's CSV export has no comments; the tasks arrive without them.",
+	}),
+	comments_may_be_missing: () => ({
+		es: "Trello exporta como mucho 1.000 acciones por tablero: puede que falten los comentarios más antiguos.",
+		en: "Trello exports at most 1,000 actions per board: the oldest comments may be missing.",
+	}),
+} satisfies Record<string, (n: number) => Text>;
 
 export type ImportWarningCode = keyof typeof WARNINGS;
 export type ImportWarning = {
 	code: ImportWarningCode;
 	count: number;
-	/** In Spanish, like every server message. */
-	message: string;
+	/** What the review says about it, in both languages. */
+	text: Text;
 };
 
-function count(n: number, one: string, many: string): string {
-	return `${formatNumber(n)} ${n === 1 ? one : many}`;
+/** What the review says about `n` cases of `code`, in both languages. */
+export function warningText(code: ImportWarningCode, n: number): Text {
+	return WARNINGS[code](n);
 }
 
-/** 20000 → "20.000" (Spanish grouping, written out so it never depends on ICU). */
-function formatNumber(n: number): string {
-	return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+function count(n: number, locale: Locale, one: string, many: string): string {
+	return `${formatCount(n, locale)} ${n === 1 ? one : many}`;
+}
+
+/**
+ * 20000 → "20.000" in Spanish, "20,000" in English (written out so it never
+ * depends on ICU).
+ */
+export function formatCount(n: number, locale: Locale): string {
+	return String(n).replace(
+		/\B(?=(\d{3})+(?!\d))/g,
+		locale === "es" ? "." : ",",
+	);
 }
 
 /** Repeated warnings add up into one line each, in a fixed order. */
@@ -133,7 +165,7 @@ export class ImportWarnings {
 		for (const code of Object.keys(WARNINGS) as ImportWarningCode[]) {
 			const n = this.counts.get(code);
 			if (n !== undefined)
-				out.push({ code, count: n, message: WARNINGS[code](n) });
+				out.push({ code, count: n, text: warningText(code, n) });
 		}
 		return out;
 	}
@@ -142,18 +174,29 @@ export class ImportWarnings {
 export const notFromSource = (source: ImportSource) =>
 	new PulsoError(
 		"validation",
-		`Este archivo no parece una exportación de ${IMPORT_SOURCE_NAMES[source]}`,
+		{
+			es: `Este archivo no parece una exportación de ${IMPORT_SOURCE_NAMES[source]}`,
+			en: `This file does not look like a ${IMPORT_SOURCE_NAMES[source]} export`,
+		},
 		{ field: "file" },
 	);
 
 /** A CSV that is not Jira's English "all fields" export (likely translated columns). */
 export const jiraColumnsNotEnglish = () =>
-	new PulsoError("validation", JIRA_ENGLISH_COLUMNS.es, { field: "file" });
+	new PulsoError("validation", JIRA_ENGLISH_COLUMNS, {
+		field: "file",
+		reason: IMPORT_JIRA_ENGLISH_REASON,
+	});
 
 export const noTasks = () =>
-	new PulsoError("validation", "El archivo no tiene tareas que importar", {
-		field: "file",
-	});
+	new PulsoError(
+		"validation",
+		{
+			es: "El archivo no tiene tareas que importar",
+			en: "The file has no tasks to import",
+		},
+		{ field: "file" },
+	);
 
 /**
  * Counts tasks against `IMPORT_MAX_TASKS`. Past the limit a reader stops
@@ -173,7 +216,10 @@ export class TaskLimit {
 		if (this.seen > this.max)
 			throw new PulsoError(
 				"validation",
-				`El archivo tiene ${formatNumber(this.seen)} tareas; el máximo es ${formatNumber(this.max)}.`,
+				{
+					es: `El archivo tiene ${formatCount(this.seen, "es")} tareas; el máximo es ${formatCount(this.max, "es")}.`,
+					en: `The file has ${formatCount(this.seen, "en")} tasks; the maximum is ${formatCount(this.max, "en")}.`,
+				},
 				{ field: "file", count: this.seen, max: this.max },
 			);
 	}
@@ -300,12 +346,22 @@ const CATEGORY_ORDER: readonly StatusCategory[] = [
 ];
 
 /**
+ * The status of a task whose export names none. Its id is the same in every
+ * language, so a file read again (after a restart) finds the same status.
+ */
+export const NO_STATUS_ID = "pulso:no-status";
+const NO_STATUS: Text = { es: "(sin estado)", en: "(no status)" };
+
+/**
  * A project being read: its tasks and the statuses they use, each with the
  * category hints its tasks gave (Jira's status category, Linear's dates).
  */
 export class ProjectDraft {
 	readonly tasks: ImportTask[] = [];
-	private readonly statuses = new Map<string, StatusCategory[]>();
+	private readonly statuses = new Map<
+		string,
+		{ name: string; hints: StatusCategory[] }
+	>();
 
 	constructor(
 		readonly externalId: string,
@@ -314,26 +370,33 @@ export class ProjectDraft {
 		readonly preferredKey: string | null,
 	) {}
 
-	/** Notes that a task uses status `name`; returns its external id. */
-	useStatus(name: string, hint: StatusCategory | null = null): string {
-		let hints = this.statuses.get(name);
-		if (!hints) {
-			hints = [];
-			this.statuses.set(name, hints);
+	/**
+	 * Notes that a task uses status `name` (known by `externalId`, its name
+	 * unless said otherwise); returns its external id.
+	 */
+	useStatus(
+		name: string,
+		hint: StatusCategory | null = null,
+		externalId = name,
+	): string {
+		let status = this.statuses.get(externalId);
+		if (!status) {
+			status = { name, hints: [] };
+			this.statuses.set(externalId, status);
 		}
-		if (hint) hints.push(hint);
-		return name;
+		if (hint) status.hints.push(hint);
+		return externalId;
 	}
 
 	build(
 		key: string,
 		categorize: (name: string, hints: StatusCategory[]) => StatusCategory,
 	): ImportProject {
-		const statuses = [...this.statuses].map(([name, hints], order) => ({
+		const statuses = [...this.statuses].map(([externalId, s], order) => ({
 			status: {
-				externalId: name,
-				name,
-				suggestedCategory: categorize(name, hints),
+				externalId,
+				name: s.name,
+				suggestedCategory: categorize(s.name, s.hints),
 			},
 			order,
 		}));
@@ -351,6 +414,18 @@ export class ProjectDraft {
 			tasks: this.tasks,
 		};
 	}
+}
+
+/** The status a task uses: `name` as the export writes it, or {@link NO_STATUS} when it is blank. */
+export function statusIdOf(
+	draft: ProjectDraft,
+	name: string,
+	hint: StatusCategory | null,
+	locale: Locale,
+): string {
+	return name
+		? draft.useStatus(name, hint)
+		: draft.useStatus(NO_STATUS[locale], hint, NO_STATUS_ID);
 }
 
 /** The hint most tasks gave (ties: done, canceled, started, unstarted), or null. */
@@ -652,15 +727,22 @@ export function oldestFirst(comments: ImportComment[]): ImportComment[] {
 		.map(({ c }) => c);
 }
 
-/** The description, then attachments as Markdown links. Null when both are empty. */
+const ATTACHMENTS: Text = { es: "Adjuntos:", en: "Attachments:" };
+
+/**
+ * The description, then attachments as Markdown links under a heading in the
+ * import's language. Null when both are empty.
+ */
 export function withAttachments(
 	description: string | null,
 	attachments: readonly { name: string; url: string }[],
+	locale: Locale,
 ): string | null {
 	const text = description?.trim() ? description : null;
 	if (attachments.length === 0) return text;
 	const links = attachments
 		.map((a) => `- [${a.name.replace(/[[\]]/g, "")}](${a.url})`)
 		.join("\n");
-	return text ? `${text}\n\nAdjuntos:\n${links}` : `Adjuntos:\n${links}`;
+	const heading = ATTACHMENTS[locale];
+	return text ? `${text}\n\n${heading}\n${links}` : `${heading}\n${links}`;
 }

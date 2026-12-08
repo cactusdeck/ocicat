@@ -1,13 +1,18 @@
+import type { PulsoError } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import {
 	assignProjectKeys,
 	categoryFromName,
+	formatCount,
 	ImportWarnings,
+	noTasks,
 	notFromSource,
 	parseDay,
 	parseEstimate,
 	parseInstant,
 	TaskLimit,
+	warningText,
+	withAttachments,
 } from "./model";
 
 describe("categoryFromName", () => {
@@ -141,15 +146,76 @@ describe("ImportWarnings", () => {
 			{
 				code: "bad_date",
 				count: 3,
-				message: "3 fechas no se pudieron leer y se dejaron vacías.",
+				text: {
+					es: "3 fechas no se pudieron leer y se dejaron vacías.",
+					en: "3 dates could not be read and were left empty.",
+				},
 			},
 			{
 				code: "missing_parent",
 				count: 1,
-				message:
-					"1 tarea apunta a un padre que no está en el archivo; se importa sin padre.",
+				text: {
+					es: "1 tarea apunta a un padre que no está en el archivo; se importa sin padre.",
+					en: "1 task points to a parent that is not in the file; it is imported without a parent.",
+				},
 			},
 		]);
+	});
+});
+
+describe("warningText", () => {
+	it("words one, two and twenty thousand in each language", () => {
+		expect(warningText("duplicate_task", 1)).toEqual({
+			es: "1 tarea aparece más de una vez; se importa solo la primera.",
+			en: "1 task appears more than once; only the first is imported.",
+		});
+		expect(warningText("duplicate_task", 2)).toEqual({
+			es: "2 tareas aparecen más de una vez; se importa solo la primera.",
+			en: "2 tasks appear more than once; only the first is imported.",
+		});
+		expect(warningText("duplicate_task", 20_000)).toEqual({
+			es: "20.000 tareas aparecen más de una vez; se importa solo la primera.",
+			en: "20,000 tasks appear more than once; only the first is imported.",
+		});
+	});
+
+	it("has no Spanish word on its English side, for any code", () => {
+		for (const code of [
+			"duplicate_task",
+			"bad_date",
+			"missing_parent",
+			"orphan_card",
+			"extra_assignees",
+			"attachments_as_links",
+			"sprints_skipped",
+			"no_comments",
+			"comments_may_be_missing",
+		] as const)
+			for (const n of [1, 2])
+				expect(warningText(code, n).en).not.toMatch(
+					/tarea|se importa|archivo|fecha/,
+				);
+	});
+});
+
+describe("formatCount", () => {
+	it("groups thousands with a point in Spanish and a comma in English", () => {
+		expect(formatCount(7, "es")).toBe("7");
+		expect(formatCount(20_000, "es")).toBe("20.000");
+		expect(formatCount(20_000, "en")).toBe("20,000");
+		expect(formatCount(1_234_567, "en")).toBe("1,234,567");
+	});
+});
+
+describe("withAttachments", () => {
+	it("heads the links in the import's language", () => {
+		const files = [{ name: "a.png", url: "https://x.example/a.png" }];
+		expect(withAttachments("Hi", files, "en")).toBe(
+			"Hi\n\nAttachments:\n- [a.png](https://x.example/a.png)",
+		);
+		const spanish = withAttachments(null, files, "es")?.split("\n");
+		expect(spanish?.[0]).toBe("Adjuntos:");
+		expect(spanish?.[1]).toBe("- [a.png](https://x.example/a.png)");
 	});
 });
 
@@ -157,8 +223,24 @@ describe("errors", () => {
 	it("names the source in the not-an-export error", () => {
 		const e = notFromSource("jira");
 		expect(e.code).toBe("validation");
-		expect(e.message).toBe("Este archivo no parece una exportación de Jira");
+		expect(e.text.es).toBe("Este archivo no parece una exportación de Jira");
 		expect(e.details).toEqual({ field: "file" });
+	});
+
+	it("says each error in English too", () => {
+		expect(notFromSource("trello").text.en).toBe(
+			"This file does not look like a Trello export",
+		);
+		expect(noTasks().text).toEqual({
+			es: "El archivo no tiene tareas que importar",
+			en: "The file has no tasks to import",
+		});
+		const limit = new TaskLimit(20_000);
+		for (let i = 0; i < 20_001; i++) limit.take();
+		expect(rejectionOf(() => limit.check())?.text).toEqual({
+			es: "El archivo tiene 20.001 tareas; el máximo es 20.000.",
+			en: "The file has 20,001 tasks; the maximum is 20,000.",
+		});
 	});
 
 	it("counts past the limit and names both numbers", () => {
@@ -170,12 +252,16 @@ describe("errors", () => {
 			try {
 				limit.check();
 			} catch (err) {
-				return err as { code: string; message: string; details: unknown };
+				return err as {
+					code: string;
+					text: { es: string };
+					details: unknown;
+				};
 			}
 			return null;
 		})();
 		expect(e?.code).toBe("validation");
-		expect(e?.message).toBe("El archivo tiene 5 tareas; el máximo es 3.");
+		expect(e?.text.es).toBe("El archivo tiene 5 tareas; el máximo es 3.");
 		expect(e?.details).toEqual({ field: "file", count: 5, max: 3 });
 	});
 
@@ -185,3 +271,12 @@ describe("errors", () => {
 		expect(() => limit.check()).not.toThrow();
 	});
 });
+
+function rejectionOf(f: () => void): PulsoError | null {
+	try {
+		f();
+	} catch (e) {
+		return e as PulsoError;
+	}
+	return null;
+}

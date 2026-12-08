@@ -1,4 +1,9 @@
-import type { Priority, StatusCategory } from "@cactusdeck/pulso-shared";
+import {
+	DEFAULT_LOCALE,
+	type Locale,
+	type Priority,
+	type StatusCategory,
+} from "@cactusdeck/pulso-shared";
 import { CsvHeader, parseCsv } from "./csv";
 import {
 	assignProjectKeys,
@@ -17,6 +22,7 @@ import {
 	ProjectDraft,
 	parseEstimate,
 	priorityFromName,
+	statusIdOf,
 	TaskLimit,
 } from "./model";
 
@@ -26,10 +32,12 @@ import {
  * Assignee, Labels, Cycle…, Created, Updated, Started, Completed, Canceled,
  * Due Date, Parent issue, …`. Columns are matched without case and unknown
  * ones ignored. Labels share one cell, separated by commas. One project per
- * team. Linear has no issue types and its CSV carries no comments.
+ * team. Linear has no issue types and its CSV carries no comments. A task
+ * with no status goes to one the import names in `locale`.
  */
 export async function readLinear(
 	text: AsyncIterable<string>,
+	locale: Locale = DEFAULT_LOCALE,
 ): Promise<ImportBundle> {
 	const warnings = new ImportWarnings();
 	const dates = new DateReader(warnings);
@@ -91,10 +99,7 @@ export async function readLinear(
 			description: h.get(row, "Description") || null,
 			type: "task",
 			priority: linearPriority(h.get(row, "Priority")),
-			statusExternalId: draft.useStatus(
-				h.get(row, "Status") || "(sin estado)",
-				hint,
-			),
+			statusExternalId: statusIdOf(draft, h.get(row, "Status"), hint, locale),
 			labels: h
 				.get(row, "Labels")
 				.split(",")

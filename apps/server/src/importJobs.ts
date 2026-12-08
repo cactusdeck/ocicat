@@ -8,7 +8,7 @@ import {
 	readImportFile,
 	runImportChunk,
 } from "@cactusdeck/pulso-core";
-import { PulsoError, thrownMessage } from "@cactusdeck/pulso-shared";
+import { PulsoError, type Text, thrownMessage } from "@cactusdeck/pulso-shared";
 
 /**
  * The import runner (C11): ONE for the whole installation, one step at a
@@ -42,7 +42,11 @@ export const IMPORT_EVERY_MS = 5_000;
  */
 export const IMPORT_FAIL_RETRY_MS = 60_000;
 
-const UNEXPECTED = "La importación se detuvo por un error inesperado";
+/** What a failed import says when the cause is no `PulsoError` (its detail goes to the log). */
+const UNEXPECTED: Text = {
+	es: "La importación se detuvo por un error inesperado",
+	en: "The import stopped because of an unexpected error",
+};
 
 export type ImportJobsOptions = {
 	ctx: Ctx;
@@ -112,11 +116,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		if (!(e instanceof PulsoError) && !quiet)
 			error(`Importación ${id}: ${thrownMessage(e)}`);
 		try {
-			await failImport(
-				ctx,
-				id,
-				e instanceof PulsoError ? e.message : UNEXPECTED,
-			);
+			await failImport(ctx, id, e instanceof PulsoError ? e.text : UNEXPECTED);
 			return true;
 		} catch (err) {
 			if (!quiet)

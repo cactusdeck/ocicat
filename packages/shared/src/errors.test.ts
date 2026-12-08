@@ -7,6 +7,7 @@ import {
 	PulsoError,
 	parseStoredText,
 	preferredLocale,
+	storedText,
 	type Text,
 	textIn,
 	tooLarge,
@@ -176,6 +177,16 @@ describe("preferredLocale", () => {
 		expect(preferredLocale(`${"x".repeat(1000)},es,${"y".repeat(100)}`)).toBe(
 			"es",
 		);
+	});
+});
+
+describe("storedText", () => {
+	it("reads a Text from stored JSON, a legacy plain string as both, and nothing else", () => {
+		expect(storedText({ es: "a", en: "b" })).toEqual({ es: "a", en: "b" });
+		expect(storedText("old")).toEqual({ es: "old", en: "old" });
+		expect(storedText({ es: "a" })).toBeNull();
+		expect(storedText(7)).toBeNull();
+		expect(storedText(null)).toBeNull();
 	});
 });
 

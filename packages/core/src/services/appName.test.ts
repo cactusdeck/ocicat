@@ -150,8 +150,8 @@ describe("errors a person reads", () => {
 		const error = expectDefined(
 			(await getImport(ctx, as(user.id), job.id)).error,
 		);
-		expect(error).toContain("Acme lee la exportación de Jira");
-		expect(error).not.toContain("Pulso");
+		expect(error.es).toContain("Acme lee la exportación de Jira");
+		expect(error.es).not.toContain("Pulso");
 	});
 });
 

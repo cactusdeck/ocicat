@@ -111,7 +111,10 @@ export async function setTokenWriteGuard(
 		.where(eq(workspaces.id, workspaceId))
 		.limit(1);
 	if (!ws)
-		throw new PulsoError("not_found", "No encontramos ese espacio de trabajo");
+		throw new PulsoError("not_found", {
+			es: "No encontramos ese espacio de trabajo",
+			en: "We could not find that workspace",
+		});
 	// Already so (an extension may set it on every save of its settings): nothing to write or tell.
 	const now = guardOf(ws);
 	if (now?.extensionId === guard?.extensionId && now?.who === guard?.who)
