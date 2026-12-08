@@ -1662,7 +1662,7 @@ const en: Record<keyof typeof es, string> = {
 		"Each status in the file goes to a {app} category. A missing category is filled with {app}'s own status.",
 	"import.review.statusesOf": "Statuses of {name}",
 	"import.review.archived":
-		"Archived Trello cards go to «Archived», as canceled. If you prefer another category, change it here.",
+		"Archived Trello cards go to «{name}», as canceled. If you prefer another category, change it here.",
 	"import.review.people": "People",
 	"import.review.people.help":
 		"Choose who gets the tasks of each person in the file. With «Unassigned», the task has nobody and its description says who it was assigned to.",

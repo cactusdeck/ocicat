@@ -422,7 +422,7 @@ function StatusGroup({
 							</div>
 							{archived ? (
 								<p id={`${id}-${s.externalId}`} className={styles.hint}>
-									{t("import.review.archived")}
+									{t("import.review.archived", { name: s.name })}
 								</p>
 							) : null}
 						</li>

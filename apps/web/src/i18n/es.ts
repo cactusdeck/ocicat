@@ -1674,7 +1674,7 @@ const es = {
 		"Cada estado del archivo pasa a una categoría de {app}. Una categoría que falte se completa con el estado de {app}.",
 	"import.review.statusesOf": "Estados de {name}",
 	"import.review.archived":
-		"Las tarjetas archivadas de Trello van a «Archivadas», como canceladas. Si prefieres otra categoría, cámbiala aquí.",
+		"Las tarjetas archivadas de Trello van a «{name}», como canceladas. Si prefieres otra categoría, cámbiala aquí.",
 	"import.review.people": "Personas",
 	"import.review.people.help":
 		"Elige quién recibe las tareas de cada persona del archivo. Con «Sin asignar», la tarea queda sin persona y su descripción dice a quién estaba asignada.",

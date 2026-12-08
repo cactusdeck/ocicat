@@ -646,6 +646,34 @@ describe("the review", () => {
 		expect(r.getByText("El archivo no nombra a nadie.")).toBeInTheDocument();
 	});
 
+	it("names the archived status as its row does, whatever the screen's language", async () => {
+		await open({
+			imports: [
+				makeFakeImport({
+					source: "trello",
+					preview: makeFakePreview({
+						statuses: [
+							{
+								projectExternalId: "p1",
+								externalId: TRELLO_ARCHIVED_STATUS,
+								name: "Archived",
+								category: "canceled",
+							},
+						],
+						projects: [
+							{ externalId: "p1", name: "Board", key: "BRD", taskCount: 1 },
+						],
+						people: [],
+					}),
+				}),
+			],
+		});
+		const r = await review();
+		expect(
+			r.getByRole("combobox", { name: "Categoría de Archived" }),
+		).toHaveAccessibleDescription(/van a «Archived», como canceladas/);
+	});
+
 	it("discards the file only after confirming", async () => {
 		const { user, db } = await open({ imports: [ready()] });
 		const r = await review();
