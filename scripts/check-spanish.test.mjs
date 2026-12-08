@@ -167,6 +167,18 @@ const cases = [
 		[],
 	],
 	[
+		"typeof the message of a cast",
+		"src/a.ts",
+		'if (typeof (e as Failure)?.message === "string") retry();',
+		[],
+	],
+	[
+		"a message of a cast compared with a literal",
+		"src/a.ts",
+		'if ((e as Failure)?.message === "gone") retry();',
+		["message-compare"],
+	],
+	[
 		"a Spanish test name",
 		"a.test.ts",
 		'test("crea una tarea", () => {});',

@@ -594,11 +594,25 @@ function messageComparisons(all) {
 	};
 	const isFixed = (t) =>
 		isLiteral(t) || (t?.type === "ident" && CONSTANT.test(t.value));
+	// Where `(e as Failure)?.message` starts: its cast is no end of the chain.
+	const operandStart = (i) => {
+		let start = chainStart(i);
+		while (isMember(tokens[start - 1]) && isPunct(tokens[start - 2], ")")) {
+			let depth = 0;
+			let open = start - 2;
+			for (; open > 0; open--) {
+				if (isPunct(tokens[open], ")")) depth++;
+				else if (isPunct(tokens[open], "(") && --depth === 0) break;
+			}
+			start = open;
+		}
+		return start;
+	};
 	const isMessage = (i) =>
 		tokens[i]?.type === "ident" &&
 		tokens[i].value === "message" &&
 		isMember(tokens[i - 1]) &&
-		tokens[chainStart(i) - 1]?.value !== "typeof";
+		tokens[operandStart(i) - 1]?.value !== "typeof";
 	tokens.forEach((t, i) => {
 		if (t.type === "punct" && COMPARISON.has(t.value)) {
 			const leftHead =
