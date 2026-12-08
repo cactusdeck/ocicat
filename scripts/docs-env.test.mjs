@@ -30,8 +30,12 @@ for (const f of deployFiles.filter((f) => /^docker-compose.*\.yml$/.test(f)))
 const deployOnly = new Set(["PULSO_DOMAIN", "PULSO_IMAGE"]);
 const deployKnown = new Set([...configNames, ...deployOnly]);
 const known = new Set([...configNames, ...composeNames]);
-const guides = readdirSync(join(root, "docs/install")).filter((f) =>
-	f.endsWith(".md"),
+/** The install guides: English, and their Spanish pairs. */
+const INSTALL = ["docs/install", "docs/es/install"];
+const guidesOf = (dir) =>
+	readdirSync(join(root, dir)).filter((f) => f.endsWith(".md"));
+const guidePaths = INSTALL.flatMap((dir) =>
+	guidesOf(dir).map((f) => `${dir}/${f}`),
 );
 
 /** Text of each file in `files`, skipping folders (deploy/test). */
@@ -62,7 +66,7 @@ test("every PULSO_* named in deploy/ exists in config.ts (or is PULSO_DOMAIN / P
 });
 
 test("every PULSO_* named in docs/install exists in config.ts or the compose files", () => {
-	for (const [file, text] of texts(guides.map((f) => `docs/install/${f}`)))
+	for (const [file, text] of texts(guidePaths))
 		for (const name of names(text))
 			assert.ok(
 				known.has(name),
@@ -70,40 +74,48 @@ test("every PULSO_* named in docs/install exists in config.ts or the compose fil
 			);
 });
 
-test("configuracion.md names every variable of config.ts", () => {
-	const doc = names(read("docs/install/configuracion.md"));
-	for (const name of configNames)
-		assert.ok(doc.has(name), `configuracion.md does not mention ${name}`);
-	assert.ok(
-		doc.has("PORT") || /\bPORT\b/.test(read("docs/install/configuracion.md")),
-	);
+test("configuration.md names every variable of config.ts", () => {
+	for (const dir of INSTALL) {
+		const text = read(`${dir}/configuration.md`);
+		const doc = names(text);
+		for (const name of configNames)
+			assert.ok(
+				doc.has(name),
+				`${dir}/configuration.md does not mention ${name}`,
+			);
+		assert.ok(doc.has("PORT") || /\bPORT\b/.test(text), dir);
+	}
 });
 
-test("configuracion.md explains mail from the admin screen and that the environment wins", () => {
-	const doc = read("docs/install/configuracion.md");
-	const mail = doc.slice(
-		doc.indexOf("## Correo"),
-		doc.indexOf("\n## ", doc.indexOf("## Correo") + 1),
-	);
-	assert.ok(mail.length > 0, "configuracion.md has no ## Correo section");
-	assert.match(mail, /Administración/, "it does not point to the admin screen");
-	assert.match(
-		mail,
-		/Correo de prueba|correo de prueba/,
-		"it does not mention the test mail",
-	);
-	assert.match(
-		mail,
-		/Configurado por el entorno/,
-		"it does not say the environment wins",
-	);
+test("configuration.md explains mail from the admin screen and that the environment wins", () => {
+	for (const [dir, heading, screen, testMail, env] of [
+		[
+			"docs/install",
+			"## Mail",
+			/Administration → Email/,
+			/Send test email/,
+			/Set by the environment/,
+		],
+		[
+			"docs/es/install",
+			"## Correo",
+			/Administración → Correo/,
+			/Enviar correo de prueba/,
+			/Configurado por el entorno/,
+		],
+	]) {
+		const doc = read(`${dir}/configuration.md`);
+		const from = doc.indexOf(`\n${heading}\n`);
+		assert.ok(from > 0, `${dir}/configuration.md has no ${heading} section`);
+		const mail = doc.slice(from, doc.indexOf("\n## ", from + 1));
+		assert.match(mail, screen, `${dir}: it does not point to the admin screen`);
+		assert.match(mail, testMail, `${dir}: it does not mention the test mail`);
+		assert.match(mail, env, `${dir}: it does not say the environment wins`);
+	}
 });
 
 test("every pg_dump in the guides and deploy/ writes its dump with umask 077 (0600, like pulso backup)", () => {
-	const files = [
-		...guides.map((g) => `docs/install/${g}`),
-		...deployFiles.map((f) => `deploy/${f}`),
-	];
+	const files = [...guidePaths, ...deployFiles.map((f) => `deploy/${f}`)];
 	for (const [guide, text] of texts(files)) {
 		for (const line of text.split("\n")) {
 			// Command lines only (in code blocks, comments or a cron entry), not prose.
@@ -119,47 +131,60 @@ test("every pg_dump in the guides and deploy/ writes its dump with umask 077 (06
 });
 
 test("the guides exist and the five of the brief are all there", () => {
-	for (const f of [
-		"README.md",
-		"plataformas.md",
-		"copias-y-actualizaciones.md",
-		"configuracion.md",
-		"problemas.md",
-		"postgresql.md",
-	])
-		assert.ok(guides.includes(f), `falta docs/install/${f}`);
+	for (const dir of INSTALL) {
+		const guides = guidesOf(dir);
+		for (const f of [
+			"README.md",
+			"platforms.md",
+			"backups-and-upgrades.md",
+			"configuration.md",
+			"troubleshooting.md",
+			"postgresql.md",
+		])
+			assert.ok(guides.includes(f), `${dir}/${f} is missing`);
+	}
 });
 
 test("postgresql.md covers creating the database, the URL, TLS, the pool, backups and one process per database", () => {
-	const doc = read("docs/install/postgresql.md");
-	for (const [what, pattern] of [
-		["creating the database", /CREATE DATABASE/],
-		["a role that owns the database (PG 15+)", /OWNER/],
-		["the public schema", /`public`/],
-		["the URL", /PULSO_DATABASE_URL=postgres:\/\//],
-		["TLS", /sslmode=verify-full/],
-		["the pool", /PULSO_DATABASE_POOL/],
-		["pg_dump", /pg_dump -Fc/],
-		["pg_restore", /pg_restore/],
-		["files-only backups", /pulso backup --files-only/],
-		["files-only restore", /pulso restore --files-only/],
-		["the compose file", /docker-compose\.postgres\.yml/],
-		["one process per database", /Otro Pulso ya usa esta base de datos/],
-		["no pre-migration copy", /copia previa/],
-	])
-		assert.match(doc, pattern, `postgresql.md does not explain ${what}`);
-	for (const guide of ["configuracion.md", "copias-y-actualizaciones.md"])
-		assert.match(
-			read(`docs/install/${guide}`),
-			/\(postgresql\.md(#[^)]*)?\)/,
-			`${guide} does not link to postgresql.md`,
-		);
+	for (const [dir, noCopy] of [
+		["docs/install", /copy beforehand/],
+		["docs/es/install", /copia previa/],
+	]) {
+		const doc = read(`${dir}/postgresql.md`);
+		for (const [what, pattern] of [
+			["creating the database", /CREATE DATABASE/],
+			["a role that owns the database (PG 15+)", /OWNER/],
+			["the public schema", /`public`/],
+			["the URL", /PULSO_DATABASE_URL=postgres:\/\//],
+			["TLS", /sslmode=verify-full/],
+			["the pool", /PULSO_DATABASE_POOL/],
+			["pg_dump", /pg_dump -Fc/],
+			["pg_restore", /pg_restore/],
+			["files-only backups", /pulso backup --files-only/],
+			["files-only restore", /pulso restore --files-only/],
+			["the compose file", /docker-compose\.postgres\.yml/],
+			// The server's own console line, in English in both languages.
+			["one process per database", /Another Pulso is already using this/],
+			["no pre-migration copy", noCopy],
+		])
+			assert.match(
+				doc,
+				pattern,
+				`${dir}/postgresql.md does not explain ${what}`,
+			);
+		for (const guide of ["configuration.md", "backups-and-upgrades.md"])
+			assert.match(
+				read(`${dir}/${guide}`),
+				/\(postgresql\.md(#[^)]*)?\)/,
+				`${dir}/${guide} does not link to postgresql.md`,
+			);
+	}
 });
 
-/** Every `docs/….md` that a text of the server or of deploy/ names, with who names it. */
+/** Every `docs/….md` that a text of the server, deploy/ or the sample module names, with who names it. */
 function namedGuides() {
 	const found = new Map();
-	for (const dir of ["apps/server/src", "deploy"])
+	for (const dir of ["apps/server/src", "deploy", "e2e/fixtures"])
 		for (const entry of readdirSync(join(root, dir), {
 			recursive: true,
 			withFileTypes: true,
@@ -174,22 +199,17 @@ function namedGuides() {
 	return found;
 }
 
-// Written by the task that translates the guides; until then its link has no file.
-const NOT_WRITTEN_YET = "docs/install/configuration.md";
-
 test("every guide a text names exists", () => {
 	const guides = namedGuides();
 	assert.ok(guides.size > 0, "no guide named in the server or deploy/");
 	for (const [guide, file] of guides)
-		if (guide !== NOT_WRITTEN_YET)
-			assert.ok(
-				existsSync(join(root, guide)),
-				`${file} names ${guide}, which does not exist`,
-			);
+		assert.ok(
+			existsSync(join(root, guide)),
+			`${file} names ${guide}, which does not exist`,
+		);
 });
 
-test("the configuration guide a text names exists", {
-	todo: "docs/install/configuration.md is written with the English guides",
-}, () => {
-	assert.ok(existsSync(join(root, NOT_WRITTEN_YET)));
+test("the configuration guide a text names exists", () => {
+	assert.ok(namedGuides().has("docs/install/configuration.md"));
+	assert.ok(existsSync(join(root, "docs/install/configuration.md")));
 });

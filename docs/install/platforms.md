@@ -1,0 +1,56 @@
+[Español](../es/install/platforms.md)
+
+# Install on Coolify, Easypanel or Railway
+
+These platforms already put their own https in front of your applications, so **you need neither Caddy nor the assistant**. Pulso is deployed on its own, with the file `deploy/docker-compose.platform.yml` or directly from the image.
+
+> One-click templates for each platform will arrive once the image `ghcr.io/cactusdeck/pulso` is published (with version 1.0). None is published today: follow this guide by hand.
+
+## What all three need
+
+A note on vocabulary: a **volume** is a folder the platform keeps apart from the container, so the data survives when the container is recreated.
+
+1. **The image**: `ghcr.io/cactusdeck/pulso` (once published) or one you build ([build the image](README.md#build-the-image-from-the-source)) and push to a registry your platform can reach.
+2. **A volume mounted at `/data`**. Pulso keeps the database, the encryption key, the attachments and the backups there. **Without a volume you lose everything when the container is recreated.** A single volume for all of `/data`; do not mount `files/` or `backups/` separately.
+3. **`PULSO_PUBLIC_URL`**: the https address people open Pulso with, for example `https://board.example.com`. No path and no trailing slash, and always with `https://`.
+4. **The domain pointing at port 3000** of the container (Pulso listens on 3000).
+5. The other variables you use (mail, Google, S3…) are in [Configuration](configuration.md).
+
+The health check is `GET /api/v1/health` on port 3000 (it answers `{"ok":true}`).
+
+## With `docker-compose.platform.yml`
+
+The menu names of each platform change over time; if you cannot find one, look for its equivalent.
+
+The file brings Pulso alone, with the volume at `/data` and the variables already wired. The `PULSO_PUBLIC_URL` variable is required: the platform will refuse to start without it. `PULSO_TRUST_PROXY` stays empty, which is right behind a platform (see [Configuration](configuration.md#pulso_trust_proxy)).
+
+### Coolify
+
+1. Create a new resource of type **Docker Compose** and paste the contents of `docker-compose.platform.yml` (or point it at the repository where you keep it).
+2. In the resource's environment variables, set `PULSO_PUBLIC_URL` and, while the image is not published, `PULSO_IMAGE` with the name of your image already pushed to a registry Coolify can reach.
+3. Assign the domain to the `pulso` service with port `3000`.
+4. Deploy. Coolify requests the certificate for you.
+
+### Easypanel
+
+1. Create a **Compose** service and paste `docker-compose.platform.yml`.
+2. Set `PULSO_PUBLIC_URL` in the service's environment and, while the image is not published, `PULSO_IMAGE` with the name of your image already pushed to a registry Easypanel can reach.
+3. In **Domains**, add your domain pointing at the `pulso` service, port `3000`.
+4. Deploy.
+
+### Railway
+
+1. Create a service from the image (while it is not published, from your image pushed to a registry, or from a repository with the `Dockerfile`).
+2. Add a **volume** mounted at `/data`.
+3. Set `PULSO_PUBLIC_URL` to your https domain (the custom domain you add in Railway, not the temporary one, if you want the links to stay stable).
+4. In **Networking**, leave the port at `3000`.
+5. Deploy.
+
+## With the image alone
+
+If you would rather not use the Compose file, create the application from the image and set the same things: a volume at `/data`, `PULSO_PUBLIC_URL`, port `3000`. Do not change `PULSO_DATA_DIR` or `PULSO_IN_DOCKER`: the image already sets them correctly.
+
+## After deploying
+
+- Look at the service log: on a new installation the line `To set up Pulso, open: https://…/setup?token=…` appears. Open it to create the first account ([First sign-in](README.md#first-sign-in)).
+- Backups depend on how the platform lets you run commands inside the container: the command is `pulso backup` (see [Backups and upgrades](backups-and-upgrades.md)). Also turn on the platform's volume backups if it offers them.

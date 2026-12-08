@@ -14,9 +14,9 @@ import { bootWork } from "./testing/work";
 import { createWebhookRunner, signBody } from "./webhooks";
 
 /** The guide's Node example, loaded as a module (a data: URL: nothing is written to disk). */
-async function loadGuideExample() {
+async function loadGuideExample(guide: string) {
 	const text = readFileSync(
-		new URL("../../../docs/integraciones/webhooks.md", import.meta.url),
+		new URL(`../../../${guide}`, import.meta.url),
 		"utf8",
 	);
 	const code = /^```js\n([\s\S]*?)^```$/m.exec(text)?.[1];
@@ -46,9 +46,12 @@ afterEach(async () => {
 	}
 });
 
-describe("the webhooks guide's Node example against the real sender", () => {
+describe.each([
+	"docs/integrations/webhooks.md",
+	"docs/es/integrations/webhooks.md",
+])("the Node example of %s against the real sender", (guide) => {
 	it("verifies the signature signBody makes, and refuses a changed body, another secret or an old timestamp", async () => {
-		const { verifyPulsoSignature } = await loadGuideExample();
+		const { verifyPulsoSignature } = await loadGuideExample(guide);
 		const secret = "whsec_0123456789abcdef";
 		const body = JSON.stringify({ id: "e1", event: "task.created", n: "ñ" });
 		const now = 1_790_000_000_000;
@@ -62,7 +65,7 @@ describe("the webhooks guide's Node example against the real sender", () => {
 	});
 
 	it("a receiver written from the guide accepts the delivery the runner really sends, once per event", async () => {
-		const { receiver } = await loadGuideExample();
+		const { receiver } = await loadGuideExample(guide);
 		const w = await bootWork();
 		const ctx = w.t.ctx;
 		const actor: Actor = {
@@ -121,7 +124,7 @@ describe("the webhooks guide's Node example against the real sender", () => {
 	});
 
 	it("a receiver from the guide answers 401 to an unsigned or wrongly signed request", async () => {
-		const { receiver } = await loadGuideExample();
+		const { receiver } = await loadGuideExample(guide);
 		const seen: unknown[] = [];
 		const server = receiver("whsec_a", (b) => seen.push(b));
 		servers.push(server);

@@ -1,121 +1,138 @@
-# Instalar Pulso
+[Español](../es/install/README.md)
 
-Pulso es un tablero de tareas que instalas en tu propio servidor. Estas guías te llevan de un servidor vacío a un Pulso funcionando con https, paso a paso y sin dar nada por sabido.
+# Install Pulso
 
-- **Esta página**: requisitos, instalación y primer ingreso.
-- [Plataformas](plataformas.md): Coolify, Easypanel y Railway.
-- [Copias y actualizaciones](copias-y-actualizaciones.md): cómo guardar tus datos y cómo subir de versión.
-- [Configuración](configuracion.md): correo, entrar con Google o GitHub, almacenamiento S3 y el resto de ajustes.
-- [PostgreSQL](postgresql.md): usar un servidor PostgreSQL en lugar del archivo SQLite, y cómo copiarlo.
-- [Problemas frecuentes](problemas.md): qué mirar cuando algo no funciona.
-- [Licencia y módulo](../licencia.md): la clave de licencia y el módulo firmado que se suben en Administración.
-- Cuando Pulso ya funciona, las guías de integraciones: [Webhooks](../integraciones/webhooks.md), [GitHub](../integraciones/github.md), [Importar desde Jira, Linear y Trello](../integraciones/importar.md) y [Exportar](../integraciones/exportar.md).
+Pulso is a task board you install on your own server. These guides take you from an empty server to a working Pulso with https, step by step and without taking anything for granted.
 
-## Qué necesitas
+Terms these guides use, with their name in the Spanish interface:
 
-1. **Un servidor (VPS)** con al menos **1 GB de memoria** y Linux. Pulso en reposo usa unos 90 MB de memoria (medido dentro del contenedor); el resto es para el sistema y para Docker.
-2. **Un dominio** (o un subdominio, como `tablero.miempresa.com`) con un **registro A** (la entrada de DNS que une un nombre con una dirección IP; se crea en el panel de tu proveedor de dominio) que apunte a la dirección IP del servidor. Hazlo antes de instalar: el certificado https se pide al arrancar y necesita que el dominio ya llegue al servidor.
-3. **Docker** con el plugin Compose. Si no lo tienes, el asistente de instalación te ofrece instalarlo.
-4. Los **puertos 80 y 443** libres en el servidor y abiertos en el cortafuegos (y en el panel de tu proveedor, si tiene uno).
+| Term      | In Spanish |
+| --------- | ---------- |
+| workspace | «espacio»  |
+| project   | «proyecto» |
+| task      | «tarea»    |
+| cycle     | «ciclo»    |
+| milestone | «hito»     |
+| label     | «etiqueta» |
+| epic      | «épica»    |
+| board     | «tablero»  |
+| inbox     | «bandeja»  |
+| license   | «licencia» |
 
-> **Antes de empezar:** la imagen de Pulso (`ghcr.io/cactusdeck/pulso`) **todavía no está publicada**; se publicará con la versión 1.0. Hasta entonces, construye la tuya con [Construir la imagen desde el código](#construir-la-imagen-desde-el-código) **antes** de ejecutar el asistente, y pásasela así: `PULSO_IMAGE=pulso:local sh install.sh` (el asistente la guarda en `.env`). Con `sudo`, el orden es `sudo PULSO_IMAGE=pulso:local sh install.sh`.
+- **This page**: requirements, installation and first sign-in.
+- [Platforms](platforms.md): Coolify, Easypanel and Railway.
+- [Backups and upgrades](backups-and-upgrades.md): how to keep your data safe and how to move to a new version.
+- [Configuration](configuration.md): mail, signing in with Google or GitHub, S3 storage and the rest of the settings.
+- [PostgreSQL](postgresql.md): using a PostgreSQL server instead of the SQLite file, and how to back it up.
+- [Troubleshooting](troubleshooting.md): what to look at when something does not work.
+- [License and module](../license.md): the license key and the signed module you upload in Administration.
+- Once Pulso is running, the integration guides: [Webhooks](../integrations/webhooks.md), [GitHub](../integrations/github.md), [Import from Jira, Linear and Trello](../integrations/import.md) and [Export](../integrations/export.md).
 
-## Instalación con el asistente (lo más fácil)
+## What you need
 
-En el servidor, entra en la carpeta `deploy/` del código de Pulso y ejecuta:
+1. **A server (VPS)** with at least **1 GB of memory** and Linux. Pulso at rest uses about 90 MB of memory (measured inside the container); the rest is for the system and for Docker.
+2. **A domain** (or a subdomain, such as `board.example.com`) with an **A record** (the DNS entry that ties a name to an IP address; you create it in your domain provider's panel) pointing at the server's IP address. Do it before installing: the https certificate is requested at startup and needs the domain to already reach the server.
+3. **Docker** with the Compose plugin. If you do not have it, the install assistant offers to install it.
+4. **Ports 80 and 443** free on the server and open in the firewall (and in your provider's panel, if it has one).
+
+> **Before you start:** the Pulso image (`ghcr.io/cactusdeck/pulso`) **is not published yet**; it will be published with version 1.0. Until then, build your own with [Build the image from the source](#build-the-image-from-the-source) **before** running the assistant, and pass it like this: `PULSO_IMAGE=pulso:local sh install.sh` (the assistant saves it in `.env`). With `sudo`, the order is `sudo PULSO_IMAGE=pulso:local sh install.sh`.
+
+## Install with the assistant (the easiest way)
+
+On the server, go into the `deploy/` folder of the Pulso source and run:
 
 ```sh
 sh install.sh
 ```
 
-El asistente:
+The assistant:
 
-1. Comprueba que Docker y `docker compose` funcionan. Si faltan, te ofrece el instalador oficial (`https://get.docker.com`) y **solo lo ejecuta si respondes que sí**.
-2. Te pide el dominio. Puedes escribirlo como quieras (`https://Tablero.MiEmpresa.com/`): lo deja en `tablero.miempresa.com`.
-3. Comprueba que el dominio resuelve. Si no, te avisa y te pregunta si sigues.
-4. Te pide un correo para los avisos del certificado (opcional).
-5. Escribe el archivo `.env` (solo legible por su dueño) y arranca Pulso con `docker compose up -d`.
-6. Espera hasta 2 minutos a que `https://<tu dominio>/api/v1/health` responda.
-7. Te enseña el **enlace de configuración** y la dirección del MCP (la que usarás para conectar un asistente de IA; más abajo se explica).
+1. Checks that Docker and `docker compose` work. If they are missing, it offers you the official installer (`https://get.docker.com`) and **only runs it if you answer yes** (`y` or `yes`).
+2. Asks for the domain. You can type it any way you like (`https://Board.Example.com/`): it keeps `board.example.com`.
+3. Checks that the domain resolves. If it does not, it warns you and asks whether to go on.
+4. Asks for an email address for certificate notices (optional).
+5. Writes the `.env` file (readable only by its owner) and starts Pulso with `docker compose up -d`.
+6. Waits up to 2 minutes for `https://<your domain>/api/v1/health` to answer.
+7. Shows you the **setup link** and the MCP address (the one you will use to connect an AI assistant; explained further down).
 
-Si ya existe un `.env`, te pregunta antes de tocarlo, guarda el anterior como `.env.bak-<fecha>` y **cambia solo** `PULSO_DOMAIN` y `ACME_EMAIL`: el resto de tus ajustes (correo, S3, imagen…) se queda como estaba.
+If a `.env` already exists, it asks before touching it, saves the old one as `.env.bak-<date>` and **changes only** `PULSO_DOMAIN` and `ACME_EMAIL`: the rest of your settings (mail, S3, image…) stay as they were.
 
-El asistente lee tus respuestas del terminal, así que también puedes ejecutarlo con `curl … | sh` desde la carpeta `deploy/`; pero necesita `docker-compose.yml` y `Caddyfile` en esa carpeta, así que lo normal es ejecutarlo desde ella con `sh install.sh`.
+The assistant reads your answers from the terminal, so you can also run it with `curl … | sh` from the `deploy/` folder; but it needs `docker-compose.yml` and `Caddyfile` in that folder, so the normal way is to run it from there with `sh install.sh`.
 
-Para automatizarlo (sin preguntas):
+To automate it (no questions):
 
 ```sh
-sh install.sh --domain tablero.miempresa.com --email yo@miempresa.com --yes
+sh install.sh --domain board.example.com --email me@example.com --yes
 ```
 
-Con `--yes` el asistente nunca instala Docker por su cuenta y, si ya hay un `.env`, lo guarda como copia y cambia solo esas dos claves.
+With `--yes` the assistant never installs Docker on its own and, if there is already a `.env`, it saves a copy of it and changes only those two keys.
 
-Si algo falla, el asistente dice las tres causas más probables (DNS que apunta a otro sitio, puertos 80 y 443 cerrados, proxy de Cloudflare activado) y el comando para ver qué dice Caddy. Más detalle en [Problemas frecuentes](problemas.md).
+If something fails, the assistant names the three most likely causes (DNS pointing somewhere else, ports 80 and 443 closed, Cloudflare proxy turned on) and the command to see what Caddy says. More detail in [Troubleshooting](troubleshooting.md).
 
-## Instalación a mano
+## Install by hand
 
-Lo mismo que hace el asistente, sin él. En la carpeta `deploy/`:
+The same thing the assistant does, without it. In the `deploy/` folder:
 
 ```sh
 cp .env.example .env
 ```
 
-Abre `.env` y cambia `PULSO_DOMAIN` por tu dominio, **sin `https://` ni barra final** (por ejemplo `tablero.miempresa.com`). Si quieres, pon un correo en `ACME_EMAIL`. Luego:
+Open `.env` and change `PULSO_DOMAIN` to your domain, **without `https://` or a trailing slash** (for example `board.example.com`). If you like, put an email address in `ACME_EMAIL`. Then:
 
 ```sh
 docker compose up -d
 ```
 
-Pulso no abre ningún puerto hacia fuera: solo Caddy (que pone el https) llega a él por la red interna de Docker. Caddy pide el certificado al arrancar.
+Pulso opens no port to the outside: only Caddy (which provides https) reaches it over Docker's internal network. Caddy requests the certificate at startup.
 
-### La imagen de Pulso
+### The Pulso image
 
-El `docker-compose.yml` usa la imagen `ghcr.io/cactusdeck/pulso`. **Todavía no está publicada**: se publicará con la versión 1.0, y entonces `docker compose up -d` la descargará sola. Mientras tanto se construye desde el código (siguiente sección).
+`docker-compose.yml` uses the image `ghcr.io/cactusdeck/pulso`. **It is not published yet**: it will be published with version 1.0, and then `docker compose up -d` will download it by itself. Meanwhile you build it from the source (next section).
 
-## Construir la imagen desde el código
+## Build the image from the source
 
-En la carpeta raíz del código (la que tiene el `Dockerfile`):
+In the root folder of the source (the one with the `Dockerfile`):
 
 ```sh
 docker build -t pulso:local .
 ```
 
-Después, en `deploy/.env`, añade esta línea y arranca como siempre:
+Then, in `deploy/.env`, add this line and start as usual:
 
 ```
 PULSO_IMAGE=pulso:local
 ```
 
-Construirla tarda unos minutos la primera vez.
+Building it takes a few minutes the first time.
 
-## Primer ingreso
+## First sign-in
 
-En una instalación nueva, Pulso escribe en su registro una línea como esta:
+On a new installation, Pulso writes a line like this to its log:
 
 ```
-Para configurar Pulso abre: https://tablero.miempresa.com/setup?token=…
+To set up Pulso, open: https://board.example.com/setup?token=…
 ```
 
-El asistente te la muestra al terminar. Si instalaste a mano, la ves con:
+The assistant shows it to you when it finishes. If you installed by hand, you see it with:
 
 ```sh
 docker compose logs pulso
 ```
 
-Abre ese enlace en el navegador y crea la primera cuenta (será la de administración). Ten en cuenta:
+Open that link in the browser and create the first account (it will be the administrator). Keep in mind:
 
-- El enlace es **de un solo uso por arranque**: si Pulso se reinicia antes de que lo uses, sale otro distinto en el registro.
-- Sin ese enlace nadie puede configurar la instalación, aunque conozca la dirección. Así nadie se adelanta a ti si el servidor ya está en internet.
-- Una vez creada la cuenta, ya no hace falta.
+- The link is **single use per startup**: if Pulso restarts before you use it, a different one appears in the log.
+- Without that link nobody can set up the installation, even if they know the address. That way nobody gets there before you if the server is already on the internet.
+- Once the account is created, you no longer need it.
 
-## Conectar claude.ai (MCP)
+## Connect claude.ai (MCP)
 
-MCP es el estándar con el que los asistentes de IA (como Claude) usan herramientas de otras aplicaciones. Con él, el asistente puede leer y crear tareas en tu Pulso. La dirección es siempre:
+MCP is the standard that AI assistants (such as Claude) use to work with the tools of other applications. With it, the assistant can read and create tasks in your Pulso. The address is always:
 
 ```
-https://<tu dominio>/mcp
+https://<your domain>/mcp
 ```
 
-En claude.ai, en la configuración de conectores, añade un conector personalizado con esa dirección y autoriza el acceso cuando Pulso te lo pida iniciando sesión. Los permisos de lo que el asistente puede hacer son los de tu cuenta.
+In claude.ai, in the connector settings, add a custom connector with that address and authorize access when Pulso asks you to by signing in. What the assistant is allowed to do is what your account is allowed to do.
 
-Si no conecta, mira [Problemas frecuentes](problemas.md#el-mcp-no-conecta-desde-claudeai).
+If it does not connect, see [Troubleshooting](troubleshooting.md#the-mcp-does-not-connect-from-claudeai).

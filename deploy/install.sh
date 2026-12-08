@@ -277,7 +277,7 @@ main() {
 		say "Pulso did not answer within $WAIT_SECONDS seconds at https://$DOMAIN. The three most likely causes:" >&2
 		say "  1. DNS points somewhere else: the A record of $DOMAIN must hold the IP of this server." >&2
 		say "  2. Ports 80 and 443 are closed in the firewall or in your provider's panel (Caddy needs them to request the certificate)." >&2
-		say "  3. The Cloudflare proxy is on (orange cloud): set it to \"DNS only\" (grey cloud) and leave it like that (docs/install/problemas.md explains why)." >&2
+		say "  3. The Cloudflare proxy is on (orange cloud): set it to \"DNS only\" (grey cloud) and leave it like that (docs/install/troubleshooting.md explains why)." >&2
 		say "" >&2
 		say "To see what Caddy says:" >&2
 		say "  docker compose logs caddy --tail 50" >&2

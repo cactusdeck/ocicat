@@ -1,3 +1,5 @@
+[English](../../integrations/webhooks.md)
+
 # Webhooks
 
 Un webhook avisa a otra aplicación cuando pasa algo en las tareas de tu espacio: Pulso hace un `POST` con un cuerpo JSON, firmado, a la dirección que tú elijas. Sirve para publicar en un chat, lanzar una automatización o mantener sincronizado otro sistema.

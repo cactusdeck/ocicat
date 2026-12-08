@@ -6,7 +6,15 @@ Status: under construction. Nothing is released yet.
 
 ## Installation
 
-With Docker, on a server with a domain pointing at it: copy `deploy/.env.example` to `deploy/.env`, set the domain, and `docker compose up -d` in `deploy/` starts Pulso behind Caddy (automatic https). For Coolify, Easypanel or Railway, which put their own https in front, use `deploy/docker-compose.platform.yml`. The step-by-step guides (in Spanish) are in [docs/install/](docs/install/).
+With Docker, on a server with a domain pointing at it: copy `deploy/.env.example` to `deploy/.env`, set the domain, and `docker compose up -d` in `deploy/` starts Pulso behind Caddy (automatic https). For Coolify, Easypanel or Railway, which put their own https in front, use `deploy/docker-compose.platform.yml`. The step-by-step guides are in [docs/install/](docs/install/README.md).
+
+## Documentation
+
+- [Installation](docs/install/README.md): install, configuration, backups and upgrades, PostgreSQL, platforms and troubleshooting.
+- [Integrations](docs/integrations/webhooks.md): [webhooks](docs/integrations/webhooks.md), [GitHub](docs/integrations/github.md), [import](docs/integrations/import.md) and [export](docs/integrations/export.md).
+- [License and module](docs/license.md), and [extensions](docs/extensions.md) for module authors.
+
+Spanish documentation: [docs/es/](docs/es/install/README.md).
 
 ## Development
 

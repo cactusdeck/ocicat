@@ -1,3 +1,5 @@
+[English](../../install/configuration.md)
+
 # Configuración
 
 Pulso se configura **con variables de entorno** (el correo también se puede configurar desde la propia aplicación, ver [Correo](#correo)). Con la instalación de Caddy (`deploy/docker-compose.yml`) se ponen en el archivo `.env` de la carpeta `deploy/`; en una plataforma, en el panel de variables. Tras cambiar una, aplica el cambio:
@@ -36,7 +38,7 @@ Por defecto Pulso guarda los datos en un archivo SQLite, `/data/pulso.db`, y no 
 Al arrancar, Pulso:
 
 - **Prueba la conexión hasta 3 veces en unos 10 segundos.** Si el servidor no responde, o rechaza el usuario o la contraseña (eso no se reintenta), Pulso no arranca y dice en una línea a qué servidor (`servidor:puerto/base`) y por qué. **Nunca muestra la dirección completa ni la contraseña.**
-- **Toma un bloqueo para ser el único Pulso de esa base.** Pulso funciona como un solo proceso: un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar («Otro Pulso ya usa esta base de datos») hasta que el primero se detenga. Por eso la conexión tiene que ser de sesión: directa a PostgreSQL o a un PgBouncer en modo «session». Los agrupadores en modo «transaction» no se admiten.
+- **Toma un bloqueo para ser el único Pulso de esa base.** Pulso funciona como un solo proceso: un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar («Another Pulso is already using this database») hasta que el primero se detenga. Por eso la conexión tiene que ser de sesión: directa a PostgreSQL o a un PgBouncer en modo «session». Los agrupadores en modo «transaction» no se admiten.
 - **Comprueba la versión:** con PostgreSQL 13 o anterior no arranca; con una más nueva que 17 arranca y deja un aviso en el registro.
 - **Actualiza la base** si la versión de Pulso es nueva. Con PostgreSQL **no hace la copia previa** que hace con SQLite (lo dice en el registro): haz tus copias con `pg_dump` o con las del proveedor, y `pulso backup --files-only` para `secret.key` y los archivos ([PostgreSQL](postgresql.md#copias-de-seguridad)).
 
@@ -97,13 +99,13 @@ Permisos de la clave: necesita **`s3:GetObject`, `s3:PutObject`, `s3:DeleteObjec
 
 Al arrancar, Pulso prueba el almacenamiento (lista, escribe, lee y borra un archivo de prueba). Si algo falla, **no arranca** y dice cuál: `403 AccessDenied (list)` es que falta un permiso, `404 NoSuchBucket` que el bucket no existe, `ECONNREFUSED` que no llega al servidor.
 
-Con S3 no rige el mínimo de espacio libre en disco (`PULSO_MIN_FREE_MB`), y **la copia de seguridad de Pulso no incluye los adjuntos**: el bucket necesita su propia copia o su versionado ([Copias](copias-y-actualizaciones.md#qué-no-incluye)).
+Con S3 no rige el mínimo de espacio libre en disco (`PULSO_MIN_FREE_MB`), y **la copia de seguridad de Pulso no incluye los adjuntos**: el bucket necesita su propia copia o su versionado ([Copias](backups-and-upgrades.md#qué-no-incluye)).
 
 ### Pasar de disco a S3
 
 Pulso **no mueve** por ti los adjuntos que ya están en el disco: al activar S3 empieza a guardar y a leer en el bucket, y los archivos antiguos de `/data/files` dejan de encontrarse. Lo más sencillo es activar S3 **antes** de que haya adjuntos. Si ya los hay:
 
-1. Haz una copia ([Copias](copias-y-actualizaciones.md)).
+1. Haz una copia ([Copias](backups-and-upgrades.md)).
 2. Copia al bucket cada archivo de `/data/files/<dos letras>/<identificador>` con el nombre `<PULSO_S3_PREFIX><identificador>` (todos juntos, sin las carpetas de dos letras), con la herramienta de tu proveedor.
 3. Pon las variables `PULSO_S3_*` y reinicia con `docker compose up -d`.
 4. Comprueba que se abre un adjunto antiguo. Solo entonces borra `/data/files`.
@@ -126,7 +128,7 @@ El nombre de la cookie de sesión sale **solo de `PULSO_PUBLIC_URL`**, nunca de 
 
 - **Con `https://`** la sesión va en `__Host-pulso_session`, con `Secure`, `Path=/` y sin `Domain`. El navegador no deja que otro sitio la ponga ni la pise, tampoco un subdominio hermano (`blog.miempresa.com` junto a `tablero.miempresa.com`). Una cookie `pulso_session` sin prefijo no vale como sesión en https, aunque llegue: Pulso la ignora (y al cerrar sesión borra la que haya dejado su propio dominio).
 - **Con `http://localhost`** (desarrollo) va en `pulso_session`, porque los navegadores rechazan una cookie `__Host-` que no sea `Secure`. Ahí un subdominio hermano sí podría plantar una cookie con ese nombre, pero `http://` solo se admite en `localhost`.
-- **The Google/GitHub sign-in state** follows the same rule. On https it is `__Host-pulso_oauth` (Secure, `Path=/`, no `Domain`, 10 minutes), so a sibling subdomain cannot plant the sign-in someone started in their own browser into yours and sign you in to their account; a plain `pulso_oauth` is ignored there. With `http://localhost` it is the plain `pulso_oauth`, on `/api/v1/auth/oauth` only. Pulso never hands it to a module.
+- **El estado del inicio de sesión con Google o GitHub** sigue la misma regla. En https es `__Host-pulso_oauth` (Secure, `Path=/`, sin `Domain`, 10 minutos), así un subdominio hermano no puede plantar en tu navegador el inicio de sesión que otra persona empezó en el suyo y hacerte entrar en su cuenta; ahí un `pulso_oauth` sin prefijo se ignora. Con `http://localhost` es el `pulso_oauth` sin prefijo, solo en `/api/v1/auth/oauth`. Pulso nunca se lo entrega a un módulo.
 - Detrás de un proxy que termina https (Caddy o una plataforma) no hay nada que ajustar: cuenta la dirección pública.
 - **Cambiar entre `http://` y `https://` cambia el nombre**: todos tienen que volver a iniciar sesión una vez.
 
@@ -220,7 +222,7 @@ En **Administración → Apariencia**, el administrador de la instalación puede
 - **Dónde se ve**: en todas las pantallas sin sesión (entrar, crear la instalación, recuperar la contraseña, aceptar una invitación, verificar el correo, darse de baja de los avisos) y en la de autorizar una conexión de un agente. Es la misma para todos los espacios.
 - **Solo en pantallas anchas**: desde 900 px de ancho, la imagen ocupa la izquierda y la tarjeta la derecha. En un móvil o una ventana estrecha no se muestra **ni se descarga**. Es decorativa: no lleva texto encima, así que no cambia el contraste de la tarjeta.
 - **Es pública**, como los logos: se sirve en `/brand/<id>` sin sesión, para que la vea quien todavía no entró. No subas nada que no deba verse fuera. Una foto JPEG puede llevar datos ocultos (EXIF), como el lugar donde se hizo: quítalos antes de subirla.
-- **Copias**: viaja con los logos, en `files/` o en tu bucket S3 ([Copias](copias-y-actualizaciones.md)).
+- **Copias**: viaja con los logos, en `files/` o en tu bucket S3 ([Copias](backups-and-upgrades.md)).
 - **Si su archivo desaparece** (por ejemplo, tras restaurar la base sin `files/`), la pantalla muestra en su lugar un color liso y sigue funcionando. Vuelve a subirla o quítala en Apariencia.
 
 Sin imagen, las pantallas de entrada quedan como siempre: la tarjeta centrada.

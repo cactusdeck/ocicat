@@ -1,0 +1,79 @@
+[Español](../es/install/troubleshooting.md)
+
+# Troubleshooting
+
+Always start by looking at what the logs say (in the `deploy/` folder):
+
+```sh
+docker compose logs pulso
+docker compose logs caddy --tail 50
+```
+
+## The assistant says Pulso does not answer
+
+The three most likely causes, in order:
+
+1. **DNS points somewhere else.** Your domain's A record has to carry this server's IP. Recent changes take a while to spread (from minutes to a few hours).
+2. **Ports 80 and 443 are closed.** Caddy needs them to request and renew the certificate. Open them in the server's firewall and in your provider's panel, if it has one. Also check that no other program (another web server) is using them.
+3. **The Cloudflare proxy is on** (orange cloud). Set it to “DNS only” (grey cloud) and **leave it like that**. With the proxy on, Caddy sees Cloudflare's addresses instead of each person's, and Pulso limits sign-in attempts per address: everyone coming in through the same Cloudflare point shares one limit, and someone failing on purpose can lock them out. Turning it on first requires configuring Cloudflare's addresses as trusted proxies in the `Caddyfile` (`trusted_proxies`), which this guide does not cover.
+
+## The certificate is not issued
+
+Look at `docker compose logs caddy --tail 50`: Caddy says what failed. The causes are almost always the ones above. Caddy retries on its own, but certificate providers limit failed attempts: do not keep restarting; fix the cause and wait.
+
+If you change the domain in `.env`, apply it with `docker compose up -d`.
+
+## The browser says the certificate is not trusted
+
+With a real domain, Caddy uses public certificates and this should not happen: look for the cause in the Caddy log. Only in local tests (a domain such as `localhost`) does Caddy sign with its own internal authority, which the browser does not know.
+
+## The MCP does not connect from claude.ai
+
+The MCP is the connection that lets an AI assistant use Pulso (read and create tasks); its address is your Pulso's, ending in `/mcp`.
+
+- The address is `https://<your domain>/mcp`, with `/mcp` at the end and `https`.
+- It has to be **reachable from the internet**: claude.ai connects from its servers, not from your computer. A Pulso on a private network or on `localhost` will not do.
+- The certificate has to be valid and public (see above).
+- After you add the connector, claude.ai takes you to Pulso so you can sign in and authorize. If that page does not open, check that `PULSO_PUBLIC_URL` is exactly the address you use to get in: the sign-in addresses are built from it.
+- If you use Cloudflare, leave it on “DNS only” (see above); with the proxy on, also check that it does not recompress or hold back `/mcp`.
+
+## “Cannot write to PULSO_DATA_DIR (/data)”: the volume has the wrong permissions
+
+The container exits with code 1 and the message ends with the command that fixes it. It happens when the volume folder is owned by root (for example, a volume created by hand or restored). Pulso does not run as root: its user is `10001`. Run what the message says:
+
+```
+sudo chown -R 10001:10001 <volume folder>
+```
+
+and start again with `docker compose up -d`. If you use a normal Docker volume (`pulso-data`), you should not need this.
+
+## Pulso keeps restarting
+
+Look at `docker compose logs pulso`: it says why it exits. The usual causes:
+
+- **A badly written variable**: the message says which one and how to fix it.
+- **S3 badly configured**: the message starts with “Cannot use the S3 storage” and gives the code ([Configuration](configuration.md#s3-storage)).
+- **An interrupted restore**: “A restore was interrupted half-way…”. The container restarts in a loop until you resolve it: see [Interrupted restore](backups-and-upgrades.md#interrupted-restore-the-restore-in-progress-file).
+- **A database from a newer version**: you have downgraded. Go back to the previous version or restore a backup.
+
+## The installation does not ask for a setup link
+
+If `PULSO_PUBLIC_URL` is a `localhost` (or `127.0.0.1`) address, Pulso **does not ask** for the setup link and anyone who reaches that address can create the first account. It is meant only for development on your own computer: **never expose a `localhost` installation to the internet.** On a server, always use your domain with https.
+
+If you do not see the `To set up Pulso, open:` line on an installation with a domain, either it is already set up (the line only appears while the first account is still missing), or the log is long: search for it with `docker compose logs pulso`.
+
+## A webhook to an address that does not answer slows Pulso down
+
+A webhook is a notice Pulso sends to another web address when something changes. If it points to a name whose DNS never answers, Pulso stops waiting after 5 seconds, but the system keeps one of its internal “lanes” (threads) for looking up names busy with that query. Several at once can slow down sign-ins and disk access. This is rare. The solution is to **fix the webhook's address**. As an advanced setting, you can give Node more threads by putting in `.env`:
+
+```
+UV_THREADPOOL_SIZE=8
+```
+
+## A webhook to another service on your network is rejected
+
+For security, Pulso does not send webhooks to private addresses, to `http://` or to itself (its own public domain included). An address on the Docker network, such as `caddy`, counts as private. Whoever administers the installation can mark an address as “Local network” if they really want to allow it; anyone who does not only sees “That address cannot be used”.
+
+## The disk is filling up
+
+Pulso refuses file uploads when less than `PULSO_MIN_FREE_MB` is free (512 MB by default) and says so. Free up space, delete old backups in `/data/backups` or `/data/before-restore-*` that you no longer need, or move the attachments to S3 ([Configuration](configuration.md#moving-from-disk-to-s3)).

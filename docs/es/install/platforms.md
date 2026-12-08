@@ -1,3 +1,5 @@
+[English](../../install/platforms.md)
+
 # Instalar en Coolify, Easypanel o Railway
 
 Estas plataformas ya ponen su propio https delante de tus aplicaciones, así que **no necesitas Caddy ni el asistente**. Pulso se despliega solo, con el archivo `deploy/docker-compose.platform.yml` o directamente con la imagen.
@@ -12,7 +14,7 @@ Una nota de vocabulario: un **volumen** es una carpeta que la plataforma guarda 
 2. **Un volumen montado en `/data`**. Ahí Pulso guarda la base de datos, la clave de cifrado, los adjuntos y las copias. **Sin volumen pierdes todo al recrear el contenedor.** Un solo volumen para todo `/data`; no montes `files/` ni `backups/` por separado.
 3. **`PULSO_PUBLIC_URL`**: la dirección https con la que la gente abre Pulso, por ejemplo `https://tablero.miempresa.com`. Sin ruta ni barra final y siempre con `https://`.
 4. **El dominio apuntando al puerto 3000** del contenedor (Pulso escucha en el 3000).
-5. Las demás variables que uses (correo, Google, S3…) están en [Configuración](configuracion.md).
+5. Las demás variables que uses (correo, Google, S3…) están en [Configuración](configuration.md).
 
 La comprobación de salud es `GET /api/v1/health` en el puerto 3000 (responde `{"ok":true}`).
 
@@ -20,7 +22,7 @@ La comprobación de salud es `GET /api/v1/health` en el puerto 3000 (responde `{
 
 Los nombres de los menús de cada plataforma cambian con el tiempo; si no encuentras uno, busca su equivalente.
 
-El archivo trae Pulso solo, con el volumen en `/data` y las variables ya conectadas. La variable `PULSO_PUBLIC_URL` es obligatoria: la plataforma se negará a arrancar sin ella. `PULSO_TRUST_PROXY` queda vacía, que es lo correcto detrás de una plataforma (ver [Configuración](configuracion.md#pulso_trust_proxy)).
+El archivo trae Pulso solo, con el volumen en `/data` y las variables ya conectadas. La variable `PULSO_PUBLIC_URL` es obligatoria: la plataforma se negará a arrancar sin ella. `PULSO_TRUST_PROXY` queda vacía, que es lo correcto detrás de una plataforma (ver [Configuración](configuration.md#pulso_trust_proxy)).
 
 ### Coolify
 
@@ -50,5 +52,5 @@ Si prefieres no usar el archivo de Compose, crea la aplicación a partir de la i
 
 ## Después de desplegar
 
-- Mira el registro del servicio: en una instalación nueva aparece la línea `Para configurar Pulso abre: https://…/setup?token=…`. Ábrela para crear la primera cuenta ([Primer ingreso](README.md#primer-ingreso)).
-- Las copias de seguridad dependen de cómo la plataforma te deja ejecutar comandos dentro del contenedor: la orden es `pulso backup` (ver [Copias y actualizaciones](copias-y-actualizaciones.md)). Además, activa las copias de volumen de la plataforma si las ofrece.
+- Mira el registro del servicio: en una instalación nueva aparece la línea `To set up Pulso, open: https://…/setup?token=…`. Ábrela para crear la primera cuenta ([Primer ingreso](README.md#primer-ingreso)).
+- Las copias de seguridad dependen de cómo la plataforma te deja ejecutar comandos dentro del contenedor: la orden es `pulso backup` (ver [Copias y actualizaciones](backups-and-upgrades.md)). Además, activa las copias de volumen de la plataforma si las ofrece.

@@ -1,3 +1,5 @@
+[English](../extensions.md)
+
 # Extensiones
 
 Pulso acepta **un módulo externo** (una extensión) que se activa y se desactiva con Pulso en marcha. El módulo suma permisos, rutas, herramientas MCP, oyentes, trabajos, tablas propias, eventos en vivo, marca y piezas de la interfaz. Pulso no sabe qué trae: solo ofrece costuras.
@@ -118,7 +120,7 @@ Un módulo que cambia tareas por su cuenta (sin una persona delante) escribe com
 
 ## El módulo firmado
 
-En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el administrador sube en Administración → Licencia ([licencia.md](licencia.md)). Pulso lo verifica entero en memoria y lo importa desde esos bytes (una URL `data:`), nunca releyéndolo del disco:
+En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el administrador sube en Administración → Licencia ([license.md](license.md)). Pulso lo verifica entero en memoria y lo importa desde esos bytes (una URL `data:`), nunca releyéndolo del disco:
 
 - El archivo del servidor es **un solo ESM** cuya exportación por defecto es el `Extension`. **Sin imports desnudos**: un `import "hono"` no carga (no hay de dónde resolverlo). Lo compartido llega por `host` (`host.lib`, `host.core`, `host.shared`); `node:*` sí se puede importar. Compílalo con todo dentro, como el trozo web.
 - `id`, `version` y `apiVersion` del `Extension` deben ser los del manifiesto: si no, no se activa (`load_failed`).
@@ -145,7 +147,7 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 
 ## HTTP
 
-- Las rutas del módulo pasan antes por la comprobación de origen de Pulso y por la sesión o el token. Quién llama está en `c.env.actor` (una copia; `null` es nadie) y su IP en `c.env.clientIp` (según `PULSO_TRUST_PROXY`). El módulo **nunca** recibe la cookie de sesión (con ninguno de sus dos nombres, `__Host-pulso_session` ni `pulso_session`) ni un `Bearer`. It never receives Pulso's Google/GitHub sign-in state cookie either (`__Host-pulso_oauth` or `pulso_oauth`). The module's own cookies do reach it, with one exception: Pulso drops any pair of the `Cookie` header whose text, name or value, contains `pulso_session` or `pulso_oauth`, so do not use those strings in a cookie of the module. When you read a cookie of the module, compare its name exactly, trimming only spaces and tabs around it: never `trim()` or `\s`, which also strip U+00A0, `\v` or `\f`. A browser sees no prefix in a name that starts with one of those, so a sibling subdomain can plant it, and a loose reader takes it for your `__Host-` cookie. On https, give a cookie of the module the `__Host-` prefix (Secure, `Path=/`, no `Domain`; decide it from `host.publicUrl`, never from the request) so that a sibling subdomain cannot plant it; with `Path=/` the browser sends it with every request to Pulso, which neither reads nor logs it (nor strips it, unless it contains one of the two strings above), so it also reaches the routes of any other module installed.
+- Las rutas del módulo pasan antes por la comprobación de origen de Pulso y por la sesión o el token. Quién llama está en `c.env.actor` (una copia; `null` es nadie) y su IP en `c.env.clientIp` (según `PULSO_TRUST_PROXY`). El módulo **nunca** recibe la cookie de sesión (con ninguno de sus dos nombres, `__Host-pulso_session` ni `pulso_session`) ni un `Bearer`. Tampoco recibe nunca la cookie de estado del inicio de sesión de Pulso con Google o GitHub (`__Host-pulso_oauth` ni `pulso_oauth`). Las cookies propias del módulo sí le llegan, con una excepción: Pulso quita cualquier par de la cabecera `Cookie` cuyo texto, nombre o valor, contenga `pulso_session` o `pulso_oauth`, así que no uses esas cadenas en una cookie del módulo. Cuando leas una cookie del módulo, compara su nombre exactamente, recortando solo espacios y tabuladores a su alrededor: nunca `trim()` ni `\s`, que también quitan U+00A0, `\v` o `\f`. Un navegador no ve ningún prefijo en un nombre que empieza por uno de esos, así que un subdominio hermano puede plantarlo, y un lector laxo lo toma por tu cookie `__Host-`. En https, pon a una cookie del módulo el prefijo `__Host-` (Secure, `Path=/`, sin `Domain`; decídelo por `host.publicUrl`, nunca por la petición) para que un subdominio hermano no pueda plantarla; con `Path=/` el navegador la envía en cada petición a Pulso, que ni la lee ni la registra (ni la quita, salvo que contenga una de las dos cadenas de arriba), así que también llega a las rutas de cualquier otro módulo instalado.
 - Un token solo entra en las rutas de `bearerRules`, como `["GET", "/items/:"]`.
 - `publicPosts` son rutas `POST` exactas que otro sitio puede llamar (un ACS de SAML, un `form_post`). Llegan **siempre como anónimas**: sin actor, cookie ni `Authorization`. El `state` o el `RelayState` se guardan en el servidor; para atarlos al navegador hace falta un paso `GET` antes de `signIn`.
 - Un cuerpo de más de **10 MB** se corta (413). La CSP de las respuestas del módulo y su límite por IP son cosa del módulo.
@@ -182,15 +184,15 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 - Si `beforeTool` espera, el token se mira otra vez antes de ejecutar: revocado o caducado entretanto, no se ejecuta nada.
 - `host.mcp.run` ejecuta después lo que `beforeTool` detuvo, con la misma entrada y el mismo actor, y revalida token, alcance, permisos y argumentos. Nunca lo llames dentro de `runTx`.
 
-## Errors in two languages
+## Errores en dos idiomas
 
-Pulso answers every error in the language of whoever reads it: Spanish or English, English when nothing says which.
+Pulso responde cada error en el idioma de quien lo lee: español o inglés, e inglés cuando nada dice cuál.
 
-- **Give both.** `new host.shared.PulsoError(code, { es, en })`. `message` is the English side and `text` holds both. A plain string, `new host.shared.PulsoError(code, "…")`, still works: it is served unchanged in both languages.
-- **HTTP.** The error body keeps its shape, `{ error: { code, message, details } }`, with `message` in the language of the request's `Accept-Language` (RFC 9110 weights; English without the header, with `*` or with another language). The answer carries `Content-Language` and `Vary: Accept-Language`. The web app always sends the language on screen. A route of the module that words its own answer reads the language with `host.shared.preferredLocale(c.req.header("accept-language"))`.
-- **Through Pulso's own routes.** What the module's policy or listener throws crosses back as a fresh error (`host.shared.readableError`) that keeps the code, both languages and the details that can be copied.
-- **MCP.** A tool answers in `call.locale`, the language of the token's owner. A refusal is still returned with `isError`, not thrown.
-- **Codes are the interface.** Compare `code` and `details` (for example `details.reason`), never `message`: its text depends on who asks.
+- **Da los dos.** `new host.shared.PulsoError(code, { es, en })`. `message` es el lado inglés y `text` guarda los dos. Una cadena simple, `new host.shared.PulsoError(code, "…")`, sigue valiendo: se sirve igual en los dos idiomas.
+- **HTTP.** El cuerpo del error mantiene su forma, `{ error: { code, message, details } }`, con `message` en el idioma del `Accept-Language` de la petición (pesos de la RFC 9110; inglés sin la cabecera, con `*` o con otro idioma). La respuesta lleva `Content-Language` y `Vary: Accept-Language`. La aplicación web envía siempre el idioma que está en pantalla. Una ruta del módulo que redacta su propia respuesta lee el idioma con `host.shared.preferredLocale(c.req.header("accept-language"))`.
+- **Por las rutas de Pulso.** Lo que lanza la política o un oyente del módulo vuelve como un error nuevo (`host.shared.readableError`) que conserva el código, los dos idiomas y los detalles que se pueden copiar.
+- **MCP.** Una herramienta responde en `call.locale`, el idioma de la persona dueña del token. Un rechazo se sigue devolviendo con `isError`, no se lanza.
+- **Los códigos son la interfaz.** Compara `code` y `details` (por ejemplo `details.reason`), nunca `message`: su texto depende de quién pregunta.
 
 ## Marca
 

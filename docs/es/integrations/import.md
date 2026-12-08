@@ -1,3 +1,5 @@
+[English](../../integrations/import.md)
+
 # Importar desde Jira, Linear y Trello
 
 Trae tus proyectos de otra herramienta a Pulso con el archivo que esa herramienta te deja exportar. No hace falta darle a Pulso acceso a tu cuenta de Jira, Linear o Trello: Pulso solo lee el archivo que subes y no llama a ningún servicio externo.

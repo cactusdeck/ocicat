@@ -1,3 +1,5 @@
+[English](../../integrations/export.md)
+
 # Exportar
 
 Descarga tus datos para guardarlos o llevarlos a otra herramienta. Hay dos formatos y dos alcances:

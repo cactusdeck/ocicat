@@ -643,7 +643,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	// a token, and one used from another call's async context. They cannot stop
 	// the module itself from carrying work across calls: a callback queued by
 	// one call and run inside another's context, or the Response of a signIn
-	// handed to another call, still signs in (docs/extensiones.md says not to).
+	// handed to another call, still signs in (docs/extensions.md says not to).
 	const callers = new WeakMap<Request, Caller & { callId: object }>();
 	const runningCall = new AsyncLocalStorage<object>();
 

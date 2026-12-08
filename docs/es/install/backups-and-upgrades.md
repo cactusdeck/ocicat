@@ -1,3 +1,5 @@
+[English](../../install/backups-and-upgrades.md)
+
 # Copias de seguridad y actualizaciones
 
 Todo lo que Pulso guarda vive en **un solo volumen**, montado en `/data`. Las copias se hacen con la orden `pulso backup`, que viene dentro de la imagen. Los comandos de esta guía se ejecutan en la carpeta `deploy/` (donde está tu `docker-compose.yml`).
@@ -15,7 +17,7 @@ docker compose exec pulso pulso backup
 Escribe algo como:
 
 ```
-Copia creada en /data/backups/20261116-060236 (492 KB).
+Backup created in /data/backups/20261116-060236 (492 KB).
 ```
 
 El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, mes, día, hora, minuto y segundo.
@@ -25,12 +27,12 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 - La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes y la apariencia.
 - La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos. Las **integraciones de GitHub** tampoco funcionan: responden `404` a cada aviso de GitHub hasta que uses **Rotar secreto** en cada una (Integraciones → GitHub) y pegues el secreto nuevo en el webhook del repositorio. La **clave de licencia** tampoco se lee: vuelve a pegarla en Administración → Licencia.
 - Los **archivos** (`files/`): los adjuntos y los logos, si se guardan en el disco.
-- El **módulo** instalado en Administración → Licencia (`extensions/module.pulsomod`), si hay uno (también con S3: vive en el disco de datos). Al restaurar, el módulo queda como en la copia: si la copia no tenía, el actual se aparta. La clave de licencia va en la base, cifrada con `secret.key`: se lee con el de la misma copia. Ver [Licencia y módulo](../licencia.md).
+- El **módulo** instalado en Administración → Licencia (`extensions/module.pulsomod`), si hay uno (también con S3: vive en el disco de datos). Al restaurar, el módulo queda como en la copia: si la copia no tenía, el actual se aparta. La clave de licencia va en la base, cifrada con `secret.key`: se lee con el de la misma copia. Ver [Licencia y módulo](../license.md).
 - Un `manifest.json` que dice qué lleva la copia, para comprobarla al restaurar.
 
 ### Qué no incluye
 
-- **Los adjuntos y los logos guardados en S3.** Si usas almacenamiento S3 ([Configuración](configuracion.md#almacenamiento-s3)), la copia solo lleva la base, los ajustes, `secret.key` y el módulo; los adjuntos **y los logos** están en el bucket. **Los archivos del bucket** (el «cubo» donde el servicio S3 guarda los archivos) **hay que copiarlos aparte**, con la herramienta de tu proveedor (versionado del bucket o réplica). La orden te lo recuerda y te dice el bucket y el prefijo.
+- **Los adjuntos y los logos guardados en S3.** Si usas almacenamiento S3 ([Configuración](configuration.md#almacenamiento-s3)), la copia solo lleva la base, los ajustes, `secret.key` y el módulo; los adjuntos **y los logos** están en el bucket. **Los archivos del bucket** (el «cubo» donde el servicio S3 guarda los archivos) **hay que copiarlos aparte**, con la herramienta de tu proveedor (versionado del bucket o réplica). La orden te lo recuerda y te dice el bucket y el prefijo.
 - Los certificados de Caddy (se vuelven a pedir solos).
 - Tu archivo `.env`: guárdalo tú en un sitio seguro, lleva claves.
 
@@ -114,16 +116,16 @@ El `mkdir` hace falta en un volumen recién creado, donde la carpeta `/data/back
 
 Los mensajes de la orden dicen qué falta. Los más habituales:
 
-- **«Detén Pulso antes de restaurar»**: haz el paso 1.
-- **«La copia está incompleta»**: a la carpeta le falta `secret.key` o algún archivo que su `manifest.json` dice que lleva. Vuelve a copiarla **entera** y, si la subiste con `docker compose cp`, repite el `chown` de arriba (los archivos quedan a nombre de root). **Tus datos actuales no se tocaron.**
-- **«Pulso está migrando la base de datos…»**: espera a que termine, o mira el paso 1 si el servidor murió migrando.
-- **«… es una copia de solo archivos»** o **«… es una copia completa»**: la carpeta es del otro tipo. Una copia hecha con `--files-only` se restaura con `pulso restore --files-only <carpeta>`; una completa, sin la opción.
+- **«Stop Pulso before restoring»**: haz el paso 1.
+- **«The backup is incomplete»**: a la carpeta le falta `secret.key` o algún archivo que su `manifest.json` dice que lleva. Vuelve a copiarla **entera** y, si la subiste con `docker compose cp`, repite el `chown` de arriba (los archivos quedan a nombre de root). **Tus datos actuales no se tocaron.**
+- **«Pulso is migrating the database…»**: espera a que termine, o mira el paso 1 si el servidor murió migrando.
+- **«… is a files-only backup»** o **«… is a full backup»**: la carpeta es del otro tipo. Una copia hecha con `--files-only` se restaura con `pulso restore --files-only <carpeta>`; una completa, sin la opción.
 
 ## Restauración interrumpida: el archivo `.restore-in-progress`
 
 Restaurar mueve carpetas dentro de `/data`. Si el proceso se corta a mitad (apagón, disco lleno), deja un archivo, `/data/.restore-in-progress`, que significa «aquí puede haber datos viejos y restaurados mezclados». Mientras exista:
 
-- **Pulso no arranca.** Dice «Una restauración se interrumpió a mitad…». Como el contenedor tiene `restart: unless-stopped`, **se reinicia una y otra vez** hasta que lo resuelvas. No es un bucle mudo: cada intento escribe el mensaje en `docker compose logs pulso`.
+- **Pulso no arranca.** Dice «A restore was interrupted half-way…». Como el contenedor tiene `restart: unless-stopped`, **se reinicia una y otra vez** hasta que lo resuelvas. No es un bucle mudo: cada intento escribe el mensaje en `docker compose logs pulso`.
 - `pulso backup` y `pulso restore` también se niegan.
 
 Cómo arreglarlo, con el contenedor parado (`docker compose stop pulso`):
@@ -164,6 +166,6 @@ Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/be
 
 Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** (solo con SQLite: con PostgreSQL no hay copia previa, ver [PostgreSQL](postgresql.md#actualizar)) en `/data/backups/` (un archivo `pulso-<fecha>-pre-<migración>.db`, donde `<migración>` es el nombre de la primera migración pendiente; se conservan las 5 últimas) y luego migra. Lo mismo hace antes de aplicar las migraciones del módulo de Administración → Licencia: esas copias se llaman `pulso-<fecha>-pre-ext-<id>.db` (con el id del módulo) y tienen **su propio tope de 5**, así que las actualizaciones del módulo nunca borran las copias previas a actualizar Pulso. Esa copia es solo de la base, no de los adjuntos ni de los logos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
 
-Las versiones anteriores a la 1.0 guardaban la sesión en la cookie `pulso_session` también con https; ahora, con https, va en `__Host-pulso_session` ([Cookie de sesión](configuracion.md#cookie-de-sesión)). Al actualizar desde una de ellas **todos tienen que volver a iniciar sesión una vez**. Lo mismo pasa si cambias `PULSO_PUBLIC_URL` de `http://` a `https://` o al revés. A Google or GitHub sign-in that is halfway through while you update (its state cookie is now `__Host-pulso_oauth` on https) comes back as expired: start it again.
+Las versiones anteriores a la 1.0 guardaban la sesión en la cookie `pulso_session` también con https; ahora, con https, va en `__Host-pulso_session` ([Cookie de sesión](configuration.md#cookie-de-sesión)). Al actualizar desde una de ellas **todos tienen que volver a iniciar sesión una vez**. Lo mismo pasa si cambias `PULSO_PUBLIC_URL` de `http://` a `https://` o al revés. Un inicio de sesión con Google o GitHub que esté a medias mientras actualizas (su cookie de estado ahora es `__Host-pulso_oauth` en https) vuelve como caducado: empiézalo de nuevo.
 
 Para fijar una versión concreta en lugar de `latest`, pon `PULSO_IMAGE=ghcr.io/cactusdeck/pulso:<versión>` en `.env`.

@@ -1,3 +1,5 @@
+[English](../../install/troubleshooting.md)
+
 # Problemas frecuentes
 
 Empieza siempre por mirar lo que dicen los registros (en la carpeta `deploy/`):
@@ -35,7 +37,7 @@ El MCP es la conexión que deja a un asistente de IA usar Pulso (leer y crear ta
 - Tras añadir el conector, claude.ai te lleva a Pulso para que inicies sesión y autorices. Si esa página no abre, revisa que `PULSO_PUBLIC_URL` es exactamente la dirección con la que entras: las direcciones del inicio de sesión se construyen con ella.
 - Si usas Cloudflare, déjalo en «solo DNS» (ver arriba); con el proxy activado, además, comprueba que no recomprime ni retiene `/mcp`.
 
-## «No se puede escribir en PULSO_DATA_DIR (/data)»: el volumen tiene permisos que no son
+## «Cannot write to PULSO_DATA_DIR (/data)»: el volumen tiene permisos que no son
 
 El contenedor sale con el código 1 y el mensaje termina con la orden que lo arregla. Pasa cuando la carpeta del volumen tiene a root de dueño (por ejemplo, un volumen creado a mano o restaurado). Pulso no corre como root: su usuario es el `10001`. Ejecuta lo que dice el mensaje:
 
@@ -50,15 +52,15 @@ y arranca de nuevo con `docker compose up -d`. Si usas un volumen de Docker norm
 Mira `docker compose logs pulso`: dice por qué sale. Las causas habituales:
 
 - **Una variable mal escrita**: el mensaje dice cuál y cómo corregirla.
-- **S3 mal configurado**: el mensaje empieza por «No se puede usar el almacenamiento S3» y dice el código ([Configuración](configuracion.md#almacenamiento-s3)).
-- **Una restauración interrumpida**: «Una restauración se interrumpió a mitad…». El contenedor se reinicia en bucle hasta que lo resuelvas: ver [Restauración interrumpida](copias-y-actualizaciones.md#restauración-interrumpida-el-archivo-restore-in-progress).
+- **S3 mal configurado**: el mensaje empieza por «Cannot use the S3 storage» y dice el código ([Configuración](configuration.md#almacenamiento-s3)).
+- **Una restauración interrumpida**: «A restore was interrupted half-way…». El contenedor se reinicia en bucle hasta que lo resuelvas: ver [Restauración interrumpida](backups-and-upgrades.md#restauración-interrumpida-el-archivo-restore-in-progress).
 - **Base de una versión más nueva**: has bajado de versión. Vuelve a la versión anterior o restaura una copia.
 
 ## La instalación no pide enlace de configuración
 
 Si `PULSO_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Pulso **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador: **nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
 
-Si no ves la línea `Para configurar Pulso abre:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs pulso`.
+Si no ves la línea `To set up Pulso, open:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs pulso`.
 
 ## Un webhook a una dirección que no responde ralentiza Pulso
 
@@ -74,4 +76,4 @@ Por seguridad, Pulso no envía webhooks a direcciones privadas, a `http://` ni a
 
 ## Se me llena el disco
 
-Pulso rechaza subir archivos cuando queda menos de `PULSO_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuracion.md#pasar-de-disco-a-s3)).
+Pulso rechaza subir archivos cuando queda menos de `PULSO_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuration.md#pasar-de-disco-a-s3)).

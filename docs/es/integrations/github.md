@@ -1,3 +1,5 @@
+[English](../../integrations/github.md)
+
 # GitHub
 
 Conecta un repositorio de GitHub y las pull requests y los commits que nombran una tarea (por ejemplo `PUL-12`) se enlazan en su ficha. Si quieres, abrir o fusionar la pull request también mueve la tarea.
@@ -75,6 +77,6 @@ Detalles que conviene saber:
 
 ## Problemas frecuentes
 
-- **GitHub muestra un error rojo en «Recent Deliveries».** Abre la entrega y mira la respuesta. `404` casi siempre es un secreto equivocado o una integración borrada: rota el secreto y pégalo de nuevo. `400` con «El cuerpo no es JSON» es que el tipo de contenido no es `application/json`.
+- **GitHub muestra un error rojo en «Recent Deliveries».** Abre la entrega y mira la respuesta. `404` casi siempre es un secreto equivocado o una integración borrada: rota el secreto y pégalo de nuevo. `400` con «The body is not JSON» es que el tipo de contenido no es `application/json`.
 - **No aparece el «último evento recibido».** GitHub no llega a tu Pulso: comprueba que la dirección pública es alcanzable desde internet y que `PULSO_PUBLIC_URL` es la que usas en el navegador.
 - **La pull request no se enlazó.** Revisa que la clave esté escrita bien y que sea de un proyecto activo del espacio. Los cambios en el texto de una pull request ya abierta se leen cuando GitHub manda un nuevo evento (editarla, subir un commit, etc.).

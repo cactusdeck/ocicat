@@ -494,6 +494,81 @@
 			"path": "apps/web/src/features/tasks/markdown.ts",
 			"text": "del",
 			"why": "an HTML tag name, not the Spanish word"
+		},
+		{
+			"path": "docs/extensions.md",
+			"text": "[Español](es/extensions.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/install/README.md",
+			"text": "[Español](../es/install/README.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/install/backups-and-upgrades.md",
+			"text": "[Español](../es/install/backups-and-upgrades.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/install/configuration.md",
+			"text": "[Español](../es/install/configuration.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/install/platforms.md",
+			"text": "[Español](../es/install/platforms.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/install/postgresql.md",
+			"text": "[Español](../es/install/postgresql.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/install/troubleshooting.md",
+			"text": "[Español](../es/install/troubleshooting.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/integrations/export.md",
+			"text": "[Español](../es/integrations/export.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/integrations/github.md",
+			"text": "[Español](../es/integrations/github.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/integrations/import.md",
+			"text": "[Español](../es/integrations/import.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/integrations/webhooks.md",
+			"text": "[Español](../es/integrations/webhooks.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/license.md",
+			"text": "[Español](es/license.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "scripts/docs-integrations.test.mjs",
+			"text": "1 minuto, 5 minutos, 30 minutos y 2 horas",
+			"why": "what the Spanish guide must say"
+		},
+		{
+			"path": "scripts/docs-integrations.test.mjs",
+			"text": "tabulador",
+			"why": "what the Spanish guide must say"
+		},
+		{
+			"path": "scripts/docs-integrations.test.mjs",
+			"text": "retorno de carro",
+			"why": "what the Spanish guide must say"
 		}
 	]
 }

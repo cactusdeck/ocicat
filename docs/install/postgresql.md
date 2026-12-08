@@ -1,195 +1,197 @@
+[Español](../es/install/postgresql.md)
+
 # PostgreSQL
 
-Por defecto Pulso guarda los datos en un archivo SQLite dentro de `/data` y no hace falta nada más. Si prefieres un servidor **PostgreSQL** (por ejemplo, porque tu proveedor ya te da uno con copias automáticas), Pulso funciona igual con **PostgreSQL 14, 15, 16 o 17**.
+By default Pulso keeps its data in a SQLite file inside `/data` and nothing else is needed. If you would rather have a **PostgreSQL** server (for example, because your provider already gives you one with automatic backups), Pulso works the same with **PostgreSQL 14, 15, 16 or 17**.
 
-Una instalación con PostgreSQL **empieza vacía**: Pulso no pasa los datos de una instalación SQLite a PostgreSQL. Si ya usas Pulso con SQLite, sigue con él; pasar de uno a otro todavía no se puede hacer desde Pulso.
+An installation with PostgreSQL **starts empty**: Pulso does not move the data of a SQLite installation to PostgreSQL. If you already use Pulso with SQLite, stay with it; switching from one to the other cannot be done from Pulso yet.
 
-**PostgreSQL usa una carpeta de datos (un volumen `/data`) nueva.** No reutilices la de una instalación SQLite, ni al revés: los adjuntos, logos y fondos de `/data` son de **una** base, y con otra la limpieza los borraría por huérfanos. Pulso lo impide: se niega a arrancar (ver [La carpeta de datos es de una sola base](#la-carpeta-de-datos-es-de-una-sola-base)).
+**PostgreSQL uses a new data folder (a `/data` volume).** Do not reuse the one from a SQLite installation, nor the other way round: the attachments, logos and backgrounds in `/data` belong to **one** database, and with another one the cleanup would delete them as orphaned. Pulso prevents it: it refuses to start (see [The data folder belongs to one database](#the-data-folder-belongs-to-one-database)).
 
-Hay dos maneras de montarlo:
+There are two ways to set it up:
 
-- **[Con el compose de Pulso](#con-el-compose-de-pulso)**: Pulso, PostgreSQL 16 y Caddy en la misma máquina, con `deploy/docker-compose.postgres.yml`. Lo más sencillo.
-- **[Con un PostgreSQL que ya tienes](#con-un-postgresql-que-ya-tienes)** (tuyo o de un proveedor): creas la base y le das a Pulso su dirección.
+- **[With Pulso's compose file](#with-pulsos-compose-file)**: Pulso, PostgreSQL 16 and Caddy on the same machine, with `deploy/docker-compose.postgres.yml`. The simplest.
+- **[With a PostgreSQL you already have](#with-a-postgresql-you-already-have)** (yours or a provider's): you create the database and give Pulso its address.
 
-## Con el compose de Pulso
+## With Pulso's compose file
 
-`deploy/docker-compose.postgres.yml` es el mismo `docker-compose.yml` de la [instalación con Caddy](README.md) con un servicio más, `db` (la imagen oficial `postgres:16`, con su propio volumen y una comprobación de salud). Pulso no arranca hasta que PostgreSQL responde. Ninguno de los dos publica puertos: solo Caddy llega a Pulso, y solo Pulso llega a PostgreSQL.
+`deploy/docker-compose.postgres.yml` is the same `docker-compose.yml` as the [installation with Caddy](README.md) with one more service, `db` (the official `postgres:16` image, with its own volume and a health check). Pulso does not start until PostgreSQL answers. Neither of the two publishes ports: only Caddy reaches Pulso, and only Pulso reaches PostgreSQL.
 
-1. En una carpeta `deploy/` **nueva** (no la de una instalación SQLite que ya tengas: el volumen `/data` se llamaría igual y sería el mismo), crea el `.env` como en la instalación normal (`cp .env.example .env` y pon tu dominio en `PULSO_DOMAIN`).
-2. Añade al `.env` estas dos líneas:
+1. In a **new** `deploy/` folder (not that of a SQLite installation you already have: the `/data` volume would have the same name and be the same one), create the `.env` as in the normal installation (`cp .env.example .env` and put your domain in `PULSO_DOMAIN`).
+2. Add these two lines to the `.env`:
 
    ```sh
    COMPOSE_FILE=docker-compose.postgres.yml
-   POSTGRES_PASSWORD=pega-aquí-la-clave
+   POSTGRES_PASSWORD=paste-the-password-here
    ```
 
-   `COMPOSE_FILE` hace que **todas** las órdenes `docker compose` de las guías usen este archivo sin tener que escribir `-f`. Para la clave, genera una con:
+   `COMPOSE_FILE` makes **every** `docker compose` command in the guides use this file without having to type `-f`. For the password, generate one with:
 
    ```sh
    openssl rand -hex 24
    ```
 
-   **Solo letras y números**: la clave va dentro de la dirección de la base y un `@`, `/` o `:` la rompería. Si quieres otro usuario u otro nombre de base, pon también `POSTGRES_USER` y `POSTGRES_DB` (por defecto `pulso` los dos) **antes del primer arranque**: PostgreSQL los usa solo al crear su volumen.
+   **Letters and digits only**: the password goes inside the database address and an `@`, `/` or `:` would break it. If you want another user or another database name, also set `POSTGRES_USER` and `POSTGRES_DB` (both `pulso` by default) **before the first start**: PostgreSQL only uses them when it creates its volume.
 
-3. Arranca:
+3. Start:
 
    ```sh
    docker compose up -d
    ```
 
-El compose arma él solo `PULSO_DATABASE_URL` (`postgres://pulso:<clave>@db:5432/pulso`): no la escribas en el `.env`. Comprueba que Pulso usa PostgreSQL:
+The compose file builds `PULSO_DATABASE_URL` on its own (`postgres://pulso:<password>@db:5432/pulso`): do not write it in the `.env`. Check that Pulso uses PostgreSQL:
 
 ```sh
 docker compose exec pulso node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>r.text()).then(console.log)"
 ```
 
-Tiene que responder `{"ok":true,"database":"postgres"}`.
+It has to answer `{"ok":true,"database":"postgres"}`.
 
-**El volumen `/data` sigue haciendo falta**: ahí viven `secret.key` (la clave con la que se cifran los secretos guardados), los adjuntos y logos (`files/`) y las copias que hace `pulso backup --files-only`.
+**The `/data` volume is still needed**: `secret.key` (the key the stored secrets are encrypted with), the attachments and logos (`files/`) and the backups `pulso backup --files-only` makes live there.
 
-## Con un PostgreSQL que ya tienes
+## With a PostgreSQL you already have
 
-### Crear la base
+### Create the database
 
-Pulso necesita **una base para él solo** y un usuario que sea **su dueño**. Conectado a tu servidor como administrador (con `psql` o la consola de tu proveedor):
+Pulso needs **a database of its own** and a user who is **its owner**. Connected to your server as an administrator (with `psql` or your provider's console):
 
 ```sql
-CREATE ROLE pulso LOGIN PASSWORD 'una-clave-larga';
+CREATE ROLE pulso LOGIN PASSWORD 'a-long-password';
 CREATE DATABASE pulso OWNER pulso;
 ```
 
-- **Que el usuario sea el dueño (`OWNER`) de la base es obligatorio desde PostgreSQL 15**: desde esa versión, en el esquema `public` solo puede crear tablas el dueño de la base. Con otro usuario, Pulso no arranca («permission denied for schema public»).
-- Pulso crea sus tablas en el esquema **`public`**, que existe en toda base nueva. No lo borres ni lo renombres, y no cambies el `search_path` del usuario: las tablas se nombran entre sí con ese esquema.
-- No hace falta ser superusuario ni instalar extensiones.
+- **The user being the `OWNER` of the database is mandatory from PostgreSQL 15 on**: since that version, only the database owner can create tables in the `public` schema. With another user, Pulso does not start (“permission denied for schema public”).
+- Pulso creates its tables in the **`public`** schema, which exists in every new database. Do not delete or rename it, and do not change the user's `search_path`: the tables refer to each other with that schema.
+- You need neither superuser rights nor extensions.
 
-Si tu proveedor crea la base por ti desde su panel, normalmente el usuario que te da ya es su dueño. Si no lo es, pídeselo o crea la base con ese usuario.
+If your provider creates the database for you from its panel, the user it gives you is normally already its owner. If it is not, ask for it or create the database with that user.
 
-### La dirección: `PULSO_DATABASE_URL`
+### The address: `PULSO_DATABASE_URL`
 
-Pon en el `.env` (o en el panel de variables de tu plataforma):
-
-```sh
-PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso
-```
-
-Es `postgres://usuario:clave@servidor:puerto/base` (también vale `postgresql://`). Si la clave tiene caracteres especiales, escríbelos codificados: `@` es `%40`, `/` es `%2F`, `:` es `%3A` y `#` es `%23`. Pulso **nunca** escribe la dirección ni la clave en sus mensajes: cuando algo falla dice solo `servidor:puerto/base`.
-
-Sin `PULSO_DATABASE_URL` (o vacía), Pulso usa SQLite. Si quitas la variable en una instalación con PostgreSQL, Pulso no arranca con un SQLite nuevo sobre su carpeta de datos: ver [La carpeta de datos es de una sola base](#la-carpeta-de-datos-es-de-una-sola-base).
-
-### Cifrar la conexión (TLS)
-
-Si PostgreSQL está en otra máquina, cifra la conexión añadiendo `sslmode` a la dirección:
-
-- `?sslmode=require`: cifra, pero no comprueba el certificado del servidor.
-- `?sslmode=verify-full`: cifra **y** comprueba que el certificado es del servidor al que te conectas. Es lo recomendable. Sirve tal cual si el certificado lo firma una autoridad pública.
+Put this in the `.env` (or in your platform's variables panel):
 
 ```sh
-PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso?sslmode=verify-full
+PULSO_DATABASE_URL=postgres://pulso:a-long-password@db.example.com:5432/pulso
 ```
 
-Si tu proveedor usa su propia autoridad (te da un archivo como `ca.pem` o `root.crt`), cópialo al volumen de datos y nómbralo en la dirección:
+It is `postgres://user:password@host:port/database` (`postgresql://` also works). If the password has special characters, write them encoded: `@` is `%40`, `/` is `%2F`, `:` is `%3A` and `#` is `%23`. Pulso **never** writes the address or the password in its messages: when something fails it only says `host:port/database`.
+
+Without `PULSO_DATABASE_URL` (or with it empty), Pulso uses SQLite. If you remove the variable from an installation with PostgreSQL, Pulso does not start with a new SQLite over its data folder: see [The data folder belongs to one database](#the-data-folder-belongs-to-one-database).
+
+### Encrypt the connection (TLS)
+
+If PostgreSQL is on another machine, encrypt the connection by adding `sslmode` to the address:
+
+- `?sslmode=require`: encrypts, but does not check the server's certificate.
+- `?sslmode=verify-full`: encrypts **and** checks that the certificate belongs to the server you connect to. This is the recommended one. It works as it is if the certificate is signed by a public authority.
+
+```sh
+PULSO_DATABASE_URL=postgres://pulso:a-long-password@db.example.com:5432/pulso?sslmode=verify-full
+```
+
+If your provider uses its own authority (it gives you a file such as `ca.pem` or `root.crt`), copy it to the data volume and name it in the address:
 
 ```sh
 docker compose cp ./ca.pem pulso:/data/ca.pem
 ```
 
 ```sh
-PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso?sslmode=verify-full&sslrootcert=/data/ca.pem
+PULSO_DATABASE_URL=postgres://pulso:a-long-password@db.example.com:5432/pulso?sslmode=verify-full&sslrootcert=/data/ca.pem
 ```
 
-Algunos proveedores (Neon, por ejemplo) añaden `channel_binding=require` a la dirección que te dan. El cliente de PostgreSQL de Pulso no hace _channel binding_: Pulso quita ese parámetro, deja un aviso en el registro y se conecta con la clave (SCRAM-SHA-256) y el cifrado que pida `sslmode`. Otros parámetros que solo entienden las herramientas de PostgreSQL (`gssencmode`, por ejemplo) hacen que PostgreSQL rechace la conexión; el mensaje nombra el parámetro para que lo quites de la dirección.
+Some providers (Neon, for example) add `channel_binding=require` to the address they give you. Pulso's PostgreSQL client does not do _channel binding_: Pulso removes that parameter, leaves a warning in the log and connects with the password (SCRAM-SHA-256) and whatever encryption `sslmode` asks for. Other parameters that only PostgreSQL's own tools understand (`gssencmode`, for example) make PostgreSQL reject the connection; the message names the parameter so you can remove it from the address.
 
-## La carpeta de datos es de una sola base
+## The data folder belongs to one database
 
-La carpeta de datos (`/data`) guarda los archivos de **una** base: los adjuntos, logos y fondos están en `files/` (o en tu bucket S3) y sus filas en la base. Abierta con otra base (SQLite después de PostgreSQL, otra base PostgreSQL, una base nueva y vacía), ninguna fila apuntaría a esos archivos y la limpieza automática los borraría por huérfanos al minuto de arrancar.
+The data folder (`/data`) holds the files of **one** database: the attachments, logos and backgrounds are in `files/` (or in your S3 bucket) and their rows in the database. Opened with another database (SQLite after PostgreSQL, another PostgreSQL database, a new empty one), no row would point at those files and the automatic cleanup would delete them as orphaned a minute after starting.
 
-Por eso Pulso apunta en `/data/database.json` de qué base es la carpeta: el tipo (`sqlite` o `postgres`) y un identificador al azar de la instalación, que la base guarda también. **Nunca** la dirección ni la contraseña. Pulso lo escribe solo en el primer arranque (también en una instalación SQLite que actualiza a esta versión, sin decir nada) y, en cada arranque, **se niega a arrancar** si no coincide:
+That is why Pulso notes in `/data/database.json` which database the folder belongs to: the kind (`sqlite` or `postgres`) and a random identifier of the installation, which the database keeps too. **Never** the address or the password. Pulso writes it on its own at the first start (also on a SQLite installation that upgrades to this version, without saying anything) and, at every start, **refuses to start** if it does not match:
 
-- La carpeta es de una instalación con SQLite y ahora `PULSO_DATABASE_URL` apunta a PostgreSQL (por ejemplo, porque activaste `COMPOSE_FILE=docker-compose.postgres.yml` en el `.env` de una instalación SQLite), o al revés: una instalación con PostgreSQL que perdió `PULSO_DATABASE_URL`. Con `database.json`, Pulso ni se conecta ni crea un `pulso.db` nuevo. Si la carpeta es de una instalación SQLite de antes de esta versión (con `pulso.db` y sin `database.json`), Pulso abre PostgreSQL para leer su identificador y se niega igual, sin borrar nada.
-- La base es otra: su identificador no es el de la carpeta.
-- La base es nueva o está vacía (nadie la ha configurado) y ya hay archivos guardados. También sin `database.json`: una instalación nueva, con un volumen nuevo, que usa **el mismo bucket S3 y el mismo prefijo** (`PULSO_S3_PREFIX`) que otra, o una carpeta en la que se restauraron los archivos con `pulso restore --files-only` **antes** que la base. Con S3, cada instalación necesita su bucket o su prefijo. Con PostgreSQL, si Pulso ya arrancó sobre la base que querías restaurar, ya creó sus tablas en ella: vacíala con `dropdb` y `createdb` y restaura el volcado con `pg_restore`, como en [Restaurar](#restaurar), antes de volver a arrancar. Para saber si hay archivos, Pulso mira solo la primera página del listado del bucket (una petición), nunca el bucket entero.
+- The folder belongs to a SQLite installation and now `PULSO_DATABASE_URL` points at PostgreSQL (for example, because you turned on `COMPOSE_FILE=docker-compose.postgres.yml` in the `.env` of a SQLite installation), or the other way round: a PostgreSQL installation that lost `PULSO_DATABASE_URL`. With `database.json`, Pulso neither connects nor creates a new `pulso.db`. If the folder belongs to a SQLite installation from before this version (with `pulso.db` and without `database.json`), Pulso opens PostgreSQL to read its identifier and refuses all the same, without deleting anything.
+- The database is a different one: its identifier is not the folder's.
+- The database is new or empty (nobody has set it up) and there are already stored files. Also without `database.json`: a new installation, with a new volume, that uses **the same S3 bucket and the same prefix** (`PULSO_S3_PREFIX`) as another one, or a folder where the files were restored with `pulso restore --files-only` **before** the database. With S3, each installation needs its own bucket or prefix. With PostgreSQL, if Pulso already started on the database you meant to restore, it already created its tables in it: empty it with `dropdb` and `createdb` and restore the dump with `pg_restore`, as in [Restore](#restore), before starting again. To know whether there are files, Pulso looks only at the first page of the bucket listing (one request), never the whole bucket.
 
-El mensaje explica qué pasó. Qué hacer:
+The message explains what happened. What to do:
 
-- **Si te equivocaste**, vuelve a poner la base de antes (o quita `PULSO_DATABASE_URL`) y arranca.
-- **Si quieres una instalación nueva**, usa otra carpeta de datos (otro volumen; con el compose de Pulso, otra carpeta `deploy/` u otro `COMPOSE_PROJECT_NAME`).
-- **Si de verdad quieres que esta carpeta pase a la base nueva**, sabiendo que los archivos de la otra instalación se borrarán, arranca **una vez** con `PULSO_ADOPT_DATABASE=<código>`, con el código de 12 caracteres que da el mensaje. El código sale de la base que se abre (o, si la carpeta es del otro tipo de base, de la base que nombra la configuración: el archivo SQLite o usuario, servidor, puerto y base de PostgreSQL, sin la contraseña), de lo que dice `database.json` y de un valor al azar que Pulso guarda en `/data/.adopt-nonce` (solo legible por Pulso) desde la primera negativa. Las negativas siguientes dan el mismo código mientras ese archivo exista. Al adoptar, Pulso borra `.adopt-nonce`, reescribe `database.json` para la base que abre y lo dice en el registro. También lo borra en cualquier arranque normal. Así un código ya dado no vuelve a valer nunca: ni si dejas la variable puesta, ni si luego restauras una copia o borras `database.json` y la carpeta vuelve a un estado de antes. Una negativa posterior pide siempre un código nuevo. Cualquier otro valor (`1`, un identificador, un código de otra vez) no adopta nada: Pulso se niega y da el código correcto. Si Pulso no puede escribir `.adopt-nonce`, se niega sin dar ningún código hasta que arregles los permisos de la carpeta de datos.
+- **If you made a mistake**, put the previous database back (or remove `PULSO_DATABASE_URL`) and start.
+- **If you want a new installation**, use another data folder (another volume; with Pulso's compose file, another `deploy/` folder or another `COMPOSE_PROJECT_NAME`).
+- **If you really want this folder to move to the new database**, knowing that the other installation's files will be deleted, start **once** with `PULSO_ADOPT_DATABASE=<code>`, with the 12-character code the message gives. The code comes from the database being opened (or, if the folder belongs to the other kind of database, from the database the configuration names: the SQLite file, or the PostgreSQL user, host, port and database, without the password), from what `database.json` says and from a random value Pulso keeps in `/data/.adopt-nonce` (readable only by Pulso) since the first refusal. Later refusals give the same code while that file exists. On adopting, Pulso deletes `.adopt-nonce`, rewrites `database.json` for the database it opens and says so in the log. It also deletes it on any normal start. So a code already given is never valid again: not if you leave the variable set, and not if you later restore a backup or delete `database.json` and the folder goes back to an earlier state. A later refusal always asks for a new code. Any other value (`1`, an identifier, a code from another time) adopts nothing: Pulso refuses and gives the right code. If Pulso cannot write `.adopt-nonce`, it refuses without giving any code until you fix the data folder's permissions.
 
-Además, mientras la base no tenga a nadie (antes de la configuración inicial), la limpieza no borra ningún archivo y lo dice una vez en el registro.
+Also, while the database has nobody in it (before the initial setup), the cleanup deletes no files and says so once in the log.
 
-`pulso restore` (con SQLite) aparta `database.json` junto con lo demás: al arrancar, Pulso lo vuelve a escribir para la base restaurada. Con PostgreSQL, un volcado restaurado con `pg_restore` lleva el identificador de la instalación, así que la carpeta sigue coincidiendo.
+`pulso restore` (with SQLite) sets `database.json` aside with the rest: at startup, Pulso writes it again for the restored database. With PostgreSQL, a dump restored with `pg_restore` carries the installation's identifier, so the folder still matches.
 
-## Conexiones: `PULSO_DATABASE_POOL`
+## Connections: `PULSO_DATABASE_POOL`
 
-Pulso abre **10 conexiones** a la vez como máximo, y una más aparte para el bloqueo de abajo. Con `PULSO_DATABASE_POOL` lo cambias, entre `2` y `50`. Súbelo solo si tienes muchas personas usando Pulso a la vez y PostgreSQL admite esas conexiones (mira `max_connections` en tu plan); bájalo si tu proveedor te da pocas.
+Pulso opens at most **10 connections** at a time, plus one more for the lock below. You change it with `PULSO_DATABASE_POOL`, between `2` and `50`. Raise it only if you have many people using Pulso at once and PostgreSQL allows those connections (check `max_connections` on your plan); lower it if your provider gives you few.
 
-## Un solo Pulso por base
+## One Pulso per database
 
-Pulso funciona como **un solo proceso**. Al arrancar toma un bloqueo en la base, en una conexión aparte. Un segundo Pulso con la misma `PULSO_DATABASE_URL` se niega a arrancar con el mensaje:
+Pulso runs as **a single process**. At startup it takes a lock on the database, on a separate connection. A second Pulso with the same `PULSO_DATABASE_URL` refuses to start with the message:
 
-> Otro Pulso ya usa esta base de datos (servidor:puerto/base)…
+> Another Pulso is already using this database (host:port/database)…
 
-Esto evita que dos servidores escriban a la vez y estropeen los datos. Por eso:
+This keeps two servers from writing at once and corrupting the data. So:
 
-- No escales Pulso a varias réplicas en tu plataforma: déjalo en **una**.
-- Al actualizar, la plataforma tiene que **parar el viejo antes de arrancar el nuevo**: mientras el viejo siga en marcha, el nuevo no arranca.
-- La conexión tiene que ser de sesión: directa a PostgreSQL, o a un PgBouncer en modo **«session»**. Los agrupadores en modo «transaction» (PgBouncer en ese modo y otros parecidos) **no se admiten**: reparten las consultas de una sesión entre varias conexiones del servidor y el bloqueo de un solo proceso no se mantendría.
+- Do not scale Pulso to several replicas on your platform: leave it at **one**.
+- When upgrading, the platform has to **stop the old one before starting the new one**: while the old one keeps running, the new one does not start.
+- The connection has to be a session one: directly to PostgreSQL, or to a PgBouncer in **“session”** mode. Poolers in “transaction” mode (PgBouncer in that mode and similar ones) **are not supported**: they spread the queries of one session over several server connections and the single-process lock would not hold.
 
-Pulso prepara las consultas cortas en cada conexión (sentencias preparadas): así cada una cuesta una ida y vuelta en vez de dos. Si entre Pulso y PostgreSQL hay un agrupador o un proxy que rechaza las sentencias preparadas con nombre, incluso en modo «session», añade `prepare=false` a la dirección y Pulso no preparará ninguna (no sirve para usar un agrupador en modo «transaction»: ese sigue sin admitirse por el bloqueo):
+Pulso prepares short queries on each connection (prepared statements): that way each one costs one round trip instead of two. If there is a pooler or proxy between Pulso and PostgreSQL that rejects named prepared statements, even in “session” mode, add `prepare=false` to the address and Pulso will prepare none (it does not help with a pooler in “transaction” mode: that one is still not supported because of the lock):
 
 ```
-PULSO_DATABASE_URL=postgres://pulso:una-clave-larga@db.miempresa.com:5432/pulso?prepare=false
+PULSO_DATABASE_URL=postgres://pulso:a-long-password@db.example.com:5432/pulso?prepare=false
 ```
 
-Si la dirección ya lleva otros parámetros, únelos con `&` (`?sslmode=verify-full&prepare=false`).
+If the address already has other parameters, join them with `&` (`?sslmode=verify-full&prepare=false`).
 
-El bloqueo dura lo que dura esa conexión. Si se corta (PostgreSQL se reinicia, el proveedor hace mantenimiento, se cae la red), Pulso lo nota al momento o, como mucho, en 30 segundos (lo comprueba cada 30 s) y lo vuelve a pedir en una conexión nueva:
+The lock lasts as long as that connection. If it is cut (PostgreSQL restarts, the provider does maintenance, the network drops), Pulso notices at once or, at most, within 30 seconds (it checks every 30 s) and asks for it again on a new connection:
 
-- Si lo consigue, sigue funcionando y lo dice en el registro («Pulso recuperó el bloqueo…»).
-- Si PostgreSQL no responde, lo dice en el registro y lo vuelve a intentar tras 1, 2, 4… segundos, hasta cada 30 s, mientras haga falta.
-- Si mientras tanto **otro Pulso** tomó el bloqueo, este se detiene de forma ordenada con el **código de salida 3** («Otro Pulso tomó el bloqueo…»), para que nunca escriban dos a la vez. Si tu plataforma lo vuelve a arrancar, ese arranque se negará mientras el otro siga en marcha: busca y para el proceso que sobra.
+- If it gets it, it keeps working and says so in the log (“Pulso got the PostgreSQL lock back…”).
+- If PostgreSQL does not answer, it says so in the log and tries again after 1, 2, 4… seconds, up to every 30 s, for as long as needed.
+- If meanwhile **another Pulso** took the lock, this one stops in an orderly way with **exit code 3** (“Another Pulso took the lock…”), so that two never write at once. If your platform starts it again, that start will be refused while the other one keeps running: find and stop the extra process.
 
-Al arrancar, Pulso prueba la conexión hasta 3 veces en unos 10 segundos y comprueba la versión: con PostgreSQL 13 o anterior no arranca; con una más nueva que 17 arranca y deja un aviso en el registro. Lo demás está en [Configuración](configuracion.md#base-de-datos).
+At startup, Pulso tries the connection up to 3 times in about 10 seconds and checks the version: with PostgreSQL 13 or older it does not start; with one newer than 17 it starts and leaves a warning in the log. The rest is in [Configuration](configuration.md#database).
 
-## Copias de seguridad
+## Backups
 
-Con PostgreSQL la copia tiene **dos partes**, y necesitas las dos:
+With PostgreSQL the backup has **two parts**, and you need both:
 
-1. **La base de datos**, con `pg_dump` o con las copias automáticas de tu proveedor. `pulso backup` **no** la copia: si lo ejecutas sin más, te explica cómo hacerlo y termina con el código 2.
-2. **`secret.key` y los archivos** (adjuntos y logos), con `pulso backup --files-only`. Sin `secret.key`, los secretos guardados (webhooks, integraciones de GitHub, la contraseña del correo, la clave de licencia) no se pueden leer.
+1. **The database**, with `pg_dump` or with your provider's automatic backups. `pulso backup` does **not** copy it: if you run it on its own, it explains how to do it and exits with code 2.
+2. **`secret.key` and the files** (attachments and logos), with `pulso backup --files-only`. Without `secret.key`, the stored secrets (webhooks, GitHub integrations, the mail password, the license key) cannot be read.
 
-### Hacer la copia
+### Make the backup
 
-Con el compose de Pulso, desde la carpeta `deploy/` y con Pulso en marcha:
+With Pulso's compose file, from the `deploy/` folder and with Pulso running:
 
 ```sh
 (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > pulso-$(date +%Y%m%d-%H%M%S).dump)
 docker compose exec pulso pulso backup --files-only
 ```
 
-La primera orden deja la base en un archivo `pulso-<fecha>.dump` en la carpeta en la que estás (si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, cámbialos también aquí). El `umask 077` hace que solo tu usuario pueda leerlo (permisos 0600, como las copias de `pulso backup`): lleva las contraseñas (cifradas con hash) y los secretos cifrados, entre ellos la clave de licencia: para leerlos hace falta el `secret.key` de la instalación, que va en la copia `--files-only`. La segunda crea `/data/backups/<sello>/` con `secret.key`, `files/`, el módulo de Administración → Licencia (si hay uno) y un `manifest.json`, igual que una copia normal pero sin la base. Pulso guarda las 7 copias `--files-only` más recientes.
+The first command leaves the database in a file `pulso-<date>.dump` in the folder you are in (if you changed `POSTGRES_USER` or `POSTGRES_DB`, change them here too). The `umask 077` makes it readable only by your user (permissions 0600, like the backups of `pulso backup`): it holds the passwords (hashed) and the encrypted secrets, the license key among them: reading them takes the installation's `secret.key`, which goes in the `--files-only` backup. The second one creates `/data/backups/<stamp>/` with `secret.key`, `files/`, the module from Administration → License (if there is one) and a `manifest.json`, the same as a normal backup but without the database. Pulso keeps the 7 most recent `--files-only` backups.
 
-Con un PostgreSQL externo, ejecuta `pg_dump` desde una máquina que llegue al servidor (la versión de `pg_dump` tiene que ser igual o más nueva que la del servidor):
+With an external PostgreSQL, run `pg_dump` from a machine that can reach the server (the `pg_dump` version has to be the same as the server's or newer):
 
 ```sh
-(umask 077; pg_dump -Fc -h db.miempresa.com -U pulso -f pulso-20261116-060236.dump pulso)
+(umask 077; pg_dump -Fc -h db.example.com -U pulso -f pulso-20261116-060236.dump pulso)
 ```
 
-`pg_dump` te pide la clave; para un `cron`, guárdala en `~/.pgpass` en vez de escribirla en la orden. Si usas `sslmode`, ponlo delante: `(umask 077; PGSSLMODE=verify-full pg_dump …)`. Si tu proveedor hace copias automáticas (con vuelta a un momento dado), puedes usarlas en lugar de `pg_dump`; la parte de `--files-only` sigue haciendo falta.
+`pg_dump` asks you for the password; for a `cron`, keep it in `~/.pgpass` instead of writing it in the command. If you use `sslmode`, put it in front: `(umask 077; PGSSLMODE=verify-full pg_dump …)`. If your provider makes automatic backups (with point-in-time recovery), you can use them instead of `pg_dump`; the `--files-only` part is still needed.
 
-Una copia diaria a las 3:00 con `cron` (cambia la ruta por la tuya):
+A daily backup at 3:00 with `cron` (change the path to yours):
 
 ```
-0 3 * * * cd /ruta/a/pulso/deploy && (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > "$HOME/pulso-$(date +\%Y\%m\%d).dump") && docker compose exec -T pulso pulso backup --files-only >> "$HOME/pulso-backup.log" 2>&1
+0 3 * * * cd /path/to/pulso/deploy && (umask 077; docker compose exec -T db pg_dump -Fc -U pulso pulso > "$HOME/pulso-$(date +\%Y\%m\%d).dump") && docker compose exec -T pulso pulso backup --files-only >> "$HOME/pulso-backup.log" 2>&1
 ```
 
-Como con SQLite, **saca las copias del servidor** con regularidad y guárdalas donde solo tú tengas acceso: llevan `secret.key` y la base con las contraseñas (cifradas con hash) de todas las personas. Cómo sacar la carpeta de `/data/backups` está en [Copias de seguridad](copias-y-actualizaciones.md#sacar-la-copia-del-servidor).
+As with SQLite, **get the backups off the server** regularly and keep them where only you have access: they hold `secret.key` and the database with everyone's passwords (hashed). How to take the folder out of `/data/backups` is in [Backups](backups-and-upgrades.md#get-the-backup-off-the-server).
 
-### Restaurar
+### Restore
 
-Restaurar la base **reemplaza todo lo que tiene**. Hazlo con Pulso parado y sobre una base **vacía** (si restauras encima de una base con datos, `pg_restore` falla a mitad).
+Restoring the database **replaces everything it holds**. Do it with Pulso stopped and on an **empty** database (if you restore on top of a database with data, `pg_restore` fails half-way).
 
-Con el compose de Pulso, desde la carpeta `deploy/` (cambia los nombres de archivo y de carpeta por los tuyos):
+With Pulso's compose file, from the `deploy/` folder (change the file and folder names to yours):
 
 ```sh
 docker compose stop pulso
@@ -200,20 +202,20 @@ docker compose run --rm --no-deps pulso pulso restore --files-only /data/backups
 docker compose start pulso
 ```
 
-- `dropdb` borra la base actual. Si prefieres guardarla, haz antes un `pg_dump` de lo que hay.
-- `pg_restore` con `--no-owner` deja todo a nombre del usuario de Pulso, y con `--exit-on-error` se detiene en el primer error en vez de dejar una base a medias sin avisar.
-- `pulso restore --files-only` solo pone `secret.key`, `files/` y el módulo de la copia; lo que había queda en `/data/before-restore-<sello>/`. Se niega con Pulso en marcha, y también si la carpeta no es una copia `--files-only` (una copia completa de SQLite se restaura con `pulso restore`, sin la opción).
+- `dropdb` deletes the current database. If you would rather keep it, make a `pg_dump` of what is there first.
+- `pg_restore` with `--no-owner` leaves everything owned by Pulso's user, and with `--exit-on-error` it stops at the first error instead of silently leaving a half-done database.
+- `pulso restore --files-only` only puts in the `secret.key`, `files/` and module from the backup; what was there stays in `/data/before-restore-<stamp>/`. It refuses with Pulso running, and also if the folder is not a `--files-only` backup (a full SQLite backup is restored with `pulso restore`, without the option).
 
-Con un PostgreSQL externo es lo mismo: para Pulso, vacía la base (bórrala y créala con el mismo dueño, o crea otra y cambia `PULSO_DATABASE_URL`), restaura con `pg_restore --no-owner --exit-on-error -h <servidor> -U <usuario> -d <base> <archivo>.dump`, restaura los archivos con `pulso restore --files-only <carpeta>` y arranca Pulso.
+With an external PostgreSQL it is the same: stop Pulso, empty the database (drop it and create it with the same owner, or create another one and change `PULSO_DATABASE_URL`), restore with `pg_restore --no-owner --exit-on-error -h <host> -U <user> -d <database> <file>.dump`, restore the files with `pulso restore --files-only <folder>` and start Pulso.
 
-Usa siempre la base y los archivos **del mismo momento** (las dos copias de la misma noche). Una base más nueva que los archivos tendrá adjuntos que no se encuentran.
+Always use the database and the files **from the same moment** (the two backups of the same night). A database newer than the files will have attachments that cannot be found.
 
-## Actualizar
+## Upgrade
 
-Con SQLite, Pulso guarda una copia de la base antes de cada migración. **Con PostgreSQL no hay copia previa**: Pulso actualiza la base directamente y lo dice en el registro. Así que, antes de actualizar, haz la copia de arriba (`pg_dump` y `pulso backup --files-only`) y luego:
+With SQLite, Pulso saves a copy of the database before each migration. **With PostgreSQL there is no copy beforehand**: Pulso updates the database directly and says so in the log. So, before upgrading, make the backup above (`pg_dump` and `pulso backup --files-only`) and then:
 
 ```sh
 docker compose pull && docker compose up -d
 ```
 
-Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
+A database from a **newer** version than the image's is not opened: Pulso stops with a message instead of damaging it.
