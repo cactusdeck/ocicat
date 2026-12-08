@@ -303,7 +303,10 @@ function renamedApp(ctx: Pick<Ctx, "hooks">, e: unknown): unknown {
 		return e;
 	return new PulsoError(
 		e.code,
-		e.message.replace(DEFAULT_APP_NAME, app),
+		{
+			es: e.text.es.replace(DEFAULT_APP_NAME, app),
+			en: e.text.en.replace(DEFAULT_APP_NAME, app),
+		},
 		e.details,
 	);
 }

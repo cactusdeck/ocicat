@@ -524,6 +524,14 @@ describe("exportTasksCsv", () => {
 		expect(full[expected.indexOf("Cycle")]).toBe("Cycle 1");
 	});
 
+	it("Pulso itself gets the header in English", async () => {
+		const w = await world();
+		const text = await collect(
+			exportTasksCsv(w.ctx, { kind: "system" }, { workspaceId: w.ws.id }),
+		);
+		expect(header(text)).toBe(CSV_COLUMNS_EN.join(","));
+	});
+
 	it("a person with no language of their own gets the header in English", async () => {
 		const w = await world();
 		await w.ctx.db

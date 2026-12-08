@@ -137,6 +137,24 @@ describe("host.workspaces.guardTokenWrites", { timeout: 30_000 }, () => {
 		expect(read.isError, read.text).toBe(false);
 	});
 
+	it("a batch create under the pause is refused in the agent's language, headline and body alike", async () => {
+		const w = await world();
+		await w.guard("agents");
+		await w.t.extensions.deactivate();
+		const client = await w.connect(w.token);
+		const args = { issues: [{ project: "OPN", title: "No" }] };
+		await w.locale("es");
+		const es = await ask(client, "create_issue", args);
+		expect(es.isError).toBe(true);
+		expect(es.text.split("\n")[0]).toBe(
+			`Sin permiso: ${TOKEN_WRITES_PAUSED.es}`,
+		);
+		await w.locale("en");
+		const en = await ask(client, "create_issue", args);
+		expect(en.isError).toBe(true);
+		expect(en.text.split("\n")[0]).toBe(`Not allowed: ${EN}`);
+	});
+
 	it("a replacement by the same id never pauses a call in flight", async () => {
 		const w = await world();
 		await w.guard("agents");

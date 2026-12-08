@@ -300,7 +300,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 		const text = await after((w) =>
 			setUserDisabled(w.t.ctx, w.admin, w.bea.user.id, true),
 		);
-		expect(text).toContain("Not signed in");
+		expect(text).toContain("Sin sesión válida");
 	});
 
 	it("a revoked token", async () => {
@@ -311,7 +311,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 				id,
 			),
 		);
-		expect(text).toContain("Not signed in");
+		expect(text).toContain("Sin sesión válida");
 	});
 
 	it("an expired token", async () => {
@@ -321,7 +321,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 				.set({ expiresAt: w.t.ctx.now() - 1 })
 				.where(eq(schema.apiTokens.id, id)),
 		);
-		expect(text).toContain("Not signed in");
+		expect(text).toContain("Sin sesión válida");
 	});
 
 	it("someone who left the workspace", async () => {
@@ -384,6 +384,20 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 			(a) => Object.assign(a, { agentSessionId: ["x"] }),
 		],
 	];
+	it("a forged actor whose person does not exist is answered in English", async () => {
+		const w = await world({ policy: async () => true });
+		await w.task();
+		const { held } = await w.hold(w.bea.client, "list_projects", {}, "read", [
+			w.open.id,
+		]);
+		const bad = w.forged(held, (a) =>
+			Object.assign(a as TokenActor, { userId: "nobody" }),
+		);
+		const reply = await w.run(bad);
+		expect(reply.isError).toBe(true);
+		expect(textOf(reply)).toContain("Not signed in");
+	});
+
 	it.each(forgeries)("a forged actor, %s", async (_what, forge) => {
 		const w = await world({ policy: async () => true });
 		await w.task();
@@ -395,7 +409,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 		for (const over of [{}, { name: "add_comment", input: COMMENT }]) {
 			const reply = await w.run(bad, over);
 			expect(reply.isError).toBe(true);
-			expect(textOf(reply)).toContain("Not signed in");
+			expect(textOf(reply)).toContain("Sin sesión válida");
 		}
 		expect(await w.state()).toEqual(before);
 	});

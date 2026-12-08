@@ -112,22 +112,34 @@ export function parseStoredText(raw: string | null): Text | null {
 	return { es: raw, en: raw };
 }
 
+/** `message` as a `Text` with two strings, each side read once. */
+function bothSides(message: Text | string, fallback: string): Text {
+	if (typeof message === "string") return { es: message, en: message };
+	const { es, en } = message as { es?: unknown; en?: unknown };
+	const one = typeof es === "string" ? es : typeof en === "string" ? en : null;
+	return {
+		es: typeof es === "string" ? es : (one ?? fallback),
+		en: typeof en === "string" ? en : (one ?? fallback),
+	};
+}
+
 export class PulsoError extends Error {
 	readonly code: ErrorCode;
 	/** What a person reads, in both languages; `message` is its English side. */
 	readonly text: Text;
 	readonly details?: Record<string, unknown>;
 
-	/** `message` as a plain string is served unchanged in both languages. */
+	/**
+	 * `message` as a plain string is served unchanged in both languages. A
+	 * `Text` side that is no string (an untyped module's) takes the other
+	 * side, and the code when neither is one.
+	 */
 	constructor(
 		code: ErrorCode,
 		message: Text | string,
 		details?: Record<string, unknown>,
 	) {
-		const text: Text =
-			typeof message === "string"
-				? { es: message, en: message }
-				: { es: message.es, en: message.en };
+		const text = bothSides(message, code);
 		super(text.en);
 		this.name = "PulsoError";
 		this.code = code;
@@ -135,6 +147,16 @@ export class PulsoError extends Error {
 		if (details !== undefined) this.details = details;
 	}
 }
+
+/**
+ * `err` again with `extra` added to its details: the same code and both
+ * languages. What a batch says to name the item that failed.
+ */
+export const withDetails = (
+	err: PulsoError,
+	extra: Record<string, unknown>,
+): PulsoError =>
+	new PulsoError(err.code, err.text, { ...err.details, ...extra });
 
 /** The one 401 for "no usable session", so every layer words it the same. */
 export const unauthenticated = () =>

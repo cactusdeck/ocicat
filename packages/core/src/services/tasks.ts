@@ -19,6 +19,7 @@ import {
 	type TaskWarning,
 	type UpdateTaskInput,
 	UpdateTaskInput as UpdateTaskInputSchema,
+	withDetails,
 } from "@cactusdeck/pulso-shared";
 import {
 	and,
@@ -307,9 +308,7 @@ export interface TaskToolFields {
 
 /** Adds the position of the failing item to a rejection, keeping its code and details. */
 function withDetail(e: unknown, extra: Record<string, unknown>): unknown {
-	return e instanceof PulsoError
-		? new PulsoError(e.code, e.message, { ...e.details, ...extra })
-		: e;
+	return e instanceof PulsoError ? withDetails(e, extra) : e;
 }
 
 const wrongCount = (max: number) =>

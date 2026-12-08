@@ -11,7 +11,7 @@ import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import { createComment } from "./comments";
 import { getProject, listProjects } from "./projects";
 import { getTask } from "./taskReads";
-import { createTask, updateTask } from "./tasks";
+import { createTask, createTasks, updateTask } from "./tasks";
 import {
 	setTokenWriteGuard,
 	TOKEN_WRITES_PAUSED,
@@ -65,6 +65,7 @@ const paused = async (p: Promise<unknown>) => {
 	const err = await rejection(p);
 	expect(err?.code).toBe("forbidden");
 	expect(err?.text?.es).toBe(TOKEN_WRITES_PAUSED.es);
+	expect(err?.message).toBe(TOKEN_WRITES_PAUSED.en);
 	expect(err?.details).toEqual({ reason: "token_writes_paused" });
 };
 
@@ -94,6 +95,17 @@ describe("a pause of agents' tokens set by «sample»", () => {
 		await paused(updateTask(ctx, bot, task.id, { title: "No" }));
 		await paused(createComment(ctx, bot, task.id, { body: "No" }));
 		await paused(createTask(ctx, bot, { projectId: project.id, title: "No" }));
+	});
+
+	it("a batch create keeps both languages of the refusal, with the item", async () => {
+		const { ctx, bot, project, guard } = await setup();
+		await guard({ extensionId: "sample", who: "agents" });
+		const err = await rejection(
+			createTasks(ctx, bot, [{ projectId: project.id, title: "No" }]),
+		);
+		expect(err?.code).toBe("forbidden");
+		expect(err?.text).toEqual(TOKEN_WRITES_PAUSED);
+		expect(err?.details).toEqual({ reason: "token_writes_paused", index: 0 });
 	});
 
 	it("the agent's token still reads", async () => {

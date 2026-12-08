@@ -39,6 +39,7 @@ import {
 	requireUser,
 	resolveRefs,
 	restoreTask,
+	schema,
 	searchTasks,
 	setReaction,
 	templateDefaults,
@@ -101,11 +102,13 @@ import {
 	type UpdateIssueInput,
 	type UpdateTaskInput,
 	unauthenticated,
+	withDetails,
 } from "@cactusdeck/pulso-shared";
 import type {
 	McpServer,
 	RegisteredTool,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { eq } from "drizzle-orm";
 import { todayIn } from "../cycleJobs";
 import type { ExtensionCall } from "../extensions/host";
 import type { Intake } from "../intake";
@@ -207,8 +210,7 @@ async function atItem<T>(index: number, fn: () => Promise<T>): Promise<T> {
 	try {
 		return await fn();
 	} catch (e) {
-		if (e instanceof PulsoError)
-			throw new PulsoError(e.code, e.message, { ...e.details, index });
+		if (e instanceof PulsoError) throw withDetails(e, { index });
 		throw e;
 	}
 }
@@ -688,8 +690,7 @@ async function fieldsPerProject(
 			const r = await resolve(c, { task: ref, fields });
 			if (r.fields) out[task.projectId] = r.fields;
 		} catch (e) {
-			if (e instanceof PulsoError)
-				throw new PulsoError(e.code, e.message, { ...e.details, task: ref });
+			if (e instanceof PulsoError) throw withDetails(e, { task: ref });
 			throw e;
 		}
 	}
@@ -1774,6 +1775,28 @@ interface Extra {
 	signal?: AbortSignal;
 }
 
+/**
+ * The stored language of the person `actor` names, even one who can no longer
+ * act (disabled, token revoked or expired); English when there is none.
+ * Never throws: `actor` comes back from a module's store.
+ */
+async function storedLocale(ctx: Ctx, actor: Actor): Promise<McpLocale> {
+	try {
+		if (actor.kind !== "user" || typeof actor.userId !== "string")
+			return DEFAULT_LOCALE;
+		const [row] = await ctx.db
+			.select({ locale: schema.users.locale })
+			.from(schema.users)
+			.where(eq(schema.users.id, actor.userId))
+			.limit(1);
+		return row?.locale === "es" || row?.locale === "en"
+			? row.locale
+			: DEFAULT_LOCALE;
+	} catch {
+		return DEFAULT_LOCALE;
+	}
+}
+
 /** The language of the token's owner: theirs when it is one Pulso speaks, else English. */
 export async function localeOf(ctx: Ctx, actor: Actor): Promise<McpLocale> {
 	const { locale } = await requireUser(ctx.db, actor);
@@ -1815,7 +1838,8 @@ export async function runHeldTool(
 	asker: Actor,
 ): Promise<ToolReply> {
 	const { ctx, ext } = env;
-	let locale: McpLocale = DEFAULT_LOCALE;
+	// Said in the asker's language even when their token no longer works.
+	let locale = await storedLocale(ctx, asker);
 	try {
 		const actor = await currentTokenActor(ctx, asker);
 		if (actor?.kind !== "user" || !actor.token) throw unauthenticated();

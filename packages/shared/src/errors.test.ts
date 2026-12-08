@@ -7,9 +7,11 @@ import {
 	PulsoError,
 	parseStoredText,
 	preferredLocale,
+	type Text,
 	textIn,
 	tooLarge,
 	unauthenticated,
+	withDetails,
 } from "./errors";
 
 describe("errors", () => {
@@ -105,6 +107,37 @@ describe("bilingual errors", () => {
 
 	it("defaults to English", () => {
 		expect(DEFAULT_LOCALE).toBe("en");
+	});
+
+	it("takes the other side for a side that is no text (an untyped module)", () => {
+		const onlyEs = new PulsoError("conflict", {
+			es: "Ya existe",
+		} as unknown as Text);
+		expect(onlyEs.code).toBe("conflict");
+		expect(onlyEs.message).toBe("Ya existe");
+		expect(onlyEs.text).toEqual({ es: "Ya existe", en: "Ya existe" });
+		const onlyEn = new PulsoError("conflict", {
+			es: 1,
+			en: "Already there",
+		} as unknown as Text);
+		expect(onlyEn.text).toEqual({ es: "Already there", en: "Already there" });
+		const neither = new PulsoError("conflict", {} as unknown as Text);
+		expect(neither.code).toBe("conflict");
+		expect(neither.text).toEqual({ es: "conflict", en: "conflict" });
+	});
+
+	it("withDetails adds details and keeps the code and both languages", () => {
+		const err = new PulsoError(
+			"forbidden",
+			{ es: "No se puede", en: "Not possible" },
+			{ reason: "paused" },
+		);
+		const out = withDetails(err, { index: 2 });
+		expect(out).toBeInstanceOf(PulsoError);
+		expect(out).not.toBe(err);
+		expect(out.code).toBe("forbidden");
+		expect(out.text).toEqual({ es: "No se puede", en: "Not possible" });
+		expect(out.details).toEqual({ reason: "paused", index: 2 });
 	});
 });
 
