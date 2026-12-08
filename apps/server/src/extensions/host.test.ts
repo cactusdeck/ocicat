@@ -169,13 +169,13 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 
 		// The listener counts task events in the module's own table.
 		expect(await w.notes()).toBe(0);
-		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Nueva" });
+		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "New" });
 		expect(await w.notes()).toBeGreaterThan(0);
 
 		// One maintenance step, named after the module.
 		const steps = w.host.maintenanceSteps();
-		expect(steps.map((s) => s.name)).toEqual(["[ext:sample] notas"]);
-		expect(await steps[0]?.run()).toMatch(/^\d+ notas$/);
+		expect(steps.map((s) => s.name)).toEqual(["[ext:sample] notes"]);
+		expect(await steps[0]?.run()).toMatch(/^\d+ notes$/);
 	});
 
 	it("hands over the very same ctx (the same write queue) and the host's own libraries", async () => {
@@ -194,13 +194,13 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(typeof host?.lib.drizzle.orm.eq).toBe("function");
 		expect(typeof host?.lib.drizzle.sqlite.sqliteTable).toBe("function");
 		expect(typeof host?.lib.drizzle.pg.pgTable).toBe("function");
-		host?.log.info("hola");
+		host?.log.info("hello");
 		host?.log.warn("cuidado");
-		host?.log.error("mal");
+		host?.log.error("bad");
 		expect(w.lines.slice(-3)).toEqual([
-			"info [ext:sample] hola",
+			"info [ext:sample] hello",
 			"warn [ext:sample] cuidado",
-			"error [ext:sample] mal",
+			"error [ext:sample] bad",
 		]);
 	});
 
@@ -298,12 +298,12 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 			state: "failed",
 			id: "sample",
 			version: "1.0.0",
-			message: "setup falló a propósito",
+			message: "setup failed on purpose",
 			text: expect.any(Object),
 		});
 		expect(seams(w.ctx)).toEqual(EMPTY);
 		expect(w.host.maintenanceSteps()).toEqual([]);
-		expect(w.lines.join("\n")).toContain("setup falló a propósito");
+		expect(w.lines.join("\n")).toContain("setup failed on purpose");
 	});
 
 	it.each<[string, Partial<Record<keyof ExtensionParts, unknown>>]>([
@@ -329,7 +329,7 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		const ext = sampleExtension({ throwIn: "start" });
 		expect(await w.host.activate(ext)).toMatchObject({
 			state: "failed",
-			message: "start falló a propósito",
+			message: "start failed on purpose",
 		});
 		expect(ext.probe.calls).toEqual([
 			"sample:setup",
@@ -341,7 +341,10 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(w.host.active()).toBeNull();
 		// Nothing of it runs any more.
 		const before = await w.notes();
-		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Otra" });
+		await createTask(w.ctx, w.admin, {
+			projectId: w.open.id,
+			title: "Another",
+		});
 		expect(await w.notes()).toBe(before);
 	});
 
@@ -371,22 +374,22 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 	it("two activations at once end with the second one active, the first one cleaned up", async () => {
 		const w = await world();
 		const calls: string[] = [];
-		const a = sampleExtension({ calls, id: "uno" });
-		const b = sampleExtension({ calls, id: "dos" });
+		const a = sampleExtension({ calls, id: "one" });
+		const b = sampleExtension({ calls, id: "two" });
 		const [sa, sb] = await Promise.all([
 			w.host.activate(a),
 			w.host.activate(b),
 		]);
 		expect(sa.state).toBe("active");
-		expect(sb).toMatchObject({ state: "active", id: "dos" });
-		expect(w.host.status()).toMatchObject({ state: "active", id: "dos" });
+		expect(sb).toMatchObject({ state: "active", id: "two" });
+		expect(w.host.status()).toMatchObject({ state: "active", id: "two" });
 		expect(calls).toEqual([
-			"uno:setup",
-			"uno:start",
-			"dos:setup",
-			"uno:stop",
-			"dos:start",
-			"uno:dispose",
+			"one:setup",
+			"one:start",
+			"two:setup",
+			"one:stop",
+			"two:start",
+			"one:dispose",
 		]);
 		expect(seams(w.ctx).policies).toBe(1);
 	});
@@ -482,7 +485,7 @@ describe("ExtensionHost.deactivate", { timeout: 30_000 }, () => {
 		const w = await world();
 		const ext = sampleExtension();
 		await w.host.activate(ext);
-		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Nueva" });
+		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "New" });
 		const kept = await w.notes();
 		expect(kept).toBeGreaterThan(0);
 
@@ -500,7 +503,10 @@ describe("ExtensionHost.deactivate", { timeout: 30_000 }, () => {
 			await can(w.ctx, w.user(w.bea.user.id), "ext.sample.read", w.ws),
 		).toBe(false);
 
-		await createTask(w.ctx, w.admin, { projectId: w.open.id, title: "Otra" });
+		await createTask(w.ctx, w.admin, {
+			projectId: w.open.id,
+			title: "Another",
+		});
 		expect(await w.notes()).toBe(kept);
 		// Again: nothing to migrate, the rows are still there.
 		await w.host.activate(sampleExtension());
@@ -514,7 +520,7 @@ describe("ExtensionHost.deactivate", { timeout: 30_000 }, () => {
 			await w.host.deactivate();
 			expect(w.host.status()).toEqual({ state: "none" });
 			expect(seams(w.ctx)).toEqual(EMPTY);
-			expect(w.lines.join("\n")).toContain(`${where} falló a propósito`);
+			expect(w.lines.join("\n")).toContain(`${where} failed on purpose`);
 		}
 	});
 
@@ -573,7 +579,7 @@ describe("ExtensionHost.maintenanceSteps", { timeout: 30_000 }, () => {
 						{
 							name: "rota",
 							run: async () => {
-								throw new Error("sin tabla");
+								throw new Error("no table");
 							},
 						},
 					],
@@ -582,8 +588,8 @@ describe("ExtensionHost.maintenanceSteps", { timeout: 30_000 }, () => {
 		);
 		const [step] = w.host.maintenanceSteps();
 		expect(step?.name).toBe("[ext:sample] rota");
-		expect(await step?.run()).toBe("error: sin tabla");
-		expect(w.lines.join("\n")).toContain("sin tabla");
+		expect(await step?.run()).toBe("error: no table");
+		expect(w.lines.join("\n")).toContain("no table");
 	});
 });
 
@@ -660,7 +666,7 @@ describe("ExtensionHost: swaps wait for the write queue (C24)", {
 					start: async () => {
 						held = hold(w.ctx);
 						await held.entered;
-						throw new Error("start falló");
+						throw new Error("start failed");
 					},
 				},
 			}),
@@ -721,12 +727,12 @@ describe("ExtensionHost: a transaction of the swap that fails", {
 		const original = db.transaction;
 		let failed = false;
 		db.transaction = (async (...args: Parameters<typeof original>) => {
-			if (failed && thenDown) throw new Error("sin conexión");
+			if (failed && thenDown) throw new Error("no connection");
 			const policies = ctx.policies;
 			const result = await original.apply(db, args);
 			if (!failed && ctx.policies !== policies) {
 				failed = true;
-				throw new Error("COMMIT falló");
+				throw new Error("COMMIT failed");
 			}
 			return result;
 		}) as typeof original;
@@ -758,7 +764,7 @@ describe("ExtensionHost: a transaction of the swap that fails", {
 				);
 				expect(status).toMatchObject({
 					state: "failed",
-					message: "COMMIT falló",
+					message: "COMMIT failed",
 				});
 			} finally {
 				restore();
@@ -771,7 +777,7 @@ describe("ExtensionHost: a transaction of the swap that fails", {
 			expect(changes).toEqual([]);
 			await createTask(w.ctx, w.admin, {
 				projectId: w.open.id,
-				title: "Sigue",
+				title: "Carries on",
 			});
 			expect(await w.notes()).toBe(0);
 		},
@@ -788,7 +794,7 @@ describe("ExtensionHost: a transaction of the swap that fails", {
 			if (!next && w.ctx.policies !== policies) {
 				// Queued behind the swap, before its commit fails.
 				next = runTx(w.ctx, async () => seams(w.ctx));
-				throw new Error("COMMIT falló");
+				throw new Error("COMMIT failed");
 			}
 			return result;
 		}) as typeof original;
@@ -835,11 +841,11 @@ describe("ExtensionHost: maintenance and deactivation", {
 			ctx: w.ctx,
 			steps: () => [
 				{
-					name: "propio",
+					name: "own",
 					run: async () => {
 						reached.resolve();
 						await gate.promise;
-						return "propio";
+						return "own";
 					},
 				},
 				...w.host.maintenanceSteps(),
@@ -862,7 +868,7 @@ describe("ExtensionHost: maintenance and deactivation", {
 		await w.host.activate(
 			sampleExtension({
 				parts: {
-					maintenance: [{ name: "vieja", run: async () => `${++ran}` }],
+					maintenance: [{ name: "old", run: async () => `${++ran}` }],
 				},
 			}),
 		);
@@ -893,7 +899,7 @@ describe("ExtensionHost: maintenance and deactivation", {
 									});
 								});
 								order.push("step");
-								return "hecho";
+								return "done";
 							},
 						},
 					],
@@ -909,7 +915,7 @@ describe("ExtensionHost: maintenance and deactivation", {
 		await settle();
 		expect(order).toEqual([]);
 		gate.resolve();
-		expect(await running).toBe("hecho");
+		expect(await running).toBe("done");
 		await deactivating;
 		expect(order).toEqual(["step", "after-commit", "dispose"]);
 	});
@@ -926,13 +932,13 @@ describe("ExtensionHost: maintenance and deactivation", {
 							run: async () => {
 								await settle();
 								order.push("step");
-								return "hecho";
+								return "done";
 							},
 						},
 					],
 					start: async () => {
 						void w.host.maintenanceSteps()[0]?.run();
-						throw new Error("start falló");
+						throw new Error("start failed");
 					},
 					dispose: async () => {
 						order.push("dispose");
@@ -955,7 +961,7 @@ describe("ExtensionHost: a maintenance step that never ends", {
 			parts: {
 				maintenance: [
 					{
-						name: "colgada",
+						name: "hanging",
 						run: () => {
 							entered.resolve();
 							return new Promise<never>(() => {});
@@ -990,7 +996,7 @@ describe("ExtensionHost: a maintenance step that never ends", {
 		expect(took).toBeLessThan(9_000);
 		expect(w.ext.probe.calls).toContain("sample:dispose");
 		expect(w.lines.join("\n")).toMatch(
-			/warn \[ext:sample\].*“colgada”.*did not finish within 5 s/,
+			/warn \[ext:sample\].*“hanging”.*did not finish within 5 s/,
 		);
 		expect(await within(Promise.resolve(step), 1_000)).toContain("unfinished");
 		// The queue of activations is free again.
@@ -1159,7 +1165,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 			sampleExtension({
 				parts: {
 					policy: async () => {
-						throw new PulsoError("validation", "Licencia vencida", {
+						throw new PulsoError("validation", "License expired", {
 							field: "license",
 						});
 					},
@@ -1173,7 +1179,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 		expect(out).toBeInstanceOf(PulsoError);
 		expect(out).toMatchObject({
 			code: "validation",
-			message: "Licencia vencida",
+			message: "License expired",
 			details: { field: "license" },
 		});
 	});
@@ -1201,7 +1207,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 		const w = await world();
 		const made = await createTask(w.ctx, w.admin, {
 			projectId: w.open.id,
-			title: "Uno",
+			title: "One",
 		});
 		await w.t.extensions.activate(
 			sampleExtension({
@@ -1209,9 +1215,13 @@ describe("ExtensionHost: what the module throws reads safely", {
 					hooks: {
 						taskEvents: [
 							async () => {
-								throw new PulsoError("validation", "El módulo no lo permite", {
-									field: "title",
-								});
+								throw new PulsoError(
+									"validation",
+									"The module does not allow it",
+									{
+										field: "title",
+									},
+								);
 							},
 						],
 					},
@@ -1220,11 +1230,11 @@ describe("ExtensionHost: what the module throws reads safely", {
 		);
 		const res = await w.ana.patch<{
 			error: { code: string; message: string; details?: unknown };
-		}>(`/tasks/${made.id}`, { title: "Dos" });
+		}>(`/tasks/${made.id}`, { title: "Two" });
 		expect(res.status).toBe(422);
 		expect(res.body.error).toEqual({
 			code: "validation",
-			message: "El módulo no lo permite",
+			message: "The module does not allow it",
 			details: { field: "title" },
 		});
 		await w.t.extensions.deactivate();
@@ -1239,7 +1249,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 			const w = await world();
 			const made = await createTask(w.ctx, w.admin, {
 				projectId: w.open.id,
-				title: "Uno",
+				title: "One",
 			});
 			await w.host.activate(
 				sampleExtension({
@@ -1255,7 +1265,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 				}),
 			);
 			const out = await updateTask(w.ctx, w.admin, made.id, {
-				title: "Dos",
+				title: "Two",
 			}).then(
 				() => null,
 				(e: unknown) => e,
@@ -1269,7 +1279,7 @@ describe("ExtensionHost: what the module throws reads safely", {
 		const w = await world();
 		const made = await createTask(w.ctx, w.admin, {
 			projectId: w.open.id,
-			title: "Uno",
+			title: "One",
 		});
 		let after = 0;
 		await w.host.activate(
@@ -1286,9 +1296,9 @@ describe("ExtensionHost: what the module throws reads safely", {
 				},
 			}),
 		);
-		await updateTask(w.ctx, w.admin, made.id, { title: "Dos" });
+		await updateTask(w.ctx, w.admin, made.id, { title: "Two" });
 		await afterCommitIdle(w.ctx);
-		await updateTask(w.ctx, w.admin, made.id, { title: "Tres" });
+		await updateTask(w.ctx, w.admin, made.id, { title: "Three" });
 		await afterCommitIdle(w.ctx);
 		expect(after).toBe(2);
 		expect(w.ctx.warnings.some((l) => l.includes(UNREADABLE))).toBe(true);
@@ -1467,7 +1477,7 @@ describe("ExtensionHost.enter (calls in flight)", { timeout: 30_000 }, () => {
 			parts: {
 				start: async () => {
 					call = w.host.enter();
-					throw new Error("start roto");
+					throw new Error("start broken");
 				},
 				dispose: async () => {
 					disposed = true;

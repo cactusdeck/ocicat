@@ -75,13 +75,13 @@ async function world() {
 	const ana = as(setup.user.id);
 	const bobRow = await seedUser(ctx, {
 		name: "Bob",
-		email: "bob@equipo.com",
+		email: "bob@team.com",
 		locale: "es",
 	});
 	await seedMembership(ctx, { workspaceId: ws.id, userId: bobRow.id });
 	const gusRow = await seedUser(ctx, {
 		name: "Gus",
-		email: "gus@fuera.com",
+		email: "gus@outside.com",
 		locale: "en",
 	});
 	await seedMembership(ctx, {
@@ -91,7 +91,7 @@ async function world() {
 	});
 	const team = await seedTeam(ctx, {
 		workspaceId: ws.id,
-		name: "Núcleo",
+		name: "Core",
 		memberIds: [bobRow.id],
 	});
 	const web = await createProject(ctx, ana, ws.id, { name: "Web", key: "WEB" });
@@ -100,12 +100,12 @@ async function world() {
 		.values({ projectId: web.id, userId: gusRow.id, createdAt: TEST_EPOCH });
 	await updateProject(ctx, ana, web.id, { cyclesEnabled: true });
 	const sec = await createProject(ctx, ana, ws.id, {
-		name: "Secreto",
+		name: "Secret",
 		key: "SEC",
 		visibility: "restricted",
 	});
 	const old = await createProject(ctx, ana, ws.id, {
-		name: "Viejo",
+		name: "Vintage",
 		key: "OLD",
 	});
 	const label = await createLabel(ctx, ana, ws.id, {
@@ -113,12 +113,14 @@ async function world() {
 		color: "blue",
 	});
 	const launch = await createMilestone(ctx, ana, ws.id, {
-		name: "Lanzamiento",
+		name: "Launch",
 		targetDate: "2026-12-01",
 	});
-	const other = await createMilestone(ctx, ana, ws.id, { name: "Otro hito" });
+	const other = await createMilestone(ctx, ana, ws.id, {
+		name: "Other milestone",
+	});
 	const field = await createCustomField(ctx, ana, web.id, {
-		name: "Cliente",
+		name: "Client",
 		kind: "text",
 	});
 	const cycle = await createCycle(
@@ -132,7 +134,7 @@ async function world() {
 		name: "Bug",
 		body: {
 			type: "bug",
-			title: "Falla",
+			title: "Failure",
 			description: "",
 			priority: "high",
 			labelIds: [label.id],
@@ -144,13 +146,13 @@ async function world() {
 	});
 	const epic = await createTask(ctx, ana, {
 		projectId: web.id,
-		title: "Épica grande",
+		title: "Big epic",
 		type: "epic",
 	});
 	const full = await createTask(ctx, ana, {
 		projectId: web.id,
 		title: HYPERLINK,
-		description: "Descripción **larga**",
+		description: "A **long** description",
 		priority: "high",
 		assigneeIds: [bobRow.id],
 		primaryAssigneeId: bobRow.id,
@@ -165,29 +167,29 @@ async function world() {
 	});
 	const sub = await createTask(ctx, ana, {
 		projectId: web.id,
-		title: 'Con "comillas"\ny salto',
+		title: 'With "quotes"\nand a break',
 		parentId: full.id,
 	});
 	const secret = await createTask(ctx, ana, {
 		projectId: sec.id,
-		title: "Secreta",
+		title: "Classified",
 	});
 	const gone = await createTask(ctx, ana, {
 		projectId: web.id,
-		title: "Borrada",
+		title: "Trashed",
 	});
 	await deleteTask(ctx, ana, gone.id);
 	await createTask(ctx, ana, { projectId: old.id, title: "Antigua" });
 	await setProjectArchived(ctx, ana, old.id, true);
 	await addRelation(ctx, ana, full.id, { type: "blocks", taskId: sub.id });
 	await addRelation(ctx, ana, full.id, { type: "relates", taskId: secret.id });
-	await createComment(ctx, as(bobRow.id), full.id, { body: "Mi comentario" });
+	await createComment(ctx, as(bobRow.id), full.id, { body: "My comment" });
 	const file = await addAttachment(
 		ctx,
 		ana,
 		full.id,
-		{ name: "nota.txt", contentType: "text/plain" },
-		new TextEncoder().encode("hola"),
+		{ name: "note.txt", contentType: "text/plain" },
+		new TextEncoder().encode("word"),
 	);
 	await ctx.db.insert(taskLinks).values({
 		id: "link-1",
@@ -198,7 +200,7 @@ async function world() {
 		repo: "acme/web",
 		number: 12,
 		sha: null,
-		title: "Arregla el login",
+		title: "Fix the login screen",
 		state: "open",
 		author: "octo",
 		url: "https://github.com/acme/web/pull/12",
@@ -262,19 +264,19 @@ describe("exportWorkspaceJson", () => {
 			workspace: { id: w.ws.id, slug: w.ws.slug, name: w.ws.name },
 		});
 		expect(doc.members?.map((m) => [m.name, m.email, m.role])).toEqual([
-			["Ana", "ana@equipo.com", "admin"],
-			["Bob", "bob@equipo.com", "member"],
-			["Gus", "gus@fuera.com", "guest"],
+			["Ana", "ana@team.com", "admin"],
+			["Bob", "bob@team.com", "member"],
+			["Gus", "gus@outside.com", "guest"],
 		]);
 		expect(doc.teams).toEqual([
-			{ id: w.team.id, name: "Núcleo", memberIds: [w.bobId] },
+			{ id: w.team.id, name: "Core", memberIds: [w.bobId] },
 		]);
 		expect(doc.labels).toEqual([
 			{ id: w.label.id, name: "frontend", color: "blue" },
 		]);
 		expect(doc.milestones?.map((m) => m.name).sort()).toEqual([
-			"Lanzamiento",
-			"Otro hito",
+			"Launch",
+			"Other milestone",
 		]);
 		// Archived projects too, with the date; every project with its settings.
 		expect(doc.projects.map((p) => [p.key, p.archivedAt !== null])).toEqual([
@@ -284,7 +286,7 @@ describe("exportWorkspaceJson", () => {
 		]);
 		const web = expectDefined(doc.projects.find((p) => p.key === "WEB"));
 		expect(web.statuses.map((s) => s.category)).toContain("started");
-		expect(web.fields.map((f) => f.name)).toEqual(["Cliente"]);
+		expect(web.fields.map((f) => f.name)).toEqual(["Client"]);
 		expect(web.templates.map((t) => t.name)).toEqual(["Bug"]);
 		expect(web.cycles.map((c) => c.id)).toEqual([w.cycle.id]);
 		expect(web.cyclesEnabled).toBe(true);
@@ -296,13 +298,13 @@ describe("exportWorkspaceJson", () => {
 			"WEB-2",
 			"WEB-3",
 		]);
-		expect(text).not.toContain("Borrada");
+		expect(text).not.toContain("Trashed");
 
 		const full = taskOf(doc, "WEB-2");
 		expect(full).toMatchObject({
 			id: w.full.id,
 			title: HYPERLINK,
-			description: "Descripción **larga**",
+			description: "A **long** description",
 			url: `https://pulso.test/w/${w.ws.slug}/t/WEB-2`,
 			priority: "high",
 			estimate: 3,
@@ -328,16 +330,16 @@ describe("exportWorkspaceJson", () => {
 				repo: "acme/web",
 				number: 12,
 				state: "open",
-				title: "Arregla el login",
+				title: "Fix the login screen",
 			},
 		]);
 		expect(full.comments).toMatchObject([
-			{ authorId: w.bobId, body: "Mi comentario" },
+			{ authorId: w.bobId, body: "My comment" },
 		]);
 		expect(full.attachments).toEqual([
 			{
 				id: w.file.id,
-				name: "nota.txt",
+				name: "note.txt",
 				contentType: "text/plain",
 				size: 4,
 				uploadedBy: w.anaId,
@@ -404,14 +406,14 @@ describe("exportProjectJson", () => {
 		expect(doc.scope).toBe("project");
 		expect(doc.members).toBeUndefined();
 		expect(doc.teams).toBeUndefined();
-		expect(text).not.toContain("@equipo.com");
-		expect(text).not.toContain("@fuera.com");
+		expect(text).not.toContain("@team.com");
+		expect(text).not.toContain("@outside.com");
 		expect(doc.projects.map((p) => p.key)).toEqual(["WEB"]);
 		expect(doc.milestones?.map((m) => m.id)).toEqual([w.launch.id]);
 		expect(doc.tasks.map((t) => t.ref)).toEqual(["WEB-1", "WEB-2", "WEB-3"]);
 		// SEC-1 is restricted: Bob does not read it, so neither the relation nor its title.
 		expect(taskOf(doc, "WEB-2").relations.map((r) => r.ref)).toEqual(["WEB-3"]);
-		expect(text).not.toContain("Secreta");
+		expect(text).not.toContain("Classified");
 		expect(text).not.toContain("SEC-1");
 		expect(doc.people.map((p) => p.name).sort()).toEqual(["Ana", "Bob"]);
 	});
@@ -422,9 +424,9 @@ describe("exportProjectJson", () => {
 		const doc = PulsoExport.parse(JSON.parse(text));
 		expect("milestones" in doc).toBe(false);
 		expect(doc.tasks.every((t) => !("milestoneId" in t))).toBe(true);
-		expect(text).not.toContain("Lanzamiento");
+		expect(text).not.toContain("Launch");
 		expect(text).not.toContain(w.launch.id);
-		expect(text).not.toContain("@equipo.com");
+		expect(text).not.toContain("@team.com");
 	});
 
 	it("an archived project still exports", async () => {
@@ -487,7 +489,7 @@ describe("exportTasksCsv", () => {
 		expect(full[col("Etiquetas")]).toBe("frontend");
 		expect(full[col("Épica")]).toBe("WEB-1");
 		expect(full[col("Ciclo")]).toBe("Ciclo 1");
-		expect(full[col("Hito")]).toBe("Lanzamiento");
+		expect(full[col("Hito")]).toBe("Launch");
 		expect(full[col("Inicio")]).toBe("2026-11-20");
 		expect(full[col("Fin")]).toBe("2026-11-30");
 		expect(full[col("Estimación")]).toBe("3");
@@ -496,12 +498,12 @@ describe("exportTasksCsv", () => {
 		expect(full[col("Creada por")]).toBe("Ana");
 		expect(full[col("URL")]).toBe(`https://pulso.test/w/${w.ws.slug}/t/WEB-2`);
 		const sub = expectDefined(data.find((r) => r[1] === "WEB-3"));
-		expect(sub[col("Título")]).toBe('Con "comillas"\ny salto');
+		expect(sub[col("Título")]).toBe('With "quotes"\nand a break');
 		expect(sub[col("Padre")]).toBe("WEB-2");
 		// The raw text: quotes doubled, the line break inside quotes.
-		expect(text).toContain('"Con ""comillas""\ny salto"');
+		expect(text).toContain('"With ""quotes""\nand a break"');
 		expect(text).toContain(`"'=HYPERLINK(""http://evil.example"",""x"")"`);
-		expect(text).not.toContain("Borrada");
+		expect(text).not.toContain("Trashed");
 	});
 
 	it("a guest gets the project in English, without the milestone column", async () => {
@@ -517,7 +519,7 @@ describe("exportTasksCsv", () => {
 			expected.length,
 			expected.length,
 		]);
-		expect(text).not.toContain("Lanzamiento");
+		expect(text).not.toContain("Launch");
 		const full = expectDefined(table.find((r) => r[1] === "WEB-2"));
 		expect(full[expected.indexOf("Priority")]).toBe("High");
 		expect(full[expected.indexOf("Type")]).toBe("Task");

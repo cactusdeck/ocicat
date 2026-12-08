@@ -37,7 +37,7 @@ const tokenActor = (
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 		...over,
 	},
 });
@@ -77,7 +77,7 @@ describe("I1: who may undo", () => {
 		const w = await world();
 		const made = await createTask(w.ctx, as(w.ana.id), {
 			projectId: w.project.id,
-			title: "De Ana",
+			title: "From Ana",
 		});
 		const [ev] = await w.events(made.id, "created");
 		expect(await undoEvent(w.ctx, w.agent, ev?.id ?? "")).toEqual({
@@ -420,11 +420,11 @@ describe("minors", () => {
 		const w = await world();
 		const made = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "Padre",
+			title: "Parent",
 		});
 		await createTask(w.ctx, as(w.bob.id), {
 			projectId: w.project.id,
-			title: "Hija",
+			title: "Child",
 			parentId: made.id,
 		});
 		const [ev] = await w.events(made.id, "created");

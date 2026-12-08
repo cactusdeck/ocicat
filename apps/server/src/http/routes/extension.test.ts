@@ -158,7 +158,7 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 			const res = await w.ana.request(
 				method,
 				`${EXT}/echo?q=a%20b`,
-				{ text: "hola" },
+				{ text: "hello" },
 				{ "x-custom": "1" },
 			);
 			expect(res.status).toBe(418);
@@ -167,7 +167,7 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 				path: "/echo",
 				q: "a b",
 				custom: "1",
-				body: '{"text":"hola"}',
+				body: '{"text":"hello"}',
 			});
 			expect(res.res.headers.get("x-sample")).toBe("yes");
 			expect(res.res.headers.getSetCookie()).toEqual([
@@ -203,7 +203,7 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 	it("another id, the id without a slash and an unknown path of the module are that same 404", async () => {
 		const w = await world();
 		for (const path of [
-			"/api/v1/ext/otra/hello",
+			"/api/v1/ext/other/hello",
 			"/api/v1/ext/sampl/hello",
 			"/api/v1/ext/sample2/hello",
 			"/api/v1/ext/SAMPLE/hello",
@@ -212,7 +212,7 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 			"/api/v1/ext/sample%2Fhello",
 			"/api/v1/ext/sample",
 			"/api/v1/ext",
-			`${EXT}/nada`,
+			`${EXT}/nothing`,
 		]) {
 			const res = await w.ana.get(path);
 			expect(res.status, path).toBe(404);
@@ -257,13 +257,13 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 	it("keeps the module's own error handler", async () => {
 		const routes = new Hono<ExtEnv>()
 			.get("/no", () => {
-				throw new Error("propio");
+				throw new Error("own");
 			})
 			.onError((err, c) => c.text(err.message, 502));
 		const w = await world({ parts: { routes } });
 		const res = await w.ana.get(`${EXT}/no`);
 		expect(res.status).toBe(502);
-		expect(res.text).toBe("propio");
+		expect(res.text).toBe("own");
 	});
 
 	it("refuses a write from another origin before the module sees it", async () => {
@@ -326,7 +326,7 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 			c.json({ name: c.req.param("name") }),
 		);
 		const w = await world({ parts: { routes } });
-		for (const name of ["señal alta", "100%", "a/b", "¿qué?#"]) {
+		for (const name of ["high signal ñ", "100%", "a/b", "what?# ñ"]) {
 			const res = await w.ana.get(`${EXT}/items/${encodeURIComponent(name)}`);
 			expect(res.status, name).toBe(200);
 			expect(res.body, name).toEqual({ name });
@@ -362,8 +362,8 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 				c.body(
 					new ReadableStream({
 						start(controller) {
-							controller.enqueue(new TextEncoder().encode("uno,"));
-							controller.enqueue(new TextEncoder().encode("dos"));
+							controller.enqueue(new TextEncoder().encode("one,"));
+							controller.enqueue(new TextEncoder().encode("two"));
 							controller.close();
 						},
 					}),
@@ -375,20 +375,20 @@ describe("ALL /api/v1/ext/:id/*", { timeout: 30_000 }, () => {
 		const posted = await fetch(`http://127.0.0.1:${port}${EXT}/echo`, {
 			method: "POST",
 			headers: { ...cookie, origin: w.t.config.publicUrl },
-			body: JSON.stringify({ hola: "mundo" }),
+			body: JSON.stringify({ hello: "world" }),
 		});
 		expect(posted.status).toBe(200);
-		expect(await posted.json()).toEqual({ hola: "mundo" });
+		expect(await posted.json()).toEqual({ hello: "world" });
 		expect(await rawGet(port, `${EXT}/stream`, cookie)).toEqual({
 			status: 200,
-			text: "uno,dos",
+			text: "one,two",
 		});
 		seen.length = 0;
 		// Out of the module, whatever the spelling.
 		for (const path of [
-			`${EXT}/../otra/x`,
-			`${EXT}/%2e%2e/otra/x`,
-			`${EXT}/.%2E/otra/x`,
+			`${EXT}/../other/x`,
+			`${EXT}/%2e%2e/other/x`,
+			`${EXT}/.%2E/other/x`,
 		])
 			expect((await rawGet(port, path, cookie)).status, path).toBe(404);
 		expect(seen).toEqual([]);
@@ -526,7 +526,7 @@ describe("extension routes while it is being deactivated", {
 	it("a route that fails stops counting", async () => {
 		const routes = new Hono<ExtEnv>()
 			.get("/no", () => {
-				throw new Error("falla");
+				throw new Error("fails");
 			})
 			.onError((err) => {
 				throw err;
@@ -546,7 +546,7 @@ describe("extension routes while it is being deactivated", {
 
 	it("one that throws what is no Error stops counting too", async () => {
 		const routes = new Hono<ExtEnv>().get("/no", () => {
-			throw "texto";
+			throw "text";
 		});
 		const w = await world({ parts: { routes } });
 		const logged: string[] = [];
@@ -563,7 +563,7 @@ describe("extension routes while it is being deactivated", {
 					message: "Algo salió mal. Inténtalo de nuevo.",
 				},
 			});
-			expect(logged.join("\n")).toContain("texto");
+			expect(logged.join("\n")).toContain("text");
 		} finally {
 			console.error = error;
 		}
@@ -593,7 +593,7 @@ describe("extension routes while it is being deactivated", {
 	});
 });
 
-describe("while a replacement commits (ronda 1 de T4, I1)", {
+describe("while a replacement commits (T4 round 1, I1)", {
 	timeout: 30_000,
 }, () => {
 	it("its routes, tools, MCP name and /theme.css are the old module's or the new one's, never none", async () => {
@@ -748,7 +748,7 @@ describe("a token on the extension's routes", { timeout: 30_000 }, () => {
 		const auth = bearer((await mintToken(w.ana, w.ws.id)).token);
 		const c = w.script();
 		expect((await c.get(`${EXT}/hello`, auth)).status).toBe(200);
-		expect((await c.get("/api/v1/ext/otra/hello", auth)).status).toBe(403);
+		expect((await c.get("/api/v1/ext/other/hello", auth)).status).toBe(403);
 		await w.t.extensions.deactivate();
 		// Like any route outside the list: a token does not learn what exists.
 		expect((await c.get(`${EXT}/hello`, auth)).status).toBe(403);
@@ -760,7 +760,7 @@ describe("a token on the extension's routes", { timeout: 30_000 }, () => {
 
 	it("a bad token is 401, and cookie plus token is 400", async () => {
 		const w = await world();
-		const bad = await w.script().get(`${EXT}/hello`, bearer("pulso_pat_nada"));
+		const bad = await w.script().get(`${EXT}/hello`, bearer("pulso_pat_none"));
 		expect(bad.status).toBe(401);
 		const token = await mintToken(w.ana, w.ws.id);
 		const both = await w.ana.get(`${EXT}/hello`, bearer(token.token));
@@ -908,8 +908,8 @@ describe("GET /ext/:id/:hash/*", { timeout: 30_000 }, () => {
 		const w = await world();
 		for (const path of [
 			"/ext/sample/000000000000/main.js",
-			`/ext/otra/${HASH}/main.js`,
-			`/ext/sample/${HASH}/nada.js`,
+			`/ext/other/${HASH}/main.js`,
+			`/ext/sample/${HASH}/nothing.js`,
 			`/ext/sample/${HASH}`,
 			`/ext/sample/${HASH}/`,
 		]) {
@@ -980,7 +980,7 @@ describe("GET /ext/:id/:hash/*", { timeout: 30_000 }, () => {
 			"<!doctype html><title>P</title>",
 		);
 		const w = await world({}, { webDir });
-		for (const path of ["/ext", "/ext/", "/ext/sample", "/ext/otra/x/y.js"]) {
+		for (const path of ["/ext", "/ext/", "/ext/sample", "/ext/other/x/y.js"]) {
 			const res = await w.ana.get(path);
 			expect(res.status, path).toBe(404);
 			expect(res.text, path).not.toContain("<title>");
@@ -1120,11 +1120,14 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 		expect(before.res.headers.get("cache-control")).toBe("public, max-age=60");
 
 		const host = w.ext.probe.host as HostApi;
-		const other = { id: "otro", label: METHOD.label, path: "/otro" };
+		const other = { id: "other", label: METHOD.label, path: "/other" };
 		expect(await host.auth.setLoginMethods([METHOD_PARTS, other])).toEqual({
 			applied: true,
 		});
-		const published = [METHOD, { ...METHOD, id: "otro", href: `${EXT}/otro` }];
+		const published = [
+			METHOD,
+			{ ...METHOD, id: "other", href: `${EXT}/other` },
+		];
 		const res = await anon.get<InstanceDTO>("/instance");
 		expect(res.body.auth.methods).toEqual(published);
 		const on = await anon.get<Record<string, unknown>>(url, {
@@ -1289,7 +1292,7 @@ describe("GET /api/v1/admin/extension", { timeout: 30_000 }, () => {
 			state: "failed",
 			id: "sample",
 			version: "1.0.0",
-			message: "setup falló a propósito",
+			message: "setup failed on purpose",
 		});
 	});
 

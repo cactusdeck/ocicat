@@ -134,7 +134,7 @@ async function boot(
 			workspaceName: "Equipo",
 			name: "Ana",
 			email: "ana@example.com",
-			password: "una contraseña larga",
+			password: "a long password",
 		}),
 	});
 	const { workspace } = (await setup.json()) as { workspace: { id: string } };
@@ -155,7 +155,7 @@ async function boot(
 		{
 			method: "POST",
 			headers: { ...json, cookie },
-			body: JSON.stringify({ name: "Abierto", key: "OPN" }),
+			body: JSON.stringify({ name: "Open", key: "OPN" }),
 		},
 	);
 	const { id: projectId } = (await project.json()) as { id: string };

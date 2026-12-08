@@ -35,7 +35,7 @@ const tool = (over: Partial<ExtensionTool> = {}): ExtensionTool => ({
 	run: async () => said("ran"),
 	...over,
 });
-const SECRET = "clave-interna-del-modulo";
+const SECRET = "internal-module-key";
 const UNEXPECTED = "Error inesperado";
 const settle = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,7 +52,7 @@ async function world(options: SampleOptions | null = {}) {
 		for (let i = 1; i <= n; i++)
 			await createTask(r.t.ctx, r.admin, {
 				projectId: r.open.id,
-				title: `Tarea ${i}`,
+				title: `Task ${i}`,
 			});
 		return Array.from({ length: n }, (_, i) => `OPN-${i + 1}`);
 	};
@@ -115,9 +115,9 @@ describe("an extension's tools in tools/list and tools/call", {
 		});
 		const note = listed.find((t) => t.name === "sample_note");
 		expect(note?.annotations?.readOnlyHint).toBe(false);
-		expect(await ask(client, "sample_echo", { text: "hola" })).toEqual({
+		expect(await ask(client, "sample_echo", { text: "hello" })).toEqual({
 			isError: false,
-			text: "hola",
+			text: "hello",
 		});
 		// Listing twice gives the same: nothing was rewritten while converting.
 		expect((await client.listTools()).tools).toEqual(listed);
@@ -236,12 +236,12 @@ describe("an extension's tools in tools/list and tools/call", {
 		const { client } = await w.agent();
 		const res = await ask(client, "sample_note", {
 			taskId: task.id,
-			text: "una nota",
+			text: "a note",
 		});
 		expect(res.isError).toBe(false);
 		const { comments } = await w.state();
 		expect(comments.map((c) => [c.body, c.authorId])).toEqual([
-			["una nota", w.admin.userId],
+			["a note", w.admin.userId],
 		]);
 	});
 
@@ -374,8 +374,8 @@ describe("tools/list_changed as extensions come and go", {
 		expect((await names(client)).sort()).toEqual(
 			[...before, "sample_echo", "sample_note"].sort(),
 		);
-		expect((await ask(client, "sample_echo", { text: "hola" })).text).toBe(
-			"hola",
+		expect((await ask(client, "sample_echo", { text: "hello" })).text).toBe(
+			"hello",
 		);
 
 		await settle();
@@ -383,7 +383,7 @@ describe("tools/list_changed as extensions come and go", {
 		await w.t.extensions.deactivate();
 		await vi.waitFor(() => expect(seen.count).toBeGreaterThanOrEqual(1));
 		expect((await names(client)).sort()).toEqual([...before].sort());
-		expect((await ask(client, "sample_echo", { text: "hola" })).isError).toBe(
+		expect((await ask(client, "sample_echo", { text: "hello" })).isError).toBe(
 			true,
 		);
 	});
@@ -547,8 +547,8 @@ describe("tools and beforeTool checked on activation", () => {
 		Object.assign(own, {
 			name: "undo",
 			write: true,
-			description: "Otra",
-			run: async () => said("otra"),
+			description: "Another",
+			run: async () => said("other"),
 		});
 		const { client } = await w.agent("read");
 		const found = (await client.listTools()).tools.find(
@@ -562,7 +562,7 @@ describe("tools and beforeTool checked on activation", () => {
 describe("beforeTool", { timeout: 30_000 }, () => {
 	const holdBig: BeforeTool = async ({ name, input }) =>
 		name === "bulk_update" && (input as { issues: string[] }).issues.length > 2
-			? { proceed: false, reply: said("Queda a la espera de aprobación") }
+			? { proceed: false, reply: said("Waiting for approval") }
 			: { proceed: true };
 
 	it("a bulk_update it holds answers with the module's reply and changes nothing", async () => {
@@ -576,7 +576,7 @@ describe("beforeTool", { timeout: 30_000 }, () => {
 		});
 		expect(res).toEqual({
 			isError: false,
-			text: "Queda a la espera de aprobación",
+			text: "Waiting for approval",
 		});
 		expect(await w.state()).toEqual(before);
 	});
@@ -612,7 +612,7 @@ describe("beforeTool", { timeout: 30_000 }, () => {
 		});
 		const { client } = await w.agent();
 		await ask(client, "search_issues", { project: "OPN" });
-		await ask(client, "sample_echo", { text: "hola" });
+		await ask(client, "sample_echo", { text: "hello" });
 		await ask(client, "sample_note", { taskId: "x", text: "y" });
 		expect(asked.map((q) => [q.name, q.write])).toEqual([
 			["search_issues", false],
@@ -620,7 +620,7 @@ describe("beforeTool", { timeout: 30_000 }, () => {
 			["sample_note", true],
 		]);
 		expect(asked[0]?.input).toMatchObject({ project: "OPN", limit: 20 });
-		expect(asked[1]?.input).toEqual({ text: "hola" });
+		expect(asked[1]?.input).toEqual({ text: "hello" });
 		const who = asked[0]?.call;
 		expect(who?.ws).toBe(w.ws.id);
 		expect(who?.actor).toMatchObject({ userId: w.admin.userId, via: "mcp" });
@@ -681,10 +681,10 @@ describe("beforeTool", { timeout: 30_000 }, () => {
 					(input as { changes: { priority: string } }).changes.priority =
 						"urgent";
 					if (call.actor.kind === "user") {
-						call.actor.userId = "otra";
+						call.actor.userId = "other";
 						delete call.actor.token;
 					}
-					call.ws = "otro";
+					call.ws = "other";
 					return { proceed: true };
 				},
 			},

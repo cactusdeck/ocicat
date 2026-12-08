@@ -14,7 +14,7 @@ type Sessions = {
 	}[];
 };
 
-describe("GET /workspaces/:ws/mcp-connections (Probar conexión)", () => {
+describe("GET /workspaces/:ws/mcp-connections (Test connection)", () => {
 	it("shows the person's recent MCP sessions with client name and tools used", async () => {
 		const r = await bootMcp();
 		const tok = await mintToken(r.ana, r.ws.id);
@@ -136,7 +136,7 @@ describe('GET /agents/:id/mcp-connections (an admin\'s "Probar conexión" for an
 
 	it("someone from another workspace gets 404", async () => {
 		const { r, agent } = await withAgentSession();
-		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Otro" });
+		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Other" });
 		const stranger = await r.t.addMember({
 			workspace: other.id,
 			inviterId: r.admin.userId,

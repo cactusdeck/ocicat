@@ -17,7 +17,7 @@ const body = (
 	extra: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
 	projectId: null,
-	name: "Mis tareas",
+	name: "My tasks",
 	shared: false,
 	config,
 	...extra,
@@ -41,11 +41,11 @@ describe("saved views routes", () => {
 		});
 		expect(list.body.map((v) => v.id)).toEqual([made.body.id]);
 		const patched = await ana.patch<ViewDTO>(`/views/${made.body.id}`, {
-			name: "Otro",
+			name: "Other",
 		});
 		expect(patched.status).toBe(200);
 		ViewDTO.parse(patched.body);
-		expect(patched.body.name).toBe("Otro");
+		expect(patched.body.name).toBe("Other");
 		const del = await ana.delete(`/views/${made.body.id}`);
 		expect(del.status).toBe(204);
 		const after = await ana.get<ViewDTO[]>(`/workspaces/${ws.id}/views`);
@@ -54,24 +54,24 @@ describe("saved views routes", () => {
 
 	it("projectId in the query selects the project's views; none selects the workspace's", async () => {
 		const { ana, ws, open } = await bootWork();
-		await ana.post(`/workspaces/${ws.id}/views`, body({ name: "Espacio" }));
+		await ana.post(`/workspaces/${ws.id}/views`, body({ name: "Space" }));
 		await ana.post(
 			`/workspaces/${ws.id}/views`,
-			body({ name: "Proyecto", projectId: open.id }),
+			body({ name: "Project", projectId: open.id }),
 		);
 		const w = await ana.get<ViewDTO[]>(`/workspaces/${ws.id}/views`);
-		expect(w.body.map((v) => v.name)).toEqual(["Espacio"]);
+		expect(w.body.map((v) => v.name)).toEqual(["Space"]);
 		const p = await ana.get<ViewDTO[]>(
 			`/workspaces/${ws.id}/views?projectId=${open.id}`,
 		);
-		expect(p.body.map((v) => v.name)).toEqual(["Proyecto"]);
+		expect(p.body.map((v) => v.name)).toEqual(["Project"]);
 	});
 
 	it("the path decides the workspace, not the body", async () => {
 		const { ana, ws } = await bootWork();
 		const res = await ana.post<ViewDTO>(
 			`/workspaces/${ws.id}/views`,
-			body({ workspaceId: "otro" }),
+			body({ workspaceId: "other" }),
 		);
 		expect(res.status).toBe(201);
 		expect(res.body.workspaceId).toBe(ws.id);
@@ -91,7 +91,7 @@ describe("saved views routes", () => {
 
 	it("an empty ?projectId= is a project that does not exist, not the workspace's views", async () => {
 		const { ana, ws } = await bootWork();
-		await ana.post(`/workspaces/${ws.id}/views`, body({ name: "Espacio" }));
+		await ana.post(`/workspaces/${ws.id}/views`, body({ name: "Space" }));
 		const empty = await ana.get<ErrorBody>(
 			`/workspaces/${ws.id}/views?projectId=`,
 		);
@@ -116,7 +116,7 @@ describe("saved views routes", () => {
 		}
 		const still = await ana.get<ViewDTO[]>(`/workspaces/${ws.id}/views`);
 		expect(still.body).toHaveLength(1);
-		expect(still.body[0]?.name).toBe("Mis tareas");
+		expect(still.body[0]?.name).toBe("My tasks");
 	});
 
 	it("401 without a session on every route", async () => {
@@ -159,7 +159,9 @@ describe("saved views routes", () => {
 				config: {
 					...config,
 					filter: {
-						conditions: [{ field: "priority", op: "is", values: ["altísima"] }],
+						conditions: [
+							{ field: "priority", op: "is", values: ["very-high"] },
+						],
 					},
 				},
 			}),
@@ -221,7 +223,7 @@ describe("saved views routes", () => {
 			});
 		const capped = await ana.post<ErrorBody>(
 			`/workspaces/${ws.id}/views`,
-			body({ name: "una más" }),
+			body({ name: "one more" }),
 		);
 		expect(capped.status).toBe(409);
 		expect(capped.body.error.code).toBe("conflict");
@@ -234,7 +236,7 @@ describe("saved views routes", () => {
 		await ana.post(`/projects/${open.id}/archive`);
 		const create = await ana.post<ErrorBody>(
 			`/workspaces/${ws.id}/views`,
-			body({ projectId: open.id, name: "nueva" }),
+			body({ projectId: open.id, name: "new" }),
 		);
 		expect(create.status).toBe(409);
 		const patch = await ana.patch<ErrorBody>(`/views/${view.body.id}`, {

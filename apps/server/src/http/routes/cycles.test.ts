@@ -57,14 +57,14 @@ describe("cycle routes", () => {
 	it("creates, lists (open vs all), reads, edits, closes and deletes", async () => {
 		const w = await boot();
 		const created = await make(w, {
-			name: "Uno",
+			name: "One",
 			startDate: "2026-03-02",
 			endDate: "2026-03-15",
 		});
 		expect(created.status).toBe(201);
 		expect(created.body).toMatchObject({
 			number: 1,
-			name: "Uno",
+			name: "One",
 			state: "upcoming",
 		});
 
@@ -82,9 +82,9 @@ describe("cycle routes", () => {
 
 		const edited = await w.ana.patch<CycleDTO>(
 			`/cycles/${created.body.id}?today=2026-03-05`,
-			{ name: "Primero" },
+			{ name: "First" },
 		);
-		expect(edited.body.name).toBe("Primero");
+		expect(edited.body.name).toBe("First");
 
 		const closed = await w.ana.post<CycleDTO>(
 			`/cycles/${created.body.id}/close?today=2026-03-20`,
@@ -136,7 +136,7 @@ describe("cycle routes", () => {
 		const hostile = [
 			"2026-02-30",
 			"2026-13-01",
-			"hoy",
+			"today",
 			"",
 			"2026-3-5",
 			"2026-03-05T00:00:00Z",
@@ -157,12 +157,12 @@ describe("cycle routes", () => {
 			expect(post.status).toBe(422);
 		}
 		const badInclude = await w.ana.get<ErrorBody>(
-			`/projects/${w.open.id}/cycles?include=todo&today=2026-03-05`,
+			`/projects/${w.open.id}/cycles?include=everything&today=2026-03-05`,
 		);
 		expect(badInclude.status).toBe(422);
 		for (const body of [
 			{ startDate: "2026-02-30" },
-			{ endDate: "mañana" },
+			{ endDate: "tomorrow" },
 			{ startDate: "2026-03-10", endDate: "2026-03-01" },
 			{ startDate: "2026-01-01", endDate: "2026-12-31" },
 			{ name: 5 },
@@ -208,7 +208,7 @@ describe("cycle routes", () => {
 				status: 404,
 			});
 		}
-		expect((await bea.get("/cycles/no-existe")).status).toBe(404);
+		expect((await bea.get("/cycles/does-not-exist")).status).toBe(404);
 	});
 
 	it("a guest with a project grant reads but cannot write (403); read tokens get 403 on writes", async () => {

@@ -97,7 +97,7 @@ function oldFile(dataDir: string): string {
 	const dir = join(dataDir, "files", "ab");
 	mkdirSync(dir, { recursive: true });
 	const file = join(dir, "ab000000-0000-4000-8000-000000000001");
-	writeFileSync(file, "adjunto");
+	writeFileSync(file, "attachment");
 	const then = (Date.now() - 2 * 24 * 3600_000) / 1000;
 	utimesSync(file, then, then);
 	return file;
@@ -125,7 +125,7 @@ describe("switching databases over the same data directory", () => {
 		expect(out).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f]{12}\b/);
 		expect(out).toContain("SQLite");
 		expect(out).not.toContain(PASSWORD);
-		expect(out).not.toContain("intentos");
+		expect(out).not.toContain("attempts");
 		expect(existsSync(file)).toBe(true);
 	}, 30_000);
 

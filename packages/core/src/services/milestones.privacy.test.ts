@@ -65,7 +65,7 @@ describe("shared views and milestones", () => {
 			projectId: w.project.id,
 			ownerId: w.bob.id,
 			shared: true,
-			name: "Con hito",
+			name: "With a milestone",
 			config: JSON.stringify(config),
 		});
 		const scope = { workspaceId: w.ws.id, projectId: w.project.id };

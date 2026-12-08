@@ -153,7 +153,7 @@ describe("requestEmailVerification", () => {
 		const ctx = await createTestCtx({
 			mailer: {
 				send: async () => {
-					throw new Error("smtp://u:secreta@smtp.x.com down");
+					throw new Error("smtp://u:s3cr3t@smtp.x.com down");
 				},
 				ready: async () => true,
 			},
@@ -248,7 +248,7 @@ describe("confirmEmailVerification", () => {
 		const lateErr = await errorOf(confirmEmailVerification(ctx, late));
 
 		const inventedErr = await errorOf(
-			confirmEmailVerification(ctx, "no-existe-este-token"),
+			confirmEmailVerification(ctx, "no-such-token"),
 		);
 		for (const err of [usedErr, lateErr, inventedErr]) {
 			expect(err?.code).toBe("expired");
@@ -288,7 +288,7 @@ describe("confirmEmailVerification", () => {
 		await requestEmailVerification(ctx, actor);
 		await ctx.db
 			.update(users)
-			.set({ email: "otra@y.co" })
+			.set({ email: "another@y.co" })
 			.where(eq(users.id, user.id));
 		const err = await errorOf(confirmEmailVerification(ctx, sentToken(ctx, 0)));
 		expect(err?.text?.es).toBe(GENERIC);

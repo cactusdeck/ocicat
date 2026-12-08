@@ -13,7 +13,7 @@ const STATUSES = [
 const TYPES = ["Task", "Story", "Bug"];
 const PRIORITIES = ["Highest", "High", "Medium", "Low", "Lowest"];
 const PEOPLE = Array.from({ length: 5 }, (_, i) => ({
-	name: `Persona ${i + 1}`,
+	name: `Person ${i + 1}`,
 	id: `557058:rss-${i + 1}`,
 }));
 /** One epic every this many tasks; the tasks after it name it as their parent. */
@@ -41,7 +41,7 @@ export function jiraCsv({
 	tasks,
 	commentsPerTask = 0,
 	key = "BIG",
-	name = "Proyecto grande",
+	name = "Large project",
 }) {
 	const header = [
 		"Summary",
@@ -77,10 +77,10 @@ export function jiraCsv({
 		const parent = epic ? "" : `${key}-${n - ((n - 1) % EPIC_EVERY)}`;
 		const comments = Array.from({ length: commentsPerTask }, (_, c) => {
 			const by = PEOPLE[(n + c) % PEOPLE.length];
-			return `${jiraDate(created + (c + 1) * 3_600_000)};${by.id};Comentario ${c + 1} de la tarea ${n}, con una coma y "comillas".`;
+			return `${jiraDate(created + (c + 1) * 3_600_000)};${by.id};Comment ${c + 1} of task ${n}, with a comma and "quotes".`;
 		});
 		const row = [
-			epic ? `Épica ${n}` : `Tarea ${n}: revisar el flujo de pago`,
+			epic ? `Epic ${n}` : `Task ${n}: check the payment flow`,
 			`${key}-${n}`,
 			String(100_000 + n),
 			epic ? "Epic" : TYPES[n % TYPES.length],
@@ -95,8 +95,8 @@ export function jiraCsv({
 			jiraDate(created),
 			status.name === "Done" ? jiraDate(created + 86_400_000) : "",
 			n % 2 ? "frontend" : "backend",
-			n % 3 ? "" : "pagos",
-			`Descripción de la tarea ${n}, con "comillas".\nSegunda línea del texto, para que pese como una de verdad.`,
+			n % 3 ? "" : "payments",
+			`Description of task ${n}, with "quotes".\nSecond line of the text, so that it weighs like a real one.`,
 			String(n % 8),
 			parent,
 			status.category,
@@ -112,12 +112,12 @@ export function jiraCsv({
  * the cards' descriptions: five lists (one closed), members, labels, a checklist every tenth
  * card and, as Trello's export holds at most 1,000 actions, 1,000 comments on the newest cards.
  */
-export function trelloJson({ cards, bytes, name = "Tablero grande" }) {
+export function trelloJson({ cards, bytes, name = "Large board" }) {
 	const hex = (n, width = 24) => n.toString(16).padStart(width, "0");
 	// An ObjectId: its first 8 hex digits are the creation time in seconds.
 	const objectId = (seconds, n) => `${hex(seconds, 8)}${hex(n, 16)}`;
 	const start = Date.UTC(2024, 0, 1) / 1000;
-	const lists = ["Por hacer", "Haciendo", "Revisión", "Hecho", "Viejas"].map(
+	const lists = ["To do", "Doing", "Review", "Done", "Old ones"].map(
 		(listName, i) => ({
 			id: objectId(start, 0x100 + i),
 			name: listName,
@@ -128,9 +128,9 @@ export function trelloJson({ cards, bytes, name = "Tablero grande" }) {
 	const members = PEOPLE.map((p, i) => ({
 		id: objectId(start, 0x200 + i),
 		fullName: p.name,
-		username: `persona${i + 1}`,
+		username: `person${i + 1}`,
 	}));
-	const labels = ["Diseño", "Backend", "Urgente"].map((labelName, i) => ({
+	const labels = ["Design", "Backend", "Urgent"].map((labelName, i) => ({
 		id: objectId(start, 0x300 + i),
 		name: labelName,
 		color: ["purple", "blue", "red"][i],
@@ -138,7 +138,7 @@ export function trelloJson({ cards, bytes, name = "Tablero grande" }) {
 	const board = {
 		id: objectId(start, 1),
 		name,
-		desc: "Tablero de prueba",
+		desc: "Test board",
 		closed: false,
 		labels,
 		lists,
@@ -154,7 +154,7 @@ export function trelloJson({ cards, bytes, name = "Tablero grande" }) {
 			id,
 			idShort: n,
 			shortUrl: `https://trello.com/c/${hex(n, 8)}`,
-			name: `Tarjeta ${n}: preparar la versión`,
+			name: `Card ${n}: prepare the release`,
 			desc: "",
 			closed: n % 50 === 0,
 			idList: lists[n % lists.length].id,
@@ -168,9 +168,9 @@ export function trelloJson({ cards, bytes, name = "Tablero grande" }) {
 			board.checklists.push({
 				id: objectId(start + n * 60, 0x400000 + n),
 				idCard: id,
-				name: "Pasos",
+				name: "Steps",
 				pos: 1,
-				checkItems: ["Revisar", "Probar", "Publicar"].map((item, i) => ({
+				checkItems: ["Check", "Test", "Publish"].map((item, i) => ({
 					id: objectId(start + n * 60, 0x800000 + n * 4 + i),
 					name: item,
 					state: i === 0 ? "complete" : "incomplete",
@@ -189,14 +189,14 @@ export function trelloJson({ cards, bytes, name = "Tablero grande" }) {
 			memberCreator: { id: by.id, fullName: by.fullName },
 			data: {
 				card: { id: card.id },
-				text: `Comentario ${i + 1}, con "comillas".`,
+				text: `Comment ${i + 1}, with "quotes".`,
 			},
 		});
 	});
 	// What is left of `bytes` goes to the descriptions, a share each (ASCII: one byte a character).
 	const bare = Buffer.byteLength(JSON.stringify(board));
 	const share = Math.max(0, Math.floor((bytes - bare) / cards));
-	const filler = "Texto de la tarjeta, con detalles del trabajo. ";
+	const filler = "Text of the card, with details of the work. ";
 	const desc = filler
 		.repeat(Math.ceil(share / filler.length) + 1)
 		.slice(0, share);

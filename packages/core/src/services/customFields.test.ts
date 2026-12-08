@@ -61,14 +61,14 @@ describe("custom field definitions", () => {
 		});
 		expect(moved.position < a.position).toBe(true);
 		const renamed = await updateCustomField(s.ctx, s.admin, a.id, {
-			name: "Empresa",
+			name: "Company",
 		});
-		expect(renamed.name).toBe("Empresa");
+		expect(renamed.name).toBe("Company");
 		expect(
 			(await listCustomFields(s.ctx, s.member, s.project.id)).map(
 				(f) => f.name,
 			),
-		).toEqual(["Fase", "Empresa"]);
+		).toEqual(["Fase", "Company"]);
 		expect(liveOps(s)).toEqual(["fields", "fields", "fields", "fields"]);
 	});
 
@@ -124,7 +124,7 @@ describe("custom field definitions", () => {
 			});
 		const over = await rejection(
 			createCustomField(s.ctx, s.admin, s.project.id, {
-				name: "Uno más",
+				name: "One more",
 				kind: "text",
 			}),
 		);
@@ -152,13 +152,13 @@ describe("custom field definitions", () => {
 		const small = await createCustomField(s.ctx, s.admin, s.project.id, {
 			name: "Chico",
 			kind: "select",
-			options: [{ name: "Uno" }],
+			options: [{ name: "One" }],
 		});
 		expect(
 			(
 				await rejection(
 					updateCustomField(s.ctx, s.admin, small.id, {
-						addOptions: [{ name: "uno" }],
+						addOptions: [{ name: "one" }],
 					}),
 				)
 			)?.code,
@@ -167,7 +167,7 @@ describe("custom field definitions", () => {
 			(
 				await rejection(
 					createCustomField(s.ctx, s.admin, s.project.id, {
-						name: "Texto",
+						name: "Text",
 						kind: "text",
 						options: [{ name: "a" }],
 					}),

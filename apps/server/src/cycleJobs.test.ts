@@ -105,7 +105,7 @@ describe("startCycleJobs", () => {
 		roll
 			.mockResolvedValueOnce({ closed: 0, carried: 0, created: 0 })
 			.mockResolvedValueOnce({ closed: 2, carried: 5, created: 1 })
-			.mockRejectedValueOnce(new Error("disco lleno"));
+			.mockRejectedValueOnce(new Error("disk full"));
 		const jobs = startCycleJobs({ ctx, timeZone: "UTC", ...out });
 		await jobs.runNow();
 		expect(out.log).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe("startCycleJobs", () => {
 		);
 		await jobs.runNow();
 		expect(out.error).toHaveBeenCalledWith(
-			"Cycles: the rollover failed: disco lleno",
+			"Cycles: the rollover failed: disk full",
 		);
 		expect(await jobs.runNow()).toBe(true);
 		await jobs.stop();

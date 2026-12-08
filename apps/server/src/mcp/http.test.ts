@@ -126,7 +126,7 @@ describe("MCP sessions", () => {
 		const tok = await mintToken(r.ana, r.ws.id);
 		const c = await r.connect(tok.token, { name: "Claude Desktop" });
 		const created = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Desde MCP" }],
+			issues: [{ project: "OPN", title: "From MCP" }],
 		});
 		expect(created.isError).toBe(false);
 		const ref = (created.data.created as { ref: string }[])[0]?.ref;

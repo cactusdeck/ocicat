@@ -21,11 +21,11 @@ prepare the demo"), in `scenarios.json`. Each one has a prompt, the state it sta
 Use a **throwaway** Pulso (a scratch data directory), never your real one: the scenarios create
 and change tasks. Prepare it once:
 
-- a project with key `OPN` and the default statuses (`Por hacer`, `En curso`, `En revisión`,
-  `Hecho`, `Cancelado`; Spanish workspace);
+- a project with key `OPN` and the default statuses (`To do`, `In progress`, `In review`,
+  `Done`, `Canceled`; English workspace);
 - workspace labels `bug`, `ui` and `blocked`;
 - a second member whose name is `Bea`;
-- a text custom field `Cliente` and a task template `Bug` (type bug, no subtasks) in `OPN`
+- a text custom field `Client` and a task template `Bug` (type bug, no subtasks) in `OPN`
   (s25 opens a bug from the template and sets the customer);
 - at least one unread notice for the token's person, for example a task that Bea assigned to them
   (s26 reads the inbox and marks it all as read; the file says how many in `requires.unreadNotices`);

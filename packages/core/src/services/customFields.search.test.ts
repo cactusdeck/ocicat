@@ -20,7 +20,7 @@ async function setup() {
 		kind: "person",
 	});
 	const text = await createCustomField(s.ctx, admin, s.project.id, {
-		name: "Cliente",
+		name: "Client",
 		kind: "text",
 	});
 	const [alfa, beta] = select.options.map((o) => o.id);
@@ -133,7 +133,7 @@ describe("cf: filters", () => {
 			key: "OTR",
 		});
 		const foreign = await createCustomField(s.ctx, s.admin, other.project.id, {
-			name: "Ajeno",
+			name: "Alien",
 			kind: "select",
 			options: [{ name: "Z" }],
 		});
@@ -192,7 +192,7 @@ describe("cf: filters", () => {
 			key: "OTR",
 		});
 		const archived = await createCustomField(s.ctx, s.admin, other.project.id, {
-			name: "Fase vieja",
+			name: "Old phase",
 			kind: "select",
 			options: [{ name: "Z" }],
 		});

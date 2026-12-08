@@ -14,7 +14,7 @@ type ErrorBody = { error: { code: string; details?: Record<string, unknown> } };
 describe("task routes", () => {
 	it("lists with filters and pages by cursor", async () => {
 		const { ana, open } = await bootWork();
-		for (const title of ["uno", "dos", "tres"])
+		for (const title of ["one", "two", "three"])
 			await ana.post("/tasks", { projectId: open.id, title });
 		const p1 = await ana.get<TaskPageDTO>(`/projects/${open.id}/tasks?limit=2`);
 		expect(p1.body.items).toHaveLength(2);
@@ -23,8 +23,8 @@ describe("task routes", () => {
 			`/projects/${open.id}/tasks?limit=2&cursor=${p1.body.nextCursor}`,
 		);
 		expect(p2.body.items).toHaveLength(1);
-		const q = await ana.get<TaskPageDTO>(`/projects/${open.id}/tasks?q=dos`);
-		expect(q.body.items.map((t) => t.title)).toEqual(["dos"]);
+		const q = await ana.get<TaskPageDTO>(`/projects/${open.id}/tasks?q=two`);
+		expect(q.body.items.map((t) => t.title)).toEqual(["two"]);
 	});
 
 	it("adds and removes a relation; a self relation is 422", async () => {
@@ -114,7 +114,7 @@ describe("task routes", () => {
 	it("moves to the end of a column with atEnd and rejects atEnd with a reference", async () => {
 		const { ana, open } = await bootWork();
 		const ids: string[] = [];
-		for (const title of ["uno", "dos", "tres"]) {
+		for (const title of ["one", "two", "three"]) {
 			const r = await ana.post<TaskDetailDTO>("/tasks", {
 				projectId: open.id,
 				title,
@@ -126,7 +126,11 @@ describe("task routes", () => {
 		});
 		expect(moved.status).toBe(200);
 		const page = await ana.get<TaskPageDTO>(`/projects/${open.id}/tasks`);
-		expect(page.body.items.map((t) => t.title)).toEqual(["dos", "tres", "uno"]);
+		expect(page.body.items.map((t) => t.title)).toEqual([
+			"two",
+			"three",
+			"one",
+		]);
 		const bad = await ana.post<ErrorBody>(`/tasks/${ids[0]}/move`, {
 			atEnd: true,
 			afterTaskId: ids[1],
@@ -138,7 +142,7 @@ describe("task routes", () => {
 		const { ana, open } = await bootWork();
 		const made = await ana.post<TaskDetailDTO>("/tasks", {
 			projectId: open.id,
-			title: "uno",
+			title: "one",
 		});
 		const detail = await ana.get<TaskDetailDTO>(`/tasks/${made.body.id}`);
 		const other = (
@@ -171,10 +175,10 @@ describe("task routes", () => {
 		const { bea, secretTask } = await bootWork();
 		const hidden = await bea.client.patch<ErrorBody>(
 			`/tasks/${secretTask.id}`,
-			{ priority: "altísima" },
+			{ priority: "very-high" },
 		);
-		const missing = await bea.client.patch<ErrorBody>("/tasks/no-existe", {
-			priority: "altísima",
+		const missing = await bea.client.patch<ErrorBody>("/tasks/does-not-exist", {
+			priority: "very-high",
 		});
 		expect(hidden.status).toBe(422);
 		expect(hidden.body).toEqual(missing.body);

@@ -49,7 +49,7 @@ const agentOf = (userId: string, workspaceId: string): Actor => ({
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -100,7 +100,7 @@ async function mixedSession() {
 		color: "blue",
 	});
 	const field = await createCustomField(w.ctx, admin, w.project.id, {
-		name: "Notas",
+		name: "Notes",
 		kind: "text",
 	});
 	const calls: { agent: Patch; ana: Patch }[] = [
@@ -114,10 +114,10 @@ async function mixedSession() {
 			agent: { addAssigneeIds: [w.carol.id] },
 			ana: { removeAssigneeIds: [w.carol.id] },
 		},
-		{ agent: { title: "Revisada" }, ana: { title: "Revisada por Ana" } },
+		{ agent: { title: "Revisada" }, ana: { title: "Reviewed by Ana" } },
 		{
-			agent: { fields: { [field.id]: "nota del agente" } },
-			ana: { fields: { [field.id]: "nota de Ana" } },
+			agent: { fields: { [field.id]: "note from the agent" } },
+			ana: { fields: { [field.id]: "note from Ana" } },
 		},
 	];
 	const halves = calls.map((_, k) => w.ids.filter((_, i) => i % 2 === k % 2));
@@ -148,7 +148,7 @@ async function timed(undo: Undo) {
 	const queued = performance.now();
 	const other = createTask(w.ctx, as(w.ana.id), {
 		projectId: w.project.id,
-		title: "Mientras tanto",
+		title: "In the meantime",
 	}).then(() => performance.now() - queued);
 	const out = await run;
 	const ms = performance.now() - t0;
@@ -165,12 +165,12 @@ const longText = (seed: string, n = LONG) =>
  * after), undone; the memory around the undo.
  */
 async function longDescriptions(undo: Undo) {
-	const w = await baseWorld(longText("Descripción original"));
+	const w = await baseWorld(longText("Original description"));
 	for (const round of [1, 2, 3]) {
 		// Past the 10 minutes in which one person's description edits merge.
 		w.ctx.advance(11 * 60_000);
 		await updateTasks(w.ctx, w.agent, w.ids, {
-			description: longText(`Versión ${round} del agente`),
+			description: longText(`Version ${round} by the agent`),
 		});
 	}
 	let out = { undone: 0, skipped: [] as unknown[] };
@@ -212,7 +212,7 @@ describe("undoSession of 300 events", () => {
 	it("undoes 300 descriptions of 20,000 characters without the heap growing past its ceiling", async () => {
 		const now = await longDescriptions(undoSession);
 		expect(now.out).toEqual({ undone: EVENTS, skipped: [] });
-		expect(now.description).toBe(longText("Descripción original"));
+		expect(now.description).toBe(longText("Original description"));
 		if (STRICT_PERF) {
 			const before = await longDescriptions(legacyUndoSession);
 			expect(before.out).toEqual(now.out);

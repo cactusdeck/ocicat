@@ -80,7 +80,7 @@ describe("loadModule", { timeout: 30_000 }, () => {
 		["a bare import", 'import "hono";\nexport default {};'],
 		["no default export", "export const x = 1;"],
 		["a default that is not an extension", "export default 42;"],
-		["a module that throws as it loads", 'throw new Error("al cargar");'],
+		["a module that throws as it loads", 'throw new Error("while loading");'],
 	])("%s: load_failed with a reason of one line", async (_why, code) => {
 		const loaded = await loadModule(verified({ "server.mjs": code }));
 		expect(loaded).toMatchObject({ ok: false, problem: "load_failed" });
@@ -210,7 +210,7 @@ export default {
 		expect(webType("a.woff2")).toBe("font/woff2");
 		expect(webType("a.html")).toBeNull();
 		expect(webType("a.d/b")).toBeNull();
-		expect(detailOf("uno\n  dos")).toBe("uno dos");
+		expect(detailOf("one\n  two")).toBe("one two");
 		expect(detailOf("x".repeat(400))).toHaveLength(300);
 	});
 });

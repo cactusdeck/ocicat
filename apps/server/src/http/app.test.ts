@@ -68,14 +68,14 @@ describe("createApp", () => {
 	it("maps a PulsoError to its status and the standard body", async () => {
 		const { app } = await makeApp();
 		app.get("/api/v1/boom", () => {
-			throw new PulsoError("expired", "Caducó", { field: "token" });
+			throw new PulsoError("expired", "Expired", { field: "token" });
 		});
 		const res = await app.request("/api/v1/boom");
 		expect(res.status).toBe(410);
 		expect(await res.json()).toEqual({
 			error: {
 				code: "expired",
-				message: "Caducó",
+				message: "Expired",
 				details: { field: "token" },
 			},
 		});
@@ -296,14 +296,18 @@ describe("an error that fails while it is answered", () => {
 			const app = new Hono();
 			app.onError(handleError);
 			app.get("/odd", () => {
-				throw new PulsoError("conflict", "Ya existe otro igual", details());
+				throw new PulsoError(
+					"conflict",
+					"Another one already exists",
+					details(),
+				);
 			});
 			const res = await app.request("/odd");
 			expect(res.status).toBe(500);
 			expect(log).toHaveBeenCalledTimes(1);
 			const line = String(log.mock.calls[0]?.join(" "));
 			expect(line).toContain("GET /odd");
-			expect(line).toContain("Ya existe otro igual");
+			expect(line).toContain("Another one already exists");
 			expect(line).toMatch(/circular|BigInt/i);
 		},
 	);
@@ -456,7 +460,7 @@ describe("static files", () => {
 		const icon = await app.request("/favicon.svg");
 		expect(icon.headers.get("content-type")).toContain("image/svg+xml");
 
-		for (const path of ["/", "/index.html", "/w/equipo/board/7"]) {
+		for (const path of ["/", "/index.html", "/w/team/board/7"]) {
 			const res = await app.request(path);
 			expect(res.status).toBe(200);
 			expect(await res.text()).toBe("<html>spa</html>");
@@ -476,7 +480,7 @@ describe("static files", () => {
 		expect(page.headers.get("referrer-policy")).toBe("no-referrer");
 		expect(page.headers.get("cache-control")).toBe("no-store");
 		expect(page.headers.get("x-frame-options")).toBe("DENY");
-		for (const path of ["/", "/w/equipo/board/7", "/publico", "/public"]) {
+		for (const path of ["/", "/w/team/board/7", "/publicx", "/public"]) {
 			const res = await app.request(path);
 			expect(res.headers.get("x-robots-tag"), path).toBeNull();
 			expect(res.headers.get("referrer-policy"), path).toBe("same-origin");
@@ -539,7 +543,7 @@ describe("concurrency on a real file database", () => {
 				workspaceName: "Equipo",
 				name: "Ana",
 				email: "ana@example.com",
-				password: "una contraseña larga",
+				password: "a long password",
 			});
 			await setup(ctx, input);
 
@@ -553,7 +557,7 @@ describe("concurrency on a real file database", () => {
 						)
 					: login(ctx, {
 							email: "ana@example.com",
-							password: "una contraseña larga",
+							password: "a long password",
 						}),
 			);
 			await expect(Promise.all(jobs)).resolves.toHaveLength(30);

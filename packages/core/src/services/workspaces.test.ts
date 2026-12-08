@@ -22,8 +22,8 @@ describe("createWorkspace", () => {
 	it("makes the creator an admin and derives the slug from the name", async () => {
 		const ctx = await createTestCtx();
 		const { user } = await seedSetup(ctx);
-		const ws = await createWorkspace(ctx, as(user.id), { name: "Mi Equipo" });
-		expect(ws.slug).toBe("mi-equipo");
+		const ws = await createWorkspace(ctx, as(user.id), { name: "My Team" });
+		expect(ws.slug).toBe("my-team");
 		const [m] = await ctx.db
 			.select()
 			.from(memberships)
@@ -63,14 +63,14 @@ describe("createWorkspace", () => {
 	it("rejects a taken slug with a suggestion for the first free one", async () => {
 		const ctx = await createTestCtx();
 		const { user } = await seedSetup(ctx);
-		await seedWorkspace(ctx, { slug: "ventas-2" });
-		await createWorkspace(ctx, as(user.id), { name: "x", slug: "ventas" });
+		await seedWorkspace(ctx, { slug: "sales-2" });
+		await createWorkspace(ctx, as(user.id), { name: "x", slug: "sales" });
 		await expect(
-			createWorkspace(ctx, as(user.id), { name: "Ventas" }),
+			createWorkspace(ctx, as(user.id), { name: "Sales" }),
 		).rejects.toMatchObject({
 			code: "conflict",
 			text: { es: "Ya existe un espacio con esa dirección" },
-			details: { field: "slug", suggestion: "ventas-3" },
+			details: { field: "slug", suggestion: "sales-3" },
 		});
 	});
 
@@ -91,7 +91,7 @@ describe("createWorkspace", () => {
 		await seedSetup(ctx);
 		const other = await seedUser(ctx);
 		await expect(
-			createWorkspace(ctx, as(other.id), { name: "Otro" }),
+			createWorkspace(ctx, as(other.id), { name: "Other" }),
 		).rejects.toMatchObject({ code: "forbidden" });
 	});
 
@@ -110,13 +110,13 @@ describe("listWorkspaces / getWorkspace", () => {
 		const { user: admin, workspace } = await seedSetup(ctx);
 		const bob = await seedUser(ctx);
 		const b = await seedWorkspace(ctx, { name: "Alfa" });
-		await seedWorkspace(ctx, { name: "Ajeno" });
+		await seedWorkspace(ctx, { name: "Abroad" });
 		await seedMembership(ctx, { workspaceId: b.id, userId: bob.id });
 		expect((await listWorkspaces(ctx, as(bob.id))).map((w) => w.id)).toEqual([
 			b.id,
 		]);
 		const all = await listWorkspaces(ctx, as(admin.id));
-		expect(all.map((w) => w.name)).toEqual(["Ajeno", "Alfa", workspace.name]);
+		expect(all.map((w) => w.name)).toEqual(["Abroad", "Alfa", workspace.name]);
 	});
 
 	it("gets by id or slug; outsiders and unknown refs get not_found", async () => {
@@ -149,12 +149,10 @@ describe("updateWorkspace", () => {
 		).rejects.toMatchObject({ code: "forbidden" });
 		const updated = await updateWorkspace(ctx, as(user.id), workspace.slug, {
 			name: "Nuevo",
-			slug: "nuevo",
+			slug: "new",
 		});
-		expect(updated).toMatchObject({ name: "Nuevo", slug: "nuevo" });
-		expect((await getWorkspace(ctx, as(user.id), "nuevo")).id).toBe(
-			workspace.id,
-		);
+		expect(updated).toMatchObject({ name: "Nuevo", slug: "new" });
+		expect((await getWorkspace(ctx, as(user.id), "new")).id).toBe(workspace.id);
 	});
 
 	it("allows keeping the same slug and conflicts on another's slug", async () => {

@@ -26,7 +26,7 @@ describe("editedByAgent on a 1,000-task board", () => {
 		const events: (typeof taskEvents.$inferInsert)[] = [];
 		for (let i = 1; i <= TASKS; i++) {
 			const id = `m13-${i}`;
-			const title = `Tarea ${i}`;
+			const title = `Task ${i}`;
 			taskRows.push({
 				id,
 				projectId: project.id,

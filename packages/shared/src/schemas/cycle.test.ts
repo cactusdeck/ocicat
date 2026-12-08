@@ -44,7 +44,7 @@ describe("cycle schemas", () => {
 
 	it("turns a blank name into null", () => {
 		expect(CreateCycleInput.parse({ name: "   " }).name).toBeNull();
-		expect(CreateCycleInput.parse({ name: " Foco " }).name).toBe("Foco");
+		expect(CreateCycleInput.parse({ name: " Focus " }).name).toBe("Focus");
 	});
 
 	it("describes a cycle and its progress", () => {

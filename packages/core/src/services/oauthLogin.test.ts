@@ -55,7 +55,7 @@ async function links(ctx: TestCtx) {
 describe("loginWithProvider", () => {
 	it("logs in through an existing link and returns a working session", async () => {
 		const ctx = await createTestCtx();
-		const u = await seedUser(ctx, { email: "otro@example.com" });
+		const u = await seedUser(ctx, { email: "another@example.com" });
 		await ctx.db.insert(oauthAccounts).values({
 			provider: "google",
 			providerUserId: "g-1",
@@ -417,7 +417,7 @@ describe("loginWithProvider", () => {
 			ctx,
 			identity({
 				providerUserId: "g-2",
-				email: "otro@example.com",
+				email: "another@example.com",
 				inviteToken: "tok",
 			}),
 		);
@@ -699,7 +699,7 @@ describe("loginWithProvider", () => {
 				ctx,
 				identity({
 					providerUserId: "g-9",
-					email: "nuevo@example.com",
+					email: "new@example.com",
 					inviteToken: "tok",
 				}),
 			);

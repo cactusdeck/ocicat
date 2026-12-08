@@ -14,7 +14,7 @@ import {
 
 describe("clip (R11)", () => {
 	it("keeps a short text as it is", () => {
-		expect(clip("hola", "es", { full: false, ask: "x" })).toBe("hola");
+		expect(clip("hello", "es", { full: false, ask: "x" })).toBe("hello");
 	});
 
 	it("cuts at 2000 code points and tells how to read the rest, in the owner's language", () => {
@@ -54,8 +54,8 @@ describe("clip (R11)", () => {
 
 describe("errorText", () => {
 	const valid = [
-		{ id: "s1", name: "Por hacer", hint: "unstarted" },
-		{ id: "s2", name: "Hecho", hint: "done" },
+		{ id: "s1", name: "To do", hint: "unstarted" },
+		{ id: "s2", name: "Done", hint: "done" },
 	];
 	const err = new PulsoError("validation", "No encontramos el estado «Foo»", {
 		field: "status",
@@ -67,8 +67,8 @@ describe("errorText", () => {
 		expect(t).toContain("No encontramos el estado «Foo»");
 		expect(t).toContain("Campo: status");
 		expect(t).toContain("Valores válidos");
-		expect(t).toContain("Por hacer (unstarted)");
-		expect(t).toContain("Hecho (done)");
+		expect(t).toContain("To do (unstarted)");
+		expect(t).toContain("Done (done)");
 	});
 
 	it("uses English labels for an English owner", () => {
@@ -84,7 +84,7 @@ describe("errorText", () => {
 		});
 		expect(errorText(slow, "es", "Pulso")).toContain("42");
 		expect(errorText(slow, "en", "Pulso")).toContain("42");
-		const item = new PulsoError("validation", "mal", {
+		const item = new PulsoError("validation", "bad", {
 			index: 2,
 			task: "OPN-4",
 		});

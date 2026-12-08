@@ -118,7 +118,7 @@ describe("PUT /admin/users/:userId/instance-admin", () => {
 		expect(
 			(
 				await ana.put(`/admin/users/${beaId}/instance-admin`, {
-					isInstanceAdmin: "sí",
+					isInstanceAdmin: "yes",
 				})
 			).status,
 		).toBe(422);
@@ -167,7 +167,7 @@ describe("POST /admin/users/:userId/password-reset", () => {
 		const token = res.body.url.slice(res.body.url.lastIndexOf("/") + 1);
 		const confirm = await t.client().post("/auth/password-reset/confirm", {
 			token,
-			password: "otra contraseña larga",
+			password: "another long password",
 		});
 		expect(confirm.status).toBe(204);
 	});
@@ -187,15 +187,15 @@ describe("GET /admin/workspaces and POST /admin/workspaces/:ws/claim", () => {
 	it("counts, then a claim makes the caller admin of a space they are not in", async () => {
 		const { t, ana, adminId } = await boot();
 		const other = await t.addMember({
-			workspace: "equipo-uno",
+			workspace: "team-one",
 			inviterId: adminId,
 			email: "carlos@example.com",
 		});
 		await t.ctx.db
 			.insert(schema.workspaces)
-			.values({ id: "w-ajeno", slug: "ajeno", name: "Ajeno", createdAt: 1 });
+			.values({ id: "w-alien", slug: "alien", name: "Alien", createdAt: 1 });
 		await t.ctx.db.insert(schema.memberships).values({
-			workspaceId: "w-ajeno",
+			workspaceId: "w-alien",
 			userId: other.user.id,
 			role: "admin",
 			createdAt: 1,
@@ -209,12 +209,12 @@ describe("GET /admin/workspaces and POST /admin/workspaces/:ws/claim", () => {
 				}[]
 			>("/admin/workspaces");
 		expect(list.status).toBe(200);
-		expect(list.body.find((w) => w.workspace.slug === "ajeno")).toMatchObject({
+		expect(list.body.find((w) => w.workspace.slug === "alien")).toMatchObject({
 			memberCount: 1,
 			activeAdminCount: 1,
 		});
-		expect((await ana.get("/workspaces/ajeno/members")).status).toBe(200);
-		expect((await ana.post("/admin/workspaces/ajeno/claim", {})).status).toBe(
+		expect((await ana.get("/workspaces/alien/members")).status).toBe(200);
+		expect((await ana.post("/admin/workspaces/alien/claim", {})).status).toBe(
 			204,
 		);
 		const after =
@@ -222,10 +222,10 @@ describe("GET /admin/workspaces and POST /admin/workspaces/:ws/claim", () => {
 				"/admin/workspaces",
 			);
 		expect(
-			after.body.find((w) => w.workspace.slug === "ajeno")?.memberCount,
+			after.body.find((w) => w.workspace.slug === "alien")?.memberCount,
 		).toBe(2);
 		expect(
-			(await ana.post("/admin/workspaces/no-existe/claim", {})).status,
+			(await ana.post("/admin/workspaces/does-not-exist/claim", {})).status,
 		).toBe(404);
 	});
 });

@@ -87,7 +87,7 @@ describe("listActivity", () => {
 			projectId: project.id,
 			statusId: status("Por hacer").id,
 		});
-		await createComment(ctx, as(ana.id), other.id, { body: "ajeno" });
+		await createComment(ctx, as(ana.id), other.id, { body: "unrelated" });
 		const page = await listActivity(ctx, as(ana.id), task.id);
 		expect(page.items).toHaveLength(5);
 		const e = await rejection(
@@ -153,10 +153,10 @@ describe("listActivity", () => {
 
 	it("comments written in the same instant keep write order too", async () => {
 		const { ctx, ana, task } = await setup();
-		for (const body of ["uno", "dos", "tres"])
+		for (const body of ["one", "two", "three"])
 			await createComment(ctx, as(ana.id), task.id, { body });
 		const page = await listActivity(ctx, as(ana.id), task.id);
-		expect(page.items.map(label)).toEqual(["tres", "dos", "uno"]);
+		expect(page.items.map(label)).toEqual(["three", "two", "one"]);
 	});
 
 	it("an event and comments written in the same instant page without skips or repeats", async () => {
@@ -166,9 +166,9 @@ describe("listActivity", () => {
 				recordEvents(ctx, tx, as(ana.id), task.id, [{ kind, data: {} }]),
 			);
 		await ev("created");
-		await createComment(ctx, as(ana.id), task.id, { body: "uno" });
+		await createComment(ctx, as(ana.id), task.id, { body: "one" });
 		await ev("deleted");
-		await createComment(ctx, as(ana.id), task.id, { body: "dos" });
+		await createComment(ctx, as(ana.id), task.id, { body: "two" });
 		const seen: string[] = [];
 		let cursor: string | undefined;
 		do {
@@ -179,7 +179,7 @@ describe("listActivity", () => {
 			seen.push(...page.items.map(label));
 			cursor = page.nextCursor ?? undefined;
 		} while (cursor);
-		expect(seen).toEqual(["dos", "deleted", "uno", "created"]);
+		expect(seen).toEqual(["two", "deleted", "one", "created"]);
 	});
 
 	it("comments carry mentions and reactions", async () => {

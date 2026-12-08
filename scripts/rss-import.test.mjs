@@ -53,7 +53,7 @@ test("jiraCsv writes one row per task with its comments in Jira's own shape", ()
 	for (const c of comments)
 		assert.match(
 			c,
-			/^\d\d\/[A-Z][a-z]{2}\/\d\d (1[0-2]|[1-9]):\d\d (AM|PM);557058:rss-\d;Comentario /,
+			/^\d\d\/[A-Z][a-z]{2}\/\d\d (1[0-2]|[1-9]):\d\d (AM|PM);557058:rss-\d;Comment /,
 		);
 	// The first task is an epic; the ones after it name it as their parent.
 	assert.equal(tasks[0][col("Issue Type")], "Epic");
@@ -62,7 +62,7 @@ test("jiraCsv writes one row per task with its comments in Jira's own shape", ()
 	assert.equal(tasks[50][col("Issue Type")], "Epic");
 	assert.equal(tasks[51][col("Parent")], "ABC-51");
 	// Cells keep their commas, quotes and line breaks.
-	assert.match(tasks[0][col("Description")], /"comillas"\.\nSegunda línea/);
+	assert.match(tasks[0][col("Description")], /"quotes"\.\nSecond line/);
 	assert.equal(tasks[0][col("Created")], "01/Jan/24 9:01 AM");
 });
 
@@ -106,7 +106,7 @@ async function fakeImports({ fail = false } = {}) {
 	let polls = 0;
 	let started = null;
 	const preview = {
-		projects: [{ externalId: "BIG", name: "Grande", key: "BIG", taskCount: 2 }],
+		projects: [{ externalId: "BIG", name: "Big", key: "BIG", taskCount: 2 }],
 		statuses: [
 			{
 				projectExternalId: "BIG",
@@ -186,7 +186,7 @@ test("importThroughApi uploads, starts the review as proposed and waits until it
 			assert.equal(r.headers.origin, fake.origin);
 		}
 		assert.deepEqual(fake.started(), {
-			projects: [{ externalId: "BIG", key: "BIG", name: "Grande" }],
+			projects: [{ externalId: "BIG", key: "BIG", name: "Big" }],
 			statuses: [
 				{
 					projectExternalId: "BIG",
@@ -225,7 +225,7 @@ test("slowRead counts every byte and keeps the text when asked", async () => {
 	const http = createServer((req, res) => {
 		assert.equal(req.headers.cookie, "c=1");
 		res.writeHead(200, { "content-type": "text/plain" });
-		for (let i = 0; i < 50; i++) res.write("ñandú,".repeat(1000));
+		for (let i = 0; i < 50; i++) res.write("naïvë,".repeat(1000));
 		res.end();
 	});
 	await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
@@ -235,7 +235,7 @@ test("slowRead counts every byte and keeps the text when asked", async () => {
 			pauseMs: 0,
 			keep: true,
 		});
-		assert.equal(text, "ñandú,".repeat(50_000));
+		assert.equal(text, "naïvë,".repeat(50_000));
 		assert.equal(bytes, Buffer.byteLength(text));
 		assert.equal((await slowRead(url, "c=1", { pauseMs: 0 })).text, "");
 	} finally {

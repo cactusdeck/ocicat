@@ -15,9 +15,9 @@ describe("label routes", () => {
 		);
 		expect(list.body.map((l) => l.name)).toEqual(["bug"]);
 		const patched = await ana.patch<LabelDTO>(`/labels/${created.body.id}`, {
-			name: "defecto",
+			name: "default",
 		});
-		expect(patched.body.name).toBe("defecto");
+		expect(patched.body.name).toBe("default");
 		const del = await ana.delete(`/labels/${created.body.id}`);
 		expect(del.status).toBe(204);
 		const empty = await ana.get<LabelDTO[]>(`/workspaces/${ws.id}/labels`);

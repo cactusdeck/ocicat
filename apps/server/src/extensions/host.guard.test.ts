@@ -46,7 +46,7 @@ async function world() {
 	expect(minted.status).toBe(201);
 	const task = await createTask(ctx, w.admin, {
 		projectId: w.open.id,
-		title: "Una",
+		title: "One",
 	});
 	const events: AdminEventHookArgs["event"][] = [];
 	ctx.hooks.adminEvents = [
@@ -104,7 +104,7 @@ describe("host.workspaces.guardTokenWrites", { timeout: 30_000 }, () => {
 		const client = await w.connect(w.token);
 		const done = await ask(client, "update_issue", {
 			issue: w.task.ref,
-			title: "Sigue",
+			title: "Carries on",
 		});
 		expect(done.isError, done.text).toBe(false);
 		await w.guard(null);
@@ -168,7 +168,7 @@ describe("host.workspaces.guardTokenWrites", { timeout: 30_000 }, () => {
 				replies.push(
 					await ask(client, "update_issue", {
 						issue: w.task.ref,
-						title: `Vuelta ${n}`,
+						title: `Round ${n}`,
 					}),
 				);
 			}

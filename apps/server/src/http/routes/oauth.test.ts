@@ -365,7 +365,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { t } = await setup({
 			...IDENTITY,
 			providerUserId: "g-2",
-			email: "nueva@example.com",
+			email: "newcomer@example.com",
 			name: "Nueva",
 		});
 		const owner = t.client();
@@ -379,7 +379,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const slug = ws.body.workspaces[0]?.workspace.slug;
 		const inv = await owner.post<{ url: string }>(
 			`/workspaces/${slug}/invitations`,
-			{ email: "nueva@example.com", role: "member", teamIds: [] },
+			{ email: "newcomer@example.com", role: "member", teamIds: [] },
 		);
 		expect(inv.status).toBe(201);
 		const token = inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
@@ -388,14 +388,14 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		expect(loc(res)).toBe("https://pulso.test/");
 		const me = await c.get<{ user: { email: string } }>("/auth/me");
-		expect(me.body.user.email).toBe("nueva@example.com");
+		expect(me.body.user.email).toBe("newcomer@example.com");
 	});
 
 	it("carries the screen's locale through the state cookie to a new account", async () => {
 		const { t } = await setup({
 			...IDENTITY,
 			providerUserId: "g-2",
-			email: "nueva@example.com",
+			email: "newcomer@example.com",
 			name: "Nueva",
 		});
 		const owner = t.client();
@@ -422,7 +422,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { t } = await setup({
 			...IDENTITY,
 			providerUserId: "g-2",
-			email: "nueva@example.com",
+			email: "newcomer@example.com",
 			name: "Nueva",
 		});
 		const owner = t.client();
@@ -449,7 +449,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { t } = await setup({
 			...IDENTITY,
 			providerUserId: "g-2",
-			email: "nueva@example.com",
+			email: "newcomer@example.com",
 		});
 		const { c, state } = await begin(t, "?invite=not-a-real-token");
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
@@ -606,7 +606,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 
 		it("not applied: goes to the invite page with the cookie's token, encoded", async () => {
 			const { t } = await setup();
-			const token = await invite(t, { email: "otra@example.com" });
+			const token = await invite(t, { email: "another@example.com" });
 			const { c, state } = await begin(t, `?invite=${token}&next=/board/1`);
 			const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 			expect(loc(res)).toBe(

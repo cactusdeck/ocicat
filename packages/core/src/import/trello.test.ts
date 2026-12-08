@@ -34,22 +34,22 @@ describe("readTrello", () => {
 		const [board] = bundle.projects;
 		expect(bundle.projects).toHaveLength(1);
 		expect(board?.externalId).toBe("65952594a1b2c3d4e5f60001");
-		expect(board?.name).toBe("Lanzamiento app");
+		expect(board?.name).toBe("Launch app");
 		expect(board?.suggestedKey).toBe("LA");
 		expect(board?.statuses).toEqual([
 			{
 				externalId: "65952594a1b2c3d4e5f60201",
-				name: "Por hacer",
+				name: "To do",
 				suggestedCategory: "unstarted",
 			},
 			{
 				externalId: "65952594a1b2c3d4e5f60202",
-				name: "Haciendo",
+				name: "Doing",
 				suggestedCategory: "started",
 			},
 			{
 				externalId: "65952594a1b2c3d4e5f60203",
-				name: "Hecho",
+				name: "Done",
 				suggestedCategory: "done",
 			},
 			{
@@ -74,15 +74,15 @@ describe("readTrello", () => {
 		expect(card(bundle.projects[0]?.tasks ?? [], CARD.open)).toEqual({
 			externalId: CARD.open,
 			externalRef: "https://trello.com/c/AbCd0001",
-			title: "Diseñar pantalla de inicio",
+			title: "Design the home screen",
 			description:
-				"Usar la paleta nueva.\n\n" +
-				"**Pantallas**\n- [x] Inicio\n- [ ] Perfil\n\n" +
-				"Adjuntos:\n- [boceto.png](https://trello.example.com/1/cards/659e78b0a1b2c3d4e5f60301/attachments/boceto.png)",
+				"Use the new palette.\n\n" +
+				"**Screens**\n- [x] Home\n- [ ] Profile\n\n" +
+				"Adjuntos:\n- [sketch.png](https://trello.example.com/1/cards/659e78b0a1b2c3d4e5f60301/attachments/sketch.png)",
 			type: "task",
 			priority: "none",
 			statusExternalId: "65952594a1b2c3d4e5f60201",
-			labels: ["Diseño"],
+			labels: ["Design"],
 			assigneeExternalId: "5a1b2c3d4e5f600000000001",
 			parentExternalId: null,
 			dueDate: "2024-02-15",
@@ -92,15 +92,15 @@ describe("readTrello", () => {
 			comments: [
 				{
 					authorExternalId: "5a1b2c3d4e5f600000000001",
-					authorName: "Ana Pérez",
+					authorName: "Ana Perez",
 					createdAt: "2024-01-16T09:30:00.000Z",
-					body: "Primer boceto subido.",
+					body: "First sketch uploaded.",
 				},
 				{
 					authorExternalId: "5a1b2c3d4e5f600000000009",
 					authorName: "Diego Soto",
 					createdAt: "2024-01-17T10:00:00.000Z",
-					body: "Ojo con el modo oscuro.",
+					body: "Watch out for dark mode.",
 				},
 			],
 		});
@@ -130,12 +130,12 @@ describe("readTrello", () => {
 		expect(bundle.people).toEqual([
 			{
 				externalId: "5a1b2c3d4e5f600000000001",
-				name: "Ana Pérez",
+				name: "Ana Perez",
 				email: null,
 			},
 			{
 				externalId: "5a1b2c3d4e5f600000000002",
-				name: "Bruno Díaz",
+				name: "Bruno Diaz",
 				email: null,
 			},
 			{
@@ -157,7 +157,7 @@ describe("readTrello", () => {
 				lists: [{ id: "l1", name: "To Do", closed: false, pos: 1 }],
 				members: [],
 				cards: [
-					{ id: "c1", name: "Uno", idList: "l1", idMembers: ["m1", "m2"] },
+					{ id: "c1", name: "One", idList: "l1", idMembers: ["m1", "m2"] },
 					{ id: "c2", name: "Perdida", idList: "nope" },
 				],
 			}),
@@ -165,7 +165,7 @@ describe("readTrello", () => {
 		const [board] = bundle.projects;
 		expect(board?.statuses.map((s) => s.externalId)).toEqual(["l1"]);
 		expect(board?.tasks.map((t) => [t.title, t.assigneeExternalId])).toEqual([
-			["Uno", "m1"],
+			["One", "m1"],
 		]);
 		expect(board?.tasks[0]?.createdAt).toBeNull();
 		expect(bundle.people.map((p) => [p.externalId, p.name])).toEqual([

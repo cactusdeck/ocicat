@@ -24,7 +24,7 @@ import { makeTestApp, SETUP_BODY } from "./testing/client";
 function jira(n: number): string {
 	const lines = ["Summary,Issue key,Issue id,Status,Project key,Created"];
 	for (let i = 1; i <= n; i++)
-		lines.push(`Tarea ${i},RUN-${i},${i},To Do,RUN,01/Feb/24 10:30 AM`);
+		lines.push(`Task ${i},RUN-${i},${i},To Do,RUN,01/Feb/24 10:30 AM`);
 	return `${lines.join("\n")}\n`;
 }
 
@@ -161,7 +161,7 @@ describe("import runner", () => {
 		await runner.step();
 		expect(runner.held()).toBe(a.id);
 		// An upload in another workspace while A runs: A's copy goes before B is read.
-		const other = await createWorkspace(b.ctx, b.admin, { name: "Otro" });
+		const other = await createWorkspace(b.ctx, b.admin, { name: "Other" });
 		const otherJob = await uploadImport(
 			b.ctx,
 			b.admin,
@@ -257,7 +257,7 @@ describe("import runner", () => {
 			files: {
 				read: async () => {
 					reads++;
-					throw new Error("archivo roto");
+					throw new Error("broken file");
 				},
 				load: loadImportBundle,
 			},

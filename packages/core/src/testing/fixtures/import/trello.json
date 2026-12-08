@@ -1,36 +1,36 @@
 {
 	"id": "65952594a1b2c3d4e5f60001",
-	"name": "Lanzamiento app",
-	"desc": "Tablero del lanzamiento",
+	"name": "Launch app",
+	"desc": "The launch board",
 	"closed": false,
 	"url": "https://trello.com/b/QwEr1234/lanzamiento-app",
 	"shortLink": "QwEr1234",
 	"labels": [
-		{ "id": "65952594a1b2c3d4e5f60101", "name": "Diseño", "color": "purple" },
+		{ "id": "65952594a1b2c3d4e5f60101", "name": "Design", "color": "purple" },
 		{ "id": "65952594a1b2c3d4e5f60102", "name": "", "color": "red" }
 	],
 	"lists": [
 		{
 			"id": "65952594a1b2c3d4e5f60201",
-			"name": "Por hacer",
+			"name": "To do",
 			"closed": false,
 			"pos": 16384
 		},
 		{
 			"id": "65952594a1b2c3d4e5f60202",
-			"name": "Haciendo",
+			"name": "Doing",
 			"closed": false,
 			"pos": 32768
 		},
 		{
 			"id": "65952594a1b2c3d4e5f60203",
-			"name": "Hecho",
+			"name": "Done",
 			"closed": false,
 			"pos": 49152
 		},
 		{
 			"id": "65952594a1b2c3d4e5f60204",
-			"name": "Ideas viejas",
+			"name": "Old ideas",
 			"closed": true,
 			"pos": 8192
 		}
@@ -38,12 +38,12 @@
 	"members": [
 		{
 			"id": "5a1b2c3d4e5f600000000001",
-			"fullName": "Ana Pérez",
+			"fullName": "Ana Perez",
 			"username": "anaperez"
 		},
 		{
 			"id": "5a1b2c3d4e5f600000000002",
-			"fullName": "Bruno Díaz",
+			"fullName": "Bruno Diaz",
 			"username": "brunodiaz"
 		}
 	],
@@ -52,8 +52,8 @@
 			"id": "659e78b0a1b2c3d4e5f60301",
 			"idShort": 1,
 			"shortUrl": "https://trello.com/c/AbCd0001",
-			"name": "Diseñar pantalla de inicio",
-			"desc": "Usar la paleta nueva.",
+			"name": "Design the home screen",
+			"desc": "Use the new palette.",
 			"closed": false,
 			"idList": "65952594a1b2c3d4e5f60201",
 			"idMembers": ["5a1b2c3d4e5f600000000001"],
@@ -61,7 +61,7 @@
 			"labels": [
 				{
 					"id": "65952594a1b2c3d4e5f60101",
-					"name": "Diseño",
+					"name": "Design",
 					"color": "purple"
 				}
 			],
@@ -72,8 +72,8 @@
 			"attachments": [
 				{
 					"id": "65a0f888a1b2c3d4e5f60501",
-					"name": "boceto.png",
-					"url": "https://trello.example.com/1/cards/659e78b0a1b2c3d4e5f60301/attachments/boceto.png",
+					"name": "sketch.png",
+					"url": "https://trello.example.com/1/cards/659e78b0a1b2c3d4e5f60301/attachments/sketch.png",
 					"isUpload": true
 				}
 			]
@@ -82,7 +82,7 @@
 			"id": "65a0f888a1b2c3d4e5f60302",
 			"idShort": 2,
 			"shortUrl": "https://trello.com/c/AbCd0002",
-			"name": "Configurar notificaciones",
+			"name": "Set up notifications",
 			"desc": "",
 			"closed": false,
 			"idList": "65952594a1b2c3d4e5f60202",
@@ -101,7 +101,7 @@
 			"id": "65a53a60a1b2c3d4e5f60303",
 			"idShort": 3,
 			"shortUrl": "https://trello.com/c/AbCd0003",
-			"name": "Publicar en la tienda",
+			"name": "Publish in the store",
 			"desc": "",
 			"closed": false,
 			"idList": "65952594a1b2c3d4e5f60203",
@@ -118,7 +118,7 @@
 			"id": "65ab99a0a1b2c3d4e5f60304",
 			"idShort": 4,
 			"shortUrl": "https://trello.com/c/AbCd0004",
-			"name": "Tarjeta archivada",
+			"name": "Archived card",
 			"desc": "",
 			"closed": true,
 			"idList": "65952594a1b2c3d4e5f60201",
@@ -135,7 +135,7 @@
 			"id": "65952594a1b2c3d4e5f60305",
 			"idShort": 5,
 			"shortUrl": "https://trello.com/c/AbCd0005",
-			"name": "Idea vieja",
+			"name": "Old idea",
 			"desc": "",
 			"closed": false,
 			"idList": "65952594a1b2c3d4e5f60204",
@@ -152,19 +152,19 @@
 	"checklists": [
 		{
 			"id": "65a0f888a1b2c3d4e5f60401",
-			"name": "Pantallas",
+			"name": "Screens",
 			"idCard": "659e78b0a1b2c3d4e5f60301",
 			"pos": 16384,
 			"checkItems": [
 				{
 					"id": "65a0f888a1b2c3d4e5f60411",
-					"name": "Perfil",
+					"name": "Profile",
 					"state": "incomplete",
 					"pos": 32768
 				},
 				{
 					"id": "65a0f888a1b2c3d4e5f60412",
-					"name": "Inicio",
+					"name": "Home",
 					"state": "complete",
 					"pos": 16384
 				}
@@ -185,7 +185,7 @@
 			"date": "2024-01-17T10:00:00.000Z",
 			"idMemberCreator": "5a1b2c3d4e5f600000000009",
 			"data": {
-				"text": "Ojo con el modo oscuro.",
+				"text": "Watch out for dark mode.",
 				"card": { "id": "659e78b0a1b2c3d4e5f60301" }
 			},
 			"memberCreator": {
@@ -200,12 +200,12 @@
 			"date": "2024-01-16T09:30:00.000Z",
 			"idMemberCreator": "5a1b2c3d4e5f600000000001",
 			"data": {
-				"text": "Primer boceto subido.",
+				"text": "First sketch uploaded.",
 				"card": { "id": "659e78b0a1b2c3d4e5f60301" }
 			},
 			"memberCreator": {
 				"id": "5a1b2c3d4e5f600000000001",
-				"fullName": "Ana Pérez",
+				"fullName": "Ana Perez",
 				"username": "anaperez"
 			}
 		}

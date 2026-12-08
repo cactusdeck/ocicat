@@ -33,7 +33,7 @@ describe("accounts journey over HTTP", () => {
 		const accepted = await bea.post(`/invitations/by-token/${token}/accept`, {
 			email: "bea@example.com",
 			name: "Bea",
-			password: "contraseña de bea",
+			password: "password of bea",
 		});
 		expect(accepted.status).toBe(200);
 
@@ -57,7 +57,7 @@ describe("accounts journey over HTTP", () => {
 			(
 				await carla.post(`/invitations/by-token/${namedToken}/accept`, {
 					name: "Carla",
-					password: "contraseña de carla",
+					password: "password of carla",
 				})
 			).status,
 		).toBe(200);
@@ -118,14 +118,14 @@ describe("accounts journey over HTTP", () => {
 				{
 					email: "bea@example.com",
 					name: "Bea",
-					password: "contraseña de bea",
+					password: "password of bea",
 				},
 			),
 		);
 		keep(await ana.get(`/workspaces/${slug}/members`));
 		const team = keep(
 			await ana.post<{ id: string }>(`/workspaces/${slug}/teams`, {
-				name: "Diseño",
+				name: "Design",
 			}),
 		);
 		keep(

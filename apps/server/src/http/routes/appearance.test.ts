@@ -287,8 +287,8 @@ describe("workspace appearance (/workspaces/:ws/appearance)", () => {
 		// Same app, same install: a second workspace with an admin who is not in the first.
 		const me = await ana.get<{ user: { id: string } }>("/auth/me");
 		const second = await ana.post<{ id: string }>("/workspaces", {
-			name: "Otro espacio",
-			slug: "otro",
+			name: "Other space",
+			slug: "other",
 		});
 		expect(second.status).toBe(201);
 		const out = await t.addMember({

@@ -42,7 +42,7 @@ describe("listRoadmap", () => {
 	it("lists the epics of each readable project with dates, ref and progress of their tasks", async () => {
 		const s = await setup();
 		const e = await s.epic({
-			title: "Lanzamiento",
+			title: "Launch",
 			startDate: "2026-03-03",
 			dueDate: "2026-03-28",
 		});
@@ -67,7 +67,7 @@ describe("listRoadmap", () => {
 		expect(road.projects[0]?.epics).toEqual([
 			{
 				ref: `PUL-${e.number}`,
-				title: "Lanzamiento",
+				title: "Launch",
 				startDate: "2026-03-03",
 				dueDate: "2026-03-28",
 				progress: expect.objectContaining({ percent: 50 }),
@@ -77,12 +77,12 @@ describe("listRoadmap", () => {
 
 	it("keeps epics without dates, skips deleted ones and projects with no epics, and counts no deleted task", async () => {
 		const s = await setup();
-		await s.epic({ title: "Sin fechas" });
-		await s.epic({ title: "Borrada", deletedAt: 5 });
+		await s.epic({ title: "No dates" });
+		await s.epic({ title: "Trashed", deletedAt: 5 });
 		await seedProject(s.ctx, { workspaceId: s.ws.id, key: "VAC" });
 		const road = await listRoadmap(s.ctx, s.admin, s.ws.id);
 		expect(road.projects.map((p) => p.project.key)).toEqual(["PUL"]);
-		expect(road.projects[0]?.epics.map((x) => x.title)).toEqual(["Sin fechas"]);
+		expect(road.projects[0]?.epics.map((x) => x.title)).toEqual(["No dates"]);
 		expect(road.projects[0]?.epics[0]).toMatchObject({
 			startDate: null,
 			dueDate: null,
@@ -105,7 +105,7 @@ describe("listRoadmap", () => {
 		});
 		await seedMilestone(s.ctx, {
 			workspaceId: s.ws.id,
-			name: "Vieja",
+			name: "Old",
 			closedAt: 3,
 		});
 		await seedMilestone(s.ctx, { workspaceId: s.ws.id, name: "Sin fecha" });
@@ -126,14 +126,14 @@ describe("listRoadmap", () => {
 			projectId: secret.project.id,
 			statusId: secret.statuses[0]?.id ?? "",
 			type: "epic",
-			title: "Secreta",
+			title: "Classified",
 		});
-		await seedMilestone(s.ctx, { workspaceId: s.ws.id, name: "Interno" });
+		await seedMilestone(s.ctx, { workspaceId: s.ws.id, name: "Inside only" });
 		const guest = await listRoadmap(s.ctx, s.guest, s.ws.id);
 		expect(guest.milestones).toEqual([]);
 		expect(guest.projects.map((p) => p.project.key)).toEqual(["PUL"]);
-		expect(JSON.stringify(guest)).not.toContain("Secreta");
-		expect(JSON.stringify(guest)).not.toContain("Interno");
+		expect(JSON.stringify(guest)).not.toContain("Classified");
+		expect(JSON.stringify(guest)).not.toContain("Inside only");
 	});
 
 	it("answers not_found to a stranger, same as for an invented slug", async () => {

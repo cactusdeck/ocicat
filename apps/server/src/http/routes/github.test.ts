@@ -16,7 +16,7 @@ type ErrorBody = {
 const sign = (secret: string, body: string) =>
 	`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
 
-const pr = (title = "OPN-1 arreglar", action = "opened", merged = false) =>
+const pr = (title = "OPN-1 fix", action = "opened", merged = false) =>
 	JSON.stringify({
 		action,
 		number: 7,
@@ -105,7 +105,7 @@ describe("GitHub events route", () => {
 		const answers = [
 			await w.deliver(body, { signature: "sha256=00" }),
 			await w.deliver(body, { signature: null }),
-			await w.deliver(body, { signature: sign("whsec_otro", body) }),
+			await w.deliver(body, { signature: sign("whsec_other", body) }),
 			await w.deliver(body, { signature: sign(w.secret, `${body} `) }),
 			await w.deliver(body, { id: "00000000-0000-0000-0000-000000000000" }),
 		];
@@ -135,7 +135,7 @@ describe("GitHub events route", () => {
 		expect(bad.status).toBe(400);
 		expect((bad.body as ErrorBody).error.message).toMatch(/application\/json/);
 		expect(
-			(await w.deliver(JSON.stringify({ zen: "hola" }), { event: "ping" }))
+			(await w.deliver(JSON.stringify({ zen: "hello" }), { event: "ping" }))
 				.status,
 		).toBe(204);
 		expect(
@@ -177,7 +177,7 @@ describe("GitHub events route", () => {
 		const logs = vi.spyOn(console, "log").mockImplementation(() => {});
 		await w.t.ctx.db
 			.update(integrations)
-			.set({ secretEnc: "roto" })
+			.set({ secretEnc: "broken" })
 			.where(eq(integrations.id, w.integration.id));
 		const body = pr();
 		const res = await w.deliver(body);

@@ -385,10 +385,10 @@ describe("updateCycle", () => {
 			s.ctx,
 			s.member,
 			a.id,
-			{ name: "Foco" },
+			{ name: "Focus" },
 			opts,
 		);
-		expect(named.name).toBe("Foco");
+		expect(named.name).toBe("Focus");
 		const cleared = await updateCycle(
 			s.ctx,
 			s.member,

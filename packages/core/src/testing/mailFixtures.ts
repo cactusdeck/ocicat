@@ -22,7 +22,7 @@ export const MAIL_DAY = "2026-01-01";
  */
 export async function mailWorld(
 	locale: "es" | "en" = "es",
-	title = "Entregar informe",
+	title = "Deliver the report",
 ) {
 	const s = await setupTasks();
 	const { ctx, ana, bob, ws, project } = s;
@@ -56,7 +56,7 @@ export async function mailWorld(
 		invitation: () =>
 			mailed(() =>
 				createInvitation(ctx, as(ana.id), ws.id, {
-					email: "nuevo@pulso.test",
+					email: "new@pulso.test",
 					role: "member",
 					teamIds: [],
 				}),

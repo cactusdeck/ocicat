@@ -45,9 +45,9 @@ async function setup() {
 	const ctx = await createTestCtx();
 	const { user, workspace } = await seedSetup(ctx);
 	const admin = as(user.id);
-	const member = await seedUser(ctx, { name: "Bruno Díaz" });
+	const member = await seedUser(ctx, { name: "Bruno Diaz" });
 	await seedMembership(ctx, { workspaceId: workspace.id, userId: member.id });
-	const outsider = await seedUser(ctx, { name: "Fuera" });
+	const outsider = await seedUser(ctx, { name: "Outsider" });
 	return { ctx, admin, adminId: user.id, ws: workspace, member, outsider };
 }
 
@@ -113,9 +113,9 @@ const fileCount = async (ctx: TestCtx) => {
 describe("uploading and reading an import", () => {
 	it("an upload is `uploaded`; reading it makes it `ready` with the preview", async () => {
 		const { ctx, admin, ws, member } = await setup();
-		// Two members called "Ana Pérez": no proposal for her (the admin chooses).
+		// Two members called "Ana Perez": no proposal for her (the admin chooses).
 		for (const _ of [1, 2]) {
-			const ana = await seedUser(ctx, { name: "Ana Pérez" });
+			const ana = await seedUser(ctx, { name: "Ana Perez" });
 			await seedMembership(ctx, { workspaceId: ws.id, userId: ana.id });
 		}
 		const job = await upload(
@@ -143,7 +143,7 @@ describe("uploading and reading an import", () => {
 		const preview = expectDefined(read.preview);
 		expect(preview.projects).toEqual([
 			{ externalId: "ABC", name: "Acme Web", key: "ABC", taskCount: 5 },
-			{ externalId: "OPS", name: "Operaciones", key: "OPS", taskCount: 1 },
+			{ externalId: "OPS", name: "Operations", key: "OPS", taskCount: 1 },
 		]);
 		expect(preview.statuses).toContainEqual({
 			projectExternalId: "ABC",
@@ -154,7 +154,7 @@ describe("uploading and reading an import", () => {
 		// By name when the export carries no email, only if one member has it.
 		expect(preview.people).toContainEqual({
 			externalId: "557058:bbbb-2222",
-			name: "Bruno Díaz",
+			name: "Bruno Diaz",
 			email: null,
 			memberId: member.id,
 		});
@@ -172,31 +172,31 @@ describe("uploading and reading an import", () => {
 	it("people are proposed by email first, and never a guest or a disabled member", async () => {
 		const { ctx, admin, ws } = await setup();
 		const carla = await seedUser(ctx, {
-			name: "Otra",
+			name: "Another",
 			email: "carla.ruiz@example.com",
 		});
 		await seedMembership(ctx, { workspaceId: ws.id, userId: carla.id });
-		const guest = await seedUser(ctx, { name: "Gus Invitado" });
+		const guest = await seedUser(ctx, { name: "Gus Guest" });
 		await seedMembership(ctx, {
 			workspaceId: ws.id,
 			userId: guest.id,
 			role: "guest",
 		});
-		const gone = await seedUser(ctx, { name: "Dora Baja", disabledAt: 1 });
+		const gone = await seedUser(ctx, { name: "Dora Baker", disabledAt: 1 });
 		await seedMembership(ctx, { workspaceId: ws.id, userId: gone.id });
 		const csv = [
 			"ID,Team,Title,Status,Assignee,Created",
-			"ENG-1,Ingeniería,Una,Todo,carla.ruiz@example.com,2024-01-01T00:00:00.000Z",
-			"ENG-2,Ingeniería,Dos,Todo,Gus Invitado,2024-01-01T00:00:00.000Z",
-			"ENG-3,Ingeniería,Tres,Todo,Dora Baja,2024-01-01T00:00:00.000Z",
+			"ENG-1,Engineering,One,Todo,carla.ruiz@example.com,2024-01-01T00:00:00.000Z",
+			"ENG-2,Engineering,Two,Todo,Gus Guest,2024-01-01T00:00:00.000Z",
+			"ENG-3,Engineering,Three,Todo,Dora Baker,2024-01-01T00:00:00.000Z",
 		].join("\n");
 		const job = await ready(ctx, admin, ws.id, "linear", csv);
 		const people = expectDefined(job.preview).people;
 		expect(
 			people.find((p) => p.name === "carla.ruiz@example.com")?.memberId,
 		).toBe(carla.id);
-		expect(people.find((p) => p.name === "Gus Invitado")?.memberId).toBeNull();
-		expect(people.find((p) => p.name === "Dora Baja")?.memberId).toBeNull();
+		expect(people.find((p) => p.name === "Gus Guest")?.memberId).toBeNull();
+		expect(people.find((p) => p.name === "Dora Baker")?.memberId).toBeNull();
 	});
 
 	it("a proposed key already used in the workspace is replaced by a free one", async () => {
@@ -331,7 +331,7 @@ describe("uploading and reading an import", () => {
 			.where(eq(users.id, adminId));
 		const csv = [
 			"Summary,Issue key,Issue id,Issue Type,Status",
-			"Uno,ABC-1,1,Task,",
+			"One,ABC-1,1,Task,",
 		].join("\n");
 		const job = await ready(ctx, admin, ws.id, "jira", csv);
 		expect(expectDefined(job.preview).statuses).toContainEqual(
@@ -433,7 +433,7 @@ describe("starting an import", () => {
 		);
 		const input = asProposed(job);
 		input.projects = input.projects.map((p) =>
-			p.externalId === "ABC" ? { ...p, key: "WEB", name: "Web de Acme" } : p,
+			p.externalId === "ABC" ? { ...p, key: "WEB", name: "Acme web" } : p,
 		);
 		// "Backlog" goes to started and OPS's only status to done.
 		input.statuses = input.statuses.map((s) =>
@@ -446,8 +446,8 @@ describe("starting an import", () => {
 		const started = await startImport(ctx, admin, job.id, input);
 		expect(started.state).toBe("queued");
 		expect(started.result?.projects.map((p) => [p.key, p.name])).toEqual([
-			["WEB", "Web de Acme"],
-			["OPS", "Operaciones"],
+			["WEB", "Acme web"],
+			["OPS", "Operations"],
 		]);
 		expect(await nextImportWork(ctx)).toEqual({ id: job.id, kind: "write" });
 		const [web, ops] = await Promise.all(
@@ -481,7 +481,7 @@ describe("starting an import", () => {
 		expect(await columns(expectDefined(ops).id)).toEqual([
 			["Por hacer", "unstarted"],
 			["En curso", "started"],
-			["Esperando proveedor", "done"],
+			["Waiting for vendor", "done"],
 			["Cancelado", "canceled"],
 		]);
 	});

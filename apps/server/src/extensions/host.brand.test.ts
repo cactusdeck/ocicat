@@ -45,7 +45,7 @@ async function world() {
 			"test",
 			await loadMailBrand(w.t.ctx, "es"),
 			"es",
-			[{ kind: "paragraph", text: "Hola" }],
+			[{ kind: "paragraph", text: "Hello" }],
 			{},
 			{},
 		);
@@ -99,9 +99,9 @@ describe("host.brand.set changes the brand of the active extension", () => {
 		await host.brand.set({ appName: "instance" });
 		expect((await w.instance()).branding.appName).toBe("Taller");
 		expect(w.t.ctx.hooks.brand?.appName).toBe("Taller");
-		await w.ana.patch("/admin/appearance", { name: "Fábrica" });
+		await w.ana.patch("/admin/appearance", { name: "Factory" });
 		await afterCommitIdle(w.t.ctx);
-		expect((await w.instance()).branding.appName).toBe("Fábrica");
+		expect((await w.instance()).branding.appName).toBe("Factory");
 	});
 
 	it("the CSS is asked again at once, without waiting for the minute", async () => {
@@ -177,10 +177,10 @@ describe("host.brand.set changes the brand of the active extension", () => {
 	it("is read once: changing the object afterwards changes nothing", async () => {
 		const w = await world();
 		const host = w.hostOf(await w.activate());
-		const parts: BrandParts = { appName: "Uno" };
+		const parts: BrandParts = { appName: "One" };
 		await host.brand.set(parts);
-		parts.appName = "Dos";
-		expect((await w.instance()).branding.appName).toBe("Uno");
+		parts.appName = "Two";
+		expect((await w.instance()).branding.appName).toBe("One");
 	});
 
 	it("a brand that is not an object is refused, and nothing changes", async () => {
@@ -198,7 +198,7 @@ describe("host.brand.set with hostile parts keeps a working brand", () => {
 	it.each([
 		{
 			name: "a line break in the name",
-			parts: { appName: "Acme\nOtra" } as BrandParts,
+			parts: { appName: "Acme\nOther" } as BrandParts,
 			ignored: ["appName"],
 		},
 		{
@@ -212,7 +212,7 @@ describe("host.brand.set with hostile parts keeps a working brand", () => {
 			name: "a mail template that throws",
 			parts: {
 				mail: async () => {
-					throw new Error("roto por dentro");
+					throw new Error("broken inside");
 				},
 			} as BrandParts,
 			ignored: [],
@@ -231,8 +231,8 @@ describe("host.brand.set with hostile parts keeps a working brand", () => {
 			const css = await w.css();
 			expect(css.length).toBeLessThanOrEqual(base.length + 256 * 1024);
 			const mail = await w.testMail();
-			expect(mail.text).toContain("Hola");
-			expect(mail.html).toContain("Hola");
+			expect(mail.text).toContain("Hello");
+			expect(mail.html).toContain("Hello");
 		},
 	);
 });
@@ -287,13 +287,13 @@ describe("host.brand.set and the activation it belongs to", () => {
 
 	it("in a replacement, the old one's set after the swap leaves the new one's brand", async () => {
 		const w = await world();
-		const old = w.hostOf(await w.activate({ id: "uno" }));
+		const old = w.hostOf(await w.activate({ id: "one" }));
 		const started = deferred();
 		const release = deferred();
 		const next = sampleExtension({
-			id: "dos",
+			id: "two",
 			parts: {
-				brand: { appName: "Dos", mcpName: "dos" },
+				brand: { appName: "Two", mcpName: "two" },
 				start: async () => {
 					started.resolve();
 					await release.promise;
@@ -303,20 +303,20 @@ describe("host.brand.set and the activation it belongs to", () => {
 		const activating = w.t.extensions.activate(next);
 		await started.promise;
 		// Swapped in, still starting: the old one is out.
-		expect(await old.brand.set({ appName: "Uno bis", mcpName: "uno" })).toEqual(
-			{ applied: false, ignored: [] },
-		);
+		expect(
+			await old.brand.set({ appName: "One again", mcpName: "one" }),
+		).toEqual({ applied: false, ignored: [] });
 		release.resolve();
 		expect((await activating).state).toBe("active");
-		expect(await old.brand.set({ appName: "Uno ter" })).toMatchObject({
+		expect(await old.brand.set({ appName: "One thrice" })).toMatchObject({
 			applied: false,
 		});
 		expect((await w.instance()).branding).toMatchObject({
-			appName: "Dos",
-			mcpName: "dos",
+			appName: "Two",
+			mcpName: "two",
 		});
-		expect(w.t.ctx.hooks.brand?.appName).toBe("Dos");
-		expect(w.t.extensions.mcpName()).toBe("dos");
+		expect(w.t.ctx.hooks.brand?.appName).toBe("Two");
+		expect(w.t.extensions.mcpName()).toBe("two");
 	});
 
 	it("swapped out between its check and its transaction: applied false, and nothing listed as ignored", async () => {
@@ -325,7 +325,7 @@ describe("host.brand.set and the activation it belongs to", () => {
 		const letStop = deferred();
 		const old = w.hostOf(
 			await w.activate({
-				id: "uno",
+				id: "one",
 				parts: {
 					stop: async () => {
 						stopping.resolve();
@@ -335,7 +335,7 @@ describe("host.brand.set and the activation it belongs to", () => {
 			}),
 		);
 		const activating = w.t.extensions.activate(
-			sampleExtension({ id: "dos", parts: { brand: { appName: "Dos" } } }),
+			sampleExtension({ id: "two", parts: { brand: { appName: "Two" } } }),
 		);
 		// The old one is stopping (still plugged in); hold the queue, then let the swap line up in it.
 		await stopping.promise;
@@ -349,14 +349,14 @@ describe("host.brand.set and the activation it belongs to", () => {
 		await held;
 		expect(await answer).toEqual({ applied: false, ignored: [] });
 		expect((await activating).state).toBe("active");
-		expect((await w.instance()).branding.appName).toBe("Dos");
+		expect((await w.instance()).branding.appName).toBe("Two");
 	});
 
 	it("rejects at once inside a transaction", async () => {
 		const w = await world();
 		const host = w.hostOf(await w.activate());
 		const inside = runTx(w.t.ctx, async () => {
-			await host.brand.set({ appName: "Dentro" });
+			await host.brand.set({ appName: "Inside" });
 		});
 		const outcome = await within(
 			inside.then(
@@ -375,7 +375,7 @@ describe("host.brand.set tells open tabs", () => {
 		const w = await world();
 		const host = w.hostOf(await w.activate());
 		const other = await createWorkspace(w.t.ctx, w.admin, {
-			name: "Otro espacio",
+			name: "Other space",
 		});
 		const { version } = await getInstanceTheme(w.t.ctx);
 		// When each batch goes out: with no transaction open, and the brand already in.
@@ -411,13 +411,13 @@ describe("host.brand.set tells open tabs", () => {
 		const original = db.transaction;
 		db.transaction = (async (...args: Parameters<typeof original>) => {
 			await original.apply(db, args);
-			throw new Error("el commit falló a propósito");
+			throw new Error("the commit failed on purpose");
 		}) as typeof original;
 		const from = w.t.ctx.published.length;
 		const hooks = w.t.ctx.hooks.brand;
 		try {
 			await expect(host.brand.set({ appName: "Acme" })).rejects.toThrow(
-				"a propósito",
+				"on purpose",
 			);
 		} finally {
 			db.transaction = original;

@@ -99,7 +99,7 @@ describe("compression", () => {
 	it("never buffers or gzips a compressible body under /api/, however large (downloads stream)", async () => {
 		const app = new Hono();
 		app.use(staticCompression);
-		const big = "texto que se comprime bien\n".repeat(400);
+		const big = "text that compresses well\n".repeat(400);
 		for (const path of ["/api/v1/attachments/a/content", "/assets/a.txt"])
 			app.get(path, (c) => c.text(big));
 		const api = await app.request("/api/v1/attachments/a/content", {

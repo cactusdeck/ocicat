@@ -89,7 +89,7 @@ describe("readBytes deadline", () => {
 		app.post("/up", async (c) =>
 			c.json({ n: (await readBytes(c, 100, 5000)).length }),
 		);
-		const res = await app.request("/up", { method: "POST", body: "hola" });
+		const res = await app.request("/up", { method: "POST", body: "word" });
 		expect(await res.json()).toEqual({ n: 4 });
 	});
 });

@@ -34,17 +34,19 @@ async function world() {
 	};
 	const t1 = await core.createTask(ctx, admin, {
 		projectId: project.id,
-		title: "Uno",
+		title: "One",
 		statusId: status("Por hacer").id,
 	});
 	const t2 = await core.createTask(ctx, admin, {
 		projectId: project.id,
-		title: "Dos",
+		title: "Two",
 		statusId: status("Por hacer").id,
 	});
 	const label = await seedLabel(ctx, { workspaceId: ws.id });
 	const team = await seedTeam(ctx, { workspaceId: ws.id, memberIds: [bob.id] });
-	const comment = await core.createComment(ctx, admin, t1.id, { body: "hola" });
+	const comment = await core.createComment(ctx, admin, t1.id, {
+		body: "hello",
+	});
 	const attachment = await core.addAttachment(
 		ctx,
 		admin,
@@ -66,7 +68,7 @@ async function world() {
 		kind: "text",
 	});
 	const template = await core.createTemplate(ctx, admin, project.id, {
-		name: "Plantilla",
+		name: "Template",
 		body: {
 			type: "task",
 			title: "",
@@ -118,7 +120,7 @@ async function world() {
 	});
 	const apiToken = await core.createToken(ctx, admin, ws.id, {
 		workspaceId: ws.id,
-		name: "mio",
+		name: "mine",
 		scope: "read",
 		projectIds: null,
 		expiresInDays: 7,
@@ -128,7 +130,7 @@ async function world() {
 		workspaceId: ws.id,
 		taskId: t1.id,
 	});
-	const other = await seedUser(ctx, { name: "Otra" });
+	const other = await seedUser(ctx, { name: "Another" });
 	await seedMembership(ctx, { workspaceId: ws.id, userId: other.id });
 	const webhook = await core.createWebhook(ctx, admin, ws.id, {
 		url: "https://hooks.example.com/pulso",
@@ -143,7 +145,7 @@ async function world() {
 		admin,
 		ws.id,
 		{ source: "jira", fileName: "x.csv" },
-		byteStream("Summary,Issue key,Status\nUna,IMP-1,To Do\n"),
+		byteStream("Summary,Issue key,Status\nOne,IMP-1,To Do\n"),
 	);
 	await core.readImportFile(ctx, upload.id);
 	const token = (scope: "read" | "write"): Actor => ({
@@ -287,7 +289,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	],
 	createAgent: [
 		(w, a) =>
-			core.createAgent(w.ctx, a, { workspaceId: w.ws.id, name: "Otro" }),
+			core.createAgent(w.ctx, a, { workspaceId: w.ws.id, name: "Other" }),
 		false,
 	],
 	createAgentToken: [
@@ -302,13 +304,13 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	createComment: [
-		(w, a) => core.createComment(w.ctx, a, w.t1.id, { body: "otra" }),
+		(w, a) => core.createComment(w.ctx, a, w.t1.id, { body: "another" }),
 		true,
 	],
 	createCustomField: [
 		(w, a) =>
 			core.createCustomField(w.ctx, a, w.project.id, {
-				name: "Horas",
+				name: "Hours",
 				kind: "number",
 			}),
 		false,
@@ -320,7 +322,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	],
 	createLabel: [
 		(w, a) =>
-			core.createLabel(w.ctx, a, w.ws.id, { name: "nueva", color: "red" }),
+			core.createLabel(w.ctx, a, w.ws.id, { name: "new", color: "red" }),
 		true,
 	],
 	createMemberPasswordResetLink: [
@@ -368,7 +370,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	createTemplate: [
 		(w, a) =>
 			core.createTemplate(w.ctx, a, w.project.id, {
-				name: "Otra",
+				name: "Another",
 				body: {
 					type: "task",
 					title: "",
@@ -378,13 +380,13 @@ const WRITERS: Record<string, [Call, boolean]> = {
 					assigneeIds: [],
 					estimate: null,
 					fields: {},
-					subtasks: ["Uno"],
+					subtasks: ["One"],
 				},
 			}),
 		true,
 	],
 	createTeam: [
-		(w, a) => core.createTeam(w.ctx, a, w.ws.id, { name: "Equipo 2" }),
+		(w, a) => core.createTeam(w.ctx, a, w.ws.id, { name: "Team 2" }),
 		false,
 	],
 	createToken: [
@@ -419,7 +421,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		true,
 	],
 	createWorkspace: [
-		(w, a) => core.createWorkspace(w.ctx, a, { name: "Otro espacio" }),
+		(w, a) => core.createWorkspace(w.ctx, a, { name: "Other space" }),
 		false,
 	],
 	deleteAttachment: [
@@ -500,7 +502,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	],
 	revokeToken: [(w, a) => core.revokeToken(w.ctx, a, w.apiToken.id), false],
 	setAgentInstructions: [
-		(w, a) => core.setAgentInstructions(w.ctx, a, w.project.id, "hola"),
+		(w, a) => core.setAgentInstructions(w.ctx, a, w.project.id, "hello"),
 		false,
 	],
 	setAgentWebhook: [
@@ -541,7 +543,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	updateComment: [
-		(w, a) => core.updateComment(w.ctx, a, w.comment.id, { body: "editado" }),
+		(w, a) => core.updateComment(w.ctx, a, w.comment.id, { body: "edited" }),
 		true,
 	],
 	updateInstanceAppearance: [
@@ -586,11 +588,11 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	updateLabel: [
-		(w, a) => core.updateLabel(w.ctx, a, w.label.id, { name: "otro" }),
+		(w, a) => core.updateLabel(w.ctx, a, w.label.id, { name: "other" }),
 		true,
 	],
 	updateMilestone: [
-		(w, a) => core.updateMilestone(w.ctx, a, w.milestone.id, { name: "Otro" }),
+		(w, a) => core.updateMilestone(w.ctx, a, w.milestone.id, { name: "Other" }),
 		true,
 	],
 	updateCycle: [
@@ -599,13 +601,13 @@ const WRITERS: Record<string, [Call, boolean]> = {
 				w.ctx,
 				a,
 				w.cycle.id,
-				{ name: "Otro" },
+				{ name: "Other" },
 				{ today: "2026-11-16" },
 			),
 		true,
 	],
 	updateCustomField: [
-		(w, a) => core.updateCustomField(w.ctx, a, w.field.id, { name: "Otro" }),
+		(w, a) => core.updateCustomField(w.ctx, a, w.field.id, { name: "Other" }),
 		false,
 	],
 	updateMember: [
@@ -614,7 +616,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	updateProfile: [
-		(w, a) => core.updateProfile(w.ctx, a, { name: "Nuevo nombre" }),
+		(w, a) => core.updateProfile(w.ctx, a, { name: "New name" }),
 		false,
 	],
 	updateProject: [
@@ -623,7 +625,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	updateStatus: [
-		(w, a) => core.updateStatus(w.ctx, a, w.extra.id, { name: "Otro" }),
+		(w, a) => core.updateStatus(w.ctx, a, w.extra.id, { name: "Other" }),
 		false,
 	],
 	updateTemplate: [
@@ -631,7 +633,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		true,
 	],
 	updateTask: [
-		(w, a) => core.updateTask(w.ctx, a, w.t1.id, { title: "Cambiado" }),
+		(w, a) => core.updateTask(w.ctx, a, w.t1.id, { title: "Changed" }),
 		true,
 	],
 	updateTasks: [
@@ -709,14 +711,14 @@ const WRITERS: Record<string, [Call, boolean]> = {
 				a,
 				w.ws.id,
 				{ source: "jira", fileName: "y.csv" },
-				byteStream("Summary,Issue key,Status\nDos,IMP-2,To Do\n"),
+				byteStream("Summary,Issue key,Status\nTwo,IMP-2,To Do\n"),
 			),
 		false,
 	],
 	startImport: [
 		(w, a) =>
 			core.startImport(w.ctx, a, w.upload.id, {
-				projects: [{ externalId: "IMP", key: "IMP", name: "Importado" }],
+				projects: [{ externalId: "IMP", key: "IMP", name: "Imported" }],
 			}),
 		false,
 	],

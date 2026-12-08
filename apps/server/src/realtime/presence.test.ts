@@ -171,7 +171,7 @@ describe("presence over the socket", () => {
 	it("watching another workspace takes the person out of the old one's presence", async () => {
 		const { createWorkspace } = await import("@cactusdeck/pulso-core");
 		const r = await bootRealtime();
-		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Otro" });
+		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Other" });
 		const ana = await r.connect(r.ana);
 		const bea = await r.connect(r.bea.client);
 		ana.send({ kind: "here", scopes: [{ projectId: r.open.id }] });

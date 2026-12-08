@@ -35,7 +35,7 @@ describe("import writer budget", () => {
 			ctx,
 			admin,
 			workspace.id,
-			{ source: "jira", fileName: "grande.csv" },
+			{ source: "jira", fileName: "big.csv" },
 			byteStream(jiraCsv({ tasks: TASKS, comments: COMMENTS })),
 		);
 		await readImportFile(ctx, job.id);

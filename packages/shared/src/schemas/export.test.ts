@@ -10,15 +10,15 @@ import {
 
 describe("csvCell", () => {
 	it("leaves a plain value alone", () => {
-		expect(csvCell("Hola mundo")).toBe("Hola mundo");
+		expect(csvCell("Hello world")).toBe("Hello world");
 		expect(csvCell("")).toBe("");
 		expect(csvCell("2026-11-19")).toBe("2026-11-19");
 	});
 
 	it("quotes commas, quotes and line breaks (RFC 4180)", () => {
 		expect(csvCell("a,b")).toBe('"a,b"');
-		expect(csvCell('dice "hola"')).toBe('"dice ""hola"""');
-		expect(csvCell("línea 1\nlínea 2")).toBe('"línea 1\nlínea 2"');
+		expect(csvCell('says "hello"')).toBe('"says ""hello"""');
+		expect(csvCell("line 1\nline 2")).toBe('"line 1\nline 2"');
 		expect(csvCell("a\r\nb")).toBe('"a\r\nb"');
 	});
 
@@ -66,8 +66,8 @@ describe("exportFileName", () => {
 		expect(exportFileName("acme", "2026-11-19", "json", "Pulso")).toBe(
 			"pulso-acme-2026-11-19.json",
 		);
-		expect(exportFileName("PUL", "2026-11-19", "csv", "Tablero Ñ")).toBe(
-			"tablero-PUL-2026-11-19.csv",
+		expect(exportFileName("PUL", "2026-11-19", "csv", "Board Ñ")).toBe(
+			"board-PUL-2026-11-19.csv",
 		);
 		expect(exportFileName("PUL", "2026-11-19", "csv", "Пульс")).toBe(
 			"PUL-2026-11-19.csv",

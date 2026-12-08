@@ -188,7 +188,7 @@ describe("live connection with a Bearer token", () => {
 		const r = await bootRealtime();
 		const tok = await mintToken(r.ana, r.ws.id);
 		const s = await connectToken(r, tok.token, { watch: false });
-		s.send({ kind: "watch", workspaceId: "otro-espacio" });
+		s.send({ kind: "watch", workspaceId: "other-space" });
 		await s.closed();
 		expect(s.byes()).toEqual(["access"]);
 	});

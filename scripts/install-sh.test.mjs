@@ -148,7 +148,7 @@ function setup({
 					PATH: bin,
 					HOME: root,
 					FAKE_LOG: log,
-					FAKE_SETUP_LINE: "https://tablero.example.com/setup?token=abc123",
+					FAKE_SETUP_LINE: "https://board.example.com/setup?token=abc123",
 					INSTALL_WAIT_SECONDS: "9",
 					INSTALL_TTY: answers,
 					...env,
@@ -167,26 +167,26 @@ test("happy path writes .env (mode 600), starts compose and shows the setup link
 	try {
 		const r = s.run([
 			"--domain",
-			"tablero.example.com",
+			"board.example.com",
 			"--email",
-			"yo@example.com",
+			"me@example.com",
 			"--yes",
 		]);
 		assert.equal(r.code, 0, r.out);
 		const env = envOf(s);
-		assert.match(env, /^PULSO_DOMAIN=tablero\.example\.com$/m);
-		assert.match(env, /^ACME_EMAIL=yo@example\.com$/m);
+		assert.match(env, /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(env, /^ACME_EMAIL=me@example\.com$/m);
 		assert.equal(statSync(join(s.work, ".env")).mode & 0o777, 0o600);
 		assert.match(s.calls(), /docker compose up -d/);
 		assert.match(
 			s.calls(),
-			/curl .*https:\/\/tablero\.example\.com\/api\/v1\/health/,
+			/curl .*https:\/\/board\.example\.com\/api\/v1\/health/,
 		);
 		assert.match(
 			r.out,
-			/^To set up Pulso, open: https:\/\/tablero\.example\.com\/setup\?token=abc123$/m,
+			/^To set up Pulso, open: https:\/\/board\.example\.com\/setup\?token=abc123$/m,
 		);
-		assert.match(r.out, /https:\/\/tablero\.example\.com\/mcp/);
+		assert.match(r.out, /https:\/\/board\.example\.com\/mcp/);
 	} finally {
 		s.done();
 	}
@@ -195,22 +195,22 @@ test("happy path writes .env (mode 600), starts compose and shows the setup link
 test("asks for the domain and the email when no options are given", () => {
 	const s = setup();
 	try {
-		const r = s.run([], "tablero.example.com\n\n");
+		const r = s.run([], "board.example.com\n\n");
 		assert.equal(r.code, 0, r.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
+		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
 		assert.match(envOf(s), /^ACME_EMAIL=$/m);
 	} finally {
 		s.done();
 	}
 });
 
-test("normalizes https://Tablero.Example.com/ to tablero.example.com", () => {
+test("normalizes https://Board.Example.com/ to board.example.com", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "  https://Tablero.Example.com/  ", "--yes"]);
+		const r = s.run(["--domain", "  https://Board.Example.com/  ", "--yes"]);
 		assert.equal(r.code, 0, r.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
-		assert.match(s.calls(), /getent hosts tablero\.example\.com/);
+		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(s.calls(), /getent hosts board\.example\.com/);
 	} finally {
 		s.done();
 	}
@@ -219,16 +219,16 @@ test("normalizes https://Tablero.Example.com/ to tablero.example.com", () => {
 test("an invalid domain asks again; with --domain it exits 2 and writes nothing", () => {
 	const s = setup();
 	try {
-		const again = s.run([], "mi empresa\ntablero.example.com\n\n");
+		const again = s.run([], "my company\nboard.example.com\n\n");
 		assert.equal(again.code, 0, again.out);
 		assert.match(again.out, /is not a valid domain name/i);
-		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
+		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
 	} finally {
 		s.done();
 	}
 	const t = setup();
 	try {
-		const r = t.run(["--domain", "mi empresa", "--yes"]);
+		const r = t.run(["--domain", "my company", "--yes"]);
 		assert.equal(r.code, 2, r.out);
 		assert.equal(existsSync(join(t.work, ".env")), false);
 		assert.doesNotMatch(t.calls(), /compose up/);
@@ -257,7 +257,7 @@ test("rejects IP addresses and localhost (a certificate needs a real name)", () 
 test("a domain that does not resolve asks before going on; 'no' stops without writing", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com"], "n\n", {
+		const r = s.run(["--domain", "board.example.com"], "n\n", {
 			FAKE_NO_DNS: "1",
 		});
 		assert.equal(r.code, 1, r.out);
@@ -272,7 +272,7 @@ test("a domain that does not resolve asks before going on; 'no' stops without wr
 test("a domain that does not resolve continues on 'y' and with --yes (with a warning)", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com"], "y\n\n", {
+		const r = s.run(["--domain", "board.example.com"], "y\n\n", {
 			FAKE_NO_DNS: "1",
 		});
 		assert.equal(r.code, 0, r.out);
@@ -281,7 +281,7 @@ test("a domain that does not resolve continues on 'y' and with --yes (with a war
 	}
 	const t = setup();
 	try {
-		const r = t.run(["--domain", "tablero.example.com", "--yes"], "", {
+		const r = t.run(["--domain", "board.example.com", "--yes"], "", {
 			FAKE_NO_DNS: "1",
 		});
 		assert.equal(r.code, 0, r.out);
@@ -294,7 +294,7 @@ test("a domain that does not resolve continues on 'y' and with --yes (with a war
 test("without getent, nslookup or host it warns and skips the DNS check", () => {
 	const s = setup({ getent: false });
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
+		const r = s.run(["--domain", "board.example.com", "--yes"]);
 		assert.equal(r.code, 0, r.out);
 		assert.match(r.out, /could not check DNS/i);
 	} finally {
@@ -305,7 +305,7 @@ test("without getent, nslookup or host it warns and skips the DNS check", () => 
 test("a failing health check exits 1 with the three likely causes and the caddy logs command", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 			FAKE_HEALTH_FAILS: "1",
 		});
 		assert.equal(r.code, 1, r.out);
@@ -324,24 +324,24 @@ test("an existing .env is left intact unless the person confirms; confirming kee
 	try {
 		writeFileSync(
 			join(s.work, ".env"),
-			"PULSO_DOMAIN=viejo.example.com\nMIO=1\n",
+			"PULSO_DOMAIN=old.example.com\nMINE=1\n",
 		);
-		const r = s.run(["--domain", "tablero.example.com"], "n\n");
+		const r = s.run(["--domain", "board.example.com"], "n\n");
 		assert.equal(r.code, 1, r.out);
-		assert.equal(envOf(s), "PULSO_DOMAIN=viejo.example.com\nMIO=1\n");
+		assert.equal(envOf(s), "PULSO_DOMAIN=old.example.com\nMINE=1\n");
 		assert.doesNotMatch(s.calls(), /compose up/);
 
-		const ok = s.run(["--domain", "tablero.example.com"], "y\n\n");
+		const ok = s.run(["--domain", "board.example.com"], "y\n\n");
 		assert.equal(ok.code, 0, ok.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
-		assert.match(envOf(s), /^MIO=1$/m); // the rest of the file stays
+		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
+		assert.match(envOf(s), /^MINE=1$/m); // the rest of the file stays
 		const backups = readdirSync(s.work).filter((f) =>
 			f.startsWith(".env.bak-"),
 		);
 		assert.equal(backups.length, 1);
 		assert.equal(
 			readFileSync(join(s.work, backups[0]), "utf8"),
-			"PULSO_DOMAIN=viejo.example.com\nMIO=1\n",
+			"PULSO_DOMAIN=old.example.com\nMINE=1\n",
 		);
 		assert.equal(statSync(join(s.work, backups[0])).mode & 0o777, 0o600);
 	} finally {
@@ -352,7 +352,7 @@ test("an existing .env is left intact unless the person confirms; confirming kee
 test("without Docker and answering no: exits 1 and prints the install command, running nothing", () => {
 	const s = setup({ docker: false });
 	try {
-		const r = s.run(["--domain", "tablero.example.com"], "n\n");
+		const r = s.run(["--domain", "board.example.com"], "n\n");
 		assert.equal(r.code, 1, r.out);
 		assert.match(r.out, /curl -fsSL https:\/\/get\.docker\.com \| sh/);
 		assert.doesNotMatch(s.calls(), /get\.docker\.com/);
@@ -365,7 +365,7 @@ test("without Docker and answering no: exits 1 and prints the install command, r
 test("without Docker, --yes alone never installs it", () => {
 	const s = setup({ docker: false });
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
+		const r = s.run(["--domain", "board.example.com", "--yes"]);
 		assert.equal(r.code, 1, r.out);
 		assert.doesNotMatch(s.calls(), /get\.docker\.com/);
 	} finally {
@@ -376,7 +376,7 @@ test("without Docker, --yes alone never installs it", () => {
 test("without Docker and answering yes: downloads the official installer and runs it", () => {
 	const s = setup({ docker: false });
 	try {
-		const r = s.run(["--domain", "tablero.example.com"], "y\n");
+		const r = s.run(["--domain", "board.example.com"], "y\n");
 		assert.match(s.calls(), /curl .*get\.docker\.com/);
 		assert.match(s.calls(), /docker installer ran/);
 		assert.equal(r.code, 1, r.out); // the fake installer installs nothing
@@ -388,7 +388,7 @@ test("without Docker and answering yes: downloads the official installer and run
 test("a stopped Docker daemon exits 1 with a hint", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 			FAKE_DAEMON_DOWN: "1",
 		});
 		assert.equal(r.code, 1, r.out);
@@ -401,7 +401,7 @@ test("a stopped Docker daemon exits 1 with a hint", () => {
 test("a failing 'compose up' exits 1 and mentions PULSO_IMAGE", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 			FAKE_UP_FAILS: "1",
 		});
 		assert.equal(r.code, 1, r.out);
@@ -418,13 +418,8 @@ test("unknown options and --yes without --domain exit 2", () => {
 		assert.equal(s.run(["--yes"]).code, 2);
 		assert.equal(s.run(["--domain"]).code, 2);
 		assert.equal(
-			s.run([
-				"--domain",
-				"tablero.example.com",
-				"--email",
-				"sin arroba",
-				"--yes",
-			]).code,
+			s.run(["--domain", "board.example.com", "--email", "no at sign", "--yes"])
+				.code,
 			2,
 		);
 	} finally {
@@ -445,25 +440,25 @@ test("reinstalling edits only PULSO_DOMAIN and ACME_EMAIL and keeps every other 
 	const s = setup();
 	try {
 		const old =
-			"PULSO_DOMAIN=viejo.example.com\nACME_EMAIL=antes@example.com\nPULSO_S3_BUCKET=mio\nPULSO_IMAGE=pulso:local\n# nota\n";
+			"PULSO_DOMAIN=old.example.com\nACME_EMAIL=before@example.com\nPULSO_S3_BUCKET=mine\nPULSO_IMAGE=pulso:local\n# note\n";
 		writeFileSync(join(s.work, ".env"), old);
-		const r = s.run(["--domain", "nuevo.example.com", "--yes"]);
+		const r = s.run(["--domain", "new.example.com", "--yes"]);
 		assert.equal(r.code, 0, r.out);
 		assert.equal(
 			envOf(s),
-			"PULSO_DOMAIN=nuevo.example.com\nACME_EMAIL=antes@example.com\nPULSO_S3_BUCKET=mio\nPULSO_IMAGE=pulso:local\n# nota\n",
+			"PULSO_DOMAIN=new.example.com\nACME_EMAIL=before@example.com\nPULSO_S3_BUCKET=mine\nPULSO_IMAGE=pulso:local\n# note\n",
 		);
 		assert.equal(statSync(join(s.work, ".env")).mode & 0o777, 0o600);
 		const r2 = s.run([
 			"--domain",
-			"nuevo.example.com",
+			"new.example.com",
 			"--email",
-			"otro@example.com",
+			"another@example.com",
 			"--yes",
 		]);
 		assert.equal(r2.code, 0, r2.out);
-		assert.match(envOf(s), /^ACME_EMAIL=otro@example\.com$/m);
-		assert.match(envOf(s), /^PULSO_S3_BUCKET=mio$/m);
+		assert.match(envOf(s), /^ACME_EMAIL=another@example\.com$/m);
+		assert.match(envOf(s), /^PULSO_S3_BUCKET=mine$/m);
 	} finally {
 		s.done();
 	}
@@ -472,7 +467,7 @@ test("reinstalling edits only PULSO_DOMAIN and ACME_EMAIL and keeps every other 
 test("PULSO_IMAGE in the environment is saved to .env (an image built by hand)", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 			PULSO_IMAGE: "pulso:local",
 		});
 		assert.equal(r.code, 0, r.out);
@@ -487,17 +482,17 @@ test("an existing .env without a final newline gets the new key on a line of its
 	try {
 		writeFileSync(
 			join(s.work, ".env"),
-			"PULSO_DOMAIN=viejo.example.com\nPULSO_S3_BUCKET=x",
+			"PULSO_DOMAIN=old.example.com\nPULSO_S3_BUCKET=x",
 		);
 		const r = s.run(
-			["--domain", "nuevo.example.com", "--email", "yo@example.com", "--yes"],
+			["--domain", "new.example.com", "--email", "me@example.com", "--yes"],
 			"",
 			{ PULSO_IMAGE: "pulso:local" },
 		);
 		assert.equal(r.code, 0, r.out);
 		assert.equal(
 			envOf(s),
-			"PULSO_DOMAIN=nuevo.example.com\nPULSO_S3_BUCKET=x\nACME_EMAIL=yo@example.com\nPULSO_IMAGE=pulso:local\n",
+			"PULSO_DOMAIN=new.example.com\nPULSO_S3_BUCKET=x\nACME_EMAIL=me@example.com\nPULSO_IMAGE=pulso:local\n",
 		);
 	} finally {
 		s.done();
@@ -505,10 +500,10 @@ test("an existing .env without a final newline gets the new key on a line of its
 });
 
 test("a PULSO_IMAGE that is not an image name exits 2 and writes nothing", () => {
-	for (const bad of ["pulso|x", "a&b", "pulso\\local", "dos palabras"]) {
+	for (const bad of ["pulso|x", "a&b", "pulso\\local", "two words"]) {
 		const s = setup();
 		try {
-			const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+			const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 				PULSO_IMAGE: bad,
 			});
 			assert.equal(r.code, 2, `${bad}: ${r.out}`);
@@ -521,7 +516,7 @@ test("a PULSO_IMAGE that is not an image name exits 2 and writes nothing", () =>
 	}
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 			PULSO_IMAGE: "registry.example.com:5000/team/pulso:1.0@sha256:abc123",
 		});
 		assert.equal(r.code, 0, r.out);
@@ -544,7 +539,7 @@ test("a truncated copy of the script runs nothing", () => {
 		for (const [label, part] of Object.entries(cuts)) {
 			writeFileSync(join(s.work, "partial.sh"), `${part.join("\n")}\n`);
 			const r = s.run(
-				["--domain", "tablero.example.com", "--yes"],
+				["--domain", "board.example.com", "--yes"],
 				"",
 				{},
 				{ script: "partial.sh" },
@@ -555,7 +550,7 @@ test("a truncated copy of the script runs nothing", () => {
 		// Truncated while piped, mid-line: the same.
 		const text = readFileSync(join(deployDir, "install.sh"), "utf8");
 		const r = s.run(
-			["--domain", "tablero.example.com", "--yes"],
+			["--domain", "board.example.com", "--yes"],
 			"",
 			{},
 			{ stdin: text.slice(0, Math.floor(text.length * 0.8)) },
@@ -572,13 +567,13 @@ test("piped from curl with --yes it works (stdin is the script, not the answers)
 	try {
 		const text = readFileSync(join(deployDir, "install.sh"), "utf8");
 		const r = s.run(
-			["--domain", "tablero.example.com", "--yes"],
+			["--domain", "board.example.com", "--yes"],
 			"",
 			{},
 			{ stdin: text },
 		);
 		assert.equal(r.code, 0, r.out);
-		assert.match(envOf(s), /^PULSO_DOMAIN=tablero\.example\.com$/m);
+		assert.match(envOf(s), /^PULSO_DOMAIN=board\.example\.com$/m);
 	} finally {
 		s.done();
 	}
@@ -606,7 +601,7 @@ test("piped with no terminal and no --yes it refuses (exit 2) and writes nothing
 test("without docker-compose.yml and Caddyfile beside it, it stops before writing .env", () => {
 	const s = setup({ compose: false });
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
+		const r = s.run(["--domain", "board.example.com", "--yes"]);
 		assert.equal(r.code, 1, r.out);
 		assert.match(r.out, /deploy\/ folder/);
 		assert.equal(existsSync(join(s.work, ".env")), false);
@@ -619,7 +614,7 @@ test("without docker-compose.yml and Caddyfile beside it, it stops before writin
 test("without curl it says so at once instead of waiting 120 s", () => {
 	const s = setup({ curl: false });
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"]);
+		const r = s.run(["--domain", "board.example.com", "--yes"]);
 		assert.equal(r.code, 1, r.out);
 		assert.match(r.out, /curl is missing/);
 		assert.equal(existsSync(join(s.work, ".env")), false);
@@ -631,7 +626,7 @@ test("without curl it says so at once instead of waiting 120 s", () => {
 test("INSTALL_WAIT_SECONDS must be a number", () => {
 	const s = setup();
 	try {
-		const r = s.run(["--domain", "tablero.example.com", "--yes"], "", {
+		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
 			INSTALL_WAIT_SECONDS: "mucho",
 		});
 		assert.equal(r.code, 2, r.out);

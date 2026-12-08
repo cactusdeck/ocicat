@@ -44,7 +44,7 @@ async function world() {
 	expect(bot.status).toBe(201);
 	const task = await createTask(ctx, w.admin, {
 		projectId: w.open.id,
-		title: "Una",
+		title: "One",
 	});
 	const events: AdminEventHookArgs["event"][] = [];
 	ctx.hooks.adminEvents = [
@@ -100,7 +100,7 @@ describe("DELETE /workspaces/:ws/token-write-guard", {
 		});
 		const again = await w
 			.script()
-			.patch(`/tasks/${w.task.id}`, { title: "De nuevo" }, bearer(w.bot));
+			.patch(`/tasks/${w.task.id}`, { title: "Once again" }, bearer(w.bot));
 		expect(again.status).toBe(200);
 	});
 
@@ -181,7 +181,7 @@ describe("WorkspaceDTO.tokenWritesPaused", { timeout: 30_000 }, () => {
 		const one = await w.ana.get<WorkspaceDTO>(`/workspaces/${w.ws.id}`);
 		expect(one.body.tokenWritesPaused).toBe(true);
 		const saved = await w.ana.patch<WorkspaceDTO>(`/workspaces/${w.ws.id}`, {
-			name: "Equipo Dos",
+			name: "Team Two",
 		});
 		expect(saved.body.tokenWritesPaused).toBe(true);
 		expect(

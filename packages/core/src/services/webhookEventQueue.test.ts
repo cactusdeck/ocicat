@@ -75,11 +75,11 @@ describe("the workspace webhook queue", () => {
 	it("lists the webhooks with due rows (longest waiting first) and each one's due rows", async () => {
 		const w = await world();
 		const second = await createWebhook(w.ctx, w.admin, w.ws.id, {
-			url: "https://hooks.example.com/otro",
+			url: "https://hooks.example.com/other",
 			events: ["task.created"],
 		});
 		const paused = await createWebhook(w.ctx, w.admin, w.ws.id, {
-			url: "https://hooks.example.com/pausado",
+			url: "https://hooks.example.com/paused",
 			events: ["task.created"],
 		});
 		await w.ctx.db

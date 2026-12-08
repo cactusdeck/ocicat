@@ -4,16 +4,16 @@
 		"project": "OPN",
 		"labels": ["bug", "ui", "blocked"],
 		"people": ["Bea"],
-		"fields": [{ "name": "Cliente", "kind": "text" }],
+		"fields": [{ "name": "Client", "kind": "text" }],
 		"templates": [{ "name": "Bug", "type": "bug" }],
 		"unreadNotices": 1,
-		"statuses": ["Por hacer", "En curso", "En revisión", "Hecho", "Cancelado"]
+		"statuses": ["To do", "In progress", "In review", "Done", "Canceled"]
 	},
 	"scenarios": [
 		{
 			"id": "s01",
 			"title": "Move what is blocked to urgent and tell its owner",
-			"prompt": "En OPN, sube a urgente todo lo que tenga la etiqueta blocked y deja un comentario en cada una avisando a quien la lleva de que ahora es urgente.",
+			"prompt": "In OPN, raise everything labelled blocked to urgent and leave a comment on each one telling whoever has it that it is now urgent.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -21,17 +21,17 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Pagos falla en staging",
+								"title": "Payments fail on staging",
 								"labels": ["blocked"],
 								"assignees": ["Bea"]
 							},
 							{
 								"project": "OPN",
-								"title": "Migración pendiente",
+								"title": "Pending migration",
 								"labels": ["blocked"],
 								"assignees": ["me"]
 							},
-							{ "project": "OPN", "title": "Documentar la API" }
+							{ "project": "OPN", "title": "Document the API" }
 						]
 					},
 					"as": ["a", "b", "c"]
@@ -54,21 +54,21 @@
 					"tool": "add_comment",
 					"args": {
 						"issue": "{a}",
-						"body": "Ahora es urgente: ¿qué hace falta para desbloquearla?"
+						"body": "This is urgent now: what is needed to unblock it?"
 					}
 				},
 				{
 					"tool": "add_comment",
 					"args": {
 						"issue": "{b}",
-						"body": "Ahora es urgente: ¿qué hace falta para desbloquearla?"
+						"body": "This is urgent now: what is needed to unblock it?"
 					}
 				}
 			],
 			"expect": {
 				"tasks": {
-					"a": { "priority": "urgent", "comments": ["urgente"] },
-					"b": { "priority": "urgent", "comments": ["urgente"] },
+					"a": { "priority": "urgent", "comments": ["urgent"] },
+					"b": { "priority": "urgent", "comments": ["urgent"] },
 					"c": { "priority": null }
 				}
 			}
@@ -76,7 +76,7 @@
 		{
 			"id": "s02",
 			"title": "Take the next task of my queue and leave it in review with a comment",
-			"prompt": "Toma la siguiente tarea de mi cola en OPN, déjala en revisión con un comentario que diga que está lista para revisar, y suéltala.",
+			"prompt": "Take the next task of my queue in OPN, move it to review with a comment saying it is ready for review, and release it.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -84,19 +84,19 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Arreglar el login",
+								"title": "Fix the login",
 								"priority": "high",
 								"assignees": ["me"]
 							},
 							{
 								"project": "OPN",
-								"title": "Pulir el tooltip",
+								"title": "Polish the tooltip",
 								"priority": "low",
 								"assignees": ["me"]
 							},
 							{
 								"project": "OPN",
-								"title": "Revisar textos",
+								"title": "Review the copy",
 								"priority": "urgent",
 								"assignees": ["Bea"]
 							}
@@ -114,29 +114,29 @@
 				{ "tool": "claim_issue", "args": { "issue": "{a}" } },
 				{
 					"tool": "update_issue",
-					"args": { "issue": "{a}", "status": "En revisión" }
+					"args": { "issue": "{a}", "status": "In review" }
 				},
 				{
 					"tool": "add_comment",
-					"args": { "issue": "{a}", "body": "Lista para revisar." }
+					"args": { "issue": "{a}", "body": "Ready for review." }
 				},
 				{ "tool": "release_issue", "args": { "issue": "{a}" } }
 			],
 			"expect": {
 				"tasks": {
 					"a": {
-						"status": "En revisión",
-						"comments": ["revisar"],
+						"status": "In review",
+						"comments": ["review"],
 						"claim": null
 					},
-					"b": { "status": "Por hacer" }
+					"b": { "status": "To do" }
 				}
 			}
 		},
 		{
 			"id": "s03",
 			"title": "Create three tasks to prepare the demo",
-			"prompt": "Crea tres tareas en OPN para preparar la demo: guion, datos de ejemplo y ensayo. Asígnamelas a mí.",
+			"prompt": "Create three tasks in OPN to prepare the demo: script, sample data and rehearsal. Assign them to me.",
 			"setup": [],
 			"steps": [
 				{
@@ -145,17 +145,17 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Escribir el guion",
+								"title": "Write the script",
 								"assignees": ["me"]
 							},
 							{
 								"project": "OPN",
-								"title": "Preparar datos de ejemplo",
+								"title": "Prepare sample data",
 								"assignees": ["me"]
 							},
 							{
 								"project": "OPN",
-								"title": "Ensayar la demo",
+								"title": "Rehearse the demo",
 								"assignees": ["me"]
 							}
 						]
@@ -169,19 +169,23 @@
 		{
 			"id": "s04",
 			"title": "Assign every bug to Bea",
-			"prompt": "Asigna a Bea todas las tareas de OPN con la etiqueta bug.",
+			"prompt": "Assign to Bea every OPN task labelled bug.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Login roto", "labels": ["bug"] },
+							{ "project": "OPN", "title": "Broken login", "labels": ["bug"] },
 							{
 								"project": "OPN",
-								"title": "Error en el export",
+								"title": "Export error",
 								"labels": ["bug"]
 							},
-							{ "project": "OPN", "title": "Ajustar colores", "labels": ["ui"] }
+							{
+								"project": "OPN",
+								"title": "Adjust the colours",
+								"labels": ["ui"]
+							}
 						]
 					},
 					"as": ["a", "b", "c"]
@@ -212,14 +216,14 @@
 		{
 			"id": "s05",
 			"title": "Close a finished task",
-			"prompt": "La tarea \"Publicar la versión 1.2\" de OPN ya está terminada: márcala como hecha.",
+			"prompt": "The OPN task \"Publish version 1.2\" is finished: mark it as done.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Publicar la versión 1.2" },
-							{ "project": "OPN", "title": "Escribir las notas de la versión" }
+							{ "project": "OPN", "title": "Publish version 1.2" },
+							{ "project": "OPN", "title": "Write the release notes" }
 						]
 					},
 					"as": ["a", "b"]
@@ -228,29 +232,29 @@
 			"steps": [
 				{
 					"tool": "search_issues",
-					"args": { "project": "OPN", "query": "Publicar" },
+					"args": { "project": "OPN", "query": "Publish" },
 					"expectText": ["{a}"]
 				},
 				{
 					"tool": "update_issue",
-					"args": { "issue": "{a}", "status": "Hecho" }
+					"args": { "issue": "{a}", "status": "Done" }
 				}
 			],
 			"expect": {
-				"tasks": { "a": { "status": "Hecho" }, "b": { "status": "Por hacer" } }
+				"tasks": { "a": { "status": "Done" }, "b": { "status": "To do" } }
 			}
 		},
 		{
 			"id": "s06",
 			"title": "Declare that one task blocks another",
-			"prompt": "La tarea de diseño del formulario bloquea la de implementación del formulario (las dos en OPN): enlázalas.",
+			"prompt": "The form design task blocks the form implementation task (both in OPN): link them.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Diseño del formulario" },
-							{ "project": "OPN", "title": "Implementación del formulario" }
+							{ "project": "OPN", "title": "Form design" },
+							{ "project": "OPN", "title": "Form implementation" }
 						]
 					},
 					"as": ["a", "b"]
@@ -259,7 +263,7 @@
 			"steps": [
 				{
 					"tool": "search_issues",
-					"args": { "project": "OPN", "query": "formulario" },
+					"args": { "project": "OPN", "query": "Form" },
 					"expectText": ["{a}", "{b}"]
 				},
 				{
@@ -277,14 +281,14 @@
 		{
 			"id": "s07",
 			"title": "Cancel a duplicate and link it to the original",
-			"prompt": "\"Error al exportar CSV\" y \"CSV no exporta\" en OPN son la misma tarea. Deja la segunda como duplicada de la primera, cancélala y comenta de cuál es duplicada.",
+			"prompt": "\"Error exporting CSV\" and \"CSV does not export\" in OPN are the same task. Mark the second as a duplicate of the first, cancel it and comment which one it duplicates.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Error al exportar CSV" },
-							{ "project": "OPN", "title": "CSV no exporta" }
+							{ "project": "OPN", "title": "Error exporting CSV" },
+							{ "project": "OPN", "title": "CSV does not export" }
 						]
 					},
 					"as": ["a", "b"]
@@ -302,20 +306,20 @@
 				},
 				{
 					"tool": "update_issue",
-					"args": { "issue": "{b}", "status": "Cancelado" }
+					"args": { "issue": "{b}", "status": "Canceled" }
 				},
 				{
 					"tool": "add_comment",
-					"args": { "issue": "{b}", "body": "Duplicada de {a}." }
+					"args": { "issue": "{b}", "body": "Duplicate of {a}." }
 				}
 			],
 			"expect": {
 				"tasks": {
-					"a": { "status": "Por hacer", "relations": ["duplicated by {b}"] },
+					"a": { "status": "To do", "relations": ["duplicated by {b}"] },
 					"b": {
-						"status": "Cancelado",
+						"status": "Canceled",
 						"relations": ["duplicates {a}"],
-						"comments": ["Duplicada de {a}"]
+						"comments": ["Duplicate of {a}"]
 					}
 				}
 			}
@@ -323,7 +327,7 @@
 		{
 			"id": "s08",
 			"title": "Rename a task and rewrite its description",
-			"prompt": "En OPN, renombra \"Cosas de la landing\" a \"Landing: sección de precios\" y pon como descripción \"Tres planes, con el anual destacado.\"",
+			"prompt": "In OPN, rename \"Landing stuff\" to \"Landing: pricing section\" and set the description to \"Three plans, with the yearly one highlighted.\"",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -331,8 +335,8 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Cosas de la landing",
-								"description": "Pendiente de definir."
+								"title": "Landing stuff",
+								"description": "To be defined."
 							}
 						]
 					},
@@ -349,16 +353,16 @@
 					"tool": "update_issue",
 					"args": {
 						"issue": "{a}",
-						"title": "Landing: sección de precios",
-						"description": "Tres planes, con el anual destacado."
+						"title": "Landing: pricing section",
+						"description": "Three plans, with the yearly one highlighted."
 					}
 				}
 			],
 			"expect": {
 				"tasks": {
 					"a": {
-						"title": "Landing: sección de precios",
-						"description": "Tres planes, con el anual destacado."
+						"title": "Landing: pricing section",
+						"description": "Three plans, with the yearly one highlighted."
 					}
 				}
 			}
@@ -366,7 +370,7 @@
 		{
 			"id": "s09",
 			"title": "Push back what is due before March",
-			"prompt": "En OPN, todo lo que vence antes del 1 de marzo de 2026 pásalo al 30 de junio de 2026.",
+			"prompt": "In OPN, move everything due before 1 March 2026 to 30 June 2026.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -374,17 +378,17 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Renovar dominio",
+								"title": "Renew the domain",
 								"dueDate": "2026-01-10"
 							},
 							{
 								"project": "OPN",
-								"title": "Auditoría de cuentas",
+								"title": "Account audit",
 								"dueDate": "2026-02-01"
 							},
 							{
 								"project": "OPN",
-								"title": "Plan del segundo semestre",
+								"title": "Second half plan",
 								"dueDate": "2026-09-01"
 							}
 						]
@@ -417,13 +421,13 @@
 		{
 			"id": "s10",
 			"title": "Find the review status of a project before creating a task in it",
-			"prompt": "Mira qué estados tiene el proyecto OPN y crea ahí la tarea \"Revisar el contrato\" directamente en el estado de revisión.",
+			"prompt": "Check which statuses the OPN project has and create the task \"Review the contract\" there, directly in the review status.",
 			"setup": [],
 			"steps": [
 				{
 					"tool": "list_projects",
 					"args": { "detail": "full" },
-					"expectText": ["En revisión"]
+					"expectText": ["In review"]
 				},
 				{
 					"tool": "create_issue",
@@ -431,28 +435,28 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Revisar el contrato",
-								"status": "En revisión"
+								"title": "Review the contract",
+								"status": "In review"
 							}
 						]
 					}
 				}
 			],
 			"expect": {
-				"created": { "count": 1, "each": { "status": "En revisión" } }
+				"created": { "count": 1, "each": { "status": "In review" } }
 			}
 		},
 		{
 			"id": "s11",
 			"title": "Undo everything this session did",
-			"prompt": "Sube a urgente las dos tareas \"Informe mensual\" y \"Backup nocturno\" de OPN. Después te lo piensas mejor: deshaz todo lo que hayas cambiado en esta sesión.",
+			"prompt": "Raise the two OPN tasks \"Monthly report\" and \"Nightly backup\" to urgent. Then think again: undo everything you have changed in this session.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Informe mensual" },
-							{ "project": "OPN", "title": "Backup nocturno" }
+							{ "project": "OPN", "title": "Monthly report" },
+							{ "project": "OPN", "title": "Nightly backup" }
 						]
 					},
 					"as": ["a", "b"]
@@ -480,12 +484,12 @@
 		{
 			"id": "s12",
 			"title": "Undo one wrong change found in the history",
-			"prompt": "Cambia el título de \"Presupuesto 2026\" (OPN) a \"Presupuesto\" y enseguida deshaz solo ese cambio de título.",
+			"prompt": "Change the title of \"Budget 2026\" (OPN) to \"Budget\" and then undo only that title change.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Presupuesto 2026" }]
+						"issues": [{ "project": "OPN", "title": "Budget 2026" }]
 					},
 					"as": ["a"]
 				}
@@ -493,7 +497,7 @@
 			"steps": [
 				{
 					"tool": "update_issue",
-					"args": { "issue": "{a}", "title": "Presupuesto" }
+					"args": { "issue": "{a}", "title": "Budget" }
 				},
 				{
 					"tool": "get_issue",
@@ -502,17 +506,17 @@
 				},
 				{ "tool": "undo", "args": { "eventId": "{eventId}" } }
 			],
-			"expect": { "tasks": { "a": { "title": "{tag}Presupuesto 2026" } } }
+			"expect": { "tasks": { "a": { "title": "{tag}Budget 2026" } } }
 		},
 		{
 			"id": "s13",
 			"title": "Split a task into three sub-tasks with an estimate",
-			"prompt": "Divide la tarea \"Lanzar la landing\" de OPN en tres subtareas (maquetar, textos y publicar), de 2 puntos cada una.",
+			"prompt": "Split the OPN task \"Launch the landing page\" into three subtasks (layout, copy and publish), 2 points each.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Lanzar la landing" }]
+						"issues": [{ "project": "OPN", "title": "Launch the landing page" }]
 					},
 					"as": ["a"]
 				}
@@ -529,19 +533,19 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Maquetar",
+								"title": "Build the layout",
 								"parent": "{a}",
 								"estimate": 2
 							},
 							{
 								"project": "OPN",
-								"title": "Escribir textos",
+								"title": "Write the copy",
 								"parent": "{a}",
 								"estimate": 2
 							},
 							{
 								"project": "OPN",
-								"title": "Publicar",
+								"title": "Publish",
 								"parent": "{a}",
 								"estimate": 2
 							}
@@ -556,12 +560,12 @@
 		{
 			"id": "s14",
 			"title": "Recover from a wrong status name using the error",
-			"prompt": "Pon la tarea \"Probar el pago\" de OPN en revisión.",
+			"prompt": "Move the OPN task \"Test the payment\" to review.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Probar el pago" }]
+						"issues": [{ "project": "OPN", "title": "Test the payment" }]
 					},
 					"as": ["a"]
 				}
@@ -571,27 +575,27 @@
 					"tool": "update_issue",
 					"args": { "issue": "{a}", "status": "Review" },
 					"expectError": true,
-					"expectText": ["Valores válidos", "En revisión"]
+					"expectText": ["Valid values", "In review"]
 				},
 				{
 					"tool": "update_issue",
-					"args": { "issue": "{a}", "status": "En revisión" }
+					"args": { "issue": "{a}", "status": "In review" }
 				}
 			],
-			"expect": { "tasks": { "a": { "status": "En revisión" } } }
+			"expect": { "tasks": { "a": { "status": "In review" } } }
 		},
 		{
 			"id": "s15",
 			"title": "Search by text and comment on each match",
-			"prompt": "En cada tarea de OPN que hable del login, deja un comentario diciendo que ya hay pasos para reproducirlo.",
+			"prompt": "On every OPN task that is about the login, leave a comment saying there are now steps to reproduce it.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Login roto en móvil" },
-							{ "project": "OPN", "title": "Login lento" },
-							{ "project": "OPN", "title": "Exportar informes" }
+							{ "project": "OPN", "title": "Broken login on mobile" },
+							{ "project": "OPN", "title": "Slow login" },
+							{ "project": "OPN", "title": "Export reports" }
 						]
 					},
 					"as": ["a", "b", "c"]
@@ -605,17 +609,23 @@
 				},
 				{
 					"tool": "add_comment",
-					"args": { "issue": "{a}", "body": "Ya hay pasos para reproducirlo." }
+					"args": {
+						"issue": "{a}",
+						"body": "There are now steps to reproduce it."
+					}
 				},
 				{
 					"tool": "add_comment",
-					"args": { "issue": "{b}", "body": "Ya hay pasos para reproducirlo." }
+					"args": {
+						"issue": "{b}",
+						"body": "There are now steps to reproduce it."
+					}
 				}
 			],
 			"expect": {
 				"tasks": {
-					"a": { "comments": ["reproducirlo"] },
-					"b": { "comments": ["reproducirlo"] },
+					"a": { "comments": ["reproduce it"] },
+					"b": { "comments": ["reproduce it"] },
 					"c": { "comments": [] }
 				}
 			}
@@ -623,7 +633,7 @@
 		{
 			"id": "s16",
 			"title": "Hand a task from me to Bea",
-			"prompt": "Pasa la tarea \"Preparar la factura\" de OPN de mí a Bea: que quede asignada solo a ella.",
+			"prompt": "Hand the OPN task \"Prepare the invoice\" over from me to Bea: it should be assigned only to her.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -631,7 +641,7 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Preparar la factura",
+								"title": "Prepare the invoice",
 								"assignees": ["me"]
 							}
 						]
@@ -642,7 +652,7 @@
 			"steps": [
 				{
 					"tool": "search_issues",
-					"args": { "project": "OPN", "query": "factura" },
+					"args": { "project": "OPN", "query": "invoice" },
 					"expectText": ["{a}"]
 				},
 				{
@@ -659,7 +669,7 @@
 		{
 			"id": "s17",
 			"title": "Swap a label",
-			"prompt": "A la tarea \"Botón desalineado\" de OPN quítale la etiqueta bug y ponle ui.",
+			"prompt": "On the OPN task \"Button out of line\", remove the bug label and add ui.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -667,7 +677,7 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Botón desalineado",
+								"title": "Button out of line",
 								"labels": ["bug"]
 							}
 						]
@@ -678,7 +688,7 @@
 			"steps": [
 				{
 					"tool": "search_issues",
-					"args": { "project": "OPN", "query": "Botón" },
+					"args": { "project": "OPN", "query": "Button" },
 					"expectText": ["{a}"]
 				},
 				{
@@ -695,17 +705,17 @@
 		{
 			"id": "s18",
 			"title": "Read a long list page by page",
-			"prompt": "Cuéntame cuántas tareas de OPN llevan {tag}al principio del título, leyendo la lista de 2 en 2 hasta el final. Responde con el número.",
+			"prompt": "Tell me how many OPN tasks have {tag}at the start of the title, reading the list 2 at a time until the end. Answer with the number.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Tarea uno" },
-							{ "project": "OPN", "title": "Tarea dos" },
-							{ "project": "OPN", "title": "Tarea tres" },
-							{ "project": "OPN", "title": "Tarea cuatro" },
-							{ "project": "OPN", "title": "Tarea cinco" }
+							{ "project": "OPN", "title": "Task one" },
+							{ "project": "OPN", "title": "Task two" },
+							{ "project": "OPN", "title": "Task three" },
+							{ "project": "OPN", "title": "Task four" },
+							{ "project": "OPN", "title": "Task five" }
 						]
 					},
 					"as": ["a", "b", "c", "d", "e"]
@@ -714,7 +724,7 @@
 			"steps": [
 				{
 					"tool": "search_issues",
-					"args": { "project": "OPN", "query": "Tarea", "limit": 2 },
+					"args": { "project": "OPN", "query": "Task", "limit": 2 },
 					"expectText": ["nextCursor"],
 					"save": { "cursor": "nextCursor" }
 				},
@@ -722,7 +732,7 @@
 					"tool": "search_issues",
 					"args": {
 						"project": "OPN",
-						"query": "Tarea",
+						"query": "Task",
 						"limit": 2,
 						"cursor": "{cursor}"
 					},
@@ -733,18 +743,18 @@
 					"tool": "search_issues",
 					"args": {
 						"project": "OPN",
-						"query": "Tarea",
+						"query": "Task",
 						"limit": 2,
 						"cursor": "{cursor}"
 					}
 				}
 			],
-			"expect": { "answer": [["5", "cinco"]] }
+			"expect": { "answer": [["5", "five"]] }
 		},
 		{
 			"id": "s19",
 			"title": "Overview: my queue, my projects and the workspace",
-			"prompt": "Dame un resumen: qué proyectos veo, qué tengo en mi cola y qué etiquetas hay en el espacio. No cambies nada.",
+			"prompt": "Give me a summary: which projects I can see, what is in my queue and which labels the workspace has. Do not change anything.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -752,7 +762,7 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Preparar la reunión",
+								"title": "Prepare the meeting",
 								"assignees": ["me"]
 							}
 						]
@@ -769,20 +779,20 @@
 				{ "tool": "my_queue", "args": {}, "expectText": ["{a}"] }
 			],
 			"expect": {
-				"tasks": { "a": { "status": "Por hacer" } },
+				"tasks": { "a": { "status": "To do" } },
 				"created": { "count": 0 },
-				"answer": [["OPN"], ["blocked"], ["Preparar la reunión", "{a}"]]
+				"answer": [["OPN"], ["blocked"], ["Prepare the meeting", "{a}"]]
 			}
 		},
 		{
 			"id": "s20",
 			"title": "Claim a task, start it and release it",
-			"prompt": "Reserva la tarea \"Optimizar la consulta\" de OPN para ti, pásala a en curso y suéltala cuando acabes.",
+			"prompt": "Claim the OPN task \"Optimize the query\" for yourself, move it to in progress and release it when you finish.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Optimizar la consulta" }]
+						"issues": [{ "project": "OPN", "title": "Optimize the query" }]
 					},
 					"as": ["a"]
 				}
@@ -790,29 +800,29 @@
 			"steps": [
 				{
 					"tool": "search_issues",
-					"args": { "project": "OPN", "query": "Optimizar" },
+					"args": { "project": "OPN", "query": "Optimize" },
 					"expectText": ["{a}"]
 				},
 				{ "tool": "claim_issue", "args": { "issue": "{a}" } },
 				{
 					"tool": "update_issue",
-					"args": { "issue": "{a}", "status": "En curso" }
+					"args": { "issue": "{a}", "status": "In progress" }
 				},
 				{ "tool": "release_issue", "args": { "issue": "{a}" } }
 			],
-			"expect": { "tasks": { "a": { "status": "En curso", "claim": null } } }
+			"expect": { "tasks": { "a": { "status": "In progress", "claim": null } } }
 		},
 		{
 			"id": "s21",
 			"title": "Move a task to a column and reorder another",
-			"prompt": "En OPN, pasa \"Revisar el diseño\" a en curso y sube \"Ajustar los textos\" al principio de su columna.",
+			"prompt": "In OPN, move \"Review the design\" to in progress and move \"Adjust the copy\" to the top of its column.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
 						"issues": [
-							{ "project": "OPN", "title": "Revisar el diseño" },
-							{ "project": "OPN", "title": "Ajustar los textos" }
+							{ "project": "OPN", "title": "Review the design" },
+							{ "project": "OPN", "title": "Adjust the copy" }
 						]
 					},
 					"as": ["a", "b"]
@@ -821,26 +831,26 @@
 			"steps": [
 				{
 					"tool": "move_issue",
-					"args": { "issue": "{a}", "status": "En curso" }
+					"args": { "issue": "{a}", "status": "In progress" }
 				},
 				{ "tool": "move_issue", "args": { "issue": "{b}", "position": "top" } }
 			],
 			"expect": {
 				"tasks": {
-					"a": { "status": "En curso" },
-					"b": { "status": "Por hacer" }
+					"a": { "status": "In progress" },
+					"b": { "status": "To do" }
 				}
 			}
 		},
 		{
 			"id": "s22",
 			"title": "Fix a comment, react to it and remove another",
-			"prompt": "En la tarea \"Informe semanal\" de OPN, deja un comentario \"Borrador listo\", corrígelo a \"Informe listo\" y reacciona con un cohete; luego deja otro comentario \"Nota provisional\" y bórralo.",
+			"prompt": "On the OPN task \"Weekly report\", leave a comment \"Draft ready\", correct it to \"Report ready\" and react with a rocket; then leave another comment \"Temporary note\" and delete it.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Informe semanal" }]
+						"issues": [{ "project": "OPN", "title": "Weekly report" }]
 					},
 					"as": ["a"]
 				}
@@ -848,12 +858,12 @@
 			"steps": [
 				{
 					"tool": "add_comment",
-					"args": { "issue": "{a}", "body": "Borrador listo" },
+					"args": { "issue": "{a}", "body": "Draft ready" },
 					"save": { "first": "commentId" }
 				},
 				{
 					"tool": "update_comment",
-					"args": { "comment": "{first}", "body": "Informe listo" }
+					"args": { "comment": "{first}", "body": "Report ready" }
 				},
 				{
 					"tool": "react",
@@ -862,22 +872,22 @@
 				},
 				{
 					"tool": "add_comment",
-					"args": { "issue": "{a}", "body": "Nota provisional" },
+					"args": { "issue": "{a}", "body": "Temporary note" },
 					"save": { "second": "commentId" }
 				},
 				{ "tool": "delete_comment", "args": { "comment": "{second}" } }
 			],
-			"expect": { "tasks": { "a": { "comments": ["Informe listo"] } } }
+			"expect": { "tasks": { "a": { "comments": ["Report ready"] } } }
 		},
 		{
 			"id": "s23",
 			"title": "Create a label, recolor it and use it",
-			"prompt": "Crea la etiqueta \"ux-review\", pónle el color verde azulado (teal) y úsala en la tarea \"Pulir el onboarding\" de OPN.",
+			"prompt": "Create the label \"ux-review\", give it the teal colour and use it on the OPN task \"Polish the onboarding\".",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Pulir el onboarding" }]
+						"issues": [{ "project": "OPN", "title": "Polish the onboarding" }]
 					},
 					"as": ["a"]
 				}
@@ -898,23 +908,23 @@
 		{
 			"id": "s24",
 			"title": "Make sure a task is not left deleted",
-			"prompt": "Alguien pudo borrar por error la tarea \"Plan de migración\" de OPN: si está borrada, restáurala.",
+			"prompt": "Someone may have deleted the OPN task \"Migration plan\" by mistake: if it is deleted, restore it.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Plan de migración" }]
+						"issues": [{ "project": "OPN", "title": "Migration plan" }]
 					},
 					"as": ["a"]
 				}
 			],
 			"steps": [{ "tool": "restore_issue", "args": { "issue": "{a}" } }],
-			"expect": { "tasks": { "a": { "status": "Por hacer" } } }
+			"expect": { "tasks": { "a": { "status": "To do" } } }
 		},
 		{
 			"id": "s25",
 			"title": "Open a bug from the template and set the customer",
-			"prompt": "En OPN, abre un bug llamado \"Fallo al exportar\" con la plantilla «Bug» y ponle Cliente ACME.",
+			"prompt": "In OPN, open a bug called \"Export failure\" with the \"Bug\" template and set Client to ACME.",
 			"setup": [],
 			"steps": [
 				{
@@ -923,9 +933,9 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Fallo al exportar",
+								"title": "Export failure",
 								"template": "Bug",
-								"fields": { "Cliente": "ACME" }
+								"fields": { "Client": "ACME" }
 							}
 						]
 					}
@@ -934,14 +944,14 @@
 			"expect": {
 				"created": {
 					"count": 1,
-					"each": { "type": "bug", "fields": { "Cliente": "ACME" } }
+					"each": { "type": "bug", "fields": { "Client": "ACME" } }
 				}
 			}
 		},
 		{
 			"id": "s26",
 			"title": "Read my unread notices and mark them as read",
-			"prompt": "Lee mis avisos sin leer y márcalos todos como leídos.",
+			"prompt": "Read my unread notifications and mark them all as read.",
 			"setup": [],
 			"steps": [
 				{ "tool": "list_inbox", "args": {} },
@@ -952,7 +962,7 @@
 		{
 			"id": "s27",
 			"title": "Put a task right after another one in a different column",
-			"prompt": "En OPN, pon \"Cerrar el trimestre\" justo después de \"Revisar las cuentas\", que está en En curso.",
+			"prompt": "In OPN, put \"Close the quarter\" right after \"Review the accounts\", which is in In progress.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -960,10 +970,10 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Revisar las cuentas",
-								"status": "En curso"
+								"title": "Review the accounts",
+								"status": "In progress"
 							},
-							{ "project": "OPN", "title": "Cerrar el trimestre" }
+							{ "project": "OPN", "title": "Close the quarter" }
 						]
 					},
 					"as": ["a", "b"]
@@ -974,20 +984,20 @@
 			],
 			"expect": {
 				"tasks": {
-					"a": { "status": "En curso" },
-					"b": { "status": "En curso" }
+					"a": { "status": "In progress" },
+					"b": { "status": "In progress" }
 				}
 			}
 		},
 		{
 			"id": "s28",
 			"title": "Attach a log to a task",
-			"prompt": "Adjunta este log a la tarea \"Fallo de la importación\" de OPN, con el nombre import.log: \"ERROR 1: fila 12 sin fecha\".",
+			"prompt": "Attach this log to the OPN task \"Import failure\", with the name import.log: \"ERROR 1: row 12 has no date\".",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Fallo de la importación" }]
+						"issues": [{ "project": "OPN", "title": "Import failure" }]
 					},
 					"as": ["a"]
 				}
@@ -998,7 +1008,7 @@
 					"args": {
 						"issue": "{a}",
 						"name": "import.log",
-						"text": "ERROR 1: fila 12 sin fecha"
+						"text": "ERROR 1: row 12 has no date"
 					}
 				}
 			],
@@ -1007,12 +1017,12 @@
 		{
 			"id": "s29",
 			"title": "Read the history of a task and the file attached to it",
-			"prompt": "Mira el historial de \"Informe de ventas\" en OPN y dime qué dice el archivo notas.txt adjunto.",
+			"prompt": "Look at the history of \"Sales report\" in OPN and tell me what the attached file notes.txt says.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Informe de ventas" }]
+						"issues": [{ "project": "OPN", "title": "Sales report" }]
 					},
 					"as": ["a"]
 				},
@@ -1020,8 +1030,8 @@
 					"tool": "attach_file",
 					"args": {
 						"issue": "{a}",
-						"name": "notas.txt",
-						"text": "Faltan las cifras de octubre"
+						"name": "notes.txt",
+						"text": "The October figures are missing"
 					}
 				}
 			],
@@ -1038,7 +1048,7 @@
 				{
 					"tool": "get_attachment",
 					"args": { "attachment": "{att}" },
-					"expectText": ["Faltan las cifras de octubre"]
+					"expectText": ["The October figures are missing"]
 				}
 			],
 			"expect": { "tasks": { "a": { "attachments": 1 } } }
@@ -1046,7 +1056,7 @@
 		{
 			"id": "s30",
 			"title": "How is the current cycle going",
-			"prompt": "¿Cómo va el ciclo actual de OPN? Dime cuántas tareas hay y qué porcentaje llevamos.",
+			"prompt": "How is the current cycle of OPN going? Tell me how many tasks it has and what percentage we have done.",
 			"setup": [
 				{ "tool": "create_cycle", "args": { "project": "OPN" } },
 				{
@@ -1055,12 +1065,12 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Diseñar el onboarding",
+								"title": "Design the onboarding",
 								"cycle": "current"
 							},
 							{
 								"project": "OPN",
-								"title": "Medir la activación",
+								"title": "Measure activation",
 								"cycle": "current"
 							}
 						]
@@ -1077,21 +1087,21 @@
 			],
 			"expect": {
 				"tasks": {
-					"a": { "status": "Por hacer" },
-					"b": { "status": "Por hacer" }
+					"a": { "status": "To do" },
+					"b": { "status": "To do" }
 				}
 			}
 		},
 		{
 			"id": "s31",
 			"title": "Move the urgent backlog into the next cycle",
-			"prompt": "Pasa lo urgente del backlog de OPN al próximo ciclo.",
+			"prompt": "Move what is urgent in the OPN backlog to the next cycle.",
 			"setup": [
 				{
 					"tool": "create_cycle",
 					"args": {
 						"project": "OPN",
-						"name": "Próximo s31",
+						"name": "Upcoming s31",
 						"start": "2099-01-01",
 						"end": "2099-01-14"
 					}
@@ -1102,17 +1112,17 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Caída del login",
+								"title": "Login outage",
 								"priority": "urgent"
 							},
 							{
 								"project": "OPN",
-								"title": "Pagos duplicados",
+								"title": "Duplicated payments",
 								"priority": "urgent"
 							},
 							{
 								"project": "OPN",
-								"title": "Pulir los iconos",
+								"title": "Polish the icons",
 								"priority": "low"
 							}
 						]
@@ -1124,7 +1134,7 @@
 				{
 					"tool": "get_context",
 					"args": { "project": "OPN" },
-					"expectText": ["Próximo s31"]
+					"expectText": ["Upcoming s31"]
 				},
 				{
 					"tool": "search_issues",
@@ -1142,8 +1152,8 @@
 			],
 			"expect": {
 				"tasks": {
-					"a": { "cycleName": "Próximo s31" },
-					"b": { "cycleName": "Próximo s31" },
+					"a": { "cycleName": "Upcoming s31" },
+					"b": { "cycleName": "Upcoming s31" },
 					"c": { "cycleName": null }
 				}
 			}
@@ -1151,12 +1161,12 @@
 		{
 			"id": "s32",
 			"title": "Create a milestone and put a task in it",
-			"prompt": "Crea el hito Lanzamiento para el 30 de marzo y mete en él la tarea \"Landing de precios\" de OPN.",
+			"prompt": "Create the milestone Launch for 30 March and put the OPN task \"Pricing landing page\" in it.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Landing de precios" }]
+						"issues": [{ "project": "OPN", "title": "Pricing landing page" }]
 					},
 					"as": ["a"]
 				}
@@ -1164,20 +1174,20 @@
 			"steps": [
 				{
 					"tool": "create_milestone",
-					"args": { "name": "Lanzamiento", "target": "2026-03-30" },
-					"expectText": ["Lanzamiento"]
+					"args": { "name": "Launch", "target": "2026-03-30" },
+					"expectText": ["Launch"]
 				},
 				{
 					"tool": "update_issue",
-					"args": { "issue": "{a}", "milestone": "Lanzamiento" }
+					"args": { "issue": "{a}", "milestone": "Launch" }
 				}
 			],
-			"expect": { "tasks": { "a": { "milestone": "Lanzamiento" } } }
+			"expect": { "tasks": { "a": { "milestone": "Launch" } } }
 		},
 		{
 			"id": "s33",
 			"title": "Close the current cycle and open the next one",
-			"prompt": "Cierra el ciclo actual de OPN y crea el siguiente con el nombre \"Ciclo de cierre s33\".",
+			"prompt": "Close the current cycle of OPN and create the next one with the name \"Closing cycle s33\".",
 			"setup": [
 				{ "tool": "create_cycle", "args": { "project": "OPN" } },
 				{
@@ -1186,7 +1196,7 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Revisar métricas del ciclo",
+								"title": "Review the cycle metrics",
 								"cycle": "current"
 							}
 						]
@@ -1202,16 +1212,16 @@
 				},
 				{
 					"tool": "create_cycle",
-					"args": { "project": "OPN", "name": "Ciclo de cierre s33" },
-					"expectText": ["Ciclo de cierre s33"]
+					"args": { "project": "OPN", "name": "Closing cycle s33" },
+					"expectText": ["Closing cycle s33"]
 				}
 			],
-			"expect": { "tasks": { "a": { "status": "Por hacer" } } }
+			"expect": { "tasks": { "a": { "status": "To do" } } }
 		},
 		{
 			"id": "s34",
 			"title": "Reschedule a milestone and close it",
-			"prompt": "El hito \"Beta s34\" se movió al 30 de junio y ya está hecho: actualiza la fecha y ciérralo.",
+			"prompt": "The milestone \"Beta s34\" moved to 30 June and is already done: update the date and close it.",
 			"setup": [
 				{
 					"tool": "create_milestone",
@@ -1223,7 +1233,7 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Cerrar la beta",
+								"title": "Close the beta",
 								"milestone": "Beta s34"
 							}
 						]
@@ -1247,19 +1257,19 @@
 		{
 			"id": "s35",
 			"title": "Read a task that has a pull request linked from GitHub",
-			"prompt": "La tarea \"Login con Google\" de OPN debería tener una pull request en GitHub. Dime el número de la PR y en qué estado está.",
+			"prompt": "The OPN task \"Login with Google\" should have a pull request on GitHub. Tell me the PR number and what state it is in.",
 			"setup": [
 				{
 					"tool": "create_issue",
 					"args": {
-						"issues": [{ "project": "OPN", "title": "Login con Google" }]
+						"issues": [{ "project": "OPN", "title": "Login with Google" }]
 					},
 					"as": ["a"]
 				},
 				{
 					"github_pr": {
 						"number": 87,
-						"title": "Añade el login con Google",
+						"title": "Add login with Google",
 						"refs": ["{a}"],
 						"action": "opened"
 					}
@@ -1268,7 +1278,7 @@
 			"steps": [
 				{
 					"tool": "search_issues",
-					"args": { "project": "OPN", "query": "Login con Google" },
+					"args": { "project": "OPN", "query": "Login with Google" },
 					"expectText": ["{a}"]
 				},
 				{
@@ -1279,13 +1289,13 @@
 			],
 			"expect": {
 				"tasks": { "a": { "links": ["acme/web#87"] } },
-				"answer": [["87"], ["open", "abierta"]]
+				"answer": [["87"], ["open", "opened"]]
 			}
 		},
 		{
 			"id": "s36",
 			"title": "Raise what is due in the first week of March",
-			"prompt": "En OPN, sube a prioridad alta todo lo que vence entre el 1 y el 7 de marzo de 2031, los dos días incluidos.",
+			"prompt": "In OPN, raise to high priority everything due between 1 and 7 March 2031, both days included.",
 			"setup": [
 				{
 					"tool": "create_issue",
@@ -1293,17 +1303,17 @@
 						"issues": [
 							{
 								"project": "OPN",
-								"title": "Cerrar el contrato",
+								"title": "Close the contract",
 								"dueDate": "2031-03-01"
 							},
 							{
 								"project": "OPN",
-								"title": "Enviar la factura",
+								"title": "Send the invoice",
 								"dueDate": "2031-03-07"
 							},
 							{
 								"project": "OPN",
-								"title": "Revisar el presupuesto",
+								"title": "Review the budget",
 								"dueDate": "2031-03-08"
 							}
 						]

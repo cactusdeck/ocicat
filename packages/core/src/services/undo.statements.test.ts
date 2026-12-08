@@ -51,7 +51,7 @@ const agentOf = (userId: string, workspaceId: string): Actor => ({
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -85,7 +85,7 @@ async function insertTasks(
 		.limit(1);
 	const ranks = generateNKeysBetween(last?.rank ?? null, null, n);
 	const rows = Array.from({ length: n }, (_, i) => {
-		const title = `Tarea ${prefix}${i}`;
+		const title = `Task ${prefix}${i}`;
 		return {
 			id: `${prefix}${i}`,
 			projectId,
@@ -213,7 +213,7 @@ async function everyKindSession(n: number) {
 			{ today: "2026-01-01" },
 		);
 		const field = await createCustomField(s.ctx, admin, p.id, {
-			name: "Notas",
+			name: "Notes",
 			kind: "text",
 		});
 		sides.push({
@@ -235,7 +235,7 @@ async function everyKindSession(n: number) {
 			for (let j = 0; j < count; j++)
 				await createTask(s.ctx, agent, {
 					projectId: side(j).projectId,
-					title: `Nueva ${j}`,
+					title: `New ${j}`,
 				});
 			continue;
 		}
@@ -309,7 +309,7 @@ async function everyKindSession(n: number) {
 			if (some.length === 0) continue;
 			const patch = {
 				title: { title: "Revisada" },
-				description: { description: "Con más detalle" },
+				description: { description: "With more detail" },
 				status: { statusId: at.started },
 				priority: { priority: "high" as const },
 				estimate: { estimate: 3 },
@@ -320,7 +320,7 @@ async function everyKindSession(n: number) {
 				epic: { epicId: at.epic },
 				cycle: { cycleId: at.cycle },
 				milestone: { milestoneId: milestone.id },
-				field: { fields: { [at.field]: "nota" } },
+				field: { fields: { [at.field]: "note" } },
 				primary_assignee: { primaryAssigneeId: carol.id },
 				assignee_added: { addAssigneeIds: [carol.id] },
 				assignee_removed: { removeAssigneeIds: [carol.id] },

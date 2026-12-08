@@ -51,7 +51,7 @@ const tokenActor = (
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -114,7 +114,7 @@ describe("undoSession by sets: concurrent edits (Review Focus 1)", () => {
 	it("A→B by the agent and B→A→B by someone else on a title, an assignee, a label and a relation: all changed_since, nothing written", async () => {
 		const w = await world();
 		const t = await w.mk("A");
-		const other = await w.mk("otra");
+		const other = await w.mk("another");
 		const label = await seedLabel(w.ctx, { workspaceId: w.ws.id, name: "bug" });
 		const ana = as(w.ana.id);
 		w.ctx.advance(10);
@@ -177,7 +177,7 @@ describe("undoSession by sets: concurrent edits (Review Focus 1)", () => {
 		const undoing = undoSession(w.ctx, w.agent, "S1");
 		const creating = createTask(w.ctx, as(w.ana.id), {
 			projectId: w.project.id,
-			title: "En cola",
+			title: "Queued",
 		});
 		const [out] = await Promise.all([undoing, creating]);
 		expect(out.undone).toBe(6);
@@ -188,11 +188,11 @@ describe("undoSession by sets: concurrent edits (Review Focus 1)", () => {
 describe("undoSession by sets: tasks deleted or moved (Review Focus 2)", () => {
 	it("a task created and undone in the same pass: the older relation_added that names it is undone on one side only", async () => {
 		const w = await world();
-		const t1 = await w.mk("uno");
+		const t1 = await w.mk("one");
 		w.ctx.advance(200);
 		const t2 = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "creada",
+			title: "created",
 		});
 		// A clock that went back: the relation is older than the creation it names.
 		w.ctx.advance(-100);
@@ -227,12 +227,12 @@ describe("undoSession by sets: tasks deleted or moved (Review Focus 2)", () => {
 		w.ctx.advance(10);
 		const parent = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "padre",
+			title: "parent",
 		});
 		w.ctx.advance(10);
 		const sub = await createTask(w.ctx, as(w.bob.id), {
 			projectId: w.project.id,
-			title: "de Bob",
+			title: "of Bob",
 		});
 		w.ctx.advance(10);
 		await updateTask(w.ctx, w.agent, sub.id, { parentId: parent.id });
@@ -284,7 +284,7 @@ describe("undoSession by sets: partial undo (Review Focus 3)", () => {
 	it("forbidden for a member on someone else's change and for another token on undoEvent; a token of the session undoes only its own", async () => {
 		const w = await world();
 		const t = await w.mk("t");
-		await createComment(w.ctx, w.agent, t.id, { body: "hola" });
+		await createComment(w.ctx, w.agent, t.id, { body: "hello" });
 		const second = tokenActor(w.ana.id, w.ws.id, "tok-2");
 		w.ctx.advance(10);
 		await updateTask(w.ctx, second, t.id, { priority: "high" });
@@ -337,7 +337,7 @@ describe("undoSession by sets: order and atomicity (Review Focus 5)", () => {
 		const u = await w.mk("u");
 		w.ctx.advance(10);
 		await updateTask(w.ctx, w.agent, t.id, {
-			title: "nuevo",
+			title: "new",
 			addAssigneeIds: [w.bob.id],
 		});
 		await updateTask(w.ctx, w.agent, u.id, { priority: "low" });
@@ -359,7 +359,7 @@ describe("undoSession by sets: order and atomicity (Review Focus 5)", () => {
 		const t = await w.mk("t");
 		w.ctx.advance(10);
 		await updateTask(w.ctx, w.agent, t.id, { priority: "high" });
-		await updateTask(w.ctx, w.agent, t.id, { title: "nuevo" });
+		await updateTask(w.ctx, w.agent, t.id, { title: "new" });
 		const before = await w.tables();
 		w.ctx.batches.length = 0;
 		// Someone marks the session's events as undone in the same transaction.
@@ -367,7 +367,7 @@ describe("undoSession by sets: order and atomicity (Review Focus 5)", () => {
 			async (a) => {
 				await a.tx
 					.update(taskEvents)
-					.set({ undoneBy: "otro" })
+					.set({ undoneBy: "other" })
 					.where(eq(taskEvents.agentSessionId, "S1"));
 			},
 		];
@@ -420,8 +420,8 @@ describe("undoSession by sets: the accepted differences", () => {
 		const u = await w.mk("u");
 		w.ctx.advance(10);
 		await updateTask(w.ctx, w.agent, t.id, { priority: "high" });
-		await updateTask(w.ctx, w.agent, u.id, { title: "nuevo" });
-		await updateTask(w.ctx, w.agent, t.id, { title: "otro" });
+		await updateTask(w.ctx, w.agent, u.id, { title: "new" });
+		await updateTask(w.ctx, w.agent, t.id, { title: "other" });
 		const calls: number[] = [];
 		const after: AfterCommitEvent[] = [];
 		w.ctx.hooks.taskEvents = [
@@ -447,7 +447,7 @@ describe("undoSession by sets: the accepted differences", () => {
 		w.ctx.advance(10);
 		await updateTask(w.ctx, w.agent, t.id, { priority: "high" });
 		w.ctx.advance(10);
-		await updateTask(w.ctx, w.agent, t.id, { title: "nuevo" });
+		await updateTask(w.ctx, w.agent, t.id, { title: "new" });
 		w.ctx.advance(10);
 		await updateTask(w.ctx, w.agent, t.id, {
 			statusId: w.status("En curso").id,
@@ -531,7 +531,7 @@ describe("undoSession by sets: crafted history, against the frozen 807e7ab copy"
 				title: "allí",
 			});
 			const field = await createCustomField(w.ctx, as(w.ana.id), p2.id, {
-				name: "Ajeno",
+				name: "Alien",
 				kind: "text",
 			});
 			const ws2 = await seedWorkspace(w.ctx);
@@ -543,9 +543,9 @@ describe("undoSession by sets: crafted history, against the frozen 807e7ab copy"
 			});
 			const fieldEv = await crafted(w, w.agent, t.id, "field", {
 				fieldId: field.id,
-				name: "Ajeno",
+				name: "Alien",
 				kind: "text",
-				from: "antes",
+				from: "before",
 				to: null,
 			});
 			const parent = await crafted(w, w.agent, t.id, "parent", {
@@ -634,7 +634,7 @@ describe("undoSession by sets: crafted history, against the frozen 807e7ab copy"
 			const w = await world();
 			const t = await w.mk("t");
 			const comment = await createComment(w.ctx, w.agent, t.id, {
-				body: "hola",
+				body: "hello",
 			});
 			const [first] = await w.events(t.id, "comment_added");
 			w.ctx.advance(10);
@@ -660,7 +660,7 @@ describe("undoSession by sets: crafted history, against the frozen 807e7ab copy"
 			// Bob (a member) undoes with his token a creation of Ana's comment.
 			const bobToken = tokenActor(w.bob.id, w.ws.id, "tok-b", "S2");
 			const hers = await createComment(w.ctx, as(w.ana.id), t.id, {
-				body: "de Ana",
+				body: "of Ana",
 			});
 			w.ctx.advance(10);
 			const ev = await crafted(w, bobToken, t.id, "comment_added", {
@@ -681,7 +681,7 @@ describe("undoSession by sets: crafted history, against the frozen 807e7ab copy"
 			const w = await world();
 			const t = await w.mk("t");
 			const field = await createCustomField(w.ctx, as(w.ana.id), w.project.id, {
-				name: "Nota",
+				name: "Note",
 				kind: "text",
 			});
 			w.ctx.advance(10);
@@ -689,10 +689,10 @@ describe("undoSession by sets: crafted history, against the frozen 807e7ab copy"
 			// the history keeps the escape \ud83e (valid JSON for JS, not for
 			// PostgreSQL's json).
 			await updateTask(w.ctx, w.agent, t.id, {
-				fields: { [field.id]: "corte \ud83e" },
+				fields: { [field.id]: "cut \ud83e" },
 			});
 			w.ctx.advance(10);
-			await updateTask(w.ctx, w.agent, t.id, { title: "nuevo" });
+			await updateTask(w.ctx, w.agent, t.id, { title: "new" });
 			const [cut] = await w.events(t.id, "field");
 			expect(await undo.session(w.ctx, w.agent, "S1")).toEqual({
 				undone: 1,

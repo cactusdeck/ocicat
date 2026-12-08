@@ -67,7 +67,7 @@ function config(env) {
 }
 
 const BASE = {
-	PULSO_DOMAIN: "tablero.miempresa.com",
+	PULSO_DOMAIN: "board.mycompany.com",
 	POSTGRES_PASSWORD: "a1b2c3d4e5f6",
 };
 
@@ -106,14 +106,14 @@ test("the PostgreSQL compose runs Pulso against PostgreSQL 16 with a volume and 
 test("the user and the database name can be changed; the URL follows", {
 	skip,
 }, () => {
-	const r = config({ ...BASE, POSTGRES_USER: "tablero", POSTGRES_DB: "datos" });
+	const r = config({ ...BASE, POSTGRES_USER: "board", POSTGRES_DB: "records" });
 	assert.equal(r.status, 0, r.err);
 	const { pulso, db } = r.json.services;
-	assert.equal(db.environment.POSTGRES_USER, "tablero");
-	assert.equal(db.environment.POSTGRES_DB, "datos");
+	assert.equal(db.environment.POSTGRES_USER, "board");
+	assert.equal(db.environment.POSTGRES_DB, "records");
 	assert.equal(
 		pulso.environment.PULSO_DATABASE_URL,
-		`postgres://tablero:${BASE.POSTGRES_PASSWORD}@db:5432/datos`,
+		`postgres://board:${BASE.POSTGRES_PASSWORD}@db:5432/records`,
 	);
 });
 

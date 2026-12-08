@@ -44,7 +44,7 @@ describe("categoryFromName", () => {
 	});
 
 	it("says nothing about a name it does not know", () => {
-		expect(categoryFromName("Revisión de marca")).toBeNull();
+		expect(categoryFromName("Brand check")).toBeNull();
 		expect(categoryFromName("")).toBeNull();
 	});
 });

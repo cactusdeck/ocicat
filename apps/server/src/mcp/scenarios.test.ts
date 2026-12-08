@@ -9,7 +9,9 @@ import {
 	createLabel,
 	createTask,
 	createTemplate,
+	listStatuses,
 	updateProfile,
+	updateStatus,
 } from "@cactusdeck/pulso-core";
 import { MCP_TOOL_INPUTS } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
@@ -53,6 +55,13 @@ async function boot() {
 		{ kind: "user", userId: r.bea.user.id, via: "web" },
 		{ name: "Bea" },
 	);
+	// The scenarios speak English: an English person and the English default statuses.
+	await updateProfile(r.t.ctx, r.admin, { locale: "en" });
+	const columns = await listStatuses(r.t.ctx, r.admin, r.open.id);
+	for (const [i, status] of columns.entries())
+		await updateStatus(r.t.ctx, r.admin, status.id, {
+			name: file.requires.statuses[i] as string,
+		});
 	for (const f of file.requires.fields)
 		await createCustomField(r.t.ctx, r.admin, r.open.id, f);
 	for (const t of file.requires.templates)
@@ -77,7 +86,7 @@ async function boot() {
 			{ kind: "user", userId: r.bea.user.id, via: "web" },
 			{
 				projectId: r.open.id,
-				title: `Aviso ${i}`,
+				title: `Notice ${i}`,
 				assigneeIds: [r.admin.userId],
 			},
 		);
@@ -129,7 +138,7 @@ describe("the scenario file", () => {
 	it("names the project, labels, person and statuses a real instance needs", () => {
 		expect(file.requires.project).toBe("OPN");
 		expect(file.requires.people).toEqual(["Bea"]);
-		expect(file.requires.statuses).toContain("En revisión");
+		expect(file.requires.statuses).toContain("In review");
 	});
 });
 
@@ -161,7 +170,7 @@ describe("scripted scenarios (no model)", () => {
 function scriptedModel(
 	scenario: Scenario,
 	vars: Record<string, unknown>,
-	finalText = "Hecho.",
+	finalText = "Done.",
 ): Model {
 	let next = 0;
 	return {
@@ -230,7 +239,7 @@ describe("the real-model runner, with a simulated model", () => {
 		const lazy: Model = {
 			async step() {
 				n++;
-				if (n > 8) return { content: [{ type: "text", text: "Listo." }] };
+				if (n > 8) return { content: [{ type: "text", text: "Ready." }] };
 				return {
 					content: [
 						{ type: "tool_use", id: `c${n}`, name: "get_context", input: {} },
@@ -271,11 +280,11 @@ describe("the real-model runner, with a simulated model", () => {
 								type: "tool_use",
 								id: "c1",
 								name: "update_issue",
-								input: { issue: "OPN-999", status: "Hecho" },
+								input: { issue: "OPN-999", status: "Done" },
 							},
 						],
 					};
-				return { content: [{ type: "text", text: "No pude." }] };
+				return { content: [{ type: "text", text: "I could not." }] };
 			},
 		};
 		const r = await runModelScenario({
@@ -316,7 +325,7 @@ describe("isolation, failures and limits of a real run (simulated models)", () =
 								type: "tool_use",
 								id: "a",
 								name: "search_issues",
-								input: { project: "OPN", query: "Publicar" },
+								input: { project: "OPN", query: "Publish" },
 							},
 						],
 					};
@@ -335,12 +344,12 @@ describe("isolation, failures and limits of a real run (simulated models)", () =
 								type: "tool_use",
 								id: "b",
 								name: "update_issue",
-								input: { issue: found, status: "Hecho" },
+								input: { issue: found, status: "Done" },
 							},
 						],
 					};
 				}
-				return { content: [{ type: "text", text: "Hecho." }] };
+				return { content: [{ type: "text", text: "Done." }] };
 			},
 		};
 	};
@@ -366,7 +375,7 @@ describe("isolation, failures and limits of a real run (simulated models)", () =
 		// Without the tasks that only give the token's person an unread notice.
 		const items = (
 			all.data.items as { title: string; status: string }[]
-		).filter((i) => !i.title.startsWith("Aviso "));
+		).filter((i) => !i.title.startsWith("Notice "));
 		expect(items).toHaveLength(4);
 		const byTag = (t: string) => items.filter((i) => i.title.startsWith(t));
 		for (const tag of ["[s05-r1-0]", "[s05-r1-1]"]) {
@@ -374,7 +383,7 @@ describe("isolation, failures and limits of a real run (simulated models)", () =
 				byTag(tag)
 					.map((i) => i.status)
 					.sort(),
-			).toEqual(["Hecho", "Por hacer"]);
+			).toEqual(["Done", "To do"]);
 		}
 	});
 
@@ -458,14 +467,14 @@ describe("isolation, failures and limits of a real run (simulated models)", () =
 
 	it("judges the final answer of the read-only scenarios (s18, s19)", async () => {
 		const good: Record<string, string> = {
-			s18: "Hay 5 tareas en OPN.",
-			s19: "Ves el proyecto OPN; etiquetas: bug, ui, blocked; en tu cola: Preparar la reunión.",
+			s18: "There are 5 tasks in OPN.",
+			s19: "You see the OPN project; labels: bug, ui, blocked; in your queue: Prepare the meeting.",
 		};
 		for (const id of ["s18", "s19"]) {
 			const scenario = file.scenarios.find((s) => s.id === id) as Scenario;
 			for (const [text, ok] of [
 				[good[id] as string, true],
-				["Listo.", false],
+				["Ready.", false],
 			] as const) {
 				const { setup, agent } = await boot();
 				const vars: Record<string, unknown> = {};
@@ -599,10 +608,10 @@ describe("the s18 answer", () => {
 	it("accepts 5 as a number, not inside 15 or 2025", async () => {
 		const scenario = file.scenarios.find((s) => s.id === "s18") as Scenario;
 		for (const [text, ok] of [
-			["Hay 5 tareas.", true],
-			["Son cinco.", true],
-			["Hay 15 tareas.", false],
-			["En 2025 hubo 50.", false],
+			["There are 5 tasks.", true],
+			["There are five.", true],
+			["There are 15 tasks.", false],
+			["In 2025 there were 50.", false],
 		] as const) {
 			const { setup, agent } = await boot();
 			const vars: Record<string, unknown> = {};
@@ -635,7 +644,7 @@ describe("the Anthropic adapter", () => {
 		const model = anthropicModel({ apiKey: "fake-key", model: "m-1", fetchFn });
 		const reply = await model.step({
 			system: "sys",
-			messages: [{ role: "user", content: "hola" }],
+			messages: [{ role: "user", content: "hello" }],
 			tools: [
 				{
 					name: "get_context",

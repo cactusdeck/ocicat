@@ -257,7 +257,7 @@ describe("task_events additions", () => {
 			kind: "title",
 			data: "{}",
 			createdAt: 1,
-			tokenName: "portatil",
+			tokenName: "laptop",
 		};
 		await ctx.db.insert(taskEvents).values([
 			{ id: "e1", ...row, undoneBy: "e2" },
@@ -268,7 +268,7 @@ describe("task_events additions", () => {
 			.from(taskEvents)
 			.where(eq(taskEvents.id, "e1"));
 		expect(e1?.undoneBy).toBe("e2");
-		expect(e1?.tokenName).toBe("portatil");
+		expect(e1?.tokenName).toBe("laptop");
 		await ctx.db.delete(tasks).where(eq(tasks.id, task.id));
 		expect(await ctx.db.select().from(taskEvents)).toEqual([]);
 	});

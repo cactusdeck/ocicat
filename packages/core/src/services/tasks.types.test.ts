@@ -50,7 +50,7 @@ describe("task type", () => {
 		expect(plain.epicId).toBeNull();
 		const bug = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Falla",
+			title: "Failure",
 			type: "bug",
 		});
 		expect(bug.type).toBe("bug");
@@ -175,12 +175,12 @@ describe("epics", () => {
 		});
 		const foreign = await createTask(s.ctx, s.actor, {
 			projectId: other.id,
-			title: "Otra",
+			title: "Another",
 			type: "epic",
 		});
 		const gone = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Borrada",
+			title: "Trashed",
 			type: "epic",
 		});
 		await deleteTask(s.ctx, s.actor, gone.id);
@@ -290,22 +290,22 @@ describe("epics", () => {
 		const s = await setup();
 		const parent = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Madre",
+			title: "Mother",
 			epicId: s.epic.id,
 		});
 		const child = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Hija",
+			title: "Child",
 			parentId: parent.id,
 		});
 		const other = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Otra épica",
+			title: "Another epic",
 			type: "epic",
 		});
 		const own = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Hija con la suya",
+			title: "Child with its own",
 			parentId: parent.id,
 			epicId: other.id,
 		});
@@ -344,12 +344,12 @@ describe("epics", () => {
 		const s = await setup();
 		const parent = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Madre",
+			title: "Mother",
 			epicId: s.epic.id,
 		});
 		const sub = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Sub-épica",
+			title: "Sub-epic",
 			type: "epic",
 			parentId: parent.id,
 		});

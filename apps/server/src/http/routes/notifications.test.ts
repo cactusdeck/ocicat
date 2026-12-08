@@ -10,7 +10,7 @@ type ErrorBody = {
 /** Ana assigns three tasks to Bea in the open project. */
 async function seed() {
 	const w = await bootWork();
-	for (const title of ["Uno", "Dos", "Tres"]) {
+	for (const title of ["One", "Two", "Three"]) {
 		const r = await w.ana.post("/tasks", {
 			projectId: w.open.id,
 			title,
@@ -29,9 +29,9 @@ describe("GET /workspaces/:ws/notifications", () => {
 			expect(res.status).toBe(200);
 			const page = NotificationPageDTO.parse(res.body);
 			expect(page.items.map((i) => i.task?.title)).toEqual([
-				"Tres",
-				"Dos",
-				"Uno",
+				"Three",
+				"Two",
+				"One",
 			]);
 			expect(page.unread).toBe(3);
 			expect(page.nextCursor).toBeNull();
@@ -45,7 +45,7 @@ describe("GET /workspaces/:ws/notifications", () => {
 		const second = await bea.client.get<NotificationPageDTO>(
 			`/workspaces/${ws.id}/notifications?limit=2&cursor=${page1.nextCursor}`,
 		);
-		expect(second.body.items.map((i) => i.task?.title)).toEqual(["Uno"]);
+		expect(second.body.items.map((i) => i.task?.title)).toEqual(["One"]);
 	});
 
 	it("filters the unread ones with ?unread=1", async () => {
@@ -71,9 +71,9 @@ describe("GET /workspaces/:ws/notifications", () => {
 			.client()
 			.get<ErrorBody>(`/workspaces/${ws.id}/notifications`);
 		expect(anon.status).toBe(401);
-		await ana.post("/workspaces", { name: "Otro Espacio" });
+		await ana.post("/workspaces", { name: "Other Space" });
 		const outsider = await t.addMember({
-			workspace: "otro-espacio",
+			workspace: "other-space",
 			inviterId: (await ana.get<{ user: { id: string } }>("/auth/me")).body.user
 				.id,
 			email: "carlos@example.com",
@@ -89,7 +89,7 @@ describe("GET /workspaces/:ws/notifications", () => {
 			{ all: true },
 		);
 		expect(mark.status).toBe(404);
-		const nowhere = await ana.get(`/workspaces/no-existe/notifications`);
+		const nowhere = await ana.get(`/workspaces/does-not-exist/notifications`);
 		expect(nowhere.status).toBe(404);
 	});
 
@@ -98,7 +98,7 @@ describe("GET /workspaces/:ws/notifications", () => {
 		for (const [query, field] of [
 			["limit=0", "limit"],
 			["limit=abc", "limit"],
-			["unread=quizá", "unread"],
+			["unread=maybe", "unread"],
 		] as const) {
 			const res = await bea.client.get<ErrorBody>(
 				`/workspaces/${ws.id}/notifications?${query}`,
@@ -120,26 +120,26 @@ describe("GET /workspaces/:ws/notifications", () => {
 		await grant([gus.user.id]);
 		const task = await ana.post<{ id: string }>("/tasks", {
 			projectId: open.id,
-			title: "Para Gus",
+			title: "For Gus",
 		});
 		const made = await ana.post(`/tasks/${task.body.id}/comments`, {
-			body: `Hola <@${gus.user.id}>`,
+			body: `Hello <@${gus.user.id}>`,
 		});
 		expect(made.status).toBe(201);
 		const own = await gus.client.get<NotificationPageDTO>(
 			`/workspaces/${ws.id}/notifications`,
 		);
 		expect(own.status).toBe(200);
-		expect(own.body.items.map((i) => i.task?.title)).toEqual(["Para Gus"]);
+		expect(own.body.items.map((i) => i.task?.title)).toEqual(["For Gus"]);
 		expect(own.body.unread).toBe(1);
-		expect(own.text).not.toContain("Uno");
+		expect(own.text).not.toContain("One");
 
 		await grant([]);
 		const after = await gus.client.get<NotificationPageDTO>(
 			`/workspaces/${ws.id}/notifications`,
 		);
 		expect(after.status).toBe(200);
-		expect(after.text).not.toContain("Para Gus");
+		expect(after.text).not.toContain("For Gus");
 		expect(after.body.unread).toBe(0);
 		expect(
 			(await gus.client.get(`/workspaces/${ws.id}/notifications/unread`)).body,

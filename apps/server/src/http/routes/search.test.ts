@@ -29,9 +29,9 @@ const countBody = (extra: Record<string, unknown> = {}) => ({
 async function seed() {
 	const w = await bootWork();
 	for (const [title, dueDate] of [
-		["Uno", "2026-11-01"],
-		["Dos", "2026-12-01"],
-		["Tres", undefined],
+		["One", "2026-11-01"],
+		["Two", "2026-12-01"],
+		["Three", undefined],
 	] as const) {
 		const r = await w.ana.post("/tasks", {
 			projectId: w.open.id,
@@ -54,9 +54,9 @@ describe("POST /workspaces/:ws/tasks/search", () => {
 			expect(res.status).toBe(200);
 			SearchSchema.parse(res.body);
 			expect(res.body.items.map((i) => i.title)).toEqual([
-				"Uno",
-				"Dos",
-				"Tres",
+				"One",
+				"Two",
+				"Three",
 			]);
 			expect(res.body.total).toBe(3);
 			expect(res.body.scopeTotal).toBe(3);
@@ -79,7 +79,7 @@ describe("POST /workspaces/:ws/tasks/search", () => {
 				},
 			}),
 		);
-		expect(over.body.items.map((i) => i.title)).toEqual(["Uno"]);
+		expect(over.body.items.map((i) => i.title)).toEqual(["One"]);
 		const p1 = await ana.post<SearchTasksDTO>(
 			`/workspaces/${ws.id}/tasks/search`,
 			searchBody({ projectId: open.id, limit: 2 }),
@@ -89,7 +89,7 @@ describe("POST /workspaces/:ws/tasks/search", () => {
 			`/workspaces/${ws.id}/tasks/search`,
 			searchBody({ projectId: open.id, limit: 2, cursor: p1.body.nextCursor }),
 		);
-		expect(p2.body.items.map((i) => i.title)).toEqual(["Tres"]);
+		expect(p2.body.items.map((i) => i.title)).toEqual(["Three"]);
 	});
 
 	it("401 without a session", async () => {
@@ -108,7 +108,9 @@ describe("POST /workspaces/:ws/tasks/search", () => {
 			[
 				{
 					filter: {
-						conditions: [{ field: "priority", op: "is", values: ["altísima"] }],
+						conditions: [
+							{ field: "priority", op: "is", values: ["very-high"] },
+						],
 					},
 				},
 				"filter.conditions.0.values.0",
@@ -161,7 +163,7 @@ describe("POST /workspaces/:ws/tasks/search", () => {
 		expect(hidden.status).toBe(200);
 		expect(hidden.body.total).toBe(0);
 		expect(hidden.body).toEqual(invented.body);
-		expect(hidden.text).not.toContain("Secreta");
+		expect(hidden.text).not.toContain("Classified");
 	});
 
 	it("a restricted project's tasks never show up for a member without access", async () => {
@@ -170,7 +172,7 @@ describe("POST /workspaces/:ws/tasks/search", () => {
 			`/workspaces/${ws.id}/tasks/search`,
 			searchBody(),
 		);
-		expect(res.body.items.map((i) => i.title)).not.toContain("Secreta");
+		expect(res.body.items.map((i) => i.title)).not.toContain("Classified");
 		expect(res.body.scopeTotal).toBe(3);
 	});
 });
@@ -188,7 +190,7 @@ describe("the path and the origin rule the new routes", () => {
 			);
 			const forged = await ana.post<SearchTasksDTO>(
 				`/workspaces/${ws.id}/tasks/${tail}`,
-				{ ...extra, workspaceId: "otro-espacio" },
+				{ ...extra, workspaceId: "other-space" },
 			);
 			expect(forged.status, tail).toBe(200);
 			expect(forged.body, tail).toEqual(plain.body);

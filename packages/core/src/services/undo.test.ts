@@ -41,7 +41,7 @@ const tokenActor = (
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 		...over,
 	},
 });
@@ -60,7 +60,7 @@ async function world() {
 	const other = await seedTask(w.ctx, {
 		projectId: w.project.id,
 		statusId: w.status("Por hacer").id,
-		title: "Otra",
+		title: "Another",
 	});
 	const label = await seedLabel(w.ctx, { workspaceId: w.ws.id, name: "bug" });
 	const label2 = await seedLabel(w.ctx, { workspaceId: w.ws.id, name: "ux" });
@@ -140,7 +140,7 @@ const cases: Case[] = [
 			return w.t.id;
 		},
 		interfere: async (w, id) => {
-			await updateTask(w.ctx, as(w.bob.id), id, { description: "de bob" });
+			await updateTask(w.ctx, as(w.bob.id), id, { description: "of bob" });
 		},
 		restored: async (w, id) => (await w.row(id)).description === "desc 0",
 	},
@@ -477,7 +477,7 @@ describe("undoEvent: created and comment_added", () => {
 		const w = await world();
 		const made = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "Mía",
+			title: "Mine",
 		});
 		const ev = await w.eventOf(made.id, "created");
 		// The ban applies to deleteTask for tokens...
@@ -487,14 +487,14 @@ describe("undoEvent: created and comment_added", () => {
 		expect(await undoEvent(w.ctx, w.agent, ev.id)).toEqual({ undone: true });
 		expect((await w.row(made.id)).deletedAt).not.toBeNull();
 		const restored = await restoreTask(w.ctx, as(w.ana.id), made.id);
-		expect(restored.title).toBe("Mía");
+		expect(restored.title).toBe("Mine");
 	});
 
 	it("changed_since when another actor touched the task after the creation", async () => {
 		const w = await world();
 		const made = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "Mía",
+			title: "Mine",
 		});
 		await updateTask(w.ctx, as(w.bob.id), made.id, { priority: "high" });
 		const ev = await w.eventOf(made.id, "created");
@@ -509,9 +509,9 @@ describe("undoEvent: created and comment_added", () => {
 		const w = await world();
 		const made = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "Mía",
+			title: "Mine",
 		});
-		await createComment(w.ctx, as(w.bob.id), made.id, { body: "hola" });
+		await createComment(w.ctx, as(w.bob.id), made.id, { body: "hello" });
 		const ev = await w.eventOf(made.id, "created");
 		expect((await undoEvent(w.ctx, w.agent, ev.id)).reason).toBe(
 			"changed_since",
@@ -522,7 +522,7 @@ describe("undoEvent: created and comment_added", () => {
 		const w = await world();
 		const made = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "Mía",
+			title: "Mine",
 		});
 		await updateTask(w.ctx, w.agent, made.id, { priority: "high" });
 		const ev = await w.eventOf(made.id, "created");
@@ -531,7 +531,7 @@ describe("undoEvent: created and comment_added", () => {
 
 	it("undoes a comment by deleting it", async () => {
 		const w = await world();
-		const c = await createComment(w.ctx, w.agent, w.t.id, { body: "hola" });
+		const c = await createComment(w.ctx, w.agent, w.t.id, { body: "hello" });
 		const ev = await w.eventOf(w.t.id, "comment_added");
 		expect(await undoEvent(w.ctx, w.agent, ev.id)).toEqual({ undone: true });
 		expect(await w.ctx.db.select().from(comments)).toHaveLength(0);
@@ -787,7 +787,7 @@ describe("undoSession", () => {
 		w.ctx.advance(5);
 		await updateTask(w.ctx, w.agent, id, { priority: "urgent" });
 		w.ctx.advance(5);
-		await updateTask(w.ctx, w.agent, id, { title: "Cambiado" });
+		await updateTask(w.ctx, w.agent, id, { title: "Changed" });
 		const out = await undoSession(w.ctx, w.agent, "S1");
 		expect(out).toEqual({ undone: 3, skipped: [] });
 		const r = await w.row(id);

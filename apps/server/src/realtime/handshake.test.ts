@@ -130,7 +130,7 @@ describe("GET /api/v1/realtime: handshake, auth and origin", () => {
 		const { createWorkspace } = await import("@cactusdeck/pulso-core");
 		const r = await bootRealtime();
 		const other = await createWorkspace(r.t.ctx, r.admin, {
-			name: "Otro equipo",
+			name: "Another team",
 		});
 		const s = await r.connect(r.bea.client, { watch: false });
 		s.send({ kind: "watch", workspaceId: other.id });

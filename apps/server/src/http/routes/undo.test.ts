@@ -15,14 +15,14 @@ async function agentRun() {
 	const w = await bootWork();
 	const tok = await mintToken(w.ana, w.ws.id, { name: "Portátil" });
 	const c = w.t.client({ origin: null });
-	const h = bearer(tok.token, { "pulso-session": "sesion-1" });
-	const sid = `${tok.prefix}.sesion-1`;
+	const h = bearer(tok.token, { "pulso-session": "session-1" });
+	const sid = `${tok.prefix}.session-1`;
 	const task = await c.post<TaskDetailDTO>(
 		"/tasks",
 		{ projectId: w.open.id, title: "Original" },
 		h,
 	);
-	await c.patch(`/tasks/${task.body.id}`, { title: "Cambiado" }, h);
+	await c.patch(`/tasks/${task.body.id}`, { title: "Changed" }, h);
 	await c.patch(`/tasks/${task.body.id}`, { priority: "urgent" }, h);
 	const activity = await w.ana.get<Activity>(`/tasks/${task.body.id}/activity`);
 	const events = activity.body.items.flatMap((i) => (i.event ? [i.event] : []));
@@ -169,8 +169,8 @@ describe("POST /workspaces/:ws/agent-sessions/:sid/undo names its workspace", ()
 	it("a cookie session cannot undo a run through another workspace's URL (404), only through its own", async () => {
 		const r = await agentRun();
 		const second = await r.ana.post<{ id: string }>("/workspaces", {
-			name: "Otro espacio",
-			slug: "otro",
+			name: "Other space",
+			slug: "other",
 		});
 		expect(second.status).toBe(201);
 		const wrong = await r.ana.post<{ error: { code: string } }>(
@@ -178,7 +178,7 @@ describe("POST /workspaces/:ws/agent-sessions/:sid/undo names its workspace", ()
 		);
 		expect(wrong.status).toBe(404);
 		const still = await r.ana.get<TaskDetailDTO>(`/tasks/${r.task.id}`);
-		expect(still.body.title).toBe("Cambiado");
+		expect(still.body.title).toBe("Changed");
 		const right = await r.ana.post<{ undone: number }>(
 			`/workspaces/${r.ws.id}/agent-sessions/${r.sid}/undo`,
 		);

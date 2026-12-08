@@ -174,7 +174,7 @@ describe("final wave I4: the address is checked before it is saved", () => {
 		const check = async (url: string, allowPrivate: boolean) => {
 			seen.push([url, allowPrivate]);
 			if (url.includes("10.0.0.") && !allowPrivate)
-				throw new PulsoError("validation", "privada", {
+				throw new PulsoError("validation", "private", {
 					field: "url",
 					reason: "private",
 				});

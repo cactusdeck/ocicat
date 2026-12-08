@@ -48,7 +48,7 @@ const BOB = "00000000-0000-4000-8000-0000000000b0";
 /** Writes the same rows through the services and reads them back with the basic reads. */
 async function scenario(ctx: Ctx) {
 	const { user: ana, workspace } = await seedSetup(ctx);
-	await seedUser(ctx, { id: BOB, name: "bob", email: "bob@equipo.com" });
+	await seedUser(ctx, { id: BOB, name: "bob", email: "bob@team.com" });
 	await seedMembership(ctx, { workspaceId: workspace.id, userId: BOB });
 	const project = await createProject(ctx, as(ana.id), workspace.id, {
 		name: "Pulso",
@@ -82,7 +82,7 @@ async function scenario(ctx: Ctx) {
 		type: "blocks",
 		taskId: second.id,
 	});
-	await createComment(ctx, as(ana.id), first.id, { body: "Hola @bob" });
+	await createComment(ctx, as(ana.id), first.id, { body: "Hello @bob" });
 	await updateTask(ctx, as(ana.id), first.id, { estimate: 5 });
 
 	const search = (extra: object = {}) =>

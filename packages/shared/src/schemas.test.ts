@@ -28,8 +28,8 @@ const setup = {
 
 describe("auth schemas", () => {
 	it("LoginInput normalizes email and accepts short passwords", () => {
-		const out = LoginInput.parse({ email: " Ana@Equipo.com ", password: "x" });
-		expect(out.email).toBe("ana@equipo.com");
+		const out = LoginInput.parse({ email: " Ana@Team.com ", password: "x" });
+		expect(out.email).toBe("ana@team.com");
 	});
 
 	it("SetupInput accepts valid input and trims names", () => {
@@ -94,12 +94,12 @@ describe("auth schemas", () => {
 });
 
 describe("workspace, team and invitation schemas", () => {
-	it("CreateWorkspaceInput rejects 'Mi Espacio' and accepts 'mi-espacio'", () => {
+	it("CreateWorkspaceInput rejects 'My Space' and accepts 'my-space'", () => {
 		expect(
-			CreateWorkspaceInput.safeParse({ name: "X", slug: "Mi Espacio" }).success,
+			CreateWorkspaceInput.safeParse({ name: "X", slug: "My Space" }).success,
 		).toBe(false);
 		expect(
-			CreateWorkspaceInput.safeParse({ name: "X", slug: "mi-espacio" }).success,
+			CreateWorkspaceInput.safeParse({ name: "X", slug: "my-space" }).success,
 		).toBe(true);
 		expect(
 			CreateWorkspaceInput.safeParse({ name: "X", slug: "a--b" }).success,
@@ -131,8 +131,8 @@ describe("workspace, team and invitation schemas", () => {
 
 	it("AcceptInvitationInput validates lengths only when present", () => {
 		expect(AcceptInvitationInput.parse({})).toEqual({});
-		expect(AcceptInvitationInput.parse({ email: " Ana@Equipo.com " })).toEqual({
-			email: "ana@equipo.com",
+		expect(AcceptInvitationInput.parse({ email: " Ana@Team.com " })).toEqual({
+			email: "ana@team.com",
 		});
 		expect(AcceptInvitationInput.safeParse({ email: "nope" }).success).toBe(
 			false,
@@ -272,7 +272,7 @@ describe("ProviderLoginInput", () => {
 
 describe("event payloads", () => {
 	it("a status event carries ids and the names of both statuses", () => {
-		const data = { from: "s1", to: "s2", fromName: "Antes", toName: "Después" };
+		const data = { from: "s1", to: "s2", fromName: "Before", toName: "After" };
 		expect(StatusEventData.parse(data)).toEqual(data);
 		expect(StatusEventData.safeParse({ from: "s1", to: "s2" }).success).toBe(
 			false,

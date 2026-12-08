@@ -7,7 +7,7 @@ import {
 	parseS3Config,
 } from "./config";
 
-const base = { PULSO_PUBLIC_URL: "https://tablero.miempresa.com" };
+const base = { PULSO_PUBLIC_URL: "https://board.mycompany.com" };
 
 describe("loadConfig", () => {
 	it("requires PULSO_PUBLIC_URL and names it in a one-line message", () => {
@@ -29,8 +29,8 @@ describe("loadConfig", () => {
 
 	it("suggests https:// when the scheme is missing", () => {
 		expect(() =>
-			loadConfig({ PULSO_PUBLIC_URL: "tablero.miempresa.com" }),
-		).toThrow("https://tablero.miempresa.com");
+			loadConfig({ PULSO_PUBLIC_URL: "board.mycompany.com" }),
+		).toThrow("https://board.mycompany.com");
 	});
 
 	it("strips the trailing slash", () => {
@@ -220,7 +220,7 @@ describe("loadConfig", () => {
 		expect(loadConfig({ ...base, PULSO_MIN_FREE_MB: "0" }).minFreeBytes).toBe(
 			0,
 		);
-		for (const bad of ["-1", "1.5", "mucho", "1e3"]) {
+		for (const bad of ["-1", "1.5", "lots", "1e3"]) {
 			let message = "";
 			try {
 				loadConfig({ ...base, PULSO_MIN_FREE_MB: bad });
@@ -253,7 +253,7 @@ describe("loadConfig", () => {
 		const cases: [string, string][] = [
 			["PULSO_MAIL_DELAY_MS", "-1"],
 			["PULSO_MAIL_DELAY_MS", "1.5"],
-			["PULSO_MAIL_DELAY_MS", "dos"],
+			["PULSO_MAIL_DELAY_MS", "two"],
 			["PULSO_MAIL_EVERY_MS", "0"],
 			["PULSO_MAIL_EVERY_MS", "999"],
 			["PULSO_MAIL_EVERY_MS", "1e4"],
@@ -329,13 +329,13 @@ describe("S3 storage configuration", () => {
 			...s3,
 			PULSO_S3_PATH_STYLE: "1",
 			PULSO_S3_REGION: "eu-west-1",
-			PULSO_S3_PREFIX: "/equipo/archivos",
+			PULSO_S3_PREFIX: "/team/files",
 			PULSO_S3_ENDPOINT: "https://s3.eu-west-1.amazonaws.com/",
 		});
 		expect(cfg).toMatchObject({
 			pathStyle: true,
 			region: "eu-west-1",
-			prefix: "equipo/archivos/",
+			prefix: "team/files/",
 			endpoint: "https://s3.eu-west-1.amazonaws.com",
 		});
 		expect(parseS3Config({ ...s3, PULSO_S3_PATH_STYLE: "0" })?.pathStyle).toBe(

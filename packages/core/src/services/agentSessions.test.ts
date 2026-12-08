@@ -31,7 +31,7 @@ const tokenActor = (
 		scope: "write",
 		projectIds: null,
 		clientName: over.clientName ?? "Claude",
-		name: over.name ?? "portátil",
+		name: over.name ?? "laptop",
 	},
 });
 
@@ -49,7 +49,7 @@ describe("listAgentSessions", () => {
 	it("groups the token's changes by session with first and last instants and a count of changes", async () => {
 		const w = await world();
 		const agent = tokenActor(w.bob.id, w.ws.id, "S1");
-		await updateTask(w.ctx, agent, w.t.id, { title: "Uno" });
+		await updateTask(w.ctx, agent, w.t.id, { title: "One" });
 		w.ctx.advance(5_000);
 		await updateTask(w.ctx, agent, w.t.id, { priority: "high" });
 		const rows = await listAgentSessions(w.ctx, as(w.bob.id), w.ws.id);
@@ -58,7 +58,7 @@ describe("listAgentSessions", () => {
 			id: "S1",
 			userId: w.bob.id,
 			tokenId: `tok-${w.bob.id}`,
-			tokenName: "portátil",
+			tokenName: "laptop",
 			clientName: "Claude",
 			changes: 2,
 			undoneAt: null,
@@ -86,7 +86,7 @@ describe("listAgentSessions", () => {
 	it("counts what is still to undo (`pending`): less than `changes` after a partial undo", async () => {
 		const w = await world();
 		const agent = tokenActor(w.bob.id, w.ws.id, "S1");
-		await updateTask(w.ctx, agent, w.t.id, { title: "Uno" });
+		await updateTask(w.ctx, agent, w.t.id, { title: "One" });
 		w.ctx.advance(1_000);
 		await updateTask(w.ctx, agent, w.t.id, { priority: "high" });
 		const before = await listAgentSessions(w.ctx, as(w.bob.id), w.ws.id);
@@ -148,13 +148,13 @@ describe("listAgentSessions", () => {
 						.from(statuses)
 						.where(eq(statuses.projectId, other.id))
 				)[0]?.id ?? "",
-			title: "Oculta",
+			title: "Hidden",
 		});
 		const full = tokenActor(w.ana.id, w.ws.id, "ONLY-SEC");
-		await updateTask(w.ctx, full, hiddenTask.id, { title: "Secreto" });
+		await updateTask(w.ctx, full, hiddenTask.id, { title: "Secret" });
 		const mixed = tokenActor(w.ana.id, w.ws.id, "MIXED");
 		await updateTask(w.ctx, mixed, w.t.id, { title: "visible" });
-		await updateTask(w.ctx, mixed, hiddenTask.id, { title: "oculto" });
+		await updateTask(w.ctx, mixed, hiddenTask.id, { title: "hidden" });
 		const open = tokenActor(w.ana.id, w.ws.id, "ONLY-PUL");
 		await updateTask(w.ctx, open, w.t.id, { priority: "high" });
 		const limited: Actor = {
@@ -180,7 +180,7 @@ describe("listAgentSessions", () => {
 	it("a token that can read no project at all lists no session (empty readable set is closed, not open)", async () => {
 		const w = await world();
 		const agent = tokenActor(w.ana.id, w.ws.id, "S-ANY");
-		await updateTask(w.ctx, agent, w.t.id, { title: "algo" });
+		await updateTask(w.ctx, agent, w.t.id, { title: "something" });
 		const nothing: Actor = {
 			...agent,
 			token: {
@@ -223,7 +223,7 @@ describe("listAgentSessions", () => {
 					actorId,
 					via: "mcp",
 					tokenId: sd.tokenId ?? `tok-${actorId}`,
-					tokenName: "portátil",
+					tokenName: "laptop",
 					clientName: "Claude",
 					agentSessionId: sd.session ?? "BIG",
 					kind: sd.kind,
@@ -264,7 +264,10 @@ describe("listAgentSessions", () => {
 
 		it("an event of the same session id made with another token, or in another workspace, is not counted", async () => {
 			const w = await world();
-			const other = await seedWorkspace(w.ctx, { name: "Otro", slug: "otro" });
+			const other = await seedWorkspace(w.ctx, {
+				name: "Other",
+				slug: "other",
+			});
 			await seedMembership(w.ctx, { workspaceId: other.id, userId: w.bob.id });
 			const { project: p2, statuses: sts } = await seedProject(w.ctx, {
 				workspaceId: other.id,
@@ -273,7 +276,7 @@ describe("listAgentSessions", () => {
 			const t2 = await seedTask(w.ctx, {
 				projectId: p2.id,
 				statusId: sts[0]?.id ?? "",
-				title: "En otro espacio",
+				title: "In another space",
 			});
 			await seedEvents(w, w.bob.id, [
 				{ kind: "priority", n: 3 },

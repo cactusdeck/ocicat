@@ -624,6 +624,406 @@
 			"path": "scripts/docs-integrations.test.mjs",
 			"text": "retorno de carro",
 			"why": "what the Spanish guide must say"
+		},
+		{
+			"path": "apps/server/src/extensions/host.guard.test.ts",
+			"text": "Sin permiso: ${}",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/extensions/host.methods.test.ts",
+			"text": "Entrar con Sample",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/extensions/host.methods.test.ts",
+			"text": "Entrar con Acme",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/extensions/host.methods.test.ts",
+			"text": "Entrar‮",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/extensions/host.methods.test.ts",
+			"text": "Entrar con",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/extensions/testing/sampleExtension.ts",
+			"text": "Entrar con Sample",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/http/app.test.ts",
+			"text": "Se cortó",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/http/app.test.ts",
+			"text": "Valor no válido en «limit»",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/http/routes/extension.test.ts",
+			"text": "Entrar con Sample",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/http/routes/extensionBoundary.test.ts",
+			"text": "El módulo no lo permite",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/http/routes/imports.test.ts",
+			"text": "Resumen,Clave de incidencia,ID de la incidencia,Estado Uno,ABC-1,1,Listo",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "apps/server/src/mcp/extensionTools.test.ts",
+			"text": "Campo: text",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/format.test.ts",
+			"text": "recortado",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/format.test.ts",
+			"text": "Campo: status",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/format.test.ts",
+			"text": "Conflicto: Ya existe",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/heldTools.test.ts",
+			"text": "Campo: text",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/http.test.ts",
+			"text": "Sin permiso: Tu token es de solo lectura y esta herramienta modifica datos.",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "Crítica",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "CRITICA",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "Campo: fields.Points",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "critica",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "crítica",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "Sprint Ñandú",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "SPRINT ÑANDÚ",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "Pacific/Pago_Pago",
+			"why": "the name of a time zone"
+		},
+		{
+			"path": "packages/core/src/import/csv.test.ts",
+			"text": "Título;Estado;Nota \"Uno, dos\";Hecho;\"a;b\"",
+			"why": "an es-ES file with ';' as the separator, under test"
+		},
+		{
+			"path": "packages/core/src/import/csv.test.ts",
+			"text": "Nota",
+			"why": "an es-ES file with ';' as the separator, under test"
+		},
+		{
+			"path": "packages/core/src/import/jira.test.ts",
+			"text": "Child;XY-2;2;Subtarea;Abierta;Major;XY-1;2024-02-01 10:00",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "packages/core/src/import/jira.test.ts",
+			"text": "Parent;XY-1;1;Task;Cerrada;Minor;;2024-01-01 10:00",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "packages/core/src/import/jira.test.ts",
+			"text": "Resumen,Clave de incidencia,ID de la incidencia,Tipo de Incidencia,Estado",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "packages/core/src/import/jira.test.ts",
+			"text": "Pago con tarjeta,ABC-2,10002,Historia,Listo",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "packages/core/src/import/jira.test.ts",
+			"text": "Nombre;Fecha;Nota Uno;hoy;x",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "packages/core/src/import/model.test.ts",
+			"text": "Haciendo",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.test.ts",
+			"text": "Thu Feb 01 2024 10:30:00 GMT-0300 (hora estándar de Argentina)",
+			"why": "a date with its time zone named in Spanish, under test"
+		},
+		{
+			"path": "packages/core/src/import/model.test.ts",
+			"text": "3 fechas no se pudieron leer y se dejaron vacías.",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/import/trello.test.ts",
+			"text": "Adjuntos: - [sketch.png](https://trello.example.com/1/cards/659e78b0a1b2c3d4e5f60301/attachments/sketch.png)",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/appName.test.ts",
+			"text": "Resumen,Clave de incidencia,ID de la incidencia,Estado Uno,ABC-1,1,Listo",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "packages/core/src/services/appName.test.ts",
+			"text": "Acme lee la exportación de Jira",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/appName.test.ts",
+			"text": "Ana te invitó a Team Acme en Zeta",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/customFields.test.ts",
+			"text": "Clíente",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/customFields.test.ts",
+			"text": "CLIENTE",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/emailVerification.test.ts",
+			"text": "Confirma tu correo en Pulso",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/emailVerification.test.ts",
+			"text": "vence en 24 horas",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/exports.perf.test.ts",
+			"text": "Proyecto,Ref,",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/exports.test.ts",
+			"text": "Asignadas",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/exports.test.ts",
+			"text": "Completada",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/exports.test.ts",
+			"text": "Padre",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/importWriter.test.ts",
+			"text": "**557058:cccc-3333** escribió: First line second line",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/importWriter.test.ts",
+			"text": "**Ana Perez** escribió: Comment ${} of task 1",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/importWriter.test.ts",
+			"text": "… --- Importado de Jira: XX-1",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/imports.test.ts",
+			"text": "Resumen,Clave de incidencia,ID de la incidencia,Estado Uno,ABC-1,1,Listo",
+			"why": "an export in Spanish that the import reads"
+		},
+		{
+			"path": "packages/core/src/services/invitations.test.ts",
+			"text": "Ana te invitó a Team Acme en Pulso",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/mailBrand.test.ts",
+			"text": "Dejar de recibir estos correos: ${}",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/mailTemplates.test.ts",
+			"text": "Dejar de recibir estos correos: ${}",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/milestones.test.ts",
+			"text": "Versión 1",
+			"why": "non-ASCII case folding of a name, under test"
+		},
+		{
+			"path": "packages/core/src/services/milestones.test.ts",
+			"text": "VERSIÓN 1",
+			"why": "non-ASCII case folding of a name, under test"
+		},
+		{
+			"path": "packages/core/src/services/noticeMail.test.ts",
+			"text": "Ana te asignó la tarea",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/oauthLogin.test.ts",
+			"text": "verificado en GitHub",
+			"why": "a Spanish text the server says, under test"
+		},
+		{
+			"path": "packages/core/src/services/passwordReset.test.ts",
+			"text": "Cambia tu contraseña de Pulso",
+			"why": "a Spanish mail, under test"
+		},
+		{
+			"path": "packages/core/src/services/refs.test.ts",
+			"text": "WÉB Sïte",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/refs.test.ts",
+			"text": "Lúz Peña",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/refs.test.ts",
+			"text": "por hacer",
+			"why": "a Spanish default status named loosely, under test"
+		},
+		{
+			"path": "packages/core/src/services/refs.test.ts",
+			"text": "Hecho!",
+			"why": "a Spanish default status named loosely, under test"
+		},
+		{
+			"path": "packages/core/src/services/statuses.test.ts",
+			"text": "HECHO",
+			"why": "a Spanish default status name in another case, under test"
+		},
+		{
+			"path": "packages/core/src/services/taskReads.test.ts",
+			"text": "logín",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/taskSearch.test.ts",
+			"text": "Árbol de login",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/taskSearch.test.ts",
+			"text": "arbol",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/tasks.test.ts",
+			"text": "Pagos móviles",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/services/tasks.test.ts",
+			"text": "moviles",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/core/src/testing/dialect-parity.test.ts",
+			"text": "Árbol de decisiones",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/shared/src/errors.test.ts",
+			"text": "español",
+			"why": "an Accept-Language value that is not a language tag, under test"
+		},
+		{
+			"path": "packages/shared/src/mentions.test.ts",
+			"text": "Árbol LOGÍN",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/shared/src/mentions.test.ts",
+			"text": "arbol login",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/shared/src/projectKey.test.ts",
+			"text": "Diseño gráfico",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/shared/src/slug.test.ts",
+			"text": "Mi Espacio Ñandú",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/shared/src/slug.test.ts",
+			"text": "mi-espacio-nandu",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/shared/src/slug.test.ts",
+			"text": "¡¡!!",
+			"why": "accents and ñ in what a search or a reference matches, under test"
+		},
+		{
+			"path": "packages/shared/src/thrown.test.ts",
+			"text": "Falta el título",
+			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "scripts/docs-env.test.mjs",
+			"text": "## Correo",
+			"why": "a heading of the Spanish guides, under test"
+		},
+		{
+			"path": "apps/server/src/extensions/testing/sampleExtension.ts",
+			"text": "Enviado con Sample",
+			"why": "the Spanish side of a bilingual text, under test"
 		}
 	]
 }

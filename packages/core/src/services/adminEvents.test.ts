@@ -107,7 +107,7 @@ async function world() {
 		via: "web",
 		sessionId: "s1",
 	};
-	const other = await seedUser(ctx, { name: "Otra" });
+	const other = await seedUser(ctx, { name: "Another" });
 	await seedMembership(ctx, { workspaceId: ws.id, userId: other.id });
 	const label = await seedLabel(ctx, { workspaceId: ws.id });
 	const team = await seedTeam(ctx, { workspaceId: ws.id, memberIds: [bob.id] });
@@ -128,7 +128,7 @@ async function world() {
 	});
 	const apiToken = await createToken(ctx, admin, ws.id, {
 		workspaceId: ws.id,
-		name: "mio",
+		name: "mine",
 		scope: "read",
 		projectIds: null,
 		expiresInDays: 7,
@@ -145,10 +145,10 @@ async function world() {
 		admin,
 		ws.id,
 		{ source: "jira", fileName: "x.csv" },
-		byteStream("Summary,Issue key,Status\nUna,IMP-1,To Do\n"),
+		byteStream("Summary,Issue key,Status\nOne,IMP-1,To Do\n"),
 	);
 	await readImportFile(ctx, upload.id);
-	const elsewhere = await seedWorkspace(ctx, { name: "Otro" });
+	const elsewhere = await seedWorkspace(ctx, { name: "Other" });
 	return {
 		...w,
 		admin,
@@ -198,13 +198,13 @@ const CASES: Case[] = [
 			createInvitation(w.ctx, w.admin, w.ws.id, {
 				role: "member",
 				teamIds: [],
-				email: "nueva@equipo.com",
+				email: "newcomer@team.com",
 			}),
 		expected: (w, r) => ({
 			...ws(w),
 			projectId: null,
 			targetId: (r as { invitation: { id: string } }).invitation.id,
-			data: { role: "member", email: "nueva@equipo.com" },
+			data: { role: "member", email: "newcomer@team.com" },
 		}),
 	},
 	{
@@ -229,8 +229,8 @@ const CASES: Case[] = [
 		service: "acceptInvitation (new account)",
 		run: (w: World) =>
 			acceptInvitation(w.ctx, null, w.invitation.token, {
-				email: "llega@equipo.com",
-				name: "Llega",
+				email: "arrives@team.com",
+				name: "Arrives",
 				password: "correct horse battery",
 			}),
 		expected: (w, r) => {
@@ -279,7 +279,7 @@ const CASES: Case[] = [
 		run: (w: World) =>
 			createToken(w.ctx, w.admin, w.ws.id, {
 				workspaceId: w.ws.id,
-				name: "nuevo",
+				name: "new",
 				scope: "write",
 				projectIds: null,
 				expiresInDays: 7,
@@ -287,7 +287,7 @@ const CASES: Case[] = [
 		expected: (w, r) => ({
 			...ws(w),
 			targetId: (r as { id: string }).id,
-			data: { name: "nuevo", scope: "write", ownerId: w.ana.id },
+			data: { name: "new", scope: "write", ownerId: w.ana.id },
 		}),
 	},
 	{
@@ -333,11 +333,11 @@ const CASES: Case[] = [
 		kind: "agent.created",
 		service: "createAgent",
 		run: (w: World) =>
-			createAgent(w.ctx, w.admin, { workspaceId: w.ws.id, name: "Otro" }),
+			createAgent(w.ctx, w.admin, { workspaceId: w.ws.id, name: "Other" }),
 		expected: (w, r) => ({
 			...ws(w),
 			targetId: (r as { id: string }).id,
-			data: { name: "Otro" },
+			data: { name: "Other" },
 		}),
 	},
 	{
@@ -384,24 +384,23 @@ const CASES: Case[] = [
 	{
 		kind: "workspace.created",
 		service: "createWorkspace",
-		run: (w: World) =>
-			createWorkspace(w.ctx, w.admin, { name: "Nuevo espacio" }),
+		run: (w: World) => createWorkspace(w.ctx, w.admin, { name: "New space" }),
 		expected: (_w, r) => ({
 			workspaceId: (r as { id: string }).id,
 			projectId: null,
 			targetId: (r as { id: string }).id,
-			data: { name: "Nuevo espacio" },
+			data: { name: "New space" },
 		}),
 	},
 	{
 		kind: "workspace.updated",
 		service: "updateWorkspace (name)",
 		run: (w: World) =>
-			updateWorkspace(w.ctx, w.admin, w.ws.id, { name: "Otro nombre" }),
+			updateWorkspace(w.ctx, w.admin, w.ws.id, { name: "Another name" }),
 		expected: (w: World) => ({
 			...ws(w),
 			targetId: w.ws.id,
-			data: { name: "Otro nombre" },
+			data: { name: "Another name" },
 		}),
 	},
 	{
@@ -506,12 +505,12 @@ const CASES: Case[] = [
 		[
 			[
 				"createTeam",
-				(w: World) => createTeam(w.ctx, w.admin, w.ws.id, { name: "Equipo 2" }),
+				(w: World) => createTeam(w.ctx, w.admin, w.ws.id, { name: "Team 2" }),
 				"created",
 			],
 			[
 				"updateTeam",
-				(w: World) => updateTeam(w.ctx, w.admin, w.team.id, { name: "Otro" }),
+				(w: World) => updateTeam(w.ctx, w.admin, w.team.id, { name: "Other" }),
 				"renamed",
 			],
 			[
@@ -548,12 +547,13 @@ const CASES: Case[] = [
 			[
 				"createLabel",
 				(w: World) =>
-					createLabel(w.ctx, w.admin, w.ws.id, { name: "nueva", color: "red" }),
+					createLabel(w.ctx, w.admin, w.ws.id, { name: "new", color: "red" }),
 				"created",
 			],
 			[
 				"updateLabel",
-				(w: World) => updateLabel(w.ctx, w.admin, w.label.id, { name: "otra" }),
+				(w: World) =>
+					updateLabel(w.ctx, w.admin, w.label.id, { name: "another" }),
 				"updated",
 			],
 			[
@@ -657,7 +657,7 @@ const CASES: Case[] = [
 				"createWebhook",
 				(w: World) =>
 					createWebhook(w.ctx, w.admin, w.ws.id, {
-						url: "https://hooks.example.com/otro?key=abc",
+						url: "https://hooks.example.com/other?key=abc",
 						events: ["task.updated"],
 					}),
 				{ integration: "webhook", change: "created" },

@@ -50,7 +50,7 @@ async function setup() {
 	const bobToken = tokenOf(bob.id);
 	const task = await createTask(ctx, as(ana.id), {
 		projectId: project.id,
-		title: "Una",
+		title: "One",
 		statusId: status("Por hacer").id,
 	});
 	const guard = (value: TokenWriteGuard | null) =>
@@ -73,9 +73,9 @@ describe("a workspace without a pause", () => {
 	it("is what it was: no extension, agent tokens and sessions write", async () => {
 		const { ctx, ana, bot, task, project } = await setup();
 		expect(ctx.hooks.extensionId).toBeNull();
-		await updateTask(ctx, bot, task.id, { title: "Agente" });
-		await createComment(ctx, bot, task.id, { body: "hola" });
-		await createTask(ctx, bot, { projectId: project.id, title: "Otra" });
+		await updateTask(ctx, bot, task.id, { title: "Agent" });
+		await createComment(ctx, bot, task.id, { body: "hello" });
+		await createTask(ctx, bot, { projectId: project.id, title: "Another" });
 		await updateTask(ctx, as(ana.id), task.id, { title: "Ana" });
 	});
 });
@@ -118,8 +118,8 @@ describe("a pause of agents' tokens set by «sample»", () => {
 	it("a person's token writes, and so does the person's web session", async () => {
 		const { ctx, bob, bobToken, task, guard } = await setup();
 		await guard({ extensionId: "sample", who: "agents" });
-		await updateTask(ctx, bobToken, task.id, { title: "Token de Bob" });
-		await updateTask(ctx, as(bob.id), task.id, { title: "Sesión de Bob" });
+		await updateTask(ctx, bobToken, task.id, { title: "Token of Bob" });
+		await updateTask(ctx, as(bob.id), task.id, { title: "Bob's session" });
 	});
 
 	it("another active extension does not lift it", async () => {
@@ -193,7 +193,7 @@ describe("a pause of every token", () => {
 		await guard({ extensionId: "sample", who: "all" });
 		await paused(updateTask(ctx, bobToken, task.id, { title: "No" }));
 		await paused(updateTask(ctx, bot, task.id, { title: "No" }));
-		await updateTask(ctx, as(bob.id), task.id, { title: "Sesión" });
+		await updateTask(ctx, as(bob.id), task.id, { title: "Session" });
 	});
 
 	it("a token through REST is stopped the same way", async () => {
@@ -310,7 +310,7 @@ describe("liftTokenWriteGuard", () => {
 		const { ctx, ana, bot, task, ws, guard } = await setup();
 		await guard({ extensionId: "sample", who: "agents" });
 		await liftTokenWriteGuard(ctx, as(ana.id), ws.id);
-		await updateTask(ctx, bot, task.id, { title: "De nuevo" });
+		await updateTask(ctx, bot, task.id, { title: "Once again" });
 	});
 
 	it("is a conflict while the extension that set it is active", async () => {

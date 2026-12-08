@@ -191,7 +191,7 @@ try {
 		const note = await fetch(`${origin}/api/v1/ext/sample/notes`, {
 			method: "POST",
 			headers: { ...headers, "content-type": "application/json" },
-			body: JSON.stringify({ body: `nota ${version}` }),
+			body: JSON.stringify({ body: `note ${version}` }),
 		});
 		if (note.status !== 201) throw new Error(`note ${note.status}`);
 		const now = await settle();

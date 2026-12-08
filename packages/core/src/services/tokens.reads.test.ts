@@ -30,7 +30,7 @@ async function world(scope: "read" | "write" = "read") {
 	const inPul = await seedTask(ctx, {
 		projectId: pul.id,
 		statusId: status("Por hacer").id,
-		title: "en PUL",
+		title: "in PUL",
 	});
 	const webStatus = await ctx.db.query.statuses.findFirst({
 		where: (s, { eq }) => eq(s.projectId, web.id),
@@ -39,7 +39,7 @@ async function world(scope: "read" | "write" = "read") {
 	const inWeb = await seedTask(ctx, {
 		projectId: web.id,
 		statusId: webStatus.id,
-		title: "en WEB",
+		title: "in WEB",
 	});
 	const token: Actor = {
 		kind: "user",
@@ -228,18 +228,18 @@ describe("what a token may read in the workspace (R1)", () => {
 		expect(
 			(
 				await rejection(
-					createComment(r.ctx, r.token, r.inPul.id, { body: "hola" }),
+					createComment(r.ctx, r.token, r.inPul.id, { body: "hello" }),
 				)
 			)?.code,
 		).toBe("forbidden");
 		const w = await world("write");
 		expect(
-			(await createComment(w.ctx, w.token, w.inPul.id, { body: "hola" })).body,
-		).toBe("hola");
+			(await createComment(w.ctx, w.token, w.inPul.id, { body: "hello" })).body,
+		).toBe("hello");
 		expect(
 			(
 				await rejection(
-					createComment(w.ctx, w.token, w.inWeb.id, { body: "hola" }),
+					createComment(w.ctx, w.token, w.inWeb.id, { body: "hello" }),
 				)
 			)?.code,
 		).toBe("not_found");

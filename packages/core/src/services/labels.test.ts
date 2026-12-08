@@ -43,9 +43,9 @@ describe("labels", () => {
 			name: "Bug",
 			color: "red",
 		});
-		await createLabel(ctx, as(ana.id), ws, { name: "ayuda", color: "green" });
+		await createLabel(ctx, as(ana.id), ws, { name: "assist", color: "green" });
 		expect((await listLabels(ctx, as(ana.id), ws)).map((l) => l.name)).toEqual([
-			"ayuda",
+			"assist",
 			"Bug",
 			"feature",
 		]);
@@ -60,7 +60,7 @@ describe("labels", () => {
 			color: "red",
 		});
 		const other = await createLabel(ctx, as(ana.id), ws, {
-			name: "otra",
+			name: "another",
 			color: "red",
 		});
 		const e1 = await rejection(

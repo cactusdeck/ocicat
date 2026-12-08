@@ -30,7 +30,7 @@ describe("agents are picked like people", () => {
 		const { ctx, ana, ws, project, bot, task } = await setup();
 		const made = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Para el agente",
+			title: "For the agent",
 			assigneeIds: [bot.id],
 		});
 		expect(made.assigneeIds).toEqual([bot.id]);
@@ -87,7 +87,7 @@ describe("agents are picked like people", () => {
 	it("can be mentioned in a comment", async () => {
 		const { ctx, bob, bot, task } = await setup();
 		const c = await createComment(ctx, as(bob.id), task.id, {
-			body: `Mira esto <@${bot.id}>`,
+			body: `Look at this <@${bot.id}>`,
 		});
 		expect(c.mentionIds).toEqual([bot.id]);
 		const stored = await ctx.db
@@ -109,7 +109,7 @@ describe("agents are picked like people", () => {
 		});
 		const e = await rejection(
 			createComment(s.ctx, as(s.ana.id), task.id, {
-				body: `hola <@${bot.id}>`,
+				body: `hello <@${bot.id}>`,
 			}),
 		);
 		expect(e?.code).toBe("validation");

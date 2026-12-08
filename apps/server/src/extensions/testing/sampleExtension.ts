@@ -67,7 +67,7 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 	const note = (what: string) => probe.calls.push(`${id}:${what}`);
 	const failIf = (where: SampleOptions["throwIn"]) => {
 		if (options.throwIn === where)
-			throw new Error(`${where} falló a propósito`);
+			throw new Error(`${where} failed on purpose`);
 	};
 	const migrations = (dialect: Dialect) => [
 		notesMigration(id, dialect),
@@ -131,10 +131,10 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 				tokenActions: { read: [`ext.${id}.read`] },
 				maintenance: [
 					{
-						name: "notas",
+						name: "notes",
 						run: async () => {
 							const n = await host.ctx.db.select({ id: notes.id }).from(notes);
-							return `${n.length} notas`;
+							return `${n.length} notes`;
 						},
 					},
 				],
@@ -172,7 +172,7 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 				tools: [
 					{
 						name: "echo",
-						description: "Devuelve el texto que recibe.",
+						description: "Returns the text it gets.",
 						input: z.object({ text: z.string().max(200) }),
 						write: false,
 						async run(input, call) {
@@ -188,7 +188,7 @@ export function sampleExtension(options: SampleOptions = {}): SampleExtension {
 					},
 					{
 						name: "note",
-						description: "Deja una nota como comentario de la tarea.",
+						description: "Leaves a note as a comment on the task.",
 						input: z.object({ taskId: z.string(), text: z.string().max(200) }),
 						write: true,
 						async run(input, call) {

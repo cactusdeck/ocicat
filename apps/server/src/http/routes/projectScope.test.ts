@@ -20,7 +20,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 		const [first, second] = statuses.body;
 		const other = await ana.post<{ id: string }>("/tasks", {
 			projectId: secret.id,
-			title: "Otra",
+			title: "Another",
 		});
 		const rel = await ana.post<{ id: string }>(
 			`/tasks/${secretTask.id}/relations`,
@@ -30,14 +30,14 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			t.ctx,
 			admin,
 			secretTask.id,
-			{ body: "secreto" },
+			{ body: "secret" },
 		);
 		const file = await addAttachment(
 			t.ctx,
 			admin,
 			secretTask.id,
-			{ name: "plano-secreto.txt", contentType: "text/plain" },
-			new TextEncoder().encode("hola"),
+			{ name: "secret-plan.txt", contentType: "text/plain" },
+			new TextEncoder().encode("hello"),
 		);
 		await createLabel(t.ctx, admin, ws.id, { name: "x", color: "red" });
 
@@ -45,7 +45,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			`/workspaces/${ws.id}/views`,
 			{
 				projectId: secret.id,
-				name: "Vista secreta",
+				name: "Secret view",
 				shared: true,
 				config: {
 					layout: "list",
@@ -61,7 +61,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			.client({ origin: null })
 			.patch(
 				`/tasks/${secretTask.id}`,
-				{ title: "Cambiada" },
+				{ title: "Changed" },
 				bearer(runner.token, { "pulso-session": "run" }),
 			);
 		const activity = await ana.get<{
@@ -109,10 +109,10 @@ describe("project-scoped routes hide the project from outsiders", () => {
 					},
 				},
 			],
-			["PATCH", `/views/${sharedView.body.id}`, { name: "Otro" }],
+			["PATCH", `/views/${sharedView.body.id}`, { name: "Other" }],
 			["DELETE", `/views/${sharedView.body.id}`],
 			["GET", `/workspaces/${ws.slug}/projects/SEC`],
-			["PATCH", `/projects/${secret.id}`, { name: "Otro" }],
+			["PATCH", `/projects/${secret.id}`, { name: "Other" }],
 			["POST", `/projects/${secret.id}/archive`],
 			["POST", `/projects/${secret.id}/unarchive`],
 			["GET", `/projects/${secret.id}/access`],
@@ -152,7 +152,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			],
 			["DELETE", `/relations/${rel.body.id}`],
 			["GET", `/tasks/${secretTask.id}/activity`],
-			["POST", `/tasks/${secretTask.id}/comments`, { body: "hola" }],
+			["POST", `/tasks/${secretTask.id}/comments`, { body: "hello" }],
 			["PATCH", `/comments/${comment.id}`, { body: "z" }],
 			["DELETE", `/comments/${comment.id}`],
 			["PUT", `/comments/${comment.id}/reactions/%2B1`],
@@ -185,8 +185,8 @@ describe("project-scoped routes hide the project from outsiders", () => {
 					`${who} ${method} ${path}`,
 				).toEqual({ who, method, path, status: 404 });
 				expect(res.text).not.toContain("Secret");
-				expect(res.text).not.toContain("Vista secreta");
-				expect(res.text).not.toContain("plano-secreto");
+				expect(res.text).not.toContain("Secret view");
+				expect(res.text).not.toContain("secret-plan");
 			}
 		}
 
@@ -221,8 +221,8 @@ describe("project-scoped routes hide the project from outsiders", () => {
 				`token ${method} ${path}`,
 			).toEqual({ method, path, status: want });
 			expect(res.text).not.toContain("Secret");
-			expect(res.text).not.toContain("Vista secreta");
-			expect(res.text).not.toContain("plano-secreto");
+			expect(res.text).not.toContain("Secret view");
+			expect(res.text).not.toContain("secret-plan");
 		}
 	});
 });

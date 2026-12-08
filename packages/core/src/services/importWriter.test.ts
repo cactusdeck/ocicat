@@ -50,7 +50,7 @@ async function setup() {
 	const ctx = await createTestCtx();
 	const { user, workspace } = await seedSetup(ctx);
 	const admin = as(user.id);
-	const bruno = await seedUser(ctx, { name: "Bruno Díaz" });
+	const bruno = await seedUser(ctx, { name: "Bruno Diaz" });
 	await seedMembership(ctx, { workspaceId: workspace.id, userId: bruno.id });
 	return { ctx, admin, adminId: user.id, ws: workspace, bruno };
 }
@@ -153,10 +153,10 @@ describe("writing an import", () => {
 		await runAll(s.ctx, job.id);
 
 		const epic = await taskByNumber(s.ctx, "ABC", 1);
-		expect(epic).toMatchObject({ title: "Checkout rediseñado", type: "epic" });
+		expect(epic).toMatchObject({ title: "Redesigned checkout", type: "epic" });
 		const story = await taskByNumber(s.ctx, "ABC", 2);
 		expect(story).toMatchObject({
-			title: "Pago con tarjeta",
+			title: "Card payment",
 			type: "story",
 			priority: "medium",
 			estimate: 5,
@@ -167,19 +167,19 @@ describe("writing an import", () => {
 			completedAt: at("2024-01-20T16:45:00.000Z"),
 			updatedAt: at("2024-01-20T16:45:00.000Z"),
 			description:
-				"Aceptar Visa y Mastercard.\n\n---\n\nImportado de Jira: ABC-2",
+				"Accept Visa and Mastercard.\n\n---\n\nImportado de Jira: ABC-2",
 		});
 		// The sub-task comes before its parent in the file and still finds it.
 		const sub = await taskByNumber(s.ctx, "ABC", 3);
 		expect(sub).toMatchObject({
-			title: "Validar CVV",
+			title: "Validate CVV",
 			priority: "high",
 			parentId: story.id,
 			completedAt: null,
 		});
-		// Ana Pérez is not mapped: the description says who had it.
+		// Ana Perez is not mapped: the description says who had it.
 		expect(sub.description).toBe(
-			"Asignada originalmente a Ana Pérez\n\nImportado de Jira: ABC-3",
+			"Asignada originalmente a Ana Perez\n\nImportado de Jira: ABC-3",
 		);
 		const wontDo = await taskByNumber(s.ctx, "ABC", 4);
 		expect(wontDo).toMatchObject({
@@ -189,7 +189,7 @@ describe("writing an import", () => {
 		});
 		expect((await taskByNumber(s.ctx, "ABC", 5)).dueDate).toBe("2024-03-15");
 		expect((await taskByNumber(s.ctx, "OPS", 1)).title).toBe(
-			"Renovar certificados",
+			"Renew certificates",
 		);
 
 		// Bruno is mapped: he has the story.
@@ -216,11 +216,11 @@ describe("writing an import", () => {
 			)
 				.map((l) => l.name)
 				.sort();
-		expect(await labelNames(story.id)).toEqual(["frontend", "pagos"]);
+		expect(await labelNames(story.id)).toEqual(["frontend", "payments"]);
 		expect(await labelNames(wontDo.id)).toEqual([bug.name]);
 		expect(
 			(await s.ctx.db.select().from(labels)).map((l) => l.name).sort(),
-		).toEqual(["BUG", "frontend", "pagos"]);
+		).toEqual(["BUG", "frontend", "payments"]);
 
 		// Comments in order, with their dates; an author not mapped writes through Pulso.
 		const said = await s.ctx.db
@@ -229,11 +229,11 @@ describe("writing an import", () => {
 			.where(eq(comments.taskId, story.id))
 			.orderBy(asc(comments.createdAt), asc(comments.id));
 		expect(said.map((c) => [c.authorId, c.createdAt, c.body])).toEqual([
-			[s.bruno.id, at("2024-02-01T10:30:00.000Z"), "texto con ; dentro"],
+			[s.bruno.id, at("2024-02-01T10:30:00.000Z"), "text with ; inside"],
 			[
 				null,
 				at("2024-02-02T09:05:00.000Z"),
-				"**557058:cccc-3333** escribió:\n\nPrimera línea\nsegunda línea",
+				"**557058:cccc-3333** escribió:\n\nFirst line\nsecond line",
 			],
 		]);
 
@@ -387,12 +387,11 @@ describe("writing an import", () => {
 			.from(comments)
 			.orderBy(asc(comments.createdAt), asc(comments.id));
 		expect(said).toHaveLength(count);
-		// Ana Pérez is no member here: her comments say who wrote them.
+		// Ana Perez is no member here: her comments say who wrote them.
 		expect(said.map((c) => c.body)).toEqual(
 			Array.from(
 				{ length: count },
-				(_, k) =>
-					`**Ana Pérez** escribió:\n\nComentario ${k + 1} de la tarea 1`,
+				(_, k) => `**Ana Perez** escribió:\n\nComment ${k + 1} of task 1`,
 			),
 		);
 		expect((await getImport(s.ctx, s.admin, job.id)).result?.comments).toBe(
@@ -477,13 +476,13 @@ describe("writing an import", () => {
 				"To Do",
 				"XX",
 				"150",
-				"Hola <@abc> y <@def>",
+				"Hello <@abc> and <@def>",
 				"",
 				"",
 				...blank,
 			]),
 			row([
-				"Hija del otro proyecto",
+				"Child from the other project",
 				"XX-3",
 				"3",
 				"Task",
@@ -496,7 +495,7 @@ describe("writing an import", () => {
 				...blank,
 			]),
 			row([
-				"Épica de épica",
+				"Epic of an epic",
 				"XX-4",
 				"4",
 				"Epic",
@@ -509,7 +508,7 @@ describe("writing an import", () => {
 				...blank,
 			]),
 			row([
-				"Fuera",
+				"Outsider",
 				"YY-1",
 				"5",
 				"Task",
@@ -522,7 +521,7 @@ describe("writing an import", () => {
 				...blank,
 			]),
 			row([
-				"Ciclo A",
+				"Cycle A",
 				"XX-5",
 				"6",
 				"Task",
@@ -535,7 +534,7 @@ describe("writing an import", () => {
 				...blank,
 			]),
 			row([
-				"Ciclo B",
+				"Cycle B",
 				"XX-6",
 				"7",
 				"Task",
@@ -604,7 +603,7 @@ describe("writing an import", () => {
 		const second = await taskByNumber(s.ctx, "XX", 2);
 		expect(second).toMatchObject({ title: "(sin título)", estimate: null });
 		// A mention that is not one of ours never becomes one.
-		expect(second.description).toContain("Hola <\\@abc> y <\\@def>");
+		expect(second.description).toContain("Hello <\\@abc> and <\\@def>");
 
 		const result = expectDefined(
 			(await getImport(s.ctx, s.admin, job.id)).result,
@@ -646,7 +645,7 @@ describe("writing an import", () => {
 		const job = await started(s, importFixture("jira.csv"));
 		await runAll(s.ctx, job.id);
 		expect((await taskByNumber(s.ctx, "ABC", 2)).description).toBe(
-			"Aceptar Visa y Mastercard.\n\n---\n\nImported from Jira: ABC-2",
+			"Accept Visa and Mastercard.\n\n---\n\nImported from Jira: ABC-2",
 		);
 		const ana = expectDefined(
 			job.preview?.people.find((p) => p.externalId === "557058:aaaa-1111"),

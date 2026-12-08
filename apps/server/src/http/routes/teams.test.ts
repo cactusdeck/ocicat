@@ -22,7 +22,7 @@ async function boot() {
 	const guest = await t.addMember({
 		workspace: ws.id,
 		inviterId: setup.body.user.id,
-		email: "invitado@example.com",
+		email: "guest@example.com",
 		role: "guest",
 	});
 	return { t, ana, ws, bea, guest };
@@ -31,7 +31,7 @@ async function boot() {
 async function makeTeam(
 	ana: Awaited<ReturnType<typeof boot>>["ana"],
 	slug: string,
-	name = "Diseño",
+	name = "Design",
 ) {
 	const res = await ana.post<TeamBody>(`/workspaces/${slug}/teams`, { name });
 	expect(res.status).toBe(201);
@@ -42,7 +42,7 @@ describe("teams collection", () => {
 	it("creates (201) and lists teams", async () => {
 		const { ana, bea, ws } = await boot();
 		const team = await makeTeam(ana, ws.slug);
-		expect(team.name).toBe("Diseño");
+		expect(team.name).toBe("Design");
 		const list = await bea.client.get<TeamBody[]>(
 			`/workspaces/${ws.slug}/teams`,
 		);
@@ -64,9 +64,9 @@ describe("teams collection", () => {
 	it("answers 403 to a member creating, 409 for a duplicate name, 422 for a bad body", async () => {
 		const { ana, bea, ws } = await boot();
 		const path = `/workspaces/${ws.slug}/teams`;
-		expect((await bea.client.post(path, { name: "Mío" })).status).toBe(403);
+		expect((await bea.client.post(path, { name: "Mine" })).status).toBe(403);
 		await makeTeam(ana, ws.slug);
-		expect((await ana.post(path, { name: "Diseño" })).status).toBe(409);
+		expect((await ana.post(path, { name: "Design" })).status).toBe(409);
 		const bad = await ana.post<ErrorBody>(path, { name: "" });
 		expect(bad.status).toBe(422);
 		expect(bad.body.error.details?.issues?.[0]?.path).toEqual(["name"]);
@@ -95,23 +95,23 @@ describe("PATCH and DELETE /teams/:id", () => {
 		).toBe(401);
 		expect((await t.client().delete(`/teams/${team.id}`)).status).toBe(401);
 		expect(
-			(await bea.client.patch(`/teams/${team.id}`, { name: "Mío" })).status,
+			(await bea.client.patch(`/teams/${team.id}`, { name: "Mine" })).status,
 		).toBe(403);
 		expect((await bea.client.delete(`/teams/${team.id}`)).status).toBe(403);
 	});
 
 	it("answers 404 for an unknown team", async () => {
 		const { ana } = await boot();
-		expect((await ana.delete("/teams/no-existe")).status).toBe(404);
+		expect((await ana.delete("/teams/does-not-exist")).status).toBe(404);
 	});
 
 	it("hides a team from someone outside its workspace (404)", async () => {
 		const { t, ana, ws } = await boot();
 		const team = await makeTeam(ana, ws.slug);
 		const me = await ana.get<{ user: { id: string } }>("/auth/me");
-		await ana.post("/workspaces", { name: "Otro Espacio" });
+		await ana.post("/workspaces", { name: "Other Space" });
 		const carlos = await t.addMember({
-			workspace: "otro-espacio",
+			workspace: "other-space",
 			inviterId: me.body.user.id,
 			email: "carlos@example.com",
 		});

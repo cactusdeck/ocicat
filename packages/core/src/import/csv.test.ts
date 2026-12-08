@@ -14,11 +14,11 @@ describe("parseCsv", () => {
 	});
 
 	it("keeps quoted commas, doubled quotes and line breaks inside a cell", async () => {
-		const text = 'name,note\n"Pérez, Ana","dijo ""hola""\nen dos líneas"\n';
+		const text = 'name,note\n"Perez, Ana","said ""hello""\non two lines"\n';
 		for (const size of [1, 3, 1000])
 			expect(await rows(text, size)).toEqual([
 				["name", "note"],
-				["Pérez, Ana", 'dijo "hola"\nen dos líneas'],
+				["Perez, Ana", 'said "hello"\non two lines'],
 			]);
 	});
 
@@ -98,10 +98,10 @@ describe("CsvHeader", () => {
 	});
 
 	it("gives every non-empty value of a repeated column, in order", () => {
-		const row = ["T", "ui", "", "ABC-1", "uno", "dos"];
+		const row = ["T", "ui", "", "ABC-1", "one", "dos"];
 		expect(header.all(row, "Labels")).toEqual(["ui"]);
-		expect(header.all(row, "Comment")).toEqual(["uno", "dos"]);
-		expect(header.get(row, "Comment")).toBe("uno");
+		expect(header.all(row, "Comment")).toEqual(["one", "dos"]);
+		expect(header.get(row, "Comment")).toBe("one");
 	});
 
 	it("treats a missing cell or column as empty", () => {

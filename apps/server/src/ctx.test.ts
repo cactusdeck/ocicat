@@ -103,7 +103,7 @@ describe("buildCtx mail", () => {
 				workspaceName: "Equipo",
 				name: "Ana",
 				email: "ana@x.com",
-				password: "una contraseña larga",
+				password: "a long password",
 			});
 			const admin: Actor = { kind: "user", userId: user.id, via: "web" };
 			await updateSmtpSettings(ctx, admin, {
@@ -111,7 +111,7 @@ describe("buildCtx mail", () => {
 				port: 587,
 				security: "starttls",
 				username: "u",
-				password: "clave",
+				password: "secret",
 				fromAddress: "no-reply@a.com",
 			});
 			const hosts: string[] = [];

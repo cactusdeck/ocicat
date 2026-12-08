@@ -186,7 +186,7 @@ describe("workspace webhook routes", () => {
 		);
 		expect(bea.status).toBe(403);
 		const ghost = await w.ana.post<ErrorBody>(
-			"/webhook-deliveries/no-existe/redeliver",
+			"/webhook-deliveries/does-not-exist/redeliver",
 		);
 		expect(ghost.status).toBe(404);
 	});

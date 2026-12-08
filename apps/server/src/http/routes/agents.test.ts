@@ -91,7 +91,7 @@ describe("agent routes", () => {
 		const c = t.client({ origin: null });
 		const task = await c.post<TaskDetailDTO>(
 			"/tasks",
-			{ projectId: open.id, title: "Hecha por Ada" },
+			{ projectId: open.id, title: "Made by Ada" },
 			bearer(made.body.token),
 		);
 		expect(task.status).toBe(201);
@@ -266,7 +266,7 @@ describe("agent routes", () => {
 		const c = t.client({ origin: null });
 		for (const [m, p, b] of [
 			["GET", `/workspaces/${ws.id}/agents`, undefined],
-			["PATCH", `/agents/${agent.id}`, { name: "Yo" }],
+			["PATCH", `/agents/${agent.id}`, { name: "Me" }],
 			["POST", `/agents/${agent.id}/disable`, undefined],
 			["POST", `/agents/${agent.id}/tokens`, tokenBody(ws.id)],
 			["PUT", `/agents/${agent.id}/webhook`, { url: null }],
@@ -281,13 +281,13 @@ describe("PATCH /projects/:id/agent-instructions", () => {
 	it("sets the text agents get as context (204) and the project shows it", async () => {
 		const { ana, ws, open } = await bootWork();
 		const res = await ana.patch(`/projects/${open.id}/agent-instructions`, {
-			agentInstructions: "Responde en español.",
+			agentInstructions: "Answer in English.",
 		});
 		expect(res.status).toBe(204);
 		const project = await ana.get<
 			ProjectDetailDTO & { agentInstructions?: string }
 		>(`/workspaces/${ws.slug}/projects/OPN`);
-		expect(project.body.agentInstructions).toBe("Responde en español.");
+		expect(project.body.agentInstructions).toBe("Answer in English.");
 		expect(
 			(await ana.patch(`/projects/${open.id}/agent-instructions`, {})).status,
 		).toBe(422);
@@ -315,7 +315,7 @@ describe("PATCH /projects/:id/agent-instructions", () => {
 		const read = await mk("read");
 		const write = await mk("write");
 		const path = `/projects/${open.id}/agent-instructions`;
-		const text = { agentInstructions: "Hola" };
+		const text = { agentInstructions: "Hello" };
 		expect((await c.patch(path, text, bearer(read))).status).toBe(403);
 		expect((await c.patch(path, text, bearer(write))).status).toBe(403);
 		expect((await ana.patch(path, text)).status).toBe(204);
@@ -334,7 +334,7 @@ describe("a system run in the agent session routes", () => {
 	it("is not listed, and only a workspace admin with a session undoes it (a member: 404)", async () => {
 		const { t, ana, bea, ws, admin, open } = await bootWork();
 		const ids: string[] = [];
-		for (const title of ["Uno", "Dos"])
+		for (const title of ["One", "Two"])
 			ids.push(
 				(await createTask(t.ctx, admin, { projectId: open.id, title })).id,
 			);

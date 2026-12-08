@@ -95,7 +95,7 @@ describe("a module schema that waits", { timeout: 20_000 }, () => {
 				write: true,
 				run: async () => {
 					ran++;
-					return { content: [{ type: "text", text: "corrió" }] };
+					return { content: [{ type: "text", text: "ran" }] };
 				},
 			},
 		];

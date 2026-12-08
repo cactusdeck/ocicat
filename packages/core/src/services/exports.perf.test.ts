@@ -47,14 +47,14 @@ async function bigProject() {
 	const eventRows: (typeof taskEvents.$inferInsert)[] = [];
 	for (let i = 1; i <= TASKS; i++) {
 		const id = `t-${i}`;
-		const title = `Tarea ${i} con un título de longitud normal`;
+		const title = `Task ${i} with a title of a normal length`;
 		taskRows.push({
 			id,
 			projectId: project.id,
 			number: i,
 			title,
 			searchText: normalizeSearch(title),
-			description: `Descripción de la tarea ${i}. `.repeat(10),
+			description: `Description of the task ${i}. `.repeat(10),
 			statusId: statusIds[i % 3] ?? "",
 			priority: "medium",
 			rank: `a${String(i).padStart(6, "0")}`,
@@ -72,7 +72,7 @@ async function bigProject() {
 			id: `c-${i}`,
 			taskId: id,
 			authorId: bob.id,
-			body: `Comentario ${i}`,
+			body: `Comment ${i}`,
 			createdAt: 3_000 + i,
 		});
 		eventRows.push({

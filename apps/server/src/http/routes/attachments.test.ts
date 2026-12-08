@@ -31,7 +31,7 @@ async function boot() {
 	const w = await bootWork();
 	const task = await createTask(w.t.ctx, w.admin, {
 		projectId: w.open.id,
-		title: "Abierta",
+		title: "Open task",
 	});
 	return { ...w, task };
 }
@@ -150,12 +150,12 @@ describe("attachment routes", () => {
 	it("never compresses a download, even text asked for with gzip: it streams with the file's Content-Length", async () => {
 		const b = await boot();
 		b.t.ctx.files = createDiskFileStore(join(tempDir(), "files"));
-		const text = new TextEncoder().encode("línea de registro\n".repeat(4096));
+		const text = new TextEncoder().encode("log line\n".repeat(4096));
 		const { dto } = await upload(
 			b,
 			b.ana,
 			b.task.id,
-			"registro.txt",
+			"log.txt",
 			"text/plain",
 			text,
 		);
@@ -202,7 +202,7 @@ describe("attachment routes", () => {
 		["image/svg+xml", "p.svg"],
 		["application/xhtml+xml", "p.xhtml"],
 		["application/pdf", "p.pdf"],
-		["no es un tipo", "p.bin"],
+		["not a type", "p.bin"],
 	])("never serves %s inline", async (type, name) => {
 		const b = await boot();
 		const { dto } = await upload(
@@ -225,13 +225,13 @@ describe("attachment routes", () => {
 			b,
 			b.ana,
 			b.task.id,
-			"informe final ñ.pdf",
+			"final report ñ.pdf",
 			"application/pdf",
 			new Uint8Array([1]),
 		);
 		const got = await raw(b, b.ana, "GET", apiPath(dto.url));
 		expect(got.headers.get("content-disposition")).toBe(
-			"attachment; filename=\"informe final _.pdf\"; filename*=UTF-8''informe%20final%20%C3%B1.pdf",
+			"attachment; filename=\"final report _.pdf\"; filename*=UTF-8''final%20report%20%C3%B1.pdf",
 		);
 	});
 
@@ -635,7 +635,7 @@ describe("attachment upload resources", () => {
 		const b = await boot();
 		const other = await createTask(b.t.ctx, b.admin, {
 			projectId: b.open.id,
-			title: "Otra",
+			title: "Another",
 		});
 		const statuses: number[] = [];
 		for (let i = 0; i < 61; i++) {

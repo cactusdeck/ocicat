@@ -19,8 +19,8 @@ describe("readLinear", () => {
 		expect(
 			bundle.projects.map((p) => [p.externalId, p.name, p.suggestedKey]),
 		).toEqual([
-			["Ingeniería", "Ingeniería", "ENG"],
-			["Diseño", "Diseño", "DIS"],
+			["Engineering", "Engineering", "ENG"],
+			["Design", "Design", "DIS"],
 		]);
 	});
 
@@ -48,8 +48,8 @@ describe("readLinear", () => {
 		]);
 		expect(dis?.statuses).toEqual([
 			{
-				externalId: "Revisión de marca",
-				name: "Revisión de marca",
+				externalId: "Brand check",
+				name: "Brand check",
 				suggestedCategory: "started",
 			},
 		]);
@@ -68,13 +68,13 @@ describe("readLinear", () => {
 		expect(byRef(tasks, "ENG-4")).toEqual({
 			externalId: "ENG-4",
 			externalRef: "ENG-4",
-			title: "Exportar a CSV",
-			description: 'Botón en la tabla, con "todas" las columnas.',
+			title: "Export to CSV",
+			description: 'Button in the table, with "all" the columns.',
 			type: "task",
 			priority: "medium",
 			statusExternalId: "Todo",
 			labels: ["Feature"],
-			assigneeExternalId: "Bruno Díaz",
+			assigneeExternalId: "Bruno Diaz",
 			parentExternalId: "ENG-1",
 			dueDate: null,
 			estimate: 2,
@@ -85,11 +85,11 @@ describe("readLinear", () => {
 		const bug = byRef(tasks, "ENG-3");
 		expect(bug.labels).toEqual(["Bug", "Auth"]);
 		expect(bug.dueDate).toBe("2024-02-10");
-		expect(bug.assigneeExternalId).toBe("Ana Pérez");
+		expect(bug.assigneeExternalId).toBe("Ana Perez");
 		expect(byRef(tasks, "ENG-2").completedAt).toBe("2024-01-18T10:00:00.000Z");
 		const done = byRef(tasks, "ENG-1");
 		expect(done.completedAt).toBe("2024-02-01T17:00:00.000Z");
-		expect(done.description).toBe("## Objetivo\nUn PDF por mes.");
+		expect(done.description).toBe("## Goal\nOne PDF a month.");
 		expect(done.dueDate).toBe("2024-03-01");
 		expect(byRef(tasks, "ENG-5").description).toBeNull();
 	});
@@ -97,12 +97,12 @@ describe("readLinear", () => {
 	it("lists the assignees as people, with an email when the export gives one", async () => {
 		const bundle = await read(importFixture("linear.csv"));
 		expect(bundle.people).toEqual([
-			{ externalId: "Bruno Díaz", name: "Bruno Díaz", email: null },
-			{ externalId: "Ana Pérez", name: "Ana Pérez", email: null },
+			{ externalId: "Bruno Diaz", name: "Bruno Diaz", email: null },
+			{ externalId: "Ana Perez", name: "Ana Perez", email: null },
 			{ externalId: "Carla Ruiz", name: "Carla Ruiz", email: null },
 		]);
 		const withEmail = await read(
-			"ID,Team,Title,Status,Assignee\nOPS-1,Ops,Uno,Todo,Carla.Ruiz@Example.com\n",
+			"ID,Team,Title,Status,Assignee\nOPS-1,Ops,One,Todo,Carla.Ruiz@Example.com\n",
 		);
 		expect(withEmail.people).toEqual([
 			{
@@ -115,7 +115,7 @@ describe("readLinear", () => {
 
 	it("reads numeric priorities and says comments and cycles are not in the CSV", async () => {
 		const bundle = await read(
-			"ID,Team,Title,Status,Priority,Cycle Number\nOPS-1,Ops,Uno,Todo,1,4\nOPS-2,Ops,Dos,Todo,0,\n",
+			"ID,Team,Title,Status,Priority,Cycle Number\nOPS-1,Ops,One,Todo,1,4\nOPS-2,Ops,Two,Todo,0,\n",
 		);
 		expect(bundle.projects[0]?.tasks.map((t) => t.priority)).toEqual([
 			"urgent",

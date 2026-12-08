@@ -41,7 +41,7 @@ function body(...parts: Uint8Array[]) {
 
 async function setup() {
 	const s = await setupTasks({ visibility: "restricted" });
-	const outsider = await seedUser(s.ctx, { name: "Fuera" });
+	const outsider = await seedUser(s.ctx, { name: "Outsider" });
 	await seedMembership(s.ctx, {
 		workspaceId: s.ws.id,
 		userId: outsider.id,
@@ -125,7 +125,7 @@ describe("setBoardBackgroundImage", () => {
 					s.ctx,
 					s.admin,
 					s.project.id,
-					{ name: "fondo.png", contentType: "image/png" },
+					{ name: "background.png", contentType: "image/png" },
 					body(data),
 				),
 			);

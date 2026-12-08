@@ -12,7 +12,7 @@ import { PG_TEST_URL, tempPgDatabase, testConfig } from "./testing";
 import { SETUP_BODY } from "./testing/client";
 
 const PASSWORD = "s3cr3t-Cl4ve";
-const URL_ = `postgres://pulso:${PASSWORD}@db.internal:6543/tablero`;
+const URL_ = `postgres://pulso:${PASSWORD}@db.internal:6543/board`;
 
 /** A Config on PostgreSQL at `url` (the fake one unless given). */
 function pgConfig(url = URL_, pool = 10) {
@@ -158,7 +158,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 			timeouts.reduce((a, b) => a + b * 1000, 0) +
 			fake.sleeps.reduce((a, b) => a + b, 0);
 		expect(worst).toBeLessThanOrEqual(10_000);
-		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(err.message).toContain("db.internal:6543/board");
 		expect(err.message).toContain("3 attempts");
 		expect(err.message).toContain("ECONNREFUSED");
 		expect(err.message).toContain("PULSO_DATABASE_URL");
@@ -191,7 +191,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		);
 		expect(fake.made).toHaveLength(1);
 		expect(fake.sleeps).toEqual([]);
-		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(err.message).toContain("db.internal:6543/board");
 		expect(err.message).toContain("password authentication failed");
 		expect(err.message).toContain("28P01");
 		expect(err.message).toContain("PULSO_DATABASE_URL");
@@ -203,7 +203,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
 		);
 		expect(err.message).toContain("Another Pulso");
-		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(err.message).toContain("db.internal:6543/board");
 		expect(fake.made).toHaveLength(1);
 		expect(fake.made[0]?.ended).toBe(1);
 	});
@@ -270,7 +270,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		const err = await failure(
 			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
 		);
-		expect(err.message).toContain("db.internal:6543/tablero");
+		expect(err.message).toContain("db.internal:6543/board");
 		expect(err.message).not.toContain(encodeURIComponent(PASSWORD));
 	});
 

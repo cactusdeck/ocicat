@@ -11,7 +11,7 @@ describe("milestone routes", () => {
 		const base = `/workspaces/${ws.slug}/milestones`;
 		const created = await ana.post<MilestoneDTO>(base, {
 			name: "Beta",
-			description: "Primera beta",
+			description: "First beta",
 			targetDate: "2026-09-01",
 		});
 		expect(created.status).toBe(201);
@@ -58,8 +58,8 @@ describe("milestone routes", () => {
 	it("members write too; duplicate names are 409; hostile input gets the validation envelope", async () => {
 		const { ana, bea, ws } = await bootWork();
 		const base = `/workspaces/${ws.slug}/milestones`;
-		expect((await bea.client.post(base, { name: "Uno" })).status).toBe(201);
-		const dup = await ana.post<ErrorBody>(base, { name: "uno" });
+		expect((await bea.client.post(base, { name: "One" })).status).toBe(201);
+		const dup = await ana.post<ErrorBody>(base, { name: "one" });
 		expect(dup.status).toBe(409);
 		for (const body of [
 			{},
@@ -73,8 +73,10 @@ describe("milestone routes", () => {
 			expect({ body, status: res.status }).toEqual({ body, status: 422 });
 			expect(res.body.error.code).toBe("validation");
 		}
-		expect((await ana.get<ErrorBody>(`${base}?include=otro`)).status).toBe(422);
-		const made = await ana.post<MilestoneDTO>(base, { name: "Dos" });
+		expect((await ana.get<ErrorBody>(`${base}?include=other`)).status).toBe(
+			422,
+		);
+		const made = await ana.post<MilestoneDTO>(base, { name: "Two" });
 		expect(
 			(await ana.patch<ErrorBody>(`/milestones/${made.body.id}`, {})).status,
 		).toBe(422);
@@ -86,12 +88,12 @@ describe("milestone routes", () => {
 		const made = await ana.post<MilestoneDTO>(base, { name: "Beta" });
 		const rows: [string, string, object?][] = [
 			["GET", base],
-			["POST", base, { name: "Otro" }],
+			["POST", base, { name: "Other" }],
 			["GET", `/milestones/${made.body.id}`],
 			["PATCH", `/milestones/${made.body.id}`, { name: "x" }],
 			["DELETE", `/milestones/${made.body.id}`],
-			["GET", "/milestones/no-existe"],
-			["PATCH", "/milestones/no-existe", { name: "x" }],
+			["GET", "/milestones/does-not-exist"],
+			["PATCH", "/milestones/does-not-exist", { name: "x" }],
 		];
 		const bodies: unknown[] = [];
 		for (const [method, path, body] of rows) {
@@ -113,7 +115,7 @@ describe("milestone routes", () => {
 		const fake = "/workspaces/no-such-slug/milestones";
 		const made = await ana.post<MilestoneDTO>(real, { name: "Beta" });
 		const other = await ana.post<{ id: string }>("/workspaces", {
-			name: "Otro espacio",
+			name: "Other space",
 		});
 		const stranger = await t.addMember({
 			workspace: other.body.id,
@@ -122,7 +124,7 @@ describe("milestone routes", () => {
 		});
 		const foreign = (
 			await ana.post<CreatedTokenDTO>(`/workspaces/${other.body.id}/tokens`, {
-				name: "otro",
+				name: "other",
 				scope: "write",
 				projectIds: null,
 				expiresInDays: null,
@@ -143,7 +145,7 @@ describe("milestone routes", () => {
 				["POST", real, { name: "X" }],
 				["POST", fake, { name: "X" }],
 				["GET", `/milestones/${made.body.id}`],
-				["GET", "/milestones/no-existe"],
+				["GET", "/milestones/does-not-exist"],
 			] as const) {
 				const res = await call(method, path, body);
 				seen.push({
@@ -180,7 +182,7 @@ describe("milestone routes", () => {
 			(await anon.get(`/milestones/${made.body.id}`, bearer(read))).status,
 		).toBe(200);
 		for (const [method, path, body] of [
-			["POST", base, { name: "Otro" }],
+			["POST", base, { name: "Other" }],
 			["PATCH", `/milestones/${made.body.id}`, { name: "x" }],
 			["DELETE", `/milestones/${made.body.id}`],
 		] as const) {
@@ -197,7 +199,7 @@ describe("milestone routes", () => {
 			});
 		}
 		expect(
-			(await anon.post(base, { name: "Otro" }, bearer(write))).status,
+			(await anon.post(base, { name: "Other" }, bearer(write))).status,
 		).toBe(201);
 	});
 });

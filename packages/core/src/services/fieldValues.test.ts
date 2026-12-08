@@ -24,7 +24,7 @@ const token = (userId: string, workspaceId: string): Actor => ({
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -42,8 +42,8 @@ async function setup() {
 			...(options ? { options } : {}),
 		});
 	const text = await mk("Cliente", "text");
-	const num = await mk("Horas", "number");
-	const date = await mk("Entrega", "date");
+	const num = await mk("Hours", "number");
+	const date = await mk("Delivery", "date");
 	const select = await mk("Fase", "select", [
 		{ name: "Alfa" },
 		{ name: "Beta" },
@@ -105,7 +105,7 @@ describe("field values", () => {
 		const s = await setup();
 		const t = await createTask(s.ctx, s.admin, {
 			projectId: s.project.id,
-			title: "Con campos",
+			title: "With fields",
 			fields: { [s.text.id]: "X", [s.num.id]: 3 },
 		});
 		expect(t.fields).toEqual({ [s.text.id]: "X", [s.num.id]: 3 });
@@ -141,7 +141,7 @@ describe("field values", () => {
 			key: "OTR",
 		});
 		const foreign = await createCustomField(s.ctx, s.admin, other.project.id, {
-			name: "Ajeno",
+			name: "Alien",
 			kind: "text",
 		});
 		const foreignOption = (
@@ -172,7 +172,7 @@ describe("field values", () => {
 			[s.person.id, stranger.id],
 			[s.person.id, 7],
 			[foreign.id, "x"],
-			["no-existe", "x"],
+			["does-not-exist", "x"],
 		];
 		for (const [id, value] of cases) {
 			const e = await rejection(

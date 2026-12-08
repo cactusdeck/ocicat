@@ -37,11 +37,11 @@ describe("token routes", () => {
 	it("lists only the caller's own tokens", async () => {
 		const { ana, bea, ws } = await bootWork();
 		await mintToken(ana, ws.id);
-		await mintToken(bea.client, ws.id, { name: "De Bea" });
+		await mintToken(bea.client, ws.id, { name: "From Bea" });
 		const mine = await bea.client.get<TokenDTO[]>(
 			`/workspaces/${ws.id}/tokens`,
 		);
-		expect(mine.body.map((t) => t.name)).toEqual(["De Bea"]);
+		expect(mine.body.map((t) => t.name)).toEqual(["From Bea"]);
 	});
 
 	it("validates the body: field and valid values", async () => {
@@ -59,7 +59,7 @@ describe("token routes", () => {
 		const { ana, ws } = await bootWork();
 		const res = await ana.post<CreatedTokenDTO>(`/workspaces/${ws.id}/tokens`, {
 			...body,
-			workspaceId: "otro",
+			workspaceId: "other",
 		});
 		expect(res.status).toBe(201);
 		expect(res.body.workspaceId).toBe(ws.id);

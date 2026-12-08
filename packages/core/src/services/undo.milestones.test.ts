@@ -18,7 +18,7 @@ const agentOf = (userId: string, workspaceId: string): Actor => ({
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 

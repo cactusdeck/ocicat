@@ -60,7 +60,7 @@ const jpegHeader = (width: number, height: number, sof = 0xc0) =>
 		0xff,
 		0xfe,
 		...be16(7),
-		...ascii("hola"),
+		...ascii("word"),
 		0,
 		0xff,
 		sof,

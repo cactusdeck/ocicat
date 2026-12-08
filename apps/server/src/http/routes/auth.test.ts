@@ -37,7 +37,7 @@ describe("GET /instance", () => {
 
 describe("POST /setup with a setup token", () => {
 	const TOKEN = "tok-3f9a1c7e5b2d4a60";
-	const publicUrl = "https://tablero.example.com";
+	const publicUrl = "https://board.example.com";
 
 	it("announces that a token is required, never the token", async () => {
 		const t = await makeTestApp({ publicUrl }, { setupToken: TOKEN });
@@ -167,7 +167,7 @@ describe("POST /setup", () => {
 			email: "ana@example.com",
 			isInstanceAdmin: true,
 		});
-		expect(res.body.workspace.slug).toBe("equipo-uno");
+		expect(res.body.workspace.slug).toBe("team-one");
 		const cookie = res.res.headers.get("set-cookie") ?? "";
 		expect(cookie.startsWith(`${TEST_SESSION_COOKIE}=`)).toBe(true);
 		expect(cookie).toContain("HttpOnly");
@@ -187,7 +187,7 @@ describe("POST /setup", () => {
 		const t = await makeTestApp();
 		const res = await t
 			.client()
-			.post<ErrorBody>("/setup", { ...SETUP_BODY, email: "no-es-correo" });
+			.post<ErrorBody>("/setup", { ...SETUP_BODY, email: "not-an-email" });
 		expect(res.status).toBe(422);
 		expect(res.body.error.code).toBe("validation");
 		expect(res.body.error.details?.issues?.[0]?.path).toEqual(["email"]);
@@ -223,7 +223,7 @@ describe("GET /auth/me", () => {
 		expect(res.status).toBe(200);
 		expect(res.body.user.email).toBe("ana@example.com");
 		expect(res.body.workspaces.map((w) => w.workspace.slug)).toEqual([
-			"equipo-uno",
+			"team-one",
 		]);
 	});
 });
@@ -233,11 +233,11 @@ describe("PATCH /auth/me", () => {
 		const t = await makeTestApp();
 		const c = await setupDone(t);
 		const res = await c.patch<{ name: string; theme: string }>("/auth/me", {
-			name: "Ana María",
+			name: "Ana Maria",
 			theme: "dark",
 		});
 		expect(res.status).toBe(200);
-		expect(res.body).toMatchObject({ name: "Ana María", theme: "dark" });
+		expect(res.body).toMatchObject({ name: "Ana Maria", theme: "dark" });
 	});
 
 	it("answers 401 without a session", async () => {
@@ -270,14 +270,14 @@ describe("POST /auth/password", () => {
 		).toBe(200);
 		const res = await a.post("/auth/password", {
 			currentPassword: SETUP_BODY.password,
-			newPassword: "otra contraseña larga",
+			newPassword: "another long password",
 		});
 		expect(res.status).toBe(204);
 		expect((await a.get("/auth/me")).status).toBe(200);
 		expect((await b.get("/auth/me")).status).toBe(401);
 		const fresh = await t.client().post("/auth/login", {
 			email: SETUP_BODY.email,
-			password: "otra contraseña larga",
+			password: "another long password",
 		});
 		expect(fresh.status).toBe(200);
 	});
@@ -286,15 +286,15 @@ describe("POST /auth/password", () => {
 		const t = await makeTestApp();
 		const a = await setupDone(t);
 		const wrong = {
-			currentPassword: "mal",
-			newPassword: "otra contraseña larga",
+			currentPassword: "bad",
+			newPassword: "another long password",
 		};
 		for (let i = 0; i < 5; i++) {
 			expect((await a.post("/auth/password", wrong)).status).toBe(422);
 		}
 		const res = await a.post<ErrorBody>("/auth/password", {
 			currentPassword: SETUP_BODY.password,
-			newPassword: "otra contraseña larga",
+			newPassword: "another long password",
 		});
 		expect(res.status).toBe(429);
 		expect(res.body.error.code).toBe("rate_limited");
@@ -304,7 +304,7 @@ describe("POST /auth/password", () => {
 			(
 				await a.post("/auth/password", {
 					currentPassword: SETUP_BODY.password,
-					newPassword: "otra contraseña larga",
+					newPassword: "another long password",
 				})
 			).status,
 		).toBe(204);
@@ -323,7 +323,7 @@ describe("POST /auth/password", () => {
 		const c = await setupDone(t);
 		const res = await c.post<ErrorBody>("/auth/password", {
 			currentPassword: "incorrecta",
-			newPassword: "otra contraseña larga",
+			newPassword: "another long password",
 		});
 		expect(res.status).toBe(422);
 		expect(res.body.error.details).toMatchObject({ field: "currentPassword" });
@@ -350,7 +350,7 @@ describe("POST /auth/login and /auth/logout", () => {
 		await setupDone(t);
 		const res = await t.client().post<ErrorBody>("/auth/login", {
 			email: SETUP_BODY.email,
-			password: "mal",
+			password: "bad",
 		});
 		expect(res.status).toBe(401);
 		expect(res.body.error.code).toBe("unauthenticated");
@@ -359,7 +359,7 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("limits failures to 5 per email+IP: the 6th gets 429, another IP still logs in", async () => {
 		const t = await makeTestApp();
 		await setupDone(t);
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const c = t.client({ ip: "198.51.100.7" });
 		for (let i = 0; i < 5; i++) {
 			expect((await c.post("/auth/login", bad)).status).toBe(401);
@@ -390,14 +390,14 @@ describe("POST /auth/login and /auth/logout", () => {
 		for (let i = 0; i < 5; i++) {
 			await c.post("/auth/login", {
 				email: variants[i % 3],
-				password: "mal",
+				password: "bad",
 			});
 		}
 		expect(
 			(
 				await c.post("/auth/login", {
 					email: "aNa@example.com",
-					password: "mal",
+					password: "bad",
 				})
 			).status,
 		).toBe(429);
@@ -416,7 +416,7 @@ describe("POST /auth/login and /auth/logout", () => {
 		const t = await makeTestApp();
 		await setupDone(t);
 		const c = t.client({ ip: "198.51.100.7" });
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		for (let i = 0; i < 4; i++) await c.post("/auth/login", bad);
 		const ok = { email: SETUP_BODY.email, password: SETUP_BODY.password };
 		expect((await c.post("/auth/login", ok)).status).toBe(200);
@@ -428,7 +428,7 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("ignores X-Forwarded-For unless trustProxy is on", async () => {
 		const off = await makeTestApp();
 		await setupDone(off);
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const c = off.client({ ip: "198.51.100.7" });
 		for (let i = 0; i < 5; i++) {
 			await c.post("/auth/login", bad, { "x-forwarded-for": `10.0.0.${i}` });
@@ -442,7 +442,7 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("by default (auto) trusts X-Forwarded-For from a private peer only", async () => {
 		const t = await makeTestApp({ trustProxy: "auto" });
 		await setupDone(t);
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const behindProxy = t.client({ ip: "10.0.0.2" });
 		for (let i = 0; i < 5; i++)
 			await behindProxy.post("/auth/login", bad, {
@@ -481,7 +481,7 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("with PULSO_TRUST_PROXY=0 even a private peer's header is ignored", async () => {
 		const t = await makeTestApp({ trustProxy: false });
 		await setupDone(t);
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const c = t.client({ ip: "10.0.0.2" });
 		for (let i = 0; i < 5; i++)
 			await c.post("/auth/login", bad, { "x-forwarded-for": `1.1.1.${i}` });
@@ -494,7 +494,7 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("with trustProxy, buckets by the right-most hop and ignores a spoofed left-most", async () => {
 		const on = await makeTestApp({ trustProxy: true });
 		await setupDone(on);
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const d = on.client({ ip: "198.51.100.7" });
 		for (let i = 0; i < 5; i++) {
 			await d.post("/auth/login", bad, {
@@ -522,7 +522,7 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("with trustProxy, a garbage right-most value falls back to the socket address", async () => {
 		const on = await makeTestApp({ trustProxy: true });
 		await setupDone(on);
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const d = on.client({ ip: "198.51.100.7" });
 		for (let i = 0; i < 5; i++) {
 			await d.post("/auth/login", bad, {
@@ -539,7 +539,7 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("shares one bucket across a whole IPv6 /64", async () => {
 		const on = await makeTestApp({ trustProxy: true });
 		await setupDone(on);
-		const bad = { email: SETUP_BODY.email, password: "mal" };
+		const bad = { email: SETUP_BODY.email, password: "bad" };
 		const d = on.client();
 		for (let i = 0; i < 5; i++) {
 			await d.post("/auth/login", bad, {
@@ -573,9 +573,9 @@ describe("POST /auth/login and /auth/logout", () => {
 		};
 		await t.client().post("/auth/login", {
 			email: `${"a".repeat(90_000)}@example.com`,
-			password: "mal",
+			password: "bad",
 		});
-		await t.client().post("/auth/login", { email: 42, password: "mal" });
+		await t.client().post("/auth/login", { email: 42, password: "bad" });
 		await t.client().post("/auth/login", "null");
 		expect(keys).toHaveLength(3);
 		for (const key of keys) expect(key.length).toBeLessThan(200);
@@ -615,7 +615,7 @@ describe("password reset by email", () => {
 			email: SETUP_BODY.email,
 		});
 		const unknown = await c.post("/auth/password-reset/request", {
-			email: "nadie@example.com",
+			email: "nobody@example.com",
 		});
 		expect(known.status).toBe(204);
 		expect(unknown.status).toBe(204);
@@ -663,12 +663,12 @@ describe("password reset by email", () => {
 		expect(token).toBeTruthy();
 		const res = await c.post("/auth/password-reset/confirm", {
 			token,
-			password: "contraseña nueva larga",
+			password: "new long password",
 		});
 		expect(res.status).toBe(204);
 		const login = await t.client().post("/auth/login", {
 			email: SETUP_BODY.email,
-			password: "contraseña nueva larga",
+			password: "new long password",
 		});
 		expect(login.status).toBe(200);
 	});
@@ -676,7 +676,7 @@ describe("password reset by email", () => {
 	it("answers 410 for a bad token and limits confirms to 10 per IP", async () => {
 		const t = await makeTestApp();
 		const c = t.client();
-		const body = { token: "nope", password: "contraseña nueva larga" };
+		const body = { token: "nope", password: "new long password" };
 		for (let i = 0; i < 10; i++) {
 			expect((await c.post("/auth/password-reset/confirm", body)).status).toBe(
 				410,

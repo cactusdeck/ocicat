@@ -10,13 +10,13 @@ describe("comment routes", () => {
 			title: "T",
 		});
 		const made = await ana.post<CommentDTO>(`/tasks/${task.body.id}/comments`, {
-			body: "uno",
+			body: "one",
 		});
 		expect(made.status).toBe(201);
 		const edited = await ana.patch<CommentDTO>(`/comments/${made.body.id}`, {
-			body: "dos",
+			body: "two",
 		});
-		expect(edited.body.body).toBe("dos");
+		expect(edited.body.body).toBe("two");
 		const foreign = await bea.client.patch(`/comments/${made.body.id}`, {
 			body: "x",
 		});

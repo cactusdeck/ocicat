@@ -31,7 +31,7 @@ describe("move with keepStatus", () => {
 		const { ana, ws } = await bootWork();
 		const created = await ana.post<ProjectDetailDTO>(
 			`/workspaces/${ws.id}/projects`,
-			{ name: "Plataforma", key: "PUL" },
+			{ name: "Platform", key: "PUL" },
 		);
 		const [todo, doing] = created.body.statuses;
 		const mk = (title: string, statusId?: string) =>
@@ -74,7 +74,7 @@ describe("work journey", () => {
 		const { ana, ws } = await bootWork();
 		const created = await ana.post<ProjectDetailDTO>(
 			`/workspaces/${ws.id}/projects`,
-			{ name: "Plataforma", key: "PUL" },
+			{ name: "Platform", key: "PUL" },
 		);
 		expect(created.status).toBe(201);
 		conforms(ProjectDetailDTO, created.body);
@@ -89,7 +89,7 @@ describe("work journey", () => {
 		const [todo, doing] = project.body.statuses;
 		const made = await ana.post<TaskDetailDTO>("/tasks", {
 			projectId: project.body.id,
-			title: "Primera",
+			title: "First",
 		});
 		expect(made.status).toBe(201);
 		conforms(TaskDetailDTO, made.body);
@@ -122,7 +122,7 @@ describe("work journey", () => {
 
 		const comment = await ana.post<CommentDTO>(
 			`/tasks/${made.body.id}/comments`,
-			{ body: "Vamos bien" },
+			{ body: "Going well" },
 		);
 		expect(comment.status).toBe(201);
 		conforms(CommentDTO, comment.body);
@@ -182,7 +182,7 @@ describe("work journey", () => {
 		conforms(TaskDetailDTO, read.body);
 		const comment = await gus.client.post<CommentDTO>(
 			`/tasks/${task.body.id}/comments`,
-			{ body: "Hola" },
+			{ body: "Hello" },
 		);
 		expect(comment.status).toBe(201);
 		const create = await gus.client.post<ErrorBody>("/tasks", {
@@ -220,7 +220,7 @@ describe("work journey", () => {
 			`/workspaces/${ws.slug}/tasks/SEC-1`,
 		);
 		expect(res.status).toBe(404);
-		expect(res.text).not.toContain("Secreta");
+		expect(res.text).not.toContain("Classified");
 	});
 
 	it("rejects bad values with 422 and details", async () => {
@@ -231,7 +231,7 @@ describe("work journey", () => {
 		});
 
 		const bad = await ana.patch<ErrorBody>(`/tasks/${made.body.id}`, {
-			priority: "altísima",
+			priority: "very-high",
 		});
 		expect(bad.status).toBe(422);
 		expect(bad.body.error.details?.field).toBe("priority");
@@ -239,7 +239,7 @@ describe("work journey", () => {
 		const foreign = await ana.post<ErrorBody>("/tasks", {
 			projectId: open.id,
 			title: "x",
-			statusId: "no-es-de-este-proyecto",
+			statusId: "not-from-this-project",
 		});
 		expect(foreign.status).toBe(422);
 		expect(foreign.body.error.details?.valid).toHaveLength(5);
@@ -297,7 +297,7 @@ describe("work journey", () => {
 		await ana.post("/tasks", {
 			projectId: open.id,
 			title: "T",
-			description: "Larga",
+			description: "Long one",
 		});
 		const page = await ana.get<TaskPageDTO>(`/projects/${open.id}/tasks`);
 		expect(page.status).toBe(200);
@@ -310,9 +310,9 @@ describe("work journey", () => {
 		const { ana, admin, bea, ws, open } = await bootWork();
 		const mine = [admin.userId];
 		for (const [title, dueDate, assigneeIds] of [
-			["Vencida mía", "2026-11-01", mine],
-			["Futura mía", "2026-12-24", mine],
-			["Vencida de nadie", "2026-11-02", []],
+			["My overdue", "2026-11-01", mine],
+			["My upcoming", "2026-12-24", mine],
+			["Nobody's overdue", "2026-11-02", []],
 		] as const) {
 			const r = await ana.post("/tasks", {
 				projectId: open.id,
@@ -338,7 +338,7 @@ describe("work journey", () => {
 		);
 		expect(found.status).toBe(200);
 		conforms(SearchTasksDTO, found.body);
-		expect(found.body.items.map((i) => i.title)).toEqual(["Vencida mía"]);
+		expect(found.body.items.map((i) => i.title)).toEqual(["My overdue"]);
 		expect(found.body.total).toBe(1);
 
 		const counts = await ana.post<TaskCountsDTO>(
@@ -400,7 +400,7 @@ describe("work journey", () => {
 
 	it("assigned -> the inbox shows it and counts it -> read -> the number goes down", async () => {
 		const { ana, bea, ws, open } = await bootWork();
-		for (const title of ["Una", "Otra"]) {
+		for (const title of ["One more", "Another"]) {
 			const r = await ana.post("/tasks", {
 				projectId: open.id,
 				title,
@@ -446,7 +446,7 @@ describe("work journey", () => {
 		const h = bearer(token.token, { "pulso-session": "corrida" });
 		const made = await c.post<{ id: string }>(
 			"/tasks",
-			{ projectId: open.id, title: "Hecha por Ada" },
+			{ projectId: open.id, title: "Made by Ada" },
 			h,
 		);
 		expect(made.status).toBe(201);

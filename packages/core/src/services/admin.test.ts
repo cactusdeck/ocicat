@@ -252,7 +252,7 @@ describe("listInstanceWorkspaces and claimWorkspaceAdmin", () => {
 
 	it("a space whose only admin is disabled has 0; claiming leaves 1", async () => {
 		const { ctx, ana } = await setup();
-		const orphan = await seedWorkspace(ctx, { name: "Huérfano", slug: "orf" });
+		const orphan = await seedWorkspace(ctx, { name: "Orphan", slug: "orf" });
 		const gone = await seedUser(ctx, { disabledAt: 1 });
 		await seedMembership(ctx, {
 			workspaceId: orphan.id,
@@ -273,7 +273,7 @@ describe("listInstanceWorkspaces and claimWorkspaceAdmin", () => {
 
 	it("claim raises an existing member's role and is repeatable", async () => {
 		const { ctx, ana } = await setup();
-		const other = await seedWorkspace(ctx, { slug: "otro" });
+		const other = await seedWorkspace(ctx, { slug: "other" });
 		await seedMembership(ctx, {
 			workspaceId: other.id,
 			userId: ana.id,

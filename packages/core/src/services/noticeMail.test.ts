@@ -56,7 +56,7 @@ const items = (m: MailMessage) => (m.html.match(/<li /g) ?? []).length;
 describe("queueing a notice mail", () => {
 	it("a kind with mail on and a verified email: one pending row with the notice", async () => {
 		const s = await setup();
-		const task = await s.assign("Primera");
+		const task = await s.assign("First");
 		const rows = await outbox(s);
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
@@ -73,15 +73,15 @@ describe("queueing a notice mail", () => {
 		const s = await setup();
 		const task = await createTask(s.ctx, as(s.bob.id), {
 			projectId: s.project.id,
-			title: "De Bob",
+			title: "From Bob",
 		});
 		await runTx(s.ctx, (tx) => tx.delete(mailOutbox));
-		await createComment(s.ctx, as(s.ana.id), task.id, { body: "hola" });
+		await createComment(s.ctx, as(s.ana.id), task.id, { body: "hello" });
 		expect(await outbox(s)).toHaveLength(0);
 		await updateProfile(s.ctx, as(s.bob.id), {
 			notifyPrefs: { email: { comment: true } },
 		});
-		await createComment(s.ctx, as(s.ana.id), task.id, { body: "otra" });
+		await createComment(s.ctx, as(s.ana.id), task.id, { body: "another" });
 		expect(await outbox(s)).toHaveLength(1);
 	});
 
@@ -91,7 +91,7 @@ describe("queueing a notice mail", () => {
 			.update(users)
 			.set({ emailVerifiedAt: null })
 			.where(eq(users.id, s.bob.id));
-		await s.assign("Sin verificar");
+		await s.assign("Unverified");
 		expect(await outbox(s)).toHaveLength(0);
 	});
 
@@ -101,7 +101,7 @@ describe("queueing a notice mail", () => {
 			{ send: async () => {}, ready: async () => false },
 		]) {
 			const s = await setup({ mailer });
-			await s.assign("Sin correo");
+			await s.assign("No email");
 			expect(await outbox(s)).toHaveLength(0);
 		}
 	});
@@ -110,7 +110,7 @@ describe("queueing a notice mail", () => {
 		const s = await setup();
 		const task = await s.assign("Doble");
 		await createComment(s.ctx, as(s.ana.id), task.id, {
-			body: `mira <@${s.bob.id}>`,
+			body: `look <@${s.bob.id}>`,
 		});
 		const rows = await outbox(s);
 		expect(rows).toHaveLength(1);
@@ -123,11 +123,11 @@ describe("queueing a notice mail", () => {
 describe("renderNotice", () => {
 	it("the mail names the task, its ref, who and what, and links to it", async () => {
 		const s = await setup();
-		await s.assign("Arreglar el login");
+		await s.assign("Fix the login");
 		const m = await render(s);
 		expect(m.to).toBe(s.bob.email);
 		expect(m.subject).toContain("PUL-1");
-		expect(m.subject).toContain("Arreglar el login");
+		expect(m.subject).toContain("Fix the login");
 		expect(m.text).toContain("Ana assigned it to you");
 		expect(m.text).toContain(`https://pulso.test/w/${s.ws.slug}/t/PUL-1`);
 		expect(m.html).toContain(`https://pulso.test/w/${s.ws.slug}/t/PUL-1`);
@@ -136,7 +136,7 @@ describe("renderNotice", () => {
 	it("in the person's language", async () => {
 		const s = await setup();
 		await updateProfile(s.ctx, as(s.bob.id), { locale: "es" });
-		await s.assign("Arreglar el login");
+		await s.assign("Fix the login");
 		const m = await render(s);
 		expect(m.text).toContain("Ana te asignó la tarea");
 		expect(m.html).toContain('lang="es"');
@@ -145,7 +145,7 @@ describe("renderNotice", () => {
 
 	it("read before it goes out: nothing left to say (null)", async () => {
 		const s = await setup();
-		await s.assign("Leída");
+		await s.assign("Read already");
 		await markNotifications(s.ctx, as(s.bob.id), s.ws.id, { all: true });
 		expect(await renderNotice(s.ctx, await due(s))).toBeNull();
 	});
@@ -157,7 +157,7 @@ describe("renderNotice", () => {
 			key: "OTR",
 		});
 		await s.assign("Visible");
-		await s.assign("Secreta", s.bob.id, other.id);
+		await s.assign("Classified", s.bob.id, other.id);
 		await s.ctx.db
 			.update(projects)
 			.set({ visibility: "restricted" })
@@ -165,13 +165,13 @@ describe("renderNotice", () => {
 		const m = await render(s);
 		expect(items(m)).toBe(1);
 		expect(m.text).toContain("Visible");
-		expect(m.text).not.toContain("Secreta");
+		expect(m.text).not.toContain("Classified");
 		expect(m.text).not.toContain("OTR-1");
 	});
 
 	it("when the only notice is of a project the person lost, null", async () => {
 		const s = await setup();
-		await s.assign("Secreta");
+		await s.assign("Classified");
 		await s.ctx.db
 			.update(projects)
 			.set({ visibility: "restricted" })
@@ -181,7 +181,7 @@ describe("renderNotice", () => {
 
 	it("a deleted task, or notices that no longer exist, are left out", async () => {
 		const s = await setup();
-		const gone = await s.assign("Borrada");
+		const gone = await s.assign("Trashed");
 		await s.assign("Viva");
 		await deleteTask(s.ctx, as(s.ana.id), gone.id);
 		const row = await due(s);
@@ -193,12 +193,12 @@ describe("renderNotice", () => {
 		);
 		expect(items(m)).toBe(1);
 		expect(m.text).toContain("Viva");
-		expect(m.text).not.toContain("Borrada");
+		expect(m.text).not.toContain("Trashed");
 	});
 
 	it("a person disabled, unverified or without mail for that kind since: null", async () => {
 		const s = await setup();
-		await s.assign("Una");
+		await s.assign("One more");
 		const row = await due(s);
 		await updateProfile(s.ctx, as(s.bob.id), {
 			notifyPrefs: { email: { assigned: false } },
@@ -234,7 +234,7 @@ describe("renderNotice", () => {
 
 	it("carries List-Unsubscribe (one click) and the footer link", async () => {
 		const s = await setup();
-		await s.assign("Con baja");
+		await s.assign("Opted out");
 		const m = await render(s);
 		const header = expectDefined(m.headers?.["List-Unsubscribe"]);
 		expect(header).toMatch(
@@ -250,21 +250,21 @@ describe("renderNotice", () => {
 
 	it("never carries the text of a comment, only who commented and on which task", async () => {
 		const s = await setup();
-		const task = await s.assign("Con comentario");
+		const task = await s.assign("With a comment");
 		await updateProfile(s.ctx, as(s.bob.id), {
 			notifyPrefs: { email: { comment: true } },
 		});
 		await createComment(s.ctx, as(s.ana.id), task.id, {
-			body: "el texto secreto-xyz del comentario",
+			body: "the secret-xyz text of the comment",
 		});
 		await createComment(s.ctx, as(s.ana.id), task.id, {
-			body: `otro secreto-abc <@${s.bob.id}>`,
+			body: `another secret-abc <@${s.bob.id}>`,
 		});
 		const m = await render(s);
 		expect(items(m)).toBe(3);
 		for (const part of [m.subject, m.text, m.html]) {
-			expect(part).not.toContain("secreto-xyz");
-			expect(part).not.toContain("secreto-abc");
+			expect(part).not.toContain("secret-xyz");
+			expect(part).not.toContain("secret-abc");
 		}
 		expect(m.text).toContain("Ana commented");
 		expect(m.text).toContain("Ana mentioned you in a comment");
@@ -275,8 +275,8 @@ describe("renderNotice", () => {
 		const cat = await seedUser(s.ctx, { name: "Cat" });
 		await seedMembership(s.ctx, { workspaceId: s.ws.id, userId: cat.id });
 		await verify(s.ctx, cat.id);
-		await s.assign("De Cat", cat.id);
-		await s.assign("De Bob");
+		await s.assign("From Cat", cat.id);
+		await s.assign("From Bob");
 		s.ctx.advance(NOTICE_DELAY_MS);
 		const rows = await takeDue(s.ctx);
 		const ofBob = expectDefined(rows.find((r) => r.userId === s.bob.id));
@@ -289,6 +289,6 @@ describe("renderNotice", () => {
 			}),
 		);
 		expect(items(m)).toBe(1);
-		expect(m.text).not.toContain("De Cat");
+		expect(m.text).not.toContain("From Cat");
 	});
 });

@@ -24,16 +24,16 @@ async function world() {
 		await seedProject(ctx, {
 			workspaceId: ws.id,
 			key: "WEB",
-			name: "Sitio Web",
+			name: "Web Site",
 		})
 	).project;
 	const task = await seedTask(ctx, {
 		projectId: pul.id,
 		statusId: status("Por hacer").id,
-		title: "Una",
+		title: "One more",
 	});
 	const bug = await seedLabel(ctx, { workspaceId: ws.id, name: "Bug" });
-	const accent = await seedLabel(ctx, { workspaceId: ws.id, name: "Diseño" });
+	const accent = await seedLabel(ctx, { workspaceId: ws.id, name: "Design" });
 	const token = (
 		projectIds: string[] | null,
 		userId = ana.id,
@@ -78,7 +78,7 @@ describe("resolveRefs", () => {
 
 	it("resolves a project by key, name without accents/case, and id", async () => {
 		const { ctx, a, ws, web, project } = await world();
-		for (const ref of ["web", "WEB", "sitio web", "SÍTIO wéb", web.id])
+		for (const ref of ["web", "WEB", "web site", "WÉB Sïte", web.id])
 			expect(
 				(await resolveRefs(ctx, a, ws.id, { project: ref })).project?.id,
 			).toBe(web.id);
@@ -89,7 +89,9 @@ describe("resolveRefs", () => {
 
 	it("unknown project lists the readable ones", async () => {
 		const { ctx, a, ws } = await world();
-		const e = await rejection(resolveRefs(ctx, a, ws.id, { project: "nada" }));
+		const e = await rejection(
+			resolveRefs(ctx, a, ws.id, { project: "nothing" }),
+		);
 		expect(e?.code).toBe("validation");
 		expect(e?.details?.field).toBe("project");
 		const valid = e?.details?.valid as {
@@ -216,14 +218,14 @@ describe("resolveRefs", () => {
 	it("labels by name (accents/case) and id; unknown lists the labels", async () => {
 		const { ctx, a, ws, bug, accent } = await world();
 		const r = await resolveRefs(ctx, a, ws.id, {
-			labels: ["BUG", "diseno", bug.id],
+			labels: ["BUG", "design", bug.id],
 		});
 		expect(r.labels).toEqual([bug.id, accent.id]);
 		const e = await rejection(resolveRefs(ctx, a, ws.id, { labels: ["zzz"] }));
 		expect(e?.details?.field).toBe("labels");
 		expect(validOf<{ name: string }>(e).map((v) => v.name)).toEqual([
 			"Bug",
-			"Diseño",
+			"Design",
 		]);
 	});
 
@@ -242,7 +244,7 @@ describe("resolveRefs", () => {
 				ctx,
 				a,
 				ws.id,
-				{ people: ["nadie"] },
+				{ people: ["nobody"] },
 				{ fields: { people: "assignees" } },
 			),
 		);
@@ -257,7 +259,7 @@ describe("resolveRefs never reaches outside what the actor reads (R1)", () => {
 			await seedProject(ctx, {
 				workspaceId: ws.id,
 				key: "SEC",
-				name: "Secreto",
+				name: "Secret",
 				visibility: "restricted",
 			})
 		).project;
@@ -271,7 +273,7 @@ describe("resolveRefs never reaches outside what the actor reads (R1)", () => {
 		expect(hidden?.code).toBe("validation");
 		expect(hidden?.message).toBe(missing?.message?.replace("ZZZ", "SEC"));
 		for (const e of [hidden, missing])
-			expect(JSON.stringify(e?.details)).not.toMatch(/SEC|Secreto/);
+			expect(JSON.stringify(e?.details)).not.toMatch(/SEC|Secret/);
 		expect(
 			(await resolveRefs(ctx, b, ws.id, { project: "WEB" })).project?.key,
 		).toBe("WEB");
@@ -310,11 +312,11 @@ describe("resolveRefs never reaches outside what the actor reads (R1)", () => {
 		for (const refs of [
 			{ task: "WEB-1" },
 			{ project: "WEB" },
-			{ project: "Sitio Web", status: "Por hacer" },
+			{ project: "Web Site", status: "Por hacer" },
 		]) {
 			const e = await rejection(resolveRefs(ctx, t, ws.id, refs));
 			expect(e?.code).toBe("validation");
-			expect(JSON.stringify(e?.details)).not.toMatch(/WEB|Sitio/);
+			expect(JSON.stringify(e?.details)).not.toMatch(/WEB|Site/);
 		}
 		const list = await rejection(resolveRefs(ctx, t, ws.id, { project: "zz" }));
 		expect(validOf<{ hint: string }>(list).map((v) => v.hint)).toEqual(["PUL"]);

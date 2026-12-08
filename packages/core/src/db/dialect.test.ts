@@ -195,7 +195,7 @@ describe.each(ENGINES)("JSON sets on %s", (dialect) => {
 			"a'b",
 			'c"d',
 			"e\\f",
-			"ñandú",
+			"naïve",
 			"🦊x",
 			"x)--",
 			"$1",
@@ -234,8 +234,8 @@ describe.each(ENGINES)("JSON sets on %s", (dialect) => {
 		const ctx = await createTestCtx({ dialect });
 		// A client that cut a string in half: valid for JS and JSON.stringify,
 		// refused by PostgreSQL's json.
-		const cut = "corte \ud83e";
-		const whole = "corte \ufffd";
+		const cut = "cut \ud83e";
+		const whole = "cut \ufffd";
 		await ctx.db.insert(instanceSettings).values({ key: cut, value: "x" });
 		const [stored] = await ctx.db.select().from(instanceSettings);
 		expect(stored?.key).toBe(whole);
@@ -310,7 +310,7 @@ describe.each(ENGINES)("JSON sets on %s", (dialect) => {
 		const ctx = await createTestCtx({ dialect });
 		const at = Date.now();
 		const rows = [
-			{ k: "a", at, n: 1.25, s: "uno", i: 7 },
+			{ k: "a", at, n: 1.25, s: "one", i: 7 },
 			{ k: "b", at: at + 1, n: -0.5, s: null, i: null },
 		];
 		const got = await rowsRaw<{

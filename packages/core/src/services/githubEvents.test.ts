@@ -52,7 +52,7 @@ const tokenActor = (userId: string, workspaceId: string): Actor => ({
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -76,7 +76,7 @@ const pr = (o: PrOver = {}) => {
 		number,
 		pull_request: {
 			number,
-			title: o.title ?? "PUL-1 arreglar el login",
+			title: o.title ?? "PUL-1 fix the login",
 			body: o.body ?? null,
 			html_url: `https://github.com/${repo}/pull/${number}`,
 			state: o.state ?? "open",
@@ -244,7 +244,7 @@ describe("GitHub pull requests", () => {
 			repo: "acme/web",
 			number: 12,
 			sha: null,
-			title: "PUL-1 arreglar el login",
+			title: "PUL-1 fix the login",
 			state: "open",
 			author: "octo",
 			url: "https://github.com/acme/web/pull/12",
@@ -268,7 +268,7 @@ describe("GitHub pull requests", () => {
 			repo: "acme/web",
 			number: 12,
 			sha: null,
-			title: "PUL-1 arreglar el login",
+			title: "PUL-1 fix the login",
 			state: "open",
 		});
 		const detail = await getTaskById(w.ctx, w.admin, t.id);
@@ -316,7 +316,7 @@ describe("GitHub pull requests", () => {
 		).toEqual({ linked: 0, moved: 1 });
 		expect(await w.statusOf(t.id)).toBe("En curso");
 
-		const u = await w.task("Otra");
+		const u = await w.task("Another");
 		expect(
 			await w.send(
 				"pull_request",
@@ -329,7 +329,7 @@ describe("GitHub pull requests", () => {
 	it("merged finishes the task and tells its followers; closed unmerged only marks the link", async () => {
 		const w = await world();
 		const bob = session(w.bob.id);
-		const t = await w.task("De Bob", bob);
+		const t = await w.task("From Bob", bob);
 		await w.send("pull_request", pr());
 		expect(
 			await w.send(
@@ -360,7 +360,7 @@ describe("GitHub pull requests", () => {
 			null,
 		]);
 
-		const u = await w.task("Cerrada");
+		const u = await w.task("Closed one");
 		await w.send("pull_request", pr({ number: 13, title: "PUL-2" }));
 		expect(
 			await w.send(
@@ -381,9 +381,9 @@ describe("GitHub pull requests", () => {
 
 	it("never moves a task already done or canceled, nor back from started", async () => {
 		const w = await world();
-		const done = await w.task("Hecha");
+		const done = await w.task("Done one");
 		await moveTask(w.ctx, w.admin, done.id, { statusId: w.status("Hecho").id });
-		const canceled = await w.task("Cancelada");
+		const canceled = await w.task("Canceled one");
 		await moveTask(w.ctx, w.admin, canceled.id, {
 			statusId: w.status("Cancelado").id,
 		});
@@ -452,8 +452,8 @@ describe("GitHub pull requests", () => {
 		const c = await w.task("C");
 		const payload = pr({
 			title: "PUL-1",
-			body: "También PUL-2 y PUL-1 otra vez",
-			branch: "feat/pul-3-algo",
+			body: "Also PUL-2 and PUL-1 once more",
+			branch: "feat/pul-3-something",
 		});
 		expect(
 			await handleGithubEvent(w.ctx, w.id, "pull_request", "same", payload),
@@ -475,7 +475,7 @@ describe("GitHub pull requests", () => {
 		expect(
 			await w.send(
 				"pull_request",
-				pr({ action: "edited", title: "Otra cosa" }),
+				pr({ action: "edited", title: "Something else" }),
 			),
 		).toEqual({ linked: 0, moved: 0 });
 		expect(await w.links(t.id)).toHaveLength(1);
@@ -484,7 +484,7 @@ describe("GitHub pull requests", () => {
 			await w.send(
 				"pull_request",
 				pr({
-					title: "PUL-2 otra cosa",
+					title: "PUL-2 something else",
 					action: "closed",
 					state: "closed",
 					merged: true,
@@ -528,7 +528,7 @@ describe("GitHub pull requests", () => {
 			createdAt: w.ctx.now(),
 		});
 		expect(
-			await w.send("pull_request", pr({ number: 5, title: "OLD-1 viejo" })),
+			await w.send("pull_request", pr({ number: 5, title: "OLD-1 old" })),
 		).toEqual({ linked: 1, moved: 1 });
 		expect(await w.links(t.id)).toHaveLength(1);
 	});
@@ -624,8 +624,8 @@ describe("GitHub pushes and pings", () => {
 		const w = await world();
 		const t = await w.task();
 		const commits = [
-			{ id: sha(1), message: "PUL-1 primer paso\n\nDetalles largos" },
-			{ id: sha(2), message: "nada que ver" },
+			{ id: sha(1), message: "PUL-1 first step\n\nLong details" },
+			{ id: sha(2), message: "unrelated" },
 		];
 		expect(await w.send("push", push(commits, "feat/x"))).toEqual({
 			linked: 1,
@@ -643,7 +643,7 @@ describe("GitHub pushes and pings", () => {
 			externalId: `commit:${sha(1)}`,
 			sha: sha(1),
 			number: null,
-			title: "PUL-1 primer paso",
+			title: "PUL-1 first step",
 			state: "merged",
 			author: "octo",
 		});
@@ -654,7 +654,7 @@ describe("GitHub pushes and pings", () => {
 	it("a commit on the default branch stays merged when main is merged into a branch", async () => {
 		const w = await world();
 		const t = await w.task();
-		const commits = [{ id: sha(3), message: "PUL-1 en main" }];
+		const commits = [{ id: sha(3), message: "PUL-1 on main" }];
 		await w.send("push", push(commits));
 		expect((await w.links(t.id))[0]?.state).toBe("merged");
 		expect(await w.send("push", push(commits, "feat/x"))).toEqual({

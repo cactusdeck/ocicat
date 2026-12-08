@@ -62,7 +62,7 @@ async function world(parts: SampleOptions["parts"] = {}) {
 		const held = JSON.parse(queue.at(-1) ?? "null") as Held;
 		return { held, tokenId: token.id, client };
 	};
-	const task = (title = "Tarea", projectId = r.open.id) =>
+	const task = (title = "Task", projectId = r.open.id) =>
 		createTask(r.t.ctx, r.admin, { projectId, title });
 	const state = async () => ({
 		tasks: await r.t.ctx.db.select().from(schema.tasks),
@@ -143,10 +143,10 @@ describe("host.mcp.run: the same result as a direct call", {
 		const t = await w.task();
 		const { held } = await w.hold(w.ana, "sample_note", {
 			taskId: t.id,
-			text: "luego",
+			text: "later",
 		});
 		expect((await w.run(held)).isError).toBeUndefined();
-		expect((await w.state()).comments.map((c) => c.body)).toEqual(["luego"]);
+		expect((await w.state()).comments.map((c) => c.body)).toEqual(["later"]);
 		const bad = await w.run(held, { input: { taskId: t.id } });
 		expect(bad.isError).toBe(true);
 		expect(textOf(bad)).toContain("Campo: text");
@@ -188,7 +188,7 @@ describe("host.mcp.run: the same result as a direct call", {
 				input: z.object({}),
 				write: false,
 				run: async () => {
-					throw new Error("clave-interna-del-modulo");
+					throw new Error("internal-module-key");
 				},
 			},
 		];
@@ -196,7 +196,7 @@ describe("host.mcp.run: the same result as a direct call", {
 		const { held } = await w.hold(w.ana, "sample_boom", {});
 		const reply = await w.run(held);
 		expect(reply.isError).toBe(true);
-		expect(textOf(reply)).not.toContain("clave-interna");
+		expect(textOf(reply)).not.toContain("internal-module");
 	});
 });
 
@@ -358,7 +358,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 		],
 		[
 			"another workspace",
-			(a) => Object.assign(a.token, { workspaceId: "otro" }),
+			(a) => Object.assign(a.token, { workspaceId: "other" }),
 		],
 		["another person", (a, w) => Object.assign(a, { userId: w.admin.userId })],
 		["no token", (a) => Reflect.deleteProperty(a, "token")],

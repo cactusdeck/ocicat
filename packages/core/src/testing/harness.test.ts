@@ -42,9 +42,9 @@ describe("createTestCtx", () => {
 
 	it("has a secrets port whose blobs hide the plaintext and round-trip", async () => {
 		const ctx = await createTestCtx();
-		const blob = await ctx.secrets.encrypt("whsec_ñandú");
+		const blob = await ctx.secrets.encrypt("whsec_naïve");
 		expect(blob).not.toContain("whsec_");
-		expect(await ctx.secrets.decrypt(blob)).toBe("whsec_ñandú");
+		expect(await ctx.secrets.decrypt(blob)).toBe("whsec_naïve");
 		expect(await ctx.secrets.decrypt(await ctx.secrets.encrypt(""))).toBe("");
 		await expect(ctx.secrets.decrypt("not-a-blob")).rejects.toThrow();
 	});
@@ -244,7 +244,7 @@ describe("createTestCtx on either database", { timeout: 30_000 }, () => {
 				() => null,
 				(e: Error) => e,
 			);
-			expect(String(err?.cause)).toMatch(/pasa tx/);
+			expect(String(err?.cause)).toMatch(/pass tx/);
 			let release: () => void = () => {};
 			const gate = new Promise<void>((r) => {
 				release = r;

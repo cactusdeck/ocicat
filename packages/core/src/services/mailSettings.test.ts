@@ -18,15 +18,15 @@ import {
 	updateSmtpSettings,
 } from "./mailSettings";
 
-const SECRET = "una-clave-secreta";
+const SECRET = "a-secret-key";
 
 const INPUT = {
-	host: "smtp.miempresa.com",
+	host: "smtp.mycompany.com",
 	port: 587,
 	security: "starttls",
 	username: "pulso",
 	password: SECRET,
-	fromAddress: "no-reply@miempresa.com",
+	fromAddress: "no-reply@mycompany.com",
 	fromName: "Pulso Acme",
 } as const;
 
@@ -113,12 +113,12 @@ describe("updateSmtpSettings / getSmtpSettings", () => {
 		const saved = await updateSmtpSettings(ctx, admin, INPUT);
 		const expected = {
 			source: "settings",
-			host: "smtp.miempresa.com",
+			host: "smtp.mycompany.com",
 			port: 587,
 			security: "starttls",
 			username: "pulso",
 			hasPassword: true,
-			fromAddress: "no-reply@miempresa.com",
+			fromAddress: "no-reply@mycompany.com",
 			fromName: "Pulso Acme",
 		};
 		expect(saved).toEqual(expected);
@@ -139,10 +139,10 @@ describe("updateSmtpSettings / getSmtpSettings", () => {
 		const { password: _, ...withoutPassword } = INPUT;
 		const kept = await updateSmtpSettings(ctx, admin, {
 			...withoutPassword,
-			host: "smtp2.miempresa.com",
+			host: "smtp2.mycompany.com",
 		});
 		expect(kept).toMatchObject({
-			host: "smtp2.miempresa.com",
+			host: "smtp2.mycompany.com",
 			hasPassword: true,
 		});
 		const stored = expectDefined(await storedSmtpSettings(ctx.db));
@@ -152,13 +152,13 @@ describe("updateSmtpSettings / getSmtpSettings", () => {
 
 		const replaced = await updateSmtpSettings(ctx, admin, {
 			...INPUT,
-			password: "otra-clave",
+			password: "another-key",
 		});
 		expect(replaced.hasPassword).toBe(true);
 		const again = expectDefined(await storedSmtpSettings(ctx.db));
 		expect(
 			await ctx.secrets.decrypt(expectDefined(again.settings.password)),
-		).toBe("otra-clave");
+		).toBe("another-key");
 
 		const removed = await updateSmtpSettings(ctx, admin, {
 			...INPUT,
@@ -196,9 +196,9 @@ describe("updateSmtpSettings / getSmtpSettings", () => {
 			["port", { ...INPUT, port: 65536 }],
 			["port", { ...INPUT, port: 25.5 }],
 			["security", { ...INPUT, security: "ssl" }],
-			["fromAddress", { ...INPUT, fromAddress: "no es un correo" }],
+			["fromAddress", { ...INPUT, fromAddress: "not an email" }],
 			["host", { ...INPUT, host: "" }],
-			["host", { ...INPUT, host: "smtp.x.com/ruta" }],
+			["host", { ...INPUT, host: "smtp.x.com/path" }],
 			["host", { ...INPUT, host: "u:p@smtp.x.com" }],
 			["host", { ...INPUT, host: "smtp x.com" }],
 			["fromName", { ...INPUT, fromName: "Pulso\r\nBcc: evil@x.com" }],
@@ -254,7 +254,7 @@ describe("sendTestMail", () => {
 		expect(await sendTestMail(ctx, admin)).toEqual({ ok: true });
 		expect(ctx.sent).toHaveLength(1);
 		const mail = expectDefined(ctx.sent[0]);
-		expect(mail.to).toBe("ana@equipo.com");
+		expect(mail.to).toBe("ana@team.com");
 		expect(mail.subject).toBe("Correo de prueba de Pulso");
 		expect(mail.text).toContain("Enviado con Pulso");
 	});

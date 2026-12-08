@@ -166,7 +166,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 	>([
 		[
 			"a file that is not a module",
-			() => new TextEncoder().encode("hola"),
+			() => new TextEncoder().encode("hello"),
 			"malformed",
 		],
 		[
@@ -736,7 +736,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		const w = await world();
 		await w.license.installModule(w.admin, w.mod());
 		w.t.extensions.activate = async () => {
-			throw new Error("fallo inesperado al activar");
+			throw new Error("unexpected failure on activation");
 		};
 		const status = await w.license.setKey(w.admin, KEY);
 		expect(await readLicenseKey(w.t.ctx)).toBe(KEY);
@@ -744,7 +744,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect(status.module).toMatchObject({
 			state: "inactive",
 			problem: "load_failed",
-			detail: "fallo inesperado al activar",
+			detail: "unexpected failure on activation",
 		});
 	});
 

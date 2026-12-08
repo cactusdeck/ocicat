@@ -61,7 +61,7 @@ const statusOf = async (ctx: TestCtx) =>
 
 const message = (row: OutboxRow): MailMessage => ({
 	to: "ana@x.co",
-	subject: `Aviso ${row.id}`,
+	subject: `Notice ${row.id}`,
 	text: "t",
 	html: "<p>t</p>",
 	headers: { "List-Unsubscribe": "<https://pulso.test/u>" },
@@ -354,7 +354,7 @@ describe("renderOutbox (what main.ts sends with)", () => {
 		t.ctx.sent.length = 0;
 		await createTask(t.ctx, web(ana), {
 			projectId: project.id,
-			title: "Arreglar el login",
+			title: "Fix the login",
 			assigneeIds: [bob.user.id],
 		});
 		return { t, ana, bob, ws: setup.body.workspace.id };

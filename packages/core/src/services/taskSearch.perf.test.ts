@@ -66,7 +66,7 @@ describe("task search performance (5.000 tasks, 5 projects)", () => {
 				const id = `perf-${n}`;
 				const sts = statusIds.get(projectId) ?? [];
 				const k = i % 3;
-				const title = `Tarea ${n} ${["login", "informe", "pago", "correo"][n % 4]}`;
+				const title = `Task ${n} ${["login", "report", "payment", "email"][n % 4]}`;
 				taskRows.push({
 					id,
 					projectId,
@@ -148,7 +148,7 @@ describe("task search performance (5.000 tasks, 5 projects)", () => {
 				() =>
 					searchTasks(ctx, actor, {
 						...base,
-						filter: { conditions: [], q: "informe" },
+						filter: { conditions: [], q: "report" },
 						sort: { field: "updatedAt", dir: "desc" },
 					}),
 			],

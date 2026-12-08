@@ -156,7 +156,7 @@ describe("workspace webhooks: sending", () => {
 		});
 		expect(w.logs.join("\n")).toMatch(/paus/i);
 		expect(w.logs.join("\n")).not.toContain("127.0.0.1");
-		await w.task("otra");
+		await w.task("another");
 		await w.runner.tick();
 		expect(target.seen).toHaveLength(10);
 	});
@@ -184,12 +184,12 @@ describe("workspace webhooks: sending", () => {
 		const w = await world(target.url);
 		await w.task("A");
 		await w.task("B");
-		await w.ctx.db.update(webhooks).set({ secretEnc: "otra-clave" });
+		await w.ctx.db.update(webhooks).set({ secretEnc: "another-key" });
 		await w.runner.tick();
 		expect(target.seen).toHaveLength(0);
 		expect((await w.hook())?.pausedReason).toBe("secret");
 		expect(w.logs.filter((l) => /secret/.test(l))).toHaveLength(1);
-		expect(w.logs.join("\n")).not.toContain("otra-clave");
+		expect(w.logs.join("\n")).not.toContain("another-key");
 	});
 
 	it("the update of one task in one change is one post", async () => {
@@ -321,7 +321,7 @@ describe("workspace webhooks: draining a backlog", () => {
 	}, 30_000);
 });
 
-describe("deliverNow (Probar, Reenviar)", () => {
+describe("deliverNow (Test, Redeliver)", () => {
 	it("sends a ping at once, even to a paused webhook, and answers with the result", async () => {
 		const target = await listen(() => 202);
 		const w = await world(target.url);

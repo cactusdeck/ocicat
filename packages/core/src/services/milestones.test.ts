@@ -44,13 +44,13 @@ describe("milestone CRUD", () => {
 		const s = await setup();
 		for (const actor of [s.member, s.admin]) {
 			const m = await createMilestone(s.ctx, actor, s.ws.id, {
-				name: `Hito de ${actor === s.admin ? "admin" : "miembro"}`,
-				description: "Para la beta",
+				name: `Milestone of ${actor === s.admin ? "admin" : "member"}`,
+				description: "For the beta",
 				targetDate: "2026-12-31",
 			});
 			expect(m).toMatchObject({
 				workspaceId: s.ws.id,
-				description: "Para la beta",
+				description: "For the beta",
 				targetDate: "2026-12-31",
 				closedAt: null,
 			});
@@ -78,7 +78,7 @@ describe("milestone CRUD", () => {
 
 	it("resolves the workspace by slug as well", async () => {
 		const s = await setup();
-		await createMilestone(s.ctx, s.admin, s.ws.slug, { name: "Por slug" });
+		await createMilestone(s.ctx, s.admin, s.ws.slug, { name: "By slug" });
 		expect(await listMilestones(s.ctx, s.admin, s.ws.slug, {})).toHaveLength(1);
 	});
 
@@ -88,7 +88,7 @@ describe("milestone CRUD", () => {
 			name: "B",
 			targetDate: "2026-12-01",
 		});
-		await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Sin fecha" });
+		await createMilestone(s.ctx, s.admin, s.ws.id, { name: "No date" });
 		await createMilestone(s.ctx, s.admin, s.ws.id, {
 			name: "A",
 			targetDate: "2026-11-20",
@@ -102,8 +102,8 @@ describe("milestone CRUD", () => {
 			(await listMilestones(s.ctx, s.admin, s.ws.id, { include })).map(
 				(m) => m.name,
 			);
-		expect(await names()).toEqual(["A", "B", "Sin fecha"]);
-		expect(await names("all")).toEqual(["Hecho", "A", "B", "Sin fecha"]);
+		expect(await names()).toEqual(["A", "B", "No date"]);
+		expect(await names("all")).toEqual(["Hecho", "A", "B", "No date"]);
 	});
 
 	it("rejects a duplicate name without caring for case or accents, also when editing", async () => {
@@ -114,7 +114,7 @@ describe("milestone CRUD", () => {
 		);
 		expect(err?.code).toBe("conflict");
 		const other = await createMilestone(s.ctx, s.admin, s.ws.id, {
-			name: "Otro",
+			name: "Other",
 		});
 		expect(
 			(
@@ -124,7 +124,7 @@ describe("milestone CRUD", () => {
 			)?.code,
 		).toBe("conflict");
 		// Its own name, only recased, is fine.
-		await updateMilestone(s.ctx, s.admin, other.id, { name: "OTRO" });
+		await updateMilestone(s.ctx, s.admin, other.id, { name: "OTHER" });
 		// Another workspace may reuse the name.
 		const ws2 = await seedWorkspace(s.ctx);
 		const ana2 = as(s.ana.id);
@@ -138,12 +138,12 @@ describe("milestone CRUD", () => {
 
 	it("keeps a closed milestone's name taken", async () => {
 		const s = await setup();
-		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Viejo" });
+		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Old" });
 		await updateMilestone(s.ctx, s.admin, m.id, { closed: true });
 		expect(
 			(
 				await rejection(
-					createMilestone(s.ctx, s.admin, s.ws.id, { name: "viejo" }),
+					createMilestone(s.ctx, s.admin, s.ws.id, { name: "old" }),
 				)
 			)?.code,
 		).toBe("conflict");
@@ -154,7 +154,7 @@ describe("milestone CRUD", () => {
 		for (let i = 0; i < 200; i++)
 			await seedMilestone(s.ctx, { workspaceId: s.ws.id, name: `M${i}` });
 		const err = await rejection(
-			createMilestone(s.ctx, s.admin, s.ws.id, { name: "Uno más" }),
+			createMilestone(s.ctx, s.admin, s.ws.id, { name: "One more" }),
 		);
 		expect(err?.code).toBe("conflict");
 		expect(err?.details?.limit).toBe(200);
@@ -162,7 +162,7 @@ describe("milestone CRUD", () => {
 		if (!first) throw new Error("none");
 		await updateMilestone(s.ctx, s.admin, first.id, { closed: true });
 		const added = await createMilestone(s.ctx, s.admin, s.ws.id, {
-			name: "Uno más",
+			name: "One more",
 		});
 		// Reopening also needs room.
 		expect(
@@ -172,7 +172,7 @@ describe("milestone CRUD", () => {
 				)
 			)?.code,
 		).toBe("conflict");
-		expect(added.name).toBe("Uno más");
+		expect(added.name).toBe("One more");
 	});
 
 	it("rejects an impossible date and an empty edit with validation", async () => {
@@ -195,7 +195,9 @@ describe("milestone CRUD", () => {
 
 	it("leaves the tasks without milestone when it is deleted, with no task events", async () => {
 		const s = await setup();
-		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Se va" });
+		const m = await createMilestone(s.ctx, s.admin, s.ws.id, {
+			name: "Leaving",
+		});
 		const t = await seedTask(s.ctx, {
 			projectId: s.project.id,
 			statusId: s.status("Por hacer").id,
@@ -235,7 +237,7 @@ describe("who sees milestones", () => {
 	it("lets a read token read milestones but not change them", async () => {
 		const s = await setup();
 		const m = await createMilestone(s.ctx, s.admin, s.ws.id, {
-			name: "Lectura",
+			name: "Reading",
 		});
 		const reader = {
 			...s.admin,
@@ -248,7 +250,7 @@ describe("who sees milestones", () => {
 				clientName: null,
 			},
 		};
-		expect((await getMilestone(s.ctx, reader, m.id)).name).toBe("Lectura");
+		expect((await getMilestone(s.ctx, reader, m.id)).name).toBe("Reading");
 		expect(
 			(await rejection(updateMilestone(s.ctx, reader, m.id, { name: "Z" })))
 				?.code,
@@ -300,7 +302,7 @@ describe("milestone progress", () => {
 			workspaceId: s.ws.id,
 			key: "OTR",
 		});
-		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Dos" });
+		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Two" });
 		await seedTask(s.ctx, {
 			projectId: s.project.id,
 			statusId: s.status("Hecho").id,
@@ -360,9 +362,9 @@ describe("milestone live events", () => {
 		const s = await setup();
 		s.ctx.published.length = 0;
 		const m = await createMilestone(s.ctx, s.admin, s.ws.id, {
-			name: "En vivo",
+			name: "Live",
 		});
-		await updateMilestone(s.ctx, s.admin, m.id, { name: "En vivo 2" });
+		await updateMilestone(s.ctx, s.admin, m.id, { name: "Live 2" });
 		await deleteMilestone(s.ctx, s.admin, m.id);
 		const events = s.ctx.published.map((p) => p.event);
 		expect(events.map((e) => e.type)).toEqual([
@@ -383,9 +385,9 @@ describe("milestone live events", () => {
 
 	it("does not announce an edit that changes nothing", async () => {
 		const s = await setup();
-		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Igual" });
+		const m = await createMilestone(s.ctx, s.admin, s.ws.id, { name: "Same" });
 		s.ctx.published.length = 0;
-		await updateMilestone(s.ctx, s.admin, m.id, { name: "Igual" });
+		await updateMilestone(s.ctx, s.admin, m.id, { name: "Same" });
 		expect(s.ctx.published).toEqual([]);
 	});
 });

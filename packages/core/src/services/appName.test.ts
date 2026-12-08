@@ -184,6 +184,6 @@ describe("the six mails, in Pulso's own templates", () => {
 		const w = await mailWorld("es");
 		rename(w.ctx, "Zeta");
 		const m = await w.send.invitation();
-		expect(m.subject).toBe("Ana te invitó a Equipo Acme en Zeta");
+		expect(m.subject).toBe("Ana te invitó a Team Acme en Zeta");
 	});
 });

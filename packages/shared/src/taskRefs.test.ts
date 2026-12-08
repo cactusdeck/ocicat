@@ -5,16 +5,16 @@ const keys = new Set(["PUL", "WEB"]);
 
 describe("extractTaskRefs", () => {
 	it("finds a key of the workspace in a title, a body, a branch and a commit message", () => {
-		expect(extractTaskRefs("PUL-12 arreglar el login", keys)).toEqual([
+		expect(extractTaskRefs("PUL-12 fix the login", keys)).toEqual([
 			{ key: "PUL", number: 12 },
 		]);
 		expect(
-			extractTaskRefs("Cierra PUL-12.\n\nTambién toca (WEB-3).", keys),
+			extractTaskRefs("Closes PUL-12.\n\nAlso touches (WEB-3).", keys),
 		).toEqual([
 			{ key: "PUL", number: 12 },
 			{ key: "WEB", number: 3 },
 		]);
-		expect(extractTaskRefs("feat/pul-12-algo", keys)).toEqual([
+		expect(extractTaskRefs("feat/pul-12-something", keys)).toEqual([
 			{ key: "PUL", number: 12 },
 		]);
 		expect(extractTaskRefs("fix: login (pul-12, PUL-13)", keys)).toEqual([

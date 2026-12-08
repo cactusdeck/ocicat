@@ -45,7 +45,7 @@ function oldFile(config: Config, key = FILE_KEY): string {
 	const dir = join(config.dataDir, "files", key.slice(0, 2));
 	mkdirSync(dir, { recursive: true });
 	const file = join(dir, key);
-	writeFileSync(file, "adjunto");
+	writeFileSync(file, "attachment");
 	const then = (Date.now() - 2 * DAY) / 1000;
 	utimesSync(file, then, then);
 	return file;
@@ -94,7 +94,7 @@ const unreachablePg = (dataDir: string, adoptDatabase: string | null) =>
 		adoptDatabase,
 		database: {
 			dialect: "postgres",
-			url: "postgres://pulso:clave@127.0.0.1:9/tablero",
+			url: "postgres://pulso:secret@127.0.0.1:9/board",
 			pool: 2,
 		},
 	});
@@ -335,7 +335,7 @@ describe("the data directory mark (database.json)", () => {
 	it("an unreadable mark refuses, naming the file and a code; adopted, the code left set adopts nothing more", async () => {
 		const config = testConfig();
 		mkdirSync(config.dataDir, { recursive: true });
-		writeFileSync(join(config.dataDir, DATABASE_MARK), "{roto");
+		writeFileSync(join(config.dataDir, DATABASE_MARK), "{broken");
 		const { opened, ctx, refusal } = await boot(config);
 		const id = await installationId(ctx);
 		await opened.close();
@@ -510,25 +510,25 @@ describe("the data directory mark (database.json)", () => {
 				adoptDatabase,
 				database: {
 					dialect: "postgres",
-					url: `postgres://pulso:clave@127.0.0.1:9/${db}`,
+					url: `postgres://pulso:secret@127.0.0.1:9/${db}`,
 					pool: 2,
 				},
 			});
-		const c1 = codeIn(await refusalOf(openDatabase(pgAt("uno", null))));
-		const other = await refusalOf(openDatabase(pgAt("dos", c1)));
+		const c1 = codeIn(await refusalOf(openDatabase(pgAt("one", null))));
+		const other = await refusalOf(openDatabase(pgAt("two", c1)));
 		expect(other).toMatch(/belongs to a Pulso installation with SQLite/);
 		expect(other).toContain(`PULSO_ADOPT_DATABASE=${c1} is not`);
-		expect(other).not.toContain("clave");
+		expect(other).not.toContain("secret");
 	});
 
 	it("with S3, the refusal names the bucket and prefix, never the keys", async () => {
 		const config = testConfig({
 			s3: {
 				endpoint: "https://s3.example.com",
-				bucket: "pulso-archivos",
+				bucket: "pulso-files",
 				region: "auto",
-				accessKeyId: "AKIA-CLAVE",
-				secretAccessKey: "secreto-s3",
+				accessKeyId: "AKIA-KEY",
+				secretAccessKey: "s3-secret",
 				prefix: "pulso/",
 				pathStyle: true,
 			},
@@ -547,10 +547,10 @@ describe("the data directory mark (database.json)", () => {
 			log: () => {},
 		});
 		await opened.close();
-		expect(refusal).toContain("pulso-archivos");
+		expect(refusal).toContain("pulso-files");
 		expect(refusal).toContain("pulso/");
-		expect(refusal).not.toContain("AKIA-CLAVE");
-		expect(refusal).not.toContain("secreto-s3");
+		expect(refusal).not.toContain("AKIA-KEY");
+		expect(refusal).not.toContain("s3-secret");
 	});
 });
 
@@ -562,7 +562,7 @@ describe("the data directory mark with PostgreSQL (no server needed)", () => {
 			database: {
 				dialect: "postgres",
 				// Port 9: nothing is ever reached; the refusal comes first.
-				url: `postgres://pulso:${PASSWORD}@127.0.0.1:9/tablero`,
+				url: `postgres://pulso:${PASSWORD}@127.0.0.1:9/board`,
 				pool: 2,
 			},
 		});

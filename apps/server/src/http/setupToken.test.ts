@@ -5,11 +5,11 @@ import { createSetupGate, setupTokenFor } from "./setupToken";
 describe("setupTokenFor", () => {
 	it("makes a long random token for a public URL on a fresh instance", () => {
 		const a = setupTokenFor(
-			testConfig({ publicUrl: "https://tablero.test" }),
+			testConfig({ publicUrl: "https://board.test" }),
 			false,
 		);
 		const b = setupTokenFor(
-			testConfig({ publicUrl: "https://tablero.test" }),
+			testConfig({ publicUrl: "https://board.test" }),
 			false,
 		);
 		expect(a).toMatch(/^[A-Za-z0-9_-]{32,}$/);
@@ -18,7 +18,7 @@ describe("setupTokenFor", () => {
 
 	it("needs none once the instance is set up", () => {
 		expect(
-			setupTokenFor(testConfig({ publicUrl: "https://tablero.test" }), true),
+			setupTokenFor(testConfig({ publicUrl: "https://board.test" }), true),
 		).toBeNull();
 	});
 

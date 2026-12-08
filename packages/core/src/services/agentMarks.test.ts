@@ -18,7 +18,7 @@ const mcp = (userId: string, workspaceId: string): Actor => ({
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -36,7 +36,7 @@ describe("editedByAgent on task summaries", () => {
 	it("is set when the latest change came through MCP, in lists and in the detail", async () => {
 		const w = await world();
 		await updateTask(w.ctx, mcp(w.ana.id, w.ws.id), w.task.id, {
-			title: "Por agente",
+			title: "By agent",
 		});
 		const page = await listTasks(w.ctx, as(w.ana.id), {
 			projectId: w.project.id,
@@ -52,10 +52,10 @@ describe("editedByAgent on task summaries", () => {
 		const before = await getTaskById(w.ctx, as(w.ana.id), w.task.id);
 		expect("editedByAgent" in before).toBe(false);
 		await updateTask(w.ctx, mcp(w.ana.id, w.ws.id), w.task.id, {
-			title: "Por agente",
+			title: "By agent",
 		});
 		w.ctx.advance(1000);
-		await updateTask(w.ctx, as(w.ana.id), w.task.id, { title: "Por Ana" });
+		await updateTask(w.ctx, as(w.ana.id), w.task.id, { title: "By Ana" });
 		const after = await getTaskById(w.ctx, as(w.ana.id), w.task.id);
 		expect("editedByAgent" in after).toBe(false);
 	});
@@ -65,7 +65,7 @@ describe("undoneAt on history events", () => {
 	it("is the instant of the undo, and null before", async () => {
 		const w = await world();
 		const agent = mcp(w.ana.id, w.ws.id);
-		await updateTask(w.ctx, agent, w.task.id, { title: "Por agente" });
+		await updateTask(w.ctx, agent, w.task.id, { title: "By agent" });
 		const read = async () =>
 			(await listActivity(w.ctx, as(w.ana.id), w.task.id, { limit: 50 })).items
 				.flatMap((i) => (i.type === "event" ? [i.event] : []))

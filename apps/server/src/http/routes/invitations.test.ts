@@ -32,12 +32,12 @@ describe("POST and GET /workspaces/:ws/invitations", () => {
 	it("creates an invitation (201 with url and emailed) and lists it", async () => {
 		const { ana, ws } = await boot();
 		const res = await ana.post<Created>(`/workspaces/${ws.slug}/invitations`, {
-			email: "nueva@example.com",
+			email: "newcomer@example.com",
 			role: "member",
 		});
 		expect(res.status).toBe(201);
 		expect(res.body.invitation).toMatchObject({
-			email: "nueva@example.com",
+			email: "newcomer@example.com",
 			role: "member",
 		});
 		expect(res.body.url).toMatch(/^https:\/\/pulso\.test\/invite\//);
@@ -111,7 +111,7 @@ describe("invitations by token", () => {
 		const created = await ana.post<Created>(
 			`/workspaces/${ws.slug}/invitations`,
 			{
-				email: "nueva@example.com",
+				email: "newcomer@example.com",
 				role: "guest",
 			},
 		);
@@ -122,7 +122,7 @@ describe("invitations by token", () => {
 			);
 		expect(res.status).toBe(200);
 		expect(res.body).toMatchObject({
-			workspaceName: "Equipo Uno",
+			workspaceName: "Team One",
 			role: "guest",
 			accountExists: false,
 		});
@@ -141,12 +141,12 @@ describe("invitations by token", () => {
 			user: { email: string };
 			workspace: { slug: string };
 		}>(`/invitations/by-token/${tokenOf(created.body.url)}/accept`, {
-			email: "nueva@example.com",
-			name: "Nueva",
-			password: "contraseña de nueva",
+			email: "newcomer@example.com",
+			name: "Newcomer",
+			password: "password of new",
 		});
 		expect(res.status).toBe(200);
-		expect(res.body.user.email).toBe("nueva@example.com");
+		expect(res.body.user.email).toBe("newcomer@example.com");
 		expect(res.res.headers.get("set-cookie")).toContain("HttpOnly");
 		expect(res.text).not.toContain("sessionToken");
 		expect((await newcomer.get("/auth/me")).status).toBe(200);
@@ -154,9 +154,9 @@ describe("invitations by token", () => {
 
 	it("accepts with an existing session without a new cookie", async () => {
 		const { ana, bea } = await boot();
-		await ana.post("/workspaces", { name: "Otro Espacio" });
+		await ana.post("/workspaces", { name: "Other Space" });
 		const created = await ana.post<Created>(
-			"/workspaces/otro-espacio/invitations",
+			"/workspaces/other-space/invitations",
 			{
 				role: "member",
 			},
@@ -166,7 +166,7 @@ describe("invitations by token", () => {
 			{},
 		);
 		expect(res.status).toBe(200);
-		expect(res.body.workspace.slug).toBe("otro-espacio");
+		expect(res.body.workspace.slug).toBe("other-space");
 		expect(res.res.headers.get("set-cookie")).toBeNull();
 	});
 
@@ -189,7 +189,7 @@ describe("invitations by token", () => {
 			.post<ErrorBody>(
 				`/invitations/by-token/${tokenOf(created.body.url)}/accept`,
 				{
-					email: "nueva@example.com",
+					email: "newcomer@example.com",
 				},
 			);
 		expect(res.status).toBe(422);
@@ -227,11 +227,11 @@ describe("admin of another workspace", () => {
 			},
 		);
 		const me = await ana.get<{ user: { id: string } }>("/auth/me");
-		await ana.post("/workspaces", { name: "Otro Espacio" });
+		await ana.post("/workspaces", { name: "Other Space" });
 		const other = await t.addMember({
-			workspace: "otro-espacio",
+			workspace: "other-space",
 			inviterId: me.body.user.id,
-			email: "otra@example.com",
+			email: "another@example.com",
 			role: "admin",
 		});
 		const list = await other.client.get<ErrorBody>(

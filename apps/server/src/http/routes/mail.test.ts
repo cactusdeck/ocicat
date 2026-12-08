@@ -7,15 +7,15 @@ type ErrorBody = {
 	error: { code: string; message: string; details?: { field?: string } };
 };
 
-const PASSWORD = "clave-super-secreta";
+const PASSWORD = "top-secret-key";
 
 const SETTINGS = {
-	host: "smtp.miempresa.com",
+	host: "smtp.mycompany.com",
 	port: 587,
 	security: "starttls",
 	username: "u",
 	password: PASSWORD,
-	fromAddress: "no-reply@miempresa.com",
+	fromAddress: "no-reply@mycompany.com",
 	fromName: "Pulso",
 };
 
@@ -99,7 +99,7 @@ describe("GET/PUT /admin/mail", () => {
 		expect(saved.status).toBe(200);
 		expect(saved.body).toMatchObject({
 			source: "settings",
-			host: "smtp.miempresa.com",
+			host: "smtp.mycompany.com",
 			hasPassword: true,
 		});
 		expect(saved.text).not.toContain(PASSWORD);
@@ -179,7 +179,7 @@ describe("POST /admin/mail/test", () => {
 		expect(sent).toEqual([
 			{
 				conn: {
-					host: "smtp.miempresa.com",
+					host: "smtp.mycompany.com",
 					port: 587,
 					security: "starttls",
 					username: "u",

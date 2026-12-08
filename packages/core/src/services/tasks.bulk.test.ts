@@ -44,7 +44,7 @@ const tokenActor = (
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 		...over,
 	},
 });
@@ -53,15 +53,15 @@ describe("createTasks", () => {
 	it("creates 1..20 tasks in one transaction with consecutive numbers", async () => {
 		const { ctx, ana, project, ws } = await setupTasks();
 		const out = await createTasks(ctx, as(ana.id), [
-			{ projectId: project.id, title: "Uno" },
-			{ projectId: project.id, title: "Dos", priority: "high" },
-			{ projectId: project.id, title: "Tres" },
+			{ projectId: project.id, title: "One" },
+			{ projectId: project.id, title: "Two", priority: "high" },
+			{ projectId: project.id, title: "Three" },
 		]);
 		expect(out.map((t) => t.ref)).toEqual(["PUL-1", "PUL-2", "PUL-3"]);
 		expect(out[1]?.priority).toBe("high");
 		ctx.batches.length = 0;
 		await createTasks(ctx, as(ana.id), [
-			{ projectId: project.id, title: "Cuatro" },
+			{ projectId: project.id, title: "Four" },
 		]);
 		expect(ctx.batches).toHaveLength(1);
 		expect(ws.id).toBeTruthy();
@@ -89,7 +89,7 @@ describe("createTasks", () => {
 		const { ctx, ana, project } = await setupTasks();
 		const e = await rejection(
 			createTasks(ctx, as(ana.id), [
-				{ projectId: project.id, title: "Bien" },
+				{ projectId: project.id, title: "Good" },
 				{ projectId: project.id, title: "Mal", statusId: "nope" },
 			]),
 		);
@@ -103,7 +103,7 @@ describe("createTasks", () => {
 		const { ctx, ana, project, ws } = await setupTasks();
 		const actor = tokenActor(ana.id, ws.id);
 		const [t] = await createTasks(ctx, actor, [
-			{ projectId: project.id, title: "Por MCP" },
+			{ projectId: project.id, title: "By MCP" },
 		]);
 		const [ev] = await ctx.db
 			.select()
@@ -113,7 +113,7 @@ describe("createTasks", () => {
 			kind: "created",
 			via: "mcp",
 			tokenId: "tok-1",
-			tokenName: "portátil",
+			tokenName: "laptop",
 			clientName: "Claude",
 			agentSessionId: "mcp-1",
 		});
@@ -264,7 +264,7 @@ describe("agent wake-up deliveries", () => {
 		});
 		const plain = await createAgent(w.ctx, session(w.ana.id), {
 			workspaceId: w.ws.id,
-			name: "Sin webhook",
+			name: "No webhook",
 		});
 		await makeAgentWebhook(w.ctx, { userId: agent.id });
 		const t = await seedTask(w.ctx, {
@@ -400,8 +400,8 @@ describe("description edit merging (C7)", () => {
 		const b = tokenActor(ana.id, ws.id, {}, "sess-B");
 		const c = tokenActor(ana.id, ws.id, { clientName: "Cursor" }, "sess-A");
 		const d = tokenActor(ana.id, ws.id, { id: "tok-2" }, "sess-A");
-		await edit(a, "uno");
-		await edit(a, "dos");
+		await edit(a, "one");
+		await edit(a, "two");
 		const rows = async () =>
 			(await ctx.db.select().from(taskEvents).orderBy(asc(taskEvents.id)))
 				.filter((e) => e.kind === "description")
@@ -416,12 +416,12 @@ describe("description edit merging (C7)", () => {
 				session: "sess-A",
 				client: "Claude",
 				token: "tok-1",
-				data: { from: "", to: "dos" },
+				data: { from: "", to: "two" },
 			},
 		]);
-		await edit(b, "tres");
-		await edit(c, "cuatro");
-		await edit(d, "cinco");
+		await edit(b, "three");
+		await edit(c, "four");
+		await edit(d, "five");
 		const all = await rows();
 		expect(all.map((r) => [r.session, r.client, r.token])).toEqual([
 			["sess-A", "Claude", "tok-1"],
@@ -429,7 +429,7 @@ describe("description edit merging (C7)", () => {
 			["sess-A", "Cursor", "tok-1"],
 			["sess-A", "Claude", "tok-2"],
 		]);
-		expect(all[1]?.data).toEqual({ from: "dos", to: "tres" });
+		expect(all[1]?.data).toEqual({ from: "two", to: "three" });
 	});
 });
 
@@ -441,7 +441,7 @@ describe("comment_added events", () => {
 			statusId: status("Por hacer").id,
 		});
 		const c = await createComment(ctx, tokenActor(ana.id, ws.id), t.id, {
-			body: "texto secreto",
+			body: "secret text",
 		});
 		const [ev] = (await ctx.db.select().from(taskEvents)).filter(
 			(e) => e.kind === "comment_added",
@@ -454,7 +454,7 @@ describe("comment_added events", () => {
 			agentSessionId: "mcp-1",
 			actorId: ana.id,
 		});
-		expect(ev?.data).not.toContain("secreto");
+		expect(ev?.data).not.toContain("secret");
 		expect(await ctx.db.select().from(taskLabels)).toHaveLength(0);
 	});
 });

@@ -22,7 +22,7 @@ describe("getTask / resolveTask", () => {
 		const { ctx, ana, ws, project } = await setupTasks();
 		const t = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Primera",
+			title: "First",
 		});
 		await updateProject(ctx, as(ana.id), project.id, { key: "WEB" });
 		for (const ref of ["PUL-1", "pul-1", "WEB-1", t.id]) {
@@ -65,7 +65,7 @@ describe("getTask / resolveTask", () => {
 		});
 		const other = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Otra",
+			title: "Another",
 		});
 		await ctx.db.insert(taskRelations).values([
 			{
@@ -109,7 +109,7 @@ describe("getTask / resolveTask", () => {
 		const { ctx, ana, project, status } = await setupTasks();
 		const parent = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Padre",
+			title: "Parent",
 		});
 		const mk = (title: string, statusName?: string) =>
 			createTask(ctx, as(ana.id), {
@@ -135,7 +135,7 @@ describe("access: nobody without access learns anything", () => {
 		});
 		const t = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Título secreto",
+			title: "Secret title",
 		});
 		for (const ref of [t.id, "PUL-1", "nope"]) {
 			const e = await rejection(getTask(ctx, as(bob.id), ws.id, ref));
@@ -153,7 +153,7 @@ describe("access: nobody without access learns anything", () => {
 			.insert(projectMembers)
 			.values({ projectId: project.id, userId: bob.id, createdAt: 0 });
 		expect((await getTask(ctx, as(bob.id), ws.id, "PUL-1")).title).toBe(
-			"Título secreto",
+			"Secret title",
 		);
 	});
 
@@ -187,12 +187,12 @@ describe("listTasks", () => {
 	async function seven() {
 		const f = await setupTasks();
 		const titles = [
-			"Arreglar Login",
-			"Pagos",
-			"Diseño 100% listo",
-			"Tarea_con_guion",
-			"Otra",
-			"Más",
+			"Fix Login",
+			"Payments",
+			"Design 100% ready",
+			"Task_with_underscore",
+			"Another",
+			"More",
 			"Final",
 		];
 		const made = [];
@@ -201,7 +201,7 @@ describe("listTasks", () => {
 				await createTask(f.ctx, as(f.ana.id), {
 					projectId: f.project.id,
 					title,
-					description: "texto largo",
+					description: "long text",
 				}),
 			);
 		return { ...f, made };
@@ -267,7 +267,7 @@ describe("listTasks", () => {
 			q: "logín",
 			limit: 10,
 		});
-		expect(login.items.map((i) => i.title)).toEqual(["Arreglar Login"]);
+		expect(login.items.map((i) => i.title)).toEqual(["Fix Login"]);
 		const ref = await listTasks(ctx, as(ana.id), {
 			projectId: project.id,
 			q: "PUL-2",
@@ -293,8 +293,8 @@ describe("listTasks", () => {
 					limit: 20,
 				})
 			).items.map((i) => i.title);
-		expect(await q("%")).toEqual(["Diseño 100% listo"]);
-		expect(await q("_")).toEqual(["Tarea_con_guion"]);
+		expect(await q("%")).toEqual(["Design 100% ready"]);
+		expect(await q("_")).toEqual(["Task_with_underscore"]);
 		expect(await q("t_r")).toEqual([]);
 		expect(await q("\\")).toEqual([]);
 	});
@@ -303,7 +303,7 @@ describe("listTasks", () => {
 		const { ctx, ana, project, made, status } = await seven();
 		const child = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Hija",
+			title: "Child",
 			parentId: made[0]?.id,
 			statusId: status("En curso").id,
 		});

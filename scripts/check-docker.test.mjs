@@ -42,7 +42,7 @@ test("backupDirOf finds the folder in the output of `pulso backup`", () => {
 	const out =
 		"Backup created in /data/backups/20261115-211753 (492 KB).\nIncludes the database.\n";
 	assert.equal(backupDirOf(out), "/data/backups/20261115-211753");
-	assert.throws(() => backupDirOf("nada"), /backup folder/);
+	assert.throws(() => backupDirOf("nothing"), /backup folder/);
 });
 
 /** A clock that only moves when the code sleeps. */

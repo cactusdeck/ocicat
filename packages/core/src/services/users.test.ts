@@ -18,16 +18,16 @@ describe("updateProfile", () => {
 		const { user } = await seedSetup(ctx);
 		const actor = { kind: "user", userId: user.id, via: "web" } as const;
 		const out = await updateProfile(ctx, actor, {
-			name: "  Ana María ",
+			name: "  Ana Maria ",
 			theme: "dark",
 		});
 		expect(out).toMatchObject({
-			name: "Ana María",
+			name: "Ana Maria",
 			theme: "dark",
 			locale: "es",
 		});
 		expect(await updateProfile(ctx, actor, {})).toMatchObject({
-			name: "Ana María",
+			name: "Ana Maria",
 		});
 	});
 

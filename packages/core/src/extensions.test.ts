@@ -74,7 +74,7 @@ describe("ext.* actions and the order of the checks", () => {
 			workspaceId: s.ws.id,
 			projectId: s.project.id,
 		} as const;
-		const stranger = await seedUser(s.ctx, { name: "Sin rol" });
+		const stranger = await seedUser(s.ctx, { name: "No role" });
 		const off = await seedUser(s.ctx, { name: "Apagada", disabledAt: 1 });
 
 		// No role anywhere: never an instance admin, never a workspace creator.
@@ -196,7 +196,7 @@ describe("ext.* actions and the order of the checks", () => {
 			workspaceId: s.ws.id,
 			projectId: s.project.id,
 		} as const;
-		const stranger = await seedUser(s.ctx, { name: "Sin rol" });
+		const stranger = await seedUser(s.ctx, { name: "No role" });
 		for (const who of [as(s.bob.id), as(stranger.id)]) {
 			for (const action of ["instance.manage", "workspace.create"] as const)
 				for (const resource of [instance, ws, project])
@@ -295,7 +295,7 @@ describe("task event listeners", () => {
 		const s = await setupTasks();
 		const task = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Uno",
+			title: "One",
 		});
 		const seen: TaskEventsHookArgs[] = [];
 		s.ctx.hooks.taskEvents = [
@@ -308,7 +308,7 @@ describe("task event listeners", () => {
 					});
 			},
 		];
-		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" });
+		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Two" });
 		expect(await auditRows(s.ctx)).toEqual([`audit:${task.id}`]);
 		expect(seen).toHaveLength(1);
 		const args = expectDefined(seen[0]);
@@ -323,7 +323,7 @@ describe("task event listeners", () => {
 		await withWebhook(s);
 		const task = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Uno",
+			title: "One",
 		});
 		const deliveries = (await s.ctx.db.select().from(webhookEventDeliveries))
 			.length;
@@ -336,7 +336,7 @@ describe("task event listeners", () => {
 			},
 		];
 		const err = await rejection(
-			updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" }),
+			updateTask(s.ctx, as(s.ana.id), task.id, { title: "Two" }),
 		);
 		expect(err?.message).toBe("audit full");
 		await afterCommitIdle(s.ctx);
@@ -344,7 +344,7 @@ describe("task event listeners", () => {
 			.select({ title: tasks.title })
 			.from(tasks)
 			.where(eq(tasks.id, task.id));
-		expect(row?.title).toBe("Uno");
+		expect(row?.title).toBe("One");
 		expect((await s.ctx.db.select().from(webhookEventDeliveries)).length).toBe(
 			deliveries,
 		);
@@ -356,7 +356,7 @@ describe("task event listeners", () => {
 		const s = await setupTasks();
 		const task = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Uno",
+			title: "One",
 		});
 		const after: { e: AfterCommitEvent; title: string | undefined }[] = [];
 		s.ctx.hooks.afterCommit = [
@@ -369,11 +369,11 @@ describe("task event listeners", () => {
 				after.push({ e, title: row?.title });
 			},
 		];
-		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" });
+		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Two" });
 		await afterCommitIdle(s.ctx);
 		expect(after).toHaveLength(1);
 		const first = expectDefined(after[0]);
-		expect(first.title).toBe("Dos");
+		expect(first.title).toBe("Two");
 		expect(first.e.kind).toBe("task");
 		if (first.e.kind !== "task") return;
 		expect(first.e.actor).toEqual(as(s.ana.id));
@@ -385,7 +385,7 @@ describe("task event listeners", () => {
 		const s = await setupTasks();
 		const task = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Uno",
+			title: "One",
 		});
 		let second = 0;
 		s.ctx.hooks.afterCommit = [
@@ -396,7 +396,7 @@ describe("task event listeners", () => {
 				second++;
 			},
 		];
-		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" });
+		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Two" });
 		await afterCommitIdle(s.ctx);
 		expect(second).toBe(1);
 		expect(s.ctx.warnings.some((w) => w.includes("mailbox down"))).toBe(true);
@@ -406,7 +406,7 @@ describe("task event listeners", () => {
 		const s = await setupTasks();
 		const task = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Uno",
+			title: "One",
 		});
 		// Its message throws, and what that throws throws again when read.
 		const poisoned = new Error("x");
@@ -424,12 +424,12 @@ describe("task event listeners", () => {
 				second++;
 			},
 		];
-		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" });
+		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Two" });
 		await within(afterCommitIdle(s.ctx), 1000);
 		expect(second).toBe(1);
 		expect(s.ctx.warnings.some((w) => w.includes(UNREADABLE))).toBe(true);
 		// The chain is not poisoned: the next commit's work runs too.
-		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Tres" });
+		await updateTask(s.ctx, as(s.ana.id), task.id, { title: "Three" });
 		await within(afterCommitIdle(s.ctx), 1000);
 		expect(second).toBe(2);
 	});
@@ -438,7 +438,7 @@ describe("task event listeners", () => {
 		const s = await setupTasks();
 		const task = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Uno",
+			title: "One",
 		});
 		s.ctx.hooks.afterCommit = [
 			async () => {
@@ -450,7 +450,7 @@ describe("task event listeners", () => {
 			},
 		];
 		await within(
-			updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" }),
+			updateTask(s.ctx, as(s.ana.id), task.id, { title: "Two" }),
 			1000,
 		);
 		await within(afterCommitIdle(s.ctx), 1000);
@@ -462,7 +462,7 @@ describe("task event listeners", () => {
 			const s = await setupTasks();
 			const task = await createTask(s.ctx, as(s.ana.id), {
 				projectId: s.project.id,
-				title: "Uno",
+				title: "One",
 			});
 			const outer: TestCtx = s.ctx;
 			s.ctx.hooks.taskEvents = [
@@ -472,17 +472,17 @@ describe("task event listeners", () => {
 			];
 			const t0 = Date.now();
 			const err = await within(
-				rejection(updateTask(s.ctx, as(s.ana.id), task.id, { title: "Dos" })),
+				rejection(updateTask(s.ctx, as(s.ana.id), task.id, { title: "Two" })),
 				1000,
 			);
 			expect(Date.now() - t0).toBeLessThan(1000);
 			expect(err?.message).toMatch(/cannot be nested/);
 			s.ctx.hooks.taskEvents = [];
 			const next = await within(
-				updateTask(s.ctx, as(s.ana.id), task.id, { title: "Tres" }),
+				updateTask(s.ctx, as(s.ana.id), task.id, { title: "Three" }),
 				1000,
 			);
-			expect(next.title).toBe("Tres");
+			expect(next.title).toBe("Three");
 		});
 
 	it("a group undo that cannot finish reaches no listener: no taskEvents call, no rows, no afterCommit", async () => {
@@ -494,7 +494,7 @@ describe("task event listeners", () => {
 		};
 		const task = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Uno",
+			title: "One",
 		});
 		// One change of two dates by the agent: one undo group.
 		await updateTask(s.ctx, agent, task.id, {
@@ -557,7 +557,7 @@ describe("task event listeners", () => {
 			s.ws.id,
 			{ source: "jira", fileName: "x.csv" },
 			byteStream(
-				"Summary,Issue key,Status\nUna,IMP-1,To Do\nDos,IMP-2,To Do\n",
+				"Summary,Issue key,Status\nOne,IMP-1,To Do\nTwo,IMP-2,To Do\n",
 			),
 		);
 		await readImportFile(s.ctx, job.id);

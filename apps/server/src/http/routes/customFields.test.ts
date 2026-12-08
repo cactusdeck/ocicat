@@ -10,19 +10,19 @@ describe("custom field routes", () => {
 	it("creates, lists, edits, moves, counts usage and deletes", async () => {
 		const { ana, open } = await bootWork();
 		const sel = await ana.post<CustomFieldDTO>(`/projects/${open.id}/fields`, {
-			name: "Entorno",
+			name: "Environment",
 			kind: "select",
 			options: [{ name: "Prod" }, { name: "Dev" }],
 		});
 		expect(sel.status).toBe(201);
 		const txt = await ana.post<CustomFieldDTO>(`/projects/${open.id}/fields`, {
-			name: "Nota",
+			name: "Note",
 			kind: "text",
 		});
 		expect(txt.status).toBe(201);
 
 		const list = await ana.get<CustomFieldDTO[]>(`/projects/${open.id}/fields`);
-		expect(list.body.map((f) => f.name)).toEqual(["Entorno", "Nota"]);
+		expect(list.body.map((f) => f.name)).toEqual(["Environment", "Note"]);
 
 		const renamed = await ana.patch<CustomFieldDTO>(`/fields/${sel.body.id}`, {
 			name: "Ambiente",
@@ -37,7 +37,7 @@ describe("custom field routes", () => {
 		const after = await ana.get<CustomFieldDTO[]>(
 			`/projects/${open.id}/fields`,
 		);
-		expect(after.body.map((f) => f.name)).toEqual(["Nota", "Ambiente"]);
+		expect(after.body.map((f) => f.name)).toEqual(["Note", "Ambiente"]);
 
 		const prod = sel.body.options[0]?.id ?? "";
 		const task = await ana.post<TaskDetailDTO>("/tasks", {
@@ -63,7 +63,7 @@ describe("custom field routes", () => {
 	it("values and type travel in POST and PATCH /tasks; the epic link too", async () => {
 		const { ana, open } = await bootWork();
 		const f = await ana.post<CustomFieldDTO>(`/projects/${open.id}/fields`, {
-			name: "Horas",
+			name: "Hours",
 			kind: "number",
 		});
 		const epic = await ana.post<TaskDetailDTO>("/tasks", {
@@ -74,7 +74,7 @@ describe("custom field routes", () => {
 		expect(epic.body.type).toBe("epic");
 		const task = await ana.post<TaskDetailDTO>("/tasks", {
 			projectId: open.id,
-			title: "Hija",
+			title: "Child",
 			type: "bug",
 			epicId: epic.body.id,
 			fields: { [f.body.id]: 3 },
@@ -94,7 +94,7 @@ describe("custom field routes", () => {
 	it("search reports ignoredConditions for a deleted field", async () => {
 		const { ana, ws, open } = await bootWork();
 		const f = await ana.post<CustomFieldDTO>(`/projects/${open.id}/fields`, {
-			name: "Nota",
+			name: "Note",
 			kind: "text",
 		});
 		await ana.delete(`/fields/${f.body.id}`);
@@ -115,7 +115,7 @@ describe("custom field routes", () => {
 	it("a stranger sees 404; a guest with a grant reads but cannot manage (403)", async () => {
 		const { ana, gus, open } = await bootWork();
 		const f = await ana.post<CustomFieldDTO>(`/projects/${open.id}/fields`, {
-			name: "Nota",
+			name: "Note",
 			kind: "text",
 		});
 		const blind = await gus.client.get<ErrorBody>(
@@ -150,7 +150,7 @@ describe("custom field routes", () => {
 		const f = await s.ana.post<CustomFieldDTO>(
 			`/projects/${s.open.id}/fields`,
 			{
-				name: "Nota",
+				name: "Note",
 				kind: "text",
 			},
 		);
@@ -190,12 +190,12 @@ describe("custom field routes", () => {
 			"/tasks",
 			{
 				projectId: s.open.id,
-				title: "Con valor",
-				fields: { [f.body.id]: "hola" },
+				title: "With a value",
+				fields: { [f.body.id]: "hello" },
 			},
 			bearer(write.token),
 		);
 		expect(set.status).toBe(201);
-		expect(set.body.fields[f.body.id]).toBe("hola");
+		expect(set.body.fields[f.body.id]).toBe("hello");
 	});
 });

@@ -88,11 +88,11 @@ describe("a task in a milestone", () => {
 		const ws2 = await seedWorkspace(s.ctx);
 		const foreign = await seedMilestone(s.ctx, {
 			workspaceId: ws2.id,
-			name: "Ajeno",
+			name: "Alien",
 		});
 		const closed = await seedMilestone(s.ctx, {
 			workspaceId: s.ws.id,
-			name: "Cerrado",
+			name: "Closed",
 			closedAt: 5,
 		});
 		for (const id of [foreign.id, closed.id, "nope"]) {
@@ -121,7 +121,7 @@ describe("a task in a milestone", () => {
 			.update(milestones)
 			.set({ closedAt: 9 })
 			.where(eq(milestones.id, s.m1.id));
-		const again = await updateTask(s.ctx, s.actor, t.id, { title: "Otro" });
+		const again = await updateTask(s.ctx, s.actor, t.id, { title: "Other" });
 		expect(again.milestoneId).toBe(s.m1.id);
 	});
 });
@@ -131,7 +131,7 @@ describe("a guest and milestones", () => {
 		const s = await setup();
 		const t = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Con hito",
+			title: "With a milestone",
 			milestoneId: s.m1.id,
 		});
 		const page = await listTasks(s.ctx, s.guest, { projectId: s.project.id });

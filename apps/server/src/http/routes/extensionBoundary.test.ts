@@ -664,14 +664,14 @@ describe("a module's failure", { timeout: 30_000 }, () => {
 			() =>
 				new ReadableStream({
 					start(controller) {
-						controller.enqueue("uno,");
-						controller.enqueue(bytes("dos"));
+						controller.enqueue("one,");
+						controller.enqueue(bytes("two"));
 						controller.close();
 					},
 				}),
 		);
 		const { port } = await listen(w.t.app);
-		expect((await send(port, `${EXT}/body`).done).text).toBe("uno,dos");
+		expect((await send(port, `${EXT}/body`).done).text).toBe("one,two");
 	});
 
 	// A response whose own fields throw when read: Pulso reads them while the
@@ -680,11 +680,11 @@ describe("a module's failure", { timeout: 30_000 }, () => {
 		"a statusText that throws, no body": () =>
 			poisoned(null, "statusText", () => new Error(SECRET)),
 		"a statusText that throws, with a body": () =>
-			poisoned("cuerpo", "statusText", () => new Error(SECRET)),
+			poisoned("body", "statusText", () => new Error(SECRET)),
 		"headers that throw what cannot be read, no body": () =>
 			poisoned(null, "headers", () => Object.create(null)),
 		"headers that throw what cannot be read, with a body": () =>
-			poisoned("cuerpo", "headers", () => Object.create(null)),
+			poisoned("body", "headers", () => Object.create(null)),
 	};
 	function poisoned(
 		body: string | null,
@@ -730,7 +730,7 @@ describe("a module's failure", { timeout: 30_000 }, () => {
 		[
 			"a string",
 			() => {
-				throw "texto";
+				throw "text";
 			},
 		],
 		[
@@ -1063,7 +1063,7 @@ describe("publicPosts", { timeout: 30_000 }, () => {
 		`${ACS}#x`,
 		`${EXT}/saml`,
 		"/api/v1/ext/%73ample/saml/acs",
-		"/api/v1/ext/otra/saml/acs",
+		"/api/v1/ext/other/saml/acs",
 		"/api/v1/%65xt/sample/saml/acs",
 		"/%61pi/v1/ext/sample/saml/acs",
 	];
@@ -1223,7 +1223,7 @@ describe("the 10 MB cap on a body", { timeout: 30_000 }, () => {
 				routes.post("/wrap", async (c) => {
 					ran++;
 					await c.req.arrayBuffer().catch(() => {
-						throw new Error("no se pudo leer");
+						throw new Error("could not read");
 					});
 					return c.json({ ok: true });
 				});
@@ -1818,7 +1818,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 						origin: w.t.config.publicUrl,
 						"content-type": "application/json",
 					},
-					body: JSON.stringify({ projectId: w.open.id, title: "Uno" }),
+					body: JSON.stringify({ projectId: w.open.id, title: "One" }),
 				}).done,
 				5_000,
 			);
@@ -1830,7 +1830,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 			// The write queue goes on.
 			const again = await w.ana.post("/tasks", {
 				projectId: w.open.id,
-				title: "Dos",
+				title: "Two",
 			});
 			expect(again.status).toBe(201);
 		});
@@ -1838,7 +1838,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 		it("failing an export midway never reaches the wire", async () => {
 			const warnings = logging();
 			const w = await world(() => {});
-			for (const title of ["Uno", "Dos"])
+			for (const title of ["One", "Two"])
 				await createTask(w.t.ctx, w.admin, { projectId: w.open.id, title });
 			const { db } = w.t.ctx;
 			const select = db.select.bind(db);
@@ -1899,7 +1899,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 	it("an export failing with an ordinary error does not send its message", async () => {
 		logging();
 		const w = await world(() => {});
-		await createTask(w.t.ctx, w.admin, { projectId: w.open.id, title: "Uno" });
+		await createTask(w.t.ctx, w.admin, { projectId: w.open.id, title: "One" });
 		const { db } = w.t.ctx;
 		const select = db.select.bind(db);
 		const { port } = await listen({
@@ -2021,7 +2021,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 					status: 204,
 					statusText: "",
 					get headers(): Headers {
-						throw "cabeceras rotas";
+						throw "broken headers";
 					},
 				};
 				return res as unknown as Response;

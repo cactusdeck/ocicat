@@ -156,16 +156,16 @@ describe("filter by cycle", () => {
 
 	it("combines with other conditions", async () => {
 		const w = await world();
-		const hecho = w.status("Hecho").id;
+		const done = w.status("Hecho").id;
 		await seedTask(w.ctx, {
 			projectId: w.project.id,
-			statusId: hecho,
+			statusId: done,
 			title: "done now",
 			cycleId: w.current.id,
 		});
 		const both = await w.titles([
 			is(["current"]),
-			{ field: "status", op: "is", values: [hecho] },
+			{ field: "status", op: "is", values: [done] },
 		]);
 		expect(both).toEqual(["done now"]);
 	});

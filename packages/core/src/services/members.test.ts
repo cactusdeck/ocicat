@@ -68,7 +68,7 @@ describe("listMembers", () => {
 	it("lists members by name with their teams in this workspace only", async () => {
 		const { ctx, ana, ws, add } = await setupWs();
 		const zed = await add("member", { name: "Zed" });
-		const other = await createWorkspace(ctx, as(ana.id), { name: "Otro" });
+		const other = await createWorkspace(ctx, as(ana.id), { name: "Other" });
 		await ctx.db.insert(teams).values([
 			{ id: "t1", workspaceId: ws, name: "A", createdAt: 1 },
 			{ id: "t2", workspaceId: other.id, name: "B", createdAt: 1 },
@@ -177,7 +177,7 @@ describe("removeMember", () => {
 	it("removes the member, their team rows here, and keeps the account", async () => {
 		const { ctx, ana, ws, add } = await setupWs();
 		const bob = await add("member");
-		const other = await createWorkspace(ctx, as(ana.id), { name: "Otro" });
+		const other = await createWorkspace(ctx, as(ana.id), { name: "Other" });
 		await ctx.db.insert(teams).values([
 			{ id: "t1", workspaceId: ws, name: "A", createdAt: 1 },
 			{ id: "t2", workspaceId: other.id, name: "B", createdAt: 1 },

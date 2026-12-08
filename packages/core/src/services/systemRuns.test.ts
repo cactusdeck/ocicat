@@ -41,7 +41,7 @@ const tokenActor = (
 		scope: "write",
 		projectIds: null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -49,7 +49,7 @@ const tokenActor = (
 async function world() {
 	const w = await setupTasks();
 	const three = [];
-	for (const title of ["Uno", "Dos", "Tres"])
+	for (const title of ["One", "Two", "Three"])
 		three.push(
 			await seedTask(w.ctx, {
 				projectId: w.project.id,
@@ -97,20 +97,20 @@ describe("system runs: the run id", () => {
 		expect(SYSTEM_RUN_ID.test(RUN)).toBe(true);
 		expect(SYSTEM_RUN_ID.test(`ext:${"x".repeat(160)}`)).toBe(true);
 		for (const bad of [
-			"sin-dos-puntos",
+			"without-a-colon",
 			`ext:${"x".repeat(161)}`,
 			"abcd1234.mcp-0001",
 			"Ext:job-1",
 			"e:job-1",
 			"ext:",
-			"ext:con espacio",
+			"ext:with space",
 		])
 			expect(SYSTEM_RUN_ID.test(bad), bad).toBe(false);
 	});
 
 	it("a run id of another shape makes the write fail, and leaves nothing", async () => {
 		const w = await world();
-		for (const bad of ["sin-dos-puntos", `ext:${"x".repeat(161)}`]) {
+		for (const bad of ["without-a-colon", `ext:${"x".repeat(161)}`]) {
 			const error = await rejection(
 				updateTasks(w.ctx, run(bad), w.ids, { priority: "high" }),
 			);
@@ -199,7 +199,7 @@ describe("system runs: undo", () => {
 		const w = await world();
 		await updateTasks(w.ctx, run(), w.ids, { priority: "high" });
 		expect(
-			(await rejection(undoSession(w.ctx, w.admin, RUN, "otro-espacio")))?.code,
+			(await rejection(undoSession(w.ctx, w.admin, RUN, "other-space")))?.code,
 		).toBe("not_found");
 	});
 });
@@ -264,7 +264,7 @@ describe("system runs: Agents and MCP", () => {
 			w.ctx,
 			tokenActor(w.bob.id, w.ws.id, "abcd1234.mcp-0001"),
 			expectDefined(w.ids[0]),
-			{ title: "Por un agente" },
+			{ title: "By an agent" },
 		);
 		const ids = (await listAgentSessions(w.ctx, w.admin, w.ws.id)).map(
 			(s) => s.id,
@@ -279,7 +279,7 @@ describe("system runs: Agents and MCP", () => {
 			w.ctx,
 			tokenActor(w.bob.id, w.ws.id, "abcd1234.mcp-0001"),
 			task,
-			{ title: "Por un agente" },
+			{ title: "By an agent" },
 		);
 		for (let i = 0; i < 100; i++) {
 			w.ctx.advance(1_000);

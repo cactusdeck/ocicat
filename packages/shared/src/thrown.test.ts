@@ -53,14 +53,14 @@ describe("thrownStack", () => {
 
 describe("readableError", () => {
 	it("keeps a PulsoError's code, message and plain details", () => {
-		const original = new PulsoError("validation", "Falta el título", {
+		const original = new PulsoError("validation", "The title is missing", {
 			field: "title",
 		});
 		const out = readableError(original);
 		expect(out).toBeInstanceOf(PulsoError);
 		expect(out).toMatchObject({
 			code: "validation",
-			message: "Falta el título",
+			message: "The title is missing",
 			details: { field: "title" },
 		});
 	});
@@ -130,11 +130,11 @@ describe("readableError", () => {
 	});
 
 	it("turns a PulsoError with an unknown code into a plain Error", () => {
-		const odd = new PulsoError("validation", "raro");
+		const odd = new PulsoError("validation", "odd");
 		Object.defineProperty(odd, "code", { value: "teapot" });
 		const out = readableError(odd);
 		expect(out).not.toBeInstanceOf(PulsoError);
-		expect(out.message).toBe("raro");
+		expect(out.message).toBe("odd");
 	});
 
 	it("keeps a ZodError's issues so it still answers 422", () => {

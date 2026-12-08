@@ -35,17 +35,17 @@ export async function bootWork(
 		role: "guest",
 	});
 	const open = await createProject(t.ctx, admin, ws.id, {
-		name: "Abierto",
+		name: "Open",
 		key: "OPN",
 	});
 	const secret = await createProject(t.ctx, admin, ws.id, {
-		name: "Secreto",
+		name: "Secret",
 		key: "SEC",
 		visibility: "restricted",
 	});
 	const secretTask = await createTask(t.ctx, admin, {
 		projectId: secret.id,
-		title: "Secreta",
+		title: "Classified",
 	});
 	return { t, ana, admin, ws, bea, gus, open, secret, secretTask };
 }

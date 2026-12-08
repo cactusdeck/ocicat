@@ -48,12 +48,12 @@ describe("addAttachment", () => {
 			ctx,
 			as(bob.id),
 			task.id,
-			{ name: "nota.txt", contentType: "text/plain" },
+			{ name: "note.txt", contentType: "text/plain" },
 			bytes(1, 2, 3),
 		);
 		expect(a).toMatchObject({
 			taskId: task.id,
-			name: "nota.txt",
+			name: "note.txt",
 			contentType: "text/plain",
 			size: 3,
 			uploadedBy: bob.id,
@@ -69,7 +69,7 @@ describe("addAttachment", () => {
 		expect(events).toHaveLength(1);
 		expect(JSON.parse(events[0]?.data ?? "{}")).toEqual({
 			attachmentId: a.id,
-			name: "nota.txt",
+			name: "note.txt",
 		});
 	});
 
@@ -113,7 +113,7 @@ describe("addAttachment", () => {
 		expect((await make("a", "Text/HTML; charset=UTF-8")).contentType).toBe(
 			"text/html",
 		);
-		expect((await make("a", "no es un tipo")).contentType).toBe(
+		expect((await make("a", "not a type")).contentType).toBe(
 			"application/octet-stream",
 		);
 		expect((await make("a", "")).contentType).toBe("application/octet-stream");
@@ -223,12 +223,12 @@ describe("addAttachmentStream", () => {
 			ctx,
 			as(bob.id),
 			task.id,
-			{ name: "foto.png", contentType: "image/png" },
+			{ name: "photo.png", contentType: "image/png" },
 			b.stream,
 		);
 		expect(a).toMatchObject({
 			taskId: task.id,
-			name: "foto.png",
+			name: "photo.png",
 			contentType: "image/png",
 			size: PNG.length + 2,
 			uploadedBy: bob.id,

@@ -118,7 +118,7 @@ describe("createS3FileStore", () => {
 		const common = {
 			...base,
 			endpoint: "https://s3.eu-west-1.amazonaws.com",
-			prefix: "equipo/ñ x/",
+			prefix: "team/ñ x/",
 		};
 		const virtual = s3Store(
 			{ ...common, pathStyle: false },
@@ -132,12 +132,12 @@ describe("createS3FileStore", () => {
 		);
 		await path.put(key, new Uint8Array([1]));
 		await collect(path.list("ab"));
-		const enc = "equipo/%C3%B1%20x";
+		const enc = "team/%C3%B1%20x";
 		expect(seen.map((s) => s.url)).toEqual([
 			`https://pulso-files.s3.eu-west-1.amazonaws.com/${enc}/${key}`,
-			`https://pulso-files.s3.eu-west-1.amazonaws.com/?list-type=2&prefix=${encodeURIComponent("equipo/ñ x/")}`,
+			`https://pulso-files.s3.eu-west-1.amazonaws.com/?list-type=2&prefix=${encodeURIComponent("team/ñ x/")}`,
 			`https://s3.eu-west-1.amazonaws.com/pulso-files/${enc}/${key}`,
-			`https://s3.eu-west-1.amazonaws.com/pulso-files?list-type=2&prefix=${encodeURIComponent("equipo/ñ x/ab")}`,
+			`https://s3.eu-west-1.amazonaws.com/pulso-files?list-type=2&prefix=${encodeURIComponent("team/ñ x/ab")}`,
 		]);
 		for (const s of seen)
 			expect(s.auth).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE\//);

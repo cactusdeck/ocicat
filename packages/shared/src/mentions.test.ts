@@ -5,7 +5,10 @@ import { normalizeSearch } from "./text";
 
 describe("extractMentionIds", () => {
 	it("returns unique ids in order of appearance", () => {
-		expect(extractMentionIds("hola <@u1> y <@u2> <@u1>")).toEqual(["u1", "u2"]);
+		expect(extractMentionIds("hello <@u1> and <@u2> <@u1>")).toEqual([
+			"u1",
+			"u2",
+		]);
 	});
 	it("ignores malformed mentions and works repeatedly", () => {
 		expect(extractMentionIds("<@> @u1 <@a b>")).toEqual([]);

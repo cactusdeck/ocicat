@@ -54,7 +54,7 @@ const mcp = (
 		scope: over.scope ?? "write",
 		projectIds: over.projectIds ?? null,
 		clientName: "Claude",
-		name: "portátil",
+		name: "laptop",
 	},
 });
 
@@ -62,8 +62,8 @@ async function agentsWorld() {
 	const w = await setupTasks();
 	const mk = (name: string) =>
 		createAgent(w.ctx, session(w.ana.id), { workspaceId: w.ws.id, name });
-	const bot1 = await mk("Bot uno");
-	const bot2 = await mk("Bot dos");
+	const bot1 = await mk("Bot one");
+	const bot2 = await mk("Bot two");
 	return { ...w, bot1, bot2 };
 }
 
@@ -131,7 +131,7 @@ describe("myQueue", () => {
 		const seeded = await seedProject(ctx, {
 			workspaceId: ws.id,
 			key: "OTH",
-			name: "Otro",
+			name: "Other",
 		});
 		const other = seeded.project;
 		const mk = async (projectId: string, title: string) => {
@@ -145,12 +145,12 @@ describe("myQueue", () => {
 			});
 			await assign(ctx, t.id, ana.id);
 		};
-		await mk(project.id, "aqui");
-		await mk(other.id, "alli");
+		await mk(project.id, "here");
+		await mk(other.id, "there");
 		const one = await myQueue(ctx, as(ana.id), ws.id, {
 			projectId: project.id,
 		});
-		expect(one.items.map((t) => t.title)).toEqual(["aqui"]);
+		expect(one.items.map((t) => t.title)).toEqual(["here"]);
 		expect(one.total).toBe(1);
 		const none = await myQueue(ctx, as(ana.id), ws.id, {
 			projectId: "no-such-project",
@@ -218,7 +218,7 @@ describe("myQueue", () => {
 		const page = await myQueue(ctx, actor, ws.id, {});
 		expect(page.items.map((t) => t.title)).toEqual(["in PUL"]);
 		expect(page.items[0]?.claim?.userId).toBe(bot1.id);
-		expect(page.items[0]?.claim?.name).toBe("Bot uno");
+		expect(page.items[0]?.claim?.name).toBe("Bot one");
 		expect(ana.id).not.toBe(bot1.id);
 	});
 
@@ -247,7 +247,7 @@ describe("claimTask / releaseClaim", () => {
 		const { ctx, t, a1 } = await world();
 		const first = await claimTask(ctx, a1, t.id);
 		expect(first.expiresAt).toBe(ctx.now() + CLAIM_TTL_MS);
-		expect(first.task.claim?.name).toBe("Bot uno");
+		expect(first.task.claim?.name).toBe("Bot one");
 		ctx.advance(10 * 60_000);
 		const again = await claimTask(ctx, a1, t.id);
 		expect(again.expiresAt).toBe(ctx.now() + CLAIM_TTL_MS);
@@ -261,7 +261,7 @@ describe("claimTask / releaseClaim", () => {
 		const e = await rejection(claimTask(ctx, a2, t.id));
 		expect(e?.code).toBe("conflict");
 		expect(e?.details).toMatchObject({
-			claimedBy: { userId: bot1.id, name: "Bot uno" },
+			claimedBy: { userId: bot1.id, name: "Bot one" },
 			expiresAt: first.expiresAt,
 		});
 	});
@@ -361,7 +361,7 @@ describe("claimTask / releaseClaim", () => {
 		await claimTask(ctx, a1, t.id);
 		const out = await updateTask(ctx, as(ana.id), t.id, { title: "Nuevo" });
 		expect(out.title).toBe("Nuevo");
-		expect(out.claim?.name).toBe("Bot uno");
+		expect(out.claim?.name).toBe("Bot one");
 	});
 });
 
@@ -373,12 +373,12 @@ describe("getContext / setAgentInstructions", () => {
 			ctx,
 			as(ana.id),
 			project.id,
-			"Responde en español.",
+			"Answer in English.",
 		);
 		const actor = mcp(ana.id, ws.id);
 		const out = await getContext(ctx, actor, "pul");
 		expect(out.project.key).toBe("PUL");
-		expect(out.instructions).toBe("Responde en español.");
+		expect(out.instructions).toBe("Answer in English.");
 		expect(out.statuses.map((s) => s.name)).toEqual([
 			"Por hacer",
 			"En curso",
@@ -405,11 +405,11 @@ describe("getContext / setAgentInstructions", () => {
 		const { ctx, ana, ws, project } = await agentsWorld();
 		const gus = await guestWithGrant(ctx, ws.id, project.id);
 		const denied = await rejection(
-			setAgentInstructions(ctx, as(gus.id), project.id, "hola"),
+			setAgentInstructions(ctx, as(gus.id), project.id, "hello"),
 		);
 		expect(denied?.code).toBe("forbidden");
 		const viaToken = await rejection(
-			setAgentInstructions(ctx, mcp(ana.id, ws.id), project.id, "hola"),
+			setAgentInstructions(ctx, mcp(ana.id, ws.id), project.id, "hello"),
 		);
 		expect(viaToken?.code).toBe("forbidden");
 		const long = await rejection(

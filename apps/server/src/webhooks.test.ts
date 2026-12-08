@@ -79,7 +79,7 @@ async function world(opts: { url?: string; allowPrivate?: boolean } = {}) {
 			})
 		: null;
 	const secret = hook?.secret ?? "";
-	const assign = async (title = "Tarea") => {
+	const assign = async (title = "Chore") => {
 		const task = await createTask(ctx, actor, {
 			projectId: w.open.id,
 			title,
@@ -150,7 +150,7 @@ describe("delivery", () => {
 			taskId: task.id,
 			workspaceId: w.ws.id,
 		});
-		expect(got.body).not.toContain("Tarea");
+		expect(got.body).not.toContain("Chore");
 		expect((await w.deliveries())[0]).toMatchObject({
 			state: "done",
 			attempt: 1,
@@ -218,7 +218,7 @@ describe("delivery", () => {
 		expect(listed[0]?.webhook?.paused).toBe("failures");
 		w.ctx.advance(3 * 60 * MIN);
 		expect(await w.runner.tick()).toBe(0);
-		await w.assign("otra");
+		await w.assign("other");
 		expect(await w.runner.tick()).toBe(0);
 		expect(target.seen).toHaveLength(10);
 		// Resuming sends what is waiting.
@@ -372,9 +372,9 @@ describe("secrets", () => {
 		const target = await listen();
 		const w = await world({ url: target.url });
 		await w.ctx.db.update(agentWebhooks).set({ secretEnc: "garbage" });
-		await w.assign("Uno");
-		await w.assign("Dos");
-		await w.assign("Tres");
+		await w.assign("One");
+		await w.assign("Two");
+		await w.assign("Three");
 		expect(await w.runner.tick()).toBe(3);
 		await w.runner.tick();
 		expect(target.seen).toHaveLength(0);
@@ -441,7 +441,7 @@ describe("the timer", () => {
 			// the fake clock does not wait for.
 			await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
 			// A slow delivery in flight: the next tick finds it running and skips.
-			await w.assign("dos");
+			await w.assign("two");
 			await vi.advanceTimersByTimeAsync(DELIVERY_EVERY_MS * 2);
 			expect(peak).toBe(1);
 			gate.release();

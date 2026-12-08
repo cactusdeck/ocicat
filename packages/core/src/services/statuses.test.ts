@@ -91,7 +91,7 @@ describe("createStatus / listStatuses", () => {
 		expect(await listStatuses(ctx, as(ana.id), project.id)).toHaveLength(30);
 		const e = await rejection(
 			createStatus(ctx, as(ana.id), project.id, {
-				name: "Uno más",
+				name: "One more",
 				category: "started",
 				color: "blue",
 			}),

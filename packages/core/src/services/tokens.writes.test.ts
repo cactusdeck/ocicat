@@ -91,11 +91,8 @@ describe("I1: label.manage needs a token without a project list", () => {
 			)?.code,
 		).toBe("forbidden");
 		expect(
-			(
-				await rejection(
-					updateLabel(w.ctx, w.token, label.id, { name: "nuevo" }),
-				)
-			)?.code,
+			(await rejection(updateLabel(w.ctx, w.token, label.id, { name: "new" })))
+				?.code,
 		).toBe("forbidden");
 		expect(
 			(
@@ -173,7 +170,7 @@ describe("I2b: saved views need a write token", () => {
 	) => ({
 		workspaceId: w.ws.id,
 		projectId: w.project.id,
-		name: "mi vista",
+		name: "my view",
 		shared: false,
 		config: CONFIG,
 		...over,
@@ -189,10 +186,10 @@ describe("I2b: saved views need a write token", () => {
 			projectId: w.project.id,
 			ownerId: w.ana.id,
 			shared: true,
-			name: "equipo",
+			name: "team",
 		});
 		expect(
-			(await rejection(updateView(w.ctx, w.token, mine.id, { name: "otro" })))
+			(await rejection(updateView(w.ctx, w.token, mine.id, { name: "other" })))
 				?.code,
 		).toBe("forbidden");
 		expect(
@@ -206,16 +203,16 @@ describe("I2b: saved views need a write token", () => {
 			.select()
 			.from(views)
 			.where(eq(views.id, mine.id));
-		expect(row).toMatchObject({ name: "equipo", shared: true });
+		expect(row).toMatchObject({ name: "team", shared: true });
 	});
 
 	it("a write token with a list: project views of its list yes, workspace-level views no", async () => {
 		const w = await world("write", true);
 		const made = await createView(w.ctx, w.token, input(w));
-		expect(made.name).toBe("mi vista");
+		expect(made.name).toBe("my view");
 		expect(
-			(await updateView(w.ctx, w.token, made.id, { name: "renombrada" })).name,
-		).toBe("renombrada");
+			(await updateView(w.ctx, w.token, made.id, { name: "renamed" })).name,
+		).toBe("renamed");
 		await deleteView(w.ctx, w.token, made.id);
 		const wsView = await makeView(w.ctx, {
 			workspaceId: w.ws.id,
@@ -363,7 +360,7 @@ describe("M4: account services refuse token actors in core", () => {
 				await rejection(
 					changePassword(w.ctx, w.token, {
 						currentPassword: "x",
-						newPassword: "otra-clave-larga-1",
+						newPassword: "another-long-password-1",
 					}),
 				)
 			)?.code,

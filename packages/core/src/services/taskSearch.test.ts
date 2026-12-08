@@ -284,14 +284,16 @@ describe("searchTasks: filter fields", () => {
 	it("finds by reference and by accent-insensitive text, escaping wildcards", async () => {
 		const w = await world();
 		await w.mk("Árbol de login");
-		await w.mk("100% listo");
-		await w.mk("otra cosa");
+		await w.mk("100% ready");
+		await w.mk("something else");
 		const ana = as(w.ana.id);
-		expect(titles(await w.search(ana, { q: "PUL-3" }))).toEqual(["otra cosa"]);
+		expect(titles(await w.search(ana, { q: "PUL-3" }))).toEqual([
+			"something else",
+		]);
 		expect(titles(await w.search(ana, { q: "arbol" }))).toEqual([
 			"Árbol de login",
 		]);
-		expect(titles(await w.search(ana, { q: "%" }))).toEqual(["100% listo"]);
+		expect(titles(await w.search(ana, { q: "%" }))).toEqual(["100% ready"]);
 		expect(titles(await w.search(ana, { q: "ZZZ-1" }))).toEqual([]);
 	});
 

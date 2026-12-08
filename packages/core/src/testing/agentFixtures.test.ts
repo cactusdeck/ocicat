@@ -80,7 +80,7 @@ describe("agent fixtures", () => {
 	it("store a task claim and a webhook delivery that read back as the shared shapes", async () => {
 		const ctx = await createTestCtx();
 		const ws = await seedWorkspace(ctx);
-		const user = await seedUser(ctx, { name: "Agente" });
+		const user = await seedUser(ctx, { name: "Agent" });
 		const { project, statuses } = await seedProject(ctx, {
 			workspaceId: ws.id,
 		});
@@ -100,7 +100,7 @@ describe("agent fixtures", () => {
 			}),
 		).toEqual({
 			userId: user.id,
-			name: "Agente",
+			name: "Agent",
 			expiresAt: claim.expiresAt,
 		});
 		// No shared schema exists for a delivery or a refresh row: only their literal shape is fixed.

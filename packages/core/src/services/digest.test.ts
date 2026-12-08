@@ -350,7 +350,7 @@ describe("buildDigest", () => {
 		// A notice older than 24 h when the digest is built (08:00 on the 10th).
 		await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Vieja",
+			title: "Old",
 			assigneeIds: [s.bob.id],
 		});
 		at(s.ctx, "2026-01-09T09:00:00Z");
@@ -362,7 +362,7 @@ describe("buildDigest", () => {
 		});
 		const read = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Leída",
+			title: "Read already",
 			assigneeIds: [s.bob.id],
 		});
 		const [readNotice] = await s.ctx.db
@@ -372,21 +372,21 @@ describe("buildDigest", () => {
 		await markNotifications(s.ctx, as(s.bob.id), s.ws.id, {
 			ids: [expectDefined(readNotice).id],
 		});
-		const overdue = await s.mine({ dueDate: "2026-01-08", title: "Atrasada" });
+		const overdue = await s.mine({ dueDate: "2026-01-08", title: "Overdue" });
 		const older = await s.mine({
 			dueDate: "2026-01-02",
-			title: "Más atrasada",
+			title: "More overdue",
 		});
-		await s.mine({ dueDate: "2026-01-11", title: "Mañana" });
-		await s.mine({ dueDate: null, title: "Sin fecha" });
+		await s.mine({ dueDate: "2026-01-11", title: "Tomorrow" });
+		await s.mine({ dueDate: null, title: "No date" });
 		await s.mine({
 			dueDate: "2026-01-05",
 			statusId: s.status("Hecho").id,
-			title: "Hecha",
+			title: "Done one",
 		});
-		const gone = await s.mine({ dueDate: "2026-01-05", title: "Borrada" });
+		const gone = await s.mine({ dueDate: "2026-01-05", title: "Trashed" });
 		await deleteTask(s.ctx, as(s.ana.id), gone.id);
-		await s.mine({ dueDate: "2026-01-05", title: "De Ana" }, s.ana.id);
+		await s.mine({ dueDate: "2026-01-05", title: "From Ana" }, s.ana.id);
 
 		at(s.ctx, "2026-01-10T08:00:00Z");
 		const content = expectDefined(await buildDigest(s.ctx, s.bob.id, DAY1));
@@ -398,7 +398,7 @@ describe("buildDigest", () => {
 		});
 		const line = expectDefined(content.overdue[0]);
 		expect(line).toMatchObject({
-			title: "Más atrasada",
+			title: "More overdue",
 			dueDate: "2026-01-02",
 			url: `https://pulso.test/w/${s.ws.slug}/t/PUL-${older.number}`,
 		});
@@ -611,8 +611,8 @@ describe("buildDigest", () => {
 
 describe("renderDigest", () => {
 	async function queued(s: S) {
-		await s.mine({ dueDate: "2026-01-01", title: "Entregar informe" });
-		await s.mine({ dueDate: "2025-12-20", title: "Pagar factura" });
+		await s.mine({ dueDate: "2026-01-01", title: "Deliver the report" });
+		await s.mine({ dueDate: "2025-12-20", title: "Pay the invoice" });
 		at(s.ctx, "2026-01-01T08:00:00Z");
 		expect(await queueDigests(s.ctx, s.ctx.now(), "UTC")).toBe(1);
 		return { userId: s.bob.id, day: "2026-01-01" };
@@ -624,9 +624,9 @@ describe("renderDigest", () => {
 		expect(m.to).toBe(s.bob.email);
 		expect(m.subject).toBe("Your daily digest · 2026-01-01");
 		expect(m.text).toContain("Due today");
-		expect(m.text).toContain("PUL-1 · Entregar informe");
+		expect(m.text).toContain("PUL-1 · Deliver the report");
 		expect(m.text).toContain("Overdue");
-		expect(m.text).toContain("PUL-2 · Pagar factura");
+		expect(m.text).toContain("PUL-2 · Pay the invoice");
 		expect(m.text).not.toContain("Cycles ending today");
 		expect(m.html).toContain(`https://pulso.test/w/${s.ws.slug}/t/PUL-1`);
 

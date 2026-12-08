@@ -32,7 +32,7 @@ const rowsOf = (s: S, userId: string) =>
 		.orderBy(asc(notifications.id));
 const kindsOf = async (s: S, userId: string) =>
 	(await rowsOf(s, userId)).map((r) => r.kind);
-const mention = (id: string) => `hola <@${id}>`;
+const mention = (id: string) => `hello <@${id}>`;
 
 describe("notification creation: mention", () => {
 	it("a new comment mentioning someone notifies them, with comment and actor", async () => {
@@ -63,7 +63,7 @@ describe("notification creation: mention", () => {
 			body: mention(s.cat.id),
 		});
 		await updateComment(s.ctx, as(s.bob.id), c.id, {
-			body: `${mention(s.cat.id)} otra vez`,
+			body: `${mention(s.cat.id)} again`,
 		});
 		expect(await kindsOf(s, s.cat.id)).toEqual(["mention"]);
 		await updateComment(s.ctx, as(s.bob.id), c.id, {
@@ -206,9 +206,9 @@ describe("notification creation: comment", () => {
 			.insert(taskAssignees)
 			.values({ taskId: s.task.id, userId: s.cat.id, createdAt: 0 });
 		const c = await createComment(s.ctx, as(s.bob.id), s.task.id, {
-			body: "uno",
+			body: "one",
 		});
-		await updateComment(s.ctx, as(s.bob.id), c.id, { body: "dos" });
+		await updateComment(s.ctx, as(s.bob.id), c.id, { body: "two" });
 		expect(await kindsOf(s, s.cat.id)).toEqual(["comment"]);
 	});
 });

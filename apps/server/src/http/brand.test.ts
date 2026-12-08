@@ -267,13 +267,13 @@ describe("GET /brand/favicon", () => {
 });
 
 describe("the web app and the reserved paths", () => {
-	it("a web route called /brand-algo still serves the SPA; /brand/ and /theme.css never do", async () => {
+	it("a web route called /brand-thing still serves the SPA; /brand/ and /theme.css never do", async () => {
 		const webDir = tempDir();
 		mkdirSync(webDir, { recursive: true });
 		writeFileSync(join(webDir, "index.html"), "<!doctype html><p>spa</p>");
 		const t = await makeTestApp({ webDir });
 		const anon = t.client({ origin: null });
-		const spa = await t.app.request("/brand-algo");
+		const spa = await t.app.request("/brand-thing");
 		expect(spa.status).toBe(200);
 		expect(await spa.text()).toContain("spa");
 		const css = await anon.get("/theme.css");
@@ -337,11 +337,11 @@ describe("index.html carries the installation's name and the favicon's version",
 	it("follows a rename on the next request (the favicon version moves too)", async () => {
 		const { t, ana } = await bootWeb();
 		const before = await (await t.app.request("/")).text();
-		await ana.patch("/admin/appearance", { name: "Otro Nombre" });
+		await ana.patch("/admin/appearance", { name: "Other Name" });
 		const after = await (await t.app.request("/")).text();
 		expect(before).toContain(`content="${SETUP_BODY.instanceName}"`);
-		expect(after).toContain('content="Otro Nombre"');
-		expect(after).toContain("<title>Otro Nombre</title>");
+		expect(after).toContain('content="Other Name"');
+		expect(after).toContain("<title>Other Name</title>");
 		expect(after.match(/favicon\?v=(\d+)/)?.[1]).not.toBe(
 			before.match(/favicon\?v=(\d+)/)?.[1],
 		);
@@ -357,19 +357,19 @@ describe("index.html carries the installation's name and the favicon's version",
 		};
 		const version = (html: string) => html.match(/favicon\?v=(\d+)/)?.[1];
 		const first = await page();
-		expect(await page("/w/otra/ruta")).toBe(first); // served from the cache
+		expect(await page("/w/another/path")).toBe(first); // served from the cache
 		expect(first).toContain(`content="${SETUP_BODY.instanceName}"`);
-		await ana.patch("/admin/appearance", { name: "Otro Nombre" });
+		await ana.patch("/admin/appearance", { name: "Other Name" });
 		const renamed = await page();
-		expect(renamed).toContain("<title>Otro Nombre</title>");
+		expect(renamed).toContain("<title>Other Name</title>");
 		expect(renamed).toContain(
-			'<meta name="pulso-name" content="Otro Nombre" />',
+			'<meta name="pulso-name" content="Other Name" />',
 		);
 		expect(version(renamed)).not.toBe(version(first));
 		// Same name, new theme version: the favicon address moves.
 		await ana.patch("/admin/appearance", { accent: "#B45309" });
 		const accented = await page();
-		expect(accented).toContain("<title>Otro Nombre</title>");
+		expect(accented).toContain("<title>Other Name</title>");
 		expect(version(accented)).not.toBe(version(renamed));
 	});
 });

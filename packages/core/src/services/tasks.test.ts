@@ -35,7 +35,7 @@ describe("createTask", () => {
 	it("numbers tasks PUL-1..3 and defaults to the first unstarted status", async () => {
 		const { ctx, ana, project, status } = await setupTasks();
 		const made = [];
-		for (const title of ["Uno", "Dos", "Tres"])
+		for (const title of ["One", "Two", "Three"])
 			made.push(
 				await createTask(ctx, as(ana.id), { projectId: project.id, title }),
 			);
@@ -69,7 +69,7 @@ describe("createTask", () => {
 		const { ctx, ana, project, status } = await setupTasks();
 		const t = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Ya hecha",
+			title: "Already done",
 			statusId: status("Hecho").id,
 		});
 		expect(t.completedAt).toBe(ctx.now());
@@ -94,11 +94,11 @@ describe("createTask", () => {
 		const label = await seedLabel(ctx, { workspaceId: ws.id });
 		const parent = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Padre",
+			title: "Parent",
 		});
 		const t = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Hija",
+			title: "Child",
 			assigneeIds: [ana.id, bob.id],
 			primaryAssigneeId: bob.id,
 			labelIds: [label.id],
@@ -114,7 +114,7 @@ describe("createTask", () => {
 		expect(t.parent?.ref).toBe("PUL-1");
 		expect(t.priority).toBe("high");
 		const [row] = await ctx.db.select().from(tasks).where(eq(tasks.id, t.id));
-		expect(row?.searchText).toBe("hija");
+		expect(row?.searchText).toBe("child");
 	});
 
 	it("rejects bad assignees (guest, disabled, no access) with details.invalid", async () => {
@@ -213,7 +213,7 @@ async function oneTask(extra: Record<string, unknown> = {}) {
 	const f = await setupTasks();
 	const t = await createTask(f.ctx, as(f.ana.id), {
 		projectId: f.project.id,
-		title: "Arreglar Login",
+		title: "Fix Login",
 		...extra,
 	});
 	return { ...f, t };
@@ -223,13 +223,13 @@ describe("updateTask: fields", () => {
 	it("leaves one event per changed field with from/to", async () => {
 		const { ctx, ana, t } = await oneTask();
 		const u = await updateTask(ctx, as(ana.id), t.id, {
-			title: "Nuevo título",
+			title: "New title",
 			priority: "urgent",
 		});
-		expect(u.title).toBe("Nuevo título");
+		expect(u.title).toBe("New title");
 		expect(await eventsOf(ctx, t.id)).toEqual([
 			{ kind: "priority", data: { from: "none", to: "urgent" } },
-			{ kind: "title", data: { from: "Arreglar Login", to: "Nuevo título" } },
+			{ kind: "title", data: { from: "Fix Login", to: "New title" } },
 		]);
 	});
 
@@ -332,20 +332,20 @@ describe("updateTask: fields", () => {
 		const { ctx, ana, t } = await oneTask();
 		const edit = (description: string) =>
 			updateTask(ctx, as(ana.id), t.id, { description });
-		await edit("uno");
+		await edit("one");
 		ctx.advance(5 * 60_000);
-		await edit("dos");
+		await edit("two");
 		let ev = await eventsOf(ctx, t.id);
 		expect(ev).toEqual([
-			{ kind: "description", data: { from: "", to: "dos" } },
+			{ kind: "description", data: { from: "", to: "two" } },
 		]);
 		ctx.advance(6 * 60_000); // t+11 min
-		await edit("tres");
+		await edit("three");
 		ev = await eventsOf(ctx, t.id);
 		expect(ev).toHaveLength(2);
 		expect(ev[1]).toEqual({
 			kind: "description",
-			data: { from: "dos", to: "tres" },
+			data: { from: "two", to: "three" },
 		});
 	});
 
@@ -500,7 +500,7 @@ describe("updateTask: sub-tasks", () => {
 		const { ctx, ana, project, t } = await oneTask();
 		const p = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Padre",
+			title: "Parent",
 		});
 		const u = await updateTask(ctx, as(ana.id), t.id, { parentId: p.id });
 		expect(u.parent?.id).toBe(p.id);
@@ -560,7 +560,7 @@ describe("findDeletedTask", () => {
 		const { ctx, ana, ws, project } = await setupTasks();
 		const t = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Borrada",
+			title: "Trashed",
 		});
 		await deleteTask(ctx, as(ana.id), t.id);
 		expect((await findDeletedTask(ctx, as(ana.id), ws.id, t.ref)).id).toBe(
@@ -1163,11 +1163,11 @@ describe("deleteTask / restoreTask", () => {
 		const { ctx, ana, project } = await oneTask();
 		const parent = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Padre",
+			title: "Parent",
 		});
 		const child = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Hijo",
+			title: "Son",
 			parentId: parent.id,
 		});
 		await deleteTask(ctx, as(ana.id), parent.id);
@@ -1185,7 +1185,7 @@ describe("deleteTask / restoreTask", () => {
 		await deleteTask(ctx, as(ana.id), t.id);
 		const n = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Otra",
+			title: "Another",
 		});
 		expect(n.ref).toBe("PUL-2");
 	});
@@ -1194,7 +1194,7 @@ describe("deleteTask / restoreTask", () => {
 		const { ctx, ana, project, status } = await setupTasks();
 		const t = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Vieja",
+			title: "Old",
 			statusId: status("En curso").id,
 		});
 		await deleteTask(ctx, as(ana.id), t.id);

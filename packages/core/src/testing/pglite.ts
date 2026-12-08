@@ -15,7 +15,7 @@ const sqlOf = (args: unknown[]): string =>
 const runningTx = new AsyncLocalStorage<{ client: object; open: boolean }>();
 
 const TX_READ =
-	"lectura con ctx.db dentro de runTx: pasa tx (PGlite tiene una sola conexión y se quedaría esperando)";
+	"ctx.db read inside runTx: pass tx (PGlite has a single connection and would wait forever)";
 
 type Fn = (...args: unknown[]) => Promise<unknown>;
 

@@ -930,7 +930,7 @@ describe("final wave: leaving a workspace ends every grant there", () => {
 		});
 		const elsewhere = await createToken(s.ctx, s.web(s.ana.id), s.other.id, {
 			workspaceId: s.other.id,
-			name: "Otro espacio",
+			name: "Other space",
 			scope: "write",
 			projectIds: null,
 			expiresInDays: null,

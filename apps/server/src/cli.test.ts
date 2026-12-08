@@ -41,16 +41,16 @@ async function dataDir(): Promise<string> {
 	mkdirSync(join(config.dataDir, "files", "ab"), { recursive: true });
 	writeFileSync(
 		join(config.dataDir, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
-		"uno",
+		"one",
 	);
 	return config.dataDir;
 }
 
 const S3_ENV = {
 	PULSO_S3_ENDPOINT: "https://s3.example.com",
-	PULSO_S3_BUCKET: "pulso-archivos",
+	PULSO_S3_BUCKET: "pulso-files",
 	PULSO_S3_ACCESS_KEY_ID: "AKIAEXAMPLE",
-	PULSO_S3_SECRET_ACCESS_KEY: "muy-secreto-no-mostrar",
+	PULSO_S3_SECRET_ACCESS_KEY: "very-secret-do-not-show",
 };
 
 describe("pulso CLI", () => {
@@ -61,9 +61,9 @@ describe("pulso CLI", () => {
 			expect(r.out + r.err).toMatch(/pulso backup/);
 			expect(r.out + r.err).toMatch(/pulso restore/);
 		}
-		const bad = await run(["copiar"], {});
+		const bad = await run(["copy-it"], {});
 		expect(bad.code).toBe(2);
-		expect(bad.err).toMatch(/copiar/);
+		expect(bad.err).toMatch(/copy-it/);
 	});
 
 	it("help is in English: the usage line first and no Spanish word", async () => {
@@ -102,9 +102,9 @@ describe("pulso CLI", () => {
 		expect(r.code).toBe(0);
 		expect(r.out).toMatch(/NOT include the attachments or the logos/);
 		expect(r.out).not.toMatch(/database \([^)]*logos/);
-		expect(r.out).toContain("pulso-archivos");
+		expect(r.out).toContain("pulso-files");
 		expect(r.out).toContain("pulso/");
-		expect(r.out + r.err).not.toContain("muy-secreto-no-mostrar");
+		expect(r.out + r.err).not.toContain("very-secret-do-not-show");
 		expect(r.out + r.err).not.toContain("AKIAEXAMPLE");
 		expect(
 			readdirSync(join(dir, "backups", "20261115-100000")).includes("files"),
@@ -146,7 +146,7 @@ describe("pulso CLI", () => {
 
 	it("round trip with a space and an apostrophe in the data path and a trailing slash on the backup path", async () => {
 		const config = testConfig({
-			dataDir: join(tempDir(), "mis datos", "pulso's data"),
+			dataDir: join(tempDir(), "my data", "pulso's data"),
 		});
 		await (await openDatabase(config)).close();
 		const dir = config.dataDir;
@@ -158,12 +158,12 @@ describe("pulso CLI", () => {
 			"ab",
 			"ab000000-0000-4000-8000-000000000001",
 		);
-		writeFileSync(file, "uno");
+		writeFileSync(file, "one");
 		const env = { PULSO_DATA_DIR: dir };
 		const made = await run(["backup"], env);
 		expect(made.err).toBe("");
 		expect(made.code).toBe(0);
-		writeFileSync(file, "cambiado");
+		writeFileSync(file, "changed");
 		const back = await run(
 			["restore", `${join(dir, "backups", "20261115-100000")}/`],
 			env,
@@ -171,7 +171,7 @@ describe("pulso CLI", () => {
 		);
 		expect(back.err).toBe("");
 		expect(back.code).toBe(0);
-		expect(readFileSync(file, "utf8")).toBe("uno");
+		expect(readFileSync(file, "utf8")).toBe("one");
 		expect(readdirSync(dir)).toContain("before-restore-20261115-100100");
 	});
 
@@ -185,7 +185,7 @@ describe("pulso CLI", () => {
 		const dir = await dataDir();
 		const r = await run(["backup"], {
 			PULSO_DATA_DIR: dir,
-			PULSO_S3_BUCKET: "solo-el-bucket",
+			PULSO_S3_BUCKET: "bucket-only",
 		});
 		expect(r.code).toBe(1);
 		expect(r.err).toMatch(/^PULSO_S3_ENDPOINT is required/);
@@ -193,7 +193,7 @@ describe("pulso CLI", () => {
 	});
 
 	it("a missing data directory is reported, not created", async () => {
-		const dir = join(tempDir(), "nada");
+		const dir = join(tempDir(), "nothing");
 		const r = await run(["backup"], { PULSO_DATA_DIR: dir });
 		expect(r.code).toBe(1);
 		expect(r.err).toMatch(/There is no database/);
@@ -202,16 +202,16 @@ describe("pulso CLI", () => {
 });
 
 const PG_PASSWORD = "s3cr3t-Cl4ve";
-const PG_URL = `postgres://pulso:${PG_PASSWORD}@db.internal:6543/tablero?sslmode=require`;
+const PG_URL = `postgres://pulso:${PG_PASSWORD}@db.internal:6543/board?sslmode=require`;
 
 /** A data directory of a PostgreSQL installation: secret.key and files/, no pulso.db. */
 function pgDataDir(): string {
 	const dir = tempDir();
-	writeFileSync(join(dir, "secret.key"), "clave-original", { mode: 0o600 });
+	writeFileSync(join(dir, "secret.key"), "original-key", { mode: 0o600 });
 	mkdirSync(join(dir, "files", "ab"), { recursive: true });
 	writeFileSync(
 		join(dir, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
-		"uno",
+		"one",
 	);
 	return dir;
 }
@@ -233,7 +233,7 @@ describe("pulso CLI with PostgreSQL", () => {
 		expect(r.err).toContain("pg_dump -Fc -h db.internal -p 6543 -U pulso");
 		// The dump holds password hashes and encrypted secrets: 0600, like pulso backup.
 		expect(r.err).toMatch(/\(umask 077; (PGSSLMODE=\S+ )?pg_dump -Fc [^\n]*\)/);
-		expect(r.err).toContain("tablero");
+		expect(r.err).toContain("board");
 		expect(r.err).toMatch(/provider/);
 		expect(r.err).toContain("pulso backup --files-only");
 		expect(existsSync(join(dir, "backups"))).toBe(false);
@@ -311,8 +311,8 @@ describe("pulso CLI with PostgreSQL", () => {
 			"ab",
 			"ab000000-0000-4000-8000-000000000001",
 		);
-		writeFileSync(file, "cambiado");
-		writeFileSync(join(dir, "secret.key"), "otra-clave");
+		writeFileSync(file, "changed");
+		writeFileSync(join(dir, "secret.key"), "another-key");
 		const back = await run(
 			["restore", "--files-only", join(dir, "backups", "20261115-100000")],
 			env,
@@ -323,13 +323,11 @@ describe("pulso CLI with PostgreSQL", () => {
 		clean(back.out);
 		expect(back.out).toMatch(/before-restore-20261115-100100/);
 		expect(back.out).toMatch(/database/);
-		expect(readFileSync(file, "utf8")).toBe("uno");
-		expect(readFileSync(join(dir, "secret.key"), "utf8")).toBe(
-			"clave-original",
-		);
+		expect(readFileSync(file, "utf8")).toBe("one");
+		expect(readFileSync(join(dir, "secret.key"), "utf8")).toBe("original-key");
 		const aside = join(dir, "before-restore-20261115-100100");
 		expect(readdirSync(aside).sort()).toEqual(["files", "secret.key"]);
-		expect(readFileSync(join(aside, "secret.key"), "utf8")).toBe("otra-clave");
+		expect(readFileSync(join(aside, "secret.key"), "utf8")).toBe("another-key");
 	});
 
 	it("a bad PULSO_DATABASE_URL is a one-line error that never repeats it", async () => {
@@ -385,11 +383,11 @@ describe("pulso CLI --files-only", () => {
 	it("wrong arguments are usage errors (exit 2)", async () => {
 		const dir = await dataDir();
 		for (const argv of [
-			["backup", "--otra"],
+			["backup", "--other"],
 			["backup", "--files-only", "extra"],
 			["restore", "--files-only"],
 			["restore", "--files-only", "a", "b"],
-			["restore", "--otra", "a"],
+			["restore", "--other", "a"],
 		]) {
 			const r = await run(argv, { PULSO_DATA_DIR: dir });
 			expect(r.code, argv.join(" ")).toBe(2);

@@ -181,7 +181,7 @@ describe("addRelation", () => {
 		);
 		expect(e?.code).toBe("not_found");
 		const { seedWorkspace } = await import("../testing/fixtures");
-		const w2 = await seedWorkspace(ctx, { slug: "otro" });
+		const w2 = await seedWorkspace(ctx, { slug: "other" });
 		await seedMembership(ctx, {
 			workspaceId: w2.id,
 			userId: bob.id,

@@ -223,7 +223,7 @@ describe("public links: create, get, revoke", () => {
 		);
 		const other = await seedProject(w.ctx, {
 			workspaceId: w.ws.id,
-			key: "DEL",
+			key: "DLT",
 		});
 		const deleted = tokenOf(
 			(await createPublicLink(w.ctx, w.admin, other.project.id)).url,
@@ -418,8 +418,8 @@ describe("readPublicBoard: what anyone with the link sees", () => {
 		const parent = await seedTask(w.ctx, {
 			projectId: w.project.id,
 			statusId: todo.id,
-			title: "Portada",
-			description: "notas internas",
+			title: "Cover",
+			description: "internal notes",
 			priority: "high",
 			type: "story",
 			dueDate: "2026-12-01",
@@ -433,19 +433,19 @@ describe("readPublicBoard: what anyone with the link sees", () => {
 		await seedTask(w.ctx, {
 			projectId: w.project.id,
 			statusId: done.id,
-			title: "Sub hecha",
+			title: "Sub done",
 			parentId: parent.id,
 		});
 		await seedTask(w.ctx, {
 			projectId: w.project.id,
 			statusId: todo.id,
-			title: "Sub abierta",
+			title: "Sub open",
 			parentId: parent.id,
 		});
 		await seedTask(w.ctx, {
 			projectId: w.project.id,
 			statusId: todo.id,
-			title: "Borrada",
+			title: "Trashed",
 			deletedAt: 1,
 		});
 		const link = await createPublicLink(w.ctx, w.admin, w.project.id);
@@ -473,10 +473,10 @@ describe("readPublicBoard: what anyone with the link sees", () => {
 		expect(first.category).toBe(todo.category);
 		expect(first.color).toBe(todo.color);
 		expect(first.total).toBe(2);
-		expect(first.cards.map((c) => c.title)).toEqual(["Portada", "Sub abierta"]);
+		expect(first.cards.map((c) => c.title)).toEqual(["Cover", "Sub open"]);
 		expect(first.cards[0]).toEqual({
 			ref: "PUL-1",
-			title: "Portada",
+			title: "Cover",
 			type: "story",
 			priority: "high",
 			dueDate: "2026-12-01",
@@ -489,13 +489,13 @@ describe("readPublicBoard: what anyone with the link sees", () => {
 		const doneColumn = expectDefined(
 			board.columns.find((c) => c.name === done.name),
 		);
-		expect(doneColumn.cards.map((c) => c.title)).toEqual(["Sub hecha"]);
+		expect(doneColumn.cards.map((c) => c.title)).toEqual(["Sub done"]);
 		const keys = keysOf(board);
 		expect(keys.filter((k) => FORBIDDEN_KEY.test(k))).toEqual([]);
 		const text = JSON.stringify(board);
 		for (const secret of [
-			"notas internas",
-			"Borrada",
+			"internal notes",
+			"Trashed",
 			w.bob.id,
 			w.project.id,
 			w.ws.id,
@@ -591,7 +591,7 @@ describe("ProjectDetailDTO.canShare: whether the viewer may share", () => {
 		});
 		expect(created.canShare).toBe(true);
 		const byMember = await createProject(w.ctx, as(w.bob.id), w.ws.id, {
-			name: "Otro",
+			name: "Other",
 		});
 		expect(byMember.canShare).toBe(false);
 	});

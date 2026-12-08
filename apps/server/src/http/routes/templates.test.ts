@@ -4,7 +4,7 @@ import { bearer, mintToken } from "../../testing/bearer";
 import { createClient } from "../../testing/client";
 import { bootWork } from "../../testing/work";
 
-const body = (title = "Plantilla") => ({
+const body = (title = "Template") => ({
 	type: "bug",
 	title,
 	description: "",
@@ -13,7 +13,7 @@ const body = (title = "Plantilla") => ({
 	assigneeIds: [],
 	estimate: null,
 	fields: {},
-	subtasks: ["Primero", "Segundo"],
+	subtasks: ["First", "Second"],
 });
 
 describe("template routes", () => {
@@ -27,11 +27,11 @@ describe("template routes", () => {
 		const list = await ana.get<TemplateDTO[]>(`/projects/${open.id}/templates`);
 		expect(list.body.map((t) => t.name)).toEqual(["Bug"]);
 		const got = await ana.get<TemplateDTO>(`/templates/${made.body.id}`);
-		expect(got.body.body.subtasks).toEqual(["Primero", "Segundo"]);
+		expect(got.body.body.subtasks).toEqual(["First", "Second"]);
 		const upd = await ana.patch<TemplateDTO>(`/templates/${made.body.id}`, {
-			name: "Fallo",
+			name: "Bug report",
 		});
-		expect(upd.body.name).toBe("Fallo");
+		expect(upd.body.name).toBe("Bug report");
 		expect((await ana.delete(`/templates/${made.body.id}`)).status).toBe(204);
 		expect((await ana.get(`/templates/${made.body.id}`)).status).toBe(404);
 	});
@@ -44,7 +44,7 @@ describe("template routes", () => {
 		});
 		const task = await ana.post<TaskDetailDTO>("/tasks", {
 			projectId: open.id,
-			title: "Con plantilla",
+			title: "With a template",
 			templateId: made.body.id,
 		});
 		expect(task.status).toBe(201);
@@ -96,7 +96,7 @@ describe("template routes", () => {
 		expect(made.status).toBe(201);
 		const upd = await anon().patch<TemplateDTO>(
 			`/templates/${made.body.id}`,
-			{ name: "Fallo" },
+			{ name: "Bug report" },
 			bearer(write.token),
 		);
 		expect(upd.status).toBe(200);

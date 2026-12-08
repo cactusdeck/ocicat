@@ -67,7 +67,7 @@ function reached(host: ReturnType<typeof createExtensionHost>) {
 }
 
 /** A new version whose MCP name tells it apart from the old one's ("sample"). */
-const otherName = { brand: { mcpName: "nuevo" } };
+const otherName = { brand: { mcpName: "new" } };
 
 /** A sample whose policy says no to `project.write` for `userId`. */
 const denying = (
@@ -96,30 +96,30 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 	it("in order: new setup, old stop, one swap, new start, old dispose", async () => {
 		const w = await world();
 		const calls: string[] = [];
-		await w.host.activate(sampleExtension({ calls, id: "uno" }));
+		await w.host.activate(sampleExtension({ calls, id: "one" }));
 		const changes: string[] = [];
 		w.host.onChange(() => {
 			const s = w.host.status();
 			changes.push(`${s.state}:${"id" in s ? s.id : "-"}`);
 			calls.push("change");
 		});
-		const second = sampleExtension({ calls, id: "dos" });
+		const second = sampleExtension({ calls, id: "two" });
 		expect(await w.host.activate(second)).toEqual({
 			state: "active",
-			id: "dos",
+			id: "two",
 			version: "1.0.0",
 		});
 		expect(calls).toEqual([
-			"uno:setup",
-			"uno:start",
-			"dos:setup",
-			"uno:stop",
+			"one:setup",
+			"one:start",
+			"two:setup",
+			"one:stop",
 			"change",
-			"dos:start",
-			"uno:dispose",
+			"two:start",
+			"one:dispose",
 		]);
 		// One swap: never "none" in between.
-		expect(changes).toEqual(["active:dos"]);
+		expect(changes).toEqual(["active:two"]);
 		expect(policies(w.ctx)).toBe(1);
 		expect(w.host.active()?.ext).toBe(second);
 	});
@@ -137,7 +137,7 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 			state: "failed",
 			id: "sample",
 			version: "2.0.0",
-			message: "setup falló a propósito",
+			message: "setup failed on purpose",
 			text: expect.any(Object),
 		});
 		expect(calls).toEqual(["sample:setup"]);
@@ -171,15 +171,15 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 		async (_why, parts) => {
 			const w = await world();
 			const calls: string[] = [];
-			const old = sampleExtension({ calls, id: "uno" });
+			const old = sampleExtension({ calls, id: "one" });
 			await w.host.activate(old);
 			calls.length = 0;
 			const attempt = await w.host.activate(
-				sampleExtension({ calls, id: "dos", parts }),
+				sampleExtension({ calls, id: "two", parts }),
 			);
 			expect(attempt.state).toBe("failed");
-			expect(calls).toEqual(["dos:setup", "dos:dispose"]);
-			expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+			expect(calls).toEqual(["two:setup", "two:dispose"]);
+			expect(w.host.status()).toMatchObject({ state: "active", id: "one" });
 			expect(policies(w.ctx)).toBe(1);
 		},
 	);
@@ -195,7 +195,7 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 	it("a start of the new one that throws: the old one comes back (start twice, no dispose), the new one disposed", async () => {
 		const w = await world();
 		const calls: string[] = [];
-		const old = sampleExtension({ calls, id: "uno" });
+		const old = sampleExtension({ calls, id: "one" });
 		await w.host.activate(old);
 		const changes: string[] = [];
 		w.host.onChange(() => {
@@ -205,36 +205,36 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 		const attempt = await w.host.activate(
 			sampleExtension({
 				calls,
-				id: "dos",
+				id: "two",
 				throwIn: "start",
 				parts: otherName,
 			}),
 		);
 		expect(attempt).toMatchObject({
 			state: "failed",
-			id: "dos",
-			message: "start falló a propósito",
+			id: "two",
+			message: "start failed on purpose",
 		});
 		// Plugged back: routes, tools and the MCP name reach the old one.
 		expect(reached(w.host)).toEqual({
 			ext: old,
-			tools: ["uno_echo", "uno_note"],
+			tools: ["one_echo", "one_note"],
 			mcpName: "sample",
 		});
 		expect(calls).toEqual([
-			"uno:setup",
-			"uno:start",
-			"dos:setup",
-			"uno:stop",
-			"dos:start",
-			"uno:start",
-			"dos:dispose",
+			"one:setup",
+			"one:start",
+			"two:setup",
+			"one:stop",
+			"two:start",
+			"one:start",
+			"two:dispose",
 		]);
-		expect(changes).toEqual(["active:dos", "active:uno"]);
-		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(changes).toEqual(["active:two", "active:one"]);
+		expect(w.host.status()).toMatchObject({ state: "active", id: "one" });
 		expect(w.host.active()?.ext).toBe(old);
 		expect(policies(w.ctx)).toBe(1);
-		expect(w.ctx.hooks.tokenActions.read.has("ext.uno.read")).toBe(true);
+		expect(w.ctx.hooks.tokenActions.read.has("ext.one.read")).toBe(true);
 	});
 
 	it("when the old one's start fails on its way back: none is active, failed", async () => {
@@ -244,23 +244,23 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 		await w.host.activate(
 			sampleExtension({
 				calls,
-				id: "uno",
+				id: "one",
 				parts: {
 					start: async () => {
 						starts++;
-						if (starts > 1) throw new Error("ya no arranca");
+						if (starts > 1) throw new Error("no longer starts");
 					},
 				},
 			}),
 		);
 		const attempt = await w.host.activate(
-			sampleExtension({ calls, id: "dos", throwIn: "start" }),
+			sampleExtension({ calls, id: "two", throwIn: "start" }),
 		);
-		expect(attempt).toMatchObject({ state: "failed", id: "dos" });
+		expect(attempt).toMatchObject({ state: "failed", id: "two" });
 		expect(w.host.status()).toMatchObject({
 			state: "failed",
-			id: "uno",
-			message: "ya no arranca",
+			id: "one",
+			message: "no longer starts",
 		});
 		expect(w.host.active()).toBeNull();
 		// Nothing plugged in: no route, no tool, Pulso's own MCP name.
@@ -270,8 +270,8 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 			mcpName: "pulso",
 		});
 		expect(policies(w.ctx)).toBe(0);
-		expect(calls).toContain("uno:dispose");
-		expect(calls).toContain("dos:dispose");
+		expect(calls).toContain("one:dispose");
+		expect(calls).toContain("two:dispose");
 	});
 
 	it("a migration of the new one that fails half-way: the old one stays; after a restart it is refused (conflict)", async () => {
@@ -337,7 +337,7 @@ describe("a swap whose transaction fails before its callback (ronda 1)", {
 		const w = await world();
 		let failNext = false;
 		const old = sampleExtension({
-			id: "uno",
+			id: "one",
 			parts: {
 				// The old one's stop runs right before the swap: the next transaction is it.
 				stop: async () => {
@@ -351,28 +351,28 @@ describe("a swap whose transaction fails before its callback (ronda 1)", {
 		db.transaction = (async (...args: Parameters<typeof original>) => {
 			if (failNext) {
 				failNext = false;
-				throw new Error("sin conexión");
+				throw new Error("no connection");
 			}
 			return original.apply(db, args);
 		}) as typeof original;
 		try {
 			const attempt = await w.host.activate(
-				sampleExtension({ id: "dos", parts: otherName }),
+				sampleExtension({ id: "two", parts: otherName }),
 			);
 			expect(attempt).toMatchObject({
 				state: "failed",
-				message: "sin conexión",
+				message: "no connection",
 			});
 		} finally {
 			db.transaction = original;
 		}
-		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(w.host.status()).toMatchObject({ state: "active", id: "one" });
 		expect(reached(w.host)).toEqual({
 			ext: old,
-			tools: ["uno_echo", "uno_note"],
+			tools: ["one_echo", "one_note"],
 			mcpName: "sample",
 		});
-		expect([...w.ctx.hooks.tokenActions.read]).toEqual(["ext.uno.read"]);
+		expect([...w.ctx.hooks.tokenActions.read]).toEqual(["ext.one.read"]);
 		expect(w.ctx.hooks.brand).not.toBeNull();
 		expect(policies(w.ctx)).toBe(1);
 	});
@@ -381,7 +381,7 @@ describe("a swap whose transaction fails before its callback (ronda 1)", {
 		const w = await world();
 		let failNext = false;
 		const old = sampleExtension({
-			id: "uno",
+			id: "one",
 			parts: {
 				stop: async () => {
 					failNext = true;
@@ -403,29 +403,29 @@ describe("a swap whose transaction fails before its callback (ronda 1)", {
 				db,
 				async (tx: Parameters<typeof fn>[0]) => {
 					await fn(tx);
-					throw new Error("el COMMIT falló");
+					throw new Error("the COMMIT failed");
 				},
 				...rest,
 			);
 		}) as typeof original;
 		try {
 			const attempt = await w.host.activate(
-				sampleExtension({ id: "dos", parts: otherName }),
+				sampleExtension({ id: "two", parts: otherName }),
 			);
 			expect(attempt).toMatchObject({
 				state: "failed",
-				message: "el COMMIT falló",
+				message: "the COMMIT failed",
 			});
 		} finally {
 			db.transaction = original;
 		}
-		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(w.host.status()).toMatchObject({ state: "active", id: "one" });
 		expect(reached(w.host)).toEqual({
 			ext: old,
-			tools: ["uno_echo", "uno_note"],
+			tools: ["one_echo", "one_note"],
 			mcpName: "sample",
 		});
-		expect([...w.ctx.hooks.tokenActions.read]).toEqual(["ext.uno.read"]);
+		expect([...w.ctx.hooks.tokenActions.read]).toEqual(["ext.one.read"]);
 		expect(policies(w.ctx)).toBe(1);
 	});
 });
@@ -444,7 +444,7 @@ describe("no window without the module's policy while replacing (C2)", {
 		} as const;
 		// Community lets Bea write in the open project.
 		expect(await can(w.ctx, bea, "project.write", project)).toBe(true);
-		await w.host.activate(denying(beaId, { id: "uno" }));
+		await w.host.activate(denying(beaId, { id: "one" }));
 		expect(await can(w.ctx, bea, "project.write", project)).toBe(false);
 		let stop = false;
 		const answers: boolean[] = [];
@@ -463,7 +463,7 @@ describe("no window without the module's policy while replacing (C2)", {
 		})();
 		const states: string[] = [];
 		try {
-			for (const id of ["dos", "uno", "dos"])
+			for (const id of ["two", "one", "two"])
 				states.push(
 					(
 						await w.host.activate(
@@ -535,12 +535,12 @@ describe("setup and start have 15 s (C6)", { timeout: 30_000 }, () => {
 	it("a start that never ends is a start that failed: the old one comes back", async () => {
 		const w = await world();
 		const calls: string[] = [];
-		await w.host.activate(sampleExtension({ calls, id: "uno" }));
+		await w.host.activate(sampleExtension({ calls, id: "one" }));
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const attempt = w.host.activate(
 			sampleExtension({
 				calls,
-				id: "dos",
+				id: "two",
 				parts: { start: () => new Promise(() => {}) },
 			}),
 		);
@@ -550,11 +550,11 @@ describe("setup and start have 15 s (C6)", { timeout: 30_000 }, () => {
 		vi.useRealTimers();
 		expect(await attempt).toMatchObject({
 			state: "failed",
-			id: "dos",
+			id: "two",
 			text: { es: "La extensión no terminó start en 15 s." },
 		});
-		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
-		expect(calls.filter((c) => c === "uno:start")).toHaveLength(2);
+		expect(w.host.status()).toMatchObject({ state: "active", id: "one" });
+		expect(calls.filter((c) => c === "one:start")).toHaveLength(2);
 	});
 });
 
@@ -563,14 +563,14 @@ describe("closing, transactions and clearing a failure (C7)", {
 }, () => {
 	it("after close(), activate refuses with HostClosingError and leaves things as they are; deactivate still works", async () => {
 		const w = await world();
-		await w.host.activate(sampleExtension({ id: "uno" }));
+		await w.host.activate(sampleExtension({ id: "one" }));
 		w.host.close();
-		const other = sampleExtension({ id: "dos" });
+		const other = sampleExtension({ id: "two" });
 		await expect(w.host.activate(other)).rejects.toBeInstanceOf(
 			HostClosingError,
 		);
 		expect(other.probe.calls).toEqual([]);
-		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
+		expect(w.host.status()).toMatchObject({ state: "active", id: "one" });
 		await w.host.deactivate();
 		expect(w.host.status()).toEqual({ state: "none" });
 	});

@@ -191,10 +191,10 @@ export type TestApp = {
 
 export const SETUP_BODY = {
 	instanceName: "Prueba",
-	workspaceName: "Equipo Uno",
+	workspaceName: "Team One",
 	name: "Ana",
 	email: "ana@example.com",
-	password: "una contraseña larga",
+	password: "a long password",
 	// The setup screen in Spanish: what these tests were written against
 	// (without one, the first admin is English).
 	locale: "es" as const,
@@ -209,7 +209,7 @@ export const testLookup = async (host: string): Promise<string[]> =>
 
 /** Tests never reach the network through the app's webhook runner unless they pass their own POST. */
 const offline: WebhookPost = async () => {
-	throw new Error("sin red en las pruebas");
+	throw new Error("no network in tests");
 };
 
 /** A full app on a fresh test database, with a controllable rate-limit clock. */
@@ -299,7 +299,7 @@ export async function makeTestApp(
 			});
 			const token = url.slice(url.lastIndexOf("/") + 1);
 			const accepted = await acceptInvitation(ctx, null, token, {
-				name: name ?? email.split("@")[0] ?? "Persona",
+				name: name ?? email.split("@")[0] ?? "Person",
 				password: SETUP_BODY.password,
 				// Members speak the language of the setup screen, as the tests expect.
 				locale: SETUP_BODY.locale,

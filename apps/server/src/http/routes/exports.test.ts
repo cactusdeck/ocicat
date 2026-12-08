@@ -22,14 +22,14 @@ type Work = Awaited<ReturnType<typeof bootWork>>;
 async function seedOpenTasks(w: Work, count: number) {
 	const statusId = w.open.statuses[0]?.id ?? "";
 	const rows = Array.from({ length: count }, (_, i) => {
-		const title = `Tarea ${i + 1} para exportar`;
+		const title = `Task ${i + 1} to export`;
 		return {
 			id: `big-${i + 1}`,
 			projectId: w.open.id,
 			number: i + 1,
 			title,
 			searchText: normalizeSearch(title),
-			description: `Descripción ${i + 1}. `.repeat(8),
+			description: `Description ${i + 1}. `.repeat(8),
 			statusId,
 			priority: "medium" as const,
 			rank: `a${String(i + 1).padStart(6, "0")}`,

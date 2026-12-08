@@ -64,19 +64,19 @@ describe("createInvitation", () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);
 		const res = await createInvitation(ctx, admin, ws.id, {
-			email: "Ana2@Equipo.com",
+			email: "Ana2@Team.com",
 			role: "member",
 			teamIds: [],
 		});
 		expect(res.emailed).toBe(true);
 		expect(res.url).toMatch(/^https:\/\/pulso\.test\/invite\/.+/);
-		expect(res.invitation.email).toBe("ana2@equipo.com");
+		expect(res.invitation.email).toBe("ana2@team.com");
 		expect(res.invitation.expiresAt).toBe(ctx.now() + 7 * DAY);
 		await Promise.resolve();
 		expect(ctx.sent).toHaveLength(1);
 		const mail = expectDefined(ctx.sent[0]);
-		expect(mail.to).toBe("ana2@equipo.com");
-		expect(mail.subject).toBe("Ana te invitó a Equipo Acme en Pulso");
+		expect(mail.to).toBe("ana2@team.com");
+		expect(mail.subject).toBe("Ana te invitó a Team Acme en Pulso");
 		expect(mail.text).toContain(res.url);
 		expect(mail.html).toContain(res.url);
 	});
@@ -89,7 +89,7 @@ describe("createInvitation", () => {
 			.set({ value: "Acme <HQ>" })
 			.where(eq(instanceSettings.key, "instance_name"));
 		const res = await createInvitation(ctx, admin, ws.id, {
-			email: "ana2@equipo.com",
+			email: "ana2@team.com",
 			role: "member",
 			teamIds: [],
 		});
@@ -270,7 +270,7 @@ describe("createInvitation", () => {
 		const { admin, ws } = await setupAdmin(ctx);
 		await expectError(
 			createInvitation(ctx, admin, ws.id, {
-				email: "ANA@equipo.com",
+				email: "ANA@team.com",
 				role: "member",
 				teamIds: [],
 			}),
@@ -406,7 +406,7 @@ describe("previewInvitation", () => {
 			teamIds: [],
 		});
 		expect(await previewInvitation(ctx, tokenFrom(withAcct.url))).toEqual({
-			workspaceName: "Equipo Acme",
+			workspaceName: "Team Acme",
 			inviterName: "Ana",
 			email: u.email,
 			role: "member",
@@ -545,7 +545,7 @@ describe("acceptInvitation", () => {
 		const { admin, ws } = await setupAdmin(ctx);
 		const team = await seedTeam(ctx, { workspaceId: ws.id });
 		const inv = await createInvitation(ctx, admin, ws.id, {
-			email: "Nuevo@Equipo.com",
+			email: "New@Team.com",
 			role: "member",
 			teamIds: [team.id],
 		});
@@ -553,7 +553,7 @@ describe("acceptInvitation", () => {
 			name: "Nuevo",
 			password: PW,
 		});
-		expect(res.user.email).toBe("nuevo@equipo.com");
+		expect(res.user.email).toBe("new@team.com");
 		expect(res.user).toMatchObject({
 			kind: "person",
 			locale: "en",
@@ -577,7 +577,7 @@ describe("acceptInvitation", () => {
 		expect(tm.map((t) => t.teamId)).toEqual([team.id]);
 	});
 
-	it("the spec example: Ana@Equipo.com becomes ana@equipo.com", async () => {
+	it("the spec example: Ana@Team.com becomes ana@team.com", async () => {
 		const ctx = await createTestCtx();
 		const admin = await seedUser(ctx);
 		const ws = await seedWorkspace(ctx, { name: "W" });
@@ -587,7 +587,7 @@ describe("acceptInvitation", () => {
 			role: "admin",
 		});
 		const inv = await createInvitation(ctx, userActor(admin.id), ws.id, {
-			email: "Ana@Equipo.com",
+			email: "Ana@Team.com",
 			role: "member",
 			teamIds: [],
 		});
@@ -595,7 +595,7 @@ describe("acceptInvitation", () => {
 			name: "Ana",
 			password: PW,
 		});
-		expect(res.user.email).toBe("ana@equipo.com");
+		expect(res.user.email).toBe("ana@team.com");
 	});
 
 	it("requires name and password for a new account", async () => {
@@ -724,7 +724,7 @@ describe("acceptInvitation", () => {
 		const ctx = await createTestCtx({ mailer: null });
 		const { admin, ws } = await setupAdmin(ctx);
 		const inv = await createInvitation(ctx, admin, ws.id, {
-			email: "nuevo@y.co",
+			email: "new@y.co",
 			role: "member",
 			teamIds: [],
 		});
@@ -740,7 +740,7 @@ describe("acceptInvitation", () => {
 		const ctx = await createTestCtx();
 		const { admin, ws } = await setupAdmin(ctx);
 		const inv = await createInvitation(ctx, admin, ws.id, {
-			email: "nuevo@y.co",
+			email: "new@y.co",
 			role: "member",
 			teamIds: [],
 		});
@@ -763,7 +763,7 @@ describe("acceptInvitation", () => {
 		});
 		const { admin, ws } = await setupAdmin(ctx);
 		const inv = await createInvitation(ctx, admin, ws.id, {
-			email: "nuevo@y.co",
+			email: "new@y.co",
 			role: "member",
 			teamIds: [],
 		});

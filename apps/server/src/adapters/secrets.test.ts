@@ -29,7 +29,7 @@ describe("createSecrets (AES-256-GCM, key file)", () => {
 
 	it("round-trips text (empty and non-ASCII too); the blob hides it and differs each time", async () => {
 		const secrets = createSecrets(keyPath());
-		for (const plain of ["", "whsec_abc123", "ñandú ✓ 日本"]) {
+		for (const plain of ["", "whsec_abc123", "naïve ✓ 日本"]) {
 			const a = await secrets.encrypt(plain);
 			const b = await secrets.encrypt(plain);
 			expect(a).not.toBe(b);

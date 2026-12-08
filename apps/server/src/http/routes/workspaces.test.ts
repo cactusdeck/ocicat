@@ -26,7 +26,7 @@ describe("GET /workspaces", () => {
 		const { ana } = await boot();
 		const res = await ana.get<WorkspaceBody[]>("/workspaces");
 		expect(res.status).toBe(200);
-		expect(res.body.map((w) => w.slug)).toEqual(["equipo-uno"]);
+		expect(res.body.map((w) => w.slug)).toEqual(["team-one"]);
 	});
 
 	it("answers 401 without a session", async () => {
@@ -39,10 +39,10 @@ describe("POST /workspaces", () => {
 	it("creates a workspace (201) for an instance admin", async () => {
 		const { ana } = await boot();
 		const res = await ana.post<WorkspaceBody>("/workspaces", {
-			name: "Otro Espacio",
+			name: "Other Space",
 		});
 		expect(res.status).toBe(201);
-		expect(res.body.slug).toBe("otro-espacio");
+		expect(res.body.slug).toBe("other-space");
 	});
 
 	it("answers 401 without a session and 403 for a non-admin", async () => {
@@ -50,7 +50,7 @@ describe("POST /workspaces", () => {
 		expect((await t.client().post("/workspaces", { name: "X Y" })).status).toBe(
 			401,
 		);
-		const res = await bea.post<ErrorBody>("/workspaces", { name: "Nuevo" });
+		const res = await bea.post<ErrorBody>("/workspaces", { name: "New" });
 		expect(res.status).toBe(403);
 	});
 
@@ -64,8 +64,8 @@ describe("POST /workspaces", () => {
 	it("answers 409 for a taken slug", async () => {
 		const { ana } = await boot();
 		const res = await ana.post<ErrorBody>("/workspaces", {
-			name: "Distinto",
-			slug: "equipo-uno",
+			name: "Different",
+			slug: "team-one",
 		});
 		expect(res.status).toBe(409);
 	});
@@ -91,10 +91,10 @@ describe("GET /workspaces/:ws", () => {
 
 	it("answers 404 for a workspace the caller does not belong to", async () => {
 		const { ana, bea } = await boot();
-		await ana.post("/workspaces", { name: "Otro Espacio" });
-		const res = await bea.get<ErrorBody>("/workspaces/otro-espacio");
+		await ana.post("/workspaces", { name: "Other Space" });
+		const res = await bea.get<ErrorBody>("/workspaces/other-space");
 		expect(res.status).toBe(404);
-		const missing = await bea.get<ErrorBody>("/workspaces/no-existe");
+		const missing = await bea.get<ErrorBody>("/workspaces/does-not-exist");
 		expect(missing.status).toBe(404);
 	});
 });
@@ -105,11 +105,11 @@ describe("PATCH /workspaces/:ws", () => {
 		const res = await ana.patch<WorkspaceBody>(
 			`/workspaces/${workspace.slug}`,
 			{
-				name: "Equipo Dos",
+				name: "Team Two",
 			},
 		);
 		expect(res.status).toBe(200);
-		expect(res.body.name).toBe("Equipo Dos");
+		expect(res.body.name).toBe("Team Two");
 	});
 
 	it("answers 401 without a session and 403 for a plain member", async () => {

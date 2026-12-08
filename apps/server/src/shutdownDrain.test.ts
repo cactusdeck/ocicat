@@ -133,8 +133,8 @@ const asker = (w: {
 	},
 });
 
-// `Secreta` is the one `bootWork` brings.
-const UNTOUCHED = { tasks: ["Secreta", "T"], comments: 0 };
+// `Classified` is the one `bootWork` brings.
+const UNTOUCHED = { tasks: ["Classified", "T"], comments: 0 };
 const beaNeverWrites =
 	(bea: () => string): Policy =>
 	({ actor, action }, next) =>
@@ -193,7 +193,7 @@ describe("a new request during the drain", { timeout: 25_000 }, () => {
 						origin: w.origin,
 						"content-type": "application/json",
 					},
-					body: JSON.stringify({ title: "Cambiada" }),
+					body: JSON.stringify({ title: "Changed" }),
 				}),
 			);
 		expect((await write()).status).toBe(403);
@@ -334,7 +334,7 @@ describe("what was in flight keeps the policy and the hook", {
 		let bea = "";
 		const w = await world({ policy: beaNeverWrites(() => bea) });
 		bea = w.bea.user.id;
-		const slow = slowBody({ title: "Cambiada" });
+		const slow = slowBody({ title: "Changed" });
 		const answer = w.answerOf(
 			fetch(`${w.url}/api/v1/tasks/${w.task.id}`, {
 				method: "PATCH",
@@ -361,7 +361,7 @@ describe("what was in flight keeps the policy and the hook", {
 		let bea = "";
 		const w = await world({ policy: beaNeverWrites(() => bea) });
 		bea = w.bea.user.id;
-		const slow = slowBody({ title: "Cambiada" });
+		const slow = slowBody({ title: "Changed" });
 		const answer = Promise.resolve(
 			w.t.app.request(`/api/v1/tasks/${w.task.id}`, {
 				method: "PATCH",
@@ -722,7 +722,7 @@ describe("what was in flight keeps the policy and the hook", {
 							if (what === "write") {
 								const taskId = e.entries?.[0]?.taskId ?? "";
 								const outcome = await createComment(w.t.ctx, e.actor, taskId, {
-									body: "desde el oyente",
+									body: "from the listener",
 								}).then(
 									() => "wrote",
 									() => "refused",

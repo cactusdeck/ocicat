@@ -23,7 +23,7 @@ describe("a read token", () => {
 			].sort(),
 		);
 		const res = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "No debería" }],
+			issues: [{ project: "OPN", title: "Should not happen" }],
 		});
 		expect(res.isError).toBe(true);
 		const reader = await call(c, "search_issues", { project: "OPN" });
@@ -63,7 +63,7 @@ describe("a token limited to one project (Review Focus 1)", () => {
 	it("never sees the other project in search, get_issue, queue, list_projects or context", async () => {
 		const { r, c } = await limited();
 		expect(r.secretTask.ref).toBeDefined();
-		const search = await call(c, "search_issues", { query: "Secreta" });
+		const search = await call(c, "search_issues", { query: "Classified" });
 		expect(search.data.total).toBe(0);
 		const all = await call(c, "search_issues", {});
 		expect(all.data.total).toBe(1);
@@ -77,8 +77,8 @@ describe("a token limited to one project (Review Focus 1)", () => {
 		] as const) {
 			const res = await call(c, name, args);
 			expect(res.isError, name).toBe(true);
-			expect(res.text, name).not.toContain("Secreta");
-			expect(res.text, name).not.toContain("Secreto");
+			expect(res.text, name).not.toContain("Classified");
+			expect(res.text, name).not.toContain("Secret");
 		}
 		const projects = await call(c, "list_projects", {});
 		expect(
@@ -97,7 +97,7 @@ describe("a token limited to one project (Review Focus 1)", () => {
 				"bulk_update",
 				{ issues: ["OPN-1", "SEC-1"], changes: { priority: "high" } },
 			],
-			["add_comment", { issue: "SEC-1", body: "hola" }],
+			["add_comment", { issue: "SEC-1", body: "hello" }],
 			["link_issues", { issue: "OPN-1", target: "SEC-1", type: "relates" }],
 			["claim_issue", { issue: "SEC-1" }],
 			["release_issue", { issue: "SEC-1" }],
@@ -105,7 +105,7 @@ describe("a token limited to one project (Review Focus 1)", () => {
 		for (const [name, args] of attempts) {
 			const res = await call(c, name, args);
 			expect(res.isError, name).toBe(true);
-			expect(res.text, name).not.toContain("Secreta");
+			expect(res.text, name).not.toContain("Classified");
 		}
 		const events = await listActivity(
 			r.t.ctx,
@@ -119,7 +119,7 @@ describe("a token limited to one project (Review Focus 1)", () => {
 			"get_issue",
 			{ issue: "SEC-1" },
 		);
-		expect(sec.data.title).toBe("Secreta");
+		expect(sec.data.title).toBe("Classified");
 		expect(sec.data.priority).toBeUndefined();
 	});
 
@@ -138,7 +138,7 @@ describe("a token limited to one project (Review Focus 1)", () => {
 	it("an unknown project lists only the projects the token can read", async () => {
 		const { c } = await limited();
 		const res = await call(c, "create_issue", {
-			issues: [{ project: "Nada", title: "X" }],
+			issues: [{ project: "Nothing", title: "X" }],
 		});
 		expect(res.isError).toBe(true);
 		expect(res.text).toContain("OPN");
@@ -149,7 +149,7 @@ describe("a token limited to one project (Review Focus 1)", () => {
 describe("history", () => {
 	it("a change made through MCP is shown as via mcp with the client's name and the token's name", async () => {
 		const r = await bootMcp();
-		const tok = await mintToken(r.ana, r.ws.id, { name: "Mi agente" });
+		const tok = await mintToken(r.ana, r.ws.id, { name: "My agent" });
 		const c = await r.connect(tok.token, { name: "Cursor" });
 		await call(c, "create_issue", { issues: [{ project: "OPN", title: "T" }] });
 		await call(c, "update_issue", { issue: "OPN-1", priority: "high" });
@@ -164,7 +164,7 @@ describe("history", () => {
 		for (const e of events) {
 			expect(e.via).toBe("mcp");
 			expect(e.clientName).toBe("Cursor");
-			expect(e.tokenName).toBe("Mi agente");
+			expect(e.tokenName).toBe("My agent");
 		}
 		expect(new Set(events.map((e) => e.agentSessionId)).size).toBe(1);
 	});

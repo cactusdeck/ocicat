@@ -182,7 +182,7 @@ describe("PUT and DELETE /admin/license/key", { timeout: 30_000 }, () => {
 		await w.ana.put("/admin/license/key", { key: KEY });
 		const other = signTestLicense(makeTestKeys().license);
 		const cases: [unknown, string][] = [
-			[{ key: "PULSO1.nada.nada" }, "malformed"],
+			[{ key: "PULSO1.none.none" }, "malformed"],
 			[{ key: other }, "unknown_key"],
 			[{ key: "" }, "malformed"],
 			[{}, "malformed"],

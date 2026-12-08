@@ -52,7 +52,7 @@ function probe(): Extension {
 					slowReads = true;
 					const reply = await host.mcp.run(
 						"add_comment",
-						{ issue: c.req.query("issue"), body: "tarde" },
+						{ issue: c.req.query("issue"), body: "late" },
 						actor,
 					);
 					say(`late:${reply.isError ? "refused" : "done"}`);
@@ -83,7 +83,7 @@ function probe(): Extension {
 							await nap(700);
 							if (what === "write") {
 								const wrote = await createComment(host.ctx, e.actor, taskId, {
-									body: "desde el oyente",
+									body: "from the listener",
 								}).then(
 									() => "wrote",
 									() => "refused",

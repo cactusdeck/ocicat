@@ -142,7 +142,7 @@ describe("webhook management", () => {
 		);
 		// A webhook that does not exist answers like one of another workspace.
 		const ghost = await rejection(
-			updateWebhook(w.ctx, session(outsider.id), "no-existe", {
+			updateWebhook(w.ctx, session(outsider.id), "does-not-exist", {
 				active: false,
 			}),
 		);
@@ -284,7 +284,7 @@ describe("what queues a delivery", () => {
 		const w = await world();
 		const t = await w.task();
 		await w.hook();
-		await updateTask(w.ctx, w.admin, t.id, { title: "Otro" });
+		await updateTask(w.ctx, w.admin, t.id, { title: "Other" });
 		const rows = await w.deliveries();
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
@@ -304,7 +304,7 @@ describe("what queues a delivery", () => {
 		const t = await w.task();
 		await w.hook();
 		await updateTask(w.ctx, w.admin, t.id, {
-			title: "Otro",
+			title: "Other",
 			priority: "high",
 			addAssigneeIds: [w.bob.id],
 		});
@@ -363,7 +363,7 @@ describe("what queues a delivery", () => {
 		const t = await w.task();
 		await w.hook();
 		const c = await createComment(w.ctx, w.admin, t.id, {
-			body: "Texto privado del comentario",
+			body: "Private comment text",
 		});
 		const rows = await w.deliveries();
 		expect(rows).toHaveLength(1);
@@ -423,8 +423,8 @@ describe("what queues a delivery", () => {
 		const w = await world();
 		const t = await w.task();
 		await w.hook();
-		await updateTask(w.ctx, w.admin, t.id, { description: "uno" });
-		await updateTask(w.ctx, w.admin, t.id, { description: "uno dos" });
+		await updateTask(w.ctx, w.admin, t.id, { description: "one" });
+		await updateTask(w.ctx, w.admin, t.id, { description: "one two" });
 		const rows = await w.deliveries();
 		expect(rows).toHaveLength(2);
 		for (const r of rows)
@@ -465,7 +465,7 @@ describe("what queues a delivery", () => {
 		expect(await w.deliveries()).toHaveLength(0);
 		const o = await createTask(w.ctx, w.admin, {
 			projectId: other.id,
-			title: "Fuera",
+			title: "Outsider",
 		});
 		await updateTask(w.ctx, w.admin, o.id, { title: "y" });
 		const rows = await w.deliveries();
@@ -542,12 +542,12 @@ describe("the body, built when it is sent", () => {
 		const t = await createTask(w.ctx, w.admin, {
 			projectId: w.project.id,
 			title: "Visible",
-			description: "Texto privado de la descripción",
+			description: "Private description text",
 			assigneeIds: [w.bob.id],
 		});
 		await w.hook();
 		const c = await createComment(w.ctx, w.admin, t.id, {
-			body: "Texto privado del comentario",
+			body: "Private comment text",
 		});
 		const [row] = await w.deliveries();
 		const body = (await buildWebhookBody(w.ctx, expectDefined(row))) as Record<
@@ -579,7 +579,7 @@ describe("the body, built when it is sent", () => {
 				url: `https://pulso.test/w/${w.ws.slug}/t/PUL-1#comment-${c.id}`,
 			},
 		});
-		expect(JSON.stringify(body)).not.toContain("Texto privado");
+		expect(JSON.stringify(body)).not.toContain("Private");
 	});
 
 	it("task.updated carries the changed fields; task.deleted is built from the trash", async () => {

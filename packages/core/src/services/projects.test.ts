@@ -81,7 +81,7 @@ describe("createProject", () => {
 			DEFAULT_STATUSES.en.map((s) => s.name),
 		);
 		const es = await add("member", { locale: "es" });
-		const q = await createProject(ctx, as(es.id), ws, { name: "Otro" });
+		const q = await createProject(ctx, as(es.id), ws, { name: "Other" });
 		expect(q.statuses.map((s) => s.name)).toEqual(
 			DEFAULT_STATUSES.es.map((s) => s.name),
 		);
@@ -211,7 +211,7 @@ describe("resolveProject / updateProject", () => {
 		expect((await resolveProject(ctx.db, ws, p.id)).id).toBe(p.id);
 		expect((await getProject(ctx, as(ana.id), ws, "PUL")).key).toBe("WEB");
 		await expect(
-			createProject(ctx, as(ana.id), ws, { name: "Otro", key: "PUL" }),
+			createProject(ctx, as(ana.id), ws, { name: "Other", key: "PUL" }),
 		).rejects.toMatchObject({ code: "conflict" });
 		expect(await keysAgree(p.id)).toEqual(["PUL", "WEB"]);
 		// Going back to an old own key is fine.
@@ -252,7 +252,10 @@ describe("resolveProject / updateProject", () => {
 					(row as unknown as { key: string }).key = a.key;
 			});
 			await expect(
-				updateProject(racing, as(ana.id), b.id, { key: "NUEVO", name: "Otro" }),
+				updateProject(racing, as(ana.id), b.id, {
+					key: "FRESH",
+					name: "Other",
+				}),
 			).rejects.toMatchObject({
 				code: "conflict",
 				details: { field: "key", suggestion: expect.any(String) },
@@ -271,13 +274,13 @@ describe("resolveProject / updateProject", () => {
 			name: "Nuevo",
 			color: "blue",
 			icon: "rocket",
-			description: "hola",
+			description: "hello",
 		});
 		expect(u).toMatchObject({
 			name: "Nuevo",
 			color: "blue",
 			icon: "rocket",
-			description: "hola",
+			description: "hello",
 			key: "PUL",
 		});
 		expect(await code(resolveProject(ctx.db, ws, "NOPE"))).toBe("not_found");
@@ -408,8 +411,8 @@ describe("listProjects / archive", () => {
 		const restored = await setProjectArchived(ctx, as(ana.id), p.id, false);
 		expect(restored.archivedAt).toBeNull();
 		expect(
-			(await updateProject(ctx, as(ana.id), p.id, { name: "Otra" })).name,
-		).toBe("Otra");
+			(await updateProject(ctx, as(ana.id), p.id, { name: "Another" })).name,
+		).toBe("Another");
 	});
 
 	it("only someone who can manage restores; a hidden archived project stays not_found", async () => {

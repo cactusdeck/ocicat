@@ -21,9 +21,9 @@ describe("status routes", () => {
 		expect(created.status).toBe(201);
 
 		const renamed = await ana.patch<StatusDTO>(`/statuses/${created.body.id}`, {
-			name: "Pruebas",
+			name: "Testing",
 		});
-		expect(renamed.body.name).toBe("Pruebas");
+		expect(renamed.body.name).toBe("Testing");
 
 		const first = list.body[0];
 		const moved = await ana.post<StatusDTO>(
@@ -56,7 +56,7 @@ describe("status routes", () => {
 			[ana, visible.body[0]?.id, ""],
 			[ana, visible.body[0]?.id, "?replacement="],
 			[bea.client, hidden.body[0]?.id, ""],
-			[bea.client, "no-existe", ""],
+			[bea.client, "does-not-exist", ""],
 		] as const) {
 			const res = await client.delete<{
 				error: { code: string; details?: { field?: string } };
@@ -89,13 +89,13 @@ describe("WIP limit over REST", () => {
 		expect(set.body.wipLimit).toBe(1);
 		const first = await ana.post<TaskDetailDTO>("/tasks", {
 			projectId: open.id,
-			title: "Uno",
+			title: "One",
 			statusId: doing?.id,
 		});
 		expect(first.body.warnings).toBeUndefined();
 		const second = await ana.post<TaskDetailDTO>("/tasks", {
 			projectId: open.id,
-			title: "Dos",
+			title: "Two",
 			statusId: doing?.id,
 		});
 		expect(second.status).toBe(201);
@@ -104,7 +104,7 @@ describe("WIP limit over REST", () => {
 		]);
 		const third = await ana.post<TaskDetailDTO>("/tasks", {
 			projectId: open.id,
-			title: "Tres",
+			title: "Three",
 			statusId: todo?.id,
 		});
 		const moved = await ana.post<TaskSummaryDTO>(

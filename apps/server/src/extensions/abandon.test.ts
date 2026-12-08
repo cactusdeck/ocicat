@@ -237,7 +237,7 @@ describe("an abandoned call", { timeout: 30_000 }, () => {
 				run: async () => {
 					entered.resolve();
 					await new Promise((r) => setTimeout(r, 200));
-					return { content: [{ type: "text", text: "a tiempo" }] };
+					return { content: [{ type: "text", text: "in time" }] };
 				},
 			},
 		];
@@ -254,7 +254,7 @@ describe("an abandoned call", { timeout: 30_000 }, () => {
 		await r.t.mcp.stop();
 		expect(await within(answer, 2_000)).toEqual({
 			isError: false,
-			text: "a tiempo",
+			text: "in time",
 		});
 	});
 });

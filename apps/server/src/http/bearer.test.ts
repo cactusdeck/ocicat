@@ -22,7 +22,7 @@ async function setup() {
 		createClient(w.t.app, w.t.config.publicUrl, { origin: null });
 	const task = await w.ana.post<TaskDetailDTO>("/tasks", {
 		projectId: w.open.id,
-		title: "Abierta",
+		title: "Open one",
 	});
 	return { ...w, anon, task: task.body };
 }
@@ -72,7 +72,7 @@ describe("Bearer authentication of the REST API", () => {
 			["PATCH", `/tasks/${s.task.id}`, { title: "x" }],
 			["POST", "/tasks", { projectId: s.open.id, title: "y" }],
 			["DELETE", `/tasks/${s.task.id}`, undefined],
-			["POST", `/tasks/${s.task.id}/comments`, { body: "hola" }],
+			["POST", `/tasks/${s.task.id}/comments`, { body: "hello" }],
 		] as const) {
 			const res = await c.request<ErrorBody>(
 				method,
@@ -100,7 +100,7 @@ describe("Bearer authentication of the REST API", () => {
 		);
 		const other = await s.ana.post<TaskDetailDTO>("/tasks", {
 			projectId: web.body.id,
-			title: "Cosa de la web",
+			title: "Made on the web",
 		});
 		const tok = await mintToken(s.ana, s.ws.id, { projectIds: [s.open.id] });
 		const c = s.anon();
@@ -109,7 +109,7 @@ describe("Bearer authentication of the REST API", () => {
 			bearer(tok.token),
 		);
 		expect(direct.status).toBe(404);
-		expect(direct.text).not.toContain("Cosa de la web");
+		expect(direct.text).not.toContain("Made on the web");
 		const write = await c.patch(
 			`/tasks/${other.body.id}`,
 			{ title: "z" },
@@ -126,8 +126,8 @@ describe("Bearer authentication of the REST API", () => {
 			bearer(tok.token),
 		);
 		expect(search.status).toBe(200);
-		expect(search.text).not.toContain("Cosa de la web");
-		expect(search.text).toContain("Abierta");
+		expect(search.text).not.toContain("Made on the web");
+		expect(search.text).toContain("Open one");
 		const mine = await c.get<WorkspaceDTO[]>("/workspaces", bearer(tok.token));
 		expect(mine.body.map((w) => w.id)).toEqual([s.ws.id]);
 	});
@@ -235,11 +235,11 @@ describe("Bearer authentication of the REST API", () => {
 		const c = s.anon();
 		const rows: [string, string, unknown?][] = [
 			["GET", "/auth/me"],
-			["PATCH", "/auth/me", { name: "Otro" }],
+			["PATCH", "/auth/me", { name: "Other" }],
 			["POST", "/auth/password", { currentPassword: "a", newPassword: "b" }],
 			["POST", "/auth/logout"],
-			["POST", "/workspaces", { name: "Nuevo" }],
-			["PATCH", `/workspaces/${s.ws.id}`, { name: "Nuevo" }],
+			["POST", "/workspaces", { name: "New" }],
+			["PATCH", `/workspaces/${s.ws.id}`, { name: "New" }],
 			["GET", "/admin/users"],
 			["POST", `/admin/users/${s.bea.user.id}/disable`],
 			["GET", "/admin/mail"],
@@ -256,7 +256,7 @@ describe("Bearer authentication of the REST API", () => {
 			[
 				"POST",
 				`/workspaces/${s.ws.id}/tokens`,
-				{ name: "otro", scope: "read", projectIds: null, expiresInDays: null },
+				{ name: "other", scope: "read", projectIds: null, expiresInDays: null },
 			],
 			["DELETE", `/tokens/${tok.id}`],
 			["GET", `/workspaces/${s.ws.id}/agents`],
@@ -409,7 +409,7 @@ describe("Bearer authentication of the REST API", () => {
 		const c = s.anon();
 		const made = await c.post<TaskDetailDTO>(
 			"/tasks",
-			{ projectId: s.open.id, title: "De agente" },
+			{ projectId: s.open.id, title: "By an agent" },
 			bearer(tok.token, { "pulso-session": "run-1" }),
 		);
 		expect(made.status).toBe(201);

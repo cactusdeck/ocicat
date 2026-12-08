@@ -14,9 +14,9 @@ import {
 
 const input = {
 	instanceName: "Acme",
-	workspaceName: "Equipo Acme",
+	workspaceName: "Team Acme",
 	name: "Ana",
-	email: " Ana@Equipo.com ",
+	email: " Ana@Team.com ",
 	password: "correct horse battery",
 };
 
@@ -58,11 +58,11 @@ describe("setup", () => {
 		const ctx = await createTestCtx();
 		const r = await setup(ctx, input);
 		expect(r.user).toMatchObject({
-			email: "ana@equipo.com",
+			email: "ana@team.com",
 			isInstanceAdmin: true,
 			kind: "person",
 		});
-		expect(r.workspace.slug).toBe("equipo-acme");
+		expect(r.workspace.slug).toBe("team-acme");
 		expect(r.sessionToken).toBeTruthy();
 		const info = await getInstance(ctx);
 		expect(info).toMatchObject({ setupDone: true, name: "Acme", mail: true });
@@ -95,7 +95,7 @@ describe("setup", () => {
 		const ctx = await createTestCtx();
 		await setup(ctx, input);
 		await expect(
-			setup(ctx, { ...input, email: "otra@equipo.com" }),
+			setup(ctx, { ...input, email: "another@team.com" }),
 		).rejects.toMatchObject({ code: "conflict" });
 		expect(await ctx.db.select().from(users)).toHaveLength(1);
 		expect(await ctx.db.select().from(workspaces)).toHaveLength(1);
@@ -105,7 +105,7 @@ describe("setup", () => {
 		const ctx = await createTestCtx();
 		const results = await Promise.allSettled([
 			setup(ctx, input),
-			setup(ctx, { ...input, email: "otra@equipo.com" }),
+			setup(ctx, { ...input, email: "another@team.com" }),
 		]);
 		const ok = results.filter((r) => r.status === "fulfilled");
 		const bad = results.filter((r) => r.status === "rejected");
@@ -151,7 +151,7 @@ describe("setup", () => {
 	it("seedSetup fixture works", async () => {
 		const ctx = await createTestCtx();
 		const r = await seedSetup(ctx);
-		expect(r.user.email).toBe("ana@equipo.com");
+		expect(r.user.email).toBe("ana@team.com");
 	});
 });
 
@@ -174,7 +174,7 @@ describe("hasPeople", () => {
 			instanceName: "Pulso",
 			name: "Ana",
 			email: "ana@example.com",
-			password: "una-clave-larga-123",
+			password: "a-long-password-123",
 			workspaceName: "Equipo",
 		});
 		expect(await hasPeople(ctx)).toBe(true);

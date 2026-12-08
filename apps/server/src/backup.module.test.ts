@@ -120,7 +120,7 @@ describe("backups of the signed module (C22)", { timeout: 60_000 }, () => {
 			bucket: "b",
 			region: "auto",
 			accessKeyId: "id",
-			secretAccessKey: "secreto",
+			secretAccessKey: "secret",
 			forcePathStyle: true,
 		} as unknown as CliConfig["s3"];
 		const backup = await createBackup(
@@ -192,7 +192,7 @@ describe("backups of the signed module (C22)", { timeout: 60_000 }, () => {
 		const backup = await createBackup(config, { now: T0 });
 		const file = join(backup.dir, "manifest.json");
 		const manifest = JSON.parse(readFileSync(file, "utf8"));
-		writeFileSync(file, JSON.stringify({ ...manifest, module: "sí" }));
+		writeFileSync(file, JSON.stringify({ ...manifest, module: "yes" }));
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + 60_000 }),
 		).rejects.toThrow(/damaged/);

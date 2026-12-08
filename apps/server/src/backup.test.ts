@@ -55,14 +55,14 @@ async function installation(overrides: Partial<CliConfig> = {}) {
 	await (await openDatabase(full)).close();
 	await sqlRun(
 		config,
-		"INSERT INTO instance_settings (key, value) VALUES ('note', 'antes')",
+		"INSERT INTO instance_settings (key, value) VALUES ('note', 'before')",
 	);
-	writeFileSync(secretKeyPath(config), "clave-original", { mode: 0o600 });
+	writeFileSync(secretKeyPath(config), "original-key", { mode: 0o600 });
 	chmodSync(secretKeyPath(config), 0o600);
 	const files = join(config.dataDir, "files", "ab");
 	mkdirSync(files, { recursive: true });
-	writeFileSync(join(files, "ab000000-0000-4000-8000-000000000001"), "uno");
-	writeFileSync(join(files, "ab000000-0000-4000-8000-000000000002"), "dos");
+	writeFileSync(join(files, "ab000000-0000-4000-8000-000000000001"), "one");
+	writeFileSync(join(files, "ab000000-0000-4000-8000-000000000002"), "two");
 	chmodSync(join(files, "ab000000-0000-4000-8000-000000000002"), 0o640);
 	return config;
 }
@@ -143,9 +143,9 @@ describe("createBackup", () => {
 			"pulso.db",
 			"secret.key",
 		]);
-		expect(await note(join(result.dir, "pulso.db"))).toBe("antes");
+		expect(await note(join(result.dir, "pulso.db"))).toBe("before");
 		expect(readFileSync(join(result.dir, "secret.key"), "utf8")).toBe(
-			"clave-original",
+			"original-key",
 		);
 		expect(statSync(join(result.dir, "secret.key")).mode & 0o777).toBe(0o600);
 		const copied = join(result.dir, "files", "ab");
@@ -154,7 +154,7 @@ describe("createBackup", () => {
 				join(copied, "ab000000-0000-4000-8000-000000000001"),
 				"utf8",
 			),
-		).toBe("uno");
+		).toBe("one");
 		expect(
 			statSync(join(copied, "ab000000-0000-4000-8000-000000000002")).mode &
 				0o777,
@@ -309,7 +309,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 	it("a failure after copying removes the half-made backup", async () => {
 		const config = await installation();
 		mkdirSync(live(config, "backups", "20261115-100000"), { recursive: true });
-		writeFileSync(live(config, "backups", "20261115-100000", "x"), "otra");
+		writeFileSync(live(config, "backups", "20261115-100000", "x"), "other");
 		await expect(createBackup(config, { now: T0 })).rejects.toThrow(
 			BackupError,
 		);
@@ -323,10 +323,10 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 		const config = await installation({
 			s3: {
 				endpoint: "https://s3.example.com",
-				bucket: "pulso-archivos",
+				bucket: "pulso-files",
 				region: "auto",
 				accessKeyId: "AKIA",
-				secretAccessKey: "secreto",
+				secretAccessKey: "secret",
 				prefix: "pulso/",
 				pathStyle: true,
 			},
@@ -383,24 +383,24 @@ describe("restoreBackup", () => {
 			"pre",
 		);
 		copyFileSync(join(backup.dir, "pulso.db"), live(config, "pulso.db"));
-		writeFileSync(secretKeyPath(config), "clave-nueva", { mode: 0o600 });
+		writeFileSync(secretKeyPath(config), "new-key", { mode: 0o600 });
 		cpSync(join(backup.dir, "files"), live(config, "files"), {
 			recursive: true,
 		});
 		writeFileSync(
 			live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
-			"cambiado",
+			"changed",
 		);
 		writeFileSync(
 			live(config, "files", "ab", "ab000000-0000-4000-8000-000000000003"),
-			"nuevo",
+			"new",
 		);
 		// A server that wrote in WAL mode and was killed: the change is only in
 		// pulso.db-wal, and pulso.db-shm sits beside it.
 		sqlInChild(live(config, "pulso.db"), [
 			"PRAGMA journal_mode = WAL",
 			"PRAGMA wal_autocheckpoint = 0",
-			"UPDATE instance_settings SET value = 'después' WHERE key = 'note'",
+			"UPDATE instance_settings SET value = 'after' WHERE key = 'note'",
 		]);
 		expect(statSync(live(config, "pulso.db-wal")).size).toBeGreaterThan(0);
 		expect(existsSync(live(config, "pulso.db-shm"))).toBe(true);
@@ -462,7 +462,7 @@ describe("restoreBackup", () => {
 			},
 		});
 		expect(warnings).toEqual([expect.stringMatching(/ENOSYS/)]);
-		expect(await note(live(config, "pulso.db"))).toBe("antes");
+		expect(await note(live(config, "pulso.db"))).toBe("before");
 	});
 
 	it("after the server stopped, brings the data back and keeps what was there aside", async () => {
@@ -478,8 +478,8 @@ describe("restoreBackup", () => {
 			join(config.dataDir, "before-restore-20261115-100031"),
 		);
 		// The data is back.
-		expect(await note(live(config, "pulso.db"))).toBe("antes");
-		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("clave-original");
+		expect(await note(live(config, "pulso.db"))).toBe("before");
+		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("original-key");
 		expect(statSync(secretKeyPath(config)).mode & 0o777).toBe(0o600);
 		expect(readdirSync(live(config, "files", "ab")).sort()).toEqual([
 			"ab000000-0000-4000-8000-000000000001",
@@ -490,7 +490,7 @@ describe("restoreBackup", () => {
 				live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
 				"utf8",
 			),
-		).toBe("uno");
+		).toBe("one");
 		expect(existsSync(live(config, "pulso.db-wal"))).toBe(false);
 		expect(existsSync(live(config, "pulso.db-shm"))).toBe(false);
 		// What was there is aside, whole: its WAL went with it, change included.
@@ -502,8 +502,8 @@ describe("restoreBackup", () => {
 			"pulso.db-wal",
 			"secret.key",
 		]);
-		expect(await note(join(aside, "pulso.db"))).toBe("después");
-		expect(readFileSync(join(aside, "secret.key"), "utf8")).toBe("clave-nueva");
+		expect(await note(join(aside, "pulso.db"))).toBe("after");
+		expect(readFileSync(join(aside, "secret.key"), "utf8")).toBe("new-key");
 		expect(readdirSync(join(aside, "files", "ab")).sort()).toHaveLength(3);
 		// backups/ untouched, no staging left behind.
 		expect(readdirSync(live(config, "backups"))).toEqual([
@@ -523,7 +523,7 @@ describe("restoreBackup", () => {
 		const { config, backup } = await changedAfterBackup();
 		writeFileSync(
 			live(config, "database.json"),
-			JSON.stringify({ dialect: "sqlite", installationId: "de-antes" }),
+			JSON.stringify({ dialect: "sqlite", installationId: "from-before" }),
 		);
 		const result = await restoreBackup(config, backup.dir, { now: T0 + MIN });
 		expect(existsSync(live(config, "database.json"))).toBe(false);
@@ -537,8 +537,8 @@ describe("restoreBackup", () => {
 		const target = sqliteAt();
 		const { previous } = await restoreBackup(target, backup.dir, { now: T0 });
 		expect(previous).toBeNull();
-		expect(await note(live(target, "pulso.db"))).toBe("antes");
-		expect(readFileSync(secretKeyPath(target), "utf8")).toBe("clave-original");
+		expect(await note(live(target, "pulso.db"))).toBe("before");
+		expect(readFileSync(secretKeyPath(target), "utf8")).toBe("original-key");
 	});
 
 	it("refuses a backup from a newer Pulso and touches nothing", async () => {
@@ -574,7 +574,7 @@ describe("restoreBackup", () => {
 		const { config, backup } = await changedAfterBackup();
 		writeFileSync(
 			join(backup.dir, "pulso.db"),
-			"esto no es una base de datos".repeat(200),
+			"this is not a database".repeat(200),
 		);
 		const before = snapshot(config.dataDir);
 		await expect(
@@ -635,7 +635,7 @@ describe("restoreBackup", () => {
 		writeFileSync(file, JSON.stringify(older));
 		const { warnings } = await restoreBackup(config, backup.dir, { now: T0 });
 		expect(warnings.join("\n")).toMatch(/does not say how many attachments/);
-		expect(await note(live(config, "pulso.db"))).toBe("antes");
+		expect(await note(live(config, "pulso.db"))).toBe("before");
 	});
 
 	it("a server migrating holds restore off for up to 6 hours, and says how to get past a dead one", async () => {
@@ -653,7 +653,7 @@ describe("restoreBackup", () => {
 		expect(snapshot(config.dataDir)).toEqual(before);
 		// An ordinary heartbeat that old is stale; a migrating one after 6 h too.
 		await restoreBackup(config, backup.dir, { now: T0 + 6 * 3600_000 + 1 });
-		expect(await note(live(config, "pulso.db"))).toBe("antes");
+		expect(await note(live(config, "pulso.db"))).toBe("before");
 	});
 
 	it("marks the data directory while swapping and clears the mark after the swap or the undo", async () => {
@@ -796,11 +796,11 @@ describe("restoreBackup", () => {
 		);
 		await sqlRun(
 			config,
-			`INSERT INTO agent_webhooks (user_id, url, secret_enc) VALUES ('${agentId}', 'https://agent.example.com/hook', 'v1:cifrado:conotraclave')`,
+			`INSERT INTO agent_webhooks (user_id, url, secret_enc) VALUES ('${agentId}', 'https://agent.example.com/hook', 'v1:cipher:withanotherkey')`,
 		);
 		rmSync(secretKeyPath(config));
 		const backup = await createBackup(config, { now: T0 });
-		writeFileSync(secretKeyPath(config), "clave-que-vino-despues");
+		writeFileSync(secretKeyPath(config), "key-that-came-later");
 		await restoreBackup(config, backup.dir, { now: T0 });
 		expect(existsSync(secretKeyPath(config))).toBe(false);
 
@@ -838,24 +838,24 @@ function pgInstallation(overrides: Partial<CliConfig> = {}): CliConfig {
 		...overrides,
 	};
 	mkdirSync(live(config, "files", "ab"), { recursive: true });
-	writeFileSync(secretKeyPath(config), "clave-original", { mode: 0o600 });
+	writeFileSync(secretKeyPath(config), "original-key", { mode: 0o600 });
 	writeFileSync(
 		live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
-		"uno",
+		"one",
 	);
 	writeFileSync(
 		live(config, "files", "ab", "ab000000-0000-4000-8000-000000000002"),
-		"dos",
+		"two",
 	);
 	return config;
 }
 
 const S3 = {
 	endpoint: "https://s3.example.com",
-	bucket: "pulso-archivos",
+	bucket: "pulso-files",
 	region: "auto",
 	accessKeyId: "AKIA",
-	secretAccessKey: "secreto",
+	secretAccessKey: "secret",
 	prefix: "pulso/",
 	pathStyle: true,
 };
@@ -940,26 +940,26 @@ describe("files-only backups (--files-only)", () => {
 		const backup = await createBackup(config, { now: T0, filesOnly: true });
 		await sqlRun(
 			config,
-			"UPDATE instance_settings SET value = 'después' WHERE key = 'note'",
+			"UPDATE instance_settings SET value = 'after' WHERE key = 'note'",
 		);
-		writeFileSync(secretKeyPath(config), "clave-nueva");
+		writeFileSync(secretKeyPath(config), "new-key");
 		writeFileSync(
 			live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
-			"cambiado",
+			"changed",
 		);
 		const result = await restoreBackup(config, backup.dir, {
 			now: T0 + MIN,
 			filesOnly: true,
 		});
 		expect(result.manifest.filesOnly).toBe(true);
-		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("clave-original");
+		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("original-key");
 		expect(
 			readFileSync(
 				live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
 				"utf8",
 			),
-		).toBe("uno");
-		expect(await note(live(config, "pulso.db"))).toBe("después");
+		).toBe("one");
+		expect(await note(live(config, "pulso.db"))).toBe("after");
 		expect(result.previous).toBe(
 			live(config, "before-restore-20261115-100100"),
 		);
@@ -975,22 +975,22 @@ describe("files-only backups (--files-only)", () => {
 		rmSync(secretKeyPath(config));
 		const backup = await createBackup(config, { now: T0, filesOnly: true });
 		expect(backup.secretKey).toBe(false);
-		writeFileSync(secretKeyPath(config), "clave-viva", { mode: 0o600 });
+		writeFileSync(secretKeyPath(config), "live-key", { mode: 0o600 });
 		writeFileSync(
 			live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
-			"cambiado",
+			"changed",
 		);
 		const result = await restoreBackup(config, backup.dir, {
 			now: T0 + MIN,
 			filesOnly: true,
 		});
-		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("clave-viva");
+		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("live-key");
 		expect(
 			readFileSync(
 				live(config, "files", "ab", "ab000000-0000-4000-8000-000000000001"),
 				"utf8",
 			),
-		).toBe("uno");
+		).toBe("one");
 		expect(readdirSync(result.previous as string)).toEqual(["files"]);
 		expect(result.warnings.join(" ")).toContain("secret.key");
 	});

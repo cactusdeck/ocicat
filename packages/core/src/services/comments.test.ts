@@ -46,23 +46,23 @@ async function setup() {
 describe("createComment", () => {
 	it("a member comments; the guest with a grant too", async () => {
 		const { ctx, bob, guest, task } = await setup();
-		const c = await createComment(ctx, as(bob.id), task.id, { body: "Hola" });
+		const c = await createComment(ctx, as(bob.id), task.id, { body: "Hello" });
 		expect(c).toMatchObject({
 			taskId: task.id,
 			authorId: bob.id,
-			body: "Hola",
+			body: "Hello",
 			editedAt: null,
 			mentionIds: [],
 			reactions: [],
 		});
-		const g = await createComment(ctx, as(guest.id), task.id, { body: "Yo" });
+		const g = await createComment(ctx, as(guest.id), task.id, { body: "Me" });
 		expect(g.authorId).toBe(guest.id);
 	});
 
 	it("stores mentions of people with access and returns them in body order", async () => {
 		const { ctx, ana, bob, task } = await setup();
 		const c = await createComment(ctx, as(ana.id), task.id, {
-			body: `Mira <@${bob.id}> y <@${ana.id}> y otra vez <@${bob.id}>`,
+			body: `Look <@${bob.id}> and <@${ana.id}> and again <@${bob.id}>`,
 		});
 		expect(c.mentionIds).toEqual([bob.id, ana.id]);
 		const rows = await ctx.db.select().from(commentMentions);
@@ -128,7 +128,7 @@ describe("createComment", () => {
 			[task.id, "no-such-user"],
 		] as const) {
 			const e = await rejection(
-				createComment(ctx, as(ana.id), taskId, { body: `hola <@${who}>` }),
+				createComment(ctx, as(ana.id), taskId, { body: `hello <@${who}>` }),
 			);
 			expect(e?.code).toBe("validation");
 			expect(e?.details?.field).toBe("body");
@@ -184,11 +184,11 @@ describe("updateComment", () => {
 	it("only the author edits; sets editedAt and recomputes mentions", async () => {
 		const { ctx, ana, bob, task } = await setup();
 		const c = await createComment(ctx, as(bob.id), task.id, {
-			body: `hola <@${ana.id}>`,
+			body: `hello <@${ana.id}>`,
 		});
 		ctx.advance(1000);
 		const u = await updateComment(ctx, as(bob.id), c.id, {
-			body: `hola <@${bob.id}>`,
+			body: `hello <@${bob.id}>`,
 		});
 		expect(u.editedAt).toBe(ctx.now());
 		expect(u.mentionIds).toEqual([bob.id]);
@@ -196,11 +196,11 @@ describe("updateComment", () => {
 			(await ctx.db.select().from(commentMentions)).map((r) => r.userId),
 		).toEqual([bob.id]);
 		const e = await rejection(
-			updateComment(ctx, as(ana.id), c.id, { body: "mío" }),
+			updateComment(ctx, as(ana.id), c.id, { body: "mine" }),
 		);
 		expect(e?.code).toBe("forbidden");
 		const [row] = await ctx.db.select().from(comments);
-		expect(row?.body).toBe(`hola <@${bob.id}>`);
+		expect(row?.body).toBe(`hello <@${bob.id}>`);
 	});
 
 	it("invalid mentions on edit are rejected and the comment keeps its body", async () => {
@@ -225,12 +225,12 @@ describe("updateComment", () => {
 		});
 		void m;
 		const c = await createComment(ctx, as(bob.id), task.id, {
-			body: `hola <@${lost.id}> <@${ana.id}>`,
+			body: `hello <@${lost.id}> <@${ana.id}>`,
 		});
 		// The person loses access to the workspace after being mentioned.
 		await ctx.db.delete(memberships).where(eq(memberships.userId, lost.id));
 		const edited = await updateComment(ctx, as(bob.id), c.id, {
-			body: `hola de nuevo <@${lost.id}>`,
+			body: `hello again <@${lost.id}>`,
 		});
 		expect(edited.mentionIds).toEqual([lost.id]);
 		expect(
@@ -309,7 +309,7 @@ describe("deleteComment", () => {
 	it("is a hard delete: reactions and mentions go with it", async () => {
 		const { ctx, ana, bob, task } = await setup();
 		const c = await createComment(ctx, as(bob.id), task.id, {
-			body: `hola <@${ana.id}>`,
+			body: `hello <@${ana.id}>`,
 		});
 		await setReaction(ctx, as(ana.id), c.id, "heart", true);
 		await deleteComment(ctx, as(bob.id), c.id);
@@ -409,11 +409,11 @@ describe("listRecentComments (final wave M12)", () => {
 			projectId: project.id,
 			statusId: expectDefined(statuses[0]).id,
 		});
-		await createComment(ctx, as(ana.id), hidden.id, { body: "secreto" });
+		await createComment(ctx, as(ana.id), hidden.id, { body: "secret" });
 		const e = await rejection(
 			listRecentComments(ctx, as(bob.id), hidden.id, 10),
 		);
 		expect(e?.code).toBe("not_found");
-		expect(JSON.stringify(e)).not.toContain("secreto");
+		expect(JSON.stringify(e)).not.toContain("secret");
 	});
 });

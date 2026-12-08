@@ -188,12 +188,12 @@ describe("a task in a cycle", () => {
 		const s = await setup();
 		const parent = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Madre",
+			title: "Mother",
 			cycleId: s.c1.id,
 		});
 		const sub = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Hija",
+			title: "Child",
 			parentId: parent.id,
 		});
 		expect(sub.cycleId).toBeNull();

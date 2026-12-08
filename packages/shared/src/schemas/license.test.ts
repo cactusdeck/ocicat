@@ -16,7 +16,7 @@ const license = {
 	kid: KID,
 	id: "lic-1",
 	edition: "pro",
-	buyer: "Ana Pérez",
+	buyer: "Ana Perez",
 	issuedAt: "2026-01-15",
 	updatesUntil: "2027-01-15",
 };

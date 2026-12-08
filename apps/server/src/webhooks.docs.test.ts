@@ -99,7 +99,7 @@ describe.each([
 		});
 		const t = await createTask(ctx, actor, {
 			projectId: w.open.id,
-			title: "Del ejemplo",
+			title: "From the example",
 		});
 		// The test server's clock is fixed; the example checks the signature's age against the
 		// real clock, so the clock (the date only: the sockets keep their timers) is set to it.
@@ -110,7 +110,7 @@ describe.each([
 		expect(seen[0]?.event).toBe("task.created");
 		expect(seen[0]?.body).toMatchObject({
 			event: "task.created",
-			task: { id: t.id, title: "Del ejemplo" },
+			task: { id: t.id, title: "From the example" },
 		});
 		const [row] = await ctx.db.select().from(webhookEventDeliveries);
 		expect(row).toMatchObject({ state: "done", status: 204 });

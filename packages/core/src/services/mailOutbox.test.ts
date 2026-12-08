@@ -230,7 +230,7 @@ describe("markResult", () => {
 		const ana = await seedUser(ctx);
 		await notice(ctx, ana.id, "n1");
 		const error =
-			"connect ECONNREFUSED for smtp://u:clave@h:587 (login u:clave@h)";
+			"connect ECONNREFUSED for smtp://u:s3cr3t@h:587 (login u:s3cr3t@h)";
 		const waits = [MIN, 5 * MIN, 30 * MIN];
 		for (const wait of waits) {
 			const [row] = await takeDue(ctx);
@@ -242,7 +242,7 @@ describe("markResult", () => {
 				sendAfter: ctx.now() + wait,
 				claimedAt: null,
 			});
-			expect(after.lastError).not.toContain("clave");
+			expect(after.lastError).not.toContain("s3cr3t");
 			expect(after.lastError).toContain("ECONNREFUSED");
 			ctx.advance(wait - 1);
 			expect(await takeDue(ctx)).toEqual([]);
@@ -253,7 +253,7 @@ describe("markResult", () => {
 		await markResult(ctx, expectDefined(last).id, { error });
 		const failed = await rowOf(ctx, expectDefined(last).id);
 		expect(failed.status).toBe("failed");
-		expect(failed.lastError).not.toContain("clave");
+		expect(failed.lastError).not.toContain("s3cr3t");
 		ctx.advance(DAY);
 		expect(await takeDue(ctx)).toEqual([]);
 	});

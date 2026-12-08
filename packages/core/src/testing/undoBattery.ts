@@ -225,7 +225,7 @@ export async function buildBatteryWorld(
 		const user = await seedUser(ctx, {
 			id,
 			name,
-			email: `${name.toLowerCase()}@equipo.com`,
+			email: `${name.toLowerCase()}@team.com`,
 		});
 		await seedMembership(ctx, { workspaceId: ws, userId: id });
 		return user.id;
@@ -237,7 +237,8 @@ export async function buildBatteryWorld(
 	// fills a task up to MAX_ASSIGNEES (the "assignees" ending).
 	const dora = await person("Dora");
 	const crowd: string[] = [];
-	for (let i = 0; i < MAX_ASSIGNEES; i++) crowd.push(await person(`Gente${i}`));
+	for (let i = 0; i < MAX_ASSIGNEES; i++)
+		crowd.push(await person(`People${i}`));
 	const admin = web(ana);
 	const bot = (
 		await createAgent(
@@ -252,7 +253,7 @@ export async function buildBatteryWorld(
 		url: "https://hooks.example.com/pulso",
 		events: [...WEBHOOK_EVENTS],
 	});
-	const p1 = await createProject(ctx, admin, ws, { name: "Uno", key: "UNO" });
+	const p1 = await createProject(ctx, admin, ws, { name: "One", key: "ONE" });
 	const p2 = await createProject(ctx, admin, ws, { name: "Dos", key: "DOS" });
 	const labelIds: string[] = [];
 	for (const name of ["bug", "ux", "api", "docs"])
@@ -260,19 +261,19 @@ export async function buildBatteryWorld(
 			(await createLabel(ctx, admin, ws, { name, color: "blue" })).id,
 		);
 	const fields = [
-		await createCustomField(ctx, admin, p1.id, { name: "Texto", kind: "text" }),
+		await createCustomField(ctx, admin, p1.id, { name: "Text", kind: "text" }),
 		await createCustomField(ctx, admin, p1.id, {
-			name: "Puntos",
+			name: "Points",
 			kind: "number",
 		}),
-		await createCustomField(ctx, admin, p1.id, { name: "Día", kind: "date" }),
+		await createCustomField(ctx, admin, p1.id, { name: "Day", kind: "date" }),
 		await createCustomField(ctx, admin, p1.id, {
 			name: "Equipo",
 			kind: "select",
-			options: [{ name: "Rojo" }, { name: "Verde" }, { name: "Azul" }],
+			options: [{ name: "Red" }, { name: "Green" }, { name: "Blue" }],
 		}),
 		await createCustomField(ctx, admin, p1.id, {
-			name: "Revisa",
+			name: "Reviews",
 			kind: "person",
 		}),
 	];
@@ -464,7 +465,7 @@ export async function buildBatteryWorld(
 				const parent = chance(0.3) ? t : undefined;
 				await createTask(ctx, actor, {
 					projectId: parent?.projectId ?? (chance(0.7) ? p1.id : p2.id),
-					title: `Nueva ${step}`,
+					title: `New ${step}`,
 					...(parent ? { parentId: parent.id } : {}),
 					...(chance(0.3) ? { assigneeIds: [bot] } : {}),
 				});
@@ -474,7 +475,7 @@ export async function buildBatteryWorld(
 				await update({ title: `Título ${step}` });
 				return;
 			case "description":
-				await update({ description: `Descripción ${step}` });
+				await update({ description: `Description ${step}` });
 				return;
 			case "status": {
 				const now = await current(t.id);
@@ -579,7 +580,7 @@ export async function buildBatteryWorld(
 				return;
 			}
 			case "comment_added":
-				await createComment(ctx, actor, t.id, { body: `Comentario ${step}` });
+				await createComment(ctx, actor, t.id, { body: `Comment ${step}` });
 				return;
 		}
 	};
@@ -613,7 +614,7 @@ export async function buildBatteryWorld(
 			if (chance(0.5)) await setReaction(ctx, admin, commentId, "+1", true);
 			else
 				await updateComment(ctx, ownerWeb, commentId, {
-					body: `Editado ${step}`,
+					body: `Edited ${step}`,
 				});
 			return;
 		}
@@ -1064,8 +1065,8 @@ export async function buildBatteryWorld(
 							type: "epic",
 						})
 					).id;
-				const from = await make("Épica cola 1");
-				const to = await make("Épica cola 2");
+				const from = await make("Queue epic 1");
+				const to = await make("Queue epic 2");
 				tick();
 				await ana_({ epicId: from });
 				tick();
@@ -1080,7 +1081,7 @@ export async function buildBatteryWorld(
 			case "option": {
 				const select = expectDefined(fields[3], "select field");
 				await updateCustomField(ctx, admin, select.id, {
-					addOptions: [{ name: "Cola de" }, { name: "Cola a" }],
+					addOptions: [{ name: "Queue of" }, { name: "Cola a" }],
 				});
 				const named = async (name: string) =>
 					(
@@ -1094,7 +1095,7 @@ export async function buildBatteryWorld(
 								),
 							)
 					)[0]?.id;
-				const from = await named("Cola de");
+				const from = await named("Queue of");
 				const to = await named("Cola a");
 				if (!from || !to) return null;
 				tick();
@@ -1220,8 +1221,8 @@ export async function buildBatteryWorld(
 			}
 			case "loop": {
 				// Back under its old parent, which now hangs from the task.
-				const oldParent = await fresh(p1.id, "Cola padre viejo");
-				const newParent = await fresh(p1.id, "Cola padre nuevo");
+				const oldParent = await fresh(p1.id, "Queue old parent");
+				const newParent = await fresh(p1.id, "Queue new parent");
 				tick();
 				await ana_({ parentId: oldParent });
 				tick();
@@ -1263,7 +1264,7 @@ export async function buildBatteryWorld(
 				// A task the agent made under one of Ana's, which she then deleted.
 				const made = await createTask(ctx, token1, {
 					projectId: p1.id,
-					title: "Cola hija",
+					title: "Queue child",
 					parentId: t,
 				});
 				tick();
@@ -1275,7 +1276,7 @@ export async function buildBatteryWorld(
 			}
 			case "hidden": {
 				// The other task of a removed relation goes out of the owner's sight.
-				const other = await fresh(p2.id, "Cola oculta");
+				const other = await fresh(p2.id, "Queue hidden");
 				tick();
 				const rel = await addRelation(ctx, admin, t, {
 					type: "relates",

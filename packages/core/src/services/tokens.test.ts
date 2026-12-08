@@ -85,12 +85,12 @@ async function setup() {
 describe("createToken", () => {
 	it("returns the secret once, in the documented format, and stores only its hash", async () => {
 		const { ctx, ws, ana, make } = await setup();
-		const made = await make({ name: "  Laptop de Ana " });
+		const made = await make({ name: "  Laptop of Ana " });
 		const parsed = parseToken(made.token);
 		expect(parsed).not.toBeNull();
 		expect(parsed?.kind).toBe("pat");
 		expect(made).toMatchObject({
-			name: "Laptop de Ana",
+			name: "Laptop of Ana",
 			workspaceId: ws.id,
 			scope: "write",
 			projectIds: null,
@@ -112,7 +112,7 @@ describe("createToken", () => {
 	it("never repeats a token nor a prefix", async () => {
 		const { make } = await setup();
 		const a = await make();
-		const b = await make({ name: "Otro" });
+		const b = await make({ name: "Other" });
 		expect(a.token).not.toBe(b.token);
 		expect(a.prefix).not.toBe(b.prefix);
 	});
@@ -248,12 +248,12 @@ describe("listTokens", () => {
 		await makeApiToken(ctx, {
 			userId: bob.id,
 			workspaceId: ws.id,
-			name: "de Bob",
+			name: "of Bob",
 		});
 		await makeApiToken(ctx, {
 			userId: ana.id,
 			workspaceId: other.id,
-			name: "otro espacio",
+			name: "other space",
 		});
 		const list = await listTokens(ctx, web(ana.id), ws.id);
 		expect(list.map((t) => t.name)).toEqual(["B", "A"]);
@@ -277,7 +277,7 @@ describe("listTokens", () => {
 		await makeApiToken(ctx, {
 			userId: ana.id,
 			workspaceId: ws.id,
-			name: "vieja",
+			name: "old",
 			revokedAt: 5,
 		});
 		const list = await listTokens(ctx, web(ana.id), ws.id);
@@ -285,7 +285,7 @@ describe("listTokens", () => {
 			kind: "oauth",
 			clientName: "Claude Desktop",
 		});
-		expect(list.find((t) => t.name === "vieja")?.revokedAt).toBe(5);
+		expect(list.find((t) => t.name === "old")?.revokedAt).toBe(5);
 	});
 
 	it("a token cannot list tokens; a non member gets not_found", async () => {
@@ -569,7 +569,7 @@ describe("tokenStillValid (for open connections)", () => {
 		const { ctx, ana, web, make } = await setup();
 		const live = await make();
 		expect(await tokenStillValid(ctx, live.id)).toBe(true);
-		const short = await make({ expiresInDays: 7, name: "corto" });
+		const short = await make({ expiresInDays: 7, name: "short" });
 		expect(await tokenStillValid(ctx, short.id)).toBe(true);
 		ctx.advance(7 * DAY);
 		expect(await tokenStillValid(ctx, short.id)).toBe(false);
@@ -657,11 +657,11 @@ describe("currentTokenActor", () => {
 	it("takes the token's name from the database and keeps the name a client reported", async () => {
 		const w = await held();
 		const given = structuredClone(w.actor);
-		Object.assign(given.token ?? {}, { name: "Otro", clientName: "Agente" });
+		Object.assign(given.token ?? {}, { name: "Other", clientName: "Agent" });
 		const now = await currentTokenActor(w.ctx, given);
 		expect(now).toMatchObject({
 			via: "mcp",
-			token: { name: "Laptop", clientName: "Agente" },
+			token: { name: "Laptop", clientName: "Agent" },
 		});
 	});
 
@@ -735,8 +735,8 @@ describe("currentTokenActor", () => {
 			`${prefix}.${"a".repeat(41)}`,
 			`${prefix}.${"a".repeat(100_000)}`,
 			`${prefix}.mcp-abc\n`,
-			`${prefix}.con espacio`,
-			`${prefix}.año`,
+			`${prefix}.with space`,
+			`${prefix}.naïve`,
 			`${prefix}x.mcp-abc`,
 		])
 			expect(await as(bad)).toBeNull();
@@ -744,7 +744,7 @@ describe("currentTokenActor", () => {
 
 	it.each([
 		["evil\nname\u0007", "evilname"],
-		["  Agente  ", "Agente"],
+		["  Agent  ", "Agent"],
 		["\u0000\u007f ", null],
 		["", null],
 		["🙂".repeat(80), "🙂".repeat(60)],

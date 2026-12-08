@@ -27,13 +27,13 @@ const DAY = 86_400_000;
 describe("login", () => {
 	it("normalizes the email on both sides", async () => {
 		const ctx = await createTestCtx();
-		const { input } = await seedSetup(ctx, { email: " Ana@Equipo.com " });
+		const { input } = await seedSetup(ctx, { email: " Ana@Team.com " });
 		const r = await login(
 			ctx,
-			{ email: "ana@equipo.COM", password: input.password },
+			{ email: "ana@team.COM", password: input.password },
 			{ userAgent: "vitest" },
 		);
-		expect(r.user.email).toBe("ana@equipo.com");
+		expect(r.user.email).toBe("ana@team.com");
 		const [row] = await ctx.db
 			.select()
 			.from(sessions)

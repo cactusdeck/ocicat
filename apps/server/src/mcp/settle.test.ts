@@ -177,7 +177,7 @@ describe("an MCP answer always settles", { timeout: 25_000 }, () => {
 		const answer = w.post([
 			rpc(
 				"tools/call",
-				{ name: "add_comment", arguments: { issue: "OPN-1", body: "sí" } },
+				{ name: "add_comment", arguments: { issue: "OPN-1", body: "yes" } },
 				"done",
 			),
 			rpc("tools/call", HUNG_CALL.tool, "slow"),

@@ -83,11 +83,11 @@ describe("template CRUD", () => {
 		);
 		const up = await updateTemplate(s.ctx, s.admin, t.id, {
 			name: "Bug",
-			body: body({ title: "Otro" }),
+			body: body({ title: "Other" }),
 		});
 		expect([up.name, up.body.title, up.body.priority]).toEqual([
 			"Bug",
-			"Otro",
+			"Other",
 			"none",
 		]);
 		expect((await listTemplates(s.ctx, s.admin, s.project.id)).length).toBe(1);
@@ -132,19 +132,19 @@ describe("template CRUD", () => {
 		expect(
 			(
 				await rejection(
-					make(s, "Muchas", {
+					make(s, "Many", {
 						subtasks: Array.from({ length: 21 }, (_, i) => `s${i}`),
 					}),
 				)
 			)?.code,
 		).toBe("validation");
-		await make(s, "Máx", {
+		await make(s, "Max", {
 			subtasks: Array.from({ length: 20 }, (_, i) => `s${i}`),
 		});
 		expect((await rejection(make(s, "  MAX ")))?.code).toBe("conflict");
-		const t2 = await make(s, "Otra");
+		const t2 = await make(s, "Another");
 		expect(
-			(await rejection(updateTemplate(s.ctx, s.admin, t2.id, { name: "máx" })))
+			(await rejection(updateTemplate(s.ctx, s.admin, t2.id, { name: "max" })))
 				?.code,
 		).toBe("conflict");
 		// Same name in another project is fine.
@@ -153,16 +153,16 @@ describe("template CRUD", () => {
 			key: "OTH",
 		});
 		await createTemplate(s.ctx, s.admin, other.project.id, {
-			name: "Máx",
+			name: "Max",
 			body: body(),
 		});
 		for (let i = 0; i < MAX_TEMPLATES - 2; i++) await make(s, `T${i}`);
-		expect((await rejection(make(s, "una más")))?.code).toBe("validation");
+		expect((await rejection(make(s, "one more")))?.code).toBe("validation");
 	});
 
 	it("validates references when saving", async () => {
 		const s = await setup();
-		const other = await seedWorkspace(s.ctx, { slug: "otro" });
+		const other = await seedWorkspace(s.ctx, { slug: "other" });
 		const foreign = await seedLabel(s.ctx, { workspaceId: other.id });
 		expect(
 			(await rejection(make(s, "L", { labelIds: [foreign.id] })))?.code,
@@ -175,12 +175,12 @@ describe("template CRUD", () => {
 			(await rejection(make(s, "F", { fields: { nope: "x" } })))?.code,
 		).toBe("validation");
 		const num = await createCustomField(s.ctx, s.admin, s.project.id, {
-			name: "Horas",
+			name: "Hours",
 			kind: "number",
 		});
 		const e = await rejection(make(s, "N", { fields: { [num.id]: 1e15 } }));
 		expect(e?.code).toBe("validation");
-		const ok = await make(s, "Bien", {
+		const ok = await make(s, "Good", {
 			labelIds: [s.label.id],
 			assigneeIds: [s.bob.id],
 			fields: { [num.id]: 4 },
@@ -207,7 +207,7 @@ describe("sanitising on read", () => {
 		const person = await mk("Revisor", "person");
 		const [optA, optB] = select.options;
 		const fieldGone = await mk("Temporal", "text");
-		const t = await make(s, "Completa", {
+		const t = await make(s, "Complete", {
 			labelIds: [keep.id, gone.id],
 			assigneeIds: [s.bob.id],
 			fields: {
@@ -251,7 +251,7 @@ describe("sanitising on read", () => {
 describe("createTask with templateId", () => {
 	it("creates the task and its subtasks in one transaction, with history", async () => {
 		const s = await setup();
-		const t = await make(s, "Plan", { subtasks: ["Uno", "Dos", "Tres"] });
+		const t = await make(s, "Plan", { subtasks: ["One", "Two", "Three"] });
 		const task = await createTask(s.ctx, s.admin, {
 			projectId: s.project.id,
 			title: "Principal",
@@ -263,7 +263,7 @@ describe("createTask with templateId", () => {
 			.from(tasks)
 			.where(eq(tasks.parentId, task.id))
 			.orderBy(asc(tasks.number));
-		expect(kids.map((k) => k.title)).toEqual(["Uno", "Dos", "Tres"]);
+		expect(kids.map((k) => k.title)).toEqual(["One", "Two", "Three"]);
 		expect(kids.every((k) => k.projectId === s.project.id)).toBe(true);
 		for (const k of [{ id: task.id }, ...kids]) {
 			const ev = await s.ctx.db
@@ -280,7 +280,7 @@ describe("createTask with templateId", () => {
 		});
 		const plain = await createTask(s.ctx, s.admin, {
 			projectId: s.project.id,
-			title: "Sin valores",
+			title: "No values",
 			templateId: t2.id,
 		});
 		const detail = await getTaskById(s.ctx, s.admin, plain.id);
@@ -322,12 +322,12 @@ describe("createTask with templateId", () => {
 
 	it("leaves nothing behind when a subtask fails", async () => {
 		const s = await setup();
-		const t = await make(s, "Plan", { subtasks: ["Uno", "Dos"] });
+		const t = await make(s, "Plan", { subtasks: ["One", "Two"] });
 		// Make the second subtask fail: the template is corrupted behind the API's back.
 		const [row] = await s.ctx.db.select().from(taskTemplates);
 		const bad = JSON.stringify({
 			...JSON.parse(row?.body ?? "{}"),
-			subtasks: ["Uno", "x".repeat(300)],
+			subtasks: ["One", "x".repeat(300)],
 		});
 		await s.ctx.db
 			.update(taskTemplates)
@@ -351,7 +351,7 @@ describe("templateDefaults", () => {
 		const t = await make(s, "Def", {
 			type: "bug",
 			title: "Bug: ",
-			description: "Pasos",
+			description: "Steps",
 			priority: "high",
 			labelIds: [s.label.id],
 			assigneeIds: [s.bob.id],
@@ -362,7 +362,7 @@ describe("templateDefaults", () => {
 		expect(d).toMatchObject({
 			type: "bug",
 			title: "Bug: ",
-			description: "Pasos",
+			description: "Steps",
 			priority: "high",
 			labelIds: [s.label.id],
 			assigneeIds: [s.bob.id],
@@ -372,13 +372,13 @@ describe("templateDefaults", () => {
 		const merged = {
 			...d,
 			projectId: s.project.id,
-			title: "Mío",
+			title: "Mine",
 			priority: "low" as const,
 		};
 		const task = await createTask(s.ctx, s.admin, merged);
 		const read = await getTaskById(s.ctx, s.admin, task.id);
 		expect([read.title, read.priority, read.type, read.estimate]).toEqual([
-			"Mío",
+			"Mine",
 			"low",
 			"bug",
 			5,

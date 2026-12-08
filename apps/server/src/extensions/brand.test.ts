@@ -31,9 +31,9 @@ afterEach(() => {
 });
 
 const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" };
-const SECRET = "https://pulso.test/invite/el-token-secreto";
+const SECRET = "https://pulso.test/invite/the-secret-token";
 const MARKER = "the template failed on purpose";
-const CUSTOM = { subject: "Asunto", html: "<p>Propio</p>", text: "Propio" };
+const CUSTOM = { subject: "Asunto", html: "<p>Custom</p>", text: "Custom" };
 
 /** The sample with exactly this brand (anything, garbage included). */
 const branded = (brand: unknown, parts: Record<string, unknown> = {}) =>
@@ -77,7 +77,7 @@ async function world(instanceName = "Acme") {
 		expect(status.state).toBe("active");
 	};
 	/** An invitation's mail (its link is never printed). */
-	const invite = async (email = "nuevo@example.com") => {
+	const invite = async (email = "new@example.com") => {
 		const { ctx } = t;
 		const before = ctx.sent.length;
 		await createInvitation(ctx, admin, setup.body.workspace.id, {
@@ -110,10 +110,10 @@ describe("/instance says the brand", () => {
 
 	it("hides powered by and renames the app", async () => {
 		const w = await world();
-		await w.activate({ showPoweredBy: false, appName: "  Tablero  " });
+		await w.activate({ showPoweredBy: false, appName: "  Board  " });
 		expect((await w.instance()).branding).toEqual({
 			showPoweredBy: false,
-			appName: "Tablero",
+			appName: "Board",
 			mcpName: "pulso",
 		});
 	});
@@ -161,14 +161,14 @@ describe("/instance says the brand", () => {
 
 	it("is read once, when activated", async () => {
 		const w = await world();
-		const brand: BrandParts = { showPoweredBy: false, appName: "Uno" };
+		const brand: BrandParts = { showPoweredBy: false, appName: "One" };
 		await w.activate(brand);
 		brand.showPoweredBy = true;
-		brand.appName = "Dos";
-		brand.mailFooter = () => "Dos";
+		brand.appName = "Two";
+		brand.mailFooter = () => "Two";
 		expect((await w.instance()).branding).toEqual({
 			showPoweredBy: false,
-			appName: "Uno",
+			appName: "One",
 			mcpName: "pulso",
 		});
 		// Its showPoweredBy: false, read then, and not the footer added since.
@@ -177,10 +177,10 @@ describe("/instance says the brand", () => {
 
 	it("goes with the extension, and pulso.json never carries it", async () => {
 		const w = await world();
-		await w.activate({ showPoweredBy: false, appName: "Tablero" });
+		await w.activate({ showPoweredBy: false, appName: "Board" });
 		const doc = await w.anon.get("/.well-known/pulso.json");
 		expect(PulsoJson.safeParse(doc.body).success).toBe(true);
-		expect(doc.text).not.toContain("Tablero");
+		expect(doc.text).not.toContain("Board");
 		expect(doc.text).not.toContain("branding");
 		await w.t.extensions.deactivate();
 		expect((await w.instance()).branding).toEqual(COMMUNITY);
@@ -224,7 +224,7 @@ describe("a brand the host cannot take", () => {
 				{ showPoweredBy: false, mailFooter: () => null, css: async () => "x" },
 				{
 					start: async () => {
-						throw new Error("no arranca");
+						throw new Error("does not start");
 					},
 				},
 			),
@@ -303,7 +303,7 @@ describe("/theme.css with the module's CSS", () => {
 		await w.activate({
 			css: async () => {
 				asked++;
-				throw new Error("sin CSS");
+				throw new Error("no CSS");
 			},
 		});
 		for (let i = 0; i < 5; i++) await w.css();
@@ -376,10 +376,10 @@ describe("/theme.css with the module's CSS", () => {
 		[
 			"throws",
 			() => {
-				throw new Error("sin CSS");
+				throw new Error("no CSS");
 			},
 		],
-		["rejects", () => Promise.reject(new Error("sin CSS"))],
+		["rejects", () => Promise.reject(new Error("no CSS"))],
 		["rejects with what cannot be read", () => Promise.reject(unreadable())],
 		["answers what cannot be read", () => unreadable()],
 		["answers nothing", async () => undefined],
@@ -451,7 +451,7 @@ describe("the mail seams through the host", () => {
 		const w = await world();
 		await w.activate({
 			mail: async () => CUSTOM,
-			mailFooter: () => "Pie de Acme",
+			mailFooter: () => "Acme footer",
 		});
 		const mail = await w.invite();
 		// Compared, not printed: Community's would show its link.
@@ -460,11 +460,11 @@ describe("the mail seams through the host", () => {
 			mail.html === CUSTOM.html,
 			mail.text === CUSTOM.text,
 		]).toEqual([CUSTOM.subject, true, true]);
-		expect((await loadMailBrand(w.t.ctx, "es")).footer).toBe("Pie de Acme");
+		expect((await loadMailBrand(w.t.ctx, "es")).footer).toBe("Acme footer");
 
 		await w.t.extensions.deactivate();
 		expect(w.t.ctx.hooks.brand).toBeNull();
-		const plain = await w.invite("otro@example.com");
+		const plain = await w.invite("another@example.com");
 		expect(plain.subject).not.toBe(CUSTOM.subject);
 		expect(plain.text.includes("Enviado con Pulso")).toBe(true);
 	});
@@ -477,13 +477,13 @@ describe("the mail seams through the host", () => {
 		expect(mail.html.includes("Enviado con Pulso")).toBe(false);
 		expect(mail.text.includes("/invite/")).toBe(true);
 		await w.activate({ showPoweredBy: false, mailFooter: () => "Pie" });
-		const own = await w.invite("otro@example.com");
+		const own = await w.invite("another@example.com");
 		expect([
 			own.text.includes("Pie"),
 			own.text.includes("Enviado con"),
 		]).toEqual([true, false]);
-		await w.activate({ appName: "Tablero" });
-		const named = await w.invite("tercero@example.com");
+		await w.activate({ appName: "Board" });
+		const named = await w.invite("third@example.com");
 		expect(named.text.includes("Enviado con Pulso")).toBe(true);
 	});
 
@@ -546,11 +546,11 @@ describe("the mail seams through the host", () => {
 		await w.activate({
 			mail: async () => ({
 				...CUSTOM,
-				subject: "Hola\r\nBcc: robo@example.com\r\n\r\ncuerpo",
+				subject: "Hello\r\nBcc: thief@example.com\r\n\r\nbody",
 			}),
 		});
 		const mail = await w.invite();
-		expect(mail.subject).toBe("Hola Bcc: robo@example.com cuerpo");
+		expect(mail.subject).toBe("Hello Bcc: thief@example.com body");
 		// What nodemailer would put on the wire, without sending it.
 		const { message } = await createTransport({
 			streamTransport: true,
@@ -655,7 +655,7 @@ describe("the mail seams through the host", () => {
 		const w = await world();
 		const mail = vi.fn(async () => CUSTOM);
 		const css = vi.fn(async () => "x{}");
-		await w.activate({ mail, css, mailFooter: () => "Pie de Acme" });
+		await w.activate({ mail, css, mailFooter: () => "Acme footer" });
 		w.t.extensions.drain();
 		await sleep(5_100);
 		const started = Date.now();
@@ -664,7 +664,7 @@ describe("the mail seams through the host", () => {
 		expect(Date.now() - started).toBeLessThan(1_000);
 		expect([mail, css].map((f) => f.mock.calls.length)).toEqual([0, 0]);
 		// The brand itself is still in force.
-		expect(sent.text.includes("Pie de Acme")).toBe(true);
+		expect(sent.text.includes("Acme footer")).toBe(true);
 		await w.t.extensions.deactivate();
 	});
 
@@ -704,13 +704,13 @@ describe("the mail seams through the host", () => {
 
 	it("the next extension's brand replaces the last one's", async () => {
 		const w = await world();
-		await w.activate({ appName: "Uno", mailFooter: () => "Uno" });
+		await w.activate({ appName: "One", mailFooter: () => "One" });
 		const two = sampleExtension({
 			id: "second",
-			parts: { brand: { appName: "Dos" } },
+			parts: { brand: { appName: "Two" } },
 		});
 		expect((await w.t.extensions.activate(two)).state).toBe("active");
-		expect((await w.instance()).branding.appName).toBe("Dos");
+		expect((await w.instance()).branding.appName).toBe("Two");
 		expect((await loadMailBrand(w.t.ctx, "es")).footer).toBeUndefined();
 	});
 });

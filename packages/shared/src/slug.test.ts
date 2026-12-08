@@ -27,7 +27,7 @@ describe("slugify", () => {
 
 describe("Slug", () => {
 	it("accepts ordinary slugs", () => {
-		expect(Slug.safeParse("mi-equipo").success).toBe(true);
+		expect(Slug.safeParse("my-team").success).toBe(true);
 	});
 	it("rejects a UUID-shaped slug", () => {
 		expect(Slug.safeParse("0b5a8f0e-3c1d-4e7a-9f2b-6d4c8a1e5f30").success).toBe(

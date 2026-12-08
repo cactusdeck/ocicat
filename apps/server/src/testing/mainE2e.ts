@@ -18,21 +18,21 @@ function fail(message: string): never {
 
 function keyList(value: unknown, family: string): TrustedKey[] {
 	if (!Array.isArray(value))
-		return fail(`${VARIABLE}: "${family}" no es una lista.`);
+		return fail(`${VARIABLE}: "${family}" is not a list.`);
 	return value.map((entry: unknown) => {
 		const { kid, publicKey } = (entry ?? {}) as Record<string, unknown>;
 		if (typeof kid !== "string" || typeof publicKey !== "string")
-			return fail(
-				`${VARIABLE}: una clave de "${family}" no es {kid, publicKey}.`,
-			);
+			return fail(`${VARIABLE}: a key of "${family}" is not {kid, publicKey}.`);
 		let own: string;
 		try {
 			own = kidOf(publicKey);
 		} catch {
-			return fail(`${VARIABLE}: una clave de "${family}" no es Ed25519.`);
+			return fail(`${VARIABLE}: a key of "${family}" is not Ed25519.`);
 		}
 		if (own !== kid)
-			return fail(`${VARIABLE}: el kid ${kid} no es el de su clave pública.`);
+			return fail(
+				`${VARIABLE}: the kid ${kid} is not the one of its public key.`,
+			);
 		return { kid, publicKey };
 	});
 }
@@ -40,12 +40,12 @@ function keyList(value: unknown, family: string): TrustedKey[] {
 /** The keys of the run: public halves only, as `TRUSTED_KEYS` lists them. */
 function trustedKeys(text: string | undefined): TrustedKeys {
 	if (!text)
-		return fail(`Falta ${VARIABLE}: esta entrada es solo para la e2e.`);
+		return fail(`${VARIABLE} is missing: this entry is only for the e2e.`);
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
 	} catch {
-		return fail(`${VARIABLE} no es JSON.`);
+		return fail(`${VARIABLE} is not JSON.`);
 	}
 	const { license, module } = (parsed ?? {}) as Record<string, unknown>;
 	return {

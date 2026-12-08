@@ -45,9 +45,9 @@ describe("GET /workspaces/:ws/members", () => {
 		expect(
 			(await t.client().get(`/workspaces/${ws.slug}/members`)).status,
 		).toBe(401);
-		await ana.post("/workspaces", { name: "Otro Espacio" });
+		await ana.post("/workspaces", { name: "Other Space" });
 		const outsider = await t.addMember({
-			workspace: "otro-espacio",
+			workspace: "other-space",
 			inviterId: (await ana.get<{ user: { id: string } }>("/auth/me")).body.user
 				.id,
 			email: "carlos@example.com",
@@ -152,13 +152,13 @@ describe("POST /workspaces/:ws/members/:userId/password-reset", () => {
 	it("answers 404 for an unknown workspace and for a target outside that workspace", async () => {
 		const { ana, beaId } = await boot();
 		const unknown = await ana.post(
-			`/workspaces/no-existe/members/${beaId}/password-reset`,
+			`/workspaces/does-not-exist/members/${beaId}/password-reset`,
 			{},
 		);
 		expect(unknown.status).toBe(404);
-		await ana.post("/workspaces", { name: "Otro Espacio" });
+		await ana.post("/workspaces", { name: "Other Space" });
 		const outside = await ana.post<ErrorBody>(
-			`/workspaces/otro-espacio/members/${beaId}/password-reset`,
+			`/workspaces/other-space/members/${beaId}/password-reset`,
 			{},
 			{ "accept-language": "es" },
 		);

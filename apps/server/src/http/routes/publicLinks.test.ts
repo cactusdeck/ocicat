@@ -16,7 +16,7 @@ async function boot() {
 	const w = await bootWork();
 	await createTask(w.t.ctx, w.admin, {
 		projectId: w.open.id,
-		title: "Portada",
+		title: "Cover",
 	});
 	const created = await w.ana.post<PublicLinkDTO>(
 		`/projects/${w.open.id}/public-link`,
@@ -88,7 +88,7 @@ describe("GET /api/v1/public/boards/:token", () => {
 		expect(res.body.project.key).toBe("OPN");
 		expect(
 			res.body.columns.flatMap((c) => c.cards.map((card) => card.title)),
-		).toEqual(["Portada"]);
+		).toEqual(["Cover"]);
 		expect(res.res.headers.get("x-robots-tag")).toBe(ROBOTS);
 		expect(res.res.headers.get("cache-control")).toBe("no-store");
 		expect(res.res.headers.get("referrer-policy")).toBe("no-referrer");

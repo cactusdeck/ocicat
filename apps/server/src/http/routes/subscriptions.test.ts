@@ -10,7 +10,7 @@ async function boot() {
 	const w = await bootWork();
 	const task = await createTask(w.t.ctx, w.admin, {
 		projectId: w.open.id,
-		title: "Abierta",
+		title: "Open task",
 	});
 	return { ...w, task };
 }
@@ -41,7 +41,7 @@ describe("PUT/DELETE /tasks/:id/subscription", () => {
 				`/tasks/${w.secretTask.id}/subscription`,
 			);
 			const ghost = await bea[method]<ErrorBody>(
-				"/tasks/no-existe/subscription",
+				"/tasks/does-not-exist/subscription",
 			);
 			expect(hidden.status).toBe(404);
 			expect(hidden.body).toEqual(ghost.body);
@@ -106,7 +106,7 @@ describe("PUT/DELETE /projects/:id/subscription", () => {
 				`/projects/${w.secret.id}/subscription`,
 			);
 			const ghost = await bea[method]<ErrorBody>(
-				"/projects/no-existe/subscription",
+				"/projects/does-not-exist/subscription",
 			);
 			expect(hidden.status).toBe(404);
 			expect(hidden.body).toEqual(ghost.body);

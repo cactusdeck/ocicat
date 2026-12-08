@@ -21,7 +21,7 @@ describe("readJira", () => {
 			bundle.projects.map((p) => [p.externalId, p.name, p.suggestedKey]),
 		).toEqual([
 			["ABC", "Acme Web", "ABC"],
-			["OPS", "Operaciones", "OPS"],
+			["OPS", "Operations", "OPS"],
 		]);
 		const [abc, ops] = bundle.projects;
 		expect(abc?.statuses).toEqual([
@@ -46,8 +46,8 @@ describe("readJira", () => {
 		// An unknown name takes Jira's own status category.
 		expect(ops?.statuses).toEqual([
 			{
-				externalId: "Esperando proveedor",
-				name: "Esperando proveedor",
+				externalId: "Waiting for vendor",
+				name: "Waiting for vendor",
 				suggestedCategory: "started",
 			},
 		]);
@@ -66,12 +66,12 @@ describe("readJira", () => {
 		expect(story).toEqual({
 			externalId: "10002",
 			externalRef: "ABC-2",
-			title: "Pago con tarjeta",
-			description: "Aceptar Visa y Mastercard.",
+			title: "Card payment",
+			description: "Accept Visa and Mastercard.",
 			type: "story",
 			priority: "medium",
 			statusExternalId: "Done",
-			labels: ["frontend", "pagos"],
+			labels: ["frontend", "payments"],
 			assigneeExternalId: "557058:bbbb-2222",
 			parentExternalId: "10001",
 			dueDate: null,
@@ -81,15 +81,15 @@ describe("readJira", () => {
 			comments: [
 				{
 					authorExternalId: "557058:bbbb-2222",
-					authorName: "Bruno Díaz",
+					authorName: "Bruno Diaz",
 					createdAt: "2024-02-01T10:30:00.000Z",
-					body: "texto con ; dentro",
+					body: "text with ; inside",
 				},
 				{
 					authorExternalId: "557058:cccc-3333",
 					authorName: "557058:cccc-3333",
 					createdAt: "2024-02-02T09:05:00.000Z",
-					body: "Primera línea\nsegunda línea",
+					body: "First line\nsecond line",
 				},
 			],
 		});
@@ -110,7 +110,7 @@ describe("readJira", () => {
 	it("writes its own words in English by default, under one status id in every language", async () => {
 		const csv = [
 			"Summary,Issue key,Issue id,Issue Type,Status,Attachment",
-			"Uno,ABC-1,1,Task,,2024-01-01 10:00;acc;a.png;https://x.example/a.png",
+			"One,ABC-1,1,Task,,2024-01-01 10:00;acc;a.png;https://x.example/a.png",
 		].join("\n");
 		const en = await readJira(chunked(csv, 64));
 		const es = await read(csv);
@@ -139,14 +139,14 @@ describe("readJira", () => {
 		expect(bug.labels).toEqual(["bug"]);
 		expect(bug.completedAt).toBe("2024-01-25T09:00:00.000Z");
 		expect(bug.description).toBe(
-			"Pasa en el carrito.\n\nAdjuntos:\n- [captura.png](https://acme.example.com/secure/attachment/20001/captura.png)",
+			"It happens in the cart.\n\nAdjuntos:\n- [screenshot.png](https://acme.example.com/secure/attachment/20001/screenshot.png)",
 		);
 		const chore = byRef(tasks, "ABC-5");
 		expect(chore.priority).toBe("low");
 		expect(chore.assigneeExternalId).toBeNull();
 		expect(chore.dueDate).toBe("2024-03-15");
 		expect(chore.description).toBe(
-			'Cambiar "Comprar ahora", y el pie.\nSegunda línea, con coma.',
+			'Change "Buy now", and the footer.\nSecond line, with a comma.',
 		);
 		const ops = bundle.projects[1]?.tasks[0];
 		expect(ops?.priority).toBe("none");
@@ -155,8 +155,8 @@ describe("readJira", () => {
 	it("lists the assignees and comment authors once, with the names it knows", async () => {
 		const bundle = await read(importFixture("jira.csv"));
 		expect(bundle.people).toEqual([
-			{ externalId: "557058:bbbb-2222", name: "Bruno Díaz", email: null },
-			{ externalId: "557058:aaaa-1111", name: "Ana Pérez", email: null },
+			{ externalId: "557058:bbbb-2222", name: "Bruno Diaz", email: null },
+			{ externalId: "557058:aaaa-1111", name: "Ana Perez", email: null },
 			{ externalId: "557058:cccc-3333", name: "557058:cccc-3333", email: null },
 		]);
 	});
@@ -177,8 +177,8 @@ describe("readJira", () => {
 	it("reads a file saved with ';' and a BOM, and a parent by key in 'Parent id'", async () => {
 		const text =
 			"﻿Summary;Issue key;Issue id;Issue Type;Status;Priority;Parent id;Created\r\n" +
-			"Hija;XY-2;2;Subtarea;Abierta;Major;XY-1;2024-02-01 10:00\r\n" +
-			"Madre;XY-1;1;Task;Cerrada;Minor;;2024-01-01 10:00\r\n";
+			"Child;XY-2;2;Subtarea;Abierta;Major;XY-1;2024-02-01 10:00\r\n" +
+			"Parent;XY-1;1;Task;Cerrada;Minor;;2024-01-01 10:00\r\n";
 		const bundle = await read(text, 5);
 		const [project] = bundle.projects;
 		expect(project?.externalId).toBe("XY");
@@ -207,9 +207,9 @@ describe("readJira", () => {
 
 	it("keeps the first of two rows with the same issue", async () => {
 		const text =
-			"Summary,Issue key,Issue id,Status\nUno,XY-1,1,To Do\nOtra vez,XY-1,1,To Do\n";
+			"Summary,Issue key,Issue id,Status\nOne,XY-1,1,To Do\nAgain,XY-1,1,To Do\n";
 		const bundle = await read(text);
-		expect(bundle.projects[0]?.tasks.map((t) => t.title)).toEqual(["Uno"]);
+		expect(bundle.projects[0]?.tasks.map((t) => t.title)).toEqual(["One"]);
 		expect(bundle.warnings.map((w) => [w.code, w.count])).toEqual([
 			["duplicate_task", 1],
 		]);

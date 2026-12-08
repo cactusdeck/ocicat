@@ -81,7 +81,7 @@ describe("errors the server answers", () => {
 			[undefined, "Pulso"],
 			["Acme", "Acme"],
 		] as const) {
-			const t = await makeTestApp({}, { setupToken: "un-token-de-prueba" });
+			const t = await makeTestApp({}, { setupToken: "a-test-token" });
 			if (appName) await t.extensions.activate(branded({ appName }));
 			const res = await t
 				.client({ lang: "es" })
@@ -155,9 +155,9 @@ describe("export file names", () => {
 		expect(await disposition()).toBe(
 			`attachment; filename="pulso-${w.ws.slug}-${day}.json"`,
 		);
-		await w.t.extensions.activate(branded({ appName: "Acme Tablero" }));
+		await w.t.extensions.activate(branded({ appName: "Acme Board" }));
 		expect(await disposition()).toBe(
-			`attachment; filename="acme-tablero-${w.ws.slug}-${day}.json"`,
+			`attachment; filename="acme-board-${w.ws.slug}-${day}.json"`,
 		);
 		await w.t.extensions.activate(branded({ appName: "Пульс" }));
 		expect(await disposition()).toBe(
@@ -175,7 +175,7 @@ describe("the MCP server", () => {
 				input: z.object({}),
 				write: false,
 				run: async () => {
-					throw new Error("roto a propósito");
+					throw new Error("broken on purpose");
 				},
 			},
 		];
@@ -202,7 +202,7 @@ describe("the MCP server", () => {
 		);
 		const task = await createTask(r.t.ctx, r.admin, {
 			projectId: r.open.id,
-			title: "Con comentario largo",
+			title: "With a long comment",
 		});
 		await createComment(r.t.ctx, r.admin, task.id, { body: "x".repeat(3000) });
 		const full = await call(client, "get_issue", {

@@ -468,7 +468,7 @@ async function run() {
 		tasks: IMPORT_TASKS,
 		commentsPerTask: COMMENTS_PER_TASK,
 		key: "BIG",
-		name: "Importación grande",
+		name: "Large import",
 	});
 	const fileBytes = Buffer.byteLength(file);
 	const beforeImportKb = await settle();

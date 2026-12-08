@@ -66,8 +66,8 @@ async function setup() {
 describe("purgeDeletedTasks", () => {
 	it("keeps a task deleted 29 days ago and removes one deleted 31 days ago with its file", async () => {
 		const s = await setup();
-		const recent = await s.deletedTask("Reciente", 29 * DAY);
-		const old = await s.deletedTask("Vieja", 31 * DAY);
+		const recent = await s.deletedTask("Recent", 29 * DAY);
+		const old = await s.deletedTask("Old", 31 * DAY);
 		const alive = await s.deletedTask("Viva", null);
 
 		const out = await purgeDeletedTasks(s.ctx, 30 * DAY);
@@ -88,8 +88,8 @@ describe("purgeDeletedTasks", () => {
 
 	it("clears epic_id on the tasks of a purged epic and leaves other epics alone", async () => {
 		const s = await setup();
-		const gone = await s.deletedTask("Épica vieja", 40 * DAY);
-		const kept = await s.deletedTask("Épica viva", null);
+		const gone = await s.deletedTask("Old epic", 40 * DAY);
+		const kept = await s.deletedTask("Live epic", null);
 		const link = (title: string, epicId: string) =>
 			seedTask(s.ctx, {
 				projectId: s.project.id,
@@ -97,8 +97,8 @@ describe("purgeDeletedTasks", () => {
 				title,
 				epicId,
 			});
-		const a = await link("De la vieja", gone.task.id);
-		const b = await link("De la viva", kept.task.id);
+		const a = await link("From the old one", gone.task.id);
+		const b = await link("From the live one", kept.task.id);
 		await purgeDeletedTasks(s.ctx, 30 * DAY);
 		const epicOf = async (id: string) =>
 			(await s.ctx.db.select().from(tasks).where(eq(tasks.id, id)))[0]?.epicId;
@@ -108,11 +108,11 @@ describe("purgeDeletedTasks", () => {
 
 	it("cascades notices of the purged task and detaches its sub-tasks", async () => {
 		const s = await setup();
-		const old = await s.deletedTask("Vieja", 40 * DAY);
+		const old = await s.deletedTask("Old", 40 * DAY);
 		const child = await seedTask(s.ctx, {
 			projectId: s.project.id,
 			statusId: s.statusId,
-			title: "Hija",
+			title: "Child",
 			parentId: old.task.id,
 		});
 		await makeNotification(s.ctx, {
@@ -131,7 +131,7 @@ describe("purgeDeletedTasks", () => {
 
 	it("does not purge a task that was restored in the meantime", async () => {
 		const s = await setup();
-		const old = await s.deletedTask("Vieja", 40 * DAY);
+		const old = await s.deletedTask("Old", 40 * DAY);
 		await s.ctx.db
 			.update(tasks)
 			.set({ deletedAt: null })
@@ -146,7 +146,7 @@ describe("purgeDeletedTasks", () => {
 
 	it("deletes the files after the commit, and logs a file that fails to go", async () => {
 		const s = await setup();
-		const old = await s.deletedTask("Vieja", 40 * DAY);
+		const old = await s.deletedTask("Old", 40 * DAY);
 		const seenRows: number[] = [];
 		const ctx = {
 			...s.ctx,
@@ -177,7 +177,7 @@ describe("purgeDeletedTasks", () => {
 describe("purgeOrphanFiles", () => {
 	it("keeps a 2 h old orphan and a referenced file, removes a 2 day old orphan", async () => {
 		const s = await setup();
-		const kept = await s.deletedTask("Con archivo", null);
+		const kept = await s.deletedTask("With a file", null);
 		const old = crypto.randomUUID();
 		await s.ctx.files.put(old, new Uint8Array([9]));
 		s.ctx.advance(2 * DAY - 2 * HOUR);

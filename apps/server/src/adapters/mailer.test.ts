@@ -11,7 +11,7 @@ import {
 } from "./mailer";
 
 const smtp = { url: "smtp://localhost:2525", from: "Pulso <no-reply@x.com>" };
-const msg = { to: "ana@example.com", subject: "Hola", text: "t", html: "h" };
+const msg = { to: "ana@example.com", subject: "Hello", text: "t", html: "h" };
 
 /** An environment-configured mailer over a fresh test database. */
 async function envMailer(
@@ -42,17 +42,17 @@ describe("createMailer, configured by the environment", () => {
 		});
 		await mailer.send({
 			to: "ana@example.com",
-			subject: "Hola",
-			text: "texto",
-			html: "<p>texto</p>",
+			subject: "Hello",
+			text: "text",
+			html: "<p>text</p>",
 		});
 		expect(sent).toEqual([
 			{
 				from: smtp.from,
 				to: "ana@example.com",
-				subject: "Hola",
-				text: "texto",
-				html: "<p>texto</p>",
+				subject: "Hello",
+				text: "text",
+				html: "<p>text</p>",
 			},
 		]);
 	});
@@ -66,12 +66,12 @@ describe("createMailer, configured by the environment", () => {
 		});
 		await mailer.send({
 			to: "ana@example.com\r\nBcc: evil@example.com",
-			subject: "Hola\r\nBcc: evil@example.com\nX: y",
+			subject: "Hello\r\nBcc: evil@example.com\nX: y",
 			text: "t",
 			html: "h",
 		});
 		expect(sent[0]?.to).toBe("ana@example.comBcc: evil@example.com");
-		expect(sent[0]?.subject).toBe("HolaBcc: evil@example.comX: y");
+		expect(sent[0]?.subject).toBe("HelloBcc: evil@example.comX: y");
 		expect(`${sent[0]?.to}${sent[0]?.subject}`).not.toMatch(/[\r\n]/);
 	});
 
@@ -138,10 +138,10 @@ async function settingsMailer() {
 	const ctx = await createTestCtx();
 	const { user } = await setup(ctx, {
 		instanceName: "Acme",
-		workspaceName: "Equipo",
+		workspaceName: "Team",
 		name: "Ana",
 		email: "ana@x.com",
-		password: "una contraseña larga",
+		password: "a long password",
 	});
 	const admin: Actor = { kind: "user", userId: user.id, via: "web" };
 	const built: SmtpConnection[] = [];
@@ -180,7 +180,7 @@ const SETTINGS = {
 	port: 587,
 	security: "starttls",
 	username: "u",
-	password: "clave",
+	password: "secret",
 	fromAddress: "no-reply@a.com",
 	fromName: "Pulso A",
 } as const;
@@ -204,7 +204,7 @@ describe("createMailer, configured from the admin screen", () => {
 				port: 587,
 				security: "starttls",
 				username: "u",
-				password: "clave",
+				password: "secret",
 			},
 		]);
 		expect(sent[0]?.from).toEqual({
@@ -236,10 +236,10 @@ describe("createMailer, configured from the admin screen", () => {
 	it("a failure that repeats the credentials comes back without them", async () => {
 		const { mailer, save, failWith } = await settingsMailer();
 		await save(SETTINGS);
-		failWith("Invalid login: u:clave");
+		failWith("Invalid login: u:secret");
 		const err = (await mailer.send(msg).catch((e: unknown) => e)) as Error;
 		expect(err.message).toContain("Invalid login");
-		expect(err.message).not.toContain("clave");
+		expect(err.message).not.toContain("secret");
 	});
 });
 
@@ -322,7 +322,7 @@ describe("mailEnvOf", () => {
 			fromName: null,
 		});
 		expect(
-			mailEnvOf({ url: "smtp://mail.x.com", from: '"Equipo" <a@x.com>' }),
-		).toMatchObject({ port: 587, fromName: "Equipo", fromAddress: "a@x.com" });
+			mailEnvOf({ url: "smtp://mail.x.com", from: '"Team" <a@x.com>' }),
+		).toMatchObject({ port: 587, fromName: "Team", fromAddress: "a@x.com" });
 	});
 });

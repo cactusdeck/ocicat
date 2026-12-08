@@ -76,7 +76,7 @@ const followProject = (s: S, userId: string, follow = true) =>
 		{ type: "project", id: s.project.id },
 		follow,
 	);
-const mention = (id: string) => `hola <@${id}>`;
+const mention = (id: string) => `hello <@${id}>`;
 const toDone = (s: S, actor: string, id = s.task.id) =>
 	moveTask(s.ctx, as(actor), id, { statusId: s.status("Hecho").id });
 
@@ -88,7 +88,7 @@ describe("following automatically", () => {
 			addAssigneeIds: [s.bob.id],
 		});
 		expect(await taskRow(s, s.bob.id)).toBe("following");
-		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "yo" });
+		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "me" });
 		expect(await taskRow(s, s.cat.id)).toBe("following");
 		await createComment(s.ctx, as(s.ana.id), s.task.id, {
 			body: mention(s.dan.id),
@@ -100,7 +100,7 @@ describe("following automatically", () => {
 		const s = await setup();
 		const t = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Con gente",
+			title: "With people",
 			assigneeIds: [s.bob.id],
 		});
 		expect(await taskRow(s, s.bob.id, t.id)).toBe("following");
@@ -111,8 +111,8 @@ describe("following automatically", () => {
 
 	it("a commenter who follows hears the next comments", async () => {
 		const s = await setup();
-		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "yo" });
-		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "y yo" });
+		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "me" });
+		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "and me" });
 		expect(await kindsOf(s, s.cat.id)).toEqual(["comment"]);
 	});
 });
@@ -120,12 +120,12 @@ describe("following automatically", () => {
 describe("unfollowing a task", () => {
 	it("stores `muted`; commenting again does not follow again and comments stop", async () => {
 		const s = await setup();
-		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "yo" });
+		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "me" });
 		expect(await followTask(s, s.cat.id, false)).toEqual({ state: "muted" });
 		expect(await taskRow(s, s.cat.id)).toBe("muted");
-		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "otra" });
+		await createComment(s.ctx, as(s.cat.id), s.task.id, { body: "another" });
 		expect(await taskRow(s, s.cat.id)).toBe("muted");
-		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hola" });
+		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hello" });
 		await toDone(s, s.bob.id);
 		expect(await kindsOf(s, s.cat.id)).toEqual([]);
 	});
@@ -133,7 +133,7 @@ describe("unfollowing a task", () => {
 	it("the creator who mutes hears no comment and no status", async () => {
 		const s = await setup();
 		await followTask(s, s.ana.id, false);
-		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hola" });
+		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hello" });
 		await toDone(s, s.bob.id);
 		expect(await kindsOf(s, s.ana.id)).toEqual([]);
 	});
@@ -150,7 +150,9 @@ describe("unfollowing a task", () => {
 		expect(await kindsOf(s, s.cat.id)).toEqual(["assigned", "mention"]);
 		expect(await taskRow(s, s.cat.id)).toBe("muted");
 		// An assignee who muted the task hears no plain comment.
-		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "sin más" });
+		await createComment(s.ctx, as(s.bob.id), s.task.id, {
+			body: "nothing else",
+		});
 		expect(await kindsOf(s, s.cat.id)).toEqual(["assigned", "mention"]);
 	});
 
@@ -168,7 +170,7 @@ describe("following a task by hand", () => {
 	it("a follower hears `comment` and `status`", async () => {
 		const s = await setup();
 		await followTask(s, s.cat.id, true);
-		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hola" });
+		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hello" });
 		await toDone(s, s.bob.id);
 		expect(await kindsOf(s, s.cat.id)).toEqual(["comment", "status"]);
 	});
@@ -186,7 +188,7 @@ describe("following a project", () => {
 		expect(await kindsOf(s, s.cat.id)).toEqual(["created", "status"]);
 		await createTask(s.ctx, as(s.cat.id), {
 			projectId: s.project.id,
-			title: "Mía",
+			title: "Mine",
 		});
 		expect(await kindsOf(s, s.cat.id)).toEqual(["created", "status"]);
 	});
@@ -194,7 +196,7 @@ describe("following a project", () => {
 	it("comments of the project's tasks are not for project followers", async () => {
 		const s = await setup();
 		await followProject(s, s.cat.id);
-		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hola" });
+		await createComment(s.ctx, as(s.bob.id), s.task.id, { body: "hello" });
 		expect(await kindsOf(s, s.cat.id)).toEqual([]);
 	});
 
@@ -203,7 +205,7 @@ describe("following a project", () => {
 		await followProject(s, s.cat.id);
 		await createTask(s.ctx, as(s.bob.id), {
 			projectId: s.project.id,
-			title: "Para Cat",
+			title: "For Cat",
 			assigneeIds: [s.cat.id],
 		});
 		expect(await kindsOf(s, s.cat.id)).toEqual(["assigned"]);
@@ -237,8 +239,8 @@ describe("following a project", () => {
 		const s = await setup();
 		await followProject(s, s.cat.id);
 		await createTasks(s.ctx, as(s.bob.id), [
-			{ projectId: s.project.id, title: "Uno" },
-			{ projectId: s.project.id, title: "Dos" },
+			{ projectId: s.project.id, title: "One" },
+			{ projectId: s.project.id, title: "Two" },
 		]);
 		expect(await kindsOf(s, s.cat.id)).toEqual(["created", "created"]);
 		const body: TemplateBody = {
@@ -253,12 +255,12 @@ describe("following a project", () => {
 			subtasks: ["a", "b"],
 		};
 		const tpl = await createTemplate(s.ctx, as(s.bob.id), s.project.id, {
-			name: "Con hijas",
+			name: "With children",
 			body,
 		});
 		await createTask(s.ctx, as(s.bob.id), {
 			projectId: s.project.id,
-			title: "Madre",
+			title: "Mother",
 			templateId: tpl.id,
 		});
 		expect(await kindsOf(s, s.cat.id)).toEqual(Array(5).fill("created"));
@@ -286,7 +288,7 @@ describe("following a project", () => {
 			.where(eq(projectMembers.userId, s.cat.id));
 		await createTask(s.ctx, as(s.bob.id), {
 			projectId: secret.id,
-			title: "Oculta",
+			title: "Hidden",
 			statusId: statuses[0]?.id,
 		});
 		expect(await kindsOf(s, s.cat.id)).toEqual([]);
@@ -317,7 +319,9 @@ describe("who may follow", () => {
 	it("a task or project the person cannot read is `not_found`, the same as one that does not exist", async () => {
 		const { s, secret, t } = await secretWorld();
 		const hidden = await rejection(followTask(s, s.cat.id, true, t.id));
-		const ghost = await rejection(followTask(s, s.cat.id, true, "no-existe"));
+		const ghost = await rejection(
+			followTask(s, s.cat.id, true, "does-not-exist"),
+		);
 		expect(hidden).toMatchObject({ code: "not_found" });
 		expect(hidden?.message).toBe(ghost?.message);
 		const hiddenP = await rejection(
@@ -332,7 +336,7 @@ describe("who may follow", () => {
 			setSubscription(
 				s.ctx,
 				as(s.cat.id),
-				{ type: "project", id: "no-existe" },
+				{ type: "project", id: "does-not-exist" },
 				true,
 			),
 		);
@@ -467,7 +471,7 @@ describe("`following` in the details", () => {
 		const s = await setup();
 		expect(s.task.following).toBe(true);
 		const updated = await updateTask(s.ctx, as(s.bob.id), s.task.id, {
-			title: "Otro",
+			title: "Other",
 		});
 		expect(updated.following).toBe(false);
 	});

@@ -300,7 +300,7 @@ export async function flipTask(
 	await moveTask(w.t.ctx, w.admin, taskId, { statusId: target.id });
 }
 
-export async function openTask(w: Work, title = "Una tarea") {
+export async function openTask(w: Work, title = "A task") {
 	return createTask(w.t.ctx, w.admin, { projectId: w.open.id, title });
 }
 

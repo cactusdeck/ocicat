@@ -19,7 +19,7 @@ import {
 // The mail seams of an extension's brand: the footer and the templates. A mail
 // carries one-time links: no assertion here prints one.
 
-const BODY: MailBlock[] = [{ kind: "paragraph", text: "Hola" }];
+const BODY: MailBlock[] = [{ kind: "paragraph", text: "Hello" }];
 const BRAND: MailBrand = {
 	instanceName: "Acme",
 	logoUrl: null,
@@ -29,8 +29,8 @@ const BRAND: MailBrand = {
 	footer: undefined,
 };
 const CREDIT = { es: "Enviado con Pulso", en: "Sent with Pulso" };
-const CUSTOM = { subject: "Asunto", html: "<p>Propio</p>", text: "Propio" };
-const SECRET = "https://pulso.test/invite/el-token-secreto";
+const CUSTOM = { subject: "Asunto", html: "<p>Custom</p>", text: "Custom" };
+const SECRET = "https://pulso.test/invite/the-secret-token";
 const MARKER = "the template failed on purpose";
 
 /** What a module could throw that cannot be read. */
@@ -176,8 +176,8 @@ describe("the credit, when the brand hides powered by", () => {
 
 	it("the module's footer still wins", async () => {
 		const ctx = await createTestCtx();
-		plug(ctx, { hidePoweredBy: true, mailFooter: () => "Pie de Acme" });
-		expect((await loadMailBrand(ctx, "es")).footer).toBe("Pie de Acme");
+		plug(ctx, { hidePoweredBy: true, mailFooter: () => "Acme footer" });
+		expect((await loadMailBrand(ctx, "es")).footer).toBe("Acme footer");
 	});
 
 	it("a footer that fails falls back to no credit, with a warning", async () => {
@@ -270,7 +270,7 @@ describe("renderBrandedMail", () => {
 	it("null is Community's mail, with the brand's footer, and no warning", async () => {
 		const ctx = await createTestCtx();
 		plug(ctx, { mail: async () => null });
-		const brand = { ...BRAND, footer: "Pie de Acme" };
+		const brand = { ...BRAND, footer: "Acme footer" };
 		expect(await invitationOf(ctx, brand)).toEqual(
 			renderMail(brand, "es", BODY),
 		);
@@ -343,16 +343,16 @@ describe("renderBrandedMail", () => {
 		expect(await invitationOf(ctx)).toEqual(renderMail(BRAND, "es", BODY));
 		expect(ctx.warnings).toHaveLength(1);
 		// The module may throw what it was given: one-time links.
-		expect(ctx.warnings.join().includes("token-secreto")).toBe(false);
+		expect(ctx.warnings.join().includes("secret-token")).toBe(false);
 	});
 
 	it("keeps the subject one header line", async () => {
 		const ctx = await createTestCtx();
 		const subject =
-			"Hola\r\nBcc: robo@mal.test\nX: 1\u2028Y\u2029Z\u0085W\u0000V\tU \ud800";
+			"Hello\r\nBcc: thief@bad.test\nX: 1\u2028Y\u2029Z\u0085W\u0000V\tU \ud800";
 		plug(ctx, { mail: async () => ({ ...CUSTOM, subject }) });
 		expect((await invitationOf(ctx)).subject).toBe(
-			"Hola Bcc: robo@mal.test X: 1 Y Z W V U \ufffd",
+			"Hello Bcc: thief@bad.test X: 1 Y Z W V U \ufffd",
 		);
 	});
 
@@ -361,7 +361,7 @@ describe("renderBrandedMail", () => {
 		const vars = { inviteUrl: SECRET, workspaceName: "E", inviterName: "Ana" };
 		plug(ctx, {
 			mail: async (q: { vars: Record<string, string> }) => {
-				q.vars.workspaceName = "otro";
+				q.vars.workspaceName = "other";
 				return null;
 			},
 		});
@@ -388,7 +388,7 @@ describe("renderBrandedMail", () => {
 		expect(await rendering).toEqual(renderMail(BRAND, "es", BODY));
 		expect(Date.now() - started).toBeLessThan(BRAND_WAIT_MS + 2_000);
 		expect(ctx.warnings).toHaveLength(1);
-		expect(ctx.warnings.join().includes("token-secreto")).toBe(false);
+		expect(ctx.warnings.join().includes("secret-token")).toBe(false);
 	});
 });
 
@@ -427,13 +427,13 @@ describe("the six mails Pulso writes", () => {
 			const w = await mailWorld("en");
 			plug(w.ctx, {
 				mail: async ({ template }: { template: string }) => ({
-					subject: `Acme\r\nBcc: robo@mal.test (${template})`,
+					subject: `Acme\r\nBcc: thief@bad.test (${template})`,
 					html: `<p>${template}</p>`,
 					text: template,
 				}),
 			});
 			const m = await w.send[name]();
-			expect(m.subject).toBe(`Acme Bcc: robo@mal.test (${name})`);
+			expect(m.subject).toBe(`Acme Bcc: thief@bad.test (${name})`);
 			// Compared, not printed: Community's would show its link.
 			expect([m.html === `<p>${name}</p>`, m.text === name]).toEqual([
 				true,

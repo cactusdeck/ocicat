@@ -105,7 +105,7 @@ describe("addRelation: transitive cycles", () => {
 		const hidden = await seedTask(s.ctx, {
 			projectId: secret.project.id,
 			statusId: expectDefined(secret.statuses[0]).id,
-			title: "Plan secreto",
+			title: "Secret plan",
 		});
 		const [a, b] = [await s.mk(), await s.mk()];
 		await edge(s.ctx, a.id, hidden.id);
@@ -119,7 +119,7 @@ describe("addRelation: transitive cycles", () => {
 		expect(e?.code).toBe("conflict");
 		const text = JSON.stringify({ m: e?.message, d: e?.details });
 		expect(text).not.toContain("SEC-1");
-		expect(text).not.toContain("secreto");
+		expect(text).not.toContain("Secret");
 		expect(e?.details?.path).toEqual(["PUL-2", "PUL-1", null, "PUL-2"]);
 		expect(text).toContain("PUL-2");
 		expect(text).toContain("PUL-1");

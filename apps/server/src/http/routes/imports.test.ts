@@ -15,7 +15,7 @@ function jira(n: number): string {
 	];
 	for (let i = 1; i <= n; i++)
 		lines.push(
-			`Tarea ${i},IMP-${i},${i},To Do,IMP,01/Feb/24 10:30 AM,01/Feb/24 11:00 AM;acc-1;Hola ${i}`,
+			`Task ${i},IMP-${i},${i},To Do,IMP,01/Feb/24 10:30 AM,01/Feb/24 11:00 AM;acc-1;Hola ${i}`,
 		);
 	return `${lines.join("\n")}\n`;
 }

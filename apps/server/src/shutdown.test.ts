@@ -213,17 +213,17 @@ describe("shutdownInOrder", () => {
 				close: () => {},
 				drain: () => {},
 				deactivate: async () => {
-					throw new Error("módulo roto");
+					throw new Error("module broken");
 				},
 			},
 			stopWork: async () => {
-				throw new Error("trabajo roto");
+				throw new Error("job broken");
 			},
 			closeServer: async () => void order.push("server"),
 			closeDatabase: async () => void order.push("database"),
 			error: (e) => errors.push(e instanceof Error ? e.message : String(e)),
 		});
-		expect(errors).toEqual(["trabajo roto", "módulo roto"]);
+		expect(errors).toEqual(["job broken", "module broken"]);
 		expect(order).toEqual(["server", "database"]);
 	});
 

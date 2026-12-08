@@ -77,8 +77,8 @@ describe("event delivery and filtering", () => {
 			r.admin,
 			{
 				projectId: r.open.id,
-				title: "Quokka secreto",
-				description: "Quokka en la descripcion",
+				title: "Quokka secret",
+				description: "Quokka in the description",
 			},
 		);
 		const bea = await r.connect(r.bea.client);
@@ -87,7 +87,7 @@ describe("event delivery and filtering", () => {
 		const wire = JSON.stringify(bea.messages);
 		expect(wire).not.toContain("Quokka");
 		expect(wire).not.toContain("title");
-		expect(wire).not.toContain("Abierto");
+		expect(wire).not.toContain("Open");
 	});
 
 	it("a targeted notification goes only to its recipient's connections", async () => {
@@ -128,7 +128,7 @@ describe("event delivery and filtering", () => {
 	it("does not deliver events of another workspace", async () => {
 		const { createWorkspace } = await import("@cactusdeck/pulso-core");
 		const r = await bootRealtime();
-		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Otro" });
+		const other = await createWorkspace(r.t.ctx, r.admin, { name: "Other" });
 		const bea = await r.connect(r.bea.client);
 		r.t.ctx.bus.publish([
 			{

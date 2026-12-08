@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { tempDir } from "./testing";
 
 const root = new URL("..", import.meta.url).pathname;
-const PUBLIC_URL = "https://tablero.example.com";
+const PUBLIC_URL = "https://board.example.com";
 let child: ChildProcess | undefined;
 let scratch: string | undefined;
 
@@ -76,11 +76,11 @@ it("a fresh instance on a public URL prints a setup link and demands its token",
 
 	const base = `http://127.0.0.1:${port}/api/v1`;
 	const body = {
-		instanceName: "Prueba",
-		workspaceName: "Equipo",
+		instanceName: "Test",
+		workspaceName: "Team",
 		name: "Ana",
 		email: "ana@example.com",
-		password: "una contraseña larga",
+		password: "a long password",
 	};
 	const post = (extra: object) =>
 		fetch(`${base}/setup`, {

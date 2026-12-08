@@ -73,7 +73,7 @@ describe("ProjectDetailDTO.rights: what the viewer may do in the project", () =>
 			{ ...w.ctx, policies: [refusing] },
 			as(w.bob.id),
 			w.ws.id,
-			{ name: "Otro" },
+			{ name: "Other" },
 		);
 		expect(other.rights).toEqual({ comment: true, write: true, manage: false });
 	});

@@ -433,10 +433,10 @@ describe.each(["sqlite", "postgres"] as const)(
 			await expect(
 				migrateExtension(ctx, "demo", [notes], {
 					beforeApplying: async () => {
-						throw new Error("sin copia");
+						throw new Error("no backup");
 					},
 				}),
-			).rejects.toThrow("sin copia");
+			).rejects.toThrow("no backup");
 			expect(await tableExists(ctx, "ext_demo_notes")).toBe(false);
 		});
 

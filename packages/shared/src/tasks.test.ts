@@ -22,7 +22,7 @@ describe("CalendarDate", () => {
 });
 
 describe("CreateTaskInput", () => {
-	const base = { projectId: "p1", title: "Hacer algo" };
+	const base = { projectId: "p1", title: "Do something" };
 	it("applies defaults", () => {
 		expect(CreateTaskInput.parse(base)).toMatchObject({
 			priority: "none",

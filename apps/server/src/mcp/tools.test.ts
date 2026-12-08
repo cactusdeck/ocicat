@@ -163,24 +163,24 @@ describe("create_issue and get_issue", () => {
 			issues: [
 				{
 					project: "OPN",
-					title: "Uno",
+					title: "One",
 					priority: "high",
 					assignees: ["me"],
 					labels: ["bug"],
 					dueDate: "2026-03-31",
 				},
-				{ project: "Abierto", title: "Dos", status: second },
-				{ project: "opn", title: "Tres", description: "Detalle" },
+				{ project: "Open", title: "Two", status: second },
+				{ project: "opn", title: "Three", description: "Detail" },
 			],
 		});
 		expect(res.isError, res.text).toBe(false);
 		const created = items(res.data, "created");
 		expect(created.map((t) => t.ref)).toEqual(["OPN-1", "OPN-2", "OPN-3"]);
-		expect(created[0]).toMatchObject({ title: "Uno", priority: "high" });
+		expect(created[0]).toMatchObject({ title: "One", priority: "high" });
 		const one = await call(c, "get_issue", { issue: "opn-1" });
 		expect(one.data).toMatchObject({
 			ref: "OPN-1",
-			title: "Uno",
+			title: "One",
 			priority: "high",
 			assignees: ["Ana"],
 			labels: ["bug"],
@@ -194,8 +194,8 @@ describe("create_issue and get_issue", () => {
 		const { c, r } = await boot();
 		const res = await call(c, "create_issue", {
 			issues: [
-				{ project: "OPN", title: "Bien" },
-				{ project: "OPN", title: "Mal", status: "No existe" },
+				{ project: "OPN", title: "Good" },
+				{ project: "OPN", title: "Bad", status: "Does not exist" },
 			],
 		});
 		expect(res.isError).toBe(true);
@@ -208,7 +208,7 @@ describe("create_issue and get_issue", () => {
 	it("checks real calendar dates (core), not just the pattern", async () => {
 		const { c } = await boot();
 		const res = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Fecha", dueDate: "2026-02-30" }],
+			issues: [{ project: "OPN", title: "Date", dueDate: "2026-02-30" }],
 		});
 		expect(res.isError).toBe(true);
 		expect(res.text.toLowerCase()).toMatch(/due|fecha|date/);
@@ -248,7 +248,7 @@ describe("create_issue and get_issue", () => {
 		const { c, r } = await boot();
 		const long = "x".repeat(5000);
 		const made = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Larga", description: long }],
+			issues: [{ project: "OPN", title: "Long one", description: long }],
 		});
 		expect(made.isError, made.text).toBe(false);
 		const sum = await call(c, "get_issue", { issue: "OPN-1" });
@@ -328,7 +328,7 @@ describe("search_issues and my_queue", () => {
 			issues: [
 				{
 					project: "OPN",
-					title: "Login roto",
+					title: "Login broken",
 					priority: "urgent",
 					labels: ["bug"],
 					assignees: ["me"],
@@ -343,7 +343,7 @@ describe("search_issues and my_queue", () => {
 				},
 				{
 					project: "OPN",
-					title: "Exportar CSV",
+					title: "Export CSV",
 					priority: "high",
 					assignees: ["me"],
 					status: statuses[1]?.name,
@@ -408,7 +408,10 @@ describe("search_issues and my_queue", () => {
 			atStart: true,
 		});
 		r.t.ctx.advance(1);
-		await call(c, "update_issue", { issue: "OPN-1", title: "Login roto ya" });
+		await call(c, "update_issue", {
+			issue: "OPN-1",
+			title: "Login broken now",
+		});
 		const sorted = async (sort?: string) =>
 			items(
 				(
@@ -427,7 +430,7 @@ describe("search_issues and my_queue", () => {
 		expect(await sorted()).toEqual(await sorted("updated"));
 		r.t.ctx.advance(1);
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "La más nueva" }],
+			issues: [{ project: "OPN", title: "The newest one" }],
 		});
 		expect((await sorted("created"))[0]).toBe("OPN-4");
 		const bad = await call(c, "search_issues", { sort: "points" });
@@ -467,7 +470,7 @@ describe("search_issues and my_queue", () => {
 			items((await call(c, "search_issues", { query: "csv" })).data)[0] ?? {};
 		expect(compact).toMatchObject({
 			ref: "OPN-3",
-			title: "Exportar CSV",
+			title: "Export CSV",
 			priority: "high",
 		});
 		expect(compact.labels).toBeUndefined();
@@ -582,7 +585,7 @@ describe("update_issue, bulk_update, comments and links", () => {
 		await call(c, "create_issue", { issues: [{ project: "OPN", title: "A" }] });
 		const res = await call(c, "add_comment", {
 			issue: "OPN-1",
-			body: "Probado en staging",
+			body: "Tested on staging",
 		});
 		expect(res.isError, res.text).toBe(false);
 		expect(res.data.commented).toBe("OPN-1");
@@ -592,7 +595,7 @@ describe("update_issue, bulk_update, comments and links", () => {
 		const feed = await listActivity(r.t.ctx, r.admin, task.body.id);
 		const comment = feed.items.find((i) => i.type === "comment");
 		expect(comment?.type === "comment" && comment.comment.body).toBe(
-			"Probado en staging",
+			"Tested on staging",
 		);
 	});
 
@@ -760,7 +763,7 @@ describe("list_projects and get_context", () => {
 		const { c, r } = await boot();
 		for (let i = 0; i < 53; i++)
 			await createProject(r.t.ctx, r.admin, r.ws.id, {
-				name: `Proyecto ${i}`,
+				name: `Project ${i}`,
 				key: `Q${i.toString(36).toUpperCase()}X`,
 			});
 		const full = await call(c, "list_projects", { detail: "full", limit: 50 });
@@ -794,12 +797,12 @@ describe("list_projects and get_context", () => {
 			r.t.ctx,
 			r.admin,
 			r.open.id,
-			"Usa prefijo fix: en los títulos.",
+			"Prefix titles with fix:.",
 		);
 		const res = await call(c, "get_context", { project: "opn" });
 		expect(res.data).toMatchObject({
-			project: { key: "OPN", name: "Abierto" },
-			instructions: "Usa prefijo fix: en los títulos.",
+			project: { key: "OPN", name: "Open" },
+			instructions: "Prefix titles with fix:.",
 		});
 		expect(typeof res.data.session).toBe("string");
 	});
@@ -808,7 +811,7 @@ describe("list_projects and get_context", () => {
 		const { c } = await boot();
 		const res = await call(c, "get_context", {});
 		expect(res.data).toMatchObject({
-			workspace: "Equipo Uno",
+			workspace: "Team One",
 			you: { name: "Ana", scope: "write" },
 		});
 		expect(
@@ -823,10 +826,10 @@ describe("claims and undo", () => {
 	it("one agent claims a task; another is told who holds it; the holder can release", async () => {
 		const { c, r } = await boot();
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Reñida" }],
+			issues: [{ project: "OPN", title: "Contested" }],
 		});
 		const beaTok = await mintToken(r.bea.client, r.ws.id);
-		const other = await r.connect(beaTok.token, { name: "Otro agente" });
+		const other = await r.connect(beaTok.token, { name: "Another agent" });
 		const claim = await call(c, "claim_issue", { issue: "OPN-1" });
 		expect(claim.isError, claim.text).toBe(false);
 		expect(claim.data.ref).toBe("OPN-1");
@@ -850,9 +853,9 @@ describe("claims and undo", () => {
 		const { c, statuses } = await boot();
 		const info = await call(c, "get_context", {});
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Efímera" }],
+			issues: [{ project: "OPN", title: "Short-lived" }],
 		});
-		await call(c, "update_issue", { issue: "OPN-1", title: "Cambiada" });
+		await call(c, "update_issue", { issue: "OPN-1", title: "Changed" });
 		const full = await call(c, "get_issue", { issue: "OPN-1", detail: "full" });
 		const titleEvent = items(full.data, "recentChanges").find(
 			(e) => e.kind === "title",
@@ -861,7 +864,7 @@ describe("claims and undo", () => {
 		const one = await call(c, "undo", { eventId: titleEvent?.id });
 		expect(one.isError, one.text).toBe(false);
 		expect((await call(c, "get_issue", { issue: "OPN-1" })).data.title).toBe(
-			"Efímera",
+			"Short-lived",
 		);
 		const all = await call(c, "undo", { sessionId: info.data.session });
 		expect(all.isError, all.text).toBe(false);
@@ -906,20 +909,20 @@ describe("types, epics, custom fields and templates", () => {
 		const b = await boot();
 		const { r } = b;
 		const severity = await createCustomField(r.t.ctx, r.admin, r.open.id, {
-			name: "Severidad",
+			name: "Severity",
 			kind: "select",
-			options: [{ name: "Baja" }, { name: "Crítica" }],
+			options: [{ name: "Low" }, { name: "Crítica" }],
 		});
 		await createCustomField(r.t.ctx, r.admin, r.open.id, {
-			name: "Revisor",
+			name: "Reviewer",
 			kind: "person",
 		});
 		await createCustomField(r.t.ctx, r.admin, r.open.id, {
-			name: "Puntos",
+			name: "Points",
 			kind: "number",
 		});
 		await createCustomField(r.t.ctx, r.admin, r.open.id, {
-			name: "Área",
+			name: "Area",
 			kind: "text",
 		});
 		return { ...b, severity };
@@ -931,12 +934,12 @@ describe("types, epics, custom fields and templates", () => {
 			issues: [
 				{
 					project: "OPN",
-					title: "Cae al iniciar",
+					title: "Crashes on start",
 					type: "bug",
 					fields: {
-						severidad: "CRITICA",
-						revisor: "me",
-						puntos: 3,
+						severity: "CRITICA",
+						reviewer: "me",
+						points: 3,
 						area: "Login",
 					},
 				},
@@ -948,58 +951,58 @@ describe("types, epics, custom fields and templates", () => {
 		expect(one.data).toMatchObject({
 			type: "bug",
 			fields: {
-				Severidad: "Crítica",
-				Revisor: "Ana",
-				Puntos: 3,
-				Área: "Login",
+				Severity: "Crítica",
+				Reviewer: "Ana",
+				Points: 3,
+				Area: "Login",
 			},
 		});
 		const cleared = await call(c, "update_issue", {
 			issue: "OPN-1",
-			fields: { puntos: null },
+			fields: { points: null },
 		});
 		expect(cleared.isError, cleared.text).toBe(false);
 		const after = await call(c, "get_issue", { issue: "OPN-1" });
-		expect(after.data.fields).not.toHaveProperty("Puntos");
+		expect(after.data.fields).not.toHaveProperty("Points");
 	});
 
 	it("an invalid option lists the valid options; an unknown field lists the valid fields", async () => {
 		const { c } = await withFields();
 		const badOption = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "X", fields: { severidad: "Media" } }],
+			issues: [{ project: "OPN", title: "X", fields: { severity: "Media" } }],
 		});
 		expect(badOption.isError).toBe(true);
-		expect(badOption.text).toContain("Severidad");
-		expect(badOption.text).toContain("Baja");
+		expect(badOption.text).toContain("Severity");
+		expect(badOption.text).toContain("Low");
 		expect(badOption.text).toContain("Crítica");
 		const badField = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "X", fields: { nada: "x" } }],
+			issues: [{ project: "OPN", title: "X", fields: { nothing: "x" } }],
 		});
 		expect(badField.isError).toBe(true);
-		expect(badField.text).toContain("Revisor");
-		expect(badField.text).toContain("Puntos");
+		expect(badField.text).toContain("Reviewer");
+		expect(badField.text).toContain("Points");
 		const made = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Real", fields: { puntos: 5 } }],
+			issues: [{ project: "OPN", title: "Real", fields: { points: 5 } }],
 		});
 		expect(made.isError, made.text).toBe(false);
 		const badNumber = await call(c, "update_issue", {
 			issue: "OPN-1",
-			fields: { puntos: "doce" },
+			fields: { points: "twelve" },
 		});
 		expect(badNumber.isError).toBe(true);
-		expect(badNumber.text).toContain("Campo: fields.Puntos");
+		expect(badNumber.text).toContain("Campo: fields.Points");
 		expect(badNumber.text).toMatch(/número/);
 		const after = await call(c, "get_issue", { issue: "OPN-1" });
-		expect(after.data.fields).toEqual({ Puntos: 5 });
+		expect(after.data.fields).toEqual({ Points: 5 });
 	});
 
 	it("links a task to an epic by reference, shows it as a ref and unlinks it with none", async () => {
 		const { c } = await boot();
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Épica grande", type: "epic" }],
+			issues: [{ project: "OPN", title: "Big epic", type: "epic" }],
 		});
 		const made = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Parte", epic: "opn-1" }],
+			issues: [{ project: "OPN", title: "Part", epic: "opn-1" }],
 		});
 		expect(made.isError, made.text).toBe(false);
 		expect(items(made.data, "created")[0]).toMatchObject({ epic: "OPN-1" });
@@ -1029,13 +1032,13 @@ describe("types, epics, custom fields and templates", () => {
 	it("shows a sub-task its parent's epic as epicFromParent, and search_issues finds it by that epic", async () => {
 		const { c } = await boot();
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Épica grande", type: "epic" }],
+			issues: [{ project: "OPN", title: "Big epic", type: "epic" }],
 		});
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Madre", epic: "OPN-1" }],
+			issues: [{ project: "OPN", title: "Mother", epic: "OPN-1" }],
 		});
 		const made = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Hija", parent: "OPN-2" }],
+			issues: [{ project: "OPN", title: "Child", parent: "OPN-2" }],
 		});
 		expect(made.isError, made.text).toBe(false);
 		const created = items(made.data, "created")[0];
@@ -1058,7 +1061,7 @@ describe("types, epics, custom fields and templates", () => {
 		});
 		// An epic of its own wins and drops the mark.
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Otra épica", type: "epic" }],
+			issues: [{ project: "OPN", title: "Another epic", type: "epic" }],
 		});
 		const own = await call(c, "update_issue", {
 			issue: "OPN-3",
@@ -1076,15 +1079,15 @@ describe("types, epics, custom fields and templates", () => {
 					project: "OPN",
 					title: "Bug A",
 					type: "bug",
-					fields: { severidad: "Baja", revisor: "me" },
+					fields: { severity: "Low", reviewer: "me" },
 				},
 				{
 					project: "OPN",
 					title: "Bug B",
 					type: "bug",
-					fields: { severidad: "Crítica" },
+					fields: { severity: "Crítica" },
 				},
-				{ project: "OPN", title: "Tarea" },
+				{ project: "OPN", title: "Task" },
 			],
 		});
 		const bugs = await call(c, "search_issues", { type: "bug" });
@@ -1095,54 +1098,54 @@ describe("types, epics, custom fields and templates", () => {
 		).toEqual(["OPN-1", "OPN-2"]);
 		const crit = await call(c, "search_issues", {
 			project: "OPN",
-			fields: { severidad: ["critica", "Baja"], revisor: "me" },
+			fields: { severity: ["critica", "Low"], reviewer: "me" },
 		});
 		expect(crit.isError, crit.text).toBe(false);
 		expect(items(crit.data).map((t) => t.ref)).toEqual(["OPN-1"]);
 		const noProject = await call(c, "search_issues", {
-			fields: { severidad: "Baja" },
+			fields: { severity: "Low" },
 		});
 		expect(noProject.isError).toBe(true);
 		const notFilterable = await call(c, "search_issues", {
 			project: "OPN",
-			fields: { puntos: "3" },
+			fields: { points: "3" },
 		});
 		expect(notFilterable.isError).toBe(true);
-		expect(notFilterable.text).toContain("Severidad");
+		expect(notFilterable.text).toContain("Severity");
 	});
 
 	it("bulk_update resolves field names in each task's project", async () => {
 		const { c, r } = await withFields();
 		const other = await createProject(r.t.ctx, r.admin, r.ws.id, {
-			name: "Otro",
+			name: "Other",
 			key: "OTR",
 		});
 		const otherSev = await createCustomField(r.t.ctx, r.admin, other.id, {
-			name: "Severidad",
+			name: "Severity",
 			kind: "select",
 			options: [{ name: "Crítica" }],
 		});
 		await call(c, "create_issue", {
 			issues: [
-				{ project: "OPN", title: "Uno" },
-				{ project: "OTR", title: "Dos" },
+				{ project: "OPN", title: "One" },
+				{ project: "OTR", title: "Two" },
 			],
 		});
 		const res = await call(c, "bulk_update", {
 			issues: ["OPN-1", "OTR-1"],
-			changes: { fields: { severidad: "crítica" } },
+			changes: { fields: { severity: "crítica" } },
 		});
 		expect(res.isError, res.text).toBe(false);
 		expect(res.data.updated).toBe(2);
 		const a = await call(c, "get_issue", { issue: "OPN-1" });
 		const b = await call(c, "get_issue", { issue: "OTR-1" });
-		expect(a.data.fields).toEqual({ Severidad: "Crítica" });
-		expect(b.data.fields).toEqual({ Severidad: "Crítica" });
+		expect(a.data.fields).toEqual({ Severity: "Crítica" });
+		expect(b.data.fields).toEqual({ Severity: "Crítica" });
 		expect(otherSev.options).toHaveLength(1);
 		// A project without the field rejects the whole call and names the task.
 		const bad = await call(c, "bulk_update", {
 			issues: ["OPN-1", "OTR-1"],
-			changes: { fields: { puntos: 1 } },
+			changes: { fields: { points: 1 } },
 		});
 		expect(bad.isError).toBe(true);
 		expect(bad.text).toContain("OTR-1");
@@ -1172,17 +1175,17 @@ describe("types, epics, custom fields and templates", () => {
 		const bug = labels.find((l) => l.name === "bug");
 		const ui = labels.find((l) => l.name === "ui");
 		await createTemplate(r.t.ctx, r.admin, r.open.id, {
-			name: "Reporte de bug",
+			name: "Bug template",
 			body: {
 				type: "bug",
 				title: "",
-				description: "Pasos para reproducir",
+				description: "Steps to reproduce",
 				priority: "high",
 				labelIds: [bug?.id ?? "", ui?.id ?? ""],
 				assigneeIds: [],
 				estimate: 2,
 				fields: {},
-				subtasks: ["Reproducir", "Escribir prueba"],
+				subtasks: ["Reproduce", "Write a test"],
 			},
 		});
 		await deleteLabel(r.t.ctx, r.admin, ui?.id ?? "");
@@ -1190,8 +1193,8 @@ describe("types, epics, custom fields and templates", () => {
 			issues: [
 				{
 					project: "OPN",
-					title: "Se cuelga",
-					template: "reporte DE bug",
+					title: "It hangs",
+					template: "bug TEMPLATE",
 					priority: "urgent",
 				},
 			],
@@ -1206,15 +1209,15 @@ describe("types, epics, custom fields and templates", () => {
 		expect(JSON.stringify(res.data.dropped)).toContain(ui?.id ?? "?");
 		const one = await call(c, "get_issue", { issue: "OPN-1" });
 		expect(one.data).toMatchObject({
-			description: "Pasos para reproducir",
+			description: "Steps to reproduce",
 			estimate: 2,
 			subtasks: "0/2",
 		});
 		const bad = await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "X", template: "nada" }],
+			issues: [{ project: "OPN", title: "X", template: "nothing" }],
 		});
 		expect(bad.isError).toBe(true);
-		expect(bad.text).toContain("Reporte de bug");
+		expect(bad.text).toContain("Bug template");
 	});
 
 	it("stays compact: no type, epic, fields or dropped on a plain task", async () => {
@@ -1235,7 +1238,7 @@ describe("types, epics, custom fields and templates", () => {
 	it("get_context and list_projects full list the fields and templates of a project", async () => {
 		const { c, r } = await withFields();
 		await createTemplate(r.t.ctx, r.admin, r.open.id, {
-			name: "Plantilla uno",
+			name: "Template one",
 			body: {
 				type: "task",
 				title: "",
@@ -1249,16 +1252,16 @@ describe("types, epics, custom fields and templates", () => {
 			},
 		});
 		const ctx = await call(c, "get_context", { project: "OPN" });
-		expect(ctx.data.templates).toEqual(["Plantilla uno"]);
+		expect(ctx.data.templates).toEqual(["Template one"]);
 		expect(ctx.data.fields).toEqual([
-			{ name: "Severidad", type: "select", options: ["Baja", "Crítica"] },
-			{ name: "Revisor", type: "person" },
-			{ name: "Puntos", type: "number" },
-			{ name: "Área", type: "text" },
+			{ name: "Severity", type: "select", options: ["Low", "Crítica"] },
+			{ name: "Reviewer", type: "person" },
+			{ name: "Points", type: "number" },
+			{ name: "Area", type: "text" },
 		]);
 		const full = await call(c, "list_projects", { detail: "full" });
 		const opn = items(full.data, "projects").find((p) => p.key === "OPN");
-		expect(opn?.templates).toEqual(["Plantilla uno"]);
+		expect(opn?.templates).toEqual(["Template one"]);
 		expect(opn?.fields).toHaveLength(4);
 		const sec = await call(c, "get_context", { project: "OPN" });
 		expect(sec.isError).toBe(false);
@@ -1371,7 +1374,7 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 		expect(nothing.isError).toBe(true);
 		const badStatus = await call(b.c, "move_issue", {
 			issue: "OPN-1",
-			status: "No existe",
+			status: "Does not exist",
 		});
 		expect(badStatus.isError).toBe(true);
 		expect(badStatus.text).toContain(b.statuses[0]?.name as string);
@@ -1441,13 +1444,13 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 		const b = await made(["A"]);
 		const own = await call(b.c, "add_comment", {
 			issue: "OPN-1",
-			body: "Primero",
+			body: "First",
 		});
 		const t = await b.r.ana.get<{ id: string }>(
 			`/workspaces/${b.r.ws.id}/tasks/OPN-1`,
 		);
 		const theirs = await createComment(b.r.t.ctx, bea(b), t.body.id, {
-			body: "De Bea",
+			body: "From Bea",
 		});
 		const full = await call(b.c, "get_issue", {
 			issue: "OPN-1",
@@ -1457,17 +1460,17 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 		expect(listed.map((m) => m.id)).toEqual([own.data.commentId, theirs.id]);
 		const edit = await call(b.c, "update_comment", {
 			comment: own.data.commentId,
-			body: "Editado",
+			body: "Edited",
 		});
 		expect(edit.isError, edit.text).toBe(false);
 		const again = await call(b.c, "get_issue", {
 			issue: "OPN-1",
 			detail: "full",
 		});
-		expect(items(again.data, "comments")[0]?.body).toBe("Editado");
+		expect(items(again.data, "comments")[0]?.body).toBe("Edited");
 		const denied = await call(b.c, "update_comment", {
 			comment: theirs.id,
-			body: "Mío ahora",
+			body: "Mine now",
 		});
 		expect(denied.isError).toBe(true);
 		expect(denied.text).toContain("Solo quien escribió");
@@ -1480,12 +1483,15 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 
 	it("delete_comment removes an own comment; another author's is forbidden for a token even for an admin", async () => {
 		const b = await made(["A"]);
-		const own = await call(b.c, "add_comment", { issue: "OPN-1", body: "Mío" });
+		const own = await call(b.c, "add_comment", {
+			issue: "OPN-1",
+			body: "Mine",
+		});
 		const t = await b.r.ana.get<{ id: string }>(
 			`/workspaces/${b.r.ws.id}/tasks/OPN-1`,
 		);
 		const theirs = await createComment(b.r.t.ctx, bea(b), t.body.id, {
-			body: "De Bea",
+			body: "From Bea",
 		});
 		const denied = await call(b.c, "delete_comment", { comment: theirs.id });
 		expect(denied.isError).toBe(true);
@@ -1507,7 +1513,10 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 
 	it("react adds and removes a reaction, and only allowed emojis pass", async () => {
 		const b = await made(["A"]);
-		const cm = await call(b.c, "add_comment", { issue: "OPN-1", body: "Hola" });
+		const cm = await call(b.c, "add_comment", {
+			issue: "OPN-1",
+			body: "Hello",
+		});
 		const on = await call(b.c, "react", {
 			comment: cm.data.commentId,
 			emoji: "rocket",
@@ -1544,7 +1553,7 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 		expect(made.isError, made.text).toBe(false);
 		expect(made.data).toMatchObject({ name: "backend", color: "gray" });
 		const colored = await call(b.c, "create_label", {
-			name: "urgente",
+			name: "urgent",
 			color: "red",
 		});
 		expect(colored.data.color).toBe("red");
@@ -1552,7 +1561,7 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 		expect(dup.isError).toBe(true);
 		const badColor = await call(b.c, "create_label", {
 			name: "x",
-			color: "fucsia",
+			color: "fuchsia",
 		});
 		expect(badColor.isError).toBe(true);
 		expect(badColor.text).toContain("red");
@@ -1569,7 +1578,7 @@ describe("parity batch 1: move, restore, comments, reactions, labels", () => {
 		expect(names).toContain("api");
 		expect(names).not.toContain("backend");
 		const unknown = await call(b.c, "update_label", {
-			label: "nada",
+			label: "nothing",
 			color: "red",
 		});
 		expect(unknown.isError).toBe(true);
@@ -1638,7 +1647,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		for (let i = 0; i < n; i++)
 			await createTask(b.r.t.ctx, beaActor(b), {
 				projectId: b.r.open.id,
-				title: `Aviso ${i}`,
+				title: `Notice ${i}`,
 				assigneeIds: [b.r.admin.userId],
 			});
 	}
@@ -1682,7 +1691,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		);
 		const t = await createTask(b.r.t.ctx, beaActor(b), {
 			projectId: b.r.open.id,
-			title: "Nueva de Bea",
+			title: "New from Bea",
 		});
 		const res = await call(b.c, "list_inbox", {});
 		expect(res.isError, res.text).toBe(false);
@@ -1691,7 +1700,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 				id: expect.any(String),
 				kind: "created",
 				task: t.ref,
-				title: "Nueva de Bea",
+				title: "New from Bea",
 				by: "bea",
 				at: expect.any(String),
 			},
@@ -1703,7 +1712,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		await notified(b, 3);
 		await createTask(b.r.t.ctx, b.r.admin, {
 			projectId: b.r.open.id,
-			title: "Para Bea",
+			title: "For Bea",
 			assigneeIds: [b.r.bea.user.id],
 		});
 		const mine = (await anaInbox(b)).items.map((n) => n.id);
@@ -1712,7 +1721,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		).items.map((n) => n.id);
 		expect(beas.length).toBe(1);
 		const one = await call(b.c, "mark_read", {
-			ids: [mine[0], beas[0], "no-existe"],
+			ids: [mine[0], beas[0], "does-not-exist"],
 		});
 		expect(one.isError, one.text).toBe(false);
 		expect(one.data.unread).toBe(2);
@@ -1723,7 +1732,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		});
 		expect(theirs.unread).toBe(1);
 		const onlyForeign = await call(b.c, "mark_read", { ids: [beas[0]] });
-		const ghost = await call(b.c, "mark_read", { ids: ["no-existe"] });
+		const ghost = await call(b.c, "mark_read", { ids: ["does-not-exist"] });
 		expect(onlyForeign.isError).toBe(false);
 		expect(onlyForeign.data).toEqual(ghost.data);
 		const none = await call(b.c, "mark_read", {});
@@ -1742,14 +1751,14 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		const b = await made(["A"]);
 		await call(b.c, "update_issue", { issue: "OPN-1", priority: "high" });
 		for (let i = 0; i < 4; i++)
-			await call(b.c, "add_comment", { issue: "OPN-1", body: `Nota ${i}` });
+			await call(b.c, "add_comment", { issue: "OPN-1", body: `Note ${i}` });
 		const all = await call(b.c, "get_activity", { issue: "OPN-1" });
 		expect(all.isError, all.text).toBe(false);
 		const rows = items(all.data);
 		expect(rows.filter((r) => r.type === "comment").length).toBe(4);
 		expect(rows[0]).toMatchObject({
 			type: "comment",
-			body: "Nota 3",
+			body: "Note 3",
 			by: "Ana",
 		});
 		const change = rows.find((r) => r.kind === "priority");
@@ -1778,7 +1787,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 			issue: `SEC-${b.r.secretTask.number}`,
 		});
 		expect(secret.isError).toBe(true);
-		expect(secret.text).not.toContain("Secreta");
+		expect(secret.text).not.toContain("Classified");
 	});
 
 	const asText = (s: string) => Buffer.from(s).toString("base64");
@@ -1788,7 +1797,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		const t = await call(b.c, "attach_file", {
 			issue: "OPN-1",
 			name: "build.log",
-			text: "línea 1\nlínea 2",
+			text: "line one\nline two",
 		});
 		expect(t.isError, t.text).toBe(false);
 		expect(t.data).toMatchObject({ name: "build.log", size: 17 });
@@ -1797,14 +1806,14 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		expect(got.isError, got.text).toBe(false);
 		expect(got.data).toMatchObject({
 			name: "build.log",
-			text: "línea 1\nlínea 2",
+			text: "line one\nline two",
 		});
 		// The test clock stands still: without a tick both files share createdAt
 		// and their order would fall to their random ids.
 		b.r.t.ctx.advance(1);
 		const csv = await call(b.c, "attach_file", {
 			issue: "OPN-1",
-			name: "datos.csv",
+			name: "data.csv",
 			base64: asText("a,b\n1,2"),
 		});
 		expect(csv.isError, csv.text).toBe(false);
@@ -1822,7 +1831,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 			contentType: "text/plain",
 		});
 		expect(listed[1]).toMatchObject({
-			name: "datos.csv",
+			name: "data.csv",
 			contentType: "text/csv",
 		});
 		const feed = await call(b.c, "get_activity", { issue: "OPN-1" });
@@ -1864,21 +1873,21 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		const max = 1024 * 1024;
 		const ok = await call(b.c, "attach_file", {
 			issue: "OPN-1",
-			name: "grande.bin",
+			name: "big.bin",
 			base64: Buffer.alloc(max, 1).toString("base64"),
 		});
 		expect(ok.isError, ok.text.slice(0, 200)).toBe(false);
 		expect(ok.data.size).toBe(max);
 		const over = await call(b.c, "attach_file", {
 			issue: "OPN-1",
-			name: "mucho.bin",
+			name: "huge.bin",
 			base64: Buffer.alloc(max + 1, 1).toString("base64"),
 		});
 		expect(over.isError).toBe(true);
 		expect(over.text).toContain("1 MiB");
 		const overText = await call(b.c, "attach_file", {
 			issue: "OPN-1",
-			name: "mucho.txt",
+			name: "huge.txt",
 			text: "é".repeat(max / 2 + 1),
 		});
 		expect(overText.isError).toBe(true);
@@ -1898,14 +1907,14 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		);
 		const bin = await call(b.c, "attach_file", {
 			issue: "OPN-1",
-			name: "foto.png",
+			name: "photo.png",
 			base64: png.toString("base64"),
 		});
 		expect(bin.isError, bin.text).toBe(false);
 		const res = await call(b.c, "get_attachment", { attachment: bin.data.id });
 		expect(res.isError, res.text).toBe(false);
 		expect(res.data).toMatchObject({
-			name: "foto.png",
+			name: "photo.png",
 			contentType: "image/png",
 			size: png.length,
 		});
@@ -1929,7 +1938,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		expect(exeBack.data).not.toHaveProperty("text");
 		const big = await call(b.c, "attach_file", {
 			issue: "OPN-1",
-			name: "grande.txt",
+			name: "big.txt",
 			text: "a".repeat(10_001),
 		});
 		const bigBack = await call(b.c, "get_attachment", {
@@ -1955,7 +1964,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		const b = await made(["A"]);
 		const sec = await createTask(b.r.t.ctx, b.r.admin, {
 			projectId: b.r.secret.id,
-			title: "Con adjunto",
+			title: "With an attachment",
 		});
 		const { addAttachment } = await import("@cactusdeck/pulso-core");
 		const att = await addAttachment(
@@ -1963,13 +1972,13 @@ describe("parity batch 2: inbox, history and attachments", () => {
 			b.r.admin,
 			sec.id,
 			{ name: "s.txt", contentType: "text/plain" },
-			new TextEncoder().encode("secreto"),
+			new TextEncoder().encode("secret"),
 		);
 		const beaTok = await mintToken(b.r.bea.client, b.r.ws.id);
 		const bc = await b.r.connect(beaTok.token, { name: "Bea" });
 		const res = await call(bc, "get_attachment", { attachment: att.id });
 		expect(res.isError).toBe(true);
-		expect(res.text).not.toContain("secreto");
+		expect(res.text).not.toContain("secret");
 		const write = await call(bc, "attach_file", {
 			issue: `SEC-${sec.number}`,
 			name: "a.txt",
@@ -2056,10 +2065,10 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 	it("tasks join a cycle by ref on create, update and bulk_update, and show it", async () => {
 		const { c } = await planned();
 		await call(c, "create_cycle", { project: "OPN" });
-		const made = await create(c, "Uno", { cycle: "current" });
+		const made = await create(c, "One", { cycle: "current" });
 		expect(made.isError).toBe(false);
 		expect(items(made.data, "created")[0]?.cycle).toBe(1);
-		await create(c, "Dos");
+		await create(c, "Two");
 		const up = await call(c, "update_issue", { issue: "OPN-2", cycle: "next" });
 		expect(up.data.cycle).toBe(2);
 		const bulk = await call(c, "bulk_update", {
@@ -2088,9 +2097,9 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 	it("search_issues filters by current, backlog, none and by number", async () => {
 		const { c } = await planned();
 		await call(c, "create_cycle", { project: "OPN" });
-		await create(c, "En ciclo", { cycle: "current" });
-		await create(c, "Sin ciclo");
-		await create(c, "Siguiente", { cycle: "next" });
+		await create(c, "In a cycle", { cycle: "current" });
+		await create(c, "No cycle");
+		await create(c, "Next", { cycle: "next" });
 		const refs = async (cycle: string) =>
 			items(
 				await call(c, "search_issues", { project: "OPN", cycle }).then(
@@ -2112,18 +2121,18 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 	it("update_cycle renames, moves dates and closes, carrying open tasks on", async () => {
 		const { c } = await planned();
 		await call(c, "create_cycle", { project: "OPN" });
-		await create(c, "Abierta", { cycle: "current" });
+		await create(c, "Open task", { cycle: "current" });
 		const renamed = await call(c, "update_cycle", {
 			project: "OPN",
 			cycle: "current",
-			name: "Arranque",
+			name: "Kickoff",
 		});
-		expect(renamed.data.cycle).toMatchObject({ number: 1, name: "Arranque" });
+		expect(renamed.data.cycle).toMatchObject({ number: 1, name: "Kickoff" });
 		const empty = await call(c, "update_cycle", { project: "OPN", cycle: "1" });
 		expect(empty.isError).toBe(true);
 		const closed = await call(c, "update_cycle", {
 			project: "OPN",
-			cycle: "arranque",
+			cycle: "kickoff",
 			close: true,
 		});
 		expect(closed.isError).toBe(false);
@@ -2145,23 +2154,23 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 	it("milestones: create, update, close, and tasks join them by name", async () => {
 		const { c } = await boot();
 		const m = await call(c, "create_milestone", {
-			name: "Lanzamiento",
-			description: "Salida pública",
+			name: "Launch",
+			description: "Public release",
 			target: "2026-03-30",
 		});
 		expect(m.isError).toBe(false);
 		expect(m.data.milestone).toMatchObject({
-			name: "Lanzamiento",
+			name: "Launch",
 			target: "2026-03-30",
 		});
-		const dup = await call(c, "create_milestone", { name: "lanzamiento" });
+		const dup = await call(c, "create_milestone", { name: "launch" });
 		expect(dup.isError).toBe(true);
-		const made = await create(c, "Con hito", { milestone: "LANZAMIENTO" });
-		expect(items(made.data, "created")[0]?.milestone).toBe("Lanzamiento");
-		await create(c, "Sin hito");
+		const made = await create(c, "With a milestone", { milestone: "LAUNCH" });
+		expect(items(made.data, "created")[0]?.milestone).toBe("Launch");
+		await create(c, "No milestone");
 		const found = await call(c, "search_issues", {
 			project: "OPN",
-			milestone: "lanzamiento",
+			milestone: "launch",
 		});
 		expect(items(found.data).map((t) => t.ref)).toEqual(["OPN-1"]);
 		const none = await call(c, "search_issues", {
@@ -2174,21 +2183,21 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 			milestone: "Beta",
 		});
 		expect(bad.isError).toBe(true);
-		expect(bad.text).toContain("Lanzamiento");
+		expect(bad.text).toContain("Launch");
 		const moved = await call(c, "update_milestone", {
-			milestone: "Lanzamiento",
-			name: "Salida",
+			milestone: "Launch",
+			name: "Release",
 			target: null,
 		});
-		expect(moved.data.milestone).toMatchObject({ name: "Salida" });
+		expect(moved.data.milestone).toMatchObject({ name: "Release" });
 		expect((moved.data.milestone as Item).target).toBeUndefined();
 		const closed = await call(c, "update_milestone", {
-			milestone: "salida",
+			milestone: "release",
 			closed: true,
 		});
 		expect(closed.data.milestone).toMatchObject({ closed: true });
 		const reopened = await call(c, "update_milestone", {
-			milestone: "salida",
+			milestone: "release",
 			closed: false,
 		});
 		expect((reopened.data.milestone as Item).closed).toBeUndefined();
@@ -2206,11 +2215,11 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 		const { c } = await planned();
 		await call(c, "create_cycle", { project: "OPN" });
 		await call(c, "create_milestone", {
-			name: "Lanzamiento",
+			name: "Launch",
 			target: "2026-03-30",
 		});
-		await call(c, "create_milestone", { name: "Cerrado" });
-		await call(c, "update_milestone", { milestone: "Cerrado", closed: true });
+		await call(c, "create_milestone", { name: "Closed" });
+		await call(c, "update_milestone", { milestone: "Closed", closed: true });
 		const project = await call(c, "get_context", { project: "OPN" });
 		expect(project.data.cycle).toMatchObject({
 			current: { number: 1, end: "2026-01-14", percent: 0 },
@@ -2220,7 +2229,7 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 		expect(project.data.cyclesEnabled).toBe(false);
 		const ws = await call(c, "get_context");
 		expect(ws.data.milestones).toEqual([
-			{ name: "Lanzamiento", target: "2026-03-30", percent: 0 },
+			{ name: "Launch", target: "2026-03-30", percent: 0 },
 		]);
 	});
 
@@ -2235,7 +2244,7 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 
 	it("a guest's token gets not_found for milestones and sees none in any output", async () => {
 		const { r, c } = await boot();
-		await call(c, "create_milestone", { name: "Lanzamiento" });
+		await call(c, "create_milestone", { name: "Launch" });
 		// A guest can only hold read tokens, so the write tools are not even offered.
 		const tok = await mintToken(r.gus.client, r.ws.id, { scope: "read" });
 		const g = await r.connect(tok.token);
@@ -2243,18 +2252,18 @@ describe("planning: cycles, milestones and /plan-cycle's tools", () => {
 		expect(offered).not.toContain("create_milestone");
 		expect(offered).not.toContain("update_milestone");
 		for (const [name, args] of [
-			["search_issues", { milestone: "Lanzamiento" }],
+			["search_issues", { milestone: "Launch" }],
 			["search_issues", { milestone: "none" }],
 		] as const) {
 			const res = await call(g, name, args);
 			expect(res.isError, name).toBe(true);
-			expect(res.text, name).not.toContain("Lanzamiento");
+			expect(res.text, name).not.toContain("Launch");
 			expect(res.text, name).toMatch(/hito|milestone/i);
 		}
 		const ctxOut = await call(g, "get_context");
 		expect(ctxOut.isError).toBe(false);
 		expect(ctxOut.data.milestones).toBeUndefined();
-		expect(ctxOut.text).not.toContain("Lanzamiento");
+		expect(ctxOut.text).not.toContain("Launch");
 	});
 
 	it("a read token reads cycles but cannot create or close them", async () => {
@@ -2295,7 +2304,7 @@ describe("WIP limits over MCP", () => {
 		const doing = statuses[1];
 		await updateStatus(r.t.ctx, r.admin, doing?.id as string, { wipLimit: 2 });
 		await call(c, "create_issue", {
-			issues: [{ project: "OPN", title: "Uno", status: doing?.name }],
+			issues: [{ project: "OPN", title: "One", status: doing?.name }],
 		});
 		const full = await call(c, "list_projects", { detail: "full" });
 		const opn = items(full.data, "projects").find((p) => p.key === "OPN");

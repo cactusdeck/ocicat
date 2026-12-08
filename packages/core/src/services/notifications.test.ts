@@ -31,7 +31,7 @@ async function setup() {
 	const task = await seedTask(s.ctx, {
 		projectId: s.project.id,
 		statusId: s.status("Por hacer").id,
-		title: "Quokka secreto",
+		title: "Quokka secret",
 	});
 	return { ...s, task };
 }
@@ -71,7 +71,7 @@ describe("listNotifications", () => {
 			task: {
 				id: s.task.id,
 				ref: "PUL-1",
-				title: "Quokka secreto",
+				title: "Quokka secret",
 				project: { id: s.project.id, key: "PUL" },
 			},
 		});
@@ -177,7 +177,7 @@ describe("notifications and access", () => {
 		const task = await seedTask(s.ctx, {
 			projectId: project.id,
 			statusId: statuses[0]?.id ?? "",
-			title: "Quokka oculto",
+			title: "Quokka hidden",
 		});
 		return { project, task };
 	}
@@ -197,7 +197,7 @@ describe("notifications and access", () => {
 		expect(page.unread).toBe(1);
 		const hidden = page.items.find((i) => i.id === oid(1));
 		expect(hidden?.task).toBeNull();
-		expect(JSON.stringify(hidden)).not.toMatch(/Quokka oculto|SEC-1/);
+		expect(JSON.stringify(hidden)).not.toMatch(/Quokka hidden|SEC-1/);
 		const unread = await listNotifications(s.ctx, as(s.bob.id), s.ws.id, {
 			limit: 30,
 			unread: true,
@@ -218,7 +218,7 @@ describe("notifications and access", () => {
 		expect(page.unread).toBe(0);
 		expect(page.items[0]?.task).toBeNull();
 		const json = JSON.stringify(page);
-		expect(json).not.toContain("Quokka secreto");
+		expect(json).not.toContain("Quokka secret");
 		expect(json).not.toContain("PUL-1");
 	});
 	it("tasks of an archived project still show and count", async () => {

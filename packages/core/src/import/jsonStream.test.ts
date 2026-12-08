@@ -25,13 +25,13 @@ describe("readJsonObject", () => {
 	it("hands over each item of the top-level arrays and keeps the other values", async () => {
 		const doc = {
 			id: "b1",
-			name: 'Tablero "con" comillas, {llaves} y [corchetes]',
+			name: 'Board "with" quotes, {braces} and [brackets]',
 			closed: false,
 			pos: -12.5e3,
 			none: null,
 			prefs: { color: "blue", nested: [1, { a: "]" }] },
 			cards: [
-				{ id: "c1", desc: "línea\nsegunda \\ barra é 😀", labels: [] },
+				{ id: "c1", desc: "line\nsecond \\ slash é 😀", labels: [] },
 				{ id: "c2", desc: "", idMembers: ["m1", "m2"] },
 			],
 			lists: [],

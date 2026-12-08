@@ -368,10 +368,10 @@ export async function checkFinalState(
 
 const SYSTEM = (scenario, run) =>
 	[
-		"Eres un agente que trabaja en un tablero de proyectos (Pulso) solo con las herramientas MCP que se te dan.",
-		"Haz lo que pide la persona sin pedir confirmación; cuando termines, responde con una frase breve.",
-		`Las tareas de este ejercicio llevan "${tagOf(scenario, run).trim()}" al principio del título: ignora las que no lo lleven, y pon esa marca al principio del título de las tareas nuevas.`,
-		"Usa referencias como OPN-12 cuando las herramientas las pidan.",
+		"You are an agent working on a project board (Pulso) using only the MCP tools you are given.",
+		"Do what the person asks without asking for confirmation; when you finish, answer with one short sentence.",
+		`The tasks of this exercise start their title with "${tagOf(scenario, run).trim()}": ignore the ones that do not, and start the title of every new task with that mark.`,
+		"Use references such as OPN-12 when the tools ask for them.",
 	].join("\n");
 
 /** MCP tools in the shape of the Anthropic Messages API. */

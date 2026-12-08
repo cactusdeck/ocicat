@@ -110,9 +110,9 @@ describe("host.auth.setLoginMethods replaces the activation's buttons", () => {
 
 		// A path without its first slash, and only id, label and href published.
 		const loose = {
-			id: "otro",
+			id: "other",
 			label: { es: "Otro", en: "Other", fr: "Autre" },
-			path: "otro/start",
+			path: "other/start",
 			extra: "no",
 		};
 		expect(
@@ -120,9 +120,9 @@ describe("host.auth.setLoginMethods replaces the activation's buttons", () => {
 		).toEqual({ applied: true });
 		expect(await w.buttons()).toEqual([
 			{
-				id: "otro",
+				id: "other",
 				label: { es: "Otro", en: "Other" },
-				href: `${EXT}/otro/start`,
+				href: `${EXT}/other/start`,
 			},
 		]);
 
@@ -171,7 +171,7 @@ describe("host.auth.setLoginMethods replaces the activation's buttons", () => {
 		const [first] = list;
 		if (first) {
 			first.path = "//evil.example";
-			first.label.es = "otro";
+			first.label.es = "other";
 		}
 		list.push({ id: "evil", label: { es: "x", en: "x" }, path: "/x" });
 		expect(await w.buttons()).toEqual([ACME_PUBLISHED]);
@@ -399,14 +399,14 @@ describe("the buttons and the rest of the activation", () => {
 
 	it("a replacement starts with the new extension's own; the old one's call changes nothing", async () => {
 		const w = await world();
-		const old = await w.activate({ id: "uno" });
+		const old = await w.activate({ id: "one" });
 		await old.auth.setLoginMethods([ACME]);
 		const started = deferred();
 		const release = deferred();
 		const next = sampleExtension({
-			id: "dos",
+			id: "two",
 			parts: {
-				loginMethods: [{ id: "dos", label: SAMPLE.label, path: "/dos" }],
+				loginMethods: [{ id: "two", label: SAMPLE.label, path: "/two" }],
 				start: async () => {
 					started.resolve();
 					await release.promise;
@@ -415,14 +415,14 @@ describe("the buttons and the rest of the activation", () => {
 		});
 		const activating = w.t.extensions.activate(next);
 		await started.promise;
-		const dos = { id: "dos", label: SAMPLE.label, href: "/api/v1/ext/dos/dos" };
+		const two = { id: "two", label: SAMPLE.label, href: "/api/v1/ext/two/two" };
 		// Swapped in, still starting: the old one is out.
-		expect(await w.buttons()).toEqual([dos]);
+		expect(await w.buttons()).toEqual([two]);
 		expect(await old.auth.setLoginMethods([ACME])).toEqual({ applied: false });
 		release.resolve();
 		expect((await activating).state).toBe("active");
 		expect(await old.auth.setLoginMethods([])).toEqual({ applied: false });
-		expect(await w.buttons()).toEqual([dos]);
+		expect(await w.buttons()).toEqual([two]);
 	});
 
 	it("deactivated: no buttons, and a later call changes nothing", async () => {

@@ -10,7 +10,7 @@ import { mailLocale } from "./mail";
 import { loadMailBrand, type MailBrand, renderMail } from "./mailTemplates";
 
 const brand: MailBrand = {
-	instanceName: "Acme <Equipo>",
+	instanceName: "Acme <Team>",
 	logoUrl: null,
 	accent: "#1a7f55",
 	accentText: "#ffffff",
@@ -35,8 +35,8 @@ describe("renderMail", () => {
 		]);
 		expect(html).not.toContain("<script>");
 		expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
-		expect(html).toContain("Acme &lt;Equipo&gt;");
-		expect(html).not.toContain("Acme <Equipo>");
+		expect(html).toContain("Acme &lt;Team&gt;");
+		expect(html).not.toContain("Acme <Team>");
 		expect(html).toContain('href="https://pulso.test/a?b=1&amp;c=2"');
 		expect(text).toContain(HOSTILE);
 		expect(text).toContain("https://pulso.test/a?b=1&c=2");
@@ -58,22 +58,22 @@ describe("renderMail", () => {
 		const withLogo = renderMail(
 			{ ...brand, logoUrl: "https://pulso.test/brand/abc" },
 			"es",
-			[{ kind: "paragraph", text: "Hola" }],
+			[{ kind: "paragraph", text: "Hello" }],
 		);
 		expect(withLogo.html).toContain('src="https://pulso.test/brand/abc"');
-		expect(withLogo.html).toContain('alt="Acme &lt;Equipo&gt;"');
+		expect(withLogo.html).toContain('alt="Acme &lt;Team&gt;"');
 		const noLogo = renderMail(brand, "es", [
-			{ kind: "paragraph", text: "Hola" },
+			{ kind: "paragraph", text: "Hello" },
 		]);
 		expect(noLogo.html).not.toContain("<img");
-		expect(noLogo.html).toContain("Acme &lt;Equipo&gt;");
-		expect(noLogo.text).toContain("Acme <Equipo>");
+		expect(noLogo.html).toContain("Acme &lt;Team&gt;");
+		expect(noLogo.text).toContain("Acme <Team>");
 	});
 
 	it("never links anything that is not http(s)", () => {
 		const { html, text } = renderMail(brand, "es", [
 			{ kind: "button", text: "Mal", url: "javascript:alert(1)" },
-			{ kind: "list", items: [{ text: "Otro", url: "data:text/html,x" }] },
+			{ kind: "list", items: [{ text: "Other", url: "data:text/html,x" }] },
 		]);
 		expect(html).not.toContain("javascript:");
 		expect(html).not.toContain("data:text");
@@ -109,8 +109,8 @@ describe("renderMail", () => {
 
 	it("puts the body's first link before any other URL of the text", () => {
 		const { text } = renderMail(brand, "es", [
-			{ kind: "paragraph", text: "Hola" },
-			{ kind: "button", text: "Aceptar", url: "https://pulso.test/invite/t" },
+			{ kind: "paragraph", text: "Hello" },
+			{ kind: "button", text: "Accept", url: "https://pulso.test/invite/t" },
 		]);
 		expect(text.match(/https:\/\/\S+/)?.[0]).toBe(
 			"https://pulso.test/invite/t",

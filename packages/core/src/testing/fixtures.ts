@@ -474,9 +474,9 @@ export async function makeWebhookDelivery(
 export async function seedSetup(ctx: Ctx, overrides: Partial<SetupInput> = {}) {
 	const input: SetupInput = {
 		instanceName: "Acme",
-		workspaceName: "Equipo Acme",
+		workspaceName: "Team Acme",
 		name: "Ana",
-		email: "ana@equipo.com",
+		email: "ana@team.com",
 		password: "correct horse battery",
 		// The setup screen in Spanish: what these tests were written against
 		// (without one, the first admin is English).
