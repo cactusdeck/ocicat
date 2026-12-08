@@ -23,12 +23,12 @@ import {
 // keyboard) and an agent that reads and plans over MCP.
 test.describe.configure({ mode: "serial" });
 
-const PLAN = { name: "Planificación", key: "PLN" };
-const OTHER = { name: "Planificación B", key: "PLO" };
-const EPIC_TITLE = "Plataforma 2.0";
-const MILESTONE = "Lanzamiento";
-const TASKS = ["Tarea uno", "Tarea dos", "Tarea tres", "Tarea cuatro"];
-const LEFT = ["Tarea cinco", "Tarea seis"];
+const PLAN = { name: "Planning run", key: "PLN" };
+const OTHER = { name: "Planning run B", key: "PLO" };
+const EPIC_TITLE = "Platform 2.0";
+const MILESTONE = "Go-live";
+const TASKS = ["Task one", "Task two", "Task three", "Task four"];
+const LEFT = ["Task five", "Task six"];
 const POINTS = 3;
 
 let slug = "";
@@ -83,7 +83,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 	});
 	epicRef = epic.ref;
 	const epicTask = epic;
-	for (const title of ["Pieza uno", "Pieza dos"]) {
+	for (const title of ["Piece one", "Piece two"]) {
 		const made = await admin.post<{ id: string }>("/tasks", {
 			projectId: otherId,
 			title,
@@ -360,7 +360,7 @@ test("e. a milestone with two tasks of two projects shows its progress", async (
 			)
 		)?.find((m) => m.name === MILESTONE);
 		if (!milestone) throw new Error("the milestone was not created");
-		milestoneTaskIds = [ids[TASKS[0] ?? ""] ?? "", ids["Pieza uno"] ?? ""];
+		milestoneTaskIds = [ids[TASKS[0] ?? ""] ?? "", ids["Piece one"] ?? ""];
 		for (const id of milestoneTaskIds)
 			await admin?.patch(`/tasks/${id}`, { milestoneId: milestone.id });
 		await page.reload();
@@ -379,7 +379,7 @@ test("e. a milestone with two tasks of two projects shows its progress", async (
 		await item.getByRole("link", { name: MILESTONE }).click();
 		await expect(page).toHaveURL(/\/tasks\?.*f=milestone/);
 		await expect(page.locator("li[data-task-id]")).toHaveCount(2);
-		await expect(page.getByText("Pieza uno")).toBeVisible();
+		await expect(page.getByText("Piece one")).toBeVisible();
 		await expect(page.getByText(TASKS[0] ?? "")).toBeVisible();
 	} finally {
 		await context.close();
@@ -492,7 +492,7 @@ test("g. an agent reads and plans the cycle over MCP", async ({
 			`/workspaces/${slug}/tokens`,
 			{
 				workspaceId,
-				name: "Agente de planificación",
+				name: "Planning agent",
 				scope: "write",
 				projectIds: null,
 				expiresInDays: 7,
@@ -530,7 +530,7 @@ test("g. an agent reads and plans the cycle over MCP", async ({
 			// The agent plans: a third cycle after the second, seen by Ada on the Cycles tab.
 			const made = await callTool(agent, "create_cycle", {
 				project: PLAN.key,
-				name: "Sprint del agente",
+				name: "Agent sprint",
 			});
 			expect(made.ok, made.text).toBe(true);
 		} finally {

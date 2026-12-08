@@ -20,22 +20,22 @@ import { installFakeApi, installRealtime } from "../../testing/server";
 
 /** PUL-1 plain task, PUL-2 an epic with one story (PUL-3), PUL-4 a bug, OPS-1 an epic of another project. */
 const tasks = (): TaskSummaryDTO[] => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Lanzamiento v2", type: "epic" }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Launch v2", type: "epic" }),
 	makeTask({
 		number: 3,
-		title: "Escribir las notas",
+		title: "Write the notes",
 		type: "story",
 		epicId: "t2",
 	}),
-	makeTask({ number: 4, title: "Arreglar el login", type: "bug" }),
+	makeTask({ number: 4, title: "Fix the login", type: "bug" }),
 	makeTask({
 		id: "o1",
 		number: 1,
 		ref: "OPS-1",
 		projectId: "p2",
 		statusId: "p2-s1",
-		title: "Épica de operaciones",
+		title: "Operations epic",
 		type: "epic",
 	}),
 ];
@@ -125,10 +125,10 @@ describe("epic in the properties panel", () => {
 		await user.click(trigger);
 		const panel = await screen.findByRole("dialog", { name: "Épica" });
 		expect(
-			await within(panel).findByRole("button", { name: /Lanzamiento v2/ }),
+			await within(panel).findByRole("button", { name: /Launch v2/ }),
 		).toBeInTheDocument();
 		expect(
-			within(panel).queryByText("Épica de operaciones"),
+			within(panel).queryByText("Operations epic"),
 		).not.toBeInTheDocument();
 		expect(
 			within(panel).getByRole("button", { name: "Sin épica" }),
@@ -139,7 +139,7 @@ describe("epic in the properties panel", () => {
 			"zzz",
 		);
 		expect(
-			within(panel).queryByRole("button", { name: /Lanzamiento v2/ }),
+			within(panel).queryByRole("button", { name: /Launch v2/ }),
 		).not.toBeInTheDocument();
 	});
 
@@ -148,12 +148,12 @@ describe("epic in the properties panel", () => {
 		await user.click(await screen.findByRole("button", { name: /Épica/ }));
 		const panel = await screen.findByRole("dialog", { name: "Épica" });
 		await user.click(
-			await within(panel).findByRole("button", { name: /Lanzamiento v2/ }),
+			await within(panel).findByRole("button", { name: /Launch v2/ }),
 		);
 		await waitFor(() => expect(db.tasks[0]?.epicId).toBe("t2"));
 		expect(patches(db)[0]?.body).toEqual({ epicId: "t2" });
 		const trigger = await screen.findByRole("button", { name: /Épica/ });
-		await waitFor(() => expect(trigger).toHaveTextContent("Lanzamiento v2"));
+		await waitFor(() => expect(trigger).toHaveTextContent("Launch v2"));
 
 		await user.click(trigger);
 		await user.click(
@@ -185,7 +185,7 @@ describe("epic in the properties panel", () => {
 		await open("PUL-2", {
 			tasks: [
 				...tasks(),
-				makeTask({ number: 5, title: "Otra historia", epicId: "t2" }),
+				makeTask({ number: 5, title: "Another story", epicId: "t2" }),
 			],
 		});
 		expect(
@@ -203,22 +203,20 @@ describe("create dialog", () => {
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.type(within(dialog).getByLabelText(/Título/), "Una historia");
+		await user.type(within(dialog).getByLabelText(/Título/), "A story");
 		const select = within(dialog).getByRole("combobox", { name: "Tipo" });
 		expect(select).toHaveTextContent("Tarea");
 		await user.click(select);
 		await user.click(await screen.findByRole("option", { name: "Historia" }));
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await waitFor(() =>
-			expect(db.tasks.some((x) => x.title === "Una historia")).toBe(true),
+			expect(db.tasks.some((x) => x.title === "A story")).toBe(true),
 		);
 		const post = db.calls.find(
 			(c) => c.method === "POST" && c.path === "/tasks",
 		);
 		expect((post?.body as { type: string } | undefined)?.type).toBe("story");
-		expect(db.tasks.find((x) => x.title === "Una historia")?.type).toBe(
-			"story",
-		);
+		expect(db.tasks.find((x) => x.title === "A story")?.type).toBe("story");
 	});
 });
 
@@ -227,12 +225,12 @@ describe("rows and cards", () => {
 		await renderApp("/w/acme/p/PUL/list", { db: { tasks: tasks() } });
 		const story = await rowOf("t3");
 		expect(story.getByRole("img", { name: "Tipo: Historia" })).toBeVisible();
-		expect(story.getByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(story.getByText("Launch v2")).toBeInTheDocument();
 		const plain = await rowOf("t1");
 		expect(plain.queryByRole("img", { name: /^Tipo:/ })).toBeNull();
 		const bug = await rowOf("t4");
 		expect(bug.getByRole("img", { name: "Tipo: Bug" })).toBeInTheDocument();
-		expect(bug.queryByText("Lanzamiento v2")).toBeNull();
+		expect(bug.queryByText("Launch v2")).toBeNull();
 		const epic = await rowOf("t2");
 		expect(epic.getByRole("img", { name: "Tipo: Épica" })).toBeInTheDocument();
 	});
@@ -241,7 +239,7 @@ describe("rows and cards", () => {
 		await renderApp("/w/acme/p/PUL/board", { db: { tasks: tasks() } });
 		const story = await rowOf("t3");
 		expect(story.getByRole("img", { name: "Tipo: Historia" })).toBeVisible();
-		expect(story.getByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(story.getByText("Launch v2")).toBeInTheDocument();
 		const plain = await rowOf("t1");
 		expect(plain.queryByRole("img", { name: /^Tipo:/ })).toBeNull();
 	});
@@ -251,13 +249,13 @@ describe("rows and cards", () => {
 			db: {
 				tasks: [
 					...tasks(),
-					makeTask({ number: 5, title: "Otra historia", epicId: "t2" }),
+					makeTask({ number: 5, title: "Another story", epicId: "t2" }),
 				],
 			},
 		});
 		await rowOf("t5");
 		await waitFor(async () =>
-			expect((await rowOf("t5")).getByText("Lanzamiento v2")).toBeTruthy(),
+			expect((await rowOf("t5")).getByText("Launch v2")).toBeTruthy(),
 		);
 		const asked = searches(db).filter((b) =>
 			b.filter.conditions.some(
@@ -279,17 +277,17 @@ describe("a sub-task shows its parent's epic", () => {
 	/** PUL-6 is a sub-task of PUL-3 (a story of the epic PUL-2) with no epic of its own. */
 	const withChild = () => [
 		...tasks(),
-		makeTask({ number: 6, title: "Revisar la ortografía", parentId: "t3" }),
+		makeTask({ number: 6, title: "Check the spelling", parentId: "t3" }),
 	];
 
 	it("on its row and card, dimmed and marked 'de la tarea padre'", async () => {
 		await renderApp("/w/acme/p/PUL/list", { db: { tasks: withChild() } });
 		const child = await rowOf("t6");
-		expect(await child.findByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(await child.findByText("Launch v2")).toBeInTheDocument();
 		expect(child.getByText("de la tarea padre")).toBeInTheDocument();
 		// The parent's own epic carries no such mark.
 		const story = await rowOf("t3");
-		expect(story.getByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(story.getByText("Launch v2")).toBeInTheDocument();
 		expect(story.queryByText("de la tarea padre")).toBeNull();
 	});
 
@@ -302,21 +300,21 @@ describe("a sub-task shows its parent's epic", () => {
 			locale: "en",
 		});
 		const child = await rowOf("t6");
-		expect(await child.findByText("Lanzamiento v2")).toBeInTheDocument();
+		expect(await child.findByText("Launch v2")).toBeInTheDocument();
 		expect(child.getByText("from parent task")).toBeInTheDocument();
 	});
 
 	it("in its panel, as the epic it shows until it gets one of its own", async () => {
 		const { db, user } = await open("PUL-6", { tasks: withChild() });
 		const trigger = await screen.findByRole("button", { name: /Épica/ });
-		await waitFor(() => expect(trigger).toHaveTextContent("Lanzamiento v2"));
+		await waitFor(() => expect(trigger).toHaveTextContent("Launch v2"));
 		expect(trigger).toHaveTextContent("de la tarea padre");
 		// Nothing was stored: choosing an epic sets its own.
 		await user.click(trigger);
 		await user.click(
 			await within(
 				await screen.findByRole("dialog", { name: "Épica" }),
-			).findByRole("button", { name: /Lanzamiento v2/ }),
+			).findByRole("button", { name: /Launch v2/ }),
 		);
 		await waitFor(() =>
 			expect(db.tasks.find((x) => x.id === "t6")?.epicId).toBe("t2"),
@@ -332,22 +330,20 @@ describe("a sub-task shows its parent's epic", () => {
 		await renderApp("/w/acme/p/PUL/list?f=epic:t2", {
 			db: { tasks: withChild() },
 		});
-		expect(
-			await screen.findByText("Revisar la ortografía"),
-		).toBeInTheDocument();
+		expect(await screen.findByText("Check the spelling")).toBeInTheDocument();
 	});
 
 	it("is left out by 'sin épica'", async () => {
 		await renderApp("/w/acme/p/PUL/list?f=epic:none", {
 			db: { tasks: withChild() },
 		});
-		await screen.findByText("Arreglar el login");
-		expect(screen.queryByText("Revisar la ortografía")).toBeNull();
+		await screen.findByText("Fix the login");
+		expect(screen.queryByText("Check the spelling")).toBeNull();
 	});
 });
 
 describe("filters and grouping", () => {
-	it("offers Tipo and Épica in 'Añadir filtro'", async () => {
+	it("offers 'Tipo' and 'Épica' in 'Añadir filtro'", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: tasks() },
 		});
@@ -364,8 +360,8 @@ describe("filters and grouping", () => {
 		const { db } = await renderApp("/w/acme/p/PUL/list?f=type:bug", {
 			db: { tasks: tasks() },
 		});
-		await screen.findByText("Arreglar el login");
-		expect(screen.queryByText("Escribir las notas")).toBeNull();
+		await screen.findByText("Fix the login");
+		expect(screen.queryByText("Write the notes")).toBeNull();
 		expect(
 			await screen.findByRole("button", { name: /tipo es Bug/ }),
 		).toBeInTheDocument();
@@ -383,12 +379,10 @@ describe("filters and grouping", () => {
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Épica" }));
 		await user.click(
-			await screen.findByRole("checkbox", { name: "Lanzamiento v2" }),
+			await screen.findByRole("checkbox", { name: "Launch v2" }),
 		);
-		await screen.findByText("Escribir las notas");
-		await waitFor(() =>
-			expect(screen.queryByText("Arreglar el login")).toBeNull(),
-		);
+		await screen.findByText("Write the notes");
+		await waitFor(() => expect(screen.queryByText("Fix the login")).toBeNull());
 	});
 
 	it("a saved epic filter reads the epic's name", async () => {
@@ -396,18 +390,18 @@ describe("filters and grouping", () => {
 			db: { tasks: tasks() },
 		});
 		expect(
-			await screen.findByRole("button", { name: /épica es Lanzamiento v2/ }),
+			await screen.findByRole("button", { name: /épica es Launch v2/ }),
 		).toBeInTheDocument();
-		expect(await screen.findByText("Escribir las notas")).toBeInTheDocument();
-		expect(screen.queryByText("Arreglar el login")).toBeNull();
+		expect(await screen.findByText("Write the notes")).toBeInTheDocument();
+		expect(screen.queryByText("Fix the login")).toBeNull();
 	});
 
 	it("'sin épica' leaves out the tasks of an epic", async () => {
 		await renderApp("/w/acme/p/PUL/list?f=epic:none", {
 			db: { tasks: tasks() },
 		});
-		await screen.findByText("Arreglar el login");
-		expect(screen.queryByText("Escribir las notas")).toBeNull();
+		await screen.findByText("Fix the login");
+		expect(screen.queryByText("Write the notes")).toBeNull();
 	});
 
 	it("groups the list by type", async () => {
@@ -425,8 +419,8 @@ describe("filters and grouping", () => {
 		const stories = (
 			await screen.findByRole("heading", { level: 2, name: /^Historia/ })
 		).closest("section") as HTMLElement;
-		expect(await within(stories).findByText("Escribir las notas")).toBeTruthy();
-		expect(within(stories).queryByText("Arreglar el login")).toBeNull();
+		expect(await within(stories).findByText("Write the notes")).toBeTruthy();
+		expect(within(stories).queryByText("Fix the login")).toBeNull();
 	});
 });
 
@@ -442,19 +436,19 @@ describe("history lines", () => {
 	it("reads type and epic changes in Spanish", async () => {
 		await open("PUL-1", { events });
 		expect(
-			await screen.findByText("Ana Pérez cambió el tipo de Tarea a Bug"),
+			await screen.findByText("Ana Perez cambió el tipo de Tarea a Bug"),
 		).toBeInTheDocument();
 		expect(
-			await screen.findByText(/Ana Pérez cambió la épica de ninguna a/),
+			await screen.findByText(/Ana Perez cambió la épica de ninguna a/),
 		).toBeInTheDocument();
 	});
 	it("and in English", async () => {
 		await open("PUL-1", { events }, "en");
 		expect(
-			await screen.findByText("Ana Pérez changed the type from Task to Bug"),
+			await screen.findByText("Ana Perez changed the type from Task to Bug"),
 		).toBeInTheDocument();
 		expect(
-			await screen.findByText(/Ana Pérez changed the epic from none to/),
+			await screen.findByText(/Ana Perez changed the epic from none to/),
 		).toBeInTheDocument();
 	});
 });
@@ -482,21 +476,21 @@ describe("an epic in the trash", () => {
 			db: { tasks: tasks() },
 		});
 		const story = await rowOf("t3");
-		await waitFor(() => expect(story.getByText("Lanzamiento v2")).toBeTruthy());
+		await waitFor(() => expect(story.getByText("Launch v2")).toBeTruthy());
 
 		const epic = db.tasks.find((x) => x.id === "t2") as TaskSummaryDTO;
 		db.tasks = db.tasks.filter((x) => x.id !== "t2");
 		db.deletedTasks.push(epic);
 		await send(rt, live("deleted"));
 		await waitFor(async () =>
-			expect((await rowOf("t3")).queryByText("Lanzamiento v2")).toBeNull(),
+			expect((await rowOf("t3")).queryByText("Launch v2")).toBeNull(),
 		);
 
 		db.deletedTasks = [];
 		db.tasks.push(epic);
 		await send(rt, live("restored"));
 		await waitFor(async () =>
-			expect((await rowOf("t3")).getByText("Lanzamiento v2")).toBeTruthy(),
+			expect((await rowOf("t3")).getByText("Launch v2")).toBeTruthy(),
 		);
 	});
 
@@ -504,7 +498,7 @@ describe("an epic in the trash", () => {
 		const rt = installRealtime();
 		const { db } = await open("PUL-3");
 		const trigger = await screen.findByRole("button", { name: /Épica/ });
-		await waitFor(() => expect(trigger).toHaveTextContent("Lanzamiento v2"));
+		await waitFor(() => expect(trigger).toHaveTextContent("Launch v2"));
 
 		const epic = db.tasks.find((x) => x.id === "t2") as TaskSummaryDTO;
 		db.tasks = db.tasks.filter((x) => x.id !== "t2");
@@ -521,7 +515,7 @@ describe("an epic in the trash", () => {
 		await send(rt, live("restored"));
 		await waitFor(() =>
 			expect(screen.getByRole("button", { name: /Épica/ })).toHaveTextContent(
-				"Lanzamiento v2",
+				"Launch v2",
 			),
 		);
 	});

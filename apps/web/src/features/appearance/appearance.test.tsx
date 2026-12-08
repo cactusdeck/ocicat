@@ -173,9 +173,9 @@ describe("the live preview", () => {
 		const { user } = await open();
 		const name = screen.getByLabelText(/Nombre de la instalación/);
 		await user.clear(name);
-		await user.type(name, "Mi taller");
-		expect(within(pane("light")).getByText("Mi taller")).toBeInTheDocument();
-		expect(within(pane("dark")).getByText("Mi taller")).toBeInTheDocument();
+		await user.type(name, "My workshop");
+		expect(within(pane("light")).getByText("My workshop")).toBeInTheDocument();
+		expect(within(pane("dark")).getByText("My workshop")).toBeInTheDocument();
 	});
 });
 
@@ -207,7 +207,7 @@ describe("saving", () => {
 		const { user, db } = await open();
 		const name = screen.getByLabelText(/Nombre de la instalación/);
 		await user.clear(name);
-		await user.type(name, "Taller");
+		await user.type(name, "Workshop");
 		await user.click(
 			screen.getByRole("combobox", { name: "Primer día de la semana" }),
 		);
@@ -227,7 +227,7 @@ describe("saving", () => {
 			"weekStartsOn",
 		]);
 		expect(body).toMatchObject({
-			name: "Taller",
+			name: "Workshop",
 			weekStartsOn: 0,
 			priorities: {
 				urgent: { color: "red", icon: "alert" },
@@ -236,7 +236,7 @@ describe("saving", () => {
 			},
 		});
 		expect(db.theme.weekStartsOn).toBe(0);
-		expect(db.instance.name).toBe("Taller");
+		expect(db.instance.name).toBe("Workshop");
 	});
 
 	it("shows the server's error and keeps the draft", async () => {
@@ -244,14 +244,14 @@ describe("saving", () => {
 		db.failures["PATCH /admin/appearance"] = {
 			status: 500,
 			code: "internal",
-			message: "Algo falló al guardar",
+			message: "Something failed while saving",
 		};
 		const box = await accentBox();
 		await user.clear(box);
 		await user.type(box, "#2f6bd8");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		expect(await screen.findByRole("alert")).toHaveTextContent(
-			"Algo falló al guardar",
+			"Something failed while saving",
 		);
 		expect(box).toHaveValue("#2f6bd8");
 		expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled();
@@ -314,7 +314,7 @@ describe("logos", () => {
 		const input = screen.getByLabelText(/Logo para el modo claro/);
 		fireEvent.change(input, {
 			target: {
-				files: [file("grande.png", "image/png", PNG, 600 * 1024)],
+				files: [file("large.png", "image/png", PNG, 600 * 1024)],
 			},
 		});
 		expect(
@@ -345,7 +345,7 @@ describe("logos", () => {
 		const { db } = await open();
 		const html = Array.from("<html>", (c) => c.charCodeAt(0));
 		fireEvent.change(screen.getByLabelText(/Logo para el modo claro/), {
-			target: { files: [file("falso.png", "image/png", html)] },
+			target: { files: [file("fake.png", "image/png", html)] },
 		});
 		expect(
 			await screen.findByText("Usa una imagen PNG, JPEG o WebP"),
@@ -555,10 +555,10 @@ describe("round 1", () => {
 			expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
 			const name = screen.getByLabelText(/Nombre de la instalación/);
 			await user.clear(name);
-			await user.type(name, "Otro nombre");
+			await user.type(name, "Another name");
 			await user.click(screen.getByRole("button", { name: "Guardar" }));
 			await waitFor(() => expect(writes(db)).toHaveLength(1));
-			expect(writes(db)[0]?.body).toEqual({ name: "Otro nombre" });
+			expect(writes(db)[0]?.body).toEqual({ name: "Another name" });
 			expect(db.theme.accent).toBe("#2f6bd8");
 		} finally {
 			vi.useRealTimers();
@@ -612,7 +612,7 @@ describe("round 1", () => {
 		const { user } = await open();
 		await user.type(screen.getByLabelText(/Nombre de la instalación/), "x");
 		fireEvent.change(screen.getByLabelText(/Logo para el modo claro/), {
-			target: { files: [file("grande.png", "image/png", PNG, 600 * 1024)] },
+			target: { files: [file("large.png", "image/png", PNG, 600 * 1024)] },
 		});
 		await screen.findByText("El archivo pesa más de 512 KB");
 		await user.click(screen.getByRole("button", { name: "Descartar cambios" }));

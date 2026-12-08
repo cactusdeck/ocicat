@@ -19,8 +19,8 @@ const beto = makeUser({
 	email: "beto@example.com",
 });
 const tasks = () => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Escribir las notas" }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Write the notes" }),
 ];
 const cannotWrite = {
 	session: "u2",
@@ -38,7 +38,7 @@ const projectTabs = () =>
 describe("a member the project's rights let only read and comment", () => {
 	it("gets a board nobody can drag and no Nueva tarea", async () => {
 		await renderApp("/w/acme/p/PUL/board", { db: cannotWrite });
-		await screen.findByText("Preparar el lanzamiento");
+		await screen.findByText("Prepare the launch");
 		expect(document.querySelector("[aria-roledescription]")).toBeNull();
 		expect(screen.queryByRole("button", { name: /^Mover/ })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Nueva tarea" })).toBeNull();
@@ -46,7 +46,7 @@ describe("a member the project's rights let only read and comment", () => {
 
 	it("gets a list with no Nueva tarea and no Mover", async () => {
 		await renderApp("/w/acme/p/PUL/list", { db: cannotWrite });
-		await screen.findByText("Preparar el lanzamiento");
+		await screen.findByText("Prepare the launch");
 		expect(screen.queryByRole("button", { name: "Nueva tarea" })).toBeNull();
 		expect(screen.queryByRole("button", { name: /^Mover/ })).toBeNull();
 	});
@@ -55,7 +55,7 @@ describe("a member the project's rights let only read and comment", () => {
 		await renderApp("/w/acme/t/PUL-1", { db: cannotWrite });
 		await screen.findByRole("heading", {
 			level: 1,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		expect(
 			await screen.findByRole("combobox", { name: "Estado" }),
@@ -85,7 +85,7 @@ describe("a member the project's rights let only read and comment", () => {
 						workspaceId: "w1",
 						projectId: "p1",
 						ownerId: "u2",
-						name: "Alta prioridad",
+						name: "High priority",
 						shared: false,
 						config: {
 							layout: "list",
@@ -100,7 +100,7 @@ describe("a member the project's rights let only read and comment", () => {
 			},
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Alta prioridad" }),
+			await screen.findByRole("button", { name: "High priority" }),
 		);
 		const menu = await screen.findByRole("menu");
 		expect(within(menu).getByText("Renombrar…")).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe("a member the project's rights let only read and comment", () => {
 			db: { ...cannotWrite, templates: [makeTemplate()] },
 		});
 		expect(
-			await screen.findByRole("listitem", { name: "Informe de error" }),
+			await screen.findByRole("listitem", { name: "Bug report" }),
 		).toBeInTheDocument();
 		expect(
 			screen.getByText(
@@ -152,7 +152,7 @@ describe("pages of the whole workspace", () => {
 						number: 1,
 						projectId: "p2",
 						statusId: "p2-s1",
-						title: "Contratar proveedor",
+						title: "Hire a vendor",
 					}),
 				],
 			},
@@ -169,7 +169,7 @@ describe("pages of the whole workspace", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: cannotWrite,
 		});
-		await screen.findByText("Preparar el lanzamiento");
+		await screen.findByText("Prepare the launch");
 		await user.keyboard("c");
 		const dialog = await screen.findByRole("dialog", {
 			name: "¿En qué proyecto?",
@@ -188,7 +188,7 @@ describe("pages of the whole workspace", () => {
 		await user.click(
 			within(
 				screen.getByRole("dialog", { name: "¿En qué proyecto?" }),
-			).getByRole("button", { name: /Operaciones/ }),
+			).getByRole("button", { name: /Operations/ }),
 		);
 		expect(
 			await screen.findByRole("dialog", { name: "Nueva tarea" }),
@@ -220,7 +220,7 @@ describe("a member the project's rights do not let manage", () => {
 
 	it("still writes tasks: the board drags and offers Nueva tarea", async () => {
 		await renderApp("/w/acme/p/PUL/board", { db: cannotManage });
-		await screen.findByText("Preparar el lanzamiento");
+		await screen.findByText("Prepare the launch");
 		expect(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		).toBeInTheDocument();
@@ -254,7 +254,7 @@ describe("a detail that does not say the rights (an older answer)", () => {
 		const member = await renderApp("/w/acme/p/PUL/board", {
 			db: { session: "u2", tasks: tasks(), detailsWithoutRights: true },
 		});
-		await screen.findByText("Preparar el lanzamiento");
+		await screen.findByText("Prepare the launch");
 		expect(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		).toBeInTheDocument();
@@ -270,7 +270,7 @@ describe("a detail that does not say the rights (an older answer)", () => {
 				},
 			},
 		});
-		await screen.findByText("Preparar el lanzamiento");
+		await screen.findByText("Prepare the launch");
 		expect(screen.queryByRole("button", { name: "Nueva tarea" })).toBeNull();
 		expect(document.querySelector("[aria-roledescription]")).toBeNull();
 	});

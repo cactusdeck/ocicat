@@ -146,7 +146,7 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 				.click();
 			await expect(toast(page, t("admin.license.key.saved"))).toBeVisible();
 			const keyPart = part(page, t("admin.license.key.title"));
-			await expect(keyPart).toContainText("Equipo de pruebas");
+			await expect(keyPart).toContainText("Test team");
 			await expect(keyPart).toContainText(`…${key.slice(-6)}`);
 			await expect(
 				page.getByRole("textbox", { name: t("admin.license.key.newLabel") }),
@@ -182,23 +182,23 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 		await test.step("its route: the tab writes a note through it", async () => {
 			await page
 				.getByRole("textbox", { name: m("ext.sample.note"), exact: true })
-				.fill("Primera nota");
+				.fill("First note");
 			await page.getByRole("button", { name: m("ext.sample.add") }).click();
 			await expect(
 				page.getByRole("list", { name: m("ext.sample.list") }),
-			).toContainText("Primera nota");
+			).toContainText("First note");
 			await expectNoSeriousViolations(page);
 			const read = await admin.get<{ notes: { body: string }[] }>(
 				"/ext/sample/notes",
 			);
-			expect(read.notes.map((n) => n.body)).toEqual(["Primera nota"]);
+			expect(read.notes.map((n) => n.body)).toEqual(["First note"]);
 		});
 
 		const { token } = await admin.post<{ token: string }>(
 			`/workspaces/${workspace.id}/tokens`,
 			{
 				workspaceId: workspace.id,
-				name: "agente de la licencia",
+				name: "license agent",
 				scope: "read",
 				projectIds: null,
 				expiresInDays: null,
@@ -212,7 +212,7 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 			expect(tools.map((tool) => tool.name)).toContain("sample_notes");
 			const reply = await callTool(agent, "sample_notes");
 			expect(reply.ok).toBe(true);
-			expect(reply.json).toEqual({ version: "1.0.0", notes: ["Primera nota"] });
+			expect(reply.json).toEqual({ version: "1.0.0", notes: ["First note"] });
 		});
 
 		await test.step("another version replaces it without reinstalling, data and all", async () => {
@@ -231,9 +231,9 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 			).toBeVisible();
 			await expect(
 				page.getByRole("list", { name: m("ext.sample.list") }),
-			).toContainText("Primera nota");
+			).toContainText("First note");
 			const reply = await callTool(agent, "sample_notes");
-			expect(reply.json).toEqual({ version: "1.1.0", notes: ["Primera nota"] });
+			expect(reply.json).toEqual({ version: "1.1.0", notes: ["First note"] });
 		});
 
 		await test.step("removed: its tab, route and tool go, Pulso goes on", async () => {
@@ -278,10 +278,10 @@ test("an admin pastes the key, uploads the module, uses its tab, route and tool,
 			await moduleTab.click();
 			await expect(
 				page.getByRole("list", { name: m("ext.sample.list") }),
-			).toContainText("Primera nota");
+			).toContainText("First note");
 			await expect
 				.poll(async () => (await callTool(agent, "sample_notes")).json)
-				.toEqual({ version: "1.1.0", notes: ["Primera nota"] });
+				.toEqual({ version: "1.1.0", notes: ["First note"] });
 		});
 
 		expect(errors, "console errors").toEqual([]);
@@ -319,7 +319,7 @@ test("after a restart the module is active again from the first request, with it
 		});
 		expect(uploaded.status()).toBe(200);
 		expect((await uploaded.json()).module.state).toBe("active");
-		await api.post("/ext/sample/notes", { body: "Antes del reinicio" });
+		await api.post("/ext/sample/notes", { body: "Before the restart" });
 
 		await server.stop();
 		// The module is activated before Pulso listens: from the moment the port takes
@@ -348,7 +348,7 @@ test("after a restart the module is active again from the first request, with it
 			"/ext/sample/notes",
 		);
 		expect(notes.version).toBe("1.0.0");
-		expect(notes.notes.map((n) => n.body)).toEqual(["Antes del reinicio"]);
+		expect(notes.notes.map((n) => n.body)).toEqual(["Before the restart"]);
 		const status = await api.get<{
 			module: { state: string; version: string };
 		}>("/admin/license");
@@ -369,7 +369,7 @@ test("after a restart the module is active again from the first request, with it
 		).toBeVisible();
 		await expect(
 			page.getByRole("list", { name: m("ext.sample.list") }),
-		).toContainText("Antes del reinicio");
+		).toContainText("Before the restart");
 		await expectNoSeriousViolations(page);
 		expect(errors, "console errors").toEqual([]);
 	} finally {

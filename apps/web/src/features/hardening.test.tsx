@@ -20,19 +20,19 @@ describe("sign out", () => {
 					"POST /auth/logout": {
 						status: 500,
 						code: "internal",
-						message: "No se pudo cerrar la sesión",
+						message: "The session could not be closed",
 					},
 				},
 			},
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Menú de Ana Pérez" }),
+			await screen.findByRole("button", { name: "Menú de Ana Perez" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Cerrar sesión" }),
 		);
 		expect(
-			await screen.findByText("No se pudo cerrar la sesión"),
+			await screen.findByText("The session could not be closed"),
 		).toBeInTheDocument();
 		expect(path()).toBe("/w/acme");
 		expect(db.session).toBe("u1");
@@ -62,7 +62,7 @@ describe("a different person never sees the previous person's cache", () => {
 		await user.type(screen.getByLabelText(/Contraseña/), "correct-horse-2");
 		await user.click(screen.getByRole("button", { name: "Entrar" }));
 		// `next` brings them straight back to the members page.
-		await screen.findByText("Ana Pérez");
+		await screen.findByText("Ana Perez");
 		expect(reads()).toBe(2);
 	});
 });
@@ -104,13 +104,13 @@ describe("team people dialog", () => {
 			db: { latency: 200, teams: { w1: [makeTeam()] } },
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones del equipo Diseño" }),
+			await screen.findByRole("button", { name: "Acciones del equipo Design" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Añadir o quitar personas" }),
 		);
 		const dialog = await screen.findByRole("dialog");
-		const boxAna = within(dialog).getByRole("checkbox", { name: /Ana Pérez/ });
+		const boxAna = within(dialog).getByRole("checkbox", { name: /Ana Perez/ });
 		const boxBeto = within(dialog).getByRole("checkbox", { name: /Beto Ruiz/ });
 		await user.click(boxAna);
 		await user.click(boxBeto);
@@ -163,8 +163,8 @@ describe("accessible names", () => {
 			screen.getByRole("button", { name: /Espacio: Acme/ }),
 		).toHaveAttribute("title", "Acme");
 		expect(
-			screen.getByRole("button", { name: "Menú de Ana Pérez" }),
-		).toHaveAttribute("title", "Ana Pérez");
+			screen.getByRole("button", { name: "Menú de Ana Perez" }),
+		).toHaveAttribute("title", "Ana Perez");
 	});
 
 	it("lets password managers know whose password it is", async () => {
@@ -259,7 +259,7 @@ describe("response checks in development and tests", () => {
 			),
 		);
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones del equipo Diseño" }),
+			await screen.findByRole("button", { name: "Acciones del equipo Design" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Renombrar" }),
@@ -269,7 +269,7 @@ describe("response checks in development and tests", () => {
 		});
 		const input = within(dialog).getByLabelText(/Nombre del equipo/);
 		await user.clear(input);
-		await user.type(input, "Diseño UX");
+		await user.type(input, "Design UX");
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		expect(await within(dialog).findByRole("alert")).toHaveTextContent(
 			"Algo salió mal",

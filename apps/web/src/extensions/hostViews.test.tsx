@@ -27,9 +27,9 @@ const instance = (): InstanceDTO =>
 const VIEW = "/w/acme/p/PUL/view/ext:sample.focus";
 
 const tasks = (): TaskSummaryDTO[] => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Escribir las notas" }),
-	makeTask({ number: 3, title: "Revisar precios" }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Write the notes" }),
+	makeTask({ number: 3, title: "Review prices" }),
 ];
 
 /** What the module's view saw on its last paint, and every change it was told of. */
@@ -52,7 +52,7 @@ function InPortal() {
 	const { project, workspace } = useHost().views.useProjectView();
 	return (
 		<p data-testid="portal">
-			Portal de {project.name} en {workspace.slug}
+			Portal of {project.name} in {workspace.slug}
 		</p>
 	);
 }
@@ -72,13 +72,13 @@ function Focus({ projectKey }: { projectKey: string }) {
 	return (
 		<div>
 			<p>
-				Vista de {projectKey}: {view.project.name}
+				View of {projectKey}: {view.project.name}
 			</p>
 			<button type="button" onClick={(e) => openTask("PUL-3", e.currentTarget)}>
-				Abrir la tercera
+				Open the third
 			</button>
 			<input
-				aria-label="Referencia"
+				aria-label="Reference"
 				onKeyDown={(e) => {
 					if (e.key === "Enter") openTask("PUL-2");
 				}}
@@ -103,7 +103,7 @@ function Outside({ use }: { use: keyof typeof PIECES | "bar" }) {
 	const host = useHost();
 	if (use === "bar") return <host.views.FilterBar />;
 	PIECES[use](host);
-	return <p>No debería pintarse</p>;
+	return <p>Should not paint</p>;
 }
 
 /** A neutral module with one project view (`ext:sample.focus`) and pages outside any. */
@@ -139,7 +139,7 @@ describe("a module's project view", () => {
 		const { path, user } = await renderApp(`${VIEW}?f=priority:high`, {
 			db: { instance: instance(), tasks: tasks() },
 		});
-		expect(await screen.findByText("Vista de PUL: Pulso")).toBeInTheDocument();
+		expect(await screen.findByText("View of PUL: Pulso")).toBeInTheDocument();
 		expect(seen.view?.project.key).toBe("PUL");
 		expect(seen.view?.workspace.slug).toBe("acme");
 		expect(seen.view?.filter).toEqual({
@@ -168,7 +168,7 @@ describe("a module's project view", () => {
 				instance: instance(),
 				tasks: [
 					...tasks(),
-					makeTask({ number: 4, title: "Gran tema", type: "epic" }),
+					makeTask({ number: 4, title: "Big theme", type: "epic" }),
 				],
 				milestones: [makeMilestone()],
 			},
@@ -185,7 +185,7 @@ describe("a module's project view", () => {
 		expect(lookups?.milestones.map((m) => m.id)).toEqual(["m1"]);
 		await waitFor(() =>
 			expect(seen.view?.lookups?.epics).toEqual([
-				{ id: "t4", ref: "PUL-4", title: "Gran tema" },
+				{ id: "t4", ref: "PUL-4", title: "Big theme" },
 			]),
 		);
 	});
@@ -218,14 +218,14 @@ describe("a module's project view", () => {
 		await renderApp("/w/acme/p/OLD/view/ext:sample.focus", {
 			db: { instance: instance() },
 		});
-		await screen.findByText("Vista de OLD: Archivo viejo");
+		await screen.findByText("View of OLD: Old archive");
 		expect(seen.view?.archived).toBe(true);
 	});
 
 	it("`refreshRights` asks for the project's details again", async () => {
 		focusModule();
 		await renderApp(VIEW, { db: { instance: instance() } });
-		await screen.findByText("Vista de PUL: Pulso");
+		await screen.findByText("View of PUL: Pulso");
 		const details = () =>
 			seen.qc?.getQueryState(["workspaces", "w1", "projects", "detail", "PUL"])
 				?.dataUpdateCount ?? 0;
@@ -252,14 +252,14 @@ describe("a module's project view", () => {
 			db: { instance: instance(), tasks: tasks() },
 		});
 		const button = await screen.findByRole("button", {
-			name: "Abrir la tercera",
+			name: "Open the third",
 		});
 		await user.click(button);
 		const dialog = await screen.findByRole("dialog");
 		expect(
 			await within(dialog).findByRole("heading", {
 				level: 2,
-				name: "Revisar precios",
+				name: "Review prices",
 			}),
 		).toBeInTheDocument();
 		expect(path()).toBe(`${VIEW}?peek=PUL-3`);
@@ -267,12 +267,12 @@ describe("a module's project view", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(() => expect(button).toHaveFocus());
 		// Without an element: the one that had the focus when it opened.
-		const field = screen.getByRole("textbox", { name: "Referencia" });
+		const field = screen.getByRole("textbox", { name: "Reference" });
 		await user.click(field);
 		await user.keyboard("{Enter}");
 		await within(await screen.findByRole("dialog")).findByRole("heading", {
 			level: 2,
-			name: "Escribir las notas",
+			name: "Write the notes",
 		});
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -285,7 +285,7 @@ describe("a module's project view", () => {
 		const portal = await screen.findByTestId("portal");
 		expect(portal.parentElement).toBe(document.body);
 		// Read inside the portal, from Pulso's context: the portal is in Pulso's React tree.
-		expect(portal).toHaveTextContent("Portal de Pulso en acme");
+		expect(portal).toHaveTextContent("Portal of Pulso in acme");
 		expect(hostSeen?.lib.reactDom.createPortal).toBe(ReactDom.createPortal);
 		expect(hostSeen?.lib.reactDom.flushSync).toBe(ReactDom.flushSync);
 	});
@@ -295,9 +295,7 @@ describe("a module's project view", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		focusModule();
 		const outside = (args: unknown[]) =>
-			String(args[0]).includes(
-				"Solo dentro de una vista de proyecto de la extensión",
-			);
+			String(args[0]).includes("Only inside a project view of the extension");
 		const { go } = await renderApp("/w/acme/ext/sample/outside-view", {
 			db: { instance: instance() },
 		});
@@ -310,7 +308,7 @@ describe("a module's project view", () => {
 				expect(warn.mock.calls.filter(outside)).toHaveLength(i + 2),
 			);
 		}
-		expect(screen.queryByText("No debería pintarse")).toBeNull();
+		expect(screen.queryByText("Should not paint")).toBeNull();
 		expect(screen.queryByRole("group", { name: "Filtros" })).toBeNull();
 	});
 });
@@ -328,7 +326,7 @@ describe("a module's view hears of task changes after Pulso's own refresh", () =
 		const realtime = installRealtime();
 		focusModule();
 		await renderApp(VIEW, { db: { instance: instance(), tasks: tasks() } });
-		await screen.findByText("Vista de PUL: Pulso");
+		await screen.findByText("View of PUL: Pulso");
 		await waitFor(() => expect(realtime.open).toBe(1));
 		const qc = seen.qc;
 		if (!qc) throw new Error("no query client");

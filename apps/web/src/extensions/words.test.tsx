@@ -53,7 +53,7 @@ function lazyWordsModule(
 						painted.push([document.documentElement.lang, text]);
 						return text;
 					},
-					element: <p>Notas del módulo</p>,
+					element: <p>Module notes</p>,
 				},
 			],
 			messages: { es, en },
@@ -202,7 +202,7 @@ describe("an extension's words, one language at a time", () => {
 			async () => ({
 				...ES,
 				"views.save": "Pisado",
-				"ext.other.x": "Otro",
+				"ext.other.x": "Other",
 				"ext.sample.number": 3 as unknown as string,
 			}),
 			async () => EN,

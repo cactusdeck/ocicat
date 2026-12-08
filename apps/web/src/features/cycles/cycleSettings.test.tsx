@@ -5,7 +5,7 @@ import { asGuest, calls } from "./cycleTestKit";
 
 const URL = "/w/acme/p/PUL/settings/cycles";
 
-describe("project settings: Ciclos", () => {
+describe("project settings: 'Ciclos'", () => {
 	it("is a tab of the project settings, off until someone turns it on", async () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/settings");
 		await user.click(await screen.findByRole("link", { name: "Ciclos" }));
@@ -66,7 +66,7 @@ describe("project settings: Ciclos", () => {
 					"PATCH /projects/p1": {
 						status: 500,
 						code: "internal",
-						message: "Algo falló",
+						message: "Something failed",
 					},
 				},
 			},
@@ -76,7 +76,7 @@ describe("project settings: Ciclos", () => {
 				name: "Usar ciclos en este proyecto",
 			}),
 		);
-		expect(await screen.findByText("Algo falló")).toBeInTheDocument();
+		expect(await screen.findByText("Something failed")).toBeInTheDocument();
 		expect(
 			screen.getByRole("checkbox", { name: "Usar ciclos en este proyecto" }),
 		).not.toBeChecked();

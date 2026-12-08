@@ -47,7 +47,7 @@ const seed = (over: Record<string, unknown> = {}) => ({
 	tasks: [
 		makeTask({
 			number: 1,
-			title: "Lanzamiento",
+			title: "Launch",
 			type: "epic",
 			startDate: day(0),
 			dueDate: day(20),
@@ -55,7 +55,7 @@ const seed = (over: Record<string, unknown> = {}) => ({
 		}),
 		makeTask({
 			number: 2,
-			title: "Diseño",
+			title: "Design",
 			epicId: "t1",
 			startDate: day(1),
 			dueDate: day(3),
@@ -63,7 +63,7 @@ const seed = (over: Record<string, unknown> = {}) => ({
 		}),
 		makeTask({
 			number: 3,
-			title: "Construir",
+			title: "Build",
 			epicId: "t1",
 			startDate: day(2),
 			dueDate: day(6),
@@ -71,15 +71,15 @@ const seed = (over: Record<string, unknown> = {}) => ({
 		}),
 		makeTask({
 			number: 4,
-			title: "Suelta",
+			title: "Loose",
 			startDate: day(4),
 			dueDate: day(5),
 			rank: "r04",
 		}),
-		makeTask({ number: 5, title: "Por planear", rank: "r05" }),
+		makeTask({ number: 5, title: "To be planned", rank: "r05" }),
 		makeTask({
 			number: 6,
-			title: "Muy lejos",
+			title: "Far away",
 			startDate: day(70),
 			dueDate: day(200),
 			rank: "r06",
@@ -156,8 +156,8 @@ describe("rows and the tray", () => {
 		expect(bar("t1")).not.toBeNull();
 		expect(within(grid).getByText("Sin épica")).toBeInTheDocument();
 		const tray = screen.getByRole("region", { name: /Sin fechas/ });
-		expect(within(tray).getByText(/Por planear/)).toBeInTheDocument();
-		expect(within(tray).queryByText(/Diseño/)).toBeNull();
+		expect(within(tray).getByText(/To be planned/)).toBeInTheDocument();
+		expect(within(tray).queryByText(/Design/)).toBeNull();
 	});
 
 	it("asks for the tasks in the project's order, as many per request as allowed", async () => {
@@ -239,7 +239,7 @@ describe("changing dates with the keyboard", () => {
 				tasks: [
 					makeTask({
 						number: 2,
-						title: "Un día",
+						title: "One day",
 						startDate: day(2),
 						dueDate: day(2),
 					}),
@@ -290,7 +290,7 @@ describe("dragging bars", () => {
 				tasks: [
 					makeTask({
 						number: 2,
-						title: "Un día",
+						title: "One day",
 						startDate: day(2),
 						dueDate: day(2),
 					}),
@@ -430,13 +430,17 @@ describe("the tray", () => {
 		const dated: TaskSummaryDTO[] = Array.from({ length: 1000 }, (_, i) =>
 			makeTask({
 				number: i + 1,
-				title: `Tarea ${i + 1}`,
+				title: `Task ${i + 1}`,
 				startDate: day(i % 60),
 				dueDate: day((i % 60) + 3),
 				rank: `r${String(i).padStart(5, "0")}`,
 			}),
 		);
-		const last = makeTask({ number: 1001, title: "Al final", rank: "r99999" });
+		const last = makeTask({
+			number: 1001,
+			title: "At the end",
+			rank: "r99999",
+		});
 		const { user } = await renderApp(URL, {
 			db: seed({ tasks: [...dated, last] }),
 		});
@@ -473,7 +477,7 @@ describe("the tray", () => {
 			db: seed({
 				tasks: [
 					...seed().tasks,
-					makeTask({ number: 7, title: "También sin fecha", rank: "r07" }),
+					makeTask({ number: 7, title: "Also with no date", rank: "r07" }),
 				],
 			}),
 		});
@@ -716,7 +720,7 @@ describe("a long project", () => {
 		const tasks: TaskSummaryDTO[] = Array.from({ length: 1000 }, (_, i) =>
 			makeTask({
 				number: i + 1,
-				title: `Tarea ${i + 1}`,
+				title: `Task ${i + 1}`,
 				startDate: day(i % 60),
 				dueDate: day((i % 60) + 3),
 				rank: `r${String(i).padStart(5, "0")}`,
@@ -763,7 +767,7 @@ describe("density", () => {
 		const tasks: TaskSummaryDTO[] = Array.from({ length: 1000 }, (_, i) =>
 			makeTask({
 				number: i + 1,
-				title: `Tarea ${i + 1}`,
+				title: `Task ${i + 1}`,
 				startDate: day(i % 60),
 				dueDate: day((i % 60) + 3),
 				rank: `r${String(i).padStart(5, "0")}`,

@@ -416,8 +416,8 @@ describe("dragging with the keyboard", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 2");
+		await screen.findByText("Task 3");
 		card.focus();
 		await user.keyboard(" ");
 		await waitFor(() =>
@@ -441,7 +441,7 @@ describe("dragging with the keyboard", () => {
 		await waitFor(() =>
 			expect(
 				within(document.getElementById(`column-${DOING}`) as HTMLElement)
-					.getByText("Tarea 2")
+					.getByText("Task 2")
 					.closest("li"),
 			).toHaveFocus(),
 		);
@@ -449,14 +449,14 @@ describe("dragging with the keyboard", () => {
 			within(document.getElementById(`column-${DOING}`) as HTMLElement)
 				.getAllByRole("listitem")
 				.map((c) => within(c).getByRole("link").textContent),
-		).toEqual(["Tarea 3", "Tarea 2"]);
+		).toEqual(["Task 3", "Task 2"]);
 	});
 
 	it("moves within a column and lands on the place it said", async () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
+		const card = await cardOf("Task 2");
 		card.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowUp}");
@@ -473,7 +473,7 @@ describe("dragging with the keyboard", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
+		const card = await cardOf("Task 2");
 		card.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowUp}");
@@ -489,8 +489,8 @@ describe("dragging with the keyboard", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 2");
+		await screen.findByText("Task 3");
 		card.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowRight}");
@@ -507,7 +507,7 @@ describe("dragging with the keyboard", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
+		const card = await cardOf("Task 2");
 		card.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowRight}");
@@ -522,13 +522,13 @@ describe("dragging with the keyboard", () => {
 		expect(
 			within(
 				document.getElementById(`column-${TODO}`) as HTMLElement,
-			).getByText("Tarea 2"),
+			).getByText("Task 2"),
 		).toBeInTheDocument();
 	});
 
 	it("gives the card a role description in the language of the page, and tells how to use it", async () => {
 		await renderApp("/w/acme/p/PUL/board", { db: { tasks: three() } });
-		const card = await cardOf("Tarea 1");
+		const card = await cardOf("Task 1");
 		expect(card).toHaveAttribute("aria-roledescription", "tarjeta arrastrable");
 		expect(card).toHaveAttribute("tabindex", "0");
 		const hint = document.getElementById(
@@ -541,7 +541,7 @@ describe("dragging with the keyboard", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
+		const card = await cardOf("Task 2");
 		await act(() => activateLocale("en"));
 		card.focus();
 		await user.keyboard(" ");
@@ -557,8 +557,8 @@ describe("dragging with the keyboard", () => {
 			"/w/acme/p/PUL/board?sort=priority.asc",
 			{ db: { tasks: three() } },
 		);
-		const card = await cardOf("Tarea 1");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 1");
+		await screen.findByText("Task 3");
 		card.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowDown}");
@@ -566,7 +566,7 @@ describe("dragging with the keyboard", () => {
 		await user.keyboard(" ");
 		await waitFor(() => expect(announced()).toMatch(/^Soltaste PUL-1/));
 		expect(moves(db)).toHaveLength(0);
-		(await cardOf("Tarea 1")).focus();
+		(await cardOf("Task 1")).focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowRight}");
 		await waitFor(() => expect(announced()).toBe("PUL-1 está sobre En curso."));
@@ -581,8 +581,8 @@ describe("dragging with the keyboard", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 2");
+		await screen.findByText("Task 3");
 		db.failures["POST /tasks/t2/move"] = {
 			status: 422,
 			code: "validation",
@@ -602,12 +602,12 @@ describe("dragging with the keyboard", () => {
 		expect(
 			await within(
 				document.getElementById(`column-${TODO}`) as HTMLElement,
-			).findByText("Tarea 2"),
+			).findByText("Task 2"),
 		).toBeInTheDocument();
 		expect(
 			within(
 				document.getElementById(`column-${DOING}`) as HTMLElement,
-			).queryByText("Tarea 2"),
+			).queryByText("Task 2"),
 		).toBeNull();
 	});
 
@@ -615,7 +615,7 @@ describe("dragging with the keyboard", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		await screen.findByText("Tarea 3");
+		await screen.findByText("Task 3");
 		db.latency = 600;
 		await user.click(
 			await screen.findByRole("button", { name: "Mover PUL-1" }),
@@ -623,7 +623,7 @@ describe("dragging with the keyboard", () => {
 		await user.click(
 			await screen.findByRole("menuitem", { name: "En curso · Al final" }),
 		);
-		const card = await cardOf("Tarea 1");
+		const card = await cardOf("Task 1");
 		expect(card).toHaveAttribute("aria-disabled", "true");
 		card.focus();
 		await user.keyboard(" ");
@@ -642,7 +642,7 @@ describe("dragging with the mouse", () => {
 		const { path, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 1");
+		const card = await cardOf("Task 1");
 		press(card, 20, 60);
 		moveTo(23, 62);
 		expect(announced()).not.toMatch(/Levantaste/);
@@ -655,8 +655,8 @@ describe("dragging with the mouse", () => {
 		const { db, path } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 1");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 1");
+		await screen.findByText("Task 3");
 		press(card, 20, 60);
 		moveTo(30, 62);
 		await waitFor(() => expect(announced()).toMatch(/^Levantaste PUL-1/));
@@ -678,8 +678,8 @@ describe("dragging with the mouse", () => {
 		const { db } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 1");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 1");
+		await screen.findByText("Task 3");
 		press(card, 20, 60);
 		moveTo(40, 62);
 		moveTo(320, 40 + 10);
@@ -696,8 +696,8 @@ describe("dragging with the mouse", () => {
 		const { db } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 1");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 1");
+		await screen.findByText("Task 3");
 		press(card, 20, 60);
 		moveTo(40, 62);
 		moveTo(4 * 300 + 20, 200);
@@ -716,8 +716,8 @@ describe("dragging with the mouse", () => {
 
 	it("unfolds a folded column after 600 ms over it", async () => {
 		await renderApp("/w/acme/p/PUL/board", { db: { tasks: three() } });
-		const card = await cardOf("Tarea 1");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 1");
+		await screen.findByText("Task 3");
 		press(card, 20, 60);
 		moveTo(40, 62);
 		moveTo(4 * 300 + 20, 200);
@@ -737,7 +737,7 @@ describe("the Mover menu is not part of the card's drag", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		await screen.findByText("Tarea 3");
+		await screen.findByText("Task 3");
 		await user.click(
 			await screen.findByRole("button", { name: "Mover PUL-1" }),
 		);
@@ -764,8 +764,8 @@ describe("the Mover menu is not part of the card's drag", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		const card = await cardOf("Tarea 2");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 2");
+		await screen.findByText("Task 3");
 		card.focus();
 		await user.keyboard(" ");
 		await waitFor(() => expect(announced()).toMatch(/Levantaste/));
@@ -780,7 +780,7 @@ describe("the Mover menu is not part of the card's drag", () => {
 describe("dragging with a finger", () => {
 	it("needs a 200 ms press: moving earlier is the page scrolling", async () => {
 		await renderApp("/w/acme/p/PUL/board", { db: { tasks: three() } });
-		const card = await cardOf("Tarea 1");
+		const card = await cardOf("Task 1");
 		const touch = (x: number, y: number) => ({
 			touches: [{ clientX: x, clientY: y, identifier: 1, target: card }],
 		});
@@ -802,7 +802,7 @@ describe("who can drag", () => {
 		await renderApp("/w/acme/p/PUL/board", {
 			db: { ...asGuest, tasks: three() },
 		});
-		const card = await cardOf("Tarea 1");
+		const card = await cardOf("Task 1");
 		expect(document.querySelector("[aria-roledescription]")).toBeNull();
 		expect(card).not.toHaveAttribute("tabindex");
 		fireEvent.mouseDown(card, { button: 0, clientX: 20, clientY: 60 });
@@ -814,7 +814,7 @@ describe("who can drag", () => {
 		await renderApp("/w/acme/p/PUL/board", {
 			db: { projects: [makeProject({ archivedAt: 1 })], tasks: three() },
 		});
-		await cardOf("Tarea 1");
+		await cardOf("Task 1");
 		expect(document.querySelector("[aria-roledescription]")).toBeNull();
 	});
 });

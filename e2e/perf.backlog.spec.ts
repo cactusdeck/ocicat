@@ -24,7 +24,7 @@ const MOVE_MS = 100;
 const MAX_DRAWN = 120;
 const RUNS = 5;
 const TOTAL = 1000;
-const PROJECT = { name: "Backlog grande", key: "BKL" };
+const PROJECT = { name: "Big backlog", key: "BKL" };
 
 let slug = "";
 let projectId = "";
@@ -53,7 +53,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			project.id,
 			project.statuses[1]?.id ?? "",
 			200,
-			"Curso",
+			"Active",
 		);
 	} finally {
 		await api.dispose();

@@ -191,10 +191,10 @@ describe("upload()", () => {
 		fetchMock.mockResolvedValue(json(201, { id: "a1" }));
 		const file = new Blob(["abc"], { type: "image/png" });
 		await expect(
-			upload("/tasks/t1/attachments", file, "mi foto.png"),
+			upload("/tasks/t1/attachments", file, "my photo.png"),
 		).resolves.toEqual({ id: "a1" });
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-		expect(url).toBe("/api/v1/tasks/t1/attachments?name=mi%20foto.png");
+		expect(url).toBe("/api/v1/tasks/t1/attachments?name=my%20photo.png");
 		expect(init.method).toBe("POST");
 		expect(init.body).toBe(file);
 		expect(new Headers(init.headers).get("content-type")).toBe("image/png");
@@ -203,7 +203,7 @@ describe("upload()", () => {
 	it("reports failures like api() does", async () => {
 		fetchMock.mockResolvedValue(
 			json(429, {
-				error: { code: "rate_limited", message: "Demasiadas subidas" },
+				error: { code: "rate_limited", message: "Too many uploads" },
 			}),
 		);
 		const err = await rejection(

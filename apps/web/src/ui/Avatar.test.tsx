@@ -5,8 +5,8 @@ import { Avatar } from "./Avatar";
 
 describe("Avatar", () => {
 	it("shows initials, labelled with the name", () => {
-		render(<Avatar name="Ana María López" />);
-		const a = screen.getByRole("img", { name: "Ana María López" });
+		render(<Avatar name="Ana Maria Lopez" />);
+		const a = screen.getByRole("img", { name: "Ana Maria Lopez" });
 		expect(a).toHaveTextContent("AM");
 	});
 	it("uses one initial for a single name", () => {

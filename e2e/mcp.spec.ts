@@ -35,9 +35,9 @@ import {
 // Everything the agent does goes over HTTP to `/mcp`; everything Ada does goes through the screens.
 test.describe.configure({ mode: "serial" });
 
-const CLIENT = "cliente de prueba";
-const TOKEN_NAME = "Portátil de Ada";
-const SECRET_TITLE = "Secreto web";
+const CLIENT = "test client";
+const TOKEN_NAME = "Ada laptop";
+const SECRET_TITLE = "Secret web";
 
 /** Registers, authorizes in the browser and exchanges the code, as the SDK drives it. */
 class TestOAuthProvider implements OAuthClientProvider {
@@ -142,7 +142,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			};
 		} else {
 			pul = await seedProject(admin, slug, { name: "Pulso", key: "PUL" }, [
-				{ title: "Tarea base del agente" },
+				{ title: "Agent base task" },
 			]);
 		}
 		// WEB is the project the token must not see; a rerun on the same data reuses it.
@@ -158,7 +158,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 				refs: [tasks.items[0]?.ref ?? "WEB-1"],
 			};
 		} else {
-			web = await seedProject(admin, slug, { name: "Sitio web", key: "WEB" }, [
+			web = await seedProject(admin, slug, { name: "Web site", key: "WEB" }, [
 				{ title: SECRET_TITLE },
 			]);
 		}
@@ -260,13 +260,13 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			expect(found.text).toContain(pul.refs[0]);
 
 			const created = await callTool(agent, "create_issue", {
-				issues: [{ project: "PUL", title: "Revisar la copia del correo" }],
+				issues: [{ project: "PUL", title: "Review the mail copy" }],
 			});
 			expect(created.ok, created.text).toBe(true);
 			newRef = /PUL-\d+/.exec(created.text)?.[0] ?? "";
 			expect(newRef).not.toBe(pul.refs[0]);
 			await expect(page.locator("section[id^=column-]").first()).toContainText(
-				"Revisar la copia del correo",
+				"Review the mail copy",
 			);
 		});
 
@@ -274,7 +274,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			const review = await restStatusName(rest, pul.id, 2);
 			await page.goto(`/w/${slug}/t/${newRef}`);
 			await expect(
-				page.getByRole("heading", { name: "Revisar la copia del correo" }),
+				page.getByRole("heading", { name: "Review the mail copy" }),
 			).toBeVisible();
 
 			const claim = await callTool(agent, "claim_issue", { issue: newRef });
@@ -290,12 +290,12 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			expect(moved.ok, moved.text).toBe(true);
 			const commented = await callTool(agent, "add_comment", {
 				issue: newRef,
-				body: "Lo dejo en revisión: falta confirmar el texto.",
+				body: "Leaving it in review: the text needs confirming.",
 			});
 			expect(commented.ok, commented.text).toBe(true);
 
 			await expect(
-				page.getByText("Lo dejo en revisión: falta confirmar el texto."),
+				page.getByText("Leaving it in review: the text needs confirming."),
 			).toBeVisible();
 			await expect(
 				page
@@ -335,7 +335,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			expect(projects.ok, projects.text).toBe(true);
 			expect(projects.text).toContain("PUL");
 			expect(projects.text).not.toContain("WEB");
-			expect(projects.text).not.toContain("Sitio web");
+			expect(projects.text).not.toContain("Web site");
 		});
 
 		await test.step("c. the OAuth flow in the browser: register, sign in, consent, code, my_queue", async () => {
@@ -451,7 +451,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 				ref: pul.refs[0],
 				workspaceId,
 			});
-			expect(call.body).not.toContain("Tarea base");
+			expect(call.body).not.toContain("base task");
 		});
 
 		await test.step("e. undoing the whole session reverts the agent's changes and Ada's screens show it", async () => {
@@ -460,7 +460,7 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await board.goto(`/w/${slug}/p/PUL/board`);
 			const holder = board
 				.locator("section[id^=column-]")
-				.filter({ hasText: "Revisar la copia del correo" });
+				.filter({ hasText: "Review the mail copy" });
 			await expect(holder).toHaveCount(1);
 			await page.goto(`/w/${slug}/settings/agents`);
 			const region = page.getByRole("region", { name: t("sessions.title") });

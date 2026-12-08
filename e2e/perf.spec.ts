@@ -57,7 +57,7 @@ let perfA = "";
 const RUN = Array.from({ length: 4 }, () =>
 	String.fromCharCode(65 + Math.floor(Math.random() * 26)),
 ).join("");
-const PROJECT = { name: `Rendimiento ${RUN}`, key: `PRF${RUN}` };
+const PROJECT = { name: `Performance ${RUN}`, key: `PRF${RUN}` };
 
 test.beforeAll(async ({ playwright }, testInfo) => {
 	test.setTimeout(150_000);
@@ -87,24 +87,24 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 					options: ["A", "B", "C", "D"].map((o) => ({ name: `${name} ${o}` })),
 				},
 			);
-		const [stage, area] = [await select("Etapa"), await select("Área")];
+		const [stage, area] = [await select("Stage"), await select("Area")];
 		const owner = await api.post<{ id: string }>(
 			`/projects/${project.id}/fields`,
-			{ name: "Responsable", kind: "person" },
+			{ name: "Owner", kind: "person" },
 		);
 		const customer = await api.post<{ id: string }>(
 			`/projects/${project.id}/fields`,
-			{ name: "Cliente", kind: "text" },
+			{ name: "Client", kind: "text" },
 		);
 		const hours = await api.post<{ id: string }>(
 			`/projects/${project.id}/fields`,
-			{ name: "Horas", kind: "number" },
+			{ name: "Hours", kind: "number" },
 		);
 		const epicIds: string[] = [];
 		for (let e = 0; e < EPICS; e++) {
 			const epic = await api.post<{ id: string }>("/tasks", {
 				projectId: project.id,
-				title: `Épica ${e + 1}`,
+				title: `Epic ${e + 1}`,
 				statusId: statusIds[0],
 				type: "epic",
 				startDate: day(-7),
@@ -123,7 +123,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 				[stage.id]: stage.options[n % 4]?.id,
 				[area.id]: area.options[(n + 1) % 4]?.id,
 				[owner.id]: me.user.id,
-				[customer.id]: `Cliente ${n % 50}`,
+				[customer.id]: `Client ${n % 50}`,
 				[hours.id]: (n % 40) + 1,
 			},
 		});
@@ -138,7 +138,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 					project.id,
 					statusId,
 					(SPREAD[index] ?? 0) - (index === 0 ? EPICS : 0),
-					`Tarea ${index + 1}.`,
+					`Task ${index + 1}.`,
 					20,
 					extra,
 				)),
@@ -784,7 +784,7 @@ test("a thousand tasks due in the month on the calendar: visible in under a seco
 		await signInAsAdmin(api, "es");
 		const project = await api.post<{ id: string; statuses: { id: string }[] }>(
 			`/workspaces/${slug}/projects`,
-			{ name: `Calendario ${RUN}`, key },
+			{ name: `Calendar load ${RUN}`, key },
 		);
 		const seeded = Date.now();
 		await seedMany(
@@ -792,7 +792,7 @@ test("a thousand tasks due in the month on the calendar: visible in under a seco
 			project.id,
 			project.statuses[0]?.id ?? "",
 			CALENDAR_TASKS,
-			"Entrega",
+			"Delivery",
 			20,
 			(n) => ({ dueDate: date((n % CALENDAR_FULL_DAYS) + 1) }),
 		);

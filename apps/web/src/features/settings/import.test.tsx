@@ -38,7 +38,7 @@ const calls = (db: FakeDb, method: string, path?: string) =>
 		(c) => c.method === method && (path === undefined || c.path === path),
 	);
 
-const csv = (name = "jira.csv", text = "Summary,Issue key\nHola,WEB-1\n") =>
+const csv = (name = "jira.csv", text = "Summary,Issue key\nHello,WEB-1\n") =>
 	new File([text], name, { type: "text/csv" });
 
 /** Moves the fake's import along, as the server's runner would, and says so on the live channel. */
@@ -406,7 +406,7 @@ describe("the review", () => {
 	const twoProjects = makeFakePreview({
 		projects: [
 			{ externalId: "10000", name: "Web", key: "WEB", taskCount: 120 },
-			{ externalId: "10001", name: "App móvil", key: "APP", taskCount: 30 },
+			{ externalId: "10001", name: "Mobile app", key: "APP", taskCount: 30 },
 		],
 		statuses: [
 			...makeFakePreview().statuses,
@@ -438,17 +438,17 @@ describe("the review", () => {
 		const warnings = r.getByRole("list", { name: "Avisos" });
 		expect(within(warnings).getAllByRole("listitem")).toHaveLength(2);
 		expect(r.getByRole("checkbox", { name: "Importar Web" })).toBeChecked();
-		expect(r.getByRole("textbox", { name: "Nombre de App móvil" })).toHaveValue(
-			"App móvil",
-		);
+		expect(
+			r.getByRole("textbox", { name: "Nombre de Mobile app" }),
+		).toHaveValue("Mobile app");
 		expect(r.getByText("120 tareas")).toBeInTheDocument();
 		expect(
 			r.getByRole("combobox", { name: "Categoría de In Progress" }),
 		).toHaveTextContent("En curso");
-		// Proposed by the email: the member is Ana Pérez.
+		// Proposed by the email: the member is Ana Perez.
 		expect(
-			r.getByRole("combobox", { name: "Miembro para Ana García" }),
-		).toHaveTextContent("Ana Pérez");
+			r.getByRole("combobox", { name: "Miembro para Ana Garcia" }),
+		).toHaveTextContent("Ana Perez");
 		expect(
 			r.getByRole("combobox", { name: "Miembro para Zoe Park" }),
 		).toHaveTextContent("Sin asignar");
@@ -485,14 +485,14 @@ describe("the review", () => {
 	it("starts with the choices made, then follows the progress", async () => {
 		const { user, db } = await open({ imports: [ready()] });
 		const r = await review();
-		await user.click(r.getByRole("checkbox", { name: "Importar App móvil" }));
+		await user.click(r.getByRole("checkbox", { name: "Importar Mobile app" }));
 		// Its statuses leave the review with it.
 		expect(
 			r.queryByRole("combobox", { name: "Categoría de Backlog" }),
 		).toBeNull();
 		const name = r.getByRole("textbox", { name: "Nombre de Web" });
 		await user.clear(name);
-		await user.type(name, "Sitio web");
+		await user.type(name, "Web site");
 		await user.click(r.getByRole("combobox", { name: "Categoría de Done" }));
 		await user.click(await screen.findByRole("option", { name: "Cancelado" }));
 		await user.click(
@@ -507,7 +507,7 @@ describe("the review", () => {
 			}),
 		).toHaveAttribute("aria-valuenow", "0");
 		expect(calls(db, "POST", "/imports/imp1/start")[0]?.body).toEqual({
-			projects: [{ externalId: "10000", key: "WEB", name: "Sitio web" }],
+			projects: [{ externalId: "10000", key: "WEB", name: "Web site" }],
 			statuses: [
 				{
 					projectExternalId: "10000",
@@ -536,12 +536,12 @@ describe("the review", () => {
 	it("offers only members who can take tasks", async () => {
 		const guest = makeUser({
 			id: "u3",
-			name: "Gina Invitada",
+			name: "Gina Guest",
 			email: "g@x.com",
 		});
 		const off = makeUser({
 			id: "u4",
-			name: "Óscar Baja",
+			name: "Oscar Off",
 			email: "o@x.com",
 			disabled: true,
 		});
@@ -564,7 +564,7 @@ describe("the review", () => {
 		const options = (await screen.findAllByRole("option")).map(
 			(o) => o.textContent,
 		);
-		expect(options).toEqual(["Sin asignar", "Ana Pérez", "Beto Ruiz"]);
+		expect(options).toEqual(["Sin asignar", "Ana Perez", "Beto Ruiz"]);
 	});
 
 	it("shows a key the server refused at its field, with the server's suggestion", async () => {
@@ -608,16 +608,16 @@ describe("the review", () => {
 			imports: [
 				makeFakeImport({
 					source: "trello",
-					fileName: "tablero.json",
+					fileName: "board.json",
 					preview: makeFakePreview({
 						projects: [
-							{ externalId: "b1", name: "Tablero", key: "TAB", taskCount: 9 },
+							{ externalId: "b1", name: "Board", key: "TAB", taskCount: 9 },
 						],
 						statuses: [
 							{
 								projectExternalId: "b1",
 								externalId: "l1",
-								name: "Pendiente",
+								name: "Waiting",
 								category: "unstarted",
 							},
 							{
@@ -812,7 +812,7 @@ describe("importing and the summary", () => {
 			result: {
 				projects: [
 					{ id: "p9", key: "WEB", name: "Web" },
-					{ id: "p10", key: "APP", name: "App móvil" },
+					{ id: "p10", key: "APP", name: "Mobile app" },
 				],
 				created: 118,
 				comments: 40,
@@ -826,7 +826,7 @@ describe("importing and the summary", () => {
 					},
 					{
 						ref: null,
-						reason: { es: "Una fila sin clave", en: "A row with no key" },
+						reason: { es: "A row without a key", en: "A row with no key" },
 					},
 				],
 			},
@@ -837,16 +837,15 @@ describe("importing and the summary", () => {
 		expect(
 			done.getByText("Se importaron 118 tareas y 40 comentarios."),
 		).toBeInTheDocument();
-		expect(done.getByRole("link", { name: "App móvil (APP)" })).toHaveAttribute(
-			"href",
-			"/w/acme/p/APP",
-		);
+		expect(
+			done.getByRole("link", { name: "Mobile app (APP)" }),
+		).toHaveAttribute("href", "/w/acme/p/APP");
 		const skipped = done.getByRole("list", { name: "Omitidas (2)" });
 		expect(within(skipped).getAllByRole("listitem")[0]).toHaveTextContent(
 			"WEB-7: Su padre está en otro proyecto",
 		);
 		expect(within(skipped).getAllByRole("listitem")[1]).toHaveTextContent(
-			"Una fila sin clave",
+			"A row without a key",
 		);
 		await user.click(
 			done.getByRole("button", { name: "Importar otro archivo" }),
@@ -900,7 +899,7 @@ describe("keyboard, accessibility and language", () => {
 			imports: [
 				makeFakeImport({
 					preview: makeFakePreview({
-						warnings: [{ es: "Un aviso", en: "A warning" }],
+						warnings: [{ es: "A warning", en: "A warning" }],
 					}),
 				}),
 				makeFakeImport({

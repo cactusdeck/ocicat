@@ -34,8 +34,8 @@ describe("the Hito field of a task", () => {
 		expect(field).toHaveTextContent("Sin hito");
 		await user.click(field);
 		await screen.findByRole("option", { name: "Sin hito" });
-		// The closed Piloto is not offered.
-		expect(optionNames()).toEqual(["Beta", "Lanzamiento", "Sin hito"]);
+		// The closed Pilot is not offered.
+		expect(optionNames()).toEqual(["Beta", "Launch", "Sin hito"]);
 		await user.click(screen.getByRole("option", { name: "Beta" }));
 		await waitFor(() =>
 			expect(patches(db, "t6")).toEqual([{ milestoneId: "m1" }]),
@@ -57,7 +57,7 @@ describe("the Hito field of a task", () => {
 	it("shows the milestone a task is in, also when it is closed", async () => {
 		await renderApp("/w/acme/t/PUL-5", { db: milestoneDb() });
 		const field = await screen.findByRole("combobox", { name: "Hito" });
-		await waitFor(() => expect(field).toHaveTextContent("Piloto"));
+		await waitFor(() => expect(field).toHaveTextContent("Pilot"));
 	});
 
 	it("puts the field back when the server refuses", async () => {
@@ -109,28 +109,26 @@ describe("the Hito field of the new task dialog", () => {
 		expect(field).toHaveTextContent("Sin hito");
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Título" }),
-			"Con hito",
+			"With a milestone",
 		);
 		await user.click(field);
-		await user.click(
-			await screen.findByRole("option", { name: "Lanzamiento" }),
-		);
+		await user.click(await screen.findByRole("option", { name: "Launch" }));
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
 		expect(calls(db, "POST", "/tasks")[0]?.body).toMatchObject({
-			title: "Con hito",
+			title: "With a milestone",
 			milestoneId: "m2",
 		});
-		expect(db.tasks.find((t) => t.title === "Con hito")?.milestoneId).toBe(
-			"m2",
-		);
+		expect(
+			db.tasks.find((t) => t.title === "With a milestone")?.milestoneId,
+		).toBe("m2");
 	});
 
 	it("sends no milestone when none is chosen", async () => {
 		const { user, db, dialog } = await open(milestoneDb());
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Título" }),
-			"Suelta",
+			"Loose",
 		);
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
@@ -158,20 +156,20 @@ describe("filtering and grouping the lists by milestone", () => {
 		const { user, db, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: milestoneDb(),
 		});
-		await screen.findByText("Tarea suelta");
-		const picker = await filterBy(user, "Lanzamiento");
+		await screen.findByText("Loose task");
+		const picker = await filterBy(user, "Launch");
 		expect(
 			within(picker)
 				.getAllByRole("checkbox")
 				.map((b) => b.closest("label")?.textContent),
-		).toEqual(["sin hito", "Piloto", "Beta", "Lanzamiento"]);
+		).toEqual(["sin hito", "Pilot", "Beta", "Launch"]);
 		await waitFor(() =>
 			expect(new URLSearchParams(path().split("?")[1]).get("f")).toBe(
 				"milestone:m2",
 			),
 		);
 		expect(
-			await screen.findByRole("button", { name: /^hito es Lanzamiento$/ }),
+			await screen.findByRole("button", { name: /^hito es Launch$/ }),
 		).toBeInTheDocument();
 		const body = db.calls.filter((c) => c.path.endsWith("/tasks/search")).at(-1)
 			?.body as { filter: { conditions: unknown[] } };
@@ -187,38 +185,38 @@ describe("filtering and grouping the lists by milestone", () => {
 		expect(
 			await screen.findByRole("button", { name: /^hito es sin hito$/ }),
 		).toBeInTheDocument();
-		expect(await screen.findByText("Tarea suelta")).toBeInTheDocument();
-		expect(screen.queryByText("Hecha uno")).toBeNull();
+		expect(await screen.findByText("Loose task")).toBeInTheDocument();
+		expect(screen.queryByText("Done one")).toBeNull();
 	});
 
 	it("filters the lists of the whole workspace too", async () => {
 		const { user } = await renderApp("/w/acme/tasks", { db: milestoneDb() });
-		await screen.findByText("Hecha uno");
+		await screen.findByText("Done one");
 		await filterBy(user, "Beta");
-		await waitFor(() => expect(screen.queryByText("Tarea suelta")).toBeNull());
-		expect(screen.getByText("Hecha uno")).toBeInTheDocument();
+		await waitFor(() => expect(screen.queryByText("Loose task")).toBeNull());
+		expect(screen.getByText("Done one")).toBeInTheDocument();
 	});
 
 	it("groups by milestone in date order, with the tasks without one last", async () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: milestoneDb(),
 		});
-		await screen.findByText("Tarea suelta");
+		await screen.findByText("Loose task");
 		await user.click(screen.getByRole("button", { name: "Vista" }));
 		await user.click(
 			await screen.findByRole("menuitemcheckbox", { name: "Hito" }),
 		);
 		await waitFor(() => expect(path()).toContain("group=milestone"));
-		// Piloto (20 days ago), Beta (in 5 days), then the tasks with none.
+		// Pilot (20 days ago), Beta (in 5 days), then the tasks with none.
 		await waitFor(() =>
 			expect(
 				screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-			).toEqual(["Piloto 1", "Beta 4", "Sin hito 1"]),
+			).toEqual(["Pilot 1", "Beta 4", "Sin hito 1"]),
 		);
 		const group = screen
 			.getByRole("heading", { level: 2, name: /^Beta/ })
 			.closest("section") as HTMLElement;
-		expect(await within(group).findByText("Hecha uno")).toBeInTheDocument();
+		expect(await within(group).findByText("Done one")).toBeInTheDocument();
 		await expectNoA11yViolations();
 	});
 
@@ -226,7 +224,7 @@ describe("filtering and grouping the lists by milestone", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { ...asGuest, ...milestoneDb() },
 		});
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		await user.click(screen.getByRole("button", { name: "Añadir filtro" }));
 		const menu = await screen.findByRole("menu");
 		expect(
@@ -271,15 +269,13 @@ describe("history lines about the milestone", () => {
 			}),
 		});
 		expect(
-			await screen.findByText("Ana Pérez puso la tarea en el hito Beta"),
+			await screen.findByText("Ana Perez puso la tarea en el hito Beta"),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText(
-				"Ana Pérez pasó la tarea del hito Beta al hito Lanzamiento",
-			),
+			screen.getByText("Ana Perez pasó la tarea del hito Beta al hito Launch"),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez quitó la tarea del hito Lanzamiento"),
+			screen.getByText("Ana Perez quitó la tarea del hito Launch"),
 		).toBeInTheDocument();
 	});
 
@@ -299,7 +295,7 @@ describe("history lines about the milestone", () => {
 			}),
 		});
 		expect(
-			await screen.findByText("Ana Pérez put the task in milestone Piloto"),
+			await screen.findByText("Ana Perez put the task in milestone Pilot"),
 		).toBeInTheDocument();
 	});
 
@@ -317,7 +313,7 @@ describe("history lines about the milestone", () => {
 			}),
 		});
 		expect(
-			await screen.findByText("Ana Pérez puso la tarea en el hito (eliminado)"),
+			await screen.findByText("Ana Perez puso la tarea en el hito (eliminado)"),
 		).toBeInTheDocument();
 	});
 });
@@ -370,7 +366,7 @@ describe("live changes of milestones", () => {
 		await fire(rt, milestonesEvent());
 		await waitFor(() =>
 			expect(screen.getByRole("combobox", { name: "Hito" })).toHaveTextContent(
-				"Lanzamiento",
+				"Launch",
 			),
 		);
 	});

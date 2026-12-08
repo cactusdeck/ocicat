@@ -57,7 +57,7 @@ describe("the Ciclo field of a task", () => {
 	it("shows the cycle a task is in, also when it is closed", async () => {
 		await renderApp("/w/acme/t/PUL-8", {
 			db: cycleDb({
-				tasks: [makeTask({ number: 8, title: "Vieja", cycleId: "cy1" })],
+				tasks: [makeTask({ number: 8, title: "Old", cycleId: "cy1" })],
 			}),
 		});
 		const field = await screen.findByRole("combobox", { name: "Ciclo" });
@@ -144,17 +144,17 @@ describe("the Ciclo field of the new task dialog", () => {
 		expect(field).toHaveTextContent("Sin ciclo");
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Título" }),
-			"Nueva con ciclo",
+			"New with a cycle",
 		);
 		await user.click(field);
 		await user.click(await screen.findByRole("option", { name: "Ciclo 3" }));
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
 		expect(calls(db, "POST", "/tasks")[0]?.body).toMatchObject({
-			title: "Nueva con ciclo",
+			title: "New with a cycle",
 			cycleId: "cy3",
 		});
-		expect(db.tasks.find((t) => t.title === "Nueva con ciclo")?.cycleId).toBe(
+		expect(db.tasks.find((t) => t.title === "New with a cycle")?.cycleId).toBe(
 			"cy3",
 		);
 	});
@@ -163,7 +163,7 @@ describe("the Ciclo field of the new task dialog", () => {
 		const { user, db, dialog } = await open(cycleDb());
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Título" }),
-			"Suelta",
+			"Loose",
 		);
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await waitFor(() => expect(calls(db, "POST", "/tasks")).toHaveLength(1));
@@ -196,7 +196,7 @@ describe("filtering and grouping the list by cycle", () => {
 		const { user, db, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: cycleDb(),
 		});
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		const picker = await filterBy(user, "ciclo actual");
 		expect(
 			within(picker)
@@ -211,8 +211,8 @@ describe("filtering and grouping the list by cycle", () => {
 		expect(
 			await screen.findByRole("button", { name: /^ciclo es ciclo actual$/ }),
 		).toBeInTheDocument();
-		await waitFor(() => expect(screen.queryByText("Para después")).toBeNull());
-		expect(screen.getByText("Pendiente")).toBeInTheDocument();
+		await waitFor(() => expect(screen.queryByText("For later")).toBeNull());
+		expect(screen.getByText("Open item")).toBeInTheDocument();
 		const body = db.calls.filter((c) => c.path.endsWith("/tasks/search")).at(-1)
 			?.body as { filter: { conditions: unknown[] }; today: string };
 		expect(body.filter.conditions).toEqual([
@@ -223,13 +223,13 @@ describe("filtering and grouping the list by cycle", () => {
 
 	it("filters by one cycle, named in the sentence", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", { db: cycleDb() });
-		await screen.findByText("Para después");
+		await screen.findByText("For later");
 		await filterBy(user, "Ciclo 3");
 		expect(
 			await screen.findByRole("button", { name: /^ciclo es Ciclo 3$/ }),
 		).toBeInTheDocument();
-		await waitFor(() => expect(screen.queryByText("Pendiente")).toBeNull());
-		expect(screen.getByText("Para después")).toBeInTheDocument();
+		await waitFor(() => expect(screen.queryByText("Open item")).toBeNull());
+		expect(screen.getByText("For later")).toBeInTheDocument();
 	});
 
 	it("reads 'sin ciclo' from the address", async () => {
@@ -237,15 +237,15 @@ describe("filtering and grouping the list by cycle", () => {
 		expect(
 			await screen.findByRole("button", { name: /^ciclo es sin ciclo$/ }),
 		).toBeInTheDocument();
-		expect(await screen.findByText("Tarea sin ciclo")).toBeInTheDocument();
-		expect(screen.queryByText("Pendiente")).toBeNull();
+		expect(await screen.findByText("Task with no cycle")).toBeInTheDocument();
+		expect(screen.queryByText("Open item")).toBeNull();
 	});
 
 	it("does not offer the filter or the grouping while cycles are off", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: cycleDb({ cycleSettings: {} }),
 		});
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		await user.click(screen.getByRole("button", { name: "Añadir filtro" }));
 		const menu = await screen.findByRole("menu");
 		expect(within(menu).queryByRole("menuitem", { name: "Ciclo" })).toBeNull();
@@ -261,7 +261,7 @@ describe("filtering and grouping the list by cycle", () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: cycleDb(),
 		});
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		await user.click(screen.getByRole("button", { name: "Vista" }));
 		await user.click(
 			await screen.findByRole("menuitemcheckbox", { name: "Ciclo" }),
@@ -275,7 +275,7 @@ describe("filtering and grouping the list by cycle", () => {
 		const group = screen
 			.getByRole("heading", { level: 2, name: /^Ciclo 3/ })
 			.closest("section") as HTMLElement;
-		expect(await within(group).findByText("Para después")).toBeInTheDocument();
+		expect(await within(group).findByText("For later")).toBeInTheDocument();
 		await expectNoA11yViolations();
 	});
 });
@@ -311,13 +311,13 @@ describe("history lines about the cycle", () => {
 			}),
 		});
 		expect(
-			await screen.findByText("Ana Pérez pasó la tarea al Ciclo 2"),
+			await screen.findByText("Ana Perez pasó la tarea al Ciclo 2"),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez pasó la tarea del Ciclo 2 al Ciclo 3"),
+			screen.getByText("Ana Perez pasó la tarea del Ciclo 2 al Ciclo 3"),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez quitó la tarea del Ciclo 3"),
+			screen.getByText("Ana Perez quitó la tarea del Ciclo 3"),
 		).toBeInTheDocument();
 	});
 
@@ -389,7 +389,7 @@ describe("history lines about the cycle", () => {
 			}),
 		});
 		expect(
-			await screen.findByText("Ana Pérez pasó la tarea al (eliminado)"),
+			await screen.findByText("Ana Perez pasó la tarea al (eliminado)"),
 		).toBeInTheDocument();
 	});
 });

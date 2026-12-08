@@ -181,7 +181,7 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 				workspaceId: g.ws.id,
 			});
 			if (!parsed.success)
-				return err(422, "validation", "Revisa los datos", {
+				return err(422, "validation", "Check the data", {
 					field: String(parsed.error.issues[0]?.path[0] ?? ""),
 				});
 			const known = new Set(
@@ -219,7 +219,7 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 			if (bad) return bad;
 			const parsed = UpdateAgentInput.safeParse(body);
 			if (!parsed.success)
-				return err(422, "validation", "Revisa los datos", {
+				return err(422, "validation", "Check the data", {
 					field: String(parsed.error.issues[0]?.path[0] ?? ""),
 				});
 			Object.assign(g.agent, parsed.data);
@@ -270,7 +270,7 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 				workspaceId: g.agent.workspaceId,
 			});
 			if (!parsed.success)
-				return err(422, "validation", "Revisa los datos", {
+				return err(422, "validation", "Check the data", {
 					field: String(parsed.error.issues[0]?.path[0] ?? ""),
 				});
 			if (g.agent.disabled)
@@ -334,7 +334,7 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 			if (bad) return bad;
 			const parsed = SetAgentWebhookInput.safeParse(body);
 			if (!parsed.success)
-				return err(422, "validation", "Revisa los datos", {
+				return err(422, "validation", "Check the data", {
 					field: String(parsed.error.issues[0]?.path[0] ?? "url"),
 				});
 			const input = parsed.data;
@@ -404,7 +404,7 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 						field: "agentInstructions",
 					});
 				if (text.length > 20_000)
-					return err(422, "validation", "Demasiado largo", {
+					return err(422, "validation", "Too long", {
 						field: "agentInstructions",
 					});
 				db.agentInstructions[project.id] = text;
@@ -460,14 +460,14 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 			if (!ws)
 				return err(404, "not_found", "No encontramos ese espacio de trabajo");
 			if (!body?.scope)
-				return err(422, "validation", "Elige un alcance", { field: "scope" });
+				return err(422, "validation", "Choose a scope", { field: "scope" });
 			if (body.scope === "write" && found.request.maxScope === "read")
 				return err(422, "validation", "La aplicación solo pidió lectura", {
 					field: "scope",
 					valid: ["read"],
 				});
 			if (body.scope === "write" && !ws.canWrite)
-				return err(403, "forbidden", "Un invitado solo puede dar lectura");
+				return err(403, "forbidden", "A guest can only grant read");
 			if (body.projectIds && body.projectIds.length === 0)
 				return err(422, "validation", "Elige al menos un proyecto", {
 					field: "projectIds",

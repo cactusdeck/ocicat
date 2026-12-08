@@ -43,7 +43,7 @@ const seed = () =>
 				id: "p2",
 				workspaceId: "w1",
 				key: "OPS",
-				name: "Operaciones",
+				name: "Operations",
 				color: "blue",
 				icon: "briefcase",
 				description: "",
@@ -104,18 +104,14 @@ describe("the fake server's subscription routes", () => {
 		const db = seed();
 		for (const method of ["PUT", "DELETE"] as const) {
 			const hiddenTask = await fails(api(method, "/tasks/o1/subscription"));
-			const ghostTask = await fails(
-				api(method, "/tasks/no-existe/subscription"),
-			);
+			const ghostTask = await fails(api(method, "/tasks/missing/subscription"));
 			expect(hiddenTask.status).toBe(404);
 			expect([hiddenTask.code, hiddenTask.message]).toEqual([
 				ghostTask.code,
 				ghostTask.message,
 			]);
 			const hidden = await fails(api(method, "/projects/p2/subscription"));
-			const ghost = await fails(
-				api(method, "/projects/no-existe/subscription"),
-			);
+			const ghost = await fails(api(method, "/projects/missing/subscription"));
 			expect(hidden.status).toBe(404);
 			expect([hidden.code, hidden.message]).toEqual([
 				ghost.code,
@@ -139,12 +135,12 @@ describe("the fake server's subscription routes", () => {
 		expect(await detail("PUL-1")).toBe(true);
 		await api("DELETE", "/tasks/t1/subscription");
 		expect(await detail("PUL-1")).toBe(false);
-		await api("POST", "/tasks/t1/comments", { body: "Sigo aquí" });
+		await api("POST", "/tasks/t1/comments", { body: "Still here" });
 		expect(await detail("PUL-1")).toBe(false);
 		// Beto comments on a task he does not follow: now he follows it.
 		db.session = "u2";
 		expect(await detail("PUL-1")).toBe(false);
-		await api("POST", "/tasks/t1/comments", { body: "Lo miro" });
+		await api("POST", "/tasks/t1/comments", { body: "On it" });
 		expect(await detail("PUL-1")).toBe(true);
 	});
 });

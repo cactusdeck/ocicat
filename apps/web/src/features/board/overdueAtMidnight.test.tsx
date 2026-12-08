@@ -20,11 +20,11 @@ describe("a board left open overnight", () => {
 		await renderApp("/w/acme/p/PUL/board", {
 			db: {
 				tasks: [
-					makeTask({ number: 1, title: "Para hoy", dueDate: "2026-11-17" }),
+					makeTask({ number: 1, title: "Due today", dueDate: "2026-11-17" }),
 				],
 			},
 		});
-		const card = (await screen.findByText("Para hoy")).closest("li");
+		const card = (await screen.findByText("Due today")).closest("li");
 		if (!card) throw new Error("no card");
 		expect(within(card).getByText("17 nov")).toBeInTheDocument();
 		expect(card.querySelector("[data-overdue]")).toBeNull();

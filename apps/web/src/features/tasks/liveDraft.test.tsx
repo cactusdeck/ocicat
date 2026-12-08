@@ -16,10 +16,10 @@ const seed = () => ({
 	users: [ana, beto],
 	members: { w1: [makeMember(ana, "admin"), makeMember(beto, "member")] },
 	tasks: [
-		makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-		makeTask({ number: 2, title: "Escribir las notas" }),
+		makeTask({ number: 1, title: "Prepare the launch" }),
+		makeTask({ number: 2, title: "Write the notes" }),
 	],
-	descriptions: { t1: "Texto inicial" },
+	descriptions: { t1: "Initial text" },
 });
 type Db = ReturnType<typeof seed> & {
 	tasks: ReturnType<typeof makeTask>[];
@@ -77,21 +77,21 @@ describe("a description draft", () => {
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
 		const area = screen.getByRole("textbox", { name: "Descripción" });
 		await user.clear(area);
-		await user.type(area, "Mi borrador");
+		await user.type(area, "My draft");
 		expect(notice()).toBeNull();
 		await otherChanges(rt, db as unknown as Db, {
-			description: "Descripción de Beto",
-			title: "Título de Beto",
+			description: "Beto's description",
+			title: "Beto's title",
 		});
 		expect(
 			await screen.findByText(NOTICE, { selector: "span" }),
 		).toBeInTheDocument();
 		// The page behind took the new title; the draft did not move.
 		expect(
-			await screen.findByRole("heading", { level: 1, name: "Título de Beto" }),
+			await screen.findByRole("heading", { level: 1, name: "Beto's title" }),
 		).toBeInTheDocument();
 		expect(screen.getByRole("textbox", { name: "Descripción" })).toHaveValue(
-			"Mi borrador",
+			"My draft",
 		);
 		expect(screen.getByRole("textbox", { name: "Descripción" })).toHaveFocus();
 		expect(document.getElementById("pulso-live")?.textContent).toBe("");
@@ -103,15 +103,13 @@ describe("a description draft", () => {
 		// "Ver cambios" shows what is there now, next to the draft.
 		await user.click(screen.getByRole("button", { name: "Ver cambios" }));
 		const current = screen.getByRole("group", { name: "Versión actual" });
-		expect(
-			within(current).getByText("Descripción de Beto"),
-		).toBeInTheDocument();
+		expect(within(current).getByText("Beto's description")).toBeInTheDocument();
 		expect(screen.getByRole("textbox", { name: "Descripción" })).toHaveValue(
-			"Mi borrador",
+			"My draft",
 		);
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
-			expect(patches(db)[0]?.body).toEqual({ description: "Mi borrador" }),
+			expect(patches(db)[0]?.body).toEqual({ description: "My draft" }),
 		);
 		await waitFor(() =>
 			expect(screen.queryByRole("textbox", { name: "Descripción" })).toBeNull(),
@@ -132,7 +130,7 @@ describe("a description draft", () => {
 		await otherChanges(
 			rt,
 			db as unknown as Db,
-			{ title: "Desde otra pestaña" },
+			{ title: "From another tab" },
 			"u1",
 		);
 		expect(
@@ -148,16 +146,16 @@ describe("a description draft", () => {
 		await user.click(screen.getByRole("button", { name: "Editar título" }));
 		const input = screen.getByRole("textbox", { name: "Título" });
 		await user.clear(input);
-		await user.type(input, "Título mío{Enter}");
+		await user.type(input, "My own title{Enter}");
 		await waitFor(() => expect(patches(db)).toHaveLength(1));
 		await fire(rt, event("updated", "u1"));
 		await wait(600);
 		expect(
-			await screen.findByRole("heading", { level: 1, name: "Título mío" }),
+			await screen.findByRole("heading", { level: 1, name: "My own title" }),
 		).toBeInTheDocument();
 		expect(notice()).toBeNull();
 		expect(screen.getByRole("textbox", { name: "Descripción" })).toHaveValue(
-			"Texto inicial!",
+			"Initial text!",
 		);
 	});
 });
@@ -171,25 +169,25 @@ describe("a title draft", () => {
 		);
 		const input = screen.getByRole("textbox", { name: "Título" });
 		await user.clear(input);
-		await user.type(input, "Mi título");
-		await otherChanges(rt, db as unknown as Db, { title: "Título de Beto" });
+		await user.type(input, "My title");
+		await otherChanges(rt, db as unknown as Db, { title: "Beto's title" });
 		expect(
 			await screen.findByText(NOTICE, { selector: "span" }),
 		).toBeInTheDocument();
 		expect(screen.getByRole("textbox", { name: "Título" })).toHaveValue(
-			"Mi título",
+			"My title",
 		);
 		expect(screen.getByRole("textbox", { name: "Título" })).toHaveFocus();
 		await user.click(screen.getByRole("button", { name: "Ver cambios" }));
 		expect(
 			within(screen.getByRole("group", { name: "Versión actual" })).getByText(
-				"Título de Beto",
+				"Beto's title",
 			),
 		).toBeInTheDocument();
 		await user.click(screen.getByRole("textbox", { name: "Título" }));
 		await user.keyboard("{Enter}");
 		await waitFor(() =>
-			expect(patches(db)[0]?.body).toEqual({ title: "Mi título" }),
+			expect(patches(db)[0]?.body).toEqual({ title: "My title" }),
 		);
 	});
 });
@@ -199,12 +197,12 @@ describe("a comment draft", () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
 		const box = await screen.findByRole("textbox", { name: "Comentario" });
-		await user.type(box, "Lo que escribo");
-		await otherChanges(rt, db as unknown as Db, { title: "Otro título" });
+		await user.type(box, "What I type");
+		await otherChanges(rt, db as unknown as Db, { title: "Another title" });
 		await fire(rt, { ...event("updated"), type: "comments" } as LiveEvent);
-		await screen.findByRole("heading", { level: 1, name: "Otro título" });
+		await screen.findByRole("heading", { level: 1, name: "Another title" });
 		expect(screen.getByRole("textbox", { name: "Comentario" })).toHaveValue(
-			"Lo que escribo",
+			"What I type",
 		);
 		expect(screen.getByRole("textbox", { name: "Comentario" })).toHaveFocus();
 		expect(notice()).toBeNull();

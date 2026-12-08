@@ -722,6 +722,7 @@ const es = {
 	"task.description.previewEmpty": "Nada que mostrar todavía",
 	"task.description.hint": "Admite Markdown. Pega una imagen para subirla.",
 	"task.description.uploading": "Subiendo {name}…",
+	"task.description.pastedImage": "imagen.png",
 	"task.upload.tooBig": "{name} pesa más de 25 MB y no se subió",
 	"task.status": "Estado",
 	"task.priority": "Prioridad",

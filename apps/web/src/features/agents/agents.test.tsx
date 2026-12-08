@@ -29,14 +29,14 @@ describe("the MCP address", () => {
 	it("is the one pulso.json publishes, whatever origin the page is on", async () => {
 		await renderApp(PAGE, {
 			db: {
-				mcp: { url: "https://tablero.example.com/mcp", requiresHttps: true },
+				mcp: { url: "https://board.example.com/mcp", requiresHttps: true },
 			},
 		});
 		const field = await screen.findByRole("textbox", {
 			name: "Dirección del MCP",
 		});
-		expect(field).toHaveValue("https://tablero.example.com/mcp");
-		expect(window.location.origin).not.toBe("https://tablero.example.com");
+		expect(field).toHaveValue("https://board.example.com/mcp");
+		expect(window.location.origin).not.toBe("https://board.example.com");
 		expect(screen.queryByRole("note")).toBeNull();
 	});
 
@@ -144,7 +144,7 @@ describe("one tab per client", () => {
 
 async function createToken(
 	user: Awaited<ReturnType<typeof renderApp>>["user"],
-	name = "Portátil",
+	name = "Laptop",
 ) {
 	await user.click(await screen.findByRole("button", { name: "Crear token" }));
 	const dialog = await screen.findByRole("dialog");
@@ -174,7 +174,7 @@ describe("creating a token", () => {
 		);
 		await user.click(within(dialog).getByRole("button", { name: "Proyectos" }));
 		await user.click(
-			await screen.findByRole("checkbox", { name: /Operaciones/ }),
+			await screen.findByRole("checkbox", { name: /Operations/ }),
 		);
 		await user.keyboard("{Escape}");
 		await user.click(
@@ -215,7 +215,7 @@ describe("creating a token", () => {
 			screen.getByText(`claude mcp add --transport http pulso ${URL_MCP}`),
 		).toBeInTheDocument();
 		// The list only knows the prefix.
-		const row = (await screen.findByText("Portátil")).closest(
+		const row = (await screen.findByText("Laptop")).closest(
 			"li",
 		) as HTMLElement;
 		expect(within(row).getByText(/pulso_pat_/)).toHaveTextContent(
@@ -242,7 +242,7 @@ describe("creating a token", () => {
 			"Ya tienes 50 tokens activos",
 		);
 		expect(within(dialog).getByRole("textbox", { name: "Nombre" })).toHaveValue(
-			"Portátil",
+			"Laptop",
 		);
 	});
 
@@ -269,7 +269,7 @@ describe("the token list", () => {
 				id: "k1",
 				userId: "u1",
 				workspaceId: "w1",
-				name: "Portátil",
+				name: "Laptop",
 				prefix: "AbCd1234",
 				scope: "read" as const,
 				projectIds: null,
@@ -284,7 +284,7 @@ describe("the token list", () => {
 				id: "k2",
 				userId: "u1",
 				workspaceId: "w1",
-				name: "Viejo",
+				name: "Old one",
 				prefix: "ZzZz9999",
 				scope: "write" as const,
 				projectIds: null,
@@ -300,13 +300,13 @@ describe("the token list", () => {
 
 	it("shows last use and client, and leaves revoked tokens out", async () => {
 		await renderApp(PAGE, { db: seed() });
-		const row = (await screen.findByText("Portátil")).closest(
+		const row = (await screen.findByText("Laptop")).closest(
 			"li",
 		) as HTMLElement;
 		expect(within(row).getByText(/Claude Code/)).toBeInTheDocument();
 		expect(within(row).getByText(/Último uso/)).toBeInTheDocument();
 		expect(within(row).getByText("Lectura")).toBeInTheDocument();
-		expect(screen.queryByText("Viejo")).toBeNull();
+		expect(screen.queryByText("Old one")).toBeNull();
 	});
 
 	it("says when nothing has used a token yet", async () => {
@@ -323,27 +323,27 @@ describe("the token list", () => {
 	it("revokes only after a confirmation that names the token", async () => {
 		const { user, db } = await renderApp(PAGE, { db: seed() });
 		await user.click(
-			await screen.findByRole("button", { name: "Revocar Portátil" }),
+			await screen.findByRole("button", { name: "Revocar Laptop" }),
 		);
 		const dialog = await screen.findByRole("dialog");
-		expect(within(dialog).getByText(/Portátil/)).toBeInTheDocument();
+		expect(within(dialog).getByText(/Laptop/)).toBeInTheDocument();
 		expect(db.tokens[0]?.revokedAt).toBeNull();
 		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
 		expect(db.tokens[0]?.revokedAt).toBeNull();
-		await user.click(screen.getByRole("button", { name: "Revocar Portátil" }));
+		await user.click(screen.getByRole("button", { name: "Revocar Laptop" }));
 		await user.click(
 			within(await screen.findByRole("dialog")).getByRole("button", {
 				name: "Revocar",
 			}),
 		);
 		await waitFor(() => expect(db.tokens[0]?.revokedAt).not.toBeNull());
-		await waitFor(() => expect(screen.queryByText("Portátil")).toBeNull());
+		await waitFor(() => expect(screen.queryByText("Laptop")).toBeNull());
 		expect(document.activeElement).toBe(document.querySelector("main h1"));
 	});
 
 	it("has no accessibility violations", async () => {
 		await renderApp(PAGE, { db: seed() });
-		await screen.findByText("Portátil");
+		await screen.findByText("Laptop");
 		await expectNoA11yViolations();
 	});
 });

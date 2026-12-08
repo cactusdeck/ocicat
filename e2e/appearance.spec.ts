@@ -28,7 +28,7 @@ test.describe.configure({ mode: "serial" });
 
 const LOGO = resolve(__dirname, "fixtures/logo.png");
 const DEFAULT_ACCENT = "#1a7f55";
-const URGENT_TITLE = "Entrega urgente";
+const URGENT_TITLE = "Urgent delivery";
 
 let slug = "";
 
@@ -103,7 +103,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			`/workspaces/${slug}/projects`,
 		);
 		if (!projects.some((p) => p.key === "APR"))
-			await seedProject(admin, slug, { name: "Apariencia", key: "APR" }, [
+			await seedProject(admin, slug, { name: "Painted", key: "APR" }, [
 				{ title: URGENT_TITLE, priority: "urgent" },
 			]);
 	} finally {
@@ -310,7 +310,7 @@ test("the installation's color and logo reach another person live, the sign-in s
 			await test.step("e. the consent screen of an OAuth request shows the logo", async () => {
 				const registered = await page.request.post(`${origin}/oauth/register`, {
 					data: {
-						client_name: "Cliente de apariencia",
+						client_name: "Appearance client",
 						redirect_uris: ["http://127.0.0.1:9/callback"],
 						grant_types: ["authorization_code", "refresh_token"],
 						response_types: ["code"],
@@ -330,7 +330,7 @@ test("the installation's color and logo reach another person live, the sign-in s
 						.update(randomBytes(32))
 						.digest("base64url"),
 					code_challenge_method: "S256",
-					state: "apariencia",
+					state: "appearance",
 					resource: `${origin}/mcp`,
 					scope: "read",
 				}))
@@ -339,7 +339,7 @@ test("the installation's color and logo reach another person live, the sign-in s
 				await expect(
 					page.getByRole("heading", {
 						name: t("consent.title", {
-							client: "Cliente de apariencia",
+							client: "Appearance client",
 							instance: "Acme HQ",
 						}),
 					}),
@@ -559,7 +559,7 @@ test("the sign-in image: uploaded here, beside the card at 1,280 px after signin
 		await page
 			.getByLabel(t("appearance.loginImage"), { exact: true })
 			.setInputFiles({
-				name: "portada.png",
+				name: "cover.png",
 				mimeType: "image/png",
 				buffer: image,
 			});
@@ -702,7 +702,7 @@ test("renaming the installation shows the new name in <title> and the pulso-name
 	const origin = String(testInfo.project.use.baseURL);
 	const ada = await openSession(browser, testInfo, playwright, ADMIN.email);
 	const page = ada.page;
-	const NEW_NAME = "Taller Ñandú <&>";
+	const NEW_NAME = "Atelier Zoë <&>";
 	const save = async (name: string) => {
 		await page.goto("/admin/appearance");
 		const field = page.getByLabel(t("appearance.name"), { exact: false });
@@ -737,9 +737,9 @@ test("renaming the installation shows the new name in <title> and the pulso-name
 			});
 			expect(response.headers()["content-encoding"]).toBe("gzip");
 			const html = await response.text();
-			expect(html).toContain("<title>Taller Ñandú &lt;&amp;&gt;");
+			expect(html).toContain("<title>Atelier Zoë &lt;&amp;&gt;");
 			expect(html).toContain(
-				'<meta name="pulso-name" content="Taller Ñandú &lt;&amp;&gt;" />',
+				'<meta name="pulso-name" content="Atelier Zoë &lt;&amp;&gt;" />',
 			);
 		} finally {
 			await anon.dispose();
@@ -757,7 +757,7 @@ test("renaming the installation shows the new name in <title> and the pulso-name
 				"content",
 				NEW_NAME,
 			);
-			await expect(visitor).toHaveTitle(/Taller Ñandú <&>/);
+			await expect(visitor).toHaveTitle(/Atelier Zoë <&>/);
 		} finally {
 			await fresh.close();
 		}

@@ -10,15 +10,15 @@ import {
 import { expectNoA11yViolations, renderApp } from "../../testing/render";
 
 const tasks = (): TaskSummaryDTO[] => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Escribir tablas de precios" }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Write price tables" }),
 	makeTask({
 		id: "o1",
 		ref: "OPS-1",
 		number: 1,
 		projectId: "p2",
 		statusId: "p2-s1",
-		title: "Contratar proveedor",
+		title: "Hire a vendor",
 	}),
 ];
 const carla = makeUser({ id: "u3", name: "Carla Gil", email: "c@example.com" });
@@ -55,7 +55,7 @@ describe("command palette", () => {
 	it("opens with Ctrl K from the list, shows context actions and navigation, and Escape gives the focus back", async () => {
 		const { user } = await open();
 		const link = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		link.focus();
 		await user.keyboard("{Control>}k{/Control}");
@@ -77,7 +77,7 @@ describe("command palette", () => {
 
 	it("follows the combobox pattern: active option by aria-activedescendant, arrows move it", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		const input = field(dialog);
@@ -97,7 +97,7 @@ describe("command palette", () => {
 	it("opens with the Meta key on a Mac, and not with Ctrl", async () => {
 		vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		expect(screen.queryByRole("dialog")).toBeNull();
 		await user.keyboard("{Meta>}k{/Meta}");
@@ -107,7 +107,7 @@ describe("command palette", () => {
 	it("opens over the side panel", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		await screen.findByRole("dialog");
 		await user.keyboard("{Control>}k{/Control}");
@@ -126,7 +126,7 @@ describe("command palette", () => {
 
 	it("typing 'tabl' and Enter goes to the board", async () => {
 		const { user, path } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		await user.type(field(dialog), "tabl");
@@ -137,12 +137,12 @@ describe("command palette", () => {
 
 	it("typing a reference offers that task first and Enter opens it", async () => {
 		const { user, path } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		await user.type(field(dialog), "PUL-1");
 		const option = await within(dialog).findByRole("option", {
-			name: /Preparar el lanzamiento/,
+			name: /Prepare the launch/,
 		});
 		expect(within(dialog).getAllByRole("option")[0]).toBe(option);
 		expect(within(option).getByText("PUL-1")).toBeInTheDocument();
@@ -152,60 +152,60 @@ describe("command palette", () => {
 
 	it("never opens a task of an older text: Enter while the new text is still waiting", async () => {
 		const { user, path } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		await user.type(field(dialog), "PUL-1");
 		await within(dialog).findByRole("option", {
-			name: /Preparar el lanzamiento/,
+			name: /Prepare the launch/,
 		});
 		await user.type(field(dialog), "2");
 		// Within the 250 ms: the old task is not offered and Enter does not open it.
 		expect(
-			within(dialog).queryByRole("option", { name: /Preparar el lanzamiento/ }),
+			within(dialog).queryByRole("option", { name: /Prepare the launch/ }),
 		).toBeNull();
 		await user.keyboard("{Enter}");
 		await new Promise((r) => setTimeout(r, 400));
 		expect(path()).toBe(LIST);
 		expect(
-			within(dialog).queryByRole("option", { name: /Preparar el lanzamiento/ }),
+			within(dialog).queryByRole("option", { name: /Prepare the launch/ }),
 		).toBeNull();
 	});
 
 	it("searches the tasks of the workspace by words, with their project", async () => {
 		const { user, db } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
-		await user.type(field(dialog), "proveedor");
+		await user.type(field(dialog), "vendor");
 		const option = await within(dialog).findByRole("option", {
-			name: /Contratar proveedor/,
+			name: /Hire a vendor/,
 		});
-		expect(within(option).getByText("Operaciones")).toBeInTheDocument();
+		expect(within(option).getByText("Operations")).toBeInTheDocument();
 		const bodies = db.calls
 			.filter((c) => c.path === "/workspaces/w1/tasks/search")
 			.map((c) => c.body as { projectId?: string; filter: { q?: string } });
 		expect(bodies.at(-1)?.projectId).toBeUndefined();
-		expect(bodies.at(-1)?.filter.q).toBe("proveedor");
+		expect(bodies.at(-1)?.filter.q).toBe("vendor");
 		// Typing fast sends one request, not one per key.
 		expect(bodies.filter((b) => b.filter.q !== undefined).length).toBe(1);
 	});
 
 	it("filters commands, finds projects and runs them", async () => {
 		const { user, path } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
-		await user.type(field(dialog), "operac");
+		await user.type(field(dialog), "operat");
 		await user.click(
-			await within(dialog).findByRole("option", { name: /Operaciones/ }),
+			await within(dialog).findByRole("option", { name: /Operations/ }),
 		);
 		await waitFor(() => expect(path()).toMatch(/^\/w\/acme\/p\/OPS/));
 	});
 
 	it("changes the theme from the palette", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		await user.type(field(dialog), "tema oscuro");
@@ -217,7 +217,7 @@ describe("command palette", () => {
 
 	it("lists only what a guest can do", async () => {
 		const { user } = await open(LIST, guestDb);
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		expect(
@@ -232,22 +232,22 @@ describe("command palette", () => {
 		expect(
 			within(dialog).getByRole("option", { name: /Ir al tablero/ }),
 		).toBeInTheDocument();
-		await user.type(field(dialog), "Nueva");
+		await user.type(field(dialog), "Fresh");
 		expect(
 			within(dialog).queryByRole("option", { name: /Nueva tarea/ }),
 		).toBeNull();
 		await user.clear(field(dialog));
-		await user.type(field(dialog), "Operaciones");
+		await user.type(field(dialog), "Operations");
 		await waitFor(() =>
 			expect(
-				within(dialog).queryByRole("option", { name: /Operaciones/ }),
+				within(dialog).queryByRole("option", { name: /Operations/ }),
 			).toBeNull(),
 		);
 	});
 
 	it("says so when nothing matches", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		await user.type(field(dialog), "zzzqqq");
@@ -262,7 +262,7 @@ describe("command palette", () => {
 			workspaceId: "w1",
 			projectId: "p1",
 			ownerId: "u1",
-			name: "Mis cosas",
+			name: "My things",
 			shared: false,
 			config: {
 				layout: "list",
@@ -274,8 +274,8 @@ describe("command palette", () => {
 			updatedAt: 1,
 		};
 		const { user } = await open(`${LIST}?view=v1`, { views: [view] });
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
-		await user.click(await screen.findByRole("button", { name: "Mis cosas" }));
+		await screen.findByRole("link", { name: "Prepare the launch" });
+		await user.click(await screen.findByRole("button", { name: "My things" }));
 		await user.click(await screen.findByRole("menuitem", { name: "Eliminar" }));
 		const confirm = await screen.findByRole("dialog", {
 			name: /Eliminar la vista/,
@@ -290,7 +290,7 @@ describe("command palette", () => {
 
 	it("has no accessibility violations", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Control>}k{/Control}");
 		const dialog = await palette();
 		await user.type(field(dialog), "pul");

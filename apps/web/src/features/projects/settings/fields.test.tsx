@@ -26,13 +26,13 @@ const calls = (
 
 const text = makeField({
 	id: "f2",
-	name: "Notas",
+	name: "Notes",
 	kind: "text",
 	options: [],
 	position: "a1",
 });
 
-describe("project settings: Campos", () => {
+describe("project settings: 'Campos'", () => {
 	it("is a tab of the project settings", async () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/settings");
 		await user.click(await screen.findByRole("link", { name: "Campos" }));
@@ -60,7 +60,7 @@ describe("project settings: Campos", () => {
 		for (const [label, kind] of kinds) {
 			await user.type(
 				await screen.findByRole("textbox", { name: "Nombre del campo" }),
-				`Campo ${kind}`,
+				`Field ${kind}`,
 			);
 			await user.click(screen.getByRole("combobox", { name: "Tipo de campo" }));
 			await user.click(await screen.findByRole("option", { name: label }));
@@ -70,12 +70,12 @@ describe("project settings: Campos", () => {
 			);
 			expect(
 				await screen.findByRole("textbox", {
-					name: `Nombre del campo Campo ${kind}`,
+					name: `Nombre del campo Field ${kind}`,
 				}),
 			).toBeInTheDocument();
 		}
 		expect(calls(db, "POST", "/projects/p1/fields").map((c) => c.body)).toEqual(
-			kinds.map(([, kind]) => ({ name: `Campo ${kind}`, kind })),
+			kinds.map(([, kind]) => ({ name: `Field ${kind}`, kind })),
 		);
 	});
 
@@ -85,7 +85,7 @@ describe("project settings: Campos", () => {
 		});
 		await user.type(
 			await screen.findByRole("textbox", { name: "Nombre del campo" }),
-			"cliente",
+			"client",
 		);
 		await user.click(screen.getByRole("button", { name: "Añadir campo" }));
 		expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -98,13 +98,13 @@ describe("project settings: Campos", () => {
 			db: { customFields: [makeField()] },
 		});
 		const input = await screen.findByRole("textbox", {
-			name: "Nombre del campo Cliente",
+			name: "Nombre del campo Client",
 		});
 		await user.clear(input);
-		await user.type(input, "Empresa{Enter}");
-		await waitFor(() => expect(db.customFields[0]?.name).toBe("Empresa"));
+		await user.type(input, "Company{Enter}");
+		await waitFor(() => expect(db.customFields[0]?.name).toBe("Company"));
 		expect(calls(db, "PATCH", "/fields/f1")[0]?.body).toEqual({
-			name: "Empresa",
+			name: "Company",
 		});
 	});
 
@@ -112,10 +112,8 @@ describe("project settings: Campos", () => {
 		const { user, db } = await renderApp(URL, {
 			db: { customFields: [makeField(), text] },
 		});
-		const up = await screen.findByRole("button", { name: "Subir Notas" });
-		expect(
-			screen.getByRole("button", { name: "Subir Cliente" }),
-		).toBeDisabled();
+		const up = await screen.findByRole("button", { name: "Subir Notes" });
+		expect(screen.getByRole("button", { name: "Subir Client" })).toBeDisabled();
 		await user.click(up);
 		await waitFor(() =>
 			expect(calls(db, "POST", "/fields/f2/move")[0]?.body).toEqual({
@@ -123,17 +121,17 @@ describe("project settings: Campos", () => {
 			}),
 		);
 		expect(
-			await screen.findByText("Notas: posición 1 de 2"),
+			await screen.findByText("Notes: posición 1 de 2"),
 		).toBeInTheDocument();
 		await waitFor(() => {
 			const names = screen
 				.getAllByRole("textbox", { name: /^Nombre del campo / })
 				.map((i) => (i as HTMLInputElement).value);
-			expect(names).toEqual(["Notas", "Cliente"]);
+			expect(names).toEqual(["Notes", "Client"]);
 		});
 		// The pressed button stayed under the keyboard: the pair just swapped.
 		await waitFor(() =>
-			expect(screen.getByRole("button", { name: "Bajar Notas" })).toHaveFocus(),
+			expect(screen.getByRole("button", { name: "Bajar Notes" })).toHaveFocus(),
 		);
 	});
 
@@ -142,11 +140,11 @@ describe("project settings: Campos", () => {
 			db: { customFields: [makeField()] },
 		});
 		const list = await screen.findByRole("list", {
-			name: "Opciones de Cliente",
+			name: "Opciones de Client",
 		});
 		expect(within(list).getAllByRole("listitem")).toHaveLength(2);
 		await user.type(
-			screen.getByRole("textbox", { name: "Añadir una opción a Cliente" }),
+			screen.getByRole("textbox", { name: "Añadir una opción a Client" }),
 			"Initech",
 		);
 		await user.click(screen.getByRole("button", { name: "Añadir opción" }));
@@ -222,7 +220,7 @@ describe("project settings: Campos", () => {
 			},
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Borrar Cliente" }),
+			await screen.findByRole("button", { name: "Borrar Client" }),
 		);
 		let dialog = await screen.findByRole("dialog");
 		expect(
@@ -233,11 +231,9 @@ describe("project settings: Campos", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(db.customFields).toHaveLength(1);
-		expect(
-			screen.getByRole("button", { name: "Borrar Cliente" }),
-		).toHaveFocus();
+		expect(screen.getByRole("button", { name: "Borrar Client" })).toHaveFocus();
 
-		await user.click(screen.getByRole("button", { name: "Borrar Cliente" }));
+		await user.click(screen.getByRole("button", { name: "Borrar Client" }));
 		dialog = await screen.findByRole("dialog");
 		await within(dialog).findByText(/2 tareas perderán/);
 		await user.click(within(dialog).getByRole("button", { name: "Borrar" }));
@@ -252,7 +248,7 @@ describe("project settings: Campos", () => {
 		const { db } = await renderApp(URL, {
 			db: { ...asGuest, customFields: [makeField()] },
 		});
-		expect(await screen.findByText("Cliente")).toBeInTheDocument();
+		expect(await screen.findByText("Client")).toBeInTheDocument();
 		expect(screen.getByRole("note")).toHaveTextContent(
 			"Solo puedes ver los campos",
 		);

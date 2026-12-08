@@ -28,9 +28,9 @@ describe("projects in the sidebar", () => {
 		await renderApp("/w/acme");
 		const nav = await sidebar();
 		const links = await within(nav).findAllByRole("link");
-		expect(links.map((l) => l.textContent)).toEqual(["Operaciones", "Pulso"]);
+		expect(links.map((l) => l.textContent)).toEqual(["Operations", "Pulso"]);
 		expect(links[1]).toHaveAttribute("href", "/w/acme/p/PUL");
-		expect(within(nav).queryByText("Archivo viejo")).not.toBeInTheDocument();
+		expect(within(nav).queryByText("Old archive")).not.toBeInTheDocument();
 	});
 
 	it("marks the project being looked at", async () => {
@@ -60,7 +60,7 @@ describe("projects in the sidebar", () => {
 	it("shows a guest only what they were given", async () => {
 		await renderApp("/w/acme", { db: asGuest(["p2"]) });
 		const links = await within(await sidebar()).findAllByRole("link");
-		expect(links.map((l) => l.textContent)).toEqual(["Operaciones"]);
+		expect(links.map((l) => l.textContent)).toEqual(["Operations"]);
 	});
 });
 
@@ -74,7 +74,7 @@ describe("projects page", () => {
 		const pulso = within(list).getByRole("link", { name: /Pulso/ });
 		expect(pulso).toHaveAttribute("href", "/w/acme/p/PUL");
 		expect(pulso).toHaveTextContent("PUL");
-		expect(pulso).toHaveTextContent("El tablero del equipo");
+		expect(pulso).toHaveTextContent("The team board");
 		expect(document.title).toBe("Inicio · Acme · Pulso");
 		await expectNoA11yViolations();
 	});
@@ -133,12 +133,12 @@ describe("projects page", () => {
 			name: "Archivados (1)",
 		});
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
-		expect(screen.queryByText("Archivo viejo")).not.toBeInTheDocument();
+		expect(screen.queryByText("Old archive")).not.toBeInTheDocument();
 		await user.click(toggle);
 		expect(toggle).toHaveAttribute("aria-expanded", "true");
-		expect(screen.getByText("Archivo viejo")).toBeInTheDocument();
+		expect(screen.getByText("Old archive")).toBeInTheDocument();
 		await user.click(
-			screen.getByRole("button", { name: "Restaurar Archivo viejo" }),
+			screen.getByRole("button", { name: "Restaurar Old archive" }),
 		);
 		await waitFor(() =>
 			expect(db.calls.at(-1)).toMatchObject({
@@ -147,11 +147,11 @@ describe("projects page", () => {
 			}),
 		);
 		// It is active again: in the sidebar, and the folded section is gone.
-		await within(await sidebar()).findByRole("link", { name: "Archivo viejo" });
+		await within(await sidebar()).findByRole("link", { name: "Old archive" });
 		expect(
 			screen.queryByRole("button", { name: /^Archivados/ }),
 		).not.toBeInTheDocument();
-		expect(await screen.findByText("Se restauró Archivo viejo")).toBeVisible();
+		expect(await screen.findByText("Se restauró Old archive")).toBeVisible();
 		expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
 	});
 
@@ -174,11 +174,11 @@ describe("projects page", () => {
 			await screen.findByRole("button", { name: "Archivados (1)" }),
 		);
 		await user.click(
-			screen.getByRole("button", { name: "Restaurar Archivo viejo" }),
+			screen.getByRole("button", { name: "Restaurar Old archive" }),
 		);
 		expect(
 			await screen.findByText(
-				"El enlace público de Archivo viejo vuelve a funcionar",
+				"El enlace público de Old archive vuelve a funcionar",
 			),
 		).toBeVisible();
 		expect(db.reads).toContain("/projects/p3/public-link");
@@ -192,9 +192,9 @@ describe("projects page", () => {
 			await screen.findByRole("button", { name: "Archivados (1)" }),
 		);
 		await first.user.click(
-			screen.getByRole("button", { name: "Restaurar Archivo viejo" }),
+			screen.getByRole("button", { name: "Restaurar Old archive" }),
 		);
-		expect(await screen.findByText("Se restauró Archivo viejo")).toBeVisible();
+		expect(await screen.findByText("Se restauró Old archive")).toBeVisible();
 		await waitFor(() =>
 			expect(first.db.reads).toContain("/projects/p3/public-link"),
 		);
@@ -207,16 +207,16 @@ describe("projects page", () => {
 			await screen.findByRole("button", { name: "Archivados (1)" }),
 		);
 		await second.user.click(
-			screen.getByRole("button", { name: "Restaurar Archivo viejo" }),
+			screen.getByRole("button", { name: "Restaurar Old archive" }),
 		);
-		expect(await screen.findByText("Se restauró Archivo viejo")).toBeVisible();
+		expect(await screen.findByText("Se restauró Old archive")).toBeVisible();
 		expect(second.db.reads.some((r) => r.endsWith("/public-link"))).toBe(false);
 	});
 
 	it("archives from the row menu and hands focus to the heading", async () => {
 		const { user, db } = await renderApp("/w/acme");
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Operaciones" }),
+			await screen.findByRole("button", { name: "Acciones de Operations" }),
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Archivar" }));
 		await waitFor(() =>
@@ -229,7 +229,7 @@ describe("projects page", () => {
 			expect(
 				within(
 					screen.getByRole("navigation", { name: "Proyectos" }),
-				).queryByText("Operaciones"),
+				).queryByText("Operations"),
 			).not.toBeInTheDocument(),
 		);
 		expect(
@@ -238,7 +238,7 @@ describe("projects page", () => {
 		expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
 	});
 
-	it("gives a guest no row menu and no Restaurar", async () => {
+	it("gives a guest no row menu and no 'Restaurar'", async () => {
 		const { user } = await renderApp("/w/acme", {
 			db: { ...asGuest(["p1", "p3"]) },
 		});
@@ -249,7 +249,7 @@ describe("projects page", () => {
 		await user.click(
 			await screen.findByRole("button", { name: "Archivados (1)" }),
 		);
-		expect(screen.getByText("Archivo viejo")).toBeInTheDocument();
+		expect(screen.getByText("Old archive")).toBeInTheDocument();
 		expect(
 			screen.queryByRole("button", { name: /^Restaurar/ }),
 		).not.toBeInTheDocument();
@@ -302,7 +302,7 @@ describe("project dialog", () => {
 		await user.tab(); // chosen icon
 		await user.keyboard("{ArrowRight}{ArrowRight}"); // box -> rocket -> code
 		await user.tab(); // description
-		await user.keyboard("El sitio");
+		await user.keyboard("The site");
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear proyecto" }),
 		);
@@ -315,7 +315,7 @@ describe("project dialog", () => {
 				key: "PW",
 				color: "teal",
 				icon: "code",
-				description: "El sitio",
+				description: "The site",
 				visibility: "workspace",
 				teamIds: [],
 			},
@@ -402,11 +402,11 @@ describe("project dialog", () => {
 
 	it("restricts to chosen teams", async () => {
 		const { user, db, dialog } = await openCreate({
-			db: { teams: { w1: [makeTeam({ id: "t1", name: "Diseño" })] } },
+			db: { teams: { w1: [makeTeam({ id: "t1", name: "Design" })] } },
 		});
 		await user.type(
 			within(dialog).getByRole("textbox", { name: /Nombre/ }),
-			"Interno",
+			"Internal",
 		);
 		expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
 		await user.click(
@@ -415,7 +415,7 @@ describe("project dialog", () => {
 			}),
 		);
 		await user.click(
-			await within(dialog).findByRole("checkbox", { name: "Diseño" }),
+			await within(dialog).findByRole("checkbox", { name: "Design" }),
 		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear proyecto" }),
@@ -444,14 +444,14 @@ describe("project dialog", () => {
 	it("edits from the row menu and sends only what changed", async () => {
 		const { user, db } = await renderApp("/w/acme");
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Operaciones" }),
+			await screen.findByRole("button", { name: "Acciones de Operations" }),
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Editar" }));
 		const dialog = await screen.findByRole("dialog", {
 			name: "Editar proyecto",
 		});
 		expect(within(dialog).getByRole("textbox", { name: /Nombre/ })).toHaveValue(
-			"Operaciones",
+			"Operations",
 		);
 		expect(within(dialog).getByRole("textbox", { name: /Clave/ })).toHaveValue(
 			"OPS",
@@ -461,7 +461,7 @@ describe("project dialog", () => {
 		).not.toBeInTheDocument();
 		const name = within(dialog).getByRole("textbox", { name: /Nombre/ });
 		await user.clear(name);
-		await user.type(name, "Operaciones 2");
+		await user.type(name, "Operations 2");
 		// Editing an existing project never re-suggests its key.
 		expect(within(dialog).getByRole("textbox", { name: /Clave/ })).toHaveValue(
 			"OPS",
@@ -471,14 +471,14 @@ describe("project dialog", () => {
 			expect(db.calls.at(-1)).toMatchObject({
 				method: "PATCH",
 				path: "/projects/p2",
-				body: { name: "Operaciones 2" },
+				body: { name: "Operations 2" },
 			}),
 		);
-		expect(db.calls.at(-1)?.body).toEqual({ name: "Operaciones 2" });
+		expect(db.calls.at(-1)?.body).toEqual({ name: "Operations 2" });
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
 		);
-		await within(await sidebar()).findByRole("link", { name: "Operaciones 2" });
+		await within(await sidebar()).findByRole("link", { name: "Operations 2" });
 	});
 
 	it("shows the server's message when the project cannot be edited", async () => {
@@ -494,7 +494,7 @@ describe("project dialog", () => {
 			},
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Operaciones" }),
+			await screen.findByRole("button", { name: "Acciones de Operations" }),
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Editar" }));
 		const dialog = await screen.findByRole("dialog", {
@@ -526,7 +526,7 @@ describe("project fixes of the final wave", () => {
 			},
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Operaciones" }),
+			await screen.findByRole("button", { name: "Acciones de Operations" }),
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Archivar" }));
 		expect(
@@ -561,7 +561,7 @@ describe("project fixes of the final wave", () => {
 	it("shows the key conflict of an edit as sent, with the suggestion", async () => {
 		const { user } = await renderApp("/w/acme");
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Operaciones" }),
+			await screen.findByRole("button", { name: "Acciones de Operations" }),
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Editar" }));
 		const dialog = await screen.findByRole("dialog", {
@@ -586,13 +586,13 @@ describe("project fixes of the final wave", () => {
 		const created = await fetch("/api/v1/workspaces/w1/projects", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ name: "Nuevo", key: "OLD" }),
+			body: JSON.stringify({ name: "New", key: "OLD" }),
 		});
 		expect(created.status).toBe(409);
 		const ok = await fetch("/api/v1/workspaces/w1/projects", {
 			method: "POST",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ name: "Nuevo", key: "NEW" }),
+			body: JSON.stringify({ name: "New", key: "NEW" }),
 		});
 		expect(ok.status).toBe(201);
 		const body = (await ok.json()) as { statuses: unknown[] };

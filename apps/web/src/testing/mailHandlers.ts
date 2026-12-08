@@ -84,7 +84,7 @@ interface Issue {
 }
 
 /**
- * Administración → Correo, in the server's order of checks (`routes/mail.ts`, `mailSettings.ts`):
+ * «Administración → Correo», in the server's order of checks (`routes/mail.ts`, `mailSettings.ts`):
  * session (401), installation admin (403), the environment (409 on save), then the input (422).
  * Saving or clearing moves `instance.mail`, as `InstanceDTO.mail` follows the configuration.
  */

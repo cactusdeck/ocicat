@@ -430,7 +430,7 @@ describe("task changes refresh searches and counts", () => {
 	it("creating a task", async () => {
 		await refreshed(
 			() => useCreateTask(),
-			(m) => m.mutateAsync({ projectId: "p1", title: "Nueva" }),
+			(m) => m.mutateAsync({ projectId: "p1", title: "Fresh" }),
 		);
 	});
 

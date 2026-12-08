@@ -13,7 +13,7 @@ describe("describeError", () => {
 		["timeout", 408, "errors.timeout"],
 		["storage_full", 507, "errors.storageFull"],
 	] as const)("shows %s with its own translated text", (code, status, key) => {
-		const err = new ApiError(code, "mensaje del servidor", status);
+		const err = new ApiError(code, "server message", status);
 		expect(describeError(err)).toEqual({ form: t(key) });
 		expect(t(key)).not.toBe(key);
 	});

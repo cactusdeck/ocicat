@@ -86,7 +86,7 @@ describe("cache refreshes of the final wave", () => {
 		const before = readsOf(db, "/workspaces/w1/tasks/PUL-1");
 		await both.result.current.rename.mutateAsync({
 			id: "p1-s2",
-			name: "En marcha",
+			name: "Under way",
 		});
 		await waitFor(() =>
 			expect(readsOf(db, "/workspaces/w1/tasks/PUL-1")).toBe(before + 1),

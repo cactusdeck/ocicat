@@ -9,9 +9,9 @@ import { asGuest, manyProjectsDb, roadmapDb } from "./roadmapTestKit";
 vi.mock("../../api/today", () => ({ todayISO: () => "2026-06-15" }));
 
 const ROUTE = "/w/acme/roadmap";
-const LAUNCH = "Épica PUL-1, del 3 al 28 de junio, 40 %, Lanzamiento";
+const LAUNCH = "Épica PUL-1, del 3 al 28 de junio, 40 %, Launch";
 const PLATFORM =
-	"Épica PUL-3, del 1 de enero de 2025 al 1 de enero de 2028, 0 %, Plataforma";
+	"Épica PUL-3, del 1 de enero de 2025 al 1 de enero de 2028, 0 %, Platform";
 
 beforeEach(() => {
 	localStorage.clear();
@@ -131,7 +131,7 @@ describe("the Roadmap page", () => {
 			id: "t20",
 			ref: "PUL-20",
 			number: 20,
-			title: "Solo fin",
+			title: "End only",
 			startDate: null,
 			dueDate: "2026-09-01",
 		} as never);
@@ -146,17 +146,15 @@ describe("the Roadmap page", () => {
 				.map((a) => a.textContent),
 		).toEqual(
 			expect.arrayContaining([
-				expect.stringContaining("Sin fechas aún"),
-				expect.stringContaining("Solo fin"),
+				expect.stringContaining("No dates yet"),
+				expect.stringContaining("End only"),
 			]),
 		);
 		const box = screen.getByRole("region", { name: "Línea de tiempo" });
 		expect(
-			within(box).queryByRole("link", { name: /Sin fechas aún/ }),
+			within(box).queryByRole("link", { name: /No dates yet/ }),
 		).toBeNull();
-		await user.click(
-			within(list).getByRole("link", { name: /Sin fechas aún/ }),
-		);
+		await user.click(within(list).getByRole("link", { name: /No dates yet/ }));
 		expect(await screen.findByRole("dialog")).toBeInTheDocument();
 	});
 
@@ -167,10 +165,10 @@ describe("the Roadmap page", () => {
 		});
 		expect(diamond).toHaveAttribute("href", "/w/acme/tasks?f=milestone:m1");
 		expect(diamond).toHaveAttribute("data-kind", "milestone");
-		expect(screen.queryByRole("link", { name: /Sin fecha,/ })).toBeNull();
+		expect(screen.queryByRole("link", { name: /No date,/ })).toBeNull();
 		await user.click(screen.getByRole("button", { name: "Tabla" }));
 		const table = await screen.findByRole("table");
-		const row = within(table).getByRole("row", { name: /^Sin fecha Hito/ });
+		const row = within(table).getByRole("row", { name: /^No date Hito/ });
 		expect(within(row).getByText("Sin fecha objetivo")).toBeInTheDocument();
 	});
 
@@ -189,9 +187,9 @@ describe("the Roadmap page", () => {
 				.getAllByRole("columnheader")
 				.map((c) => c.textContent),
 		).toEqual(["Nombre", "Tipo", "Proyecto", "Inicio", "Fin", "Progreso"]);
-		const epic = within(table).getByRole("row", { name: /Lanzamiento/ });
+		const epic = within(table).getByRole("row", { name: /Launch/ });
 		expect(
-			within(epic).getByRole("link", { name: "PUL-1 Lanzamiento" }),
+			within(epic).getByRole("link", { name: "PUL-1 Launch" }),
 		).toHaveAttribute("href", "/w/acme/t/PUL-1");
 		expect(within(epic).getByText("Épica")).toBeInTheDocument();
 		expect(within(epic).getByText("Pulso")).toBeInTheDocument();
@@ -199,7 +197,7 @@ describe("the Roadmap page", () => {
 		const beta = within(table).getByRole("row", { name: /Beta/ });
 		expect(within(beta).getByText("Hito")).toBeInTheDocument();
 		expect(within(beta).getByText("25 %")).toBeInTheDocument();
-		const noDates = within(table).getByRole("row", { name: /Sin fechas aún/ });
+		const noDates = within(table).getByRole("row", { name: /No dates yet/ });
 		expect(within(noDates).getAllByText("—").length).toBeGreaterThanOrEqual(2);
 		expect(
 			screen.queryByRole("region", { name: "Línea de tiempo" }),
@@ -215,7 +213,7 @@ describe("the Roadmap page", () => {
 	it("folds each of forty projects on its own and keeps every bar a link", async () => {
 		const { user } = await renderApp(ROUTE, { db: manyProjectsDb() });
 		const heads = await screen.findAllByRole("button", {
-			name: /^Proyecto \d\d$/,
+			name: /^Project \d\d$/,
 		});
 		expect(heads).toHaveLength(40);
 		expect(
@@ -298,7 +296,7 @@ describe("the Roadmap page", () => {
 					"GET /workspaces/w1/roadmap": {
 						status: 500,
 						code: "internal",
-						message: "Algo falló",
+						message: "Something failed",
 					},
 				},
 			},
@@ -323,7 +321,7 @@ describe("the Roadmap page", () => {
 		});
 		expect(
 			await screen.findByRole("link", {
-				name: "Epic PUL-1, June 3 to 28, 40%, Lanzamiento",
+				name: "Epic PUL-1, June 3 to 28, 40%, Launch",
 			}),
 		).toBeInTheDocument();
 	});

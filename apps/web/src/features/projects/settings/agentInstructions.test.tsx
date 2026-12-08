@@ -8,15 +8,15 @@ const PAGE = "/w/acme/p/PUL/settings/agents";
 describe("agent instructions (project settings)", () => {
 	it("shows what is stored and saves the new text", async () => {
 		const { user, db } = await renderApp(PAGE, {
-			db: { agentInstructions: { p1: "Responde en español." } },
+			db: { agentInstructions: { p1: "Answer in Spanish." } },
 		});
 		const box = await screen.findByRole("textbox", { name: "Instrucciones" });
-		expect(box).toHaveValue("Responde en español.");
+		expect(box).toHaveValue("Answer in Spanish.");
 		await user.clear(box);
-		await user.type(box, "Usa PUL- en los commits.");
+		await user.type(box, "Use PUL- in commits.");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
-			expect(db.agentInstructions.p1).toBe("Usa PUL- en los commits."),
+			expect(db.agentInstructions.p1).toBe("Use PUL- in commits."),
 		);
 		expect(
 			await screen.findByText("Instrucciones guardadas"),
@@ -24,7 +24,7 @@ describe("agent instructions (project settings)", () => {
 		expect(db.calls.at(-1)).toMatchObject({
 			method: "PATCH",
 			path: "/projects/p1/agent-instructions",
-			body: { agentInstructions: "Usa PUL- en los commits." },
+			body: { agentInstructions: "Use PUL- in commits." },
 		});
 	});
 
@@ -43,13 +43,13 @@ describe("agent instructions (project settings)", () => {
 		db.failures["PATCH /projects/p1/agent-instructions"] = {
 			status: 403,
 			code: "forbidden",
-			message: "No tienes permiso para hacer eso",
+			message: "You do not have permission for that",
 		};
 		const box = await screen.findByRole("textbox", { name: "Instrucciones" });
-		await user.type(box, "Hola");
+		await user.type(box, "Hello");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		expect(
-			await screen.findByText("No tienes permiso para hacer eso"),
+			await screen.findByText("You do not have permission for that"),
 		).toBeInTheDocument();
 	});
 

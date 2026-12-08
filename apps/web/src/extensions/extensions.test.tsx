@@ -34,41 +34,41 @@ function sampleModule(over: Partial<WebParts> = {}) {
 	const register = vi.fn(async (host: WebHost): Promise<WebParts> => {
 		hosts.push(host);
 		return {
-			routes: [{ path: "hello", element: <p>Ruta del módulo</p> }],
+			routes: [{ path: "hello", element: <p>Module route</p> }],
 			adminTabs: [
 				{
 					path: "audit",
 					label: () => host.t("ext.sample.audit"),
-					element: <p>Registro del módulo</p>,
+					element: <p>Module log</p>,
 				},
 			],
 			settingsTabs: [
 				{
 					path: "rules",
 					label: () => host.t("ext.sample.rules"),
-					element: <p>Reglas del módulo</p>,
+					element: <p>Module rules</p>,
 				},
 			],
 			projectTabs: [
 				{
 					path: "reports",
 					label: () => host.t("ext.sample.reports"),
-					element: <p>Informes del módulo</p>,
+					element: <p>Module reports</p>,
 				},
 			],
 			layouts: [
 				{
 					name: "table",
 					label: () => host.t("ext.sample.table"),
-					element: ({ projectKey }) => <p>Tabla de {projectKey}</p>,
+					element: ({ projectKey }) => <p>Table of {projectKey}</p>,
 				},
 			],
 			taskSections: [
 				{
 					id: "notes",
 					element: ({ taskId, projectId }) => (
-						<section aria-label="Notas del módulo">
-							Notas de {taskId} en {projectId}
+						<section aria-label="Module notes">
+							Notes of {taskId} in {projectId}
 						</section>
 					),
 				},
@@ -153,10 +153,10 @@ describe("with an extension's chunk", () => {
 				.slice(-2),
 		).toEqual(["Licencia", "Registro"]);
 		await user.click(within(nav).getByRole("link", { name: "Registro" }));
-		expect(await screen.findByText("Registro del módulo")).toBeInTheDocument();
+		expect(await screen.findByText("Module log")).toBeInTheDocument();
 		expect(path()).toBe("/admin/ext/sample/audit");
 		go("/w/acme/ext/sample/hello");
-		expect(await screen.findByText("Ruta del módulo")).toBeInTheDocument();
+		expect(await screen.findByText("Module route")).toBeInTheDocument();
 		go("/admin/people");
 		await screen.findByText("Beto Ruiz");
 		expect(importer).toHaveBeenCalledTimes(1);
@@ -185,7 +185,7 @@ describe("with an extension's chunk", () => {
 			await screen.findByRole("heading", { name: "No encontramos esa página" }),
 		).toBeInTheDocument();
 		go("/w/acme/ext/sample/hello");
-		expect(await screen.findByText("Ruta del módulo")).toBeInTheDocument();
+		expect(await screen.findByText("Module route")).toBeInTheDocument();
 	});
 
 	it("its settings and project tabs appear and their routes paint", async () => {
@@ -199,7 +199,7 @@ describe("with an extension's chunk", () => {
 		await user.click(
 			await within(settings).findByRole("link", { name: "Reglas" }),
 		);
-		expect(await screen.findByText("Reglas del módulo")).toBeInTheDocument();
+		expect(await screen.findByText("Module rules")).toBeInTheDocument();
 		expect(path()).toBe("/w/acme/settings/ext/sample/rules");
 		go("/w/acme/p/PUL/board");
 		const project = await screen.findByRole("navigation", {
@@ -208,7 +208,7 @@ describe("with an extension's chunk", () => {
 		await user.click(
 			await within(project).findByRole("link", { name: "Informes" }),
 		);
-		expect(await screen.findByText("Informes del módulo")).toBeInTheDocument();
+		expect(await screen.findByText("Module reports")).toBeInTheDocument();
 		expect(path()).toBe("/w/acme/p/PUL/ext/sample/reports");
 	});
 
@@ -222,13 +222,13 @@ describe("with an extension's chunk", () => {
 			},
 		});
 		const notes = await screen.findByRole("region", {
-			name: "Notas del módulo",
+			name: "Module notes",
 		});
-		expect(notes).toHaveTextContent("Notas de t1 en p1");
+		expect(notes).toHaveTextContent("Notes of t1 in p1");
 		const dev = (
 			await screen.findByRole("heading", { level: 2, name: "Desarrollo" })
 		).closest("section");
-		if (!dev) throw new Error("no Desarrollo section");
+		if (!dev) throw new Error("no development section");
 		expect(
 			dev.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
@@ -247,7 +247,7 @@ describe("with an extension's chunk", () => {
 		await user.click(
 			await within(project).findByRole("link", { name: "Tabla" }),
 		);
-		expect(await screen.findByText("Tabla de PUL")).toBeInTheDocument();
+		expect(await screen.findByText("Table of PUL")).toBeInTheDocument();
 		expect(path()).toBe("/w/acme/p/PUL/view/ext:sample.table");
 	});
 
@@ -256,7 +256,7 @@ describe("with an extension's chunk", () => {
 		const first = await renderApp("/w/acme/p/PUL/view/ext:sample.table", {
 			db: { instance: withExtension() },
 		});
-		await screen.findByText("Tabla de PUL");
+		await screen.findByText("Table of PUL");
 		expect(localStorage.getItem("pulso.layout.p1")).toBe("ext:sample.table");
 		first.go("/w/acme/p/PUL?f=priority:high");
 		await waitFor(() =>
@@ -276,7 +276,7 @@ describe("with an extension's chunk", () => {
 			"/w/acme/p/PUL/view/ext:sample.table?view=v1",
 		);
 		link.click();
-		expect(await screen.findByText("Tabla de PUL")).toBeInTheDocument();
+		expect(await screen.findByText("Table of PUL")).toBeInTheDocument();
 		expect(path()).toBe("/w/acme/p/PUL/view/ext:sample.table?view=v1");
 	});
 
@@ -286,7 +286,7 @@ describe("with an extension's chunk", () => {
 		await renderApp("/w/acme/ext/sample/hello", {
 			db: { instance: withExtension() },
 		});
-		await screen.findByText("Ruta del módulo");
+		await screen.findByText("Module route");
 		const qc = new QueryClient();
 		invalidateFor(qc, {
 			type: "ext",
@@ -335,7 +335,7 @@ describe("with an extension's chunk", () => {
 		await renderApp("/w/acme/ext/sample/hello", {
 			db: { instance: withExtension() },
 		});
-		await screen.findByText("Ruta del módulo");
+		await screen.findByText("Module route");
 		const host = hosts[0];
 		if (!host) throw new Error("not registered");
 		expect(host.t("ext.sample.hello", { name: "Ana" })).toBe("Hola, Ana");
@@ -351,22 +351,22 @@ describe("with an extension's chunk", () => {
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		const { hosts } = sampleModule({
 			adminTabs: [
-				{ path: "../up", label: () => "Arriba", element: <p>x</p> },
+				{ path: "../up", label: () => "Up", element: <p>x</p> },
 				{
 					path: "fine",
-					label: "Fijo" as unknown as () => string,
+					label: "Fixed" as unknown as () => string,
 					element: <p>y</p>,
 				},
 			],
 			messages: {
-				es: { "views.save": "Pisado", "ext.other.x": "Otro" },
+				es: { "views.save": "Pisado", "ext.other.x": "Other" },
 				en: {},
 			},
 		});
 		const { go } = await renderApp("/w/acme/ext/sample/hello", {
 			db: { instance: withExtension() },
 		});
-		await screen.findByText("Ruta del módulo");
+		await screen.findByText("Module route");
 		expect(hosts[0]?.t("ext.other.x")).toBe("ext.other.x");
 		go("/w/acme/p/PUL/board");
 		// Pulso's own words stay its own.
@@ -402,9 +402,9 @@ describe("a module that fails", () => {
 	it("`register` that throws, or answers garbage, leaves no slots and nothing on screen", async () => {
 		for (const register of [
 			async () => {
-				throw new Error("módulo roto");
+				throw new Error("broken module");
 			},
-			async () => "basura",
+			async () => "garbage",
 			async () => null,
 		]) {
 			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -418,7 +418,7 @@ describe("a module that fails", () => {
 			await waitFor(() => expect(warn).toHaveBeenCalled());
 			// Community's own: Tablero, Lista, Backlog, Cronograma, Calendario and Ajustes.
 			expect(within(project).getAllByRole("link")).toHaveLength(6);
-			expect(screen.queryByText(/módulo roto|basura/)).toBeNull();
+			expect(screen.queryByText(/broken module|garbage/)).toBeNull();
 			expect(activeExtension()).toBeNull();
 			view.unmount();
 			const { resetExtensionsForTests } = await import("./registry");
@@ -435,7 +435,7 @@ describe("a module that fails", () => {
 				{
 					id: "boom",
 					element: () => {
-						throw new Error("sección rota");
+						throw new Error("broken section");
 					},
 				},
 			],
@@ -444,10 +444,10 @@ describe("a module that fails", () => {
 			db: { instance: withExtension(), tasks: [makeTask({ number: 1 })] },
 		});
 		expect(
-			await screen.findByRole("heading", { level: 1, name: "Tarea 1" }),
+			await screen.findByRole("heading", { level: 1, name: "Task 1" }),
 		).toBeInTheDocument();
 		await waitFor(() => expect(warn).toHaveBeenCalled());
-		expect(screen.queryByText(/sección rota/)).toBeNull();
+		expect(screen.queryByText(/broken section/)).toBeNull();
 	});
 });
 
@@ -486,7 +486,7 @@ describe("a module that fails (round 1)", () => {
 					label: () => "Tabla",
 					element: ({ projectKey }) => {
 						if (projectKey === "PUL") throw new Error("vista rota");
-						return <p>Tabla de {projectKey}</p>;
+						return <p>Table of {projectKey}</p>;
 					},
 				},
 			],
@@ -495,12 +495,12 @@ describe("a module that fails (round 1)", () => {
 		const { go } = await renderApp("/w/acme/p/OPS/view/ext:sample.table", {
 			db: { instance: withExtension() },
 		});
-		expect(await screen.findByText("Tabla de OPS")).toBeInTheDocument();
+		expect(await screen.findByText("Table of OPS")).toBeInTheDocument();
 		go("/w/acme/p/PUL/view/ext:sample.table");
 		await waitFor(() => expect(warn).toHaveBeenCalled());
-		await waitFor(() => expect(screen.queryByText("Tabla de OPS")).toBeNull());
+		await waitFor(() => expect(screen.queryByText("Table of OPS")).toBeNull());
 		go("/w/acme/p/OPS/view/ext:sample.table");
-		expect(await screen.findByText("Tabla de OPS")).toBeInTheDocument();
+		expect(await screen.findByText("Table of OPS")).toBeInTheDocument();
 	});
 
 	it("an `invalidate` that throws or rejects is a warning, never an unhandled rejection", async () => {
@@ -622,13 +622,13 @@ describe("the reload notice", () => {
 		const { db } = await renderApp("/w/acme/ext/sample/hello", {
 			db: { instance: withExtension() },
 		});
-		await screen.findByText("Ruta del módulo");
+		await screen.findByText("Module route");
 		await waitFor(() => expect(realtime.open).toBe(1));
 		instanceAs(db, makeInstance());
 		act(() => realtime.drop());
 		expect(await screen.findByText(NOTICE, {}, { timeout: 6000 })).toBeTruthy();
 		// The module stays until the page reloads.
-		expect(screen.getByText("Ruta del módulo")).toBeInTheDocument();
+		expect(screen.getByText("Module route")).toBeInTheDocument();
 	}, 10_000);
 
 	it("does not appear while /instance says what the page loaded", async () => {
@@ -637,7 +637,7 @@ describe("the reload notice", () => {
 		const { db } = await renderApp("/w/acme/ext/sample/hello", {
 			db: { instance: withExtension() },
 		});
-		await screen.findByText("Ruta del módulo");
+		await screen.findByText("Module route");
 		await waitFor(() => expect(realtime.open).toBe(1));
 		const before = db.reads.length;
 		act(() => realtime.event(themeEvent(1)));
@@ -653,7 +653,7 @@ describe("a brand changed while the extension is active", () => {
 			db.reads.filter((r) => r === "/instance").length;
 		const realtime = installRealtime();
 		// Control: with Pulso's brand the sign-in screens say it.
-		const { db, go } = await renderApp("/unsubscribe/un-enlace", {});
+		const { db, go } = await renderApp("/unsubscribe/a-link", {});
 		expect(await screen.findByText("Funciona con Pulso")).toBeInTheDocument();
 		await go("/w/acme/p/PUL/board");
 		await screen.findByRole("navigation", { name: "Secciones del proyecto" });
@@ -667,7 +667,7 @@ describe("a brand changed while the extension is active", () => {
 			realtime.event({ type: "theme", workspaceId: "w1", version: 0, at: 1 }),
 		);
 		await waitFor(() => expect(reads(db)).toBeGreaterThan(before));
-		await go("/unsubscribe/un-enlace");
+		await go("/unsubscribe/a-link");
 		await screen.findByRole("heading", { level: 1 });
 		expect(screen.queryByText("Funciona con Pulso")).toBeNull();
 	});

@@ -36,13 +36,13 @@ const BOM = String.fromCharCode(0xfeff);
 // signed here. Secrets are read from the page and never printed.
 test.describe.configure({ mode: "serial" });
 
-const PROJECT = { name: "Integraciones", key: "INT" };
-const TASK = "Conectar el pago con la pasarela";
-const FORMULA = '=HYPERLINK("https://example.com","clic")';
-const SHARED = { name: "Compartido con invitados", key: "CMP" };
-const SHARED_TASK = "Tarea compartida";
-const GUEST = { name: "Iris Invitada", email: "iris@example.com" };
-const MILESTONE = "Entrega de integraciones";
+const PROJECT = { name: "Wiring", key: "INT" };
+const TASK = "Connect the payment to the gateway";
+const FORMULA = '=HYPERLINK("https://example.com","click")';
+const SHARED = { name: "Shared with guests", key: "CMP" };
+const SHARED_TASK = "Shared task";
+const GUEST = { name: "Iris Guest", email: "iris@example.com" };
+const MILESTONE = "Wiring delivery";
 const REPO = "acme/web";
 const PR = 12;
 const FIXTURES = join(__dirname, "fixtures");
@@ -139,7 +139,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 	const task = await admin.post<{ id: string; ref: string }>("/tasks", {
 		projectId,
 		title: TASK,
-		description: "Texto privado de la descripción",
+		description: "Private text of the description",
 	});
 	taskId = task.id;
 	taskRef = task.ref;
@@ -258,7 +258,7 @@ test("a. a webhook to a local receiver: signed, its body without texts, its hist
 			},
 			changes: ["priority"],
 		});
-		expect(call.body).not.toContain("Texto privado");
+		expect(call.body).not.toContain("Private text");
 
 		// The history lists both deliveries, delivered with their code.
 		await row
@@ -377,14 +377,14 @@ test("b. GitHub: a signed pull request moves the task to started, merged to done
 			action,
 			pull_request: {
 				number: PR,
-				title: `${taskRef} Pago con la pasarela`,
-				body: "Primera versión del pago.",
+				title: `${taskRef} Gateway payment`,
+				body: "First version of the payment.",
 				html_url: `https://github.com/${REPO}/pull/${PR}`,
 				state: action === "closed" ? "closed" : "open",
 				draft: false,
 				merged,
 				user: { login: "octocat" },
-				head: { ref: "feature/pago" },
+				head: { ref: "feature/payment" },
 			},
 			repository: { full_name: REPO, default_branch: "main" },
 		});
@@ -436,7 +436,7 @@ test("b. GitHub: a signed pull request moves the task to started, merged to done
 		);
 		await expect(
 			development.getByRole("link", {
-				name: new RegExp(escapeRegExp(`${taskRef} Pago con la pasarela`)),
+				name: new RegExp(escapeRegExp(`${taskRef} Gateway payment`)),
 			}),
 		).toHaveAttribute("href", `https://github.com/${REPO}/pull/${PR}`);
 		await expect(
@@ -493,24 +493,24 @@ test("c. the sample files of Jira, Linear and Trello: reviewed, imported, their 
 			file: "jira.csv",
 			projects: [
 				{ name: "Acme Web", tasks: 5 },
-				{ name: "Operaciones", tasks: 1 },
+				{ name: "Operations", tasks: 1 },
 			],
-			assigned: "Validar CVV",
+			assigned: "Validate CVV",
 		},
 		{
 			source: "Linear",
 			file: "linear.csv",
 			projects: [
-				{ name: "Ingeniería", tasks: 5 },
-				{ name: "Diseño", tasks: 1 },
+				{ name: "Engineering", tasks: 5 },
+				{ name: "Design", tasks: 1 },
 			],
-			assigned: "Informes mensuales",
+			assigned: "Monthly reports",
 		},
 		{
 			source: "Trello",
 			file: "trello.json",
-			projects: [{ name: "Lanzamiento app", tasks: 5 }],
-			assigned: "Diseñar pantalla de inicio",
+			projects: [{ name: "App launch", tasks: 5 }],
+			assigned: "Design the home screen",
 		},
 	];
 	try {
@@ -558,7 +558,7 @@ test("c. the sample files of Jira, Linear and Trello: reviewed, imported, their 
 				).toHaveText(ADMIN.name);
 				await expect(
 					page.getByRole("combobox", {
-						name: t("import.review.memberFor", { name: "Bruno Díaz" }),
+						name: t("import.review.memberFor", { name: "Bruno Diaz" }),
 					}),
 				).toHaveText(t("import.review.unassigned"));
 				await settled(page);
@@ -628,7 +628,7 @@ test("c. the sample files of Jira, Linear and Trello: reviewed, imported, their 
 			.click();
 		await expect(page).toHaveURL(new RegExp(`/w/${escapeRegExp(slug)}/p/`));
 		await expect(
-			page.getByRole("heading", { name: "Lanzamiento app", level: 1 }),
+			page.getByRole("heading", { name: "App launch", level: 1 }),
 		).toBeVisible();
 	} finally {
 		await context.close();
@@ -689,7 +689,7 @@ test("d. the workspace exported as JSON and CSV, with what the admin sees", asyn
 			}),
 		]);
 		// The imported tasks are in it too.
-		expect(doc.tasks.some((x) => x.title === "Validar CVV")).toBe(true);
+		expect(doc.tasks.some((x) => x.title === "Validate CVV")).toBe(true);
 
 		const csv = await downloaded(
 			page,
@@ -706,7 +706,7 @@ test("d. the workspace exported as JSON and CSV, with what the admin sees", asyn
 		expect(lines.some((l) => l.includes(`,${taskRef},`))).toBe(true);
 		// A title that starts like a formula goes out with a quote in front: no spreadsheet runs it.
 		expect(csv.text).toContain(
-			`"'=HYPERLINK(""https://example.com"",""clic"")"`,
+			`"'=HYPERLINK(""https://example.com"",""click"")"`,
 		);
 		expect(csv.text).not.toContain(`,"=HYPERLINK`);
 	} finally {

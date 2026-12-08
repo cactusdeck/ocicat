@@ -121,7 +121,7 @@ describe("board columns and cards", () => {
 				labels: [makeLabel({ id: "l1", name: "Bug" })],
 				tasks: [
 					inStatus(7, DOING, {
-						title: "Arreglar el login",
+						title: "Fix the login",
 						priority: "high",
 						labelIds: ["l1"],
 						subtasks: { total: 5, done: 2 },
@@ -132,13 +132,13 @@ describe("board columns and cards", () => {
 				],
 			},
 		});
-		const card = (await screen.findByText("Arreglar el login")).closest(
+		const card = (await screen.findByText("Fix the login")).closest(
 			"li",
 		) as HTMLElement;
 		expect(within(card).getByText("PUL-7")).toBeInTheDocument();
 		expect(within(card).getByRole("img", { name: "Prioridad: Alta" }));
 		expect(
-			within(card).getByRole("link", { name: "Arreglar el login" }),
+			within(card).getByRole("link", { name: "Fix the login" }),
 		).toHaveAttribute("href", "/w/acme/t/PUL-7");
 		expect(within(card).getByText("Bug")).toBeInTheDocument();
 		expect(within(card).getByText("2/5")).toBeInTheDocument();
@@ -174,25 +174,25 @@ describe("board columns and cards", () => {
 			db: {
 				tasks: [
 					inStatus(1, TODO),
-					inStatus(5, "p1-s5", { title: "Descartada" }),
+					inStatus(5, "p1-s5", { title: "Discarded" }),
 				],
 			},
 		});
 		const canceled = await column("Cancelado");
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		const toggle = within(canceled).getByRole("button", { name: /Cancelado/ });
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
-		expect(screen.queryByText("Descartada")).not.toBeInTheDocument();
+		expect(screen.queryByText("Discarded")).not.toBeInTheDocument();
 		expect(searches(db).some((b) => b.within?.key === "p1-s5")).toBe(false);
 		await user.click(toggle);
-		expect(await screen.findByText("Descartada")).toBeInTheDocument();
+		expect(await screen.findByText("Discarded")).toBeInTheDocument();
 	});
 
 	it("does not ask for the tasks of a column whose count is zero", async () => {
 		const { db } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: [inStatus(1, TODO)] },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		expect(
 			await within(await column("En curso")).findByText("Sin tareas aquí"),
 		).toBeInTheDocument();
@@ -207,10 +207,10 @@ describe("board columns and cards", () => {
 		const tasks = Array.from({ length: 60 }, (_, i) => inStatus(i + 1, TODO));
 		const { db } = await renderApp("/w/acme/p/PUL/board", { db: { tasks } });
 		const todo = await column("Por hacer");
-		await within(todo).findByText("Tarea 50");
-		expect(within(todo).queryByText("Tarea 51")).not.toBeInTheDocument();
+		await within(todo).findByText("Task 50");
+		expect(within(todo).queryByText("Task 51")).not.toBeInTheDocument();
 		fireIntersection(within(todo).getByRole("button", { name: "Cargar más" }));
-		expect(await within(todo).findByText("Tarea 60")).toBeInTheDocument();
+		expect(await within(todo).findByText("Task 60")).toBeInTheDocument();
 		expect(
 			searches(db).filter((b) => b.within?.key === TODO)[1]?.cursor,
 		).toEqual(expect.any(String));
@@ -222,7 +222,7 @@ describe("asking for the next page", () => {
 		const tasks = Array.from({ length: 60 }, (_, i) => inStatus(i + 1, TODO));
 		await renderApp("/w/acme/p/PUL/board", { db: { tasks } });
 		const todo = await column("Por hacer");
-		await within(todo).findByText("Tarea 50");
+		await within(todo).findByText("Task 50");
 		const more = within(todo).getByRole("button", { name: "Cargar más" });
 		// The margin only counts when the column's own scroll box is the root: against the
 		// window, the column clips the button and the margin does nothing.
@@ -244,17 +244,17 @@ describe("moving from the menu", () => {
 			db: { tasks: two() },
 		});
 		const todo = await column("Por hacer");
-		await within(todo).findByText("Tarea 2");
+		await within(todo).findByText("Task 2");
 		db.latency = 300;
 		await open(user, "PUL-2");
 		await choose(user, "En curso · Al principio");
 		const doing = await column("En curso");
 		const cards = await within(doing).findAllByRole("listitem");
 		expect(cards.map((c) => within(c).getByRole("link").textContent)).toEqual([
-			"Tarea 2",
-			"Tarea 3",
+			"Task 2",
+			"Task 3",
 		]);
-		expect(within(todo).queryByText("Tarea 2")).not.toBeInTheDocument();
+		expect(within(todo).queryByText("Task 2")).not.toBeInTheDocument();
 		expect(await headings()).toContain("En curso 2");
 		expect(db.tasks.find((t) => t.id === "t2")?.statusId).toBe(TODO);
 		await waitFor(() =>
@@ -281,14 +281,14 @@ describe("moving from the menu", () => {
 				afterTaskId: null,
 			}),
 		);
-		expect(await within(await column("En curso")).findByText("Tarea 1"));
+		expect(await within(await column("En curso")).findByText("Task 1"));
 	});
 
 	it("keeps the focus on the card's Mover button after it changes column", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: two() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		await open(user, "PUL-1");
 		await choose(user, "En curso · Al principio");
 		const doing = await column("En curso");
@@ -303,7 +303,7 @@ describe("moving from the menu", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: two() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		await open(user, "PUL-1");
 		await choose(user, "Por hacer · Al final");
 		await waitFor(() =>
@@ -315,7 +315,7 @@ describe("moving from the menu", () => {
 				within(todo)
 					.getAllByRole("listitem")
 					.map((c) => within(c).getByRole("link").textContent),
-			).toEqual(["Tarea 2", "Tarea 1"]),
+			).toEqual(["Task 2", "Task 1"]),
 		);
 	});
 
@@ -332,7 +332,7 @@ describe("moving from the menu", () => {
 				},
 			},
 		);
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		await open(user, "PUL-1");
 		await choose(user, "En curso · Al final");
 		await waitFor(() =>
@@ -342,7 +342,7 @@ describe("moving from the menu", () => {
 			within(await column("En curso"))
 				.getAllByRole("listitem")
 				.map((c) => within(c).getByRole("link").textContent),
-		).toEqual(["Tarea 2", "Tarea 1"]);
+		).toEqual(["Task 2", "Task 1"]);
 	});
 
 	it("with another order only the status travels and the card lands where the order puts it", async () => {
@@ -358,7 +358,7 @@ describe("moving from the menu", () => {
 				},
 			},
 		);
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		await open(user, "PUL-1");
 		expect(
 			screen.queryByRole("menuitem", { name: /Al final|Al principio/ }),
@@ -373,7 +373,7 @@ describe("moving from the menu", () => {
 				within(doing)
 					.getAllByRole("listitem")
 					.map((c) => within(c).getByRole("link").textContent),
-			).toEqual(["Tarea 1", "Tarea 3", "Tarea 2"]),
+			).toEqual(["Task 1", "Task 3", "Task 2"]),
 		);
 	});
 
@@ -387,7 +387,7 @@ describe("moving from the menu", () => {
 			const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 				db: { tasks: two() },
 			});
-			await within(await column("Por hacer")).findByText("Tarea 2");
+			await within(await column("Por hacer")).findByText("Task 2");
 			db.failures["POST /tasks/t2/move"] = { status, code, message };
 			db.latency = 100;
 			await open(user, "PUL-2");
@@ -398,10 +398,8 @@ describe("moving from the menu", () => {
 				),
 			).toBeInTheDocument();
 			const todo = await column("Por hacer");
-			expect(await within(todo).findByText("Tarea 2")).toBeInTheDocument();
-			expect(
-				within(await column("En curso")).queryByText("Tarea 2"),
-			).toBeNull();
+			expect(await within(todo).findByText("Task 2")).toBeInTheDocument();
+			expect(within(await column("En curso")).queryByText("Task 2")).toBeNull();
 			await waitFor(async () =>
 				expect(await headings()).toContain("Por hacer 2"),
 			);
@@ -412,7 +410,7 @@ describe("moving from the menu", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: two() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 2");
+		await within(await column("Por hacer")).findByText("Task 2");
 		server.use(http.post("/api/v1/tasks/t2/move", () => HttpResponse.error()));
 		await open(user, "PUL-2");
 		await choose(user, "En curso · Al principio");
@@ -422,7 +420,7 @@ describe("moving from the menu", () => {
 			),
 		).toBeInTheDocument();
 		expect(
-			await within(await column("Por hacer")).findByText("Tarea 2"),
+			await within(await column("Por hacer")).findByText("Task 2"),
 		).toBeInTheDocument();
 	});
 
@@ -431,13 +429,13 @@ describe("moving from the menu", () => {
 			"/w/acme/p/PUL/board?f=statusCategory:unstarted,started",
 			{ db: { tasks: two() } },
 		);
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		await open(user, "PUL-1");
 		await choose(user, "Hecho · Al principio");
 		expect(
 			await screen.findByText("PUL-1 se movió a Hecho, que este filtro oculta"),
 		).toBeInTheDocument();
-		expect(screen.queryByText("Tarea 1")).not.toBeInTheDocument();
+		expect(screen.queryByText("Task 1")).not.toBeInTheDocument();
 		await waitFor(async () =>
 			expect(await headings()).toContain("Por hacer 1"),
 		);
@@ -448,21 +446,21 @@ describe("moving from the menu", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: two() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		db.latency = 200;
 		await open(user, "PUL-1");
 		await choose(user, "Cancelado · Al principio");
 		await waitFor(async () =>
 			expect(await headings()).toContain("Cancelado 1"),
 		);
-		expect(screen.queryByText("Tarea 1")).not.toBeInTheDocument();
+		expect(screen.queryByText("Task 1")).not.toBeInTheDocument();
 	});
 
 	it("reloads each open column and the counts once after a move, never twice", async () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: two() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		// Let the first load finish before counting.
 		await new Promise((r) => setTimeout(r, 300));
 		// A request cancelled in the browser still reached the server: count at fetch.
@@ -497,13 +495,13 @@ describe("moving from the menu", () => {
 		const guest = await renderApp("/w/acme/p/PUL/board", {
 			db: { ...asGuest, tasks: two() },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		expect(screen.queryByRole("button", { name: /^Mover/ })).toBeNull();
 		guest.view.unmount();
 		await renderApp("/w/acme/p/PUL/board", {
 			db: { projects: [makeProject({ archivedAt: 1 })], tasks: two() },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		expect(screen.queryByRole("button", { name: /^Mover/ })).toBeNull();
 	});
 });
@@ -514,12 +512,12 @@ describe("moving from a list row", () => {
 			db: { tasks: [inStatus(1, TODO), inStatus(2, TODO), inStatus(3, DOING)] },
 		});
 		const todo = await column("Por hacer");
-		await within(todo).findByText("Tarea 2");
+		await within(todo).findByText("Task 2");
 		db.latency = 300;
 		await open(user, "PUL-2");
 		await choose(user, "En curso · Al final");
 		expect(
-			await within(await column("En curso")).findByText("Tarea 2"),
+			await within(await column("En curso")).findByText("Task 2"),
 		).toBeInTheDocument();
 		expect(db.tasks.find((t) => t.id === "t2")?.statusId).toBe(TODO);
 		await waitFor(() =>
@@ -561,7 +559,7 @@ describe("focus, announcements and notices around a move", () => {
 			"/w/acme/p/PUL/board?sort=priority.asc",
 			{ db: { tasks: [inStatus(1, DOING), inStatus(2, TODO)] } },
 		);
-		await within(await column("Por hacer")).findByText("Tarea 2");
+		await within(await column("Por hacer")).findByText("Task 2");
 		await open(user, "PUL-2");
 		await choose(user, "En curso");
 		await waitFor(() =>
@@ -574,13 +572,13 @@ describe("focus, announcements and notices around a move", () => {
 				within(doing)
 					.getAllByRole("listitem")
 					.map((c) => within(c).getByRole("link").textContent),
-			).toEqual(["Tarea 1", "Tarea 2"]),
+			).toEqual(["Task 1", "Task 2"]),
 		);
 	});
 
 	it("when the filter hides the destination, focus goes to the next card, else the previous, else the column", async () => {
 		const { user } = await renderApp(filtered, { db: { tasks: three() } });
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		await open(user, "PUL-2");
 		await choose(user, "Hecho · Al principio");
 		await waitFor(() =>
@@ -606,7 +604,7 @@ describe("focus, announcements and notices around a move", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 2");
+		await within(await column("Por hacer")).findByText("Task 2");
 		db.failures["POST /tasks/t2/move"] = {
 			status: 409,
 			code: "conflict",
@@ -638,7 +636,7 @@ describe("focus, announcements and notices around a move", () => {
 			expect(
 				within(
 					document.getElementById(`column-${TODO}`) as HTMLElement,
-				).getByText("Tarea 2"),
+				).getByText("Task 2"),
 			),
 		);
 		expect(search).toHaveFocus();
@@ -648,7 +646,7 @@ describe("focus, announcements and notices around a move", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		await open(user, "PUL-1");
 		await choose(user, "En curso · Al principio");
 		await waitFor(() =>
@@ -669,11 +667,11 @@ describe("focus, announcements and notices around a move", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		db.latency = 400;
 		await open(user, "PUL-1");
 		await choose(user, "En curso · Al principio");
-		await within(await column("En curso")).findByText("Tarea 1");
+		await within(await column("En curso")).findByText("Task 1");
 		await open(user, "PUL-1");
 		await choose(user, "Hecho · Al principio");
 		expect(
@@ -684,7 +682,7 @@ describe("focus, announcements and notices around a move", () => {
 
 	it("when the destination is hidden and the request fails, only the failure is shown", async () => {
 		const { db, user } = await renderApp(filtered, { db: { tasks: three() } });
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		db.failures["POST /tasks/t1/move"] = {
 			status: 409,
 			code: "conflict",
@@ -703,7 +701,7 @@ describe("focus, announcements and notices around a move", () => {
 		const { db, user, view } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: three() },
 		});
-		await within(await column("Por hacer")).findByText("Tarea 1");
+		await within(await column("Por hacer")).findByText("Task 1");
 		db.latency = 100;
 		await open(user, "PUL-1");
 		await choose(user, "En curso · Al principio");

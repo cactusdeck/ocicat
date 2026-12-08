@@ -63,11 +63,11 @@ describe("the row you are on is moved away by someone else", () => {
 	it("passes the focus to the next row and says where it went and who did it", async () => {
 		const rt = installRealtime();
 		const { db } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
-		await screen.findByRole("link", { name: "Tarea 3" });
-		link("Tarea 2").focus();
+		await screen.findByRole("link", { name: "Task 3" });
+		link("Task 2").focus();
 		moveTo(db as Seeded, 2, DONE);
 		await fire(rt, event("moved", 2));
-		await waitFor(() => expect(link("Tarea 3")).toHaveFocus());
+		await waitFor(() => expect(link("Task 3")).toHaveFocus());
 		await waitFor(() =>
 			expect(said()).toBe("PUL-2 se movió a Hecho (Beto Ruiz)"),
 		);
@@ -76,19 +76,19 @@ describe("the row you are on is moved away by someone else", () => {
 	it("goes to the previous row when it was the last, and says it was deleted when it is gone", async () => {
 		const rt = installRealtime();
 		const { db } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
-		await screen.findByRole("link", { name: "Tarea 3" });
-		link("Tarea 3").focus();
+		await screen.findByRole("link", { name: "Task 3" });
+		link("Task 3").focus();
 		(db as Seeded).tasks = (db as Seeded).tasks.filter((t) => t.id !== "t3");
 		await fire(rt, event("deleted", 3));
-		await waitFor(() => expect(link("Tarea 2")).toHaveFocus());
+		await waitFor(() => expect(link("Task 2")).toHaveFocus());
 		await waitFor(() => expect(said()).toBe("PUL-3 se borró (Beto Ruiz)"));
 	});
 
 	it("leaves a person who is somewhere else alone, and says nothing", async () => {
 		const rt = installRealtime();
 		const { db } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
-		await screen.findByRole("link", { name: "Tarea 3" });
-		link("Tarea 1").focus();
+		await screen.findByRole("link", { name: "Task 3" });
+		link("Task 1").focus();
 		moveTo(db as Seeded, 2, DONE);
 		await fire(rt, event("moved", 2));
 		await waitFor(() =>
@@ -96,25 +96,25 @@ describe("the row you are on is moved away by someone else", () => {
 				within(
 					document.getElementById("column-p1-s4") ??
 						(screen.getByRole("main") as HTMLElement),
-				).getByText("Tarea 2"),
+				).getByText("Task 2"),
 			).toBeInTheDocument(),
 		);
-		expect(link("Tarea 1")).toHaveFocus();
+		expect(link("Task 1")).toHaveFocus();
 		expect(said()).toBe("");
 	});
 
 	it("lets go when the person blurs the row themselves before the change shows", async () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
-		await screen.findByRole("link", { name: "Tarea 3" });
-		link("Tarea 2").focus();
+		await screen.findByRole("link", { name: "Task 3" });
+		link("Task 2").focus();
 		moveTo(db as Seeded, 2, DONE);
 		await fire(rt, event("moved", 2));
 		// The person clicks on an empty spot: the focus is on the page, by their own hand.
 		await user.click(document.body);
 		(document.activeElement as HTMLElement | null)?.blur();
 		await waitFor(() =>
-			expect(screen.queryByRole("link", { name: "Tarea 2" })).not.toBeNull(),
+			expect(screen.queryByRole("link", { name: "Task 2" })).not.toBeNull(),
 		);
 		await new Promise((r) => setTimeout(r, 800));
 		expect(document.activeElement).toBe(document.body);
@@ -124,7 +124,7 @@ describe("the row you are on is moved away by someone else", () => {
 	it("does not talk over your own move: the menu move keeps its own announcement", async () => {
 		const rt = installRealtime();
 		const { user } = await renderApp("/w/acme/p/PUL/board", { db: seed() });
-		await screen.findByText("Tarea 3");
+		await screen.findByText("Task 3");
 		await user.click(
 			await screen.findByRole("button", { name: "Mover PUL-1" }),
 		);
@@ -142,8 +142,8 @@ describe("the card you are on is moved away by someone else", () => {
 	it("passes the focus to the next card of the column and says what happened", async () => {
 		const rt = installRealtime();
 		const { db } = await renderApp("/w/acme/p/PUL/board", { db: seed() });
-		await screen.findByText("Tarea 3");
-		const card = (await screen.findByText("Tarea 2")).closest(
+		await screen.findByText("Task 3");
+		const card = (await screen.findByText("Task 2")).closest(
 			"li",
 		) as HTMLElement;
 		card.focus();
@@ -152,7 +152,7 @@ describe("the card you are on is moved away by someone else", () => {
 		await fire(rt, event("moved", 2));
 		await waitFor(() =>
 			expect(
-				screen.getByText("Tarea 3").closest("li") as HTMLElement,
+				screen.getByText("Task 3").closest("li") as HTMLElement,
 			).toHaveFocus(),
 		);
 		await waitFor(() =>

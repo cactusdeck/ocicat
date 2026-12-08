@@ -31,7 +31,7 @@ describe("the Hitos page", () => {
 			name: "Tareas por categoría",
 		});
 		expect(within(legend).getByText("Hecho 3")).toBeInTheDocument();
-		const launch = await item("Lanzamiento");
+		const launch = await item("Launch");
 		expect(within(launch).getByText("Sin fecha objetivo")).toBeInTheDocument();
 		// Dated milestones first, the one without a date last.
 		expect(
@@ -39,7 +39,7 @@ describe("the Hitos page", () => {
 				.getAllByRole("listitem")
 				.map((li) => li.getAttribute("aria-label"))
 				.filter(Boolean),
-		).toEqual(["Beta", "Lanzamiento"]);
+		).toEqual(["Beta", "Launch"]);
 		await expectNoA11yViolations();
 	});
 
@@ -48,9 +48,9 @@ describe("the Hitos page", () => {
 			db: milestoneDb({
 				milestones: [
 					makeMilestone({ id: "m1", name: "Hoy", targetDate: day(0) }),
-					makeMilestone({ id: "m2", name: "Mañana", targetDate: day(1) }),
-					makeMilestone({ id: "m3", name: "Ayer", targetDate: day(-1) }),
-					makeMilestone({ id: "m4", name: "Atrasado", targetDate: day(-2) }),
+					makeMilestone({ id: "m2", name: "Tomorrow", targetDate: day(1) }),
+					makeMilestone({ id: "m3", name: "Yesterday", targetDate: day(-1) }),
+					makeMilestone({ id: "m4", name: "Overdue one", targetDate: day(-2) }),
 				],
 			}),
 		});
@@ -58,13 +58,13 @@ describe("the Hitos page", () => {
 			within(await item("Hoy")).getByText("Vence hoy"),
 		).toBeInTheDocument();
 		expect(
-			within(await item("Mañana")).getByText("Vence mañana"),
+			within(await item("Tomorrow")).getByText("Vence mañana"),
 		).toBeInTheDocument();
 		expect(
-			within(await item("Ayer")).getByText("Venció ayer"),
+			within(await item("Yesterday")).getByText("Venció ayer"),
 		).toBeInTheDocument();
 		expect(
-			within(await item("Atrasado")).getByText("Venció hace 2 días"),
+			within(await item("Overdue one")).getByText("Venció hace 2 días"),
 		).toBeInTheDocument();
 	});
 
@@ -73,10 +73,10 @@ describe("the Hitos page", () => {
 		await item("Beta");
 		const toggle = screen.getByRole("button", { name: "Cerrados (1)" });
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
-		expect(screen.queryByRole("listitem", { name: "Piloto" })).toBeNull();
+		expect(screen.queryByRole("listitem", { name: "Pilot" })).toBeNull();
 		await user.click(toggle);
 		expect(toggle).toHaveAttribute("aria-expanded", "true");
-		expect(await item("Piloto")).toBeInTheDocument();
+		expect(await item("Pilot")).toBeInTheDocument();
 	});
 
 	it("opens the workspace's tasks filtered by the milestone with one click", async () => {
@@ -87,8 +87,8 @@ describe("the Hitos page", () => {
 		expect(
 			await screen.findByRole("button", { name: /^hito es Beta$/ }),
 		).toBeInTheDocument();
-		expect(await screen.findByText("Hecha uno")).toBeInTheDocument();
-		await waitFor(() => expect(screen.queryByText("Tarea suelta")).toBeNull());
+		expect(await screen.findByText("Done one")).toBeInTheDocument();
+		await waitFor(() => expect(screen.queryByText("Loose task")).toBeNull());
 	});
 
 	it("says there are none yet", async () => {
@@ -106,7 +106,7 @@ describe("the Hitos page", () => {
 					"GET /workspaces/w1/milestones": {
 						status: 500,
 						code: "internal",
-						message: "Algo falló",
+						message: "Something failed",
 					},
 				},
 			},
@@ -125,11 +125,11 @@ describe("the Hitos page", () => {
 		const dialog = await screen.findByRole("dialog", { name: "Nuevo hito" });
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre" }),
-			"Salida",
+			"Release",
 		);
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Descripción" }),
-			"Todo en producción",
+			"All in production",
 		);
 		await user.type(within(dialog).getByLabelText("Fecha objetivo"), day(30));
 		await user.click(
@@ -139,11 +139,11 @@ describe("the Hitos page", () => {
 			expect(calls(db, "POST", "/workspaces/w1/milestones")).toHaveLength(1),
 		);
 		expect(calls(db, "POST", "/workspaces/w1/milestones")[0]?.body).toEqual({
-			name: "Salida",
-			description: "Todo en producción",
+			name: "Release",
+			description: "All in production",
 			targetDate: day(30),
 		});
-		expect(await item("Salida")).toBeInTheDocument();
+		expect(await item("Release")).toBeInTheDocument();
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
@@ -153,7 +153,7 @@ describe("the Hitos page", () => {
 		const dialog = await screen.findByRole("dialog", { name: "Nuevo hito" });
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre" }),
-			"  Solo nombre ",
+			"  Only a name ",
 		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear hito" }),
@@ -162,7 +162,7 @@ describe("the Hitos page", () => {
 			expect(calls(db, "POST", "/workspaces/w1/milestones")).toHaveLength(1),
 		);
 		expect(calls(db, "POST", "/workspaces/w1/milestones")[0]?.body).toEqual({
-			name: "Solo nombre",
+			name: "Only a name",
 		});
 	});
 
@@ -200,15 +200,15 @@ describe("the Hitos page", () => {
 		expect(within(dialog).getByLabelText("Fecha objetivo")).toHaveValue(day(5));
 		const name = within(dialog).getByRole("textbox", { name: "Nombre" });
 		await user.clear(name);
-		await user.type(name, "Beta pública");
+		await user.type(name, "Public beta");
 		await user.clear(within(dialog).getByLabelText("Fecha objetivo"));
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
 			expect(calls(db, "PATCH", "/milestones/m1").map((c) => c.body)).toEqual([
-				{ name: "Beta pública", targetDate: null },
+				{ name: "Public beta", targetDate: null },
 			]),
 		);
-		const renamed = await item("Beta pública");
+		const renamed = await item("Public beta");
 		expect(within(renamed).getByText("Sin fecha objetivo")).toBeInTheDocument();
 	});
 
@@ -267,12 +267,12 @@ describe("the Hitos page", () => {
 
 	it("says so when a milestone has no tasks to leave", async () => {
 		const { user } = await renderApp(URL, { db: milestoneDb() });
-		const row = await item("Lanzamiento");
+		const row = await item("Launch");
 		await user.click(
-			within(row).getByRole("button", { name: "Borrar Lanzamiento" }),
+			within(row).getByRole("button", { name: "Borrar Launch" }),
 		);
 		const dialog = await screen.findByRole("dialog", {
-			name: "¿Borrar Lanzamiento?",
+			name: "¿Borrar Launch?",
 		});
 		expect(
 			within(dialog).getByText(
@@ -289,7 +289,7 @@ describe("the Hitos page", () => {
 					"DELETE /milestones/m1": {
 						status: 500,
 						code: "internal",
-						message: "Algo falló",
+						message: "Something failed",
 					},
 				},
 			},

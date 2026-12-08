@@ -135,7 +135,7 @@ describe("bar boxes", () => {
 describe("rows", () => {
 	const epicA = makeTask({
 		number: 1,
-		title: "Épica A",
+		title: "Epic A",
 		type: "epic",
 		startDate: "2026-06-10",
 		dueDate: "2026-06-30",
@@ -143,7 +143,7 @@ describe("rows", () => {
 	});
 	const epicB = makeTask({
 		number: 2,
-		title: "Épica B",
+		title: "Epic B",
 		type: "epic",
 		rank: "r1",
 	});
@@ -177,8 +177,8 @@ describe("rows", () => {
 	});
 	const undated = makeTask({ number: 7, rank: "r6" });
 	const epics = [
-		{ id: "t2", ref: "PUL-2", title: "Épica B", statusId: "p1-s1" },
-		{ id: "t1", ref: "PUL-1", title: "Épica A", statusId: "p1-s1" },
+		{ id: "t2", ref: "PUL-2", title: "Epic B", statusId: "p1-s1" },
+		{ id: "t1", ref: "PUL-1", title: "Epic A", statusId: "p1-s1" },
 	];
 
 	it("groups dated tasks under their epic (a sub-task under its parent's), epics in their order, the rest last", () => {

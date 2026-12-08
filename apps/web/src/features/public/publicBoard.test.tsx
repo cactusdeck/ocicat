@@ -69,7 +69,7 @@ afterEach(() => {
 const tasks = [
 	makeTask({
 		number: 1,
-		title: "Diseñar la portada",
+		title: "Design the cover",
 		priority: "high",
 		labelIds: ["l1"],
 		dueDate: "2020-01-15",
@@ -77,7 +77,7 @@ const tasks = [
 	}),
 	makeTask({
 		number: 2,
-		title: "Corregir el menú",
+		title: "Fix the menu",
 		type: "bug",
 		statusId: "p1-s2",
 	}),
@@ -91,7 +91,7 @@ describe("the public board", () => {
 		const link = linkOf();
 		await open(link, {
 			tasks,
-			labels: [makeLabel({ id: "l1", name: "Portada", color: "violet" })],
+			labels: [makeLabel({ id: "l1", name: "Cover", color: "violet" })],
 			// The project's space has its own accent: the public page keeps the installation's.
 			workspaceThemes: {
 				w1: makeTheme({ workspaceId: "w1", accent: "#d43f8d" }),
@@ -114,13 +114,13 @@ describe("the public board", () => {
 		]);
 		const todo = await column("Por hacer 1");
 		expect(todo.getAttribute("style")).toContain("var(--color-gray)");
-		const card = within(todo).getByText("Diseñar la portada").closest("li");
+		const card = within(todo).getByText("Design the cover").closest("li");
 		if (!card) throw new Error("no card");
 		expect(within(card).getByText("PUL-1")).toBeInTheDocument();
 		expect(
 			within(card).getByRole("img", { name: "Prioridad: Alta" }),
 		).toBeInTheDocument();
-		expect(within(card).getByText("Portada")).toBeInTheDocument();
+		expect(within(card).getByText("Cover")).toBeInTheDocument();
 		expect(within(card).getByText("Sub-tareas: 1 de 3")).toBeInTheDocument();
 		expect(within(card).getByText(/Vencida/)).toBeInTheDocument();
 		const doing = await column("En curso 1");
@@ -202,7 +202,7 @@ describe("the public board", () => {
 
 	it("says «y N más» under a column that holds more than it shows", async () => {
 		const many = Array.from({ length: 205 }, (_, i) =>
-			makeTask({ number: i + 1, title: `Tarea ${i + 1}` }),
+			makeTask({ number: i + 1, title: `Task ${i + 1}` }),
 		);
 		const link = linkOf();
 		await open(link, { tasks: many });
@@ -257,7 +257,7 @@ describe("a link that opens nothing", () => {
 			await screen.findByRole("heading", { level: 1, name: NOT_FOUND }),
 		).toBeInTheDocument();
 		expect(screen.queryByText("Pulso")).not.toBeInTheDocument();
-		expect(screen.queryByText("Archivo viejo")).not.toBeInTheDocument();
+		expect(screen.queryByText("Old archive")).not.toBeInTheDocument();
 		expect(within(screen.getByRole("main")).queryByRole("button")).toBeNull();
 		await expectNoA11yViolations();
 	});
@@ -291,7 +291,7 @@ describe("a link that opens nothing", () => {
 		expect(
 			await screen.findByRole("heading", { level: 1, name: NOT_FOUND }),
 		).toBeInTheDocument();
-		expect(screen.queryByText("Diseñar la portada")).not.toBeInTheDocument();
+		expect(screen.queryByText("Design the cover")).not.toBeInTheDocument();
 	});
 });
 
@@ -360,7 +360,7 @@ describe("refreshing", () => {
 		expect(
 			await screen.findByText(/hubo demasiadas visitas desde tu conexión/),
 		).toBeInTheDocument();
-		expect(screen.getByText("Diseñar la portada")).toBeInTheDocument();
+		expect(screen.getByText("Design the cover")).toBeInTheDocument();
 
 		delete db.failures["GET /public/boards"];
 		const before = boardReads(db);
@@ -420,7 +420,7 @@ describe("refreshing", () => {
 		expect(
 			await screen.findByText(/No pudimos actualizar el tablero/),
 		).toBeInTheDocument();
-		expect(screen.getByText("Diseñar la portada")).toBeInTheDocument();
+		expect(screen.getByText("Design the cover")).toBeInTheDocument();
 	});
 
 	it("a server that cannot answer on the first visit: an error with a retry", async () => {

@@ -32,8 +32,8 @@ const seed = (count = 6) => ({
 	},
 	statuses: makeStatuses("p1"),
 	tasks: [
-		makeTask({ number: 1, title: "Primera" }),
-		makeTask({ number: 3, title: "Tercera" }),
+		makeTask({ number: 1, title: "First" }),
+		makeTask({ number: 3, title: "Third" }),
 	],
 });
 
@@ -58,7 +58,7 @@ describe("what this tab announces", () => {
 		const rt = installRealtime();
 		const { user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
 		await waitFor(() => expect(lastHere(rt)).toEqual([{ projectId: "p1" }]));
-		await user.click(await screen.findByRole("link", { name: "Tercera" }));
+		await user.click(await screen.findByRole("link", { name: "Third" }));
 		await screen.findByRole("dialog");
 		await waitFor(() =>
 			expect(lastHere(rt)).toEqual([{ projectId: "p1" }, { taskId: "t3" }]),
@@ -82,7 +82,7 @@ describe("what this tab announces", () => {
 		await waitFor(() => expect(lastHere(rt)).toBeDefined());
 		const before = hereMessages(rt).length;
 		// Open and close the panel quickly: the project is the same, so nothing new goes out.
-		await user.click(await screen.findByRole("link", { name: "Primera" }));
+		await user.click(await screen.findByRole("link", { name: "First" }));
 		await screen.findByRole("dialog");
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -205,9 +205,9 @@ describe("who else is here", () => {
 	it("a task shows who looks at that task, on the page and in the panel", async () => {
 		const rt = installRealtime();
 		const { user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
-		await user.click(await screen.findByRole("link", { name: "Tercera" }));
+		await user.click(await screen.findByRole("link", { name: "Third" }));
 		const dialog = await screen.findByRole("dialog");
-		await within(dialog).findByRole("heading", { level: 2, name: "Tercera" });
+		await within(dialog).findByRole("heading", { level: 2, name: "Third" });
 		await fire(rt, presence({ taskId: "t3" }, ["u1", "u3"]));
 		expect(
 			await within(dialog).findByRole("button", {
@@ -259,9 +259,9 @@ describe("fix round 1", () => {
 	it("keeps who is here when the task goes from the side panel to its own page, without a new here", async () => {
 		const rt = installRealtime();
 		const { user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
-		await user.click(await screen.findByRole("link", { name: "Tercera" }));
+		await user.click(await screen.findByRole("link", { name: "Third" }));
 		const dialog = await screen.findByRole("dialog");
-		await within(dialog).findByRole("heading", { level: 2, name: "Tercera" });
+		await within(dialog).findByRole("heading", { level: 2, name: "Third" });
 		await waitFor(() =>
 			expect(lastHere(rt)).toEqual([{ projectId: "p1" }, { taskId: "t3" }]),
 		);
@@ -273,7 +273,7 @@ describe("fix round 1", () => {
 		await user.click(
 			within(dialog).getByRole("link", { name: "Abrir página completa" }),
 		);
-		await screen.findByRole("heading", { level: 1, name: "Tercera" });
+		await screen.findByRole("heading", { level: 1, name: "Third" });
 		expect(
 			await screen.findByRole("button", { name: "También aquí: Carla Mora" }),
 		).toBeInTheDocument();

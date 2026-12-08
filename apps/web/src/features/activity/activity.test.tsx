@@ -28,7 +28,7 @@ const id = (prefix: string, n: number) =>
 	`${prefix}${String(n).padStart(6, "0")}`;
 const open = (db: Record<string, unknown> = {}, ref = "PUL-1") =>
 	renderApp(`/w/acme/t/${ref}`, {
-		db: { tasks: [makeTask({ number: 1, title: "Con historial" })], ...db },
+		db: { tasks: [makeTask({ number: 1, title: "With history" })], ...db },
 	});
 const calls = (
 	db: { calls: { method: string; path: string; body: unknown }[] },
@@ -52,7 +52,7 @@ describe("task history", () => {
 		});
 		expect(
 			await screen.findByText(
-				"Ana Pérez cambió el estado de Por hacer a En curso",
+				"Ana Perez cambió el estado de Por hacer a En curso",
 			),
 		).toBeInTheDocument();
 	});
@@ -66,14 +66,14 @@ describe("task history", () => {
 						from: "gone-1",
 						to: "gone-2",
 						fromName: "En revisión",
-						toName: "Listo para salir",
+						toName: "Ready to ship",
 					},
 				}),
 			],
 		});
 		expect(
 			await screen.findByText(
-				"Ana Pérez cambió el estado de En revisión a Listo para salir",
+				"Ana Perez cambió el estado de En revisión a Ready to ship",
 			),
 		).toBeInTheDocument();
 	});
@@ -86,15 +86,15 @@ describe("task history", () => {
 					data: {
 						from: "p1-s1",
 						to: "p1-s2",
-						fromName: "Nombre de entonces",
-						toName: "Otro de entonces",
+						fromName: "Name from back then",
+						toName: "Another from back then",
 					},
 				}),
 			],
 		});
 		expect(
 			await screen.findByText(
-				"Ana Pérez cambió el estado de Nombre de entonces a Otro de entonces",
+				"Ana Perez cambió el estado de Name from back then a Another from back then",
 			),
 		).toBeInTheDocument();
 	});
@@ -102,8 +102,8 @@ describe("task history", () => {
 	it("says a related task could not be loaded when the server fails, and 'not visible' only on 404", async () => {
 		await open({
 			tasks: [
-				makeTask({ number: 1, title: "Con historial" }),
-				makeTask({ number: 2, title: "Otra tarea" }),
+				makeTask({ number: 1, title: "With history" }),
+				makeTask({ number: 2, title: "Another task" }),
 			],
 			failures: {
 				"GET /tasks/t2": {
@@ -146,7 +146,7 @@ describe("task history", () => {
 		});
 		expect(
 			await screen.findByText(
-				"Ana Pérez changed the status from (deleted) to En curso",
+				"Ana Perez changed the status from (deleted) to En curso",
 			),
 		).toBeInTheDocument();
 	});
@@ -171,11 +171,11 @@ describe("task history", () => {
 		});
 		expect(
 			await screen.findByText(
-				"Ana Pérez vía MCP (Claude Code) cambió la prioridad de Sin prioridad a Alta",
+				"Ana Perez vía MCP (Claude Code) cambió la prioridad de Sin prioridad a Alta",
 			),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez vía MCP editó la descripción"),
+			screen.getByText("Ana Perez vía MCP editó la descripción"),
 		).toBeInTheDocument();
 	});
 
@@ -188,7 +188,7 @@ describe("task history", () => {
 					id: "e2",
 					kind: "label_removed",
 					createdAt: at(1),
-					data: { labelId: "l9", name: "Vieja" },
+					data: { labelId: "l9", name: "Old" },
 				}),
 				makeEvent({
 					id: "e3",
@@ -205,17 +205,17 @@ describe("task history", () => {
 			],
 		});
 		expect(
-			await screen.findByText("Ana Pérez añadió la etiqueta Bug"),
+			await screen.findByText("Ana Perez añadió la etiqueta Bug"),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez quitó la etiqueta Vieja"),
+			screen.getByText("Ana Perez quitó la etiqueta Old"),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez asignó la tarea a Beto Ruiz"),
+			screen.getByText("Ana Perez asignó la tarea a Beto Ruiz"),
 		).toBeInTheDocument();
 		expect(
 			screen.getByText(
-				"Ana Pérez cambió el responsable principal de nadie a Beto Ruiz",
+				"Ana Perez cambió el responsable principal de nadie a Beto Ruiz",
 			),
 		).toBeInTheDocument();
 	});
@@ -223,8 +223,8 @@ describe("task history", () => {
 	it("shows a relation to a task the viewer cannot read as a neutral chip, never as an id", async () => {
 		await open({
 			tasks: [
-				makeTask({ number: 1, title: "Con historial" }),
-				makeTask({ number: 2, title: "Otra tarea" }),
+				makeTask({ number: 1, title: "With history" }),
+				makeTask({ number: 2, title: "Another task" }),
 			],
 			events: [
 				makeEvent({
@@ -244,14 +244,16 @@ describe("task history", () => {
 				}),
 			],
 		});
-		const link = await screen.findByRole("link", { name: /PUL-2 Otra tarea/ });
+		const link = await screen.findByRole("link", {
+			name: /PUL-2 Another task/,
+		});
 		expect(link).toHaveAttribute("href", "/w/acme/t/PUL-2");
 		const chip = await screen.findByText("tarea no visible");
 		expect(chip.closest("a")).toBeNull();
 		expect(document.body.textContent).not.toContain("zz-secret-id");
 		expect(
 			await screen.findByText(
-				/Ana Pérez quitó la relación «Bloqueada por» con/,
+				/Ana Perez quitó la relación «Bloqueada por» con/,
 			),
 		).toBeInTheDocument();
 	});
@@ -319,28 +321,34 @@ describe("comments", () => {
 		await user.click(box);
 		await user.type(box, "@an");
 		const options = await screen.findAllByRole("option");
-		expect(options.map((o) => o.textContent)).toEqual(["Ana Pérez"]);
+		expect(options.map((o) => o.textContent)).toEqual(["Ana Perez"]);
 		expect(box).toHaveAttribute("aria-activedescendant", options[0]?.id);
 		await user.keyboard("{ArrowDown}{Enter}");
-		expect(box).toHaveValue("@Ana Pérez ");
+		expect(box).toHaveValue("@Ana Perez ");
 		expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-		await user.type(box, "listo");
+		await user.type(box, "done");
 		await user.click(screen.getByRole("button", { name: "Comentar" }));
 		await waitFor(() =>
 			expect(calls(db, "POST", "/tasks/t1/comments")).toHaveLength(1),
 		);
 		expect(calls(db, "POST", "/tasks/t1/comments")[0]?.body).toEqual({
-			body: "<@u1> listo",
+			body: "<@u1> done",
 		});
 		// It shows with the person's name, the box is empty again and has the focus.
-		const mine = (await section()).getByRole("listitem", { name: "Ana Pérez" });
-		expect(within(mine).getByText("@Ana Pérez")).toHaveClass("mention");
+		const mine = (await section()).getByRole("listitem", { name: "Ana Perez" });
+		expect(within(mine).getByText("@Ana Perez")).toHaveClass("mention");
 		await waitFor(() => expect(box).toHaveValue(""));
 		expect(box).toHaveFocus();
 	});
 
 	it("offers several people with arrows and Tab, and Escape closes the list", async () => {
-		const { db, user } = await open();
+		// An accented name: "@pe" finds it only if the picker ignores accents.
+		const accented = makeUser({ name: "Ana Pérez" });
+		const { db, user } = await open({
+			members: {
+				w1: [makeMember(accented, "admin"), makeMember(beto, "member")],
+			},
+		});
 		const box = await composer();
 		await user.click(box);
 		await user.type(box, "@");
@@ -357,10 +365,10 @@ describe("comments", () => {
 		expect(await screen.findAllByRole("option")).toHaveLength(1);
 		await user.keyboard("{Tab}");
 		expect(box).toHaveValue("@Ana Pérez ");
-		await user.type(box, "hola{Control>}{Enter}{/Control}");
+		await user.type(box, "hello{Control>}{Enter}{/Control}");
 		await waitFor(() =>
 			expect(calls(db, "POST", "/tasks/t1/comments")[0]?.body).toEqual({
-				body: "<@u1> hola",
+				body: "<@u1> hello",
 			}),
 		);
 	});
@@ -380,7 +388,7 @@ describe("comments", () => {
 	it("sends with Ctrl+Enter, locks the box while it is sent and gives the focus back", async () => {
 		const { db, user } = await open({ latency: 300 });
 		const box = await composer();
-		await user.type(box, "Un **buen** avance");
+		await user.type(box, "Some **good** progress");
 		fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
 		await waitFor(() => expect(box).toBeDisabled());
 		// A second press while sending changes nothing.
@@ -389,7 +397,7 @@ describe("comments", () => {
 		expect(calls(db, "POST", "/tasks/t1/comments")).toHaveLength(1);
 		expect(box).toHaveValue("");
 		expect(box).toHaveFocus();
-		expect((await section()).getByText("buen").tagName).toBe("STRONG");
+		expect((await section()).getByText("good").tagName).toBe("STRONG");
 	});
 
 	it("keeps the text and says why when the server refuses the comment", async () => {
@@ -404,14 +412,14 @@ describe("comments", () => {
 			},
 		});
 		const box = await composer();
-		await user.type(box, "Hola");
+		await user.type(box, "Hello");
 		await user.click(screen.getByRole("button", { name: "Comentar" }));
 		expect(
 			await screen.findByText(
 				"Solo puedes mencionar a personas con acceso a este proyecto",
 			),
 		).toBeInTheDocument();
-		expect(box).toHaveValue("Hola");
+		expect(box).toHaveValue("Hello");
 		await waitFor(() => expect(box).toHaveFocus());
 	});
 
@@ -419,7 +427,7 @@ describe("comments", () => {
 		await open({
 			comments: [
 				makeComment({
-					body: 'hola <@u2> <img src=x onerror="alert(1)"> [x](javascript:alert(1)) ![p](https://evil.example/p.png)',
+					body: 'hello <@u2> <img src=x onerror="alert(1)"> [x](javascript:alert(1)) ![p](https://evil.example/p.png)',
 					mentionIds: ["u2"],
 				}),
 			],
@@ -438,13 +446,13 @@ describe("comments", () => {
 			comments: [
 				makeComment({
 					id: "c1",
-					body: "De Ana",
+					body: "From Ana",
 					authorId: "u1",
 					createdAt: at(1),
 				}),
 				makeComment({
 					id: "c2",
-					body: "De Beto",
+					body: "From Beto",
 					authorId: "u2",
 					createdAt: at(2),
 				}),
@@ -455,7 +463,7 @@ describe("comments", () => {
 		expect(
 			within(betos).getByRole("button", { name: "Eliminar" }),
 		).toBeInTheDocument();
-		const anas = screen.getByRole("listitem", { name: "Ana Pérez" });
+		const anas = screen.getByRole("listitem", { name: "Ana Perez" });
 		expect(
 			within(anas).getByRole("button", { name: "Editar" }),
 		).toBeInTheDocument();
@@ -467,19 +475,19 @@ describe("comments", () => {
 			comments: [
 				makeComment({
 					id: "c1",
-					body: "De Ana",
+					body: "From Ana",
 					authorId: "u1",
 					createdAt: at(1),
 				}),
 				makeComment({
 					id: "c2",
-					body: "De Beto",
+					body: "From Beto",
 					authorId: "u2",
 					createdAt: at(2),
 				}),
 			],
 		});
-		const anas = await screen.findByRole("listitem", { name: "Ana Pérez" });
+		const anas = await screen.findByRole("listitem", { name: "Ana Perez" });
 		expect(within(anas).queryByRole("button", { name: "Eliminar" })).toBeNull();
 		expect(within(anas).queryByRole("button", { name: "Editar" })).toBeNull();
 		const betos = screen.getByRole("listitem", { name: "Beto Ruiz" });
@@ -496,7 +504,7 @@ describe("comments", () => {
 			comments: [
 				makeComment({
 					id: "c1",
-					body: "<@u2> revisa esto",
+					body: "<@u2> check this",
 					mentionIds: ["u2"],
 				}),
 			],
@@ -507,15 +515,15 @@ describe("comments", () => {
 		const box = await screen.findByRole("textbox", {
 			name: "Editar comentario",
 		});
-		expect(box).toHaveValue("@Beto Ruiz revisa esto");
+		expect(box).toHaveValue("@Beto Ruiz check this");
 		expect(box).toHaveFocus();
-		await user.type(box, " ya");
+		await user.type(box, " now");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
 			expect(calls(db, "PATCH", "/comments/c1")).toHaveLength(1),
 		);
 		expect(calls(db, "PATCH", "/comments/c1")[0]?.body).toEqual({
-			body: "<@u2> revisa esto ya",
+			body: "<@u2> check this now",
 		});
 		expect(await screen.findByText("(editado)")).toBeInTheDocument();
 		expect(
@@ -532,7 +540,7 @@ describe("comments", () => {
 			comments: [
 				makeComment({
 					id: "c1",
-					body: "<@ghost> mira esto",
+					body: "<@ghost> look at this",
 					mentionIds: ["ghost"],
 				}),
 			],
@@ -543,14 +551,14 @@ describe("comments", () => {
 		const box = await screen.findByRole("textbox", {
 			name: "Editar comentario",
 		});
-		expect(box).toHaveValue("<@ghost> mira esto");
-		await user.type(box, " ya");
+		expect(box).toHaveValue("<@ghost> look at this");
+		await user.type(box, " now");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
 			expect(calls(db, "PATCH", "/comments/c1")).toHaveLength(1),
 		);
 		expect(calls(db, "PATCH", "/comments/c1")[0]?.body).toEqual({
-			body: "<@ghost> mira esto ya",
+			body: "<@ghost> look at this now",
 		});
 		expect(await screen.findByText("(editado)")).toBeInTheDocument();
 		expect(screen.queryByRole("alert")).toBeNull();
@@ -565,7 +573,7 @@ describe("comments", () => {
 		);
 		await user.type(
 			await screen.findByRole("textbox", { name: "Editar comentario" }),
-			" cambio{Escape}",
+			" change{Escape}",
 		);
 		expect(
 			screen.queryByRole("textbox", { name: "Editar comentario" }),
@@ -581,8 +589,8 @@ describe("comments", () => {
 	it("asks before deleting; cancelling returns the focus, confirming sends it to the heading with a notice", async () => {
 		const { db, user } = await open({
 			comments: [
-				makeComment({ id: "c1", body: "Borrar esto", createdAt: at(1) }),
-				makeComment({ id: "c2", body: "Dejar esto", createdAt: at(2) }),
+				makeComment({ id: "c1", body: "Delete this", createdAt: at(1) }),
+				makeComment({ id: "c2", body: "Leave this", createdAt: at(2) }),
 			],
 		});
 		const first = (
@@ -605,13 +613,13 @@ describe("comments", () => {
 			expect(calls(db, "DELETE", "/comments/c1")).toHaveLength(1),
 		);
 		await waitFor(() =>
-			expect(screen.queryByText("Borrar esto")).not.toBeInTheDocument(),
+			expect(screen.queryByText("Delete this")).not.toBeInTheDocument(),
 		);
 		expect(await screen.findByText("Comentario eliminado")).toBeInTheDocument();
-		expect(screen.getByText("Dejar esto")).toBeInTheDocument();
+		expect(screen.getByText("Leave this")).toBeInTheDocument();
 		await waitFor(() =>
 			expect(
-				screen.getByRole("heading", { level: 1, name: "Con historial" }),
+				screen.getByRole("heading", { level: 1, name: "With history" }),
 			).toHaveFocus(),
 		);
 	});
@@ -679,7 +687,7 @@ describe("comments", () => {
 		});
 		const heart = await screen.findByRole("button", { name: /^Corazón/ });
 		expect(heart).toHaveAccessibleDescription(
-			/Reaccionaron: Beto Ruiz, Ana Pérez/,
+			/Reaccionaron: Beto Ruiz, Ana Perez/,
 		);
 		expect(heart).toHaveAccessibleDescription(/2/);
 	});
@@ -727,7 +735,7 @@ describe("comments", () => {
 describe("people with the same name", () => {
 	const twin = makeUser({
 		id: "u3",
-		name: "Ana Pérez",
+		name: "Ana Perez",
 		email: "ana2@example.com",
 	});
 	const twins = {
@@ -747,11 +755,11 @@ describe("people with the same name", () => {
 		await user.type(box, "@ana");
 		const options = await screen.findAllByRole("option");
 		expect(options.map((o) => o.textContent)).toEqual([
-			"Ana Pérez",
-			"Ana Pérez (2)",
+			"Ana Perez",
+			"Ana Perez (2)",
 		]);
 		await user.keyboard("{ArrowDown}{Enter}");
-		expect(box).toHaveValue("@Ana Pérez (2) ");
+		expect(box).toHaveValue("@Ana Perez (2) ");
 		await user.type(box, "{Control>}{Enter}{/Control}");
 		await waitFor(() =>
 			expect(calls(db, "POST", "/tasks/t1/comments")[0]?.body).toEqual({
@@ -766,7 +774,7 @@ describe("people with the same name", () => {
 			comments: [
 				makeComment({
 					id: "c1",
-					body: "<@u1> y <@u3>",
+					body: "<@u1> and <@u3>",
 					mentionIds: ["u1", "u3"],
 				}),
 			],
@@ -777,12 +785,12 @@ describe("people with the same name", () => {
 		const box = await screen.findByRole("textbox", {
 			name: "Editar comentario",
 		});
-		expect(box).toHaveValue("@Ana Pérez y @Ana Pérez (2)");
+		expect(box).toHaveValue("@Ana Perez and @Ana Perez (2)");
 		await user.type(box, " ok");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
 			expect(calls(db, "PATCH", "/comments/c1")[0]?.body).toEqual({
-				body: "<@u1> y <@u3> ok",
+				body: "<@u1> and <@u3> ok",
 			}),
 		);
 	});
@@ -792,9 +800,9 @@ describe("who can write", () => {
 	it("a guest comments and reacts, but edits nothing of other people's", async () => {
 		const { db, user } = await open({
 			...asGuest,
-			comments: [makeComment({ id: "c1", body: "De Ana" })],
+			comments: [makeComment({ id: "c1", body: "From Ana" })],
 		});
-		const anas = await screen.findByRole("listitem", { name: "Ana Pérez" });
+		const anas = await screen.findByRole("listitem", { name: "Ana Perez" });
 		expect(within(anas).queryByRole("button", { name: "Editar" })).toBeNull();
 		expect(within(anas).queryByRole("button", { name: "Eliminar" })).toBeNull();
 		await user.click(
@@ -804,11 +812,11 @@ describe("who can write", () => {
 			await screen.findByRole("menuitemcheckbox", { name: "Corazón" }),
 		);
 		await waitFor(() => expect(calls(db, "PUT")).toHaveLength(1));
-		await user.type(await composer(), "Gracias");
+		await user.type(await composer(), "Thanks");
 		await user.click(screen.getByRole("button", { name: "Comentar" }));
 		await waitFor(() =>
 			expect(calls(db, "POST", "/tasks/t1/comments")[0]?.body).toEqual({
-				body: "Gracias",
+				body: "Thanks",
 			}),
 		);
 		// Their own comment can be edited and deleted.
@@ -832,20 +840,20 @@ describe("who can write", () => {
 						ref: "OLD-1",
 						projectId: "p3",
 						statusId: "p3-s1",
-						title: "Archivada",
+						title: "Archived one",
 					}),
 				],
 				comments: [
 					makeComment({
 						id: "c1",
 						taskId: "o1",
-						body: "Antiguo",
+						body: "Ancient",
 						reactions: [{ reaction: "heart", userIds: ["u2"] }],
 					}),
 				],
 			},
 		});
-		expect(await screen.findByText("Antiguo")).toBeInTheDocument();
+		expect(await screen.findByText("Ancient")).toBeInTheDocument();
 		expect(await screen.findByRole("note")).toHaveTextContent(
 			"proyecto está archivado",
 		);

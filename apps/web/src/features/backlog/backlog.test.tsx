@@ -24,25 +24,25 @@ const URL = "/w/acme/p/PUL/backlog";
 const seed = (over: Record<string, unknown> = {}) =>
 	cycleDb({
 		tasks: [
-			makeTask({ number: 1, title: "Libre uno", estimate: 2 }),
-			makeTask({ number: 2, title: "Libre dos" }),
-			makeTask({ number: 3, title: "En marcha libre", statusId: DOING }),
-			makeTask({ number: 4, title: "Del ciclo viejo", cycleId: "cy1" }),
-			makeTask({ number: 5, title: "Ya hecha", statusId: DONE }),
+			makeTask({ number: 1, title: "Free one", estimate: 2 }),
+			makeTask({ number: 2, title: "Free two" }),
+			makeTask({ number: 3, title: "Free under way", statusId: DOING }),
+			makeTask({ number: 4, title: "From the old cycle", cycleId: "cy1" }),
+			makeTask({ number: 5, title: "Already done", statusId: DONE }),
 			makeTask({
 				number: 6,
-				title: "En el ciclo activo",
+				title: "In the active cycle",
 				cycleId: "cy2",
 				estimate: 3,
 			}),
 			makeTask({
 				number: 7,
-				title: "Otra del ciclo activo",
+				title: "Another of the active cycle",
 				statusId: DOING,
 				cycleId: "cy2",
 				estimate: 5,
 			}),
-			makeTask({ number: 8, title: "En el próximo", cycleId: "cy3" }),
+			makeTask({ number: 8, title: "In the next one", cycleId: "cy3" }),
 		] satisfies TaskSummaryDTO[],
 		...over,
 	});
@@ -88,12 +88,12 @@ describe("the Backlog tab", () => {
 describe("the list", () => {
 	it("holds the open tasks with no cycle or in a cycle that closed, in the project's order", async () => {
 		const { db } = await renderApp(URL, { db: seed() });
-		await screen.findByText("Libre uno");
+		await screen.findByText("Free one");
 		expect(titles()).toEqual([
-			"Libre uno",
-			"Libre dos",
-			"En marcha libre",
-			"Del ciclo viejo",
+			"Free one",
+			"Free two",
+			"Free under way",
+			"From the old cycle",
 		]);
 		const body = searches(db)
 			.map((c) => c.body as Record<string, unknown>)
@@ -125,17 +125,17 @@ describe("the list", () => {
 				cycleSettings: { p1: { cyclesEnabled: false, cycleWeeks: 2 } },
 			}),
 		});
-		await screen.findByText("Libre uno");
+		await screen.findByText("Free one");
 		// Cycles made while they were on (or through the API) hide nothing.
 		await waitFor(() =>
 			expect(titles()).toEqual([
-				"Libre uno",
-				"Libre dos",
-				"En marcha libre",
-				"Del ciclo viejo",
-				"En el ciclo activo",
-				"Otra del ciclo activo",
-				"En el próximo",
+				"Free one",
+				"Free two",
+				"Free under way",
+				"From the old cycle",
+				"In the active cycle",
+				"Another of the active cycle",
+				"In the next one",
 			]),
 		);
 		const bodies = searches(db).map((c) => c.body as Record<string, unknown>);
@@ -161,14 +161,14 @@ describe("the list", () => {
 
 	it("asks for 50 at a time and shows the rest on request", async () => {
 		const many = Array.from({ length: 120 }, (_, i) =>
-			makeTask({ number: i + 1, title: `Pendiente ${i + 1}` }),
+			makeTask({ number: i + 1, title: `Open item ${i + 1}` }),
 		);
 		const { user } = await renderApp(URL, { db: seed({ tasks: many }) });
-		await screen.findByText("Pendiente 1");
+		await screen.findByText("Open item 1");
 		expect(titles()).toHaveLength(50);
 		await user.click(screen.getByRole("button", { name: "Cargar más" }));
 		await waitFor(() => expect(titles()).toHaveLength(100));
-		expect(titles()[99]).toBe("Pendiente 100");
+		expect(titles()[99]).toBe("Open item 100");
 		expect(screen.getByRole("heading", { name: /Backlog/ })).toHaveTextContent(
 			"120",
 		);
@@ -183,7 +183,7 @@ describe("the list", () => {
 
 	it("is the same list in English", async () => {
 		await renderApp(URL, { db: seed() });
-		expect(await screen.findByText("Libre uno")).toBeInTheDocument();
+		expect(await screen.findByText("Free one")).toBeInTheDocument();
 		await act(() => activateLocale("en"));
 		expect(
 			screen.getByRole("list", { name: "Backlog tasks" }),
@@ -195,10 +195,10 @@ describe("the list", () => {
 describe("a long backlog", () => {
 	it("draws only the rows near the screen, keeps the room of the others, and still lifts and drops", async () => {
 		const many = Array.from({ length: 260 }, (_, i) =>
-			makeTask({ number: i + 1, title: `Pendiente ${i + 1}` }),
+			makeTask({ number: i + 1, title: `Open item ${i + 1}` }),
 		);
 		const { user, db } = await renderApp(URL, { db: seed({ tasks: many }) });
-		await screen.findByText("Pendiente 1");
+		await screen.findByText("Open item 1");
 		for (let page = 1; page < 6; page++) {
 			await user.click(screen.getByRole("button", { name: "Cargar más" }));
 			await waitFor(() =>
@@ -216,7 +216,7 @@ describe("a long backlog", () => {
 		const list = screen.getByRole("list", { name: "Tareas del backlog" });
 		const drawn = within(list).getAllByRole("listitem");
 		expect(drawn.length).toBeLessThan(80);
-		expect(drawn[0]).toHaveTextContent("Pendiente 1");
+		expect(drawn[0]).toHaveTextContent("Open item 1");
 		// A window hides rows, so each drawn one says how many there are and which it is.
 		expect(drawn[0]).toHaveAttribute("aria-setsize", "260");
 		expect(drawn[0]).toHaveAttribute("aria-posinset", "1");
@@ -267,7 +267,7 @@ describe("the cycles panel", () => {
 		await renderApp(URL, {
 			db: { tasks: [makeTask({ number: 1 }), makeTask({ number: 2 })] },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		expect(
 			screen.queryByRole("complementary", { name: "Ciclos de destino" }),
 		).toBeNull();
@@ -278,7 +278,7 @@ describe("the cycles panel", () => {
 		await renderApp(URL, {
 			db: seed({ cycles: [makeCycle({ number: 1, closedAt: 1 })] }),
 		});
-		await screen.findByText("Libre uno");
+		await screen.findByText("Free one");
 		expect(
 			await screen.findByText(/No hay un ciclo activo/),
 		).toBeInTheDocument();
@@ -293,8 +293,8 @@ const moveTo = (x: number, y: number) =>
 describe("reordering with the keyboard", () => {
 	it("lifts with Space, moves with the arrows, drops with Space, says where it is, and sends one move with no status", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		row.focus();
 		await user.keyboard(" ");
 		await waitFor(() =>
@@ -314,31 +314,31 @@ describe("reordering with the keyboard", () => {
 		expect(announced()).toBe("Soltaste PUL-1 en la posición 2 de 4.");
 		await waitFor(() =>
 			expect(titles()).toEqual([
-				"Libre dos",
-				"Libre uno",
-				"En marcha libre",
-				"Del ciclo viejo",
+				"Free two",
+				"Free one",
+				"Free under way",
+				"From the old cycle",
 			]),
 		);
 		// The status did not change and the focus stayed on the row.
 		expect(db.tasks.find((t) => t.id === "t1")?.statusId).toBe(TODO);
 		await waitFor(() =>
 			expect(document.activeElement).toBe(
-				screen.getByText("Libre uno").closest("li"),
+				screen.getByText("Free one").closest("li"),
 			),
 		);
 	});
 
 	it("keeps the place it was dropped in between tasks of another status: the order is the same after the refetch", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre dos");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free two");
+		await screen.findByText("From the old cycle");
 		row.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowDown}");
 		await settle();
 		await user.keyboard(" ");
-		// Below "En marcha libre" (En curso), which a "before the next of my status" anchor would skip.
+		// Below "Free under way" (En curso), which a "before the next of my status" anchor would skip.
 		await waitFor(() =>
 			expect(moves(db)[0]?.body).toEqual({
 				keepStatus: true,
@@ -346,10 +346,10 @@ describe("reordering with the keyboard", () => {
 			}),
 		);
 		const order = [
-			"Libre uno",
-			"En marcha libre",
-			"Libre dos",
-			"Del ciclo viejo",
+			"Free one",
+			"Free under way",
+			"Free two",
+			"From the old cycle",
 		];
 		await waitFor(() => expect(titles()).toEqual(order));
 		// The list is read again from the server after the move, and says the same.
@@ -368,8 +368,8 @@ describe("reordering with the keyboard", () => {
 
 	it("goes after the last row when dropped last", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		row.focus();
 		await user.keyboard(" ");
 		for (let i = 0; i < 3; i++) {
@@ -387,8 +387,8 @@ describe("reordering with the keyboard", () => {
 
 	it("does not ask for anything when dropped where it was, and Escape cancels", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre dos");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free two");
+		await screen.findByText("From the old cycle");
 		row.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowDown}");
@@ -408,13 +408,13 @@ describe("reordering with the keyboard", () => {
 			),
 		);
 		expect(moves(db)).toHaveLength(0);
-		expect(titles()[1]).toBe("Libre dos");
+		expect(titles()[1]).toBe("Free two");
 	});
 
 	it("announces in English with the English interface", async () => {
 		const { user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		await act(() => activateLocale("en"));
 		row.focus();
 		await user.keyboard(" ");
@@ -429,8 +429,8 @@ describe("reordering with the keyboard", () => {
 
 	it("has no accessibility violations, at rest or with a row lifted", async () => {
 		const { user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		await expectNoA11yViolations();
 		row.focus();
 		await user.keyboard(" ");
@@ -442,8 +442,8 @@ describe("reordering with the keyboard", () => {
 
 	it("brings the row back, with the toast, when the server refuses the move", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		db.failures["POST /tasks/t1/move"] = {
 			status: 422,
 			code: "validation",
@@ -460,15 +460,15 @@ describe("reordering with the keyboard", () => {
 				"No se pudo mover PUL-1; la devolvimos a su sitio",
 			),
 		).toBeInTheDocument();
-		await waitFor(() => expect(titles()[0]).toBe("Libre uno"));
+		await waitFor(() => expect(titles()[0]).toBe("Free one"));
 	});
 });
 
 describe("reordering with the mouse", () => {
 	it("starts after 6 px and drops on the lower half of a row, and a click still opens the task", async () => {
 		const { db, path } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		press(row, 20, 60);
 		moveTo(30, 62);
 		await waitFor(() => expect(announced()).toMatch(/^Levantaste PUL-1/));
@@ -489,14 +489,14 @@ describe("reordering with the mouse", () => {
 
 	it("puts a task between two of another status without changing its status", async () => {
 		const tasks = [
-			makeTask({ number: 1, title: "Una" }),
-			makeTask({ number: 2, title: "Dos", statusId: DOING }),
-			makeTask({ number: 3, title: "Tres", statusId: DOING }),
-			makeTask({ number: 4, title: "Cuatro" }),
+			makeTask({ number: 1, title: "First one" }),
+			makeTask({ number: 2, title: "Two", statusId: DOING }),
+			makeTask({ number: 3, title: "Three", statusId: DOING }),
+			makeTask({ number: 4, title: "Four" }),
 		];
 		const { db, user } = await renderApp(URL, { db: seed({ tasks }) });
-		const row = await rowOf("Cuatro");
-		await screen.findByText("Una");
+		const row = await rowOf("Four");
+		await screen.findByText("First one");
 		row.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowUp}");
@@ -509,17 +509,17 @@ describe("reordering with the mouse", () => {
 			}),
 		);
 		await waitFor(() =>
-			expect(titles()).toEqual(["Una", "Dos", "Cuatro", "Tres"]),
+			expect(titles()).toEqual(["First one", "Two", "Four", "Three"]),
 		);
 		await settle();
-		expect(titles()).toEqual(["Una", "Dos", "Cuatro", "Tres"]);
+		expect(titles()).toEqual(["First one", "Two", "Four", "Three"]);
 		expect(db.tasks.find((t) => t.id === "t4")?.statusId).toBe(TODO);
 	});
 
 	it("takes a task to the top by sending the one below it as the neighbour", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("En marcha libre");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free under way");
+		await screen.findByText("From the old cycle");
 		row.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowUp}");
@@ -535,10 +535,10 @@ describe("reordering with the mouse", () => {
 		);
 		await waitFor(() =>
 			expect(titles()).toEqual([
-				"En marcha libre",
-				"Libre uno",
-				"Libre dos",
-				"Del ciclo viejo",
+				"Free under way",
+				"Free one",
+				"Free two",
+				"From the old cycle",
 			]),
 		);
 		expect(db.tasks.find((t) => t.id === "t3")?.statusId).toBe(DOING);
@@ -548,7 +548,7 @@ describe("reordering with the mouse", () => {
 describe("moving into a cycle", () => {
 	it("dropping a row on a cycle of the panel sets its cycle, takes it off the list and updates the panel", async () => {
 		const { db } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
+		const row = await rowOf("Free one");
 		const panel = await screen.findByRole("complementary", {
 			name: "Ciclos de destino",
 		});
@@ -570,9 +570,9 @@ describe("moving into a cycle", () => {
 		);
 		await waitFor(() =>
 			expect(titles()).toEqual([
-				"Libre dos",
-				"En marcha libre",
-				"Del ciclo viejo",
+				"Free two",
+				"Free under way",
+				"From the old cycle",
 			]),
 		);
 		await waitFor(() =>
@@ -586,8 +586,8 @@ describe("moving into a cycle", () => {
 
 	it("also with the keyboard: Space, Right to the panel, Space", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		await screen.findByRole("complementary", { name: "Ciclos de destino" });
 		row.focus();
 		await user.keyboard(" ");
@@ -607,7 +607,7 @@ describe("moving into a cycle", () => {
 
 	it("the Mover menu of a row offers the cycles, and the m key opens it on the focused row", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		await screen.findByText("Libre dos");
+		await screen.findByText("Free two");
 		await user.click(
 			await screen.findByRole("button", { name: "Mover PUL-2 a un ciclo" }),
 		);
@@ -617,12 +617,12 @@ describe("moving into a cycle", () => {
 				cycleId: "cy3",
 			}),
 		);
-		await waitFor(() => expect(titles()).not.toContain("Libre dos"));
+		await waitFor(() => expect(titles()).not.toContain("Free two"));
 		expect(
 			await screen.findByText("PUL-2 se movió a Ciclo 3"),
 		).toBeInTheDocument();
 
-		(await rowOf("Libre uno")).focus();
+		(await rowOf("Free one")).focus();
 		await user.keyboard("m");
 		expect(
 			await screen.findByRole("menuitem", { name: /Ciclo 2/ }),
@@ -632,7 +632,7 @@ describe("moving into a cycle", () => {
 
 	it("puts the row back, with a notice, when the cycle closed in the meantime (422)", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		await screen.findByText("Libre dos");
+		await screen.findByText("Free two");
 		await screen.findByRole("complementary", { name: "Ciclos de destino" });
 		// Someone closes Ciclo 3 after this screen read it.
 		const cy3 = db.cycles.find((c) => c.id === "cy3");
@@ -647,7 +647,7 @@ describe("moving into a cycle", () => {
 				"PUL-2 no se movió: ese ciclo ya no está disponible",
 			),
 		).toBeInTheDocument();
-		await waitFor(() => expect(titles()).toContain("Libre dos"));
+		await waitFor(() => expect(titles()).toContain("Free two"));
 		// The panel reads the cycles again: the closed one is gone.
 		await waitFor(() =>
 			expect(screen.queryByRole("menuitem", { name: "Ciclo 3" })).toBeNull(),
@@ -665,8 +665,8 @@ describe("moving into a cycle", () => {
 describe("two moves at once", () => {
 	it("a failure puts back only its own task: the other task's move, still on its way, stays on screen", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		await screen.findByRole("complementary", { name: "Ciclos de destino" });
 		// PUL-1's reorder will be refused, after a while; PUL-2 goes to a cycle meanwhile.
 		db.failures["POST /tasks/t1/move"] = {
@@ -680,33 +680,33 @@ describe("two moves at once", () => {
 		await user.keyboard("{ArrowDown}");
 		await settle();
 		await user.keyboard(" ");
-		await waitFor(() => expect(titles()[0]).toBe("Libre dos"));
+		await waitFor(() => expect(titles()[0]).toBe("Free two"));
 		await user.click(
 			await screen.findByRole("button", { name: "Mover PUL-2 a un ciclo" }),
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Ciclo 3" }));
-		await waitFor(() => expect(titles()).not.toContain("Libre dos"));
+		await waitFor(() => expect(titles()).not.toContain("Free two"));
 		expect(
 			await screen.findByText(
 				"No se pudo mover PUL-1; la devolvimos a su sitio",
 			),
 		).toBeInTheDocument();
 		// PUL-1 is back in its place; PUL-2's move is still on its way and stays as it was drawn.
-		expect(titles()[0]).toBe("Libre uno");
-		expect(titles()).not.toContain("Libre dos");
+		expect(titles()[0]).toBe("Free one");
+		expect(titles()).not.toContain("Free two");
 		await waitFor(() =>
 			expect(db.tasks.find((x) => x.id === "t2")?.cycleId).toBe("cy3"),
 		);
 		await settle();
-		expect(titles()).not.toContain("Libre dos");
-		expect(titles()[0]).toBe("Libre uno");
+		expect(titles()).not.toContain("Free two");
+		expect(titles()[0]).toBe("Free one");
 	});
 });
 
 describe("a cycle that closed while the person was choosing it", () => {
 	it("answers in English too: the row comes back and the notice says the cycle is gone", async () => {
 		const { db, user } = await renderApp(URL, { db: seed() });
-		await screen.findByText("Libre dos");
+		await screen.findByText("Free two");
 		await screen.findByRole("complementary", { name: "Ciclos de destino" });
 		await act(() => activateLocale("en"));
 		const cy3 = db.cycles.find((c) => c.id === "cy3");
@@ -721,14 +721,14 @@ describe("a cycle that closed while the person was choosing it", () => {
 				"PUL-2 was not moved: that cycle is no longer available",
 			),
 		).toBeInTheDocument();
-		await waitFor(() => expect(titles()).toContain("Libre dos"));
+		await waitFor(() => expect(titles()).toContain("Free two"));
 		expect(db.tasks.find((t) => t.id === "t2")?.cycleId).toBeNull();
 		await activateLocale("es");
 	});
 
 	it("a drop on a cycle someone closed is refused the same way", async () => {
 		const { db } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
+		const row = await rowOf("Free one");
 		await screen.findByRole("complementary", { name: "Ciclos de destino" });
 		await screen.findByLabelText("Ciclo 2");
 		const cy2 = db.cycles.find((c) => c.id === "cy2");
@@ -744,7 +744,7 @@ describe("a cycle that closed while the person was choosing it", () => {
 				"PUL-1 no se movió: ese ciclo ya no está disponible",
 			),
 		).toBeInTheDocument();
-		await waitFor(() => expect(titles()[0]).toBe("Libre uno"));
+		await waitFor(() => expect(titles()[0]).toBe("Free one"));
 		expect(db.tasks.find((t) => t.id === "t1")?.cycleId).toBeNull();
 	});
 });
@@ -752,7 +752,7 @@ describe("a cycle that closed while the person was choosing it", () => {
 describe("who can reorder", () => {
 	it("a guest sees the list and the cycles with nothing to drag and no menu", async () => {
 		await renderApp(URL, { db: { ...seed(), ...asGuest } });
-		const row = await rowOf("Libre uno");
+		const row = await rowOf("Free one");
 		expect(row).not.toHaveAttribute("aria-roledescription");
 		expect(row.tabIndex).toBe(-1);
 		expect(screen.queryByRole("button", { name: /a un ciclo/ })).toBeNull();
@@ -765,7 +765,7 @@ describe("who can reorder", () => {
 		await renderApp(URL, {
 			db: seed({ projects: [makeProject({ archivedAt: 1 })] }),
 		});
-		const row = await rowOf("Libre uno");
+		const row = await rowOf("Free one");
 		expect(row.tabIndex).toBe(-1);
 	});
 });
@@ -792,8 +792,8 @@ describe("changes of other people (live)", () => {
 	it("a task that someone else moves is put in its place and the focus stays on the row you were on", async () => {
 		const rt = installRealtime();
 		const { db } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre dos");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free two");
+		await screen.findByText("From the old cycle");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		row.focus();
 		const t4 = db.tasks.find((t) => t.id === "t4");
@@ -801,31 +801,31 @@ describe("changes of other people (live)", () => {
 		await fire(rt, event(4));
 		await waitFor(() =>
 			expect(titles()).toEqual([
-				"Del ciclo viejo",
-				"Libre uno",
-				"Libre dos",
-				"En marcha libre",
+				"From the old cycle",
+				"Free one",
+				"Free two",
+				"Free under way",
 			]),
 		);
-		expect(document.activeElement).toBe(await rowOf("Libre dos"));
+		expect(document.activeElement).toBe(await rowOf("Free two"));
 	});
 
 	it("a task that someone else puts in a cycle leaves the list", async () => {
 		const rt = installRealtime();
 		const { db } = await renderApp(URL, { db: seed() });
-		await screen.findByText("Libre dos");
+		await screen.findByText("Free two");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		const t2 = db.tasks.find((t) => t.id === "t2");
 		if (t2) t2.cycleId = "cy3";
 		await fire(rt, event(2));
-		await waitFor(() => expect(titles()).not.toContain("Libre dos"));
+		await waitFor(() => expect(titles()).not.toContain("Free two"));
 	});
 
 	it("an event for the same task while its own move is on its way waits: the screen keeps your order and the final one is the server's", async () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		db.latency = 600;
 		row.focus();
@@ -835,10 +835,10 @@ describe("changes of other people (live)", () => {
 		await user.keyboard(" ");
 		await waitFor(() =>
 			expect(titles()).toEqual([
-				"Libre dos",
-				"Libre uno",
-				"En marcha libre",
-				"Del ciclo viejo",
+				"Free two",
+				"Free one",
+				"Free under way",
+				"From the old cycle",
 			]),
 		);
 		const before = searches(db).length;
@@ -848,15 +848,15 @@ describe("changes of other people (live)", () => {
 		await fire(rt, event(1));
 		await wait(300);
 		expect(searches(db).length).toBe(before);
-		expect(titles()[1]).toBe("Libre uno");
+		expect(titles()[1]).toBe("Free one");
 		// Once the move is answered and the hold lets go, the screen is what the server holds.
 		await waitFor(() => expect(searches(db).length).toBeGreaterThan(before));
 		await waitFor(() =>
 			expect(titles()).toEqual([
-				"Libre dos",
-				"Libre uno",
-				"En marcha libre",
-				"Del ciclo viejo",
+				"Free two",
+				"Free one",
+				"Free under way",
+				"From the old cycle",
 			]),
 		);
 		expect(db.tasks.find((t) => t.id === "t1")?.statusId).toBe(DOING);
@@ -869,8 +869,8 @@ describe("changes of other people (live)", () => {
 	it("while a row is in the air the list waits, then shows what others did once", async () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp(URL, { db: seed() });
-		const row = await rowOf("Libre uno");
-		await screen.findByText("Del ciclo viejo");
+		const row = await rowOf("Free one");
+		await screen.findByText("From the old cycle");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		row.focus();
 		await user.keyboard(" ");
@@ -881,8 +881,8 @@ describe("changes of other people (live)", () => {
 		await fire(rt, event(4));
 		await wait(400);
 		expect(searches(db).length).toBe(before);
-		expect(titles()[0]).toBe("Libre uno");
+		expect(titles()[0]).toBe("Free one");
 		await user.keyboard("{Escape}");
-		await waitFor(() => expect(titles()[0]).toBe("Del ciclo viejo"));
+		await waitFor(() => expect(titles()[0]).toBe("From the old cycle"));
 	});
 });

@@ -41,7 +41,7 @@ const crash = makeTemplate({
 });
 const small = makeTemplate({
 	id: "tp2",
-	name: "Mejora pequeña",
+	name: "Small improvement",
 	body: {
 		type: "task",
 		title: "",
@@ -72,17 +72,17 @@ describe("save a task as a template", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Cae al abrir",
+						title: "Crashes on open",
 						priority: "urgent",
 						type: "bug",
 						labelIds: ["l1"],
 						assigneeIds: ["u2"],
 						estimate: 5,
 					}),
-					makeTask({ number: 2, title: "Paso uno", parentId: "t1" }),
-					makeTask({ number: 3, title: "Paso dos", parentId: "t1" }),
+					makeTask({ number: 2, title: "Step one", parentId: "t1" }),
+					makeTask({ number: 3, title: "Step two", parentId: "t1" }),
 				],
-				descriptions: { t1: "Se cierra solo" },
+				descriptions: { t1: "Closes by itself" },
 				fieldValues: { t1: { f1: "o1" } },
 				...db,
 			},
@@ -102,9 +102,9 @@ describe("save a task as a template", () => {
 		const name = within(dialog).getByRole("textbox", {
 			name: "Nombre de la plantilla",
 		});
-		expect(name).toHaveValue("Cae al abrir");
+		expect(name).toHaveValue("Crashes on open");
 		await user.clear(name);
-		await user.type(name, "Fallo al abrir");
+		await user.type(name, "Failure on open");
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		await waitFor(() => expect(db.templates).toHaveLength(1));
 		expect(
@@ -112,27 +112,27 @@ describe("save a task as a template", () => {
 				(c) => c.method === "POST" && c.path === "/projects/p1/templates",
 			)?.body,
 		).toEqual({
-			name: "Fallo al abrir",
+			name: "Failure on open",
 			body: {
 				type: "bug",
-				title: "Cae al abrir",
-				description: "Se cierra solo",
+				title: "Crashes on open",
+				description: "Closes by itself",
 				priority: "urgent",
 				labelIds: ["l1"],
 				assigneeIds: ["u2"],
 				estimate: 5,
 				fields: { f1: "o1" },
-				subtasks: ["Paso uno", "Paso dos"],
+				subtasks: ["Step one", "Step two"],
 			},
 		});
 		expect(
-			await screen.findByText("Plantilla «Fallo al abrir» guardada"),
+			await screen.findByText("Plantilla «Failure on open» guardada"),
 		).toBeInTheDocument();
 	});
 
 	it("shows the server's message when the name is taken", async () => {
 		const { user } = await open({
-			templates: [makeTemplate({ name: "Cae al abrir" })],
+			templates: [makeTemplate({ name: "Crashes on open" })],
 		});
 		await user.click(
 			await screen.findByRole("button", { name: "Más acciones" }),
@@ -172,7 +172,7 @@ describe("templates in the create dialog", () => {
 				labels: [bug],
 				customFields: [client],
 				templates: [crash, small],
-				tasks: [makeTask({ number: 1, title: "Otra" })],
+				tasks: [makeTask({ number: 1, title: "Another" })],
 				...db,
 			},
 		});
@@ -196,33 +196,31 @@ describe("templates in the create dialog", () => {
 		await user.click(
 			await within(dialog).findByRole("combobox", { name: "Plantilla" }),
 		);
-		await user.click(
-			await screen.findByRole("option", { name: "Informe de error" }),
-		);
+		await user.click(await screen.findByRole("option", { name: "Bug report" }));
 		expect(within(dialog).getByRole("textbox", { name: "Título" })).toHaveValue(
 			"Error: ",
 		);
 		expect(
 			within(dialog).getByRole("textbox", { name: "Descripción" }),
-		).toHaveValue("Pasos para reproducirlo");
+		).toHaveValue("Steps to reproduce");
 		expect(
 			within(dialog).getByRole("combobox", { name: "Prioridad" }),
 		).toHaveTextContent("Alta");
 		expect(
-			within(dialog).getByRole("combobox", { name: "Cliente" }),
+			within(dialog).getByRole("combobox", { name: "Client" }),
 		).toHaveTextContent("Globex");
 		expect(
-			within(dialog).getByText("Se crearán 2 sub-tareas: Reproducir, Corregir"),
+			within(dialog).getByText("Se crearán 2 sub-tareas: Reproduce, Fix"),
 		).toBeInTheDocument();
 		// The person changes whatever they like.
 		const title = within(dialog).getByRole("textbox", { name: "Título" });
-		await user.type(title, "se cae al abrir");
+		await user.type(title, "it crashes on open");
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await waitFor(() => expect(calls(db)).toHaveLength(1));
 		expect(calls(db)[0]?.body).toMatchObject({
 			projectId: "p1",
-			title: "Error: se cae al abrir",
-			description: "Pasos para reproducirlo",
+			title: "Error: it crashes on open",
+			description: "Steps to reproduce",
 			priority: "high",
 			type: "task",
 			labelIds: ["l1"],
@@ -234,7 +232,7 @@ describe("templates in the create dialog", () => {
 		await waitFor(() =>
 			expect(
 				db.tasks.filter((t) => t.parentId !== null).map((t) => t.title),
-			).toEqual(["Reproducir", "Corregir"]),
+			).toEqual(["Reproduce", "Fix"]),
 		);
 	});
 
@@ -243,11 +241,9 @@ describe("templates in the create dialog", () => {
 		await user.click(
 			await within(dialog).findByRole("combobox", { name: "Plantilla" }),
 		);
-		await user.click(
-			await screen.findByRole("option", { name: "Informe de error" }),
-		);
+		await user.click(await screen.findByRole("option", { name: "Bug report" }));
 		const title = within(dialog).getByRole("textbox", { name: "Título" });
-		await user.type(title, "uno");
+		await user.type(title, "one");
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear y seguir" }),
 		);
@@ -260,22 +256,22 @@ describe("templates in the create dialog", () => {
 		expect(within(dialog).queryByText(/Se crearán/)).toBeNull();
 		// What the form shows stays, the template's field value included.
 		expect(
-			within(dialog).getByRole("combobox", { name: "Cliente" }),
+			within(dialog).getByRole("combobox", { name: "Client" }),
 		).toHaveTextContent("Globex");
-		await user.type(title, "Error: dos");
+		await user.type(title, "Error: two");
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
 		await waitFor(() => expect(calls(db)).toHaveLength(2));
 		const second = calls(db)[1]?.body as Record<string, unknown>;
 		expect(second).toMatchObject({
-			title: "Error: dos",
-			description: "Pasos para reproducirlo",
+			title: "Error: two",
+			description: "Steps to reproduce",
 			fields: { f1: "o2" },
 		});
 		expect(second).not.toHaveProperty("templateId");
 		await waitFor(() =>
 			expect(
 				db.tasks.filter((t) => t.parentId !== null).map((t) => t.title),
-			).toEqual(["Reproducir", "Corregir"]),
+			).toEqual(["Reproduce", "Fix"]),
 		);
 	});
 
@@ -286,9 +282,7 @@ describe("templates in the create dialog", () => {
 		await user.click(
 			await within(dialog).findByRole("combobox", { name: "Plantilla" }),
 		);
-		await user.click(
-			await screen.findByRole("option", { name: "Informe de error" }),
-		);
+		await user.click(await screen.findByRole("option", { name: "Bug report" }));
 		expect(
 			await within(dialog).findByText(
 				"Se quitaron de la plantilla: una etiqueta que ya no existe.",
@@ -302,12 +296,10 @@ describe("templates in the create dialog", () => {
 			name: "Plantilla",
 		});
 		await user.click(picker);
-		await user.click(
-			await screen.findByRole("option", { name: "Informe de error" }),
-		);
+		await user.click(await screen.findByRole("option", { name: "Bug report" }));
 		await user.click(picker);
 		await user.click(
-			await screen.findByRole("option", { name: "Mejora pequeña" }),
+			await screen.findByRole("option", { name: "Small improvement" }),
 		);
 		expect(screen.queryByText("¿Cambiar de plantilla?")).toBeNull();
 		expect(
@@ -321,16 +313,14 @@ describe("templates in the create dialog", () => {
 			name: "Plantilla",
 		});
 		await user.click(picker);
-		await user.click(
-			await screen.findByRole("option", { name: "Informe de error" }),
-		);
+		await user.click(await screen.findByRole("option", { name: "Bug report" }));
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Título" }),
-			"más",
+			"more",
 		);
 		await user.click(picker);
 		await user.click(
-			await screen.findByRole("option", { name: "Mejora pequeña" }),
+			await screen.findByRole("option", { name: "Small improvement" }),
 		);
 		const confirm = await screen.findByRole("dialog", {
 			name: "¿Cambiar de plantilla?",
@@ -341,13 +331,13 @@ describe("templates in the create dialog", () => {
 			expect(screen.queryByText("¿Cambiar de plantilla?")).toBeNull(),
 		);
 		expect(within(dialog).getByRole("textbox", { name: "Título" })).toHaveValue(
-			"Error: más",
+			"Error: more",
 		);
-		expect(picker).toHaveTextContent("Informe de error");
+		expect(picker).toHaveTextContent("Bug report");
 		// Replacing it.
 		await user.click(picker);
 		await user.click(
-			await screen.findByRole("option", { name: "Mejora pequeña" }),
+			await screen.findByRole("option", { name: "Small improvement" }),
 		);
 		await user.click(
 			within(
@@ -384,7 +374,7 @@ describe("templates in the create dialog", () => {
 			await within(dialog).findByRole("combobox", { name: "Plantilla" }),
 		);
 		expect(
-			await screen.findByRole("option", { name: "Informe de error" }),
+			await screen.findByRole("option", { name: "Bug report" }),
 		).toBeInTheDocument();
 	});
 });

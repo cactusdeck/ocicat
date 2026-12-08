@@ -8,8 +8,8 @@ describe("Textarea", () => {
 	it("types and forwards props", async () => {
 		render(<Textarea aria-label="n" rows={4} />);
 		const area = screen.getByLabelText("n");
-		await userEvent.type(area, "hola{Enter}mundo");
-		expect(area).toHaveValue("hola\nmundo");
+		await userEvent.type(area, "hello{Enter}world");
+		expect(area).toHaveValue("hello\nworld");
 		expect(area).toHaveAttribute("rows", "4");
 	});
 

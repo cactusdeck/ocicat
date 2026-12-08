@@ -21,7 +21,7 @@ const beto = makeUser({
 	email: "beto@example.com",
 });
 
-const KEY = "PULSO1.eyJ2IjoxfQ.firma-de-prueba-a1b2c3";
+const KEY = "PULSO1.eyJ2IjoxfQ.test-signature-a1b2c3";
 const LICENSE = {
 	buyer: "Acme Studio",
 	edition: "pro",
@@ -60,7 +60,7 @@ const loaded = () =>
 const keyBox = () =>
 	screen.getByRole("textbox", { name: /clave de licencia/i });
 const moduleInput = () => screen.getByLabelText(/Subir/);
-const fileOf = (text: string, name = "modulo.pulsomod") =>
+const fileOf = (text: string, name = "module.pulsomod") =>
 	new File([text], name, { type: "application/octet-stream" });
 /** A calendar day as the page writes it: always with its year. */
 const fullDate = (locale: string, y: number, m: number, d: number) =>
@@ -149,14 +149,14 @@ describe("the license key", () => {
 	it("a key that is refused says why, and the box keeps it to fix", async () => {
 		const { user } = await open();
 		await loaded();
-		await user.type(keyBox(), "no-es-una-clave");
+		await user.type(keyBox(), "not-a-key");
 		await user.click(screen.getByRole("button", { name: "Guardar clave" }));
 		expect(
 			await screen.findByText(
 				"El archivo o la clave no tiene el formato esperado.",
 			),
 		).toBeInTheDocument();
-		expect(keyBox()).toHaveValue("no-es-una-clave");
+		expect(keyBox()).toHaveValue("not-a-key");
 		expect(keyBox()).toHaveAttribute("aria-invalid", "true");
 	});
 
@@ -223,14 +223,14 @@ describe("the module", () => {
 	it("uploaded, it is active at once and the installation is read again", async () => {
 		const { user, db } = await open({
 			status: { license: { ...LICENSE, last6: "a1b2c3" }, module: null },
-			modules: { "modulo-bueno": ACTIVE },
+			modules: { "good-module": ACTIVE },
 		});
 		await loaded();
 		expect(
 			screen.getByText("No hay ningún módulo instalado."),
 		).toBeInTheDocument();
 		const instanceReads = db.reads.filter((r) => r === "/instance").length;
-		await user.upload(moduleInput(), fileOf("modulo-bueno"));
+		await user.upload(moduleInput(), fileOf("good-module"));
 
 		expect(await screen.findByText("Se activó el módulo")).toBeInTheDocument();
 		const facts = screen.getByRole("group", { name: "Módulo" });
@@ -253,11 +253,11 @@ describe("the module", () => {
 	it("kept inactive, it says why", async () => {
 		const { user } = await open({
 			modules: {
-				"sin-clave": { ...ACTIVE, state: "inactive", problem: "no_license" },
+				"no-key": { ...ACTIVE, state: "inactive", problem: "no_license" },
 			},
 		});
 		await loaded();
-		await user.upload(moduleInput(), fileOf("sin-clave"));
+		await user.upload(moduleInput(), fileOf("no-key"));
 		expect(
 			await screen.findByText("Se guardó el módulo, pero no está activo"),
 		).toBeInTheDocument();
@@ -271,10 +271,10 @@ describe("the module", () => {
 
 	it("for another version, it says which one to download (the Pulso that runs)", async () => {
 		const { user } = await open({
-			modules: { otra: { problem: "other_version" } },
+			modules: { another: { problem: "other_version" } },
 		});
 		await loaded();
-		await user.upload(moduleInput(), fileOf("otra"));
+		await user.upload(moduleInput(), fileOf("another"));
 		expect(
 			await screen.findByText(
 				"Descarga el módulo Pro para la versión 1.3 desde tu cuenta de Polar y súbelo aquí",
@@ -284,10 +284,10 @@ describe("the module", () => {
 
 	it("published after the updates, it says so word for word", async () => {
 		const { user } = await open({
-			modules: { tarde: { problem: "after_updates" } },
+			modules: { late: { problem: "after_updates" } },
 		});
 		await loaded();
-		await user.upload(moduleInput(), fileOf("tarde"));
+		await user.upload(moduleInput(), fileOf("late"));
 		expect(
 			await screen.findByText(
 				"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
@@ -298,16 +298,16 @@ describe("the module", () => {
 	it("that does not load, it shows the server's detail", async () => {
 		const { user } = await open({
 			modules: {
-				roto: { problem: "load_failed", detail: "setup lanzó: sin base" },
+				broken: { problem: "load_failed", detail: "setup threw: no database" },
 			},
 		});
 		await loaded();
-		await user.upload(moduleInput(), fileOf("roto"));
+		await user.upload(moduleInput(), fileOf("broken"));
 		expect(
 			await screen.findByText("El módulo no se pudo cargar ni activar."),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Detalle: setup lanzó: sin base"),
+			screen.getByText("Detalle: setup threw: no database"),
 		).toBeInTheDocument();
 	});
 
@@ -322,7 +322,7 @@ describe("the module", () => {
 		const { user, db } = await open();
 		db.failures["POST /admin/license/module"] = { status: 413, ...body };
 		await loaded();
-		await user.upload(moduleInput(), fileOf("lo-que-sea"));
+		await user.upload(moduleInput(), fileOf("whatever"));
 		expect(
 			await screen.findByText("El archivo supera el máximo de 10 MB."),
 		).toBeInTheDocument();
@@ -333,7 +333,7 @@ describe("the module", () => {
 		await loaded();
 		const big = new File(
 			[new Uint8Array(10 * 1024 * 1024 + 1)],
-			"grande.pulsomod",
+			"large.pulsomod",
 		);
 		await user.upload(moduleInput(), big);
 		expect(
@@ -346,7 +346,7 @@ describe("the module", () => {
 		const { user } = await open({
 			status: { license: { ...LICENSE, last6: "a1b2c3" }, module: ACTIVE },
 			modules: {
-				tarde: {
+				late: {
 					...ACTIVE,
 					version: "1.3.0",
 					state: "inactive",
@@ -355,7 +355,7 @@ describe("the module", () => {
 			},
 		});
 		await loaded();
-		await user.upload(moduleInput(), fileOf("tarde"));
+		await user.upload(moduleInput(), fileOf("late"));
 		expect(
 			await screen.findByText(
 				"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
@@ -375,13 +375,13 @@ describe("the module", () => {
 			status: { license: { ...LICENSE, last6: "a1b2c3" }, module: ACTIVE },
 			keys: { [KEY]: LICENSE },
 			modules: {
-				roto: { problem: "load_failed", detail: "setup lanzó: sin base" },
+				broken: { problem: "load_failed", detail: "setup threw: no database" },
 			},
 		});
 		await loaded();
-		await user.upload(moduleInput(), fileOf("roto"));
+		await user.upload(moduleInput(), fileOf("broken"));
 		expect(
-			await screen.findByText("Detalle: setup lanzó: sin base"),
+			await screen.findByText("Detalle: setup threw: no database"),
 		).toBeInTheDocument();
 		if (removal) {
 			await user.click(screen.getByRole("button", { name: removal }));
@@ -396,7 +396,9 @@ describe("the module", () => {
 			await screen.findByText("Se guardó la clave de licencia");
 		}
 		await waitFor(() =>
-			expect(screen.queryByText("Detalle: setup lanzó: sin base")).toBeNull(),
+			expect(
+				screen.queryByText("Detalle: setup threw: no database"),
+			).toBeNull(),
 		);
 		expect(
 			screen.queryByText("El módulo no se pudo cargar ni activar."),
@@ -487,14 +489,14 @@ describe("every problem has its words", () => {
 
 	it("in English the page and its problems read in English", async () => {
 		const { user } = await open(
-			{ modules: { otra: { problem: "other_version" } } },
+			{ modules: { another: { problem: "other_version" } } },
 			{ locale: "en", version: "2.0.0" },
 		);
 		expect(
 			await screen.findByRole("heading", { name: "License", level: 2 }),
 		).toBeInTheDocument();
 		await screen.findByRole("heading", { name: "License key", level: 3 });
-		await user.upload(screen.getByLabelText(/Upload/), fileOf("otra"));
+		await user.upload(screen.getByLabelText(/Upload/), fileOf("another"));
 		expect(
 			await screen.findByText(
 				"Download the Pro module for version 2.0 from your Polar account and upload it here",

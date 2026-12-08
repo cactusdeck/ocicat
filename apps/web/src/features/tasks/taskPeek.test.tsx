@@ -7,9 +7,9 @@ import { expectNoA11yViolations, renderApp } from "../../testing/render";
 const TODO = "p1-s1";
 const DOING = "p1-s2";
 const tasks = (): TaskSummaryDTO[] => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Escribir las notas" }),
-	makeTask({ number: 3, title: "Revisar precios", statusId: DOING }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Write the notes" }),
+	makeTask({ number: 3, title: "Review prices", statusId: DOING }),
 ];
 const query = (path: string) => new URLSearchParams(path.split("?")[1] ?? "");
 
@@ -31,7 +31,7 @@ describe.each([
 	it("opens with a click on the task, keeps the link to the page and shows the title in an h2", async () => {
 		const { user, path } = await open();
 		const link = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		expect(link).toHaveAttribute("href", "/w/acme/t/PUL-1");
 		await user.click(link);
@@ -40,7 +40,7 @@ describe.each([
 		expect(
 			await within(dialog).findByRole("heading", {
 				level: 2,
-				name: "Preparar el lanzamiento",
+				name: "Prepare the launch",
 			}),
 		).toBeInTheDocument();
 		// One h1 per page: the panel adds none.
@@ -57,7 +57,7 @@ describe.each([
 	it("opens with Enter on the focused link", async () => {
 		const { user, path } = await open();
 		const link = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		link.focus();
 		await user.keyboard("{Enter}");
@@ -68,7 +68,7 @@ describe.each([
 	it("leaves Ctrl, Meta and middle clicks to the browser (the full page)", async () => {
 		const { path } = await open();
 		const link = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		// What the browser would do with the click is not wanted here (jsdom cannot navigate).
 		const stop = (e: Event) => e.preventDefault();
@@ -102,7 +102,7 @@ describe.each([
 	it("closes with Escape, takes only peek out of the address and gives the focus back", async () => {
 		const { user, path } = await open("?f=priority:none");
 		const link = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await user.click(link);
 		await panel();
@@ -113,7 +113,7 @@ describe.each([
 		expect(query(path()).has("peek")).toBe(false);
 		await waitFor(() =>
 			expect(
-				screen.getByRole("link", { name: "Preparar el lanzamiento" }),
+				screen.getByRole("link", { name: "Prepare the launch" }),
 			).toHaveFocus(),
 		);
 	});
@@ -121,14 +121,14 @@ describe.each([
 	it("closes with Back, and with the Close button", async () => {
 		const { user, path, back } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Escribir las notas" }),
+			await screen.findByRole("link", { name: "Write the notes" }),
 		);
 		await panel();
 		await back();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(path()).toBe(base);
 		await user.click(
-			await screen.findByRole("link", { name: "Escribir las notas" }),
+			await screen.findByRole("link", { name: "Write the notes" }),
 		);
 		const dialog = await panel();
 		await user.click(
@@ -146,14 +146,14 @@ describe.each([
 		expect(
 			await within(dialog).findByRole("heading", {
 				level: 2,
-				name: "Escribir las notas",
+				name: "Write the notes",
 			}),
 		).toBeInTheDocument();
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(path()).toBe(base);
 		expect(
-			await screen.findByRole("link", { name: "Escribir las notas" }),
+			await screen.findByRole("link", { name: "Write the notes" }),
 		).toBeInTheDocument();
 	});
 
@@ -168,7 +168,7 @@ describe.each([
 		).toBeInTheDocument();
 		expect(
 			await screen.findByRole("link", {
-				name: "Preparar el lanzamiento",
+				name: "Prepare the launch",
 				hidden: true,
 			}),
 		).toBeInTheDocument();
@@ -180,7 +180,7 @@ describe.each([
 	it("shows a change made in the panel in the view behind it, without reloading", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		await user.click(
@@ -190,14 +190,14 @@ describe.each([
 			name: "Título",
 		});
 		await user.clear(input);
-		await user.type(input, "Preparar la salida{Enter}");
-		expect(await rowLink("Preparar la salida")).toBeInTheDocument();
+		await user.type(input, "Prepare the release{Enter}");
+		expect(await rowLink("Prepare the release")).toBeInTheDocument();
 	});
 
 	it("moves the task to another status when it is changed in the panel", async () => {
 		const { user, db } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		await user.click(
@@ -207,18 +207,18 @@ describe.each([
 		await waitFor(() =>
 			expect(db.tasks.find((x) => x.id === "t1")?.statusId).toBe(DOING),
 		);
-		const home = (await rowLink("Preparar el lanzamiento")).closest("section");
+		const home = (await rowLink("Prepare the launch")).closest("section");
 		await waitFor(() =>
 			expect(
 				(
 					screen
 						.getByRole("link", {
-							name: "Preparar el lanzamiento",
+							name: "Prepare the launch",
 							hidden: true,
 						})
 						.closest("section") as HTMLElement
 				).textContent,
-			).toContain("Revisar precios"),
+			).toContain("Review prices"),
 		);
 		expect(home).not.toBeNull();
 		// The task left "Por hacer" and sits with the other one in progress.
@@ -226,7 +226,7 @@ describe.each([
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(() =>
 			expect(
-				screen.getByRole("link", { name: "Preparar el lanzamiento" }),
+				screen.getByRole("link", { name: "Prepare the launch" }),
 			).toHaveFocus(),
 		);
 	});
@@ -234,7 +234,7 @@ describe.each([
 	it("keeps the focus in the panel while the task moves behind it", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		const status = await within(dialog).findByRole("combobox", {
@@ -253,7 +253,7 @@ describe.each([
 			db: { tasks: tasks() },
 		});
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		await user.click(
@@ -262,10 +262,10 @@ describe.each([
 		await user.click(await screen.findByRole("option", { name: "En curso" }));
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		// "Preparar el lanzamiento" no longer matches the filter: the next one has the focus.
+		// "Prepare the launch" no longer matches the filter: the next one has the focus.
 		await waitFor(() =>
 			expect(
-				screen.getByRole("link", { name: "Escribir las notas" }),
+				screen.getByRole("link", { name: "Write the notes" }),
 			).toHaveFocus(),
 		);
 	});
@@ -273,7 +273,7 @@ describe.each([
 	it("deletes from the panel: closes it, offers Undo and focuses the heading", async () => {
 		const { user, db, path } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		await user.click(
@@ -312,7 +312,7 @@ describe.each([
 	it("does not flash 'not found' while a task deleted from the panel closes it", async () => {
 		const { user, path } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		await user.click(
@@ -343,20 +343,20 @@ describe.each([
 	it("a click outside the panel closes it, unless a text is waiting to be saved", async () => {
 		const { user, path } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		const box = await within(dialog).findByRole("textbox", {
 			name: "Comentario",
 		});
-		await user.type(box, "Algo a medias");
+		await user.type(box, "Something half done");
 		await new Promise((r) => setTimeout(r, 50));
 		await user.click(outside());
 		expect(
 			await screen.findByText("Hay texto sin guardar en el panel"),
 		).toBeInTheDocument();
 		expect(screen.getByRole("dialog")).toBeInTheDocument();
-		expect(box).toHaveValue("Algo a medias");
+		expect(box).toHaveValue("Something half done");
 		expect(query(path()).get("peek")).toBe("PUL-1");
 		await user.clear(box);
 		await user.click(outside());
@@ -366,7 +366,7 @@ describe.each([
 	it("Escape while editing the title cancels the edit, not the panel", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		await user.click(
@@ -385,7 +385,7 @@ describe.each([
 	it("puts the description before the properties and has no accessibility violations", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await panel();
 		const description = await within(dialog).findByRole("heading", {
@@ -410,7 +410,7 @@ describe("task side panel details", () => {
 		const { path } = await renderApp("/w/acme/p/PUL/list?peek=", {
 			db: { tasks: tasks() },
 		});
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		expect(screen.queryByRole("dialog")).toBeNull();
 		expect(path()).toContain("peek=");
 	});

@@ -127,7 +127,7 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 		);
 		const beto = await signedIn(MEMBER.email);
 
-		// Two projects every member can read; "Privado" is restricted later on.
+		// Two projects every member can read; "Confidential" is restricted later on.
 		const newProject = async (name: string, key: string) =>
 			admin.post<{ id: string; statuses: { id: string }[] }>(
 				`/workspaces/${slug}/projects`,
@@ -145,10 +145,10 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 				statusId: project.statuses[0]?.id,
 				assigneeIds,
 			});
-		const open = await newProject("Correo", "COR");
-		const hidden = await newProject("Privado", "PRV");
-		const followed = await newTask(admin, open, "Revisar el boletín");
-		const secret = await newTask(admin, hidden, "Plan secreto");
+		const open = await newProject("Mailroom", "COR");
+		const hidden = await newProject("Confidential", "PRV");
+		const followed = await newTask(admin, open, "Review the newsletter");
+		const secret = await newTask(admin, hidden, "Secret plan");
 
 		await test.step("the admin sets SMTP up on the screen and the test mail arrives", async () => {
 			await adminPage.goto("/admin/mail");
@@ -267,7 +267,7 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 
 			// While she can read it, a comment reaches her.
 			await beto.post(`/tasks/${secret.id}/comments`, {
-				body: "Primer paso del plan",
+				body: "First step of the plan",
 			});
 			const allowed = await smtp.next(
 				(m) => to(OLGA.email)(m) && m.text.includes(taskUrl(slug, secret.ref)),
@@ -281,9 +281,9 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 				memberIds: [betoId],
 			});
 			await beto.post(`/tasks/${secret.id}/comments`, {
-				body: "Segundo paso del plan",
+				body: "Second step of the plan",
 			});
-			await newTask(beto, hidden, "Otro plan secreto");
+			await newTask(beto, hidden, "Another secret plan");
 			await beto.patch(`/tasks/${secret.id}`, {
 				statusId: hidden.statuses[DONE]?.id,
 			});
@@ -296,17 +296,17 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 		await test.step("another person comments twice: one grouped mail after the wait, with the task link", async () => {
 			const before = smtp.messages.filter(to(PIA.email)).length;
 			await beto.post(`/tasks/${followed.id}/comments`, {
-				body: "¿Lo revisamos hoy?",
+				body: "Shall we review it today?",
 			});
 			await beto.post(`/tasks/${followed.id}/comments`, {
-				body: "Ya subí el borrador.",
+				body: "I uploaded the draft.",
 			});
 			const url = taskUrl(slug, followed.ref);
 			grouped = await smtp.next(
 				(m) => to(PIA.email)(m) && m.text.includes(url),
 			);
 			// Both comments in the one mail, one line each.
-			const line = `${followed.ref} · Revisar el boletín`;
+			const line = `${followed.ref} · Review the newsletter`;
 			expect(grouped.text.split(line).length - 1).toBe(2);
 			expect(grouped.headers["list-unsubscribe-post"]).toBe(
 				"List-Unsubscribe=One-Click",
@@ -315,7 +315,10 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 
 			await pia.goto(url);
 			await expect(
-				pia.getByRole("heading", { name: "Revisar el boletín", exact: true }),
+				pia.getByRole("heading", {
+					name: "Review the newsletter",
+					exact: true,
+				}),
 			).toBeVisible();
 		});
 
@@ -351,11 +354,9 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 
 			// A comment now stays in the inbox; an assignment right after it is mailed alone.
 			await beto.post(`/tasks/${followed.id}/comments`, {
-				body: "Otro comentario",
+				body: "Another comment",
 			});
-			const assigned = await newTask(beto, open, "Llamar a la imprenta", [
-				piaId,
-			]);
+			const assigned = await newTask(beto, open, "Call the printer", [piaId]);
 			const mail = await smtp.next(
 				(m) => to(PIA.email)(m) && m.text.includes(taskUrl(slug, assigned.ref)),
 			);

@@ -111,7 +111,7 @@ describe("Ajustes → Compartir: who sees it", () => {
 					"GET /projects/p1/public-link": {
 						status: 403,
 						code: "forbidden",
-						message: "No tienes permiso para hacer eso",
+						message: "You do not have permission for that",
 					},
 				},
 			},
@@ -168,7 +168,7 @@ describe("Ajustes → Compartir: the link", () => {
 		await renderApp(PAGE, { db: { publicLinks: [saved] } });
 		expect(await field()).toHaveValue(urlOf(saved.token));
 		expect(screen.getByRole("button", { name: "Copiar" })).toBeInTheDocument();
-		expect(screen.getByText(/Creado el .* por Ana Pérez/)).toBeInTheDocument();
+		expect(screen.getByText(/Creado el .* por Ana Perez/)).toBeInTheDocument();
 		// Shown once, when it is made: coming back to the page has no "ready" notice.
 		expect(
 			screen.queryByRole("status", { name: "Enlace listo" }),

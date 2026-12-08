@@ -9,30 +9,30 @@ import { asGuest } from "../milestones/milestoneTestKit";
 export { asGuest };
 
 /**
- * Workspace w1, project PUL: epic PUL-1 "Lanzamiento" (3 to 28 June, 2 of 5 tasks done: 40 %),
- * PUL-2 "Sin fechas aún", PUL-3 "Plataforma" (3 years). Milestones "Beta" (20 June, 1 of 4 done:
- * 25 %) and "Sin fecha" (none).
+ * Workspace w1, project PUL: epic PUL-1 "Launch" (3 to 28 June, 2 of 5 tasks done: 40 %),
+ * PUL-2 "No dates yet", PUL-3 "Platform" (3 years). Milestones "Beta" (20 June, 1 of 4 done:
+ * 25 %) and "No date" (none).
  */
 export const roadmapDb = (over: Record<string, unknown> = {}) => {
 	const child = (n: number, statusId: string, extra = {}) =>
-		makeTask({ number: n, title: `Hija ${n}`, statusId, ...extra });
+		makeTask({ number: n, title: `Child ${n}`, statusId, ...extra });
 	return {
 		milestones: [
 			makeMilestone({ id: "m1", name: "Beta", targetDate: "2026-06-20" }),
-			makeMilestone({ id: "m2", name: "Sin fecha" }),
+			makeMilestone({ id: "m2", name: "No date" }),
 		],
 		tasks: [
 			makeTask({
 				number: 1,
-				title: "Lanzamiento",
+				title: "Launch",
 				type: "epic",
 				startDate: "2026-06-03",
 				dueDate: "2026-06-28",
 			}),
-			makeTask({ number: 2, title: "Sin fechas aún", type: "epic" }),
+			makeTask({ number: 2, title: "No dates yet", type: "epic" }),
 			makeTask({
 				number: 3,
-				title: "Plataforma",
+				title: "Platform",
 				type: "epic",
 				startDate: "2025-01-01",
 				dueDate: "2028-01-01",
@@ -57,7 +57,7 @@ export const manyProjectsDb = () => {
 		makeProject({
 			id: `q${i}`,
 			key: `PR${i}`,
-			name: `Proyecto ${String(i).padStart(2, "0")}`,
+			name: `Project ${String(i).padStart(2, "0")}`,
 		}),
 	);
 	return {
@@ -70,7 +70,7 @@ export const manyProjectsDb = () => {
 				number: 1,
 				projectId: p.id,
 				statusId: `${p.id}-s1`,
-				title: `Épica ${i}`,
+				title: `Epic ${i}`,
 				type: "epic",
 				startDate: "2026-06-01",
 				dueDate: "2026-07-01",

@@ -320,19 +320,21 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 		const fail = (field: string, message: string, extra?: object) =>
 			err(422, "validation", message, { field, ...extra });
 		if (Object.values(b).every((v) => v === undefined))
-			return fail("body", "No hay nada que cambiar");
+			return fail("body", "Nothing to change");
 		if (b.title !== undefined) {
 			const title = typeof b.title === "string" ? b.title.trim() : "";
 			if (title === "" || title.length > 200)
-				return fail("title", "El título no es válido");
+				return fail("title", "The title is not valid");
 		}
 		if (b.priority !== undefined && !PRIORITIES.includes(String(b.priority)))
-			return fail("priority", "Esa prioridad no existe", { valid: PRIORITIES });
+			return fail("priority", "That priority does not exist", {
+				valid: PRIORITIES,
+			});
 		if (
 			b.type !== undefined &&
 			!(TASK_TYPES as readonly string[]).includes(String(b.type))
 		)
-			return fail("type", "Ese tipo no existe", { valid: TASK_TYPES });
+			return fail("type", "That type does not exist", { valid: TASK_TYPES });
 		if (
 			b.estimate !== undefined &&
 			b.estimate !== null &&
@@ -342,7 +344,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				(b.estimate as number) <= 100
 			)
 		)
-			return fail("estimate", "La estimación debe ser un entero entre 0 y 100");
+			return fail("estimate", "The estimate must be an integer from 0 to 100");
 		for (const f of ["startDate", "dueDate"] as const) {
 			const v = b[f];
 			if (
@@ -350,7 +352,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				v !== null &&
 				!/^\d{4}-\d{2}-\d{2}$/.test(String(v))
 			)
-				return fail(f, "La fecha no es válida");
+				return fail(f, "The date is not valid");
 		}
 		return null;
 	};
@@ -419,7 +421,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					(s) => s.id === b.statusId && s.projectId === project.id,
 				);
 				if (!status)
-					return fail("statusId", "Ese estado no existe en el proyecto");
+					return fail("statusId", "That status does not exist in the project");
 				next.statusId = status.id;
 				next.completedAt =
 					status.category === "done" || status.category === "canceled"
@@ -496,10 +498,10 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 					if (!parent || parent.projectId !== task.projectId)
 						return fail(
 							"parentId",
-							"La tarea padre debe ser del mismo proyecto",
+							"The parent task must be in the same project",
 						);
 					if (parent.id === task.id)
-						return fail("parentId", "Una tarea no puede ser su propio padre");
+						return fail("parentId", "A task cannot be its own parent");
 				}
 				next.parentId = b.parentId as string | null;
 			}
@@ -561,7 +563,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 						(l) => l.id === x && l.workspaceId === project.workspaceId,
 					)
 				)
-					return fail("addLabelIds", "Esa etiqueta no existe");
+					return fail("addLabelIds", "That label does not exist");
 				labels.add(x);
 			}
 			for (const x of (b.removeLabelIds as string[] | undefined) ?? [])
@@ -744,7 +746,7 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				b.afterTaskId !== null &&
 				typeof b.afterTaskId !== "string"
 			)
-				return err(422, "validation", "Falta la tarea de referencia", {
+				return err(422, "validation", "The reference task is missing", {
 					field: "afterTaskId",
 				});
 			const target =
@@ -754,9 +756,14 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 						)
 					: db.statuses.find((s) => s.id === task.statusId);
 			if (!target)
-				return err(422, "validation", "Ese estado no existe en el proyecto", {
-					field: "statusId",
-				});
+				return err(
+					422,
+					"validation",
+					"That status does not exist in the project",
+					{
+						field: "statusId",
+					},
+				);
 			const fromStatusId = task.statusId;
 			if (statusOnly) {
 				// Only the status changes: the task keeps its place in the order.
@@ -845,12 +852,12 @@ export function taskHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 			};
 			if (!h.me()) return h.unauth();
 			if (!["blocks", "relates", "duplicates"].includes(String(b.type)))
-				return err(422, "validation", "Ese tipo de relación no existe", {
+				return err(422, "validation", "That relation type does not exist", {
 					field: "type",
 					valid: ["blocks", "relates", "duplicates"],
 				});
 			if (typeof b.taskId !== "string" || b.taskId === "")
-				return err(422, "validation", "Falta la otra tarea", {
+				return err(422, "validation", "The other task is missing", {
 					field: "taskId",
 				});
 			const found = load(

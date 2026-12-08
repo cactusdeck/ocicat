@@ -25,7 +25,7 @@ const links = () => [
 	makeFakeTaskLink({
 		id: "l2",
 		number: 13,
-		title: "Nueva pantalla de inicio",
+		title: "New home screen",
 		state: "merged",
 		author: "hubot",
 		url: "https://github.com/acme/web/pull/13",
@@ -34,7 +34,7 @@ const links = () => [
 	makeFakeTaskLink({
 		id: "l3",
 		number: 14,
-		title: "Intento descartado",
+		title: "Discarded attempt",
 		state: "closed",
 		url: "https://github.com/acme/web/pull/14",
 		createdAt: 1_700_000_000_002,
@@ -44,7 +44,7 @@ const links = () => [
 		kind: "commit",
 		number: null,
 		sha: "abc1234",
-		title: "Corrige el botón",
+		title: "Fixes the button",
 		state: "merged",
 		author: "Mona",
 		url: "https://github.com/acme/web/commit/abc1234",
@@ -55,7 +55,7 @@ const links = () => [
 const open = (db: Partial<FakeDb> = {}, locale?: "en") =>
 	renderApp(TASK, {
 		db: {
-			tasks: [makeTask({ number: 1, title: "Con enlaces" })],
+			tasks: [makeTask({ number: 1, title: "With links" })],
 			...db,
 		},
 		...(locale ? { locale } : {}),
@@ -97,7 +97,7 @@ const githubMove = (over: Partial<TaskEventDTO> = {}) =>
 describe("the Desarrollo section", () => {
 	it("is not there while nothing is linked", async () => {
 		await open();
-		await screen.findByRole("heading", { level: 1, name: "Con enlaces" });
+		await screen.findByRole("heading", { level: 1, name: "With links" });
 		await screen.findByRole("heading", { level: 2, name: "Actividad" });
 		expect(
 			screen.queryByRole("heading", { name: "Desarrollo" }),
@@ -109,12 +109,12 @@ describe("the Desarrollo section", () => {
 		const box = await section();
 		expect(box.getAllByRole("listitem")).toHaveLength(4);
 
-		const open12 = itemOf(box, "Arreglar el inicio de sesión");
+		const open12 = itemOf(box, "Fix the sign-in");
 		expect(open12.getByText("Abierta")).toBeInTheDocument();
 		expect(open12.getByText("acme/web#12")).toBeInTheDocument();
 		expect(open12.getByText(/octocat/)).toBeInTheDocument();
 		const link = open12.getByRole("link", {
-			name: /Arreglar el inicio de sesión/,
+			name: /Fix the sign-in/,
 		});
 		expect(link).toHaveAttribute("href", "https://github.com/acme/web/pull/12");
 		expect(link).toHaveAttribute("target", "_blank");
@@ -122,12 +122,12 @@ describe("the Desarrollo section", () => {
 		expect(link).toHaveAccessibleName(/se abre en una pestaña nueva/);
 
 		expect(
-			itemOf(box, "Nueva pantalla de inicio").getByText("Fusionada"),
+			itemOf(box, "New home screen").getByText("Fusionada"),
 		).toBeInTheDocument();
 		expect(
-			itemOf(box, "Intento descartado").getByText("Cerrada"),
+			itemOf(box, "Discarded attempt").getByText("Cerrada"),
 		).toBeInTheDocument();
-		const commit = itemOf(box, "Corrige el botón");
+		const commit = itemOf(box, "Fixes the button");
 		expect(commit.getByText("En la rama principal")).toBeInTheDocument();
 		expect(commit.getByText("acme/web@abc1234")).toBeInTheDocument();
 		expect(commit.getByText(/Mona/)).toBeInTheDocument();
@@ -139,23 +139,23 @@ describe("the Desarrollo section", () => {
 		});
 		const box = await section();
 		expect(box.queryByRole("link")).toBeNull();
-		expect(box.getByText("Arreglar el inicio de sesión")).toBeInTheDocument();
+		expect(box.getByText("Fix the sign-in")).toBeInTheDocument();
 	});
 
 	it("is in the side panel too", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: {
-				tasks: [makeTask({ number: 1, title: "Con enlaces" })],
+				tasks: [makeTask({ number: 1, title: "With links" })],
 				taskLinks: links(),
 			},
 		});
-		await user.click(await screen.findByRole("link", { name: "Con enlaces" }));
+		await user.click(await screen.findByRole("link", { name: "With links" }));
 		const dialog = await screen.findByRole("dialog");
 		expect(
 			await within(dialog).findByRole("heading", { name: "Desarrollo" }),
 		).toBeInTheDocument();
 		expect(
-			within(dialog).getByRole("link", { name: /Nueva pantalla de inicio/ }),
+			within(dialog).getByRole("link", { name: /New home screen/ }),
 		).toBeInTheDocument();
 	});
 
@@ -181,7 +181,7 @@ describe("the Desarrollo section", () => {
 		});
 		const box = await section();
 		expect(
-			box.getByRole("link", { name: /Arreglar el inicio de sesión/ }),
+			box.getByRole("link", { name: /Fix the sign-in/ }),
 		).toBeInTheDocument();
 	});
 });
@@ -211,7 +211,7 @@ describe("GitHub in the history", () => {
 						repo: "acme/web",
 						number: 12,
 						sha: null,
-						title: "Arreglar el inicio de sesión",
+						title: "Fix the sign-in",
 						state: "open",
 					},
 				}),
@@ -227,7 +227,7 @@ describe("GitHub in the history", () => {
 						repo: "acme/web",
 						number: null,
 						sha: "abc1234",
-						title: "Corrige el botón",
+						title: "Fixes the button",
 						state: "merged",
 					},
 					createdAt: 1_700_000_000_001,
@@ -245,12 +245,12 @@ describe("GitHub in the history", () => {
 		});
 		expect(
 			await screen.findByText(
-				"GitHub enlazó la PR acme/web#12: Arreglar el inicio de sesión",
+				"GitHub enlazó la PR acme/web#12: Fix the sign-in",
 			),
 		).toBeInTheDocument();
 		expect(
 			screen.getByText(
-				"GitHub enlazó el commit acme/web@abc1234: Corrige el botón",
+				"GitHub enlazó el commit acme/web@abc1234: Fixes the button",
 			),
 		).toBeInTheDocument();
 		// No repository in the data: the link is found among the task's own.
@@ -299,7 +299,7 @@ describe("GitHub in the history", () => {
 						repo: "acme/web",
 						number: 15,
 						sha: null,
-						title: "Borrador",
+						title: "Draft",
 						state: "open",
 						moveSkipped: "no_status",
 					},
@@ -318,7 +318,7 @@ describe("GitHub in the history", () => {
 		).toBeInTheDocument();
 		expect(
 			screen.getByText(
-				"GitHub enlazó la PR acme/web#15: Borrador · no movió la tarea: el proyecto no tiene ningún estado «En curso»",
+				"GitHub enlazó la PR acme/web#15: Draft · no movió la tarea: el proyecto no tiene ningún estado «En curso»",
 			),
 		).toBeInTheDocument();
 	});
@@ -364,7 +364,7 @@ describe("undoing what GitHub moved", () => {
 						repo: "acme/web",
 						number: 12,
 						sha: null,
-						title: "Arreglar el inicio de sesión",
+						title: "Fix the sign-in",
 						state: "open",
 					},
 				}),

@@ -57,12 +57,12 @@ describe("grouped and sortable task list", () => {
 			},
 		});
 		expect(await headings()).toEqual([
-			"Ana Pérez 2",
+			"Ana Perez 2",
 			"Beto Ruiz 1",
 			"Sin asignar 1",
 		]);
 		expect(countsCalls(db).some((c) => c.groupBy === "assignee")).toBe(true);
-		const ana = await section("Ana Pérez");
+		const ana = await section("Ana Perez");
 		expect(await within(ana).findAllByRole("link")).toHaveLength(2);
 		expect(
 			searches(db).some(
@@ -112,18 +112,22 @@ describe("grouped and sortable task list", () => {
 				db: {
 					tasks: [
 						task(1),
-						task(4, { statusId: "p1-s4", title: "Ya lista", completedAt: 1 }),
+						task(4, {
+							statusId: "p1-s4",
+							title: "Already ready",
+							completedAt: 1,
+						}),
 					],
 				},
 			},
 		);
 		const done = await section("Hecho");
-		await within(await section("Sin empezar")).findByText("Tarea 1");
+		await within(await section("Sin empezar")).findByText("Task 1");
 		const toggle = within(done).getByRole("button", { name: /Hecho/ });
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
 		expect(searches(db).some((b) => b.within?.key === "done")).toBe(false);
 		await user.click(toggle);
-		expect(await screen.findByText("Ya lista")).toBeInTheDocument();
+		expect(await screen.findByText("Already ready")).toBeInTheDocument();
 		expect(searches(db).some((b) => b.within?.key === "done")).toBe(true);
 	});
 
@@ -131,7 +135,7 @@ describe("grouped and sortable task list", () => {
 		const { db, user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1, { dueDate: "2030-01-01" }), task(2)] },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		await choose(user, "Fecha límite");
 		await waitFor(() => expect(query(path()).get("sort")).toBe("dueDate.asc"));
 		await choose(user, "Descendente");
@@ -149,13 +153,13 @@ describe("grouped and sortable task list", () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1), task(2, { statusId: "p1-s2" })] },
 		});
-		await screen.findByText("Tarea 2");
+		await screen.findByText("Task 2");
 		await choose(user, "Persona asignada");
 		await waitFor(() => expect(query(path()).get("group")).toBe("assignee"));
 		expect(await headings()).toEqual(["Sin asignar 2"]);
 		await choose(user, "Ninguno");
 		await waitFor(() => expect(query(path()).get("group")).toBe("none"));
-		await screen.findByText("Tarea 2");
+		await screen.findByText("Task 2");
 		expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
 		expect(screen.getAllByRole("list", { name: "Tareas" })).toHaveLength(1);
 		expect(screen.getByText("Mostrando 2 de 2")).toBeInTheDocument();
@@ -165,7 +169,7 @@ describe("grouped and sortable task list", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1), task(2, { statusId: "p1-s2" })] },
 		});
-		await screen.findByText("Tarea 2");
+		await screen.findByText("Task 2");
 		const before = db.calls.length;
 		db.latency = 250;
 		await choose(user, "Persona asignada");
@@ -186,7 +190,7 @@ describe("grouped and sortable task list", () => {
 		const { db } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1)] },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		const empty = await section("En curso");
 		expect(within(empty).getByText("Sin tareas aquí")).toBeInTheDocument();
 		await new Promise((r) => setTimeout(r, 200));
@@ -199,7 +203,7 @@ describe("grouped and sortable task list", () => {
 		await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: {
 				tasks: [
-					task(1, { assigneeIds: ["u1", "u2"], title: "En pareja" }),
+					task(1, { assigneeIds: ["u1", "u2"], title: "As a pair" }),
 					task(2, { assigneeIds: ["u1"] }),
 					task(3, { assigneeIds: ["u2"] }),
 					task(4),
@@ -208,12 +212,12 @@ describe("grouped and sortable task list", () => {
 			},
 		});
 		expect(await headings()).toEqual([
-			"Ana Pérez 2",
+			"Ana Perez 2",
 			"Beto Ruiz 2",
 			"Sin asignar 2",
 		]);
 		await waitFor(() =>
-			expect(screen.getAllByText("En pareja")).toHaveLength(2),
+			expect(screen.getAllByText("As a pair")).toHaveLength(2),
 		);
 		expect(await screen.findByText("Mostrando 5 de 5")).toBeInTheDocument();
 	});
@@ -249,7 +253,7 @@ describe("grouped and sortable task list", () => {
 				name: "Limpiar filtros",
 			}),
 		);
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		expect(path()).toBe("/w/acme/p/PUL/list");
 	});
 
@@ -268,29 +272,29 @@ describe("grouped and sortable task list", () => {
 					task(1, { priority: "urgent" }),
 					task(2, { priority: "high" }),
 					task(3, { priority: "medium" }),
-					task(4, { priority: "low", title: "Lejos" }),
+					task(4, { priority: "low", title: "Distant" }),
 				],
 			},
 		});
-		await within(await section("Urgente")).findByText("Tarea 1");
+		await within(await section("Urgente")).findByText("Task 1");
 		const low = await section("Baja");
-		expect(screen.queryByText("Lejos")).not.toBeInTheDocument();
+		expect(screen.queryByText("Distant")).not.toBeInTheDocument();
 		expect(searches(db).some((b) => b.within?.key === "low")).toBe(false);
 		fireIntersection(low);
-		expect(await within(low).findByText("Lejos")).toBeInTheDocument();
+		expect(await within(low).findByText("Distant")).toBeInTheDocument();
 	});
 
 	it("ArrowDown from a group header goes to the first row of that group", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1), task(2, { statusId: "p1-s2" })] },
 		});
-		await screen.findByRole("link", { name: "Tarea 2" });
+		await screen.findByRole("link", { name: "Task 2" });
 		const header = within(await section("En curso")).getByRole("button", {
 			name: /En curso/,
 		});
 		header.focus();
 		await user.keyboard("{ArrowDown}");
-		expect(screen.getByRole("link", { name: "Tarea 2" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Task 2" })).toHaveFocus();
 		// A header with nothing under it (nothing to go to) keeps the focus.
 		const empty = within(await section("Hecho")).getByRole("button", {
 			name: /Hecho/,
@@ -306,21 +310,21 @@ describe("grouped and sortable task list", () => {
 				tasks: [task(1), task(2), task(3, { statusId: "p1-s2" })],
 			},
 		});
-		const first = await screen.findByRole("link", { name: "Tarea 1" });
-		await screen.findByRole("link", { name: "Tarea 3" });
+		const first = await screen.findByRole("link", { name: "Task 1" });
+		await screen.findByRole("link", { name: "Task 3" });
 		first.focus();
 		await user.keyboard("{ArrowDown}");
-		expect(screen.getByRole("link", { name: "Tarea 2" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Task 2" })).toHaveFocus();
 		await user.keyboard("{ArrowDown}");
-		expect(screen.getByRole("link", { name: "Tarea 3" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Task 3" })).toHaveFocus();
 		await user.keyboard("{ArrowDown}");
-		expect(screen.getByRole("link", { name: "Tarea 3" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Task 3" })).toHaveFocus();
 		await user.keyboard("{ArrowUp}");
-		expect(screen.getByRole("link", { name: "Tarea 2" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Task 2" })).toHaveFocus();
 		await user.keyboard("{Home}");
-		expect(screen.getByRole("link", { name: "Tarea 1" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Task 1" })).toHaveFocus();
 		await user.keyboard("{End}");
-		expect(screen.getByRole("link", { name: "Tarea 3" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Task 3" })).toHaveFocus();
 		await user.keyboard("{Enter}");
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/list?peek=PUL-3"));
 	});
@@ -329,24 +333,22 @@ describe("grouped and sortable task list", () => {
 		await renderApp("/w/acme/p/PUL/list", {
 			db: {
 				tasks: [
-					task(1, { title: "Tarde", dueDate: "2020-01-15" }),
+					task(1, { title: "Late", dueDate: "2020-01-15" }),
 					task(2, {
-						title: "Terminada",
+						title: "Finished one",
 						dueDate: "2020-01-15",
 						completedAt: 5,
 					}),
 				],
 			},
 		});
-		const late = (await screen.findByText("Tarde")).closest(
-			"li",
-		) as HTMLElement;
+		const late = (await screen.findByText("Late")).closest("li") as HTMLElement;
 		expect(
 			within(late).getByText(/2020/).closest("[data-overdue]"),
 		).not.toBeNull();
 		// Not only red: an overdue date has its own icon.
 		expect(late.querySelector("[data-overdue-icon]")).not.toBeNull();
-		const done = (await screen.findByText("Terminada")).closest(
+		const done = (await screen.findByText("Finished one")).closest(
 			"li",
 		) as HTMLElement;
 		expect(within(done).getByText(/2020/).closest("[data-overdue]")).toBeNull();
@@ -357,7 +359,7 @@ describe("grouped and sortable task list", () => {
 		const { path } = await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: { tasks: [task(1)] },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		await waitFor(() =>
 			expect(path()).toBe("/w/acme/p/PUL/list?group=assignee"),
 		);
@@ -413,7 +415,7 @@ describe("grouped and sortable task list", () => {
 		const { path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1)] },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		expect(path()).toBe("/w/acme/p/PUL/list");
 	});
 
@@ -421,7 +423,7 @@ describe("grouped and sortable task list", () => {
 		await renderApp("/w/acme/p/PUL/list?group=assignee", {
 			db: { tasks: [task(1, { assigneeIds: ["u1"] }), task(2)] },
 		});
-		await screen.findByText("Tarea 2");
+		await screen.findByText("Task 2");
 		await expectNoA11yViolations();
 	});
 });

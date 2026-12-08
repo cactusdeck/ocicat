@@ -82,14 +82,14 @@ describe("the Ciclos tab", () => {
 				cycles: [
 					makeCycle({
 						number: 2,
-						name: "Lanzamiento",
+						name: "Launch",
 						startDate: day(-3),
 						endDate: day(10),
 					}),
 				],
 			}),
 		});
-		expect(await item("Lanzamiento")).toBeInTheDocument();
+		expect(await item("Launch")).toBeInTheDocument();
 	});
 
 	it("shows a failed load with a retry", async () => {
@@ -100,7 +100,7 @@ describe("the Ciclos tab", () => {
 					"GET /projects/p1/cycles": {
 						status: 500,
 						code: "internal",
-						message: "Algo falló",
+						message: "Something failed",
 					},
 				},
 			},
@@ -130,7 +130,7 @@ describe("the Ciclos tab", () => {
 		expect(within(dialog).getByLabelText("Termina")).toHaveValue(day(38));
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre (opcional)" }),
-			"Sprint de otoño",
+			"Autumn sprint",
 		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear ciclo" }),
@@ -139,10 +139,10 @@ describe("the Ciclos tab", () => {
 			expect(
 				calls(db, "POST", "/projects/p1/cycles").map((c) => c.body),
 			).toEqual([
-				{ name: "Sprint de otoño", startDate: day(25), endDate: day(38) },
+				{ name: "Autumn sprint", startDate: day(25), endDate: day(38) },
 			]),
 		);
-		expect(await item("Sprint de otoño")).toBeInTheDocument();
+		expect(await item("Autumn sprint")).toBeInTheDocument();
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
@@ -202,7 +202,7 @@ describe("the Ciclos tab", () => {
 		expect(within(dialog).getByLabelText("Empieza")).toHaveValue(day(11));
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre (opcional)" }),
-			"Cierre",
+			"Closing",
 		);
 		const end = within(dialog).getByLabelText("Termina");
 		await user.clear(end);
@@ -210,10 +210,10 @@ describe("the Ciclos tab", () => {
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
 			expect(calls(db, "PATCH", "/cycles/cy3").map((c) => c.body)).toEqual([
-				{ name: "Cierre", endDate: day(20) },
+				{ name: "Closing", endDate: day(20) },
 			]),
 		);
-		expect(await item("Cierre")).toBeInTheDocument();
+		expect(await item("Closing")).toBeInTheDocument();
 	});
 
 	it("does not offer to edit a closed cycle", async () => {

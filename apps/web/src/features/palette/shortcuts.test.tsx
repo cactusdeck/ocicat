@@ -19,9 +19,9 @@ import { SHORTCUTS, setShortcutsEnabled, shortcutsEnabled } from "./shortcuts";
 import { SEQUENCE_MS } from "./useShortcuts";
 
 const tasks = (): TaskSummaryDTO[] => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Escribir las notas" }),
-	makeTask({ number: 3, title: "Revisar precios", statusId: "p1-s2" }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Write the notes" }),
+	makeTask({ number: 3, title: "Review prices", statusId: "p1-s2" }),
 ];
 const carla = makeUser({ id: "u3", name: "Carla Gil", email: "c@example.com" });
 const asCarla = {
@@ -116,7 +116,7 @@ describe("the shortcut table", () => {
 describe("single-key shortcuts", () => {
 	it("c opens the new task dialog of the open project", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("c");
 		expect(
 			await screen.findByRole("dialog", { name: "Nueva tarea" }),
@@ -131,7 +131,7 @@ describe("single-key shortcuts", () => {
 			name: "¿En qué proyecto?",
 		});
 		await user.click(
-			within(choose).getByRole("button", { name: /Operaciones/ }),
+			within(choose).getByRole("button", { name: /Operations/ }),
 		);
 		expect(
 			await screen.findByRole("dialog", { name: "Nueva tarea" }),
@@ -149,14 +149,14 @@ describe("single-key shortcuts", () => {
 
 	it("does nothing while an input method is composing", async () => {
 		await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		fireEvent.keyDown(document.body, { key: "c", isComposing: true });
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
 	it("does nothing with Ctrl, Alt or Meta held", async () => {
 		await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		for (const mods of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }])
 			fireEvent.keyDown(document.body, { key: "c", ...mods });
 		expect(screen.queryByRole("dialog")).toBeNull();
@@ -165,7 +165,7 @@ describe("single-key shortcuts", () => {
 	it("is silent when turned off, and the palette still opens", async () => {
 		setShortcutsEnabled(false);
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("c");
 		expect(screen.queryByRole("dialog")).toBeNull();
 		await user.keyboard("{Control>}k{/Control}");
@@ -176,7 +176,7 @@ describe("single-key shortcuts", () => {
 
 	it("g then p, m and t go to the projects, my tasks and all tasks", async () => {
 		const { user, path } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("gp");
 		await waitFor(() => expect(path()).toBe("/w/acme"));
 		await user.keyboard("gm");
@@ -190,7 +190,7 @@ describe("single-key shortcuts", () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		try {
 			const { path } = await open();
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+			await screen.findByRole("link", { name: "Prepare the launch" });
 			fireEvent.keyDown(document.body, { key: "g" });
 			act(() => {
 				vi.advanceTimersByTime(SEQUENCE_MS + 200);
@@ -211,7 +211,7 @@ describe("single-key shortcuts", () => {
 
 	it("g b and g l switch between the board and the list of the open project", async () => {
 		const { user, path } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("gb");
 		await waitFor(() => expect(path()).toBe(BOARD));
 		await screen.findByRole("region", { name: "Tablero de tareas" });
@@ -219,9 +219,9 @@ describe("single-key shortcuts", () => {
 		await waitFor(() => expect(path()).toBe(LIST));
 	});
 
-	it("/ goes to the filter text and f opens Añadir filtro", async () => {
+	it("/ goes to the filter text and f opens 'Añadir filtro'", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("/");
 		expect(
 			screen.getByRole("searchbox", { name: "Buscar en las tareas" }),
@@ -239,11 +239,11 @@ describe("single-key shortcuts", () => {
 	it("j and k move between rows; m opens the Mover menu of the focused one", async () => {
 		const { user } = await open();
 		const first = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		first.focus();
 		await user.keyboard("j");
-		expect(await rowLink("Escribir las notas")).toHaveFocus();
+		expect(await rowLink("Write the notes")).toHaveFocus();
 		await user.keyboard("k");
 		expect(first).toHaveFocus();
 		await user.keyboard("m");
@@ -254,12 +254,12 @@ describe("single-key shortcuts", () => {
 	it("j and k also walk the cards of the board", async () => {
 		const { user } = await open(BOARD);
 		const first = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		first.focus();
 		await user.keyboard("j");
 		// A card that can be dragged takes the focus itself (Space lifts it).
-		const second = await rowLink("Escribir las notas");
+		const second = await rowLink("Write the notes");
 		expect(second.closest("li")).toHaveFocus();
 		await user.keyboard("m");
 		expect(await screen.findByRole("menu")).toBeInTheDocument();
@@ -268,7 +268,7 @@ describe("single-key shortcuts", () => {
 	it("nothing fires while a card is being dragged", async () => {
 		const { user } = await open(BOARD);
 		const first = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		first.focus();
 		const copy = document.createElement("div");
@@ -284,13 +284,13 @@ describe("single-key shortcuts", () => {
 	it("is blocked under a modal dialog, but the task shortcuts work in the side panel", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const panel = await screen.findByRole("dialog");
 		expect(panel).toHaveAttribute("data-shortcut-scope", "task");
 		await within(panel).findByRole("heading", {
 			level: 2,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		// A list shortcut does not reach the rows behind the panel.
 		await user.keyboard("j");
@@ -308,12 +308,12 @@ describe("single-key shortcuts", () => {
 	it("s, a and l in the panel open their pickers", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const panel = await screen.findByRole("dialog");
 		await within(panel).findByRole("heading", {
 			level: 2,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await user.keyboard("s");
 		expect(await screen.findByRole("listbox")).toBeInTheDocument();
@@ -329,12 +329,12 @@ describe("single-key shortcuts", () => {
 	it("keeps working after a value was chosen: s, choose, then p and s again, nothing typed ahead", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const panel = await screen.findByRole("dialog");
 		await within(panel).findByRole("heading", {
 			level: 2,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await user.keyboard("s");
 		await user.click(await screen.findByRole("option", { name: "En curso" }));
@@ -359,7 +359,7 @@ describe("single-key shortcuts", () => {
 	it("the fields of a task show the key that reaches them and declare it", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const panel = await screen.findByRole("dialog");
 		const status = await within(panel).findByRole("combobox", {
@@ -384,7 +384,7 @@ describe("single-key shortcuts", () => {
 	it("s on a focused row opens the panel on the status", async () => {
 		const { user, path } = await open();
 		const first = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		first.focus();
 		await user.keyboard("s");
@@ -394,7 +394,7 @@ describe("single-key shortcuts", () => {
 
 	it("a guest gets no new task from c", async () => {
 		const { user } = await open(LIST, asCarla);
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("c");
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
@@ -403,7 +403,7 @@ describe("single-key shortcuts", () => {
 describe("help dialog", () => {
 	it("opens with ? typed as Shift plus the key of a Spanish layout", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("{Shift>}'{/Shift}");
 		expect(screen.queryByRole("dialog")).toBeNull();
 		fireEvent.keyDown(document.body, {
@@ -418,7 +418,7 @@ describe("help dialog", () => {
 
 	it("? lists the shortcuts by area and has the switch for single keys", async () => {
 		const { user } = await open();
-		await screen.findByRole("link", { name: "Preparar el lanzamiento" });
+		await screen.findByRole("link", { name: "Prepare the launch" });
 		await user.keyboard("?");
 		const dialog = await screen.findByRole("dialog", {
 			name: "Atajos de teclado",
@@ -464,7 +464,7 @@ describe("hints in menus", () => {
 	it("the account menu shows the keys of the palette and of the help", async () => {
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("button", { name: /Menú de Ana Pérez/ }),
+			await screen.findByRole("button", { name: /Menú de Ana Perez/ }),
 		);
 		const menu = await screen.findByRole("menu");
 		const palette = within(menu).getByRole("menuitem", {
@@ -487,7 +487,7 @@ describe("hints in menus", () => {
 		vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
 		const { user } = await open();
 		await user.click(
-			await screen.findByRole("button", { name: /Menú de Ana Pérez/ }),
+			await screen.findByRole("button", { name: /Menú de Ana Perez/ }),
 		);
 		const menu = await screen.findByRole("menu");
 		expect(within(menu).getByText("⌘K")).toBeInTheDocument();

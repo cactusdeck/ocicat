@@ -141,8 +141,8 @@ describe("Ajustes → Personal: an email that is not verified", () => {
 		const rt = installRealtime();
 		const { db } = await open({ verified: false });
 		await screen.findByText(/Tu correo no está verificado/);
-		const avisos = await section();
-		expect(avisos.getByRole("switch", { name: "Menciones" })).toBeDisabled();
+		const notices = await section();
+		expect(notices.getByRole("switch", { name: "Menciones" })).toBeDisabled();
 		while (rt.open === 0) await new Promise((r) => setTimeout(r, 10));
 		db.users = db.users.map((u) =>
 			u.id === "u1" ? { ...u, emailVerified: true } : u,
@@ -151,17 +151,17 @@ describe("Ajustes → Personal: an email that is not verified", () => {
 		expect(await screen.findByText("Verificado")).toBeInTheDocument();
 		expect(screen.queryByText(/Tu correo no está verificado/)).toBeNull();
 		await waitFor(() =>
-			expect(avisos.getByRole("switch", { name: "Menciones" })).toBeEnabled(),
+			expect(notices.getByRole("switch", { name: "Menciones" })).toBeEnabled(),
 		);
 	});
 });
 
-describe("Ajustes → Personal → Avisos", () => {
+describe("'Ajustes → Personal → Avisos'", () => {
 	it("one switch per kind, the inbox always on, saved at once (keyboard)", async () => {
 		const { user, db } = await open();
-		const avisos = await section();
+		const notices = await section();
 		expect(
-			avisos.getByText(/Tu bandeja de Pulso recibe siempre todos los avisos/),
+			notices.getByText(/Tu bandeja de Pulso recibe siempre todos los avisos/),
 		).toBeInTheDocument();
 		const states = [
 			"Menciones",
@@ -191,13 +191,15 @@ describe("Ajustes → Personal → Avisos", () => {
 
 	it("the daily digest, at an hour of the installation's zone", async () => {
 		const { user, db } = await open();
-		const avisos = await section();
+		const notices = await section();
 		expect(
-			avisos.getByText("En la zona horaria de la instalación: America/Bogota."),
+			notices.getByText(
+				"En la zona horaria de la instalación: America/Bogota.",
+			),
 		).toBeInTheDocument();
 		const digest = sw("Resumen diario");
 		expect(digest).not.toBeChecked();
-		const hour = avisos.getByRole("combobox", { name: "Hora del resumen" });
+		const hour = notices.getByRole("combobox", { name: "Hora del resumen" });
 		expect(hour).toHaveTextContent("08:00");
 		await user.click(digest);
 		await waitFor(() =>
@@ -225,7 +227,7 @@ describe("Ajustes → Personal → Avisos", () => {
 						"PATCH /auth/me": {
 							status: 500,
 							code: "internal",
-							message: "Error interno",
+							message: "Internal error",
 						},
 					},
 				},
@@ -268,8 +270,8 @@ describe("Ajustes → Personal → Avisos", () => {
 				},
 			},
 		);
-		const avisos = await section();
-		const hour = avisos.getByRole("combobox", { name: "Hora del resumen" });
+		const notices = await section();
+		const hour = notices.getByRole("combobox", { name: "Hora del resumen" });
 		await user.click(hour);
 		await user.click(await screen.findByRole("option", { name: "23:00" }));
 		expect(
@@ -280,10 +282,10 @@ describe("Ajustes → Personal → Avisos", () => {
 
 	it("without mail everything is off and explained", async () => {
 		await open({ mail: false });
-		const avisos = await section();
+		const notices = await section();
 		const note =
 			"Esta instalación no tiene el correo configurado: los avisos solo llegan a tu bandeja. Avisa a quien la administra si quieres recibirlos por correo.";
-		expect(avisos.getByText(note)).toBeInTheDocument();
+		expect(notices.getByText(note)).toBeInTheDocument();
 		for (const name of ["Menciones", "Tareas nuevas", "Resumen diario"]) {
 			expect(sw(name)).toBeDisabled();
 			expect(sw(name)).toHaveAccessibleDescription(
@@ -291,17 +293,17 @@ describe("Ajustes → Personal → Avisos", () => {
 			);
 		}
 		expect(
-			avisos.getByRole("combobox", { name: "Hora del resumen" }),
+			notices.getByRole("combobox", { name: "Hora del resumen" }),
 		).toBeDisabled();
 		await expectNoA11yViolations();
 	});
 
 	it("with the email not verified everything is off and explained", async () => {
 		await open({ verified: false });
-		const avisos = await section();
+		const notices = await section();
 		const note =
 			"Verifica tu correo (arriba, en Tu perfil) para recibir avisos por correo.";
-		expect(avisos.getByText(note)).toBeInTheDocument();
+		expect(notices.getByText(note)).toBeInTheDocument();
 		expect(sw("Asignaciones")).toBeDisabled();
 		expect(sw("Asignaciones")).toHaveAccessibleDescription(
 			expect.stringContaining(note),
@@ -314,12 +316,12 @@ describe("Ajustes → Personal → Avisos", () => {
 			{},
 			{ locale: "en", db: { users: [{ ...ana, locale: "en" }, beto] } },
 		);
-		const avisos = await screen
+		const notices = await screen
 			.findByRole("region", { name: "Notifications" })
 			.then((r) => within(r));
-		expect(avisos.getByRole("switch", { name: "Mentions" })).toBeChecked();
+		expect(notices.getByRole("switch", { name: "Mentions" })).toBeChecked();
 		expect(
-			avisos.getByText("In the installation's time zone: America/Bogota."),
+			notices.getByText("In the installation's time zone: America/Bogota."),
 		).toBeInTheDocument();
 	});
 });

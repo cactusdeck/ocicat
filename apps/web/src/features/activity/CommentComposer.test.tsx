@@ -8,7 +8,7 @@ import { fromWire, mentionLabels } from "./mentionInput";
 
 const person = (id: string): PersonDTO => ({
 	id,
-	name: "Ana Pérez",
+	name: "Ana Perez",
 	avatarUrl: null,
 	kind: "person",
 	disabled: false,
@@ -23,7 +23,7 @@ describe("CommentComposer labels while open", () => {
 		const user = userEvent.setup();
 		const before = [person("u2"), person("u3")];
 		const labels = mentionLabels(before);
-		const { text, mentions } = fromWire("<@u2> y <@u3>", before, labels);
+		const { text, mentions } = fromWire("<@u2> and <@u3>", before, labels);
 		const onSubmit = vi.fn().mockResolvedValue(true);
 		const props = {
 			label: "Editar",
@@ -34,7 +34,7 @@ describe("CommentComposer labels while open", () => {
 			onSubmit,
 		};
 		const { rerender } = render(<CommentComposer people={before} {...props} />);
-		expect(text).toBe("@Ana Pérez y @Ana Pérez (2)");
+		expect(text).toBe("@Ana Perez and @Ana Perez (2)");
 		// Someone with a lower id joins while the editor is open.
 		rerender(<CommentComposer people={[person("u1"), ...before]} {...props} />);
 		const box = screen.getByRole("textbox", { name: "Editar" });
@@ -42,14 +42,14 @@ describe("CommentComposer labels while open", () => {
 		await user.type(box, " ok");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-		expect(onSubmit).toHaveBeenCalledWith("<@u2> y <@u3> ok");
+		expect(onSubmit).toHaveBeenCalledWith("<@u2> and <@u3> ok");
 	});
 
 	it("offers the newcomer a free label, never one already in use", async () => {
 		const user = userEvent.setup();
 		const before = [person("u2"), person("u3")];
 		const labels = mentionLabels(before);
-		const { text, mentions } = fromWire("<@u2> y <@u3>", before, labels);
+		const { text, mentions } = fromWire("<@u2> and <@u3>", before, labels);
 		const onSubmit = vi.fn().mockResolvedValue(true);
 		const props = {
 			label: "Editar",
@@ -66,13 +66,13 @@ describe("CommentComposer labels while open", () => {
 		await user.type(box, " @");
 		const options = await screen.findAllByRole("option");
 		expect(options.map((o) => o.textContent)).toEqual([
-			"Ana Pérez (3)",
-			"Ana Pérez",
-			"Ana Pérez (2)",
+			"Ana Perez (3)",
+			"Ana Perez",
+			"Ana Perez (2)",
 		]);
 		await user.keyboard("{Enter}");
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-		expect(onSubmit).toHaveBeenCalledWith("<@u2> y <@u3> <@u1>");
+		expect(onSubmit).toHaveBeenCalledWith("<@u2> and <@u3> <@u1>");
 	});
 });

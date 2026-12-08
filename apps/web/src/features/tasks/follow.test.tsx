@@ -29,13 +29,13 @@ const asGuest = {
 	members: { w1: [makeMember(ana, "admin"), makeMember(beto, "guest")] },
 };
 const tasks = () => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Escribir las notas" }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Write the notes" }),
 ];
 const open = (db: Partial<FakeDb> = {}, route = "/w/acme/t/PUL-1") =>
 	renderApp(route, { db: { tasks: tasks(), ...db } });
 const heading = () =>
-	screen.findByRole("heading", { level: 1, name: "Preparar el lanzamiento" });
+	screen.findByRole("heading", { level: 1, name: "Prepare the launch" });
 const calls = (db: FakeDb, path: string) =>
 	db.calls.filter((c) => c.path === path).map((c) => c.method);
 async function fire(rt: FakeRealtime, event: LiveEvent) {
@@ -181,14 +181,14 @@ describe("following a task", () => {
 						ref: "OLD-1",
 						projectId: "p3",
 						statusId: "p3-s1",
-						title: "Vieja",
+						title: "Old",
 					}),
 				],
 				statuses: makeStatuses("p3"),
 			},
 			"/w/acme/t/OLD-1",
 		);
-		await screen.findByRole("heading", { level: 1, name: "Vieja" });
+		await screen.findByRole("heading", { level: 1, name: "Old" });
 		await user.click(
 			await screen.findByRole("button", { name: "Seguir esta tarea" }),
 		);
@@ -200,7 +200,7 @@ describe("following a task", () => {
 		const dialog = await screen.findByRole("dialog");
 		await within(dialog).findByRole("heading", {
 			level: 2,
-			name: "Escribir las notas",
+			name: "Write the notes",
 		});
 		await user.click(
 			await within(dialog).findByRole("button", { name: "Seguir esta tarea" }),
@@ -297,7 +297,7 @@ describe("following a project", () => {
 		);
 		guest.view.unmount();
 		const old = await project({ statuses: makeStatuses("p3") }, "OLD");
-		await screen.findByRole("heading", { level: 1, name: "Archivo viejo" });
+		await screen.findByRole("heading", { level: 1, name: "Old archive" });
 		await old.user.click(
 			await screen.findByRole("button", { name: "Seguir este proyecto" }),
 		);

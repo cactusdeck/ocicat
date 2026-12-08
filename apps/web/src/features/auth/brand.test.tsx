@@ -61,9 +61,9 @@ describe("the entry screens carry the installation's brand", () => {
 
 	it("names the installation as the installation is named", async () => {
 		await renderApp("/login", {
-			db: { ...out, instance: makeInstance({ name: "Taller Norte" }) },
+			db: { ...out, instance: makeInstance({ name: "North Workshop" }) },
 		});
-		expect(await screen.findByText("Taller Norte")).toBeInTheDocument();
+		expect(await screen.findByText("North Workshop")).toBeInTheDocument();
 	});
 
 	it("says it in English too", async () => {

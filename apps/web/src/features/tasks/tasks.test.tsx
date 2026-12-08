@@ -85,20 +85,20 @@ describe("project task list", () => {
 			db: {
 				tasks: [
 					inStatus(1, "p1-s1"),
-					inStatus(4, "p1-s4", { title: "Ya lista" }),
+					inStatus(4, "p1-s4", { title: "Already ready" }),
 				],
 			},
 		});
 		const done = await section("Hecho");
-		await within(await section("Por hacer")).findByText("Tarea 1");
+		await within(await section("Por hacer")).findByText("Task 1");
 		const toggle = within(done).getByRole("button", { name: /Hecho/ });
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
-		expect(screen.queryByText("Ya lista")).not.toBeInTheDocument();
+		expect(screen.queryByText("Already ready")).not.toBeInTheDocument();
 		expect(inColumn(db, "p1-s4")).toEqual([]);
 		expect(inColumn(db, "p1-s5")).toEqual([]);
 
 		await user.click(toggle);
-		expect(await screen.findByText("Ya lista")).toBeInTheDocument();
+		expect(await screen.findByText("Already ready")).toBeInTheDocument();
 		expect(toggle).toHaveAttribute("aria-expanded", "true");
 		expect(inColumn(db, "p1-s4")).toHaveLength(1);
 	});
@@ -111,11 +111,11 @@ describe("project task list", () => {
 			db: { tasks },
 		});
 		const todo = await section("Por hacer");
-		await within(todo).findByText("Tarea 50");
-		expect(within(todo).queryByText("Tarea 51")).not.toBeInTheDocument();
+		await within(todo).findByText("Task 50");
+		expect(within(todo).queryByText("Task 51")).not.toBeInTheDocument();
 		expect(inColumn(db, "p1-s1")[0]?.limit).toBe(50);
 		await user.click(within(todo).getByRole("button", { name: "Cargar más" }));
-		expect(await within(todo).findByText("Tarea 60")).toBeInTheDocument();
+		expect(await within(todo).findByText("Task 60")).toBeInTheDocument();
 		expect(inColumn(db, "p1-s1")[1]?.cursor).toEqual(expect.any(String));
 		expect(
 			within(todo).queryByRole("button", { name: "Cargar más" }),
@@ -128,13 +128,13 @@ describe("project task list", () => {
 				labels: [
 					makeLabel({ id: "l1", name: "Bug" }),
 					makeLabel({ id: "l2", name: "Web", color: "blue" }),
-					makeLabel({ id: "l3", name: "Móvil", color: "teal" }),
-					makeLabel({ id: "l4", name: "Urgente", color: "red" }),
+					makeLabel({ id: "l3", name: "Mobile", color: "teal" }),
+					makeLabel({ id: "l4", name: "Urgent one", color: "red" }),
 					makeLabel({ id: "l5", name: "Docs", color: "gray" }),
 				],
 				tasks: [
 					inStatus(7, "p1-s2", {
-						title: "Arreglar el login",
+						title: "Fix the login",
 						priority: "high",
 						labelIds: ["l1", "l2", "l3", "l4", "l5"],
 						subtasks: { total: 5, done: 2 },
@@ -142,37 +142,37 @@ describe("project task list", () => {
 						assigneeIds: ["u1", "u2"],
 					}),
 					inStatus(8, "p1-s2", {
-						title: "Sin nada",
+						title: "With nothing",
 						subtasks: { total: 0, done: 0 },
 					}),
 				],
 			},
 		});
-		const row = (await screen.findByText("Arreglar el login")).closest("li");
+		const row = (await screen.findByText("Fix the login")).closest("li");
 		if (!row) throw new Error("row missing");
 		expect(within(row).getByText("PUL-7")).toBeInTheDocument();
 		expect(
 			within(row).getByRole("img", { name: "Prioridad: Alta" }),
 		).toBeInTheDocument();
 		expect(
-			within(row).getByRole("link", { name: "Arreglar el login" }),
+			within(row).getByRole("link", { name: "Fix the login" }),
 		).toHaveAttribute("href", "/w/acme/t/PUL-7");
 		expect(within(row).getByText("Bug")).toBeInTheDocument();
-		expect(within(row).getByText("Móvil")).toBeInTheDocument();
-		expect(within(row).queryByText("Urgente")).not.toBeInTheDocument();
+		expect(within(row).getByText("Mobile")).toBeInTheDocument();
+		expect(within(row).queryByText("Urgent one")).not.toBeInTheDocument();
 		expect(within(row).getByText("+2")).toBeInTheDocument();
 		expect(within(row).getByText("2/5")).toBeInTheDocument();
 		const due = within(row).getByText(/2020/);
 		expect(due.closest("[data-overdue]")).not.toBeNull();
 		expect(within(row).getByText(/Vencida/)).toBeInTheDocument();
 		expect(
-			within(row).getByRole("img", { name: "Ana Pérez" }),
+			within(row).getByRole("img", { name: "Ana Perez" }),
 		).toBeInTheDocument();
 		expect(
 			within(row).getByRole("img", { name: "Beto Ruiz" }),
 		).toBeInTheDocument();
 
-		const plain = (await screen.findByText("Sin nada")).closest("li");
+		const plain = (await screen.findByText("With nothing")).closest("li");
 		if (!plain) throw new Error("row missing");
 		expect(within(plain).queryByText(/\d\/\d/)).not.toBeInTheDocument();
 		expect(within(plain).queryByText(/Vencida/)).not.toBeInTheDocument();
@@ -183,7 +183,7 @@ describe("project task list", () => {
 			db: {
 				tasks: [
 					inStatus(4, "p1-s4", {
-						title: "Cerrada",
+						title: "Closed one",
 						dueDate: "2020-01-15",
 						completedAt: 1_700_000_000_000,
 					}),
@@ -192,7 +192,7 @@ describe("project task list", () => {
 		});
 		const done = await section("Hecho");
 		await user.click(within(done).getByRole("button", { name: /Hecho/ }));
-		const row = (await screen.findByText("Cerrada")).closest("li");
+		const row = (await screen.findByText("Closed one")).closest("li");
 		if (!row) throw new Error("row missing");
 		expect(within(row).getByText(/2020/).closest("[data-overdue]")).toBeNull();
 		expect(within(row).queryByText(/Vencida/)).not.toBeInTheDocument();
@@ -230,10 +230,10 @@ describe("project task list", () => {
 
 describe("project list with a view in the address", () => {
 	const tasks = [
-		inStatus(1, "p1-s1", { priority: "high", title: "Alta uno" }),
-		inStatus(2, "p1-s1", { priority: "low", title: "Baja dos" }),
-		inStatus(3, "p1-s2", { priority: "high", title: "Alta tres" }),
-		inStatus(4, "p1-s2", { priority: "none", title: "Nada cuatro" }),
+		inStatus(1, "p1-s1", { priority: "high", title: "High one" }),
+		inStatus(2, "p1-s1", { priority: "low", title: "Low two" }),
+		inStatus(3, "p1-s2", { priority: "high", title: "High three" }),
+		inStatus(4, "p1-s2", { priority: "none", title: "None four" }),
 	];
 
 	it("shows the matching tasks and the server's count in each section", async () => {
@@ -241,8 +241,8 @@ describe("project list with a view in the address", () => {
 			db: { tasks },
 		});
 		const todo = await section("Por hacer");
-		expect(await within(todo).findByText("Alta uno")).toBeInTheDocument();
-		expect(within(todo).queryByText("Baja dos")).not.toBeInTheDocument();
+		expect(await within(todo).findByText("High one")).toBeInTheDocument();
+		expect(within(todo).queryByText("Low two")).not.toBeInTheDocument();
 		const headings = await screen.findAllByRole("heading", { level: 2 });
 		await waitFor(() =>
 			expect(headings.map((h) => h.textContent)).toEqual([
@@ -268,9 +268,9 @@ describe("project list with a view in the address", () => {
 			},
 		);
 		const todo = await section("Por hacer");
-		await within(todo).findByText("Alta uno");
+		await within(todo).findByText("High one");
 		const rows = within(todo).getAllByRole("link");
-		expect(rows.map((r) => r.textContent)).toEqual(["Baja dos", "Alta uno"]);
+		expect(rows.map((r) => r.textContent)).toEqual(["Low two", "High one"]);
 		expect(inColumn(db, "p1-s1")[0]).toMatchObject({
 			sort: { field: "title", dir: "desc" },
 			filter: { conditions: [] },
@@ -282,18 +282,18 @@ describe("project list with a view in the address", () => {
 			db: { tasks },
 		});
 		const todo = await section("Por hacer");
-		await within(todo).findByText("Alta uno");
+		await within(todo).findByText("High one");
 		await user.click(
 			await screen.findByRole("button", { name: "Nueva tarea" }),
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
-		await user.type(within(dialog).getByLabelText(/Título/), "Otra alta");
+		await user.type(within(dialog).getByLabelText(/Título/), "Another high");
 		await user.click(
 			within(dialog).getByRole("combobox", { name: "Prioridad" }),
 		);
 		await user.click(await screen.findByRole("option", { name: "Alta" }));
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
-		expect(await within(todo).findByText("Otra alta")).toBeInTheDocument();
+		expect(await within(todo).findByText("Another high")).toBeInTheDocument();
 		await screen.findByText("Mostrando 3 de 5");
 	});
 
@@ -311,7 +311,7 @@ describe("guests", () => {
 		await renderApp("/w/acme/p/PUL/list", {
 			db: { ...asGuest, tasks: [inStatus(1, "p1-s1")] },
 		});
-		await screen.findByText("Tarea 1");
+		await screen.findByText("Task 1");
 		const tabs = screen.getByRole("navigation", {
 			name: "Secciones del proyecto",
 		});
@@ -351,10 +351,10 @@ describe("create task", () => {
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
 		expect(within(dialog).getByLabelText(/Título/)).toHaveFocus();
-		await user.type(within(dialog).getByLabelText(/Título/), "Probar el flujo");
+		await user.type(within(dialog).getByLabelText(/Título/), "Try the flow");
 		await user.type(
 			within(dialog).getByLabelText("Descripción"),
-			"Con **detalle**",
+			"With **detail**",
 		);
 		// The first "unstarted" status is the default.
 		expect(
@@ -367,7 +367,7 @@ describe("create task", () => {
 		await user.click(within(dialog).getByRole("button", { name: /Asignados/ }));
 		const people = await screen.findByRole("dialog", { name: "Asignados" });
 		await user.click(
-			within(people).getByRole("checkbox", { name: "Ana Pérez" }),
+			within(people).getByRole("checkbox", { name: "Ana Perez" }),
 		);
 		await user.keyboard("{Escape}");
 		await user.click(within(dialog).getByRole("button", { name: "Crear" }));
@@ -377,8 +377,8 @@ describe("create task", () => {
 		);
 		expect(db.calls.find((c) => c.path === "/tasks")?.body).toEqual({
 			projectId: "p1",
-			title: "Probar el flujo",
-			description: "Con **detalle**",
+			title: "Try the flow",
+			description: "With **detail**",
 			statusId: "p1-s1",
 			priority: "high",
 			type: "task",
@@ -387,9 +387,7 @@ describe("create task", () => {
 		});
 		// The list refreshes: the task and the new total show up.
 		const todo = await section("Por hacer");
-		expect(
-			await within(todo).findByText("Probar el flujo"),
-		).toBeInTheDocument();
+		expect(await within(todo).findByText("Try the flow")).toBeInTheDocument();
 		expect(within(todo).getByRole("heading", { level: 2 })).toHaveTextContent(
 			"Por hacer 1",
 		);
@@ -407,7 +405,7 @@ describe("create task", () => {
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
 		const title = within(dialog).getByLabelText(/Título/);
-		await user.type(title, "Primera");
+		await user.type(title, "First");
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear y seguir" }),
 		);
@@ -419,11 +417,11 @@ describe("create task", () => {
 		expect(
 			screen.getByRole("dialog", { name: "Nueva tarea" }),
 		).toBeInTheDocument();
-		await user.type(title, "Segunda{Enter}");
+		await user.type(title, "Second{Enter}");
 		await waitFor(() =>
 			expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
 		);
-		expect(db.tasks.map((x) => x.title)).toEqual(["Primera", "Segunda"]);
+		expect(db.tasks.map((x) => x.title)).toEqual(["First", "Second"]);
 	});
 
 	it("asks for a title and shows the server's complaint without closing", async () => {
@@ -461,7 +459,7 @@ describe("create task", () => {
 					beto,
 					makeUser({
 						id: "u3",
-						name: "Gus Invitado",
+						name: "Gus Guest",
 						email: "gus@example.com",
 					}),
 				],
@@ -472,7 +470,7 @@ describe("create task", () => {
 						makeMember(
 							makeUser({
 								id: "u3",
-								name: "Gus Invitado",
+								name: "Gus Guest",
 								email: "gus@example.com",
 							}),
 							"guest",
@@ -494,7 +492,7 @@ describe("create task", () => {
 					(b) =>
 						b.getAttribute("aria-label") ?? b.closest("label")?.textContent,
 				),
-		).toEqual(["Ana Pérez", "Beto Ruiz"]);
+		).toEqual(["Ana Perez", "Beto Ruiz"]);
 	});
 });
 
@@ -508,16 +506,16 @@ describe("create dialog fixes of the final wave", () => {
 		);
 		const dialog = await screen.findByRole("dialog", { name: "Nueva tarea" });
 		const title = within(dialog).getByLabelText(/Título/);
-		await user.type(title, "Primera");
+		await user.type(title, "First");
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear y seguir" }),
 		);
 		expect(title).toHaveAttribute("readonly");
 		await user.type(title, "extra");
-		expect(title).toHaveValue("Primera");
+		expect(title).toHaveValue("First");
 		await waitFor(() => expect(title).toHaveValue(""));
 		expect(title).not.toHaveAttribute("readonly");
-		expect(db.tasks.map((x) => x.title)).toEqual(["Primera"]);
+		expect(db.tasks.map((x) => x.title)).toEqual(["First"]);
 	});
 
 	it("stops at 20 labels and says why", async () => {
@@ -554,7 +552,7 @@ describe("TaskChip and ProjectEditorOnly", () => {
 					task={{
 						id: "t1",
 						ref: "PUL-3",
-						title: "Una tarea",
+						title: "Some task",
 						statusCategory: "started",
 						project: {
 							id: "p1",
@@ -568,7 +566,7 @@ describe("TaskChip and ProjectEditorOnly", () => {
 			</MemoryRouter>,
 		);
 		expect(screen.getByText("PUL-3")).toBeInTheDocument();
-		expect(screen.getByText("Una tarea")).toBeInTheDocument();
+		expect(screen.getByText("Some task")).toBeInTheDocument();
 		expect(screen.getByText("Pulso")).toBeInTheDocument();
 	});
 

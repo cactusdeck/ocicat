@@ -12,19 +12,19 @@ describe("the 'edited by an agent' mark", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Hecha por agente",
+						title: "Done by an agent",
 						editedByAgent: true,
 					}),
-					makeTask({ number: 2, title: "Hecha por Ana" }),
+					makeTask({ number: 2, title: "Done by Ana" }),
 				],
 			},
 		});
-		const card = (await screen.findByText("Hecha por agente")).closest("li");
+		const card = (await screen.findByText("Done by an agent")).closest("li");
 		expect(card).not.toBeNull();
 		expect(
 			within(card as HTMLElement).getByRole("img", { name: MARK }),
 		).toBeInTheDocument();
-		const other = screen.getByText("Hecha por Ana").closest("li");
+		const other = screen.getByText("Done by Ana").closest("li");
 		expect(
 			within(other as HTMLElement).queryByRole("img", { name: MARK }),
 		).not.toBeInTheDocument();
@@ -36,14 +36,14 @@ describe("the 'edited by an agent' mark", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Hecha por agente",
+						title: "Done by an agent",
 						editedByAgent: true,
 					}),
-					makeTask({ number: 2, title: "Hecha por Ana" }),
+					makeTask({ number: 2, title: "Done by Ana" }),
 				],
 			},
 		});
-		const row = (await screen.findByText("Hecha por agente")).closest("li");
+		const row = (await screen.findByText("Done by an agent")).closest("li");
 		expect(
 			within(row as HTMLElement).getByRole("img", { name: MARK }),
 		).toBeInTheDocument();
@@ -55,7 +55,7 @@ describe("the 'edited by an agent' mark", () => {
 describe("'Tomada por' in the task", () => {
 	const claim = (expiresAt: number) => ({
 		userId: "u2",
-		name: "Agente de pruebas",
+		name: "Test agent",
 		expiresAt,
 	});
 	const clock = (ms: number) =>
@@ -78,13 +78,13 @@ describe("'Tomada por' in the task", () => {
 		await renderApp("/w/acme/t/PUL-1", {
 			db: {
 				tasks: [
-					makeTask({ number: 1, title: "Reservada", claim: claim(until) }),
+					makeTask({ number: 1, title: "Reserved", claim: claim(until) }),
 				],
 			},
 		});
 		const note = await screen.findByRole("note");
 		expect(note).toHaveTextContent(
-			`Tomada por Agente de pruebas hasta las ${clock(until)}`,
+			`Tomada por Test agent hasta las ${clock(until)}`,
 		);
 		await expectNoA11yViolations();
 	});
@@ -95,7 +95,7 @@ describe("'Tomada por' in the task", () => {
 		await renderApp("/w/acme/t/PUL-1", {
 			db: {
 				tasks: [
-					makeTask({ number: 1, title: "Reservada", claim: claim(until) }),
+					makeTask({ number: 1, title: "Reserved", claim: claim(until) }),
 				],
 			},
 		});
@@ -114,21 +114,21 @@ describe("'Tomada por' in the task", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Reservada",
+						title: "Reserved",
 						claim: claim(Date.now() - 1000),
 					}),
 				],
 			},
 		});
-		await screen.findByRole("heading", { level: 1, name: "Reservada" });
+		await screen.findByRole("heading", { level: 1, name: "Reserved" });
 		expect(screen.queryByText(/Tomada por/)).not.toBeInTheDocument();
 	});
 
 	it("is not shown when nobody holds the task", async () => {
 		await renderApp("/w/acme/t/PUL-1", {
-			db: { tasks: [makeTask({ number: 1, title: "Libre" })] },
+			db: { tasks: [makeTask({ number: 1, title: "Free" })] },
 		});
-		await screen.findByRole("heading", { level: 1, name: "Libre" });
+		await screen.findByRole("heading", { level: 1, name: "Free" });
 		await waitFor(() =>
 			expect(screen.queryByText(/Tomada por/)).not.toBeInTheDocument(),
 		);
@@ -140,7 +140,7 @@ describe("'Tomada por' in the task", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Reservada",
+						title: "Reserved",
 						claim: claim(Date.now() + 1500),
 					}),
 				],
@@ -158,7 +158,7 @@ describe("'Tomada por' in the task", () => {
 		await renderApp("/w/acme/t/PUL-1", {
 			db: {
 				tasks: [
-					makeTask({ number: 1, title: "Reservada", claim: claim(until) }),
+					makeTask({ number: 1, title: "Reserved", claim: claim(until) }),
 				],
 			},
 		});

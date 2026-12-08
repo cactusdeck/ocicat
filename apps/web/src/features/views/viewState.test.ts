@@ -85,7 +85,7 @@ describe("parseView", () => {
 					{ field: "project", op: "is", values: ["p_1"] },
 					{ field: "due", op: "is", values: ["this_week", "none"] },
 				],
-				q: "arreglar; el login: ya, 100% listo",
+				q: "fix; the login: now, 100% done",
 			},
 			{ sort: { field: "updatedAt", dir: "desc" }, groupBy: "priority" },
 		);

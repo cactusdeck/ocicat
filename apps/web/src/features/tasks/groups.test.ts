@@ -12,8 +12,8 @@ const scope = {
 	projects: [],
 	workspace: { slug: "acme" },
 	epics: [
-		{ id: "e1", ref: "PUL-1", title: "Primera", statusId: "s" },
-		{ id: "e2", ref: "PUL-2", title: "Segunda", statusId: "s" },
+		{ id: "e1", ref: "PUL-1", title: "First", statusId: "s" },
+		{ id: "e2", ref: "PUL-2", title: "Second", statusId: "s" },
 	],
 } as never;
 
@@ -31,8 +31,8 @@ describe("buildGroups: epic", () => {
 			false,
 		);
 		expect(groups.map((g) => g.label)).toEqual([
-			"PUL-1 Primera",
-			"PUL-2 Segunda",
+			"PUL-1 First",
+			"PUL-2 Second",
 			"Sin épica",
 		]);
 		expect(groups[0]).toMatchObject({

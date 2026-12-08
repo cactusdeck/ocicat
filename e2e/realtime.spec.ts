@@ -108,15 +108,15 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 		);
 		// RT: the guest is not a member of it. GV: the one the guest can see.
 		rt = await seedProject(admin, slug, { name: "Realtime", key: "RT" }, [
-			{ title: "Preparar el lanzamiento" },
-			{ title: "Revisar la copia secreta" },
-			{ title: "Cerrar el trimestre" },
+			{ title: "Prepare the launch" },
+			{ title: "Review the secret copy" },
+			{ title: "Close the quarter" },
 		]);
 		visible = await seedProject(
 			admin,
 			slug,
 			{ name: "Visible", key: "GV", memberIds: [gusId] },
-			[{ title: "Tarea visible" }],
+			[{ title: "Visible task" }],
 		);
 	} finally {
 		await admin.dispose();
@@ -160,7 +160,7 @@ test("b. a mention raises Beto's inbox number, he opens the notice, reads the co
 		count === 0
 			? t("shell.nav.inbox")
 			: `${t("shell.nav.inbox")} ${count} ${t("inbox.unreadSuffix")}`;
-	const comment = "¿Puedes confirmar la fecha del lanzamiento?";
+	const comment = "Can you confirm the launch date?";
 	const ada = await openApi(playwright, String(testInfo.project.use.baseURL));
 	const beto = await openSession(browser, testInfo, playwright, MEMBER.email);
 	const tracked = trackFrames(beto.page);
@@ -193,7 +193,7 @@ test("b. a mention raises Beto's inbox number, he opens the notice, reads the co
 		});
 		const other = rt.refs[2] ?? "";
 		await ada.post(`/tasks/${await taskId(ada, slug, other)}/comments`, {
-			body: `<@${betoId}> segundo aviso`,
+			body: `<@${betoId}> second notice`,
 		});
 		await expect(beto.page.locator("#pulso-live")).toContainText(
 			`${ADMIN.name} ${t("inbox.verb.mention")} ${other}`,
@@ -282,7 +282,7 @@ test("d. a guest without access to RT receives no frame that mentions it", async
 		// The watch is in effect once a change in the guest's own project reaches the page.
 		await ada.post("/tasks", {
 			projectId: visible.id,
-			title: "Primer marcador",
+			title: "First marker",
 			statusId: visible.statusIds[0],
 		});
 		await expect
@@ -291,7 +291,7 @@ test("d. a guest without access to RT receives no frame that mentions it", async
 		const marked = frames.length;
 
 		// Everything Ada does in RT...
-		const title = "Tarea secreta de RT";
+		const title = "Secret RT task";
 		const created = await ada.post<{ id: string; ref: string }>("/tasks", {
 			projectId: rt.id,
 			title,
@@ -300,17 +300,17 @@ test("d. a guest without access to RT receives no frame that mentions it", async
 		await ada.patch(`/tasks/${created.id}`, { title: `${title} v2` });
 		await ada.post(`/tasks/${created.id}/move`, { statusId: rt.statusIds[2] });
 		await ada.post(`/tasks/${created.id}/comments`, {
-			body: `<@${betoId}> el plan secreto`,
+			body: `<@${betoId}> the secret plan`,
 		});
 		await ada.post(`/tasks/${await taskId(ada, slug, rt.refs[2] ?? "")}/move`, {
 			statusId: rt.statusIds[1],
 		});
-		await ada.patch(`/projects/${rt.id}`, { description: "reservado" });
+		await ada.patch(`/projects/${rt.id}`, { description: "reserved" });
 		// ...then one change the guest may see. Frames arrive in order, so once it shows up
 		// everything before it has been delivered or never will be.
 		const marker = await ada.post<{ id: string }>("/tasks", {
 			projectId: visible.id,
-			title: "Marcador visible",
+			title: "Visible marker",
 			statusId: visible.statusIds[0],
 		});
 		await expect
@@ -328,7 +328,7 @@ test("d. a guest without access to RT receives no frame that mentions it", async
 			title,
 			...rt.refs,
 			"Realtime",
-			"secreto",
+			"secret",
 			...Object.values(taskIds),
 		];
 		for (const frame of frames) {
@@ -375,7 +375,7 @@ test("e. when the server restarts the notice appears and goes by itself, and a l
 			adaApi,
 			workspace.slug,
 			{ name: "Restart", key: "RS" },
-			[{ title: "Antes del reinicio" }, { title: "Después del reinicio" }],
+			[{ title: "Before the restart" }, { title: "After the restart" }],
 		);
 		const ref = project.refs[1] ?? "";
 		beto = await openSession(

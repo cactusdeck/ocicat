@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderMarkdown } from "./markdown";
 
-const names = (id: string) => (id === "u1" ? "Ana Pérez" : null);
+const names = (id: string) => (id === "u1" ? "Ana Perez" : null);
 const html = (source: string) => {
 	const box = document.createElement("div");
 	box.innerHTML = renderMarkdown(source, { personName: names });
@@ -16,7 +16,7 @@ describe("renderMarkdown", () => {
 	});
 
 	it("shows raw HTML as text, even inside a sentence", () => {
-		const box = html("hola <b onclick=alert(1)>negrita</b> adiós");
+		const box = html("hello <b onclick=alert(1)>bold</b> goodbye");
 		expect(box.querySelector("b")).toBeNull();
 		expect(box.textContent).toContain("<b onclick=alert(1)>");
 	});
@@ -95,14 +95,14 @@ describe("renderMarkdown", () => {
 	});
 
 	it("writes a mention with the person's name, or @? when unknown", () => {
-		const box = html("Hola <@u1> y <@zz>");
+		const box = html("Hello <@u1> and <@zz>");
 		const mentions = [...box.querySelectorAll(".mention")];
-		expect(mentions.map((m) => m.textContent)).toEqual(["@Ana Pérez", "@?"]);
+		expect(mentions.map((m) => m.textContent)).toEqual(["@Ana Perez", "@?"]);
 		expect(mentions[0]?.tagName).toBe("SPAN");
 	});
 
 	it("reads a mention the way the server stores it: ids with an underscore are text", () => {
-		const box = html("hola <@a_b> y <@u1>");
+		const box = html("hello <@a_b> and <@u1>");
 		expect(box.querySelectorAll(".mention")).toHaveLength(1);
 		expect(box.textContent).toContain("<@a_b>");
 	});
@@ -125,10 +125,10 @@ describe("renderMarkdown", () => {
 	});
 
 	it("keeps headings below the page title", () => {
-		const box = html("# Uno\n\n###### Seis");
+		const box = html("# One\n\n###### Six");
 		expect(box.querySelector("h1")).toBeNull();
-		expect(box.querySelector("h3")?.textContent).toBe("Uno");
-		expect(box.querySelector("h6")?.textContent).toBe("Seis");
+		expect(box.querySelector("h3")?.textContent).toBe("One");
+		expect(box.querySelector("h6")?.textContent).toBe("Six");
 	});
 
 	it.each([

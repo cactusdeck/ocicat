@@ -450,7 +450,7 @@ export function ownServer(
 export async function connectMcp(
 	origin: string,
 	token: string,
-	name = "cliente de prueba",
+	name = "test client",
 ) {
 	const client = new Client({ name, version: "1.0.0" });
 	const transport = new StreamableHTTPClientTransport(

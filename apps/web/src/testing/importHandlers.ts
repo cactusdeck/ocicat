@@ -51,7 +51,7 @@ export const makeFakePreview = (
 	people: [
 		{
 			externalId: "acc-ana",
-			name: "Ana García",
+			name: "Ana Garcia",
 			email: "ana@example.com",
 			memberId: "u1",
 		},

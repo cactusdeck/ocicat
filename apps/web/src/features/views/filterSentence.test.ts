@@ -10,7 +10,7 @@ import {
 const lookups: SentenceLookups = {
 	statuses: new Map([["s1", { name: "Por hacer" }]]),
 	people: new Map([
-		["u1", { name: "Ana Pérez" }],
+		["u1", { name: "Ana Perez" }],
 		["u2", { name: "Beto Ruiz" }],
 	]),
 	labels: new Map([["l1", { name: "Bug" }]]),
@@ -104,7 +104,7 @@ describe("filterSentence", () => {
 			t,
 		);
 		expect(assignee?.values).toEqual([
-			{ id: "u1", label: "Ana Pérez", missing: false },
+			{ id: "u1", label: "Ana Perez", missing: false },
 			{ id: "gone", label: "(no disponible)", missing: true },
 		]);
 	});
@@ -157,7 +157,7 @@ describe("custom field conditions", () => {
 	const field = {
 		id: "f1",
 		projectId: "p1",
-		name: "Cliente",
+		name: "Client",
 		kind: "select" as const,
 		position: "a0",
 		options: [
@@ -180,7 +180,7 @@ describe("custom field conditions", () => {
 		).toEqual([
 			{
 				field: "cf:f1",
-				label: "Cliente",
+				label: "Client",
 				op: "is",
 				values: [
 					{ id: "o1", label: "ACME", missing: false },

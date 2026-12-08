@@ -56,23 +56,23 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			slug,
 			{ name: "Visual", key: "VIS", memberIds: [gala] },
 			[
-				{ title: "Diseñar el tablero", status: 0 },
-				{ title: "Revisar los filtros", status: 0, assigneeIds: [ada] },
-				{ title: "Afinar la paleta", status: 0, priority: "high" },
+				{ title: "Design the board", status: 0 },
+				{ title: "Review the filters", status: 0, assigneeIds: [ada] },
+				{ title: "Adjust the palette", status: 0, priority: "high" },
 				{
-					title: "Probar el arrastre",
+					title: "Prove the drag",
 					status: 1,
 					assigneeIds: [ada, beto],
 				},
-				{ title: "Pulir las vistas", status: 2, priority: "high" },
-				{ title: "Publicar la guía", status: 3 },
+				{ title: "Put on a shine", status: 2, priority: "high" },
+				{ title: "Publish the guide", status: 3 },
 			],
 		);
 		other = await seedProject(
 			admin,
 			slug,
-			{ name: "Otro proyecto", key: "OTR" },
-			[{ title: "Tarea ajena" }],
+			{ name: "Another project", key: "OTR" },
+			[{ title: "Outsider task" }],
 		);
 	} finally {
 		await admin.dispose();
@@ -323,12 +323,14 @@ test("f. a shared saved view opens from the sidebar for others; a guest cannot o
 		});
 		await dialog
 			.getByRole("textbox", { name: t("views.dialog.name") })
-			.fill("Urgentes");
+			.fill("Urgent ones");
 		await dialog
 			.getByRole("checkbox", { name: new RegExp(t("views.share.project")) })
 			.check();
 		await dialog.getByRole("button", { name: t("views.save") }).click();
-		await expect(page.getByRole("button", { name: "Urgentes" })).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Urgent ones" }),
+		).toBeVisible();
 		await expect(page).toHaveURL(/view=/);
 	} finally {
 		await ada.context.close();
@@ -392,10 +394,12 @@ test("f. a shared saved view opens from the sidebar for others; a guest cannot o
 			.getByRole("list", {
 				name: t("views.nav.label", { project: "Visual" }),
 			})
-			.getByRole("link", { name: "Urgentes" })
+			.getByRole("link", { name: "Urgent ones" })
 			.click();
 		await expect(page).toHaveURL(/view=/);
-		await expect(page.getByRole("button", { name: "Urgentes" })).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Urgent ones" }),
+		).toBeVisible();
 	}
 });
 
@@ -522,11 +526,11 @@ test("i. a guest sees only their project in Todas las tareas and has no Mover", 
 			page.getByRole("heading", { level: 1, name: t("shell.nav.allTasks") }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("link", { name: "Diseñar el tablero" }),
+			page.getByRole("link", { name: "Design the board" }),
 		).toBeVisible();
 		await expect(page.locator("a[data-task-link]")).toHaveCount(6);
 		await expect(page.getByText(other.refs[0] ?? "")).toHaveCount(0);
-		await expect(page.getByText("Tarea ajena")).toHaveCount(0);
+		await expect(page.getByText("Outsider task")).toHaveCount(0);
 		await expect(
 			page.getByRole("button", { name: /^Mover |^Move / }),
 		).toHaveCount(0);

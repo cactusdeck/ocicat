@@ -18,7 +18,7 @@ describe("a guest following a milestone address", () => {
 			"/w/acme/tasks?f=milestone:m1;priority:none&group=milestone",
 			{ db: { ...asGuest, ...milestoneDb() } },
 		);
-		expect(await screen.findByText("Pendiente")).toBeInTheDocument();
+		expect(await screen.findByText("Open item")).toBeInTheDocument();
 		expect(screen.queryByRole("alert")).toBeNull();
 		expect(screen.queryByText(/hito/i)).toBeNull();
 		expect(screen.queryByText(/no disponible/i)).toBeNull();
@@ -33,7 +33,7 @@ describe("a guest following a milestone address", () => {
 			"/w/acme/p/PUL/list?f=milestone:m1;priority:none&group=milestone",
 			{ db: { ...asGuest, ...milestoneDb() } },
 		);
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		await user.click(screen.getByRole("button", { name: "Vista" }));
 		// The first one is the grouping (the sort comes after it).
 		const [byPriority] = await screen.findAllByRole("menuitemcheckbox", {
@@ -50,7 +50,7 @@ describe("a guest following a milestone address", () => {
 			workspaceId: "w1",
 			projectId: "p1",
 			ownerId: "u1",
-			name: "De la beta",
+			name: "Of the beta",
 			shared: true,
 			config: {
 				layout: "list",
@@ -66,15 +66,15 @@ describe("a guest following a milestone address", () => {
 		const { user, db, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { ...asGuest, ...milestoneDb(), views: [view] },
 		});
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		await user.click(
 			await screen.findByRole("button", { name: "Sin guardar" }),
 		);
 		const menu = await screen.findByRole("menu");
-		await user.click(within(menu).getByText("De la beta"));
+		await user.click(within(menu).getByText("Of the beta"));
 		await waitFor(() => expect(path()).toContain("view=v1"));
 		expect(path()).not.toContain("milestone");
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		expect(screen.queryByRole("alert")).toBeNull();
 		for (const body of searches(db))
 			expect(JSON.stringify(body)).not.toContain("milestone");
@@ -84,7 +84,7 @@ describe("a guest following a milestone address", () => {
 		const { db } = await renderApp("/w/acme/tasks", {
 			db: { ...asGuest, ...milestoneDb() },
 		});
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		const res = await fetch("/api/v1/workspaces/w1/tasks/search", {
 			method: "POST",
 			headers: { "content-type": "application/json" },

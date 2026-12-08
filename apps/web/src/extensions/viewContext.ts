@@ -26,7 +26,7 @@ export interface ViewFrame {
 
 export const ViewFrameContext = createContext<ViewFrame | null>(null);
 
-const OUTSIDE = "Solo dentro de una vista de proyecto de la extensión";
+const OUTSIDE = "Only inside a project view of the extension";
 
 function useFrame(): ViewFrame {
 	const frame = useContext(ViewFrameContext);

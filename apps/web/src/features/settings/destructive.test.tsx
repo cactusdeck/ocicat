@@ -26,7 +26,7 @@ describe("leaving a workspace", () => {
 			db: twoAdmins(),
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Ana Pérez" }),
+			await screen.findByRole("button", { name: "Acciones de Ana Perez" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Salir del espacio" }),
@@ -62,7 +62,7 @@ describe("leaving a workspace", () => {
 			},
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Ana Pérez" }),
+			await screen.findByRole("button", { name: "Acciones de Ana Perez" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Salir del espacio" }),
@@ -80,7 +80,7 @@ describe("leaving a workspace", () => {
 	it("shows the last-admin refusal inside the dialog", async () => {
 		const { user, path } = await renderApp("/w/acme/settings/members");
 		await user.click(
-			await screen.findByRole("button", { name: "Acciones de Ana Pérez" }),
+			await screen.findByRole("button", { name: "Acciones de Ana Perez" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Salir del espacio" }),
@@ -97,12 +97,12 @@ describe("leaving a workspace", () => {
 
 	it("lets a plain member leave from their own row only", async () => {
 		await renderApp("/w/acme/settings/members", { db: { session: "u2" } });
-		await screen.findByText("Ana Pérez");
+		await screen.findByText("Ana Perez");
 		expect(
 			screen.getByRole("button", { name: "Acciones de Beto Ruiz" }),
 		).toBeInTheDocument();
 		expect(
-			screen.queryByRole("button", { name: "Acciones de Ana Pérez" }),
+			screen.queryByRole("button", { name: "Acciones de Ana Perez" }),
 		).not.toBeInTheDocument();
 	});
 });
@@ -167,7 +167,7 @@ describe("focus around destructive dialogs", () => {
 			db: { teams: { w1: [makeTeam()] } },
 		});
 		const trigger = await screen.findByRole("button", {
-			name: "Acciones del equipo Diseño",
+			name: "Acciones del equipo Design",
 		});
 		await user.click(trigger);
 		await user.click(
@@ -184,7 +184,7 @@ describe("focus around destructive dialogs", () => {
 			within(dialog).getByRole("button", { name: "Eliminar equipo" }),
 		);
 		expect(
-			await screen.findByText("Se eliminó el equipo Diseño"),
+			await screen.findByText("Se eliminó el equipo Design"),
 		).toBeInTheDocument();
 		expect(
 			screen.getByRole("heading", { level: 1, name: "Ajustes" }),
@@ -196,7 +196,7 @@ describe("focus around destructive dialogs", () => {
 			db: { invitations: [makeInvitation()] },
 		});
 		const trigger = await screen.findByRole("button", {
-			name: "Acciones de la invitación a nuevo@example.com",
+			name: "Acciones de la invitación a new@example.com",
 		});
 		await user.click(trigger);
 		await user.click(await screen.findByRole("menuitem", { name: "Revocar" }));
@@ -207,7 +207,7 @@ describe("focus around destructive dialogs", () => {
 		const dialog = await screen.findByRole("dialog");
 		await user.click(within(dialog).getByRole("button", { name: "Revocar" }));
 		expect(
-			await screen.findByText("Se revocó la invitación a nuevo@example.com"),
+			await screen.findByText("Se revocó la invitación a new@example.com"),
 		).toBeInTheDocument();
 		expect(
 			screen.getByRole("heading", { level: 1, name: "Ajustes" }),

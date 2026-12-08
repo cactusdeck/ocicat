@@ -66,14 +66,14 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
 
 /** Ana has PUL-3; Beto is the first assigned of PUL-1 (no primary) and the primary of PUL-2; PUL-4 has nobody. */
 const PEOPLE = () => [
-	task(1, TODO, { assigneeIds: ["u2", "u1"], title: "Primera de Beto" }),
+	task(1, TODO, { assigneeIds: ["u2", "u1"], title: "First of Beto" }),
 	task(2, DOING, {
 		assigneeIds: ["u1", "u2"],
 		primaryAssigneeId: "u2",
-		title: "Segunda de Beto",
+		title: "Second of Beto",
 	}),
-	task(3, TODO, { assigneeIds: ["u1"], title: "De Ana" }),
-	task(4, TODO, { title: "De nadie" }),
+	task(3, TODO, { assigneeIds: ["u1"], title: "From Ana" }),
+	task(4, TODO, { title: "Of nobody" }),
 ];
 
 beforeEach(() => {
@@ -83,11 +83,11 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("choosing lanes", () => {
-	it("the Vista menu offers Carriles: Ninguno, Persona, Épica; Persona goes to the address and draws a lane per person", async () => {
+	it("the 'Vista' menu offers 'Carriles': 'Ninguno', 'Persona', 'Épica'; 'Persona' goes to the address and draws a lane per person", async () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: PEOPLE() },
 		});
-		await screen.findByText("De Ana");
+		await screen.findByText("From Ana");
 		expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
 		await user.click(await screen.findByRole("button", { name: "Vista" }));
 		const menu = await screen.findByRole("menu");
@@ -101,7 +101,7 @@ describe("choosing lanes", () => {
 			expect(path()).toBe("/w/acme/p/PUL/board?lanes=assignee"),
 		);
 		expect(await laneNames()).toEqual([
-			"Ana Pérez 1",
+			"Ana Perez 1",
 			"Beto Ruiz 2",
 			"Sin asignar 1",
 		]);
@@ -147,18 +147,18 @@ describe("person lanes", () => {
 			db: { tasks: PEOPLE() },
 		});
 		expect(await laneNames()).toEqual([
-			"Ana Pérez 1",
+			"Ana Perez 1",
 			"Beto Ruiz 2",
 			"Sin asignar 1",
 		]);
 		expect(
-			within(await cell("Beto Ruiz", "Por hacer")).getByText("Primera de Beto"),
+			within(await cell("Beto Ruiz", "Por hacer")).getByText("First of Beto"),
 		).toBeInTheDocument();
 		expect(
-			within(await cell("Beto Ruiz", "En curso")).getByText("Segunda de Beto"),
+			within(await cell("Beto Ruiz", "En curso")).getByText("Second of Beto"),
 		).toBeInTheDocument();
 		expect(
-			within(await cell("Sin asignar", "Por hacer")).getByText("De nadie"),
+			within(await cell("Sin asignar", "Por hacer")).getByText("Of nobody"),
 		).toBeInTheDocument();
 		// Two-level counts, and each cell asks for its own tasks (lane, then column).
 		expect(countsAsked(db)).toContainEqual(
@@ -198,7 +198,7 @@ describe("person lanes", () => {
 					w1: people.map((p, i) => makeMember(p, i === 0 ? "admin" : "member")),
 				},
 				tasks: people.map((p, i) =>
-					task(i + 1, TODO, { assigneeIds: [p.id], title: `De ${p.name}` }),
+					task(i + 1, TODO, { assigneeIds: [p.id], title: `Of ${p.name}` }),
 				),
 				// The first lanes' cards take a while: until they come, every lane is short.
 				searchLatency: 400,
@@ -210,12 +210,12 @@ describe("person lanes", () => {
 		await settle();
 		expect(asked(db, "u4")).toBe(false);
 		// The first three lanes have their cards; Dani's lane is not asked for until it comes near.
-		expect(await screen.findByText("De Carla Gil")).toBeInTheDocument();
+		expect(await screen.findByText("Of Carla Gil")).toBeInTheDocument();
 		await settle();
 		expect(asked(db, "u4")).toBe(false);
 		await waitFor(() => expect(rootOf(dani)).toBeDefined());
 		fireIntersection(dani);
-		expect(await screen.findByText("De Dani Gil")).toBeInTheDocument();
+		expect(await screen.findByText("Of Dani Gil")).toBeInTheDocument();
 		expect(asked(db, "u5")).toBe(false);
 	});
 
@@ -229,7 +229,7 @@ describe("person lanes", () => {
 				],
 			},
 		});
-		expect(await laneNames()).toEqual(["Ana Pérez 1"]);
+		expect(await laneNames()).toEqual(["Ana Perez 1"]);
 	});
 
 	it("folds a lane and opens it again; folded, it shows no cells", async () => {
@@ -242,18 +242,16 @@ describe("person lanes", () => {
 		await user.click(toggle);
 		expect(toggle).toHaveAttribute("aria-expanded", "false");
 		expect(within(beto).queryByRole("group")).toBeNull();
-		expect(screen.queryByText("Primera de Beto")).toBeNull();
+		expect(screen.queryByText("First of Beto")).toBeNull();
 		await user.click(toggle);
-		expect(
-			await within(beto).findByText("Primera de Beto"),
-		).toBeInTheDocument();
+		expect(await within(beto).findByText("First of Beto")).toBeInTheDocument();
 	});
 
 	it("with more than 50 people, 50 lanes by name and the rest under 'Otros', folded, which takes no drops and is not offered", async () => {
 		const many = Array.from({ length: 52 }, (_, i) =>
 			makeUser({
 				id: `p${String(i).padStart(2, "0")}`,
-				name: `Persona ${String(i).padStart(2, "0")}`,
+				name: `Person ${String(i).padStart(2, "0")}`,
 				email: `p${i}@example.com`,
 			}),
 		);
@@ -272,8 +270,8 @@ describe("person lanes", () => {
 		});
 		const names = await laneNames();
 		expect(names).toHaveLength(51);
-		expect(names[0]).toBe("Persona 00 1");
-		expect(names[49]).toBe("Persona 49 1");
+		expect(names[0]).toBe("Person 00 1");
+		expect(names[49]).toBe("Person 49 1");
 		expect(names[50]).toBe("Otros 2");
 		const others = await lane("Otros");
 		expect(
@@ -290,10 +288,10 @@ describe("person lanes", () => {
 			name: "Mover PUL-1 a otro carril",
 		});
 		expect(
-			within(dialog).getByRole("button", { name: "Persona 49" }),
+			within(dialog).getByRole("button", { name: "Person 49" }),
 		).toBeInTheDocument();
 		expect(
-			within(dialog).queryByRole("button", { name: "Persona 50" }),
+			within(dialog).queryByRole("button", { name: "Person 50" }),
 		).toBeNull();
 		expect(within(dialog).queryByRole("button", { name: "Otros" })).toBeNull();
 	});
@@ -304,27 +302,29 @@ describe("epic lanes", () => {
 		await renderApp("/w/acme/p/PUL/board?lanes=epic", {
 			db: {
 				tasks: [
-					epic(10, "Pagos", "r0002"),
+					epic(10, "Payments", "r0002"),
 					epic(11, "Login", "r0001"),
-					task(1, TODO, { epicId: "t10", title: "Cobrar" }),
-					task(2, DOING, { parentId: "t1", title: "Sub de cobrar" }),
-					task(3, TODO, { epicId: "t11", title: "Entrar" }),
+					task(1, TODO, { epicId: "t10", title: "Charge" }),
+					task(2, DOING, { parentId: "t1", title: "Sub of charging" }),
+					task(3, TODO, { epicId: "t11", title: "Sign up" }),
 					// Its epic is in the trash: it reads as having none.
-					task(4, TODO, { epicId: "t99", title: "Huérfana" }),
+					task(4, TODO, { epicId: "t99", title: "Orphan" }),
 				],
 			},
 		});
 		// The epics themselves have no epic: they are in "Sin épica" too.
 		expect(await laneNames()).toEqual([
 			"PUL-11 Login 1",
-			"PUL-10 Pagos 2",
+			"PUL-10 Payments 2",
 			"Sin épica 3",
 		]);
 		expect(
-			within(await cell("PUL-10 Pagos", "En curso")).getByText("Sub de cobrar"),
+			within(await cell("PUL-10 Payments", "En curso")).getByText(
+				"Sub of charging",
+			),
 		).toBeInTheDocument();
 		expect(
-			within(await cell("Sin épica", "Por hacer")).getByText("Huérfana"),
+			within(await cell("Sin épica", "Por hacer")).getByText("Orphan"),
 		).toBeInTheDocument();
 	});
 
@@ -332,10 +332,10 @@ describe("epic lanes", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board?lanes=epic", {
 			db: {
 				tasks: [
-					epic(10, "Pagos", "r0002"),
+					epic(10, "Payments", "r0002"),
 					epic(11, "Login", "r0001"),
-					task(1, TODO, { epicId: "t10", title: "Cobrar" }),
-					task(3, TODO, { epicId: "t11", title: "Entrar" }),
+					task(1, TODO, { epicId: "t10", title: "Charge" }),
+					task(3, TODO, { epicId: "t11", title: "Sign up" }),
 				],
 			},
 		});
@@ -351,14 +351,14 @@ describe("epic lanes", () => {
 		});
 		// Its own lane is not offered.
 		expect(
-			within(dialog).queryByRole("button", { name: "PUL-10 Pagos" }),
+			within(dialog).queryByRole("button", { name: "PUL-10 Payments" }),
 		).toBeNull();
 		await user.click(
 			within(dialog).getByRole("button", { name: "PUL-11 Login" }),
 		);
 		expect(
 			await within(await cell("PUL-11 Login", "Por hacer")).findByText(
-				"Cobrar",
+				"Charge",
 			),
 		).toBeInTheDocument();
 		await waitFor(() => expect(patches(db)).toHaveLength(1));
@@ -377,9 +377,9 @@ describe("moving between cells", () => {
 		const { db } = await renderApp("/w/acme/p/PUL/board?lanes=assignee", {
 			db: { tasks: PEOPLE() },
 		});
-		const card = await cardOf("De Ana");
+		const card = await cardOf("From Ana");
 		await within(await cell("Beto Ruiz", "En curso")).findByText(
-			"Segunda de Beto",
+			"Second of Beto",
 		);
 		// Lanes are 1000 px apart: Ana's is the first, Beto's the second; En curso is 300 px right.
 		press(card, 20, 60);
@@ -393,7 +393,7 @@ describe("moving between cells", () => {
 		);
 		fireEvent.mouseUp(document, { clientX: 320, clientY: 1110 });
 		expect(
-			await within(await cell("Beto Ruiz", "En curso")).findByText("De Ana"),
+			await within(await cell("Beto Ruiz", "En curso")).findByText("From Ana"),
 		).toBeInTheDocument();
 		await waitFor(() => expect(moves(db)).toHaveLength(1));
 		expect(patches(db)[0]?.body).toEqual({
@@ -407,13 +407,13 @@ describe("moving between cells", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board?lanes=assignee", {
 			db: { tasks: PEOPLE() },
 		});
-		const card = await cardOf("De Ana");
-		await screen.findByText("Segunda de Beto");
+		const card = await cardOf("From Ana");
+		await screen.findByText("Second of Beto");
 		card.focus();
 		await user.keyboard(" ");
 		await waitFor(() =>
 			expect(announced()).toBe(
-				"Levantaste PUL-3. Está en Por hacer · Ana Pérez, posición 1 de 1.",
+				"Levantaste PUL-3. Está en Por hacer · Ana Perez, posición 1 de 1.",
 			),
 		);
 		await user.keyboard("{ArrowDown}");
@@ -449,7 +449,7 @@ describe("moving between cells", () => {
 			await screen.findByRole("menuitem", { name: "Mover a carril…" }),
 		);
 		const dialog = await screen.findByRole("dialog");
-		await user.click(within(dialog).getByRole("button", { name: "Ana Pérez" }));
+		await user.click(within(dialog).getByRole("button", { name: "Ana Perez" }));
 		await waitFor(() => expect(patches(db)).toHaveLength(1));
 		expect(patches(db)[0]?.body).toEqual({ primaryAssigneeId: "u1" });
 	});
@@ -498,10 +498,10 @@ describe("moving between cells", () => {
 			),
 		).toBeInTheDocument();
 		expect(
-			await within(await cell("Ana Pérez", "Por hacer")).findByText("De Ana"),
+			await within(await cell("Ana Perez", "Por hacer")).findByText("From Ana"),
 		).toBeInTheDocument();
 		expect(
-			within(await cell("Beto Ruiz", "Por hacer")).queryByText("De Ana"),
+			within(await cell("Beto Ruiz", "Por hacer")).queryByText("From Ana"),
 		).toBeNull();
 		expect(moves(db)).toHaveLength(0);
 	});
@@ -511,8 +511,8 @@ describe("moving between cells", () => {
 			"/w/acme/p/PUL/board?lanes=assignee&sort=priority.asc",
 			{ db: { tasks: PEOPLE() } },
 		);
-		const card = await cardOf("De Ana");
-		await screen.findByText("Primera de Beto");
+		const card = await cardOf("From Ana");
+		await screen.findByText("First of Beto");
 		card.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowDown}");
@@ -531,8 +531,8 @@ describe("a move that is half done or cannot be done", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board?lanes=assignee", {
 			db: { tasks: PEOPLE() },
 		});
-		const card = await cardOf("De Ana");
-		await screen.findByText("Segunda de Beto");
+		const card = await cardOf("From Ana");
+		await screen.findByText("Second of Beto");
 		db.failures["POST /tasks/t3/move"] = {
 			status: 409,
 			code: "conflict",
@@ -554,24 +554,24 @@ describe("a move that is half done or cannot be done", () => {
 		expect(patches(db)).toHaveLength(1);
 		expect(db.tasks.find((x) => x.id === "t3")?.primaryAssigneeId).toBe("u2");
 		expect(
-			await within(await cell("Beto Ruiz", "Por hacer")).findByText("De Ana"),
+			await within(await cell("Beto Ruiz", "Por hacer")).findByText("From Ana"),
 		).toBeInTheDocument();
 		expect(
-			within(await cell("Beto Ruiz", "En curso")).queryByText("De Ana"),
+			within(await cell("Beto Ruiz", "En curso")).queryByText("From Ana"),
 		).toBeNull();
 		await waitFor(() =>
 			expect(
-				screen.queryByRole("heading", { level: 3, name: /^Ana Pérez/ }),
+				screen.queryByRole("heading", { level: 3, name: /^Ana Perez/ }),
 			).toBeNull(),
 		);
 	});
 
 	const epicBoard = () => [
-		epic(10, "Pagos", "r0002"),
+		epic(10, "Payments", "r0002"),
 		epic(11, "Login", "r0001"),
-		task(1, TODO, { epicId: "t10", title: "Cobrar" }),
-		task(2, DOING, { parentId: "t1", title: "Sub de cobrar" }),
-		task(3, TODO, { epicId: "t11", title: "Entrar" }),
+		task(1, TODO, { epicId: "t10", title: "Charge" }),
+		task(2, DOING, { parentId: "t1", title: "Sub of charging" }),
+		task(3, TODO, { epicId: "t11", title: "Sign up" }),
 	];
 
 	it("an epic cannot go into an epic's lane: the lane menu offers them disabled and says why", async () => {
@@ -593,7 +593,7 @@ describe("a move that is half done or cannot be done", () => {
 			"Una épica no puede tener épica.",
 		);
 		expect(
-			within(dialog).getByRole("button", { name: "PUL-10 Pagos" }),
+			within(dialog).getByRole("button", { name: "PUL-10 Payments" }),
 		).toBeDisabled();
 		expect(patches(db)).toHaveLength(0);
 	});
@@ -621,7 +621,7 @@ describe("a move that is half done or cannot be done", () => {
 			within(dialog).getByRole("button", { name: "PUL-11 Login" }),
 		).toBeEnabled();
 		await user.keyboard("{Escape}");
-		const card = await cardOf("Sub de cobrar");
+		const card = await cardOf("Sub of charging");
 		card.focus();
 		await user.keyboard(" ");
 		await user.keyboard("{ArrowDown}");
@@ -635,7 +635,9 @@ describe("a move that is half done or cannot be done", () => {
 		expect(patches(db)).toHaveLength(0);
 		expect(moves(db)).toHaveLength(0);
 		expect(
-			within(await cell("PUL-10 Pagos", "En curso")).getByText("Sub de cobrar"),
+			within(await cell("PUL-10 Payments", "En curso")).getByText(
+				"Sub of charging",
+			),
 		).toBeInTheDocument();
 	});
 });

@@ -21,15 +21,15 @@ const asGuest = {
 	members: { w1: [makeMember(ana, "admin"), makeMember(beto, "guest")] },
 };
 const tasks = () => [
-	makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-	makeTask({ number: 2, title: "Escribir las notas" }),
+	makeTask({ number: 1, title: "Prepare the launch" }),
+	makeTask({ number: 2, title: "Write the notes" }),
 	makeTask({
 		id: "o1",
 		number: 1,
 		ref: "OPS-1",
 		projectId: "p2",
 		statusId: "p2-s1",
-		title: "Contratar hosting",
+		title: "Get hosting",
 	}),
 ];
 const patches = (db: {
@@ -37,7 +37,7 @@ const patches = (db: {
 }) => db.calls.filter((c) => c.method === "PATCH" && c.path === "/tasks/t1");
 const open = (db: Record<string, unknown> = {}, ref = "PUL-1") =>
 	renderApp(`/w/acme/t/${ref}`, {
-		db: { tasks: tasks(), descriptions: { t1: "Texto **inicial**" }, ...db },
+		db: { tasks: tasks(), descriptions: { t1: "Text **initial**" }, ...db },
 	});
 
 describe("task detail", () => {
@@ -46,13 +46,13 @@ describe("task detail", () => {
 		expect(
 			await screen.findByRole("heading", {
 				level: 1,
-				name: "Preparar el lanzamiento",
+				name: "Prepare the launch",
 			}),
 		).toBeInTheDocument();
 		expect(screen.getAllByText("Pulso").length).toBeGreaterThan(0);
 		expect(screen.getAllByText("PUL-1").length).toBeGreaterThan(0);
-		expect(await screen.findByText("inicial")).toContainHTML("inicial");
-		expect(document.title).toBe("PUL-1 Preparar el lanzamiento · Acme · Pulso");
+		expect(await screen.findByText("initial")).toContainHTML("initial");
+		expect(document.title).toBe("PUL-1 Prepare the launch · Acme · Pulso");
 		await expectNoA11yViolations();
 	});
 
@@ -93,7 +93,7 @@ describe("task detail", () => {
 				"PATCH /tasks/t1": {
 					status: 422,
 					code: "validation",
-					message: "Esa prioridad no es válida",
+					message: "That priority is not valid",
 				},
 			},
 		});
@@ -102,7 +102,7 @@ describe("task detail", () => {
 		);
 		await user.click(await screen.findByRole("option", { name: "Alta" }));
 		expect(
-			await screen.findByText("Esa prioridad no es válida"),
+			await screen.findByText("That priority is not valid"),
 		).toBeInTheDocument();
 		await waitFor(() =>
 			expect(
@@ -150,7 +150,7 @@ describe("task detail", () => {
 		await user.click(pencil);
 		const input = screen.getByRole("textbox", { name: "Título" });
 		await user.clear(input);
-		await user.type(input, "Otro título{Escape}");
+		await user.type(input, "Another title{Escape}");
 		const edit = await screen.findByRole("button", { name: "Editar título" });
 		expect(edit).toHaveFocus();
 		expect(patches(db)).toEqual([]);
@@ -158,11 +158,11 @@ describe("task detail", () => {
 		await user.click(edit);
 		const again = screen.getByRole("textbox", { name: "Título" });
 		await user.clear(again);
-		await user.type(again, "Otro título{Enter}");
+		await user.type(again, "Another title{Enter}");
 		expect(
-			await screen.findByRole("heading", { level: 1, name: "Otro título" }),
+			await screen.findByRole("heading", { level: 1, name: "Another title" }),
 		).toBeInTheDocument();
-		expect(patches(db)[0]?.body).toEqual({ title: "Otro título" });
+		expect(patches(db)[0]?.body).toEqual({ title: "Another title" });
 		await waitFor(() =>
 			expect(
 				screen.getByRole("button", { name: "Editar título" }),
@@ -176,7 +176,7 @@ describe("task detail", () => {
 				"PATCH /tasks/t1": {
 					status: 422,
 					code: "validation",
-					message: "El título no es válido",
+					message: "The title is not valid",
 				},
 			},
 		});
@@ -185,13 +185,13 @@ describe("task detail", () => {
 		);
 		const input = screen.getByRole("textbox", { name: "Título" });
 		await user.clear(input);
-		await user.type(input, "Intento{Enter}");
+		await user.type(input, "Attempt{Enter}");
 		expect(
-			await screen.findByText("El título no es válido"),
+			await screen.findByText("The title is not valid"),
 		).toBeInTheDocument();
 		await waitFor(() =>
 			expect(screen.getByRole("textbox", { name: "Título" })).toHaveValue(
-				"Intento",
+				"Attempt",
 			),
 		);
 	});
@@ -201,15 +201,15 @@ describe("task detail", () => {
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
 		const area = screen.getByRole("textbox", { name: "Descripción" });
 		await user.clear(area);
-		await user.type(area, "Nuevo **texto**");
+		await user.type(area, "New **text**");
 		await user.click(screen.getByRole("tab", { name: "Vista previa" }));
-		expect((await screen.findByText("texto")).tagName).toBe("STRONG");
+		expect((await screen.findByText("text")).tagName).toBe("STRONG");
 		await user.click(screen.getByRole("tab", { name: "Escribir" }));
 		await user.keyboard("{Control>}{Enter}{/Control}");
 		await waitFor(() =>
-			expect(patches(db)[0]?.body).toEqual({ description: "Nuevo **texto**" }),
+			expect(patches(db)[0]?.body).toEqual({ description: "New **text**" }),
 		);
-		expect(await screen.findByText("texto")).toBeInTheDocument();
+		expect(await screen.findByText("text")).toBeInTheDocument();
 		expect(
 			screen.queryByRole("textbox", { name: "Descripción" }),
 		).not.toBeInTheDocument();
@@ -219,19 +219,19 @@ describe("task detail", () => {
 		const { db, user } = await open();
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
 		const area = screen.getByRole("textbox", { name: "Descripción" });
-		const file = new File(["png"], "captura.png", { type: "image/png" });
+		const file = new File(["png"], "screenshot.png", { type: "image/png" });
 		fireEvent.paste(area, {
 			clipboardData: { files: [file], types: ["Files"] },
 		});
 		await waitFor(() =>
 			expect((area as HTMLTextAreaElement).value).toBe(
-				"![captura.png](/api/v1/attachments/a100/content)Texto **inicial**",
+				"![screenshot.png](/api/v1/attachments/a100/content)Text **initial**",
 			),
 		);
 		expect(
 			db.calls.find((c) => c.path === "/tasks/t1/attachments")?.body,
 		).toMatchObject({
-			name: "captura.png",
+			name: "screenshot.png",
 			contentType: "image/png",
 		});
 	});
@@ -240,13 +240,13 @@ describe("task detail", () => {
 		const { db, user } = await open();
 		await user.click(await screen.findByRole("button", { name: "Editar" }));
 		const area = screen.getByRole("textbox", { name: "Descripción" });
-		const big = new File(["x"], "enorme.png", { type: "image/png" });
+		const big = new File(["x"], "huge.png", { type: "image/png" });
 		Object.defineProperty(big, "size", { value: 26 * 1024 * 1024 });
 		fireEvent.paste(area, {
 			clipboardData: { files: [big], types: ["Files"] },
 		});
 		expect(
-			await screen.findByText("enorme.png pesa más de 25 MB y no se subió"),
+			await screen.findByText("huge.png pesa más de 25 MB y no se subió"),
 		).toBeInTheDocument();
 		expect(db.calls.some((c) => c.path.endsWith("/attachments"))).toBe(false);
 	});
@@ -258,18 +258,18 @@ describe("task detail", () => {
 		);
 		await user.type(
 			screen.getByRole("textbox", { name: "Título de la sub-tarea" }),
-			"Revisar{Enter}",
+			"Check{Enter}",
 		);
 		await waitFor(() =>
 			expect(
 				db.calls.find((c) => c.method === "POST" && c.path === "/tasks")?.body,
 			).toEqual({
 				projectId: "p1",
-				title: "Revisar",
+				title: "Check",
 				parentId: "t1",
 			}),
 		);
-		expect(await screen.findByText("Revisar")).toBeInTheDocument();
+		expect(await screen.findByText("Check")).toBeInTheDocument();
 		expect(
 			screen.getByRole("textbox", { name: "Título de la sub-tarea" }),
 		).toHaveValue("");
@@ -295,7 +295,7 @@ describe("task detail", () => {
 		const group = (
 			await screen.findByRole("heading", { level: 3, name: "Bloquea" })
 		).parentElement as HTMLElement;
-		expect(within(group).getByText("Escribir las notas")).toBeInTheDocument();
+		expect(within(group).getByText("Write the notes")).toBeInTheDocument();
 	});
 
 	it("searches by title inside the project and shows the server's refusal", async () => {
@@ -305,7 +305,7 @@ describe("task detail", () => {
 		);
 		await user.type(
 			screen.getByRole("textbox", { name: "Buscar tarea" }),
-			"Escribir",
+			"Write",
 		);
 		await user.click(await screen.findByRole("button", { name: /PUL-2/ }));
 		await user.click(
@@ -314,7 +314,7 @@ describe("task detail", () => {
 			}),
 		);
 		await waitFor(() =>
-			expect(screen.queryByText("Escribir las notas")).not.toBeInTheDocument(),
+			expect(screen.queryByText("Write the notes")).not.toBeInTheDocument(),
 		);
 	});
 
@@ -327,7 +327,7 @@ describe("task detail", () => {
 		const group = (
 			await screen.findByRole("heading", { level: 3, name: "Relacionada" })
 		).parentElement as HTMLElement;
-		expect(within(group).getByText("Operaciones")).toBeInTheDocument();
+		expect(within(group).getByText("Operations")).toBeInTheDocument();
 		expect(within(group).getByText("OPS-1")).toBeInTheDocument();
 	});
 
@@ -388,9 +388,9 @@ describe("task detail", () => {
 		});
 		await screen.findByRole("heading", {
 			level: 1,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
-		await screen.findByText("Escribir las notas");
+		await screen.findByText("Write the notes");
 		expect(
 			screen.getByRole("button", { name: "Añadir sub-tarea" }),
 		).toBeDisabled();
@@ -426,14 +426,14 @@ describe("task detail", () => {
 						ref: "OLD-1",
 						projectId: "p3",
 						statusId: "p3-s1",
-						title: "Vieja",
+						title: "Old",
 					}),
 				],
 				statuses: makeStatuses("p3"),
 			},
 			"OLD-1",
 		);
-		await screen.findByRole("heading", { level: 1, name: "Vieja" });
+		await screen.findByRole("heading", { level: 1, name: "Old" });
 		expect(await screen.findByRole("note")).toHaveTextContent(
 			"proyecto está archivado",
 		);
@@ -465,7 +465,7 @@ describe("task detail", () => {
 			tasks: [
 				makeTask({
 					number: 1,
-					title: "Preparar el lanzamiento",
+					title: "Prepare the launch",
 					labelIds: many.slice(0, 20).map((l) => l.id),
 				}),
 			],
@@ -491,7 +491,7 @@ describe("task detail", () => {
 		db.relations = [];
 		await user.click(remove);
 		await waitFor(() =>
-			expect(screen.queryByText("Escribir las notas")).not.toBeInTheDocument(),
+			expect(screen.queryByText("Write the notes")).not.toBeInTheDocument(),
 		);
 		expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 	});
@@ -502,10 +502,10 @@ describe("task detail", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Padre",
+						title: "Parent",
 						subtasks: { total: 1, done: 0 },
 					}),
-					makeTask({ number: 2, title: "Hija", parentId: "t1" }),
+					makeTask({ number: 2, title: "Child", parentId: "t1" }),
 				],
 			},
 		});
@@ -528,17 +528,17 @@ describe("task detail", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Padre uno",
+						title: "Parent one",
 						subtasks: { total: 1, done: 0 },
 					}),
-					makeTask({ number: 2, title: "Hija", parentId: "t1" }),
-					makeTask({ number: 3, title: "Padre dos" }),
+					makeTask({ number: 2, title: "Child", parentId: "t1" }),
+					makeTask({ number: 3, title: "Parent two" }),
 				],
 			},
 		});
 		expect(await screen.findByText("0/1")).toBeInTheDocument();
 		await go("/w/acme/t/PUL-3");
-		await screen.findByRole("heading", { level: 1, name: "Padre dos" });
+		await screen.findByRole("heading", { level: 1, name: "Parent two" });
 		await go("/w/acme/t/PUL-2");
 		await user.click(
 			await screen.findByRole("button", { name: /Tarea padre/ }),
@@ -555,7 +555,7 @@ describe("task detail", () => {
 			expect(screen.queryByText("0/1")).not.toBeInTheDocument(),
 		);
 		await go("/w/acme/t/PUL-3");
-		expect(await screen.findByText("Hija")).toBeInTheDocument();
+		expect(await screen.findByText("Child")).toBeInTheDocument();
 	});
 
 	it("refreshes the parent when a sub-task is deleted and when it comes back", async () => {
@@ -564,10 +564,10 @@ describe("task detail", () => {
 				tasks: [
 					makeTask({
 						number: 1,
-						title: "Padre",
+						title: "Parent",
 						subtasks: { total: 1, done: 0 },
 					}),
-					makeTask({ number: 2, title: "Hija", parentId: "t1" }),
+					makeTask({ number: 2, title: "Child", parentId: "t1" }),
 				],
 			},
 		});
@@ -636,7 +636,7 @@ describe("task detail", () => {
 
 	it("moves the focus to the next relation's remove button after removing one", async () => {
 		const { user } = await open({
-			tasks: [...tasks(), makeTask({ number: 3, title: "Tercera" })],
+			tasks: [...tasks(), makeTask({ number: 3, title: "Third" })],
 			relations: [
 				{ id: "r1", fromTaskId: "t1", toTaskId: "t2", type: "relates" },
 				{ id: "r2", fromTaskId: "t1", toTaskId: "t3", type: "relates" },
@@ -648,7 +648,7 @@ describe("task detail", () => {
 			}),
 		);
 		await waitFor(() =>
-			expect(screen.queryByText("Escribir las notas")).not.toBeInTheDocument(),
+			expect(screen.queryByText("Write the notes")).not.toBeInTheDocument(),
 		);
 		expect(
 			screen.getByRole("button", { name: "Quitar la relación con PUL-3" }),
@@ -657,7 +657,7 @@ describe("task detail", () => {
 			screen.getByRole("button", { name: "Quitar la relación con PUL-3" }),
 		);
 		await waitFor(() =>
-			expect(screen.queryByText("Tercera")).not.toBeInTheDocument(),
+			expect(screen.queryByText("Third")).not.toBeInTheDocument(),
 		);
 		expect(
 			screen.getByRole("button", { name: "Añadir relación" }),
@@ -674,7 +674,7 @@ describe("task detail", () => {
 		});
 		await waitFor(() =>
 			expect((area as HTMLTextAreaElement).value).toBe(
-				"![a$&b\\]\\(x\\).png](/api/v1/attachments/a100/content)Texto **inicial**",
+				"![a$&b\\]\\(x\\).png](/api/v1/attachments/a100/content)Text **initial**",
 			),
 		);
 	});

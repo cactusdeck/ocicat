@@ -12,12 +12,12 @@ const beto = makeUser({
 });
 
 const SAVED: FakeMail["saved"] = {
-	host: "smtp.miempresa.com",
+	host: "smtp.mycompany.com",
 	port: 587,
 	security: "starttls",
 	username: "pulso",
-	password: "clave-guardada",
-	fromAddress: "no-reply@miempresa.com",
+	password: "saved-password",
+	fromAddress: "no-reply@mycompany.com",
 	fromName: "Acme",
 };
 
@@ -98,7 +98,7 @@ describe("saving the settings", () => {
 			screen.queryByRole("button", { name: "Quitar configuración" }),
 		).toBeNull();
 
-		await user.type(box("Servidor"), "smtp://smtp.miempresa.com");
+		await user.type(box("Servidor"), "smtp://smtp.mycompany.com");
 		await user.clear(box("Puerto"));
 		await user.type(box("Puerto"), "70000");
 		await user.click(saveButton());
@@ -117,26 +117,26 @@ describe("saving the settings", () => {
 		expect(puts(db)).toEqual([]);
 
 		await user.clear(box("Servidor"));
-		await user.type(box("Servidor"), "smtp.miempresa.com");
+		await user.type(box("Servidor"), "smtp.mycompany.com");
 		await user.clear(box("Puerto"));
 		await user.type(box("Puerto"), "465");
 		await user.click(screen.getByRole("combobox", { name: "Seguridad" }));
 		await user.click(await screen.findByRole("option", { name: /^TLS/ }));
 		await user.type(box("Usuario"), "pulso");
 		await user.type(passwordBox(), "s3creta");
-		await user.type(box("Dirección del remitente"), "no-reply@miempresa.com");
+		await user.type(box("Dirección del remitente"), "no-reply@mycompany.com");
 		const instanceReads = db.reads.filter((r) => r === "/instance").length;
 		await user.click(saveButton());
 
 		expect(await screen.findByText("Guardado")).toBeInTheDocument();
 		expect(puts(db).at(-1)).toMatchObject({
 			body: {
-				host: "smtp.miempresa.com",
+				host: "smtp.mycompany.com",
 				port: 465,
 				security: "tls",
 				username: "pulso",
 				password: "s3creta",
-				fromAddress: "no-reply@miempresa.com",
+				fromAddress: "no-reply@mycompany.com",
 				fromName: null,
 			},
 		});
@@ -160,7 +160,7 @@ describe("saving the settings", () => {
 	it("an empty password keeps the saved one; 'Quitar contraseña' removes it explicitly", async () => {
 		const { user, db } = await open({ saved: SAVED });
 		await form();
-		expect(box("Servidor")).toHaveValue("smtp.miempresa.com");
+		expect(box("Servidor")).toHaveValue("smtp.mycompany.com");
 		expect(box("Puerto")).toHaveValue("587");
 		expect(passwordBox()).toHaveValue("");
 		expect(saveButton()).toBeDisabled();
@@ -172,7 +172,7 @@ describe("saving the settings", () => {
 		const kept = puts(db).at(-1)?.body as Record<string, unknown>;
 		expect(kept.port).toBe(2525);
 		expect("password" in kept).toBe(false);
-		expect(db.mail.saved?.password).toBe("clave-guardada");
+		expect(db.mail.saved?.password).toBe("saved-password");
 
 		await user.click(
 			screen.getByRole("checkbox", { name: /Quitar contraseña/ }),
@@ -205,7 +205,7 @@ describe("saving the settings", () => {
 			},
 		});
 		await form();
-		await user.type(box("Nombre del remitente"), " Soporte");
+		await user.type(box("Nombre del remitente"), " Support");
 		await user.click(saveButton());
 		expect(
 			await screen.findByText(
@@ -324,7 +324,7 @@ describe("set by the environment", () => {
 		])
 			expect(within(facts).getByText(value)).toBeInTheDocument();
 		// The saved settings underneath are not shown: the environment wins.
-		expect(screen.queryByText("smtp.miempresa.com")).toBeNull();
+		expect(screen.queryByText("smtp.mycompany.com")).toBeNull();
 
 		await user.click(
 			screen.getByRole("button", { name: "Enviar correo de prueba" }),
@@ -339,9 +339,9 @@ describe("keyboard and accessibility", () => {
 		const { user, db } = await open({ saved: SAVED });
 		await form();
 		await user.clear(box("Nombre del remitente"));
-		await user.type(box("Nombre del remitente"), "Soporte{Enter}");
+		await user.type(box("Nombre del remitente"), "Support{Enter}");
 		await screen.findByText("Guardado");
-		expect(puts(db).at(-1)).toMatchObject({ body: { fromName: "Soporte" } });
+		expect(puts(db).at(-1)).toMatchObject({ body: { fromName: "Support" } });
 		// Saving keeps the keyboard in the form rather than dropping it on the page.
 		expect(
 			screen.getByRole("form", { name: "Servidor de correo" }),

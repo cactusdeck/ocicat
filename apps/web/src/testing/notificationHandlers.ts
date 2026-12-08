@@ -49,7 +49,7 @@ export function notificationHandlers(
 	const { err } = h;
 	const meId = () => (h.me() as { id: string } | null)?.id ?? null;
 	const validation = (field: string) =>
-		err(422, "validation", "Revisa los datos", { field });
+		err(422, "validation", "Check the data", { field });
 
 	/** 401 without a session, 404 for an unknown space or a person who is not in it (even an installation admin). */
 	const gate = (

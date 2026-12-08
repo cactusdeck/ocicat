@@ -22,7 +22,7 @@ const seedToken = (over = {}) => ({
 	id: "k1",
 	userId: "u1",
 	workspaceId: "w1",
-	name: "Portátil",
+	name: "Laptop",
 	prefix: "AbCd1234",
 	scope: "read" as const,
 	projectIds: null,
@@ -126,28 +126,30 @@ describe("the token list: revoke dialog", () => {
 		db.failures["DELETE /tokens/k1"] = {
 			status: 500,
 			code: "internal",
-			message: "Algo falló en el servidor",
+			message: "Something failed on the server",
 		};
 		await user.click(
-			await screen.findByRole("button", { name: "Revocar Portátil" }),
+			await screen.findByRole("button", { name: "Revocar Laptop" }),
 		);
 		let dialog = await screen.findByRole("dialog");
 		await user.click(within(dialog).getByRole("button", { name: "Revocar" }));
 		expect(
-			await within(dialog).findByText("Algo falló en el servidor"),
+			await within(dialog).findByText("Something failed on the server"),
 		).toBeInTheDocument();
 		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		await user.click(screen.getByRole("button", { name: "Revocar Portátil" }));
+		await user.click(screen.getByRole("button", { name: "Revocar Laptop" }));
 		dialog = await screen.findByRole("dialog");
-		expect(within(dialog).queryByText("Algo falló en el servidor")).toBeNull();
+		expect(
+			within(dialog).queryByText("Something failed on the server"),
+		).toBeNull();
 	});
 
 	it("reloads the list when the revoke fails because the token is already gone", async () => {
 		const { user, db } = await renderApp(PAGE, {
 			db: { tokens: [seedToken()] },
 		});
-		await screen.findByText("Portátil");
+		await screen.findByText("Laptop");
 		db.failures["DELETE /tokens/k1"] = {
 			status: 404,
 			code: "not_found",
@@ -156,13 +158,13 @@ describe("the token list: revoke dialog", () => {
 		// Meanwhile it was revoked elsewhere.
 		const row = db.tokens[0];
 		if (row) row.revokedAt = Date.now();
-		await user.click(screen.getByRole("button", { name: "Revocar Portátil" }));
+		await user.click(screen.getByRole("button", { name: "Revocar Laptop" }));
 		await user.click(
 			within(await screen.findByRole("dialog")).getByRole("button", {
 				name: "Revocar",
 			}),
 		);
-		await waitFor(() => expect(screen.queryByText("Portátil")).toBeNull());
+		await waitFor(() => expect(screen.queryByText("Laptop")).toBeNull());
 	});
 });
 

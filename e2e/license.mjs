@@ -175,7 +175,7 @@ export async function prepareLicenseRun({ versions = SAMPLE_VERSIONS } = {}) {
 			LICENSE_FILE,
 			signTestLicense(keys.license, {
 				id: "lic-e2e",
-				buyer: "Equipo de pruebas",
+				buyer: "Test team",
 				updatesUntil: "2099-12-31",
 			}),
 		);

@@ -249,7 +249,7 @@ export function adminHandlers(db: FakeDb, h: AdminHandlerHelpers) {
 			const bad = h.failure("POST", "/workspaces");
 			if (bad) return bad;
 			if (!b.name?.trim())
-				return h.err(422, "validation", "El nombre es obligatorio", {
+				return h.err(422, "validation", "The name is required", {
 					field: "name",
 				});
 			const derived = slugify(b.name);

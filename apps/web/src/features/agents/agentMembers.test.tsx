@@ -139,7 +139,7 @@ describe("agent members: create and manage", () => {
 						id: "k9",
 						userId: "a1",
 						workspaceId: "w1",
-						name: "Servidor",
+						name: "Server box",
 						prefix: "AbCd1234",
 						scope: "write",
 						projectIds: null,
@@ -157,7 +157,9 @@ describe("agent members: create and manage", () => {
 			await screen.findByRole("button", { name: "Administrar Robo" }),
 		);
 		expect(await screen.findByText("pulso_pat_AbCd1234_…")).toBeInTheDocument();
-		await user.click(screen.getByRole("button", { name: "Revocar Servidor" }));
+		await user.click(
+			screen.getByRole("button", { name: "Revocar Server box" }),
+		);
 		const dialog = await screen.findByRole("dialog");
 		await user.click(within(dialog).getByRole("button", { name: "Revocar" }));
 		await waitFor(() => expect(db.tokens[0]?.revokedAt).not.toBeNull());
@@ -203,7 +205,7 @@ describe("agent members: webhook", () => {
 		db.failures["PUT /agents/a1/webhook"] = {
 			status: 422,
 			code: "validation",
-			message: "Usa una dirección http o https sin credenciales",
+			message: "Use an http or https address without credentials",
 			details: { field: "url" },
 		};
 		await user.type(
@@ -213,7 +215,7 @@ describe("agent members: webhook", () => {
 		await user.click(screen.getByRole("button", { name: "Guardar webhook" }));
 		expect(
 			await screen.findByText(
-				"Usa una dirección http o https sin credenciales",
+				"Use an http or https address without credentials",
 			),
 		).toBeInTheDocument();
 	});
@@ -443,40 +445,42 @@ describe("round 1: an agent's token list", () => {
 		const { user, db } = await renderApp(PAGE, {
 			db: {
 				agents: [robo()],
-				tokens: [agentToken("k1", "Uno"), agentToken("k2", "Dos")],
+				tokens: [agentToken("k1", "One"), agentToken("k2", "Two")],
 			},
 		});
 		db.failures["DELETE /agents/a1/tokens/x"] = {
 			status: 500,
 			code: "internal",
-			message: "Algo falló en el servidor",
+			message: "Something failed on the server",
 		};
 		await user.click(
 			await screen.findByRole("button", { name: "Administrar Robo" }),
 		);
 		await user.click(
-			await screen.findByRole("button", { name: "Revocar Uno" }),
+			await screen.findByRole("button", { name: "Revocar One" }),
 		);
 		let dialog = await screen.findByRole("dialog");
 		await user.click(within(dialog).getByRole("button", { name: "Revocar" }));
 		expect(
-			await within(dialog).findByText("Algo falló en el servidor"),
+			await within(dialog).findByText("Something failed on the server"),
 		).toBeInTheDocument();
 		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		await user.click(screen.getByRole("button", { name: "Revocar Dos" }));
+		await user.click(screen.getByRole("button", { name: "Revocar Two" }));
 		dialog = await screen.findByRole("dialog");
-		expect(within(dialog).queryByText("Algo falló en el servidor")).toBeNull();
+		expect(
+			within(dialog).queryByText("Something failed on the server"),
+		).toBeNull();
 	});
 
 	it("reloads the list when the revoke fails because the token is already gone", async () => {
 		const { user, db } = await renderApp(PAGE, {
-			db: { agents: [robo()], tokens: [agentToken("k1", "Uno")] },
+			db: { agents: [robo()], tokens: [agentToken("k1", "One")] },
 		});
 		await user.click(
 			await screen.findByRole("button", { name: "Administrar Robo" }),
 		);
-		await screen.findByText("Uno");
+		await screen.findByText("One");
 		db.failures["DELETE /agents/a1/tokens/x"] = {
 			status: 404,
 			code: "not_found",
@@ -484,13 +488,13 @@ describe("round 1: an agent's token list", () => {
 		};
 		const row = db.tokens[0];
 		if (row) row.revokedAt = Date.now();
-		await user.click(screen.getByRole("button", { name: "Revocar Uno" }));
+		await user.click(screen.getByRole("button", { name: "Revocar One" }));
 		await user.click(
 			within(await screen.findByRole("dialog")).getByRole("button", {
 				name: "Revocar",
 			}),
 		);
-		await waitFor(() => expect(screen.queryByText("Uno")).toBeNull());
+		await waitFor(() => expect(screen.queryByText("One")).toBeNull());
 	});
 });
 
@@ -576,7 +580,7 @@ describe("round 1: webhook secrets and focus", () => {
 			);
 			await screen.findByText(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
 		};
-		await make("Primero");
+		await make("First");
 		const opener = screen.getByRole("button", { name: "Crear token" });
 		await user.click(opener);
 		const dialog = await screen.findByRole("dialog");

@@ -54,7 +54,7 @@ export const makeFakeTaskLink = (
 	repo: "acme/web",
 	number: 12,
 	sha: null,
-	title: "Arreglar el inicio de sesión",
+	title: "Fix the sign-in",
 	state: "open",
 	author: "octocat",
 	url: "https://github.com/acme/web/pull/12",

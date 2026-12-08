@@ -30,9 +30,9 @@ import {
 // Each test walks a whole screen with several axe passes: more than the default 30 s under load.
 test.describe.configure({ mode: "serial", timeout: 90_000 });
 
-const FLOW = { name: "Flujo", key: "FLJ" };
-const DATES = { name: "Plazos", key: "PLZ" };
-const EPIC = "Épica del flujo";
+const FLOW = { name: "Flow", key: "FLJ" };
+const DATES = { name: "Deadlines", key: "PLZ" };
+const EPIC = "The flow epic";
 const OUTSIDER = { name: "Olga Ortiz", email: "olga@example.com" };
 const PICTURE = resolve(__dirname, "fixtures/logo.png");
 
@@ -141,15 +141,15 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 	};
 	// Statuses: 0 to do, 1 in progress, 2 in review, 3 done, 4 canceled.
 	const epic = await make(EPIC, { type: "epic", statusId: flowStatusIds[0] });
-	await make("Flujo uno", { statusId: flowStatusIds[1], assigneeIds: [ada] });
-	await make("Flujo dos", { statusId: flowStatusIds[1], assigneeIds: [ada] });
-	await make("Flujo tres", { statusId: flowStatusIds[0], assigneeIds: [ada] });
-	await make("Flujo cuatro", {
+	await make("Flow one", { statusId: flowStatusIds[1], assigneeIds: [ada] });
+	await make("Flow two", { statusId: flowStatusIds[1], assigneeIds: [ada] });
+	await make("Flow three", { statusId: flowStatusIds[0], assigneeIds: [ada] });
+	await make("Flow four", {
 		statusId: flowStatusIds[0],
 		assigneeIds: [ada],
 	});
-	await make("Flujo cinco", { statusId: flowStatusIds[0], assigneeIds: [ada] });
-	await make("Flujo seis", {
+	await make("Flow five", { statusId: flowStatusIds[0], assigneeIds: [ada] });
+	await make("Flow six", {
 		statusId: flowStatusIds[0],
 		assigneeIds: [betoId],
 		epicId: epic.id,
@@ -161,12 +161,8 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 	);
 	datesId = dates.id;
 	await make("Plazo base", { startDate: day(0), dueDate: day(5) }, datesId);
-	await make(
-		"Plazo siguiente",
-		{ startDate: day(2), dueDate: day(4) },
-		datesId,
-	);
-	await make("Plazo libre", { startDate: day(1), dueDate: day(3) }, datesId);
+	await make("Deadline next", { startDate: day(2), dueDate: day(4) }, datesId);
+	await make("Deadline free", { startDate: day(1), dueDate: day(3) }, datesId);
 });
 
 test.afterAll(async () => {
@@ -211,11 +207,11 @@ test("a. a WIP limit of 2: the third card dropped in the column is let in, with 
 				name: t("board.wip.label", { count: 2, limit: 2 }),
 			}),
 		).toBeVisible();
-		await expect(card(column, "Flujo uno")).toBeVisible();
+		await expect(card(column, "Flow one")).toBeVisible();
 		await expectNoSeriousViolations(page);
 
-		await drag(page, card(page, "Flujo tres"), card(column, "Flujo uno"));
-		await expect(card(column, "Flujo tres")).toBeVisible();
+		await drag(page, card(page, "Flow three"), card(column, "Flow one"));
+		await expect(card(column, "Flow three")).toBeVisible();
 		await expect(
 			page.getByText(
 				t("board.wipExceeded", { status: doing, count: 3, limit: 2 }),
@@ -230,7 +226,7 @@ test("a. a WIP limit of 2: the third card dropped in the column is let in, with 
 		await expect(column).toContainText(t("board.wip.over"));
 		// Warned, never blocked: the server has it there.
 		await expect
-			.poll(async () => (await task(ids["Flujo tres"] ?? "")).statusId)
+			.poll(async () => (await task(ids["Flow three"] ?? "")).statusId)
 			.toBe(flowStatusIds[1]);
 		await settled(page);
 		await expectNoSeriousViolations(page);
@@ -254,7 +250,7 @@ test("b. lanes by person: a card goes to Beto's lane and another column in one g
 		// Wide enough for the five columns, so both ends of a drag are on screen.
 		await page.setViewportSize({ width: 1700, height: 1000 });
 		await page.goto(`/w/${slug}/p/${FLOW.key}/board`);
-		await expect(card(page, "Flujo cuatro")).toBeVisible();
+		await expect(card(page, "Flow four")).toBeVisible();
 		await page.getByRole("button", { name: t("view.options") }).click();
 		await page
 			.getByRole("menuitemcheckbox", { name: t("view.lanes.assignee") })
@@ -269,22 +265,22 @@ test("b. lanes by person: a card goes to Beto's lane and another column in one g
 			page.getByRole("group", {
 				name: t("board.lanes.cell", { status: names[status] ?? "", lane }),
 			});
-		await expect(card(cell(0, ADMIN.name), "Flujo cuatro")).toBeVisible();
+		await expect(card(cell(0, ADMIN.name), "Flow four")).toBeVisible();
 
 		// The mouse: from Ada's "to do" to Beto's "in review".
-		await drag(page, card(page, "Flujo cuatro"), cell(2, MEMBER.name));
-		await expect(card(cell(2, MEMBER.name), "Flujo cuatro")).toBeVisible();
+		await drag(page, card(page, "Flow four"), cell(2, MEMBER.name));
+		await expect(card(cell(2, MEMBER.name), "Flow four")).toBeVisible();
 		await expect
 			.poll(async () => {
-				const now = await task(ids["Flujo cuatro"] ?? "");
+				const now = await task(ids["Flow four"] ?? "");
 				return [now.primaryAssigneeId, now.statusId];
 			})
 			.toEqual([betoId, flowStatusIds[2]]);
 
 		// The keyboard: lift, ↓ to Beto's lane, → to the next column, drop.
 		const live = page.locator("[aria-live=assertive]");
-		const ref = refs["Flujo cinco"] ?? "";
-		await card(page, "Flujo cinco").focus();
+		const ref = refs["Flow five"] ?? "";
+		await card(page, "Flow five").focus();
 		await page.keyboard.press("Space");
 		await expect(live).toContainText(ref);
 		const below = t("board.lanes.cell", {
@@ -304,18 +300,18 @@ test("b. lanes by person: a card goes to Beto's lane and another column in one g
 			await expect(live).toContainText(target, { timeout: 600 });
 		}).toPass({ timeout: 10_000 });
 		await page.keyboard.press("Space");
-		await expect(card(cell(1, MEMBER.name), "Flujo cinco")).toBeVisible();
+		await expect(card(cell(1, MEMBER.name), "Flow five")).toBeVisible();
 		await expect
 			.poll(async () => {
-				const now = await task(ids["Flujo cinco"] ?? "");
+				const now = await task(ids["Flow five"] ?? "");
 				return [now.primaryAssigneeId, now.statusId];
 			})
 			.toEqual([betoId, flowStatusIds[1]]);
 
 		// After a reload the cards are where they were left.
 		await page.reload();
-		await expect(card(cell(2, MEMBER.name), "Flujo cuatro")).toBeVisible();
-		await expect(card(cell(1, MEMBER.name), "Flujo cinco")).toBeVisible();
+		await expect(card(cell(2, MEMBER.name), "Flow four")).toBeVisible();
+		await expect(card(cell(1, MEMBER.name), "Flow five")).toBeVisible();
 		await settled(page);
 		await expectNoSeriousViolations(page);
 	} finally {
@@ -336,24 +332,24 @@ test("c. the workspace's board: a card dropped on a category takes its project's
 	);
 	try {
 		// Only this file's tasks, whatever the other specs left in the workspace.
-		await page.goto(`/w/${slug}/tasks/board?q=Flujo`);
+		await page.goto(`/w/${slug}/tasks/board?q=Flow`);
 		const unstarted = page.locator("#column-unstarted");
 		const done = page.locator("#column-done");
-		await expect(card(unstarted, "Flujo seis")).toBeVisible();
-		await expect(card(page, "Flujo uno")).toBeVisible();
+		await expect(card(unstarted, "Flow six")).toBeVisible();
+		await expect(card(page, "Flow one")).toBeVisible();
 		// Each card names its project.
-		await expect(card(unstarted, "Flujo seis")).toContainText(FLOW.name);
+		await expect(card(unstarted, "Flow six")).toContainText(FLOW.name);
 		await expectNoSeriousViolations(page);
 
-		await drag(page, card(unstarted, "Flujo seis"), done);
-		await expect(card(done, "Flujo seis")).toBeVisible();
+		await drag(page, card(unstarted, "Flow six"), done);
+		await expect(card(done, "Flow six")).toBeVisible();
 		// The status its project has first in "done", by position.
-		await expect(card(done, "Flujo seis")).toContainText(names[3] ?? "");
+		await expect(card(done, "Flow six")).toContainText(names[3] ?? "");
 		await expect
-			.poll(async () => (await task(ids["Flujo seis"] ?? "")).statusId)
+			.poll(async () => (await task(ids["Flow six"] ?? "")).statusId)
 			.toBe(flowStatusIds[3]);
 		await page.reload();
-		await expect(card(done, "Flujo seis")).toBeVisible();
+		await expect(card(done, "Flow six")).toBeVisible();
 		await settled(page);
 		await expectNoSeriousViolations(page);
 	} finally {
@@ -381,11 +377,11 @@ test("d. the timeline: a bar dragged, an end moved with the keyboard, a dependen
 		await expect(page).toHaveURL(new RegExp(`/p/${DATES.key}/timeline`));
 		const bar = (title: string) =>
 			page.locator(`[data-bar="${ids[title] ?? ""}"]`);
-		await expect(bar("Plazo libre")).toBeVisible();
+		await expect(bar("Deadline free")).toBeVisible();
 		await expectNoSeriousViolations(page);
 
 		// Dragged two days later with the mouse: both dates move (week zoom, 32 px a day).
-		const box = await bar("Plazo libre").boundingBox();
+		const box = await bar("Deadline free").boundingBox();
 		if (!box) throw new Error("the bar is not on screen");
 		const y = box.y + box.height / 2;
 		const x = box.x + box.width / 2;
@@ -395,28 +391,28 @@ test("d. the timeline: a bar dragged, an end moved with the keyboard, a dependen
 		await page.mouse.up();
 		await expect
 			.poll(async () => {
-				const now = await task(ids["Plazo libre"] ?? "");
+				const now = await task(ids["Deadline free"] ?? "");
 				return [now.startDate, now.dueDate];
 			})
 			.toEqual([day(3), day(5)]);
 
 		// The end one day later with the keyboard; the change is said, then saved.
-		const next = bar("Plazo siguiente");
+		const next = bar("Deadline next");
 		await next.focus();
 		await page.keyboard.press("Shift+ArrowRight");
 		await expect(page.locator("#pulso-live")).toContainText(
-			refs["Plazo siguiente"] ?? "",
+			refs["Deadline next"] ?? "",
 		);
 		await expect
 			.poll(async () => {
-				const now = await task(ids["Plazo siguiente"] ?? "");
+				const now = await task(ids["Deadline next"] ?? "");
 				return [now.startDate, now.dueDate];
 			})
 			.toEqual([day(2), day(5)]);
 
-		// "Plazo base" blocks "Plazo siguiente", which starts before it ends: a broken arrow.
+		// "Plazo base" blocks "Deadline next", which starts before it ends: a broken arrow.
 		const from = refs["Plazo base"] ?? "";
-		const to = refs["Plazo siguiente"] ?? "";
+		const to = refs["Deadline next"] ?? "";
 		await page
 			.getByRole("button", { name: t("timeline.actions", { ref: from }) })
 			.click();
@@ -495,7 +491,7 @@ test("e. an image behind the board: it loads with the session, an outsider gets 
 			.click();
 		const backdrop = page.locator("[data-board-background='image']");
 		await expect(backdrop).toBeVisible();
-		await expect(card(page, "Flujo uno")).toBeVisible();
+		await expect(card(page, "Flow one")).toBeVisible();
 		// The board points at the private address, and the browser loads it with the cookie.
 		const image = await backdrop.evaluate(
 			(el) => getComputedStyle(el).backgroundImage,
@@ -573,9 +569,9 @@ test("f. the compact density: shorter cards without the epic's name, 32 px rows 
 	);
 	try {
 		await page.goto(`/w/${slug}/p/${FLOW.key}/board`);
-		const withEpic = card(page, "Flujo seis");
+		const withEpic = card(page, "Flow six");
 		await expect(withEpic).toContainText(EPIC);
-		const comfortable = (await card(page, "Flujo uno").boundingBox())?.height;
+		const comfortable = (await card(page, "Flow one").boundingBox())?.height;
 		expect(comfortable).toBeGreaterThan(0);
 
 		// Comfortable list rows are 40 px, the ones with the "Mover" button of an editor included.
@@ -594,10 +590,10 @@ test("f. the compact density: shorter cards without the epic's name, 32 px rows 
 		await expectNoSeriousViolations(page);
 
 		await page.goto(`/w/${slug}/p/${FLOW.key}/board`);
-		await expect(card(page, "Flujo uno")).toBeVisible();
+		await expect(card(page, "Flow one")).toBeVisible();
 		await expect(withEpic).toBeVisible();
 		await expect(withEpic).not.toContainText(EPIC);
-		const compact = (await card(page, "Flujo uno").boundingBox())?.height;
+		const compact = (await card(page, "Flow one").boundingBox())?.height;
 		expect(compact).toBeLessThan(comfortable ?? 0);
 		await settled(page);
 		await expectNoSeriousViolations(page);

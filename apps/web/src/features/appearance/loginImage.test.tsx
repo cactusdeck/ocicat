@@ -45,7 +45,7 @@ describe("the sign-in image in Administration → Appearance", () => {
 		const { user, db } = await open();
 		expect(preview().querySelector("img")).toBeNull();
 		fireEvent.change(screen.getByLabelText(FIELD), {
-			target: { files: [png("portada.png", 1.5 * MB)] },
+			target: { files: [png("cover.png", 1.5 * MB)] },
 		});
 		await waitFor(() =>
 			expect(preview().querySelector("img")?.getAttribute("src")).toMatch(
@@ -93,7 +93,7 @@ describe("the sign-in image in Administration → Appearance", () => {
 	it("a file over 2 MB says «máximo 2 MB» and sends nothing", async () => {
 		const { db } = await open();
 		fireEvent.change(screen.getByLabelText(FIELD), {
-			target: { files: [png("enorme.png", 2 * MB + 1)] },
+			target: { files: [png("huge.png", 2 * MB + 1)] },
 		});
 		expect(await screen.findByText(/máximo 2 MB/)).toBeInTheDocument();
 		expect(screen.getByLabelText(FIELD)).toHaveAttribute(

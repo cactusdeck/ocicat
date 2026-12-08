@@ -258,7 +258,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 		await test.step("a task is created with priority and assignee", async () => {
 			await page.getByRole("button", { name: t("tasks.new") }).click();
 			const dialog = page.getByRole("dialog", { name: t("tasks.new") });
-			await dialog.getByLabel(t("tasks.dialog.title")).fill("Preparar la demo");
+			await dialog.getByLabel(t("tasks.dialog.title")).fill("Prepare the demo");
 			await dialog
 				.getByRole("combobox", { name: t("tasks.dialog.priority") })
 				.click();
@@ -279,7 +279,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				.getByRole("listitem")
 				.filter({ hasText: "PUL-1" });
 			await expect(row).toBeVisible();
-			await expect(row).toContainText("Preparar la demo");
+			await expect(row).toContainText("Prepare the demo");
 			await expect(
 				row.getByRole("img", {
 					name: t("tasks.row.priority", { name: t("priority.high") }),
@@ -287,7 +287,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			).toBeVisible();
 			await expect(row.getByRole("img", { name: ADMIN.name })).toBeVisible();
 			await expectNoSeriousViolations(page);
-			await row.getByRole("link", { name: "Preparar la demo" }).click();
+			await row.getByRole("link", { name: "Prepare the demo" }).click();
 			// A click opens the side panel; the full page is one more click away.
 			await page
 				.getByRole("dialog")
@@ -313,16 +313,16 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				.click();
 			await page
 				.getByRole("textbox", { name: t("task.description") })
-				.fill("**hola**");
+				.fill("**hello**");
 			await page
 				.getByRole("button", { name: t("task.description.save") })
 				.click();
-			await expect(page.locator("strong", { hasText: "hola" })).toBeVisible();
+			await expect(page.locator("strong", { hasText: "hello" })).toBeVisible();
 
 			await page.getByRole("button", { name: t("task.subtasks.add") }).click();
 			await page
 				.getByRole("textbox", { name: t("task.subtasks.placeholder") })
-				.fill("Escribir guion");
+				.fill("Write the script");
 			await page
 				.getByRole("button", { name: t("task.subtasks.create"), exact: true })
 				.click();
@@ -336,7 +336,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await box.click();
 			await box.pressSequentially("@Ada");
 			await page.getByRole("option", { name: ADMIN.name }).click();
-			await box.pressSequentially("listo");
+			await box.pressSequentially("done");
 			await page
 				.getByRole("button", { name: t("activity.comment.submit") })
 				.click();
@@ -344,7 +344,7 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 			await expect(
 				timeline.locator(".mention", { hasText: `@${ADMIN.name}` }),
 			).toBeVisible();
-			await expect(timeline.getByText("listo")).toBeVisible();
+			await expect(timeline.getByText("done")).toBeVisible();
 
 			await page
 				.getByRole("button", { name: t("activity.addReaction") })
@@ -370,14 +370,14 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 
 		await test.step("reloading keeps description, sub-task and comment", async () => {
 			await page.reload();
-			await expect(page.locator("strong", { hasText: "hola" })).toBeVisible();
+			await expect(page.locator("strong", { hasText: "hello" })).toBeVisible();
 			await expect(
 				page
 					.getByRole("region", { name: t("task.subtasks") })
 					.getByText("PUL-2"),
 			).toBeVisible();
 			await expect(
-				page.getByRole("list", { name: t("activity.list") }).getByText("listo"),
+				page.getByRole("list", { name: t("activity.list") }).getByText("done"),
 			).toBeVisible();
 		});
 
@@ -441,12 +441,12 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				g.getByRole("combobox", { name: t("task.status") }),
 			).toBeDisabled();
 			const box = g.getByRole("textbox", { name: t("activity.comment.label") });
-			await box.fill("visto");
+			await box.fill("seen");
 			await g
 				.getByRole("button", { name: t("activity.comment.submit") })
 				.click();
 			await expect(
-				g.getByRole("list", { name: t("activity.list") }).getByText("visto"),
+				g.getByRole("list", { name: t("activity.list") }).getByText("seen"),
 			).toBeVisible();
 		});
 

@@ -31,26 +31,26 @@ describe("first-run setup", () => {
 		);
 		await user.type(
 			screen.getByLabelText(/Nombre del primer espacio/),
-			"Mi Espacio",
+			"My Space",
 		);
-		await user.type(screen.getByLabelText(/Tu nombre/), "Lola Ríos");
+		await user.type(screen.getByLabelText(/Tu nombre/), "Lola Rios");
 		await user.type(
 			screen.getByLabelText(/Correo electrónico/),
 			"lola@example.com",
 		);
-		await user.type(screen.getByLabelText(/Contraseña/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/Contraseña/), "a-long-password-1");
 		await user.click(screen.getByRole("button", { name: "Crear y entrar" }));
-		await waitFor(() => expect(path()).toBe("/w/mi-espacio"));
+		await waitFor(() => expect(path()).toBe("/w/my-space"));
 		expect(db.calls.find((c) => c.path === "/setup")?.body).toEqual({
 			instanceName: "Estudio Sol",
-			workspaceName: "Mi Espacio",
-			name: "Lola Ríos",
+			workspaceName: "My Space",
+			name: "Lola Rios",
 			email: "lola@example.com",
-			password: "una-clave-larga-1",
+			password: "a-long-password-1",
 			locale: "es",
 		});
 		expect(
-			await screen.findByRole("heading", { level: 1, name: "Mi Espacio" }),
+			await screen.findByRole("heading", { level: 1, name: "My Space" }),
 		).toBeInTheDocument();
 	});
 
@@ -62,7 +62,7 @@ describe("first-run setup", () => {
 		expect(screen.getAllByText("Este campo es obligatorio")).toHaveLength(5);
 		expect(screen.getByLabelText(/Nombre de la instalación/)).toHaveFocus();
 		await user.type(screen.getByLabelText(/Correo electrónico/), "nope");
-		await user.type(screen.getByLabelText(/Contraseña/), "corta");
+		await user.type(screen.getByLabelText(/Contraseña/), "short");
 		await user.click(screen.getByRole("button", { name: "Crear y entrar" }));
 		expect(screen.getByText("Escribe un correo válido")).toBeInTheDocument();
 		expect(screen.getByText("Usa al menos 10 caracteres")).toBeInTheDocument();
@@ -77,7 +77,7 @@ describe("first-run setup", () => {
 					"POST /setup": {
 						status: 422,
 						code: "validation",
-						message: "Ese correo no es válido para este servidor",
+						message: "This email is not valid for this server",
 						details: { field: "email" },
 					},
 				},
@@ -93,12 +93,12 @@ describe("first-run setup", () => {
 			screen.getByLabelText(/Correo electrónico/),
 			"c@example.com",
 		);
-		await user.type(screen.getByLabelText(/Contraseña/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/Contraseña/), "a-long-password-1");
 		await user.click(screen.getByRole("button", { name: "Crear y entrar" }));
 		const field = await screen.findByLabelText(/Correo electrónico/);
 		await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"));
 		expect(
-			screen.getByText("Ese correo no es válido para este servidor"),
+			screen.getByText("This email is not valid for this server"),
 		).toBeInTheDocument();
 	});
 
@@ -126,7 +126,7 @@ describe("sign in", () => {
 			await screen.findByLabelText(/Correo electrónico/),
 			"ana@example.com",
 		);
-		await user.type(screen.getByLabelText(/Contraseña/), "equivocada");
+		await user.type(screen.getByLabelText(/Contraseña/), "mistaken");
 		await user.click(screen.getByRole("button", { name: "Entrar" }));
 		const alert = await screen.findByRole("alert");
 		expect(alert).toHaveTextContent("Correo o contraseña incorrectos");
@@ -143,7 +143,7 @@ describe("sign in", () => {
 					"POST /auth/login": {
 						status: 403,
 						code: "forbidden",
-						message: "Esta cuenta está desactivada",
+						message: "This account is disabled",
 					},
 				},
 			},
@@ -155,7 +155,7 @@ describe("sign in", () => {
 		await user.type(screen.getByLabelText(/Contraseña/), "x");
 		await user.click(screen.getByRole("button", { name: "Entrar" }));
 		expect(await screen.findByRole("alert")).toHaveTextContent(
-			"Esta cuenta está desactivada",
+			"This account is disabled",
 		);
 	});
 
@@ -271,7 +271,7 @@ describe("sign in", () => {
 
 	const sso = {
 		id: "sso",
-		label: { es: "Entrar con la empresa", en: "Sign in with the company" },
+		label: { es: "Sign in with the company", en: "Sign in with the company" },
 		href: "/api/v1/ext/sample/login/start",
 	};
 	const withMethod = (google = false) => ({
@@ -287,7 +287,7 @@ describe("sign in", () => {
 			db: withMethod(),
 		});
 		const link = await screen.findByRole("link", {
-			name: "Entrar con la empresa",
+			name: "Sign in with the company",
 		});
 		expect(link).toHaveAttribute(
 			"href",
@@ -354,7 +354,7 @@ describe("password reset", () => {
 		});
 		await user.type(
 			await screen.findByLabelText(/Correo electrónico/),
-			"nadie@example.com",
+			"nobody@example.com",
 		);
 		await user.click(screen.getByRole("button", { name: "Enviar enlace" }));
 		expect(
@@ -362,7 +362,7 @@ describe("password reset", () => {
 		).toBeInTheDocument();
 		expect(db.calls[0]).toMatchObject({
 			path: "/auth/password-reset/request",
-			body: { email: "nadie@example.com" },
+			body: { email: "nobody@example.com" },
 		});
 	});
 
@@ -370,11 +370,11 @@ describe("password reset", () => {
 		const { user, db } = await renderApp("/reset/abc", { db: out });
 		await user.type(
 			await screen.findByLabelText(/Contraseña nueva/),
-			"una-clave-larga-1",
+			"a-long-password-1",
 		);
 		await user.type(
 			screen.getByLabelText(/Repite la contraseña/),
-			"otra-distinta-123",
+			"another-one-123",
 		);
 		await user.click(
 			screen.getByRole("button", { name: "Guardar contraseña" }),
@@ -385,7 +385,7 @@ describe("password reset", () => {
 		await user.clear(screen.getByLabelText(/Repite la contraseña/));
 		await user.type(
 			screen.getByLabelText(/Repite la contraseña/),
-			"una-clave-larga-1",
+			"a-long-password-1",
 		);
 		await user.click(
 			screen.getByRole("button", { name: "Guardar contraseña" }),
@@ -395,7 +395,7 @@ describe("password reset", () => {
 		).toBeInTheDocument();
 		expect(db.calls.at(-1)?.body).toEqual({
 			token: "abc",
-			password: "una-clave-larga-1",
+			password: "a-long-password-1",
 		});
 	});
 
@@ -403,11 +403,11 @@ describe("password reset", () => {
 		const { user } = await renderApp("/reset/dead", { db: out });
 		await user.type(
 			await screen.findByLabelText(/Contraseña nueva/),
-			"una-clave-larga-1",
+			"a-long-password-1",
 		);
 		await user.type(
 			screen.getByLabelText(/Repite la contraseña/),
-			"una-clave-larga-1",
+			"a-long-password-1",
 		);
 		await user.click(
 			screen.getByRole("button", { name: "Guardar contraseña" }),
@@ -425,7 +425,7 @@ describe("invitation page", () => {
 	const out = { session: null };
 	const base = {
 		workspaceName: "Acme",
-		inviterName: "Ana Pérez",
+		inviterName: "Ana Perez",
 		role: "member" as const,
 	};
 
@@ -434,7 +434,7 @@ describe("invitation page", () => {
 			db: {
 				...out,
 				previews: {
-					tok: { ...base, email: "nuevo@example.com", accountExists: false },
+					tok: { ...base, email: "new@example.com", accountExists: false },
 				},
 			},
 		});
@@ -442,23 +442,23 @@ describe("invitation page", () => {
 			await screen.findByRole("heading", { name: "Te invitaron a Acme" }),
 		).toBeInTheDocument();
 		expect(
-			screen.getByText("Ana Pérez te invita como Miembro."),
+			screen.getByText("Ana Perez te invita como Miembro."),
 		).toBeInTheDocument();
 		expect(screen.getByLabelText(/Correo electrónico/)).toHaveValue(
-			"nuevo@example.com",
+			"new@example.com",
 		);
 		expect(screen.getByLabelText(/Correo electrónico/)).toHaveAttribute(
 			"readonly",
 		);
 		await user.type(screen.getByLabelText(/Tu nombre/), "Nora Gil");
-		await user.type(screen.getByLabelText(/Contraseña/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/Contraseña/), "a-long-password-1");
 		await user.click(
 			screen.getByRole("button", { name: "Crear cuenta y unirme" }),
 		);
 		await waitFor(() => expect(path()).toBe("/w/acme"));
 		expect(db.calls.at(-1)?.body).toEqual({
 			name: "Nora Gil",
-			password: "una-clave-larga-1",
+			password: "a-long-password-1",
 			locale: "es",
 		});
 	});
@@ -472,15 +472,15 @@ describe("invitation page", () => {
 		});
 		const email = await screen.findByLabelText(/Correo electrónico/);
 		expect(email).not.toHaveAttribute("readonly");
-		await user.type(email, "libre@example.com");
+		await user.type(email, "free@example.com");
 		await user.type(screen.getByLabelText(/Tu nombre/), "Lia");
-		await user.type(screen.getByLabelText(/Contraseña/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/Contraseña/), "a-long-password-1");
 		await user.click(
 			screen.getByRole("button", { name: "Crear cuenta y unirme" }),
 		);
 		await waitFor(() =>
 			expect(db.calls.at(-1)?.body).toMatchObject({
-				email: "libre@example.com",
+				email: "free@example.com",
 			}),
 		);
 	});
@@ -540,7 +540,7 @@ describe("invitation page", () => {
 						methods: [
 							{
 								id: "sso",
-								label: { es: "Empresa", en: "Company" },
+								label: { es: "Company", en: "Company" },
 								href: "/api/v1/ext/sample/login/start",
 							},
 						],
@@ -550,7 +550,7 @@ describe("invitation page", () => {
 			},
 		});
 		expect(
-			await screen.findByRole("link", { name: "Empresa" }),
+			await screen.findByRole("link", { name: "Company" }),
 		).toHaveAttribute(
 			"href",
 			"/api/v1/ext/sample/login/start?invite=tok&locale=es",

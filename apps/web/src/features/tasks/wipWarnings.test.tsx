@@ -56,7 +56,7 @@ describe("the WIP warning when a task is created or changes status", () => {
 		await user.click(
 			await screen.findByRole("button", { name: "Añadir sub-tarea" }),
 		);
-		await user.keyboard("Hija{Enter}");
+		await user.keyboard("Child{Enter}");
 		expect(
 			await screen.findByText("«Por hacer» pasó su límite: 2 / 1"),
 		).toBeInTheDocument();

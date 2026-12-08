@@ -31,7 +31,7 @@ export function makeUser(over: Partial<UserDTO> = {}): UserDTO {
 		id: "u1",
 		kind: "person",
 		email: "ana@example.com",
-		name: "Ana Pérez",
+		name: "Ana Perez",
 		avatarUrl: null,
 		locale: "es",
 		theme: "system",
@@ -71,7 +71,7 @@ export function makeMember(
 }
 
 export function makeTeam(over: Partial<TeamDTO> = {}): TeamDTO {
-	return { id: "t1", name: "Diseño", memberIds: [], ...over };
+	return { id: "t1", name: "Design", memberIds: [], ...over };
 }
 
 export function makeInvitation(
@@ -80,7 +80,7 @@ export function makeInvitation(
 	return {
 		id: "i1",
 		workspaceId: "w1",
-		email: "nuevo@example.com",
+		email: "new@example.com",
 		role: "member",
 		teamIds: [],
 		createdBy: "u1",
@@ -134,7 +134,7 @@ export function makeProject(over: Partial<ProjectDTO> = {}): ProjectDTO {
 		name: "Pulso",
 		color: "green",
 		icon: "rocket",
-		description: "El tablero del equipo",
+		description: "The team board",
 		visibility: "workspace",
 		archivedAt: null,
 		createdAt: 1_700_000_000_000,
@@ -177,12 +177,12 @@ export function makeStatuses(projectId: string): StatusDTO[] {
 	);
 }
 
-/** A select field "Cliente" with two options; override `kind`, `options`... for other kinds. */
+/** A select field "Client" with two options; override `kind`, `options`... for other kinds. */
 export function makeField(over: Partial<CustomFieldDTO> = {}): CustomFieldDTO {
 	return {
 		id: "f1",
 		projectId: "p1",
-		name: "Cliente",
+		name: "Client",
 		kind: "select",
 		position: "a0",
 		options: [
@@ -193,25 +193,25 @@ export function makeField(over: Partial<CustomFieldDTO> = {}): CustomFieldDTO {
 	};
 }
 
-/** A template "Informe de error" of project p1 as stored (the fake sanitizes it when it is read). */
+/** A template "Bug report" of project p1 as stored (the fake sanitizes it when it is read). */
 export function makeTemplate(over: Partial<FakeTemplate> = {}): FakeTemplate {
 	return {
 		id: "tp1",
 		projectId: "p1",
-		name: "Informe de error",
+		name: "Bug report",
 		createdBy: "u1",
 		updatedAt: 1_700_000_000_000,
 		...over,
 		body: {
 			type: "task",
 			title: "Error: ",
-			description: "Pasos para reproducirlo",
+			description: "Steps to reproduce",
 			priority: "high",
 			labelIds: [],
 			assigneeIds: [],
 			estimate: null,
 			fields: {},
-			subtasks: ["Reproducir", "Corregir"],
+			subtasks: ["Reproduce", "Fix"],
 			...over.body,
 		},
 	};
@@ -259,7 +259,7 @@ export function makeTask(over: Partial<TaskSummaryDTO> = {}): TaskSummaryDTO {
 		ref: `PUL-${number}`,
 		number,
 		projectId: "p1",
-		title: `Tarea ${number}`,
+		title: `Task ${number}`,
 		statusId: "p1-s1",
 		priority: "none",
 		assigneeIds: [],
@@ -288,7 +288,7 @@ export function makeComment(over: Partial<CommentDTO> = {}): CommentDTO {
 		id: "c000001",
 		taskId: "t1",
 		authorId: "u1",
-		body: "Un comentario",
+		body: "A comment",
 		createdAt: 1_700_000_000_000,
 		editedAt: null,
 		mentionIds: [],

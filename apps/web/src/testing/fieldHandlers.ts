@@ -112,7 +112,7 @@ export function planFieldValues(
 						(m) => m.user.id === value,
 					);
 					if (!member || member.role === "guest" || member.user.disabled)
-						return fail(key, "Esa persona no puede ser asignada");
+						return fail(key, "That person cannot be assigned");
 					break;
 				}
 			}

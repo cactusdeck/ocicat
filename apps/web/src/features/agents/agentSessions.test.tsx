@@ -30,7 +30,7 @@ const change = (n: number, over: Partial<TaskEventDTO> = {}) =>
 		data: { from: "A", to: "B" },
 		via: "mcp",
 		clientName: "Claude Code",
-		tokenName: "portátil",
+		tokenName: "laptop",
 		agentSessionId: SID,
 		createdAt: 1_700_000_000_000 + n * 1000,
 		...over,
@@ -49,7 +49,7 @@ describe("agent sessions panel", () => {
 		const p = await panel();
 		const item = await p.findByRole("listitem");
 		expect(item).toHaveTextContent("Claude Code");
-		expect(item).toHaveTextContent("token «portátil»");
+		expect(item).toHaveTextContent("token «laptop»");
 		expect(item).toHaveTextContent("3 cambios");
 		expect(
 			within(item).getByRole("button", { name: /Deshacer toda la sesión/ }),
@@ -151,7 +151,7 @@ describe("agent sessions panel", () => {
 					[`POST /workspaces/w1/agent-sessions/${SID}/undo`]: {
 						status: 422,
 						code: "validation",
-						message: "La sesión tiene más de 500 cambios",
+						message: "The session has more than 500 changes",
 					},
 				},
 			}),
@@ -165,7 +165,7 @@ describe("agent sessions panel", () => {
 		);
 		expect(
 			await within(await screen.findByRole("dialog")).findByText(
-				"La sesión tiene más de 500 cambios",
+				"The session has more than 500 changes",
 			),
 		).toBeInTheDocument();
 	});

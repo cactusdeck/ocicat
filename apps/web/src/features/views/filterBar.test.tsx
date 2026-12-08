@@ -187,7 +187,7 @@ describe("filter bar", () => {
 
 	it("'Limpiar filtros' goes back to 'Todas las tareas' and the focus to 'Añadir filtro'", async () => {
 		const { user, path } = await renderApp(
-			"/w/acme/p/PUL/list?f=priority:high&q=tarea",
+			"/w/acme/p/PUL/list?f=priority:high&q=task",
 			{ db: { tasks: TASKS } },
 		);
 		await showing("Mostrando 3 de 12");
@@ -248,16 +248,16 @@ describe("filter bar", () => {
 		await showing("Mostrando 12 de 12");
 		await user.type(
 			await screen.findByRole("searchbox", { name: "Buscar en las tareas" }),
-			"tarea 1",
+			"task 1",
 		);
 		expect(path()).toBe("/w/acme/p/PUL/list");
-		await waitFor(() => expect(query(path()).get("q")).toBe("tarea 1"));
-		// "tarea 1", "tarea 10", "tarea 11", "tarea 12".
+		await waitFor(() => expect(query(path()).get("q")).toBe("task 1"));
+		// "task 1", "Task 10", "Task 11", "Task 12".
 		await showing("Mostrando 4 de 12");
 		expect(
 			searchBodies(db.calls)
 				.filter((b) => b.filter.q !== undefined)
-				.every((b) => b.filter.q === "tarea 1"),
+				.every((b) => b.filter.q === "task 1"),
 		).toBe(true);
 	});
 
@@ -404,10 +404,10 @@ describe("filter bar", () => {
 		const picker = await screen.findByRole("dialog", {
 			name: "Filtro: prioridad",
 		});
-		const alta = within(picker).getByRole("checkbox", { name: "Alta" });
+		const high = within(picker).getByRole("checkbox", { name: "Alta" });
 		const media = within(picker).getByRole("checkbox", { name: "Media" });
 		act(() => {
-			fireEvent.click(alta);
+			fireEvent.click(high);
 			fireEvent.click(media);
 		});
 		await waitFor(() =>

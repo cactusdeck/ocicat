@@ -17,8 +17,8 @@ const seed = () => ({
 	users: [ana, beto],
 	members: { w1: [makeMember(ana, "admin"), makeMember(beto, "member")] },
 	tasks: [
-		makeTask({ number: 1, title: "Preparar el lanzamiento" }),
-		makeTask({ number: 2, title: "Escribir las notas" }),
+		makeTask({ number: 1, title: "Prepare the launch" }),
+		makeTask({ number: 2, title: "Write the notes" }),
 	],
 });
 const deleted = (actorId: string | null): LiveEvent => ({
@@ -53,11 +53,11 @@ describe("the task you have open is deleted by someone else", () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await screen.findByRole("dialog");
 		await within(dialog).findByRole("heading", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await otherDeletes(rt, db);
 		const message = await within(dialog).findByText(
@@ -75,7 +75,7 @@ describe("the task you have open is deleted by someone else", () => {
 		await user.click(close);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-		expect(screen.queryByText("Preparar el lanzamiento")).toBeNull();
+		expect(screen.queryByText("Prepare the launch")).toBeNull();
 	});
 
 	it("on its page: says who and Cerrar goes to the project with the focus on its heading", async () => {
@@ -85,7 +85,7 @@ describe("the task you have open is deleted by someone else", () => {
 		});
 		await screen.findByRole("heading", {
 			level: 1,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await otherDeletes(rt, db);
 		expect(
@@ -105,7 +105,7 @@ describe("the task you have open is deleted by someone else", () => {
 		const { db } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
 		await screen.findByRole("heading", {
 			level: 1,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await otherDeletes(rt, db, null);
 		expect(
@@ -117,7 +117,7 @@ describe("the task you have open is deleted by someone else", () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await screen.findByRole("dialog");
 		await user.click(
@@ -125,14 +125,14 @@ describe("the task you have open is deleted by someone else", () => {
 		);
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Descripción" }),
-			"Un texto largo sin guardar",
+			"A long unsaved text",
 		);
 		await otherDeletes(rt, db);
 		await within(dialog).findByText("Beto Ruiz borró esta tarea");
 		const kept = within(dialog).getByRole("textbox", {
 			name: "Descripción",
 		}) as HTMLTextAreaElement;
-		expect(kept.value).toBe("Un texto largo sin guardar");
+		expect(kept.value).toBe("A long unsaved text");
 		expect(kept.readOnly).toBe(true);
 		expect(
 			within(dialog).getByRole("button", { name: "Copiar Descripción" }),
@@ -149,14 +149,14 @@ describe("the task you have open is deleted by someone else", () => {
 		const { db, user } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
 		await user.type(
 			await screen.findByRole("textbox", { name: "Comentario" }),
-			"Mi comentario a medias",
+			"My half-written comment",
 		);
 		await otherDeletes(rt, db);
 		await screen.findByText("Beto Ruiz borró esta tarea");
 		const kept = screen.getByRole("textbox", {
 			name: "Comentario",
 		}) as HTMLTextAreaElement;
-		expect(kept.value).toBe("Mi comentario a medias");
+		expect(kept.value).toBe("My half-written comment");
 		expect(kept.readOnly).toBe(true);
 		expect(screen.getByRole("link", { name: "Cerrar" })).toHaveFocus();
 	});
@@ -169,13 +169,13 @@ describe("the task you have open is deleted by someone else", () => {
 		);
 		const input = screen.getByRole("textbox", { name: "Título" });
 		await user.clear(input);
-		await user.type(input, "Un título nuevo a medias");
+		await user.type(input, "A half-written new title");
 		await otherDeletes(rt, db);
 		await screen.findByText("Beto Ruiz borró esta tarea");
 		const kept = screen.getByRole("textbox", {
 			name: "Título",
 		}) as HTMLTextAreaElement;
-		expect(kept.value).toBe("Un título nuevo a medias");
+		expect(kept.value).toBe("A half-written new title");
 		expect(kept.readOnly).toBe(true);
 	});
 
@@ -183,7 +183,7 @@ describe("the task you have open is deleted by someone else", () => {
 		const rt = installRealtime();
 		const { db, user } = await renderApp("/w/acme/p/PUL/list", { db: seed() });
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await screen.findByRole("dialog");
 		await user.click(
@@ -191,7 +191,7 @@ describe("the task you have open is deleted by someone else", () => {
 		);
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Descripción" }),
-			"Texto que ya no importa",
+			"Text that no longer matters",
 		);
 		await otherDeletes(rt, db);
 		await within(dialog).findByText("Beto Ruiz borró esta tarea");
@@ -206,7 +206,7 @@ describe("the task you have open is deleted by someone else", () => {
 		const { db } = await renderApp("/w/acme/t/PUL-1", { db: seed() });
 		await screen.findByRole("heading", {
 			level: 1,
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await otherDeletes(rt, db);
 		await screen.findByText("Beto Ruiz borró esta tarea");

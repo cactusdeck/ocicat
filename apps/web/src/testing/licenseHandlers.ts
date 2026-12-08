@@ -63,7 +63,7 @@ export interface LicenseHandlerHelpers {
 }
 
 /**
- * Administración → Licencia, in the server's order (`routes/license.ts`): session (401),
+ * «Administración → Licencia», in the server's order (`routes/license.ts`): session (401),
  * installation admin (403) before the body is read, the 10 MB cut (413), then the key or file
  * (422 with `details.problem`). No answer carries the key: its last 6 characters at most.
  * Every change moves `instance.extension` the way the module's state does.

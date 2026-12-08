@@ -32,7 +32,7 @@ describe("shell", () => {
 		const { user, db } = await renderApp("/w/acme/settings/members");
 		await screen.findByRole("heading", { level: 2, name: "Miembros" });
 		expect(document.title).toBe("Miembros · Acme · Pulso");
-		await user.click(screen.getByRole("button", { name: "Menú de Ana Pérez" }));
+		await user.click(screen.getByRole("button", { name: "Menú de Ana Perez" }));
 		await user.click(
 			await screen.findByRole("menuitemcheckbox", { name: "English" }),
 		);
@@ -49,7 +49,7 @@ describe("shell", () => {
 	it("switches the theme from the menu", async () => {
 		const { user } = await renderApp("/w/acme");
 		await user.click(
-			await screen.findByRole("button", { name: "Menú de Ana Pérez" }),
+			await screen.findByRole("button", { name: "Menú de Ana Perez" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitemcheckbox", { name: "Oscuro" }),
@@ -60,7 +60,7 @@ describe("shell", () => {
 	it("signs out and lands on the login", async () => {
 		const { user, path, db } = await renderApp("/w/acme");
 		await user.click(
-			await screen.findByRole("button", { name: "Menú de Ana Pérez" }),
+			await screen.findByRole("button", { name: "Menú de Ana Perez" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Cerrar sesión" }),
@@ -73,7 +73,7 @@ describe("shell", () => {
 	it("goes to the profile from the menu", async () => {
 		const { user, path } = await renderApp("/w/acme");
 		await user.click(
-			await screen.findByRole("button", { name: "Menú de Ana Pérez" }),
+			await screen.findByRole("button", { name: "Menú de Ana Perez" }),
 		);
 		await user.click(await screen.findByRole("menuitem", { name: "Perfil" }));
 		await waitFor(() => expect(path()).toBe("/settings/profile"));

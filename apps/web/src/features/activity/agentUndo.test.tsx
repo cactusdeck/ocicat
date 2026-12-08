@@ -30,17 +30,17 @@ const byAgent = (over: Partial<TaskEventDTO> = {}) =>
 	makeEvent({
 		id: "e000010",
 		kind: "title",
-		data: { from: "Antes", to: "Después" },
+		data: { from: "Before", to: "After" },
 		via: "mcp",
 		clientName: "Claude Code",
-		tokenName: "portátil",
+		tokenName: "laptop",
 		agentSessionId: "abcd1234.mcp-0001",
 		...over,
 	});
 const open = (events: TaskEventDTO[], db: Record<string, unknown> = {}) =>
 	renderApp("/w/acme/t/PUL-1", {
 		db: {
-			tasks: [makeTask({ number: 1, title: "Con historial" })],
+			tasks: [makeTask({ number: 1, title: "With history" })],
 			events,
 			...db,
 		},
@@ -53,7 +53,7 @@ describe("history lines made through MCP", () => {
 		await open([byAgent()]);
 		expect(
 			await screen.findByText(
-				"Ana Pérez vía MCP (Claude Code) cambió el título de «Antes» a «Después» · token «portátil»",
+				"Ana Perez vía MCP (Claude Code) cambió el título de «Before» a «After» · token «laptop»",
 				{ exact: false },
 			),
 		).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe("history lines made through MCP", () => {
 	it("say only 'vía MCP' for an agent member with no client or token", async () => {
 		await open([byAgent({ clientName: null, tokenName: null, actorId: "u1" })]);
 		expect(
-			await screen.findByText(/^Ana Pérez vía MCP cambió el título/),
+			await screen.findByText(/^Ana Perez vía MCP cambió el título/),
 		).toBeInTheDocument();
 		expect(screen.queryByText(/token «/)).not.toBeInTheDocument();
 	});
@@ -74,7 +74,7 @@ describe("history lines made through MCP", () => {
 				data: { from: "A", to: "B" },
 			}),
 		]);
-		const line = await screen.findByText(/^Ana Pérez cambió el título/);
+		const line = await screen.findByText(/^Ana Perez cambió el título/);
 		expect(line.textContent).not.toMatch(/MCP|token/);
 		expect(
 			screen.queryByRole("button", { name: "Deshacer" }),
@@ -159,7 +159,7 @@ describe("undoing a change made through MCP", () => {
 			}),
 			byAgent({
 				id: "e000012",
-				data: { from: "Después", to: "Antes", undoOf: "e000010" },
+				data: { from: "After", to: "Before", undoOf: "e000010" },
 			}),
 		]);
 		await screen.findByText(/adjuntó/);
@@ -219,7 +219,7 @@ describe("undoing a change of a system run", () => {
 			actorId: null,
 			via: "system",
 			kind: "title",
-			data: { from: "Antes", to: "Después" },
+			data: { from: "Before", to: "After" },
 			clientName: "⚙ R",
 			agentSessionId: "ext:job-1",
 			...over,
@@ -231,7 +231,7 @@ describe("undoing a change of a system run", () => {
 		expect(isUndoable(byRun({ agentSessionId: undefined }))).toBe(false);
 		expect(
 			isUndoable(
-				byRun({ data: { from: "Después", to: "Antes", undoOf: "e000029" } }),
+				byRun({ data: { from: "After", to: "Before", undoOf: "e000029" } }),
 			),
 		).toBe(false);
 	});

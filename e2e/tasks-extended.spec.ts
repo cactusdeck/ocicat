@@ -75,7 +75,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			id: string;
 			statuses: { id: string; name: string }[];
 		}>(`/workspaces/${slug}/projects`, {
-			name: "Extendido",
+			name: "Extended",
 			key: "EXT",
 			memberIds: [betoId],
 		});
@@ -323,7 +323,7 @@ test("c. an agent changes the field and Beto undoes it from the history; a 20 MB
 			`/workspaces/${slug}/tokens`,
 			{
 				workspaceId: (await rest.get<{ id: string }[]>("/workspaces"))[0]?.id,
-				name: "Agente de Beto",
+				name: "Agent of Beto",
 				scope: "write",
 				projectIds: null,
 				expiresInDays: 7,
@@ -356,11 +356,11 @@ test("c. an agent changes the field and Beto undoes it from the history; a 20 MB
 
 		await test.step("a 20 MB file uploads and downloads whole", async () => {
 			await page.getByTestId("attachment-input").setInputFiles({
-				name: "captura.bin",
+				name: "capture.bin",
 				mimeType: "application/octet-stream",
 				buffer: Buffer.alloc(UPLOAD_BYTES, 7),
 			});
-			const link = page.getByRole("link", { name: "captura.bin" });
+			const link = page.getByRole("link", { name: "capture.bin" });
 			await expect(link).toBeVisible({ timeout: 60_000 });
 			const href = (await link.getAttribute("href")) ?? "";
 			const download = await page.request.get(href);
@@ -393,7 +393,7 @@ test("d. an agent makes a task from the template and moves it over MCP", async (
 			`/workspaces/${slug}/tokens`,
 			{
 				workspaceId,
-				name: "Agente de Ada",
+				name: "Agent of Ada",
 				scope: "write",
 				projectIds: null,
 				expiresInDays: 7,

@@ -21,7 +21,7 @@ function bodyOf(
 const ana = makeUser();
 const gus = makeUser({
 	id: "u3",
-	name: "Gus Invitado",
+	name: "Gus Guest",
 	email: "gus@example.com",
 });
 const asGuest = {
@@ -107,7 +107,7 @@ describe("the invitation dialog and the Guest role", () => {
 		const ctx = await openDialog();
 		await pickRole(ctx, "Invitado");
 		expect(
-			within(ctx.dialog).getByRole("checkbox", { name: "Diseño" }),
+			within(ctx.dialog).getByRole("checkbox", { name: "Design" }),
 		).toBeDisabled();
 		expect(
 			within(ctx.dialog).getByText(
@@ -119,7 +119,7 @@ describe("the invitation dialog and the Guest role", () => {
 	it("clears the chosen teams when the role changes to Guest", async () => {
 		const ctx = await openDialog();
 		await ctx.user.click(
-			within(ctx.dialog).getByRole("checkbox", { name: "Diseño" }),
+			within(ctx.dialog).getByRole("checkbox", { name: "Design" }),
 		);
 		await pickRole(ctx, "Invitado");
 		await ctx.user.click(
@@ -140,7 +140,7 @@ describe("the invitation dialog and the Guest role", () => {
 		const ctx = await openDialog();
 		await pickRole(ctx, "Invitado");
 		await pickRole(ctx, "Miembro");
-		const box = within(ctx.dialog).getByRole("checkbox", { name: "Diseño" });
+		const box = within(ctx.dialog).getByRole("checkbox", { name: "Design" });
 		expect(box).toBeEnabled();
 		expect(box).not.toBeChecked();
 	});
@@ -225,16 +225,16 @@ describe("setup needs the link from the server console", () => {
 		);
 		await user.type(
 			screen.getByLabelText(/Nombre del primer espacio/),
-			"Mi Espacio",
+			"My Space",
 		);
-		await user.type(screen.getByLabelText(/Tu nombre/), "Lola Ríos");
+		await user.type(screen.getByLabelText(/Tu nombre/), "Lola Rios");
 		await user.type(
 			screen.getByLabelText(/Correo electrónico/),
 			"lola@example.com",
 		);
-		await user.type(screen.getByLabelText(/Contraseña/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/Contraseña/), "a-long-password-1");
 		await user.click(screen.getByRole("button", { name: "Crear y entrar" }));
-		await waitFor(() => expect(path()).toBe("/w/mi-espacio"));
+		await waitFor(() => expect(path()).toBe("/w/my-space"));
 		expect(bodyOf(db, (p) => p === "/setup").setupToken).toBe("setup-secret");
 	});
 
@@ -246,14 +246,14 @@ describe("setup needs the link from the server console", () => {
 		);
 		await user.type(
 			screen.getByLabelText(/Nombre del primer espacio/),
-			"Mi Espacio",
+			"My Space",
 		);
-		await user.type(screen.getByLabelText(/Tu nombre/), "Lola Ríos");
+		await user.type(screen.getByLabelText(/Tu nombre/), "Lola Rios");
 		await user.type(
 			screen.getByLabelText(/Correo electrónico/),
 			"lola@example.com",
 		);
-		await user.type(screen.getByLabelText(/Contraseña/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/Contraseña/), "a-long-password-1");
 		await user.click(screen.getByRole("button", { name: "Crear y entrar" }));
 		expect(
 			await screen.findByRole("heading", {
@@ -291,7 +291,7 @@ describe("the screen's language travels with the new account", () => {
 		await user.type(screen.getByLabelText(/First workspace name/), "My Space");
 		await user.type(screen.getByLabelText(/Your name/), "Lola Rios");
 		await user.type(screen.getByLabelText(/Email/), "lola@example.com");
-		await user.type(screen.getByLabelText(/^Password/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/^Password/), "a-long-password-1");
 		await user.click(
 			screen.getByRole("button", { name: "Create and sign in" }),
 		);
@@ -325,7 +325,7 @@ describe("the screen's language travels with the new account", () => {
 		);
 		await user.type(screen.getByLabelText(/Email/), "nora@example.com");
 		await user.type(screen.getByLabelText(/Your name/), "Nora");
-		await user.type(screen.getByLabelText(/^Password/), "una-clave-larga-1");
+		await user.type(screen.getByLabelText(/^Password/), "a-long-password-1");
 		await user.click(screen.getByRole("button", { name: /Create account/ }));
 		await waitFor(() =>
 			expect(bodyOf(db, (p) => p.endsWith("/accept")).locale).toBe("en"),

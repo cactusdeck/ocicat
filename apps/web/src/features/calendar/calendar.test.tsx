@@ -36,7 +36,7 @@ const due = (
 	n: number,
 	dueDate: string | null,
 	over: Partial<TaskSummaryDTO> = {},
-) => makeTask({ number: n, title: `Tarea ${n}`, dueDate, ...over });
+) => makeTask({ number: n, title: `Task ${n}`, dueDate, ...over });
 
 const seed = () => ({
 	tasks: [
@@ -239,7 +239,7 @@ describe("a full day", () => {
 			within(list)
 				.getAllByRole("link")
 				.map((l) => l.textContent),
-		).toEqual(["Tarea 1", "Tarea 2", "Tarea 3", "Tarea 4", "Tarea 5"]);
+		).toEqual(["Task 1", "Task 2", "Task 3", "Task 4", "Task 5"]);
 		expect(list).toContainElement(document.activeElement as HTMLElement);
 		await user.click(
 			within(list).getByRole("button", { name: "Cerrar la lista del día" }),
@@ -352,7 +352,7 @@ describe("on a narrow screen", () => {
 			within(list)
 				.getAllByRole("link")
 				.map((l) => l.textContent),
-		).toEqual(["Tarea 1", "Tarea 2"]);
+		).toEqual(["Task 1", "Task 2"]);
 		await user.click(
 			screen.getByRole("button", { name: "23 de febrero: 1 tarea" }),
 		);
@@ -368,7 +368,7 @@ describe("opening a task", () => {
 		await waitFor(() => expect(cardsIn("2026-03-10")).toEqual(["t1", "t2"]));
 		await user.click(
 			within(cell("2026-03-10") as HTMLElement).getByRole("link", {
-				name: "Tarea 1",
+				name: "Task 1",
 			}),
 		);
 		await waitFor(() => expect(path()).toMatch(/peek=PUL-1/));
@@ -488,16 +488,14 @@ describe("moving a due date", () => {
 					"PATCH /tasks/t1": {
 						status: 500,
 						code: "internal",
-						message: "El servidor no pudo guardar",
+						message: "The server could not save",
 					},
 				},
 			},
 		});
 		await waitFor(() => expect(cardsIn("2026-03-10")).toEqual(["t1", "t2"]));
 		await changeDue(user, "PUL-1", "2026-03-05");
-		expect(
-			await screen.findByText("El servidor no pudo guardar"),
-		).toBeVisible();
+		expect(await screen.findByText("The server could not save")).toBeVisible();
 		await waitFor(() => expect(cardsIn("2026-03-10")).toEqual(["t1", "t2"]));
 		expect(cardsIn("2026-03-05")).toEqual([]);
 		expect(patches(db, "t1")).toHaveLength(1);

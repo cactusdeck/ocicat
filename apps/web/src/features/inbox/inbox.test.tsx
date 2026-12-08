@@ -34,16 +34,16 @@ const seed = () => ({
 	failures: {} as FakeDb["failures"],
 	statuses: makeStatuses("p1"),
 	tasks: [
-		makeTask({ number: 1, title: "Primera", statusId: "p1-s4" }),
-		makeTask({ number: 2, title: "Segunda" }),
-		makeTask({ number: 3, title: "Tercera" }),
+		makeTask({ number: 1, title: "First", statusId: "p1-s4" }),
+		makeTask({ number: 2, title: "Second" }),
+		makeTask({ number: 3, title: "Third" }),
 	],
 	comments: [
 		makeComment({
 			id: "c000001",
 			taskId: "t3",
 			authorId: "u2",
-			body: "Mira esto, Ana",
+			body: "Look at this, Ana",
 		}),
 	],
 	notices: [
@@ -132,7 +132,7 @@ describe("the Bandeja link", () => {
 		await waitFor(() =>
 			expect(within(link).getByText("3")).toBeInTheDocument(),
 		);
-		await screen.findByRole("link", { name: "Tercera" });
+		await screen.findByRole("link", { name: "Third" });
 		db.tasks = db.tasks.filter((t) => t.id !== "t3");
 		await fire(rt, {
 			type: "task",
@@ -148,7 +148,7 @@ describe("the Bandeja link", () => {
 			expect(within(link).getByText("2")).toBeInTheDocument(),
 		);
 		await waitFor(() =>
-			expect(screen.queryByRole("link", { name: "Tercera" })).toBeNull(),
+			expect(screen.queryByRole("link", { name: "Third" })).toBeNull(),
 		);
 	});
 
@@ -174,10 +174,10 @@ describe("the page", () => {
 		expect(rows[0]).toHaveTextContent("Beto Ruiz");
 		expect(rows[0]).toHaveTextContent("comentó en");
 		expect(rows[0]).toHaveTextContent("PUL-3");
-		expect(rows[0]).toHaveTextContent("Tercera");
+		expect(rows[0]).toHaveTextContent("Third");
 		expect(rows[0]).toHaveTextContent("Pulso");
 		expect(rows[1]).toHaveTextContent("te asignó");
-		expect(rows[1]).toHaveTextContent("Segunda");
+		expect(rows[1]).toHaveTextContent("Second");
 		expect(rows[2]).toHaveTextContent("te mencionó en");
 		expect(rows[2]).toHaveTextContent("hace 28 minutos");
 		expect(
@@ -205,7 +205,7 @@ describe("the page", () => {
 	it("says 'cerró' for a task that is done, 'canceló' for a canceled one and a plain 'cambió el estado de' when it is in neither now", async () => {
 		const db = seed();
 		db.tasks[0] = {
-			...makeTask({ number: 1, title: "Primera" }),
+			...makeTask({ number: 1, title: "First" }),
 			statusId: "p1-s5",
 		};
 		db.notices.push(notice(5, { kind: "status", taskId: "t2" }));
@@ -224,7 +224,7 @@ describe("the page", () => {
 		await screen.findByRole("list", { name: "Avisos" });
 		const row = (await screen.findByText("creó")).closest("li") as HTMLElement;
 		expect(row).toHaveTextContent("Beto Ruiz creó");
-		expect(within(row).getByRole("link", { name: "Segunda" })).toHaveAttribute(
+		expect(within(row).getByRole("link", { name: "Second" })).toHaveAttribute(
 			"href",
 			"/w/acme/t/PUL-2",
 		);
@@ -304,8 +304,8 @@ describe("the page", () => {
 		await renderApp("/w/acme/inbox", { db });
 		const list = await screen.findByRole("list", { name: "Avisos" });
 		expect(within(list).getAllByRole("listitem")).toHaveLength(1);
-		expect(list).toHaveTextContent("Segunda");
-		expect(list).not.toHaveTextContent("Tercera");
+		expect(list).toHaveTextContent("Second");
+		expect(list).not.toHaveTextContent("Third");
 	});
 
 	it("has no accessibility violations", async () => {
@@ -322,10 +322,10 @@ describe("opening a notice", () => {
 		await waitFor(() =>
 			expect(within(link).getByText("3")).toBeInTheDocument(),
 		);
-		await user.click(await screen.findByRole("link", { name: "Tercera" }));
+		await user.click(await screen.findByRole("link", { name: "Third" }));
 		const panel = await screen.findByRole("dialog");
 		expect(path()).toBe("/w/acme/inbox?peek=PUL-3");
-		await within(panel).findByText("Mira esto, Ana");
+		await within(panel).findByText("Look at this, Ana");
 		await waitFor(() => expect(posts(db)).toHaveLength(1));
 		expect(posts(db)[0]?.body).toEqual({ ids: ["n04"] });
 		await waitFor(() =>
@@ -335,12 +335,12 @@ describe("opening a notice", () => {
 
 	it("marks once when the same notice is opened twice in a row", async () => {
 		const { user, db } = await renderApp("/w/acme/inbox", { db: seed() });
-		const open = await screen.findByRole("link", { name: "Tercera" });
+		const open = await screen.findByRole("link", { name: "Third" });
 		await user.click(open);
 		await screen.findByRole("dialog");
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		await user.click(screen.getByRole("link", { name: "Tercera" }));
+		await user.click(screen.getByRole("link", { name: "Third" }));
 		await screen.findByRole("dialog");
 		await new Promise((r) => setTimeout(r, 100));
 		expect(posts(db)).toHaveLength(1);
@@ -348,26 +348,26 @@ describe("opening a notice", () => {
 
 	it("opens with Enter and gives the focus back to the notice when the panel closes", async () => {
 		const { user } = await renderApp("/w/acme/inbox", { db: seed() });
-		const open = await screen.findByRole("link", { name: "Segunda" });
+		const open = await screen.findByRole("link", { name: "Second" });
 		open.focus();
 		await user.keyboard("{Enter}");
 		await screen.findByRole("dialog");
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(() =>
-			expect(screen.getByRole("link", { name: "Segunda" })).toHaveFocus(),
+			expect(screen.getByRole("link", { name: "Second" })).toHaveFocus(),
 		);
 	});
 
 	it("keeps the notice in place (read) while the unread filter is on, and the number goes down at once", async () => {
 		const { user } = await renderApp("/w/acme/inbox", { db: seed() });
-		await user.click(await screen.findByRole("link", { name: "Tercera" }));
+		await user.click(await screen.findByRole("link", { name: "Third" }));
 		await screen.findByRole("dialog");
 		await user.keyboard("{Escape}");
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await new Promise((r) => setTimeout(r, 150));
 		expect(screen.getAllByRole("listitem")).toHaveLength(3);
-		expect(screen.getByRole("link", { name: "Tercera" })).toBeInTheDocument();
+		expect(screen.getByRole("link", { name: "Third" })).toBeInTheDocument();
 	});
 
 	it("puts the notice back and the number up when marking fails", async () => {
@@ -382,7 +382,7 @@ describe("opening a notice", () => {
 		await waitFor(() =>
 			expect(within(link).getByText("3")).toBeInTheDocument(),
 		);
-		await user.click(await screen.findByRole("link", { name: "Tercera" }));
+		await user.click(await screen.findByRole("link", { name: "Third" }));
 		await screen.findByRole("dialog");
 		await waitFor(() => expect(posts(fake)).toHaveLength(1));
 		await waitFor(() =>
@@ -391,7 +391,7 @@ describe("opening a notice", () => {
 		expect(db.notices.find((n) => n.id === "n04")?.readAt).toBeNull();
 		// The panel is still open over the page: look at the row behind it.
 		const row = screen
-			.getByRole("link", { name: "Tercera", hidden: true })
+			.getByRole("link", { name: "Third", hidden: true })
 			.closest("li");
 		expect(
 			within(row as HTMLElement).getByRole("button", {
@@ -403,7 +403,7 @@ describe("opening a notice", () => {
 
 	it("'Marcar como leído' marks one notice without opening it and keeps the focus on the row", async () => {
 		const { user, db } = await renderApp("/w/acme/inbox", { db: seed() });
-		const row = (await screen.findByRole("link", { name: "Segunda" })).closest(
+		const row = (await screen.findByRole("link", { name: "Second" })).closest(
 			"li",
 		) as HTMLElement;
 		await user.click(
@@ -417,7 +417,7 @@ describe("opening a notice", () => {
 				within(row).queryByRole("button", { name: /Marcar como leído/ }),
 			).toBeNull(),
 		);
-		expect(screen.getByRole("link", { name: "Segunda" })).toHaveFocus();
+		expect(screen.getByRole("link", { name: "Second" })).toHaveFocus();
 		const link = await inboxLink();
 		await waitFor(() =>
 			expect(within(link).getByText("2")).toBeInTheDocument(),
@@ -449,7 +449,7 @@ describe("a new notice while the page is open", () => {
 		const rt = installRealtime();
 		const db = seed();
 		const { user } = await renderApp("/w/acme/inbox", { db });
-		const second = await screen.findByRole("link", { name: "Segunda" });
+		const second = await screen.findByRole("link", { name: "Second" });
 		second.focus();
 		await user.tab(); // somewhere else on the row
 		const focused = document.activeElement;
@@ -622,10 +622,10 @@ describe("the order of the unread number", () => {
 				return HttpResponse.json({ unread: index === 0 ? 2 : 1 });
 			}),
 		);
-		const a = (await screen.findByRole("link", { name: "Segunda" })).closest(
+		const a = (await screen.findByRole("link", { name: "Second" })).closest(
 			"li",
 		) as HTMLElement;
-		const b = (await screen.findByRole("link", { name: "Tercera" })).closest(
+		const b = (await screen.findByRole("link", { name: "Third" })).closest(
 			"li",
 		) as HTMLElement;
 		await user.click(
@@ -653,7 +653,7 @@ describe("the order of the unread number", () => {
 				return HttpResponse.json({ unread: 2 });
 			}),
 		);
-		const row = (await screen.findByRole("link", { name: "Segunda" })).closest(
+		const row = (await screen.findByRole("link", { name: "Second" })).closest(
 			"li",
 		) as HTMLElement;
 		await user.click(
@@ -700,7 +700,7 @@ describe("the order of the unread number", () => {
 				return HttpResponse.json({ unread: 2 });
 			}),
 		);
-		const row = (await screen.findByRole("link", { name: "Segunda" })).closest(
+		const row = (await screen.findByRole("link", { name: "Second" })).closest(
 			"li",
 		) as HTMLElement;
 		await user.click(

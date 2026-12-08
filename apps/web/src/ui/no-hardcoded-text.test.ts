@@ -58,7 +58,7 @@ function findJsxText(source: string): string[] {
 
 describe("no hard-coded UI text", () => {
 	it("detector catches literal JSX text", () => {
-		expect(findJsxText("<p>Hola</p>")).toEqual(["Hola"]);
+		expect(findJsxText("<p>Hello</p>")).toEqual(["Hello"]);
 		expect(findJsxText("<p>{t('x')}</p>")).toEqual([]);
 		expect(findJsxText("<p>\n  Hello world\n</p>")).toEqual(["Hello world"]);
 		expect(findJsxText("<p>{a} and {b}</p>")).toEqual(["and"]);

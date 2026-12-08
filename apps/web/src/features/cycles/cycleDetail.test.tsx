@@ -33,16 +33,16 @@ describe("a cycle's page", () => {
 			await screen.findByText("3 de 5 tareas · 10 de 20 puntos · 60 %"),
 		).toBeInTheDocument();
 		expect(screen.getByText("Quedan 10 días")).toBeInTheDocument();
-		expect(await screen.findByText("Hecha uno")).toBeInTheDocument();
-		expect(screen.getByText("Pendiente")).toBeInTheDocument();
-		expect(screen.queryByText("Para después")).toBeNull();
-		expect(screen.queryByText("Tarea sin ciclo")).toBeNull();
+		expect(await screen.findByText("Done one")).toBeInTheDocument();
+		expect(screen.getByText("Open item")).toBeInTheDocument();
+		expect(screen.queryByText("For later")).toBeNull();
+		expect(screen.queryByText("Task with no cycle")).toBeNull();
 		await expectNoA11yViolations();
 	});
 
 	it("asks for the tasks of that cycle, and the list can be grouped", async () => {
 		const { user, db } = await renderApp(URL, { db: cycleDb() });
-		await screen.findByText("Hecha uno");
+		await screen.findByText("Done one");
 		const search = db.calls.find((c) => c.path.endsWith("/tasks/counts"));
 		expect((search?.body as { filter: unknown } | undefined)?.filter).toEqual({
 			conditions: [{ field: "cycle", op: "is", values: ["cy2"] }],
@@ -56,13 +56,13 @@ describe("a cycle's page", () => {
 		expect(
 			await screen.findByRole("heading", { name: /Sin prioridad/ }),
 		).toBeInTheDocument();
-		expect(await screen.findByText("Hecha uno")).toBeInTheDocument();
-		expect(screen.queryByText("Para después")).toBeNull();
+		expect(await screen.findByText("Done one")).toBeInTheDocument();
+		expect(screen.queryByText("For later")).toBeNull();
 	});
 
 	it("keeps the cycle fixed: the filter cannot be set to another one", async () => {
 		const { user } = await renderApp(URL, { db: cycleDb() });
-		await screen.findByText("Hecha uno");
+		await screen.findByText("Done one");
 		await user.click(screen.getByRole("button", { name: "Añadir filtro" }));
 		const menu = await screen.findByRole("menu");
 		expect(
@@ -75,12 +75,12 @@ describe("a cycle's page", () => {
 		const { user } = await renderApp(`${URL}?f=statusCategory:done`, {
 			db: cycleDb(),
 		});
-		expect(await screen.findByText("Hecha uno")).toBeInTheDocument();
-		expect(screen.queryByText("Pendiente")).toBeNull();
+		expect(await screen.findByText("Done one")).toBeInTheDocument();
+		expect(screen.queryByText("Open item")).toBeNull();
 		await user.click(
 			await screen.findByRole("button", { name: "Limpiar filtros" }),
 		);
-		expect(await screen.findByText("Pendiente")).toBeInTheDocument();
+		expect(await screen.findByText("Open item")).toBeInTheDocument();
 	});
 
 	it("says there is no such cycle", async () => {
@@ -137,7 +137,7 @@ describe("a cycle's page", () => {
 	it("is read-only for a guest", async () => {
 		await renderApp(URL, { db: { ...asGuest, ...cycleDb() } });
 		await screen.findByRole("heading", { level: 2, name: "Ciclo 2" });
-		await screen.findByText("Hecha uno");
+		await screen.findByText("Done one");
 		expect(
 			screen.queryByRole("button", {
 				name: /Editar ciclo|Cerrar ciclo|Borrar ciclo/,
@@ -151,7 +151,7 @@ describe("a cycle's page", () => {
 		expect(
 			await screen.findByText("3 de 5 tareas · 10 de 20 puntos · 60 %"),
 		).toBeInTheDocument();
-		await screen.findByText("Pendiente");
+		await screen.findByText("Open item");
 		// Somebody else closes the cycle before this tab hears of it: the open tasks go on.
 		for (const id of ["t4", "t5"]) {
 			const task = db.tasks.find((t) => t.id === id);
@@ -161,8 +161,8 @@ describe("a cycle's page", () => {
 		expect(
 			await screen.findByText("3 de 3 tareas · 10 de 10 puntos · 100 %"),
 		).toBeInTheDocument();
-		await waitFor(() => expect(screen.queryByText("Pendiente")).toBeNull());
-		expect(screen.getByText("Hecha uno")).toBeInTheDocument();
+		await waitFor(() => expect(screen.queryByText("Open item")).toBeNull());
+		expect(screen.getByText("Done one")).toBeInTheDocument();
 	});
 
 	it("shows the dates it covers and a name when it has one", async () => {
@@ -171,7 +171,7 @@ describe("a cycle's page", () => {
 				cycles: [
 					makeCycle({
 						number: 2,
-						name: "Lanzamiento",
+						name: "Launch",
 						startDate: day(-3),
 						endDate: day(10),
 					}),
@@ -179,7 +179,7 @@ describe("a cycle's page", () => {
 			}),
 		});
 		expect(
-			await screen.findByRole("heading", { level: 2, name: "Lanzamiento" }),
+			await screen.findByRole("heading", { level: 2, name: "Launch" }),
 		).toBeInTheDocument();
 	});
 });

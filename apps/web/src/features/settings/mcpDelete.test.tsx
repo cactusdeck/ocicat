@@ -27,7 +27,7 @@ describe("Settings → Workspace: delete through MCP", () => {
 		db.failures["PATCH /workspaces/w1"] = {
 			status: 403,
 			code: "forbidden",
-			message: "No tienes permiso para hacer eso",
+			message: "You do not have permission for that",
 		};
 		await user.click(
 			await screen.findByRole("checkbox", {
@@ -35,7 +35,7 @@ describe("Settings → Workspace: delete through MCP", () => {
 			}),
 		);
 		expect(
-			await screen.findByText("No tienes permiso para hacer eso"),
+			await screen.findByText("You do not have permission for that"),
 		).toBeInTheDocument();
 		expect(
 			screen.getByRole("checkbox", { name: /Permitir borrar tareas por MCP/ }),

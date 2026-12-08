@@ -19,7 +19,7 @@ const cardOf = async (title: string) =>
 describe("the board's background", () => {
 	it("is not there when the project has none", async () => {
 		await renderApp(URL, { db: { tasks: [makeTask()] } });
-		await cardOf("Tarea 1");
+		await cardOf("Task 1");
 		expect(backdrop()).toBeNull();
 	});
 
@@ -30,7 +30,7 @@ describe("the board's background", () => {
 				backgrounds: { p1: { kind: "color", color: "blue" } },
 			},
 		});
-		await cardOf("Tarea 1");
+		await cardOf("Task 1");
 		const box = backdrop();
 		expect(box).not.toBeNull();
 		expect(box?.dataset.boardBackground).toBe("color");
@@ -49,7 +49,7 @@ describe("the board's background", () => {
 				backgrounds: { p1: { kind: "image", url } },
 			},
 		});
-		await cardOf("Tarea 1");
+		await cardOf("Task 1");
 		expect(backdrop()?.dataset.boardBackground).toBe("image");
 		expect(backdrop()?.style.getPropertyValue("--board-bg")).toContain(
 			`url("${url}")`,
@@ -70,7 +70,7 @@ describe("the board's background", () => {
 				backgrounds: { p1: { kind: "color", color: "violet" } },
 			},
 		});
-		await cardOf("Tarea 1");
+		await cardOf("Task 1");
 		expect(backdrop()?.style.getPropertyValue("--board-bg")).toBe(
 			"var(--color-violet)",
 		);
@@ -104,7 +104,7 @@ describe("the board's background", () => {
 	it("follows a change made elsewhere (the project's live `updated`)", async () => {
 		const rt = installRealtime();
 		const { db } = await renderApp(URL, { db: { tasks: [makeTask()] } });
-		await cardOf("Tarea 1");
+		await cardOf("Task 1");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		expect(backdrop()).toBeNull();
 		db.backgrounds.p1 = { kind: "color", color: "teal" };
@@ -129,17 +129,17 @@ describe("the board's background", () => {
 });
 
 describe("density on the board", () => {
-	const labels = ["Bug", "Web", "API", "Móvil"].map((name, i) =>
+	const labels = ["Bug", "Web", "API", "Mobile"].map((name, i) =>
 		makeLabel({ id: `l${i + 1}`, name }),
 	);
 	const seed = (density: "comfortable" | "compact") => ({
 		users: [makeUser({ density }), makeUser({ id: "u2", name: "Beto Ruiz" })],
 		labels,
 		tasks: [
-			makeTask({ number: 1, title: "Lanzamiento", type: "epic" }),
+			makeTask({ number: 1, title: "Launch", type: "epic" }),
 			makeTask({
 				number: 2,
-				title: "Con todo",
+				title: "With everything",
 				epicId: "t1",
 				labelIds: ["l1", "l2", "l3", "l4"],
 			}),
@@ -148,8 +148,8 @@ describe("density on the board", () => {
 
 	it("comfortable: the card names its epic and shows three labels, then +1", async () => {
 		await renderApp(URL, { db: seed("comfortable") });
-		const card = within(await cardOf("Con todo"));
-		expect(await card.findByText("Lanzamiento")).toBeInTheDocument();
+		const card = within(await cardOf("With everything"));
+		expect(await card.findByText("Launch")).toBeInTheDocument();
 		expect(card.getByText("API")).toBeInTheDocument();
 		expect(card.getByText("+1")).toBeInTheDocument();
 		expect(document.documentElement.dataset.density).toBe("comfortable");
@@ -160,12 +160,12 @@ describe("density on the board", () => {
 		await waitFor(() =>
 			expect(document.documentElement.dataset.density).toBe("compact"),
 		);
-		const card = within(await cardOf("Con todo"));
+		const card = within(await cardOf("With everything"));
 		expect(await card.findByText("+2")).toBeInTheDocument();
 		expect(card.getByText("Bug")).toBeInTheDocument();
 		expect(card.getByText("Web")).toBeInTheDocument();
 		expect(card.queryByText("API")).toBeNull();
-		expect(card.queryByText("Lanzamiento")).toBeNull();
-		expect(card.getByText("+2")).toHaveAttribute("title", "API, Móvil");
+		expect(card.queryByText("Launch")).toBeNull();
+		expect(card.getByText("+2")).toHaveAttribute("title", "API, Mobile");
 	});
 });

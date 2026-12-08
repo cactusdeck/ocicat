@@ -32,16 +32,16 @@ test.describe.configure({ mode: "serial" });
 // carry it in test-results/, like the license key in license.spec.ts.
 test.use({ trace: "off" });
 
-const PROJECT = { name: "Tablero público", key: "PUB" };
+const PROJECT = { name: "Open house", key: "PUB" };
 const TITLES = {
-	assigned: "Preparar la demo",
-	described: "Escribir la nota de prensa",
-	commented: "Revisar el presupuesto",
-	renamed: "Revisar el presupuesto final",
+	assigned: "Prepare the demo",
+	described: "Write the press release",
+	commented: "Review the budget",
+	renamed: "Review the budget final",
 };
-const DESCRIPTION = "Texto interno que solo ve el equipo";
-const COMMENT = "Comentario interno sobre el precio";
-const LABEL = "Prensa";
+const DESCRIPTION = "Internal text only the team sees";
+const COMMENT = "Internal comment about the price";
+const LABEL = "Press";
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 let slug = "";

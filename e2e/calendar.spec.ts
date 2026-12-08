@@ -39,9 +39,9 @@ let projectId = "";
 const refs = { a: "", b: "", c: "" };
 const ids = { a: "", b: "", c: "" };
 const TITLES = {
-	a: "Revisar el contrato",
-	b: "Preparar la entrega",
-	c: "Cerrar el trimestre",
+	a: "Review the contract",
+	b: "Prepare the delivery",
+	c: "Close the quarter",
 };
 
 function setup(testInfo: { project: { metadata: unknown } }) {
@@ -112,7 +112,7 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			id: string;
 			statuses: { id: string }[];
 		}>(`/workspaces/${slug}/projects`, {
-			name: "Agenda de entregas",
+			name: "Delivery agenda",
 			key: "CAL",
 		});
 		projectId = project.id;
@@ -360,7 +360,7 @@ test("an agent moves a task's dates; Undo in its history brings start and due ba
 			token: string;
 		}>(`/workspaces/${slug}/tokens`, {
 			workspaceId,
-			name: "Agente del calendario",
+			name: "Calendar agent",
 			scope: "write",
 			projectIds: null,
 			expiresInDays: 7,

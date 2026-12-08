@@ -146,7 +146,7 @@ describe("the list", () => {
 		expect(d.getByText(/Rota el secreto para reanudarlo/)).toBeInTheDocument();
 		expect(d.getByText(/^Última entrega: sin respuesta, /)).toBeInTheDocument();
 		expect(d.getByText("Eventos: Cambio de estado")).toBeInTheDocument();
-		expect(d.getByText("Proyectos: Operaciones")).toBeInTheDocument();
+		expect(d.getByText("Proyectos: Operations")).toBeInTheDocument();
 		expect(
 			d.getByRole("button", { name: "Rotar secreto" }),
 		).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe("creating a webhook", () => {
 		await user.click(d.getByRole("checkbox", { name: "Cambio de estado" }));
 		expect(d.getByRole("radio", { name: "Todos los proyectos" })).toBeChecked();
 		await user.click(d.getByRole("radio", { name: "Solo algunos proyectos" }));
-		await user.click(d.getByRole("checkbox", { name: /Operaciones/ }));
+		await user.click(d.getByRole("checkbox", { name: /Operations/ }));
 		await user.click(d.getByRole("button", { name: "Crear webhook" }));
 
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -220,7 +220,7 @@ describe("creating a webhook", () => {
 			).toHaveFocus(),
 		);
 		const row = await rowOf(HOOK);
-		expect(row.getByText("Proyectos: Operaciones")).toBeInTheDocument();
+		expect(row.getByText("Proyectos: Operations")).toBeInTheDocument();
 		await user.click(
 			within(fresh).getByRole("button", { name: "Ya lo copié" }),
 		);

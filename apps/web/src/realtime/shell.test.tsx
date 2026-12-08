@@ -14,7 +14,7 @@ const seed = () => ({
 	users: [ana],
 	members: { w1: [makeMember(ana, "admin")] },
 	statuses: makeStatuses("p1"),
-	tasks: [makeTask({ number: 1, title: "Primera", assigneeIds: ["u1"] })],
+	tasks: [makeTask({ number: 1, title: "First", assigneeIds: ["u1"] })],
 });
 
 describe("the shell keeps its screens up to date", () => {
@@ -26,7 +26,7 @@ describe("the shell keeps its screens up to date", () => {
 		db.tasks.push(
 			makeTask({
 				number: 2,
-				title: "Hecha por otra persona",
+				title: "Done by someone else",
 				assigneeIds: ["u1"],
 			}),
 		);
@@ -44,9 +44,7 @@ describe("the shell keeps its screens up to date", () => {
 			});
 		});
 		await screen.findByText("Mostrando 2 de 2");
-		expect(
-			await screen.findByText("Hecha por otra persona"),
-		).toBeInTheDocument();
+		expect(await screen.findByText("Done by someone else")).toBeInTheDocument();
 	});
 
 	it("says nothing while the connection is live", async () => {

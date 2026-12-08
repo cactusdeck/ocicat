@@ -62,8 +62,8 @@ test.beforeAll(async ({ playwright }, testInfo) => {
 			if (!project) throw new Error("the import made no project");
 			return project as typeof small;
 		};
-		small = await run(SMALL, 0, `Importado ${RUN}`);
-		big = await run(BIG, COMMENTS_PER_TASK, `Importado grande ${RUN}`);
+		small = await run(SMALL, 0, `Imported ${RUN}`);
+		big = await run(BIG, COMMENTS_PER_TASK, `Big import ${RUN}`);
 	} finally {
 		await api.dispose();
 	}

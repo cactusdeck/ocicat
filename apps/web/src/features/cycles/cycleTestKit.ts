@@ -18,7 +18,7 @@ export const gus = makeUser({
 export const today = todayISO();
 export const day = (n: number) => addDays(today, n);
 
-/** Project p1 with cycles on and Ciclo 1 closed, Ciclo 2 running, Ciclo 3 next. */
+/** Project p1 with cycles on and cycle 1 closed, cycle 2 running, cycle 3 next. */
 export const cycleDb = (over: Record<string, unknown> = {}) => ({
 	cycleSettings: { p1: { cyclesEnabled: true, cycleWeeks: 2 } },
 	cycles: [
@@ -37,50 +37,50 @@ export const cycleDb = (over: Record<string, unknown> = {}) => ({
 		makeCycle({ number: 2, startDate: day(-3), endDate: day(10) }),
 		makeCycle({ number: 3, startDate: day(11), endDate: day(24) }),
 	],
-	// Ciclo 2: 3 done (10 points), 1 started (4), 1 unstarted (6) = 60 %.
+	// Cycle 2: 3 done (10 points), 1 started (4), 1 unstarted (6) = 60 %.
 	tasks: [
 		makeTask({
 			number: 1,
-			title: "Hecha uno",
+			title: "Done one",
 			statusId: "p1-s4",
 			estimate: 5,
 			cycleId: "cy2",
 		}),
 		makeTask({
 			number: 2,
-			title: "Hecha dos",
+			title: "Done two",
 			statusId: "p1-s4",
 			estimate: 3,
 			cycleId: "cy2",
 		}),
 		makeTask({
 			number: 3,
-			title: "Hecha tres",
+			title: "Done three",
 			statusId: "p1-s4",
 			estimate: 2,
 			cycleId: "cy2",
 		}),
 		makeTask({
 			number: 4,
-			title: "En marcha",
+			title: "Under way",
 			statusId: "p1-s2",
 			estimate: 4,
 			cycleId: "cy2",
 		}),
 		makeTask({
 			number: 5,
-			title: "Pendiente",
+			title: "Open item",
 			statusId: "p1-s1",
 			estimate: 6,
 			cycleId: "cy2",
 		}),
 		makeTask({
 			number: 6,
-			title: "Para después",
+			title: "For later",
 			statusId: "p1-s1",
 			cycleId: "cy3",
 		}),
-		makeTask({ number: 7, title: "Tarea sin ciclo", statusId: "p1-s1" }),
+		makeTask({ number: 7, title: "Task with no cycle", statusId: "p1-s1" }),
 	],
 	...over,
 });

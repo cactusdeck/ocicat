@@ -43,7 +43,7 @@ const tasks = (): TaskSummaryDTO[] =>
 			number: i + 1,
 			statusId: i % 2 === 0 ? TODO : DOING,
 			assigneeIds: [i % 3 === 0 ? "u2" : "u1"],
-			title: `Tarjeta ${i + 1}`,
+			title: `Card ${i + 1}`,
 		}),
 	);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
@@ -78,7 +78,7 @@ describe("a move draws again only the card it moves", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board", {
 			db: { tasks: tasks() },
 		});
-		await screen.findByText(`Tarjeta ${CARDS}`);
+		await screen.findByText(`Card ${CARDS}`);
 		await settle();
 		await user.click(screen.getByRole("button", { name: "Mover PUL-1" }));
 		const item = await screen.findByRole("menuitem", {
@@ -98,7 +98,7 @@ describe("a move draws again only the card it moves", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/board?lanes=assignee", {
 			db: { tasks: tasks() },
 		});
-		await screen.findByText(`Tarjeta ${CARDS}`);
+		await screen.findByText(`Card ${CARDS}`);
 		await settle();
 		const beto = (
 			screen

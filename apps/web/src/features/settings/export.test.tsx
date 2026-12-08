@@ -11,7 +11,7 @@ const beto = makeUser({
 });
 const PAGE = "/w/acme/settings/integrations/export";
 
-describe("Integraciones → Exportar", () => {
+describe("'Integraciones → Exportar'", () => {
 	it("downloads the whole workspace as JSON or CSV with ordinary links", async () => {
 		await renderApp(PAGE);
 		expect(

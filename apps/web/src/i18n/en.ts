@@ -713,6 +713,7 @@ const en: Record<keyof typeof es, string> = {
 	"task.description.hint":
 		"Markdown is supported. Paste an image to upload it.",
 	"task.description.uploading": "Uploading {name}…",
+	"task.description.pastedImage": "image.png",
 	"task.upload.tooBig": "{name} is over 25 MB and was not uploaded",
 	"task.status": "Status",
 	"task.priority": "Priority",

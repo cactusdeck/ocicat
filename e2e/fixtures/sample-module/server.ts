@@ -101,7 +101,7 @@ const sample: Extension = {
 			tools: [
 				{
 					name: "notes",
-					description: "Lista las notas del módulo de muestra.",
+					description: "Lists the notes of the sample module.",
 					input: z.object({}),
 					write: false,
 					async run(_input, call) {
@@ -111,7 +111,7 @@ const sample: Extension = {
 						});
 						if (!allowed)
 							return {
-								content: [{ type: "text", text: "Sin permiso." }],
+								content: [{ type: "text", text: "No permission." }],
 								isError: true,
 							};
 						const all = await list();
@@ -130,7 +130,7 @@ const sample: Extension = {
 				},
 			],
 			async start() {
-				host.log.info(`muestra ${VERSION} activa`);
+				host.log.info(`sample ${VERSION} active`);
 			},
 		};
 	},

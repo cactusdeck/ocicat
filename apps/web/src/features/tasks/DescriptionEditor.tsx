@@ -78,7 +78,7 @@ export function DescriptionEditor({
 	}
 
 	async function uploadOne(file: File, at: { start: number; end: number }) {
-		const name = file.name || "imagen.png";
+		const name = file.name || t("task.description.pastedImage");
 		if (file.size > MAX_UPLOAD_BYTES) {
 			toast.show({ title: t("task.upload.tooBig", { name }), tone: "error" });
 			return;

@@ -56,7 +56,7 @@ const saved = (over: Partial<FakeView> = {}): FakeView => ({
 	workspaceId: "w1",
 	projectId: "p1",
 	ownerId: "u1",
-	name: "Alta prioridad",
+	name: "High priority",
 	shared: false,
 	config: cfg({ filter: high }),
 	createdAt: 1_700_000_000_000,
@@ -207,8 +207,8 @@ describe("saved views: opening and unsaved changes", () => {
 		const { db, user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: TASKS, views: [view] },
 		});
-		await choose(user, "Sin guardar", "Alta prioridad");
-		await trigger("Alta prioridad");
+		await choose(user, "Sin guardar", "High priority");
+		await trigger("High priority");
 		expect(query(path()).get("view")).toBe("v1");
 		expect(query(path()).get("f")).toBe("priority:high");
 		expect(query(path()).get("sort")).toBe("priority.desc");
@@ -222,18 +222,18 @@ describe("saved views: opening and unsaved changes", () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: TASKS, views: [view] },
 		});
-		await choose(user, "Sin guardar", "Alta prioridad");
+		await choose(user, "Sin guardar", "High priority");
 		await waitFor(() => expect(path()).toMatch(/^\/w\/acme\/p\/PUL\/board\?/));
 		expect(query(path()).get("view")).toBe("v1");
 		expect(query(path()).get("f")).toBe("priority:high");
-		await trigger("Alta prioridad");
+		await trigger("High priority");
 	});
 
 	it("lists my views and the shared ones apart", async () => {
 		const views = [
-			saved({ id: "v1", name: "Mía" }),
-			saved({ id: "v2", name: "De todos", shared: true }),
-			saved({ id: "v3", name: "De Beto", ownerId: "u2" }),
+			saved({ id: "v1", name: "Mine" }),
+			saved({ id: "v2", name: "Everyone's", shared: true }),
+			saved({ id: "v3", name: "From Beto", ownerId: "u2" }),
 		];
 		const { user } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: TASKS, views },
@@ -242,13 +242,13 @@ describe("saved views: opening and unsaved changes", () => {
 		expect(within(menu).getByText("Mis vistas")).toBeInTheDocument();
 		expect(within(menu).getByText("Compartidas")).toBeInTheDocument();
 		expect(
-			within(menu).getByRole("menuitemcheckbox", { name: "Mía" }),
+			within(menu).getByRole("menuitemcheckbox", { name: "Mine" }),
 		).toBeInTheDocument();
 		expect(
-			within(menu).getByRole("menuitemcheckbox", { name: "De todos" }),
+			within(menu).getByRole("menuitemcheckbox", { name: "Everyone's" }),
 		).toBeInTheDocument();
 		expect(
-			within(menu).queryByRole("menuitemcheckbox", { name: "De Beto" }),
+			within(menu).queryByRole("menuitemcheckbox", { name: "From Beto" }),
 		).not.toBeInTheDocument();
 	});
 
@@ -290,7 +290,7 @@ describe("saved views: opening and unsaved changes", () => {
 		await waitFor(() =>
 			expect(screen.queryByText("Cambios sin guardar")).not.toBeInTheDocument(),
 		);
-		await trigger("Alta prioridad");
+		await trigger("High priority");
 	});
 
 	it("'Descartar' goes back to the saved config without writing anything", async () => {
@@ -330,7 +330,7 @@ describe("saved views: opening and unsaved changes", () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
 			db: { tasks: TASKS, views: [saved()] },
 		});
-		await screen.findByRole("button", { name: "Alta prioridad" });
+		await screen.findByRole("button", { name: "High priority" });
 		// The count under the list is a status too (an `output`): this is the marker's own `span`.
 		const status = await waitFor(() => {
 			const region = document.querySelector<HTMLElement>('span[role="status"]');
@@ -352,10 +352,10 @@ describe("saved views: opening and unsaved changes", () => {
 		await renderApp("/w/acme/p/PUL/list?view=v1", {
 			db: { tasks: TASKS, views: [saved()] },
 		});
-		await screen.findByRole("button", { name: "Alta prioridad" });
+		await screen.findByRole("button", { name: "High priority" });
 		expect(
 			screen.getByRole("group", { name: "Vistas guardadas" }),
-		).toContainElement(screen.getByRole("button", { name: "Alta prioridad" }));
+		).toContainElement(screen.getByRole("button", { name: "High priority" }));
 	});
 
 	it("compares configs, not addresses: another order of values is not a change", async () => {
@@ -372,7 +372,7 @@ describe("saved views: opening and unsaved changes", () => {
 			db: { tasks: TASKS, views: [view] },
 		});
 		await screen.findByText("Mostrando 6 de 12");
-		await trigger("Alta prioridad");
+		await trigger("High priority");
 		expect(screen.queryByText("Cambios sin guardar")).not.toBeInTheDocument();
 	});
 
@@ -389,13 +389,13 @@ describe("saved views: opening and unsaved changes", () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guardar vista" });
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre" }),
-			"Sin filtros",
+			"No filters",
 		);
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		await waitFor(() => expect(db.views).toHaveLength(2));
 		expect(db.views[0]?.config).toEqual(cfg({ filter: high }));
 		expect(db.views[1]?.config).toEqual(cfg());
-		await trigger("Sin filtros");
+		await trigger("No filters");
 		expect(query(path()).get("view")).toBe(db.views[1]?.id);
 	});
 
@@ -420,7 +420,7 @@ describe("saved views: opening and unsaved changes", () => {
 });
 
 describe("saved views: who may do what", () => {
-	const shared = saved({ shared: true, ownerId: "u1", name: "Del equipo" });
+	const shared = saved({ shared: true, ownerId: "u1", name: "The team's" });
 
 	it("a guest gets no 'Guardar' on a shared view, and the server refuses a direct PATCH", async () => {
 		const { user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
@@ -439,10 +439,10 @@ describe("saved views: who may do what", () => {
 		const reply = await fetch("/api/v1/views/v1", {
 			method: "PATCH",
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ name: "Otro" }),
+			body: JSON.stringify({ name: "Other" }),
 		});
 		expect(reply.status).toBe(403);
-		const menu = await openMenu(user, "Del equipo");
+		const menu = await openMenu(user, "The team's");
 		expect(
 			within(menu).queryByRole("menuitem", { name: "Renombrar…" }),
 		).not.toBeInTheDocument();
@@ -461,7 +461,7 @@ describe("saved views: who may do what", () => {
 		expect(
 			await screen.findByRole("button", { name: "Guardar" }),
 		).toBeInTheDocument();
-		const menu = await openMenu(user, "Del equipo");
+		const menu = await openMenu(user, "The team's");
 		expect(
 			within(menu).getByRole("menuitem", { name: "Renombrar…" }),
 		).toBeInTheDocument();
@@ -474,12 +474,12 @@ describe("saved views: who may do what", () => {
 	});
 
 	it("someone else's personal view is not offered and does not open", async () => {
-		const mine = saved({ id: "v9", ownerId: "u2", name: "De Beto" });
+		const mine = saved({ id: "v9", ownerId: "u2", name: "From Beto" });
 		const { user, path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: TASKS, views: [mine] },
 		});
 		const menu = await openMenu(user, "Sin guardar");
-		expect(within(menu).queryByText("De Beto")).not.toBeInTheDocument();
+		expect(within(menu).queryByText("From Beto")).not.toBeInTheDocument();
 		expect(path()).not.toContain("view=");
 	});
 });
@@ -489,12 +489,12 @@ describe("saved views: rename, share and delete", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
 			db: { tasks: TASKS, views: [saved()] },
 		});
-		await choose(user, "Alta prioridad", "Renombrar…");
+		await choose(user, "High priority", "Renombrar…");
 		const dialog = await screen.findByRole("dialog", {
 			name: "Renombrar vista",
 		});
 		const name = within(dialog).getByRole("textbox", { name: "Nombre" });
-		expect(name).toHaveValue("Alta prioridad");
+		expect(name).toHaveValue("High priority");
 		await user.clear(name);
 		await user.type(name, "Urgentes");
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
@@ -511,14 +511,10 @@ describe("saved views: rename, share and delete", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
 			db: { tasks: TASKS, views: [saved()] },
 		});
-		await choose(
-			user,
-			"Alta prioridad",
-			"Compartir con quien ve este proyecto",
-		);
+		await choose(user, "High priority", "Compartir con quien ve este proyecto");
 		await waitFor(() => expect(db.views[0]?.shared).toBe(true));
 		expect(calls(db, "PATCH", "/views/v1")[0]?.body).toEqual({ shared: true });
-		await choose(user, "Alta prioridad", "Dejar de compartir");
+		await choose(user, "High priority", "Dejar de compartir");
 		await waitFor(() => expect(db.views[0]?.shared).toBe(false));
 		expect(calls(db, "PATCH", "/views/v1")[1]?.body).toEqual({ shared: false });
 	});
@@ -527,9 +523,9 @@ describe("saved views: rename, share and delete", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/list?view=v1", {
 			db: { tasks: TASKS, views: [saved()] },
 		});
-		await choose(user, "Alta prioridad", "Eliminar");
+		await choose(user, "High priority", "Eliminar");
 		const dialog = await screen.findByRole("dialog", {
-			name: "Eliminar la vista «Alta prioridad»",
+			name: "Eliminar la vista «High priority»",
 		});
 		await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
 		await waitFor(() =>
@@ -538,7 +534,7 @@ describe("saved views: rename, share and delete", () => {
 		expect(calls(db, "DELETE", "/views/v1")).toHaveLength(0);
 		await waitFor(() =>
 			expect(
-				screen.getByRole("button", { name: "Alta prioridad" }),
+				screen.getByRole("button", { name: "High priority" }),
 			).toHaveFocus(),
 		);
 	});
@@ -547,9 +543,9 @@ describe("saved views: rename, share and delete", () => {
 		const { db, user, path } = await renderApp("/w/acme/p/PUL/list?view=v1", {
 			db: { tasks: TASKS, views: [saved()] },
 		});
-		await choose(user, "Alta prioridad", "Eliminar");
+		await choose(user, "High priority", "Eliminar");
 		const dialog = await screen.findByRole("dialog", {
-			name: "Eliminar la vista «Alta prioridad»",
+			name: "Eliminar la vista «High priority»",
 		});
 		await user.click(within(dialog).getByRole("button", { name: "Eliminar" }));
 		await waitFor(() =>
@@ -559,7 +555,7 @@ describe("saved views: rename, share and delete", () => {
 		await trigger("Sin guardar");
 		expect(path()).not.toContain("view=");
 		expect(
-			await screen.findByText("Vista «Alta prioridad» eliminada"),
+			await screen.findByText("Vista «High priority» eliminada"),
 		).toBeInTheDocument();
 		await waitFor(() =>
 			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
@@ -678,8 +674,8 @@ describe("saved views: values that no longer exist, broken and gone views", () =
 			db: { tasks: TASKS, views: [mine], ...asMember },
 		});
 		await screen.findByText("Mostrando 1 de 12");
-		expect(await screen.findByText("Tarea 3")).toBeInTheDocument();
-		expect(screen.queryByText("Tarea 1")).not.toBeInTheDocument();
+		expect(await screen.findByText("Task 3")).toBeInTheDocument();
+		expect(screen.queryByText("Task 1")).not.toBeInTheDocument();
 		expect(searches(db).at(-1)?.filter.conditions).toEqual([
 			{ field: "assignee", op: "is", values: ["me"] },
 		]);
@@ -721,7 +717,7 @@ describe("saved views: archived project", () => {
 		expect(
 			screen.getByRole("button", { name: "Descartar" }),
 		).toBeInTheDocument();
-		const menu = await openMenu(user, "Alta prioridad");
+		const menu = await openMenu(user, "High priority");
 		expect(
 			within(menu).queryByRole("menuitem", { name: "Guardar como nueva…" }),
 		).not.toBeInTheDocument();
@@ -741,14 +737,14 @@ describe("saved views: shared views in the sidebar", () => {
 	const many = Array.from({ length: 7 }, (_, i) =>
 		saved({
 			id: `s${i + 1}`,
-			name: `Compartida ${i + 1}`,
+			name: `Shared ${i + 1}`,
 			shared: true,
 			config: cfg({ filter: high }),
 		}),
 	);
 	const others = [
-		saved({ id: "x1", name: "Personal oculta", ownerId: "u2" }),
-		saved({ id: "x2", name: "De operaciones", projectId: "p2", shared: true }),
+		saved({ id: "x1", name: "Hidden personal", ownerId: "u2" }),
+		saved({ id: "x2", name: "Of operations", projectId: "p2", shared: true }),
 	];
 
 	it("lists up to five under the open project and 'Ver todas' shows the rest", async () => {
@@ -761,37 +757,37 @@ describe("saved views: shared views in the sidebar", () => {
 		await waitFor(() =>
 			expect(within(nav).getAllByRole("link")).toHaveLength(5),
 		);
-		expect(within(nav).queryByText("De operaciones")).not.toBeInTheDocument();
-		expect(within(nav).queryByText("Personal oculta")).not.toBeInTheDocument();
+		expect(within(nav).queryByText("Of operations")).not.toBeInTheDocument();
+		expect(within(nav).queryByText("Hidden personal")).not.toBeInTheDocument();
 		await user.click(
 			within(nav).getByRole("button", { name: "Ver todas (7)" }),
 		);
 		expect(within(nav).getAllByRole("link")).toHaveLength(7);
-		await user.click(within(nav).getByRole("link", { name: "Compartida 7" }));
+		await user.click(within(nav).getByRole("link", { name: "Shared 7" }));
 		await waitFor(() => expect(query(path()).get("view")).toBe("s7"));
 		expect(query(path()).get("f")).toBe("priority:high");
-		await trigger("Compartida 7");
+		await trigger("Shared 7");
 	});
 
 	it("shows none away from a project, and the other project's own", async () => {
 		const { go } = await renderApp("/w/acme", {
 			db: { tasks: TASKS, views: [...many, ...others] },
 		});
-		await screen.findByRole("link", { name: "Operaciones" });
+		await screen.findByRole("link", { name: "Operations" });
 		expect(
 			screen.queryByRole("list", { name: /Vistas compartidas/ }),
 		).not.toBeInTheDocument();
 		await go("/w/acme/p/OPS/list");
 		expect(
 			await screen.findByRole("list", {
-				name: "Vistas compartidas de Operaciones",
+				name: "Vistas compartidas de Operations",
 			}),
 		).toBeInTheDocument();
 		expect(
-			screen.getByRole("link", { name: "De operaciones" }),
+			screen.getByRole("link", { name: "Of operations" }),
 		).toBeInTheDocument();
 		expect(
-			screen.queryByRole("link", { name: "Compartida 1" }),
+			screen.queryByRole("link", { name: "Shared 1" }),
 		).not.toBeInTheDocument();
 	});
 });
@@ -854,7 +850,11 @@ describe("saved views: the picker takes its scope as a prop", () => {
 	it("lists the workspace's views (no project) and saves with projectId null", async () => {
 		const { db, user } = await mount({
 			views: [
-				saved({ projectId: null, name: "De todo el espacio", shared: true }),
+				saved({
+					projectId: null,
+					name: "Of the whole workspace",
+					shared: true,
+				}),
 			],
 		});
 		await trigger("Sin guardar");
@@ -868,7 +868,7 @@ describe("saved views: the picker takes its scope as a prop", () => {
 		).toBeInTheDocument();
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre" }),
-			"Mía",
+			"Mine",
 		);
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
@@ -876,19 +876,19 @@ describe("saved views: the picker takes its scope as a prop", () => {
 		);
 		expect(calls(db, "POST", "/workspaces/w1/views")[0]?.body).toMatchObject({
 			projectId: null,
-			name: "Mía",
+			name: "Mine",
 		});
 	});
 
 	it("a stored board layout is ignored: it stays a list and is not 'changed'", async () => {
 		const view = saved({
 			projectId: null,
-			name: "Con tablero",
+			name: "With a board",
 			config: cfg({ layout: "board", groupBy: "project" }),
 		});
 		const { user, where } = await mount({ views: [view] });
-		await choose(user, "Sin guardar", "Con tablero");
-		await trigger("Con tablero");
+		await choose(user, "Sin guardar", "With a board");
+		await trigger("With a board");
 		expect(where()).toContain("view=v1");
 		expect(where().startsWith("/w/acme/tasks")).toBe(true);
 		expect(screen.queryByText("Cambios sin guardar")).not.toBeInTheDocument();

@@ -106,7 +106,7 @@ describe("project settings: board background", () => {
 		fireEvent.change(input, {
 			target: {
 				files: [
-					file("grande.png", "image/png", PNG, BOARD_BACKGROUND_MAX_BYTES + 1),
+					file("large.png", "image/png", PNG, BOARD_BACKGROUND_MAX_BYTES + 1),
 				],
 			},
 		});
@@ -115,7 +115,7 @@ describe("project settings: board background", () => {
 		).toBeInTheDocument();
 		const html = Array.from("<html>", (c) => c.charCodeAt(0));
 		fireEvent.change(input, {
-			target: { files: [file("falso.png", "image/png", html)] },
+			target: { files: [file("fake.png", "image/png", html)] },
 		});
 		expect(
 			await box.findByText("Usa una imagen PNG, JPEG o WebP"),

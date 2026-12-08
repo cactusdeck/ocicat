@@ -34,33 +34,33 @@ const inOps = (number: number, over: Partial<TaskSummaryDTO> = {}) =>
 	});
 
 /**
- * PUL (p1): 1 Ana, 2 Ana (hecha), 3 Beto, 4 nadie. OPS (p2): 1 Ana, 2 Beto, 3 Ana (cancelada).
- * Ana tiene 2 abiertas; Beto 2; Carla (invitada solo a PUL) ninguna.
+ * PUL (p1): 1 Ana, 2 Ana (done), 3 Beto, 4 nobody. OPS (p2): 1 Ana, 2 Beto, 3 Ana (canceled).
+ * Ana has 2 open; Beto 2; Carla (a guest of PUL only) none.
  */
 const TASKS: TaskSummaryDTO[] = [
 	makeTask({
 		number: 1,
-		title: "Preparar el lanzamiento",
+		title: "Prepare the launch",
 		assigneeIds: ["u1"],
 		dueDate: "2026-12-01",
 	}),
 	makeTask({
 		number: 2,
-		title: "Ya hecha",
+		title: "Already done",
 		assigneeIds: ["u1"],
 		statusId: "p1-s4",
 		completedAt: 1_700_000_500_000,
 	}),
-	makeTask({ number: 3, title: "Revisar copy", assigneeIds: ["u2"] }),
-	makeTask({ number: 4, title: "Sin dueño" }),
+	makeTask({ number: 3, title: "Review copy", assigneeIds: ["u2"] }),
+	makeTask({ number: 4, title: "No owner" }),
 	inOps(1, {
-		title: "Contratar proveedor",
+		title: "Hire a vendor",
 		assigneeIds: ["u1"],
 		dueDate: "2026-11-20",
 	}),
-	inOps(2, { title: "Pagar facturas", assigneeIds: ["u2"] }),
+	inOps(2, { title: "Pay invoices", assigneeIds: ["u2"] }),
 	inOps(3, {
-		title: "Cancelada",
+		title: "Canceled one",
 		assigneeIds: ["u1"],
 		statusId: "p2-s5",
 	}),
@@ -108,7 +108,7 @@ const MINE = [
 const group = async (name: string) =>
 	(await screen.findByRole("heading", { level: 2, name })).closest("section");
 
-describe("Mis tareas", () => {
+describe("'Mis tareas'", () => {
 	it("asks the whole workspace for my open tasks, grouped by project, by due date", async () => {
 		const { db } = await renderApp("/w/acme/my", { db: withPeople });
 		expect(
@@ -130,7 +130,7 @@ describe("Mis tareas", () => {
 			expect(body.filter.conditions).toEqual(MINE);
 		}
 		// Two project groups, each with the project's name and its count.
-		expect(await group("Operaciones 1")).toBeInTheDocument();
+		expect(await group("Operations 1")).toBeInTheDocument();
 		expect(await group("Pulso 1")).toBeInTheDocument();
 	});
 
@@ -139,19 +139,19 @@ describe("Mis tareas", () => {
 		const pulso = await group("Pulso 1");
 		const row = (
 			await within(pulso as HTMLElement).findByRole("link", {
-				name: "Preparar el lanzamiento",
+				name: "Prepare the launch",
 			})
 		).closest("li") as HTMLElement;
 		expect(within(row).getByText("Pulso")).toBeInTheDocument();
-		const ops = await group("Operaciones 1");
+		const ops = await group("Operations 1");
 		const opsRow = (
 			await within(ops as HTMLElement).findByRole("link", {
-				name: "Contratar proveedor",
+				name: "Hire a vendor",
 			})
 		).closest("li") as HTMLElement;
-		expect(within(opsRow).getByText("Operaciones")).toBeInTheDocument();
+		expect(within(opsRow).getByText("Operations")).toBeInTheDocument();
 		// Not Ana's open tasks: somebody else's, hers but done, hers but canceled.
-		for (const title of ["Revisar copy", "Ya hecha", "Cancelada"]) {
+		for (const title of ["Review copy", "Already done", "Canceled one"]) {
 			expect(screen.queryByText(title)).not.toBeInTheDocument();
 		}
 	});
@@ -167,9 +167,9 @@ describe("Mis tareas", () => {
 	it("shows only my own tasks: Beto sees his, not Ana's", async () => {
 		await renderApp("/w/acme/my", { db: asBeto });
 		await screen.findByText("Mostrando 2 de 7");
-		expect(await screen.findByText("Revisar copy")).toBeInTheDocument();
-		expect(screen.getByText("Pagar facturas")).toBeInTheDocument();
-		expect(screen.queryByText("Preparar el lanzamiento")).toBeNull();
+		expect(await screen.findByText("Review copy")).toBeInTheDocument();
+		expect(screen.getByText("Pay invoices")).toBeInTheDocument();
+		expect(screen.queryByText("Prepare the launch")).toBeNull();
 	});
 
 	it("a guest sees only the groups of the projects they can read, and the names resolve", async () => {
@@ -177,19 +177,19 @@ describe("Mis tareas", () => {
 			db: asCarla,
 		});
 		await screen.findByText("Mostrando 4 de 4");
-		expect(await group("Ana Pérez 2")).toBeInTheDocument();
+		expect(await group("Ana Perez 2")).toBeInTheDocument();
 		expect(await group("Beto Ruiz 1")).toBeInTheDocument();
 		expect(screen.queryByText("Alguien del equipo")).toBeNull();
 		// The guest cannot read the member list: no such request is made.
 		expect(db.reads).not.toContain("/workspaces/w1/members");
-		expect(screen.queryByText("Contratar proveedor")).toBeNull();
+		expect(screen.queryByText("Hire a vendor")).toBeNull();
 	});
 
 	it("'Todas las tareas' for a guest does not show groups of projects they cannot read", async () => {
 		await renderApp("/w/acme/tasks?group=project", { db: asCarla });
 		await screen.findByText("Mostrando 4 de 4");
 		expect(await group("Pulso 4")).toBeInTheDocument();
-		expect(screen.queryByRole("heading", { name: /Operaciones/ })).toBeNull();
+		expect(screen.queryByRole("heading", { name: /Operations/ })).toBeNull();
 	});
 
 	it("says there is nothing assigned, with no way to create from here", async () => {
@@ -257,7 +257,7 @@ describe("Mis tareas", () => {
 			name: "Filtro: proyecto",
 		});
 		await user.click(
-			within(picker).getByRole("checkbox", { name: "Operaciones" }),
+			within(picker).getByRole("checkbox", { name: "Operations" }),
 		);
 		await screen.findByText("Mostrando 3 de 7");
 		expect(
@@ -274,7 +274,7 @@ describe("Mis tareas", () => {
 			db: withPeople,
 		});
 		await screen.findByText("Mostrando 1 de 7");
-		expect(await screen.findByText("Ya hecha")).toBeInTheDocument();
+		expect(await screen.findByText("Already done")).toBeInTheDocument();
 	});
 
 	it("the 'Vista' menu groups by project, category, person, priority and label, not by status", async () => {
@@ -311,7 +311,7 @@ describe("Mis tareas", () => {
 		const dialog = await screen.findByRole("dialog", { name: "Guardar vista" });
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre" }),
-			"Urgentes de todos",
+			"Everyone's urgent",
 		);
 		await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
@@ -327,7 +327,7 @@ describe("Mis tareas", () => {
 			)?.body,
 		).toEqual({
 			projectId: null,
-			name: "Urgentes de todos",
+			name: "Everyone's urgent",
 			shared: false,
 			config: {
 				layout: "list",
@@ -338,13 +338,13 @@ describe("Mis tareas", () => {
 				groupBy: "project",
 			},
 		});
-		await screen.findByRole("button", { name: "Urgentes de todos" });
+		await screen.findByRole("button", { name: "Everyone's urgent" });
 	});
 
 	it("a click on a row opens the side panel (and the address says which)", async () => {
 		const { user, path } = await renderApp("/w/acme/my", { db: withPeople });
 		await user.click(
-			await screen.findByRole("link", { name: "Preparar el lanzamiento" }),
+			await screen.findByRole("link", { name: "Prepare the launch" }),
 		);
 		const dialog = await screen.findByRole("dialog");
 		expect(dialog).toHaveAttribute("data-shortcut-scope", "task");
@@ -360,7 +360,7 @@ describe("Mis tareas", () => {
 	});
 });
 
-describe("Todas las tareas", () => {
+describe("'Todas las tareas'", () => {
 	it("has no filter, groups by project and sorts by update, newest first", async () => {
 		const { db } = await renderApp("/w/acme/tasks", { db: withPeople });
 		expect(
@@ -377,17 +377,19 @@ describe("Todas las tareas", () => {
 		}
 		expect(pageCounts(db)[0]?.groupBy).toBe("project");
 		expect(await group("Pulso 4")).toBeInTheDocument();
-		expect(await group("Operaciones 3")).toBeInTheDocument();
+		expect(await group("Operations 3")).toBeInTheDocument();
 	});
 
 	it("every row carries its project's badge", async () => {
 		await renderApp("/w/acme/tasks", { db: withPeople });
-		const ops = await group("Operaciones 3");
-		await within(ops as HTMLElement).findByRole("link", { name: "Cancelada" });
+		const ops = await group("Operations 3");
+		await within(ops as HTMLElement).findByRole("link", {
+			name: "Canceled one",
+		});
 		const rows = within(ops as HTMLElement).getAllByRole("listitem");
 		expect(rows).toHaveLength(3);
 		for (const row of rows) {
-			expect(within(row).getByText("Operaciones")).toBeInTheDocument();
+			expect(within(row).getByText("Operations")).toBeInTheDocument();
 		}
 	});
 
@@ -403,7 +405,7 @@ describe("Todas las tareas", () => {
 
 	it("opens the side panel from a row too", async () => {
 		const { user, path } = await renderApp("/w/acme/tasks", { db: withPeople });
-		await user.click(await screen.findByRole("link", { name: "Revisar copy" }));
+		await user.click(await screen.findByRole("link", { name: "Review copy" }));
 		await screen.findByRole("dialog");
 		expect(path()).toContain("peek=PUL-3");
 	});
@@ -501,7 +503,7 @@ describe("round 1", () => {
 						workspaceId: "w1",
 						projectId: null,
 						ownerId: "u1",
-						name: "Mi tablero",
+						name: "My board",
 						shared: false,
 						config: {
 							layout: "board",
@@ -518,7 +520,7 @@ describe("round 1", () => {
 		// Applied once the views arrive: the board's route, with the view's manual order.
 		await waitFor(() => expect(path()).toMatch(/^\/w\/acme\/tasks\/board\?/));
 		expect(path()).toContain("view=v1");
-		await screen.findByRole("button", { name: "Mi tablero" });
+		await screen.findByRole("button", { name: "My board" });
 		expect(
 			await screen.findByRole("heading", { level: 2, name: /^Sin empezar/ }),
 		).toBeInTheDocument();
@@ -538,7 +540,7 @@ describe("round 1", () => {
 						workspaceId: "w1",
 						projectId: null,
 						ownerId: "u1",
-						name: "Mía",
+						name: "Mine",
 						shared: false,
 						config: {
 							layout: "list",
@@ -552,7 +554,7 @@ describe("round 1", () => {
 				],
 			},
 		});
-		await user.click(await screen.findByRole("button", { name: "Mía" }));
+		await user.click(await screen.findByRole("button", { name: "Mine" }));
 		const menu = await screen.findByRole("menu");
 		expect(
 			within(menu).getByRole("menuitem", {
@@ -579,14 +581,14 @@ describe("round 1", () => {
 			within(picker).getByRole("checkbox", { name: "Pulso" }),
 		).toBeInTheDocument();
 		expect(
-			within(picker).queryByRole("checkbox", { name: "Operaciones" }),
+			within(picker).queryByRole("checkbox", { name: "Operations" }),
 		).toBeNull();
 	});
 
 	it("closing the side panel with Escape gives the focus back to the row's link", async () => {
 		const { user } = await renderApp("/w/acme/my", { db: withPeople });
 		const link = await screen.findByRole("link", {
-			name: "Preparar el lanzamiento",
+			name: "Prepare the launch",
 		});
 		await user.click(link);
 		await screen.findByRole("dialog");
@@ -594,7 +596,7 @@ describe("round 1", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(() =>
 			expect(
-				screen.getByRole("link", { name: "Preparar el lanzamiento" }),
+				screen.getByRole("link", { name: "Prepare the launch" }),
 			).toHaveFocus(),
 		);
 	});
@@ -606,23 +608,23 @@ describe("grouped by epic", () => {
 			db: {
 				...withPeople,
 				tasks: [
-					makeTask({ number: 10, title: "Pagos", type: "epic" }),
-					inOps(10, { title: "Compras", type: "epic" }),
-					makeTask({ number: 1, title: "Cobrar", epicId: "t10" }),
-					inOps(1, { title: "Pedir", epicId: "o10" }),
+					makeTask({ number: 10, title: "Payments", type: "epic" }),
+					inOps(10, { title: "Purchasing", type: "epic" }),
+					makeTask({ number: 1, title: "Charge", epicId: "t10" }),
+					inOps(1, { title: "Order", epicId: "o10" }),
 				],
 			},
 		});
-		expect(await group("OPS-10 Compras 1")).toBeInTheDocument();
-		expect(await group("PUL-10 Pagos 1")).toBeInTheDocument();
+		expect(await group("OPS-10 Purchasing 1")).toBeInTheDocument();
+		expect(await group("PUL-10 Payments 1")).toBeInTheDocument();
 		expect(await group("Sin épica 2")).toBeInTheDocument();
 		expect(screen.queryByText("(no disponible)")).toBeNull();
 		const names = screen
 			.getAllByRole("heading", { level: 2 })
 			.map((h) => h.textContent);
 		expect(names.map((n) => n?.replace(/\s*\d+$/, ""))).toEqual([
-			"OPS-10 Compras",
-			"PUL-10 Pagos",
+			"OPS-10 Purchasing",
+			"PUL-10 Payments",
 			"Sin épica",
 		]);
 		// The epics of each project the person reads (at most 200 each), asked once per project.

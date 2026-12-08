@@ -16,7 +16,7 @@ describe("BrandMark", () => {
 		await activateLocale("es");
 		const meta = document.createElement("meta");
 		meta.name = "pulso-name";
-		meta.content = "Taller Norte";
+		meta.content = "North Workshop";
 		document.head.append(meta);
 		server.use(
 			http.get("*/.well-known/pulso.json", () => new Promise(() => {})),
@@ -26,7 +26,7 @@ describe("BrandMark", () => {
 				<BrandMark />
 			</Providers>,
 		);
-		expect(screen.getByText("Taller Norte")).toBeInTheDocument();
+		expect(screen.getByText("North Workshop")).toBeInTheDocument();
 		expect(screen.queryByText("Pulso")).toBeNull();
 	});
 

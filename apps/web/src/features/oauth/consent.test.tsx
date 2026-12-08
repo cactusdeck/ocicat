@@ -23,7 +23,7 @@ const consent = (over: Partial<FakeConsent> = {}): FakeConsent => ({
 				canWrite: true,
 				projects: [
 					{ id: "p1", name: "Pulso", key: "PUL" },
-					{ id: "p2", name: "Operaciones", key: "OPS" },
+					{ id: "p2", name: "Operations", key: "OPS" },
 				],
 			},
 		],

@@ -74,8 +74,8 @@ describe("changes of other people while you drag a card", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: seed(),
 		});
-		const card = await cardOf("Tarea 1");
-		await screen.findByText("Tarea 3");
+		const card = await cardOf("Task 1");
+		await screen.findByText("Task 3");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		card.focus();
 		await user.keyboard(" ");
@@ -89,11 +89,11 @@ describe("changes of other people while you drag a card", () => {
 		await fire(rt, taskEvent("moved", 3));
 		await fire(rt, taskEvent("moved", 2));
 		await wait(500);
-		expect(titles(TODO)).toEqual(["Tarea 1", "Tarea 2", "Tarea 3"]);
+		expect(titles(TODO)).toEqual(["Task 1", "Task 2", "Task 3"]);
 		expect(searches(db)).toBe(before);
 		await user.keyboard("{Escape}");
-		await waitFor(() => expect(titles(TODO)).toEqual(["Tarea 3", "Tarea 1"]));
-		expect(titles(DONE)).toEqual(["Tarea 2"]);
+		await waitFor(() => expect(titles(TODO)).toEqual(["Task 3", "Task 1"]));
+		expect(titles(DONE)).toEqual(["Task 2"]);
 	});
 });
 
@@ -103,7 +103,7 @@ describe("changes of other people while your own move is on its way", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: seed(),
 		});
-		await screen.findByText("Tarea 3");
+		await screen.findByText("Task 3");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		db.latency = 700;
 		await user.click(
@@ -112,7 +112,7 @@ describe("changes of other people while your own move is on its way", () => {
 		await user.click(
 			await screen.findByRole("menuitem", { name: "En curso · Al final" }),
 		);
-		await waitFor(() => expect(titles(DOING)).toEqual(["Tarea 1"]));
+		await waitFor(() => expect(titles(DOING)).toEqual(["Task 1"]));
 		const before = searches(db);
 		const t3 = db.tasks.find((t) => t.id === "t3");
 		if (t3) t3.rank = "r0000";
@@ -120,11 +120,11 @@ describe("changes of other people while your own move is on its way", () => {
 		// The server's own announcement of this very move is held as well.
 		await fire(rt, taskEvent("moved", 1, "u1"));
 		await wait(400);
-		expect(titles(DOING)).toEqual(["Tarea 1"]);
-		expect(titles(TODO)).toEqual(["Tarea 2", "Tarea 3"]);
+		expect(titles(DOING)).toEqual(["Task 1"]);
+		expect(titles(TODO)).toEqual(["Task 2", "Task 3"]);
 		expect(searches(db)).toBe(before);
-		await waitFor(() => expect(titles(TODO)).toEqual(["Tarea 3", "Tarea 2"]));
-		expect(titles(DOING)).toEqual(["Tarea 1"]);
+		await waitFor(() => expect(titles(TODO)).toEqual(["Task 3", "Task 2"]));
+		expect(titles(DOING)).toEqual(["Task 1"]);
 	});
 });
 
@@ -134,7 +134,7 @@ describe("a move that fails before it is sent", () => {
 		const { db, user } = await renderApp("/w/acme/p/PUL/board", {
 			db: seed(),
 		});
-		await screen.findByText("Tarea 3");
+		await screen.findByText("Task 3");
 		await waitFor(() => expect(rt.open).toBeGreaterThan(0));
 		await user.click(
 			await screen.findByRole("button", { name: "Mover PUL-1" }),
@@ -151,7 +151,7 @@ describe("a move that fails before it is sent", () => {
 		if (t3) t3.rank = "r0000";
 		await fire(rt, taskEvent("moved", 3));
 		await waitFor(() =>
-			expect(titles(TODO)).toEqual(["Tarea 3", "Tarea 1", "Tarea 2"]),
+			expect(titles(TODO)).toEqual(["Task 3", "Task 1", "Task 2"]),
 		);
 	});
 });

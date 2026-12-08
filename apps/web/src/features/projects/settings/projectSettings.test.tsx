@@ -66,7 +66,7 @@ describe("project settings: routes", () => {
 		const { path } = await renderApp("/w/acme/p/OLD/settings", {
 			db: { session: "u2" },
 		});
-		await screen.findByRole("heading", { level: 1, name: "Archivo viejo" });
+		await screen.findByRole("heading", { level: 1, name: "Old archive" });
 		await waitFor(() => expect(path()).toBe("/w/acme/p/OLD"));
 		expect(
 			within(await projectTabs()).queryByRole("link", { name: "Ajustes" }),
@@ -75,7 +75,7 @@ describe("project settings: routes", () => {
 
 	it("on an archived project an admin's Ajustes tab opens Compartir, and the other sections still bounce", async () => {
 		const { path } = await renderApp("/w/acme/p/OLD/settings");
-		await screen.findByRole("heading", { level: 1, name: "Archivo viejo" });
+		await screen.findByRole("heading", { level: 1, name: "Old archive" });
 		await waitFor(() => expect(path()).toBe("/w/acme/p/OLD"));
 		expect(
 			within(await projectTabs()).getByRole("link", { name: "Ajustes" }),
@@ -294,7 +294,7 @@ describe("access page", () => {
 		teams: {
 			w1: [
 				makeTeam({ memberIds: ["u2"] }),
-				makeTeam({ id: "t2", name: "Ventas" }),
+				makeTeam({ id: "t2", name: "Sales" }),
 			],
 		},
 		projects: [
@@ -302,7 +302,7 @@ describe("access page", () => {
 			makeProject({
 				id: "p2",
 				key: "OPS",
-				name: "Operaciones",
+				name: "Operations",
 				visibility: "restricted",
 			}),
 		],
@@ -317,7 +317,7 @@ describe("access page", () => {
 		await user.click(
 			await screen.findByRole("radio", { name: /Solo equipos y personas/ }),
 		);
-		await user.click(await screen.findByRole("checkbox", { name: "Diseño" }));
+		await user.click(await screen.findByRole("checkbox", { name: "Design" }));
 		await user.click(screen.getByRole("button", { name: /Añadir persona/ }));
 		await user.click(await screen.findByRole("checkbox", { name: /Gus Soto/ }));
 		await user.keyboard("{Escape}");
@@ -373,7 +373,7 @@ describe("access page", () => {
 		await user.click(screen.getByRole("checkbox", { name: /Gus Soto/ }));
 		await user.keyboard("{Escape}");
 		expect(
-			screen.queryByRole("checkbox", { name: "Diseño" }),
+			screen.queryByRole("checkbox", { name: "Design" }),
 		).not.toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Guardar" }));
 		await waitFor(() =>
@@ -413,7 +413,7 @@ describe("access page", () => {
 			await screen.findByText(/Todo el espacio ve este proyecto/),
 		).toBeInTheDocument();
 		expect(
-			screen.queryByRole("checkbox", { name: "Diseño" }),
+			screen.queryByRole("checkbox", { name: "Design" }),
 		).not.toBeInTheDocument();
 		expect(
 			screen.getByRole("button", { name: /Añadir persona/ }),
@@ -523,25 +523,25 @@ describe("labels page", () => {
 		});
 		const input = await screen.findByRole("textbox", { name: "Nombre de Bug" });
 		await user.clear(input);
-		await user.type(input, "Defecto{Enter}");
+		await user.type(input, "Defect{Enter}");
 		await waitFor(() =>
 			expect(lastCall(db)).toMatchObject({
 				method: "PATCH",
 				path: "/labels/l1",
-				body: { name: "Defecto" },
+				body: { name: "Defect" },
 			}),
 		);
 		await user.click(
-			await screen.findByRole("button", { name: "Color de Defecto" }),
+			await screen.findByRole("button", { name: "Color de Defect" }),
 		);
 		const palette = await screen.findByRole("dialog", {
-			name: "Color de Defecto",
+			name: "Color de Defect",
 		});
 		await user.click(within(palette).getByRole("radio", { name: "Azul" }));
 		await waitFor(() =>
 			expect(lastCall(db)).toMatchObject({ body: { color: "blue" } }),
 		);
-		await user.click(screen.getByRole("button", { name: "Eliminar Defecto" }));
+		await user.click(screen.getByRole("button", { name: "Eliminar Defect" }));
 		const dialog = await screen.findByRole("dialog");
 		expect(dialog).toHaveTextContent("Se quitará de todas las tareas");
 		await user.click(within(dialog).getByRole("button", { name: "Eliminar" }));

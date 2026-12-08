@@ -158,9 +158,14 @@ export function templateHandlers(db: FakeDb, h: TaskHandlerHelpers) {
 				: first.kind === "person"
 					? "body.assigneeIds"
 					: "body.fields";
-		return err(422, "validation", "La plantilla nombra algo que ya no existe", {
-			field,
-		});
+		return err(
+			422,
+			"validation",
+			"The template names something that no longer exists",
+			{
+				field,
+			},
+		);
 	};
 
 	return [

@@ -7,8 +7,8 @@ describe("Input", () => {
 	it("types, forwards props and disables", async () => {
 		render(<Input aria-label="n" placeholder="p" />);
 		const i = screen.getByLabelText("n");
-		await userEvent.type(i, "hola");
-		expect(i).toHaveValue("hola");
+		await userEvent.type(i, "hello");
+		expect(i).toHaveValue("hello");
 	});
 	it("reflects the invalid prop", () => {
 		render(<Input aria-label="n" invalid />);

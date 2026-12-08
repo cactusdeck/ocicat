@@ -7,7 +7,7 @@ import { MultiPicker } from "./MultiPicker";
 const ITEMS = [
 	{ id: "a", label: "Ana Pérez", hint: "ana@example.com" },
 	{ id: "b", label: "Beto Ruiz" },
-	{ id: "c", label: "Carla Gómez" },
+	{ id: "c", label: "Carla Gomez" },
 ];
 
 function Harness({
@@ -106,7 +106,7 @@ describe("MultiPicker", () => {
 		const user = userEvent.setup();
 		render(<Harness initial={["c"]} />);
 		const trigger = screen.getByRole("button", { name: /Asignados/ });
-		expect(trigger).toHaveTextContent("Carla Gómez");
+		expect(trigger).toHaveTextContent("Carla Gomez");
 		await user.click(trigger);
 		const popover = await screen.findByRole("dialog", { name: "Asignados" });
 		await user.keyboard("{ArrowDown}{ArrowDown}");
@@ -122,7 +122,7 @@ describe("MultiPicker", () => {
 		const user = userEvent.setup();
 		const many = Array.from({ length: 40 }, (_, i) => ({
 			id: `i${i}`,
-			label: `Persona ${i}`,
+			label: `Person ${i}`,
 		}));
 		// 20 picked (the even ones) at a limit of 20: every odd row is disabled.
 		const picked = many.filter((_, i) => i % 2 === 0).map((x) => x.id);

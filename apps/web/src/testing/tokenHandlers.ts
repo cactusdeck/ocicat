@@ -93,7 +93,7 @@ export function tokenHandlers(db: FakeDb, h: TokenHandlerHelpers) {
 				workspaceId: g.ws.id,
 			});
 			if (!parsed.success)
-				return err(422, "validation", "Revisa los datos", {
+				return err(422, "validation", "Check the data", {
 					field: String(parsed.error.issues[0]?.path[0] ?? ""),
 				});
 			const input = parsed.data;
@@ -124,7 +124,7 @@ export function tokenHandlers(db: FakeDb, h: TokenHandlerHelpers) {
 						(t.expiresAt === null || t.expiresAt > now),
 				).length >= MAX_TOKENS_PER_USER
 			)
-				return err(409, "conflict", "Ya tienes demasiados tokens activos");
+				return err(409, "conflict", "You already have too many active tokens");
 			const n = db.nextId++;
 			const prefix = material(8, n);
 			const stored: FakeToken = {

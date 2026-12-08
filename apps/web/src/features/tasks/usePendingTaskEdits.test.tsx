@@ -45,7 +45,7 @@ describe("usePendingTaskEdits", () => {
 				"PATCH /tasks/t1": {
 					status: 500,
 					code: "internal",
-					message: "No se pudo guardar",
+					message: "Could not save",
 				},
 			},
 		});
@@ -59,7 +59,7 @@ describe("usePendingTaskEdits", () => {
 		});
 		expect(ok).toBe(false);
 		expect(result.current.pending.size).toBe(0);
-		expect(await screen.findByText("No se pudo guardar")).toBeInTheDocument();
+		expect(await screen.findByText("Could not save")).toBeInTheDocument();
 	});
 
 	it("a newer change of the same task keeps its own value when the older one finishes", async () => {

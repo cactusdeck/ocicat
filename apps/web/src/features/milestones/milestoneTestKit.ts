@@ -15,7 +15,7 @@ export const gus = makeUser({
 });
 export const mia = makeUser({
 	id: "u4",
-	name: "Mía Ruiz",
+	name: "Mia Ruiz",
 	email: "mia@example.com",
 });
 
@@ -24,16 +24,16 @@ export const today = todayISO();
 export const day = (n: number) => addDays(today, n);
 
 /**
- * Workspace w1 with three milestones: "Beta" (due in 5 days, 3 of 4 tasks done), "Lanzamiento" (no date,
- * nothing in it) and "Piloto" (closed). Tasks 1-4 are in Beta; task 5 is in Piloto; task 6 has none.
+ * Workspace w1 with three milestones: "Beta" (due in 5 days, 3 of 4 tasks done), "Launch" (no date,
+ * nothing in it) and "Pilot" (closed). Tasks 1-4 are in Beta; task 5 is in Pilot; task 6 has none.
  */
 export const milestoneDb = (over: Record<string, unknown> = {}) => ({
 	milestones: [
 		makeMilestone({ id: "m1", name: "Beta", targetDate: day(5) }),
-		makeMilestone({ id: "m2", name: "Lanzamiento" }),
+		makeMilestone({ id: "m2", name: "Launch" }),
 		makeMilestone({
 			id: "m3",
-			name: "Piloto",
+			name: "Pilot",
 			targetDate: day(-20),
 			closedAt: 1_700_000_000_000,
 		}),
@@ -41,39 +41,39 @@ export const milestoneDb = (over: Record<string, unknown> = {}) => ({
 	tasks: [
 		makeTask({
 			number: 1,
-			title: "Hecha uno",
+			title: "Done one",
 			statusId: "p1-s4",
 			estimate: 5,
 			milestoneId: "m1",
 		}),
 		makeTask({
 			number: 2,
-			title: "Hecha dos",
+			title: "Done two",
 			statusId: "p1-s4",
 			estimate: 3,
 			milestoneId: "m1",
 		}),
 		makeTask({
 			number: 3,
-			title: "Hecha tres",
+			title: "Done three",
 			statusId: "p1-s4",
 			estimate: 2,
 			milestoneId: "m1",
 		}),
 		makeTask({
 			number: 4,
-			title: "Pendiente",
+			title: "Open item",
 			statusId: "p1-s1",
 			estimate: 10,
 			milestoneId: "m1",
 		}),
 		makeTask({
 			number: 5,
-			title: "De la prueba piloto",
+			title: "From the pilot run",
 			statusId: "p1-s4",
 			milestoneId: "m3",
 		}),
-		makeTask({ number: 6, title: "Tarea suelta", statusId: "p1-s1" }),
+		makeTask({ number: 6, title: "Loose task", statusId: "p1-s1" }),
 	],
 	...over,
 });

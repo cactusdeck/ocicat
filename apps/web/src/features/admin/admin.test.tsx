@@ -20,12 +20,12 @@ const bot = makeUser({
 	name: "Robot",
 	email: null,
 });
-const otro = makeWorkspace({ id: "w2", slug: "otro", name: "Otro espacio" });
+const other = makeWorkspace({ id: "w2", slug: "other", name: "Another space" });
 
-/** A fresh copy per test (the fake server edits what it is given). Ana runs the installation; "otro" has one admin who is switched off. */
+/** A fresh copy per test (the fake server edits what it is given). Ana runs the installation; "other" has one admin who is switched off. */
 const makeAdminDb = () => ({
 	users: [ana, beto, bot],
-	workspaces: [makeWorkspace(), otro],
+	workspaces: [makeWorkspace(), other],
 	members: {
 		w1: [makeMember(ana, "admin"), makeMember(beto, "member")],
 		w2: [makeMember({ ...beto, disabled: true }, "admin")],
@@ -77,7 +77,7 @@ describe("people", () => {
 		const robot = await rowOf("Robot");
 		expect(within(robot).getByText("Agente")).toBeInTheDocument();
 		expect(within(robot).getByText("Nunca")).toBeInTheDocument();
-		const ana2 = await rowOf("Ana Pérez");
+		const ana2 = await rowOf("Ana Perez");
 		expect(within(ana2).getByText("Sí")).toBeInTheDocument();
 		expect(within(ana2).getByText("Activa")).toBeInTheDocument();
 		await user.type(
@@ -142,9 +142,9 @@ describe("people", () => {
 
 	it("shows the server's 409 as it arrives when disabling yourself", async () => {
 		const { user } = await renderApp("/admin/people", { db: makeAdminDb() });
-		const row = await rowOf("Ana Pérez");
+		const row = await rowOf("Ana Perez");
 		await user.click(
-			within(row).getByRole("button", { name: "Acciones de Ana Pérez" }),
+			within(row).getByRole("button", { name: "Acciones de Ana Perez" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Desactivar" }),
@@ -205,7 +205,7 @@ describe("people", () => {
 				users: [ana, { ...beto, disabled: true }, bot],
 			},
 		});
-		for (const name of ["Robot", "Beto Ruiz", "Ana Pérez"]) {
+		for (const name of ["Robot", "Beto Ruiz", "Ana Perez"]) {
 			const row = await rowOf(name);
 			await user.click(
 				within(row).getByRole("button", { name: `Acciones de ${name}` }),
@@ -264,8 +264,8 @@ describe("people", () => {
 		);
 		await waitFor(() => expect(within(beto2).queryByText("Sí")).toBeNull());
 		await user.click(
-			within(await rowOf("Ana Pérez")).getByRole("button", {
-				name: "Acciones de Ana Pérez",
+			within(await rowOf("Ana Perez")).getByRole("button", {
+				name: "Acciones de Ana Perez",
 			}),
 		);
 		await user.click(
@@ -296,14 +296,14 @@ describe("spaces", () => {
 		const { user, db, path } = await renderApp("/admin/workspaces", {
 			db: makeAdminDb(),
 		});
-		const orphan = await rowOf("Otro espacio");
+		const orphan = await rowOf("Another space");
 		expect(within(orphan).getByText("Sin administrador")).toBeInTheDocument();
 		expect(
 			within(await rowOf("Acme")).queryByText("Sin administrador"),
 		).toBeNull();
 
 		await user.click(
-			within(orphan).getByRole("button", { name: "Acciones de Otro espacio" }),
+			within(orphan).getByRole("button", { name: "Acciones de Another space" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Hacerme administrador" }),
@@ -311,7 +311,7 @@ describe("spaces", () => {
 		await waitFor(() =>
 			expect(db.calls).toContainEqual({
 				method: "POST",
-				path: "/admin/workspaces/otro/claim",
+				path: "/admin/workspaces/other/claim",
 				body: undefined,
 			}),
 		);
@@ -322,12 +322,12 @@ describe("spaces", () => {
 		);
 
 		await user.click(
-			within(orphan).getByRole("button", { name: "Acciones de Otro espacio" }),
+			within(orphan).getByRole("button", { name: "Acciones de Another space" }),
 		);
 		await user.click(
 			await screen.findByRole("menuitem", { name: "Abrir miembros" }),
 		);
-		await waitFor(() => expect(path()).toBe("/w/otro/settings/members"));
+		await waitFor(() => expect(path()).toBe("/w/other/settings/members"));
 	});
 
 	it("does not offer to claim a space you already administer", async () => {
@@ -352,8 +352,8 @@ describe("spaces", () => {
 		const open = await screen.findByRole("button", { name: "Crear espacio" });
 		await user.click(open);
 		let dialog = await screen.findByRole("dialog", { name: "Nuevo espacio" });
-		await user.type(within(dialog).getByLabelText(/Nombre/), "Ventas");
-		await user.type(within(dialog).getByLabelText(/Dirección/), "otro");
+		await user.type(within(dialog).getByLabelText(/Nombre/), "Sales");
+		await user.type(within(dialog).getByLabelText(/Dirección/), "other");
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear espacio" }),
 		);
@@ -361,7 +361,7 @@ describe("spaces", () => {
 			await within(dialog).findByText("Ya existe un espacio con esa dirección"),
 		).toBeInTheDocument();
 		await user.clear(within(dialog).getByLabelText(/Dirección/));
-		await user.type(within(dialog).getByLabelText(/Dirección/), "ventas");
+		await user.type(within(dialog).getByLabelText(/Dirección/), "sales");
 		await user.click(
 			within(dialog).getByRole("button", { name: "Crear espacio" }),
 		);
@@ -369,10 +369,10 @@ describe("spaces", () => {
 			expect(db.calls.at(-1)).toMatchObject({
 				method: "POST",
 				path: "/workspaces",
-				body: { name: "Ventas", slug: "ventas" },
+				body: { name: "Sales", slug: "sales" },
 			}),
 		);
-		expect(await rowOf("Ventas")).toBeInTheDocument();
+		expect(await rowOf("Sales")).toBeInTheDocument();
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(open).toHaveFocus();
 		dialog = null as never;
@@ -380,7 +380,7 @@ describe("spaces", () => {
 
 	it("has no accessibility violations", async () => {
 		await renderApp("/admin/workspaces", { db: makeAdminDb() });
-		await screen.findByText("Otro espacio");
+		await screen.findByText("Another space");
 		await expectNoA11yViolations();
 	});
 });
@@ -392,7 +392,7 @@ describe("looking at a space as installation admin", () => {
 	};
 
 	it("shows the strip, and joining claims the space and asks for `me` again", async () => {
-		const { user, db } = await renderApp("/w/otro", { db: withProject });
+		const { user, db } = await renderApp("/w/other", { db: withProject });
 		expect(
 			await screen.findByText(
 				"Estás viendo este espacio como administrador de la instalación",
@@ -404,7 +404,7 @@ describe("looking at a space as installation admin", () => {
 		await waitFor(() =>
 			expect(db.calls).toContainEqual({
 				method: "POST",
-				path: "/admin/workspaces/otro/claim",
+				path: "/admin/workspaces/other/claim",
 				body: undefined,
 			}),
 		);
@@ -417,10 +417,10 @@ describe("looking at a space as installation admin", () => {
 		);
 		// Now it is one of their spaces.
 		await user.click(
-			await screen.findByRole("button", { name: /Espacio: Otro espacio/ }),
+			await screen.findByRole("button", { name: /Espacio: Another space/ }),
 		);
 		expect(
-			await screen.findByRole("menuitemcheckbox", { name: "Otro espacio" }),
+			await screen.findByRole("menuitemcheckbox", { name: "Another space" }),
 		).toBeInTheDocument();
 	});
 
@@ -433,7 +433,7 @@ describe("looking at a space as installation admin", () => {
 	});
 
 	it("a plain member who guesses the address gets not-found, with no strip", async () => {
-		await renderApp("/w/otro", {
+		await renderApp("/w/other", {
 			db: {
 				...makeAdminDb(),
 				users: [{ ...ana, isInstanceAdmin: false }, beto, bot],
@@ -448,7 +448,7 @@ describe("looking at a space as installation admin", () => {
 	});
 
 	it("an address that does not exist is not-found for an installation admin too", async () => {
-		await renderApp("/w/nada", { db: makeAdminDb() });
+		await renderApp("/w/nothing", { db: makeAdminDb() });
 		expect(
 			await screen.findByRole("heading", { name: "No encontramos esa página" }),
 		).toBeInTheDocument();

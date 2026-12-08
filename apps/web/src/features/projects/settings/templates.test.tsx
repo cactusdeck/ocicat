@@ -25,7 +25,7 @@ const calls = (
 	prefix: string,
 ) => db.calls.filter((c) => c.method === method && c.path.startsWith(prefix));
 
-describe("project settings: Plantillas", () => {
+describe("project settings: 'Plantillas'", () => {
 	it("is a tab of the project settings and says when there are none", async () => {
 		const { user, path } = await renderApp("/w/acme/p/PUL/settings");
 		await user.click(await screen.findByRole("link", { name: "Plantillas" }));
@@ -42,7 +42,7 @@ describe("project settings: Plantillas", () => {
 	it("lists the templates with their sub-task count", async () => {
 		await renderApp(URL, { db: { templates: [makeTemplate()] } });
 		const row = await screen.findByRole("listitem", {
-			name: "Informe de error",
+			name: "Bug report",
 		});
 		expect(within(row).getByText("2 sub-tareas")).toBeInTheDocument();
 	});
@@ -57,7 +57,7 @@ describe("project settings: Plantillas", () => {
 		});
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre de la plantilla" }),
-			"Informe de error",
+			"Bug report",
 		);
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Título" }),
@@ -69,14 +69,14 @@ describe("project settings: Plantillas", () => {
 		await user.click(await screen.findByRole("option", { name: "Alta" }));
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Sub-tarea nueva" }),
-			"Reproducir",
+			"Reproduce",
 		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Añadir sub-tarea" }),
 		);
 		expect(
 			within(dialog).getByRole("button", {
-				name: "Quitar la sub-tarea Reproducir",
+				name: "Quitar la sub-tarea Reproduce",
 			}),
 		).toBeInTheDocument();
 		await user.click(
@@ -84,7 +84,7 @@ describe("project settings: Plantillas", () => {
 		);
 		await waitFor(() => expect(db.templates).toHaveLength(1));
 		expect(calls(db, "POST", "/projects/p1/templates")[0]?.body).toEqual({
-			name: "Informe de error",
+			name: "Bug report",
 			body: {
 				type: "task",
 				title: "Error: ",
@@ -94,11 +94,11 @@ describe("project settings: Plantillas", () => {
 				assigneeIds: [],
 				estimate: null,
 				fields: {},
-				subtasks: ["Reproducir"],
+				subtasks: ["Reproduce"],
 			},
 		});
 		expect(
-			await screen.findByRole("listitem", { name: "Informe de error" }),
+			await screen.findByRole("listitem", { name: "Bug report" }),
 		).toBeInTheDocument();
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
@@ -115,7 +115,7 @@ describe("project settings: Plantillas", () => {
 		});
 		await user.type(
 			within(dialog).getByRole("textbox", { name: "Nombre de la plantilla" }),
-			"informe de ERROR",
+			"bug REPORT",
 		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Guardar plantilla" }),
@@ -130,7 +130,7 @@ describe("project settings: Plantillas", () => {
 			db: { templates: [makeTemplate()] },
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Editar Informe de error" }),
+			await screen.findByRole("button", { name: "Editar Bug report" }),
 		);
 		const dialog = await screen.findByRole("dialog", {
 			name: "Editar plantilla",
@@ -138,27 +138,27 @@ describe("project settings: Plantillas", () => {
 		const name = within(dialog).getByRole("textbox", {
 			name: "Nombre de la plantilla",
 		});
-		expect(name).toHaveValue("Informe de error");
+		expect(name).toHaveValue("Bug report");
 		expect(within(dialog).getByRole("textbox", { name: "Título" })).toHaveValue(
 			"Error: ",
 		);
 		await user.clear(name);
-		await user.type(name, "Fallo");
+		await user.type(name, "Failure");
 		await user.click(
 			within(dialog).getByRole("button", {
-				name: "Quitar la sub-tarea Reproducir",
+				name: "Quitar la sub-tarea Reproduce",
 			}),
 		);
 		await user.click(
 			within(dialog).getByRole("button", { name: "Guardar plantilla" }),
 		);
-		await waitFor(() => expect(db.templates[0]?.name).toBe("Fallo"));
+		await waitFor(() => expect(db.templates[0]?.name).toBe("Failure"));
 		const sent = calls(db, "PATCH", "/templates/tp1")[0]?.body as {
 			name: string;
 			body: { subtasks: string[]; title: string };
 		};
-		expect(sent.name).toBe("Fallo");
-		expect(sent.body.subtasks).toEqual(["Corregir"]);
+		expect(sent.name).toBe("Failure");
+		expect(sent.body.subtasks).toEqual(["Fix"]);
 		expect(sent.body.title).toBe("Error: ");
 	});
 
@@ -167,16 +167,16 @@ describe("project settings: Plantillas", () => {
 			db: { templates: [makeTemplate()] },
 		});
 		await user.click(
-			await screen.findByRole("button", { name: "Borrar Informe de error" }),
+			await screen.findByRole("button", { name: "Borrar Bug report" }),
 		);
 		const dialog = await screen.findByRole("dialog", {
-			name: "¿Borrar la plantilla Informe de error?",
+			name: "¿Borrar la plantilla Bug report?",
 		});
 		await user.click(within(dialog).getByRole("button", { name: "Borrar" }));
 		await waitFor(() => expect(db.templates).toHaveLength(0));
 		expect(calls(db, "DELETE", "/templates/tp1")).toHaveLength(1);
 		expect(
-			await screen.findByText("Se borró la plantilla Informe de error"),
+			await screen.findByText("Se borró la plantilla Bug report"),
 		).toBeInTheDocument();
 	});
 
@@ -201,7 +201,7 @@ describe("project settings: Plantillas", () => {
 			db: { ...asGuest, templates: [makeTemplate()] },
 		});
 		expect(
-			await screen.findByRole("listitem", { name: "Informe de error" }),
+			await screen.findByRole("listitem", { name: "Bug report" }),
 		).toBeInTheDocument();
 		expect(
 			screen.getByText("Como invitado solo puedes ver las plantillas."),
@@ -220,7 +220,7 @@ describe("template form while the field list is not known", () => {
 	const open = async (db: Record<string, unknown>) => {
 		const result = await renderApp(URL, { db });
 		await result.user.click(
-			await screen.findByRole("button", { name: "Editar Informe de error" }),
+			await screen.findByRole("button", { name: "Editar Bug report" }),
 		);
 		const dialog = await screen.findByRole("dialog", {
 			name: "Editar plantilla",

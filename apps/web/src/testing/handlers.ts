@@ -282,9 +282,9 @@ export interface FakeDb {
 	searchLatency?: number;
 	/** Whether new invitations are emailed. */
 	emailed: boolean;
-	/** Administración → Correo: the environment's and the saved SMTP settings (keep `instance.mail` in step). */
+	/** «Administración → Correo»: the environment's and the saved SMTP settings (keep `instance.mail` in step). */
 	mail: FakeMail;
-	/** Administración → Licencia: the status, and the keys and module files the fake accepts. */
+	/** «Administración → Licencia»: the status, and the keys and module files the fake accepts. */
 	license: FakeLicense;
 	/** The token POST /setup needs when `instance.setupTokenRequired` is on. */
 	setupToken: string;
@@ -330,7 +330,7 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 			makeProject({
 				id: "p2",
 				key: "OPS",
-				name: "Operaciones",
+				name: "Operations",
 				color: "blue",
 				icon: "briefcase",
 				description: "",
@@ -338,10 +338,10 @@ export function makeDb(over: Partial<FakeDb> = {}): FakeDb {
 			makeProject({
 				id: "p3",
 				key: "OLD",
-				name: "Archivo viejo",
+				name: "Old archive",
 				color: "brown",
 				icon: "book",
-				description: "Ya terminó",
+				description: "Already finished",
 				archivedAt: 1_700_000_100_000,
 			}),
 		],
@@ -447,7 +447,7 @@ export function handlersFor(db: FakeDb) {
 		hasPassword: db.passwords[user.id] !== undefined,
 		notifyPrefs: db.notifyPrefs[user.id] ?? DEFAULT_NOTIFY_PREFS,
 	});
-	const unauth = () => err(401, "unauthenticated", "Necesitas iniciar sesión");
+	const unauth = () => err(401, "unauthenticated", "You need to sign in");
 	const ws = (ref: string | readonly string[] | undefined) =>
 		db.workspaces.find((w) => w.id === ref || w.slug === ref);
 	/** Installation admins act as admins of every space, member or not (the server's policy). */
@@ -464,7 +464,7 @@ export function handlersFor(db: FakeDb) {
 			? { ...w, tokenWritesPaused: true }
 			: w;
 	const forbidden = () =>
-		err(403, "forbidden", "No tienes permiso para hacer eso");
+		err(403, "forbidden", "You do not have permission for that");
 	const id = (prefix: string) => `${prefix}${db.nextId++}`;
 	const roleOf = (wsId: string, userId: string) =>
 		db.members[wsId]?.find((m) => m.user.id === userId)?.role;
@@ -1410,7 +1410,7 @@ export function handlersFor(db: FakeDb) {
 			const existing = statusesOf(found.project.id);
 			const name = (b.name ?? "").trim();
 			if (name === "" || name.length > 40) {
-				return err(422, "validation", "El nombre no es válido", {
+				return err(422, "validation", "The name is not valid", {
 					field: "name",
 				});
 			}
@@ -1607,7 +1607,7 @@ export function handlersFor(db: FakeDb) {
 			if (bad) return bad;
 			const name = (b.name ?? "").trim();
 			if (name === "" || name.length > 40) {
-				return err(422, "validation", "El nombre no es válido", {
+				return err(422, "validation", "The name is not valid", {
 					field: "name",
 				});
 			}
@@ -1691,7 +1691,7 @@ export function handlersFor(db: FakeDb) {
 			const cursor = url.searchParams.get("cursor");
 			const offset = cursor === null ? 0 : Number(cursor);
 			if (!Number.isInteger(offset) || offset < 0) {
-				return err(422, "validation", "Cursor no válido", { field: "cursor" });
+				return err(422, "validation", "Invalid cursor", { field: "cursor" });
 			}
 			const statusId = url.searchParams.get("statusId");
 			const q = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
@@ -1743,7 +1743,7 @@ export function handlersFor(db: FakeDb) {
 				return err(409, "conflict", "El proyecto está archivado");
 			const title = (b.title ?? "").trim();
 			if (title === "" || title.length > 200) {
-				return err(422, "validation", "El título no es válido", {
+				return err(422, "validation", "The title is not valid", {
 					field: "title",
 				});
 			}
@@ -1754,13 +1754,13 @@ export function handlersFor(db: FakeDb) {
 				return err(
 					422,
 					"validation",
-					"La tarea padre debe ser del mismo proyecto",
+					"The parent task must be in the same project",
 					{ field: "parentId" },
 				);
 			}
 			const type = (b.type ?? "task") as TaskType;
 			if (!(TASK_TYPES as readonly string[]).includes(type)) {
-				return err(422, "validation", "Ese tipo no existe", {
+				return err(422, "validation", "That type does not exist", {
 					field: "type",
 					valid: TASK_TYPES,
 				});
@@ -1818,9 +1818,14 @@ export function handlersFor(db: FakeDb) {
 				? projectStatuses.find((x) => x.id === b.statusId)
 				: projectStatuses.find((x) => x.category === "unstarted");
 			if (!status) {
-				return err(422, "validation", "Ese estado no existe en el proyecto", {
-					field: "statusId",
-				});
+				return err(
+					422,
+					"validation",
+					"That status does not exist in the project",
+					{
+						field: "statusId",
+					},
+				);
 			}
 			const inProject = db.tasks.filter(
 				(task) => task.projectId === project.id,
