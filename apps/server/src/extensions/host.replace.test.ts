@@ -138,6 +138,7 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 			id: "sample",
 			version: "2.0.0",
 			message: "setup falló a propósito",
+			text: expect.any(Object),
 		});
 		expect(calls).toEqual(["sample:setup"]);
 		expect(w.host.status()).toEqual({
@@ -323,8 +324,8 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 		});
 		const status = await again.activate(sampleExtension({ version: "1.0.0" }));
 		expect(status).toMatchObject({ state: "failed", version: "1.0.0" });
-		expect(status.state === "failed" && status.message).toContain(
-			"data from a newer version of the module",
+		expect(status.state === "failed" && status.text.es).toContain(
+			"datos de una versión más nueva del módulo",
 		);
 	});
 });
@@ -501,7 +502,7 @@ describe("setup and start have 15 s (C6)", { timeout: 30_000 }, () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(await attempt).toMatchObject({
 			state: "failed",
-			message: "La extensión no terminó setup en 15 s.",
+			text: { es: "La extensión no terminó setup en 15 s." },
 		});
 		vi.useRealTimers();
 		expect((await w.host.activate(sampleExtension())).state).toBe("active");
@@ -550,7 +551,7 @@ describe("setup and start have 15 s (C6)", { timeout: 30_000 }, () => {
 		expect(await attempt).toMatchObject({
 			state: "failed",
 			id: "dos",
-			message: "La extensión no terminó start en 15 s.",
+			text: { es: "La extensión no terminó start en 15 s." },
 		});
 		expect(w.host.status()).toMatchObject({ state: "active", id: "uno" });
 		expect(calls.filter((c) => c === "uno:start")).toHaveLength(2);

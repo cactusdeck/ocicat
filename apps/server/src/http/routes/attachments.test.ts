@@ -181,6 +181,7 @@ describe("attachment routes", () => {
 			"a.png",
 			"image/png",
 			PNG,
+			{ "accept-language": "es" },
 		);
 		expect(res.status).toBe(507);
 		expect(json(res)).toMatchObject({

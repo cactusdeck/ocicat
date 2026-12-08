@@ -159,7 +159,10 @@ export function oauthRoutes({
 		const name = c.req.param("provider") ?? "";
 		const client = isProviderName(name) ? providers[name] : undefined;
 		if (!isProviderName(name) || !client)
-			throw new PulsoError("not_found", "Ese proveedor no está configurado");
+			throw new PulsoError("not_found", {
+				es: "Ese proveedor no está configurado",
+				en: "That provider is not configured",
+			});
 		return { name, client };
 	}
 

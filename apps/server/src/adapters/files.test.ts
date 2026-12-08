@@ -148,7 +148,10 @@ describe("createDiskFileStore", () => {
 			files.put(key, { byteLength: 100 * 1024 * 1024 } as Uint8Array),
 		).rejects.toMatchObject({
 			code: "storage_full",
-			message: expect.stringContaining("se est\u00e1 quedando sin espacio"),
+			text: {
+				es: expect.stringContaining("se est\u00e1 quedando sin espacio"),
+				en: expect.stringContaining("running out of disk space"),
+			},
 		});
 		expect(existsSync(dir) ? readdirSync(dir) : []).toEqual([]);
 		await files.put(key, new Uint8Array(1024));
@@ -247,7 +250,7 @@ describe("createDiskFileStore", () => {
 			}),
 		).rejects.toMatchObject({
 			code: "storage_full",
-			message: expect.stringContaining("se está quedando sin espacio"),
+			text: { es: expect.stringContaining("se está quedando sin espacio") },
 		});
 		// At the start, after 8 MiB (enough), after 16 MiB (not enough).
 		expect(asked).toBe(3);

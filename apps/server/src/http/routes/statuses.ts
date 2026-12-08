@@ -66,7 +66,10 @@ export function statusRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 		if (!replacement)
 			throw new PulsoError(
 				"validation",
-				"Indica el estado de reemplazo en «replacement»",
+				{
+					es: "Indica el estado de reemplazo en «replacement»",
+					en: "Give the replacement status in «replacement»",
+				},
 				{ field: "replacement" },
 			);
 		await deleteStatus(ctx, actor, c.req.param("id"), {

@@ -6,7 +6,12 @@ export function includeOf(c: Context): "open" | "all" {
 	const v = c.req.query("include");
 	if (v === undefined || v === "open") return "open";
 	if (v === "all") return "all";
-	throw new PulsoError("validation", "«include» es «open» o «all»", {
-		field: "include",
-	});
+	throw new PulsoError(
+		"validation",
+		{
+			es: "«include» es «open» o «all»",
+			en: "«include» is «open» or «all»",
+		},
+		{ field: "include" },
+	);
 }

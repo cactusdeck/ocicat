@@ -210,7 +210,7 @@ describe("a brand the host cannot take", () => {
 			const status = await w.t.extensions.activate(branded(brand));
 			expect(status).toMatchObject({
 				state: "failed",
-				message: expect.stringContaining(says as string),
+				text: { es: expect.stringContaining(says as string) },
 			});
 			expect(w.t.ctx.hooks.brand).toBeNull();
 			expect((await w.instance()).branding).toEqual(COMMUNITY);

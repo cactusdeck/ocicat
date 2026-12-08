@@ -61,10 +61,10 @@ export function authRoutes({
 		// Before anything else: whoever reaches a fresh public instance first
 		// must not be able to claim it without the link printed in the console.
 		if (setupGate.required() && !setupGate.verify(fields?.setupToken))
-			throw new PulsoError(
-				"setup_token_required",
-				`Para configurar ${appNameOf(ctx)} usa el enlace que aparece en la consola del servidor`,
-			);
+			throw new PulsoError("setup_token_required", {
+				es: `Para configurar ${appNameOf(ctx)} usa el enlace que aparece en la consola del servidor`,
+				en: `To set up ${appNameOf(ctx)} use the link shown in the server console`,
+			});
 		if (fields) delete fields.setupToken;
 		const { sessionToken, ...result } = await setup(ctx, body as SetupInput);
 		setupGate.close();

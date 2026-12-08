@@ -280,6 +280,7 @@ describe("export routes", () => {
 		const res = await w.t.app.request(`/api/v1${path}`, {
 			headers: {
 				cookie: [...who.cookies].map(([k, v]) => `${k}=${v}`).join("; "),
+				"accept-language": "es",
 			},
 		});
 		const reader = res.status === 200 ? res.body?.getReader() : undefined;

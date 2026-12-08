@@ -176,6 +176,7 @@ describe("an abandoned call", { timeout: 30_000 }, () => {
 		const token = await mintToken(r.ana, r.ws.id);
 		const script = createClient(r.t.app, r.t.config.publicUrl, {
 			origin: null,
+			lang: "es",
 		});
 		const answers = [
 			r.ana.get("/api/v1/ext/sample/hung"),

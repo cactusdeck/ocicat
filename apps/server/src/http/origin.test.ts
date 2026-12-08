@@ -18,11 +18,10 @@ describe("origin check", () => {
 	it("rejects other origins on every unsafe method with 403 forbidden", async () => {
 		const { client } = await probeApp();
 		for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
-			const res = await client({ origin: "https://evil.example" }).request(
-				method,
-				"/probe",
-				{},
-			);
+			const res = await client({
+				origin: "https://evil.example",
+				lang: "es",
+			}).request(method, "/probe", {});
 			expect(res.status).toBe(403);
 			expect(res.body).toEqual({
 				error: { code: "forbidden", message: "Origen no permitido" },

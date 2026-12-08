@@ -11,6 +11,7 @@ import { MODULE_MAX_BYTES } from "../../license/moduleFile";
 import type { RouteDeps } from "../app";
 import { readJson } from "../body";
 import { closingResponse } from "../closing";
+import { languageOf } from "../errors";
 import { type AppEnv, requireActor } from "../session";
 
 const instance = { type: "instance" } as const;
@@ -46,14 +47,15 @@ export function licenseRoutes({
 		try {
 			return c.json(await work(license));
 		} catch (e) {
-			if (e instanceof HostClosingError) return closingResponse(appNameOf(ctx));
+			if (e instanceof HostClosingError)
+				return closingResponse(c, appNameOf(ctx));
 			throw e;
 		}
 	};
 
 	routes.get("/admin/license", async (c) => {
 		await admin(c);
-		return c.json(await license.status());
+		return c.json(await license.status(languageOf(c)));
 	});
 
 	routes.put("/admin/license/key", async (c) => {
@@ -67,18 +69,21 @@ export function licenseRoutes({
 		if (!input.success)
 			throw new PulsoError(
 				"validation",
-				"Pega la clave de licencia completa.",
+				{
+					es: "Pega la clave de licencia completa.",
+					en: "Paste the whole license key.",
+				},
 				{
 					field: "key",
 					problem: "malformed",
 				},
 			);
-		return changing(c, (m) => m.setKey(actor, input.data.key));
+		return changing(c, (m) => m.setKey(actor, input.data.key, languageOf(c)));
 	});
 
 	routes.delete("/admin/license/key", async (c) => {
 		const actor = await admin(c);
-		return changing(c, (m) => m.removeKey(actor));
+		return changing(c, (m) => m.removeKey(actor, languageOf(c)));
 	});
 
 	routes.post("/admin/license/module", async (c) => {
@@ -93,12 +98,12 @@ export function licenseRoutes({
 			},
 		);
 		if (bytes instanceof Response) return bytes;
-		return changing(c, (m) => m.installModule(actor, bytes));
+		return changing(c, (m) => m.installModule(actor, bytes, languageOf(c)));
 	});
 
 	routes.delete("/admin/license/module", async (c) => {
 		const actor = await admin(c);
-		return changing(c, (m) => m.removeModule(actor));
+		return changing(c, (m) => m.removeModule(actor, languageOf(c)));
 	});
 
 	return routes;

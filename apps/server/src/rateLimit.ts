@@ -53,7 +53,10 @@ export function createRateLimiter(options: {
 		if (w && w.count >= options.limit) {
 			throw new PulsoError(
 				"rate_limited",
-				"Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+				{
+					es: "Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+					en: "Too many attempts. Try again in a few minutes.",
+				},
 				{
 					retryAfterSeconds: Math.ceil((w.start + options.windowMs - t) / 1000),
 				},

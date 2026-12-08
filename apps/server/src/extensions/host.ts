@@ -24,18 +24,21 @@ import {
 	EXTENSION_ID,
 	PulsoError,
 	readableError,
+	type Text,
 	thrownMessage,
+	thrownText,
 } from "@cactusdeck/pulso-shared";
 import * as orm from "drizzle-orm";
 import * as pgCore from "drizzle-orm/pg-core";
 import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
+import { BootError } from "../db";
 import { sanitizeNext } from "../http/routes/oauth";
 import { sessionCookieName, setSessionCookie } from "../http/session";
 import { IN_FLIGHT_WAIT_MS } from "../intake";
 import type { JobStep } from "../jobs";
-import { failure } from "../mcp/format";
+import { failure, pick, storedLocale } from "../mcp/format";
 import { runHeldTool } from "../mcp/tools";
 import {
 	MCP_NAME,
@@ -50,7 +53,7 @@ import {
 	publishedExtension,
 	publishedMethods,
 } from "./published";
-import { type ModuleTool, plannedTools } from "./tools";
+import { invalidParts, type ModuleTool, plannedTools } from "./tools";
 import {
 	type BeforeTool,
 	type BrandParts,
@@ -276,11 +279,30 @@ export const ACTIVATION_WAIT_MS = 15_000;
 
 /** `activate` once the host is closed (a shutdown is under way): the server answers 503. */
 export class HostClosingError extends Error {
+	readonly text: Text = {
+		es: "Pulso se está cerrando: no se activa ningún módulo.",
+		en: "Pulso is shutting down: no module is turned on.",
+	};
+
 	constructor() {
-		super("Pulso se está cerrando: no se activa ningún módulo.");
+		super("Pulso is shutting down: no module is turned on.");
 		this.name = "HostClosingError";
 	}
 }
+
+/** Why something thrown while a module was turned on or off, for a person. Never throws. */
+export function reasonOf(thrown: unknown): Text {
+	try {
+		if (thrown instanceof HostClosingError || thrown instanceof BootError)
+			return thrown.text;
+	} catch {
+		// A module's own, hostile to `instanceof`.
+	}
+	return thrownText(thrown);
+}
+
+/** What `setup` returned, or a step it did not finish: why the module does not take. */
+const invalid = (text: Text) => new PulsoError("validation", text);
 
 const NO_TOOLS: readonly ModuleTool[] = [];
 
@@ -297,7 +319,7 @@ const TOKEN_METHODS = new Set([
 /** Plain segments, or `:` alone for any one: nothing a regular expression reads otherwise, dots aside. */
 const RULE_PATH = /^\/$|^(?:\/(?::|[A-Za-z0-9_~-][A-Za-z0-9._~-]*))+$/;
 
-const forbidden = (message: string) => new PulsoError("forbidden", message);
+const forbidden = (message: Text) => new PulsoError("forbidden", message);
 
 // What the module throws reaches Community's own catches, in requests and in
 // background work alike (live delivery, cycles, imports, mail): there it
@@ -373,13 +395,17 @@ const isLoginLabel = (value: unknown): value is string =>
  * installation: short labels of one line, and paths that become links to the
  * extension's own routes. Each field is read once.
  */
-function loginMethodsOf(value: unknown): LoginMethod[] | string {
-	if (!Array.isArray(value)) return "no es una lista";
+function loginMethodsOf(value: unknown): LoginMethod[] | Text {
+	if (!Array.isArray(value))
+		return { es: "no es una lista", en: "it is not a list" };
 	// Its length read once, and walked by index up to it: neither an iterator
 	// of its own nor a length that changes makes it more than the 50.
 	const count: number = value.length;
 	if (count > LOGIN_METHODS_MAX)
-		return `hay más de ${LOGIN_METHODS_MAX} botones`;
+		return {
+			es: `hay más de ${LOGIN_METHODS_MAX} botones`,
+			en: `there are more than ${LOGIN_METHODS_MAX} buttons`,
+		};
 	const methods: LoginMethod[] = [];
 	const ids = new Set<string>();
 	for (let i = 0; i < count; i++) {
@@ -390,11 +416,20 @@ function loginMethodsOf(value: unknown): LoginMethod[] | string {
 		const es = label?.es;
 		const en = label?.en;
 		if (typeof id !== "string" || !LOGIN_METHOD_ID.test(id) || ids.has(id))
-			return "cada botón lleva un id sin repetir de minúsculas, cifras y guiones (hasta 64)";
+			return {
+				es: "cada botón lleva un id sin repetir de minúsculas, cifras y guiones (hasta 64)",
+				en: "each button needs a unique id of lowercase letters, digits and hyphens (up to 64)",
+			};
 		if (!isLoginLabel(es) || !isLoginLabel(en))
-			return `cada botón lleva label { es, en }, cada una de una línea de 1 a ${LOGIN_LABEL_MAX} caracteres, sin caracteres de control ni de formato (los de ancho cero y los bidi)`;
+			return {
+				es: `cada botón lleva label { es, en }, cada una de una línea de 1 a ${LOGIN_LABEL_MAX} caracteres, sin caracteres de control ni de formato (los de ancho cero y los bidi)`,
+				en: `each button needs label { es, en }, each one a single line of 1 to ${LOGIN_LABEL_MAX} characters, without control or format characters (zero-width and bidi ones)`,
+			};
 		if (typeof path !== "string" || !isPlainPath(methodPath(path)))
-			return "cada botón lleva una ruta simple de las rutas del módulo";
+			return {
+				es: "cada botón lleva una ruta simple de las rutas del módulo",
+				en: "each button needs a plain path of the module's routes",
+			};
 		ids.add(id);
 		methods.push({ id, label: { es, en }, path });
 	}
@@ -403,14 +438,19 @@ function loginMethodsOf(value: unknown): LoginMethod[] | string {
 
 /** Throws when `parts` is not what `setup` must return (only the pieces the host plugs in here). */
 function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
-	const bad = (what: string): never => {
-		throw new Error(`La extensión devolvió piezas no válidas: ${what}.`);
+	/** `what` as a plain string is a name of the contract: the same in both. */
+	const bad = (what: Text | string): never => {
+		throw invalid(invalidParts(what));
 	};
-	if (typeof parts !== "object" || parts === null) bad("no es un objeto");
+	if (typeof parts !== "object" || parts === null)
+		bad({ es: "no es un objeto", en: "it is not an object" });
 	const p = parts as Record<string, unknown>;
 	const optionalFunction = (key: string) => {
 		if (p[key] !== undefined && typeof p[key] !== "function")
-			bad(`${key} no es una función`);
+			bad({
+				es: `${key} no es una función`,
+				en: `${key} is not a function`,
+			});
 	};
 	for (const key of ["policy", "beforeTool", "start", "stop", "dispose"])
 		optionalFunction(key);
@@ -421,7 +461,10 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 			const list = hooks[key];
 			if (list === undefined) continue;
 			if (!Array.isArray(list) || list.some((f) => typeof f !== "function"))
-				bad(`hooks.${key} no es una lista de funciones`);
+				bad({
+					es: `hooks.${key} no es una lista de funciones`,
+					en: `hooks.${key} is not a list of functions`,
+				});
 		}
 	}
 	if (p.tokenActions !== undefined) {
@@ -447,28 +490,41 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 					typeof (s as JobStep).run !== "function",
 			)
 		)
-			bad("maintenance no es una lista de pasos { name, run }");
+			bad({
+				es: "maintenance no es una lista de pasos { name, run }",
+				en: "maintenance is not a list of { name, run } steps",
+			});
 	}
 	if (p.routes !== undefined) {
 		const app = p.routes as { fetch?: unknown; routes?: unknown } | null;
 		if (typeof app?.fetch !== "function" || !Array.isArray(app.routes))
-			bad("routes no es una aplicación de Hono");
+			bad({
+				es: "routes no es una aplicación de Hono",
+				en: "routes is not a Hono app",
+			});
 	}
 	if (p.bearerRules !== undefined && !Array.isArray(p.bearerRules))
-		bad("bearerRules no es una lista");
+		bad({ es: "bearerRules no es una lista", en: "bearerRules is not a list" });
 	if (p.publicPosts !== undefined && !Array.isArray(p.publicPosts))
-		bad("publicPosts no es una lista");
+		bad({ es: "publicPosts no es una lista", en: "publicPosts is not a list" });
 	if (p.loginMethods !== undefined) {
 		const methods = loginMethodsOf(p.loginMethods);
-		if (typeof methods === "string") bad(`loginMethods: ${methods}`);
+		if (!Array.isArray(methods))
+			bad({
+				es: `loginMethods: ${methods.es}`,
+				en: `loginMethods: ${methods.en}`,
+			});
 	}
 	if (p.brand !== undefined) {
 		if (typeof p.brand !== "object" || p.brand === null)
-			bad("brand no es un objeto");
+			bad({ es: "brand no es un objeto", en: "brand is not an object" });
 		const brand = p.brand as Record<string, unknown>;
 		for (const key of ["css", "mail", "mailFooter"])
 			if (brand[key] !== undefined && typeof brand[key] !== "function")
-				bad(`brand.${key} no es una función`);
+				bad({
+					es: `brand.${key} no es una función`,
+					en: `brand.${key} is not a function`,
+				});
 	}
 	if (p.web !== undefined) {
 		const web = p.web as { entry?: unknown; asset?: unknown } | null;
@@ -477,7 +533,10 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 			!isPlainPath(web.entry) ||
 			typeof web.asset !== "function"
 		)
-			bad("web no trae una entrada relativa y una función asset");
+			bad({
+				es: "web no trae una entrada relativa y una función asset",
+				en: "web does not have a relative entry and an asset function",
+			});
 	}
 	if (p.migrations !== undefined) {
 		const all = p.migrations as Record<string, unknown> | null;
@@ -492,7 +551,10 @@ function checkParts(parts: unknown, ctx: Ctx): asserts parts is ExtensionParts {
 					typeof m.sql !== "string",
 			)
 		)
-			bad(`no trae migraciones para ${ctx.dialect}`);
+			bad({
+				es: `no trae migraciones para ${ctx.dialect}`,
+				en: `it has no migrations for ${ctx.dialect}`,
+			});
 	}
 }
 
@@ -591,16 +653,21 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		// Never `c.env`: the module may rewrite it, and nesting an app loses it.
 		const caller = callers.get(c.req.raw);
 		if (!caller)
-			throw forbidden(
-				"Pulso no reconoce esta petición: el inicio de sesión necesita la que recibió el módulo",
-			);
+			throw forbidden({
+				es: "Pulso no reconoce esta petición: el inicio de sesión necesita la que recibió el módulo",
+				en: "Pulso does not recognize this request: signing in needs the one the module received",
+			});
 		if (runningCall.getStore() !== caller.callId)
-			throw forbidden(
-				"Esta petición es de otra llamada: el inicio de sesión se hace desde la suya",
-			);
+			throw forbidden({
+				es: "Esta petición es de otra llamada: el inicio de sesión se hace desde la suya",
+				en: "This request belongs to another call: sign in from its own",
+			});
 		// A token must not turn into a session, whoever it belongs to.
 		if (caller.withToken)
-			throw forbidden("Un token no puede iniciar una sesión");
+			throw forbidden({
+				es: "Un token no puede iniciar una sesión",
+				en: "A token cannot start a session",
+			});
 		const location = locationOf(
 			deps.config.publicUrl,
 			sanitizeNext(options?.next ?? undefined),
@@ -640,13 +707,21 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				// A shutdown past its bound: it would end after the policy is gone.
 				if (plan && draining && (plan.sealed || waitLeft() === 0))
 					return failure(
-						"Pulso se está cerrando: la herramienta no se ejecutó.",
+						pick(
+							await storedLocale(ctx, actor),
+							"Pulso se está cerrando: la herramienta no se ejecutó.",
+							"Pulso is shutting down: the tool did not run.",
+						),
 					);
 				// Not from `setup`, nor once this activation is out: its data may already be gone.
 				const call = plan?.live && plan === plugged ? enter() : null;
 				if (!plan || !call)
 					return failure(
-						"La extensión no está activa: la herramienta no se ejecutó.",
+						pick(
+							await storedLocale(ctx, actor),
+							"La extensión no está activa: la herramienta no se ejecutó.",
+							"The extension is not active: the tool did not run.",
+						),
 					);
 				const { timeZone } = deps.config;
 				const run = runHeldTool(
@@ -678,17 +753,17 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 						"guardTokenWrites va dentro de runTx, con su transacción.",
 					);
 				if (who !== null && who !== "agents" && who !== "all")
-					throw new PulsoError(
-						"validation",
-						"La pausa es para «agents», «all» o null.",
-					);
+					throw new PulsoError("validation", {
+						es: "La pausa es para «agents», «all» o null.",
+						en: "The pause is for “agents”, “all” or null.",
+					});
 				// Read in the caller's transaction: plugging in and out wait for it.
 				const plan = own();
 				if (!plan?.live || plan !== plugged)
-					throw new PulsoError(
-						"conflict",
-						"La extensión no está activa: la pausa no se cambió.",
-					);
+					throw new PulsoError("conflict", {
+						es: "La extensión no está activa: la pausa no se cambió.",
+						en: "The extension is not active: the pause was not changed.",
+					});
 				await setTokenWriteGuard(
 					ctx,
 					tx,
@@ -785,11 +860,11 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		value: unknown,
 	): ReturnType<HostApi["auth"]["setLoginMethods"]> => {
 		const methods = loginMethodsOf(value);
-		if (typeof methods === "string")
-			throw new PulsoError(
-				"validation",
-				`Los botones de inicio de sesión no son válidos: ${methods}.`,
-			);
+		if (!Array.isArray(methods))
+			throw new PulsoError("validation", {
+				es: `Los botones de inicio de sesión no son válidos: ${methods.es}.`,
+				en: `The sign-in buttons are not valid: ${methods.en}.`,
+			});
 		const plan = own();
 		// Not from `setup`, nor once this activation is out: the buttons are another's.
 		if (!plan?.live || plan !== plugged) return { applied: false };
@@ -865,8 +940,11 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		const { policy } = parts;
 		// Checked by `checkParts` just before, in the same synchronous step.
 		const methods = loginMethodsOf(parts.loginMethods ?? []);
-		if (typeof methods === "string")
-			throw new Error(`loginMethods no válidos: ${methods}`);
+		if (!Array.isArray(methods))
+			throw invalid({
+				es: `loginMethods no válidos: ${methods.es}`,
+				en: `invalid loginMethods: ${methods.en}`,
+			});
 		const plan: Plugged = {
 			ext,
 			parts,
@@ -1207,9 +1285,10 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			clearTimeout(timer);
 		}
 		late?.(run);
-		throw new Error(
-			`La extensión no terminó ${what} en ${ACTIVATION_WAIT_MS / 1000} s.`,
-		);
+		throw invalid({
+			es: `La extensión no terminó ${what} en ${ACTIVATION_WAIT_MS / 1000} s.`,
+			en: `The extension did not finish ${what} within ${ACTIVATION_WAIT_MS / 1000} s.`,
+		});
 	};
 
 	/** The module's `start`, bounded; nothing to start is done at once. */
@@ -1251,11 +1330,13 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		swapped: boolean,
 	): Promise<ExtensionStatus> {
 		const { id, version } = next.ext;
+		const why = reasonOf(error);
 		const attempt: ExtensionStatus = {
 			state: "failed",
 			id,
 			version,
-			message: thrownMessage(error),
+			message: why.en,
+			text: why,
 		};
 		log.error(`[ext:${id}] no se activó: ${attempt.message}`);
 		if (swapped) await swap(next, prev, prev ? activeOf(prev) : attempt, true);
@@ -1265,13 +1346,14 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				await startOf(prev);
 				log.info(`[ext:${prev.ext.id}] sigue activa (${prev.ext.version})`);
 			} catch (e) {
-				const message = thrownMessage(e);
+				const text = reasonOf(e);
+				const message = text.en;
 				log.error(`[ext:${prev.ext.id}] no volvió a arrancar: ${message}`);
 				const { id: oldId, version: oldVersion } = prev.ext;
 				await swap(
 					prev,
 					null,
-					{ state: "failed", id: oldId, version: oldVersion, message },
+					{ state: "failed", id: oldId, version: oldVersion, message, text },
 					true,
 				);
 				await retire(prev);
@@ -1291,10 +1373,17 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		const version = typeof shape.version === "string" ? shape.version : "";
 		// With one active, it stays: the attempt only answers how it went.
 		const fail = (
-			message: string,
+			text: Text,
 			kind: "failed" | "incompatible" = "failed",
 		): ExtensionStatus => {
-			const attempt: ExtensionStatus = { state: kind, id, version, message };
+			const message = text.en;
+			const attempt: ExtensionStatus = {
+				state: kind,
+				id,
+				version,
+				message,
+				text,
+			};
 			if (!prev) state = attempt;
 			log.error(`[ext:${id}] no se activó: ${message}`);
 			return attempt;
@@ -1304,14 +1393,21 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			typeof shape.version !== "string" ||
 			typeof shape.setup !== "function"
 		)
-			return fail("No es una extensión: le falta id, version o setup.");
+			return fail({
+				es: "No es una extensión: le falta id, version o setup.",
+				en: "Not an extension: id, version or setup is missing.",
+			});
 		if (!EXTENSION_ID.test(id))
-			return fail(
-				`Id de extensión no válido: «${id}» (minúsculas y cifras, sin guiones; de 2 a 31 caracteres, empezando por una letra).`,
-			);
+			return fail({
+				es: `Id de extensión no válido: «${id}» (minúsculas y cifras, sin guiones; de 2 a 31 caracteres, empezando por una letra).`,
+				en: `Invalid extension id: “${id}” (lowercase letters and digits, no hyphens; 2 to 31 characters, starting with a letter).`,
+			});
 		if (shape.apiVersion !== HOST_API_VERSION)
 			return fail(
-				`La extensión usa la versión ${String(shape.apiVersion)} del contrato y esta versión de Pulso ofrece la ${HOST_API_VERSION}.`,
+				{
+					es: `La extensión usa la versión ${String(shape.apiVersion)} del contrato y esta versión de Pulso ofrece la ${HOST_API_VERSION}.`,
+					en: `The extension uses version ${String(shape.apiVersion)} of the contract and this version of Pulso offers ${HOST_API_VERSION}.`,
+				},
 				"incompatible",
 			);
 
@@ -1330,7 +1426,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 					),
 			);
 		} catch (e) {
-			return fail(thrownMessage(e));
+			return fail(reasonOf(e));
 		}
 		let plan: Plugged;
 		try {
@@ -1352,7 +1448,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			}
 		} catch (e) {
 			await disposeOf(id, parts);
-			return fail(thrownMessage(e));
+			return fail(reasonOf(e));
 		}
 
 		// 2. The switch: the old one stops, one swap, the new one starts.

@@ -30,7 +30,10 @@ export function projectRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 		if (raw !== undefined && !ARCHIVED_VALUES.includes(raw))
 			throw new PulsoError(
 				"validation",
-				"Valor no válido en «archived»: usa 1, true, 0 o false",
+				{
+					es: "Valor no válido en «archived»: usa 1, true, 0 o false",
+					en: "Invalid value in «archived»: use 1, true, 0 or false",
+				},
 				{ field: "archived", valid: ARCHIVED_VALUES },
 			);
 		return c.json(

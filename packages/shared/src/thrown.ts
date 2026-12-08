@@ -18,6 +18,17 @@ export function thrownMessage(thrown: unknown): string {
 	}
 }
 
+/**
+ * What was thrown, in both languages: a `PulsoError`'s own two (read as
+ * `readableError` reads them), anything else its message for both. Never throws.
+ */
+export function thrownText(thrown: unknown): Text {
+	const known = rebuiltPulso(thrown);
+	if (known) return known.text;
+	const message = thrownMessage(thrown);
+	return { es: message, en: message };
+}
+
 /** The stack of what was thrown, or nothing. Never throws. */
 export function thrownStack(thrown: unknown): string {
 	try {

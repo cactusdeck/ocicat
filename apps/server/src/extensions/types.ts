@@ -9,7 +9,7 @@ import type {
 	Policy,
 	Tx,
 } from "@cactusdeck/pulso-core";
-import type { z } from "@cactusdeck/pulso-shared";
+import type { Text, z } from "@cactusdeck/pulso-shared";
 import type { Context, Hono } from "hono";
 import type { JobStep } from "../jobs";
 import type { ToolReply } from "../mcp/format";
@@ -401,5 +401,8 @@ export type ExtensionStatus =
 			state: "failed" | "incompatible";
 			id: string;
 			version: string;
+			/** The English side of `text`, as the log writes it. */
 			message: string;
+			/** Why, for a person: the route and the license page pick a side. */
+			text: Text;
 	  };

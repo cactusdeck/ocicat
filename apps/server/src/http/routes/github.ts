@@ -19,7 +19,7 @@ import { HTTPException } from "hono/http-exception";
 import type { RouteDeps } from "../app";
 import { readBytes, readJson } from "../body";
 import { clientIp } from "../clientIp";
-import { errorBody } from "../errors";
+import { errorIn } from "../errors";
 import { type AppEnv, requireActor } from "../session";
 
 /** A body must arrive in this time; GitHub sends it at once. */
@@ -58,10 +58,10 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 	};
 	const notFound = (c: Context<AppEnv>) => {
 		rejected(c);
-		return c.json(
-			errorBody("not_found", "No encontramos esa integración"),
-			404,
-		);
+		return errorIn(c, 404, "not_found", {
+			es: "No encontramos esa integración",
+			en: "We could not find that integration",
+		});
 	};
 
 	routes.post("/integrations/github/:id/events", async (c) => {
@@ -91,13 +91,10 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 		try {
 			payload = JSON.parse(new TextDecoder().decode(bytes));
 		} catch {
-			return c.json(
-				errorBody(
-					"validation",
-					"El cuerpo no es JSON: en GitHub elige el tipo de contenido application/json",
-				),
-				400,
-			);
+			return errorIn(c, 400, "validation", {
+				es: "El cuerpo no es JSON: en GitHub elige el tipo de contenido application/json",
+				en: "The body is not JSON: in GitHub choose the content type application/json",
+			});
 		}
 		const event = c.req.header("x-github-event");
 		if (event !== "pull_request" && event !== "push" && event !== "ping")
@@ -107,11 +104,15 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 			event !== "ping" &&
 			(delivery === "" || delivery.length > DELIVERY_ID_MAX)
 		)
-			return c.json(
-				errorBody("validation", "Falta la cabecera X-GitHub-Delivery", {
-					field: "x-github-delivery",
-				}),
+			return errorIn(
+				c,
 				400,
+				"validation",
+				{
+					es: "Falta la cabecera X-GitHub-Delivery",
+					en: "The X-GitHub-Delivery header is missing",
+				},
+				{ field: "x-github-delivery" },
 			);
 		let result: { linked: number; moved: number };
 		try {

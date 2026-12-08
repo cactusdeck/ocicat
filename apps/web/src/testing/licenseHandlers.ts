@@ -32,7 +32,7 @@ export const makeFakeLicense = (
 	...over,
 });
 
-/** The server's texts (`PROBLEM_MESSAGES`, Spanish only): the web words them itself. */
+/** The Spanish side of the server's texts (`PROBLEM_MESSAGES`): the web words them itself. */
 const MESSAGES: Record<LicenseProblem, string> = {
 	no_trusted_keys: "Esta compilación todavía no acepta licencias.",
 	malformed: "El archivo o la clave no tiene el formato esperado.",

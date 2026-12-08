@@ -12,19 +12,27 @@ import {
 	saveLicenseKey,
 } from "@cactusdeck/pulso-core";
 import {
+	DEFAULT_LOCALE,
 	type License,
 	type LicenseStatus,
+	type Locale,
 	type ModuleManifest,
 	PulsoError,
+	type Text,
+	textIn,
 	thrownMessage,
 } from "@cactusdeck/pulso-shared";
 import type { Config } from "../config";
 import { todayIn } from "../cycleJobs";
-import { type ExtensionHost, HostClosingError } from "../extensions/host";
+import {
+	type ExtensionHost,
+	HostClosingError,
+	reasonOf,
+} from "../extensions/host";
 import type { Extension } from "../extensions/types";
 import type { Problem, TrustedKeys } from "./keys";
 import { verifyLicense } from "./licenseKey";
-import { detailOf, loadModule } from "./loader";
+import { detailOf, detailsOf, loadModule } from "./loader";
 import { eligibility, verifyModule } from "./moduleFile";
 
 export type { LicenseStatus };
@@ -35,20 +43,51 @@ export const MODULE_FILE = "module.pulsomod";
 const TEMP_FILE = /^\.module-[0-9a-f-]+\.tmp$/;
 
 /** What the server says of each problem (the web words them in each language). */
-export const PROBLEM_MESSAGES: Readonly<Record<Problem, string>> = {
-	no_trusted_keys: "Esta compilación todavía no acepta licencias.",
-	malformed: "El archivo o la clave no tiene el formato esperado.",
-	too_large: "El archivo supera el máximo de 10 MB.",
-	unknown_key:
-		"Está firmado con una clave que esta versión de Pulso no conoce.",
-	bad_signature: "La firma no es válida: el archivo o la clave fue modificado.",
-	bad_files: "Los archivos del módulo no coinciden con su manifiesto.",
-	other_version: "Este módulo es para otra versión de Pulso.",
-	other_api: "Este módulo usa otra versión del contrato de módulos de Pulso.",
-	no_license: "Falta una clave de licencia válida para activar el módulo.",
-	after_updates:
-		"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
-	load_failed: "El módulo no se pudo cargar ni activar.",
+export const PROBLEM_MESSAGES: Readonly<Record<Problem, Text>> = {
+	no_trusted_keys: {
+		es: "Esta compilación todavía no acepta licencias.",
+		en: "This build does not accept licenses yet.",
+	},
+	malformed: {
+		es: "El archivo o la clave no tiene el formato esperado.",
+		en: "The file or key is not in the expected format.",
+	},
+	too_large: {
+		es: "El archivo supera el máximo de 10 MB.",
+		en: "The file is over the 10 MB limit.",
+	},
+	unknown_key: {
+		es: "Está firmado con una clave que esta versión de Pulso no conoce.",
+		en: "It is signed with a key this version of Pulso does not know.",
+	},
+	bad_signature: {
+		es: "La firma no es válida: el archivo o la clave fue modificado.",
+		en: "The signature is not valid: the file or key was changed.",
+	},
+	bad_files: {
+		es: "Los archivos del módulo no coinciden con su manifiesto.",
+		en: "The module's files do not match its manifest.",
+	},
+	other_version: {
+		es: "Este módulo es para otra versión de Pulso.",
+		en: "This module is for another version of Pulso.",
+	},
+	other_api: {
+		es: "Este módulo usa otra versión del contrato de módulos de Pulso.",
+		en: "This module uses another version of Pulso's module contract.",
+	},
+	no_license: {
+		es: "Falta una clave de licencia válida para activar el módulo.",
+		en: "A valid license key is needed to turn the module on.",
+	},
+	after_updates: {
+		es: "Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+		en: "This module came out after your updates period. Use the previous module or renew.",
+	},
+	load_failed: {
+		es: "El módulo no se pudo cargar ni activar.",
+		en: "The module could not be loaded or turned on.",
+	},
 };
 
 /** Saved only inactive, and only with no module active (C13). */
@@ -57,19 +96,24 @@ const KEPT_INACTIVE = new Set<Problem>(["no_license", "after_updates"]);
 export interface LicenseManager {
 	/** Loads the saved module, if it may run, before the server listens. Never throws. */
 	boot(): Promise<void>;
-	status(): Promise<LicenseStatus>;
+	/** `locale`: the language of the module's `detail` (here and below; English without one). */
+	status(locale?: Locale): Promise<LicenseStatus>;
 	/** Verifies, saves and re-evaluates the module (422 with `details.problem` when not valid). */
-	setKey(actor: Actor, text: string): Promise<LicenseStatus>;
+	setKey(actor: Actor, text: string, locale?: Locale): Promise<LicenseStatus>;
 	/** Removes the key: the module goes inactive, its data stays. */
-	removeKey(actor: Actor): Promise<LicenseStatus>;
+	removeKey(actor: Actor, locale?: Locale): Promise<LicenseStatus>;
 	/**
 	 * Verifies, loads and activates a module file, then keeps it (422 with
 	 * `details.problem` when refused: nothing changes). Rejects with
 	 * `HostClosingError` during a shutdown.
 	 */
-	installModule(actor: Actor, bytes: Uint8Array): Promise<LicenseStatus>;
+	installModule(
+		actor: Actor,
+		bytes: Uint8Array,
+		locale?: Locale,
+	): Promise<LicenseStatus>;
 	/** Deactivates the module and deletes its file; its data stays. */
-	removeModule(actor: Actor): Promise<LicenseStatus>;
+	removeModule(actor: Actor, locale?: Locale): Promise<LicenseStatus>;
 }
 
 export type LicenseManagerDeps = {
@@ -93,7 +137,7 @@ type Installed =
 			ext: Extension | null;
 			/** Why it is not active, as last decided (null: it should be). */
 			problem: Problem | null;
-			detail: string | null;
+			detail: Text | null;
 	  }
 	| { verified: false; problem: Problem; detail: null };
 
@@ -204,7 +248,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			mod.detail = null;
 		} else {
 			mod.problem = "load_failed";
-			mod.detail = "message" in attempt ? detailOf(attempt.message) : null;
+			mod.detail = "text" in attempt ? detailsOf(attempt.text) : null;
 		}
 	};
 
@@ -247,7 +291,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			);
 			if (installed?.verified) {
 				installed.problem = "load_failed";
-				installed.detail = detailOf(thrownMessage(e));
+				installed.detail = detailsOf(reasonOf(e));
 			}
 		}
 	};
@@ -291,8 +335,14 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		new PulsoError(
 			"conflict",
 			lost
-				? "No se puede guardar el módulo en el volumen de datos (revisa que PULSO_DATA_DIR se pueda escribir) y el anterior no pudo volver a activarse: ningún módulo está activo. Su archivo se conserva; la página de la licencia dice por qué."
-				: "No se puede guardar el módulo en el volumen de datos: revisa que PULSO_DATA_DIR se pueda escribir. No se cambió nada.",
+				? {
+						es: "No se puede guardar el módulo en el volumen de datos (revisa que PULSO_DATA_DIR se pueda escribir) y el anterior no pudo volver a activarse: ningún módulo está activo. Su archivo se conserva; la página de la licencia dice por qué.",
+						en: "The module cannot be saved to the data volume (check that PULSO_DATA_DIR is writable) and the previous one could not be turned on again: no module is active. Its file is kept; the license page says why.",
+					}
+				: {
+						es: "No se puede guardar el módulo en el volumen de datos: revisa que PULSO_DATA_DIR se pueda escribir. No se cambió nada.",
+						en: "The module cannot be saved to the data volume: check that PULSO_DATA_DIR is writable. Nothing was changed.",
+					},
 		);
 
 	/**
@@ -306,20 +356,23 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			await host.deactivate();
 			return;
 		}
-		let why = "el módulo anterior no volvió a activarse";
+		let why: Text = {
+			es: "el módulo anterior no volvió a activarse",
+			en: "the previous module did not turn on again",
+		};
 		try {
 			const attempt = await host.activate(before);
 			if (attempt.state === "active" && host.active()?.ext === before) return;
-			if ("message" in attempt) why = attempt.message;
+			if ("text" in attempt) why = attempt.text;
 		} catch (e) {
 			// A shutdown that began meanwhile refuses it: the new one still goes.
-			why = thrownMessage(e);
+			why = reasonOf(e);
 		}
-		warn(`el módulo anterior no volvió a activarse: ${why}`);
+		warn(`el módulo anterior no volvió a activarse: ${why.en}`);
 		await host.deactivate();
 		if (previous?.verified) {
 			previous.problem = "load_failed";
-			previous.detail = detailOf(why);
+			previous.detail = detailsOf(why);
 		}
 	};
 
@@ -338,7 +391,9 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		);
 	};
 
-	const status = async (): Promise<LicenseStatus> => {
+	const status = async (
+		locale: Locale = DEFAULT_LOCALE,
+	): Promise<LicenseStatus> => {
 		const stored = await readLicenseKey(ctx);
 		const checked = stored === null ? null : checkLicense(stored);
 		const license = checked?.ok ? checked.license : null;
@@ -349,7 +404,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			const hostStatus = host.status();
 			const active = isActive(manifest);
 			let problem: Problem | null = mod.problem;
-			let detail: string | null = mod.detail;
+			let detail: Text | null = mod.detail;
 			if (!active && !config.extensionDisabled && problem === null) {
 				problem = "load_failed";
 				if (
@@ -357,7 +412,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 						hostStatus.state === "incompatible") &&
 					hostStatus.id === manifest.id
 				)
-					detail = detailOf(hostStatus.message);
+					detail = detailsOf(hostStatus.text);
 			}
 			module = {
 				id: manifest.id,
@@ -370,7 +425,10 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 						? "active"
 						: "inactive",
 				problem: config.extensionDisabled || active ? null : problem,
-				detail: config.extensionDisabled || active ? null : detail,
+				detail:
+					config.extensionDisabled || active || !detail
+						? null
+						: textIn(detail, locale),
 			};
 		} else if (mod) {
 			module = {
@@ -469,11 +527,11 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 					await activate(mod, read.files);
 				} catch (e) {
 					mod.problem = "load_failed";
-					mod.detail = detailOf(thrownMessage(e));
+					mod.detail = detailsOf(reasonOf(e));
 				}
 				if (mod.problem)
 					warn(
-						`el módulo ${mod.manifest.id} ${mod.manifest.version} no se activó: ${mod.detail ?? mod.problem}`,
+						`el módulo ${mod.manifest.id} ${mod.manifest.version} no se activó: ${mod.detail?.en ?? mod.problem}`,
 					);
 			}).catch((e: unknown) => {
 				// Never keeps Pulso from starting: it starts without the module.
@@ -482,7 +540,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 
 		status,
 
-		setKey(actor, text) {
+		setKey(actor, text, locale) {
 			return asAdmin(actor, async () => {
 				const checked = checkLicense(text);
 				if (!checked.ok) throw refusal(checked.problem);
@@ -506,19 +564,19 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 					edition: checked.license.edition,
 				});
 				await reconsiderSaved();
-				return status();
+				return status(locale);
 			});
 		},
 
-		removeKey(actor) {
+		removeKey(actor, locale) {
 			return asAdmin(actor, async () => {
 				await clearLicenseKey(ctx, actor);
 				await reconsiderSaved();
-				return status();
+				return status(locale);
 			});
 		},
 
-		installModule(actor, bytes) {
+		installModule(actor, bytes, locale) {
 			return asAdmin(actor, async () => {
 				// During a shutdown no module is installed, not even inactive (503 upstream).
 				if (host.isClosing()) throw new HostClosingError();
@@ -533,7 +591,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 					previous.build === build &&
 					isActive(manifest)
 				)
-					return status();
+					return status(locale);
 				const problem = eligibility({
 					manifest,
 					license: await currentLicense(),
@@ -556,7 +614,9 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				if (!keptInactive && !config.extensionDisabled) {
 					const loaded = await loadModule({ manifest, files, build });
 					if (!loaded.ok)
-						throw refusal("load_failed", { detail: loaded.detail });
+						throw refusal("load_failed", {
+							detail: textIn(loaded.detail, locale ?? DEFAULT_LOCALE),
+						});
 					mod.ext = loaded.ext;
 				}
 				let temp: string;
@@ -578,7 +638,10 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 					if (attempt.state !== "active") {
 						await rm(temp, { force: true }).catch(() => {});
 						throw refusal("load_failed", {
-							detail: "message" in attempt ? detailOf(attempt.message) : null,
+							detail:
+								"text" in attempt
+									? detailOf(textIn(attempt.text, locale ?? DEFAULT_LOCALE))
+									: null,
 						});
 					}
 				}
@@ -594,14 +657,14 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				}
 				installed = mod;
 				await tellModule(actor, "module_installed", manifest);
-				return status();
+				return status(locale);
 			});
 		},
 
-		removeModule(actor) {
+		removeModule(actor, locale) {
 			return asAdmin(actor, async () => {
 				const mod = installed;
-				if (!mod) return status();
+				if (!mod) return status(locale);
 				// Also when it is not active: a failure it left is cleared (C7).
 				await host.deactivate();
 				try {
@@ -610,17 +673,20 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 					warn(`no se pudo borrar ${file}: ${thrownMessage(e)}`);
 					if (mod.verified) {
 						mod.problem = "load_failed";
-						mod.detail = "Desactivado; su archivo no se pudo borrar.";
+						mod.detail = {
+							es: "Desactivado; su archivo no se pudo borrar.",
+							en: "Turned off; its file could not be deleted.",
+						};
 					}
-					throw new PulsoError(
-						"conflict",
-						"El módulo está desactivado, pero no se pudo borrar su archivo del volumen de datos: volvería a cargarse en el próximo arranque. Revisa que PULSO_DATA_DIR se pueda escribir.",
-					);
+					throw new PulsoError("conflict", {
+						es: "El módulo está desactivado, pero no se pudo borrar su archivo del volumen de datos: volvería a cargarse en el próximo arranque. Revisa que PULSO_DATA_DIR se pueda escribir.",
+						en: "The module is off, but its file could not be deleted from the data volume: it would load again at the next start. Check that PULSO_DATA_DIR is writable.",
+					});
 				}
 				installed = null;
 				if (mod.verified)
 					await tellModule(actor, "module_removed", mod.manifest);
-				return status();
+				return status(locale);
 			});
 		},
 	};

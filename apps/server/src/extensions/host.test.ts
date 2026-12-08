@@ -299,6 +299,7 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 			id: "sample",
 			version: "1.0.0",
 			message: "setup falló a propósito",
+			text: expect.any(Object),
 		});
 		expect(seams(w.ctx)).toEqual(EMPTY);
 		expect(w.host.maintenanceSteps()).toEqual([]);
@@ -443,8 +444,8 @@ describe("ExtensionHost: the module's migrations", { timeout: 30_000 }, () => {
 		const older = sampleExtension({ version: "0.9.0" });
 		const status = await w.host.activate(older);
 		expect(status).toMatchObject({ state: "failed", version: "0.9.0" });
-		expect(status.state === "failed" && status.message).toContain(
-			"data from a newer version of the module",
+		expect(status.state === "failed" && status.text.es).toContain(
+			"datos de una versión más nueva del módulo",
 		);
 		expect(older.probe.calls).toEqual(["sample:setup", "sample:dispose"]);
 		expect(seams(w.ctx)).toEqual(EMPTY);
@@ -1048,8 +1049,8 @@ describe("ExtensionHost: data of a newer version, without migrations", {
 		});
 		const status = await w.host.activate(older);
 		expect(status.state).toBe("failed");
-		expect(status.state === "failed" && status.message).toContain(
-			"data from a newer version of the module",
+		expect(status.state === "failed" && status.text.es).toContain(
+			"datos de una versión más nueva del módulo",
 		);
 		expect(older.probe.calls).toEqual(["sample:setup", "sample:dispose"]);
 		expect(seams(w.ctx)).toEqual(EMPTY);

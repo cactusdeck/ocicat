@@ -527,7 +527,7 @@ async function assertMayMark(
 		"forbidden",
 		{
 			es: "Solo quien administra la instalación puede marcar una dirección como red local",
-			en: "Only an installation administrator can mark an address as local network",
+			en: "Only an installation admin can mark an address as local network",
 		},
 		{ field: "allowPrivate" },
 	);

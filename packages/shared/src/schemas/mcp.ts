@@ -103,14 +103,14 @@ export const MilestoneRef = z
 	.trim()
 	.min(1)
 	.max(80)
-	.describe('A milestone name, for example "Lanzamiento".');
+	.describe('A milestone name, for example "Launch".');
 const MilestoneChoice = z
 	.string()
 	.trim()
 	.min(1)
 	.max(80)
 	.describe(
-		'The task\'s milestone by name, for example "Lanzamiento"; "none" removes it.',
+		'The task\'s milestone by name, for example "Launch"; "none" removes it.',
 	);
 export type TaskRefInput = z.infer<typeof TaskRefInput>;
 export type PersonRef = z.infer<typeof PersonRef>;
@@ -187,7 +187,7 @@ export const SearchIssuesInput = z.strictObject({
 			'Only tasks of this cycle, e.g. "current", "next", "3" or a name (all but "current" need project); "none" for tasks without a cycle; "backlog" for no cycle or one that already ended.',
 		),
 	milestone: MilestoneChoice.optional().describe(
-		'Only tasks of this milestone, e.g. "Lanzamiento"; "none" for tasks without one.',
+		'Only tasks of this milestone, e.g. "Launch"; "none" for tasks without one.',
 	),
 	epic: EpicRef.optional().describe(
 		'Only tasks of this epic, e.g. "PUL-5" (sub-tasks without their own epic count under their parent\'s); "none" for tasks without an epic.',
@@ -630,9 +630,7 @@ export const NewMilestoneInput = z.strictObject({
 		.trim()
 		.min(1)
 		.max(80)
-		.describe(
-			'Milestone name, for example "Lanzamiento"; unique ignoring case.',
-		),
+		.describe('Milestone name, for example "Launch"; unique ignoring case.'),
 	description: z
 		.string()
 		.trim()

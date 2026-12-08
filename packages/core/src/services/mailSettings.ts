@@ -7,6 +7,7 @@ import {
 	type SmtpSecurity,
 	type SmtpSettingsDTO,
 	type SmtpTestResult,
+	textIn,
 	type UpdateSmtpSettingsInput,
 } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
@@ -296,7 +297,13 @@ export async function sendTestMail(
 		]);
 		return { ok: true };
 	} catch (e) {
-		const message = e instanceof Error ? e.message : String(e);
+		// The mailer's own refusals come in both languages; an SMTP error as it is.
+		const message =
+			e instanceof PulsoError
+				? textIn(e.text, locale)
+				: e instanceof Error
+					? e.message
+					: String(e);
 		return { ok: false, error: scrubMailError(message) || words.failed };
 	} finally {
 		clearTimeout(timer);

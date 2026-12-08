@@ -1,3 +1,4 @@
+import { PulsoError } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor, MailEnv } from "../ctx";
@@ -256,6 +257,24 @@ describe("sendTestMail", () => {
 		expect(mail.to).toBe("ana@equipo.com");
 		expect(mail.subject).toBe("Correo de prueba de Pulso");
 		expect(mail.text).toContain("Enviado con Pulso");
+	});
+
+	it("a refusal of the mailer's own is told in the admin's language", async () => {
+		const { ctx, admin } = await boot({
+			mailer: {
+				send: async () => {
+					throw new PulsoError("conflict", {
+						es: "No hay ningún servidor de correo configurado.",
+						en: "No server",
+					});
+				},
+				ready: async () => true,
+			},
+		});
+		expect(await sendTestMail(ctx, admin)).toEqual({
+			ok: false,
+			error: "No hay ningún servidor de correo configurado.",
+		});
 	});
 
 	it("without mail configured: not ok, nothing sent", async () => {

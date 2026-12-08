@@ -75,7 +75,7 @@ describe("error texts in both languages", () => {
 			es: expect.stringContaining(
 				"nombra «tasks», que no es del módulo (solo ext_demo_*)",
 			),
-			en: "The migration 0001_bad of the module demo cannot be applied: names “tasks”, which is not the module's (only ext_demo_*).",
+			en: "The migration 0001_bad of the module demo cannot be applied: it names “tasks”, which is not the module's (only ext_demo_*).",
 		});
 	});
 

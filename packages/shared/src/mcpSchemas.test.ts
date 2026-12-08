@@ -529,3 +529,13 @@ describe("MCP tool inputs", () => {
 		expect(js).toContain("PUL-12");
 	});
 });
+
+describe("MCP tool descriptions", () => {
+	it("give their examples in English", () => {
+		const listed = Object.values(MCP_TOOL_INPUTS).map((input) =>
+			JSON.stringify(z.toJSONSchema(input, { io: "input" })),
+		);
+		expect(listed.join("")).not.toContain("Lanzamiento");
+		expect(listed.join("")).toContain('\\"Launch\\"');
+	});
+});

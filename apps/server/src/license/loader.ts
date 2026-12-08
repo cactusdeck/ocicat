@@ -1,4 +1,4 @@
-import type { ModuleManifest } from "@cactusdeck/pulso-shared";
+import type { ModuleManifest, Text } from "@cactusdeck/pulso-shared";
 import type { Extension, ExtensionParts, HostApi } from "../extensions/types";
 
 /** What a verified module file holds, as `verifyModule` answers it. */
@@ -16,6 +16,12 @@ export const detailOf = (message: string): string => {
 	const line = message.replace(/\s+/g, " ").trim();
 	return line.length > DETAIL_MAX ? `${line.slice(0, DETAIL_MAX - 1)}…` : line;
 };
+
+/** Both sides of a reason, each as `detailOf` leaves it. */
+export const detailsOf = (text: Text): Text => ({
+	es: detailOf(text.es),
+	en: detailOf(text.en),
+});
 
 const messageOf = (e: unknown): string =>
 	e instanceof Error ? e.message : String(e);
@@ -104,20 +110,27 @@ export async function loadModule(
 	module: VerifiedModule,
 ): Promise<
 	| { ok: true; ext: Extension }
-	| { ok: false; problem: "load_failed"; detail: string }
+	| { ok: false; problem: "load_failed"; detail: Text }
 > {
 	const { manifest, files, build } = module;
-	const failed = (detail: string) =>
-		({ ok: false, problem: "load_failed", detail: detailOf(detail) }) as const;
+	const failed = (detail: Text) =>
+		({ ok: false, problem: "load_failed", detail: detailsOf(detail) }) as const;
 	const code = files.get(manifest.server);
-	if (!code) return failed("Falta el archivo del servidor del módulo.");
+	if (!code)
+		return failed({
+			es: "Falta el archivo del servidor del módulo.",
+			en: "The module's server file is missing.",
+		});
 	let imported: { default?: unknown };
 	try {
 		imported = await import(
 			/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
 		);
 	} catch (e) {
-		return failed(`No se pudo cargar el módulo: ${messageOf(e)}`);
+		return failed({
+			es: `No se pudo cargar el módulo: ${messageOf(e)}`,
+			en: `The module could not be loaded: ${messageOf(e)}`,
+		});
 	}
 	const own = imported.default as Partial<Extension> | null | undefined;
 	if (
@@ -125,17 +138,19 @@ export async function loadModule(
 		own === null ||
 		typeof own.setup !== "function"
 	)
-		return failed(
-			"El módulo no exporta por defecto una extensión (id, version, apiVersion y setup).",
-		);
+		return failed({
+			es: "El módulo no exporta por defecto una extensión (id, version, apiVersion y setup).",
+			en: "The module's default export is not an extension (id, version, apiVersion and setup).",
+		});
 	if (
 		own.id !== manifest.id ||
 		own.version !== manifest.version ||
 		own.apiVersion !== manifest.apiVersion
 	)
-		return failed(
-			`El módulo dice ser ${String(own.id)} ${String(own.version)} (contrato ${String(own.apiVersion)}) y su manifiesto ${manifest.id} ${manifest.version} (contrato ${manifest.apiVersion}).`,
-		);
+		return failed({
+			es: `El módulo dice ser ${String(own.id)} ${String(own.version)} (contrato ${String(own.apiVersion)}) y su manifiesto ${manifest.id} ${manifest.version} (contrato ${manifest.apiVersion}).`,
+			en: `The module says it is ${String(own.id)} ${String(own.version)} (contract ${String(own.apiVersion)}) and its manifest says ${manifest.id} ${manifest.version} (contract ${manifest.apiVersion}).`,
+		});
 	const setup = own.setup.bind(own);
 	const web = webOf(module);
 	const ext: Extension = {

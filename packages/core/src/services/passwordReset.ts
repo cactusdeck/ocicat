@@ -143,7 +143,7 @@ export async function requestPasswordReset(
 const onlyInstanceAdmins = () =>
 	new PulsoError("forbidden", {
 		es: "Solo quien administra la instalación puede crear este enlace",
-		en: "Only an installation administrator can create this link",
+		en: "Only an installation admin can create this link",
 	});
 
 /** Every rule for who may reset whom, evaluated on `db` (a transaction when it matters). Returns the target's id. */

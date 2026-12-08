@@ -34,7 +34,7 @@ const COMMENT = {
 };
 // The sample renames the app, and its brand holds while Pulso closes.
 const CLOSING = {
-	error: { code: "unavailable", message: "Sample se está cerrando" },
+	error: { code: "unavailable", message: "Sample is shutting down" },
 };
 
 async function world(

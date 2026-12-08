@@ -14,7 +14,7 @@ async function refused(
 	try {
 		await checkTarget(url, opts);
 	} catch (e) {
-		if (e instanceof TargetRefused) return e.message;
+		if (e instanceof TargetRefused) return e.text.es;
 		throw e;
 	}
 	throw new Error(`${url} was accepted`);

@@ -51,10 +51,10 @@ const HEAD_BYTES = 16;
 
 /** `app` is what the app is called: "Pulso" unless an extension renames it. */
 const diskFull = (app: () => string = () => DEFAULT_APP_NAME) =>
-	new PulsoError(
-		"storage_full",
-		`El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra ${app()}.`,
-	);
+	new PulsoError("storage_full", {
+		es: `El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra ${app()}.`,
+		en: `The server is running out of disk space and cannot save more files. Tell whoever runs ${app()}.`,
+	});
 
 /**
  * Writes `body` to a new file at `path` while it arrives, one chunk at a time

@@ -204,7 +204,7 @@ export async function migrateExtension(
 				"validation",
 				{
 					es: `La migración ${tag} del módulo ${extId} no se puede aplicar: ${e.text.es}.`,
-					en: `The migration ${tag} of the module ${extId} cannot be applied: ${e.text.en}.`,
+					en: `The migration ${tag} of the module ${extId} cannot be applied: it ${e.text.en}.`,
 				},
 				{ tag },
 			);

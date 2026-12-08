@@ -171,7 +171,7 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 		const p = start(dataDir, await freePort());
 		const seconds = await p.until("escuchando", 40_000);
 		expect(seconds).toBeLessThan(25);
-		expect(p.output()).toContain("no terminó setup en 15 s");
+		expect(p.output()).toContain("did not finish setup within 15 s");
 		expect((await fetch(`${p.url}/api/v1/health`)).status).toBe(200);
 		expect((await fetch(`${p.url}/api/v1/ext/sample/hello`)).status).toBe(404);
 		expect(await p.stop()).toBe(0);

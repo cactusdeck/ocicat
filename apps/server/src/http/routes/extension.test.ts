@@ -1292,4 +1292,25 @@ describe("GET /api/v1/admin/extension", { timeout: 30_000 }, () => {
 			message: "setup falló a propósito",
 		});
 	});
+
+	it("words the host's own reason in the request's language", async () => {
+		const w = await bootWork();
+		await w.t.extensions.activate(
+			sampleExtension({ parts: { routes: 1 as never } }),
+		);
+		for (const [lang, message] of [
+			["es", "routes no es una aplicación de Hono"],
+			["en", "routes is not a Hono app"],
+		] as const) {
+			const res = await w.ana.get("/admin/extension", {
+				"accept-language": lang,
+			});
+			expect(res.body).toEqual({
+				state: "failed",
+				id: "sample",
+				version: "1.0.0",
+				message: expect.stringContaining(message),
+			});
+		}
+	});
 });

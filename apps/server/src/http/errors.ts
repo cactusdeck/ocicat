@@ -34,8 +34,31 @@ export function errorBody(
 export function languageOf(c: Context): Locale {
 	const lang = preferredLocale(c.req.header("accept-language"));
 	c.header("Content-Language", lang);
-	c.header("Vary", "Accept-Language", { append: true });
+	// A route may ask first and then throw: `Vary` names the header once.
+	if (!VARIES_BY_LANGUAGE.test(c.res.headers.get("vary") ?? ""))
+		c.header("Vary", "Accept-Language", { append: true });
 	return lang;
+}
+
+const VARIES_BY_LANGUAGE = /(?:^|,)\s*accept-language\s*(?:,|$)/i;
+
+/**
+ * An error a route answers itself (without throwing), its message in the
+ * request's language.
+ */
+export function errorIn(
+	c: Context,
+	status: ContentfulStatusCode,
+	code: string,
+	text: Text,
+	details?: Record<string, unknown>,
+	headers?: Record<string, string>,
+): Response {
+	return c.json(
+		errorBody(code, textIn(text, languageOf(c)), details),
+		status,
+		headers,
+	);
 }
 
 /** The standard error body, its message `text` in `lang`. */

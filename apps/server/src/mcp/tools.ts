@@ -39,7 +39,6 @@ import {
 	requireUser,
 	resolveRefs,
 	restoreTask,
-	schema,
 	searchTasks,
 	setReaction,
 	templateDefaults,
@@ -98,6 +97,7 @@ import {
 	STATUS_CATEGORIES,
 	type TaskSort,
 	type TaskSummaryDTO,
+	type Text,
 	type UndoInput,
 	type UpdateIssueInput,
 	type UpdateTaskInput,
@@ -108,7 +108,6 @@ import type {
 	McpServer,
 	RegisteredTool,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { eq } from "drizzle-orm";
 import { todayIn } from "../cycleJobs";
 import type { ExtensionCall } from "../extensions/host";
 import type { Intake } from "../intake";
@@ -123,11 +122,13 @@ import {
 	encodeOffset,
 	errorText,
 	failure,
+	localeOf,
 	MCP_FULL_TEXT_MAX,
 	type McpLocale,
 	type Names,
 	pick,
 	respond,
+	storedLocale,
 	type ToolReply,
 	warningLines,
 	warningsField,
@@ -1246,9 +1247,9 @@ const typeOfName = (name: string): string | undefined =>
 	FILE_TYPES[name.slice(name.lastIndexOf(".") + 1).toLowerCase()];
 
 /** The bytes of `text` or `base64` (exactly one), at most 1 MiB; the server decodes, core never sees base64. */
-function bytesOf(input: AttachFileInput, c: Call): Uint8Array {
-	const bad = (message: [string, string], field: string, valid?: string[]) =>
-		new PulsoError("validation", pick(c.locale, message[0], message[1]), {
+function bytesOf(input: AttachFileInput): Uint8Array {
+	const bad = (message: Text, field: string, valid?: string[]) =>
+		new PulsoError("validation", message, {
 			field,
 			...(valid ? { valid } : {}),
 		});
@@ -1257,10 +1258,10 @@ function bytesOf(input: AttachFileInput, c: Call): Uint8Array {
 	);
 	if (given.length !== 1)
 		throw bad(
-			[
-				"Indica exactamente uno de text o base64",
-				"Give exactly one of text or base64",
-			],
+			{
+				es: "Indica exactamente uno de text o base64",
+				en: "Give exactly one of text or base64",
+			},
 			given.length === 0 ? "text" : given.join(", "),
 			["text", "base64"],
 		);
@@ -1270,32 +1271,32 @@ function bytesOf(input: AttachFileInput, c: Call): Uint8Array {
 		const compact = (input.base64 ?? "").replace(/\s+/g, "");
 		if (!BASE64.test(compact))
 			throw bad(
-				[
-					"El valor de base64 no es base64 estándar válido (con relleno =)",
-					"The base64 value is not valid standard base64 (with = padding)",
-				],
+				{
+					es: "El valor de base64 no es base64 estándar válido (con relleno =)",
+					en: "The base64 value is not valid standard base64 (with = padding)",
+				},
 				"base64",
 			);
 		data = Buffer.from(compact, "base64");
 	}
 	if (data.length === 0)
 		throw bad(
-			["El archivo está vacío", "The file is empty"],
+			{ es: "El archivo está vacío", en: "The file is empty" },
 			given[0] ?? "text",
 		);
 	if (data.length > MCP_ATTACH_MAX_BYTES)
 		throw bad(
-			[
-				`El archivo pesa ${data.length} bytes y el máximo es 1 MiB (${MCP_ATTACH_MAX_BYTES})`,
-				`The file is ${data.length} bytes and the maximum is 1 MiB (${MCP_ATTACH_MAX_BYTES})`,
-			],
+			{
+				es: `El archivo pesa ${data.length} bytes y el máximo es 1 MiB (${MCP_ATTACH_MAX_BYTES})`,
+				en: `The file is ${data.length} bytes and the maximum is 1 MiB (${MCP_ATTACH_MAX_BYTES})`,
+			},
 			given[0] ?? "text",
 		);
 	return data;
 }
 
 async function attachFile(input: AttachFileInput, c: Call) {
-	const data = bytesOf(input, c);
+	const data = bytesOf(input);
 	const r = await resolve(
 		c,
 		{ task: input.issue },
@@ -1773,34 +1774,6 @@ interface Extra {
 	authInfo?: { extra?: Record<string, unknown> };
 	/** Aborted once the request is cancelled or its session closed. */
 	signal?: AbortSignal;
-}
-
-/**
- * The stored language of the person `actor` names, even one who can no longer
- * act (disabled, token revoked or expired); English when there is none.
- * Never throws: `actor` comes back from a module's store.
- */
-async function storedLocale(ctx: Ctx, actor: Actor): Promise<McpLocale> {
-	try {
-		if (actor.kind !== "user" || typeof actor.userId !== "string")
-			return DEFAULT_LOCALE;
-		const [row] = await ctx.db
-			.select({ locale: schema.users.locale })
-			.from(schema.users)
-			.where(eq(schema.users.id, actor.userId))
-			.limit(1);
-		return row?.locale === "es" || row?.locale === "en"
-			? row.locale
-			: DEFAULT_LOCALE;
-	} catch {
-		return DEFAULT_LOCALE;
-	}
-}
-
-/** The language of the token's owner: theirs when it is one Pulso speaks, else English. */
-export async function localeOf(ctx: Ctx, actor: Actor): Promise<McpLocale> {
-	const { locale } = await requireUser(ctx.db, actor);
-	return locale === "es" || locale === "en" ? locale : DEFAULT_LOCALE;
 }
 
 /** What a tool that failed answers: never a message that was not meant for the client. */

@@ -32,7 +32,11 @@ export function originCheck(config: Config): MiddlewareHandler<AppEnv> {
 				origin === undefined
 					? c.req.header("cookie") === undefined
 					: origin === config.publicUrl;
-			if (!allowed) throw new PulsoError("forbidden", "Origen no permitido");
+			if (!allowed)
+				throw new PulsoError("forbidden", {
+					es: "Origen no permitido",
+					en: "Origin not allowed",
+				});
 		}
 		await next();
 	};

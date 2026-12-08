@@ -200,6 +200,42 @@ describe("PUT and DELETE /admin/license/key", { timeout: 30_000 }, () => {
 		).toBe(LAST6);
 	});
 
+	it("says why in the request's language, English without the header", async () => {
+		const w = await world();
+		const body = { key: "PULSO1.not.a-key" };
+		const en = await w.ana.request<ErrorBody>(
+			"PUT",
+			"/admin/license/key",
+			body,
+			{ "accept-language": "" },
+		);
+		expect(en.status).toBe(422);
+		expect(en.body.error.details?.problem).toBe("malformed");
+		expect(en.body.error.message).toBe(
+			"The file or key is not in the expected format.",
+		);
+		const es = await w.ana.put<ErrorBody>("/admin/license/key", body);
+		expect(es.body.error.message).toBe(
+			"El archivo o la clave no tiene el formato esperado.",
+		);
+	});
+
+	it("the module's detail is in the request's language, in the refusal and in the status", async () => {
+		const w = await world();
+		await w.ana.put("/admin/license/key", { key: KEY });
+		const broken = w.mod({ files: { "server.mjs": "export default 1;" } });
+		for (const [lang, detail] of [
+			["en", "The module's default export is not an extension"],
+			["es", "El módulo no exporta por defecto una extensión"],
+		] as const) {
+			const res = await upload(w, w.ana, broken, { "accept-language": lang });
+			expect(res.status).toBe(422);
+			expect(
+				(res.body as ErrorBody).error.details as { detail?: string },
+			).toMatchObject({ detail: expect.stringContaining(detail) });
+		}
+	});
+
 	it("a body that is not JSON is refused like any malformed key: 422 with its problem", async () => {
 		const w = await world();
 		const res = await w.ana.put<ErrorBody>(

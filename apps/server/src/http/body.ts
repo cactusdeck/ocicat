@@ -126,9 +126,10 @@ export function requestBody(
 				} catch {
 					if (!cancelled)
 						controller.error(
-							new BadRequestBody(
-								"La subida se cortó antes de terminar. Inténtalo de nuevo.",
-							),
+							new BadRequestBody({
+								es: "La subida se cortó antes de terminar. Inténtalo de nuevo.",
+								en: "The upload broke off before it finished. Try again.",
+							}),
 						);
 					return;
 				}
@@ -136,9 +137,10 @@ export function requestBody(
 				if (next.done) {
 					if (known && total < declared)
 						return controller.error(
-							new BadRequestBody(
-								"El cuerpo de la petición terminó antes de lo que anunciaba Content-Length",
-							),
+							new BadRequestBody({
+								es: "El cuerpo de la petición terminó antes de lo que anunciaba Content-Length",
+								en: "The request body ended before what Content-Length announced",
+							}),
 						);
 					return controller.close();
 				}
@@ -146,9 +148,10 @@ export function requestBody(
 				if (known && total > declared) {
 					source.cancel().catch(() => {});
 					return controller.error(
-						new BadRequestBody(
-							"El cuerpo de la petición es más largo de lo que anunciaba Content-Length",
-						),
+						new BadRequestBody({
+							es: "El cuerpo de la petición es más largo de lo que anunciaba Content-Length",
+							en: "The request body is longer than Content-Length announced",
+						}),
 					);
 				}
 				controller.enqueue(next.value);

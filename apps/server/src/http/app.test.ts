@@ -12,7 +12,7 @@ import { tempDir, testConfig } from "../testing";
 import { createClient } from "../testing/client";
 import { createApp } from "./app";
 import { BadRequestBody, readJson } from "./body";
-import { handleError } from "./errors";
+import { handleError, languageOf } from "./errors";
 import { parseWith } from "./validate";
 
 afterEach(() => vi.restoreAllMocks());
@@ -259,6 +259,22 @@ describe("errors in the request's language", () => {
 		expect(messageOf(await en.get("/teapot"))).toBe("Invalid request");
 		expect(messageOf(await es.get("/teapot"))).toBe("Petición no válida");
 		expect(messageOf(await es.get("/teapot-said"))).toBe("I'm a teapot");
+	});
+});
+
+describe("a route that asked for the language and then throws", () => {
+	it("names Accept-Language once in Vary, and keeps what Vary had", async () => {
+		const app = new Hono();
+		app.get("/x", (c) => {
+			c.header("Vary", "Cookie");
+			languageOf(c);
+			languageOf(c);
+			throw new PulsoError("conflict", { es: "No", en: "No" });
+		});
+		app.onError(handleError);
+		const res = await app.request("/x");
+		expect(res.status).toBe(409);
+		expect(res.headers.get("vary")).toBe("Cookie, Accept-Language");
 	});
 });
 

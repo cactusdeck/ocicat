@@ -58,7 +58,10 @@ export function exportRoutes({
 		if (held >= EXPORTS_PER_PERSON)
 			throw new PulsoError(
 				"rate_limited",
-				`Ya tienes ${EXPORTS_PER_PERSON} descargas en curso. Espera a que termine una y vuelve a intentarlo.`,
+				{
+					es: `Ya tienes ${EXPORTS_PER_PERSON} descargas en curso. Espera a que termine una y vuelve a intentarlo.`,
+					en: `You already have ${EXPORTS_PER_PERSON} downloads in progress. Wait for one to finish and try again.`,
+				},
 				{ retryAfterSeconds: EXPORT_RETRY_AFTER_S },
 			);
 		open.set(who, held + 1);

@@ -35,8 +35,14 @@ function purposeOf(c: Context, workspace: boolean): BrandAssetPurpose {
 		throw new PulsoError(
 			"validation",
 			workspace && asked === "login"
-				? "La imagen de inicio de sesión es solo de la instalación"
-				: "Ese uso de la imagen no existe",
+				? {
+						es: "La imagen de inicio de sesión es solo de la instalación",
+						en: "The sign-in image belongs to the installation only",
+					}
+				: {
+						es: "Ese uso de la imagen no existe",
+						en: "That image use does not exist",
+					},
 			{ field: "purpose", valid: [...valid] },
 		);
 	return asked as BrandAssetPurpose;

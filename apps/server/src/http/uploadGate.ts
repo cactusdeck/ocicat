@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { readBytes, requestBody } from "./body";
-import { errorBody } from "./errors";
+import { errorIn } from "./errors";
 
 /**
  * Uploads in flight at once, for the whole process. Attachments stream to
@@ -33,12 +33,15 @@ export type UploadGate = {
 export function createUploadGate(): UploadGate {
 	let running = 0;
 	const busy = (c: Context) =>
-		c.json(
-			errorBody(
-				"rate_limited",
-				"Hay demasiadas subidas en curso. Inténtalo de nuevo en unos segundos.",
-			),
+		errorIn(
+			c,
 			429,
+			"rate_limited",
+			{
+				es: "Hay demasiadas subidas en curso. Inténtalo de nuevo en unos segundos.",
+				en: "Too many uploads in progress. Try again in a few seconds.",
+			},
+			undefined,
 			{ "Retry-After": "2" },
 		);
 	return {

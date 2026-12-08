@@ -63,14 +63,16 @@ describe("the installation's default name", () => {
 describe("errors the server answers", () => {
 	it("closing", async () => {
 		const t = await makeTestApp();
-		const anon = t.client({ origin: null });
+		const anon = t.client({ origin: null, lang: "es" });
 		t.intake.refuseNew();
 		const plain = await anon.get<ErrorBody>("/instance");
 		expect(plain.body.error.message).toBe("Pulso se está cerrando");
 		const u = await makeTestApp();
 		await u.extensions.activate(branded({ appName: "Acme" }));
 		u.intake.refuseNew();
-		const res = await u.client({ origin: null }).get<ErrorBody>("/instance");
+		const res = await u
+			.client({ origin: null, lang: "es" })
+			.get<ErrorBody>("/instance");
 		expect(res.body.error.message).toBe("Acme se está cerrando");
 	});
 
@@ -81,7 +83,9 @@ describe("errors the server answers", () => {
 		] as const) {
 			const t = await makeTestApp({}, { setupToken: "un-token-de-prueba" });
 			if (appName) await t.extensions.activate(branded({ appName }));
-			const res = await t.client().post<ErrorBody>("/setup", SETUP_BODY);
+			const res = await t
+				.client({ lang: "es" })
+				.post<ErrorBody>("/setup", SETUP_BODY);
 			expect(res.body.error.message).toBe(
 				`Para configurar ${said} usa el enlace que aparece en la consola del servidor`,
 			);
@@ -119,7 +123,9 @@ describe("errors the server answers", () => {
 				files.put(randomUUID(), new Uint8Array(1)),
 			).rejects.toMatchObject({
 				code: "storage_full",
-				message: `El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra ${said}.`,
+				text: {
+					es: `El servidor se está quedando sin espacio en disco y no puede guardar más archivos. Avisa a quien administra ${said}.`,
+				},
 			});
 		}
 	});

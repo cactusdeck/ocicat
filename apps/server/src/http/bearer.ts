@@ -3,13 +3,14 @@ import {
 	AGENT_SESSION_VALUE,
 	PulsoError,
 	parseToken,
+	type Text,
 	unauthenticated,
 } from "@cactusdeck/pulso-shared";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppDeps, RouteDeps } from "./app";
 import { clientIp } from "./clientIp";
-import { errorBody } from "./errors";
+import { errorIn } from "./errors";
 import { type AppEnv, sessionCookieName } from "./session";
 
 const API_PREFIX = "/api/v1";
@@ -23,6 +24,15 @@ export function bearerOf(header: string | undefined): string | null {
 	const m = header ? BEARER.exec(header) : null;
 	return m ? (m[1] ?? null) : null;
 }
+
+export const ONE_AUTHORIZATION: Text = {
+	es: "Envía una sola cabecera Authorization",
+	en: "Send a single Authorization header",
+};
+export const SESSION_OR_TOKEN: Text = {
+	es: "Usa la sesión del navegador o un token, no las dos cosas a la vez",
+	en: "Use the browser session or a token, not both at once",
+};
 
 type Rule = [method: string, path: RegExp];
 const seg = "[^/]+";
@@ -139,20 +149,11 @@ export function bearerGuard(publicUrl: string): MiddlewareHandler<AppEnv> {
 			/^Bearer\b/i.test(header) &&
 			header.includes(",")
 		)
-			return c.json(
-				errorBody("validation", "Envía una sola cabecera Authorization"),
-				400,
-			);
+			return errorIn(c, 400, "validation", ONE_AUTHORIZATION);
 		const raw = bearerOf(header);
 		c.set("bearer", raw);
 		if (raw !== null && getCookie(c, cookieName) !== undefined)
-			return c.json(
-				errorBody(
-					"validation",
-					"Usa la sesión del navegador o un token, no las dos cosas a la vez",
-				),
-				400,
-			);
+			return errorIn(c, 400, "validation", SESSION_OR_TOKEN);
 		await next();
 	};
 }
@@ -163,7 +164,10 @@ function agentSessionOf(c: Context, raw: string): string | undefined {
 	if (!AGENT_SESSION_VALUE.test(value))
 		throw new PulsoError(
 			"validation",
-			"Pulso-Session debe tener 1 a 40 letras, números, punto, guion o guion bajo",
+			{
+				es: "Pulso-Session debe tener 1 a 40 letras, números, punto, guion o guion bajo",
+				en: "Pulso-Session must be 1 to 40 letters, numbers, dot, hyphen or underscore",
+			},
 			{ field: "Pulso-Session" },
 		);
 	// Namespaced by the token so two people choosing the same name never share a session.
@@ -198,10 +202,10 @@ export async function authenticateBearer(
 		? c.req.path.slice(API_PREFIX.length)
 		: c.req.path;
 	if (!bearerAllowed(c.req.method, path, extensions?.bearerRules()))
-		throw new PulsoError(
-			"forbidden",
-			"Esta acción solo se hace desde el navegador, con tu sesión",
-		);
+		throw new PulsoError("forbidden", {
+			es: "Esta acción solo se hace desde el navegador, con tu sesión",
+			en: "This action is only done from the browser, with your session",
+		});
 	const agentSessionId = agentSessionOf(c, raw);
 	c.set("actor", {
 		...found.actor,

@@ -1,8 +1,10 @@
-import { runTx } from "@cactusdeck/pulso-core";
+import { type Actor, runTx, schema } from "@cactusdeck/pulso-core";
 import { InstanceDTO, PulsoError, PulsoJson } from "@cactusdeck/pulso-shared";
-import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { describe, expect, it, vi } from "vitest";
 import { makeTestApp, SETUP_BODY } from "../testing/client";
 import { deferred } from "../testing/shutdown";
+import { bootWork } from "../testing/work";
 import { type SampleOptions, sampleExtension } from "./testing/sampleExtension";
 import type { HostApi, LoginMethod } from "./types";
 
@@ -441,5 +443,53 @@ describe("the buttons and the rest of the activation", () => {
 		await w.t.extensions.deactivate();
 		await w.activate();
 		expect(await w.buttons()).toEqual([SAMPLE]);
+	});
+});
+
+describe("host.mcp.run: a refusal of the host, in the asker's language", () => {
+	/** The extension active, and its admin asking in `locale`. */
+	async function asking(locale: "es" | "en") {
+		const w = await bootWork();
+		const ext = sampleExtension();
+		expect((await w.t.extensions.activate(ext)).state).toBe("active");
+		await w.t.ctx.db
+			.update(schema.users)
+			.set({ locale })
+			.where(eq(schema.users.id, w.admin.userId));
+		const run = async () => {
+			const reply = await (ext.probe.host as HostApi).mcp.run(
+				"list_projects",
+				{},
+				w.admin as Actor,
+			);
+			expect(reply.isError).toBe(true);
+			return reply.content[0]?.text;
+		};
+		return { w, run };
+	}
+
+	it.each([
+		["en", "Pulso is shutting down: the tool did not run."],
+		["es", "Pulso se está cerrando: la herramienta no se ejecutó."],
+	] as const)("during a shutdown (%s)", async (locale, said) => {
+		const { w, run } = await asking(locale);
+		w.t.extensions.drain();
+		const now = Date.now();
+		const clock = vi.spyOn(Date, "now").mockReturnValue(now + 60_000);
+		try {
+			expect(await run()).toBe(said);
+		} finally {
+			clock.mockRestore();
+			await w.t.extensions.deactivate();
+		}
+	});
+
+	it.each([
+		["en", "The extension is not active: the tool did not run."],
+		["es", "La extensión no está activa: la herramienta no se ejecutó."],
+	] as const)("once it is inactive (%s)", async (locale, said) => {
+		const { w, run } = await asking(locale);
+		await w.t.extensions.deactivate();
+		expect(await run()).toBe(said);
 	});
 });

@@ -68,7 +68,11 @@ describe("createRateLimiter", () => {
 		});
 		limiter.hit("a");
 		expect(() => limiter.hit("a")).toThrow(
-			"Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+			expect.objectContaining({
+				text: expect.objectContaining({
+					es: "Demasiados intentos. Vuelve a intentarlo en unos minutos.",
+				}),
+			}),
 		);
 	});
 

@@ -1,6 +1,13 @@
 import {
+	type Actor,
+	type Ctx,
+	requireUser,
+	schema,
+} from "@cactusdeck/pulso-core";
+import {
 	type ActivityItemDTO,
 	type CustomFieldDTO,
+	DEFAULT_LOCALE,
 	type FieldValue,
 	MCP_TEXT_MAX,
 	type NotificationDTO,
@@ -9,9 +16,11 @@ import {
 	type TaskLinkDTO,
 	type TaskSummaryDTO,
 	type TaskWarning,
+	type Text,
 	textIn,
 	truncateByCodePoints,
 } from "@cactusdeck/pulso-shared";
+import { eq } from "drizzle-orm";
 
 /*
  * What an agent reads: compact JSON (essential fields, empty ones left out),
@@ -32,6 +41,34 @@ export const approxTokens = (text: string): number =>
 
 export const pick = (locale: McpLocale, es: string, en: string): string =>
 	locale === "es" ? es : en;
+
+/**
+ * The stored language of the person `actor` names, even one who can no longer
+ * act (disabled, token revoked or expired); English when there is none.
+ * Never throws: `actor` comes back from a module's store.
+ */
+export async function storedLocale(ctx: Ctx, actor: Actor): Promise<McpLocale> {
+	try {
+		if (actor.kind !== "user" || typeof actor.userId !== "string")
+			return DEFAULT_LOCALE;
+		const [row] = await ctx.db
+			.select({ locale: schema.users.locale })
+			.from(schema.users)
+			.where(eq(schema.users.id, actor.userId))
+			.limit(1);
+		return row?.locale === "es" || row?.locale === "en"
+			? row.locale
+			: DEFAULT_LOCALE;
+	} catch {
+		return DEFAULT_LOCALE;
+	}
+}
+
+/** The language of the token's owner: theirs when it is one Pulso speaks, else English. */
+export async function localeOf(ctx: Ctx, actor: Actor): Promise<McpLocale> {
+	const { locale } = await requireUser(ctx.db, actor);
+	return locale === "es" || locale === "en" ? locale : DEFAULT_LOCALE;
+}
 
 /** A long text cut by code points, with a notice of how to read the rest. */
 export function clip(
@@ -59,18 +96,18 @@ export function clip(
 	return `${cut.text}\n${notice}`;
 }
 
-const HEADLINE: Record<string, [es: string, en: string]> = {
-	validation: ["Valor no válido", "Invalid value"],
-	not_found: ["No encontrado", "Not found"],
-	forbidden: ["Sin permiso", "Not allowed"],
-	conflict: ["Conflicto", "Conflict"],
-	rate_limited: ["Demasiadas llamadas", "Too many calls"],
-	unauthenticated: ["Sin sesión válida", "Not signed in"],
-	expired: ["Caducado", "Expired"],
-	setup_token_required: ["Sin permiso", "Not allowed"],
-	storage_full: ["Sin espacio en el servidor", "Server out of space"],
-	too_large: ["Demasiado grande", "Too large"],
-	timeout: ["Tiempo agotado", "Timed out"],
+const HEADLINE: Record<string, Text> = {
+	validation: { es: "Valor no válido", en: "Invalid value" },
+	not_found: { es: "No encontrado", en: "Not found" },
+	forbidden: { es: "Sin permiso", en: "Not allowed" },
+	conflict: { es: "Conflicto", en: "Conflict" },
+	rate_limited: { es: "Demasiadas llamadas", en: "Too many calls" },
+	unauthenticated: { es: "Sin sesión válida", en: "Not signed in" },
+	expired: { es: "Caducado", en: "Expired" },
+	setup_token_required: { es: "Sin permiso", en: "Not allowed" },
+	storage_full: { es: "Sin espacio en el servidor", en: "Server out of space" },
+	too_large: { es: "Demasiado grande", en: "Too large" },
+	timeout: { es: "Tiempo agotado", en: "Timed out" },
 };
 
 const str = (v: unknown): string | null => (typeof v === "string" ? v : null);
@@ -106,8 +143,8 @@ export function errorText(
 			`Error inesperado. Inténtalo de nuevo; si sigue fallando, avisa a la persona que administra ${app}.`,
 			`Unexpected error. Try again; if it keeps failing, tell whoever runs ${app}.`,
 		);
-	const [es, en] = HEADLINE[err.code] ?? ["Error", "Error"];
-	const lines = [`${pick(locale, es, en)}: ${textIn(err.text, locale)}`];
+	const headline = HEADLINE[err.code] ?? "Error";
+	const lines = [`${textIn(headline, locale)}: ${textIn(err.text, locale)}`];
 	const d = err.details ?? {};
 	const field = str(d.field);
 	if (field) lines.push(`${pick(locale, "Campo", "Field")}: ${field}`);
@@ -495,7 +532,11 @@ export function decodeOffset(cursor: string | undefined): number {
 	} catch {
 		// falls through to the validation error
 	}
-	throw new PulsoError("validation", "El cursor no es válido", {
-		field: "cursor",
-	});
+	throw new PulsoError(
+		"validation",
+		{ es: "El cursor no es válido", en: "The cursor is not valid" },
+		{
+			field: "cursor",
+		},
+	);
 }

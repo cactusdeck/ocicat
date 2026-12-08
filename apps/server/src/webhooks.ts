@@ -28,6 +28,7 @@ import {
 import {
 	DEFAULT_APP_NAME,
 	PulsoError,
+	type Text,
 	type WebhookDeliveryDTO,
 } from "@cactusdeck/pulso-shared";
 import type { Config } from "./config";
@@ -99,7 +100,8 @@ export type RefusalReason =
 export class TargetRefused extends Error {
 	constructor(
 		readonly reason: RefusalReason,
-		message: string,
+		/** What a person reads; `message` is its English side. */
+		readonly text: Text,
 		/**
 		 * The refusal tells something about the server's own network: how a
 		 * name resolves (or that it does not), that an address is private or
@@ -107,7 +109,7 @@ export class TargetRefused extends Error {
 		 */
 		readonly internal = false,
 	) {
-		super(message);
+		super(text.en);
 	}
 }
 
@@ -204,23 +206,26 @@ export async function checkTarget(
 	try {
 		url = new URL(raw);
 	} catch {
-		throw new TargetRefused("invalid", "La dirección del webhook no es válida");
+		throw new TargetRefused("invalid", {
+			es: "La dirección del webhook no es válida",
+			en: "The webhook address is not valid",
+		});
 	}
 	if (url.protocol !== "https:" && url.protocol !== "http:")
-		throw new TargetRefused(
-			"scheme",
-			"Solo se admiten direcciones http o https",
-		);
+		throw new TargetRefused("scheme", {
+			es: "Solo se admiten direcciones http o https",
+			en: "Only http or https addresses are accepted",
+		});
 	if (url.username !== "" || url.password !== "")
-		throw new TargetRefused(
-			"credentials",
-			"La dirección no puede llevar usuario ni clave",
-		);
+		throw new TargetRefused("credentials", {
+			es: "La dirección no puede llevar usuario ni clave",
+			en: "The address cannot carry a user name or password",
+		});
 	if (url.protocol === "http:" && !opts.allowPrivate)
-		throw new TargetRefused(
-			"http",
-			"Una dirección http solo se admite marcada como red local; usa https o marca «Red local»",
-		);
+		throw new TargetRefused("http", {
+			es: "Una dirección http solo se admite marcada como red local; usa https o marca «Red local»",
+			en: "An http address is only accepted when marked as local network; use https or mark “Local network”",
+		});
 	const host = url.hostname;
 	const port = Number(url.port) || (url.protocol === "https:" ? 443 : 80);
 	let addresses: string[];
@@ -236,7 +241,10 @@ export async function checkTarget(
 		} catch {
 			throw new TargetRefused(
 				"dns",
-				"No se pudo resolver el nombre del servidor (o tardó demasiado)",
+				{
+					es: "No se pudo resolver el nombre del servidor (o tardó demasiado)",
+					en: "The server name could not be resolved (or took too long)",
+				},
 				true,
 			);
 		}
@@ -244,7 +252,10 @@ export async function checkTarget(
 	if (addresses.length === 0)
 		throw new TargetRefused(
 			"dns",
-			"El nombre del servidor no tiene dirección",
+			{
+				es: "El nombre del servidor no tiene dirección",
+				en: "The server name has no address",
+			},
 			true,
 		);
 	for (const address of addresses) {
@@ -252,7 +263,10 @@ export async function checkTarget(
 		if (why === "blocked")
 			throw new TargetRefused(
 				"blocked",
-				"Esa dirección no está permitida (enlace local, metadatos, multidifusión, documentación o reservada)",
+				{
+					es: "Esa dirección no está permitida (enlace local, metadatos, multidifusión, documentación o reservada)",
+					en: "That address is not allowed (link-local, metadata, multicast, documentation or reserved)",
+				},
 				true,
 			);
 		// Before "private": behind a proxy the public host may resolve to a
@@ -260,13 +274,19 @@ export async function checkTarget(
 		if (await opts.isSelf(address, port, host))
 			throw new TargetRefused(
 				"self",
-				`Esa dirección es el propio servidor de ${opts.appName?.() ?? DEFAULT_APP_NAME}`,
+				{
+					es: `Esa dirección es el propio servidor de ${opts.appName?.() ?? DEFAULT_APP_NAME}`,
+					en: `That address is ${opts.appName?.() ?? DEFAULT_APP_NAME}'s own server`,
+				},
 				classifyAddress(address) !== "public",
 			);
 		if (why === "private")
 			throw new TargetRefused(
 				"private",
-				"Es una dirección de red privada: márcala como red local para usarla",
+				{
+					es: "Es una dirección de red privada: márcala como red local para usarla",
+					en: "It is a private network address: mark it as local network to use it",
+				},
 				true,
 			);
 	}
@@ -682,10 +702,18 @@ export function createWebhookRunner(
 
 	async function deliverNow(deliveryId: string): Promise<WebhookDeliveryDTO> {
 		const d = await loadPendingEventDelivery(ctx, deliveryId);
-		if (!d) throw new PulsoError("not_found", "No encontramos esa entrega");
+		if (!d)
+			throw new PulsoError("not_found", {
+				es: "No encontramos esa entrega",
+				en: "We could not find that delivery",
+			});
 		await deliverEvent(d, true);
 		const dto = await webhookDeliveryById(ctx, deliveryId);
-		if (!dto) throw new PulsoError("not_found", "No encontramos esa entrega");
+		if (!dto)
+			throw new PulsoError("not_found", {
+				es: "No encontramos esa entrega",
+				en: "We could not find that delivery",
+			});
 		return dto;
 	}
 
@@ -770,12 +798,19 @@ export function webhookAddressCheck(opts: {
 				log(
 					`Dirección de webhook rechazada al guardar (${who.subject}, quien guarda no administra la instalación): ${e.reason}, ${e.message}`,
 				);
-				throw new PulsoError("validation", "No se puede usar esa dirección", {
-					field: "url",
-					reason: "refused",
-				});
+				throw new PulsoError(
+					"validation",
+					{
+						es: "No se puede usar esa dirección",
+						en: "That address cannot be used",
+					},
+					{
+						field: "url",
+						reason: "refused",
+					},
+				);
 			}
-			throw new PulsoError("validation", e.message, {
+			throw new PulsoError("validation", e.text, {
 				field: "url",
 				reason: e.reason,
 			});

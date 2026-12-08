@@ -1,4 +1,5 @@
 import { assertCan, resolveSession } from "@cactusdeck/pulso-core";
+import { textIn } from "@cactusdeck/pulso-shared";
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { getPath } from "hono/utils/url";
@@ -12,7 +13,7 @@ import type {
 import type { RouteDeps } from "../app";
 import { capBody, tooLarge } from "../body";
 import { clientIp } from "../clientIp";
-import { errorBody, handleError, notFound } from "../errors";
+import { errorIn, handleError, languageOf, notFound } from "../errors";
 import {
 	carriesBearer,
 	forwardedHeaders,
@@ -41,10 +42,10 @@ const CHUNK_CACHE = "private, max-age=31536000, immutable";
 /** The module had not answered when the host gave up on it. */
 function unanswered(c: Context): Response {
 	c.header("Cache-Control", "no-store");
-	return c.json(
-		errorBody("unavailable", "La extensión se desactivó antes de responder"),
-		503,
-	);
+	return errorIn(c, 503, "unavailable", {
+		es: "La extensión se desactivó antes de responder",
+		en: "The extension was turned off before it answered",
+	});
 }
 
 /**
@@ -93,7 +94,11 @@ export function extensionRoutes({
 			type: "instance",
 		});
 		const status: ExtensionStatus = extensions?.status() ?? { state: "none" };
-		return c.json(status);
+		if (status.state !== "failed" && status.state !== "incompatible")
+			return c.json(status);
+		// One language on the wire: the request's.
+		const { text, ...said } = status;
+		return c.json({ ...said, message: textIn(text, languageOf(c)) });
 	});
 
 	// `/ext/:id` without a slash matches too, and is the same 404.

@@ -14,6 +14,7 @@ import {
 	stripToTokenAlphabet,
 	TOOL_CALLS_PER_MIN,
 	tokensEqual,
+	unauthenticated,
 } from "@cactusdeck/pulso-shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -21,15 +22,15 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { MCP_NAME } from "../extensions/brand";
-import { bearerOf } from "../http/bearer";
+import { bearerOf, ONE_AUTHORIZATION, SESSION_OR_TOKEN } from "../http/bearer";
 import { readBytes } from "../http/body";
 import { closingResponse } from "../http/closing";
-import { errorBody } from "../http/errors";
+import { errorIn } from "../http/errors";
 import { sessionCookieName } from "../http/session";
 import { baseUrl } from "../http/wellKnown";
 import { createIntake, type Intake } from "../intake";
 import { createRateLimiter, type RateLimiter } from "../rateLimit";
-import { errorText, failure, type McpLocale } from "./format";
+import { errorText, failure, localeOf, type McpLocale } from "./format";
 import type { ToolHost } from "./moduleTools";
 import { registerPrompts } from "./prompts";
 import {
@@ -40,7 +41,7 @@ import {
 import { deleteNotAllowed, readOnlyToken } from "./refusals";
 import { createSessions, type McpSession } from "./sessions";
 import { answerCancelled, createLatch } from "./settle";
-import { isWriteTool, localeOf, registerTools } from "./tools";
+import { isWriteTool, registerTools } from "./tools";
 
 /** The largest `/mcp` request body: 100 tasks of 10,000 characters still fit, and so does a 1 MiB `attach_file` in base64 (1.4 MB). */
 const BODY_MAX_BYTES = 1.5 * 1024 * 1024;
@@ -140,16 +141,14 @@ export function createMcp(options: McpOptions): Mcp {
 	// Every live session follows the extension, with `tools/list_changed`.
 	const unwatch = extensions?.onChange(() => sessions.syncExtensionTools());
 
-	const unauthorized = (publicUrl: string, invalid: boolean): Response =>
-		Response.json(
-			errorBody("unauthenticated", "Inicia sesión para continuar"),
-			{
-				status: 401,
-				headers: {
-					"www-authenticate": `Bearer resource_metadata="${baseUrl(publicUrl)}/.well-known/oauth-protected-resource/mcp"${invalid ? ', error="invalid_token"' : ""}`,
-				},
-			},
-		);
+	const unauthorized = (
+		c: Context,
+		publicUrl: string,
+		invalid: boolean,
+	): Response =>
+		errorIn(c, 401, "unauthenticated", unauthenticated().text, undefined, {
+			"www-authenticate": `Bearer resource_metadata="${baseUrl(publicUrl)}/.well-known/oauth-protected-resource/mcp"${invalid ? ', error="invalid_token"' : ""}`,
+		});
 
 	/** One server per session (the SDK binds a server to one transport). */
 	async function create(
@@ -227,7 +226,7 @@ export function createMcp(options: McpOptions): Mcp {
 
 	/** `answer`, settled whatever happens: 503 once `stop()` lets go. */
 	async function handle(...args: Parameters<typeof answer>): Promise<Response> {
-		const closing = () => closingResponse(appNameOf(ctx));
+		const closing = () => closingResponse(args[0], appNameOf(ctx));
 		if (stopping) return closing();
 		const settled = stopped.race(() => answer(...args), closing);
 		waiting.add(settled);
@@ -246,30 +245,25 @@ export function createMcp(options: McpOptions): Mcp {
 	): Promise<Response> {
 		const method = c.req.method;
 		if (method !== "POST" && method !== "GET" && method !== "DELETE")
-			return Response.json(errorBody("validation", "Método no permitido"), {
-				status: 405,
-				headers: { allow: "GET, POST, DELETE, OPTIONS" },
-			});
+			return errorIn(
+				c,
+				405,
+				"validation",
+				{ es: "Método no permitido", en: "Method not allowed" },
+				undefined,
+				{ allow: "GET, POST, DELETE, OPTIONS" },
+			);
 		const header = c.req.header("authorization");
 		if (
 			header !== undefined &&
 			/^Bearer\b/i.test(header) &&
 			header.includes(",")
 		)
-			return Response.json(
-				errorBody("validation", "Envía una sola cabecera Authorization"),
-				{ status: 400 },
-			);
+			return errorIn(c, 400, "validation", ONE_AUTHORIZATION);
 		const raw = bearerOf(header);
-		if (raw === null) return unauthorized(publicUrl, false);
+		if (raw === null) return unauthorized(c, publicUrl, false);
 		if (getCookie(c, sessionCookieName(publicUrl)) !== undefined)
-			return Response.json(
-				errorBody(
-					"validation",
-					"Usa la sesión del navegador o un token, no las dos cosas a la vez",
-				),
-				{ status: 400 },
-			);
+			return errorIn(c, 400, "validation", SESSION_OR_TOKEN);
 
 		const found = await authenticateToken(ctx, raw, ctx.now(), { via: "mcp" });
 		const prefix = parseToken(raw)?.prefix ?? "";
@@ -278,13 +272,13 @@ export function createMcp(options: McpOptions): Mcp {
 			// when the secret matched: a prefix alone (it is public) closes nothing.
 			if (prefix !== "") await closeIfDead(raw, prefix);
 			onBadBearer?.();
-			return unauthorized(publicUrl, true);
+			return unauthorized(c, publicUrl, true);
 		}
 		const base = found.actor;
 		const token = base.token;
 		if (!token) {
 			onBadBearer?.();
-			return unauthorized(publicUrl, true);
+			return unauthorized(c, publicUrl, true);
 		}
 
 		// The same 600 requests a minute per token as the REST API (429 + Retry-After).

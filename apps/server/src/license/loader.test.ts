@@ -48,7 +48,7 @@ describe("loadModule", { timeout: 30_000 }, () => {
 	it("imports the default export from memory and hands it over with the build", async () => {
 		const module = verified({ "server.mjs": serverFile() });
 		const loaded = await loadModule(module);
-		if (!loaded.ok) throw new Error(loaded.detail);
+		if (!loaded.ok) throw new Error(loaded.detail.es);
 		expect(loaded.ext).toMatchObject({
 			id: "sample",
 			version: "1.0.0",
@@ -72,7 +72,7 @@ describe("loadModule", { timeout: 30_000 }, () => {
 		);
 		expect(loaded).toMatchObject({ ok: false, problem: "load_failed" });
 		if (loaded.ok) return;
-		expect(loaded.detail).toContain("manifiesto");
+		expect(loaded.detail.es).toContain("manifiesto");
 	});
 
 	it.each([
@@ -85,9 +85,9 @@ describe("loadModule", { timeout: 30_000 }, () => {
 		const loaded = await loadModule(verified({ "server.mjs": code }));
 		expect(loaded).toMatchObject({ ok: false, problem: "load_failed" });
 		if (loaded.ok) return;
-		expect(loaded.detail.length).toBeGreaterThan(0);
-		expect(loaded.detail.length).toBeLessThanOrEqual(300);
-		expect(loaded.detail).not.toMatch(/\n/);
+		expect(loaded.detail.es.length).toBeGreaterThan(0);
+		expect(loaded.detail.es.length).toBeLessThanOrEqual(300);
+		expect(loaded.detail.es).not.toMatch(/\n/);
 	});
 
 	it("serves the chunk from the signed files under the web folder, with their type; never the server file", async () => {
@@ -103,7 +103,7 @@ describe("loadModule", { timeout: 30_000 }, () => {
 			{ web: "web/main.js" },
 		);
 		const loaded = await loadModule(module);
-		if (!loaded.ok) throw new Error(loaded.detail);
+		if (!loaded.ok) throw new Error(loaded.detail.es);
 		const t = await makeTestApp({}, { extension: loaded.ext });
 		const parts = t.extensions.active()?.parts;
 		expect(parts?.web?.entry).toBe("main.js");
@@ -132,7 +132,7 @@ describe("loadModule", { timeout: 30_000 }, () => {
 			{ web: "web/main.js" },
 		);
 		const loaded = await loadModule(module);
-		if (!loaded.ok) throw new Error(loaded.detail);
+		if (!loaded.ok) throw new Error(loaded.detail.es);
 		const w = await bootWork({}, { extension: loaded.ext });
 		const entry = w.t.extensions.published().extension?.web ?? "";
 		expect(entry).toMatch(/^\/ext\/sample\/[0-9a-f]{12}\/main\.js$/);
@@ -171,7 +171,7 @@ export default {
 					manifest,
 				),
 			);
-			if (!loaded.ok) throw new Error(loaded.detail);
+			if (!loaded.ok) throw new Error(loaded.detail.es);
 			const t = await makeTestApp({}, { extension: loaded.ext });
 			await t.extensions.deactivate();
 			const marks = (globalThis as { __pulsoClassMarks?: string[] })
@@ -188,7 +188,7 @@ export default {
 				{ web: "main.js" },
 			),
 		);
-		if (!loaded.ok) throw new Error(loaded.detail);
+		if (!loaded.ok) throw new Error(loaded.detail.es);
 		const t = await makeTestApp({}, { extension: loaded.ext });
 		const web = t.extensions.active()?.parts.web;
 		expect(await web?.asset("main.js")).not.toBeNull();
@@ -199,7 +199,7 @@ export default {
 		const loaded = await loadModule(
 			verified({ "server.mjs": serverFile({ web: true }) }),
 		);
-		if (!loaded.ok) throw new Error(loaded.detail);
+		if (!loaded.ok) throw new Error(loaded.detail.es);
 		const t = await makeTestApp({}, { extension: loaded.ext });
 		expect(t.extensions.active()?.parts.web).toBeUndefined();
 		expect(t.extensions.published().extension?.web).toBeNull();

@@ -26,6 +26,11 @@
 	],
 	"texts": [
 		{
+			"path": "packages/shared/src/mcpSchemas.test.ts",
+			"text": "Lanzamiento",
+			"why": "the Spanish example the test says no tool description gives"
+		},
+		{
 			"path": "packages/core/src/import/model.ts",
 			"text": "urgente",
 			"why": "a priority name the import recognises in a Spanish export"
@@ -394,51 +399,6 @@
 			"path": "packages/shared/src/schemas/export.ts",
 			"text": "Creada por",
 			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Valor no válido",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Sin permiso",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Conflicto",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Demasiadas llamadas",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Sin sesión válida",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Caducado",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Sin espacio en el servidor",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Demasiado grande",
-			"why": "the Spanish side of an [es, en] headline"
-		},
-		{
-			"path": "apps/server/src/mcp/format.ts",
-			"text": "Tiempo agotado",
-			"why": "the Spanish side of an [es, en] headline"
 		},
 		{
 			"path": "packages/core/src/services/emailVerification.ts",

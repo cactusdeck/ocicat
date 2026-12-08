@@ -20,7 +20,7 @@ import {
 	preparingShort,
 	schema,
 } from "@cactusdeck/pulso-core";
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { PulsoError, type Text } from "@cactusdeck/pulso-shared";
 import { type Client, createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { drizzle as drizzlePg } from "drizzle-orm/postgres-js";
@@ -44,7 +44,11 @@ const KEEP_BACKUPS = 5;
 
 /** A one-line, user-facing boot failure (no stack trace needed). */
 export class BootError extends Error {
-	constructor(message: string) {
+	constructor(
+		message: string,
+		/** Both languages, for the one a person reads on screen (the license page). */
+		readonly text: Text = { es: message, en: message },
+	) {
 		super(message);
 		this.name = "BootError";
 	}
@@ -122,9 +126,11 @@ async function backupDatabase(
 			// nothing to clean up (e.g. the directory itself is unusable)
 		}
 		const reason = oneLine(err);
-		throw new BootError(
-			`No se pudo crear la copia de seguridad en ${backups}: ${reason}. No se actualizó la base de datos.`,
-		);
+		const es = `No se pudo crear la copia de seguridad en ${backups}: ${reason}. No se actualizó la base de datos.`;
+		throw new BootError(es, {
+			es,
+			en: `The backup could not be created in ${backups}: ${reason}. The database was not updated.`,
+		});
 	}
 	pruneBackups(backups);
 }

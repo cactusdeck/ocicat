@@ -430,7 +430,7 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 			.installModule(w.admin, w.mod({ version: "1.1.0" }))
 			.catch((e) => e);
 		expect(err).toMatchObject({ code: "conflict" });
-		expect(String(err.message)).toContain("volumen de datos");
+		expect(String(err.text.es)).toContain("volumen de datos");
 		expect(w.t.extensions.status()).toMatchObject({
 			state: "active",
 			version: "1.0.0",
@@ -467,7 +467,7 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 			)
 			.catch((e) => e);
 		expect(err).toMatchObject({ code: "conflict" });
-		const message = String(err.message);
+		const message = String(err.text.es);
 		expect(message).toContain("volumen de datos");
 		expect(message).not.toContain("No se cambió nada");
 		expect(message).toContain("ningún módulo está activo");
@@ -477,13 +477,14 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 		expect(readdirSync(join(w.t.config.dataDir, MODULE_DIR))).toEqual([
 			MODULE_FILE,
 		]);
-		const module = (await license.status()).module;
+		const module = (await license.status("es")).module;
 		expect(module).toMatchObject({
 			version: "1.0.0",
 			state: "inactive",
 			problem: "load_failed",
 		});
-		expect(module?.detail).toContain("newer version");
+		expect(module?.detail).toContain("versión más nueva");
+		expect((await license.status()).module?.detail).toContain("newer version");
 		expect(lines.join("\n")).toContain("no volvió");
 	});
 
@@ -510,7 +511,7 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 			.installModule(w.admin, w.mod({ version: "1.1.0" }))
 			.catch((e) => e);
 		expect(err).toMatchObject({ code: "conflict" });
-		expect(String(err.message)).toContain("ningún módulo está activo");
+		expect(String(err.text.es)).toContain("ningún módulo está activo");
 		// The new one never runs without its file, closing or not.
 		expect(w.t.extensions.status()).toEqual({ state: "none" });
 		expect(readFileSync(w.file)).toEqual(before);

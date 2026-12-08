@@ -132,7 +132,10 @@ export function agentRoutes({
 		if (typeof body?.agentInstructions !== "string")
 			throw new PulsoError(
 				"validation",
-				"Falta el texto de las instrucciones",
+				{
+					es: "Falta el texto de las instrucciones",
+					en: "The instructions text is missing",
+				},
 				{ field: "agentInstructions" },
 			);
 		await setAgentInstructions(
@@ -167,7 +170,10 @@ export function agentRoutes({
 			actor.token &&
 			actor.token.workspaceId !== ws.id
 		)
-			throw new PulsoError("not_found", "No encontramos esa sesión");
+			throw new PulsoError("not_found", {
+				es: "No encontramos esa sesión",
+				en: "We could not find that session",
+			});
 		return c.json(await undoSession(ctx, actor, c.req.param("sid"), ws.id));
 	});
 

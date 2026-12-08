@@ -1,19 +1,23 @@
 import type { ServerResponse } from "node:http";
 import { appNameOf, type Ctx } from "@cactusdeck/pulso-core";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { Intake } from "../intake";
-import { errorBody } from "./errors";
+import { errorIn } from "./errors";
 
 /**
  * What a request gets once Pulso takes none: never healthy, never cached, and
  * its connection closes so that it does not hold `server.close()`. `app` is
  * what the app is called (`appNameOf`).
  */
-export const closingResponse = (app: string): Response =>
-	Response.json(errorBody("unavailable", `${app} se está cerrando`), {
-		status: 503,
-		headers: { "cache-control": "no-store", connection: "close" },
-	});
+export const closingResponse = (c: Context, app: string): Response =>
+	errorIn(
+		c,
+		503,
+		"unavailable",
+		{ es: `${app} se está cerrando`, en: `${app} is shutting down` },
+		undefined,
+		{ "cache-control": "no-store", connection: "close" },
+	);
 
 type Socket = ServerResponse["req"]["socket"];
 
@@ -71,7 +75,7 @@ export function takeWork(
 	ctx: Pick<Ctx, "hooks">,
 ): MiddlewareHandler {
 	return async (c, next) => {
-		if (intake.refusing()) return closingResponse(appNameOf(ctx));
+		if (intake.refusing()) return closingResponse(c, appNameOf(ctx));
 		const { outgoing } = (c.env ?? {}) as { outgoing?: ServerResponse };
 		if (outgoing) void intake.during(() => sent(outgoing));
 		await intake.during(next);

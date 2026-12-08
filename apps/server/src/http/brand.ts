@@ -57,7 +57,11 @@ export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 		const asset = UUID.test(id)
 			? await getBrandAsset(ctx, id, bytes.load)
 			: null;
-		if (!asset) throw new PulsoError("not_found", "No encontramos esa imagen");
+		if (!asset)
+			throw new PulsoError("not_found", {
+				es: "No encontramos esa imagen",
+				en: "We could not find that image",
+			});
 		return c.body(asset.data as Uint8Array<ArrayBuffer>, 200, {
 			"Content-Type": asset.contentType,
 			"Content-Length": String(asset.data.byteLength),

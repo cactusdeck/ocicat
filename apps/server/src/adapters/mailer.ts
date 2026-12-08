@@ -5,7 +5,7 @@ import {
 	type Secrets,
 	storedSmtpSettings,
 } from "@cactusdeck/pulso-core";
-import type { SmtpSecurity } from "@cactusdeck/pulso-shared";
+import { PulsoError, type SmtpSecurity } from "@cactusdeck/pulso-shared";
 import { createTransport } from "nodemailer";
 import type { SmtpConfig } from "../config";
 
@@ -180,7 +180,10 @@ export function createMailer(opts: {
 		}
 		const stored = await storedSmtpSettings(opts.db);
 		if (!stored)
-			throw new Error("No hay ningún servidor de correo configurado.");
+			throw new PulsoError("conflict", {
+				es: "No hay ningún servidor de correo configurado.",
+				en: "No mail server is configured.",
+			});
 		if (active?.version === stored.version) return active;
 		const s = stored.settings;
 		let password: string | null = null;
@@ -188,9 +191,10 @@ export function createMailer(opts: {
 			try {
 				password = await opts.secrets.decrypt(s.password);
 			} catch {
-				throw new Error(
-					"No se pudo descifrar la contraseña SMTP guardada: vuelve a escribirla en Administración → Correo.",
-				);
+				throw new PulsoError("conflict", {
+					es: "No se pudo descifrar la contraseña SMTP guardada: vuelve a escribirla en Administración → Correo.",
+					en: "The saved SMTP password could not be decrypted: type it again in Administration → Email.",
+				});
 			}
 		}
 		// A transport without a pool holds nothing between sends: the old one is just dropped.

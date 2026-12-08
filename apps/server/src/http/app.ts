@@ -18,7 +18,7 @@ import {
 import { bearerGuard } from "./bearer";
 import { brandRoutes } from "./brand";
 import { takeWork } from "./closing";
-import { containThrown, errorBody, handleError, notFound } from "./errors";
+import { containThrown, errorIn, handleError, notFound } from "./errors";
 import { createLimits, type Limits } from "./limits";
 import { mcpRoutes } from "./mcpRoute";
 import { originCheck } from "./origin";
@@ -164,10 +164,10 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	// The live endpoint is a WebSocket upgrade served by realtime/socket.ts before
 	// Hono sees the request; a plain GET lands here.
 	app.get("/api/v1/realtime", (c) =>
-		c.json(
-			errorBody("validation", "Este punto solo acepta conexiones WebSocket"),
-			426,
-		),
+		errorIn(c, 426, "validation", {
+			es: "Este punto solo acepta conexiones WebSocket",
+			en: "This endpoint only accepts WebSocket connections",
+		}),
 	);
 	app.route("/api/v1", instanceRoutes(routeDeps));
 	app.route("/api/v1", authRoutes(routeDeps));

@@ -8,6 +8,7 @@ import {
 	ATTACHMENT_MAX_BYTES,
 	INLINE_IMAGE_TYPES,
 	PulsoError,
+	type Text,
 } from "@cactusdeck/pulso-shared";
 import { Hono } from "hono";
 import type { RouteDeps } from "../app";
@@ -15,10 +16,16 @@ import { type AppEnv, requireActor } from "../session";
 
 const PLAIN_ID = /^[A-Za-z0-9-]{1,64}$/;
 
+const THAT_TASK: Text = { es: "esa tarea", en: "that task" };
+const THAT_ATTACHMENT: Text = { es: "ese adjunto", en: "that attachment" };
+
 /** Ids in URLs are plain ids; anything else cannot exist, so it is a 404 at the door. */
-function plainId(raw: string, what: string): string {
+function plainId(raw: string, what: Text): string {
 	if (!PLAIN_ID.test(raw))
-		throw new PulsoError("not_found", `No encontramos ${what}`);
+		throw new PulsoError("not_found", {
+			es: `No encontramos ${what.es}`,
+			en: `We could not find ${what.en}`,
+		});
 	return raw;
 }
 
@@ -45,7 +52,7 @@ export function attachmentRoutes({
 
 	routes.post("/tasks/:id/attachments", async (c) => {
 		const actor = requireActor(c.var.actor);
-		const taskId = plainId(c.req.param("id"), "esa tarea");
+		const taskId = plainId(c.req.param("id"), THAT_TASK);
 		// Access first: nothing is read for someone who cannot write here.
 		await assertCanAttach(ctx, actor, taskId);
 		// The body goes to the file store as it arrives, never whole in memory.
@@ -76,7 +83,7 @@ export function attachmentRoutes({
 		const { attachment, body, size } = await getAttachmentContent(
 			ctx,
 			actor,
-			plainId(c.req.param("id"), "ese adjunto"),
+			plainId(c.req.param("id"), THAT_ATTACHMENT),
 		);
 		const inline = isInline(attachment.contentType);
 		// A client that goes away cancels the stream, which closes the file.
@@ -96,7 +103,7 @@ export function attachmentRoutes({
 		await deleteAttachment(
 			ctx,
 			actor,
-			plainId(c.req.param("id"), "ese adjunto"),
+			plainId(c.req.param("id"), THAT_ATTACHMENT),
 		);
 		return c.body(null, 204);
 	});
