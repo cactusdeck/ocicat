@@ -1,4 +1,4 @@
-// Zod-free limits of the live channel, shared by server, web and mobile.
+// Zod-free limits of the live channel, shared by the server and its clients.
 export const PROTOCOL_VERSION = 1;
 
 export const MAX_CONNECTIONS_PER_USER = 10;

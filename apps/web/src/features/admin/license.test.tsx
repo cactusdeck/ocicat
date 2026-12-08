@@ -3,8 +3,9 @@ import {
 	type LicenseProblem,
 	type LicenseStatus,
 } from "@cactusdeck/pulso-shared";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { activateLocale } from "../../i18n";
 import en from "../../i18n/en";
 import es from "../../i18n/es";
 import { makeInstance, makeUser } from "../../testing/fixtures";
@@ -100,6 +101,29 @@ describe("who sees the license page", () => {
 			await screen.findByRole("heading", { name: "No encontramos esa página" }),
 		).toBeInTheDocument();
 		expect(db.reads).not.toContain("/admin/license");
+	});
+});
+
+// The module's detail comes in the language of the request (`Accept-Language`).
+describe("the language", () => {
+	it("a switch asks for the page again, and keeps it on screen meanwhile", async () => {
+		const status = { license: { ...LICENSE, last6: "a1b2c3" }, module: null };
+		const { db } = await open({ status });
+		await screen.findByText("Acme Studio");
+		// What the server says next shows only if the page asks again.
+		db.license.status = {
+			...status,
+			license: { ...status.license, buyer: "Acme Again" },
+		};
+		await act(() => activateLocale("en"));
+		// The page stays drawn while the answer is on its way (no loading flash).
+		expect(
+			screen.getByRole("heading", {
+				name: en["admin.license.key.title"],
+				level: 3,
+			}),
+		).toBeVisible();
+		expect(await screen.findByText("Acme Again")).toBeVisible();
 	});
 });
 

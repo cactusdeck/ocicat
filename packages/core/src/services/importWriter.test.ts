@@ -666,7 +666,7 @@ describe("writing an import", () => {
 		const second = await started(s, untitled);
 		expect(second.preview?.warnings).toContainEqual({
 			es: "1 tarea no tiene título: se importa como «(sin título)».",
-			en: "1 task has no title: it is imported as «(untitled)».",
+			en: "1 task has no title: it is imported as “(untitled)”.",
 		});
 	});
 

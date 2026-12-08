@@ -68,7 +68,7 @@ export function statusRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 				"validation",
 				{
 					es: "Indica el estado de reemplazo en «replacement»",
-					en: "Give the replacement status in «replacement»",
+					en: "Give the replacement status in “replacement”",
 				},
 				{ field: "replacement" },
 			);

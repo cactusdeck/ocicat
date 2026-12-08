@@ -10,7 +10,7 @@ export function includeOf(c: Context): "open" | "all" {
 		"validation",
 		{
 			es: "«include» es «open» o «all»",
-			en: "«include» is «open» or «all»",
+			en: "“include” is “open” or “all”",
 		},
 		{ field: "include" },
 	);

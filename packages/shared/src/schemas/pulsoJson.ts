@@ -7,7 +7,7 @@ export const PULSO_JSON_FORMAT = 1;
 
 /**
  * `/.well-known/pulso.json`: public, installation-only. Lenient with unknown
- * keys so an old mobile app can read a newer server.
+ * keys so an old client can read a newer server.
  */
 export const PulsoJson = z.object({
 	format: z.literal(PULSO_JSON_FORMAT),

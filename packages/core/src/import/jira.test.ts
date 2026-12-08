@@ -246,7 +246,7 @@ describe("readJira", () => {
 		}
 		expect(JIRA_ENGLISH_COLUMNS).toEqual({
 			es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
-			en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export «Excel CSV (all fields)» again.",
+			en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export “Excel CSV (all fields)” again.",
 		});
 	});
 

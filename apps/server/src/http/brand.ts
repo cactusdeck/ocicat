@@ -21,7 +21,7 @@ export const BRAND_BYTES_CACHE = 8 * 1024 * 1024;
 /**
  * Public, outside `/api`: the installation's theme as CSS and the logos.
  * A logo id is a random UUID nobody can guess, so workspace logos are served
- * here too (the mobile app and email need them without a cookie). Files are
+ * here too (other clients and email need them without a cookie). Files are
  * images by their bytes and are sandboxed, so nothing in them can run.
  */
 export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
@@ -67,7 +67,7 @@ export function brandRoutes({ ctx, extensions }: RouteDeps): Hono<AppEnv> {
 			"Content-Length": String(asset.data.byteLength),
 			"Cache-Control": "public, max-age=31536000, immutable",
 			"Content-Security-Policy": "sandbox; default-src 'none'",
-			// Public by design: other origins (mobile app, email clients) embed them.
+			// Public by design: other origins (other clients, email) embed them.
 			"Cross-Origin-Resource-Policy": "cross-origin",
 		});
 	});

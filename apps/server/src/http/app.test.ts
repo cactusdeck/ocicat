@@ -238,7 +238,7 @@ describe("errors in the request's language", () => {
 		const { en, es } = await world();
 		const res = await en.get("/limit?limit=x");
 		expect(res.status).toBe(422);
-		expect(messageOf(res).startsWith("Invalid value in «limit»")).toBe(true);
+		expect(messageOf(res).startsWith("Invalid value in “limit”")).toBe(true);
 		expect(
 			messageOf(await es.get("/limit?limit=x")).startsWith(
 				"Valor no válido en «limit»",

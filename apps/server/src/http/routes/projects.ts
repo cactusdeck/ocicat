@@ -32,7 +32,7 @@ export function projectRoutes({ ctx }: RouteDeps): Hono<AppEnv> {
 				"validation",
 				{
 					es: "Valor no válido en «archived»: usa 1, true, 0 o false",
-					en: "Invalid value in «archived»: use 1, true, 0 or false",
+					en: "Invalid value in “archived”: use 1, true, 0 or false",
 				},
 				{ field: "archived", valid: ARCHIVED_VALUES },
 			);

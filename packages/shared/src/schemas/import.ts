@@ -29,7 +29,7 @@ export const IMPORT_SOURCE_NAMES: Record<ImportSource, string> = {
  */
 export const JIRA_ENGLISH_COLUMNS = {
 	es: "No reconocemos las columnas. Pulso lee la exportación de Jira con las columnas en inglés: cambia el idioma de tu perfil de Jira a inglés y vuelve a exportar «Excel CSV (todos los campos)».",
-	en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export «Excel CSV (all fields)» again.",
+	en: "We don't recognise the columns. Pulso reads the Jira export with English column names: switch your Jira profile language to English and export “Excel CSV (all fields)” again.",
 } satisfies Text;
 
 /** `details.reason` of the error that says {@link JIRA_ENGLISH_COLUMNS}. */

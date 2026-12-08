@@ -27,7 +27,7 @@ export function parseWith<T>(
 		"validation",
 		{
 			es: `Valor no válido${field ? ` en «${field}»` : ""}: ${why}`.trim(),
-			en: `Invalid value${field ? ` in «${field}»` : ""}: ${why}`.trim(),
+			en: `Invalid value${field ? ` in “${field}”` : ""}: ${why}`.trim(),
 		},
 		{ field, ...(opts.valid ? { valid: opts.valid } : {}) },
 	);

@@ -942,8 +942,8 @@ const ADJUSTMENTS = {
 				? `${c.es} tarea no tiene título: se importa como «${NO_TITLE.es}».`
 				: `${c.es} tareas no tienen título: se importan como «${NO_TITLE.es}».`,
 			en: c.one
-				? `${c.en} task has no title: it is imported as «${NO_TITLE.en}».`
-				: `${c.en} tasks have no title: they are imported as «${NO_TITLE.en}».`,
+				? `${c.en} task has no title: it is imported as “${NO_TITLE.en}”.`
+				: `${c.en} tasks have no title: they are imported as “${NO_TITLE.en}”.`,
 		};
 	},
 	longDescription: (n: number): Text => {

@@ -1,15 +1,19 @@
 import type { LicenseKeyInput, LicenseStatus } from "@cactusdeck/pulso-shared";
 import {
+	keepPreviousData,
 	type QueryClient,
 	useMutation,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { currentLocale, type Locale, useLocale } from "../i18n";
 import { api, upload } from "./client";
 import { checked, get, queryKeys } from "./queries";
 
 export const licenseKeys = {
-	status: ["admin", "license"] as const,
+	all: ["admin", "license"] as const,
+	/** One per language: the module's `detail` comes in the request's. */
+	status: (locale: Locale) => ["admin", "license", locale] as const,
 };
 
 const asStatus = (status: LicenseStatus) =>
@@ -17,14 +21,18 @@ const asStatus = (status: LicenseStatus) =>
 
 /** Every change answers the whole page; the module it turns on or off is in `/instance`. */
 function settle(qc: QueryClient, status: LicenseStatus) {
-	qc.setQueryData(licenseKeys.status, status);
+	// What another language had cached is from before the change.
+	qc.removeQueries({ queryKey: licenseKeys.all, type: "inactive" });
+	qc.setQueryData(licenseKeys.status(currentLocale()), status);
 	void qc.invalidateQueries({ queryKey: queryKeys.instance });
 }
 
 /** Administration → License: the key (never itself: its last 6 at most) and the module. */
 export function useLicense() {
+	const { locale } = useLocale();
 	return useQuery({
-		queryKey: licenseKeys.status,
+		queryKey: licenseKeys.status(locale),
+		placeholderData: keepPreviousData,
 		queryFn: async ({ signal }) =>
 			asStatus(await get<LicenseStatus>("/admin/license", signal)),
 	});

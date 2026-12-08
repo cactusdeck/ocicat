@@ -44,7 +44,7 @@ export function parseInput<T>(schema: Schema<T>, input: unknown): T {
 		"validation",
 		{
 			es: `Valor no válido${first?.field ? ` en «${first.field}»` : ""}: ${whyEs}`.trim(),
-			en: `Invalid value${first?.field ? ` in «${first.field}»` : ""}: ${why}`.trim(),
+			en: `Invalid value${first?.field ? ` in “${first.field}”` : ""}: ${why}`.trim(),
 		},
 		{ field: first?.field, issues, ...(valid ? { valid: [...valid] } : {}) },
 	);

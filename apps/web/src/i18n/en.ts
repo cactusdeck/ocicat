@@ -1606,7 +1606,7 @@ const en: Record<keyof typeof es, string> = {
 		"Bring your projects from Jira, Linear or Trello. Each project in the file becomes a new {app} project; what you already have stays as it is.",
 	"import.loadError": "The imports could not be loaded.",
 	"import.source": "Where does it come from?",
-	"import.source.jira.help": "CSV «Export Excel CSV (all fields)»",
+	"import.source.jira.help": "CSV “Export Excel CSV (all fields)”",
 	"import.source.linear.help": "Workspace CSV export",
 	"import.source.trello.help": "JSON of one board",
 	"import.source.required": "Choose where the file comes from.",
@@ -1616,11 +1616,11 @@ const en: Record<keyof typeof es, string> = {
 	"import.steps.jira.2":
 		"In Jira, open Filters → View all issues and choose the project (or leave them all).",
 	"import.steps.jira.3":
-		"Click Export → «Export Excel CSV (all fields)» and save the file.",
+		"Click Export → “Export Excel CSV (all fields)” and save the file.",
 	"import.steps.linear.1":
 		"In Linear, open the workspace settings → Import / Export.",
 	"import.steps.linear.2":
-		"Click «Export CSV». Linear emails you the file when it is ready.",
+		"Click “Export CSV”. Linear emails you the file when it is ready.",
 	"import.steps.trello.1":
 		"In Trello, open the board and its menu (…) → Print, export and share → Export as JSON.",
 	"import.steps.trello.2":
@@ -1663,10 +1663,10 @@ const en: Record<keyof typeof es, string> = {
 		"Each status in the file goes to a {app} category. A missing category is filled with {app}'s own status.",
 	"import.review.statusesOf": "Statuses of {name}",
 	"import.review.archived":
-		"Archived Trello cards go to «{name}», as canceled. If you prefer another category, change it here.",
+		"Archived Trello cards go to “{name}”, as canceled. If you prefer another category, change it here.",
 	"import.review.people": "People",
 	"import.review.people.help":
-		"Choose who gets the tasks of each person in the file. With «Unassigned», the task has nobody and its description says who it was assigned to.",
+		"Choose who gets the tasks of each person in the file. With “Unassigned”, the task has nobody and its description says who it was assigned to.",
 	"import.review.memberFor": "Member for {name}",
 	"import.review.unassigned": "Unassigned",
 	"import.review.noPeople": "The file names nobody.",
@@ -1719,7 +1719,7 @@ const en: Record<keyof typeof es, string> = {
 	"export.attachments":
 		"Attached files are not inside: the JSON lists them with their name, size and download link.",
 	"export.project":
-		"For a single project, use «Export» in the project's header.",
+		"For a single project, use “Export” in the project's header.",
 	"export.limit":
 		"You can have up to 2 downloads at once; for a third, wait until one finishes. A download open for more than 10 minutes is cut off and left incomplete: ask for it again.",
 	"export.limit.short": "Up to 2 downloads at once",
