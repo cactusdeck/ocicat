@@ -10,6 +10,7 @@
 		"includes": [
 			"**",
 			"!**/migrations.generated.ts",
+			"!scripts/spanish-baseline.json",
 			"!**/migrations/sqlite",
 			"!**/migrations/postgres"
 		]

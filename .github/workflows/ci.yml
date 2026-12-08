@@ -20,6 +20,7 @@ jobs:
       - run: pnpm test:scripts
       - run: pnpm check:private
       - run: pnpm check:portable
+      - run: pnpm check:spanish
       - run: pnpm build
       - run: pnpm check:bundle
       - run: pnpm check:rss

@@ -1,0 +1,529 @@
+{
+	"paths": [
+		{
+			"glob": "**/i18n/es.ts",
+			"why": "the Spanish catalogue of the interface"
+		},
+		{ "glob": "docs/es/**", "why": "the Spanish documentation" },
+		{ "glob": "README.es.md", "why": "the Spanish README" },
+		{
+			"glob": ".superpowers/**",
+			"why": "working notes that are not part of the product"
+		},
+		{
+			"glob": "scripts/spanish-words.txt",
+			"why": "the word list the check detects Spanish with"
+		},
+		{
+			"glob": "scripts/check-spanish.test.mjs",
+			"why": "Spanish is the input under test"
+		}
+	],
+	"texts": [
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "urgente",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "muy alta",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "bloqueante",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "critica",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "alta",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "baja",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "muy baja",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "menor",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "sin prioridad",
+			"why": "a priority name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "cancelado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "cancelada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "duplicada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "rechazado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "rechazada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "descartado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "hecho",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "hecha",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "cerrado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "cerrada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "completada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "terminada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "listo",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "haciendo",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "empezado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "por hacer",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "pendiente",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "abierto",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "abierta",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "nuevo",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "nueva",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "no se hara",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "duplicado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "descartada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "resuelto",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "resuelta",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "completado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "terminado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "finalizado",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "finalizada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "en progreso",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "en curso",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "en proceso",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "en desarrollo",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "en pruebas",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "empezada",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "la mas alta",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/model.ts",
+			"text": "la mas baja",
+			"why": "a status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "defecto",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "historia",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "épica",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "epica",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "por hacer",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "listo",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "hecho",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/core/src/import/jira.ts",
+			"text": "en curso",
+			"why": "a type or status name the import recognises in a Spanish export"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Proyecto",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Título",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Tipo",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Estado",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Categoría",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Prioridad",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Asignadas",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Responsable",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Etiquetas",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Épica",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Padre",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Ciclo",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Hito",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Inicio",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Estimación",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Creada",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Actualizada",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Completada",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "packages/shared/src/schemas/export.ts",
+			"text": "Creada por",
+			"why": "Spanish CSV header, paired with CSV_COLUMNS_EN"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Valor no válido",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Sin permiso",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Conflicto",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Demasiadas llamadas",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Sin sesión válida",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Caducado",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Sin espacio en el servidor",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Demasiado grande",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "apps/server/src/mcp/format.ts",
+			"text": "Tiempo agotado",
+			"why": "the Spanish side of an [es, en] headline"
+		},
+		{
+			"path": "packages/core/src/services/emailVerification.ts",
+			"text": "Confirma tu correo en ${}",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/emailVerification.ts",
+			"text": "Hola ${},",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/emailVerification.ts",
+			"text": "Usa este enlace para confirmar que este correo es tuyo. Sirve una sola vez y vence en 24 horas.",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/emailVerification.ts",
+			"text": "Confirmar mi correo",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/emailVerification.ts",
+			"text": "Si no lo pediste, puedes ignorar este mensaje.",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/invitations.ts",
+			"text": "${} te invitó a ${} en ${}",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/invitations.ts",
+			"text": "${} te invitó a unirte a ${} en ${}.",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/invitations.ts",
+			"text": "Usa este enlace para aceptar. Sirve una sola vez y vence en 7 días.",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/invitations.ts",
+			"text": "Aceptar la invitación",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/invitations.ts",
+			"text": "Si no lo esperabas, puedes ignorar este mensaje.",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/passwordReset.ts",
+			"text": "Cambia tu contraseña de ${}",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/passwordReset.ts",
+			"text": "Hola ${},",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/passwordReset.ts",
+			"text": "Usa este enlace para elegir una contraseña nueva. Sirve una sola vez y vence en 1 hora.",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/passwordReset.ts",
+			"text": "Elegir una contraseña nueva",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "packages/core/src/services/passwordReset.ts",
+			"text": "Si no lo pediste, puedes ignorar este mensaje.",
+			"why": "Spanish mail template, paired with the locale === en branch"
+		},
+		{
+			"path": "apps/web/src/i18n/en.ts",
+			"text": "Español",
+			"why": "a language is named in its own language"
+		},
+		{
+			"path": "apps/web/src/main.tsx",
+			"text": "No se pudo cargar la aplicación. Recarga la página. / The app could not be loaded. Reload the page.",
+			"why": "both languages in one line: no catalogue has loaded yet"
+		},
+		{
+			"path": "apps/web/src/features/tasks/markdown.ts",
+			"text": "del",
+			"why": "an HTML tag name, not the Spanish word"
+		}
+	]
+}

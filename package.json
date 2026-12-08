@@ -14,6 +14,7 @@
 		"test:scripts": "node --test scripts/*.test.mjs",
 		"check:private": "node scripts/check-no-private.mjs",
 		"check:portable": "node scripts/check-core-portable.mjs",
+		"check:spanish": "node scripts/check-spanish.mjs --allow scripts/spanish-allow.json --baseline scripts/spanish-baseline.json",
 		"build": "pnpm -r build",
 		"dev": "pnpm --parallel --filter @cactusdeck/pulso-server --filter @cactusdeck/pulso-web dev",
 		"start": "node scripts/start.mjs",
