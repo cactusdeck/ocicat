@@ -1,0 +1,199 @@
+// What the release pipeline must keep: the workflows, the Dockerfile's version argument, and
+// the helper that turns a tag into image tags and release notes.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { PRODUCT } from "./product.mjs";
+import { releaseCheck } from "./release-check.mjs";
+import { releaseMeta } from "./release-meta.mjs";
+
+const root = new URL("../", import.meta.url);
+const read = (file) => readFileSync(new URL(file, root), "utf8");
+const release = read(".github/workflows/release.yml");
+const ci = read(".github/workflows/ci.yml");
+const dockerfile = read("Dockerfile");
+const job = (workflow, name) => {
+	const start = workflow.indexOf(`\n  ${name}:`);
+	assert.notEqual(start, -1, `no ${name} job`);
+	const next = workflow.slice(start + 1).search(/\n {2}[\w-]+:\n/);
+	return workflow.slice(start, next === -1 ? undefined : start + 1 + next);
+};
+
+const CHANGELOG = `# Changelog
+
+## 1.2.0 - 2027-01-01
+
+- New.
+
+### Deployment notes
+
+- None.
+
+## 1.1.0
+
+- Old.
+`;
+
+test("a tag gives the version, the three image tags and that version's notes", () => {
+	const meta = releaseMeta("v1.2.0", "1.2.0", CHANGELOG);
+	assert.equal(meta.version, "1.2.0");
+	assert.equal(meta.prerelease, false);
+	assert.deepEqual(meta.tags, [
+		`${PRODUCT.image}:1.2.0`,
+		`${PRODUCT.image}:1.2`,
+		`${PRODUCT.image}:latest`,
+	]);
+	assert.equal(meta.title, `${PRODUCT.name} 1.2.0`);
+	assert.equal(meta.notes, "- New.\n\n### Deployment notes\n\n- None.\n");
+});
+
+test("a version with a suffix is a prerelease and never moves latest", () => {
+	const meta = releaseMeta(
+		"v1.2.0-rc.1",
+		"1.2.0-rc.1",
+		"## 1.2.0-rc.1\n- A.\n",
+	);
+	assert.equal(meta.prerelease, true);
+	assert.deepEqual(meta.tags, [
+		`${PRODUCT.image}:1.2.0-rc.1`,
+		`${PRODUCT.image}:1.2`,
+	]);
+});
+
+test("a tag that is not the version, or a version with no notes, is refused", () => {
+	assert.throws(() => releaseMeta("v1.2.1", "1.2.0", CHANGELOG), /v1\.2\.0/);
+	assert.throws(() => releaseMeta("v9.0.0", "9.0.0", CHANGELOG), /CHANGELOG/);
+});
+
+test("release.yml runs on version tags with only the permissions it needs", () => {
+	assert.match(release, /on:\n {2}push:\n {4}tags: \["v\*\.\*\.\*"\]/);
+	assert.match(
+		release,
+		/\npermissions:\n {2}contents: write\n {2}packages: write\n {2}id-token: write\n(?! )/,
+	);
+	assert.equal(release.match(/permissions:/g).length, 1);
+});
+
+test("release.yml checks the whole history before it builds anything", () => {
+	assert.match(release, /fetch-depth: 0/);
+	const check = release.indexOf("run: pnpm release:check --production");
+	assert.ok(check > 0 && check < release.indexOf("docker/build-push-action"));
+	assert.ok(release.indexOf("release-meta.mjs") < check);
+});
+
+test("release.yml builds both platforms, labeled with the commit, with provenance and an SBOM", () => {
+	for (const line of [
+		"context: .",
+		"platforms: linux/amd64,linux/arm64",
+		"push: true",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
+		"build-args: PULSO_VERSION=${{ steps.meta.outputs.version }}",
+		"provenance: true",
+		"sbom: true",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
+		"labels: org.opencontainers.image.revision=${{ github.sha }}",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a workflow expression, not a template
+		"tags: ${{ steps.meta.outputs.tags }}",
+	])
+		assert.ok(release.includes(`          ${line}\n`), line);
+	assert.ok(
+		!release.includes(PRODUCT.image),
+		"the image name comes from product.mjs",
+	);
+});
+
+test("release.yml publishes the bridge with provenance, and only with a token", () => {
+	assert.match(release, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/);
+	assert.match(release, /if \[ -z "\$NODE_AUTH_TOKEN" \]; then[\s\S]*?exit 0/);
+	assert.match(release, /npm publish --access public --provenance/);
+	assert.equal(release.match(/secrets\.NPM_TOKEN/g).length, 1);
+	// npm only makes provenance in CI: in the package it would break a publish by hand.
+	const bridge = JSON.parse(read("packages/mcp-bridge/package.json"));
+	assert.equal(bridge.publishConfig?.provenance, undefined);
+});
+
+test("no workflow expands a value of the event inside a script", () => {
+	for (const workflow of [release, ci])
+		for (const [, script] of workflow.matchAll(
+			/run: (\|\n(?: {10}.*\n| *\n)+|.*)/g,
+		))
+			assert.ok(!script.includes("${{"), script);
+});
+
+test("the docker job builds the canonical image, checks it and measures it", () => {
+	const docker = job(ci, "docker");
+	const at = [
+		"run: docker build -t pulso:check --build-arg PULSO_VERSION=0.0.0-ci .\n",
+		"run: pnpm check:docker --postgres\n",
+		"run: pnpm check:rss --docker\n",
+	].map((step) => docker.indexOf(step));
+	assert.ok(
+		at.every((i) => i > 0),
+		String(at),
+	);
+	assert.deepEqual(
+		at,
+		[...at].sort((a, b) => a - b),
+	);
+});
+
+test("core also runs on PostgreSQL 14 and 17, and the Spanish check stays", () => {
+	const versions = job(ci, "postgres-versions");
+	assert.match(versions, /postgres: \[14, 17\]/);
+	assert.match(versions, /image: postgres:\$\{\{ matrix\.postgres \}\}/);
+	assert.match(versions, /PULSO_TEST_PG_URL: postgres:/);
+	assert.deepEqual(
+		[...versions.matchAll(/run: pnpm (?!install)(.+)/g)].map((m) => m[1]),
+		["--filter @cactusdeck/pulso-core test:postgres --maxWorkers=50%"],
+	);
+	assert.match(job(ci, "ci"), /run: pnpm check:spanish\n/);
+});
+
+test("the image cannot be built without a version, and carries the notices", () => {
+	assert.match(dockerfile, /\nARG PULSO_VERSION\n/);
+	assert.match(dockerfile, /RUN test -n "\$\{PULSO_VERSION\}" \|\|/);
+	assert.match(
+		dockerfile,
+		/RUN node scripts\/third-party\.mjs --web apps\/web\/dist --server apps\/server\/node_modules\n/,
+	);
+	assert.match(
+		dockerfile,
+		/COPY --from=build \/src\/THIRD-PARTY\.txt \.\/THIRD-PARTY\.txt\n/,
+	);
+});
+
+test("every documented docker build passes the version", () => {
+	const files = execFileSync(
+		"git",
+		["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+		{ cwd: fileURLToPath(root), encoding: "utf8" },
+	)
+		.split("\0")
+		.filter((f) => f && !f.endsWith(".test.mjs"));
+	const bare = [];
+	for (const file of files) {
+		let text;
+		try {
+			text = read(file);
+		} catch {
+			continue;
+		}
+		for (const [command] of text.matchAll(/docker build [^\n`;)]*/g))
+			if (!command.includes("--build-arg PULSO_VERSION="))
+				bare.push(`${file}: ${command}`);
+	}
+	assert.deepEqual(bare, []);
+});
+
+test("every base image of this repository is pinned by digest", async () => {
+	const broken = await releaseCheck({
+		root: fileURLToPath(root),
+		production: false,
+	});
+	assert.deepEqual(
+		broken.filter((line) => line.startsWith("digests:")),
+		[],
+	);
+});

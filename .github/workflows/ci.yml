@@ -47,7 +47,7 @@ jobs:
           retention-days: 7
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -56,8 +56,44 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: The image, as anyone builds it
+        run: docker build -t pulso:check --build-arg PULSO_VERSION=0.0.0-ci .
       - name: Image, compose with Caddy and MinIO, compose with PostgreSQL
         run: pnpm check:docker --postgres
+      - name: Memory budget in the image
+        run: pnpm check:rss --docker
+  # The oldest and newest PostgreSQL the guides name; the full suite runs on 16 below.
+  postgres-versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [14, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgres }}
+        env:
+          # A throwaway service of this job, reachable only from it.
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PULSO_TEST_PG_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @cactusdeck/pulso-core test:postgres --maxWorkers=50%
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 90
