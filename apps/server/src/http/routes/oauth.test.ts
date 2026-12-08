@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProviderClient, ProviderIdentity } from "../../oauth/providers";
+import { TEST_PUBLIC_URL } from "../../testing";
 import {
 	makeTestApp,
 	SETUP_BODY,
 	TEST_SESSION_COOKIE,
 } from "../../testing/client";
-import { sanitizeNext } from "./oauth";
+import { sessionCookieName } from "../session";
+import { HOST_OAUTH_COOKIE, oauthCookie, sanitizeNext } from "./oauth";
+
+/** The state cookie of a test app at its default (https) public URL. */
+const OAUTH = oauthCookie(TEST_PUBLIC_URL).name;
 
 const IDENTITY: ProviderIdentity = {
 	providerUserId: "g-1",
@@ -86,12 +91,14 @@ describe("GET /auth/oauth/:provider/start", () => {
 		expect(location.origin).toBe("https://fake-idp.test");
 		expect(state.length).toBeGreaterThanOrEqual(20);
 		const cookie = res.res.headers.get("set-cookie") ?? "";
-		expect(cookie).toContain("pulso_oauth=");
+		// https: `__Host-`, so Secure, `Path=/` and no `Domain` (review I1).
+		expect(cookie.startsWith("__Host-pulso_oauth=")).toBe(true);
 		expect(cookie).toContain("HttpOnly");
 		expect(cookie).toContain("SameSite=Lax");
-		expect(cookie).toContain("Path=/api/v1/auth/oauth");
+		expect(cookie).toContain("Path=/;");
 		expect(cookie).toContain("Max-Age=600");
 		expect(cookie).toContain("Secure");
+		expect(cookie).not.toMatch(/domain=/i);
 		const stored = JSON.parse(
 			decodeURIComponent(
 				cookie.split(";")[0]?.split("=").slice(1).join("=") ?? "",
@@ -105,14 +112,62 @@ describe("GET /auth/oauth/:provider/start", () => {
 		expect(typeof stored.verifier).toBe("string");
 	});
 
-	it("is not Secure on plain http (localhost)", async () => {
+	it("on plain http (localhost) is the plain `pulso_oauth`, not Secure, on the OAuth routes only", async () => {
+		const local = "http://localhost:3000";
 		const provider = fakeProvider();
 		const t = await makeTestApp(
-			{ publicUrl: "http://localhost:3000" },
+			{ publicUrl: local },
 			{ providers: { google: provider } },
 		);
-		const res = await t.client().get(START);
-		expect(res.res.headers.get("set-cookie") ?? "").not.toContain("Secure");
+		expect(oauthCookie(local).name).toBe("pulso_oauth");
+		await t.client().post("/setup", SETUP_BODY);
+		const c = t.client();
+		const res = await c.get(START);
+		const cookie = res.res.headers.get("set-cookie") ?? "";
+		expect(cookie.startsWith("pulso_oauth=")).toBe(true);
+		expect(cookie).not.toContain("Secure");
+		expect(cookie).toContain("Path=/api/v1/auth/oauth");
+		const state =
+			new URL(res.res.headers.get("location") ?? "").searchParams.get(
+				"state",
+			) ?? "";
+		const back = await c.get(`${CALLBACK}?code=abc&state=${state}`);
+		expect(loc(back)).toBe(`${local}/`);
+		const cleared = back.res.headers.get("set-cookie") ?? "";
+		expect(cleared).toContain("pulso_oauth=;");
+		expect(cleared).toContain("Path=/api/v1/auth/oauth");
+		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		// A `__Host-` state cookie is nobody's flow there.
+		const again = await c.get(START);
+		const value = (again.res.headers.get("set-cookie") ?? "")
+			.split(";")[0]
+			?.slice("pulso_oauth=".length);
+		const other = t.client();
+		other.cookies.set(HOST_OAUTH_COOKIE, value ?? "");
+		const s2 =
+			new URL(again.res.headers.get("location") ?? "").searchParams.get(
+				"state",
+			) ?? "";
+		const refused = await other.get(`${CALLBACK}?code=abc&state=${s2}`);
+		expect(loc(refused)).toBe(`${local}/login?error=expired`);
+	});
+
+	it("the name comes from the configured public URL, never from the request", async () => {
+		const t = await makeTestApp({}, { providers: { google: fakeProvider() } });
+		const res = await t.client().get(START, {
+			host: "pulso.test",
+			"x-forwarded-proto": "http",
+		});
+		expect(
+			(res.res.headers.get("set-cookie") ?? "").startsWith(
+				"__Host-pulso_oauth=",
+			),
+		).toBe(true);
+		expect(oauthCookie("https://pulso.test")).toEqual({
+			name: "__Host-pulso_oauth",
+			path: "/",
+			secure: true,
+		});
 	});
 
 	it("answers 404 for a provider with no keys and for an unknown one", async () => {
@@ -170,20 +225,21 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(loc(res)).toBe("https://pulso.test/board/1");
 		expect(provider.exchanged).toHaveLength(1);
 		expect(provider.exchanged[0]?.code).toBe("abc");
-		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		expect(c.cookies.has(OAUTH)).toBe(false);
 		expect(c.cookies.get(TEST_SESSION_COOKIE)).toBeTruthy();
 		const me = await c.get<{ user: { email: string } }>("/auth/me");
 		expect(me.body.user.email).toBe(SETUP_BODY.email);
 		const cleared = res.res.headers.get("set-cookie") ?? "";
-		expect(cleared).toContain("pulso_oauth=;");
-		expect(cleared).toContain("Path=/api/v1/auth/oauth");
+		expect(cleared).toContain(`${OAUTH}=;`);
+		expect(cleared).toContain("Path=/;");
+		expect(cleared).toContain("Secure");
 	});
 
 	it("sends the same PKCE verifier it stored", async () => {
 		const { t, provider } = await setup();
 		const { c, res, state } = await begin(t);
 		const stored = JSON.parse(
-			decodeURIComponent(c.cookies.get("pulso_oauth") ?? "null"),
+			decodeURIComponent(c.cookies.get(OAUTH) ?? "null"),
 		);
 		await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		expect(provider.exchanged[0]?.verifier).toBe(stored.verifier);
@@ -197,7 +253,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(res.status).toBe(302);
 		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
 		expect(provider.exchanged).toHaveLength(0);
-		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		expect(c.cookies.has(OAUTH)).toBe(false);
 		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(false);
 		// the right state no longer works: single use
 		const retry = await c.get(`${CALLBACK}?code=abc&state=${state}`);
@@ -217,7 +273,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const none = await t.client().get(`${CALLBACK}?code=abc&state=s`);
 		expect(loc(none)).toBe("https://pulso.test/login?error=expired");
 		const badInvite = await t.client().get(`${CALLBACK}?code=abc&state=s`, {
-			cookie: `pulso_oauth=${encodeURIComponent(
+			cookie: `${OAUTH}=${encodeURIComponent(
 				JSON.stringify({
 					provider: "google",
 					state: "s",
@@ -230,10 +286,10 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(loc(badInvite)).toBe("https://pulso.test/login?error=expired");
 		const bad = await t
 			.client()
-			.get(`${CALLBACK}?code=abc&state=s`, { cookie: "pulso_oauth=%7Bnope" });
+			.get(`${CALLBACK}?code=abc&state=s`, { cookie: `${OAUTH}=%7Bnope` });
 		expect(loc(bad)).toBe("https://pulso.test/login?error=expired");
 		const wrongShape = await t.client().get(`${CALLBACK}?code=abc&state=s`, {
-			cookie: `pulso_oauth=${encodeURIComponent(JSON.stringify({ state: 5 }))}`,
+			cookie: `${OAUTH}=${encodeURIComponent(JSON.stringify({ state: 5 }))}`,
 		});
 		expect(loc(wrongShape)).toBe("https://pulso.test/login?error=expired");
 	});
@@ -262,7 +318,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(loc(res)).toBe("https://pulso.test/login?error=unavailable");
 		expect(loc(res)).not.toContain("secret");
 		expect(provider.exchanged).toHaveLength(0);
-		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		expect(c.cookies.has(OAUTH)).toBe(false);
 	});
 
 	it("a failed code exchange is unavailable and leaks nothing", async () => {
@@ -274,7 +330,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(res.text).not.toContain("SECRET");
 		expect(spy.mock.calls.flat().join(" ")).not.toContain("SECRET");
 		expect(spy.mock.calls.flat().join(" ")).toContain("Error");
-		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		expect(c.cookies.has(OAUTH)).toBe(false);
 		spy.mockRestore();
 	});
 
@@ -414,6 +470,102 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const over = await c.get(`${CALLBACK}?code=a&state=b`);
 		expect(over.status).toBe(302);
 		expect(loc(over)).toBe("https://pulso.test/login?error=unavailable");
+	});
+
+	describe("a state cookie planted by a sibling subdomain (review I1)", () => {
+		const EVA: ProviderIdentity = {
+			providerUserId: "g-eva",
+			email: "eva@example.com",
+			emailVerified: true,
+			name: "Eva",
+		};
+
+		/** The first pair of the `Set-Cookie` line that starts a flow: its value only. */
+		const stateValueOf = (res: { res: Response }) => {
+			const pair =
+				(res.res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+			return pair.slice(pair.indexOf("=") + 1);
+		};
+
+		/**
+		 * Ana (the owner, signed in by password) and Eva, whose account came in by
+		 * Google through an invitation. Eva then starts a flow in her own browser
+		 * and keeps what a sibling subdomain would plant: the state cookie's value
+		 * and the state of the URL the provider sends back.
+		 */
+		async function attack(publicUrl?: string) {
+			const provider = fakeProvider(EVA);
+			const t = await makeTestApp(publicUrl ? { publicUrl } : {}, {
+				providers: { google: provider },
+			});
+			expect((await t.client().post("/setup", SETUP_BODY)).status).toBe(201);
+			const ana = t.client();
+			await ana.post("/auth/login", {
+				email: SETUP_BODY.email,
+				password: SETUP_BODY.password,
+			});
+			const ws = await ana.get<{
+				workspaces: { workspace: { slug: string } }[];
+			}>("/auth/me");
+			const slug = ws.body.workspaces[0]?.workspace.slug;
+			const inv = await ana.post<{ url: string }>(
+				`/workspaces/${slug}/invitations`,
+				{ email: EVA.email, role: "member", teamIds: [] },
+			);
+			const token = inv.body.url.slice(inv.body.url.lastIndexOf("/") + 1);
+			const joined = await begin(t, `?invite=${token}`);
+			await joined.c.get(`${CALLBACK}?code=abc&state=${joined.state}`);
+			const evaMe = await joined.c.get<{ user: { email: string } }>("/auth/me");
+			expect(evaMe.body.user.email).toBe(EVA.email);
+			const eva = await begin(t);
+			return {
+				t,
+				ana,
+				planted: stateValueOf(eva.res),
+				state: eva.state,
+				session: sessionCookieName(t.config.publicUrl),
+			};
+		}
+
+		it("https: Ana, signed in, with Eva's flow planted as a plain `pulso_oauth`, stays Ana", async () => {
+			const { ana, planted, state, session } = await attack();
+			expect(planted).not.toBe("");
+			const before = ana.cookies.get(session);
+			ana.cookies.set("pulso_oauth", planted);
+			const res = await ana.get(`${CALLBACK}?code=abc&state=${state}`);
+			expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+			expect(
+				res.res.headers.getSetCookie().some((l) => l.startsWith(`${session}=`)),
+				"no session cookie is set",
+			).toBe(false);
+			expect(ana.cookies.get(session) === before, "Ana's cookie kept").toBe(
+				true,
+			);
+			const me = await ana.get<{ user: { email: string } }>("/auth/me");
+			expect(me.status).toBe(200);
+			expect(me.body.user.email).toBe(SETUP_BODY.email);
+		});
+
+		it("https: a browser with no session and Eva's flow planted as a plain `pulso_oauth` is signed in as nobody", async () => {
+			const { t, planted, state, session } = await attack();
+			const nobody = t.client();
+			nobody.cookies.set("pulso_oauth", planted);
+			const res = await nobody.get(`${CALLBACK}?code=abc&state=${state}`);
+			expect(loc(res)).toBe("https://pulso.test/login?error=expired");
+			expect(nobody.cookies.has(session)).toBe(false);
+			expect((await nobody.get("/auth/me")).status).toBe(401);
+		});
+
+		it("http (localhost): the state cookie is the plain `pulso_oauth`, so a planted one is still read there", async () => {
+			const local = "http://localhost:3000";
+			const { ana, planted, state, session } = await attack(local);
+			expect(session).toBe("pulso_session");
+			ana.cookies.set("pulso_oauth", planted);
+			const res = await ana.get(`${CALLBACK}?code=abc&state=${state}`);
+			expect(loc(res)).toBe(`${local}/`);
+			const me = await ana.get<{ user: { email: string } }>("/auth/me");
+			expect(me.body.user.email).toBe(EVA.email);
+		});
 	});
 
 	describe("with an invitation and an existing account", () => {

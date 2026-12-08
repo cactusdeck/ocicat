@@ -387,6 +387,13 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 						signedIn: c.env.actor !== null,
 					});
 				});
+				routes.get("/oauth", (c) => {
+					const cookie = c.req.header("cookie") ?? "";
+					return c.json({
+						oauth: cookie.includes("pulso_oauth"),
+						own: /(^|; ?)own=1($|;)/.test(cookie),
+					});
+				});
 			},
 			{ bearerRules: [["GET", "/seen"]] },
 		);
@@ -409,6 +416,19 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 				authorization: false,
 				signedIn: true,
 			});
+		}
+	});
+
+	it("not the OAuth state cookie either, under either name: on https it is sent with every request", async () => {
+		const w = await seeing();
+		const session = w.ana.cookies.get(TEST_SESSION_COOKIE);
+		for (const cookie of [
+			`__Host-pulso_oauth=%7B%22state%22%3A%22s%22%7D; own=1`,
+			`own=1; __Host-pulso_oauth=x; __Host-pulso_session=${session}`,
+			`pulso_oauth=x; own=1; __Host-pulso_session=${session}`,
+		]) {
+			const res = await w.script().get(`${EXT}/oauth`, { cookie });
+			expect(res.body).toEqual({ oauth: false, own: true });
 		}
 	});
 

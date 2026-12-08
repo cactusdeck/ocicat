@@ -319,8 +319,8 @@ export interface ExtensionParts {
 	/**
 	 * Served under `/api/v1/ext/<id>/`, with paths relative to it, after Pulso's
 	 * Origin check and session (or token): a write from another origin only
-	 * gets to `publicPosts`. The session cookie and a Bearer are never handed
-	 * on. A body over 10 MB is cut (413). What they throw gets Pulso's error
+	 * gets to `publicPosts`. The session cookie, the OAuth state cookie and a
+	 * Bearer are never handed on; the module's own cookies are. A body over 10 MB is cut (413). What they throw gets Pulso's error
 	 * body (unless the app has its own `onError`), a body that fails is cut
 	 * without its message, and an unknown path is Pulso's 404. A response still
 	 * streaming 5 s into a deactivation or a shutdown is cancelled (stop feeding it there),

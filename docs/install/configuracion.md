@@ -125,7 +125,8 @@ Con `1` y Pulso expuesto sin proxy, cualquiera puede inventarse su dirección y 
 El nombre de la cookie de sesión sale **solo de `PULSO_PUBLIC_URL`**, nunca de lo que diga la petición (`Host`, `X-Forwarded-Proto`):
 
 - **Con `https://`** la sesión va en `__Host-pulso_session`, con `Secure`, `Path=/` y sin `Domain`. El navegador no deja que otro sitio la ponga ni la pise, tampoco un subdominio hermano (`blog.miempresa.com` junto a `tablero.miempresa.com`). Una cookie `pulso_session` sin prefijo no vale como sesión en https, aunque llegue: Pulso la ignora (y al cerrar sesión borra la que haya dejado su propio dominio).
-- **Con `http://localhost`** (desarrollo) va en `pulso_session`, porque los navegadores rechazan una cookie `__Host-` que no sea `Secure`. Ahí un subdominio hermano sí podría plantar una cookie con ese nombre, pero `http://` solo se admite en `localhost`.
+- **The Google/GitHub sign-in state** follows the same rule. On https it is `__Host-pulso_oauth` (Secure, `Path=/`, no `Domain`, 10 minutes), so a sibling subdomain cannot plant the sign-in someone started in their own browser into yours and sign you in to their account; a plain `pulso_oauth` is ignored there. Pulso never hands it to a module.
+- **Con `http://localhost`** (desarrollo) va en `pulso_session`, porque los navegadores rechazan una cookie `__Host-` que no sea `Secure`. Ahí un subdominio hermano sí podría plantar una cookie con ese nombre, pero `http://` solo se admite en `localhost`. The same goes for the sign-in state over http: it is the plain `pulso_oauth`, on `/api/v1/auth/oauth` only.
 - Detrás de un proxy que termina https (Caddy o una plataforma) no hay nada que ajustar: cuenta la dirección pública.
 - **Cambiar entre `http://` y `https://` cambia el nombre**: todos tienen que volver a iniciar sesión una vez.
 

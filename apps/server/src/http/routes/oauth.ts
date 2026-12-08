@@ -16,8 +16,39 @@ import type { RouteDeps } from "../app";
 import { clientIp } from "../clientIp";
 import { type AppEnv, setSessionCookie } from "../session";
 
-export const OAUTH_COOKIE = "pulso_oauth";
+/**
+ * The state cookie over plain http (`PULSO_PUBLIC_URL` on localhost, for
+ * development), only sent to the OAuth routes.
+ */
+export const PLAIN_OAUTH_COOKIE = "pulso_oauth";
+/**
+ * The state cookie over https. A `__Host-` cookie must be Secure, have
+ * `Path=/` and no `Domain`, so a sibling subdomain cannot plant one for this
+ * host: no other browser's flow can be finished in this one (review I1).
+ */
+export const HOST_OAUTH_COOKIE = "__Host-pulso_oauth";
+/** Every name the state cookie may have: neither ever reaches a module. */
+export const OAUTH_COOKIE_NAMES = [
+	HOST_OAUTH_COOKIE,
+	PLAIN_OAUTH_COOKIE,
+] as const;
 const OAUTH_PATH = "/api/v1/auth/oauth";
+
+/**
+ * The state cookie's name and path, from the installation's configured public
+ * URL only, never from what a request says. On https a plain `pulso_oauth`
+ * is nobody's flow.
+ */
+export function oauthCookie(publicUrl: string): {
+	name: string;
+	path: string;
+	secure: boolean;
+} {
+	return publicUrl.startsWith("https://")
+		? { name: HOST_OAUTH_COOKIE, path: "/", secure: true }
+		: { name: PLAIN_OAUTH_COOKIE, path: OAUTH_PATH, secure: false };
+}
+
 const OAUTH_MAX_AGE_SECONDS = 600;
 const NEXT_MAX = 2000;
 const INVITE_RE = /^[A-Za-z0-9_-]{1,200}$/;
@@ -113,7 +144,13 @@ export function oauthRoutes({
 	providers,
 }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
-	const secure = config.publicUrl.startsWith("https://");
+	const cookie = oauthCookie(config.publicUrl);
+	const cookieOptions = {
+		path: cookie.path,
+		httpOnly: true,
+		sameSite: "Lax",
+		secure: cookie.secure,
+	} as const;
 
 	function provider(c: Context): {
 		name: ProviderName;
@@ -127,12 +164,7 @@ export function oauthRoutes({
 	}
 
 	const clearState = (c: Context) =>
-		deleteCookie(c, OAUTH_COOKIE, {
-			path: OAUTH_PATH,
-			httpOnly: true,
-			sameSite: "Lax",
-			secure,
-		});
+		deleteCookie(c, cookie.name, cookieOptions);
 	const fail = (c: Context, code: LoginError) =>
 		c.redirect(`${config.publicUrl}/login?error=${code}`, 302);
 
@@ -151,11 +183,8 @@ export function oauthRoutes({
 			...(invite && INVITE_RE.test(invite) ? { invite } : {}),
 			...(locale.success ? { locale: locale.data } : {}),
 		};
-		setCookie(c, OAUTH_COOKIE, JSON.stringify(value), {
-			path: OAUTH_PATH,
-			httpOnly: true,
-			sameSite: "Lax",
-			secure,
+		setCookie(c, cookie.name, JSON.stringify(value), {
+			...cookieOptions,
 			maxAge: OAUTH_MAX_AGE_SECONDS,
 		});
 		return c.redirect(
@@ -167,7 +196,7 @@ export function oauthRoutes({
 	routes.get("/auth/oauth/:provider/callback", async (c) => {
 		const { name, client } = provider(c);
 		// Single use: the cookie is gone whatever happens next.
-		const stored = parseCookie(getCookie(c, OAUTH_COOKIE));
+		const stored = parseCookie(getCookie(c, cookie.name));
 		clearState(c);
 		try {
 			limits.oauth.hit(clientIp(c, config.trustProxy));

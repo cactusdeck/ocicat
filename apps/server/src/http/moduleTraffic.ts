@@ -4,6 +4,7 @@ import {
 	UNREADABLE,
 } from "@cactusdeck/pulso-shared";
 import type { ExtensionCall } from "../extensions/host";
+import { OAUTH_COOKIE_NAMES } from "./routes/oauth";
 import { SESSION_COOKIE_NAMES } from "./session";
 
 // What crosses the boundary between Pulso and a module's routes.
@@ -14,25 +15,32 @@ const BEARER_WORD = /\bbearer\b/i;
 export const carriesBearer = (headers: Headers): boolean =>
 	BEARER_WORD.test(headers.get("authorization") ?? "");
 
-/** A `Cookie` pair that mentions a session cookie's name, under either name. */
-const isSessionPair = (pair: string): boolean =>
-	SESSION_COOKIE_NAMES.some((name) => pair.includes(name));
+/**
+ * Pulso's own cookies: the session and the OAuth state (on https both are
+ * `__Host-` with `Path=/`, so the browser sends them with every request).
+ */
+const PULSO_COOKIE_NAMES = [...SESSION_COOKIE_NAMES, ...OAUTH_COOKIE_NAMES];
+
+/** A `Cookie` pair that mentions one of Pulso's cookies, under either name. */
+const isPulsoPair = (pair: string): boolean =>
+	PULSO_COOKIE_NAMES.some((name) => pair.includes(name));
 
 /**
- * The headers a module gets: never Pulso's session cookie (under either name,
- * whatever the installation uses) nor a Bearer, and for a public post no
- * cookie and no `Authorization` at all.
+ * The headers a module gets: never Pulso's session cookie nor its OAuth
+ * state cookie (under either name, whatever the installation uses) nor a
+ * Bearer, and for a public post no cookie and no `Authorization` at all. A
+ * module's own cookies go through.
  */
 export function forwardedHeaders(sent: Headers, publicPost: boolean): Headers {
 	const headers = new Headers(sent);
 	if (publicPost || carriesBearer(sent)) headers.delete("authorization");
 	if (publicPost) headers.delete("cookie");
 	const cookie = headers.get("cookie");
-	if (cookie !== null && isSessionPair(cookie)) {
+	if (cookie !== null && isPulsoPair(cookie)) {
 		const others = cookie
 			.split(";")
 			.map((pair) => pair.trim())
-			.filter((pair) => pair !== "" && !isSessionPair(pair));
+			.filter((pair) => pair !== "" && !isPulsoPair(pair));
 		if (others.length > 0) headers.set("cookie", others.join("; "));
 		else headers.delete("cookie");
 	}
