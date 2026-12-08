@@ -22,3 +22,5 @@ coverage
 # What the end-to-end run compiles for itself (e2e/run.mjs): never part of the image.
 e2e/.build
 THIRD-PARTY.txt
+# The in-browser demo is deployed apart (pnpm demo:build): nothing of it goes into the image.
+apps/demo

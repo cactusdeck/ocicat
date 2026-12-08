@@ -117,6 +117,13 @@ export const PINNED = {
 		APACHE,
 	),
 	postgres: pin("3.4.9", "Unlicense", "By Rasmus Porsager", UNLICENSE),
+	// In the in-browser demo only (apps/demo); SQLite itself is in the public domain.
+	"@sqlite.org/sqlite-wasm": pin(
+		"3.54.1-build1",
+		"Apache-2.0",
+		"Copyright (c) the authors of sqlite-wasm (https://github.com/sqlite/sqlite-wasm)",
+		APACHE,
+	),
 	"promise-limit": pin("2.7.0", "ISC", "Copyright (c) Tim Macfarlane", ISC),
 	"react-remove-scroll-bar": pin(
 		"2.3.8",

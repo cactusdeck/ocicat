@@ -60,3 +60,24 @@ test("ignores pnpm-lock.yaml", () => {
 		rmSync(dir, { recursive: true, force: true });
 	}
 });
+
+test("--dir checks every file of a folder git ignores, such as a build's output", () => {
+	const dir = makeRepo({ ".gitignore": "dist\n" });
+	try {
+		execFileSync("mkdir", ["-p", join(dir, "dist/assets")]);
+		writeFileSync(
+			join(dir, "dist/assets/app.js"),
+			`${"x".repeat(500)}"pulso-pro"${"y".repeat(500)}`,
+		);
+		const dist = join(dir, "dist");
+		const r = spawnSync("node", [script, "--dir", dist], { encoding: "utf8" });
+		assert.equal(r.status, 1);
+		assert.match(r.stderr, /assets\/app\.js:1: …x+"pulso-pro"y+…/);
+		// The tree check does not see it: git ignores dist.
+		assert.equal(run(dir).status, 0);
+		writeFileSync(join(dir, "dist/assets/app.js"), "export const a = 1;\n");
+		assert.equal(spawnSync("node", [script, "--dir", dist]).status, 0);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});

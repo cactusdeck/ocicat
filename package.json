@@ -26,7 +26,9 @@
 		"check:docker": "node scripts/check-docker.mjs",
 		"release:check": "node scripts/release-check.mjs",
 		"third-party": "node scripts/third-party.mjs",
-		"pulso": "node apps/server/dist/cli.js"
+		"pulso": "node apps/server/dist/cli.js",
+		"demo:build": "pnpm --filter @cactusdeck/pulso-server build && pnpm --filter @cactusdeck/pulso-demo bundle && node scripts/third-party.mjs --web apps/demo/dist --server apps/server/node_modules",
+		"demo:e2e": "pnpm demo:build && playwright test --config e2e/playwright.demo.config.ts"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "^4.14.0",

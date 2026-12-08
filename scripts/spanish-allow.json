@@ -21,6 +21,10 @@
 			"why": "Spanish is the input under test"
 		},
 		{
+			"glob": "apps/demo/scripts/seed-text.es.mjs",
+			"why": "the Spanish side of the demo's sample data (interface content; English pair in seed-text.en.mjs)"
+		},
+		{
 			"glob": "pnpm-lock.yaml",
 			"why": "generated: package names and hashes"
 		},
