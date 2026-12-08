@@ -6,7 +6,7 @@ import {
 } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { attachments, projectMembers, taskEvents } from "../db/schema";
+import { attachments, projectMembers, taskEvents, users } from "../db/schema";
 import { seedMembership, seedTask, seedUser } from "../testing/fixtures";
 import { as, rejection, setupTasks } from "../testing/taskFixtures";
 import {
@@ -133,6 +133,17 @@ describe("addAttachment", () => {
 		).toBe("ab");
 		expect((await make("   ", "text/plain")).name).toBe("archivo");
 		expect((await make("x".repeat(400), "text/plain")).name).toHaveLength(255);
+	});
+
+	it("names a file without a name in the uploader's language", async () => {
+		const { ctx, ana, task } = await setup();
+		await ctx.db
+			.update(users)
+			.set({ locale: "en" })
+			.where(eq(users.id, ana.id));
+		const meta = { name: " ", contentType: "text/plain" };
+		const added = await addAttachment(ctx, as(ana.id), task.id, meta, bytes(1));
+		expect(added.name).toBe("file");
 	});
 
 	it("removes the file when the task is deleted between the check and the write", async () => {
@@ -346,12 +357,12 @@ describe("getAttachmentContent", () => {
 		const denied = await rejection(getAttachmentContent(ctx, as(bob.id), a.id));
 		expect(denied).toMatchObject({
 			code: "not_found",
-			message: "No encontramos ese adjunto",
+			text: { es: "No encontramos ese adjunto" },
 		});
 		const missing = await rejection(
 			getAttachmentContent(ctx, as(ana.id), "nope"),
 		);
-		expect(missing?.message).toBe("No encontramos ese adjunto");
+		expect(missing?.text?.es).toBe("No encontramos ese adjunto");
 	});
 
 	it("is not_found once the file is gone or the task is deleted", async () => {

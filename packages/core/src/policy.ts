@@ -122,7 +122,10 @@ function tokenAllows(
 }
 
 export const projectNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese proyecto");
+	new PulsoError("not_found", {
+		es: "No encontramos ese proyecto",
+		en: "We could not find that project",
+	});
 
 async function loadUser(db: DbOrTx, userId: string) {
 	const [user] = await db
@@ -521,7 +524,10 @@ export async function assertCan(
 			if (user && (await writesPaused(ctx, action, resource, db, m, user.kind)))
 				throw tokenWritesPausedError();
 		}
-		throw new PulsoError("forbidden", "No tienes permiso para hacer esto");
+		throw new PulsoError("forbidden", {
+			es: "No tienes permiso para hacer esto",
+			en: "You don't have permission to do this",
+		});
 	}
 }
 
@@ -546,10 +552,16 @@ async function writesPaused(
 }
 
 const notFound = () =>
-	new PulsoError("not_found", "No encontramos ese espacio de trabajo");
+	new PulsoError("not_found", {
+		es: "No encontramos ese espacio de trabajo",
+		en: "We could not find that workspace",
+	});
 
 const FORBIDDEN = () =>
-	new PulsoError("forbidden", "No tienes permiso para hacer esto");
+	new PulsoError("forbidden", {
+		es: "No tienes permiso para hacer esto",
+		en: "You don't have permission to do this",
+	});
 
 /**
  * For writes made on the person's behalf that are not guarded by a write

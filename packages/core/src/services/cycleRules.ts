@@ -63,7 +63,10 @@ export async function assertValidCycle(
 		.limit(VALID_LIST_MAX);
 	throw new PulsoError(
 		"validation",
-		"Ese ciclo no existe en este proyecto o ya está cerrado",
+		{
+			es: "Ese ciclo no existe en este proyecto o ya está cerrado",
+			en: "That cycle does not exist in this project or is already closed",
+		},
 		{ field: "cycleId", valid: open },
 	);
 }

@@ -19,7 +19,10 @@ import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
 const teamNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese equipo");
+	new PulsoError("not_found", {
+		es: "No encontramos ese equipo",
+		en: "We could not find that team",
+	});
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
@@ -47,9 +50,16 @@ async function assertNameFree(
 	if (
 		rows.some((r) => r.id !== exceptTeamId && normalizeName(r.name) === wanted)
 	)
-		throw new PulsoError("conflict", "Ya existe un equipo con ese nombre", {
-			field: "name",
-		});
+		throw new PulsoError(
+			"conflict",
+			{
+				es: "Ya existe un equipo con ese nombre",
+				en: "A team with that name already exists",
+			},
+			{
+				field: "name",
+			},
+		);
 }
 
 /**
@@ -222,17 +232,27 @@ export async function addTeamMember(
 		if (!membership)
 			throw new PulsoError(
 				"validation",
-				"Esa persona no pertenece a este espacio",
+				{
+					es: "Esa persona no pertenece a este espacio",
+					en: "That person does not belong to this workspace",
+				},
 				{ field: "userId" },
 			);
 		if (membership.disabledAt !== null)
-			throw new PulsoError("validation", "Esa cuenta está desactivada", {
-				field: "userId",
-			});
+			throw new PulsoError(
+				"validation",
+				{ es: "Esa cuenta está desactivada", en: "That account is disabled" },
+				{
+					field: "userId",
+				},
+			);
 		if (membership.role === "guest")
 			throw new PulsoError(
 				"validation",
-				"Las personas invitadas no pueden estar en equipos",
+				{
+					es: "Las personas invitadas no pueden estar en equipos",
+					en: "Guests cannot be in teams",
+				},
 				{ field: "userId" },
 			);
 		await tx

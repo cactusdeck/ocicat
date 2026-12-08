@@ -1,6 +1,7 @@
 import {
 	type CreateViewInput,
 	MAX_VIEWS_PER_SCOPE,
+	type Text,
 	type ViewConfig,
 } from "@cactusdeck/pulso-shared";
 import { and, eq } from "drizzle-orm";
@@ -31,7 +32,7 @@ const CONFIG: ViewConfig = {
 const failure = (p: Promise<unknown>) =>
 	p.then(
 		() => null,
-		(e: { code?: string; message?: string }) => e,
+		(e: { code?: string; message?: string; text?: Text }) => e,
 	);
 const code = async (p: Promise<unknown>) => {
 	const e = await failure(p);
@@ -677,7 +678,7 @@ describe("caps", () => {
 			createView(e.ctx, o, e.input({ shared: true, name: "one more" })),
 		);
 		expect(err?.code).toBe("conflict");
-		expect(err?.message).toMatch(/compartidas/);
+		expect(err?.text?.es).toMatch(/compartidas/);
 		// Sharing an existing personal view hits the same cap; another scope is free.
 		const p = await createView(e.ctx, o, e.input());
 		expect(await code(updateView(e.ctx, o, p.id, { shared: true }))).toBe(
@@ -699,7 +700,7 @@ describe("caps", () => {
 		await createView(e.ctx, o, e.input({ name: "100th" }));
 		const err = await failure(createView(e.ctx, o, e.input({ name: "101st" })));
 		expect(err?.code).toBe("conflict");
-		expect(err?.message).toMatch(/personales/);
+		expect(err?.text?.es).toMatch(/personales/);
 		expect(await code(createView(e.ctx, o, e.input({ projectId: null })))).toBe(
 			"ok",
 		);

@@ -79,9 +79,16 @@ export async function changePassword(
 		? await ctx.hasher.verify(currentPassword, user.passwordHash)
 		: false;
 	if (!ok)
-		throw new PulsoError("validation", "La contraseña actual no es correcta", {
-			field: "currentPassword",
-		});
+		throw new PulsoError(
+			"validation",
+			{
+				es: "La contraseña actual no es correcta",
+				en: "The current password is not correct",
+			},
+			{
+				field: "currentPassword",
+			},
+		);
 
 	const passwordHash = await ctx.hasher.hash(newPassword);
 	const keep = actor.kind === "user" ? actor.sessionId : undefined;
@@ -101,7 +108,10 @@ export async function changePassword(
 		if (current.passwordHash !== verifiedHash)
 			throw new PulsoError(
 				"validation",
-				"La contraseña actual no es correcta",
+				{
+					es: "La contraseña actual no es correcta",
+					en: "The current password is not correct",
+				},
 				{
 					field: "currentPassword",
 				},

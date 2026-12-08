@@ -52,16 +52,22 @@ const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 type InvitationRow = typeof invitations.$inferSelect;
 
 const expired = (ctx: Pick<Ctx, "hooks">) =>
-	new PulsoError(
-		"expired",
-		`Esta invitación ya no sirve. Pide una nueva a quien administra tu ${appNameOf(ctx)}.`,
-	);
+	new PulsoError("expired", {
+		es: `Esta invitación ya no sirve. Pide una nueva a quien administra tu ${appNameOf(ctx)}.`,
+		en: `This invitation no longer works. Ask your ${appNameOf(ctx)} administrator for a new one.`,
+	});
 const invitationNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa invitación");
+	new PulsoError("not_found", {
+		es: "No encontramos esa invitación",
+		en: "We could not find that invitation",
+	});
 const loginRequired = () =>
 	new PulsoError(
 		"conflict",
-		"Ya tienes una cuenta. Inicia sesión para aceptar la invitación.",
+		{
+			es: "Ya tienes una cuenta. Inicia sesión para aceptar la invitación.",
+			en: "You already have an account. Sign in to accept the invitation.",
+		},
 		{ reason: "login_required" },
 	);
 
@@ -200,7 +206,10 @@ export async function createInvitation(
 			if (data.role === "guest")
 				throw new PulsoError(
 					"validation",
-					"Las personas invitadas como invitado no pueden estar en equipos",
+					{
+						es: "Las personas invitadas como invitado no pueden estar en equipos",
+						en: "People invited as guests cannot be in teams",
+					},
 					{ field: "teamIds" },
 				);
 			const found = await tx
@@ -210,7 +219,10 @@ export async function createInvitation(
 			if (found.length !== teamIds.length)
 				throw new PulsoError(
 					"validation",
-					"Alguno de los equipos no existe en este espacio",
+					{
+						es: "Alguno de los equipos no existe en este espacio",
+						en: "One of the teams does not exist in this workspace",
+					},
 					{ field: "teamIds" },
 				);
 		}
@@ -228,7 +240,10 @@ export async function createInvitation(
 			if (already)
 				throw new PulsoError(
 					"conflict",
-					"Esa persona ya es parte de este espacio",
+					{
+						es: "Esa persona ya es parte de este espacio",
+						en: "That person is already in this workspace",
+					},
 					{ field: "email" },
 				);
 			// Re-inviting replaces the pending invitation (acts as "resend").
@@ -567,14 +582,26 @@ export async function acceptInvitation(
 
 	const email = first.email ?? data.email;
 	if (!email)
-		throw new PulsoError("validation", "Escribe tu correo", { field: "email" });
+		throw new PulsoError(
+			"validation",
+			{ es: "Escribe tu correo", en: "Enter your email" },
+			{ field: "email" },
+		);
 	if (await emailTaken(ctx.db, email)) throw loginRequired();
 	if (data.name === undefined)
-		throw new PulsoError("validation", "Escribe tu nombre", { field: "name" });
+		throw new PulsoError(
+			"validation",
+			{ es: "Escribe tu nombre", en: "Enter your name" },
+			{ field: "name" },
+		);
 	if (data.password === undefined)
-		throw new PulsoError("validation", "Elige una contraseña", {
-			field: "password",
-		});
+		throw new PulsoError(
+			"validation",
+			{ es: "Elige una contraseña", en: "Choose a password" },
+			{
+				field: "password",
+			},
+		);
 	const { name, password } = data;
 	const passwordHash = await ctx.hasher.hash(password);
 
@@ -642,10 +669,10 @@ async function acceptWithSession(
 			if (me.kind !== "person") throw unauthenticated();
 			const inv = await loadLiveInvitation(ctx, tx, tokenHash);
 			if (inv.email !== null && inv.email !== me.email)
-				throw new PulsoError(
-					"forbidden",
-					"Esta invitación es para otro correo",
-				);
+				throw new PulsoError("forbidden", {
+					es: "Esta invitación es para otro correo",
+					en: "This invitation is for another email",
+				});
 			await addMemberFromInvitation(ctx, tx, inv, me.id);
 			// The token was mailed to this very email: following it proves it.
 			let person = me;

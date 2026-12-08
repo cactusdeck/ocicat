@@ -539,7 +539,7 @@ describe("updateTask: sub-tasks", () => {
 			const e = await rejection(updateTask(ctx, as(ana.id), id, { parentId }));
 			expect(e?.code).toBe("validation");
 			expect(e?.details?.field).toBe("parentId");
-			expect(e?.message).toBe(
+			expect(e?.text?.es).toBe(
 				"Una tarea no puede ser sub-tarea de sí misma ni de sus sub-tareas",
 			);
 		}

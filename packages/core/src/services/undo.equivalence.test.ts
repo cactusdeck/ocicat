@@ -45,7 +45,8 @@ async function settle(call: Promise<unknown>): Promise<Settled> {
 		if (!(e instanceof PulsoError)) throw e;
 		return {
 			ok: false,
-			error: { code: e.code, message: e.message, details: e.details },
+			// The frozen copy words its errors in Spanish only: that side is compared.
+			error: { code: e.code, message: e.text.es, details: e.details },
 		};
 	}
 }

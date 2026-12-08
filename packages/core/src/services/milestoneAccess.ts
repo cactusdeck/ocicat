@@ -8,7 +8,10 @@ import { can } from "../policy";
 export type MilestoneRow = typeof milestones.$inferSelect;
 
 export const milestoneNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese hito");
+	new PulsoError("not_found", {
+		es: "No encontramos ese hito",
+		en: "We could not find that milestone",
+	});
 
 /** Whether the person sees milestones at all: members and admins do, guests do not. */
 export function canSeeMilestones(
@@ -44,7 +47,10 @@ export async function assertMilestoneAccess(
 		action === "milestone.manage" &&
 		!(await can(ctx, actor, action, { type: "workspace", workspaceId }, db))
 	)
-		throw new PulsoError("forbidden", "No tienes permiso para hacer esto");
+		throw new PulsoError("forbidden", {
+			es: "No tienes permiso para hacer esto",
+			en: "You don't have permission to do this",
+		});
 }
 
 /** Loads a milestone and checks `action` on its workspace: LA puerta a un hito. */

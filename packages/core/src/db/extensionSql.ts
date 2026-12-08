@@ -1,3 +1,4 @@
+import type { Text } from "@cactusdeck/pulso-shared";
 import type { Dialect } from "./dialect";
 
 // What an extension's migration may say. Every chunk (between drizzle-kit's
@@ -47,9 +48,16 @@ export type ExtensionMigration = {
 };
 
 /** Why a migration is refused, worded for people. */
-export class RefusedSql extends Error {}
+export class RefusedSql extends Error {
+	readonly text: Text;
 
-const refuse = (why: string): never => {
+	constructor(why: Text) {
+		super(why.en);
+		this.text = why;
+	}
+}
+
+const refuse = (why: Text): never => {
 	throw new RefusedSql(why);
 };
 
@@ -69,7 +77,10 @@ const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)?\$/y;
 function tokensOf(sql: string, dialect: Dialect): Token[] {
 	// SQLite stops reading at a NUL and takes a BOM for a space.
 	if (sql.includes("\u0000") || sql.includes("\uFEFF"))
-		refuse("lleva un carácter NUL o BOM");
+		refuse({
+			es: "lleva un carácter NUL o BOM",
+			en: "has a NUL or BOM character",
+		});
 	const pg = dialect === "postgres";
 	const out: Token[] = [];
 	let i = 0;
@@ -77,7 +88,11 @@ function tokensOf(sql: string, dialect: Dialect): Token[] {
 		pattern.lastIndex = i;
 		return pattern.exec(sql)?.[0] ?? null;
 	};
-	const unclosed = () => refuse("deja un literal o comentario sin cerrar");
+	const unclosed = () =>
+		refuse({
+			es: "deja un literal o comentario sin cerrar",
+			en: "leaves a literal or comment unclosed",
+		});
 	/** The text up to `close`, which doubled stands for itself. */
 	const quoted = (close: string, doubles = true): string => {
 		let text = "";
@@ -141,10 +156,16 @@ function tokensOf(sql: string, dialect: Dialect): Token[] {
 				i += word.length;
 				// Its backslash escapes would need a second reading of every literal.
 				if (pg && fold(word) === "e" && sql.charAt(i) === "'")
-					refuse("usa un literal E'…'; escríbelo como '…' o $$…$$");
+					refuse({
+						es: "usa un literal E'…'; escríbelo como '…' o $$…$$",
+						en: "uses an E'…' literal; write it as '…' or $$…$$",
+					});
 				// Its escapes would need decoding to know whose the name is.
 				if (pg && fold(word) === "u" && sql.startsWith('&"', i))
-					refuse('usa un nombre U&"…"; escríbelo como "…"');
+					refuse({
+						es: 'usa un nombre U&"…"; escríbelo como "…"',
+						en: 'uses a U&"…" name; write it as "…"',
+					});
 				out.push({ kind: "word", text: fold(word) });
 				continue;
 			}
@@ -152,11 +173,17 @@ function tokensOf(sql: string, dialect: Dialect): Token[] {
 			const text = matchAt(NUMBER) ?? char;
 			// SQLite reads `$a(…)` and `#a(…)` as one variable, quotes and all.
 			if (!pg && "$@:?#".includes(text))
-				refuse("usa un parámetro ($, @, :, ? o #), que una migración no tiene");
+				refuse({
+					es: "usa un parámetro ($, @, :, ? o #), que una migración no tiene",
+					en: "uses a parameter ($, @, :, ? or #), which a migration does not have",
+				});
 			i += text.length;
 			// PostgreSQL 14 has no hex: there `0xa$$` is 0 and the name `xa$$`.
 			if (pg && /^0x/i.test(text) && sql.charAt(i) === "$")
-				refuse("pega un $ a un número hexadecimal; sepáralos con un espacio");
+				refuse({
+					es: "pega un $ a un número hexadecimal; sepáralos con un espacio",
+					en: "joins a $ to a hexadecimal number; separate them with a space",
+				});
 			out.push({ kind: "other", text });
 		}
 	}
@@ -204,7 +231,10 @@ function checkStatement(
 	};
 	const mustBeOwn = (i: number) => {
 		if (!isOwn(i))
-			refuse(`nombra «${shown(i)}», que no es del módulo (solo ${prefix}*)`);
+			refuse({
+				es: `nombra «${shown(i)}», que no es del módulo (solo ${prefix}*)`,
+				en: `names “${shown(i)}”, which is not the module's (only ${prefix}*)`,
+			});
 	};
 	/** Names that a table definition or change brings along. */
 	const checkDefinition = () => {
@@ -215,9 +245,10 @@ function checkStatement(
 				if (pg && t[target]?.text === "public" && isMark(target + 1, "."))
 					target += 2;
 				if (!isOwn(target))
-					refuse(
-						`declara REFERENCES a «${shown(i + 1)}», que no es una tabla del módulo: guarda su id en una columna sin clave foránea y limpia con oyentes o mantenimiento`,
-					);
+					refuse({
+						es: `declara REFERENCES a «${shown(i + 1)}», que no es una tabla del módulo: guarda su id en una columna sin clave foránea y limpia con oyentes o mantenimiento`,
+						en: `declares REFERENCES to “${shown(i + 1)}”, which is not a table of the module: keep its id in a column without a foreign key and clean up with listeners or maintenance`,
+					});
 			}
 			if (!pg) continue;
 			// These two name a relation of their own: an index, a sequence.
@@ -229,15 +260,19 @@ function checkStatement(
 			if (isWord(i, "sequence") && isWord(i + 1, "name")) mustBeOwn(i + 2);
 		}
 	};
-	const notAllowed = () =>
-		refuse(
-			`no admite «${t
-				.slice(0, 2)
-				.map((token) => token.text.toUpperCase())
-				.join(
-					" ",
-				)}»: solo CREATE TABLE o INDEX, ALTER TABLE, DROP TABLE o INDEX, INSERT, UPDATE y DELETE sobre tablas ${prefix}*`,
-		);
+	/** The first two words, as the refusal names them. */
+	const headOf = () =>
+		t
+			.slice(0, 2)
+			.map((token) => token.text.toUpperCase())
+			.join(" ");
+	const notAllowed = () => {
+		const head = headOf();
+		return refuse({
+			es: `no admite «${head}»: solo CREATE TABLE o INDEX, ALTER TABLE, DROP TABLE o INDEX, INSERT, UPDATE y DELETE sobre tablas ${prefix}*`,
+			en: `does not allow “${head}”: only CREATE TABLE or INDEX, ALTER TABLE, DROP TABLE or INDEX, INSERT, UPDATE and DELETE on ${prefix}* tables`,
+		});
+	};
 	/** The bracket depth after the token at `i`. */
 	const depthAfter = (depth: number, i: number) => {
 		if (isMark(i, "(") || isMark(i, "[")) return depth + 1;
@@ -250,15 +285,24 @@ function checkStatement(
 		mustBeOwn(at);
 		at++;
 		if (!isMark(at, "("))
-			refuse("solo admite CREATE TABLE con su lista de columnas");
+			refuse({
+				es: "solo admite CREATE TABLE con su lista de columnas",
+				en: "only allows CREATE TABLE with its list of columns",
+			});
 		checkDefinition();
 		let depth = 0;
 		for (let i = at; i < t.length; i++) {
 			// PostgreSQL takes `(columns) AS <query>`, whose WITH may write.
 			if (depth === 0 && isWord(i, "as"))
-				refuse("no admite CREATE TABLE … AS: solo la lista de columnas");
+				refuse({
+					es: "no admite CREATE TABLE … AS: solo la lista de columnas",
+					en: "does not allow CREATE TABLE … AS: only the list of columns",
+				});
 			if (pg && depth === 0 && isWord(i, "inherits"))
-				refuse("no admite INHERITS: la tabla dependería de otra");
+				refuse({
+					es: "no admite INHERITS: la tabla dependería de otra",
+					en: "does not allow INHERITS: the table would depend on another",
+				});
 			depth = depthAfter(depth, i);
 		}
 		return [];
@@ -267,7 +311,11 @@ function checkStatement(
 		take("if", "not", "exists");
 		mustBeOwn(at);
 		at++;
-		if (!take("on")) refuse("no entiende ese CREATE INDEX");
+		if (!take("on"))
+			refuse({
+				es: "no entiende ese CREATE INDEX",
+				en: "does not understand that CREATE INDEX",
+			});
 		if (pg) take("only");
 		mustBeOwn(at);
 		return [];
@@ -285,7 +333,10 @@ function checkStatement(
 		for (let i = at; i < t.length; i++) {
 			if (i === at || (depth === 0 && isMark(i - 1, ","))) {
 				if (!isWord(i, "add", "drop", "alter", "rename"))
-					refuse("en ALTER TABLE solo admite ADD, DROP, ALTER y RENAME");
+					refuse({
+						es: "en ALTER TABLE solo admite ADD, DROP, ALTER y RENAME",
+						en: "only allows ADD, DROP, ALTER and RENAME in ALTER TABLE",
+					});
 				if (isWord(i, "rename") && isWord(i + 1, "to")) mustBeOwn(i + 2);
 				if (pg && isWord(i, "rename") && isWord(i + 1, "constraint"))
 					mustBeOwn(i + 4);
@@ -306,7 +357,11 @@ function checkStatement(
 			at++;
 		}
 		if (pg && !take("cascade")) take("restrict");
-		if (at !== t.length) refuse("no entiende ese DROP");
+		if (at !== t.length)
+			refuse({
+				es: "no entiende ese DROP",
+				en: "does not understand that DROP",
+			});
 		return table ? names : [];
 	}
 	if (take("insert")) {
@@ -367,9 +422,10 @@ export function readExtensionMigration(
 		const end = all.findIndex(isEnd);
 		const first = end === -1 ? all : all.slice(0, end);
 		const several = () =>
-			refuse(
-				"lleva más de una sentencia en un trozo: sepáralas con --> statement-breakpoint",
-			);
+			refuse({
+				es: "lleva más de una sentencia en un trozo: sepáralas con --> statement-breakpoint",
+				en: "has more than one statement in a chunk: separate them with --> statement-breakpoint",
+			});
 		if (first.length === 0) several();
 		const pragma =
 			dialect === "sqlite" ? first.map((token) => token.text).join(" ") : "";

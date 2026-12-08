@@ -67,7 +67,8 @@ const CONSENT_PROJECTS_MAX = 200;
 
 /**
  * An RFC 6749 error for the token, registration and revocation endpoints. The
- * HTTP layer renders `{ error, error_description }` with `status`.
+ * HTTP layer renders `{ error, error_description }` with `status`. The
+ * description is protocol text for the client's developer: English only.
  */
 export class OAuthError extends Error {
 	readonly code: OAuthErrorBody["error"];
@@ -162,7 +163,7 @@ export async function registerClient(
 			issue?.path[0] === "redirect_uris"
 				? "invalid_redirect_uri"
 				: "invalid_client_metadata",
-			issue?.message ?? "Registro no válido",
+			issue?.message ?? "Invalid registration",
 		);
 	}
 	const data = parsed.data;
@@ -170,7 +171,7 @@ export async function registerClient(
 	if (!grants.includes("authorization_code"))
 		throw new OAuthError(
 			"invalid_client_metadata",
-			"grant_types debe incluir authorization_code",
+			"grant_types must include authorization_code",
 		);
 	const id = ctx.newId();
 	const createdAt = ctx.now();
@@ -179,7 +180,7 @@ export async function registerClient(
 		if ((n?.n ?? 0) >= OAUTH_MAX_CLIENTS)
 			throw new OAuthError(
 				"server_error",
-				"Hay demasiados clientes registrados; inténtalo más tarde",
+				"Too many clients are registered; try again later",
 			);
 		await tx.insert(oauthClients).values({
 			id,
@@ -222,10 +223,10 @@ type Pending = {
 };
 
 const badRequest = () =>
-	new PulsoError(
-		"validation",
-		"La solicitud de autorización no es válida. Vuelve a empezar desde la aplicación que quiere conectarse.",
-	);
+	new PulsoError("validation", {
+		es: "La solicitud de autorización no es válida. Vuelve a empezar desde la aplicación que quiere conectarse.",
+		en: "The authorization request is not valid. Start again from the app that wants to connect.",
+	});
 
 /** The most a client asked for: `write` when it asked for write or said nothing, else `read`. */
 function requestedMax(scope: string | undefined): Scope {
@@ -270,10 +271,10 @@ async function openRequest(
 	)
 		throw badRequest();
 	if (pending.exp <= ctx.now())
-		throw new PulsoError(
-			"expired",
-			"La solicitud caducó. Vuelve a empezar desde la aplicación que quiere conectarse.",
-		);
+		throw new PulsoError("expired", {
+			es: "La solicitud caducó. Vuelve a empezar desde la aplicación que quiere conectarse.",
+			en: "The request expired. Start again from the app that wants to connect.",
+		});
 	return pending;
 }
 
@@ -404,17 +405,27 @@ export async function decideAuthorization(
 		)
 		.limit(1);
 	if (!member)
-		throw new PulsoError("not_found", "No encontramos ese espacio de trabajo");
-	if (scope === "write" && pending.s === "read")
-		throw new PulsoError("validation", "La aplicación solo pidió lectura", {
-			field: "scope",
-			valid: ["read"],
+		throw new PulsoError("not_found", {
+			es: "No encontramos ese espacio de trabajo",
+			en: "We could not find that workspace",
 		});
-	if (member.role === "guest" && scope === "write")
+	if (scope === "write" && pending.s === "read")
 		throw new PulsoError(
-			"forbidden",
-			"Un invitado solo puede dar acceso de lectura",
+			"validation",
+			{
+				es: "La aplicación solo pidió lectura",
+				en: "The app only asked for read access",
+			},
+			{
+				field: "scope",
+				valid: ["read"],
+			},
 		);
+	if (member.role === "guest" && scope === "write")
+		throw new PulsoError("forbidden", {
+			es: "Un invitado solo puede dar acceso de lectura",
+			en: "A guest can only give read access",
+		});
 	const projectIds =
 		input.projectIds == null ? null : [...new Set(input.projectIds)];
 	if (projectIds !== null) {
@@ -425,8 +436,14 @@ export async function decideAuthorization(
 			throw new PulsoError(
 				"validation",
 				projectIds.length === 0
-					? "Elige al menos un proyecto, o deja todos"
-					: "Alguno de los proyectos no existe o no puedes leerlo",
+					? {
+							es: "Elige al menos un proyecto, o deja todos",
+							en: "Choose at least one project, or leave all",
+						}
+					: {
+							es: "Alguno de los proyectos no existe o no puedes leerlo",
+							en: "One of the projects does not exist or you cannot read it",
+						},
 				{ field: "projectIds" },
 			);
 	}
@@ -445,10 +462,10 @@ export async function decideAuthorization(
 			)
 			.limit(1);
 		if (!still)
-			throw new PulsoError(
-				"not_found",
-				"No encontramos ese espacio de trabajo",
-			);
+			throw new PulsoError("not_found", {
+				es: "No encontramos ese espacio de trabajo",
+				en: "We could not find that workspace",
+			});
 		await tx.insert(oauthCodes).values({
 			hash,
 			clientId: client.id,
@@ -588,7 +605,7 @@ export async function exchangeAuthorizationCode(
 	req: Extract<TokenRequest, { grant_type: "authorization_code" }>,
 ): Promise<TokenResponse> {
 	const client = await loadClient(ctx.db, req.client_id);
-	if (!client) throw new OAuthError("invalid_client", "Cliente desconocido");
+	if (!client) throw new OAuthError("invalid_client", "Unknown client");
 	const codeHash = await ctx.sha256(req.code);
 	const challenge = await challengeOf(ctx, req.code_verifier);
 
@@ -615,25 +632,25 @@ export async function exchangeAuthorizationCode(
 					.where(eq(oauthCodes.hash, codeHash))
 					.limit(1);
 				if (!code || code.clientId !== client.id)
-					return { fail: "El código no es válido" };
+					return { fail: "The code is not valid" };
 				if (code.usedAt !== null) {
 					await revokeFamily(tx, ctx, codeHash, now);
-					return { fail: "El código ya se usó" };
+					return { fail: "The code was already used" };
 				}
 				// Whatever happens next, this code is spent.
 				await tx
 					.update(oauthCodes)
 					.set({ usedAt: now })
 					.where(eq(oauthCodes.hash, codeHash));
-				if (code.expiresAt <= now) return { fail: "El código caducó" };
+				if (code.expiresAt <= now) return { fail: "The code expired" };
 				if (code.redirectUri !== req.redirect_uri)
-					return { fail: "redirect_uri no coincide con la solicitud" };
+					return { fail: "redirect_uri does not match the request" };
 				if (code.codeChallenge !== challenge)
-					return { fail: "code_verifier no coincide" };
+					return { fail: "code_verifier does not match" };
 				if (
 					!(await holderAllowed(tx, code.userId, code.workspaceId, code.scope))
 				)
-					return { fail: "La persona ya no tiene acceso a ese espacio" };
+					return { fail: "The person no longer has access to that workspace" };
 				const [active] = await tx
 					.select({ n: count() })
 					.from(apiTokens)
@@ -662,7 +679,7 @@ export async function exchangeAuthorizationCode(
 					);
 				if ((active?.n ?? 0) >= MAX_TOKENS_PER_USER)
 					return {
-						fail: `Hay ${MAX_TOKENS_PER_USER} tokens activos; revoca alguno`,
+						fail: `There are ${MAX_TOKENS_PER_USER} active tokens; revoke one`,
 					};
 				const tokenId = ctx.newId();
 				await tx.insert(apiTokens).values({
@@ -697,7 +714,7 @@ export async function exchangeAuthorizationCode(
 			});
 			if ("fail" in result) throw invalidGrant(result.fail);
 			if ("scopeError" in result)
-				throw new OAuthError("invalid_scope", "scope no válido");
+				throw new OAuthError("invalid_scope", "scope is not valid");
 			return result.ok;
 		} catch (e) {
 			if (!isUniqueViolation(e)) throw e;
@@ -705,7 +722,7 @@ export async function exchangeAuthorizationCode(
 	}
 	throw new OAuthError(
 		"server_error",
-		"No se pudo emitir el token; inténtalo de nuevo",
+		"The token could not be issued; try again",
 	);
 }
 
@@ -722,9 +739,9 @@ export async function refreshAccessToken(
 	req: Extract<TokenRequest, { grant_type: "refresh_token" }>,
 ): Promise<TokenResponse> {
 	const client = await loadClient(ctx.db, req.client_id);
-	if (!client) throw new OAuthError("invalid_client", "Cliente desconocido");
+	if (!client) throw new OAuthError("invalid_client", "Unknown client");
 	if (parseToken(req.refresh_token)?.kind !== "ort")
-		throw invalidGrant("Token de renovación no válido");
+		throw invalidGrant("Invalid refresh token");
 	const oldHash = await ctx.sha256(req.refresh_token);
 	const [known] = await ctx.db
 		.select({ prefix: apiTokens.prefix })
@@ -732,7 +749,7 @@ export async function refreshAccessToken(
 		.innerJoin(apiTokens, eq(apiTokens.id, oauthRefresh.tokenId))
 		.where(eq(oauthRefresh.hash, oldHash))
 		.limit(1);
-	if (!known) throw invalidGrant("Token de renovación no válido");
+	if (!known) throw invalidGrant("Invalid refresh token");
 	const access = formatToken(
 		"oat",
 		known.prefix,
@@ -757,7 +774,7 @@ export async function refreshAccessToken(
 			.where(eq(oauthRefresh.hash, oldHash))
 			.limit(1);
 		if (row?.token.kind !== "oauth" || row.token.clientId !== client.id)
-			return { fail: "Token de renovación no válido" };
+			return { fail: "Invalid refresh token" };
 		// A used token is a replay, unless it is the immediately previous one,
 		// retried within the grace window while its successor was never used:
 		// the answer that carried the successor got lost on the way.
@@ -776,14 +793,14 @@ export async function refreshAccessToken(
 					: undefined;
 			if (!successor || successor.usedAt !== null) {
 				await revokeFamily(tx, ctx, row.refresh.familyId, now);
-				return { fail: "Token de renovación ya usado" };
+				return { fail: "Refresh token already used" };
 			}
 			lostSuccessor = row.refresh.replacedBy;
 		}
 		if (row.refresh.expiresAt <= now)
-			return { fail: "El token de renovación caducó" };
+			return { fail: "The refresh token expired" };
 		if (row.token.revokedAt !== null)
-			return { fail: "La autorización fue revocada" };
+			return { fail: "The authorization was revoked" };
 		if (
 			!(await holderAllowed(
 				tx,
@@ -792,7 +809,7 @@ export async function refreshAccessToken(
 				row.token.scope,
 			))
 		)
-			return { fail: "La persona ya no tiene acceso a ese espacio" };
+			return { fail: "The person no longer has access to that workspace" };
 		if (askedWrite && row.token.scope === "read") return { scopeError: true };
 		if (lostSuccessor !== null) {
 			// The successor nobody received is spent without a successor of its
@@ -831,7 +848,7 @@ export async function refreshAccessToken(
 	if ("scopeError" in result)
 		throw new OAuthError(
 			"invalid_scope",
-			"No se puede ampliar el alcance de una autorización",
+			"The scope of an authorization cannot be widened",
 		);
 	if ("fail" in result) throw invalidGrant(result.fail);
 	return result.ok;

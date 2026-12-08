@@ -9,6 +9,7 @@ import {
 	daysBetween,
 	nextCycleStart,
 	PulsoError,
+	type Text,
 	type UpdateCycleInput,
 	UpdateCycleInput as UpdateCycleInputSchema,
 } from "@cactusdeck/pulso-shared";
@@ -35,18 +36,24 @@ export interface CycleToday {
 
 const parseToday = (today: string): string => parseInput(CalendarDate, today);
 
-const invalid = (field: string, message: string, extra: object = {}) =>
+const invalid = (field: string, message: Text, extra: object = {}) =>
 	new PulsoError("validation", message, { field, ...extra });
 
 /** A cycle runs from `startDate` to `endDate`, both days included, for at most 12 weeks. */
 function assertRange(startDate: string, endDate: string): void {
 	const days = daysBetween(startDate, endDate) + 1;
 	if (days < 1)
-		throw invalid("endDate", "El ciclo no puede terminar antes de empezar");
+		throw invalid("endDate", {
+			es: "El ciclo no puede terminar antes de empezar",
+			en: "The cycle cannot end before it starts",
+		});
 	if (days > CYCLE_MAX_WEEKS * 7)
 		throw invalid(
 			"endDate",
-			`Un ciclo dura como máximo ${CYCLE_MAX_WEEKS} semanas`,
+			{
+				es: `Un ciclo dura como máximo ${CYCLE_MAX_WEEKS} semanas`,
+				en: `A cycle lasts at most ${CYCLE_MAX_WEEKS} weeks`,
+			},
 			{ limit: CYCLE_MAX_WEEKS },
 		);
 }
@@ -74,7 +81,10 @@ async function assertNoOverlap(
 	if (clash)
 		throw new PulsoError(
 			"conflict",
-			`Las fechas se solapan con el Ciclo ${clash.number}`,
+			{
+				es: `Las fechas se solapan con el Ciclo ${clash.number}`,
+				en: `The dates overlap Cycle ${clash.number}`,
+			},
 			{ field: "startDate", cycleId: clash.id, number: clash.number },
 		);
 }
@@ -132,7 +142,10 @@ export async function createCycle(
 			tx,
 		);
 		if (data.endDate !== undefined && data.startDate === undefined)
-			throw invalid("startDate", "Indica también cuándo empieza el ciclo");
+			throw invalid("startDate", {
+				es: "Indica también cuándo empieza el ciclo",
+				en: "Also give the start date of the cycle",
+			});
 		const [last] = await tx
 			.select({ endDate: cycles.endDate })
 			.from(cycles)
@@ -168,10 +181,10 @@ export async function createCycle(
 			await tx.insert(cycles).values(row);
 		} catch (e) {
 			if (isUniqueViolation(e))
-				throw new PulsoError(
-					"conflict",
-					"Prueba de nuevo: otra persona creó un ciclo a la vez",
-				);
+				throw new PulsoError("conflict", {
+					es: "Prueba de nuevo: otra persona creó un ciclo a la vez",
+					en: "Try again: someone else created a cycle at the same time",
+				});
 			throw e;
 		}
 		announce(tx, projectEvent("cycles", project, actor, ctx));
@@ -203,7 +216,10 @@ export async function updateCycle(
 		if (datesChange && cycle.closedAt !== null)
 			throw new PulsoError(
 				"conflict",
-				"Un ciclo cerrado ya no cambia de fechas",
+				{
+					es: "Un ciclo cerrado ya no cambia de fechas",
+					en: "The dates of a closed cycle can no longer change",
+				},
 				{ field: data.startDate !== undefined ? "startDate" : "endDate" },
 			);
 		const changes: Partial<typeof cycles.$inferInsert> = {};
@@ -237,7 +253,10 @@ export async function deleteCycle(
 			tx,
 		);
 		if (cycle.closedAt !== null)
-			throw new PulsoError("conflict", "Un ciclo cerrado no se puede borrar");
+			throw new PulsoError("conflict", {
+				es: "Un ciclo cerrado no se puede borrar",
+				en: "A closed cycle cannot be deleted",
+			});
 		await tx
 			.update(tasks)
 			.set({ cycleId: null })
@@ -270,7 +289,10 @@ export async function closeCycle(
 			tx,
 		);
 		if (cycle.closedAt !== null)
-			throw new PulsoError("conflict", "Ese ciclo ya está cerrado");
+			throw new PulsoError("conflict", {
+				es: "Ese ciclo ya está cerrado",
+				en: "That cycle is already closed",
+			});
 		const { closedRow } = await closeAndCarry(
 			ctx,
 			tx,

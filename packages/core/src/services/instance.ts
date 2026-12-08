@@ -21,6 +21,7 @@ import { mailReady } from "./mail";
 import { toUserDTO, toWorkspaceDTO } from "./mappers";
 import { NEW_USER_NOTIFY_PREFS } from "./notifyPrefs";
 import { parseInput } from "./validate";
+import { FALLBACK_SLUG } from "./workspaces";
 
 async function readSettings(ctx: Ctx) {
 	const rows = await ctx.db.select().from(instanceSettings);
@@ -96,7 +97,10 @@ export async function claimInstallationId(
 }
 
 const alreadySetUp = () =>
-	new PulsoError("conflict", "Esta instalación ya está configurada");
+	new PulsoError("conflict", {
+		es: "Esta instalación ya está configurada",
+		en: "This installation is already set up",
+	});
 
 export async function setup(
 	ctx: Ctx,
@@ -147,7 +151,10 @@ export async function setup(
 
 			const workspaceRow = {
 				id: ctx.newId(),
-				slug: slug.length >= 2 ? slug : "equipo",
+				slug:
+					slug.length >= 2
+						? slug
+						: FALLBACK_SLUG[data.locale ?? DEFAULT_LOCALE],
 				name: data.workspaceName,
 				createdAt: now,
 				mcpAllowDelete: false,

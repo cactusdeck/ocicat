@@ -166,7 +166,7 @@ describe("confirmPasswordReset", () => {
 			confirmPasswordReset(ctx, { token, password: PW }),
 		).rejects.toMatchObject({
 			code: "expired",
-			message: "Este enlace ya no sirve. Pide uno nuevo.",
+			text: { es: "Este enlace ya no sirve. Pide uno nuevo." },
 		});
 	});
 
@@ -284,7 +284,9 @@ describe("createPasswordResetLink", () => {
 				createPasswordResetLink(ctx, web(wsAdmin.id), t.id),
 			).rejects.toMatchObject({
 				code: "forbidden",
-				message: "Solo quien administra la instalación puede crear este enlace",
+				text: {
+					es: "Solo quien administra la instalación puede crear este enlace",
+				},
 			});
 		}
 		expect(await ctx.db.select().from(passwordResets)).toHaveLength(0);
@@ -372,7 +374,7 @@ describe("createMemberPasswordResetLink", () => {
 			createMemberPasswordResetLink(ctx, web(wsAdmin.id), ws.id, elsewhere.id),
 		).rejects.toMatchObject({
 			code: "not_found",
-			message: "Esa persona no pertenece a este espacio",
+			text: { es: "Esa persona no pertenece a este espacio" },
 		});
 	});
 

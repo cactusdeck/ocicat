@@ -178,7 +178,9 @@ describe("the sign-in image (?purpose=login)", () => {
 			[unreadable, "No pudimos leer el tamaño de la imagen"],
 			[huge, "La imagen supera el máximo de 8000 × 8000 píxeles"],
 		] as const) {
-			const res = await putBytes(t, ana, "/admin/appearance/assets", bytes);
+			const res = await putBytes(t, ana, "/admin/appearance/assets", bytes, {
+				"accept-language": "es",
+			});
 			expect(res.status).toBe(422);
 			expect(res.body).toMatchObject({
 				error: { code: "validation", message, details: { field: "file" } },

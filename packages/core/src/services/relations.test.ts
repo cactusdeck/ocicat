@@ -79,7 +79,7 @@ describe("addRelation", () => {
 			);
 			expect(e?.code).toBe("validation");
 			expect(e?.details?.field).toBe("taskId");
-			expect(e?.message).toMatch(/misma/);
+			expect(e?.text?.es).toMatch(/misma/);
 		}
 	});
 
@@ -118,7 +118,7 @@ describe("addRelation", () => {
 		const e = await rejection(
 			addRelation(ctx, as(ana.id), b.id, { type: "blocks", taskId: a.id }),
 		);
-		expect(e?.message).toMatch(/bloquea/);
+		expect(e?.text?.es).toMatch(/bloquea/);
 	});
 
 	it("a guest with a grant cannot add relations (forbidden)", async () => {

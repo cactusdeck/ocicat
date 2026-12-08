@@ -35,7 +35,10 @@ export { MAX_TEMPLATE_SUBTASKS, MAX_TEMPLATES } from "@cactusdeck/pulso-shared";
 type TemplateRow = typeof taskTemplates.$inferSelect;
 
 const templateNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa plantilla");
+	new PulsoError("not_found", {
+		es: "No encontramos esa plantilla",
+		en: "We could not find that template",
+	});
 
 /** Loads a template and checks `action` on its project; hidden ones are `not_found`. */
 async function loadTemplateFor(
@@ -201,9 +204,16 @@ async function assertNameFree(
 }
 
 const nameTaken = () =>
-	new PulsoError("conflict", "Ya existe una plantilla con ese nombre", {
-		field: "name",
-	});
+	new PulsoError(
+		"conflict",
+		{
+			es: "Ya existe una plantilla con ese nombre",
+			en: "A template with that name already exists",
+		},
+		{
+			field: "name",
+		},
+	);
 
 export async function listTemplates(
 	ctx: Ctx,
@@ -258,7 +268,10 @@ export async function createTemplate(
 		if ((total?.n ?? 0) >= MAX_TEMPLATES)
 			throw new PulsoError(
 				"validation",
-				`Un proyecto admite como máximo ${MAX_TEMPLATES} plantillas`,
+				{
+					es: `Un proyecto admite como máximo ${MAX_TEMPLATES} plantillas`,
+					en: `A project can have at most ${MAX_TEMPLATES} templates`,
+				},
 				{ limit: MAX_TEMPLATES },
 			);
 		await assertNameFree(tx, project.id, data.name);
@@ -361,7 +374,10 @@ export async function templateSubtaskTitles(
 	if (!row || row.projectId !== projectId)
 		throw new PulsoError(
 			"validation",
-			"Esa plantilla no existe en este proyecto",
+			{
+				es: "Esa plantilla no existe en este proyecto",
+				en: "That template does not exist in this project",
+			},
 			{ field: "templateId" },
 		);
 	const { subtasks } = JSON.parse(row.body) as { subtasks?: unknown };

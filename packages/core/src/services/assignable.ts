@@ -95,7 +95,10 @@ export async function assertAssignable(
 	if (invalid.length > 0)
 		throw new PulsoError(
 			"validation",
-			"Alguna de las personas no puede recibir tareas de este proyecto",
+			{
+				es: "Alguna de las personas no puede recibir tareas de este proyecto",
+				en: "One of the people cannot be assigned tasks in this project",
+			},
 			{ field, invalid, valid: await assignableOptions(ctx, db, project) },
 		);
 }
@@ -116,7 +119,10 @@ export async function assertLabelsInWorkspace(
 	if (found.length !== labelIds.length)
 		throw new PulsoError(
 			"validation",
-			"Alguna de las etiquetas no existe en este espacio",
+			{
+				es: "Alguna de las etiquetas no existe en este espacio",
+				en: "One of the labels does not exist in this workspace",
+			},
 			{ field },
 		);
 }

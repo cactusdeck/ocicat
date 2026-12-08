@@ -27,10 +27,10 @@ const NAME_MAX = 80;
 const AVATAR_MAX = 2048;
 
 const noInvitation = (ctx: Pick<Ctx, "hooks">) =>
-	new PulsoError(
-		"forbidden",
-		`Pide una invitación a quien administra tu ${appNameOf(ctx)}`,
-	);
+	new PulsoError("forbidden", {
+		es: `Pide una invitación a quien administra tu ${appNameOf(ctx)}`,
+		en: `Ask your ${appNameOf(ctx)} administrator for an invitation`,
+	});
 
 function cleanName(raw: string, email: string): string {
 	const name = raw.trim().slice(0, NAME_MAX).trim();
@@ -48,7 +48,10 @@ type LoginRow = typeof users.$inferSelect;
 
 function assertCanSignIn(user: LoginRow | undefined): LoginRow {
 	if (user?.kind !== "person" || user.disabledAt !== null)
-		throw new PulsoError("forbidden", "Esta cuenta no puede iniciar sesión");
+		throw new PulsoError("forbidden", {
+			es: "Esta cuenta no puede iniciar sesión",
+			en: "This account cannot sign in",
+		});
 	return user;
 }
 
@@ -88,10 +91,10 @@ export async function loginWithProvider(
 			return await attempt(ctx, input, tokenHash, meta);
 		} catch (second) {
 			if (!isUniqueViolation(second)) throw second;
-			throw new PulsoError(
-				"conflict",
-				"No pudimos completar el acceso. Inténtalo de nuevo.",
-			);
+			throw new PulsoError("conflict", {
+				es: "No pudimos completar el acceso. Inténtalo de nuevo.",
+				en: "We could not complete the sign-in. Try again.",
+			});
 		}
 	}
 }
@@ -123,10 +126,10 @@ function attempt(
 		}
 
 		if (!input.emailVerified)
-			throw new PulsoError(
-				"forbidden",
-				`Tu correo no está verificado en ${PROVIDER_LABEL[input.provider]}`,
-			);
+			throw new PulsoError("forbidden", {
+				es: `Tu correo no está verificado en ${PROVIDER_LABEL[input.provider]}`,
+				en: `Your email is not verified on ${PROVIDER_LABEL[input.provider]}`,
+			});
 		const email = input.email;
 
 		const [existing] = await tx
@@ -165,7 +168,10 @@ function attempt(
 		if (tokenHash === null) throw noInvitation(ctx);
 		const inv = await loadLiveInvitation(ctx, tx, tokenHash);
 		if (inv.email !== null && inv.email !== email)
-			throw new PulsoError("forbidden", "Esta invitación es para otro correo");
+			throw new PulsoError("forbidden", {
+				es: "Esta invitación es para otro correo",
+				en: "This invitation is for another email",
+			});
 		const { user } = await createUserFromInvitation(ctx, tx, inv, {
 			email,
 			name: cleanName(input.name, email),

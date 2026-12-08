@@ -140,7 +140,7 @@ describe("access: nobody without access learns anything", () => {
 		for (const ref of [t.id, "PUL-1", "nope"]) {
 			const e = await rejection(getTask(ctx, as(bob.id), ws.id, ref));
 			expect(e?.code).toBe("not_found");
-			expect(e?.message).toBe("No encontramos esa tarea");
+			expect(e?.text?.es).toBe("No encontramos esa tarea");
 		}
 		const byId = await rejection(getTaskById(ctx, as(bob.id), t.id));
 		expect(byId?.code).toBe("not_found");

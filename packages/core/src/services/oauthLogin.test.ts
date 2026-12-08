@@ -1,3 +1,4 @@
+import type { PulsoError } from "@cactusdeck/pulso-shared";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -41,10 +42,10 @@ const identity = (
 async function expectError(p: Promise<unknown>, code: string, msg?: string) {
 	const err = await p.then(
 		() => null,
-		(e: unknown) => e as { code: string; message: string },
+		(e: unknown) => e as PulsoError,
 	);
 	expect(err?.code).toBe(code);
-	if (msg) expect(err?.message).toContain(msg);
+	if (msg) expect(err?.text?.es).toContain(msg);
 }
 
 async function links(ctx: TestCtx) {

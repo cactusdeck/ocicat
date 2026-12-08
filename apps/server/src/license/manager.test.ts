@@ -483,7 +483,7 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 			state: "inactive",
 			problem: "load_failed",
 		});
-		expect(module?.detail).toContain("versión más nueva");
+		expect(module?.detail).toContain("newer version");
 		expect(lines.join("\n")).toContain("no volvió");
 	});
 

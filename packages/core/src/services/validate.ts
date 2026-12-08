@@ -15,7 +15,7 @@ interface Issue {
 	/** The allowed values of an enum or literal (zod `invalid_value`). */
 	values?: readonly unknown[];
 	/** A refinement over a closed list puts the list in `params.valid`. */
-	params?: { valid?: readonly unknown[] };
+	params?: { valid?: readonly unknown[]; es?: string };
 }
 
 /** The closed list an issue was checked against, if any. */
@@ -37,9 +37,15 @@ export function parseInput<T>(schema: Schema<T>, input: unknown): T {
 	const first = issues[0];
 	const firstIssue = result.error.issues[0];
 	const valid = firstIssue ? validOf(firstIssue) : undefined;
+	// A schema message is English; `params.es` gives the Spanish of one that has it.
+	const why = first?.message ?? "";
+	const whyEs = firstIssue?.params?.es ?? why;
 	throw new PulsoError(
 		"validation",
-		`Valor no válido${first?.field ? ` en «${first.field}»` : ""}: ${first?.message ?? ""}`.trim(),
+		{
+			es: `Valor no válido${first?.field ? ` en «${first.field}»` : ""}: ${whyEs}`.trim(),
+			en: `Invalid value${first?.field ? ` in «${first.field}»` : ""}: ${why}`.trim(),
+		},
 		{ field: first?.field, issues, ...(valid ? { valid: [...valid] } : {}) },
 	);
 }

@@ -5,6 +5,7 @@ import {
 	type FieldValue,
 	type FieldValuesInput,
 	PulsoError,
+	type Text,
 } from "@cactusdeck/pulso-shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
@@ -181,7 +182,7 @@ export async function writeFieldValuesSet(
 
 const invalid = (
 	key: string,
-	message: string,
+	message: Text,
 	extra: Record<string, unknown> = {},
 ) => new PulsoError("validation", message, { field: key, ...extra });
 
@@ -221,9 +222,16 @@ export async function planFieldValues(
 		const key = `${field}.${id}`;
 		const def = byId.get(id);
 		if (!def || def.projectId !== project.id)
-			throw invalid(key, "Ese campo no pertenece a este proyecto", {
-				valid: validFields,
-			});
+			throw invalid(
+				key,
+				{
+					es: "Ese campo no pertenece a este proyecto",
+					en: "That field does not belong to this project",
+				},
+				{
+					valid: validFields,
+				},
+			);
 		const raw = values[id] ?? null;
 		let value: FieldValue = raw;
 		const kind = def.kind as FieldKind;
@@ -231,13 +239,16 @@ export async function planFieldValues(
 			switch (kind) {
 				case "text": {
 					if (typeof raw !== "string")
-						throw invalid(key, "Este campo es de texto");
+						throw invalid(key, {
+							es: "Este campo es de texto",
+							en: "This is a text field",
+						});
 					const t = raw.trim();
 					if (t.length > FIELD_TEXT_MAX)
-						throw invalid(
-							key,
-							`El texto admite como máximo ${FIELD_TEXT_MAX} caracteres`,
-						);
+						throw invalid(key, {
+							es: `El texto admite como máximo ${FIELD_TEXT_MAX} caracteres`,
+							en: `The text can have at most ${FIELD_TEXT_MAX} characters`,
+						});
 					value = t === "" ? null : t;
 					break;
 				}
@@ -247,14 +258,17 @@ export async function planFieldValues(
 						!Number.isFinite(raw) ||
 						Math.abs(raw) > FIELD_NUMBER_ABS_MAX
 					)
-						throw invalid(
-							key,
-							"Este campo es un número finito (hasta 1e12 en valor absoluto)",
-						);
+						throw invalid(key, {
+							es: "Este campo es un número finito (hasta 1e12 en valor absoluto)",
+							en: "This field takes a finite number (up to 1e12 in absolute value)",
+						});
 					break;
 				case "date":
 					if (typeof raw !== "string" || !CalendarDate.safeParse(raw).success)
-						throw invalid(key, "Este campo es una fecha real AAAA-MM-DD");
+						throw invalid(key, {
+							es: "Este campo es una fecha real AAAA-MM-DD",
+							en: "This field takes a real date, YYYY-MM-DD",
+						});
 					break;
 				case "select": {
 					const options = await tx
@@ -265,14 +279,24 @@ export async function planFieldValues(
 						.from(customFieldOptions)
 						.where(eq(customFieldOptions.fieldId, def.id));
 					if (typeof raw !== "string" || !options.some((o) => o.id === raw))
-						throw invalid(key, "Esa opción no pertenece a este campo", {
-							valid: options,
-						});
+						throw invalid(
+							key,
+							{
+								es: "Esa opción no pertenece a este campo",
+								en: "That option does not belong to this field",
+							},
+							{
+								valid: options,
+							},
+						);
 					break;
 				}
 				case "person":
 					if (typeof raw !== "string")
-						throw invalid(key, "Este campo es una persona (su id)");
+						throw invalid(key, {
+							es: "Este campo es una persona (su id)",
+							en: "This field takes a person (their id)",
+						});
 					await assertAssignable(ctx, tx, project, [raw], key);
 					break;
 			}

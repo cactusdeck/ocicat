@@ -1,3 +1,4 @@
+import type { PulsoError } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import { afterCommitIdle } from "../db/tx";
 import { appNameOf } from "../extensions";
@@ -30,7 +31,7 @@ function followInstallation(ctx: TestCtx, current: string) {
 const messageOf = (p: Promise<unknown>) =>
 	p.then(
 		() => "",
-		(e: unknown) => String((e as Error).message),
+		(e: unknown) => String((e as PulsoError).text.es),
 	);
 
 describe("appNameOf", () => {

@@ -126,7 +126,10 @@ export async function loadProjectFor(
 		action !== "project.read" &&
 		!opts.allowArchived
 	)
-		throw new PulsoError("conflict", "El proyecto está archivado");
+		throw new PulsoError("conflict", {
+			es: "El proyecto está archivado",
+			en: "The project is archived",
+		});
 	return project;
 }
 
@@ -146,10 +149,14 @@ function keyConflict(key: string, taken: readonly string[]): PulsoError {
 		const suffix = String(n);
 		suggestion = base.slice(0, 10 - suffix.length) + suffix;
 	}
-	return new PulsoError("conflict", "Esa clave ya está en uso", {
-		field: "key",
-		suggestion,
-	});
+	return new PulsoError(
+		"conflict",
+		{ es: "Esa clave ya está en uso", en: "That key is already in use" },
+		{
+			field: "key",
+			suggestion,
+		},
+	);
 }
 
 /**
@@ -175,7 +182,10 @@ async function validateAccess(
 		if (found.length !== teamIds.length)
 			throw new PulsoError(
 				"validation",
-				"Alguno de los equipos no pertenece a este espacio",
+				{
+					es: "Alguno de los equipos no pertenece a este espacio",
+					en: "One of the teams does not belong to this workspace",
+				},
 				{ field: "teamIds" },
 			);
 	}
@@ -195,7 +205,10 @@ async function validateAccess(
 		if (found.length !== added.length)
 			throw new PulsoError(
 				"validation",
-				"Alguna de las personas no está activa en este espacio",
+				{
+					es: "Alguna de las personas no está activa en este espacio",
+					en: "One of the people is not active in this workspace",
+				},
 				{ field: "memberIds" },
 			);
 	}

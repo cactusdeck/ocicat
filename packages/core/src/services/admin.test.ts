@@ -123,7 +123,7 @@ describe("setInstanceAdmin", () => {
 			setInstanceAdmin(ctx, as(ana.id), ana.id, { isInstanceAdmin: false }),
 		).rejects.toMatchObject({
 			code: "conflict",
-			message: "La instalación necesita al menos un administrador",
+			text: { es: "La instalación necesita al menos un administrador" },
 		});
 		expect(
 			expectDefined(

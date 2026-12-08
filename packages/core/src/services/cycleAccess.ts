@@ -8,7 +8,10 @@ import { loadProjectFor, type ProjectRow } from "./projects";
 export type CycleRow = typeof cycles.$inferSelect;
 
 export const cycleNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese ciclo");
+	new PulsoError("not_found", {
+		es: "No encontramos ese ciclo",
+		en: "We could not find that cycle",
+	});
 
 /**
  * Loads a cycle and checks `action` on its project: LA puerta a un ciclo.

@@ -18,7 +18,10 @@ import { announce, projectEvent } from "./realtime";
 const notAnImage = () =>
 	new PulsoError(
 		"validation",
-		"El fondo debe ser una imagen PNG, JPEG o WebP",
+		{
+			es: "El fondo debe ser una imagen PNG, JPEG o WebP",
+			en: "The background must be a PNG, JPEG or WebP image",
+		},
 		{
 			field: "file",
 			valid: [...BOARD_BACKGROUND_TYPES],
@@ -176,7 +179,10 @@ export async function getBoardBackground(
 		.limit(1);
 	const found = row ? await ctx.files.stream(row.storageKey) : null;
 	if (!row || !found)
-		throw new PulsoError("not_found", "Este proyecto no tiene imagen de fondo");
+		throw new PulsoError("not_found", {
+			es: "Este proyecto no tiene imagen de fondo",
+			en: "This project has no background image",
+		});
 	return {
 		body: found.body,
 		size: found.size,

@@ -24,7 +24,10 @@ const SESSION_EXTEND_BELOW_MS = 15 * DAY;
 const LAST_SEEN_GRANULARITY_MS = 60 * 1000;
 
 const badCredentials = () =>
-	new PulsoError("unauthenticated", "Correo o contraseña incorrectos");
+	new PulsoError("unauthenticated", {
+		es: "Correo o contraseña incorrectos",
+		en: "Wrong email or password",
+	});
 
 /** Creates a session row and returns the raw token (only its hash is stored). */
 export async function createSession(
@@ -70,7 +73,10 @@ export async function signInPerson(
 			.where(eq(users.id, userId))
 			.limit(1);
 		if (who?.kind !== "person" || who.disabledAt !== null)
-			throw new PulsoError("forbidden", "Esa cuenta no puede iniciar sesión");
+			throw new PulsoError("forbidden", {
+				es: "Esa cuenta no puede iniciar sesión",
+				en: "That account cannot sign in",
+			});
 		return createSession(ctx, tx, userId, meta.userAgent);
 	});
 }

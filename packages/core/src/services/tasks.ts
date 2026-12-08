@@ -17,6 +17,7 @@ import {
 	type TaskSummaryDTO,
 	type TaskType,
 	type TaskWarning,
+	type Text,
 	type UpdateTaskInput,
 	UpdateTaskInput as UpdateTaskInputSchema,
 	withDetails,
@@ -118,7 +119,10 @@ async function projectStatuses(
 function invalidStatus(list: StatusRow[]): PulsoError {
 	return new PulsoError(
 		"validation",
-		"Ese estado no pertenece a este proyecto",
+		{
+			es: "Ese estado no pertenece a este proyecto",
+			en: "That status does not belong to this project",
+		},
 		{
 			field: "statusId",
 			valid: list.map((s) => ({ id: s.id, name: s.name })),
@@ -164,7 +168,10 @@ async function insertTask(
 		if (!parent || parent.projectId !== project.id || parent.deletedAt)
 			throw new PulsoError(
 				"validation",
-				"La tarea padre debe existir en este mismo proyecto",
+				{
+					es: "La tarea padre debe existir en este mismo proyecto",
+					en: "The parent task must exist in this same project",
+				},
 				{ field: "parentId" },
 			);
 	}
@@ -211,10 +218,10 @@ async function insertTask(
 		await tx.insert(tasks).values(row);
 	} catch (e) {
 		if (isUniqueViolation(e))
-			throw new PulsoError(
-				"conflict",
-				"Prueba de nuevo: otra persona creó una tarea a la vez",
-			);
+			throw new PulsoError("conflict", {
+				es: "Prueba de nuevo: otra persona creó una tarea a la vez",
+				en: "Try again: someone else created a task at the same time",
+			});
 		throw e;
 	}
 	await tx
@@ -312,10 +319,17 @@ function withDetail(e: unknown, extra: Record<string, unknown>): unknown {
 }
 
 const wrongCount = (max: number) =>
-	new PulsoError("validation", `Indica entre 1 y ${max} tareas`, {
-		field: "issues",
-		max,
-	});
+	new PulsoError(
+		"validation",
+		{
+			es: `Indica entre 1 y ${max} tareas`,
+			en: `Give between 1 and ${max} tasks`,
+		},
+		{
+			field: "issues",
+			max,
+		},
+	);
 
 /**
  * Creates 1 to 20 tasks in one transaction (all or nothing, one batch of live
@@ -377,15 +391,17 @@ export async function createTasks(
 /** Edits of the same description by the same person merge for this long after the first one. */
 const DESCRIPTION_MERGE_WINDOW_MS = 10 * 60_000;
 
-const CYCLE_MESSAGE =
-	"Una tarea no puede ser sub-tarea de sí misma ni de sus sub-tareas";
+const CYCLE_MESSAGE = {
+	es: "Una tarea no puede ser sub-tarea de sí misma ni de sus sub-tareas",
+	en: "A task cannot be a sub-task of itself or of its sub-tasks",
+};
 
 export async function assertValidParent(
 	db: DbOrTx,
 	task: TaskRow,
 	parentId: string,
 ) {
-	const invalid = (message: string) =>
+	const invalid = (message: Text) =>
 		new PulsoError("validation", message, { field: "parentId" });
 	if (parentId === task.id) throw invalid(CYCLE_MESSAGE);
 	const [parent] = await db
@@ -398,7 +414,10 @@ export async function assertValidParent(
 		.where(eq(tasks.id, parentId))
 		.limit(1);
 	if (!parent || parent.projectId !== task.projectId || parent.deletedAt)
-		throw invalid("La tarea padre debe existir en este mismo proyecto");
+		throw invalid({
+			es: "La tarea padre debe existir en este mismo proyecto",
+			en: "The parent task must exist in this same project",
+		});
 	// Walk up from the candidate: reaching this task means it descends from it.
 	const seen = new Set<string>([parentId]);
 	let cur = parent.parentId;
@@ -414,8 +433,10 @@ export async function assertValidParent(
 	}
 }
 
-const EPIC_MISSING_MESSAGE =
-	"La épica debe ser una tarea de tipo épica de este mismo proyecto";
+const EPIC_MISSING_MESSAGE = {
+	es: "La épica debe ser una tarea de tipo épica de este mismo proyecto",
+	en: "The epic must be a task of type epic in this same project",
+};
 
 /**
  * Checks that `epicId` can be the epic of `task` (null always can). The epic
@@ -428,11 +449,18 @@ export async function assertValidEpic(
 	epicId: string | null,
 ): Promise<void> {
 	if (epicId === null) return;
-	const invalid = (message: string) =>
+	const invalid = (message: Text) =>
 		new PulsoError("validation", message, { field: "epicId" });
-	if (task.type === "epic") throw invalid("Una épica no puede tener épica");
+	if (task.type === "epic")
+		throw invalid({
+			es: "Una épica no puede tener épica",
+			en: "An epic cannot have an epic",
+		});
 	if (epicId === task.id)
-		throw invalid("Una tarea no puede ser su propia épica");
+		throw invalid({
+			es: "Una tarea no puede ser su propia épica",
+			en: "A task cannot be its own epic",
+		});
 	const [epic] = await db
 		.select({
 			projectId: tasks.projectId,
@@ -662,7 +690,10 @@ async function applyUpdate(
 		if (start && due && start > due)
 			throw new PulsoError(
 				"validation",
-				"La fecha límite no puede ser anterior a la de inicio",
+				{
+					es: "La fecha límite no puede ser anterior a la de inicio",
+					en: "The due date cannot be before the start date",
+				},
 				{ field: data.dueDate !== undefined ? "dueDate" : "startDate" },
 			);
 	}
@@ -700,7 +731,10 @@ async function applyUpdate(
 			if (n > 0)
 				throw new PulsoError(
 					"conflict",
-					`Esta épica tiene ${n} ${n === 1 ? "tarea" : "tareas"}; quítalas primero`,
+					{
+						es: `Esta épica tiene ${n} ${n === 1 ? "tarea" : "tareas"}; quítalas primero`,
+						en: `This epic has ${n} ${n === 1 ? "task" : "tasks"}; remove ${n === 1 ? "it" : "them"} first`,
+					},
 					{ field: "type", taskCount: n },
 				);
 		}
@@ -780,7 +814,10 @@ async function applyUpdate(
 	if (addedUsers.length > 0 && finalSet.size > MAX_ASSIGNEES)
 		throw new PulsoError(
 			"validation",
-			`Una tarea admite como máximo ${MAX_ASSIGNEES} asignados`,
+			{
+				es: `Una tarea admite como máximo ${MAX_ASSIGNEES} asignados`,
+				en: `A task can have at most ${MAX_ASSIGNEES} assignees`,
+			},
 			{ field: "assigneeIds", limit: MAX_ASSIGNEES },
 		);
 	await assertAssignable(
@@ -806,7 +843,10 @@ async function applyUpdate(
 		else
 			throw new PulsoError(
 				"validation",
-				"El responsable principal debe estar entre los asignados",
+				{
+					es: "El responsable principal debe estar entre los asignados",
+					en: "The main assignee must be one of the assignees",
+				},
 				{ field: "primaryAssigneeId" },
 			);
 	}
@@ -834,7 +874,10 @@ async function applyUpdate(
 	if (addedLabels.length > 0 && finalLabels.size > MAX_LABELS)
 		throw new PulsoError(
 			"validation",
-			`Una tarea admite como máximo ${MAX_LABELS} etiquetas`,
+			{
+				es: `Una tarea admite como máximo ${MAX_LABELS} etiquetas`,
+				en: `A task can have at most ${MAX_LABELS} labels`,
+			},
 			{ field: "addLabelIds", limit: MAX_LABELS },
 		);
 	await assertLabelsInWorkspace(
@@ -1158,7 +1201,10 @@ async function resolveCategory(
 	if (!target)
 		throw new PulsoError(
 			"validation",
-			"Este proyecto no tiene ningún estado de esa categoría",
+			{
+				es: "Este proyecto no tiene ningún estado de esa categoría",
+				en: "This project has no status in that category",
+			},
 			{ field: "statusCategory" },
 		);
 	return { ...rest, statusId: target.id };
@@ -1196,7 +1242,10 @@ async function placeOf(
 			if (!ref)
 				throw new PulsoError(
 					"validation",
-					"La tarea de referencia no está en este proyecto",
+					{
+						es: "La tarea de referencia no está en este proyecto",
+						en: "The reference task is not in this project",
+					},
 					{ field: "afterTaskId" },
 				);
 			return { statusId: ref.statusId, afterTaskId: data.afterTaskId };
@@ -1224,13 +1273,19 @@ async function placeOf(
 	if (!ref)
 		throw new PulsoError(
 			"validation",
-			"La tarea de referencia no está en este proyecto",
+			{
+				es: "La tarea de referencia no está en este proyecto",
+				en: "The reference task is not in this project",
+			},
 			{ field: "beforeTaskId" },
 		);
 	if (data.statusId !== undefined && data.statusId !== ref.statusId)
 		throw new PulsoError(
 			"validation",
-			"La tarea de referencia está en otra columna que el estado pedido",
+			{
+				es: "La tarea de referencia está en otra columna que el estado pedido",
+				en: "The reference task is in a different column from the requested status",
+			},
 			{ field: "statusId" },
 		);
 	const [prev] = await tx
@@ -1281,7 +1336,10 @@ async function keepStatusRank(
 		if (!ref)
 			throw new PulsoError(
 				"validation",
-				"La tarea de referencia no está en este proyecto",
+				{
+					es: "La tarea de referencia no está en este proyecto",
+					en: "The reference task is not in this project",
+				},
 				{ field },
 			);
 		return ref.rank;
@@ -1357,7 +1415,11 @@ export async function moveTask(
 				tx,
 			);
 			const [one] = await toTaskSummaries(tx, [row], project, showMilestone);
-			if (!one) throw new PulsoError("not_found", "No encontramos esa tarea");
+			if (!one)
+				throw new PulsoError("not_found", {
+					es: "No encontramos esa tarea",
+					en: "We could not find that task",
+				});
 			return one;
 		};
 		if (data.keepStatus) {
@@ -1367,10 +1429,10 @@ export async function moveTask(
 				await tx.update(tasks).set({ rank }).where(eq(tasks.id, task.id));
 			} catch (e) {
 				if (isUniqueViolation(e))
-					throw new PulsoError(
-						"conflict",
-						"Prueba de nuevo: otra persona movió tareas a la vez",
-					);
+					throw new PulsoError("conflict", {
+						es: "Prueba de nuevo: otra persona movió tareas a la vez",
+						en: "Try again: someone else moved tasks at the same time",
+					});
 				throw e;
 			}
 			announce(tx, taskEvent("moved", task, project, actor, ctx));
@@ -1481,10 +1543,10 @@ export async function changeStatusInTx(
 		await tx.update(tasks).set(changes).where(eq(tasks.id, task.id));
 	} catch (e) {
 		if (isUniqueViolation(e))
-			throw new PulsoError(
-				"conflict",
-				"Prueba de nuevo: otra persona movió tareas a la vez",
-			);
+			throw new PulsoError("conflict", {
+				es: "Prueba de nuevo: otra persona movió tareas a la vez",
+				en: "Try again: someone else moved tasks at the same time",
+			});
 		throw e;
 	}
 	if (statusChanged) {
@@ -1562,10 +1624,10 @@ export async function deleteTask(
 				.where(eq(workspaces.id, project.workspaceId))
 				.limit(1);
 			if (!ws?.allow)
-				throw new PulsoError(
-					"forbidden",
-					"Borrar tareas con un token está desactivado en este espacio; una persona administradora puede activarlo en los ajustes",
-				);
+				throw new PulsoError("forbidden", {
+					es: "Borrar tareas con un token está desactivado en este espacio; una persona administradora puede activarlo en los ajustes",
+					en: "Deleting tasks with a token is turned off in this workspace; an administrator can turn it on in the settings",
+				});
 		}
 		await softDeleteLoaded(ctx, actor, tx, task, project);
 	});
@@ -1598,7 +1660,10 @@ export async function findDeletedTask(
 		if (e instanceof PulsoError && e.code === "not_found")
 			throw new PulsoError(
 				"validation",
-				`No encontramos la tarea «${ref.trim()}»`,
+				{
+					es: `No encontramos la tarea «${ref.trim()}»`,
+					en: `We could not find the task “${ref.trim()}”`,
+				},
 				{ field: "issue", valid: [] },
 			);
 		throw e;

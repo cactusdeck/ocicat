@@ -1,3 +1,4 @@
+import type { PulsoError } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
@@ -33,7 +34,7 @@ const sentToken = (ctx: TestCtx, i: number): string => {
 async function errorOf(p: Promise<unknown>) {
 	return p.then(
 		() => null,
-		(e: unknown) => e as { code: string; message: string },
+		(e: unknown) => e as PulsoError,
 	);
 }
 
@@ -109,7 +110,7 @@ describe("requestEmailVerification", () => {
 		expect(first).not.toBe(second);
 		expect(await ctx.db.select().from(emailVerifications)).toHaveLength(1);
 		const err = await errorOf(confirmEmailVerification(ctx, first));
-		expect(err?.message).toBe(GENERIC);
+		expect(err?.text?.es).toBe(GENERIC);
 		await confirmEmailVerification(ctx, second);
 	});
 
@@ -251,7 +252,7 @@ describe("confirmEmailVerification", () => {
 		);
 		for (const err of [usedErr, lateErr, inventedErr]) {
 			expect(err?.code).toBe("expired");
-			expect(err?.message).toBe(GENERIC);
+			expect(err?.text?.es).toBe(GENERIC);
 		}
 		const [cris] = await ctx.db
 			.select()
@@ -265,7 +266,7 @@ describe("confirmEmailVerification", () => {
 		for (const token of ["", "x".repeat(600)]) {
 			const err = await errorOf(confirmEmailVerification(ctx, token));
 			expect(err?.code).toBe("expired");
-			expect(err?.message).toBe(GENERIC);
+			expect(err?.text?.es).toBe(GENERIC);
 		}
 	});
 
@@ -278,7 +279,7 @@ describe("confirmEmailVerification", () => {
 			.set({ disabledAt: ctx.now() })
 			.where(eq(users.id, user.id));
 		const err = await errorOf(confirmEmailVerification(ctx, sentToken(ctx, 0)));
-		expect(err?.message).toBe(GENERIC);
+		expect(err?.text?.es).toBe(GENERIC);
 	});
 
 	it("a link sent to an address the account no longer has does not verify the new one", async () => {
@@ -290,7 +291,7 @@ describe("confirmEmailVerification", () => {
 			.set({ email: "otra@y.co" })
 			.where(eq(users.id, user.id));
 		const err = await errorOf(confirmEmailVerification(ctx, sentToken(ctx, 0)));
-		expect(err?.message).toBe(GENERIC);
+		expect(err?.text?.es).toBe(GENERIC);
 	});
 });
 

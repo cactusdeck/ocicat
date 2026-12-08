@@ -198,7 +198,8 @@ export const ConsentDecisionInput = z
 		projectIds: z.array(z.string().min(1).max(100)).max(200).nullish(),
 	})
 	.refine((v) => v.decision === "deny" || (v.workspaceId && v.scope), {
-		message: "Elige un espacio de trabajo y un alcance",
+		message: "Choose a workspace and a scope",
+		params: { es: "Elige un espacio de trabajo y un alcance" },
 	});
 export type ConsentDecisionInput = z.infer<typeof ConsentDecisionInput>;
 

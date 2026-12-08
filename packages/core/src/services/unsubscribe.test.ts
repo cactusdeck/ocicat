@@ -90,7 +90,7 @@ describe("unsubscribing with a mail's link", () => {
 		await confirmUnsubscribe(ctx, token);
 		const err = await rejection(confirmUnsubscribe(ctx, token));
 		expect(err?.code).toBe("expired");
-		expect(err?.message).toBe(GENERIC);
+		expect(err?.text?.es).toBe(GENERIC);
 	});
 
 	it("an invented, malformed or expired token gets the same answer, naming no one", async () => {
@@ -100,7 +100,7 @@ describe("unsubscribing with a mail's link", () => {
 		for (const token of [old, "nope", "", "x".repeat(600)]) {
 			const err = await rejection(confirmUnsubscribe(ctx, token));
 			expect(err?.code).toBe("expired");
-			expect(err?.message).toBe(GENERIC);
+			expect(err?.text?.es).toBe(GENERIC);
 			expect(JSON.stringify(err?.details ?? {})).not.toContain(ana.id);
 		}
 		expect(await prefs()).toEqual(DEFAULT_NOTIFY_PREFS);
@@ -114,7 +114,7 @@ describe("unsubscribing with a mail's link", () => {
 			.set({ disabledAt: 1 })
 			.where(eq(users.id, ana.id));
 		const err = await rejection(confirmUnsubscribe(ctx, token));
-		expect(err?.message).toBe(GENERIC);
+		expect(err?.text?.es).toBe(GENERIC);
 	});
 
 	it("purgeExpired drops used and expired links, keeps live ones", async () => {

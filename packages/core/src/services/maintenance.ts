@@ -67,7 +67,10 @@ export async function purgeDeletedTasks(
 	olderThanMs: number,
 ): Promise<{ tasks: number; files: number }> {
 	if (!Number.isFinite(olderThanMs) || olderThanMs < 0)
-		throw new PulsoError("validation", "La antigüedad no es válida");
+		throw new PulsoError("validation", {
+			es: "La antigüedad no es válida",
+			en: "The age is not valid",
+		});
 	const cutoff = ctx.now() - olderThanMs;
 	const total = { tasks: 0, files: 0 };
 	for (;;) {

@@ -79,17 +79,26 @@ export async function setInstanceAdmin(
 			.where(eq(users.id, userId))
 			.limit(1);
 		if (!target)
-			throw new PulsoError("not_found", "No encontramos a esa persona");
+			throw new PulsoError("not_found", {
+				es: "No encontramos a esa persona",
+				en: "We could not find that person",
+			});
 		if (isInstanceAdmin && target.kind !== "person")
 			throw new PulsoError(
 				"validation",
-				"Un agente no puede administrar la instalación",
+				{
+					es: "Un agente no puede administrar la instalación",
+					en: "An agent cannot administer the installation",
+				},
 				{ field: "userId" },
 			);
 		if (isInstanceAdmin && target.disabledAt !== null)
 			throw new PulsoError(
 				"validation",
-				"Una cuenta desactivada no puede administrar la instalación",
+				{
+					es: "Una cuenta desactivada no puede administrar la instalación",
+					en: "A disabled account cannot administer the installation",
+				},
 				{ field: "userId" },
 			);
 		let current = target;
@@ -106,10 +115,10 @@ export async function setInstanceAdmin(
 						),
 					);
 				if ((row?.n ?? 0) <= 1)
-					throw new PulsoError(
-						"conflict",
-						"La instalación necesita al menos un administrador",
-					);
+					throw new PulsoError("conflict", {
+						es: "La instalación necesita al menos un administrador",
+						en: "The installation needs at least one administrator",
+					});
 			}
 			await tx
 				.update(users)
@@ -196,10 +205,10 @@ export async function claimWorkspaceAdmin(
 		await assertCan(ctx, actor, "instance.manage", INSTANCE, tx);
 		const me = await requireUser(tx, actor);
 		if (me.kind !== "person")
-			throw new PulsoError(
-				"validation",
-				"Un agente no puede administrar el espacio",
-			);
+			throw new PulsoError("validation", {
+				es: "Un agente no puede administrar el espacio",
+				en: "An agent cannot administer the workspace",
+			});
 		const ws = await resolveWorkspace(tx, wsRef);
 		const [existing] = await tx
 			.select()

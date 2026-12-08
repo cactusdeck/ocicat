@@ -31,7 +31,10 @@ type ViewRow = typeof views.$inferSelect;
 const MAX_PER_SCOPE = 100;
 
 const viewNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa vista");
+	new PulsoError("not_found", {
+		es: "No encontramos esa vista",
+		en: "We could not find that view",
+	});
 
 const userIdOf = (actor: Actor) =>
 	actor.kind === "user" ? actor.userId : null;
@@ -173,9 +176,16 @@ const canManageShared = (
 	);
 
 const forbidden = () =>
-	new PulsoError("forbidden", "No tienes permiso para hacer esto");
+	new PulsoError("forbidden", {
+		es: "No tienes permiso para hacer esto",
+		en: "You don't have permission to do this",
+	});
 
-const archived = () => new PulsoError("conflict", "El proyecto está archivado");
+const archived = () =>
+	new PulsoError("conflict", {
+		es: "El proyecto está archivado",
+		en: "The project is archived",
+	});
 
 const inScope = (workspaceId: string, projectId: string | null) =>
 	and(
@@ -195,10 +205,10 @@ async function assertRoomForShared(
 		.from(views)
 		.where(and(inScope(workspaceId, projectId), eq(views.shared, true)));
 	if ((row?.n ?? 0) >= MAX_PER_SCOPE)
-		throw new PulsoError(
-			"conflict",
-			`Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas compartidas en este ámbito`,
-		);
+		throw new PulsoError("conflict", {
+			es: `Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas compartidas en este ámbito`,
+			en: `The limit of ${MAX_PER_SCOPE} shared views here has been reached`,
+		});
 }
 
 async function assertRoomForPersonal(
@@ -218,10 +228,10 @@ async function assertRoomForPersonal(
 			),
 		);
 	if ((row?.n ?? 0) >= MAX_PER_SCOPE)
-		throw new PulsoError(
-			"conflict",
-			`Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas personales en este ámbito`,
-		);
+		throw new PulsoError("conflict", {
+			es: `Se alcanzó el máximo de ${MAX_PER_SCOPE} vistas personales en este ámbito`,
+			en: `The limit of ${MAX_PER_SCOPE} personal views here has been reached`,
+		});
 }
 
 /**

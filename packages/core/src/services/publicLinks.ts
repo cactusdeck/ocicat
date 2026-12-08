@@ -29,7 +29,10 @@ import { loadProjectFor, type ProjectRow } from "./projects";
  * revoked, of an archived or deleted project. Nothing tells them apart.
  */
 const linkNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese tablero");
+	new PulsoError("not_found", {
+		es: "No encontramos ese tablero",
+		en: "We could not find that board",
+	});
 
 const urlOf = (ctx: Ctx, token: string) => `${ctx.publicUrl}/public/${token}`;
 

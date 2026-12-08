@@ -324,7 +324,7 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 		const status = await again.activate(sampleExtension({ version: "1.0.0" }));
 		expect(status).toMatchObject({ state: "failed", version: "1.0.0" });
 		expect(status.state === "failed" && status.message).toContain(
-			"datos de una versión más nueva del módulo",
+			"data from a newer version of the module",
 		);
 	});
 });

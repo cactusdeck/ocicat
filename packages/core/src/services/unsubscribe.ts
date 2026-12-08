@@ -26,7 +26,10 @@ export type UnsubscribeWhat = NotificationKind[] | "digest";
 
 /** Used, expired, invented or of an account that is gone: one answer that reveals nothing. */
 const invalidLink = () =>
-	new PulsoError("expired", "El enlace no es válido o venció");
+	new PulsoError("expired", {
+		es: "El enlace no es válido o venció",
+		en: "The link is not valid or has expired",
+	});
 
 /**
  * Makes the link of one mail: `what` is the notice kinds that mail carries, or

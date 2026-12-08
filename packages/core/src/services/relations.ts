@@ -22,16 +22,24 @@ import {
 import { parseInput } from "./validate";
 
 const relationNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa relación");
+	new PulsoError("not_found", {
+		es: "No encontramos esa relación",
+		en: "We could not find that relation",
+	});
 
-const SAME_TASK =
-	"Una tarea no puede relacionarse consigo misma: elige otra tarea";
+const SAME_TASK = {
+	es: "Una tarea no puede relacionarse consigo misma: elige otra tarea",
+	en: "A task cannot be related to itself: choose another task",
+};
 
 function conflictFor(type: string, inverse: boolean): PulsoError {
 	if (!inverse)
 		return new PulsoError(
 			"conflict",
-			"Esas dos tareas ya tienen esa relación",
+			{
+				es: "Esas dos tareas ya tienen esa relación",
+				en: "Those two tasks already have that relation",
+			},
 			{
 				field: "taskId",
 			},
@@ -39,8 +47,14 @@ function conflictFor(type: string, inverse: boolean): PulsoError {
 	return new PulsoError(
 		"conflict",
 		type === "blocks"
-			? "La otra tarea ya bloquea a esta: dos tareas no pueden bloquearse entre sí"
-			: "La otra tarea ya tiene esa relación con esta, en sentido contrario",
+			? {
+					es: "La otra tarea ya bloquea a esta: dos tareas no pueden bloquearse entre sí",
+					en: "The other task already blocks this one: two tasks cannot block each other",
+				}
+			: {
+					es: "La otra tarea ya tiene esa relación con esta, en sentido contrario",
+					en: "The other task already has that relation with this one, the other way round",
+				},
 		{ field: "taskId" },
 	);
 }
@@ -64,7 +78,10 @@ async function assertNoBlockCycle(
 	if (found.kind === "too_large")
 		throw new PulsoError(
 			"conflict",
-			`Hay demasiadas dependencias encadenadas (más de 5.000) para comprobar que no se cierre un ciclo: quita alguna antes de añadir esta`,
+			{
+				es: `Hay demasiadas dependencias encadenadas (más de 5.000) para comprobar que no se cierre un ciclo: quita alguna antes de añadir esta`,
+				en: `There are too many chained dependencies (more than 5,000) to check that no loop is closed: remove one before adding this one`,
+			},
 			// `limit` tells this refusal apart from the others (the MCP says it in the owner's language).
 			{ field: "taskId", limit: MAX_CYCLE_EDGES },
 		);
@@ -86,10 +103,17 @@ async function assertNoBlockCycle(
 					names[names.length - 1] ?? null,
 				]
 			: names;
-	const text = shown.map((n) => n ?? "(tareas ocultas)").join(" → ");
+	const hidden = { es: "(tareas ocultas)", en: "(hidden tasks)" };
+	const path = {
+		es: shown.map((n) => n ?? hidden.es).join(" → "),
+		en: shown.map((n) => n ?? hidden.en).join(" → "),
+	};
 	throw new PulsoError(
 		"conflict",
-		`Eso crearía un ciclo de bloqueos: ${text}. Quita uno de los bloqueos que sí ves o pide a alguien con acceso que revise los demás`,
+		{
+			es: `Eso crearía un ciclo de bloqueos: ${path.es}. Quita uno de los bloqueos que sí ves o pide a alguien con acceso que revise los demás`,
+			en: `That would create a loop of blockers: ${path.en}. Remove one of the blockers you can see or ask someone with access to review the others`,
+		},
 		{ field: "taskId", path: shown },
 	);
 }

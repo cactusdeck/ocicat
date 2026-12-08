@@ -51,7 +51,7 @@ async function refused(dialect: Dialect, statement: string) {
 	expect((err as PulsoError).message).toContain("0001_bad");
 	expect(await tables(ctx)).toEqual(before);
 	expect(copied).toBe(false);
-	return (err as PulsoError).message;
+	return (err as PulsoError).text.es;
 }
 
 /** Runs `statement` as the second migration and expects it applied. */
@@ -344,7 +344,7 @@ describe("drizzle-kit's migrations of an extension", {
 		);
 		expect(err).toBeInstanceOf(PulsoError);
 		expect((err as PulsoError).message).toContain("ext_demo_links");
-		expect((err as PulsoError).message).toMatch(/borraría/);
+		expect((err as PulsoError).text.es).toMatch(/borraría/);
 		expect(await count(ctx)).toBe(1);
 		expect(await tables(ctx)).not.toContain("__new_ext_demo_items");
 	});
@@ -403,7 +403,7 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 				expect(await rowsRaw(ctx.db, sql`SELECT id FROM victim`)).toEqual([
 					{ id: "v" },
 				]);
-				return (err as PulsoError).message;
+				return (err as PulsoError).text.es;
 			},
 		};
 	}
@@ -492,7 +492,7 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 			);
 			expect(err).toBeInstanceOf(PulsoError);
 			expect((err as PulsoError).code).toBe("validation");
-			expect((err as PulsoError).message).toContain("repetid");
+			expect((err as PulsoError).text.es).toContain("repetid");
 			expect(await tables(ctx)).toEqual(before);
 			expect(copied).toBe(false);
 		});
@@ -562,7 +562,7 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 			);
 			expect(err).toBeInstanceOf(PulsoError);
 			expect((err as PulsoError).message).toContain("ext_demo_child");
-			expect((err as PulsoError).message).toMatch(/borraría/);
+			expect((err as PulsoError).text.es).toMatch(/borraría/);
 			expect(await tables(ctx)).toEqual(before);
 			expect(
 				await rowsRaw(ctx.db, sql`SELECT id, parent_id FROM ext_demo_child`),

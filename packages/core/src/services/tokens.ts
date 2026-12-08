@@ -42,7 +42,10 @@ export const TOUCH_INTERVAL_MS = 60_000;
 const PREFIX_TRIES = 5;
 
 const tokenNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese token");
+	new PulsoError("not_found", {
+		es: "No encontramos ese token",
+		en: "We could not find that token",
+	});
 
 /** A session of a person (cookie), never a token or the system: the only way to manage tokens. */
 export function requireSession(
@@ -55,10 +58,10 @@ export function requireSession(
 		actor.via !== "web" ||
 		!actor.sessionId
 	)
-		throw new PulsoError(
-			"forbidden",
-			"Los tokens solo se gestionan desde una sesión del navegador",
-		);
+		throw new PulsoError("forbidden", {
+			es: "Los tokens solo se gestionan desde una sesión del navegador",
+			en: "Tokens can only be managed from a browser session",
+		});
 	return actor;
 }
 
@@ -137,7 +140,10 @@ export async function issueToken(
 	if (data.workspaceId !== ws.id)
 		throw new PulsoError(
 			"validation",
-			"El token debe pertenecer al espacio de trabajo indicado",
+			{
+				es: "El token debe pertenecer al espacio de trabajo indicado",
+				en: "The token must belong to the given workspace",
+			},
 			{ field: "workspaceId" },
 		);
 	const [member] = await ctx.db
@@ -151,12 +157,15 @@ export async function issueToken(
 		)
 		.limit(1);
 	if (!member)
-		throw new PulsoError("not_found", "No encontramos ese espacio de trabajo");
+		throw new PulsoError("not_found", {
+			es: "No encontramos ese espacio de trabajo",
+			en: "We could not find that workspace",
+		});
 	if (member.role === "guest" && data.scope === "write")
-		throw new PulsoError(
-			"forbidden",
-			"Un invitado solo puede crear tokens de lectura",
-		);
+		throw new PulsoError("forbidden", {
+			es: "Un invitado solo puede crear tokens de lectura",
+			en: "A guest can only create read tokens",
+		});
 	const projectIds =
 		data.projectIds === null ? null : [...new Set(data.projectIds)];
 	if (projectIds !== null) {
@@ -167,8 +176,14 @@ export async function issueToken(
 			throw new PulsoError(
 				"validation",
 				projectIds.length === 0
-					? "Elige al menos un proyecto, o deja todos"
-					: "Alguno de los proyectos no existe o no puedes leerlo",
+					? {
+							es: "Elige al menos un proyecto, o deja todos",
+							en: "Choose at least one project, or leave all",
+						}
+					: {
+							es: "Alguno de los proyectos no existe o no puedes leerlo",
+							en: "One of the projects does not exist or you cannot read it",
+						},
 				{ field: "projectIds" },
 			);
 	}
@@ -193,10 +208,10 @@ export async function issueToken(
 						),
 					);
 				if ((active?.n ?? 0) >= MAX_TOKENS_PER_USER)
-					throw new PulsoError(
-						"conflict",
-						`Ya tienes ${MAX_TOKENS_PER_USER} tokens activos; revoca alguno`,
-					);
+					throw new PulsoError("conflict", {
+						es: `Ya tienes ${MAX_TOKENS_PER_USER} tokens activos; revoca alguno`,
+						en: `You already have ${MAX_TOKENS_PER_USER} active tokens; revoke one`,
+					});
 				// The person may have left the workspace while we hashed.
 				const [still] = await tx
 					.select({ role: memberships.role })
@@ -209,10 +224,10 @@ export async function issueToken(
 					)
 					.limit(1);
 				if (!still)
-					throw new PulsoError(
-						"not_found",
-						"No encontramos ese espacio de trabajo",
-					);
+					throw new PulsoError("not_found", {
+						es: "No encontramos ese espacio de trabajo",
+						en: "We could not find that workspace",
+					});
 				const values = {
 					id: ctx.newId(),
 					userId: owner.userId,
@@ -252,10 +267,10 @@ export async function issueToken(
 			if (!isUniqueViolation(e)) throw e;
 		}
 	}
-	throw new PulsoError(
-		"conflict",
-		"No se pudo crear el token; inténtalo de nuevo",
-	);
+	throw new PulsoError("conflict", {
+		es: "No se pudo crear el token; inténtalo de nuevo",
+		en: "The token could not be created; try again",
+	});
 }
 
 export async function listTokens(

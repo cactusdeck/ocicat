@@ -117,7 +117,7 @@ describe("updateMember", () => {
 			updateMember(ctx, as(ana.id), ws, eve.id, { role: "guest" }),
 		).rejects.toMatchObject({
 			code: "not_found",
-			message: "Esa persona no pertenece a este espacio",
+			text: { es: "Esa persona no pertenece a este espacio" },
 		});
 	});
 
@@ -127,7 +127,7 @@ describe("updateMember", () => {
 			updateMember(ctx, as(ana.id), ws, ana.id, { role: "member" }),
 		).rejects.toMatchObject({
 			code: "conflict",
-			message: "El espacio necesita al menos un administrador",
+			text: { es: "El espacio necesita al menos un administrador" },
 		});
 		const bob = await add("admin");
 		await updateMember(ctx, as(ana.id), ws, ana.id, { role: "member" });
@@ -261,7 +261,7 @@ describe("removeMember", () => {
 			removeMember(ctx, as(ana.id), ws, ana.id),
 		).rejects.toMatchObject({
 			code: "conflict",
-			message: "El espacio necesita al menos un administrador",
+			text: { es: "El espacio necesita al menos un administrador" },
 		});
 		expect(await adminsLeft(ctx, ws)).toHaveLength(1);
 	});
@@ -322,7 +322,7 @@ describe("leaveWorkspace", () => {
 		const { ctx, ana, ws, add } = await setupWs();
 		await expect(leaveWorkspace(ctx, as(ana.id), ws)).rejects.toMatchObject({
 			code: "conflict",
-			message: "El espacio necesita al menos un administrador",
+			text: { es: "El espacio necesita al menos un administrador" },
 		});
 		await add("admin");
 		await leaveWorkspace(ctx, as(ana.id), ws);
@@ -371,13 +371,13 @@ describe("setUserDisabled", () => {
 			setUserDisabled(ctx, as(ana.id), ana.id, true),
 		).rejects.toMatchObject({
 			code: "conflict",
-			message: "No puedes desactivar tu propia cuenta",
+			text: { es: "No puedes desactivar tu propia cuenta" },
 		});
 		await expect(
 			setUserDisabled(ctx, { kind: "system" }, ana.id, true),
 		).rejects.toMatchObject({
 			code: "conflict",
-			message: "La instalación necesita al menos un administrador",
+			text: { es: "La instalación necesita al menos un administrador" },
 		});
 	});
 
@@ -399,7 +399,7 @@ describe("setUserDisabled", () => {
 describe("last-admin rule counts only enabled person admins", () => {
 	const conflict = {
 		code: "conflict",
-		message: "El espacio necesita al menos un administrador",
+		text: { es: "El espacio necesita al menos un administrador" },
 	};
 
 	it("does not count a disabled admin", async () => {

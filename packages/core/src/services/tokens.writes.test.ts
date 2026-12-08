@@ -320,7 +320,11 @@ describe("I2c: markNotifications", () => {
 describe("M3: requireSession wants a real session", () => {
 	it("a web actor without sessionId, a token, the system and null are refused", () => {
 		const web: Actor = { kind: "user", userId: "u", via: "web" };
-		expect(() => requireSession(web)).toThrow(/sesión/);
+		expect(() => requireSession(web)).toThrow(
+			expect.objectContaining({
+				text: expect.objectContaining({ es: expect.stringMatching(/sesión/) }),
+			}),
+		);
 		expect(() => requireSession({ ...web, sessionId: "s" })).not.toThrow();
 		expect(() =>
 			requireSession({

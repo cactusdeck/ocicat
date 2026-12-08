@@ -130,10 +130,10 @@ export async function getSmtpSettings(
 }
 
 const setByEnvironment = () =>
-	new PulsoError(
-		"conflict",
-		"El correo lo configura el entorno (PULSO_SMTP_URL): cámbialo allí.",
-	);
+	new PulsoError("conflict", {
+		es: "El correo lo configura el entorno (PULSO_SMTP_URL): cámbialo allí.",
+		en: "Email is configured by the environment (PULSO_SMTP_URL): change it there.",
+	});
 
 const isClear = (input: unknown): boolean =>
 	typeof input === "object" &&

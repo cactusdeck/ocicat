@@ -42,7 +42,10 @@ function assertKnown(applied: string[], list: readonly Migration[]): void {
 	if (unknown.length > 0) {
 		throw new PulsoError(
 			"conflict",
-			"La base de datos es de una versión más nueva de Pulso que este código. Actualiza Pulso antes de usarla.",
+			{
+				es: "La base de datos es de una versión más nueva de Pulso que este código. Actualiza Pulso antes de usarla.",
+				en: "The database is from a newer version of Pulso than this code. Update Pulso before using it.",
+			},
 			{ unknown },
 		);
 	}
@@ -98,7 +101,10 @@ export async function migrate(
 					if (hit.length > 0)
 						throw new PulsoError(
 							"conflict",
-							`La migración ${migration.tag} de Pulso no se aplicó: al borrar la tabla ${dropped} borraría o cambiaría filas de ${hit.join(", ")} (dentro de la transacción las claves foráneas no se pueden apagar). No se tocó ningún dato; esta versión de Pulso trae una migración defectuosa.`,
+							{
+								es: `La migración ${migration.tag} de Pulso no se aplicó: al borrar la tabla ${dropped} borraría o cambiaría filas de ${hit.join(", ")} (dentro de la transacción las claves foráneas no se pueden apagar). No se tocó ningún dato; esta versión de Pulso trae una migración defectuosa.`,
+								en: `Pulso migration ${migration.tag} was not applied: dropping the table ${dropped} would delete or change rows of ${hit.join(", ")} (foreign keys cannot be turned off inside a transaction). No data was touched; this version of Pulso ships a faulty migration.`,
+							},
 							{ tag: migration.tag, tables: hit },
 						);
 				}
@@ -170,7 +176,10 @@ export async function migrateExtension(
 	options: { beforeApplying?: () => Promise<void> } = {},
 ): Promise<{ applied: string[] }> {
 	if (!EXTENSION_ID.test(extId))
-		throw new PulsoError("validation", `Id de extensión no válido: ${extId}.`);
+		throw new PulsoError("validation", {
+			es: `Id de extensión no válido: ${extId}.`,
+			en: `Invalid extension id: ${extId}.`,
+		});
 	const prefix = `ext_${extId}_`;
 	const dialect = dialectOf(ctx.db);
 	const checked = new Map<string, ExtensionMigration>();
@@ -178,7 +187,10 @@ export async function migrateExtension(
 		if (checked.has(tag))
 			throw new PulsoError(
 				"validation",
-				`El módulo ${extId} trae la migración ${tag} repetida: cada una lleva su propio nombre.`,
+				{
+					es: `El módulo ${extId} trae la migración ${tag} repetida: cada una lleva su propio nombre.`,
+					en: `The module ${extId} has the migration ${tag} twice: each one needs its own name.`,
+				},
 				{ tag },
 			);
 		try {
@@ -190,7 +202,10 @@ export async function migrateExtension(
 			if (!(e instanceof RefusedSql)) throw e;
 			throw new PulsoError(
 				"validation",
-				`La migración ${tag} del módulo ${extId} no se puede aplicar: ${e.message}.`,
+				{
+					es: `La migración ${tag} del módulo ${extId} no se puede aplicar: ${e.text.es}.`,
+					en: `The migration ${tag} of the module ${extId} cannot be applied: ${e.text.en}.`,
+				},
 				{ tag },
 			);
 		}
@@ -211,7 +226,10 @@ export async function migrateExtension(
 		if (unknown.length > 0)
 			throw new PulsoError(
 				"conflict",
-				`La base de datos tiene datos de una versión más nueva del módulo ${extId}. Actualiza el módulo antes de activarlo.`,
+				{
+					es: `La base de datos tiene datos de una versión más nueva del módulo ${extId}. Actualiza el módulo antes de activarlo.`,
+					en: `The database has data from a newer version of the module ${extId}. Update the module before turning it on.`,
+				},
 				{ unknown },
 			);
 		return list.filter((m) => !applied.includes(m.tag));
@@ -231,7 +249,10 @@ export async function migrateExtension(
 						if (hit.length > 0)
 							throw new PulsoError(
 								"validation",
-								`La migración ${migration.tag} del módulo ${extId} reemplaza tablas y, al borrar ${table}, borraría o vaciaría filas de ${hit.join(", ")}: dentro de la transacción las claves foráneas no se pueden apagar (PRAGMA foreign_keys=OFF no tiene efecto). Reescríbela para conservar esas filas.`,
+								{
+									es: `La migración ${migration.tag} del módulo ${extId} reemplaza tablas y, al borrar ${table}, borraría o vaciaría filas de ${hit.join(", ")}: dentro de la transacción las claves foráneas no se pueden apagar (PRAGMA foreign_keys=OFF no tiene efecto). Reescríbela para conservar esas filas.`,
+									en: `The migration ${migration.tag} of the module ${extId} replaces tables and, by dropping ${table}, would delete or empty rows of ${hit.join(", ")}: foreign keys cannot be turned off inside a transaction (PRAGMA foreign_keys=OFF has no effect). Rewrite it to keep those rows.`,
+								},
 								{ tag: migration.tag, tables: hit },
 							);
 					}

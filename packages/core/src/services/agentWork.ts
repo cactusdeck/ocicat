@@ -56,7 +56,11 @@ import { resolveWorkspace } from "./workspaces";
 const DEFAULT_QUEUE_LIMIT = 20;
 
 const badCursor = () =>
-	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });
+	new PulsoError(
+		"validation",
+		{ es: "El cursor no es válido", en: "The cursor is not valid" },
+		{ field: "cursor" },
+	);
 
 interface QueueCursor {
 	/** Priority index, whether the due date is empty (1) and the due date, then the id. */
@@ -215,25 +219,32 @@ export async function claimTask(
 	return runTx(ctx, async (tx) => {
 		const { task, project } = await loadForClaim(ctx, actor, taskRef, tx, opts);
 		if (actor.kind !== "user")
-			throw new PulsoError(
-				"forbidden",
-				"Solo una persona o un agente puede tomar una tarea",
-			);
+			throw new PulsoError("forbidden", {
+				es: "Solo una persona o un agente puede tomar una tarea",
+				en: "Only a person or an agent can take a task",
+			});
 		const [category] = await tx
 			.select({ category: statuses.category })
 			.from(statuses)
 			.where(eq(statuses.id, task.statusId))
 			.limit(1);
 		if (category?.category === "done" || category?.category === "canceled")
-			throw new PulsoError("conflict", "Esa tarea ya está cerrada", {
-				field: "issue",
-			});
+			throw new PulsoError(
+				"conflict",
+				{ es: "Esa tarea ya está cerrada", en: "That task is already closed" },
+				{
+					field: "issue",
+				},
+			);
 		const now = ctx.now();
 		const current = (await activeClaims(tx, [task.id], now)).get(task.id);
 		if (current && current.userId !== actor.userId)
 			throw new PulsoError(
 				"conflict",
-				`${current.name} ya tiene tomada esta tarea`,
+				{
+					es: `${current.name} ya tiene tomada esta tarea`,
+					en: `${current.name} has already taken this task`,
+				},
 				{
 					field: "issue",
 					claimedBy: { userId: current.userId, name: current.name },
@@ -252,7 +263,11 @@ export async function claimTask(
 			project,
 			await canSeeMilestones(ctx, actor, project.workspaceId, tx),
 		);
-		if (!summary) throw new PulsoError("not_found", "No encontramos esa tarea");
+		if (!summary)
+			throw new PulsoError("not_found", {
+				es: "No encontramos esa tarea",
+				en: "We could not find that task",
+			});
 		const [me] = await tx
 			.select({ name: users.name })
 			.from(users)
@@ -303,7 +318,10 @@ export async function releaseClaim(
 					.limit(1);
 				throw new PulsoError(
 					"forbidden",
-					"Esa tarea la tiene tomada otra persona",
+					{
+						es: "Esa tarea la tiene tomada otra persona",
+						en: "Someone else has taken that task",
+					},
 					{
 						claimedBy: { userId: row.userId, name: holder?.name ?? "" },
 						expiresAt: row.expiresAt,

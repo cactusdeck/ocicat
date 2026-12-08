@@ -108,6 +108,7 @@ describe("DELETE /workspaces/:ws/members/:userId", () => {
 		const { ana, ws, adminId } = await boot();
 		const res = await ana.delete<ErrorBody>(
 			`/workspaces/${ws.slug}/members/${adminId}`,
+			{ "accept-language": "es" },
 		);
 		expect(res.status).toBe(409);
 		expect(res.body.error).toEqual({
@@ -159,6 +160,7 @@ describe("POST /workspaces/:ws/members/:userId/password-reset", () => {
 		const outside = await ana.post<ErrorBody>(
 			`/workspaces/otro-espacio/members/${beaId}/password-reset`,
 			{},
+			{ "accept-language": "es" },
 		);
 		expect(outside.status).toBe(404);
 		expect(outside.body.error.message).toBe(

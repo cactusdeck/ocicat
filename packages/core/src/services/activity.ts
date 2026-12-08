@@ -16,7 +16,11 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 
 const invalidCursor = () =>
-	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });
+	new PulsoError(
+		"validation",
+		{ es: "El cursor no es válido", en: "The cursor is not valid" },
+		{ field: "cursor" },
+	);
 
 function decodeCursor(cursor: string): { t: number; id: string } {
 	try {

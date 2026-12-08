@@ -27,7 +27,10 @@ import { resolveWorkspace } from "./workspaces";
 const RESET_TTL_MS = 60 * 60 * 1000;
 
 const expired = () =>
-	new PulsoError("expired", "Este enlace ya no sirve. Pide uno nuevo.");
+	new PulsoError("expired", {
+		es: "Este enlace ya no sirve. Pide uno nuevo.",
+		en: "This link no longer works. Ask for a new one.",
+	});
 
 /**
  * Replaces any unused reset of the person with a fresh one; returns the URL.
@@ -138,10 +141,10 @@ export async function requestPasswordReset(
 }
 
 const onlyInstanceAdmins = () =>
-	new PulsoError(
-		"forbidden",
-		"Solo quien administra la instalación puede crear este enlace",
-	);
+	new PulsoError("forbidden", {
+		es: "Solo quien administra la instalación puede crear este enlace",
+		en: "Only an installation administrator can create this link",
+	});
 
 /** Every rule for who may reset whom, evaluated on `db` (a transaction when it matters). Returns the target's id. */
 async function authorizeResetLink(
@@ -188,11 +191,17 @@ async function authorizeResetLink(
 		.where(eq(users.id, userId))
 		.limit(1);
 	if (!target)
-		throw new PulsoError("not_found", "No encontramos a esa persona");
+		throw new PulsoError("not_found", {
+			es: "No encontramos a esa persona",
+			en: "We could not find that person",
+		});
 	if (target.id === self.id)
 		throw new PulsoError(
 			"validation",
-			"Para cambiar tu propia contraseña usa «Cambiar contraseña»",
+			{
+				es: "Para cambiar tu propia contraseña usa «Cambiar contraseña»",
+				en: "To change your own password use “Change password”",
+			},
 			{ field: "userId" },
 		);
 
@@ -214,7 +223,10 @@ async function authorizeResetLink(
 	if (target.kind !== "person" || target.disabledAt !== null)
 		throw new PulsoError(
 			"validation",
-			"Solo se puede generar un enlace para una persona activa",
+			{
+				es: "Solo se puede generar un enlace para una persona activa",
+				en: "A link can only be created for an active person",
+			},
 			{ field: "userId" },
 		);
 	return target.id;
@@ -341,9 +353,9 @@ export async function createMemberPasswordResetLink(
 		)
 		.limit(1);
 	if (!membership)
-		throw new PulsoError(
-			"not_found",
-			"Esa persona no pertenece a este espacio",
-		);
+		throw new PulsoError("not_found", {
+			es: "Esa persona no pertenece a este espacio",
+			en: "That person does not belong to this workspace",
+		});
 	return createPasswordResetLink(ctx, actor, userId, { workspaceId: ws.id });
 }

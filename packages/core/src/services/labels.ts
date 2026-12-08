@@ -19,7 +19,10 @@ import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
 const labelNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa etiqueta");
+	new PulsoError("not_found", {
+		es: "No encontramos esa etiqueta",
+		en: "We could not find that label",
+	});
 
 const normalizeName = (name: string) => name.trim().toLowerCase();
 
@@ -46,9 +49,16 @@ async function assertNameFree(
 	if (
 		rows.some((r) => r.id !== exceptLabelId && normalizeName(r.name) === wanted)
 	)
-		throw new PulsoError("conflict", "Ya existe una etiqueta con ese nombre", {
-			field: "name",
-		});
+		throw new PulsoError(
+			"conflict",
+			{
+				es: "Ya existe una etiqueta con ese nombre",
+				en: "A label with that name already exists",
+			},
+			{
+				field: "name",
+			},
+		);
 }
 
 /** Loads a label and checks `label.manage` on its workspace; hidden ones are `not_found`. */

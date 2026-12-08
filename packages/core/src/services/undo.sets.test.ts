@@ -372,7 +372,7 @@ describe("undoSession by sets: order and atomicity (Review Focus 5)", () => {
 			},
 		];
 		const err = await rejection(undoSession(w.ctx, w.agent, "S1"));
-		expect([err?.code, err?.message]).toEqual([
+		expect([err?.code, err?.text?.es]).toEqual([
 			"conflict",
 			"Ese cambio ya se deshizo; inténtalo de nuevo",
 		]);

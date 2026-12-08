@@ -85,6 +85,7 @@ describe("setup", () => {
 		const ctx = await createTestCtx();
 		const r = await setup(ctx, {
 			...input,
+			locale: "es",
 			workspaceName: "12345678 1234 1234 1234 123456789012",
 		});
 		expect(r.workspace.slug).toBe("equipo");
@@ -129,8 +130,14 @@ describe("setup", () => {
 
 	it("falls back to 'equipo' when the name has no usable slug", async () => {
 		const ctx = await createTestCtx();
-		const r = await setup(ctx, { ...input, workspaceName: "!!" });
+		const r = await setup(ctx, { ...input, locale: "es", workspaceName: "!!" });
 		expect(r.workspace.slug).toBe("equipo");
+	});
+
+	it("falls back to 'team' when nobody chose a language", async () => {
+		const ctx = await createTestCtx();
+		const r = await setup(ctx, { ...input, workspaceName: "!!" });
+		expect(r.workspace.slug).toBe("team");
 	});
 
 	it("rejects invalid input as validation", async () => {

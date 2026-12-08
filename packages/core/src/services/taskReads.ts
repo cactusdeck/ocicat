@@ -57,7 +57,10 @@ import { resolveWorkspace } from "./workspaces";
 export type TaskRow = typeof tasks.$inferSelect;
 
 export const taskNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa tarea");
+	new PulsoError("not_found", {
+		es: "No encontramos esa tarea",
+		en: "We could not find that task",
+	});
 
 /**
  * Finds a live task of the workspace by id or by `KEY-N` (any current or
@@ -584,9 +587,13 @@ function decodeCursor(cursor: string): { r: string; i: string } {
 	} catch {
 		// falls through to the validation error
 	}
-	throw new PulsoError("validation", "El cursor no es válido", {
-		field: "cursor",
-	});
+	throw new PulsoError(
+		"validation",
+		{ es: "El cursor no es válido", en: "The cursor is not valid" },
+		{
+			field: "cursor",
+		},
+	);
 }
 
 const LIKE_ESCAPE = "\\";

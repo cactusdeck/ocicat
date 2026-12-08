@@ -23,7 +23,10 @@ export const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Used, expired, invented or not the account's address any more: one answer that reveals nothing. */
 const invalidLink = () =>
-	new PulsoError("expired", "El enlace no es válido o venció");
+	new PulsoError("expired", {
+		es: "El enlace no es válido o venció",
+		en: "The link is not valid or has expired",
+	});
 
 function verificationMessage(
 	locale: Locale,

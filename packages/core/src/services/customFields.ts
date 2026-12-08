@@ -29,7 +29,10 @@ import { parseInput } from "./validate";
 export type CustomFieldRow = typeof customFields.$inferSelect;
 
 const fieldNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese campo");
+	new PulsoError("not_found", {
+		es: "No encontramos ese campo",
+		en: "We could not find that field",
+	});
 
 /** Loads a field and checks `action` on its project; hidden ones are `not_found`. */
 export async function loadFieldFor(
@@ -125,13 +128,27 @@ async function assertNameFree(
 		)
 		.limit(1);
 	if (rows.length > 0)
-		throw new PulsoError("conflict", "Ya existe un campo con ese nombre", {
-			field: "name",
-		});
+		throw new PulsoError(
+			"conflict",
+			{
+				es: "Ya existe un campo con ese nombre",
+				en: "A field with that name already exists",
+			},
+			{
+				field: "name",
+			},
+		);
 }
 
 const duplicateOption = (field: string) =>
-	new PulsoError("conflict", "Ya existe una opción con ese nombre", { field });
+	new PulsoError(
+		"conflict",
+		{
+			es: "Ya existe una opción con ese nombre",
+			en: "An option with that name already exists",
+		},
+		{ field },
+	);
 
 /** Option names must differ (case and accents ignored) within one field. */
 function assertDistinctNames(names: string[], field: string) {
@@ -170,7 +187,10 @@ export async function createCustomField(
 		if (data.options !== undefined && data.kind !== "select")
 			throw new PulsoError(
 				"validation",
-				"Solo los campos de selección tienen opciones",
+				{
+					es: "Solo los campos de selección tienen opciones",
+					en: "Only select fields have options",
+				},
 				{ field: "options" },
 			);
 		const existing = await tx
@@ -181,7 +201,10 @@ export async function createCustomField(
 		if (existing.length >= MAX_CUSTOM_FIELDS)
 			throw new PulsoError(
 				"validation",
-				`Un proyecto admite como máximo ${MAX_CUSTOM_FIELDS} campos personalizados`,
+				{
+					es: `Un proyecto admite como máximo ${MAX_CUSTOM_FIELDS} campos personalizados`,
+					en: `A project can have at most ${MAX_CUSTOM_FIELDS} custom fields`,
+				},
 				{ limit: MAX_CUSTOM_FIELDS },
 			);
 		await assertNameFree(tx, project.id, data.name);
@@ -238,7 +261,10 @@ export async function updateCustomField(
 		if (touchesOptions && field.kind !== "select")
 			throw new PulsoError(
 				"validation",
-				"Solo los campos de selección tienen opciones",
+				{
+					es: "Solo los campos de selección tienen opciones",
+					en: "Only select fields have options",
+				},
 				{ field: "addOptions" },
 			);
 		if (data.name !== undefined) {
@@ -256,11 +282,18 @@ export async function updateCustomField(
 				.orderBy(asc(customFieldOptions.position));
 			const byId = new Map(current.map((o) => [o.id, o]));
 			const unknown = (id: string, name: string) =>
-				new PulsoError("validation", "Esa opción no pertenece a este campo", {
-					field: name,
-					invalid: id,
-					valid: current.map((o) => ({ id: o.id, name: o.name })),
-				});
+				new PulsoError(
+					"validation",
+					{
+						es: "Esa opción no pertenece a este campo",
+						en: "That option does not belong to this field",
+					},
+					{
+						field: name,
+						invalid: id,
+						valid: current.map((o) => ({ id: o.id, name: o.name })),
+					},
+				);
 			for (const u of data.updateOptions ?? [])
 				if (!byId.has(u.id)) throw unknown(u.id, "updateOptions");
 			for (const id of data.removeOptionIds ?? [])
@@ -280,7 +313,10 @@ export async function updateCustomField(
 			if (finalNames.length > MAX_FIELD_OPTIONS)
 				throw new PulsoError(
 					"validation",
-					`Un campo admite como máximo ${MAX_FIELD_OPTIONS} opciones`,
+					{
+						es: `Un campo admite como máximo ${MAX_FIELD_OPTIONS} opciones`,
+						en: `A field can have at most ${MAX_FIELD_OPTIONS} options`,
+					},
 					{ limit: MAX_FIELD_OPTIONS, field: "addOptions" },
 				);
 			assertDistinctNames(finalNames, "addOptions");
@@ -355,7 +391,10 @@ export async function moveCustomField(
 			if (index < 0)
 				throw new PulsoError(
 					"validation",
-					"El campo de referencia no pertenece a este proyecto",
+					{
+						es: "El campo de referencia no pertenece a este proyecto",
+						en: "The reference field does not belong to this project",
+					},
 					{ field: "afterFieldId" },
 				);
 		}

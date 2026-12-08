@@ -45,9 +45,15 @@ type WebhookRow = typeof webhooks.$inferSelect;
 type DeliveryRow = typeof webhookEventDeliveries.$inferSelect;
 
 const webhookNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese webhook");
+	new PulsoError("not_found", {
+		es: "No encontramos ese webhook",
+		en: "We could not find that webhook",
+	});
 const deliveryNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa entrega");
+	new PulsoError("not_found", {
+		es: "No encontramos esa entrega",
+		en: "We could not find that delivery",
+	});
 
 function parseList(json: string | null): string[] | null {
 	if (json === null) return null;
@@ -151,7 +157,10 @@ async function assertMayMark(
 	if (await runsInstance(ctx, actor, db)) return;
 	throw new PulsoError(
 		"forbidden",
-		"Solo quien administra la instalación puede marcar una dirección como red local",
+		{
+			es: "Solo quien administra la instalación puede marcar una dirección como red local",
+			en: "Only an installation administrator can mark an address as local network",
+		},
 		{ field: "allowPrivate" },
 	);
 }
@@ -174,7 +183,10 @@ async function assertProjectsOf(
 	if (found.length !== projectIds.length)
 		throw new PulsoError(
 			"validation",
-			"Alguno de esos proyectos no es de este espacio",
+			{
+				es: "Alguno de esos proyectos no es de este espacio",
+				en: "One of those projects is not in this workspace",
+			},
 			{ field: "projectIds" },
 		);
 }
@@ -246,7 +258,10 @@ export async function createWebhook(
 		if ((n?.n ?? 0) >= WEBHOOKS_PER_WORKSPACE)
 			throw new PulsoError(
 				"validation",
-				`Un espacio puede tener como máximo ${WEBHOOKS_PER_WORKSPACE} webhooks`,
+				{
+					es: `Un espacio puede tener como máximo ${WEBHOOKS_PER_WORKSPACE} webhooks`,
+					en: `A workspace can have at most ${WEBHOOKS_PER_WORKSPACE} webhooks`,
+				},
 				{ field: "url", max: WEBHOOKS_PER_WORKSPACE },
 			);
 		const row: WebhookRow = {
@@ -510,10 +525,10 @@ export async function redeliver(
 		throw e;
 	}
 	if (row.state === "pending")
-		throw new PulsoError(
-			"conflict",
-			"Esa entrega todavía está pendiente; espera a que termine",
-		);
+		throw new PulsoError("conflict", {
+			es: "Esa entrega todavía está pendiente; espera a que termine",
+			en: "That delivery is still pending; wait for it to finish",
+		});
 	return insertManual(ctx, actor, {
 		webhookId: row.webhookId,
 		eventId: row.eventId,

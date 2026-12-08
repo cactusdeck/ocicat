@@ -165,7 +165,7 @@ describe("openDatabase", () => {
 		raw.close();
 		const err = await openDatabase(config).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(PulsoError);
-		expect((err as PulsoError).message).toContain("más nueva");
+		expect((err as PulsoError).text.es).toContain("más nueva");
 		expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
 	});
 

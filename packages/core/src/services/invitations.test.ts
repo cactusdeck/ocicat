@@ -1,3 +1,4 @@
+import type { PulsoError } from "@cactusdeck/pulso-shared";
 import { and, eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { Actor } from "../ctx";
@@ -432,7 +433,7 @@ describe("previewInvitation", () => {
 			previewInvitation(ctx, "invented"),
 			"expired",
 		);
-		expect((bad as unknown as Error).message).toBe(msg);
+		expect((bad as unknown as PulsoError).text.es).toBe(msg);
 		await expectError(
 			acceptInvitation(ctx, null, "invented", acceptInput),
 			"expired",
@@ -857,7 +858,7 @@ describe("acceptInvitation", () => {
 			acceptInvitation(ctx, userActor(eve.id), tokenFrom(inv.url), {}),
 			"forbidden",
 		);
-		expect((e as unknown as Error).message).toBe(
+		expect((e as unknown as PulsoError).text.es).toBe(
 			"Esta invitación es para otro correo",
 		);
 		expect(

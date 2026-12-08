@@ -28,7 +28,10 @@ import { parseInput } from "./validate";
 export type CommentRow = typeof comments.$inferSelect;
 
 const commentNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese comentario");
+	new PulsoError("not_found", {
+		es: "No encontramos ese comentario",
+		en: "We could not find that comment",
+	});
 
 const chunked = <T>(items: T[], size = 500): T[][] => {
 	const out: T[][] = [];
@@ -110,7 +113,10 @@ async function assertMentionable(
 	if (invalid.length > 0)
 		throw new PulsoError(
 			"validation",
-			"Solo puedes mencionar a personas con acceso a este proyecto",
+			{
+				es: "Solo puedes mencionar a personas con acceso a este proyecto",
+				en: "You can only mention people with access to this project",
+			},
 			{ field: "body", invalidMentions: invalid },
 		);
 }
@@ -119,7 +125,10 @@ function assertFewMentions(ids: string[]) {
 	if (ids.length > MAX_MENTIONS_PER_COMMENT)
 		throw new PulsoError(
 			"validation",
-			`Un comentario admite como máximo ${MAX_MENTIONS_PER_COMMENT} menciones distintas`,
+			{
+				es: `Un comentario admite como máximo ${MAX_MENTIONS_PER_COMMENT} menciones distintas`,
+				en: `A comment can have at most ${MAX_MENTIONS_PER_COMMENT} different mentions`,
+			},
 			{ field: "body", limit: MAX_MENTIONS_PER_COMMENT },
 		);
 }
@@ -243,10 +252,10 @@ export async function updateComment(
 			tx,
 		);
 		if (actor.kind !== "user" || comment.authorId !== actor.userId)
-			throw new PulsoError(
-				"forbidden",
-				"Solo quien escribió el comentario puede editarlo",
-			);
+			throw new PulsoError("forbidden", {
+				es: "Solo quien escribió el comentario puede editarlo",
+				en: "Only the author of the comment can edit it",
+			});
 		const mentionIds = extractMentionIds(data.body);
 		assertFewMentions(mentionIds);
 		// Mentions already saved stay as they were, whatever the person can see
@@ -312,10 +321,10 @@ export async function deleteComment(
 				tx,
 			))
 		)
-			throw new PulsoError(
-				"forbidden",
-				"Solo quien escribió el comentario o quien administra el espacio puede borrarlo",
-			);
+			throw new PulsoError("forbidden", {
+				es: "Solo quien escribió el comentario o quien administra el espacio puede borrarlo",
+				en: "Only the author of the comment or a workspace administrator can delete it",
+			});
 		// Reactions and mentions go with it (foreign keys cascade).
 		await tx.delete(comments).where(eq(comments.id, comment.id));
 		announce(tx, commentsEvent(task, project, actor, ctx));
@@ -338,7 +347,10 @@ export async function setReaction(
 			tx,
 		);
 		if (actor.kind !== "user")
-			throw new PulsoError("forbidden", "Solo las personas pueden reaccionar");
+			throw new PulsoError("forbidden", {
+				es: "Solo las personas pueden reaccionar",
+				en: "Only people can react",
+			});
 		const mine = and(
 			eq(commentReactions.commentId, comment.id),
 			eq(commentReactions.userId, actor.userId),

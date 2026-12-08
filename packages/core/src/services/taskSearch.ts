@@ -146,9 +146,13 @@ async function assertMilestonesUsable(
 		use.groupBy === "milestone" ||
 		use.thenBy === "milestone";
 	if (!uses || (await canSeeMilestones(ctx, actor, workspaceId))) return;
-	throw new PulsoError("validation", "Ese campo no está disponible", {
-		field: "milestone",
-	});
+	throw new PulsoError(
+		"validation",
+		{ es: "Ese campo no está disponible", en: "That field is not available" },
+		{
+			field: "milestone",
+		},
+	);
 }
 
 const inScope = (scope: Scope): SQL =>
@@ -497,14 +501,20 @@ async function customFieldSql(
 		if (owner.archivedAt !== null) return null;
 		throw new PulsoError(
 			"validation",
-			"Ese campo no pertenece a este proyecto",
+			{
+				es: "Ese campo no pertenece a este proyecto",
+				en: "That field does not belong to this project",
+			},
 			{ field: c.field },
 		);
 	}
 	if (field.kind !== "select" && field.kind !== "person")
 		throw new PulsoError(
 			"validation",
-			"Solo se puede filtrar por campos de selección o de persona",
+			{
+				es: "Solo se puede filtrar por campos de selección o de persona",
+				en: "You can only filter by select or person fields",
+			},
 			{ field: c.field },
 		);
 	const ids = c.values.flatMap((v) => {
@@ -643,7 +653,11 @@ interface Cursor {
 }
 
 const badCursor = () =>
-	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });
+	new PulsoError(
+		"validation",
+		{ es: "El cursor no es válido", en: "The cursor is not valid" },
+		{ field: "cursor" },
+	);
 
 const encodeCursor = (c: Cursor): string => toBase64Url(JSON.stringify(c));
 

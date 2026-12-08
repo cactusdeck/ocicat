@@ -658,7 +658,7 @@ describe("the sign-in image", () => {
 			);
 			expect(err).toMatchObject({
 				code: "validation",
-				message: "El logo supera el máximo de 512 KB",
+				text: { es: "El logo supera el máximo de 512 KB" },
 				details: { field: "file" },
 			});
 		}
@@ -684,7 +684,7 @@ describe("the sign-in image", () => {
 		);
 		expect(over).toMatchObject({
 			code: "validation",
-			message: "La imagen supera el máximo de 2 MB",
+			text: { es: "La imagen supera el máximo de 2 MB" },
 			details: { field: "file", max: 2 * MB },
 		});
 		expect(w.ctx.storedFiles.size).toBe(2);
@@ -716,7 +716,7 @@ describe("the sign-in image", () => {
 			);
 			expect(err).toMatchObject({
 				code: "validation",
-				message: "La imagen supera el máximo de 8000 × 8000 píxeles",
+				text: { es: "La imagen supera el máximo de 8000 × 8000 píxeles" },
 				details: { field: "file", maxWidth: 8000, maxHeight: 8000 },
 			});
 		}
@@ -736,7 +736,7 @@ describe("the sign-in image", () => {
 			);
 			expect(err).toMatchObject({
 				code: "validation",
-				message: "La imagen supera el máximo de 8000 × 8000 píxeles",
+				text: { es: "La imagen supera el máximo de 8000 × 8000 píxeles" },
 				details: { field: "file", maxWidth: 8000, maxHeight: 8000 },
 			});
 		}
@@ -776,7 +776,7 @@ describe("the sign-in image", () => {
 				);
 				expect(err).toMatchObject({
 					code: "validation",
-					message: "No pudimos leer el tamaño de la imagen",
+					text: { es: "No pudimos leer el tamaño de la imagen" },
 					details: { field: "file" },
 				});
 			}
@@ -931,7 +931,7 @@ describe("the sign-in image", () => {
 			// Its own words: it is no logo.
 			expect(err).toMatchObject({
 				code: "validation",
-				message: "Esa imagen no existe o no es de la instalación",
+				text: { es: "Esa imagen no existe o no es de la instalación" },
 				details: { field: "loginImageId" },
 			});
 		}
@@ -940,7 +940,7 @@ describe("the sign-in image", () => {
 				updateInstanceAppearance(w.ctx, w.admin, { logoLightId: "missing" }),
 			),
 		).toMatchObject({
-			message: "Ese logo no existe o no es de este dueño",
+			text: { es: "Ese logo no existe o no es de este dueño" },
 			details: { field: "logoLightId" },
 		});
 		// A small installation image may be either.

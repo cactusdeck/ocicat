@@ -41,7 +41,10 @@ import { resolveWorkspace } from "./workspaces";
 const WEBHOOK_SECRET_LENGTH = 40;
 
 const agentNotFound = () =>
-	new PulsoError("not_found", "No encontramos a ese agente");
+	new PulsoError("not_found", {
+		es: "No encontramos a ese agente",
+		en: "We could not find that agent",
+	});
 
 type UserRow = typeof users.$inferSelect;
 
@@ -207,7 +210,10 @@ export async function createAgent(
 		if (granted.length !== projectIds.length)
 			throw new PulsoError(
 				"validation",
-				"Alguno de los proyectos no existe en este espacio",
+				{
+					es: "Alguno de los proyectos no existe en este espacio",
+					en: "One of the projects does not exist in this workspace",
+				},
 				{ field: "projectIds" },
 			);
 		// Its errors and mails are written in the language of whoever set it up.
@@ -391,7 +397,10 @@ export async function createAgentToken(
 	const disabled = () =>
 		new PulsoError(
 			"validation",
-			"El agente está desactivado y no puede tener tokens nuevos",
+			{
+				es: "El agente está desactivado y no puede tener tokens nuevos",
+				en: "The agent is disabled and cannot get new tokens",
+			},
 			{ field: "agentId" },
 		);
 	if (user.disabledAt !== null) throw disabled();
@@ -444,7 +453,11 @@ export async function revokeAgentToken(
 			.from(apiTokens)
 			.where(and(eq(apiTokens.id, tokenId), eq(apiTokens.userId, user.id)))
 			.limit(1);
-		if (!row) throw new PulsoError("not_found", "No encontramos ese token");
+		if (!row)
+			throw new PulsoError("not_found", {
+				es: "No encontramos ese token",
+				en: "We could not find that token",
+			});
 		if (row.revokedAt !== null) return;
 		await tx
 			.update(apiTokens)
@@ -512,7 +525,10 @@ async function assertMayMark(
 		return;
 	throw new PulsoError(
 		"forbidden",
-		"Solo quien administra la instalación puede marcar una dirección como red local",
+		{
+			es: "Solo quien administra la instalación puede marcar una dirección como red local",
+			en: "Only an installation administrator can mark an address as local network",
+		},
 		{ field: "allowPrivate" },
 	);
 }

@@ -105,7 +105,7 @@ describe("changePassword", () => {
 			}),
 		).rejects.toMatchObject({
 			code: "validation",
-			message: "La contraseña actual no es correcta",
+			text: { es: "La contraseña actual no es correcta" },
 			details: { field: "currentPassword" },
 		});
 	});

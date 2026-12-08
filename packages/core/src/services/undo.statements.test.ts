@@ -427,11 +427,11 @@ describe("undoSession: size limits", () => {
 		const before = await rejection(legacyUndoSession(s.ctx, agent, "S1"));
 		expect(now).toMatchObject({
 			code: "not_found",
-			message: "No encontramos ese cambio",
+			text: { es: "No encontramos ese cambio" },
 		});
 		expect(now).toMatchObject({
 			code: (before as PulsoError).code,
-			message: (before as PulsoError).message,
+			text: { es: (before as PulsoError).message },
 		});
 	});
 

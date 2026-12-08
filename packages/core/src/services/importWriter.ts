@@ -343,10 +343,12 @@ export function parseResult(raw: string | null): ImportResult {
 	}
 	return {
 		...stored,
-		skipped: stored.skipped.map((s) => ({
-			ref: s.ref,
-			reason: storedText(s.reason) ?? { es: "", en: "" },
-		})),
+		skipped: Array.isArray(stored.skipped)
+			? stored.skipped.map((s) => ({
+					ref: s.ref,
+					reason: storedText(s.reason) ?? { es: "", en: "" },
+				}))
+			: [],
 	};
 }
 

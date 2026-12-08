@@ -269,10 +269,10 @@ export async function applyUndo(
 			.returning({ id: taskEvents.id });
 		// Writers are serialized, so this cannot happen; if it did, roll everything back.
 		if (marked.length !== d.marks.length)
-			throw new PulsoError(
-				"conflict",
-				"Ese cambio ya se deshizo; inténtalo de nuevo",
-			);
+			throw new PulsoError("conflict", {
+				es: "Ese cambio ya se deshizo; inténtalo de nuevo",
+				en: "That change was already undone; try again",
+			});
 	}
 	for (const n of d.live.notes)
 		announce(

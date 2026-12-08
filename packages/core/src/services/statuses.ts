@@ -25,7 +25,10 @@ import { parseInput } from "./validate";
 type StatusRow = typeof statuses.$inferSelect;
 
 const statusNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese estado");
+	new PulsoError("not_found", {
+		es: "No encontramos ese estado",
+		en: "We could not find that status",
+	});
 
 const isClosing = (category: StatusCategory) =>
 	category === "done" || category === "canceled";
@@ -106,9 +109,16 @@ async function assertNameFree(
 			(r) => r.id !== exceptStatusId && normalizeName(r.name) === wanted,
 		)
 	)
-		throw new PulsoError("conflict", "Ya existe un estado con ese nombre", {
-			field: "name",
-		});
+		throw new PulsoError(
+			"conflict",
+			{
+				es: "Ya existe un estado con ese nombre",
+				en: "A status with that name already exists",
+			},
+			{
+				field: "name",
+			},
+		);
 }
 
 /** Every category keeps at least one status, so new, done and canceled tasks always have a destination. */
@@ -130,7 +140,10 @@ async function assertCategoryKeepsAnother(
 	if (others.length === 0)
 		throw new PulsoError(
 			"conflict",
-			"Cada categoría necesita al menos un estado",
+			{
+				es: "Cada categoría necesita al menos un estado",
+				en: "Each category needs at least one status",
+			},
 			{ category: status.category },
 		);
 }
@@ -175,7 +188,10 @@ export async function createStatus(
 		if (existing.length >= MAX_STATUSES_PER_PROJECT)
 			throw new PulsoError(
 				"validation",
-				`Un proyecto admite como máximo ${MAX_STATUSES_PER_PROJECT} estados`,
+				{
+					es: `Un proyecto admite como máximo ${MAX_STATUSES_PER_PROJECT} estados`,
+					en: `A project can have at most ${MAX_STATUSES_PER_PROJECT} statuses`,
+				},
 				{ limit: MAX_STATUSES_PER_PROJECT },
 			);
 		await assertNameFree(tx, project.id, data.name);
@@ -278,7 +294,10 @@ export async function moveStatus(
 			if (index < 0)
 				throw new PulsoError(
 					"validation",
-					"El estado de referencia no pertenece a este proyecto",
+					{
+						es: "El estado de referencia no pertenece a este proyecto",
+						en: "The reference status does not belong to this project",
+					},
 					{ field: "afterStatusId" },
 				);
 		}
@@ -324,7 +343,10 @@ export async function deleteStatus(
 		if (!replacement)
 			throw new PulsoError(
 				"validation",
-				"Elige otro estado del mismo proyecto para recibir las tareas",
+				{
+					es: "Elige otro estado del mismo proyecto para recibir las tareas",
+					en: "Choose another status of the same project to receive the tasks",
+				},
 				{ field: "replacementStatusId" },
 			);
 		await assertCategoryKeepsAnother(tx, status);

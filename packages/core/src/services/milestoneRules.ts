@@ -45,7 +45,10 @@ export async function assertValidMilestone(
 		.limit(VALID_LIST_MAX);
 	throw new PulsoError(
 		"validation",
-		"Ese hito no existe en este espacio o ya está cerrado",
+		{
+			es: "Ese hito no existe en este espacio o ya está cerrado",
+			en: "That milestone does not exist in this workspace or is already closed",
+		},
 		{ field: "milestoneId", valid: open },
 	);
 }

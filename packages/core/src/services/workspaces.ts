@@ -14,6 +14,7 @@ import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { assertCan, assertNoToken, can } from "../policy";
 import { recordAdminEvent } from "./adminEvents";
+import { mailLocale } from "./mail";
 import { toWorkspaceDTO } from "./mappers";
 import { announce, groupEvent } from "./realtime";
 import { guardAway, guardOf, setTokenWriteGuard } from "./tokenWriteGuard";
@@ -23,7 +24,10 @@ import { parseInput } from "./validate";
 const SLUG_MAX = 40;
 
 export const workspaceNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese espacio de trabajo");
+	new PulsoError("not_found", {
+		es: "No encontramos ese espacio de trabajo",
+		en: "We could not find that workspace",
+	});
 
 /** Finds a workspace by id, then by slug; unknown refs are `not_found`. */
 export async function resolveWorkspace(
@@ -45,6 +49,9 @@ export async function resolveWorkspace(
 	throw workspaceNotFound();
 }
 
+/** The address of a workspace whose name gives none, in its creator's language. */
+export const FALLBACK_SLUG = { es: "equipo", en: "team" };
+
 async function slugTaken(db: DbOrTx, slug: string): Promise<boolean> {
 	const [row] = await db
 		.select({ id: workspaces.id })
@@ -62,10 +69,17 @@ async function slugConflict(db: DbOrTx, slug: string): Promise<PulsoError> {
 		suggestion = `${base}${suffix}`;
 		if (!(await slugTaken(db, suggestion))) break;
 	}
-	return new PulsoError("conflict", "Ya existe un espacio con esa dirección", {
-		field: "slug",
-		suggestion,
-	});
+	return new PulsoError(
+		"conflict",
+		{
+			es: "Ya existe un espacio con esa dirección",
+			en: "A workspace with that address already exists",
+		},
+		{
+			field: "slug",
+			suggestion,
+		},
+	);
 }
 
 export async function createWorkspace(
@@ -75,10 +89,14 @@ export async function createWorkspace(
 ): Promise<WorkspaceDTO> {
 	const data = parseInput(CreateWorkspaceInputSchema, input);
 	const derived = slugify(data.name);
-	const slug = data.slug ?? (derived.length >= 2 ? derived : "equipo");
 	return runTx(ctx, async (tx) => {
 		await assertCan(ctx, actor, "workspace.create", { type: "instance" }, tx);
 		const creator = await requireUser(tx, actor);
+		const slug =
+			data.slug ??
+			(derived.length >= 2
+				? derived
+				: FALLBACK_SLUG[mailLocale(creator.locale)]);
 		if (await slugTaken(tx, slug)) throw await slugConflict(tx, slug);
 		const now = ctx.now();
 		const row = {
@@ -252,10 +270,10 @@ export async function liftTokenWriteGuard(
 		const guard = guardOf(ws);
 		if (guard === null) return;
 		if (!guardAway(guard, ctx.hooks))
-			throw new PulsoError(
-				"conflict",
-				"La extensión que puso la pausa está activa: cámbialo en sus ajustes",
-			);
+			throw new PulsoError("conflict", {
+				es: "La extensión que puso la pausa está activa: cámbialo en sus ajustes",
+				en: "The extension that set the pause is active: change it in its settings",
+			});
 		await setTokenWriteGuard(ctx, tx, actor, ws.id, null);
 		announce(tx, groupEvent("members", ws.id, null, actor, ctx));
 	});

@@ -35,7 +35,10 @@ export type { UndoReason };
 export const UNDOABLE_KINDS = UNDOABLE_EVENT_KINDS;
 
 const eventNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese cambio");
+	new PulsoError("not_found", {
+		es: "No encontramos ese cambio",
+		en: "We could not find that change",
+	});
 
 /** Most events one session undo touches; a longer run is undone event by event. */
 export { UNDO_SESSION_MAX };
@@ -158,10 +161,10 @@ export async function undoSession(
 	skipped: { eventId: string; reason: UndoReason }[];
 }> {
 	if (actor.kind !== "user")
-		throw new PulsoError(
-			"forbidden",
-			"Solo una persona o un agente puede deshacer",
-		);
+		throw new PulsoError("forbidden", {
+			es: "Solo una persona o un agente puede deshacer",
+			en: "Only a person or an agent can undo",
+		});
 	return runTx(ctx, async (tx) => {
 		const at = atOnce(ctx);
 		const own: SQL[] = [
@@ -212,7 +215,10 @@ export async function undoSession(
 		if (rows.length > UNDO_SESSION_MAX)
 			throw new PulsoError(
 				"validation",
-				`La sesión tiene más de ${UNDO_SESSION_MAX} cambios; deshaz por evento (eventId)`,
+				{
+					es: `La sesión tiene más de ${UNDO_SESSION_MAX} cambios; deshaz por evento (eventId)`,
+					en: `The session has more than ${UNDO_SESSION_MAX} changes; undo by event (eventId)`,
+				},
 				{ field: "sessionId", max: UNDO_SESSION_MAX },
 			);
 		const decision = await undoRows(
@@ -240,7 +246,10 @@ export async function undoSession(
 const exactlyOne = () =>
 	new PulsoError(
 		"validation",
-		"Indica eventId o sessionId, solo uno de los dos",
+		{
+			es: "Indica eventId o sessionId, solo uno de los dos",
+			en: "Give eventId or sessionId, only one of the two",
+		},
 		{ field: "eventId", fields: ["eventId", "sessionId"] },
 	);
 

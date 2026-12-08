@@ -34,9 +34,15 @@ import { dropViewsOf } from "./viewCleanup";
 import { resolveWorkspace, workspaceNotFound } from "./workspaces";
 
 const lastAdmin = () =>
-	new PulsoError("conflict", "El espacio necesita al menos un administrador");
+	new PulsoError("conflict", {
+		es: "El espacio necesita al menos un administrador",
+		en: "The workspace needs at least one administrator",
+	});
 const notAMember = () =>
-	new PulsoError("not_found", "Esa persona no pertenece a este espacio");
+	new PulsoError("not_found", {
+		es: "Esa persona no pertenece a este espacio",
+		en: "That person does not belong to this workspace",
+	});
 
 async function findMembership(db: DbOrTx, workspaceId: string, userId: string) {
 	const [row] = await db
@@ -244,7 +250,10 @@ export async function updateMember(
 		if (role === "admin" && target.user.kind === "agent")
 			throw new PulsoError(
 				"validation",
-				"Un agente no puede ser administrador",
+				{
+					es: "Un agente no puede ser administrador",
+					en: "An agent cannot be an administrator",
+				},
 				{ field: "role", valid: ["member", "guest"] },
 			);
 		if (role !== "admin" && (await isLastAdmin(tx, ws.id, target)))
@@ -356,14 +365,20 @@ export async function setUserDisabled(
 	await runTx(ctx, async (tx) => {
 		await assertCan(ctx, actor, "instance.manage", { type: "instance" }, tx);
 		if (disabled && actor.kind === "user" && actor.userId === userId)
-			throw new PulsoError("conflict", "No puedes desactivar tu propia cuenta");
+			throw new PulsoError("conflict", {
+				es: "No puedes desactivar tu propia cuenta",
+				en: "You cannot disable your own account",
+			});
 		const [target] = await tx
 			.select()
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1);
 		if (!target)
-			throw new PulsoError("not_found", "No encontramos a esa persona");
+			throw new PulsoError("not_found", {
+				es: "No encontramos a esa persona",
+				en: "We could not find that person",
+			});
 		if (!disabled) {
 			await tx
 				.update(users)
@@ -393,10 +408,10 @@ export async function setUserDisabled(
 				.from(users)
 				.where(and(eq(users.isInstanceAdmin, true), isNull(users.disabledAt)));
 			if ((row?.n ?? 0) <= 1)
-				throw new PulsoError(
-					"conflict",
-					"La instalación necesita al menos un administrador",
-				);
+				throw new PulsoError("conflict", {
+					es: "La instalación necesita al menos un administrador",
+					en: "The installation needs at least one administrator",
+				});
 		}
 		if (target.disabledAt === null)
 			await tx

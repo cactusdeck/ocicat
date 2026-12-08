@@ -8,6 +8,7 @@ import {
 	MAX_FIELD_VALUES_PER_CALL,
 	normalizeSearch,
 	PulsoError,
+	type Text,
 } from "@cactusdeck/pulso-shared";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
@@ -92,9 +93,11 @@ interface Candidate extends RefOption {
 	keys?: string[];
 }
 
+const PERSON = { es: "a la persona", en: "the person" };
+
 function fail(
 	field: string,
-	message: string,
+	message: Text,
 	options: Candidate[],
 	needle: string,
 ): PulsoError {
@@ -119,7 +122,7 @@ function fail(
  */
 function pick(
 	field: string,
-	label: string,
+	label: Text,
 	ref: string,
 	options: Candidate[],
 	matchPool: Candidate[] = options,
@@ -136,11 +139,22 @@ function pick(
 	if (found.length > 1)
 		throw fail(
 			field,
-			`«${raw}» coincide con varias opciones (${label}); indica el id o un dato más preciso`,
+			{
+				es: `«${raw}» coincide con varias opciones (${label.es}); indica el id o un dato más preciso`,
+				en: `“${raw}” matches several options (${label.en}); give the id or something more precise`,
+			},
 			found,
 			raw,
 		);
-	throw fail(field, `No encontramos ${label} «${raw}»`, options, raw);
+	throw fail(
+		field,
+		{
+			es: `No encontramos ${label.es} «${raw}»`,
+			en: `We could not find ${label.en} “${raw}”`,
+		},
+		options,
+		raw,
+	);
 }
 
 async function resolveProjectRef(
@@ -171,7 +185,12 @@ async function resolveProjectRef(
 				.map((k) => normalizeSearch(k.key)),
 		],
 	}));
-	const hit = pick(field, "el proyecto", ref, candidates);
+	const hit = pick(
+		field,
+		{ es: "el proyecto", en: "the project" },
+		ref,
+		candidates,
+	);
 	const found = candidates.find((c) => c.id === hit.id);
 	if (!found) throw new Error("unreachable");
 	return found.row;
@@ -186,7 +205,10 @@ async function resolveStatusRef(
 	const rows = await loadStatusDTOs(ctx.db, project.id);
 	const hit = pick(
 		field,
-		`el estado en el proyecto ${project.key}`,
+		{
+			es: `el estado en el proyecto ${project.key}`,
+			en: `the status in project ${project.key}`,
+		},
 		ref,
 		rows.map((s) => ({ id: s.id, name: s.name, hint: s.category })),
 	);
@@ -265,7 +287,10 @@ export async function resolveRefs(
 			if (e instanceof PulsoError && e.code === "not_found")
 				throw new PulsoError(
 					"validation",
-					`No encontramos la tarea «${refs.task.trim()}»`,
+					{
+						es: `No encontramos la tarea «${refs.task.trim()}»`,
+						en: `We could not find the task “${refs.task.trim()}”`,
+					},
 					{ field: f("task"), valid: [] },
 				);
 			throw e;
@@ -283,7 +308,10 @@ export async function resolveRefs(
 		if (out.task && out.task.projectId !== out.project.id)
 			throw new PulsoError(
 				"validation",
-				`La tarea ${refs.task?.trim()} no es del proyecto ${out.project.key}`,
+				{
+					es: `La tarea ${refs.task?.trim()} no es del proyecto ${out.project.key}`,
+					en: `Task ${refs.task?.trim()} is not in project ${out.project.key}`,
+				},
 				{ field: f("project"), valid: [] },
 			);
 	} else if (out.task) {
@@ -299,7 +327,10 @@ export async function resolveRefs(
 		if (!out.project)
 			throw new PulsoError(
 				"validation",
-				"Para resolver un estado indica el proyecto o la tarea",
+				{
+					es: "Para resolver un estado indica el proyecto o la tarea",
+					en: "To resolve a status, give the project or the task",
+				},
 				{ field: f("status"), valid: [] },
 			);
 		out.statusId = await resolveStatusRef(
@@ -321,8 +352,8 @@ export async function resolveRefs(
 					: null;
 			const hit =
 				id !== null
-					? pick(f("people"), "a la persona", id, candidates)
-					: pick(f("people"), "a la persona", ref, candidates);
+					? pick(f("people"), PERSON, id, candidates)
+					: pick(f("people"), PERSON, ref, candidates);
 			if (!ids.includes(hit.id)) ids.push(hit.id);
 		}
 		out.people = ids;
@@ -340,7 +371,12 @@ export async function resolveRefs(
 		}));
 		const ids: string[] = [];
 		for (const ref of refs.labels) {
-			const hit = pick(f("labels"), "la etiqueta", ref, candidates);
+			const hit = pick(
+				f("labels"),
+				{ es: "la etiqueta", en: "the label" },
+				ref,
+				candidates,
+			);
 			if (!ids.includes(hit.id)) ids.push(hit.id);
 		}
 		out.labels = ids;
@@ -381,7 +417,10 @@ export async function resolveRefs(
 		if (!out.project)
 			throw new PulsoError(
 				"validation",
-				"Para resolver campos indica el proyecto o la tarea",
+				{
+					es: "Para resolver campos indica el proyecto o la tarea",
+					en: "To resolve fields, give the project or the task",
+				},
 				{ field: f("fields"), valid: [] },
 			);
 		out.fields = await resolveFieldValues(
@@ -424,7 +463,10 @@ async function resolveCycleRef(
 	if (!project)
 		throw new PulsoError(
 			"validation",
-			`Para resolver el ciclo «${ref.trim()}» indica el proyecto o la tarea`,
+			{
+				es: `Para resolver el ciclo «${ref.trim()}» indica el proyecto o la tarea`,
+				en: `To resolve the cycle “${ref.trim()}”, give the project or the task`,
+			},
 			{
 				field,
 				valid: mode === "filter" ? ["current", "none", "backlog"] : [],
@@ -441,7 +483,7 @@ async function resolveCycleRef(
 		hint: cycleHint(c),
 		keys: [String(c.number)],
 	}));
-	const reject = (message: string) =>
+	const reject = (message: Text) =>
 		new PulsoError("validation", message, {
 			field,
 			valid: options
@@ -460,8 +502,14 @@ async function resolveCycleRef(
 		if (hit) return { id: hit.id, filter: hit.id };
 		throw reject(
 			key === "next"
-				? `El proyecto ${project.key} no tiene un ciclo siguiente: créalo con create_cycle`
-				: `El proyecto ${project.key} no tiene un ciclo «${key}»`,
+				? {
+						es: `El proyecto ${project.key} no tiene un ciclo siguiente: créalo con create_cycle`,
+						en: `Project ${project.key} has no next cycle: create it with create_cycle`,
+					}
+				: {
+						es: `El proyecto ${project.key} no tiene un ciclo «${key}»`,
+						en: `Project ${project.key} has no “${key}” cycle`,
+					},
 		);
 	}
 	const byNumber = CYCLE_NUMBER.exec(key)?.[1];
@@ -473,7 +521,10 @@ async function resolveCycleRef(
 	}));
 	const hit = pick(
 		field,
-		`el ciclo en el proyecto ${project.key}`,
+		{
+			es: `el ciclo en el proyecto ${project.key}`,
+			en: `the cycle in project ${project.key}`,
+		},
 		byNumber ?? ref,
 		options,
 		candidates,
@@ -508,7 +559,7 @@ async function resolveMilestoneRef(
 	});
 	return pick(
 		field,
-		"el hito",
+		{ es: "el hito", en: "the milestone" },
 		ref,
 		rows.filter((m) => m.closedAt === null).map(toCandidate),
 		rows.map(toCandidate),
@@ -525,7 +576,7 @@ async function resolveEpicRef(
 	field: string,
 ): Promise<string | null> {
 	if (normalizeSearch(ref) === "none") return null;
-	const reject = async (message: string) => {
+	const reject = async (message: Text) => {
 		const epics = project
 			? await ctx.db
 					.select({ id: tasks.id, title: tasks.title, number: tasks.number })
@@ -555,19 +606,26 @@ async function resolveEpicRef(
 		epic = (await loadTaskFor(ctx, actor, row.id, "project.read", ctx.db)).task;
 	} catch (e) {
 		if (e instanceof PulsoError && e.code === "not_found")
-			throw await reject(`No encontramos la épica «${ref.trim()}»`);
+			throw await reject({
+				es: `No encontramos la épica «${ref.trim()}»`,
+				en: `We could not find the epic “${ref.trim()}”`,
+			});
 		throw e;
 	}
 	if (epic.type !== "epic")
-		throw await reject(`«${ref.trim()}» no es una épica`);
+		throw await reject({
+			es: `«${ref.trim()}» no es una épica`,
+			en: `“${ref.trim()}” is not an epic`,
+		});
 	if (project && epic.projectId !== project.id)
-		throw await reject(
-			`La épica «${ref.trim()}» no es del proyecto ${project.key}`,
-		);
+		throw await reject({
+			es: `La épica «${ref.trim()}» no es del proyecto ${project.key}`,
+			en: `The epic “${ref.trim()}” is not in project ${project.key}`,
+		});
 	return epic.id;
 }
 
-const invalidValue = (field: string, message: string) =>
+const invalidValue = (field: string, message: Text) =>
 	new PulsoError("validation", message, { field });
 
 /** Field names and option or person names into the ids a task input carries. */
@@ -581,10 +639,10 @@ async function resolveFieldValues(
 ): Promise<FieldValuesInput> {
 	const entries = Object.entries(input);
 	if (entries.length > MAX_FIELD_VALUES_PER_CALL)
-		throw invalidValue(
-			field,
-			`Como máximo ${MAX_FIELD_VALUES_PER_CALL} campos por llamada`,
-		);
+		throw invalidValue(field, {
+			es: `Como máximo ${MAX_FIELD_VALUES_PER_CALL} campos por llamada`,
+			en: `At most ${MAX_FIELD_VALUES_PER_CALL} fields per call`,
+		});
 	const defs = await loadFieldDTOs(ctx.db, project.id);
 	const defCandidates = defs.map((d) => ({
 		id: d.id,
@@ -596,7 +654,10 @@ async function resolveFieldValues(
 	for (const [name, raw] of entries) {
 		const hit = pick(
 			`${field}.${name}`,
-			`el campo personalizado en el proyecto ${project.key}`,
+			{
+				es: `el campo personalizado en el proyecto ${project.key}`,
+				en: `the custom field in project ${project.key}`,
+			},
 			name,
 			defCandidates,
 		);
@@ -608,10 +669,10 @@ async function resolveFieldValues(
 			switch (def.kind) {
 				case "text":
 					if (typeof raw !== "string" || raw.trim().length > FIELD_TEXT_MAX)
-						throw invalidValue(
-							key,
-							`Este campo es de texto (hasta ${FIELD_TEXT_MAX} caracteres)`,
-						);
+						throw invalidValue(key, {
+							es: `Este campo es de texto (hasta ${FIELD_TEXT_MAX} caracteres)`,
+							en: `This is a text field (up to ${FIELD_TEXT_MAX} characters)`,
+						});
 					value = raw;
 					break;
 				case "number":
@@ -620,40 +681,49 @@ async function resolveFieldValues(
 						!Number.isFinite(raw) ||
 						Math.abs(raw) > FIELD_NUMBER_ABS_MAX
 					)
-						throw invalidValue(
-							key,
-							"Este campo es un número finito (hasta 1e12 en valor absoluto)",
-						);
+						throw invalidValue(key, {
+							es: "Este campo es un número finito (hasta 1e12 en valor absoluto)",
+							en: "This field takes a finite number (up to 1e12 in absolute value)",
+						});
 					value = raw;
 					break;
 				case "date":
 					if (typeof raw !== "string" || !CalendarDate.safeParse(raw).success)
-						throw invalidValue(key, "Este campo es una fecha real AAAA-MM-DD");
+						throw invalidValue(key, {
+							es: "Este campo es una fecha real AAAA-MM-DD",
+							en: "This field takes a real date, YYYY-MM-DD",
+						});
 					value = raw;
 					break;
 				case "select":
 					if (typeof raw !== "string")
-						throw invalidValue(key, "Este campo es una opción (su nombre)");
+						throw invalidValue(key, {
+							es: "Este campo es una opción (su nombre)",
+							en: "This field takes an option (its name)",
+						});
 					value = pick(
 						key,
-						`la opción del campo ${def.name}`,
+						{
+							es: `la opción del campo ${def.name}`,
+							en: `the option of field ${def.name}`,
+						},
 						raw,
 						def.options.map((o) => ({ id: o.id, name: o.name, hint: o.color })),
 					).id;
 					break;
 				default: {
 					if (typeof raw !== "string")
-						throw invalidValue(
-							key,
-							"Este campo es una persona (nombre o e-mail)",
-						);
+						throw invalidValue(key, {
+							es: "Este campo es una persona (nombre o e-mail)",
+							en: "This field takes a person (name or email)",
+						});
 					people ??= await personCandidates(ctx, actor, workspaceId);
 					const wanted = normalizeSearch(raw);
 					const ref =
 						(wanted === "me" || wanted === "yo") && actor.kind === "user"
 							? actor.userId
 							: raw;
-					value = pick(key, "a la persona", ref, people).id;
+					value = pick(key, PERSON, ref, people).id;
 				}
 			}
 		}

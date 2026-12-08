@@ -48,7 +48,7 @@ describe("POST /unsubscribe/:token (one click)", () => {
 	it("a second use, or an invented token: 410 with the same message", async () => {
 		const { t, anaId } = await boot();
 		const token = await issueUnsubscribe(t.ctx, anaId, ["assigned"]);
-		const anon = t.client({ origin: null });
+		const anon = t.client({ origin: null, lang: "es" });
 		expect((await anon.post(`/unsubscribe/${token}`)).status).toBe(200);
 		for (const tok of [token, "inventado"]) {
 			const res = await anon.post<ErrorBody>(`/unsubscribe/${tok}`);

@@ -198,7 +198,11 @@ async function workspaceRow(db: DbOrTx, workspaceId: string) {
 		.from(workspaces)
 		.where(eq(workspaces.id, workspaceId))
 		.limit(1);
-	if (!row) throw new PulsoError("not_found", "No encontramos ese espacio");
+	if (!row)
+		throw new PulsoError("not_found", {
+			es: "No encontramos ese espacio",
+			en: "We could not find that workspace",
+		});
 	return row;
 }
 
@@ -239,8 +243,14 @@ const badAsset = (field: string) =>
 	new PulsoError(
 		"validation",
 		field === "loginImageId"
-			? "Esa imagen no existe o no es de la instalación"
-			: "Ese logo no existe o no es de este dueño",
+			? {
+					es: "Esa imagen no existe o no es de la instalación",
+					en: "That image does not exist or does not belong to the installation",
+				}
+			: {
+					es: "Ese logo no existe o no es de este dueño",
+					en: "That logo does not exist or does not belong to this owner",
+				},
 		{ field },
 	);
 
@@ -252,8 +262,14 @@ const tooBigFor = (field: string) =>
 	new PulsoError(
 		"validation",
 		field === "loginImageId"
-			? "La imagen supera el máximo de 2 MB"
-			: "Esa imagen supera el máximo de 512 KB de un logo",
+			? {
+					es: "La imagen supera el máximo de 2 MB",
+					en: "The image is over the 2 MB limit",
+				}
+			: {
+					es: "Esa imagen supera el máximo de 512 KB de un logo",
+					en: "That image is over the 512 KB limit for a logo",
+				},
 		{ field, max: maxBytesOf(field) },
 	);
 
@@ -399,10 +415,17 @@ export async function updateWorkspaceAppearance(
 }
 
 const unsupported = () =>
-	new PulsoError("validation", "El logo debe ser PNG, JPEG o WebP", {
-		field: "file",
-		valid: [...BRAND_ASSET_TYPES],
-	});
+	new PulsoError(
+		"validation",
+		{
+			es: "El logo debe ser PNG, JPEG o WebP",
+			en: "The logo must be PNG, JPEG or WebP",
+		},
+		{
+			field: "file",
+			valid: [...BRAND_ASSET_TYPES],
+		},
+	);
 
 /**
  * Stores a logo or favicon (`purpose` "logo", up to 512 KB) or the sign-in
@@ -432,28 +455,48 @@ export async function addBrandAsset(
 				);
 	await assertOwner(ctx.db);
 	if (!(BRAND_ASSET_PURPOSES as readonly string[]).includes(purpose))
-		throw new PulsoError("validation", "Ese uso de la imagen no existe", {
-			field: "purpose",
-			valid: [...BRAND_ASSET_PURPOSES],
-		});
+		throw new PulsoError(
+			"validation",
+			{
+				es: "Ese uso de la imagen no existe",
+				en: "That image use does not exist",
+			},
+			{
+				field: "purpose",
+				valid: [...BRAND_ASSET_PURPOSES],
+			},
+		);
 	const login = purpose === "login";
 	if (login && owner.workspaceId !== null)
 		throw new PulsoError(
 			"validation",
-			"La imagen de inicio de sesión es solo de la instalación",
+			{
+				es: "La imagen de inicio de sesión es solo de la instalación",
+				en: "Only the installation has a sign-in image",
+			},
 			{ field: "purpose" },
 		);
 	if (data.byteLength === 0)
-		throw new PulsoError("validation", "El archivo está vacío", {
-			field: "file",
-		});
+		throw new PulsoError(
+			"validation",
+			{ es: "El archivo está vacío", en: "The file is empty" },
+			{
+				field: "file",
+			},
+		);
 	const max = login ? LOGIN_IMAGE_MAX_BYTES : BRAND_ASSET_MAX_BYTES;
 	if (data.byteLength > max)
 		throw new PulsoError(
 			"validation",
 			login
-				? "La imagen supera el máximo de 2 MB"
-				: "El logo supera el máximo de 512 KB",
+				? {
+						es: "La imagen supera el máximo de 2 MB",
+						en: "The image is over the 2 MB limit",
+					}
+				: {
+						es: "El logo supera el máximo de 512 KB",
+						en: "The logo is over the 512 KB limit",
+					},
 			{ field: "file", max },
 		);
 	const type = sniffImageType(data);
@@ -466,13 +509,19 @@ export async function addBrandAsset(
 	if (size === null)
 		throw new PulsoError(
 			"validation",
-			"No pudimos leer el tamaño de la imagen",
+			{
+				es: "No pudimos leer el tamaño de la imagen",
+				en: "We could not read the size of the image",
+			},
 			{ field: "file" },
 		);
 	if (size.width > BRAND_IMAGE_MAX_SIDE || size.height > BRAND_IMAGE_MAX_SIDE)
 		throw new PulsoError(
 			"validation",
-			`La imagen supera el máximo de ${BRAND_IMAGE_MAX_SIDE} × ${BRAND_IMAGE_MAX_SIDE} píxeles`,
+			{
+				es: `La imagen supera el máximo de ${BRAND_IMAGE_MAX_SIDE} × ${BRAND_IMAGE_MAX_SIDE} píxeles`,
+				en: `The image is over the ${BRAND_IMAGE_MAX_SIDE} × ${BRAND_IMAGE_MAX_SIDE} pixel limit`,
+			},
 			{
 				field: "file",
 				maxWidth: BRAND_IMAGE_MAX_SIDE,

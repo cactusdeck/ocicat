@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../ctx";
-import { memberships } from "../db/schema";
+import { memberships, users } from "../db/schema";
 import {
 	seedMembership,
 	seedSetup,
@@ -49,6 +49,17 @@ describe("createWorkspace", () => {
 		expect(ws.slug).toBe("equipo");
 	});
 
+	it("falls back to 'team' for an English speaker", async () => {
+		const ctx = await createTestCtx();
+		const { user } = await seedSetup(ctx);
+		await ctx.db
+			.update(users)
+			.set({ locale: "en" })
+			.where(eq(users.id, user.id));
+		const ws = await createWorkspace(ctx, as(user.id), { name: "!" });
+		expect(ws.slug).toBe("team");
+	});
+
 	it("rejects a taken slug with a suggestion for the first free one", async () => {
 		const ctx = await createTestCtx();
 		const { user } = await seedSetup(ctx);
@@ -58,7 +69,7 @@ describe("createWorkspace", () => {
 			createWorkspace(ctx, as(user.id), { name: "Ventas" }),
 		).rejects.toMatchObject({
 			code: "conflict",
-			message: "Ya existe un espacio con esa dirección",
+			text: { es: "Ya existe un espacio con esa dirección" },
 			details: { field: "slug", suggestion: "ventas-3" },
 		});
 	});
@@ -122,7 +133,7 @@ describe("listWorkspaces / getWorkspace", () => {
 		});
 		await expect(getWorkspace(ctx, as(eve.id), "nope")).rejects.toMatchObject({
 			code: "not_found",
-			message: "No encontramos ese espacio de trabajo",
+			text: { es: "No encontramos ese espacio de trabajo" },
 		});
 	});
 });

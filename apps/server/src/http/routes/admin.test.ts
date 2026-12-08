@@ -99,6 +99,7 @@ describe("PUT /admin/users/:userId/instance-admin", () => {
 		const last = await ana.put<ErrorBody>(
 			`/admin/users/${adminId}/instance-admin`,
 			{ isInstanceAdmin: false },
+			{ "accept-language": "es" },
 		);
 		expect(last.status).toBe(409);
 		expect(last.body.error.message).toBe(

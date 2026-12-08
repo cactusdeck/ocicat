@@ -609,7 +609,11 @@ export async function notifyComment(
 }
 
 const CURSOR_ERROR = () =>
-	new PulsoError("validation", "El cursor no es válido", { field: "cursor" });
+	new PulsoError(
+		"validation",
+		{ es: "El cursor no es válido", en: "The cursor is not valid" },
+		{ field: "cursor" },
+	);
 
 function decodeCursor(cursor: string): string {
 	try {
@@ -747,7 +751,10 @@ function parseMarkInput(input: unknown): MarkNotificationsInput {
 		if (e instanceof PulsoError && e.details?.field === "")
 			throw new PulsoError(
 				"validation",
-				"Indica «ids» (hasta 100) o «all»: true",
+				{
+					es: "Indica «ids» (hasta 100) o «all»: true",
+					en: "Give “ids” (up to 100) or “all”: true",
+				},
 				{ field: "ids" },
 			);
 		throw e;
@@ -818,7 +825,10 @@ export async function purgeNotifications(
 ): Promise<number> {
 	for (const age of [readOlderThanMs, unreadOlderThanMs])
 		if (age !== null && (!Number.isFinite(age) || age < 0))
-			throw new PulsoError("validation", "La antigüedad no es válida");
+			throw new PulsoError("validation", {
+				es: "La antigüedad no es válida",
+				en: "The age is not valid",
+			});
 	const now = ctx.now();
 	return runTx(ctx, async (tx) => {
 		const gone = await tx

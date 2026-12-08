@@ -63,7 +63,10 @@ const LINK_AUTHOR_MAX = 100;
 const LOOKUP_CHUNK = 500;
 
 const integrationNotFound = () =>
-	new PulsoError("not_found", "No encontramos esa integración");
+	new PulsoError("not_found", {
+		es: "No encontramos esa integración",
+		en: "We could not find that integration",
+	});
 
 function toGithubIntegrationDTO(
 	ctx: Ctx,
@@ -164,7 +167,10 @@ export async function createGithubIntegration(
 		if ((n?.n ?? 0) >= GITHUB_INTEGRATIONS_PER_WORKSPACE)
 			throw new PulsoError(
 				"validation",
-				`Un espacio puede conectar como máximo ${GITHUB_INTEGRATIONS_PER_WORKSPACE} repositorios`,
+				{
+					es: `Un espacio puede conectar como máximo ${GITHUB_INTEGRATIONS_PER_WORKSPACE} repositorios`,
+					en: `A workspace can connect at most ${GITHUB_INTEGRATIONS_PER_WORKSPACE} repositories`,
+				},
 				{ field: "label", max: GITHUB_INTEGRATIONS_PER_WORKSPACE },
 			);
 		const row: IntegrationRow = {

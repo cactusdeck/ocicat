@@ -161,7 +161,7 @@ describe("POST /auth/verify-email", () => {
 		const { t, ana } = await boot();
 		await ana.post("/auth/me/verify-email");
 		const used = tokenOf(t, 0);
-		const anon = t.client();
+		const anon = t.client({ lang: "es" });
 		await anon.post("/auth/verify-email", { token: used });
 		const answers = [
 			await anon.post<ErrorBody>("/auth/verify-email", { token: used }),

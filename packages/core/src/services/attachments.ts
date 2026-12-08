@@ -13,14 +13,19 @@ import { attachments } from "../db/schema";
 import { runTx } from "../db/tx";
 import type { DbOrTx } from "../db/types";
 import { recordEvents } from "./events";
+import { mailLocale } from "./mail";
 import { toAttachmentDTO } from "./mappers";
 import { announce, announceTaskIds, taskEvent } from "./realtime";
 import { loadTaskFor } from "./taskReads";
+import { requireUser } from "./users";
 
 type AttachmentRow = typeof attachments.$inferSelect;
 
 const attachmentNotFound = () =>
-	new PulsoError("not_found", "No encontramos ese adjunto");
+	new PulsoError("not_found", {
+		es: "No encontramos ese adjunto",
+		en: "We could not find that attachment",
+	});
 
 const TYPE_SHAPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 const MAX_NAME = 255;
@@ -60,7 +65,10 @@ function bytesBody(data: Uint8Array): ByteStream {
 	};
 }
 
-/** No path separators or control characters, at most 255 characters, never empty. */
+/** What a file with no usable name is called, in the uploader's language. */
+const NO_NAME = { es: "archivo", en: "file" };
+
+/** No path separators or control characters, at most 255 characters; may be empty. */
 function cleanName(raw: string): string {
 	const name = raw
 		// biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
@@ -68,7 +76,13 @@ function cleanName(raw: string): string {
 		// Bidirectional controls would disguise "photo\u202Egpj.exe" as an image.
 		.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
 		.trim();
-	return Array.from(name).slice(0, MAX_NAME).join("") || "archivo";
+	return Array.from(name).slice(0, MAX_NAME).join("");
+}
+
+async function uploaderLocale(ctx: Ctx, actor: Actor) {
+	return mailLocale(
+		actor.kind === "user" ? (await requireUser(ctx.db, actor)).locale : null,
+	);
 }
 
 /** Loads an attachment through the door of its task; unseen ones are `not_found`. */
@@ -105,7 +119,10 @@ function warnOrphan(ctx: Ctx, key: string, e: unknown) {
 const tooManyAttachments = () =>
 	new PulsoError(
 		"validation",
-		`Una tarea admite como máximo ${ATTACHMENTS_MAX_PER_TASK} adjuntos`,
+		{
+			es: `Una tarea admite como máximo ${ATTACHMENTS_MAX_PER_TASK} adjuntos`,
+			en: `A task can have at most ${ATTACHMENTS_MAX_PER_TASK} attachments`,
+		},
 		{ field: "file", limit: ATTACHMENTS_MAX_PER_TASK },
 	);
 
@@ -151,7 +168,8 @@ export async function addAttachmentStream(
 		maxBytes: ATTACHMENT_MAX_BYTES,
 		deadlineMs: ATTACHMENT_READ_DEADLINE_MS,
 	});
-	const name = cleanName(meta.name);
+	const name =
+		cleanName(meta.name) || NO_NAME[await uploaderLocale(ctx, actor)];
 	const row = {
 		id: ctx.newId(),
 		taskId,

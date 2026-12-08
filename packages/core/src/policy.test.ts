@@ -341,10 +341,18 @@ describe("permissions", () => {
 			});
 			await expect(
 				assertCan(ctx, actors.nonMember, "workspace.read", ws()),
-			).rejects.toThrow("No encontramos ese espacio de trabajo");
+			).rejects.toMatchObject({
+				text: {
+					es: expect.stringContaining("No encontramos ese espacio de trabajo"),
+				},
+			});
 			await expect(
 				assertCan(ctx, actors.member, "workspace.manage", ws()),
-			).rejects.toThrow("No tienes permiso para hacer esto");
+			).rejects.toMatchObject({
+				text: {
+					es: expect.stringContaining("No tienes permiso para hacer esto"),
+				},
+			});
 		});
 
 		it("works inside a transaction and reads through tx", async () => {

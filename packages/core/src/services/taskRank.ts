@@ -51,7 +51,10 @@ export async function rankAfter(
 		if (!after)
 			throw new PulsoError(
 				"validation",
-				"La tarea de referencia no está en esa columna de este proyecto",
+				{
+					es: "La tarea de referencia no está en esa columna de este proyecto",
+					en: "The reference task is not in that column of this project",
+				},
 				{ field: "afterTaskId" },
 			);
 		const [next] = await db

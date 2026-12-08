@@ -59,7 +59,7 @@ describe("createTeam / listTeams", () => {
 			createTeam(ctx, as(ana.id), ws, { name: " diseño " }),
 		).rejects.toMatchObject({
 			code: "conflict",
-			message: "Ya existe un equipo con ese nombre",
+			text: { es: "Ya existe un equipo con ese nombre" },
 		});
 	});
 
@@ -151,10 +151,10 @@ describe("updateTeam / deleteTeam", () => {
 		);
 		await expect(deleteTeam(ctx, as(ana.id), "nope")).rejects.toMatchObject({
 			code: "not_found",
-			message: "No encontramos ese equipo",
+			text: { es: "No encontramos ese equipo" },
 		});
 		await expect(deleteTeam(ctx, as(outsider.id), a.id)).rejects.toMatchObject({
-			message: "No encontramos ese equipo",
+			text: { es: "No encontramos ese equipo" },
 		});
 	});
 });
@@ -182,7 +182,7 @@ describe("addTeamMember / removeTeamMember", () => {
 			addTeamMember(ctx, as(ana.id), t.id, off.id),
 		).rejects.toMatchObject({
 			code: "validation",
-			message: "Esa cuenta está desactivada",
+			text: { es: "Esa cuenta está desactivada" },
 			details: { field: "userId" },
 		});
 	});
@@ -196,7 +196,7 @@ describe("addTeamMember / removeTeamMember", () => {
 		);
 		expect(err).toMatchObject({
 			code: "validation",
-			message: "Esa persona no pertenece a este espacio",
+			text: { es: "Esa persona no pertenece a este espacio" },
 			details: { field: "userId" },
 		});
 	});
@@ -210,7 +210,7 @@ describe("addTeamMember / removeTeamMember", () => {
 		);
 		expect(err).toMatchObject({
 			code: "validation",
-			message: "Las personas invitadas no pueden estar en equipos",
+			text: { es: "Las personas invitadas no pueden estar en equipos" },
 			details: { field: "userId" },
 		});
 	});

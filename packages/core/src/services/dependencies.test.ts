@@ -337,7 +337,7 @@ describe("addRelation: transitive cycles", () => {
 			}),
 		);
 		expect(e?.code).toBe("conflict");
-		expect(e?.message).toContain("5.000");
+		expect(e?.text?.es).toContain("5.000");
 		// What tells this refusal apart (the MCP says it in the token owner's language).
 		expect(e?.details).toEqual({ field: "taskId", limit: MAX_CYCLE_EDGES });
 	}, 60_000);

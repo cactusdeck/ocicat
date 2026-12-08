@@ -64,9 +64,16 @@ const zeroProgress = (): MilestoneDTO["progress"] => {
 };
 
 const duplicateName = () =>
-	new PulsoError("conflict", "Ya hay un hito con ese nombre", {
-		field: "name",
-	});
+	new PulsoError(
+		"conflict",
+		{
+			es: "Ya hay un hito con ese nombre",
+			en: "A milestone with that name already exists",
+		},
+		{
+			field: "name",
+		},
+	);
 
 async function assertRoomForOpen(
 	db: DbOrTx,
@@ -86,7 +93,10 @@ async function assertRoomForOpen(
 	if ((row?.n ?? 0) >= MAX_OPEN_MILESTONES)
 		throw new PulsoError(
 			"conflict",
-			`Un espacio puede tener como máximo ${MAX_OPEN_MILESTONES} hitos abiertos`,
+			{
+				es: `Un espacio puede tener como máximo ${MAX_OPEN_MILESTONES} hitos abiertos`,
+				en: `A workspace can have at most ${MAX_OPEN_MILESTONES} open milestones`,
+			},
 			{ limit: MAX_OPEN_MILESTONES },
 		);
 }
@@ -156,7 +166,11 @@ export async function getMilestone(
 	const [dto] = await withProgress(ctx, actor, milestone.workspaceId, [
 		milestone,
 	]);
-	if (!dto) throw new PulsoError("not_found", "No encontramos ese hito");
+	if (!dto)
+		throw new PulsoError("not_found", {
+			es: "No encontramos ese hito",
+			en: "We could not find that milestone",
+		});
 	return dto;
 }
 
@@ -258,7 +272,11 @@ export async function updateMilestone(
 		return { ...milestone, ...changes } as MilestoneRow;
 	});
 	const [dto] = await withProgress(ctx, actor, changed.workspaceId, [changed]);
-	if (!dto) throw new PulsoError("not_found", "No encontramos ese hito");
+	if (!dto)
+		throw new PulsoError("not_found", {
+			es: "No encontramos ese hito",
+			en: "We could not find that milestone",
+		});
 	return dto;
 }
 

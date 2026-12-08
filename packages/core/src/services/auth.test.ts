@@ -84,7 +84,7 @@ describe("login", () => {
 		for (const e of errs) {
 			expect(e).toMatchObject({
 				code: "unauthenticated",
-				message: "Correo o contraseña incorrectos",
+				text: { es: "Correo o contraseña incorrectos" },
 			});
 		}
 	});

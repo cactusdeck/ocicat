@@ -62,7 +62,7 @@ describe("migrate", () => {
 		const err = await migrate(ctx.db).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(PulsoError);
 		expect((err as PulsoError).code).toBe("conflict");
-		expect((err as PulsoError).message).toContain("más nueva");
+		expect((err as PulsoError).text.es).toContain("más nueva");
 	});
 });
 
@@ -393,7 +393,7 @@ describe.each(["sqlite", "postgres"] as const)(
 			}).catch((e: unknown) => e);
 			expect(err).toBeInstanceOf(PulsoError);
 			expect((err as PulsoError).code).toBe("conflict");
-			expect((err as PulsoError).message).toContain(
+			expect((err as PulsoError).text.es).toContain(
 				"datos de una versión más nueva del módulo",
 			);
 			expect((err as PulsoError).details).toEqual({ unknown: ["0001_extra"] });
