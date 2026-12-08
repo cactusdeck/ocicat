@@ -5,11 +5,14 @@ import type { LiveEvent, ServerMessage } from "@cactusdeck/pulso-shared";
 import { serve } from "@hono/node-server";
 import { afterEach } from "vitest";
 import WebSocket from "ws";
+import type { Config } from "../config";
+import { sessionCookieName } from "../http/session";
 import {
 	attachRealtime,
 	type Realtime,
 	type RealtimeOptions,
 } from "../realtime/socket";
+import { TEST_SESSION_COOKIE } from "./client";
 import { bootWork } from "./work";
 
 type Work = Awaited<ReturnType<typeof bootWork>>;
@@ -36,7 +39,11 @@ export class TestSocket {
 	static open(
 		url: string,
 		opts: {
+			/** A session token, sent as the cookie `cookieName` (by default the test app's). */
 			cookie?: string;
+			cookieName?: string;
+			/** The whole `Cookie` header, as written (`cookie` is then ignored). */
+			cookieHeader?: string;
 			bearer?: string;
 			origin?: string | null;
 			autoPong?: boolean;
@@ -44,7 +51,9 @@ export class TestSocket {
 	): Promise<TestSocket> {
 		return new Promise((resolve, reject) => {
 			const headers: Record<string, string> = {};
-			if (opts.cookie) headers.cookie = `pulso_session=${opts.cookie}`;
+			if (opts.cookieHeader !== undefined) headers.cookie = opts.cookieHeader;
+			else if (opts.cookie)
+				headers.cookie = `${opts.cookieName ?? TEST_SESSION_COOKIE}=${opts.cookie}`;
 			if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;
 			const ws = new WebSocket(url, {
 				headers,
@@ -175,6 +184,8 @@ export type RealtimeBoot = Work & {
 	/** `ws://` URL of the endpoint. */
 	wsUrl: string;
 	origin: string;
+	/** The session cookie's name for this app's public URL. */
+	cookieName: string;
 	cookieOf(client: { cookies: Map<string, string> }): string;
 	/**
 	 * Proof that nothing more is on its way to these sockets: each one first
@@ -196,9 +207,10 @@ export type RealtimeBoot = Work & {
  * and `rt.hub.revalidate()` themselves and move time with `ctx.advance`.
  */
 export async function bootRealtime(
-	options: RealtimeOptions = {},
+	options: RealtimeOptions & { config?: Partial<Config> } = {},
 ): Promise<RealtimeBoot> {
-	const w = await bootWork();
+	const { config, ...realtime } = options;
+	const w = await bootWork(config);
 	const server = serve({
 		fetch: w.t.app.fetch,
 		port: 0,
@@ -212,8 +224,8 @@ export async function bootRealtime(
 		config: w.t.config,
 		limits: w.t.limits,
 		intake: w.t.intake,
-		...options,
-		hub: { schedule: () => () => {}, ...options.hub },
+		...realtime,
+		hub: { schedule: () => () => {}, ...realtime.hub },
 	});
 	cleanups.push(async () => {
 		await rt.stop();
@@ -224,8 +236,9 @@ export async function bootRealtime(
 	});
 	const origin = w.t.config.publicUrl;
 	const wsUrl = `ws://127.0.0.1:${port}/api/v1/realtime`;
+	const cookieName = sessionCookieName(w.t.config.publicUrl);
 	const cookieOf = (client: { cookies: Map<string, string> }) =>
-		client.cookies.get("pulso_session") ?? "";
+		client.cookies.get(cookieName) ?? "";
 	return {
 		...w,
 		rt,
@@ -237,6 +250,7 @@ export async function bootRealtime(
 		port,
 		wsUrl,
 		origin,
+		cookieName,
 		cookieOf,
 		async flush(...socks) {
 			for (const s of socks) await s.fence(w.ws.id);
@@ -257,6 +271,7 @@ export async function bootRealtime(
 		async connect(who, opts = {}) {
 			const s = await TestSocket.open(wsUrl, {
 				cookie: cookieOf(who),
+				cookieName,
 				origin: opts.origin === undefined ? origin : opts.origin,
 				...(opts.autoPong === undefined ? {} : { autoPong: opts.autoPong }),
 			});

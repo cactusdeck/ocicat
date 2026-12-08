@@ -1,7 +1,7 @@
 import { runTx } from "@cactusdeck/pulso-core";
 import { InstanceDTO, PulsoError, PulsoJson } from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
-import { makeTestApp } from "../testing/client";
+import { makeTestApp, SETUP_BODY } from "../testing/client";
 import { deferred } from "../testing/shutdown";
 import { type SampleOptions, sampleExtension } from "./testing/sampleExtension";
 import type { HostApi, LoginMethod } from "./types";
@@ -27,8 +27,8 @@ const ACME_PUBLISHED = {
 	href: `${EXT}/acme/start`,
 };
 
-async function world() {
-	const t = await makeTestApp();
+async function world(config: Parameters<typeof makeTestApp>[0] = {}) {
+	const t = await makeTestApp(config);
 	const anon = t.client({ origin: null });
 	const instance = async () =>
 		InstanceDTO.parse((await anon.get("/instance")).body);
@@ -40,12 +40,18 @@ async function world() {
 		expect(b.methods).toEqual(a);
 		return a;
 	};
+	let last: ReturnType<typeof sampleExtension> | null = null;
 	const activate = async (options: SampleOptions = {}) => {
 		const ext = sampleExtension(options);
+		last = ext;
 		expect((await t.extensions.activate(ext)).state).toBe("active");
 		return ext.probe.host as HostApi;
 	};
-	return { t, instance, buttons, activate };
+	const probe = () => {
+		if (!last) throw new Error("nothing activated");
+		return last.probe;
+	};
+	return { t, instance, buttons, activate, probe };
 }
 
 /** `n` valid buttons with ids `b0`, `b1`… */
@@ -63,6 +69,31 @@ describe("host.publicUrl", () => {
 		expect(host.publicUrl).toBe(w.t.config.publicUrl);
 		expect(new URL(host.publicUrl).origin).toBe(host.publicUrl);
 		expect(host.publicUrl.endsWith("/")).toBe(false);
+	});
+});
+
+describe("host.auth.sessionCookie", () => {
+	it("names the cookie signIn sets: __Host-pulso_session on https, pulso_session on http", async () => {
+		for (const [publicUrl, name] of [
+			["https://pulso.test", "__Host-pulso_session"],
+			["http://localhost:3000", "pulso_session"],
+		] as const) {
+			const w = await world({ publicUrl });
+			const host = await w.activate();
+			expect(host.auth.sessionCookie).toBe(name);
+			const admin = w.t.client({ origin: publicUrl });
+			const done = await admin.post<{ user: { id: string } }>(
+				"/setup",
+				SETUP_BODY,
+			);
+			const anon = w.t.client({ origin: null });
+			const probe = w.probe();
+			probe.signInAs = done.body.user.id;
+			const res = await anon.get(`${EXT}/login/start`);
+			expect(res.status).toBe(302);
+			const set = res.res.headers.getSetCookie().map((l) => l.split("=", 1)[0]);
+			expect(set).toEqual([name]);
+		}
 	});
 });
 

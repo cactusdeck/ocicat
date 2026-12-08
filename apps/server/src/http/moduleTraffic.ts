@@ -4,7 +4,7 @@ import {
 	UNREADABLE,
 } from "@cactusdeck/pulso-shared";
 import type { ExtensionCall } from "../extensions/host";
-import { SESSION_COOKIE } from "./session";
+import { SESSION_COOKIE_NAMES } from "./session";
 
 // What crosses the boundary between Pulso and a module's routes.
 
@@ -14,20 +14,25 @@ const BEARER_WORD = /\bbearer\b/i;
 export const carriesBearer = (headers: Headers): boolean =>
 	BEARER_WORD.test(headers.get("authorization") ?? "");
 
+/** A `Cookie` pair that mentions a session cookie's name, under either name. */
+const isSessionPair = (pair: string): boolean =>
+	SESSION_COOKIE_NAMES.some((name) => pair.includes(name));
+
 /**
- * The headers a module gets: never Pulso's session cookie nor a Bearer, and
- * for a public post no cookie and no `Authorization` at all.
+ * The headers a module gets: never Pulso's session cookie (under either name,
+ * whatever the installation uses) nor a Bearer, and for a public post no
+ * cookie and no `Authorization` at all.
  */
 export function forwardedHeaders(sent: Headers, publicPost: boolean): Headers {
 	const headers = new Headers(sent);
 	if (publicPost || carriesBearer(sent)) headers.delete("authorization");
 	if (publicPost) headers.delete("cookie");
 	const cookie = headers.get("cookie");
-	if (cookie?.includes(SESSION_COOKIE)) {
+	if (cookie !== null && isSessionPair(cookie)) {
 		const others = cookie
 			.split(";")
 			.map((pair) => pair.trim())
-			.filter((pair) => pair !== "" && !pair.includes(SESSION_COOKIE));
+			.filter((pair) => pair !== "" && !isSessionPair(pair));
 		if (others.length > 0) headers.set("cookie", others.join("; "));
 		else headers.delete("cookie");
 	}

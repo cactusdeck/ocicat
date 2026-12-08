@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	makeTestApp,
 	SETUP_BODY,
+	TEST_SESSION_COOKIE,
 	type TestApp,
 	type TestClient,
 } from "../../testing/client";
@@ -140,15 +141,15 @@ describe("POST /auth/login replaces the current session", () => {
 	it("ends the session the request arrived with", async () => {
 		const t = await makeTestApp();
 		const c = await setupDone(t);
-		const first = c.cookies.get("pulso_session") ?? "";
+		const first = c.cookies.get(TEST_SESSION_COOKIE) ?? "";
 		const login = await c.post("/auth/login", {
 			email: SETUP_BODY.email,
 			password: SETUP_BODY.password,
 		});
 		expect(login.status).toBe(200);
-		expect(c.cookies.get("pulso_session")).not.toBe(first);
+		expect(c.cookies.get(TEST_SESSION_COOKIE)).not.toBe(first);
 		const old = t.client();
-		old.cookies.set("pulso_session", first);
+		old.cookies.set(TEST_SESSION_COOKIE, first);
 		expect((await old.get("/auth/me")).status).toBe(401);
 		expect((await c.get("/auth/me")).status).toBe(200);
 	});
@@ -168,7 +169,7 @@ describe("POST /setup", () => {
 		});
 		expect(res.body.workspace.slug).toBe("equipo-uno");
 		const cookie = res.res.headers.get("set-cookie") ?? "";
-		expect(cookie).toContain("pulso_session=");
+		expect(cookie.startsWith(`${TEST_SESSION_COOKIE}=`)).toBe(true);
 		expect(cookie).toContain("HttpOnly");
 		expect(cookie).toContain("SameSite=Lax");
 		expect(JSON.stringify(res.body)).not.toContain("sessionToken");
@@ -583,11 +584,11 @@ describe("POST /auth/login and /auth/logout", () => {
 	it("logout answers 204, clears the cookie and ends the session", async () => {
 		const t = await makeTestApp();
 		const c = await setupDone(t);
-		const token = c.cookies.get("pulso_session") ?? "";
+		const token = c.cookies.get(TEST_SESSION_COOKIE) ?? "";
 		const res = await c.post("/auth/logout", {});
 		expect(res.status).toBe(204);
 		const cookie = res.res.headers.get("set-cookie") ?? "";
-		expect(cookie).toContain("pulso_session=;");
+		expect(cookie).toContain(`${TEST_SESSION_COOKIE}=;`);
 		expect(cookie).toContain("Max-Age=0");
 		expect(cookie).toContain("HttpOnly");
 		expect(cookie).toContain("SameSite=Lax");
@@ -595,7 +596,7 @@ describe("POST /auth/login and /auth/logout", () => {
 		expect(cookie).toContain("Secure");
 		const replay = await t
 			.client()
-			.get("/auth/me", { cookie: `pulso_session=${token}` });
+			.get("/auth/me", { cookie: `${TEST_SESSION_COOKIE}=${token}` });
 		expect(replay.status).toBe(401);
 	});
 

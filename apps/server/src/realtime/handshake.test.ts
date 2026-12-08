@@ -1,10 +1,11 @@
 import { connect } from "node:net";
 import { describe, expect, it, vi } from "vitest";
+import { mintToken } from "../testing/bearer";
 import { bootRealtime, TestSocket } from "../testing/realtime";
 
 async function refused(
 	url: string,
-	opts: { cookie?: string; origin?: string | null },
+	opts: Parameters<typeof TestSocket.open>[1],
 ): Promise<number> {
 	try {
 		await TestSocket.open(url, opts);
@@ -145,5 +146,68 @@ describe("GET /api/v1/realtime: handshake, auth and origin", () => {
 		await flipTask(r, r.open.id, task.id);
 		await r.flush(s);
 		expect(s.events()).toEqual([]);
+	});
+});
+
+describe("GET /api/v1/realtime: the session cookie's name", () => {
+	it("on https only __Host-pulso_session opens; plain ones planted ahead hide nothing and are no credential", async () => {
+		const r = await bootRealtime();
+		expect(r.cookieName).toBe("__Host-pulso_session");
+		const ana = r.cookieOf(r.ana);
+		expect(ana).not.toBe("");
+		expect(
+			await refused(r.wsUrl, {
+				cookieHeader: `pulso_session=${ana}`,
+				origin: r.origin,
+			}),
+		).toBe(401);
+		const junk = Array.from({ length: 6 }, (_, i) => `pulso_session=j${i}`);
+		const s = await TestSocket.open(r.wsUrl, {
+			cookieHeader: [
+				...junk,
+				`pulso_session=${r.cookieOf(r.bea.client)}`,
+				`__Host-pulso_session=${ana}`,
+			].join("; "),
+			origin: r.origin,
+		});
+		expect((await s.hello()).kind).toBe("hello");
+		const tok = await mintToken(r.ana, r.ws.id);
+		const withToken = await TestSocket.open(r.wsUrl, {
+			bearer: tok.token,
+			cookieHeader: "pulso_session=planted",
+			origin: null,
+		});
+		expect((await withToken.hello()).kind).toBe("hello");
+		expect(
+			await refused(r.wsUrl, {
+				bearer: tok.token,
+				cookieHeader: "__Host-pulso_session=x",
+				origin: null,
+			}),
+		).toBe(400);
+	});
+
+	it("on http (localhost) the plain name opens, as before, and with a Bearer is 400", async () => {
+		const r = await bootRealtime({
+			config: { publicUrl: "http://localhost:3000" },
+		});
+		expect(r.cookieName).toBe("pulso_session");
+		const s = await r.connect(r.ana, { watch: false });
+		expect(s.messages[0]?.kind).toBe("hello");
+		expect(
+			await refused(r.wsUrl, {
+				cookie: r.cookieOf(r.ana),
+				cookieName: "__Host-pulso_session",
+				origin: r.origin,
+			}),
+		).toBe(401);
+		const tok = await mintToken(r.ana, r.ws.id);
+		expect(
+			await refused(r.wsUrl, {
+				bearer: tok.token,
+				cookieHeader: "pulso_session=x",
+				origin: null,
+			}),
+		).toBe(400);
 	});
 });

@@ -12,8 +12,9 @@ import { sampleExtension } from "../../extensions/testing/sampleExtension";
 import type { ExtEnv, ExtensionParts, HostApi } from "../../extensions/types";
 import { shutdownInOrder } from "../../shutdown";
 import { bearer, mintToken } from "../../testing/bearer";
-import { createClient } from "../../testing/client";
+import { createClient, TEST_SESSION_COOKIE } from "../../testing/client";
 import { bootWork } from "../../testing/work";
+import { sessionCookieName } from "../session";
 
 // The boundary between Pulso and a module's routes: who the caller is, what
 // crosses it in both directions, and what a deactivation may leave behind.
@@ -76,8 +77,9 @@ async function world(
 			origin: null,
 			...(ip ? { ip } : {}),
 		});
+	const cookieName = sessionCookieName(w.t.config.publicUrl);
 	const cookieOf = (c: typeof w.ana) => ({
-		cookie: `pulso_session=${c.cookies.get("pulso_session")}`,
+		cookie: `${cookieName}=${c.cookies.get(cookieName)}`,
 	});
 	const sessions = async (userId: string) =>
 		(
@@ -391,11 +393,13 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 
 	it("not the session cookie, whatever its place; the others do", async () => {
 		const w = await seeing();
-		const session = w.ana.cookies.get("pulso_session");
+		const session = w.ana.cookies.get(TEST_SESSION_COOKIE);
 		for (const cookie of [
-			`pulso_session=${session}; own=1`,
-			`own=1; pulso_session=${session}`,
-			`own=1;pulso_session=${session}; pulso_session=x`,
+			`__Host-pulso_session=${session}; own=1`,
+			`own=1; __Host-pulso_session=${session}`,
+			`own=1;__Host-pulso_session=${session}; __Host-pulso_session=x`,
+			`pulso_session=x; __Host-pulso_session=${session}; own=1`,
+			`own=1; __Host-pulso_session=${session}; pulso_session=x`,
 		]) {
 			const res = await w.script().get(`${EXT}/seen`, { cookie });
 			expect(res.body).toEqual({
@@ -405,6 +409,34 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 				authorization: false,
 				signedIn: true,
 			});
+		}
+	});
+
+	it("on http neither name crosses either: the plain one is the session there", async () => {
+		const local = "http://localhost:3000";
+		const w = await world(
+			(routes) => {
+				routes.get("/seen", (c) => {
+					const cookie = c.req.header("cookie") ?? "";
+					return c.json({
+						session: cookie.includes("pulso_session"),
+						own: /(^|; ?)own=1($|;)/.test(cookie),
+						signedIn: c.env.actor !== null,
+					});
+				});
+			},
+			{},
+			{ publicUrl: local },
+		);
+		const session = w.ana.cookies.get("pulso_session");
+		expect(session).toBeTruthy();
+		const c = createClient(w.t.app, local, { origin: null });
+		for (const cookie of [
+			`pulso_session=${session}; own=1`,
+			`own=1; __Host-pulso_session=x; pulso_session=${session}`,
+		]) {
+			const res = await c.get(`${EXT}/seen`, { cookie });
+			expect(res.body).toEqual({ session: false, own: true, signedIn: true });
 		}
 	});
 
@@ -919,7 +951,7 @@ describe("publicPosts", { timeout: 30_000 }, () => {
 		const res = await c.post(ACS, "SAMLResponse=abc", { origin: FOREIGN });
 		expect(res.status).toBe(302);
 		expect(res.res.headers.get("location")).toBe("https://pulso.test/w/acme");
-		expect(c.cookies.has("pulso_session")).toBe(true);
+		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(true);
 		const me = await c.get("/auth/me");
 		expect(me.status).toBe(200);
 		expect(me.text).toContain(w.gus.user.id);

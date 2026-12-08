@@ -19,7 +19,7 @@ import {
 	moduleError,
 	untilSent,
 } from "../moduleTraffic";
-import { type AppEnv, requireActor, SESSION_COOKIE } from "../session";
+import { type AppEnv, requireActor, sessionCookieName } from "../session";
 
 const API = "/api/v1";
 const API_EXT = `${API}/ext`;
@@ -187,9 +187,11 @@ function servedAsset(
  */
 export function extensionAssetRoutes({
 	ctx,
+	config,
 	extensions,
 }: RouteDeps): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
+	const cookieName = sessionCookieName(config.publicUrl);
 
 	const missing = (c: Context) => {
 		// Never let a cache keep the 404 of a signed-out visitor at the chunk's address.
@@ -199,7 +201,7 @@ export function extensionAssetRoutes({
 
 	routes.get("/ext/:id/:hash/*", async (c) => {
 		if (c.req.header("authorization") !== undefined) return missing(c);
-		const token = getCookie(c, SESSION_COOKIE);
+		const token = getCookie(c, cookieName);
 		if (!token || !(await resolveSession(ctx, token))) return missing(c);
 		const call = extensions?.enter();
 		if (!call) return missing(c);

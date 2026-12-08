@@ -8,14 +8,14 @@ import { createExtensionHost, type ExtensionHost } from "../extensions/host";
 import type { Extension } from "../extensions/types";
 import { createApp } from "../http/app";
 import { createLimits, type Limits } from "../http/limits";
-import type { AppEnv } from "../http/session";
+import { type AppEnv, sessionCookieName } from "../http/session";
 import { createImportJobs, type ImportJobs } from "../importJobs";
 import { createIntake, type Intake } from "../intake";
 import { TRUSTED_KEYS, type TrustedKeys } from "../license/keys";
 import { createLicenseManager, type LicenseManager } from "../license/manager";
 import { createMcp, type Mcp } from "../mcp/server";
 import type { Providers } from "../oauth/providers";
-import { testConfig } from "../testing";
+import { TEST_PUBLIC_URL, testConfig } from "../testing";
 import type { WebhookPost } from "../webhooks";
 
 export type ApiResponse<T = unknown> = {
@@ -27,6 +27,13 @@ export type ApiResponse<T = unknown> = {
 };
 
 type Headers_ = Record<string, string>;
+
+/**
+ * The session cookie's name in a test app left at its default public URL
+ * (https: `__Host-pulso_session`). A test on another URL asks
+ * `sessionCookieName(t.config.publicUrl)`.
+ */
+export const TEST_SESSION_COOKIE = sessionCookieName(TEST_PUBLIC_URL);
 
 export type TestClient = {
 	/** Cookie jar: name -> value. */
@@ -289,7 +296,10 @@ export async function makeTestApp(
 				password: SETUP_BODY.password,
 			});
 			const c = client(ip ? { ip } : {});
-			c.cookies.set("pulso_session", accepted.sessionToken ?? "");
+			c.cookies.set(
+				sessionCookieName(config.publicUrl),
+				accepted.sessionToken ?? "",
+			);
 			return { client: c, user: accepted.user };
 		},
 	};

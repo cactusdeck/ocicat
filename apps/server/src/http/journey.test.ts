@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { buildCtx } from "../ctx";
 import { openDatabase } from "../db";
 import { testConfig } from "../testing";
-import { createClient, makeTestApp, SETUP_BODY } from "../testing/client";
+import {
+	createClient,
+	makeTestApp,
+	SETUP_BODY,
+	TEST_SESSION_COOKIE,
+} from "../testing/client";
 import { createApp } from "./app";
 
 describe("accounts journey over HTTP", () => {
@@ -141,9 +146,9 @@ describe("accounts journey over HTTP", () => {
 			}),
 		);
 		const sessionTokens = [
-			ana.cookies.get("pulso_session"),
-			bea.cookies.get("pulso_session"),
-			finalClient.cookies.get("pulso_session"),
+			ana.cookies.get(TEST_SESSION_COOKIE),
+			bea.cookies.get(TEST_SESSION_COOKIE),
+			finalClient.cookies.get(TEST_SESSION_COOKIE),
 		];
 		expect(
 			sessionTokens.every((v) => typeof v === "string" && v.length > 10),

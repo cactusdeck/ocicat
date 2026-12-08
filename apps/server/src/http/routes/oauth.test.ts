@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProviderClient, ProviderIdentity } from "../../oauth/providers";
-import { makeTestApp, SETUP_BODY } from "../../testing/client";
+import {
+	makeTestApp,
+	SETUP_BODY,
+	TEST_SESSION_COOKIE,
+} from "../../testing/client";
 import { sanitizeNext } from "./oauth";
 
 const IDENTITY: ProviderIdentity = {
@@ -167,7 +171,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(provider.exchanged).toHaveLength(1);
 		expect(provider.exchanged[0]?.code).toBe("abc");
 		expect(c.cookies.has("pulso_oauth")).toBe(false);
-		expect(c.cookies.get("pulso_session")).toBeTruthy();
+		expect(c.cookies.get(TEST_SESSION_COOKIE)).toBeTruthy();
 		const me = await c.get<{ user: { email: string } }>("/auth/me");
 		expect(me.body.user.email).toBe(SETUP_BODY.email);
 		const cleared = res.res.headers.get("set-cookie") ?? "";
@@ -194,7 +198,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		expect(loc(res)).toBe("https://pulso.test/login?error=expired");
 		expect(provider.exchanged).toHaveLength(0);
 		expect(c.cookies.has("pulso_oauth")).toBe(false);
-		expect(c.cookies.has("pulso_session")).toBe(false);
+		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(false);
 		// the right state no longer works: single use
 		const retry = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		expect(loc(retry)).toBe("https://pulso.test/login?error=expired");
@@ -286,7 +290,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
-		expect(c.cookies.has("pulso_session")).toBe(false);
+		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(false);
 	});
 
 	it("a stranger without an invitation is forbidden", async () => {
@@ -298,7 +302,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { c, state } = await begin(t);
 		const res = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		expect(loc(res)).toBe("https://pulso.test/login?error=forbidden");
-		expect(c.cookies.has("pulso_session")).toBe(false);
+		expect(c.cookies.has(TEST_SESSION_COOKIE)).toBe(false);
 	});
 
 	it("an invitation token travels through the cookie and creates the account", async () => {
@@ -445,7 +449,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			expect(loc(res)).toBe(
 				`https://pulso.test/invite/${encodeURIComponent(token)}`,
 			);
-			expect(c.cookies.get("pulso_session")).toBeTruthy();
+			expect(c.cookies.get(TEST_SESSION_COOKIE)).toBeTruthy();
 		});
 
 		it("not applied: goes to the invite page with the cookie's token, encoded", async () => {
@@ -456,7 +460,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			expect(loc(res)).toBe(
 				`https://pulso.test/invite/${encodeURIComponent(token)}`,
 			);
-			expect(c.cookies.get("pulso_session")).toBeTruthy();
+			expect(c.cookies.get(TEST_SESSION_COOKIE)).toBeTruthy();
 		});
 	});
 });

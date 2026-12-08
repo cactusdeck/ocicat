@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mintToken } from "../testing/bearer";
+import { TEST_SESSION_COOKIE } from "../testing/client";
 import { bootMcp, call, INITIALIZE } from "../testing/mcp";
 
 const METADATA =
@@ -44,10 +45,35 @@ describe("/mcp authentication", () => {
 			token: tok.token,
 			body: INITIALIZE,
 			headers: {
-				cookie: `pulso_session=${r.ana.cookies.get("pulso_session")}`,
+				cookie: `${TEST_SESSION_COOKIE}=${r.ana.cookies.get(TEST_SESSION_COOKIE)}`,
 			},
 		});
 		expect(res.status).toBe(400);
+	});
+
+	it("refuses only the installation's session cookie with a Bearer: on https a plain one is no credential", async () => {
+		const r = await bootMcp();
+		const tok = await mintToken(r.ana, r.ws.id);
+		const plain = await r.raw({
+			token: tok.token,
+			body: INITIALIZE,
+			headers: { cookie: "pulso_session=x" },
+		});
+		expect(plain.status).toBe(200);
+		const prefixed = await r.raw({
+			token: tok.token,
+			body: INITIALIZE,
+			headers: { cookie: "__Host-pulso_session=x" },
+		});
+		expect(prefixed.status).toBe(400);
+		const local = await bootMcp({ publicUrl: "http://localhost:3000" });
+		const own = await mintToken(local.ana, local.ws.id);
+		const mixed = await local.raw({
+			token: own.token,
+			body: INITIALIZE,
+			headers: { cookie: "pulso_session=x" },
+		});
+		expect(mixed.status).toBe(400);
 	});
 
 	it("a session is closed to every other token (404) even with the right id", async () => {

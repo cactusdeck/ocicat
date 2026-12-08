@@ -120,6 +120,15 @@ Pulso necesita saber la dirección real de quien se conecta (para limitar intent
 
 Con `1` y Pulso expuesto sin proxy, cualquiera puede inventarse su dirección y saltarse los límites.
 
+## Cookie de sesión
+
+El nombre de la cookie de sesión sale **solo de `PULSO_PUBLIC_URL`**, nunca de lo que diga la petición (`Host`, `X-Forwarded-Proto`):
+
+- **Con `https://`** la sesión va en `__Host-pulso_session`, con `Secure`, `Path=/` y sin `Domain`. El navegador no deja que otro sitio la ponga ni la pise, tampoco un subdominio hermano (`blog.miempresa.com` junto a `tablero.miempresa.com`). Una cookie `pulso_session` sin prefijo no vale como sesión en https, aunque llegue: Pulso la ignora (y al cerrar sesión borra la que haya dejado su propio dominio).
+- **Con `http://localhost`** (desarrollo) va en `pulso_session`, porque los navegadores rechazan una cookie `__Host-` que no sea `Secure`. Ahí un subdominio hermano sí podría plantar una cookie con ese nombre, pero `http://` solo se admite en `localhost`.
+- Detrás de un proxy que termina https (Caddy o una plataforma) no hay nada que ajustar: cuenta la dirección pública.
+- **Cambiar entre `http://` y `https://` cambia el nombre**: todos tienen que volver a iniciar sesión una vez.
+
 ## Zona horaria
 
 ### `PULSO_TIMEZONE`

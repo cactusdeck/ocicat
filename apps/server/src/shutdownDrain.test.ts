@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { sampleExtension } from "./extensions/testing/sampleExtension";
 import type { BeforeTool, ExtEnv, HostApi } from "./extensions/types";
 import { mintToken } from "./testing/bearer";
+import { TEST_SESSION_COOKIE } from "./testing/client";
 import { bootMcp, INITIALIZE } from "./testing/mcp";
 import { bootRealtime, TestSocket } from "./testing/realtime";
 import { deferred, sleep, startShutdown, within } from "./testing/shutdown";
@@ -52,8 +53,8 @@ async function world(
 		projectId: r.open.id,
 		title: "T",
 	});
-	const cookie = `pulso_session=${r.ana.cookies.get("pulso_session")}`;
-	const beaCookie = `pulso_session=${r.bea.client.cookies.get("pulso_session")}`;
+	const cookie = `${TEST_SESSION_COOKIE}=${r.ana.cookies.get(TEST_SESSION_COOKIE)}`;
+	const beaCookie = `${TEST_SESSION_COOKIE}=${r.bea.client.cookies.get(TEST_SESSION_COOKIE)}`;
 	const origin = r.t.config.publicUrl;
 	const token = await mintToken(r.ana, r.ws.id);
 	const init = await r.raw({ token: token.token, body: INITIALIZE });

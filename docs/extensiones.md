@@ -145,7 +145,7 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 
 ## HTTP
 
-- Las rutas del módulo pasan antes por la comprobación de origen de Pulso y por la sesión o el token. Quién llama está en `c.env.actor` (una copia; `null` es nadie) y su IP en `c.env.clientIp` (según `PULSO_TRUST_PROXY`). El módulo **nunca** recibe la cookie de sesión ni un `Bearer`.
+- Las rutas del módulo pasan antes por la comprobación de origen de Pulso y por la sesión o el token. Quién llama está en `c.env.actor` (una copia; `null` es nadie) y su IP en `c.env.clientIp` (según `PULSO_TRUST_PROXY`). El módulo **nunca** recibe la cookie de sesión (con ninguno de sus dos nombres, `__Host-pulso_session` ni `pulso_session`) ni un `Bearer`.
 - Un token solo entra en las rutas de `bearerRules`, como `["GET", "/items/:"]`.
 - `publicPosts` son rutas `POST` exactas que otro sitio puede llamar (un ACS de SAML, un `form_post`). Llegan **siempre como anónimas**: sin actor, cookie ni `Authorization`. El `state` o el `RelayState` se guardan en el servidor; para atarlos al navegador hace falta un paso `GET` antes de `signIn`.
 - Un cuerpo de más de **10 MB** se corta (413). La CSP de las respuestas del módulo y su límite por IP son cosa del módulo.
@@ -155,6 +155,7 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 ### Inicio de sesión
 
 - `host.auth.signIn(c, userId, { next })` crea la sesión, pone la cookie, cierra la sesión anterior del navegador y redirige a `next` (una ruta de la aplicación; si no, `/`).
+- `host.auth.sessionCookie` es el nombre de la cookie que pone `signIn` en esta instalación: `__Host-pulso_session` si `host.publicUrl` es https, `pulso_session` con `http://localhost`. Sirve para leer la sesión nueva en el `Set-Cookie` de la respuesta de `signIn`; no escribas el nombre a mano.
 - Solo funciona **dentro del contexto asíncrono del manejador que recibió la petición**, con sus `await`. Otro contexto, trabajo sacado de él, una petición reconstruida o clonada, o una que llegó con token: `forbidden`.
 - `createSession` y `signInPerson` de core no pasan por estas guardas: el inicio de sesión va siempre por `host.auth.signIn`.
 - Sus rechazos traen texto de Pulso, para el módulo: no se los reenvíes tal cual a una persona.

@@ -157,7 +157,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
 	// An extension's `publicPosts` are posted to from other sites: the one
 	// exception to the three gates below, and nobody's.
 	app.use("/api/*", markPublicPost(deps.extensions));
-	app.use("/api/*", unlessPublicPost(bearerGuard()));
+	app.use("/api/*", unlessPublicPost(bearerGuard(deps.config.publicUrl)));
 	app.use("/api/*", unlessPublicPost(originCheck(deps.config)));
 	app.use("/api/*", unlessPublicPost(sessionMiddleware(routeDeps)));
 

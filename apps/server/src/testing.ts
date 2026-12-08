@@ -72,10 +72,13 @@ export function filesUnder(dir: string): string[] {
  * `<dataDir>/pulso.db` (also when `overrides` moves `dataDir`) unless
  * `overrides.database` says otherwise.
  */
+/** The test apps' public URL unless a test sets another: https, as an installation. */
+export const TEST_PUBLIC_URL = "https://pulso.test";
+
 export function testConfig(overrides: Partial<Config> = {}): Config {
 	const dataDir = overrides.dataDir ?? join(tempDir(), "data");
 	return {
-		publicUrl: "https://pulso.test",
+		publicUrl: TEST_PUBLIC_URL,
 		port: 3000,
 		dataDir,
 		database: { dialect: "sqlite", path: join(dataDir, "pulso.db") },

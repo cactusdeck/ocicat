@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shutdownInOrder } from "../shutdown";
 import { mintToken } from "../testing/bearer";
-import { createClient } from "../testing/client";
+import { createClient, TEST_SESSION_COOKIE } from "../testing/client";
 import { ask, bootMcp } from "../testing/mcp";
 import { sampleExtension } from "./testing/sampleExtension";
 import type { BeforeTool, ExtEnv, ExtensionTool } from "./types";
@@ -95,7 +95,7 @@ describe("an abandoned call", { timeout: 30_000 }, () => {
 		const mcp = await r.connect(token.token);
 		// What the client says of a stream cut by the shutdown is not the point.
 		mcp.onerror = () => {};
-		const cookie = `pulso_session=${r.ana.cookies.get("pulso_session")}`;
+		const cookie = `${TEST_SESSION_COOKIE}=${r.ana.cookies.get(TEST_SESSION_COOKIE)}`;
 		const web = r.t.extensions.published().extension?.web as string;
 
 		const http = [

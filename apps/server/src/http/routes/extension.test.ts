@@ -21,7 +21,11 @@ import {
 import type { ExtEnv, HostApi } from "../../extensions/types";
 import { tempDir } from "../../testing";
 import { bearer, mintToken } from "../../testing/bearer";
-import { createClient, SETUP_BODY } from "../../testing/client";
+import {
+	createClient,
+	SETUP_BODY,
+	TEST_SESSION_COOKIE,
+} from "../../testing/client";
 import { bootWork } from "../../testing/work";
 import { contentSecurityPolicy } from "../securityHeaders";
 
@@ -65,7 +69,7 @@ async function world(
 				.where(eq(schema.sessions.userId, userId))
 		).length;
 	const cookieOf = (c: typeof w.ana) => ({
-		cookie: `pulso_session=${c.cookies.get("pulso_session")}`,
+		cookie: `${TEST_SESSION_COOKIE}=${c.cookies.get(TEST_SESSION_COOKIE)}`,
 	});
 	/** A request whose URL nobody normalized (a listener that would not). */
 	const unnormalized = (path: string, headers: Record<string, string>) => {
@@ -863,9 +867,13 @@ describe("GET /ext/:id/:hash/*", { timeout: 30_000 }, () => {
 		const token = await mintToken(w.ana, w.ws.id);
 		const cases: [string, Record<string, string>][] = [
 			["nobody", {}],
-			["a made up cookie", { cookie: "pulso_session=nope" }],
-			["an empty cookie", { cookie: "pulso_session=" }],
-			["a token as cookie", { cookie: `pulso_session=${token.token}` }],
+			["a made up cookie", { cookie: "__Host-pulso_session=nope" }],
+			["an empty cookie", { cookie: "__Host-pulso_session=" }],
+			["a token as cookie", { cookie: `__Host-pulso_session=${token.token}` }],
+			[
+				"the session under the plain name (https)",
+				{ cookie: `pulso_session=${w.ana.cookies.get(TEST_SESSION_COOKIE)}` },
+			],
 			["a token", bearer(token.token)],
 			[
 				"a session and a token",

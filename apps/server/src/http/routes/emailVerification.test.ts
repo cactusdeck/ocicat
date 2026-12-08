@@ -3,7 +3,12 @@ import type { MeDTO } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../../testing/bearer";
-import { makeTestApp, SETUP_BODY, type TestApp } from "../../testing/client";
+import {
+	makeTestApp,
+	SETUP_BODY,
+	TEST_SESSION_COOKIE,
+	type TestApp,
+} from "../../testing/client";
 
 type ErrorBody = { error: { code: string; message: string } };
 
@@ -80,10 +85,10 @@ describe("POST /auth/me/verify-email", () => {
 	it("5 an hour per person: the 6th is 429 even from another address, and an hour later it works", async () => {
 		const { t, ana } = await boot();
 		// Each request comes from its own address with Ana's session.
-		const cookie = ana.cookies.get("pulso_session") ?? "";
+		const cookie = ana.cookies.get(TEST_SESSION_COOKIE) ?? "";
 		const from = (ip: string) => {
 			const c = t.client({ ip });
-			c.cookies.set("pulso_session", cookie);
+			c.cookies.set(TEST_SESSION_COOKIE, cookie);
 			return c;
 		};
 		for (let i = 0; i < 5; i++)
@@ -128,9 +133,9 @@ describe("POST /auth/me/verify-email", () => {
 		expect(res.status).toBe(429);
 		expect(res.body.error.code).toBe("rate_limited");
 		// From another address Eva still gets hers.
-		const cookie = eva.cookies.get("pulso_session") ?? "";
+		const cookie = eva.cookies.get(TEST_SESSION_COOKIE) ?? "";
 		const elsewhere = t.client({ ip: "198.51.100.7" });
-		elsewhere.cookies.set("pulso_session", cookie);
+		elsewhere.cookies.set(TEST_SESSION_COOKIE, cookie);
 		expect((await elsewhere.post("/auth/me/verify-email")).status).toBe(200);
 	});
 });

@@ -128,7 +128,7 @@ describe("a failure after the upgrade", () => {
 					"Sec-WebSocket-Version": "13",
 					"Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
 					Origin: r.origin,
-					Cookie: `pulso_session=${r.cookieOf(r.ana)}`,
+					Cookie: `${r.cookieName}=${r.cookieOf(r.ana)}`,
 				},
 			});
 			req.on("upgrade", (_res, socket, head) => {

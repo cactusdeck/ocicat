@@ -9,7 +9,7 @@ import type {
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { bearer, mintToken } from "../testing/bearer";
-import { createClient } from "../testing/client";
+import { createClient, TEST_SESSION_COOKIE } from "../testing/client";
 import { bootMcp, INITIALIZE } from "../testing/mcp";
 import { bootWork } from "../testing/work";
 import { bearerAllowed } from "./bearer";
@@ -179,6 +179,40 @@ describe("Bearer authentication of the REST API", () => {
 		expect(get.text).not.toContain(tok.token);
 	});
 
+	it("the mixed-credential refusal reads the installation's cookie name only", async () => {
+		const s = await setup();
+		const tok = await mintToken(s.ana, s.ws.id);
+		const session = s.ana.cookies.get(TEST_SESSION_COOKIE) ?? "";
+		expect(session).not.toBe("");
+		// https: a plain `pulso_session` is no credential here (a sibling may plant it).
+		const plain = await s
+			.anon()
+			.get("/workspaces", { ...bearer(tok.token), cookie: "pulso_session=x" });
+		expect(plain.status).toBe(200);
+		const prefixed = await s.anon().get("/workspaces", {
+			...bearer(tok.token),
+			cookie: `__Host-pulso_session=${session}`,
+		});
+		expect(prefixed.status).toBe(400);
+		// http (localhost): the plain name is the session, so it is refused.
+		const w = await bootWork({ publicUrl: "http://localhost:3000" });
+		const local = await mintToken(w.ana, w.ws.id);
+		const c = createClient(w.t.app, w.t.config.publicUrl, { origin: null });
+		const mixed = await c.get("/workspaces", {
+			...bearer(local.token),
+			cookie: "pulso_session=x",
+		});
+		expect(mixed.status).toBe(400);
+		expect(
+			(
+				await c.get("/workspaces", {
+					...bearer(local.token),
+					cookie: "__Host-pulso_session=x",
+				})
+			).status,
+		).toBe(200);
+	});
+
 	it("two Authorization headers are 400, with or without a cookie, never silently ignored", async () => {
 		const s = await setup();
 		const tok = await mintToken(s.ana, s.ws.id);
@@ -187,9 +221,9 @@ describe("Bearer authentication of the REST API", () => {
 		headers.append("authorization", `Bearer ${tok.token}`);
 		const plain = await s.t.app.request("/api/v1/workspaces", { headers });
 		expect(plain.status).toBe(400);
-		const cookie = s.ana.cookies.get("pulso_session") ?? "";
+		const cookie = s.ana.cookies.get(TEST_SESSION_COOKIE) ?? "";
 		const mixed = new Headers(headers);
-		mixed.set("cookie", `pulso_session=${cookie}`);
+		mixed.set("cookie", `${TEST_SESSION_COOKIE}=${cookie}`);
 		const res = await s.t.app.request("/api/v1/workspaces", { headers: mixed });
 		expect(res.status).toBe(400);
 		expect(await res.text()).not.toContain(tok.token);

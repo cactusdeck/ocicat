@@ -16,7 +16,7 @@ import { type RawData, WebSocketServer } from "ws";
 import type { Config } from "../config";
 import { bearerOf } from "../http/bearer";
 import type { Limits } from "../http/limits";
-import { SESSION_COOKIE } from "../http/session";
+import { sessionCookieName } from "../http/session";
 import type { Intake } from "../intake";
 import { linkFor } from "./connection";
 import { createHub, type Hub, type HubOptions, type Identity } from "./hub";
@@ -26,10 +26,13 @@ export const REALTIME_PATH = "/api/v1/realtime";
 /** Who is behind an upgrade request, or null: a Bearer token or the session cookie. */
 export type Authenticate = (req: IncomingMessage) => Promise<Identity | null>;
 
-export function cookieAuthenticator(ctx: Ctx): Authenticate {
+/** `cookieName`: the installation's (`sessionCookieName`); no other is read. */
+export function cookieAuthenticator(
+	ctx: Ctx,
+	cookieName: string,
+): Authenticate {
 	return async (req) => {
-		const header = req.headers.cookie;
-		const token = header ? parseCookie(header)[SESSION_COOKIE] : undefined;
+		const token = sessionCookieOf(req, cookieName);
 		if (!token) return null;
 		const resolved = await resolveSession(ctx, token);
 		if (resolved?.actor.kind !== "user") return null;
@@ -58,18 +61,22 @@ export function bearerAuthenticator(
 	};
 }
 
-function sessionCookieOf(req: IncomingMessage): string | undefined {
+function sessionCookieOf(
+	req: IncomingMessage,
+	cookieName: string,
+): string | undefined {
 	const header = req.headers.cookie;
-	return header ? parseCookie(header)[SESSION_COOKIE] : undefined;
+	return header ? parseCookie(header, cookieName)[cookieName] : undefined;
 }
 
-/** Bearer when the request carries one, else the cookie. */
+/** Bearer when the request carries one, else the cookie `cookieName`. */
 export function defaultAuthenticator(
 	ctx: Ctx,
 	limits: Pick<Limits, "token">,
+	cookieName: string,
 ): Authenticate {
 	const byBearer = bearerAuthenticator(ctx, limits);
-	const byCookie = cookieAuthenticator(ctx);
+	const byCookie = cookieAuthenticator(ctx, cookieName);
 	return (req) =>
 		bearerOf(req.headers.authorization) !== null
 			? byBearer(req)
@@ -146,8 +153,9 @@ export function attachRealtime(args: {
 	const { server, ctx, config } = args;
 	const hub = createHub(ctx, args.hub);
 	ctx.bus = hub.bus;
+	const cookieName = sessionCookieName(config.publicUrl);
 	const authenticate =
-		args.authenticate ?? defaultAuthenticator(ctx, args.limits);
+		args.authenticate ?? defaultAuthenticator(ctx, args.limits, cookieName);
 	const wss = new WebSocketServer({
 		noServer: true,
 		maxPayload: MAX_FRAME_BYTES,
@@ -173,7 +181,7 @@ export function attachRealtime(args: {
 			return refuse(socket, 400, "Bad Request");
 		if (
 			bearerOf(req.headers.authorization) !== null &&
-			sessionCookieOf(req) !== undefined
+			sessionCookieOf(req, cookieName) !== undefined
 		)
 			return refuse(socket, 400, "Bad Request");
 		if (!originAllowed(req, config)) return refuse(socket, 403, "Forbidden");

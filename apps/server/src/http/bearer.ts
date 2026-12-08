@@ -10,7 +10,7 @@ import { getCookie } from "hono/cookie";
 import type { AppDeps, RouteDeps } from "./app";
 import { clientIp } from "./clientIp";
 import { errorBody } from "./errors";
-import { type AppEnv, SESSION_COOKIE } from "./session";
+import { type AppEnv, sessionCookieName } from "./session";
 
 const API_PREFIX = "/api/v1";
 /** `Pulso-Session`: the caller's name for one run; kept short and plain so it is safe in the history. */
@@ -128,7 +128,9 @@ export function bearerAllowed(
  * request that carries both a session cookie and a Bearer token, before the
  * Origin check and before anything else looks at either.
  */
-export function bearerGuard(): MiddlewareHandler<AppEnv> {
+export function bearerGuard(publicUrl: string): MiddlewareHandler<AppEnv> {
+	// The installation's session cookie only: elsewhere a plain one is nobody's.
+	const cookieName = sessionCookieName(publicUrl);
 	return async (c, next) => {
 		const header = c.req.header("authorization");
 		// Two Authorization headers arrive joined by a comma; no token has one.
@@ -143,7 +145,7 @@ export function bearerGuard(): MiddlewareHandler<AppEnv> {
 			);
 		const raw = bearerOf(header);
 		c.set("bearer", raw);
-		if (raw !== null && getCookie(c, SESSION_COOKIE) !== undefined)
+		if (raw !== null && getCookie(c, cookieName) !== undefined)
 			return c.json(
 				errorBody(
 					"validation",

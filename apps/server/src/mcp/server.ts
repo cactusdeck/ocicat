@@ -25,7 +25,7 @@ import { bearerOf } from "../http/bearer";
 import { readBytes } from "../http/body";
 import { closingResponse } from "../http/closing";
 import { errorBody } from "../http/errors";
-import { SESSION_COOKIE } from "../http/session";
+import { sessionCookieName } from "../http/session";
 import { baseUrl } from "../http/wellKnown";
 import { createIntake, type Intake } from "../intake";
 import { createRateLimiter, type RateLimiter } from "../rateLimit";
@@ -253,7 +253,7 @@ export function createMcp(options: McpOptions): Mcp {
 			);
 		const raw = bearerOf(header);
 		if (raw === null) return unauthorized(publicUrl, false);
-		if (getCookie(c, SESSION_COOKIE) !== undefined)
+		if (getCookie(c, sessionCookieName(publicUrl)) !== undefined)
 			return Response.json(
 				errorBody(
 					"validation",

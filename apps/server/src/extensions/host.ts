@@ -32,7 +32,7 @@ import * as sqliteCore from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import type { Config } from "../config";
 import { sanitizeNext } from "../http/routes/oauth";
-import { setSessionCookie } from "../http/session";
+import { sessionCookieName, setSessionCookie } from "../http/session";
 import { IN_FLIGHT_WAIT_MS } from "../intake";
 import type { JobStep } from "../jobs";
 import { failure } from "../mcp/format";
@@ -630,6 +630,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		},
 		files: filesOf(id),
 		auth: {
+			sessionCookie: sessionCookieName(deps.config.publicUrl),
 			signIn,
 			setLoginMethods: async (methods) => setLoginMethods(id, own, methods),
 		},

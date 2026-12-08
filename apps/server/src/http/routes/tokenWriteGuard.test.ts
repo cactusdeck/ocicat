@@ -12,7 +12,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import { sampleExtension } from "../../extensions/testing/sampleExtension";
 import { bearer, mintToken } from "../../testing/bearer";
-import { createClient } from "../../testing/client";
+import { createClient, TEST_SESSION_COOKIE } from "../../testing/client";
 import { bootWork } from "../../testing/work";
 
 // DELETE /api/v1/workspaces/:ws/token-write-guard and what the workspace's
@@ -121,7 +121,7 @@ describe("DELETE /workspaces/:ws/token-write-guard", {
 			403,
 		);
 		expect((await w.t.client().delete(w.path)).status).toBe(401);
-		const cookie = `pulso_session=${w.ana.cookies.get("pulso_session")}`;
+		const cookie = `${TEST_SESSION_COOKIE}=${w.ana.cookies.get(TEST_SESSION_COOKIE)}`;
 		expect((await w.script().delete(w.path, { cookie })).status).toBe(403);
 		// Still paused.
 		const res = await w

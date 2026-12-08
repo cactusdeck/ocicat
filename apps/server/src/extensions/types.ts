@@ -76,6 +76,13 @@ export interface HostApi {
 	};
 	auth: {
 		/**
+		 * The name of the session cookie at this installation, from `publicUrl`:
+		 * `__Host-pulso_session` on https, `pulso_session` on http (localhost).
+		 * The one `signIn` sets on the response it returns. A module never
+		 * receives this cookie (under either name) on its routes.
+		 */
+		sessionCookie: string;
+		/**
 		 * Signs `userId` in on the response of `c`, a context of the extension's
 		 * routes: a new session and its cookie, the caller's own session closed,
 		 * and a redirect to `next` (an in-app path, else `/`). Return what it
