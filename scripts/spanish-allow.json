@@ -556,6 +556,61 @@
 			"why": "the link to the Spanish page, named in its own language"
 		},
 		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "tablero.miempresa.com",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "Tablero.MiEmpresa.com",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "db.miempresa.com",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "smtp.miempresa.com",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "miempresa.com",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "pega-aquí-la-clave",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "una-clave-larga",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "<carpeta del volumen>",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "./copias/",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "/backups/vuelta",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
+			"path": "scripts/docs-parity.test.mjs",
+			"text": "<tu dominio>",
+			"why": "a sample value of the Spanish guides' commands, under test"
+		},
+		{
 			"path": "scripts/docs-integrations.test.mjs",
 			"text": "1 minuto, 5 minutos, 30 minutos y 2 horas",
 			"why": "what the Spanish guide must say"
