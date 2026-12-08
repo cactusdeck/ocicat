@@ -202,7 +202,7 @@ describe("an extension's words, one language at a time", () => {
 			async () => ({
 				...ES,
 				"views.save": "Pisado",
-				"ext.other.x": "Other",
+				"ext.other.x": "Otro",
 				"ext.sample.number": 3 as unknown as string,
 			}),
 			async () => EN,

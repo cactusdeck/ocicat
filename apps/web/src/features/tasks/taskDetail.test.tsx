@@ -236,6 +236,39 @@ describe("task detail", () => {
 		});
 	});
 
+	it.each([
+		["es", "Editar", "Descripción", "imagen.png"],
+		["en", "Edit", "Description", "image.png"],
+	] as const)(
+		"names a pasted image without a file name (%s)",
+		async (locale, edit, description, name) => {
+			const { db, user } = await renderApp("/w/acme/t/PUL-1", {
+				locale,
+				db: {
+					tasks: tasks(),
+					users: [makeUser({ locale }), beto],
+					descriptions: { t1: "" },
+				},
+			});
+			await user.click(await screen.findByRole("button", { name: edit }));
+			const area = screen.getByRole("textbox", { name: description });
+			fireEvent.paste(area, {
+				clipboardData: {
+					files: [new File(["png"], "", { type: "image/png" })],
+					types: ["Files"],
+				},
+			});
+			await waitFor(() =>
+				expect((area as HTMLTextAreaElement).value).toBe(
+					`![${name}](/api/v1/attachments/a100/content)`,
+				),
+			);
+			expect(
+				db.calls.find((c) => c.path === "/tasks/t1/attachments")?.body,
+			).toMatchObject({ name });
+		},
+	);
+
 	it("warns about an image over 25 MB and sends nothing", async () => {
 		const { db, user } = await open();
 		await user.click(await screen.findByRole("button", { name: "Editar" }));

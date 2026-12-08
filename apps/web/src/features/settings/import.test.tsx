@@ -826,7 +826,7 @@ describe("importing and the summary", () => {
 					},
 					{
 						ref: null,
-						reason: { es: "A row without a key", en: "A row with no key" },
+						reason: { es: "Una fila sin clave", en: "A row with no key" },
 					},
 				],
 			},
@@ -845,7 +845,7 @@ describe("importing and the summary", () => {
 			"WEB-7: Su padre está en otro proyecto",
 		);
 		expect(within(skipped).getAllByRole("listitem")[1]).toHaveTextContent(
-			"A row without a key",
+			"Una fila sin clave",
 		);
 		await user.click(
 			done.getByRole("button", { name: "Importar otro archivo" }),
@@ -899,7 +899,7 @@ describe("keyboard, accessibility and language", () => {
 			imports: [
 				makeFakeImport({
 					preview: makeFakePreview({
-						warnings: [{ es: "A warning", en: "A warning" }],
+						warnings: [{ es: "Un aviso", en: "A warning" }],
 					}),
 				}),
 				makeFakeImport({

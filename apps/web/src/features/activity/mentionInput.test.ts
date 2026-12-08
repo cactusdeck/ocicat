@@ -85,7 +85,7 @@ describe("activeMentionQuery", () => {
 		expect(activeMentionQuery("note @Ana Perez ", 16)).toBeNull();
 		expect(activeMentionQuery("note @Ana ", 10)).toBeNull();
 		expect(activeMentionQuery("mail a@b", 10)).toBeNull();
-		expect(activeMentionQuery("sin arroba", 10)).toBeNull();
+		expect(activeMentionQuery("without at", 10)).toBeNull();
 		expect(activeMentionQuery("@a\nb", 4)).toBeNull();
 	});
 });

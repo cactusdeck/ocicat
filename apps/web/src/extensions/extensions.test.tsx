@@ -359,7 +359,7 @@ describe("with an extension's chunk", () => {
 				},
 			],
 			messages: {
-				es: { "views.save": "Pisado", "ext.other.x": "Other" },
+				es: { "views.save": "Pisado", "ext.other.x": "Otro" },
 				en: {},
 			},
 		});

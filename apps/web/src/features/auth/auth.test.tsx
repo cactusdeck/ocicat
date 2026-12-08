@@ -271,7 +271,7 @@ describe("sign in", () => {
 
 	const sso = {
 		id: "sso",
-		label: { es: "Sign in with the company", en: "Sign in with the company" },
+		label: { es: "Entrar con la empresa", en: "Sign in with the company" },
 		href: "/api/v1/ext/sample/login/start",
 	};
 	const withMethod = (google = false) => ({
@@ -287,7 +287,7 @@ describe("sign in", () => {
 			db: withMethod(),
 		});
 		const link = await screen.findByRole("link", {
-			name: "Sign in with the company",
+			name: "Entrar con la empresa",
 		});
 		expect(link).toHaveAttribute(
 			"href",
@@ -540,7 +540,7 @@ describe("invitation page", () => {
 						methods: [
 							{
 								id: "sso",
-								label: { es: "Company", en: "Company" },
+								label: { es: "Empresa", en: "Company" },
 								href: "/api/v1/ext/sample/login/start",
 							},
 						],
@@ -550,7 +550,7 @@ describe("invitation page", () => {
 			},
 		});
 		expect(
-			await screen.findByRole("link", { name: "Company" }),
+			await screen.findByRole("link", { name: "Empresa" }),
 		).toHaveAttribute(
 			"href",
 			"/api/v1/ext/sample/login/start?invite=tok&locale=es",

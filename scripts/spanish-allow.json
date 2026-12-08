@@ -1838,6 +1838,26 @@
 			"path": "e2e/fixtures/trello.json",
 			"text": "\"name\": \"Haciendo\",",
 			"why": "a Spanish list name the Trello import recognises"
+		},
+		{
+			"path": "apps/web/src/features/auth/auth.test.tsx",
+			"text": "Entrar con la empresa",
+			"why": "the Spanish side of a bilingual text: that the page picks it is under test"
+		},
+		{
+			"path": "apps/web/src/features/auth/auth.test.tsx",
+			"text": "Empresa",
+			"why": "the Spanish side of a bilingual text: that the page picks it is under test"
+		},
+		{
+			"path": "apps/web/src/features/settings/import.test.tsx",
+			"text": "Una fila sin clave",
+			"why": "the Spanish side of a bilingual text: that the page picks it is under test"
+		},
+		{
+			"path": "apps/web/src/features/settings/import.test.tsx",
+			"text": "Un aviso",
+			"why": "the Spanish side of a bilingual text: that the page picks it is under test"
 		}
 	]
 }
