@@ -111,6 +111,19 @@ for (const [name, edit, field] of failures)
 		assert.match(result.stderr, field);
 	});
 
+test("fails when rejects becomes resolves", (t) => {
+	const source = (word) =>
+		`it("a", async () => { await expect(p).${word}.toEqual(x); });\n`;
+	const was = makeRepo(t, { "a.test.ts": source("rejects") });
+	const now = makeRepo(t, { "a.test.ts": source("resolves") });
+	assert.deepEqual(inventory(was)["a.test.ts"].matchers, {
+		"rejects.toEqual": 1,
+	});
+	assert.deepEqual(inventory(now)["a.test.ts"].matchers, {
+		"resolves.toEqual": 1,
+	});
+});
+
 test("a renamed file passes only when the rename is given", (t) => {
 	const same = (source) => source;
 	const rename = "src/b.test.ts";

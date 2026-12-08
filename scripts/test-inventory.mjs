@@ -29,6 +29,8 @@ const SKIPS = new Set(
 const OFF = new Set(["xit", "xtest", "xdescribe", "fit", "fdescribe"]);
 const QUERY = /^(get|find|query)(All)?By[A-Z]|^locator$|^filter$/;
 const MATCHER = /^to([A-Z]\w*)$/;
+// What changes the meaning of the matcher that follows.
+const CHAINED = new Set(["not", "rejects", "resolves"]);
 // Matchers of vitest, testing-library and Playwright, wherever they are called.
 const KNOWN_MATCHER =
 	/^to(Be|Equal|StrictEqual|Throw|Match|Contain|Have|Satisfy|Pass)/;
@@ -243,13 +245,13 @@ function scanTokens(tokens, record) {
 		if (open < 0) return;
 		if (MATCHER.test(name)) {
 			if (!KNOWN_MATCHER.test(name) && !fromExpect(tokens, i)) return;
-			// `expect(a).resolves.not.toBe(…)`.
-			let negated = false;
+			// `expect(a).resolves.not.toBe(…)`: the whole chain names the matcher.
+			const chain = [name];
 			for (let j = i - 2; tokens[j]?.type === "ident"; j -= 2) {
-				if (tokens[j].value === "not") negated = true;
+				if (CHAINED.has(tokens[j].value)) chain.unshift(tokens[j].value);
 				if (!isMember(tokens[j - 1])) break;
 			}
-			bump(record.matchers, `${negated ? "not." : ""}${name}`);
+			bump(record.matchers, chain.join("."));
 			countArguments(tokens, open, record, seen);
 		} else if (QUERY.test(name)) {
 			const before = record.stringArgs + record.regexArgs;
