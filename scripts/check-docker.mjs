@@ -295,10 +295,13 @@ const say = (line) => console.log(`[check:docker] ${line}`);
 
 // ---------------------------------------------------------------- the steps
 
+/** The version the image is built as: the server's. */
+const imageVersion = () =>
+	JSON.parse(readFileSync(join(root, "apps/server/package.json"), "utf8"))
+		.version;
+
 function stepImage() {
-	const version = JSON.parse(
-		readFileSync(join(root, "apps/server/package.json"), "utf8"),
-	).version;
+	const version = imageVersion();
 	return inherit("docker", [
 		"build",
 		"-t",
@@ -1068,6 +1071,8 @@ function stepAmd64() {
 		"build",
 		"--platform",
 		"linux/amd64",
+		"--build-arg",
+		`PULSO_VERSION=${imageVersion()}`,
 		"--output",
 		"type=cacheonly",
 		".",

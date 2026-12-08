@@ -33,7 +33,7 @@ AI agents.
 
 - Signed webhooks with retries and delivery log.
 - GitHub links, email notifications and digests, sign-in with Google or GitHub.
-- Imports from Jira (CSV), Trello and CSV; exports to JSON and CSV.
+- Imports from Jira (CSV), Linear (CSV), Trello and any CSV; exports to JSON and CSV.
 - Attachments on disk or in S3-compatible storage.
 
 ### PostgreSQL
@@ -54,6 +54,7 @@ AI agents.
 - All data lives in one volume. `pulso backup` and `pulso restore` cover it; with PostgreSQL
   the database is backed up with `pg_dump`.
 - Memory budget: below 300 MB of resident memory under load.
-- Building the image yourself now requires `--build-arg PULSO_VERSION=<version>`.
+- Building the image yourself now requires `--build-arg PULSO_VERSION=<version>` and Docker
+  Engine 25 or later.
 - Third-party licenses are listed in `/app/THIRD-PARTY.txt` in the image and at
   `/THIRD-PARTY.txt` of a running installation.

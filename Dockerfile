@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Pulso: one image with the server, the web app and the `pulso` command line.
 # Build:  docker build -t pulso --build-arg PULSO_VERSION=<version> .
 # Run:    deploy/docker-compose.yml (with Caddy) or deploy/docker-compose.platform.yml.

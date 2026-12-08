@@ -1,6 +1,7 @@
 // `node scripts/release-meta.mjs <tag> --notes <file>`: for the release workflow. It refuses a
-// tag that is not the version, writes that version's section of CHANGELOG.md to <file> and
-// adds `version`, `prerelease`, `title` and the image `tags` to $GITHUB_OUTPUT.
+// tag that is not the version, and any candidate (they are never published), writes that
+// version's section of CHANGELOG.md to <file> and adds `version`, `title` and the image `tags`
+// to $GITHUB_OUTPUT.
 import {
 	appendFileSync,
 	readFileSync,
@@ -14,6 +15,8 @@ import { PRODUCT } from "./product.mjs";
 export function releaseMeta(tag, version, changelog) {
 	if (tag !== `v${version}`)
 		throw new Error(`The tag ${tag} is not v${version}, the version.`);
+	if (!/^\d+\.\d+\.\d+$/.test(version))
+		throw new Error(`${version} is a candidate: it is never published.`);
 	const lines = changelog.split("\n");
 	const start = lines.findIndex((line) =>
 		`${line.trimEnd()} `.startsWith(`## ${version} `),
@@ -25,15 +28,11 @@ export function releaseMeta(tag, version, changelog) {
 		.slice(0, end === -1 ? undefined : end)
 		.join("\n")
 		.trim();
-	const prerelease = version.includes("-");
 	const line = version.split(".").slice(0, 2).join(".");
 	return {
 		version,
-		prerelease,
 		title: `${PRODUCT.name} ${version}`,
-		tags: [version, line, ...(prerelease ? [] : ["latest"])].map(
-			(t) => `${PRODUCT.image}:${t}`,
-		),
+		tags: [version, line, "latest"].map((t) => `${PRODUCT.image}:${t}`),
 		notes: `${notes}\n`,
 	};
 }
@@ -56,7 +55,6 @@ if (
 	if (values.notes) writeFileSync(values.notes, meta.notes);
 	const output = [
 		`version=${meta.version}`,
-		`prerelease=${meta.prerelease}`,
 		`title=${meta.title}`,
 		`tags<<END\n${meta.tags.join("\n")}\nEND`,
 		"",

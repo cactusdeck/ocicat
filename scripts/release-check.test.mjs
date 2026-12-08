@@ -6,6 +6,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -312,6 +313,14 @@ for (const [kind, secret] of [
 	["an npm token", () => `npm_${body(36)}`],
 	["a live payment key", () => `sk_live_${body(30)}`],
 	["an AWS key id", () => `AKIA${"Q7".repeat(8)}`],
+	["a GitHub app token", () => `ghs_${body(36)}`],
+	["a GitHub OAuth token", () => `gho_${body(36)}`],
+	["a Polar organization token", () => `polar_oat_${body(40)}`],
+	["a Google client secret", () => `GOCSPX-${body(28)}`],
+	[
+		"a PEM escaped twice, as JSON inside JSON",
+		() => `{"c":"{\\\\"k\\\\":\\\\"${pemHeader}\\\\n${pemBody()}\\\\n"}`,
+	],
 	["a private PEM", () => `${pemHeader}\n${pemBody()}\n${pemFooter}`],
 	[
 		"a PEM split into joined strings",
@@ -389,6 +398,58 @@ test("identities: counted per identity, never failing, mail masked in CI", async
 	assert.ok(!ci.out.includes("another@example.org"));
 	assert.ok(!ci.out.includes("release@example.com"));
 	assert.match(ci.out, /Another One <\*\*\*>: 2 authored/);
+});
+
+// macOS's /tmp is a link: a gate that does nothing through one would read as green.
+test("run through a linked path it still checks, and still fails", () => {
+	const links = mkdtempSync(join(tmpdir(), "release-check-link-"));
+	temps.push(links);
+	const linked = join(links, "scripts");
+	symlinkSync(dirname(script), linked);
+	const r = spawnSync(
+		process.execPath,
+		[
+			join(linked, "release-check.mjs"),
+			"--root",
+			makeRepo({ version: "1.0.0" }),
+		],
+		{ encoding: "utf8" },
+	);
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /^versions: /m);
+});
+
+test("digests: a syntax frontend by tag fails", () => {
+	const r = run(
+		makeRepo({
+			files: {
+				Dockerfile: `# syntax=docker/dockerfile:1\nFROM node:22${DIGEST}\n`,
+			},
+		}),
+	);
+	assert.deepEqual(r.rules, ["digests"]);
+	assert.match(r.err, /Dockerfile:1 /);
+});
+
+test("history_private: the name of a binary file and an annotated tag count", () => {
+	const binary = makeRepo();
+	write(binary, `assets/${PRIVATE_NAME}.png`, Buffer.from([0, 1, 2, 0, 255]));
+	commit(binary);
+	const named = run(binary);
+	assert.deepEqual(named.rules, ["history_private"]);
+	assert.ok(!named.err.includes(PRIVATE_NAME));
+
+	const tagged = makeRepo();
+	git(tagged, ["tag", "-a", "v0", "-m", `notes\n\nfrom ${PRIVATE_NAME}`]);
+	const r = run(tagged);
+	assert.deepEqual(r.rules, ["history_private"]);
+	assert.match(r.err, /tag v0/);
+});
+
+test("history rules see the first commit whatever git's log.showRoot says", () => {
+	const dir = makeRepo({ files: { "a.md": `${PRIVATE_NAME}\n` } });
+	git(dir, ["config", "log.showRoot", "false"]);
+	assert.deepEqual(run(dir).rules, ["history_private"]);
 });
 
 test("an unknown option is refused", () => {

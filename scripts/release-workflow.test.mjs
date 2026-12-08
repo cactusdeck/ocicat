@@ -2,7 +2,7 @@
 // the helper that turns a tag into image tags and release notes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { PRODUCT } from "./product.mjs";
@@ -39,7 +39,6 @@ const CHANGELOG = `# Changelog
 test("a tag gives the version, the three image tags and that version's notes", () => {
 	const meta = releaseMeta("v1.2.0", "1.2.0", CHANGELOG);
 	assert.equal(meta.version, "1.2.0");
-	assert.equal(meta.prerelease, false);
 	assert.deepEqual(meta.tags, [
 		`${PRODUCT.image}:1.2.0`,
 		`${PRODUCT.image}:1.2`,
@@ -49,17 +48,12 @@ test("a tag gives the version, the three image tags and that version's notes", (
 	assert.equal(meta.notes, "- New.\n\n### Deployment notes\n\n- None.\n");
 });
 
-test("a version with a suffix is a prerelease and never moves latest", () => {
-	const meta = releaseMeta(
-		"v1.2.0-rc.1",
-		"1.2.0-rc.1",
-		"## 1.2.0-rc.1\n- A.\n",
+// Candidates are never published: no image tag of one may exist.
+test("a version with a suffix is refused", () => {
+	assert.throws(
+		() => releaseMeta("v1.2.0-rc.1", "1.2.0-rc.1", "## 1.2.0-rc.1\n- A.\n"),
+		/candidate/,
 	);
-	assert.equal(meta.prerelease, true);
-	assert.deepEqual(meta.tags, [
-		`${PRODUCT.image}:1.2.0-rc.1`,
-		`${PRODUCT.image}:1.2`,
-	]);
 });
 
 test("a tag that is not the version, or a version with no notes, is refused", () => {
@@ -68,12 +62,44 @@ test("a tag that is not the version, or a version with no notes, is refused", ()
 });
 
 test("release.yml runs on version tags with only the permissions it needs", () => {
-	assert.match(release, /on:\n {2}push:\n {4}tags: \["v\*\.\*\.\*"\]/);
+	assert.match(
+		release,
+		/on:\n {2}push:\n(?: {4}#.*\n)* {4}tags: \["v\*\.\*\.\*", "!v\*\.\*\.\*-\*"\]\n/,
+	);
+	assert.ok(!release.includes("prerelease"));
 	assert.match(
 		release,
 		/\npermissions:\n {2}contents: write\n {2}packages: write\n {2}id-token: write\n(?! )/,
 	);
 	assert.equal(release.match(/permissions:/g).length, 1);
+});
+
+test("one release at a time, and CI only reads the repository", () => {
+	assert.match(
+		release,
+		/\nconcurrency:\n {2}group: release\n {2}cancel-in-progress: false\n/,
+	);
+	assert.match(ci, /\npermissions:\n {2}contents: read\n(?! )/);
+	assert.equal(ci.match(/permissions:/g).length, 1);
+});
+
+// A tag can be moved to other code, which would then run with the publishing credentials.
+test("every action is pinned to a commit, with its version beside it", () => {
+	const folder = ".github/workflows";
+	const files = readdirSync(new URL(`${folder}/`, root));
+	let seen = 0;
+	for (const file of files)
+		for (const [line] of read(`${folder}/${file}`).matchAll(
+			/^.*\buses:.*$/gm,
+		)) {
+			seen += 1;
+			assert.match(
+				line,
+				/uses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/,
+				`${file}: ${line.trim()}`,
+			);
+		}
+	assert.ok(seen > 10, String(seen));
 });
 
 test("release.yml checks the whole history before it builds anything", () => {
@@ -164,7 +190,27 @@ test("the image cannot be built without a version, and carries the notices", () 
 	);
 });
 
-test("every documented docker build passes the version", () => {
+/** Builds written as a command line, and as the argument list a script spawns. */
+const dockerBuilds = (text) => [
+	...(text.match(/docker (?:buildx )?build [^\n`;)]*/g) ?? []),
+	...[...text.matchAll(/\bdocker"?\s*[,(]\s*\[([^\]]*)\]/g)]
+		.map(([, args]) => args)
+		.filter((args) => /^\s*(?:"buildx",\s*)?"build"/.test(args)),
+];
+
+test("the guard sees every way of writing a build", () => {
+	for (const text of [
+		"docker build -t x .",
+		"docker buildx build --platform linux/amd64 .",
+		'inherit("docker", ["build", "-t", IMAGE, "."])',
+		'inherit("docker", [\n\t"buildx",\n\t"build",\n\t".",\n])',
+		'docker(["buildx", "build", "."])',
+	])
+		assert.equal(dockerBuilds(text).length, 1, text);
+	assert.equal(dockerBuilds('docker(["run", "--rm", "x"])').length, 0);
+});
+
+test("every documented or scripted docker build passes the version", () => {
 	const files = execFileSync(
 		"git",
 		["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -180,9 +226,8 @@ test("every documented docker build passes the version", () => {
 		} catch {
 			continue;
 		}
-		for (const [command] of text.matchAll(/docker build [^\n`;)]*/g))
-			if (!command.includes("--build-arg PULSO_VERSION="))
-				bare.push(`${file}: ${command}`);
+		for (const command of dockerBuilds(text))
+			if (!command.includes("PULSO_VERSION=")) bare.push(`${file}: ${command}`);
 	}
 	assert.deepEqual(bare, []);
 });

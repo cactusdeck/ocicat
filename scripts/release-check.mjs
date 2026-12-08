@@ -5,12 +5,13 @@
 //   versions        the six package.json agree and CHANGELOG.md has `## <version>`
 //   trusted_keys    (--production) both key lists have entries whose kid is their key's
 //   docs_unreleased no README, guide or deploy file still says it is not released
-//   digests         every base image of the Dockerfile and deploy/*.yml is pinned by digest
-//   history_private no private name was ever added (any branch, any commit message)
+//   digests         every base image (and syntax frontend) of the Dockerfile and deploy/*.yml
+//                   is pinned by digest
+//   history_private no private name was ever added (any branch, commit or tag message, path)
 //   history_secrets no private key or token was ever added
 //   identities      information only: commits per author and committer (mail masked in CI)
 import { execFileSync, spawn } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -42,17 +43,20 @@ const DOCS = /^(README[^/]*$|docs\/|deploy\/)/i;
 // prefix with a body as long as a real one counts.
 const TOKENS = [
 	["webhook secret", /whsec_[A-Za-z0-9+/=]{24,}/],
-	["GitHub token", /ghp_[A-Za-z0-9]{24,}/],
+	["GitHub token", /gh[pousr]_[A-Za-z0-9]{24,}/],
 	["GitHub fine-grained token", /github_pat_[A-Za-z0-9_]{24,}/],
 	["npm token", /npm_[A-Za-z0-9]{24,}/],
 	["live secret key", /sk_live_[A-Za-z0-9]{24,}/],
 	["AWS access key id", /AKIA[0-9A-Z]{16}/],
+	["Polar token", /polar_(?:oat|pat)_[A-Za-z0-9]{24,}/],
+	["Google client secret", /GOCSPX-[A-Za-z0-9_-]{24,}/],
 ];
 const PEM_HEADER = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
 // What surrounds a key's body when it is written as source: escapes, quotes, joins. Only at
 // the ends: taken from the middle too, a line of prose would read as one long base64 word.
-const BEFORE_BODY = /^(?:\\[rn]|["'`,+\s])+/;
-const AFTER_BODY = /(?:\\[rn]|["'`,+);\s])+$/;
+// Escapes may be doubled (JSON inside JSON).
+const BEFORE_BODY = /^(?:\\+[rn]?|["'`,+\s])+/;
+const AFTER_BODY = /(?:\\+[rn]?|["'`,+);}\]\s])+$/;
 const BODY = /^[A-Za-z0-9+/=]{32,}/;
 // How many lines after a PEM header its body may start (OpenPGP puts headers in between).
 const PEM_REACH = 4;
@@ -168,6 +172,9 @@ function dockerfileImages(text) {
 	const stages = new Set(["scratch"]);
 	const images = [];
 	text.split("\n").forEach((line, i) => {
+		// The frontend that reads the Dockerfile is an image too.
+		const syntax = line.match(/^#\s*syntax\s*=\s*(\S+)/i);
+		if (syntax) images.push([i + 1, syntax[1]]);
 		const arg = line.match(/^\s*ARG\s+(\w+)=(\S+)/i);
 		if (arg) args[arg[1]] = arg[2];
 		const from = line.match(/^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i);
@@ -209,9 +216,17 @@ function digests(root, fail) {
 	}
 }
 
+/** The file of a `diff --git a/<path> b/<path>` line (no renames: both sides are one). */
+const pathOfDiff = (line) => {
+	const sides = line.slice("diff --git ".length);
+	if (sides.endsWith('"')) return sides.slice(sides.lastIndexOf('"b/') + 3, -1);
+	return sides.slice(2, (sides.length - 1) / 2);
+};
+
 /**
  * Walks `git log -p --all` and calls `onLine(line, where)` for every commit message line and
- * every added line (`where` = { commit, path }), and once for every path that got lines.
+ * every added line (`where` = { commit, path }), and once for the path of every changed file,
+ * binary ones too.
  */
 function walkHistory(root, onLine) {
 	const child = spawn(
@@ -222,7 +237,9 @@ function walkHistory(root, onLine) {
 			"log",
 			"--all",
 			"-p",
-			"-m",
+			// Whatever the user's git settings say: the first commit and every parent of a merge.
+			"--root",
+			"--diff-merges=separate",
 			"--no-renames",
 			"--no-color",
 			"--no-ext-diff",
@@ -245,14 +262,11 @@ function walkHistory(root, onLine) {
 			if (line === "\x02") state = "diff";
 			else onLine(line, { commit, path: null });
 		} else if (line.startsWith("diff --git ")) {
-			path = null;
+			path = pathOfDiff(line);
 			state = "header";
-		} else if (state === "header" && line.startsWith("+++ ")) {
-			const name = line.slice(4).replace(/\t$/, "").replace(/^"|"$/g, "");
-			path = name.startsWith("b/") ? name.slice(2) : null;
-			if (path) onLine(path, { commit, path, isName: true });
+			onLine(path, { commit, path, isName: true });
 		} else if (line.startsWith("@@")) state = "hunk";
-		else if (state === "hunk" && line.startsWith("+") && path)
+		else if (state === "hunk" && line.startsWith("+"))
 			onLine(line.slice(1), { commit, path });
 	};
 	// Split on "\n" only: node:readline also breaks on characters that git does not.
@@ -273,6 +287,21 @@ function walkHistory(root, onLine) {
 	});
 }
 
+/** The name of every tag and the message of the annotated ones: pushed with the history. */
+function walkTags(root, onLine) {
+	const tags = git(root, [
+		"for-each-ref",
+		"--format=%(objecttype)%00%(refname:short)%00%(contents)%01",
+		"refs/tags",
+	]);
+	for (const entry of tags.split("\x01\n").filter(Boolean)) {
+		const [type, tag, message] = entry.split("\0");
+		const lines = type === "tag" ? message.split("\n") : [];
+		for (const line of [tag, ...lines])
+			onLine(line, { tag, commit: `tag ${tag}`, path: null });
+	}
+}
+
 async function history(root, fail) {
 	if (git(root, ["rev-parse", "--is-shallow-repository"]).trim() === "true") {
 		for (const rule of ["history_private", "history_secrets"])
@@ -280,10 +309,13 @@ async function history(root, fail) {
 		return;
 	}
 	const everywhere = new RegExp(FORBIDDEN.source, "gi");
-	const shown = ({ commit, path }) =>
-		`${path ? path.replace(everywhere, "***") : "commit message"} (commit ${commit})`;
+	const masked = (text) => text.replace(everywhere, "***");
+	const shown = ({ tag, commit, path }) => {
+		if (tag) return `tag ${masked(tag)}`;
+		return `${path ? masked(path) : "commit message"} (commit ${commit})`;
+	};
 	let pem = null;
-	await walkHistory(root, (line, where) => {
+	const look = (line, where) => {
 		if (!EXCLUDED.has(where.path) && FORBIDDEN.test(line))
 			fail("history_private", `a private name in ${shown(where)}`);
 		for (const [kind, pattern] of TOKENS)
@@ -306,7 +338,9 @@ async function history(root, fail) {
 			fail("history_secrets", `private key block in ${shown(where)}`);
 			pem = null;
 		}
-	});
+	};
+	await walkHistory(root, look);
+	walkTags(root, look);
 }
 
 function identities(root, say) {
@@ -341,7 +375,8 @@ export async function releaseCheck({ root, production, say = () => {} }) {
 
 if (
 	process.argv[1] &&
-	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+	// The real path: through a link the two would differ and no rule would run.
+	realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
 	// pnpm hands `--` through to the script.
 	const args = process.argv.slice(2).filter((arg) => arg !== "--");

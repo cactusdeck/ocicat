@@ -129,6 +129,25 @@ for (const [what, entry, reason] of [
 		assert.equal(existsSync(join(root, "web/dist/THIRD-PARTY.txt")), false);
 	});
 
+for (const [expression, passes] of [
+	["(GPL-3.0-only AND (MIT OR ISC))", false],
+	["(MIT OR ISC) AND GPL-3.0-only", false],
+	["(MIT OR (GPL-3.0-only AND ISC))", true],
+	["MIT AND (GPL-3.0-only OR ISC)", true],
+	["GPL-3.0-only OR MIT AND ISC", true],
+	["Apache-2.0 WITH LLVM-exception", false],
+	["(MIT OR ISC", false],
+	["MIT ISC", false],
+])
+	test(`SPDX: ${expression} ${passes ? "passes" : "fails"}`, () => {
+		const root = fixture({
+			web: {
+				a: { manifest: { license: expression }, files: { LICENSE: "x" } },
+			},
+		});
+		assert.equal(run(root).code, passes ? 0 : 1);
+	});
+
 test("OFL-1.1, MIT-0, Unlicense and an OR with one allowed side pass", () => {
 	const of = (license) => ({
 		manifest: { license },

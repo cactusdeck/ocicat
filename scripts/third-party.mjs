@@ -36,12 +36,41 @@ const LICENSE_FILE =
 const NOTICE_FILE = /^notice(\.(md|txt))?$/i;
 const RULE = "-".repeat(80);
 
-/** One side of an `OR` must be allowed; every part of an `AND` must. */
-const allowed = (expression) =>
-	expression
-		.replace(/[()]/g, "")
-		.split(/\s+OR\s+/)
-		.some((side) => side.split(/\s+AND\s+/).every((id) => ALLOWED.has(id)));
+/**
+ * Whether an SPDX expression can be complied with using only the list: one side of an `OR`,
+ * both sides of an `AND`, `AND` binding tighter. Anything it cannot read (`WITH`, an open
+ * parenthesis) is not allowed.
+ */
+function allowed(expression) {
+	const tokens = expression.match(/[()]|[^\s()]+/g) ?? [];
+	let next = 0;
+	let broken = false;
+	const atom = () => {
+		const token = tokens[next++];
+		if (token !== "(") return ALLOWED.has(token);
+		const inside = either();
+		if (tokens[next++] !== ")") broken = true;
+		return inside;
+	};
+	const both = () => {
+		let ok = atom();
+		while (tokens[next] === "AND") {
+			next += 1;
+			ok = atom() && ok;
+		}
+		return ok;
+	};
+	const either = () => {
+		let ok = both();
+		while (tokens[next] === "OR") {
+			next += 1;
+			ok = both() || ok;
+		}
+		return ok;
+	};
+	const ok = either();
+	return ok && !broken && next === tokens.length;
+}
 
 const manifestOf = (dir) =>
 	JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
