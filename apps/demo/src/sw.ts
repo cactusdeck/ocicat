@@ -1,3 +1,5 @@
+// First: the page's CSP forbids `new Function`, which zod would probe for.
+import "@cactusdeck/pulso-shared/src/zodConfig";
 import "./shims/globals";
 import { preferredLocale, type Text, textIn } from "@cactusdeck/pulso-shared";
 import wasmUrl from "@sqlite.org/sqlite-wasm/sqlite3.wasm?url";
@@ -5,6 +7,7 @@ import { setWasmUrl } from "./db";
 import type { LiveConnection } from "./demoApp";
 import { createEngine, type Engine, type SeedMeta } from "./engine";
 import type { FromWorker, ToWorker } from "./messages";
+import { RESET_PATH } from "./paths";
 import { idbPersist } from "./persist";
 
 // The demo's Service Worker: the real server and core answer the page's API
@@ -22,7 +25,10 @@ declare const self: {
 	location: Location;
 	navigator: Navigator;
 	skipWaiting(): Promise<void>;
-	clients: { claim(): Promise<void> };
+	clients: {
+		claim(): Promise<void>;
+		matchAll(): Promise<readonly Client[]>;
+	};
 	addEventListener(
 		type: "install" | "activate",
 		fn: (e: ExtendableEvent) => void,
@@ -30,6 +36,9 @@ declare const self: {
 	addEventListener(type: "fetch", fn: (e: FetchEvent) => void): void;
 	addEventListener(type: "message", fn: (e: MessageEvent) => void): void;
 };
+
+/** Set by the build (`vite.config.ts`): what the seeds were made from. */
+declare const __SEED_VERSION__: string;
 
 setWasmUrl(wasmUrl);
 
@@ -75,16 +84,24 @@ const engine: Engine = createEngine({
 		]);
 		return { meta, bytes };
 	},
-	persist: idbPersist(undefined, (message) =>
-		console.warn(`[demo] ${message}`),
+	persist: idbPersist(
+		undefined,
+		(message) => console.warn(`[demo] ${message}`),
+		__SEED_VERSION__,
 	),
+	onStorageLost: () => {
+		void self.clients.matchAll().then((clients) => {
+			for (const client of clients)
+				client.postMessage({ kind: "status", persistent: false });
+		});
+	},
 	now: Date.now,
 	publicUrl: self.location.origin,
 });
 
 /** The paths the server answers; anything else is a file of the site. */
 const SERVED =
-	/^\/(?:api\/v1\/|\.well-known\/pulso\.json$|theme\.css$|brand\/)/;
+	/^\/(?:api\/v1\/|__demo\/|\.well-known\/pulso\.json$|theme\.css$|brand\/)/;
 
 const COULD_NOT_START: Text = {
 	es: "La demo no pudo arrancar en este navegador. Recarga la página.",
@@ -93,6 +110,8 @@ const COULD_NOT_START: Text = {
 
 async function answer(req: Request): Promise<Response> {
 	try {
+		if (new URL(req.url).pathname === RESET_PATH && req.method === "POST")
+			return await reset(req);
 		return await engine.handle(req);
 	} catch (err) {
 		// The app answers its own errors: this is the demo failing to open.
@@ -105,6 +124,15 @@ async function answer(req: Request): Promise<Response> {
 			{ status: 503 },
 		);
 	}
+}
+
+/** Back to the seed, in the language the bar shows. */
+async function reset(req: Request): Promise<Response> {
+	const input = (await req.json().catch(() => ({}))) as { language?: unknown };
+	pageLanguage = input.language === "es" ? "es" : "en";
+	live.clear();
+	await engine.reset();
+	return new Response(null, { status: 204 });
 }
 
 self.addEventListener("install", (event) => {

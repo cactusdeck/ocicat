@@ -1,0 +1,213 @@
+/* The demo's bar and panel, in the app's own tokens (light and dark follow). */
+:root {
+	--demo-bar-h: 52px;
+	--demo-panel-w: 380px;
+}
+
+body {
+	padding-bottom: var(--demo-bar-h);
+}
+
+/* The app fills what the bar leaves. */
+#root > div {
+	min-height: calc(100dvh - var(--demo-bar-h));
+}
+@media (min-width: 640px) {
+	#sidebar {
+		height: calc(100dvh - var(--demo-bar-h));
+	}
+}
+
+.demo-bar {
+	position: fixed;
+	z-index: 25;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-4);
+	padding: var(--space-2) var(--space-3);
+	border-top: 2px solid var(--accent);
+	background: var(--bg-elevated);
+	box-shadow: var(--shadow-md);
+	color: var(--text);
+	font-size: var(--text-sm);
+}
+.demo-bar p {
+	margin: 0;
+}
+.demo-what {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+.demo-what strong {
+	padding: 1px var(--space-2);
+	border-radius: var(--radius-1);
+	background: var(--accent);
+	color: var(--accent-contrast);
+}
+.demo-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1);
+}
+.demo-actions [aria-expanded="true"] {
+	background: var(--accent-soft);
+}
+.demo-end {
+	margin-left: auto;
+}
+.demo-bar select {
+	height: var(--control-h-sm);
+	padding: 0 var(--space-2);
+	border: 1px solid var(--border-control);
+	border-radius: var(--radius-1);
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+}
+.demo-said:empty {
+	display: none;
+}
+.demo-said {
+	color: var(--text-2);
+}
+
+.demo-panel {
+	position: fixed;
+	z-index: 24;
+	top: 0;
+	right: 0;
+	bottom: var(--demo-bar-h);
+	display: flex;
+	flex-direction: column;
+	width: var(--demo-panel-w);
+	border-left: 1px solid var(--border);
+	background: var(--bg-elevated);
+	box-shadow: var(--shadow-lg);
+	color: var(--text);
+	font-size: var(--text-sm);
+}
+.demo-panel header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+	padding: var(--space-3) var(--space-4);
+	border-bottom: 1px solid var(--border);
+}
+.demo-panel h2 {
+	margin: 0;
+	font-size: var(--text-md);
+}
+.demo-panel h3 {
+	margin: var(--space-3) 0 var(--space-1);
+	font-size: var(--text-sm);
+}
+.demo-panel-body {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--space-3) var(--space-4);
+	overflow-wrap: anywhere;
+}
+.demo-panel-body > p:first-child {
+	margin-top: 0;
+}
+
+/* Wide: the board moves aside, so it is seen changing next to the panel. */
+@media (min-width: 900px) {
+	html[data-demo-panel] #root {
+		margin-right: var(--demo-panel-w);
+	}
+}
+/* Narrow: a sheet over the lower half, the board above it. */
+@media (max-width: 899px) {
+	.demo-panel {
+		top: auto;
+		left: 0;
+		width: auto;
+		height: 50dvh;
+		border-top: 1px solid var(--border);
+		border-left: 0;
+	}
+	html[data-demo-panel] body {
+		padding-bottom: calc(var(--demo-bar-h) + 50dvh);
+	}
+}
+@media (max-width: 639px) {
+	.demo-bar,
+	.demo-bar button,
+	.demo-bar a,
+	.demo-bar select {
+		font-size: var(--text-xs);
+	}
+	.demo-bar .demo-actions > button {
+		padding-inline: var(--space-1);
+	}
+	.demo-end {
+		margin-left: 0;
+	}
+}
+
+.demo-label {
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-1);
+	background: var(--accent-soft);
+	color: var(--text);
+}
+.demo-muted {
+	color: var(--text-2);
+}
+.demo-list,
+.demo-chat {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+.demo-list li,
+.demo-chat li {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-2);
+}
+.demo-chat p {
+	margin: 0;
+}
+.demo-message[data-from="person"] {
+	background: var(--surface);
+}
+.demo-chat li.demo-call {
+	border-left: 3px solid var(--accent);
+	font-size: var(--text-xs);
+}
+.demo-chat li.demo-call[data-ok="false"] {
+	border-left-color: var(--danger);
+}
+.demo-call pre {
+	margin: var(--space-1) 0 0;
+	padding: var(--space-2);
+	border-radius: var(--radius-1);
+	background: var(--surface);
+	font-family: var(--font-mono);
+	white-space: pre-wrap;
+}
+
+/* The start-up's own lines (another tab, no worker, nothing kept). */
+.demo-notice {
+	margin: 0;
+	padding: var(--space-2) var(--space-4);
+	border-bottom: 1px solid var(--border);
+	background: var(--accent-soft);
+}

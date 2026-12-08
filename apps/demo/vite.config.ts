@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -16,12 +17,33 @@ const web = resolve(here, "../web");
 const shims = join(here, "src/shims");
 
 /**
+ * What the seed is made from: a browser's saved copy made from another version
+ * of it (or of the format below) is dropped, so returning visitors get the new
+ * studio.
+ */
+function seedVersion(): string {
+	const hash = createHash("sha256").update("format-2");
+	for (const file of ["build-seed.mjs", "seed-text.en.mjs", "seed-text.es.mjs"])
+		hash.update(readFileSync(join(here, "scripts", file)));
+	return hash.digest("hex").slice(0, 16);
+}
+
+/**
  * The web modules the demo replaces, and with what (at most three): the live
- * connection goes to the worker instead of a WebSocket. Nothing else of the
- * web app changes.
+ * connection goes to the worker instead of a WebSocket, and two settings
+ * pages say they do not work here. Nothing else of the web app changes.
  */
 const WEB_REPLACEMENTS: Record<string, string> = {
 	[join(web, "src/realtime/client.ts")]: join(here, "src/realtimeClient.ts"),
+	// What the demo cannot do says so: there is no mail server and no GitHub.
+	[join(web, "src/features/admin/MailPage.tsx")]: join(
+		here,
+		"src/web/MailPage.tsx",
+	),
+	[join(web, "src/features/settings/GithubPage.tsx")]: join(
+		here,
+		"src/web/GithubPage.tsx",
+	),
 };
 
 function replaceWebModules(): Plugin {
@@ -55,6 +77,7 @@ const IMPLEMENTED: Record<string, { from: string; names: string[] }> = {
 	},
 	buffer: { from: join(shims, "node-buffer.ts"), names: ["Buffer"] },
 	util: { from: join(shims, "node-util.ts"), names: ["promisify"] },
+	os: { from: join(shims, "node-os.ts"), names: ["networkInterfaces"] },
 };
 
 /**
@@ -164,6 +187,10 @@ export default defineConfig(({ mode }) => {
 	if (mode === "sw")
 		return {
 			...common,
+			define: {
+				...common.define,
+				__SEED_VERSION__: JSON.stringify(seedVersion()),
+			},
 			publicDir: false as const,
 			build: {
 				// One script by design: a worker is loaded whole.

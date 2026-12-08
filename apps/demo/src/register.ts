@@ -3,16 +3,13 @@
 // unchanged. One tab at a time: a second one says so instead.
 import type { Text } from "@cactusdeck/pulso-shared";
 import { PRODUCT } from "../../../scripts/product.mjs";
+import { demoLanguage as language } from "./lang";
 import { type FromWorker, isFromWorker, type ToWorker } from "./messages";
 
 const TEXTS = {
 	otherTab: {
 		es: "La demo está abierta en otra pestaña. Ciérrala para usarla aquí.",
 		en: "The demo is open in another tab. Close it to use the demo here.",
-	},
-	inMemory: {
-		es: "Tus cambios se perderán al cerrar: este navegador no guarda la demo.",
-		en: "Your changes will be lost when you close: this browser does not keep the demo.",
 	},
 	noWorker: {
 		es: "Este navegador no permite la demo aquí (¿ventana privada o datos del sitio bloqueados?).",
@@ -24,23 +21,14 @@ const TEXTS = {
 	},
 } satisfies Record<string, Text>;
 
-/** The product's page: where a visit the demo cannot serve still leads. */
-const PRODUCT_PAGE = `https://cactusdeck.com/${PRODUCT.slug}/`;
-
 /** How long the worker may take to control a first visit before the page gives up. */
 const WORKER_DEADLINE_MS = 10_000;
 
-const language = (): "es" | "en" =>
-	navigator.languages.some((l) => l.toLowerCase().startsWith("es")) &&
-	!navigator.languages[0]?.toLowerCase().startsWith("en")
-		? "es"
-		: "en";
-
 /** A line on the page, in the visitor's language, outside the app's root. */
-function say(text: Text, role: "status" | "alert"): HTMLElement {
+function say(text: Text): HTMLElement {
 	const line = document.createElement("p");
 	line.className = "demo-notice";
-	line.setAttribute("role", role);
+	line.setAttribute("role", "alert");
 	line.textContent = text[language()];
 	document.body.prepend(line);
 	return line;
@@ -48,9 +36,9 @@ function say(text: Text, role: "status" | "alert"): HTMLElement {
 
 /** The demo cannot run here: say so, with the product's page instead of a dead end. */
 function cannotRun(): void {
-	const line = say(TEXTS.noWorker, "alert");
+	const line = say(TEXTS.noWorker);
 	const link = document.createElement("a");
-	link.href = PRODUCT_PAGE;
+	link.href = PRODUCT.page;
 	link.textContent = TEXTS.product[language()];
 	line.append(" ", link);
 }
@@ -184,13 +172,15 @@ async function start(): Promise<void> {
 		return;
 	}
 	if (!(await takeTabLock())) {
-		say(TEXTS.otherTab, "alert");
+		say(TEXTS.otherTab);
 		return;
 	}
-	if (!(await askStatus(container))) say(TEXTS.inMemory, "status");
+	const persistent = await askStatus(container);
 	linkTheme();
 	downloadThroughWorker();
 	await import("@cactusdeck/pulso-web/src/main");
+	const { mountDemoUi } = await import("./ui/mount");
+	mountDemoUi({ persistent });
 }
 
 void start();

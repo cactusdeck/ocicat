@@ -14,8 +14,17 @@ import { createApp } from "@cactusdeck/pulso-server/src/http/app";
 import { sessionCookieName } from "@cactusdeck/pulso-server/src/http/session";
 import { createMcp } from "@cactusdeck/pulso-server/src/mcp/server";
 import { createHub, type Hub } from "@cactusdeck/pulso-server/src/realtime/hub";
-import { createWebhookRunner } from "@cactusdeck/pulso-server/src/webhooks";
-import { PulsoError, type Text } from "@cactusdeck/pulso-shared";
+import {
+	createWebhookRunner,
+	type Lookup,
+	type WebhookPost,
+} from "@cactusdeck/pulso-server/src/webhooks";
+import {
+	PulsoError,
+	preferredLocale,
+	type Text,
+	textIn,
+} from "@cactusdeck/pulso-shared";
 import { and, asc, eq } from "drizzle-orm";
 import { PRODUCT } from "../../../scripts/product.mjs";
 import type { DemoDb } from "./db";
@@ -36,6 +45,26 @@ const NOT_IN_DEMO: Text = {
 	es: "Esto no está disponible en la demo.",
 	en: "This is not available in the demo.",
 };
+
+/** Why "send now" of a webhook is refused. */
+export const NOTHING_SENT: Text = {
+	es: "No disponible en la demo: no se envía nada",
+	en: "Not available in the demo: nothing is sent",
+};
+
+/**
+ * The address every webhook host "resolves" to in the demo, so webhooks are
+ * saved with the server's own rules (scheme, local network) without any DNS
+ * question. Nothing ever connects to it. It is a retired anycast range
+ * (RFC 7526): core refuses the documentation ranges as webhook targets.
+ */
+export const DEMO_ADDRESS = "192.88.99.1";
+
+export const demoLookup: Lookup = async () => [DEMO_ADDRESS];
+
+/** The two calls that would send a delivery at once. */
+const SEND_NOW =
+	/^\/api\/v1\/(?:webhooks\/[^/]+\/ping|webhook-deliveries\/[^/]+\/redeliver)$/;
 
 /** Files: none are kept, so every upload is refused with `NO_UPLOADS`. */
 const noFiles: FileStore = {
@@ -97,6 +126,8 @@ export type DemoAppOptions = {
 	/** Repeating timer for the live hub; returns its canceller. */
 	schedule?: (fn: () => void, ms: number) => () => void;
 	log?: (message: string) => void;
+	/** What a webhook delivery would be posted with; refuses by default. */
+	webhookPost?: WebhookPost;
 };
 
 const defaultSchedule = (fn: () => void, ms: number) => {
@@ -182,11 +213,13 @@ export function createDemoApp(
 		config,
 		now,
 		mcp: createMcp({ ctx, timeZone: config.timeZone }),
+		webhookLookup: demoLookup,
+		// Never started: core's queued deliveries stay pending, nothing is sent.
 		webhooks: createWebhookRunner({
 			ctx,
 			isSelf: () => false,
-			lookup: refuse,
-			post: refuse,
+			lookup: demoLookup,
+			post: options.webhookPost ?? refuse,
 		}),
 	});
 
@@ -201,8 +234,27 @@ export function createDemoApp(
 		};
 	};
 
+	/**
+	 * "Test" and "Send again" would deliver at once: they are answered here, so
+	 * no made-up failure ever counts toward a webhook's automatic pause.
+	 */
+	const answer = async (req: Request): Promise<Response> => {
+		if (req.method !== "POST" || !SEND_NOW.test(new URL(req.url).pathname))
+			return app.fetch(req);
+		const language = preferredLocale(req.headers.get("accept-language"));
+		return Response.json(
+			{
+				error: {
+					code: "validation",
+					message: textIn(NOTHING_SENT, language),
+				},
+			},
+			{ status: 422 },
+		);
+	};
+
 	return {
-		fetch: async (req) => app.fetch(req),
+		fetch: answer,
 		ctx,
 		cookieName: sessionCookieName(publicUrl),
 		async signInOwner() {

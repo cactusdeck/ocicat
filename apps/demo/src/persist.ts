@@ -21,12 +21,18 @@ export type SnapshotStore = {
 };
 
 const CURRENT = "current";
+/** The version of the seed the saved copy came from. */
+const VERSION = "version";
 const copyKey = (n: number) => `copy:${n}`;
 
-/** `Persist` over any atomic store; the first failure turns it to memory only. */
+/**
+ * `Persist` over any atomic store; the first failure turns it to memory only.
+ * A copy saved under another `version` is as good as none.
+ */
 export function snapshotPersist(
 	store: SnapshotStore | null,
 	warn: (message: string) => void = () => {},
+	version = "",
 ): Persist {
 	let available = store !== null;
 	// One save at a time: two at once would take the same next key.
@@ -45,6 +51,7 @@ export function snapshotPersist(
 			await store.write([[copyKey(next), bytes]]);
 			await store.write([
 				[CURRENT, next],
+				[VERSION, version],
 				[copyKey(previous), undefined],
 			]);
 		} catch (err) {
@@ -82,6 +89,7 @@ export function snapshotPersist(
 			try {
 				const current = await store.read(CURRENT);
 				if (typeof current !== "number") return null;
+				if (((await store.read(VERSION)) ?? "") !== version) return null;
 				const bytes = await store.read(copyKey(current));
 				return bytes instanceof Uint8Array ? bytes : null;
 			} catch (err) {
@@ -145,6 +153,7 @@ function idbStore(factory: IDBFactory, dbName: string): SnapshotStore {
 export function idbPersist(
 	dbName = `${PRODUCT.slug}-demo`,
 	warn?: (message: string) => void,
+	version?: string,
 ): Persist {
 	let factory: IDBFactory | undefined;
 	try {
@@ -153,5 +162,9 @@ export function idbPersist(
 		// Reading it throws where storage is blocked for the site.
 		factory = undefined;
 	}
-	return snapshotPersist(factory ? idbStore(factory, dbName) : null, warn);
+	return snapshotPersist(
+		factory ? idbStore(factory, dbName) : null,
+		warn,
+		version,
+	);
 }

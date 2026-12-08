@@ -415,6 +415,11 @@ async function compactCopy(from, to) {
 	const { DatabaseSync } = await import("node:sqlite");
 	const db = new DatabaseSync(from);
 	try {
+		// The seed's server sends no mail, so nobody could verify an address; a
+		// studio in use has verified ones, and only those are mailed a notice.
+		db.exec(
+			"UPDATE users SET email_verified_at = created_at WHERE kind = 'person'",
+		);
 		db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
 		db.exec(`VACUUM INTO '${to.replaceAll("'", "''")}'`);
 	} finally {

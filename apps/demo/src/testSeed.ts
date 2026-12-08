@@ -2,10 +2,13 @@
 // the demo's real seed (scripts/build-seed.mjs), without the server build.
 import {
 	acceptInvitation,
+	createAgent,
+	createCycle,
 	createInvitation,
 	createProject,
 	createTask,
 	setup,
+	updateProject,
 } from "@cactusdeck/pulso-core";
 import { createTestCtx, TEST_EPOCH } from "@cactusdeck/pulso-core/testing";
 import { openDemoDb } from "./db";
@@ -51,6 +54,23 @@ export async function makeTestSeed(): Promise<TestSeed> {
 		name: "Web",
 		key: "WEB",
 	});
+	const session = { ...ana, sessionId: "test-seed" };
+	await createAgent(ctx, session, {
+		workspaceId: workspace.id,
+		name: "Assistant",
+		projectIds: [project.id],
+	});
+	await updateProject(ctx, ana, project.id, {
+		cyclesEnabled: true,
+		cycleWeeks: 2,
+	});
+	await createCycle(
+		ctx,
+		ana,
+		project.id,
+		{ startDate: "2025-12-29", endDate: "2026-01-11" },
+		{ today: "2026-01-01" },
+	);
 	await createTask(ctx, ana, {
 		projectId: project.id,
 		title: "Launch page",

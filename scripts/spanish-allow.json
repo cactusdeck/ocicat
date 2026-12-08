@@ -25,6 +25,10 @@
 			"why": "the Spanish side of the demo's sample data (interface content; English pair in seed-text.en.mjs)"
 		},
 		{
+			"glob": "apps/demo/src/agent/script.es.ts",
+			"why": "the Spanish side of the demo's scripted conversation (interface content; English pair in script.en.ts)"
+		},
+		{
 			"glob": "pnpm-lock.yaml",
 			"why": "generated: package names and hashes"
 		},

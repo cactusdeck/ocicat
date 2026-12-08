@@ -2,7 +2,9 @@ import { afterCommitIdle, type Ctx, runTx } from "@cactusdeck/pulso-core";
 import { type CookieJar, createCookieJar } from "./cookieJar";
 import { daysBetween, openDemoDb, shiftDates } from "./db";
 import { createDemoApp, type DemoApp, type LivePeer } from "./demoApp";
+import { DEMO_PATH } from "./paths";
 import type { Persist } from "./persist";
+import { createSimulations, type Simulations } from "./sim/simulations";
 
 // What runs the demo inside its host (the Service Worker): the database comes
 // from the browser's copy or, the first time, from the seed; every request
@@ -27,11 +29,16 @@ export type EngineOptions = {
 	publicUrl: string;
 	log?: (message: string) => void;
 	schedule?: (fn: () => void, ms: number) => () => void;
+	/** The browser stopped keeping the demo in the middle of the visit (quota). */
+	onStorageLost?: () => void;
+	/** The simulated teammate's pause between showing up and acting. */
+	pause?: (ms: number) => Promise<void>;
 };
 
 type Running = {
 	app: DemoApp;
 	jar: CookieJar;
+	sim: Simulations;
 	exportBytes(): Uint8Array;
 	changes(): number;
 	/** `changes()` when the last copy was saved; -1 before the first save. */
@@ -87,13 +94,20 @@ export function createEngine(options: EngineOptions): Engine {
 				...(options.log ? { log: options.log } : {}),
 				...(options.schedule ? { schedule: options.schedule } : {}),
 			});
+			const sim = createSimulations(
+				app,
+				options.publicUrl,
+				options.pause ? { pause: options.pause } : {},
+			);
 			return {
 				app,
+				sim,
 				jar: createCookieJar(options.publicUrl),
 				exportBytes: () => db.exportBytes(),
 				changes: () => db.changes(),
 				savedAt: -1,
 				close: () => {
+					sim.close();
 					app.stop();
 					db.close();
 				},
@@ -179,7 +193,9 @@ export function createEngine(options: EngineOptions): Engine {
 					};
 				});
 				if (!bytes) return;
+				const kept = persist.available;
 				await persist.save(bytes);
+				if (kept && !persist.available) options.onStorageLost?.();
 				run.savedAt = changes;
 			})
 			// Never a rejected link: every later save hangs from this one.
@@ -197,9 +213,9 @@ export function createEngine(options: EngineOptions): Engine {
 			const body = BODYLESS.has(req.method)
 				? undefined
 				: await req.arrayBuffer();
-			const res = run.jar.absorb(
-				await run.app.fetch(run.jar.attach(req, body)),
-			);
+			const res = new URL(req.url).pathname.startsWith(DEMO_PATH)
+				? await run.sim.handle(req, body)
+				: run.jar.absorb(await run.app.fetch(run.jar.attach(req, body)));
 			void save(run);
 			return res;
 		},
@@ -214,17 +230,24 @@ export function createEngine(options: EngineOptions): Engine {
 		},
 		async reset() {
 			const previous = running;
-			running = null;
-			// A start that failed has nothing to close.
-			if (previous)
-				await previous.then(
-					(run) => run.close(),
-					() => undefined,
-				);
-			await saving;
-			await persist.clear();
-			running = start(true);
-			await running;
+			// Set at once: a request that arrives meanwhile waits for the new
+			// demo instead of opening the copy that is being dropped.
+			const next = (async () => {
+				// A start that failed has nothing to close.
+				if (previous)
+					await previous.then(
+						(run) => run.close(),
+						() => undefined,
+					);
+				await saving;
+				await persist.clear();
+				return start(true);
+			})();
+			running = next;
+			next.catch(() => {
+				if (running === next) running = null;
+			});
+			await next;
 		},
 		saved: () => saving,
 	};

@@ -1,5 +1,6 @@
 // Serves the built demo (apps/demo/dist) the way its host does: files as they
-// are, and index.html for any other path (the app's own routes).
+// are, with the headers of its `_headers` (the CSP among them), and for any
+// other path what its `_redirects` says (index.html for the app's routes).
 //   node e2e/demo-serve.mjs <port>
 import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -28,6 +29,35 @@ const TYPES = {
 	".txt": "text/plain; charset=utf-8",
 };
 
+const lines = async (name) =>
+	(await readFile(join(dist, name), "utf8"))
+		.split("\n")
+		.filter((line) => line.trim() !== "" && !line.startsWith("#"));
+
+/** `/assets/*` matches by prefix; anything else must be the path itself. */
+const matches = (pattern, pathname) =>
+	pattern.endsWith("*")
+		? pathname.startsWith(pattern.slice(0, -1))
+		: pathname === pattern;
+
+/** `_headers`: a path pattern, then its indented `Name: value` lines. */
+const headerRules = [];
+for (const line of await lines("_headers")) {
+	if (!/^\s/.test(line))
+		headerRules.push({ pattern: line.trim(), headers: {} });
+	else {
+		const at = line.indexOf(":");
+		headerRules.at(-1).headers[line.slice(0, at).trim().toLowerCase()] = line
+			.slice(at + 1)
+			.trim();
+	}
+}
+/** `_redirects`: `<pattern> <target> <status>`, first match wins, files first. */
+const redirects = (await lines("_redirects")).map((line) => {
+	const [pattern, target, status] = line.trim().split(/\s+/);
+	return { pattern, target, status: Number(status) };
+});
+
 async function fileFor(pathname) {
 	const path = normalize(join(dist, decodeURIComponent(pathname)));
 	if (!path.startsWith(dist)) return null;
@@ -40,12 +70,24 @@ async function fileFor(pathname) {
 
 createServer(async (req, res) => {
 	const { pathname } = new URL(req.url ?? "/", "http://localhost");
-	const path = (await fileFor(pathname)) ?? join(dist, "index.html");
+	let path = await fileFor(pathname);
+	let status = 200;
+	if (!path) {
+		const rule = redirects.find((r) => matches(r.pattern, pathname));
+		path = rule && (await fileFor(rule.target));
+		status = rule?.status ?? 404;
+	}
 	try {
 		const body = await readFile(path);
-		res.writeHead(200, {
+		res.writeHead(status, {
 			"content-type": TYPES[extname(path)] ?? "application/octet-stream",
 			"cache-control": "no-cache",
+			...Object.assign(
+				{},
+				...headerRules
+					.filter((r) => matches(r.pattern, pathname))
+					.map((r) => r.headers),
+			),
 		});
 		res.end(body);
 	} catch {
