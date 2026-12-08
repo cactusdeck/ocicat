@@ -432,6 +432,28 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 		}
 	});
 
+	it("a pair it hands on keeps its name: only spaces and tabs are trimmed", async () => {
+		// A browser sees no `__Host-` prefix behind these, so a sibling
+		// subdomain can plant such a name, and a junk `pulso_session` beside it
+		// to have the header rewritten. Rewritten, it must not gain the prefix.
+		const w = await world((routes) => {
+			routes.get("/raw", (c) =>
+				c.json({ cookie: c.req.header("cookie") ?? null }),
+			);
+		});
+		for (const odd of ["\u00a0", "\u000b", "\u000c"]) {
+			const planted = `${odd}__Host-own=v${odd}`;
+			for (const cookie of [
+				`pulso_session=x; ${planted}; own=1`,
+				`own=1;pulso_oauth=x;\t ${planted} \t`,
+			]) {
+				const res = await w.script().get(`${EXT}/raw`, { cookie });
+				const pairs = (res.body as { cookie: string }).cookie.split("; ");
+				expect(pairs.sort()).toEqual(["own=1", planted].sort());
+			}
+		}
+	});
+
 	it("on http neither name crosses either: the plain one is the session there", async () => {
 		const local = "http://localhost:3000";
 		const w = await world(

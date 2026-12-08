@@ -26,10 +26,19 @@ const isPulsoPair = (pair: string): boolean =>
 	PULSO_COOKIE_NAMES.some((name) => pair.includes(name));
 
 /**
+ * A pair without the spaces and tabs around it, the only blanks a `Cookie`
+ * header has. Never `trim()`: it also takes U+00A0 and others, and a browser
+ * sees no `__Host-` prefix behind those, so a sibling subdomain can plant
+ * such a name; handed on without them it would pass for the prefixed one.
+ */
+const trimPair = (pair: string): string => pair.replace(/^[ \t]+|[ \t]+$/g, "");
+
+/**
  * The headers a module gets: never Pulso's session cookie nor its OAuth
  * state cookie (under either name, whatever the installation uses) nor a
- * Bearer, and for a public post no cookie and no `Authorization` at all. A
- * module's own cookies go through.
+ * Bearer, and for a public post no cookie and no `Authorization` at all.
+ * Otherwise a module's own cookies go through, their names as sent, except a
+ * pair whose text mentions one of Pulso's cookie names.
  */
 export function forwardedHeaders(sent: Headers, publicPost: boolean): Headers {
 	const headers = new Headers(sent);
@@ -39,7 +48,7 @@ export function forwardedHeaders(sent: Headers, publicPost: boolean): Headers {
 	if (cookie !== null && isPulsoPair(cookie)) {
 		const others = cookie
 			.split(";")
-			.map((pair) => pair.trim())
+			.map(trimPair)
 			.filter((pair) => pair !== "" && !isPulsoPair(pair));
 		if (others.length > 0) headers.set("cookie", others.join("; "));
 		else headers.delete("cookie");
