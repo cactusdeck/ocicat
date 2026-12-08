@@ -7,7 +7,7 @@ import {
 	useT,
 } from "@cactusdeck/pulso-web/src/i18n";
 import { Button, ButtonLink } from "@cactusdeck/pulso-web/src/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PRODUCT } from "../../../../scripts/product.mjs";
 import { rememberLanguage } from "../lang";
 import { isFromWorker } from "../messages";
@@ -47,20 +47,51 @@ function useStorageLost(): boolean {
 	return lost;
 }
 
+/**
+ * The app's address, followed without touching its router: every navigation of
+ * it changes the page.
+ */
+function usePathname(): string {
+	return useSyncExternalStore(
+		(changed) => {
+			const observer = new MutationObserver(changed);
+			observer.observe(document.body, { childList: true, subtree: true });
+			addEventListener("popstate", changed);
+			return () => {
+				observer.disconnect();
+				removeEventListener("popstate", changed);
+			};
+		},
+		() => location.pathname,
+	);
+}
+
+/** The app's page for webhooks reads as on a real installation: the bar says otherwise. */
+const WEBHOOKS_PAGE = /\/settings\/integrations\/webhooks\/?$/;
+
 /** The app leaves room for the bar, whatever height it wraps to. */
 function useBarHeight() {
 	const bar = useRef<HTMLElement>(null);
 	useEffect(() => {
 		const element = bar.current;
 		if (!element) return;
-		const observer = new ResizeObserver(() =>
-			document.documentElement.style.setProperty(
-				"--demo-bar-h",
-				`${element.offsetHeight}px`,
-			),
-		);
+		let frame = 0;
+		// Written on the next frame: inside the callback it resizes the page
+		// under other observers, and WebKit reports a ResizeObserver loop.
+		const observer = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() =>
+				document.documentElement.style.setProperty(
+					"--demo-bar-h",
+					`${element.offsetHeight}px`,
+				),
+			);
+		});
 		observer.observe(element);
-		return () => observer.disconnect();
+		return () => {
+			cancelAnimationFrame(frame);
+			observer.disconnect();
+		};
 	}, []);
 	return bar;
 }
@@ -79,6 +110,7 @@ export function DemoBar({ persistent }: { persistent: boolean }) {
 	const { locale } = useLocale();
 	const lost = useStorageLost();
 	const bar = useBarHeight();
+	const pathname = usePathname();
 	const [open, setOpen] = useState<PanelName | null>(null);
 	const [resetting, setResetting] = useState(false);
 	const opener = useRef<HTMLElement | null>(null);
@@ -93,6 +125,19 @@ export function DemoBar({ persistent }: { persistent: boolean }) {
 		setOpen(null);
 		opener.current?.focus();
 	};
+
+	// Escape closes the panel wherever the focus is, unless something of the
+	// app (a dialog, a menu) took the key for itself.
+	useEffect(() => {
+		if (!open) return;
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || event.defaultPrevented) return;
+			setOpen(null);
+			opener.current?.focus();
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [open]);
 
 	const reset = async () => {
 		if (!window.confirm(text(TEXTS.resetConfirm))) return;
@@ -111,13 +156,7 @@ export function DemoBar({ persistent }: { persistent: boolean }) {
 	return (
 		<>
 			{open && Body ? (
-				<aside
-					className="demo-panel"
-					aria-labelledby="demo-panel-title"
-					onKeyDown={(event) => {
-						if (event.key === "Escape") close();
-					}}
-				>
+				<aside className="demo-panel" aria-labelledby="demo-panel-title">
 					<header>
 						<h2 id="demo-panel-title" ref={heading} tabIndex={-1}>
 							{text(PANELS[open].title)}
@@ -133,6 +172,11 @@ export function DemoBar({ persistent }: { persistent: boolean }) {
 				</aside>
 			) : null}
 			<section className="demo-bar" ref={bar} aria-label={text(TEXTS.region)}>
+				{WEBHOOKS_PAGE.test(pathname) ? (
+					<p className="demo-label demo-page-note" role="note">
+						{text(TEXTS.hooksPage)}
+					</p>
+				) : null}
 				<p className="demo-what">
 					<strong>{text(TEXTS.badge)}</strong>
 					<span>{text(TEXTS.lives)}</span>
@@ -164,7 +208,9 @@ export function DemoBar({ persistent }: { persistent: boolean }) {
 						aria-label={text(TEXTS.language)}
 						value={locale}
 						onChange={(event) =>
-							void changeLanguage(event.target.value as Locale)
+							void changeLanguage(event.target.value as Locale).catch(() =>
+								window.alert(text(TEXTS.failed)),
+							)
 						}
 					>
 						<option value="es" lang="es">

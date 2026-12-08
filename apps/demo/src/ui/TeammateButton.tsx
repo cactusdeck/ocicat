@@ -12,7 +12,9 @@ const SAID_MS = 8000;
 export function TeammateButton() {
 	const text = useText();
 	const [busy, setBusy] = useState(false);
-	const [done, setDone] = useState<TeammateDone | "failed" | null>(null);
+	const [done, setDone] = useState<TeammateDone | "failed" | "none" | null>(
+		null,
+	);
 
 	useEffect(() => {
 		if (!done) return;
@@ -24,11 +26,10 @@ export function TeammateButton() {
 		setBusy(true);
 		setDone(null);
 		try {
-			setDone(
-				await send<TeammateDone>("POST", TEAMMATE_PATH, {
-					projectKey: projectKeyIn(location.pathname),
-				}),
-			);
+			const did = await send<TeammateDone | null>("POST", TEAMMATE_PATH, {
+				projectKey: projectKeyIn(location.pathname),
+			});
+			setDone(did ?? "none");
 		} catch {
 			setDone("failed");
 		} finally {
@@ -46,9 +47,11 @@ export function TeammateButton() {
 					? text(TEXTS.teammateBusy)
 					: done === "failed"
 						? text(TEXTS.failed)
-						: done
-							? text(TEXTS.teammateDone, done)
-							: ""}
+						: done === "none"
+							? text(TEXTS.teammateNone)
+							: done
+								? text(TEXTS.teammateDone, done)
+								: ""}
 			</p>
 		</>
 	);

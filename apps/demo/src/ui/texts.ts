@@ -37,8 +37,24 @@ export const TEXTS = {
 	},
 	close: { es: "Cerrar", en: "Close" },
 	failed: {
-		es: "No se pudo hacer. Recarga la página e inténtalo otra vez.",
-		en: "That did not work. Reload the page and try again.",
+		es: "No se pudo hacer. Recarga la página, o pulsa «Reiniciar» para empezar de nuevo.",
+		en: "That did not work. Reload the page, or press “Reset” to start over.",
+	},
+	agentOld: {
+		es: "Esta copia de la demo es antigua: ya no tiene un ciclo en curso. Pulsa «Reiniciar» y ejecuta el guion.",
+		en: "This copy of the demo is old: it has no current cycle any more. Press “Reset” and run the script.",
+	},
+	agentRan: {
+		es: "El guion ya se ejecutó en esta copia. Pulsa «Reiniciar» para verlo otra vez.",
+		en: "The script has already run on this copy. Press “Reset” to see it again.",
+	},
+	teammateNone: {
+		es: "No queda ninguna tarea que mover. Pulsa «Reiniciar» para empezar de nuevo.",
+		en: "There is no task left to move. Press “Reset” to start over.",
+	},
+	hooksPage: {
+		es: "No disponible en la demo: no se envía nada. «Activo» y «Pendiente» muestran lo que haría una instalación real.",
+		en: "Not available in the demo: nothing is sent. “Active” and “Pending” show what a real installation would do.",
 	},
 	mailSimulated: {
 		es: "Simulado: la demo no envía correo",
@@ -63,17 +79,19 @@ export const TEXTS = {
 		en: "No deliveries yet. Move a task.",
 	},
 	hooksPending: { es: "simulada", en: "simulated" },
-	agentTitle: { es: "Agente con MCP", en: "Agent over MCP" },
+	agentTitle: {
+		es: "Agente con guion, por MCP",
+		en: "Scripted agent over MCP",
+	},
 	agentIntro: {
 		es: "Una conversación escrita de antemano, sin modelo de lenguaje. Cada llamada es real: usa las herramientas MCP sobre tus datos y el tablero cambia en vivo.",
 		en: "A conversation written in advance, with no language model. Every call is real: it uses the MCP tools on your data, and the board changes live.",
 	},
 	agentRun: { es: "Ejecutar el guion", en: "Run the script" },
-	agentAgain: { es: "Ejecutar otra vez", en: "Run again" },
 	agentRunning: { es: "Trabajando…", en: "Working…" },
 	agentDone: { es: "Guion terminado", en: "Script finished" },
 	person: { es: "Persona", en: "Person" },
-	assistant: { es: "Asistente", en: "Assistant" },
+	assistant: { es: "Asistente (guion)", en: "Assistant (scripted)" },
 	tool: { es: "Herramienta", en: "Tool" },
 	args: { es: "Argumentos", en: "Arguments" },
 	result: { es: "Resultado", en: "Result" },

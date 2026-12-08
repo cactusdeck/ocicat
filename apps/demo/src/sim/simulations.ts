@@ -30,16 +30,25 @@ export function createSimulations(
 	options: TeammateOptions = {},
 ): Simulations {
 	const teammate = createTeammate(app, publicUrl, options);
-	let agent: Promise<AgentSession> | null = null;
-	const agentSession = () => {
-		if (!agent) {
-			const opening = openAgentSession(app);
+	/** The connection of the script's run under way; the next run makes its own. */
+	let agent: { run: string; session: Promise<AgentSession> } | null = null;
+	const dropAgent = () => {
+		void agent?.session.then(
+			(session) => session.close(),
+			() => undefined,
+		);
+		agent = null;
+	};
+	const agentSession = (run: string) => {
+		if (agent?.run !== run) {
+			dropAgent();
+			const opening = { run, session: openAgentSession(app) };
 			agent = opening;
-			opening.catch(() => {
+			opening.session.catch(() => {
 				if (agent === opening) agent = null;
 			});
 		}
-		return agent;
+		return agent.session;
 	};
 
 	return {
@@ -56,8 +65,8 @@ export function createSimulations(
 				);
 			}
 			if (req.method === "POST" && pathname === AGENT_PATH) {
-				const { tool, args } = parse(body);
-				const session = await agentSession();
+				const { tool, args, run } = parse(body);
+				const session = await agentSession(String(run));
 				return Response.json(
 					await session.call(
 						String(tool),
@@ -69,10 +78,7 @@ export function createSimulations(
 		},
 		close() {
 			teammate.close();
-			void agent?.then(
-				(session) => session.close(),
-				() => undefined,
-			);
+			dropAgent();
 		},
 	};
 }

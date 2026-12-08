@@ -38,6 +38,13 @@ body {
 .demo-bar p {
 	margin: 0;
 }
+.demo-page-note {
+	flex-basis: 100%;
+}
+/* The app's toasts (their viewport) stay above the bar. */
+[role="region"] > ol[tabindex="-1"] {
+	bottom: var(--demo-bar-h);
+}
 .demo-what {
 	display: flex;
 	flex-wrap: wrap;

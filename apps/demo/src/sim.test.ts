@@ -2,6 +2,7 @@
 import { webhookEventDeliveries } from "@cactusdeck/pulso-core";
 import { TEST_EPOCH } from "@cactusdeck/pulso-core/testing";
 import { beforeAll, describe, expect, test, vi } from "vitest";
+import { scriptBlocker } from "./agent/readiness";
 import { runAgent } from "./agent/runAgent";
 import { SCRIPT_EN } from "./agent/script.en";
 import { SCRIPT_ES } from "./agent/script.es";
@@ -16,7 +17,7 @@ import {
 import { createEngine } from "./engine";
 import { AGENT_PATH, MAIL_PATH, TEAMMATE_PATH } from "./paths";
 import { type SnapshotStore, snapshotPersist } from "./persist";
-import type { ToolResult } from "./sim/agentSession";
+import { AGENT_TOKEN_NAME, type ToolResult } from "./sim/agentSession";
 import type { SentMail } from "./sim/mail";
 import { makeTestSeed, type TestSeed } from "./testSeed";
 
@@ -142,6 +143,80 @@ describe("the scripted agent", () => {
 	});
 });
 
+const blocker = async (engine: Engine) =>
+	scriptBlocker(
+		async <T>(path: string) => (await call<T>(engine, "GET", path)).body,
+		seed.projectId,
+		[SCRIPT_EN, SCRIPT_ES],
+	);
+
+describe("whether the script can run", () => {
+	test("a fresh copy can; once it ran, not again", async () => {
+		const engine = engineOn();
+		expect(await blocker(engine)).toBeNull();
+		await runAgent(SCRIPT_EN, agentClient(engine), {
+			vars: { started: "In Progress" },
+		});
+		expect(await blocker(engine)).toBe("ran");
+	});
+
+	test("a copy saved weeks ago has no current cycle left", async () => {
+		const store = memoryStore();
+		const first = engineOn({ persist: snapshotPersist(store) });
+		expect(await blocker(first)).toBeNull();
+		await first.saved();
+		const weeksLater = TEST_EPOCH + 40 * 24 * 60 * 60 * 1000;
+		const back = engineOn(
+			{ persist: snapshotPersist(store) },
+			() => weeksLater,
+		);
+		expect(await blocker(back)).toBe("old");
+	});
+});
+
+describe("the agent's token", () => {
+	type Token = { name: string; revokedAt: number | null };
+	const tokens = async (engine: Engine) => {
+		const me = await call<{ workspaces: { workspace: { id: string } }[] }>(
+			engine,
+			"GET",
+			"/api/v1/auth/me",
+		);
+		const agents = await call<{ id: string }[]>(
+			engine,
+			"GET",
+			`/api/v1/workspaces/${me.body.workspaces[0]?.workspace.id}/agents`,
+		);
+		return (
+			await call<Token[]>(
+				engine,
+				"GET",
+				`/api/v1/agents/${agents.body[0]?.id}/tokens`,
+			)
+		).body;
+	};
+	const search = (engine: Engine, run: string) =>
+		call<ToolResult>(engine, "POST", AGENT_PATH, {
+			tool: "search_issues",
+			args: {},
+			run,
+		});
+
+	test("each run connects anew, with a token named in the person's language", async () => {
+		const engine = engineOn();
+		await search(engine, "a");
+		await search(engine, "a");
+		expect(await tokens(engine)).toHaveLength(1);
+		await call(engine, "PATCH", "/api/v1/auth/me", { locale: "es" });
+		expect((await search(engine, "b")).body.ok).toBe(true);
+		const after = await tokens(engine);
+		expect(after.filter((t) => t.revokedAt === null)).toMatchObject([
+			{ name: AGENT_TOKEN_NAME.es },
+		]);
+		expect(after).toHaveLength(2);
+	});
+});
+
 describe("the simulated teammate and mail", () => {
 	test("the teammate moves a card, comments, and the mention's mail is listed", async () => {
 		const engine = engineOn();
@@ -158,6 +233,15 @@ describe("the simulated teammate and mail", () => {
 			{ email: "ana@example.com", notices: 1 },
 		]);
 		expect(mail.body.items[0]?.subject).toContain("WEB-1: Launch page");
+	});
+
+	test("with nothing left to move the teammate says so instead of failing", async () => {
+		const engine = engineOn();
+		const act = () =>
+			call(engine, "POST", TEAMMATE_PATH, { projectKey: "WEB" });
+		await act();
+		await act();
+		expect(await act()).toEqual({ status: 200, body: null });
 	});
 });
 
@@ -211,6 +295,13 @@ describe("webhooks", () => {
 		});
 		expect(made.status).toBe(201);
 		const { webhook } = made.body as { webhook: { id: string } };
+		// A local-network address by name, as on a real server.
+		const local = await send(`/workspaces/${ws}/webhooks`, {
+			url: "http://printer.lan/hook",
+			events: ["task.deleted"],
+			allowPrivate: true,
+		});
+		expect(local.status).toBe(201);
 		await send("/tasks", { projectId: seed.projectId, title: "Hooked" });
 		const [delivery] = await db.drizzle.select().from(webhookEventDeliveries);
 		expect(delivery).toBeDefined();

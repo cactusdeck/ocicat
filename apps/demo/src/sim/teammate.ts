@@ -97,7 +97,8 @@ export function createTeammate(
 	}
 
 	return {
-		async act(projectKey: string | null): Promise<TeammateDone> {
+		/** Null when there is no task left to move. */
+		async act(projectKey: string | null): Promise<TeammateDone | null> {
 			const people = await app.ctx.db
 				.select({
 					id: users.id,
@@ -132,7 +133,7 @@ export function createTeammate(
 				await api<TaskPageDTO>("GET", `/projects/${project.id}/tasks?limit=200`)
 			).items;
 			const next = nextMove(tasks, project.statuses, mate.id);
-			if (!next) throw new Error("there is no task to move");
+			if (!next) return null;
 
 			await arrive(token, workspace.id, project.id);
 			await pause(ARRIVE_MS);

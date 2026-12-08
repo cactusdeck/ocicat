@@ -16,7 +16,7 @@ export const SCRIPT_EN: Script = [
 	},
 	{
 		kind: "assistant",
-		text: "The cycle has {total} tasks. None of them covers counting visits, the sitemap or the announcement, so I'll create those three.",
+		text: "The current cycle has {total} tasks. I'll add three for the launch: visit counts, the sitemap and the announcement.",
 	},
 	{
 		kind: "call",

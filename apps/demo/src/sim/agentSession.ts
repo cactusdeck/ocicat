@@ -13,9 +13,10 @@ import {
 	workspaces,
 } from "@cactusdeck/pulso-core";
 import { createIntake } from "@cactusdeck/pulso-server/src/intake";
+import { localeOf } from "@cactusdeck/pulso-server/src/mcp/format";
 import { registerTools } from "@cactusdeck/pulso-server/src/mcp/tools";
 import { createRateLimiter } from "@cactusdeck/pulso-server/src/rateLimit";
-import { TOOL_CALLS_PER_MIN } from "@cactusdeck/pulso-shared";
+import { type Text, TOOL_CALLS_PER_MIN } from "@cactusdeck/pulso-shared";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -35,7 +36,11 @@ export type AgentSession = {
 	close(): Promise<void>;
 };
 
-const TOKEN_NAME = "Scripted demo agent";
+/** The token's name, as Settings → Agents shows it. */
+export const AGENT_TOKEN_NAME: Text = {
+	es: "Agente de la demo (guion)",
+	en: "Scripted demo agent",
+};
 
 /**
  * The SDK's default validator compiles with `new Function`, which the site's
@@ -51,7 +56,9 @@ const noValidation = {
 } as unknown as jsonSchemaValidator;
 
 /** A new write token of the agent, made by the owner as in Settings → Agents. */
-async function agentToken(app: DemoApp): Promise<string> {
+async function agentToken(
+	app: DemoApp,
+): Promise<{ raw: string; name: string }> {
 	const { ctx } = app;
 	const [agent] = await ctx.db
 		.select({ id: users.id })
@@ -67,23 +74,25 @@ async function agentToken(app: DemoApp): Promise<string> {
 	const owner = await resolveSession(ctx, await app.signInOwner());
 	if (!agent || !workspace || !owner)
 		throw new Error("the demo's studio has no agent");
+	const name = AGENT_TOKEN_NAME[await localeOf(ctx, owner.actor)];
 	// One token at a time: earlier ones of this script are revoked.
+	const ours = new Set(Object.values(AGENT_TOKEN_NAME));
 	for (const token of await listAgentTokens(ctx, owner.actor, agent.id))
-		if (token.name === TOKEN_NAME && token.revokedAt === null)
+		if (ours.has(token.name) && token.revokedAt === null)
 			await revokeAgentToken(ctx, owner.actor, agent.id, token.id);
 	const made = await createAgentToken(ctx, owner.actor, agent.id, {
 		workspaceId: workspace.id,
-		name: TOKEN_NAME,
+		name,
 		scope: "write",
 		projectIds: null,
 		expiresInDays: 7,
 	});
-	return made.token;
+	return { raw: made.token, name };
 }
 
 export async function openAgentSession(app: DemoApp): Promise<AgentSession> {
 	const { ctx } = app;
-	const raw = await agentToken(app);
+	const { raw, name } = await agentToken(app);
 	const found = await authenticateToken(ctx, raw, ctx.now(), { via: "mcp" });
 	if (found?.actor.kind !== "user" || !found.actor.token)
 		throw new Error("the demo's agent token does not work");
@@ -92,7 +101,7 @@ export async function openAgentSession(app: DemoApp): Promise<AgentSession> {
 		...found.actor,
 		via: "mcp",
 		agentSessionId: sessionId,
-		token: { ...found.actor.token, clientName: TOKEN_NAME },
+		token: { ...found.actor.token, clientName: name },
 	};
 
 	const server = new McpServer(
@@ -129,7 +138,7 @@ export async function openAgentSession(app: DemoApp): Promise<AgentSession> {
 		});
 	await server.connect(serverSide);
 	const client = new Client(
-		{ name: TOKEN_NAME, version: ctx.version },
+		{ name, version: ctx.version },
 		{ jsonSchemaValidator: noValidation },
 	);
 	await client.connect(clientSide);

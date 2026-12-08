@@ -614,3 +614,123 @@ test("at 390 px nothing scrolls sideways, with every panel open", async ({
 		await open(page, locale, texts);
 	}
 });
+
+test("the webhooks settings page says nothing is sent", async ({
+	page,
+}, testInfo) => {
+	const { locale } = setup(testInfo);
+	await visit(page);
+	const { workspace } = await web(page);
+	await page.goto(`/w/${workspace.slug}/settings/integrations/webhooks`);
+	const note = page.getByRole("note").filter({
+		hasText: TEXTS.hooksPage[locale],
+	});
+	await expect(note).toBeVisible();
+	// It follows the app's own navigation: gone on the next page.
+	await page
+		.getByRole("link", { name: dictionary(locale)("integrations.export") })
+		.click();
+	await expect(note).toHaveCount(0);
+});
+
+test("the script runs once per copy, and says it is a script", async ({
+	page,
+}, testInfo) => {
+	const { locale } = setup(testInfo);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await visit(page);
+	const { tasks } = await web(page);
+	await open(page, locale, TEXTS.agent);
+	await expect(panel(page).getByRole("heading")).toHaveText(
+		TEXTS.agentTitle[locale],
+	);
+	const run = panel(page).getByRole("button", {
+		name: TEXTS.agentRun[locale],
+	});
+	await run.click();
+	await expect(panel(page).getByRole("status")).toHaveText(
+		TEXTS.agentDone[locale],
+		{ timeout: 40_000 },
+	);
+	await expect(run).toHaveCount(0);
+	await expect(panel(page)).toContainText(TEXTS.agentRan[locale]);
+	await expect(
+		panel(page).locator('li[data-from="assistant"] strong').first(),
+	).toHaveText(TEXTS.assistant[locale]);
+	const made = (await tasks()).length;
+
+	await page.reload();
+	await open(page, locale, TEXTS.agent);
+	await run.click();
+	await expect(panel(page).getByRole("status")).toHaveText(
+		TEXTS.agentRan[locale],
+	);
+	await expect(panel(page).locator("li")).toHaveCount(0);
+	expect((await tasks()).length).toBe(made);
+});
+
+test("a copy with no current cycle asks for Reset before calling anything", async ({
+	page,
+}, testInfo) => {
+	const { locale } = setup(testInfo);
+	await visit(page);
+	const { project, tasks } = await web(page);
+	const cycles = await api<{ id: string; state: string }[]>(
+		page,
+		"GET",
+		`/projects/${project.id}/cycles`,
+	);
+	const current = cycles.body.find((c) => c.state === "active");
+	await page.evaluate(
+		async (id) =>
+			void (await fetch(`/api/v1/cycles/${id}`, { method: "DELETE" })),
+		current?.id,
+	);
+	const before = (await tasks()).length;
+	await open(page, locale, TEXTS.agent);
+	await panel(page)
+		.getByRole("button", { name: TEXTS.agentRun[locale] })
+		.click();
+	await expect(panel(page).getByRole("status")).toHaveText(
+		TEXTS.agentOld[locale],
+	);
+	await expect(panel(page).locator("li")).toHaveCount(0);
+	expect((await tasks()).length).toBe(before);
+});
+
+test("at 390 px a card stays in sight while the script runs", async ({
+	browserName,
+	page,
+}, testInfo) => {
+	const { locale } = setup(testInfo);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/");
+	await expect(bar(page, locale)).toBeVisible();
+	await open(page, locale, TEXTS.agent);
+	await panel(page)
+		.getByRole("button", { name: TEXTS.agentRun[locale] })
+		.click();
+	await expect(panel(page).locator('li[data-from="person"]')).toBeVisible();
+	const firstCard = page
+		.locator("section[id^=column-] li[data-task-id]")
+		.first();
+	await expect
+		.poll(async () => {
+			const card = await firstCard.boundingBox();
+			const sheet = await panel(page).boundingBox();
+			return card && sheet ? card.y >= 0 && card.y + 60 < sheet.y : false;
+		})
+		.toBe(true);
+	await shot(page, browserName, `${locale}-390-agent-running`);
+});
+
+test("Escape closes the panel from anywhere on the page", async ({
+	page,
+}, testInfo) => {
+	const { locale } = setup(testInfo);
+	await visit(page);
+	await open(page, locale, TEXTS.mail);
+	await page.getByRole("heading", { name: "Web", exact: true }).click();
+	await page.keyboard.press("Escape");
+	await expect(panel(page)).toHaveCount(0);
+});
