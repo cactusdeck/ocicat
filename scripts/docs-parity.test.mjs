@@ -91,6 +91,7 @@ test("every guide has its pair in the other language", () => {
 });
 
 test("a pair has the same sections and the same commands", () => {
+	let commands = 0;
 	for (const name of english) {
 		const en = read(join(docs, name));
 		const es = read(join(spanish, name));
@@ -105,7 +106,9 @@ test("a pair has the same sections and the same commands", () => {
 			`${name}: code blocks`,
 		);
 		assert.deepEqual(copied(en), copied(es), `${name}: commands`);
+		commands += copied(en).length;
 	}
+	assert.ok(commands > 0, "no command block was compared");
 });
 
 test("every page opens with the link to its pair", () => {
@@ -117,20 +120,26 @@ test("every page opens with the link to its pair", () => {
 });
 
 test("every relative link and anchor leads somewhere", () => {
+	let followed = 0;
+	let anchored = 0;
 	for (const { file } of pages) {
 		for (const { href } of links(read(file))) {
 			const [path, anchor] = href.split("#");
 			const target = path ? resolve(dirname(file), path) : file;
 			const where = `${relative(root, file)} links ${href}`;
 			assert.ok(existsSync(target), `${where}: no such file`);
+			followed += 1;
 			if (anchor === undefined) continue;
 			assert.ok(statSync(target).isFile(), `${where}: not a page`);
 			assert.ok(
 				anchors(read(target)).has(decodeURIComponent(anchor)),
 				`${where}: no such heading`,
 			);
+			anchored += 1;
 		}
 	}
+	assert.ok(followed > 0, "no relative link was checked");
+	assert.ok(anchored > 0, "no anchor was checked");
 });
 
 test("an anchor to a heading that does not exist is caught", () => {
@@ -140,6 +149,7 @@ test("an anchor to a heading that does not exist is caught", () => {
 });
 
 test("a page links to the other language only through its pair link", () => {
+	let checked = 0;
 	for (const { file, pair } of pages) {
 		const mine = file.startsWith(`${spanish}/`);
 		const text = read(file).split("\n").slice(1).join("\n");
@@ -153,8 +163,10 @@ test("a page links to the other language only through its pair link", () => {
 				mine,
 				`${relative(root, file)} links ${href} (pair: ${relative(root, pair)})`,
 			);
+			checked += 1;
 		}
 	}
+	assert.ok(checked > 0, "no link between guides was checked");
 });
 
 test("the guides name no other product", () => {
