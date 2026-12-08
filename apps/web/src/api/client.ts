@@ -1,5 +1,5 @@
 import type { ErrorCode } from "@cactusdeck/pulso-shared";
-import { t } from "../i18n";
+import { currentLocale, t } from "../i18n";
 
 /** Codes the server sends (shared ErrorCode + its catch-all `internal`) and the two client-only ones. */
 export type ApiErrorCode = ErrorCode | "internal" | "network" | "unknown";
@@ -68,6 +68,16 @@ async function readError(res: Response): Promise<ApiError> {
 	return new ApiError("unknown", t("errors.generic"), res.status);
 }
 
+/**
+ * `headers` plus the language on screen, so the server's errors arrive in it
+ * (`Accept-Language`; the server answers English without one).
+ */
+function inLanguage(headers: HeadersInit | undefined): Headers {
+	const out = new Headers(headers);
+	out.set("accept-language", currentLocale());
+	return out;
+}
+
 async function send<T>(
 	path: string,
 	init: RequestInit,
@@ -75,7 +85,10 @@ async function send<T>(
 ): Promise<T> {
 	let res: Response;
 	try {
-		res = await fetch(`${base}${path}`, init);
+		res = await fetch(`${base}${path}`, {
+			...init,
+			headers: inLanguage(init.headers),
+		});
 	} catch (e) {
 		rethrowIfAborted(e);
 		throw new ApiError("network", t("errors.network"), 0);
@@ -174,6 +187,7 @@ export function uploadWithProgress<T>(
 		// Same origin: the session cookie goes as with `fetch`'s "same-origin".
 		xhr.open("POST", url);
 		xhr.setRequestHeader("accept", "application/json");
+		xhr.setRequestHeader("accept-language", currentLocale());
 		xhr.setRequestHeader(
 			"content-type",
 			file.type || "application/octet-stream",

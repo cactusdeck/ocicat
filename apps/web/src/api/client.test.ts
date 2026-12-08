@@ -1,6 +1,15 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activateLocale } from "../i18n";
-import { ApiError, api, publicGet, upload } from "./client";
+import {
+	ApiError,
+	anonymousGet,
+	api,
+	publicGet,
+	upload,
+	uploadWithProgress,
+} from "./client";
 
 async function rejection(promise: Promise<unknown>): Promise<ApiError> {
 	try {
@@ -202,5 +211,90 @@ describe("upload()", () => {
 		);
 		expect(err.code).toBe("rate_limited");
 		expect(err.status).toBe(429);
+	});
+});
+
+describe("the language of every request", () => {
+	/** A stand-in for `XMLHttpRequest` that keeps the headers it was given and answers 201. */
+	class FakeXhr {
+		static last: FakeXhr | null = null;
+		readonly headers = new Map<string, string>();
+		readonly upload = { addEventListener() {} };
+		status = 0;
+		responseText = "";
+		private onLoad: (() => void) | null = null;
+		constructor() {
+			FakeXhr.last = this;
+		}
+		open() {}
+		setRequestHeader(name: string, value: string) {
+			this.headers.set(name.toLowerCase(), value);
+		}
+		addEventListener(type: string, fn: () => void) {
+			if (type === "load") this.onLoad = fn;
+		}
+		send() {
+			this.status = 201;
+			this.responseText = "{}";
+			this.onLoad?.();
+		}
+	}
+
+	const fetchMock = vi.fn();
+	beforeEach(async () => {
+		await activateLocale("es");
+		fetchMock.mockImplementation(async () => json(200, {}));
+		vi.stubGlobal("fetch", fetchMock);
+		vi.stubGlobal("XMLHttpRequest", FakeXhr);
+	});
+	afterEach(async () => {
+		fetchMock.mockReset();
+		vi.unstubAllGlobals();
+		await activateLocale("es");
+	});
+
+	const sent = () =>
+		fetchMock.mock.calls.map(([, init]) =>
+			new Headers((init as RequestInit).headers).get("accept-language"),
+		);
+
+	it("says the language on screen, whichever way it goes", async () => {
+		const signal = new AbortController().signal;
+		await api("GET", "/instance");
+		await publicGet("/.well-known/pulso.json", signal);
+		await anonymousGet("/public/boards/x", signal);
+		await upload("/tasks/t1/attachments", new Blob(["x"]), "a.txt");
+		expect(sent()).toEqual(["es", "es", "es", "es"]);
+		await uploadWithProgress(
+			"/tasks/t1/attachments",
+			new Blob(["x"]),
+			"a.txt",
+			() => {},
+		);
+		expect(FakeXhr.last?.headers.get("accept-language")).toBe("es");
+	});
+
+	it("follows a change of language from the next request on", async () => {
+		await api("GET", "/instance");
+		await activateLocale("en");
+		await api("GET", "/instance");
+		await uploadWithProgress(
+			"/tasks/t1/attachments",
+			new Blob(["x"]),
+			"a.txt",
+			() => {},
+		);
+		expect(sent()).toEqual(["es", "en"]);
+		expect(FakeXhr.last?.headers.get("accept-language")).toBe("en");
+	});
+});
+
+describe("index.html", () => {
+	it("is in English until a language is chosen", () => {
+		const html = readFileSync(
+			resolve(import.meta.dirname, "../../index.html"),
+			"utf8",
+		);
+		expect(html).toContain('<html lang="en">');
 	});
 });

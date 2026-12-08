@@ -69,8 +69,9 @@ export interface ErrorTarget {
 }
 
 /**
- * Where a failed request is shown. Server messages are shown as they arrive (Spanish only for
- * now); the few codes the UI knows get their own translated text.
+ * Where a failed request is shown. Server messages are shown as they arrive: every request says
+ * the language on screen, so the server already answers in it. The few codes the UI knows get
+ * their own translated text.
  */
 export function describeError(
 	error: unknown,
