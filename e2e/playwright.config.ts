@@ -70,11 +70,12 @@ type Server = {
 	}[];
 };
 
-// Each chain server serves eleven Playwright projects, one after the other (`dependencies`): the
+// Each chain server serves twelve Playwright projects, one after the other (`dependencies`): the
 // account journey (it creates the instance), the views spec, the live-updates spec, the
 // agents-over-MCP spec, the appearance spec, the extended-tasks spec, the planning spec, the
-// board-flow spec, the integrations spec, the calendar spec and the public-link spec (last: its
-// guesses leave a connection blocked for 15 minutes, on a made-up address of its own).
+// board-flow spec, the integrations spec, the calendar spec, the public-link spec (its guesses
+// leave a connection blocked for 15 minutes, on a made-up address of its own) and the spec of
+// the errors' language (last: it adds a person and a project no other spec expects).
 const CHAIN = [
 	["", "accounts.spec.ts"],
 	["-views", "views.spec.ts"],
@@ -87,6 +88,7 @@ const CHAIN = [
 	["-integrations", "integrations.spec.ts"],
 	["-calendar", "calendar.spec.ts"],
 	["-public", "public-link.spec.ts"],
+	["-i18n", "i18n-errors.spec.ts"],
 ] as const;
 
 /** The database a spec's own server uses on a PostgreSQL server of `port` (see serve.mjs). */
