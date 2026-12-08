@@ -22,6 +22,9 @@ describe("loadConfig", () => {
 		const message = (err as ConfigError).message;
 		expect(message).toContain("PULSO_PUBLIC_URL");
 		expect(message).not.toContain("\n");
+		expect(message.startsWith("PULSO_PUBLIC_URL is not set. Example:")).toBe(
+			true,
+		);
 	});
 
 	it("suggests https:// when the scheme is missing", () => {
@@ -149,14 +152,14 @@ describe("loadConfig", () => {
 					return e as Error;
 				}
 			})();
-			expect(err?.message).toContain("debe empezar por https://");
-			expect(err?.message).not.toContain("Prueba");
+			expect(err?.message).toContain("must start with https://");
+			expect(err?.message).not.toContain("Try");
 		}
 	});
 
 	it("rejects a URL with user info", () => {
 		expect(() => loadConfig({ PULSO_PUBLIC_URL: "https://u:p@x.com" })).toThrow(
-			/usuario|credenciales/,
+			/user name|credentials/,
 		);
 	});
 
@@ -529,7 +532,7 @@ describe("NODE_OPTIONS without the heap cap", () => {
 		const line = heapCapWarning({ NODE_OPTIONS: "--enable-source-maps" });
 		expect(line).toContain("NODE_OPTIONS");
 		expect(line).toContain("--max-old-space-size=512");
-		expect(line).toContain("docs/install/configuracion.md");
+		expect(line).toContain("docs/install/configuration.md");
 		expect(line).not.toContain("\n");
 	});
 

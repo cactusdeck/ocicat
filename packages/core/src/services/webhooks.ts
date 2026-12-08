@@ -202,7 +202,7 @@ async function checkAddressOf(
 	if (!checkAddress) return;
 	// Name resolution is slow I/O: done before the transaction, never inside.
 	await checkAddress(url, allowPrivate, {
-		subject: `espacio ${workspaceId}`,
+		subject: `workspace ${workspaceId}`,
 		detailed: await runsInstance(ctx, actor, ctx.db),
 	});
 }

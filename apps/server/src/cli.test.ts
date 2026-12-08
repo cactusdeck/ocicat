@@ -66,6 +66,24 @@ describe("pulso CLI", () => {
 		expect(bad.err).toMatch(/copiar/);
 	});
 
+	it("help is in English: the usage line first and no Spanish word", async () => {
+		const r = await run(["help"], {});
+		expect(r.out.startsWith("Usage: pulso <command>")).toBe(true);
+		const spanish = new Set(
+			readFileSync(join(root, "../../scripts/spanish-words.txt"), "utf8")
+				.split("\n")
+				.map((line) => line.trim())
+				.filter((line) => line !== "" && !line.startsWith("#")),
+		);
+		// Command flags (`--no-deps`) are not words.
+		const words =
+			r.out
+				.replace(/--[a-z-]+/g, " ")
+				.toLowerCase()
+				.match(/\p{L}+/gu) ?? [];
+		expect(words.filter((word) => spanish.has(word))).toEqual([]);
+	});
+
 	it("backup needs only PULSO_DATA_DIR and says what the copy holds", async () => {
 		const dir = await dataDir();
 		const r = await run(["backup"], { PULSO_DATA_DIR: dir });
@@ -73,17 +91,17 @@ describe("pulso CLI", () => {
 		expect(r.code).toBe(0);
 		expect(r.out).toContain(join(dir, "backups", "20261115-100000"));
 		expect(r.out).toMatch(/secret\.key/);
-		expect(r.out).toMatch(/1 archivo \(adjuntos y logos\)/);
+		expect(r.out).toMatch(/1 file \(attachments and logos\)/);
 		// Logos are files, not rows: the database line does not claim them.
-		expect(r.out).not.toMatch(/base de datos \([^)]*logos/);
+		expect(r.out).not.toMatch(/database \([^)]*logos/);
 	});
 
 	it("with S3 the backup says the files are not in it and names the bucket to copy apart; never the credentials", async () => {
 		const dir = await dataDir();
 		const r = await run(["backup"], { PULSO_DATA_DIR: dir, ...S3_ENV });
 		expect(r.code).toBe(0);
-		expect(r.out).toMatch(/NO incluye los archivos adjuntos ni los logos/);
-		expect(r.out).not.toMatch(/base de datos \([^)]*logos/);
+		expect(r.out).toMatch(/NOT include the attachments or the logos/);
+		expect(r.out).not.toMatch(/database \([^)]*logos/);
 		expect(r.out).toContain("pulso-archivos");
 		expect(r.out).toContain("pulso/");
 		expect(r.out + r.err).not.toContain("muy-secreto-no-mostrar");
@@ -98,7 +116,7 @@ describe("pulso CLI", () => {
 		rmSync(join(dir, "secret.key"));
 		const r = await run(["backup"], { PULSO_DATA_DIR: dir });
 		expect(r.code).toBe(0);
-		expect(r.out).toMatch(/sin secret\.key/);
+		expect(r.out).toMatch(/no secret\.key/);
 	});
 
 	it("restore refuses while Pulso runs, then restores and says where the old data went", async () => {
@@ -114,7 +132,7 @@ describe("pulso CLI", () => {
 		);
 		expect(refused.code).toBe(1);
 		expect(refused.err).toBe(
-			"Detén Pulso antes de restaurar: docker compose stop pulso",
+			"Stop Pulso before restoring: docker compose stop pulso",
 		);
 		const ok = await run(
 			["restore", backupDir],
@@ -170,7 +188,7 @@ describe("pulso CLI", () => {
 			PULSO_S3_BUCKET: "solo-el-bucket",
 		});
 		expect(r.code).toBe(1);
-		expect(r.err).toMatch(/^PULSO_S3_ENDPOINT es obligatoria/);
+		expect(r.err).toMatch(/^PULSO_S3_ENDPOINT is required/);
 		expect(r.err.split("\n")).toHaveLength(1);
 	});
 
@@ -178,7 +196,7 @@ describe("pulso CLI", () => {
 		const dir = join(tempDir(), "nada");
 		const r = await run(["backup"], { PULSO_DATA_DIR: dir });
 		expect(r.code).toBe(1);
-		expect(r.err).toMatch(/No hay base de datos/);
+		expect(r.err).toMatch(/There is no database/);
 		expect(existsSync(dir)).toBe(false);
 	});
 });
@@ -216,7 +234,7 @@ describe("pulso CLI with PostgreSQL", () => {
 		// The dump holds password hashes and encrypted secrets: 0600, like pulso backup.
 		expect(r.err).toMatch(/\(umask 077; (PGSSLMODE=\S+ )?pg_dump -Fc [^\n]*\)/);
 		expect(r.err).toContain("tablero");
-		expect(r.err).toMatch(/proveedor/);
+		expect(r.err).toMatch(/provider/);
 		expect(r.err).toContain("pulso backup --files-only");
 		expect(existsSync(join(dir, "backups"))).toBe(false);
 	});
@@ -259,8 +277,8 @@ describe("pulso CLI with PostgreSQL", () => {
 		const copy = join(dir, "backups", "20261115-100000");
 		expect(r.out).toContain(copy);
 		expect(r.out).toMatch(/secret\.key/);
-		expect(r.out).toMatch(/1 archivo \(adjuntos y logos\)/);
-		expect(r.out).toMatch(/NO incluye la base de datos/);
+		expect(r.out).toMatch(/1 file \(attachments and logos\)/);
+		expect(r.out).toMatch(/NOT include the database/);
 		expect(r.out).toMatch(/\(umask 077; (PGSSLMODE=\S+ )?pg_dump -Fc /);
 		expect(readdirSync(copy).sort()).toEqual([
 			"files",
@@ -304,7 +322,7 @@ describe("pulso CLI with PostgreSQL", () => {
 		expect(back.code).toBe(0);
 		clean(back.out);
 		expect(back.out).toMatch(/before-restore-20261115-100100/);
-		expect(back.out).toMatch(/base de datos/);
+		expect(back.out).toMatch(/database/);
 		expect(readFileSync(file, "utf8")).toBe("uno");
 		expect(readFileSync(join(dir, "secret.key"), "utf8")).toBe(
 			"clave-original",
@@ -331,7 +349,7 @@ describe("pulso CLI --files-only", () => {
 	it("help explains --files-only", async () => {
 		const r = await run(["help"], {});
 		expect(r.out).toMatch(/pulso backup --files-only/);
-		expect(r.out).toMatch(/pulso restore --files-only <carpeta>/);
+		expect(r.out).toMatch(/pulso restore --files-only <folder>/);
 		expect(r.out).toMatch(/PULSO_DATABASE_URL/);
 	});
 
@@ -340,7 +358,7 @@ describe("pulso CLI --files-only", () => {
 		const r = await run(["backup", "--files-only"], { PULSO_DATA_DIR: dir });
 		expect(r.err).toBe("");
 		expect(r.code).toBe(0);
-		expect(r.out).toMatch(/NO incluye la base de datos/);
+		expect(r.out).toMatch(/NOT include the database/);
 		const copy = join(dir, "backups", "20261115-100000");
 		expect(readdirSync(copy)).not.toContain("pulso.db");
 		expect(
@@ -360,7 +378,7 @@ describe("pulso CLI --files-only", () => {
 		expect(a.err).toMatch(/pulso restore --files-only/);
 		const b = await run(["restore", "--files-only", full], env, T0 + 120_000);
 		expect(b.code).toBe(1);
-		expect(b.err).toMatch(/completa/);
+		expect(b.err).toMatch(/full backup/);
 		expect(readdirSync(dir).filter((n) => n.startsWith("before-"))).toEqual([]);
 	});
 

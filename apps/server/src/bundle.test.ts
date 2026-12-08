@@ -46,12 +46,12 @@ it("the built bundle reports its version without a package.json next to dist/", 
 		let text = "";
 		const done = (chunk: Buffer) => {
 			text += chunk.toString();
-			if (text.includes("escuchando") || text.includes("rror")) resolve(text);
+			if (text.includes("listening") || text.includes("rror")) resolve(text);
 		};
 		child?.stdout?.on("data", done);
 		child?.stderr?.on("data", done);
 		child?.on("exit", () => resolve(text));
 		setTimeout(() => reject(new Error(`timeout: ${text}`)), 15000);
 	});
-	expect(output).toContain(`Pulso ${version} escuchando`);
+	expect(output).toContain(`Pulso ${version} listening`);
 }, 30000);

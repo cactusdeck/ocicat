@@ -568,7 +568,7 @@ export async function setAgentWebhook(
 		// Name resolution is slow I/O: done here, never inside the transaction.
 		if (checkAddress)
 			await checkAddress(data.url, markAfter(before, data), {
-				subject: `agente ${target.id}`,
+				subject: `agent ${target.id}`,
 				detailed: await can(
 					ctx,
 					actor,

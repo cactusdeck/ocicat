@@ -129,7 +129,7 @@ export function createS3FileStore(
 			const cause = (e as { cause?: { code?: unknown } }).cause?.code;
 			throw new S3Error(
 				op,
-				typeof cause === "string" ? cause : "sin respuesta del servidor",
+				typeof cause === "string" ? cause : "no answer from the server",
 			);
 		}
 	}
@@ -251,7 +251,7 @@ export function createS3FileStore(
 			const size = Number(res.headers.get("content-length"));
 			if (!res.body || !Number.isSafeInteger(size) || size < 0) {
 				await res.body?.cancel();
-				throw new S3Error("get", "respuesta sin Content-Length");
+				throw new S3Error("get", "response without Content-Length");
 			}
 			return { body: res.body, size };
 		},
@@ -288,7 +288,7 @@ export function createS3FileStore(
 				const res = await getRaw(name);
 				const back = res ? new Uint8Array(await res.arrayBuffer()) : null;
 				if (!back || new TextDecoder().decode(back) !== name)
-					throw new S3Error("get", "el contenido leído no coincide");
+					throw new S3Error("get", "the content read does not match");
 			} catch (e) {
 				failure = e;
 			}
@@ -315,9 +315,9 @@ export async function checkS3Storage(
 		await store.probe();
 	} catch (e) {
 		const code =
-			e instanceof S3Error ? `${e.code} (${e.op})` : "error inesperado";
+			e instanceof S3Error ? `${e.code} (${e.op})` : "unexpected error";
 		throw new BootError(
-			`No se puede usar el almacenamiento S3 (${new URL(cfg.endpoint).host}, bucket ${cfg.bucket}): ${code}`,
+			`Cannot use the S3 storage (${new URL(cfg.endpoint).host}, bucket ${cfg.bucket}): ${code}`,
 		);
 	}
 }

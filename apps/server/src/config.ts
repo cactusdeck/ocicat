@@ -34,7 +34,7 @@ export type DatabaseConfig =
 	| { dialect: "postgres"; url: string; pool: number };
 
 export type Config = {
-	/** Public origin without trailing slash, e.g. `https://tablero.miempresa.com`. */
+	/** Public origin without trailing slash, e.g. `https://boards.example.com`. */
 	publicUrl: string;
 	port: number;
 	/** Absolute directory holding `pulso.db` (with SQLite), `secret.key`, `files/` and `backups/`. */
@@ -86,23 +86,21 @@ export function isLocalOrigin(publicUrl: string): boolean {
 	}
 }
 
-const EXAMPLE = "PULSO_PUBLIC_URL=https://tablero.miempresa.com";
+const EXAMPLE = "PULSO_PUBLIC_URL=https://boards.example.com";
 
 function parsePublicUrl(raw: string | undefined): string {
 	const value = raw?.trim();
 	if (!value) {
-		throw new ConfigError(
-			`PULSO_PUBLIC_URL no está definida. Ejemplo: ${EXAMPLE}`,
-		);
+		throw new ConfigError(`PULSO_PUBLIC_URL is not set. Example: ${EXAMPLE}`);
 	}
 	if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) && !/^https?:\/\//i.test(value)) {
 		throw new ConfigError(
-			`PULSO_PUBLIC_URL debe empezar por https:// (recibido «${value}»). Ejemplo: ${EXAMPLE}`,
+			`PULSO_PUBLIC_URL must start with https:// (got “${value}”). Example: ${EXAMPLE}`,
 		);
 	}
 	if (!/^https?:\/\//i.test(value)) {
 		throw new ConfigError(
-			`PULSO_PUBLIC_URL debe empezar por https:// (o http://). Prueba: PULSO_PUBLIC_URL=https://${value.replace(/\/+$/, "")}`,
+			`PULSO_PUBLIC_URL must start with https:// (or http://). Try: PULSO_PUBLIC_URL=https://${value.replace(/\/+$/, "")}`,
 		);
 	}
 	let url: URL;
@@ -110,22 +108,22 @@ function parsePublicUrl(raw: string | undefined): string {
 		url = new URL(value);
 	} catch {
 		throw new ConfigError(
-			`PULSO_PUBLIC_URL no es una dirección válida. Ejemplo: ${EXAMPLE}`,
+			`PULSO_PUBLIC_URL is not a valid address. Example: ${EXAMPLE}`,
 		);
 	}
 	if (url.username !== "" || url.password !== "") {
 		throw new ConfigError(
-			`PULSO_PUBLIC_URL no puede incluir usuario ni contraseña. Ejemplo: ${EXAMPLE}`,
+			`PULSO_PUBLIC_URL cannot include a user name or password. Example: ${EXAMPLE}`,
 		);
 	}
 	if (url.protocol === "http:" && !LOCAL_HOSTS.has(url.hostname)) {
 		throw new ConfigError(
-			`PULSO_PUBLIC_URL debe usar https:// (http solo se admite en localhost). Prueba: PULSO_PUBLIC_URL=https://${url.host}`,
+			`PULSO_PUBLIC_URL must use https:// (http is only accepted on localhost). Try: PULSO_PUBLIC_URL=https://${url.host}`,
 		);
 	}
 	if (url.pathname !== "/" || url.search !== "" || url.hash !== "") {
 		throw new ConfigError(
-			`PULSO_PUBLIC_URL solo puede ser el dominio, sin ruta ni parámetros. Ejemplo: ${EXAMPLE}`,
+			`PULSO_PUBLIC_URL can only be the domain, without a path or parameters. Example: ${EXAMPLE}`,
 		);
 	}
 	return url.origin;
@@ -136,7 +134,7 @@ function parsePort(raw: string | undefined): number {
 	const port = Number(raw);
 	if (!/^\d+$/.test(raw.trim()) || port < 1 || port > 65535) {
 		throw new ConfigError(
-			`PORT debe ser un número entre 1 y 65535 (recibido «${raw}»). Ejemplo: PORT=3000`,
+			`PORT must be a number between 1 and 65535 (got “${raw}”). Example: PORT=3000`,
 		);
 	}
 	return port;
@@ -157,7 +155,7 @@ function parseExtensionDisabled(raw: string | undefined): boolean {
 	if (!value || value === "0") return false;
 	if (value === "1") return true;
 	throw new ConfigError(
-		`PULSO_EXTENSION_DISABLED debe ser 1 (arrancar sin cargar el módulo) o 0, o no definirla; recibido «${value}». Ejemplo: PULSO_EXTENSION_DISABLED=1`,
+		`PULSO_EXTENSION_DISABLED must be 1 (start without loading the module) or 0, or be left unset; got “${value}”. Example: PULSO_EXTENSION_DISABLED=1`,
 	);
 }
 
@@ -167,7 +165,7 @@ function parseTrustProxy(raw: string | undefined): TrustProxy {
 	if (value === "1") return true;
 	if (value === "0") return false;
 	throw new ConfigError(
-		`PULSO_TRUST_PROXY debe ser 1 (confiar siempre) o 0 (nunca), o no definirla (automático); recibido «${value}». Ejemplo: PULSO_TRUST_PROXY=1`,
+		`PULSO_TRUST_PROXY must be 1 (always trust) or 0 (never), or be left unset (automatic); got “${value}”. Example: PULSO_TRUST_PROXY=1`,
 	);
 }
 
@@ -178,7 +176,7 @@ function parseMinFreeBytes(raw: string | undefined): number {
 	if (!value) return DEFAULT_MIN_FREE_MB * 1024 * 1024;
 	if (!/^\d+$/.test(value))
 		throw new ConfigError(
-			`PULSO_MIN_FREE_MB debe ser un número entero de megabytes (recibido «${value}»). Ejemplo: PULSO_MIN_FREE_MB=${DEFAULT_MIN_FREE_MB}`,
+			`PULSO_MIN_FREE_MB must be a whole number of megabytes (got “${value}”). Example: PULSO_MIN_FREE_MB=${DEFAULT_MIN_FREE_MB}`,
 		);
 	return Number(value) * 1024 * 1024;
 }
@@ -201,7 +199,7 @@ function parseMillis(
 	if (!value) return fallback;
 	if (!/^\d+$/.test(value) || Number(value) < min)
 		throw new ConfigError(
-			`${name} debe ser un número entero de milisegundos, ${min} o más (recibido «${value}»); es solo para pruebas. Ejemplo: ${name}=${fallback}`,
+			`${name} must be a whole number of milliseconds, ${min} or more (got “${value}”); it is only for tests. Example: ${name}=${fallback}`,
 		);
 	return Number(value);
 }
@@ -227,7 +225,7 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 	for (const name of S3_REQUIRED) {
 		if (get(name) === undefined)
 			throw new ConfigError(
-				`${name} es obligatoria cuando se define alguna variable PULSO_S3_*. Ejemplo: ${name}=${S3_EXAMPLES[name]}`,
+				`${name} is required when any PULSO_S3_* variable is set. Example: ${name}=${S3_EXAMPLES[name]}`,
 			);
 	}
 	const raw = get("PULSO_S3_ENDPOINT") as string;
@@ -238,12 +236,12 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 		url = new URL(raw);
 	} catch {
 		throw new ConfigError(
-			`PULSO_S3_ENDPOINT no es una dirección válida (debe empezar por https://). Ejemplo: ${endpointExample}`,
+			`PULSO_S3_ENDPOINT is not a valid address (it must start with https://). Example: ${endpointExample}`,
 		);
 	}
 	if (url.protocol !== "https:" && url.protocol !== "http:")
 		throw new ConfigError(
-			`PULSO_S3_ENDPOINT debe empezar por https:// (o http://). Ejemplo: ${endpointExample}`,
+			`PULSO_S3_ENDPOINT must start with https:// (or http://). Example: ${endpointExample}`,
 		);
 	if (
 		url.username !== "" ||
@@ -253,12 +251,12 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 		url.hash !== ""
 	)
 		throw new ConfigError(
-			`PULSO_S3_ENDPOINT solo puede ser el servidor, sin usuario, ruta ni parámetros. Ejemplo: ${endpointExample}`,
+			`PULSO_S3_ENDPOINT can only be the server, without a user name, path or parameters. Example: ${endpointExample}`,
 		);
 	const style = get("PULSO_S3_PATH_STYLE");
 	if (style !== undefined && style !== "1" && style !== "0")
 		throw new ConfigError(
-			`PULSO_S3_PATH_STYLE debe ser 1 (bucket en la ruta) o 0 (bucket en el host); recibido «${style}». Ejemplo: PULSO_S3_PATH_STYLE=1`,
+			`PULSO_S3_PATH_STYLE must be 1 (bucket in the path) or 0 (bucket in the host); got “${style}”. Example: PULSO_S3_PATH_STYLE=1`,
 		);
 	const prefix = (get("PULSO_S3_PREFIX") ?? "pulso/")
 		.replace(/^\/+/, "")
@@ -271,7 +269,7 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 			.some((seg) => seg === "" || seg === "." || seg === "..")
 	)
 		throw new ConfigError(
-			"PULSO_S3_PREFIX no puede tener segmentos vacíos, «.» ni «..». Ejemplo: PULSO_S3_PREFIX=pulso/",
+			"PULSO_S3_PREFIX cannot have empty, “.” or “..” segments. Example: PULSO_S3_PREFIX=pulso/",
 		);
 	return {
 		endpoint: url.origin,
@@ -293,7 +291,7 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 
 const S3_EXAMPLES: Record<(typeof S3_REQUIRED)[number], string> = {
 	PULSO_S3_ENDPOINT: "https://s3.eu-west-1.amazonaws.com",
-	PULSO_S3_BUCKET: "pulso-archivos",
+	PULSO_S3_BUCKET: "pulso-files",
 	PULSO_S3_ACCESS_KEY_ID: "AKIA…",
 	PULSO_S3_SECRET_ACCESS_KEY: "…",
 };
@@ -306,14 +304,14 @@ function parseTimeZone(raw: string | undefined): string {
 		new Intl.DateTimeFormat("en-CA", { timeZone: value });
 	} catch {
 		throw new ConfigError(
-			`PULSO_TIMEZONE no es una zona horaria válida: «${value}». Usa un nombre IANA. Ejemplo: PULSO_TIMEZONE=America/Guayaquil`,
+			`PULSO_TIMEZONE is not a valid time zone: “${value}”. Use an IANA name. Example: PULSO_TIMEZONE=America/Guayaquil`,
 		);
 	}
 	return value;
 }
 
 const DATABASE_EXAMPLE =
-	"PULSO_DATABASE_URL=postgres://pulso:clave@db.miempresa.com:5432/pulso";
+	"PULSO_DATABASE_URL=postgres://pulso:password@db.example.com:5432/pulso";
 const DEFAULT_POOL = 10;
 
 /**
@@ -330,7 +328,7 @@ function parseDatabase(
 	if (!url) return { dialect: "sqlite", path: join(dataDir, "pulso.db") };
 	if (!/^postgres(ql)?:\/\//i.test(url))
 		throw new ConfigError(
-			`PULSO_DATABASE_URL tiene que empezar por postgres:// o postgresql:// (para SQLite, no la definas). Ejemplo: ${DATABASE_EXAMPLE}`,
+			`PULSO_DATABASE_URL must start with postgres:// or postgresql:// (for SQLite, leave it unset). Example: ${DATABASE_EXAMPLE}`,
 		);
 	let hostname = "";
 	try {
@@ -340,7 +338,7 @@ function parseDatabase(
 	}
 	if (hostname === "")
 		throw new ConfigError(
-			`PULSO_DATABASE_URL no es una dirección válida: tiene que llevar el servidor (si la clave tiene @, /, : o #, escríbelos codificados, como %40). Ejemplo: ${DATABASE_EXAMPLE}`,
+			`PULSO_DATABASE_URL is not a valid address: it needs the server (if the password has @, /, : or #, write them encoded, like %40). Example: ${DATABASE_EXAMPLE}`,
 		);
 	return { dialect: "postgres", url, pool };
 }
@@ -351,7 +349,7 @@ function parsePool(raw: string | undefined): number {
 	const pool = Number(value);
 	if (!/^\d+$/.test(value) || pool < 2 || pool > 50)
 		throw new ConfigError(
-			`PULSO_DATABASE_POOL debe ser un número entero entre 2 y 50 (recibido «${value}»). Ejemplo: PULSO_DATABASE_POOL=${DEFAULT_POOL}`,
+			`PULSO_DATABASE_POOL must be a whole number between 2 and 50 (got “${value}”). Example: PULSO_DATABASE_POOL=${DEFAULT_POOL}`,
 		);
 	return pool;
 }
@@ -377,7 +375,7 @@ function isSmtpUrl(value: string): boolean {
 export function heapCapWarning(env: NodeJS.ProcessEnv): string | null {
 	const options = env.NODE_OPTIONS?.trim();
 	if (!options || /--max[-_]old[-_]space[-_]size\b/.test(options)) return null;
-	return "Aviso: NODE_OPTIONS no lleva --max-old-space-size, así que no rige el tope de memoria de JavaScript de la imagen (512 MB) y Pulso puede ocupar bastante más memoria; añade --max-old-space-size=512 a tu NODE_OPTIONS (docs/install/configuracion.md, sección NODE_OPTIONS).";
+	return "Warning: NODE_OPTIONS has no --max-old-space-size, so the image's JavaScript memory cap (512 MB) does not apply and Pulso may use a lot more memory; add --max-old-space-size=512 to your NODE_OPTIONS (docs/install/configuration.md, section NODE_OPTIONS).";
 }
 
 /** Reads and validates the environment; throws a one-line `ConfigError`. */
@@ -391,13 +389,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
 		const from = env.PULSO_MAIL_FROM?.trim();
 		if (!from) {
 			throw new ConfigError(
-				"PULSO_MAIL_FROM es obligatoria cuando se define PULSO_SMTP_URL. Ejemplo: PULSO_MAIL_FROM=Pulso <no-reply@miempresa.com>",
+				"PULSO_MAIL_FROM is required when PULSO_SMTP_URL is set. Example: PULSO_MAIL_FROM=Pulso <no-reply@example.com>",
 			);
 		}
 		if (!isSmtpUrl(smtpUrl)) {
 			// Never repeat the value: it carries the password.
 			throw new ConfigError(
-				"PULSO_SMTP_URL no es válida: tiene que empezar por smtp:// o smtps:// y llevar el servidor. Ejemplo: PULSO_SMTP_URL=smtps://usuario:clave@smtp.miempresa.com:465",
+				"PULSO_SMTP_URL is not valid: it must start with smtp:// or smtps:// and name the server. Example: PULSO_SMTP_URL=smtps://user:password@smtp.example.com:465",
 			);
 		}
 		smtp = { url: smtpUrl, from };

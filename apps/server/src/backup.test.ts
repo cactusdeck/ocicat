@@ -267,7 +267,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 		expect(left).toHaveLength(7);
 		expect(left).toContain("20261115-100000");
 		expect(left).not.toContain(future[0]);
-		expect(result.warnings.join("\n")).toMatch(/posterior/);
+		expect(result.warnings.join("\n")).toMatch(/dated after/);
 	});
 
 	it("removes half-made backups and restores older than 24 h left by a killed run, one line each", async () => {
@@ -289,7 +289,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 		expect(existsSync(live(config, ".restore-20250101-000000"))).toBe(false);
 		expect(existsSync(join(backups, "20261115-090000.partial"))).toBe(true);
 		expect(existsSync(live(config, ".restore-20261115-090000"))).toBe(true);
-		const lines = result.warnings.filter((w) => /a medias/.test(w));
+		const lines = result.warnings.filter((w) => /half-(made|done)/.test(w));
 		expect(lines).toHaveLength(2);
 		expect(lines.join("\n")).toContain("20250101-000000.partial");
 		expect(lines.join("\n")).toContain(".restore-20250101-000000");
@@ -302,7 +302,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 			freeBytes: async () => 512 * 1024 * 1024,
 		}).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(BackupError);
-		expect((err as Error).message).toMatch(/^No hay espacio para la copia/);
+		expect((err as Error).message).toMatch(/^Not enough space for the backup/);
 		expect(readdirSync(live(config, "backups"))).toEqual([]);
 	});
 
@@ -362,7 +362,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 	it("refuses when there is no database, without creating anything", async () => {
 		const config = sqliteAt();
 		await expect(createBackup(config, { now: T0 })).rejects.toThrow(
-			/No hay base de datos/,
+			/There is no database/,
 		);
 		expect(existsSync(config.dataDir)).toBe(false);
 	});
@@ -429,9 +429,7 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + 5 * MIN + 29_000 }),
-		).rejects.toThrow(
-			"Detén Pulso antes de restaurar: docker compose stop pulso",
-		);
+		).rejects.toThrow("Stop Pulso before restoring: docker compose stop pulso");
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -449,7 +447,7 @@ describe("restoreBackup", () => {
 			},
 		}).catch((e: unknown) => e);
 		expect((err as Error).message).toBe(
-			"Detén Pulso antes de restaurar: docker compose stop pulso",
+			"Stop Pulso before restoring: docker compose stop pulso",
 		);
 		rmSync(beat);
 		expect(snapshot(config.dataDir)).toEqual(before);
@@ -554,7 +552,7 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow("Esta copia es de una versión más nueva de Pulso");
+		).rejects.toThrow("This backup comes from a newer version of Pulso");
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -568,7 +566,7 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow("Esta copia es de una versión más nueva de Pulso");
+		).rejects.toThrow("This backup comes from a newer version of Pulso");
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -581,7 +579,7 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow(/dañada/);
+		).rejects.toThrow(/is damaged/);
 		expect(snapshot(config.dataDir)).toEqual(before);
 		expect(
 			readdirSync(config.dataDir).filter((n) => n.startsWith(".")),
@@ -594,7 +592,7 @@ describe("restoreBackup", () => {
 		const before = snapshot(config.dataDir);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow(/incompleta: falta secret\.key/);
+		).rejects.toThrow(/incomplete: secret\.key/);
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -608,14 +606,14 @@ describe("restoreBackup", () => {
 			(e: unknown) => e,
 		);
 		expect(err).toBeInstanceOf(BackupError);
-		expect((err as Error).message).toMatch(/incompleta/);
-		expect((err as Error).message).toMatch(/1 archivo.*2/);
-		expect((err as Error).message).toMatch(/Los datos actuales no se tocaron/);
+		expect((err as Error).message).toMatch(/incomplete/);
+		expect((err as Error).message).toMatch(/1 file.*2/);
+		expect((err as Error).message).toMatch(/The current data was not touched/);
 		expect(snapshot(config.dataDir)).toEqual(before);
 		rmSync(join(backup.dir, "files"), { recursive: true });
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow(/incompleta/);
+		).rejects.toThrow(/incomplete/);
 		expect(snapshot(config.dataDir)).toEqual(before);
 	});
 
@@ -627,7 +625,7 @@ describe("restoreBackup", () => {
 		);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 }),
-		).rejects.toThrow(/incompleta/);
+		).rejects.toThrow(/incomplete/);
 	});
 
 	it("accepts an older manifest without the attachment count, with a warning", async () => {
@@ -636,7 +634,7 @@ describe("restoreBackup", () => {
 		const { attachments: _, ...older } = JSON.parse(readFileSync(file, "utf8"));
 		writeFileSync(file, JSON.stringify(older));
 		const { warnings } = await restoreBackup(config, backup.dir, { now: T0 });
-		expect(warnings.join("\n")).toMatch(/no dice cuántos archivos/);
+		expect(warnings.join("\n")).toMatch(/does not say how many attachments/);
 		expect(await note(live(config, "pulso.db"))).toBe("antes");
 	});
 
@@ -650,7 +648,7 @@ describe("restoreBackup", () => {
 		const err = await restoreBackup(config, backup.dir, {
 			now: T0 + 5 * 3600_000,
 		}).catch((e: unknown) => e);
-		expect((err as Error).message).toMatch(/migrando/);
+		expect((err as Error).message).toMatch(/migrating/);
 		expect((err as Error).message).toContain(beat);
 		expect(snapshot(config.dataDir)).toEqual(before);
 		// An ordinary heartbeat that old is stale; a migrating one after 6 h too.
@@ -703,7 +701,7 @@ describe("restoreBackup", () => {
 					await rename(from, to);
 				},
 			}),
-		).rejects.toThrow(/siguen como estaban/);
+		).rejects.toThrow(/is as it was/);
 		expect(existsSync(live(again.config, RESTORE_MARKER))).toBe(false);
 	});
 
@@ -720,14 +718,14 @@ describe("restoreBackup", () => {
 					await rename(from, to);
 				},
 			}),
-		).rejects.toThrow(/No borres nada/);
+		).rejects.toThrow(/Delete nothing/);
 		expect(existsSync(marker)).toBe(true);
 		const boot = await openDatabase(
 			testConfig({ dataDir: config.dataDir }),
 		).catch((e: unknown) => e);
 		expect(boot).toBeInstanceOf(BootError);
 		const message = (boot as Error).message;
-		expect(message).toMatch(/restauración se interrumpió/);
+		expect(message).toMatch(/restore was interrupted/);
 		expect(message).toContain(
 			join(config.dataDir, "before-restore-20261115-100000"),
 		);
@@ -737,7 +735,7 @@ describe("restoreBackup", () => {
 		expect(existsSync(live(config, "pulso.db"))).toBe(false);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + 60_000 }),
-		).rejects.toThrow(/restauración se interrumpió/);
+		).rejects.toThrow(/restore was interrupted/);
 	});
 
 	it("restore also removes a stale half-made restore; with a restore marker, backup refuses and keeps it", async () => {
@@ -756,7 +754,7 @@ describe("restoreBackup", () => {
 		utimesSync(kept, old, old);
 		writeFileSync(live(other.config, RESTORE_MARKER), "{}");
 		await expect(createBackup(other.config, { now: T0 })).rejects.toThrow(
-			/restauración se interrumpió/,
+			/restore was interrupted/,
 		);
 		expect(existsSync(kept)).toBe(true);
 	});
@@ -765,7 +763,7 @@ describe("restoreBackup", () => {
 		const { config } = await changedAfterBackup();
 		await expect(
 			restoreBackup(config, live(config, "files"), { now: T0 }),
-		).rejects.toThrow(/no es una copia de Pulso/);
+		).rejects.toThrow(/is not a Pulso backup/);
 	});
 
 	it("a failure in the middle of the swap puts the live data back as it was", async () => {
@@ -780,7 +778,7 @@ describe("restoreBackup", () => {
 		};
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0, rename: failing }),
-		).rejects.toThrow(/Los datos actuales siguen como estaban/);
+		).rejects.toThrow(/The current data is as it was/);
 		expect(snapshot(config.dataDir)).toEqual(before);
 		expect(
 			readdirSync(config.dataDir).filter(
@@ -1003,7 +1001,7 @@ describe("files-only backups (--files-only)", () => {
 		writeFileSync(live(config, HEARTBEAT_FILE), "");
 		await expect(
 			restoreBackup(config, backup.dir, { now: Date.now(), filesOnly: true }),
-		).rejects.toThrow("Detén Pulso antes de restaurar");
+		).rejects.toThrow("Stop Pulso before restoring");
 	});
 
 	it("restore refuses a copy that lost an attachment or secret.key, and touches nothing", async () => {
@@ -1014,7 +1012,7 @@ describe("files-only backups (--files-only)", () => {
 		);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + MIN, filesOnly: true }),
-		).rejects.toThrow(/incompleta/);
+		).rejects.toThrow(/incomplete/);
 		const other = await createBackup(config, {
 			now: T0 + MIN,
 			filesOnly: true,
@@ -1039,7 +1037,7 @@ describe("files-only backups (--files-only)", () => {
 		).rejects.toThrow(/--files-only/);
 		await expect(
 			restoreBackup(config, full.dir, { now: T0 + 2 * MIN, filesOnly: true }),
-		).rejects.toThrow(/completa/);
+		).rejects.toThrow(/full backup/);
 	});
 
 	it("a manifest without a schema that does not say filesOnly is damaged", async () => {
@@ -1050,7 +1048,7 @@ describe("files-only backups (--files-only)", () => {
 		writeFileSync(file, JSON.stringify({ ...manifest, schema: null }));
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + MIN }),
-		).rejects.toThrow(/dañado/);
+		).rejects.toThrow(/damaged/);
 	});
 });
 

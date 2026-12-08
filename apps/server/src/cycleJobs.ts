@@ -51,10 +51,10 @@ export function startCycleJobs(opts: CycleJobsOptions): CycleJobs {
 			const r = await rollOverCycles(opts.ctx, today);
 			if (r.closed > 0 || r.created > 0)
 				log(
-					`Ciclos: ${r.closed} cerrados, ${r.carried} tareas traspasadas, ${r.created} creados`,
+					`Cycles: ${r.closed} closed, ${r.carried} tasks carried over, ${r.created} created`,
 				);
 		} catch (e) {
-			error(`Ciclos: falló el traspaso: ${thrownMessage(e)}`);
+			error(`Cycles: the rollover failed: ${thrownMessage(e)}`);
 		}
 	}
 

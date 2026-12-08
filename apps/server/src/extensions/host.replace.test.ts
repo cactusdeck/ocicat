@@ -580,9 +580,9 @@ describe("closing, transactions and clearing a failure (C7)", {
 		const ext = sampleExtension();
 		await expect(
 			runTx(w.ctx, async () => w.host.activate(ext)),
-		).rejects.toThrow(/transacción/);
+		).rejects.toThrow(/transaction/);
 		await expect(runTx(w.ctx, async () => w.host.deactivate())).rejects.toThrow(
-			/transacción/,
+			/transaction/,
 		);
 		expect(ext.probe.calls).toEqual([]);
 		// The queue is not stuck behind them.

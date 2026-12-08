@@ -352,7 +352,7 @@ describe("secrets", () => {
 			state: "pending",
 			attempt: 0,
 		});
-		expect(w.logs.join("\n")).toMatch(/secreto/i);
+		expect(w.logs.join("\n")).toMatch(/secret/i);
 		const rotated = await setAgentWebhook(w.ctx, w.actor, w.agent.id, {
 			url: target.url,
 			rotateSecret: true,
@@ -378,7 +378,7 @@ describe("secrets", () => {
 		expect(await w.runner.tick()).toBe(3);
 		await w.runner.tick();
 		expect(target.seen).toHaveLength(0);
-		expect(w.logs.filter((l) => /secreto/i.test(l))).toHaveLength(1);
+		expect(w.logs.filter((l) => /secret/i.test(l))).toHaveLength(1);
 	});
 
 	it("the secret never shows up in logs or in what agents are listed", async () => {
@@ -469,10 +469,10 @@ describe("guardSecretKey", () => {
 		expect(await guardSecretKey(w.ctx, false, (l) => lines.push(l))).toBe(1);
 		expect(await w.row()).toMatchObject({ pausedReason: "secret" });
 		expect(lines.join("\n")).toMatch(/secret\.key/);
-		expect(lines.join("\n")).toMatch(/rota/i);
+		expect(lines.join("\n")).toMatch(/rotate/i);
 		// GitHub integrations are not paused (nothing is sent to them) but cannot verify either.
 		expect(lines.join("\n")).toMatch(
-			/integraciones de GitHub.*rotes su secreto/,
+			/GitHub integrations.*rotate their secret/,
 		);
 	});
 

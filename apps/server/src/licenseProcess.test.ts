@@ -153,13 +153,13 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 	it("activates it before listening: the first request already reaches it (C4)", async () => {
 		const dataDir = await prepared({});
 		const p = start(dataDir, await freePort());
-		await p.until("escuchando");
+		await p.until("listening");
 		const hello = await fetch(`${p.url}/api/v1/ext/sample/hello`);
 		expect(hello.status).toBe(200);
 		expect(await hello.json()).toEqual({ id: "sample", version: "1.0.0" });
 		const out = p.output();
 		expect(out.indexOf(mark("start"))).toBeGreaterThan(-1);
-		expect(out.indexOf(mark("start"))).toBeLessThan(out.indexOf("escuchando"));
+		expect(out.indexOf(mark("start"))).toBeLessThan(out.indexOf("listening"));
 		expect(await p.stop()).toBe(0);
 		expect(p.output()).toContain(mark("dispose"));
 		// No key, ever, on the way.
@@ -169,7 +169,7 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 	it("a module whose setup never ends: Pulso listens within 15 s and a margin, without it (C6)", async () => {
 		const dataDir = await prepared({ setupDelay: "hang" });
 		const p = start(dataDir, await freePort());
-		const seconds = await p.until("escuchando", 40_000);
+		const seconds = await p.until("listening", 40_000);
 		expect(seconds).toBeLessThan(25);
 		expect(p.output()).toContain("did not finish setup within 15 s");
 		expect((await fetch(`${p.url}/api/v1/health`)).status).toBe(200);
@@ -184,10 +184,10 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 		p.child.kill("SIGTERM");
 		expect(await p.exit).toBe(0);
 		const out = p.output();
-		expect(out).toContain("SIGTERM recibido");
+		expect(out).toContain("SIGTERM received");
 		expect(out).toContain(mark("stop"));
 		expect(out).toContain(mark("dispose"));
-		expect(out).not.toContain("escuchando");
+		expect(out).not.toContain("listening");
 		// 0 only once the database closed: the 10 s deadline exits with 1.
 	});
 
@@ -203,11 +203,11 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 			// The orderly way, not the 10 s deadline (which also exits with 1).
 			expect(Date.now() - startedAt).toBeLessThan(9_000);
 			const out = p.output();
-			expect(out).toContain(`El puerto ${port} ya está en uso`);
+			expect(out).toContain(`Port ${port} is already in use`);
 			expect(out).toContain(mark("start"));
 			expect(out).toContain(mark("stop"));
 			expect(out).toContain(mark("dispose"));
-			expect(out).toContain("El servidor no puede escuchar, cerrando");
+			expect(out).toContain("The server cannot listen, shutting down");
 		} finally {
 			await new Promise((r) => taken.close(r));
 		}

@@ -222,7 +222,7 @@ export function extensionAssetRoutes({
 			if (!served) {
 				// A year of `immutable` must never keep what is not a file.
 				ctx.log.warn(
-					`[ext:${call.ext.id}] web.asset("${path}") no devolvió { body: Uint8Array, type: texto }: se responde 404`,
+					`[ext:${call.ext.id}] web.asset("${path}") did not return { body: Uint8Array, type: string }: answering 404`,
 				);
 				return missing(c);
 			}

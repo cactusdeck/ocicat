@@ -109,14 +109,14 @@ async function leftoverAdoptsNothing(config: Config, code: string) {
 	const switched = await refusalOf(
 		openDatabase(unreachablePg(config.dataDir, code)),
 	);
-	expect(switched).toMatch(/es de una instalación de Pulso con SQLite/);
-	expect(switched).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+	expect(switched).toMatch(/belongs to a Pulso installation with SQLite/);
+	expect(switched).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
 	const before = markOf(config);
 	dropDatabase(config);
 	const empty = await boot({ ...config, adoptDatabase: code });
 	await empty.opened.close();
-	expect(empty.refusal).toMatch(/vacía/);
-	expect(empty.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+	expect(empty.refusal).toMatch(/or empty/);
+	expect(empty.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
 	expect(markOf(config)).toEqual(before);
 }
 
@@ -178,7 +178,7 @@ describe("the data directory mark (database.json)", () => {
 		expect(message).toContain("PULSO_DATABASE_URL");
 		// The way out is a one-shot code, not an id that ends up in the mark.
 		expect(codeIn(message)).not.toBe("x");
-		expect(message).toMatch(/otra carpeta de datos/);
+		expect(message).toMatch(/another data folder/);
 		expect(existsSync(join(config.dataDir, "pulso.db"))).toBe(false);
 		expect(existsSync(file)).toBe(true);
 	});
@@ -197,7 +197,7 @@ describe("the data directory mark (database.json)", () => {
 		const { opened, refusal } = await boot(config);
 		await opened.close();
 		expect(refusal).toContain(config.dataDir);
-		expect(refusal).toMatch(/otra base de datos/);
+		expect(refusal).toMatch(/another database/);
 		expect(refusal).not.toContain(markOf(config).installationId);
 		codeIn(refusal);
 		expect(existsSync(file)).toBe(true);
@@ -209,7 +209,7 @@ describe("the data directory mark (database.json)", () => {
 		dropDatabase(config);
 		const { opened, refusal } = await boot(config);
 		await opened.close();
-		expect(refusal).toMatch(/vacía/);
+		expect(refusal).toMatch(/or empty/);
 		expect(refusal).toContain(config.dataDir);
 		expect(markOf(config)).toEqual(before);
 		expect(existsSync(file)).toBe(true);
@@ -284,8 +284,10 @@ describe("the data directory mark (database.json)", () => {
 				adoptDatabase: value,
 			});
 			await opened.close();
-			expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${value} no es`);
-			expect(codeIn((refusal ?? "").replace(`=${value} no es`, ""))).toBe(code);
+			expect(refusal).toContain(`PULSO_ADOPT_DATABASE=${value} is not`);
+			expect(codeIn((refusal ?? "").replace(`=${value} is not`, ""))).toBe(
+				code,
+			);
 			expect(markOf(config).installationId).toBe(old);
 			expect(existsSync(file)).toBe(true);
 		}
@@ -306,7 +308,7 @@ describe("the data directory mark (database.json)", () => {
 		expect(again.refusal).toBeNull();
 		await again.opened.close();
 		expect(markOf(config).installationId).toBe(adopted);
-		expect(log.join(" ")).toMatch(/ya no hace nada/);
+		expect(log.join(" ")).toMatch(/does nothing any more/);
 	});
 
 	it("adopting a directory marked PostgreSQL: the code from the refusal before opening; left set, it adopts nothing more", async () => {
@@ -321,7 +323,7 @@ describe("the data directory mark (database.json)", () => {
 		const wrong = await refusalOf(
 			openDatabase({ ...config, adoptDatabase: "x" }),
 		);
-		expect(codeIn(wrong.replace("=x no es", ""))).toBe(code);
+		expect(codeIn(wrong.replace("=x is not", ""))).toBe(code);
 		const { opened, refusal } = await boot({ ...config, adoptDatabase: code });
 		await opened.close();
 		expect(refusal).toBeNull();
@@ -376,7 +378,7 @@ describe("the data directory mark (database.json)", () => {
 		const { opened, ctx, refusal } = await boot(config);
 		const id = await installationId(ctx);
 		await opened.close();
-		expect(refusal).toMatch(/vacía/);
+		expect(refusal).toMatch(/or empty/);
 		expect(refusal).toContain(join(config.dataDir, "files"));
 		expect(refusal).toContain("PULSO_S3_PREFIX");
 		// pg_restore and dropdb are for PostgreSQL refusals only.
@@ -441,10 +443,10 @@ describe("the data directory mark (database.json)", () => {
 		rmSync(join(config.dataDir, DATABASE_MARK));
 		const later = await boot({ ...config, adoptDatabase: code });
 		await later.opened.close();
-		expect(later.refusal).toMatch(/vacía/);
-		expect(later.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+		expect(later.refusal).toMatch(/or empty/);
+		expect(later.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
 		expect(
-			codeIn((later.refusal ?? "").replace(`=${code} no es`, "")),
+			codeIn((later.refusal ?? "").replace(`=${code} is not`, "")),
 		).not.toBe(code);
 		expect(existsSync(join(config.dataDir, DATABASE_MARK))).toBe(false);
 		expect(existsSync(file)).toBe(true);
@@ -485,8 +487,8 @@ describe("the data directory mark (database.json)", () => {
 		putB();
 		const mistake = await boot({ ...config, adoptDatabase: code });
 		await mistake.opened.close();
-		expect(mistake.refusal).toMatch(/otra base de datos/);
-		expect(mistake.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+		expect(mistake.refusal).toMatch(/another database/);
+		expect(mistake.refusal).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
 		expect(existsSync(file)).toBe(true);
 	});
 
@@ -514,8 +516,8 @@ describe("the data directory mark (database.json)", () => {
 			});
 		const c1 = codeIn(await refusalOf(openDatabase(pgAt("uno", null))));
 		const other = await refusalOf(openDatabase(pgAt("dos", c1)));
-		expect(other).toMatch(/es de una instalación de Pulso con SQLite/);
-		expect(other).toContain(`PULSO_ADOPT_DATABASE=${c1} no es`);
+		expect(other).toMatch(/belongs to a Pulso installation with SQLite/);
+		expect(other).toContain(`PULSO_ADOPT_DATABASE=${c1} is not`);
 		expect(other).not.toContain("clave");
 	});
 
@@ -611,7 +613,7 @@ describe.skipIf(!PG_TEST_URL)(
 			const second = pgAt(first.dataDir, await tempPgDatabase());
 			const b = await boot(second);
 			await b.opened.close();
-			expect(b.refusal).toMatch(/vacía/);
+			expect(b.refusal).toMatch(/or empty/);
 			// A PostgreSQL refusal says how to restore a dump into it.
 			expect(b.refusal).toMatch(/dropdb/);
 			expect(b.refusal).not.toContain(
@@ -652,15 +654,15 @@ describe.skipIf(!PG_TEST_URL)(
 			const back = await refusalOf(
 				openDatabase({ ...config, adoptDatabase: code }),
 			);
-			expect(back).toMatch(/es de una instalación de Pulso con PostgreSQL/);
-			expect(back).toContain(`PULSO_ADOPT_DATABASE=${code} no es`);
+			expect(back).toMatch(/belongs to a Pulso installation with PostgreSQL/);
+			expect(back).toContain(`PULSO_ADOPT_DATABASE=${code} is not`);
 			// Another, empty PostgreSQL database over the same files: refused too.
 			const other = await boot({
 				...pgAt(config.dataDir, await tempPgDatabase()),
 				adoptDatabase: code,
 			});
 			await other.opened.close();
-			expect(other.refusal).toMatch(/vacía/);
+			expect(other.refusal).toMatch(/or empty/);
 			expect(markOf(config).installationId).toBe(id);
 			expect(existsSync(file)).toBe(true);
 		});
@@ -684,7 +686,7 @@ describe.skipIf(!PG_TEST_URL)(
 			const back = await refusalOf(
 				openDatabase({ ...config, adoptDatabase: c1 }),
 			);
-			expect(back).toMatch(/es de una instalación de Pulso con PostgreSQL/);
+			expect(back).toMatch(/belongs to a Pulso installation with PostgreSQL/);
 			// pulso restore of A puts it back; its first boot marks the folder for A.
 			await restoreBackup(cli, backup.dir, { now: Date.UTC(2026, 10, 20, 1) });
 			const restored = await boot({ ...config, adoptDatabase: c1 });
@@ -696,8 +698,8 @@ describe.skipIf(!PG_TEST_URL)(
 				const again = await refusalOf(
 					openDatabase({ ...url, adoptDatabase: c1 }),
 				);
-				expect(again).toMatch(/es de una instalación de Pulso con SQLite/);
-				expect(again).toContain(`PULSO_ADOPT_DATABASE=${c1} no es`);
+				expect(again).toMatch(/belongs to a Pulso installation with SQLite/);
+				expect(again).toContain(`PULSO_ADOPT_DATABASE=${c1} is not`);
 			}
 			expect(markOf(config).dialect).toBe("sqlite");
 			expect(existsSync(file)).toBe(true);

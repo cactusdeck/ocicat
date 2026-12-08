@@ -202,7 +202,7 @@ export async function purgeOrphanFiles(ctx: Ctx): Promise<number> {
 			if (!refusedSweep.has(ctx.db)) {
 				refusedSweep.add(ctx.db);
 				ctx.log.warn(
-					"[pulso] no se borran archivos huérfanos: la base de datos está vacía y hay archivos guardados, que serían de otra instalación. Revisa que Pulso use la base de datos de esta carpeta de datos.",
+					"[pulso] orphan files are not deleted: the database is empty and there are stored files, which would belong to another installation. Check that Pulso uses the database of this data folder.",
 				);
 			}
 			return 0;

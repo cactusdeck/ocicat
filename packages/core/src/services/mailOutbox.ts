@@ -215,7 +215,7 @@ export async function takeDue(
 			.set({
 				status: "failed",
 				claimedAt: null,
-				lastError: "Envío interrumpido",
+				lastError: "Send interrupted",
 			})
 			.where(and(stale, gte(mailOutbox.attempts, MAIL_MAX_ATTEMPTS)));
 		await tx

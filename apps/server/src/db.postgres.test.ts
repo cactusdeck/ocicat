@@ -159,7 +159,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 			fake.sleeps.reduce((a, b) => a + b, 0);
 		expect(worst).toBeLessThanOrEqual(10_000);
 		expect(err.message).toContain("db.internal:6543/tablero");
-		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("3 attempts");
 		expect(err.message).toContain("ECONNREFUSED");
 		expect(err.message).toContain("PULSO_DATABASE_URL");
 	});
@@ -202,7 +202,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		const err = await failure(
 			openDatabase(pgConfig(), { connect: fake.connect, sleep: fake.sleep }),
 		);
-		expect(err.message).toContain("Otro Pulso");
+		expect(err.message).toContain("Another Pulso");
 		expect(err.message).toContain("db.internal:6543/tablero");
 		expect(fake.made).toHaveLength(1);
 		expect(fake.made[0]?.ended).toBe(1);
@@ -235,7 +235,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		expect(fake.made).toHaveLength(2);
 		expect(log).toHaveLength(1);
 		expect(log[0]).toContain("PostgreSQL 18.7");
-		expect(log[0]).toContain("14 a 17");
+		expect(log[0]).toContain("14 to 17");
 	});
 
 	it("says it ignores a pulso.db left in the data directory of a PostgreSQL installation", async () => {
@@ -258,7 +258,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		);
 		expect(log).toHaveLength(1);
 		expect(log[0]).toContain("pulso.db");
-		expect(log[0]).toContain("se ignora");
+		expect(log[0]).toContain("ignoring");
 	});
 
 	it("never repeats the password, even when an error carries it", async () => {
@@ -360,7 +360,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		);
 		expect(err.message).toContain("gssencmode");
 		expect(err.message).toContain("PULSO_DATABASE_URL");
-		expect(err.message).not.toMatch(/contraseña/);
+		expect(err.message).not.toMatch(/password/);
 	});
 
 	it("refuses to start when the sslrootcert file cannot be read", async () => {
@@ -384,7 +384,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		const err = await failure(
 			openDatabase(config, { connect: fake.connect, sleep: fake.sleep }),
 		);
-		expect(err.message).toContain("restauración");
+		expect(err.message).toContain("restore");
 		expect(fake.made).toHaveLength(0);
 	});
 });
@@ -444,7 +444,7 @@ describe("openDatabase on PostgreSQL (real client, no server)", () => {
 		const { err, ms } = await bootAgainst(port);
 		expect(ms).toBeLessThan(BOUND_MS);
 		expect(err.message).toContain(`127.0.0.1:${port}/pulso`);
-		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("3 attempts");
 		expect(err.message).toContain("ECONNREFUSED");
 	});
 
@@ -456,7 +456,7 @@ describe("openDatabase on PostgreSQL (real client, no server)", () => {
 		});
 		const { err, ms } = await bootAgainst(port);
 		expect(ms).toBeLessThan(BOUND_MS);
-		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("3 attempts");
 		expect(connections).toBeGreaterThanOrEqual(3);
 	}, 20_000);
 
@@ -468,7 +468,7 @@ describe("openDatabase on PostgreSQL (real client, no server)", () => {
 		});
 		const { err, ms } = await bootAgainst(port);
 		expect(ms).toBeLessThan(BOUND_MS);
-		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("3 attempts");
 		expect(err.message).toContain("too many clients");
 	}, 20_000);
 
@@ -476,7 +476,7 @@ describe("openDatabase on PostgreSQL (real client, no server)", () => {
 		const port = await tcpServer(() => {});
 		const { err, ms } = await bootAgainst(port);
 		expect(ms).toBeLessThan(BOUND_MS);
-		expect(err.message).toContain("3 intentos");
+		expect(err.message).toContain("3 attempts");
 	}, 20_000);
 });
 
@@ -628,7 +628,7 @@ describe.skipIf(!PG_TEST_URL)(
 			const first = await openDatabase(pgConfig(url));
 			try {
 				const err = await failure(openDatabase(pgConfig(url)));
-				expect(err.message).toContain("Otro Pulso");
+				expect(err.message).toContain("Another Pulso");
 			} finally {
 				await first.close();
 			}
@@ -686,7 +686,7 @@ describe.skipIf(!PG_TEST_URL)(
 			expect(log).toEqual([]);
 			await open([a, b]);
 			expect(log).toHaveLength(1);
-			expect(log[0]).toContain("sin copia previa");
+			expect(log[0]).toContain("without a prior backup");
 			expect(log[0]).toContain("pg_dump");
 			expect(log[0]).toContain("pulso backup --files-only");
 			expect(log[0]).not.toContain(new URL(url).password);
@@ -702,7 +702,7 @@ describe.skipIf(!PG_TEST_URL)(
 				(e: unknown) => e,
 			);
 			expect(err).toBeInstanceOf(PulsoError);
-			expect((err as PulsoError).message).toContain("más nueva");
+			expect((err as PulsoError).message).toContain("newer version");
 			// the failed boot let go of the lock
 			await (await openDatabase(pgConfig(url), { migrations: [a, b] })).close();
 		});

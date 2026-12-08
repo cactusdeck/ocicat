@@ -325,7 +325,7 @@ export async function createInvitation(
 				.set({ emailedAt: ctx.now() })
 				.where(eq(invitations.id, row.id));
 		}).catch(() =>
-			ctx.log.warn("No se pudo anotar el envío de una invitación"),
+			ctx.log.warn("The sending of an invitation could not be recorded"),
 		);
 	}
 	return { invitation: toInvitationDTO(row), url, emailed };

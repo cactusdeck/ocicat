@@ -588,7 +588,7 @@ describe("extension routes while it is being deactivated", {
 		expect(took).toBeLessThan(9_000);
 		expect(w.ext.probe.calls).toContain("sample:dispose");
 		expect(w.t.ctx.warnings.join("\n")).toMatch(
-			/\[ext:sample\].*no terminaron en 5 s/,
+			/\[ext:sample\].*did not finish within 5 s/,
 		);
 	});
 });
@@ -730,7 +730,7 @@ describe("a token on the extension's routes", { timeout: 30_000 }, () => {
 			expect(
 				w.t.ctx.warnings.some(
 					(m) =>
-						m.startsWith("[ext:sample]") && m.includes(`«${method} ${path}»`),
+						m.startsWith("[ext:sample]") && m.includes(`“${method} ${path}”`),
 				),
 				`${method} ${path}`,
 			).toBe(true);

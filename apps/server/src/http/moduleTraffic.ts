@@ -66,7 +66,7 @@ export function moduleError(id: string, thrown: unknown): Error {
 	try {
 		if (thrown instanceof Error) return thrown;
 	} catch {
-		return new Error(`[ext:${id}] lanzó ${UNREADABLE}`);
+		return new Error(`[ext:${id}] threw ${UNREADABLE}`);
 	}
 	const what =
 		typeof thrown === "string"
@@ -74,11 +74,11 @@ export function moduleError(id: string, thrown: unknown): Error {
 			: thrown === null
 				? "null"
 				: typeof thrown;
-	return new Error(`[ext:${id}] lanzó algo que no es un Error: ${what}`);
+	return new Error(`[ext:${id}] threw something that is not an Error: ${what}`);
 }
 
 /** All a client may learn of a body that did not end well. */
-const CUT = "La respuesta se cortó";
+const CUT = "The response was cut off";
 
 /**
  * `res`, leaving `call` when its body has been sent, has failed or was
@@ -135,7 +135,7 @@ export function untilSent(res: Response, call: ExtensionCall): Response {
 					else if (chunk instanceof Uint8Array)
 						// A copy, read here: the Node listener would send what reading it throws.
 						controller.enqueue(new Uint8Array(chunk));
-					else throw new Error("un trozo que no es bytes ni texto");
+					else throw new Error("a chunk that is neither bytes nor text");
 				} catch (thrown) {
 					if (over) return;
 					// First the constant and the call let go: what was thrown is only
@@ -144,7 +144,7 @@ export function untilSent(res: Response, call: ExtensionCall): Response {
 					const { id } = call.ext;
 					const err = moduleError(id, thrown);
 					console.error(
-						`[pulso] [ext:${id}] falló el cuerpo de una respuesta: ${thrownMessage(err)}`,
+						`[pulso] [ext:${id}] a response body failed: ${thrownMessage(err)}`,
 						thrownStack(err),
 					);
 				}

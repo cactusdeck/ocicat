@@ -7,7 +7,7 @@ import { type ErrorCode, HTTP_STATUS, PulsoError, type Text } from "./errors";
 declare function structuredClone<T>(value: T): T;
 
 /** What stands for a value that cannot be read. */
-export const UNREADABLE = "un error que no se puede leer";
+export const UNREADABLE = "an error that cannot be read";
 
 /** The message of what was thrown, as plain text. Never throws. */
 export function thrownMessage(thrown: unknown): string {

@@ -126,10 +126,10 @@ async function backupDatabase(
 			// nothing to clean up (e.g. the directory itself is unusable)
 		}
 		const reason = oneLine(err);
-		const es = `No se pudo crear la copia de seguridad en ${backups}: ${reason}. No se actualizó la base de datos.`;
-		throw new BootError(es, {
-			es,
-			en: `The backup could not be created in ${backups}: ${reason}. The database was not updated.`,
+		const en = `The backup could not be created in ${backups}: ${reason}. The database was not updated.`;
+		throw new BootError(en, {
+			es: `No se pudo crear la copia de seguridad en ${backups}: ${reason}. No se actualizó la base de datos.`,
+			en,
 		});
 	}
 	pruneBackups(backups);
@@ -155,7 +155,7 @@ export type RestoreMark = {
 };
 
 const listOrNothing = (items: unknown): string =>
-	Array.isArray(items) && items.length > 0 ? items.join(", ") : "nada";
+	Array.isArray(items) && items.length > 0 ? items.join(", ") : "nothing";
 
 /**
  * The message for a data directory left mid-restore, or `null` when there is
@@ -178,9 +178,9 @@ export function interruptedRestore(dataDir: string): string | null {
 	}
 	const where =
 		typeof mark.previous === "string" && typeof mark.staging === "string"
-			? ` Lo que había está en ${mark.previous} (ya apartado: ${listOrNothing(mark.aside)}); la copia preparada está en ${mark.staging}; en ${dataDir} ya se colocó: ${listOrNothing(mark.placed)}.`
+			? ` What was there is in ${mark.previous} (already set aside: ${listOrNothing(mark.aside)}); the prepared copy is in ${mark.staging}; already placed in ${dataDir}: ${listOrNothing(mark.placed)}.`
 			: "";
-	return `Una restauración se interrumpió a mitad (${marker}) y ${dataDir} puede tener mezclados datos viejos y restaurados.${where} Para seguir, deja en ${dataDir} pulso.db, secret.key y files/ de UNA sola de las dos carpetas (sin pulso.db-wal ni pulso.db-shm de la otra), borra ${marker} y vuelve a arrancar Pulso. No borres nada más hasta comprobarlo.`;
+	return `A restore was interrupted half-way (${marker}) and ${dataDir} may hold old and restored data mixed together.${where} To go on, leave in ${dataDir} the pulso.db, secret.key and files/ of only ONE of the two folders (without the pulso.db-wal or pulso.db-shm of the other), delete ${marker} and start Pulso again. Delete nothing else until you have checked it.`;
 }
 
 /** The database of the process: exactly one per run (see `buildCtx`). */
@@ -257,10 +257,10 @@ function prepareDataDir(config: Config): void {
 		rmSync(probe);
 	} catch (err) {
 		const hint = config.inDocker
-			? " En Docker: sudo chown -R 10001:10001 <carpeta del volumen>"
+			? " In Docker: sudo chown -R 10001:10001 <volume folder>"
 			: "";
 		throw new BootError(
-			`No se puede escribir en PULSO_DATA_DIR (${config.dataDir}): ${oneLine(err)}.${hint}`,
+			`Cannot write to PULSO_DATA_DIR (${config.dataDir}): ${oneLine(err)}.${hint}`,
 		);
 	}
 	const interrupted = interruptedRestore(config.dataDir);
@@ -290,9 +290,7 @@ async function openSqlite(
 	try {
 		client = createClient({ url: `file:${file}`, timeout: BUSY_TIMEOUT_MS });
 	} catch (err) {
-		throw new BootError(
-			`No se puede abrir la base de datos (${file}): ${oneLine(err)}`,
-		);
+		throw new BootError(`Cannot open the database (${file}): ${oneLine(err)}`);
 	}
 	const opened = client;
 	const close = async () => opened.close();
@@ -319,9 +317,7 @@ async function openSqlite(
 		opened.close();
 		// Already worded for people (newer database, failed backup): pass through.
 		if (err instanceof PulsoError || err instanceof BootError) throw err;
-		throw new BootError(
-			`No se puede abrir la base de datos (${file}): ${oneLine(err)}`,
-		);
+		throw new BootError(`Cannot open the database (${file}): ${oneLine(err)}`);
 	}
 }
 
@@ -371,7 +367,7 @@ function pgTarget(url: string): {
 		parsed.searchParams.delete("channel_binding");
 		if (binding !== "disable")
 			notes.push(
-				`Aviso: se quita channel_binding=${binding} de PULSO_DATABASE_URL: el cliente de PostgreSQL de Pulso no hace channel binding (SCRAM-SHA-256-PLUS). Se conecta con SCRAM-SHA-256 y el TLS que pida sslmode.`,
+				`Warning: removing channel_binding=${binding} from PULSO_DATABASE_URL: Pulso's PostgreSQL client does not do channel binding (SCRAM-SHA-256-PLUS). It connects with SCRAM-SHA-256 and the TLS that sslmode asks for.`,
 			);
 	}
 	const root = parsed.searchParams.get("sslrootcert");
@@ -390,7 +386,7 @@ function pgTarget(url: string): {
 	} catch (err) {
 		const code = (err as { code?: unknown }).code;
 		throw new BootError(
-			`No se puede leer el certificado que nombra sslrootcert en PULSO_DATABASE_URL (${root}): ${typeof code === "string" ? code : oneLine(err)}.`,
+			`Cannot read the certificate named by sslrootcert in PULSO_DATABASE_URL (${root}): ${typeof code === "string" ? code : oneLine(err)}.`,
 		);
 	}
 	return { url: parsed.toString(), tls: { ssl: { ca } }, notes };
@@ -494,15 +490,15 @@ async function openPostgres(
 		);
 		if (version < PG_MIN_VERSION)
 			throw new BootError(
-				`PostgreSQL ${formatVersion(version)} en ${where} es demasiado antiguo: Pulso necesita PostgreSQL 14 o más nuevo.`,
+				`PostgreSQL ${formatVersion(version)} in ${where} is too old: Pulso needs PostgreSQL 14 or newer.`,
 			);
 		if (Math.floor(version / 10000) > PG_MAX_TESTED_MAJOR)
 			log(
-				`Aviso: PostgreSQL ${formatVersion(version)} es más nuevo que las versiones con las que se prueba Pulso (14 a 17).`,
+				`Warning: PostgreSQL ${formatVersion(version)} is newer than the versions Pulso is tested with (14 to 17).`,
 			);
 		if (existsSync(join(config.dataDir, "pulso.db")))
 			log(
-				`Aviso: se ignora la base SQLite ${join(config.dataDir, "pulso.db")}: los datos están en PostgreSQL (${where}).`,
+				`Warning: ignoring the SQLite database ${join(config.dataDir, "pulso.db")}: the data is in PostgreSQL (${where}).`,
 			);
 
 		pool = open({
@@ -520,7 +516,7 @@ async function openPostgres(
 			options.beforeMigrating?.();
 			if (pending.length < list.length)
 				log(
-					`Se actualiza la base de datos (${where}) sin copia previa: con PostgreSQL, Pulso no copia la base. Haz tus copias con pg_dump o con las del proveedor (secret.key y los archivos, con pulso backup --files-only).`,
+					`Upgrading the database (${where}) without a prior backup: with PostgreSQL, Pulso does not copy the database. Make your backups with pg_dump or with your provider's (secret.key and the files, with pulso backup --files-only).`,
 				);
 		}
 		await migrate(db, { migrations: list });
@@ -548,7 +544,7 @@ async function openPostgres(
 		await lock.client.end({ timeout: 0 }).catch(() => {});
 		if (err instanceof PulsoError || err instanceof BootError) throw err;
 		throw new BootError(
-			`No se puede abrir la base de datos PostgreSQL (${where}): ${pgReason(err, url)}`,
+			`Cannot open the PostgreSQL database (${where}): ${pgReason(err, url)}`,
 		);
 	}
 }
@@ -594,10 +590,10 @@ async function lockDatabase(
 			if (!transient(err)) {
 				const setting = unknownSetting(err);
 				throw new BootError(
-					`PostgreSQL rechazó la conexión a ${where}: ${pgReason(err, url)}. ${
+					`PostgreSQL refused the connection to ${where}: ${pgReason(err, url)}. ${
 						setting !== null
-							? `PULSO_DATABASE_URL lleva el parámetro «${setting}», que PostgreSQL no reconoce: quítalo de la URL.`
-							: "Revisa el usuario, la contraseña y el nombre de la base en PULSO_DATABASE_URL."
+							? `PULSO_DATABASE_URL carries the parameter “${setting}”, which PostgreSQL does not recognize: remove it from the URL.`
+							: "Check the user, the password and the database name in PULSO_DATABASE_URL."
 					}`,
 				);
 			}
@@ -606,7 +602,7 @@ async function lockDatabase(
 			const left = PG_CONNECT_BUDGET_MS - (Date.now() - started) - wait;
 			if (attempt >= PG_ATTEMPTS || left < 1000)
 				throw new BootError(
-					`No se puede conectar a PostgreSQL en ${where} (${attempt} intentos): ${pgReason(err, url)}. Comprueba PULSO_DATABASE_URL y que la base esté en marcha y acepte conexiones desde aquí.`,
+					`Cannot connect to PostgreSQL at ${where} (${attempt} attempts): ${pgReason(err, url)}. Check PULSO_DATABASE_URL and that the database is running and accepts connections from here.`,
 				);
 			await sleep(wait);
 			continue;
@@ -614,7 +610,7 @@ async function lockDatabase(
 		if (locked !== true) {
 			await client.end({ timeout: 0 }).catch(() => {});
 			throw new BootError(
-				`Otro Pulso ya usa esta base de datos (${where}). Pulso funciona como un solo proceso por base: detén el otro antes de arrancar este.`,
+				`Another Pulso is already using this database (${where}). Pulso runs as a single process per database: stop the other one before starting this one.`,
 			);
 		}
 		return { client, pid };

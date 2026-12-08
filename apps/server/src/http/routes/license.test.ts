@@ -274,7 +274,7 @@ describe("PUT and DELETE /admin/license/key", { timeout: 30_000 }, () => {
 				expect(res.text.includes(secret), "the answer names it").toBe(false);
 			}
 			// The failure was logged, generically.
-			expect(logged).toContain("No se pudo guardar la clave de licencia");
+			expect(logged).toContain("The license key could not be saved");
 		} finally {
 			await undo();
 			error.mockRestore();

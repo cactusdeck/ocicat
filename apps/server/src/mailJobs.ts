@@ -67,7 +67,7 @@ export function renderOutbox(
 function within<T>(p: Promise<T>, ms: number): Promise<T> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const late = new Promise<never>((_, reject) => {
-		timer = setTimeout(() => reject(new Error("Tiempo de envío agotado")), ms);
+		timer = setTimeout(() => reject(new Error("Sending timed out")), ms);
 	});
 	return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
@@ -110,7 +110,7 @@ export function startMailJobs(opts: MailJobsOptions): MailJobs {
 		if (opts.timeZone !== undefined)
 			await queueDigests(ctx, ctx.now(), opts.timeZone).catch((e: unknown) =>
 				error(
-					`Correo: no se pudo preparar el resumen diario: ${scrubMailError(thrownMessage(e))}`,
+					`Mail: the daily digest could not be prepared: ${scrubMailError(thrownMessage(e))}`,
 				),
 			);
 		try {
@@ -121,14 +121,14 @@ export function startMailJobs(opts: MailJobsOptions): MailJobs {
 				for (let row = due[next++]; row; row = due[next++])
 					await deliver(row).catch((e: unknown) =>
 						error(
-							`Correo: no se pudo anotar un envío: ${scrubMailError(thrownMessage(e))}`,
+							`Mail: a send could not be recorded: ${scrubMailError(thrownMessage(e))}`,
 						),
 					);
 			};
 			await Promise.all(Array.from({ length: MAIL_CONCURRENCY }, worker));
 		} catch (e) {
 			error(
-				`Correo: no se pudo leer la bandeja de salida: ${scrubMailError(thrownMessage(e))}`,
+				`Mail: the outbox could not be read: ${scrubMailError(thrownMessage(e))}`,
 			);
 		}
 	}

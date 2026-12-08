@@ -407,7 +407,7 @@ describe("checkS3Storage", () => {
 		);
 		expect(e.name).toBe("BootError");
 		expect(e.message).toMatch(
-			/^No se puede usar el almacenamiento S3 \(.*pulso-files.*\): 403 AccessDenied/,
+			/^Cannot use the S3 storage \(.*pulso-files.*\): 403 AccessDenied/,
 		);
 		expect(e.message).not.toContain("\n");
 		expect(e.message).not.toContain(SECRET);

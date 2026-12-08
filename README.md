@@ -40,7 +40,7 @@ pnpm check:docker --postgres        # also deploy/docker-compose.postgres.yml
 
 - `PULSO_TRUST_PROXY` decides whether the client address comes from the right-most `X-Forwarded-For` hop (used for rate limits). Unset (the default) trusts it only when the connection comes from a loopback or private address, which is how a reverse proxy on the same host or network (Caddy, Coolify, Easypanel) reaches Pulso. `1` always trusts the header, `0` never does. Set `1` only if the proxy is the sole way in; set `0` if Pulso is reachable directly from the internet and a private-network peer should not be believed.
 - `PULSO_MIN_FREE_MB` (default 512) is the free space an upload to disk must leave on the volume; lower it only on small volumes.
-- On a fresh instance with a public `PULSO_PUBLIC_URL`, Pulso prints one line at boot, `Para configurar Pulso abre: <PULSO_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed.
+- On a fresh instance with a public `PULSO_PUBLIC_URL`, Pulso prints one line at boot, `To set up Pulso, open: <PULSO_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed.
 
 ## License
 

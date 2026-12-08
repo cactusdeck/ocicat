@@ -483,7 +483,7 @@ export function createWebhookRunner(
 			// helps. Several deliveries to one webhook fail here; one line is enough.
 			if (await pauseWebhook(ctx, d.userId, "secret"))
 				log(
-					`Webhook del agente ${d.userId} pausado: el secreto no se puede leer con la clave de esta instalación; rota el secreto`,
+					`Webhook of agent ${d.userId} paused: the secret cannot be read with the key of this installation; rotate the secret`,
 				);
 			return;
 		}
@@ -501,7 +501,7 @@ export function createWebhookRunner(
 		const outcome = await recordDeliveryResult(ctx, d.id, ctx.now(), result);
 		if (outcome?.paused)
 			log(
-				`Webhook del agente ${d.userId} pausado: 10 fallos seguidos; revisa la dirección y reanúdalo`,
+				`Webhook of agent ${d.userId} paused: 10 failures in a row; check the address and resume it`,
 			);
 	}
 
@@ -559,7 +559,7 @@ export function createWebhookRunner(
 		} catch {
 			if (await pauseWorkspaceWebhook(ctx, row.webhookId, "secret"))
 				log(
-					`Webhook ${row.webhookId} del espacio ${row.workspaceId} pausado: el secreto no se puede leer con la clave de esta instalación; rota el secreto`,
+					`Webhook ${row.webhookId} of workspace ${row.workspaceId} paused: the secret cannot be read with the key of this installation; rotate the secret`,
 				);
 			if (final)
 				await recordEventDeliveryResult(
@@ -602,7 +602,7 @@ export function createWebhookRunner(
 		);
 		if (outcome?.paused)
 			log(
-				`Webhook ${row.webhookId} del espacio ${row.workspaceId} pausado: 10 fallos seguidos; revisa la dirección y reanúdalo`,
+				`Webhook ${row.webhookId} of workspace ${row.workspaceId} paused: 10 failures in a row; check the address and resume it`,
 			);
 		return !outcome?.paused;
 	}
@@ -622,7 +622,7 @@ export function createWebhookRunner(
 		let complained = false;
 		/** One line per pass: a database that refuses would otherwise log every row. */
 		const complain = () => {
-			if (!complained) log("Fallo inesperado al entregar un webhook");
+			if (!complained) log("Unexpected failure while delivering a webhook");
 			complained = true;
 		};
 
@@ -691,7 +691,7 @@ export function createWebhookRunner(
 			Promise.all(
 				due.map((d) =>
 					deliver(d).catch(() => {
-						log("Fallo inesperado al entregar un webhook");
+						log("Unexpected failure while delivering a webhook");
 					}),
 				),
 			),
@@ -721,7 +721,7 @@ export function createWebhookRunner(
 		if (stopped || running) return Promise.resolve(0);
 		const current = pass()
 			.catch(() => {
-				log("No se pudo leer la cola de webhooks");
+				log("The webhook queue could not be read");
 				return 0;
 			})
 			.finally(() => {
@@ -766,7 +766,7 @@ export async function guardSecretKey(
 	const paused = await pauseAllWebhooks(ctx, "secret");
 	if (paused > 0)
 		log(
-			`Se creó una clave nueva (secret.key) pero hay ${paused} webhook(s) cifrados con otra: quedan pausados; rota el secreto de cada uno. Las integraciones de GitHub responden 404 hasta que rotes su secreto y lo pegues en GitHub. Copia siempre secret.key junto con la base de datos.`,
+			`A new key (secret.key) was created but ${paused} webhook(s) are encrypted with another one: they are paused; rotate the secret of each one. GitHub integrations answer 404 until you rotate their secret and paste it in GitHub. Always back up secret.key together with the database.`,
 		);
 	return paused;
 }
@@ -796,7 +796,7 @@ export function webhookAddressCheck(opts: {
 			if (!(e instanceof TargetRefused)) throw e;
 			if (e.internal && !who.detailed) {
 				log(
-					`Dirección de webhook rechazada al guardar (${who.subject}, quien guarda no administra la instalación): ${e.reason}, ${e.message}`,
+					`Webhook address rejected on save (${who.subject}, the person saving does not administer the installation): ${e.reason}, ${e.message}`,
 				);
 				throw new PulsoError(
 					"validation",

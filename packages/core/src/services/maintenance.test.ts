@@ -257,9 +257,9 @@ describe("purgeOrphanFiles", () => {
 		expect(await purgeOrphanFiles(ctx)).toBe(0);
 		expect(await purgeOrphanFiles(ctx)).toBe(0);
 		expect(await ctx.files.get(old)).not.toBeNull();
-		const said = ctx.warnings.filter((w) => w.includes("huérfanos"));
+		const said = ctx.warnings.filter((w) => w.includes("orphan files"));
 		expect(said).toHaveLength(1);
-		expect(said[0]).toMatch(/vacía/);
+		expect(said[0]).toMatch(/is empty/);
 		// Once someone uses the installation, the sweep runs as always.
 		await seedUser(ctx);
 		expect(await purgeOrphanFiles(ctx)).toBe(1);

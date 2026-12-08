@@ -115,12 +115,12 @@ export function plannedBrand(
 	) => {
 		ignored.push(key);
 		(checked as Record<K, unknown>)[key] = kept[key];
-		deps.warn(`se ignora brand.${key}: ${rule}`);
+		deps.warn(`ignoring brand.${key}: ${rule}`);
 	};
 
 	if (typeof showPoweredBy === "boolean") checked.showPoweredBy = showPoweredBy;
 	else if (showPoweredBy !== undefined)
-		ignore("showPoweredBy", "solo vale true o false");
+		ignore("showPoweredBy", "only true or false is accepted");
 
 	if (appName !== undefined) {
 		const parsed = InstanceName.safeParse(appName);
@@ -134,7 +134,7 @@ export function plannedBrand(
 		else
 			ignore(
 				"appName",
-				'solo vale "instance" o un nombre de una línea, de 1 a 60 caracteres',
+				'only "instance" or a one-line name of 1 to 60 characters is accepted',
 			);
 	}
 
@@ -143,17 +143,18 @@ export function plannedBrand(
 	else if (mcpName !== undefined)
 		ignore(
 			"mcpName",
-			"solo valen minúsculas, cifras y guiones, de 1 a 32 caracteres",
+			"only lowercase letters, digits and hyphens are accepted, 1 to 32 characters",
 		);
 
 	// Called on the brand they came in.
 	if (typeof css === "function") checked.css = css.bind(given);
-	else if (css !== undefined) ignore("css", "no es una función");
+	else if (css !== undefined) ignore("css", "it is not a function");
 	if (typeof mail === "function") checked.mail = mail.bind(given);
-	else if (mail !== undefined) ignore("mail", "no es una función");
+	else if (mail !== undefined) ignore("mail", "it is not a function");
 	if (typeof mailFooter === "function")
 		checked.mailFooter = mailFooter.bind(given);
-	else if (mailFooter !== undefined) ignore("mailFooter", "no es una función");
+	else if (mailFooter !== undefined)
+		ignore("mailFooter", "it is not a function");
 
 	return { ...brandOf(checked, deps), checked, ignored };
 }
@@ -179,17 +180,19 @@ function brandOf(
 		try {
 			const text: unknown = await answerOf(call, css);
 			if (typeof text !== "string")
-				deps.warn("brand.css no devolvió texto: se sirve solo el tema");
+				deps.warn("brand.css did not return text: only the theme is served");
 			else if (Buffer.byteLength(text) <= BRAND_CSS_MAX_BYTES) return text;
 			else if (!tooBig) {
 				tooBig = true;
 				deps.warn(
-					`brand.css pasa de ${BRAND_CSS_MAX_BYTES / 1024} KB: se sirve solo el tema (no se vuelve a avisar hasta otra activación o cambio de marca)`,
+					`brand.css is over ${BRAND_CSS_MAX_BYTES / 1024} KB: only the theme is served (no further warning until another activation or brand change)`,
 				);
 			}
 		} catch (e) {
-			const why = wasAbandoned(e) ? "no respondió a tiempo" : thrownMessage(e);
-			deps.warn(`falló brand.css: ${why}`);
+			const why = wasAbandoned(e)
+				? "it did not answer in time"
+				: thrownMessage(e);
+			deps.warn(`brand.css failed: ${why}`);
 		}
 		return "";
 	}

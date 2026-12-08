@@ -17,7 +17,7 @@ export const APP_NAME_TEXTS: Record<
 		"auth.setup.title": "Te damos la bienvenida a Pulso",
 		"auth.setup.instance": "Tu Pulso",
 		"auth.setup.token.body":
-			"Para que nadie más configure este Pulso antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «Para configurar Pulso abre:». Ábrelo desde ahí.",
+			"Para que nadie más configure este Pulso antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «To set up Pulso, open:». Ábrelo desde ahí.",
 		"auth.reset.noMail":
 			"Este Pulso no puede enviar correos. Pide un enlace nuevo a quien administra tu Pulso.",
 		"shell.noWorkspace.description":
@@ -85,7 +85,7 @@ export const APP_NAME_TEXTS: Record<
 		"auth.setup.title": "Welcome to Pulso",
 		"auth.setup.instance": "Your Pulso",
 		"auth.setup.token.body":
-			"Setup needs the link the server prints when it starts, so nobody else can configure this Pulso before you. Look for it in the console or logs of the server: it starts with “Para configurar Pulso abre:”. Open that link.",
+			"Setup needs the link the server prints when it starts, so nobody else can configure this Pulso before you. Look for it in the console or logs of the server: it starts with “To set up Pulso, open:”. Open that link.",
 		"auth.reset.noMail":
 			"This Pulso cannot send email. Ask whoever administers your Pulso for a new link.",
 		"shell.noWorkspace.description":

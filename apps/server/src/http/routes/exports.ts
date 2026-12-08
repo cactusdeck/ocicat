@@ -121,7 +121,7 @@ export function exportRoutes({
 				timer = setTimeout(() => {
 					if (ended) return;
 					ctx.log.warn(
-						"La exportación se cortó: superó el tiempo máximo de una descarga (10 minutos)",
+						"The export was cut off: it went over the maximum download time (10 minutes)",
 					);
 					// An error, not a close: the client sees the file is incomplete.
 					controller.error(new Error("export time limit"));
@@ -142,8 +142,8 @@ export function exportRoutes({
 					if (ended) return;
 					// A constant: the Node listener sends the message of what errors a
 					// body, and `e` may be a module's (its policy runs at each recheck).
-					controller.error(new Error("La exportación se cortó"));
-					ctx.log.warn(`La exportación se cortó: ${thrownMessage(e)}`);
+					controller.error(new Error("The export was cut off"));
+					ctx.log.warn(`The export was cut off: ${thrownMessage(e)}`);
 					await end();
 				}
 			},

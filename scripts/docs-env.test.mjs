@@ -1,7 +1,7 @@
 // The guides and deploy/ may only name PULSO_* variables that exist, and the
 // configuration guide must name every variable the server reads.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -154,4 +154,42 @@ test("postgresql.md covers creating the database, the URL, TLS, the pool, backup
 			/\(postgresql\.md(#[^)]*)?\)/,
 			`${guide} does not link to postgresql.md`,
 		);
+});
+
+/** Every `docs/….md` that a text of the server or of deploy/ names, with who names it. */
+function namedGuides() {
+	const found = new Map();
+	for (const dir of ["apps/server/src", "deploy"])
+		for (const entry of readdirSync(join(root, dir), {
+			recursive: true,
+			withFileTypes: true,
+		})) {
+			if (!entry.isFile() || /\.test\.ts$/.test(entry.name)) continue;
+			const file = join(entry.parentPath, entry.name);
+			for (const guide of readFileSync(file, "utf8").match(
+				/docs\/[a-z/-]+\.md/g,
+			) ?? [])
+				found.set(guide, file.slice(root.length));
+		}
+	return found;
+}
+
+// Written by the task that translates the guides; until then its link has no file.
+const NOT_WRITTEN_YET = "docs/install/configuration.md";
+
+test("every guide a text names exists", () => {
+	const guides = namedGuides();
+	assert.ok(guides.size > 0, "no guide named in the server or deploy/");
+	for (const [guide, file] of guides)
+		if (guide !== NOT_WRITTEN_YET)
+			assert.ok(
+				existsSync(join(root, guide)),
+				`${file} names ${guide}, which does not exist`,
+			);
+});
+
+test("the configuration guide a text names exists", {
+	todo: "docs/install/configuration.md is written with the English guides",
+}, () => {
+	assert.ok(existsSync(join(root, NOT_WRITTEN_YET)));
 });

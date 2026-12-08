@@ -164,8 +164,8 @@ export async function loadModule(
 			if (parts.web !== undefined)
 				host.log.warn(
 					web
-						? "se ignora web de setup: el trozo se sirve desde los archivos firmados del módulo"
-						: "se ignora web de setup: el manifiesto del módulo no tiene trozo web",
+						? "ignoring web from setup: the chunk is served from the signed files of the module"
+						: "ignoring web from setup: the manifest of the module has no web chunk",
 				);
 			return withWeb(parts, web);
 		},

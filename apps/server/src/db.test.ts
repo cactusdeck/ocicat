@@ -233,9 +233,7 @@ describe("openDatabase", () => {
 				expect(plain).toBeInstanceOf(BootError);
 				const message = (plain as Error).message;
 				expect(message).toMatch(
-					new RegExp(
-						`^No se puede escribir en PULSO_DATA_DIR \\(${dataDir}\\)`,
-					),
+					new RegExp(`^Cannot write to PULSO_DATA_DIR \\(${dataDir}\\)`),
 				);
 				expect(message).not.toContain("chown");
 				expect(message).not.toContain("\n");
@@ -244,7 +242,7 @@ describe("openDatabase", () => {
 				).catch((e: unknown) => e);
 				expect(docker).toBeInstanceOf(BootError);
 				expect((docker as Error).message).toContain(
-					"En Docker: sudo chown -R 10001:10001 <carpeta del volumen>",
+					"In Docker: sudo chown -R 10001:10001 <volume folder>",
 				);
 				expect(readdirSync(dataDir)).toEqual([]);
 			} finally {
@@ -284,9 +282,9 @@ describe("openDatabase", () => {
 		);
 		expect(err).toBeInstanceOf(Error);
 		const message = (err as Error).message;
-		expect(message).toContain("No se pudo crear la copia de seguridad");
+		expect(message).toContain("The backup could not be created");
 		expect(message).toContain(join(config.dataDir, "backups"));
-		expect(message).toContain("No se actualizó la base de datos.");
+		expect(message).toContain("The database was not updated.");
 		expect(message).not.toContain("\n");
 
 		const raw = createClient({ url: `file:${file}` });

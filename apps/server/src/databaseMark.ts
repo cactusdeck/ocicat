@@ -84,7 +84,7 @@ function writeMark(config: Pick<Config, "dataDir">, mark: Mark): void {
 }
 
 const WHY =
-	"Pulso no arranca: con una base que no es la suya, la limpieza borraría como huérfanos los adjuntos, logos y fondos de esta carpeta.";
+	"Pulso will not start: with a database that is not its own, the cleanup would delete the attachments, logos and backgrounds in this folder as orphans.";
 
 /** Values from the environment are shown, but never at length. */
 const shown = (value: string) =>
@@ -166,7 +166,7 @@ function adoptNonce(config: Pick<Config, "dataDir">): string | null {
 
 /** Without a nonce there is no code: what the refusal says instead. */
 const noNonce = (config: Pick<Config, "dataDir">) =>
-	`Además, no se puede escribir ${nonceFile(config)}, que Pulso necesita para dar un código de un solo uso para PULSO_ADOPT_DATABASE: hasta que se pueda (revisa los permisos de la carpeta de datos), ningún valor adopta la carpeta.`;
+	`Also, ${nonceFile(config)} cannot be written, and Pulso needs it to give a one-time code for PULSO_ADOPT_DATABASE: until it can (check the permissions of the data folder), no value adopts the folder.`;
 
 /** The refusal's way out: the code to adopt, or why there is none. */
 function adoptOrNothing(
@@ -189,26 +189,26 @@ function adoptHint(code: string, given: string | null): string {
 	const wrong =
 		given === null
 			? ""
-			: `PULSO_ADOPT_DATABASE=${shown(given)} no es el código de este caso, así que Pulso no adopta nada. `;
-	return `${wrong}Si de verdad quieres que esta carpeta pase a la base que se abre ahora (los archivos de la otra instalación se borrarán), arranca una vez con PULSO_ADOPT_DATABASE=${code}. Ese código solo vale para este caso: después de ese arranque la variable ya no hace nada, quítala.`;
+			: `PULSO_ADOPT_DATABASE=${shown(given)} is not the code for this case, so Pulso adopts nothing. `;
+	return `${wrong}If you really want this folder to move to the database being opened now (the files of the other installation will be deleted), start once with PULSO_ADOPT_DATABASE=${code}. That code only works for this case: after that start the variable does nothing, remove it.`;
 }
 
 /** Pulso already migrated the PostgreSQL database it refused: how to restore a dump into it. */
 const RESTORE_HINT =
-	"Si lo que falta es restaurar la base de PostgreSQL: Pulso ya creó sus tablas en ella, así que vacíala (dropdb y createdb) y restaura el volcado con pg_restore antes de volver a arrancar, como explica docs/install/postgresql.md (Copias de seguridad → Restaurar).";
+	"If what is missing is restoring the PostgreSQL database: Pulso already created its tables in it, so empty it (dropdb and createdb) and restore the dump with pg_restore before starting again, as docs/install/postgresql.md explains (Backups → Restore).";
 
 /** How to go back to the database the directory belongs to. */
 const goBack = (to: Dialect) =>
 	to === "sqlite"
-		? "Si no querías cambiar de base, quita PULSO_DATABASE_URL (con el compose de Pulso, la línea COMPOSE_FILE=docker-compose.postgres.yml del .env) y vuelve a arrancar."
-		: "Si no querías cambiar de base, vuelve a poner PULSO_DATABASE_URL como estaba (con el compose de Pulso, la línea COMPOSE_FILE=docker-compose.postgres.yml del .env).";
+		? "If you did not mean to change databases, remove PULSO_DATABASE_URL (with Pulso's compose, the COMPOSE_FILE=docker-compose.postgres.yml line of .env) and start again."
+		: "If you did not mean to change databases, set PULSO_DATABASE_URL back as it was (with Pulso's compose, the COMPOSE_FILE=docker-compose.postgres.yml line of .env).";
 
 type MarkConfig = Pick<Config, "dataDir" | "database" | "adoptDatabase" | "s3">;
 
 /** The data directory marked for the other dialect: what the boot says. */
 const otherDialect = (config: MarkConfig, mark: Mark, where: string) => {
 	const now = config.database.dialect;
-	return `La carpeta de datos ${config.dataDir} es de una instalación de Pulso con ${NAMES[mark.dialect]} (lo dice ${markFile(config)}), y ahora Pulso arranca con ${NAMES[now]} (${where}). ${WHY} ${goBack(mark.dialect)} Una instalación nueva con ${NAMES[now]} necesita otra carpeta de datos (otro volumen).`;
+	return `The data folder ${config.dataDir} belongs to a Pulso installation with ${NAMES[mark.dialect]} (${markFile(config)} says so), and Pulso is now starting with ${NAMES[now]} (${where}). ${WHY} ${goBack(mark.dialect)} A new installation with ${NAMES[now]} needs another data folder (another volume).`;
 };
 
 /**
@@ -239,7 +239,7 @@ export function markRefusalBeforeOpening(
 /** Where the stored files are, for messages: `files/` or the bucket and prefix (never the keys). */
 const storeOf = (config: MarkConfig) =>
 	config.s3
-		? `el almacenamiento S3 (bucket ${config.s3.bucket}, prefijo ${config.s3.prefix || "(ninguno)"})`
+		? `the S3 storage (bucket ${config.s3.bucket}, prefix ${config.s3.prefix || "(none)"})`
 		: join(config.dataDir, "files");
 
 /**
@@ -275,20 +275,20 @@ export async function settleDatabaseMark(
 
 	let problem: string | null = null;
 	if (mark === "damaged")
-		problem = `No se puede leer ${markFile(config)}, que dice de qué base de datos son los archivos de ${config.dataDir}. Pulso no arranca para no borrarlos como huérfanos si no son de ${opts.where}. Si esta carpeta es de esta base, también puedes borrar ese archivo y volver a arrancar.`;
+		problem = `Cannot read ${markFile(config)}, which says which database the files in ${config.dataDir} belong to. Pulso will not start, so as not to delete them as orphans if they do not belong to ${opts.where}. If this folder belongs to this database, you can also delete that file and start again.`;
 	else if (mark === null) {
 		if (dialect === "postgres" && existsSync(join(config.dataDir, "pulso.db")))
-			problem = `En la carpeta de datos ${config.dataDir} hay una instalación de Pulso con SQLite (${join(config.dataDir, "pulso.db")}), y ahora Pulso arranca con PostgreSQL (${opts.where}). Pulso no pasa los datos de SQLite a PostgreSQL. ${WHY} ${goBack("sqlite")} Una instalación nueva con PostgreSQL necesita otra carpeta de datos (otro volumen).`;
+			problem = `The data folder ${config.dataDir} holds a Pulso installation with SQLite (${join(config.dataDir, "pulso.db")}), and Pulso is now starting with PostgreSQL (${opts.where}). Pulso does not move data from SQLite to PostgreSQL. ${WHY} ${goBack("sqlite")} A new installation with PostgreSQL needs another data folder (another volume).`;
 		else if (!(await hasPeople(ctx)) && (await hasStoredFiles(ctx)))
-			problem = `La base de datos ${opts.where} es nueva o está vacía, pero ${storeOf(config)} ya tiene archivos guardados de otra instalación (y ${config.dataDir} no tiene ${DATABASE_MARK}: la carpeta de datos es nueva). ${WHY} Pasa cuando una instalación nueva usa el mismo bucket S3 y el mismo prefijo que otra (usa otro bucket o cambia PULSO_S3_PREFIX), o cuando se restauran los archivos con pulso restore --files-only antes que la base.${restoreHint}`;
+			problem = `The database ${opts.where} is new or empty, but ${storeOf(config)} already holds files from another installation (and ${config.dataDir} has no ${DATABASE_MARK}: the data folder is new). ${WHY} This happens when a new installation uses the same S3 bucket and prefix as another (use another bucket or change PULSO_S3_PREFIX), or when the files are restored with pulso restore --files-only before the database.${restoreHint}`;
 	} else if (mark.dialect !== dialect)
 		// Only reachable with its code: markRefusalBeforeOpening refused otherwise.
 		problem = otherDialect(config, mark, opts.where);
 	else if (own !== mark.installationId) {
 		if (own !== null)
-			problem = `La carpeta de datos ${config.dataDir} es de otra base de datos: ${opts.where} no es la base con la que se usó (lo dice ${markFile(config)}). ${WHY} Vuelve a poner la base de antes, o usa otra carpeta de datos (otro volumen) para esta.`;
+			problem = `The data folder ${config.dataDir} belongs to another database: ${opts.where} is not the database it was used with (${markFile(config)} says so). ${WHY} Put the previous database back, or use another data folder (another volume) for this one.`;
 		else if (await hasStoredFiles(ctx))
-			problem = `La base de datos ${opts.where} es nueva o está vacía, pero ${storeOf(config)} tiene archivos de una instalación anterior (lo dice ${markFile(config)}). ${WHY} Si te equivocaste de base, vuelve a poner la de antes.${restoreHint} Una instalación nueva necesita otra carpeta de datos (otro volumen).`;
+			problem = `The database ${opts.where} is new or empty, but ${storeOf(config)} holds files from an earlier installation (${markFile(config)} says so). ${WHY} If you picked the wrong database, put the previous one back.${restoreHint} A new installation needs another data folder (another volume).`;
 	}
 
 	if (problem === null) {
@@ -299,12 +299,12 @@ export async function settleDatabaseMark(
 			rmSync(nonceFile(config), { force: true });
 		} catch {
 			opts.log(
-				`No se pudo borrar ${nonceFile(config)}: bórralo a mano para que los códigos de PULSO_ADOPT_DATABASE ya dados no vuelvan a valer.`,
+				`${nonceFile(config)} could not be deleted: delete it by hand so that PULSO_ADOPT_DATABASE codes already given stop working.`,
 			);
 		}
 		if (adopt !== null)
 			opts.log(
-				`PULSO_ADOPT_DATABASE ya no hace nada: la carpeta de datos ${config.dataDir} es de ${opts.where}. Quítala.`,
+				`PULSO_ADOPT_DATABASE does nothing any more: the data folder ${config.dataDir} belongs to ${opts.where}. Remove it.`,
 			);
 		return null;
 	}
@@ -323,11 +323,11 @@ export async function settleDatabaseMark(
 	try {
 		rmSync(nonceFile(config), { force: true });
 	} catch {
-		return `${problem} No se pudo borrar ${nonceFile(config)} para que el código no vuelva a valer, así que Pulso no adopta la carpeta: revisa los permisos de la carpeta de datos.`;
+		return `${problem} ${nonceFile(config)} could not be deleted to retire the code, so Pulso does not adopt the folder: check the permissions of the data folder.`;
 	}
 	await take();
 	opts.log(
-		`PULSO_ADOPT_DATABASE: la carpeta de datos ${config.dataDir} pasa a ser de ${opts.where}. Los archivos de otra instalación que queden en ella se borrarán como huérfanos cuando esta base tenga datos. La variable ya no hace nada: quítala.`,
+		`PULSO_ADOPT_DATABASE: the data folder ${config.dataDir} now belongs to ${opts.where}. Files of another installation left in it will be deleted as orphans once this database has data. The variable does nothing any more: remove it.`,
 	);
 	return null;
 }

@@ -37,7 +37,7 @@ function boot(outfile: string, dataDir: string, port: number) {
 		const onData = (chunk: Buffer) => {
 			text += chunk.toString();
 			// The token line is printed right after the listening line.
-			if (text.includes("escuchando")) {
+			if (text.includes("listening")) {
 				setTimeout(() => {
 					clearTimeout(timer);
 					resolve(text);
@@ -67,11 +67,9 @@ it("a fresh instance on a public URL prints a setup link and demands its token",
 	const output = await boot(outfile, dataDir, port);
 	const line = output
 		.split("\n")
-		.find((l) => l.startsWith("Para configurar Pulso abre: "));
+		.find((l) => l.startsWith("To set up Pulso, open: "));
 	expect(line).toBeDefined();
-	const link = new URL(
-		(line ?? "").replace("Para configurar Pulso abre: ", ""),
-	);
+	const link = new URL((line ?? "").replace("To set up Pulso, open: ", ""));
 	expect(`${link.origin}${link.pathname}`).toBe(`${PUBLIC_URL}/setup`);
 	const token = link.searchParams.get("token") ?? "";
 	expect(token.length).toBeGreaterThanOrEqual(32);
@@ -103,6 +101,6 @@ it("a fresh instance on a public URL prints a setup link and demands its token",
 	child?.kill("SIGKILL");
 	await new Promise((r) => setTimeout(r, 200));
 	const again = await boot(outfile, dataDir, port);
-	expect(again).toContain("escuchando");
-	expect(again).not.toContain("Para configurar Pulso");
+	expect(again).toContain("listening");
+	expect(again).not.toContain("To set up Pulso");
 }, 60000);

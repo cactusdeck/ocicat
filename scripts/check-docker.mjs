@@ -97,7 +97,7 @@ export function isCheckName(name) {
 
 /** The folder `pulso backup` says it created. */
 export function backupDirOf(output) {
-	const m = /Copia creada en (\S+) \(/.exec(output);
+	const m = /Backup created in (\S+) \(/.exec(output);
 	if (!m) throw new Error(`No backup folder in: ${output}`);
 	return m[1];
 }
@@ -385,7 +385,7 @@ async function stepContainer() {
 	);
 
 	const api = apiAt(origin);
-	const { cookie, task } = await api.seed("Sobrevive al reinicio");
+	const { cookie, task } = await api.seed("Survives the restart");
 	const payload = new Uint8Array(4096).fill(42);
 	await api.upload(task.id, payload, cookie);
 
@@ -395,7 +395,7 @@ async function stepContainer() {
 		cookie,
 	});
 	check(
-		kept.body.title === "Sobrevive al reinicio",
+		kept.body.title === "Survives the restart",
 		"The task is gone after restart.",
 	);
 
@@ -419,7 +419,7 @@ async function stepContainer() {
 		await api.call(
 			"POST",
 			"/tasks",
-			{ projectId: task.projectId, title: "Después de la copia" },
+			{ projectId: task.projectId, title: "After the backup" },
 			{ cookie, expect: 201 },
 		)
 	).body;
@@ -448,12 +448,12 @@ async function stepContainer() {
 		"restore",
 		dir,
 	]).out;
-	check(/restaur/i.test(restored), `Unexpected restore output: ${restored}`);
+	check(/restored in/.test(restored), `Unexpected restore output: ${restored}`);
 	docker(["start", name]);
 	await healthy(name, "(2) after restore");
 	check(
 		(await api.call("GET", `/tasks/${task.id}`, undefined, { cookie })).body
-			.title === "Sobrevive al reinicio",
+			.title === "Survives the restart",
 		"The task from before the backup is missing after restore.",
 	);
 	await api.call("GET", `/tasks/${later.id}`, undefined, {
@@ -489,7 +489,7 @@ async function stepContainer() {
 		`With the restore marker the container did not stop with 1 (${refused.last}, ${code}).`,
 	);
 	check(
-		/restauración se interrumpió/.test(logs.err + logs.out),
+		/restore was interrupted/.test(logs.err + logs.out),
 		`The logs do not say why it stopped: ${logs.err}`,
 	);
 	say("(2) half-done restore: exits 1 and says why in the logs");
@@ -539,7 +539,7 @@ async function stepRootOwned() {
 		`Root-owned /data: ${end.last}, exit ${code}, not a stop with 1.`,
 	);
 	check(
-		/No se puede escribir en PULSO_DATA_DIR/.test(text) &&
+		/Cannot write to PULSO_DATA_DIR/.test(text) &&
 			/sudo chown -R 10001:10001/.test(text),
 		`Root-owned /data: no chown hint in: ${text}`,
 	);
@@ -722,7 +722,7 @@ async function stepCompose(tmp) {
 		"restore",
 		dir,
 	]).out;
-	check(/restaur/i.test(restored), `compose restore said: ${restored}`);
+	check(/restored in/.test(restored), `compose restore said: ${restored}`);
 	compose(["start", "pulso"]);
 	const id = compose(["ps", "-q", "pulso"]).out.trim();
 	await healthy(id, "(4) pulso after the compose restore");
@@ -817,7 +817,7 @@ console.log((await call("GET", "/workspaces/${slug}/tasks/${taskRef}", undefined
 		"--files-only",
 	]).out;
 	check(
-		/Copia de solo archivos creada en \S+ \(/.test(filesOnly),
+		/Files-only backup created in \S+ \(/.test(filesOnly),
 		`(6) pulso backup --files-only said: ${filesOnly.trim()}`,
 	);
 	const dump = compose([
@@ -907,7 +907,7 @@ async function httpsProbe() {
 	);
 
 	const api = apiAt(origin);
-	const { cookie, ws, task } = await api.seed("Detrás de Caddy");
+	const { cookie, ws, task } = await api.seed("Behind Caddy");
 
 	// The API is never compressed, by Pulso or by Caddy (BREACH). The task is long enough for
 	// Caddy's 512-byte minimum, so a missing exclusion would show.
@@ -1058,7 +1058,7 @@ async function httpsProbe() {
 	console.log(
 		`[check:docker] (4) webhooks: http://caddy:2019 ${reasons.caddyHttp}, https://caddy:2019 ${reasons.caddyHttps}, ${origin}/ ${reasons.self}, workspace admin ${reasons.wsAdmin}`,
 	);
-	check(task.title === "Detrás de Caddy", "Task not created.");
+	check(task.title === "Behind Caddy", "Task not created.");
 }
 
 function stepAmd64() {

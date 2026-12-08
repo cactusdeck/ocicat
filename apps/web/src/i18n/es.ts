@@ -71,7 +71,7 @@ const es = {
 	"auth.setup.submit": "Crear y entrar",
 	"auth.setup.token.title": "Falta el enlace de configuración",
 	"auth.setup.token.body":
-		"Para que nadie más configure este {app} antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «Para configurar Pulso abre:». Ábrelo desde ahí.",
+		"Para que nadie más configure este {app} antes que tú, hace falta el enlace que el servidor muestra al arrancar. Búscalo en la consola o en los registros del servidor: empieza por «To set up Pulso, open:». Ábrelo desde ahí.",
 	"auth.reset.title": "Cambiar contraseña",
 	"auth.reset.subtitle": "Te enviaremos un enlace para elegir una nueva.",
 	"auth.reset.submit": "Enviar enlace",

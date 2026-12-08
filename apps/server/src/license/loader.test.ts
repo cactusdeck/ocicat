@@ -119,7 +119,7 @@ describe("loadModule", { timeout: 30_000 }, () => {
 		expect(await asset?.("../server.mjs")).toBeNull();
 		expect(await asset?.("MAIN.js")).toBeNull();
 		// The module's own `web` is ignored, with a warning.
-		expect(t.ctx.warnings.join("\n")).toContain("se ignora web de setup");
+		expect(t.ctx.warnings.join("\n")).toContain("ignoring web from setup");
 	});
 
 	it("over HTTP: the chunk is downloaded with its type by a session; the server file is a 404 (C11)", async () => {

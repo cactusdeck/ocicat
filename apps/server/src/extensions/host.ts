@@ -602,9 +602,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			try {
 				fn();
 			} catch (e) {
-				log.error(
-					`un oyente del cambio de extensión falló: ${thrownMessage(e)}`,
-				);
+				log.error(`an extension change listener failed: ${thrownMessage(e)}`);
 			}
 		}
 	};
@@ -750,7 +748,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				// Its own transaction, the one it was handed: a write outside the queue is refused.
 				if (ctx.txScope && ctx.txScope.current() !== tx)
 					throw new Error(
-						"guardTokenWrites va dentro de runTx, con su transacción.",
+						"guardTokenWrites goes inside runTx, with its transaction.",
 					);
 				if (who !== null && who !== "agents" && who !== "all")
 					throw new PulsoError("validation", {
@@ -787,14 +785,12 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	): ReturnType<HostApi["brand"]["set"]> => {
 		// Its transaction would wait for the one it is called from.
 		if (ctx.txScope?.current() !== undefined)
-			throw new Error(
-				"No se puede cambiar la marca dentro de una transacción.",
-			);
+			throw new Error("The brand cannot be changed inside a transaction.");
 		const plan = own();
 		const isIn = () => plan?.live === true && plan === plugged;
 		if (!plan || !isIn()) return { applied: false, ignored: [] };
 		if (typeof parts !== "object" || parts === null)
-			throw new Error("La marca no es un objeto.");
+			throw new Error("The brand is not an object.");
 		let next: ReturnType<typeof plannedBrand>;
 		try {
 			next = plannedBrand(parts as BrandParts, {
@@ -887,7 +883,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			(list ?? []).filter((a) => {
 				if (a.startsWith(own)) return true;
 				log.warn(
-					`${tag} se ignora la acción de token «${a}»: no empieza por ${own}`,
+					`${tag} ignoring the token action “${a}”: it does not start with ${own}`,
 				);
 				return false;
 			});
@@ -895,7 +891,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		const read = actions(parts.tokenActions?.read).filter((a) => {
 			if (!write.includes(a)) return true;
 			log.warn(
-				`${tag} la acción de token «${a}» está en read y en write: cuenta solo como escritura`,
+				`${tag} the token action “${a}” is in both read and write: it only counts as write`,
 			);
 			return false;
 		});
@@ -912,7 +908,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				)
 					return [[method.toUpperCase(), `/ext/${ext.id}${path}`]];
 				log.warn(
-					`${tag} se ignora la regla de token «${String(method)} ${String(path)}»: solo valen un método y una ruta simple dentro de /api/v1/ext/${ext.id}/`,
+					`${tag} ignoring the token rule “${String(method)} ${String(path)}”: only a method and a plain path under /api/v1/ext/${ext.id}/ are accepted`,
 				);
 				return [];
 			},
@@ -927,7 +923,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			)
 				return [`/ext/${ext.id}${path}`];
 			log.warn(
-				`${tag} se ignora la ruta pública «${String(path)}»: solo vale una ruta literal dentro de /api/v1/ext/${ext.id}/`,
+				`${tag} ignoring the public route “${String(path)}”: only a literal path under /api/v1/ext/${ext.id}/ is accepted`,
 			);
 			return [];
 		});
@@ -983,13 +979,13 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				run: async () => {
 					// A sweep takes its steps once, at its start.
 					if (!plan.live)
-						return `${tag} ${step.name}: omitido (el módulo ya no está activo)`;
+						return `${tag} ${step.name}: skipped (the module is no longer active)`;
 					const work = (async () => {
 						try {
 							return await step.run();
 						} catch (e) {
 							log.error(
-								`${tag} falló el paso de mantenimiento «${step.name}»: ${thrownMessage(e)}`,
+								`${tag} the maintenance step “${step.name}” failed: ${thrownMessage(e)}`,
 							);
 							return `error: ${thrownMessage(e)}`;
 						}
@@ -999,7 +995,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 					const givenUp = new Promise<string>((resolve) => {
 						giveUp = () =>
 							resolve(
-								`${tag} ${step.name}: sin terminar (el módulo se desactivó)`,
+								`${tag} ${step.name}: unfinished (the module was turned off)`,
 							);
 					});
 					const running = { name: step.name, work, giveUp };
@@ -1094,7 +1090,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			}
 			const who = (to ?? from)?.ext.id ?? "";
 			log.error(
-				`[ext:${who}] se cambia sin la cola de escritura: ${thrownMessage(e)}`,
+				`[ext:${who}] changing without the write queue: ${thrownMessage(e)}`,
 			);
 			if (from) unplug(from);
 			if (to) plug(to);
@@ -1116,7 +1112,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	const abandonCalls = (p: Plugged) => {
 		if (p.calls > 0)
 			log.warn(
-				`[ext:${p.ext.id}] las llamadas en curso (${p.calls}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
+				`[ext:${p.ext.id}] the calls in progress (${p.calls}) did not finish within ${IN_FLIGHT_WAIT_MS / 1000} s; going on with the deactivation`,
 			);
 		p.abandoned = true;
 		for (const cut of [...p.cuts]) cut();
@@ -1124,9 +1120,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	const giveUpSteps = (p: Plugged) => {
 		const left = [...p.inFlight];
 		if (left.length === 0) return;
-		const names = left.map((step) => `«${step.name}»`).join(", ");
+		const names = left.map((step) => `“${step.name}”`).join(", ");
 		log.warn(
-			`[ext:${p.ext.id}] los pasos de mantenimiento en curso (${names}) no terminaron en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue con la desactivación`,
+			`[ext:${p.ext.id}] the maintenance steps in progress (${names}) did not finish within ${IN_FLIGHT_WAIT_MS / 1000} s; going on with the deactivation`,
 		);
 		for (const step of left) step.giveUp();
 	};
@@ -1238,14 +1234,14 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		const work = (async () => fn())().then(
 			() => "done" as const,
 			(e: unknown) => {
-				log.error(`[ext:${id}] falló ${what}: ${thrownMessage(e)}`);
+				log.error(`[ext:${id}] ${what} failed: ${thrownMessage(e)}`);
 				return "done" as const;
 			},
 		);
 		try {
 			if ((await Promise.race([work, late])) === "late")
 				log.warn(
-					`[ext:${id}] ${what} no terminó en ${IN_FLIGHT_WAIT_MS / 1000} s; se sigue sin esperarlo`,
+					`[ext:${id}] ${what} did not finish within ${IN_FLIGHT_WAIT_MS / 1000} s; going on without waiting for it`,
 				);
 		} finally {
 			clearTimeout(timer);
@@ -1313,7 +1309,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		await swap(p, null, { state: "none" }, true);
 		await retire(p);
 		await quietly(id, "dispose", p.parts.dispose?.bind(p.parts));
-		log.info(`[ext:${id}] desactivada`);
+		log.info(`[ext:${id}] deactivated`);
 	}
 
 	/**
@@ -1338,17 +1334,17 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 			message: why.en,
 			text: why,
 		};
-		log.error(`[ext:${id}] no se activó: ${attempt.message}`);
+		log.error(`[ext:${id}] not activated: ${attempt.message}`);
 		if (swapped) await swap(next, prev, prev ? activeOf(prev) : attempt, true);
 		else if (!prev) state = attempt;
 		if (prev) {
 			try {
 				await startOf(prev);
-				log.info(`[ext:${prev.ext.id}] sigue activa (${prev.ext.version})`);
+				log.info(`[ext:${prev.ext.id}] still active (${prev.ext.version})`);
 			} catch (e) {
 				const text = reasonOf(e);
 				const message = text.en;
-				log.error(`[ext:${prev.ext.id}] no volvió a arrancar: ${message}`);
+				log.error(`[ext:${prev.ext.id}] did not start again: ${message}`);
 				const { id: oldId, version: oldVersion } = prev.ext;
 				await swap(
 					prev,
@@ -1385,7 +1381,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 				text,
 			};
 			if (!prev) state = attempt;
-			log.error(`[ext:${id}] no se activó: ${message}`);
+			log.error(`[ext:${id}] not activated: ${message}`);
 			return attempt;
 		};
 		if (
@@ -1467,9 +1463,9 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 		if (prev) {
 			await retire(prev);
 			await disposeOf(prev.ext.id, prev.parts);
-			log.info(`[ext:${prev.ext.id}] reemplazada`);
+			log.info(`[ext:${prev.ext.id}] replaced`);
 		}
-		log.info(`[ext:${id}] activa (${version})`);
+		log.info(`[ext:${id}] active (${version})`);
 		return activeOf(plan);
 	}
 
@@ -1477,7 +1473,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	const outsideTx = () => {
 		if (ctx.txScope?.current() !== undefined)
 			throw new Error(
-				"No se puede activar ni desactivar una extensión dentro de una transacción.",
+				"An extension cannot be activated or deactivated inside a transaction.",
 			);
 	};
 	let closed = false;

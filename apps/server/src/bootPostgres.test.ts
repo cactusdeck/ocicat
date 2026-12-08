@@ -85,7 +85,7 @@ async function start(
 
 async function listening(run: Run): Promise<void> {
 	const deadline = Date.now() + 20_000;
-	while (!run.output().includes("escuchando")) {
+	while (!run.output().includes("listening")) {
 		if (Date.now() > deadline || run.child.exitCode !== null)
 			throw new Error(`did not start: ${run.output()}`);
 		await new Promise((r) => setTimeout(r, 50));
@@ -173,7 +173,7 @@ async function healthInFlight(port: number) {
 
 async function closing(run: Run): Promise<void> {
 	const deadline = Date.now() + 20_000;
-	while (!run.output().includes("cerrando")) {
+	while (!run.output().includes("shutting down")) {
 		if (Date.now() > deadline || run.child.exitCode !== null)
 			throw new Error(`did not begin to close: ${run.output()}`);
 		await new Promise((r) => setTimeout(r, 20));
@@ -217,7 +217,7 @@ describe("booting with PULSO_DATABASE_URL", () => {
 		expect(await run.exit).toBe(1);
 		const out = run.output().trim();
 		expect(out).toContain(`127.0.0.1:${port}/pulso`);
-		expect(out).toContain("3 intentos");
+		expect(out).toContain("3 attempts");
 		expect(out).not.toContain(PASSWORD);
 		expect(out.split("\n")).toHaveLength(1);
 	}, 20_000);
@@ -238,7 +238,7 @@ describe.skipIf(!PG_TEST_URL)(
 
 			const second = await start(url);
 			expect(await second.exit).toBe(1);
-			expect(second.output()).toContain("Otro Pulso");
+			expect(second.output()).toContain("Another Pulso");
 
 			first.child.kill("SIGTERM");
 			expect(await first.exit).toBe(0);
@@ -292,7 +292,7 @@ describe.skipIf(!PG_TEST_URL)(
 				expect(answer).toContain("HTTP/1.1 503");
 				expect(answer).not.toContain('"ok"');
 				expect(await run.exit).toBe(3);
-				expect(run.output()).toContain("Otro Pulso tomó el bloqueo");
+				expect(run.output()).toContain("Another Pulso took the lock");
 				expect(run.output()).not.toContain(url);
 			} finally {
 				await other.end();

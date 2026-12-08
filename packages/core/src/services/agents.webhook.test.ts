@@ -232,8 +232,8 @@ describe("N1: only an installation admin learns why an address was refused", () 
 			check,
 		);
 		expect(seen).toEqual([
-			{ subject: `agente ${w.agent.id}`, detailed: true },
-			{ subject: `agente ${w.agent.id}`, detailed: false },
+			{ subject: `agent ${w.agent.id}`, detailed: true },
+			{ subject: `agent ${w.agent.id}`, detailed: false },
 		]);
 	});
 });

@@ -34,53 +34,53 @@ export type JobStep = { name: string; run(): Promise<string> };
 export function maintenanceSteps(ctx: Ctx): JobStep[] {
 	return [
 		{
-			name: "tareas borradas",
+			name: "deleted tasks",
 			run: async () => {
 				const r = await purgeDeletedTasks(ctx, DELETED_TASK_AGE_MS);
-				return `${r.tasks} tareas borradas (${r.files} archivos)`;
+				return `${r.tasks} deleted tasks (${r.files} files)`;
 			},
 		},
 		{
-			name: "importaciones sin empezar",
+			name: "imports never started",
 			run: async () =>
-				`${await purgeAbandonedImports(ctx)} importaciones sin empezar`,
+				`${await purgeAbandonedImports(ctx)} imports never started`,
 		},
 		{
-			name: "archivos huérfanos",
-			run: async () => `${await purgeOrphanFiles(ctx)} archivos huérfanos`,
+			name: "orphan files",
+			run: async () => `${await purgeOrphanFiles(ctx)} orphan files`,
 		},
 		{
-			name: "logos sin usar",
-			run: async () => `${await purgeUnusedBrandAssets(ctx)} logos sin usar`,
+			name: "unused logos",
+			run: async () => `${await purgeUnusedBrandAssets(ctx)} unused logos`,
 		},
 		{
-			name: "avisos",
+			name: "notifications",
 			run: async () => {
 				const gone = await purgeNotifications(
 					ctx,
 					READ_NOTICE_AGE_MS,
 					UNREAD_NOTICE_AGE_MS,
 				);
-				return `${gone} avisos antiguos`;
+				return `${gone} old notifications`;
 			},
 		},
 		{
-			name: "caducados",
+			name: "expired",
 			run: async () => {
 				const r = await purgeExpired(ctx);
-				return `${r.sessions} sesiones, ${r.passwordResets} enlaces de contraseña, ${r.invitations} invitaciones caducadas, ${r.emailVerifications} enlaces de verificación, ${r.unsubscribeTokens} enlaces de baja, ${r.githubDeliveries} entregas de GitHub`;
+				return `${r.sessions} sessions, ${r.passwordResets} password links, ${r.invitations} expired invitations, ${r.emailVerifications} verification links, ${r.unsubscribeTokens} unsubscribe links, ${r.githubDeliveries} GitHub deliveries`;
 			},
 		},
 		{
 			name: "OAuth",
 			run: async () => {
 				const r = await purgeOAuth(ctx);
-				return `OAuth: ${r.codes} códigos, ${r.refresh} renovaciones, ${r.clients} clientes sin uso`;
+				return `OAuth: ${r.codes} codes, ${r.refresh} refresh tokens, ${r.clients} unused clients`;
 			},
 		},
 		{
-			name: "correos",
-			run: async () => `${await purgeOutbox(ctx)} correos antiguos`,
+			name: "emails",
+			run: async () => `${await purgeOutbox(ctx)} old emails`,
 		},
 		{
 			name: "webhooks",
@@ -89,7 +89,7 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 				const n =
 					(await purgeDeliveries(ctx, now, WEBHOOK_DELIVERY_AGE_MS)) +
 					(await purgeEventDeliveries(ctx, now, WEBHOOK_DELIVERY_AGE_MS));
-				return `${n} entregas de webhook antiguas`;
+				return `${n} old webhook deliveries`;
 			},
 		},
 	];
@@ -99,7 +99,7 @@ export function maintenanceSteps(ctx: Ctx): JobStep[] {
 export async function runMaintenance(ctx: Ctx): Promise<string> {
 	const parts: string[] = [];
 	for (const step of maintenanceSteps(ctx)) parts.push(await step.run());
-	return `Mantenimiento: ${parts.join("; ")}`;
+	return `Maintenance: ${parts.join("; ")}`;
 }
 
 export type JobsOptions = {
@@ -146,10 +146,10 @@ export function startJobs(opts: JobsOptions): Jobs {
 			try {
 				parts.push(await step.run());
 			} catch (e) {
-				error(`Mantenimiento: falló «${step.name}»: ${thrownMessage(e)}`);
+				error(`Maintenance: “${step.name}” failed: ${thrownMessage(e)}`);
 			}
 		}
-		if (parts.length > 0) log(`Mantenimiento: ${parts.join("; ")}`);
+		if (parts.length > 0) log(`Maintenance: ${parts.join("; ")}`);
 	}
 
 	async function runNow(): Promise<boolean> {

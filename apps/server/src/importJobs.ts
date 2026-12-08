@@ -114,14 +114,14 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 	): Promise<boolean> {
 		cached = null;
 		if (!(e instanceof PulsoError) && !quiet)
-			error(`Importación ${id}: ${thrownMessage(e)}`);
+			error(`Import ${id}: ${thrownMessage(e)}`);
 		try {
 			await failImport(ctx, id, e instanceof PulsoError ? e.text : UNEXPECTED);
 			return true;
 		} catch (err) {
 			if (!quiet)
 				error(
-					`Importación ${id}: no se pudo anotar el fallo (se reintenta cada minuto, sin repetir este aviso): ${thrownMessage(err)}`,
+					`Import ${id}: the failure could not be recorded (retried every minute, without repeating this warning): ${thrownMessage(err)}`,
 				);
 			stuck = { id, until: ctx.now() + IMPORT_FAIL_RETRY_MS };
 			return false;
@@ -181,7 +181,7 @@ export function createImportJobs(opts: ImportJobsOptions): ImportJobs {
 		try {
 			while (!stopped && (await step())) await nextTick();
 		} catch (e) {
-			error(`Importaciones: falló una pasada: ${thrownMessage(e)}`);
+			error(`Imports: a pass failed: ${thrownMessage(e)}`);
 		}
 	}
 

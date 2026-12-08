@@ -60,9 +60,7 @@ export function decodeStrict(
 export function kidOf(publicKey: string): string {
 	const raw = decodeStrict(publicKey, "base64url");
 	if (raw?.length !== 32)
-		throw new Error(
-			"Clave de confianza no válida: no son 32 bytes en base64url.",
-		);
+		throw new Error("Invalid trusted key: it is not 32 bytes in base64url.");
 	return createHash("sha256").update(raw).digest("base64url").slice(0, 16);
 }
 
@@ -75,7 +73,7 @@ function keyObject(entry: TrustedKey): KeyObject {
 	if (known) return known;
 	if (kidOf(entry.publicKey) !== entry.kid)
 		throw new Error(
-			`Clave de confianza no válida: el kid ${entry.kid} no es el de su clave pública.`,
+			`Invalid trusted key: the kid ${entry.kid} is not that of its public key.`,
 		);
 	const key = createPublicKey({
 		key: { kty: "OKP", crv: "Ed25519", x: entry.publicKey },

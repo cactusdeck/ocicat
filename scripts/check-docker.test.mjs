@@ -40,7 +40,7 @@ test("imageBytes adds up the layer sizes of docker history", () => {
 
 test("backupDirOf finds the folder in the output of `pulso backup`", () => {
 	const out =
-		"Copia creada en /data/backups/20261115-211753 (492 KB).\nIncluye la base de datos.\n";
+		"Backup created in /data/backups/20261115-211753 (492 KB).\nIncludes the database.\n";
 	assert.equal(backupDirOf(out), "/data/backups/20261115-211753");
 	assert.throws(() => backupDirOf("nada"), /backup folder/);
 });

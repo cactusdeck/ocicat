@@ -63,7 +63,7 @@ export async function readLicenseKey(ctx: Ctx): Promise<string | null> {
 		return await ctx.secrets.decrypt(stored);
 	} catch {
 		ctx.log.warn(
-			"La clave de licencia guardada no se puede descifrar con este secret.key (¿una base restaurada sin el suyo?): vuelve a pegarla en Administración → Licencia.",
+			"The stored license key cannot be decrypted with this secret.key (a database restored without its own?): paste it again in Administration → License.",
 		);
 		return null;
 	}
@@ -88,7 +88,7 @@ export async function encryptLegacyLicenseKey(ctx: Ctx): Promise<boolean> {
 			return true;
 		});
 	} catch (e) {
-		throw unsaved(e, "No se pudo cifrar la clave de licencia guardada");
+		throw unsaved(e, "The stored license key could not be encrypted");
 	}
 }
 
@@ -124,7 +124,7 @@ export async function saveLicenseKey(
 			});
 		});
 	} catch (e) {
-		throw unsaved(e, "No se pudo guardar la clave de licencia");
+		throw unsaved(e, "The license key could not be saved");
 	}
 }
 

@@ -245,7 +245,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 		const details = await refused(
 			w.license.installModule(w.admin, w.mod({ startThrows: true })),
 		);
-		expect(details.detail).toContain("start falló a propósito");
+		expect(details.detail).toContain("start failed on purpose");
 		expect(details.detail).not.toContain(KEY.slice(-12));
 	});
 });
@@ -485,7 +485,7 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 		});
 		expect(module?.detail).toContain("versión más nueva");
 		expect((await license.status()).module?.detail).toContain("newer version");
-		expect(lines.join("\n")).toContain("no volvió");
+		expect(lines.join("\n")).toContain("was not turned on again");
 	});
 
 	it("a rename that fails while Pulso starts closing: the new one is unplugged all the same, and the answer says none runs", async () => {
@@ -520,7 +520,7 @@ describe("LicenseManager: replacing, at once, removing (C1, C14, C24)", {
 			state: "inactive",
 			problem: "load_failed",
 		});
-		expect(lines.join("\n")).toContain("no volvió");
+		expect(lines.join("\n")).toContain("was not turned on again");
 	});
 
 	it("a data volume that cannot be written: nothing activated, nothing changed", async () => {
@@ -613,7 +613,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 			await undo();
 		}
 		const said = again.lines.join("\n");
-		expect(said).toContain("No se pudo cifrar la clave de licencia");
+		expect(said).toContain("license key could not be encrypted");
 		for (const secret of [KEY, KEY.slice(-7), sealed, sealed.slice(-12)])
 			expect(said.includes(secret), "it names the key").toBe(false);
 		expect(again.host.status()).toMatchObject({ state: "active" });
@@ -705,7 +705,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 			expect((await again.license.status()).module).toMatchObject({
 				state: "inactive",
 				problem: "load_failed",
-				detail: `${what} falló a propósito`,
+				detail: `${what} failed on purpose`,
 			});
 			// Removing it clears the host's failure too (C7).
 			await again.license.removeModule(w.admin);
@@ -768,7 +768,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect(
 			(await refused(license.installModule(w.admin, w.mod()))).problem,
 		).toBe("no_trusted_keys");
-		expect(lines.join("\n")).toContain("no son válidas");
+		expect(lines.join("\n")).toContain("are not valid");
 	});
 
 	it("with this build's own (empty) key lists, everything says no_trusted_keys", async () => {

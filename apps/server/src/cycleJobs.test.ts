@@ -111,11 +111,11 @@ describe("startCycleJobs", () => {
 		expect(out.log).not.toHaveBeenCalled();
 		await jobs.runNow();
 		expect(out.log).toHaveBeenCalledWith(
-			"Ciclos: 2 cerrados, 5 tareas traspasadas, 1 creados",
+			"Cycles: 2 closed, 5 tasks carried over, 1 created",
 		);
 		await jobs.runNow();
 		expect(out.error).toHaveBeenCalledWith(
-			"Ciclos: falló el traspaso: disco lleno",
+			"Cycles: the rollover failed: disco lleno",
 		);
 		expect(await jobs.runNow()).toBe(true);
 		await jobs.stop();
@@ -134,7 +134,7 @@ describe("startCycleJobs", () => {
 		await expect(jobs.runNow()).resolves.toBe(true);
 		expect(out.error).toHaveBeenCalledTimes(2);
 		expect(out.error).toHaveBeenCalledWith(
-			`Ciclos: falló el traspaso: ${UNREADABLE}`,
+			`Cycles: the rollover failed: ${UNREADABLE}`,
 		);
 		expect(await jobs.runNow()).toBe(true);
 		expect(roll).toHaveBeenCalledTimes(3);

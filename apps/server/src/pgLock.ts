@@ -40,7 +40,7 @@ export const lockClientOptions = (onclose?: () => void) => ({
 	...(onclose ? { onclose } : {}),
 });
 
-/** `promise`, or a network-like failure ("sin respuesta en N s") after `ms`. */
+/** `promise`, or a network-like failure ("no answer in N s") after `ms`. */
 export function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
 	// The losing side may still reject later: never unhandled.
 	promise.catch(() => {});
@@ -50,7 +50,7 @@ export function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
 			() =>
 				reject(
 					Object.assign(
-						new Error(`sin respuesta en ${Math.round(ms / 100) / 10} s`),
+						new Error(`no answer in ${Math.round(ms / 100) / 10} s`),
 						{ code: "ATTEMPT_TIMEOUT" },
 					),
 				),
@@ -175,7 +175,7 @@ export function watchLock(opts: {
 		if (lost) return;
 		lost = true;
 		opts.log(
-			`Se cortó la conexión que guarda el bloqueo de PostgreSQL (${opts.where}): Pulso lo vuelve a pedir en una conexión nueva.`,
+			`The connection holding the PostgreSQL lock was cut (${opts.where}): Pulso asks for it again on a new connection.`,
 		);
 		hold.client.end({ timeout: 0 }).catch(() => {});
 	};
@@ -198,7 +198,7 @@ export function watchLock(opts: {
 				PG_LOCK_CHECK_MS,
 			);
 			opts.log(
-				`No se puede volver a pedir el bloqueo de PostgreSQL (${opts.where}): ${reason(err)}. Se reintenta en ${wait / 1000} s.`,
+				`Cannot ask for the PostgreSQL lock again (${opts.where}): ${reason(err)}. Retrying in ${wait / 1000} s.`,
 			);
 			return schedule(wait);
 		}
@@ -209,14 +209,14 @@ export function watchLock(opts: {
 		if (next === null) {
 			stopped = true;
 			opts.onTaken(
-				`Otro Pulso tomó el bloqueo de esta base de datos (${opts.where}) mientras la conexión estaba cortada. Este Pulso se detiene (código de salida ${EXIT_LOCK_TAKEN}) para que nunca escriban dos a la vez.`,
+				`Another Pulso took the lock of this database (${opts.where}) while the connection was down. This Pulso stops (exit code ${EXIT_LOCK_TAKEN}) so that two never write at the same time.`,
 			);
 			return;
 		}
 		hold = next;
 		lost = false;
 		failures = 0;
-		opts.log(`Pulso recuperó el bloqueo de PostgreSQL (${opts.where}).`);
+		opts.log(`Pulso got the PostgreSQL lock back (${opts.where}).`);
 		schedule(PG_LOCK_CHECK_MS);
 	};
 

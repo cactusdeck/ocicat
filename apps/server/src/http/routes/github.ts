@@ -80,7 +80,7 @@ export function githubRoutes({ ctx, config, limits }: RouteDeps): Hono<AppEnv> {
 			secret = await ctx.secrets.decrypt(found.secretEnc);
 		} catch {
 			ctx.log.warn(
-				`[pulso] la integración de GitHub ${id} tiene un secreto que esta instalación no puede leer: hay que rotarlo`,
+				`[pulso] the GitHub integration ${id} has a secret this installation cannot read: it must be rotated`,
 			);
 			return notFound(c);
 		}

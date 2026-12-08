@@ -56,7 +56,7 @@ describe("startJobs", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(order).toEqual(["a", "b"]);
 		expect(out.log).toHaveBeenCalledTimes(1);
-		expect(out.log.mock.calls[0]?.[0]).toBe("Mantenimiento: a: 1; b: 2");
+		expect(out.log.mock.calls[0]?.[0]).toBe("Maintenance: a: 1; b: 2");
 		await vi.advanceTimersByTimeAsync(6 * HOUR);
 		expect(order).toEqual(["a", "b", "a", "b"]);
 		await jobs.stop();
@@ -74,9 +74,9 @@ describe("startJobs", () => {
 		extra = [];
 		expect(await jobs.runNow()).toBe(true);
 		expect(out.log.mock.calls.map((c) => c[0])).toEqual([
-			"Mantenimiento: a",
-			"Mantenimiento: a; b",
-			"Mantenimiento: a",
+			"Maintenance: a",
+			"Maintenance: a; b",
+			"Maintenance: a",
 		]);
 		await jobs.stop();
 	});
@@ -206,12 +206,12 @@ describe("runMaintenance", () => {
 	it("sweeps with the real services and reports one line", async () => {
 		const ctx = await createTestCtx();
 		const line = await runMaintenance(ctx);
-		expect(line).toMatch(/tareas/);
-		expect(line).toMatch(/archivos/);
-		expect(line).toMatch(/avisos antiguos/);
-		expect(line).toMatch(/sesiones/);
-		expect(line).toMatch(/entregas de webhook/);
-		expect(line).toMatch(/correos antiguos/);
+		expect(line).toMatch(/tasks/);
+		expect(line).toMatch(/files/);
+		expect(line).toMatch(/old notifications/);
+		expect(line).toMatch(/sessions/);
+		expect(line).toMatch(/webhook deliveries/);
+		expect(line).toMatch(/old emails/);
 		expect(line).not.toContain("\n");
 	});
 
@@ -241,7 +241,7 @@ describe("runMaintenance", () => {
 				});
 		});
 		ctx.advance(15 * 24 * HOUR);
-		expect(await runMaintenance(ctx)).toContain("1 correos antiguos");
+		expect(await runMaintenance(ctx)).toContain("1 old emails");
 		const left = await ctx.db.select().from(mailOutbox);
 		expect(left.map((r) => r.status)).toEqual(["pending"]);
 	});

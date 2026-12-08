@@ -183,9 +183,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		try {
 			return verifyLicense(text, keys);
 		} catch (e) {
-			warn(
-				`las claves de confianza de licencias no son válidas: ${thrownMessage(e)}`,
-			);
+			warn(`the trusted license keys are not valid: ${thrownMessage(e)}`);
 			return { ok: false, problem: "no_trusted_keys" } as const;
 		}
 	};
@@ -193,9 +191,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		try {
 			return verifyModule(bytes, keys);
 		} catch (e) {
-			warn(
-				`las claves de confianza de módulos no son válidas: ${thrownMessage(e)}`,
-			);
+			warn(`the trusted module keys are not valid: ${thrownMessage(e)}`);
 			return { ok: false, problem: "no_trusted_keys" } as const;
 		}
 	};
@@ -287,7 +283,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			await reconsider();
 		} catch (e) {
 			warn(
-				`el módulo no se pudo reconsiderar tras el cambio de clave: ${thrownMessage(e)}`,
+				`the module could not be reconsidered after the key change: ${thrownMessage(e)}`,
 			);
 			if (installed?.verified) {
 				installed.problem = "load_failed";
@@ -302,7 +298,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			bytes = await readFile(file);
 		} catch (e) {
 			if ((e as { code?: unknown }).code === "ENOENT") return null;
-			warn(`no se puede leer ${file}: ${thrownMessage(e)}`);
+			warn(`cannot read ${file}: ${thrownMessage(e)}`);
 			return { ok: false, problem: "malformed" } as const;
 		}
 		return checkModule(bytes);
@@ -368,7 +364,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			// A shutdown that began meanwhile refuses it: the new one still goes.
 			why = reasonOf(e);
 		}
-		warn(`el módulo anterior no volvió a activarse: ${why.en}`);
+		warn(`the previous module was not turned on again: ${why.en}`);
 		await host.deactivate();
 		if (previous?.verified) {
 			previous.problem = "load_failed";
@@ -387,7 +383,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			moduleId: manifest.id,
 			moduleVersion: manifest.version,
 		}).catch((e: unknown) =>
-			warn(`no se pudo anotar el cambio del módulo: ${thrownMessage(e)}`),
+			warn(`the module change could not be recorded: ${thrownMessage(e)}`),
 		);
 	};
 
@@ -492,7 +488,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				if (!read.ok) {
 					installed = { verified: false, problem: read.problem, detail: null };
 					warn(
-						`el módulo guardado no es válido (${read.problem}): Pulso arranca sin él`,
+						`the stored module is not valid (${read.problem}): Pulso starts without it`,
 					);
 					return;
 				}
@@ -507,7 +503,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				installed = mod;
 				if (config.extensionDisabled) {
 					warn(
-						"PULSO_EXTENSION_DISABLED=1: Pulso arranca sin cargar el módulo",
+						"PULSO_EXTENSION_DISABLED=1: Pulso starts without loading the module",
 					);
 					return;
 				}
@@ -519,7 +515,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				if (problem) {
 					mod.problem = problem;
 					warn(
-						`el módulo ${mod.manifest.id} ${mod.manifest.version} no se activa (${problem})`,
+						`module ${mod.manifest.id} ${mod.manifest.version} is not turned on (${problem})`,
 					);
 					return;
 				}
@@ -531,11 +527,11 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				}
 				if (mod.problem)
 					warn(
-						`el módulo ${mod.manifest.id} ${mod.manifest.version} no se activó: ${mod.detail?.en ?? mod.problem}`,
+						`module ${mod.manifest.id} ${mod.manifest.version} was not turned on: ${mod.detail?.en ?? mod.problem}`,
 					);
 			}).catch((e: unknown) => {
 				// Never keeps Pulso from starting: it starts without the module.
-				warn(`no se pudo cargar el módulo: ${thrownMessage(e)}`);
+				warn(`the module could not be loaded: ${thrownMessage(e)}`);
 			}),
 
 		status,
@@ -623,7 +619,9 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				try {
 					temp = await writeTemp(bytes);
 				} catch (e) {
-					warn(`no se pudo escribir el módulo en ${dir}: ${thrownMessage(e)}`);
+					warn(
+						`the module could not be written to ${dir}: ${thrownMessage(e)}`,
+					);
 					throw cannotSave();
 				}
 				const before = host.active()?.ext ?? null;
@@ -649,7 +647,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 					await move(temp, file);
 					await syncDir();
 				} catch (e) {
-					warn(`no se pudo guardar el módulo en ${file}: ${thrownMessage(e)}`);
+					warn(`the module could not be saved to ${file}: ${thrownMessage(e)}`);
 					await rm(temp, { force: true }).catch(() => {});
 					// The new one never runs without its file: back to what ran before.
 					if (mod.ext && isActive(manifest)) await undo(before, previous);
@@ -670,7 +668,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				try {
 					await rm(file, { force: true });
 				} catch (e) {
-					warn(`no se pudo borrar ${file}: ${thrownMessage(e)}`);
+					warn(`could not delete ${file}: ${thrownMessage(e)}`);
 					if (mod.verified) {
 						mod.problem = "load_failed";
 						mod.detail = {

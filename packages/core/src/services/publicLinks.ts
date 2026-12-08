@@ -68,7 +68,7 @@ async function toLinkDTO(
 		url = urlOf(ctx, await ctx.secrets.decrypt(row.tokenEnc));
 	} catch {
 		ctx.log.warn(
-			`[pulso] el enlace público del proyecto ${project.id} no se puede descifrar con este secret.key (¿una base restaurada sin el suyo?): cámbialo o desactívalo en Ajustes → Compartir.`,
+			`[pulso] the public link of project ${project.id} cannot be decrypted with this secret.key (a database restored without its own?): change it or turn it off in Settings → Share.`,
 		);
 	}
 	return {

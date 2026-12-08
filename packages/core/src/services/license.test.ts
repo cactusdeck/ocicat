@@ -133,7 +133,7 @@ describe("the license key in the installation's settings", () => {
 			}
 			expect(saved).toBeInstanceOf(Error);
 			expect(thrownMessage(saved)).toContain(
-				"No se pudo guardar la clave de licencia",
+				"The license key could not be saved",
 			);
 			const text = `${loggable(saved)}\n${ctx.warnings.join("\n")}`;
 			for (const secret of [KEY, KEY.slice(-7), sealed, sealed.slice(-12)])

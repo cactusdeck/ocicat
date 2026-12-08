@@ -536,7 +536,7 @@ describe("ExtensionHost.deactivate", { timeout: 30_000 }, () => {
 			expect(w.host.status()).toEqual({ state: "none" });
 			expect(seams(w.ctx)).toEqual(EMPTY);
 			expect(w.lines.join("\n")).toMatch(
-				new RegExp(`warn \\[ext:sample\\] ${where} no terminó en 5 s`),
+				new RegExp(`warn \\[ext:sample\\] ${where} did not finish within 5 s`),
 			);
 			// The queue of activations is free again.
 			expect((await w.host.activate(sampleExtension())).state).toBe("active");
@@ -853,7 +853,7 @@ describe("ExtensionHost: maintenance and deactivation", {
 		await sweep;
 		await jobs.stop();
 		expect(ran).toBe(0);
-		expect(log.join()).toContain("[ext:sample] barrer: omitido");
+		expect(log.join()).toContain("[ext:sample] barrer: skipped");
 	});
 
 	it("an old version's step does not run over the new one", async () => {
@@ -868,7 +868,7 @@ describe("ExtensionHost: maintenance and deactivation", {
 		);
 		const [old] = w.host.maintenanceSteps();
 		await w.host.activate(sampleExtension({ version: "2.0.0" }));
-		expect(await old?.run()).toContain("omitido");
+		expect(await old?.run()).toContain("skipped");
 		expect(ran).toBe(0);
 	});
 
@@ -990,11 +990,9 @@ describe("ExtensionHost: a maintenance step that never ends", {
 		expect(took).toBeLessThan(9_000);
 		expect(w.ext.probe.calls).toContain("sample:dispose");
 		expect(w.lines.join("\n")).toMatch(
-			/warn \[ext:sample\].*«colgada».*no terminaron en 5 s/,
+			/warn \[ext:sample\].*“colgada”.*did not finish within 5 s/,
 		);
-		expect(await within(Promise.resolve(step), 1_000)).toContain(
-			"sin terminar",
-		);
+		expect(await within(Promise.resolve(step), 1_000)).toContain("unfinished");
 		// The queue of activations is free again.
 		expect((await within(w.host.activate(tableless()))).state).toBe("active");
 	});

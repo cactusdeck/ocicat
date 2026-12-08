@@ -26,29 +26,29 @@ export type CliIo = {
 };
 
 const USAGE = [
-	"Uso: pulso <orden>",
+	"Usage: pulso <command>",
 	"",
-	"  pulso backup             Copia completa en <PULSO_DATA_DIR>/backups/<fecha>/: base de datos,",
-	"                           secret.key y archivos (adjuntos y logos; con S3 no van: copia el bucket aparte).",
-	`                           Se puede hacer con Pulso en marcha. Se guardan las ${KEEP_FULL_BACKUPS} más recientes.`,
-	"                           Con PostgreSQL no copia la base: explica cómo hacerlo con pg_dump.",
+	"  pulso backup             Full backup in <PULSO_DATA_DIR>/backups/<date>/: database,",
+	"                           secret.key and files (attachments and logos; not with S3: copy the bucket yourself).",
+	`                           It can run while Pulso is running. The ${KEEP_FULL_BACKUPS} newest ones are kept.`,
+	"                           With PostgreSQL it does not copy the database: it explains how to do it with pg_dump.",
 	"  pulso backup --files-only",
-	"                           Solo secret.key y los archivos, sin la base de datos (con PostgreSQL,",
-	`                           la copia que hace Pulso). Se guardan aparte las ${KEEP_FULL_BACKUPS} más recientes.`,
-	"  pulso restore <carpeta>  Restaura una copia completa. Pulso tiene que estar parado; lo que había queda",
-	"                           en <PULSO_DATA_DIR>/before-restore-<fecha>/. Con PostgreSQL explica pg_restore.",
-	"  pulso restore --files-only <carpeta>",
-	"                           Restaura solo secret.key y los archivos de una copia hecha con --files-only;",
-	"                           la base de datos no se toca. Pulso tiene que estar parado.",
-	"  pulso help               Esta ayuda.",
+	"                           Only secret.key and the files, without the database (with PostgreSQL,",
+	`                           the backup Pulso makes). The ${KEEP_FULL_BACKUPS} newest ones are kept apart.`,
+	"  pulso restore <folder>   Restores a full backup. Pulso must be stopped; what was there is moved",
+	"                           to <PULSO_DATA_DIR>/before-restore-<date>/. With PostgreSQL it explains pg_restore.",
+	"  pulso restore --files-only <folder>",
+	"                           Restores only secret.key and the files of a backup made with --files-only;",
+	"                           the database is not touched. Pulso must be stopped.",
+	"  pulso help               This help.",
 	"",
-	"Variables: PULSO_DATA_DIR (por defecto ./data), PULSO_DATABASE_URL si la base es PostgreSQL",
-	"y PULSO_S3_* si los archivos están en S3.",
+	"Variables: PULSO_DATA_DIR (default ./data), PULSO_DATABASE_URL if the database is PostgreSQL",
+	"and PULSO_S3_* if the files are in S3.",
 	"",
-	"Con Docker:",
+	"With Docker:",
 	"  docker compose exec pulso pulso backup",
 	"  docker compose stop pulso",
-	"  docker compose run --rm --no-deps pulso pulso restore /data/backups/<fecha>",
+	"  docker compose run --rm --no-deps pulso pulso restore /data/backups/<date>",
 	"  docker compose start pulso",
 ];
 
@@ -62,8 +62,8 @@ const plural = (n: number, one: string, many: string) =>
 
 function bucketOf(s3: NonNullable<CliConfig["s3"]>): string {
 	return s3.prefix
-		? `el bucket «${s3.bucket}» (prefijo «${s3.prefix}»)`
-		: `el bucket «${s3.bucket}»`;
+		? `the bucket “${s3.bucket}” (prefix “${s3.prefix}”)`
+		: `the bucket “${s3.bucket}”`;
 }
 
 type PgDatabase = Extract<CliConfig["database"], { dialect: "postgres" }>;
@@ -110,9 +110,9 @@ function pgTarget(database: PgDatabase): {
 }
 
 const IN_COMPOSE =
-	"Con deploy/docker-compose.postgres.yml, desde la carpeta deploy/ (pg_dump va en el contenedor de PostgreSQL):";
+	"With deploy/docker-compose.postgres.yml, from the deploy/ folder (pg_dump is inside the PostgreSQL container):";
 
-const PG_GUIDE = "Guía: docs/install/postgresql.md (Copias de seguridad).";
+const PG_GUIDE = "Guide: docs/install/postgresql.md (Backups).";
 
 /**
  * `pg_dump` with this installation's connection, writing `pulso-<stamp>.dump`
@@ -128,16 +128,16 @@ function pgDumpCommand(database: PgDatabase, now: number): string {
 function pgBackupAdvice(database: PgDatabase, now: number): string[] {
 	const t = pgTarget(database);
 	return [
-		"Con PostgreSQL, «pulso backup» no copia la base de datos: cópiala con pg_dump (desde una máquina que llegue al servidor) o con las copias automáticas de tu proveedor. Por ejemplo:",
+		"With PostgreSQL, “pulso backup” does not copy the database: copy it with pg_dump (from a machine that can reach the server) or with your provider's automatic backups. For example:",
 		`  ${pgDumpCommand(database, now)}`,
-		"pg_dump te pide la contraseña (o la lee de ~/.pgpass): no la escribas en la orden.",
+		"pg_dump asks for the password (or reads it from ~/.pgpass): do not type it in the command.",
 		...(t.inCompose
 			? [
 					IN_COMPOSE,
 					`  (umask 077; docker compose exec -T db pg_dump -Fc ${t.user}${t.name} > pulso-${stamp(new Date(now))}.dump)`,
 				]
 			: []),
-		"secret.key y los archivos (adjuntos y logos) se copian aparte, con Pulso en marcha: pulso backup --files-only",
+		"secret.key and the files (attachments and logos) are copied separately, with Pulso running: pulso backup --files-only",
 		PG_GUIDE,
 	];
 }
@@ -146,15 +146,15 @@ function pgBackupAdvice(database: PgDatabase, now: number): string[] {
 function pgRestoreAdvice(database: PgDatabase): string[] {
 	const t = pgTarget(database);
 	return [
-		"Con PostgreSQL, «pulso restore» no restaura la base de datos: usa pg_restore o las copias de tu proveedor, con Pulso parado y sobre una base vacía. Por ejemplo:",
-		`  ${t.sslmode}pg_restore --no-owner --exit-on-error ${t.options} -d ${t.name || "<base>"} pulso-<fecha>.dump`,
+		"With PostgreSQL, “pulso restore” does not restore the database: use pg_restore or your provider's backups, with Pulso stopped and into an empty database. For example:",
+		`  ${t.sslmode}pg_restore --no-owner --exit-on-error ${t.options} -d ${t.name || "<database>"} pulso-<date>.dump`,
 		...(t.inCompose
 			? [
 					IN_COMPOSE,
-					`  docker compose exec -T db pg_restore --no-owner --exit-on-error ${t.user}-d ${t.name || "<base>"} < pulso-<fecha>.dump`,
+					`  docker compose exec -T db pg_restore --no-owner --exit-on-error ${t.user}-d ${t.name || "<database>"} < pulso-<date>.dump`,
 				]
 			: []),
-		"secret.key y los archivos de una copia hecha con «pulso backup --files-only» se restauran con: pulso restore --files-only <carpeta>",
+		"secret.key and the files of a backup made with “pulso backup --files-only” are restored with: pulso restore --files-only <folder>",
 		PG_GUIDE,
 	];
 }
@@ -167,39 +167,39 @@ async function backup(
 ) {
 	const r = await createBackup(config, { now, filesOnly });
 	io.out(
-		`${filesOnly ? "Copia de solo archivos" : "Copia"} creada en ${r.dir} (${size(r.bytes)}).`,
+		`${filesOnly ? "Files-only backup" : "Backup"} created in ${r.dir} (${size(r.bytes)}).`,
 	);
 	// Logos are files in the file store, like attachments: on disk they go with `files/`.
-	const db = "la base de datos (con los ajustes y la apariencia)";
-	const files = `${plural(r.files, "archivo", "archivos")} (adjuntos y logos)`;
+	const db = "the database (with the settings and the appearance)";
+	const files = `${plural(r.files, "file", "files")} (attachments and logos)`;
 	if (filesOnly) {
 		const held = [
 			...(r.secretKey ? ["secret.key"] : []),
 			...(config.s3 ? [] : [files]),
 		];
-		if (held.length > 0) io.out(`Incluye ${held.join(" y ")}.`);
+		if (held.length > 0) io.out(`Includes ${held.join(" and ")}.`);
 	} else if (config.s3) {
-		io.out(`Incluye ${db}${r.secretKey ? " y secret.key" : ""}.`);
+		io.out(`Includes ${db}${r.secretKey ? " and secret.key" : ""}.`);
 	} else {
-		io.out(`Incluye ${db}${r.secretKey ? ", secret.key" : ""} y ${files}.`);
+		io.out(`Includes ${db}${r.secretKey ? ", secret.key" : ""} and ${files}.`);
 	}
 	if (config.s3)
 		io.out(
-			`NO incluye los archivos adjuntos ni los logos: están en S3, en ${bucketOf(config.s3)}. Copia ese bucket aparte con la herramienta de tu proveedor.`,
+			`Does NOT include the attachments or the logos: they are in S3, in ${bucketOf(config.s3)}. Copy that bucket separately with your provider's tool.`,
 		);
 	if (filesOnly)
 		io.out(
 			config.database.dialect === "postgres"
-				? `NO incluye la base de datos (PostgreSQL): cópiala con pg_dump o con las copias de tu proveedor, por ejemplo: ${pgDumpCommand(config.database, now)}`
-				: "NO incluye la base de datos: para una copia completa, usa pulso backup sin --files-only.",
+				? `Does NOT include the database (PostgreSQL): copy it with pg_dump or with your provider's backups, for example: ${pgDumpCommand(config.database, now)}`
+				: "Does NOT include the database: for a full backup, use pulso backup without --files-only.",
 		);
 	if (!r.secretKey)
 		io.out(
-			`Aviso: la copia va sin secret.key (no existe en ${config.dataDir}). Tras restaurarla, Pulso creará una clave nueva y pausará los webhooks de agentes hasta que se rote su secreto.`,
+			`Warning: the backup has no secret.key (there is none in ${config.dataDir}). After restoring it, Pulso will create a new key and pause the agent webhooks until their secret is rotated.`,
 		);
-	for (const w of r.warnings) io.out(`Aviso: ${w}.`);
+	for (const w of r.warnings) io.out(`Warning: ${w}.`);
 	io.out(
-		`Se guardan las ${KEEP_FULL_BACKUPS} copias ${filesOnly ? "de solo archivos" : "completas"} más recientes en ${join(config.dataDir, "backups")}.`,
+		`The ${KEEP_FULL_BACKUPS} newest ${filesOnly ? "files-only" : "full"} backups are kept in ${join(config.dataDir, "backups")}.`,
 	);
 }
 
@@ -216,28 +216,28 @@ async function restore(
 	});
 	io.out(
 		filesOnly
-			? `Copia de solo archivos del ${manifest.createdAt} (Pulso ${manifest.version}) restaurada en ${config.dataDir}: secret.key y los archivos. La base de datos no se tocó.`
-			: `Copia del ${manifest.createdAt} (Pulso ${manifest.version}) restaurada en ${config.dataDir}.`,
+			? `Files-only backup from ${manifest.createdAt} (Pulso ${manifest.version}) restored in ${config.dataDir}: secret.key and the files. The database was not touched.`
+			: `Backup from ${manifest.createdAt} (Pulso ${manifest.version}) restored in ${config.dataDir}.`,
 	);
 	io.out(
 		previous
-			? `Lo que había quedó en ${previous}; bórralo cuando compruebes que todo está bien.`
-			: "No había datos anteriores.",
+			? `What was there is now in ${previous}; delete it once you have checked that everything is fine.`
+			: "There was no previous data.",
 	);
 	if (!manifest.secretKey)
 		io.out(
-			"Aviso: la copia no trae secret.key: al arrancar, Pulso creará una clave nueva y pausará los webhooks de agentes; rota el secreto de cada uno.",
+			"Warning: the backup has no secret.key: on start, Pulso will create a new key and pause the agent webhooks; rotate the secret of each one.",
 		);
 	if (manifest.s3)
 		io.out(
-			`La copia no trae archivos adjuntos ni logos (estaban en S3): si hace falta, recupera también ${config.s3 ? bucketOf(config.s3) : "el bucket"} con la herramienta de tu proveedor.`,
+			`The backup has no attachments or logos (they were in S3): if needed, also recover ${config.s3 ? bucketOf(config.s3) : "the bucket"} with your provider's tool.`,
 		);
 	else if (config.s3)
 		io.out(
-			`Aviso: los archivos de la copia quedaron en ${join(config.dataDir, "files")}, pero esta instalación usa S3 (${bucketOf(config.s3)}): Pulso no los verá hasta subirlos al bucket o quitar PULSO_S3_*.`,
+			`Warning: the files of the backup are now in ${join(config.dataDir, "files")}, but this installation uses S3 (${bucketOf(config.s3)}): Pulso will not see them until you upload them to the bucket or remove PULSO_S3_*.`,
 		);
-	for (const w of warnings) io.out(`Aviso: ${w}.`);
-	io.out("Ya puedes arrancar Pulso (con Docker: docker compose start pulso).");
+	for (const w of warnings) io.out(`Warning: ${w}.`);
+	io.out("You can start Pulso now (with Docker: docker compose start pulso).");
 }
 
 /**
@@ -261,16 +261,16 @@ export async function runCli(
 	};
 	if (command === undefined) return usage();
 	if (command !== "backup" && command !== "restore")
-		return usage(`Orden desconocida: «${command}».`);
+		return usage(`Unknown command: “${command}”.`);
 	const filesOnly = rest.includes("--files-only");
 	const args = rest.filter((a) => a !== "--files-only");
 	const option = args.find((a) => a.startsWith("-"));
-	if (option !== undefined) return usage(`Opción desconocida: «${option}».`);
+	if (option !== undefined) return usage(`Unknown option: “${option}”.`);
 	if (command === "backup" && args.length > 0)
-		return usage("pulso backup solo admite --files-only.");
+		return usage("pulso backup only accepts --files-only.");
 	if (command === "restore" && args.length !== 1)
 		return usage(
-			"Indica la carpeta de la copia: pulso restore [--files-only] <carpeta> (por ejemplo /data/backups/20261115-100000).",
+			"Give the folder of the backup: pulso restore [--files-only] <folder> (for example /data/backups/20261115-100000).",
 		);
 	try {
 		const config = loadCliConfig(env);
@@ -292,7 +292,7 @@ export async function runCli(
 			return 1;
 		}
 		io.err(
-			`Error inesperado: ${err instanceof Error ? err.message : String(err)}`,
+			`Unexpected error: ${err instanceof Error ? err.message : String(err)}`,
 		);
 		return 1;
 	}

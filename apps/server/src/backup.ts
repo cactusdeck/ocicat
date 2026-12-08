@@ -219,14 +219,13 @@ async function readFree(
 	} catch (err) {
 		const code = codeOf(err);
 		warnings.push(
-			`no se pudo medir el espacio libre en ${dir} (${typeof code === "string" ? code : "error desconocido"}); se sigue sin comprobarlo`,
+			`the free space in ${dir} could not be measured (${typeof code === "string" ? code : "unknown error"}); going on without checking it`,
 		);
 		return null;
 	}
 }
 
-const countFiles = (n: number): string =>
-	`${n} ${n === 1 ? "archivo" : "archivos"}`;
+const countFiles = (n: number): string => `${n} ${n === 1 ? "file" : "files"}`;
 
 /** The heartbeat's content; anything unreadable counts as an ordinary beat. */
 function parseBeat(raw: string): { migrating: boolean } {
@@ -239,7 +238,7 @@ function parseBeat(raw: string): { migrating: boolean } {
 
 const newerVersion = (tag: string) =>
 	new BackupError(
-		`Esta copia es de una versión más nueva de Pulso (${tag}). Actualiza Pulso antes de restaurarla.`,
+		`This backup comes from a newer version of Pulso (${tag}). Update Pulso before restoring it.`,
 	);
 
 /**
@@ -261,14 +260,14 @@ async function inspectCopy(file: string): Promise<string[]> {
 		).rows.map((r) => String(r[0]));
 	} catch (err) {
 		throw new BackupError(
-			`La base de datos de la copia está dañada o no es de Pulso (${file}): ${oneLine(err)}`,
+			`The database in the backup is damaged or is not a Pulso database (${file}): ${oneLine(err)}`,
 		);
 	} finally {
 		client.close();
 	}
 	if (tags.length === 0)
 		throw new BackupError(
-			`La base de datos de la copia no es de Pulso (${file}): no tiene migraciones aplicadas.`,
+			`The database in the backup is not a Pulso database (${file}): it has no applied migrations.`,
 		);
 	return tags;
 }
@@ -341,7 +340,7 @@ async function pruneBackups(
 	const later = others.filter((n) => n > made);
 	if (later.length > 0)
 		warnings.push(
-			`hay ${later.length} copia(s) con fecha posterior a esta (${later.join(", ")}): ¿el reloj estuvo adelantado? Esta copia se guarda igualmente`,
+			`there are ${later.length} backup(s) dated after this one (${later.join(", ")}): was the clock ahead? This backup is kept anyway`,
 		);
 	for (const name of others.slice(
 		0,
@@ -397,14 +396,14 @@ async function removeStale(
 	)) {
 		await rm(path, { recursive: true, force: true });
 		warnings.push(
-			`se borró una copia a medias de una ejecución interrumpida: ${path}`,
+			`removed a half-made backup left by an interrupted run: ${path}`,
 		);
 	}
 	if (await exists(join(dataDir, RESTORE_MARKER))) return;
 	for (const path of await staleFolders(dataDir, STAGED_RESTORE_NAME, now)) {
 		await rm(path, { recursive: true, force: true });
 		warnings.push(
-			`se borró una restauración a medias de una ejecución interrumpida: ${path}`,
+			`removed a half-done restore left by an interrupted run: ${path}`,
 		);
 	}
 }
@@ -430,16 +429,16 @@ export async function createBackup(
 	const live = join(config.dataDir, DB);
 	if (!filesOnly && config.database.dialect === "postgres")
 		throw new BackupError(
-			"Con PostgreSQL, pulso backup no copia la base de datos: cópiala con pg_dump o con las copias de tu proveedor, y usa pulso backup --files-only para secret.key y los archivos.",
+			"With PostgreSQL, pulso backup does not copy the database: copy it with pg_dump or with your provider's backups, and use pulso backup --files-only for secret.key and the files.",
 		);
 	if (filesOnly) {
 		if (!(await exists(config.dataDir)))
 			throw new BackupError(
-				`No existe la carpeta de datos ${config.dataDir}; revisa PULSO_DATA_DIR.`,
+				`The data folder ${config.dataDir} does not exist; check PULSO_DATA_DIR.`,
 			);
 	} else if (!(await exists(live)))
 		throw new BackupError(
-			`No hay base de datos en ${live}; revisa PULSO_DATA_DIR.`,
+			`There is no database in ${live}; check PULSO_DATA_DIR.`,
 		);
 	// A copy of a half-restored directory would be worse than none (and pruning
 	// would make room for it by deleting a good one).
@@ -459,13 +458,13 @@ export async function createBackup(
 		FREE_MARGIN_BYTES;
 	const free = await readFree(opts.freeBytes ?? volumeFree, backups, warnings);
 	const parts = [
-		...(filesOnly ? [] : ["base de datos"]),
-		...(s3 ? [] : ["archivos"]),
-		"512 MB de margen",
+		...(filesOnly ? [] : ["database"]),
+		...(s3 ? [] : ["files"]),
+		"512 MB spare",
 	].join(" + ");
 	if (free !== null && free < need)
 		throw new BackupError(
-			`No hay espacio para la copia: hacen falta ${megabytes(need)} (${parts}) y quedan ${megabytes(free)} libres en ${backups}.`,
+			`Not enough space for the backup: it needs ${megabytes(need)} (${parts}) and there are ${megabytes(free)} free in ${backups}.`,
 		);
 
 	const name = stamp(new Date(now));
@@ -527,7 +526,7 @@ export async function createBackup(
 		} catch (err) {
 			if (codeOf(err) === "ENOTEMPTY" || codeOf(err) === "EEXIST")
 				throw new BackupError(
-					`Ya hay una copia en ${final}; vuelve a intentarlo dentro de un segundo.`,
+					`There is already a backup in ${final}; try again in a second.`,
 				);
 			throw err;
 		}
@@ -536,13 +535,13 @@ export async function createBackup(
 		await rm(partial, { recursive: true, force: true }).catch(() => {});
 		if (err instanceof BackupError) throw err;
 		throw new BackupError(
-			`No se pudo crear la copia en ${backups}: ${oneLine(err)}`,
+			`The backup could not be created in ${backups}: ${oneLine(err)}`,
 		);
 	}
 	try {
 		await pruneBackups(backups, name, filesOnly, warnings);
 	} catch (err) {
-		warnings.push(`no se pudieron borrar las copias antiguas: ${oneLine(err)}`);
+		warnings.push(`the old backups could not be deleted: ${oneLine(err)}`);
 	}
 	return result;
 }
@@ -554,10 +553,10 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 	} catch (err) {
 		if (codeOf(err) === "ENOENT" || codeOf(err) === "ENOTDIR")
 			throw new BackupError(
-				`${dir} no es una copia de Pulso (falta ${MANIFEST}).`,
+				`${dir} is not a Pulso backup (${MANIFEST} is missing).`,
 			);
 		throw new BackupError(
-			`No se puede leer ${join(dir, MANIFEST)}: ${oneLine(err)}`,
+			`Cannot read ${join(dir, MANIFEST)}: ${oneLine(err)}`,
 		);
 	}
 	let m: Partial<Record<keyof BackupManifest, unknown>>;
@@ -590,7 +589,7 @@ async function readManifest(dir: string): Promise<BackupManifest> {
 		)
 	)
 		throw new BackupError(
-			`${join(dir, MANIFEST)} está dañado: no es una copia de Pulso que se pueda restaurar.`,
+			`${join(dir, MANIFEST)} is damaged: it is not a Pulso backup that can be restored.`,
 		);
 	return m as BackupManifest;
 }
@@ -608,12 +607,12 @@ async function assertStopped(dataDir: string, now: number): Promise<void> {
 	}
 	if (migrating && now - beat < HEARTBEAT_MIGRATING_MS)
 		throw new BackupError(
-			`Pulso está migrando la base de datos (lo dice ${file}): espera a que termine y detén Pulso antes de restaurar (docker compose stop pulso). Si el servidor se cortó a mitad de la migración, espera a que pasen 6 horas desde la última vez que se escribió ese archivo o bórralo a mano.`,
+			`Pulso is migrating the database (${file} says so): wait for it to finish and stop Pulso before restoring (docker compose stop pulso). If the server died in the middle of the migration, wait until 6 hours have passed since that file was last written, or delete it by hand.`,
 		);
 	// A heartbeat from the future (clock changed) counts as fresh.
 	if (now - beat < HEARTBEAT_FRESH_MS)
 		throw new BackupError(
-			"Detén Pulso antes de restaurar: docker compose stop pulso",
+			"Stop Pulso before restoring: docker compose stop pulso",
 		);
 }
 
@@ -638,11 +637,11 @@ export async function restoreBackup(
 	const manifest = await readManifest(source);
 	if (filesOnly && manifest.filesOnly !== true)
 		throw new BackupError(
-			`${source} es una copia completa (lleva la base de datos), no de solo archivos: --files-only solo restaura copias hechas con pulso backup --files-only. Los datos actuales no se tocaron.`,
+			`${source} is a full backup (it holds the database), not a files-only one: --files-only only restores backups made with pulso backup --files-only. The current data was not touched.`,
 		);
 	if (!filesOnly && manifest.filesOnly === true)
 		throw new BackupError(
-			`${source} es una copia de solo archivos (secret.key y files/, sin base de datos): restáurala con pulso restore --files-only ${source}. Los datos actuales no se tocaron.`,
+			`${source} is a files-only backup (secret.key and files/, no database): restore it with pulso restore --files-only ${source}. The current data was not touched.`,
 		);
 	const known = knownMigrationTags();
 	if (manifest.schema !== null && !known.includes(manifest.schema))
@@ -650,10 +649,10 @@ export async function restoreBackup(
 	assertNotMidRestore(dataDir);
 	await assertStopped(dataDir, now);
 	if (!filesOnly && !(await exists(join(source, DB))))
-		throw new BackupError(`${source} no es una copia de Pulso: falta ${DB}.`);
+		throw new BackupError(`${source} is not a Pulso backup: ${DB} is missing.`);
 	if (manifest.secretKey && !(await exists(join(source, KEY))))
 		throw new BackupError(
-			`La copia está incompleta: falta secret.key en ${source} (su ${MANIFEST} dice que la lleva). Sin ella, los secretos guardados no se pueden leer. Los datos actuales no se tocaron.`,
+			`The backup is incomplete: secret.key is missing from ${source} (its ${MANIFEST} says it holds one). Without it, the stored secrets cannot be read. The current data was not touched.`,
 		);
 
 	if (
@@ -661,7 +660,7 @@ export async function restoreBackup(
 		!(await exists(join(source, EXTENSIONS, MODULE_FILE)))
 	)
 		throw new BackupError(
-			`La copia está incompleta: falta ${EXTENSIONS}/${MODULE_FILE} en ${source} (su ${MANIFEST} dice que lleva el módulo). Los datos actuales no se tocaron.`,
+			`The backup is incomplete: ${EXTENSIONS}/${MODULE_FILE} is missing from ${source} (its ${MANIFEST} says it holds the module). The current data was not touched.`,
 		);
 
 	await mkdir(dataDir, { recursive: true });
@@ -669,22 +668,20 @@ export async function restoreBackup(
 	await removeStale(dataDir, now, warnings);
 	if (!manifest.s3 && manifest.attachments === undefined)
 		warnings.push(
-			"esta copia es de una versión anterior y no dice cuántos archivos adjuntos lleva: no se pudo comprobar que files/ esté completa",
+			"this backup comes from an earlier version and does not say how many attachments it holds: it could not be checked that files/ is complete",
 		);
 	const need = (await treeSize(source)).bytes + FREE_MARGIN_BYTES;
 	const free = await readFree(opts.freeBytes ?? volumeFree, dataDir, warnings);
 	if (free !== null && free < need)
 		throw new BackupError(
-			`No hay espacio para restaurar la copia: hacen falta ${megabytes(need)} (la copia + 512 MB de margen) y quedan ${megabytes(free)} libres en ${dataDir}.`,
+			`Not enough space to restore the backup: it needs ${megabytes(need)} (the backup + 512 MB spare) and there are ${megabytes(free)} free in ${dataDir}.`,
 		);
 
 	const name = stamp(new Date(now));
 	const staging = join(dataDir, `.restore-${name}`);
 	const previous = join(dataDir, `before-restore-${name}`);
 	if (await exists(previous))
-		throw new BackupError(
-			`Ya existe ${previous}; vuelve a intentarlo dentro de un segundo.`,
-		);
+		throw new BackupError(`${previous} already exists; try again in a second.`);
 
 	// 1. Stage and check the copy beside the live data (same volume).
 	await rm(staging, { recursive: true, force: true });
@@ -708,14 +705,14 @@ export async function restoreBackup(
 			const got = await treeSize(join(staging, FILES));
 			if (got.files !== expected.count || got.bytes !== expected.bytes)
 				throw new BackupError(
-					`La copia está incompleta: files/ tiene ${countFiles(got.files)} (${got.bytes} bytes) y su ${MANIFEST} dice ${countFiles(expected.count)} (${expected.bytes} bytes). Los datos actuales no se tocaron.`,
+					`The backup is incomplete: files/ has ${countFiles(got.files)} (${got.bytes} bytes) and its ${MANIFEST} says ${countFiles(expected.count)} (${expected.bytes} bytes). The current data was not touched.`,
 				);
 		}
 	} catch (err) {
 		await rm(staging, { recursive: true, force: true }).catch(() => {});
 		if (err instanceof BackupError) throw err;
 		throw new BackupError(
-			`No se pudo preparar la copia: ${oneLine(err)}. Los datos actuales no se tocaron.`,
+			`The backup could not be prepared: ${oneLine(err)}. The current data was not touched.`,
 		);
 	}
 
@@ -751,7 +748,7 @@ export async function restoreBackup(
 			: FILES_ONLY_ITEMS.filter((item) => item !== KEY);
 	if (filesOnly && !manifest.secretKey)
 		warnings.push(
-			"la copia no lleva secret.key: se conserva la clave actual, con la que está cifrada la base de datos",
+			"the backup has no secret.key: the current key is kept, the one the database is encrypted with",
 		);
 	try {
 		for (const item of replaced)
@@ -794,7 +791,7 @@ export async function restoreBackup(
 				// the marker from the last successful move still stands
 			}
 			throw new BackupError(
-				`No se pudo restaurar la copia (${oneLine(err)}) ni deshacerlo del todo: lo que había está en ${previous} y la copia preparada en ${staging}; ${marker} dice qué está dónde y Pulso no arrancará hasta resolverlo. No borres nada y colócalo a mano.`,
+				`The backup could not be restored (${oneLine(err)}) nor fully undone: what was there is in ${previous} and the prepared copy in ${staging}; ${marker} says what is where and Pulso will not start until this is solved. Delete nothing and put it in place by hand.`,
 			);
 		}
 		await rm(staging, { recursive: true, force: true }).catch(() => {});
@@ -802,7 +799,7 @@ export async function restoreBackup(
 		if (present.length > 0) await rmdir(previous).catch(() => {});
 		rmSync(marker, { force: true });
 		throw new BackupError(
-			`No se pudo restaurar la copia: ${oneLine(err)}. Los datos actuales siguen como estaban.`,
+			`The backup could not be restored: ${oneLine(err)}. The current data is as it was.`,
 		);
 	}
 	rmSync(marker, { force: true });
@@ -848,7 +845,7 @@ export function startHeartbeat(
 			warned = true;
 			const code = codeOf(err);
 			warn(
-				`no se puede escribir ${file} (${typeof code === "string" ? code : "error desconocido"}); «pulso restore» no sabrá si Pulso está en marcha`,
+				`cannot write ${file} (${typeof code === "string" ? code : "unknown error"}); “pulso restore” will not know whether Pulso is running`,
 			);
 		}
 	};

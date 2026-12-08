@@ -201,7 +201,7 @@ describe("a brand the host cannot take", () => {
 					throw unreadable();
 				},
 			},
-			"no se puede leer",
+			"cannot be read",
 		],
 	])(
 		"%s: the activation fails and nothing is plugged",
@@ -308,7 +308,7 @@ describe("/theme.css with the module's CSS", () => {
 		});
 		for (let i = 0; i < 5; i++) await w.css();
 		const said = () =>
-			w.t.ctx.warnings.filter((m) => m.includes("falló brand.css")).length;
+			w.t.ctx.warnings.filter((m) => m.includes("brand.css failed")).length;
 		expect([asked, said()]).toEqual([1, 1]);
 		w.t.ctx.advance(BRAND_CSS_TTL_MS);
 		await w.css();

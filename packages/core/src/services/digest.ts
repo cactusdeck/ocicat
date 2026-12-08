@@ -171,7 +171,7 @@ export async function queueDigests(
 			// marked: tried again on the next pass, but said once a day.
 			if (firstFailureToday(ctx, userId, day))
 				ctx.log.warn(
-					`Correo: no se pudo preparar el resumen diario de ${userId}: ${scrubMailError(thrownMessage(e))}`,
+					`Mail: the daily digest of ${userId} could not be prepared: ${scrubMailError(thrownMessage(e))}`,
 				);
 		}
 	}

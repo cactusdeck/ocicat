@@ -44,7 +44,7 @@ async function guarded<T>(
 				return await work();
 			} catch (thrown) {
 				const message = thrownMessage(moduleError(ext.ext.id, thrown));
-				call.ctx.log.warn(`[ext:${ext.ext.id}] falló ${what}: ${message}`);
+				call.ctx.log.warn(`[ext:${ext.ext.id}] ${what} failed: ${message}`);
 				throw new ModuleFailed();
 			}
 		});
@@ -89,12 +89,12 @@ function replyOf(value: unknown): ToolReply {
 		!Array.isArray(content) ||
 		(isError !== undefined && typeof isError !== "boolean")
 	)
-		throw new Error("no devolvió una respuesta de herramienta");
+		throw new Error("it did not return a tool reply");
 	return {
 		content: content.map((item: unknown) => {
 			const { type, text } = (item ?? {}) as Record<string, unknown>;
 			if (type !== "text" || typeof text !== "string")
-				throw new Error("devolvió contenido que no es texto");
+				throw new Error("it returned content that is not text");
 			return { type, text };
 		}),
 		...(isError ? { isError } : {}),
@@ -111,7 +111,7 @@ export async function heldBack(
 ): Promise<ToolReply | null> {
 	const { beforeTool } = ext;
 	if (!beforeTool) return null;
-	return guarded(ext, q.call, `beforeTool de «${q.name}»`, async () => {
+	return guarded(ext, q.call, `beforeTool of “${q.name}”`, async () => {
 		const decided: unknown = await beforeTool({
 			...q,
 			input: structuredClone(q.input),
@@ -120,7 +120,7 @@ export async function heldBack(
 		const { proceed, reply } = (decided ?? {}) as Record<string, unknown>;
 		if (proceed === true) return null;
 		if (proceed === false) return replyOf(reply);
-		throw new Error("no dijo si la llamada sigue");
+		throw new Error("it did not say whether the call goes on");
 	});
 }
 
@@ -140,7 +140,7 @@ export async function runModuleTool(
 	const token = call.actor.kind === "user" ? call.actor.token : undefined;
 	// Again here: the tool may come from another activation than the list.
 	if (tool.write && token?.scope !== "write") throw readOnlyToken();
-	const what = `la herramienta «${name}»`;
+	const what = `the tool “${name}”`;
 	const checked = await guarded(ext, call, what, async () => {
 		const parsed = await tool.input.safeParseAsync(input);
 		if (parsed.success) return { ok: true as const, data: parsed.data };

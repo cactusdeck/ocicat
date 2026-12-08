@@ -195,6 +195,6 @@ describe("backups of the signed module (C22)", { timeout: 60_000 }, () => {
 		writeFileSync(file, JSON.stringify({ ...manifest, module: "sí" }));
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + 60_000 }),
-		).rejects.toThrow(/dañado/);
+		).rejects.toThrow(/damaged/);
 	});
 });

@@ -185,7 +185,7 @@ export function handleError(err: unknown, c: Context): Response {
 	} catch (failed) {
 		// Both, read only through what cannot throw: the error, and why answering it failed.
 		console.error(
-			`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)} (no se pudo responder: ${thrownMessage(failed)})`,
+			`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)} (could not answer: ${thrownMessage(failed)})`,
 			thrownStack(err),
 		);
 		return internalError(c, lang);

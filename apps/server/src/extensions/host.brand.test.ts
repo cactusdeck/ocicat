@@ -189,7 +189,7 @@ describe("host.brand.set changes the brand of the active extension", () => {
 		for (const parts of [null, "Acme", 7])
 			await expect(
 				host.brand.set(parts as unknown as BrandParts),
-			).rejects.toThrow(/objeto/);
+			).rejects.toThrow(/object/);
 		expect((await w.instance()).branding.appName).toBe("Sample");
 	});
 });
@@ -365,7 +365,7 @@ describe("host.brand.set and the activation it belongs to", () => {
 			),
 			1_000,
 		);
-		expect(outcome).toMatch(/transacción/);
+		expect(outcome).toMatch(/transaction/);
 		expect((await w.instance()).branding.appName).toBe("Sample");
 	});
 });

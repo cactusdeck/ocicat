@@ -19,7 +19,7 @@ const LOCALES: Locale[] = ["es", "en"];
 const keysOf = (locale: Locale) =>
 	Object.keys(APP_NAME_TEXTS[locale]) as MessageKey[];
 /** What stays by name: the line of the server's console, quoted as it prints it. */
-const CONSOLE_LINE = "Para configurar Pulso abre:";
+const CONSOLE_LINE = "To set up Pulso, open:";
 /** Left out of the list on purpose: it goes by `showPoweredBy` (see `BrandParts`). */
 const PRODUCT = ["auth.poweredBy"];
 

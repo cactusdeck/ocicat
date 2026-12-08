@@ -358,7 +358,7 @@ describe("verifyModule", () => {
 			license: [],
 			module: [{ kid: other.kid, publicKey: keys.module.publicKey }],
 		};
-		expect(() => verifyModule(valid(), wrong)).toThrow(/clave de confianza/i);
+		expect(() => verifyModule(valid(), wrong)).toThrow(/trusted key/i);
 	});
 });
 

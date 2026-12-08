@@ -188,7 +188,7 @@ describe("workspace webhooks: sending", () => {
 		await w.runner.tick();
 		expect(target.seen).toHaveLength(0);
 		expect((await w.hook())?.pausedReason).toBe("secret");
-		expect(w.logs.filter((l) => /secreto/.test(l))).toHaveLength(1);
+		expect(w.logs.filter((l) => /secret/.test(l))).toHaveLength(1);
 		expect(w.logs.join("\n")).not.toContain("otra-clave");
 	});
 

@@ -66,7 +66,7 @@ const en: Record<keyof typeof es, string> = {
 	"auth.setup.submit": "Create and sign in",
 	"auth.setup.token.title": "The setup link is missing",
 	"auth.setup.token.body":
-		"Setup needs the link the server prints when it starts, so nobody else can configure this {app} before you. Look for it in the console or logs of the server: it starts with “Para configurar Pulso abre:”. Open that link.",
+		"Setup needs the link the server prints when it starts, so nobody else can configure this {app} before you. Look for it in the console or logs of the server: it starts with “To set up Pulso, open:”. Open that link.",
 	"auth.reset.title": "Change password",
 	"auth.reset.subtitle": "We will email you a link to choose a new one.",
 	"auth.reset.submit": "Send link",

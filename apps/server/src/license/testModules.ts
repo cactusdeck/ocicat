@@ -58,7 +58,7 @@ export default {
 	async setup(host) {
 		const mark = (what) => host.log.info("mark " + what);
 		mark("setup");
-		${o.setupThrows ? 'throw new Error("setup falló a propósito");' : ""}
+		${o.setupThrows ? 'throw new Error("setup failed on purpose");' : ""}
 		${delay}
 		const deny = ${JSON.stringify(o.denyWriteFor ?? null)};
 		return {
@@ -72,7 +72,7 @@ export default {
 			),
 			async start() {
 				mark("start");
-				${o.startThrows ? 'throw new Error("start falló a propósito");' : ""}
+				${o.startThrows ? 'throw new Error("start failed on purpose");' : ""}
 			},
 			async stop() { mark("stop"); },
 			async dispose() { mark("dispose"); },

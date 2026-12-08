@@ -55,7 +55,7 @@ export function queueAfterCommit(tx: Tx, task: () => Promise<void>): void {
 
 const nested = () =>
 	new Error(
-		"runTx anidado: pasa la tx que ya tienes al helper; runTx cannot be nested",
+		"runTx cannot be nested: pass the tx you already have to the helper",
 	);
 
 /**

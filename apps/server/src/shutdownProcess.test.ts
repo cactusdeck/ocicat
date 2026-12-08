@@ -122,7 +122,7 @@ async function boot(
 			await new Promise((r) => setTimeout(r, 20));
 		}
 	};
-	await until("escuchando");
+	await until("listening");
 	await until("probe module:active");
 	const url = `http://127.0.0.1:${port}`;
 	const json = { "content-type": "application/json", origin };
@@ -211,7 +211,7 @@ describe.concurrent("a slow extension at shutdown, SQLite", {
 			const w = await boot([what]);
 			const end = await w.stop();
 			expect(end.code).toBe(0);
-			expect(end.output).toContain(`${step} no terminó en 5 s`);
+			expect(end.output).toContain(`${step} did not finish within 5 s`);
 			expect(end.output).toContain("probe database:closed");
 			expect(end.seconds).toBeGreaterThanOrEqual(4.9);
 			expect(end.seconds).toBeLessThan(9.5);
@@ -231,7 +231,7 @@ describe.concurrent("a slow extension at shutdown, SQLite", {
 		const w = await boot(["stop-7s"]);
 		const end = await w.stop();
 		cleanly(end);
-		expect(end.output).toContain("stop no terminó en 5 s");
+		expect(end.output).toContain("stop did not finish within 5 s");
 		expect(end.seconds).toBeGreaterThanOrEqual(4.9);
 		expect(end.seconds).toBeLessThan(6.9);
 	});

@@ -64,8 +64,8 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 		expect(relock).toHaveBeenCalledWith(100);
 		expect(first.fake.ended()).toBe(1);
 		expect(onTaken).not.toHaveBeenCalled();
-		expect(log.join("\n")).toMatch(/se cortó/i);
-		expect(log.at(-1)).toMatch(/recuperó el bloqueo/);
+		expect(log.join("\n")).toMatch(/was cut/i);
+		expect(log.at(-1)).toMatch(/lock back/);
 		expect(log.join("\n")).toContain("db:5432/pulso");
 		// The old client closing late is not the new one: nothing happens.
 		watch.closed(first.hold.client);
@@ -192,8 +192,8 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 		expect(waits).toEqual([0, 1_000, 2_000, 4_000, 8_000]);
 		const failures = log.filter((l) => l.includes("ECONNREFUSED"));
 		expect(failures).toHaveLength(4);
-		expect(failures[0]).toMatch(/se reintenta en 1 s/i);
-		expect(log.at(-1)).toMatch(/recuperó el bloqueo/);
+		expect(failures[0]).toMatch(/retrying in 1 s/i);
+		expect(log.at(-1)).toMatch(/lock back/);
 		expect(onTaken).not.toHaveBeenCalled();
 		await watch.stop();
 	});
@@ -234,7 +234,7 @@ describe("watchLock (the lock of one Pulso per database, while it runs)", () => 
 		watch.closed(first.hold.client);
 		await vi.advanceTimersByTimeAsync(0);
 		expect(onTaken).toHaveBeenCalledTimes(1);
-		expect(onTaken.mock.calls[0]?.[0]).toMatch(/Otro Pulso/);
+		expect(onTaken.mock.calls[0]?.[0]).toMatch(/Another Pulso/);
 		expect(onTaken.mock.calls[0]?.[0]).toContain("db:5432/pulso");
 		await vi.advanceTimersByTimeAsync(10 * PG_LOCK_CHECK_MS);
 		expect(relock).toHaveBeenCalledTimes(1);
@@ -296,12 +296,12 @@ describe.skipIf(!PG_TEST_URL)(
 				const [before] = await holderOf(sql, name);
 				expect(before).toBeTypeOf("number");
 				await sql`SELECT pg_terminate_backend(${before as number})`;
-				await until(() => log.some((l) => /recuperó el bloqueo/.test(l)));
+				await until(() => log.some((l) => /lock back/.test(l)));
 				const after = await holderOf(sql, name);
 				expect(after).toHaveLength(1);
 				expect(after[0]).not.toBe(before);
 				expect(onLockTaken).not.toHaveBeenCalled();
-				await expect(openDatabase(config)).rejects.toThrow(/Otro Pulso/);
+				await expect(openDatabase(config)).rejects.toThrow(/Another Pulso/);
 			} finally {
 				await opened.close();
 				await sql.end();
@@ -337,7 +337,7 @@ describe.skipIf(!PG_TEST_URL)(
 					await sql.unsafe(`ALTER DATABASE "${name}" ALLOW_CONNECTIONS true`);
 				}
 				await until(() => onLockTaken.mock.calls.length > 0);
-				expect(onLockTaken.mock.calls[0]?.[0]).toMatch(/Otro Pulso/);
+				expect(onLockTaken.mock.calls[0]?.[0]).toMatch(/Another Pulso/);
 			} finally {
 				await opened.close();
 				await other.end();

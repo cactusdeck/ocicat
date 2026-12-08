@@ -348,7 +348,7 @@ describe("export routes", () => {
 				for (;;) if ((await two.reader?.read())?.done !== false) return;
 			})(),
 		).rejects.toThrow();
-		expect(w.t.ctx.warnings.join("\n")).toMatch(/tiempo máximo/);
+		expect(w.t.ctx.warnings.join("\n")).toMatch(/maximum download time/);
 		const next = await start(w, w.ana, `/projects/${w.open.id}/export.csv`);
 		expect(next.res.status).toBe(200);
 		await next.reader?.cancel();

@@ -1159,7 +1159,7 @@ describe("publicPosts", { timeout: 30_000 }, () => {
 		for (const path of [...bad, "7"])
 			expect(
 				w.t.ctx.warnings.some(
-					(m) => m.startsWith("[ext:sample]") && m.includes(`«${path}»`),
+					(m) => m.startsWith("[ext:sample]") && m.includes(`“${path}”`),
 				),
 				path,
 			).toBe(true);
@@ -1729,7 +1729,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 				if (res === "late") throw new Error("the socket did not close");
 				expect(tells(`${JSON.stringify(res.headers)}${res.text}`)).toBe(false);
 				if (when === "first")
-					expect(res.text).toContain("La respuesta se cortó");
+					expect(res.text).toContain("The response was cut off");
 				expect(logged.some((l) => l.includes("[ext:sample]"))).toBe(true);
 				await releasedAtOnce(w);
 			},
@@ -1862,7 +1862,7 @@ describe("reading what a module threw", { timeout: 30_000 }, () => {
 			if (res === "late") throw new Error("the socket did not close");
 			expect(res.status === 200 || res.status === 500).toBe(true);
 			expect(tells(res.text)).toBe(false);
-			expect(w.t.ctx.warnings.join("\n")).toContain("La exportación se cortó");
+			expect(w.t.ctx.warnings.join("\n")).toContain("The export was cut off");
 			expect(warnings.every((line) => !tells(line))).toBe(true);
 		});
 

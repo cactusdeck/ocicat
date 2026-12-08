@@ -98,12 +98,12 @@ export async function runPulso(
 	await prepareStorage(config).catch((err: unknown) => {
 		const code = (err as { code?: unknown })?.code;
 		return fail(
-			`No se puede preparar la carpeta temporal ${uploadTempDir(config)} (${typeof code === "string" ? code : "error inesperado"}).`,
+			`Cannot prepare the temporary folder ${uploadTempDir(config)} (${typeof code === "string" ? code : "unexpected error"}).`,
 		);
 	});
 	if (config.webDir && !existsSync(config.webDir)) {
 		console.error(
-			`Aviso: PULSO_WEB_DIR apunta a una carpeta que no existe (${config.webDir}); se sirve solo la API.`,
+			`Warning: PULSO_WEB_DIR points to a folder that does not exist (${config.webDir}); only the API is served.`,
 		);
 	}
 	const keyExisted = existsSync(secretKeyPath(config));
@@ -145,7 +145,7 @@ export async function runPulso(
 	const mcp = createMcp({ ctx, timeZone: config.timeZone, extensions, intake });
 	const limits = createLimits();
 	// Webhooks (agents' wake-ups and workspace events): created before the app,
-	// whose "Probar" and "Reenviar" send through it; its loop starts below.
+	// whose "Test" and "Redeliver" send through it; its loop starts below.
 	const webhooks = createWebhookRunner({ ctx, isSelf: selfGuard(config) });
 	// Imports: one runner for the installation, kicked by uploads and starts.
 	const imports = createImportJobs({ ctx });
@@ -177,7 +177,7 @@ export async function runPulso(
 	const shutdown = (why: string, code = 0) => {
 		if (stopping) return;
 		stopping = true;
-		console.log(`${why}, cerrando…`);
+		console.log(`${why}, shutting down…`);
 		// Not unref'd: what a module awaits at the end (a timer of its own) may
 		// keep nothing else alive, and then the process would leave as if done.
 		setTimeout(() => process.exit(code || 1), 10_000);
@@ -216,11 +216,11 @@ export async function runPulso(
 				process.exit(1);
 			});
 	};
-	process.on("SIGTERM", () => shutdown("SIGTERM recibido"));
-	process.on("SIGINT", () => shutdown("SIGINT recibido"));
+	process.on("SIGTERM", () => shutdown("SIGTERM received"));
+	process.on("SIGINT", () => shutdown("SIGINT received"));
 	lockTaken = (message) => {
 		console.error(`[pulso] ${message}`);
-		shutdown("Otro Pulso tiene el bloqueo de la base", EXIT_LOCK_TAKEN);
+		shutdown("Another Pulso holds the database lock", EXIT_LOCK_TAKEN);
 	};
 
 	// Before listening: no request sees the permissions without the module's
@@ -232,18 +232,18 @@ export async function runPulso(
 
 	const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 		console.log(
-			`Pulso ${ctx.version} escuchando en el puerto ${info.port} (${config.publicUrl})`,
+			`Pulso ${ctx.version} listening on port ${info.port} (${config.publicUrl})`,
 		);
 		if (setupToken)
 			console.log(
-				`Para configurar Pulso abre: ${config.publicUrl}/setup?token=${setupToken}`,
+				`To set up Pulso, open: ${config.publicUrl}/setup?token=${setupToken}`,
 			);
 	});
 	// A port in use (or any server error): the same orderly way out, with 1.
 	server.on("error", (err: unknown) => {
 		const message = listenErrorMessage(err, config.port);
 		console.error(message ?? err);
-		shutdown("El servidor no puede escuchar", 1);
+		shutdown("The server cannot listen", 1);
 	});
 
 	// Before any connection: a shutdown cuts what remains past its bound.
@@ -304,7 +304,7 @@ export function moduleMigrationHooks(deps: {
 			deps.heartbeat.setMigrating(true);
 			if (deps.database.backup) return deps.database.backup(`ext-${id}`);
 			warn(
-				`Se aplican las migraciones de la extensión ${id} sin copia previa: con PostgreSQL, Pulso no copia la base. Haz tus copias con pg_dump o con las del proveedor.`,
+				`Applying the migrations of extension ${id} without a prior backup: with PostgreSQL, Pulso does not copy the database. Make your backups with pg_dump or with your provider's.`,
 			);
 		},
 		afterMigrating: () => deps.heartbeat.setMigrating(false),
