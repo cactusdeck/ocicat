@@ -45,7 +45,7 @@ const MESSAGES: Record<LicenseProblem, string> = {
 	other_api: "Este módulo usa otra versión del contrato de módulos de Pulso.",
 	no_license: "Falta una clave de licencia válida para activar el módulo.",
 	after_updates:
-		"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+		"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
 	load_failed: "El módulo no se pudo cargar ni activar.",
 };
 

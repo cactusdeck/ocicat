@@ -1123,7 +1123,7 @@ const es = {
 	"admin.license.problem.no_license":
 		"Falta una clave de licencia válida para activar el módulo.",
 	"admin.license.problem.after_updates":
-		"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+		"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
 	"admin.license.problem.load_failed":
 		"El módulo no se pudo cargar ni activar.",
 	"invitations.configureMail": "Configurar el correo",

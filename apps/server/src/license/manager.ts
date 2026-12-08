@@ -81,8 +81,8 @@ export const PROBLEM_MESSAGES: Readonly<Record<Problem, Text>> = {
 		en: "A valid license key is needed to turn the module on.",
 	},
 	after_updates: {
-		es: "Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
-		en: "This module came out after your updates period. Use the previous module or renew.",
+		es: "Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
+		en: "This module came out after your updates period. Use the previous module.",
 	},
 	load_failed: {
 		es: "El módulo no se pudo cargar ni activar.",

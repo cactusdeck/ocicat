@@ -314,7 +314,7 @@ describe("the module", () => {
 		await user.upload(moduleInput(), fileOf("late"));
 		expect(
 			await screen.findByText(
-				"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+				"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
 			),
 		).toBeInTheDocument();
 	});
@@ -382,7 +382,7 @@ describe("the module", () => {
 		await user.upload(moduleInput(), fileOf("late"));
 		expect(
 			await screen.findByText(
-				"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+				"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
 			),
 		).toBeInTheDocument();
 		const facts = screen.getByRole("group", { name: "Módulo" });
@@ -507,7 +507,7 @@ describe("every problem has its words", () => {
 			"Descarga el módulo Pro para la versión {version} desde tu cuenta de Polar y súbelo aquí",
 		);
 		expect(es["admin.license.problem.after_updates"]).toBe(
-			"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior o renueva.",
+			"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
 		);
 	});
 

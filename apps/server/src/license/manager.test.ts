@@ -26,6 +26,7 @@ import {
 	type LicenseManagerDeps,
 	MODULE_DIR,
 	MODULE_FILE,
+	PROBLEM_MESSAGES,
 } from "./manager";
 import { makeTestKeys, packTestModule, signTestLicense } from "./testing";
 import { type TestModuleOptions, testModuleFile } from "./testModules";
@@ -325,6 +326,16 @@ describe("LicenseManager: without a key, and keys that change (C13, C24)", {
 			problem: "after_updates",
 		});
 		expect(w.t.extensions.status().state).toBe("none");
+	});
+
+	it("the after_updates message offers no renewal, in either language", () => {
+		const { es, en } = PROBLEM_MESSAGES.after_updates;
+		expect(es).toBe(
+			"Este módulo salió después de tu periodo de actualizaciones. Usa el módulo anterior.",
+		);
+		expect(en).toBe(
+			"This module came out after your updates period. Use the previous module.",
+		);
 	});
 
 	it("only an installation admin: a member is refused before anything happens", async () => {

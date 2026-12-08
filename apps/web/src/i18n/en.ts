@@ -1114,7 +1114,7 @@ const en: Record<keyof typeof es, string> = {
 	"admin.license.problem.no_license":
 		"A valid license key is needed to turn the module on.",
 	"admin.license.problem.after_updates":
-		"This module came out after your updates period. Use the previous module or renew.",
+		"This module came out after your updates period. Use the previous module.",
 	"admin.license.problem.load_failed":
 		"The module could not be loaded or turned on.",
 	"invitations.configureMail": "Set up email",
