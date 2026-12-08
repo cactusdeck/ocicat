@@ -442,7 +442,7 @@ describe("GET /auth/oauth/:provider/callback", () => {
 		const { c, state } = await begin(t, `?invite=${token}&locale=fr`);
 		await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		const me = await c.get<{ user: { locale: string } }>("/auth/me");
-		expect(me.body.user.locale).toBe("es");
+		expect(me.body.user.locale).toBe("en");
 	});
 
 	it("a dead invitation redirects with expired", async () => {

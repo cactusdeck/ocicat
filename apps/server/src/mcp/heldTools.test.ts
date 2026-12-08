@@ -300,7 +300,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 		const text = await after((w) =>
 			setUserDisabled(w.t.ctx, w.admin, w.bea.user.id, true),
 		);
-		expect(text).toContain("Sin sesión válida");
+		expect(text).toContain("Not signed in");
 	});
 
 	it("a revoked token", async () => {
@@ -311,7 +311,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 				id,
 			),
 		);
-		expect(text).toContain("Sin sesión válida");
+		expect(text).toContain("Not signed in");
 	});
 
 	it("an expired token", async () => {
@@ -321,7 +321,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 				.set({ expiresAt: w.t.ctx.now() - 1 })
 				.where(eq(schema.apiTokens.id, id)),
 		);
-		expect(text).toContain("Sin sesión válida");
+		expect(text).toContain("Not signed in");
 	});
 
 	it("someone who left the workspace", async () => {
@@ -395,7 +395,7 @@ describe("host.mcp.run: whoever asked, as of now", { timeout: 30_000 }, () => {
 		for (const over of [{}, { name: "add_comment", input: COMMENT }]) {
 			const reply = await w.run(bad, over);
 			expect(reply.isError).toBe(true);
-			expect(textOf(reply)).toContain("Sin sesión válida");
+			expect(textOf(reply)).toContain("Not signed in");
 		}
 		expect(await w.state()).toEqual(before);
 	});

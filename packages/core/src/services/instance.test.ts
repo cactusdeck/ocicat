@@ -73,12 +73,12 @@ describe("setup", () => {
 		expect(m).toMatchObject({ workspaceId: r.workspace.id, role: "admin" });
 	});
 
-	it("stores the locale of the screen used, and defaults to es", async () => {
-		const en = await createTestCtx();
-		const r = await setup(en, { ...input, locale: "en" });
-		expect(r.user.locale).toBe("en");
+	it("stores the locale of the screen used, and defaults to en", async () => {
 		const es = await createTestCtx();
-		expect((await setup(es, input)).user.locale).toBe("es");
+		const r = await setup(es, { ...input, locale: "es" });
+		expect(r.user.locale).toBe("es");
+		const en = await createTestCtx();
+		expect((await setup(en, input)).user.locale).toBe("en");
 	});
 
 	it("falls back to 'equipo' when the name slugifies to an id", async () => {

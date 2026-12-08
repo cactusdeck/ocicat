@@ -64,7 +64,7 @@ async function setup() {
 const paused = async (p: Promise<unknown>) => {
 	const err = await rejection(p);
 	expect(err?.code).toBe("forbidden");
-	expect(err?.message).toBe(TOKEN_WRITES_PAUSED);
+	expect(err?.text?.es).toBe(TOKEN_WRITES_PAUSED.es);
 	expect(err?.details).toEqual({ reason: "token_writes_paused" });
 };
 

@@ -22,9 +22,13 @@ export function parseWith<T>(
 	if (result.success) return result.data;
 	const first = result.error.issues[0];
 	const field = opts.field ?? first?.path.map(String).join(".") ?? "";
+	const why = first?.message ?? "";
 	throw new PulsoError(
 		"validation",
-		`Valor no válido${field ? ` en «${field}»` : ""}: ${first?.message ?? ""}`.trim(),
+		{
+			es: `Valor no válido${field ? ` en «${field}»` : ""}: ${why}`.trim(),
+			en: `Invalid value${field ? ` in «${field}»` : ""}: ${why}`.trim(),
+		},
 		{ field, ...(opts.valid ? { valid: opts.valid } : {}) },
 	);
 }

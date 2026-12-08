@@ -11,7 +11,8 @@ export async function bootWork(
 	app: Parameters<typeof makeTestApp>[1] = {},
 ) {
 	const t = await makeTestApp(config, app);
-	const ana = t.client();
+	// Ana and her members speak Spanish (`SETUP_BODY`), and their browsers say so.
+	const ana = t.client({ lang: SETUP_BODY.locale });
 	const setup = await ana.post<{
 		user: { id: string };
 		workspace: { id: string; slug: string };

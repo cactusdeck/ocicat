@@ -71,6 +71,8 @@ export type ClientOptions = {
 	origin?: string | null;
 	/** Simulated socket address of this client. */
 	ip?: string;
+	/** `Accept-Language` sent on every request that does not set one; none by default. */
+	lang?: "es" | "en";
 };
 
 const API = "/api/v1";
@@ -104,6 +106,8 @@ export function createClient(
 	): Promise<ApiResponse<T>> {
 		const h: Headers_ = { ...headers };
 		if (origin !== null && !hasHeader(h, "origin")) h.origin = origin;
+		if (options.lang && !hasHeader(h, "accept-language"))
+			h["accept-language"] = options.lang;
 		if (cookies.size > 0 && !hasHeader(h, "cookie")) {
 			h.cookie = [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");
 		}
@@ -191,6 +195,9 @@ export const SETUP_BODY = {
 	name: "Ana",
 	email: "ana@example.com",
 	password: "una contraseña larga",
+	// The setup screen in Spanish: what these tests were written against
+	// (without one, the first admin is English).
+	locale: "es" as const,
 };
 
 /**
@@ -294,8 +301,13 @@ export async function makeTestApp(
 			const accepted = await acceptInvitation(ctx, null, token, {
 				name: name ?? email.split("@")[0] ?? "Persona",
 				password: SETUP_BODY.password,
+				// Members speak the language of the setup screen, as the tests expect.
+				locale: SETUP_BODY.locale,
 			});
-			const c = client(ip ? { ip } : {});
+			const c = client({
+				...(ip ? { ip } : {}),
+				lang: SETUP_BODY.locale,
+			});
 			c.cookies.set(
 				sessionCookieName(config.publicUrl),
 				accepted.sessionToken ?? "",

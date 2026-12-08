@@ -186,7 +186,7 @@ describe("loginWithProvider", () => {
 		const s = await seedSetup(ctx);
 		await ctx.db
 			.update(users)
-			.set({ locale: "en" })
+			.set({ locale: "es" })
 			.where(eq(users.id, s.user.id));
 		await seedInvitation(ctx, {
 			workspaceId: s.workspace.id,
@@ -201,7 +201,7 @@ describe("loginWithProvider", () => {
 		expect(r.user).toMatchObject({
 			email: "luz@example.com",
 			name: "Luz",
-			locale: "es",
+			locale: "en",
 			avatarUrl: "https://img.test/a.png",
 			isInstanceAdmin: false,
 		});
@@ -400,7 +400,7 @@ describe("loginWithProvider", () => {
 		const s = await seedSetup(ctx);
 		await ctx.db
 			.update(users)
-			.set({ locale: "en" })
+			.set({ locale: "es" })
 			.where(eq(users.id, s.user.id));
 		await seedInvitation(ctx, {
 			workspaceId: s.workspace.id,
@@ -409,9 +409,9 @@ describe("loginWithProvider", () => {
 		});
 		const r = await loginWithProvider(
 			ctx,
-			identity({ inviteToken: "tok", locale: "es" }),
+			identity({ inviteToken: "tok", locale: "en" }),
 		);
-		expect(r.user.locale).toBe("es");
+		expect(r.user.locale).toBe("en");
 		const other = await loginWithProvider(
 			ctx,
 			identity({
@@ -420,7 +420,7 @@ describe("loginWithProvider", () => {
 				inviteToken: "tok",
 			}),
 		);
-		expect(other.user.locale).toBe("es");
+		expect(other.user.locale).toBe("en");
 	});
 
 	describe("email never proven (open-link signup) is not trusted", () => {

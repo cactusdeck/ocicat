@@ -1,6 +1,7 @@
 import {
 	API_VERSION,
 	DEFAULT_APP_NAME,
+	DEFAULT_LOCALE,
 	DEFAULT_MCP_NAME,
 	type InstanceDTO,
 	PulsoError,
@@ -132,7 +133,7 @@ export async function setup(
 				name: data.name,
 				passwordHash,
 				avatarUrl: null,
-				locale: data.locale ?? "es",
+				locale: data.locale ?? DEFAULT_LOCALE,
 				theme: "system",
 				density: "comfortable",
 				isInstanceAdmin: true,

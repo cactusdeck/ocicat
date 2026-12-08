@@ -136,10 +136,10 @@ export async function runModuleTool(
 ): Promise<ToolReply> {
 	const { name, input, call } = q;
 	const tool = ext?.tools.get(name);
-	if (!ext || !tool) throw unknownTool(call.locale);
+	if (!ext || !tool) throw unknownTool();
 	const token = call.actor.kind === "user" ? call.actor.token : undefined;
 	// Again here: the tool may come from another activation than the list.
-	if (tool.write && token?.scope !== "write") throw readOnlyToken(call.locale);
+	if (tool.write && token?.scope !== "write") throw readOnlyToken();
 	const what = `la herramienta «${name}»`;
 	const checked = await guarded(ext, call, what, async () => {
 		const parsed = await tool.input.safeParseAsync(input);
@@ -151,7 +151,7 @@ export async function runModuleTool(
 		}));
 		return { ok: false as const, issues };
 	});
-	if (!checked.ok) throw invalidArguments(checked.issues, call.locale);
+	if (!checked.ok) throw invalidArguments(checked.issues);
 	if (hook) {
 		const held = await heldBack(ext, { name, input, write: tool.write, call });
 		if (held) return held;

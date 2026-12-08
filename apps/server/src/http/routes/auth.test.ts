@@ -691,7 +691,9 @@ describe("password reset by email", () => {
 describe("body handling", () => {
 	it("answers 422 with the standard message for malformed JSON", async () => {
 		const t = await makeTestApp();
-		const res = await t.client().post<ErrorBody>("/auth/login", "{nope");
+		const res = await t
+			.client({ lang: "es" })
+			.post<ErrorBody>("/auth/login", "{nope");
 		expect(res.status).toBe(422);
 		expect(res.body.error.message).toBe(
 			"El cuerpo de la petición no es JSON válido",
@@ -700,7 +702,7 @@ describe("body handling", () => {
 
 	it("answers 413 above 100 KB", async () => {
 		const t = await makeTestApp();
-		const res = await t.client().post<ErrorBody>("/auth/login", {
+		const res = await t.client({ lang: "es" }).post<ErrorBody>("/auth/login", {
 			email: "a@b.co",
 			password: "x".repeat(101 * 1024),
 		});

@@ -75,6 +75,7 @@ async function world(
 	const script = (ip?: string) =>
 		createClient(w.t.app, w.t.config.publicUrl, {
 			origin: null,
+			lang: "es",
 			...(ip ? { ip } : {}),
 		});
 	const cookieName = sessionCookieName(w.t.config.publicUrl);
@@ -145,7 +146,8 @@ function send(
 		path,
 		agent: options.keepAlive ? new Agent({ keepAlive: true }) : false,
 		method: options.method ?? "GET",
-		headers: options.headers ?? {},
+		// The answers these tests expect are in Spanish.
+		headers: { "accept-language": "es", ...options.headers },
 	});
 	const done = new Promise<{
 		status: number;
@@ -1254,6 +1256,7 @@ describe("the 10 MB cap on a body", { timeout: 30_000 }, () => {
 	) =>
 		w.t.app.request(`${EXT}${path}`, {
 			method: "POST",
+			headers: { "accept-language": "es" },
 			body,
 			duplex: "half",
 		} as RequestInit);
@@ -1577,6 +1580,49 @@ describe("signIn is of the call that is running", { timeout: 30_000 }, () => {
 		await entered.promise;
 		await w.script().get(`${EXT}/wake`);
 		expect((await waiting).status).toBe(302);
+	});
+});
+
+describe("a module's errors in the request's language", {
+	timeout: 30_000,
+}, () => {
+	it("a plain string thrown by its route is the same in both", async () => {
+		const w = await world((routes, host) => {
+			routes.get("/plain", () => {
+				throw new host.shared.PulsoError("conflict", "Plain text");
+			});
+		});
+		for (const lang of ["es", "en"] as const) {
+			const res = await createClient(w.t.app, w.t.config.publicUrl, {
+				lang,
+			}).get<{ error: { message: string } }>(`${EXT}/plain`);
+			expect(res.status).toBe(409);
+			expect(res.body.error.message).toBe("Plain text");
+		}
+	});
+
+	it("both sides of a PulsoError its policy throws survive the way back", async () => {
+		let armed = false;
+		const policy: Policy = async (_q, next) => {
+			if (armed)
+				throw new PulsoError("forbidden", {
+					es: "El módulo no lo permite",
+					en: "The module does not allow it",
+				});
+			return next();
+		};
+		const w = await world(() => {}, { policy });
+		armed = true;
+		const path = `/workspaces/${w.ws.id}/members`;
+		const es = await w.ana.get<{ error: { message: string } }>(path, {
+			"accept-language": "es",
+		});
+		expect(es.status).toBe(403);
+		expect(es.body.error.message).toBe("El módulo no lo permite");
+		const en = await w.ana.get<{ error: { message: string } }>(path, {
+			"accept-language": "en",
+		});
+		expect(en.body.error.message).toBe("The module does not allow it");
 	});
 });
 

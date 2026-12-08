@@ -125,7 +125,7 @@ describe("host.workspaces.guardTokenWrites", { timeout: 30_000 }, () => {
 			title: "No",
 		});
 		expect(es.isError).toBe(true);
-		expect(es.text).toBe(`Sin permiso: ${TOKEN_WRITES_PAUSED}`);
+		expect(es.text).toBe(`Sin permiso: ${TOKEN_WRITES_PAUSED.es}`);
 		await w.locale("en");
 		const en = await ask(client, "add_comment", {
 			issue: w.task.ref,
@@ -166,7 +166,9 @@ describe("host.workspaces.guardTokenWrites", { timeout: 30_000 }, () => {
 			await new Promise((r) => setTimeout(r, 5));
 		stop = true;
 		await loop;
-		const paused = replies.filter((r) => r.text.includes(TOKEN_WRITES_PAUSED));
+		const paused = replies.filter((r) =>
+			r.text.includes(TOKEN_WRITES_PAUSED.es),
+		);
 		expect(paused.length).toBe(0);
 		expect(replies.filter((r) => r.isError).map((r) => r.text)).toEqual([]);
 		expect(w.t.ctx.hooks.extensionId).toBe("sample");

@@ -524,6 +524,18 @@ describe("exportTasksCsv", () => {
 		expect(full[expected.indexOf("Cycle")]).toBe("Cycle 1");
 	});
 
+	it("a person with no language of their own gets the header in English", async () => {
+		const w = await world();
+		await w.ctx.db
+			.update(users)
+			.set({ locale: "" })
+			.where(eq(users.id, w.anaId));
+		const text = await collect(
+			exportTasksCsv(w.ctx, w.ana, { workspaceId: w.ws.id }),
+		);
+		expect(header(text)).toBe(CSV_COLUMNS_EN.join(","));
+	});
+
 	it("follows the JSON rules of access", async () => {
 		const w = await world();
 		expect(

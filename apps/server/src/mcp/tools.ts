@@ -59,6 +59,7 @@ import {
 	type CreateIssueInput,
 	type CustomFieldDTO,
 	type CycleDTO,
+	DEFAULT_LOCALE,
 	type DeleteCommentInput,
 	type DeleteIssueInput,
 	type EditCommentInput,
@@ -139,7 +140,6 @@ import {
 import { loadNames } from "./names";
 import {
 	deleteNotAllowed,
-	inClientLanguage,
 	invalidArguments,
 	readOnlyToken,
 	unknownTool,
@@ -1774,8 +1774,11 @@ interface Extra {
 	signal?: AbortSignal;
 }
 
-const localeOf = async (ctx: Ctx, actor: Actor): Promise<McpLocale> =>
-	(await requireUser(ctx.db, actor)).locale === "en" ? "en" : "es";
+/** The language of the token's owner: theirs when it is one Pulso speaks, else English. */
+export async function localeOf(ctx: Ctx, actor: Actor): Promise<McpLocale> {
+	const { locale } = await requireUser(ctx.db, actor);
+	return locale === "es" || locale === "en" ? locale : DEFAULT_LOCALE;
+}
 
 /** What a tool that failed answers: never a message that was not meant for the client. */
 function failed(
@@ -1788,9 +1791,7 @@ function failed(
 		// A module's failure is already in the log, under its own id.
 		if (!(err instanceof PulsoError || err instanceof ModuleFailed))
 			ctx.log.warn(`MCP tool ${name} failed unexpectedly`);
-		return failure(
-			errorText(inClientLanguage(err, locale), locale, appNameOf(ctx)),
-		);
+		return failure(errorText(err, locale, appNameOf(ctx)));
 	} catch {
 		// A module's policy threw what cannot be read, and the SDK sends a client
 		// the message of whatever escapes a tool.
@@ -1814,7 +1815,7 @@ export async function runHeldTool(
 	asker: Actor,
 ): Promise<ToolReply> {
 	const { ctx, ext } = env;
-	let locale: McpLocale = "es";
+	let locale: McpLocale = DEFAULT_LOCALE;
 	try {
 		const actor = await currentTokenActor(ctx, asker);
 		if (actor?.kind !== "user" || !actor.token) throw unauthenticated();
@@ -1822,19 +1823,19 @@ export async function runHeldTool(
 		const { scope, workspaceId: ws } = actor.token;
 		const call: Call = { ctx, actor, ws, locale, timeZone: env.timeZone };
 		// It comes back from the module's store: `["delete_issue"]` reads as a key too.
-		if (typeof name !== "string") throw unknownTool(locale);
+		if (typeof name !== "string") throw unknownTool();
 		if (!Object.hasOwn(SPECS, name))
 			return await runModuleTool(ext, { name, input, call }, { hook: false });
 		const own = name as McpToolName;
 		const spec = SPECS[own] as Spec<McpToolName>;
-		if (spec.write && scope !== "write") throw readOnlyToken(locale);
+		if (spec.write && scope !== "write") throw readOnlyToken();
 		if (
 			own === "delete_issue" &&
 			(await getWorkspace(ctx, actor, ws)).mcpAllowDelete !== true
 		)
-			throw deleteNotAllowed(locale);
+			throw deleteNotAllowed();
 		const checked = MCP_TOOL_INPUTS[own].safeParse(input);
-		if (!checked.success) throw invalidArguments(checked.error.issues, locale);
+		if (!checked.success) throw invalidArguments(checked.error.issues);
 		return await spec.run(checked.data as Inputs[McpToolName], call);
 	} catch (err) {
 		return failed(ctx, name, err, locale);
@@ -1878,8 +1879,10 @@ export function registerTools(
 	): Promise<ToolReply> {
 		const actor = extra.authInfo?.extra?.actor as Actor | undefined;
 		if (actor?.kind !== "user" || !actor.token)
-			return failure(errorText(unauthenticated(), "es", appNameOf(env.ctx)));
-		let locale: McpLocale = "es";
+			return failure(
+				errorText(unauthenticated(), DEFAULT_LOCALE, appNameOf(env.ctx)),
+			);
+		let locale: McpLocale = DEFAULT_LOCALE;
 		try {
 			locale = await localeOf(env.ctx, actor);
 			// Not wanted any more: never start it (the extension may be gone by now).

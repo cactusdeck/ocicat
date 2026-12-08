@@ -555,7 +555,7 @@ describe("acceptInvitation", () => {
 		expect(res.user.email).toBe("nuevo@equipo.com");
 		expect(res.user).toMatchObject({
 			kind: "person",
-			locale: "es",
+			locale: "en",
 			theme: "system",
 			isInstanceAdmin: false,
 		});
@@ -818,12 +818,12 @@ describe("acceptInvitation", () => {
 		expect(res.user.emailVerified).toBe(false);
 	});
 
-	it("a new account takes the locale of the screen, never the inviter's (en inviter, es screen and default)", async () => {
+	it("a new account takes the locale of the screen, never the inviter's (es inviter, en screen and default)", async () => {
 		const ctx = await createTestCtx({ mailer: null });
 		const { admin, adminId, ws } = await setupAdmin(ctx);
 		await ctx.db
 			.update(users)
-			.set({ locale: "en" })
+			.set({ locale: "es" })
 			.where(eq(users.id, adminId));
 		const open = await createInvitation(ctx, admin, ws.id, {
 			role: "member",
@@ -833,15 +833,15 @@ describe("acceptInvitation", () => {
 			email: "a@y.co",
 			name: "A",
 			password: PW,
-			locale: "es",
+			locale: "en",
 		});
-		expect(en.user.locale).toBe("es");
+		expect(en.user.locale).toBe("en");
 		const none = await acceptInvitation(ctx, null, tokenFrom(open.url), {
 			email: "b@y.co",
 			name: "B",
 			password: PW,
 		});
-		expect(none.user.locale).toBe("es");
+		expect(none.user.locale).toBe("en");
 	});
 
 	it("a session of another email is forbidden for an email invitation", async () => {

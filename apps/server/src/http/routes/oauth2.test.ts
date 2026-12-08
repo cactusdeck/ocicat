@@ -252,6 +252,43 @@ describe("GET /oauth/authorize", () => {
 		}
 	});
 
+	it("says its error page in the browser's language, English without one", async () => {
+		const s = await boot();
+		const pair = pkce();
+		const url = authorizeQuery("nope", pair.challenge);
+		// Opened by navigation: the browser, not the app, sets the header.
+		const browser = s.anon();
+		const es = await browser.get(url, { "accept-language": "es-EC" });
+		expect(es.status).toBe(400);
+		expect(es.text).toContain('<html lang="es">');
+		expect(es.text).toContain("No se pudo conectar");
+		const en = await browser.get(url);
+		expect(en.status).toBe(400);
+		expect(en.text).toContain('<html lang="en">');
+		expect(en.text).toContain("Could not connect");
+		expect(en.res.headers.get("content-language")).toBe("en");
+		expect(en.res.headers.get("vary")).toContain("Accept-Language");
+	});
+
+	it("words error_description in English whatever the browser's language", async () => {
+		const s = await boot();
+		for (const headers of [{}, { "accept-language": "es" }] as Record<
+			string,
+			string
+		>[]) {
+			const res = await s.ana.get(
+				authorizeQuery(s.clientId, s.pair.challenge, {
+					response_type: "token",
+				}),
+				headers,
+			);
+			expect(res.status).toBe(302);
+			expect(res.res.headers.get("location")).toContain(
+				"error_description=Only%20response_type%3Dcode",
+			);
+		}
+	});
+
 	it("reports protocol errors by redirecting to the registered redirect_uri with the state", async () => {
 		const s = await boot();
 		const cases: [Record<string, string | undefined>, string][] = [

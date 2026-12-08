@@ -52,6 +52,12 @@ export interface HostApi {
 	publicUrl: string;
 	ctx: Ctx;
 	core: typeof import("@cactusdeck/pulso-core");
+	/**
+	 * Pulso's shared code. An error a person reads is given in both languages,
+	 * `new host.shared.PulsoError(code, { es, en })`: Pulso answers each request
+	 * in its language (`Accept-Language`, English without one; an MCP call in
+	 * the token owner's). A plain string is served unchanged in both.
+	 */
 	shared: typeof import("@cactusdeck/pulso-shared");
 	lib: {
 		z: typeof z;
@@ -187,8 +193,9 @@ export type LoginMethod = {
  * An MCP tool of the extension; its final name is `<id with _>_<name>`. Checked
  * and copied when the extension is activated. What `run` throws, a
  * `PulsoError` included, reaches the client as a generic error: answer an
- * expected refusal with `isError`. `call.actor` always carries a token: its
- * `can(ext.*)` needs `tokenActions`.
+ * expected refusal with `isError`, in `call.locale` (the token owner's
+ * language). `call.actor` always carries a token: its `can(ext.*)` needs
+ * `tokenActions`.
  */
 export interface ExtensionTool {
 	name: string;
@@ -320,11 +327,16 @@ export interface ExtensionParts {
 	 * Served under `/api/v1/ext/<id>/`, with paths relative to it, after Pulso's
 	 * Origin check and session (or token): a write from another origin only
 	 * gets to `publicPosts`. The session cookie, the OAuth state cookie and a
-	 * Bearer are never handed on; the module's own cookies are. A body over 10 MB is cut (413). What they throw gets Pulso's error
-	 * body (unless the app has its own `onError`), a body that fails is cut
-	 * without its message, and an unknown path is Pulso's 404. A response still
-	 * streaming 5 s into a deactivation or a shutdown is cancelled (stop feeding it there),
-	 * and a request not answered by then gets a 503.
+	 * Bearer are never handed on; the module's own cookies are. A body over
+	 * 10 MB is cut (413). What they throw gets Pulso's error body (unless the
+	 * app has its own `onError`) in the request's language: a `PulsoError`
+	 * with `{ es, en }` says the side the request asks for, and a route that
+	 * words its own answer reads the language with
+	 * `host.shared.preferredLocale(c.req.header("accept-language"))`. A body
+	 * that fails is cut without its message, and an unknown path is Pulso's
+	 * 404. A response still streaming 5 s into a deactivation or a shutdown is
+	 * cancelled (stop feeding it there), and a request not answered by then
+	 * gets a 503.
 	 */
 	routes?: ExtRoutes;
 	/**

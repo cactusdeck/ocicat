@@ -1,4 +1,4 @@
-import { PulsoError } from "@cactusdeck/pulso-shared";
+import { PulsoError, type Text } from "@cactusdeck/pulso-shared";
 import { eq } from "drizzle-orm";
 import type { Actor, Ctx } from "../ctx";
 import { workspaces } from "../db/schema";
@@ -16,8 +16,10 @@ import { recordAdminEvent } from "./adminEvents";
 /** A workspace's pause: set by `extensionId`, reaching agent members' tokens or every token. */
 export type TokenWriteGuard = { extensionId: string; who: "agents" | "all" };
 
-export const TOKEN_WRITES_PAUSED =
-	"Las escrituras con token están en pausa en este espacio: falta la extensión que las controla. Un admin puede reanudarlas en Ajustes → Agentes y MCP.";
+export const TOKEN_WRITES_PAUSED: Text = {
+	es: "Las escrituras con token están en pausa en este espacio: falta la extensión que las controla. Un admin puede reanudarlas en Ajustes → Agentes y MCP.",
+	en: "Token writes are paused in this workspace: the extension that controls them is missing. An admin can resume them in Settings → Agents and MCP.",
+};
 
 /** `details.reason` of the refusal, for the clients that say it in their own words. */
 export const TOKEN_WRITES_PAUSED_REASON = "token_writes_paused";

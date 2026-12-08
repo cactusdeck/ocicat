@@ -182,6 +182,16 @@ En una instalación, el módulo llega en un archivo `.pulsomod` firmado que el a
 - Si `beforeTool` espera, el token se mira otra vez antes de ejecutar: revocado o caducado entretanto, no se ejecuta nada.
 - `host.mcp.run` ejecuta después lo que `beforeTool` detuvo, con la misma entrada y el mismo actor, y revalida token, alcance, permisos y argumentos. Nunca lo llames dentro de `runTx`.
 
+## Errors in two languages
+
+Pulso answers every error in the language of whoever reads it: Spanish or English, English when nothing says which.
+
+- **Give both.** `new host.shared.PulsoError(code, { es, en })`. `message` is the English side and `text` holds both. A plain string, `new host.shared.PulsoError(code, "…")`, still works: it is served unchanged in both languages.
+- **HTTP.** The error body keeps its shape, `{ error: { code, message, details } }`, with `message` in the language of the request's `Accept-Language` (RFC 9110 weights; English without the header, with `*` or with another language). The answer carries `Content-Language` and `Vary: Accept-Language`. The web app always sends the language on screen. A route of the module that words its own answer reads the language with `host.shared.preferredLocale(c.req.header("accept-language"))`.
+- **Through Pulso's own routes.** What the module's policy or listener throws crosses back as a fresh error (`host.shared.readableError`) that keeps the code, both languages and the details that can be copied.
+- **MCP.** A tool answers in `call.locale`, the language of the token's owner. A refusal is still returned with `isError`, not thrown.
+- **Codes are the interface.** Compare `code` and `details` (for example `details.reason`), never `message`: its text depends on who asks.
+
 ## Marca
 
 - `brand` se lee al activar, y otra vez en cada `host.brand.set` (ver abajo). Un valor no válido se ignora con un aviso.

@@ -2,8 +2,10 @@ import {
 	type CreateProjectInput,
 	CreateProjectInput as CreateProjectInputSchema,
 	CYCLE_WEEKS_DEFAULT,
+	DEFAULT_LOCALE,
 	DEFAULT_STATUSES,
 	generateNKeysBetween,
+	type Locale,
 	type ProjectAccessDTO,
 	type ProjectDetailDTO,
 	type ProjectDTO,
@@ -371,7 +373,7 @@ export async function createProject(
 		if (taken.includes(key)) throw keyConflict(key, taken);
 		const access = await validateAccess(tx, ws.id, data);
 
-		let locale: "es" | "en" = "es";
+		let locale: Locale = DEFAULT_LOCALE;
 		if (actor.kind === "user") {
 			const [creator] = await tx
 				.select({
@@ -389,7 +391,8 @@ export async function createProject(
 				)
 				.where(eq(users.id, actor.userId))
 				.limit(1);
-			if (creator?.locale === "en") locale = "en";
+			if (creator?.locale === "es" || creator?.locale === "en")
+				locale = creator.locale;
 			if (creator)
 				await keepActorInside(
 					tx,

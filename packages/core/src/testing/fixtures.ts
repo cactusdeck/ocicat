@@ -478,6 +478,9 @@ export async function seedSetup(ctx: Ctx, overrides: Partial<SetupInput> = {}) {
 		name: "Ana",
 		email: "ana@equipo.com",
 		password: "correct horse battery",
+		// The setup screen in Spanish: what these tests were written against
+		// (without one, the first admin is English).
+		locale: "es",
 		...overrides,
 	};
 	return { ...(await setup(ctx, input)), input };

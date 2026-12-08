@@ -26,7 +26,7 @@ describe("readJson", () => {
 	});
 
 	it("rejects malformed JSON with 422 validation", async () => {
-		const res = await post(makeApp(), "{nope");
+		const res = await post(makeApp(), "{nope", { "accept-language": "es" });
 		expect(res.status).toBe(422);
 		expect(await res.json()).toEqual({
 			error: {
@@ -38,7 +38,7 @@ describe("readJson", () => {
 
 	it("rejects an oversize body with 413 (declared and streamed)", async () => {
 		const big = JSON.stringify({ x: "a".repeat(BODY_LIMIT_BYTES) });
-		const declared = await post(makeApp(), big);
+		const declared = await post(makeApp(), big, { "accept-language": "es" });
 		expect(declared.status).toBe(413);
 		expect(await declared.json()).toEqual({
 			error: { code: "too_large", message: "La petición es demasiado grande" },

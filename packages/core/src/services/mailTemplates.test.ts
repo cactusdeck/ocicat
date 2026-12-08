@@ -6,6 +6,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { instanceSettings } from "../db/schema";
 import { createTestCtx } from "../testing/harness";
+import { mailLocale } from "./mail";
 import { loadMailBrand, type MailBrand, renderMail } from "./mailTemplates";
 
 const brand: MailBrand = {
@@ -171,5 +172,15 @@ describe("loadMailBrand", () => {
 		expect(b.logoUrl).toBe(`https://pulso.test/brand/${logo}`);
 		expect(b.accent).toBe(light.accent);
 		expect(b.accentText).toBe(light.accentContrast);
+	});
+});
+
+describe("mailLocale", () => {
+	it("is the person's language, English when there is none", () => {
+		expect(mailLocale("es")).toBe("es");
+		expect(mailLocale("en")).toBe("en");
+		expect(mailLocale(undefined)).toBe("en");
+		expect(mailLocale(null)).toBe("en");
+		expect(mailLocale("fr")).toBe("en");
 	});
 });

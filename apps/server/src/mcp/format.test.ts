@@ -100,6 +100,15 @@ describe("errorText", () => {
 		expect(errorText(e, "en", "Pulso")).toMatch(new RegExp(`^${en}: `));
 	});
 
+	it("says a bilingual error's headline and body in the same language", () => {
+		const both = new PulsoError("conflict", {
+			es: "Ya existe",
+			en: "Already there",
+		});
+		expect(errorText(both, "es", "Pulso")).toBe("Conflicto: Ya existe");
+		expect(errorText(both, "en", "Pulso")).toBe("Conflict: Already there");
+	});
+
 	it("never leaks the message of an unexpected error", () => {
 		const t = errorText(
 			new Error("SQLITE_BUSY: secret path /data/x"),

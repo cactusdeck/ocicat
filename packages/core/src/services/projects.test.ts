@@ -88,7 +88,7 @@ describe("createProject", () => {
 		const sys = await createProject(ctx, { kind: "system" }, ws, {
 			name: "Sys",
 		});
-		expect(sys.statuses[0]?.name).toBe("Por hacer");
+		expect(sys.statuses[0]?.name).toBe("To do");
 	});
 
 	it("numbers a repeated derived key and rejects a repeated explicit one with a suggestion", async () => {

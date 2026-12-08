@@ -9,6 +9,7 @@ import {
 	type TaskLinkDTO,
 	type TaskSummaryDTO,
 	type TaskWarning,
+	textIn,
 	truncateByCodePoints,
 } from "@cactusdeck/pulso-shared";
 
@@ -88,7 +89,11 @@ function validList(valid: unknown): string | null {
 	return parts.length > 0 ? parts.join(", ") : null;
 }
 
-/** An actionable error: what failed, which field, what values are valid, when to retry. */
+/**
+ * An actionable error: what failed, which field, what values are valid, when
+ * to retry. Headline and body are in `locale` (a plain-string error has one
+ * body for both).
+ */
 export function errorText(
 	err: unknown,
 	locale: McpLocale,
@@ -102,7 +107,7 @@ export function errorText(
 			`Unexpected error. Try again; if it keeps failing, tell whoever runs ${app}.`,
 		);
 	const [es, en] = HEADLINE[err.code] ?? ["Error", "Error"];
-	const lines = [`${pick(locale, es, en)}: ${err.message}`];
+	const lines = [`${pick(locale, es, en)}: ${textIn(err.text, locale)}`];
 	const d = err.details ?? {};
 	const field = str(d.field);
 	if (field) lines.push(`${pick(locale, "Campo", "Field")}: ${field}`);

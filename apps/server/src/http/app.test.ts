@@ -2,18 +2,23 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { login, setup } from "@cactusdeck/pulso-core";
 import { createTestCtx } from "@cactusdeck/pulso-core/testing";
-import { PulsoError, SetupInput } from "@cactusdeck/pulso-shared";
+import { PulsoError, SetupInput, z } from "@cactusdeck/pulso-shared";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildCtx } from "../ctx";
 import { openDatabase } from "../db";
 import { tempDir, testConfig } from "../testing";
+import { createClient } from "../testing/client";
 import { createApp } from "./app";
-import { readJson } from "./body";
+import { BadRequestBody, readJson } from "./body";
 import { handleError } from "./errors";
+import { parseWith } from "./validate";
 
 afterEach(() => vi.restoreAllMocks());
+
+/** What a request sends to read the errors in Spanish. */
+const SPANISH = { "accept-language": "es" };
 
 async function makeApp(overrides = {}) {
 	const ctx = await createTestCtx();
@@ -53,7 +58,7 @@ describe("createApp", () => {
 
 	it("returns a JSON 404 for unknown API routes", async () => {
 		const { app } = await makeApp();
-		const res = await app.request("/api/v1/nope");
+		const res = await app.request("/api/v1/nope", { headers: SPANISH });
 		expect(res.status).toBe(404);
 		expect(await res.json()).toEqual({
 			error: { code: "not_found", message: "Ruta no encontrada" },
@@ -97,7 +102,7 @@ describe("createApp", () => {
 		app.get("/api/v1/crash", () => {
 			throw new Error("secret database path /etc/x");
 		});
-		const res = await app.request("/api/v1/crash");
+		const res = await app.request("/api/v1/crash", { headers: SPANISH });
 		expect(res.status).toBe(500);
 		const text = await res.text();
 		expect(JSON.parse(text)).toEqual({
@@ -111,6 +116,149 @@ describe("createApp", () => {
 		expect(String(log.mock.calls[0]?.join(" "))).toContain(
 			"secret database path",
 		);
+	});
+});
+
+describe("errors in the request's language", () => {
+	async function world() {
+		const { app } = await makeApp();
+		app.get("/api/v1/zod", () => {
+			SetupInput.parse({});
+			return new Response("unreachable");
+		});
+		app.get("/api/v1/crash", () => {
+			throw new Error("secret");
+		});
+		app.get("/api/v1/plain", () => {
+			throw new PulsoError("conflict", "Plain text");
+		});
+		app.get("/api/v1/both", () => {
+			throw new PulsoError("conflict", {
+				es: "Ya existe",
+				en: "Already there",
+			});
+		});
+		app.get("/api/v1/limit", (c) =>
+			c.json(
+				parseWith(z.coerce.number().int().min(1), c.req.query("limit"), {
+					field: "limit",
+				}),
+			),
+		);
+		app.post("/api/v1/echo", async (c) => c.json(await readJson(c)));
+		app.post("/api/v1/cut", () => {
+			throw new BadRequestBody({ es: "Se cortó", en: "It broke off" });
+		});
+		app.get("/api/v1/teapot", () => {
+			throw new HTTPException(418);
+		});
+		app.get("/api/v1/teapot-said", () => {
+			throw new HTTPException(418, { message: "I'm a teapot" });
+		});
+		const url = testConfig().publicUrl;
+		return {
+			en: createClient(app, url),
+			es: createClient(app, url, { lang: "es" }),
+		};
+	}
+
+	const messageOf = (res: { body: unknown }) =>
+		(res.body as { error: { message: string } }).error.message;
+
+	it("a missing route: English without the header, and says so", async () => {
+		const { en, es } = await world();
+		const res = await en.get("/nope");
+		expect(res.status).toBe(404);
+		expect(res.body).toEqual({
+			error: { code: "not_found", message: "Route not found" },
+		});
+		expect(res.res.headers.get("content-language")).toBe("en");
+		expect(res.res.headers.get("vary")).toContain("Accept-Language");
+		const spanish = await es.get("/nope");
+		expect(messageOf(spanish)).toBe("Ruta no encontrada");
+		expect(spanish.res.headers.get("content-language")).toBe("es");
+	});
+
+	it("follows the weights of Accept-Language", async () => {
+		const { en } = await world();
+		const res = await en.get("/nope", {
+			"accept-language": "fr-FR,es;q=0.1",
+		});
+		expect(messageOf(res)).toBe("Ruta no encontrada");
+		const english = await en.get("/nope", {
+			"accept-language": "en-US,es;q=0.9",
+		});
+		expect(messageOf(english)).toBe("Route not found");
+	});
+
+	it("broken JSON", async () => {
+		const { en, es } = await world();
+		const res = await en.post("/echo", "{nope");
+		expect(res.status).toBe(422);
+		expect(messageOf(res)).toBe("The request body is not valid JSON");
+		expect(messageOf(await es.post("/echo", "{nope"))).toBe(
+			"El cuerpo de la petición no es JSON válido",
+		);
+	});
+
+	it("a ZodError keeps its issues in both", async () => {
+		const { en, es } = await world();
+		const res = await en.get("/zod");
+		expect(res.status).toBe(422);
+		expect(messageOf(res)).toBe("Some data is not valid");
+		const spanish = await es.get("/zod");
+		expect(messageOf(spanish)).toBe("Hay datos que no son válidos");
+		for (const r of [res, spanish])
+			expect(
+				(r.body as { error: { details: { issues: unknown[] } } }).error.details
+					.issues.length,
+			).toBeGreaterThan(0);
+	});
+
+	it("an unexpected error", async () => {
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const { en, es } = await world();
+		const res = await en.get("/crash");
+		expect(res.status).toBe(500);
+		expect(messageOf(res)).toBe("Something went wrong. Try again.");
+		expect(messageOf(await es.get("/crash"))).toBe(
+			"Algo salió mal. Inténtalo de nuevo.",
+		);
+	});
+
+	it("a PulsoError: both sides of its text, a plain string in both", async () => {
+		const { en, es } = await world();
+		expect(messageOf(await en.get("/both"))).toBe("Already there");
+		expect(messageOf(await es.get("/both"))).toBe("Ya existe");
+		expect(messageOf(await en.get("/plain"))).toBe("Plain text");
+		expect(messageOf(await es.get("/plain"))).toBe("Plain text");
+	});
+
+	it("parseWith names the field in both", async () => {
+		const { en, es } = await world();
+		const res = await en.get("/limit?limit=x");
+		expect(res.status).toBe(422);
+		expect(messageOf(res).startsWith("Invalid value in «limit»")).toBe(true);
+		expect(
+			messageOf(await es.get("/limit?limit=x")).startsWith(
+				"Valor no válido en «limit»",
+			),
+		).toBe(true);
+	});
+
+	it("a body that broke its word is a 400 in both", async () => {
+		const { en, es } = await world();
+		const res = await en.post("/cut");
+		expect(res.status).toBe(400);
+		expect(messageOf(res)).toBe("It broke off");
+		expect(messageOf(await es.post("/cut"))).toBe("Se cortó");
+	});
+
+	it("an HTTPException says its own message, or a generic one in both", async () => {
+		const { en, es } = await world();
+		expect(messageOf(await en.get("/teapot"))).toBe("Invalid request");
+		expect(messageOf(await es.get("/teapot"))).toBe("Petición no válida");
+		expect(messageOf(await es.get("/teapot-said"))).toBe("I'm a teapot");
 	});
 });
 
@@ -205,7 +353,7 @@ describe("HTTP exceptions", () => {
 		app.post("/api/v1/echo", async (c) => c.json(await readJson(c)));
 		const res = await app.request("/api/v1/echo", {
 			method: "POST",
-			headers: { "content-type": "application/json" },
+			headers: { "content-type": "application/json", ...SPANISH },
 			body: "{nope",
 		});
 		expect(res.status).toBe(422);
@@ -222,7 +370,10 @@ describe("HTTP exceptions", () => {
 		app.post("/api/v1/big", () => {
 			throw new HTTPException(413);
 		});
-		const res = await app.request("/api/v1/big", { method: "POST" });
+		const res = await app.request("/api/v1/big", {
+			method: "POST",
+			headers: SPANISH,
+		});
 		expect(res.status).toBe(413);
 		expect(await res.json()).toEqual({
 			error: { code: "too_large", message: "La petición es demasiado grande" },
@@ -234,7 +385,10 @@ describe("HTTP exceptions", () => {
 		app.post("/api/v1/slow", () => {
 			throw new HTTPException(408);
 		});
-		const res = await app.request("/api/v1/slow", { method: "POST" });
+		const res = await app.request("/api/v1/slow", {
+			method: "POST",
+			headers: SPANISH,
+		});
 		expect(res.status).toBe(408);
 		expect(await res.json()).toEqual({
 			error: {

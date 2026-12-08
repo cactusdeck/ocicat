@@ -57,10 +57,10 @@ async function world(
 ) {
 	const ext = sampleExtension(options);
 	const w = await bootWork(config, { extension: ext });
-	const anon = () => w.t.client();
+	const anon = () => w.t.client({ lang: "es" });
 	/** No cookie and no Origin, like a script with a token. */
 	const script = () =>
-		createClient(w.t.app, w.t.config.publicUrl, { origin: null });
+		createClient(w.t.app, w.t.config.publicUrl, { origin: null, lang: "es" });
 	const sessions = async (userId: string) =>
 		(
 			await w.t.ctx.db

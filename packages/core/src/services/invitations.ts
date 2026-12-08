@@ -3,6 +3,7 @@ import {
 	AcceptInvitationInput as AcceptInvitationInputSchema,
 	type CreateInvitationInput,
 	CreateInvitationInput as CreateInvitationInputSchema,
+	DEFAULT_LOCALE,
 	type InvitationDTO,
 	type InvitationPreviewDTO,
 	type Locale,
@@ -46,7 +47,6 @@ import { requireUser } from "./users";
 import { parseInput } from "./validate";
 import { resolveWorkspace } from "./workspaces";
 
-const DEFAULT_LOCALE = "es";
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 type InvitationRow = typeof invitations.$inferSelect;

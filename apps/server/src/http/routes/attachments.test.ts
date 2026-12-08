@@ -81,6 +81,7 @@ async function upload(
 	name: string,
 	type: string,
 	body: Uint8Array,
+	headers: Record<string, string> = {},
 ) {
 	const res = await raw(
 		b,
@@ -88,7 +89,7 @@ async function upload(
 		"POST",
 		`/tasks/${taskId}/attachments?name=${encodeURIComponent(name)}`,
 		body,
-		{ "content-type": type },
+		{ "content-type": type, ...headers },
 	);
 	return { res, dto: (res.status === 201 ? json(res) : null) as Uploaded };
 }
@@ -259,6 +260,7 @@ describe("attachment routes", () => {
 			"big.bin",
 			"application/octet-stream",
 			new Uint8Array(ATTACHMENT_MAX_BYTES + 1),
+			{ "accept-language": "es" },
 		);
 		expect(res.status).toBe(413);
 		expect(json(res)).toEqual({

@@ -6,10 +6,10 @@ import {
 	getWorkspace,
 	isLive,
 	loadTokenByPrefix,
-	requireUser,
 } from "@cactusdeck/pulso-core";
 import {
 	cleanClientName,
+	DEFAULT_LOCALE,
 	parseToken,
 	stripToTokenAlphabet,
 	TOOL_CALLS_PER_MIN,
@@ -40,7 +40,7 @@ import {
 import { deleteNotAllowed, readOnlyToken } from "./refusals";
 import { createSessions, type McpSession } from "./sessions";
 import { answerCancelled, createLatch } from "./settle";
-import { isWriteTool, registerTools } from "./tools";
+import { isWriteTool, localeOf, registerTools } from "./tools";
 
 /** The largest `/mcp` request body: 100 tasks of 10,000 characters still fit, and so does a 1 MiB `attach_file` in base64 (1.4 MB). */
 const BODY_MAX_BYTES = 1.5 * 1024 * 1024;
@@ -101,6 +101,15 @@ function callsTool(body: unknown, name: string): boolean {
 		return false;
 	const b = body as { method?: unknown; params?: { name?: unknown } };
 	return b.method === "tools/call" && b.params?.name === name;
+}
+
+/** The language of the token's owner, English when they cannot be read. */
+async function ownerLocale(ctx: Ctx, actor: Actor): Promise<McpLocale> {
+	try {
+		return await localeOf(ctx, actor);
+	} catch {
+		return DEFAULT_LOCALE;
+	}
 }
 
 export function createMcp(options: McpOptions): Mcp {
@@ -326,19 +335,11 @@ export function createMcp(options: McpOptions): Mcp {
 				extensions,
 			)
 		) {
-			let locale: McpLocale = "es";
-			try {
-				locale =
-					(await requireUser(ctx.db, base)).locale === "en" ? "en" : "es";
-			} catch {
-				// keeps Spanish
-			}
+			const locale = await ownerLocale(ctx, base);
 			return Response.json({
 				jsonrpc: "2.0",
 				id: (body as { id?: unknown }).id ?? null,
-				result: failure(
-					errorText(readOnlyToken(locale), locale, appNameOf(ctx)),
-				),
+				result: failure(errorText(readOnlyToken(), locale, appNameOf(ctx))),
 			});
 		}
 
@@ -374,19 +375,11 @@ export function createMcp(options: McpOptions): Mcp {
 		}
 		// The SDK answers a call to a disabled tool in English: say it in the person's language.
 		if (!deleteAllowed && callsTool(body, "delete_issue")) {
-			let locale: McpLocale = "es";
-			try {
-				locale =
-					(await requireUser(ctx.db, base)).locale === "en" ? "en" : "es";
-			} catch {
-				// keeps Spanish
-			}
+			const locale = await ownerLocale(ctx, base);
 			return Response.json({
 				jsonrpc: "2.0",
 				id: (body as { id?: unknown }).id ?? null,
-				result: failure(
-					errorText(deleteNotAllowed(locale), locale, appNameOf(ctx)),
-				),
+				result: failure(errorText(deleteNotAllowed(), locale, appNameOf(ctx))),
 			});
 		}
 		const { transport, closed } = session;

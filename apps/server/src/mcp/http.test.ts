@@ -269,6 +269,27 @@ describe("MCP sessions", () => {
 	});
 });
 
+describe("refusals before a tool runs", () => {
+	it("a read token's write is refused in its owner's language, headline and body alike", async () => {
+		const r = await bootMcp();
+		const tok = await mintToken(r.ana, r.ws.id, { scope: "read" });
+		const c = await r.connect(tok.token);
+		const args = { issues: [{ project: "OPN", title: "x" }] };
+		const es = await call(c, "create_issue", args);
+		expect(es.isError).toBe(true);
+		expect(es.text).toBe(
+			"Sin permiso: Tu token es de solo lectura y esta herramienta modifica datos.",
+		);
+		const { updateProfile } = await import("@cactusdeck/pulso-core");
+		await updateProfile(r.t.ctx, r.admin, { locale: "en" });
+		const en = await call(c, "create_issue", args);
+		expect(en.isError).toBe(true);
+		expect(en.text).toBe(
+			"Not allowed: Your token is read-only and this tool changes data.",
+		);
+	});
+});
+
 describe("tool-call limit", () => {
 	it("allows 60 calls a minute per session; the 61st is an error that says when to retry", async () => {
 		const r = await bootMcp();

@@ -1,6 +1,11 @@
 import {
+	DEFAULT_LOCALE,
 	HTTP_STATUS,
+	type Locale,
 	PulsoError,
+	preferredLocale,
+	type Text,
+	textIn,
 	thrownMessage,
 	thrownStack,
 } from "@cactusdeck/pulso-shared";
@@ -21,6 +26,30 @@ export function errorBody(
 	return { error: { code, message, ...(details ? { details } : {}) } };
 }
 
+/**
+ * The language an error to this request is said in: its `Accept-Language`,
+ * English without one. The answer says which (`Content-Language`) and that it
+ * depends on the header (`Vary`), so a cache keeps one per language.
+ */
+export function languageOf(c: Context): Locale {
+	const lang = preferredLocale(c.req.header("accept-language"));
+	c.header("Content-Language", lang);
+	c.header("Vary", "Accept-Language", { append: true });
+	return lang;
+}
+
+/** The standard error body, its message `text` in `lang`. */
+function answer(
+	c: Context,
+	lang: Locale,
+	status: ContentfulStatusCode,
+	code: string,
+	text: Text | string,
+	details?: Record<string, unknown>,
+): Response {
+	return c.json(errorBody(code, textIn(text, lang), details), status);
+}
+
 // Duck-typed so the server needs no direct dependency on (and no second copy of) zod.
 function zodIssues(err: unknown): unknown[] | null {
 	if (
@@ -34,31 +63,48 @@ function zodIssues(err: unknown): unknown[] | null {
 }
 
 export function notFound(c: Context): Response {
-	return c.json(errorBody("not_found", "Ruta no encontrada"), 404);
+	return answer(c, languageOf(c), 404, "not_found", {
+		es: "Ruta no encontrada",
+		en: "Route not found",
+	});
 }
 
-function httpExceptionResponse(err: HTTPException, c: Context): Response {
-	if (err.status === 413) {
-		return c.json(
-			errorBody("too_large", "La petición es demasiado grande"),
-			413,
+const SOMETHING_WENT_WRONG: Text = {
+	es: "Algo salió mal. Inténtalo de nuevo.",
+	en: "Something went wrong. Try again.",
+};
+
+function httpExceptionResponse(
+	err: HTTPException,
+	c: Context,
+	lang: Locale,
+): Response {
+	if (err.status === 413)
+		return answer(c, lang, 413, "too_large", {
+			es: "La petición es demasiado grande",
+			en: "The request is too large",
+		});
+	if (err.status === 408)
+		return answer(c, lang, 408, "timeout", {
+			es: "La subida tardó demasiado en llegar. Inténtalo de nuevo.",
+			en: "The upload took too long to arrive. Try again.",
+		});
+	if (err.status === 400)
+		return answer(
+			c,
+			lang,
+			422,
+			"validation",
+			/json/i.test(err.message)
+				? {
+						es: "El cuerpo de la petición no es JSON válido",
+						en: "The request body is not valid JSON",
+					}
+				: {
+						es: "La petición no es válida",
+						en: "The request is not valid",
+					},
 		);
-	}
-	if (err.status === 408) {
-		return c.json(
-			errorBody(
-				"timeout",
-				"La subida tardó demasiado en llegar. Inténtalo de nuevo.",
-			),
-			408,
-		);
-	}
-	if (err.status === 400) {
-		const message = /json/i.test(err.message)
-			? "El cuerpo de la petición no es JSON válido"
-			: "La petición no es válida";
-		return c.json(errorBody("validation", message), 422);
-	}
 	const code =
 		err.status === 401
 			? "unauthenticated"
@@ -69,16 +115,18 @@ function httpExceptionResponse(err: HTTPException, c: Context): Response {
 					: err.status < 500
 						? "validation"
 						: "internal";
+	const status = err.status as ContentfulStatusCode;
 	if (code === "internal") {
 		console.error(`[pulso] http exception ${err.status}: ${err.message}`);
-		return c.json(
-			errorBody("internal", "Algo salió mal. Inténtalo de nuevo."),
-			err.status as ContentfulStatusCode,
-		);
+		return answer(c, lang, status, "internal", SOMETHING_WENT_WRONG);
 	}
-	return c.json(
-		errorBody(code, err.message || "Petición no válida"),
-		err.status as ContentfulStatusCode,
+	// Its own message (Hono's or a library's) goes as it was thrown.
+	return answer(
+		c,
+		lang,
+		status,
+		code,
+		err.message || { es: "Petición no válida", en: "Invalid request" },
 	);
 }
 
@@ -97,11 +145,8 @@ function redactPath(path: string): string {
 	return path.replace(TOKEN_SEGMENT, "/$1/[token]");
 }
 
-function internalError(c: Context): Response {
-	return c.json(
-		errorBody("internal", "Algo salió mal. Inténtalo de nuevo."),
-		500,
-	);
+function internalError(c: Context, lang: Locale): Response {
+	return answer(c, lang, 500, "internal", SOMETHING_WENT_WRONG);
 }
 
 /**
@@ -110,15 +155,17 @@ function internalError(c: Context): Response {
  * the Node listener sends the text of an error that escapes.
  */
 export function handleError(err: unknown, c: Context): Response {
+	let lang = DEFAULT_LOCALE;
 	try {
-		return answerError(err, c);
+		lang = languageOf(c);
+		return answerError(err, c, lang);
 	} catch (failed) {
 		// Both, read only through what cannot throw: the error, and why answering it failed.
 		console.error(
 			`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)} (no se pudo responder: ${thrownMessage(failed)})`,
 			thrownStack(err),
 		);
-		return internalError(c);
+		return internalError(c, lang);
 	}
 }
 
@@ -135,29 +182,41 @@ export const containThrown: MiddlewareHandler = async (c, next) => {
 	}
 };
 
-function answerError(err: unknown, c: Context): Response {
+/**
+ * The standard error body (`{ error: { code, message, details } }`), its
+ * message in the request's language: `PulsoError` and `BadRequestBody` carry
+ * both.
+ */
+function answerError(err: unknown, c: Context, lang: Locale): Response {
 	if (err instanceof PulsoError) {
 		const wait = err.details?.retryAfterSeconds;
 		if (err.code === "rate_limited" && typeof wait === "number")
 			c.header("Retry-After", String(Math.max(1, Math.ceil(wait))));
-		return c.json(
-			errorBody(err.code, err.message, err.details),
+		return answer(
+			c,
+			lang,
 			HTTP_STATUS[err.code] as ContentfulStatusCode,
+			err.code,
+			err.text,
+			err.details,
 		);
 	}
-	if (err instanceof HTTPException) return httpExceptionResponse(err, c);
+	if (err instanceof HTTPException) return httpExceptionResponse(err, c, lang);
 	if (err instanceof BadRequestBody)
-		return c.json(errorBody("validation", err.message), 400);
+		return answer(c, lang, 400, "validation", err.text);
 	const issues = zodIssues(err);
-	if (issues) {
-		return c.json(
-			errorBody("validation", "Hay datos que no son válidos", { issues }),
+	if (issues)
+		return answer(
+			c,
+			lang,
 			422,
+			"validation",
+			{ es: "Hay datos que no son válidos", en: "Some data is not valid" },
+			{ issues },
 		);
-	}
 	console.error(
 		`[pulso] unhandled error on ${c.req.method} ${redactPath(c.req.path)}: ${thrownMessage(err)}`,
 		thrownStack(err),
 	);
-	return internalError(c);
+	return internalError(c, lang);
 }

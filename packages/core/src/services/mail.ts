@@ -1,4 +1,4 @@
-import type { Locale } from "@cactusdeck/pulso-shared";
+import { DEFAULT_LOCALE, type Locale } from "@cactusdeck/pulso-shared";
 import type { Ctx, Mailer, MailMessage } from "../ctx";
 import type { DbOrTx } from "../db/types";
 
@@ -16,9 +16,9 @@ export const escapeHtml = (s: string): string =>
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;");
 
-/** The language a mail is written in: a person's `users.locale` (Spanish unless it says English). */
+/** The language a mail is written in: a person's `users.locale`, English when it names neither. */
 export const mailLocale = (locale: string | null | undefined): Locale =>
-	locale === "en" ? "en" : "es";
+	locale === "es" || locale === "en" ? locale : DEFAULT_LOCALE;
 
 /**
  * The one test of "this installation sends mail": a mailer with a

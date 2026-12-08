@@ -11,13 +11,14 @@ import {
 	registerClient,
 	revokeOAuthToken,
 } from "@cactusdeck/pulso-core";
-import { PulsoError, TokenRequest } from "@cactusdeck/pulso-shared";
+import { PulsoError, type Text, TokenRequest } from "@cactusdeck/pulso-shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { RouteDeps } from "../app";
 import { readBytes, readJson } from "../body";
 import { clientIp } from "../clientIp";
+import { languageOf } from "../errors";
 import { type AppEnv, requireActor, sessionMiddleware } from "../session";
 import { resourceUrl } from "../wellKnown";
 
@@ -25,15 +26,25 @@ const FORM_BODY_MAX = 16 * 1024;
 const PKCE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const STATE_MAX = 2000;
 
-/** Server-rendered, nothing reflected: shown when we cannot trust the redirect_uri. */
-function errorPage(c: Context, message: string, app: string): Response {
+const COULD_NOT_CONNECT: Text = {
+	es: "No se pudo conectar",
+	en: "Could not connect",
+};
+
+/**
+ * Server-rendered, nothing reflected: shown when we cannot trust the
+ * redirect_uri. A person reaches it by navigation, so it is in the browser's
+ * language (`Accept-Language`), English without one.
+ */
+function errorPage(c: Context, message: Text, app: string): Response {
+	const lang = languageOf(c);
 	c.header("Cache-Control", "no-store");
 	c.header(
 		"Content-Security-Policy",
 		"default-src 'none'; style-src 'unsafe-inline'",
 	);
 	return c.html(
-		`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(app)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1c1b19}h1{font-size:1.25rem}</style></head><body><h1>No se pudo conectar</h1><p>${message}</p></body></html>`,
+		`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(app)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1c1b19}h1{font-size:1.25rem}</style></head><body><h1>${escapeHtml(COULD_NOT_CONNECT[lang])}</h1><p>${escapeHtml(message[lang])}</p></body></html>`,
 		400,
 	);
 }
@@ -69,7 +80,7 @@ async function readParams(c: Context): Promise<Record<string, unknown>> {
 	)
 		throw new OAuthError(
 			"invalid_request",
-			"Usa application/x-www-form-urlencoded",
+			"Use application/x-www-form-urlencoded",
 		);
 	const bytes = await readBytes(c, FORM_BODY_MAX);
 	const text = new TextDecoder().decode(bytes);
@@ -81,18 +92,21 @@ async function readParams(c: Context): Promise<Record<string, unknown>> {
 		} catch {
 			// falls through
 		}
-		throw new OAuthError("invalid_request", "El cuerpo no es JSON válido");
+		throw new OAuthError("invalid_request", "The body is not valid JSON");
 	}
 	const out: Record<string, unknown> = {};
 	for (const [k, v] of new URLSearchParams(text)) {
 		if (k in out)
-			throw new OAuthError("invalid_request", `Parámetro repetido: ${k}`);
+			throw new OAuthError("invalid_request", `Repeated parameter: ${k}`);
 		out[k] = v;
 	}
 	return out;
 }
 
-/** Renders an `OAuthError` as RFC 6749 JSON; token responses are never cached. */
+/**
+ * Renders an `OAuthError` as RFC 6749 JSON; token responses are never cached.
+ * `error_description` is for the client's developer (RFC 6749): English only.
+ */
 async function oauthResponse(
 	c: Context,
 	run: () => Promise<Response>,
@@ -141,7 +155,7 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 				if (e instanceof PulsoError)
 					throw new OAuthError(
 						"invalid_client_metadata",
-						"El cuerpo debe ser JSON",
+						"The body must be JSON",
 					);
 				throw e;
 			}
@@ -154,18 +168,18 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 			const raw = await readParams(c);
 			const grant = raw.grant_type;
 			if (grant === undefined)
-				throw new OAuthError("invalid_request", "Falta grant_type");
+				throw new OAuthError("invalid_request", "grant_type is missing");
 			if (grant !== "authorization_code" && grant !== "refresh_token")
 				throw new OAuthError(
 					"unsupported_grant_type",
-					"Solo authorization_code y refresh_token",
+					"Only authorization_code and refresh_token",
 				);
 			const parsed = TokenRequest.safeParse(raw);
 			if (!parsed.success) {
 				const field = String(parsed.error.issues[0]?.path[0] ?? "");
 				throw new OAuthError(
 					field === "code_verifier" ? "invalid_grant" : "invalid_request",
-					`Parámetro no válido o ausente: ${field}`,
+					`Invalid or missing parameter: ${field}`,
 				);
 			}
 			const req = parsed.data;
@@ -175,7 +189,7 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 			)
 				throw new OAuthError(
 					"invalid_target",
-					"resource no es la URL MCP de este servidor",
+					"resource is not this server's MCP URL",
 				);
 			if (req.grant_type === "refresh_token")
 				return c.json(await refreshAccessToken(ctx, req));
@@ -187,7 +201,7 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 		oauthResponse(c, async () => {
 			const raw = await readParams(c);
 			if (typeof raw.token !== "string" || raw.token === "")
-				throw new OAuthError("invalid_request", "Falta token");
+				throw new OAuthError("invalid_request", "token is missing");
 			await revokeOAuthToken(ctx, raw.token);
 			return c.body(null, 200);
 		}),
@@ -206,30 +220,30 @@ export function oauth2Routes(deps: RouteDeps): Hono<AppEnv> {
 		if (!client)
 			return errorPage(
 				c,
-				"La aplicación que te trajo aquí no está registrada o su dirección de regreso no es válida. Vuelve a ella e inténtalo de nuevo.",
+				{
+					es: "La aplicación que te trajo aquí no está registrada o su dirección de regreso no es válida. Vuelve a ella e inténtalo de nuevo.",
+					en: "The app that brought you here is not registered or its return address is not valid. Go back to it and try again.",
+				},
 				appNameOf(ctx),
 			);
 		const state = q.state;
 		const fail = (error: string, description: string) =>
 			redirectError(c, redirectUri, error, description, state);
 		if (state !== undefined && state.length > STATE_MAX)
-			return fail("invalid_request", "state es demasiado largo");
+			return fail("invalid_request", "state is too long");
 		if (q.response_type !== "code")
-			return fail("unsupported_response_type", "Solo response_type=code");
+			return fail("unsupported_response_type", "Only response_type=code");
 		if (q.code_challenge_method !== "S256")
-			return fail("invalid_request", "PKCE con S256 es obligatorio");
+			return fail("invalid_request", "PKCE with S256 is required");
 		if (!q.code_challenge || !PKCE_CHALLENGE.test(q.code_challenge))
-			return fail("invalid_request", "code_challenge no es válido");
+			return fail("invalid_request", "code_challenge is not valid");
 		if (
 			q.resource !== undefined &&
 			q.resource !== resourceUrl(config.publicUrl)
 		)
-			return fail(
-				"invalid_target",
-				"resource no es la URL MCP de este servidor",
-			);
+			return fail("invalid_target", "resource is not this server's MCP URL");
 		if (q.scope !== undefined && q.scope.length > 200)
-			return fail("invalid_scope", "scope es demasiado largo");
+			return fail("invalid_scope", "scope is too long");
 
 		c.header("Cache-Control", "no-store");
 		const actor = c.var.actor;

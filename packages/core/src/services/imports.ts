@@ -1,5 +1,6 @@
 import {
 	DEFAULT_APP_NAME,
+	DEFAULT_LOCALE,
 	DEFAULT_STATUSES,
 	generateNKeysBetween,
 	IMPORT_ABANDONED_MS,
@@ -623,14 +624,14 @@ export async function startImport(
 					value: s.externalId,
 				});
 
-		let locale: "es" | "en" = "es";
+		let locale: "es" | "en" = DEFAULT_LOCALE;
 		if (actor.kind === "user") {
 			const [me] = await tx
 				.select({ locale: users.locale })
 				.from(users)
 				.where(eq(users.id, actor.userId))
 				.limit(1);
-			if (me?.locale === "en") locale = "en";
+			if (me?.locale === "es" || me?.locale === "en") locale = me.locale;
 		}
 
 		const now = ctx.now();

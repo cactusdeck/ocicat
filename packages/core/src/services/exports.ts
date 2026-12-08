@@ -4,6 +4,7 @@ import {
 	CSV_COLUMNS_EN,
 	CSV_MILESTONE_COLUMN,
 	csvRow,
+	DEFAULT_LOCALE,
 	type ExportMember,
 	type ExportMilestone,
 	type ExportPerson,
@@ -11,6 +12,7 @@ import {
 	type ExportTask,
 	type FieldValue,
 	formatTaskRef,
+	type Locale,
 	PULSO_EXPORT_FORMAT,
 	type PulsoExport,
 	type TaskSummaryDTO,
@@ -78,7 +80,6 @@ const JSON_PIECE_CHARS = 32 * 1024;
 export type ExportScope = { workspaceId: string } | { projectId: string };
 
 type WorkspaceRow = typeof workspaces.$inferSelect;
-type Locale = "es" | "en";
 
 /** What one export call knows about the person and the workspace. */
 interface Reader {
@@ -689,13 +690,15 @@ const word = (table: Readonly<Record<string, string>>, key: string) =>
 	table[key] ?? key;
 
 async function localeOf(ctx: Ctx, actor: Actor): Promise<Locale> {
-	if (actor.kind !== "user") return "es";
+	if (actor.kind !== "user") return DEFAULT_LOCALE;
 	const [row] = await ctx.db
 		.select({ locale: users.locale })
 		.from(users)
 		.where(eq(users.id, actor.userId))
 		.limit(1);
-	return row?.locale === "en" ? "en" : "es";
+	return row?.locale === "es" || row?.locale === "en"
+		? row.locale
+		: DEFAULT_LOCALE;
 }
 
 const instant = (ms: number | null) =>

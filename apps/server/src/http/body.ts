@@ -1,4 +1,8 @@
-import { PulsoError, tooLarge as tooLargeBody } from "@cactusdeck/pulso-shared";
+import {
+	PulsoError,
+	type Text,
+	tooLarge as tooLargeBody,
+} from "@cactusdeck/pulso-shared";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
@@ -78,9 +82,18 @@ export async function readBytes(
  * past it, or failed while arriving (the client went away). Answered with 400.
  */
 export class BadRequestBody extends Error {
-	constructor(message: string) {
-		super(message);
+	/** What the client reads, in both languages; `message` is its English side. */
+	readonly text: Text;
+
+	/** `message` as a plain string is served unchanged in both languages. */
+	constructor(message: Text | string) {
+		const text: Text =
+			typeof message === "string"
+				? { es: message, en: message }
+				: { es: message.es, en: message.en };
+		super(text.en);
 		this.name = "BadRequestBody";
+		this.text = text;
 	}
 }
 
@@ -167,10 +180,10 @@ export async function readJson<T = unknown>(
 	try {
 		return JSON.parse(text) as T;
 	} catch {
-		throw new PulsoError(
-			"validation",
-			"El cuerpo de la petición no es JSON válido",
-		);
+		throw new PulsoError("validation", {
+			es: "El cuerpo de la petición no es JSON válido",
+			en: "The request body is not valid JSON",
+		});
 	}
 }
 

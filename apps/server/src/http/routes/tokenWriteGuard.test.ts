@@ -137,11 +137,15 @@ describe("a paused agent token through REST", { timeout: 30_000 }, () => {
 		await w.pause();
 		const res = await w
 			.script()
-			.patch<ErrorBody>(`/tasks/${w.task.id}`, { title: "No" }, bearer(w.bot));
+			.patch<ErrorBody>(
+				`/tasks/${w.task.id}`,
+				{ title: "No" },
+				{ ...bearer(w.bot), "accept-language": "es" },
+			);
 		expect(res.status).toBe(403);
 		expect(res.body.error).toEqual({
 			code: "forbidden",
-			message: TOKEN_WRITES_PAUSED,
+			message: TOKEN_WRITES_PAUSED.es,
 			details: { reason: "token_writes_paused" },
 		});
 		const read = await w.script().get(`/tasks/${w.task.id}`, bearer(w.bot));
