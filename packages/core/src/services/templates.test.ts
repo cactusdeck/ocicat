@@ -138,13 +138,13 @@ describe("template CRUD", () => {
 				)
 			)?.code,
 		).toBe("validation");
-		await make(s, "Max", {
+		await make(s, "Máx", {
 			subtasks: Array.from({ length: 20 }, (_, i) => `s${i}`),
 		});
 		expect((await rejection(make(s, "  MAX ")))?.code).toBe("conflict");
 		const t2 = await make(s, "Another");
 		expect(
-			(await rejection(updateTemplate(s.ctx, s.admin, t2.id, { name: "max" })))
+			(await rejection(updateTemplate(s.ctx, s.admin, t2.id, { name: "máx" })))
 				?.code,
 		).toBe("conflict");
 		// Same name in another project is fine.
@@ -153,7 +153,7 @@ describe("template CRUD", () => {
 			key: "OTH",
 		});
 		await createTemplate(s.ctx, s.admin, other.project.id, {
-			name: "Max",
+			name: "Máx",
 			body: body(),
 		});
 		for (let i = 0; i < MAX_TEMPLATES - 2; i++) await make(s, `T${i}`);
@@ -202,8 +202,8 @@ describe("sanitising on read", () => {
 					? { options: [{ name: "A" }, { name: "B" }] }
 					: {}),
 			});
-		const text = await mk("Cliente", "text");
-		const select = await mk("Fase", "select");
+		const text = await mk("Client", "text");
+		const select = await mk("Phase", "select");
 		const person = await mk("Revisor", "person");
 		const [optA, optB] = select.options;
 		const fieldGone = await mk("Temporal", "text");

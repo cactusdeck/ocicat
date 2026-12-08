@@ -42,7 +42,7 @@ async function setup() {
 			scope: "write",
 			projectIds: null,
 			clientName: null,
-			name: "Prueba",
+			name: "Sandbox",
 			...over,
 		},
 	});
@@ -85,8 +85,8 @@ describe("a pause of agents' tokens set by «sample»", () => {
 		const { ctx, bot, task, guard, plugged } = await setup();
 		await guard({ extensionId: "sample", who: "agents" });
 		plugged("sample");
-		const saved = await updateTask(ctx, bot, task.id, { title: "Sigue" });
-		expect(saved.title).toBe("Sigue");
+		const saved = await updateTask(ctx, bot, task.id, { title: "Carries on" });
+		expect(saved.title).toBe("Carries on");
 	});
 
 	it("with no extension, the agent's token cannot update, comment or create, and says why", async () => {
@@ -149,7 +149,7 @@ describe("a pause of agents' tokens set by «sample»", () => {
 
 	it("one call with a memo reads the pause once, and a session never reads it", async () => {
 		const { ctx, ana, bot, ws, project, guard } = await setup();
-		const second = (await seedProject(ctx, { workspaceId: ws.id, key: "DOS" }))
+		const second = (await seedProject(ctx, { workspaceId: ws.id, key: "TWO" }))
 			.project;
 		await guard({ extensionId: "sample", who: "agents" });
 		const on = (projectId: string) => ({

@@ -756,7 +756,9 @@ describe("currentTokenActor", () => {
 			const given = structuredClone(w.actor);
 			Object.assign(given.token ?? {}, { clientName: sent });
 			const now = await currentTokenActor(w.ctx, given);
-			expect(now?.kind === "user" ? now.token?.clientName : "nadie").toBe(kept);
+			expect(now?.kind === "user" ? now.token?.clientName : "nobody").toBe(
+				kept,
+			);
 		},
 	);
 

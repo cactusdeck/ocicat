@@ -182,7 +182,7 @@ describe("following a project", () => {
 		expect(await followProject(s, s.cat.id)).toEqual({ state: "following" });
 		const t = await createTask(s.ctx, as(s.bob.id), {
 			projectId: s.project.id,
-			title: "Nueva",
+			title: "New",
 		});
 		await toDone(s, s.bob.id, t.id);
 		expect(await kindsOf(s, s.cat.id)).toEqual(["created", "status"]);
@@ -230,7 +230,7 @@ describe("following a project", () => {
 		expect(rows).toEqual([]);
 		await createTask(s.ctx, as(s.bob.id), {
 			projectId: s.project.id,
-			title: "Nueva",
+			title: "New",
 		});
 		expect(await kindsOf(s, s.cat.id)).toEqual([]);
 	});

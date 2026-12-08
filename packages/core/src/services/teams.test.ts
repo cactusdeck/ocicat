@@ -54,9 +54,9 @@ describe("createTeam / listTeams", () => {
 
 	it("rejects duplicate names case-insensitively and trimmed", async () => {
 		const { ctx, ana, ws } = await setupWs();
-		await createTeam(ctx, as(ana.id), ws, { name: "Design" });
+		await createTeam(ctx, as(ana.id), ws, { name: "Diseño" });
 		await expect(
-			createTeam(ctx, as(ana.id), ws, { name: " design " }),
+			createTeam(ctx, as(ana.id), ws, { name: " diseño " }),
 		).rejects.toMatchObject({
 			code: "conflict",
 			text: { es: "Ya existe un equipo con ese nombre" },
@@ -66,10 +66,10 @@ describe("createTeam / listTeams", () => {
 	it("allows the same name in another workspace", async () => {
 		const { ctx, ana, ws } = await setupWs();
 		const other = await seedWorkspace(ctx);
-		await createTeam(ctx, as(ana.id), ws, { name: "Design" });
+		await createTeam(ctx, as(ana.id), ws, { name: "Diseño" });
 		await expect(
-			createTeam(ctx, as(ana.id), other.id, { name: "Design" }),
-		).resolves.toMatchObject({ name: "Design" });
+			createTeam(ctx, as(ana.id), other.id, { name: "Diseño" }),
+		).resolves.toMatchObject({ name: "Diseño" });
 	});
 
 	it("lets members read but not manage; outsiders see not_found", async () => {
@@ -122,10 +122,10 @@ describe("updateTeam / deleteTeam", () => {
 
 	it("allows renaming a team to a case change of its own name", async () => {
 		const { ctx, ana, ws } = await setupWs();
-		const a = await seedTeam(ctx, { workspaceId: ws, name: "design" });
+		const a = await seedTeam(ctx, { workspaceId: ws, name: "diseño" });
 		await expect(
-			updateTeam(ctx, as(ana.id), a.id, { name: "Design" }),
-		).resolves.toMatchObject({ name: "Design" });
+			updateTeam(ctx, as(ana.id), a.id, { name: "Diseño" }),
+		).resolves.toMatchObject({ name: "Diseño" });
 	});
 
 	it("deletes a team and its member rows", async () => {

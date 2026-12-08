@@ -627,7 +627,7 @@ test("INSTALL_WAIT_SECONDS must be a number", () => {
 	const s = setup();
 	try {
 		const r = s.run(["--domain", "board.example.com", "--yes"], "", {
-			INSTALL_WAIT_SECONDS: "mucho",
+			INSTALL_WAIT_SECONDS: "lots",
 		});
 		assert.equal(r.code, 2, r.out);
 		assert.equal(s.calls(), "");

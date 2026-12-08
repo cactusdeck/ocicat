@@ -359,8 +359,8 @@ describe("claimTask / releaseClaim", () => {
 	it("does not lock a person: editing a claimed task still works and the claim stays", async () => {
 		const { ctx, t, a1, ana } = await world();
 		await claimTask(ctx, a1, t.id);
-		const out = await updateTask(ctx, as(ana.id), t.id, { title: "Nuevo" });
-		expect(out.title).toBe("Nuevo");
+		const out = await updateTask(ctx, as(ana.id), t.id, { title: "New" });
+		expect(out.title).toBe("New");
 		expect(out.claim?.name).toBe("Bot one");
 	});
 });

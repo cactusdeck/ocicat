@@ -13,7 +13,7 @@ export async function mintToken(
 	const res = await client.post<CreatedTokenDTO>(
 		`/workspaces/${workspaceId}/tokens`,
 		{
-			name: "Prueba",
+			name: "Sandbox",
 			scope: "write",
 			projectIds: null,
 			expiresInDays: null,

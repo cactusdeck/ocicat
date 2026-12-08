@@ -69,7 +69,7 @@ async function withTasks(n: number) {
 	for (let i = 0; i < n; i += 250)
 		await s.ctx.db.insert(tasks).values(
 			ids.slice(i, i + 250).map((id, j) => {
-				const title = `Tarea ${i + j + 1}`;
+				const title = `Task ${i + j + 1}`;
 				return {
 					id,
 					projectId: s.project.id,

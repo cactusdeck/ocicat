@@ -87,7 +87,7 @@ describe("a webhook to a name that resolves to a private address", () => {
 		});
 		const task = await createTask(ctx, actor, {
 			projectId: w.open.id,
-			title: "Tarea",
+			title: "Task",
 		});
 		await updateTask(ctx, actor, task.id, { addAssigneeIds: [agent.id] });
 

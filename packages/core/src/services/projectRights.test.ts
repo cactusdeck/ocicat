@@ -64,7 +64,7 @@ describe("ProjectDetailDTO.rights: what the viewer may do in the project", () =>
 	it("a new project tells its creator, through the same rules", async () => {
 		const w = await world();
 		const created = await createProject(w.ctx, as(w.bob.id), w.ws.id, {
-			name: "Nuevo",
+			name: "New",
 		});
 		expect(created.rights).toEqual(ALL);
 		const refusing: Policy = async ({ action }, next) =>

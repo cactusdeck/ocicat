@@ -90,7 +90,7 @@ describe("createTasks", () => {
 		const e = await rejection(
 			createTasks(ctx, as(ana.id), [
 				{ projectId: project.id, title: "Good" },
-				{ projectId: project.id, title: "Mal", statusId: "nope" },
+				{ projectId: project.id, title: "Bad", statusId: "nope" },
 			]),
 		);
 		expect(e?.code).toBe("validation");
@@ -300,7 +300,7 @@ describe("agent wake-up deliveries", () => {
 		const { ctx, ana, agent, project, t } = await world();
 		await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Nueva",
+			title: "New",
 			assigneeIds: [agent.id],
 		});
 		await updateTasks(ctx, as(ana.id), [t.id], { addAssigneeIds: [agent.id] });

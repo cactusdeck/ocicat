@@ -132,7 +132,7 @@ describe("announceExt", () => {
 	it("publishes an ext event after the commit, ids only, that clients can parse", async () => {
 		const ctx = await createTestCtx();
 		await runTx(ctx, async (tx) => {
-			announceExt(tx, { ...ev, body: "secreto" } as typeof ev);
+			announceExt(tx, { ...ev, body: "secret" } as typeof ev);
 			expect(ctx.published).toEqual([]);
 		});
 		const event = { type: "ext", ...ev };

@@ -223,7 +223,7 @@ describe("renderNotice", () => {
 
 	it("50 notices in a minute: one mail listing 20 and «and 30 more»", async () => {
 		const s = await setup();
-		for (let i = 1; i <= 50; i++) await s.assign(`Tarea ${i}`);
+		for (let i = 1; i <= 50; i++) await s.assign(`Task ${i}`);
 		expect(await outbox(s)).toHaveLength(1);
 		const m = await render(s);
 		expect(items(m)).toBe(20);

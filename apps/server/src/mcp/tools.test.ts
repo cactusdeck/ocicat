@@ -507,7 +507,7 @@ describe("update_issue, bulk_update, comments and links", () => {
 		});
 		const res = await call(c, "update_issue", {
 			issue: "OPN-1",
-			title: "Nuevo",
+			title: "New",
 			status: statuses[1]?.name,
 			addAssignees: ["me"],
 			addLabels: ["bug", "ui"],
@@ -518,7 +518,7 @@ describe("update_issue, bulk_update, comments and links", () => {
 		expect(res.isError, res.text).toBe(false);
 		expect(res.data).toMatchObject({
 			ref: "OPN-1",
-			title: "Nuevo",
+			title: "New",
 			status: statuses[1]?.name,
 			assignees: ["Ana"],
 			labels: ["bug"],
@@ -922,7 +922,7 @@ describe("types, epics, custom fields and templates", () => {
 			kind: "number",
 		});
 		await createCustomField(r.t.ctx, r.admin, r.open.id, {
-			name: "Area",
+			name: "Área",
 			kind: "text",
 		});
 		return { ...b, severity };
@@ -954,7 +954,7 @@ describe("types, epics, custom fields and templates", () => {
 				Severity: "Crítica",
 				Reviewer: "Ana",
 				Points: 3,
-				Area: "Login",
+				Área: "Login",
 			},
 		});
 		const cleared = await call(c, "update_issue", {
@@ -1257,7 +1257,7 @@ describe("types, epics, custom fields and templates", () => {
 			{ name: "Severity", type: "select", options: ["Low", "Crítica"] },
 			{ name: "Reviewer", type: "person" },
 			{ name: "Points", type: "number" },
-			{ name: "Area", type: "text" },
+			{ name: "Área", type: "text" },
 		]);
 		const full = await call(c, "list_projects", { detail: "full" });
 		const opn = items(full.data, "projects").find((p) => p.key === "OPN");
@@ -1797,7 +1797,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		const t = await call(b.c, "attach_file", {
 			issue: "OPN-1",
 			name: "build.log",
-			text: "line one\nline two",
+			text: "lïnë 1\nlïnë 2",
 		});
 		expect(t.isError, t.text).toBe(false);
 		expect(t.data).toMatchObject({ name: "build.log", size: 17 });
@@ -1806,7 +1806,7 @@ describe("parity batch 2: inbox, history and attachments", () => {
 		expect(got.isError, got.text).toBe(false);
 		expect(got.data).toMatchObject({
 			name: "build.log",
-			text: "line one\nline two",
+			text: "lïnë 1\nlïnë 2",
 		});
 		// The test clock stands still: without a tick both files share createdAt
 		// and their order would fall to their random ids.

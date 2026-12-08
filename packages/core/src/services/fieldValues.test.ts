@@ -41,11 +41,11 @@ async function setup() {
 			kind,
 			...(options ? { options } : {}),
 		});
-	const text = await mk("Cliente", "text");
+	const text = await mk("Client", "text");
 	const num = await mk("Hours", "number");
 	const date = await mk("Delivery", "date");
-	const select = await mk("Fase", "select", [
-		{ name: "Alfa" },
+	const select = await mk("Phase", "select", [
+		{ name: "Alpha" },
 		{ name: "Beta" },
 	]);
 	const person = await mk("Revisor", "person");
@@ -94,7 +94,7 @@ describe("field values", () => {
 		expect(events).toHaveLength(5);
 		expect(JSON.parse(events[0]?.data ?? "{}")).toEqual({
 			fieldId: s.text.id,
-			name: "Cliente",
+			name: "Client",
 			kind: "text",
 			from: null,
 			to: "Acme",

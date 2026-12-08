@@ -57,7 +57,7 @@ describe("a task in a milestone", () => {
 		const s = await setup();
 		const t = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Nueva",
+			title: "New",
 			milestoneId: s.m1.id,
 		});
 		expect(t.milestoneId).toBe(s.m1.id);

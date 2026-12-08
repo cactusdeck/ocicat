@@ -250,7 +250,7 @@ describe("loginWithProvider", () => {
 		await seedInvitation(ctx, {
 			workspaceId: s.workspace.id,
 			createdBy: s.user.id,
-			email: "otra@example.com",
+			email: "another@example.com",
 			token: "tok",
 		});
 		await expectError(
@@ -636,7 +636,7 @@ describe("loginWithProvider", () => {
 			const inv = await seedInvitation(ctx, {
 				workspaceId: s.workspace.id,
 				createdBy: s.user.id,
-				email: "otra@example.com",
+				email: "another@example.com",
 				token: "tok",
 			});
 			const r = await loginWithProvider(ctx, identity({ inviteToken: "tok" }));

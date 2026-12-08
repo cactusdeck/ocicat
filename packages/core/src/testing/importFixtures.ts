@@ -99,7 +99,7 @@ export function jiraCsv(opts: {
 		const key = p === 1 ? "GEN" : `GEN${p}`;
 		lines.push(
 			[
-				`Tarea ${i}`,
+				`Task ${i}`,
 				`${key}-${i}`,
 				String(100000 + i),
 				opts.type?.(i) ?? "Task",

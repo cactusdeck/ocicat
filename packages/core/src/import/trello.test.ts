@@ -153,7 +153,7 @@ describe("readTrello", () => {
 		const bundle = await readTrello(
 			JSON.stringify({
 				id: "b1",
-				name: "Tablero",
+				name: "Board",
 				lists: [{ id: "l1", name: "To Do", closed: false, pos: 1 }],
 				members: [],
 				cards: [

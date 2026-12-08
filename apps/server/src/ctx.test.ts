@@ -100,7 +100,7 @@ describe("buildCtx mail", () => {
 			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			const { user } = await setup(ctx, {
 				instanceName: "Acme",
-				workspaceName: "Equipo",
+				workspaceName: "Team",
 				name: "Ana",
 				email: "ana@x.com",
 				password: "a long password",

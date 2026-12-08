@@ -34,7 +34,7 @@ async function world() {
 		url: "https://hooks.example.com/pulso",
 		events: ["task.created"],
 	});
-	const task = (title = "Tarea") =>
+	const task = (title = "Task") =>
 		createTask(w.ctx, admin, { projectId: w.project.id, title });
 	const rows = () => w.ctx.db.select().from(webhookEventDeliveries);
 	const hook = async () =>

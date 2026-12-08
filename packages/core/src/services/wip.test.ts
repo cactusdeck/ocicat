@@ -150,7 +150,7 @@ describe("WIP warnings", () => {
 		await fill(doing.id, 1);
 		const made = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Nueva",
+			title: "New",
 			statusId: doing.id,
 		});
 		expect(made.warnings).toEqual([

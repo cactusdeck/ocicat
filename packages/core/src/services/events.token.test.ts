@@ -48,7 +48,7 @@ describe("history records where a change came from", () => {
 	it("stores token id and name, client and agent session from the actor", async () => {
 		const { ctx, task, tokenActor, events } = await setup();
 		await updateTask(ctx, tokenActor({ agentSessionId: "sess-1" }), task.id, {
-			title: "Nuevo",
+			title: "New",
 		});
 		const [e] = await events("title");
 		expect(e).toMatchObject({

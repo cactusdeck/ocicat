@@ -530,7 +530,7 @@ describe("tools and beforeTool checked on activation", () => {
 			"create_issue",
 		);
 		const res = await ask(client, "create_issue", {
-			issues: [{ project: "OPN", title: "Sigue" }],
+			issues: [{ project: "OPN", title: "Carries on" }],
 		});
 		expect(res.isError).toBe(false);
 	});

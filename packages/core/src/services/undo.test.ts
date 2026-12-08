@@ -125,11 +125,11 @@ const cases: Case[] = [
 	{
 		kind: "title",
 		change: async (w) => {
-			await updateTask(w.ctx, w.agent, w.t.id, { title: "Nuevo" });
+			await updateTask(w.ctx, w.agent, w.t.id, { title: "New" });
 			return w.t.id;
 		},
 		interfere: async (w, id) => {
-			await updateTask(w.ctx, as(w.bob.id), id, { title: "De Bob" });
+			await updateTask(w.ctx, as(w.bob.id), id, { title: "From Bob" });
 		},
 		restored: async (w, id) => (await w.row(id)).title === "Original",
 	},

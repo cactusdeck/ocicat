@@ -33,7 +33,7 @@ and change tasks. Prepare it once:
 
 Scenario s23 creates the label `ux-review`: a second run on the same instance needs it deleted first.
 Scenarios s30 to s34 plan cycles and milestones: s30 and s33 create a cycle that starts today, s31 a named cycle in 2099,
-s32 the milestone `Lanzamiento` and s34 the milestone `Beta s34`; a second run needs those cycles and milestones deleted from the web first.
+s32 the milestone `Launch` and s34 the milestone `Beta s34`; a second run needs those cycles and milestones deleted from the web first.
 Scenario s35 reads a task with a pull request linked from GitHub. Its setup has a `github_pr` step (no MCP tool
 creates links): the harness sends a signed `pull_request` event, as GitHub would, to the events address of a GitHub
 integration of the throwaway Pulso. Connect one in Settings, Integrations, GitHub (any name), and give the address and

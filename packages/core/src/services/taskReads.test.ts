@@ -57,7 +57,7 @@ describe("getTask / resolveTask", () => {
 		const secret = await seedTask(ctx, {
 			projectId: hiddenProject.project.id,
 			statusId: hiddenProject.statuses[0]?.id ?? "",
-			title: "Secreto",
+			title: "Secret",
 		});
 		const t = await createTask(ctx, as(ana.id), {
 			projectId: project.id,
@@ -331,7 +331,7 @@ describe("listTasks", () => {
 		const { ctx, ana, project, made, status } = await seven();
 		await createTask(ctx, as(ana.id), {
 			projectId: project.id,
-			title: "Hecha",
+			title: "Done one",
 			parentId: made[0]?.id,
 			statusId: status("Hecho").id,
 			assigneeIds: [ana.id],

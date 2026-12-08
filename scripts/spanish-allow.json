@@ -1024,6 +1024,41 @@
 			"path": "apps/server/src/extensions/testing/sampleExtension.ts",
 			"text": "Enviado con Sample",
 			"why": "the Spanish side of a bilingual text, under test"
+		},
+		{
+			"path": "apps/server/src/mcp/tools.test.ts",
+			"text": "Área",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "packages/core/src/services/refs.test.ts",
+			"text": "Diseño",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "packages/core/src/services/refs.test.ts",
+			"text": "diseno",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "packages/core/src/services/teams.test.ts",
+			"text": "Diseño",
+			"why": "a name with ñ matched in another case, under test"
+		},
+		{
+			"path": "packages/core/src/services/teams.test.ts",
+			"text": "diseño",
+			"why": "a name with ñ matched in another case, under test"
+		},
+		{
+			"path": "packages/core/src/services/templates.test.ts",
+			"text": "Máx",
+			"why": "accent and case insensitive matching of a name, under test"
+		},
+		{
+			"path": "packages/core/src/services/templates.test.ts",
+			"text": "máx",
+			"why": "accent and case insensitive matching of a name, under test"
 		}
 	]
 }

@@ -131,7 +131,7 @@ async function boot(
 		headers: json,
 		body: JSON.stringify({
 			instanceName: "Sonda",
-			workspaceName: "Equipo",
+			workspaceName: "Team",
 			name: "Ana",
 			email: "ana@example.com",
 			password: "a long password",

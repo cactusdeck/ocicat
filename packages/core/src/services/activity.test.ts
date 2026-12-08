@@ -100,7 +100,7 @@ describe("listActivity", () => {
 	it("one update changing three fields lists its events in a stable order, across pages without skips or repeats", async () => {
 		const { ctx, ana, task } = await setup();
 		await updateTask(ctx, as(ana.id), task.id, {
-			title: "Nuevo",
+			title: "New",
 			priority: "high",
 			estimate: 3,
 		});
@@ -222,7 +222,7 @@ describe("listActivity", () => {
 describe("no access means not_found at every door", () => {
 	it("activity, people picker, relation and mention for someone without access", async () => {
 		const { ctx, ana, ws, project, task } = await setup();
-		await createComment(ctx, as(ana.id), task.id, { body: "secreto" });
+		await createComment(ctx, as(ana.id), task.id, { body: "secret" });
 		const { setProjectAccess } = await import("./projects");
 		await setProjectAccess(ctx, as(ana.id), project.id, {
 			visibility: "restricted",

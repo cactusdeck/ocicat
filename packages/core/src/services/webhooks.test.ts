@@ -66,7 +66,7 @@ async function world() {
 			.select()
 			.from(webhookEventDeliveries)
 			.orderBy(webhookEventDeliveries.createdAt, webhookEventDeliveries.id);
-	const task = (title = "Tarea") =>
+	const task = (title = "Task") =>
 		createTask(w.ctx, admin, { projectId: w.project.id, title });
 	return { ...w, admin, hook, deliveries, task };
 }
@@ -338,7 +338,7 @@ describe("what queues a delivery", () => {
 		await w.hook();
 		const t = await createTask(w.ctx, w.admin, {
 			projectId: w.project.id,
-			title: "Nueva",
+			title: "New",
 			assigneeIds: [w.bob.id],
 		});
 		const rows = await w.deliveries();
@@ -586,7 +586,7 @@ describe("the body, built when it is sent", () => {
 		const w = await world();
 		const t = await w.task();
 		await w.hook();
-		await updateTask(w.ctx, w.admin, t.id, { title: "Nuevo" });
+		await updateTask(w.ctx, w.admin, t.id, { title: "New" });
 		const [updated] = await w.deliveries();
 		expect(await buildWebhookBody(w.ctx, expectDefined(updated))).toMatchObject(
 			{ event: "task.updated", changes: ["title"] },
@@ -594,7 +594,7 @@ describe("the body, built when it is sent", () => {
 		await deleteTask(w.ctx, w.admin, t.id);
 		const [, deleted] = await w.deliveries();
 		expect(await buildWebhookBody(w.ctx, expectDefined(deleted))).toMatchObject(
-			{ event: "task.deleted", task: { id: t.id, title: "Nuevo" } },
+			{ event: "task.deleted", task: { id: t.id, title: "New" } },
 		);
 		// The task is in the trash now: its earlier update is no longer sent.
 		expect(await buildWebhookBody(w.ctx, expectDefined(updated))).toBeNull();

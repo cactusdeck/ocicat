@@ -48,7 +48,7 @@ describe("renderMail", () => {
 		const { html } = renderMail(
 			{ ...brand, accent: "#ffeb3b", accentText: "#1c1c1c" },
 			"es",
-			[{ kind: "button", text: "Abrir", url: "https://pulso.test/x" }],
+			[{ kind: "button", text: "Open", url: "https://pulso.test/x" }],
 		);
 		expect(html).toMatch(/background(-color)?:\s*#ffeb3b/);
 		expect(html).toMatch(/[^-]color:\s*#1c1c1c/);
@@ -72,7 +72,7 @@ describe("renderMail", () => {
 
 	it("never links anything that is not http(s)", () => {
 		const { html, text } = renderMail(brand, "es", [
-			{ kind: "button", text: "Mal", url: "javascript:alert(1)" },
+			{ kind: "button", text: "Bad", url: "javascript:alert(1)" },
 			{ kind: "list", items: [{ text: "Other", url: "data:text/html,x" }] },
 		]);
 		expect(html).not.toContain("javascript:");

@@ -64,7 +64,7 @@ async function world() {
 		color: "red",
 	});
 	const field = await core.createCustomField(ctx, admin, project.id, {
-		name: "Cliente",
+		name: "Client",
 		kind: "text",
 	});
 	const template = await core.createTemplate(ctx, admin, project.id, {
@@ -330,7 +330,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	createProject: [
-		(w, a) => core.createProject(w.ctx, a, w.ws.id, { name: "Nuevo" }),
+		(w, a) => core.createProject(w.ctx, a, w.ws.id, { name: "New" }),
 		true,
 	],
 	createStatus: [
@@ -344,7 +344,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	],
 	createTask: [
 		(w, a) =>
-			core.createTask(w.ctx, a, { projectId: w.project.id, title: "Nueva" }),
+			core.createTask(w.ctx, a, { projectId: w.project.id, title: "New" }),
 		true,
 	],
 	createTasks: [
@@ -539,7 +539,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	undoEvent: [(w, a) => core.undoEvent(w.ctx, a, "nope"), true],
 	undoSession: [(w, a) => core.undoSession(w.ctx, a, "nope"), true],
 	updateAgent: [
-		(w, a) => core.updateAgent(w.ctx, a, w.agent.id, { name: "Nuevo" }),
+		(w, a) => core.updateAgent(w.ctx, a, w.agent.id, { name: "New" }),
 		false,
 	],
 	updateComment: [
@@ -629,7 +629,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	updateTemplate: [
-		(w, a) => core.updateTemplate(w.ctx, a, w.template.id, { name: "Nueva" }),
+		(w, a) => core.updateTemplate(w.ctx, a, w.template.id, { name: "New" }),
 		true,
 	],
 	updateTask: [
@@ -660,7 +660,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 		false,
 	],
 	updateWorkspace: [
-		(w, a) => core.updateWorkspace(w.ctx, a, w.ws.id, { name: "Nuevo" }),
+		(w, a) => core.updateWorkspace(w.ctx, a, w.ws.id, { name: "New" }),
 		false,
 	],
 	updateWorkspaceAppearance: [
@@ -672,7 +672,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	createWebhook: [
 		(w, a) =>
 			core.createWebhook(w.ctx, a, w.ws.id, {
-				url: "https://hooks.example.com/otro",
+				url: "https://hooks.example.com/other",
 				events: ["task.updated"],
 			}),
 		false,

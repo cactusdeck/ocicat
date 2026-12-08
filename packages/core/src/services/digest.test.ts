@@ -356,7 +356,7 @@ describe("buildDigest", () => {
 		at(s.ctx, "2026-01-09T09:00:00Z");
 		const fresh = await createTask(s.ctx, as(s.ana.id), {
 			projectId: s.project.id,
-			title: "Nueva",
+			title: "New",
 			assigneeIds: [s.bob.id],
 			dueDate: DAY1,
 		});

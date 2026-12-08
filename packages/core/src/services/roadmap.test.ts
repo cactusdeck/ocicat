@@ -108,9 +108,9 @@ describe("listRoadmap", () => {
 			name: "Old",
 			closedAt: 3,
 		});
-		await seedMilestone(s.ctx, { workspaceId: s.ws.id, name: "Sin fecha" });
+		await seedMilestone(s.ctx, { workspaceId: s.ws.id, name: "No date" });
 		const road = await listRoadmap(s.ctx, s.member, s.ws.id);
-		expect(road.milestones.map((m) => m.name)).toEqual(["Beta", "Sin fecha"]);
+		expect(road.milestones.map((m) => m.name)).toEqual(["Beta", "No date"]);
 		expect(road.milestones[0]?.progress.percent).toBe(0);
 	});
 

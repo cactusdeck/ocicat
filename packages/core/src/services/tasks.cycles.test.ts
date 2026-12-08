@@ -57,7 +57,7 @@ describe("a task in a cycle", () => {
 		const s = await setup();
 		const t = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Nueva",
+			title: "New",
 			cycleId: s.c1.id,
 		});
 		expect(t.cycleId).toBe(s.c1.id);

@@ -156,7 +156,7 @@ describe("live connection with a Bearer token", () => {
 		const r = await bootRealtime();
 		const expiring = await mintToken(r.bea.client, r.ws.id, {
 			expiresInDays: 7,
-			name: "Caduca",
+			name: "Expiring",
 		});
 		const s1 = await connectToken(r, expiring.token);
 		r.t.ctx.advance(8 * 24 * 60 * 60 * 1000);

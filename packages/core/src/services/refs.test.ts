@@ -33,7 +33,7 @@ async function world() {
 		title: "One more",
 	});
 	const bug = await seedLabel(ctx, { workspaceId: ws.id, name: "Bug" });
-	const accent = await seedLabel(ctx, { workspaceId: ws.id, name: "Design" });
+	const accent = await seedLabel(ctx, { workspaceId: ws.id, name: "Diseño" });
 	const token = (
 		projectIds: string[] | null,
 		userId = ana.id,
@@ -218,14 +218,14 @@ describe("resolveRefs", () => {
 	it("labels by name (accents/case) and id; unknown lists the labels", async () => {
 		const { ctx, a, ws, bug, accent } = await world();
 		const r = await resolveRefs(ctx, a, ws.id, {
-			labels: ["BUG", "design", bug.id],
+			labels: ["BUG", "diseno", bug.id],
 		});
 		expect(r.labels).toEqual([bug.id, accent.id]);
 		const e = await rejection(resolveRefs(ctx, a, ws.id, { labels: ["zzz"] }));
 		expect(e?.details?.field).toBe("labels");
 		expect(validOf<{ name: string }>(e).map((v) => v.name)).toEqual([
 			"Bug",
-			"Design",
+			"Diseño",
 		]);
 	});
 

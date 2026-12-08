@@ -11,9 +11,9 @@ async function setup() {
 	const s = await setupTasks();
 	const admin = as(s.ana.id);
 	const select = await createCustomField(s.ctx, admin, s.project.id, {
-		name: "Fase",
+		name: "Phase",
 		kind: "select",
-		options: [{ name: "Alfa" }, { name: "Beta" }],
+		options: [{ name: "Alpha" }, { name: "Beta" }],
 	});
 	const person = await createCustomField(s.ctx, admin, s.project.id, {
 		name: "Revisor",
@@ -221,9 +221,9 @@ describe("cf: filters", () => {
 		const w = await setupTasks({ visibility: "restricted" });
 		const admin = as(w.ana.id);
 		const field = await createCustomField(w.ctx, admin, w.project.id, {
-			name: "Fase",
+			name: "Phase",
 			kind: "select",
-			options: [{ name: "Alfa" }],
+			options: [{ name: "Alpha" }],
 		});
 		const guest = await seedUser(w.ctx, { name: "Gus" });
 		await seedMembership(w.ctx, {

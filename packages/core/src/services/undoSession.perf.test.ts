@@ -62,7 +62,7 @@ async function baseWorld(description = "") {
 	const ranks = generateNKeysBetween(null, null, TASKS);
 	await s.ctx.db.insert(tasks).values(
 		Array.from({ length: TASKS }, (_, i) => {
-			const title = `Tarea ${i + 1}`;
+			const title = `Task ${i + 1}`;
 			return {
 				id: `p-${i + 1}`,
 				projectId: s.project.id,
@@ -114,7 +114,7 @@ async function mixedSession() {
 			agent: { addAssigneeIds: [w.carol.id] },
 			ana: { removeAssigneeIds: [w.carol.id] },
 		},
-		{ agent: { title: "Revisada" }, ana: { title: "Reviewed by Ana" } },
+		{ agent: { title: "Reviewed" }, ana: { title: "Reviewed by Ana" } },
 		{
 			agent: { fields: { [field.id]: "note from the agent" } },
 			ana: { fields: { [field.id]: "note from Ana" } },

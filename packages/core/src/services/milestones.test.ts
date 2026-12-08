@@ -216,14 +216,14 @@ describe("who sees milestones", () => {
 	it("answers not_found to a guest on every route, and to a stranger", async () => {
 		const s = await setup();
 		const m = await createMilestone(s.ctx, s.admin, s.ws.id, {
-			name: "Secreto",
+			name: "Secret",
 		});
 		for (const who of [s.guest, s.stranger]) {
 			const codes = await Promise.all([
 				rejection(listMilestones(s.ctx, who, s.ws.id, {})),
 				rejection(getMilestone(s.ctx, who, m.id)),
-				rejection(createMilestone(s.ctx, who, s.ws.id, { name: "Nuevo" })),
-				rejection(updateMilestone(s.ctx, who, m.id, { name: "Nuevo" })),
+				rejection(createMilestone(s.ctx, who, s.ws.id, { name: "New" })),
+				rejection(updateMilestone(s.ctx, who, m.id, { name: "New" })),
 				rejection(deleteMilestone(s.ctx, who, m.id)),
 			]);
 			expect(codes.map((e) => e?.code)).toEqual(Array(5).fill("not_found"));

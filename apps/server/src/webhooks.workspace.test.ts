@@ -76,7 +76,7 @@ async function world(url: string) {
 		isSelf: () => false,
 		log: (line) => logs.push(line),
 	});
-	const task = (title = "Tarea") =>
+	const task = (title = "Task") =>
 		createTask(ctx, actor, { projectId: w.open.id, title });
 	const rows = () => ctx.db.select().from(webhookEventDeliveries);
 	const hook = async () => (await ctx.db.select().from(webhooks))[0];

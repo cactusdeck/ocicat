@@ -802,7 +802,7 @@ describe("the neutral sample's brand", () => {
 			{
 				inviteUrl: "https://pulso.test/invite/x",
 				inviterName: "<b>Ana</b>",
-				workspaceName: "Equipo",
+				workspaceName: "Team",
 			},
 		);
 		expect(mail.subject).toBe("Sample: invitation");

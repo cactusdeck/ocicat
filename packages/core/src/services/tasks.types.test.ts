@@ -186,7 +186,7 @@ describe("epics", () => {
 		await deleteTask(s.ctx, s.actor, gone.id);
 		const selfEpic = await createTask(s.ctx, s.actor, {
 			projectId: s.project.id,
-			title: "Yo",
+			title: "Me",
 			type: "epic",
 		});
 		const cases: [string, () => Promise<unknown>][] = [

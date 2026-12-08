@@ -94,7 +94,7 @@ async function bulkTasks(
 		number: 1000 + i,
 		title: `T${i}`,
 		searchText: `t${i}`,
-		description: "secreto",
+		description: "secret",
 		statusId,
 		priority: "none",
 		rank,
@@ -587,7 +587,7 @@ describe("ProjectDetailDTO.canShare: whether the viewer may share", () => {
 	it("a new project tells its creator", async () => {
 		const w = await world();
 		const created = await createProject(w.ctx, w.admin, w.ws.id, {
-			name: "Nuevo",
+			name: "New",
 		});
 		expect(created.canShare).toBe(true);
 		const byMember = await createProject(w.ctx, as(w.bob.id), w.ws.id, {

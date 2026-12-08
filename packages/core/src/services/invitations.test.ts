@@ -550,7 +550,7 @@ describe("acceptInvitation", () => {
 			teamIds: [team.id],
 		});
 		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
-			name: "Nuevo",
+			name: "New",
 			password: PW,
 		});
 		expect(res.user.email).toBe("new@team.com");
@@ -730,7 +730,7 @@ describe("acceptInvitation", () => {
 		});
 		expect(inv.emailed).toBe(false);
 		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
-			name: "Nuevo",
+			name: "New",
 			password: PW,
 		});
 		expect(res.user.emailVerified).toBe(false);
@@ -746,7 +746,7 @@ describe("acceptInvitation", () => {
 		});
 		expect(inv.emailed).toBe(true);
 		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
-			name: "Nuevo",
+			name: "New",
 			password: PW,
 		});
 		expect(res.user.emailVerified).toBe(true);
@@ -770,7 +770,7 @@ describe("acceptInvitation", () => {
 		const [row] = await ctx.db.select().from(invitations);
 		expect(row?.emailedAt).toBeNull();
 		const res = await acceptInvitation(ctx, null, tokenFrom(inv.url), {
-			name: "Nuevo",
+			name: "New",
 			password: PW,
 		});
 		expect(res.user.emailVerified).toBe(false);

@@ -180,7 +180,7 @@ async function everyKindSession(n: number) {
 	const admin = as(s.ana.id);
 	const carol = await seedUser(s.ctx, { name: "Carol" });
 	await seedMembership(s.ctx, { workspaceId: s.ws.id, userId: carol.id });
-	const two = await seedProject(s.ctx, { workspaceId: s.ws.id, key: "DOS" });
+	const two = await seedProject(s.ctx, { workspaceId: s.ws.id, key: "TWO" });
 	const status2 = (name: string) =>
 		expectDefined(
 			two.statuses.find((x) => x.name === name),
@@ -308,7 +308,7 @@ async function everyKindSession(n: number) {
 			const some = mine.filter((m) => m.at === at).map((m) => m.id);
 			if (some.length === 0) continue;
 			const patch = {
-				title: { title: "Revisada" },
+				title: { title: "Reviewed" },
 				description: { description: "With more detail" },
 				status: { statusId: at.started },
 				priority: { priority: "high" as const },
@@ -398,7 +398,7 @@ describe("undoSession: size limits", () => {
 		for (const patch of [
 			{ statusId: s.status("Hecho").id },
 			{ priority: "high" as const },
-			{ title: "Revisada" },
+			{ title: "Reviewed" },
 		])
 			for (const some of bulks(ids))
 				await updateTasks(s.ctx, agent, some, patch);

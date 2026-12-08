@@ -148,10 +148,10 @@ describe("updateWorkspace", () => {
 			updateWorkspace(ctx, as(bob.id), workspace.id, { name: "X" }),
 		).rejects.toMatchObject({ code: "forbidden" });
 		const updated = await updateWorkspace(ctx, as(user.id), workspace.slug, {
-			name: "Nuevo",
+			name: "New",
 			slug: "new",
 		});
-		expect(updated).toMatchObject({ name: "Nuevo", slug: "new" });
+		expect(updated).toMatchObject({ name: "New", slug: "new" });
 		expect((await getWorkspace(ctx, as(user.id), "new")).id).toBe(workspace.id);
 	});
 

@@ -43,16 +43,16 @@ describe("custom field definitions", () => {
 	it("creates, lists in order, renames, moves and announces", async () => {
 		const s = await setup();
 		const a = await createCustomField(s.ctx, s.admin, s.project.id, {
-			name: "Cliente",
+			name: "Client",
 			kind: "text",
 		});
 		const b = await createCustomField(s.ctx, s.admin, s.project.id, {
-			name: "Fase",
+			name: "Phase",
 			kind: "select",
-			options: [{ name: "Alfa", color: "red" }, { name: "Beta" }],
+			options: [{ name: "Alpha", color: "red" }, { name: "Beta" }],
 		});
 		expect(b.options.map((o) => [o.name, o.color])).toEqual([
-			["Alfa", "red"],
+			["Alpha", "red"],
 			["Beta", "gray"],
 		]);
 		expect(a.options).toEqual([]);
@@ -68,7 +68,7 @@ describe("custom field definitions", () => {
 			(await listCustomFields(s.ctx, s.member, s.project.id)).map(
 				(f) => f.name,
 			),
-		).toEqual(["Fase", "Company"]);
+		).toEqual(["Phase", "Company"]);
 		expect(liveOps(s)).toEqual(["fields", "fields", "fields", "fields"]);
 	});
 
@@ -135,7 +135,7 @@ describe("custom field definitions", () => {
 	it("caps options at 50 and rejects options on other kinds or repeated names", async () => {
 		const s = await setup();
 		const f = await createCustomField(s.ctx, s.admin, s.project.id, {
-			name: "Fase",
+			name: "Phase",
 			kind: "select",
 			options: Array.from({ length: 50 }, (_, i) => ({ name: `O${i}` })),
 		});
@@ -192,7 +192,7 @@ describe("custom field definitions", () => {
 	it("never changes the kind: the input has no such key", async () => {
 		const s = await setup();
 		const f = await createCustomField(s.ctx, s.admin, s.project.id, {
-			name: "Cliente",
+			name: "Client",
 			kind: "text",
 		});
 		const out = await rejection(
@@ -211,9 +211,9 @@ describe("custom field definitions", () => {
 	it("edits options and counts usage before deleting an option or the field", async () => {
 		const s = await setup();
 		const f = await createCustomField(s.ctx, s.admin, s.project.id, {
-			name: "Fase",
+			name: "Phase",
 			kind: "select",
-			options: [{ name: "Alfa" }, { name: "Beta" }],
+			options: [{ name: "Alpha" }, { name: "Beta" }],
 		});
 		const [alfa, beta] = f.options;
 		if (!alfa || !beta) throw new Error("options");

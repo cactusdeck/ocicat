@@ -138,7 +138,7 @@ describe("createProject", () => {
 		const { ctx, ws, add } = await setupWs();
 		const m = await add("member");
 		const p = await createProject(ctx, as(m.id), ws, {
-			name: "Secreto",
+			name: "Secret",
 			visibility: "restricted",
 		});
 		expect((await getProjectAccess(ctx, as(m.id), p.id)).memberIds).toEqual([
@@ -152,7 +152,7 @@ describe("createProject", () => {
 		const m = await add("member");
 		const team = await seedTeam(ctx, { workspaceId: ws, memberIds: [m.id] });
 		const viaTeam = await createProject(ctx, as(m.id), ws, {
-			name: "Equipo",
+			name: "Team",
 			visibility: "restricted",
 			teamIds: [team.id],
 		});
@@ -226,7 +226,7 @@ describe("resolveProject / updateProject", () => {
 		const a = await createProject(ctx, as(ana.id), ws, { name: "Alfa" });
 		const b = await createProject(ctx, as(ana.id), ws, { name: "Beta" });
 		await expect(
-			updateProject(ctx, as(ana.id), b.id, { key: a.key, name: "Nuevo" }),
+			updateProject(ctx, as(ana.id), b.id, { key: a.key, name: "New" }),
 		).rejects.toMatchObject({
 			code: "conflict",
 			details: { field: "key", suggestion: expect.stringMatching(/^ALF\d$/) },
@@ -271,13 +271,13 @@ describe("resolveProject / updateProject", () => {
 		const { ctx, ana, ws, code } = await setupWs();
 		const p = await createProject(ctx, as(ana.id), ws, { name: "Pulso" });
 		const u = await updateProject(ctx, as(ana.id), p.id, {
-			name: "Nuevo",
+			name: "New",
 			color: "blue",
 			icon: "rocket",
 			description: "hello",
 		});
 		expect(u).toMatchObject({
-			name: "Nuevo",
+			name: "New",
 			color: "blue",
 			icon: "rocket",
 			description: "hello",
@@ -308,7 +308,7 @@ describe("hidden projects", () => {
 		const m = await add("member");
 		const g = await add("guest");
 		const p = await createProject(ctx, as(ana.id), ws, {
-			name: "Secreto",
+			name: "Secret",
 			visibility: "restricted",
 		});
 		for (const who of [m, g]) {

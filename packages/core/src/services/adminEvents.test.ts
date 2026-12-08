@@ -343,12 +343,11 @@ const CASES: Case[] = [
 	{
 		kind: "agent.updated",
 		service: "updateAgent",
-		run: (w: World) =>
-			updateAgent(w.ctx, w.admin, w.agent.id, { name: "Nuevo" }),
+		run: (w: World) => updateAgent(w.ctx, w.admin, w.agent.id, { name: "New" }),
 		expected: (w: World) => ({
 			...ws(w),
 			targetId: w.agent.id,
-			data: { name: "Nuevo" },
+			data: { name: "New" },
 		}),
 	},
 	{
@@ -416,13 +415,12 @@ const CASES: Case[] = [
 	{
 		kind: "project.created",
 		service: "createProject",
-		run: (w: World) =>
-			createProject(w.ctx, w.admin, w.ws.id, { name: "Nuevo" }),
+		run: (w: World) => createProject(w.ctx, w.admin, w.ws.id, { name: "New" }),
 		expected: (w, r) => ({
 			...ws(w),
 			projectId: (r as { id: string }).id,
 			targetId: (r as { id: string }).id,
-			data: { name: "Nuevo" },
+			data: { name: "New" },
 		}),
 	},
 	{

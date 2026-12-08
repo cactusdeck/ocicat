@@ -18,7 +18,7 @@ function recorder() {
 describe("q.call: the identity of one service call, shown to policies", () => {
 	it("is the same for every check of one call and another one in the next call", async () => {
 		const w = await setupTasks();
-		for (const key of ["DOS", "TRE", "CUA"])
+		for (const key of ["TWO", "THR", "FOU"])
 			await seedProject(w.ctx, { workspaceId: w.ws.id, key });
 		const r = recorder();
 		const ctx: Ctx = { ...w.ctx, policies: [r.policy] };

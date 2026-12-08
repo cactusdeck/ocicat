@@ -75,7 +75,7 @@ async function run(
 	const ranks = generateNKeysBetween(null, null, TASKS);
 	await s.ctx.db.insert(tasks).values(
 		Array.from({ length: TASKS }, (_, i) => {
-			const title = `Tarea ${i + 1}`;
+			const title = `Task ${i + 1}`;
 			return {
 				id: `r1-${i + 1}`,
 				projectId: s.project.id,

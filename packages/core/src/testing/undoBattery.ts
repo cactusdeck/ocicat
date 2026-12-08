@@ -254,7 +254,7 @@ export async function buildBatteryWorld(
 		events: [...WEBHOOK_EVENTS],
 	});
 	const p1 = await createProject(ctx, admin, ws, { name: "One", key: "ONE" });
-	const p2 = await createProject(ctx, admin, ws, { name: "Dos", key: "DOS" });
+	const p2 = await createProject(ctx, admin, ws, { name: "Two", key: "TWO" });
 	const labelIds: string[] = [];
 	for (const name of ["bug", "ux", "api", "docs"])
 		labelIds.push(
@@ -268,7 +268,7 @@ export async function buildBatteryWorld(
 		}),
 		await createCustomField(ctx, admin, p1.id, { name: "Day", kind: "date" }),
 		await createCustomField(ctx, admin, p1.id, {
-			name: "Equipo",
+			name: "Team",
 			kind: "select",
 			options: [{ name: "Red" }, { name: "Green" }, { name: "Blue" }],
 		}),
@@ -1025,7 +1025,7 @@ export async function buildBatteryWorld(
 		// What the undo must say when it gets that far (C11 stops it before).
 		const blocked = ownerReadOnly && undoer !== "admin";
 		const want = (reason: string) => (blocked ? "forbidden" : reason);
-		const t = await fresh(p1.id, `Cola ${scenario}`);
+		const t = await fresh(p1.id, `Queue ${scenario}`);
 		const ana_ = as(admin, t);
 		const agent = as(token1, t);
 		tick();
@@ -1081,7 +1081,7 @@ export async function buildBatteryWorld(
 			case "option": {
 				const select = expectDefined(fields[3], "select field");
 				await updateCustomField(ctx, admin, select.id, {
-					addOptions: [{ name: "Queue of" }, { name: "Cola a" }],
+					addOptions: [{ name: "Queue from" }, { name: "Queue to" }],
 				});
 				const named = async (name: string) =>
 					(
@@ -1095,8 +1095,8 @@ export async function buildBatteryWorld(
 								),
 							)
 					)[0]?.id;
-				const from = await named("Queue of");
-				const to = await named("Cola a");
+				const from = await named("Queue from");
+				const to = await named("Queue to");
 				if (!from || !to) return null;
 				tick();
 				await ana_({ fields: { [select.id]: from } });
@@ -1114,7 +1114,7 @@ export async function buildBatteryWorld(
 			case "status": {
 				const from = (
 					await createStatus(ctx, admin, p1.id, {
-						name: "Cola",
+						name: "Queue",
 						category: "started",
 						color: "blue",
 					})
@@ -1158,9 +1158,9 @@ export async function buildBatteryWorld(
 			}
 			case "tie": {
 				// A→B by the agent, then B→A and A→B by Ana, all in one millisecond.
-				await agent({ title: "Cola B" });
-				await ana_({ title: `Cola ${scenario}` });
-				await ana_({ title: "Cola B" });
+				await agent({ title: "Queue B" });
+				await ana_({ title: `Queue ${scenario}` });
+				await ana_({ title: "Queue B" });
 				return {
 					eventId: await lastEvent(t, "title"),
 					expect: want("changed_since"),
@@ -1201,7 +1201,7 @@ export async function buildBatteryWorld(
 					many.push(
 						(
 							await createLabel(ctx, admin, ws, {
-								name: `cola-${i}`,
+								name: `queue-${i}`,
 								color: "green",
 							})
 						).id,
@@ -1248,7 +1248,7 @@ export async function buildBatteryWorld(
 			case "epiclink": {
 				// The agent makes t an epic, then unlinks a task Ana linked to it:
 				// undoing the unlink first gives t a linked task again.
-				const linked = await fresh(p1.id, "Cola enlazada");
+				const linked = await fresh(p1.id, "Queue linked");
 				tick();
 				await agent({ type: "epic" });
 				tick();

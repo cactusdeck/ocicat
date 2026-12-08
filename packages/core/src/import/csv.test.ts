@@ -98,9 +98,9 @@ describe("CsvHeader", () => {
 	});
 
 	it("gives every non-empty value of a repeated column, in order", () => {
-		const row = ["T", "ui", "", "ABC-1", "one", "dos"];
+		const row = ["T", "ui", "", "ABC-1", "one", "two"];
 		expect(header.all(row, "Labels")).toEqual(["ui"]);
-		expect(header.all(row, "Comment")).toEqual(["one", "dos"]);
+		expect(header.all(row, "Comment")).toEqual(["one", "two"]);
 		expect(header.get(row, "Comment")).toBe("one");
 	});
 

@@ -111,7 +111,7 @@ async function world() {
 	let n = 0;
 	const send = (event: "pull_request" | "push" | "ping", payload: unknown) =>
 		handleGithubEvent(w.ctx, id, event, `delivery-${++n}`, payload);
-	const task = async (title = "Tarea", by = admin) =>
+	const task = async (title = "Task", by = admin) =>
 		createTask(w.ctx, by, { projectId: w.project.id, title });
 	const statusOf = async (taskId: string) => {
 		const [row] = await w.ctx.db

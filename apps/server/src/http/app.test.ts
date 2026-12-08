@@ -539,8 +539,8 @@ describe("concurrency on a real file database", () => {
 			const ctx = buildCtx(config, { db, dialect: "sqlite" });
 			const app = createApp({ ctx, config });
 			const input = SetupInput.parse({
-				instanceName: "Prueba",
-				workspaceName: "Equipo",
+				instanceName: "Sandbox",
+				workspaceName: "Team",
 				name: "Ana",
 				email: "ana@example.com",
 				password: "a long password",

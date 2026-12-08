@@ -190,7 +190,7 @@ export type TestApp = {
 };
 
 export const SETUP_BODY = {
-	instanceName: "Prueba",
+	instanceName: "Sandbox",
 	workspaceName: "Team One",
 	name: "Ana",
 	email: "ana@example.com",

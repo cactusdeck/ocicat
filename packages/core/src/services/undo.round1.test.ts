@@ -465,7 +465,7 @@ describe("minors", () => {
 		expect(await w.ctx.db.select().from(webhookDeliveries)).toHaveLength(0);
 		const made = await createTask(w.ctx, w.agent, {
 			projectId: w.project.id,
-			title: "Nueva",
+			title: "New",
 			assigneeIds: [bot.id],
 		});
 		expect(await w.ctx.db.select().from(webhookDeliveries)).toHaveLength(1);
