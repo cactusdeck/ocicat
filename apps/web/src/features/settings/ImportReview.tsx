@@ -11,7 +11,7 @@ import { ApiError } from "../../api/client";
 import { useStartImport } from "../../api/imports";
 import { useProjects } from "../../api/projects";
 import { useMembers } from "../../api/queries";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { Button, Field, Input, Select, useToast } from "../../ui";
 import { FormError } from "../common/FormError";
 import { Skeleton } from "../common/Skeleton";
@@ -48,6 +48,7 @@ export function ImportReview({
 	onDiscard(button: HTMLElement): void;
 }) {
 	const t = useT();
+	const { locale } = useLocale();
 	const toast = useToast();
 	const id = useId();
 	const start = useStartImport(workspaceId);
@@ -168,7 +169,7 @@ export function ImportReview({
 					</h4>
 					<ul aria-labelledby={`${id}-warnings`}>
 						{preview.warnings.map((w) => (
-							<li key={w}>{w}</li>
+							<li key={w.en}>{w[locale]}</li>
 						))}
 					</ul>
 				</div>

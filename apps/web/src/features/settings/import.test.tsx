@@ -218,7 +218,10 @@ describe("choosing the source and the file", () => {
 		await screen.findByRole("heading", { name: "Leyendo jira.csv…" });
 		await advance(rt, db, "imp1", {
 			state: "failed",
-			error: "Este archivo no parece una exportación CSV de Jira",
+			error: {
+				es: "Este archivo no parece una exportación CSV de Jira",
+				en: "This file does not look like a Jira CSV export",
+			},
 			finishedAt: 2,
 		});
 		const alert = await screen.findByRole("alert");
@@ -268,7 +271,7 @@ describe("choosing the source and the file", () => {
 });
 
 describe("Jira in another language", () => {
-	it("says how to export with English columns, in Spanish", async () => {
+	it("says how to export with English columns, in Spanish (the error's Spanish side)", async () => {
 		const rt = installRealtime();
 		const { db } = await open({
 			imports: [makeFakeImport({ state: "uploaded", preview: null })],
@@ -276,7 +279,7 @@ describe("Jira in another language", () => {
 		await screen.findByRole("heading", { name: "Leyendo jira.csv…" });
 		await advance(rt, db, "imp1", {
 			state: "failed",
-			error: JIRA_ENGLISH_COLUMNS.es,
+			error: JIRA_ENGLISH_COLUMNS,
 			finishedAt: 2,
 		});
 		expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -291,7 +294,7 @@ describe("Jira in another language", () => {
 					makeFakeImport({
 						state: "failed",
 						preview: null,
-						error: JIRA_ENGLISH_COLUMNS.es,
+						error: JIRA_ENGLISH_COLUMNS,
 						finishedAt: 2,
 					}),
 				],
@@ -312,6 +315,93 @@ describe("Jira in another language", () => {
 	});
 });
 
+describe("what the server wrote, in the language on screen", () => {
+	const inEnglish = (over: Partial<FakeImportJob>) =>
+		open(
+			{
+				imports: [makeFakeImport(over)],
+				users: [{ ...ana, locale: "en" }, beto],
+			},
+			"en",
+		);
+	const warning = {
+		es: "1 tarea tiene adjuntos: quedan como enlaces en la descripción.",
+		en: "1 task has attachments: they stay as links in the description.",
+	};
+
+	it("the review's warnings: English on an English screen", async () => {
+		await inEnglish({ preview: makeFakePreview({ warnings: [warning] }) });
+		const region = within(
+			await screen.findByRole("region", { name: "Review the import" }),
+		);
+		const list = region.getByRole("list", { name: "Warnings" });
+		expect(within(list).getByRole("listitem")).toHaveTextContent(warning.en);
+		expect(list).not.toHaveTextContent(warning.es);
+	});
+
+	it("the review's warnings: Spanish on a Spanish screen", async () => {
+		await open({
+			imports: [
+				makeFakeImport({ preview: makeFakePreview({ warnings: [warning] }) }),
+			],
+		});
+		const list = (await review()).getByRole("list", { name: "Avisos" });
+		expect(within(list).getByRole("listitem")).toHaveTextContent(warning.es);
+		expect(list).not.toHaveTextContent(warning.en);
+	});
+
+	it("why it failed: English on an English screen", async () => {
+		const { user } = await inEnglish({
+			id: "imp0",
+			state: "failed",
+			preview: null,
+			finishedAt: 2,
+			error: {
+				es: "La importación se detuvo por un error inesperado",
+				en: "The import stopped because of an unexpected error",
+			},
+		});
+		await user.click(
+			within(
+				await screen.findByRole("list", { name: "Earlier imports" }),
+			).getByRole("button", { name: "View jira.csv" }),
+		);
+		const alert = await screen.findByRole("alert");
+		expect(alert).toHaveTextContent(
+			"The import stopped because of an unexpected error",
+		);
+		expect(alert).not.toHaveTextContent("inesperado");
+	});
+
+	it("why a task was skipped: English on an English screen", async () => {
+		const rt = installRealtime();
+		const { db } = await inEnglish({ state: "running", done: 1 });
+		await screen.findByRole("progressbar");
+		await advance(rt, db, "imp1", {
+			state: "done",
+			finishedAt: 5,
+			result: {
+				projects: [],
+				created: 1,
+				comments: 0,
+				skipped: [
+					{
+						ref: "WEB-7",
+						reason: {
+							es: "Su padre está en otro proyecto",
+							en: "Its parent is in another project",
+						},
+					},
+				],
+			},
+		});
+		const item = await screen.findByText(
+			"WEB-7: Its parent is in another project",
+		);
+		expect(item).not.toHaveTextContent("Su padre");
+	});
+});
+
 describe("the review", () => {
 	const twoProjects = makeFakePreview({
 		projects: [
@@ -328,8 +418,14 @@ describe("the review", () => {
 			},
 		],
 		warnings: [
-			"3 títulos de más de 200 caracteres se recortarán",
-			"El archivo trae 2 adjuntos: quedan como enlaces en la descripción",
+			{
+				es: "3 títulos de más de 200 caracteres se recortarán",
+				en: "3 titles over 200 characters will be cut",
+			},
+			{
+				es: "El archivo trae 2 adjuntos: quedan como enlaces en la descripción",
+				en: "The file brings 2 attachments: they stay as links in the description",
+			},
 		],
 	});
 	const ready = (preview = twoProjects) =>
@@ -644,7 +740,10 @@ describe("importing and the summary", () => {
 		await screen.findByRole("progressbar");
 		await advance(rt, db, "imp1", {
 			state: "failed",
-			error: "La importación se detuvo por un error inesperado",
+			error: {
+				es: "La importación se detuvo por un error inesperado",
+				en: "The import stopped because of an unexpected error",
+			},
 			finishedAt: 5,
 			result: {
 				projects: [{ id: "p9", key: "WEB", name: "Web" }],
@@ -690,8 +789,17 @@ describe("importing and the summary", () => {
 				created: 118,
 				comments: 40,
 				skipped: [
-					{ ref: "WEB-7", reason: "Su padre está en otro proyecto" },
-					{ ref: null, reason: "Una fila sin clave" },
+					{
+						ref: "WEB-7",
+						reason: {
+							es: "Su padre está en otro proyecto",
+							en: "Its parent is in another project",
+						},
+					},
+					{
+						ref: null,
+						reason: { es: "Una fila sin clave", en: "A row with no key" },
+					},
 				],
 			},
 		});
@@ -763,7 +871,9 @@ describe("keyboard, accessibility and language", () => {
 		const { user, view } = await open({
 			imports: [
 				makeFakeImport({
-					preview: makeFakePreview({ warnings: ["Un aviso"] }),
+					preview: makeFakePreview({
+						warnings: [{ es: "Un aviso", en: "A warning" }],
+					}),
 				}),
 				makeFakeImport({
 					id: "imp0",

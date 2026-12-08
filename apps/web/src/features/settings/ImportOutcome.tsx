@@ -1,24 +1,10 @@
-import {
-	type ImportJobDTO,
-	type ImportResult,
-	JIRA_ENGLISH_COLUMNS,
-} from "@cactusdeck/pulso-shared";
+import type { ImportJobDTO, ImportResult } from "@cactusdeck/pulso-shared";
 import { type ReactNode, useId } from "react";
 import { Link } from "react-router";
-import { type Locale, useLocale, useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { Button, Spinner } from "../../ui";
 import { Progress } from "./ImportChooser";
 import styles from "./Integrations.module.css";
-
-/**
- * What a failed import says. The server writes in Spanish; the one message the web knows (Jira's
- * columns in another language) is shown in the reader's language.
- */
-export function importErrorText(error: string, locale: Locale): string {
-	return error === JIRA_ENGLISH_COLUMNS.es
-		? JIRA_ENGLISH_COLUMNS[locale]
-		: error;
-}
 
 /** A step of the import: a region named by its heading, which takes the focus when the step replaces the focused one. */
 function StepSection({
@@ -139,6 +125,7 @@ export function ImportDone({
 	onAgain(): void;
 }) {
 	const t = useT();
+	const { locale } = useLocale();
 	const skippedId = useId();
 	const result = job.result;
 	return (
@@ -171,9 +158,9 @@ export function ImportDone({
 										{s.ref
 											? t("import.skipped.item", {
 													ref: s.ref,
-													reason: s.reason,
+													reason: s.reason[locale],
 												})
-											: s.reason}
+											: s.reason[locale]}
 									</li>
 								))}
 							</ul>
@@ -217,9 +204,7 @@ export function ImportFailed({
 					{t("import.failed.title", { name: job.fileName })}
 				</h3>
 				{job.error ? (
-					<p className={styles.failureText}>
-						{importErrorText(job.error, locale)}
-					</p>
+					<p className={styles.failureText}>{job.error[locale]}</p>
 				) : null}
 			</div>
 			{projects.length > 0 ? (
