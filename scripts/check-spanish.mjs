@@ -429,8 +429,9 @@ const isSpanishName = (name) =>
 // Files
 // ---------------------------------------------------------------------------
 
-const CODE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const TEST_FILE = /\.(test|spec)\.[^/]+$|(^|\/)(testing|test|e2e|fixtures)\//;
+export const CODE_FILE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+export const TEST_FILE =
+	/\.(test|spec)\.[^/]+$|(^|\/)(testing|test|e2e|fixtures)\//;
 const DEFAULT_CORPUS = ["**/i18n/es.ts", "**/messages/es.ts"];
 
 const normalize = (text) => text.replace(/\s+/g, " ").trim();
@@ -449,7 +450,7 @@ function globToRegExp(glob) {
 	return new RegExp(`^${source}$`);
 }
 
-function listFiles(root) {
+export function listFiles(root) {
 	return execFileSync(
 		"git",
 		["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
@@ -460,7 +461,7 @@ function listFiles(root) {
 }
 
 // Regular files only: a link could point outside the root.
-function read(root, path) {
+export function readSource(root, path) {
 	const full = join(root, path);
 	try {
 		if (!lstatSync(full).isFile()) return null;
@@ -697,7 +698,7 @@ export function buildCorpus(roots, globs = DEFAULT_CORPUS) {
 			if (!CODE_FILE.test(path)) continue;
 			const catalogue = catalogues.some((re) => re.test(path));
 			if (!catalogue && TEST_FILE.test(path)) continue;
-			const source = read(root, path);
+			const source = readSource(root, path);
 			if (source === null) continue;
 			if (!catalogue && !/\bes\b|\bpick\(/.test(source)) continue;
 			const tokens = lexFile(path, source);
@@ -921,7 +922,7 @@ export function scan(
 			if (entry) used.add(entry);
 			else hits.push({ path, line, kind, text });
 		};
-		const source = read(root, path);
+		const source = readSource(root, path);
 		if (source === null) continue;
 		if (path.split(/[/.]/).some(isSpanishName)) add(0, "filename", path);
 		scanContent(path, source, corpus, add);
