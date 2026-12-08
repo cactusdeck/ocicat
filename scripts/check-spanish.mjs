@@ -390,7 +390,8 @@ const stripQuotes = (text) =>
 export function isSpanish(text) {
 	const clean = text
 		.replace(/\b[a-z][\w+.-]*:\/\/\S+/gi, " ")
-		.replace(/\$\{[^}]*\}/g, " ")
+		// `${}` of a template and `${name}`; what `${X:?message}` says is read.
+		.replace(/\$\{(?:[A-Za-z_][\w.]*)?\}/g, " ")
 		.replace(/\{[\w.-]*\}/g, " ")
 		.replace(CODE_SPAN, " ");
 	if (/[¿¡]/.test(clean)) return true;
@@ -403,6 +404,9 @@ export function isSpanish(text) {
 	// «Hecho», «Crear tarea»: nothing in it is anything but Spanish.
 	if (listed === lower.length) return true;
 	const english = lower.filter((w) => ENGLISH_STOPS.has(w)).length;
+	// «Crear token», «Cliente desconocido»: one telling word and no English around it.
+	const telling = (w) => w.length > 4 && all.has(w) && !stops.has(w);
+	if (english === 0 && lower.some(telling)) return true;
 	const spanish = lower.filter((w) => stops.has(w)).length;
 	return listed > 1 && (english === 0 || spanish > english);
 }
@@ -708,6 +712,21 @@ export function buildCorpus(roots, globs = DEFAULT_CORPUS) {
 // Scanners, one per kind of file.
 // ---------------------------------------------------------------------------
 
+// What a regular expression spells: classes and syntax out, letters kept.
+const spelled = (literal) =>
+	literal
+		.slice(1, literal.lastIndexOf("/"))
+		.replace(/\\[pP]\{[^}]*\}|\(\?<[^>=!]*>/g, " ")
+		// `[Cc]opia` spells «Copia»; a range or a negated class spells nothing.
+		.replace(/\[((?:\\.|[^\]\\])*)\]/g, (_, set) =>
+			/^\p{L}/u.test(set) && !/-|\\/.test(set) ? set[0] : " ",
+		)
+		.replace(/\\./g, " ")
+		.replace(/[^\p{L}¿¡]+/gu, " ");
+
+// «'Sin épica'» inside a test name; an apostrophe touches a letter.
+const SINGLE_QUOTED = /(?<![\p{L}\p{N}])'[^'\n]{1,80}'(?![\p{L}\p{N}])/gu;
+
 function scanCode(path, source, corpus, add) {
 	const tokens = lexFile(path, source);
 	annotate(tokens);
@@ -719,12 +738,17 @@ function scanCode(path, source, corpus, add) {
 			if (isSpanishName(t.value)) add(t.line, "identifier", t.value);
 		} else if (isLiteral(t) || t.type === "jsxtext") {
 			if (t.testName) {
-				if (isSpanish(stripQuotes(t.value))) add(t.line, "test-name", t.value);
+				const name = stripQuotes(t.value).replace(SINGLE_QUOTED, " ");
+				if (isSpanish(name)) add(t.line, "test-name", t.value);
 			} else if (!isSpanish(t.value)) continue;
 			else if (isTest) {
 				if (!corpus.has(t.value)) add(t.line, "test-data", t.value);
 			} else if (side === "en") add(t.line, "en-text", t.value);
 			else if (side !== "es") add(t.line, "string", t.value);
+		}
+		if (t.type === "regex" && !isTest && side !== "es") {
+			if (isSpanish(spelled(t.value)))
+				add(t.line, side === "en" ? "en-text" : "string", t.value);
 		}
 	}
 	scanComments(comments, add);
@@ -766,12 +790,17 @@ function scanProse(text, add, kind, { quotes, from = 1 }) {
 	});
 }
 
+// In a fenced block `"…"` is a string of the code, not a quotation: only «» and “” are.
+const TYPOGRAPHIC = /«[^«»]{0,300}»|“[^“”]{0,300}”/g;
+
 function scanMarkdown(source, add) {
 	let fence = null;
-	const lines = source.split("\n").map((line) => {
+	const lines = source.split("\n").map((line, i) => {
 		const mark = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
 		if (fence) {
 			if (mark?.startsWith(fence)) fence = null;
+			else if (isSpanish(line.replace(TYPOGRAPHIC, " ")))
+				add(i + 1, "prose", line);
 			return "";
 		}
 		if (mark) {
@@ -791,7 +820,7 @@ function scanMarkdown(source, add) {
 const SPOKEN_ATTRIBUTE =
 	/\s(?:alt|title|aria-label|placeholder)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
-function scanMarkup(source, add) {
+function scanMarkup(path, source, add) {
 	const lineAt = (index) => source.slice(0, index).split("\n").length;
 	const report = (index, text) => {
 		if (isSpanish(text)) add(lineAt(index), "markup", text);
@@ -801,7 +830,7 @@ function scanMarkup(source, add) {
 		(_, open, tag, body, close, index) => {
 			const first = lineAt(index + open.length);
 			if (tag.toLowerCase() === "script")
-				for (const [t] of walk(lex(body)))
+				for (const [t] of walk(lexFile(path, body)))
 					if ((isLiteral(t) || t.type === "comment") && isSpanish(t.value))
 						add(first + t.line - 1, "markup", t.value);
 			return open + blank(body) + close;
@@ -828,44 +857,69 @@ function scanData(path, source, corpus, add) {
 	});
 }
 
+// Comments read as prose; the strings a browser or a database shows, as they are.
+function scanStyleOrSql(path, source, add) {
+	const pattern = path.endsWith(".sql")
+		? /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g
+		: /\/\*[\s\S]*?\*\/|\bcontent\s*:\s*(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')/g;
+	const comments = [];
+	for (const m of source.matchAll(pattern)) {
+		const line = source.slice(0, m.index).split("\n").length;
+		if (/^(--|\/\*)/.test(m[0]))
+			comments.push({
+				value: m[0],
+				line,
+				endLine: line + m[0].split("\n").length - 1,
+			});
+		else {
+			const value = m[0].slice(m[0].search(/["']/) + 1, -1);
+			if (isSpanish(value)) add(line, "prose", value);
+		}
+	}
+	scanComments(comments, add, "prose");
+}
+
+// Every text file is read: a type nobody named is read line by line.
 function scanContent(path, source, corpus, add) {
-	if (path.endsWith(".html")) scanMarkup(source, add);
+	if (CODE_FILE.test(path)) scanCode(path, source, corpus, add);
+	else if (source.includes("\0")) return;
+	else if (/\.(html|svg)$/.test(path)) scanMarkup(path, source, add);
 	else if (/\.(md|txt)$/.test(path)) scanMarkdown(source, add);
-	else if (CODE_FILE.test(path)) scanCode(path, source, corpus, add);
-	else if (/^deploy\/|(^|\/)Dockerfile[^/]*$|\.sh$/.test(path))
-		scanProse(source, add, "prose", { quotes: false });
-	else if (/\.(css|sql)$/.test(path)) {
-		const pattern = path.endsWith(".sql")
-			? /--[^\n]*|\/\*[\s\S]*?\*\//g
-			: /\/\*[\s\S]*?\*\//g;
-		const found = [...source.matchAll(pattern)].map((m) => {
-			const line = source.slice(0, m.index).split("\n").length;
-			return { value: m[0], line, endLine: line + m[0].split("\n").length - 1 };
-		});
-		scanComments(found, add, "prose");
-	} else if (
+	else if (/\.(css|sql)$/.test(path)) scanStyleOrSql(path, source, add);
+	else if (
 		/\.(json|csv)$/.test(path) &&
 		(TEST_FILE.test(path) || path.startsWith("mcp-evals/"))
 	)
 		scanData(path, source, corpus, add);
+	else scanProse(source, add, "prose", { quotes: false });
 }
 
 /**
  * Every untranslated text under `root`, minus what `allow` names.
- * A hit is `{ path, line, kind, text }`.
+ * A hit is `{ path, line, kind, text }`. The entries of `allow.texts` that
+ * excused something are added to `used`. The files in `skip` hold Spanish on
+ * purpose: the allow list and the baseline themselves.
  */
-export function scan(root, { allow, corpus = buildCorpus([root]) } = {}) {
+export function scan(
+	root,
+	{ allow, corpus = buildCorpus([root]), used = new Set(), skip = [] } = {},
+) {
 	const allowedPaths = (allow?.paths ?? []).map((a) => globToRegExp(a.glob));
-	const allowedTexts = new Set(
-		(allow?.texts ?? []).map((a) => `${a.path}\0${normalize(a.text)}`),
-	);
+	const allowedTexts = new Map();
+	for (const entry of allow?.texts ?? [])
+		allowedTexts.set(`${entry.path}\0${normalize(entry.text)}`, entry);
+	const real = (file) => (existsSync(file) ? realpathSync(file) : null);
+	const skipped = new Set(skip.filter(Boolean).map(real));
 	const hits = [];
 	for (const path of listFiles(root)) {
+		if (skipped.has(real(join(root, path)))) continue;
 		if (allowedPaths.some((re) => re.test(path))) continue;
 		const add = (line, kind, raw) => {
 			const text = normalize(raw);
-			if (!allowedTexts.has(`${path}\0${text}`))
-				hits.push({ path, line, kind, text });
+			// An allowed Spanish text is never right as the English side.
+			const entry = kind !== "en-text" && allowedTexts.get(`${path}\0${text}`);
+			if (entry) used.add(entry);
+			else hits.push({ path, line, kind, text });
 		};
 		const source = read(root, path);
 		if (source === null) continue;
@@ -965,17 +1019,26 @@ function main(argv) {
 		throw new Error("--prune-baseline needs --baseline <json>");
 	const roots = [root];
 	if (options["corpus-root"]) roots.push(resolve(options["corpus-root"]));
+	const allow = allowFile ? readAllow(allowFile) : undefined;
+	const used = new Set();
 	const hits = scan(root, {
-		allow: allowFile ? readAllow(allowFile) : undefined,
+		allow,
+		used,
+		skip: [allowFile, baselineFile],
 		corpus: buildCorpus(
 			roots,
 			options.corpus.length ? options.corpus : DEFAULT_CORPUS,
 		),
 	});
+	const unused = (allow?.texts ?? []).filter((entry) => !used.has(entry));
+	for (const e of unused)
+		console.error(
+			`${e.path}: ${e.text} (excuses nothing: remove it from the allow list)`,
+		);
 	if (options.write) {
 		writeFileSync(baselineFile, formatBaseline(hits));
 		console.log(`Baseline written: ${hits.length} entries.`);
-		return 0;
+		return unused.length ? 1 : 0;
 	}
 	const baseline = baselineFile
 		? JSON.parse(readFileSync(baselineFile, "utf8"))
@@ -996,7 +1059,8 @@ function main(argv) {
 			console.error(
 				`${e.path} ${e.kind}: ${short(e.text)} (gone: remove it from the baseline)`,
 			);
-	const failed = fresh.length + (options.prune ? 0 : stale.length);
+	const failed =
+		unused.length + fresh.length + (options.prune ? 0 : stale.length);
 	if (failed === 0) return 0;
 	if (fresh.length)
 		console.error(

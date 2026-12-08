@@ -214,7 +214,12 @@ const cases = [
 		"Title,Status\nLogo,Hecho",
 		["test-data"],
 	],
-	["JSON that is no test data", "data/a.json", '{ "title": "Tarea" }', []],
+	[
+		"JSON that is no test data",
+		"data/a.json",
+		'{ "title": "Tarea" }',
+		["prose"],
+	],
 	["a Spanish file name", "src/importaciones/x.ts", "export {};", ["filename"]],
 	[
 		"a comment in a deploy file",
@@ -245,10 +250,107 @@ const cases = [
 		[],
 	],
 	[
-		"a fenced block in prose",
+		"a comment in a fenced block",
 		"docs/a.md",
-		"Run this:\n\n```sh\n# Copia este archivo\n```\n",
+		"Run this:\n\n```js\n// guarda los ids en tu base de datos\n```\n",
+		["prose"],
+	],
+	[
+		"a string in a fenced block is not a quotation",
+		"docs/a.md",
+		'```json\n{ "status": "En curso" }\n```\n',
+		["prose"],
+	],
+	[
+		"a label in «» in a fenced block",
+		"docs/a.md",
+		"```\npress «Guardar sesión»\n```\n",
 		[],
+	],
+	// I3: what `${…}` holds is read.
+	[
+		"a compose message inside ${…}",
+		"deploy/compose.yml",
+		"PASSWORD: ${PASSWORD:?pon la clave en tu archivo}",
+		["prose"],
+	],
+	[
+		"a bare shell variable",
+		"deploy/a.sh",
+		'echo "${tarea} ${PULSO.clave}"',
+		[],
+	],
+	// I4: no file type goes unread.
+	[
+		"a workflow",
+		".github/workflows/a.yml",
+		'name: "Copia las tareas"',
+		["prose"],
+	],
+	[
+		"a package description",
+		"package.json",
+		'{ "description": "Tablero de tareas" }',
+		["prose"],
+	],
+	["an ignore file", ".gitignore", "# Copias de la base de datos", ["prose"]],
+	["a file without extension", "NOTICE", "Copia este archivo", ["prose"]],
+	[
+		"an SVG title",
+		"a.svg",
+		"<svg><title>Tablero de tareas</title></svg>",
+		["markup"],
+	],
+	[
+		"a CSS content string",
+		"a.css",
+		'a::after { content: "Sin fecha"; }',
+		["prose"],
+	],
+	[
+		"a SQL string",
+		"a.sql",
+		"INSERT INTO s (name) VALUES ('En curso');",
+		["prose"],
+	],
+	["a binary file", "a.png", "\0Sin fecha", []],
+	// Regular expressions outside tests.
+	[
+		"a Spanish regex in a script",
+		"scripts/a.mjs",
+		"const r = /Copia creada en (\\S+)/;",
+		["string"],
+	],
+	[
+		"an alternation with a Spanish word",
+		"src/a.ts",
+		"const r = /^(?:ciclo|cycle)\\s*(\\d+)$/i;",
+		["string"],
+	],
+	[
+		"accented classes and ranges",
+		"src/a.ts",
+		"const r = [/[áàä]/g, /[^a-záéíóúñ\\p{L}]+/u, /(?<name>\\b\\w+)/, /[¿¡]/];",
+		[],
+	],
+	[
+		"a Spanish regex in a test",
+		"a.test.ts",
+		"expect(x).toMatch(/Sin fecha/);",
+		[],
+	],
+	// A label in single quotes inside a test name.
+	[
+		"a test name with a label in single quotes",
+		"a.test.ts",
+		"it(\"offers only the epics, and 'Sin épica'\", () => {});",
+		[],
+	],
+	[
+		"apostrophes are no quotation",
+		"a.test.ts",
+		"it(\"the epic's título stays in the project's list\", () => {});",
+		["test-name"],
 	],
 ];
 
@@ -336,6 +438,50 @@ test("an allowed path or exact text is no hit, and every entry needs a reason", 
 	const bad = run(dir, "--allow", "bad.json");
 	assert.equal(bad.status, 2);
 	assert.match(bad.stderr, /without a reason/);
+});
+
+test("an allow entry that excuses nothing fails", (t) => {
+	const dir = makeRepo(t, {
+		"src/a.ts": 'log("hecho");\n',
+		"allow.json": JSON.stringify({
+			texts: [
+				{ path: "src/a.ts", text: "hecho", why: "recognised input" },
+				{ path: "src/a.ts", text: "listo", why: "recognised input" },
+			],
+		}),
+		"scripts/.keep": "",
+	});
+	const allow = ["--allow", "allow.json"];
+	const r = run(dir, ...allow);
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /src\/a\.ts: listo .*remove it from the allow list/);
+	assert.doesNotMatch(r.stderr, /hecho/);
+	// Neither a baseline nor pruning hides it.
+	assert.equal(run(dir, ...allow, "--write-baseline").status, 1);
+	const baseline = ["--baseline", "scripts/spanish-baseline.json"];
+	assert.equal(run(dir, ...allow, ...baseline, "--prune-baseline").status, 1);
+});
+
+test("an allowed text is not allowed as the English side", (t) => {
+	const dir = makeRepo(t, {
+		"src/a.ts": 'const a = { en: "Hola" };\nlog("Hola");\n',
+	});
+	const found = scan(dir, {
+		allow: { texts: [{ path: "src/a.ts", text: "Hola", why: "greeting" }] },
+	});
+	assert.deepEqual(
+		found.map((h) => h.kind),
+		["en-text"],
+	);
+});
+
+test("a syntax error in an inline script names the file", (t) => {
+	const dir = makeRepo(t, {
+		"a.html": '<script>const a = "open;\n</script>\n',
+	});
+	const r = run(dir);
+	assert.equal(r.status, 2);
+	assert.match(r.stderr, /a\.html: .*line/);
 });
 
 test("a long text is cut to 80 characters in the report", (t) => {
@@ -473,6 +619,12 @@ test("detection: accents, marks and the word list; English that quotes one word 
 		"base de datos",
 		"No encontramos esa",
 		"no es un objeto",
+		"Crear token",
+		"Exportar CSV",
+		"Cliente desconocido",
+		"Error inesperado",
+		"SIGTERM recibido",
+		"Instalar Pulso",
 	])
 		assert.equal(isSpanish(text), true, text);
 	for (const text of [
@@ -485,6 +637,8 @@ test("detection: accents, marks and the word list; English that quotes one word 
 		"es",
 		"en-US, es, de",
 		"no token",
+		"Filter by tarea",
+		"The proyecto field is gone",
 	])
 		assert.equal(isSpanish(text), false, text);
 });
