@@ -234,6 +234,12 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 			await expect(follow).toHaveAttribute("aria-pressed", "true");
 			await pia.reload();
 			await expect(follow).toHaveAttribute("aria-pressed", "true");
+			// The task page has loaded its project too: until then its epic and parent fields are
+			// dimmed, disabled controls, which axe reads as text without contrast.
+			for (const none of ["task.epic.none", "task.parent.none"] as const)
+				await expect(
+					pia.getByRole("button").filter({ hasText: t(none) }),
+				).toBeEnabled();
 			await expectNoSeriousViolations(pia);
 		});
 

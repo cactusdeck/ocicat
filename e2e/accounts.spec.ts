@@ -248,11 +248,18 @@ test("projects and tasks: create, work a task, grant a guest, administer", async
 				page.getByRole("heading", { level: 1, name: "Ocicat" }),
 			).toBeVisible();
 			await expectNoSeriousViolations(page);
+			// The board has a "New task" too, and it stays on screen (the address already the
+			// list's) while the list's code loads: clicked then, it opened the board's dialog,
+			// which went with the board when the list arrived. Wait for the board to go.
+			const boardsNew = await page
+				.getByRole("button", { name: t("tasks.new") })
+				.elementHandle();
 			await page
 				.getByRole("navigation", { name: t("project.tabs.label") })
 				.getByRole("link", { name: t("project.tabs.tasks") })
 				.click();
 			await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/OCI/list$`));
+			await page.waitForFunction((button) => !button?.isConnected, boardsNew);
 		});
 
 		await test.step("a task is created with priority and assignee", async () => {
