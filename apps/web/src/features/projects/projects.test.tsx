@@ -2,7 +2,11 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeMember, makeTeam, makeUser } from "../../testing/fixtures";
 import { makePublicToken } from "../../testing/publicHandlers";
-import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import {
+	expectNoA11yViolations,
+	renderApp,
+	toastAction,
+} from "../../testing/render";
 
 const ana = makeUser();
 const beto = makeUser({
@@ -182,7 +186,7 @@ describe("projects page", () => {
 			),
 		).toBeVisible();
 		expect(db.reads).toContain("/projects/p3/public-link");
-		await user.click(screen.getByRole("button", { name: "Compartir" }));
+		await user.click(await toastAction("Compartir"));
 		await waitFor(() => expect(path()).toBe("/w/acme/p/OLD/settings/share"));
 	});
 

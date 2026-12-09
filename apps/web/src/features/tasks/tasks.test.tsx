@@ -9,7 +9,11 @@ import {
 	makeTask,
 	makeUser,
 } from "../../testing/fixtures";
-import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import {
+	expectNoA11yViolations,
+	renderApp,
+	toastAction,
+} from "../../testing/render";
 import { ProjectEditorOnly } from "../projects/ProjectEditorOnly";
 import { ShellContext, type ShellValue } from "../shell/ShellContext";
 import { TaskChip } from "./TaskChip";
@@ -394,7 +398,7 @@ describe("create task", () => {
 		expect(screen.getByRole("button", { name: "Nueva tarea" })).toHaveFocus();
 		const toast = await screen.findByText("PUL-1 creada");
 		expect(toast).toBeInTheDocument();
-		await user.click(screen.getByRole("button", { name: "Abrir" }));
+		await user.click(await toastAction("Abrir"));
 		expect(path()).toBe("/w/acme/t/PUL-1");
 	});
 

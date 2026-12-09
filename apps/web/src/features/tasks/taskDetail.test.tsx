@@ -7,7 +7,11 @@ import {
 	makeTask,
 	makeUser,
 } from "../../testing/fixtures";
-import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import {
+	expectNoA11yViolations,
+	renderApp,
+	toastAction,
+} from "../../testing/render";
 
 const ana = makeUser();
 const beto = makeUser({
@@ -388,7 +392,7 @@ describe("task detail", () => {
 				screen.getByRole("heading", { level: 1, name: "Ocicat" }),
 			).toHaveFocus(),
 		);
-		await user.click(await screen.findByRole("button", { name: "Deshacer" }));
+		await user.click(await toastAction("Deshacer"));
 		await waitFor(() =>
 			expect(
 				db.calls.some(
@@ -621,7 +625,7 @@ describe("task detail", () => {
 			() => expect(screen.queryByText("0/1")).not.toBeInTheDocument(),
 			{ timeout: 4000 },
 		);
-		await user.click(await screen.findByRole("button", { name: "Deshacer" }));
+		await user.click(await toastAction("Deshacer"));
 		expect(await screen.findByText("0/1")).toBeInTheDocument();
 	});
 

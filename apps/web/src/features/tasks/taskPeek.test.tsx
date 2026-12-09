@@ -2,7 +2,11 @@ import type { TaskSummaryDTO } from "@ocicat/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeTask } from "../../testing/fixtures";
-import { expectNoA11yViolations, renderApp } from "../../testing/render";
+import {
+	expectNoA11yViolations,
+	renderApp,
+	toastAction,
+} from "../../testing/render";
 
 const TODO = "p1-s1";
 const DOING = "p1-s2";
@@ -290,16 +294,7 @@ describe.each([
 		await waitFor(() =>
 			expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
 		);
-		// Wait until the toast is on screen and finished entering before clicking Undo.
-		const undo = await screen.findByRole("button", { name: "Deshacer" });
-		await waitFor(() => {
-			expect(undo).toBeVisible();
-			expect(undo.closest("[data-state]")).toHaveAttribute(
-				"data-state",
-				"open",
-			);
-		});
-		await user.click(undo);
+		await user.click(await toastAction("Deshacer"));
 		await waitFor(() =>
 			expect(
 				db.calls.some(
