@@ -25,7 +25,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - name: The tag is the version; its image tags and notes
         id: meta
@@ -49,21 +48,12 @@ jobs:
           sbom: true
           labels: org.opencontainers.image.revision=${{ github.sha }}
           tags: ${{ steps.meta.outputs.tags }}
+      # A draft: the owner publishes it once the release gate (G3) is green. The stdio bridge is
+      # published to npm by hand from the tag (no npm token in this repository).
       - name: GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: ${{ steps.meta.outputs.title }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$TITLE" \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$TITLE" \
             --notes-file "$RUNNER_TEMP/notes.md"
-      - name: Publish the stdio bridge to npm
-        working-directory: packages/mcp-bridge
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::notice::There is no NPM_TOKEN secret: the bridge is not published to npm."
-            exit 0
-          fi
-          pnpm build
-          npm publish --access public --provenance

@@ -1,7 +1,9 @@
 // `node scripts/release-meta.mjs <tag> --notes <file>`: for the release workflow. It refuses a
 // tag that is not the version, and any candidate (they are never published), writes that
 // version's section of CHANGELOG.md to <file> and adds `version`, `title` and the image `tags`
-// to $GITHUB_OUTPUT.
+// to $GITHUB_OUTPUT. `latest` goes only to the highest version tagged (a 1.0.x published after
+// 1.1 does not move it back).
+import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
 	readFileSync,
@@ -12,7 +14,18 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { PRODUCT } from "./product.mjs";
 
-export function releaseMeta(tag, version, changelog) {
+/** `a` compared with `b`, both X.Y.Z: negative, zero or positive. */
+const compare = (a, b) => {
+	const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+	for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+	return 0;
+};
+
+/**
+ * The release of `tag`: `released` are the versions of the repository's other final tags
+ * (`vX.Y.Z`); `latest` is added only when none of them is higher.
+ */
+export function releaseMeta(tag, version, changelog, released = []) {
 	if (tag !== `v${version}`)
 		throw new Error(`The tag ${tag} is not v${version}, the version.`);
 	if (!/^\d+\.\d+\.\d+$/.test(version))
@@ -32,7 +45,13 @@ export function releaseMeta(tag, version, changelog) {
 	return {
 		version,
 		title: `${PRODUCT.name} ${version}`,
-		tags: [version, line, "latest"].map((t) => `${PRODUCT.image}:${t}`),
+		tags: [
+			version,
+			line,
+			...(released.some((other) => compare(other, version) > 0)
+				? []
+				: ["latest"]),
+		].map((t) => `${PRODUCT.image}:${t}`),
 		notes: `${notes}\n`,
 	};
 }
@@ -47,10 +66,18 @@ if (
 	});
 	const read = (file) =>
 		readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+	const released = execFileSync("git", ["tag", "--list", "v*.*.*"], {
+		cwd: fileURLToPath(new URL("..", import.meta.url)),
+		encoding: "utf8",
+	})
+		.split("\n")
+		.map((t) => /^v(\d+\.\d+\.\d+)$/.exec(t.trim())?.[1])
+		.filter(Boolean);
 	const meta = releaseMeta(
 		positionals[0],
 		JSON.parse(read("package.json")).version,
 		read("CHANGELOG.md"),
+		released,
 	);
 	if (values.notes) writeFileSync(values.notes, meta.notes);
 	const output = [

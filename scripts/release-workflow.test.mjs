@@ -48,6 +48,28 @@ test("a tag gives the version, the three image tags and that version's notes", (
 	assert.equal(meta.notes, "- New.\n\n### Deployment notes\n\n- None.\n");
 });
 
+test("latest goes only to the highest version: a 1.0.x after 1.1 keeps 1.0 and its own tag", () => {
+	const notes = "## 1.0.4\n\n- Fix.\n";
+	assert.deepEqual(
+		releaseMeta("v1.0.4", "1.0.4", notes, ["1.0.3", "1.1.0", "1.0.4"]).tags,
+		[`${PRODUCT.image}:1.0.4`, `${PRODUCT.image}:1.0`],
+	);
+	assert.deepEqual(
+		releaseMeta("v1.0.4", "1.0.4", notes, ["1.0.3", "1.0.4", "0.9.10"]).tags,
+		[
+			`${PRODUCT.image}:1.0.4`,
+			`${PRODUCT.image}:1.0`,
+			`${PRODUCT.image}:latest`,
+		],
+	);
+	// 1.10 is higher than 1.9 (numbers, not text).
+	assert.ok(
+		!releaseMeta("v1.9.0", "1.9.0", "## 1.9.0\n- A.\n", ["1.10.0"]).tags.some(
+			(t) => t.endsWith(":latest"),
+		),
+	);
+});
+
 // Candidates are never published: no image tag of one may exist.
 test("a version with a suffix is refused", () => {
 	assert.throws(
@@ -130,11 +152,15 @@ test("release.yml builds both platforms, labeled with the commit, with provenanc
 	);
 });
 
-test("release.yml publishes the bridge with provenance, and only with a token", () => {
-	assert.match(release, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/);
-	assert.match(release, /if \[ -z "\$NODE_AUTH_TOKEN" \]; then[\s\S]*?exit 0/);
-	assert.match(release, /npm publish --access public --provenance/);
-	assert.equal(release.match(/secrets\.NPM_TOKEN/g).length, 1);
+test("release.yml publishes the Release as a draft and nothing to npm (the bridge goes by hand)", () => {
+	assert.match(
+		release,
+		/gh release create "\$GITHUB_REF_NAME" --verify-tag --draft /,
+	);
+	assert.doesNotMatch(
+		release,
+		/NPM_TOKEN|NODE_AUTH_TOKEN|npm publish|registry-url/,
+	);
 	// npm only makes provenance in CI: in the package it would break a publish by hand.
 	const bridge = JSON.parse(read("packages/mcp-bridge/package.json"));
 	assert.equal(bridge.publishConfig?.provenance, undefined);
@@ -154,6 +180,14 @@ test("the bridge's npm metadata is complete under its unscoped name", () => {
 	assert.equal(bridge.repository?.directory, "packages/mcp-bridge");
 	assert.equal(bridge.homepage, `${PRODUCT.page}mcp/`);
 	assert.deepEqual(bridge.files, ["dist"]);
+	// npm adds README and LICENSE by itself: the package's page and its license text.
+	assert.equal(
+		read("packages/mcp-bridge/LICENSE"),
+		read("LICENSE"),
+		"the bridge's LICENSE is the repository's",
+	);
+	assert.match(read("packages/mcp-bridge/README.md"), /^# ocicat-mcp\n/);
+	assert.match(read("packages/mcp-bridge/README.md"), /AGPL-3\.0-only/);
 });
 
 test("no workflow expands a value of the event inside a script", () => {
@@ -203,6 +237,18 @@ test("the image cannot be built without a version, and carries the notices", () 
 	assert.match(
 		dockerfile,
 		/COPY --from=build \/src\/THIRD-PARTY\.txt \.\/THIRD-PARTY\.txt\n/,
+	);
+	// The AGPL text in the image, and the label GHCR links the package to its repository by.
+	assert.match(dockerfile, /\nCOPY --from=build \/src\/LICENSE \.\/LICENSE\n/);
+	assert.match(
+		dockerfile,
+		new RegExp(
+			`org\\.opencontainers\\.image\\.source="https://github\\.com/cactusdeck/${PRODUCT.slug}"`,
+		),
+	);
+	assert.match(
+		dockerfile,
+		/org\.opencontainers\.image\.licenses="AGPL-3\.0-only"/,
 	);
 });
 
