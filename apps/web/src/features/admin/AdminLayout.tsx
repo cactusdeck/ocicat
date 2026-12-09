@@ -7,6 +7,11 @@ import admin from "./Admin.module.css";
 
 /** Where "What's new" goes: the product's page. Only a link; this screen makes no request for it. */
 const WHATS_NEW_URL = "https://cactusdeck.com/ocicat/";
+/**
+ * Where this program's source code is (AGPL-3.0, section 13: whoever uses it over a network is
+ * offered its source). A modified copy points it at its own.
+ */
+export const SOURCE_CODE_URL = "https://github.com/cactusdeck/ocicat";
 
 /** The frame of the installation screens: heading and a row of sections (same look as settings). */
 export default function AdminLayout() {
@@ -29,6 +34,9 @@ export default function AdminLayout() {
 				{version ? <span>{t("admin.version", { version })}</span> : null}
 				<a href={WHATS_NEW_URL} target="_blank" rel="noopener noreferrer">
 					{t("admin.whatsNew")}
+				</a>
+				<a href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer">
+					{t("admin.sourceCode")}
 				</a>
 			</p>
 			<nav aria-label={t("admin.nav.label")} className={styles.tabs}>

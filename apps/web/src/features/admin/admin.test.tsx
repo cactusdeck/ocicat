@@ -81,11 +81,30 @@ describe("the version line", () => {
 		expect(screen.getByText("Ocicat 0.0.0")).toBeInTheDocument();
 	});
 
+	it("offers the source code (AGPL-3.0): a link to the public repository", async () => {
+		await renderApp("/admin/people", { db: makeAdminDb() });
+		const link = await screen.findByRole("link", { name: "Código fuente" });
+		expect(link).toHaveAttribute(
+			"href",
+			"https://github.com/cactusdeck/ocicat",
+		);
+		expect(link).toHaveAttribute("target", "_blank");
+		expect(link).toHaveAttribute("rel", "noopener noreferrer");
+	});
+
 	it("says it in English too", async () => {
-		await renderApp("/admin/people", { db: makeAdminDb(), locale: "en" });
+		// Ana's own language: the app follows the signed-in person's (alone, this test saw Spanish).
+		await renderApp("/admin/people", {
+			db: { ...makeAdminDb(), users: [{ ...ana, locale: "en" }, beto, bot] },
+			locale: "en",
+		});
 		expect(
 			await screen.findByRole("link", { name: /What's new/ }),
 		).toHaveAttribute("href", "https://cactusdeck.com/ocicat/");
+		expect(screen.getByRole("link", { name: "Source code" })).toHaveAttribute(
+			"href",
+			"https://github.com/cactusdeck/ocicat",
+		);
 	});
 });
 

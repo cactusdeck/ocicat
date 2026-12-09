@@ -926,6 +926,7 @@ const en: Record<keyof typeof es, string> = {
 	"admin.nav.label": "Administration sections",
 	"admin.version": "Ocicat {version}",
 	"admin.whatsNew": "What's new",
+	"admin.sourceCode": "Source code",
 	"admin.people.title": "People",
 	"admin.workspaces.title": "Spaces",
 	"admin.people.description":

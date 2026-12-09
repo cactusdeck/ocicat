@@ -43,7 +43,8 @@ LABEL org.opencontainers.image.title="Ocicat" \
 	org.opencontainers.image.description="Work boards with MCP, self-hosted" \
 	org.opencontainers.image.licenses="AGPL-3.0-only" \
 	org.opencontainers.image.version="${OCICAT_VERSION}" \
-	org.opencontainers.image.vendor="Cactus Deck"
+	org.opencontainers.image.vendor="Cactus Deck" \
+	org.opencontainers.image.source="https://github.com/cactusdeck/ocicat"
 # Fixed ids, so a host folder can be prepared with `chown -R 10001:10001`.
 RUN groupadd --system --gid 10001 ocicat \
 	&& useradd --system --uid 10001 --gid 10001 --home-dir /app --no-create-home --shell /usr/sbin/nologin ocicat \
@@ -55,6 +56,8 @@ COPY --from=build /src/apps/server/package.json ./package.json
 COPY --from=build /src/apps/server/dist ./dist
 COPY --from=build /src/apps/web/dist ./web
 COPY --from=build /src/THIRD-PARTY.txt ./THIRD-PARTY.txt
+# The program's own license (AGPL-3.0) goes with it, beside the notices of what it bundles.
+COPY --from=build /src/LICENSE ./LICENSE
 # `ocicat backup` / `ocicat restore` (dist/cli.js has a shebang and the executable bit).
 RUN test -n "${OCICAT_VERSION}" || { echo 'Build with --build-arg OCICAT_VERSION=<version>' >&2; exit 1; } \
 	&& ln -s /app/dist/cli.js /usr/local/bin/ocicat

@@ -933,6 +933,7 @@ const es = {
 	"admin.nav.label": "Secciones de administración",
 	"admin.version": "Ocicat {version}",
 	"admin.whatsNew": "Novedades",
+	"admin.sourceCode": "Código fuente",
 	"admin.people.title": "Personas",
 	"admin.workspaces.title": "Espacios",
 	"admin.people.description":
