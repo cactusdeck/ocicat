@@ -2,7 +2,7 @@
 
 # Install on Coolify, Easypanel or Railway
 
-These platforms already put their own https in front of your applications, so **you need neither Caddy nor the assistant**. Pulso is deployed on its own, with the file `deploy/docker-compose.platform.yml` or directly from the image.
+These platforms already put their own https in front of your applications, so **you need neither Caddy nor the assistant**. Ocicat is deployed on its own, with the file `deploy/docker-compose.platform.yml` or directly from the image.
 
 > One-click templates for each platform will arrive once the image `ghcr.io/cactusdeck/ocicat` is published (with version 1.0). None is published today: follow this guide by hand.
 
@@ -11,9 +11,9 @@ These platforms already put their own https in front of your applications, so **
 A note on vocabulary: a **volume** is a folder the platform keeps apart from the container, so the data survives when the container is recreated.
 
 1. **The image**: `ghcr.io/cactusdeck/ocicat` (once published) or one you build ([build the image](README.md#build-the-image-from-the-source)) and push to a registry your platform can reach.
-2. **A volume mounted at `/data`**. Pulso keeps the database, the encryption key, the attachments and the backups there. **Without a volume you lose everything when the container is recreated.** A single volume for all of `/data`; do not mount `files/` or `backups/` separately.
-3. **`OCICAT_PUBLIC_URL`**: the https address people open Pulso with, for example `https://board.example.com`. No path and no trailing slash, and always with `https://`.
-4. **The domain pointing at port 3000** of the container (Pulso listens on 3000).
+2. **A volume mounted at `/data`**. Ocicat keeps the database, the encryption key, the attachments and the backups there. **Without a volume you lose everything when the container is recreated.** A single volume for all of `/data`; do not mount `files/` or `backups/` separately.
+3. **`OCICAT_PUBLIC_URL`**: the https address people open Ocicat with, for example `https://board.example.com`. No path and no trailing slash, and always with `https://`.
+4. **The domain pointing at port 3000** of the container (Ocicat listens on 3000).
 5. The other variables you use (mail, Google, S3…) are in [Configuration](configuration.md).
 
 The health check is `GET /api/v1/health` on port 3000 (it answers `{"ok":true}`).
@@ -22,7 +22,7 @@ The health check is `GET /api/v1/health` on port 3000 (it answers `{"ok":true}`)
 
 The menu names of each platform change over time; if you cannot find one, look for its equivalent.
 
-The file brings Pulso alone, with the volume at `/data` and the variables already wired. The `OCICAT_PUBLIC_URL` variable is required: the platform will refuse to start without it. `OCICAT_TRUST_PROXY` stays empty, which is right behind a platform (see [Configuration](configuration.md#ocicat_trust_proxy)).
+The file brings Ocicat alone, with the volume at `/data` and the variables already wired. The `OCICAT_PUBLIC_URL` variable is required: the platform will refuse to start without it. `OCICAT_TRUST_PROXY` stays empty, which is right behind a platform (see [Configuration](configuration.md#ocicat_trust_proxy)).
 
 ### Coolify
 

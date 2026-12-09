@@ -28,7 +28,7 @@ export const TaskRefInput = z
 	.trim()
 	.min(1)
 	.max(64)
-	.describe('A task reference such as "PUL-12" (or a task id).');
+	.describe('A task reference such as "OCI-12" (or a task id).');
 export const PersonRef = z
 	.string()
 	.trim()
@@ -42,7 +42,7 @@ export const ProjectRef = z
 	.trim()
 	.min(1)
 	.max(80)
-	.describe('A project key ("PUL"), name ("Website") or id.');
+	.describe('A project key ("OCI"), name ("Website") or id.');
 export const StatusRef = z
 	.string()
 	.trim()
@@ -64,7 +64,7 @@ export const EpicRef = z
 	.min(1)
 	.max(64)
 	.describe(
-		'An epic reference such as "PUL-5" (a task of type epic in the same project); "none" removes the epic.',
+		'An epic reference such as "OCI-5" (a task of type epic in the same project); "none" removes the epic.',
 	);
 export const FieldsInput = z
 	.record(
@@ -190,7 +190,7 @@ export const SearchIssuesInput = z.strictObject({
 		'Only tasks of this milestone, e.g. "Launch"; "none" for tasks without one.',
 	),
 	epic: EpicRef.optional().describe(
-		'Only tasks of this epic, e.g. "PUL-5" (sub-tasks without their own epic count under their parent\'s); "none" for tasks without an epic.',
+		'Only tasks of this epic, e.g. "OCI-5" (sub-tasks without their own epic count under their parent\'s); "none" for tasks without an epic.',
 	),
 	fields: FieldsFilter.optional(),
 	dueBefore: Day.optional().describe(
@@ -252,7 +252,7 @@ const NewIssue = z.strictObject({
 		.describe("Estimate in points, 0 to 100."),
 	startDate: Day.optional(),
 	dueDate: Day.optional(),
-	parent: TaskRefInput.optional().describe('Parent task, for example "PUL-3".'),
+	parent: TaskRefInput.optional().describe('Parent task, for example "OCI-3".'),
 	type: TypeInput.optional(),
 	epic: EpicRef.optional(),
 	cycle: CycleChoice.optional(),
@@ -317,7 +317,7 @@ const BulkChanges = z.strictObject({
 		.describe('Due day, for example "2026-03-31"; null clears it.'),
 	parent: TaskRefInput.nullable()
 		.optional()
-		.describe('Parent task, for example "PUL-3"; null removes the parent.'),
+		.describe('Parent task, for example "OCI-3"; null removes the parent.'),
 	type: TypeInput.optional(),
 	epic: EpicRef.optional(),
 	cycle: CycleChoice.optional(),
@@ -343,7 +343,7 @@ export const BulkUpdateInput = z.strictObject({
 		.min(1)
 		.max(MCP_BULK_MAX)
 		.describe(
-			`Tasks to change, 1 to ${MCP_BULK_MAX}, for example ["PUL-1","PUL-2"].`,
+			`Tasks to change, 1 to ${MCP_BULK_MAX}, for example ["OCI-1","OCI-2"].`,
 		),
 	changes: BulkChanges.describe("The same changes applied to every task."),
 });
@@ -362,7 +362,7 @@ export type AddCommentInput = z.infer<typeof AddCommentInput>;
 
 export const LinkIssuesInput = z.strictObject({
 	issue: TaskRefInput,
-	target: TaskRefInput.describe('The other task, for example "PUL-13".'),
+	target: TaskRefInput.describe('The other task, for example "OCI-13".'),
 	type: z
 		.enum(RELATION_TYPES)
 		.describe('"blocks" (issue blocks target), "relates" or "duplicates".'),
@@ -407,7 +407,7 @@ export type DeleteIssueInput = z.infer<typeof DeleteIssueInput>;
 
 export const GetContextInput = z.strictObject({
 	project: ProjectRef.optional().describe(
-		'Project whose statuses, labels and instructions you want, for example "PUL". Omit to get the workspace overview.',
+		'Project whose statuses, labels and instructions you want, for example "OCI". Omit to get the workspace overview.',
 	),
 });
 export type GetContextInput = z.infer<typeof GetContextInput>;
@@ -435,10 +435,10 @@ export const MoveIssueInput = z.strictObject({
 		"Move to this status (column). Without a position the task keeps its place in the order.",
 	),
 	before: TaskRefInput.optional().describe(
-		'Put the task right before this one, e.g. "PUL-13"; its column decides the status.',
+		'Put the task right before this one, e.g. "OCI-13"; its column decides the status.',
 	),
 	after: TaskRefInput.optional().describe(
-		'Put the task right after this one, e.g. "PUL-13", in its column.',
+		'Put the task right after this one, e.g. "OCI-13", in its column.',
 	),
 	position: z
 		.enum(["top", "bottom"])
@@ -448,7 +448,7 @@ export const MoveIssueInput = z.strictObject({
 export type MoveIssueInput = z.infer<typeof MoveIssueInput>;
 
 export const RestoreIssueInput = z.strictObject({
-	issue: TaskRefInput.describe('The deleted task, for example "PUL-12".'),
+	issue: TaskRefInput.describe('The deleted task, for example "OCI-12".'),
 });
 export type RestoreIssueInput = z.infer<typeof RestoreIssueInput>;
 
@@ -706,17 +706,17 @@ export type McpToolName = keyof typeof MCP_TOOL_INPUTS;
 export const MCP_PROMPT_ARGS = {
 	triage: {
 		project: ProjectRef.optional().describe(
-			'Project to triage, for example "PUL". Omit for every project you can read.',
+			'Project to triage, for example "OCI". Omit for every project you can read.',
 		),
 	},
 	standup: {
 		project: ProjectRef.optional().describe(
-			'Limit the summary to one project, for example "PUL".',
+			'Limit the summary to one project, for example "OCI".',
 		),
 	},
 	"plan-cycle": {
 		project: ProjectRef.describe(
-			'Project whose next cycle to plan, for example "PUL".',
+			'Project whose next cycle to plan, for example "OCI".',
 		),
 	},
 } as const;

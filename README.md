@@ -1,12 +1,12 @@
-# Pulso
+# Ocicat
 
-Pulso is a self-hosted board for planning and tracking work, in the spirit of Jira and Linear. It is open source (AGPL-3.0) and designed to run on a small server.
+Ocicat is a self-hosted board for planning and tracking work, in the spirit of Jira and Linear. It is open source (AGPL-3.0) and designed to run on a small server.
 
 Status: under construction. Nothing is released yet.
 
 ## Installation
 
-With Docker, on a server with a domain pointing at it: copy `deploy/.env.example` to `deploy/.env`, set the domain, and `docker compose up -d` in `deploy/` starts Pulso behind Caddy (automatic https). For Coolify, Easypanel or Railway, which put their own https in front, use `deploy/docker-compose.platform.yml`. The step-by-step guides are in [docs/install/](docs/install/README.md).
+With Docker, on a server with a domain pointing at it: copy `deploy/.env.example` to `deploy/.env`, set the domain, and `docker compose up -d` in `deploy/` starts Ocicat behind Caddy (automatic https). For Coolify, Easypanel or Railway, which put their own https in front, use `deploy/docker-compose.platform.yml`. The step-by-step guides are in [docs/install/](docs/install/README.md).
 
 ## Documentation
 
@@ -46,9 +46,9 @@ pnpm check:docker --postgres        # also deploy/docker-compose.postgres.yml
 
 ## Configuration notes
 
-- `OCICAT_TRUST_PROXY` decides whether the client address comes from the right-most `X-Forwarded-For` hop (used for rate limits). Unset (the default) trusts it only when the connection comes from a loopback or private address, which is how a reverse proxy on the same host or network (Caddy, Coolify, Easypanel) reaches Pulso. `1` always trusts the header, `0` never does. Set `1` only if the proxy is the sole way in; set `0` if Pulso is reachable directly from the internet and a private-network peer should not be believed.
+- `OCICAT_TRUST_PROXY` decides whether the client address comes from the right-most `X-Forwarded-For` hop (used for rate limits). Unset (the default) trusts it only when the connection comes from a loopback or private address, which is how a reverse proxy on the same host or network (Caddy, Coolify, Easypanel) reaches Ocicat. `1` always trusts the header, `0` never does. Set `1` only if the proxy is the sole way in; set `0` if Ocicat is reachable directly from the internet and a private-network peer should not be believed.
 - `OCICAT_MIN_FREE_MB` (default 512) is the free space an upload to disk must leave on the volume; lower it only on small volumes.
-- On a fresh instance with a public `OCICAT_PUBLIC_URL`, Pulso prints one line at boot, `To set up Ocicat, open: <OCICAT_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed.
+- On a fresh instance with a public `OCICAT_PUBLIC_URL`, Ocicat prints one line at boot, `To set up Ocicat, open: <OCICAT_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed.
 
 ## License
 

@@ -276,7 +276,7 @@ const en: Record<keyof typeof es, string> = {
 	"projects.dialog.editTitle": "Edit project",
 	"projects.dialog.name": "Name",
 	"projects.dialog.key": "Key",
-	"projects.dialog.keyHint": "The prefix of its tasks, like PUL-12.",
+	"projects.dialog.keyHint": "The prefix of its tasks, like OCI-12.",
 	"projects.dialog.keyInvalid":
 		"Use 2 to 10 letters or numbers, starting with a letter.",
 	"projects.dialog.useKey": "Use {key}",
@@ -764,7 +764,7 @@ const en: Record<keyof typeof es, string> = {
 	"task.relations.hiddenOne": "1 hidden relation",
 	"task.relations.empty": "No relations",
 	"task.picker.label": "Find a task",
-	"task.picker.placeholder": "PUL-12 or part of the title",
+	"task.picker.placeholder": "OCI-12 or part of the title",
 	"task.picker.none": "No task matches",
 	"task.picker.notFound": "We could not find task {ref}",
 	"task.picker.results": "Results",
@@ -1540,7 +1540,7 @@ const en: Record<keyof typeof es, string> = {
 	"integrations.github": "GitHub",
 	"github.title": "GitHub",
 	"github.description":
-		"Connect a repository: pull requests and commits that name a task (PUL-12 in the title, branch or message, say) are linked in its page and, if you want, move it.",
+		"Connect a repository: pull requests and commits that name a task (OCI-12 in the title, branch or message, say) are linked in its page and, if you want, move it.",
 	"github.connect": "Connect a repository",
 	"github.limit":
 		"A workspace can connect at most {max} repositories. Disconnect one to connect another.",

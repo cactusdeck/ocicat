@@ -1570,37 +1570,37 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	get_issue: {
 		description:
-			'Read one task by reference, e.g. {"issue":"PUL-12"}. detail "full" adds the last 10 comments, recent changes and the whole description.',
+			'Read one task by reference, e.g. {"issue":"OCI-12"}. detail "full" adds the last 10 comments, recent changes and the whole description.',
 		write: false,
 		run: getIssue,
 	},
 	create_issue: {
 		description:
-			'Create 1 to 20 tasks in one call, e.g. {"issues":[{"project":"PUL","title":"Fix login","type":"bug","epic":"PUL-5","fields":{"Severity":"High"},"template":"Bug report"}]}. All or nothing.',
+			'Create 1 to 20 tasks in one call, e.g. {"issues":[{"project":"OCI","title":"Fix login","type":"bug","epic":"OCI-5","fields":{"Severity":"High"},"template":"Bug report"}]}. All or nothing.',
 		write: true,
 		run: createIssue,
 	},
 	update_issue: {
 		description:
-			'Change one task, e.g. {"issue":"PUL-12","status":"In review","type":"bug","epic":"none","fields":{"Severity":"High"},"dueDate":"2026-03-31"}.',
+			'Change one task, e.g. {"issue":"OCI-12","status":"In review","type":"bug","epic":"none","fields":{"Severity":"High"},"dueDate":"2026-03-31"}.',
 		write: true,
 		run: updateIssue,
 	},
 	bulk_update: {
 		description:
-			'Apply the same changes to up to 100 tasks, e.g. {"issues":["PUL-1","PUL-2"],"changes":{"status":"Done"}}. All or nothing; a status name is looked up in the first task\'s project, field names in each task\'s.',
+			'Apply the same changes to up to 100 tasks, e.g. {"issues":["OCI-1","OCI-2"],"changes":{"status":"Done"}}. All or nothing; a status name is looked up in the first task\'s project, field names in each task\'s.',
 		write: true,
 		run: bulkUpdate,
 	},
 	add_comment: {
 		description:
-			'Comment on a task with Markdown, e.g. {"issue":"PUL-12","body":"Fixed in 2.1, please verify."}.',
+			'Comment on a task with Markdown, e.g. {"issue":"OCI-12","body":"Fixed in 2.1, please verify."}.',
 		write: true,
 		run: addComment,
 	},
 	link_issues: {
 		description:
-			'Link two tasks, e.g. {"issue":"PUL-12","target":"PUL-13","type":"blocks"}; add "remove":true to unlink.',
+			'Link two tasks, e.g. {"issue":"OCI-12","target":"OCI-13","type":"blocks"}; add "remove":true to unlink.',
 		write: true,
 		run: linkIssues,
 	},
@@ -1612,24 +1612,24 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	my_queue: {
 		description:
-			'Your open assigned tasks, most urgent first, e.g. {"project":"PUL"}. Start here when asked to "do my tasks".',
+			'Your open assigned tasks, most urgent first, e.g. {"project":"OCI"}. Start here when asked to "do my tasks".',
 		write: false,
 		run: myQueueTool,
 	},
 	claim_issue: {
 		description:
-			'Mark a task as yours for 30 minutes so other agents skip it, e.g. {"issue":"PUL-12"}. Fails and names the holder if someone else has it.',
+			'Mark a task as yours for 30 minutes so other agents skip it, e.g. {"issue":"OCI-12"}. Fails and names the holder if someone else has it.',
 		write: true,
 		run: claimIssue,
 	},
 	release_issue: {
-		description: 'Give up your claim on a task, e.g. {"issue":"PUL-12"}.',
+		description: 'Give up your claim on a task, e.g. {"issue":"OCI-12"}.',
 		write: true,
 		run: releaseIssue,
 	},
 	get_context: {
 		description:
-			'Statuses, labels, custom fields, templates, cycles (cyclesEnabled says if the project uses them) and the project\'s agent instructions, e.g. {"project":"PUL"}; without project, an overview of your workspace and your session id.',
+			'Statuses, labels, custom fields, templates, cycles (cyclesEnabled says if the project uses them) and the project\'s agent instructions, e.g. {"project":"OCI"}; without project, an overview of your workspace and your session id.',
 		write: false,
 		run: getContextTool,
 	},
@@ -1641,20 +1641,20 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	delete_issue: {
 		description:
-			'Delete a task, e.g. {"issue":"PUL-12"}. Only offered when the workspace allows agents to delete.',
+			'Delete a task, e.g. {"issue":"OCI-12"}. Only offered when the workspace allows agents to delete.',
 		write: true,
 		destructive: true,
 		run: deleteIssue,
 	},
 	move_issue: {
 		description:
-			'Move a task to another status or reorder it, e.g. {"issue":"PUL-12","status":"Done","position":"top"} or {"issue":"PUL-12","before":"PUL-13"}. Give at most one of before, after, position; before and after also set the status of that column.',
+			'Move a task to another status or reorder it, e.g. {"issue":"OCI-12","status":"Done","position":"top"} or {"issue":"OCI-12","before":"OCI-13"}. Give at most one of before, after, position; before and after also set the status of that column.',
 		write: true,
 		run: moveIssue,
 	},
 	restore_issue: {
 		description:
-			'Bring back a deleted task, e.g. {"issue":"PUL-12"}. It returns to its project with its history; a task that is not deleted is left as it is.',
+			'Bring back a deleted task, e.g. {"issue":"OCI-12"}. It returns to its project with its history; a task that is not deleted is left as it is.',
 		write: true,
 		run: restoreIssue,
 	},
@@ -1703,13 +1703,13 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	get_activity: {
 		description:
-			'The whole history of a task, comments and changes, newest first, e.g. {"issue":"PUL-12"}; use cursor for older entries. Attachment events carry the attachmentId.',
+			'The whole history of a task, comments and changes, newest first, e.g. {"issue":"OCI-12"}; use cursor for older entries. Attachment events carry the attachmentId.',
 		write: false,
 		run: getActivity,
 	},
 	attach_file: {
 		description:
-			'Attach a small file (up to 1 MiB) to a task, e.g. {"issue":"PUL-9","name":"build.log","text":"..."} or {"issue":"PUL-9","name":"shot.png","base64":"..."}. Give exactly one of text or base64.',
+			'Attach a small file (up to 1 MiB) to a task, e.g. {"issue":"OCI-9","name":"build.log","text":"..."} or {"issue":"OCI-9","name":"shot.png","base64":"..."}. Give exactly one of text or base64.',
 		write: true,
 		run: attachFile,
 	},
@@ -1721,19 +1721,19 @@ const SPECS: { [N in McpToolName]: Spec<N> } = {
 	},
 	get_cycle: {
 		description:
-			'A cycle with its progress and tasks, e.g. {"project":"PUL"} for the current one or {"project":"PUL","cycle":"next"}; cycle can also be "previous", a number or a name. Use cursor for more tasks.',
+			'A cycle with its progress and tasks, e.g. {"project":"OCI"} for the current one or {"project":"OCI","cycle":"next"}; cycle can also be "previous", a number or a name. Use cursor for more tasks.',
 		write: false,
 		run: getCycleTool,
 	},
 	create_cycle: {
 		description:
-			'Create a cycle (sprint), e.g. {"project":"PUL","name":"Sprint 4"}; without start and end it begins after the last cycle and lasts the project\'s usual weeks. Dates cannot overlap another cycle.',
+			'Create a cycle (sprint), e.g. {"project":"OCI","name":"Sprint 4"}; without start and end it begins after the last cycle and lasts the project\'s usual weeks. Dates cannot overlap another cycle.',
 		write: true,
 		run: createCycleTool,
 	},
 	update_cycle: {
 		description:
-			'Rename, move the dates of or close a cycle, e.g. {"project":"PUL","cycle":"current","close":true}. Closing moves its open tasks to the next cycle and answers with a summary.',
+			'Rename, move the dates of or close a cycle, e.g. {"project":"OCI","cycle":"current","close":true}. Closing moves its open tasks to the next cycle and answers with a summary.',
 		write: true,
 		run: updateCycleTool,
 	},

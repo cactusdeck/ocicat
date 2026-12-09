@@ -283,7 +283,7 @@ const es = {
 	"projects.dialog.editTitle": "Editar proyecto",
 	"projects.dialog.name": "Nombre",
 	"projects.dialog.key": "Clave",
-	"projects.dialog.keyHint": "El prefijo de sus tareas, como PUL-12.",
+	"projects.dialog.keyHint": "El prefijo de sus tareas, como OCI-12.",
 	"projects.dialog.keyInvalid":
 		"Usa de 2 a 10 letras o números, empezando por una letra.",
 	"projects.dialog.useKey": "Usar {key}",
@@ -773,7 +773,7 @@ const es = {
 	"task.relations.hiddenOne": "1 relación oculta",
 	"task.relations.empty": "Sin relaciones",
 	"task.picker.label": "Buscar tarea",
-	"task.picker.placeholder": "PUL-12 o parte del título",
+	"task.picker.placeholder": "OCI-12 o parte del título",
 	"task.picker.none": "Ninguna tarea coincide",
 	"task.picker.notFound": "No encontramos la tarea {ref}",
 	"task.picker.results": "Resultados",
@@ -1550,7 +1550,7 @@ const es = {
 	"integrations.github": "GitHub",
 	"github.title": "GitHub",
 	"github.description":
-		"Conecta un repositorio: las PR y los commits que nombran una tarea (por ejemplo PUL-12 en el título, la rama o el mensaje) se enlazan en su ficha y, si quieres, la mueven.",
+		"Conecta un repositorio: las PR y los commits que nombran una tarea (por ejemplo OCI-12 en el título, la rama o el mensaje) se enlazan en su ficha y, si quieres, la mueven.",
 	"github.connect": "Conectar un repositorio",
 	"github.limit":
 		"Un espacio puede conectar como máximo {max} repositorios. Desconecta uno para conectar otro.",

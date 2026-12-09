@@ -48,8 +48,8 @@ El archivo se llama `ocicat-<espacio o clave>-<AAAA-MM-DD>.json` y trae un solo 
 - `scope` es `workspace` o `project`.
 - **Miembros y equipos** (`members`, `teams`) solo salen en la exportación del espacio, y los miembros llevan su correo. La exportación de un proyecto no lleva correos.
 - **Proyectos:** también los **archivados** (con `archivedAt`), cada uno con sus estados, campos personalizados con sus opciones, plantillas, ciclos y la configuración de ciclos. Las tareas **borradas** (en la papelera) no salen.
-- **Tareas:** su referencia (`PUL-12`), su dirección, todos sus campos (título, descripción, estado, prioridad, fechas, estimación, tipo, padre, épica, ciclo…), sus asignadas, etiquetas, valores de campos personalizados, relaciones, **enlaces de GitHub** (`links`), **comentarios** y **adjuntos**.
-- **Adjuntos:** solo sus datos (nombre, tamaño, tipo) y una dirección de descarga. Los archivos no van dentro: la dirección funciona con tu sesión de Pulso.
+- **Tareas:** su referencia (`OCI-12`), su dirección, todos sus campos (título, descripción, estado, prioridad, fechas, estimación, tipo, padre, épica, ciclo…), sus asignadas, etiquetas, valores de campos personalizados, relaciones, **enlaces de GitHub** (`links`), **comentarios** y **adjuntos**.
+- **Adjuntos:** solo sus datos (nombre, tamaño, tipo) y una dirección de descarga. Los archivos no van dentro: la dirección funciona con tu sesión de Ocicat.
 - **Hitos:** salen en la exportación del espacio y, en la de un proyecto, solo los que usan sus tareas. Un **invitado** no los ve: no hay clave `milestones` ni `milestoneId`.
 - `people`: las personas que el documento nombra por su id, con nombre y tipo, nunca con correo.
 - Sin secretos, sin contraseñas ni claves de ningún tipo.
@@ -86,7 +86,7 @@ El CSV trae una fila por tarea, con estas columnas, en este orden. Los nombres s
 | URL         | URL        |
 
 - Sigue el formato RFC 4180 (comillas dobles, comas, saltos de línea dentro de una celda), con cada fila terminada en CRLF y una marca BOM al principio para que Excel lea bien los acentos.
-- Asignadas y etiquetas son nombres separados por coma. Épica y padre son referencias (`PUL-3`).
+- Asignadas y etiquetas son nombres separados por coma. Épica y padre son referencias (`OCI-3`).
 - Los invitados no tienen la columna de hitos.
 - **Protección contra fórmulas.** Una celda que empieza por `=`, `+`, `-`, `@` un tabulador o un retorno de carro se escribe con una comilla simple delante (`'=1+1`), para que una hoja de cálculo no la ejecute como fórmula. Si procesas el CSV con un programa, quita esa comilla inicial.
 
@@ -94,4 +94,4 @@ El CSV trae una fila por tarea, con estas columnas, en este orden. Los nombres s
 
 - **Falta un proyecto.** Probablemente es privado y no tienes acceso. Pídele a un administrador del espacio que lo exporte.
 - **No me deja exportar el espacio.** Hace falta ser administrador del espacio y entrar desde el navegador, no con un token.
-- **Quiero importarlo en otro Pulso.** La importación de Pulso todavía no lee este formato; el JSON sirve para guardar tus datos y para procesarlos con tus propios programas.
+- **Quiero importarlo en otro Ocicat.** La importación de Ocicat todavía no lee este formato; el JSON sirve para guardar tus datos y para procesarlos con tus propios programas.

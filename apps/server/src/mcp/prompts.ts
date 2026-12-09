@@ -42,7 +42,7 @@ export function registerPrompts(server: McpServer): void {
 					'1. Call my_queue for what is assigned to me; the tasks in a "started" status are in progress.',
 					'2. Call search_issues with assignee "me" and status "done" for what I finished recently.',
 					"3. Check get_issue on anything in progress that has relations to see what is blocked.",
-					"4. Answer in three short lists: Done, Doing, Blocked. Use task references like PUL-12, one line each.",
+					"4. Answer in three short lists: Done, Doing, Blocked. Use task references like OCI-12, one line each.",
 				].join("\n"),
 			),
 	);

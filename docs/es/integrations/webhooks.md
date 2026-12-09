@@ -2,15 +2,15 @@
 
 # Webhooks
 
-Un webhook avisa a otra aplicación cuando pasa algo en las tareas de tu espacio: Pulso hace un `POST` con un cuerpo JSON, firmado, a la dirección que tú elijas. Sirve para publicar en un chat, lanzar una automatización o mantener sincronizado otro sistema.
+Un webhook avisa a otra aplicación cuando pasa algo en las tareas de tu espacio: Ocicat hace un `POST` con un cuerpo JSON, firmado, a la dirección que tú elijas. Sirve para publicar en un chat, lanzar una automatización o mantener sincronizado otro sistema.
 
-Esta guía cubre cómo crearlos, qué reciben tus servidores y cómo comprobar que el aviso viene de tu Pulso. Los webhooks de **agentes** (el aviso que despierta a un agente al asignarle una tarea) son otra cosa y se explican en Ajustes → Agentes.
+Esta guía cubre cómo crearlos, qué reciben tus servidores y cómo comprobar que el aviso viene de tu Ocicat. Los webhooks de **agentes** (el aviso que despierta a un agente al asignarle una tarea) son otra cosa y se explican en Ajustes → Agentes.
 
 ## Crear un webhook
 
 Solo lo hace un administrador del espacio, desde el navegador (Ajustes → Integraciones → Webhooks → **Añadir webhook**). Un token de acceso no puede: los tokens no administran.
 
-1. **Dirección (URL).** Tiene que empezar por `https://`. Para pruebas en tu red puedes usar `http://` o una dirección privada, pero solo si un administrador de la instalación marca el webhook como **Red local**. La marca solo abre las redes privadas: Pulso nunca llama a sí mismo ni a direcciones bloqueadas (como las de metadatos de la nube), esté o no marcado el webhook.
+1. **Dirección (URL).** Tiene que empezar por `https://`. Para pruebas en tu red puedes usar `http://` o una dirección privada, pero solo si un administrador de la instalación marca el webhook como **Red local**. La marca solo abre las redes privadas: Ocicat nunca llama a sí mismo ni a direcciones bloqueadas (como las de metadatos de la nube), esté o no marcado el webhook.
 2. **Eventos.** Marca los que quieras recibir (más abajo).
 3. **Proyectos.** Todos (también los que crees más adelante) o solo algunos.
 4. Pulsa **Crear webhook**. Verás el **secreto** (`whsec_…`) **una sola vez**: cópialo ahora. Con él compruebas la firma. Si lo pierdes, usa **Rotar secreto**: el anterior deja de valer al momento y también las entregas pendientes se firman con el nuevo.
@@ -57,9 +57,9 @@ El cuerpo lleva solo referencias, nunca descripciones ni textos de comentarios:
 	"actor": { "id": "usr_1", "name": "Ana", "kind": "person" },
 	"task": {
 		"id": "tsk_1",
-		"ref": "PUL-12",
+		"ref": "OCI-12",
 		"title": "Arreglar el login",
-		"url": "https://tablero.miempresa.com/w/acme/t/PUL-12",
+		"url": "https://tablero.miempresa.com/w/acme/t/OCI-12",
 		"status": { "id": "sts_1", "name": "En curso", "category": "started" },
 		"priority": "high",
 		"assigneeIds": ["usr_2"]
@@ -75,7 +75,7 @@ El cuerpo lleva solo referencias, nunca descripciones ni textos de comentarios:
 - `ping` no lleva `task` y su `projectId` es `null`.
 - Para leer la tarea completa, abre `task.url` o consúltala con la API.
 
-Pulso construye el cuerpo **al enviarlo**, con los permisos de quien creó el webhook. Si esa persona ya no existe, está desactivada o ya no puede ver la tarea, la entrega se marca como **Omitida** y no se manda nada.
+Ocicat construye el cuerpo **al enviarlo**, con los permisos de quien creó el webhook. Si esa persona ya no existe, está desactivada o ya no puede ver la tarea, la entrega se marca como **Omitida** y no se manda nada.
 
 ## Comprobar la firma
 
@@ -163,13 +163,13 @@ def verify_ocicat_signature(secret: str, header: str, raw_body: bytes, now: floa
 
 ## Entrega, reintentos y pausa
 
-- Pulso envía en pasadas de unos 15 segundos. Responde con cualquier código `2xx` en menos de **5 segundos**: eso es una entrega correcta. Procesa el aviso después, no antes de contestar.
-- Si falla (otro código, sin respuesta o fuera de tiempo), Pulso lo reintenta hasta **5 intentos** en total, esperando 1 minuto, 5 minutos, 30 minutos y 2 horas entre ellos. Cada intento fallido, también un reintento, cuenta para la pausa de más abajo. Después la entrega queda como **Fallida**.
-- Tras **10 intentos fallidos seguidos** Pulso **pausa** el webhook y deja de enviar. Verás «En pausa por fallos»: arregla tu receptor y pulsa **Reanudar**. Las entregas que esperan más de 24 horas en la pausa se descartan (quedan como Fallidas), para que no te lleguen de golpe avisos viejos; las más recientes salen al reanudar.
+- Ocicat envía en pasadas de unos 15 segundos. Responde con cualquier código `2xx` en menos de **5 segundos**: eso es una entrega correcta. Procesa el aviso después, no antes de contestar.
+- Si falla (otro código, sin respuesta o fuera de tiempo), Ocicat lo reintenta hasta **5 intentos** en total, esperando 1 minuto, 5 minutos, 30 minutos y 2 horas entre ellos. Cada intento fallido, también un reintento, cuenta para la pausa de más abajo. Después la entrega queda como **Fallida**.
+- Tras **10 intentos fallidos seguidos** Ocicat **pausa** el webhook y deja de enviar. Verás «En pausa por fallos»: arregla tu receptor y pulsa **Reanudar**. Las entregas que esperan más de 24 horas en la pausa se descartan (quedan como Fallidas), para que no te lleguen de golpe avisos viejos; las más recientes salen al reanudar.
 - Si la instalación cambia de clave de secretos y el secreto ya no se puede leer, el webhook se pausa con «En pausa: rota el secreto». Rota el secreto y copia el nuevo en tu receptor.
 - Un administrador también puede **Pausar** y **Reanudar** a mano.
 
-El historial de cada webhook (**Historial**) muestra las **50** entregas más recientes con su estado (Pendiente, Entregada, Fallida u Omitida), el código de respuesta y la duración. Pulso no guarda el cuerpo enviado ni la respuesta, y borra las entregas terminadas pasados 7 días.
+El historial de cada webhook (**Historial**) muestra las **50** entregas más recientes con su estado (Pendiente, Entregada, Fallida u Omitida), el código de respuesta y la duración. Ocicat no guarda el cuerpo enviado ni la respuesta, y borra las entregas terminadas pasados 7 días.
 
 **Probar** manda un `ping` al momento y te dice qué respondió tu servidor, incluso con el webhook en pausa. Probar y Reenviar no se reintentan, pero un intento fallido suma al contador de fallos como cualquier otro (y puede pausar el webhook); uno correcto lo pone a cero. **Reenviar** vuelve a mandar una entrega del historial con el mismo `id` de suceso.
 

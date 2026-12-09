@@ -2,7 +2,7 @@
 
 # Instalar en Coolify, Easypanel o Railway
 
-Estas plataformas ya ponen su propio https delante de tus aplicaciones, así que **no necesitas Caddy ni el asistente**. Pulso se despliega solo, con el archivo `deploy/docker-compose.platform.yml` o directamente con la imagen.
+Estas plataformas ya ponen su propio https delante de tus aplicaciones, así que **no necesitas Caddy ni el asistente**. Ocicat se despliega solo, con el archivo `deploy/docker-compose.platform.yml` o directamente con la imagen.
 
 > Las plantillas de un clic de cada plataforma llegarán cuando la imagen `ghcr.io/cactusdeck/ocicat` esté publicada (con la versión 1.0). Hoy no hay ninguna publicada: sigue esta guía a mano.
 
@@ -11,9 +11,9 @@ Estas plataformas ya ponen su propio https delante de tus aplicaciones, así que
 Una nota de vocabulario: un **volumen** es una carpeta que la plataforma guarda aparte del contenedor, para que los datos sobrevivan cuando el contenedor se recrea.
 
 1. **La imagen**: `ghcr.io/cactusdeck/ocicat` (cuando esté publicada) o una construida por ti ([construir la imagen](README.md#construir-la-imagen-desde-el-código)) y subida a un registro al que tu plataforma tenga acceso.
-2. **Un volumen montado en `/data`**. Ahí Pulso guarda la base de datos, la clave de cifrado, los adjuntos y las copias. **Sin volumen pierdes todo al recrear el contenedor.** Un solo volumen para todo `/data`; no montes `files/` ni `backups/` por separado.
-3. **`OCICAT_PUBLIC_URL`**: la dirección https con la que la gente abre Pulso, por ejemplo `https://tablero.miempresa.com`. Sin ruta ni barra final y siempre con `https://`.
-4. **El dominio apuntando al puerto 3000** del contenedor (Pulso escucha en el 3000).
+2. **Un volumen montado en `/data`**. Ahí Ocicat guarda la base de datos, la clave de cifrado, los adjuntos y las copias. **Sin volumen pierdes todo al recrear el contenedor.** Un solo volumen para todo `/data`; no montes `files/` ni `backups/` por separado.
+3. **`OCICAT_PUBLIC_URL`**: la dirección https con la que la gente abre Ocicat, por ejemplo `https://tablero.miempresa.com`. Sin ruta ni barra final y siempre con `https://`.
+4. **El dominio apuntando al puerto 3000** del contenedor (Ocicat escucha en el 3000).
 5. Las demás variables que uses (correo, Google, S3…) están en [Configuración](configuration.md).
 
 La comprobación de salud es `GET /api/v1/health` en el puerto 3000 (responde `{"ok":true}`).
@@ -22,7 +22,7 @@ La comprobación de salud es `GET /api/v1/health` en el puerto 3000 (responde `{
 
 Los nombres de los menús de cada plataforma cambian con el tiempo; si no encuentras uno, busca su equivalente.
 
-El archivo trae Pulso solo, con el volumen en `/data` y las variables ya conectadas. La variable `OCICAT_PUBLIC_URL` es obligatoria: la plataforma se negará a arrancar sin ella. `OCICAT_TRUST_PROXY` queda vacía, que es lo correcto detrás de una plataforma (ver [Configuración](configuration.md#ocicat_trust_proxy)).
+El archivo trae Ocicat solo, con el volumen en `/data` y las variables ya conectadas. La variable `OCICAT_PUBLIC_URL` es obligatoria: la plataforma se negará a arrancar sin ella. `OCICAT_TRUST_PROXY` queda vacía, que es lo correcto detrás de una plataforma (ver [Configuración](configuration.md#ocicat_trust_proxy)).
 
 ### Coolify
 

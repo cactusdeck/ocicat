@@ -1,8 +1,8 @@
 [Español](../es/install/README.md)
 
-# Install Pulso
+# Install Ocicat
 
-Pulso is a task board you install on your own server. These guides take you from an empty server to a working Pulso with https, step by step and without taking anything for granted.
+Ocicat is a task board you install on your own server. These guides take you from an empty server to a working Ocicat with https, step by step and without taking anything for granted.
 
 Terms these guides use, with their name in the Spanish interface:
 
@@ -26,20 +26,20 @@ Terms these guides use, with their name in the Spanish interface:
 - [PostgreSQL](postgresql.md): using a PostgreSQL server instead of the SQLite file, and how to back it up.
 - [Troubleshooting](troubleshooting.md): what to look at when something does not work.
 - [License and module](../license.md): the license key and the signed module you upload in Administration.
-- Once Pulso is running, the integration guides: [Webhooks](../integrations/webhooks.md), [GitHub](../integrations/github.md), [Import from Jira, Linear and Trello](../integrations/import.md) and [Export](../integrations/export.md).
+- Once Ocicat is running, the integration guides: [Webhooks](../integrations/webhooks.md), [GitHub](../integrations/github.md), [Import from Jira, Linear and Trello](../integrations/import.md) and [Export](../integrations/export.md).
 
 ## What you need
 
-1. **A server (VPS)** with at least **1 GB of memory** and Linux. Pulso at rest uses about 90 MB of memory (measured inside the container); the rest is for the system and for Docker.
+1. **A server (VPS)** with at least **1 GB of memory** and Linux. Ocicat at rest uses about 90 MB of memory (measured inside the container); the rest is for the system and for Docker.
 2. **A domain** (or a subdomain, such as `board.example.com`) with an **A record** (the DNS entry that ties a name to an IP address; you create it in your domain provider's panel) pointing at the server's IP address. Do it before installing: the https certificate is requested at startup and needs the domain to already reach the server.
 3. **Docker** with the Compose plugin. If you do not have it, the install assistant offers to install it.
 4. **Ports 80 and 443** free on the server and open in the firewall (and in your provider's panel, if it has one).
 
-> **Before you start:** the Pulso image (`ghcr.io/cactusdeck/ocicat`) **is not published yet**; it will be published with version 1.0. Until then, build your own with [Build the image from the source](#build-the-image-from-the-source) **before** running the assistant, and pass it like this: `OCICAT_IMAGE=ocicat:local sh install.sh` (the assistant saves it in `.env`). With `sudo`, the order is `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
+> **Before you start:** the Ocicat image (`ghcr.io/cactusdeck/ocicat`) **is not published yet**; it will be published with version 1.0. Until then, build your own with [Build the image from the source](#build-the-image-from-the-source) **before** running the assistant, and pass it like this: `OCICAT_IMAGE=ocicat:local sh install.sh` (the assistant saves it in `.env`). With `sudo`, the order is `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
 
 ## Install with the assistant (the easiest way)
 
-On the server, go into the `deploy/` folder of the Pulso source and run:
+On the server, go into the `deploy/` folder of the Ocicat source and run:
 
 ```sh
 sh install.sh
@@ -51,7 +51,7 @@ The assistant:
 2. Asks for the domain. You can type it any way you like (`https://Board.Example.com/`): it keeps `board.example.com`.
 3. Checks that the domain resolves. If it does not, it warns you and asks whether to go on.
 4. Asks for an email address for certificate notices (optional).
-5. Writes the `.env` file (readable only by its owner) and starts Pulso with `docker compose up -d`.
+5. Writes the `.env` file (readable only by its owner) and starts Ocicat with `docker compose up -d`.
 6. Waits up to 2 minutes for `https://<your domain>/api/v1/health` to answer.
 7. Shows you the **setup link** and the MCP address (the one you will use to connect an AI assistant; explained further down).
 
@@ -83,9 +83,9 @@ Open `.env` and change `OCICAT_DOMAIN` to your domain, **without `https://` or a
 docker compose up -d
 ```
 
-Pulso opens no port to the outside: only Caddy (which provides https) reaches it over Docker's internal network. Caddy requests the certificate at startup.
+Ocicat opens no port to the outside: only Caddy (which provides https) reaches it over Docker's internal network. Caddy requests the certificate at startup.
 
-### The Pulso image
+### The Ocicat image
 
 `docker-compose.yml` uses the image `ghcr.io/cactusdeck/ocicat`. **It is not published yet**: it will be published with version 1.0, and then `docker compose up -d` will download it by itself. Meanwhile you build it from the source (next section).
 
@@ -107,7 +107,7 @@ Building it takes a few minutes the first time.
 
 ## First sign-in
 
-On a new installation, Pulso writes a line like this to its log:
+On a new installation, Ocicat writes a line like this to its log:
 
 ```
 To set up Ocicat, open: https://board.example.com/setup?token=…
@@ -121,18 +121,18 @@ docker compose logs ocicat
 
 Open that link in the browser and create the first account (it will be the administrator). Keep in mind:
 
-- The link is **single use per startup**: if Pulso restarts before you use it, a different one appears in the log.
+- The link is **single use per startup**: if Ocicat restarts before you use it, a different one appears in the log.
 - Without that link nobody can set up the installation, even if they know the address. That way nobody gets there before you if the server is already on the internet.
 - Once the account is created, you no longer need it.
 
 ## Connect claude.ai (MCP)
 
-MCP is the standard that AI assistants (such as Claude) use to work with the tools of other applications. With it, the assistant can read and create tasks in your Pulso. The address is always:
+MCP is the standard that AI assistants (such as Claude) use to work with the tools of other applications. With it, the assistant can read and create tasks in your Ocicat. The address is always:
 
 ```
 https://<your domain>/mcp
 ```
 
-In claude.ai, in the connector settings, add a custom connector with that address and authorize access when Pulso asks you to by signing in. What the assistant is allowed to do is what your account is allowed to do.
+In claude.ai, in the connector settings, add a custom connector with that address and authorize access when Ocicat asks you to by signing in. What the assistant is allowed to do is what your account is allowed to do.
 
 If it does not connect, see [Troubleshooting](troubleshooting.md#the-mcp-does-not-connect-from-claudeai).

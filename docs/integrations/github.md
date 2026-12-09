@@ -2,16 +2,16 @@
 
 # GitHub
 
-Connect a GitHub repository and the pull requests and commits that name a task (for example `PUL-12`) are linked on its card. If you want, opening or merging the pull request also moves the task.
+Connect a GitHub repository and the pull requests and commits that name a task (for example `OCI-12`) are linked on its card. If you want, opening or merging the pull request also moves the task.
 
-There is nothing to install on GitHub and no access to your code to give: GitHub sends its notices to an address on your Pulso, signed with a secret only the two of you know. Pulso does not call GitHub and stores neither the code nor the contents of the commits, only the title, the state, the author and the link.
+There is nothing to install on GitHub and no access to your code to give: GitHub sends its notices to an address on your Ocicat, signed with a secret only the two of you know. Ocicat does not call GitHub and stores neither the code nor the contents of the commits, only the title, the state, the author and the link.
 
 ## Connect a repository
 
 A workspace admin does it, from the browser.
 
-1. In Pulso, open Settings → Integrations → GitHub and press **Connect a repository**. Give it a name you will recognize, for example `acme/web`.
-2. Pulso shows you the **events address** and a **secret**. The secret is shown **only once**: copy both now. The address has this form, and starts with your Pulso's public address (`OCICAT_PUBLIC_URL`):
+1. In Ocicat, open Settings → Integrations → GitHub and press **Connect a repository**. Give it a name you will recognize, for example `acme/web`.
+2. Ocicat shows you the **events address** and a **secret**. The secret is shown **only once**: copy both now. The address has this form, and starts with your Ocicat's public address (`OCICAT_PUBLIC_URL`):
 
    ```
    https://board.example.com/api/v1/integrations/github/<id>/events
@@ -22,15 +22,15 @@ A workspace admin does it, from the browser.
 5. In **Content type** choose **application/json**.
 6. In **Secret** paste the secret.
 7. Under “Which events would you like to trigger this webhook?” choose **Let me select individual events** and tick **Pull requests** and **Pushes**.
-8. Press **Add webhook**. GitHub sends a test (`ping`): in Pulso you will see the time of the **last event received**.
+8. Press **Add webhook**. GitHub sends a test (`ping`): in Ocicat you will see the time of the **last event received**.
 
-Pulso's address has to be reachable from the internet (GitHub calls your server). A workspace can connect up to **20** repositories.
+Ocicat's address has to be reachable from the internet (GitHub calls your server). A workspace can connect up to **20** repositories.
 
-To change the secret, use **Rotate secret** in Pulso: the old one stops working at once and GitHub cannot deliver until you paste the new one in the repository's webhook (Settings → Webhooks → edit → **Update webhook**).
+To change the secret, use **Rotate secret** in Ocicat: the old one stops working at once and GitHub cannot deliver until you paste the new one in the repository's webhook (Settings → Webhooks → edit → **Update webhook**).
 
 ## How tasks are linked
 
-Pulso looks for task keys, such as `PUL-12`, in:
+Ocicat looks for task keys, such as `OCI-12`, in:
 
 - the **title** and the **description** of the pull request;
 - the name of its **branch**;
@@ -39,8 +39,8 @@ Pulso looks for task keys, such as `PUL-12`, in:
 Rules:
 
 - The key can be in upper or lower case (`pul-12` works) and has to belong to a project of the workspace that is not archived. The previous keys of a project whose key you changed work too.
-- `PUL-123` does not count as `PUL-12`, and `XPUL-1` does not count as `PUL-1`.
-- An address such as `https://example.com/PUL-12` does not name the task.
+- `OCI-123` does not count as `OCI-12`, and `XOCI-1` does not count as `OCI-1`.
+- An address such as `https://example.com/OCI-12` does not name the task.
 - Each event links at most **20** tasks (different ones).
 - If you name a task that does not exist, or that belongs to another workspace, nothing happens: it is ignored.
 
@@ -48,7 +48,7 @@ Each linked pull request or commit appears on the task's card with its title, it
 
 A commit is considered **merged** when it reaches the repository's default branch. If you later merge that branch into another one, the commit does not go back to “open”.
 
-If you redeliver a delivery from GitHub (Settings → Webhooks → Recent Deliveries → Redeliver), Pulso recognizes it by its identifier (`X-GitHub-Delivery`) and does not apply it twice for 7 days.
+If you redeliver a delivery from GitHub (Settings → Webhooks → Recent Deliveries → Redeliver), Ocicat recognizes it by its identifier (`X-GitHub-Delivery`) and does not apply it twice for 7 days.
 
 ## Moving tasks
 
@@ -69,14 +69,14 @@ Details worth knowing:
 
 ## Security
 
-- The events address is public, but it only accepts notices with the right signature: Pulso checks the `X-Hub-Signature-256` header (HMAC-SHA256 of the body with your secret) **before** reading the content.
+- The events address is public, but it only accepts notices with the right signature: Ocicat checks the `X-Hub-Signature-256` header (HMAC-SHA256 of the body with your secret) **before** reading the content.
 - A bad signature and an integration that does not exist get the same answer (`404`), so that nobody finds out which identifiers exist. Repeated rejections from one address are limited; signed notices never are.
-- Pulso accepts bodies of up to **1 MB** and only looks at the `pull_request`, `push` and `ping` events; the rest answer `204` without doing anything.
-- Disconnecting a repository (**Disconnect**) makes Pulso stop receiving its events. The links the tasks already have stay. Delete the webhook on GitHub too.
+- Ocicat accepts bodies of up to **1 MB** and only looks at the `pull_request`, `push` and `ping` events; the rest answer `204` without doing anything.
+- Disconnecting a repository (**Disconnect**) makes Ocicat stop receiving its events. The links the tasks already have stay. Delete the webhook on GitHub too.
 - Access tokens (the agents') cannot connect or administer integrations.
 
 ## Troubleshooting
 
 - **GitHub shows a red error under “Recent Deliveries”.** Open the delivery and look at the response. `404` is almost always a wrong secret or a deleted integration: rotate the secret and paste it again. `400` with “The body is not JSON” means the content type is not `application/json`.
-- **The “last event received” does not appear.** GitHub is not reaching your Pulso: check that the public address is reachable from the internet and that `OCICAT_PUBLIC_URL` is the one you use in the browser.
+- **The “last event received” does not appear.** GitHub is not reaching your Ocicat: check that the public address is reachable from the internet and that `OCICAT_PUBLIC_URL` is the one you use in the browser.
 - **The pull request was not linked.** Check that the key is written correctly and belongs to an active project of the workspace. Changes to the text of an already open pull request are read when GitHub sends a new event (editing it, pushing a commit, and so on).

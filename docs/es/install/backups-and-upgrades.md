@@ -2,13 +2,13 @@
 
 # Copias de seguridad y actualizaciones
 
-Todo lo que Pulso guarda vive en **un solo volumen**, montado en `/data`. Las copias se hacen con la orden `ocicat backup`, que viene dentro de la imagen. Los comandos de esta guía se ejecutan en la carpeta `deploy/` (donde está tu `docker-compose.yml`).
+Todo lo que Ocicat guarda vive en **un solo volumen**, montado en `/data`. Las copias se hacen con la orden `ocicat backup`, que viene dentro de la imagen. Los comandos de esta guía se ejecutan en la carpeta `deploy/` (donde está tu `docker-compose.yml`).
 
 > **¿Usas PostgreSQL?** Esta guía es para la base SQLite (la de por defecto). Con PostgreSQL, `ocicat backup` no copia la base: se copia con `pg_dump` o con las copias de tu proveedor, y `secret.key` y los archivos con `ocicat backup --files-only`. Los pasos están en [PostgreSQL → Copias de seguridad](postgresql.md#copias-de-seguridad).
 
 ## Hacer una copia
 
-Con Pulso en marcha:
+Con Ocicat en marcha:
 
 ```sh
 docker compose exec ocicat ocicat backup
@@ -25,7 +25,7 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 ### Qué incluye
 
 - La **base de datos** (`ocicat.db`), con las tareas, las personas, los ajustes y la apariencia.
-- La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos. Las **integraciones de GitHub** tampoco funcionan: responden `404` a cada aviso de GitHub hasta que uses **Rotar secreto** en cada una (Integraciones → GitHub) y pegues el secreto nuevo en el webhook del repositorio. La **clave de licencia** tampoco se lee: vuelve a pegarla en Administración → Licencia.
+- La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Ocicat envía a otra dirección web cuando algo cambia) no se pueden leer: Ocicat arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos. Las **integraciones de GitHub** tampoco funcionan: responden `404` a cada aviso de GitHub hasta que uses **Rotar secreto** en cada una (Integraciones → GitHub) y pegues el secreto nuevo en el webhook del repositorio. La **clave de licencia** tampoco se lee: vuelve a pegarla en Administración → Licencia.
 - Los **archivos** (`files/`): los adjuntos y los logos, si se guardan en el disco.
 - El **módulo** instalado en Administración → Licencia (`extensions/module.ocicatmod`), si hay uno (también con S3: vive en el disco de datos). Al restaurar, el módulo queda como en la copia: si la copia no tenía, el actual se aparta. La clave de licencia va en la base, cifrada con `secret.key`: se lee con el de la misma copia. Ver [Licencia y módulo](../license.md).
 - Un `manifest.json` que dice qué lleva la copia, para comprobarla al restaurar.
@@ -36,11 +36,11 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 - Los certificados de Caddy (se vuelven a pedir solos).
 - Tu archivo `.env`: guárdalo tú en un sitio seguro, lleva claves.
 
-Pulso guarda las **7 copias completas más recientes**; las más antiguas se borran solas. Aparte, antes de cada migración al actualizar, guarda una copia de la base (ver más abajo), con un tope propio de 5.
+Ocicat guarda las **7 copias completas más recientes**; las más antiguas se borran solas. Aparte, antes de cada migración al actualizar, guarda una copia de la base (ver más abajo), con un tope propio de 5.
 
 ### Solo los archivos: `--files-only`
 
-`ocicat backup --files-only` hace la misma copia **sin la base de datos**: solo `secret.key`, `files/`, el módulo (`extensions/module.ocicatmod`, si hay uno) y `manifest.json` (que dice que es de solo archivos). Es la copia que hace Pulso cuando la base es PostgreSQL. Las copias `--files-only` se cuentan aparte: Pulso guarda las 7 más recientes de cada tipo, así que nunca desplazan a las completas. Se restauran con `ocicat restore --files-only <carpeta>`, que solo reemplaza `secret.key`, `files/` y el módulo, y no toca la base.
+`ocicat backup --files-only` hace la misma copia **sin la base de datos**: solo `secret.key`, `files/`, el módulo (`extensions/module.ocicatmod`, si hay uno) y `manifest.json` (que dice que es de solo archivos). Es la copia que hace Ocicat cuando la base es PostgreSQL. Las copias `--files-only` se cuentan aparte: Ocicat guarda las 7 más recientes de cada tipo, así que nunca desplazan a las completas. Se restauran con `ocicat restore --files-only <carpeta>`, que solo reemplaza `secret.key`, `files/` y el módulo, y no toca la base.
 
 ## Copia diaria automática
 
@@ -60,7 +60,7 @@ Las copias viven en el **mismo volumen** que los datos. Si el disco del servidor
 docker compose cp ocicat:/data/backups/20261116-060236 ./copias/
 ```
 
-(cambia el sello por el tuyo y crea antes la carpeta `copias`). Después súbela a donde guardes tus copias: otro servidor, un almacenamiento en la nube, tu ordenador. Copia **la carpeta entera**, con `manifest.json`: si falta algo, Pulso se niega a restaurarla y lo dice.
+(cambia el sello por el tuyo y crea antes la carpeta `copias`). Después súbela a donde guardes tus copias: otro servidor, un almacenamiento en la nube, tu ordenador. Copia **la carpeta entera**, con `manifest.json`: si falta algo, Ocicat se niega a restaurarla y lo dice.
 
 **Guárdala donde solo tú tengas acceso** (cifrada, si es en la nube): la copia lleva `secret.key`, con la que se leen los secretos guardados (la clave de licencia entre ellos), y la base con las contraseñas (cifradas con hash) de todas las personas.
 
@@ -68,13 +68,13 @@ docker compose cp ocicat:/data/backups/20261116-060236 ./copias/
 
 Restaurar **reemplaza todo lo que hay ahora** por lo de la copia. Lo que había no se borra: queda aparte (ver el paso 4).
 
-1. **Para Pulso.** Restaurar con Pulso encendido está prohibido.
+1. **Para Ocicat.** Restaurar con Ocicat encendido está prohibido.
 
    ```sh
    docker compose stop ocicat
    ```
 
-   Si Pulso se cortó de golpe (un corte de luz, un `docker kill`), espera 30 segundos antes del paso 2: Pulso se niega a restaurar si ha latido hace menos de eso. Si el corte fue **durante una migración**, la espera es de hasta 6 horas; el mensaje lo explica y dice qué archivo (`/data/.running`) borrar a mano si estás seguro de que Pulso no está corriendo.
+   Si Ocicat se cortó de golpe (un corte de luz, un `docker kill`), espera 30 segundos antes del paso 2: Ocicat se niega a restaurar si ha latido hace menos de eso. Si el corte fue **durante una migración**, la espera es de hasta 6 horas; el mensaje lo explica y dice qué archivo (`/data/.running`) borrar a mano si estás seguro de que Ocicat no está corriendo.
 
 2. **Restaura** (cambia el sello por el de tu copia):
 
@@ -82,7 +82,7 @@ Restaurar **reemplaza todo lo que hay ahora** por lo de la copia. Lo que había 
    docker compose run --rm --no-deps ocicat ocicat restore /data/backups/20261116-060236
    ```
 
-3. **Arranca Pulso.**
+3. **Arranca Ocicat.**
 
    ```sh
    docker compose start ocicat
@@ -98,7 +98,7 @@ Restaurar **reemplaza todo lo que hay ahora** por lo de la copia. Lo que había 
 
 ### Restaurar una copia que tienes fuera del servidor
 
-Es lo que haces en un **servidor nuevo**, o cuando has perdido el volumen. Pon la copia dentro del volumen, dale el dueño correcto y restaura. En un servidor nuevo, primero hay que arrancar Pulso **una vez** para que existan el contenedor y el volumen; después se para:
+Es lo que haces en un **servidor nuevo**, o cuando has perdido el volumen. Pon la copia dentro del volumen, dale el dueño correcto y restaura. En un servidor nuevo, primero hay que arrancar Ocicat **una vez** para que existan el contenedor y el volumen; después se para:
 
 ```sh
 docker compose up -d
@@ -110,22 +110,22 @@ docker compose run --rm --no-deps ocicat ocicat restore /data/backups/vuelta
 docker compose start ocicat
 ```
 
-El `mkdir` hace falta en un volumen recién creado, donde la carpeta `/data/backups` todavía no existe (sin ella `docker compose cp` falla con «Could not find the file /data/backups»). El `chown` es necesario: `docker compose cp` deja los archivos a nombre de root y Pulso (que no corre como root) no los podría leer.
+El `mkdir` hace falta en un volumen recién creado, donde la carpeta `/data/backups` todavía no existe (sin ella `docker compose cp` falla con «Could not find the file /data/backups»). El `chown` es necesario: `docker compose cp` deja los archivos a nombre de root y Ocicat (que no corre como root) no los podría leer.
 
-### Si Pulso no deja restaurar
+### Si Ocicat no deja restaurar
 
 Los mensajes de la orden dicen qué falta. Los más habituales:
 
-- **«Stop Pulso before restoring»**: haz el paso 1.
+- **«Stop Ocicat before restoring»**: haz el paso 1.
 - **«The backup is incomplete»**: a la carpeta le falta `secret.key` o algún archivo que su `manifest.json` dice que lleva. Vuelve a copiarla **entera** y, si la subiste con `docker compose cp`, repite el `chown` de arriba (los archivos quedan a nombre de root). **Tus datos actuales no se tocaron.**
-- **«Pulso is migrating the database…»**: espera a que termine, o mira el paso 1 si el servidor murió migrando.
+- **«Ocicat is migrating the database…»**: espera a que termine, o mira el paso 1 si el servidor murió migrando.
 - **«… is a files-only backup»** o **«… is a full backup»**: la carpeta es del otro tipo. Una copia hecha con `--files-only` se restaura con `ocicat restore --files-only <carpeta>`; una completa, sin la opción.
 
 ## Restauración interrumpida: el archivo `.restore-in-progress`
 
 Restaurar mueve carpetas dentro de `/data`. Si el proceso se corta a mitad (apagón, disco lleno), deja un archivo, `/data/.restore-in-progress`, que significa «aquí puede haber datos viejos y restaurados mezclados». Mientras exista:
 
-- **Pulso no arranca.** Dice «A restore was interrupted half-way…». Como el contenedor tiene `restart: unless-stopped`, **se reinicia una y otra vez** hasta que lo resuelvas. No es un bucle mudo: cada intento escribe el mensaje en `docker compose logs ocicat`.
+- **Ocicat no arranca.** Dice «A restore was interrupted half-way…». Como el contenedor tiene `restart: unless-stopped`, **se reinicia una y otra vez** hasta que lo resuelvas. No es un bucle mudo: cada intento escribe el mensaje en `docker compose logs ocicat`.
 - `ocicat backup` y `ocicat restore` también se niegan.
 
 Cómo arreglarlo, con el contenedor parado (`docker compose stop ocicat`):
@@ -147,11 +147,11 @@ Cómo arreglarlo, con el contenedor parado (`docker compose stop ocicat`):
 
 ### Deshacer una restauración que ya terminó
 
-Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/before-restore-<sello>`. **Deshacerlo es manual** (no hay una orden para eso ni manifiesto): con Pulso parado, mueve `ocicat.db`, `secret.key`, `files/` y `database.json` de esa carpeta a `/data` (apartando antes lo que hay ahora) con `docker compose run --rm --no-deps ocicat mv …`. Si no mueves `database.json`, borra el de `/data`: dice de qué base son los archivos y, si no coincide, Pulso no arranca (ver abajo). Si lo dudas, haz antes una copia de lo que hay ahora.
+Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/before-restore-<sello>`. **Deshacerlo es manual** (no hay una orden para eso ni manifiesto): con Ocicat parado, mueve `ocicat.db`, `secret.key`, `files/` y `database.json` de esa carpeta a `/data` (apartando antes lo que hay ahora) con `docker compose run --rm --no-deps ocicat mv …`. Si no mueves `database.json`, borra el de `/data`: dice de qué base son los archivos y, si no coincide, Ocicat no arranca (ver abajo). Si lo dudas, haz antes una copia de lo que hay ahora.
 
 ## La carpeta de datos es de una sola base
 
-`/data/database.json` dice de qué base son los archivos de `/data` (el tipo y un identificador de la instalación; nunca la dirección ni una contraseña). Pulso lo escribe solo y, si al arrancar la base no coincide (cambiaste entre SQLite y PostgreSQL sobre el mismo volumen, o pusiste otra base), **no arranca**: la limpieza automática borraría como huérfanos todos los adjuntos, logos y fondos. `ocicat restore` lo aparta con lo demás y Pulso lo vuelve a escribir para la base restaurada. Si de verdad quieres que la carpeta pase a otra base, arranca una vez con `OCICAT_ADOPT_DATABASE=<código>`, con el código de un solo uso que da el mensaje. Al adoptar, Pulso borra el valor al azar del que sale el código (`/data/.adopt-nonce`): después la variable ya no hace nada, tampoco tras un `ocicat restore` ni si borras `database.json` (toda negativa futura pide un código nuevo), y puedes quitarla. Los detalles están en [PostgreSQL → La carpeta de datos es de una sola base](postgresql.md#la-carpeta-de-datos-es-de-una-sola-base).
+`/data/database.json` dice de qué base son los archivos de `/data` (el tipo y un identificador de la instalación; nunca la dirección ni una contraseña). Ocicat lo escribe solo y, si al arrancar la base no coincide (cambiaste entre SQLite y PostgreSQL sobre el mismo volumen, o pusiste otra base), **no arranca**: la limpieza automática borraría como huérfanos todos los adjuntos, logos y fondos. `ocicat restore` lo aparta con lo demás y Ocicat lo vuelve a escribir para la base restaurada. Si de verdad quieres que la carpeta pase a otra base, arranca una vez con `OCICAT_ADOPT_DATABASE=<código>`, con el código de un solo uso que da el mensaje. Al adoptar, Ocicat borra el valor al azar del que sale el código (`/data/.adopt-nonce`): después la variable ya no hace nada, tampoco tras un `ocicat restore` ni si borras `database.json` (toda negativa futura pide un código nuevo), y puedes quitarla. Los detalles están en [PostgreSQL → La carpeta de datos es de una sola base](postgresql.md#la-carpeta-de-datos-es-de-una-sola-base).
 
 ## Actualizar
 
@@ -164,8 +164,8 @@ Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/be
 
 3. Mira que arrancó: `docker compose logs ocicat`.
 
-Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** (solo con SQLite: con PostgreSQL no hay copia previa, ver [PostgreSQL](postgresql.md#actualizar)) en `/data/backups/` (un archivo `ocicat-<fecha>-pre-<migración>.db`, donde `<migración>` es el nombre de la primera migración pendiente; se conservan las 5 últimas) y luego migra. Lo mismo hace antes de aplicar las migraciones del módulo de Administración → Licencia: esas copias se llaman `ocicat-<fecha>-pre-ext-<id>.db` (con el id del módulo) y tienen **su propio tope de 5**, así que las actualizaciones del módulo nunca borran las copias previas a actualizar Pulso. Esa copia es solo de la base, no de los adjuntos ni de los logos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
+Si la versión nueva trae cambios en la base de datos, **Ocicat guarda antes una copia de la base** (solo con SQLite: con PostgreSQL no hay copia previa, ver [PostgreSQL](postgresql.md#actualizar)) en `/data/backups/` (un archivo `ocicat-<fecha>-pre-<migración>.db`, donde `<migración>` es el nombre de la primera migración pendiente; se conservan las 5 últimas) y luego migra. Lo mismo hace antes de aplicar las migraciones del módulo de Administración → Licencia: esas copias se llaman `ocicat-<fecha>-pre-ext-<id>.db` (con el id del módulo) y tienen **su propio tope de 5**, así que las actualizaciones del módulo nunca borran las copias previas a actualizar Ocicat. Esa copia es solo de la base, no de los adjuntos ni de los logos. Una base de una versión **más nueva** que la de la imagen no se abre: Ocicat se detiene con un mensaje en vez de dañarla.
 
-Las versiones anteriores a la 1.0 guardaban la sesión en la cookie `ocicat_session` también con https; ahora, con https, va en `__Host-ocicat_session` ([Cookie de sesión](configuration.md#cookie-de-sesión)). Al actualizar desde una de ellas **todos tienen que volver a iniciar sesión una vez**. Lo mismo pasa si cambias `OCICAT_PUBLIC_URL` de `http://` a `https://` o al revés. Un inicio de sesión con Google o GitHub que esté a medias mientras actualizas (su cookie de estado ahora es `__Host-ocicat_oauth` en https) vuelve como caducado: empiézalo de nuevo.
+Con https, la sesión va en `__Host-ocicat_session` ([Cookie de sesión](configuration.md#cookie-de-sesión)). Si cambias `OCICAT_PUBLIC_URL` de `http://` a `https://` o al revés, **todos tienen que volver a iniciar sesión una vez**. Un inicio de sesión con Google o GitHub que esté a medias mientras actualizas (su cookie de estado ahora es `__Host-ocicat_oauth` en https) vuelve como caducado: empiézalo de nuevo.
 
 Para fijar una versión concreta en lugar de `latest`, pon `OCICAT_IMAGE=ghcr.io/cactusdeck/ocicat:<versión>` en `.env`.

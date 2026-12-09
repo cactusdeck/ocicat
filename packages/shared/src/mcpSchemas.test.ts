@@ -526,7 +526,7 @@ describe("MCP tool inputs", () => {
 
 	it("descriptions carry a human reference example", () => {
 		const js = JSON.stringify(z.toJSONSchema(GetIssueInput, { io: "input" }));
-		expect(js).toContain("PUL-12");
+		expect(js).toContain("OCI-12");
 	});
 });
 

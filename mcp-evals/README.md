@@ -18,7 +18,7 @@ prepare the demo"), in `scenarios.json`. Each one has a prompt, the state it sta
 
 ## Running it against a real model
 
-Use a **throwaway** Pulso (a scratch data directory), never your real one: the scenarios create
+Use a **throwaway** Ocicat (a scratch data directory), never your real one: the scenarios create
 and change tasks. Prepare it once:
 
 - a project with key `OPN` and the default statuses (`To do`, `In progress`, `In review`,
@@ -36,7 +36,7 @@ Scenarios s30 to s34 plan cycles and milestones: s30 and s33 create a cycle that
 s32 the milestone `Launch` and s34 the milestone `Beta s34`; a second run needs those cycles and milestones deleted from the web first.
 Scenario s35 reads a task with a pull request linked from GitHub. Its setup has a `github_pr` step (no MCP tool
 creates links): the harness sends a signed `pull_request` event, as GitHub would, to the events address of a GitHub
-integration of the throwaway Pulso. Connect one in Settings, Integrations, GitHub (any name), and give the address and
+integration of the throwaway Ocicat. Connect one in Settings, Integrations, GitHub (any name), and give the address and
 the secret to the command with `OCICAT_EVAL_GITHUB_URL` and `OCICAT_EVAL_GITHUB_SECRET`; without them s35 is skipped and
 the command says so. The scripted test creates that integration itself. Opening the pull request moves the task if the
 integration moves tasks on open (the default); the scenario only checks the link.
@@ -61,7 +61,7 @@ node mcp-evals/run.mjs
 | Variable                                     | Meaning                                                                             |
 | -------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `ANTHROPIC_API_KEY` or `OCICAT_EVAL_API_KEY` | The model key. Missing: the run is skipped (exit 0).                                |
-| `OCICAT_EVAL_URL`                            | Origin of the throwaway Pulso (the harness adds `/mcp`).                            |
+| `OCICAT_EVAL_URL`                            | Origin of the throwaway Ocicat (the harness adds `/mcp`).                           |
 | `OCICAT_EVAL_TOKEN`                          | A `write` token of that instance.                                                   |
 | `OCICAT_EVAL_GITHUB_URL`                     | Events address of a GitHub integration of that instance (s35 only).                 |
 | `OCICAT_EVAL_GITHUB_SECRET`                  | Its secret (s35 only; blanked out of every log and report).                         |
@@ -75,7 +75,7 @@ Exit code 0 when everything passed (or was skipped), 1 when a scenario failed **
 ceiling was reached**, 2 when something is missing. At the ceiling the run stops by itself:
 the scenario in progress is stopped and marked failed, the rest is not run, the report is
 written with a **Run stopped: token ceiling reached** line, and the exit code is 1.
-Secrets (the model key, the Pulso token, anything shaped like `sk-ant-...` or `ocicat_pat_...`)
+Secrets (the model key, the Ocicat token, anything shaped like `sk-ant-...` or `ocicat_pat_...`)
 are blanked out of the log, the `.md` and the `.json`. The report goes to `mcp-evals/reports/<time>.md` and `.json` (git-ignored).
 
 ## What the report measures

@@ -48,8 +48,8 @@ The file is called `ocicat-<workspace or key>-<YYYY-MM-DD>.json` and holds a sin
 - `scope` is `workspace` or `project`.
 - **Members and teams** (`members`, `teams`) only come out in the workspace export, and members carry their email. A project export carries no emails.
 - **Projects:** the **archived** ones too (with `archivedAt`), each with its statuses, custom fields with their options, templates, cycles and cycle settings. **Deleted** tasks (in the trash) do not come out.
-- **Tasks:** their reference (`PUL-12`), their address, all their fields (title, description, status, priority, dates, estimate, type, parent, epic, cycle…), their assignees, labels, custom field values, relations, **GitHub links** (`links`), **comments** and **attachments**.
-- **Attachments:** only their data (name, size, type) and a download address. The files are not inside: the address works with your Pulso session.
+- **Tasks:** their reference (`OCI-12`), their address, all their fields (title, description, status, priority, dates, estimate, type, parent, epic, cycle…), their assignees, labels, custom field values, relations, **GitHub links** (`links`), **comments** and **attachments**.
+- **Attachments:** only their data (name, size, type) and a download address. The files are not inside: the address works with your Ocicat session.
 - **Milestones:** they come out in the workspace export and, in a project's, only those its tasks use. A **guest** does not see them: there is no `milestones` or `milestoneId` key.
 - `people`: the people the document names by id, with name and kind, never with email.
 - No secrets, no passwords and no keys of any kind.
@@ -86,7 +86,7 @@ The CSV holds one row per task, with these columns, in this order. The names com
 | `URL`         | URL        |
 
 - It follows RFC 4180 (double quotes, commas, line breaks inside a cell), with every row ending in CRLF and a BOM at the start so that Excel reads accented characters correctly.
-- Assignees and labels are names separated by commas. Epic and parent are references (`PUL-3`).
+- Assignees and labels are names separated by commas. Epic and parent are references (`OCI-3`).
 - Guests do not get the milestone column.
 - **Formula protection.** A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a single quote in front (`'=1+1`), so that a spreadsheet does not run it as a formula. If you process the CSV with a program, remove that leading quote.
 
@@ -94,4 +94,4 @@ The CSV holds one row per task, with these columns, in this order. The names com
 
 - **A project is missing.** It is probably private and you have no access. Ask a workspace admin to export it.
 - **It will not let me export the workspace.** You need to be a workspace admin and sign in from the browser, not with a token.
-- **I want to import it into another Pulso.** Pulso's import does not read this format yet; the JSON is for keeping your data and processing it with your own programs.
+- **I want to import it into another Ocicat.** Ocicat's import does not read this format yet; the JSON is for keeping your data and processing it with your own programs.

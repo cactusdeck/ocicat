@@ -51,7 +51,7 @@ const STOP_MARGIN_MS = 500;
 
 /** What every session is told, with the app's name (`appNameOf`). */
 const instructions = (app: string) =>
-	`${app} is a project board. Refer to things the way people do: tasks as "PUL-12", projects by key or name, people by name, e-mail or "me", statuses and labels by name. Responses are compact; pass detail "full" for more. An error says which field failed and lists the valid values. Call get_context first to learn a project's statuses, labels, custom fields, templates and instructions. Set type, epic and fields by name.`;
+	`${app} is a project board. Refer to things the way people do: tasks as "OCI-12", projects by key or name, people by name, e-mail or "me", statuses and labels by name. Responses are compact; pass detail "full" for more. An error says which field failed and lists the valid values. Call get_context first to learn a project's statuses, labels, custom fields, templates and instructions. Set type, epic and fields by name.`;
 
 export type Mcp = {
 	/** Serves `POST`, `GET` and `DELETE` on `/mcp`. */

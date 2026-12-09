@@ -2,16 +2,16 @@
 
 # GitHub
 
-Conecta un repositorio de GitHub y las pull requests y los commits que nombran una tarea (por ejemplo `PUL-12`) se enlazan en su ficha. Si quieres, abrir o fusionar la pull request también mueve la tarea.
+Conecta un repositorio de GitHub y las pull requests y los commits que nombran una tarea (por ejemplo `OCI-12`) se enlazan en su ficha. Si quieres, abrir o fusionar la pull request también mueve la tarea.
 
-No hace falta instalar nada en GitHub ni dar acceso a tu código: GitHub manda sus avisos a una dirección de tu Pulso, firmados con un secreto que solo conocéis los dos. Pulso no llama a GitHub y no guarda el código ni el contenido de los commits, solo el título, el estado, el autor y el enlace.
+No hace falta instalar nada en GitHub ni dar acceso a tu código: GitHub manda sus avisos a una dirección de tu Ocicat, firmados con un secreto que solo conocéis los dos. Ocicat no llama a GitHub y no guarda el código ni el contenido de los commits, solo el título, el estado, el autor y el enlace.
 
 ## Conectar un repositorio
 
 Lo hace un administrador del espacio, desde el navegador.
 
-1. En Pulso, abre Ajustes → Integraciones → GitHub y pulsa **Conectar un repositorio**. Ponle un nombre para reconocerlo, por ejemplo `acme/web`.
-2. Pulso te enseña la **dirección de eventos** y un **secreto**. El secreto se muestra **una sola vez**: copia los dos ahora. La dirección tiene esta forma, y empieza por la dirección pública de tu Pulso (`OCICAT_PUBLIC_URL`):
+1. En Ocicat, abre Ajustes → Integraciones → GitHub y pulsa **Conectar un repositorio**. Ponle un nombre para reconocerlo, por ejemplo `acme/web`.
+2. Ocicat te enseña la **dirección de eventos** y un **secreto**. El secreto se muestra **una sola vez**: copia los dos ahora. La dirección tiene esta forma, y empieza por la dirección pública de tu Ocicat (`OCICAT_PUBLIC_URL`):
 
    ```
    https://tablero.miempresa.com/api/v1/integrations/github/<id>/events
@@ -22,15 +22,15 @@ Lo hace un administrador del espacio, desde el navegador.
 5. En **Content type** elige **application/json**.
 6. En **Secret** pega el secreto.
 7. En «Which events would you like to trigger this webhook?» elige **Let me select individual events** y marca **Pull requests** y **Pushes**.
-8. Pulsa **Add webhook**. GitHub manda una prueba (`ping`): en Pulso verás la hora del **último evento recibido**.
+8. Pulsa **Add webhook**. GitHub manda una prueba (`ping`): en Ocicat verás la hora del **último evento recibido**.
 
-La dirección de Pulso tiene que ser alcanzable desde internet (GitHub llama a tu servidor). Un espacio puede conectar hasta **20** repositorios.
+La dirección de Ocicat tiene que ser alcanzable desde internet (GitHub llama a tu servidor). Un espacio puede conectar hasta **20** repositorios.
 
-Para cambiar el secreto, usa **Rotar secreto** en Pulso: el anterior deja de valer al momento y GitHub no podrá entregar hasta que pegues el nuevo en el webhook del repositorio (Settings → Webhooks → editar → **Update webhook**).
+Para cambiar el secreto, usa **Rotar secreto** en Ocicat: el anterior deja de valer al momento y GitHub no podrá entregar hasta que pegues el nuevo en el webhook del repositorio (Settings → Webhooks → editar → **Update webhook**).
 
 ## Cómo se enlazan las tareas
 
-Pulso busca claves de tarea, como `PUL-12`, en:
+Ocicat busca claves de tarea, como `OCI-12`, en:
 
 - el **título** y la **descripción** de la pull request;
 - el nombre de su **rama**;
@@ -39,8 +39,8 @@ Pulso busca claves de tarea, como `PUL-12`, en:
 Reglas:
 
 - La clave puede ir en mayúsculas o minúsculas (`pul-12` vale) y tiene que ser de un proyecto del espacio que no esté archivado. Valen también las claves anteriores de un proyecto al que le cambiaste la clave.
-- `PUL-123` no cuenta como `PUL-12`, y `XPUL-1` no cuenta como `PUL-1`.
-- Una dirección como `https://ejemplo.com/PUL-12` no nombra la tarea.
+- `OCI-123` no cuenta como `OCI-12`, y `XOCI-1` no cuenta como `OCI-1`.
+- Una dirección como `https://ejemplo.com/OCI-12` no nombra la tarea.
 - Cada evento enlaza como mucho **20** tareas distintas.
 - Si nombras una tarea que no existe, o de otro espacio, no pasa nada: se ignora.
 
@@ -48,7 +48,7 @@ Cada pull request o commit enlazado aparece en la ficha de la tarea con su títu
 
 Un commit se considera **fusionado** cuando llega a la rama por defecto del repositorio. Si luego fusionas esa rama en otra, el commit no vuelve a «abierto».
 
-Si reenvías una entrega desde GitHub (Settings → Webhooks → Recent Deliveries → Redeliver), Pulso lo reconoce por su identificador (`X-GitHub-Delivery`) y no lo aplica dos veces durante 7 días.
+Si reenvías una entrega desde GitHub (Settings → Webhooks → Recent Deliveries → Redeliver), Ocicat lo reconoce por su identificador (`X-GitHub-Delivery`) y no lo aplica dos veces durante 7 días.
 
 ## Mover las tareas
 
@@ -69,14 +69,14 @@ Detalles que conviene saber:
 
 ## Seguridad
 
-- La dirección de eventos es pública, pero solo acepta avisos con la firma correcta: Pulso comprueba la cabecera `X-Hub-Signature-256` (HMAC-SHA256 del cuerpo con tu secreto) **antes** de leer el contenido.
+- La dirección de eventos es pública, pero solo acepta avisos con la firma correcta: Ocicat comprueba la cabecera `X-Hub-Signature-256` (HMAC-SHA256 del cuerpo con tu secreto) **antes** de leer el contenido.
 - Una firma mala y una integración que no existe reciben la misma respuesta (`404`), para que nadie descubra qué identificadores existen. Los rechazos repetidos desde una misma dirección se limitan; los avisos firmados nunca.
-- Pulso acepta cuerpos de hasta **1 MB** y solo mira los eventos `pull_request`, `push` y `ping`; el resto responde `204` sin hacer nada.
-- Desconectar un repositorio (**Desconectar**) hace que Pulso deje de recibir sus eventos. Los enlaces que ya tienen las tareas se quedan. Borra también el webhook en GitHub.
+- Ocicat acepta cuerpos de hasta **1 MB** y solo mira los eventos `pull_request`, `push` y `ping`; el resto responde `204` sin hacer nada.
+- Desconectar un repositorio (**Desconectar**) hace que Ocicat deje de recibir sus eventos. Los enlaces que ya tienen las tareas se quedan. Borra también el webhook en GitHub.
 - Los tokens de acceso (los de los agentes) no pueden conectar ni administrar integraciones.
 
 ## Problemas frecuentes
 
 - **GitHub muestra un error rojo en «Recent Deliveries».** Abre la entrega y mira la respuesta. `404` casi siempre es un secreto equivocado o una integración borrada: rota el secreto y pégalo de nuevo. `400` con «The body is not JSON» es que el tipo de contenido no es `application/json`.
-- **No aparece el «último evento recibido».** GitHub no llega a tu Pulso: comprueba que la dirección pública es alcanzable desde internet y que `OCICAT_PUBLIC_URL` es la que usas en el navegador.
+- **No aparece el «último evento recibido».** GitHub no llega a tu Ocicat: comprueba que la dirección pública es alcanzable desde internet y que `OCICAT_PUBLIC_URL` es la que usas en el navegador.
 - **La pull request no se enlazó.** Revisa que la clave esté escrita bien y que sea de un proyecto activo del espacio. Los cambios en el texto de una pull request ya abierta se leen cuando GitHub manda un nuevo evento (editarla, subir un commit, etc.).

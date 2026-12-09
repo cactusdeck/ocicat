@@ -9,13 +9,13 @@ docker compose logs ocicat
 docker compose logs caddy --tail 50
 ```
 
-## El asistente dice que Pulso no responde
+## El asistente dice que Ocicat no responde
 
 Las tres causas más probables, por orden:
 
 1. **El DNS apunta a otro sitio.** El registro A de tu dominio tiene que llevar la IP de este servidor. Cambios recientes tardan en extenderse (de minutos a unas horas).
 2. **Los puertos 80 y 443 están cerrados.** Caddy los necesita para pedir y renovar el certificado. Ábrelos en el cortafuegos del servidor y en el panel de tu proveedor, si lo tiene. Comprueba también que otro programa (otro servidor web) no los está usando.
-3. **El proxy de Cloudflare está activado** (nube naranja). Ponlo en «solo DNS» (nube gris) y **déjalo así**. Con el proxy activado, Caddy ve las direcciones de Cloudflare en lugar de las de cada persona, y Pulso limita los intentos de inicio de sesión por dirección: todas las personas que entran por el mismo punto de Cloudflare comparten un límite, y alguien que falle a propósito puede dejarlas fuera. Activarlo exige antes configurar en el `Caddyfile` las direcciones de Cloudflare como proxies de confianza (`trusted_proxies`), algo que esta guía no cubre.
+3. **El proxy de Cloudflare está activado** (nube naranja). Ponlo en «solo DNS» (nube gris) y **déjalo así**. Con el proxy activado, Caddy ve las direcciones de Cloudflare en lugar de las de cada persona, y Ocicat limita los intentos de inicio de sesión por dirección: todas las personas que entran por el mismo punto de Cloudflare comparten un límite, y alguien que falle a propósito puede dejarlas fuera. Activarlo exige antes configurar en el `Caddyfile` las direcciones de Cloudflare como proxies de confianza (`trusted_proxies`), algo que esta guía no cubre.
 
 ## El certificado no se emite
 
@@ -29,17 +29,17 @@ Con un dominio real, Caddy usa certificados públicos y no debería pasar: mira 
 
 ## El MCP no conecta desde claude.ai
 
-El MCP es la conexión que deja a un asistente de IA usar Pulso (leer y crear tareas); su dirección es la de tu Pulso terminada en `/mcp`.
+El MCP es la conexión que deja a un asistente de IA usar Ocicat (leer y crear tareas); su dirección es la de tu Ocicat terminada en `/mcp`.
 
 - La dirección es `https://<tu dominio>/mcp`, con `/mcp` al final y `https`.
-- Tiene que ser **alcanzable desde internet**: claude.ai se conecta desde sus servidores, no desde tu ordenador. Un Pulso en una red privada o en `localhost` no sirve.
+- Tiene que ser **alcanzable desde internet**: claude.ai se conecta desde sus servidores, no desde tu ordenador. Un Ocicat en una red privada o en `localhost` no sirve.
 - El certificado tiene que ser válido y público (ver arriba).
-- Tras añadir el conector, claude.ai te lleva a Pulso para que inicies sesión y autorices. Si esa página no abre, revisa que `OCICAT_PUBLIC_URL` es exactamente la dirección con la que entras: las direcciones del inicio de sesión se construyen con ella.
+- Tras añadir el conector, claude.ai te lleva a Ocicat para que inicies sesión y autorices. Si esa página no abre, revisa que `OCICAT_PUBLIC_URL` es exactamente la dirección con la que entras: las direcciones del inicio de sesión se construyen con ella.
 - Si usas Cloudflare, déjalo en «solo DNS» (ver arriba); con el proxy activado, además, comprueba que no recomprime ni retiene `/mcp`.
 
 ## «Cannot write to OCICAT_DATA_DIR (/data)»: el volumen tiene permisos que no son
 
-El contenedor sale con el código 1 y el mensaje termina con la orden que lo arregla. Pasa cuando la carpeta del volumen tiene a root de dueño (por ejemplo, un volumen creado a mano o restaurado). Pulso no corre como root: su usuario es el `10001`. Ejecuta lo que dice el mensaje:
+El contenedor sale con el código 1 y el mensaje termina con la orden que lo arregla. Pasa cuando la carpeta del volumen tiene a root de dueño (por ejemplo, un volumen creado a mano o restaurado). Ocicat no corre como root: su usuario es el `10001`. Ejecuta lo que dice el mensaje:
 
 ```
 sudo chown -R 10001:10001 <carpeta del volumen>
@@ -47,7 +47,7 @@ sudo chown -R 10001:10001 <carpeta del volumen>
 
 y arranca de nuevo con `docker compose up -d`. Si usas un volumen de Docker normal (`ocicat-data`), no debería hacer falta.
 
-## Pulso se reinicia sin parar
+## Ocicat se reinicia sin parar
 
 Mira `docker compose logs ocicat`: dice por qué sale. Las causas habituales:
 
@@ -58,13 +58,13 @@ Mira `docker compose logs ocicat`: dice por qué sale. Las causas habituales:
 
 ## La instalación no pide enlace de configuración
 
-Si `OCICAT_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Pulso **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador: **nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
+Si `OCICAT_PUBLIC_URL` es una dirección `localhost` (o `127.0.0.1`), Ocicat **no pide** el enlace de configuración y cualquiera que llegue a esa dirección puede crear la primera cuenta. Está pensado solo para desarrollo en tu propio ordenador: **nunca expongas una instalación `localhost` a internet.** En un servidor, usa siempre tu dominio con https.
 
 Si no ves la línea `To set up Ocicat, open:` en una instalación con dominio, es que ya está configurada (la línea solo sale mientras falta crear la primera cuenta), o que el registro es largo: búscala con `docker compose logs ocicat`.
 
-## Un webhook a una dirección que no responde ralentiza Pulso
+## Un webhook a una dirección que no responde ralentiza Ocicat
 
-Un webhook es un aviso que Pulso envía a otra dirección web cuando algo cambia. Si apunta a un nombre cuyo DNS nunca contesta, Pulso deja de esperar a los 5 segundos, pero el sistema sigue ocupando uno de sus «carriles» internos (hilos) para buscar nombres con esa consulta. Varios a la vez pueden ralentizar los inicios de sesión y el acceso al disco. Es raro. La solución es **corregir la dirección del webhook**. Como ajuste avanzado, puedes dar más hilos a Node poniendo en `.env`:
+Un webhook es un aviso que Ocicat envía a otra dirección web cuando algo cambia. Si apunta a un nombre cuyo DNS nunca contesta, Ocicat deja de esperar a los 5 segundos, pero el sistema sigue ocupando uno de sus «carriles» internos (hilos) para buscar nombres con esa consulta. Varios a la vez pueden ralentizar los inicios de sesión y el acceso al disco. Es raro. La solución es **corregir la dirección del webhook**. Como ajuste avanzado, puedes dar más hilos a Node poniendo en `.env`:
 
 ```
 UV_THREADPOOL_SIZE=8
@@ -72,8 +72,8 @@ UV_THREADPOOL_SIZE=8
 
 ## Un webhook hacia otro servicio de tu red es rechazado
 
-Por seguridad, Pulso no envía webhooks a direcciones privadas, a `http://` ni a sí mismo (incluido su propio dominio público). Una dirección de la red de Docker, como `caddy`, cuenta como privada. Quien administra la instalación puede marcar una dirección como «red local» si de verdad quiere permitirla; quien no administra solo ve «No se puede usar esa dirección».
+Por seguridad, Ocicat no envía webhooks a direcciones privadas, a `http://` ni a sí mismo (incluido su propio dominio público). Una dirección de la red de Docker, como `caddy`, cuenta como privada. Quien administra la instalación puede marcar una dirección como «red local» si de verdad quiere permitirla; quien no administra solo ve «No se puede usar esa dirección».
 
 ## Se me llena el disco
 
-Pulso rechaza subir archivos cuando queda menos de `OCICAT_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuration.md#pasar-de-disco-a-s3)).
+Ocicat rechaza subir archivos cuando queda menos de `OCICAT_MIN_FREE_MB` libre (512 MB por defecto) y avisa. Libera espacio, borra copias viejas de `/data/backups` o `/data/before-restore-*` que ya no necesites, o pasa los adjuntos a S3 ([Configuración](configuration.md#pasar-de-disco-a-s3)).

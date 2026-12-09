@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to Pulso. The format is one section per version, newest first.
+All notable changes to Ocicat. The format is one section per version, newest first.
 
 ## 1.0.0-rc.1
 
-First release candidate of Pulso 1.0: work boards you host yourself, usable by people and by
+First release candidate of Ocicat 1.0: work boards you host yourself, usable by people and by
 AI agents.
 
 ### Boards
@@ -51,10 +51,10 @@ AI agents.
 
 - One container image for amd64 and arm64, with `docker compose` files for a server with
   Caddy (automatic https), for PostgreSQL, and for platforms that provide https themselves.
-- All data lives in one volume. `pulso backup` and `pulso restore` cover it; with PostgreSQL
+- All data lives in one volume. `ocicat backup` and `ocicat restore` cover it; with PostgreSQL
   the database is backed up with `pg_dump`.
 - Memory budget: below 300 MB of resident memory under load.
-- Building the image yourself now requires `--build-arg PULSO_VERSION=<version>` and Docker
+- Building the image yourself now requires `--build-arg OCICAT_VERSION=<version>` and Docker
   Engine 25 or later.
 - Third-party licenses are listed in `/app/THIRD-PARTY.txt` in the image and at
   `/THIRD-PARTY.txt` of a running installation.

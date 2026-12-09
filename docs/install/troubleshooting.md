@@ -9,13 +9,13 @@ docker compose logs ocicat
 docker compose logs caddy --tail 50
 ```
 
-## The assistant says Pulso does not answer
+## The assistant says Ocicat does not answer
 
 The three most likely causes, in order:
 
 1. **DNS points somewhere else.** Your domain's A record has to carry this server's IP. Recent changes take a while to spread (from minutes to a few hours).
 2. **Ports 80 and 443 are closed.** Caddy needs them to request and renew the certificate. Open them in the server's firewall and in your provider's panel, if it has one. Also check that no other program (another web server) is using them.
-3. **The Cloudflare proxy is on** (orange cloud). Set it to “DNS only” (grey cloud) and **leave it like that**. With the proxy on, Caddy sees Cloudflare's addresses instead of each person's, and Pulso limits sign-in attempts per address: everyone coming in through the same Cloudflare point shares one limit, and someone failing on purpose can lock them out. Turning it on first requires configuring Cloudflare's addresses as trusted proxies in the `Caddyfile` (`trusted_proxies`), which this guide does not cover.
+3. **The Cloudflare proxy is on** (orange cloud). Set it to “DNS only” (grey cloud) and **leave it like that**. With the proxy on, Caddy sees Cloudflare's addresses instead of each person's, and Ocicat limits sign-in attempts per address: everyone coming in through the same Cloudflare point shares one limit, and someone failing on purpose can lock them out. Turning it on first requires configuring Cloudflare's addresses as trusted proxies in the `Caddyfile` (`trusted_proxies`), which this guide does not cover.
 
 ## The certificate is not issued
 
@@ -29,17 +29,17 @@ With a real domain, Caddy uses public certificates and this should not happen: l
 
 ## The MCP does not connect from claude.ai
 
-The MCP is the connection that lets an AI assistant use Pulso (read and create tasks); its address is your Pulso's, ending in `/mcp`.
+The MCP is the connection that lets an AI assistant use Ocicat (read and create tasks); its address is your Ocicat's, ending in `/mcp`.
 
 - The address is `https://<your domain>/mcp`, with `/mcp` at the end and `https`.
-- It has to be **reachable from the internet**: claude.ai connects from its servers, not from your computer. A Pulso on a private network or on `localhost` will not do.
+- It has to be **reachable from the internet**: claude.ai connects from its servers, not from your computer. An Ocicat on a private network or on `localhost` will not do.
 - The certificate has to be valid and public (see above).
-- After you add the connector, claude.ai takes you to Pulso so you can sign in and authorize. If that page does not open, check that `OCICAT_PUBLIC_URL` is exactly the address you use to get in: the sign-in addresses are built from it.
+- After you add the connector, claude.ai takes you to Ocicat so you can sign in and authorize. If that page does not open, check that `OCICAT_PUBLIC_URL` is exactly the address you use to get in: the sign-in addresses are built from it.
 - If you use Cloudflare, leave it on “DNS only” (see above); with the proxy on, also check that it does not recompress or hold back `/mcp`.
 
 ## “Cannot write to OCICAT_DATA_DIR (/data)”: the volume has the wrong permissions
 
-The container exits with code 1 and the message ends with the command that fixes it. It happens when the volume folder is owned by root (for example, a volume created by hand or restored). Pulso does not run as root: its user is `10001`. Run what the message says:
+The container exits with code 1 and the message ends with the command that fixes it. It happens when the volume folder is owned by root (for example, a volume created by hand or restored). Ocicat does not run as root: its user is `10001`. Run what the message says:
 
 ```
 sudo chown -R 10001:10001 <volume folder>
@@ -47,7 +47,7 @@ sudo chown -R 10001:10001 <volume folder>
 
 and start again with `docker compose up -d`. If you use a normal Docker volume (`ocicat-data`), you should not need this.
 
-## Pulso keeps restarting
+## Ocicat keeps restarting
 
 Look at `docker compose logs ocicat`: it says why it exits. The usual causes:
 
@@ -58,13 +58,13 @@ Look at `docker compose logs ocicat`: it says why it exits. The usual causes:
 
 ## The installation does not ask for a setup link
 
-If `OCICAT_PUBLIC_URL` is a `localhost` (or `127.0.0.1`) address, Pulso **does not ask** for the setup link and anyone who reaches that address can create the first account. It is meant only for development on your own computer: **never expose a `localhost` installation to the internet.** On a server, always use your domain with https.
+If `OCICAT_PUBLIC_URL` is a `localhost` (or `127.0.0.1`) address, Ocicat **does not ask** for the setup link and anyone who reaches that address can create the first account. It is meant only for development on your own computer: **never expose a `localhost` installation to the internet.** On a server, always use your domain with https.
 
 If you do not see the `To set up Ocicat, open:` line on an installation with a domain, either it is already set up (the line only appears while the first account is still missing), or the log is long: search for it with `docker compose logs ocicat`.
 
-## A webhook to an address that does not answer slows Pulso down
+## A webhook to an address that does not answer slows Ocicat down
 
-A webhook is a notice Pulso sends to another web address when something changes. If it points to a name whose DNS never answers, Pulso stops waiting after 5 seconds, but the system keeps one of its internal “lanes” (threads) for looking up names busy with that query. Several at once can slow down sign-ins and disk access. This is rare. The solution is to **fix the webhook's address**. As an advanced setting, you can give Node more threads by putting in `.env`:
+A webhook is a notice Ocicat sends to another web address when something changes. If it points to a name whose DNS never answers, Ocicat stops waiting after 5 seconds, but the system keeps one of its internal “lanes” (threads) for looking up names busy with that query. Several at once can slow down sign-ins and disk access. This is rare. The solution is to **fix the webhook's address**. As an advanced setting, you can give Node more threads by putting in `.env`:
 
 ```
 UV_THREADPOOL_SIZE=8
@@ -72,8 +72,8 @@ UV_THREADPOOL_SIZE=8
 
 ## A webhook to another service on your network is rejected
 
-For security, Pulso does not send webhooks to private addresses, to `http://` or to itself (its own public domain included). An address on the Docker network, such as `caddy`, counts as private. Whoever administers the installation can mark an address as “Local network” if they really want to allow it; anyone who does not only sees “That address cannot be used”.
+For security, Ocicat does not send webhooks to private addresses, to `http://` or to itself (its own public domain included). An address on the Docker network, such as `caddy`, counts as private. Whoever administers the installation can mark an address as “Local network” if they really want to allow it; anyone who does not only sees “That address cannot be used”.
 
 ## The disk is filling up
 
-Pulso refuses file uploads when less than `OCICAT_MIN_FREE_MB` is free (512 MB by default) and says so. Free up space, delete old backups in `/data/backups` or `/data/before-restore-*` that you no longer need, or move the attachments to S3 ([Configuration](configuration.md#moving-from-disk-to-s3)).
+Ocicat refuses file uploads when less than `OCICAT_MIN_FREE_MB` is free (512 MB by default) and says so. Free up space, delete old backups in `/data/backups` or `/data/before-restore-*` that you no longer need, or move the attachments to S3 ([Configuration](configuration.md#moving-from-disk-to-s3)).

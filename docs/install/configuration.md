@@ -2,51 +2,51 @@
 
 # Configuration
 
-Pulso is configured **with environment variables** (mail can also be configured from the application itself, see [Mail](#mail)). With the Caddy installation (`deploy/docker-compose.yml`) you set them in the `.env` file of the `deploy/` folder; on a platform, in the variables panel. After changing one, apply the change:
+Ocicat is configured **with environment variables** (mail can also be configured from the application itself, see [Mail](#mail)). With the Caddy installation (`deploy/docker-compose.yml`) you set them in the `.env` file of the `deploy/` folder; on a platform, in the variables panel. After changing one, apply the change:
 
 ```sh
 docker compose up -d
 ```
 
-If a variable is badly written, Pulso does not start and says in one line which one and how to fix it (see it with `docker compose logs ocicat`). Leave the variables you do not use commented out or absent.
+If a variable is badly written, Ocicat does not start and says in one line which one and how to fix it (see it with `docker compose logs ocicat`). Leave the variables you do not use commented out or absent.
 
 ## What is already set
 
 With `docker-compose.yml` you do not have to touch these; they are explained so you know what they do.
 
-| Variable            | What it does                                                                                                                                                                                                                                                                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OCICAT_DOMAIN`     | The domain, without `https://` or a slash. Caddy reads it and the compose file turns it into `OCICAT_PUBLIC_URL`. Only in the installation with Caddy.                                                                                                                                                                                               |
-| `ACME_EMAIL`        | Email address for certificate notices. It can be empty. Only with Caddy.                                                                                                                                                                                                                                                                             |
-| `OCICAT_IMAGE`      | Pulso image. `ghcr.io/cactusdeck/ocicat:latest` by default. Use it to pin a version or for an image built locally (`ocicat:local`).                                                                                                                                                                                                                  |
-| `OCICAT_PUBLIC_URL` | The https address people open Pulso with, with no path and no trailing slash (`https://board.example.com`). With Caddy the compose file sets it; on a platform you set it. It is used for the links in emails, the MCP, signing in with Google or GitHub, and to check where live connections come from. `http://` is only allowed with `localhost`. |
-| `PORT`              | Port Pulso listens on inside the container. `3000` by default. If you change it, the proxy (Caddy or your platform) has to point at the new one.                                                                                                                                                                                                     |
-| `OCICAT_DATA_DIR`   | Data folder. The image sets it to `/data`. Do not change it.                                                                                                                                                                                                                                                                                         |
-| `OCICAT_WEB_DIR`    | Folder of the web interface. The image sets it to `/app/web`. Do not change it.                                                                                                                                                                                                                                                                      |
-| `OCICAT_IN_DOCKER`  | The image sets it; **do not change it**. It makes error messages give Docker hints.                                                                                                                                                                                                                                                                  |
+| Variable            | What it does                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_DOMAIN`     | The domain, without `https://` or a slash. Caddy reads it and the compose file turns it into `OCICAT_PUBLIC_URL`. Only in the installation with Caddy.                                                                                                                                                                                                |
+| `ACME_EMAIL`        | Email address for certificate notices. It can be empty. Only with Caddy.                                                                                                                                                                                                                                                                              |
+| `OCICAT_IMAGE`      | Ocicat image. `ghcr.io/cactusdeck/ocicat:latest` by default. Use it to pin a version or for an image built locally (`ocicat:local`).                                                                                                                                                                                                                  |
+| `OCICAT_PUBLIC_URL` | The https address people open Ocicat with, with no path and no trailing slash (`https://board.example.com`). With Caddy the compose file sets it; on a platform you set it. It is used for the links in emails, the MCP, signing in with Google or GitHub, and to check where live connections come from. `http://` is only allowed with `localhost`. |
+| `PORT`              | Port Ocicat listens on inside the container. `3000` by default. If you change it, the proxy (Caddy or your platform) has to point at the new one.                                                                                                                                                                                                     |
+| `OCICAT_DATA_DIR`   | Data folder. The image sets it to `/data`. Do not change it.                                                                                                                                                                                                                                                                                          |
+| `OCICAT_WEB_DIR`    | Folder of the web interface. The image sets it to `/app/web`. Do not change it.                                                                                                                                                                                                                                                                       |
+| `OCICAT_IN_DOCKER`  | The image sets it; **do not change it**. It makes error messages give Docker hints.                                                                                                                                                                                                                                                                   |
 
 ## Database
 
-By default Pulso keeps its data in a SQLite file, `/data/ocicat.db`, and nothing needs configuring. If you would rather have a **PostgreSQL** server (14 to 17), set `OCICAT_DATABASE_URL`. A new installation starts empty and with **its own data folder**: Pulso does not move data from SQLite to PostgreSQL, and does not start with a database that is not that of its data folder (it notes it in `/data/database.json`) so that the cleanup does not delete its files. How to create the database, the compose file with PostgreSQL included and the backups are in the [PostgreSQL](postgresql.md) guide.
+By default Ocicat keeps its data in a SQLite file, `/data/ocicat.db`, and nothing needs configuring. If you would rather have a **PostgreSQL** server (14 to 17), set `OCICAT_DATABASE_URL`. A new installation starts empty and with **its own data folder**: Ocicat does not move data from SQLite to PostgreSQL, and does not start with a database that is not that of its data folder (it notes it in `/data/database.json`) so that the cleanup does not delete its files. How to create the database, the compose file with PostgreSQL included and the backups are in the [PostgreSQL](postgresql.md) guide.
 
-| Variable                | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OCICAT_DATABASE_URL`   | The PostgreSQL database, as an address: `postgres://user:password@host:5432/ocicat` (`postgresql://` also works). To encrypt the connection add `?sslmode=require`, or `?sslmode=verify-full` to check the certificate too. If the password has special characters (`@`, `/`, `:`, `#`), write them encoded (for example `@` is `%40`). Empty or unset: SQLite. Any other scheme → Pulso does not start.                                                                                                                                                                                          |
-| `OCICAT_DATABASE_POOL`  | How many connections Pulso opens to PostgreSQL at once. `10` by default; between `2` and `50`. Pulso uses one more, separately, for the lock explained below.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `OCICAT_ADOPT_DATABASE` | The single-use code (12 characters) Pulso's message gives when it refuses to start with a database that is not that of its data folder. With it, the folder becomes that of the database being opened (the other installation's files will be deleted). Any other value adopts nothing. The code includes a random value kept in `/data/.adopt-nonce`, which is deleted on adopting: after that it does nothing, not even if a backup is restored or `database.json` is deleted. Remove it. See [The data folder belongs to one database](postgresql.md#the-data-folder-belongs-to-one-database). |
+| Variable                | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_DATABASE_URL`   | The PostgreSQL database, as an address: `postgres://user:password@host:5432/ocicat` (`postgresql://` also works). To encrypt the connection add `?sslmode=require`, or `?sslmode=verify-full` to check the certificate too. If the password has special characters (`@`, `/`, `:`, `#`), write them encoded (for example `@` is `%40`). Empty or unset: SQLite. Any other scheme → Ocicat does not start.                                                                                                                                                                                          |
+| `OCICAT_DATABASE_POOL`  | How many connections Ocicat opens to PostgreSQL at once. `10` by default; between `2` and `50`. Ocicat uses one more, separately, for the lock explained below.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `OCICAT_ADOPT_DATABASE` | The single-use code (12 characters) Ocicat's message gives when it refuses to start with a database that is not that of its data folder. With it, the folder becomes that of the database being opened (the other installation's files will be deleted). Any other value adopts nothing. The code includes a random value kept in `/data/.adopt-nonce`, which is deleted on adopting: after that it does nothing, not even if a backup is restored or `database.json` is deleted. Remove it. See [The data folder belongs to one database](postgresql.md#the-data-folder-belongs-to-one-database). |
 
-At startup, Pulso:
+At startup, Ocicat:
 
-- **Tries the connection up to 3 times in about 10 seconds.** If the server does not answer, or rejects the user or the password (that is not retried), Pulso does not start and says in one line which server (`host:port/database`) and why. **It never shows the full address or the password.**
-- **Takes a lock so as to be the only Pulso on that database.** Pulso runs as a single process: a second Pulso with the same `OCICAT_DATABASE_URL` refuses to start (“Another Ocicat is already using this database”) until the first one stops. That is why the connection has to be a session one: directly to PostgreSQL or to a PgBouncer in “session” mode. Poolers in “transaction” mode are not supported.
+- **Tries the connection up to 3 times in about 10 seconds.** If the server does not answer, or rejects the user or the password (that is not retried), Ocicat does not start and says in one line which server (`host:port/database`) and why. **It never shows the full address or the password.**
+- **Takes a lock so as to be the only Ocicat on that database.** Ocicat runs as a single process: a second Ocicat with the same `OCICAT_DATABASE_URL` refuses to start (“Another Ocicat is already using this database”) until the first one stops. That is why the connection has to be a session one: directly to PostgreSQL or to a PgBouncer in “session” mode. Poolers in “transaction” mode are not supported.
 - **Checks the version:** with PostgreSQL 13 or older it does not start; with one newer than 17 it starts and leaves a warning in the log.
-- **Updates the database** if the Pulso version is new. With PostgreSQL it **does not make the copy beforehand** that it makes with SQLite (it says so in the log): make your backups with `pg_dump` or with your provider's, and `ocicat backup --files-only` for `secret.key` and the files ([PostgreSQL](postgresql.md#backups)).
+- **Updates the database** if the Ocicat version is new. With PostgreSQL it **does not make the copy beforehand** that it makes with SQLite (it says so in the log): make your backups with `pg_dump` or with your provider's, and `ocicat backup --files-only` for `secret.key` and the files ([PostgreSQL](postgresql.md#backups)).
 
-`GET /api/v1/health` answers `{"ok":true,"database":"postgres"}` (or `"sqlite"`): it says which database it uses, but not where it is. While Pulso is shutting down it answers **503**, like every other new request.
+`GET /api/v1/health` answers `{"ok":true,"database":"postgres"}` (or `"sqlite"`): it says which database it uses, but not where it is. While Ocicat is shutting down it answers **503**, like every other new request.
 
 ## Mail
 
-It is used for invitations, for password recovery and for email notifications. Without mail, Pulso works, but those things do not. There are two ways to configure it; use **one**.
+It is used for invitations, for password recovery and for email notifications. Without mail, Ocicat works, but those things do not. There are two ways to configure it; use **one**.
 
 ### From the screen (recommended)
 
@@ -58,10 +58,10 @@ The password is stored encrypted with the installation's key (`/data/secret.key`
 
 If you set `OCICAT_SMTP_URL`, **the environment wins**: the screen shows the server as “Set by the environment”, read-only and without the password, and does not let you save another one; the test button keeps working. To go back to the screen, remove these variables and restart.
 
-| Variable           | What it does                                                                                                                                                                                                                                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `OCICAT_SMTP_URL`  | Mail server, as an address: `smtps://user:password@smtp.example.com:465` (TLS) or `smtp://user:password@smtp.example.com:587` (STARTTLS). It has to start with `smtp://` or `smtps://`; otherwise Pulso does not start. If the password has special characters (`@`, `/`, `:`), write them encoded (for example `@` is `%40`). |
-| `OCICAT_MAIL_FROM` | Sender: `Ocicat <no-reply@example.com>`. **Required if you set `OCICAT_SMTP_URL`.**                                                                                                                                                                                                                                            |
+| Variable           | What it does                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OCICAT_SMTP_URL`  | Mail server, as an address: `smtps://user:password@smtp.example.com:465` (TLS) or `smtp://user:password@smtp.example.com:587` (STARTTLS). It has to start with `smtp://` or `smtps://`; otherwise Ocicat does not start. If the password has special characters (`@`, `/`, `:`), write them encoded (for example `@` is `%40`). |
+| `OCICAT_MAIL_FROM` | Sender: `Ocicat <no-reply@example.com>`. **Required if you set `OCICAT_SMTP_URL`.**                                                                                                                                                                                                                                             |
 
 ## Sign in with Google or GitHub
 
@@ -97,13 +97,13 @@ By default attachments are stored on disk, inside `/data/files`. If you would ra
 
 Key permissions: it needs **`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and also `s3:ListBucket`** (the cleanup of orphaned files walks the bucket). Having them on the bucket (and the prefix, if you change it) is enough.
 
-At startup, Pulso tests the storage (lists, writes, reads and deletes a test file). If something fails, **it does not start** and says which: `403 AccessDenied (list)` means a permission is missing, `404 NoSuchBucket` that the bucket does not exist, `ECONNREFUSED` that it cannot reach the server.
+At startup, Ocicat tests the storage (lists, writes, reads and deletes a test file). If something fails, **it does not start** and says which: `403 AccessDenied (list)` means a permission is missing, `404 NoSuchBucket` that the bucket does not exist, `ECONNREFUSED` that it cannot reach the server.
 
-With S3 the minimum free disk space (`OCICAT_MIN_FREE_MB`) does not apply, and **Pulso's backup does not include the attachments**: the bucket needs its own backup or versioning ([Backups](backups-and-upgrades.md#what-it-does-not-include)).
+With S3 the minimum free disk space (`OCICAT_MIN_FREE_MB`) does not apply, and **Ocicat's backup does not include the attachments**: the bucket needs its own backup or versioning ([Backups](backups-and-upgrades.md#what-it-does-not-include)).
 
 ### Moving from disk to S3
 
-Pulso **does not move** the attachments already on disk for you: once S3 is on it starts storing and reading in the bucket, and the old files in `/data/files` are no longer found. The simplest thing is to turn S3 on **before** there are any attachments. If there already are:
+Ocicat **does not move** the attachments already on disk for you: once S3 is on it starts storing and reading in the bucket, and the old files in `/data/files` are no longer found. The simplest thing is to turn S3 on **before** there are any attachments. If there already are:
 
 1. Make a backup ([Backups](backups-and-upgrades.md)).
 2. Copy each file in `/data/files/<two letters>/<identifier>` to the bucket under the name `<OCICAT_S3_PREFIX><identifier>` (all together, without the two-letter folders), with your provider's tool.
@@ -114,21 +114,21 @@ Pulso **does not move** the attachments already on disk for you: once S3 is on i
 
 ### `OCICAT_TRUST_PROXY`
 
-Pulso needs to know the real address of whoever connects (to limit sign-in attempts). Behind a proxy, that address arrives in the `X-Forwarded-For` header.
+Ocicat needs to know the real address of whoever connects (to limit sign-in attempts). Behind a proxy, that address arrives in the `X-Forwarded-For` header.
 
 - **Unset** (empty): it trusts the header only if the connection comes from a private or local network, which is how a platform's proxy arrives. This is right on Coolify, Easypanel and Railway.
-- **`1`**: always trusts it. **Set it only if the proxy is the only way to reach Pulso** and you trust it. This is what `docker-compose.yml` does with Caddy, because Pulso opens no port to the outside.
-- **`0`**: never trusts it. Use it if Pulso is reachable directly from the internet.
+- **`1`**: always trusts it. **Set it only if the proxy is the only way to reach Ocicat** and you trust it. This is what `docker-compose.yml` does with Caddy, because Ocicat opens no port to the outside.
+- **`0`**: never trusts it. Use it if Ocicat is reachable directly from the internet.
 
-With `1` and Pulso exposed without a proxy, anyone can make up their address and get around the limits.
+With `1` and Ocicat exposed without a proxy, anyone can make up their address and get around the limits.
 
 ## Session cookie
 
 The name of the session cookie comes **only from `OCICAT_PUBLIC_URL`**, never from what the request says (`Host`, `X-Forwarded-Proto`):
 
-- **With `https://`** the session goes in `__Host-ocicat_session`, with `Secure`, `Path=/` and no `Domain`. The browser does not let another site set it or overwrite it, not even a sibling subdomain (`blog.example.com` next to `board.example.com`). An `ocicat_session` cookie without the prefix does not count as a session on https, even if it arrives: Pulso ignores it (and on sign-out deletes the one its own domain may have left).
+- **With `https://`** the session goes in `__Host-ocicat_session`, with `Secure`, `Path=/` and no `Domain`. The browser does not let another site set it or overwrite it, not even a sibling subdomain (`blog.example.com` next to `board.example.com`). An `ocicat_session` cookie without the prefix does not count as a session on https, even if it arrives: Ocicat ignores it (and on sign-out deletes the one its own domain may have left).
 - **With `http://localhost`** (development) it goes in `ocicat_session`, because browsers reject a `__Host-` cookie that is not `Secure`. There a sibling subdomain could plant a cookie with that name, but `http://` is only allowed on `localhost`.
-- **The Google/GitHub sign-in state** follows the same rule. On https it is `__Host-ocicat_oauth` (Secure, `Path=/`, no `Domain`, 10 minutes), so a sibling subdomain cannot plant the sign-in someone started in their own browser into yours and sign you in to their account; a plain `ocicat_oauth` is ignored there. With `http://localhost` it is the plain `ocicat_oauth`, on `/api/v1/auth/oauth` only. Pulso never hands it to a module.
+- **The Google/GitHub sign-in state** follows the same rule. On https it is `__Host-ocicat_oauth` (Secure, `Path=/`, no `Domain`, 10 minutes), so a sibling subdomain cannot plant the sign-in someone started in their own browser into yours and sign you in to their account; a plain `ocicat_oauth` is ignored there. With `http://localhost` it is the plain `ocicat_oauth`, on `/api/v1/auth/oauth` only. Ocicat never hands it to a module.
 - Behind a proxy that terminates https (Caddy or a platform) there is nothing to adjust: the public address is what counts.
 - **Switching between `http://` and `https://` changes the name**: everyone has to sign in again once.
 
@@ -136,38 +136,38 @@ The name of the session cookie comes **only from `OCICAT_PUBLIC_URL`**, never fr
 
 ### `OCICAT_TIMEZONE`
 
-The time zone Pulso uses to decide which day is "today" for **cycles** and at what time the **daily summary** email goes out: a cycle closes and its unfinished tasks move to the next one when its last day has ended in that zone, and each person's summary goes out at the time they chose, counted in that zone. It is an IANA zone name, such as `America/Guayaquil`, `America/Mexico_City` or `Europe/Madrid`. `UTC` by default.
+The time zone Ocicat uses to decide which day is "today" for **cycles** and at what time the **daily summary** email goes out: a cycle closes and its unfinished tasks move to the next one when its last day has ended in that zone, and each person's summary goes out at the time they chose, counted in that zone. It is an IANA zone name, such as `America/Guayaquil`, `America/Mexico_City` or `Europe/Madrid`. `UTC` by default.
 
-Set it to your team's zone: with `UTC`, a cycle that ends on Friday would be rolled over on Friday afternoon in the Americas. If the name does not exist, Pulso does not start and says so in one line. Changing it rewrites nothing: the next check (every 15 minutes) uses the day of the new zone.
+Set it to your team's zone: with `UTC`, a cycle that ends on Friday would be rolled over on Friday afternoon in the Americas. If the name does not exist, Ocicat does not start and says so in one line. Changing it rewrites nothing: the next check (every 15 minutes) uses the day of the new zone.
 
 ## Module and license
 
 ### `OCICAT_EXTENSION_DISABLED`
 
-With `1`, Pulso starts without loading the module it has stored in the data folder (and does not activate one uploaded in the meantime): it is there to get Pulso started if a module keeps it from working properly. The module and its data stay where they are, and the license screen says it is turned off. Unset, empty or `0`, Pulso loads it as usual. Any other value and Pulso does not start and says so in one line.
+With `1`, Ocicat starts without loading the module it has stored in the data folder (and does not activate one uploaded in the meantime): it is there to get Ocicat started if a module keeps it from working properly. The module and its data stay where they are, and the license screen says it is turned off. Unset, empty or `0`, Ocicat loads it as usual. Any other value and Ocicat does not start and says so in one line.
 
 ## Disk
 
 ### `OCICAT_MIN_FREE_MB`
 
-Free space, in megabytes, that must remain on the volume after each file upload to disk. `512` by default. If less would remain, Pulso rejects the upload with a notice instead of filling the disk. `0` removes the minimum. Lower it only on small volumes. It does not apply with S3.
+Free space, in megabytes, that must remain on the volume after each file upload to disk. `512` by default. If less would remain, Ocicat rejects the upload with a notice instead of filling the disk. `0` removes the minimum. Lower it only on small volumes. It does not apply with S3.
 
 ## Memory
 
 ### `MALLOC_ARENA_MAX` and `MALLOC_MMAP_THRESHOLD_`
 
-The image already sets them: `MALLOC_ARENA_MAX=2` and `MALLOC_MMAP_THRESHOLD_=65536`. They do not belong to Pulso but to the Linux memory allocator (glibc), which is why they do not start with `OCICAT_`. The trailing underscore of `MALLOC_MMAP_THRESHOLD_` is part of the name.
+The image already sets them: `MALLOC_ARENA_MAX=2` and `MALLOC_MMAP_THRESHOLD_=65536`. They do not belong to Ocicat but to the Linux memory allocator (glibc), which is why they do not start with `OCICAT_`. The trailing underscore of `MALLOC_MMAP_THRESHOLD_` is part of the name.
 
 - `MALLOC_ARENA_MAX=2`: two memory zones (“arenas”) for the whole process, instead of up to eight per core.
 - `MALLOC_MMAP_THRESHOLD_=65536`: blocks of 64 KB or more (chunks of files, exports, uploads) are requested separately and go back to the system as soon as they are freed.
 
-With them, Pulso stays below 300 MB of memory even during a large import or export; without them it takes about 80–100 MB more. Changing or removing them puts no data at risk: it only changes how much memory the process holds on to. If you run Pulso **without this image** (another image based on Debian or Ubuntu, or Node directly on Linux), set them yourself in the environment to get the same; on an image with a different C library (Alpine) they have no effect.
+With them, Ocicat stays below 300 MB of memory even during a large import or export; without them it takes about 80–100 MB more. Changing or removing them puts no data at risk: it only changes how much memory the process holds on to. If you run Ocicat **without this image** (another image based on Debian or Ubuntu, or Node directly on Linux), set them yourself in the environment to get the same; on an image with a different C library (Alpine) they have no effect.
 
 ### `NODE_OPTIONS`
 
-The image sets `NODE_OPTIONS=--max-old-space-size=512`: the memory of Pulso's JavaScript objects is capped at 512 MB. With that cap, Node collects garbage more often and memory grows to at most one and a half times what is really in use. Without it, on a machine with lots of memory, Node lets garbage grow up to four times before collecting it. With PostgreSQL, a large import used to reach about 300 MB that way; with the cap it stays below 250 MB.
+The image sets `NODE_OPTIONS=--max-old-space-size=512`: the memory of Ocicat's JavaScript objects is capped at 512 MB. With that cap, Node collects garbage more often and memory grows to at most one and a half times what is really in use. Without it, on a machine with lots of memory, Node lets garbage grow up to four times before collecting it. With PostgreSQL, a large import used to reach about 300 MB that way; with the cap it stays below 250 MB.
 
-Pulso uses far less than that cap: in the memory test, with an import of 10,000 tasks running, its live data does not go over about 70 MB. There is no need to raise it. If you set your own `NODE_OPTIONS`, it replaces the image's: add `--max-old-space-size=512` to yours. If it lacks it, Pulso starts anyway and leaves a warning in the log, without changing your value. If you run Pulso without this image, set it yourself in the environment.
+Ocicat uses far less than that cap: in the memory test, with an import of 10,000 tasks running, its live data does not go over about 70 MB. There is no need to raise it. If you set your own `NODE_OPTIONS`, it replaces the image's: add `--max-old-space-size=512` to yours. If it lacks it, Ocicat starts anyway and leaves a warning in the log, without changing your value. If you run Ocicat without this image, set it yourself in the environment.
 
 ## Public link
 
@@ -191,28 +191,28 @@ The link belongs to the project, not to whoever created it: it keeps working eve
 
 - **“Change link”**: the current one stops working at that moment and another is created. Use it if the link reached someone it should not have or you suspect it was copied.
 - **“Turn off”**: the board can no longer be seen. You can create another whenever you like (it will be a different address).
-- **Archiving the project** turns the link off while it is archived; restoring it makes the same one work again. If you do not want it to come back, turn it off: with the project archived, the **Settings** tab leads only to **Share**, where the link is shown and can be turned off (creating or changing one waits until you restore it). On restore, Pulso tells whoever administers it if the link works again.
+- **Archiving the project** turns the link off while it is archived; restoring it makes the same one work again. If you do not want it to come back, turn it off: with the project archived, the **Settings** tab leads only to **Share**, where the link is shown and can be turned off (creating or changing one waits until you restore it). On restore, Ocicat tells whoever administers it if the link works again.
 
 A page already open notices on its next refresh (one minute at most). A link that was turned off or changed, that belongs to an archived or deleted project, or that never existed, answers **exactly the same** (“This link doesn't exist or is no longer active”, a 404 identical to that of any nonexistent address): nobody can tell whether a link ever existed.
 
 ### Privacy
 
 - **The address is the key.** Whoever has it sees the board: share it as you would share a password. The code is 32 random bytes (256 bits): it cannot be guessed.
-- **Pulso does not write it anywhere.** It keeps only a fingerprint of the code (to recognize it) and a copy encrypted with `/data/secret.key` (to show it to you again under Share). If an error forces the path into the log, it appears as `/public/[token]` (the page) or `/api/v1/public/boards/[token]` (the API), and the administration events say a link was created or turned off, without the address.
+- **Ocicat does not write it anywhere.** It keeps only a fingerprint of the code (to recognize it) and a copy encrypted with `/data/secret.key` (to show it to you again under Share). If an error forces the path into the log, it appears as `/public/[token]` (the page) or `/api/v1/public/boards/[token]` (the API), and the administration events say a link was created or turned off, without the address.
 - **Without `secret.key`** (for example, after restoring a backup without it), the link keeps working but Share can no longer show it: it says it is active and cannot be shown. Change it or turn it off.
 - **Search engines do not index it**: the page and the API answer with `X-Robots-Tag: noindex, nofollow` and `Cache-Control: no-store`, and the page also carries its `<meta name="robots">`. Nor does it pass the address on to other websites: `Referrer-Policy: no-referrer`.
-- **The session does not travel**: even if whoever opens it is signed in to Pulso, the page asks for the board without their cookie.
+- **The session does not travel**: even if whoever opens it is signed in to Ocicat, the page asks for the board without their cookie.
 - **Your proxy's access log does keep it.** Caddy, your platform's proxy or a service in front (such as Cloudflare) record every requested address, code included. If more people read those logs, they are sent to another service or they are kept for a long time, bear it in mind: “Change link” makes any recorded address useless.
-- **It cannot be embedded** in another page (in an `iframe`, in Notion for example): Pulso prevents it on all its pages. For an office screen, open the link directly in the browser.
+- **It cannot be embedded** in another page (in an `iframe`, in Notion for example): Ocicat prevents it on all its pages. For an office screen, open the link directly in the browser.
 
 ### Per-address limits
 
 Each IP address has two limits, counted separately:
 
 - **600 reads every 15 minutes** of links that work. With the refresh every minute, that covers about 40 tabs open from the same address. Past it, the page keeps showing the last thing it loaded, with a discreet notice, and tries again the next minute.
-- **30 nonexistent codes every 15 minutes.** From the 31st on, that address gets “Too many visits from your connection” (429) until the 15 minutes pass. This slows the noise of someone trying addresses at random, but **it is not what protects the link** (the code does, being impossible to guess). Pulso looks the code up **before** counting the failure: from an address already blocked, a good link still opens, and each attempt still costs the database one query (a fast one, by index).
+- **30 nonexistent codes every 15 minutes.** From the 31st on, that address gets “Too many visits from your connection” (429) until the 15 minutes pass. This slows the noise of someone trying addresses at random, but **it is not what protects the link** (the code does, being impossible to guess). Ocicat looks the code up **before** counting the failure: from an address already blocked, a good link still opens, and each attempt still costs the database one query (a fast one, by index).
 
-The address is the one Pulso sees according to [`OCICAT_TRUST_PROXY`](#ocicat_trust_proxy). If Pulso does not trust your proxy, all visitors arrive with the proxy's address and **share** both limits: the 600 reads then cover about 40 open screens in total, and someone trying 30 fake codes blocks everyone who opens a wrong link. Check that the proxy is properly configured if you are going to leave the board open on many screens.
+The address is the one Ocicat sees according to [`OCICAT_TRUST_PROXY`](#ocicat_trust_proxy). If Ocicat does not trust your proxy, all visitors arrive with the proxy's address and **share** both limits: the 600 reads then cover about 40 open screens in total, and someone trying 30 fake codes blocks everyone who opens a wrong link. Check that the proxy is properly configured if you are going to leave the board open on many screens.
 
 ## Sign-in screen image
 
@@ -229,9 +229,9 @@ Without an image, the entry screens stay as they were: the card centered.
 
 ## For tests only
 
-These two variables exist for Pulso's automated tests (the mail end-to-end ones), which cannot wait for minutes. **Do not set them on a real installation**: without them, Pulso uses the values meant for real use. If one is not a valid integer, Pulso does not start and says so in one line.
+These two variables exist for Ocicat's automated tests (the mail end-to-end ones), which cannot wait for minutes. **Do not set them on a real installation**: without them, Ocicat uses the values meant for real use. If one is not a valid integer, Ocicat does not start and says so in one line.
 
-| Variable               | What it does                                                                                                                                    |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OCICAT_MAIL_DELAY_MS` | How long a notification waits in the outbox to go out grouped with others, in milliseconds. `120000` (2 minutes) by default. `0` or more.       |
-| `OCICAT_MAIL_EVERY_MS` | How often Pulso checks the pending mail and the daily summaries that are due, in milliseconds. `30000` (30 seconds) by default. `1000` or more. |
+| Variable               | What it does                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OCICAT_MAIL_DELAY_MS` | How long a notification waits in the outbox to go out grouped with others, in milliseconds. `120000` (2 minutes) by default. `0` or more.        |
+| `OCICAT_MAIL_EVERY_MS` | How often Ocicat checks the pending mail and the daily summaries that are due, in milliseconds. `30000` (30 seconds) by default. `1000` or more. |

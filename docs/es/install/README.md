@@ -1,8 +1,8 @@
 [English](../../install/README.md)
 
-# Instalar Pulso
+# Instalar Ocicat
 
-Pulso es un tablero de tareas que instalas en tu propio servidor. Estas guías te llevan de un servidor vacío a un Pulso funcionando con https, paso a paso y sin dar nada por sabido.
+Ocicat es un tablero de tareas que instalas en tu propio servidor. Estas guías te llevan de un servidor vacío a un Ocicat funcionando con https, paso a paso y sin dar nada por sabido.
 
 Términos que usan estas guías, con su nombre en la interfaz en inglés:
 
@@ -26,20 +26,20 @@ Términos que usan estas guías, con su nombre en la interfaz en inglés:
 - [PostgreSQL](postgresql.md): usar un servidor PostgreSQL en lugar del archivo SQLite, y cómo copiarlo.
 - [Problemas frecuentes](troubleshooting.md): qué mirar cuando algo no funciona.
 - [Licencia y módulo](../license.md): la clave de licencia y el módulo firmado que se suben en Administración.
-- Cuando Pulso ya funciona, las guías de integraciones: [Webhooks](../integrations/webhooks.md), [GitHub](../integrations/github.md), [Importar desde Jira, Linear y Trello](../integrations/import.md) y [Exportar](../integrations/export.md).
+- Cuando Ocicat ya funciona, las guías de integraciones: [Webhooks](../integrations/webhooks.md), [GitHub](../integrations/github.md), [Importar desde Jira, Linear y Trello](../integrations/import.md) y [Exportar](../integrations/export.md).
 
 ## Qué necesitas
 
-1. **Un servidor (VPS)** con al menos **1 GB de memoria** y Linux. Pulso en reposo usa unos 90 MB de memoria (medido dentro del contenedor); el resto es para el sistema y para Docker.
+1. **Un servidor (VPS)** con al menos **1 GB de memoria** y Linux. Ocicat en reposo usa unos 90 MB de memoria (medido dentro del contenedor); el resto es para el sistema y para Docker.
 2. **Un dominio** (o un subdominio, como `tablero.miempresa.com`) con un **registro A** (la entrada de DNS que une un nombre con una dirección IP; se crea en el panel de tu proveedor de dominio) que apunte a la dirección IP del servidor. Hazlo antes de instalar: el certificado https se pide al arrancar y necesita que el dominio ya llegue al servidor.
 3. **Docker** con el plugin Compose. Si no lo tienes, el asistente de instalación te ofrece instalarlo.
 4. Los **puertos 80 y 443** libres en el servidor y abiertos en el cortafuegos (y en el panel de tu proveedor, si tiene uno).
 
-> **Antes de empezar:** la imagen de Pulso (`ghcr.io/cactusdeck/ocicat`) **todavía no está publicada**; se publicará con la versión 1.0. Hasta entonces, construye la tuya con [Construir la imagen desde el código](#construir-la-imagen-desde-el-código) **antes** de ejecutar el asistente, y pásasela así: `OCICAT_IMAGE=ocicat:local sh install.sh` (el asistente la guarda en `.env`). Con `sudo`, el orden es `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
+> **Antes de empezar:** la imagen de Ocicat (`ghcr.io/cactusdeck/ocicat`) **todavía no está publicada**; se publicará con la versión 1.0. Hasta entonces, construye la tuya con [Construir la imagen desde el código](#construir-la-imagen-desde-el-código) **antes** de ejecutar el asistente, y pásasela así: `OCICAT_IMAGE=ocicat:local sh install.sh` (el asistente la guarda en `.env`). Con `sudo`, el orden es `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
 
 ## Instalación con el asistente (lo más fácil)
 
-En el servidor, entra en la carpeta `deploy/` del código de Pulso y ejecuta:
+En el servidor, entra en la carpeta `deploy/` del código de Ocicat y ejecuta:
 
 ```sh
 sh install.sh
@@ -51,7 +51,7 @@ El asistente:
 2. Te pide el dominio. Puedes escribirlo como quieras (`https://Tablero.MiEmpresa.com/`): lo deja en `tablero.miempresa.com`.
 3. Comprueba que el dominio resuelve. Si no, te avisa y te pregunta si sigues.
 4. Te pide un correo para los avisos del certificado (opcional).
-5. Escribe el archivo `.env` (solo legible por su dueño) y arranca Pulso con `docker compose up -d`.
+5. Escribe el archivo `.env` (solo legible por su dueño) y arranca Ocicat con `docker compose up -d`.
 6. Espera hasta 2 minutos a que `https://<tu dominio>/api/v1/health` responda.
 7. Te enseña el **enlace de configuración** y la dirección del MCP (la que usarás para conectar un asistente de IA; más abajo se explica).
 
@@ -83,9 +83,9 @@ Abre `.env` y cambia `OCICAT_DOMAIN` por tu dominio, **sin `https://` ni barra f
 docker compose up -d
 ```
 
-Pulso no abre ningún puerto hacia fuera: solo Caddy (que pone el https) llega a él por la red interna de Docker. Caddy pide el certificado al arrancar.
+Ocicat no abre ningún puerto hacia fuera: solo Caddy (que pone el https) llega a él por la red interna de Docker. Caddy pide el certificado al arrancar.
 
-### La imagen de Pulso
+### La imagen de Ocicat
 
 El `docker-compose.yml` usa la imagen `ghcr.io/cactusdeck/ocicat`. **Todavía no está publicada**: se publicará con la versión 1.0, y entonces `docker compose up -d` la descargará sola. Mientras tanto se construye desde el código (siguiente sección).
 
@@ -107,7 +107,7 @@ Construirla tarda unos minutos la primera vez.
 
 ## Primer ingreso
 
-En una instalación nueva, Pulso escribe en su registro una línea como esta:
+En una instalación nueva, Ocicat escribe en su registro una línea como esta:
 
 ```
 To set up Ocicat, open: https://tablero.miempresa.com/setup?token=…
@@ -121,18 +121,18 @@ docker compose logs ocicat
 
 Abre ese enlace en el navegador y crea la primera cuenta (será la de administración). Ten en cuenta:
 
-- El enlace es **de un solo uso por arranque**: si Pulso se reinicia antes de que lo uses, sale otro distinto en el registro.
+- El enlace es **de un solo uso por arranque**: si Ocicat se reinicia antes de que lo uses, sale otro distinto en el registro.
 - Sin ese enlace nadie puede configurar la instalación, aunque conozca la dirección. Así nadie se adelanta a ti si el servidor ya está en internet.
 - Una vez creada la cuenta, ya no hace falta.
 
 ## Conectar claude.ai (MCP)
 
-MCP es el estándar con el que los asistentes de IA (como Claude) usan herramientas de otras aplicaciones. Con él, el asistente puede leer y crear tareas en tu Pulso. La dirección es siempre:
+MCP es el estándar con el que los asistentes de IA (como Claude) usan herramientas de otras aplicaciones. Con él, el asistente puede leer y crear tareas en tu Ocicat. La dirección es siempre:
 
 ```
 https://<tu dominio>/mcp
 ```
 
-En claude.ai, en la configuración de conectores, añade un conector personalizado con esa dirección y autoriza el acceso cuando Pulso te lo pida iniciando sesión. Los permisos de lo que el asistente puede hacer son los de tu cuenta.
+En claude.ai, en la configuración de conectores, añade un conector personalizado con esa dirección y autoriza el acceso cuando Ocicat te lo pida iniciando sesión. Los permisos de lo que el asistente puede hacer son los de tu cuenta.
 
 Si no conecta, mira [Problemas frecuentes](troubleshooting.md#el-mcp-no-conecta-desde-claudeai).
