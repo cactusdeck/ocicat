@@ -33,7 +33,7 @@ export const E2E_ENTRY = join(BUILD_DIR, "mainE2e.js");
 /** The versions of the sample module the spec uploads. */
 export const SAMPLE_VERSIONS = ["1.0.0", "1.1.0"];
 /** The sample module's file of `version` in PULSO_E2E_LICENSE_DIR. */
-export const moduleFileName = (version) => `sample-${version}.pulsomod`;
+export const moduleFileName = (version) => `sample-${version}.ocicatmod`;
 export const LICENSE_FILE = "license.txt";
 
 const pkg = JSON.parse(readFileSync(join(server, "package.json"), "utf8"));
@@ -41,7 +41,7 @@ const external = Object.keys(pkg.dependencies).filter(
 	(d) => !d.startsWith("@cactusdeck/"),
 );
 /** The Pulso a manifest is for: major.minor of the server that runs. */
-const pulsoLine = pkg.version.split(".").slice(0, 2).join(".");
+const ocicatLine = pkg.version.split(".").slice(0, 2).join(".");
 
 // esbuild as the server has it (the repository root does not depend on it).
 async function esbuild() {
@@ -165,7 +165,7 @@ export async function prepareLicenseRun({ versions = SAMPLE_VERSIONS } = {}) {
 					manifest: {
 						id: "sample",
 						version,
-						pulso: pulsoLine,
+						ocicat: ocicatLine,
 						publishedAt: "2026-11-01",
 						web: "web/main.js",
 					},

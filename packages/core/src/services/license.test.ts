@@ -20,7 +20,7 @@ import {
 } from "./license";
 
 /** Not a real key: what matters is that it never comes out. */
-const KEY = "PULSO1.cHJ1ZWJhLXVuby1kb3MtdHJlcw.ZmlybWE";
+const KEY = "OCICAT1.cHJ1ZWJhLXVuby1kb3MtdHJlcw.ZmlybWE";
 
 async function boot() {
 	const ctx = await createTestCtx();

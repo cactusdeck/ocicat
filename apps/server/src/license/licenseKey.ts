@@ -13,12 +13,13 @@ import {
 /** The longest text taken as a license key, spaces around it included. */
 export const LICENSE_TEXT_MAX = 4096;
 
-const HEAD = "PULSO1";
+/** What every license key begins with, before its first dot. */
+export const LICENSE_HEAD = "OCICAT1";
 
 /**
- * Checks a license key offline: `PULSO1.<payload>.<signature>`, both in
+ * Checks a license key offline: `OCICAT1.<payload>.<signature>`, both in
  * base64url without padding, where the signature is Ed25519 over
- * `pulso-license\n` plus the payload's decoded bytes, by a trusted license
+ * `ocicat-license\n` plus the payload's decoded bytes, by a trusted license
  * key. The payload is read only after a key verified it.
  */
 export function verifyLicense(
@@ -28,7 +29,8 @@ export function verifyLicense(
 	if (keys.license.length === 0) return refused("no_trusted_keys");
 	if (text.length > LICENSE_TEXT_MAX) return refused("too_large");
 	const parts = text.trim().split(".");
-	if (parts.length !== 3 || parts[0] !== HEAD) return refused("malformed");
+	if (parts.length !== 3 || parts[0] !== LICENSE_HEAD)
+		return refused("malformed");
 	const payload = decodeStrict(parts[1] as string, "base64url");
 	const signature = decodeStrict(parts[2] as string, "base64url");
 	if (!payload || !signature || signature.length !== SIGNATURE_BYTES)

@@ -163,7 +163,7 @@ describe("the built server with a signed module", { timeout: 90_000 }, () => {
 		expect(await p.stop()).toBe(0);
 		expect(p.output()).toContain(mark("dispose"));
 		// No key, ever, on the way.
-		expect(p.output()).not.toContain("PULSO1.");
+		expect(p.output()).not.toContain("OCICAT1.");
 	});
 
 	it("a module whose setup never ends: Pulso listens within 15 s and a margin, without it (C6)", async () => {

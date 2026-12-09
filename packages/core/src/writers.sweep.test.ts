@@ -552,7 +552,7 @@ const WRITERS: Record<string, [Call, boolean]> = {
 	],
 	saveLicenseKey: [
 		(w, a) =>
-			core.saveLicenseKey(w.ctx, a, { key: "PULSO1.x.y", edition: "pro" }),
+			core.saveLicenseKey(w.ctx, a, { key: "OCICAT1.x.y", edition: "pro" }),
 		false,
 	],
 	clearLicenseKey: [(w, a) => core.clearLicenseKey(w.ctx, a), false],

@@ -39,7 +39,7 @@ export type { LicenseStatus };
 
 /** The module's file in the data directory, beside `secret.key` (also with S3). */
 export const MODULE_DIR = "extensions";
-export const MODULE_FILE = "module.pulsomod";
+export const MODULE_FILE = "module.ocicatmod";
 const TEMP_FILE = /^\.module-[0-9a-f-]+\.tmp$/;
 
 /** What the server says of each problem (the web words them in each language). */
@@ -160,7 +160,7 @@ const minorOf = (version: string): string =>
  * time (a lock of its own, never taken inside a transaction): boot, keys and
  * module files are serialized; an upload's body is read before. The key is
  * in the installation's settings, the module in
- * `<data>/extensions/module.pulsomod` (0600), written to a temporary file,
+ * `<data>/extensions/module.ocicatmod` (0600), written to a temporary file,
  * activated, then renamed into place.
  */
 export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
@@ -255,7 +255,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 		const problem = eligibility({
 			manifest: mod.manifest,
 			license: await currentLicense(),
-			pulsoVersion: ctx.version,
+			ocicatVersion: ctx.version,
 		});
 		if (problem) {
 			if (isActive(mod.manifest)) await host.deactivate();
@@ -413,7 +413,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			module = {
 				id: manifest.id,
 				version: manifest.version,
-				pulso: manifest.pulso,
+				ocicat: manifest.ocicat,
 				publishedAt: manifest.publishedAt,
 				state: config.extensionDisabled
 					? "disabled"
@@ -430,7 +430,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 			module = {
 				id: null,
 				version: null,
-				pulso: null,
+				ocicat: null,
 				publishedAt: null,
 				state: config.extensionDisabled ? "disabled" : "inactive",
 				problem: config.extensionDisabled ? null : mod.problem,
@@ -510,7 +510,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				const problem = eligibility({
 					manifest: mod.manifest,
 					license: await currentLicense(),
-					pulsoVersion: ctx.version,
+					ocicatVersion: ctx.version,
 				});
 				if (problem) {
 					mod.problem = problem;
@@ -551,7 +551,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 					eligibility({
 						manifest: mod.manifest,
 						license: checked.license,
-						pulsoVersion: ctx.version,
+						ocicatVersion: ctx.version,
 					}) === null
 				)
 					throw new HostClosingError();
@@ -591,7 +591,7 @@ export function createLicenseManager(deps: LicenseManagerDeps): LicenseManager {
 				const problem = eligibility({
 					manifest,
 					license: await currentLicense(),
-					pulsoVersion: ctx.version,
+					ocicatVersion: ctx.version,
 				});
 				if (problem === "other_version")
 					throw refusal(problem, { version: minorOf(ctx.version) });

@@ -1074,7 +1074,7 @@ const en: Record<keyof typeof es, string> = {
 	"admin.license.module.none": "No module is installed.",
 	"admin.license.module.id": "Module",
 	"admin.license.module.version": "Version",
-	"admin.license.module.pulso": "For version",
+	"admin.license.module.ocicat": "For version",
 	"admin.license.module.publishedAt": "Published",
 	"admin.license.module.state": "Status",
 	"admin.license.module.unknown": "Unidentified",
@@ -1085,7 +1085,7 @@ const en: Record<keyof typeof es, string> = {
 	"admin.license.module.replace": "Upload another version",
 	"admin.license.module.uploading": "Uploading…",
 	"admin.license.module.uploadHelp":
-		"A .pulsomod file of up to 10 MB. Its signature is checked before it is turned on.",
+		"A .ocicatmod file of up to 10 MB. Its signature is checked before it is turned on.",
 	"admin.license.module.installed": "The module was turned on",
 	"admin.license.module.keptInactive": "The module was saved, but it is not on",
 	"admin.license.module.remove": "Remove module",

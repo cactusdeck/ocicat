@@ -102,7 +102,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 		expect(status.module).toEqual({
 			id: "sample",
 			version: "1.0.0",
-			pulso: "0.0",
+			ocicat: "0.0",
 			publishedAt: "2026-11-01",
 			state: "active",
 			problem: null,
@@ -153,7 +153,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 		await w.license.setKey(w.admin, KEY);
 		const other = makeTestKeys();
 		expect(
-			(await refused(w.license.setKey(w.admin, "PULSO1.x.y"))).problem,
+			(await refused(w.license.setKey(w.admin, "OCICAT1.x.y"))).problem,
 		).toBe("malformed");
 		expect(
 			(await refused(w.license.setKey(w.admin, signTestLicense(other.license))))
@@ -234,7 +234,7 @@ describe("LicenseManager: install and activate", { timeout: 60_000 }, () => {
 		const w = await world();
 		await w.license.setKey(w.admin, KEY);
 		const details = await refused(
-			w.license.installModule(w.admin, w.mod({ pulso: "1.3" })),
+			w.license.installModule(w.admin, w.mod({ ocicat: "1.3" })),
 		);
 		expect(details).toEqual({ problem: "other_version", version: "0.0" });
 		expect(existsSync(w.file)).toBe(false);
@@ -689,7 +689,7 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect((await again.license.status()).module).toEqual({
 			id: null,
 			version: null,
-			pulso: null,
+			ocicat: null,
 			publishedAt: null,
 			state: "inactive",
 			problem: "malformed",

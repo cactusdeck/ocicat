@@ -37,7 +37,7 @@ describe("verifyLicense", () => {
 			issuedAt: "2026-01-15",
 			updatesUntil: "2027-01-15",
 		});
-		expect(text.startsWith("PULSO1.")).toBe(true);
+		expect(text.startsWith("OCICAT1.")).toBe(true);
 		expect(verifyLicense(text, keys.trusted)).toEqual({
 			ok: true,
 			license: {
@@ -144,7 +144,7 @@ describe("verifyLicense", () => {
 		const asModule = signTestLicense(
 			keys.license,
 			{},
-			{ prefix: "pulso-module\n" },
+			{ prefix: "ocicat-module\n" },
 		);
 		expect(verifyLicense(asModule, shared)).toEqual(no("bad_signature"));
 	});
@@ -166,7 +166,7 @@ describe("verifyLicense", () => {
 		["nothing", ""],
 		[
 			"another prefix",
-			(s: TestSigner) => signTestLicense(s).replace("PULSO1.", "PULSO2."),
+			(s: TestSigner) => signTestLicense(s).replace("OCICAT1.", "OCICAT2."),
 		],
 		[
 			"a missing part",

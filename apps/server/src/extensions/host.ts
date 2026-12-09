@@ -682,7 +682,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	/** `own` gives the activation this copy of the API was handed to, once it has one. */
 	const hostApi = (id: string, own: () => Plugged | null): HostApi => ({
 		apiVersion: HOST_API_VERSION,
-		pulsoVersion: ctx.version,
+		ocicatVersion: ctx.version,
 		dialect: ctx.dialect,
 		publicUrl: deps.config.publicUrl,
 		ctx,

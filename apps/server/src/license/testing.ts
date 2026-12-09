@@ -9,6 +9,7 @@ import {
 } from "node:crypto";
 import { HOST_API_VERSION } from "../extensions/types";
 import { kidOf, SIGNED_PREFIX, type TrustedKeys } from "./keys";
+import { LICENSE_HEAD } from "./licenseKey";
 
 export type TestSigner = {
 	readonly kid: string;
@@ -86,11 +87,11 @@ export function signTestLicense(
 		options.prefix ?? SIGNED_PREFIX.license,
 		payload,
 	);
-	return `PULSO1.${Buffer.from(payload).toString("base64url")}.${signature.toString("base64url")}`;
+	return `${LICENSE_HEAD}.${Buffer.from(payload).toString("base64url")}.${signature.toString("base64url")}`;
 }
 
 /**
- * A `.pulsomod` signed by `signer`. `files` default to one server file; the
+ * A `.ocicatmod` signed by `signer`. `files` default to one server file; the
  * manifest lists them with their sha256, and `manifest` changes or adds any
  * field (its `files` replaces the computed list). `raw` signs those bytes
  * instead of a JSON manifest; `prefix` signs with another family's prefix.
@@ -115,7 +116,7 @@ export function packTestModule(
 						kid: signer.kid,
 						id: "sample",
 						version: "1.0.0",
-						pulso: "0.0",
+						ocicat: "0.0",
 						apiVersion: HOST_API_VERSION,
 						publishedAt: "2026-11-01",
 						server: "server.mjs",

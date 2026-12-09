@@ -7,7 +7,7 @@ export type TestModuleOptions = {
 	id?: string;
 	version?: string;
 	publishedAt?: string;
-	pulso?: string;
+	ocicat?: string;
 	/** Says no to `project.write` for this person. */
 	denyWriteFor?: string;
 	/** `setup` waits this long first (ms); `"hang"` never ends. */
@@ -82,7 +82,7 @@ export default {
 `;
 }
 
-/** A signed `.pulsomod` with `testModuleSource(o)` as its server file. */
+/** A signed `.ocicatmod` with `testModuleSource(o)` as its server file. */
 export function testModuleFile(signer: TestSigner, o: TestModuleOptions = {}) {
 	return packTestModule(signer, {
 		files: { "server.mjs": testModuleSource(o), ...o.files },
@@ -90,7 +90,7 @@ export function testModuleFile(signer: TestSigner, o: TestModuleOptions = {}) {
 			id: o.id ?? "sample",
 			version: o.version ?? "1.0.0",
 			publishedAt: o.publishedAt ?? "2026-11-01",
-			pulso: o.pulso ?? "0.0",
+			ocicat: o.ocicat ?? "0.0",
 			...(o.web ? { web: o.web } : {}),
 		},
 	});

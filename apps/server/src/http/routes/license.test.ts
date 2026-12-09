@@ -182,7 +182,7 @@ describe("PUT and DELETE /admin/license/key", { timeout: 30_000 }, () => {
 		await w.ana.put("/admin/license/key", { key: KEY });
 		const other = signTestLicense(makeTestKeys().license);
 		const cases: [unknown, string][] = [
-			[{ key: "PULSO1.none.none" }, "malformed"],
+			[{ key: "OCICAT1.none.none" }, "malformed"],
 			[{ key: other }, "unknown_key"],
 			[{ key: "" }, "malformed"],
 			[{}, "malformed"],
@@ -202,7 +202,7 @@ describe("PUT and DELETE /admin/license/key", { timeout: 30_000 }, () => {
 
 	it("says why in the request's language, English without the header", async () => {
 		const w = await world();
-		const body = { key: "PULSO1.not.a-key" };
+		const body = { key: "OCICAT1.not.a-key" };
 		const en = await w.ana.request<ErrorBody>(
 			"PUT",
 			"/admin/license/key",
@@ -307,7 +307,7 @@ describe("POST and DELETE /admin/license/module", { timeout: 60_000 }, () => {
 		expect(LicenseStatus.parse(up.body).module).toEqual({
 			id: "sample",
 			version: "1.0.0",
-			pulso: "0.0",
+			ocicat: "0.0",
 			publishedAt: "2026-11-01",
 			state: "active",
 			problem: null,
@@ -345,7 +345,7 @@ describe("POST and DELETE /admin/license/module", { timeout: 60_000 }, () => {
 	it("a refused file is 422 with its problem (and the version that runs for another version)", async () => {
 		const w = await world();
 		await w.ana.put("/admin/license/key", { key: KEY });
-		const other = await upload(w, w.ana, w.mod({ pulso: "9.9" }));
+		const other = await upload(w, w.ana, w.mod({ ocicat: "9.9" }));
 		expect(other.status).toBe(422);
 		expect((other.body as ErrorBody).error.details).toEqual({
 			problem: "other_version",

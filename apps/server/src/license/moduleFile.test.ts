@@ -32,7 +32,7 @@ type Archive = {
 	signature: string;
 	files: Record<string, string>;
 };
-/** Changes the .pulsomod as a JSON object, without signing again. */
+/** Changes the .ocicatmod as a JSON object, without signing again. */
 const edit = (bytes: Uint8Array, change: (a: Archive) => void): Uint8Array => {
 	const archive = JSON.parse(Buffer.from(bytes).toString("utf8")) as Archive;
 	change(archive);
@@ -55,7 +55,7 @@ describe("verifyModule", () => {
 			kid: keys.module.kid,
 			id: "sample",
 			version: "1.0.0",
-			pulso: "0.0",
+			ocicat: "0.0",
 			apiVersion: HOST_API_VERSION,
 			publishedAt: "2026-11-01",
 			server: "server.mjs",
@@ -231,7 +231,7 @@ describe("verifyModule", () => {
 		).toEqual(no("malformed"));
 	});
 
-	it("says malformed for a .pulsomod that is not the expected JSON", () => {
+	it("says malformed for a .ocicatmod that is not the expected JSON", () => {
 		const cases: Uint8Array[] = [
 			new Uint8Array(),
 			text.encode("not json"),
@@ -259,7 +259,15 @@ describe("verifyModule", () => {
 			edit(valid(), (a) => {
 				a[field] = `${a[field]}!!`;
 			});
-		const unpadded = edit(valid(), (a) => {
+		// A manifest whose base64 needs padding, whatever the length of its
+		// field names: one of three consecutive lengths always does.
+		const needsPadding = ["1.0.0", "1.0.10", "1.0.100"]
+			.map((version) =>
+				packTestModule(keys.module, { files, manifest: { version } }),
+			)
+			.find((m) => /"manifest":"[^"]*="/.test(Buffer.from(m).toString()));
+		if (!needsPadding) throw new Error("no manifest needs padding");
+		const unpadded = edit(needsPadding, (a) => {
 			a.manifest = a.manifest.replace(/=+$/, "");
 		});
 		const padded = packTestModule(keys.module, {
@@ -279,8 +287,7 @@ describe("verifyModule", () => {
 			shortSignature,
 		])
 			expect(verifyModule(bytes, keys.trusted)).toEqual(no("malformed"));
-		// Only if the encodings differ: the test file must need padding.
-		expect(Buffer.from(valid()).toString()).toMatch(/"manifest":"[^"]*="/);
+		expect(verifyModule(needsPadding, keys.trusted).ok).toBe(true);
 		expect(verifyModule(unpadded, keys.trusted)).toEqual(no("malformed"));
 		expect(verifyModule(padded, keys.trusted).ok).toBe(true);
 		expect(verifyModule(urlSafe, keys.trusted)).toEqual(no("malformed"));
@@ -330,7 +337,7 @@ describe("verifyModule", () => {
 		};
 		const asLicense = packTestModule(keys.module, {
 			files,
-			prefix: "pulso-license\n",
+			prefix: "ocicat-license\n",
 		});
 		expect(verifyModule(asLicense, shared)).toEqual(no("bad_signature"));
 		// A license key's own bytes are not a module either.
@@ -366,7 +373,7 @@ const manifest = (change: Partial<ModuleManifest> = {}): ModuleManifest => ({
 	kid: keys.module.kid,
 	id: "sample",
 	version: "1.3.2",
-	pulso: "1.3",
+	ocicat: "1.3",
 	apiVersion: HOST_API_VERSION,
 	publishedAt: "2027-01-15",
 	server: "server.mjs",
@@ -387,18 +394,26 @@ const license = (change: Partial<License> = {}): License => ({
 describe("eligibility", () => {
 	it.each(["1.3.0", "1.3.9", "1.3.12"])(
 		"a module for 1.3 runs on Pulso %s",
-		(pulsoVersion) => {
+		(ocicatVersion) => {
 			expect(
-				eligibility({ manifest: manifest(), license: license(), pulsoVersion }),
+				eligibility({
+					manifest: manifest(),
+					license: license(),
+					ocicatVersion,
+				}),
 			).toBeNull();
 		},
 	);
 
 	it.each(["1.4.0", "1.2.9", "2.3.0", "11.3.0", "1.30.0", "0.0.0", "junk", ""])(
 		"a module for 1.3 is other_version on Pulso %j",
-		(pulsoVersion) => {
+		(ocicatVersion) => {
 			expect(
-				eligibility({ manifest: manifest(), license: license(), pulsoVersion }),
+				eligibility({
+					manifest: manifest(),
+					license: license(),
+					ocicatVersion,
+				}),
 			).toBe("other_version");
 		},
 	);
@@ -408,7 +423,7 @@ describe("eligibility", () => {
 			eligibility({
 				manifest: manifest({ apiVersion: HOST_API_VERSION + 1 }),
 				license: license(),
-				pulsoVersion: "1.3.0",
+				ocicatVersion: "1.3.0",
 			}),
 		).toBe("other_api");
 	});
@@ -418,7 +433,7 @@ describe("eligibility", () => {
 			eligibility({
 				manifest: manifest(),
 				license: null,
-				pulsoVersion: "1.3.0",
+				ocicatVersion: "1.3.0",
 			}),
 		).toBe("no_license");
 	});
@@ -428,17 +443,17 @@ describe("eligibility", () => {
 		const on = manifest({ publishedAt: "2027-01-15" });
 		const after = manifest({ publishedAt: "2027-01-16" });
 		expect(
-			eligibility({ manifest: on, license: until, pulsoVersion: "1.3.0" }),
+			eligibility({ manifest: on, license: until, ocicatVersion: "1.3.0" }),
 		).toBeNull();
 		expect(
-			eligibility({ manifest: after, license: until, pulsoVersion: "1.3.0" }),
+			eligibility({ manifest: after, license: until, ocicatVersion: "1.3.0" }),
 		).toBe("after_updates");
 		const yearEnd = license({ updatesUntil: "2026-12-31" });
 		expect(
 			eligibility({
 				manifest: manifest({ publishedAt: "2027-01-01" }),
 				license: yearEnd,
-				pulsoVersion: "1.3.0",
+				ocicatVersion: "1.3.0",
 			}),
 		).toBe("after_updates");
 	});
@@ -452,7 +467,7 @@ describe("eligibility", () => {
 			eligibility({
 				manifest: manifest({ publishedAt: "2020-06-30" }),
 				license: expired,
-				pulsoVersion: "1.3.0",
+				ocicatVersion: "1.3.0",
 			}),
 		).toBeNull();
 	});
@@ -461,14 +476,14 @@ describe("eligibility", () => {
 		const worst = {
 			manifest: manifest({ apiVersion: 99, publishedAt: "2030-01-01" }),
 			license: null,
-			pulsoVersion: "1.4.0",
+			ocicatVersion: "1.4.0",
 		};
 		expect(eligibility(worst)).toBe("other_version");
-		expect(eligibility({ ...worst, pulsoVersion: "1.3.0" })).toBe("other_api");
+		expect(eligibility({ ...worst, ocicatVersion: "1.3.0" })).toBe("other_api");
 		expect(
 			eligibility({
 				...worst,
-				pulsoVersion: "1.3.0",
+				ocicatVersion: "1.3.0",
 				manifest: manifest({ publishedAt: "2030-01-01" }),
 			}),
 		).toBe("no_license");
@@ -482,7 +497,7 @@ describe("eligibility", () => {
 		const mod = verifyModule(
 			packTestModule(keys.module, {
 				files,
-				manifest: { pulso: "1.3", publishedAt: "2026-12-31" },
+				manifest: { ocicat: "1.3", publishedAt: "2026-12-31" },
 			}),
 			keys.trusted,
 		);
@@ -492,7 +507,7 @@ describe("eligibility", () => {
 			eligibility({
 				manifest: mod.manifest,
 				license: lic.license,
-				pulsoVersion: "1.3.4",
+				ocicatVersion: "1.3.4",
 			}),
 		).toBeNull();
 	});

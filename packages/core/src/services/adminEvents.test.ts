@@ -95,7 +95,7 @@ import {
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
 const SECRET_KEY = /token|secret|password|hash/i;
 /** Not a real key: only its text must never reach an event. */
-const LICENSE_KEY = "PULSO1.bGljZW5jaWEtZGUtcHJ1ZWJh.ZmlybWEtZGUtcHJ1ZWJh";
+const LICENSE_KEY = "OCICAT1.bGljZW5jaWEtZGUtcHJ1ZWJh.ZmlybWEtZGUtcHJ1ZWJh";
 
 /** Everything the admin services need, made before the spy is plugged in. */
 async function world() {

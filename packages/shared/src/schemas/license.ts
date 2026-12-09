@@ -65,7 +65,7 @@ const ModuleFiles = z
 
 /**
  * What a module file says of itself, all of it signed: who signed it, which
- * module and version, for which Pulso (`<major>.<minor>`) and host contract,
+ * module and version, for which Ocicat (`ocicat`: `<major>.<minor>`) and host contract,
  * when it was published, its entry points and the sha256 (hex) of every file.
  */
 export const ModuleManifest = z
@@ -76,7 +76,7 @@ export const ModuleManifest = z
 			.string()
 			.max(32)
 			.regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/),
-		pulso: z.string().regex(/^\d+\.\d+$/),
+		ocicat: z.string().regex(/^\d+\.\d+$/),
 		apiVersion: z.int(),
 		publishedAt: CalendarDate,
 		server: ModulePath,
@@ -114,7 +114,7 @@ export const MODULE_STATES = ["active", "inactive", "disabled"] as const;
 /**
  * The license page's whole state, for installation admins only: never the
  * key (its last 6 characters at most). `module` is the file on disk; its
- * `id`, `version`, `pulso` and `publishedAt` are `null` only when that file
+ * `id`, `version`, `ocicat` and `publishedAt` are `null` only when that file
  * cannot be verified (cut short, another build's keys). `detail` is the
  * host's message when loading or activating failed (300 characters at most).
  */
@@ -132,7 +132,7 @@ export const LicenseStatus = z.strictObject({
 		.strictObject({
 			id: z.string().nullable(),
 			version: z.string().nullable(),
-			pulso: z.string().nullable(),
+			ocicat: z.string().nullable(),
 			publishedAt: CalendarDate.nullable(),
 			state: z.enum(MODULE_STATES),
 			problem: LicenseProblem.nullable(),

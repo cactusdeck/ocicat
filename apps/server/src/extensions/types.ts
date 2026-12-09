@@ -41,7 +41,7 @@ export type ExtRoutes = Hono<ExtEnv> | Hono;
  */
 export interface HostApi {
 	apiVersion: 1;
-	pulsoVersion: string;
+	ocicatVersion: string;
 	dialect: Dialect;
 	/**
 	 * The installation's public address: `PULSO_PUBLIC_URL` as Pulso reads it,

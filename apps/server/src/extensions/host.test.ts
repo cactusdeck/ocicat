@@ -186,7 +186,7 @@ describe("ExtensionHost.activate", { timeout: 30_000 }, () => {
 		expect(host?.ctx).toBe(w.ctx);
 		expect(host?.ctx.db).toBe(w.ctx.db);
 		expect(host?.apiVersion).toBe(1);
-		expect(host?.pulsoVersion).toBe(w.ctx.version);
+		expect(host?.ocicatVersion).toBe(w.ctx.version);
 		expect(host?.dialect).toBe(w.ctx.dialect);
 		expect(host?.core.runTx).toBe(runTx);
 		expect(host?.shared.z).toBe(host?.lib.z);

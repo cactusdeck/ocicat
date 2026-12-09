@@ -32,8 +32,8 @@ export const TRUSTED_KEYS: TrustedKeys = Object.freeze({
 
 /** What each family's signature covers before the signed bytes. */
 export const SIGNED_PREFIX = {
-	license: "pulso-license\n",
-	module: "pulso-module\n",
+	license: "ocicat-license\n",
+	module: "ocicat-module\n",
 } as const;
 export type KeyFamily = keyof typeof SIGNED_PREFIX;
 

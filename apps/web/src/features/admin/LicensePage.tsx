@@ -35,7 +35,7 @@ import settings from "../settings/Settings.module.css";
 import styles from "./Admin.module.css";
 
 /** Read by `scripts/check-bundle.mjs`: this string must be in the page's chunk and never in the initial JavaScript. */
-const CHUNK_MARKER = "pulso-license-page";
+const CHUNK_MARKER = "ocicat-license-page";
 
 /** The server cuts a module's body here (413); a larger file is not sent at all. */
 const MODULE_MAX_BYTES = 10 * 1024 * 1024;
@@ -360,8 +360,8 @@ function ModuleSection({
 		];
 		if (module.version)
 			facts.push([t("admin.license.module.version"), module.version]);
-		if (module.pulso)
-			facts.push([t("admin.license.module.pulso"), module.pulso]);
+		if (module.ocicat)
+			facts.push([t("admin.license.module.ocicat"), module.ocicat]);
 		if (module.publishedAt)
 			facts.push([
 				t("admin.license.module.publishedAt"),
@@ -466,7 +466,7 @@ function ModuleUpload({
 					</span>
 					<input
 						type="file"
-						accept=".pulsomod"
+						accept=".ocicatmod"
 						className={fileButton.input}
 						disabled={send.isPending}
 						aria-describedby={helpId}

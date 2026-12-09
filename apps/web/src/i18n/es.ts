@@ -1082,7 +1082,7 @@ const es = {
 	"admin.license.module.none": "No hay ningún módulo instalado.",
 	"admin.license.module.id": "Módulo",
 	"admin.license.module.version": "Versión",
-	"admin.license.module.pulso": "Para la versión",
+	"admin.license.module.ocicat": "Para la versión",
 	"admin.license.module.publishedAt": "Publicado",
 	"admin.license.module.state": "Estado",
 	"admin.license.module.unknown": "Sin identificar",
@@ -1093,7 +1093,7 @@ const es = {
 	"admin.license.module.replace": "Subir otra versión",
 	"admin.license.module.uploading": "Subiendo…",
 	"admin.license.module.uploadHelp":
-		"Un archivo .pulsomod de hasta 10 MB. Se comprueba su firma antes de activarlo.",
+		"Un archivo .ocicatmod de hasta 10 MB. Se comprueba su firma antes de activarlo.",
 	"admin.license.module.installed": "Se activó el módulo",
 	"admin.license.module.keptInactive":
 		"Se guardó el módulo, pero no está activo",

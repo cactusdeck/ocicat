@@ -48,7 +48,7 @@ const LAZY_ONLY = [
 	{
 		// Administration → License loads by route; its tab in the admin frame must not drag it in.
 		name: "the license page (/admin/license belongs to its own chunk)",
-		markers: ["pulso-license-page"],
+		markers: ["ocicat-license-page"],
 	},
 	{
 		// The project's calendar loads by route; its tab in the project frame must not drag it in.

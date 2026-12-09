@@ -15,7 +15,7 @@ import {
 /** The largest module file taken: 10 MB, checked before reading its JSON. */
 export const MODULE_MAX_BYTES = 10 * 1024 * 1024;
 
-// The `.pulsomod` around the signed manifest. `files` is read from the parsed
+// The `.ocicatmod` around the signed manifest. `files` is read from the parsed
 // JSON itself (a record schema would drop an own `__proto__`).
 const Archive = z.strictObject({
 	format: z.literal(1),
@@ -30,7 +30,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
 /**
  * Checks a module file offline, all of it in memory: a JSON
  * `{format: 1, manifest, signature, files: {<path>: <content>}}` (base64,
- * padded) of at most 10 MB. The signature is Ed25519 over `pulso-module\n`
+ * padded) of at most 10 MB. The signature is Ed25519 over `ocicat-module\n`
  * plus the manifest's decoded bytes, by a trusted module key, and is checked
  * before the manifest is read. Then the files must be exactly the listed ones,
  * each with its sha256.
@@ -89,10 +89,10 @@ export function verifyModule(
 export function eligibility(q: {
 	manifest: ModuleManifest;
 	license: License | null;
-	pulsoVersion: string;
+	ocicatVersion: string;
 }): Problem | null {
-	const running = /^(\d+)\.(\d+)\./.exec(q.pulsoVersion);
-	if (!running || `${running[1]}.${running[2]}` !== q.manifest.pulso)
+	const running = /^(\d+)\.(\d+)\./.exec(q.ocicatVersion);
+	if (!running || `${running[1]}.${running[2]}` !== q.manifest.ocicat)
 		return "other_version";
 	if (q.manifest.apiVersion !== HOST_API_VERSION) return "other_api";
 	if (!q.license) return "no_license";

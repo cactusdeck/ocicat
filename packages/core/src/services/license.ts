@@ -23,7 +23,7 @@ const SETTING_KEY = "license_key";
 const instance = { type: "instance" } as const;
 
 /** Every key begins so; an encrypted one never does (a key saved in plain before it was encrypted). */
-const isPlain = (stored: string): boolean => stored.startsWith("PULSO1.");
+const isPlain = (stored: string): boolean => stored.startsWith("OCICAT1.");
 
 async function storedValue(db: DbOrTx): Promise<string | null> {
 	const [row] = await db

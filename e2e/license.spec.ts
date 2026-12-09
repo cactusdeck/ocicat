@@ -48,7 +48,7 @@ function setup(testInfo: TestInfo) {
 		t: dictionary(locale),
 		m,
 		key: readFileSync(join(dir, "license.txt"), "utf8"),
-		moduleFile: (version: string) => join(dir, `sample-${version}.pulsomod`),
+		moduleFile: (version: string) => join(dir, `sample-${version}.ocicatmod`),
 	};
 }
 

@@ -182,7 +182,7 @@ describe("backups of the signed module (C22)", { timeout: 60_000 }, () => {
 		}).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(BackupError);
 		expect(String((err as Error).message)).toContain(
-			"extensions/module.pulsomod",
+			"extensions/module.ocicatmod",
 		);
 		expect(existsSync(moduleOf(config.dataDir))).toBe(true);
 	});

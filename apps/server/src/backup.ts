@@ -77,9 +77,9 @@ const STAGED_RESTORE_NAME = /^\.restore-\d{8}-\d{6}$/;
 const DB = "pulso.db";
 const KEY = "secret.key";
 const FILES = "files";
-/** The signed module's folder: only `module.pulsomod` is copied (never a temporary file). */
+/** The signed module's folder: only `module.ocicatmod` is copied (never a temporary file). */
 const EXTENSIONS = "extensions";
-const MODULE_FILE = "module.pulsomod";
+const MODULE_FILE = "module.ocicatmod";
 const MANIFEST = "manifest.json";
 /**
  * Everything a restore replaces. `backups/` and the heartbeat are never
@@ -127,7 +127,7 @@ export type BackupManifest = {
 	filesOnly?: boolean;
 	/** The database of the installation; only in files-only copies. */
 	database?: DatabaseConfig["dialect"];
-	/** `extensions/module.pulsomod` is in the copy; absent in copies made before it existed (none). */
+	/** `extensions/module.ocicatmod` is in the copy; absent in copies made before it existed (none). */
 	module?: boolean;
 };
 

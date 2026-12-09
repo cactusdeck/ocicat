@@ -22,7 +22,7 @@ const beto = makeUser({
 	email: "beto@example.com",
 });
 
-const KEY = "PULSO1.eyJ2IjoxfQ.test-signature-a1b2c3";
+const KEY = "OCICAT1.eyJ2IjoxfQ.test-signature-a1b2c3";
 const LICENSE = {
 	buyer: "Acme Studio",
 	edition: "pro",
@@ -32,7 +32,7 @@ const LICENSE = {
 const ACTIVE: NonNullable<LicenseStatus["module"]> = {
 	id: "sample",
 	version: "1.2.0",
-	pulso: "1.3",
+	ocicat: "1.3",
 	publishedAt: "2026-11-01",
 	state: "active",
 	problem: null,
@@ -61,7 +61,7 @@ const loaded = () =>
 const keyBox = () =>
 	screen.getByRole("textbox", { name: /clave de licencia/i });
 const moduleInput = () => screen.getByLabelText(/Subir/);
-const fileOf = (text: string, name = "module.pulsomod") =>
+const fileOf = (text: string, name = "module.ocicatmod") =>
 	new File([text], name, { type: "application/octet-stream" });
 /** A calendar day as the page writes it: always with its year. */
 const fullDate = (locale: string, y: number, m: number, d: number) =>
@@ -357,7 +357,7 @@ describe("the module", () => {
 		await loaded();
 		const big = new File(
 			[new Uint8Array(10 * 1024 * 1024 + 1)],
-			"large.pulsomod",
+			"large.ocicatmod",
 		);
 		await user.upload(moduleInput(), big);
 		expect(
@@ -480,7 +480,7 @@ describe("the module", () => {
 				module: {
 					id: null,
 					version: null,
-					pulso: null,
+					ocicat: null,
 					publishedAt: null,
 					state: "inactive",
 					problem: "malformed",
