@@ -45,7 +45,7 @@ Una guía por cliente: [claude.ai](docs/es/mcp/claude-ai.md), [Claude Desktop](d
 
 ## Documentación
 
-- [Instalación](docs/es/install/README.md): instalar, configuración, copias y actualizaciones, PostgreSQL, plataformas y problemas frecuentes.
+- [Instalación](docs/es/install/README.md): instalar, configuración, copias y actualizaciones, PostgreSQL, plataformas y problemas frecuentes; también [sin Docker](docs/es/install/without-docker.md).
 - [Guías de MCP](docs/es/mcp/README.md): conectar un agente de IA, una guía por cliente.
 - [Integraciones](docs/es/integrations/webhooks.md): [webhooks](docs/es/integrations/webhooks.md), [GitHub](docs/es/integrations/github.md), [importación](docs/es/integrations/import.md) y [exportación](docs/es/integrations/export.md).
 - [Licencia y módulo](docs/es/license.md), y [extensiones](docs/es/extensions.md) para quien escribe módulos.
@@ -75,7 +75,7 @@ PostgreSQL en las pruebas. Las comprobaciones que necesitan uno real usan `OCICA
 pnpm --filter @ocicat/core test:pg        # pruebas del core en PostgreSQL con PGlite (sin servidor; igual para el paquete del servidor)
 pnpm --filter @ocicat/core test:postgres  # con postgres-js contra OCICAT_TEST_PG_URL (el trabajo postgres de CI)
 OCICAT_E2E_DB=sqlite pnpm e2e        # sqlite | postgres | all (sin definir: all cuando hay Docker u OCICAT_TEST_PG_URL)
-OCICAT_E2E_IMAGE=<nombre@sha256:…> pnpm e2e  # sobre una imagen ya construida, por digest o Id (todas menos license.spec.ts); local, con la etiqueta de este commit
+OCICAT_E2E_IMAGE=ghcr.io/cactusdeck/ocicat@sha256:… pnpm e2e  # sobre la imagen publicada, descargada antes (todas menos license.spec.ts); una construida aquí (Id o etiqueta, con la etiqueta de este commit) necesita OCICAT_E2E_IMAGE_LOCAL=1
 OCICAT_PERF_DB=postgres pnpm check:perf
 pnpm check:rss --postgres           # también --docker --postgres: la imagen y un postgres:16 en una red de Docker
 pnpm check:docker --postgres        # también deploy/docker-compose.postgres.yml

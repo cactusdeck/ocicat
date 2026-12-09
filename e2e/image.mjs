@@ -12,6 +12,7 @@
 // server reaches the loopback as `host.docker.internal`; a Linux engine runs it on the host's
 // network, where the loopback is the same. OCICAT_E2E_IMAGE_NETWORK=bridge|host overrides it.
 import { spawnSync } from "node:child_process";
+import { PRODUCT } from "../scripts/product.mjs";
 
 /** What a spec run on the image cannot do, and why each is left to the e2e entry. */
 export const IMAGE_EXCLUDED_SPECS = Object.freeze([
@@ -120,20 +121,32 @@ export function onDockerDesktop() {
 }
 
 /**
- * Refuses a reference that a later `docker tag` or pull could point elsewhere: the gate names
- * the image by its digest (`name@sha256:…`) or its Id (`sha256:…`). A tag is taken only for a
- * local rehearsal (`local`, OCICAT_E2E_IMAGE_LOCAL=1), and the run then names the Id it found.
+ * The release gate runs on the published image only: `ghcr.io/cactusdeck/ocicat@sha256:…`, a
+ * reference no later `docker tag` or pull can point elsewhere (and `checkPublished` then finds
+ * that digest among the image's registry digests: pulled, not built here). A local rehearsal
+ * (`local`, OCICAT_E2E_IMAGE_LOCAL=1) takes a local build by Id, digest or tag, and the run then
+ * names the Id it found.
  */
 export function checkReference(image, { local = false } = {}) {
+	if (local) return;
 	if (
-		/@sha256:[0-9a-f]{64}$/.test(image) ||
-		/^sha256:[0-9a-f]{64}$/.test(image)
+		new RegExp(
+			`^${PRODUCT.image.replaceAll(".", "\\.")}@sha256:[0-9a-f]{64}$`,
+		).test(image)
 	)
 		return;
-	if (local) return;
 	throw new Error(
-		`OCICAT_E2E_IMAGE=${image} is a tag, which can point at another image: give its digest (name@sha256:…) or its Id (sha256:…). A local rehearsal on a tag sets OCICAT_E2E_IMAGE_LOCAL=1.`,
+		`OCICAT_E2E_IMAGE=${image}: the release gate runs on the published image, by digest (${PRODUCT.image}@sha256:…, pulled first). A local build (an Id, a tag) is only for a rehearsal: OCICAT_E2E_IMAGE_LOCAL=1.`,
 	);
+}
+
+/** Refuses (unless `local`) a published reference whose digest is not one the image was pulled by. */
+export function checkPublished(image, digests, { local = false } = {}) {
+	if (local) return;
+	if (!digests.includes(image))
+		throw new Error(
+			`${image} is not among the image's registry digests (${digests.join(", ") || "none: a local build"}): docker pull it from the registry.`,
+		);
 }
 
 /**

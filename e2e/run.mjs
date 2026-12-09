@@ -25,6 +25,7 @@ import {
 } from "../scripts/test-postgres.mjs";
 import {
 	checkImage,
+	checkPublished,
 	checkReference,
 	IMAGE_EXCLUDED_SPECS,
 	imageOf,
@@ -121,8 +122,10 @@ if (image) {
 	let checked;
 	let network;
 	try {
-		checkReference(image, { local: env.OCICAT_E2E_IMAGE_LOCAL === "1" });
+		const local = env.OCICAT_E2E_IMAGE_LOCAL === "1";
+		checkReference(image, { local });
 		checked = checkImage(image, root);
+		checkPublished(image, checked.digests, { local });
 		network = networkFor({
 			desktop: onDockerDesktop(),
 			asked: env.OCICAT_E2E_IMAGE_NETWORK,

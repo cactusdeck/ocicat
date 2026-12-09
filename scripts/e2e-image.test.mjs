@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	assertRun,
+	checkPublished,
 	checkReference,
 	containerArgs,
 	containerEnv,
@@ -18,6 +19,7 @@ import {
 	networkFor,
 	RUN_LABEL,
 } from "../e2e/image.mjs";
+import { PRODUCT } from "./product.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -227,15 +229,37 @@ describe("image.mjs", () => {
 
 describe("which image a run takes", () => {
 	const digest = "a".repeat(64);
-	it("takes a digest or an Id, and a tag only for a local rehearsal", () => {
-		checkReference(`ghcr.io/cactusdeck/ocicat@sha256:${digest}`);
-		checkReference(`sha256:${digest}`);
+	it("takes only the published image by digest; an Id, another name or a tag only for a local rehearsal", () => {
+		const published = `${PRODUCT.image}@sha256:${digest}`;
+		checkReference(published);
+		for (const image of [
+			`sha256:${digest}`,
+			`ocicat@sha256:${digest}`,
+			`ghcr.io/someone/ocicat@sha256:${digest}`,
+			`${PRODUCT.image}:1.0.0`,
+			"ocicat",
+		])
+			assert.throws(
+				() => checkReference(image),
+				/OCICAT_E2E_IMAGE_LOCAL=1/,
+				image,
+			);
+		for (const image of [`sha256:${digest}`, "ocicat:rehearsal", published])
+			checkReference(image, { local: true });
+	});
+
+	it("the digest must be one the image was pulled by, unless it is a rehearsal", () => {
+		const published = `${PRODUCT.image}@sha256:${digest}`;
+		checkPublished(published, [published]);
+		assert.throws(() => checkPublished(published, []), /none: a local build/);
 		assert.throws(
-			() => checkReference("ghcr.io/cactusdeck/ocicat:1.0.0"),
-			/is a tag/,
+			() =>
+				checkPublished(published, [
+					`${PRODUCT.image}@sha256:${"b".repeat(64)}`,
+				]),
+			/docker pull/,
 		);
-		assert.throws(() => checkReference("ocicat"), /is a tag/);
-		checkReference("ocicat:rehearsal", { local: true });
+		checkPublished("sha256:x", [], { local: true });
 	});
 
 	it("starts no container outside a run of e2e/run.mjs", () => {
