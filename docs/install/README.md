@@ -21,6 +21,7 @@ Terms these guides use, with their name in the Spanish interface:
 
 - **This page**: requirements, installation and first sign-in.
 - [Platforms](platforms.md): Coolify, Easypanel and Railway.
+- [Without Docker](without-docker.md): Node 22 as a service (systemd or PM2) behind Caddy or Nginx.
 - [Backups and upgrades](backups-and-upgrades.md): how to keep your data safe and how to move to a new version.
 - [Configuration](configuration.md): mail, signing in with Google or GitHub, S3 storage and the rest of the settings.
 - [PostgreSQL](postgresql.md): using a PostgreSQL server instead of the SQLite file, and how to back it up.

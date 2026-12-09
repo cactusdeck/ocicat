@@ -21,6 +21,7 @@ Términos que usan estas guías, con su nombre en la interfaz en inglés:
 
 - **Esta página**: requisitos, instalación y primer ingreso.
 - [Plataformas](platforms.md): Coolify, Easypanel y Railway.
+- [Sin Docker](without-docker.md): Node 22 como servicio (systemd o PM2) detrás de Caddy o Nginx.
 - [Copias y actualizaciones](backups-and-upgrades.md): cómo guardar tus datos y cómo subir de versión.
 - [Configuración](configuration.md): correo, entrar con Google o GitHub, almacenamiento S3 y el resto de ajustes.
 - [PostgreSQL](postgresql.md): usar un servidor PostgreSQL en lugar del archivo SQLite, y cómo copiarlo.

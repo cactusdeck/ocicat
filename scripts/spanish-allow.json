@@ -553,6 +553,11 @@
 			"why": "the link to the Spanish page, named in its own language"
 		},
 		{
+			"path": "docs/install/without-docker.md",
+			"text": "[Español](../es/install/without-docker.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
 			"path": "docs/integrations/export.md",
 			"text": "[Español](../es/integrations/export.md)",
 			"why": "the link to the Spanish page, named in its own language"
