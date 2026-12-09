@@ -3,6 +3,15 @@
 	"version": "1.0.0-rc.1",
 	"private": true,
 	"license": "AGPL-3.0-only",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/cactusdeck/ocicat.git",
+		"directory": "packages/mcp-bridge"
+	},
+	"homepage": "https://cactusdeck.com/ocicat/mcp/",
+	"bugs": {
+		"url": "https://github.com/cactusdeck/ocicat/issues"
+	},
 	"description": "Stdio bridge for MCP clients that cannot speak HTTP: relays to the /mcp endpoint of an Ocicat installation.",
 	"type": "module",
 	"bin": {
@@ -22,5 +31,11 @@
 	"devDependencies": {
 		"@types/node": "^26.6.6",
 		"esbuild": "^0.28.2"
+	},
+	"engines": {
+		"node": ">=22"
+	},
+	"publishConfig": {
+		"access": "public"
 	}
 }

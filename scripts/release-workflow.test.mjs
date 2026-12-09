@@ -140,6 +140,22 @@ test("release.yml publishes the bridge with provenance, and only with a token", 
 	assert.equal(bridge.publishConfig?.provenance, undefined);
 });
 
+test("the bridge's npm metadata is complete under its unscoped name", () => {
+	const bridge = JSON.parse(read("packages/mcp-bridge/package.json"));
+	// `private` stays true until the owner's first manual publish; that flip is the only change left.
+	assert.equal(bridge.name, "ocicat-mcp");
+	assert.deepEqual(Object.keys(bridge.bin), ["ocicat-mcp"]);
+	assert.equal(bridge.publishConfig?.access, "public");
+	assert.equal(bridge.engines?.node, ">=22");
+	assert.equal(
+		bridge.repository?.url,
+		"git+https://github.com/cactusdeck/ocicat.git",
+	);
+	assert.equal(bridge.repository?.directory, "packages/mcp-bridge");
+	assert.equal(bridge.homepage, `${PRODUCT.page}mcp/`);
+	assert.deepEqual(bridge.files, ["dist"]);
+});
+
 test("no workflow expands a value of the event inside a script", () => {
 	for (const workflow of [release, ci])
 		for (const [, script] of workflow.matchAll(
