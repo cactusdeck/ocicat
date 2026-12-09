@@ -112,9 +112,15 @@ describe("verifyModule", () => {
 		expect(result.files.get("img.png")).toEqual(bytes);
 	});
 
+	it("the build's own keys refuse a module signed by a test key", () => {
+		const problem = TRUSTED_KEYS.module.length
+			? "unknown_key"
+			: "no_trusted_keys";
+		expect(verifyModule(valid(), TRUSTED_KEYS)).toEqual(no(problem));
+	});
+
 	it("says no_trusted_keys first when this build trusts no module key", () => {
 		const none = { license: keys.trusted.license, module: [] };
-		expect(verifyModule(valid(), TRUSTED_KEYS)).toEqual(no("no_trusted_keys"));
 		expect(verifyModule(valid(), none)).toEqual(no("no_trusted_keys"));
 		expect(verifyModule(text.encode("junk"), none)).toEqual(
 			no("no_trusted_keys"),

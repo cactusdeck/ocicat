@@ -73,11 +73,19 @@ describe("verifyLicense", () => {
 	it("says no_trusted_keys first when this build trusts no license key", () => {
 		const valid = signTestLicense(keys.license);
 		const none = { license: [], module: keys.trusted.module };
-		expect(verifyLicense(valid, TRUSTED_KEYS)).toEqual(no("no_trusted_keys"));
 		expect(verifyLicense(valid, none)).toEqual(no("no_trusted_keys"));
 		expect(verifyLicense("junk", none)).toEqual(no("no_trusted_keys"));
 		expect(verifyLicense("x".repeat(LICENSE_TEXT_MAX + 1), none)).toEqual(
 			no("no_trusted_keys"),
+		);
+	});
+
+	it("the build's own keys refuse a key signed by a test key", () => {
+		const problem = TRUSTED_KEYS.license.length
+			? "unknown_key"
+			: "no_trusted_keys";
+		expect(verifyLicense(signTestLicense(keys.license), TRUSTED_KEYS)).toEqual(
+			no(problem),
 		);
 	});
 

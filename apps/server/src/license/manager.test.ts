@@ -21,6 +21,7 @@ import { describe, expect, it } from "vitest";
 import { createExtensionHost, HostClosingError } from "../extensions/host";
 import { HOST_API_VERSION } from "../extensions/types";
 import { bootWork } from "../testing/work";
+import { TRUSTED_KEYS } from "./keys";
 import {
 	createLicenseManager,
 	type LicenseManagerDeps,
@@ -782,10 +783,13 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 		expect(lines.join("\n")).toContain("are not valid");
 	});
 
-	it("with this build's own (empty) key lists, everything says no_trusted_keys", async () => {
+	it("with this build's own key lists, a test key and a test module are refused", async () => {
+		// no_trusted_keys while the lists are empty; unknown_key once a release lists its keys.
+		const expected = (list: readonly unknown[]) =>
+			list.length ? "unknown_key" : "no_trusted_keys";
 		const w = await bootWork();
 		expect((await refused(w.t.license.setKey(w.admin, KEY))).problem).toBe(
-			"no_trusted_keys",
+			expected(TRUSTED_KEYS.license),
 		);
 		expect(
 			(
@@ -793,6 +797,6 @@ describe("LicenseManager.boot (a restart)", { timeout: 60_000 }, () => {
 					w.t.license.installModule(w.admin, testModuleFile(keys.module)),
 				)
 			).problem,
-		).toBe("no_trusted_keys");
+		).toBe(expected(TRUSTED_KEYS.module));
 	});
 });

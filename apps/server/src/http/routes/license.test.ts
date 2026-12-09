@@ -286,7 +286,7 @@ describe("PUT and DELETE /admin/license/key", { timeout: 30_000 }, () => {
 	});
 
 	it("a build that trusts no key says so", async () => {
-		const w = await bootWork();
+		const w = await bootWork({}, { trustedKeys: { license: [], module: [] } });
 		const res = await w.ana.put<ErrorBody>("/admin/license/key", {
 			key: KEY,
 		});
