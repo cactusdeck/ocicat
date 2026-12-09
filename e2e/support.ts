@@ -139,19 +139,33 @@ export async function drag(page: Page, source: Locator, target: Locator) {
 	await page.mouse.up();
 }
 
+/** Waits for the animations and transitions that end; a loop (a spinner) is not waited for. */
+const endingAnimationsDone = (page: Page) =>
+	page.evaluate(() =>
+		Promise.allSettled(
+			document
+				.getAnimations()
+				.filter(
+					(a) =>
+						a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY,
+				)
+				.map((a) => a.finished),
+		),
+	);
+
 /**
  * Fails on any serious or critical axe violation of the page, or only of `include` (a selector).
  * The scan reads colors as they are painted: a notice or a dialog halfway through its fade (in,
  * or out when it closes by itself, maybe while the scan runs) has neither its own colors nor the
  * page's, and its contrast fails. So the page scans with reduced motion, where every animation
  * and transition of the app lasts 0.01 ms (apps/web/src/styles/global.css), once the running
- * ones are done; then motion is as it was.
+ * ones that end are done; then motion is as it was.
  */
 export async function expectNoSeriousViolations(page: Page, include?: string) {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	let violations: Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"];
 	try {
-		await settled(page);
+		await endingAnimationsDone(page);
 		const builder = new AxeBuilder({ page });
 		({ violations } = await (include
 			? builder.include(include)
