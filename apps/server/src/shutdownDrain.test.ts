@@ -229,7 +229,7 @@ describe("a new request during the drain", { timeout: 25_000 }, () => {
 			["/oauth/token", { method: "POST", body: "grant_type=refresh_token" }],
 			["/oauth/register", { method: "POST", headers: json, body: "{}" }],
 			["/oauth/authorize", {}],
-			["/.well-known/pulso.json", {}],
+			["/.well-known/ocicat.json", {}],
 			["/.well-known/oauth-authorization-server", {}],
 			["/theme.css", {}],
 			["/", {}],

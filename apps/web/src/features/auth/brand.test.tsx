@@ -29,7 +29,7 @@ describe("the entry screens carry the installation's brand", () => {
 	});
 
 	it("uses the dark logo in dark mode", async () => {
-		localStorage.setItem("pulso.theme", "dark");
+		localStorage.setItem("ocicat.theme", "dark");
 		await renderApp("/login", { db: { ...out, theme: withLogos } });
 		expect(await screen.findByRole("img", { name: "Acme HQ" })).toHaveAttribute(
 			"src",
@@ -38,7 +38,7 @@ describe("the entry screens carry the installation's brand", () => {
 	});
 
 	it("uses the light logo in dark mode when there is no dark one", async () => {
-		localStorage.setItem("pulso.theme", "dark");
+		localStorage.setItem("ocicat.theme", "dark");
 		await renderApp("/login", {
 			db: {
 				...out,

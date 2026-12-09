@@ -30,7 +30,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" };
+const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" };
 const SECRET = "https://pulso.test/invite/the-secret-token";
 const MARKER = "the template failed on purpose";
 const CUSTOM = { subject: "Asunto", html: "<p>Custom</p>", text: "Custom" };
@@ -114,7 +114,7 @@ describe("/instance says the brand", () => {
 		expect((await w.instance()).branding).toEqual({
 			showPoweredBy: false,
 			appName: "Board",
-			mcpName: "pulso",
+			mcpName: "ocicat",
 		});
 	});
 
@@ -169,16 +169,16 @@ describe("/instance says the brand", () => {
 		expect((await w.instance()).branding).toEqual({
 			showPoweredBy: false,
 			appName: "One",
-			mcpName: "pulso",
+			mcpName: "ocicat",
 		});
 		// Its showPoweredBy: false, read then, and not the footer added since.
 		expect((await loadMailBrand(w.t.ctx, "es")).footer).toBeNull();
 	});
 
-	it("goes with the extension, and pulso.json never carries it", async () => {
+	it("goes with the extension, and ocicat.json never carries it", async () => {
 		const w = await world();
 		await w.activate({ showPoweredBy: false, appName: "Board" });
-		const doc = await w.anon.get("/.well-known/pulso.json");
+		const doc = await w.anon.get("/.well-known/ocicat.json");
 		expect(PulsoJson.safeParse(doc.body).success).toBe(true);
 		expect(doc.text).not.toContain("Board");
 		expect(doc.text).not.toContain("branding");
@@ -320,7 +320,7 @@ describe("/theme.css with the module's CSS", () => {
 		await w.activate({ css: async () => "x{}" });
 		await w.ana.patch("/admin/appearance", { accent: "#0a7a3c" });
 		const { body } = await w.anon.get<{ theme: ThemeDTO }>(
-			"/.well-known/pulso.json",
+			"/.well-known/ocicat.json",
 		);
 		expect((await w.css()).text).toBe(`${themeToCss(body.theme.colors)}\nx{}`);
 	});
@@ -723,18 +723,18 @@ describe("the MCP server's name", () => {
 		return { r, name };
 	}
 
-	it("is pulso without an extension", async () => {
+	it("is ocicat without an extension", async () => {
 		const { name } = await agent();
-		expect(await name()).toBe("pulso");
+		expect(await name()).toBe("ocicat");
 	});
 
 	it("/instance says it, for the web's connection snippets", async () => {
 		const w = await world();
-		expect((await w.instance()).branding.mcpName).toBe("pulso");
+		expect((await w.instance()).branding.mcpName).toBe("ocicat");
 		await w.activate({ mcpName: "acme" });
 		expect((await w.instance()).branding.mcpName).toBe("acme");
 		await w.activate({ mcpName: "Not Valid" });
-		expect((await w.instance()).branding.mcpName).toBe("pulso");
+		expect((await w.instance()).branding.mcpName).toBe("ocicat");
 	});
 
 	it("is the module's for new sessions, and only while it is active", async () => {
@@ -742,7 +742,7 @@ describe("the MCP server's name", () => {
 		await r.t.extensions.activate(branded({ mcpName: "acme" }));
 		expect(await name()).toBe("acme");
 		await r.t.extensions.deactivate();
-		expect(await name()).toBe("pulso");
+		expect(await name()).toBe("ocicat");
 	});
 
 	it.each([
@@ -759,7 +759,7 @@ describe("the MCP server's name", () => {
 		expect((await r.t.extensions.activate(branded({ mcpName }))).state).toBe(
 			"active",
 		);
-		expect(await name()).toBe("pulso");
+		expect(await name()).toBe("ocicat");
 		expect(r.t.ctx.warnings.join()).toContain("brand.mcpName");
 	});
 

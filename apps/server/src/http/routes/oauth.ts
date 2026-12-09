@@ -20,13 +20,13 @@ import { type AppEnv, setSessionCookie } from "../session";
  * The state cookie over plain http (`PULSO_PUBLIC_URL` on localhost, for
  * development), only sent to the OAuth routes.
  */
-export const PLAIN_OAUTH_COOKIE = "pulso_oauth";
+export const PLAIN_OAUTH_COOKIE = "ocicat_oauth";
 /**
  * The state cookie over https. A `__Host-` cookie must be Secure, have
  * `Path=/` and no `Domain`, so a sibling subdomain cannot plant one for this
  * host: no other browser's flow can be finished in this one (review I1).
  */
-export const HOST_OAUTH_COOKIE = "__Host-pulso_oauth";
+export const HOST_OAUTH_COOKIE = "__Host-ocicat_oauth";
 /** Every name the state cookie may have: neither ever reaches a module. */
 export const OAUTH_COOKIE_NAMES = [
 	HOST_OAUTH_COOKIE,
@@ -36,7 +36,7 @@ const OAUTH_PATH = "/api/v1/auth/oauth";
 
 /**
  * The state cookie's name and path, from the installation's configured public
- * URL only, never from what a request says. On https a plain `pulso_oauth`
+ * URL only, never from what a request says. On https a plain `ocicat_oauth`
  * is nobody's flow.
  */
 export function oauthCookie(publicUrl: string): {

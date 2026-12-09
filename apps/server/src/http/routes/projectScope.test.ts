@@ -62,7 +62,7 @@ describe("project-scoped routes hide the project from outsiders", () => {
 			.patch(
 				`/tasks/${secretTask.id}`,
 				{ title: "Changed" },
-				bearer(runner.token, { "pulso-session": "run" }),
+				bearer(runner.token, { "ocicat-session": "run" }),
 			);
 		const activity = await ana.get<{
 			items: { event?: { id: string; kind: string } }[];

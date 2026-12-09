@@ -571,7 +571,7 @@ describe("the signature", () => {
 		const section = heading.closest("section");
 		if (!section) throw new Error("no section");
 		const code = within(section).getByText(/createHmac/);
-		expect(code).toHaveTextContent(/pulso-signature/);
+		expect(code).toHaveTextContent(/ocicat-signature/);
 		expect(code).toHaveTextContent(/timingSafeEqual/);
 		expect(
 			within(section).getByRole("button", { name: "Copiar ejemplo" }),
@@ -599,7 +599,7 @@ describe("the signature example", () => {
 	it("accepts what Pulso signs and refuses a changed body, another secret or an old signature", () => {
 		const body = JSON.stringify({ id: "e1", event: "ping" });
 		const req = (header: string) => ({
-			headers: { "pulso-signature": header },
+			headers: { "ocicat-signature": header },
 		});
 		expect(verify("whsec_a", req(sign("whsec_a", body, now())), body)).toBe(
 			true,

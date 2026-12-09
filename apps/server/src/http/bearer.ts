@@ -14,8 +14,8 @@ import { errorIn } from "./errors";
 import { type AppEnv, sessionCookieName } from "./session";
 
 const API_PREFIX = "/api/v1";
-/** `Pulso-Session`: the caller's name for one run; kept short and plain so it is safe in the history. */
-const SESSION_HEADER = "pulso-session";
+/** `Ocicat-Session`: the caller's name for one run; kept short and plain so it is safe in the history. */
+const SESSION_HEADER = "ocicat-session";
 
 const BEARER = /^Bearer[ \t]+(\S+)[ \t]*$/i;
 
@@ -165,10 +165,10 @@ function agentSessionOf(c: Context, raw: string): string | undefined {
 		throw new PulsoError(
 			"validation",
 			{
-				es: "Pulso-Session debe tener 1 a 40 letras, números, punto, guion o guion bajo",
-				en: "Pulso-Session must be 1 to 40 letters, numbers, dot, hyphen or underscore",
+				es: "Ocicat-Session debe tener 1 a 40 letras, números, punto, guion o guion bajo",
+				en: "Ocicat-Session must be 1 to 40 letters, numbers, dot, hyphen or underscore",
 			},
-			{ field: "Pulso-Session" },
+			{ field: "Ocicat-Session" },
 		);
 	// Namespaced by the token so two people choosing the same name never share a session.
 	const prefix = parseToken(raw)?.prefix ?? "";

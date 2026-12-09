@@ -1,6 +1,6 @@
 import type { Layout, ViewLayout } from "@cactusdeck/pulso-shared";
 
-const key = (projectId: string) => `pulso.layout.${projectId}`;
+const key = (projectId: string) => `ocicat.layout.${projectId}`;
 
 /**
  * Where a layout is remembered for one of the workspace's pages ("Mis tareas", "Todas las tareas"),

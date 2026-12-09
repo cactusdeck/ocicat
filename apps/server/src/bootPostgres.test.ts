@@ -129,7 +129,7 @@ describe("switching databases over the same data directory", () => {
 		expect(existsSync(file)).toBe(true);
 	}, 30_000);
 
-	it("PostgreSQL, then SQLite: the boot exits 1 without creating pulso.db and the files stay", async () => {
+	it("PostgreSQL, then SQLite: the boot exits 1 without creating ocicat.db and the files stay", async () => {
 		const dataDir = tempDir();
 		mkdirSync(dataDir, { recursive: true });
 		writeFileSync(
@@ -141,7 +141,7 @@ describe("switching databases over the same data directory", () => {
 		expect(await run.exit).toBe(1);
 		expect(run.output()).toContain("PULSO_DATABASE_URL");
 		expect(run.output()).toMatch(/PULSO_ADOPT_DATABASE=[0-9a-f]{12}\b/);
-		expect(existsSync(join(dataDir, "pulso.db"))).toBe(false);
+		expect(existsSync(join(dataDir, "ocicat.db"))).toBe(false);
 		expect(existsSync(file)).toBe(true);
 	});
 });

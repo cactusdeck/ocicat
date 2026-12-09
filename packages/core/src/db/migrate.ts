@@ -23,15 +23,15 @@ const BREAKPOINT = "--> statement-breakpoint";
 
 // The control table: `applied_at` holds Date.now(), past PostgreSQL's 32-bit integer.
 const CONTROL_TABLE: Record<Dialect, SQL> = {
-	sqlite: sql`CREATE TABLE IF NOT EXISTS __pulso_migrations (tag text PRIMARY KEY NOT NULL, applied_at integer NOT NULL)`,
-	postgres: sql`CREATE TABLE IF NOT EXISTS __pulso_migrations (tag text PRIMARY KEY NOT NULL, applied_at bigint NOT NULL)`,
+	sqlite: sql`CREATE TABLE IF NOT EXISTS __ocicat_migrations (tag text PRIMARY KEY NOT NULL, applied_at integer NOT NULL)`,
+	postgres: sql`CREATE TABLE IF NOT EXISTS __ocicat_migrations (tag text PRIMARY KEY NOT NULL, applied_at bigint NOT NULL)`,
 };
 
 async function appliedTags(db: Db): Promise<string[]> {
 	await execRaw(db, CONTROL_TABLE[dialectOf(db)]);
 	const rows = await rowsRaw<{ tag: string }>(
 		db,
-		sql`SELECT tag FROM __pulso_migrations`,
+		sql`SELECT tag FROM __ocicat_migrations`,
 	);
 	return rows.map((r) => r.tag);
 }
@@ -112,7 +112,7 @@ export async function migrate(
 			}
 			await execRaw(
 				tx,
-				sql`INSERT INTO __pulso_migrations (tag, applied_at) VALUES (${migration.tag}, ${Date.now()})`,
+				sql`INSERT INTO __ocicat_migrations (tag, applied_at) VALUES (${migration.tag}, ${Date.now()})`,
 			);
 		});
 		applied.push(migration.tag);
@@ -133,8 +133,8 @@ export function knownMigrationTags(): string[] {
 // Apart from Community's: `migrate` never reads it, so Pulso boots the same
 // with or without an extension's rows and tables.
 const EXT_CONTROL_TABLE: Record<Dialect, SQL> = {
-	sqlite: sql`CREATE TABLE IF NOT EXISTS __pulso_ext_migrations (ext text NOT NULL, tag text NOT NULL, applied_at integer NOT NULL, PRIMARY KEY (ext, tag))`,
-	postgres: sql`CREATE TABLE IF NOT EXISTS __pulso_ext_migrations (ext text NOT NULL, tag text NOT NULL, applied_at bigint NOT NULL, PRIMARY KEY (ext, tag))`,
+	sqlite: sql`CREATE TABLE IF NOT EXISTS __ocicat_ext_migrations (ext text NOT NULL, tag text NOT NULL, applied_at integer NOT NULL, PRIMARY KEY (ext, tag))`,
+	postgres: sql`CREATE TABLE IF NOT EXISTS __ocicat_ext_migrations (ext text NOT NULL, tag text NOT NULL, applied_at bigint NOT NULL, PRIMARY KEY (ext, tag))`,
 };
 
 /**
@@ -152,7 +152,7 @@ async function dependentsOf(tx: Db, table: string): Promise<string[]> {
 /**
  * Applies an extension's pending migrations, oldest first, each one in its
  * own `runTx` (atomic, DDL included), and records them in
- * `__pulso_ext_migrations` under `extId`. The whole list is checked before
+ * `__ocicat_ext_migrations` under `extId`. The whole list is checked before
  * anything runs (`extensionSql.ts`, `validation` otherwise): one statement
  * per chunk, of a head on the allow-list, only on the extension's tables
  * `ext_<id with _>_*` (and, on SQLite, drizzle-kit's `__new_ext_<id>_*`), so
@@ -214,7 +214,7 @@ export async function migrateExtension(
 		(
 			await rowsRaw<{ tag: string }>(
 				tx,
-				sql`SELECT tag FROM __pulso_ext_migrations WHERE ext = ${extId}`,
+				sql`SELECT tag FROM __ocicat_ext_migrations WHERE ext = ${extId}`,
 			)
 		).map((r) => r.tag);
 	// Read with the tx (PGlite answers no read through ctx.db while one is open).
@@ -260,7 +260,7 @@ export async function migrateExtension(
 			}
 			await execRaw(
 				tx,
-				sql`INSERT INTO __pulso_ext_migrations (ext, tag, applied_at) VALUES (${extId}, ${migration.tag}, ${ctx.now()})`,
+				sql`INSERT INTO __ocicat_ext_migrations (ext, tag, applied_at) VALUES (${extId}, ${migration.tag}, ${ctx.now()})`,
 			);
 			return true;
 		});

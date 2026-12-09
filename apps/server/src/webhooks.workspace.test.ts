@@ -84,7 +84,26 @@ async function world(url: string) {
 }
 
 describe("workspace webhooks: sending", () => {
-	it("posts a signed body built at send time with pulso-event and pulso-delivery", async () => {
+	it("delivery carries ocicat-signature, ocicat-event and ocicat-delivery", async () => {
+		const target = await listen();
+		const w = await world(target.url);
+		await w.task("Visible");
+		expect(await w.runner.tick()).toBe(1);
+		const got = target.seen[0] as Seen;
+		const [row] = await w.rows();
+		expect(got.headers["ocicat-event"]).toBe("task.created");
+		expect(got.headers["ocicat-delivery"]).toBe(row?.id);
+		expect(
+			verifies(w.made.secret, got.headers["ocicat-signature"], got.body),
+		).toBe(true);
+		expect(
+			Object.keys(got.headers)
+				.filter((h) => h.startsWith("ocicat-"))
+				.sort(),
+		).toEqual(["ocicat-delivery", "ocicat-event", "ocicat-signature"]);
+	});
+
+	it("posts a signed body built at send time with ocicat-event and ocicat-delivery", async () => {
 		const target = await listen();
 		const w = await world(target.url);
 		const t = await w.task("Visible");
@@ -93,10 +112,10 @@ describe("workspace webhooks: sending", () => {
 		const got = target.seen[0] as Seen;
 		const [row] = await w.rows();
 		expect(got.headers["content-type"]).toMatch(/^application\/json/);
-		expect(got.headers["pulso-event"]).toBe("task.created");
-		expect(got.headers["pulso-delivery"]).toBe(row?.id);
+		expect(got.headers["ocicat-event"]).toBe("task.created");
+		expect(got.headers["ocicat-delivery"]).toBe(row?.id);
 		expect(
-			verifies(w.made.secret, got.headers["pulso-signature"], got.body),
+			verifies(w.made.secret, got.headers["ocicat-signature"], got.body),
 		).toBe(true);
 		const body = JSON.parse(got.body) as Record<string, unknown>;
 		expect(body).toMatchObject({
@@ -134,12 +153,12 @@ describe("workspace webhooks: sending", () => {
 		expect(
 			verifies(
 				String(rotated.secret),
-				got.headers["pulso-signature"],
+				got.headers["ocicat-signature"],
 				got.body,
 			),
 		).toBe(true);
 		expect(
-			verifies(w.made.secret, got.headers["pulso-signature"], got.body),
+			verifies(w.made.secret, got.headers["ocicat-signature"], got.body),
 		).toBe(false);
 	});
 
@@ -337,7 +356,7 @@ describe("deliverNow (Test, Redeliver)", () => {
 		});
 		expect(target.seen).toHaveLength(1);
 		const got = target.seen[0] as Seen;
-		expect(got.headers["pulso-event"]).toBe("ping");
+		expect(got.headers["ocicat-event"]).toBe("ping");
 		expect(JSON.parse(got.body)).toMatchObject({
 			event: "ping",
 			projectId: null,

@@ -167,7 +167,7 @@ test("importThroughApi uploads, starts the review as proposed and waits until it
 	try {
 		const job = await importThroughApi({
 			origin: fake.origin,
-			cookie: "pulso_session=abc",
+			cookie: "ocicat_session=abc",
 			workspaceId: "ws1",
 			source: "jira",
 			fileName: "big file.csv",
@@ -182,7 +182,7 @@ test("importThroughApi uploads, starts the review as proposed and waits until it
 		);
 		assert.equal(upload.body, "a,b\r\n");
 		for (const r of fake.seen) {
-			assert.equal(r.headers.cookie, "pulso_session=abc");
+			assert.equal(r.headers.cookie, "ocicat_session=abc");
 			assert.equal(r.headers.origin, fake.origin);
 		}
 		assert.deepEqual(fake.started(), {

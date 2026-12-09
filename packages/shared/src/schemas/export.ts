@@ -12,7 +12,7 @@ import { TemplateBody } from "./template";
 
 /**
  * Integraciones → Exportar: a workspace (its admin) or a project (anyone who
- * reads it) as one `pulso-export` JSON document, or as CSV with one row per
+ * reads it) as one `ocicat-export` JSON document, or as CSV with one row per
  * task. Only what the person sees: no secrets, no hashes, attachments as
  * metadata with their download address, members' e-mails only in the
  * workspace export, no milestones for guests. Instants are milliseconds since
@@ -165,7 +165,7 @@ export type ExportTask = z.infer<typeof ExportTask>;
 
 export const PulsoExport = z
 	.object({
-		format: z.literal("pulso-export"),
+		format: z.literal("ocicat-export"),
 		version: z.literal(PULSO_EXPORT_FORMAT),
 		scope: z.enum(["workspace", "project"]),
 		generatedAt: z.number(),

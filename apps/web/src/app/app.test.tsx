@@ -15,7 +15,7 @@ describe("AppRoutes", () => {
 	});
 
 	it("sends / to the last visited workspace", async () => {
-		localStorage.setItem("pulso.workspace", "beta");
+		localStorage.setItem("ocicat.workspace", "beta");
 		const { path } = await renderApp("/", {
 			db: {
 				workspaces: [

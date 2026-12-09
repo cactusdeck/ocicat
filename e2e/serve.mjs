@@ -3,8 +3,8 @@
 // The production server (`dist/main.js` through scripts/start.mjs) by default; `--entry` runs
 // another built entry instead (the license spec's e2e/.build/mainE2e.js, which e2e/run.mjs
 // compiles), and only that one gets the run's test keys (PULSO_E2E_TRUSTED_KEYS).
-// SQLite by default. With --postgres its data lives in a new database `pulso_e2e_<port>` on the
-// server of PULSO_TEST_PG_URL (e2e/run.mjs provides it), plus an empty `pulso_e2e_<port>_own`
+// SQLite by default. With --postgres its data lives in a new database `ocicat_e2e_<port>` on the
+// server of PULSO_TEST_PG_URL (e2e/run.mjs provides it), plus an empty `ocicat_e2e_<port>_own`
 // for a spec that starts a server of its own (`ownServer`); both are dropped on exit. The
 // database is always explicit: a PULSO_DATABASE_URL of the shell never reaches these servers.
 import { spawn } from "node:child_process";
@@ -38,7 +38,7 @@ rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true });
 
 /** The databases of a server on `port` (see `ownDatabase` in playwright.config.ts). */
-const databases = [`pulso_e2e_${port}`, `pulso_e2e_${port}_own`];
+const databases = [`ocicat_e2e_${port}`, `ocicat_e2e_${port}_own`];
 const serverUrl = urlFromEnv();
 let databaseUrl = "";
 if (onPostgres) {

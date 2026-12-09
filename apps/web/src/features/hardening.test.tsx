@@ -94,7 +94,7 @@ describe("renaming the workspace address", () => {
 		});
 		watch.disconnect();
 		expect(flashed).toBe(false);
-		expect(localStorage.getItem("pulso.workspace")).toBe("acme-labs");
+		expect(localStorage.getItem("ocicat.workspace")).toBe("acme-labs");
 	});
 });
 

@@ -32,7 +32,7 @@ describe("publicGet()", () => {
 		const fetchMock = vi.fn().mockResolvedValue(json(200, { ok: true }));
 		vi.stubGlobal("fetch", fetchMock);
 		try {
-			await publicGet("/.well-known/pulso.json", new AbortController().signal);
+			await publicGet("/.well-known/ocicat.json", new AbortController().signal);
 			const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
 			expect(init.cache).toBe("no-cache");
 		} finally {
@@ -261,7 +261,7 @@ describe("the language of every request", () => {
 	it("says the language on screen, whichever way it goes", async () => {
 		const signal = new AbortController().signal;
 		await api("GET", "/instance");
-		await publicGet("/.well-known/pulso.json", signal);
+		await publicGet("/.well-known/ocicat.json", signal);
 		await anonymousGet("/public/boards/x", signal);
 		await upload("/tasks/t1/attachments", new Blob(["x"]), "a.txt");
 		expect(sent()).toEqual(["es", "es", "es", "es"]);

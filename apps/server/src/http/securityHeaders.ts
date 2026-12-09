@@ -61,7 +61,7 @@ const COMPRESSIBLE =
 const GZIP_SLOTS = 512;
 
 /**
- * gzip for the web's static files, `/theme.css` and `pulso.json` only. The body is compressed
+ * gzip for the web's static files, `/theme.css` and `ocicat.json` only. The body is compressed
  * whole (they are small and already in memory); a streaming compressor stalled browsers that
  * load many assets at once. A file served untransformed (it says so with `gzipKey`: its path and
  * its modification time) is compressed once and remembered until it changes; `index.html` is
@@ -75,7 +75,7 @@ export function createStaticCompression(
 	return async (c, next) => {
 		await next();
 		const path = c.req.path;
-		if (path !== "/.well-known/pulso.json" && startsWithAny(path, NEVER))
+		if (path !== "/.well-known/ocicat.json" && startsWithAny(path, NEVER))
 			return;
 		const res = c.res;
 		if (c.req.method !== "GET" || res.status !== 200 || !res.body) return;

@@ -107,7 +107,7 @@ describe("the shortcut table", () => {
 		expect(shortcutsEnabled()).toBe(true);
 		setShortcutsEnabled(false);
 		expect(shortcutsEnabled()).toBe(false);
-		expect(localStorage.getItem("pulso.shortcuts")).toBe("off");
+		expect(localStorage.getItem("ocicat.shortcuts")).toBe("off");
 		setShortcutsEnabled(true);
 		expect(shortcutsEnabled()).toBe(true);
 	});

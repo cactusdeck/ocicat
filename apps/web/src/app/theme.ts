@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 export type { ThemePref };
 export type ResolvedTheme = "light" | "dark";
 
-const STORAGE_KEY = "pulso.theme";
+const STORAGE_KEY = "ocicat.theme";
 const QUERY = "(prefers-color-scheme: dark)";
 
 const isPref = (v: unknown): v is ThemePref =>

@@ -23,7 +23,7 @@ describe("'Integraciones → Exportar'", () => {
 		const csv = screen.getByRole("link", { name: "Descargar CSV" });
 		expect(csv).toHaveAttribute("href", "/api/v1/workspaces/w1/export.csv");
 		expect(csv).toHaveAttribute("download");
-		expect(json).toHaveAccessibleDescription(/formato pulso-export/);
+		expect(json).toHaveAccessibleDescription(/formato ocicat-export/);
 		expect(csv).toHaveAccessibleDescription(/Una fila por tarea/);
 		// The server's limits, said where the downloads start.
 		for (const link of [json, csv])

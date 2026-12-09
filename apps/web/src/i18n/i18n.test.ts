@@ -29,7 +29,7 @@ describe("t", () => {
 	it("keeps <html lang> and localStorage in sync", async () => {
 		await activateLocale("en");
 		expect(document.documentElement.lang).toBe("en");
-		expect(localStorage.getItem("pulso.locale")).toBe("en");
+		expect(localStorage.getItem("ocicat.locale")).toBe("en");
 	});
 });
 
@@ -58,12 +58,12 @@ describe("detectLocale", () => {
 	const nav = (language: string) => ({ language });
 
 	it("prefers the profile locale", () => {
-		localStorage.setItem("pulso.locale", "en");
+		localStorage.setItem("ocicat.locale", "en");
 		expect(detectLocale("es", nav("en-US"))).toBe("es");
 	});
 
 	it("then the stored one", () => {
-		localStorage.setItem("pulso.locale", "en");
+		localStorage.setItem("ocicat.locale", "en");
 		expect(detectLocale(undefined, nav("es-AR"))).toBe("en");
 	});
 
@@ -73,7 +73,7 @@ describe("detectLocale", () => {
 	});
 
 	it("ignores a corrupt stored value", () => {
-		localStorage.setItem("pulso.locale", "xx");
+		localStorage.setItem("ocicat.locale", "xx");
 		expect(detectLocale(undefined, nav("es"))).toBe("es");
 	});
 });
@@ -87,7 +87,7 @@ describe("activateLocale", () => {
 	it("does not persist a merely detected locale", async () => {
 		await activateLocale("en", { persist: false });
 		expect(document.documentElement.lang).toBe("en");
-		expect(localStorage.getItem("pulso.locale")).toBeNull();
+		expect(localStorage.getItem("ocicat.locale")).toBeNull();
 	});
 
 	it("last call wins when activations overlap", async () => {
@@ -96,7 +96,7 @@ describe("activateLocale", () => {
 		await Promise.all([slow, fast]);
 		expect(t("auth.login.title")).toBe(es["auth.login.title"]);
 		expect(document.documentElement.lang).toBe("es");
-		expect(localStorage.getItem("pulso.locale")).toBe("es");
+		expect(localStorage.getItem("ocicat.locale")).toBe("es");
 	});
 });
 

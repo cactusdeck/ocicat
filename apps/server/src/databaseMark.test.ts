@@ -54,7 +54,7 @@ function oldFile(config: Config, key = FILE_KEY): string {
 /** Removes the SQLite database (with its WAL), as if it never existed. */
 function dropDatabase(config: Config): void {
 	for (const suffix of ["", "-wal", "-shm"])
-		rmSync(join(config.dataDir, `pulso.db${suffix}`), { force: true });
+		rmSync(join(config.dataDir, `ocicat.db${suffix}`), { force: true });
 }
 
 /** Runs the initial setup on the database of `config` (somebody is in it). */
@@ -164,7 +164,7 @@ describe("the data directory mark (database.json)", () => {
 		await again.opened.close();
 	});
 
-	it("SQLite over a data directory of a PostgreSQL installation refuses before creating pulso.db, and the files stay", async () => {
+	it("SQLite over a data directory of a PostgreSQL installation refuses before creating ocicat.db, and the files stay", async () => {
 		const config = testConfig();
 		mkdirSync(config.dataDir, { recursive: true });
 		writeFileSync(
@@ -179,18 +179,18 @@ describe("the data directory mark (database.json)", () => {
 		// The way out is a one-shot code, not an id that ends up in the mark.
 		expect(codeIn(message)).not.toBe("x");
 		expect(message).toMatch(/another data folder/);
-		expect(existsSync(join(config.dataDir, "pulso.db"))).toBe(false);
+		expect(existsSync(join(config.dataDir, "ocicat.db"))).toBe(false);
 		expect(existsSync(file)).toBe(true);
 	});
 
 	it("another SQLite database put in place of this one refuses at boot, and the sweep never runs", async () => {
 		const { config, file } = await sqliteInstallation();
-		// Someone else's pulso.db: a database with an installation id of its own.
+		// Someone else's ocicat.db: a database with an installation id of its own.
 		const other = testConfig();
 		await sqliteInstallation(other);
 		for (const suffix of ["", "-wal", "-shm"]) {
-			const from = join(other.dataDir, `pulso.db${suffix}`);
-			const to = join(config.dataDir, `pulso.db${suffix}`);
+			const from = join(other.dataDir, `ocicat.db${suffix}`);
+			const to = join(config.dataDir, `ocicat.db${suffix}`);
 			rmSync(to, { force: true });
 			if (existsSync(from)) writeFileSync(to, readFileSync(from));
 		}
@@ -355,8 +355,8 @@ describe("the data directory mark (database.json)", () => {
 		const other = testConfig();
 		await sqliteInstallation(other);
 		for (const suffix of ["", "-wal", "-shm"]) {
-			const from = join(other.dataDir, `pulso.db${suffix}`);
-			const to = join(config.dataDir, `pulso.db${suffix}`);
+			const from = join(other.dataDir, `ocicat.db${suffix}`);
+			const to = join(config.dataDir, `ocicat.db${suffix}`);
 			rmSync(to, { force: true });
 			if (existsSync(from)) writeFileSync(to, readFileSync(from));
 		}
@@ -460,13 +460,13 @@ describe("the data directory mark (database.json)", () => {
 			database: config.database,
 		};
 		const backup = await createBackup(cli, { now: Date.UTC(2026, 10, 20) });
-		// B's pulso.db in place of A's: refused, adopted with its code, which stays set.
+		// B's ocicat.db in place of A's: refused, adopted with its code, which stays set.
 		const other = testConfig();
 		await sqliteInstallation(other);
 		const putB = () => {
 			for (const suffix of ["", "-wal", "-shm"]) {
-				const from = join(other.dataDir, `pulso.db${suffix}`);
-				const to = join(config.dataDir, `pulso.db${suffix}`);
+				const from = join(other.dataDir, `ocicat.db${suffix}`);
+				const to = join(config.dataDir, `ocicat.db${suffix}`);
 				rmSync(to, { force: true });
 				if (existsSync(from)) writeFileSync(to, readFileSync(from));
 			}
@@ -636,7 +636,7 @@ describe.skipIf(!PG_TEST_URL)(
 			const { opened, ctx, refusal } = await boot(pg);
 			const id = await installationId(ctx);
 			await opened.close();
-			expect(refusal).toContain("pulso.db");
+			expect(refusal).toContain("ocicat.db");
 			expect(refusal).not.toContain(new URL(url).password);
 			expect(existsSync(join(config.dataDir, DATABASE_MARK))).toBe(false);
 			expect(existsSync(file)).toBe(true);

@@ -126,7 +126,7 @@ export async function api<T>(
 }
 
 /**
- * GET of a public document served outside `/api/v1` (such as `/.well-known/pulso.json`): no session needed.
+ * GET of a public document served outside `/api/v1` (such as `/.well-known/ocicat.json`): no session needed.
  * Always revalidated (a cheap 304): the server lets a proxy or CDN keep it for a minute, but this page
  * must not show the brand from before a change it was just told about.
  */

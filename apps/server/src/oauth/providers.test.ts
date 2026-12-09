@@ -267,7 +267,7 @@ describe("GitHub client", () => {
 		for (const c of calls.slice(1)) {
 			expect(hdr(c, "authorization")).toBe("Bearer GT");
 			expect(hdr(c, "accept")).toBe("application/vnd.github+json");
-			expect(hdr(c, "user-agent")).toBe("Pulso");
+			expect(hdr(c, "user-agent")).toBe("Ocicat");
 			expect(c.init.signal).toBeInstanceOf(AbortSignal);
 		}
 	});

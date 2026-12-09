@@ -267,7 +267,7 @@ describe("agent tokens", () => {
 			agent.id,
 			tokenInput({ scope: "read", projectIds: [project.id] }),
 		);
-		expect(t.token).toMatch(/^pulso_pat_/);
+		expect(t.token).toMatch(/^ocicat_pat_/);
 		expect(t.scope).toBe("read");
 		const [row] = await ctx.db
 			.select()

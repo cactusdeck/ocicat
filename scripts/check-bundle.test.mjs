@@ -13,7 +13,7 @@ const script = fileURLToPath(new URL("./check-bundle.mjs", import.meta.url));
 function makeDist(
 	chunks,
 	{
-		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
+		board = 'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
 		views = 'const v = "pulso-extension-views"; const f = "pulso-filter-bar"; const k = "pulso-task-peek";',
 	} = {},
 ) {
@@ -148,7 +148,7 @@ test("fails when the inbox marker went stale in every chunk", () => {
 
 test("fails and names the theme engine when it leaked into the entry chunk", () => {
 	const dir = makeDist({
-		"index.js": 'throw new Error("pulso-theme-engine: invalid color");',
+		"index.js": 'throw new Error("ocicat-theme-engine: invalid color");',
 	});
 	try {
 		const r = run(dir);
@@ -183,7 +183,7 @@ test("accepts a lazy chunk that carries the theme engine", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page"; const b = "pulso-public-board";',
 		},
 	);
 	try {
@@ -213,7 +213,7 @@ test("fails when the extensions loader marker went stale in every chunk", () => 
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const p = "ocicat-license-page";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const p = "ocicat-license-page";',
 		},
 	);
 	try {
@@ -243,7 +243,7 @@ test("fails when the license page marker went stale in every chunk", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader";',
 		},
 	);
 	try {
@@ -273,7 +273,7 @@ test("fails when the calendar page marker went stale in every chunk", () => {
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page";',
 		},
 	);
 	try {
@@ -303,7 +303,7 @@ test("fails when the public board page marker went stale in every chunk", () => 
 		{ "index.js": "console.log(1)" },
 		{
 			board:
-				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "pulso-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page";',
+				'const x = "DndLiveRegion"; const y = "pulso-command-palette"; const z = "pulso-inbox-page"; const e = "ocicat-theme-engine"; const l = "pulso-extensions-loader"; const p = "ocicat-license-page"; const c = "pulso-calendar-page";',
 		},
 	);
 	try {

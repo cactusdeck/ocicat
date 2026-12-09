@@ -13,7 +13,11 @@ import {
 	updateProfile,
 	updateStatus,
 } from "@cactusdeck/pulso-core";
-import { MCP_TOOL_INPUTS } from "@cactusdeck/pulso-shared";
+import {
+	formatToken,
+	MCP_TOOL_INPUTS,
+	TOKEN_KINDS,
+} from "@cactusdeck/pulso-shared";
 import { describe, expect, it } from "vitest";
 import {
 	anthropicModel,
@@ -497,11 +501,26 @@ describe("secrets never reach the log or the reports", () => {
 	it("redacts the keys and anything shaped like a token", () => {
 		const redact = makeRedactor(["my-own-secret-value"]);
 		const out = redact(
-			"a sk-ant-api03-AbC_d-9 b pulso_pat_abcd1234_xyz c pulso_oat_q1 d pulso_ort_w2 e my-own-secret-value f",
+			"a sk-ant-api03-AbC_d-9 b ocicat_pat_abcd1234_xyz c ocicat_oat_q1 d ocicat_ort_w2 e my-own-secret-value f",
 		);
-		expect(out).not.toMatch(/sk-ant|pulso_(pat|oat|ort)|my-own/);
+		expect(out).not.toMatch(/sk-ant|ocicat_(pat|oat|ort)|my-own/);
 		expect(out).toContain("[redacted]");
 		expect(out).toContain(" f");
+	});
+
+	it("masks ocicat_pat_, ocicat_oat_, ocicat_ort_ tokens", () => {
+		const redact = makeRedactor([]);
+		for (const kind of TOKEN_KINDS) {
+			const token = `ocicat_${kind}_AbCd1234_${"Zy9".repeat(10)}Q1`;
+			const out = redact(`before ${token} after`);
+			expect(out.includes(token)).toBe(false);
+			expect(out.includes(`ocicat_${kind}_`)).toBe(false);
+			expect(out === "before [redacted] after").toBe(true);
+			// The shape the server hands out, so the mask fits real tokens.
+			expect(formatToken(kind, "AbCd1234", `${"Zy9".repeat(10)}Q1`)).toBe(
+				token,
+			);
+		}
 	});
 
 	it("an API error that echoes the key and the Pulso token is clean in the log, the .md and the .json", async () => {
@@ -545,7 +564,7 @@ describe("secrets never reach the log or the reports", () => {
 			expect(everything).toContain("ERROR");
 			expect(everything).not.toContain(key);
 			expect(everything).not.toContain(tok.token);
-			expect(everything).not.toMatch(/sk-ant-|pulso_pat_/);
+			expect(everything).not.toMatch(/sk-ant-|ocicat_pat_/);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -588,7 +607,7 @@ describe("the GitHub setup of s35", () => {
 				{
 					ANTHROPIC_API_KEY: "sk-ant-fakekey-1234567890",
 					PULSO_EVAL_URL: "http://127.0.0.1:9",
-					PULSO_EVAL_TOKEN: "pulso_pat_fake1234_xyz",
+					PULSO_EVAL_TOKEN: "ocicat_pat_fake1234_xyz",
 					PULSO_EVAL_MODELS: "m",
 				},
 				["--only", "s35"],

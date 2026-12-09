@@ -7,7 +7,7 @@ import { installRealtime } from "../../testing/server";
 const ana = makeUser();
 const URL_MCP = `${window.location.origin}/mcp`;
 const PAGE = "/w/acme/settings/agents";
-const SECRET = /^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/;
+const SECRET = /^ocicat_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/;
 
 const openTab = async (
 	user: Awaited<ReturnType<typeof renderApp>>["user"],
@@ -26,7 +26,7 @@ describe("the MCP address", () => {
 		expect(await screen.findByText("Enlace copiado")).toBeInTheDocument();
 	});
 
-	it("is the one pulso.json publishes, whatever origin the page is on", async () => {
+	it("is the one ocicat.json publishes, whatever origin the page is on", async () => {
 		await renderApp(PAGE, {
 			db: {
 				mcp: { url: "https://board.example.com/mcp", requiresHttps: true },
@@ -64,7 +64,7 @@ describe("one tab per client", () => {
 		await openTab(user, "Claude Code");
 		expect(
 			await screen.findByText(
-				`claude mcp add --transport http pulso ${URL_MCP}`,
+				`claude mcp add --transport http ocicat ${URL_MCP}`,
 			),
 		).toBeInTheDocument();
 		expect(
@@ -81,7 +81,7 @@ describe("one tab per client", () => {
 		const href = link.getAttribute("href") ?? "";
 		expect(
 			href.startsWith(
-				"cursor://anysphere.cursor-deeplink/mcp/install?name=pulso&config=",
+				"cursor://anysphere.cursor-deeplink/mcp/install?name=ocicat&config=",
 			),
 		).toBe(true);
 		const config = JSON.parse(
@@ -102,7 +102,7 @@ describe("one tab per client", () => {
 		expect(
 			JSON.parse(decodeURIComponent(href.slice("vscode:mcp/install?".length))),
 		).toEqual({
-			name: "pulso",
+			name: "ocicat",
 			type: "http",
 			url: URL_MCP,
 		});
@@ -201,25 +201,25 @@ describe("creating a token", () => {
 		const { user, db } = await renderApp(PAGE);
 		await createToken(user);
 		const secret = (await screen.findByText(SECRET)).textContent ?? "";
-		expect(secret).toMatch(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
+		expect(secret).toMatch(/^ocicat_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
 		// The blocks now carry it.
 		await openTab(user, "Claude Code");
 		expect(
 			await screen.findByText(
-				`claude mcp add --transport http pulso ${URL_MCP} --header "Authorization: Bearer ${secret}"`,
+				`claude mcp add --transport http ocicat ${URL_MCP} --header "Authorization: Bearer ${secret}"`,
 			),
 		).toBeInTheDocument();
 		await user.click(screen.getByRole("button", { name: "Ya lo copié" }));
 		expect(screen.queryByText(secret)).toBeNull();
 		expect(
-			screen.getByText(`claude mcp add --transport http pulso ${URL_MCP}`),
+			screen.getByText(`claude mcp add --transport http ocicat ${URL_MCP}`),
 		).toBeInTheDocument();
 		// The list only knows the prefix.
 		const row = (await screen.findByText("Laptop")).closest(
 			"li",
 		) as HTMLElement;
-		expect(within(row).getByText(/pulso_pat_/)).toHaveTextContent(
-			`pulso_pat_${db.tokens[0]?.prefix}_…`,
+		expect(within(row).getByText(/ocicat_pat_/)).toHaveTextContent(
+			`ocicat_pat_${db.tokens[0]?.prefix}_…`,
 		);
 		expect(document.body.textContent).not.toContain(secret);
 	});

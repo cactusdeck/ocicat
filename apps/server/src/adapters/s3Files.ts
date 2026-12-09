@@ -34,7 +34,7 @@ const tag = (xml: string, name: string): string | null => {
 };
 
 export type S3FileStore = FileStore & {
-	/** Put, read back and delete `pulso-check-<uuid>` (a name `list` ignores). */
+	/** Put, read back and delete `ocicat-check-<uuid>` (a name `list` ignores). */
 	probe(): Promise<void>;
 };
 
@@ -278,7 +278,7 @@ export function createS3FileStore(
 			} while (token);
 		},
 		async probe() {
-			const name = `pulso-check-${randomUUID()}`;
+			const name = `ocicat-check-${randomUUID()}`;
 			const data = new TextEncoder().encode(name);
 			// Without list rights S3 also answers 403 for a missing key: check it now.
 			await listPage("", null, 1);

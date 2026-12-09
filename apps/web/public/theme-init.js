@@ -2,7 +2,7 @@
 	var theme = "light";
 	var pref = "system";
 	try {
-		pref = localStorage.getItem("pulso.theme");
+		pref = localStorage.getItem("ocicat.theme");
 	} catch {}
 	if (pref !== "light" && pref !== "dark") {
 		try {
@@ -17,7 +17,7 @@
 	// The density goes on before the first paint too, so rows do not jump when the app starts.
 	var density = "comfortable";
 	try {
-		if (localStorage.getItem("pulso.density") === "compact")
+		if (localStorage.getItem("ocicat.density") === "compact")
 			density = "compact";
 	} catch {}
 	document.documentElement.dataset.density = density;

@@ -35,7 +35,7 @@ const KEY = signTestLicense(keys.license);
 async function installed(version = "1.0.0") {
 	const full = testConfig();
 	await (await openDatabase(full)).close();
-	const c = createClient({ url: `file:${join(full.dataDir, "pulso.db")}` });
+	const c = createClient({ url: `file:${join(full.dataDir, "ocicat.db")}` });
 	try {
 		await c.execute({
 			sql: "INSERT INTO instance_settings (key, value) VALUES ('license_key', ?)",
@@ -107,6 +107,32 @@ describe("backups of the signed module (C22)", { timeout: 60_000 }, () => {
 		expect(readFileSync(moduleOf(config.dataDir))).toEqual(
 			readFileSync(copied),
 		);
+		expect((await boot(full)).module).toMatchObject({
+			version: "1.0.0",
+			state: "active",
+		});
+	});
+
+	it("the data folder and its full copy hold ocicat.db and extensions/module.ocicatmod; a restore round-trips them", async () => {
+		const { full, config } = await installed("1.0.0");
+		const names = (dir: string) => readdirSync(dir).sort();
+		expect(names(config.dataDir)).toContain("ocicat.db");
+		expect(names(join(config.dataDir, "extensions"))).toEqual([
+			"module.ocicatmod",
+		]);
+		const backup = await createBackup(config, { now: T0 });
+		expect(names(backup.dir)).toEqual(
+			expect.arrayContaining(["extensions", "manifest.json", "ocicat.db"]),
+		);
+		expect(names(join(backup.dir, "extensions"))).toEqual(["module.ocicatmod"]);
+		const everything = readdirSync(backup.dir, { recursive: true }).map(String);
+		expect(everything.filter((f) => /\.db$/.test(f))).toEqual(["ocicat.db"]);
+		saveModule(config.dataDir, "2.0.0");
+		await restoreBackup(config, backup.dir, { now: T0 + 60_000 });
+		expect(names(config.dataDir)).toContain("ocicat.db");
+		expect(
+			readFileSync(join(config.dataDir, "extensions", "module.ocicatmod")),
+		).toEqual(readFileSync(join(backup.dir, "extensions", "module.ocicatmod")));
 		expect((await boot(full)).module).toMatchObject({
 			version: "1.0.0",
 			state: "active",

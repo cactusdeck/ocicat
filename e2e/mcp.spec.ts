@@ -222,8 +222,8 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await dialog
 				.getByRole("button", { name: t("agents.create.submit") })
 				.click();
-			token = await shownSecret(page, /^pulso_pat_/);
-			expect(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/.test(token)).toBe(
+			token = await shownSecret(page, /^ocicat_pat_/);
+			expect(/^ocicat_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/.test(token)).toBe(
 				true,
 			);
 			await expectNoSeriousViolations(page);
@@ -443,9 +443,9 @@ test("an agent works over MCP with a token, OAuth and a webhook; Ada sees it liv
 			await rest?.patch(`/tasks/${base?.id}`, { addAssigneeIds: [robotId] });
 
 			const call = await receiver.next((r) => r.method === "POST", 90_000);
-			const header = String(call.headers["pulso-signature"] ?? "");
+			const header = String(call.headers["ocicat-signature"] ?? "");
 			expect(signatureMatches(secret, header, call.body)).toBe(true);
-			expect(call.headers["pulso-delivery"]).toBeTruthy();
+			expect(call.headers["ocicat-delivery"]).toBeTruthy();
 			expect(JSON.parse(call.body)).toMatchObject({
 				event: "task.assigned",
 				ref: pul.refs[0],

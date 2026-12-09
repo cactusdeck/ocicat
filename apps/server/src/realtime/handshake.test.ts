@@ -150,23 +150,23 @@ describe("GET /api/v1/realtime: handshake, auth and origin", () => {
 });
 
 describe("GET /api/v1/realtime: the session cookie's name", () => {
-	it("on https only __Host-pulso_session opens; plain ones planted ahead hide nothing and are no credential", async () => {
+	it("on https only __Host-ocicat_session opens; plain ones planted ahead hide nothing and are no credential", async () => {
 		const r = await bootRealtime();
-		expect(r.cookieName).toBe("__Host-pulso_session");
+		expect(r.cookieName).toBe("__Host-ocicat_session");
 		const ana = r.cookieOf(r.ana);
 		expect(ana).not.toBe("");
 		expect(
 			await refused(r.wsUrl, {
-				cookieHeader: `pulso_session=${ana}`,
+				cookieHeader: `ocicat_session=${ana}`,
 				origin: r.origin,
 			}),
 		).toBe(401);
-		const junk = Array.from({ length: 6 }, (_, i) => `pulso_session=j${i}`);
+		const junk = Array.from({ length: 6 }, (_, i) => `ocicat_session=j${i}`);
 		const s = await TestSocket.open(r.wsUrl, {
 			cookieHeader: [
 				...junk,
-				`pulso_session=${r.cookieOf(r.bea.client)}`,
-				`__Host-pulso_session=${ana}`,
+				`ocicat_session=${r.cookieOf(r.bea.client)}`,
+				`__Host-ocicat_session=${ana}`,
 			].join("; "),
 			origin: r.origin,
 		});
@@ -174,14 +174,14 @@ describe("GET /api/v1/realtime: the session cookie's name", () => {
 		const tok = await mintToken(r.ana, r.ws.id);
 		const withToken = await TestSocket.open(r.wsUrl, {
 			bearer: tok.token,
-			cookieHeader: "pulso_session=planted",
+			cookieHeader: "ocicat_session=planted",
 			origin: null,
 		});
 		expect((await withToken.hello()).kind).toBe("hello");
 		expect(
 			await refused(r.wsUrl, {
 				bearer: tok.token,
-				cookieHeader: "__Host-pulso_session=x",
+				cookieHeader: "__Host-ocicat_session=x",
 				origin: null,
 			}),
 		).toBe(400);
@@ -191,13 +191,13 @@ describe("GET /api/v1/realtime: the session cookie's name", () => {
 		const r = await bootRealtime({
 			config: { publicUrl: "http://localhost:3000" },
 		});
-		expect(r.cookieName).toBe("pulso_session");
+		expect(r.cookieName).toBe("ocicat_session");
 		const s = await r.connect(r.ana, { watch: false });
 		expect(s.messages[0]?.kind).toBe("hello");
 		expect(
 			await refused(r.wsUrl, {
 				cookie: r.cookieOf(r.ana),
-				cookieName: "__Host-pulso_session",
+				cookieName: "__Host-ocicat_session",
 				origin: r.origin,
 			}),
 		).toBe(401);
@@ -205,7 +205,7 @@ describe("GET /api/v1/realtime: the session cookie's name", () => {
 		expect(
 			await refused(r.wsUrl, {
 				bearer: tok.token,
-				cookieHeader: "pulso_session=x",
+				cookieHeader: "ocicat_session=x",
 				origin: null,
 			}),
 		).toBe(400);

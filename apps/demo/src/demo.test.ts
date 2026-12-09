@@ -205,7 +205,7 @@ describe("the cookie jar", () => {
 		const res = jar.absorb(
 			new Response("{}", {
 				headers: {
-					"set-cookie": "pulso_session=abc; Path=/; HttpOnly",
+					"set-cookie": "ocicat_session=abc; Path=/; HttpOnly",
 					"x-other": "1",
 				},
 			}),
@@ -215,7 +215,7 @@ describe("the cookie jar", () => {
 		const next = jar.attach(
 			new Request(`${ORIGIN}/api/v1/auth/me`, { method: "POST" }),
 		);
-		expect(next.headers.get("cookie")).toBe("pulso_session=abc");
+		expect(next.headers.get("cookie")).toBe("ocicat_session=abc");
 		// A browser sends Origin on a write; a request inside a worker does not show it.
 		expect(next.headers.get("origin")).toBe(ORIGIN);
 		expect(next.method).toBe("POST");
@@ -223,7 +223,7 @@ describe("the cookie jar", () => {
 
 		jar.absorb(
 			new Response(null, {
-				headers: { "set-cookie": "pulso_session=; Max-Age=0; Path=/" },
+				headers: { "set-cookie": "ocicat_session=; Max-Age=0; Path=/" },
 			}),
 		);
 		expect(

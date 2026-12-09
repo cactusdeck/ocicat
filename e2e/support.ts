@@ -29,7 +29,7 @@ const dictionaries = { es, en };
 
 export { expect };
 
-const VIOLATION_MARK = "PULSO-CSP-VIOLATION";
+const VIOLATION_MARK = "OCICAT-CSP-VIOLATION";
 
 /** Reports every `securitypolicyviolation` of the context's pages through the console. */
 const REPORT_VIOLATIONS = `document.addEventListener("securitypolicyviolation", (e) => {

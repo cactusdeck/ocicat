@@ -1533,9 +1533,9 @@ const en: Record<keyof typeof es, string> = {
 	"webhooks.refused.https": "Use an https address.",
 	"webhooks.verify.title": "How to verify the signature",
 	"webhooks.verify.help":
-		"Each delivery carries a pulso-signature header shaped t=<seconds>,v1=<signature>. The signature is the hex HMAC-SHA256 of the text “t.body” with the secret. Compute it over the body exactly as it arrived (before parsing the JSON), compare in constant time, and reject anything older than 5 minutes.",
+		"Each delivery carries an ocicat-signature header shaped t=<seconds>,v1=<signature>. The signature is the hex HMAC-SHA256 of the text “t.body” with the secret. Compute it over the body exactly as it arrived (before parsing the JSON), compare in constant time, and reject anything older than 5 minutes.",
 	"webhooks.verify.headers":
-		"pulso-event names the event and pulso-delivery identifies the delivery (it changes on redelivery; the body's id field does not, so use it to avoid handling the same thing twice).",
+		"ocicat-event names the event and ocicat-delivery identifies the delivery (it changes on redelivery; the body's id field does not, so use it to avoid handling the same thing twice).",
 	"webhooks.verify.copy": "Copy example",
 	"integrations.github": "GitHub",
 	"github.title": "GitHub",
@@ -1712,7 +1712,7 @@ const en: Record<keyof typeof es, string> = {
 		"Download the whole workspace to keep it or take it to another tool.",
 	"export.json": "Download JSON",
 	"export.json.help":
-		"Everything in the pulso-export format (version 1): members with their email, teams, projects (archived ones too), statuses, labels, fields, templates, cycles, milestones and tasks with their comments.",
+		"Everything in the ocicat-export format (version 1): members with their email, teams, projects (archived ones too), statuses, labels, fields, templates, cycles, milestones and tasks with their comments.",
 	"export.csv": "Download CSV",
 	"export.csv.help":
 		"One row per task, with the project's column. It opens in a spreadsheet.",

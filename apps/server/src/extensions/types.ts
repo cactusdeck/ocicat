@@ -83,7 +83,7 @@ export interface HostApi {
 	auth: {
 		/**
 		 * The name of the session cookie at this installation, from `publicUrl`:
-		 * `__Host-pulso_session` on https, `pulso_session` on http (localhost).
+		 * `__Host-ocicat_session` on https, `ocicat_session` on http (localhost).
 		 * The one `signIn` sets on the response it returns. A module never
 		 * receives this cookie (under either name) on its routes.
 		 */
@@ -107,7 +107,7 @@ export interface HostApi {
 		): Promise<Response>;
 		/**
 		 * Replaces this activation's sign-in buttons (served by `/instance` and
-		 * `pulso.json`), checked like `ExtensionParts.loginMethods`: at most 50,
+		 * `ocicat.json`), checked like `ExtensionParts.loginMethods`: at most 50,
 		 * unique ids of `^[a-z0-9-]{1,64}$`, labels of one line of 1 to 60
 		 * characters with no control or format characters (zero-width and
 		 * bidi ones: `\p{Cc}`, `\p{Cf}`), and plain paths of the extension's
@@ -116,7 +116,7 @@ export interface HostApi {
 		 * they were). From `start` on it applies (`applied: true`); from
 		 * `setup`, or once this activation is no longer plugged in, it changes
 		 * nothing (`applied: false`). No transaction and no event: the app asks
-		 * for `/instance` when it loads, and `pulso.json` may be cached for 60 s.
+		 * for `/instance` when it loads, and `ocicat.json` may be cached for 60 s.
 		 */
 		setLoginMethods(
 			methods: readonly LoginMethod[],
@@ -276,7 +276,7 @@ export interface BrandParts {
 	 */
 	css?: () => Promise<string>;
 	/**
-	 * The MCP server's name in new sessions, as `^[a-z0-9-]{1,32}$`; "pulso"
+	 * The MCP server's name in new sessions, as `^[a-z0-9-]{1,32}$`; "ocicat"
 	 * by default.
 	 */
 	mcpName?: string;

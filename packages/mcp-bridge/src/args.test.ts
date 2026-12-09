@@ -38,9 +38,9 @@ describe("mcpUrl", () => {
 		expect(() => mcpUrl("https://x.test/mcp#frag")).toThrow(UsageError);
 		expect(() => mcpUrl("https://x.test/mcp/sse")).toThrow(/\/mcp/);
 		try {
-			mcpUrl("https://x.test/mcp?token=pulso_pat_secret");
+			mcpUrl("https://x.test/mcp?token=ocicat_pat_secret");
 		} catch (e) {
-			expect(String(e)).not.toContain("pulso_pat_secret");
+			expect(String(e)).not.toContain("ocicat_pat_secret");
 		}
 	});
 
@@ -85,15 +85,15 @@ describe("parseArgs", () => {
 		expect(parseArgs(["--url", "https://x.test"], {}).insecureHttp).toBe(false);
 		try {
 			parseArgs(
-				["--url", "https://x.test", "pulso_pat_abcd1234_secretsecret"],
+				["--url", "https://x.test", "ocicat_pat_abcd1234_secretsecret"],
 				{},
 			);
 			expect.unreachable();
 		} catch (e) {
-			expect(String(e)).not.toContain("pulso_pat_");
+			expect(String(e)).not.toContain("ocicat_pat_");
 		}
 		try {
-			parseArgs(["--pulso_pat_abcd1234_secretsecret=1"], {});
+			parseArgs(["--ocicat_pat_abcd1234_secretsecret=1"], {});
 			expect.unreachable();
 		} catch (e) {
 			expect(String(e)).not.toContain("secretsecret");

@@ -136,11 +136,11 @@ describe.each([
 		expect((await post({})).status).toBe(401);
 		const now = Math.floor(Date.now() / 1000);
 		expect(
-			(await post({ "pulso-signature": signBody("whsec_b", now, body) }))
+			(await post({ "ocicat-signature": signBody("whsec_b", now, body) }))
 				.status,
 		).toBe(401);
 		expect(
-			(await post({ "pulso-signature": signBody("whsec_a", now, body) }))
+			(await post({ "ocicat-signature": signBody("whsec_a", now, body) }))
 				.status,
 		).toBe(204);
 		expect(seen).toHaveLength(1);

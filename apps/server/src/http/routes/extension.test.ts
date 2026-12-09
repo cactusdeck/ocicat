@@ -760,7 +760,7 @@ describe("a token on the extension's routes", { timeout: 30_000 }, () => {
 
 	it("a bad token is 401, and cookie plus token is 400", async () => {
 		const w = await world();
-		const bad = await w.script().get(`${EXT}/hello`, bearer("pulso_pat_none"));
+		const bad = await w.script().get(`${EXT}/hello`, bearer("ocicat_pat_none"));
 		expect(bad.status).toBe(401);
 		const token = await mintToken(w.ana, w.ws.id);
 		const both = await w.ana.get(`${EXT}/hello`, bearer(token.token));
@@ -867,12 +867,12 @@ describe("GET /ext/:id/:hash/*", { timeout: 30_000 }, () => {
 		const token = await mintToken(w.ana, w.ws.id);
 		const cases: [string, Record<string, string>][] = [
 			["nobody", {}],
-			["a made up cookie", { cookie: "__Host-pulso_session=nope" }],
-			["an empty cookie", { cookie: "__Host-pulso_session=" }],
-			["a token as cookie", { cookie: `__Host-pulso_session=${token.token}` }],
+			["a made up cookie", { cookie: "__Host-ocicat_session=nope" }],
+			["an empty cookie", { cookie: "__Host-ocicat_session=" }],
+			["a token as cookie", { cookie: `__Host-ocicat_session=${token.token}` }],
 			[
 				"the session under the plain name (https)",
-				{ cookie: `pulso_session=${w.ana.cookies.get(TEST_SESSION_COOKIE)}` },
+				{ cookie: `ocicat_session=${w.ana.cookies.get(TEST_SESSION_COOKIE)}` },
 			],
 			["a token", bearer(token.token)],
 			[
@@ -1087,10 +1087,10 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 		]);
 	});
 
-	it("pulso.json says the same without the chunk, and its ETag follows the activation", async () => {
+	it("ocicat.json says the same without the chunk, and its ETag follows the activation", async () => {
 		const w = await bootWork();
 		const anon = w.t.client();
-		const url = "/.well-known/pulso.json";
+		const url = "/.well-known/ocicat.json";
 		const before = await anon.get<Record<string, unknown>>(url);
 		const etag = before.res.headers.get("etag") ?? "";
 		const without = PulsoJson.parse(before.body);
@@ -1111,10 +1111,10 @@ describe("what the installation publishes", { timeout: 30_000 }, () => {
 		expect((await anon.get(url)).res.headers.get("etag")).toBe(etag);
 	});
 
-	it("buttons changed while the extension runs: /instance at once, pulso.json with another ETag", async () => {
+	it("buttons changed while the extension runs: /instance at once, ocicat.json with another ETag", async () => {
 		const w = await world();
 		const anon = w.anon();
-		const url = "/.well-known/pulso.json";
+		const url = "/.well-known/ocicat.json";
 		const before = await anon.get(url);
 		const etag = before.res.headers.get("etag") ?? "";
 		expect(before.res.headers.get("cache-control")).toBe("public, max-age=60");

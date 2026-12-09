@@ -91,7 +91,7 @@ describe("agent members: create and manage", () => {
 			within(tokenDialog).getByRole("button", { name: "Crear token" }),
 		);
 		const secret = await screen.findByText(
-			/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/,
+			/^ocicat_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/,
 		);
 		expect(secret).toBeInTheDocument();
 		expect(db.tokens[0]?.userId).toBe(db.agents[0]?.id);
@@ -156,7 +156,9 @@ describe("agent members: create and manage", () => {
 		await user.click(
 			await screen.findByRole("button", { name: "Administrar Robo" }),
 		);
-		expect(await screen.findByText("pulso_pat_AbCd1234_…")).toBeInTheDocument();
+		expect(
+			await screen.findByText("ocicat_pat_AbCd1234_…"),
+		).toBeInTheDocument();
 		await user.click(
 			screen.getByRole("button", { name: "Revocar Server box" }),
 		);
@@ -368,7 +370,7 @@ describe("token labels", () => {
 		expect(tokenLabel({ ...base, clientName: null, kind: "oauth" })).toBe(
 			"Claude",
 		);
-		expect(tokenLabel({ ...base, kind: "pat" })).toBe("pulso_pat_AbCd1234_…");
+		expect(tokenLabel({ ...base, kind: "pat" })).toBe("ocicat_pat_AbCd1234_…");
 	});
 
 	it("the token list shows an OAuth row by client, with no 'expires' line", async () => {
@@ -394,7 +396,7 @@ describe("token labels", () => {
 			},
 		});
 		const list = await screen.findByRole("list", { name: "Tus tokens" });
-		expect(within(list).queryByText(/pulso_pat_/)).not.toBeInTheDocument();
+		expect(within(list).queryByText(/ocicat_pat_/)).not.toBeInTheDocument();
 		expect(
 			(await within(list).findAllByText("Claude Desktop")).length,
 		).toBeGreaterThan(0);
@@ -578,7 +580,7 @@ describe("round 1: webhook secrets and focus", () => {
 			await user.click(
 				within(dialog).getByRole("button", { name: "Crear token" }),
 			);
-			await screen.findByText(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
+			await screen.findByText(/^ocicat_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
 		};
 		await make("First");
 		const opener = screen.getByRole("button", { name: "Crear token" });

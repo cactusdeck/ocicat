@@ -55,7 +55,7 @@ interface PublicTheme {
 }
 
 async function publicJson(api: Api) {
-	const response = await api.request.get("/.well-known/pulso.json");
+	const response = await api.request.get("/.well-known/ocicat.json");
 	expect(response.ok()).toBe(true);
 	return (await response.json()) as {
 		mcp: { url: string };
@@ -281,7 +281,7 @@ test("the installation's color and logo reach another person live, the sign-in s
 				.toBe(expected);
 		});
 
-		await test.step("b. the logo shows in the bar, then on the sign-in screen; pulso.json carries it", async () => {
+		await test.step("b. the logo shows in the bar, then on the sign-in screen; ocicat.json carries it", async () => {
 			await page.getByLabel(t("appearance.logoLight")).setInputFiles(LOGO);
 			await page.getByRole("button", { name: t("common.save") }).click();
 			await expect(
@@ -694,7 +694,7 @@ test("the sign-in image: uploaded here, beside the card at 1,280 px after signin
 	}
 });
 
-test("renaming the installation shows the new name in <title> and the pulso-name meta of a fresh load, gzip included", async ({
+test("renaming the installation shows the new name in <title> and the ocicat-name meta of a fresh load, gzip included", async ({
 	browser,
 	playwright,
 }, testInfo) => {
@@ -723,7 +723,7 @@ test("renaming the installation shows the new name in <title> and the pulso-name
 			const old = await warm.get("/", {
 				headers: { "accept-encoding": "gzip" },
 			});
-			expect(await old.text()).toContain("pulso-name");
+			expect(await old.text()).toContain("ocicat-name");
 		} finally {
 			await warm.dispose();
 		}
@@ -739,7 +739,7 @@ test("renaming the installation shows the new name in <title> and the pulso-name
 			const html = await response.text();
 			expect(html).toContain("<title>Atelier Zoë &lt;&amp;&gt;");
 			expect(html).toContain(
-				'<meta name="pulso-name" content="Atelier Zoë &lt;&amp;&gt;" />',
+				'<meta name="ocicat-name" content="Atelier Zoë &lt;&amp;&gt;" />',
 			);
 		} finally {
 			await anon.dispose();
@@ -753,7 +753,7 @@ test("renaming the installation shows the new name in <title> and the pulso-name
 		try {
 			const visitor = await fresh.newPage();
 			await visitor.goto("/login");
-			await expect(visitor.locator('meta[name="pulso-name"]')).toHaveAttribute(
+			await expect(visitor.locator('meta[name="ocicat-name"]')).toHaveAttribute(
 				"content",
 				NEW_NAME,
 			);

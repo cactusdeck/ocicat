@@ -37,6 +37,16 @@ const hold = (pid: number, current: () => number | Error = () => pid) => {
 const refused = () =>
 	Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
 
+describe("the lock's key", () => {
+	it("is the product's name in ASCII, a safe integer that splits into two 32-bit halves", () => {
+		expect(Buffer.from(PG_LOCK_KEY.toString(16), "hex").toString("ascii")).toBe(
+			"Ocicat",
+		);
+		expect(Number.isSafeInteger(PG_LOCK_KEY)).toBe(true);
+		expect(Math.floor(PG_LOCK_KEY / 2 ** 32)).toBeLessThan(2 ** 31);
+	});
+});
+
 describe("watchLock (the lock of one Pulso per database, while it runs)", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

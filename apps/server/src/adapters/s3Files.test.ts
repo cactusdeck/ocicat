@@ -162,7 +162,7 @@ describe("createS3FileStore", () => {
 			`other/${randomUUID()}`,
 			"pulso/notes.txt",
 			`pulso/sub/${randomUUID()}`,
-			`pulso/pulso-check-${randomUUID()}`,
+			`pulso/ocicat-check-${randomUUID()}`,
 			`pulso/${randomUUID().toUpperCase()}`,
 		])
 			s3.objects.set(k, { data: Buffer.from("x"), modified: new Date() });
@@ -381,17 +381,17 @@ describe("prepareTempDir", () => {
 });
 
 describe("checkS3Storage", () => {
-	it("writes, reads and deletes a pulso-check key that list ignores", async () => {
+	it("writes, reads and deletes an ocicat-check key that list ignores", async () => {
 		const { s3, cfg } = await fake();
 		const files = s3Store(cfg);
 		await checkS3Storage(files, cfg);
 		const calls = s3.requests.map((r) => r.method);
 		expect(calls).toEqual(["GET", "PUT", "GET", "DELETE"]);
 		expect(s3.requests[1]?.url).toMatch(
-			/^\/pulso-files\/pulso\/pulso-check-[0-9a-f-]{36}$/,
+			/^\/pulso-files\/pulso\/ocicat-check-[0-9a-f-]{36}$/,
 		);
 		expect(s3.objects.size).toBe(0);
-		s3.objects.set(`pulso/pulso-check-${randomUUID()}`, {
+		s3.objects.set(`pulso/ocicat-check-${randomUUID()}`, {
 			data: Buffer.from("x"),
 			modified: new Date(),
 		});

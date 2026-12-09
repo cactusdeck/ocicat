@@ -46,8 +46,8 @@ export default defineConfig({
 						{
 							origin,
 							localStorage: [
-								{ name: "pulso.theme", value: "light" },
-								{ name: "pulso.locale", value: "es" },
+								{ name: "ocicat.theme", value: "light" },
+								{ name: "ocicat.locale", value: "es" },
 							],
 						},
 					],

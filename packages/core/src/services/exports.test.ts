@@ -253,12 +253,12 @@ const taskOf = (doc: PulsoExport, ref: string): ExportTask =>
 	);
 
 describe("exportWorkspaceJson", () => {
-	it("an admin gets the whole workspace as pulso-export v1", async () => {
+	it("an admin gets the whole workspace as ocicat-export v1", async () => {
 		const w = await world();
 		const text = await collect(exportWorkspaceJson(w.ctx, w.ana, w.ws.slug));
 		const doc = PulsoExport.parse(JSON.parse(text));
 		expect(doc).toMatchObject({
-			format: "pulso-export",
+			format: "ocicat-export",
 			version: 1,
 			scope: "workspace",
 			workspace: { id: w.ws.id, slug: w.ws.slug, name: w.ws.name },

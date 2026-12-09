@@ -103,7 +103,7 @@ describe("pulso CLI", () => {
 		expect(r.out).toMatch(/NOT include the attachments or the logos/);
 		expect(r.out).not.toMatch(/database \([^)]*logos/);
 		expect(r.out).toContain("pulso-files");
-		expect(r.out).toContain("pulso/");
+		expect(r.out).toContain("ocicat/");
 		expect(r.out + r.err).not.toContain("very-secret-do-not-show");
 		expect(r.out + r.err).not.toContain("AKIAEXAMPLE");
 		expect(
@@ -204,7 +204,7 @@ describe("pulso CLI", () => {
 const PG_PASSWORD = "s3cr3t-Cl4ve";
 const PG_URL = `postgres://pulso:${PG_PASSWORD}@db.internal:6543/board?sslmode=require`;
 
-/** A data directory of a PostgreSQL installation: secret.key and files/, no pulso.db. */
+/** A data directory of a PostgreSQL installation: secret.key and files/, no ocicat.db. */
 function pgDataDir(): string {
 	const dir = tempDir();
 	writeFileSync(join(dir, "secret.key"), "original-key", { mode: 0o600 });
@@ -351,14 +351,14 @@ describe("pulso CLI --files-only", () => {
 		expect(r.out).toMatch(/PULSO_DATABASE_URL/);
 	});
 
-	it("works with SQLite too: the copy has no pulso.db and says so", async () => {
+	it("works with SQLite too: the copy has no ocicat.db and says so", async () => {
 		const dir = await dataDir();
 		const r = await run(["backup", "--files-only"], { PULSO_DATA_DIR: dir });
 		expect(r.err).toBe("");
 		expect(r.code).toBe(0);
 		expect(r.out).toMatch(/NOT include the database/);
 		const copy = join(dir, "backups", "20261115-100000");
-		expect(readdirSync(copy)).not.toContain("pulso.db");
+		expect(readdirSync(copy)).not.toContain("ocicat.db");
 		expect(
 			JSON.parse(readFileSync(join(copy, "manifest.json"), "utf8")),
 		).toMatchObject({ filesOnly: true, database: "sqlite", schema: null });

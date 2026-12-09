@@ -79,7 +79,7 @@ async function freePort(): Promise<number> {
 async function prepared(o: TestModuleOptions): Promise<string> {
 	const dataDir = mkdtempSync(join(scratch, "data-"));
 	await (await openDatabase(testConfig({ dataDir }))).close();
-	const c = createClient({ url: `file:${join(dataDir, "pulso.db")}` });
+	const c = createClient({ url: `file:${join(dataDir, "ocicat.db")}` });
 	try {
 		await c.execute({
 			sql: "INSERT INTO instance_settings (key, value) VALUES ('license_key', ?)",

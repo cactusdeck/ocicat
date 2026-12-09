@@ -455,7 +455,7 @@ export async function buildSeeds(outDir) {
 				await server.stop();
 			}
 			const plain = join(work, "seed.sqlite");
-			await compactCopy(join(work, "pulso.db"), plain);
+			await compactCopy(join(work, "ocicat.db"), plain);
 			writeFileSync(
 				join(seedDir, `${language}.sqlite.gz`),
 				gzipSync(readFileSync(plain), { level: 9 }),

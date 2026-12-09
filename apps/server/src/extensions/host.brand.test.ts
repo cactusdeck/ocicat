@@ -20,7 +20,7 @@ import type { BrandParts, HostApi } from "./types";
 // `/instance`, the MCP name for new sessions, the CSS asked again) and, after
 // the commit, a `theme` per workspace so that open tabs ask for `/instance`.
 
-const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" };
+const COMMUNITY = { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" };
 
 async function world() {
 	const w = await bootWork();
@@ -80,7 +80,7 @@ describe("host.brand.set changes the brand of the active extension", () => {
 		expect((await w.instance()).branding).toEqual({
 			appName: "Acme",
 			showPoweredBy: false,
-			mcpName: "pulso",
+			mcpName: "ocicat",
 		});
 		const mail = await w.testMail();
 		expect([
@@ -121,12 +121,12 @@ describe("host.brand.set changes the brand of the active extension", () => {
 		const host = ext.probe.host as HostApi;
 		const { token } = await mintToken(r.ana, r.ws.id, { scope: "read" });
 		const open = await r.connect(token);
-		expect(open.getServerVersion()?.name).toBe("pulso");
+		expect(open.getServerVersion()?.name).toBe("ocicat");
 
 		await host.brand.set({ mcpName: "acme" });
 		const fresh = await r.connect(token);
 		expect(fresh.getServerVersion()?.name).toBe("acme");
-		expect(open.getServerVersion()?.name).toBe("pulso");
+		expect(open.getServerVersion()?.name).toBe("ocicat");
 		// The open one still answers.
 		expect((await open.listTools()).tools.length).toBeGreaterThan(0);
 	});

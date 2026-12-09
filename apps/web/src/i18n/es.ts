@@ -1543,9 +1543,9 @@ const es = {
 	"webhooks.refused.https": "Usa una dirección https.",
 	"webhooks.verify.title": "Cómo verificar la firma",
 	"webhooks.verify.help":
-		"Cada entrega lleva la cabecera pulso-signature con la forma t=<segundos>,v1=<firma>. La firma es HMAC-SHA256, en hexadecimal, del texto «t.cuerpo» con el secreto. Calcúlala con el cuerpo tal como llegó (antes de leer el JSON), compárala en tiempo constante y rechaza las de más de 5 minutos.",
+		"Cada entrega lleva la cabecera ocicat-signature con la forma t=<segundos>,v1=<firma>. La firma es HMAC-SHA256, en hexadecimal, del texto «t.cuerpo» con el secreto. Calcúlala con el cuerpo tal como llegó (antes de leer el JSON), compárala en tiempo constante y rechaza las de más de 5 minutos.",
 	"webhooks.verify.headers":
-		"pulso-event dice el evento y pulso-delivery identifica la entrega (cambia al reenviar; el campo id del cuerpo no, así que sirve para no procesar dos veces lo mismo).",
+		"ocicat-event dice el evento y ocicat-delivery identifica la entrega (cambia al reenviar; el campo id del cuerpo no, así que sirve para no procesar dos veces lo mismo).",
 	"webhooks.verify.copy": "Copiar ejemplo",
 	"integrations.github": "GitHub",
 	"github.title": "GitHub",
@@ -1725,7 +1725,7 @@ const es = {
 		"Descarga el espacio entero para guardarlo o llevarlo a otra herramienta.",
 	"export.json": "Descargar JSON",
 	"export.json.help":
-		"Todo en el formato pulso-export (versión 1): miembros con su correo, equipos, proyectos (también los archivados), estados, etiquetas, campos, plantillas, ciclos, hitos y tareas con sus comentarios.",
+		"Todo en el formato ocicat-export (versión 1): miembros con su correo, equipos, proyectos (también los archivados), estados, etiquetas, campos, plantillas, ciclos, hitos y tareas con sus comentarios.",
 	"export.csv": "Descargar CSV",
 	"export.csv.help":
 		"Una fila por tarea, con la columna del proyecto. Se abre en una hoja de cálculo.",

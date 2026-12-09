@@ -4,7 +4,7 @@ import type { MessageKey } from "./es";
 
 export type { Locale, MessageKey };
 
-const STORAGE_KEY = "pulso.locale";
+const STORAGE_KEY = "ocicat.locale";
 const FALLBACK: Locale = "en";
 
 // Both dictionaries are loaded on demand; only the active one is ever fetched.

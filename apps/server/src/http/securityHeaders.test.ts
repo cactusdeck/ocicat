@@ -66,7 +66,7 @@ describe("content security policy", () => {
 		const app = await makeApp("https://pulso.example.com");
 		for (const path of [
 			"/theme.css",
-			"/.well-known/pulso.json",
+			"/.well-known/ocicat.json",
 			"/assets/x.js",
 		])
 			expect(
@@ -82,14 +82,14 @@ describe("content security policy", () => {
 });
 
 describe("compression", () => {
-	it("gzips the web's static files, theme.css and pulso.json", async () => {
+	it("gzips the web's static files, theme.css and ocicat.json", async () => {
 		const app = await makeApp("https://pulso.example.com");
 		const js = await app.request("/assets/x.js", { headers: gz });
 		expect(js.headers.get("content-encoding")).toBe("gzip");
 		expect(gunzipSync(Buffer.from(await js.arrayBuffer())).toString()).toBe(
 			BIG_JS,
 		);
-		for (const path of ["/theme.css", "/.well-known/pulso.json", "/"]) {
+		for (const path of ["/theme.css", "/.well-known/ocicat.json", "/"]) {
 			const res = await app.request(path, { headers: gz });
 			expect(res.status, path).toBe(200);
 			expect(res.headers.get("content-encoding"), path).toBe("gzip");

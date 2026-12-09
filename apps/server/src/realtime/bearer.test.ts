@@ -69,7 +69,7 @@ describe("live connection with a Bearer token", () => {
 		expect(await refused(r.wsUrl, { bearer: "nope", origin: null })).toBe(401);
 		expect(
 			await refused(r.wsUrl, {
-				bearer: "pulso_ort_abcd1234_xxxxxxxxxxxxxxxx",
+				bearer: "ocicat_ort_abcd1234_xxxxxxxxxxxxxxxx",
 				origin: null,
 			}),
 		).toBe(401);

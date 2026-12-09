@@ -3,7 +3,7 @@
 // Run via `pnpm db:generate --name <tag>`.
 // Usage: node scripts/embed-migrations.mjs [packageDir]
 //
-// Both dialects share one list of tags (what `__pulso_migrations` records and
+// Both dialects share one list of tags (what `__ocicat_migrations` records and
 // backups compare). drizzle-kit numbers each folder on its own, so they are
 // lined up here:
 //   - the PostgreSQL base (its 0000_init) already holds everything SQLite's

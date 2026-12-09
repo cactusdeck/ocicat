@@ -38,7 +38,7 @@ describe("powered by", () => {
 			db: {
 				...out,
 				instance: makeInstance({
-					branding: { showPoweredBy: true, appName: "Acme", mcpName: "pulso" },
+					branding: { showPoweredBy: true, appName: "Acme", mcpName: "ocicat" },
 				}),
 			},
 			locale: "en",

@@ -87,7 +87,7 @@ describe("the Roadmap page", () => {
 		const items = within(scale).getAllByRole("listitem");
 		expect(items).toHaveLength(8);
 		expect(items[0]).toHaveTextContent("T1 2026");
-		expect(localStorage.getItem("pulso.roadmap.zoom")).toBe("quarter");
+		expect(localStorage.getItem("ocicat.roadmap.zoom")).toBe("quarter");
 		view.unmount();
 		await renderApp(ROUTE, { db: roadmapDb() });
 		expect(
@@ -202,7 +202,7 @@ describe("the Roadmap page", () => {
 		expect(
 			screen.queryByRole("region", { name: "Línea de tiempo" }),
 		).toBeNull();
-		expect(localStorage.getItem("pulso.roadmap.view")).toBe("table");
+		expect(localStorage.getItem("ocicat.roadmap.view")).toBe("table");
 		await expectNoA11yViolations();
 		view.unmount();
 		await renderApp(ROUTE, { db: roadmapDb() });

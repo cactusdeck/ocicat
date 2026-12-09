@@ -151,10 +151,10 @@ describe("workspace webhook routes", () => {
 		expect(w.posted).toHaveLength(1);
 		const sent = w.posted[0];
 		expect(sent?.url).toBe("https://hooks.example.com/pulso");
-		expect(sent?.request.headers["pulso-event"]).toBe("ping");
-		expect(sent?.request.headers["pulso-delivery"]).toBe(ping.body.id);
+		expect(sent?.request.headers["ocicat-event"]).toBe("ping");
+		expect(sent?.request.headers["ocicat-delivery"]).toBe(ping.body.id);
 		const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(
-			String(sent?.request.headers["pulso-signature"]),
+			String(sent?.request.headers["ocicat-signature"]),
 		);
 		expect(m?.[2]).toBe(
 			createHmac("sha256", made.body.secret)

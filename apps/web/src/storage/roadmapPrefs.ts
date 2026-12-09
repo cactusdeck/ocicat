@@ -2,8 +2,8 @@ import { ZOOMS, type Zoom } from "../features/roadmap/roadmapModel";
 
 export type RoadmapView = "timeline" | "table";
 
-const VIEW_KEY = "pulso.roadmap.view";
-const ZOOM_KEY = "pulso.roadmap.zoom";
+const VIEW_KEY = "ocicat.roadmap.view";
+const ZOOM_KEY = "ocicat.roadmap.zoom";
 
 /** The view (timeline or table) the person last chose, if the browser remembered it. */
 export function readRoadmapView(): RoadmapView {

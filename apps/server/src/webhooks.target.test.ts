@@ -158,9 +158,9 @@ describe("checkTarget: literal hosts and spellings", () => {
 
 	it("the server's own address is refused, with or without the mark", async () => {
 		const self = (_ip: string, port: number, host: string) =>
-			port === 3000 || host === "pulso.example.com";
+			port === 3000 || host === "ocicat.example.com";
 		await refused("http://127.0.0.1:3000/api", { ...local, isSelf: self });
-		await refused("https://pulso.example.com/api", {
+		await refused("https://ocicat.example.com/api", {
 			allowPrivate: true,
 			lookup: answers("93.184.216.34"),
 			isSelf: self,
@@ -202,7 +202,7 @@ describe("final wave: refusal reasons, DNS deadline and the server itself", () =
 			}),
 		).toBe("dns");
 		expect(
-			await reason("https://pulso.example.com/", {
+			await reason("https://ocicat.example.com/", {
 				...base,
 				lookup: answers("93.184.216.34"),
 				isSelf: () => true,
@@ -224,21 +224,21 @@ describe("final wave: refusal reasons, DNS deadline and the server itself", () =
 
 	it("M6: the public host matches whatever its case or trailing dot", async () => {
 		const self = selfGuard(
-			{ port: 3000, publicUrl: "https://pulso.example.com" },
+			{ port: 3000, publicUrl: "https://ocicat.example.com" },
 			{ lookup: answers("93.184.216.34") },
 		);
 		const target = { allowPrivate: false, lookup: answers("93.184.216.34") };
 		for (const host of [
-			"pulso.example.com",
-			"PULSO.Example.COM",
-			"pulso.example.com.",
+			"ocicat.example.com",
+			"OCICAT.Example.COM",
+			"ocicat.example.com.",
 		])
 			expect(
 				await reason(`https://${host}/api`, { ...target, isSelf: self }),
 				host,
 			).toBe("self");
 		// Another port of the same host is another service.
-		await checkTarget("https://pulso.example.com:8443/api", {
+		await checkTarget("https://ocicat.example.com:8443/api", {
 			...target,
 			isSelf: self,
 		});
@@ -246,7 +246,7 @@ describe("final wave: refusal reasons, DNS deadline and the server itself", () =
 
 	it("M6: an IP address of the public host is the server; another name on the same address is not", async () => {
 		const self = selfGuard(
-			{ port: 3000, publicUrl: "https://pulso.example.com" },
+			{ port: 3000, publicUrl: "https://ocicat.example.com" },
 			{ lookup: answers("93.184.216.34", "2606:2800:220:1::1") },
 		);
 		const target = { allowPrivate: false, isSelf: self };
@@ -315,11 +315,11 @@ describe("behind a proxy: the public host is the server before it is a private a
 		).toEqual(["dns", true]);
 		// The public host is public knowledge; the server's own private address is not.
 		const self = selfGuard(
-			{ port: 3000, publicUrl: "https://pulso.example.com" },
+			{ port: 3000, publicUrl: "https://ocicat.example.com" },
 			{ lookup: answers("93.184.216.34") },
 		);
 		expect(
-			await internal("https://pulso.example.com/", {
+			await internal("https://ocicat.example.com/", {
 				...base,
 				lookup: answers("93.184.216.34"),
 				isSelf: self,

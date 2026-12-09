@@ -214,7 +214,7 @@ async function openDatabase() {
 		throw new Error(
 			"--postgres needs PostgreSQL: set PULSO_TEST_PG_URL to a superuser URL, or start Docker.",
 		);
-	const name = `pulso_rss_${process.pid}`;
+	const name = `ocicat_rss_${process.pid}`;
 	try {
 		const url = await createDatabase(source.url, name);
 		return {

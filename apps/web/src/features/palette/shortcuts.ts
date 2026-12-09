@@ -98,7 +98,7 @@ export const labelOf = (id: ShortcutId): string => formatKeys(keysOf(id));
 
 // ---- the switch for single-key shortcuts (WCAG 2.1.4) ----
 
-const STORAGE_KEY = "pulso.shortcuts";
+const STORAGE_KEY = "ocicat.shortcuts";
 const listeners = new Set<() => void>();
 /** Set only when the browser refused to store the choice: it then lasts for the session, from here. */
 let unstored: boolean | null = null;

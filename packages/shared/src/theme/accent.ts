@@ -80,7 +80,7 @@ export function resolveAccent(
 	mode: ThemeMode,
 ): { tokens: AccentTokens; adjusted: boolean } {
 	const input = normalizeHex(hex);
-	if (!input) throw new Error(`pulso-theme-engine: invalid color "${hex}"`);
+	if (!input) throw new Error(`ocicat-theme-engine: invalid color "${hex}"`);
 	if (input === DEFAULT_ACCENT)
 		return { tokens: { ...DEFAULT_ACCENT_TOKENS[mode] }, adjusted: false };
 

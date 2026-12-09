@@ -40,7 +40,7 @@ describe("I1: a failed authentication never closes sessions", () => {
 		const r = await bootMcp();
 		const tok = await mintToken(r.ana, r.ws.id);
 		const c = await r.connect(tok.token);
-		const forged = `pulso_pat_${tok.prefix}_${"A".repeat(32)}`;
+		const forged = `ocicat_pat_${tok.prefix}_${"A".repeat(32)}`;
 		const res = await r.raw({ token: forged, body: INITIALIZE });
 		expect(res.status).toBe(401);
 		expect(r.t.mcp.size()).toBe(1);

@@ -412,11 +412,11 @@ describe("authenticateToken", () => {
 			kind: "oauth",
 			clientId: client.id,
 			prefix: "abcd1234",
-			hash: await ctx.sha256(`pulso_oat_abcd1234_${"x".repeat(32)}`),
+			hash: await ctx.sha256(`ocicat_oat_abcd1234_${"x".repeat(32)}`),
 		});
 		const got = await authenticateToken(
 			ctx,
-			`pulso_oat_abcd1234_${"x".repeat(32)}`,
+			`ocicat_oat_abcd1234_${"x".repeat(32)}`,
 			ctx.now(),
 			{ via: "mcp", agentSessionId: "s1" },
 		);
@@ -431,17 +431,17 @@ describe("authenticateToken", () => {
 		const { ctx, make } = await setup();
 		const t = await make();
 		const parsed = parseToken(t.token);
-		const wrong = `pulso_pat_${parsed?.prefix}_${"A".repeat(32)}`;
+		const wrong = `ocicat_pat_${parsed?.prefix}_${"A".repeat(32)}`;
 		for (const raw of [
 			"",
 			"nope",
-			"pulso_pat_",
+			"ocicat_pat_",
 			`${t.token}x`,
 			t.token.toUpperCase(),
 			wrong,
-			`pulso_pat_zzzzzzzz_${"A".repeat(32)}`,
-			t.token.replace("pulso_pat_", "pulso_ort_"),
-			t.token.replace("pulso_pat_", "pulso_oat_"),
+			`ocicat_pat_zzzzzzzz_${"A".repeat(32)}`,
+			t.token.replace("ocicat_pat_", "ocicat_ort_"),
+			t.token.replace("ocicat_pat_", "ocicat_oat_"),
 		])
 			expect(await authenticateToken(ctx, raw, ctx.now())).toBeNull();
 		expect(await authenticateToken(ctx, t.token, ctx.now())).not.toBeNull();
@@ -498,7 +498,7 @@ describe("authenticateToken", () => {
 
 	it("a corrupt project list fails closed: the token sees no project", async () => {
 		const { ctx, ws, ana } = await setup();
-		const raw = `pulso_pat_abcd5678_${"y".repeat(32)}`;
+		const raw = `ocicat_pat_abcd5678_${"y".repeat(32)}`;
 		await makeApiToken(ctx, {
 			userId: ana.id,
 			workspaceId: ws.id,
@@ -519,7 +519,7 @@ describe("authenticateToken", () => {
 		);
 		expect(warm.queries).toBeLessThanOrEqual(2);
 		const miss = await countQueries(ctx, (c) =>
-			authenticateToken(c, `pulso_pat_zzzzzzzz_${"A".repeat(32)}`, c.now()),
+			authenticateToken(c, `ocicat_pat_zzzzzzzz_${"A".repeat(32)}`, c.now()),
 		);
 		expect(miss.queries).toBe(1);
 		const bad = await countQueries(ctx, (c) =>

@@ -82,7 +82,7 @@ describe.skipIf(process.env.PULSO_TEST_DB !== "postgres")(
 				ctx.db,
 				sql`SELECT current_database() AS db`,
 			);
-			expect(where?.db).toMatch(/^pulso_t_/);
+			expect(where?.db).toMatch(/^ocicat_t_/);
 			await ctx.db.insert(users).values({
 				id: "u1",
 				kind: "person",
@@ -175,7 +175,7 @@ describe("createTestCtx on either database", { timeout: 30_000 }, () => {
 		]) {
 			await execRaw(
 				ctx.db,
-				sql`INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', 1)`,
+				sql`INSERT INTO __ocicat_migrations (tag, applied_at) VALUES ('9999_future', 1)`,
 			);
 			await execRaw(ctx.db, sql`SELECT pg_advisory_lock(42)`);
 			await execRaw(ctx.db, sql`CREATE TEMP TABLE leftover (id text)`);
@@ -222,7 +222,7 @@ describe("createTestCtx on either database", { timeout: 30_000 }, () => {
 			expect(
 				await rowsRaw(
 					ctx.db,
-					sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('ext_demo_a', '__pulso_ext_migrations')`,
+					sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('ext_demo_a', '__ocicat_ext_migrations')`,
 				),
 			).toEqual([]);
 			expect(

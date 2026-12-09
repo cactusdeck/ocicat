@@ -38,12 +38,12 @@ Una tarea nueva solo manda `task.created` (no un `task.updated` al lado). Un cam
 
 Una petición `POST` con `Content-Type: application/json` y estas cabeceras:
 
-| Cabecera          | Qué dice                                                             |
-| ----------------- | -------------------------------------------------------------------- |
-| `pulso-signature` | La firma, con la forma `t=<segundos>,v1=<firma>`.                    |
-| `pulso-event`     | El evento: `task.created`, `comment.created`, `ping`…                |
-| `pulso-delivery`  | El identificador de **esta entrega**. Cambia si pulsas **Reenviar**. |
-| `user-agent`      | `Pulso-Webhook`.                                                     |
+| Cabecera           | Qué dice                                                             |
+| ------------------ | -------------------------------------------------------------------- |
+| `ocicat-signature` | La firma, con la forma `t=<segundos>,v1=<firma>`.                    |
+| `ocicat-event`     | El evento: `task.created`, `comment.created`, `ping`…                |
+| `ocicat-delivery`  | El identificador de **esta entrega**. Cambia si pulsas **Reenviar**. |
+| `user-agent`       | `Ocicat-Webhook`.                                                    |
 
 El cuerpo lleva solo referencias, nunca descripciones ni textos de comentarios:
 
@@ -95,7 +95,7 @@ Este ejemplo funciona tal cual con Node 18 o más reciente, sin dependencias. `v
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 
-/** `header` es el valor de pulso-signature; `rawBody`, el cuerpo sin tocar (Buffer o texto). */
+/** `header` es el valor de ocicat-signature; `rawBody`, el cuerpo sin tocar (Buffer o texto). */
 export function verifyPulsoSignature(
 	secret,
 	header,
@@ -120,14 +120,14 @@ export function receiver(secret, onEvent) {
 		req.on("data", (chunk) => chunks.push(chunk));
 		req.on("end", () => {
 			const raw = Buffer.concat(chunks);
-			if (!verifyPulsoSignature(secret, req.headers["pulso-signature"], raw)) {
+			if (!verifyPulsoSignature(secret, req.headers["ocicat-signature"], raw)) {
 				res.writeHead(401).end();
 				return;
 			}
 			const body = JSON.parse(raw.toString("utf8"));
 			if (!seen.has(body.id)) {
 				seen.add(body.id);
-				onEvent(body, req.headers["pulso-event"]);
+				onEvent(body, req.headers["ocicat-event"]);
 			}
 			res.writeHead(204).end(); // cualquier 2xx cuenta como entregado
 		});
@@ -147,7 +147,7 @@ import time
 
 
 def verify_pulso_signature(secret: str, header: str, raw_body: bytes, now: float | None = None) -> bool:
-    """`header` es el valor de pulso-signature; `raw_body`, el cuerpo sin tocar."""
+    """`header` es el valor de ocicat-signature; `raw_body`, el cuerpo sin tocar."""
     m = re.fullmatch(r"t=(\d+),v1=([0-9a-f]{64})", header or "")
     if not m:
         return False

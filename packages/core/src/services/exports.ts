@@ -581,7 +581,7 @@ async function* jsonDocument(r: Reader): AsyncGenerator<string> {
 	const projectList: ExportProject[] = [];
 	for (const p of r.projects) projectList.push(await projectOf(r, p, people));
 	const head = {
-		format: "pulso-export",
+		format: "ocicat-export",
 		version: PULSO_EXPORT_FORMAT,
 		scope: r.scope,
 		generatedAt: r.ctx.now(),
@@ -626,7 +626,7 @@ async function* jsonDocument(r: Reader): AsyncGenerator<string> {
 	yield `\n],"people":${JSON.stringify(await peopleOf(r, people))}}\n`;
 }
 
-/** The workspace as one `pulso-export` document: its admin only, never a token. */
+/** The workspace as one `ocicat-export` document: its admin only, never a token. */
 export async function* exportWorkspaceJson(
 	ctx: Ctx,
 	actor: Actor,
@@ -636,7 +636,7 @@ export async function* exportWorkspaceJson(
 }
 
 /**
- * One project as a `pulso-export` document, for anyone who reads it (not a
+ * One project as an `ocicat-export` document, for anyone who reads it (not a
  * token): no members' e-mails, and no milestones for guests.
  */
 export async function* exportProjectJson(

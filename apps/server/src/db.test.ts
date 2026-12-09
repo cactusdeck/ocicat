@@ -20,14 +20,14 @@ const a = { tag: "0000_a", sql: "CREATE TABLE a (id text)" };
 const b = { tag: "0001_b", sql: "CREATE TABLE b (id text)" };
 
 describe("openDatabase", () => {
-	it("creates pulso.db on first run without a backup", async () => {
+	it("creates ocicat.db on first run without a backup", async () => {
 		const config = testConfig();
 		const { db, close } = await openDatabase(config);
 		try {
-			expect(existsSync(join(config.dataDir, "pulso.db"))).toBe(true);
+			expect(existsSync(join(config.dataDir, "ocicat.db"))).toBe(true);
 			expect(existsSync(join(config.dataDir, "backups"))).toBe(false);
 			const rows = await db.all<{ tag: string }>(
-				sql`SELECT tag FROM __pulso_migrations`,
+				sql`SELECT tag FROM __ocicat_migrations`,
 			);
 			expect(rows.length).toBeGreaterThan(0);
 		} finally {
@@ -70,7 +70,7 @@ describe("openDatabase", () => {
 		try {
 			const files = readdirSync(join(config.dataDir, "backups"));
 			expect(files).toHaveLength(1);
-			expect(files[0]).toMatch(/^pulso-\d{8}-\d{6}-pre-0001_b\.db$/);
+			expect(files[0]).toMatch(/^ocicat-\d{8}-\d{6}-pre-0001_b\.db$/);
 			// the backup holds the pre-migration state
 			const backup = createClient({
 				url: `file:${join(config.dataDir, "backups", files[0] ?? "")}`,
@@ -98,7 +98,7 @@ describe("openDatabase", () => {
 			await opened.backup?.("ext-sample");
 			const files = readdirSync(join(config.dataDir, "backups"));
 			expect(files).toHaveLength(1);
-			expect(files[0]).toMatch(/^pulso-\d{8}-\d{6}-pre-ext-sample\.db$/);
+			expect(files[0]).toMatch(/^ocicat-\d{8}-\d{6}-pre-ext-sample\.db$/);
 			const copy = createClient({
 				url: `file:${join(config.dataDir, "backups", files[0] ?? "")}`,
 			});
@@ -117,12 +117,12 @@ describe("openDatabase", () => {
 		const { mkdirSync, writeFileSync } = await import("node:fs");
 		mkdirSync(backups, { recursive: true });
 		for (let day = 1; day <= 6; day++) {
-			writeFileSync(join(backups, `pulso-2020010${day}-000000-pre-x.db`), "");
+			writeFileSync(join(backups, `ocicat-2020010${day}-000000-pre-x.db`), "");
 		}
 		await (await openDatabase(config, { migrations: [a, b] })).close();
 		const files = readdirSync(backups).sort();
 		expect(files).toHaveLength(5);
-		expect(files).not.toContain("pulso-20200101-000000-pre-x.db");
+		expect(files).not.toContain("ocicat-20200101-000000-pre-x.db");
 		expect(files.some((f) => f.endsWith("-pre-0001_b.db"))).toBe(true);
 	});
 
@@ -132,11 +132,11 @@ describe("openDatabase", () => {
 		const backups = join(config.dataDir, "backups");
 		const { mkdirSync, writeFileSync } = await import("node:fs");
 		mkdirSync(backups, { recursive: true });
-		writeFileSync(join(backups, "pulso-20200101-000000-pre-0001_b.db"), "");
-		writeFileSync(join(backups, "pulso-20200101-000001-pre-ext-other.db"), "");
+		writeFileSync(join(backups, "ocicat-20200101-000000-pre-0001_b.db"), "");
+		writeFileSync(join(backups, "ocicat-20200101-000001-pre-ext-other.db"), "");
 		for (let day = 2; day <= 7; day++)
 			writeFileSync(
-				join(backups, `pulso-2020010${day}-000000-pre-ext-sample.db`),
+				join(backups, `ocicat-2020010${day}-000000-pre-ext-sample.db`),
 				"",
 			);
 		try {
@@ -145,22 +145,22 @@ describe("openDatabase", () => {
 			await opened.close();
 		}
 		const files = readdirSync(backups).sort();
-		expect(files).toContain("pulso-20200101-000000-pre-0001_b.db");
-		expect(files).toContain("pulso-20200101-000001-pre-ext-other.db");
+		expect(files).toContain("ocicat-20200101-000000-pre-0001_b.db");
+		expect(files).toContain("ocicat-20200101-000001-pre-ext-other.db");
 		const own = files.filter((f) => f.endsWith("-pre-ext-sample.db"));
 		expect(own).toHaveLength(5);
-		expect(own).not.toContain("pulso-20200102-000000-pre-ext-sample.db");
-		expect(own).not.toContain("pulso-20200103-000000-pre-ext-sample.db");
+		expect(own).not.toContain("ocicat-20200102-000000-pre-ext-sample.db");
+		expect(own).not.toContain("ocicat-20200103-000000-pre-ext-sample.db");
 	});
 
 	it("rejects a database from a newer version with a clear message", async () => {
 		const config = testConfig();
 		await (await openDatabase(config)).close();
 		const raw = createClient({
-			url: `file:${join(config.dataDir, "pulso.db")}`,
+			url: `file:${join(config.dataDir, "ocicat.db")}`,
 		});
 		await raw.execute(
-			"INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', 1)",
+			"INSERT INTO __ocicat_migrations (tag, applied_at) VALUES ('9999_future', 1)",
 		);
 		raw.close();
 		const err = await openDatabase(config).catch((e: unknown) => e);
@@ -255,24 +255,24 @@ describe("openDatabase", () => {
 		const config = testConfig();
 		await (await openDatabase(config)).close();
 		expect(
-			readdirSync(config.dataDir).filter((f) => !f.startsWith("pulso.db")),
+			readdirSync(config.dataDir).filter((f) => !f.startsWith("ocicat.db")),
 		).toEqual([]);
 	});
 
 	it("reports a database file that cannot be opened as one Spanish line", async () => {
 		const config = testConfig();
 		// a directory where the database file should be
-		mkdirSync(join(config.dataDir, "pulso.db"), { recursive: true });
+		mkdirSync(join(config.dataDir, "ocicat.db"), { recursive: true });
 		const err = await openDatabase(config).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(BootError);
-		expect((err as Error).message).toContain("pulso.db");
+		expect((err as Error).message).toContain("ocicat.db");
 		expect((err as Error).message).not.toContain("\n");
 	});
 
 	it("does not migrate when the backup cannot be created", async () => {
 		const config = testConfig();
 		await (await openDatabase(config, { migrations: [a] })).close();
-		const file = join(config.dataDir, "pulso.db");
+		const file = join(config.dataDir, "ocicat.db");
 		// a regular file where the backups directory should be
 		writeFileSync(join(config.dataDir, "backups"), "not a directory");
 		const before = readFileSync(file);
@@ -288,7 +288,7 @@ describe("openDatabase", () => {
 		expect(message).not.toContain("\n");
 
 		const raw = createClient({ url: `file:${file}` });
-		const applied = (await raw.execute("SELECT tag FROM __pulso_migrations"))
+		const applied = (await raw.execute("SELECT tag FROM __ocicat_migrations"))
 			.rows;
 		const tables = (
 			await raw.execute("SELECT name FROM sqlite_master WHERE name = 'b'")
@@ -302,7 +302,7 @@ describe("openDatabase", () => {
 	it("includes data that is committed but still only in the WAL", async () => {
 		const config = testConfig();
 		await (await openDatabase(config, { migrations: [a] })).close();
-		const file = join(config.dataDir, "pulso.db");
+		const file = join(config.dataDir, "ocicat.db");
 		// keep this connection open so the WAL is not folded into the main file
 		const writer = createClient({ url: `file:${file}` });
 		try {
@@ -326,6 +326,6 @@ describe("openDatabase", () => {
 		await (await openDatabase(config, { migrations: [a] })).close();
 		await (await openDatabase(config, { migrations: [a, b] })).close();
 		const files = readdirSync(join(config.dataDir, "backups"));
-		expect(files.every((f) => /^pulso-.*\.db$/.test(f))).toBe(true);
+		expect(files.every((f) => /^ocicat-.*\.db$/.test(f))).toBe(true);
 	});
 });

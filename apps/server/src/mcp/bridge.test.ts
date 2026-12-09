@@ -128,7 +128,7 @@ describe("stdio bridge", () => {
 
 	it("an invalid token: clear message on stderr, exit 1, nothing secret on stdout", async () => {
 		const r = await bootMcp();
-		const bad = "pulso_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+		const bad = "ocicat_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 		const out = await run(["--url", r.mcpUrl], { PULSO_TOKEN: bad }, [
 			INITIALIZE,
 		]);

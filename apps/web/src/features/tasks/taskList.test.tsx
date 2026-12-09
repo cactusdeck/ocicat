@@ -365,7 +365,7 @@ describe("grouped and sortable task list", () => {
 		);
 		const tab = screen.getByRole("link", { name: "Lista" });
 		expect(tab).toHaveAttribute("aria-current", "page");
-		expect(localStorage.getItem("pulso.layout.p1")).toBe("list");
+		expect(localStorage.getItem("ocicat.layout.p1")).toBe("list");
 	});
 
 	it("the Tablero and Lista tabs keep the view and the filters in the address", async () => {
@@ -411,7 +411,7 @@ describe("grouped and sortable task list", () => {
 	});
 
 	it("falls back to the list while the remembered layout has no route", async () => {
-		localStorage.setItem("pulso.layout.p1", "board");
+		localStorage.setItem("ocicat.layout.p1", "board");
 		const { path } = await renderApp("/w/acme/p/PUL/list", {
 			db: { tasks: [task(1)] },
 		});

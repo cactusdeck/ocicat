@@ -319,7 +319,7 @@ describe("invalidateFor: what each event marks stale", () => {
 	it('mcp: the recent MCP sessions ("Probar conexión")', () => {
 		expect(stale({ type: "mcp", ...base })).toEqual(["mcpConnections"]);
 	});
-	it("theme: pulso.json, the space's theme and the instance (its name shows on consent and sign-in)", () => {
+	it("theme: ocicat.json, the space's theme and the instance (its name shows on consent and sign-in)", () => {
 		expect(
 			stale({ type: "theme", workspaceId: WS, version: 2, at: 1 }),
 		).toEqual(["instance", "pulsoJson", "themeWs"]);

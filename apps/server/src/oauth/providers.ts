@@ -203,7 +203,7 @@ export function createGitHubClient(
 			headers: {
 				Authorization: `Bearer ${token}`,
 				Accept: "application/vnd.github+json",
-				"User-Agent": "Pulso",
+				"User-Agent": "Ocicat",
 			},
 		});
 	return {

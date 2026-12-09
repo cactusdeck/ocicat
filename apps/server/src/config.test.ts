@@ -301,7 +301,7 @@ describe("S3 storage configuration", () => {
 			region: "auto",
 			accessKeyId: "AKID",
 			secretAccessKey: "shh-secret",
-			prefix: "pulso/",
+			prefix: "ocicat/",
 			pathStyle: false,
 		});
 	});
@@ -435,7 +435,7 @@ describe("database (PULSO_DATABASE_URL, PULSO_DATABASE_POOL)", () => {
 		throw new Error("loadConfig did not throw");
 	};
 
-	it("is SQLite in <PULSO_DATA_DIR>/pulso.db without a URL (or with an empty one)", () => {
+	it("is SQLite in <PULSO_DATA_DIR>/ocicat.db without a URL (or with an empty one)", () => {
 		for (const env of [
 			{},
 			{ PULSO_DATABASE_URL: "" },
@@ -443,7 +443,7 @@ describe("database (PULSO_DATABASE_URL, PULSO_DATABASE_POOL)", () => {
 		])
 			expect(
 				loadConfig({ ...base, PULSO_DATA_DIR: "/srv/pulso", ...env }).database,
-			).toEqual({ dialect: "sqlite", path: "/srv/pulso/pulso.db" });
+			).toEqual({ dialect: "sqlite", path: "/srv/pulso/ocicat.db" });
 	});
 
 	it("is PostgreSQL with postgres:// or postgresql://, pool 10 by default", () => {
@@ -481,8 +481,8 @@ describe("database (PULSO_DATABASE_URL, PULSO_DATABASE_POOL)", () => {
 	it("refuses another scheme or a malformed URL in one line, without repeating it (nor its password)", () => {
 		for (const url of [
 			"mysql://pulso:s3cr3t@db/pulso",
-			"sqlite:///data/pulso.db",
-			"file:/data/pulso.db",
+			"sqlite:///data/ocicat.db",
+			"file:/data/ocicat.db",
 			"db.internal:5432/pulso?password=s3cr3t",
 			"postgres://pulso:s3cr3t@/pulso",
 			"postgres://pulso:s3cr3t@[db/pulso",
@@ -504,7 +504,7 @@ describe("loadCliConfig (the pulso command)", () => {
 		expect(loadCliConfig({ PULSO_DATA_DIR: "/srv/pulso" })).toEqual({
 			dataDir: "/srv/pulso",
 			s3: null,
-			database: { dialect: "sqlite", path: "/srv/pulso/pulso.db" },
+			database: { dialect: "sqlite", path: "/srv/pulso/ocicat.db" },
 		});
 		const url = "postgres://pulso:s3cr3t@db.internal:5432/pulso";
 		expect(

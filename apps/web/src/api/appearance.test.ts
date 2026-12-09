@@ -4,7 +4,7 @@ import { refreshThemes } from "./appearance";
 import { queryKeys } from "./queries";
 
 describe("refreshThemes", () => {
-	it("refreshes pulso.json, every space's theme and the instance, whose name shows on other screens", () => {
+	it("refreshes ocicat.json, every space's theme and the instance, whose name shows on other screens", () => {
 		const qc = new QueryClient();
 		const keys = {
 			pulsoJson: queryKeys.pulsoJson,

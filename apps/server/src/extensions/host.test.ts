@@ -24,7 +24,7 @@ import type { Extension, ExtensionParts } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOTES = notesTable(sqliteCore);
-const EXT_MIGRATIONS = sqliteCore.sqliteTable("__pulso_ext_migrations", {
+const EXT_MIGRATIONS = sqliteCore.sqliteTable("__ocicat_ext_migrations", {
 	ext: sqliteCore.text("ext").notNull(),
 	tag: sqliteCore.text("tag").notNull(),
 });

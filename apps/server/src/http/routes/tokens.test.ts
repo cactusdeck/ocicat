@@ -21,7 +21,7 @@ describe("token routes", () => {
 		);
 		expect(created.status).toBe(201);
 		const dto = CreatedTokenDTO.parse(created.body);
-		expect(dto.token).toMatch(/^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
+		expect(dto.token).toMatch(/^ocicat_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
 		expect(dto.name).toBe("Portátil");
 		expect(dto.workspaceId).toBe(ws.id);
 

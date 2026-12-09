@@ -572,8 +572,8 @@ describe("POST /oauth/token (authorization_code)", () => {
 			expires_in: 3600,
 			scope: "read",
 		});
-		expect(res.body.access_token).toMatch(/^pulso_oat_/);
-		expect(res.body.refresh_token).toMatch(/^pulso_ort_/);
+		expect(res.body.access_token).toMatch(/^ocicat_oat_/);
+		expect(res.body.refresh_token).toMatch(/^ocicat_ort_/);
 
 		const anon = s.anon();
 		const workspaces = await anon.get<{ id: string }[]>(
@@ -777,7 +777,7 @@ describe("refresh tokens", () => {
 		const first = await s.exchange(
 			(await s.getCode(s.ana, { scope: "read" })).code,
 		);
-		expect((await s.refresh("pulso_ort_aaaaaaaa_x", {})).body.error).toBe(
+		expect((await s.refresh("ocicat_ort_aaaaaaaa_x", {})).body.error).toBe(
 			"invalid_grant",
 		);
 		expect(
@@ -843,7 +843,7 @@ describe("POST /oauth/revoke", () => {
 
 		for (const token of [
 			"garbage",
-			"pulso_oat_aaaaaaaa_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"ocicat_oat_aaaaaaaa_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		])
 			expect(
 				(await anon.post("/oauth/revoke", form({ token }), FORM)).status,

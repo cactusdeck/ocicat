@@ -13,7 +13,7 @@ export function normalizeHex(hex: string): string | null {
 
 export function hexToRgb(hex: string): [number, number, number] {
 	const n = normalizeHex(hex);
-	if (!n) throw new Error(`pulso-theme-engine: invalid color "${hex}"`);
+	if (!n) throw new Error(`ocicat-theme-engine: invalid color "${hex}"`);
 	return [
 		Number.parseInt(n.slice(1, 3), 16),
 		Number.parseInt(n.slice(3, 5), 16),

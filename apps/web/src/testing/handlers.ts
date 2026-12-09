@@ -144,7 +144,7 @@ export interface FakeDb {
 	workspaceAppearance: Record<string, WorkspaceAppearance>;
 	/** Logos, favicons and sign-in images uploaded so far, by id, with their owner (null = the installation) and size. */
 	brandAssets: Record<string, { workspaceId: string | null; size?: number }>;
-	/** What `pulso.json` says about the MCP endpoint. */
+	/** What `ocicat.json` says about the MCP endpoint. */
 	mcp: { url: string; requiresHttps: boolean };
 	/** Password per user id. */
 	passwords: Record<string, string>;

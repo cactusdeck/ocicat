@@ -388,10 +388,10 @@ describe("exchangeAuthorizationCode", () => {
 		expect(t.expires_in).toBe(3600);
 		expect(t.scope).toBe("read");
 		expect(t.access_token).toMatch(
-			/^pulso_oat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/,
+			/^ocicat_oat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/,
 		);
 		expect(t.refresh_token).toMatch(
-			/^pulso_ort_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/,
+			/^ocicat_ort_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/,
 		);
 		const auth = await authenticateToken(s.ctx, t.access_token, s.ctx.now());
 		expect(auth?.workspaceId).toBe(s.ws.id);
@@ -552,7 +552,7 @@ describe("refreshAccessToken", () => {
 		expect(new Set(refreshRows.map((x) => x.familyId)).size).toBe(1);
 		// The new refresh works too.
 		const r2 = await refresh(r.refresh_token ?? "");
-		expect(r2.access_token).toMatch(/^pulso_oat_/);
+		expect(r2.access_token).toMatch(/^ocicat_oat_/);
 		expect(await s.ctx.db.select().from(apiTokens)).toHaveLength(1);
 	});
 
@@ -600,7 +600,7 @@ describe("refreshAccessToken", () => {
 				)
 			)?.code,
 		).toBe("invalid_grant");
-		expect((await oauthError(refresh("pulso_ort_aaaaaaaa_bbbb")))?.code).toBe(
+		expect((await oauthError(refresh("ocicat_ort_aaaaaaaa_bbbb")))?.code).toBe(
 			"invalid_grant",
 		);
 		expect((await oauthError(refresh(t.access_token)))?.code).toBe(
@@ -612,7 +612,7 @@ describe("refreshAccessToken", () => {
 		).toBe("invalid_client");
 		// The attempt with another client did not burn the real token.
 		const r = await refresh(t.refresh_token ?? "");
-		expect(r.access_token).toMatch(/^pulso_oat_/);
+		expect(r.access_token).toMatch(/^ocicat_oat_/);
 		await s.ctx.db.update(apiTokens).set({ revokedAt: s.ctx.now() });
 		expect((await oauthError(refresh(r.refresh_token ?? "")))?.code).toBe(
 			"invalid_grant",
@@ -682,13 +682,13 @@ describe("revokeOAuthToken", () => {
 		await revokeOAuthToken(s.ctx, "garbage");
 		await revokeOAuthToken(
 			s.ctx,
-			"pulso_oat_aaaaaaaa_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"ocicat_oat_aaaaaaaa_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		);
 		const pat = await makeApiToken(s.ctx, {
 			userId: s.ana.id,
 			workspaceId: s.ws.id,
 		});
-		await revokeOAuthToken(s.ctx, `pulso_pat_${pat.prefix}_${"a".repeat(32)}`);
+		await revokeOAuthToken(s.ctx, `ocicat_pat_${pat.prefix}_${"a".repeat(32)}`);
 		const [row] = await s.ctx.db.select().from(apiTokens);
 		expect(row?.revokedAt).toBeNull();
 	});
@@ -1015,8 +1015,8 @@ describe("final wave: grace window for a lost refresh answer (I5)", () => {
 		const lost = await refresh(t.refresh_token ?? "");
 		s.ctx.advance(5_000);
 		const again = await refresh(t.refresh_token ?? "");
-		expect(again.access_token).toMatch(/^pulso_oat_/);
-		expect(again.refresh_token).toMatch(/^pulso_ort_/);
+		expect(again.access_token).toMatch(/^ocicat_oat_/);
+		expect(again.refresh_token).toMatch(/^ocicat_ort_/);
 		expect(await revoked()).toBe(false);
 		expect(await alive(again.access_token)).toBe(true);
 		// The answer that never arrived is spent: its access no longer opens anything.

@@ -97,7 +97,7 @@ const escapeHtml = (text: string): string =>
 
 /**
  * `index.html` as this installation shows it: its name in `<title>` and in
- * `<meta name="pulso-name">` (the web reads it for its first paint) and the
+ * `<meta name="ocicat-name">` (the web reads it for its first paint) and the
  * favicon's address with the theme version, so a new icon is fetched at once.
  * Text only, never a script: the policy stays `script-src 'self'`.
  */
@@ -112,9 +112,9 @@ export function brandIndex(
 			/(<link\b[^>]*\bhref=")\/brand\/favicon(")/i,
 			(_m, a: string, b: string) => `${a}/brand/favicon?v=${theme.version}${b}`,
 		);
-	const meta = `<meta name="pulso-name" content="${name}" />`;
-	out = /<meta\s+name="pulso-name"[^>]*>/i.test(out)
-		? out.replace(/<meta\s+name="pulso-name"[^>]*>/i, () => meta)
+	const meta = `<meta name="ocicat-name" content="${name}" />`;
+	out = /<meta\s+name="ocicat-name"[^>]*>/i.test(out)
+		? out.replace(/<meta\s+name="ocicat-name"[^>]*>/i, () => meta)
 		: out.replace(/<\/head>/i, () => `${meta}</head>`);
 	return out;
 }

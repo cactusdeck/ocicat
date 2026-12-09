@@ -10,7 +10,7 @@ import styles from "./Integrations.module.css";
 
 /**
  * Settings → Integraciones → Exportar (workspace admins): the whole workspace as JSON
- * (`pulso-export` version 1) or CSV, downloaded with ordinary links (the session cookie goes
+ * (`ocicat-export` version 1) or CSV, downloaded with ordinary links (the session cookie goes
  * along; the server streams the file). A link cannot show the server's refusal of a third
  * download at once, so the limits are said beside the buttons.
  */

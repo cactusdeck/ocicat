@@ -54,7 +54,7 @@ Then:
 ```sh
 ANTHROPIC_API_KEY=... \
 PULSO_EVAL_URL=http://127.0.0.1:8790 \
-PULSO_EVAL_TOKEN=pulso_pat_... \
+PULSO_EVAL_TOKEN=ocicat_pat_... \
 node mcp-evals/run.mjs
 ```
 
@@ -75,7 +75,7 @@ Exit code 0 when everything passed (or was skipped), 1 when a scenario failed **
 ceiling was reached**, 2 when something is missing. At the ceiling the run stops by itself:
 the scenario in progress is stopped and marked failed, the rest is not run, the report is
 written with a **Run stopped: token ceiling reached** line, and the exit code is 1.
-Secrets (the model key, the Pulso token, anything shaped like `sk-ant-...` or `pulso_pat_...`)
+Secrets (the model key, the Pulso token, anything shaped like `sk-ant-...` or `ocicat_pat_...`)
 are blanked out of the log, the `.md` and the `.json`. The report goes to `mcp-evals/reports/<time>.md` and `.json` (git-ignored).
 
 ## What the report measures

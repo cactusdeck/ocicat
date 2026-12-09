@@ -420,7 +420,7 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 	it.each([
 		"CREATE TABLE ext_demo_a (id) AS WITH d AS (DELETE FROM victim RETURNING id) SELECT id FROM d",
 		"CREATE TABLE ext_demo_a (id) AS WITH d AS (UPDATE victim SET id = 'w' RETURNING id) SELECT id FROM d",
-		"CREATE TABLE ext_demo_a (id) AS WITH d AS (DELETE FROM __pulso_migrations RETURNING tag) SELECT tag FROM d",
+		"CREATE TABLE ext_demo_a (id) AS WITH d AS (DELETE FROM __ocicat_migrations RETURNING tag) SELECT tag FROM d",
 		"CREATE TABLE ext_demo_a (id) AS SELECT id FROM victim",
 	])(
 		"PostgreSQL: no CREATE TABLE … AS behind a column list: %s",
@@ -570,7 +570,7 @@ describe("what the re-review got through", { timeout: 30_000 }, () => {
 			expect(await pendingMigrations(ctx.db)).toEqual([]);
 			// Not recorded: the same migration is still to do.
 			expect(
-				await rowsRaw(ctx.db, sql`SELECT tag FROM __pulso_ext_migrations`),
+				await rowsRaw(ctx.db, sql`SELECT tag FROM __ocicat_ext_migrations`),
 			).toEqual([{ tag: "0000_schema" }]);
 		});
 

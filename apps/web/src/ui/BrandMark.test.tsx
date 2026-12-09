@@ -7,19 +7,19 @@ import { server } from "../testing/server";
 import { BrandMark } from "./BrandMark";
 
 afterEach(() => {
-	for (const m of document.head.querySelectorAll('meta[name="pulso-name"]'))
+	for (const m of document.head.querySelectorAll('meta[name="ocicat-name"]'))
 		m.remove();
 });
 
 describe("BrandMark", () => {
-	it("starts with the name the server wrote into index.html, not with 'Pulso', while pulso.json is on its way", async () => {
+	it("starts with the name the server wrote into index.html, not with 'Pulso', while ocicat.json is on its way", async () => {
 		await activateLocale("es");
 		const meta = document.createElement("meta");
-		meta.name = "pulso-name";
+		meta.name = "ocicat-name";
 		meta.content = "North Workshop";
 		document.head.append(meta);
 		server.use(
-			http.get("*/.well-known/pulso.json", () => new Promise(() => {})),
+			http.get("*/.well-known/ocicat.json", () => new Promise(() => {})),
 		);
 		render(
 			<Providers>
@@ -33,7 +33,7 @@ describe("BrandMark", () => {
 	it("falls back to 'Pulso' when the page carries no name", async () => {
 		await activateLocale("es");
 		server.use(
-			http.get("*/.well-known/pulso.json", () => new Promise(() => {})),
+			http.get("*/.well-known/ocicat.json", () => new Promise(() => {})),
 		);
 		render(
 			<Providers>

@@ -32,7 +32,7 @@ describe("the installation's default name", () => {
 		await t.extensions.activate(branded({ appName: "Acme" }));
 		await expect(name()).resolves.toBe("Acme");
 		const doc = PulsoJson.parse(
-			(await anon.get("/.well-known/pulso.json")).body,
+			(await anon.get("/.well-known/ocicat.json")).body,
 		);
 		expect(doc.name).toBe("Acme");
 		await t.extensions.deactivate();

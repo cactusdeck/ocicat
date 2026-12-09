@@ -5,8 +5,8 @@ import type postgres from "postgres";
 // connection, and postgres-js would reconnect without it, so while Pulso
 // runs `watchLock` keeps checking that the session holding it is still there.
 
-/** Fixed key of the session lock: "Pulso" in ASCII. */
-export const PG_LOCK_KEY = 345567425391;
+/** Fixed key of the session lock: "Ocicat" in ASCII. */
+export const PG_LOCK_KEY = 87288388477300;
 /** Takes the lock without waiting and names the session that holds it. */
 export const PG_LOCK_SQL = `SELECT pg_try_advisory_lock(${PG_LOCK_KEY}) AS locked, pg_backend_pid() AS pid`;
 /** How often the running server checks that its lock session is still there. */

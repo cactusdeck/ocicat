@@ -133,9 +133,9 @@ describe("delivery", () => {
 		expect(got.url).toBe("/hook");
 		expect(got.body).toBe(pending?.body);
 		expect(got.headers["content-type"]).toMatch(/^application\/json/);
-		expect(got.headers["pulso-delivery"]).toBe(pending?.id);
+		expect(got.headers["ocicat-delivery"]).toBe(pending?.id);
 		const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(
-			String(got.headers["pulso-signature"]),
+			String(got.headers["ocicat-signature"]),
 		);
 		expect(m).not.toBeNull();
 		expect(Number(m?.[1])).toBe(Math.floor(w.ctx.now() / 1000));
@@ -160,6 +160,24 @@ describe("delivery", () => {
 		expect(target.seen).toHaveLength(1);
 	});
 
+	it("delivery carries ocicat-signature and ocicat-delivery, and no other header of its own", async () => {
+		const target = await listen();
+		const w = await world({ url: target.url });
+		await w.assign();
+		const [pending] = await w.deliveries();
+		expect(await w.runner.tick()).toBe(1);
+		const got = target.seen[0] as Seen;
+		expect(got.headers["ocicat-delivery"]).toBe(pending?.id);
+		expect(
+			/^t=\d+,v1=[0-9a-f]{64}$/.test(String(got.headers["ocicat-signature"])),
+		).toBe(true);
+		expect(
+			Object.keys(got.headers)
+				.filter((h) => h.startsWith("ocicat-"))
+				.sort(),
+		).toEqual(["ocicat-delivery", "ocicat-signature"]);
+	});
+
 	it("retries at 1 min, 5 min, 30 min and 2 h with the same delivery id, then gives up", async () => {
 		const target = await listen(() => 500);
 		const w = await world({ url: target.url });
@@ -175,7 +193,7 @@ describe("delivery", () => {
 			expect(await w.runner.tick()).toBe(1);
 			expect(target.seen).toHaveLength(i + 2);
 		}
-		const ids = new Set(target.seen.map((s) => s.headers["pulso-delivery"]));
+		const ids = new Set(target.seen.map((s) => s.headers["ocicat-delivery"]));
 		expect(ids.size).toBe(1);
 		expect((await w.deliveries())[0]).toMatchObject({
 			state: "failed",
@@ -360,8 +378,8 @@ describe("secrets", () => {
 		await w.runner.tick();
 		expect(target.seen).toHaveLength(1);
 		const got = target.seen[0] as Seen;
-		const t = /t=(\d+)/.exec(String(got.headers["pulso-signature"]))?.[1];
-		expect(String(got.headers["pulso-signature"])).toContain(
+		const t = /t=(\d+)/.exec(String(got.headers["ocicat-signature"]))?.[1];
+		expect(String(got.headers["ocicat-signature"])).toContain(
 			createHmac("sha256", rotated.secret ?? "")
 				.update(`${t}.${got.body}`)
 				.digest("hex"),

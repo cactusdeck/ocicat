@@ -33,14 +33,14 @@ import {
  * Full backups (`pulso backup`) and restores (`pulso restore`).
  *
  * A backup is a directory `<dataDir>/backups/<YYYYMMDD-HHMMSS>/` holding
- * `pulso.db` (a `VACUUM INTO` snapshot, safe while the server writes),
+ * `ocicat.db` (a `VACUUM INTO` snapshot, safe while the server writes),
  * `secret.key`, `files/` (disk storage only), `extensions/` (the signed
  * module, if any; also with S3) and `manifest.json`. It is built
  * under a `.partial` name and renamed only once complete and checked.
  *
  * A files-only backup (`--files-only`, the only kind with PostgreSQL, whose
  * database is copied with `pg_dump` or the provider's tools) is the same
- * folder without `pulso.db`; its manifest says `filesOnly: true`, the dialect
+ * folder without `ocicat.db`; its manifest says `filesOnly: true`, the dialect
  * and `schema: null`. Its restore only replaces `secret.key`, `files/` and
  * `extensions/`. A restore leaves `extensions/` as the copy had it: a copy
  * without a module removes the one installed.
@@ -74,7 +74,7 @@ const FULL_BACKUP_NAME = /^\d{8}-\d{6}$/;
 const PARTIAL_BACKUP_NAME = /^\d{8}-\d{6}\.partial$/;
 const STAGED_RESTORE_NAME = /^\.restore-\d{8}-\d{6}$/;
 
-const DB = "pulso.db";
+const DB = "ocicat.db";
 const KEY = "secret.key";
 const FILES = "files";
 /** The signed module's folder: only `module.ocicatmod` is copied (never a temporary file). */
@@ -256,7 +256,7 @@ async function inspectCopy(file: string): Promise<string[]> {
 			.join("; ");
 		if (verdict !== "ok") throw new Error(verdict);
 		tags = (
-			await client.execute("SELECT tag FROM __pulso_migrations ORDER BY tag")
+			await client.execute("SELECT tag FROM __ocicat_migrations ORDER BY tag")
 		).rows.map((r) => String(r[0]));
 	} catch (err) {
 		throw new BackupError(

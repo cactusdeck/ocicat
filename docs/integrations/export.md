@@ -18,13 +18,13 @@ Each person can have **up to 2 downloads at once**; a third is rejected (code 42
 
 This is not a backup of the installation (that is what `pulso backup` is for: it saves the database, the files and the secrets key). It is an export of the work data.
 
-## JSON (`pulso-export`, version 1)
+## JSON (`ocicat-export`, version 1)
 
 The file is called `pulso-<workspace or key>-<YYYY-MM-DD>.json` and holds a single document:
 
 ```json
 {
-	"format": "pulso-export",
+	"format": "ocicat-export",
 	"version": 1,
 	"scope": "workspace",
 	"generatedAt": 1790000000000,

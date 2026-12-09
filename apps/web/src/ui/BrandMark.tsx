@@ -4,13 +4,13 @@ import { useT } from "../i18n";
 import styles from "./BrandMark.module.css";
 
 /**
- * The name the server wrote into `index.html` (`<meta name="pulso-name">`): what the mark shows
- * until `pulso.json` arrives, so it never flashes "Pulso" on an installation with another name.
+ * The name the server wrote into `index.html` (`<meta name="ocicat-name">`): what the mark shows
+ * until `ocicat.json` arrives, so it never flashes "Pulso" on an installation with another name.
  */
 function nameFromPage(): string | null {
 	if (typeof document === "undefined") return null;
 	const content = document
-		.querySelector('meta[name="pulso-name"]')
+		.querySelector('meta[name="ocicat-name"]')
 		?.getAttribute("content");
 	return content?.trim() ? content : null;
 }
@@ -19,7 +19,7 @@ function nameFromPage(): string | null {
  * The installation's mark and name. A logo (the dark one in dark mode, the light one when there is
  * no dark one) replaces the Pulso tile; with none, the tile stays, in the accent color. Inside a
  * workspace (`workspaceId`) the workspace's own logos win. The name is the installation's, while
- * `pulso.json` is on its way the app's.
+ * `ocicat.json` is on its way the app's.
  */
 export function BrandMark({
 	size = 20,

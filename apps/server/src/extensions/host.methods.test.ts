@@ -35,7 +35,7 @@ async function world(config: Parameters<typeof makeTestApp>[0] = {}) {
 	const instance = async () =>
 		InstanceDTO.parse((await anon.get("/instance")).body);
 	const pulsoJson = async () =>
-		PulsoJson.parse((await anon.get("/.well-known/pulso.json")).body);
+		PulsoJson.parse((await anon.get("/.well-known/ocicat.json")).body);
 	/** What both public documents say of the buttons, which must agree. */
 	const buttons = async () => {
 		const [a, b] = [(await instance()).auth.methods, (await pulsoJson()).auth];
@@ -75,10 +75,10 @@ describe("host.publicUrl", () => {
 });
 
 describe("host.auth.sessionCookie", () => {
-	it("names the cookie signIn sets: __Host-pulso_session on https, pulso_session on http", async () => {
+	it("names the cookie signIn sets: __Host-ocicat_session on https, ocicat_session on http", async () => {
 		for (const [publicUrl, name] of [
-			["https://pulso.test", "__Host-pulso_session"],
-			["http://localhost:3000", "pulso_session"],
+			["https://pulso.test", "__Host-ocicat_session"],
+			["http://localhost:3000", "ocicat_session"],
 		] as const) {
 			const w = await world({ publicUrl });
 			const host = await w.activate();
@@ -100,7 +100,7 @@ describe("host.auth.sessionCookie", () => {
 });
 
 describe("host.auth.setLoginMethods replaces the activation's buttons", () => {
-	it("while active: /instance and pulso.json serve the new ones, under the extension's routes", async () => {
+	it("while active: /instance and ocicat.json serve the new ones, under the extension's routes", async () => {
 		const w = await world();
 		const host = await w.activate();
 		expect(await w.buttons()).toEqual([SAMPLE]);

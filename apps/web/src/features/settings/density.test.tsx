@@ -13,7 +13,7 @@ describe("density in Ajustes → Personal", () => {
 		await user.click(select);
 		await user.click(await screen.findByRole("option", { name: "Compacta" }));
 		expect(html()).toBe("compact");
-		expect(localStorage.getItem("pulso.density")).toBe("compact");
+		expect(localStorage.getItem("ocicat.density")).toBe("compact");
 		await waitFor(() =>
 			expect(db.calls.at(-1)).toMatchObject({
 				method: "PATCH",
@@ -26,13 +26,13 @@ describe("density in Ajustes → Personal", () => {
 	});
 
 	it("comes back on arrival from the profile, whatever this browser had", async () => {
-		localStorage.setItem("pulso.density", "comfortable");
+		localStorage.setItem("ocicat.density", "comfortable");
 		await renderApp("/w/acme", {
 			db: { users: [makeUser({ density: "compact" }), makeUser({ id: "u2" })] },
 		});
 		await screen.findByRole("heading", { level: 1 });
 		await waitFor(() => expect(html()).toBe("compact"));
-		expect(localStorage.getItem("pulso.density")).toBe("compact");
+		expect(localStorage.getItem("ocicat.density")).toBe("compact");
 	});
 
 	it("goes back to the previous density when the save fails", async () => {

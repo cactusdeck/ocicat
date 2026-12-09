@@ -12,7 +12,7 @@
 	# cookies and secrets next to text someone else chooses (BREACH), and Pulso
 	# does not compress them either. Never on the MCP stream (/mcp): it would
 	# hold back its events. Pulso already compresses its web files and
-	# pulso.json, and Caddy leaves alone a response that has Content-Encoding.
+	# ocicat.json, and Caddy leaves alone a response that has Content-Encoding.
 	@compress not path /mcp* /api/* /oauth/*
 	encode @compress zstd gzip
 

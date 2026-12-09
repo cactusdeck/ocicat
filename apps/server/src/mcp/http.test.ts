@@ -24,8 +24,8 @@ describe("/mcp authentication", () => {
 		const tok = await mintToken(r.ana, r.ws.id);
 		for (const bad of [
 			"nope",
-			"pulso_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-			"pulso_ort_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"ocicat_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"ocicat_ort_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
 		]) {
 			const res = await r.raw({ token: bad, body: INITIALIZE });
 			expect(res.status).toBe(401);
@@ -57,13 +57,13 @@ describe("/mcp authentication", () => {
 		const plain = await r.raw({
 			token: tok.token,
 			body: INITIALIZE,
-			headers: { cookie: "pulso_session=x" },
+			headers: { cookie: "ocicat_session=x" },
 		});
 		expect(plain.status).toBe(200);
 		const prefixed = await r.raw({
 			token: tok.token,
 			body: INITIALIZE,
-			headers: { cookie: "__Host-pulso_session=x" },
+			headers: { cookie: "__Host-ocicat_session=x" },
 		});
 		expect(prefixed.status).toBe(400);
 		const local = await bootMcp({ publicUrl: "http://localhost:3000" });
@@ -71,7 +71,7 @@ describe("/mcp authentication", () => {
 		const mixed = await local.raw({
 			token: own.token,
 			body: INITIALIZE,
-			headers: { cookie: "pulso_session=x" },
+			headers: { cookie: "ocicat_session=x" },
 		});
 		expect(mixed.status).toBe(400);
 	});
@@ -140,7 +140,7 @@ describe("MCP sessions", () => {
 		expect(ev?.via).toBe("mcp");
 		expect(ev?.clientName).toBe("Claude Desktop");
 		const session = String(ev?.agentSessionId);
-		// namespaced by the token prefix, like Pulso-Session
+		// namespaced by the token prefix, like Ocicat-Session
 		expect(session.startsWith(`${tok.prefix}.`)).toBe(true);
 		// ... and reported by get_context so the agent can undo the whole session
 		const ctxInfo = await call(c, "get_context", {});
@@ -254,7 +254,7 @@ describe("MCP sessions", () => {
 			vi.spyOn(console, m).mockImplementation(() => {}),
 		);
 		await r.raw({
-			token: "pulso_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			token: "ocicat_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
 			body: INITIALIZE,
 		});
 		const c = await r.connect(tok.token);

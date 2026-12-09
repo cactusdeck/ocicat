@@ -349,7 +349,7 @@ const CATEGORY_ORDER: readonly StatusCategory[] = [
  * The status of a task whose export names none. Its id is the same in every
  * language, so a file read again (after a restart) finds the same status.
  */
-export const NO_STATUS_ID = "pulso:no-status";
+export const NO_STATUS_ID = "ocicat:no-status";
 const NO_STATUS: Text = { es: "(sin estado)", en: "(no status)" };
 
 /**

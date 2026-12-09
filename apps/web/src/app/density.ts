@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 
 export type { Density };
 
-const STORAGE_KEY = "pulso.density";
+const STORAGE_KEY = "ocicat.density";
 
 /**
  * The sizes each density draws with, in px. `tokens.css` says the same (`--row-h`, `--card-min-h`,

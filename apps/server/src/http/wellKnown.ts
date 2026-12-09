@@ -82,7 +82,7 @@ export function wellKnownRoutes({
 	// What another client or a script needs to find this installation. Installation
 	// data only: no workspace, person or setup state, and every URL from the
 	// configured public URL, never from a request header.
-	routes.get("/.well-known/pulso.json", async (c) => {
+	routes.get("/.well-known/ocicat.json", async (c) => {
 		const [instance, theme] = await Promise.all([
 			getInstance(ctx),
 			getInstanceTheme(ctx),

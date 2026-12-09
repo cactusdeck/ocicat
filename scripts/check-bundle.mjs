@@ -38,7 +38,7 @@ const LAZY_ONLY = [
 		// the appearance settings, which load by route; the app paints the server's colors with
 		// `themeToCss`, which does not import the engine. The marker is the text of its error messages.
 		name: "the theme engine (it belongs to the appearance settings chunk)",
-		markers: ["pulso-theme-engine"],
+		markers: ["ocicat-theme-engine"],
 	},
 	{
 		// The inbox page loads by route; the sidebar's badge (in the entry) must not drag it in.

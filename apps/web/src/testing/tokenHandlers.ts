@@ -148,7 +148,7 @@ export function tokenHandlers(db: FakeDb, h: TokenHandlerHelpers) {
 			db.tokens.push(stored);
 			const created: CreatedTokenDTO = {
 				...toDto(stored),
-				token: `pulso_pat_${prefix}_${material(32, n + 5)}`,
+				token: `ocicat_pat_${prefix}_${material(32, n + 5)}`,
 			};
 			return HttpResponse.json(created, { status: 201 });
 		}),

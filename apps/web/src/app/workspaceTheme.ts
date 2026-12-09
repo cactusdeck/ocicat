@@ -38,7 +38,7 @@ export function setThemeLinkVersion(version: number): void {
 		link.setAttribute("href", href);
 }
 
-/** Keeps the page's `/theme.css` link on the version `pulso.json` reports (mounted once, for every screen). */
+/** Keeps the page's `/theme.css` link on the version `ocicat.json` reports (mounted once, for every screen). */
 export function ThemeLinkSync() {
 	const version = usePulsoJson().data?.theme.version;
 	useEffect(() => {

@@ -24,7 +24,7 @@ El nombre de la carpeta (`20261116-060236`) es el **sello** de la copia: año, m
 
 ### Qué incluye
 
-- La **base de datos** (`pulso.db`), con las tareas, las personas, los ajustes y la apariencia.
+- La **base de datos** (`ocicat.db`), con las tareas, las personas, los ajustes y la apariencia.
 - La **clave de cifrado** (`secret.key`). Sin ella, los secretos guardados (por ejemplo los de los **webhooks**, los avisos que Pulso envía a otra dirección web cuando algo cambia) no se pueden leer: Pulso arranca con una clave nueva y **pausa los webhooks** hasta que cambies sus secretos. Las **integraciones de GitHub** tampoco funcionan: responden `404` a cada aviso de GitHub hasta que uses **Rotar secreto** en cada una (Integraciones → GitHub) y pegues el secreto nuevo en el webhook del repositorio. La **clave de licencia** tampoco se lee: vuelve a pegarla en Administración → Licencia.
 - Los **archivos** (`files/`): los adjuntos y los logos, si se guardan en el disco.
 - El **módulo** instalado en Administración → Licencia (`extensions/module.pulsomod`), si hay uno (también con S3: vive en el disco de datos). Al restaurar, el módulo queda como en la copia: si la copia no tenía, el actual se aparta. La clave de licencia va en la base, cifrada con `secret.key`: se lee con el de la misma copia. Ver [Licencia y módulo](../license.md).
@@ -137,7 +137,7 @@ Cómo arreglarlo, con el contenedor parado (`docker compose stop pulso`):
    ```
 
    Verás cuatro cosas: `previous` (la carpeta con lo que había antes y ya se apartó), `staging` (la copia preparada), `aside` (lo que ya se apartó) y `placed` (lo que ya se colocó de la copia).
-2. Decide con qué quedarte: **la copia** o **lo de antes**. En `/data` tienen que quedar `pulso.db`, `secret.key` y `files/` **de una sola de las dos carpetas**, sin `pulso.db-wal` ni `pulso.db-shm` de la otra. Mueve lo que haga falta con `docker compose run --rm --no-deps pulso mv …`. No borres nada más hasta comprobarlo.
+2. Decide con qué quedarte: **la copia** o **lo de antes**. En `/data` tienen que quedar `ocicat.db`, `secret.key` y `files/` **de una sola de las dos carpetas**, sin `ocicat.db-wal` ni `ocicat.db-shm` de la otra. Mueve lo que haga falta con `docker compose run --rm --no-deps pulso mv …`. No borres nada más hasta comprobarlo.
 3. Borra el archivo y arranca:
 
    ```sh
@@ -147,7 +147,7 @@ Cómo arreglarlo, con el contenedor parado (`docker compose stop pulso`):
 
 ### Deshacer una restauración que ya terminó
 
-Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/before-restore-<sello>`. **Deshacerlo es manual** (no hay una orden para eso ni manifiesto): con Pulso parado, mueve `pulso.db`, `secret.key`, `files/` y `database.json` de esa carpeta a `/data` (apartando antes lo que hay ahora) con `docker compose run --rm --no-deps pulso mv …`. Si no mueves `database.json`, borra el de `/data`: dice de qué base son los archivos y, si no coincide, Pulso no arranca (ver abajo). Si lo dudas, haz antes una copia de lo que hay ahora.
+Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/before-restore-<sello>`. **Deshacerlo es manual** (no hay una orden para eso ni manifiesto): con Pulso parado, mueve `ocicat.db`, `secret.key`, `files/` y `database.json` de esa carpeta a `/data` (apartando antes lo que hay ahora) con `docker compose run --rm --no-deps pulso mv …`. Si no mueves `database.json`, borra el de `/data`: dice de qué base son los archivos y, si no coincide, Pulso no arranca (ver abajo). Si lo dudas, haz antes una copia de lo que hay ahora.
 
 ## La carpeta de datos es de una sola base
 
@@ -166,6 +166,6 @@ Si restauraste y la copia no era la que querías, lo de antes sigue en `/data/be
 
 Si la versión nueva trae cambios en la base de datos, **Pulso guarda antes una copia de la base** (solo con SQLite: con PostgreSQL no hay copia previa, ver [PostgreSQL](postgresql.md#actualizar)) en `/data/backups/` (un archivo `pulso-<fecha>-pre-<migración>.db`, donde `<migración>` es el nombre de la primera migración pendiente; se conservan las 5 últimas) y luego migra. Lo mismo hace antes de aplicar las migraciones del módulo de Administración → Licencia: esas copias se llaman `pulso-<fecha>-pre-ext-<id>.db` (con el id del módulo) y tienen **su propio tope de 5**, así que las actualizaciones del módulo nunca borran las copias previas a actualizar Pulso. Esa copia es solo de la base, no de los adjuntos ni de los logos. Una base de una versión **más nueva** que la de la imagen no se abre: Pulso se detiene con un mensaje en vez de dañarla.
 
-Las versiones anteriores a la 1.0 guardaban la sesión en la cookie `pulso_session` también con https; ahora, con https, va en `__Host-pulso_session` ([Cookie de sesión](configuration.md#cookie-de-sesión)). Al actualizar desde una de ellas **todos tienen que volver a iniciar sesión una vez**. Lo mismo pasa si cambias `PULSO_PUBLIC_URL` de `http://` a `https://` o al revés. Un inicio de sesión con Google o GitHub que esté a medias mientras actualizas (su cookie de estado ahora es `__Host-pulso_oauth` en https) vuelve como caducado: empiézalo de nuevo.
+Las versiones anteriores a la 1.0 guardaban la sesión en la cookie `ocicat_session` también con https; ahora, con https, va en `__Host-ocicat_session` ([Cookie de sesión](configuration.md#cookie-de-sesión)). Al actualizar desde una de ellas **todos tienen que volver a iniciar sesión una vez**. Lo mismo pasa si cambias `PULSO_PUBLIC_URL` de `http://` a `https://` o al revés. Un inicio de sesión con Google o GitHub que esté a medias mientras actualizas (su cookie de estado ahora es `__Host-ocicat_oauth` en https) vuelve como caducado: empiézalo de nuevo.
 
 Para fijar una versión concreta en lugar de `latest`, pon `PULSO_IMAGE=ghcr.io/cactusdeck/pulso:<versión>` en `.env`.

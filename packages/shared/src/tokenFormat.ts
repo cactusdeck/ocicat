@@ -20,10 +20,10 @@ export const TOKEN_SECRET_LENGTH = 32;
 const PREFIX_RE = new RegExp(`^[A-Za-z0-9]{${TOKEN_PREFIX_LENGTH}}$`);
 const SECRET_RE = new RegExp(`^[A-Za-z0-9]{${TOKEN_SECRET_LENGTH}}$`);
 const TOKEN_RE = new RegExp(
-	`^pulso_(pat|oat|ort)_([A-Za-z0-9]{${TOKEN_PREFIX_LENGTH}})_([A-Za-z0-9]{${TOKEN_SECRET_LENGTH}})$`,
+	`^ocicat_(pat|oat|ort)_([A-Za-z0-9]{${TOKEN_PREFIX_LENGTH}})_([A-Za-z0-9]{${TOKEN_SECRET_LENGTH}})$`,
 );
 
-/** `pulso_<kind>_<prefix8>_<secret32>`; both parts use `[A-Za-z0-9]` only, so `_` always splits. */
+/** `ocicat_<kind>_<prefix8>_<secret32>`; both parts use `[A-Za-z0-9]` only, so `_` always splits. */
 export function formatToken(
 	kind: TokenKind,
 	prefix: string,
@@ -37,7 +37,7 @@ export function formatToken(
 		throw new Error(
 			`Token secret must be ${TOKEN_SECRET_LENGTH} letters or digits`,
 		);
-	return `pulso_${kind}_${prefix}_${secret}`;
+	return `ocicat_${kind}_${prefix}_${secret}`;
 }
 
 export function parseToken(
@@ -54,7 +54,7 @@ export function parseToken(
 
 /**
  * What follows `<token prefix>.` in an agent session: what REST takes in
- * `Pulso-Session`, and what MCP makes (`mcp-<16 characters>`) fits it.
+ * `Ocicat-Session`, and what MCP makes (`mcp-<16 characters>`) fits it.
  */
 export const AGENT_SESSION_VALUE = /^[A-Za-z0-9_.-]{1,40}$/;
 

@@ -443,7 +443,7 @@ describe("work journey", () => {
 			).body,
 		);
 		const c = t.client({ origin: null });
-		const h = bearer(token.token, { "pulso-session": "corrida" });
+		const h = bearer(token.token, { "ocicat-session": "corrida" });
 		const made = await c.post<{ id: string }>(
 			"/tasks",
 			{ projectId: open.id, title: "Made by Ada" },

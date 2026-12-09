@@ -1,4 +1,4 @@
-const KEY = "pulso.workspace";
+const KEY = "ocicat.workspace";
 
 export function readLastWorkspace(): string | null {
 	try {

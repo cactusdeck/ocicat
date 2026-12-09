@@ -57,7 +57,7 @@ describe("migrate", () => {
 		const ctx = await createTestCtx();
 		await execRaw(
 			ctx.db,
-			sql`INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', 1)`,
+			sql`INSERT INTO __ocicat_migrations (tag, applied_at) VALUES ('9999_future', 1)`,
 		);
 		const err = await migrate(ctx.db).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(PulsoError);
@@ -127,7 +127,7 @@ describe("migrate on SQLite never cascades through a replaced table", () => {
 			{ id: "c" },
 		]);
 		expect(
-			await rowsRaw(db, sql`SELECT tag FROM __pulso_migrations ORDER BY tag`),
+			await rowsRaw(db, sql`SELECT tag FROM __ocicat_migrations ORDER BY tag`),
 		).toEqual([{ tag: "0000_parent_child" }]);
 	});
 
@@ -166,7 +166,7 @@ describe("migrate on PostgreSQL", () => {
 	const tagsIn = async ({ rows }: Pg) =>
 		(
 			await rows<{ tag: string }>(
-				sql`SELECT tag FROM __pulso_migrations ORDER BY tag`,
+				sql`SELECT tag FROM __ocicat_migrations ORDER BY tag`,
 			)
 		).map((r) => r.tag);
 
@@ -188,7 +188,7 @@ describe("migrate on PostgreSQL", () => {
 		await migrate(pg.db, { migrations: [{ tag: "0000_a", sql: "" }] });
 		expect(
 			await pg.rows(
-				sql`SELECT data_type FROM information_schema.columns WHERE table_name = '__pulso_migrations' AND column_name = 'applied_at'`,
+				sql`SELECT data_type FROM information_schema.columns WHERE table_name = '__ocicat_migrations' AND column_name = 'applied_at'`,
 			),
 		).toEqual([{ data_type: "bigint" }]);
 	});
@@ -197,7 +197,7 @@ describe("migrate on PostgreSQL", () => {
 		const pg = await emptyPg();
 		await migrate(pg.db);
 		await pg.rows(
-			sql`INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', ${Date.now()})`,
+			sql`INSERT INTO __ocicat_migrations (tag, applied_at) VALUES ('9999_future', ${Date.now()})`,
 		);
 		const err = await migrate(pg.db).catch((e: unknown) => e);
 		expect(err).toBeInstanceOf(PulsoError);
@@ -224,6 +224,34 @@ describe("migrate on PostgreSQL", () => {
 		expect(await pendingMigrations(pg.db, list)).toEqual(["0001_b"]);
 	});
 });
+
+describe.each(["sqlite", "postgres"] as const)(
+	"bookkeeping tables on %s",
+	{ timeout: 30_000 },
+	(dialect) => {
+		it("a new database keeps its bookkeeping in __ocicat_migrations and __ocicat_ext_migrations only", async () => {
+			const ctx = await createTestCtx({ dialect });
+			await migrateExtension(ctx, "demo", [
+				{
+					tag: "0000_a",
+					sql: "CREATE TABLE ext_demo_a (id text PRIMARY KEY NOT NULL);",
+				},
+			]);
+			const names = (
+				await rowsRaw<{ n: string }>(
+					ctx.db,
+					dialect === "sqlite"
+						? sql`SELECT name AS n FROM sqlite_master WHERE type = 'table'`
+						: sql`SELECT table_name AS n FROM information_schema.tables WHERE table_schema = current_schema()`,
+				)
+			).map((r) => r.n);
+			expect(names.filter((n) => n.startsWith("__")).sort()).toEqual([
+				"__ocicat_ext_migrations",
+				"__ocicat_migrations",
+			]);
+		});
+	},
+);
 
 describe("database behaviour", () => {
 	it("rolls back an async transaction that throws", async () => {
@@ -321,7 +349,7 @@ describe.each(["sqlite", "postgres"] as const)(
 			(
 				await rowsRaw<{ tag: string }>(
 					ctx.db,
-					sql`SELECT tag FROM __pulso_ext_migrations WHERE ext = ${ext} ORDER BY tag`,
+					sql`SELECT tag FROM __ocicat_ext_migrations WHERE ext = ${ext} ORDER BY tag`,
 				)
 			).map((r) => r.tag);
 		const tableExists = async (ctx: C, name: string) =>
@@ -359,7 +387,7 @@ describe.each(["sqlite", "postgres"] as const)(
 			expect(
 				await rowsRaw<{ at: number }>(
 					ctx.db,
-					sql`SELECT applied_at AS at FROM __pulso_ext_migrations`,
+					sql`SELECT applied_at AS at FROM __ocicat_ext_migrations`,
 				),
 			).toEqual([{ at: ctx.now() }]);
 		});

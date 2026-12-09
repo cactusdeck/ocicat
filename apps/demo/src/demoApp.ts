@@ -147,7 +147,7 @@ export function createDemoApp(
 		publicUrl,
 		port: 443,
 		dataDir: "/demo",
-		database: { dialect: "sqlite", path: "/demo/pulso.db" },
+		database: { dialect: "sqlite", path: "/demo/ocicat.db" },
 		smtp: null,
 		google: null,
 		github: null,

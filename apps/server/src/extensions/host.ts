@@ -176,13 +176,13 @@ export interface ExtensionHost {
 	 */
 	tools(): readonly ModuleTool[];
 	/**
-	 * What `/instance` and `pulso.json` say of the active extension, copied
+	 * What `/instance` and `ocicat.json` say of the active extension, copied
 	 * from what was validated when it was activated (the brand and the
 	 * sign-in buttons, when they last changed: `host.brand.set`,
 	 * `host.auth.setLoginMethods`).
 	 */
 	published(): PublishedExtension;
-	/** The MCP server's name: the active extension's valid `brand.mcpName`, else "pulso". */
+	/** The MCP server's name: the active extension's valid `brand.mcpName`, else "ocicat". */
 	mcpName(): string;
 	/** What the active extension appends to `/theme.css`: "" without any, or when it fails. Never rejects. */
 	brandCss(): Promise<string>;
@@ -848,7 +848,7 @@ export function createExtensionHost(deps: ExtensionHostDeps): ExtensionHost {
 	 * `host.auth.setLoginMethods` of the activation `own` gives: the list
 	 * checked first (refused whole), then swapped in one synchronous step if
 	 * that activation is still plugged in. Nothing else is stored: `/instance`
-	 * and `pulso.json` read `published()` on every request.
+	 * and `ocicat.json` read `published()` on every request.
 	 */
 	const setLoginMethods = async (
 		id: string,

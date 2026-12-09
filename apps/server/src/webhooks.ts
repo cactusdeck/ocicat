@@ -169,7 +169,7 @@ function lookupWithin(lookup: Lookup, host: string, ms: number) {
 	return Promise.race([lookup(host), late]).finally(() => clearTimeout(timer));
 }
 
-/** Lower case and no trailing dot: `Pulso.Example.com.` is `pulso.example.com`. */
+/** Lower case and no trailing dot: `Ocicat.Example.com.` is `ocicat.example.com`. */
 function normalHost(host: string): string {
 	return host.toLowerCase().replace(/\.+$/, "");
 }
@@ -490,7 +490,7 @@ export function createWebhookRunner(
 		const { status } = await postSigned(
 			d.url,
 			d.allowPrivate,
-			{ "pulso-delivery": d.id },
+			{ "ocicat-delivery": d.id },
 			secret,
 			d.body,
 		);
@@ -526,9 +526,9 @@ export function createWebhookRunner(
 			const res = await send(target, {
 				headers: {
 					"content-type": "application/json",
-					"user-agent": "Pulso-Webhook",
+					"user-agent": "Ocicat-Webhook",
 					...headers,
-					"pulso-signature": signBody(
+					"ocicat-signature": signBody(
 						secret,
 						Math.floor(ctx.now() / 1000),
 						body,
@@ -585,7 +585,7 @@ export function createWebhookRunner(
 		const sent = await postSigned(
 			d.url,
 			d.allowPrivate,
-			{ "pulso-delivery": row.id, "pulso-event": row.event },
+			{ "ocicat-delivery": row.id, "ocicat-event": row.event },
 			secret,
 			JSON.stringify(body),
 		);

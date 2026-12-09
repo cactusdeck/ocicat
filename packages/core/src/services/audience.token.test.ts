@@ -24,7 +24,7 @@ async function world() {
 	const { ctx, ana, ws, project: pul } = w;
 	const web = (await seedProject(ctx, { workspaceId: ws.id, key: "WEB" }))
 		.project;
-	const raw = `pulso_pat_abcd1234_${"k".repeat(32)}`;
+	const raw = `ocicat_pat_abcd1234_${"k".repeat(32)}`;
 	const row = await makeApiToken(ctx, {
 		userId: ana.id,
 		workspaceId: ws.id,

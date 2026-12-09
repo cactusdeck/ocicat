@@ -31,8 +31,8 @@ function projectUse(
 				{
 					origin,
 					localStorage: [
-						{ name: "pulso.theme", value: theme },
-						{ name: "pulso.locale", value: locale },
+						{ name: "ocicat.theme", value: theme },
+						{ name: "ocicat.locale", value: locale },
 					],
 				},
 			],
@@ -92,7 +92,7 @@ const CHAIN = [
 ] as const;
 
 /** The database a spec's own server uses on a PostgreSQL server of `port` (see serve.mjs). */
-const ownDatabase = (port: number) => `pulso_e2e_${port}_own`;
+const ownDatabase = (port: number) => `ocicat_e2e_${port}_own`;
 
 function chainServer(
 	port: number,

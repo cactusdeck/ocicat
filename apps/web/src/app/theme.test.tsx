@@ -41,7 +41,7 @@ describe("useTheme", () => {
 		expect(result.current.pref).toBe("dark");
 		expect(result.current.resolved).toBe("dark");
 		expect(document.documentElement.dataset.theme).toBe("dark");
-		expect(localStorage.getItem("pulso.theme")).toBe("dark");
+		expect(localStorage.getItem("ocicat.theme")).toBe("dark");
 	});
 
 	it("follows the OS only while the preference is 'system'", () => {
@@ -81,7 +81,7 @@ describe("public/theme-init.js", () => {
 
 	function run(stored: string | null, systemDark: boolean) {
 		document.documentElement.removeAttribute("data-theme");
-		if (stored) localStorage.setItem("pulso.theme", stored);
+		if (stored) localStorage.setItem("ocicat.theme", stored);
 		mockSystem(systemDark);
 		new Function(script)();
 		return document.documentElement.dataset.theme;

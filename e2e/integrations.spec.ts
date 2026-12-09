@@ -212,11 +212,11 @@ test("a. a webhook to a local receiver: signed, its body without texts, its hist
 		await expect(row.getByRole("status")).toHaveText(
 			withNumber(t, "webhooks.result.done", "ms", { status: 200 }),
 		);
-		const ping = await hook.next((r) => r.headers["pulso-event"] === "ping");
+		const ping = await hook.next((r) => r.headers["ocicat-event"] === "ping");
 		expect(
 			signatureMatches(
 				webhookSecret,
-				String(ping.headers["pulso-signature"]),
+				String(ping.headers["ocicat-signature"]),
 				ping.body,
 			),
 		).toBe(true);
@@ -230,18 +230,18 @@ test("a. a webhook to a local receiver: signed, its body without texts, its hist
 		await admin?.patch(`/tasks/${taskId}`, { priority: "high" });
 		const call = await hook.next(
 			(r) =>
-				r.headers["pulso-event"] === "task.updated" &&
+				r.headers["ocicat-event"] === "task.updated" &&
 				r.body.includes(taskRef) &&
 				r.body.includes('"priority"'),
 		);
 		expect(
 			signatureMatches(
 				webhookSecret,
-				String(call.headers["pulso-signature"]),
+				String(call.headers["ocicat-signature"]),
 				call.body,
 			),
 		).toBe(true);
-		expect(call.headers["pulso-delivery"]).toBeTruthy();
+		expect(call.headers["ocicat-delivery"]).toBeTruthy();
 		expect(call.headers["content-type"]).toContain("application/json");
 		const body = JSON.parse(call.body);
 		expect(body).toMatchObject({
@@ -413,13 +413,13 @@ test("b. GitHub: a signed pull request moves the task to started, merged to done
 		// The move reaches the webhook too: a status change made by the system.
 		const moved = await receiver?.next(
 			(r) =>
-				r.headers["pulso-event"] === "task.status_changed" &&
+				r.headers["ocicat-event"] === "task.status_changed" &&
 				r.body.includes(taskRef),
 		);
 		expect(
 			signatureMatches(
 				webhookSecret,
-				String(moved?.headers["pulso-signature"]),
+				String(moved?.headers["ocicat-signature"]),
 				moved?.body ?? "",
 			),
 		).toBe(true);
@@ -674,7 +674,7 @@ test("d. the workspace exported as JSON and CSV, with what the admin sees", asyn
 			}[];
 		};
 		expect(doc).toMatchObject({
-			format: "pulso-export",
+			format: "ocicat-export",
 			version: 1,
 			scope: "workspace",
 		});

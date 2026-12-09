@@ -15,7 +15,7 @@ async function agentRun() {
 	const w = await bootWork();
 	const tok = await mintToken(w.ana, w.ws.id, { name: "Portátil" });
 	const c = w.t.client({ origin: null });
-	const h = bearer(tok.token, { "pulso-session": "session-1" });
+	const h = bearer(tok.token, { "ocicat-session": "session-1" });
 	const sid = `${tok.prefix}.session-1`;
 	const task = await c.post<TaskDetailDTO>(
 		"/tasks",

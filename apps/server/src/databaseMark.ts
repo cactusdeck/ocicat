@@ -20,7 +20,7 @@ import type { Config } from "./config";
 // The data directory keeps the files of ONE database: attachments, logos and
 // board backgrounds live in `files/` (or the S3 bucket), their rows in the
 // database. Opened with another database (SQLite after PostgreSQL, a new
-// PostgreSQL database, someone else's pulso.db), the orphan sweep would
+// PostgreSQL database, someone else's ocicat.db), the orphan sweep would
 // delete every one of them a minute after the boot. So the data directory
 // says whose it is: `database.json` = the dialect and the installation id the
 // database itself keeps (`instance_settings`), never where the database is
@@ -214,7 +214,7 @@ const otherDialect = (config: MarkConfig, mark: Mark, where: string) => {
 /**
  * Before opening the database: why this boot must not touch it, or `null`.
  * A data directory marked for the other dialect refuses without connecting
- * (no pulso.db is created, no database is migrated), unless
+ * (no ocicat.db is created, no database is migrated), unless
  * PULSO_ADOPT_DATABASE carries its adoption code. Everything else is
  * decided after opening, where the database's own id is known.
  * `where` names the database without its password.
@@ -277,8 +277,8 @@ export async function settleDatabaseMark(
 	if (mark === "damaged")
 		problem = `Cannot read ${markFile(config)}, which says which database the files in ${config.dataDir} belong to. Pulso will not start, so as not to delete them as orphans if they do not belong to ${opts.where}. If this folder belongs to this database, you can also delete that file and start again.`;
 	else if (mark === null) {
-		if (dialect === "postgres" && existsSync(join(config.dataDir, "pulso.db")))
-			problem = `The data folder ${config.dataDir} holds a Pulso installation with SQLite (${join(config.dataDir, "pulso.db")}), and Pulso is now starting with PostgreSQL (${opts.where}). Pulso does not move data from SQLite to PostgreSQL. ${WHY} ${goBack("sqlite")} A new installation with PostgreSQL needs another data folder (another volume).`;
+		if (dialect === "postgres" && existsSync(join(config.dataDir, "ocicat.db")))
+			problem = `The data folder ${config.dataDir} holds a Pulso installation with SQLite (${join(config.dataDir, "ocicat.db")}), and Pulso is now starting with PostgreSQL (${opts.where}). Pulso does not move data from SQLite to PostgreSQL. ${WHY} ${goBack("sqlite")} A new installation with PostgreSQL needs another data folder (another volume).`;
 		else if (!(await hasPeople(ctx)) && (await hasStoredFiles(ctx)))
 			problem = `The database ${opts.where} is new or empty, but ${storeOf(config)} already holds files from another installation (and ${config.dataDir} has no ${DATABASE_MARK}: the data folder is new). ${WHY} This happens when a new installation uses the same S3 bucket and prefix as another (use another bucket or change PULSO_S3_PREFIX), or when the files are restored with pulso restore --files-only before the database.${restoreHint}`;
 	} else if (mark.dialect !== dialect)

@@ -531,7 +531,7 @@ describe("the default layout", () => {
 		const first = await renderApp("/w/acme/p/PUL");
 		await waitFor(() => expect(first.path()).toBe("/w/acme/p/PUL/board"));
 		await waitFor(() =>
-			expect(localStorage.getItem("pulso.layout.p1")).toBe("board"),
+			expect(localStorage.getItem("ocicat.layout.p1")).toBe("board"),
 		);
 		first.view.unmount();
 		const second = await renderApp("/w/acme/p/PUL/list");

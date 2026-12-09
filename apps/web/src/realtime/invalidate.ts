@@ -72,7 +72,7 @@ export const inboxKeys = {
  * | me                            | `me` (the person's own account)                                         |
  * | subscription                  | that task's detail (by id and by reference), or the project details     |
  * | mcp                           | the person's recent MCP sessions ("Probar conexión")                    |
- * | theme                         | `pulso.json`, `instance`, the workspace's theme; the `/theme.css` link  |
+ * | theme                         | `ocicat.json`, `instance`, the workspace's theme; the `/theme.css` link |
  * |                               | moves to `?v=<version>` so the stylesheet is fetched again              |
  * | import                        | the workspace's imports and that import (its state and progress)        |
  * | ext                           | what the loaded extension's `invalidate` says (another id: nothing)     |

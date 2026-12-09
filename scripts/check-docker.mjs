@@ -1,6 +1,6 @@
 // `pnpm check:docker [--postgres] [--all-platforms]`: builds the image as `pulso:check` and checks it the way
 // people will run it. (1) size; (2) one container with a temporary volume: healthy in time, CSP,
-// pulso.json, MCP asks for a token, setup and a task through the API, a restart keeps it, `pulso
+// ocicat.json, MCP asks for a token, setup and a task through the API, a restart keeps it, `pulso
 // backup` and a restore with the container stopped, uid 10001, memory, a clean and quick stop, and a
 // half-done restore that stops the start loudly; (3) a data folder owned by root;
 // (4) deploy/docker-compose.yml behind Caddy (https, HSTS, wss, MCP and its event stream, webhooks
@@ -270,7 +270,7 @@ function apiAt(origin) {
 	};
 }
 
-/** Validates pulso.json with the shared schema (TypeScript, so through the server's tsx). */
+/** Validates ocicat.json with the shared schema (TypeScript, so through the server's tsx). */
 function assertPulsoJson(json) {
 	const code = `import { PulsoJson } from "@cactusdeck/pulso-shared";
 let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
@@ -286,7 +286,7 @@ let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
 			encoding: "utf8",
 		},
 	);
-	check(r.status === 0, `pulso.json does not pass PulsoJson: ${r.stderr}`);
+	check(r.status === 0, `ocicat.json does not pass PulsoJson: ${r.stderr}`);
 }
 
 const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -373,8 +373,8 @@ async function stepContainer() {
 		/default-src/.test(home.headers.get("content-security-policy") ?? ""),
 		"/ has no Content-Security-Policy.",
 	);
-	const pj = await fetch(`${origin}/.well-known/pulso.json`);
-	check(pj.status === 200, `pulso.json: ${pj.status}`);
+	const pj = await fetch(`${origin}/.well-known/ocicat.json`);
+	check(pj.status === 200, `ocicat.json: ${pj.status}`);
 	assertPulsoJson(await pj.json());
 	const mcp = await fetch(`${origin}/mcp`, {
 		method: "POST",
@@ -406,8 +406,8 @@ async function stepContainer() {
 	const dir = backupDirOf(backup);
 	const listing = docker(["exec", name, "ls", dir]).out.split("\n");
 	check(
-		listing.includes("pulso.db") && listing.includes("files"),
-		`The backup ${dir} lacks pulso.db or files/: ${listing.join(" ")}`,
+		listing.includes("ocicat.db") && listing.includes("files"),
+		`The backup ${dir} lacks ocicat.db or files/: ${listing.join(" ")}`,
 	);
 	const uid = docker(["exec", name, "id", "-u"]).out.trim();
 	check(uid === "10001", `Runs as uid ${uid}, not 10001.`);
@@ -867,19 +867,19 @@ async function httpsProbe() {
 			(plain.headers.get("location") ?? "").startsWith(`${origin}/`),
 		`http:// does not redirect to https:// (${plain.status} ${plain.headers.get("location")}).`,
 	);
-	const pj = await fetch(`${origin}/.well-known/pulso.json`);
+	const pj = await fetch(`${origin}/.well-known/ocicat.json`);
 	const doc = await pj.json();
 	check(
 		pj.status === 200 &&
 			/max-age=31536000/.test(
 				pj.headers.get("strict-transport-security") ?? "",
 			),
-		`pulso.json over https: ${pj.status}, HSTS «${pj.headers.get("strict-transport-security")}».`,
+		`ocicat.json over https: ${pj.status}, HSTS «${pj.headers.get("strict-transport-security")}».`,
 	);
 	check(
 		// requiresHttps is false here only because the check's domain is localhost.
 		doc.mcp?.url === `${origin}/mcp`,
-		`pulso.json behind Caddy names ${doc.mcp?.url}.`,
+		`ocicat.json behind Caddy names ${doc.mcp?.url}.`,
 	);
 	const home = await fetch(`${origin}/`, {
 		headers: { "accept-encoding": "gzip, zstd" },

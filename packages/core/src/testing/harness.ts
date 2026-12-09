@@ -200,7 +200,7 @@ const tablesOf = async (db: Db): Promise<string[]> =>
 	(
 		await rowsRaw<{ tablename: string }>(
 			db,
-			sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '__pulso_migrations' ORDER BY tablename`,
+			sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '__ocicat_migrations' ORDER BY tablename`,
 		)
 	).map((r) => `"${r.tablename}"`);
 
@@ -208,7 +208,7 @@ const truncate = (tables: string[]) =>
 	`TRUNCATE ${tables.join(", ")} RESTART IDENTITY CASCADE`;
 /**
  * Drops the tables a test created (an extension's `ext_*` and its control
- * table `__pulso_ext_migrations`): `tables` are the ones the database had.
+ * table `__ocicat_ext_migrations`): `tables` are the ones the database had.
  */
 const dropNewTables = async (
 	db: Db,
@@ -220,7 +220,7 @@ const dropNewTables = async (
 };
 // A tag a test added (a "newer" database) would fail the next migrate.
 const FORGET_UNKNOWN_TAGS =
-	"DELETE FROM __pulso_migrations WHERE tag <> ALL($1::text[])";
+	"DELETE FROM __ocicat_migrations WHERE tag <> ALL($1::text[])";
 const knownTags = () => MIGRATIONS.postgres.map((m) => m.tag);
 
 /** A migrated PGlite: from scratch, or from a copy of a freshly migrated one. */
@@ -300,7 +300,7 @@ async function pooledOnServer(): Promise<PooledPg> {
 			await admin.end();
 		}
 	};
-	const name = `pulso_t_${process.pid}_${crypto.randomUUID().slice(0, 8)}`;
+	const name = `ocicat_t_${process.pid}_${crypto.randomUUID().slice(0, 8)}`;
 	await onAdmin(`CREATE DATABASE "${name}"`);
 	const raw = client(urlOf(serverUrl, name), PG_TEST_POOL);
 	const db = asDb(
@@ -636,7 +636,7 @@ export async function refuseWritesTo(
 	table: string,
 ): Promise<() => Promise<void>> {
 	if (!/^[a-z_]+$/.test(table)) throw new Error(`not a table name: ${table}`);
-	const name = `pulso_test_refuse_${table}`;
+	const name = `ocicat_test_refuse_${table}`;
 	if (dialectOf(ctx.db) === "sqlite") {
 		for (const op of ["insert", "update"])
 			await execRaw(

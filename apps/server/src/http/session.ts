@@ -10,13 +10,13 @@ import { authenticateBearer } from "./bearer";
  * The session cookie over plain http (`PULSO_PUBLIC_URL` on localhost, for
  * development): browsers refuse a `__Host-` cookie that is not Secure.
  */
-export const PLAIN_SESSION_COOKIE = "pulso_session";
+export const PLAIN_SESSION_COOKIE = "ocicat_session";
 /**
  * The session cookie over https. The browser keeps a `__Host-` cookie only
  * when it is Secure, has `Path=/` and no `Domain`, so a sibling subdomain
  * cannot plant one (nor overwrite it) for this host.
  */
-export const HOST_SESSION_COOKIE = "__Host-pulso_session";
+export const HOST_SESSION_COOKIE = "__Host-ocicat_session";
 /** Every name the session cookie may have: neither ever reaches a module. */
 export const SESSION_COOKIE_NAMES = [
 	HOST_SESSION_COOKIE,
@@ -29,8 +29,8 @@ const isHttps = (publicUrl: string): boolean =>
 /**
  * The one place that decides the session cookie's name: from the
  * installation's configured public URL, never from what a request says
- * (`Host`, `X-Forwarded-Proto`). On https only `__Host-pulso_session` is a
- * session; a `pulso_session` there is nobody's.
+ * (`Host`, `X-Forwarded-Proto`). On https only `__Host-ocicat_session` is a
+ * session; an `ocicat_session` there is nobody's.
  */
 export function sessionCookieName(publicUrl: string): string {
 	return isHttps(publicUrl) ? HOST_SESSION_COOKIE : PLAIN_SESSION_COOKIE;
@@ -106,7 +106,7 @@ export function setSessionCookie(
 }
 
 /**
- * Expires the session cookie. On https also a plain `pulso_session` this host
+ * Expires the session cookie. On https also a plain `ocicat_session` this host
  * may have left (from before, or from http): it is no session there, but it
  * should not linger. One a sibling planted with its own `Domain` stays (no
  * response from this host can name that cookie); it is ignored all the same.

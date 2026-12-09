@@ -130,7 +130,11 @@ for (const l of LANGS) {
 				text.includes(`\`${change}\``),
 				`change ${change} is not documented`,
 			);
-		for (const header of ["pulso-signature", "pulso-event", "pulso-delivery"])
+		for (const header of [
+			"ocicat-signature",
+			"ocicat-event",
+			"ocicat-delivery",
+		])
 			assert.ok(text.includes(`\`${header}\``), header);
 		const plain = text.replaceAll("**", "");
 		assert.match(
@@ -223,7 +227,7 @@ for (const l of LANGS) {
 			rows.filter(([a]) => es.includes(a)).map(([a, b]) => [a, b]),
 			es.map((a, i) => [a, en[i]]),
 		);
-		assert.match(text, /"format": "pulso-export"/);
+		assert.match(text, /"format": "ocicat-export"/);
 		assert.match(text, /"version": 1/);
 		// JSON instants are numbers (ms), the way the schema types them; ISO is for the CSV only.
 		const [json] = blocks(text, "json");

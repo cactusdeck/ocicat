@@ -267,7 +267,7 @@ describe("a replacement prepares the new one before unplugging the old one (C1)"
 		expect(reached(w.host)).toEqual({
 			ext: null,
 			tools: [],
-			mcpName: "pulso",
+			mcpName: "ocicat",
 		});
 		expect(policies(w.ctx)).toBe(0);
 		expect(calls).toContain("one:dispose");
@@ -646,13 +646,13 @@ describe("the chunk's address follows the module's bytes (C8)", () => {
 			ext: { ...sample, build: "1".repeat(64) },
 			parts: { web: { entry: "main.js", asset: async () => null } },
 			methods: [],
-			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" },
+			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" },
 		});
 		const b = publishedExtension({
 			ext: { ...sample, build: "2".repeat(64) },
 			parts: { web: { entry: "main.js", asset: async () => null } },
 			methods: [],
-			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "pulso" },
+			branding: { showPoweredBy: true, appName: "Pulso", mcpName: "ocicat" },
 		});
 		expect(a.extension?.web).not.toBe(b.extension?.web);
 		expect(a.extension?.web).toMatch(/^\/ext\/sample\/[0-9a-f]{12}\/main\.js$/);

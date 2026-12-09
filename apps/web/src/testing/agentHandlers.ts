@@ -306,7 +306,7 @@ export function agentHandlers(db: FakeDb, h: AgentHandlerHelpers) {
 			const { userId: _u, ...dto } = stored;
 			const created: CreatedTokenDTO = {
 				...dto,
-				token: `pulso_pat_${prefix}_${material(32, n + 5)}`,
+				token: `ocicat_pat_${prefix}_${material(32, n + 5)}`,
 			};
 			return HttpResponse.json(created, { status: 201 });
 		}),

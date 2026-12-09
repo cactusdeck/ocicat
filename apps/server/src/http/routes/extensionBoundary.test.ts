@@ -382,9 +382,9 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 					const cookie = c.req.header("cookie") ?? "";
 					const authorization = c.req.header("authorization") ?? "";
 					return c.json({
-						session: cookie.includes("pulso_session"),
+						session: cookie.includes("ocicat_session"),
 						own: /(^|; ?)own=1($|;)/.test(cookie),
-						bearer: /bearer|pulso_pat_/i.test(authorization),
+						bearer: /bearer|ocicat_pat_/i.test(authorization),
 						authorization: authorization !== "",
 						signedIn: c.env.actor !== null,
 					});
@@ -392,7 +392,7 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 				routes.get("/oauth", (c) => {
 					const cookie = c.req.header("cookie") ?? "";
 					return c.json({
-						oauth: cookie.includes("pulso_oauth"),
+						oauth: cookie.includes("ocicat_oauth"),
 						own: /(^|; ?)own=1($|;)/.test(cookie),
 					});
 				});
@@ -404,11 +404,11 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 		const w = await seeing();
 		const session = w.ana.cookies.get(TEST_SESSION_COOKIE);
 		for (const cookie of [
-			`__Host-pulso_session=${session}; own=1`,
-			`own=1; __Host-pulso_session=${session}`,
-			`own=1;__Host-pulso_session=${session}; __Host-pulso_session=x`,
-			`pulso_session=x; __Host-pulso_session=${session}; own=1`,
-			`own=1; __Host-pulso_session=${session}; pulso_session=x`,
+			`__Host-ocicat_session=${session}; own=1`,
+			`own=1; __Host-ocicat_session=${session}`,
+			`own=1;__Host-ocicat_session=${session}; __Host-ocicat_session=x`,
+			`ocicat_session=x; __Host-ocicat_session=${session}; own=1`,
+			`own=1; __Host-ocicat_session=${session}; ocicat_session=x`,
 		]) {
 			const res = await w.script().get(`${EXT}/seen`, { cookie });
 			expect(res.body).toEqual({
@@ -425,9 +425,9 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 		const w = await seeing();
 		const session = w.ana.cookies.get(TEST_SESSION_COOKIE);
 		for (const cookie of [
-			`__Host-pulso_oauth=%7B%22state%22%3A%22s%22%7D; own=1`,
-			`own=1; __Host-pulso_oauth=x; __Host-pulso_session=${session}`,
-			`pulso_oauth=x; own=1; __Host-pulso_session=${session}`,
+			`__Host-ocicat_oauth=%7B%22state%22%3A%22s%22%7D; own=1`,
+			`own=1; __Host-ocicat_oauth=x; __Host-ocicat_session=${session}`,
+			`ocicat_oauth=x; own=1; __Host-ocicat_session=${session}`,
 		]) {
 			const res = await w.script().get(`${EXT}/oauth`, { cookie });
 			expect(res.body).toEqual({ oauth: false, own: true });
@@ -436,7 +436,7 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 
 	it("a pair it hands on keeps its name: only spaces and tabs are trimmed", async () => {
 		// A browser sees no `__Host-` prefix behind these, so a sibling
-		// subdomain can plant such a name, and a junk `pulso_session` beside it
+		// subdomain can plant such a name, and a junk `ocicat_session` beside it
 		// to have the header rewritten. Rewritten, it must not gain the prefix.
 		const w = await world((routes) => {
 			routes.get("/raw", (c) =>
@@ -446,8 +446,8 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 		for (const odd of ["\u00a0", "\u000b", "\u000c"]) {
 			const planted = `${odd}__Host-own=v${odd}`;
 			for (const cookie of [
-				`pulso_session=x; ${planted}; own=1`,
-				`own=1;pulso_oauth=x;\t ${planted} \t`,
+				`ocicat_session=x; ${planted}; own=1`,
+				`own=1;ocicat_oauth=x;\t ${planted} \t`,
 			]) {
 				const res = await w.script().get(`${EXT}/raw`, { cookie });
 				const pairs = (res.body as { cookie: string }).cookie.split("; ");
@@ -463,7 +463,7 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 				routes.get("/seen", (c) => {
 					const cookie = c.req.header("cookie") ?? "";
 					return c.json({
-						session: cookie.includes("pulso_session"),
+						session: cookie.includes("ocicat_session"),
 						own: /(^|; ?)own=1($|;)/.test(cookie),
 						signedIn: c.env.actor !== null,
 					});
@@ -472,12 +472,12 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 			{},
 			{ publicUrl: local },
 		);
-		const session = w.ana.cookies.get("pulso_session");
+		const session = w.ana.cookies.get("ocicat_session");
 		expect(session).toBeTruthy();
 		const c = createClient(w.t.app, local, { origin: null });
 		for (const cookie of [
-			`pulso_session=${session}; own=1`,
-			`own=1; __Host-pulso_session=x; pulso_session=${session}`,
+			`ocicat_session=${session}; own=1`,
+			`own=1; __Host-ocicat_session=x; ocicat_session=${session}`,
 		]) {
 			const res = await c.get(`${EXT}/seen`, { cookie });
 			expect(res.body).toEqual({ session: false, own: true, signedIn: true });
@@ -556,7 +556,7 @@ describe("what crosses to the module", { timeout: 30_000 }, () => {
 		];
 		const web = { entry: "main.js", asset: async () => null };
 		const w = await world(() => {}, { loginMethods, web });
-		const url = "/.well-known/pulso.json";
+		const url = "/.well-known/ocicat.json";
 		const before = await w.script().get("/instance");
 		const doc = await w.script().get(url);
 		const [first] = loginMethods;
@@ -938,7 +938,7 @@ describe("publicPosts", { timeout: 30_000 }, () => {
 			["a session without Origin", session],
 			["another cookie", { origin: FOREIGN, cookie: "own=1" }],
 			["a token", bearer(token)],
-			["a bad token", bearer("pulso_pat_nada")],
+			["a bad token", bearer("ocicat_pat_nada")],
 			["two tokens", { authorization: "Bearer a, Bearer b" }],
 			["a session and a token", { ...session, ...bearer(token) }],
 			["Basic", { authorization: "Basic eDp5" }],

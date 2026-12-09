@@ -6,7 +6,7 @@ export const API_VERSION = 1;
 export const PULSO_JSON_FORMAT = 1;
 
 /**
- * `/.well-known/pulso.json`: public, installation-only. Lenient with unknown
+ * `/.well-known/ocicat.json`: public, installation-only. Lenient with unknown
  * keys so an old client can read a newer server.
  */
 export const PulsoJson = z.object({

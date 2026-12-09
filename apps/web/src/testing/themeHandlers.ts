@@ -14,7 +14,7 @@ export interface ThemeHandlerHelpers {
 	ws(ref: string | readonly string[] | undefined): WorkspaceDTO | undefined;
 }
 
-/** What `/.well-known/pulso.json` says: the installation only, named as the installation is. */
+/** What `/.well-known/ocicat.json` says: the installation only, named as the installation is. */
 export const publishedInstance = (db: FakeDb): PulsoJson => ({
 	format: 1,
 	name: db.instance.name,
@@ -42,7 +42,7 @@ export const publishedInstance = (db: FakeDb): PulsoJson => ({
 /** The public document, the installation's stylesheet and a space's theme, as the server answers them. */
 export function themeHandlers(db: FakeDb, h: ThemeHandlerHelpers) {
 	return [
-		http.get("/.well-known/pulso.json", () => {
+		http.get("/.well-known/ocicat.json", () => {
 			return HttpResponse.json(publishedInstance(db));
 		}),
 		http.get("/api/v1/workspaces/:ws/theme", ({ params }) => {

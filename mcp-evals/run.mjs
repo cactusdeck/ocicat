@@ -14,7 +14,7 @@ const root = join(here, "..");
 
 /**
  * A function that blanks every secret in a text: the given literals (keys, tokens) and anything
- * shaped like a Pulso token (`pulso_pat_`, `pulso_oat_`, `pulso_ort_`) or an Anthropic key.
+ * shaped like a Pulso token (`ocicat_pat_`, `ocicat_oat_`, `ocicat_ort_`) or an Anthropic key.
  * Every message that is logged or stored goes through one.
  */
 export function makeRedactor(secrets = []) {
@@ -25,7 +25,7 @@ export function makeRedactor(secrets = []) {
 		let out = String(text);
 		for (const secret of literals) out = out.split(secret).join("[redacted]");
 		return out
-			.replace(/pulso_(?:pat|oat|ort)_[A-Za-z0-9_-]+/g, "[redacted]")
+			.replace(/ocicat_(?:pat|oat|ort)_[A-Za-z0-9_-]+/g, "[redacted]")
 			.replace(/sk-ant-[A-Za-z0-9_-]+/g, "[redacted]");
 	};
 }

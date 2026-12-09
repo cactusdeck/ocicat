@@ -30,7 +30,7 @@ type Headers_ = Record<string, string>;
 
 /**
  * The session cookie's name in a test app left at its default public URL
- * (https: `__Host-pulso_session`). A test on another URL asks
+ * (https: `__Host-ocicat_session`). A test on another URL asks
  * `sessionCookieName(t.config.publicUrl)`.
  */
 export const TEST_SESSION_COOKIE = sessionCookieName(TEST_PUBLIC_URL);

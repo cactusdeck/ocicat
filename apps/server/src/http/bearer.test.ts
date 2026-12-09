@@ -137,7 +137,7 @@ describe("Bearer authentication of the REST API", () => {
 		const tok = await mintToken(s.ana, s.ws.id);
 		const c = s.anon();
 		expect((await c.get("/workspaces", bearer(tok.token))).status).toBe(200);
-		for (const bad of ["nope", "pulso_pat_abcd1234_wrong", `${tok.token}x`]) {
+		for (const bad of ["nope", "ocicat_pat_abcd1234_wrong", `${tok.token}x`]) {
 			const res = await c.get<ErrorBody>("/workspaces", bearer(bad));
 			expect(res.status).toBe(401);
 			expect(res.text).not.toContain(bad);
@@ -158,7 +158,7 @@ describe("Bearer authentication of the REST API", () => {
 		expect(
 			(
 				await c.get("/workspaces", {
-					authorization: "Bearer pulso_ort_abcd1234_xxxxxxxx",
+					authorization: "Bearer ocicat_ort_abcd1234_xxxxxxxx",
 				})
 			).status,
 		).toBe(401);
@@ -184,14 +184,14 @@ describe("Bearer authentication of the REST API", () => {
 		const tok = await mintToken(s.ana, s.ws.id);
 		const session = s.ana.cookies.get(TEST_SESSION_COOKIE) ?? "";
 		expect(session).not.toBe("");
-		// https: a plain `pulso_session` is no credential here (a sibling may plant it).
+		// https: a plain `ocicat_session` is no credential here (a sibling may plant it).
 		const plain = await s
 			.anon()
-			.get("/workspaces", { ...bearer(tok.token), cookie: "pulso_session=x" });
+			.get("/workspaces", { ...bearer(tok.token), cookie: "ocicat_session=x" });
 		expect(plain.status).toBe(200);
 		const prefixed = await s.anon().get("/workspaces", {
 			...bearer(tok.token),
-			cookie: `__Host-pulso_session=${session}`,
+			cookie: `__Host-ocicat_session=${session}`,
 		});
 		expect(prefixed.status).toBe(400);
 		// http (localhost): the plain name is the session, so it is refused.
@@ -200,14 +200,14 @@ describe("Bearer authentication of the REST API", () => {
 		const c = createClient(w.t.app, w.t.config.publicUrl, { origin: null });
 		const mixed = await c.get("/workspaces", {
 			...bearer(local.token),
-			cookie: "pulso_session=x",
+			cookie: "ocicat_session=x",
 		});
 		expect(mixed.status).toBe(400);
 		expect(
 			(
 				await c.get("/workspaces", {
 					...bearer(local.token),
-					cookie: "__Host-pulso_session=x",
+					cookie: "__Host-ocicat_session=x",
 				})
 			).status,
 		).toBe(200);
@@ -403,14 +403,14 @@ describe("Bearer authentication of the REST API", () => {
 		expect((await c.get("/workspaces", bearer(a.token))).status).toBe(200);
 	});
 
-	it("Pulso-Session groups the changes of one agent run under its session id", async () => {
+	it("Ocicat-Session groups the changes of one agent run under its session id", async () => {
 		const s = await setup();
 		const tok = await mintToken(s.ana, s.ws.id);
 		const c = s.anon();
 		const made = await c.post<TaskDetailDTO>(
 			"/tasks",
 			{ projectId: s.open.id, title: "By an agent" },
-			bearer(tok.token, { "pulso-session": "run-1" }),
+			bearer(tok.token, { "ocicat-session": "run-1" }),
 		);
 		expect(made.status).toBe(201);
 		const rows = await s.t.ctx.db
@@ -426,7 +426,7 @@ describe("Bearer authentication of the REST API", () => {
 		);
 		const bad = await c.get<ErrorBody>(
 			"/workspaces",
-			bearer(tok.token, { "pulso-session": "x y!" }),
+			bearer(tok.token, { "ocicat-session": "x y!" }),
 		);
 		expect(bad.status).toBe(422);
 	});
@@ -453,7 +453,7 @@ describe("Bearer authentication of the REST API", () => {
 });
 
 describe("limit of failed Bearer requests per IP", () => {
-	const BAD = "pulso_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+	const BAD = "ocicat_pat_abcd1234_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 
 	it("60 bad-token 401s a minute are answered, the next is 429 with Retry-After; a valid token still works", async () => {
 		const s = await setup();

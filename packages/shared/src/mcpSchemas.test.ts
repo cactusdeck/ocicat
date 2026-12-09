@@ -95,8 +95,8 @@ describe("token schemas", () => {
 	it("TokenDTO carries the workspace; CreatedTokenDTO adds the secret", () => {
 		expect(TokenDTO.parse(tokenDto).workspaceId).toBe("w1");
 		expect(
-			CreatedTokenDTO.parse({ ...tokenDto, token: "pulso_pat_x" }).token,
-		).toBe("pulso_pat_x");
+			CreatedTokenDTO.parse({ ...tokenDto, token: "ocicat_pat_x" }).token,
+		).toBe("ocicat_pat_x");
 		expect(CreatedTokenDTO.safeParse(tokenDto).success).toBe(false);
 	});
 });

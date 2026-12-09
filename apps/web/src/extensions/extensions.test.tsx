@@ -257,7 +257,7 @@ describe("with an extension's chunk", () => {
 			db: { instance: withExtension() },
 		});
 		await screen.findByText("Table of PUL");
-		expect(localStorage.getItem("pulso.layout.p1")).toBe("ext:sample.table");
+		expect(localStorage.getItem("ocicat.layout.p1")).toBe("ext:sample.table");
 		first.go("/w/acme/p/PUL?f=priority:high");
 		await waitFor(() =>
 			expect(first.path()).toBe(
@@ -564,7 +564,7 @@ describe("a saved view of an extension's layout without the extension", () => {
 	});
 
 	it("the project's address opens the board when the last layout was that one", async () => {
-		localStorage.setItem("pulso.layout.p1", "ext:sample.table");
+		localStorage.setItem("ocicat.layout.p1", "ext:sample.table");
 		const { path } = await renderApp("/w/acme/p/PUL", {});
 		await waitFor(() => expect(path()).toBe("/w/acme/p/PUL/board"));
 	});
@@ -660,7 +660,7 @@ describe("a brand changed while the extension is active", () => {
 		await waitFor(() => expect(realtime.open).toBe(1));
 		const before = reads(db);
 		db.instance = makeInstance({
-			branding: { showPoweredBy: false, appName: "Acme", mcpName: "pulso" },
+			branding: { showPoweredBy: false, appName: "Acme", mcpName: "ocicat" },
 		});
 		// The theme itself did not change: the event carries the same version.
 		act(() =>

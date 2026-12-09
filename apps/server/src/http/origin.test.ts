@@ -60,7 +60,7 @@ describe("origin check", () => {
 		const res = await client({ origin: null }).post(
 			"/probe",
 			{},
-			{ cookie: "pulso_session=abc" },
+			{ cookie: "ocicat_session=abc" },
 		);
 		expect(res.status).toBe(403);
 	});

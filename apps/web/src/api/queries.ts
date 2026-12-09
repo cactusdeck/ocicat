@@ -41,7 +41,7 @@ export const queryKeys = {
 	teams: (ws: string) => ["workspaces", ws, "teams"] as const,
 	invitations: (ws: string) => ["workspaces", ws, "invitations"] as const,
 	invitation: (token: string) => ["invitation", token] as const,
-	/** `/.well-known/pulso.json`: public and about the installation, so it outlives a change of person. */
+	/** `/.well-known/ocicat.json`: public and about the installation, so it outlives a change of person. */
 	pulsoJson: ["pulso-json"] as const,
 	workspaceTheme: (ws: string) => ["workspaces", ws, "theme"] as const,
 };
@@ -108,7 +108,7 @@ export function usePulsoJson() {
 		queryKey: queryKeys.pulsoJson,
 		queryFn: async ({ signal }) =>
 			checked(
-				await publicGet<PulsoJson>("/.well-known/pulso.json", signal),
+				await publicGet<PulsoJson>("/.well-known/ocicat.json", signal),
 				(s) => s.PulsoJson,
 			),
 	});

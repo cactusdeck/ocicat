@@ -81,13 +81,28 @@ describe("session cookie attributes", () => {
 		const { client } = await sessionApp();
 		const res = await client().post("/cookie", {});
 		const header = res.res.headers.get("set-cookie") ?? "";
-		expect(header.startsWith("__Host-pulso_session=tok;")).toBe(true);
+		expect(header.startsWith("__Host-ocicat_session=tok;")).toBe(true);
 		expect(header).not.toContain("Domain");
 		expect(header).toContain("HttpOnly");
 		expect(header).toContain("SameSite=Lax");
 		expect(header).toContain("Path=/");
 		expect(header).toContain("Max-Age=2592000");
 		expect(header).toContain("Secure");
+	});
+
+	it("https sets __Host-ocicat_session; http sets ocicat_session", async () => {
+		const secure = await sessionApp();
+		const onHttps =
+			(await secure.client().post("/cookie", {})).res.headers.get(
+				"set-cookie",
+			) ?? "";
+		expect(onHttps.split(";")[0]).toBe("__Host-ocicat_session=tok");
+		const plain = await sessionApp({ publicUrl: LOCAL });
+		const onHttp =
+			(
+				await plain.client({ origin: LOCAL }).post("/cookie", {})
+			).res.headers.get("set-cookie") ?? "";
+		expect(onHttp.split(";")[0]).toBe("ocicat_session=tok");
 	});
 
 	it("omits Secure when the public URL is http", async () => {
@@ -97,27 +112,27 @@ describe("session cookie attributes", () => {
 			{},
 		);
 		const header = res.res.headers.get("set-cookie") ?? "";
-		expect(header.startsWith("pulso_session=tok;")).toBe(true);
+		expect(header.startsWith("ocicat_session=tok;")).toBe(true);
 		expect(header).toContain("HttpOnly");
 		expect(header).not.toContain("Secure");
 	});
 });
 
 describe("the session cookie's name follows the public URL", () => {
-	it("is __Host-pulso_session on https and pulso_session on http, decided by the configured URL only", () => {
+	it("is __Host-ocicat_session on https and ocicat_session on http, decided by the configured URL only", () => {
 		expect(sessionCookieName("https://pulso.example.com")).toBe(
-			"__Host-pulso_session",
+			"__Host-ocicat_session",
 		);
 		expect(sessionCookieName("https://pulso.example.com:8443")).toBe(
 			HOST_SESSION_COOKIE,
 		);
-		expect(sessionCookieName(LOCAL)).toBe("pulso_session");
+		expect(sessionCookieName(LOCAL)).toBe("ocicat_session");
 		expect(sessionCookieName("http://127.0.0.1:3000")).toBe(
 			PLAIN_SESSION_COOKIE,
 		);
 		expect([...SESSION_COOKIE_NAMES].sort()).toEqual([
-			"__Host-pulso_session",
-			"pulso_session",
+			"__Host-ocicat_session",
+			"ocicat_session",
 		]);
 	});
 
@@ -178,8 +193,8 @@ describe("the session cookie's name follows the public URL", () => {
 			.getSetCookie()
 			.map((l) => l.split(";").map((a) => a.trim()));
 		expect(lines.map((l) => l[0]).sort()).toEqual([
-			"__Host-pulso_session=",
-			"pulso_session=",
+			"__Host-ocicat_session=",
+			"ocicat_session=",
 		]);
 		for (const l of lines) {
 			expect(l).toContain("Max-Age=0");
@@ -190,6 +205,6 @@ describe("the session cookie's name follows the public URL", () => {
 		const plain = (
 			await http.client({ origin: LOCAL }).post("/uncookie", {})
 		).res.headers.getSetCookie();
-		expect(plain.map((l) => l.split(";")[0])).toEqual(["pulso_session="]);
+		expect(plain.map((l) => l.split(";")[0])).toEqual(["ocicat_session="]);
 	});
 });

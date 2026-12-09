@@ -21,15 +21,15 @@ describe("useDensity", () => {
 		act(() => result.current.setDensity("compact"));
 		expect(result.current.density).toBe("compact");
 		expect(document.documentElement.dataset.density).toBe("compact");
-		expect(localStorage.getItem("pulso.density")).toBe("compact");
+		expect(localStorage.getItem("ocicat.density")).toBe("compact");
 	});
 
 	it("starts from what this browser remembers, and ignores nonsense", () => {
-		localStorage.setItem("pulso.density", "compact");
+		localStorage.setItem("ocicat.density", "compact");
 		const first = renderHook(() => useDensity());
 		expect(first.result.current.density).toBe("compact");
 		first.unmount();
-		localStorage.setItem("pulso.density", "tiny");
+		localStorage.setItem("ocicat.density", "tiny");
 		const second = renderHook(() => useDensity());
 		expect(second.result.current.density).toBe("comfortable");
 	});
@@ -51,7 +51,7 @@ describe("public/theme-init.js puts the density before the first paint", () => {
 	);
 	const run = (stored: string | null) => {
 		document.documentElement.removeAttribute("data-density");
-		if (stored) localStorage.setItem("pulso.density", stored);
+		if (stored) localStorage.setItem("ocicat.density", stored);
 		new Function(script)();
 		return document.documentElement.dataset.density;
 	};

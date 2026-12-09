@@ -18,13 +18,13 @@ Cada persona puede tener **hasta 2 descargas a la vez**; una tercera se rechaza 
 
 Esto no es una copia de seguridad de la instalación (para eso está `pulso backup`, que guarda la base de datos, los archivos y la clave de secretos). Es una exportación de los datos de trabajo.
 
-## JSON (`pulso-export`, versión 1)
+## JSON (`ocicat-export`, versión 1)
 
 El archivo se llama `pulso-<espacio o clave>-<AAAA-MM-DD>.json` y trae un solo documento:
 
 ```json
 {
-	"format": "pulso-export",
+	"format": "ocicat-export",
 	"version": 1,
 	"scope": "workspace",
 	"generatedAt": 1790000000000,

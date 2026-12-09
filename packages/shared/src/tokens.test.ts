@@ -36,23 +36,38 @@ describe("token format", () => {
 
 	it.each(TOKEN_KINDS)("round-trips a %s token", (kind) => {
 		const s = formatToken(kind, prefix, secret);
-		expect(s).toBe(`pulso_${kind}_${prefix}_${secret}`);
+		expect(s).toBe(`ocicat_${kind}_${prefix}_${secret}`);
 		expect(parseToken(s)).toEqual({ kind, prefix, secret });
 	});
 
 	it.each([
 		"",
 		"hello",
-		`pulso_xxx_aB3dE5gH_${"a".repeat(32)}`,
-		`pulso_pat_short_${"a".repeat(32)}`,
-		`pulso_pat_aB3dE5gH_${"a".repeat(31)}`,
-		`pulso_pat_aB3dE5gH_${"a".repeat(33)}`,
-		`pulso_pat_aB3dE5g-_${"a".repeat(32)}`,
-		`pulso_pat_aB3dE5gH_${"a".repeat(31)}_`,
-		` pulso_pat_aB3dE5gH_${"a".repeat(32)}`,
-		`pulso_pat_aB3dE5gH_${"a".repeat(32)}\n`,
+		`ocicat_xxx_aB3dE5gH_${"a".repeat(32)}`,
+		`ocicat_pat_short_${"a".repeat(32)}`,
+		`ocicat_pat_aB3dE5gH_${"a".repeat(31)}`,
+		`ocicat_pat_aB3dE5gH_${"a".repeat(33)}`,
+		`ocicat_pat_aB3dE5g-_${"a".repeat(32)}`,
+		`ocicat_pat_aB3dE5gH_${"a".repeat(31)}_`,
+		` ocicat_pat_aB3dE5gH_${"a".repeat(32)}`,
+		`ocicat_pat_aB3dE5gH_${"a".repeat(32)}\n`,
 	])("rejects %j", (s) => {
 		expect(parseToken(s)).toBeNull();
+	});
+
+	it("formats and parses ocicat_pat_, ocicat_oat_, ocicat_ort_; a string with any other prefix does not parse", () => {
+		for (const kind of TOKEN_KINDS) {
+			const s = formatToken(kind, prefix, secret);
+			expect(s.startsWith(`ocicat_${kind}_`)).toBe(true);
+			expect(parseToken(`ocicat_${kind}_${prefix}_${secret}`)).toEqual({
+				kind,
+				prefix,
+				secret,
+			});
+			for (const head of ["Ocicat", "OCICAT", "ocica", "xocicat", "other", ""])
+				expect(parseToken(`${head}_${kind}_${prefix}_${secret}`)).toBeNull();
+			expect(parseToken(`ocicat-${kind}_${prefix}_${secret}`)).toBeNull();
+		}
 	});
 
 	it("formatToken throws on a part outside the alphabet or length", () => {

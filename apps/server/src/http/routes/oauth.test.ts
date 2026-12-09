@@ -92,7 +92,7 @@ describe("GET /auth/oauth/:provider/start", () => {
 		expect(state.length).toBeGreaterThanOrEqual(20);
 		const cookie = res.res.headers.get("set-cookie") ?? "";
 		// https: `__Host-`, so Secure, `Path=/` and no `Domain` (review I1).
-		expect(cookie.startsWith("__Host-pulso_oauth=")).toBe(true);
+		expect(cookie.startsWith("__Host-ocicat_oauth=")).toBe(true);
 		expect(cookie).toContain("HttpOnly");
 		expect(cookie).toContain("SameSite=Lax");
 		expect(cookie).toContain("Path=/;");
@@ -112,19 +112,19 @@ describe("GET /auth/oauth/:provider/start", () => {
 		expect(typeof stored.verifier).toBe("string");
 	});
 
-	it("on plain http (localhost) is the plain `pulso_oauth`, not Secure, on the OAuth routes only", async () => {
+	it("on plain http (localhost) is the plain `ocicat_oauth`, not Secure, on the OAuth routes only", async () => {
 		const local = "http://localhost:3000";
 		const provider = fakeProvider();
 		const t = await makeTestApp(
 			{ publicUrl: local },
 			{ providers: { google: provider } },
 		);
-		expect(oauthCookie(local).name).toBe("pulso_oauth");
+		expect(oauthCookie(local).name).toBe("ocicat_oauth");
 		await t.client().post("/setup", SETUP_BODY);
 		const c = t.client();
 		const res = await c.get(START);
 		const cookie = res.res.headers.get("set-cookie") ?? "";
-		expect(cookie.startsWith("pulso_oauth=")).toBe(true);
+		expect(cookie.startsWith("ocicat_oauth=")).toBe(true);
 		expect(cookie).not.toContain("Secure");
 		expect(cookie).toContain("Path=/api/v1/auth/oauth");
 		const state =
@@ -134,14 +134,14 @@ describe("GET /auth/oauth/:provider/start", () => {
 		const back = await c.get(`${CALLBACK}?code=abc&state=${state}`);
 		expect(loc(back)).toBe(`${local}/`);
 		const cleared = back.res.headers.get("set-cookie") ?? "";
-		expect(cleared).toContain("pulso_oauth=;");
+		expect(cleared).toContain("ocicat_oauth=;");
 		expect(cleared).toContain("Path=/api/v1/auth/oauth");
-		expect(c.cookies.has("pulso_oauth")).toBe(false);
+		expect(c.cookies.has("ocicat_oauth")).toBe(false);
 		// A `__Host-` state cookie is nobody's flow there.
 		const again = await c.get(START);
 		const value = (again.res.headers.get("set-cookie") ?? "")
 			.split(";")[0]
-			?.slice("pulso_oauth=".length);
+			?.slice("ocicat_oauth=".length);
 		const other = t.client();
 		other.cookies.set(HOST_OAUTH_COOKIE, value ?? "");
 		const s2 =
@@ -155,16 +155,16 @@ describe("GET /auth/oauth/:provider/start", () => {
 	it("the name comes from the configured public URL, never from the request", async () => {
 		const t = await makeTestApp({}, { providers: { google: fakeProvider() } });
 		const res = await t.client().get(START, {
-			host: "pulso.test",
+			host: "ocicat.test",
 			"x-forwarded-proto": "http",
 		});
 		expect(
 			(res.res.headers.get("set-cookie") ?? "").startsWith(
-				"__Host-pulso_oauth=",
+				"__Host-ocicat_oauth=",
 			),
 		).toBe(true);
-		expect(oauthCookie("https://pulso.test")).toEqual({
-			name: "__Host-pulso_oauth",
+		expect(oauthCookie("https://ocicat.test")).toEqual({
+			name: "__Host-ocicat_oauth",
 			path: "/",
 			secure: true,
 		});
@@ -527,11 +527,11 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			};
 		}
 
-		it("https: Ana, signed in, with Eva's flow planted as a plain `pulso_oauth`, stays Ana", async () => {
+		it("https: Ana, signed in, with Eva's flow planted as a plain `ocicat_oauth`, stays Ana", async () => {
 			const { ana, planted, state, session } = await attack();
 			expect(planted).not.toBe("");
 			const before = ana.cookies.get(session);
-			ana.cookies.set("pulso_oauth", planted);
+			ana.cookies.set("ocicat_oauth", planted);
 			const res = await ana.get(`${CALLBACK}?code=abc&state=${state}`);
 			expect(loc(res)).toBe("https://pulso.test/login?error=expired");
 			expect(
@@ -546,21 +546,21 @@ describe("GET /auth/oauth/:provider/callback", () => {
 			expect(me.body.user.email).toBe(SETUP_BODY.email);
 		});
 
-		it("https: a browser with no session and Eva's flow planted as a plain `pulso_oauth` is signed in as nobody", async () => {
+		it("https: a browser with no session and Eva's flow planted as a plain `ocicat_oauth` is signed in as nobody", async () => {
 			const { t, planted, state, session } = await attack();
 			const nobody = t.client();
-			nobody.cookies.set("pulso_oauth", planted);
+			nobody.cookies.set("ocicat_oauth", planted);
 			const res = await nobody.get(`${CALLBACK}?code=abc&state=${state}`);
 			expect(loc(res)).toBe("https://pulso.test/login?error=expired");
 			expect(nobody.cookies.has(session)).toBe(false);
 			expect((await nobody.get("/auth/me")).status).toBe(401);
 		});
 
-		it("http (localhost): the state cookie is the plain `pulso_oauth`, so a planted one is still read there", async () => {
+		it("http (localhost): the state cookie is the plain `ocicat_oauth`, so a planted one is still read there", async () => {
 			const local = "http://localhost:3000";
 			const { ana, planted, state, session } = await attack(local);
-			expect(session).toBe("pulso_session");
-			ana.cookies.set("pulso_oauth", planted);
+			expect(session).toBe("ocicat_session");
+			ana.cookies.set("ocicat_oauth", planted);
 			const res = await ana.get(`${CALLBACK}?code=abc&state=${state}`);
 			expect(loc(res)).toBe(`${local}/`);
 			const me = await ana.get<{ user: { email: string } }>("/auth/me");

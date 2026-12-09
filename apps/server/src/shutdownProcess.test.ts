@@ -184,7 +184,7 @@ async function comments(w: Booted, databaseUrl?: string): Promise<number> {
 			await sql.end();
 		}
 	}
-	const db = createClient({ url: `file:${join(w.dataDir, "pulso.db")}` });
+	const db = createClient({ url: `file:${join(w.dataDir, "ocicat.db")}` });
 	try {
 		const result = await db.execute("SELECT count(*) AS n FROM comments");
 		return Number(result.rows[0]?.n);

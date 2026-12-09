@@ -71,12 +71,12 @@ export const stamp = (d: Date): string =>
  * from before Pulso's last one.
  */
 const backupKind = (file: string): string =>
-	/^pulso-\d{8}-\d{6}-pre-(ext-[a-z0-9]+)\.db$/.exec(file)?.[1] ?? "pulso";
+	/^ocicat-\d{8}-\d{6}-pre-(ext-[a-z0-9]+)\.db$/.exec(file)?.[1] ?? "ocicat";
 
 function pruneBackups(dir: string): void {
 	const byKind = new Map<string, string[]>();
 	for (const file of readdirSync(dir)) {
-		if (!/^pulso-.*\.db$/.test(file)) continue;
+		if (!/^ocicat-.*\.db$/.test(file)) continue;
 		const kind = backupKind(file);
 		byKind.set(kind, [...(byKind.get(kind) ?? []), file]);
 	}
@@ -112,7 +112,7 @@ async function backupDatabase(
 	label: string,
 ): Promise<void> {
 	const backups = join(dataDir, "backups");
-	const final = join(backups, `pulso-${stamp(new Date())}-pre-${label}.db`);
+	const final = join(backups, `ocicat-${stamp(new Date())}-pre-${label}.db`);
 	const partial = `${final}.tmp`;
 	try {
 		mkdirSync(backups, { recursive: true });
@@ -180,7 +180,7 @@ export function interruptedRestore(dataDir: string): string | null {
 		typeof mark.previous === "string" && typeof mark.staging === "string"
 			? ` What was there is in ${mark.previous} (already set aside: ${listOrNothing(mark.aside)}); the prepared copy is in ${mark.staging}; already placed in ${dataDir}: ${listOrNothing(mark.placed)}.`
 			: "";
-	return `A restore was interrupted half-way (${marker}) and ${dataDir} may hold old and restored data mixed together.${where} To go on, leave in ${dataDir} the pulso.db, secret.key and files/ of only ONE of the two folders (without the pulso.db-wal or pulso.db-shm of the other), delete ${marker} and start Pulso again. Delete nothing else until you have checked it.`;
+	return `A restore was interrupted half-way (${marker}) and ${dataDir} may hold old and restored data mixed together.${where} To go on, leave in ${dataDir} the ocicat.db, secret.key and files/ of only ONE of the two folders (without the ocicat.db-wal or ocicat.db-shm of the other), delete ${marker} and start Pulso again. Delete nothing else until you have checked it.`;
 }
 
 /** The database of the process: exactly one per run (see `buildCtx`). */
@@ -191,7 +191,7 @@ export type OpenedDatabase = {
 	close(): Promise<void>;
 	/**
 	 * SQLite only: a consistent copy of the open database in
-	 * `<dataDir>/backups/pulso-<stamp>-pre-<label>.db` (the 5 newest kept), as
+	 * `<dataDir>/backups/ocicat-<stamp>-pre-<label>.db` (the 5 newest kept), as
 	 * before Pulso's own migrations. PostgreSQL has none: its copies are
 	 * `pg_dump` or the provider's.
 	 */
@@ -220,7 +220,7 @@ const warn = (line: string) => console.warn(`[pulso] ${line}`);
 
 /**
  * Opens the database `config.database` names and migrates it: SQLite in
- * `<dataDir>/pulso.db` (created if needed) or PostgreSQL (`PULSO_DATABASE_URL`,
+ * `<dataDir>/ocicat.db` (created if needed) or PostgreSQL (`PULSO_DATABASE_URL`,
  * see `openPostgres`). Throws if the database is from a newer version.
  *
  * Exactly one `Db` per database: the core write queue is keyed on its
@@ -496,9 +496,9 @@ async function openPostgres(
 			log(
 				`Warning: PostgreSQL ${formatVersion(version)} is newer than the versions Pulso is tested with (14 to 17).`,
 			);
-		if (existsSync(join(config.dataDir, "pulso.db")))
+		if (existsSync(join(config.dataDir, "ocicat.db")))
 			log(
-				`Warning: ignoring the SQLite database ${join(config.dataDir, "pulso.db")}: the data is in PostgreSQL (${where}).`,
+				`Warning: ignoring the SQLite database ${join(config.dataDir, "ocicat.db")}: the data is in PostgreSQL (${where}).`,
 			);
 
 		pool = open({

@@ -101,7 +101,7 @@ const engine: Engine = createEngine({
 
 /** The paths the server answers; anything else is a file of the site. */
 const SERVED =
-	/^\/(?:api\/v1\/|__demo\/|\.well-known\/pulso\.json$|theme\.css$|brand\/)/;
+	/^\/(?:api\/v1\/|__demo\/|\.well-known\/ocicat\.json$|theme\.css$|brand\/)/;
 
 const COULD_NOT_START: Text = {
 	es: "La demo no pudo arrancar en este navegador. Recarga la página.",

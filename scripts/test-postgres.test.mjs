@@ -40,9 +40,9 @@ test("databaseUrl swaps the database of a server URL and keeps the rest", () => 
 	assert.equal(
 		databaseUrl(
 			"postgres://u:p%40ss@127.0.0.1:5433/postgres?sslmode=disable",
-			"pulso_e2e_4316",
+			"ocicat_e2e_4316",
 		),
-		"postgres://u:p%40ss@127.0.0.1:5433/pulso_e2e_4316?sslmode=disable",
+		"postgres://u:p%40ss@127.0.0.1:5433/ocicat_e2e_4316?sslmode=disable",
 	);
 	assert.throws(() => databaseUrl("postgres://h/x", "bad name"), /name/);
 });

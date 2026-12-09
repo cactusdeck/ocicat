@@ -303,7 +303,7 @@ describe("a PostgreSQL migrated with MIGRATIONS.postgres", () => {
 	it("has exactly the tables, columns, keys, indexes and foreign keys of schema.pg.ts", async () => {
 		const db = await openPgliteTestDb();
 		const actual = await introspect(db);
-		const control = actual.get("__pulso_migrations");
+		const control = actual.get("__ocicat_migrations");
 		expect(control?.columns).toEqual({
 			tag: { type: "text", collation: null, notNull: true, default: null },
 			applied_at: {
@@ -313,7 +313,7 @@ describe("a PostgreSQL migrated with MIGRATIONS.postgres", () => {
 				default: null,
 			},
 		});
-		actual.delete("__pulso_migrations");
+		actual.delete("__ocicat_migrations");
 
 		const tables = Object.values(pgSchema as Record<string, unknown>).filter(
 			(t): t is PgTable => is(t, PgTable),

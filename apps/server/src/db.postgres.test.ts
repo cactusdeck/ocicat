@@ -238,10 +238,10 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 		expect(log[0]).toContain("14 to 17");
 	});
 
-	it("says it ignores a pulso.db left in the data directory of a PostgreSQL installation", async () => {
+	it("says it ignores an ocicat.db left in the data directory of a PostgreSQL installation", async () => {
 		const config = pgConfig();
 		mkdirSync(config.dataDir, { recursive: true });
-		writeFileSync(join(config.dataDir, "pulso.db"), "");
+		writeFileSync(join(config.dataDir, "ocicat.db"), "");
 		// The directory says it belongs to PostgreSQL (without the mark: see databaseMark.test.ts).
 		writeFileSync(
 			join(config.dataDir, "database.json"),
@@ -257,7 +257,7 @@ describe("openDatabase on PostgreSQL (fake client)", () => {
 			}),
 		);
 		expect(log).toHaveLength(1);
-		expect(log[0]).toContain("pulso.db");
+		expect(log[0]).toContain("ocicat.db");
 		expect(log[0]).toContain("ignoring");
 	});
 

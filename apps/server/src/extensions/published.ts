@@ -33,7 +33,7 @@ export type PublishedExtension = {
 	branding: InstanceDTO["branding"];
 };
 
-/** Sign-in buttons as `/instance` and `pulso.json` serve them: links under the extension's routes. */
+/** Sign-in buttons as `/instance` and `ocicat.json` serve them: links under the extension's routes. */
 export function publishedMethods(
 	id: string,
 	methods: readonly LoginMethod[],
@@ -46,7 +46,7 @@ export function publishedMethods(
 }
 
 /**
- * What `/instance` and `pulso.json` say of an extension, public: no status,
+ * What `/instance` and `ocicat.json` say of an extension, public: no status,
  * no pieces. A copy: the host makes it when it validates them, with the
  * sign-in buttons of the activation (`setup`'s, checked), and then changes
  * only the buttons or the brand in it.

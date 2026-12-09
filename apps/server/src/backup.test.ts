@@ -72,7 +72,7 @@ function dbUrl(file: string) {
 }
 
 async function sqlRun(config: CliConfig, statement: string) {
-	const c = createClient(dbUrl(join(config.dataDir, "pulso.db")));
+	const c = createClient(dbUrl(join(config.dataDir, "ocicat.db")));
 	try {
 		await c.execute(statement);
 	} finally {
@@ -123,7 +123,7 @@ function sqliteAt(dataDir = testConfig().dataDir): CliConfig {
 	return {
 		dataDir,
 		s3: null,
-		database: { dialect: "sqlite", path: join(dataDir, "pulso.db") },
+		database: { dialect: "sqlite", path: join(dataDir, "ocicat.db") },
 	};
 }
 
@@ -140,10 +140,10 @@ describe("createBackup", () => {
 		expect(readdirSync(result.dir).sort()).toEqual([
 			"files",
 			"manifest.json",
-			"pulso.db",
+			"ocicat.db",
 			"secret.key",
 		]);
-		expect(await note(join(result.dir, "pulso.db"))).toBe("before");
+		expect(await note(join(result.dir, "ocicat.db"))).toBe("before");
 		expect(readFileSync(join(result.dir, "secret.key"), "utf8")).toBe(
 			"original-key",
 		);
@@ -173,7 +173,7 @@ describe("createBackup", () => {
 			module: false,
 		});
 		// The copy is a plain database: no WAL beside it, nothing left half-made.
-		expect(existsSync(join(result.dir, "pulso.db-wal"))).toBe(false);
+		expect(existsSync(join(result.dir, "ocicat.db-wal"))).toBe(false);
 		expect(
 			readdirSync(join(config.dataDir, "backups")).filter((n) =>
 				n.includes("partial"),
@@ -183,7 +183,7 @@ describe("createBackup", () => {
 
 	it("takes a consistent copy while another process writes, including what is only in the WAL", async () => {
 		const config = await installation();
-		const file = live(config, "pulso.db");
+		const file = live(config, "ocicat.db");
 		await sqlRun(config, "PRAGMA wal_checkpoint(TRUNCATE)");
 		// A writer in another process that never checkpoints: its rows live in the WAL.
 		const writer = spawn(
@@ -225,7 +225,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 
 		const result = await createBackup(config, { now: T0 });
 		writer.kill("SIGKILL");
-		const copy = join(result.dir, "pulso.db");
+		const copy = join(result.dir, "ocicat.db");
 		const rows = await query(
 			copy,
 			"SELECT count(*) AS n FROM instance_settings WHERE key LIKE 'w%'",
@@ -241,8 +241,8 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 		const backups = join(config.dataDir, "backups");
 		mkdirSync(backups, { recursive: true });
 		const pre = [
-			"pulso-20250101-000000-pre-0008_x.db",
-			"pulso-20250102-000000-pre-0009_y.db",
+			"ocicat-20250101-000000-pre-0008_x.db",
+			"ocicat-20250102-000000-pre-0009_y.db",
 		];
 		for (const f of pre) writeFileSync(join(backups, f), "pre");
 		const dirs: string[] = [];
@@ -336,7 +336,7 @@ for (;;) { await c.execute({ sql: "INSERT INTO instance_settings (key, value) VA
 		expect(result.files).toBe(0);
 		expect(readdirSync(result.dir).sort()).toEqual([
 			"manifest.json",
-			"pulso.db",
+			"ocicat.db",
 			"secret.key",
 		]);
 		const manifest = JSON.parse(
@@ -379,10 +379,10 @@ describe("restoreBackup", () => {
 		const config = sqliteAt();
 		mkdirSync(live(config, "backups"), { recursive: true });
 		writeFileSync(
-			live(config, "backups", "pulso-20250101-000000-pre-x.db"),
+			live(config, "backups", "ocicat-20250101-000000-pre-x.db"),
 			"pre",
 		);
-		copyFileSync(join(backup.dir, "pulso.db"), live(config, "pulso.db"));
+		copyFileSync(join(backup.dir, "ocicat.db"), live(config, "ocicat.db"));
 		writeFileSync(secretKeyPath(config), "new-key", { mode: 0o600 });
 		cpSync(join(backup.dir, "files"), live(config, "files"), {
 			recursive: true,
@@ -396,14 +396,14 @@ describe("restoreBackup", () => {
 			"new",
 		);
 		// A server that wrote in WAL mode and was killed: the change is only in
-		// pulso.db-wal, and pulso.db-shm sits beside it.
-		sqlInChild(live(config, "pulso.db"), [
+		// ocicat.db-wal, and ocicat.db-shm sits beside it.
+		sqlInChild(live(config, "ocicat.db"), [
 			"PRAGMA journal_mode = WAL",
 			"PRAGMA wal_autocheckpoint = 0",
 			"UPDATE instance_settings SET value = 'after' WHERE key = 'note'",
 		]);
-		expect(statSync(live(config, "pulso.db-wal")).size).toBeGreaterThan(0);
-		expect(existsSync(live(config, "pulso.db-shm"))).toBe(true);
+		expect(statSync(live(config, "ocicat.db-wal")).size).toBeGreaterThan(0);
+		expect(existsSync(live(config, "ocicat.db-shm"))).toBe(true);
 		return { config, backup };
 	}
 
@@ -462,7 +462,7 @@ describe("restoreBackup", () => {
 			},
 		});
 		expect(warnings).toEqual([expect.stringMatching(/ENOSYS/)]);
-		expect(await note(live(config, "pulso.db"))).toBe("before");
+		expect(await note(live(config, "ocicat.db"))).toBe("before");
 	});
 
 	it("after the server stopped, brings the data back and keeps what was there aside", async () => {
@@ -478,7 +478,7 @@ describe("restoreBackup", () => {
 			join(config.dataDir, "before-restore-20261115-100031"),
 		);
 		// The data is back.
-		expect(await note(live(config, "pulso.db"))).toBe("before");
+		expect(await note(live(config, "ocicat.db"))).toBe("before");
 		expect(readFileSync(secretKeyPath(config), "utf8")).toBe("original-key");
 		expect(statSync(secretKeyPath(config)).mode & 0o777).toBe(0o600);
 		expect(readdirSync(live(config, "files", "ab")).sort()).toEqual([
@@ -491,23 +491,23 @@ describe("restoreBackup", () => {
 				"utf8",
 			),
 		).toBe("one");
-		expect(existsSync(live(config, "pulso.db-wal"))).toBe(false);
-		expect(existsSync(live(config, "pulso.db-shm"))).toBe(false);
+		expect(existsSync(live(config, "ocicat.db-wal"))).toBe(false);
+		expect(existsSync(live(config, "ocicat.db-shm"))).toBe(false);
 		// What was there is aside, whole: its WAL went with it, change included.
 		const aside = previous as string;
 		expect(readdirSync(aside).sort()).toEqual([
 			"files",
-			"pulso.db",
-			"pulso.db-shm",
-			"pulso.db-wal",
+			"ocicat.db",
+			"ocicat.db-shm",
+			"ocicat.db-wal",
 			"secret.key",
 		]);
-		expect(await note(join(aside, "pulso.db"))).toBe("after");
+		expect(await note(join(aside, "ocicat.db"))).toBe("after");
 		expect(readFileSync(join(aside, "secret.key"), "utf8")).toBe("new-key");
 		expect(readdirSync(join(aside, "files", "ab")).sort()).toHaveLength(3);
 		// backups/ untouched, no staging left behind.
 		expect(readdirSync(live(config, "backups"))).toEqual([
-			"pulso-20250101-000000-pre-x.db",
+			"ocicat-20250101-000000-pre-x.db",
 		]);
 		expect(
 			readdirSync(config.dataDir).filter((n) => n.startsWith(".restore")),
@@ -537,7 +537,7 @@ describe("restoreBackup", () => {
 		const target = sqliteAt();
 		const { previous } = await restoreBackup(target, backup.dir, { now: T0 });
 		expect(previous).toBeNull();
-		expect(await note(live(target, "pulso.db"))).toBe("before");
+		expect(await note(live(target, "ocicat.db"))).toBe("before");
 		expect(readFileSync(secretKeyPath(target), "utf8")).toBe("original-key");
 	});
 
@@ -558,9 +558,9 @@ describe("restoreBackup", () => {
 
 	it("refuses a database whose migrations this version does not know, even if the manifest says otherwise", async () => {
 		const { config, backup } = await changedAfterBackup();
-		const c = createClient(dbUrl(join(backup.dir, "pulso.db")));
+		const c = createClient(dbUrl(join(backup.dir, "ocicat.db")));
 		await c.execute(
-			"INSERT INTO __pulso_migrations (tag, applied_at) VALUES ('9999_future', 0)",
+			"INSERT INTO __ocicat_migrations (tag, applied_at) VALUES ('9999_future', 0)",
 		);
 		c.close();
 		const before = snapshot(config.dataDir);
@@ -573,7 +573,7 @@ describe("restoreBackup", () => {
 	it("refuses a damaged copy before touching the live data", async () => {
 		const { config, backup } = await changedAfterBackup();
 		writeFileSync(
-			join(backup.dir, "pulso.db"),
+			join(backup.dir, "ocicat.db"),
 			"this is not a database".repeat(200),
 		);
 		const before = snapshot(config.dataDir);
@@ -635,7 +635,7 @@ describe("restoreBackup", () => {
 		writeFileSync(file, JSON.stringify(older));
 		const { warnings } = await restoreBackup(config, backup.dir, { now: T0 });
 		expect(warnings.join("\n")).toMatch(/does not say how many attachments/);
-		expect(await note(live(config, "pulso.db"))).toBe("before");
+		expect(await note(live(config, "ocicat.db"))).toBe("before");
 	});
 
 	it("a server migrating holds restore off for up to 6 hours, and says how to get past a dead one", async () => {
@@ -653,7 +653,7 @@ describe("restoreBackup", () => {
 		expect(snapshot(config.dataDir)).toEqual(before);
 		// An ordinary heartbeat that old is stale; a migrating one after 6 h too.
 		await restoreBackup(config, backup.dir, { now: T0 + 6 * 3600_000 + 1 });
-		expect(await note(live(config, "pulso.db"))).toBe("before");
+		expect(await note(live(config, "ocicat.db"))).toBe("before");
 	});
 
 	it("marks the data directory while swapping and clears the mark after the swap or the undo", async () => {
@@ -676,9 +676,9 @@ describe("restoreBackup", () => {
 			placed: [],
 		});
 		const live5 = [
-			"pulso.db",
-			"pulso.db-wal",
-			"pulso.db-shm",
+			"ocicat.db",
+			"ocicat.db-wal",
+			"ocicat.db-shm",
 			"secret.key",
 			"files",
 		];
@@ -731,8 +731,8 @@ describe("restoreBackup", () => {
 		);
 		expect(message).toContain(join(config.dataDir, ".restore-20261115-100000"));
 		expect(message).toContain(marker);
-		// pulso.db went aside before the failure: nothing was created in its place.
-		expect(existsSync(live(config, "pulso.db"))).toBe(false);
+		// ocicat.db went aside before the failure: nothing was created in its place.
+		expect(existsSync(live(config, "ocicat.db"))).toBe(false);
 		await expect(
 			restoreBackup(config, backup.dir, { now: T0 + 60_000 }),
 		).rejects.toThrow(/restore was interrupted/);
@@ -959,7 +959,7 @@ describe("files-only backups (--files-only)", () => {
 				"utf8",
 			),
 		).toBe("one");
-		expect(await note(live(config, "pulso.db"))).toBe("after");
+		expect(await note(live(config, "ocicat.db"))).toBe("after");
 		expect(result.previous).toBe(
 			live(config, "before-restore-20261115-100100"),
 		);

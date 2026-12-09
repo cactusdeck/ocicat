@@ -116,7 +116,7 @@ describe("readJira", () => {
 		const es = await read(csv);
 		expect(en.projects[0]?.statuses).toEqual([
 			{
-				externalId: "pulso:no-status",
+				externalId: "ocicat:no-status",
 				name: "(no status)",
 				suggestedCategory: "unstarted",
 			},

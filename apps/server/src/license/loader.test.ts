@@ -154,7 +154,7 @@ describe("loadModule", { timeout: 30_000 }, () => {
 		const source = `
 class Parts {
 	#marks = [];
-	async start() { this.#marks.push("start"); globalThis.__pulsoClassMarks = this.#marks; }
+	async start() { this.#marks.push("start"); globalThis.__ocicatClassMarks = this.#marks; }
 	async stop() { this.#marks.push("stop"); }
 }
 export default {
@@ -174,10 +174,11 @@ export default {
 			if (!loaded.ok) throw new Error(loaded.detail.es);
 			const t = await makeTestApp({}, { extension: loaded.ext });
 			await t.extensions.deactivate();
-			const marks = (globalThis as { __pulsoClassMarks?: string[] })
-				.__pulsoClassMarks;
+			const marks = (globalThis as { __ocicatClassMarks?: string[] })
+				.__ocicatClassMarks;
 			expect(marks).toEqual(["start", "stop"]);
-			delete (globalThis as { __pulsoClassMarks?: unknown }).__pulsoClassMarks;
+			delete (globalThis as { __ocicatClassMarks?: unknown })
+				.__ocicatClassMarks;
 		}
 	});
 

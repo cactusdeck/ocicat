@@ -24,10 +24,10 @@ async function boot(publicUrl = "https://pulso.test") {
 	return { t, ana, anon, ws: setup.body.workspace };
 }
 
-describe("GET /.well-known/pulso.json", () => {
+describe("GET /.well-known/ocicat.json", () => {
 	it("is public, parses as PulsoJson and is cached for a minute", async () => {
 		const { anon } = await boot();
-		const res = await anon.get("/.well-known/pulso.json");
+		const res = await anon.get("/.well-known/ocicat.json");
 		expect(res.status).toBe(200);
 		expect(res.res.headers.get("cache-control")).toBe("public, max-age=60");
 		expect(res.res.headers.get("access-control-allow-origin")).toBe("*");
@@ -44,7 +44,7 @@ describe("GET /.well-known/pulso.json", () => {
 
 	it("says nothing about workspaces, people or the setup", async () => {
 		const { anon, ws } = await boot();
-		const res = await anon.get("/.well-known/pulso.json");
+		const res = await anon.get("/.well-known/ocicat.json");
 		for (const secret of [
 			SETUP_BODY.workspaceName,
 			ws.id,
@@ -57,7 +57,7 @@ describe("GET /.well-known/pulso.json", () => {
 
 	it("builds the URLs from PULSO_PUBLIC_URL, never from Host or X-Forwarded-Host", async () => {
 		const { anon } = await boot();
-		const res = await anon.get("/.well-known/pulso.json", {
+		const res = await anon.get("/.well-known/ocicat.json", {
 			host: "evil.example",
 			"x-forwarded-host": "evil.example",
 			"x-forwarded-proto": "http",
@@ -71,13 +71,13 @@ describe("GET /.well-known/pulso.json", () => {
 	it("requiresHttps is false on localhost and true on https", async () => {
 		const local = await boot("http://localhost:3000");
 		const doc = PulsoJson.parse(
-			(await local.anon.get("/.well-known/pulso.json")).body,
+			(await local.anon.get("/.well-known/ocicat.json")).body,
 		);
 		expect(doc.url).toBe("http://localhost:3000");
 		expect(doc.mcp.requiresHttps).toBe(false);
 		const remote = await boot("https://pulso.example.org/");
 		const doc2 = PulsoJson.parse(
-			(await remote.anon.get("/.well-known/pulso.json")).body,
+			(await remote.anon.get("/.well-known/ocicat.json")).body,
 		);
 		expect(doc2.url).toBe("https://pulso.example.org");
 		expect(doc2.mcp.requiresHttps).toBe(true);
@@ -85,10 +85,10 @@ describe("GET /.well-known/pulso.json", () => {
 
 	it("answers 304 to its own ETag, and the ETag changes with the theme", async () => {
 		const { anon, ana } = await boot();
-		const first = await anon.get("/.well-known/pulso.json");
+		const first = await anon.get("/.well-known/ocicat.json");
 		const etag = first.res.headers.get("etag");
 		expect(etag).toMatch(/^"/);
-		const again = await anon.get("/.well-known/pulso.json", {
+		const again = await anon.get("/.well-known/ocicat.json", {
 			"if-none-match": etag as string,
 		});
 		expect(again.status).toBe(304);
@@ -97,7 +97,7 @@ describe("GET /.well-known/pulso.json", () => {
 		expect(again.res.headers.get("cache-control")).toBe("public, max-age=60");
 
 		await ana.patch("/admin/appearance", { accent: "#0a7a3c" });
-		const after = await anon.get("/.well-known/pulso.json", {
+		const after = await anon.get("/.well-known/ocicat.json", {
 			"if-none-match": etag as string,
 		});
 		expect(after.status).toBe(200);
@@ -114,17 +114,17 @@ describe("GET /.well-known/pulso.json", () => {
 			await putBytes(t, ana, `/workspaces/${ws.id}/appearance/assets`, PNG)
 		).body as BrandAssetDTO;
 		await ana.patch(`/workspaces/${ws.id}/appearance`, { logoDarkId: own.id });
-		const res = await anon.get("/.well-known/pulso.json");
+		const res = await anon.get("/.well-known/ocicat.json");
 		const doc = PulsoJson.parse(res.body);
 		expect(doc.theme.logo).toEqual({ light: logo.url, dark: null });
 		expect(res.text).not.toContain(own.id);
 	});
 });
 
-describe("the sign-in image in pulso.json", () => {
+describe("the sign-in image in ocicat.json", () => {
 	it("carries theme.loginImage, changes the ETag, and /brand/<id> serves it without a session", async () => {
 		const { t, ana, anon } = await boot();
-		const first = await anon.get("/.well-known/pulso.json");
+		const first = await anon.get("/.well-known/ocicat.json");
 		expect(PulsoJson.parse(first.body).theme.loginImage).toBeNull();
 		const etag = first.res.headers.get("etag") as string;
 
@@ -135,7 +135,7 @@ describe("the sign-in image in pulso.json", () => {
 		).body as BrandAssetDTO;
 		await ana.patch("/admin/appearance", { loginImageId: asset.id });
 
-		const after = await anon.get("/.well-known/pulso.json", {
+		const after = await anon.get("/.well-known/ocicat.json", {
 			"if-none-match": etag,
 		});
 		expect(after.status).toBe(200);
@@ -261,7 +261,7 @@ describe("GET /brand/favicon", () => {
 		expect(set.status).toBe(302);
 		expect(set.headers.get("location")).toBe(`/brand/${fav.id}`);
 		expect(set.headers.get("cache-control")).toBe("no-cache");
-		const doc = await anon.get<{ theme: ThemeDTO }>("/.well-known/pulso.json");
+		const doc = await anon.get<{ theme: ThemeDTO }>("/.well-known/ocicat.json");
 		expect(doc.body.theme.favicon).toBe(`/brand/${fav.id}`);
 	});
 });
@@ -291,7 +291,7 @@ describe("index.html carries the installation's name and the favicon's version",
 	const PAGE = [
 		"<!doctype html><html><head>",
 		'<meta charset="UTF-8" />',
-		'<meta name="pulso-name" content="Pulso" />',
+		'<meta name="ocicat-name" content="Pulso" />',
 		'<link rel="icon" href="/brand/favicon" />',
 		"<title>Pulso</title>",
 		'<script src="/theme-init.js"></script>',
@@ -309,7 +309,7 @@ describe("index.html carries the installation's name and the favicon's version",
 		return { t, ana };
 	}
 
-	it("writes the escaped name into <title> and <meta name=pulso-name>, adds ?v= to the favicon, and no inline script", async () => {
+	it("writes the escaped name into <title> and <meta name=ocicat-name>, adds ?v= to the favicon, and no inline script", async () => {
 		const { t, ana } = await bootWeb();
 		const name = `</title><script>alert(1)</script><b>"Taller" & 'Norte'</b>`;
 		expect(
@@ -317,13 +317,13 @@ describe("index.html carries the installation's name and the favicon's version",
 		).toBe(200);
 		const theme = await t
 			.client({ origin: null })
-			.get<ThemeDTO>("/.well-known/pulso.json")
+			.get<ThemeDTO>("/.well-known/ocicat.json")
 			.then((r) => (r.body as unknown as { theme: ThemeDTO }).theme);
 		const html = await (await t.app.request("/some/route")).text();
 		const escaped =
 			"&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;b&gt;&quot;Taller&quot; &amp; &#39;Norte&#39;&lt;/b&gt;";
 		expect(html).toContain(`<title>${escaped}</title>`);
-		expect(html).toContain(`<meta name="pulso-name" content="${escaped}" />`);
+		expect(html).toContain(`<meta name="ocicat-name" content="${escaped}" />`);
 		expect(html).toContain(`href="/brand/favicon?v=${theme.version}"`);
 		expect(html).not.toContain("<b>");
 		expect(html).not.toContain("</title><script>");
@@ -363,7 +363,7 @@ describe("index.html carries the installation's name and the favicon's version",
 		const renamed = await page();
 		expect(renamed).toContain("<title>Other Name</title>");
 		expect(renamed).toContain(
-			'<meta name="pulso-name" content="Other Name" />',
+			'<meta name="ocicat-name" content="Other Name" />',
 		);
 		expect(version(renamed)).not.toBe(version(first));
 		// Same name, new theme version: the favicon address moves.

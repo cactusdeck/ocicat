@@ -13,7 +13,7 @@ import {
 } from "./connect";
 
 const PAGE = "/w/acme/settings/agents";
-const SECRET_RE = /^pulso_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/;
+const SECRET_RE = /^ocicat_pat_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/;
 const URL_MCP = `${window.location.origin}/mcp`;
 
 afterEach(() => vi.restoreAllMocks());
@@ -90,7 +90,7 @@ describe("the created secret", () => {
 			const held = [...caches]
 				.flatMap((c) => c.getAll())
 				.filter((m) =>
-					JSON.stringify(m.state.data ?? null).includes("pulso_pat_"),
+					JSON.stringify(m.state.data ?? null).includes("ocicat_pat_"),
 				);
 			expect(held).toEqual([]);
 		});
@@ -169,7 +169,7 @@ describe("the token list: revoke dialog", () => {
 });
 
 describe("snippets carry the secret, or a placeholder", () => {
-	const SECRET = "pulso_pat_AbCd1234_0123456789abcdefghijklmnopqrstuv";
+	const SECRET = "ocicat_pat_AbCd1234_0123456789abcdefghijklmnopqrstuv";
 	const url = URL_MCP;
 
 	it("injects the secret into every snippet", () => {

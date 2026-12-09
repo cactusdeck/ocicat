@@ -38,7 +38,7 @@ afterEach(async () => {
  */
 export async function tempPgDatabase(): Promise<string> {
 	if (!PG_TEST_URL) throw new Error("PULSO_TEST_PG_URL is not set");
-	const name = `pulso_t_${randomBytes(6).toString("hex")}`;
+	const name = `ocicat_t_${randomBytes(6).toString("hex")}`;
 	const admin = postgres(PG_TEST_URL, { max: 1, onnotice: () => {} });
 	try {
 		await admin.unsafe(`CREATE DATABASE "${name}"`);
@@ -69,7 +69,7 @@ export function filesUnder(dir: string): string[] {
 
 /**
  * A valid `Config` in a fresh temp data directory: SQLite in
- * `<dataDir>/pulso.db` (also when `overrides` moves `dataDir`) unless
+ * `<dataDir>/ocicat.db` (also when `overrides` moves `dataDir`) unless
  * `overrides.database` says otherwise.
  */
 /** The test apps' public URL unless a test sets another: https, as an installation. */
@@ -81,7 +81,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
 		publicUrl: TEST_PUBLIC_URL,
 		port: 3000,
 		dataDir,
-		database: { dialect: "sqlite", path: join(dataDir, "pulso.db") },
+		database: { dialect: "sqlite", path: join(dataDir, "ocicat.db") },
 		smtp: null,
 		google: null,
 		github: null,

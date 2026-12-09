@@ -24,7 +24,7 @@ The folder name (`20261116-060236`) is the backup's **stamp**: year, month, day,
 
 ### What it includes
 
-- The **database** (`pulso.db`), with the tasks, the people, the settings and the appearance.
+- The **database** (`ocicat.db`), with the tasks, the people, the settings and the appearance.
 - The **encryption key** (`secret.key`). Without it, the stored secrets (for example those of the **webhooks**, the notices Pulso sends to another web address when something changes) cannot be read: Pulso starts with a new key and **pauses the webhooks** until you change their secrets. The **GitHub integrations** do not work either: they answer `404` to every notice from GitHub until you use **Rotate secret** on each one (Integrations → GitHub) and paste the new secret into the repository's webhook. The **license key** cannot be read either: paste it again in Administration → License.
 - The **files** (`files/`): the attachments and the logos, if they are stored on disk.
 - The **module** installed in Administration → License (`extensions/module.pulsomod`), if there is one (with S3 too: it lives on the data disk). On restore, the module ends up as it was in the backup: if the backup had none, the current one is set aside. The license key goes in the database, encrypted with `secret.key`: it is read with the one from the same backup. See [License and module](../license.md).
@@ -137,7 +137,7 @@ How to fix it, with the container stopped (`docker compose stop pulso`):
    ```
 
    You will see four things: `previous` (the folder with what was there before and has already been set aside), `staging` (the prepared copy), `aside` (what has already been set aside) and `placed` (what has already been put in place from the copy).
-2. Decide which to keep: **the backup** or **what was there before**. `/data` has to end up with `pulso.db`, `secret.key` and `files/` **from only one of the two folders**, without the `pulso.db-wal` or `pulso.db-shm` of the other. Move what you need with `docker compose run --rm --no-deps pulso mv …`. Delete nothing else until you have checked it.
+2. Decide which to keep: **the backup** or **what was there before**. `/data` has to end up with `ocicat.db`, `secret.key` and `files/` **from only one of the two folders**, without the `ocicat.db-wal` or `ocicat.db-shm` of the other. Move what you need with `docker compose run --rm --no-deps pulso mv …`. Delete nothing else until you have checked it.
 3. Delete the file and start:
 
    ```sh
@@ -147,7 +147,7 @@ How to fix it, with the container stopped (`docker compose stop pulso`):
 
 ### Undo a restore that already finished
 
-If you restored and the backup was not the one you wanted, what was there before is still in `/data/before-restore-<stamp>`. **Undoing it is manual** (there is no command for it and no manifest): with Pulso stopped, move `pulso.db`, `secret.key`, `files/` and `database.json` from that folder to `/data` (setting aside what is there now first) with `docker compose run --rm --no-deps pulso mv …`. If you do not move `database.json`, delete the one in `/data`: it says which database the files belong to and, if it does not match, Pulso does not start (see below). If in doubt, back up what is there now first.
+If you restored and the backup was not the one you wanted, what was there before is still in `/data/before-restore-<stamp>`. **Undoing it is manual** (there is no command for it and no manifest): with Pulso stopped, move `ocicat.db`, `secret.key`, `files/` and `database.json` from that folder to `/data` (setting aside what is there now first) with `docker compose run --rm --no-deps pulso mv …`. If you do not move `database.json`, delete the one in `/data`: it says which database the files belong to and, if it does not match, Pulso does not start (see below). If in doubt, back up what is there now first.
 
 ## The data folder belongs to one database
 
@@ -166,6 +166,6 @@ If you restored and the backup was not the one you wanted, what was there before
 
 If the new version brings database changes, **Pulso first saves a copy of the database** (only with SQLite: with PostgreSQL there is no copy beforehand, see [PostgreSQL](postgresql.md#upgrade)) in `/data/backups/` (a file `pulso-<date>-pre-<migration>.db`, where `<migration>` is the name of the first pending migration; the last 5 are kept) and then migrates. It does the same before applying the migrations of the module in Administration → License: those copies are called `pulso-<date>-pre-ext-<id>.db` (with the module's id) and have **their own limit of 5**, so module upgrades never delete the copies made before upgrading Pulso. That copy is of the database only, not of the attachments or the logos. A database from a **newer** version than the image's is not opened: Pulso stops with a message instead of damaging it.
 
-Versions before 1.0 kept the session in the `pulso_session` cookie with https too; now, with https, it goes in `__Host-pulso_session` ([Session cookie](configuration.md#session-cookie)). When you upgrade from one of them **everyone has to sign in again once**. The same happens if you change `PULSO_PUBLIC_URL` from `http://` to `https://` or the other way round. A Google or GitHub sign-in that is halfway through while you update (its state cookie is now `__Host-pulso_oauth` on https) comes back as expired: start it again.
+Versions before 1.0 kept the session in the `ocicat_session` cookie with https too; now, with https, it goes in `__Host-ocicat_session` ([Session cookie](configuration.md#session-cookie)). When you upgrade from one of them **everyone has to sign in again once**. The same happens if you change `PULSO_PUBLIC_URL` from `http://` to `https://` or the other way round. A Google or GitHub sign-in that is halfway through while you update (its state cookie is now `__Host-ocicat_oauth` on https) comes back as expired: start it again.
 
 To pin a specific version instead of `latest`, put `PULSO_IMAGE=ghcr.io/cactusdeck/pulso:<version>` in `.env`.

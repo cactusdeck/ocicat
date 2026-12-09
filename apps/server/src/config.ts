@@ -19,7 +19,7 @@ export type S3Config = {
 	region: string;
 	accessKeyId: string;
 	secretAccessKey: string;
-	/** Always ends with `/` (no leading one), e.g. `pulso/`. */
+	/** Always ends with `/` (no leading one), e.g. `ocicat/`. */
 	prefix: string;
 	/** `https://host/bucket/key` (true) or `https://bucket.host/key` (false). */
 	pathStyle: boolean;
@@ -37,7 +37,7 @@ export type Config = {
 	/** Public origin without trailing slash, e.g. `https://boards.example.com`. */
 	publicUrl: string;
 	port: number;
-	/** Absolute directory holding `pulso.db` (with SQLite), `secret.key`, `files/` and `backups/`. */
+	/** Absolute directory holding `ocicat.db` (with SQLite), `secret.key`, `files/` and `backups/`. */
 	dataDir: string;
 	database: DatabaseConfig;
 	smtp: SmtpConfig | null;
@@ -258,7 +258,7 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 		throw new ConfigError(
 			`PULSO_S3_PATH_STYLE must be 1 (bucket in the path) or 0 (bucket in the host); got “${style}”. Example: PULSO_S3_PATH_STYLE=1`,
 		);
-	const prefix = (get("PULSO_S3_PREFIX") ?? "pulso/")
+	const prefix = (get("PULSO_S3_PREFIX") ?? "ocicat/")
 		.replace(/^\/+/, "")
 		.replace(/\/*$/, "/");
 	if (
@@ -269,7 +269,7 @@ export function parseS3Config(env: NodeJS.ProcessEnv): S3Config | null {
 			.some((seg) => seg === "" || seg === "." || seg === "..")
 	)
 		throw new ConfigError(
-			"PULSO_S3_PREFIX cannot have empty, “.” or “..” segments. Example: PULSO_S3_PREFIX=pulso/",
+			"PULSO_S3_PREFIX cannot have empty, “.” or “..” segments. Example: PULSO_S3_PREFIX=ocicat/",
 		);
 	return {
 		endpoint: url.origin,
@@ -315,7 +315,7 @@ const DATABASE_EXAMPLE =
 const DEFAULT_POOL = 10;
 
 /**
- * `PULSO_DATABASE_URL` (unset or empty: SQLite in `<dataDir>/pulso.db`) and
+ * `PULSO_DATABASE_URL` (unset or empty: SQLite in `<dataDir>/ocicat.db`) and
  * `PULSO_DATABASE_POOL` (2–50, default 10). A bad URL is never repeated: it
  * carries the password.
  */
@@ -325,7 +325,7 @@ function parseDatabase(
 ): DatabaseConfig {
 	const pool = parsePool(env.PULSO_DATABASE_POOL);
 	const url = env.PULSO_DATABASE_URL?.trim();
-	if (!url) return { dialect: "sqlite", path: join(dataDir, "pulso.db") };
+	if (!url) return { dialect: "sqlite", path: join(dataDir, "ocicat.db") };
 	if (!/^postgres(ql)?:\/\//i.test(url))
 		throw new ConfigError(
 			`PULSO_DATABASE_URL must start with postgres:// or postgresql:// (for SQLite, leave it unset). Example: ${DATABASE_EXAMPLE}`,

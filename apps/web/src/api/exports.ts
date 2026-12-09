@@ -7,7 +7,7 @@ import { API_BASE } from "./client";
  */
 export type ExportFormat = "json" | "csv";
 
-/** The whole workspace (its admins): JSON `pulso-export` or CSV, one row per task. */
+/** The whole workspace (its admins): JSON `ocicat-export` or CSV, one row per task. */
 export const workspaceExportUrl = (ws: string, format: ExportFormat) =>
 	`${API_BASE}/workspaces/${encodeURIComponent(ws)}/export.${format}`;
 
