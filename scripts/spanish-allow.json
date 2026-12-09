@@ -1961,6 +1961,11 @@
 			"path": "CLA.md",
 			"text": "[Español](CLA.es.md)",
 			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "README.md",
+			"text": "[Español](README.es.md) · [Product page](https://cactusdeck.com/ocicat/) · [Live demo](https://ocicat.cactusdeck.com)",
+			"why": "the link to the Spanish page, named in its own language"
 		}
 	]
 }

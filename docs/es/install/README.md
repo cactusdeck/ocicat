@@ -133,6 +133,6 @@ MCP es el estándar con el que los asistentes de IA (como Claude) usan herramien
 https://<tu dominio>/mcp
 ```
 
-En claude.ai, en la configuración de conectores, añade un conector personalizado con esa dirección y autoriza el acceso cuando Ocicat te lo pida iniciando sesión. Los permisos de lo que el asistente puede hacer son los de tu cuenta.
+En claude.ai, en la configuración de conectores, añade un conector personalizado con esa dirección y autoriza el acceso cuando Ocicat te lo pida iniciando sesión. Los permisos de lo que el asistente puede hacer son los de tu cuenta. Para Claude Desktop, Claude Code, Cursor, VS Code, Windsurf y otros clientes, mira las [guías de MCP](../mcp/README.md).
 
 Si no conecta, mira [Problemas frecuentes](troubleshooting.md#el-mcp-no-conecta-desde-claudeai).

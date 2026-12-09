@@ -1,16 +1,52 @@
+<p align="center">
+  <img src="docs/images/ocicat-mark.svg" alt="Ocicat" width="96" height="96">
+</p>
+
 # Ocicat
 
-Ocicat is a self-hosted board for planning and tracking work, in the spirit of Jira and Linear. It is open source (AGPL-3.0) and designed to run on a small server.
+[Español](README.es.md) · [Product page](https://cactusdeck.com/ocicat/) · [Live demo](https://ocicat.cactusdeck.com)
+
+Ocicat is a self-hosted board for planning and tracking work, in the spirit of Jira and Linear. It is open source (AGPL-3.0) and designed to run on a small server: one container, your own domain, your data.
 
 Status: version 1.0. The image is published as `ghcr.io/cactusdeck/ocicat:1.0` (amd64 and arm64). What's new and everything else about the product: [cactusdeck.com/ocicat](https://cactusdeck.com/ocicat/).
 
-## Installation
+![A project's board in Ocicat: tasks in columns, with labels, owners and due dates](docs/images/demo-board-en.png)
 
-With Docker, on a server with a domain pointing at it: copy `deploy/.env.example` to `deploy/.env`, set the domain, and `docker compose up -d` in `deploy/` starts Ocicat behind Caddy (automatic https). For Coolify, Easypanel or Railway, which put their own https in front, use `deploy/docker-compose.platform.yml`. The step-by-step guides are in [docs/install/](docs/install/README.md).
+## What it does
+
+- **Plan and track.** Workspaces and projects with a board, a list, a backlog, a timeline and a calendar; cycles, milestones and a roadmap; labels, priorities, epics, comments and an inbox.
+- **Works with AI agents.** Ocicat speaks MCP: an agent such as Claude can search, create, move and comment on tasks, with your own permissions. [Connect one](docs/mcp/README.md).
+- **Fits your tools.** Signed webhooks, a GitHub integration, import from Jira, Linear and Trello, and a full export.
+- **Small and fast.** About 90 MB of memory at rest, measured inside the container. The budgets are tested: a first load under 250 KB of JavaScript, a board of a thousand tasks in under a second.
+- **SQLite or PostgreSQL.** SQLite out of the box; PostgreSQL 16 when you want it.
+- **English and Spanish** interface, light and dark themes.
+
+You can try it without installing anything: the [live demo](https://ocicat.cactusdeck.com) runs entirely in your browser and keeps its data there.
+
+## Install in 5 minutes
+
+You need a small Linux server (1 GB of memory), a domain with an A record pointing at it, and Docker. On the server:
+
+```sh
+git clone https://github.com/cactusdeck/ocicat.git
+cd ocicat/deploy
+sh install.sh
+```
+
+The assistant asks for your domain, writes the configuration, starts Ocicat behind Caddy (automatic https) and prints the setup link. For Coolify, Easypanel or Railway, which put their own https in front, use `deploy/docker-compose.platform.yml`. The step-by-step guides are in [docs/install/](docs/install/README.md).
+
+## Connect an AI agent
+
+Ocicat's MCP address is `https://{your-domain}/mcp`. Most clients sign you in the first time; a token is for those that cannot.
+
+![The scripted agent of the demo creating three tasks over MCP](docs/images/demo-agent-en.png)
+
+One guide per client: [claude.ai](docs/mcp/claude-ai.md), [Claude Desktop](docs/mcp/claude-desktop.md), [Claude Code](docs/mcp/claude-code.md), [Cursor](docs/mcp/cursor.md), [VS Code](docs/mcp/vscode.md), [Windsurf](docs/mcp/windsurf.md) and [any other client](docs/mcp/other-client.md), with the stdio bridge `npx ocicat-mcp --url https://{your-domain}/mcp`.
 
 ## Documentation
 
 - [Installation](docs/install/README.md): install, configuration, backups and upgrades, PostgreSQL, platforms and troubleshooting.
+- [MCP guides](docs/mcp/README.md): connect an AI agent, one guide per client.
 - [Integrations](docs/integrations/webhooks.md): [webhooks](docs/integrations/webhooks.md), [GitHub](docs/integrations/github.md), [import](docs/integrations/import.md) and [export](docs/integrations/export.md).
 - [License and module](docs/license.md), and [extensions](docs/extensions.md) for module authors.
 
@@ -49,6 +85,10 @@ pnpm check:docker --postgres        # also deploy/docker-compose.postgres.yml
 - `OCICAT_TRUST_PROXY` decides whether the client address comes from the right-most `X-Forwarded-For` hop (used for rate limits). Unset (the default) trusts it only when the connection comes from a loopback or private address, which is how a reverse proxy on the same host or network (Caddy, Coolify, Easypanel) reaches Ocicat. `1` always trusts the header, `0` never does. Set `1` only if the proxy is the sole way in; set `0` if Ocicat is reachable directly from the internet and a private-network peer should not be believed.
 - `OCICAT_MIN_FREE_MB` (default 512) is the free space an upload to disk must leave on the volume; lower it only on small volumes.
 - On a fresh instance with a public `OCICAT_PUBLIC_URL`, Ocicat prints one line at boot, `To set up Ocicat, open: <OCICAT_PUBLIC_URL>/setup?token=<token>`, and setup only works through that link. The token lives in memory and changes on every restart. With a `localhost` URL (development) no token is needed.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md). Code is merged only from people who have signed the [contributor license agreement](CLA.md) ([Spanish version](CLA.es.md)); you sign once, with a comment on your first pull request.
 
 ## License
 

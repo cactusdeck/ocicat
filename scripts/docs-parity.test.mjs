@@ -179,3 +179,28 @@ test("the guides name no other product", () => {
 			relative(root, file),
 		);
 });
+
+test("the root pages link only to files that exist, and the READMEs pair up", () => {
+	const roots = [
+		"README.md",
+		"README.es.md",
+		"CONTRIBUTING.md",
+		"CLA.md",
+		"CLA.es.md",
+	];
+	let followed = 0;
+	for (const name of roots) {
+		const file = join(root, name);
+		for (const { href } of links(read(file))) {
+			const path = href.split("#")[0];
+			if (!path) continue;
+			assert.ok(existsSync(resolve(root, path)), `${name} links ${href}`);
+			followed += 1;
+		}
+	}
+	assert.ok(followed > 20, `only ${followed} links were followed`);
+	assert.match(read(join(root, "README.md")), /\]\(README\.es\.md\)/);
+	assert.match(read(join(root, "README.es.md")), /\]\(README\.md\)/);
+	assert.match(read(join(root, "CLA.md")), /^\[Español\]\(CLA\.es\.md\)/);
+	assert.match(read(join(root, "CLA.es.md")), /^\[English\]\(CLA\.md\)/);
+});
