@@ -7,6 +7,7 @@ import {
 } from "@ocicat/shared";
 import { type CSSProperties, useId, useMemo } from "react";
 import { useT } from "../../i18n";
+import { OCICAT_CAT } from "../../ui/BrandMark";
 import { PRIORITY_ICON_COMPONENTS } from "../../ui/icons";
 import styles from "./Appearance.module.css";
 
@@ -132,13 +133,13 @@ function Pane({
 						focusable="false"
 					>
 						<rect width="24" height="24" rx="7" fill="var(--accent)" />
-						<path
-							d="M4.5 12.5h3.4l2.1-5.5 3.8 10 2.1-4.5h3.6"
-							stroke="var(--accent-contrast)"
-							strokeWidth="1.8"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
+						{OCICAT_CAT.map((points) => (
+							<polygon
+								key={points}
+								points={points}
+								fill="var(--accent-contrast)"
+							/>
+						))}
 					</svg>
 				)}
 				<span className={styles.barName}>{name}</span>
