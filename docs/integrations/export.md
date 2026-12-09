@@ -88,7 +88,7 @@ The CSV holds one row per task, with these columns, in this order. The names com
 - It follows RFC 4180 (double quotes, commas, line breaks inside a cell), with every row ending in CRLF and a BOM at the start so that Excel reads accented characters correctly.
 - Assignees and labels are names separated by commas. Epic and parent are references (`OCI-3`).
 - Guests do not get the milestone column.
-- **Formula protection.** A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a single quote in front (`'=1+1`), so that a spreadsheet does not run it as a formula. If you process the CSV with a program, remove that leading quote.
+- **Formula protection.** A cell that a spreadsheet would run as a formula is written with a single quote in front (`'=1+1`): one that starts with `=`, `+`, `-`, `@` (also their full-width forms such as `＝`, and the minus sign `−`, even after blanks or quotes), a tab or a carriage return. A spreadsheet whose list separator is `;` (Excel in Spanish, for one) splits a line at every `;`, a tab or a line break, quotes or not; so each part of a cell after one of those gets the same quote (`x;=1+1` is written `"x;'=1+1"`), and a cell with a `;` or a tab is quoted. If you process the CSV with a program, remove those added quotes.
 
 ## If something is missing
 

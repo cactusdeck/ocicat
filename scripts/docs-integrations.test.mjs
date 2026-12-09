@@ -236,20 +236,29 @@ for (const l of LANGS) {
 		assert.equal(typeof doc.workspace.createdAt, "number");
 		assert.match(read(src), /generatedAt: z\.number\(\)/);
 		assert.doesNotMatch(text, l.badIso);
-		// Every character the CSV protects against formulas is named in the guide.
-		const start = /FORMULA_START = \/\^\[([^\]]+)\]\//.exec(read(src));
-		assert.ok(start, "FORMULA_START not found");
-		const names = {
-			"=": "`=`",
-			"+": "`+`",
-			"-": "`-`",
-			"@": "`@`",
-			"\\t": l.tab,
-			"\\r": l.carriageReturn,
-		};
-		const chars = start[1].replace("\\-", "-").match(/\\[tr]|./g);
-		for (const c of chars)
-			assert.ok(text.includes(names[c]), `the guide omits ${c}`);
+		// Every kind of start the CSV protects against formulas is named in the guide: the ASCII
+		// signs, their full-width forms and the minus sign (one example each), a tab, a carriage
+		// return, and the `;` where a spreadsheet of another list separator splits the line.
+		const code = read(src);
+		const triggers = /const TRIGGERS =\s*"([^"]+)"/.exec(code);
+		assert.ok(triggers, "TRIGGERS not found");
+		assert.ok(triggers[1].startsWith("=+\\\\-@"), "the ASCII signs");
+		for (const form of ["\\\\uFF1D", "\\\\u2212"])
+			assert.ok(triggers[1].includes(form), `TRIGGERS has ${form}`);
+		assert.match(code, /FORMULA_START = new RegExp\(.*\[\\\\t\\\\r\]/);
+		assert.match(code, /const CUTS = \/\(\[;\\t\\r\\n\]\)\//);
+		for (const name of [
+			"`=`",
+			"`+`",
+			"`-`",
+			"`@`",
+			"`＝`",
+			"`−`",
+			"`;`",
+			l.tab,
+			l.carriageReturn,
+		])
+			assert.ok(text.includes(name), `the guide omits ${name}`);
 	});
 }
 

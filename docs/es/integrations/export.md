@@ -88,7 +88,7 @@ El CSV trae una fila por tarea, con estas columnas, en este orden. Los nombres s
 - Sigue el formato RFC 4180 (comillas dobles, comas, saltos de línea dentro de una celda), con cada fila terminada en CRLF y una marca BOM al principio para que Excel lea bien los acentos.
 - Asignadas y etiquetas son nombres separados por coma. Épica y padre son referencias (`OCI-3`).
 - Los invitados no tienen la columna de hitos.
-- **Protección contra fórmulas.** Una celda que empieza por `=`, `+`, `-`, `@` un tabulador o un retorno de carro se escribe con una comilla simple delante (`'=1+1`), para que una hoja de cálculo no la ejecute como fórmula. Si procesas el CSV con un programa, quita esa comilla inicial.
+- **Protección contra fórmulas.** Una celda que una hoja de cálculo ejecutaría como fórmula se escribe con una comilla simple delante (`'=1+1`): la que empieza por `=`, `+`, `-`, `@` (también sus formas de ancho completo como `＝`, y el signo menos `−`, aunque vayan tras espacios o comillas), un tabulador o un retorno de carro. Una hoja de cálculo cuyo separador de listas es `;` (Excel en español, por ejemplo) corta la línea en cada `;`, tabulador o salto de línea, con comillas o sin ellas; por eso cada parte de una celda que sigue a uno de ellos lleva la misma comilla (`x;=1+1` se escribe `"x;'=1+1"`) y una celda con `;` o tabulador va entre comillas. Si procesas el CSV con un programa, quita esas comillas añadidas.
 
 ## Si algo no sale
 
