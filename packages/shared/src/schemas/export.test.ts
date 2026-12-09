@@ -27,7 +27,7 @@ describe("csvCell", () => {
 		expect(csvCell("+x")).toBe("'+x");
 		expect(csvCell("-x")).toBe("'-x");
 		expect(csvCell("@x")).toBe("'@x");
-		expect(csvCell("\tx")).toBe("'\tx");
+		expect(csvCell("\tx")).toBe(`"'\tx"`);
 		expect(csvCell("\rx")).toBe('"\'\rx"');
 		expect(csvCell('=HYPERLINK("http://x","y")')).toBe(
 			`"'=HYPERLINK(""http://x"",""y"")"`,
@@ -35,6 +35,46 @@ describe("csvCell", () => {
 		// Only at the start.
 		expect(csvCell("a=b")).toBe("a=b");
 	});
+
+	it.each([
+		["＝1", "'＝1"],
+		["＠SUM(A1)", "'＠SUM(A1)"],
+		["﹦x", "'﹦x"],
+		["−1", "'−1"],
+		[" =1", "' =1"],
+		['"=1', `"'""=1"`],
+		["\u200b=1", "'\u200b=1"],
+	])("defuses %j, which a spreadsheet would still run: %j", (value, cell) => {
+		expect(csvCell(value)).toBe(cell);
+	});
+
+	// Excel in Spanish (and other readers whose list separator is `;` or a tab) cuts a value
+	// at those, whatever the quotes: each piece that would start a cell is defused too.
+	it.each([
+		["x;=1+1", `"x;'=1+1"`],
+		["x;=1+1;y", `"x;'=1+1;y"`],
+		["a\n=2+2;b", `"a\n'=2+2;b"`],
+		["x;=cmd|' /C calc'!A0;y", `"x;'=cmd|' /C calc'!A0;y"`],
+		["a,@SUM(A1)", `"a,@SUM(A1)"`],
+		["x;-1,5+cmd|' /C calc'!A0;y", `"x;'-1,5+cmd|' /C calc'!A0;y"`],
+		["x\t-1,5+1\ty", `"x\t'-1,5+1\ty"`],
+		["x;-1\t+1;y", `"x;'-1\t'+1;y"`],
+		["x;\u180e=1", `"x;'\u180e=1"`],
+		["a\t－1", `"a\t'－1"`],
+		["a\r\n+1", `"a\r\n'+1"`],
+		['x; "=1', `"x;' ""=1"`],
+		["x;1,5", `"x;1,5"`],
+		["a;b", `"a;b"`],
+		["x|=1", "x|=1"],
+		["a;", `"a;'"`],
+		["a\n", `"a\n'"`],
+		["a\t", `"a\t'"`],
+	])(
+		"%j keeps its separators and defuses what follows them: %j",
+		(value, cell) => {
+			expect(csvCell(value)).toBe(cell);
+		},
+	);
 
 	it("a row joins cells with commas and ends in CRLF", () => {
 		expect(csvRow(["a", "b,c", "=d"])).toBe('a,"b,c",\'=d\r\n');

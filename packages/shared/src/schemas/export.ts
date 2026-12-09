@@ -243,17 +243,78 @@ export const CSV_COLUMNS_EN = [
 /** Index of the milestone column: left out for whoever does not see milestones. */
 export const CSV_MILESTONE_COLUMN = CSV_COLUMNS.indexOf("Hito");
 
-/** What a spreadsheet would run as a formula when a cell starts with it. */
-const FORMULA_START = /^[=+\-@\t\r]/;
+/** The characters a spreadsheet reads as the start of a formula. */
+const TRIGGERS =
+	"=+\\-@\\uFF1D\\uFF0B\\uFF0D\\uFF20\\uFE66\\uFE62\\uFE63\\u2212";
+/**
+ * What a spreadsheet skips before it looks at a cell: blanks, quotes, and the
+ * invisible marks (zero-width, direction controls) that sit before a trigger.
+ */
+const SKIPPED =
+	"\\s\"'\\u00a0\\u3000\\u200b-\\u200f\\u2060\\u202a-\\u202e\\u2066-\\u2069\\u180e\\u0085";
 
 /**
- * One CSV cell (RFC 4180): quoted when it holds a comma, a quote or a line
- * break, quotes doubled. A cell a spreadsheet would read as a formula (`=`,
- * `+`, `-`, `@`, tab or carriage return first) gets a leading `'`.
+ * What a spreadsheet would run as a formula: `= + - @` (or their full-width
+ * and small forms, and the minus sign `−`) first, also after the blanks,
+ * quotes and invisible marks it may skip, and a tab or a carriage return first.
+ */
+const FORMULA_START = new RegExp(`^(?:[${SKIPPED}]*[${TRIGGERS}]|[\\t\\r])`);
+/** The same, for a piece that follows a separator (a tab or a CR is the separator itself). */
+const PIECE_START = new RegExp(`^[${SKIPPED}]*[${TRIGGERS}]`);
+/**
+ * Where a reader that does not take `,` may cut a value: a spreadsheet with
+ * `;` or a tab as its list separator (Excel in Spanish takes `;`) only counts
+ * quotes at the start of a field, so what is quoted for `,` is cut at a `;`,
+ * a tab or a line break. A `,` is no cut (the file is RFC 4180 with `,`: a
+ * reader of it never cuts inside a quoted cell). No piece is spared for
+ * looking like a number: the cell the reader sees is longer than the piece
+ * (`-1,5+cmd|…` in es-ES).
+ */
+const CUTS = /([;\t\r\n])/;
+/** What makes a cell need quotes: RFC 4180's, and `;` and tab (other readers' separators). */
+const NEEDS_QUOTES = /[",;\t\r\n]/;
+/** A cell that begins with a tab or a carriage return holding nothing but what is skipped. */
+const ONLY_SKIPPED = new RegExp(`^[${SKIPPED}]*$`);
+
+/**
+ * `v` with a `'` before every piece that follows a cut and a spreadsheet
+ * would run: one that begins with a trigger, one that is followed by a tab or
+ * a carriage return (that cell would begin with it), and the end of a value
+ * that ends in a `;`, a tab or a line break.
+ */
+function marked(v: string): string {
+	if (!CUTS.test(v)) return v;
+	const tokens = v.split(CUTS);
+	return tokens
+		.map((piece, i) => {
+			if (i % 2 === 1 || i === 0) return piece;
+			const next = tokens[i + 1];
+			const startsCell = next === "\t" || next === "\r";
+			// The closing quote of a value that ends in a `;`, a tab or a line break would open a field.
+			const endsLine =
+				next === undefined &&
+				piece === "" &&
+				/[;\t\r\n]/.test(tokens[i - 1] as string);
+			return PIECE_START.test(piece) ||
+				(startsCell && ONLY_SKIPPED.test(piece)) ||
+				endsLine
+				? `'${piece}`
+				: piece;
+		})
+		.join("");
+}
+
+/**
+ * One CSV cell (RFC 4180, UTF-8): a cell a spreadsheet would read as a formula
+ * gets a leading `'`, and so does every piece of it that a reader with another
+ * separator (`;`, tab, a line cut at a CR) would find as a cell of its own;
+ * then quoted when it holds a comma, a semicolon, a tab, a quote or a line
+ * break, quotes doubled.
  */
 export function csvCell(value: string): string {
-	const safe = FORMULA_START.test(value) ? `'${value}` : value;
-	return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+	const first = FORMULA_START.test(value) ? `'${value}` : value;
+	const safe = marked(first);
+	return NEEDS_QUOTES.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
 /** One CSV record, CRLF-terminated. */
