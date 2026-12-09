@@ -931,6 +931,8 @@ const es = {
 	"shell.asAdmin.joinError": "No se pudo unir al espacio",
 	"admin.title": "Administración",
 	"admin.nav.label": "Secciones de administración",
+	"admin.version": "Ocicat {version}",
+	"admin.whatsNew": "Novedades",
 	"admin.people.title": "Personas",
 	"admin.workspaces.title": "Espacios",
 	"admin.people.description":

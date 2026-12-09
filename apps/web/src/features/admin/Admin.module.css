@@ -148,3 +148,11 @@
 		max-width: none;
 	}
 }
+.version {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-3);
+	margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+	color: var(--text-2);
+	font-size: var(--text-sm);
+}

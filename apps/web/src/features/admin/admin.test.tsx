@@ -71,6 +71,24 @@ describe("who sees the administration", () => {
 	});
 });
 
+describe("the version line", () => {
+	it("shows the version and a what's new link that opens the product page, with no request", async () => {
+		await renderApp("/admin/people", { db: makeAdminDb() });
+		const link = await screen.findByRole("link", { name: /Novedades/ });
+		expect(link).toHaveAttribute("href", "https://cactusdeck.com/ocicat/");
+		expect(link).toHaveAttribute("target", "_blank");
+		expect(link).toHaveAttribute("rel", "noopener noreferrer");
+		expect(screen.getByText("Ocicat 0.0.0")).toBeInTheDocument();
+	});
+
+	it("says it in English too", async () => {
+		await renderApp("/admin/people", { db: makeAdminDb(), locale: "en" });
+		expect(
+			await screen.findByRole("link", { name: /What's new/ }),
+		).toHaveAttribute("href", "https://cactusdeck.com/ocicat/");
+	});
+});
+
 describe("people", () => {
 	it("lists everyone with type, spaces, last seen and status, and filters by name or email", async () => {
 		const { user } = await renderApp("/admin/people", { db: makeAdminDb() });

@@ -924,6 +924,8 @@ const en: Record<keyof typeof es, string> = {
 	"shell.asAdmin.joinError": "Could not join the space",
 	"admin.title": "Administration",
 	"admin.nav.label": "Administration sections",
+	"admin.version": "Ocicat {version}",
+	"admin.whatsNew": "What's new",
 	"admin.people.title": "People",
 	"admin.workspaces.title": "Spaces",
 	"admin.people.description":

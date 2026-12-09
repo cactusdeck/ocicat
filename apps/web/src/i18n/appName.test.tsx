@@ -20,8 +20,8 @@ const keysOf = (locale: Locale) =>
 	Object.keys(APP_NAME_TEXTS[locale]) as MessageKey[];
 /** What stays by name: the line of the server's console, quoted as it prints it. */
 const CONSOLE_LINE = "To set up Ocicat, open:";
-/** Left out of the list on purpose: it goes by `showPoweredBy` (see `BrandParts`). */
-const PRODUCT = ["auth.poweredBy"];
+/** Left out of the list on purpose: `auth.poweredBy` goes by `showPoweredBy` (see `BrandParts`); `admin.version` is the version of Ocicat itself, whatever the extension's brand. */
+const PRODUCT = ["admin.version", "auth.poweredBy"];
 
 function Title() {
 	return <h1>{useT()("auth.setup.title")}</h1>;
