@@ -1912,6 +1912,46 @@
 			"path": "scripts/install-sh.test.mjs",
 			"text": "SÍ",
 			"why": "a Spanish answer under test"
+		},
+		{
+			"path": "docs/mcp/README.md",
+			"text": "[Español](../es/mcp/README.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/mcp/claude-ai.md",
+			"text": "[Español](../es/mcp/claude-ai.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/mcp/claude-code.md",
+			"text": "[Español](../es/mcp/claude-code.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/mcp/claude-desktop.md",
+			"text": "[Español](../es/mcp/claude-desktop.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/mcp/cursor.md",
+			"text": "[Español](../es/mcp/cursor.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/mcp/other-client.md",
+			"text": "[Español](../es/mcp/other-client.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/mcp/vscode.md",
+			"text": "[Español](../es/mcp/vscode.md)",
+			"why": "the link to the Spanish page, named in its own language"
+		},
+		{
+			"path": "docs/mcp/windsurf.md",
+			"text": "[Español](../es/mcp/windsurf.md)",
+			"why": "the link to the Spanish page, named in its own language"
 		}
 	]
 }

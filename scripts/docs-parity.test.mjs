@@ -75,6 +75,8 @@ const PLACEHOLDERS = [
 	["./copias/", "./copies/"],
 	["/backups/vuelta", "/backups/restored"],
 	["<tu dominio>", "<your domain>"],
+	["{tu-dominio}", "{your-domain}"],
+	["<TU_TOKEN>", "<YOUR_TOKEN>"],
 ];
 const inEnglish = (text) =>
 	PLACEHOLDERS.reduce((t, [es, en]) => t.replaceAll(es, en), text);
