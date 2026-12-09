@@ -63,17 +63,22 @@ const card = (scope: Page | Locator, title: string) =>
 
 /**
  * Every drawn row of the list measures `px` in the browser (the first one and those with a line
- * above alike), and they are an editor's rows: each carries its "Mover" button.
+ * above alike), and they are an editor's rows: each carries its "Mover" button. Measured until
+ * the list has settled: the first rows show before the rest of what they draw has loaded (a
+ * loaded machine measured a row at 34 px before the list settled).
  */
 async function expectRowsOf(page: Page, px: number) {
 	const rows = page.locator("li[data-task-id]");
 	await expect(rows.first()).toBeVisible();
 	await expect(rows.first().locator("[data-move-trigger]")).toBeVisible();
-	const heights = await rows.evaluateAll((els) =>
-		els.slice(0, 6).map((el) => el.getBoundingClientRect().height),
-	);
-	expect(heights.length).toBeGreaterThan(1);
-	for (const h of heights) expect(h).toBe(px);
+	const heights = () =>
+		rows.evaluateAll((els) =>
+			els.slice(0, 6).map((el) => el.getBoundingClientRect().height),
+		);
+	expect((await heights()).length).toBeGreaterThan(1);
+	await expect
+		.poll(async () => (await heights()).filter((h) => h !== px))
+		.toEqual([]);
 }
 
 /** The page does not scroll sideways at the current width. */

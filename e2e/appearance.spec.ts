@@ -529,6 +529,44 @@ function watchConsole(page: Page): string[] {
 	return errors;
 }
 
+/**
+ * Waits, from now on, until the page has loaded what it shows and asks for nothing more: its
+ * live connection watches the space (which asks once more for what loaded before it), and no
+ * request to the API is open. Signing out of a page still loading would leave a request after
+ * the session is gone, and the browser writes its 401 to the console.
+ */
+function quietPage(page: Page) {
+	const open = new Set<unknown>();
+	let started = 0;
+	const frames: string[] = [];
+	page.on("request", (request) => {
+		if (!new URL(request.url()).pathname.startsWith("/api/")) return;
+		open.add(request);
+		started++;
+	});
+	for (const event of ["requestfinished", "requestfailed"] as const)
+		page.on(event, (request) => open.delete(request));
+	page.on("websocket", (socket) => {
+		socket.on("framereceived", (frame) => frames.push(String(frame.payload)));
+	});
+	return async () => {
+		await expect
+			.poll(() => frames.some((f) => f.includes('"kind":"watching"')))
+			.toBe(true);
+		// For half a second: nothing open, and nothing new started.
+		await expect
+			.poll(
+				async () => {
+					const seen = started;
+					await page.waitForTimeout(500);
+					return open.size === 0 && started === seen;
+				},
+				{ timeout: 15_000 },
+			)
+			.toBe(true);
+	};
+}
+
 /** The paths of `/brand/…` every request of the page asks for, from now on. */
 function brandRequests(page: Page): string[] {
 	const paths: string[] = [];
@@ -583,7 +621,9 @@ test("the sign-in image: uploaded here, beside the card at 1,280 px after signin
 		expect(imagePath).toMatch(/^\/brand\/[\w-]+$/);
 
 		await test.step("signed out at 1,280 px: the image on the left, the card on the right", async () => {
+			const quiet = quietPage(page);
 			await page.goto(`/w/${slug}/inbox`);
+			await quiet();
 			await page
 				.getByRole("button", {
 					name: t("shell.user.menu", { name: ADMIN.name }),

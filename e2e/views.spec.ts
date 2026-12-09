@@ -203,8 +203,12 @@ test("c. a card dragged with the mouse lands in the third column and the counts 
 			source.y + source.height / 2,
 		);
 		await page.mouse.down();
+		// Onto the card's left quarter, not its middle: the third column's middle is in the band
+		// along the board's right edge where the board scrolls by itself while a card is held
+		// there, by as much as the pointer waits before letting go (a loaded machine: a whole
+		// column), and the card would land in another one.
 		await page.mouse.move(
-			targetCard.x + targetCard.width / 2,
+			targetCard.x + targetCard.width / 4,
 			targetCard.y + targetCard.height / 2,
 			{ steps: 12 },
 		);

@@ -129,13 +129,27 @@ export async function drag(page: Page, source: Locator, target: Locator) {
 	await page.mouse.up();
 }
 
-/** Fails on any serious or critical axe violation of the page, or only of `include` (a selector). */
+/**
+ * Fails on any serious or critical axe violation of the page, or only of `include` (a selector).
+ * The scan reads colors as they are painted: a notice or a dialog halfway through its fade (in,
+ * or out when it closes by itself, maybe while the scan runs) has neither its own colors nor the
+ * page's, and its contrast fails. So the page scans with reduced motion, where every animation
+ * and transition of the app lasts 0.01 ms (apps/web/src/styles/global.css), once the running
+ * ones are done; then motion is as it was.
+ */
 export async function expectNoSeriousViolations(page: Page, include?: string) {
-	const builder = new AxeBuilder({ page });
-	const { violations } = await (include
-		? builder.include(include)
-		: builder
-	).analyze();
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	let violations: Awaited<ReturnType<AxeBuilder["analyze"]>>["violations"];
+	try {
+		await settled(page);
+		const builder = new AxeBuilder({ page });
+		({ violations } = await (include
+			? builder.include(include)
+			: builder
+		).analyze());
+	} finally {
+		await page.emulateMedia({ reducedMotion: null });
+	}
 	const serious = violations.filter(
 		(v) => v.impact === "serious" || v.impact === "critical",
 	);
