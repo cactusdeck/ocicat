@@ -35,7 +35,7 @@ Términos que usan estas guías, con su nombre en la interfaz en inglés:
 3. **Docker** con el plugin Compose. Si no lo tienes, el asistente de instalación te ofrece instalarlo.
 4. Los **puertos 80 y 443** libres en el servidor y abiertos en el cortafuegos (y en el panel de tu proveedor, si tiene uno).
 
-> **Antes de empezar:** la imagen de Ocicat (`ghcr.io/cactusdeck/ocicat`) **todavía no está publicada**; se publicará con la versión 1.0. Hasta entonces, construye la tuya con [Construir la imagen desde el código](#construir-la-imagen-desde-el-código) **antes** de ejecutar el asistente, y pásasela así: `OCICAT_IMAGE=ocicat:local sh install.sh` (el asistente la guarda en `.env`). Con `sudo`, el orden es `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
+> **Antes de empezar:** el asistente descarga solo la imagen publicada (`ghcr.io/cactusdeck/ocicat`). Para usar una imagen construida por ti, constrúyela con [Construir la imagen desde el código](#construir-la-imagen-desde-el-código) **antes** de ejecutar el asistente, y pásasela así: `OCICAT_IMAGE=ocicat:local sh install.sh` (el asistente la guarda en `.env`). Con `sudo`, el orden es `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
 
 ## Instalación con el asistente (lo más fácil)
 
@@ -87,7 +87,7 @@ Ocicat no abre ningún puerto hacia fuera: solo Caddy (que pone el https) llega 
 
 ### La imagen de Ocicat
 
-El `docker-compose.yml` usa la imagen `ghcr.io/cactusdeck/ocicat`. **Todavía no está publicada**: se publicará con la versión 1.0, y entonces `docker compose up -d` la descargará sola. Mientras tanto se construye desde el código (siguiente sección).
+El `docker-compose.yml` usa la imagen publicada `ghcr.io/cactusdeck/ocicat:1.0` (amd64 y arm64), y `docker compose up -d` la descarga sola. La etiqueta `1.0` sigue cada actualización 1.0.x; pasar a la 1.1 es un cambio que haces tú (mira [Actualizar](backups-and-upgrades.md#actualizar)). Si prefieres construir la imagen tú, mira la sección siguiente.
 
 ## Construir la imagen desde el código
 

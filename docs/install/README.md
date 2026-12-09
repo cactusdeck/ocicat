@@ -35,7 +35,7 @@ Terms these guides use, with their name in the Spanish interface:
 3. **Docker** with the Compose plugin. If you do not have it, the install assistant offers to install it.
 4. **Ports 80 and 443** free on the server and open in the firewall (and in your provider's panel, if it has one).
 
-> **Before you start:** the Ocicat image (`ghcr.io/cactusdeck/ocicat`) **is not published yet**; it will be published with version 1.0. Until then, build your own with [Build the image from the source](#build-the-image-from-the-source) **before** running the assistant, and pass it like this: `OCICAT_IMAGE=ocicat:local sh install.sh` (the assistant saves it in `.env`). With `sudo`, the order is `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
+> **Before you start:** the assistant downloads the published image (`ghcr.io/cactusdeck/ocicat`) by itself. To use an image you built instead, build it with [Build the image from the source](#build-the-image-from-the-source) **before** running the assistant, and pass it like this: `OCICAT_IMAGE=ocicat:local sh install.sh` (the assistant saves it in `.env`). With `sudo`, the order is `sudo OCICAT_IMAGE=ocicat:local sh install.sh`.
 
 ## Install with the assistant (the easiest way)
 
@@ -87,7 +87,7 @@ Ocicat opens no port to the outside: only Caddy (which provides https) reaches i
 
 ### The Ocicat image
 
-`docker-compose.yml` uses the image `ghcr.io/cactusdeck/ocicat`. **It is not published yet**: it will be published with version 1.0, and then `docker compose up -d` will download it by itself. Meanwhile you build it from the source (next section).
+`docker-compose.yml` uses the published image `ghcr.io/cactusdeck/ocicat:1.0` (amd64 and arm64), and `docker compose up -d` downloads it by itself. The `1.0` tag follows every 1.0.x update; moving to 1.1 is a change you make yourself (see [Upgrade](backups-and-upgrades.md#upgrade)). If you prefer to build the image yourself, see the next section.
 
 ## Build the image from the source
 

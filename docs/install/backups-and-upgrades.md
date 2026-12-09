@@ -168,4 +168,8 @@ If the new version brings database changes, **Ocicat first saves a copy of the d
 
 With https, the session goes in `__Host-ocicat_session` ([Session cookie](configuration.md#session-cookie)). If you change `OCICAT_PUBLIC_URL` from `http://` to `https://` or the other way round, **everyone has to sign in again once**. A Google or GitHub sign-in that is halfway through while you update (its state cookie is now `__Host-ocicat_oauth` on https) comes back as expired: start it again.
 
-To pin a specific version instead of `latest`, put `OCICAT_IMAGE=ghcr.io/cactusdeck/ocicat:<version>` in `.env`.
+The image tag is `1.0` by default, so `docker compose pull` brings every 1.0.x update and never a newer line by surprise. To pin an exact version, put `OCICAT_IMAGE=ghcr.io/cactusdeck/ocicat:1.0.0` (or the version you want) in `.env`.
+
+### Moving from 1.0 to 1.1
+
+A new minor version is a conscious change. When 1.1 is published: read its notes in the [changelog](../../CHANGELOG.md), make a backup, change the tag in `.env` (`OCICAT_IMAGE=ghcr.io/cactusdeck/ocicat:1.1`) and run `docker compose pull && docker compose up -d`. If you use a signed module (Administration → License), it is built for one line (for example 1.0) and keeps working across 1.0.x; for 1.1, download the module for 1.1 first and upload it after the update.

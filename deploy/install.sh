@@ -259,7 +259,7 @@ main() {
 	# --- 7. Start -----------------------------------------------------------
 	say "Starting Ocicat (the first time it downloads the images; it may take a few minutes)..."
 	if ! docker compose up -d < /dev/null; then
-		fail "Could not start. If the Ocicat image cannot be downloaded (it is not published yet), build one locally from the root of the source (docker build -t ocicat:local --build-arg OCICAT_VERSION=local .) and set OCICAT_IMAGE=ocicat:local in .env; then run docker compose up -d"
+		fail "Could not start. If the Ocicat image cannot be downloaded (or you have no network access to ghcr.io), build one locally from the root of the source (docker build -t ocicat:local --build-arg OCICAT_VERSION=local .) and set OCICAT_IMAGE=ocicat:local in .env; then run docker compose up -d"
 	fi
 
 	# --- 8. Wait for health ------------------------------------------------

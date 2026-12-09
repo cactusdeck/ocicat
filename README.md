@@ -2,7 +2,7 @@
 
 Ocicat is a self-hosted board for planning and tracking work, in the spirit of Jira and Linear. It is open source (AGPL-3.0) and designed to run on a small server.
 
-Status: under construction. Nothing is released yet.
+Status: version 1.0. The image is published as `ghcr.io/cactusdeck/ocicat:1.0` (amd64 and arm64). What's new and everything else about the product: [cactusdeck.com/ocicat](https://cactusdeck.com/ocicat/).
 
 ## Installation
 

@@ -9,7 +9,7 @@
 
 services:
   ocicat:
-    image: ${OCICAT_IMAGE:-ghcr.io/cactusdeck/ocicat:latest}
+    image: ${OCICAT_IMAGE:-ghcr.io/cactusdeck/ocicat:1.0}
     restart: unless-stopped
     init: true
     env_file: .env
