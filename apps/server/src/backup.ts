@@ -96,6 +96,16 @@ const LIVE_ITEMS = [
 	EXTENSIONS,
 	DATABASE_MARK,
 ] as const;
+/**
+ * What SQLite keeps beside the database and deletes itself when the last connection to it
+ * closes: another process's (a backup that ends) or one of this process that libsql closes
+ * only once it is collected. One that is gone when its turn to move comes needs no move.
+ */
+const SQLITE_COMPANIONS: ReadonlySet<string> = new Set([
+	`${DB}-wal`,
+	`${DB}-shm`,
+	`${DB}-journal`,
+]);
 /** What a files-only restore replaces: the database stays as it is. */
 const FILES_ONLY_ITEMS = [KEY, FILES, EXTENSIONS] as const;
 
@@ -759,7 +769,16 @@ export async function restoreBackup(
 		mark();
 		if (present.length > 0) await mkdir(previous, { mode: 0o700 });
 		for (const item of present) {
-			await move(join(dataDir, item), join(previous, item));
+			try {
+				await move(join(dataDir, item), join(previous, item));
+			} catch (err) {
+				if (
+					SQLITE_COMPANIONS.has(item) &&
+					(err as NodeJS.ErrnoException).code === "ENOENT"
+				)
+					continue;
+				throw err;
+			}
 			moved.push(item);
 			mark();
 		}

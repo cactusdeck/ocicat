@@ -768,6 +768,38 @@ describe("restoreBackup", () => {
 		).rejects.toThrow(/is not an Ocicat backup/);
 	});
 
+	it("a -wal or -shm that SQLite deletes while the swap runs counts as moved", async () => {
+		// SQLite deletes them when the last connection to the database closes: a backup of
+		// another process that ends, or a libsql connection of this one collected late.
+		const { config, backup } = await changedAfterBackup();
+		const vanishing = async (from: string, to: string) => {
+			if (from === live(config, "ocicat.db-wal")) rmSync(from);
+			if (from === live(config, "ocicat.db-shm")) rmSync(from);
+			await rename(from, to);
+		};
+		const result = await restoreBackup(config, backup.dir, {
+			now: T0,
+			rename: vanishing,
+		});
+		expect(await note(live(config, "ocicat.db"))).toBe("before");
+		const aside = readdirSync(result.previous ?? "");
+		expect(aside).toContain("ocicat.db");
+		expect(aside).not.toContain("ocicat.db-wal");
+		expect(existsSync(live(config, RESTORE_MARKER))).toBe(false);
+	});
+
+	it("a database file that is gone in the middle of the swap still fails and is undone", async () => {
+		const { config, backup } = await changedAfterBackup();
+		const vanishing = async (from: string, to: string) => {
+			if (from === live(config, "secret.key")) rmSync(from);
+			await rename(from, to);
+		};
+		await expect(
+			restoreBackup(config, backup.dir, { now: T0, rename: vanishing }),
+		).rejects.toThrow(/The current data is as it was/);
+		expect(await note(live(config, "ocicat.db"))).toBe("after");
+	});
+
 	it("a failure in the middle of the swap puts the live data back as it was", async () => {
 		const { config, backup } = await changedAfterBackup();
 		const before = snapshot(config.dataDir);
