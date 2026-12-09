@@ -3,6 +3,9 @@
 // The production server (`dist/main.js` through scripts/start.mjs) by default; `--entry` runs
 // another built entry instead (the license spec's e2e/.build/mainE2e.js, which e2e/run.mjs
 // compiles), and only that one gets the run's test keys (OCICAT_E2E_TRUSTED_KEYS).
+// With OCICAT_E2E_IMAGE (the release gate, e2e/image.mjs), the production server is a container
+// of that image instead, with its own data volume (removed with it) and only the variables the
+// config gives this server (OCICAT_E2E_SERVER_ENV); `--entry` still runs the entry built here.
 // SQLite by default. With --postgres its data lives in a new database `ocicat_e2e_<port>` on the
 // server of OCICAT_TEST_PG_URL (e2e/run.mjs provides it), plus an empty `ocicat_e2e_<port>_own`
 // for a spec that starts a server of its own (`ownServer`); both are dropped on exit. The
@@ -17,6 +20,13 @@ import {
 	dropDatabase,
 	urlFromEnv,
 } from "../scripts/test-postgres.mjs";
+import {
+	containerArgs,
+	containerEnv,
+	imageOf,
+	startContainer,
+	stopContainer,
+} from "./image.mjs";
 
 const port = process.argv[2];
 const onPostgres = process.argv.includes("--postgres");
@@ -52,41 +62,82 @@ if (onPostgres) {
 	await createDatabase(serverUrl, databases[1]);
 }
 
-// The run's test keys reach the e2e entry only, never the production one.
-const { OCICAT_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
-const child = spawn(
-	process.execPath,
-	entry ? [join(root, entry)] : [join(root, "scripts/start.mjs"), "--no-build"],
-	{
-		stdio: "inherit",
-		env: {
-			...inherited,
-			...(entry
-				? {
-						...(keys ? { OCICAT_E2E_TRUSTED_KEYS: keys } : {}),
-						// What scripts/start.mjs gives the production server.
-						OCICAT_WEB_DIR:
-							process.env.OCICAT_WEB_DIR ?? join(root, "apps/web/dist"),
-					}
-				: {}),
-			PORT: port,
-			OCICAT_PUBLIC_URL: `http://localhost:${port}`,
-			OCICAT_DATA_DIR: dataDir,
-			OCICAT_DATABASE_URL: databaseUrl,
-		},
-	},
-);
-
 async function cleanup() {
 	rmSync(dataDir, { recursive: true, force: true });
 	if (onPostgres && serverUrl)
 		for (const name of databases)
 			await dropDatabase(serverUrl, name).catch(() => {});
 }
-for (const signal of ["SIGINT", "SIGTERM"]) {
-	process.on(signal, () => child.kill(signal));
+
+const image = entry ? null : imageOf();
+if (image) {
+	// The container, and its output followed here until it stops; a signal stops it (SIGTERM,
+	// up to 15 s, as Playwright's own wait) and removes it with its volume.
+	const name = `ocicat-e2e-${port}-${process.env.OCICAT_E2E_RUN}`;
+	const values = containerEnv({
+		port,
+		databaseUrl,
+		serverHost: process.env.OCICAT_E2E_SERVER_HOST ?? "127.0.0.1",
+		extra: JSON.parse(process.env.OCICAT_E2E_SERVER_ENV ?? "{}"),
+	});
+	try {
+		startContainer(
+			containerArgs({
+				image,
+				name,
+				port,
+				network: process.env.OCICAT_E2E_NETWORK,
+				run: process.env.OCICAT_E2E_RUN,
+				env: Object.keys(values),
+			}),
+			values,
+		);
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : error);
+		stopContainer(name, 0);
+		await cleanup();
+		process.exit(1);
+	}
+	const logs = spawn("docker", ["logs", "-f", name], { stdio: "inherit" });
+	for (const signal of ["SIGINT", "SIGTERM"])
+		process.on(signal, () => stopContainer(name));
+	logs.on("exit", async () => {
+		stopContainer(name, 0);
+		await cleanup();
+		process.exit(0);
+	});
+} else {
+	// The run's test keys reach the e2e entry only, never the production one.
+	const { OCICAT_E2E_TRUSTED_KEYS: keys, ...inherited } = process.env;
+	const child = spawn(
+		process.execPath,
+		entry
+			? [join(root, entry)]
+			: [join(root, "scripts/start.mjs"), "--no-build"],
+		{
+			stdio: "inherit",
+			env: {
+				...inherited,
+				...(entry
+					? {
+							...(keys ? { OCICAT_E2E_TRUSTED_KEYS: keys } : {}),
+							// What scripts/start.mjs gives the production server.
+							OCICAT_WEB_DIR:
+								process.env.OCICAT_WEB_DIR ?? join(root, "apps/web/dist"),
+						}
+					: {}),
+				PORT: port,
+				OCICAT_PUBLIC_URL: `http://localhost:${port}`,
+				OCICAT_DATA_DIR: dataDir,
+				OCICAT_DATABASE_URL: databaseUrl,
+			},
+		},
+	);
+	for (const signal of ["SIGINT", "SIGTERM"]) {
+		process.on(signal, () => child.kill(signal));
+	}
+	child.on("exit", async (code) => {
+		await cleanup();
+		process.exit(code ?? 0);
+	});
 }
-child.on("exit", async (code) => {
-	await cleanup();
-	process.exit(code ?? 0);
-});

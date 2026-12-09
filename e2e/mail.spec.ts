@@ -160,7 +160,7 @@ test("mail: SMTP from the screen, verification, grouped notices, unsubscribe, pr
 			).toBeVisible();
 			await expect(adminPage.getByText(t("admin.mail.none"))).toBeVisible();
 			const form = adminPage.getByRole("form", { name: t("admin.mail.form") });
-			await form.getByLabel(t("admin.mail.host")).fill("127.0.0.1");
+			await form.getByLabel(t("admin.mail.host")).fill(smtp.host);
 			await form.getByLabel(t("admin.mail.port")).fill(String(smtp.port));
 			await form
 				.getByRole("combobox", { name: t("admin.mail.security") })

@@ -75,6 +75,7 @@ PostgreSQL in the tests. The checks that need a real one use `OCICAT_TEST_PG_URL
 pnpm --filter @ocicat/core test:pg        # core's tests on PostgreSQL in PGlite (no server; same for the server package)
 pnpm --filter @ocicat/core test:postgres  # through postgres-js against OCICAT_TEST_PG_URL (CI's postgres job)
 OCICAT_E2E_DB=sqlite pnpm e2e        # sqlite | postgres | all (unset: all when Docker or OCICAT_TEST_PG_URL is there)
+OCICAT_E2E_IMAGE=<image> pnpm e2e    # on a built image (every spec but license.spec.ts); local, labelled with this commit
 OCICAT_PERF_DB=postgres pnpm check:perf
 pnpm check:rss --postgres           # also --docker --postgres: the image and a postgres:16 on a Docker network
 pnpm check:docker --postgres        # also deploy/docker-compose.postgres.yml

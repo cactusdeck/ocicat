@@ -19,6 +19,16 @@ import {
 import en from "../apps/web/src/i18n/en";
 import es from "../apps/web/src/i18n/es";
 import { type Api, openApi } from "./api";
+import {
+	containerArgs,
+	containerEnv,
+	containerLogs,
+	createVolume,
+	imageOf,
+	removeVolume,
+	startContainer,
+	stopContainer,
+} from "./image.mjs";
 
 type Key = keyof typeof es;
 const dictionaries = { es, en };
@@ -379,7 +389,15 @@ export interface OwnServer {
 	start(): Promise<void>;
 	/** SIGTERM, like a deploy: waits until the process is gone. */
 	stop(): Promise<void>;
+	/** Stops it for good and removes what it kept outside `dataDir` (the image's volume). */
+	remove(): Promise<void>;
 }
+
+/**
+ * The name an Ocicat server of the run gives this machine's loopback, where the specs' receivers
+ * listen: the loopback itself, or the way out of its container on an image (e2e/image.mjs).
+ */
+export const SERVER_HOST = process.env.OCICAT_E2E_SERVER_HOST ?? "127.0.0.1";
 
 /**
  * The database of a spec's own server for the running project: SQLite (`""`), or on a
@@ -397,9 +415,22 @@ export function ownDatabaseUrl(metadata: unknown): string {
 	return url.toString();
 }
 
+/** Waits for `/api/v1/health` of `origin` for up to 30 s, while `alive()` says the server runs. */
+async function answers(origin: string, alive: () => boolean) {
+	for (let i = 0; i < 150; i++) {
+		if (!alive()) throw new Error("the server exited");
+		try {
+			if ((await fetch(`${origin}/api/v1/health`)).ok) return;
+		} catch {}
+		await new Promise((r) => setTimeout(r, 200));
+	}
+	throw new Error("the server did not answer /api/v1/health in 30 s");
+}
+
 /**
  * An Ocicat on its own port that keeps `dataDir` (and its database: SQLite in it, or the
- * PostgreSQL of `databaseUrl`) between `stop()` and `start()`.
+ * PostgreSQL of `databaseUrl`) between `stop()` and `start()`. On an image (OCICAT_E2E_IMAGE,
+ * and no `entry`) it is a container of it, whose data stays in a volume of the run instead.
  */
 export function ownServer(
 	port: number,
@@ -408,6 +439,8 @@ export function ownServer(
 	/** Another server entry than the production one (the license spec's `E2E_ENTRY`). */
 	entry?: string,
 ): OwnServer {
+	const image = entry ? null : imageOf();
+	if (image) return ownContainer(image, port, databaseUrl);
 	const origin = `http://localhost:${port}`;
 	let child: ChildProcess | undefined;
 	// The run's test keys reach the e2e entry only, never the production one.
@@ -433,14 +466,7 @@ export function ownServer(
 				},
 			);
 			child = started;
-			for (let i = 0; i < 150; i++) {
-				if (started.exitCode !== null) throw new Error("the server exited");
-				try {
-					if ((await fetch(`${origin}/api/v1/health`)).ok) return;
-				} catch {}
-				await new Promise((r) => setTimeout(r, 200));
-			}
-			throw new Error("the server did not answer /api/v1/health in 30 s");
+			await answers(origin, () => started.exitCode === null);
 		},
 		async stop() {
 			const running = child;
@@ -453,6 +479,65 @@ export function ownServer(
 			const timer = setTimeout(() => running.kill("SIGKILL"), 15_000);
 			await gone;
 			clearTimeout(timer);
+		},
+		async remove() {
+			await this.stop();
+		},
+	};
+}
+
+/** `ownServer` on the image: one container per start, on one volume of the run. */
+function ownContainer(
+	image: string,
+	port: number,
+	databaseUrl: string,
+): OwnServer {
+	const origin = `http://localhost:${port}`;
+	const run = process.env.OCICAT_E2E_RUN ?? "";
+	const volume = `ocicat-e2e-own-${port}-${run}`;
+	const name = `ocicat-e2e-own-${port}-${run}`;
+	let volumeMade = false;
+	let running = false;
+	return {
+		origin,
+		async start() {
+			if (!volumeMade) createVolume(volume, run);
+			volumeMade = true;
+			const values = containerEnv({
+				port,
+				databaseUrl,
+				serverHost: SERVER_HOST,
+			});
+			startContainer(
+				containerArgs({
+					image,
+					name,
+					port,
+					network: process.env.OCICAT_E2E_NETWORK,
+					run,
+					volume,
+					env: Object.keys(values),
+				}),
+				values,
+			);
+			running = true;
+			try {
+				await answers(origin, () => running);
+			} catch (error) {
+				throw new Error(
+					`${error instanceof Error ? error.message : error}:\n${containerLogs(name)}`,
+				);
+			}
+		},
+		async stop() {
+			if (!running) return;
+			running = false;
+			stopContainer(name);
+		},
+		async remove() {
+			await this.stop();
+			if (volumeMade) removeVolume(volume);
+			volumeMade = false;
 		},
 	};
 }
@@ -538,7 +623,8 @@ export async function startReceiver(): Promise<Receiver> {
 	);
 	const { port } = server.address() as { port: number };
 	return {
-		url: `http://127.0.0.1:${port}`,
+		// As the server reaches it (on an image, from its container).
+		url: `http://${SERVER_HOST}:${port}`,
 		next(match, timeoutMs = 60_000) {
 			return new Promise((resolve, reject) => {
 				const check = () => {
@@ -582,6 +668,8 @@ export interface ReceivedMail {
 }
 
 export interface SmtpReceiver {
+	/** Where the server reaches it (on an image, from its container): the screen's host and port. */
+	host: string;
 	port: number;
 	/** Every message received so far, in order. */
 	messages: ReceivedMail[];
@@ -736,6 +824,7 @@ export async function startSmtpReceiver(): Promise<SmtpReceiver> {
 	);
 	const { port } = server.address() as { port: number };
 	return {
+		host: SERVER_HOST,
 		port,
 		messages,
 		next(match, timeoutMs = 60_000) {

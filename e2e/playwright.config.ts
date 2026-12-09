@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { imageOf } from "./image.mjs";
 
 // No page snapshot in error-context.md: on a failure Playwright writes the page's ARIA tree
 // there, and a page with a public link or a token in a field (Compartir, Agentes) would leave
@@ -48,12 +49,21 @@ const databases =
 const onSqlite = databases !== "postgres";
 const onPostgres = databases !== "sqlite";
 
+// The release gate (e2e/image.mjs): with OCICAT_E2E_IMAGE every server but the license spec's
+// is a container of that image (serve.mjs), given only the variables of its `env` below.
+const image = imageOf();
+
 type Metadata = {
 	locale: (typeof locales)[number];
 	theme: (typeof themes)[number];
 	/** PostgreSQL servers: the empty database a spec's own server uses (`ownServer`). */
 	ownDatabase?: string;
+	/** What serves it: the server built here, the image (OCICAT_E2E_IMAGE) or the e2e entry. */
+	runsOn: "source" | "image" | "entry";
 };
+
+/** What a server without an `entry` runs on. */
+const runsOn = image ? "image" : "source";
 
 type Server = {
 	port: number;
@@ -103,8 +113,8 @@ function chainServer(
 ): Server {
 	const use = projectUse(port, locale, theme);
 	const metadata: Metadata = postgres
-		? { locale, theme, ownDatabase: ownDatabase(port) }
-		: { locale, theme };
+		? { locale, theme, ownDatabase: ownDatabase(port), runsOn }
+		: { locale, theme, runsOn };
 	return {
 		port,
 		postgres,
@@ -144,7 +154,7 @@ function mailServer(
 				name,
 				testMatch: "mail.spec.ts",
 				use: projectUse(port, locale, theme),
-				metadata: { locale, theme },
+				metadata: { locale, theme, runsOn },
 			},
 		],
 	};
@@ -168,7 +178,7 @@ function burstServer(
 				name,
 				testMatch: "burst.spec.ts",
 				use: projectUse(port, locale, theme),
-				metadata: { locale, theme },
+				metadata: { locale, theme, runsOn },
 			},
 		],
 	};
@@ -204,8 +214,8 @@ function licenseServer(
 				testMatch: "license.spec.ts",
 				use: projectUse(port, locale, theme),
 				metadata: postgres
-					? { locale, theme, ownDatabase: ownDatabase(port) }
-					: { locale, theme },
+					? { locale, theme, ownDatabase: ownDatabase(port), runsOn: "entry" }
+					: { locale, theme, runsOn: "entry" },
 			},
 		],
 	};
@@ -293,7 +303,10 @@ export default defineConfig({
 	webServer: allServers.map((s) => ({
 		command: `node e2e/serve.mjs ${s.port}${s.postgres ? " --postgres" : ""}${s.entry ? ` --entry ${s.entry}` : ""}`,
 		cwd: "..",
-		env: s.env,
+		env:
+			image && !s.entry
+				? { ...s.env, OCICAT_E2E_SERVER_ENV: JSON.stringify(s.env) }
+				: s.env,
 		url: `http://localhost:${s.port}/api/v1/health`,
 		reuseExistingServer: false,
 		timeout: 60_000,

@@ -9,7 +9,11 @@
 // For the e2e (not the budgets) it also compiles the e2e server entry and signs the sample
 // module and a license key with pairs made in memory for this run (e2e/license.mjs); the signed
 // files live in a temporary folder removed at the end, also on Ctrl-C.
+// OCICAT_E2E_IMAGE=<image> (the release gate, e2e/image.mjs): the e2e's servers are containers of
+// that image (it must be here and built from these sources), but the license spec's; they and
+// their volumes go at the end, also on Ctrl-C.
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +23,14 @@ import {
 	postgresSource,
 	urlFromEnv,
 } from "../scripts/test-postgres.mjs";
+import {
+	checkImage,
+	IMAGE_EXCLUDED_SPECS,
+	imageOf,
+	networkFor,
+	onDockerDesktop,
+	removeRun,
+} from "./image.mjs";
 import { prepareLicenseRun } from "./license.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -32,7 +44,11 @@ const env = { ...process.env };
 let source = null;
 let license = null;
 let child = null;
+/** The id the image mode's containers and volumes are labelled with (e2e/image.mjs). */
+let imageRun = null;
 const stop = () => {
+	if (imageRun) removeRun(imageRun);
+	imageRun = null;
 	source?.stop();
 	source = null;
 	license?.cleanup();
@@ -87,6 +103,41 @@ if (perf) {
 	if (picked.note) console.log(picked.note);
 	env.OCICAT_E2E_DB = picked.db;
 	needsPostgres = picked.db !== "sqlite";
+}
+
+const image = imageOf(env);
+if (image) {
+	if (perf) {
+		console.error(
+			"OCICAT_E2E_IMAGE is for the e2e: the budgets measure the server built here.",
+		);
+		process.exit(2);
+	}
+	if (!hasDocker()) {
+		console.error(`OCICAT_E2E_IMAGE=${image} needs Docker.`);
+		process.exit(2);
+	}
+	let revision;
+	let network;
+	try {
+		revision = checkImage(image, root);
+		network = networkFor({
+			desktop: onDockerDesktop(),
+			asked: env.OCICAT_E2E_IMAGE_NETWORK,
+		});
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : error);
+		process.exit(2);
+	}
+	imageRun = `${process.pid}-${randomBytes(3).toString("hex")}`;
+	Object.assign(env, {
+		OCICAT_E2E_RUN: imageRun,
+		OCICAT_E2E_NETWORK: network.mode,
+		OCICAT_E2E_SERVER_HOST: network.serverHost,
+	});
+	console.log(
+		`On the image ${image} (built from ${revision.slice(0, 12)}, ${network.mode} network): every spec but ${IMAGE_EXCLUDED_SPECS.join(", ")}, which runs on the e2e entry built here.`,
+	);
 }
 
 if (needsPostgres) {

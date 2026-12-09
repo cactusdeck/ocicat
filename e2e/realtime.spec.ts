@@ -414,7 +414,7 @@ test("e. when the server restarts the notice appears and goes by itself, and a l
 	} finally {
 		await beto?.context.close();
 		await adaApi?.dispose();
-		await server?.stop();
+		await server?.remove();
 		rmSync(dataDir, { recursive: true, force: true });
 	}
 });
