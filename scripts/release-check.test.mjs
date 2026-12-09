@@ -47,7 +47,11 @@ after(() => {
 	for (const dir of temps) rmSync(dir, { recursive: true, force: true });
 });
 
-const git = (dir, args, identity = "Release Test <release@example.com>") => {
+const IDENTITY = "Release Test <release@example.com>";
+const identitiesFile = (identities) =>
+	`${JSON.stringify({ identities }, null, "\t")}\n`;
+
+const git = (dir, args, identity = IDENTITY) => {
 	const [, name, email] = identity.match(/^(.*) <(.*)>$/);
 	return execFileSync("git", args, {
 		cwd: dir,
@@ -119,6 +123,7 @@ function makeRepo({ version = "1.0.0-rc.1", keys, files = {} } = {}) {
 		"apps/server/src/license/keys.ts": keys ?? keysWith({}),
 		Dockerfile: `ARG NODE_IMAGE=node:22${DIGEST}\nFROM \${NODE_IMAGE} AS build\nFROM build AS again\nFROM \${NODE_IMAGE}\n`,
 		"deploy/docker-compose.yml": `services:\n  app:\n    image: \${OCICAT_IMAGE:-${PRODUCT.image}:latest}\n  caddy:\n    image: caddy:2${DIGEST}\n`,
+		"scripts/release-identities.json": identitiesFile([IDENTITY]),
 		...files,
 	};
 	for (const [name, content] of Object.entries(all)) write(dir, name, content);
@@ -379,25 +384,113 @@ test("history rules fail on a shallow clone instead of passing on part of the hi
 	assert.match(r.err, /history_secrets: .*shallow/);
 });
 
-test("identities: counted per identity, never failing, mail masked in CI", async () => {
-	const keys = keysWith({
-		license: [await trustedEntry()],
-		module: [await trustedEntry()],
-	});
-	const dir = makeRepo({ version: "1.0.0", keys });
+test("identities: a candidate only counts them, mail masked in CI", () => {
+	const dir = makeRepo();
 	commit(dir, "chore: two", "Another One <another@example.org>");
 	commit(dir, "chore: three", "Another One <another@example.org>");
-	const local = run(dir, ["--production"]);
+	const local = run(dir);
 	assert.equal(local.code, 0, local.err);
 	assert.match(
 		local.out,
 		/Another One <another@example\.org>: 2 authored, 2 committed/,
 	);
-	const ci = run(dir, ["--production"], { CI: "true" });
+	const ci = run(dir, [], { CI: "true" });
 	assert.equal(ci.code, 0);
 	assert.ok(!ci.out.includes("another@example.org"));
 	assert.ok(!ci.out.includes("release@example.com"));
 	assert.match(ci.out, /Another One <\*\*\*>: 2 authored/);
+});
+
+async function productionRepo() {
+	const keys = keysWith({
+		license: [await trustedEntry()],
+		module: [await trustedEntry()],
+	});
+	return makeRepo({ version: "1.0.0", keys });
+}
+
+test("identities: with --production every author and committer is a listed one", async () => {
+	const dir = await productionRepo();
+	commit(dir, "chore: two", "Another One <another@example.org>");
+	const r = run(dir, ["--production"]);
+	assert.equal(r.code, 1);
+	assert.deepEqual(r.rules, ["identities"]);
+	assert.match(
+		r.err,
+		/identities: Another One <another@example\.org> \(1 authored, 1 committed\) is not in scripts\/release-identities\.json/,
+	);
+	const ci = run(dir, ["--production"], { CI: "true" });
+	assert.deepEqual(ci.rules, ["identities"]);
+	assert.ok(!ci.err.includes("another@example.org"));
+
+	write(
+		dir,
+		"scripts/release-identities.json",
+		identitiesFile([IDENTITY, "Another One <another@example.org>"]),
+	);
+	commit(dir, "chore: list it");
+	assert.equal(run(dir, ["--production"]).code, 0);
+});
+
+test("identities: a committer alone that is not listed fails too", async () => {
+	const dir = await productionRepo();
+	write(dir, "x.txt", "x");
+	git(dir, ["add", "-A"]);
+	execFileSync("git", ["commit", "-q", "-m", "chore: x"], {
+		cwd: dir,
+		stdio: "pipe",
+		env: {
+			...process.env,
+			GIT_CONFIG_GLOBAL: "/dev/null",
+			GIT_CONFIG_NOSYSTEM: "1",
+			GIT_AUTHOR_NAME: "Release Test",
+			GIT_AUTHOR_EMAIL: "release@example.com",
+			GIT_COMMITTER_NAME: "Some Committer",
+			GIT_COMMITTER_EMAIL: "committer@example.org",
+		},
+	});
+	const r = run(dir, ["--production"]);
+	assert.deepEqual(r.rules, ["identities"]);
+	assert.match(
+		r.err,
+		/Some Committer <committer@example\.org> \(0 authored, 1 committed\)/,
+	);
+});
+
+test("identities: the tagger of an annotated tag is checked too", async () => {
+	const dir = await productionRepo();
+	git(
+		dir,
+		["tag", "-a", "v1.0.0", "-m", "Release"],
+		"A Tagger <tagger@example.org>",
+	);
+	const r = run(dir, ["--production"]);
+	assert.deepEqual(r.rules, ["identities"]);
+	assert.match(
+		r.err,
+		/A Tagger <tagger@example\.org> \(0 authored, 0 committed, 1 tagged\)/,
+	);
+	// A lightweight tag carries no identity.
+	const light = await productionRepo();
+	git(light, ["tag", "v1.0.0"], "A Tagger <tagger@example.org>");
+	assert.equal(run(light, ["--production"]).code, 0);
+});
+
+test("identities: --production without a readable list fails", async () => {
+	for (const content of [
+		null,
+		"not json",
+		identitiesFile([]),
+		identitiesFile(["no mail"]),
+	]) {
+		const dir = await productionRepo();
+		if (content === null) rmSync(join(dir, "scripts/release-identities.json"));
+		else write(dir, "scripts/release-identities.json", content);
+		commit(dir, "chore: list");
+		const r = run(dir, ["--production"]);
+		assert.deepEqual(r.rules, ["identities"], String(content));
+		assert.match(r.err, /release-identities\.json cannot be read/);
+	}
 });
 
 // macOS's /tmp is a link: a gate that does nothing through one would read as green.

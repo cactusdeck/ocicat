@@ -9,7 +9,9 @@
 //                   is pinned by digest
 //   history_private no private name was ever added (any branch, commit or tag message, path)
 //   history_secrets no private key or token was ever added
-//   identities      information only: commits per author and committer (mail masked in CI)
+//   identities      commits per author and committer (mail masked in CI); with --production
+//                   every one must be listed in scripts/release-identities.json (the published
+//                   identity), otherwise information only
 import { execFileSync, spawn } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -27,6 +29,8 @@ const PACKAGES = [
 	"packages/mcp-bridge/package.json",
 ];
 const KEYS_FILE = "apps/server/src/license/keys.ts";
+/** The identities a released history may carry as author or committer (`--production`). */
+export const IDENTITIES_FILE = "scripts/release-identities.json";
 
 const UNRELEASED = [
 	"not published yet",
@@ -343,10 +347,27 @@ async function history(root, fail) {
 	walkTags(root, look);
 }
 
-function identities(root, say) {
+/** The identities `IDENTITIES_FILE` of `root` allows, or null when it cannot be read. */
+function allowedIdentities(root) {
+	try {
+		const { identities } = JSON.parse(read(root, IDENTITIES_FILE));
+		if (
+			Array.isArray(identities) &&
+			identities.length > 0 &&
+			identities.every(
+				(who) => typeof who === "string" && /^[^<>]+ <[^<>\s]+>$/.test(who),
+			)
+		)
+			return new Set(identities);
+	} catch {}
+	return null;
+}
+
+function identities(root, production, say, fail) {
 	const counts = new Map();
 	const of = (who) => {
-		if (!counts.has(who)) counts.set(who, { authored: 0, committed: 0 });
+		if (!counts.has(who))
+			counts.set(who, { authored: 0, committed: 0, tagged: 0 });
 		return counts.get(who);
 	};
 	const log = git(root, ["log", "--all", "--format=%an <%ae>%x09%cn <%ce>"]);
@@ -355,10 +376,37 @@ function identities(root, say) {
 		of(author).authored += 1;
 		of(committer).committed += 1;
 	}
-	for (const [who, { authored, committed }] of counts) {
-		const name = process.env.CI ? who.replace(/<[^>]*>/, "<***>") : who;
-		say(`identities: ${name}: ${authored} authored, ${committed} committed`);
+	// An annotated tag carries its tagger, published with it.
+	const taggers = git(root, [
+		"for-each-ref",
+		"--format=%(objecttype)%09%(taggername) %(taggeremail)",
+		"refs/tags",
+	]);
+	for (const line of taggers.split("\n").filter(Boolean)) {
+		const [type, tagger] = line.split("\t");
+		if (type === "tag") of(tagger).tagged += 1;
 	}
+	const shown = (who) =>
+		process.env.CI ? who.replace(/<[^>]*>/, "<***>") : who;
+	const told = ({ authored, committed, tagged }) =>
+		`${authored} authored, ${committed} committed${tagged ? `, ${tagged} tagged` : ""}`;
+	for (const [who, count] of counts)
+		say(`identities: ${shown(who)}: ${told(count)}`);
+	if (!production) return;
+	const allowed = allowedIdentities(root);
+	if (!allowed) {
+		fail(
+			"identities",
+			`${IDENTITIES_FILE} cannot be read (an object with "identities": ["Name <mail>", …])`,
+		);
+		return;
+	}
+	for (const [who, count] of counts)
+		if (!allowed.has(who))
+			fail(
+				"identities",
+				`${shown(who)} (${told(count)}) is not in ${IDENTITIES_FILE}: rewrite the history first`,
+			);
 }
 
 export async function releaseCheck({ root, production, say = () => {} }) {
@@ -369,7 +417,7 @@ export async function releaseCheck({ root, production, say = () => {} }) {
 	docsUnreleased(root, fail);
 	digests(root, fail);
 	await history(root, fail);
-	identities(root, say);
+	identities(root, production, say, fail);
 	return [...broken];
 }
 

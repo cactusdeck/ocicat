@@ -1,0 +1,4 @@
+{
+	"about": "The only identities a released history may carry as author, committer or tagger (release-check --production).",
+	"identities": ["Cactus Deck <dev@cactusdeck.com>"]
+}
