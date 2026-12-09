@@ -75,7 +75,7 @@ PostgreSQL en las pruebas. Las comprobaciones que necesitan uno real usan `OCICA
 pnpm --filter @ocicat/core test:pg        # pruebas del core en PostgreSQL con PGlite (sin servidor; igual para el paquete del servidor)
 pnpm --filter @ocicat/core test:postgres  # con postgres-js contra OCICAT_TEST_PG_URL (el trabajo postgres de CI)
 OCICAT_E2E_DB=sqlite pnpm e2e        # sqlite | postgres | all (sin definir: all cuando hay Docker u OCICAT_TEST_PG_URL)
-OCICAT_E2E_IMAGE=<imagen> pnpm e2e   # sobre una imagen ya construida (todas menos license.spec.ts); local, con la etiqueta de este commit
+OCICAT_E2E_IMAGE=<nombre@sha256:…> pnpm e2e  # sobre una imagen ya construida, por digest o Id (todas menos license.spec.ts); local, con la etiqueta de este commit
 OCICAT_PERF_DB=postgres pnpm check:perf
 pnpm check:rss --postgres           # también --docker --postgres: la imagen y un postgres:16 en una red de Docker
 pnpm check:docker --postgres        # también deploy/docker-compose.postgres.yml

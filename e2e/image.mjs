@@ -120,23 +120,43 @@ export function onDockerDesktop() {
 }
 
 /**
+ * Refuses a reference that a later `docker tag` or pull could point elsewhere: the gate names
+ * the image by its digest (`name@sha256:…`) or its Id (`sha256:…`). A tag is taken only for a
+ * local rehearsal (`local`, OCICAT_E2E_IMAGE_LOCAL=1), and the run then names the Id it found.
+ */
+export function checkReference(image, { local = false } = {}) {
+	if (
+		/@sha256:[0-9a-f]{64}$/.test(image) ||
+		/^sha256:[0-9a-f]{64}$/.test(image)
+	)
+		return;
+	if (local) return;
+	throw new Error(
+		`OCICAT_E2E_IMAGE=${image} is a tag, which can point at another image: give its digest (name@sha256:…) or its Id (sha256:…). A local rehearsal on a tag sets OCICAT_E2E_IMAGE_LOCAL=1.`,
+	);
+}
+
+/**
  * Refuses an image that is not on this machine, says no commit, or was built from other sources
  * than these (`root`, the e2e/ folder aside: a fix to a spec reruns the gate on the same image).
- * Returns its commit.
+ * Returns its commit, its Id (what the run's containers start from) and its registry digests.
  */
 export function checkImage(image, root) {
 	const inspected = docker([
 		"image",
 		"inspect",
 		"--format",
-		`{{ index .Config.Labels "${REVISION_LABEL}" }}`,
+		`{{.Id}} {{json .RepoDigests}} {{ index .Config.Labels "${REVISION_LABEL}" }}`,
 		image,
 	]);
 	if (inspected.status !== 0)
 		throw new Error(
 			`OCICAT_E2E_IMAGE=${image} is not on this machine (nothing is pulled here): docker pull it first.`,
 		);
-	const revision = inspected.stdout.trim();
+	const [id = "", digestsJson = "null", revision = ""] = inspected.stdout
+		.trim()
+		.split(" ");
+	const digests = JSON.parse(digestsJson) ?? [];
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new Error(
 			`${image} has no ${REVISION_LABEL} label: the e2e cannot tell which sources it was built from (release.yml sets it; a local build: --label ${REVISION_LABEL}=$(git rev-parse HEAD)).`,
@@ -165,7 +185,15 @@ export function checkImage(image, root) {
 		throw new Error(
 			`${image} was built from ${revision}, and these sources differ from it outside e2e/ (${files.length}): ${files.slice(0, 5).join(", ")}${files.length > 5 ? ", …" : ""}. Check out that commit.`,
 		);
-	return revision;
+	return { revision, id, digests };
+}
+
+/** Refuses a container of the image outside a run of e2e/run.mjs, which checks the image first. */
+export function assertRun(env = process.env) {
+	if (!env.OCICAT_E2E_RUN)
+		throw new Error(
+			"OCICAT_E2E_IMAGE is set but this is not a run of e2e/run.mjs: run `node e2e/run.mjs e2e/playwright.config.ts` (or pnpm e2e), which checks the image and removes its containers.",
+		);
 }
 
 /** Removes every container and volume of run `run` (`docker rm -f -v`); quiet when none. */

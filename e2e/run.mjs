@@ -25,6 +25,7 @@ import {
 } from "../scripts/test-postgres.mjs";
 import {
 	checkImage,
+	checkReference,
 	IMAGE_EXCLUDED_SPECS,
 	imageOf,
 	networkFor,
@@ -117,10 +118,11 @@ if (image) {
 		console.error(`OCICAT_E2E_IMAGE=${image} needs Docker.`);
 		process.exit(2);
 	}
-	let revision;
+	let checked;
 	let network;
 	try {
-		revision = checkImage(image, root);
+		checkReference(image, { local: env.OCICAT_E2E_IMAGE_LOCAL === "1" });
+		checked = checkImage(image, root);
 		network = networkFor({
 			desktop: onDockerDesktop(),
 			asked: env.OCICAT_E2E_IMAGE_NETWORK,
@@ -131,12 +133,14 @@ if (image) {
 	}
 	imageRun = `${process.pid}-${randomBytes(3).toString("hex")}`;
 	Object.assign(env, {
+		// Every container of the run starts from the Id found here, whatever the name points at later.
+		OCICAT_E2E_IMAGE: checked.id,
 		OCICAT_E2E_RUN: imageRun,
 		OCICAT_E2E_NETWORK: network.mode,
 		OCICAT_E2E_SERVER_HOST: network.serverHost,
 	});
 	console.log(
-		`On the image ${image} (built from ${revision.slice(0, 12)}, ${network.mode} network): every spec but ${IMAGE_EXCLUDED_SPECS.join(", ")}, which runs on the e2e entry built here.`,
+		`On the image ${image}: Id ${checked.id}, registry digests ${checked.digests.length > 0 ? checked.digests.join(", ") : "none (a local build)"}, built from ${checked.revision.slice(0, 12)}, ${network.mode} network. Every spec but ${IMAGE_EXCLUDED_SPECS.join(", ")}, which runs on the e2e entry built here.`,
 	);
 }
 

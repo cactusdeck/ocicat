@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	assertRun,
+	checkReference,
 	containerArgs,
 	containerEnv,
 	fromServer,
@@ -220,5 +222,39 @@ describe("image.mjs", () => {
 				.OCICAT_DATABASE_URL,
 			"",
 		);
+	});
+});
+
+describe("which image a run takes", () => {
+	const digest = "a".repeat(64);
+	it("takes a digest or an Id, and a tag only for a local rehearsal", () => {
+		checkReference(`ghcr.io/cactusdeck/ocicat@sha256:${digest}`);
+		checkReference(`sha256:${digest}`);
+		assert.throws(
+			() => checkReference("ghcr.io/cactusdeck/ocicat:1.0.0"),
+			/is a tag/,
+		);
+		assert.throws(() => checkReference("ocicat"), /is a tag/);
+		checkReference("ocicat:rehearsal", { local: true });
+	});
+
+	it("starts no container outside a run of e2e/run.mjs", () => {
+		assert.throws(() => assertRun({}), /not a run of e2e\/run\.mjs/);
+		assertRun({ OCICAT_E2E_RUN: "r1" });
+		const served = spawnSync(
+			process.execPath,
+			[join(root, "e2e/serve.mjs"), "4398"],
+			{
+				cwd: root,
+				encoding: "utf8",
+				env: {
+					...process.env,
+					OCICAT_E2E_IMAGE: `sha256:${digest}`,
+					OCICAT_E2E_RUN: "",
+				},
+			},
+		);
+		assert.equal(served.status, 2);
+		assert.match(served.stderr, /not a run of e2e\/run\.mjs/);
 	});
 });

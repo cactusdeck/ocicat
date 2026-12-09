@@ -20,6 +20,7 @@ import en from "../apps/web/src/i18n/en";
 import es from "../apps/web/src/i18n/es";
 import { type Api, openApi } from "./api";
 import {
+	assertRun,
 	containerArgs,
 	containerEnv,
 	containerLogs,
@@ -454,7 +455,10 @@ export function ownServer(
 	entry?: string,
 ): OwnServer {
 	const image = entry ? null : imageOf();
-	if (image) return ownContainer(image, port, databaseUrl);
+	if (image) {
+		assertRun();
+		return ownContainer(image, port, databaseUrl);
+	}
 	const origin = `http://localhost:${port}`;
 	let child: ChildProcess | undefined;
 	// The run's test keys reach the e2e entry only, never the production one.

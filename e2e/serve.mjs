@@ -21,6 +21,7 @@ import {
 	urlFromEnv,
 } from "../scripts/test-postgres.mjs";
 import {
+	assertRun,
 	containerArgs,
 	containerEnv,
 	imageOf,
@@ -42,6 +43,14 @@ if (entry && !existsSync(join(root, entry))) {
 		`serve.mjs: ${entry} does not exist (e2e/run.mjs compiles it: run pnpm e2e).`,
 	);
 	process.exit(2);
+}
+if (!entry && imageOf()) {
+	try {
+		assertRun();
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : error);
+		process.exit(2);
+	}
 }
 const dataDir = join(tmpdir(), `ocicat-e2e-${port}`);
 rmSync(dataDir, { recursive: true, force: true });
