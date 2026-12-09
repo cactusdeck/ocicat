@@ -1,4 +1,7 @@
 {
-	"about": "The only identities a released history may carry as author, committer or tagger (release-check --production).",
-	"identities": ["Cactus Deck <dev@cactusdeck.com>"]
+	"about": "Personal identities that what is released (HEAD, main and the tags) may not carry as author, committer or tagger (release-check --production). Each is the SHA-256 of a name or a mail, lowercase and without accents, so this file names nobody.",
+	"denied": [
+		"ed55c66b5cafd113e4823610b6f282e5f7a7e17f01074a9e62d2da7dd01794d9",
+		"fdb6d2b4c8852b613c6e2f01257aad3f15f257c46b0b94de51b5dd31c6bb0e47"
+	]
 }

@@ -2,17 +2,19 @@
 // released. One line per broken rule (`rule: detail`) on stderr and exit code 1; secrets and
 // private names are located, never printed. Without --production it checks a candidate (-rc.N).
 //
-//   versions        the six package.json agree and CHANGELOG.md has `## <version>`
+//   versions        the seven package.json agree and CHANGELOG.md has `## <version>`
 //   trusted_keys    (--production) both key lists have entries whose kid is their key's
 //   docs_unreleased no README, guide or deploy file still says it is not released
 //   digests         every base image (and syntax frontend) of the Dockerfile and deploy/*.yml
 //                   is pinned by digest
 //   history_private no private name was ever added (any branch, commit or tag message, path)
 //   history_secrets no private key or token was ever added
-//   identities      commits per author and committer (mail masked in CI); with --production
-//                   every one must be listed in scripts/release-identities.json (the published
-//                   identity), otherwise information only
+//   identities      commits per author, committer and tagger of what is released (HEAD, main
+//                   and the tags; mail masked in CI); with --production none may be a personal
+//                   identity of scripts/release-identities.json (names and mails kept as SHA-256,
+//                   so the file names nobody); other branches (the CLA's signatures) are not judged
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,9 +29,10 @@ const PACKAGES = [
 	"packages/core/package.json",
 	"packages/shared/package.json",
 	"packages/mcp-bridge/package.json",
+	"apps/demo/package.json",
 ];
 const KEYS_FILE = "apps/server/src/license/keys.ts";
-/** The identities a released history may carry as author or committer (`--production`). */
+/** The personal identities a released history may not carry (`--production`), hashed. */
 export const IDENTITIES_FILE = "scripts/release-identities.json";
 
 const UNRELEASED = [
@@ -347,20 +350,37 @@ async function history(root, fail) {
 	walkTags(root, look);
 }
 
-/** The identities `IDENTITIES_FILE` of `root` allows, or null when it cannot be read. */
-function allowedIdentities(root) {
+/** What is hashed of a name or a mail: lowercase, without accents, trimmed. */
+export const identityHash = (value) =>
+	createHash("sha256")
+		.update(value.normalize("NFKD").replace(/\p{M}/gu, "").trim().toLowerCase())
+		.digest("hex");
+
+/** The SHA-256 of the denied names and mails of `IDENTITIES_FILE`, or null when it cannot be read. */
+function deniedIdentities(root) {
 	try {
-		const { identities } = JSON.parse(read(root, IDENTITIES_FILE));
+		const { denied } = JSON.parse(read(root, IDENTITIES_FILE));
 		if (
-			Array.isArray(identities) &&
-			identities.length > 0 &&
-			identities.every(
-				(who) => typeof who === "string" && /^[^<>]+ <[^<>\s]+>$/.test(who),
+			Array.isArray(denied) &&
+			denied.length > 0 &&
+			denied.every(
+				(hash) => typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash),
 			)
 		)
-			return new Set(identities);
+			return new Set(denied);
 	} catch {}
 	return null;
+}
+
+/** What is released: HEAD, main (local or fetched) and every tag. */
+function releaseRefs(root) {
+	const refs = ["HEAD"];
+	for (const ref of ["refs/heads/main", "refs/remotes/origin/main"])
+		try {
+			git(root, ["rev-parse", "--verify", "--quiet", ref]);
+			refs.push(ref);
+		} catch {}
+	return [...refs, "--tags"];
 }
 
 function identities(root, production, say, fail) {
@@ -370,7 +390,11 @@ function identities(root, production, say, fail) {
 			counts.set(who, { authored: 0, committed: 0, tagged: 0 });
 		return counts.get(who);
 	};
-	const log = git(root, ["log", "--all", "--format=%an <%ae>%x09%cn <%ce>"]);
+	const log = git(root, [
+		"log",
+		...releaseRefs(root),
+		"--format=%an <%ae>%x09%cn <%ce>",
+	]);
 	for (const line of log.split("\n").filter(Boolean)) {
 		const [author, committer] = line.split("\t");
 		of(author).authored += 1;
@@ -393,20 +417,23 @@ function identities(root, production, say, fail) {
 	for (const [who, count] of counts)
 		say(`identities: ${shown(who)}: ${told(count)}`);
 	if (!production) return;
-	const allowed = allowedIdentities(root);
-	if (!allowed) {
+	const denied = deniedIdentities(root);
+	if (!denied) {
 		fail(
 			"identities",
-			`${IDENTITIES_FILE} cannot be read (an object with "identities": ["Name <mail>", …])`,
+			`${IDENTITIES_FILE} cannot be read (an object with "denied": [<SHA-256 of a name or a mail>, …])`,
 		);
 		return;
 	}
-	for (const [who, count] of counts)
-		if (!allowed.has(who))
+	for (const [who, count] of counts) {
+		const [, name = "", mail = ""] = /^(.*) <(.*)>$/.exec(who) ?? [];
+		if (denied.has(identityHash(name)) || denied.has(identityHash(mail)))
+			// Never named: it is the identity the file keeps hashed.
 			fail(
 				"identities",
-				`${shown(who)} (${told(count)}) is not in ${IDENTITIES_FILE}: rewrite the history first`,
+				`a personal identity of ${IDENTITIES_FILE} is on what is released (${told(count)}): rewrite the history first`,
 			);
+	}
 }
 
 export async function releaseCheck({ root, production, say = () => {} }) {

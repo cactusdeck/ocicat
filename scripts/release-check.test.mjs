@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { PRODUCT } from "./product.mjs";
+import { identityHash } from "./release-check.mjs";
 
 const script = fileURLToPath(new URL("./release-check.mjs", import.meta.url));
 const realKeys = readFileSync(
@@ -40,6 +41,7 @@ const PACKAGES = [
 	"packages/core/package.json",
 	"packages/shared/package.json",
 	"packages/mcp-bridge/package.json",
+	"apps/demo/package.json",
 ];
 
 const temps = [];
@@ -48,8 +50,11 @@ after(() => {
 });
 
 const IDENTITY = "Release Test <release@example.com>";
-const identitiesFile = (identities) =>
-	`${JSON.stringify({ identities }, null, "\t")}\n`;
+/** The personal identity of these tests: what release-identities.json denies, hashed. */
+const PERSONAL = { name: "Personal Person", mail: "personal@example.org" };
+const identitiesFile = (denied) =>
+	`${JSON.stringify({ denied }, null, "\t")}\n`;
+const DENIED = [identityHash("personal person"), identityHash(PERSONAL.mail)];
 
 const git = (dir, args, identity = IDENTITY) => {
 	const [, name, email] = identity.match(/^(.*) <(.*)>$/);
@@ -123,7 +128,7 @@ function makeRepo({ version = "1.0.0-rc.1", keys, files = {} } = {}) {
 		"apps/server/src/license/keys.ts": keys ?? keysWith({}),
 		Dockerfile: `ARG NODE_IMAGE=node:22${DIGEST}\nFROM \${NODE_IMAGE} AS build\nFROM build AS again\nFROM \${NODE_IMAGE}\n`,
 		"deploy/docker-compose.yml": `services:\n  app:\n    image: \${OCICAT_IMAGE:-${PRODUCT.image}:latest}\n  caddy:\n    image: caddy:2${DIGEST}\n`,
-		"scripts/release-identities.json": identitiesFile([IDENTITY]),
+		"scripts/release-identities.json": identitiesFile(DENIED),
 		...files,
 	};
 	for (const [name, content] of Object.entries(all)) write(dir, name, content);
@@ -409,30 +414,33 @@ async function productionRepo() {
 	return makeRepo({ version: "1.0.0", keys });
 }
 
-test("identities: with --production every author and committer is a listed one", async () => {
+test("identities: with --production no personal identity on main (by name or by mail), never named", async () => {
+	for (const who of [
+		`${PERSONAL.name} <someone@example.net>`,
+		`Another Name <${PERSONAL.mail.toUpperCase()}>`,
+	]) {
+		const dir = await productionRepo();
+		commit(dir, "chore: two", who);
+		const r = run(dir, ["--production"]);
+		assert.equal(r.code, 1, who);
+		assert.deepEqual(r.rules, ["identities"]);
+		assert.match(
+			r.err,
+			/a personal identity of scripts\/release-identities\.json is on what is released \(1 authored, 1 committed\)/,
+		);
+		assert.ok(
+			!r.err.includes("personal@example.org") &&
+				!r.err.includes("Personal Person"),
+		);
+	}
+	// Anyone else (a contributor, a bot) is fine.
 	const dir = await productionRepo();
-	commit(dir, "chore: two", "Another One <another@example.org>");
-	const r = run(dir, ["--production"]);
-	assert.equal(r.code, 1);
-	assert.deepEqual(r.rules, ["identities"]);
-	assert.match(
-		r.err,
-		/identities: Another One <another@example\.org> \(1 authored, 1 committed\) is not in scripts\/release-identities\.json/,
-	);
-	const ci = run(dir, ["--production"], { CI: "true" });
-	assert.deepEqual(ci.rules, ["identities"]);
-	assert.ok(!ci.err.includes("another@example.org"));
-
-	write(
-		dir,
-		"scripts/release-identities.json",
-		identitiesFile([IDENTITY, "Another One <another@example.org>"]),
-	);
-	commit(dir, "chore: list it");
+	commit(dir, "chore: contributor", "A Contributor <contrib@example.net>");
+	commit(dir, "chore: web merge", "GitHub <noreply@github.com>");
 	assert.equal(run(dir, ["--production"]).code, 0);
 });
 
-test("identities: a committer alone that is not listed fails too", async () => {
+test("identities: a committer alone that is personal fails too", async () => {
 	const dir = await productionRepo();
 	write(dir, "x.txt", "x");
 	git(dir, ["add", "-A"]);
@@ -445,16 +453,23 @@ test("identities: a committer alone that is not listed fails too", async () => {
 			GIT_CONFIG_NOSYSTEM: "1",
 			GIT_AUTHOR_NAME: "Release Test",
 			GIT_AUTHOR_EMAIL: "release@example.com",
-			GIT_COMMITTER_NAME: "Some Committer",
-			GIT_COMMITTER_EMAIL: "committer@example.org",
+			GIT_COMMITTER_NAME: PERSONAL.name,
+			GIT_COMMITTER_EMAIL: PERSONAL.mail,
 		},
 	});
 	const r = run(dir, ["--production"]);
 	assert.deepEqual(r.rules, ["identities"]);
-	assert.match(
-		r.err,
-		/Some Committer <committer@example\.org> \(0 authored, 1 committed\)/,
-	);
+	assert.match(r.err, /\(0 authored, 1 committed\)/);
+});
+
+test("identities: only what is released is judged: a side branch is not, a tag on it is", async () => {
+	const dir = await productionRepo();
+	git(dir, ["checkout", "-q", "-b", "cla-signatures"]);
+	commit(dir, "chore: signatures", `${PERSONAL.name} <${PERSONAL.mail}>`);
+	git(dir, ["checkout", "-q", "main"]);
+	assert.equal(run(dir, ["--production"]).code, 0);
+	git(dir, ["tag", "side", "cla-signatures"]);
+	assert.deepEqual(run(dir, ["--production"]).rules, ["identities"]);
 });
 
 test("identities: the tagger of an annotated tag is checked too", async () => {
@@ -462,17 +477,14 @@ test("identities: the tagger of an annotated tag is checked too", async () => {
 	git(
 		dir,
 		["tag", "-a", "v1.0.0", "-m", "Release"],
-		"A Tagger <tagger@example.org>",
+		`${PERSONAL.name} <${PERSONAL.mail}>`,
 	);
 	const r = run(dir, ["--production"]);
 	assert.deepEqual(r.rules, ["identities"]);
-	assert.match(
-		r.err,
-		/A Tagger <tagger@example\.org> \(0 authored, 0 committed, 1 tagged\)/,
-	);
+	assert.match(r.err, /\(0 authored, 0 committed, 1 tagged\)/);
 	// A lightweight tag carries no identity.
 	const light = await productionRepo();
-	git(light, ["tag", "v1.0.0"], "A Tagger <tagger@example.org>");
+	git(light, ["tag", "v1.0.0"], `${PERSONAL.name} <${PERSONAL.mail}>`);
 	assert.equal(run(light, ["--production"]).code, 0);
 });
 
@@ -481,7 +493,7 @@ test("identities: --production without a readable list fails", async () => {
 		null,
 		"not json",
 		identitiesFile([]),
-		identitiesFile(["no mail"]),
+		identitiesFile(["Personal Person"]),
 	]) {
 		const dir = await productionRepo();
 		if (content === null) rmSync(join(dir, "scripts/release-identities.json"));
@@ -491,6 +503,19 @@ test("identities: --production without a readable list fails", async () => {
 		assert.deepEqual(r.rules, ["identities"], String(content));
 		assert.match(r.err, /release-identities\.json cannot be read/);
 	}
+});
+
+test("a name is hashed lowercase and without accents", () => {
+	assert.equal(identityHash(" Ångström "), identityHash("angstrom"));
+});
+
+test("the repository's list names nobody: hashes only", () => {
+	const file = JSON.parse(
+		readFileSync(new URL("./release-identities.json", import.meta.url), "utf8"),
+	);
+	assert.ok(file.denied.length >= 2);
+	for (const hash of file.denied) assert.match(hash, /^[0-9a-f]{64}$/);
+	assert.deepEqual(Object.keys(file).sort(), ["about", "denied"]);
 });
 
 // macOS's /tmp is a link: a gate that does nothing through one would read as green.
