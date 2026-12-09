@@ -1,0 +1,43 @@
+# The contributor license agreement (CLA.md). A first-time contributor signs by commenting on
+# their pull request; the signatures are kept in this repository's own `cla-signatures` branch
+# (signatures/cla.json), not in a third-party service. Code is merged only from signers.
+name: CLA
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cla:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      github.event.comment.body == 'recheck' ||
+      github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'
+    steps:
+      # pull_request_target runs with write access: this job checks nothing out and runs no
+      # code from the pull request. It only reads who the author is and records a comment.
+      - uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-signatures: signatures/cla.json
+          path-to-document: https://github.com/cactusdeck/ocicat/blob/main/CLA.md
+          branch: cla-signatures
+          allowlist: dependabot[bot],github-actions[bot]
+          custom-notsigned-prcomment: >-
+            Thank you for your contribution. Before we can merge it, please read the
+            [contributor license agreement](https://github.com/cactusdeck/ocicat/blob/main/CLA.md)
+            ([Spanish version](https://github.com/cactusdeck/ocicat/blob/main/CLA.es.md))
+            and sign it by posting a comment with exactly the text below. You sign once, for all
+            your contributions.
+          custom-pr-sign-comment: I have read the CLA Document and I hereby sign the CLA
+          custom-allsigned-prcomment: All contributors have signed the CLA.
